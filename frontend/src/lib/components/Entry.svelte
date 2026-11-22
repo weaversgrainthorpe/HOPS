@@ -14,7 +14,7 @@
   import TileContent from './layout/TileContent.svelte';
   import NoteShapeView from './layout/NoteShape.svelte';
   import { noteShapeOf, sizeOf } from '$lib/layout/geometry';
-  import { noteShapeParts, notePaperColour } from '$lib/layout/noteShapePaths';
+  import { noteShapeParts, notePaperColour, noteReachesAbove } from '$lib/layout/noteShapePaths';
   import { NOTE_TEXT, NOTE_WIDE_PAD } from '$lib/layout/noteFit';
   import { safeOpenUrl, isValidUrl, safeFrameUrl, tileUrlProblem } from '$lib/utils/url';
   import { toast } from '$lib/stores/toast';
@@ -150,9 +150,12 @@
   // NoteShape behind the text, which keeps inside the shape's room (its inset) and padding.
   const noteShape = $derived(isNote ? noteShapeOf(entry.shape) : 'plain');
   const shaped = $derived(noteShape !== 'plain');
+  // A pin or tape lies across a note's top edge and reaches above it (Task 132): the tile doesn't cut it off (its
+  // text clips itself), and NoteShape keeps it inside whatever room a container or the tab leaves above.
+  const reachesAbove = $derived(isNote && noteReachesAbove(noteShape));
   let measuredBox = $state<{ widthPx: number; heightPx: number } | null>(null);
   const shapeBox = $derived(measuredBox ?? boxPx ?? { widthPx: 160, heightPx: 120 });
-  const shapeInset = $derived(shaped ? noteShapeParts(noteShape, shapeBox, { tape: entry.tape }).inset : null);
+  const shapeInset = $derived(shaped ? noteShapeParts(noteShape, shapeBox, { tape: entry.tape, pin: entry.pin }).inset : null);
   /** The note's own padding inside its shape's room: fixed on a wide note, 5% of its shorter side on a square one. */
   const notePad = $derived.by(() => {
     if (wideNote) return NOTE_WIDE_PAD;
@@ -402,7 +405,7 @@
     style:height={fit ? '100%' : undefined}
     style:min-height={fit ? '0px' : undefined}
     style:box-sizing={fit ? 'border-box' : undefined}
-    style:overflow={fit ? 'hidden' : undefined}
+    style:overflow={fit ? (reachesAbove ? 'visible' : 'hidden') : undefined}
     class:custom-color={coloured}
     style:--tile-text={coloured ? text.text : undefined}
     class:selected={editorSelected === true}

@@ -25,6 +25,9 @@
 
   const W = 72;
   const H = 56;
+  // A pin or tape lies across the paper's top edge as on the note (Task 132), reaching into the card's padding
+  // (0.4rem) above the shape, never past it.
+  const ROOM = 6;
   // The paper as the note draws it: its colour (moved by the text rule when Auto needs it), the shape's
   // own paper (sticky yellow, index-card white), else the theme's tile colour.
   const text = $derived(textColourOn(notePaperColour(shape, color), textColor));
@@ -36,7 +39,7 @@
     {#if shape === 'plain'}
       <span class="plain" style:background-color={paper}></span>
     {:else}
-      <NoteShapeView {shape} {paper} widthPx={W} heightPx={H} headPx={14} linePx={9} {pin} {pinColor} {pinMetal} {tape} />
+      <NoteShapeView {shape} {paper} widthPx={W} heightPx={H} headPx={14} linePx={9} {pin} {pinColor} {pinMetal} {tape} room={ROOM} />
     {/if}
     <!-- Two lines standing for the note's text, in its text colour, inside the shape's room. -->
     <span class="lines" data-shape={shape} data-tape={shape === 'taped' ? (tape ?? 'top') : undefined} style:color={text.themed ? undefined : text.text}>

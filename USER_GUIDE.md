@@ -752,6 +752,9 @@ strip across the top, the default), **Top corners** (a short strip across
 each top corner) or **All corners** (a strip across each of the four
 corners).
 
+The pin or tape sits across the note's top edge, partly above it, as a
+real one would; the note's text always starts below it.
+
 If you give the note another shape later, HOPS remembers its pin and tape,
 so they are still there when you switch back.
 

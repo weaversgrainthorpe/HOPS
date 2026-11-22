@@ -55,14 +55,15 @@ describe('note shapes: drawn inside the box, in proportion at every size', () =>
     { widthPx: 400, heightPx: 60 }
   ];
   for (const s of NOTE_SHAPES.filter((x) => x !== 'plain')) {
-    it(`${s}: a paper outline, decorations inside the box, the text's room inside it`, () => {
+    it(`${s}: a paper outline, decorations inside the box (a pin or tape across its top edge), the text's room inside it`, () => {
       for (const box of boxes) {
         const p = noteShapeParts(s, box);
         expect(p.paper.length).toBeGreaterThan(0);
         for (const d of [p.paper, p.trail, p.fold, ...(p.tape ?? []), p.shadow].filter(Boolean) as string[]) {
-          // Absolute paths only (relative arcs in circles are offsets): the M/L/H/V points stay in the box.
+          // Absolute paths only (relative arcs in circles are offsets): the M/L/H/V points stay in the box, but for a
+          // pin or tape lying across its top edge (Task 132), which reaches no further above it than `above`.
           for (const m of d.matchAll(/[MLHV]([-\d.,]+)/g)) {
-            for (const v of coords(m[1])) expect(v).toBeGreaterThanOrEqual(-0.01), expect(v).toBeLessThanOrEqual(Math.max(box.widthPx, box.heightPx) + 0.01);
+            for (const v of coords(m[1])) expect(v).toBeGreaterThanOrEqual(-p.above - 0.01), expect(v).toBeLessThanOrEqual(Math.max(box.widthPx, box.heightPx) + 0.01);
           }
         }
         const i = p.inset;

@@ -135,6 +135,8 @@ export interface NoteText {
   shape?: unknown;
   /** A Taped note's tape (Task 111): corner tape takes room at the bottom too. */
   tape?: unknown;
+  /** A Pinned note's pin (Task 132: the text starts below it, and each pin reaches its own depth). */
+  pin?: unknown;
 }
 
 /**
@@ -168,7 +170,7 @@ export function noteFitRows(n: NoteText, wCells: number, cellPx: number, exact =
   const pad = NOTE_WIDE_PAD;
   for (let rows = NOTE_MIN_ROWS; rows < NOTE_MAX_ROWS; rows++) {
     const H = rows * cell;
-    const inset = noteShapeParts(n.shape, { widthPx: W, heightPx: H }, { tape: n.tape }).inset;
+    const inset = noteShapeParts(n.shape, { widthPx: W, heightPx: H }, { tape: n.tape, pin: n.pin }).inset;
     const colW = W - inset.left - inset.right - pad.left - pad.right;
     const roomH = H - inset.top - inset.bottom - pad.top - pad.bottom;
     // One spare body line for font differences between computers; a 1 px allowance, so a rounding hair

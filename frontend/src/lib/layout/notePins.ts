@@ -127,6 +127,43 @@ export function pinPieces(kind: NotePin): PinPiece[] {
   }
 }
 
+/**
+ * The ovals that make up the outside of pin `kind`'s head (its discs, ball, dome and rim), in its own frame
+ * (centre x, y and radii): pinReach works out from them how far the head reaches once the pin leans.
+ */
+function headOvals(kind: NotePin): [number, number, number, number][] {
+  switch (kind) {
+    case 'round':
+      return [[0, -12.6, 5.3, 5.3]];
+    case 'flat':
+      return [[0, -7.4, 6.8, 6.8 * 0.62], [0, -8.7, 6.8, 6.8 * 0.62]];
+    case 'tack':
+      return [[0, -5.2, 7.2, 7.2 * K], [0, -6, 7.2, 7.2 * K], [0, -6, 6.1, 4.2]];
+    case 'push':
+    default:
+      return [[0, -5.6, 6.2, 6.2 * K], [0, -7, 6.2, 6.2 * K], [0, -14.2, 4.7, 4.7 * K], [0, -17.2, 4.7, 4.7 * K]];
+  }
+}
+
+/**
+ * How far pin `kind` reaches from its needle's point once it leans `deg` degrees (its head to the right), in its
+ * own units: `top` (negative: up), `left` and `right`. Task 132 places the pin by it, so its head sits across the
+ * note's top edge whatever the pin.
+ */
+export function pinReach(kind: NotePin, deg = PIN_TILT_DEG): { top: number; left: number; right: number } {
+  const a = (deg * Math.PI) / 180;
+  const c = Math.cos(a), s = Math.sin(a);
+  let top = 0, left = 0, right = 0;
+  for (const [cx, cy, rx, ry] of headOvals(kind)) {
+    const x = cx * c - cy * s, y = cx * s + cy * c;
+    const hx = Math.hypot(rx * c, ry * s), hy = Math.hypot(rx * s, ry * c);
+    top = Math.min(top, y - hy);
+    left = Math.min(left, x - hx);
+    right = Math.max(right, x + hx);
+  }
+  return { top, left, right };
+}
+
 /** The colours a pin is shaded with. */
 export interface PinShades {
   /** The colour itself (the middle of a side or ball). */

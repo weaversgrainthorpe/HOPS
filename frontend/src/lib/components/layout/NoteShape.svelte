@@ -12,10 +12,15 @@
    *    pin, tape, fold and lines are never faded with it.
    *  - A Pinned note's pin (NotePin: push, round, flat or a thumbtack, in its colour or metal) and where a
    *    Taped note's tape goes (Task 111) come from the note's own fields; missing ones are the defaults.
+   *  - Task 132: the paper starts at the note's top edge; the pin or tape lies across that edge, up to
+   *    NOTE_OVERHANG_PX above it. On a canvas, an unseen probe in that strip above the note is watched
+   *    (IntersectionObserver, rooted at the tab's top edge, as the tick box's is) for what the tab's edge or a
+   *    clipping container (a folder open in place's body) cuts off: the pin or tape reaches only as far up as is
+   *    shown, so it is never cut off. The text's room never depends on it.
    */
   import { getContext } from 'svelte';
   import type { NotePin as NotePinKind, NoteShape, NoteTape, PinMetal } from '$lib/types/layout';
-  import { noteRules, noteShapeParts } from '$lib/layout/noteShapePaths';
+  import { NOTE_OVERHANG_PX, noteReachesAbove, noteRules, noteShapeParts } from '$lib/layout/noteShapePaths';
   import { notePinOf, noteTapeOf, pinColourOf, pinMetalOf } from '$lib/layout/geometry';
   import NotePin from './NotePin.svelte';
   import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
@@ -44,10 +49,12 @@
     pinMetal?: PinMetal | string;
     /** Taped note (Task 111): where its tape goes; missing = Top. */
     tape?: NoteTape | string;
+    /** The room free above the note (px) where it is not measured (the dialog's previews); missing: the most. */
+    room?: number;
   }
   let {
     shape, paper, opacity = 1, widthPx, heightPx, measure = false, onSize, headPx = 32, linePx = 20, firstLinePx,
-    pin, pinColor, pinMetal, tape
+    pin, pinColor, pinMetal, tape, room
   }: Props = $props();
 
   let w = $state(0);
@@ -68,14 +75,46 @@
     widthPx: w > 0 ? w : (widthPx ?? 160),
     heightPx: h > 0 ? h : (heightPx ?? 120)
   });
-  const parts = $derived(noteShapeParts(shape, box, { tape }));
+  /** The room above the note that is shown (px), measured on a canvas; null: not measured. */
+  let shownAbove = $state<number | null>(null);
+  const reaches = $derived(noteReachesAbove(shape));
+  /**
+   * Watch the strip above the note (the probe) for what the tab's top edge or a clipping container cuts off. Rooted at
+   * the tab with no margin at its top only, as the tick box's probe is: nothing is drawn above the tab.
+   */
+  function roomWatch(el: HTMLElement) {
+    if (!ctx || typeof IntersectionObserver === 'undefined') return {};
+    const io = new IntersectionObserver(
+      (entries) => {
+        const e = entries[entries.length - 1];
+        if (!e) return;
+        // Wholly cut off (the room above is none, or the note is on a page not shown): the pin or tape keeps to the
+        // note; it is measured again when it shows.
+        const shown = e.isIntersecting ? Math.max(0, e.boundingClientRect.bottom - e.intersectionRect.top) : 0;
+        shownAbove = Math.round(Math.min(NOTE_OVERHANG_PX, shown) * 4) / 4;
+      },
+      {
+        root: el.closest('.tab-canvas'),
+        rootMargin: el.closest('.tab-canvas') ? '0px 100000px 100000px 100000px' : '100000px',
+        threshold: Array.from({ length: 4 * NOTE_OVERHANG_PX + 1 }, (_, i) => i / (4 * NOTE_OVERHANG_PX))
+      }
+    );
+    io.observe(el);
+    return { destroy: () => io.disconnect() };
+  }
+  /** Measured here (a canvas): until the first answer the pin or tape keeps to the note, so it is never cut off. */
+  const probing = $derived(reaches && !!ctx && (measure || widthPx === undefined || heightPx === undefined));
+  const parts = $derived(noteShapeParts(shape, box, { tape, pin, room: shownAbove ?? (probing ? 0 : room) }));
   const lines = $derived(shape === 'index-card' ? noteRules(box, headPx, linePx, firstLinePx) : null);
   const op = $derived(String(Math.min(1, Math.max(0, Number.isFinite(opacity) ? opacity : 1))));
 </script>
 
 {#if shape !== 'plain'}
   <div class="note-shape" aria-hidden="true" data-note-shape={shape} data-item-surface={paper ?? 'var(--bg-secondary)'}
-    data-note-tape={shape === 'taped' ? noteTapeOf(tape) : undefined} use:measured>
+    data-note-tape={shape === 'taped' ? noteTapeOf(tape) : undefined} data-note-above={reaches ? parts.above : undefined} use:measured>
+    {#if probing}
+      <span class="room-probe" style:height="{NOTE_OVERHANG_PX}px" style:top="-{NOTE_OVERHANG_PX}px" use:roomWatch></span>
+    {/if}
     <svg class="note-svg" width="100%" height="100%" viewBox="0 0 {box.widthPx} {box.heightPx}" preserveAspectRatio="none" focusable="false">
       {#if parts.shadow}
         <path class="shadow" d={parts.shadow} />
@@ -122,6 +161,13 @@
     inset: 0;
     z-index: -1;
     pointer-events: none;
+  }
+  /* The strip above the note a pin or tape may reach into: never seen, only watched (roomWatch). */
+  .room-probe {
+    position: absolute;
+    left: 0;
+    right: 0;
+    visibility: hidden;
   }
   .note-svg {
     position: absolute;

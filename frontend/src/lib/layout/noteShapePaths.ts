@@ -8,10 +8,24 @@
  * wide note must be for its text, so the drawing and the height never disagree. No images, no filters, no
  * animation (works offline and on a Pi Zero). Plain draws nothing here: it is the tile's own surface.
  */
-import { TICK_BADGE_END_PX } from '$lib/editor/handleFit';
+import { cornerHandleFit, TICK_BADGE_END_PX, TICK_OUT_Y_PX } from '$lib/editor/handleFit';
 import type { NoteShape } from '$lib/types/layout';
-import { noteShapeOf, noteTapeOf } from './geometry';
-import { PIN_LENGTH, PIN_TILT_DEG } from './notePins';
+import { noteShapeOf, notePinOf, noteTapeOf } from './geometry';
+import { PIN_LENGTH, PIN_TILT_DEG, pinReach } from './notePins';
+
+/**
+ * The most a pin or tape reaches above its note's top edge (Task 132), px: no further than the note's tick box does
+ * (TICK_OUT_Y_PX), so nothing of a note ever comes closer to the item above it than its tick box.
+ */
+export const NOTE_OVERHANG_PX = TICK_OUT_Y_PX;
+/** The gap between the lowest point of a pin or tape and the note's text (Task 132: the one top room rule), px. */
+export const NOTE_TOP_GAP_PX = 2;
+
+/** Whether a note in `shape` carries something across its top edge (a pin or tape) that reaches above the note. */
+export function noteReachesAbove(shape: unknown): boolean {
+  const s = noteShapeOf(shape);
+  return s === 'pinned' || s === 'taped';
+}
 
 export interface NoteBox {
   widthPx: number;
@@ -51,6 +65,8 @@ export interface NoteParts {
   rules?: string;
   /** Where the text may go: the room the decoration takes from each side. */
   inset: NoteInset;
+  /** How far the pin or tape reaches above the box's top edge, px (0 for every other shape). */
+  above: number;
 }
 
 /** The paper colour a shape has when the note has no colour of its own (null: the theme's tile colour). */
@@ -88,9 +104,16 @@ function circle(cx: number, cy: number, r: number): string {
 /** The edge line sits half a pixel in, so a 1 px edge is never cut at the box's side. */
 const E = 0.5;
 
-/** A note's look beyond its shape (Task 111): where a Taped note's tape goes (the pin never changes the room). */
+/**
+ * A note's look beyond its shape: where a Taped note's tape goes and a Pinned note's pin (Task 111), and the room
+ * free above the note (Task 132, px; missing: NOTE_OVERHANG_PX). The pin or tape reaches above the note by up to
+ * that room; where a container or the tab's edge leaves less (a folder open in place's body), it sits lower on the
+ * note, never cut off. The text's room never depends on it: it is worked out for a pin or tape with no room above.
+ */
 export interface NoteLookOptions {
   tape?: unknown;
+  pin?: unknown;
+  room?: number;
 }
 
 /** A corner of a strip of tape (its outline before the torn ends), px. */
@@ -133,7 +156,10 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
   const W = fin(box.widthPx);
   const H = fin(box.heightPx);
   const m = Math.min(W, H);
-  if (s === 'plain' || W === 0 || H === 0) return { shape: s, paper: '', inset: NONE };
+  if (s === 'plain' || W === 0 || H === 0) return { shape: s, paper: '', inset: NONE, above: 0 };
+  // Task 132: every shape's paper starts at the box's top edge (where a plain note's does), so the tick box and the
+  // edit handle sit on its corners. A pin or tape lies across that edge, reaching up to `room` px above it.
+  const room = clamp(0, typeof look.room === 'number' && Number.isFinite(look.room) ? look.room : NOTE_OVERHANG_PX, NOTE_OVERHANG_PX);
   switch (s) {
     case 'speech': {
       // A rounded box with a tail at the bottom-left.
@@ -150,14 +176,27 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
         `V${r2(bb - rr)}A${r2(rr)},${r2(rr)} 0 0 1 ${r2(W - E - rr)},${r2(bb)}` +
         `H${r2(b)}L${r2(tip)},${r2(H - E)}L${r2(a)},${r2(bb)}` +
         `H${r2(E + rr)}A${r2(rr)},${r2(rr)} 0 0 1 ${E},${r2(bb - rr)}V${r2(E + rr)}A${r2(rr)},${r2(rr)} 0 0 1 ${r2(E + rr)},${E}Z`;
-      return { shape: s, paper, inset: { top: 0, right: 0, bottom: t, left: 0 } };
+      return { shape: s, paper, inset: { top: 0, right: 0, bottom: t, left: 0 }, above: 0 };
     }
     case 'thought': {
       // A cloud edge (bumps along a rounded box) with two small trailing circles below its bottom-left.
       const tc = clamp(10, 0.2 * m, 34);
       const hb = H - tc;
       const b = clamp(4, 0.08 * m, 14);
-      const x0 = b, y0 = b, x1 = W - b, y1 = hb - b;
+      // Each bump bulges out from its corner line by `bulge` (an arc of radius 0.6 × its chord bulges 0.268 of the
+      // chord): the corner lines are set in by that, so the top bumps reach the box's top edge and the side bumps
+      // its sides (Task 132), whatever the note's size.
+      const bulge = (len: number) => {
+        const n = Math.max(1, Math.round(len / (2.2 * b)));
+        const c = len / n;
+        return 0.6 * c - Math.sqrt(0.36 * c * c - 0.25 * c * c);
+      };
+      let x0 = b, y0 = b, x1 = W - b, y1 = hb - b;
+      for (let pass = 0; pass < 2; pass++) {
+        y0 = E + bulge(x1 - x0);
+        x0 = E + bulge(y1 - y0);
+        x1 = W - x0;
+      }
       const pts: [number, number][] = [];
       const edge = (ax: number, ay: number, bx: number, by: number) => {
         const len = Math.hypot(bx - ax, by - ay);
@@ -179,7 +218,7 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
       paper += 'Z';
       const r1 = tc * 0.3, rS = tc * 0.17;
       const trail = circle(b + 0.18 * m, hb + tc * 0.38, r1) + circle(Math.max(rS + E, b * 0.5 + 0.06 * m), hb + tc * 0.78, rS);
-      return { shape: s, paper, trail, inset: { top: b, right: b, bottom: b + tc, left: b } };
+      return { shape: s, paper, trail, inset: { top: b, right: b, bottom: b + tc, left: b }, above: 0 };
     }
     case 'sticky': {
       // Square paper with a folded-over bottom-right corner and a slight shadow under it.
@@ -189,25 +228,37 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
       const paper = `M${E},${E}H${r2(W - E)}V${r2(ph - f)}L${r2(W - f)},${r2(ph - E)}H${E}Z`;
       const shadow = `M${r2(E + sh)},${r2(E + sh)}H${r2(W - E)}V${r2(H - f)}L${r2(W - f + sh * 0.5)},${r2(H - E)}H${r2(E + sh)}Z`;
       const fold = `M${r2(W - E)},${r2(ph - f)}L${r2(W - f)},${r2(ph - f)}L${r2(W - f)},${r2(ph - E)}Z`;
-      return { shape: s, paper, shadow, fold, inset: { top: 0, right: 0, bottom: sh + f * 0.5, left: 0 } };
+      return { shape: s, paper, shadow, fold, inset: { top: 0, right: 0, bottom: sh + f * 0.5, left: 0 }, above: 0 };
     }
     case 'pinned': {
       // Paper with a pin pushed into it near the top centre, leaning to the right (Task 111): the pin is
-      // L px long, its needle's point at (px, py); its head reaches about L above that.
+      // L px long, its needle's point at (px, py). Task 132: the paper starts at the box's top edge and the pin's
+      // head lies across that edge, reaching `over` px above it (less where there is less room above).
       const L = clamp(20, 0.17 * m, 42);
       const a = (PIN_TILT_DEG * Math.PI) / 180;
-      const py = Math.round(L * 0.98) + 1;
+      const k = L / PIN_LENGTH;
+      const reach = pinReach(notePinOf(look.pin));
+      // With no room above, the head's top is on the box's top edge: the needle's point is then at py0.
+      const py0 = -reach.top * k;
+      const over = Math.min(room, 0.35 * L);
+      const py = py0 - over;
       // Clear of the tick box on the note's top-left corner in edit mode (Task 120): on a narrow note (under about
-      // 70 px) the pin goes a little right of the centre, the same in view and edit mode.
-      const px = Math.max(W / 2 - L * Math.sin(a) * 0.5, TICK_BADGE_END_PX + 2 + 0.4 * L);
-      const top = Math.round(L * 0.42);
-      const paper = roundRect(E, top, W - E, H - E, 3);
+      // 70 px) the pin goes a little right of the centre, the same in view and edit mode. Task 132: and, where there
+      // is room between the two (notes about 70 px wide and up), left of the edit handle on its top-right corner,
+      // as the pin's head now lies across the top edge beside both. On a narrower note the handle lies on it.
+      const fromBadge = TICK_BADGE_END_PX + 2 + 0.4 * L;
+      const h = cornerHandleFit(W, H);
+      const beforeHandle = W - h.rightPx - h.sizePx - 2 - reach.right * k;
+      const px = Math.max(Math.min(W / 2 - L * Math.sin(a) * 0.5, beforeHandle), fromBadge);
+      const paper = roundRect(E, E, W - E, H - E, 3);
       const pin = {
         x: r2(px), y: r2(py), scale: r2(L / PIN_LENGTH), angle: PIN_TILT_DEG,
         // The soft shadow falls down and to the right of the pin, on the note.
         shadow: { cx: r2(px + L * 0.52), cy: r2(py - L * 0.2), rx: r2(L * 0.46), ry: r2(L * 0.17), angle: -28 }
       };
-      return { shape: s, paper, pin, inset: { top: py + 2, right: 0, bottom: 0, left: 0 } };
+      // The text starts just below the needle's point where it is lowest (no room above): the same wherever the
+      // note is, so its text never moves.
+      return { shape: s, paper, pin, inset: { top: py0 + NOTE_TOP_GAP_PX, right: 0, bottom: 0, left: 0 }, above: r2(over) };
     }
     case 'taped': {
       // Paper held by see-through tape: one strip across the top, a little tilted (Top, the default), or a
@@ -217,40 +268,54 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
       if (where === 'top') {
         const th = clamp(8, 0.13 * m, 24);
         const tw = Math.min(W - 8, 3.4 * th);
-        const paper = roundRect(E, th * 0.45, W - E, H - E, 2);
-        // Tilted by about 2.5 degrees: the left end a little lower than the right.
-        const dy = tw * 0.044;
-        const t = strip(W / 2, th * 0.55 + dy / 2, tw, th * 0.9, -2.5);
-        return { shape: s, paper, tape: [t.d], tapeQuads: [t.quad], inset: { top: th + dy, right: 0, bottom: 0, left: 0 } };
+        const sth = th * 0.9;
+        const paper = roundRect(E, E, W - E, H - E, 2);
+        // Tilted by about 2.5 degrees: the left end a little lower than the right. Task 132: it lies across the
+        // paper's top edge, up to half its width above it; with no room above, its top is on that edge.
+        const deg = 2.5, ar = (deg * Math.PI) / 180;
+        const hy = (tw / 2) * Math.sin(ar) + (sth / 2) * Math.cos(ar);
+        const over = Math.min(room, sth / 2);
+        const t = strip(W / 2, hy - over, tw, sth, -deg);
+        return {
+          shape: s, paper, tape: [t.d], tapeQuads: [t.quad],
+          inset: { top: 2 * hy + NOTE_TOP_GAP_PX, right: 0, bottom: 0, left: 0 }, above: r2(over)
+        };
       }
       // Corner strips, about three times as long as they are wide, each crossing its corner at about 45
       // degrees a little in from it (the paper's corner shows beyond), the whole strip inside the box.
       const th = clamp(8, 0.11 * m, 20);
       const len = 2 * th, sth = len / 3;
       const p = r2(0.3 * th);
-      const e = 0.67 * th; // the strip's middle, in from the paper's corner along each side
+      const e = 0.67 * th; // the strip's middle, in from the corner along each side (p + e from the box's edge)
       const bottom = where === 'corners';
-      const paper = roundRect(p, p, W - p, bottom ? H - p : H - E, 2);
-      const strips = [strip(p + e, p + e, len, sth, -45), strip(W - p - e, p + e, len, sth, 45)];
+      // Task 132: the paper fills the box (its corners where the tick box and the edit handle sit); the top strips
+      // lie across its top edge, reaching up to half their height above it (less where there is less room). With
+      // no room above they sit where they always did, so the text's room is worked out there.
+      const paper = roundRect(E, E, W - E, H - E, 2);
+      const hy = ((len + sth) / 2) * Math.SQRT1_2;
+      const top0 = p + e - hy; // a top strip's top with no room above (a hair inside the box)
+      const over = Math.min(room, hy);
+      const lift = Math.max(0, top0 + over);
+      const strips = [strip(p + e, p + e - lift, len, sth, -45), strip(W - p - e, p + e - lift, len, sth, 45)];
       if (bottom) strips.push(strip(p + e, H - p - e, len, sth, 45), strip(W - p - e, H - p - e, len, sth, -45));
       // The text keeps clear of the top strips where it starts (its own padding takes it in from the side):
       // NotePinTape.test checks the text's box never meets a top strip, square and wide. The bottom strips are
       // small diagonal pieces in the two bottom corners, so the text may run between them: All corners keeps
       // only a small extra room at the bottom (never a band as deep as the top's), and the strips lie under the
       // text, which stays readable through the tape.
-      const room = 1.45 * th;
+      const textTop = 1.45 * th;
       return {
         shape: s, paper, tape: strips.map((t) => t.d), tapeQuads: strips.map((t) => t.quad),
-        inset: { top: room, right: p, bottom: bottom ? 0.25 * th : 0, left: p }
+        inset: { top: textTop, right: p, bottom: bottom ? 0.25 * th : 0, left: p }, above: r2(Math.max(0, lift - top0))
       };
     }
     case 'index-card': {
       // A white card with a red margin line near the top and faint ruled lines below it (noteRules).
       const paper = roundRect(E, E, W - E, H - E, 2);
-      return { shape: s, paper, inset: NONE };
+      return { shape: s, paper, inset: NONE, above: 0 };
     }
   }
-  return { shape: s, paper: '', inset: NONE };
+  return { shape: s, paper: '', inset: NONE, above: 0 };
 }
 
 /**

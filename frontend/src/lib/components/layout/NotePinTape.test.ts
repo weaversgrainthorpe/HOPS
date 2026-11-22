@@ -10,7 +10,7 @@ import EntryEditModal from '../admin/EntryEditModal.svelte';
 import { config } from '$lib/stores/config';
 import { editMode } from '$lib/stores/editMode';
 import { NOTE_PINS, NOTE_TAPES, notePinOf, noteTapeOf, pinColourOf, pinMetalOf } from '$lib/layout/geometry';
-import { noteShapeParts } from '$lib/layout/noteShapePaths';
+import { NOTE_OVERHANG_PX, noteShapeParts } from '$lib/layout/noteShapePaths';
 import { pinPieces, pinShades, metalShades, lightness } from '$lib/layout/notePins';
 import { noteFitRows, NOTE_WIDE_PAD } from '$lib/layout/noteFit';
 import type { Pt } from '$lib/layout/noteShapePaths';
@@ -134,26 +134,28 @@ describe('the drawing stays in the box, in proportion, clear of the text', () =>
     { widthPx: 1824, heightPx: 114 },
     { widthPx: 400, heightPx: 60 }
   ];
-  it('the pin sits near the top centre, above the text\'s room, and its head inside the box', () => {
+  it('the pin sits near the top centre, above the text\'s room, its head across the box\'s top edge (Task 132)', () => {
     for (const box of boxes) {
       const p = noteShapeParts('pinned', box).pin!;
       const a = (p.angle * Math.PI) / 180;
       // The head's top: PIN_LENGTH units up the pin from the needle point, plus its half width.
       const headX = p.x + Math.sin(a) * 17.2 * p.scale;
       const headY = p.y - Math.cos(a) * 17.2 * p.scale - Math.sin(a) * 4.7 * p.scale;
-      expect(headY).toBeGreaterThanOrEqual(-1);
+      expect(headY).toBeGreaterThanOrEqual(-NOTE_OVERHANG_PX - 0.5);
+      expect(headY).toBeLessThan(0);
       expect(Math.abs(headX - box.widthPx / 2)).toBeLessThan(box.widthPx / 4);
       expect(noteShapeParts('pinned', box).inset.top).toBeGreaterThan(p.y);
     }
   });
-  it('corner tape stays inside the box, and keeps room for the text at the top (and the bottom for all corners)', () => {
+  it('tape stays inside the box but across its top edge (Task 132), and keeps room for the text at the top (and the bottom for all corners)', () => {
     for (const box of boxes) {
       for (const tape of NOTE_TAPES) {
         const p = noteShapeParts('taped', box, { tape });
         for (const m of p.tape!.join('').matchAll(/[ML]([-\d.]+),([-\d.]+)/g)) {
           expect(Number(m[1])).toBeGreaterThanOrEqual(-0.01);
           expect(Number(m[1])).toBeLessThanOrEqual(box.widthPx + 0.01);
-          expect(Number(m[2])).toBeGreaterThanOrEqual(-0.01);
+          expect(Number(m[2])).toBeGreaterThanOrEqual(-p.above - 0.01);
+          expect(p.above).toBeLessThanOrEqual(NOTE_OVERHANG_PX);
           expect(Number(m[2])).toBeLessThanOrEqual(box.heightPx + 0.01);
         }
         expect(p.inset.top).toBeGreaterThan(0);
