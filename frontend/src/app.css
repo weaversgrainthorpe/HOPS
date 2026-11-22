@@ -76,6 +76,7 @@
   --color-warning-dark: #d97706;
   --log-warn-text: #fbbf24; /* Settings › Logs amber / red lines (theme.ts logText, checked per preset) */
   --log-error-text: #f87171;
+  --log-muted-text: #8c939e;
   --color-warning-text: #fde68a; /* warning-coloured TEXT on the page, the surface and their warning tint (theme.ts) */
   --color-success: #10b981;
   --color-success-dark: #059669;
@@ -201,6 +202,7 @@
   --color-error-text: #991b1b;
   --log-warn-text: #92400e;
   --log-error-text: #b91c1c;
+  --log-muted-text: #656b79;
   --color-warning-text: #92400e; /* ≈ 7:1 on #f1f5f9 */
   --color-success-text: #166534;
   --status-online: #15803d;

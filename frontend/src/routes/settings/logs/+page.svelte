@@ -319,6 +319,6 @@
 
   .lvl-debug .lvl,
   .lvl-debug .msg {
-    color: var(--text-secondary);
+    color: var(--log-muted-text);
   }
 </style>

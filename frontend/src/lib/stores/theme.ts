@@ -357,6 +357,19 @@ function logText(kind: 'warning' | 'error', mode: 'light' | 'dark', page: string
   return list.find((col) => bgs.every((bg) => contrast(col, bg) >= 4.5)) ?? list[list.length - 1];
 }
 
+/**
+ * Settings › Logs DEBUG lines: the plain text colour moved towards the surface just far enough to be
+ * visibly dimmer than INFO yet still >= 4.6:1 on the page and the surface (a little over the 4.5 limit).
+ */
+function logMutedText(mode: 'light' | 'dark', page: string, surface: string): string {
+  const text = TEXT_PRIMARY[mode];
+  for (let t = 0.3; t < 1; t += 0.02) {
+    const col = mix(surface, text, t);
+    if (contrast(col, page) >= 4.6 && contrast(col, surface) >= 4.6) return col;
+  }
+  return text;
+}
+
 /** Every CSS custom property a preset sets on <html> in one mode, or null for an unknown preset. */
 export function themeTokens(presetId: string, mode: 'light' | 'dark'): Record<string, string> | null {
   const preset = themePresets[presetId];
@@ -377,6 +390,7 @@ export function themeTokens(presetId: string, mode: 'light' | 'dark'): Record<st
     '--scrollbar-thumb': scrollbarThumb(c, mode),
     '--log-warn-text': logText('warning', mode, c.primary, c.secondary),
     '--log-error-text': logText('error', mode, c.primary, c.secondary),
+    '--log-muted-text': logMutedText(mode, c.primary, c.secondary),
     ...modeTokens[mode]
   };
 }

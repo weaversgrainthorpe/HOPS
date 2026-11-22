@@ -79,6 +79,12 @@ describe('theme tokens: every preset × light/dark', () => {
           }
         });
 
+        it('the log DEBUG text is >= 4.5:1 on the page and the surface, and dimmer than the plain text', () => {
+          expect(ratio(t['--log-muted-text'], page)).toBeGreaterThanOrEqual(4.5);
+          expect(ratio(t['--log-muted-text'], surface)).toBeGreaterThanOrEqual(4.5);
+          expect(ratio(t['--log-muted-text'], surface)).toBeLessThan(ratio(TEXT_PRIMARY[mode], surface) - 1);
+        });
+
         it('a hovered secondary button keeps its text >= 4.5:1 and is neither the page nor the panel colour', () => {
           const hover = t['--btn-secondary-hover'];
           expect(ratio(TEXT_PRIMARY[mode], t['--bg-tertiary']), 'text on the resting button').toBeGreaterThanOrEqual(4.5);
@@ -218,7 +224,7 @@ describe('app.css log colours match the default preset', () => {
     it(`${mode}: --log-warn-text and --log-error-text`, () => {
       const t = themeTokens('default', mode)!;
       const block = mode === 'dark' ? css.slice(0, css.indexOf('[data-theme="light"] {')) : css.slice(css.indexOf('[data-theme="light"] {'));
-      for (const k of ['--log-warn-text', '--log-error-text']) {
+      for (const k of ['--log-warn-text', '--log-error-text', '--log-muted-text']) {
         expect(block.match(new RegExp(`${k}: (#[0-9a-f]{6})`, 'i'))?.[1]).toBe(t[k]);
       }
     });
