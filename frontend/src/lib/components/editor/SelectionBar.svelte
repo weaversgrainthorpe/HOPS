@@ -9,6 +9,7 @@
   } from '$lib/editor/selectionActions';
   import { cancelCut, cutWhat, nodeClipboard } from '$lib/stores/nodeClipboard';
   import { portal } from '$lib/utils/portal';
+  import { UNTICK_ALL } from '$lib/editor/editWords';
 
   // The ticked row: the actions for the ticked items. It shows while multi-select is on ($ticking), as
   // the top row of the one floating editing bar at the bottom of the screen (EditToolbar draws it above
@@ -383,7 +384,7 @@
         {/each}
         <span class="spacer" aria-hidden="true"></span>
         <button type="button" class="sb" aria-keyshortcuts="Escape" tabindex="-1" onclick={clear}>
-          <Icon icon="mdi:close" width="14" /> Untick all (Esc)
+          <Icon icon="mdi:close" width="14" /> {UNTICK_ALL} (Esc)
         </button>
         {/if}
       </div>

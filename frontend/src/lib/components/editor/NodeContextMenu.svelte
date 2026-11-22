@@ -10,7 +10,7 @@
   import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
   import { refusedWhileBusy, session } from '$lib/stores/editSession';
   import {
-    clearSelection, clearTabSelection, liveSelection, liveTabSelection, selectOnly, selectTabsOnly, selectedNodes, showTabKeepingSelection,
+    clearSelection, clearTabSelection, liveSelection, selectionNotice, liveTabSelection, selectOnly, selectTabsOnly, selectedNodes, showTabKeepingSelection,
     tabTicking, ticking, toggleNode
   } from '$lib/stores/nodeSelection';
   import { selectionTargets, tickedParts } from '$lib/editor/selection';
@@ -25,6 +25,7 @@
   import { portal } from '$lib/utils/portal';
   import { toast } from '$lib/stores/toast';
   import { MAX_NESTING_DEPTH, tooDeepMessage } from '$lib/editor/bounds';
+  import { UNTICK_ALL } from '$lib/editor/editWords';
 
   interface Props {
     request: MenuRequest;
@@ -64,7 +65,10 @@
     if ($session && locate($session.draft, initial.id)) toggleNode(initial.id, false);
   }
   // A tab outside the ticked tabs: the menu acts on just it, so the ticks go (as for items).
-  if (initial.kind === 'tab' && $liveTabSelection.length > 0 && !$liveTabSelection.includes(initial.id)) clearTabSelection();
+  if (initial.kind === 'tab' && $liveTabSelection.length > 0 && !$liveTabSelection.includes(initial.id)) {
+    clearTabSelection();
+    selectionNotice.set('Tabs unticked'); // said, never silent (review N5)
+  }
   /** The tab asked on is one of several ticked tabs: the tabs' actions act on all of them. */
   const onTabSelection = $derived(
     request.target.kind === 'tab' && $liveTabSelection.length > 1 && $liveTabSelection.includes(request.target.id)
@@ -295,7 +299,8 @@
     const anchor = id;
     for (const a of selectionActions({ ids: [id], anchor, clipboard: $nodeClipboard, viewedTabId: locate(d, id)?.tabId ?? null })) {
       if (keep.has(a.id)) {
-        const label = a.id === 'copy' ? `Copy ${name}` : a.label;
+        // Every action here names its item (review N1); a submenu keeps the name (Size of Kilo).
+        const label = ({ copy: `Copy ${name}`, size: `Size of ${name}`, fit: `Fit ${name} to its contents`, status: `Status checks for ${name}` } as Record<string, string>)[a.id] ?? a.label;
         own.push({ label, icon: a.icon, action: { ...a, label }, run: () => runSelectionAction({ ...a, label }) });
       }
     }
@@ -313,7 +318,8 @@
     const ids = selectionTargets(d, tickedBefore ?? []);
     const t = ticked.short;
     const named: Partial<Record<string, string>> = {
-      cut: `Cut ${t}`, copy: `Copy ${t}`, movecopy: `Move or copy ${t}…`, makefolder: `Make a folder of ${t}`, delete: `Delete ${t}`
+      cut: `Cut ${t}`, copy: `Copy ${t}`, movecopy: `Move or copy ${t}…`, makefolder: `Make a folder of ${t}`, delete: `Delete ${t}`,
+      size: `Size of ${t}`, fit: `Fit ${t} to their contents`, status: `Status checks for ${t}`
     };
     const group: Item[] = [];
     for (const a of selectionActions({ ids, anchor: ids[0] ?? null, clipboard: $nodeClipboard, viewedTabId: locate(d, id)?.tabId ?? null })) {
@@ -322,7 +328,7 @@
       const act = { ...a, label };
       group.push({ label, icon: a.icon, danger: a.danger, separatorBefore: a.id === 'delete', action: act, run: () => runSelectionAction(act) });
     }
-    group.push({ label: 'Untick all', icon: 'mdi:close', run: () => clearSelection() });
+    group.push({ label: UNTICK_ALL, icon: 'mdi:close', run: () => clearSelection() });
     group[0] = { ...group[0], heading: ticked.heading };
     return [...own, ...group];
   }
@@ -389,9 +395,12 @@
    * in the same menu box, so it works the same on a phone (long-press) as with a mouse or keys.
    */
   let sub = $state<SelectionAction | null>(null);
+  /** Which item opened the submenu (its place among the items): Back returns to that one (review N2). */
+  let subFrom = -1;
 
   async function openSub(a: SelectionAction) {
     a.onOpen?.();
+    subFrom = enabledItems().findIndex((b) => b === document.activeElement || b.textContent?.replace(/[›\s]+/g, ' ').trim() === a.label);
     sub = a;
     await tick();
     enabledItems()[1]?.focus(); // the first choice (Back is first)
@@ -401,8 +410,10 @@
     const from = sub;
     sub = null;
     await tick();
-    const btn = enabledItems().find((b) => b.dataset.action === from?.id);
-    (btn ?? enabledItems()[0])?.focus();
+    const list = enabledItems();
+    const btn = (subFrom >= 0 && list[subFrom]?.dataset.action === from?.id ? list[subFrom] : null)
+      ?? list.find((b) => b.dataset.action === from?.id);
+    (btn ?? list[0])?.focus();
   }
 
   function chooseSub(c: SelectionChoice) {
@@ -478,6 +489,8 @@
       Back
     </button>
     <div class="sep" role="separator"></div>
+    <!-- What the choices change, named (Size of Kilo / Size of the 2 ticked): the menu's name says it too. -->
+    {#if tickedNow}<p class="gone group-note" aria-hidden="true" data-sub-heading>{sub.label}</p>{/if}
     {#each sub.choices ?? [] as c (c.label)}
       <button type="button" role="menuitem" class="item" tabindex="-1" onclick={() => chooseSub(c)}>
         <span class="no-icon" aria-hidden="true"></span>

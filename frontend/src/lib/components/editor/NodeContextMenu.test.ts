@@ -186,11 +186,50 @@ describe('NodeContextMenu — each action calls the right op', () => {
     tickNode('f1');
     open({ kind: 'node', id: 'b' });
     expect([...get(selectedNodes)].sort()).toEqual(['a', 'f1']);
-    expect(inSection('"B"')).toEqual(['Edit B…', 'Copy B', 'Size ›', 'Status checks ›', 'Tick B', 'Delete B']);
+    expect(inSection('"B"')).toEqual(['Edit B…', 'Copy B', 'Size of B ›', 'Status checks for B ›', 'Tick B', 'Delete B']);
     expect(inSection('The 2 ticked: 1 tile and F1 (and the 1 tile in it)')).toEqual([
-      'Cut the 2 ticked', 'Copy the 2 ticked', 'Move or copy the 2 ticked…', 'Make a folder of the 2 ticked', 'Size ›', 'Fit to contents', 'Status checks ›', 'Delete the 2 ticked', 'Untick all'
+      'Cut the 2 ticked', 'Copy the 2 ticked', 'Move or copy the 2 ticked…', 'Make a folder of the 2 ticked', 'Size of the 2 ticked ›',
+      'Fit the 2 ticked to their contents', 'Status checks for the 2 ticked ›', 'Delete the 2 ticked', 'Untick all'
     ]);
     expect(screen.getByRole('menu')).toHaveAccessibleName('Actions: "B", and the 2 ticked');
+  });
+
+  it('review N1/N2: each Size submenu says whose size it changes, changes only that, and Back returns to the item that opened it', async () => {
+    tickNode('a');
+    tickNode('f1');
+    open({ kind: 'node', id: 'b' });
+    await fireEvent.click(item('Size of the 2 ticked'));
+    await tick();
+    expect(screen.getByRole('menu')).toHaveAccessibleName('Size of the 2 ticked');
+    expect(document.querySelector('[data-sub-heading]')!.textContent).toBe('Size of the 2 ticked');
+    // Back: focus on the ticked section's Size, not the item's.
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Back' }));
+    await tick();
+    expect(document.activeElement!.textContent!.replace(/[›\s]+/g, ' ').trim()).toBe('Size of the 2 ticked');
+    await fireEvent.click(item('Size of B'));
+    await tick();
+    expect(screen.getByRole('menu')).toHaveAccessibleName('Size of B');
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Small' }));
+    expect(nodeIn(draft(), 'b')).toMatchObject({ size: 'small' });
+    expect(nodeIn(draft(), 'a')).toMatchObject({ size: 'medium' });
+    expect([...get(selectedNodes)].sort()).toEqual(['a', 'f1']);
+  });
+
+  it('review N5: a menu on an unticked tab drops the ticked tabs and says so', async () => {
+    const { selectionNotice } = await import('$lib/stores/nodeSelection');
+    selectTabsOnly(['t1']);
+    open({ kind: 'tab', id: 't2' });
+    expect(get(liveTabSelection)).toEqual([]);
+    expect(get(selectionNotice)).toBe('Tabs unticked');
+  });
+
+  it('review N4: deleting an unticked folder that holds a ticked item says so in its question', async () => {
+    tickNode('x'); // inside f1, which isn't ticked
+    tickNode('a');
+    open({ kind: 'node', id: 'f1' });
+    await fireEvent.click(within(section('"F1"')).getByRole('menuitem', { name: 'Delete F1' }));
+    expect(get(confirmModalState).options?.message).toMatch(/The folder holds 1 tile\. 1 of them is ticked\./);
+    await answerConfirm(false);
   });
 
   it('Delete in the item\'s section deletes just it, and the ticks stay', async () => {
@@ -240,7 +279,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     tickNode('f1');
     open({ kind: 'node', id: 'x' });
     expect([...get(selectedNodes)].sort()).toEqual(['a', 'f1']);
-    expect(inSection('"X"')).toEqual(['Edit X…', 'Copy X', 'Size ›', 'Status checks ›', 'Delete X']);
+    expect(inSection('"X"')).toEqual(['Edit X…', 'Copy X', 'Size of X ›', 'Status checks for X ›', 'Delete X']);
     expect(inSection('The 2 ticked: 1 tile and F1 (and the 1 tile in it)')).toContain('Delete the 2 ticked');
   });
 

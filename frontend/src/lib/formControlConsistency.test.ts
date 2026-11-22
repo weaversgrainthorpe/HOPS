@@ -132,16 +132,12 @@ describe('one control per kind of input', () => {
     expect(only(/type=["']search["']/, ['lib/components/shared/SearchField.svelte'])).toEqual([]);
   });
 
-  // "Untick all (Esc)" is the editing bar's button that unticks the tiles, folders or tabs ticked on the dashboard
-  // (Task 130, owner 2026-11-22: it was "Clear (Esc)"), not a list's tick-all: only that exact label is let through.
+  // The canvas untick ("Untick all (Esc)" in the ticked row, "Untick all" in the item menu beside the ticks: Task 130)
+  // is the editWords constant UNTICK_ALL, never a literal in a component, so a list's tick-all still can't be written.
   it('ticking every row shown is the shared TickAll, never "Select all"', () => {
     const bad = svelteFiles
       .filter((f) => !f.endsWith('TickAll.svelte'))
-      // The item menu's "Untick all", in its section for the ticked items beside a right-clicked item (Task 130), is the
-      // same canvas untick as the bar's, not a list's tick-all: that one exact item is let through too.
-      .filter((f) => /(>|')\s*(Tick all(?! likely)|Untick all(?! \(Esc\))|Select all|Select none)\b/.test(
-        readFileSync(f, 'utf8').replace(f.endsWith('NodeContextMenu.svelte') ? "{ label: 'Untick all', icon: 'mdi:close'" : '\u0000', '')
-      ))
+      .filter((f) => /(>|')\s*(Tick all(?! likely)|Untick all|Select all|Select none)\b/.test(readFileSync(f, 'utf8')))
       .map(rel);
     expect(bad).toEqual([]);
   });

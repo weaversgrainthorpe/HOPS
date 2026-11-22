@@ -14,7 +14,7 @@ import { toast } from './toast';
 import { begin, apply, end, undo, session, dirty, sessionConflict, resetEditSessionForTests } from './editSession';
 import { toggleNode, tickNode, clearSelection, selectedNodes, ticking } from './nodeSelection';
 import { nodeClipboard, copySelection, cutSelection, pasteInto, clearNodeClipboard, cutIds, cancelCut } from './nodeClipboard';
-import { updateNode, deleteNodes } from '$lib/editor/treeOps';
+import { updateNode, deleteNodes, moveBetween } from '$lib/editor/treeOps';
 import { folderNavFor, folderViewFor, resetFolderViewsForTests, setFolderPage, setFolderView } from './folderView';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from './openInPlace';
 import type { Config } from '$lib/types';
@@ -117,11 +117,14 @@ describe('copy then paste', () => {
 
   it('an item inside a selected folder is not copied twice', () => {
     begin('d');
-    // The folder ticked, then its child: refused (it goes with the folder: Task 130), so the folder is copied once.
-    toggleNode('src', true);
-    toggleNode('s1', true);
+    // A folder and its own child both selected: ticking can't make it (Task 130), but an edit can. Tick a and f1, then
+    // move a into f1 (as an Undo of a paste out of it would put it back): both ids stay selected.
+    tickNode('a');
+    tickNode('f1');
+    expect(apply('Move', (dd) => moveBetween(dd, ['a'], { tabId: 't1', folderId: 'f1' }, 0))).toBe(true);
+    expect([...get(selectedNodes)].sort()).toEqual(['a', 'f1']);
     copySelection();
-    expect(get(nodeClipboard)!.nodes.map((n) => n.id)).toEqual(['src']);
+    expect(get(nodeClipboard)!.nodes.map((n) => n.id)).toEqual(['f1']);
   });
 
   it('nothing selected: says so and keeps the clipboard', () => {

@@ -599,8 +599,8 @@ test.describe('a folder is the same size in view and edit mode', () => {
 
 // Task 38 review 2 (I1): the page's themed scrollbar colours (app.css html scrollbar-color) stay on the page's
 // own scrollbar. scrollbar-color inherits, and a non-auto value turns off ::-webkit-scrollbar rules, so the
-// selection bar's thin 4 px scrollbar (SelectionBar .row) must still be its own (real scrollbars in this file).
-test('the selection bar keeps its own 4 px scrollbar; the page scrollbar has the theme colours', async ({ page, context }) => {
+// ticked row's thin 4 px scrollbar (SelectionBar .row) must still be its own (real scrollbars in this file).
+test('the ticked row keeps its own 4 px scrollbar; the page scrollbar has the theme colours', async ({ page, context }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const f = await importSideways(page, context, true);
   await page.goto(f.path);

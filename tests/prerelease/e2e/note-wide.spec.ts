@@ -282,7 +282,7 @@ async function importShapes(page: Page, context: BrowserContext) {
   const p = `ns${Date.now().toString(36)}`;
   const cfg = await (await page.request.get('/api/config')).json();
   const children: unknown[] = [];
-  // (Row 0 left empty: a badge on the tab's top row is moved down clear of the selection bar above it, Task 120.)
+  // (Row 0 left empty: a badge on the tab's top row is moved down to stay inside the tab, Task 120.)
   SHAPES.forEach((s, i) => {
     const shape = s === 'plain' ? {} : { shape: s };
     children.push({ id: `${p}-L-${s}`, kind: 'tile', type: 'note', name: `Large ${s}`, url: '', description: 'Some body text here.',

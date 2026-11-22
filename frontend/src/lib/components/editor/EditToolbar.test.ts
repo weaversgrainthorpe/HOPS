@@ -15,7 +15,7 @@ import * as api from '$lib/utils/api';
 import EditToolbar from './EditToolbar.svelte';
 import NodeContextMenu from './NodeContextMenu.svelte';
 import { apply, dirty, recordCrossMove } from '$lib/stores/editSession';
-import { updateNode } from '$lib/editor/treeOps';
+import { moveBetween, updateNode } from '$lib/editor/treeOps';
 import { editorDialog } from '$lib/editor/editorUi';
 import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
 import { nodeClipboard } from '$lib/stores/nodeClipboard';
@@ -325,13 +325,17 @@ describe('EditToolbar', () => {
 
   it('Delete on a folder and its own child asks about the folder once and deletes it', async () => {
     render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
-    // The folder ticked, then its child: refused (it goes with the folder: Task 130).
+    // A folder and its own child both selected: ticking can't make it (Task 130), but an edit can. Tick b and f1, then
+    // move b into f1 (as an Undo of a paste out of it would put it back): both ids stay selected.
+    toggleNode('b', true);
     toggleNode('f1', true);
-    toggleNode('x', true);
+    expect(apply('Move', (dd) => moveBetween(dd, ['b'], { tabId: 't1', folderId: 'f1' }, 0))).toBe(true);
+    expect([...get(selectedNodes)].sort()).toEqual(['b', 'f1']);
     await key('Delete');
     expect(get(confirmModalState).options?.title).toBe('Delete "F1"?');
     await answerConfirm(true);
     expect(nodeIn(draft(), 'f1')).toBeUndefined();
+    expect(nodeIn(draft(), 'b')).toBeUndefined();
     expect(nodeIn(draft(), 'a')).toBeDefined();
   });
 

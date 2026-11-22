@@ -504,6 +504,8 @@ test.describe('multi-select on a computer', () => {
     const group = menu.getByRole('group', { name: '2 ticked: 1 tile and Services (and the 2 tiles in it)', exact: false });
     await expect(own.getByRole('menuitem', { name: 'Edit Kilo…' })).toBeVisible();
     await expect(own.getByRole('menuitem', { name: 'Delete Kilo' })).toBeVisible();
+    await expect(own.getByRole('menuitem', { name: 'Size of Kilo' })).toBeVisible();
+    await expect(group.getByRole('menuitem', { name: 'Size of the 2 ticked' })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: /^Tick/ })).toHaveCount(0);
     await expect(group.getByRole('menuitem', { name: 'Delete the 2 ticked' })).toBeVisible();
     await page.keyboard.press('Escape');

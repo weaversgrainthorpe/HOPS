@@ -8,7 +8,7 @@ import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast 
 import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
 import { boundsProblem } from './bounds';
 import { get } from 'svelte/store';
-import { clearSelection, selectOnly, selectTabsOnly, selectionNotice, showTabKeepingSelection } from '$lib/stores/nodeSelection';
+import { clearSelection, selectOnly, selectTabsOnly, selectionInDraft, selectionNotice, showTabKeepingSelection } from '$lib/stores/nodeSelection';
 import { openChildOf } from '$lib/stores/openInPlace';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
@@ -46,7 +46,7 @@ const kids = (c: Container | undefined): LayoutNode[] => (Array.isArray(c?.child
  * on (an item inside a ticked folder goes with it and is not counted again), up to NAMES_SHOWN names
  * then "and N more", and how much the folders hold. None of `ids` in `d`: a TreeOpError.
  */
-export function describeDelete(d: LayoutDashboard, ids: string[]): { title: string; message: string; confirmText: string } {
+export function describeDelete(d: LayoutDashboard, ids: string[], tickedInside = 0): { title: string; message: string; confirmText: string } {
   const nodes = selectionTargets(d, ids)
     .map((id) => findIn(d, id))
     .filter((n): n is LayoutNode => !!n);
@@ -73,6 +73,8 @@ export function describeDelete(d: LayoutDashboard, ids: string[]): { title: stri
         ? `The ${one ? 'folder holds' : 'folders hold'} ${inside}.`
         : `The ${one ? 'folder is' : 'folders are'} empty.`
     );
+    // Ticked items inside an unticked folder go with it (the menu beside the ticks: review N4): say so.
+    if (tickedInside > 0) parts.push(`${tickedInside} of them ${tickedInside === 1 ? 'is' : 'are'} ticked.`);
   }
   parts.push('You can undo this (Ctrl+Z) until you save.');
 
@@ -103,7 +105,8 @@ export async function deleteSelection(ids: string[], opts: { onDeleted?: () => v
   }
   // Busy (a move or its Undo on its way): say so now, rather than ask and then refuse.
   if (refusedWhileBusy()) return false;
-  const ask = describeDelete(d, targets);
+  const inside = selectionInDraft().filter((t) => !targets.includes(t) && (locate(d, t)?.folderChain ?? []).some((f) => targets.includes(f)));
+  const ask = describeDelete(d, targets, inside.length);
   const ok = await confirm({ ...ask, cancelText: 'Cancel', confirmStyle: 'danger' });
   if (!ok) return false;
   const n = targets.length;

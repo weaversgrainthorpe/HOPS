@@ -156,7 +156,7 @@ test.describe('the new copy is shown', () => {
     await expect(copy).not.toContainText('(Copy)');
     expect(errors).toEqual([]);
   });
-  test('a copy landing in a top-row gap hidden under the navbar and selection bar is scrolled clear of them, its mark seen', async ({ page, context }) => {
+  test('a copy landing in a top-row gap hidden under the navbar is scrolled clear of it and of the editing bar, its mark seen', async ({ page, context }) => {
     // Row 0 has a gap at its end; rows below are full, so a Duplicate's first free cell is that gap.
     const f = await importDash(page, context, (id) => [{
       name: 'Main',
