@@ -107,6 +107,14 @@ var (
 	// A name or IPv4 with an optional port. Its neighbours are checked in
 	// code (RE2 has no look-around).
 	fileHostRe = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9.-]*(?::\d{1,5})?`)
+	// A dnsmasq line that names hosts between slashes (address=/nas.lan/192.168.1.20):
+	// its slashes are read as spaces, so the names and the address are found.
+	// A dhcp-range line holds only the pool's bounds, never a site: skipped.
+	fileDnsmasqSlashRe = regexp.MustCompile(`(?m)^[ \t]*(?:address|local|server|ipset|nftset)=/[^\n]*`)
+	fileDnsmasqRangeRe = regexp.MustCompile(`(?m)^[ \t]*dhcp-range=[^\n]*`)
+	// A bookmark's icon address (Firefox's ICON_URI): the site's own favicon,
+	// never a site of its own, so it is not read.
+	fileIconURIRe = regexp.MustCompile(`(?i)\bICON_URI="[^"]*"`)
 	// A path-like word: starts a line or follows a space, quote or bracket.
 	filePathRe = regexp.MustCompile(`(?m)(?:^|[\s"'(])(/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*/?)\*?`)
 )
@@ -229,11 +237,24 @@ func scanText(text string) Extracted {
 func scanChunk(text string, set *addrSet) {
 	// URLs first; their spans are blanked so their host is not found again
 	// as a bare word.
+	text = fileIconURIRe.ReplaceAllStringFunc(text, func(m string) string { return strings.Repeat(" ", len(m)) })
 	rest := []byte(text)
 	for _, loc := range fileURLRe.FindAllStringIndex(text, -1) {
 		if a, ok := parseFileURL(text[loc[0]:loc[1]]); ok {
 			set.add(a)
 		}
+		for i := loc[0]; i < loc[1]; i++ {
+			rest[i] = ' '
+		}
+	}
+	for _, loc := range fileDnsmasqSlashRe.FindAllIndex(rest, -1) {
+		for i := loc[0]; i < loc[1]; i++ {
+			if rest[i] == '/' {
+				rest[i] = ' '
+			}
+		}
+	}
+	for _, loc := range fileDnsmasqRangeRe.FindAllIndex(rest, -1) {
 		for i := loc[0]; i < loc[1]; i++ {
 			rest[i] = ' '
 		}

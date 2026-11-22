@@ -470,7 +470,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 	if len(sites) == 0 {
 		o.addWarning(scanID, "There are no remembered addresses to check. Upload a file first.")
 		_ = o.store.UpdateScanProgress(scanID, 0, 0)
-		run.saveSummary(ctx)
+		run.sayOutcome(ctx, run.saveSummary(ctx))
 		return
 	}
 	slog.Info("discovery file check started", "component", "discovery", "scan_id", scanID, "addresses", len(sites))
@@ -485,8 +485,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 		run.check(ctx, kept)
 	}
 	run.markUnfinished(kept)
-	run.sayOutcome(ctx)
-	run.saveSummary(ctx)
+	run.sayOutcome(ctx, run.saveSummary(ctx))
 }
 
 // classify sorts every remembered address with KeepHome and stores why each
@@ -825,9 +824,34 @@ func (r *fileCheckRun) emit(ctx context.Context, a FileAddress, scheme string, a
 	}
 }
 
-// sayOutcome puts what was not checked, and why, in the scan's warnings.
-func (r *fileCheckRun) sayOutcome(ctx context.Context) {
+// sayOutcome puts what went wrong in the scan's warnings. The counts (the
+// addresses skipped, not checked because the check stopped, or found on a
+// path but not remembered) are said by the results page from the check's
+// saved counts (Task 126: the skipped ones in a note that links to
+// Diagnostics); only when those counts couldn't be kept (noted false) are
+// they said here, so nothing goes unsaid.
+func (r *fileCheckRun) sayOutcome(ctx context.Context, noted bool) {
 	s, id, o := r.sum, r.scanID, r.o
+	if !noted {
+		r.saySkipped(ctx)
+		if s.NotChecked > 0 {
+			o.addWarning(id, plural(s.NotChecked, "address", "addresses")+" on your home network weren't checked because the check stopped.")
+		}
+		if s.PathsNotKept > 0 {
+			o.addWarning(id, plural(s.PathsNotKept, "site", "sites")+fmt.Sprintf(" found on a path weren't remembered: HOPS remembers at most %d addresses. To start again, click Forget these on Settings › Discovery › Sites from a file.", maxFileSites))
+		}
+	}
+	if r.noWarn > maxFileCheckWarnings {
+		o.addWarning(id, plural(r.noWarn-maxFileCheckWarnings, "more address", "more addresses")+" didn't answer.")
+	}
+}
+
+// saySkipped says in the warnings which addresses weren't checked, and why.
+func (r *fileCheckRun) saySkipped(ctx context.Context) {
+	s, id, o := r.sum, r.scanID, r.o
+	if s.Public > 0 {
+		o.addWarning(id, plural(s.Public, "address wasn't", "addresses weren't")+" checked: they aren't on your home network.")
+	}
 	if s.LookupFailed > 0 {
 		o.addWarning(id, plural(s.LookupFailed, "address wasn't", "addresses weren't")+" checked: HOPS couldn't look up their names, so it couldn't tell whether they're on your home network.")
 	}
@@ -840,15 +864,6 @@ func (r *fileCheckRun) sayOutcome(ctx context.Context) {
 	if ctx.Err() == nil && s.Kept == 0 {
 		o.addWarning(id, "None of the addresses from your file is on your home network, so nothing was checked.")
 	}
-	if s.NotChecked > 0 {
-		o.addWarning(id, plural(s.NotChecked, "address", "addresses")+" on your home network weren't checked because the check stopped.")
-	}
-	if s.PathsNotKept > 0 {
-		o.addWarning(id, plural(s.PathsNotKept, "site", "sites")+fmt.Sprintf(" found on a path weren't remembered: HOPS remembers at most %d addresses. To start again, click Forget these on Settings › Discovery › Sites from a file.", maxFileSites))
-	}
-	if r.noWarn > maxFileCheckWarnings {
-		o.addWarning(id, plural(r.noWarn-maxFileCheckWarnings, "more address", "more addresses")+" didn't answer.")
-	}
 }
 
 func plural(n int, one, many string) string {
@@ -858,8 +873,10 @@ func plural(n int, one, many string) string {
 	return strconv.Itoa(n) + " " + many
 }
 
-// saveSummary stores the check's counts, and why it stopped early.
-func (r *fileCheckRun) saveSummary(ctx context.Context) {
+// saveSummary stores the check's counts, and why it stopped early: as the
+// last check's (Sites from a file) and with the check itself (its results
+// page). It reports whether the check's own copy was kept.
+func (r *fileCheckRun) saveSummary(ctx context.Context) bool {
 	if ctx.Err() != nil {
 		maxMinutes := 30
 		if r.o.settings != nil {
@@ -877,6 +894,22 @@ func (r *fileCheckRun) saveSummary(ctx context.Context) {
 		slog.Error("discovery: file check couldn't save its summary", "component", "discovery", "scan_id", r.scanID, "error", err)
 		r.o.addWarning(r.scanID, "HOPS couldn't save this check's summary, so Settings › Discovery › Sites from a file may show an older one. Details are in Settings › Logs.")
 	}
+	noted := true
+	if err := r.o.store.saveFileCheckNotesSummary(r.sum); err != nil {
+		slog.Error("discovery: file check couldn't keep its counts with it", "component", "discovery", "scan_id", r.scanID, "error", err)
+		r.o.addWarning(r.scanID, fileCheckCountsNotKept)
+		noted = false
+	}
 	slog.Info("discovery file check finished", "component", "discovery", "scan_id", r.scanID,
 		"kept", r.sum.Kept, "answered", r.sum.Answered, "errors", r.sum.Errors, "no_answer", r.sum.NoAnswer)
+	return noted
 }
+
+// fileCheckCountsNotKept: the check's counts couldn't be kept with it, so its
+// results page can't say how many were checked (what was skipped, and why, is
+// then said in the warnings).
+const fileCheckCountsNotKept = "HOPS couldn't save this check's counts, so this page can't say how many addresses it checked. Details are in Settings › Logs."
+
+// AddWarning adds a warning to a scan's results page (the API's own
+// problems with a scan it started, said where the scan's are).
+func (o *Orchestrator) AddWarning(scanID, msg string) { o.addWarning(scanID, msg) }

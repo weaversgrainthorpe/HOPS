@@ -40,12 +40,11 @@ const (
 
 // Words the page shows as they are.
 const (
-	fileSitesTooBigText    = "That file is bigger than 5 MB, the most HOPS reads. Use a smaller file, or paste only the part with the addresses."
 	fileSitesNoneFoundText = "No addresses found in this file."
 	fileSitesBusyText      = "A scan is running. Try again when it finishes."
 	// fileSitesSavedBusyText names what is running (fileSitesBusyReason) and
 	// the page's check button, as it then reads (fileCheckButton).
-	fileSitesSavedBusyText = "The addresses were saved, but not checked yet: %s. When it finishes, click %s at the top of this page."
+	fileSitesSavedBusyText = "The addresses were saved, but not checked yet: %s. When it finishes, click %s in Addresses HOPS remembers from your file, below."
 	fileSitesBusyFileCheck = "the check of your last file is still running"
 	fileSitesBusyScan      = "a network scan is running"
 	fileSitesBusyUnknown   = "another scan or check is running"
@@ -56,7 +55,12 @@ const (
 	// fileSitesForgotNotTidiedText: the addresses were forgotten, but SQLite's older copy wasn't cleared.
 	fileSitesForgotNotTidiedText = "HOPS forgot the addresses, but an older copy may stay in HOPS's data folder until HOPS restarts. Restart HOPS to clear it now. Details are in Settings › Logs."
 	fileCheckDeletedText         = "The last check was deleted from Settings › Discovery, so its answers aren't shown. Click Check again."
+	// fileUploadNotesNotKept: what the upload read couldn't be kept with its check.
+	fileUploadNotesNotKept = "HOPS couldn't save what it read from your file (how many addresses it found, and any it left out), so this page can't say it. Details are in Settings › Logs."
 )
+
+// fileSitesTooBigText: the limit is said from fileSitesMaxBytes, never written twice.
+var fileSitesTooBigText = fmt.Sprintf("That file is bigger than %d MB, the most HOPS reads. Use a smaller file, or paste only the part with the addresses.", fileSitesMaxBytes>>20)
 
 // fileSitesPublicText says how many public IP addresses were left out.
 func fileSitesPublicText(n int) string {
@@ -73,7 +77,7 @@ func fileSitesNotSavedText(n int) string {
 	if n == 1 {
 		what = "address wasn't"
 	}
-	return fmt.Sprintf("%d %s added: HOPS remembers at most %d. To start again, click Forget these at the top of this page.", n, what, discovery.MaxFileSites)
+	return fmt.Sprintf("%d %s added: HOPS remembers at most %d. To start again, click Forget these in Addresses HOPS remembers from your file, below.", n, what, discovery.MaxFileSites)
 }
 
 func (r *Router) handleFileSites(w http.ResponseWriter, req *http.Request) {
@@ -180,10 +184,14 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 	}
 	// The page's check button reads Check now until the first check, then Check again (fileCheckButton).
 	button := r.fileCheckButton()
-	id, busy, err := r.startFileCheck(req, ex.Paths)
+	notes := &discovery.FileUploadNotes{FileUploadCounts: discovery.FileUploadCounts{
+		Found: ans.Found, NewCount: n, NmapOther: ans.NmapOther, NotRead: ans.NotRead,
+		NmapSkipped: ans.NmapSkipped, NmapUnread: ans.NmapUnreadable,
+	}, Public: public, NotSaved: notSaved}
+	id, busy, err := r.startFileCheck(req, ex.Paths, notes)
 	if err != nil {
 		slog.Error("discovery: couldn't start a file check", "component", "discovery", "error", err)
-		writeJSONError(w, plainFailureNext("The addresses were saved, but HOPS couldn't start checking them", err, "Click "+button+" at the top of this page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("The addresses were saved, but HOPS couldn't start checking them", err, "Click "+button+" in Addresses HOPS remembers from your file, below; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
 		return
 	}
 	if busy {
@@ -227,7 +235,10 @@ func (r *Router) fileCheckButton() string {
 
 // startFileCheck starts a file check when no scan is running (busy true
 // otherwise). paths are the uploaded file's path words (none on Check again).
-func (r *Router) startFileCheck(req *http.Request, paths []string) (id string, busy bool, err error) {
+//
+// upload: what the upload read from its file (nil on Check again), kept with
+// the check so its results page says it (Task 126).
+func (r *Router) startFileCheck(req *http.Request, paths []string, upload *discovery.FileUploadNotes) (id string, busy bool, err error) {
 	if !r.discoveryOrch.Reserve() {
 		return "", true, nil
 	}
@@ -248,6 +259,13 @@ func (r *Router) startFileCheck(req *http.Request, paths []string) (id string, b
 		_ = r.discoveryStore.SetScanState(id, discovery.StateFailed, "HOPS couldn't clear the last check's answers, so it didn't check again.")
 		r.discoveryOrch.Release()
 		return "", false, err
+	}
+	if upload != nil {
+		if err := r.discoveryStore.SaveFileCheckUpload(id, *upload); err != nil {
+			// The check still runs; its results page says what it can't show.
+			slog.Error("discovery: couldn't keep an upload's counts with its check", "component", "discovery", "scan_id", id, "error", err)
+			r.discoveryOrch.AddWarning(id, fileUploadNotesNotKept)
+		}
 	}
 	r.discoveryOrch.SubmitFileCheck(id, paths)
 	return id, false, nil
@@ -440,7 +458,7 @@ func (r *Router) handleCheckFileSites(w http.ResponseWriter, req *http.Request) 
 		writeJSONError(w, "There are no remembered addresses to check. Upload a file first.", http.StatusBadRequest)
 		return
 	}
-	id, busy, err := r.startFileCheck(req, nil)
+	id, busy, err := r.startFileCheck(req, nil, nil)
 	if err != nil {
 		slog.Error("discovery: couldn't start a file check", "component", "discovery", "error", err)
 		writeJSONError(w, plainFailureNext("Couldn't start the check", err, "Try again; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)

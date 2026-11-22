@@ -22,7 +22,9 @@
     type DiscoveryScan,
     type DiscoveryGateway,
     type DiscoverySlowHost,
+    type FileSkipped,
   } from '$lib/utils/api';
+  import { IGNORED_WHY, addresses } from '$lib/settings/fileSites';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
   import { SITE_NO_ICON, titleSignature } from '$lib/settings/discoveryRowTile';
 
@@ -39,6 +41,10 @@
   // That scan's machines it ran out of time on, or whose ports stopped answering (Task 119).
   let slowHosts = $state<DiscoverySlowHost[]>([]);
   let slowHostsError = $state('');
+  // A file check's addresses it skipped, and why (Task 126).
+  let fileSkipped = $state<FileSkipped | null>(null);
+  let fileSkippedError = $state('');
+  const skippedByName = $derived(fileSkipped ? fileSkipped.lookupFailed + fileSkipped.noAddress + fileSkipped.notLookedUp : 0);
   // Folded until clicked; open when the page is opened at #not-listed (a scan's results page links there).
   let notListedOpen = $state(false);
 
@@ -69,10 +75,11 @@
       return;
     }
     await refresh();
-    // Opened from a scan's out-of-time warning (Task 119): that part, in view.
-    if (page.url.hash === '#out-of-time') {
+    // Opened from a scan's out-of-time warning (Task 119), or a check's skipped note (Task 126): that
+    // part, in view.
+    if (page.url.hash === '#out-of-time' || page.url.hash === '#skipped') {
       await tick();
-      document.getElementById('out-of-time')?.scrollIntoView({ block: 'start' });
+      document.getElementById(page.url.hash.slice(1))?.scrollIntoView({ block: 'start' });
     }
     if (page.url.hash === '#not-listed' && leftOutScan) {
       notListedOpen = true;
@@ -99,6 +106,8 @@
       gatewayError = resp?.gatewayError ?? '';
       slowHosts = resp?.slowHosts ?? [];
       slowHostsError = resp?.slowHostsError ?? '';
+      fileSkipped = resp?.fileSkipped ?? null;
+      fileSkippedError = resp?.fileSkippedError ?? '';
       if (names.ok) {
         detectorNames = Object.fromEntries((names.d?.detectors ?? []).map((d) => [d.id, d.name]));
         namesError = '';
@@ -189,7 +198,8 @@
     detector from what HOPS saw. <b>This computer's gateway</b> says, for one
     scan, what HOPS found on it (it is usually your router). If that scan ran out of time on a
     machine, or a port stopped answering, <b>Ran out of time or stopped answering</b> names it and says
-    what HOPS couldn't finish. <b>Not listed</b> shows, for
+    what HOPS couldn't finish. For a check of your file, <b>Skipped from your file</b> lists the addresses it
+    didn't check, and why. <b>Not listed</b> shows, for
     that scan, the addresses that answered but aren't web pages you can open,
     and why: click it to open it.
   </p>
@@ -338,6 +348,47 @@
               {/each}
             </div>
           {/each}
+        {/if}
+      </section>
+    {/if}
+
+    <!-- A check of your file (Task 126): the addresses it skipped, and why (its results page's note links here). -->
+    {#if leftOutScan && leftOutScan.intensity === 'file'}
+      <section class="section" id="skipped" data-testid="skipped">
+        <h3 class="sub-title">Skipped from your file</h3>
+        {#if fileSkippedError}
+          <LoadError what="the addresses this check skipped" error={fileSkippedError} whole onretry={refresh} />
+        {:else if fileSkipped}
+          <p class="count">From the check of your file of {fmtTime(leftOutScan.createdAt)}.</p>
+          {#if !fileSkipped.counted}
+            <p class="gateway-line">This check didn't finish, so HOPS didn't count the addresses it skipped.</p>
+          {:else if fileSkipped.internet + skippedByName === 0}
+            <EmptyState icon="mdi:check-circle-outline">Nothing was skipped: every address from your file is on your home network.</EmptyState>
+          {:else}
+            {#if fileSkipped.internet > 0}
+              <p class="gateway-line">
+                {addresses(fileSkipped.internet)} {fileSkipped.internet === 1 ? "is an internet site, not on your home network, so it wasn't" : "are internet sites, not on your home network, so they weren't"}
+                checked. HOPS doesn't keep their addresses, so they aren't listed.
+              </p>
+            {/if}
+            {#if skippedByName > 0}
+              {#if !fileSkipped.listed}
+                <p class="gateway-line">{addresses(skippedByName)} {skippedByName === 1 ? "wasn't" : "weren't"} checked because of {skippedByName === 1 ? 'its name' : 'their names'}. Only the last check from your file lists them.</p>
+              {:else}
+                {#if fileSkipped.addresses.length < skippedByName}
+                  <p class="count">The first {formatCount(fileSkipped.addresses.length)} of {formatCount(skippedByName)} are listed.</p>
+                {/if}
+                <div class="table-scroll"><table class="data-table diag" aria-label="Addresses skipped because of their names">
+                  <thead><tr><th>Address</th><th>Why it wasn't checked</th></tr></thead>
+                  <tbody>
+                    {#each fileSkipped.addresses as a (a.url)}
+                      <tr><td class="mono">{a.url}</td><td>{IGNORED_WHY[a.state] ?? a.state}</td></tr>
+                    {/each}
+                  </tbody>
+                </table></div>
+              {/if}
+            {/if}
+          {/if}
         {/if}
       </section>
     {/if}

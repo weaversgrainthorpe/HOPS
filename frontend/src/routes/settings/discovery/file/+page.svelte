@@ -1,10 +1,14 @@
 <script lang="ts">
-  // Settings › Discovery › Sites from a file. Pattern (tenet 12): UploadButton in the title row, the
-  // upload's report in UploadResults (as Settings › Icons), LoadError and EmptyState. The running
-  // check's progress copies the scan page's ([id]/+page.svelte): one getScan every second while it runs
-  // (backing off on failures), one ProgressBar whose words hold the count and the server's phase. The
-  // remembered list is open, as Detectors and scan results are: a heading with its count, SearchField
-  // (searched on the server: the list pages), the table, then the Pager.
+  // Settings › Discovery › Sites from a file (Task 126, owner-approved design). Pattern (tenet 12): the
+  // lede, then "What you can use" (ImportModal's Supported formats box), then ONE input area copied from
+  // New scan's form (.form, .field, .actions: Upload a file or paste the text, one primary Find sites).
+  // Find sites, Upload a file and Check again go straight to the check's results page, as Start scan
+  // does: the results are the normal scan results page. An upload that starts no check (nothing found,
+  // a scan running) says why here, in UploadResults (as Settings › Icons). A running check's progress
+  // copies the scan page's ([id]/+page.svelte): one getScan every second while it runs (backing off on
+  // failures), one ProgressBar. The remembered list is folded (Diagnostics' Not listed: details with the
+  // heading and its count as the summary): SearchField (searched on the server: the list pages), Forget
+  // these and Check again beside it, the table, then the Pager. With nothing remembered it isn't shown.
   import { formatDate, formatTimeOrDateTime, dateStyle } from '$lib/utils/dateTime';
   import { formatCount } from '$lib/utils/formatCount';
   import { onMount, onDestroy, tick } from 'svelte';
@@ -26,12 +30,12 @@
   import { confirm } from '$lib/stores/confirmModal';
   import {
     uploadFileSites, getFileSites, checkFileSites, forgetFileSites, getScan,
-    FILE_SITES_MAX_BYTES, FILE_SITES_TOO_BIG,
+    FILE_SITES_MAX_BYTES, FILE_SITES_TOO_BIG, FILE_SITES_MAX_WORDS,
     type FileSitesUpload, type FileSitesView, type DiscoveryScan,
   } from '$lib/utils/api';
   import {
-    addresses, uploadLines, uploadNeedsCare, yoursLines, answerLines, answerWords, answerTone, answerDetail, IGNORED_WHY,
-    rememberedIgnored, NOTHING_CHECKED, progressText,
+    addresses, uploadLines, uploadNeedsCare, answerWords, answerTone, answerDetail, IGNORED_WHY,
+    rememberedIgnored, progressText,
   } from '$lib/settings/fileSites';
 
   const LIST_KEY = 'settings-file-sites';
@@ -70,9 +74,11 @@
   // The check button reads Check now until the remembered addresses have had a check, then Check again
   // (plain-words audit 3 PW3-11; the server names it the same way, fileCheckButton).
   const checkWord = $derived(view?.check.state === 'none' ? 'Check now' : 'Check again');
-  const summary = $derived(view?.check.state === 'done' ? (view.upload?.lastCheck ?? null) : null);
+  // The remembered list's fold: closed until clicked.
+  let rememberedOpen = $state(false);
   // Ignored addresses still remembered by name (couldn't be looked up, no address, not looked up). Those
-  // not on your home network are forgotten once checked: only their count is kept (the summary says it).
+  // not on your home network are forgotten once checked: only their count is kept (the check's results
+  // page and Diagnostics say it).
   const ignoredKept = $derived(view ? rememberedIgnored(view.ignored) : 0);
   // After Find sites or Upload a file: the report takes the focus, and a live region says what it holds
   // (a status inserted already holding its words is often not read out).
@@ -81,6 +87,8 @@
   let errorBox = $state<HTMLElement | null>(null);
   let announce = $state('');
   const fmtTime = (ts?: string | null) => formatDate(ts ?? undefined, 'dateTime', $dateStyle);
+  // The words said when a check starts (the results page's Check again says the same).
+  const CHECK_STARTED = 'Started checking the addresses from your file';
   const LOAD_FAILED_REASON = "The remembered addresses couldn't be loaded; click Retry.";
   const checkOffReason = $derived(
     !view && loadError ? LOAD_FAILED_REASON : !view || view.count === 0 ? 'Nothing to check yet: upload a file or paste its text first.' : checkRunning ? 'A check is running.' : ''
@@ -178,6 +186,14 @@
     announce = '';
     try {
       const r = await uploadFileSites(text);
+      if (r.scanId) {
+        // A check started: its results page shows its progress, then what it found (as Start scan).
+        stopped = true;
+        stopPolling();
+        toast.success(CHECK_STARTED);
+        await goto(`/settings/discovery/${r.scanId}`);
+        return;
+      }
       report = r;
       if (r.found > 0) pasted = '';
       page = 1;
@@ -226,9 +242,12 @@
     actionError = '';
     checking = true;
     try {
-      await checkFileSites();
-      report = null;
-      await refresh();
+      const { scanId } = await checkFileSites();
+      stopped = true;
+      stopPolling();
+      toast.success(CHECK_STARTED);
+      await goto(`/settings/discovery/${scanId}`);
+      return;
     } catch (e) {
       actionError = `Couldn't start the check: ${errorReason(e)}`;
     } finally {
@@ -290,25 +309,30 @@
 <div class="page">
   <header class="section-header">
     <h2 class="section-title">Sites from a file</h2>
-    <div class="section-actions">
-      <!-- The destructive action at the left, as on a scan's page. -->
-      <span title={forgetOffReason || undefined}>
-        <ActionButton action="delete" label="Forget these" busy={forgetting} disabled={!!forgetOffReason} onclick={() => void forget()} />
-      </span>
-      <span title={checkOffReason || undefined}>
-        <Button variant="secondary" icon="mdi:radar" loading={checking} disabled={!!checkOffReason} onclick={() => void checkAgain()}>
-          {checking ? 'Starting…' : checkWord}
-        </Button>
-      </span>
-      <UploadButton what="a file" label="Upload a file" multiple={false} inputLabel="Choose a file that lists your sites" accept={[]}
-        uploading={sending} onfiles={(f) => void onFileChosen(f)} testid="file-sites-input" />
-    </div>
   </header>
 
   <p class="lede">
-    Find your sites in a file you already have, such as a bookmarks export or your reverse proxy's settings.
-    HOPS keeps only the addresses on your home network, never the file, checks which answer, and lists them under
-    Settings › Discovery as "From your file", ready to add as tiles.
+    <b>Already have a list of your sites somewhere?</b> HOPS can read it and find the ones that answer, the same way a
+    scan does, but only for the addresses you give it.
+  </p>
+
+  <!-- What you can use: ImportModal's Supported formats box (tenet 12). Each row is read by
+       backend/internal/discovery/fileaddrs.go (fileaddrs_sources_test.go has a file for each). -->
+  <div class="supported-formats" data-testid="file-sources">
+    <p class="formats-title">What you can use:</p>
+    <ul>
+      <li><strong>Browser bookmarks:</strong> Chrome, Edge or Firefox: Bookmarks › Export (an .html file).</li>
+      <li><strong>Reverse proxy settings:</strong> a Caddyfile, an nginx .conf, Traefik rules, an Nginx Proxy Manager export.</li>
+      <li><strong>Local DNS or DHCP lists:</strong> Pi-hole or AdGuard local DNS records, an Unbound or dnsmasq config, your router's DHCP list.</li>
+      <li><strong>nmap results:</strong> the file from <code>-oX</code> or <code>-oG</code>.</li>
+      <li><strong>Anything else:</strong> any text with addresses in it, e.g. a notes file or a spreadsheet saved as CSV.</li>
+    </ul>
+  </div>
+
+  <p class="about" data-testid="file-sites-about">
+    Any text file up to {FILE_SITES_MAX_WORDS}. HOPS picks out the web addresses in it and skips internet sites like
+    google.com: it only checks addresses inside your own network, such as <code>nas.lan</code> or
+    <code>192.168.1.20:8080</code>. It saves just that list of addresses, never your file or anything else in it.
   </p>
 
   <!-- What the last upload found (or why it failed), read out once: see showOutcome. -->
@@ -318,22 +342,29 @@
     <div class="alert-error notice" role="alert" tabindex="-1" bind:this={errorBox}>{actionError}</div>
   {/if}
 
-  <section class="paste" aria-label="Paste text">
-    <label for="file-sites-text">Or paste the text</label>
-    <textarea id="file-sites-text" bind:value={pasted} rows="6" aria-describedby="file-sites-text-hint"
-      placeholder="https://nas.home.arpa:5001&#10;grafana.lan&#10;10.0.0.5:8080"></textarea>
-    <p class="hint" id="file-sites-text-hint">Any text with addresses in it, up to 5 MB. Only the addresses are read.</p>
-    <div class="paste-actions">
-      <Button variant="secondary" icon="mdi:magnify" loading={sending} disabled={!pasted.trim()} onclick={() => void send(pasted)}>
+  <!-- ONE input area, New scan's form (.form, .field, .actions): Upload a file, or paste the text into
+       the box, then the one primary Find sites. -->
+  <form class="form" data-testid="file-input-area" onsubmit={(e) => { e.preventDefault(); if (pasted.trim() && !sending) void send(pasted); }}>
+    <div class="field">
+      <div class="choose-row">
+        <UploadButton what="a file" label="Upload a file" variant="secondary" multiple={false} inputLabel="Choose a file that lists your sites" accept={[]}
+          uploading={sending} onfiles={(f) => void onFileChosen(f)} testid="file-sites-input" />
+        <label for="file-sites-text">or paste the text here:</label>
+      </div>
+      <textarea id="file-sites-text" bind:value={pasted} rows="6"
+        placeholder="https://nas.lan:5001&#10;grafana.lan&#10;192.168.1.20:8080"></textarea>
+    </div>
+    <div class="actions">
+      <Button type="submit" variant="primary" icon="mdi:magnify" loading={sending} disabled={!pasted.trim() || sending}>
         {sending ? 'Reading…' : 'Find sites'}
       </Button>
     </div>
-  </section>
+  </form>
 
   {#if report}
-    <!-- What the upload found: the summary, then the rest (UploadResults' lines form, as Settings › Icons). -->
+    <!-- An upload that started no check (nothing found, a scan running): what it found and why, here
+         (UploadResults' lines form, as Settings › Icons). One that started a check went to its results. -->
     <UploadResults summary={reportLines[0] ?? ''} lines={reportLines.slice(1)} warn={uploadNeedsCare(report)}
-      link={report.scanId ? { href: `/settings/discovery/${report.scanId}`, label: 'See what was found' } : undefined}
       bind:heading={reportHeading} ondismiss={() => (report = null)} data-testid="upload-report" />
   {/if}
 
@@ -345,15 +376,13 @@
     {#if loadError}
       <LoadError what="the remembered addresses" error={loadError} stale onretry={refresh} />
     {/if}
-    <div class:stale-data={!!loadError}>
-      <h3 class="sub-title">Last check</h3>
+    <div class="remembered-area" class:stale-data={!!loadError}>
       {#if view.check.state === 'running'}
+        <!-- A check is running (opened again while it runs): its progress, and the way to its results. -->
         <div class="progress" data-testid="check-progress">
           {#if pollError}
             <LoadError what="the check's progress" error={pollError} stale staleNote="The progress below was read earlier and may be out of date." note="HOPS keeps trying by itself (reconnecting…)." onretry={retryProgress} />
           {/if}
-          <!-- One count for both steps (names looked up, then addresses checked), then the phase. The
-               live text is announced politely when it changes. -->
           <ProgressBar value={running?.progressDone ?? 0} max={running?.progressTotal ?? 0} label="Progress of the check"
             text={running ? progressText(running, phase, progressOf) : 'Starting the check…'} />
           <p class="muted small">
@@ -362,104 +391,83 @@
           </p>
         </div>
       {:else if view.check.state === 'incomplete'}
-        <div class="alert-warning" role="alert" data-testid="check-problem">{view.check.problem || `The last check didn't finish. Click ${checkWord}.`}</div>
-      {:else if summary}
-        <div class="summary" data-testid="check-summary">
-          <p>Checked {fmtTime(view.upload?.checkedAt)}.</p>
-          {#if summary.stopped}
-            <p class="alert-warning" role="alert">The check stopped before it finished: {summary.stopped}</p>
-          {/if}
-          {#if summary.kept === 0}
-            <p class="alert-warning" role="status" data-testid="nothing-checked">{NOTHING_CHECKED}</p>
-          {/if}
-          <ul class="counts" aria-label="Which addresses are yours">
-            {#each yoursLines(summary) as l}<li><b>{formatCount(l.n)}</b> {l.what}</li>{/each}
-          </ul>
-          {#if summary.kept > 0}
-            <p class="of-kept">Of the {addresses(summary.kept)} checked:</p>
-            <ul class="counts" aria-label="What they answered">
-              {#each answerLines(summary) as l}<li><b>{formatCount(l.n)}</b> {l.what}</li>{/each}
-            </ul>
-          {/if}
-          {#if summary.pathsFound > 0}
-            <p>{formatCount(summary.pathsFound)} more {summary.pathsFound === 1 ? 'site was' : 'sites were'} found by trying the paths in the file (like /grafana), and {summary.pathsFound === 1 ? 'is' : 'are'} now remembered too.</p>
-          {/if}
-          {#if (summary.pathsNotKept ?? 0) > 0}
-            <p class="alert-warning" role="status">{formatCount(summary.pathsNotKept ?? 0)} {summary.pathsNotKept === 1 ? 'path that answered wasn\'t' : 'paths that answered weren\'t'} remembered: HOPS remembers at most {formatCount(view.max)} addresses.</p>
-          {/if}
-          {#if summary.scanId}
-            <p><a href="/settings/discovery/{summary.scanId}">See what was found</a> (the sites that answered, ready to add as tiles).</p>
-          {/if}
-        </div>
-      {:else if view.count > 0}
-        <p class="muted" data-testid="never-checked">Not checked yet. Click <b>{checkWord}</b> at the top of this page.</p>
-      {:else}
-        <p class="muted">Nothing checked yet.</p>
+        <div class="alert-warning notice" role="alert" data-testid="check-problem">{view.check.problem || `The last check didn't finish. Click ${checkWord}.`}</div>
       {/if}
 
       {#if view.pending > 0 && !checkRunning}
-        <p class="alert-warning" role="status" data-testid="pending-note">
-          {addresses(view.pending)} {view.pending === 1 ? 'is' : 'are'} saved but not checked yet. Names wait here, marked Not checked yet, until HOPS looks them up; any that lead outside your home network are then deleted. A backup holds only the addresses HOPS has checked and kept. Click <b>{checkWord}</b> at the top of this page to check them.
+        <p class="alert-warning notice" role="status" data-testid="pending-note">
+          {addresses(view.pending)} {view.pending === 1 ? 'is' : 'are'} saved but not checked yet. Names wait here, marked Not checked yet, until HOPS looks them up; any that lead outside your home network are then deleted. A backup holds only the addresses HOPS has checked and kept. Click <b>{checkWord}</b> in Addresses HOPS remembers from your file, below, to check them.
         </p>
       {/if}
 
-      <h3 class="sub-title">Remembered addresses <span class="heading-count">({formatCount(view.count)})</span></h3>
-      {#if view.count === 0 && summary}
-        <!-- The last check found none of the file's addresses on your home network, and forgot them. -->
-        <EmptyState icon="mdi:file-search-outline" text="No addresses are remembered: none from the last file was on your home network, so HOPS forgot them after the check. Upload another file or paste its text above." />
-      {:else if view.count === 0}
-        <EmptyState icon="mdi:file-search-outline" text="No remembered addresses yet. Upload a file or paste its text above to find your sites." />
-      {:else}
-        <p data-testid="remembered">
-          Last uploaded {view.uploadedAt ? fmtTime(view.uploadedAt) : 'at an unknown time'}. HOPS remembers at most {formatCount(view.max)}.
-        </p>
-        {#if view.listedTotal > 0}
-          <div data-testid="kept-list">
-            <div class="list-toolbar">
+      {#if view.count > 0}
+        <!-- Folded (Diagnostics' Not listed, the shared details look): the heading and its count. -->
+        <details class="remembered" bind:open={rememberedOpen} data-testid="remembered">
+          <summary><h3 class="sub-title">Addresses HOPS remembers from your file <span class="heading-count">({formatCount(view.count)})</span></h3></summary>
+          <p class="muted small" data-testid="remembered-note">
+            Last uploaded {view.uploadedAt ? fmtTime(view.uploadedAt) : 'at an unknown time'}. HOPS remembers at most {formatCount(view.max)}.
+          </p>
+          <div class="list-toolbar">
+            {#if view.listedTotal > 0}
               <SearchField bind:value={query} bind:input={searchBox} placeholder="Address…"
                 found={view.matched ?? view.listedTotal} total={view.listedTotal} />
+            {/if}
+            <div class="list-actions">
+              <!-- The destructive action at the left, as on a scan's page. -->
+              <span title={forgetOffReason || undefined}>
+                <ActionButton action="delete" label="Forget these" busy={forgetting} disabled={!!forgetOffReason} onclick={() => void forget()} />
+              </span>
+              <span title={checkOffReason || undefined}>
+                <Button variant="secondary" icon="mdi:radar" loading={checking} disabled={!!checkOffReason} onclick={() => void checkAgain()}>
+                  {checking ? 'Starting…' : checkWord}
+                </Button>
+              </span>
             </div>
-            {#if (view.matched ?? view.listedTotal) === 0 && query.trim()}
-              <EmptyState text={nothingMatches(query)} clear={{ label: 'Clear search', onclick: () => (query = ''), focus: () => searchBox }} />
-            {:else}
-              <div class="table-scroll"><table class="data-table" aria-label="Remembered addresses">
-                <thead><tr><th>Address</th><th>Last answer</th><th>Added</th></tr></thead>
+          </div>
+          {#if view.listedTotal > 0}
+            <div data-testid="kept-list">
+              {#if (view.matched ?? view.listedTotal) === 0 && query.trim()}
+                <EmptyState text={nothingMatches(query)} clear={{ label: 'Clear search', onclick: () => (query = ''), focus: () => searchBox }} />
+              {:else}
+                <div class="table-scroll"><table class="data-table" aria-label="Remembered addresses">
+                  <thead><tr><th>Address</th><th>Last answer</th><th>Added</th></tr></thead>
+                  <tbody>
+                    {#each view.addresses as a (a.url)}
+                      {@const detail = answerDetail(a)}
+                      <tr data-address={a.url}>
+                        <td class="address">{a.url}</td>
+                        <td>
+                          <span class="badge {answerTone(a)}">{answerWords(a, checkRunning)}</span>
+                          {#if detail}<div class="muted small">{detail}</div>{/if}
+                        </td>
+                        <td>{fmtTime(a.addedAt)}</td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table></div>
+                <Pager listKey={LIST_KEY} total={view.matched ?? view.listedTotal} bind:page bind:size={pageSize} name="Remembered addresses" />
+              {/if}
+            </div>
+          {/if}
+          <!-- Only the ignored addresses HOPS still remembers are listed by name: the ones not on your
+               home network are forgotten after the check, and only counted (the check's results page). -->
+          {#if ignoredKept > 0 && view.ignoredSample.length > 0}
+            <div class="ignored" data-testid="ignored-list">
+              <h4 class="sub-title">Not checked because of {ignoredKept === 1 ? 'its name' : 'their names'} <span class="heading-count">({formatCount(ignoredKept)})</span></h4>
+              {#if view.ignoredSample.length < ignoredKept}
+                <p class="hint">The first {formatCount(view.ignoredSample.length)} are listed.</p>
+              {/if}
+              <div class="table-scroll"><table class="data-table" aria-label="Addresses not checked">
+                <thead><tr><th>Address</th><th>Why it wasn't checked</th></tr></thead>
                 <tbody>
-                  {#each view.addresses as a (a.url)}
-                    {@const detail = answerDetail(a)}
-                    <tr data-address={a.url}>
-                      <td class="address">{a.url}</td>
-                      <td>
-                        <span class="badge {answerTone(a)}">{answerWords(a, checkRunning)}</span>
-                        {#if detail}<div class="muted small">{detail}</div>{/if}
-                      </td>
-                      <td>{fmtTime(a.addedAt)}</td>
-                    </tr>
+                  {#each view.ignoredSample as s (s.url)}
+                    <tr><td class="address">{s.url}</td><td>{IGNORED_WHY[s.state] ?? s.state}</td></tr>
                   {/each}
                 </tbody>
               </table></div>
-              <Pager listKey={LIST_KEY} total={view.matched ?? view.listedTotal} bind:page bind:size={pageSize} name="Remembered addresses" />
-            {/if}
-          </div>
-        {/if}
-        <!-- Only the ignored addresses HOPS still remembers are listed by name: the ones not on your
-             home network are forgotten after the check, and only counted (in the summary above). -->
-        {#if ignoredKept > 0 && view.ignoredSample.length > 0}
-          <div data-testid="ignored-list">
-            <h3 class="sub-title">Not checked because of {ignoredKept === 1 ? 'its name' : 'their names'} <span class="heading-count">({formatCount(ignoredKept)})</span></h3>
-            {#if view.ignoredSample.length < ignoredKept}
-              <p class="hint">The first {formatCount(view.ignoredSample.length)} are listed.</p>
-            {/if}
-            <div class="table-scroll"><table class="data-table" aria-label="Addresses not checked">
-              <thead><tr><th>Address</th><th>Why it wasn't checked</th></tr></thead>
-              <tbody>
-                {#each view.ignoredSample as s (s.url)}
-                  <tr><td class="address">{s.url}</td><td>{IGNORED_WHY[s.state] ?? s.state}</td></tr>
-                {/each}
-              </tbody>
-            </table></div>
-          </div>
-        {/if}
+            </div>
+          {/if}
+        </details>
       {/if}
     </div>
   {/if}
@@ -471,17 +479,45 @@
   .muted { color: var(--text-secondary); }
   .small { font-size: var(--font-small); }
   .notice { margin-bottom: 1rem; }
-  /* The paste box: DetectorEditModal's textarea (full width, monospace, grows downwards). */
-  .paste { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 1.25rem; }
-  .paste textarea { width: 100%; box-sizing: border-box; resize: vertical; font-family: var(--font-mono); }
-  .paste .hint { margin: 0.1rem 0 0; }
-  .paste-actions { display: flex; justify-content: flex-end; }
-  .counts { margin: 0; padding-left: 1.25rem; }
-  .counts li + li { margin-top: 0.2rem; }
-  .summary p { margin: 0.5rem 0; }
-  .of-kept { margin-top: 0.75rem; }
+  /* What you can use: ImportModal's .supported-formats box. */
+  .supported-formats {
+    margin: 0 0 1rem 0;
+    padding: 1rem;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+  }
+  .formats-title {
+    margin: 0 0 0.5rem 0;
+    font-size: var(--font-small);
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .supported-formats ul { margin: 0; padding-left: 1.5rem; list-style: disc; }
+  .supported-formats li { font-size: var(--font-small); color: var(--text-secondary); margin-bottom: 0.25rem; }
+  .supported-formats li:last-child { margin-bottom: 0; }
+  .supported-formats strong { color: var(--text-primary); }
+  .about { color: var(--text-secondary); margin: 0 0 1.25rem; }
+  /* New scan's code look (its hint). */
+  code {
+    background: var(--bg-tertiary);
+    padding: 0.05rem 0.3rem;
+    border-radius: var(--radius-sm);
+    font-size: var(--font-small);
+  }
+  /* The input area: New scan's form. */
+  .form { display: flex; flex-direction: column; gap: 1.2rem; margin-bottom: 1.5rem; }
+  .field { display: flex; flex-direction: column; gap: 0.4rem; }
+  .choose-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+  .field textarea { width: 100%; box-sizing: border-box; resize: vertical; font-family: var(--font-mono); }
+  .actions { display: flex; gap: 0.6rem; justify-content: flex-end; }
   .progress { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 1rem; }
-  .list-toolbar { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 0.5rem 0 0.75rem; }
+  /* The fold: Diagnostics' Not listed (the shared details look: OtherRestartWays). */
+  .remembered summary { cursor: pointer; color: var(--accent-text); }
+  .remembered summary .sub-title { display: inline; }
+  .list-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0.5rem 0 0.75rem; }
+  .list-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-left: auto; }
+  .ignored { margin-top: 1.25rem; }
   /* A web address in the normal font (rulebook decision 14); a long one wraps. */
   .address { overflow-wrap: anywhere; }
 </style>

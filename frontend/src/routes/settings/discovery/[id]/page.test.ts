@@ -535,34 +535,80 @@ describe('discovery gone table', () => {
 describe('a file check with nothing to add', () => {
   const fileScan = (state: string) => ({ id: 's1', createdAt: '2026-11-20T10:00:00Z', cidr: 'from-file', intensity: 'file', label: 'From your file', state, progressTotal: 1, progressDone: 1 });
   const summary = (kept: number) => ({ scanId: 's1', kept, public: 3, lookupFailed: 0, noAddress: 0, notLookedUp: 0, answered: 0, errors: 0, outside: 0, noAnswer: kept, notChecked: 0, pathsFound: 0 });
-  const view = (kept: number) => ({ count: kept, upload: { lastCheck: summary(kept) }, addresses: [] });
+  // Task 126: the check's own counts come with the scan (fileNotes), never from Sites from a file.
+  const notes = (kept: number) => ({ summary: summary(kept) });
 
-  it('none on your home network: says nothing was checked (never "none answered"), with a link', async () => {
-    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [] });
-    m.getFileSites.mockResolvedValue(view(0));
+  it('none on your home network: says nothing was checked (never "none answered"), and the note says why', async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [], fileNotes: notes(0) });
     render(Page);
-    await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/^\s*None of the addresses from your file is on your home network, so nothing was checked\./));
+    await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/^\s*None of the addresses from your file is on your home network, so nothing was checked\. The note above says why\./));
     expect(screen.getByTestId('file-empty').textContent).not.toMatch(/answered/);
-    expect(screen.getByRole('link', { name: 'Settings › Discovery › Sites from a file' }).getAttribute('href')).toBe('/settings/discovery/file');
+    expect(screen.getByTestId('skipped-note').textContent).toMatch(/3 addresses skipped: they're internet sites, not on your home network\./);
   });
 
   it('checked but none answered: says how many were checked', async () => {
-    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [] });
-    m.getFileSites.mockResolvedValue(view(2));
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [], fileNotes: notes(2) });
     render(Page);
     await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/HOPS checked 2 addresses from your file, and none of them answered\./));
   });
 
-  it('the counts can\'t be read: neutral words that claim neither', async () => {
-    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [] });
-    m.getFileSites.mockRejectedValue(new Error('offline'));
+  it('the counts can\'t be read: said, and neutral words that claim neither', async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [], fileNotesError: "Couldn't load how many addresses this check found and skipped: busy." });
     render(Page);
     await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/none of the addresses from your file answered, or none was on your home network/));
+    expect(document.body.textContent).toContain("Couldn't load how many addresses this check found and skipped");
+    expect(screen.queryByTestId('skipped-note')).toBeNull();
+  });
+
+  // Task 126: what Sites from a file's "Last check" said is said here, where a scan says it.
+  it('says what the file held, what was checked, what was skipped (linking to Diagnostics) and what went wrong', async () => {
+    m.getScan.mockResolvedValue({
+      scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: ['wiki.lan didn\'t answer (no answer).'],
+      fileNotes: {
+        upload: { found: 20, newCount: 7, nmapOther: 2, notRead: 1, nmapSkipped: 1, nmapUnreadable: true, public: 2, notSaved: 3 },
+        summary: { scanId: 's1', kept: 9, public: 4, lookupFailed: 1, noAddress: 2, notLookedUp: 0, answered: 5, errors: 1, outside: 1, noAnswer: 1, notChecked: 1, pathsFound: 2, pathsNotKept: 1, stopped: 'the time limit was reached' },
+      },
+    });
+    render(Page);
+    const note = await screen.findByTestId('file-note');
+    const t = (note.textContent ?? '').replace(/\s+/g, ' ');
+    expect(t).toContain('Your file had 20 addresses (7 new to HOPS).');
+    expect(t).toContain("2 other services in it aren't web pages, so they weren't checked.");
+    expect(t).toContain("1 machine in the nmap file has no address HOPS can use, so it wasn't checked.");
+    expect(t).toContain("HOPS checked 9 addresses on your home network: 5 answered, 1 answered with an error, 1 didn't answer, 1 sends visitors outside your home network (not followed) and 1 not checked (the check stopped).");
+    expect(t).toContain('2 more sites were found by trying the paths in the file (like /grafana), and are now remembered too.');
+    const skipped = screen.getByTestId('skipped-note');
+    expect((skipped.textContent ?? '').replace(/\s+/g, ' ')).toContain("9 addresses skipped: 6 are internet sites, not on your home network; HOPS couldn't look up 1 name; 2 names lead to no address. See them in Discovery › Diagnostics.");
+    expect(skipped.querySelector('a')?.getAttribute('href')).toBe('/settings/discovery/diagnostics?scan=s1#skipped');
+    const warnings = document.querySelector('.warnings')?.textContent ?? '';
+    expect(warnings).toContain("wiki.lan didn't answer");
+    expect(warnings).toContain("1 more address in the file wasn't read: HOPS reads at most 10,000 from one file.");
+    expect(warnings).toContain("This nmap file couldn't be read as nmap results");
+    expect(warnings).toContain("3 new addresses weren't remembered: HOPS remembers at most 10,000.");
+    expect(warnings).toContain("1 site found on a path wasn't remembered");
+    expect(warnings).toContain('The check stopped before it finished: the time limit was reached.');
+  });
+
+  it('one address skipped because its name could not be looked up: the owner\'s words', async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [],
+      fileNotes: { summary: { ...summary(1), public: 0, lookupFailed: 1 } } });
+    render(Page);
+    const skipped = await screen.findByTestId('skipped-note');
+    expect((skipped.textContent ?? '').replace(/\s+/g, ' ').trim()).toBe("1 address skipped: HOPS couldn't look up its name. See it in Discovery › Diagnostics.");
+  });
+
+  it('a check that is still running says what the file held, and nothing it has not counted yet', async () => {
+    m.getScan.mockResolvedValue({ scan: { ...fileScan('running'), progressDone: 1, progressTotal: 4 }, results: [], recentHosts: [], phase: '', progressOf: 'addresses', warnings: [],
+      fileNotes: { upload: { found: 4, newCount: 4, nmapOther: 0, notRead: 0, nmapSkipped: 0, nmapUnreadable: false, public: 0, notSaved: 0 } } });
+    render(Page);
+    const note = await screen.findByTestId('file-note');
+    expect((note.textContent ?? '').trim()).toBe('Your file had 4 addresses (4 new to HOPS).');
+    expect(screen.queryByTestId('skipped-note')).toBeNull();
+    expect(screen.getByTestId('scan-progress')).toBeTruthy();
   });
 
   it("a check whose comparison fails says so without the word scan (Task 106 fix round 1, I1)", async () => {
     m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [] });
-    m.getFileSites.mockResolvedValue(view(2));
     m.getScanDiff.mockRejectedValue(new Error("HOPS couldn't read one of the two results. Reload the page; if it keeps happening, see Settings › Logs."));
     render(Page);
     const err = await screen.findByTestId('diff-error');

@@ -28,7 +28,7 @@
   import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning, dashboards } from '$lib/stores/config';
   import {
     getScan, cancelScan, deleteScan, updateScanResult, promoteScan, createScan, EditLeaseError, ResultsGoneError,
-    createDetector, getScanDiff, checkFileSites, getFileSites, type FileCheckSummary,
+    createDetector, getScanDiff, checkFileSites, type FileCheckNotes,
     type ScanDiff,
     type DiscoveryScan, type DiscoveryResult, type DiscoveryReplacement,
     type DiscoveryDetector, type DiscoveryDetectorInput, type PromoteTarget,
@@ -44,7 +44,7 @@
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
   import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, SITE_NO_ICON, titleSignature, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { isFileScan, isFileRow, fileRowAddress, addresses, NOTHING_CHECKED, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast } from '$lib/settings/fileSites';
+  import { isFileScan, isFileRow, fileRowAddress, addresses, NOTHING_CHECKED, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileNoteLines, skippedText, fileWarningLines } from '$lib/settings/fileSites';
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   import type { Entry } from '$lib/types';
 
@@ -167,23 +167,15 @@
     pageTitleOverride.set(pageTitle);
     return () => pageTitleOverride.set(null);
   });
-  // A finished file check with no rows: its own counts (from Sites from a file) say whether nothing
-  // was checked (none on your home network) or nothing answered. Read once per check; '' = not known
-  // (that list couldn't be read, or this isn't the last check), and the words then claim neither.
-  let fileSummary = $state<FileCheckSummary | null>(null);
-  let fileSummaryFor = '';
-  $effect(() => {
-    const s = scan;
-    if (!s || !isFileScan(s) || s.state !== 'complete' || results.length > 0 || fileSummaryFor === s.id) return;
-    fileSummaryFor = s.id;
-    fileSummary = null;
-    getFileSites({ limit: 1 })
-      .then((v) => {
-        const c = v.upload?.lastCheck;
-        if (c && c.scanId === s.id && scan?.id === s.id) fileSummary = c;
-      })
-      .catch(() => { /* the neutral words below stand; nothing is claimed */ });
-  });
+  // A file check's own counts, kept with it (Task 126): what the file held, what was checked and what
+  // was skipped, said in the notes and warnings below (the scan's patterns). Unreadable is said
+  // (LoadError), never shown as none; a finished check with no rows then claims neither reason.
+  let fileNotes = $state<FileCheckNotes | null>(null);
+  let fileNotesError = $state('');
+  const fileSummary = $derived(fileNotes?.summary ?? null);
+  const fileInfo = $derived(fromFile ? fileNoteLines(fileNotes) : []);
+  const fileSkipped = $derived(fromFile ? skippedText(fileNotes) : { count: 0, text: '' });
+  const fileWarnings = $derived(fromFile ? fileWarningLines(fileNotes) : []);
   // Why Delete is off while the job runs (Task 119); '' once it has finished.
   const whyNoDelete = $derived(deleteWhyNot(scan));
   const scanOf = (ts?: string) => (isKnownTime(ts) ? `the ${formatDate(ts, 'date', $dateStyle)} ${scanWord}` : `the earlier ${scanWord}`);
@@ -223,6 +215,8 @@
     phase = '';
     warnings = [];
     outOfTime = '';
+    fileNotes = null;
+    fileNotesError = '';
     lastResultTs = '';
     diff = null;
     diffError = '';
@@ -305,6 +299,8 @@
       outOfTime = data.outOfTime ?? '';
       leftOutCount = data.leftOutCount ?? 0;
       leftOutError = data.leftOutError ?? '';
+      fileNotes = data.fileNotes ?? null;
+      fileNotesError = data.fileNotesError ?? '';
 
       hydrateDrafts();
 
@@ -920,13 +916,14 @@
       <div class="alert-error scan-error" role="alert">Couldn't finish the {scanWord}{scan.errorMessage ? `: ${scan.errorMessage.replace(/\.$/, '')}` : ''}.</div>
     {/if}
 
-    {#if warnings.length > 0 || outOfTime}
+    {#if warnings.length > 0 || outOfTime || fileWarnings.length > 0}
       <div class="status-banner boxed warnings" role="alert">
         <Icon icon="mdi:alert-outline" width="20" />
         <div>
           <strong>{warningsHeading(scan.state, scanWord)}</strong>
           <ul>
             {#each warnings as w}<li>{w}</li>{/each}
+            {#each fileWarnings as w}<li>{w}</li>{/each}
             {#if outOfTime}
               <li data-testid="out-of-time-warning">
                 {outOfTime} See what HOPS couldn't finish in
@@ -936,6 +933,26 @@
           </ul>
         </div>
       </div>
+    {/if}
+
+    {#if fileNotesError}
+      <LoadError what="how many addresses this check found and skipped" error={fileNotesError} whole onretry={retryLoad} />
+    {/if}
+    {#if fileInfo.length > 0}
+      <!-- What the file held and what was checked (Task 126): the left-out note's look, below. -->
+      <p class="status-banner boxed tone-info file-note" role="status" data-testid="file-note">
+        <Icon icon="mdi:information-outline" width="20" />
+        <span>{fileInfo.join(' ')}</span>
+      </p>
+    {/if}
+    {#if fileSkipped.count > 0}
+      <p class="status-banner boxed tone-info skipped-note" role="status" data-testid="skipped-note">
+        <Icon icon="mdi:information-outline" width="20" />
+        <span>
+          {fileSkipped.text}
+          See {fileSkipped.count === 1 ? 'it' : 'them'} in <a href={`/settings/discovery/diagnostics?scan=${encodeURIComponent(scan.id)}#skipped`}>Discovery › Diagnostics</a>.
+        </span>
+      </p>
     {/if}
 
     {#if leftOutError}
@@ -960,7 +977,7 @@
           {#if diff.comparable && diff.baseline}
             <div class="diff-summary" data-testid="diff-summary">
               <strong>{diff.counts.new} new, {diff.counts.gone} gone</strong>{#if diff.counts.changed > 0}, {diff.counts.changed} changed{/if}
-              since {scanOf(diff.baseline.createdAt)}{#if diff.baseline.label} ({diff.baseline.label}){/if}
+              since {scanOf(diff.baseline.createdAt)}{#if diff.baseline.label && !fromFile}{' '}({diff.baseline.label}){/if}
             </div>
             <div class="diff-filter filter-toggles" role="group" aria-label="Show">
               <button type="button" aria-pressed={diffFilter === 'new'} onclick={() => (diffFilter = 'new')}>New or changed <span class="count" aria-label={`${diff.counts.new + diff.counts.changed} in all`}>{diff.counts.new + diff.counts.changed}</span></button>
@@ -1018,11 +1035,11 @@
         <EmptyState icon="mdi:magnify-close" data-testid={fromFile ? 'file-empty' : undefined}>
           {#if fromFile}
             {#if fileSummary && fileSummary.kept === 0}
-              {NOTHING_CHECKED} <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a> says why each was ignored.
+              {NOTHING_CHECKED} The note above says why.
             {:else if fileSummary}
               HOPS checked {addresses(fileSummary.kept)} from your file, and none of them answered. <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a> lists each one's answer.
             {:else}
-              The check finished with no sites to add: none of the addresses from your file answered, or none was on your home network (the warnings above say which). <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a> lists each address and why.
+              The check finished with no sites to add: none of the addresses from your file answered, or none was on your home network. <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a> lists each address and its last answer.
             {/if}
           {:else}
             The scan finished and found nothing at {scan.cidr}. Check the addresses, or scan again with Light or Thorough (Edit &amp; re-scan).
@@ -1307,6 +1324,8 @@
   /* A web address in the normal font (rulebook decision 14), wrapping when long. */
   .file-address { overflow-wrap: anywhere; }
   .scan-error { margin-bottom: 1rem; }
+  /* A file check's notes (Task 126): the warnings box's spacing. */
+  .file-note, .skipped-note { margin: 0 0 1rem; }
   .progress { margin-bottom: 1rem; }
   .recent { margin: 0.4rem 0 0; }
   /* The look is app.css .status-banner.boxed (warning): the theme's colours. */

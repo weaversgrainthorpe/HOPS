@@ -1,0 +1,18 @@
+[
+  {
+    "id": 1,
+    "domain_names": ["nas.lan", "files.lan"],
+    "forward_scheme": "http",
+    "forward_host": "192.168.1.20",
+    "forward_port": 5000,
+    "enabled": 1
+  },
+  {
+    "id": 2,
+    "domain_names": ["photos.lan"],
+    "forward_scheme": "http",
+    "forward_host": "192.168.1.21",
+    "forward_port": 2283,
+    "enabled": 1
+  }
+]

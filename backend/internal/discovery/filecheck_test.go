@@ -793,14 +793,16 @@ func TestFileCheckLookupFailedSaid(t *testing.T) {
 	if err := store.db.QueryRow(`SELECT COUNT(*) FROM file_sites WHERE host = ?`, a.Host).Scan(&n); err != nil || n != 1 {
 		t.Errorf("%d rows for the name (err %v), want 1 (the name only)", n, err)
 	}
-	said := false
+	// Task 126: said by the results page's note, from the counts kept with
+	// the check; not as a warning too.
+	notes, err := store.FileCheckNotes(sc.ID)
+	if err != nil || notes.Summary == nil || notes.Summary.LookupFailed != 1 {
+		t.Errorf("the check's own counts = %+v (err %v), want 1 lookup failed", notes, err)
+	}
 	for _, w := range o.Warnings(sc.ID) {
 		if strings.Contains(w, "couldn't look up") {
-			said = true
+			t.Errorf("said as a warning as well: %v", w)
 		}
-	}
-	if !said {
-		t.Errorf("not said: %v", o.Warnings(sc.ID))
 	}
 	sum, _ := store.FileUploadSummary()
 	if sum.LastCheck.LookupFailed != 1 || sum.LastCheck.Public != 0 {
@@ -810,16 +812,37 @@ func TestFileCheckLookupFailedSaid(t *testing.T) {
 
 func TestFileCheckNothingKeptSaid(t *testing.T) {
 	withFakeFileDNS(t, map[string][]string{"public.example.com": {"203.0.113.5"}})
-	o, _, sc, _ := runFileCheckFor(t, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
+	o, store, sc, _ := runFileCheckFor(t, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
 	if sc.State != StateComplete {
 		t.Errorf("state %s", sc.State)
 	}
-	said := false
-	for _, w := range o.Warnings(sc.ID) {
-		said = said || strings.Contains(w, "None of the addresses from your file is")
+	// Task 126: the results page says it from the check's own counts.
+	notes, err := store.FileCheckNotes(sc.ID)
+	if err != nil || notes.Summary == nil || notes.Summary.Kept != 0 || notes.Summary.Public != 1 {
+		t.Errorf("the check's own counts = %+v (err %v), want 0 kept, 1 public", notes, err)
 	}
-	if !said {
-		t.Errorf("zero kept not said: %v", o.Warnings(sc.ID))
+	if w := o.Warnings(sc.ID); len(w) != 0 {
+		t.Errorf("warnings = %v, want none (the note says it)", w)
+	}
+}
+
+// Task 126: when the check's own counts can't be kept, what was skipped is
+// said in the warnings instead, with why the page can't count it: never lost.
+func TestFileCheckCountsNotKeptSaidInWarnings(t *testing.T) {
+	withFakeFileDNS(t, map[string][]string{"public.example.com": {"203.0.113.5"}}, "flaky.example.com")
+	addrs := []FileAddress{{Scheme: "https", Host: "public.example.com"}, {Scheme: "http", Host: "flaky.example.com"}}
+	o, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.db.Exec(`DROP TABLE scan_file_check`); err != nil {
+		t.Fatal(err)
+	}
+	_, _, sc, _ := runFileCheckOn(t, o, store, addrs, nil)
+	want := []string{fileCheckCountsNotKept, "1 address wasn't checked: they aren't on your home network.",
+		"couldn't look up their names", "None of the addresses from your file is on your home network"}
+	got := strings.Join(o.Warnings(sc.ID), "\n")
+	for _, w := range want {
+		if !strings.Contains(got, w) {
+			t.Errorf("warnings lack %q:\n%s", w, got)
+		}
 	}
 }
 

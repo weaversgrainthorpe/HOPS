@@ -308,12 +308,13 @@ background picker and message in HOPS look and read the same.
 
 ### Discovery
 
-- **Sites from a file.** Upload or paste your bookmarks, your reverse
-  proxy's or DNS server's settings, or nmap results on the new **Settings ›
-  Discovery › Sites from a file** page: HOPS keeps only the addresses (never
-  the file), forgets the ones that aren't on your home network once it has
-  checked them, and lists your sites that answer as a "From your file" scan
-  to add as tiles.
+- **Sites from a file.** Already have a list of your sites? Upload or paste
+  your bookmarks, your reverse proxy's or DNS server's settings, nmap
+  results or any text with addresses on the new **Settings › Discovery ›
+  Sites from a file** page, which lists what you can use. HOPS keeps only the
+  addresses (never the file), checks only the ones on your home network, and
+  opens the check's results like a scan's, with notes saying what your file
+  held and what was skipped (Diagnostics lists them), ready to add as tiles.
 - **Patterns in detectors.** Detectors can match page text, titles and
   headers by pattern, so a renamed page still matches. Pi-hole is the first
   built-in to use this. A pattern that can't work is refused when you save,

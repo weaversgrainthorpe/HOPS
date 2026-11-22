@@ -468,6 +468,16 @@ func runMigrations(db *sql.DB) error {
 			PRIMARY KEY (scan_id, host),
 			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
 		)`,
+		// 3.2 (Task 126): what one "From your file" check said, so its results
+		// page says it, also after a restart: the upload that started it (its
+		// counts, '' on Check again) and the check's own counts ('' until it
+		// ends). Counts only, never an address. Deleted with the scan.
+		`CREATE TABLE IF NOT EXISTS scan_file_check (
+			scan_id TEXT PRIMARY KEY,
+			upload  TEXT NOT NULL DEFAULT '',
+			summary TEXT NOT NULL DEFAULT '',
+			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
+		)`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
 			return fmt.Errorf("failed to create discovery tables: %w", err)

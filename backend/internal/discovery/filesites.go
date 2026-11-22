@@ -143,6 +143,73 @@ type FileUploadCounts struct {
 	NmapUnread  bool `json:"nmapUnreadable"`
 }
 
+// FileUploadNotes is what the upload that started a check read from its
+// file (Task 126): its counts, the IP addresses it left out because they
+// aren't on the home network, and the new ones the 10,000 limit kept out.
+type FileUploadNotes struct {
+	FileUploadCounts
+	Public   int `json:"public"`
+	NotSaved int `json:"notSaved"`
+}
+
+// FileCheckNotes is what one file check said, kept with it (scan_file_check)
+// so its results page says it: Upload is nil on Check again, Summary nil
+// until the check has ended.
+type FileCheckNotes struct {
+	Upload  *FileUploadNotes  `json:"upload,omitempty"`
+	Summary *FileCheckSummary `json:"summary,omitempty"`
+}
+
+// SaveFileCheckUpload keeps what the upload read with the check it started.
+func (s *Store) SaveFileCheckUpload(scanID string, u FileUploadNotes) error {
+	b, err := json.Marshal(u)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`INSERT INTO scan_file_check (scan_id, upload) VALUES (?, ?)
+		ON CONFLICT(scan_id) DO UPDATE SET upload = excluded.upload`, scanID, string(b))
+	return err
+}
+
+// saveFileCheckNotesSummary keeps a check's counts with it (whether or not
+// it is still the last check: its own results page says them).
+func (s *Store) saveFileCheckNotesSummary(c FileCheckSummary) error {
+	b, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`INSERT INTO scan_file_check (scan_id, summary) VALUES (?, ?)
+		ON CONFLICT(scan_id) DO UPDATE SET summary = excluded.summary`, c.ScanID, string(b))
+	return err
+}
+
+// FileCheckNotes is what a check said; empty (no upload, no summary) when
+// nothing was kept for it.
+func (s *Store) FileCheckNotes(scanID string) (*FileCheckNotes, error) {
+	var upload, summary string
+	err := s.db.QueryRow(`SELECT upload, summary FROM scan_file_check WHERE scan_id = ?`, scanID).Scan(&upload, &summary)
+	if errors.Is(err, sql.ErrNoRows) {
+		return &FileCheckNotes{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	n := &FileCheckNotes{}
+	if upload != "" {
+		n.Upload = &FileUploadNotes{}
+		if err := json.Unmarshal([]byte(upload), n.Upload); err != nil {
+			return nil, fmt.Errorf("read what the upload found: %w", err)
+		}
+	}
+	if summary != "" {
+		n.Summary = &FileCheckSummary{}
+		if err := json.Unmarshal([]byte(summary), n.Summary); err != nil {
+			return nil, fmt.Errorf("read the check's counts: %w", err)
+		}
+	}
+	return n, nil
+}
+
 // FileUpload is the last upload and the last check. LastCheck is the
 // summary of the check named by CheckScanID, and nil until that check has
 // finished: a check that is running, or one that never finished, never shows

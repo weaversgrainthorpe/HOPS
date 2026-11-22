@@ -1,0 +1,5 @@
+Home lab notes
+- Proxmox: https://192.168.1.10:8006
+- Pi-hole admin is at pihole.lan/admin
+- Old box 192.168.1.50 (switched off)
+- mail me at someone@example.com

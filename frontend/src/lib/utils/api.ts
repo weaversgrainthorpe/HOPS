@@ -1972,6 +1972,10 @@ export async function getScan(id: string, resultsSince?: string): Promise<{
   leftOutCount?: number;
   /** Why leftOutCount couldn't be read (never shown as 0). */
   leftOutError?: string;
+  /** A file check only (Task 126): what the upload that started it read, and its own counts once it
+   *  has ended. Absent when unreadable: fileNotesError then says why. */
+  fileNotes?: FileCheckNotes;
+  fileNotesError?: string;
 }> {
   // Pass resultsSince as a cursor so the server only returns rows
   // newer than what we've already loaded. The first call passes
@@ -2051,8 +2055,41 @@ export async function promoteScan(
 
 /** The most a file (or pasted text) may be: a fixed limit, the server's too. */
 export const FILE_SITES_MAX_BYTES = 5 * 1024 * 1024;
+/** FILE_SITES_MAX_BYTES in words ("5 MB"): every sentence that names the limit says this. */
+export const FILE_SITES_MAX_WORDS = `${FILE_SITES_MAX_BYTES / (1024 * 1024)} MB`;
 /** Said when a file is over FILE_SITES_MAX_BYTES (the server's own words). */
-export const FILE_SITES_TOO_BIG = 'That file is bigger than 5 MB, the most HOPS reads. Use a smaller file, or paste only the part with the addresses.';
+export const FILE_SITES_TOO_BIG = `That file is bigger than ${FILE_SITES_MAX_WORDS}, the most HOPS reads. Use a smaller file, or paste only the part with the addresses.`;
+
+/** What one file check said, kept with it (Task 126): the upload that started it (absent on Check
+ *  again) and its own counts (absent until it has ended). */
+export interface FileCheckNotes {
+  upload?: {
+    found: number;
+    newCount: number;
+    nmapOther: number;
+    notRead: number;
+    nmapSkipped: number;
+    nmapUnreadable: boolean;
+    /** IP addresses in the file that aren't on a home network: left out, never stored. */
+    public: number;
+    /** New addresses not remembered: HOPS remembers at most 10,000. */
+    notSaved: number;
+  };
+  summary?: FileCheckSummary;
+}
+
+/** A file check's skipped addresses, for Diagnostics (Task 126). `internet`: not on your home
+ *  network (only counted). The rest are listed by name (`addresses`, at most 500) when `listed`: only
+ *  for the last check. `counted` is false when the check's counts weren't kept (it never ended). */
+export interface FileSkipped {
+  internet: number;
+  lookupFailed: number;
+  noAddress: number;
+  notLookedUp: number;
+  counted: boolean;
+  listed: boolean;
+  addresses: { url: string; state: FileSiteState }[];
+}
 
 /** POST /api/discovery/file-sites's answer: what the file held, and the check it started (if any). */
 export interface FileSitesUpload {
@@ -2442,6 +2479,10 @@ export async function getDiagnostics(scanId?: string): Promise<{
   slowHosts?: DiscoverySlowHost[];
   /** Why they couldn't be read (never shown as "none"). */
   slowHostsError?: string;
+  /** A file check only (Task 126): the addresses it skipped, and why; absent when unreadable. */
+  fileSkipped?: FileSkipped;
+  /** Why they couldn't be read (never shown as "none"). */
+  fileSkippedError?: string;
 }> {
   return fetchAPI(`/discovery/diagnostics${scanId ? `?scan=${encodeURIComponent(scanId)}` : ''}`);
 }
