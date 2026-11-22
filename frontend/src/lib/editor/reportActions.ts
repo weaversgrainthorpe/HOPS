@@ -247,9 +247,10 @@ export type DeleteOutcome =
  * and how to get them back. Saved straight away (saveReportChanges), one save per dashboard. Tiles
  * no longer where the list says are named, with what became of them (`goneIds`), never silently
  * skipped. `cancelled`: the confirmation was declined (nothing to say). `hidden`: how many of the
- * targets the list's filters hide (Check all links' ticked rows): the question says so.
+ * targets the list's filters hide (Check all links' ticked rows): the question says so. `sending`:
+ * called once the question is answered and the save starts (a caller's Deleting… shows from then).
  */
-export async function deleteReportTiles(targets: ReportTile[], opts: { hidden?: number } = {}): Promise<DeleteOutcome> {
+export async function deleteReportTiles(targets: ReportTile[], opts: { hidden?: number; sending?: () => void } = {}): Promise<DeleteOutcome> {
   const found: { t: ReportTile; d: LayoutDashboard; where: string }[] = [];
   const gone: ReportTile[] = [];
   for (const t of targets) {
@@ -274,7 +275,14 @@ export async function deleteReportTiles(targets: ReportTile[], opts: { hidden?: 
   const goneNote = gone.length ? ` Left out, as ${gone.length === 1 ? "it isn't" : "they aren't"} where the list says any more: ${goneNames}.` : '';
   // Ticked rows the filters hide are deleted too: said, so none goes unseen inside "and N more".
   const hidden = Math.min(opts.hidden ?? 0, n);
-  const hiddenNote = !hidden ? '' : n === 1 ? "It isn't shown by your filters." : `Including ${hidden} not shown by your filters.`;
+  // Worded as Settings › Dashboards' question (deleteDashboards.ts), with "filters" for "search".
+  const hiddenNote = !hidden
+    ? ''
+    : n === 1
+      ? "It isn't shown by your filters."
+      : hidden === n
+        ? `${n === 2 ? 'Neither is' : 'None of them is'} shown by your filters.`
+        : `Including ${hidden} not shown by your filters.`;
   const ok = await confirm({
     title: n === 1 ? `Delete "${named(found[0].t.name)}"?` : `Delete these ${tiles(n)}?`,
     message: n === 1 ? found[0].where : '',
@@ -300,6 +308,7 @@ export async function deleteReportTiles(targets: ReportTile[], opts: { hidden?: 
     change: (d) => removeTiles(d, e.ids)
   }));
   const at = new Date();
+  opts.sending?.();
   const r = await saveReportChanges(changes, DELETE_WORDS(n));
   const deleted = found.filter((x) => r.savedIds.includes(x.d.id)).map((x) => x.t.id);
   if (!r.ok) {

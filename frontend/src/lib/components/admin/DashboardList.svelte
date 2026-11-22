@@ -323,7 +323,7 @@
         await deleteDashboards(ticked.map((d) => d.id));
         return true;
       } catch {
-        return false; // nothing deleted; the store already said why
+        return false; // not known to be deleted; the store already said what happened
       }
     }
   };

@@ -193,6 +193,26 @@ describe('DashboardList delete (DELETE with revision)', () => {
   });
 });
 
+describe('DashboardList single Delete: no clear answer', () => {
+  beforeEach(() => toast.clear());
+  afterEach(() => toast.clear());
+
+  it('a network failure never says "Not deleted": it says it isn\'t known and reads the list again', async () => {
+    vi.mocked(api.deleteDashboard).mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.mocked(api.getConfig).mockResolvedValue(doc(home()) as never);
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(row('Fancy').getByRole('button', { name: 'Delete Fancy' }));
+    await confirmYes();
+    await vi.waitFor(() => expect(get(toast).filter((t) => t.type === 'error').at(-1)?.message).toBe(
+      'No clear answer came back from HOPS. HOPS couldn\'t tell whether "Fancy" was deleted, so the dashboards are being reloaded to show what is there now.'
+    ));
+    expect(get(toast).some((t) => /^Not deleted/.test(t.message))).toBe(false);
+    await vi.waitFor(() => expect(api.getConfig).toHaveBeenCalled());
+    await vi.waitFor(() => expect(screen.queryByText('Fancy')).toBeNull());
+  });
+});
+
 describe('DashboardList delete while the dashboard is being edited (audit #4)', () => {
   const lastError = () => get(toast).filter((t) => t.type === 'error').at(-1)?.message;
   afterEach(() => toast.clear());
@@ -779,7 +799,7 @@ describe('DashboardList: delete the ticked dashboards', () => {
     await vi.waitFor(() => expect(rows()).toEqual(['z', 'b2']));
   });
 
-  it('a proxy\'s 502 is an unknown outcome too; a refusal from HOPS itself is not', async () => {
+  it('a proxy\'s 502 is an unknown outcome too', async () => {
     vi.mocked(api.deleteDashboards).mockRejectedValue(api.withHttpStatus(new Error('Bad gateway'), 502));
     vi.mocked(api.getConfig).mockResolvedValue(doc(...FOUR()) as never);
     render(DashboardList);

@@ -388,9 +388,26 @@ describe('Check all links now', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Delete 2 tiles' }));
     await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
     expect(get(confirmModalState).options!.notes?.[0]).toBe('Including 1 not shown by your filters.');
+    // Deleting… only once the question is answered (it is still open here).
+    expect(screen.getByRole('button', { name: 'Delete 2 tiles' }).textContent?.trim()).toBe('Delete 2 tiles');
     closeConfirmModal(false);
     await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(false));
     expect(api.saveDashboardV3).not.toHaveBeenCalled();
+  });
+
+  it('every ticked tile hidden by the filters: the question says "Neither is shown" (worded as Settings › Dashboards)', async () => {
+    const { confirmModalState, closeConfirmModal } = await import('$lib/stores/confirmModal');
+    const { get } = await import('svelte/store');
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: [failure('a'), failure('b')] }));
+    render(CheckAllLinks);
+    await screen.findAllByText(/didn't answer/);
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick Tile a' }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick Tile b' }));
+    await fireEvent.input(screen.getByPlaceholderText('Name or address…'), { target: { value: 'nothing matches this' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete 2 tiles' }));
+    await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+    expect(get(confirmModalState).options!.notes?.[0]).toBe('Neither is shown by your filters.');
+    closeConfirmModal(false);
   });
 
   it('unticking "Tick all shown" keeps hidden ticks, and Watch these saves them too', async () => {

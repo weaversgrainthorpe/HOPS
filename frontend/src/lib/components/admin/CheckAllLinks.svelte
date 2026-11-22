@@ -349,6 +349,8 @@
 
   // ---- Delete (the ticked tiles): the same delete as a row's Delete, for every ticked tile, after one confirmation.
   let deleting = $state(false);
+  /** The delete's save is on its way (Deleting… shows; not while its question is open). */
+  let deleteSent = $state(false);
   let deleteMsg = $state('');
   let deleteError = $state('');
   async function deleteTicked() {
@@ -357,7 +359,7 @@
     deleteError = '';
     deleting = true;
     try {
-      const r = await deleteReportTiles(tickedRows.map((f) => ({ ...f })), { hidden: hiddenTicked });
+      const r = await deleteReportTiles(tickedRows.map((f) => ({ ...f })), { hidden: hiddenTicked, sending: () => (deleteSent = true) });
       dropRows(r.deleted);
       // Ticked tiles no longer where the check found them, or a conflict: the rows catch up (named in the message).
       if (r.goneIds.length || (!r.ok && r.conflict)) syncWithDashboards();
@@ -369,6 +371,7 @@
       }
     } finally {
       deleting = false;
+      deleteSent = false;
     }
   }
 
@@ -584,8 +587,8 @@
             action="delete"
             label={tickedRows.length > 1 ? `Delete ${tickedRows.length} tiles` : 'Delete'}
             ariaLabel={tickedRows.length > 1 ? undefined : tickedRows.length ? 'Delete the ticked tile' : 'Delete the ticked tiles'}
-            busy={deleting}
-            disabled={watching || tickedRows.length === 0}
+            busy={deleteSent}
+            disabled={watching || deleting || tickedRows.length === 0}
             onclick={deleteTicked}
             data-delete-ticked
           />
