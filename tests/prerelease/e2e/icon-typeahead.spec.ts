@@ -449,21 +449,53 @@ test.describe('icon type-ahead', () => {
 		await expect(field).not.toBeFocused();
 	});
 
-	test('suggests imported dashboard-icons; accepting one sets the picture', async ({ page, context }) => {
-		await page.route(ICONIFY_HOSTS, (route) => route.abort());
-		const field = await seedAndOpenIconEditor(page, context);
-		await field.focus();
-		await page.keyboard.press('ControlOrMeta+a');
-		await page.keyboard.type('proxmo');
-		const options = page.getByRole('listbox', { name: 'Icon suggestions' }).getByRole('option');
-		// The one icon search's first result, tagged with its set (as Settings › Icons and the picker).
-		await expect(options.first()).toContainText(/proxmox/i);
-		await expect(options.first()).toContainText('Dashboard Icons');
-		await expect(options.first().locator('img')).toHaveAttribute('src', /^\/api\/icons\/dashboard\/proxmox\.svg\?v=[0-9a-f]{10}$/);
-		await page.keyboard.press('Enter');
-		const dialog = page.getByRole('dialog', { name: 'Edit icon' });
-		await expect(dialog.locator('img.custom-icon-preview')).toHaveAttribute('src', /^\/api\/icons\/dashboard\/proxmox\.svg\?v=[0-9a-f]{10}$/);
-	});
+	// Task 115: what is DRAWN follows the theme (ICON_VARIANTS "proxmox": the -light file on a dark
+	// backdrop, the base file on a light one); what is STORED is always the base name.
+	for (const [theme, file] of [['dark', 'proxmox-light'], ['light', 'proxmox']] as const) {
+		test(`suggests imported dashboard-icons; accepting one sets the picture (${theme} theme: ${file}.svg drawn, proxmox.svg stored)`, async ({ page, context }) => {
+			await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
+			await page.route(ICONIFY_HOSTS, (route) => route.abort());
+			const field = await seedAndOpenIconEditor(page, context);
+			await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+			const drawn = new RegExp(`^/api/icons/dashboard/${file}\\.svg\\?v=[0-9a-f]{10}$`);
+			await field.focus();
+			await page.keyboard.press('ControlOrMeta+a');
+			await page.keyboard.type('proxmo');
+			const options = page.getByRole('listbox', { name: 'Icon suggestions' }).getByRole('option');
+			// The one icon search's first result, tagged with its set (as Settings › Icons and the picker).
+			await expect(options.first()).toContainText(/proxmox/i);
+			await expect(options.first()).toContainText('Dashboard Icons');
+			await expect(options.first().locator('img')).toHaveAttribute('src', drawn);
+			await page.keyboard.press('Enter');
+			const dialog = page.getByRole('dialog', { name: 'Edit icon' });
+			await expect(dialog.locator('img.custom-icon-preview')).toHaveAttribute('src', drawn);
+			// Kept: Edit icon's Save, the tile's Save, then the dashboard's Save. The saved tile names the base file.
+			await dialog.getByRole('button', { name: 'Save' }).click();
+			await expect(dialog).toHaveCount(0);
+			const tileDlg = page.getByRole('dialog', { name: 'Edit tile' });
+			await tileDlg.getByRole('button', { name: 'Save' }).click();
+			await expect(tileDlg).toHaveCount(0);
+			const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === `/api/dashboards/${made}`);
+			await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: 'Save' }).click();
+			expect((await saved).ok()).toBe(true);
+			const tileId = made.replace(/-dash$/, '-t');
+			const cfg = await (await page.request.get('/api/config')).json();
+			// The saved tile, wherever it sits in the config.
+			const find = (v: unknown): Record<string, unknown> | undefined => {
+				if (!v || typeof v !== 'object') return undefined;
+				if ((v as { id?: unknown }).id === tileId) return v as Record<string, unknown>;
+				for (const x of Object.values(v)) {
+					const hit = find(x);
+					if (hit) return hit;
+				}
+				return undefined;
+			};
+			const tile = find(cfg);
+			expect(tile, 'the saved tile').toBeTruthy();
+			expect(String(tile!.iconUrl))
+				.toMatch(/^\/api\/icons\/dashboard\/proxmox\.svg(\?v=[0-9a-f]{10})?$/);
+		});
+	}
 
 	test('a failure to load the dashboard-icons list is shown, bundled names still suggested', async ({ page, context }) => {
 		// The Dashboard Icons list (the one icon search's): /api/icons/packaged.

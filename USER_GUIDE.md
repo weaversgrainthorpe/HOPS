@@ -2028,16 +2028,19 @@ For backgrounds:
   **Preview**, then **Add and use**. HOPS fetches it once and keeps its own
   copy in **Your backgrounds**, so it shows with no internet. (The same
   **From address** is on **Settings › Backgrounds**.)
-- **Categories are managed in Settings › Backgrounds › Manage categories.**
-  (at the top of the dashboard's Background tab, and under the gallery's
-  **Category** in the tab and folder pickers) says where background
-  categories are added, changed (**Edit…**) and deleted. It is a line, not a
-  link, so this dialog and your edit stay as they are. The picker chooses,
-  uploads, edits and deletes backgrounds. The same line sits under every
-  **Category** in a dialog: the icon picker and its **Edit icon**
-  (Settings › Icons), and the detector dialog
-  (Settings › Discovery › Detectors). HOPS never opens its own pages in a
-  new browser tab.
+- At the top of the dashboard's Background tab, and under the gallery's
+  **Category** in the tab and folder pickers, a line says where background
+  categories are added, changed (**Edit…**) and deleted: **Categories are
+  managed in Settings › Backgrounds › Manage categories.** It is plain
+  text, not a link, so this dialog and your edit stay as they are. The
+  picker chooses, uploads, edits and deletes backgrounds. The same kind of
+  line sits under **Category** in the icon picker, in the **Edit…** dialog
+  of a picture in either picker, and in the detector dialog (Settings ›
+  Discovery › Detectors). HOPS never opens its own pages in a new browser
+  tab.
+- In a picker, deleting a picture that is in use lists the places that use
+  it by name, with no **Locate**: Locate would leave what you are editing.
+  On Settings › Icons and Settings › Backgrounds, each place has **Locate**.
 - A background saved earlier with a background on another site still works,
   marked **Online only** (it is shown from that site each time, and won't
   show on a network with no internet). **Copy into HOPS** fetches it once,
@@ -2439,6 +2442,12 @@ A bookmark that adds the page you're on to HOPS as a tile.
 Nothing is added until you click **Add**, and you must be signed in. If that
 dashboard is open in edit mode, the tile goes into your draft there (save
 it in that tab to keep it). Otherwise it is saved straight away.
+
+Clicked on a HOPS page itself, the bookmark opens **Add to HOPS** in that
+same tab, so an edit in progress there is kept. If the bookmark was made at
+another address of HOPS (say its away address, and you are on its home
+address), it adds to the HOPS you are on, and a message names both
+addresses.
 
 It works in desktop browsers. A few sites block bookmarks like this.
 

@@ -468,6 +468,7 @@
   }}
   zIndex={dialogZ}
   manageLink={choosing}
+  locate={!choosing}
 />
 
 <style>

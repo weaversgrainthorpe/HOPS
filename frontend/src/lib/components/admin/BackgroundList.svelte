@@ -633,6 +633,7 @@
     return reload();
   }}
   zIndex={dialogZ}
+  locate={!choosing}
 />
 
 <style>

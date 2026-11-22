@@ -10,6 +10,8 @@
    * Locate reveals the place, then closes the question (as Search's Locate does), so the place is never
    * left under the dialog, even when it is on this same page (an icon category on Settings › Icons).
    * Nothing is deleted: it is the same as Cancel.
+   * `locate` false (a picker, opened while editing): each place is its line only, with no Locate, by
+   * ManageLink's rule (Task 123): nothing that would leave the edit, only where following it can't end one.
    * The question that comes before it (unused, or where it is used couldn't be checked) is
    * `unusedDeleteText` / `uncheckedDeleteText` in lib/utils/deleteQuestions.
    */
@@ -37,16 +39,19 @@
     error?: string;
     busy?: boolean;
     zIndex?: string;
+    /** Locate on each place (default). False inside anything opened while editing: Locate would leave the edit. */
+    locate?: boolean;
     oncancel: () => void;
     ondelete: () => void;
   }
 
-  let { id, title, places, afterText, verb = 'delete', note = '', error = '', busy = false, zIndex, oncancel, ondelete }: Props = $props();
+  let { id, title, places, afterText, verb = 'delete', note = '', error = '', busy = false, zIndex, locate = true, oncancel, ondelete }: Props = $props();
 
   // Locate: a tab or folder is shown on its dashboard, a tile is found there, a dashboard is opened.
   function listed(label: string, u: UsagePlace, at: number): Place {
     const t = u.tile;
     const key = `${at}:${u.key}`;
+    if (!locate) return { key, label };
     if (u.locate) return { key, label, locate: u.locate };
     if (u.settingsHref) {
       const href = u.settingsHref;

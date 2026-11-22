@@ -33,6 +33,8 @@
 	import ForcedPasswordModal from '$lib/components/admin/ForcedPasswordModal.svelte';
 	import { navigateTiles } from '$lib/utils/tileNav';
 	import { safeOpenUrl } from '$lib/utils/url';
+	import { inPlaceAdd, otherHopsText } from '$lib/utils/addToHops';
+	import { toast } from '$lib/stores/toast';
 	import SearchModal from '$lib/components/SearchModal.svelte';
 	import { editMode, editEntry, enableEditMode, followRoute } from '$lib/stores/editMode';
 	import OtherDashboardsStatus from '$lib/components/OtherDashboardsStatus.svelte';
@@ -82,15 +84,15 @@
 		// in place (keeping an edit in progress and the way back) instead of in a new tab.
 		const w = window as Window & { hopsAdd?: (u: string) => void };
 		w.hopsAdd = (u: string) => {
-			try {
-				const to = new URL(u);
-				if (to.origin === location.origin && to.pathname === '/add') {
-					void goto(to.pathname + to.search);
-					return;
-				}
-			} catch {
-				/* not an address: open it as the bookmark would have */
+			// Any /add address opens here, in place: HOPS never opens itself in a new tab (Task 123). One made
+			// at another address of HOPS (home and away) says which HOPS it adds to.
+			const add = inPlaceAdd(u, location.origin);
+			if (add) {
+				if (add.other) toast.info(otherHopsText(add.other, location.origin));
+				void goto(add.path);
+				return;
 			}
+			// Not an /add address (not made by HOPS): open it as the bookmark would have, outside HOPS.
 			safeOpenUrl(u, '_blank');
 		};
 		const stopPresence = initEditPresence();

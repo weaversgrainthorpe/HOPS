@@ -27,6 +27,27 @@ export function buildBookmarklet(origin: string): string {
 	return 'javascript:' + code;
 }
 
+/**
+ * Where the bookmark goes when it is clicked on a HOPS page (window.hopsAdd): its /add address, opened
+ * in place on THIS HOPS (`path`, keeping any edit in progress), never in a new tab (Task 123). A bookmark
+ * made at another address (the same HOPS reached at home and away, say) also opens here: `other` names
+ * that address, so the page can say which HOPS it adds to. Null when it isn't an /add address.
+ */
+export function inPlaceAdd(u: string, origin: string): { path: string; other?: string } | null {
+	let to: URL;
+	try {
+		to = new URL(u);
+	} catch {
+		return null;
+	}
+	if (to.pathname !== '/add') return null;
+	return { path: to.pathname + to.search, ...(to.origin !== origin ? { other: to.origin } : {}) };
+}
+
+/** What HOPS says when a bookmark made for `other` adds to the HOPS at `origin` instead. */
+export const otherHopsText = (other: string, origin: string) =>
+	`This Add to HOPS bookmark was made for ${other}. Clicked here, it adds to this HOPS (${origin}) instead.`;
+
 /** A name as plain text: no control characters, single spaces, trimmed, at most NAME_MAX. */
 export function cleanName(raw: string): string {
 	// eslint-disable-next-line no-control-regex

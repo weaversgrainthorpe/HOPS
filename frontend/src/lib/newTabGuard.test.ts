@@ -68,6 +68,27 @@ describe('HOPS never opens itself in a new tab', () => {
     expect(bad).toEqual([]);
   });
 
+  // safeOpenUrl opens a new tab by default, so a runtime HOPS address passed to it would slip past the
+  // literal check above. Every call is listed here, checked by hand to open an address outside HOPS (or
+  // this tab, '_self'); a new call fails until it is checked and listed.
+  it('every safeOpenUrl call is a listed one, each opening an address outside HOPS', () => {
+    const CHECKED: Record<string, number> = {
+      'lib/components/Entry.svelte': 3, // the tile's own address: new tab twice (its setting), this tab once
+      'lib/components/PopupModal.svelte': 2, // the tile's own address: Open in new tab, Open in this tab
+      'lib/components/SearchModal.svelte': 1, // a tile found by Search: its own open setting
+      'lib/editor/reportActions.ts': 1, // a report row's tile address
+      'routes/+layout.svelte': 1 // the Add to HOPS bookmark's address when it isn't an /add address (not HOPS's)
+    };
+    const found: Record<string, number> = {};
+    for (const f of shippedFiles(SRC)) {
+      const r = rel(f);
+      if (r === join('lib', 'utils', 'url.ts')) continue;
+      const n = (readFileSync(f, 'utf8').match(/\bsafeOpenUrl\s*\(/g) ?? []).length;
+      if (n) found[r] = n;
+    }
+    expect(found).toEqual(CHECKED);
+  });
+
   it('ManageLink has no new-tab form: plain text by default, an ordinary link only when asked', () => {
     const src = readFileSync(join(SRC, 'lib/components/shared/ManageLink.svelte'), 'utf8');
     expect(src).not.toMatch(/_blank|newTab/);

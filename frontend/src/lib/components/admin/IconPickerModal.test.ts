@@ -201,6 +201,9 @@ describe('IconPickerModal: the same manage actions as Settings › Icons', () =>
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		const places = within(dlg).getByRole('list', { name: 'Where it is used' });
 		expect(within(places).getAllByRole('listitem')).toHaveLength(1);
+		// Opened while editing: each place is named, with no Locate that would leave the edit (Task 123).
+		expect(within(places).getAllByRole('listitem')[0].querySelector('.where')!.textContent).not.toBe('');
+		expect(within(dlg).queryByRole('button', { name: /Locate/ })).toBeNull();
 		api.getIcons.mockResolvedValue([icons[1], icons[2]]);
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Delete anyway' }));
 		await waitFor(() => expect(api.deleteIcon).toHaveBeenCalledWith('ia', { force: true }));

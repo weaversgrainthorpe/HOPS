@@ -598,6 +598,8 @@ describe('BackgroundConfigModal: deleting a background is the Backgrounds page d
     const dlg = await screen.findByRole('dialog', { name: 'Delete "Rack room"?' });
     const places = within(dlg).getByRole('list', { name: 'Where it is used' });
     expect(within(places).getAllByRole('listitem').map((li) => li.querySelector('.where')?.textContent)).toEqual(['Home › Media']);
+    // Opened while editing: the place is named, with no Locate that would leave the edit (Task 123).
+    expect(within(dlg).queryByRole('button', { name: /Locate/ })).toBeNull();
     expect(dlg.textContent).not.toContain('open Settings › Backgrounds');
     // The server no longer lists it once deleted.
     getBackgrounds.mockResolvedValue({ categories: [], images: [] });

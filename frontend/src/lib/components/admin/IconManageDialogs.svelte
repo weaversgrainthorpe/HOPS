@@ -57,6 +57,8 @@
     zIndex?: string;
     /** Opened away from Settings › Icons (the icon picker): Edit icon links to it under its Category. */
     manageLink?: boolean;
+    /** Locate on the in-use question's places (default). False in the picker, opened while editing (Task 123). */
+    locate?: boolean;
   }
 
   let {
@@ -68,7 +70,8 @@
     deletingId = $bindable(null),
     categoryBusy = $bindable(false),
     zIndex,
-    manageLink = false
+    manageLink = false,
+    locate = true
   }: Props = $props();
 
   // The built-in Uploads category: where a deleted category's icons go by default.
@@ -217,6 +220,7 @@
     oncancel={() => (inUse = null)}
     ondelete={() => void doDelete(target.icon, true)}
     {zIndex}
+    {locate}
   />
 {/if}
 

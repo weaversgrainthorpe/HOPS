@@ -39,9 +39,11 @@
     deletingId?: string | null;
     /** Stacking for dialogs opened above another dialog (the background picker). */
     zIndex?: string;
+    /** Locate on the in-use question's places (default). False in the picker, opened while editing (Task 123). */
+    locate?: boolean;
   }
 
-  let { loadUses = getBackgroundUsage, onDeleted, deletingId = $bindable(null), zIndex }: Props = $props();
+  let { loadUses = getBackgroundUsage, onDeleted, deletingId = $bindable(null), zIndex, locate = true }: Props = $props();
 
   /** What can use a picture, for the "not used" question. */
   const PICTURE_PLACES = 'dashboard, tab or folder';
@@ -110,5 +112,6 @@
     oncancel={() => (inUse = null)}
     ondelete={() => void doDelete(target.picture, true)}
     {zIndex}
+    {locate}
   />
 {/if}

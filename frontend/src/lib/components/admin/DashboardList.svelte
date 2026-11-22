@@ -425,8 +425,9 @@
             >
               <Icon icon="mdi:qrcode" width="18" />
             </Button>
+            <!-- Open, in the same tab (Task 123): the icon of the tile pop-up's "Open in this tab" (PopupModal). -->
             <a href={dashboardHref(dashboard.path)} class="btn btn-secondary btn-icon" aria-label="Open {dashboard.name}" title="Open">
-              <Icon icon="mdi:open-in-app" width="18" />
+              <Icon icon="mdi:link" width="18" />
             </a>
             <ActionButton action="delete" iconOnly ariaLabel="Delete {dashboard.name}" onclick={() => handleDelete(dashboard)} />
           </span>
