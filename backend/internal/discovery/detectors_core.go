@@ -301,21 +301,36 @@ func bundledDetectors() []Detector {
 		},
 		httpFingerprintDetector{
 			id: "core/tplink-deco", name: "TP-Link Deco", icon: "tp-link", category: CategoryIoT,
-			description:   "TP-Link Deco mesh node",
-			ports:         []int{80, 443},
-			paths:         []string{"/webpages/index.html", "/webpages/login.html"},
-			titleContains: []string{"TP-Link", "Deco", "Opening..."},
-			// The Deco web UI is a JS shell that rewrites the title and
-			// body at runtime. The static HTML *does* carry TP-Link's
-			// internal "su" namespace via the script tags they bundle —
-			// js/su/frame.js, $.su.App, tpEncrypt.js. Matching on those
-			// catches every Deco node and TP-Link router we've seen.
+			description: "TP-Link Deco mesh node",
+			ports:       []int{80, 443},
+			paths:       []string{"/webpages/index.html", "/webpages/login.html"},
+			// Task 121: only the Deco web app's own markers name a Deco, never
+			// the TP-Link brand (a TP-Link switch's page ends "TP-Link
+			// Corporation Limited" and was named Deco). The Deco's / is a
+			// meta-refresh (not followed), so it is found through
+			// /webpages/index.html, a JS shell that loads TP-Link's "su" web
+			// app: js/su/frame.js, js/su/language.js, tpEncrypt.js. TP-Link
+			// routers built on the same "su" frame match too and are still
+			// named "TP-Link Deco": no router sample shows a better name.
+			titleContains: []string{"Deco"},
 			bodyContains: []string{
-				"TP-Link", "tp-link", "tplink",
 				"js/su/frame.js", "js/su/language.js",
 				"$.su.App", "$.su.Language", "tpEncrypt.js",
 			},
 			confidence: ConfidenceHigh,
+		},
+		httpFingerprintDetector{
+			id: "core/tplink-switch", name: "TP-Link switch", icon: "tp-link", category: CategoryNetwork,
+			description: "TP-Link switch web page",
+			ports:       []int{80, 443},
+			// Task 121: the older TP-Link "Easy Smart"-style sign-in page: a
+			// form posting to /logon.cgi, then the TP-Link Corporation
+			// footer. Both are needed: the brand alone never names a switch.
+			// Only this one page style is proven by a real sample; other
+			// TP-Link switch lines (Omada, JetStream) are left to the general
+			// naming until a real sample of each exists.
+			bodyPatterns: []string{`(?s)action="/logon\.cgi".*TP-Link Corporation`},
+			confidence:   ConfidenceHigh,
 		},
 		httpFingerprintDetector{
 			id: "core/qnap", name: "QNAP", icon: "qnap", category: CategoryStorage,

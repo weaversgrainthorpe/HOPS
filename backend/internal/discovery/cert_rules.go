@@ -15,15 +15,17 @@ var certRulesUnverified = map[string]string{
 // changed in 3.2. It no longer drives stamping (the frozen 3.1.0 hashes
 // do); a test cross-checks it against them.
 var builtinsChangedIn32 = map[string]bool{
-	"core/pihole":  true, // body and title patterns
-	"core/proxmox": true, // certificate-name seed (unverified)
-	"core/unifi":   true, // certificate-name seed (unverified)
-	"core/immich":  true, // its ping answer ({"res":"pong"}) names it (Task 110)
+	"core/pihole":      true, // body and title patterns
+	"core/proxmox":     true, // certificate-name seed (unverified)
+	"core/unifi":       true, // certificate-name seed (unverified)
+	"core/immich":      true, // its ping answer ({"res":"pong"}) names it (Task 110)
+	"core/tplink-deco": true, // only the Deco web app's markers name it, never the brand (Task 121)
 }
 
 // builtinsNewIn32 lists the bundled detectors 3.2 added: they have no 3.1.0
 // definition, so no customised copy of them can be stale.
 var builtinsNewIn32 = map[string]bool{
-	"core/hops":       true, // Task 110
-	"core/pigallery2": true, // Task 112
+	"core/hops":          true, // Task 110
+	"core/pigallery2":    true, // Task 112
+	"core/tplink-switch": true, // Task 121
 }

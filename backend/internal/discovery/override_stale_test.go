@@ -128,7 +128,7 @@ func TestFrozen310HashesDifferExactlyForChangedBuiltins(t *testing.T) {
 			got[d.ID()] = true
 		}
 	}
-	want := map[string]bool{"core/pihole": true, "core/proxmox": true, "core/unifi": true, "core/immich": true}
+	want := map[string]bool{"core/pihole": true, "core/proxmox": true, "core/unifi": true, "core/immich": true, "core/tplink-deco": true}
 	if len(got) != len(want) {
 		t.Fatalf("changed since 3.1.0 = %v, want %v", got, want)
 	}

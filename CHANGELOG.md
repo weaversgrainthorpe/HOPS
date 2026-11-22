@@ -368,6 +368,9 @@ background picker and message in HOPS look and read the same.
   named after its machine and port, such as *home_assistant (port 1880)* or
   *192.168.1.11 (port 8000)*, so it no longer reads as if it were that app. A
   real page title still wins. The tile dialog's address lookup does the same.
+- **TP-Link switches are no longer mistaken for Deco mesh nodes.** A TP-Link
+  switch's sign-in page is named *TP-Link switch*; a page that only mentions
+  TP-Link in its footer is named like any other unknown site.
 - **No more "This site's icon couldn't be read."** on scan results and in
   Diagnostics. A site with no icon is normal: its row shows a plain
   placeholder that says "This site has no icon" when you point at it.
