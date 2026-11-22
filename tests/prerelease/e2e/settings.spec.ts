@@ -12,7 +12,7 @@ test('settings page loads and shows all expected groups', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('heading', { name: 'Global settings', level: 2 })).toBeVisible({ timeout: 10_000 });
   // The setting groups render once the settings have loaded.
-  const groups = ['Server', 'Sign-in & security', 'Look & motion', 'Uploads', 'Editing', 'Status checks', 'Discovery', 'Backups', 'Advanced'];
+  const groups = ['Server', 'Send logs to a syslog server', 'Sign-in & security', 'Look & motion', 'Uploads', 'Editing', 'Status checks', 'Discovery', 'Backups', 'Advanced'];
   for (const g of groups) {
     await expect(page.getByRole('heading', { name: g, level: 3, exact: true })).toBeVisible({ timeout: 10_000 });
   }

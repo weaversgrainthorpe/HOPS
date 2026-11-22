@@ -599,7 +599,13 @@ for (const vp of [{ width: 390, height: 844 }, { width: 700, height: 900 }]) {
         await expect(page.locator('[aria-label="Enter edit mode"]')).toBeHidden();
         return;
       }
-      // A wider narrow screen edits in reading order, but sizes need a wider screen.
+      // 481-719 px: no editing either (Task 109: editing needs a window at least 720 px wide); the pencil's
+      // place says so.
+      await expect(page.locator('[aria-label="Enter edit mode"]')).toHaveCount(0);
+      await expect(page.locator('.nav-right').getByTestId('edit-too-narrow')).toHaveAccessibleName('To edit or open Settings, make this window at least 720 px wide.');
+      // A window wide enough to edit whose canvas is still stacked (under 768 px) edits in reading order,
+      // but sizes need a wider screen.
+      await page.setViewportSize({ width: 760, height: vp.height });
       await page.locator('[aria-label="Enter edit mode"]').click();
       await expect(page.locator('[aria-label="Exit edit mode"]')).toBeVisible();
       await openSub(page, d.id('new'));

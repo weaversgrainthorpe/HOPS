@@ -80,9 +80,11 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await expect(first).toHaveAttribute('data-key', 'dashboard:plex');
 		await expect(first).toContainText('Dashboard Icons');
 		await expect(first).toContainText('Offline');
-		// The card's own picture (a place row where the icon is used may show a picture too).
+		// The card's own picture (a place row where the icon is used may show a picture too). Cards
+		// are drawn against the theme (Task 115): on this dark theme plex's light version, plex-light.
+		await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 		const img = first.locator('img[data-preview="ready"]');
-		await expect(img).toHaveAttribute('src', /^\/api\/icons\/dashboard\/plex\.svg\?v=[0-9a-f]{10}$/);
+		await expect(img).toHaveAttribute('src', /^\/api\/icons\/dashboard\/plex-light\.svg\?v=[0-9a-f]{10}$/);
 		await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
 		// An offline Material Design icon draws too, with the API blocked.
 		await search(page).fill('mdi:server');

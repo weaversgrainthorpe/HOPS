@@ -254,7 +254,8 @@ test('while editing: /add proposes that dashboard and tab, adds INTO the draft (
   await expect(page).toHaveURL(new RegExp(`${d.path}$`));
   const bar = page.getByRole('toolbar', { name: 'Editing' });
   await expect(bar).toBeVisible();
-  await expect(bar.getByRole('status')).toHaveText(/Unsaved changes/);
+  // The bar's selection announcer (Task 130) is a status too, so the one that says Unsaved changes.
+  await expect(bar.getByRole('status').filter({ hasText: 'Unsaved changes' })).toBeVisible();
   await expect(page.getByText('Showcase Tool', { exact: true })).toBeVisible();
   expect(puts).toEqual([]);
   expect((await storedDash(page, d.id)).revision).toBe(rev);
@@ -262,7 +263,8 @@ test('while editing: /add proposes that dashboard and tab, adds INTO the draft (
   // Undo removes it, like any edit.
   await bar.getByRole('button', { name: /Undo/ }).click();
   await expect(page.getByText('Showcase Tool', { exact: true })).toHaveCount(0);
-  await expect(bar.getByRole('status')).toHaveCount(0);
+  // No status in the bar says anything (no Unsaved changes, nothing busy); the selection announcer is silent.
+  await expect(bar.getByRole('status').filter({ hasText: /\S/ })).toHaveCount(0);
   expect(puts).toEqual([]);
   expect(JSON.stringify(await storedDash(page, d.id))).not.toContain('Showcase Tool');
 });
@@ -333,11 +335,11 @@ test('an edit with unsaved changes in another tab: told up front; Add hands the 
     // In A: part of the draft, toasted, unsaved; Undo removes it (and only it); nothing was saved.
     await expect(page.getByText('Added "Grafana" from Add to HOPS — save to keep it.')).toBeVisible();
     await expect(page.getByText('Grafana', { exact: true })).toBeVisible();
-    await expect(bar(page).getByRole('status')).toHaveText(/Unsaved changes/);
+    await expect(bar(page).getByRole('status').filter({ hasText: 'Unsaved changes' })).toBeVisible();
     await bar(page).getByRole('button', { name: /Undo/ }).click();
     await expect(page.getByText('Grafana', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Mine First', { exact: true })).toBeVisible();
-    await expect(bar(page).getByRole('status')).toHaveText(/Unsaved changes/);
+    await expect(bar(page).getByRole('status').filter({ hasText: 'Unsaved changes' })).toBeVisible();
     expect(puts).toEqual([]);
     expect((await storedDash(page, d.id)).revision).toBe(rev);
   } finally {
