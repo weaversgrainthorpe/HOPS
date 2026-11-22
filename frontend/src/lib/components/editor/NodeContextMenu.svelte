@@ -10,10 +10,10 @@
   import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
   import { refusedWhileBusy, session } from '$lib/stores/editSession';
   import {
-    clearSelection, clearTabSelection, liveSelection, selectionNotice, liveTabSelection, selectOnly, selectTabsOnly, selectedNodes, showTabKeepingSelection,
+    clearSelection, clearTabSelection, liveSelection, liveTabSelection, selectOnly, selectTabsOnly, selectedNodes, showTabKeepingSelection,
     tabTicking, ticking, toggleNode
   } from '$lib/stores/nodeSelection';
-  import { selectionTargets, tickedParts } from '$lib/editor/selection';
+  import { selectionTargets, tabsTickedParts, tickedParts } from '$lib/editor/selection';
   import {
     actionTitle, deleteSelection, runSelectionAction, selectAllIn, selectionActions, tabSelectionActions, type SelectionAction, type SelectionChoice
   } from '$lib/editor/selectionActions';
@@ -26,6 +26,7 @@
   import { toast } from '$lib/stores/toast';
   import { MAX_NESTING_DEPTH, tooDeepMessage } from '$lib/editor/bounds';
   import { UNTICK_ALL } from '$lib/editor/editWords';
+  import { deleteTabs } from '$lib/editor/tabActions';
 
   interface Props {
     request: MenuRequest;
@@ -60,15 +61,18 @@
   // the ticks are kept, whatever is right-clicked (an item inside a ticked folder too), and the menu acts on what is
   // ticked, naming it (Task 130 fix round 1). Nothing is unticked unless Untick is chosen.
   const initial = request.target;
+  /** No tab is ticked: selecting the right-clicked item would untick them otherwise (the N5 ruling). */
+  function tabsTickedBeforeAny(): boolean {
+    return get(liveTabSelection).length === 0;
+  }
   const besideTicks = initial.kind === 'node' && tickedBefore !== null && !tickedBefore.includes(initial.id);
-  if (initial.kind === 'node' && !$selectedNodes.has(initial.id) && !besideTicks) {
+  if (initial.kind === 'node' && !$selectedNodes.has(initial.id) && !besideTicks && tabsTickedBeforeAny()) {
     if ($session && locate($session.draft, initial.id)) toggleNode(initial.id, false);
   }
-  // A tab outside the ticked tabs: the menu acts on just it, so the ticks go (as for items).
-  if (initial.kind === 'tab' && $liveTabSelection.length > 0 && !$liveTabSelection.includes(initial.id)) {
-    clearTabSelection();
-    selectionNotice.set('Tabs unticked'); // said, never silent (review N5)
-  }
+  // A tab outside the ticked tabs: the ticks stay (opening a menu never unticks anything: N5 ruling); the menu has a
+  // section for that tab and one for the ticked tabs (besideTheTickedTabs).
+  const tabsTickedBefore: string[] = [...$liveTabSelection];
+  const besideTabTicks = initial.kind === 'tab' && tabsTickedBefore.length > 0 && !tabsTickedBefore.includes(initial.id);
   /** The tab asked on is one of several ticked tabs: the tabs' actions act on all of them. */
   const onTabSelection = $derived(
     request.target.kind === 'tab' && $liveTabSelection.length > 1 && $liveTabSelection.includes(request.target.id)
@@ -135,6 +139,7 @@
     }
     if (t.kind === 'tab') {
       if (!tab) return [];
+      if (besideTabTicks && $liveTabSelection.length > 0) return besideTheTickedTabs(tab.id, tab.name || 'Untitled');
       const id = tab.id;
       // A menu on one of several ticked tabs acts only on them: no single-tab actions (as for items).
       const ids = onTabSelection ? [...$liveTabSelection] : [id];
@@ -333,6 +338,40 @@
     return [...own, ...group];
   }
 
+  /**
+   * The menu on a tab that isn't ticked while other tabs are (Task 130, N5 ruling): as for items, two headed sections,
+   * each naming its target. "Home": Edit Home…, Tick Home, Delete Home (none touches the ticked tabs; a dashboard
+   * keeps at least one tab, Delete's own rule). "The 2 ticked: 2 tabs": Move or copy / Duplicate / Delete the 2 ticked
+   * tabs, Untick all.
+   */
+  function besideTheTickedTabs(id: string, name: string): Item[] {
+    const own: Item[] = [];
+    for (const a of tabSelectionActions({ tabIds: [id] })) {
+      if (a.id === 'edit') own.push({ label: `Edit ${name}…`, icon: a.icon, action: { ...a, label: `Edit ${name}…` }, run: () => runSelectionAction(a) });
+      if (a.id === 'delete') {
+        const del: SelectionAction = { ...a, label: `Delete ${name}`, run: () => deleteTabs([id], { keepTicks: true }) };
+        own.push({ label: del.label, icon: a.icon, danger: true, separatorBefore: true, action: del, run: () => runSelectionAction(del) });
+      }
+    }
+    own.splice(1, 0, { label: `Tick ${name}`, icon: 'mdi:check-circle-outline', run: () => selectTabsOnly([...tabsTickedBefore, id]) });
+    own[0] = { ...own[0], heading: `"${name}"` };
+    const ticked = [...$liveTabSelection];
+    const { total } = tabsTickedParts(ticked.length);
+    const t = `the ${total} ${ticked.length === 1 ? 'tab' : 'tabs'}`;
+    const named: Partial<Record<string, string>> = { movecopy: `Move or copy ${t}…`, duplicate: `Duplicate ${t}`, delete: `Delete ${t}` };
+    const group: Item[] = [];
+    for (const a of tabSelectionActions({ tabIds: ticked })) {
+      const label = named[a.id];
+      if (!label) continue; // Select all tabs and the one-tab items: not for the group
+      const act = { ...a, label };
+      group.push({ label, icon: a.icon, danger: a.danger, separatorBefore: a.id === 'delete', action: act, run: () => runSelectionAction(act) });
+    }
+    group.push({ label: UNTICK_ALL, icon: 'mdi:close', run: () => clearTabSelection() });
+    const parts = tabsTickedParts(ticked.length);
+    group[0] = { ...group[0], heading: `The ${parts.total}: ${parts.what}` };
+    return [...own, ...group];
+  }
+
   /** The items in their sections (one section, unheaded, for every other menu). */
   const sections = $derived.by(() => {
     const out: { heading: string | null; items: Item[] }[] = [];
@@ -354,7 +393,7 @@
         ? `Folder actions: ${insideFolder.name || 'Untitled'}`
         : 'Container actions'
       : request.target.kind === 'tab'
-        ? onTabSelection ? `Tab actions: ${$liveTabSelection.length} tabs` : `Tab actions: ${tab?.name || 'Untitled'}`
+        ? besideTabTicks ? `Actions: "${tab?.name || 'Untitled'}", and the ${tabsTickedParts($liveTabSelection.length).total} tabs` : onTabSelection ? `Tab actions: ${$liveTabSelection.length} tabs` : `Tab actions: ${tab?.name || 'Untitled'}`
         : node
         ? tickedNow ? `Actions: "${node.name || 'Untitled'}", and ${tickedNow.short}` : `${node.kind === 'folder' ? 'Folder' : 'Tile'} actions: ${node.name || 'Untitled'}`
         : 'Actions'

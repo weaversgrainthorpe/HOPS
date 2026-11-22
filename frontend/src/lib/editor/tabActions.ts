@@ -101,7 +101,7 @@ function allTicked(ids: string[]): boolean {
  * of the dashboard is refused, saying why (a dashboard keeps at least one tab). Nothing left to
  * delete is said. Returns true when they were deleted.
  */
-export async function deleteTabs(ids: string[]): Promise<boolean> {
+export async function deleteTabs(ids: string[], opts: { keepTicks?: boolean } = {}): Promise<boolean> {
   const d = currentDraft();
   if (!d) {
     toast.error(NOT_EDITING);
@@ -129,7 +129,8 @@ export async function deleteTabs(ids: string[]): Promise<boolean> {
     return { ...dd, tabs: left };
   }, wereTicked ? { retickOnUndo: [...gone] } : {});
   if (!done) return false;
-  clearTabSelection();
+  // keepTicks: an unticked tab deleted from its own section of the menu beside the ticked tabs (Task 130): they stay.
+  if (!opts.keepTicks) clearTabSelection();
   if (before && currentDraft() !== before) {
     undoToast(tabs.length === 1 ? `Deleted ${theseTabs(tabs)}.` : `Deleted ${plural(tabs.length, 'tab')}.`, before);
   }

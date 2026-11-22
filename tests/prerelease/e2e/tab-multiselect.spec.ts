@@ -195,3 +195,47 @@ test('Task 21: every tab ticked, Delete is dimmed (the one disabled look) and do
   await expect(tabEl(page, home.id('tb'))).toBeVisible();
   await releaseEditLeases(page);
 });
+
+// Task 130 (N5 ruling): opening a menu never unticks anything. A menu on an unticked tab while other tabs are ticked
+// has a section for that tab and one for the ticked tabs, each naming its target.
+test('a menu on an unticked tab keeps the ticked tabs; its own Delete deletes just it, the ticked section acts only on them', async ({ page, context }) => {
+  const home = await importDash(page, context, 'Home', (id) => [
+    { key: 'ta', name: 'Apples', children: [tile(id('a'), 'Alpha', 0, 0)] },
+    { key: 'tb', name: 'Berries', children: [tile(id('b'), 'Bravo', 0, 0)] },
+    { key: 'tc', name: 'Cherries', children: [tile(id('c'), 'Charlie', 0, 0)] }
+  ]);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(home.path);
+  await expect(tabEl(page, home.id('ta'))).toBeVisible();
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  await expect(editBar(page)).toBeVisible();
+  await tabEl(page, home.id('tb')).click({ modifiers: ['ControlOrMeta'] });
+  await expect(tabTick(page, home.id('tb'))).toHaveAttribute('aria-checked', 'true');
+
+  await tabEl(page, home.id('tc')).click({ button: 'right' });
+  const menu = page.getByRole('menu');
+  await expect(tabTick(page, home.id('tb'))).toHaveAttribute('aria-checked', 'true');
+  const own = menu.getByRole('group', { name: '"Cherries"' });
+  const group = menu.getByRole('group', { name: 'The 1 ticked: 1 tab' });
+  await expect(own.getByRole('menuitem')).toHaveText(['Edit Cherries…', 'Tick Cherries', 'Delete Cherries']);
+  await expect(group.getByRole('menuitem', { name: 'Delete the 1 ticked tab' })).toBeVisible();
+
+  // Delete Cherries from its own section: only Cherries goes; Berries stays ticked.
+  await own.getByRole('menuitem', { name: 'Delete Cherries' }).click();
+  const ask = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: /^Delete / }));
+  await ask.getByRole('button', { name: /^Delete/ }).click();
+  await expect(tabEl(page, home.id('tc'))).toHaveCount(0);
+  await expect(tabEl(page, home.id('ta'))).toBeVisible();
+  await expect(tabTick(page, home.id('tb'))).toHaveAttribute('aria-checked', 'true');
+  await expect(selectionBar(page).locator('[data-ticked-count]')).toHaveText('1 ticked: 1 tab');
+
+  // The ticked section's Delete: only Berries goes, never Apples (the tab clicked).
+  await tabEl(page, home.id('ta')).click({ button: 'right' });
+  await menu.getByRole('group', { name: 'The 1 ticked: 1 tab' }).getByRole('menuitem', { name: 'Delete the 1 ticked tab' }).click();
+  await ask.getByRole('button', { name: /^Delete/ }).click();
+  await expect(tabEl(page, home.id('tb'))).toHaveCount(0);
+  await expect(tabEl(page, home.id('ta'))).toBeVisible();
+  expect(errors).toEqual([]);
+  await releaseEditLeases(page);
+});

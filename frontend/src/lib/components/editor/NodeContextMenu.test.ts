@@ -215,12 +215,50 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect([...get(selectedNodes)].sort()).toEqual(['a', 'f1']);
   });
 
-  it('review N5: a menu on an unticked tab drops the ticked tabs and says so', async () => {
-    const { selectionNotice } = await import('$lib/stores/nodeSelection');
+  it('N5 ruling: a menu on an unticked tab keeps the ticked tabs; a section for it and one for the ticked tabs, each naming its target', async () => {
     selectTabsOnly(['t1']);
     open({ kind: 'tab', id: 't2' });
-    expect(get(liveTabSelection)).toEqual([]);
-    expect(get(selectionNotice)).toBe('Tabs unticked');
+    expect(get(liveTabSelection)).toEqual(['t1']);
+    expect(inSection('"Two"')).toEqual(['Edit Two…', 'Tick Two', 'Delete Two']);
+    expect(inSection('The 1 ticked: 1 tab')).toEqual(['Move or copy the 1 ticked tab…', 'Duplicate the 1 ticked tab', 'Delete the 1 ticked tab', 'Untick all']);
+    expect(screen.getByRole('menu')).toHaveAccessibleName('Actions: "Two", and the 1 ticked tabs');
+  });
+
+  it('N5 ruling: Delete Two deletes just that tab and the ticks stay; Tick Two adds it', async () => {
+    const d = home();
+    d.tabs.push({ id: 't3', name: 'Three', root: { columns: 48, children: [] } } as never);
+    setLayout([d, other()]);
+    resetEditor();
+    startSession();
+    selectTabsOnly(['t1']);
+    open({ kind: 'tab', id: 't2' });
+    await fireEvent.click(item('Tick Two'));
+    expect(get(liveTabSelection)).toEqual(['t1', 't2']);
+    cleanup();
+    open({ kind: 'tab', id: 't3' });
+    await fireEvent.click(within(section('"Three"')).getByRole('menuitem', { name: 'Delete Three' }));
+    await answerConfirm(true);
+    expect(draft().tabs.map((t) => t.id)).toEqual(['t1', 't2']);
+    expect(get(liveTabSelection)).toEqual(['t1', 't2']);
+  });
+
+  it('N5 ruling: Delete in the ticked tabs\' section deletes only them, never the clicked tab; a dashboard keeps one tab', async () => {
+    selectTabsOnly(['t1']);
+    open({ kind: 'tab', id: 't2' });
+    await fireEvent.click(item('Delete the 1 ticked tab'));
+    await answerConfirm(true);
+    expect(draft().tabs.map((t) => t.id)).toEqual(['t2']);
+    cleanup();
+    // One tab left: its own Delete is off, saying why (the existing rule).
+    open({ kind: 'tab', id: 't2' });
+    expect(item('Delete')).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('N5 ruling: right-clicking a tile while tabs are ticked keeps the tab ticks', async () => {
+    selectTabsOnly(['t1']);
+    open({ kind: 'node', id: 'a' });
+    expect(get(liveTabSelection)).toEqual(['t1']);
+    expect(item('Edit…')).toBeInTheDocument();
   });
 
   it('review N4: deleting an unticked folder that holds a ticked item says so in its question', async () => {
@@ -734,8 +772,7 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     barR.unmount();
   });
 
-  it('Task 18: one tab\'s menu (not ticked) ends with the same tab actions, on just it; a menu on an unticked tab drops the tab ticks', async () => {
-    selectTabsOnly(['t1']);
+  it('Task 18: one tab\'s menu (nothing ticked) ends with the same tab actions, on just it', async () => {
     open({ kind: 'tab', id: 't2' });
     await tick();
     expect(get(liveTabSelection)).toEqual([]);
