@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { inReadingOrder, topLevel, selectionTargets, tickedWords, tabsTickedWords, counted } from './selection';
+import { inReadingOrder, topLevel, selectionTargets, tickedWords, tickedParts, tabsTickedWords, counted } from './selection';
 import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
 const tile = (id: string, x?: number, y?: number): LayoutNode =>
@@ -47,8 +47,8 @@ describe('selection helpers', () => {
   });
 });
 
-// Task 130 part B (owner 2026-11-22): the ticked row names what is ticked, by kind, in plain words; what is inside a
-// ticked folder is never counted on its own. One wording source with Delete's label (counted).
+// Task 130 part B (format ruled 2026-11-22): the TOTAL first, equal to the ticks you can see, then what they are; one
+// ticked folder is named with what it holds; what is inside a ticked folder is never counted on its own.
 describe('tickedWords: what the ticked row says', () => {
   // Tab 3: a tile T, folder E (empty), folder P (two tiles), folder Q (a tile and a folder).
   const d3: LayoutDashboard = {
@@ -57,29 +57,33 @@ describe('tickedWords: what the ticked row says', () => {
       tile('T', 0, 0), folder('E', [], 8, 0), folder('P', [tile('p1'), tile('p2')], 16, 0), folder('Q', [tile('q1'), folder('Q2', [])], 24, 0)
     ] } }]
   };
-  it('each mix, in plain words', () => {
-    expect(tickedWords(d3, ['E'])).toBe('1 folder ticked');
-    expect(tickedWords(d3, ['a', 'b', 'T'])).toBe('3 tiles ticked');
-    expect(tickedWords(d3, ['a'])).toBe('1 tile ticked');
-    expect(tickedWords(d3, ['a', 'T', 'E'])).toBe('2 tiles and 1 folder ticked');
-    expect(tickedWords(d3, ['E', 'Q2'])).toBe('2 folders ticked');
-    expect(tabsTickedWords(1)).toBe('1 tab ticked');
-    expect(tabsTickedWords(2)).toBe('2 tabs ticked');
+  const total = (s: string) => Number(s.match(/^(\d+) ticked/)![1]);
+  it('the total first, then what: each mix', () => {
+    expect(tickedWords(d3, ['a'])).toBe('1 ticked: 1 tile');
+    expect(tickedWords(d3, ['a', 'b', 'T'])).toBe('3 ticked: 3 tiles');
+    expect(tickedWords(d3, ['E'])).toBe('1 ticked: E');
+    expect(tickedWords(d3, ['a', 'T', 'E'])).toBe('3 ticked: 2 tiles and E');
+    expect(tickedWords(d3, ['E', 'Q2'])).toBe('2 ticked: 2 folders');
+    expect(tabsTickedWords(1)).toBe('1 ticked: 1 tab');
+    expect(tabsTickedWords(2)).toBe('2 ticked: 2 tabs');
   });
-  it('a ticked folder that holds things says so: its tiles, or "what\'s in it" when it holds folders', () => {
-    expect(tickedWords(d3, ['P'])).toBe('1 folder ticked (with the 2 tiles in it)');
-    expect(tickedWords(d3, ['a', 'b', 'P'])).toBe('2 tiles and 1 folder ticked (with the 2 tiles in it)');
-    expect(tickedWords(d3, ['Q'])).toBe("1 folder ticked (with what's in it)");
-    expect(tickedWords(d3, ['P', 'E'])).toBe('2 folders ticked (with the 2 tiles in them)');
-    expect(tickedWords(d3, ['P', 'Q'])).toBe("2 folders ticked (with what's in them)");
-    expect(tickedWords(d, ['F'])).toBe("1 folder ticked (with what's in it)");
+  it('one ticked folder is named with what it holds; several say "what\'s in them"', () => {
+    expect(tickedWords(d3, ['P'])).toBe('1 ticked: P (and the 2 tiles in it)');
+    expect(tickedWords(d3, ['a', 'b', 'P'])).toBe('3 ticked: 2 tiles and P (and the 2 tiles in it)');
+    expect(tickedWords(d3, ['Q'])).toBe("1 ticked: Q (and what's in it)");
+    expect(tickedWords(d3, ['a', 'P', 'Q'])).toBe("3 ticked: 1 tile and 2 folders (and what's in them)");
+    expect(tickedWords(d3, ['P', 'E'])).toBe("2 ticked: 2 folders (and what's in them)");
+    expect(tickedParts(d3, ['a', 'P'])).toEqual({ total: '2 ticked', what: '1 tile and P (and the 2 tiles in it)' });
   });
-  it('things inside a ticked folder are never counted on their own', () => {
-    expect(tickedWords(d3, ['P', 'p1'])).toBe('1 folder ticked (with the 2 tiles in it)');
-    expect(tickedWords(d, ['F', 'g1', 'G', 'a'])).toBe("1 tile and 1 folder ticked (with what's in it)");
+  it('things inside a ticked folder are never counted: the total is exactly the ticks shown', () => {
+    expect(tickedWords(d3, ['P', 'p1'])).toBe('1 ticked: P (and the 2 tiles in it)');
+    expect(tickedWords(d, ['F', 'g1', 'G', 'a'])).toBe("2 ticked: 1 tile and F (and what's in it)");
+    for (const ids of [['P', 'p1'], ['a', 'b', 'P', 'p2'], ['F', 'g1', 'G', 'a', 'b']]) {
+      expect(total(tickedWords(d3, ids))).toBe(topLevel(d3, ids).length);
+    }
   });
-  it('the same nouns as Delete\'s label (counted)', () => {
-    expect(tickedWords(d3, ['a', 'T', 'E'])).toBe(`${counted(2, 1)} ticked`);
+  it('the same nouns as Delete\'s label (counted); nothing ticked says just the total', () => {
+    expect(tickedWords(d3, ['a', 'b', 'T'])).toBe(`3 ticked: ${counted(3, 0)}`);
     expect(tickedWords(d3, [])).toBe('0 ticked');
   });
 });

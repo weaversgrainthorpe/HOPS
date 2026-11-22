@@ -50,17 +50,19 @@ describe('SelectionBar', () => {
     tickNode('a');
     await tick();
     expect(bar()).not.toBeNull();
-    expect(within(bar()!).getByText('1 tile ticked')).toBeInTheDocument();
+    expect(bar()!.querySelector('[data-ticked-count]')!.textContent!.replace(/\s+/g, ' ')).toBe('1 ticked: 1 tile');
+    expect(bar()!.querySelector('[data-ticked-count]')).toHaveAttribute('title', '1 ticked: 1 tile');
+    expect(bar()!.querySelector('.tally-total')!.textContent).toBe('1 ticked:');
     tickNode('b');
     await tick();
-    expect(within(bar()!).getByText('2 tiles ticked')).toBeInTheDocument();
+    expect(bar()!.querySelector('[data-ticked-count]')!.textContent!.replace(/\s+/g, ' ')).toBe('2 ticked: 2 tiles');
     // A ticked folder says what it holds; an item inside it can't be ticked on its own (it goes with it).
     tickNode('f1');
     const info = vi.spyOn(toast, 'info');
     tickNode('x');
     await tick();
     expect(info).toHaveBeenCalledWith('"X" is already included with "F1": untick "F1" to tick it on its own.');
-    expect(within(bar()!).getByText('2 tiles and 1 folder ticked (with the 1 tile in it)')).toBeInTheDocument();
+    expect(bar()!.querySelector('[data-ticked-count]')!.textContent!.replace(/\s+/g, ' ')).toBe('3 ticked: 2 tiles and F1 (and the 1 tile in it)');
   });
 
   it('Untick all empties the selection and hides the row', async () => {
@@ -324,10 +326,10 @@ describe('SelectionBar', () => {
     tickNode('b');
     tickNode('n');
     await tick();
-    expect(within(bar()!).getByText('3 tiles ticked')).toBeInTheDocument();
+    expect(bar()!.querySelector('[data-ticked-count]')!.textContent!.replace(/\s+/g, ' ')).toBe('3 ticked: 3 tiles');
     undo();
     await tick();
-    expect(within(bar()!).getByText('2 tiles ticked')).toBeInTheDocument();
+    expect(bar()!.querySelector('[data-ticked-count]')!.textContent!.replace(/\s+/g, ' ')).toBe('2 ticked: 2 tiles');
   });
 });
 
@@ -341,10 +343,10 @@ describe('SelectionBar — announcing, focus and keys', () => {
     expect(status().textContent).toBe('');
     tickNode('a');
     await tick();
-    expect(status().textContent).toBe('1 tile ticked');
+    expect(status().textContent).toBe('1 ticked: 1 tile');
     tickNode('b');
     await tick();
-    expect(status().textContent).toBe('2 tiles ticked');
+    expect(status().textContent).toBe('2 ticked: 2 tiles');
     await fireEvent.click(screen.getByRole('button', { name: /Untick all/ }));
     await tick();
     expect(status().textContent).toBe('All unticked');
@@ -478,6 +480,15 @@ describe('SelectionBar — the CSS contract with the canvas', () => {
     expect(toolbar.indexOf('<SelectionBar')).toBeGreaterThan(open);
     expect(toolbar.indexOf('<SelectionBar')).toBeLessThan(toolbar.indexOf('<div class="controls">'));
     expect(dash).not.toContain('<SelectionBar');
+  });
+
+  it('Task 130: the total always shows; what follows it may be cut with … (at most half the row), said in full on hover', () => {
+    expect(rule(bar, '.count.tally')).toMatch(/flex: none;/);
+    expect(rule(bar, '.count.tally')).toMatch(/max-width: 50%;/);
+    expect(rule(bar, '.tally-total')).toMatch(/flex: none;/);
+    expect(rule(bar, '.tally-what')).toMatch(/min-width: 0;/);
+    expect(rule(bar, '.tally-what')).toMatch(/text-overflow: ellipsis;/);
+    expect(bar).toMatch(/data-ticked-count title=\{countText\}/);
   });
 
   it('on touch screens its buttons are 24px, still inside the same row', () => {

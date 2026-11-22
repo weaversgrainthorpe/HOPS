@@ -605,7 +605,7 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     const barR = render(SelectionBar, { tabId: 't1' });
     await tick();
     const bar = screen.getByRole('toolbar', { name: 'Ticked items' });
-    expect(bar.textContent).toContain('2 tabs ticked');
+    expect(bar.textContent!.replace(/\s+/g, ' ')).toContain('2 ticked: 2 tabs');
     open({ kind: 'tab', id: 't2' });
     await tick();
     const menu = screen.getByRole('menu');

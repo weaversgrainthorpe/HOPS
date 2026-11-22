@@ -149,27 +149,40 @@ export function countedIds(d: LayoutDashboard | null | undefined, ids: string[])
 }
 
 /**
- * What the ticked row says is ticked (Task 130 part B, owner 2026-11-22), by kind, in plain words: "1 folder
- * ticked", "3 tiles ticked", "2 tiles and 1 folder ticked". A ticked folder that holds things adds "(with the 2
- * tiles in it)", or "(with what's in it)" when it holds folders too; what is inside a ticked folder is never counted
- * on its own (it shows no tick of its own either). The numbers are exactly the ticks you can see. One wording source
- * with Delete's label (counted). Ids not in `d` (an item gone): "<n> ticked".
+ * What the ticked row says is ticked (Task 130 part B; format ruled 2026-11-22 for option (a)): the TOTAL first, equal to
+ * the ticks you can see, then what they are: "3 ticked: 3 tiles", "3 ticked: 2 tiles and 1 folder". Exactly one ticked
+ * folder is named, with what it holds: "1 ticked: Services (and the 2 tiles in it)", "3 ticked: 2 tiles and Services
+ * (and what's in it)"; several: "and 2 folders (and what's in them)". What is inside a ticked folder is never counted on
+ * its own (it shows no tick either). The nouns are Delete's label's (counted). Ids not in `d`: "<n> ticked" alone.
  */
-export function tickedWords(d: LayoutDashboard, ids: string[]): string {
+export function tickedParts(d: LayoutDashboard, ids: string[]): { total: string; what: string } {
   const top = selectionTargets(d, ids);
+  const total = `${top.length} ticked`;
   const nodes = top.map((id) => findNode(d, id)).filter((n): n is LayoutNode => !!n);
-  if (nodes.length !== top.length || nodes.length === 0) return `${top.length} ticked`;
+  if (nodes.length !== top.length || nodes.length === 0) return { total, what: '' };
   const folders = nodes.filter((n) => n.kind === 'folder');
-  const words = `${counted(nodes.length - folders.length, folders.length)} ticked`;
-  if (folders.length === 0) return words;
+  const tiles = nodes.length - folders.length;
+  if (folders.length === 0) return { total, what: counted(tiles, 0) };
   const held = heldBy(folders);
-  const where = folders.length === 1 ? 'it' : 'them';
-  if (held.folders > 0) return `${words} (with what's in ${where})`;
-  if (held.tiles > 0) return `${words} (with the ${plural(held.tiles, 'tile')} in ${where})`;
-  return words;
+  const many = folders.length > 1;
+  const inside = held.folders > 0 || (many && held.tiles > 0)
+    ? ` (and what's in ${many ? 'them' : 'it'})`
+    : held.tiles > 0 ? ` (and the ${plural(held.tiles, 'tile')} in it)` : '';
+  const folderWords = many ? plural(folders.length, 'folder') : folders[0].name?.trim() || 'Untitled';
+  return { total, what: `${tiles > 0 ? `${counted(tiles, 0)} and ` : ''}${folderWords}${inside}` };
 }
 
-/** Ticked tabs, as the ticked row says it: "1 tab ticked", "2 tabs ticked". */
+/** The ticked row's whole count as one line ("3 ticked: 2 tiles and Services (and the 2 tiles in it)"). */
+export function tickedWords(d: LayoutDashboard, ids: string[]): string {
+  const { total, what } = tickedParts(d, ids);
+  return what ? `${total}: ${what}` : total;
+}
+
+/** Ticked tabs, as the ticked row says it: "1 ticked: 1 tab", "2 ticked: 2 tabs". */
+export function tabsTickedParts(n: number): { total: string; what: string } {
+  return { total: `${n} ticked`, what: plural(n, 'tab') };
+}
 export function tabsTickedWords(n: number): string {
-  return `${plural(n, 'tab')} ticked`;
+  const { total, what } = tabsTickedParts(n);
+  return `${total}: ${what}`;
 }

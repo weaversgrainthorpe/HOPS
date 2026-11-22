@@ -92,10 +92,10 @@ const ownBox = (root: HTMLElement, id: string) => {
   return host ? [...host.querySelectorAll<HTMLElement>('[data-tick-box]')].find((b) => b.closest('[data-node-id]') === host) ?? null : null;
 };
 const row = () => screen.queryByRole('toolbar', { name: 'Ticked items' });
-const countText = () => row()?.querySelector('[data-ticked-count]')?.textContent?.trim() ?? '';
+const countText = () => row()?.querySelector('[data-ticked-count]')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 const status = () => screen.getAllByRole('status').find((s) => s.classList.contains('sr-only') && s.closest('[aria-label="Editing"]'))!;
-/** The numbers the count says, outside its "(with …)" note: "2 tiles and 1 folder ticked" → 3. */
-const counted = (text: string) => (text.split('(')[0].match(/\d+/g) ?? []).reduce((n, x) => n + Number(x), 0);
+/** The total the count starts with: "3 ticked: 2 tiles and Services (and the 2 tiles in it)" → 3. */
+const counted = (text: string) => Number(text.match(/^(\d+) ticked/)?.[1] ?? NaN);
 
 describe('Task 130 part B: what "ticked" means', () => {
   it('a ticked folder: the items in it show no tick box of their own; untick it and their boxes come back, unticked', async () => {
@@ -106,7 +106,7 @@ describe('Task 130 part B: what "ticked" means', () => {
     expect(ownBox(container, 'svc')!.getAttribute('aria-checked')).toBe('true');
     expect(ownBox(container, 'k1')).toBeNull();
     expect(ownBox(container, 'k2')).toBeNull();
-    expect(countText()).toBe('1 folder ticked (with the 2 tiles in it)');
+    expect(countText()).toBe('1 ticked: Services (and the 2 tiles in it)');
     expect(visibleTicks(container)).toBe(1);
     tickNode('svc');
     await tick();
@@ -120,15 +120,15 @@ describe('Task 130 part B: what "ticked" means', () => {
     tickNode('k2');
     tickNode('a');
     await tick();
-    expect(countText()).toBe('3 tiles ticked');
+    expect(countText()).toBe('3 ticked: 3 tiles');
     expect(visibleTicks(container)).toBe(3);
     tickNode('svc');
     await tick();
     await tick();
     expect([...get(selectedNodes)].sort()).toEqual(['a', 'svc']);
-    expect(countText()).toBe('1 tile and 1 folder ticked (with the 2 tiles in it)');
+    expect(countText()).toBe('2 ticked: 1 tile and Services (and the 2 tiles in it)');
     expect(visibleTicks(container)).toBe(2);
-    expect(status().textContent).toBe('1 tile and 1 folder ticked (with the 2 tiles in it). 2 tiles are now included with "Services".');
+    expect(status().textContent).toBe('2 ticked: 1 tile and Services (and the 2 tiles in it). 2 tiles are now included with "Services".');
   });
 
   it('an item inside a ticked folder cannot be ticked on its own (Ctrl/Cmd-click says why); nothing changes', async () => {
@@ -153,15 +153,15 @@ describe('Task 130 part B: what "ticked" means', () => {
     await tick();
     expect(get(selectedNodes).size).toBe(0);
     expect(get(liveTabSelection)).toEqual(['t2']);
-    expect(countText()).toBe('1 tab ticked');
+    expect(countText()).toBe('1 ticked: 1 tab');
     expect(visibleTicks(container)).toBe(1);
-    expect(status().textContent).toBe('1 tab ticked. Tiles and folders unticked.');
+    expect(status().textContent).toBe('1 ticked: 1 tab. Tiles and folders unticked.');
     tickNode('b');
     await tick();
     await tick();
     expect(get(liveTabSelection)).toEqual([]);
-    expect(countText()).toBe('1 tile ticked');
-    expect(status().textContent).toBe('1 tile ticked. Tabs unticked.');
+    expect(countText()).toBe('1 ticked: 1 tile');
+    expect(status().textContent).toBe('1 ticked: 1 tile. Tabs unticked.');
     // A Select-all style replace (selectOnly) unticks tabs the same way, and says so.
     tickTab('t1');
     await tick();
@@ -169,7 +169,7 @@ describe('Task 130 part B: what "ticked" means', () => {
     await tick();
     await tick();
     expect(get(liveTabSelection)).toEqual([]);
-    expect(status().textContent).toBe('2 tiles ticked. Tabs unticked.');
+    expect(status().textContent).toBe('2 ticked: 2 tiles. Tabs unticked.');
   });
 
   it('the owner\'s rule: after any ticking sequence, the ticks you can see equal the number in the bar', async () => {
@@ -197,7 +197,7 @@ describe('Task 130 part B: what "ticked" means', () => {
       if (shown === 0) expect(row()).toBeNull();
       else expect(counted(words), `"${words}" with ${shown} ticks shown`).toBe(shown);
     }
-    expect(countText()).toBe('1 folder ticked (with the 2 tiles in it)');
+    expect(countText()).toBe('1 ticked: Services (and the 2 tiles in it)');
     expect(within(row()!).getByRole('button', { name: 'Untick all (Esc)' })).toBeInTheDocument();
     await fireEvent.click(within(row()!).getByRole('button', { name: 'Untick all (Esc)' }));
     await tick();

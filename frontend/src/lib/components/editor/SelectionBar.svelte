@@ -3,7 +3,7 @@
   import { tick, untrack } from 'svelte';
   import { refusedWhileBusy, session } from '$lib/stores/editSession';
   import { clearSelection, clearTabSelection, liveSelection, liveTabSelection, selectionNotice, tabTicking, ticking } from '$lib/stores/nodeSelection';
-  import { selectionTargets, tabsTickedWords, tickedWords } from '$lib/editor/selection';
+  import { selectionTargets, tabsTickedParts, tickedParts } from '$lib/editor/selection';
   import {
     actionTitle, focusFirstItem, runSelectionAction, selectionActions, tabSelectionActions, type SelectionAction, type SelectionChoice
   } from '$lib/editor/selectionActions';
@@ -38,12 +38,19 @@
   const shown = $derived($ticking || tabMode || !!cutText);
   const cutMode = $derived(!$ticking && !tabMode && !!cutText);
   const tabCount = $derived($liveTabSelection.length);
-  const tabCountText = $derived(tabsTickedWords(tabCount));
+  const tabCountParts = $derived(tabsTickedParts(tabCount));
 
   /** What the actions act on: an item inside a ticked folder goes with it (it is never ticked beside it). */
   const targets = $derived($session ? selectionTargets($session.draft, $liveSelection) : []);
-  /** What is ticked, by kind ("2 tiles and 1 folder ticked (with the 2 tiles in it)"): exactly the ticks shown. */
-  const itemCountText = $derived($session ? tickedWords($session.draft, $liveSelection) : `${targets.length} ticked`);
+  /**
+   * The count: the total first, equal to the ticks you can see, then what they are ("3 ticked: 2 tiles and Services
+   * (and the 2 tiles in it)"). The total always shows in full; what follows may be cut with … (said in full on hover).
+   */
+  const itemCountParts = $derived($session ? tickedParts($session.draft, $liveSelection) : { total: `${targets.length} ticked`, what: '' });
+  const words = (c: { total: string; what: string }) => (c.what ? `${c.total}: ${c.what}` : c.total);
+  const tabCountText = $derived(words(tabCountParts));
+  const itemCountText = $derived(words(itemCountParts));
+  const countParts = $derived(tabMode ? tabCountParts : itemCountParts);
   const countText = $derived(tabMode ? tabCountText : itemCountText);
 
   // One live region, always in the page (a region that appears already filled is not read out):
@@ -329,7 +336,7 @@
   <!-- svelte-ignore a11y_interactive_supports_focus -->
   <div class="selection-bar" role="toolbar" aria-label="Ticked items" use:roving onkeydown={onBarKey}>
     {#if !cutMode}
-      <span class="count" data-ticked-count>{countText}</span>
+      <span class="count tally" data-ticked-count title={countText}><span class="tally-total">{countParts.total}{countParts.what ? ':' : ''}</span>{#if countParts.what}<span class="tally-what">&nbsp;{countParts.what}</span>{/if}</span>
     {/if}
     <div class="strip">
       <div class="row" use:overflowMarks>
@@ -503,6 +510,21 @@
     white-space: nowrap;
   }
   /* After Cut: the guidance in place of the count (it scrolls sideways with the row when long). */
+  /* The ticked count: it may give way to the buttons at narrow widths, but only what follows the total (cut with …);
+     the total ("3 ticked:") never shrinks. */
+  .count.tally {
+    flex: none;
+    /* At most half the row, so the buttons keep room: past that, what follows the total is cut with …. */
+    max-width: 50%;
+  }
+  .tally-total {
+    flex: none;
+  }
+  .tally-what {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .count.cut-note {
     font-weight: 600;
   }

@@ -579,7 +579,7 @@ describe('Dashboard edit mode (the editor shell)', () => {
     expect(screen.getByRole('tab', { name: 'Switch to Main tab' }).getAttribute('aria-selected')).toBe('true');
     // Every tab's tick box shows while tabs are ticked; the bar names the kind.
     expect(container.querySelectorAll('.tab-container .tick-box.shown').length).toBe(2);
-    expect(within(screen.getByRole('toolbar', { name: 'Ticked items' })).getByText('2 tabs ticked')).toBeInTheDocument();
+    expect(screen.getByRole('toolbar', { name: 'Ticked items' }).querySelector('[data-ticked-count]')!.textContent!.replace(/\s+/g, ' ')).toBe('2 ticked: 2 tabs');
     // A plain click switches tab and keeps the ticked tabs.
     await fireEvent.click(screen.getByRole('tab', { name: 'Switch to Second tab' }));
     await tick();

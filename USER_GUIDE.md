@@ -394,7 +394,7 @@ In edit mode:
 - **Tick several tabs** to act on them together: point at a tab and a round
   tick box appears at the left of its name (always shown on a touch
   screen); click it, or Ctrl-click (Cmd-click on a Mac) the tab's name. The
-  ticked row of the editing bar then says, for example, *2 tabs ticked*, with **Select all tabs**, **Move or
+  ticked row of the editing bar then says, for example, *2 ticked: 2 tabs*, with **Select all tabs**, **Move or
   copy to…**, **Duplicate** and **Delete 2 tabs**. See
   [Ticking tabs](#ticking-tabs).
 - Drag a tab's name to reorder the tabs. Hold a dragged tile or folder over a tab's
@@ -1522,10 +1522,13 @@ too.
 All the editing controls are in one bar, floating at the bottom of the
 screen. As soon as you tick a tile or folder (or select two or more), a
 second row appears in that bar, **above** its usual row (**Add tile** …
-**Save**). It starts by saying what is ticked, in plain words: *3 tiles
-ticked*, *1 folder ticked (with the 2 tiles in it)*, *2 tiles and 1 folder
-ticked*, or *(with what's in it)* when a ticked folder holds folders too.
-These actions follow. The top of the dashboard stays clear. The right-click menu on a ticked tile or folder (or on any single tile or folder) has
+**Save**). It starts with how many are ticked, always the same as the
+ticks you can see, then what they are: *3 ticked: 3 tiles*, *1 ticked:
+Services (and the 2 tiles in it)*, *3 ticked: 2 tiles and Services (and
+the 2 tiles in it)*, or *3 ticked: 1 tile and 2 folders (and what's in
+them)*. A single ticked folder is named. On a narrow screen the end of it
+may be cut short with …; the number always shows, and pointing at it shows
+it all. These actions follow. The top of the dashboard stays clear. The right-click menu on a ticked tile or folder (or on any single tile or folder) has
 exactly the same list, after its own actions such as **Edit…**: what
 you can do to a selection never depends on where you ask.
 
@@ -1573,7 +1576,7 @@ went), so the bar is always about one kind.
   **Tick**.
 - Ticked tabs have the same accent outline as ticked tiles. Switching the
   tab you are looking at keeps them ticked.
-- The ticked row says *2 tabs ticked* and offers only what applies to
+- The ticked row says *2 ticked: 2 tabs* and offers only what applies to
   tabs: **Select all tabs** (until every tab is ticked), **Move or copy to…**, **Duplicate** and **Delete 2 tabs**, then
   **Untick all (Esc)**. The right-click menu on a ticked tab shows exactly the
   same. **Cut**, **Copy**, **Paste**, **Make a folder**, **Size** and

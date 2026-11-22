@@ -124,8 +124,8 @@ background picker and message in HOPS look and read the same.
   before. **Tick** in a right-click menu ticks without Ctrl-click.
 - **One editing bar, at the bottom.** Every editing control is in the one
   bar floating at the bottom of the screen. While something is ticked, a
-  row above its usual buttons says what is ticked (*2 tiles and 1 folder
-  ticked*) and offers
+  row above its usual buttons says how many and what (*3 ticked: 2 tiles
+  and Services (and the 2 tiles in it)*) and offers
   **Cut**, **Copy**, **Paste**, **Move or copy to…**, **Make a folder**,
   **Size ▾**, **Status checks ▾**, **Fit to contents** (with a folder
   ticked), **Delete** and **Untick all (Esc)**. The top of the dashboard

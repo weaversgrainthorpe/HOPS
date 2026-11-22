@@ -156,7 +156,13 @@ for (const { width, theme } of RUNS) {
     await expect(count).toBeVisible();
     const c = await box(count);
     expect(inside(rowBox, c), 'the count is whole').toBe(true);
-    expect(await count.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the count text is not cut').toBe(true);
+    // The total ("3 ticked:") always shows whole; what follows may be cut with … but is said in full on hover.
+    await expect(count).toHaveAttribute('title', '3 ticked: 2 tiles and Services (and the 2 tiles in it)');
+    const total = count.locator('.tally-total');
+    await expect(total).toHaveText('3 ticked:');
+    expect(inside(c, await box(total)), 'the total is whole').toBe(true);
+    expect(await total.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the total is not cut').toBe(true);
+    if (width >= 1280) expect(await count.locator('.tally-what').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'wide: nothing is cut').toBe(true);
 
     // The last button (Untick all) is reachable: either in view, or the row scrolls to it (the existing
     // sideways-scroll pattern, with an edge marker on the side that has more).
