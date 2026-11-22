@@ -10,12 +10,12 @@
   import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
   import { refusedWhileBusy, session } from '$lib/stores/editSession';
   import {
-    clearTabSelection, liveSelection, liveTabSelection, selectOnly, selectTabsOnly, selectedNodes, showTabKeepingSelection,
+    clearSelection, clearTabSelection, liveSelection, liveTabSelection, selectOnly, selectTabsOnly, selectedNodes, showTabKeepingSelection,
     tabTicking, ticking, toggleNode
   } from '$lib/stores/nodeSelection';
   import { selectionTargets, tickedParts } from '$lib/editor/selection';
   import {
-    actionTitle, runSelectionAction, selectAllIn, selectionActions, tabSelectionActions, type SelectionAction, type SelectionChoice
+    actionTitle, deleteSelection, runSelectionAction, selectAllIn, selectionActions, tabSelectionActions, type SelectionAction, type SelectionChoice
   } from '$lib/editor/selectionActions';
   import { nodeClipboard, pasteInto } from '$lib/stores/nodeClipboard';
   import { closeInPlace, openChildOf, openInPlace } from '$lib/stores/openInPlace';
@@ -48,6 +48,8 @@
     separatorBefore?: boolean;
     /** One of the selection's actions (selectionActions): run, titled and refused the bar's way. */
     action?: SelectionAction;
+    /** Starts a section of its own, under this heading (the menu beside the ticks: Task 130). */
+    heading?: string;
   }
 
   // The ticked items before this menu opened (null: not ticking), so its Tick / Untick does exactly what the
@@ -72,14 +74,13 @@
   const node = $derived(draft && request.target.kind === 'node' ? findIn(draft, request.target.id) : undefined);
   /** The item asked on is part of a selection of several: the actions act on the selection. */
   const onSelection = $derived(
-    request.target.kind === 'node' &&
-      ((besideTicks && $liveSelection.length > 0) || ($liveSelection.length > 1 && $liveSelection.includes(request.target.id)))
+    request.target.kind === 'node' && $liveSelection.length > 1 && $liveSelection.includes(request.target.id)
   );
-  /** On an item that isn't ticked itself while others are: the note naming what the actions act on. */
-  const groupNote = $derived.by(() => {
+  /** The ticked items, as the group section's heading names them ("The 2 ticked: 1 tile and Services (…)"). */
+  const tickedNow = $derived.by(() => {
     if (!besideTicks || !draft || $liveSelection.length === 0) return null;
     const { total, what } = tickedParts(draft, $liveSelection);
-    return what ? `These act on the ${total}: ${what}` : `These act on the ${total}`;
+    return { short: `the ${total}`, heading: what ? `The ${total}: ${what}` : `The ${total}` };
   });
   /**
    * The items an action applies to: the selection when the item is part of it (an item inside a
@@ -160,6 +161,7 @@
       return out;
     }
     if (!node || !draft) return [];
+    if (tickedNow) return besideTheTicks(node, draft, tickedNow);
     return itemsFor(node, draft, [...targetIds], onSelection);
   });
 
@@ -175,10 +177,7 @@
     // A menu on any member of a selection of several acts only on the group: no single-item actions.
     const many = group || ids.length > 1;
     const out: Item[] = [];
-    // Beside the ticks (not ticked itself): its own Edit stays, named, as it needs just this item.
-    const outside = group && !ids.includes(id) && besideTicks;
     if (!many) out.push({ label: 'Edit…', icon: 'mdi:pencil', run: () => openDialog({ kind, id }) });
-    else if (outside) out.push({ label: `Edit ${node.name || 'Untitled'}…`, icon: 'mdi:pencil', run: () => openDialog({ kind, id }) });
     // Folders open in place: a sub-folder opens inside its parent (not saved, forgotten on reload); a
     // folder on the tab opens into the space it kept — in edit mode, as its saved default (undoable).
     const chain = locate(d, id)?.folderChain ?? [];
@@ -271,6 +270,73 @@
     return out;
   }
 
+  /**
+   * The menu on an item that isn't ticked while other things are (Task 130, controller ruling): two clearly headed
+   * sections, and every action names its target, so nothing acts on what you didn't mean.
+   *  - "Kilo": the item's own actions (Edit, Open/Minimise, Copy, Size, Fit, Status checks, Tick, Delete). None of them
+   *    touches the ticks. The ones that would (Cut, Paste, Move or copy, Make a folder, Duplicate: they select or
+   *    untick) are left to its menu with nothing ticked.
+   *  - "The 2 ticked: …": the ticked items' actions, named for them, then Untick all.
+   * An item inside a ticked folder gets the same two sections, without Tick (it goes with its folder).
+   * Opening the menu never unticks anything.
+   */
+  function besideTheTicks(node: LayoutNode, d: LayoutDashboard, ticked: { short: string; heading: string }): Item[] {
+    const id = node.id;
+    const kind = node.kind;
+    const name = node.name || 'Untitled';
+    const chain = locate(d, id)?.folderChain ?? [];
+    const covered = chain.some((f) => (tickedBefore ?? []).includes(f));
+    const own: Item[] = [{ label: `Edit ${name}…`, icon: 'mdi:pencil', heading: `"${name}"`, run: () => openDialog({ kind, id }) }];
+    // Its folder controls (Open, Minimise), from its usual menu.
+    for (const it of itemsFor(node, d, [id])) {
+      if (it.label === 'Open' || it.label === 'Minimise') own.push({ ...it, label: `${it.label} ${name}` });
+    }
+    const keep = new Set(['copy', 'size', 'fit', 'status']);
+    const anchor = id;
+    for (const a of selectionActions({ ids: [id], anchor, clipboard: $nodeClipboard, viewedTabId: locate(d, id)?.tabId ?? null })) {
+      if (keep.has(a.id)) {
+        const label = a.id === 'copy' ? `Copy ${name}` : a.label;
+        own.push({ label, icon: a.icon, action: { ...a, label }, run: () => runSelectionAction({ ...a, label }) });
+      }
+    }
+    if (!covered && tickedBefore) {
+      const plus = [...tickedBefore, id];
+      own.push({ label: `Tick ${name}`, icon: 'mdi:check-circle-outline', run: () => selectOnly(plus, 'tick') });
+    }
+    const del: SelectionAction = {
+      id: 'delete', label: `Delete ${name}`, icon: 'mdi:trash-can', danger: true, changes: true, disabledReason: null,
+      hint: 'Delete (you can undo this until you save)', run: () => deleteSelection([id], { keepTicks: true })
+    };
+    own.push({ label: del.label, icon: del.icon, danger: true, separatorBefore: true, action: del, run: () => runSelectionAction(del) });
+
+    // The ticked items' section.
+    const ids = selectionTargets(d, tickedBefore ?? []);
+    const t = ticked.short;
+    const named: Partial<Record<string, string>> = {
+      cut: `Cut ${t}`, copy: `Copy ${t}`, movecopy: `Move or copy ${t}…`, makefolder: `Make a folder of ${t}`, delete: `Delete ${t}`
+    };
+    const group: Item[] = [];
+    for (const a of selectionActions({ ids, anchor: ids[0] ?? null, clipboard: $nodeClipboard, viewedTabId: locate(d, id)?.tabId ?? null })) {
+      if (a.id === 'paste') continue; // Paste goes beside an item: from that item's own menu
+      const label = named[a.id] ?? a.label;
+      const act = { ...a, label };
+      group.push({ label, icon: a.icon, danger: a.danger, separatorBefore: a.id === 'delete', action: act, run: () => runSelectionAction(act) });
+    }
+    group.push({ label: 'Untick all', icon: 'mdi:close', run: () => clearSelection() });
+    group[0] = { ...group[0], heading: ticked.heading };
+    return [...own, ...group];
+  }
+
+  /** The items in their sections (one section, unheaded, for every other menu). */
+  const sections = $derived.by(() => {
+    const out: { heading: string | null; items: Item[] }[] = [];
+    for (const it of items) {
+      if (it.heading !== undefined || out.length === 0) out.push({ heading: it.heading ?? null, items: [] });
+      out[out.length - 1].items.push(it);
+    }
+    return out;
+  });
+
   const insideFolder = $derived(
     draft && request.target.kind === 'container' && request.target.ref.folderId
       ? findIn(draft, request.target.ref.folderId)
@@ -284,7 +350,7 @@
       : request.target.kind === 'tab'
         ? onTabSelection ? `Tab actions: ${$liveTabSelection.length} tabs` : `Tab actions: ${tab?.name || 'Untitled'}`
         : node
-        ? groupNote ?? `${node.kind === 'folder' ? 'Folder' : 'Tile'} actions: ${node.name || 'Untitled'}`
+        ? tickedNow ? `Actions: "${node.name || 'Untitled'}", and ${tickedNow.short}` : `${node.kind === 'folder' ? 'Folder' : 'Tile'} actions: ${node.name || 'Untitled'}`
         : 'Actions'
   );
 
@@ -422,32 +488,43 @@
     {#if items.length === 0}
       <p class="gone" role="none">This tile or folder is no longer on this dashboard.</p>
     {/if}
-    {#if groupNote && items.length > 0}
-      <p class="gone group-note" role="none" data-group-note>{groupNote}</p>
-    {/if}
-    {#each items as it (it.label)}
-      {#if it.separatorBefore}<div class="sep" role="separator"></div>{/if}
-      <button
-        type="button"
-        role="menuitem"
-        class="item"
-        class:danger={it.danger}
-        disabled={it.disabled}
-        tabindex="-1"
-        data-action={it.action?.id}
-        aria-disabled={it.action?.disabledReason ? 'true' : undefined}
-        aria-haspopup={it.action?.choices ? 'menu' : undefined}
-        aria-keyshortcuts={it.action?.keys}
-        title={it.action ? actionTitle(it.action) : undefined}
-        onclick={() => choose(it)}
-      >
-        <Icon icon={it.icon} width="18" />
-        {it.label}
-        {#if it.action?.choices}<span class="more" aria-hidden="true">›</span>{/if}
-      </button>
+    {#each sections as sec, si (si)}
+      {#if sec.heading !== null}
+        {#if si > 0}<div class="sep" role="separator"></div>{/if}
+        <div role="group" aria-label={sec.heading} data-menu-section={si}>
+          <p class="gone group-note" aria-hidden="true">{sec.heading}</p>
+          {@render rows(sec.items, true)}
+        </div>
+      {:else}
+        {@render rows(sec.items, false)}
+      {/if}
     {/each}
   {/if}
 </div>
+
+{#snippet rows(list: Item[], headed: boolean)}
+  {#each list as it, k (it.label)}
+    {#if it.separatorBefore && !(headed && k === 0)}<div class="sep" role="separator"></div>{/if}
+    <button
+      type="button"
+      role="menuitem"
+      class="item"
+      class:danger={it.danger}
+      disabled={it.disabled}
+      tabindex="-1"
+      data-action={it.action?.id}
+      aria-disabled={it.action?.disabledReason ? 'true' : undefined}
+      aria-haspopup={it.action?.choices ? 'menu' : undefined}
+      aria-keyshortcuts={it.action?.keys}
+      title={it.action ? actionTitle(it.action) : undefined}
+      onclick={() => choose(it)}
+    >
+      <Icon icon={it.icon} width="18" />
+      {it.label}
+      {#if it.action?.choices}<span class="more" aria-hidden="true">›</span>{/if}
+    </button>
+  {/each}
+{/snippet}
 
 <style>
   .node-menu {
@@ -519,7 +596,7 @@
     color: var(--color-error-text);
     font-size: var(--font-small);
   }
-  /* The same line, as plain information: what the menu's actions act on. */
+  /* The same line, as plain information: the heading of a section (the menu beside the ticks: what it acts on). */
   .gone.group-note {
     color: var(--text-secondary);
     max-width: 22rem;

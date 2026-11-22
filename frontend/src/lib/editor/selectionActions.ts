@@ -90,7 +90,7 @@ export function describeDelete(d: LayoutDashboard, ids: string[]): { title: stri
  * delete and before focus moves: a dialog closes there, so its focus trap's restore can't take the
  * focus back from the item that took the deleted ones' place.
  */
-export async function deleteSelection(ids: string[], opts: { onDeleted?: () => void } = {}): Promise<boolean> {
+export async function deleteSelection(ids: string[], opts: { onDeleted?: () => void; keepTicks?: boolean } = {}): Promise<boolean> {
   const d = currentDraft();
   if (!d) {
     toast.error(NOT_EDITING);
@@ -115,7 +115,8 @@ export async function deleteSelection(ids: string[], opts: { onDeleted?: () => v
   // A group's Undo brings them back ticked, as a move's Undo does.
   const done = apply(n === 1 ? (folders ? 'Delete folder' : 'Delete tile') : `Delete ${counted(nodes.length - folders, folders) || `${n} tiles and folders`}`, (dd) => deleteNodes(dd, targets), n > 1 ? { retickOnUndo: targets } : {});
   if (done) {
-    clearSelection();
+    // keepTicks: an item deleted from its own section of the menu beside the ticks (Task 130): the ticks stay.
+    if (!opts.keepTicks) clearSelection();
     // The same guarded Undo as the bar's other actions (only while this delete is the latest change).
     if (before && currentDraft() !== before) undoToast(`Deleted ${counted(nodes.length - folders, folders)}.`, before);
     try {

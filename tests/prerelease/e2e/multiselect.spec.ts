@@ -496,16 +496,31 @@ test.describe('multi-select on a computer', () => {
     await expect(toastWith(page, '"Kilo" is already included with "Services": untick "Services" to tick it on its own.')).toBeVisible();
     expect(await shownTicks()).toBe(2);
 
-    // Right-click a tile inside the ticked folder: every tick stays, and the menu says what it acts on (fix round 1).
+    // Right-click a tile inside the ticked folder: every tick stays. The menu has a section for it and one for the
+    // ticked items, each naming its target (Task 130, controller ruling).
     await node(page, f.id('k1')).click({ button: 'right' });
     const menu = page.getByRole('menu');
-    await expect(menu.locator('[data-group-note]')).toHaveText('These act on the 2 ticked: 1 tile and Services (and the 2 tiles in it)');
-    await expect(menu.getByRole('menuitem', { name: 'Edit Kilo…' })).toBeVisible();
+    const own = menu.getByRole('group', { name: '"Kilo"' });
+    const group = menu.getByRole('group', { name: '2 ticked: 1 tile and Services (and the 2 tiles in it)', exact: false });
+    await expect(own.getByRole('menuitem', { name: 'Edit Kilo…' })).toBeVisible();
+    await expect(own.getByRole('menuitem', { name: 'Delete Kilo' })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: /^Tick/ })).toHaveCount(0);
+    await expect(group.getByRole('menuitem', { name: 'Delete the 2 ticked' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     expect(await shownTicks()).toBe(2);
+
+    // Right-click Bravo (not ticked) and delete it from its own section: only Bravo goes, the ticks stay.
+    await node(page, f.id('b')).click({ button: 'right' });
+    await menu.getByRole('group', { name: '"Bravo"' }).getByRole('menuitem', { name: 'Delete Bravo' }).click();
+    const ask = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: /^Delete / }));
+    await expect(ask).toContainText('Delete "Bravo"?');
+    await ask.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(node(page, f.id('b'))).toHaveCount(0);
+    await expect(node(page, f.id('a'))).toBeVisible();
+    await expect(tickBox(page, f.id('a'))).toHaveAttribute('aria-checked', 'true');
     await expect(tickBox(page, f.id('svc'))).toHaveAttribute('aria-checked', 'true');
+    await expect(selectionBar(page).locator('[data-ticked-count]')).toHaveText('2 ticked: 1 tile and Services (and the 2 tiles in it)');
 
     // Untick Services: its tiles' tick boxes come back, unticked.
     await tickBox(page, f.id('svc')).click();

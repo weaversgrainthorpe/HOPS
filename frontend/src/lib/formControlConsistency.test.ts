@@ -137,7 +137,11 @@ describe('one control per kind of input', () => {
   it('ticking every row shown is the shared TickAll, never "Select all"', () => {
     const bad = svelteFiles
       .filter((f) => !f.endsWith('TickAll.svelte'))
-      .filter((f) => /(>|')\s*(Tick all(?! likely)|Untick all(?! \(Esc\))|Select all|Select none)\b/.test(readFileSync(f, 'utf8')))
+      // The item menu's "Untick all", in its section for the ticked items beside a right-clicked item (Task 130), is the
+      // same canvas untick as the bar's, not a list's tick-all: that one exact item is let through too.
+      .filter((f) => /(>|')\s*(Tick all(?! likely)|Untick all(?! \(Esc\))|Select all|Select none)\b/.test(
+        readFileSync(f, 'utf8').replace(f.endsWith('NodeContextMenu.svelte') ? "{ label: 'Untick all', icon: 'mdi:close'" : '\u0000', '')
+      ))
       .map(rel);
     expect(bad).toEqual([]);
   });

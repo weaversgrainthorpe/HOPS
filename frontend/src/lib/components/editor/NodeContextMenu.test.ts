@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
+import { render, screen, fireEvent, cleanup, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
 
@@ -176,32 +176,72 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(nodeIn(draft(), 'f1')).toBeUndefined();
   });
 
-  it('Task 130 fix round 1: right-clicking an item inside a ticked folder keeps every tick; the menu names the ticked group and acts on it', async () => {
+  // Task 130 (controller ruling after fix round 1): beside the ticks, the menu has two headed sections and every
+  // action names its target. Opening it never unticks anything.
+  const section = (heading: string) => screen.getByRole('group', { name: heading });
+  const inSection = (heading: string) => within(section(heading)).getAllByRole('menuitem').map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
+
+  it('an unticked item beside the ticks: a section for it and one for the ticked items, each naming its target', async () => {
+    tickNode('a');
+    tickNode('f1');
+    open({ kind: 'node', id: 'b' });
+    expect([...get(selectedNodes)].sort()).toEqual(['a', 'f1']);
+    expect(inSection('"B"')).toEqual(['Edit B…', 'Copy B', 'Size ›', 'Status checks ›', 'Tick B', 'Delete B']);
+    expect(inSection('The 2 ticked: 1 tile and F1 (and the 1 tile in it)')).toEqual([
+      'Cut the 2 ticked', 'Copy the 2 ticked', 'Move or copy the 2 ticked…', 'Make a folder of the 2 ticked', 'Size ›', 'Fit to contents', 'Status checks ›', 'Delete the 2 ticked', 'Untick all'
+    ]);
+    expect(screen.getByRole('menu')).toHaveAccessibleName('Actions: "B", and the 2 ticked');
+  });
+
+  it('Delete in the item\'s section deletes just it, and the ticks stay', async () => {
+    tickNode('a');
+    tickNode('f1');
+    open({ kind: 'node', id: 'b' });
+    await fireEvent.click(within(section('"B"')).getByRole('menuitem', { name: 'Delete B' }));
+    expect(get(confirmModalState).options?.title).toBe('Delete "B"?');
+    await answerConfirm(true);
+    expect(vi.mocked(ops.deleteNodes).mock.calls.at(-1)![1]).toEqual(['b']);
+    expect(nodeIn(draft(), 'b')).toBeUndefined();
+    expect(nodeIn(draft(), 'a')).toBeDefined();
+    expect([...get(selectedNodes)].sort()).toEqual(['a', 'f1']);
+    expect(get(ticking)).toBe(true);
+  });
+
+  it('Delete in the ticked section deletes just the ticked items, never the clicked one', async () => {
+    tickNode('a');
+    tickNode('f1');
+    open({ kind: 'node', id: 'b' });
+    await fireEvent.click(item('Delete the 2 ticked'));
+    expect(get(confirmModalState).options?.title).toBe('Delete 1 tile and 1 folder?');
+    await answerConfirm(true);
+    expect(vi.mocked(ops.deleteNodes).mock.calls.at(-1)![1]).toEqual(['a', 'f1']);
+    expect(nodeIn(draft(), 'b')).toBeDefined();
+  });
+
+  it('Copy in the item\'s section copies just it; Untick all unticks; Tick adds it', async () => {
+    const { nodeClipboard } = await import('$lib/stores/nodeClipboard');
+    tickNode('a');
+    open({ kind: 'node', id: 'b' });
+    await fireEvent.click(item('Copy B'));
+    expect(get(nodeClipboard)!.nodes.map((n) => n.id)).toEqual(['b']);
+    expect([...get(selectedNodes)]).toEqual(['a']);
+    cleanup();
+    open({ kind: 'node', id: 'b' });
+    await fireEvent.click(item('Tick B'));
+    expect([...get(selectedNodes)].sort()).toEqual(['a', 'b']);
+    cleanup();
+    open({ kind: 'node', id: 'c1' });
+    await fireEvent.click(item('Untick all'));
+    expect(get(selectedNodes).size).toBe(0);
+  });
+
+  it('an item inside a ticked folder: the same two sections, without Tick (it goes with its folder); no tick is dropped', async () => {
     tickNode('a');
     tickNode('f1');
     open({ kind: 'node', id: 'x' });
-    // Nothing unticked by the right-click.
     expect([...get(selectedNodes)].sort()).toEqual(['a', 'f1']);
-    expect(get(ticking)).toBe(true);
-    // The menu says what its actions act on, and is named for it.
-    expect(document.querySelector('[data-group-note]')!.textContent).toBe('These act on the 2 ticked: 1 tile and F1 (and the 1 tile in it)');
-    expect(screen.getByRole('menu')).toHaveAccessibleName('These act on the 2 ticked: 1 tile and F1 (and the 1 tile in it)');
-    // No Tick (it goes with its folder); its own Edit stays, named; the group's actions follow.
-    expect(screen.queryByRole('menuitem', { name: /^Tick/ })).toBeNull();
-    expect(item('Edit X…')).toBeInTheDocument();
-    await fireEvent.click(item('Delete 1 tile and 1 folder'));
-    expect(get(confirmModalState).options?.title).toBe('Delete 1 tile and 1 folder?');
-    await answerConfirm(false);
-    expect([...get(selectedNodes)].sort()).toEqual(['a', 'f1']);
-  });
-
-  it('Task 130 fix round 1: right-clicking an unticked item beside the ticks keeps them; Tick <name> adds it', async () => {
-    tickNode('a');
-    open({ kind: 'node', id: 'b' });
-    expect([...get(selectedNodes)]).toEqual(['a']);
-    expect(document.querySelector('[data-group-note]')!.textContent).toBe('These act on the 1 ticked: 1 tile');
-    await fireEvent.click(item('Tick B'));
-    expect([...get(selectedNodes)].sort()).toEqual(['a', 'b']);
+    expect(inSection('"X"')).toEqual(['Edit X…', 'Copy X', 'Size ›', 'Status checks ›', 'Delete X']);
+    expect(inSection('The 2 ticked: 1 tile and F1 (and the 1 tile in it)')).toContain('Delete the 2 ticked');
   });
 
   it('Task 130 fix round 1 (review M2): Tick on a folder from its menu says what it now includes', async () => {
@@ -547,7 +587,7 @@ describe('NodeContextMenu — Select all', () => {
     toggleNode('a', true);
     open({ kind: 'node', id: 'f1' });
     expect(ticked()).toEqual(['a']);
-    expect(screen.queryByRole('menuitem', { name: /^Untick/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /^Untick F1/ })).toBeNull();
     await fireEvent.click(item('Tick F1'));
     expect({ ids: ticked(), ticking: get(ticking) }).toEqual(addF1);
     expect(addF1).toEqual({ ids: ['a', 'f1'], ticking: true });
@@ -609,7 +649,8 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     Array.from(root.querySelectorAll<HTMLElement>('[data-action]')).map((b) => ({
       id: b.dataset.action,
       label: b.textContent!.replace(/[▾›]/g, '').replace(/\s+/g, ' ').trim(),
-      icon: b.querySelector('svg')?.outerHTML ?? '',
+      // The same icon (its drawing); the bar draws it at 14 px, the menu at 18 px.
+      icon: (b.querySelector('svg')?.outerHTML ?? '').replace(/ (width|height)="\d+"/g, ''),
       off: b.getAttribute('aria-disabled'),
       title: b.getAttribute('title'),
       keys: b.getAttribute('aria-keyshortcuts')
