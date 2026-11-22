@@ -398,6 +398,12 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 		writeJSONError(w, plainFailureNext("Couldn't load the scan", err, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
 		return
 	}
+	// Task 119: pending or running with no worker is marked failed, with
+	// why, as the list does, so its page never shows it running for ever.
+	stuckWarning := ""
+	if r.settleStuck([]*discovery.Scan{scan}) != "" {
+		stuckWarning = "HOPS isn't working on this " + jobWord(scan) + " any more, but couldn't mark it as stopped. Reload the page; if it keeps happening, see Settings › Logs."
+	}
 	// Cursor-based delta polling: the curate UI polls every 1s during
 	// a running scan. Without the cursor, each poll re-fetches every
 	// row (including base64 favicon data URLs) — 100s of KB/s for
@@ -424,6 +430,9 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 	// Task 116: rows from this computer's gateway say so. If that can't be
 	// read, the scan's warnings say why the rows don't.
 	warnings := r.discoveryOrch.Warnings(scanID)
+	if stuckWarning != "" {
+		warnings = append(warnings, stuckWarning)
+	}
 	if gwHost, note, err := r.discoveryStore.ScanGatewayNote(scanID); err != nil {
 		slog.Error("discovery: failed to read the scan's gateway", "component", "discovery", "scan_id", scanID, "error", err)
 		warnings = append(warnings, "HOPS couldn't read which of these addresses is this computer's gateway, so its rows don't say so. Reload the page; if it keeps happening, see Settings › Logs.")
@@ -504,6 +513,11 @@ func (r *Router) handleCancelScan(w http.ResponseWriter, _ *http.Request, scanID
 		return
 	}
 	if !settled {
+		if isTerminalState(scan.State) {
+			// It finished just now (SettleStuck re-read it): left as it is.
+			writeJSON(w, map[string]string{"result": "finished", "message": "This " + job + " had already finished, so there was nothing to cancel."})
+			return
+		}
 		// The slot is taken and the worker hasn't started yet.
 		writeJSONError(w, "This "+job+" is just starting. Click Cancel again in a moment.", http.StatusConflict)
 		return
@@ -537,7 +551,8 @@ func (r *Router) handleDeleteScan(w http.ResponseWriter, _ *http.Request, scanID
 	if !isTerminalState(scan.State) {
 		// One left pending or running with no worker isn't running: it is
 		// marked failed (with why) and deleted.
-		if settled, err := r.discoveryOrch.SettleStuck(scan); err != nil || !settled {
+		// One that finished meanwhile is deleted as it is (SettleStuck re-read it).
+		if settled, err := r.discoveryOrch.SettleStuck(scan); err != nil || (!settled && !isTerminalState(scan.State)) {
 			if err != nil {
 				slog.Error("discovery: failed to mark a scan with no worker as failed", "component", "discovery", "scan_id", scanID, "error", err)
 			}

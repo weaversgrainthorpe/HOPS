@@ -62,3 +62,28 @@ func TestSettleStuck(t *testing.T) {
 		t.Fatal("a finished scan was marked")
 	}
 }
+
+// A scan that finishes between a request's read and its settle is never
+// overwritten: the old copy is refreshed to what the scan is now.
+func TestSettleStuckNeverOverwritesAFinishedScan(t *testing.T) {
+	o, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.CreateScan("race", "127.0.0.1", IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	_ = store.SetScanState("race", StateRunning, "")
+	old, _ := store.GetScan("race") // the request's read: running
+	_ = store.SetScanState("race", StateComplete, "") // the worker finishes, then goes
+	settled, err := o.SettleStuck(old)
+	if err != nil || settled {
+		t.Fatalf("settled = %v, %v", settled, err)
+	}
+	if old.State != StateComplete {
+		t.Errorf("the old copy says %s, want complete (re-read)", old.State)
+	}
+	if now, _ := store.GetScan("race"); now.State != StateComplete || now.ErrorMessage != "" {
+		t.Fatalf("stored = %+v, want complete", now)
+	}
+	if changed, err := store.FailIfUnfinished("race", "x"); changed || err != nil {
+		t.Fatalf("FailIfUnfinished on a complete scan = %v, %v", changed, err)
+	}
+}

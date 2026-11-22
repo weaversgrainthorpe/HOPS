@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { hopsCommand } from '../hops-bin';
+import { hopsCommand, RELEASE, DEV_ONLY_REASON } from '../hops-bin';
 import { expectFilterToggleLook } from '../helpers';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -75,7 +75,10 @@ c.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value 
 c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', ?)", (sys.argv[2],))
 c.commit()
 `, path.join(dataDir, 'hops.db'), PORT]);
-		child = spawn(...hopsCommand(dataDir), { stdio: 'ignore' });
+		// The "running" scans seeded below (ids starting "live") have no worker, so HOPS would mark them
+		// as stopped (Task 119); the dev build's --test-held-scans makes them count as running.
+		const [bin, args] = hopsCommand(dataDir);
+		child = spawn(bin, RELEASE ? args : [...args, '--test-held-scans', 'live'], { stdio: 'ignore' });
 		const deadline = Date.now() + 20_000;
 		for (;;) {
 			try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch { /* not up yet */ }
@@ -182,6 +185,7 @@ c.commit()
 	// Item 14: unchanged rows must not be ticked by default on any way into the page, not just
 	// when opening a scan that has already finished.
 	test('a scan that finishes while the page is open: unchanged rows are not left ticked', async () => {
+		test.skip(RELEASE, DEV_ONLY_REASON); // its seeded running scan needs --test-held-scans
 		sql(`INSERT INTO scans(id, created_at, cidr, intensity, state) VALUES('live','2026-10-20T10:00:00Z','203.0.113.0/24','light','running');
 			${rowSQL('live', 1, '203.0.113.1', 443, 'x/deco', 'Deco', '2026-10-20T10:00:01Z')}`);
 		await page.goto('/settings/discovery/live');
@@ -202,6 +206,7 @@ c.commit()
 	});
 
 	test('going back to the list and returning: unchanged rows are still not ticked', async () => {
+		test.skip(RELEASE, DEV_ONLY_REASON); // its seeded running scan needs --test-held-scans
 		await page.goto('/settings/discovery/live');
 		await expect(page.getByTestId('diff-summary')).toContainText('1 new, 0 gone');
 		await page.locator('a.back-link').click();
@@ -219,6 +224,7 @@ c.commit()
 	});
 
 	test('Re-scan from an earlier scan: the new scan runs and finishes on the same page, unchanged rows not ticked', async () => {
+		test.skip(RELEASE, DEV_ONLY_REASON); // its seeded running scan needs --test-held-scans
 		sql(`INSERT INTO scans(id, created_at, cidr, intensity, state) VALUES('live2','2026-10-25T10:00:00Z','203.0.113.0/24','light','running');`);
 		// Re-scan really starts a scan; here it hands back the seeded one, which then "runs".
 		await page.route('**/api/discovery/scans', async (r) => {
@@ -243,6 +249,7 @@ c.commit()
 	});
 
 	test('rows written in the same second as the last one seen still appear while the scan runs', async () => {
+		test.skip(RELEASE, DEV_ONLY_REASON); // its seeded running scan needs --test-held-scans
 		const at = '2026-10-28T10:00:01Z';
 		sql(`INSERT INTO scans(id, created_at, cidr, intensity, state) VALUES('live3','2026-10-28T10:00:00Z','203.0.113.0/24','light','running');
 			${rowSQL('live3', 1, '203.0.113.1', 443, 'x/deco', 'Deco', at)}`);

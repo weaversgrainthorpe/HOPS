@@ -2729,8 +2729,8 @@ marked as stopped early.
 counts), **Label** and buttons to open the results, cancel or delete each scan.
 You can't delete a scan while it runs: cancel it first, then delete it (its
 **Delete** says so when you point at it). The list keeps itself up to date
-while a scan runs. If HOPS had already stopped working on a scan that still
-shows as running, it is marked as failed, with why, and you can delete it.
+while a scan runs. A scan HOPS stopped working on before it finished (after
+a restart, for example) is marked as failed, with why, and you can delete it.
 
 <a id="reviewing-a-draft"></a>
 ### Reviewing a scan's results

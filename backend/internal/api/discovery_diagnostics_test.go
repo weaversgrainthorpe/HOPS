@@ -410,3 +410,22 @@ func TestCancelSaysWhatHappened(t *testing.T) {
 		t.Fatalf("starting = %s", sc.State)
 	}
 }
+
+// Task 119 fix round 2: a stuck scan's own page read marks it failed with
+// why, as the list does, so it never shows as running for ever.
+func TestGetScanSettlesAStuckScan(t *testing.T) {
+	c, r, _ := newFileSitesClient(t)
+	st := r.discoveryStore
+	if _, err := st.CreateScan("lost", "192.168.1.0/24", discovery.IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.SetScanState("lost", discovery.StateRunning, "")
+	w := c.do(http.MethodGet, "/api/discovery/scans/lost", nil)
+	var out struct {
+		Scan discovery.Scan `json:"scan"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	if out.Scan.State != discovery.StateFailed || out.Scan.ErrorMessage != discovery.StuckScanReason {
+		t.Fatalf("scan = %+v", out.Scan)
+	}
+}

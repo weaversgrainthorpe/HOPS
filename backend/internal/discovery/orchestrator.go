@@ -403,6 +403,9 @@ func (o *Orchestrator) Cancel(scanID string) bool {
 // scan slot is reserved and no worker has started yet (the API handler is
 // between creating the scan and Submit).
 func (o *Orchestrator) Live(scanID string) bool {
+	if devHeldScan != nil && devHeldScan(scanID) {
+		return true
+	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if _, ok := o.running[scanID]; ok {
@@ -411,6 +414,11 @@ func (o *Orchestrator) Live(scanID string) bool {
 	return o.busy && len(o.running) == 0
 }
 
+// devHeldScan is set only by a dev build (heldscans_dev.go, the e2e's
+// --test-held-scans): scans it names count as having a live worker. nil in
+// a release binary.
+var devHeldScan func(scanID string) bool
+
 // StuckScanReason is why a scan left pending or running with no worker was
 // marked failed (Task 119).
 const StuckScanReason = "HOPS stopped working on this scan before it finished, so it is marked as failed. Start it again if you need it."
@@ -418,13 +426,25 @@ const StuckScanReason = "HOPS stopped working on this scan before it finished, s
 // SettleStuck marks sc failed, with StuckScanReason, when it is pending or
 // running but has no live worker (a write that failed at its end, or a
 // restart Start couldn't clean up), so it never stays "running" for ever
-// and can be deleted. It reports whether it did.
+// and can be deleted. It reports whether it did. sc may have been read a
+// moment ago: the write happens only if the scan is still unfinished, and
+// if it finished meanwhile sc is refreshed to what it is now.
 func (o *Orchestrator) SettleStuck(sc *Scan) (bool, error) {
 	if sc == nil || (sc.State != StatePending && sc.State != StateRunning) || o.Live(sc.ID) {
 		return false, nil
 	}
-	if err := o.store.SetScanState(sc.ID, StateFailed, StuckScanReason); err != nil {
+	changed, err := o.store.FailIfUnfinished(sc.ID, StuckScanReason)
+	if err != nil {
 		return false, err
+	}
+	if !changed {
+		// It finished (or went) between the read and now: never overwritten.
+		now, err := o.store.GetScan(sc.ID)
+		if err != nil {
+			return false, err
+		}
+		*sc = *now
+		return false, nil
 	}
 	slog.Warn("discovery: a scan with no worker was marked failed", "component", "discovery", "scan_id", sc.ID, "was", sc.State)
 	sc.State, sc.ErrorMessage = StateFailed, StuckScanReason

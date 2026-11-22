@@ -144,6 +144,20 @@ func (s *Store) DeleteScan(id string) error {
 	return err
 }
 
+// FailIfUnfinished marks a scan failed with reason only if it is still
+// pending or running, and reports whether it did (Task 119: a scan that
+// finished meanwhile is never overwritten).
+func (s *Store) FailIfUnfinished(id, reason string) (bool, error) {
+	res, err := s.db.Exec(`UPDATE scans SET state = ?, finished_at = ?, error_message = ?
+		WHERE id = ? AND state IN (?, ?)`,
+		StateFailed, time.Now().UTC().Format(time.RFC3339), reason, id, StatePending, StateRunning)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // SetScanState transitions a scan to a new state and stamps timestamps /
 // error message as appropriate. Called from the orchestrator on
 // running/complete/cancelled/failed transitions and from the API on
