@@ -173,7 +173,7 @@ describe('editing a discovery row with the tile dialog', () => {
   async function openEdit(container: HTMLElement, i: number) {
     await waitFor(() => expect(container.querySelectorAll('button.edit-row').length).toBe(2));
     await fireEvent.click(container.querySelectorAll<HTMLButtonElement>('button.edit-row')[i]);
-    return screen.findByRole('dialog', { name: 'Edit the tile to add' });
+    return screen.findByRole('dialog', { name: /^Edit the tile to add: / });
   }
 
   it('Edit… opens the tile dialog prefilled from the row, with Save and no dashboard-only controls', async () => {
@@ -207,7 +207,7 @@ describe('editing a discovery row with the tile dialog', () => {
       edited: true, name: 'Cluster', url: 'https://10.0.0.5:8006/', description: 'The cluster',
       awayUrl: 'https://pve.example.invalid/', openMode: 'iframe', icon: '', iconUrl: '', noIcon: true,
     });
-    expect(screen.queryByRole('dialog', { name: 'Edit the tile to add' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: /^Edit the tile to add: / })).toBeNull();
     const row = container.querySelectorAll('tbody.result tr.fields')[0] as HTMLElement;
     expect(within(row).getByTestId('row-edited').textContent).toBe('Edited');
     expect((within(row).getByLabelText(/Name of the tile/) as HTMLInputElement).value).toBe('Cluster');
@@ -222,7 +222,7 @@ describe('editing a discovery row with the tile dialog', () => {
     await fireEvent.input(within(dlg).getByLabelText('Name *'), { target: { value: 'Cluster' } });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(dlg).getByTestId('entry-save-error').textContent).toBe(refusal));
-    expect(screen.getByRole('dialog', { name: 'Edit the tile to add' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: /^Edit the tile to add: / })).toBeTruthy();
     const row = container.querySelectorAll('tbody.result tr.fields')[0] as HTMLElement;
     expect(within(row).queryByTestId('row-edited')).toBeNull();
     expect((within(row).getByLabelText(/Name of the tile/) as HTMLInputElement).value).toBe('svc-r1');
@@ -377,7 +377,7 @@ describe('Add and rows the scan replaced', () => {
     const { container } = render(Page);
     await waitFor(() => expect(container.querySelectorAll('button.edit-row').length).toBe(2));
     await fireEvent.click(container.querySelectorAll<HTMLButtonElement>('button.edit-row')[1]);
-    const dlg = await screen.findByRole('dialog', { name: 'Edit the tile to add' });
+    const dlg = await screen.findByRole('dialog', { name: /^Edit the tile to add: / });
     await fireEvent.input(within(dlg).getByLabelText('Description'), { target: { value: 'kept' } });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(container.querySelectorAll('tbody.result tr.fields')[1] as HTMLElement).getByTestId('row-edited')).toBeTruthy());

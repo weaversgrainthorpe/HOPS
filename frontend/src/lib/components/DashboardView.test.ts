@@ -610,15 +610,15 @@ describe('Dashboard edit mode (the editor shell)', () => {
     enterEdit();
     await tick();
     await fireEvent.click(screen.getByRole('button', { name: 'Edit dashboard' }));
-    expect(screen.getByRole('dialog', { name: 'Edit dashboard' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Edit dashboard: Home' })).toBeInTheDocument();
     editMode.set(false);
     resetEditSessionForTests();
     await tick();
-    expect(screen.queryByRole('dialog', { name: 'Edit dashboard' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Edit dashboard: Home' })).toBeNull();
     enterEdit();
     await tick();
     await tick();
-    expect(screen.queryByRole('dialog', { name: 'Edit dashboard' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Edit dashboard: Home' })).toBeNull();
   });
 
   it('the Dashboard dialog edits the draft only (header and background); its settings read is the only request', async () => {
@@ -626,11 +626,11 @@ describe('Dashboard edit mode (the editor shell)', () => {
     enterEdit();
     await tick();
     await fireEvent.click(screen.getByRole('button', { name: 'Edit dashboard' }));
-    const dlg = screen.getByRole('dialog', { name: 'Edit dashboard' });
+    const dlg = screen.getByRole('dialog', { name: 'Edit dashboard: Home' });
     await fireEvent.input(within(dlg).getByLabelText(/Custom title/), { target: { value: 'Draft title' } });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect((draft().header as { centerTitle?: string }).centerTitle).toBe('Draft title'));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit dashboard' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit dashboard: Home' })).toBeNull());
     noRequestsButSettingsRead(fetchSpy);
   });
 });

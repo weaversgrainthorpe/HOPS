@@ -90,7 +90,7 @@ test('the tile dialog: a note keeps the icon it is given, and a note without one
   await page.goto(f.path);
   await page.locator('[aria-label="Enter edit mode"]').click();
   await page.locator(`[data-node-id="${f.id('iconed')}"]`).dblclick();
-  const dlg = page.getByRole('dialog', { name: 'Edit tile' });
+  const dlg = page.getByRole('dialog', { name: 'Edit note: Iconed note' });
   await expect(dlg.getByLabel('Body text')).toBeVisible();
   await expect(dlg.getByRole('button', { name: /Edit icon/ })).toContainText('mdi:note-text');
   await dlg.getByLabel('Name *').fill('Iconed note 2');
@@ -110,7 +110,7 @@ test('No icon: a link tile becomes text only, its text inside the tile, centred'
   await page.locator('[aria-label="Enter edit mode"]').click();
   // A note: No icon removes its icon.
   await page.locator(`[data-node-id="${f.id('iconed')}"]`).dblclick();
-  let dlg = page.getByRole('dialog', { name: 'Edit tile' });
+  let dlg = page.getByRole('dialog', { name: 'Edit note: Iconed note' });
   await dlg.getByRole('button', { name: 'No icon', exact: true }).click();
   await expect(dlg.getByTestId('icon-summary-text')).toHaveText(/No icon/);
   await dlg.getByRole('button', { name: 'Save', exact: true }).click();
@@ -119,7 +119,7 @@ test('No icon: a link tile becomes text only, its text inside the tile, centred'
 
   // The plain note becomes a link tile, set to No icon.
   await page.locator(`[data-node-id="${f.id('plain')}"]`).dblclick();
-  dlg = page.getByRole('dialog', { name: 'Edit tile' });
+  dlg = page.getByRole('dialog', { name: 'Edit note: Plain note' });
   await dlg.getByLabel('Tile type').selectOption('link');
   await dlg.getByLabel(/^Address/).first().fill('http://textonly.invalid/');
   await dlg.getByRole('button', { name: 'No icon', exact: true }).click();

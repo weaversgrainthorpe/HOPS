@@ -120,7 +120,7 @@ describe('DashboardList Edit dashboard (the one dialog; saves at the stored revi
     const pencil = row('Fancy').getByRole('button', { name: 'Edit dashboard Fancy' });
     expect(pencil).toHaveAttribute('title', 'Edit dashboard…');
     await fireEvent.click(pencil);
-    const dlg = await screen.findByRole('dialog', { name: 'Edit dashboard' });
+    const dlg = await screen.findByRole('dialog', { name: 'Edit dashboard: Fancy' });
     expect(within(dlg).getByRole('tab', { name: 'Name' })).toHaveAttribute('aria-selected', 'true');
     expect((within(dlg).getByLabelText('Dashboard name') as HTMLInputElement).value).toBe('Fancy');
     expect((within(dlg).getByLabelText('Address') as HTMLInputElement).value).toBe('/fancy');
@@ -133,14 +133,14 @@ describe('DashboardList Edit dashboard (the one dialog; saves at the stored revi
     render(DashboardList);
     await tick();
     await fireEvent.click(row('Fancy').getByRole('button', { name: 'Edit dashboard Fancy' }));
-    const dlg = await screen.findByRole('dialog', { name: 'Edit dashboard' });
+    const dlg = await screen.findByRole('dialog', { name: 'Edit dashboard: Fancy' });
     await fireEvent.input(within(dlg).getByLabelText('Dashboard name'), { target: { value: 'Fancier' } });
     await fireEvent.input(within(dlg).getByLabelText('Address'), { target: { value: '/fancier' } });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await vi.waitFor(() =>
       expect(api.saveDashboardV3).toHaveBeenCalledWith('v3d', expect.objectContaining({ name: 'Fancier', path: '/fancier', tabs: showcase().tabs }), 6)
     );
-    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit dashboard' })).toBeNull());
+    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit dashboard: Fancy' })).toBeNull());
     expect(screen.getByText('Fancier')).toBeInTheDocument();
   });
 
@@ -149,12 +149,12 @@ describe('DashboardList Edit dashboard (the one dialog; saves at the stored revi
     render(DashboardList);
     await tick();
     await fireEvent.click(row('Home').getByRole('button', { name: 'Edit dashboard Home' }));
-    const dlg = await screen.findByRole('dialog', { name: 'Edit dashboard' });
+    const dlg = await screen.findByRole('dialog', { name: 'Edit dashboard: Home' });
     await fireEvent.input(within(dlg).getByLabelText('Dashboard name'), { target: { value: 'Lost' } });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(get(saveConflict)).toEqual({ dashboardId: 'd1' }));
     expect(await within(dlg).findByRole('alert')).toHaveTextContent(/changed somewhere else/);
-    expect(screen.getByRole('dialog', { name: 'Edit dashboard' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Edit dashboard: Home' })).toBeInTheDocument();
     expect(get(config)!.dashboards[0].name).toBe('Home');
   });
 });

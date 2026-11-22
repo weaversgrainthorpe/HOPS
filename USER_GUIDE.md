@@ -390,7 +390,8 @@ In edit mode:
 - A tab colour HOPS can't read is marked, and a line under the tabs says
   which tab and why.
 
-The tab dialog (**New tab** or **Edit tab**) has:
+The tab dialog (**New tab**, or **Edit tab** with the tab's name, e.g.
+**Edit tab: Home**) has:
 
 | Part | Field | Notes |
 |------|-------|-------|
@@ -440,7 +441,8 @@ Step by step: [Make a folder](QUICKSTART.md#step-6-make-a-folder).
 
 ### The folder dialog
 
-**Edit folder** (or **New folder**) has these parts:
+**Edit folder** (with the folder's name, e.g. **Edit folder: Media**; or
+**New folder**) has these parts:
 
 | Part | Field | Choices and defaults |
 |------|-------|----------------------|

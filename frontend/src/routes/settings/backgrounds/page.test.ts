@@ -608,7 +608,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
 		expect(api.saveDashboardV3.mock.calls[0][1].background).toMatchObject({ type: 'image', value: GRID });
 		expect(api.saveDashboardV3.mock.calls[0][2]).toBe(4);
-		expect(screen.queryByRole('dialog', { name: 'Edit dashboard' })).toBeNull();
+		expect(screen.queryByRole('dialog', { name: 'Edit dashboard: Home' })).toBeNull();
 	});
 
 	it('conflict: a page notice (kept until dismissed), the dashboards and usage reloaded, and the picker reopens with the choice kept at the new revision', async () => {
@@ -773,7 +773,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await shown();
 		const dlg = await openPicker('Home › Media › Services', 'Folder background');
 		await fireEvent.click(within(dlg).getByRole('button', { name: /Open dashboard settings/ }));
-		const settings = await screen.findByRole('dialog', { name: 'Edit dashboard' });
+		const settings = await screen.findByRole('dialog', { name: 'Edit dashboard: Home' });
 		expect(within(settings).getByRole('tab', { name: 'Settings' }).getAttribute('aria-selected')).toBe('true');
 		// The picker is still there underneath.
 		expect(screen.getByRole('dialog', { name: 'Folder background' })).toBeTruthy();

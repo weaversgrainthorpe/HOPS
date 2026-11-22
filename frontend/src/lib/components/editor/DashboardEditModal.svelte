@@ -38,6 +38,7 @@
   import { toast } from '$lib/stores/toast';
   import { ConflictError } from '$lib/utils/api';
   import { dashboardNameProblem, dashboardPathProblem } from '$lib/utils/dashboardPath';
+  import { editTitle } from '$lib/utils/editTitle';
 
   type SectionId = 'name' | 'header' | 'background' | 'settings';
 
@@ -74,6 +75,8 @@
   const start = direct ? findLayoutDashboard(dashboardId, get(layoutDoc)) : (get(session)?.draft ?? undefined);
   // svelte-ignore state_referenced_locally
   const startName = name ?? start?.name ?? '';
+  // The title names the dashboard as the dialog opened (Task 124).
+  const heading = editTitle('dashboard', startName);
   /**
    * From Settings › Dashboards: the revision the dialog's values were read at. A Save after the
    * dashboard changed elsewhere is refused before anything is written (it would put the old values
@@ -259,7 +262,8 @@
      didn't discard would be a lie, since the save then goes on to apply the draft. -->
 <Modal
   id="dashboard-edit"
-  title="Edit dashboard"
+  title={heading.title}
+  titleName={heading.titleName}
   titleIcon="mdi:view-dashboard-edit-outline"
   {onClose}
   onBeforeClose={() => !saving}

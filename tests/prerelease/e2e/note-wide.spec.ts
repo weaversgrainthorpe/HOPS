@@ -127,7 +127,7 @@ test('pick a note shape in its dialog: it is drawn, and saved', async ({ page, c
   await page.goto(f.path);
   await page.locator('[aria-label="Enter edit mode"]').click();
   await node(page, f.id('note')).dblclick();
-  const dlg = page.getByRole('dialog', { name: 'Edit tile' });
+  const dlg = page.getByRole('dialog', { name: 'Edit note: Wide note' });
   const look = dlg.getByRole('radiogroup', { name: 'Look' });
   await expect(look.getByRole('radio')).toHaveCount(7);
   await expect(look.getByRole('radio', { name: 'Plain' })).toBeChecked();
@@ -161,7 +161,7 @@ test('Task 111: pick a round pin in a colour, and tape on all corners: each is d
   await page.goto(f.path);
   await page.locator('[aria-label="Enter edit mode"]').click();
   await node(page, f.id('note')).dblclick();
-  let dlg = page.getByRole('dialog', { name: 'Edit tile' });
+  let dlg = page.getByRole('dialog', { name: 'Edit note: Wide note' });
   const look = dlg.getByRole('radiogroup', { name: 'Look' });
   // No Pin or Tape choice until the shape needs one.
   await expect(dlg.getByRole('radiogroup', { name: 'Pin' })).toHaveCount(0);
@@ -188,7 +188,7 @@ test('Task 111: pick a round pin in a colour, and tape on all corners: each is d
   // Now tape on all corners.
   await page.locator('[aria-label="Enter edit mode"]').click();
   await node(page, f.id('note')).dblclick();
-  dlg = page.getByRole('dialog', { name: 'Edit tile' });
+  dlg = page.getByRole('dialog', { name: 'Edit note: Wide note' });
   await dlg.getByRole('radiogroup', { name: 'Look' }).getByText('Taped note', { exact: true }).click();
   await expect(dlg.getByRole('radiogroup', { name: 'Pin' })).toHaveCount(0);
   const tapes = dlg.getByRole('radiogroup', { name: 'Tape' });

@@ -101,11 +101,22 @@ function globalIs(v: string) {
 describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 	it('has four sections: Name first (shown on open), then Header, Background and Settings', async () => {
 		open();
-		const dlg = screen.getByRole('dialog', { name: 'Edit dashboard' });
+		const dlg = screen.getByRole('dialog', { name: 'Edit dashboard: D' });
 		expect(within(dlg).getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Name', 'Header', 'Background', 'Settings']);
 		expect(screen.getByRole('tab', { name: 'Name' })).toHaveAttribute('aria-selected', 'true');
 		await section('Settings');
 		expect(await screen.findByText('Global setting: 15 minutes')).toBeVisible();
+	});
+
+	// Task 124: the title names the dashboard (as the dialog opened), the full name in the title attribute.
+	it('its title names the dashboard: "Edit dashboard: Sample", unchanged while the name is edited', async () => {
+		render(DashboardEditModal, { props: { dashboardId: 'd1', name: 'Sample', header: HEADER, background: BACKGROUND, onClose: () => {} } });
+		const dlg = screen.getByRole('dialog', { name: 'Edit dashboard: Sample' });
+		const h = dlg.querySelector('h2')!;
+		expect(h.textContent!.replace(/\s+/g, ' ').trim()).toBe('Edit dashboard: Sample');
+		expect(h.querySelector('.title-text')!.getAttribute('title')).toBe('Sample');
+		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Renamed' } });
+		expect(screen.getByRole('dialog', { name: 'Edit dashboard: Sample' })).toBe(dlg);
 	});
 
 	it('one Save applies the header and background to the draft as ONE undo step', async () => {

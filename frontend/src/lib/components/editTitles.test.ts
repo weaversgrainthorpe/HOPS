@@ -1,0 +1,107 @@
+// Task 124 (owner, checklist BR5): every edit dialog's title names what it edits: "Edit tab: Home",
+// "Edit folder: My homelab", "Edit tile: Jellyfin", "Edit note: About these tiles" (and "Edit
+// dashboard: Sample" in DashboardEditModal.test.ts). A new thing says "New tile". A long name is cut
+// with … (CSS) and its full text is in the title attribute; the dialog's accessible name is the
+// whole visible title.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/svelte';
+import { tick } from 'svelte';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import TabEditModal from './admin/TabEditModal.svelte';
+import FolderEditModal from './editor/FolderEditModal.svelte';
+import EntryEditModal from './admin/EntryEditModal.svelte';
+import { editMode } from '$lib/stores/editMode';
+import { editTitle } from '$lib/utils/editTitle';
+import type { Entry } from '$lib/types';
+import type { FolderNode } from '$lib/types/layout';
+
+beforeEach(() => editMode.set(true));
+afterEach(() => editMode.set(false));
+
+const LONG = 'A very long name for a thing that will never fit on one line of a dialog title bar at all';
+
+const folder = (name: string): FolderNode => ({
+  kind: 'folder', id: 'f1', name, display: 'expanded', size: 'medium', contentSize: 'medium',
+  placement: { x: 0, y: 0, w: 12, h: 8 }, content: { children: [] }
+});
+const tile = (extra: Partial<Entry> = {}): Entry =>
+  ({ id: 'e1', name: 'Jellyfin', url: 'http://jellyfin.example.lan', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, ...extra }) as Entry;
+
+/** The title heading: its text, and the title attribute of the cut part (the name). */
+function heading(dialogName: string) {
+  const dlg = screen.getByRole('dialog', { name: dialogName });
+  const h = dlg.querySelector('h2')!;
+  return { text: h.textContent!.replace(/\s+/g, ' ').trim(), name: h.querySelector('.title-text') };
+}
+
+describe('editTitle', () => {
+  it('is "Edit <kind>: <name>", "New <kind>" for a new thing, and "Edit <kind>" for one with no name', () => {
+    expect(editTitle('dashboard', 'Sample')).toEqual({ title: 'Edit dashboard', titleName: 'Sample' });
+    expect(editTitle('tab', '  Home ')).toEqual({ title: 'Edit tab', titleName: 'Home' });
+    expect(editTitle('tile', 'Jellyfin', true)).toEqual({ title: 'New tile' });
+    expect(editTitle('note', '')).toEqual({ title: 'Edit note' });
+    expect(editTitle('folder', undefined)).toEqual({ title: 'Edit folder' });
+  });
+});
+
+describe('each edit dialog names what it edits', () => {
+  it('the tab dialog: "Edit tab: Home", and "New tab" for a new one', () => {
+    const { unmount } = render(TabEditModal, { tabName: 'Home', onSave: vi.fn(), onCancel: vi.fn() });
+    expect(heading('Edit tab: Home').text).toBe('Edit tab: Home');
+    unmount();
+    render(TabEditModal, { tabName: '', onSave: vi.fn(), onCancel: vi.fn() });
+    const h = heading('New tab');
+    expect(h.text).toBe('New tab');
+    expect(h.name).toBeNull();
+  });
+
+  it('the folder dialog: "Edit folder: My homelab", and "New folder" for a new one', () => {
+    const { unmount } = render(FolderEditModal, { folder: folder('My homelab'), onSave: vi.fn(), onCancel: vi.fn() });
+    expect(heading('Edit folder: My homelab').text).toBe('Edit folder: My homelab');
+    unmount();
+    render(FolderEditModal, { folder: folder('New folder'), isNew: true, onSave: vi.fn(), onCancel: vi.fn() });
+    expect(heading('New folder').text).toBe('New folder');
+  });
+
+  it('the tile dialog: "Edit tile: Jellyfin", "Edit note: …" for a note, "New tile" for a new one', () => {
+    let r = render(EntryEditModal, { entry: tile(), onSave: vi.fn(), onCancel: vi.fn() });
+    expect(heading('Edit tile: Jellyfin').text).toBe('Edit tile: Jellyfin');
+    r.unmount();
+    r = render(EntryEditModal, { entry: tile({ type: 'note', name: 'About these tiles', url: '' }), onSave: vi.fn(), onCancel: vi.fn() });
+    expect(heading('Edit note: About these tiles').text).toBe('Edit note: About these tiles');
+    r.unmount();
+    r = render(EntryEditModal, { entry: tile({ type: 'sshScript', name: 'Restart Plex', url: '' }), onSave: vi.fn(), onCancel: vi.fn() });
+    expect(heading('Edit tile: Restart Plex').text).toBe('Edit tile: Restart Plex');
+    r.unmount();
+    render(EntryEditModal, { entry: tile({ id: '', name: '' }), onSave: vi.fn(), onCancel: vi.fn() });
+    expect(heading('New tile').text).toBe('New tile');
+  });
+
+  it('a Discovery row: "Edit the tile to add: <its name>"', () => {
+    render(EntryEditModal, { entry: tile({ id: '', name: 'Proxmox' }), forRow: true, onSave: vi.fn(), onCancel: vi.fn() });
+    expect(heading('Edit the tile to add: Proxmox').text).toBe('Edit the tile to add: Proxmox');
+  });
+
+  it('the title stays the name the dialog opened with while the Name field is edited', async () => {
+    render(EntryEditModal, { entry: tile(), onSave: vi.fn(), onCancel: vi.fn() });
+    await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Something else' } });
+    await tick();
+    expect(heading('Edit tile: Jellyfin').text).toBe('Edit tile: Jellyfin');
+  });
+
+  it('a long name: the whole name in the accessible name and in the title attribute; the line is cut with …', () => {
+    render(FolderEditModal, { folder: folder(LONG), onSave: vi.fn(), onCancel: vi.fn() });
+    const h = heading(`Edit folder: ${LONG}`);
+    expect(h.text).toBe(`Edit folder: ${LONG}`);
+    expect(h.name).not.toBeNull();
+    expect(h.name!.getAttribute('title')).toBe(LONG);
+    // jsdom doesn't apply text-overflow, so the rule itself is read from Modal.svelte.
+    const modal = readFileSync(resolve(process.cwd(), 'src/lib/components/shared/Modal.svelte'), 'utf8');
+    const rule = modal.match(/\.title-text\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toMatch(/text-overflow:\s*ellipsis/);
+    expect(rule).toMatch(/white-space:\s*nowrap/);
+    expect(rule).toMatch(/overflow:\s*hidden/);
+    expect(rule).toMatch(/min-width:\s*0/);
+  });
+});

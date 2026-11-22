@@ -13,6 +13,7 @@
   import { gateSetting, type GateSetting, type StatusContext } from '$lib/editor/statusChecks';
   import ColourBlock from '../editor/ColourBlock.svelte';
   import { textColourOn, type TextColorMode } from '$lib/utils/colorContrast';
+  import { editTitle } from '$lib/utils/editTitle';
 
   // Close modal when edit mode is turned off
   $effect(() => {
@@ -61,6 +62,8 @@
   // Form state initialized from props (intentionally captures initial values)
   // svelte-ignore state_referenced_locally
   let name = $state(tabName);
+  // The title names the tab as the dialog opened (Task 124); a new tab has no name yet.
+  const heading = $derived(editTitle('tab', tabName, !tabName));
   // svelte-ignore state_referenced_locally
   let icon = $state<string | undefined>(tabIcon || '');
   // svelte-ignore state_referenced_locally
@@ -131,7 +134,8 @@
 
 <Modal
   id="tab-edit"
-  title={tabName ? 'Edit tab' : 'New tab'}
+  title={heading.title}
+  titleName={heading.titleName}
   titleIcon="mdi:tab"
   onClose={onCancel}
   onBeforeClose={handleBeforeClose}

@@ -38,6 +38,7 @@
   import SizeSlider from '$lib/components/shared/SizeSlider.svelte';
   import type { FolderShape, ItemSize, TabPosition } from '$lib/types/layout';
   import { itemSizingOf, type ItemSizing } from '$lib/layout/inPlace';
+  import { editTitle } from '$lib/utils/editTitle';
 
   interface Props {
     folder: FolderNode;
@@ -92,6 +93,8 @@
   // Form state starts from the folder (intentionally captures the initial values).
   // svelte-ignore state_referenced_locally
   let name = $state(folder.name ?? '');
+  // The title names the folder as the dialog opened (Task 124).
+  const heading = $derived(editTitle('folder', folder.name, isNew));
   // Optional; a blank one is removed (missing = none).
   // svelte-ignore state_referenced_locally
   let description = $state(typeof folder.description === 'string' ? folder.description : '');
@@ -267,7 +270,8 @@
 
 <Modal
   id="folder-edit"
-  title={isNew ? 'New folder' : 'Edit folder'}
+  title={heading.title}
+  titleName={heading.titleName}
   titleIcon="mdi:folder-edit-outline"
   onClose={onCancel}
   onBeforeClose={handleBeforeClose}

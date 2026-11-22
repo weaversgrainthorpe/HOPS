@@ -11,6 +11,11 @@
     id: string;
     /** Title displayed in the modal header */
     title?: string;
+    /**
+     * The name of the thing the dialog edits, shown after "title: " (utils/editTitle). A long one is
+     * cut with …, its full text in the title attribute; the accessible name is the whole title.
+     */
+    titleName?: string;
     /** Icon to display next to the title (Iconify format) */
     titleIcon?: string;
     /** Close callback function */
@@ -52,6 +57,7 @@
   let {
     id,
     title = '',
+    titleName,
     titleIcon,
     onClose,
     size = 'medium',
@@ -127,7 +133,11 @@
             {#if titleIcon}
               <Icon icon={titleIcon} width="28" />
             {/if}
-            {title}
+            {#if titleName}
+              <span class="title-text" title={titleName}>{title}: {titleName}</span>
+            {:else}
+              {title}
+            {/if}
           </h2>
         {/if}
         {#if showCloseButton}
@@ -210,6 +220,19 @@
     align-items: center;
     gap: 0.5rem;
     color: var(--text-primary);
+    min-width: 0;
+  }
+
+  .modal-header h2 > :global(svg) {
+    flex-shrink: 0;
+  }
+
+  /* A title that names the thing (titleName): one line, a long name cut with …. */
+  .title-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .modal-body {

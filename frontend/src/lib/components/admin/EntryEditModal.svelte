@@ -31,6 +31,7 @@
   } from '$lib/layout/geometry';
   import type { NotePin, NoteShape, NoteTape, PinMetal } from '$lib/types/layout';
   import ColorPicker from './ColorPicker.svelte';
+  import { editTitle } from '$lib/utils/editTitle';
 
   interface Props {
     entry: Entry;
@@ -497,6 +498,12 @@
   // status check, so the form hides those fields when this is true. A note's
   // icon is optional (none: drawn as text only, exactly as before).
   let isNote = $derived(kind === 'note');
+  // The title names the tile or note as the dialog opened (Task 124), so it doesn't change as you
+  // type or pick another Tile type. A Discovery row's tile to add keeps its own words.
+  const heading = $derived(
+    forRow ? { title: 'Edit the tile to add', titleName: entry.name?.trim() || undefined }
+    : editTitle(entry.type === 'note' ? 'note' : 'tile', entry.name, !entry.id)
+  );
   const isScript = $derived(kind === 'script');
 
   // No icon (noIcon): a link (or SSH) tile drawn as text only (TileIconField). A note is text only
@@ -704,7 +711,8 @@
 
 <Modal
   id="entry-edit"
-  title={forRow ? 'Edit the tile to add' : entry.id ? 'Edit tile' : 'New tile'}
+  title={heading.title}
+  titleName={heading.titleName}
   titleIcon="mdi:application-edit-outline"
   onClose={onCancel}
   onBeforeClose={handleBeforeClose}
