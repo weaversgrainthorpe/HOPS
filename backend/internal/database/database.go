@@ -455,6 +455,19 @@ func runMigrations(db *sql.DB) error {
 			answered TEXT NOT NULL DEFAULT '[]',
 			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
 		)`,
+		// 3.2 (Task 119): machines a scan ran out of time on, or whose ports
+		// stopped answering, so the scan's warning names them and
+		// Diagnostics says what was checked. Deleted with the scan.
+		`CREATE TABLE IF NOT EXISTS scan_slow_hosts (
+			scan_id       TEXT NOT NULL,
+			host          TEXT NOT NULL,
+			hostname      TEXT NOT NULL DEFAULT '',
+			out_of_time   INTEGER NOT NULL DEFAULT 0,
+			before_ports  INTEGER NOT NULL DEFAULT 0,
+			stopped_ports TEXT NOT NULL DEFAULT '[]',
+			PRIMARY KEY (scan_id, host),
+			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
+		)`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
 			return fmt.Errorf("failed to create discovery tables: %w", err)

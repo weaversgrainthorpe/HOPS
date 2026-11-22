@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -155,8 +156,11 @@ func TestHostOutOfTimeIsNeverSilent(t *testing.T) {
 	if len(left) != 2 {
 		t.Errorf("left out = %+v", left)
 	}
-	if w := o.Warnings("oot"); !slices.Contains(w, warnHostOutOfTime) {
-		t.Errorf("warnings = %q, want the out-of-time warning", w)
+	// Saved for the scan's warning and Diagnostics (Task 119).
+	if slow, err := store.ListSlowHosts("oot"); err != nil || len(slow) != 1 || !slow[0].OutOfTime || slow[0].Host != "127.0.0.1" {
+		t.Errorf("slow machines = %+v, %v; want 127.0.0.1 out of time", slow, err)
+	} else if w := ScanOutOfTimeWarning(slow); !strings.Contains(w, "checking 127.0.0.1,") {
+		t.Errorf("warning = %q", w)
 	}
 
 	// A machine checked in time has no such warning.
@@ -167,6 +171,9 @@ func TestHostOutOfTimeIsNeverSilent(t *testing.T) {
 	o.probeHost(context.Background(), "intime", "127.0.0.1", []int{fast}, nil, nil)
 	if w := o.Warnings("intime"); len(w) != 0 {
 		t.Errorf("warnings = %q", w)
+	}
+	if slow, _ := store.ListSlowHosts("intime"); len(slow) != 0 {
+		t.Errorf("slow machines = %+v, want none", slow)
 	}
 }
 
@@ -188,6 +195,9 @@ func TestScanStopIsNotOutOfTime(t *testing.T) {
 	_, open := o.probeHostAs(ctx, "stop", "127.0.0.1", []int{portOf(t, srv.URL), slow}, nil, nil, nil)
 	if len(open) != 2 {
 		t.Fatalf("open = %v: the stop came before the ports were found", open)
+	}
+	if slow, _ := store.ListSlowHosts("stop"); len(slow) != 0 {
+		t.Errorf("slow machines after a Stop = %+v, want none", slow)
 	}
 	if w := o.Warnings("stop"); len(w) != 0 {
 		t.Errorf("warnings = %q", w)

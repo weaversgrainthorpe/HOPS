@@ -217,3 +217,49 @@ describe("Diagnostics › This computer's gateway (Task 116)", () => {
     expect(screen.queryByTestId('gateway')).toBeNull();
   });
 });
+
+describe('Diagnostics › Ran out of time (Task 119)', () => {
+  const scan = { id: 's4', createdAt: '2026-11-22T09:00:00Z', cidr: '192.168.1.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 };
+  const qnap = [
+    '192.168.1.13 (qnap.lan): HOPS ran out of time before every app check had run, so an app here may be listed under a general name.',
+    'Port 8080 stopped answering, so HOPS stopped asking it for more pages.',
+  ];
+  const web = ['192.168.1.20: Port 80 stopped answering, so HOPS stopped asking it for more pages.'];
+
+  beforeEach(() => {
+    statePage.url = new URL('http://localhost/settings/discovery/diagnostics');
+  });
+
+  it("shows each slow machine's lines, from the same scan as Not listed", async () => {
+    m.getDiagnostics.mockResolvedValue({
+      summary: [], unidentified: [], leftOutScan: scan, leftOut: [],
+      slowHosts: [
+        { host: '192.168.1.13', hostname: 'qnap.lan', outOfTime: true, beforePorts: false, stoppedPorts: [8080], lines: qnap },
+        { host: '192.168.1.20', outOfTime: false, beforePorts: false, stoppedPorts: [80], lines: web },
+      ],
+    });
+    render(Page);
+    const section = await screen.findByTestId('out-of-time');
+    expect(within(section).getByRole('heading', { name: 'Ran out of time' })).toBeInTheDocument();
+    expect(within(section).getAllByTestId('slow-host')).toHaveLength(2);
+    for (const l of [...qnap, ...web]) expect(within(section).getByText(l)).toBeInTheDocument();
+    expect(within(section).getByText(/From the scan of .*\(192\.168\.1\.0\/24\)/)).toBeInTheDocument();
+  });
+
+  it("no slow machines: no section; unreadable: said with Retry, never as none", async () => {
+    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: scan, leftOut: [], slowHosts: [] });
+    const { unmount } = render(Page);
+    await screen.findByTestId('not-listed');
+    expect(screen.queryByTestId('out-of-time')).toBeNull();
+    unmount();
+
+    m.getDiagnostics.mockResolvedValue({
+      summary: [], unidentified: [], leftOutScan: scan, leftOut: [],
+      slowHostsError: "Couldn't load the machines HOPS ran out of time on: busy. Reload the page.",
+    });
+    render(Page);
+    const section = await screen.findByTestId('out-of-time');
+    expect(within(section).getByText(/Couldn't load the machines HOPS ran out of time on: busy/)).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: /Retry/ })).toBeInTheDocument();
+  });
+});

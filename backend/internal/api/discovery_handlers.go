@@ -270,6 +270,14 @@ func (r *Router) diagnosticsLeftOut(scanID string, out map[string]interface{}) {
 	default:
 		out["gateway"] = gw
 	}
+	// Task 119: the machines it ran out of time on, or whose ports stopped
+	// answering, each with what was checked.
+	if slow, err := r.discoveryStore.ListSlowHosts(scan.ID); err != nil {
+		slog.Error("discovery: failed to read the scan's slow machines", "component", "discovery", "scan_id", scan.ID, "error", err)
+		out["slowHostsError"] = plainFailureNext("Couldn't load the machines HOPS ran out of time on", err, next)
+	} else {
+		out["slowHosts"] = slow
+	}
 	left, err := r.discoveryStore.ListLeftOut(scan.ID)
 	if err != nil {
 		slog.Error("discovery: failed to list the addresses left out",
@@ -402,6 +410,15 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 				res.GatewayNote = note
 			}
 		}
+	}
+	// Task 119: the machines the scan ran out of time on, named (saved per
+	// scan, so the words match Diagnostics). If they can't be read, the
+	// warnings say so.
+	if slow, err := r.discoveryStore.ListSlowHosts(scanID); err != nil {
+		slog.Error("discovery: failed to read the scan's slow machines", "component", "discovery", "scan_id", scanID, "error", err)
+		warnings = append(warnings, discovery.WarnSlowHostsUnread)
+	} else if w := discovery.ScanOutOfTimeWarning(slow); w != "" {
+		warnings = append(warnings, w)
 	}
 	resp := map[string]interface{}{
 		"scan":    scan,

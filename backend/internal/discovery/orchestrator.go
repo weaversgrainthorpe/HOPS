@@ -989,9 +989,9 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 			}
 			slog.Info("discovery: a machine ran out of time", "component", "discovery",
 				"scan_id", scanID, "host", host, "budget", hostBudget.String())
-			o.addWarning(scanID, warnHostOutOfTime)
 		}
-		_ = portsCut
+		o.noteSlowHost(scanID, &SlowHost{Host: host, Hostname: probe.Hostname, OutOfTime: outOfTime,
+			BeforePorts: outOfTime && portsCut, StoppedPorts: probe.stoppedPorts()})
 	}
 	if len(probe.OpenPorts) == 0 {
 		noteHost()

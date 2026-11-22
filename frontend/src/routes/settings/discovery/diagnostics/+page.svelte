@@ -21,6 +21,7 @@
     type DiscoveryLeftOut,
     type DiscoveryScan,
     type DiscoveryGateway,
+    type DiscoverySlowHost,
   } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
   import { SITE_NO_ICON, titleSignature } from '$lib/settings/discoveryRowTile';
@@ -35,6 +36,9 @@
   // What that scan did with this computer's gateway, usually the router (Task 116).
   let gateway = $state<DiscoveryGateway | null>(null);
   let gatewayError = $state('');
+  // That scan's machines it ran out of time on, or whose ports stopped answering (Task 119).
+  let slowHosts = $state<DiscoverySlowHost[]>([]);
+  let slowHostsError = $state('');
   // Folded until clicked; open when the page is opened at #not-listed (a scan's results page links there).
   let notListedOpen = $state(false);
 
@@ -88,6 +92,8 @@
       leftOutError = resp?.leftOutError ?? '';
       gateway = resp?.gateway ?? null;
       gatewayError = resp?.gatewayError ?? '';
+      slowHosts = resp?.slowHosts ?? [];
+      slowHostsError = resp?.slowHostsError ?? '';
       if (names.ok) {
         detectorNames = Object.fromEntries((names.d?.detectors ?? []).map((d) => [d.id, d.name]));
         namesError = '';
@@ -171,12 +177,13 @@
   </header>
 
   <p class="lede">
-    Four things to see here. <b>Detection summary</b> shows which detectors
+    <b>Detection summary</b> shows which detectors
     matched across all your scans — to check HOPS recognises what you
     expect. <b>Unrecognised services</b> lists web pages no detector
     matched; click <b>Create detector</b> on a row to start a new
     detector from what HOPS saw. <b>This computer's gateway</b> says, for one
-    scan, what HOPS found on it (it is usually your router). <b>Not listed</b> shows, for
+    scan, what HOPS found on it (it is usually your router). If that scan ran out of time on a
+    machine, <b>Ran out of time</b> names it and says what was checked. <b>Not listed</b> shows, for
     that scan, the addresses that answered but aren't web pages you can open,
     and why: click it to open it.
   </p>
@@ -308,6 +315,27 @@
       </section>
     {/if}
 
+    <!-- Section 3b: the machines that scan ran out of time on, or whose ports stopped answering
+         (Task 119): the same scan as Not listed; shown only when there are any (the scan's warning
+         links here in words). -->
+    {#if leftOutScan && leftOutScan.intensity !== 'file' && (slowHostsError || slowHosts.length > 0)}
+      <section class="section" id="out-of-time" data-testid="out-of-time">
+        <h3 class="sub-title">Ran out of time</h3>
+        {#if slowHostsError}
+          <LoadError what="the machines HOPS ran out of time on" error={slowHostsError} whole onretry={refresh} />
+        {:else}
+          <p class="count">From the scan of {fmtTime(leftOutScan.createdAt)} ({leftOutScan.label || leftOutScan.cidr}).</p>
+          {#each slowHosts as h (h.host)}
+            <div class="slow-host" data-testid="slow-host">
+              {#each h.lines as line, i (i)}
+                <p class="gateway-line">{line}</p>
+              {/each}
+            </div>
+          {/each}
+        {/if}
+      </section>
+    {/if}
+
     <!-- Section 4: answered, but not a web page (Task 114): one scan's (?scan=, else the newest),
          folded, with its count. -->
     <section class="section" id="not-listed">
@@ -386,6 +414,7 @@
   .hostname { color: var(--text-secondary); font-size: var(--font-tiny); }
   .count { color: var(--text-secondary); margin: 0 0 0.5rem; font-size: var(--font-small); }
   .gateway-line { margin: 0 0 0.5rem; overflow-wrap: anywhere; }
+  .slow-host { margin-bottom: 1rem; }
 
 
   .section { margin-bottom: 2rem; }

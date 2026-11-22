@@ -67,9 +67,6 @@ const (
 	leftOutUnjudged = "HOPS couldn't finish checking this port, so it couldn't tell whether this is a web page."
 )
 
-// warnHostOutOfTime is the scan's warning when any machine ran out of time.
-const warnHostOutOfTime = "HOPS ran out of time checking some addresses, so it may have missed pages on them. Settings › Discovery › Diagnostics shows what HOPS found on them."
-
 // tookTooLong: a Not listed reason that a fetch timing out gave.
 func tookTooLong(reason string) bool {
 	return reason == leftOutTimeout || reason == fmt.Sprintf(leftOutRedirectDead, "it took too long")

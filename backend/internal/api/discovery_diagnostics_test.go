@@ -216,3 +216,65 @@ func TestSuggestCIDRGivesGateway(t *testing.T) {
 		t.Fatalf("link-local = %v", m)
 	}
 }
+
+// Task 119: the machines a scan ran out of time on are named in its warning,
+// and Diagnostics gives each slow machine's lines; unreadable is said.
+func TestDiagnosticsAndResultsNameSlowMachines(t *testing.T) {
+	c, r, db := newFileSitesClient(t)
+	st := r.discoveryStore
+	if _, err := st.CreateScan("t1", "192.168.1.0/24", discovery.IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []*discovery.SlowHost{
+		{ScanID: "t1", Host: "192.168.1.13", Hostname: "qnap.lan", OutOfTime: true, StoppedPorts: []int{8080}},
+		{ScanID: "t1", Host: "192.168.1.8", OutOfTime: true},
+		{ScanID: "t1", Host: "192.168.1.20", StoppedPorts: []int{80}},
+	} {
+		if err := st.SetSlowHost(h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := c.do(http.MethodGet, "/api/discovery/diagnostics?scan=t1", nil)
+	var d struct {
+		SlowHosts []discovery.SlowHost `json:"slowHosts"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &d); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.SlowHosts) != 3 || d.SlowHosts[0].Host != "192.168.1.8" ||
+		d.SlowHosts[1].Lines[0] != "192.168.1.13 (qnap.lan): HOPS ran out of time before every app check had run, so an app here may be listed under a general name." ||
+		d.SlowHosts[1].Lines[1] != "Port 8080 stopped answering, so HOPS stopped asking it for more pages." ||
+		d.SlowHosts[2].Lines[0] != "192.168.1.20: Port 80 stopped answering, so HOPS stopped asking it for more pages." {
+		t.Fatalf("diagnostics = %s", w.Body.String())
+	}
+
+	w = c.do(http.MethodGet, "/api/discovery/scans/t1", nil)
+	var sc struct {
+		Warnings []string `json:"warnings"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &sc)
+	want := "HOPS ran out of time checking 192.168.1.8 and 192.168.1.13, so it may not have recognised every app on them. Settings › Discovery › Diagnostics says what was checked."
+	if len(sc.Warnings) != 1 || sc.Warnings[0] != want {
+		t.Fatalf("scan warnings = %q", sc.Warnings)
+	}
+
+	// Unreadable: said on both pages, never "none".
+	if _, err := db.Exec(`DROP TABLE scan_slow_hosts`); err != nil {
+		t.Fatal(err)
+	}
+	w = c.do(http.MethodGet, "/api/discovery/diagnostics?scan=t1", nil)
+	var raw map[string]interface{}
+	_ = json.Unmarshal(w.Body.Bytes(), &raw)
+	if e, _ := raw["slowHostsError"].(string); !strings.HasPrefix(e, "Couldn't load the machines HOPS ran out of time on") {
+		t.Fatalf("unreadable = %s", w.Body.String())
+	}
+	if _, ok := raw["slowHosts"]; ok {
+		t.Fatalf("unreadable still lists = %s", w.Body.String())
+	}
+	w = c.do(http.MethodGet, "/api/discovery/scans/t1", nil)
+	sc.Warnings = nil
+	_ = json.Unmarshal(w.Body.Bytes(), &sc)
+	if len(sc.Warnings) != 1 || sc.Warnings[0] != discovery.WarnSlowHostsUnread {
+		t.Fatalf("scan warnings = %q", sc.Warnings)
+	}
+}

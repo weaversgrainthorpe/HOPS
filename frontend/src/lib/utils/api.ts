@@ -2396,6 +2396,17 @@ export interface DiscoveryGateway {
   note?: string;
 }
 
+/** A machine a scan ran out of time on, or whose ports stopped answering (Task 119). */
+export interface DiscoverySlowHost {
+  host: string;
+  hostname?: string;
+  outOfTime: boolean;
+  beforePorts: boolean;
+  stoppedPorts: number[];
+  /** What Diagnostics says, in plain words; the first names the machine. */
+  lines: string[];
+}
+
 // getDiagnostics returns the deduplicated list of HTTP services across
 // every past scan that no specific detector matched (promotion
 // candidates) plus a summary of how many results each detector has
@@ -2417,6 +2428,10 @@ export async function getDiagnostics(scanId?: string): Promise<{
   gateway?: DiscoveryGateway;
   /** Why the gateway's record couldn't be read. */
   gatewayError?: string;
+  /** That scan's machines it ran out of time on, or whose ports stopped answering; absent when unreadable. */
+  slowHosts?: DiscoverySlowHost[];
+  /** Why they couldn't be read (never shown as "none"). */
+  slowHostsError?: string;
 }> {
   return fetchAPI(`/discovery/diagnostics${scanId ? `?scan=${encodeURIComponent(scanId)}` : ''}`);
 }
