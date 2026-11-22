@@ -68,6 +68,12 @@ func (r *Router) syslogStatusJSON() map[string]any {
 		"waiting":  st.Waiting,
 		"dropped":  st.Dropped,
 	}
+	if st.MaybeLost > 0 {
+		out["maybeLost"] = st.MaybeLost
+	}
+	if st.NotBackfilled > 0 {
+		out["notBackfilled"] = st.NotBackfilled
+	}
 	if !st.LastSent.IsZero() {
 		out["lastSentAt"] = st.LastSent.UTC().Format(time.RFC3339Nano)
 	}
@@ -79,21 +85,31 @@ func (r *Router) syslogStatusJSON() map[string]any {
 	return out
 }
 
+// syslogNoticeGrace is how long sending must have failed before the warning
+// notice shows (longer than the first retry's backoff).
+const syslogNoticeGrace = 15 * time.Second
+
 var logsPageLink = &noticeLink{Href: "/settings/logs", Label: "Settings › Logs"}
 
 // syslogNotice is the sticky warning while sending fails; it goes by itself
 // once a line is sent again or sending is turned off.
-func (r *Router) syslogNotice() (notice, bool) {
+func (r *Router) syslogNotice(now time.Time) (notice, bool) {
 	if r.syslog == nil {
 		return notice{}, false
 	}
 	st := r.syslog.Status()
-	if !st.Failing() {
+	// A short grace: one failed attempt that the next retry fixes isn't worth a
+	// warning on every page. Settings › Logs says it at once, so it is never
+	// silent; the warning comes once it has lasted syslogNoticeGrace.
+	if !st.Failing() || now.Sub(st.FailingSince) < syslogNoticeGrace {
 		return notice{}, false
 	}
 	since := st.FailingSince.Local().Format("15:04")
 	text := fmt.Sprintf("HOPS can't send its log to your syslog server %s (since %s: %s). %s",
 		st.Target, since, st.Reason, waitingText(st))
+	if st.MaybeLost > 0 {
+		text += fmt.Sprintf(" %d line%s sent over UDP while it refused may not have arrived.", st.MaybeLost, plural(int(st.MaybeLost)))
+	}
 	return notice{
 		ID:     "syslog-failing",
 		Text:   text + " HOPS keeps trying. Details are in Settings › Logs.",

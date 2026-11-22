@@ -45,7 +45,7 @@ func TestSyslogStatusInLogsAndNotice(t *testing.T) {
 	if st := fetch(); st != nil {
 		t.Fatalf("off: %v", st)
 	}
-	if _, ok := rt.syslogNotice(); ok {
+	if _, ok := rt.syslogNotice(time.Now()); ok {
 		t.Fatal("a notice while off")
 	}
 	// Sending fine.
@@ -55,7 +55,7 @@ func TestSyslogStatusInLogsAndNotice(t *testing.T) {
 	if st["target"] != "192.168.1.5:514" || st["protocol"] != "tls" || st["lastSentAt"] != "2026-11-22T05:52:24Z" || st["failingSince"] != nil {
 		t.Fatalf("ok: %v", st)
 	}
-	if _, ok := rt.syslogNotice(); ok {
+	if _, ok := rt.syslogNotice(time.Now()); ok {
 		t.Fatal("a notice while sending works")
 	}
 	// Failing: said on the page and as a sticky warning.
@@ -65,10 +65,26 @@ func TestSyslogStatusInLogsAndNotice(t *testing.T) {
 	if st["reason"] != "connection refused" || st["waiting"] != float64(120) || st["dropped"] != float64(35) || st["failingSince"] != "2026-11-22T05:52:24Z" {
 		t.Fatalf("failing: %v", st)
 	}
-	n, ok := rt.syslogNotice()
+	// A failure younger than the grace: the status line says it, the notice waits.
+	fresh := f.st
+	fresh.FailingSince = time.Now().Add(-5 * time.Second)
+	f.st = fresh
+	if _, ok := rt.syslogNotice(time.Now()); ok {
+		t.Fatal("a notice within the grace period")
+	}
+	if st := fetch(); st["reason"] != "connection refused" {
+		t.Fatalf("the status line must show a fresh failure at once: %v", st)
+	}
+	fresh.FailingSince, fresh.MaybeLost, fresh.NotBackfilled = sent, 4, 7
+	f.st = fresh
+	if st := fetch(); st["maybeLost"] != float64(4) || st["notBackfilled"] != float64(7) {
+		t.Fatalf("counts: %v", st)
+	}
+	n, ok := rt.syslogNotice(time.Now())
 	if !ok || n.ID != "syslog-failing" || !n.Sticky || n.Level != "warning" || n.Link == nil || n.Link.Href != "/settings/logs" ||
 		!strings.Contains(n.Text, "your syslog server 192.168.1.5:514") || !strings.Contains(n.Text, "connection refused") ||
-		!strings.Contains(n.Text, "120 lines waiting, 35 dropped.") || n.At != "2026-11-22T05:52:24Z" {
+		!strings.Contains(n.Text, "120 lines waiting, 35 dropped.") || !strings.Contains(n.Text, "4 lines sent over UDP while it refused may not have arrived.") ||
+		n.At != "2026-11-22T05:52:24Z" {
 		t.Fatalf("notice %+v", n)
 	}
 	// The notice reaches the signed-in admin's config.

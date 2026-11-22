@@ -379,3 +379,63 @@ func TestScrubTextLeavesOrdinaryTextAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestSetSinkWithBacklogGivesEachRecordOnce(t *testing.T) {
+	log, buf, _, _ := newTestLogger(100, slog.LevelDebug)
+	log.Info("before 1")
+	log.InfoContext(LocalOnly(context.Background()), "before local")
+	log.Info("before 2")
+	var mu sync.Mutex
+	var seen []string
+	var dropped uint64
+	// Logging concurrently while connecting: every line is in the backlog or the sink, once.
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 200; i++ {
+			log.Info(fmt.Sprintf("during %d", i))
+		}
+	}()
+	buf.SetSinkWithBacklog(func(r Record) {
+		mu.Lock()
+		seen = append(seen, r.Message)
+		mu.Unlock()
+	}, func(recs []Record, d uint64) {
+		for _, r := range recs {
+			seen = append(seen, r.Message)
+		}
+		dropped = d
+	})
+	wg.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	count := map[string]int{}
+	for _, m := range seen {
+		count[m]++
+	}
+	if count["before 1"] != 1 || count["before 2"] != 1 || count["before local"] != 0 || dropped != 0 {
+		t.Fatalf("backlog: %v dropped %d", count, dropped)
+	}
+	for i := 0; i < 200; i++ {
+		if n := count[fmt.Sprintf("during %d", i)]; n != 1 {
+			t.Fatalf("during %d seen %d times", i, n)
+		}
+	}
+}
+
+type urlish struct{ s string }
+
+func (u urlish) String() string { return u.s }
+
+func TestScrubsAnyValueWrittenAsText(t *testing.T) {
+	log, buf, out, _ := newTestLogger(10, slog.LevelDebug)
+	log.Info("fetched", "where", urlish{"http://u:pw1234@nas.example.lan/x?token=SECRETVAL"})
+	rec := buf.Snapshot().Records[0]
+	v, _ := attr(rec, "where")
+	for _, secret := range []string{"pw1234", "SECRETVAL"} {
+		if strings.Contains(v, secret) || strings.Contains(out.String(), secret) {
+			t.Fatalf("kept %q: %s / %s", secret, v, out.String())
+		}
+	}
+}

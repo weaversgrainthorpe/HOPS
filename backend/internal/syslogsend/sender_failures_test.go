@@ -1,0 +1,317 @@
+package syslogsend
+
+import (
+	"bufio"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"log/slog"
+	"math/big"
+	"net"
+	"net/netip"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
+)
+
+// Fix round 1: the ways a line could go missing without a word.
+
+// localLog makes the default logger tee into a fresh buffer (as in HOPS) and
+// returns it; the sender's own lines land there.
+func localLog(t *testing.T) *logbuf.Buffer {
+	t.Helper()
+	lv := &slog.LevelVar{}
+	lv.Set(slog.LevelDebug)
+	buf := logbuf.New(500, time.Now())
+	old := slog.Default()
+	slog.SetDefault(slog.New(logbuf.NewHandler(slog.NewTextHandler(io.Discard, nil), buf, lv)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	return buf
+}
+
+func countMessages(buf *logbuf.Buffer, prefix string) int {
+	n := 0
+	for _, r := range buf.Snapshot().Records {
+		if strings.HasPrefix(r.Message, prefix) {
+			n++
+		}
+	}
+	return n
+}
+
+func closedUDPPort(t *testing.T) int {
+	t.Helper()
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := portOf(pc.LocalAddr())
+	pc.Close()
+	return port
+}
+
+func TestUDPToADownServerStaysFailingAndSaysSoOnce(t *testing.T) {
+	buf := localLog(t)
+	s := fastSender("box")
+	s.Start()
+	defer s.StopWithin(50 * time.Millisecond)
+	s.Apply(Config{Enabled: true, Host: "127.0.0.1", Port: closedUDPPort(t), Protocol: ProtoUDP, MinLevel: slog.LevelDebug})
+	for i := 0; i < 20; i++ {
+		s.Enqueue(record(t, slog.LevelInfo, fmt.Sprintf("into the void %d", i)))
+	}
+	eventually(t, "failing", func() bool { return s.Status().Failing() })
+	// For a while: never "sending fine" while the server refuses, whatever
+	// the writes in between seem to do.
+	deadline := time.Now().Add(400 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if st := s.Status(); !st.Failing() {
+			t.Fatalf("a down UDP server shown as working: %+v", st)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	st := s.Status()
+	if st.Reason != "connection refused" || st.MaybeLost == 0 {
+		t.Fatalf("status %+v: the lines that seemed to go must be counted as maybe lost", st)
+	}
+	if n := countMessages(buf, "syslog: can't send"); n != 1 {
+		t.Fatalf("the failure was logged %d times, want once", n)
+	}
+	if n := countMessages(buf, "syslog: sending log lines again"); n != 0 {
+		t.Fatalf("said 'again' %d times while the server was down", n)
+	}
+}
+
+func TestUDPRecoversOnlyAfterAQuietTime(t *testing.T) {
+	buf := localLog(t)
+	port := closedUDPPort(t)
+	s := fastSender("box")
+	s.udpQuiet = 150 * time.Millisecond
+	s.Start()
+	defer s.StopWithin(50 * time.Millisecond)
+	s.Apply(Config{Enabled: true, Host: "127.0.0.1", Port: port, Protocol: ProtoUDP, MinLevel: slog.LevelDebug})
+	for i := 0; i < 5; i++ {
+		s.Enqueue(record(t, slog.LevelInfo, "while down"))
+	}
+	eventually(t, "failing", func() bool { return s.Status().Failing() })
+	pc, err := net.ListenPacket("udp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		t.Skipf("port taken meanwhile: %v", err)
+	}
+	defer pc.Close()
+	go func() {
+		b := make([]byte, 4096)
+		for {
+			if _, _, err := pc.ReadFrom(b); err != nil {
+				return
+			}
+		}
+	}()
+	// Lines keep coming (as HOPS logs); once none is refused for the quiet time, it is working again.
+	stopFeed := make(chan struct{})
+	defer close(stopFeed)
+	go func() {
+		for {
+			select {
+			case <-stopFeed:
+				return
+			case <-time.After(20 * time.Millisecond):
+				s.Enqueue(record(t, slog.LevelInfo, "after"))
+			}
+		}
+	}()
+	eventually(t, "recovered", func() bool { return !s.Status().Failing() })
+	eventually(t, "said once", func() bool { return countMessages(buf, "syslog: sending log lines again") == 1 })
+}
+
+func TestTCPLineAfterTheServerClosedIsSentAgainNotLost(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	lines := make(chan string, 10)
+	conns := 0
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			conns++
+			first := conns == 1
+			go func(c net.Conn) {
+				defer c.Close()
+				r := bufio.NewReader(c)
+				for {
+					f, err := readFrame(r)
+					if err != nil {
+						return
+					}
+					lines <- f
+					if first {
+						return // the server restarts: closes this connection after one line
+					}
+				}
+			}(c)
+		}
+	}()
+	s := fastSender("box")
+	s.Start()
+	defer s.Stop()
+	s.Apply(Config{Enabled: true, Host: "127.0.0.1", Port: portOf(l.Addr()), Protocol: ProtoTCP, MinLevel: slog.LevelDebug})
+	s.Enqueue(record(t, slog.LevelInfo, "before the restart"))
+	expectLine(t, lines, "before the restart")
+	time.Sleep(50 * time.Millisecond) // HOPS idle; the server's close arrives
+	s.Enqueue(record(t, slog.LevelInfo, "after the restart"))
+	expectLine(t, lines, "after the restart")
+}
+
+func TestBackfillQueuesStartUpLinesOnlyWhenOn(t *testing.T) {
+	lv := &slog.LevelVar{}
+	lv.Set(slog.LevelDebug)
+	buf := logbuf.New(3, time.Now())
+	l := slog.New(logbuf.NewHandler(slog.NewTextHandler(io.Discard, nil), buf, lv))
+	for i := 0; i < 5; i++ { // 5 lines into 3 places: 2 no longer kept
+		l.Info(fmt.Sprintf("start-up %d", i))
+	}
+	l.InfoContext(logbuf.LocalOnly(context.Background()), "local only")
+
+	off := New("box")
+	buf.SetSinkWithBacklog(off.Enqueue, off.Backfill)
+	if st := off.Status(); st.Waiting != 0 || st.NotBackfilled != 0 {
+		t.Fatalf("off: %+v", st)
+	}
+
+	on := New("box") // not started: the queue shows what was backfilled
+	on.Apply(Config{Enabled: true, Host: "127.0.0.1", Port: 1, Protocol: ProtoTCP, MinLevel: slog.LevelDebug})
+	buf.SetSinkWithBacklog(on.Enqueue, on.Backfill)
+	l.Info("after the sink")
+	st := on.Status()
+	// The buffer kept start-up 3, start-up 4 and the local-only line (3 older ones dropped):
+	// 3 and 4 are backfilled, then the new line comes through the sink.
+	if st.Waiting != 3 || st.NotBackfilled != 3 {
+		t.Fatalf("status %+v", st)
+	}
+	var got []string
+	for on.n > 0 {
+		it, _, gen, _ := on.peek()
+		got = append(got, string(it.line))
+		on.sent(gen, it.seq)
+	}
+	joined := strings.Join(got, "\n")
+	if strings.Contains(joined, "local only") || strings.Contains(joined, "start-up 0") || !strings.Contains(joined, "after the sink") {
+		t.Fatalf("queued:\n%s", joined)
+	}
+	if strings.Count(joined, "after the sink") != 1 {
+		t.Fatalf("a line queued twice:\n%s", joined)
+	}
+	if st.NotBackfilled == 0 {
+		t.Fatalf("lines the buffer no longer held must be counted: %+v", st)
+	}
+}
+
+func TestStopSendsWhatIsQueued(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	lines := tcpCollector(t, l)
+	s := fastSender("box")
+	s.Apply(Config{Enabled: true, Host: "127.0.0.1", Port: portOf(l.Addr()), Protocol: ProtoTCP, MinLevel: slog.LevelDebug})
+	for i := 0; i < 50; i++ {
+		s.Enqueue(record(t, slog.LevelInfo, fmt.Sprintf("shutdown %d", i)))
+	}
+	s.Start()
+	s.Stop()
+	for i := 0; i < 50; i++ {
+		expectLine(t, lines, fmt.Sprintf("shutdown %d", i))
+	}
+}
+
+func TestStopIsBoundedAndSaysWhatWasNotSent(t *testing.T) {
+	buf := localLog(t)
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := portOf(l.Addr())
+	l.Close()
+	s := fastSender("box")
+	s.Start()
+	s.Apply(Config{Enabled: true, Host: "127.0.0.1", Port: port, Protocol: ProtoTCP, MinLevel: slog.LevelDebug})
+	s.Enqueue(record(t, slog.LevelInfo, "never sent"))
+	eventually(t, "failing", func() bool { return s.Status().Failing() })
+	start := time.Now()
+	s.StopWithin(200 * time.Millisecond)
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("Stop took %s", d)
+	}
+	eventually(t, "said locally", func() bool {
+		for _, r := range buf.Snapshot().Records {
+			if strings.HasPrefix(r.Message, "syslog: HOPS stopped before these log lines could be sent") {
+				for _, a := range r.Attrs {
+					if a.Key == "lines" && a.Value == "1" {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	})
+}
+
+func TestStopDoesNotWaitOutAHangingDial(t *testing.T) {
+	// A name lookup that never answers: Stop's drain time ends it.
+	testLookup = func(ctx context.Context, host string) ([]netip.Addr, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	defer func() { testLookup = nil }()
+	s := fastSender("box")
+	s.Start()
+	s.Apply(Config{Enabled: true, Host: "hangs.example.lan", Port: 514, Protocol: ProtoTCP, MinLevel: slog.LevelDebug})
+	s.Enqueue(record(t, slog.LevelInfo, "x"))
+	time.Sleep(20 * time.Millisecond)
+	start := time.Now()
+	s.StopWithin(100 * time.Millisecond)
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("Stop waited %s for a hanging dial", d)
+	}
+}
+
+func TestExpiredPinnedCertificateIsTrustedExactly(t *testing.T) {
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(time.Now().UnixNano()),
+		Subject:      pkix.Name{CommonName: "old syslog"},
+		NotBefore:    time.Now().Add(-48 * time.Hour),
+		NotAfter:     time.Now().Add(-24 * time.Hour), // expired yesterday
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		DNSNames:     []string{"elsewhere.example.lan"},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, lines := tlsListener(t, tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key})
+	defer l.Close()
+	cfg := Config{Host: "127.0.0.1", Port: portOf(l.Addr()), Protocol: ProtoTLS}
+	if res := SendTest(context.Background(), cfg, "box"); res.OK {
+		t.Fatalf("unpasted expired certificate accepted: %+v", res)
+	}
+	// The admin pasted exactly this certificate: trusted, though expired and for another name (on purpose).
+	cfg.CAPEM = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	if res := SendTest(context.Background(), cfg, "box"); !res.OK {
+		t.Fatalf("pinned certificate refused: %+v", res)
+	}
+	expectLine(t, lines, TestMessage)
+}

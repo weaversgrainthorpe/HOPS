@@ -108,16 +108,25 @@ func ParseCerts(s string) ([]*x509.Certificate, error) {
 	if len(s) > MaxPEMBytes {
 		return nil, fmt.Errorf("That is too long for a certificate (at most %d KB).", MaxPEMBytes/1024)
 	}
-	if !strings.HasPrefix(strings.TrimSpace(s), "-----BEGIN") {
-		return nil, errors.New("That isn't a certificate. Paste the part from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----.")
-	}
 	rest := []byte(s)
 	var out []*x509.Certificate
 	for {
-		var b *pem.Block
-		b, rest = pem.Decode(rest)
-		if b == nil {
+		// Only blank space may come before a block: pem.Decode would skip
+		// text before or between blocks without a word.
+		trimmed := strings.TrimSpace(string(rest))
+		if trimmed == "" {
 			break
+		}
+		if !strings.HasPrefix(trimmed, "-----BEGIN") {
+			if len(out) == 0 {
+				return nil, errors.New("That isn't a certificate. Paste the part from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----.")
+			}
+			return nil, errors.New("There is other text after or between the certificates. Paste only certificates, each from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----.")
+		}
+		var b *pem.Block
+		b, rest = pem.Decode([]byte(trimmed))
+		if b == nil {
+			return nil, errors.New("HOPS couldn't read that certificate. Paste it again, from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----.")
 		}
 		if strings.Contains(b.Type, "PRIVATE KEY") {
 			return nil, errors.New("That is a private key. Never paste a private key here: paste the server's certificate, the part between -----BEGIN CERTIFICATE----- and -----END CERTIFICATE-----.")
@@ -133,9 +142,6 @@ func ParseCerts(s string) ([]*x509.Certificate, error) {
 	}
 	if len(out) == 0 {
 		return nil, errors.New("That isn't a certificate. Paste the part from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----.")
-	}
-	if strings.TrimSpace(string(rest)) != "" {
-		return nil, errors.New("There is text after the last certificate. Paste only the certificate, from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----.")
 	}
 	return out, nil
 }

@@ -387,8 +387,9 @@ var Definitions = []Definition{
 		Key: KeySyslogProtocol, Type: "enum", Default: "udp",
 		Enum: []string{"udp", "tcp", "tls"},
 		Description: "UDP is the usual choice, but it can't tell whether a line arrived: if the server is down, lines are lost " +
-			"and HOPS can't know. TCP: HOPS knows when the server can't be reached, says so, and keeps up to 1,000 lines until it " +
-			"can. TLS: TCP, encrypted, and HOPS checks the server's certificate.",
+			"and HOPS can only say they may have been. TCP: HOPS notices when the server can't be reached, says so, and keeps up " +
+			"to 1,000 lines until it can; a line sent just as the server stops can still be lost. TLS: TCP, encrypted, and HOPS " +
+			"checks the server's certificate.",
 	},
 	{
 		Key: KeySyslogMinLevel, Type: "enum", Default: "info",
@@ -402,7 +403,9 @@ var Definitions = []Definition{
 			"(true of most homelab servers): paste the server's certificate, from -----BEGIN CERTIFICATE----- to " +
 			"-----END CERTIFICATE-----. Get it from the server's own settings (OPNsense: System › Trust › Certificates, export " +
 			"the certificate), or on any computer run openssl s_client -connect your-server:6514 -showcerts and copy the first " +
-			"certificate. Never paste a private key. A certificate is public, so backups include it.",
+			"certificate. If you paste the server's own certificate, HOPS trusts exactly that certificate, even if it names " +
+			"something else or has expired; when the server gets a new certificate, paste the new one. Never paste a private key. " +
+			"A certificate is public, so backups include it.",
 	},
 }
 

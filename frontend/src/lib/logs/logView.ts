@@ -43,6 +43,10 @@ export interface SyslogStatus {
 	protocol: string;
 	waiting: number;
 	dropped: number;
+	/** UDP lines written while the server was refusing: most likely went nowhere. */
+	maybeLost?: number;
+	/** Start-up lines the log no longer held when sending started, so not sent. */
+	notBackfilled?: number;
 	lastSentAt?: string;
 	failingSince?: string;
 	reason?: string;
@@ -101,6 +105,12 @@ function parseSyslog(raw: unknown): SyslogStatus {
 	const s = raw as Record<string, unknown> | null;
 	if (!s || typeof s !== 'object' || !isStr(s.target) || !isStr(s.protocol) || !isNum(s.waiting) || !isNum(s.dropped)) throw new Error(UNREADABLE);
 	const out: SyslogStatus = { target: s.target, protocol: s.protocol, waiting: s.waiting, dropped: s.dropped };
+	for (const k of ['maybeLost', 'notBackfilled'] as const) {
+		const v = s[k];
+		if (v === undefined) continue;
+		if (!isNum(v)) throw new Error(UNREADABLE);
+		out[k] = v;
+	}
 	for (const k of ['lastSentAt', 'failingSince', 'reason', 'detail'] as const) {
 		const v = s[k];
 		if (v === undefined) continue;
@@ -213,13 +223,14 @@ const JSONL_FIELDS = new Set(['time', 'level', 'message', 'hops_note']);
 
 /** One record as a JSON object: time (RFC 3339, the full instant), level, message, then each attribute as a field. */
 export function jsonLine(r: LogRecord): string {
-	const o: Record<string, string> = { time: isoStamp(r.time), level: r.level, message: r.message };
+	// A null-prototype object: an attribute named "constructor" or "toString" is just a name.
+	const o: Record<string, string> = Object.assign(Object.create(null) as Record<string, string>, { time: isoStamp(r.time), level: r.level, message: r.message });
 	for (const a of r.attrs) {
 		let key = JSONL_FIELDS.has(a.key) ? `attr.${a.key}` : a.key;
 		// The same name twice keeps both: the second is name#2, and so on.
-		if (key in o) {
+		if (Object.hasOwn(o, key)) {
 			let n = 2;
-			while (`${key}#${n}` in o) n++;
+			while (Object.hasOwn(o, `${key}#${n}`)) n++;
 			key = `${key}#${n}`;
 		}
 		o[key] = a.value;
@@ -273,6 +284,7 @@ export function syslogLine(st: SyslogStatus, when: When): SyslogLine {
 		const reason = st.reason || NO_REASON_SHORT;
 		let text = `Can't reach ${st.target} since ${when(st.failingSince)} (${reason}). ${linesWord(st.waiting)} waiting`;
 		text += st.dropped > 0 ? `, ${formatCount(st.dropped)} dropped.` : '.';
+		text += lossText(st);
 		text += ' HOPS keeps trying.';
 		const plain = `Couldn't connect to ${st.target}: ${reason}.`;
 		return { failing: true, text, ...(st.detail && st.detail !== plain ? { detail: st.detail } : {}) };
@@ -280,6 +292,17 @@ export function syslogLine(st: SyslogStatus, when: When): SyslogLine {
 	let text = `Sending to ${st.target} (${protoName(st.protocol)}). `;
 	text += st.lastSentAt ? `Last sent ${when(st.lastSentAt)}.` : 'Nothing sent yet.';
 	if (st.dropped > 0) text += ` ${linesWord(st.dropped)} ${st.dropped === 1 ? 'was' : 'were'} dropped while HOPS couldn't send.`;
+	text += lossText(st);
 	if (st.protocol === 'udp') text += " UDP can't tell whether lines arrived.";
 	return { failing: false, text };
+}
+
+/** What else didn't (or may not have) reached the server, in sentences; '' when nothing. */
+function lossText(st: SyslogStatus): string {
+	let t = '';
+	const maybe = st.maybeLost ?? 0;
+	if (maybe > 0) t += ` ${linesWord(maybe)} sent while the server refused may not have arrived.`;
+	const early = st.notBackfilled ?? 0;
+	if (early > 0) t += ` ${linesWord(early)} from when HOPS started ${early === 1 ? 'was' : 'were'} no longer kept, so ${early === 1 ? "it wasn't" : "they weren't"} sent.`;
+	return t;
 }

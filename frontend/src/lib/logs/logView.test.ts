@@ -174,10 +174,11 @@ describe('JSON Lines (Download JSON Lines)', () => {
 	it('an attribute named like a field, or twice, is kept under its own name', () => {
 		const o = JSON.parse(
 			jsonLine({ time: '2026-10-25T09:00:01Z', level: 'warn', message: 'm', attrs: [
+				{ key: 'constructor', value: 'c' }, { key: 'toString', value: 's' },
 				{ key: 'message', value: 'inner' }, { key: 'time', value: 't' }, { key: 'k', value: '1' }, { key: 'k', value: '2' }, { key: 'k', value: '3' }
 			] })
 		);
-		expect(o).toEqual({ time: isoStamp('2026-10-25T09:00:01Z'), level: 'warn', message: 'm', 'attr.message': 'inner', 'attr.time': 't', k: '1', 'k#2': '2', 'k#3': '3' });
+		expect(o).toEqual({ time: isoStamp('2026-10-25T09:00:01Z'), level: 'warn', message: 'm', constructor: 'c', toString: 's', 'attr.message': 'inner', 'attr.time': 't', k: '1', 'k#2': '2', 'k#3': '3' });
 	});
 	it('the file name says what it is', () => {
 		expect(jsonlFilename(new Date(2026, 10, 22, 5, 44, 0))).toBe('hops-log-2026-11-22-054400.jsonl');
@@ -202,6 +203,16 @@ describe('syslogLine (Settings › Logs, sending to a syslog server)', () => {
 			when
 		);
 		expect(l).toEqual({ failing: true, text: "Can't reach 192.168.1.5:514 since @05:40:00 (connection refused). 120 lines waiting, 35 dropped. HOPS keeps trying." });
+	});
+	it('lines that may not have arrived, and start-up lines not kept, are said', () => {
+		const l = syslogLine(
+			{ target: '192.168.1.5:514', protocol: 'udp', waiting: 2, dropped: 0, maybeLost: 12, notBackfilled: 1, failingSince: '2026-11-22T05:40:00Z', reason: 'connection refused' },
+			when
+		);
+		expect(l.text).toBe(
+			"Can't reach 192.168.1.5:514 since @05:40:00 (connection refused). 2 lines waiting. 12 lines sent while the server refused may not have arrived. 1 line from when HOPS started was no longer kept, so it wasn't sent. HOPS keeps trying."
+		);
+		expect(() => parseLogsResponse({ ...resp(), syslog: { target: 'a:514', protocol: 'udp', waiting: 0, dropped: 0, maybeLost: 'x' } })).toThrow();
 	});
 	it('a failure with more to say (what to do) keeps its sentence', () => {
 		const detail = 'Connected to 192.168.1.5:6514, but HOPS doesn\'t trust its certificate: it isn\'t signed by anyone this computer trusts. Paste the server\'s certificate in Server certificate to trust it.';

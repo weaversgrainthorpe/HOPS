@@ -3467,9 +3467,11 @@ receives your log.
    - **UDP** (usually port 514) is what most servers take, but UDP can't
      tell whether a line arrived: if the server is down or a firewall drops
      it, the line is lost and HOPS can't know.
-   - **TCP** (usually port 514) tells HOPS when the server can't be
-     reached. HOPS says so and keeps up to 1,000 lines waiting until it can
-     (older ones are dropped and counted).
+   - **TCP** (usually port 514): HOPS notices when the server can't be
+     reached, says so, and keeps up to 1,000 lines waiting until it can
+     (older ones are dropped and counted). If the server restarts, HOPS
+     notices before the next line and sends it again on a new connection.
+     A line sent at the very moment the server stops can still be lost.
    - **TLS** (usually port 6514) is TCP, encrypted. HOPS checks the
      server's certificate. Most homelab servers have their own certificate,
      which this computer doesn't trust yet: paste it into **Server
@@ -3478,8 +3480,11 @@ receives your log.
      server's own settings (OPNsense: **System › Trust › Certificates**,
      export the certificate), or on any computer run
      `openssl s_client -connect your-server:6514 -showcerts` and copy the
-     first certificate. Never paste a private key; HOPS refuses one. There
-     is no way to switch the check off.
+     first certificate. If you paste the server's own certificate, HOPS
+     trusts exactly that certificate, even if it names something else or
+     has expired; when the server gets a new certificate, paste the new
+     one. Never paste a private key; HOPS refuses one. There is no way to
+     switch the check off.
 4. **Lowest level to send:** *Normal and above* suits most people. HOPS
    only sends lines it records (**Server › How much HOPS writes to its
    log**), so a lower choice here sends nothing more.
@@ -3500,10 +3505,20 @@ usual octet-counted framing. Secrets are never sent.
 192.168.1.5:514 (TLS). Last sent 05:52:24.* When HOPS can't send, it says
 since when and why (*Can't reach 192.168.1.5:514 since 05:40 (connection
 refused). 120 lines waiting, 35 dropped.*), and a warning shows at the top
-of Settings until it works again. HOPS keeps trying by itself.
+of Settings once it has lasted 15 seconds, until it works again. HOPS
+keeps trying by itself. With UDP, a server that is down refuses only every
+other line, so HOPS keeps saying it can't reach it until no line has been
+refused for 10 seconds, and counts the lines that may not have arrived.
+
+When HOPS starts with sending on, it also sends the lines it wrote while
+starting (before it could connect). When it stops, it spends up to two
+seconds sending what is still waiting; anything it couldn't send is noted
+in its own log on this computer. Lines from before you turn sending on are
+not sent.
 
 Backups keep these settings, including the pasted certificate (a
-certificate is public). Dashboard exports don't include them.
+certificate is public). Restoring a backup taken while sending was on
+turns sending on again when HOPS restarts. Dashboard exports don't include them.
 
 ### Newer versions
 

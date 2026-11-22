@@ -199,7 +199,7 @@ func (r *Router) attachNotices(w http.ResponseWriter, req *http.Request, stored 
 		adminNotices = append(adminNotices, n)
 	}
 	adminNotices = append(adminNotices, r.statusNotices(time.Now())...)
-	if n, ok := r.syslogNotice(); ok {
+	if n, ok := r.syslogNotice(time.Now()); ok {
 		adminNotices = append(adminNotices, n)
 	}
 	if len(adminNotices) > 0 {

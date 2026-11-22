@@ -62,6 +62,7 @@ type Record struct {
 	Message string    `json:"message"`
 	Attrs   []Attr    `json:"attrs"`
 	level   slog.Level
+	local   bool // logged with a LocalOnly context: never handed to the sink
 }
 
 // AtLeast reports whether the record's level is at or above min.
@@ -120,16 +121,40 @@ func New(capacity int, startedAt time.Time) *Buffer {
 	return &Buffer{capacity: capacity, startedAt: startedAt}
 }
 
+// add buffers r and hands it to the sink, both under the buffer's lock, so
+// SetSinkWithBacklog sees every record exactly once: in its backlog or
+// through the sink, never both and never neither.
 func (b *Buffer) add(r Record) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if len(b.recs) < b.capacity {
 		b.recs = append(b.recs, r)
-		return
+	} else {
+		b.recs[b.start] = r
+		b.start = (b.start + 1) % b.capacity
+		b.dropped++
 	}
-	b.recs[b.start] = r
-	b.start = (b.start + 1) % b.capacity
-	b.dropped++
+	if fn := b.sink.Load(); fn != nil && !r.local {
+		(*fn)(r)
+	}
+}
+
+// SetSinkWithBacklog is SetSink that first gives backlog the records already
+// buffered (oldest first, local-only ones left out) and how many older ones
+// the buffer has dropped, atomically with connecting fn: no record is missed
+// or given twice. backlog and fn must not log (they run under the buffer's
+// lock) and must return at once.
+func (b *Buffer) SetSinkWithBacklog(fn func(Record), backlog func(recs []Record, dropped uint64)) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	recs := make([]Record, 0, len(b.recs))
+	for _, r := range append(append([]Record(nil), b.recs[b.start:]...), b.recs[:b.start]...) {
+		if !r.local {
+			recs = append(recs, r)
+		}
+	}
+	backlog(recs, b.dropped)
+	b.sink.Store(&fn)
 }
 
 // Snapshot is a copy of the buffer's contents and what is missing from it.
@@ -249,11 +274,11 @@ func redact(a slog.Attr, force bool) slog.Attr {
 			a.Value = slog.StringValue(ScrubText(v))
 		}
 	case slog.KindAny:
-		if err, ok := a.Value.Any().(error); ok && err != nil {
-			if v := err.Error(); mayHoldSecret(v) {
-				if clean := ScrubText(v); clean != v {
-					a.Value = slog.StringValue(clean)
-				}
+		// An error, or any other value (a *url.URL, a Stringer, a struct):
+		// scrubbed as the text it is written as.
+		if v := a.Value.String(); mayHoldSecret(v) {
+			if clean := ScrubText(v); clean != v {
+				a.Value = slog.StringValue(clean)
 			}
 		}
 	}
@@ -349,7 +374,9 @@ func flatten(dst []Attr, prefix string, a slog.Attr) []Attr {
 	if a.Key == "" && a.Value.Any() == nil {
 		return dst // slog ignores empty attrs
 	}
-	return append(dst, Attr{Key: prefix + a.Key, Value: capValue(a.Value.String())})
+	// Scrubbed again as the final text, whatever its kind (redact already
+	// did strings and other values; this keeps the buffer safe on its own).
+	return append(dst, Attr{Key: prefix + a.Key, Value: capValue(ScrubText(a.Value.String()))})
 }
 
 // ---- handler ----
@@ -387,11 +414,8 @@ func (h *handler) Handle(ctx context.Context, r slog.Record) error {
 		t = time.Now()
 	}
 	msg := capValue(message)
-	rec := Record{Time: t, Level: LevelName(r.Level), Message: msg, Attrs: capRecord(msg, attrs), level: r.Level}
+	rec := Record{Time: t, Level: LevelName(r.Level), Message: msg, Attrs: capRecord(msg, attrs), level: r.Level, local: isLocalOnly(ctx)}
 	h.buf.add(rec)
-	if fn := h.buf.sink.Load(); fn != nil && !isLocalOnly(ctx) {
-		(*fn)(rec)
-	}
 	return h.inner.Handle(ctx, red)
 }
 

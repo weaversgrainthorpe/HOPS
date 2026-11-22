@@ -283,9 +283,10 @@ func TestParseCerts(t *testing.T) {
 	refused := map[string]string{
 		"-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n":       "private key",
 		"-----BEGIN EC PRIVATE KEY-----\nAAAA\n-----END EC PRIVATE KEY-----\n": "private key",
-		"hello":              "isn't a certificate",
-		pemText + "trailing": "text after",
-		"hello\n" + pemText:  "isn't a certificate",
+		"hello":                         "isn't a certificate",
+		pemText + "trailing":            "other text after or between",
+		pemText + "between\n" + pemText: "other text after or between",
+		"hello\n" + pemText:             "isn't a certificate",
 		"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n": "couldn't read",
 		strings.Repeat("x", MaxPEMBytes+1):                               "too long",
 	}

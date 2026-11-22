@@ -305,7 +305,14 @@ func run() bool {
 	syslogSender := syslogsend.New(hostname)
 	syslogSender.Apply(api.SyslogConfig(settingsSvc))
 	syslogSender.Start()
-	logbuf.Shared().SetSink(syslogSender.Enqueue)
+	// The lines logged since this start, before the sender existed (a restore
+	// applied, refusals, migrations), are sent too when sending is on: queued
+	// from the log buffer atomically with connecting the sink, so none is
+	// missed or sent twice. (Backfill does nothing when sending is off; turning
+	// it on later sends only new lines.)
+	logbuf.Shared().SetSinkWithBacklog(syslogSender.Enqueue, syslogSender.Backfill)
+	// At shutdown: stop queueing, then send what waits for up to 2 seconds;
+	// anything left is logged here as not sent (Stop).
 	defer syslogSender.Stop()
 	defer logbuf.Shared().SetSink(nil)
 	for _, key := range api.SyslogKeys {
