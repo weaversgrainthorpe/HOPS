@@ -77,6 +77,8 @@ var faModifiers = map[string]bool{
 	"fa-rotate-90": true, "fa-rotate-180": true, "fa-rotate-270": true, "fa-rotate-by": true, "fa-beat": true,
 	"fa-beat-fade": true, "fa-bounce": true, "fa-fade": true, "fa-shake": true, "fa-spin-pulse": true,
 	"fa-spin-reverse": true, "fa-width-auto": true,
+	// Font Awesome 6's family class and its logical pull classes.
+	"fa-classic": true, "fa-pull-start": true, "fa-pull-end": true,
 }
 
 // faStatus is how a Font Awesome reference was brought in.
@@ -149,6 +151,19 @@ func convertFontAwesome(ref string) (string, faStatus) {
 			return "fa6-" + st + ":" + n, true
 		}
 		return "", false
+	}
+	// "fa fa-x" is Font Awesome 4: its own v4 list decides first, as Font Awesome's v4 shim does
+	// ("fa fa-calendar" drew today's calendar-days, "fa fa-github" is a brand, "fa fa-star-o" regular).
+	if v4 {
+		if r, ok := faRenamesV4[name]; ok {
+			st := style
+			if r.style != "" {
+				st = r.style
+			}
+			if icon, ok := try(st, r.to); ok {
+				return icon, faOK
+			}
+		}
 	}
 	if icon, ok := try(style, name); ok {
 		return icon, faOK

@@ -41,6 +41,18 @@ func TestConvertFontAwesome(t *testing.T) {
 		{"fa fa-tachometer", "fa6-solid:gauge-high", faOK},
 		{"fa fa-file-text-o", "fa6-regular:file-lines", faOK},
 		{"fa fa-github-square", "fa6-brands:square-github", faOK},
+		// Font Awesome's complete v4 list: names that only changed style (review I1), and a v4 name
+		// that v6 also has, drawn as FA4 drew it (M1).
+		{"fa fa-github", "fa6-brands:github", faOK},
+		{"fa fa-twitter", "fa6-brands:twitter", faOK},
+		{"fa fa-linux", "fa6-brands:linux", faOK},
+		{"fa fa-star-o", "fa6-regular:star", faOK},
+		{"fa fa-envelope-o", "fa6-regular:envelope", faOK},
+		{"fa fa-calendar-o", "fa6-regular:calendar", faOK},
+		{"fa fa-calendar", "fa6-solid:calendar-days", faOK},
+		// Family and pull classes are never the name (M2).
+		{"fa-classic fa-solid fa-house", "fa6-solid:house", faOK},
+		{"fa-pull-start fas fa-house", "fa6-solid:house", faOK},
 		// Regular that Free has only in solid: the solid one.
 		{"far fa-book", "fa6-solid:book", faSolid},
 		{"far fa-hands-helping", "fa6-solid:handshake-angle", faSolid},
@@ -71,7 +83,7 @@ func TestConvertFontAwesome(t *testing.T) {
 // Every rename target is an icon of the shipped Font Awesome Free sets (in some style).
 func TestFARenameTargetsExist(t *testing.T) {
 	sc := bufio.NewScanner(strings.NewReader(faRenamesTSV))
-	n := 0
+	n, v4 := 0, 0
 	for sc.Scan() {
 		line := sc.Text()
 		if line == "" || strings.HasPrefix(line, "#") {
@@ -82,6 +94,9 @@ func TestFARenameTargetsExist(t *testing.T) {
 			t.Fatalf("bad line %q", line)
 		}
 		n++
+		if f[0] == "v4" {
+			v4++
+		}
 		styles := []string{"solid", "regular", "brands"}
 		if f[3] != "" {
 			styles = []string{f[3]}
@@ -94,8 +109,8 @@ func TestFARenameTargetsExist(t *testing.T) {
 			t.Errorf("%s %s -> %s (%s): not in the shipped sets", f[0], f[1], f[2], f[3])
 		}
 	}
-	if n < 500 {
-		t.Errorf("only %d renames", n)
+	if n < 800 || v4 < 400 {
+		t.Errorf("only %d renames (%d from Font Awesome's v4 list)", n, v4)
 	}
 }
 

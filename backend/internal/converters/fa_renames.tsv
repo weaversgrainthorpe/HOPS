@@ -1,8 +1,16 @@
 # Font Awesome's own rename list: old icon names (v4 and v5) and their Font Awesome 6 names.
-# Source: @fortawesome/fontawesome-free 6.7.2, metadata/shims.yml (v4) and the aliases.names of
+# Source: @fortawesome/fontawesome-free 6.7.2, js/v4-shims.js (v4, the complete list) and the aliases.names of
 # metadata/icons.yml (v5). Font Awesome Free; see THIRD_PARTY_NOTICES.md. Written by
 # backend/tools/farenames; do not edit by hand.
 # kind<TAB>old name<TAB>v6 name<TAB>style (solid, regular, brands; empty: as the file says)
+v4	500px	500px	brands
+v4	address-book-o	address-book	regular
+v4	address-card-o	address-card	regular
+v4	adn	adn	brands
+v4	amazon	amazon	brands
+v4	android	android	brands
+v4	angellist	angellist	brands
+v4	apple	apple	brands
 v4	area-chart	chart-area	
 v4	arrow-circle-o-down	circle-down	regular
 v4	arrow-circle-o-left	circle-left	regular
@@ -14,6 +22,7 @@ v4	arrows-h	left-right
 v4	arrows-v	up-down	
 v4	asl-interpreting	hands-asl-interpreting	
 v4	automobile	car	
+v4	bandcamp	bandcamp	brands
 v4	bank	building-columns	
 v4	bar-chart	chart-column	
 v4	bar-chart-o	chart-column	
@@ -24,53 +33,101 @@ v4	battery-1	battery-quarter
 v4	battery-2	battery-half	
 v4	battery-3	battery-three-quarters	
 v4	battery-4	battery-full	
+v4	behance	behance	brands
 v4	behance-square	square-behance	brands
+v4	bell-o	bell	regular
+v4	bell-slash-o	bell-slash	regular
+v4	bitbucket	bitbucket	brands
 v4	bitbucket-square	bitbucket	brands
 v4	bitcoin	btc	brands
+v4	black-tie	black-tie	brands
+v4	bluetooth	bluetooth	brands
+v4	bluetooth-b	bluetooth-b	brands
+v4	bookmark-o	bookmark	regular
+v4	btc	btc	brands
+v4	building-o	building	regular
+v4	buysellads	buysellads	brands
 v4	cab	taxi	
 v4	calendar	calendar-days	
+v4	calendar-check-o	calendar-check	regular
+v4	calendar-minus-o	calendar-minus	regular
+v4	calendar-o	calendar	regular
+v4	calendar-plus-o	calendar-plus	regular
 v4	calendar-times-o	calendar-xmark	regular
 v4	caret-square-o-down	square-caret-down	regular
 v4	caret-square-o-left	square-caret-left	regular
 v4	caret-square-o-right	square-caret-right	regular
 v4	caret-square-o-up	square-caret-up	regular
 v4	cc	closed-captioning	regular
+v4	cc-amex	cc-amex	brands
+v4	cc-diners-club	cc-diners-club	brands
+v4	cc-discover	cc-discover	brands
+v4	cc-jcb	cc-jcb	brands
+v4	cc-mastercard	cc-mastercard	brands
+v4	cc-paypal	cc-paypal	brands
+v4	cc-stripe	cc-stripe	brands
+v4	cc-visa	cc-visa	brands
 v4	chain	link	
 v4	chain-broken	link-slash	
 v4	check-circle-o	circle-check	regular
 v4	check-square-o	square-check	regular
+v4	chrome	chrome	brands
+v4	circle-o	circle	regular
 v4	circle-o-notch	circle-notch	
 v4	circle-thin	circle	regular
 v4	clipboard	paste	
+v4	clock-o	clock	regular
 v4	clone	clone	regular
 v4	close	xmark	
 v4	cloud-download	cloud-arrow-down	
 v4	cloud-upload	cloud-arrow-up	
 v4	cny	yen-sign	
 v4	code-fork	code-branch	
+v4	codepen	codepen	brands
+v4	codiepie	codiepie	brands
+v4	comment-o	comment	regular
 v4	commenting	comment-dots	
 v4	commenting-o	comment-dots	regular
+v4	comments-o	comments	regular
 v4	compass	compass	regular
 v4	compress	down-left-and-up-right-to-center	
+v4	connectdevelop	connectdevelop	brands
+v4	contao	contao	brands
 v4	copyright	copyright	regular
+v4	creative-commons	creative-commons	brands
 v4	credit-card	credit-card	regular
 v4	credit-card-alt	credit-card	
+v4	css3	css3	brands
 v4	cut	scissors	
 v4	cutlery	utensils	
 v4	dashboard	gauge-high	
+v4	dashcube	dashcube	brands
 v4	deafness	ear-deaf	
 v4	dedent	outdent	
+v4	delicious	delicious	brands
+v4	deviantart	deviantart	brands
 v4	diamond	gem	regular
+v4	digg	digg	brands
 v4	dollar	dollar-sign	
 v4	dot-circle-o	circle-dot	regular
+v4	dribbble	dribbble	brands
 v4	drivers-license	id-card	
 v4	drivers-license-o	id-card	regular
+v4	dropbox	dropbox	brands
+v4	drupal	drupal	brands
+v4	edge	edge	brands
 v4	edit	pen-to-square	regular
 v4	eercast	sellcast	brands
+v4	empire	empire	brands
+v4	envelope-o	envelope	regular
+v4	envelope-open-o	envelope-open	regular
+v4	envira	envira	brands
+v4	etsy	etsy	brands
 v4	eur	euro-sign	
 v4	euro	euro-sign	
 v4	exchange	right-left	
 v4	expand	up-right-and-down-left-from-center	
+v4	expeditedssl	expeditedssl	brands
 v4	external-link	up-right-from-square	
 v4	external-link-square	square-up-right	
 v4	eye	eye	regular
@@ -83,64 +140,126 @@ v4	facebook-official	facebook	brands
 v4	facebook-square	square-facebook	brands
 v4	feed	rss	
 v4	file-archive-o	file-zipper	regular
+v4	file-audio-o	file-audio	regular
+v4	file-code-o	file-code	regular
+v4	file-excel-o	file-excel	regular
+v4	file-image-o	file-image	regular
 v4	file-movie-o	file-video	regular
+v4	file-o	file	regular
+v4	file-pdf-o	file-pdf	regular
 v4	file-photo-o	file-image	regular
 v4	file-picture-o	file-image	regular
+v4	file-powerpoint-o	file-powerpoint	regular
 v4	file-sound-o	file-audio	regular
 v4	file-text	file-lines	
 v4	file-text-o	file-lines	regular
+v4	file-video-o	file-video	regular
+v4	file-word-o	file-word	regular
 v4	file-zip-o	file-zipper	regular
 v4	files-o	copy	regular
+v4	firefox	firefox	brands
+v4	first-order	first-order	brands
+v4	flag-o	flag	regular
 v4	flash	bolt	
+v4	flickr	flickr	brands
 v4	floppy-o	floppy-disk	regular
+v4	folder-o	folder	regular
+v4	folder-open-o	folder-open	regular
+v4	font-awesome	font-awesome	brands
+v4	fonticons	fonticons	brands
+v4	fort-awesome	fort-awesome	brands
+v4	forumbee	forumbee	brands
+v4	foursquare	foursquare	brands
+v4	free-code-camp	free-code-camp	brands
 v4	frown-o	face-frown	regular
+v4	futbol-o	futbol	regular
 v4	gbp	sterling-sign	
 v4	ge	empire	brands
+v4	gear	gear	
+v4	gears	gears	
+v4	get-pocket	get-pocket	brands
+v4	gg	gg	brands
+v4	gg-circle	gg-circle	brands
+v4	git	git	brands
 v4	git-square	square-git	brands
+v4	github	github	brands
+v4	github-alt	github-alt	brands
 v4	github-square	square-github	brands
+v4	gitlab	gitlab	brands
 v4	gittip	gratipay	brands
 v4	glass	martini-glass-empty	
+v4	glide	glide	brands
+v4	glide-g	glide-g	brands
 v4	globe	earth-americas	
+v4	google	google	brands
 v4	google-plus	google-plus-g	brands
 v4	google-plus-circle	google-plus	brands
 v4	google-plus-official	google-plus	brands
 v4	google-plus-square	square-google-plus	brands
+v4	google-wallet	google-wallet	brands
+v4	gratipay	gratipay	brands
+v4	grav	grav	brands
 v4	group	users	
+v4	hacker-news	hacker-news	brands
 v4	hand-grab-o	hand-back-fist	regular
+v4	hand-lizard-o	hand-lizard	regular
 v4	hand-o-down	hand-point-down	regular
 v4	hand-o-left	hand-point-left	regular
 v4	hand-o-right	hand-point-right	regular
 v4	hand-o-up	hand-point-up	regular
 v4	hand-paper-o	hand	regular
+v4	hand-peace-o	hand-peace	regular
+v4	hand-pointer-o	hand-pointer	regular
 v4	hand-rock-o	hand-back-fist	regular
+v4	hand-scissors-o	hand-scissors	regular
+v4	hand-spock-o	hand-spock	regular
 v4	hand-stop-o	hand	regular
+v4	handshake-o	handshake	regular
 v4	hard-of-hearing	ear-deaf	
 v4	hdd-o	hard-drive	regular
 v4	header	heading	
+v4	heart-o	heart	regular
 v4	home	house	
+v4	hospital-o	hospital	regular
 v4	hotel	bed	
 v4	hourglass-1	hourglass-start	
 v4	hourglass-2	hourglass-half	
 v4	hourglass-3	hourglass-end	
 v4	hourglass-o	hourglass	
+v4	houzz	houzz	brands
+v4	html5	html5	brands
 v4	id-badge	id-badge	regular
+v4	id-card-o	id-card	regular
 v4	ils	shekel-sign	
 v4	image	image	regular
+v4	imdb	imdb	brands
 v4	inr	indian-rupee-sign	
+v4	instagram	instagram	brands
 v4	institution	building-columns	
+v4	internet-explorer	internet-explorer	brands
 v4	intersex	mars-and-venus	
+v4	ioxhost	ioxhost	brands
+v4	joomla	joomla	brands
 v4	jpy	yen-sign	
+v4	jsfiddle	jsfiddle	brands
+v4	keyboard-o	keyboard	regular
 v4	krw	won-sign	
+v4	lastfm	lastfm	brands
 v4	lastfm-square	square-lastfm	brands
+v4	leanpub	leanpub	brands
 v4	legal	gavel	
+v4	lemon-o	lemon	regular
 v4	level-down	turn-down	
 v4	level-up	turn-up	
 v4	life-bouy	life-ring	
 v4	life-buoy	life-ring	
 v4	life-saver	life-ring	
+v4	lightbulb-o	lightbulb	regular
 v4	line-chart	chart-line	
 v4	linkedin	linkedin-in	brands
 v4	linkedin-square	linkedin	brands
+v4	linode	linode	brands
+v4	linux	linux	brands
 v4	list-alt	rectangle-list	regular
 v4	long-arrow-down	down-long	
 v4	long-arrow-left	left-long	
@@ -151,31 +270,60 @@ v4	mail-forward	share
 v4	mail-reply	reply	
 v4	mail-reply-all	reply-all	
 v4	map-marker	location-dot	
+v4	map-o	map	regular
+v4	maxcdn	maxcdn	brands
+v4	medium	medium	brands
+v4	meetup	meetup	brands
 v4	meh-o	face-meh	regular
 v4	minus-square-o	square-minus	regular
+v4	mixcloud	mixcloud	brands
 v4	mobile	mobile-screen-button	
 v4	mobile-phone	mobile-screen-button	
+v4	modx	modx	brands
 v4	money	money-bill-1	
+v4	moon-o	moon	regular
 v4	mortar-board	graduation-cap	
 v4	navicon	bars	
+v4	newspaper-o	newspaper	regular
 v4	object-group	object-group	regular
 v4	object-ungroup	object-ungroup	regular
+v4	odnoklassniki	odnoklassniki	brands
 v4	odnoklassniki-square	square-odnoklassniki	brands
+v4	opencart	opencart	brands
+v4	openid	openid	brands
+v4	opera	opera	brands
+v4	optin-monster	optin-monster	brands
+v4	pagelines	pagelines	brands
+v4	paper-plane-o	paper-plane	regular
 v4	pause-circle-o	circle-pause	regular
+v4	paypal	paypal	brands
 v4	pencil-square	square-pen	
 v4	pencil-square-o	pen-to-square	regular
 v4	photo	image	regular
 v4	picture-o	image	regular
 v4	pie-chart	chart-pie	
+v4	pied-piper	pied-piper	brands
+v4	pied-piper-alt	pied-piper-alt	brands
+v4	pied-piper-pp	pied-piper-pp	brands
+v4	pinterest	pinterest	brands
+v4	pinterest-p	pinterest-p	brands
 v4	pinterest-square	square-pinterest	brands
 v4	play-circle-o	circle-play	regular
 v4	plus-square-o	square-plus	regular
+v4	product-hunt	product-hunt	brands
+v4	qq	qq	brands
 v4	question-circle-o	circle-question	regular
+v4	quora	quora	brands
 v4	ra	rebel	brands
+v4	ravelry	ravelry	brands
+v4	rebel	rebel	brands
+v4	reddit	reddit	brands
+v4	reddit-alien	reddit-alien	brands
 v4	reddit-square	square-reddit	brands
 v4	refresh	arrows-rotate	
 v4	registered	registered	regular
 v4	remove	xmark	
+v4	renren	renren	brands
 v4	reorder	bars	
 v4	repeat	arrow-rotate-right	
 v4	resistance	rebel	brands
@@ -187,18 +335,29 @@ v4	rub	ruble-sign
 v4	ruble	ruble-sign	
 v4	rupee	indian-rupee-sign	
 v4	s15	bath	
+v4	safari	safari	brands
 v4	save	floppy-disk	regular
+v4	scribd	scribd	brands
+v4	sellsy	sellsy	brands
 v4	send	paper-plane	
 v4	send-o	paper-plane	regular
 v4	share-square-o	share-from-square	
 v4	shekel	shekel-sign	
 v4	sheqel	shekel-sign	
+v4	shirtsinbulk	shirtsinbulk	brands
 v4	sign-in	right-to-bracket	
 v4	sign-out	right-from-bracket	
 v4	signing	hands	
+v4	simplybuilt	simplybuilt	brands
+v4	skyatlas	skyatlas	brands
+v4	skype	skype	brands
+v4	slack	slack	brands
+v4	slideshare	slideshare	brands
 v4	smile-o	face-smile	regular
+v4	snapchat	snapchat	brands
 v4	snapchat-ghost	snapchat	brands
 v4	snapchat-square	square-snapchat	brands
+v4	snowflake-o	snowflake	regular
 v4	soccer-ball-o	futbol	regular
 v4	sort-alpha-asc	arrow-down-a-z	
 v4	sort-alpha-desc	arrow-down-z-a	
@@ -208,17 +367,31 @@ v4	sort-asc	sort-up
 v4	sort-desc	sort-down	
 v4	sort-numeric-asc	arrow-down-1-9	
 v4	sort-numeric-desc	arrow-down-9-1	
+v4	soundcloud	soundcloud	brands
+v4	spotify	spotify	brands
+v4	square-o	square	regular
+v4	stack-exchange	stack-exchange	brands
+v4	stack-overflow	stack-overflow	brands
 v4	star-half-empty	star-half-stroke	regular
 v4	star-half-full	star-half-stroke	regular
 v4	star-half-o	star-half-stroke	regular
+v4	star-o	star	regular
+v4	steam	steam	brands
 v4	steam-square	square-steam	brands
 v4	sticky-note-o	note-sticky	regular
 v4	stop-circle-o	circle-stop	regular
+v4	stumbleupon	stumbleupon	brands
+v4	stumbleupon-circle	stumbleupon-circle	brands
+v4	sun-o	sun	regular
+v4	superpowers	superpowers	brands
 v4	support	life-ring	
 v4	tablet	tablet-screen-button	
 v4	tachometer	gauge-high	
 v4	tasks	bars-progress	
+v4	telegram	telegram	brands
 v4	television	tv	
+v4	tencent-weibo	tencent-weibo	brands
+v4	themeisle	themeisle	brands
 v4	thermometer	temperature-full	
 v4	thermometer-0	temperature-empty	
 v4	thermometer-1	temperature-quarter	
@@ -239,34 +412,59 @@ v4	transgender	mars-and-venus
 v4	transgender-alt	transgender	
 v4	trash	trash-can	
 v4	trash-o	trash-can	regular
+v4	trello	trello	brands
 v4	try	turkish-lira-sign	
+v4	tumblr	tumblr	brands
 v4	tumblr-square	square-tumblr	brands
 v4	turkish-lira	turkish-lira-sign	
+v4	twitch	twitch	brands
+v4	twitter	twitter	brands
 v4	twitter-square	square-twitter	brands
 v4	unlink	link-slash	
 v4	unlock-alt	unlock	
 v4	unsorted	sort	
+v4	usb	usb	brands
 v4	usd	dollar-sign	
 v4	user-circle-o	circle-user	regular
+v4	user-o	user	regular
 v4	vcard	address-card	
 v4	vcard-o	address-card	regular
+v4	viacoin	viacoin	brands
+v4	viadeo	viadeo	brands
 v4	viadeo-square	square-viadeo	brands
 v4	video-camera	video	
 v4	vimeo	vimeo-v	brands
 v4	vimeo-square	square-vimeo	brands
+v4	vine	vine	brands
+v4	vk	vk	brands
 v4	volume-control-phone	phone-volume	
 v4	warning	triangle-exclamation	
 v4	wechat	weixin	brands
+v4	weibo	weibo	brands
+v4	weixin	weixin	brands
+v4	whatsapp	whatsapp	brands
 v4	wheelchair-alt	accessible-icon	brands
+v4	wikipedia-w	wikipedia-w	brands
 v4	window-close-o	rectangle-xmark	regular
 v4	window-maximize	window-maximize	regular
 v4	window-restore	window-restore	regular
+v4	windows	windows	brands
 v4	won	won-sign	
+v4	wordpress	wordpress	brands
+v4	wpbeginner	wpbeginner	brands
+v4	wpexplorer	wpexplorer	brands
+v4	wpforms	wpforms	brands
+v4	xing	xing	brands
 v4	xing-square	square-xing	brands
+v4	y-combinator	y-combinator	brands
 v4	y-combinator-square	hacker-news	brands
+v4	yahoo	yahoo	brands
 v4	yc	y-combinator	brands
 v4	yc-square	hacker-news	brands
+v4	yelp	yelp	brands
 v4	yen	yen-sign	
+v4	yoast	yoast	brands
+v4	youtube	youtube	brands
 v4	youtube-play	youtube	brands
 v4	youtube-square	square-youtube	brands
 v5	ad	rectangle-ad	

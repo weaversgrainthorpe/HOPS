@@ -20,5 +20,5 @@ HOPS shows the same line in **About**. The icons are used unchanged.
 
 | Data | Where it is used | Licence | Source |
 |------|------------------|---------|--------|
-| Font Awesome's renamed-icon list (v4 and v5 names to v6) | Imports: an old Font Awesome name in a Homer or Dashy file is read as its v6 name (`backend/internal/converters/fa_renames.tsv`) | Font Awesome Free (its metadata comes with the MIT-licensed code) | `metadata/shims.yml` and the `aliases` of `metadata/icons.yml` in the `@fortawesome/fontawesome-free` 6.7.2 package, written by `backend/tools/farenames` |
+| Font Awesome's renamed-icon list (v4 and v5 names to v6) | Imports: an old Font Awesome name in a Homer or Dashy file is read as its v6 name (`backend/internal/converters/fa_renames.tsv`) | MIT (Font Awesome Free's code licence) | `js/v4-shims.js` (every v4 name) and the `aliases` of `metadata/icons.yml` (v5 names) in the `@fortawesome/fontawesome-free` 6.7.2 package, written by `backend/tools/farenames` |
 | Heimdall's app list, trimmed to each app's id, name and icon file | Imports: a Heimdall app is matched to a built-in Dashboard Icon by the app it is (`backend/internal/converters/heimdall_apps.tsv`) | MIT License | <https://appslist.heimdall.site/list.json>, built from <https://github.com/linuxserver/Heimdall-Apps> |
