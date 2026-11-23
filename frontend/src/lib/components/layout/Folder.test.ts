@@ -1372,6 +1372,20 @@ describe('folder text colour: one rule with tiles', () => {
       unmount();
     }
   });
+  it('a minimised folder with a colour background, dark theme: its name takes that colour\'s text', async () => {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    try {
+      for (const shape of ['rounded', 'folder-flat']) {
+        const { container, unmount } = await renderTab([folder('f', [kid('a')], { shape, display: 'collapsed', background: { type: 'color', value: '#fde68a', opacity: 1 } })]);
+        const face = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
+        // Pale yellow: black text (the theme's dark-mode text would be light, unreadable on it).
+        expect(face.style.color, shape).toBe('rgb(0, 0, 0)');
+        unmount();
+      }
+    } finally {
+      document.documentElement.removeAttribute('data-theme');
+    }
+  });
   it('a closed folder with no colour of its own: Light and Dark reach its name (and its tab)', async () => {
     for (const shape of ['rounded', 'folder-flat']) {
       for (const tc of ['light', 'dark'] as const) {

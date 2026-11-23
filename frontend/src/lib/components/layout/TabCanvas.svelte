@@ -143,12 +143,14 @@
   });
 </script>
 
-<!-- On a phone (stacked) tile text follows the text-size buttons (TileContent reads --tile-text-scale). -->
+<!-- On a phone (stacked) tile text follows the text-size buttons (TileContent reads --tile-text-scale), and every
+     tile's and minimised folder's name takes up to two lines (TileContent reads data-stacked). -->
 <div
   class="tab-canvas"
   class:editing
   bind:this={el}
   data-tab-id={tab.id}
+  data-stacked={stacked ? '' : undefined}
   style:--tile-text-scale={stacked ? 'var(--text-size-scale, 1)' : undefined}
 >
   {#if $layoutStale}

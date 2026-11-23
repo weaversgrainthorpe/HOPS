@@ -163,6 +163,17 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
   }
+  /* On a phone (a stacked tab: TabCanvas data-stacked) there is no hover card to read a cut name in (it never
+     opens on a touch), so every name takes up to two lines, as Small's does, before it is cut with "…"; the
+     icon gives way to the second line, as it does for Small. A name longer than two lines is still cut. */
+  :global(.tab-canvas[data-stacked]) .tc-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
   /* Too short for two lines and an icon (SMALL_TWO_LINES_MIN_PX, a tile 50 px high with its 1 px border; the
      box here is inside the border): one line. */
   @container tc (max-height: 47.99px) {
@@ -173,6 +184,11 @@
     }
     .small .tc-name :global(wbr) {
       display: none;
+    }
+    /* The same on a phone: too short for two lines, one. */
+    :global(.tab-canvas[data-stacked]) .tc-name {
+      display: block;
+      white-space: nowrap;
     }
   }
 
