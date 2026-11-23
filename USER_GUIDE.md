@@ -283,8 +283,9 @@ backup made before 3.2: the first start on that data adds them again.
 
 ### Switching dashboards
 
-- Signed in, the dashboard's name in the middle of the top bar is a menu
-  of all your dashboards. On a phone it is that menu for everyone.
+- The dashboard's name in the middle of the top bar (with its **▾**) is a
+  menu of the dashboards you can open, on a computer and on a phone. Signed
+  in, that is all of them; signed out, Admin only dashboards are left out.
 - For everyone, the left of the top bar links to your dashboards (unless
   the [header](#header) shows custom text there).
 - Or go straight to the address, such as `http://<server>:8080/media`.
