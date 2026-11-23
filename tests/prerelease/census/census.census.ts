@@ -17,7 +17,7 @@ import { releaseEditLeases } from '../helpers';
 import { collectInPage, type CollectResult } from './collect';
 import { RULEBOOK } from './rulebook-map';
 import { DEFAULT_SCOPE, STATES, sizesOf, type CensusState } from './states';
-import { AUTH_FILE, DATA_DIR, SHOTS_DIR, THEMES, type Capture, type StateRecord, shotName } from './paths';
+import { AUTH_FILE, DATA_DIR, PHONE, SHOTS_DIR, THEMES, type Capture, type StateRecord, shotName } from './paths';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
@@ -130,7 +130,7 @@ for (const s of STATES) {
             }
             await page.waitForTimeout(250);
             if (!(await isReady(page, s))) throw new Error(`not reached: "${s.ready ?? scopeOf(s) ?? 'body'}" is not visible`);
-            const result: CollectResult = await page.evaluate(collectInPage, { scope: scopeOf(s), expect: expectations(size.id) });
+            const result: CollectResult = await page.evaluate(collectInPage, { scope: scopeOf(s), expect: expectations(size.id), hoverCapable: size.id !== PHONE.id });
             if (!result.scopeFound) throw new Error(`nothing to measure: "${result.scopeSelector}" is not visible`);
             cap.result = result;
             cap.ok = true;

@@ -119,7 +119,8 @@ export function buildReport(): { reportPath: string; galleryPath: string; summar
       }
       for (const f of res.clipped) {
         const kind = f.how.split(':')[0];
-        const k = `${r.state.id}|${f.sel}|${kind}`;
+        // Apart by hover name: the same text excused on desktop (a hover card) is not excused on a phone.
+        const k = `${r.state.id}|${f.sel}|${kind}|${f.hasTitle}`;
         const e = clipped.get(k) ?? clipped.set(k, { state: r.state.id, sel: f.sel, role: f.role, text: f.text, how: f.how, hasTitle: f.hasTitle, variants: [] }).get(k)!;
         e.variants.push(variant);
         ps.clipped++;
@@ -159,6 +160,8 @@ export function buildReport(): { reportPath: string; galleryPath: string; summar
     `  roles with more than one look: ${multiLook.length} of ${looks.size}`,
     `  clipped text: ${clipped.size} (${hardClips.length} with no way to see the rest)`,
     `  contrast below the minimum: ${contrast.size}`,
+    // What it skipped is said, never silent: text over a picture, a gradient or a drawn shape can't be measured.
+    `  text whose contrast couldn't be measured (over a picture, gradient or drawn folder shape): ${[...unmeasured.values()].reduce((a, n) => a + n, 0)}`,
     `  icon-only buttons with no accessible name: ${noAccName.length}; with a name but no hover name: ${noHoverName.length}`
   ].join('\n');
 

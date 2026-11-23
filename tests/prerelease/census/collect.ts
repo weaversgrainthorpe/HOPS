@@ -62,6 +62,8 @@ export interface CollectArgs {
   scope: string | null;
   /** role -> { property -> CSS expression }, from rulebook-map.ts */
   expect: Record<string, Record<string, string>>;
+  /** The size can point and hover (a hover card can open). False at phone size: a touch never opens one. */
+  hoverCapable: boolean;
 }
 
 export function collectInPage(args: CollectArgs): CollectResult {
@@ -118,11 +120,16 @@ export function collectInPage(args: CollectArgs): CollectResult {
   const CLIP_ROLES = /^(button|chip|badge|tab|menu-item|field|label|link)/;
 
   // ---- colours: normalise any CSS colour through a 1×1 canvas (handles color-mix, oklch, …)
-  // A hover name: a native `title`, or a HOPS pop-up that shows the element's name (and so the full
-  // text of anything cut short inside it) on hover and keyboard focus: the tiles' and folders' hover card,
-  // PreviewThumb's popover, the connection dot's tooltip. They mark their element with data-hover-popup
-  // (frontend utils/hoverCard.ts HOVER_POPUP_ATTR) and never carry a title as well (rulebook 33).
-  const HOVER_NAMED = '[title], [data-hover-popup]';
+  // A hover name: a native `title`, or a HOPS pop-up that shows it on hover and keyboard focus: the tiles'
+  // and folders' hover card, PreviewThumb's popover, the connection dot's tooltip. They mark their element
+  // with data-hover-popup (frontend utils/hoverCard.ts HOVER_POPUP_ATTR) and never carry a title as well
+  // (rulebook 33); a frontend vitest (hoverPopupMarks.test.ts) checks every static mark opens a pop-up.
+  // The hover card shows only the item's name and description, so a clipped text is excused by it only
+  // when it IS that name or description (CARD_TEXT), and only where a hover card can open (not at phone
+  // size: a touch never opens one).
+  const CARD_TEXT = '.tc-name, .tc-desc, .chip-name, .title-text, .collapsed-name';
+  const shownByCard = (e: Element) => args.hoverCapable && e.matches(CARD_TEXT) && !!e.closest('[data-hover-popup]');
+  const hoverNamed = (e: Element) => !!e.closest('[title]') || shownByCard(e);
   const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
   const colourCache = new Map<string, number[]>();
   const rgba = (css: string): number[] => {
@@ -461,7 +468,7 @@ export function collectInPage(args: CollectArgs): CollectResult {
       if (role && CLIP_ROLES.test(role)) {
         const he = e as HTMLElement;
         const cs = getComputedStyle(e);
-        const hasTitle = !!e.getAttribute('title') || !!e.closest('[data-hover-popup]');
+        const hasTitle = !!e.getAttribute('title') || shownByCard(e);
         if (e.matches('select')) {
           const s = e as HTMLSelectElement;
           const optText = s.selectedOptions[0]?.textContent?.trim() ?? '';
@@ -506,7 +513,10 @@ export function collectInPage(args: CollectArgs): CollectResult {
         const he = e as HTMLElement;
         const cs = getComputedStyle(e);
         if (cs.textOverflow === 'ellipsis' && he.clientWidth > 0 && he.scrollWidth > he.clientWidth + 1 && shownText(e)) {
-          result.clipped.push({ sel, role: role ?? 'text', text: snippet(shownText(e)), how: `ellipsis: ${he.scrollWidth}px in ${he.clientWidth}px`, hasTitle: !!e.closest(HOVER_NAMED) });
+          result.clipped.push({ sel, role: role ?? 'text', text: snippet(shownText(e)), how: `ellipsis: ${he.scrollWidth}px in ${he.clientWidth}px`, hasTitle: hoverNamed(e) });
+        } else if (cs.webkitLineClamp && cs.webkitLineClamp !== 'none' && he.clientHeight > 0 && he.scrollHeight > he.clientHeight + 1 && shownText(e)) {
+          // Cut after its last allowed line (line-clamp, "…" at the end of the last line).
+          result.clipped.push({ sel, role: role ?? 'text', text: snippet(shownText(e)), how: `ellipsis after ${cs.webkitLineClamp} lines: ${he.scrollHeight}px high in ${he.clientHeight}px`, hasTitle: hoverNamed(e) });
         }
       }
 
