@@ -1195,7 +1195,7 @@
     display: flex;
     align-items: center;
     /* Task 137: the tick box's inset from the tab's top and left edges, handleFit tickInset for a tab (48 px tall,
-       its 0.5rem top corners): 2 px at every tab width. Twin of tickInset, pinned by tabTickTwin.test.ts. */
+       its 0.5rem top corners): 2 px at every tab width. Twin of tickInset, pinned by tickInsetTwin.test.ts. */
     --tab-tick-inset: 2px;
   }
 
