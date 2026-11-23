@@ -334,7 +334,7 @@ func TestHeimdallTagFolderOrder(t *testing.T) {
 }
 
 // growthCheck runs f and fails when this process's peak memory grows by more than limit while f
-// runs, or f takes over 3 s. The peak (VmHWM) is reset first (/proc/self/clear_refs), so what earlier
+// runs, or f takes over 3 s (scaled under the race detector, which slows it, never the memory limit). The peak (VmHWM) is reset first (/proc/self/clear_refs), so what earlier
 // tests used can't hide a regression; when the peak can't be reset or read, the test FAILS: a check
 // that can't measure never passes (review N3).
 func growthCheck(t *testing.T, limit int64, f func()) {
@@ -350,7 +350,7 @@ func growthCheck(t *testing.T, limit int64, f func()) {
 	}
 	start := time.Now()
 	f()
-	if d := time.Since(start); d > 3*time.Second {
+	if d := time.Since(start); d > 3*time.Second*raceSlowdown {
 		t.Errorf("took %v", d)
 	}
 	after := peakRSS()
@@ -536,13 +536,13 @@ func TestLargeRealDashboardImports(t *testing.T) {
 	})
 }
 
-// The output budget refuses as it builds: 4,000 tiles, each at HOPS's limits (a long name, address
+// The output budget refuses as it builds: 2,600 tiles, each at HOPS's limits (a long name, address
 // and description), come to more than 10 MB, under the placements cap.
 func TestOutputBudgetRefusesAsItBuilds(t *testing.T) {
 	name, url, desc := strings.Repeat("n", 300), "https://a.example/"+strings.Repeat("u", 3000), strings.Repeat("d", 3000)
 	var h strings.Builder
 	h.WriteString("title: t\nservices:\n  - name: G\n    items:\n")
-	for i := 0; i < 4000; i++ {
+	for i := 0; i < 2600; i++ {
 		fmt.Fprintf(&h, "      - name: %s%d\n        url: %s\n        subtitle: %s\n", name, i, url, desc)
 	}
 	growthCheck(t, 150<<20, func() {
