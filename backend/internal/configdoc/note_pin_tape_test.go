@@ -108,7 +108,7 @@ func TestNotePinAndTape_Lists(t *testing.T) {
 	if got := strings.Join(NoteTapes, " "); got != "top top-corners corners" {
 		t.Errorf("NoteTapes = %s", got)
 	}
-	// Task 139: twins of geometry.ts NOTE_TAILS, NOTE_PIN_ATS and NOTE_FOLDS (noteLookLists.test.ts pins the
+	// Task 139: twins of geometry.ts NOTE_TAILS, NOTE_PIN_ATS and NOTE_FOLDS (notePositions.test.ts pins the
 	// same strings there), the default first.
 	if got := strings.Join(NoteTails, " "); got != "left centre right" {
 		t.Errorf("NoteTails = %s", got)
