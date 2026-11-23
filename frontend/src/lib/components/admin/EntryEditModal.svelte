@@ -119,6 +119,8 @@
   // svelte-ignore state_referenced_locally
   let noteFold = $state<NoteFold>(noteFoldOf(entry.noteFold));
   const SIDE_LABELS: Record<NoteTail, string> = { left: 'Left', centre: 'Centre', right: 'Right' };
+  /** Shown left to right as they sit on the note; Centre stays the default (Task 139, owner 2026-11-23). */
+  const PIN_AT_ORDER: readonly NotePinAt[] = ['left', 'centre', 'right'];
   const DROOP_CHOICES: { value: boolean; label: string }[] = [{ value: false, label: 'Straight' }, { value: true, label: 'Droops' }];
   /** A note on a tab made wider than its Size (Task 108): picking a Size makes it that Size's square again. */
   // svelte-ignore state_referenced_locally
@@ -1077,31 +1079,11 @@
               {/each}
             </div>
           </fieldset>
-          {#if notePin === 'tack'}
-            <fieldset class="form-group look-option" data-pin-metal>
-              <legend id="entry-pin-metal-legend">Pin colour</legend>
-              <div class="choice-row" role="radiogroup" aria-labelledby="entry-pin-metal-legend">
-                {#each PIN_METALS as m (m)}
-                  <label class="choice">
-                    <input type="radio" name="note-pin-metal" value={m} bind:group={pinMetal} />
-                    {PIN_METAL_LABELS[m]}
-                  </label>
-                {/each}
-              </div>
-            </fieldset>
-          {:else}
-            <!-- THE colour picker tiles and folders use (rulebook 26). Its group is named "Pin colour" by its own
-                 (hidden) label, so the visible words above it are for the eye only: said once, not twice. -->
-            <div class="look-option" data-pin-colour-choice>
-              <span class="look-label" aria-hidden="true">Pin colour</span>
-              <ColorPicker label="Pin colour" hideLabel allowNone={false} selectedColor={pinColour} onSelect={(c) => (pinColour = c ?? PIN_DEFAULT_COLOUR)} />
-            </div>
-          {/if}
           <!-- Task 139: where the pin goes along the top, and (at the left or right) whether the note droops from it. -->
           <fieldset class="form-group look-option" data-pin-at-choice>
             <legend id="entry-pin-at-legend">Pin position</legend>
             <div class="shape-picker" role="radiogroup" aria-labelledby="entry-pin-at-legend">
-              {#each NOTE_PIN_ATS as at (at)}
+              {#each PIN_AT_ORDER as at (at)}
                 <label class="shape-choice" class:chosen={notePinAt === at}>
                   <input type="radio" name="note-pin-at" value={at} bind:group={notePinAt} />
                   <NoteLookPreview shape="pinned" color={editedEntry.color} {textColor} pin={notePin} pinColor={pinColour} {pinMetal} pinAt={at} />
@@ -1123,6 +1105,26 @@
                 {/each}
               </div>
             </fieldset>
+          {/if}
+          {#if notePin === 'tack'}
+            <fieldset class="form-group look-option" data-pin-metal>
+              <legend id="entry-pin-metal-legend">Pin colour</legend>
+              <div class="choice-row" role="radiogroup" aria-labelledby="entry-pin-metal-legend">
+                {#each PIN_METALS as m (m)}
+                  <label class="choice">
+                    <input type="radio" name="note-pin-metal" value={m} bind:group={pinMetal} />
+                    {PIN_METAL_LABELS[m]}
+                  </label>
+                {/each}
+              </div>
+            </fieldset>
+          {:else}
+            <!-- THE colour picker tiles and folders use (rulebook 26). Its group is named "Pin colour" by its own
+                 (hidden) label, so the visible words above it are for the eye only: said once, not twice. -->
+            <div class="look-option" data-pin-colour-choice>
+              <span class="look-label" aria-hidden="true">Pin colour</span>
+              <ColorPicker label="Pin colour" hideLabel allowNone={false} selectedColor={pinColour} onSelect={(c) => (pinColour = c ?? PIN_DEFAULT_COLOUR)} />
+            </div>
           {/if}
         {:else if noteShape === 'speech' || noteShape === 'thought'}
           <!-- Task 139: which side a Speech bubble's tail, or a Thought bubble's bubbles, sit on. -->

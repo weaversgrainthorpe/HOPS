@@ -43,7 +43,7 @@ describe('Task 139: where the tail, bubbles, pin and fold go', () => {
       }
     }
   });
-  it('the choices, the default first and picked for a note with none', async () => {
+  it('the choices in the order they sit on the note, the default picked for a note with none', async () => {
     open({ ...note, shape: 'speech' });
     await tick();
     expect(labelsOf('Tail')).toEqual(['Left', 'Centre', 'Right']);
@@ -51,11 +51,18 @@ describe('Task 139: where the tail, bubbles, pin and fold go', () => {
     await fireEvent.click(screen.getByRole('radio', { name: 'Thought bubble' }));
     expect(labelsOf('Bubbles')).toEqual(['Left', 'Centre', 'Right']);
     await fireEvent.click(screen.getByRole('radio', { name: 'Pinned note' }));
-    expect(labelsOf('Pin position')).toEqual(['Centre', 'Left', 'Right']);
+    expect(labelsOf('Pin position')).toEqual(['Left', 'Centre', 'Right']);
     expect(checked('Pin position')).toBe('Centre');
     await fireEvent.click(screen.getByRole('radio', { name: 'Sticky note' }));
     expect(labelsOf('Fold')).toEqual(['Right', 'Left']);
     expect(checked('Fold')).toBe('Right');
+  });
+  it('Pin position and Droop come right under the Pin, above Pin colour (owner 2026-11-23)', async () => {
+    open({ ...note, shape: 'pinned', notePinAt: 'left' });
+    await tick();
+    const order = [...document.querySelectorAll('[data-pin-choice], [data-pin-at-choice], [data-droop-choice], [data-pin-colour-choice], [data-pin-metal]')]
+      .map((el) => [...el.attributes].map((a) => a.name).find((n) => n.startsWith('data-p') || n.startsWith('data-d')));
+    expect(order).toEqual(['data-pin-choice', 'data-pin-at-choice', 'data-droop-choice', 'data-pin-colour-choice']);
   });
   it('Droop shows only when the pin is at the Left or Right', async () => {
     open({ ...note, shape: 'pinned' });
