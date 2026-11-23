@@ -159,19 +159,22 @@ test.describe('Sites from a file', () => {
 			await expect(rows).toHaveCount(2);
 			const again = rows.filter({ has: page.locator('.file-address', { hasText: exact(wiki) }) });
 			const mark = again.getByTestId('already-tile');
-			await expect(mark.locator('summary')).toHaveText('Already a tile (1)');
+			await expect(mark).toHaveText('Already a tile (1)');
 			// Closed at first.
-			await expect(mark.getByRole('button', { name: 'Locate' })).toBeHidden();
+			await expect(mark).toHaveAttribute('aria-expanded', 'false');
+			await expect(again.getByTestId('already-places')).toHaveCount(0);
 			await expect(again.locator('input[type="checkbox"]')).not.toBeChecked();
 			// Tick all leaves it out.
 			await page.locator('[data-tick-all] input').check();
 			await expect(again.locator('input[type="checkbox"]')).not.toBeChecked();
 			await expect(page.getByRole('button', { name: 'Add 1 to dashboard' })).toBeVisible();
-			// Opened: the tile, where it is and why; Locate goes to it in this tab and marks it.
-			await mark.locator('summary').click();
+			// Opened (on the full-width line under the row): the tile, where it is and how it matched; Locate
+			// goes to it in this tab and marks it.
+			await mark.click();
+			const placesList = again.getByTestId('already-places');
 			// Dashboard › Home tab › its category's folder › the tile.
-			await expect(mark.locator('li .where')).toHaveText([new RegExp(`^${DASH} › Home › (?:.+ › )?Fixture Wiki \\(by address\\)$`)]);
-			await mark.getByRole('button', { name: 'Locate' }).click();
+			await expect(placesList.locator('li .where')).toHaveText([new RegExp(`^${DASH} › Home › (?:.+ › )?Fixture Wiki – same address$`)]);
+			await placesList.getByRole('button', { name: 'Locate' }).click();
 			await expect(page).toHaveURL(dashUrl);
 			const tile = page.locator(`.tab-canvas [data-node-id="${wikiTile.id}"]`);
 			await expect(tile).toBeVisible();

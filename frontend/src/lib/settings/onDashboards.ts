@@ -137,15 +137,15 @@ export function rowPlaces(r: Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerpr
 }
 
 const BY_TEXT: Record<MatchBy, string> = {
-	address: 'by address',
-	name: 'by its link by name',
-	proxy: 'by the address its proxy forwards to',
+	address: 'same address',
+	name: 'same name link',
+	proxy: 'the address your proxy sends it to',
 	path: ''
 };
 
-/** Why a tile matched: "by address", "by the tile's away link", "at /admin" (another path of the row). */
+/** How a tile matched, in plain words: "same address", "its away link", "another page of the site (/admin)". */
 export function matchText(p: TilePlace): string {
-	const notes = [p.away ? "by the tile's away link" : BY_TEXT[p.by ?? 'address'], p.path ? `at ${p.path}` : ''].filter(Boolean);
+	const notes = [p.away ? 'its away link' : BY_TEXT[p.by ?? 'address'], p.path ? `another page of the site (${p.path})` : ''].filter(Boolean);
 	return notes.join(', ');
 }
 
@@ -160,7 +160,7 @@ export function alreadyMark(places: TilePlace[]): string {
 
 /**
  * Each tile a row is already on, for the shared places list (PlacesList, as Settings › HOPS helpers'
- * SSH script tiles list them): its path, Dashboard › Tab › Folder… › Tile, why it matched in brackets,
+ * SSH script tiles list them): its path, Dashboard › Tab › Folder… › Tile, then how it matched after a dash,
  * and the shared Locate (showOnDashboard) to the tile.
  */
 export function alreadyPlaces(places: TilePlace[]): Place[] {
@@ -168,7 +168,7 @@ export function alreadyPlaces(places: TilePlace[]): Place[] {
 		const path = [named(p.dashboard, '(unnamed dashboard)'), named(p.tabName, '(unnamed tab)'), ...p.folders.map((f) => named(f.name, 'Untitled folder')), named(p.tile, '(unnamed tile)')];
 		return {
 			key: `${p.dashboardId}:${p.tileId}`,
-			label: `${path.join(' › ')} (${matchText(p)})`,
+			label: `${path.join(' › ')} – ${matchText(p)}`,
 			locate: {
 				kind: 'tile', id: p.tileId, dashboardId: p.dashboardId, dashboardPath: p.dashboardPath, dashboardName: p.dashboard,
 				tabId: p.tabId, folderIds: p.folders.map((f) => f.id)

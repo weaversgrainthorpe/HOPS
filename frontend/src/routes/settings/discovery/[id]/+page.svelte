@@ -185,6 +185,8 @@
   // The rows Tick all and Tick all likely matches act on: shown, not added yet, not already a tile.
   const tickable = $derived(visibleResults.filter((r) => r.curateState !== 'promoted' && !isAlready(r)));
   const alreadyCount = $derived(results.filter((r) => isAlready(r)).length);
+  // Which rows' "Already a tile" lists are open (closed at first).
+  let alreadyOpen = $state<Record<string, boolean>>({});
   // A row that turns out to be on a dashboard loses a default tick; a tick given by hand stays. Rows
   // read before the dashboards wait unticked (waitingTick) and get their default tick only once the
   // dashboards are known and they aren't on one, so no row is shown ticked and then unticked.
@@ -279,6 +281,7 @@
     diffError = '';
     diffLoadedFor = '';
     selected = {};
+    alreadyOpen = {};
     autoTicked = new Set();
     waitingTick = new Set();
     nameDrafts = {};
@@ -961,14 +964,13 @@
                 {#if behindNote(r)}<div class="muted small" data-testid="behind-note">{behindNote(r)}</div>{/if}
                 {#if nameNoSiteNote(r)}<div class="muted small" data-testid="name-no-site-note">{nameNoSiteNote(r)}</div>{/if}
                 {#if placesOf[r.id]}
-                  <!-- Already on your dashboards (Task 146): the mark, opening to each tile that uses this
-                       address with the shared Locate (PlacesList, as the delete question and HOPS helpers
-                       list places). Closed at first. -->
-                  {@const where = placesOf[r.id]}
-                  <details class="already" data-testid="already-tile">
-                    <summary><span class="badge badge--neutral">{alreadyMark(where)}</span></summary>
-                    <PlacesList label={`Tiles that already use ${rowName}`} places={alreadyPlaces(where)} />
-                  </details>
+                  <!-- Already on your dashboards (Task 146): the mark, under the row's other notes. It opens
+                       the list of tiles on the full-width line under the row (too cramped in this cell at
+                       720 px). Closed at first. -->
+                  <button type="button" class="already-mark" data-testid="already-tile" aria-expanded={!!alreadyOpen[r.id]}
+                    aria-controls={alreadyOpen[r.id] ? `already-${r.id}` : undefined} onclick={() => (alreadyOpen[r.id] = !alreadyOpen[r.id])}
+                    ><Icon icon={alreadyOpen[r.id] ? 'mdi:chevron-down' : 'mdi:chevron-right'} width="16" /><span
+                      class="badge badge--neutral">{alreadyMark(placesOf[r.id])}</span></button>
                 {/if}
               </td>
               <td class="mono">{r.port}</td>
@@ -1094,6 +1096,13 @@
             {#if !isPromoted}
             <tr class="actions-line">
               <td colspan={diff?.comparable ? 9 : 8}>
+                {#if placesOf[r.id] && alreadyOpen[r.id]}
+                  <!-- Each tile that uses this address, with the shared Locate (PlacesList, as the delete
+                       question and HOPS helpers list places). -->
+                  <div class="already-places" id={`already-${r.id}`} data-testid="already-places">
+                    <PlacesList label={`Tiles that already use ${rowName}`} places={alreadyPlaces(placesOf[r.id])} />
+                  </div>
+                {/if}
                 <!-- Create detector, then Edit…; left-aligned, wrapping. (Open and Copy sit inside the Tile address box.)
                      Names say which result each button belongs to. -->
                 <div class="row-actions" role="group" aria-label={`Actions for ${rowName}`}>
@@ -1465,10 +1474,14 @@
     order: 10;
     margin: 0;
   }
-  /* A row's "Already a tile (n)": FileCheckGroups' folded look; its places list under it. */
-  .already { margin-top: 0.25rem; }
-  .already summary { cursor: pointer; color: var(--accent-text); font-size: var(--font-small); }
-  .already :global(.places) { font-size: var(--font-small); margin-top: 0.25rem; }
+  /* A row's "Already a tile (n)": opens its list of tiles on the line under the row. */
+  .already-mark {
+    display: inline-flex; align-items: center; gap: 0.2rem; margin-top: 0.25rem; padding: 0;
+    background: none; border: 0; cursor: pointer; color: var(--accent-text); font: inherit;
+  }
+  .already-places { margin: 0 0 0.5rem; font-size: var(--font-small); }
+  /* Locate right after its place, never at the far end of a table wider than the window (720 px). */
+  .already-places :global(li) { justify-content: flex-start; }
   .path-choice { margin-top: 0.25rem; }
   .path-select { max-width: 100%; }
   .curate-toolbar {

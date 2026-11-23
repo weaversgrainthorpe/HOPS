@@ -2864,9 +2864,9 @@ category before adding it.
   after `?` doesn't count) stays in its place in the list, with this mark
   under its address. The number is how many tiles use it. Click the mark to
   open the list of those tiles: each shows its dashboard, tab and folders,
-  why it matched (*by address*, *by its link by name*, *by the address its
-  proxy forwards to*, *by the tile's away link*, or *at /admin* for another
-  of the row's paths), and **Locate**, which opens that dashboard and
+  how it matched (*same address*, *same name link*, *the address your
+  proxy sends it to*, *its away link*, or *another page of the site
+  (/admin)*), and **Locate**, which opens that dashboard and
   highlights the tile, as Locate does in Dead links and Duplicates. These
   rows aren't ticked, and **Tick all** and **Tick all likely matches** leave
   them out; tick one by hand only if you want a second tile. A line above

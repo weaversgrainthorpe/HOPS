@@ -327,7 +327,7 @@ describe('rows the scan replaces', () => {
       });
     const { container } = render(Page);
     await waitFor(() => expect(container.querySelectorAll('tbody.result tr.fields').length).toBe(2));
-    await fireEvent.click(container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')[0]); // tick Grafana (by address)
+    await fireEvent.click(container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')[0]); // tick Grafana – same address
     await waitFor(() => expect(screen.getByTestId('list-notice').textContent).toContain(
       '1 of the ticked results was replaced while the scan finished (the same service was found by its name on your domain). The list has been refreshed and their ticks and changes moved to the new rows'), { timeout: 4000 });
     const rows = Array.from(container.querySelectorAll('tbody.result tr.fields'));
@@ -585,7 +585,8 @@ describe('a check of the addresses in your file', () => {
     const { container } = render(Page);
     const mark = await screen.findByTestId('already-tile');
     expect(mark.closest('tbody')?.getAttribute('data-result-id')).toBe('f2');
-    expect([...mark.querySelectorAll('li .where')].map((li) => li.textContent)).toEqual(['Media › Main › Sonarr (by the address its proxy forwards to)']);
+    await fireEvent.click(mark);
+    expect([...(await screen.findByTestId('already-places')).querySelectorAll('li .where')].map((li) => li.textContent)).toEqual(['Media › Main › Sonarr – the address your proxy sends it to']);
     // Unticked, in the list like any other row.
     expect(container.querySelector<HTMLInputElement>('tbody[data-result-id="f2"] input[type="checkbox"]')!.checked).toBe(false);
     expect((await screen.findByTestId('name-no-site-note')).textContent).toBe('its name radarr.example.com gave no site, so this address is used');
@@ -636,7 +637,8 @@ describe('already on your dashboards', () => {
     m.getScanDiff.mockResolvedValue({ scanId: 's1', comparable: false, ignored: [], states: {}, previous: {}, counts: { new: 0, changed: 0, unchanged: 0, gone: 0 }, gone: [] });
     vi.mocked(showOnDashboard).mockReset();
   });
-  const markOf = (container: HTMLElement, id: string) => container.querySelector<HTMLDetailsElement>(`tbody[data-result-id="${id}"] [data-testid="already-tile"]`);
+  const markOf = (container: HTMLElement, id: string) => container.querySelector<HTMLButtonElement>(`tbody[data-result-id="${id}"] [data-testid="already-tile"]`);
+  const placesOfRow = (container: HTMLElement, id: string) => container.querySelector<HTMLElement>(`tbody[data-result-id="${id}"] [data-testid="already-places"]`);
 
   it('in the main list, in their place, unticked even when likely; each marked with how many; a link by name counts too', async () => {
     const { container } = render(Page);
@@ -645,7 +647,7 @@ describe('already on your dashboards', () => {
     const main = container.querySelector('table[aria-label="Results"]')!;
     expect([...main.querySelectorAll('tbody.result')].map((b) => b.getAttribute('data-result-id'))).toEqual(['a1', 'a2', 'a3', 'a4']);
     expect(container.querySelectorAll('table.results')).toHaveLength(1);
-    const marks = ['a1', 'a2', 'a3', 'a4'].map((id) => markOf(container, id)?.querySelector('summary')?.textContent?.trim() ?? null);
+    const marks = ['a1', 'a2', 'a3', 'a4'].map((id) => markOf(container, id)?.textContent?.trim() ?? null);
     expect(marks).toEqual(['Already a tile (2)', null, 'Already a tile (1)', 'Already a tile (1)']);
     // High confidence ticks a new row by default, never one already on a dashboard.
     const box = (id: string) => container.querySelector<HTMLInputElement>(`tbody[data-result-id="${id}"] input[type="checkbox"]`)!;
@@ -661,15 +663,21 @@ describe('already on your dashboards', () => {
     const { container } = render(Page);
     await waitFor(() => expect(markOf(container, 'a1')).not.toBeNull());
     const mark = markOf(container, 'a1')!;
-    expect(mark.open).toBe(false);
-    await fireEvent.click(mark.querySelector('summary')!);
-    expect(mark.open).toBe(true);
-    const list = within(mark).getByRole('list', { name: 'Tiles that already use Jellyfin' });
+    expect(mark.getAttribute('aria-expanded')).toBe('false');
+    expect(placesOfRow(container, 'a1')).toBeNull();
+    await fireEvent.click(mark);
+    expect(mark.getAttribute('aria-expanded')).toBe('true');
+    // On the full-width line under the row (Task 146 follow-up: too cramped in the Address cell at 720 px).
+    expect(placesOfRow(container, 'a1')!.closest('tr')?.classList.contains('actions-line')).toBe(true);
+    expect(mark.getAttribute('aria-controls')).toBe(placesOfRow(container, 'a1')!.id);
+    const list = within(placesOfRow(container, 'a1')!).getByRole('list', { name: 'Tiles that already use Jellyfin' });
     expect([...list.querySelectorAll('li .where')].map((li) => li.textContent)).toEqual([
-      'Media › Main › Jellyfin (by address)', 'Home › Main › Jellyfin again (by address)'
+      'Media › Main › Jellyfin – same address', 'Home › Main › Jellyfin again – same address'
     ]);
-    expect([...markOf(container, 'a3')!.querySelectorAll('li .where')].map((li) => li.textContent)).toEqual(['Media › Main › Films (by its link by name)']);
-    expect([...markOf(container, 'a4')!.querySelectorAll('li .where')].map((li) => li.textContent)).toEqual(['Media › Main › Radarr (by address)']);
+    await fireEvent.click(markOf(container, 'a3')!);
+    await fireEvent.click(markOf(container, 'a4')!);
+    expect([...placesOfRow(container, 'a3')!.querySelectorAll('li .where')].map((li) => li.textContent)).toEqual(['Media › Main › Films – same name link']);
+    expect([...placesOfRow(container, 'a4')!.querySelectorAll('li .where')].map((li) => li.textContent)).toEqual(['Media › Main › Radarr – same address']);
     const locates = within(list).getAllByRole('button', { name: /Locate/ });
     expect(locates).toHaveLength(2);
     await fireEvent.click(locates[1]);
@@ -849,10 +857,13 @@ describe('a file check: where every address went (Task 142)', () => {
     // above says the count, so no second line under the toolbar.
     const mark = await screen.findByTestId('already-tile');
     expect(mark.closest('tbody')?.getAttribute('data-result-id')).toBe('r2');
-    expect(mark.querySelector('summary')?.textContent?.trim()).toBe('Already a tile (1)');
-    expect((mark as HTMLDetailsElement).open).toBe(false);
-    expect([...mark.querySelectorAll('li .where')].map((li) => li.textContent)).toEqual(['Media › Main › Jellyfin (by address)']);
-    await fireEvent.click(within(mark).getByRole('button', { name: /Locate/ }));
+    expect(mark.textContent?.trim()).toBe('Already a tile (1)');
+    expect(mark.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTestId('already-places')).toBeNull();
+    await fireEvent.click(mark);
+    const where = await screen.findByTestId('already-places');
+    expect([...where.querySelectorAll('li .where')].map((li) => li.textContent)).toEqual(['Media › Main › Jellyfin – same address']);
+    await fireEvent.click(within(where).getByRole('button', { name: /Locate/ }));
     expect(showOnDashboard).toHaveBeenCalledWith({ kind: 'tile', id: 'x', dashboardId: 'd1', dashboardPath: '/m', dashboardName: 'Media', tabId: 't', folderIds: [] });
     expect(document.querySelector<HTMLInputElement>('tbody[data-result-id="r2"] input[type="checkbox"]')!.checked).toBe(false);
     expect(screen.queryByTestId('already-count')).toBeNull();
