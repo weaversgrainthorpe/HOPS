@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
   import { getIconColor } from '$lib/utils/iconColors';
+  import { failedFontAwesome } from '$lib/icons/fontAwesome';
 
   interface Props {
     icon: string;
@@ -9,7 +10,10 @@
     color?: string;
   }
 
-  let { icon, width = 24, height = width, color }: Props = $props();
+  let { icon: wanted, width = 24, height = width, color }: Props = $props();
+
+  // A built-in Font Awesome icon HOPS couldn't send shows the generic icon, never a blank space.
+  const icon = $derived($failedFontAwesome.has(wanted) ? 'mdi:application' : wanted);
 
   // Get brand color if available, otherwise use provided color
   const brandColor = $derived(getIconColor(icon));

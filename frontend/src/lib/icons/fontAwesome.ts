@@ -7,6 +7,19 @@
  * fetched from Iconify).
  */
 import { setCustomIconsLoader } from '@iconify/svelte';
+import { writable } from 'svelte/store';
+
+/**
+ * The Font Awesome icons HOPS couldn't send (the request failed, or HOPS has no such icon). A tile
+ * shows the generic icon for each, as a picture that fails to load shows the generic one, never a
+ * blank space (ColoredIcon).
+ */
+export const failedFontAwesome = writable<ReadonlySet<string>>(new Set());
+
+function markFailed(prefix: string, names: string[]) {
+	if (!names.length) return;
+	failedFontAwesome.update((s) => new Set([...s, ...names.map((n) => `${prefix}:${n}`)]));
+}
 
 export const FA_PREFIXES = ['fa6-solid', 'fa6-regular', 'fa6-brands'] as const;
 
@@ -50,6 +63,21 @@ export async function loadFontAwesome(names: string[], prefix: string, fetcher: 
 	return merged;
 }
 
+/**
+ * The icon component's loader: the icons HOPS sends, and every one it couldn't (a failed request,
+ * or a name HOPS doesn't have) marked in failedFontAwesome.
+ */
+export async function fontAwesomeLoader(names: string[], prefix: string, fetcher?: Fetcher) {
+	try {
+		const set = await loadFontAwesome(names, prefix, fetcher);
+		markFailed(prefix, names.filter((n) => !(n in set.icons) && !(n in set.aliases)));
+		return set;
+	} catch {
+		markFailed(prefix, names);
+		return null;
+	}
+}
+
 let registered = false;
 
 /** Makes the icon component load these sets from HOPS (once). */
@@ -58,6 +86,6 @@ export function registerFontAwesome(): void {
 	registered = true;
 	for (const prefix of FA_PREFIXES) {
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		setCustomIconsLoader((names, p) => loadFontAwesome(names, p) as any, prefix);
+		setCustomIconsLoader((names, p) => fontAwesomeLoader(names, p) as any, prefix);
 	}
 }
