@@ -323,6 +323,9 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, er
 		}
 		return nil, nil, &FormatError{ProblemEmpty, fmt.Sprintf("HOPS read this Heimdall %s, but it is empty: it has no apps in it, so there is nothing to import.", what)}
 	}
+	if err := budget.notes(notes); err != nil {
+		return nil, nil, err
+	}
 	out, err := json.Marshal(map[string]interface{}{"dashboards": []models.Dashboard{dashboard}})
 	return out, notes, err
 }

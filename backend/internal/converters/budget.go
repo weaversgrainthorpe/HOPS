@@ -33,7 +33,8 @@ const (
 	MaxImportShortRunes = 100
 )
 
-// MaxImportOutputBytes is the most one import may make, counted as JSON-ish bytes while it is built:
+// MaxImportOutputBytes is the most one import may make, counted as the JSON bytes it is written as
+// (jsonLen) while it is built, its notes included:
 // 10 MB, far above a large real dashboard (5,000 tiles of a few hundred bytes each is about 2 MB).
 const MaxImportOutputBytes = 10 << 20
 
@@ -126,11 +127,26 @@ type importBudget struct{ n int }
 // perItem is a tile's or folder's fixed cost in JSON (its keys, id, status check and so on).
 const perItem = 256
 
+// charge adds one tile's or folder's texts, counted as the JSON they are written as (jsonLen).
 func (b *importBudget) charge(parts ...string) error {
 	n := perItem
 	for _, p := range parts {
-		n += len(p)
+		n += jsonLen(p)
 	}
+	return b.add(n)
+}
+
+// notes charges the result's notes (they go back in the preview and the result too), before they
+// are returned.
+func (b *importBudget) notes(lines []string) error {
+	n := 0
+	for _, l := range lines {
+		n += jsonLen(l) + 3 // its quotes and comma
+	}
+	return b.add(n)
+}
+
+func (b *importBudget) add(n int) error {
 	b.n += n
 	if b.n > MaxImportOutputBytes {
 		return fmt.Errorf("%w: it would make a dashboard of more than %d MB", ErrImportTooLarge, MaxImportOutputBytes>>20)
@@ -162,4 +178,38 @@ func (b *importBudget) group(g *models.Group) error {
 		}
 	}
 	return nil
+}
+
+// jsonLen is how many bytes encoding/json writes for s inside its quotes, with its default HTML
+// escaping (review I7): '<', '>' and '&', control characters, U+2028 and U+2029 are 6 bytes each
+// ("\u003c"); '"', '\\' and \b \f \n \r \t are 2; each byte of invalid UTF-8 is a 3-byte U+FFFD.
+// Counting the raw bytes let a file of all '<' make six times the budget.
+func jsonLen(s string) int {
+	n := 0
+	for i := 0; i < len(s); {
+		c := s[i]
+		if c < utf8.RuneSelf {
+			switch {
+			case c == '"' || c == '\\' || c == '\b' || c == '\f' || c == '\n' || c == '\r' || c == '\t':
+				n += 2
+			case c < 0x20 || c == '<' || c == '>' || c == '&':
+				n += 6
+			default:
+				n++
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case r == utf8.RuneError && size == 1: // written as U+FFFD
+			n += 3
+		case r == '\u2028', r == '\u2029':
+			n += 6
+		default:
+			n += size
+		}
+		i += size
+	}
+	return n
 }

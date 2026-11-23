@@ -348,6 +348,9 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	if err := placementsProblem(tileCount(dashboard), folderCount(dashboard)); err != nil {
 		return nil, nil, err
 	}
+	if err := budget.notes(notes); err != nil {
+		return nil, nil, err
+	}
 	out, err := json.Marshal(map[string]interface{}{"dashboards": []models.Dashboard{dashboard}})
 	return out, notes, err
 }
@@ -473,11 +476,11 @@ func homerMessage(homer HomerConfig, raw map[string]any) (*models.Group, []strin
 			switch k {
 			case "title", "content", "url":
 			default:
-				look = append(look, fmt.Sprintf("%q", k))
+				look = append(look, keyName(k))
 			}
 		}
 		if len(look) > 0 {
-			notes = append(notes, fmt.Sprintf("Not brought in: Homer's message settings %s (a HOPS note has its own look).", strings.Join(look, ", ")))
+			notes = append(notes, fmt.Sprintf("Not brought in: Homer's message settings %s (a HOPS note has its own look).", keyList(look, ", ")))
 		}
 	}
 	if heading == "" && body == "" {
@@ -531,7 +534,7 @@ func dashyAppNames(v any) []string {
 		if w, ok := dashyAppSettings[k]; ok {
 			known = append(known, w)
 		} else {
-			unknown = append(unknown, fmt.Sprintf("%q", k))
+			unknown = append(unknown, keyName(k))
 		}
 	}
 	return append(known, unknown...)
@@ -754,6 +757,9 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 		return nil, nil, &FormatError{ProblemEmpty, "HOPS read this Dashy file, but it is empty: it has no sections with items in them (a section with only widgets has nothing HOPS can show) and no header links, so there is nothing to import."}
 	}
 	if err := placementsProblem(tileCount(dashboard), folderCount(dashboard)); err != nil {
+		return nil, nil, err
+	}
+	if err := budget.notes(notes); err != nil {
 		return nil, nil, err
 	}
 	out, err := json.Marshal(map[string]interface{}{"dashboards": []models.Dashboard{dashboard}})

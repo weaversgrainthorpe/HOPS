@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/models"
+
+	"gopkg.in/yaml.v3"
 )
 
 // The real Heimdall files (testdata/heimdall, from throwaway local Heimdalls 2.8.4 and 2.4.15; every
@@ -491,11 +493,12 @@ func TestYAMLAliasBombRefused(t *testing.T) {
 			}
 		})
 	}
-	// A smaller repeat (under the expanded-size cap) imports, each copy cut to a description.
+	// A smaller repeat (adding under MaxImportAliasExtraBytes to the file) imports, each copy cut to
+	// a description.
 	var small strings.Builder
 	small.WriteString("title: t\nservices:\n  - name: G\n    items:\n")
-	fmt.Fprintf(&small, "      - name: A0\n        url: https://a.example\n        subtitle: &s \"%s\"\n", strings.Repeat("y", 1<<20))
-	for i := 1; i < 40; i++ {
+	fmt.Fprintf(&small, "      - name: A0\n        url: https://a.example\n        subtitle: &s \"%s\"\n", strings.Repeat("y", 512<<10))
+	for i := 1; i < 12; i++ {
 		fmt.Fprintf(&small, "      - name: A%d\n        url: https://a.example\n        subtitle: *s\n", i)
 	}
 	growthCheck(t, 100<<20, func() {
@@ -561,4 +564,126 @@ func TestOutputBudgetRefusesAsItBuilds(t *testing.T) {
 		t.Errorf("not cut: %d %d %d", len([]rune(e.Name)), len(e.URL), len([]rune(e.Description)))
 	}
 	notesContain(t, notes, "Cut to HOPS's limits", "(name)", "(address)", "(description)")
+}
+
+// jsonLen counts what encoding/json writes for a string (review I7), escapes included.
+func TestJSONLenMatchesTheEncoder(t *testing.T) {
+	for _, s := range []string{"", "plain", "<>&", `"\`, "\b\f\n\r\t", "\x00\x1f\x7f", "é ☃ 😀", "  ",
+		"bad \xff\xfe utf-8", "\xe2\x80", strings.Repeat("<a href=\"x\">&amp;</a>\n", 50)} {
+		b, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := jsonLen(s) + 2; got != len(b) {
+			t.Errorf("jsonLen(%q) = %d, encoder wrote %d", s, got-2, len(b))
+		}
+	}
+}
+
+// Review I7: every field all '<' (within its cap, within the placements cap, 9 MB of file) is
+// written as "<", 6 bytes each. The budget counts the escaped size, so the import is refused
+// rather than making 54 MB; whatever does import is within MaxImportOutputBytes as written.
+func TestOutputBudgetCountsJSONEscapes(t *testing.T) {
+	lt := func(n int) string { return strings.Repeat("<", n) }
+	var h strings.Builder
+	h.WriteString("title: t\nservices:\n  - name: G\n    items:\n")
+	for i := 0; i < 2250; i++ {
+		fmt.Fprintf(&h, "      - name: '%s%d'\n        url: 'https://a.example/%s'\n        subtitle: '%s'\n", lt(190), i, lt(1900), lt(1990))
+	}
+	data := []byte(h.String())
+	if len(data) > 10<<20 {
+		t.Fatalf("the file is %d bytes; it should be under the budget as raw bytes", len(data))
+	}
+	growthCheck(t, 80<<20, func() {
+		out, _, err := ConvertFromHomer(data)
+		if len(out) > MaxImportOutputBytes {
+			t.Errorf("made %d MB of JSON (budget %d MB)", len(out)>>20, MaxImportOutputBytes>>20)
+		}
+		if !errors.Is(err, ErrImportTooLarge) {
+			t.Errorf("want refused by the output budget, got %v", err)
+		}
+	})
+}
+
+// Review M7: a field name HOPS doesn't know is the file's own text and can be any length in JSON.
+// 300 apps, each with its own 100 KB field name: each name is cut short, at most 20 are named
+// ("and 280 more"), and the notes stay small.
+func TestUnknownFieldNamesCutAndCapped(t *testing.T) {
+	var b bytes.Buffer
+	b.WriteString("[")
+	for i := 0; i < 300; i++ {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		fmt.Fprintf(&b, `{"title":"App %d","url":"https://a.example","pinned":1,"appid":"null","%d%s":1}`, i, 1000+i, strings.Repeat("k", 100<<10))
+	}
+	b.WriteString("]")
+	data := b.Bytes()
+	growthCheck(t, 60<<20, func() {
+		_, notes, err := ConvertFromHeimdall(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		total := 0
+		for _, n := range notes {
+			total += len(n)
+		}
+		if total > 16<<10 {
+			t.Errorf("notes come to %d bytes", total)
+		}
+		notesContain(t, notes, "settings HOPS doesn't know", `"1000kkkkkkkkkkkkkkkkkkkk…" (App 0)`, "and 280 more")
+	})
+	if got := keyName(strings.Repeat("x", 1<<20)); len(got) > 40 {
+		t.Errorf("keyName is %d bytes", len(got))
+	}
+	if got := keyList([]string{"a", "b", "c"}, ", "); got != "a, b, c" {
+		t.Errorf("keyList: %q", got)
+	}
+	many := make([]string, 25)
+	for i := range many {
+		many[i] = keyName(fmt.Sprint(i))
+	}
+	if got := keyList(many, ", "); !strings.HasSuffix(got, `"19", and 5 more`) {
+		t.Errorf("keyList of 25: %q", got)
+	}
+	// The notes are charged to the budget too.
+	bud := &importBudget{n: MaxImportOutputBytes - 10}
+	if err := bud.notes([]string{"<<"}); !errors.Is(err, ErrImportTooLarge) {
+		t.Errorf("notes past the budget: %v", err)
+	}
+}
+
+// Review M8: a YAML file's aliases may add at most MaxImportAliasExtraBytes to its own size, for every
+// import that reads YAML (HOPS's own v3 export too, which isn't a converter). A 3.8 MB v3 export with
+// 12 tiles whose description aliases a 3.75 MB string (45 MB expanded) is refused before it is
+// decoded, in bounded memory; a large file without aliases still passes.
+func TestYAMLAliasExpansionTiedToFileSize(t *testing.T) {
+	var y strings.Builder
+	y.WriteString("format: hops-export\nschemaVersion: 3\nexportType: single-dashboard\nconfig:\n  dashboards:\n    - id: d\n      name: D\n      path: /d\n      tabs:\n        - id: t\n          name: T\n          groups:\n            - id: g\n              name: G\n              entries:\n")
+	fmt.Fprintf(&y, "                - id: e0\n                  name: E0\n                  url: https://a.example\n                  description: &s \"%s\"\n", strings.Repeat("x", 3750<<10))
+	for i := 1; i < 12; i++ {
+		fmt.Fprintf(&y, "                - id: e%d\n                  name: E%d\n                  url: https://a.example\n                  description: *s\n", i, i)
+	}
+	data := []byte(y.String())
+	growthCheck(t, 60<<20, func() {
+		err := CheckImportLimits(data)
+		if !errors.Is(err, ErrImportTooLarge) || !strings.Contains(err.Error(), "aliases") {
+			t.Errorf("want refused from its aliases, got %v", err)
+		}
+		if err == nil { // what the import does next (api decodeEnvelopeConfig)
+			var v any
+			_ = yaml.Unmarshal(data, &v)
+			_, _ = json.Marshal(v)
+		}
+	})
+	// 20 MB of text with no aliases passes.
+	var plain strings.Builder
+	plain.WriteString("items:\n")
+	line := strings.Repeat("p", 2000)
+	for i := 0; i < 10000; i++ {
+		fmt.Fprintf(&plain, "  - %s\n", line)
+	}
+	if err := CheckImportLimits([]byte(plain.String())); err != nil {
+		t.Errorf("a file without aliases: %v", err)
+	}
 }

@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+
+	"gopkg.in/yaml.v3"
 )
 
 // newDash creates a dashboard through the API and returns its id.
@@ -621,5 +623,41 @@ func TestImport_SharedPictureOfASkippedDashboardIsRestored(t *testing.T) {
 	failed := fmt.Sprint(resp["assetsFailed"])
 	if !strings.Contains(failed, "shared.png") || strings.Contains(failed, "only-skipped.png") {
 		t.Errorf("assetsFailed %s: want shared.png tried and only-skipped.png left alone", failed)
+	}
+}
+
+// Review M8: HOPS's own YAML export goes through the same alias limit as the other importers: a
+// 3.8 MB export whose 12 tiles' descriptions alias one 3.75 MB string (45 MB expanded) is refused
+// before it is decoded, saying why, and nothing is imported.
+func TestImport_YAMLExportAliasExpansionRefused(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	before := storedDoc(t, db)
+	var env map[string]any
+	if err := json.Unmarshal(c.export("?scope=dashboards"), &env); err != nil {
+		t.Fatal(err)
+	}
+	d := env["config"].(map[string]any)["dashboards"].([]any)[0].(map[string]any)
+	d["path"], d["name"] = "/aliased", "Aliased"
+	root := d["tabs"].([]any)[0].(map[string]any)["root"].(map[string]any)
+	var tiles []any
+	for i := 0; i < 12; i++ {
+		tiles = append(tiles, map[string]any{"kind": "tile", "id": fmt.Sprintf("aliased%d", i), "name": fmt.Sprintf("T%d", i),
+			"url": "https://a.example", "description": "ALIASREF", "placement": map[string]any{"x": 0, "y": 4 * i, "w": 4, "h": 4}})
+	}
+	root["children"] = tiles
+	y, err := yaml.Marshal(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := strings.Replace(string(y), "ALIASREF", `&s "`+strings.Repeat("x", 3750<<10)+`"`, 1)
+	file = strings.ReplaceAll(file, "ALIASREF", "*s")
+	code, resp := c.importFile([]byte(file))
+	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "aliases") {
+		t.Errorf("aliased YAML export: %d %v", code, resp)
+	}
+	if after := storedDoc(t, db); len(dashList(after)) != len(dashList(before)) {
+		t.Errorf("dashboards %d -> %d", len(dashList(before)), len(dashList(after)))
 	}
 }

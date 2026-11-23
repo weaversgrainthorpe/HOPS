@@ -3,6 +3,7 @@ package converters
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -96,11 +97,40 @@ func (l *leftOut) notes() []string {
 		out = append(out, line)
 	}
 	if len(l.other) > 0 {
+		keys := sortedKeys(l.other)
 		var parts []string
-		for _, key := range sortedKeys(l.other) {
-			parts = append(parts, fmt.Sprintf("%q (%s)", key, noteList(l.other[key])))
+		for _, key := range keys[:min(len(keys), maxKeysListed)] {
+			parts = append(parts, fmt.Sprintf("%s (%s)", keyName(key), noteList(l.other[key])))
 		}
-		out = append(out, fmt.Sprintf("Not brought in: %s settings HOPS doesn't know: %s.", l.noun, strings.Join(parts, "; ")))
+		out = append(out, fmt.Sprintf("Not brought in: %s settings HOPS doesn't know: %s.", l.noun, keyListN(parts, len(keys), "; ")))
+	}
+	return out
+}
+
+// maxKeysListed is the most field names one note lists; past it, "and n more" (review M7).
+const maxKeysListed = 20
+
+// keyName is a field's name for a note, quoted and cut short (24 characters and "…"): a field name
+// is the file's own text and can be any length (review M7).
+func keyName(k string) string {
+	c, cut := capRunes(k, 64)
+	s := snippet(c)
+	if cut && !strings.HasSuffix(s, "…") {
+		s += "…"
+	}
+	return strconv.Quote(s)
+}
+
+// keyList joins field names for a note: at most maxKeysListed, then "and n more".
+func keyList(names []string, sep string) string {
+	return keyListN(names[:min(len(names), maxKeysListed)], len(names), sep)
+}
+
+// keyListN joins the names shown, out of total, then "and n more" for the rest.
+func keyListN(shown []string, total int, sep string) string {
+	out := strings.Join(shown, sep)
+	if total > len(shown) {
+		out += fmt.Sprintf("%sand %d more", sep, total-len(shown))
 	}
 	return out
 }
@@ -141,11 +171,11 @@ func pageLeftOut(whose string, fields map[string]any, used []string, kinds []pag
 	}
 	for _, key := range sortedKeys(fields) {
 		if !seen[key] && !isUsed[key] && fields[key] != nil {
-			unknown = append(unknown, fmt.Sprintf("%q", key))
+			unknown = append(unknown, keyName(key))
 		}
 	}
 	if len(unknown) > 0 {
-		parts = append(parts, "the settings "+strings.Join(unknown, ", "))
+		parts = append(parts, "the settings "+keyList(unknown, ", "))
 	}
 	if len(parts) == 0 {
 		return nil
