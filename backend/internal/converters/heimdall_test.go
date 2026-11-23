@@ -267,3 +267,70 @@ func TestHeimdallHostileComputedColumnBounded(t *testing.T) {
 		t.Errorf("peak memory grew by %d MB", (after-before)>>20)
 	}
 }
+
+// An app on Heimdall's home dashboard AND in a tag shows in both, as Heimdall shows it (review I6).
+// The database says so (an item_tag row for tag 0 and one for the tag); the export can't (Heimdall
+// leaves tag 0 out of it), so there the app is in its tag folders only.
+func TestHeimdallHomeAndTag(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "app.sqlite")
+	if err := os.WriteFile(path, heimdallFixture(t, "heimdall-2.8.4-app.sqlite"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := openRW(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Jellyfin (id 8) is in Media; put it on Home too.
+	if _, err := db.Exec(`INSERT INTO item_tag (item_id, tag_id) VALUES (8, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, _, _ := convertHeimdall(t, data, ConvertFromHeimdallSQLite)
+	tileNamed(t, folderNamed(t, d, "Home"), "Jellyfin")
+	tileNamed(t, folderNamed(t, d, "Media"), "Jellyfin")
+	// Nextcloud has no home row: tag folders only.
+	for _, e := range folderNamed(t, d, "Home").Entries {
+		if e.Name == "Nextcloud" {
+			t.Error("Nextcloud is not on Heimdall's home dashboard")
+		}
+	}
+	// The export of the same Heimdall: no home row in it, so the tag folder only.
+	e, _, _ := convertHeimdall(t, heimdallFixture(t, "heimdall-2.8.4-export.json"), ConvertFromHeimdall)
+	for _, x := range folderNamed(t, e, "Home").Entries {
+		if x.Name == "Jellyfin" {
+			t.Error("the export can't say Jellyfin is on Home")
+		}
+	}
+}
+
+// Tag folders follow the tags' own order in the database (review M3), not their first app's place.
+func TestHeimdallTagFolderOrder(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "app.sqlite")
+	if err := os.WriteFile(path, heimdallFixture(t, "heimdall-2.4.15-app.sqlite"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := openRW(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Infrastructure (id 2) before Media (id 1) in the tag bar.
+	if _, err := db.Exec(`UPDATE items SET "order" = 1 WHERE id = 1; UPDATE items SET "order" = 0 WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	data, _ := os.ReadFile(path)
+	d, _, _ := convertHeimdall(t, data, ConvertFromHeimdallSQLite)
+	var names []string
+	for _, g := range d.Tabs[0].Groups {
+		names = append(names, g.Name)
+	}
+	if strings.Join(names, ",") != "Home,Infrastructure,Media,Not pinned in Heimdall" {
+		t.Errorf("folders %v", names)
+	}
+}

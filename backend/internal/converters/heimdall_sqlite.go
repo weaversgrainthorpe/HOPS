@@ -176,20 +176,20 @@ var heimdallTempDir = ""
 
 // ConvertFromHeimdallSQLite converts Heimdall's app.sqlite to HOPS format.
 func ConvertFromHeimdallSQLite(data []byte) ([]byte, []string, error) {
-	apps, err := readHeimdallSQLite(data)
+	apps, tagOrder, err := readHeimdallSQLite(data)
 	if err != nil {
 		return nil, nil, err
 	}
-	return buildHeimdall(apps, heimdallSource{})
+	return buildHeimdall(apps, heimdallSource{tagOrder: tagOrder})
 }
 
-func readHeimdallSQLite(data []byte) (apps []heimdallApp, err error) {
+func readHeimdallSQLite(data []byte) (apps []heimdallApp, tagOrder map[string]int, err error) {
 	if !IsSQLite(data) {
-		return nil, ErrNotHeimdallDatabase
+		return nil, nil, ErrNotHeimdallDatabase
 	}
 	f, err := os.CreateTemp(heimdallTempDir, "hops-heimdall-import-*.sqlite") // 0600
 	if err != nil {
-		return nil, fmt.Errorf("couldn't make a private copy of the file to read: %w", err)
+		return nil, nil, fmt.Errorf("couldn't make a private copy of the file to read: %w", err)
 	}
 	path := f.Name()
 	defer func() {
@@ -197,7 +197,7 @@ func readHeimdallSQLite(data []byte) (apps []heimdallApp, err error) {
 			slog.Error("import: couldn't remove the private copy of a Heimdall database", "component", "import", "path", path, "error", rerr)
 			if err == nil {
 				err = fmt.Errorf("couldn't remove the private copy of the file: %w", rerr)
-				apps = nil
+				apps, tagOrder = nil, nil
 			}
 		}
 	}()
@@ -206,15 +206,15 @@ func readHeimdallSQLite(data []byte) (apps []heimdallApp, err error) {
 		werr = cerr
 	}
 	if werr != nil {
-		return nil, fmt.Errorf("couldn't make a private copy of the file to read: %w", werr)
+		return nil, nil, fmt.Errorf("couldn't make a private copy of the file to read: %w", werr)
 	}
 	uri, err := database.SQLiteFileURI(path, "mode=ro&immutable=1&_pragma=query_only(1)&_pragma=trusted_schema(0)&_pragma=cache_size(-2048)&_pragma=mmap_size(0)")
 	if err != nil {
-		return nil, fmt.Errorf("couldn't open the copy: %w", err)
+		return nil, nil, fmt.Errorf("couldn't open the copy: %w", err)
 	}
 	db, err := sql.Open("sqlite", uri)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrDamagedDatabase, err)
+		return nil, nil, fmt.Errorf("%w: %v", ErrDamagedDatabase, err)
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
@@ -223,10 +223,10 @@ func readHeimdallSQLite(data []byte) (apps []heimdallApp, err error) {
 	return queryHeimdall(ctx, db)
 }
 
-func queryHeimdall(ctx context.Context, db *sql.DB) ([]heimdallApp, error) {
+func queryHeimdall(ctx context.Context, db *sql.DB) ([]heimdallApp, map[string]int, error) {
 	damaged := func(err error) error { return fmt.Errorf("%w: %v", ErrDamagedDatabase, err) }
 	if err := checkHeimdallSchema(ctx, db); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	// Every live item: apps (type 0) and tags (type 1; id 0 is the home dashboard, app.dashboard).
@@ -237,7 +237,7 @@ func queryHeimdall(ctx context.Context, db *sql.DB) ([]heimdallApp, error) {
 		CASE WHEN substr(description, 1, 1) = '{' THEN 1 ELSE 0 END
 		FROM items WHERE deleted_at IS NULL ORDER BY "order", id LIMIT ?`, MaxHeimdallRows+1)
 	if err != nil {
-		return nil, damaged(err)
+		return nil, nil, damaged(err)
 	}
 	type item struct {
 		id   int64
@@ -255,7 +255,7 @@ func queryHeimdall(ctx context.Context, db *sql.DB) ([]heimdallApp, error) {
 		)
 		if err := irows.Scan(&id, &title, &colour, &icon, &url, &pinned, &order, &typ, &appID, &appDescription, &enhanced); err != nil {
 			irows.Close()
-			return nil, damaged(err)
+			return nil, nil, damaged(err)
 		}
 		it := &item{id: id.Int64, typ: typ.Int64, app: heimdallApp{
 			title: strings.TrimSpace(title.String), colour: strings.TrimSpace(colour.String), url: strings.TrimSpace(url.String),
@@ -267,23 +267,23 @@ func queryHeimdall(ctx context.Context, db *sql.DB) ([]heimdallApp, error) {
 	}
 	if err := irows.Err(); err != nil {
 		irows.Close()
-		return nil, damaged(err)
+		return nil, nil, damaged(err)
 	}
 	irows.Close()
 	if len(items) > MaxHeimdallRows {
-		return nil, fmt.Errorf("%w: it has more than %d apps and tags", ErrImportTooLarge, MaxHeimdallRows)
+		return nil, nil, fmt.Errorf("%w: it has more than %d apps and tags", ErrImportTooLarge, MaxHeimdallRows)
 	}
 
 	trows, err := db.QueryContext(ctx, `SELECT CAST(item_id AS INTEGER), CAST(tag_id AS INTEGER) FROM item_tag ORDER BY rowid LIMIT ?`, MaxHeimdallRows*4+1)
 	if err != nil {
-		return nil, damaged(err)
+		return nil, nil, damaged(err)
 	}
 	n := 0
 	for trows.Next() {
 		var itemID, tagID sql.NullInt64
 		if err := trows.Scan(&itemID, &tagID); err != nil {
 			trows.Close()
-			return nil, damaged(err)
+			return nil, nil, damaged(err)
 		}
 		n++
 		if it, ok := byID[itemID.Int64]; ok && itemID.Valid && tagID.Valid {
@@ -292,11 +292,11 @@ func queryHeimdall(ctx context.Context, db *sql.DB) ([]heimdallApp, error) {
 	}
 	if err := trows.Err(); err != nil {
 		trows.Close()
-		return nil, damaged(err)
+		return nil, nil, damaged(err)
 	}
 	trows.Close()
 	if n > MaxHeimdallRows*4 {
-		return nil, fmt.Errorf("%w: it has more than %d tag entries", ErrImportTooLarge, MaxHeimdallRows*4)
+		return nil, nil, fmt.Errorf("%w: it has more than %d tag entries", ErrImportTooLarge, MaxHeimdallRows*4)
 	}
 
 	var apps []heimdallApp
@@ -307,11 +307,23 @@ func queryHeimdall(ctx context.Context, db *sql.DB) ([]heimdallApp, error) {
 		a := it.app
 		for _, tid := range it.tags {
 			// Tag 0 is the home dashboard; a tag that was deleted (or never was) is no folder.
-			if t, ok := byID[tid]; ok && tid != 0 && t.typ == 1 && t.app.title != "" {
+			if tid == 0 {
+				a.onHome = true
+				continue
+			}
+			if t, ok := byID[tid]; ok && t.typ == 1 && t.app.title != "" {
 				a.tags = append(a.tags, t.app.title)
 			}
 		}
 		apps = append(apps, a)
 	}
-	return apps, nil
+	tagOrder := map[string]int{}
+	for _, it := range items {
+		if it.typ == 1 && it.id != 0 && it.app.title != "" {
+			if _, seen := tagOrder[it.app.title]; !seen {
+				tagOrder[it.app.title] = it.app.order
+			}
+		}
+	}
+	return apps, tagOrder, nil
 }

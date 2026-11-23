@@ -124,6 +124,7 @@ type heimdallApp struct {
 	plainDescription string
 	enhanced         bool // it has enhanced settings (never read)
 	pinned           bool
+	onHome           bool // on Heimdall's home dashboard as well as its tags (the database says; the export can't)
 	order            int
 	tags             []string
 	icon             string // the icon file (the database, or an export that has one)
@@ -133,6 +134,8 @@ type heimdallApp struct {
 type heimdallSource struct {
 	export bool     // the export (no icons in it), else the database
 	notes  []string // what the reader itself found left out (fields of the export)
+	// tagOrder is each tag's own place in Heimdall's tag bar (the database has it; the export doesn't).
+	tagOrder map[string]int
 }
 
 // buildHeimdall lays the apps out as Heimdall shows them and returns the HOPS dashboard and notes.
@@ -152,6 +155,11 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, er
 				tags = append(tags, t)
 			}
 		}
+		// An app on the home dashboard and in tags shows in each, as Heimdall shows it.
+		if len(tags) > 0 && a.pinned && a.onHome {
+			hasHome = true
+			byFolder["\x00home"] = append(byFolder["\x00home"], i)
+		}
 		switch {
 		case len(tags) > 0:
 			for _, t := range tags {
@@ -167,6 +175,10 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, er
 			hasUnpinned = true
 			byFolder["\x00unpinned"] = append(byFolder["\x00unpinned"], i)
 		}
+	}
+	// Tag folders in the tags' own order when the file has it, else where each tag's first app is.
+	if src.tagOrder != nil {
+		sort.SliceStable(tagOrder, func(i, j int) bool { return src.tagOrder[tagOrder[i]] < src.tagOrder[tagOrder[j]] })
 	}
 	type folder struct{ key, name string }
 	var folders []folder
