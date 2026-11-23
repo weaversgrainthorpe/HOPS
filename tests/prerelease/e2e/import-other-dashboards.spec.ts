@@ -116,7 +116,7 @@ test("Dashy's sample: the dialog shows what it will bring in before importing, a
   const reading = page.getByTestId('import-preview');
   await expect(page.getByTestId('import-kind')).toHaveText('A Dashy file');
   await expect(reading).toContainText('1 dashboard: Dashy');
-  await expect(reading).toContainText('8 tiles');
+  await expect(reading).toContainText('9 tiles, 1 of them a note');
   await expect(reading).toContainText("2 links from the page's header, as tiles in a Links folder");
   await expect(reading).toContainText('icons from Font Awesome, which is built into HOPS');
   await expect(page.getByTestId('import-leave-out')).toContainText("the regular style isn't in Font Awesome Free: Docs, Support");
@@ -133,8 +133,9 @@ test("Dashy's sample: the dialog shows what it will bring in before importing, a
     await expect(links).toContainText('GitHub');
     await expect(links).toContainText('Documentation');
     await expect(page.getByRole('group', { name: 'Getting Started folder' })).toContainText('Showcase');
-    // 6 tiles in Getting Started and 2 links: the 8 the dialog said.
-    await expect(page.locator('.tab-canvas .entry')).toHaveCount(8);
+    // The page description as a note, 2 links and 6 tiles in Getting Started: the 9 the dialog said.
+    await expect(page.getByRole('group', { name: 'Subtitle folder' })).toContainText('Welcome to your new dashboard!');
+    await expect(page.locator('.tab-canvas .entry')).toHaveCount(9);
   } finally {
     await deleteDashboardsNamed(page, [d.name]);
   }

@@ -1,9 +1,9 @@
 # Written for HOPS's import tests: one of each thing Dashy has that HOPS doesn't bring in (tags,
 # status checks, colours, hotkeys, an unknown tile field, a folder icon HOPS can't draw, display
-# settings, an unknown folder field, app settings, the page description, footer, logo and an
+# settings, an unknown folder field, app settings, footer, logo and an
 # unknown page setting), so each must be listed after the import; and what is brought in: a folder
 # icon HOPS can draw, a closed section, Dashy's own ids, grouped links (sub-items) as a folder of
-# their own, and the header links as a Links folder (Task 144). The token below is not a real one: it must never be shown.
+# their own, the header links as a Links folder and the page description as a note (Task 144). The token below is not a real one: it must never be shown.
 pageInfo:
   title: Left out
   description: Everything

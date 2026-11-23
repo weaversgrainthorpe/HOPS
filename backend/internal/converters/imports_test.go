@@ -312,8 +312,12 @@ func TestDashySample(t *testing.T) {
 		t.Errorf("name %q", d.Name)
 	}
 	groups := d.Tabs[0].Groups
-	if len(groups) != 2 || groups[0].Name != "Links" || groups[1].Name != "Getting Started" {
+	if len(groups) != 3 || groups[0].Name != "Subtitle" || groups[1].Name != "Links" || groups[2].Name != "Getting Started" {
 		t.Fatalf("folders: %+v", groups)
+	}
+	// The page description follows Homer's subtitle rule: a note at the top (review I4).
+	if n := tileNamed(t, groups[0], "Welcome to your new dashboard!"); n.Type != "note" {
+		t.Errorf("description note: %+v", n)
 	}
 	links := folderNamed(t, d, "Links")
 	if len(links.Entries) != 2 || links.Entries[0].Name != "GitHub" || links.Entries[1].Name != "Documentation" {
@@ -339,5 +343,5 @@ func TestDashySample(t *testing.T) {
 		t.Errorf("Dashy Live keeps its picture address: %+v", e)
 	}
 	notesContain(t, notes, "2 icons used the solid style: the regular style isn't in Font Awesome Free: Docs, Support.", "icons for 1 tile", "GitHub")
-	neverShown(t, notes, "header links", "Font Awesome Pro")
+	neverShown(t, notes, "header links", "Font Awesome Pro", "page description")
 }

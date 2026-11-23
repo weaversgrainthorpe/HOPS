@@ -356,10 +356,7 @@ func homerMessage(homer HomerConfig, raw map[string]any) (*models.Group, []strin
 		}
 	}
 	if heading == "" && body == "" {
-		if subtitle == "" {
-			return nil, notes
-		}
-		heading, folder = subtitle, "Subtitle"
+		return subtitleFolder(subtitle), notes
 	} else {
 		if subtitle != "" {
 			body = strings.TrimSpace(subtitle + "\n" + body)
@@ -374,6 +371,23 @@ func homerMessage(homer HomerConfig, raw map[string]any) (*models.Group, []strin
 	}
 	g := &models.Group{ID: "group-message", Name: folder, Entries: []models.Entry{noteTile("entry-message", heading, body)}}
 	return g, notes
+}
+
+// subtitleFolder is THE rule for another dashboard's subtitle with no message to go with it (Homer's
+// subtitle, Dashy's page description): HOPS dashboards have no description, so it is a note of its
+// own in a "Subtitle" folder at the top of the tab; nil when there is none.
+func subtitleFolder(subtitle string) *models.Group {
+	subtitle = strings.Join(strings.Fields(subtitle), " ")
+	if subtitle == "" {
+		return nil
+	}
+	heading, body := subtitle, ""
+	// A long one keeps its start as the heading and all of it (capped) as the note's text.
+	if r := []rune(subtitle); len(r) > 120 {
+		heading = string(r[:119]) + "…"
+		body, _ = capNote(subtitle)
+	}
+	return &models.Group{ID: "group-message", Name: "Subtitle", Entries: []models.Entry{noteTile("entry-message", heading, body)}}
 }
 
 // dashyAppSettings names Dashy's app settings (appConfig) in plain words; any other is named as
@@ -469,7 +483,11 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 	var otherTargets, widgetSections, nestedSubs []string
 	icons := &iconTally{}
 
-	// The header links first, as a "Links" folder at the top of the tab.
+	// The page description (Homer's subtitle rule: a note at the top), then the header links as a
+	// "Links" folder.
+	if g := subtitleFolder(dashy.PageInfo.Description); g != nil {
+		tab.Groups = append(tab.Groups, *g)
+	}
 	var links []headerLink
 	for _, l := range dashy.PageInfo.NavLinks {
 		links = append(links, headerLink{name: l.Title, url: l.Path, target: l.Target})
@@ -570,9 +588,8 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 	for k, v := range asMap(raw["pageInfo"]) {
 		page["pageInfo."+k] = v
 	}
-	pageNote := pageLeftOut("Dashy's", page, []string{"sections", "pages", "pageInfo.title", "pageInfo.navLinks"}, []pageKind{
+	pageNote := pageLeftOut("Dashy's", page, []string{"sections", "pages", "pageInfo.title", "pageInfo.navLinks", "pageInfo.description"}, []pageKind{
 		{key: "appConfig", label: "app settings", names: dashyAppNames},
-		{key: "pageInfo.description", label: "page description"},
 		{key: "pageInfo.footerText", label: "footer"},
 		{key: "pageInfo.logo", label: logoLabel(dashy.PageInfo.Logo)},
 	})
