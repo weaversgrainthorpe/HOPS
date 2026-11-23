@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/models"
 )
@@ -164,6 +166,12 @@ func TestHeimdallDatabaseRefusals(t *testing.T) {
 		"not a database":  {[]byte("hello"), ErrNotHeimdallDatabase},
 		"another sqlite":  {emptyDatabase(t, "CREATE TABLE notes (id INTEGER)"), ErrNotHeimdallDatabase},
 		"a HOPS database": {emptyDatabase(t, "CREATE TABLE config (id INTEGER); CREATE TABLE icon_categories (id INTEGER)"), ErrHOPSDatabase},
+		// Hostile shapes (review I3): each is refused from its schema alone, before any row is read.
+		"computed column": {hostileHeimdall(t, false), ErrUnsafeDatabase},
+		"unknown column":  {emptyDatabase(t, heimdallItemsSQL+`; CREATE TABLE item_tag (item_id int, tag_id int, secret text)`), ErrUnsafeDatabase},
+		"view":            {emptyDatabase(t, heimdallItemsSQL+`; CREATE TABLE item_tag (item_id int, tag_id int); CREATE VIEW v AS SELECT * FROM items`), ErrUnsafeDatabase},
+		"trigger":         {emptyDatabase(t, heimdallItemsSQL+`; CREATE TABLE item_tag (item_id int, tag_id int); CREATE TRIGGER tr AFTER INSERT ON item_tag BEGIN SELECT 1; END`), ErrUnsafeDatabase},
+		"no tag_id":       {emptyDatabase(t, heimdallItemsSQL+`; CREATE TABLE item_tag (item_id int)`), ErrNotHeimdallDatabase},
 	} {
 		_, _, err := ConvertFromHeimdallSQLite(c.data)
 		if !errors.Is(err, c.want) {
@@ -210,3 +218,52 @@ func FuzzHeimdallSQLite(f *testing.F) {
 }
 
 func openRW(path string) (*sql.DB, error) { return sql.Open("sqlite", path) }
+
+// heimdallItemsSQL is Heimdall 2.8.4's items table.
+const heimdallItemsSQL = `CREATE TABLE "items" ("id" integer primary key autoincrement not null, "title" varchar not null, "colour" varchar, "icon" varchar, "url" varchar not null, "description" text, "pinned" tinyint(1) not null default '0', "order" integer not null default '0', "deleted_at" datetime, "created_at" datetime, "updated_at" datetime, "type" integer not null default '0', "user_id" integer not null default '1', "class" varchar, "appid" varchar, "appdescription" text, "role" text)`
+
+// hostileHeimdall is a small file whose item_tag has a column SQLite computes as a 400 MB string on
+// each read (the review's 12 KB file).
+func hostileHeimdall(t *testing.T, _ bool) []byte {
+	t.Helper()
+	return emptyDatabase(t, heimdallItemsSQL+`;
+		CREATE TABLE item_tag (x int, item_id int AS (length(hex(zeroblob(200000000)))), tag_id int);
+		INSERT INTO items (id, title, url, pinned, type) VALUES (1, 'A', 'https://a.example', 1, 0);
+		INSERT INTO item_tag (x, tag_id) VALUES (1, 0), (2, 0), (3, 0)`)
+}
+
+// peakRSS is this process's peak resident memory in bytes (Linux), or 0 when unknown.
+func peakRSS() int64 {
+	b, err := os.ReadFile("/proc/self/status")
+	if err != nil {
+		return 0
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(l); len(f) >= 2 && f[0] == "VmHWM:" {
+			var kb int64
+			fmt.Sscan(f[1], &kb)
+			return kb * 1024
+		}
+	}
+	return 0
+}
+
+// The computed-column file is refused quickly, with memory bounded (it took ~600 MB before).
+func TestHeimdallHostileComputedColumnBounded(t *testing.T) {
+	data := hostileHeimdall(t, false)
+	if len(data) > 64*1024 {
+		t.Fatalf("the hostile file is %d bytes", len(data))
+	}
+	before := peakRSS()
+	start := time.Now()
+	_, _, err := ConvertFromHeimdallSQLite(data)
+	if !errors.Is(err, ErrUnsafeDatabase) || !strings.Contains(err.Error(), "computes") {
+		t.Fatalf("want refused as unsafe, got %v", err)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("took %v", d)
+	}
+	if after := peakRSS(); before > 0 && after-before > 100<<20 {
+		t.Errorf("peak memory grew by %d MB", (after-before)>>20)
+	}
+}

@@ -18,11 +18,20 @@ import (
 // Heimdall's database, app.sqlite (Task 144): the one way to bring in a Heimdall older than 2.5.4,
 // which has no export, and the only file that names each app's icon.
 //
-// The upload (already within the import size limit) is copied to a private temporary file, which is
-// removed on every path, and opened read-only (mode=ro, immutable=1, query_only; this driver loads no
-// extensions). Only fixed SELECTs run, and only over items and item_tag: never users, settings or any
-// other table. An app's enhanced settings (items.description: JSON that can hold an API key) are never
-// selected: SQLite itself answers only whether one is there.
+// The file is treated as hostile. The upload (already within the import size limit) is copied to a
+// private temporary file, which is removed on every path, and opened read-only (mode=ro, immutable=1,
+// query_only, trusted_schema off; a 2 MB page cache and no memory mapping for this one connection;
+// this driver loads no extensions). Before any row is read, the schema is checked against Heimdall's
+// exact columns (checkHeimdallSchema): a computed column, a view, a trigger or a virtual table is
+// refused, so every value read is one stored in the file itself, never one SQLite works out. Only
+// fixed SELECTs run, over items and item_tag, with row LIMITs, each text cut to a fixed length, and a
+// 10 s time limit (the context interrupts SQLite). Never users, settings or any other table. An app's
+// enhanced settings (items.description: JSON that can hold an API key) are never selected: SQLite
+// answers only whether one is there.
+//
+// SQLite's heap limits (hard_heap_limit, soft_heap_limit) are not used: they are for the whole
+// process, so they would cap HOPS's own database too. The checks above bound the memory instead: no
+// value can be bigger than the file.
 
 // sqliteHeader starts every SQLite database file.
 var sqliteHeader = []byte("SQLite format 3\x00")
@@ -38,13 +47,128 @@ var (
 	ErrNotHeimdallDatabase = errors.New("this file is a database, but not Heimdall's app.sqlite")
 	// ErrDamagedDatabase: SQLite couldn't read it.
 	ErrDamagedDatabase = errors.New("this database file is damaged or incomplete")
+	// ErrUnsafeDatabase: it has Heimdall's tables, but shaped as no Heimdall makes them (a column
+	// HOPS doesn't know, one SQLite computes, a view or a trigger): HOPS reads none of it.
+	ErrUnsafeDatabase = errors.New("this database has Heimdall's tables, but not as Heimdall makes them")
 )
+
+// heimdallColumns is every column Heimdall's items and item_tag tables have (2.4.x and 2.8.x), and
+// the ones the import needs. The schema is checked against these before any row is read: a file is
+// treated as hostile until it matches.
+var heimdallColumns = map[string]struct{ allowed, needed []string }{
+	"items": {
+		allowed: []string{"id", "title", "colour", "icon", "url", "description", "pinned", "order", "deleted_at",
+			"created_at", "updated_at", "type", "user_id", "class", "appid", "appdescription", "role"},
+		needed: []string{"id", "title", "colour", "icon", "url", "description", "pinned", "order", "deleted_at",
+			"type", "appid", "appdescription"},
+	},
+	"item_tag": {
+		allowed: []string{"item_id", "tag_id", "created_at", "updated_at"},
+		needed:  []string{"item_id", "tag_id"},
+	},
+}
+
+// checkHeimdallSchema reads only the schema (sqlite_master and each table's column list) and refuses
+// the file unless items and item_tag are plain tables with exactly Heimdall's columns: no column
+// SQLite computes (a generated column runs its expression on every read), no view or trigger on
+// them (and no view at all: Heimdall makes none), no virtual table. A HOPS backup and another database are named as such.
+func checkHeimdallSchema(ctx context.Context, db *sql.DB) error {
+	damaged := func(err error) error { return fmt.Errorf("%w: %v", ErrDamagedDatabase, err) }
+	unsafe := func(why string) error { return fmt.Errorf("%w: %s", ErrUnsafeDatabase, why) }
+	rows, err := db.QueryContext(ctx, `SELECT type, name, tbl_name, substr(COALESCE(sql, ''), 1, 40) FROM sqlite_master LIMIT 2000`)
+	if err != nil {
+		return damaged(err)
+	}
+	tables := map[string]bool{}
+	var problem string
+	n := 0
+	for rows.Next() {
+		var typ, name, tbl, sqlText string
+		if err := rows.Scan(&typ, &name, &tbl, &sqlText); err != nil {
+			rows.Close()
+			return damaged(err)
+		}
+		n++
+		_, ours := heimdallColumns[tbl]
+		_, oursByName := heimdallColumns[name]
+		switch {
+		case typ == "table":
+			tables[name] = true
+			if oursByName && strings.HasPrefix(strings.ToUpper(strings.TrimSpace(sqlText)), "CREATE VIRTUAL") {
+				problem = fmt.Sprintf("its %s table is a virtual table", name)
+			}
+		case typ == "view":
+			// Heimdall makes no views, and one may read from its tables: refused outright.
+			problem = "it has a view (Heimdall's database has none)"
+		case typ == "trigger" && (ours || oursByName):
+			problem = fmt.Sprintf("it has a trigger on its %s table", tbl)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return damaged(err)
+	}
+	rows.Close()
+	if n >= 2000 {
+		return unsafe("it has far more tables than a Heimdall database")
+	}
+	if tables["config"] && tables["icon_categories"] {
+		return ErrHOPSDatabase
+	}
+	if !tables["items"] || !tables["item_tag"] {
+		return ErrNotHeimdallDatabase
+	}
+	if problem != "" {
+		return unsafe(problem)
+	}
+	for _, table := range []string{"items", "item_tag"} {
+		spec := heimdallColumns[table]
+		allowed := map[string]bool{}
+		for _, c := range spec.allowed {
+			allowed[c] = true
+		}
+		have := map[string]bool{}
+		crows, err := db.QueryContext(ctx, `SELECT name, hidden FROM pragma_table_xinfo(?) LIMIT 200`, table)
+		if err != nil {
+			return damaged(err)
+		}
+		for crows.Next() {
+			var name string
+			var hidden int64
+			if err := crows.Scan(&name, &hidden); err != nil {
+				crows.Close()
+				return damaged(err)
+			}
+			switch {
+			case hidden != 0:
+				problem = fmt.Sprintf("its %s table has a column SQLite computes (%q)", table, snippet(name))
+			case !allowed[name]:
+				problem = fmt.Sprintf("its %s table has a column Heimdall doesn't make (%q)", table, snippet(name))
+			}
+			have[name] = true
+		}
+		if err := crows.Err(); err != nil {
+			crows.Close()
+			return damaged(err)
+		}
+		crows.Close()
+		if problem != "" {
+			return unsafe(problem)
+		}
+		for _, c := range spec.needed {
+			if !have[c] {
+				return ErrNotHeimdallDatabase
+			}
+		}
+	}
+	return nil
+}
 
 // MaxHeimdallRows is the most rows read from either table (far beyond any real Heimdall).
 const MaxHeimdallRows = 20000
 
 // heimdallSQLiteTimeout bounds the whole read.
-const heimdallSQLiteTimeout = 20 * time.Second
+const heimdallSQLiteTimeout = 10 * time.Second
 
 // heimdallTempDir is where the private copy is made ("" is the system's temporary folder); tests
 // point it at their own folder to see the copy removed.
@@ -84,7 +208,7 @@ func readHeimdallSQLite(data []byte) (apps []heimdallApp, err error) {
 	if werr != nil {
 		return nil, fmt.Errorf("couldn't make a private copy of the file to read: %w", werr)
 	}
-	uri, err := database.SQLiteFileURI(path, "mode=ro&immutable=1&_pragma=query_only(1)")
+	uri, err := database.SQLiteFileURI(path, "mode=ro&immutable=1&_pragma=query_only(1)&_pragma=trusted_schema(0)&_pragma=cache_size(-2048)&_pragma=mmap_size(0)")
 	if err != nil {
 		return nil, fmt.Errorf("couldn't open the copy: %w", err)
 	}
@@ -101,53 +225,16 @@ func readHeimdallSQLite(data []byte) (apps []heimdallApp, err error) {
 
 func queryHeimdall(ctx context.Context, db *sql.DB) ([]heimdallApp, error) {
 	damaged := func(err error) error { return fmt.Errorf("%w: %v", ErrDamagedDatabase, err) }
-	tables := map[string]bool{}
-	rows, err := db.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type = 'table' LIMIT 1000`)
-	if err != nil {
-		return nil, damaged(err)
-	}
-	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
-			rows.Close()
-			return nil, damaged(err)
-		}
-		tables[n] = true
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return nil, damaged(err)
-	}
-	rows.Close()
-	if tables["config"] && tables["icon_categories"] {
-		return nil, ErrHOPSDatabase
-	}
-	if !tables["items"] || !tables["item_tag"] {
-		return nil, ErrNotHeimdallDatabase
-	}
-	cols := map[string]bool{}
-	crows, err := db.QueryContext(ctx, `SELECT name FROM pragma_table_info('items')`)
-	if err != nil {
-		return nil, damaged(err)
-	}
-	for crows.Next() {
-		var n string
-		if err := crows.Scan(&n); err != nil {
-			crows.Close()
-			return nil, damaged(err)
-		}
-		cols[n] = true
-	}
-	crows.Close()
-	for _, c := range []string{"id", "title", "colour", "icon", "url", "description", "pinned", "order", "deleted_at", "type", "appid", "appdescription"} {
-		if !cols[c] {
-			return nil, ErrNotHeimdallDatabase
-		}
+	if err := checkHeimdallSchema(ctx, db); err != nil {
+		return nil, err
 	}
 
 	// Every live item: apps (type 0) and tags (type 1; id 0 is the home dashboard, app.dashboard).
-	irows, err := db.QueryContext(ctx, `SELECT id, title, colour, icon, url, pinned, "order", type, appid, appdescription,
-		CASE WHEN description LIKE '{%' THEN 1 ELSE 0 END
+	// Each text is cut to a length no real one comes near, so a hostile file can't hand HOPS huge values.
+	irows, err := db.QueryContext(ctx, `SELECT CAST(id AS INTEGER), substr(title, 1, 500), substr(colour, 1, 50),
+		substr(icon, 1, 500), substr(url, 1, 2000), CAST(pinned AS INTEGER), CAST("order" AS INTEGER),
+		CAST(type AS INTEGER), substr(appid, 1, 100), substr(appdescription, 1, 4000),
+		CASE WHEN substr(description, 1, 1) = '{' THEN 1 ELSE 0 END
 		FROM items WHERE deleted_at IS NULL ORDER BY "order", id LIMIT ?`, MaxHeimdallRows+1)
 	if err != nil {
 		return nil, damaged(err)
@@ -187,7 +274,7 @@ func queryHeimdall(ctx context.Context, db *sql.DB) ([]heimdallApp, error) {
 		return nil, fmt.Errorf("%w: it has more than %d apps and tags", ErrImportTooLarge, MaxHeimdallRows)
 	}
 
-	trows, err := db.QueryContext(ctx, `SELECT item_id, tag_id FROM item_tag ORDER BY rowid LIMIT ?`, MaxHeimdallRows*4+1)
+	trows, err := db.QueryContext(ctx, `SELECT CAST(item_id AS INTEGER), CAST(tag_id AS INTEGER) FROM item_tag ORDER BY rowid LIMIT ?`, MaxHeimdallRows*4+1)
 	if err != nil {
 		return nil, damaged(err)
 	}

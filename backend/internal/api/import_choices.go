@@ -515,6 +515,9 @@ func heimdallDatabaseProblem(err error) string {
 		return "This file is a HOPS backup (the whole app), not a dashboard export. Restore it in Settings › Backups." + expected
 	case errors.Is(err, converters.ErrNotHeimdallDatabase):
 		return "This file is a database, but not Heimdall's app.sqlite (it has no Heimdall apps in it), so there is nothing HOPS can import from it. A HOPS backup is restored in Settings › Backups." + expected
+	case errors.Is(err, converters.ErrUnsafeDatabase):
+		why := strings.TrimPrefix(err.Error(), converters.ErrUnsafeDatabase.Error()+": ")
+		return "This file looks like Heimdall's app.sqlite, but HOPS won't read it: " + why + ". A database Heimdall made never has that. Stop Heimdall, copy app.sqlite again and import the copy."
 	case errors.Is(err, converters.ErrDamagedDatabase):
 		return "This database file is damaged or incomplete, so HOPS can't read it. If it is Heimdall's app.sqlite, stop Heimdall, copy the file again and import the copy. A HOPS backup is restored in Settings › Backups, not imported here."
 	case errors.Is(err, converters.ErrImportTooLarge):
