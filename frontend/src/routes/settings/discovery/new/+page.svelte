@@ -436,6 +436,28 @@
     </div>
 
     <div class="field">
+      <label for="domain">Your domain (optional)</label>
+      <input
+        id="domain"
+        type="text"
+        bind:value={domain}
+        bind:this={domainInput}
+        oninput={() => (domainError = '')}
+        placeholder={DOMAIN_PLACEHOLDER}
+        autocomplete="off"
+        spellcheck="false"
+        class:invalid={!!domainError}
+        aria-invalid={domainError ? 'true' : undefined}
+        aria-describedby="domain-hint"
+      />
+      <div class="hint" id="domain-hint" data-testid="domain-hint">
+        {DOMAIN_HELP}
+        {#if domainError}<span class="err" data-testid="domain-error">{domainError}</span>{/if}
+        {#if domainMemoryError}<span class="err" data-testid="domain-memory-error">{domainMemoryError}</span>{/if}
+      </div>
+    </div>
+
+    <div class="field">
       <span class="label">Scan intensity</span>
       <div class="intensity-grid">
         <label class="intensity-card" class:active={intensity === 'passive'}>
@@ -462,28 +484,6 @@
             services on unusual ports, and can upset some smart-home devices.
           </div>
         </label>
-      </div>
-    </div>
-
-    <div class="field">
-      <label for="domain">Your domain (optional)</label>
-      <input
-        id="domain"
-        type="text"
-        bind:value={domain}
-        bind:this={domainInput}
-        oninput={() => (domainError = '')}
-        placeholder={DOMAIN_PLACEHOLDER}
-        autocomplete="off"
-        spellcheck="false"
-        class:invalid={!!domainError}
-        aria-invalid={domainError ? 'true' : undefined}
-        aria-describedby="domain-hint"
-      />
-      <div class="hint" id="domain-hint" data-testid="domain-hint">
-        {DOMAIN_HELP}
-        {#if domainError}<span class="err" data-testid="domain-error">{domainError}</span>{/if}
-        {#if domainMemoryError}<span class="err" data-testid="domain-memory-error">{domainMemoryError}</span>{/if}
       </div>
     </div>
 

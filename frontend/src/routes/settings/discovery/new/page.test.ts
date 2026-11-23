@@ -95,6 +95,12 @@ describe('New discovery scan: Your domain', () => {
     expect(m.createScan.mock.calls[0][0].domain).toBe('example.com');
   });
 
+  it('comes before Scan intensity (owner 2026-11-23)', async () => {
+    render(Page);
+    const intensityLabel = screen.getByText('Scan intensity');
+    expect(box().compareDocumentPosition(intensityLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('cleared, the scan is sent with none (which clears the memory on the server)', async () => {
     m.listSettings.mockResolvedValue(remembered('example.com'));
     render(Page);
