@@ -484,8 +484,12 @@ func TestSample_StatusChecks(t *testing.T) {
 		if strings.Contains(d, how) && strings.Contains(d, "Status checks are off for this dashboard") {
 			said[n["id"].(string)] = true
 		}
-		if strings.HasPrefix(d, "Checked ") && d != "Checked when checks are on" {
+		// The status-dot tiles say the dot is conditional, in words that fit two lines on a phone tile (Task 145).
+		if (strings.HasPrefix(d, "Checked ") || strings.HasPrefix(d, "Dot ")) && d != "Dot shows when checks are on" {
 			t.Errorf("%v promises a status dot: %q", n["id"], d)
+		}
+		if id, _ := n["id"].(string); ownOn[id] && d != "Dot shows when checks are on" {
+			t.Errorf("%v says %q, want \"Dot shows when checks are on\"", id, d)
 		}
 		if strings.Contains(d, "are checked") || strings.Contains(d, "the pencil on a tile") {
 			t.Errorf("%v still has the old words: %q", n["id"], d)

@@ -1783,6 +1783,21 @@
   .folder-header.flat:not(.editing) > h3 {
     min-width: 24px;
   }
+  /* In a view-mode bar too narrow for the tick box's spacer as well (Task 134 part C: it and its gap take 13 px,
+     --tick-spacer), the spacer gives way first: it only keeps the icon and name clear of the tick box, which edit
+     mode alone draws, and by these widths the icon has gone. So the name keeps its 24 px target and the − stays
+     inside the bar's content: the spacer, the name, its gap and the −: 69 px; with the box's notes' red mark and
+     its gap: 93 px (Task 145: uncounted, it drew the − 3 px into the padding of a 100 px folder with the mark). */
+  @container bar (max-width: 68.9px) {
+    .folder-header.flat:not(.editing)::before {
+      display: none;
+    }
+  }
+  @container bar (max-width: 92.9px) {
+    .folder-header.flat.view-note:not(.editing)::before {
+      display: none;
+    }
+  }
   /* Only a bar narrower than that (a folder stored far below its minimum: under 90 px, or 114 px with the box's
      notes' red mark, the one warning view mode draws) has no room for the name's 24 px beside the − (the name, its
      gap and the −: 56 px; with the mark and its gap: 80 px). There the − is the close control (it does the same,

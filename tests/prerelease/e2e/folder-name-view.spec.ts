@@ -97,11 +97,16 @@ async function measure(page: Page, folderId: string) {
     const slot = bar.querySelector(':scope > .handle-slot') as HTMLElement | null;
     const icon = bar.querySelector(':scope > .icon-slot') as HTMLElement | null;
     const shownW = (e: HTMLElement | null) => (e && getComputedStyle(e).display !== 'none' ? e.getBoundingClientRect().width : 0);
+    // The tick box's unseen spacer, first in the bar (Task 134 part C), and the --tick-room it is made from.
+    const before = getComputedStyle(bar, '::before');
+    const spacerW = before.display !== 'none' && before.content !== 'none' ? parseFloat(before.width) || 0 : 0;
+    const tickRoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tick-room'));
+    const remPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const nr = n.getBoundingClientRect(), cr = ctl.getBoundingClientRect();
     return {
       content, gap: parseFloat(cs.columnGap) || 0, nameRoom: text.getBoundingClientRect().width,
       ctlShown: getComputedStyle(ctl).display !== 'none' && cr.width > 0, ctlW: cr.width, ctlInside: cr.right <= nr.right + 0.5,
-      iconW: shownW(icon), slotShown: !!slot && getComputedStyle(slot).display !== 'none',
+      iconW: shownW(icon), spacerW, tickRoom, remPx, slotShown: !!slot && getComputedStyle(slot).display !== 'none',
       handleShown: !!slot?.querySelector('.edit-handle') && getComputedStyle(slot.querySelector('.edit-handle')!).opacity !== '0'
     };
   });
@@ -117,8 +122,12 @@ test('view mode: a small folder\'s name has the whole bar, as in 3.1, and its �
 
   const v = await measure(page, id('small'));
   // 3.1's bar: [name, flex 1][gap][−]. The name's room is the bar's content less the − and one gap (and the icon
-  // with its gap, if one is drawn): no end room for a handle, no empty slot's gap.
-  const want = v.content - v.ctlW - v.gap - (v.iconW ? v.iconW + v.gap : 0);
+  // with its gap, if one is drawn): no end room for a handle, no empty slot's gap. Since Task 134 part C (owner
+  // 2026-11-22, folder names make room) the bar starts with the tick box's unseen spacer and its gap, so the name
+  // starts clear of the tick box: the folder's 1 px edge, the 1rem padding, the spacer and the 0.5rem gap make
+  // --tick-room (30 px), so the spacer is 30 − 1 − 16 − 8 = 5 px, and with its gap it takes 13 px from the name.
+  expect(v.spacerW, `the tick box's spacer is ${v.spacerW} px`).toBeCloseTo(v.tickRoom - 1 - v.remPx - 0.5 * v.remPx, 1);
+  const want = v.content - v.spacerW - v.gap - v.ctlW - v.gap - (v.iconW ? v.iconW + v.gap : 0);
   expect(v.slotShown, 'view mode draws no handle slot').toBe(false);
   expect(Math.abs(v.nameRoom - want), `the name's room ${v.nameRoom.toFixed(1)} px, as in 3.1 ${want.toFixed(1)} px`).toBeLessThanOrEqual(1);
   expect(v.ctlShown, 'the − shows in view mode').toBe(true);
@@ -161,6 +170,15 @@ test('view mode: a folder stored below its minimum keeps its − (its warning hi
   expect(e.nameRoom, 'edit mode: the name keeps some text').toBeGreaterThan(0);
 });
 
+/** How far the − ends inside the bar's content (its right edge to the bar's content edge; negative: in the padding). */
+function ctlRightOf(minus: ReturnType<Page['locator']>) {
+  return minus.evaluate((b) => {
+    const bar = b.closest('.folder-header') as HTMLElement;
+    const cs = getComputedStyle(bar);
+    return bar.getBoundingClientRect().right - parseFloat(cs.paddingRight) - b.getBoundingClientRect().right;
+  });
+}
+
 /** The name's close target as drawn: its box, whether it can be seen, and its focus ring. */
 async function nameTarget(page: Page, folderId: string) {
   const t = page.locator(`.tab-canvas [data-node-id="${folderId}"] > .folder-header .title-close`).first();
@@ -183,6 +201,8 @@ test('view mode: the name, a close button, keeps a 24 x 24 px target and a ring 
   const minus = folder.locator(':scope > .folder-header .folder-controls button').first();
   let v = await measure(page, id('tight'));
   expect(v.ctlShown && v.ctlInside, 'the − shows, inside the folder').toBe(true);
+  // Task 145: the tick box's spacer gives way in view mode here, so the − stays inside the bar's content too.
+  expect(await ctlRightOf(minus), 'the − ends inside the bar\'s content').toBeGreaterThanOrEqual(-0.5);
   // Keyboard focus: Tab from the − back to the name.
   await minus.focus();
   await page.keyboard.press('Shift+Tab');
@@ -202,12 +222,7 @@ test('view mode: the name, a close button, keeps a 24 x 24 px target and a ring 
   v = await measure(page, id('tight'));
   // The − (the same action, a 24 px target) stays where it was, inside the folder's content.
   expect(v.ctlShown, 'the − shows').toBe(true);
-  const ctlRight = await minus.evaluate((b) => {
-    const bar = b.closest('.folder-header') as HTMLElement;
-    const cs = getComputedStyle(bar);
-    return bar.getBoundingClientRect().right - parseFloat(cs.paddingRight) - b.getBoundingClientRect().right;
-  });
-  expect(ctlRight, 'the − ends inside the bar\'s content').toBeGreaterThanOrEqual(-0.5);
+  expect(await ctlRightOf(minus), 'the − ends inside the bar\'s content').toBeGreaterThanOrEqual(-0.5);
   const n = await nameTarget(page, id('tight'));
   expect(n.visible, 'too narrow for 24 px: the name is not drawn').toBe(false);
   // The −, the close control there, names the folder (its accessible name and its hover text).
