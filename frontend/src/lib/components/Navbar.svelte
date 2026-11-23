@@ -282,12 +282,12 @@
   let centerTitle = $derived(headerConfig?.centerTitle);
   /** The title: the header's own, else the dashboard's name — centred in the bar. */
   let titleText = $derived(showCenter ? centerTitle || pageDashboard?.name || '' : '');
-  /** Signed in, on a dashboard, the title is the switcher; signed out it is plain text.
-   *  With the title hidden (the header's showCenter off), an admin still gets the switcher — a compact
-   *  "Dashboards ▾" in the title's place; signed out, nothing is there.
-   *  A narrow screen (Task 92, owner ruling 2026-11-20): the title is the switcher for everyone, signed in
-   *  or not (every dashboard is open to viewers); with the title hidden there is none, for anyone. */
-  let showSwitcher = $derived(isDashboardPage && (phone ? !!titleText : $isAuthenticated));
+  /** On a dashboard the title is the switcher for everyone, signed in or not, on a phone and a computer
+   *  alike (Task 92 for phones, owner ruling 2026-11-20; computers too, owner 2026-11-23): a viewer's list holds
+   *  only the dashboards they can open (the server leaves out Admin only ones).
+   *  With the title hidden (the header's showCenter off), an admin on a computer still gets a compact
+   *  "Dashboards ▾" in the title's place; otherwise there is none. */
+  let showSwitcher = $derived(isDashboardPage && (titleText ? true : !phone && $isAuthenticated));
   $effect(() => {
     if (!showSwitcher) untrack(() => closeSwitcher());
   });

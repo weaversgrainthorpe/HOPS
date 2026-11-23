@@ -2,8 +2,8 @@
 // gone. Signed in, the title IS the dashboard switcher ("Sample ▾"): a menu button listing every
 // dashboard in Settings order, the current one marked; choosing one opens it. The usual menu keys:
 // Enter or Space opens it, the arrows move, Escape closes it and focus returns to the title. It works
-// the same in edit mode, where the unsaved-changes guard still asks first. Signed out: a plain title,
-// no switcher. The title is back in the centre of the bar: centred, whole, never overlapping, never
+// the same in edit mode, where the unsaved-changes guard still asks first. Signed out it is the switcher
+// too, listing only the dashboards a viewer can open (owner 2026-11-23). The title is back in the centre of the bar: centred, whole, never overlapping, never
 // scrolling sideways — at 375, 1280, 1416 and 1920, view and edit mode, with 4 and with 8 dashboards.
 import { test, expect, type Page, type BrowserContext, type Browser } from './fixtures';
 import * as fs from 'node:fs';
@@ -473,25 +473,20 @@ test.describe('the dashboard switcher', () => {
     }
   });
 
-  test('signed out, wider than a phone: a plain title, centred — no switcher, no menu, no link row', async ({ page, context, browser }) => {
+  test('signed out, wider than a phone: the title is the switcher too, listing only what a viewer can open (owner 2026-11-23)', async ({ page, context, browser }) => {
     const sc = await dashboards(page, context, 8);
     const { page: anon, ctx } = await anonPage(browser);
     try {
-      // (On a phone the title is the switcher for everyone: the 375 test above.)
       for (const width of [1920, 1416, 1280]) {
         await anon.setViewportSize({ width, height: 900 });
         if (width === 1920) await anon.goto(sc.path);
         await expect(anon.locator('.navbar .center-title')).toHaveText('v3 Showcase');
-        await expect(anon.locator('.navbar .center-title').getByRole('button'), `${width}: no switcher`).toHaveCount(0);
-        await expect(anon.locator('.navbar').getByRole('button', { name: /switch dashboard/ })).toHaveCount(0);
-        await expect(anon.locator('.navbar .nav-center [aria-haspopup]')).toHaveCount(0); // (a phone's ☰ is a menu, not the switcher)
+        await expect(switcher(anon), `${width}: the switcher`).toHaveAccessibleName('v3 Showcase — switch dashboard');
         await barHolds(anon, `signed out at ${width}`);
       }
-      // Clicking the title does nothing.
+      // Signed out, an Admin only dashboard (the fresh server's Admin tools) is not listed.
       await anon.setViewportSize({ width: 1280, height: 900 });
-      await anon.locator('.navbar .center-title').click();
-      await expect(anon.getByRole('menu')).toHaveCount(0);
-      await expect(anon).toHaveURL(new RegExp(`${sc.path}$`));
+      await menuHolds(anon, listedOn(await ordered(page), true), 'v3 Showcase', 'signed out at 1280');
     } finally {
       await closeContext(ctx);
     }

@@ -399,12 +399,20 @@ describe('the dashboard switcher by width', () => {
 		expect(within(list).getAllByRole('menuitem').map((el) => el.textContent?.trim())).toEqual(['D', 'E']);
 	});
 
-	it('wider, signed out: no switcher (a plain title)', () => {
+	it('wider, signed out: the title is the switcher too, as on a phone (owner 2026-11-23)', () => {
 		phoneWidth(false);
 		config.set(withDash({}));
 		render(Navbar, {});
-		expect(screen.queryByRole('button', { name: /switch dashboard/ })).toBeNull();
+		expect(screen.getByRole('button', { name: /switch dashboard/ })).toBeInTheDocument();
 		expect(document.querySelector('.navbar .center-title')?.textContent).toContain('D');
+	});
+
+	it('wider, signed out, title hidden: no switcher (only an admin gets the compact one)', () => {
+		phoneWidth(false);
+		config.set(withDash({ header: { showCenter: false } }));
+		render(Navbar, {});
+		expect(screen.queryByRole('button', { name: /switch dashboard/ })).toBeNull();
+		expect(document.querySelector('.switcher-compact')).toBeNull();
 	});
 
 	it('a phone with the title hidden: no switcher, not even the compact one', () => {
