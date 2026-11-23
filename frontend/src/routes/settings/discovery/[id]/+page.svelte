@@ -200,6 +200,9 @@
     if (!dashboardsKnown || waitingTick.size === 0) return;
     for (const r of results) {
       if (!waitingTick.has(r.id)) continue;
+      // Not a row the comparison with the earlier scan calls unchanged (fix round 2, R1): those are never
+      // ticked for you, whichever answer came first (the diff unticks a default tick it finds).
+      if (diff?.comparable && diff.states[r.id] === 'unchanged') continue;
       if (!isAlready(r) && r.curateState === 'pending' && !selected[r.id]) {
         selected[r.id] = true;
         autoTicked.add(r.id);
@@ -1356,10 +1359,12 @@
         </div>
       </div>
 
-      {#if !dashboardsKnown && dashboardsError}
-        <!-- Never quiet (Task 142): without the dashboards HOPS can't tell which rows are already on them. -->
+      {#if dashboardsError}
+        <!-- Never quiet (Task 142): a failed read of the dashboards is said, also when an earlier copy is
+             still used for the comparison (fix round 2, r1). -->
         <LoadError what="your dashboards" error={dashboardsError}
-          note="So HOPS can't say which of these are already on your dashboards: every row is in the list below, and none is ticked for you."
+          note={dashboardsKnown ? undefined : "So HOPS can't say which of these are already on your dashboards: every row is in the list below, and none is ticked for you."}
+          stale={dashboardsKnown} staleNote="The rows are compared with the dashboards read earlier, which may be out of date."
           retryLabel="Retry reading your dashboards" onretry={() => loadConfig()} />
       {:else if !dashboardsKnown}
         <p class="muted small" role="status" data-testid="reading-dashboards">Reading your dashboards to find which of these you already have…</p>

@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -482,10 +483,10 @@ func upstreamPort(a FileAddress) int {
 
 // splitBehind takes out of addrs every address a name of the file forwards
 // to (pairs), when that name is in the file too. It gives the rest, in
-// order; behind: each taken address and the name it is behind; notes: each
+// order; behind: each taken address and the names it may be behind; notes: each
 // name's forwarded-to addresses, as shown ("192.0.2.10:8003").
-func splitBehind(addrs []FileAddress, pairs []ProxyPair) (rest []FileAddress, behind map[FileAddress]string, notes map[string][]string) {
-	behind = map[FileAddress]string{}
+func splitBehind(addrs []FileAddress, pairs []ProxyPair) (rest []FileAddress, behind map[FileAddress][]string, notes map[string][]string) {
+	behind = map[FileAddress][]string{}
 	notes = map[string][]string{}
 	if len(pairs) == 0 {
 		return addrs, behind, notes
@@ -498,31 +499,40 @@ func splitBehind(addrs []FileAddress, pairs []ProxyPair) (rest []FileAddress, be
 		host string
 		port int
 	}
-	upTo := map[hp]string{}
+	// Every name of the file that forwards to a host and port (at most
+	// maxProxyPerBlock each): the address is behind whichever of them gives a row.
+	upTo := map[hp][]string{}
 	for _, p := range pairs {
 		if !inFile[p.Name] {
 			continue
 		}
 		k := hp{p.Upstream.Host, upstreamPort(p.Upstream)}
-		if _, ok := upTo[k]; !ok {
-			upTo[k] = p.Name
+		if len(upTo[k]) < maxProxyPerBlock && !slices.Contains(upTo[k], p.Name) {
+			upTo[k] = append(upTo[k], p.Name)
 		}
 	}
 	noted := map[string]map[string]bool{}
 	for _, a := range addrs {
-		name, ok := upTo[hp{a.Host, upstreamPort(a)}]
-		if !ok || name == a.Host {
+		var names []string
+		for _, n := range upTo[hp{a.Host, upstreamPort(a)}] {
+			if n != a.Host {
+				names = append(names, n)
+			}
+		}
+		if len(names) == 0 {
 			rest = append(rest, a)
 			continue
 		}
-		behind[a] = name
+		behind[a] = names
 		text := FileAddressText(FileAddress{Host: a.Host, Port: a.Port})
-		if noted[name] == nil {
-			noted[name] = map[string]bool{}
-		}
-		if !noted[name][text] {
-			noted[name][text] = true
-			notes[name] = append(notes[name], text)
+		for _, name := range names {
+			if noted[name] == nil {
+				noted[name] = map[string]bool{}
+			}
+			if !noted[name][text] {
+				noted[name][text] = true
+				notes[name] = append(notes[name], text)
+			}
 		}
 	}
 	return rest, behind, notes

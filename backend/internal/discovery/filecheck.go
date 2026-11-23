@@ -28,6 +28,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -445,6 +446,8 @@ type fileCheckRun struct {
 	// name gave no row, by host:port and by address text: that name.
 	noSiteName     map[string]string
 	noSiteNameText map[string]string
+	// secondPass: checking the addresses whose names gave no site.
+	secondPass bool
 
 	mu      sync.Mutex
 	sum     FileCheckSummary
@@ -496,24 +499,36 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 	// saying what happened to its name: never dropped for a row that isn't there.
 	var retry []FileAddress
 	for _, a := range plan.Addresses {
-		name, ok := behind[a]
+		names, ok := behind[a]
 		if !ok {
 			continue
 		}
-		if run.rowHosts[name] {
+		if i := slices.IndexFunc(names, func(n string) bool { return run.rowHosts[n] }); i >= 0 {
 			run.sum.BehindProxy++
-			run.entry(FileGroupBehind, FileAddressText(a), name)
+			run.entry(FileGroupBehind, FileAddressText(a), names[i])
 			continue
 		}
+		name := strings.Join(names, " or ")
 		retry = append(retry, a)
 		run.noSiteName[hostPortKey(a)] = name
 		run.noSiteNameText[FileAddressText(a)] = name
 	}
 	if len(retry) > 0 {
+		// A second, shorter pass: its phase says so, so the progress starting
+		// again from 0 isn't read as a restart.
+		run.secondPass = true
 		run.check(ctx, run.classify(ctx, retry))
 	}
 	run.saveEntries()
 	run.sayOutcome(run.saveSummary(ctx))
+}
+
+// passLead leads the second pass's phase words.
+func (r *fileCheckRun) passLead() string {
+	if r.secondPass {
+		return "Now the addresses whose names gave no site: "
+	}
+	return ""
 }
 
 // hostPortKey is a's host and written port.
@@ -552,7 +567,7 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 	r.o.setProgressOf(r.scanID, "names")
 	_ = r.o.store.UpdateScanProgress(r.scanID, 0, r.total)
 	if len(names) > 0 {
-		r.o.setPhase(r.scanID, fmt.Sprintf("Looking up %d names to see which are on your home network…", r.total))
+		r.o.setPhase(r.scanID, r.passLead()+fmt.Sprintf("Looking up %d names to see which are on your home network…", r.total))
 	}
 
 	var mu sync.Mutex
@@ -676,7 +691,7 @@ func (r *fileCheckRun) check(ctx context.Context, kept []FileAddress) {
 	if len(kept) == 0 {
 		return
 	}
-	r.o.setPhase(r.scanID, fmt.Sprintf("Checking %d addresses from your file…", len(kept)))
+	r.o.setPhase(r.scanID, r.passLead()+fmt.Sprintf("Checking %d addresses from your file…", len(kept)))
 	sites := fileSites(kept)
 	started := make([]bool, len(sites))
 	jobs := make(chan int)

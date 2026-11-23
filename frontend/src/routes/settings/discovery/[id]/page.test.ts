@@ -689,6 +689,53 @@ describe('already on your dashboards', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  // Fix round 2 (R1): a row the comparison with the earlier scan calls unchanged is never ticked for
+  // you, whichever answer comes first: the comparison, or the dashboards.
+  const compared = {
+    scanId: 's1', comparable: true, baseline: { id: 'b', createdAt: '2026-11-11T10:00:00Z', cidr: '10.0.0.0/24', state: 'complete' }, ignored: [],
+    states: { a1: 'new', a2: 'unchanged', a3: 'new', a4: 'new' }, previous: {}, counts: { new: 3, changed: 0, unchanged: 1, gone: 0 }, gone: [],
+  };
+  async function expectUnchangedUnticked(container: HTMLElement) {
+    // a2 is hidden by What's new; it must not be a hidden ticked row.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add 3 to dashboard' })).toBeTruthy());
+    expect(screen.queryByTestId('hidden-ticked')).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: /^All/ }));
+    const box = container.querySelector<HTMLInputElement>('tbody[data-result-id="a2"] input[type="checkbox"]')!;
+    expect(box.checked).toBe(false);
+  }
+
+  it('R1, the comparison answers before the dashboards: the unchanged row stays unticked', async () => {
+    m.getScanDiff.mockResolvedValue(compared);
+    config.set(null);
+    const { container } = render(Page);
+    await screen.findByTestId('diff-summary');
+    expect(screen.getByTestId('reading-dashboards')).toBeTruthy();
+    setLayout([]);
+    await waitFor(() => expect(screen.queryByTestId('reading-dashboards')).toBeNull());
+    await expectUnchangedUnticked(container);
+  });
+
+  it('R1, the dashboards answer before the comparison: the unchanged row stays unticked', async () => {
+    let answer: (v: unknown) => void = () => {};
+    m.getScanDiff.mockReturnValue(new Promise((done) => { answer = done; }));
+    config.set(null);
+    const { container } = render(Page);
+    await waitFor(() => expect(container.querySelectorAll('tbody.result').length).toBe(4));
+    setLayout([]);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add 4 to dashboard' })).toBeTruthy());
+    answer(compared);
+    await screen.findByTestId('diff-summary');
+    await expectUnchangedUnticked(container);
+  });
+
+  it('r1: a failed read of the dashboards is said even while an earlier copy is used', async () => {
+    configError.set('HOPS is busy');
+    render(Page);
+    await screen.findByTestId('already-on-dashboards');
+    await waitFor(() => expect(document.body.textContent).toContain("Couldn't load your dashboards: HOPS is busy."));
+    expect(document.body.textContent).toContain('The rows are compared with the dashboards read earlier, which may be out of date.');
+  });
+
   it('m5: with every shown row already on a dashboard, Tick all is off', async () => {
     m.getScan.mockResolvedValue({ scan: { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 },
       results: [rows()[0]], recentHosts: [], phase: '', warnings: [] });

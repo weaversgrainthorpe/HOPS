@@ -83,7 +83,7 @@ func TestSplitBehindTwoSitesOneHost(t *testing.T) {
 	if strings.Join(hosts, ",") != "sonarr.example.com,radarr.example.com" {
 		t.Errorf("rest = %v", hosts)
 	}
-	if len(behind) != 2 || behind[FileAddress{Host: "192.0.2.10", Port: 8003}] != "sonarr.example.com" || behind[FileAddress{Host: "192.0.2.10", Port: 8004}] != "radarr.example.com" {
+	if len(behind) != 2 || strings.Join(behind[FileAddress{Host: "192.0.2.10", Port: 8003}], ",") != "sonarr.example.com" || strings.Join(behind[FileAddress{Host: "192.0.2.10", Port: 8004}], ",") != "radarr.example.com" {
 		t.Errorf("behind = %v", behind)
 	}
 	if strings.Join(notes["sonarr.example.com"], ",") != "192.0.2.10:8003" || strings.Join(notes["radarr.example.com"], ",") != "192.0.2.10:8004" {
@@ -228,4 +228,32 @@ func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
 			t.Errorf("%s: %v for 5 MB, %v for a quarter of it: more than in step with the size", name, big, small)
 		}
 	}
+}
+
+// Fix round 2 (r3): two names forwarding to one address. The first leads
+// outside the home network (no row), the second gives a row: the address is
+// behind the second, never checked as a duplicate row of its own, and the
+// second name's row says what it forwards to.
+func TestFileCheckTwoNamesOneForwardedAddress(t *testing.T) {
+	site := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "<title>Sonarr</title>")
+	}))
+	withFakeFileDNS(t, map[string][]string{"old.example.com": {"203.0.113.5"}, "sonarr.home.example": {"127.0.0.1"}})
+	text := fmt.Sprintf("old.example.com {\n\treverse_proxy 127.0.0.1:%[1]d\n}\nhttp://sonarr.home.example:%[1]d {\n\treverse_proxy 127.0.0.1:%[1]d\n}\n", site)
+	o, store, _ := newLimitsOrchestrator(t)
+	_, _, sc, rows := submitPlanAndWait(t, o, store, PlanFromExtracted(ExtractAddresses(text)))
+	if len(rows) != 1 || rows[0].Host != "sonarr.home.example" {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if b, _ := rows[0].RawFingerprint["behind"].([]interface{}); len(b) != 1 || b[0] != fmt.Sprintf("127.0.0.1:%d", site) {
+		t.Errorf("behind note = %v", rows[0].RawFingerprint["behind"])
+	}
+	if why, _ := reasonIn(t, store, sc.ID, FileGroupBehind, fmt.Sprintf("127.0.0.1:%d", site)); why != "sonarr.home.example" {
+		t.Errorf("behind group: %q", why)
+	}
+	n := notesOf(t, store, sc.ID)
+	if s := n.Summary; s.BehindProxy != 1 || s.Rows != 1 || s.Public != 1 {
+		t.Errorf("summary = %+v", s)
+	}
+	addsUp(t, n.Summary)
 }
