@@ -3181,7 +3181,7 @@ dialog reads:
 |--------|------|-----------------|
 | **HOPS export** (HOPS 3) | **Export all**, or a single-dashboard export | As it was. |
 | **HOPS export** (HOPS 2) | An export from HOPS 2 | Converted: each group becomes a folder (see [What changes](#what-changes)). |
-| **Homer** | Homer's `config.yml` | One dashboard; each Homer service group becomes a folder. |
+| **Homer** | Homer's `config.yml` | One dashboard; each Homer service group becomes a folder. Homer's message (with the subtitle as its first line) becomes a note at the top of the tab, in a *Message* folder, and the header links become tiles in a *Links* folder. |
 | **Dashy** | Dashy's `conf.yml` | One dashboard; each section becomes a folder, and a tile that groups links (sub-items) becomes a folder of those links, after its section. |
 | **Heimdall** | Heimdall's list of apps (signed in to Heimdall, open `http://<your-heimdall>/api/item` and save the page as a `.json` file) | A dashboard called *Heimdall Import*; each tag becomes a folder; untagged apps go in *Services*. |
 
@@ -3227,18 +3227,26 @@ Good to know:
 - **What couldn't come across** is listed when the import finishes, so
   nothing is lost silently. Each line starts *Not brought in:* and names
   the tiles, folders or apps it is about. For example:
-  - icons HOPS can't draw (Font Awesome, emoji, an image on the old
-    dashboard's own server) get a generic icon (or a matched one);
+  - Font Awesome icons come across as the same icons: Font Awesome Free is
+    built into HOPS, so they show with no internet. Old Font Awesome names
+    are read as their new ones. A regular-style icon that Font Awesome Free
+    has only in solid uses the solid one, and the result counts them. A Font
+    Awesome Pro icon (or an unknown name) gets a generic icon and is named;
+  - icons HOPS can't draw (emoji, an image on the old dashboard's own
+    server) get a generic icon (or a matched one);
   - every Heimdall icon, because Heimdall keeps its icons on its own
     server (HOPS matches icons by name when **Auto-match icons** is
     ticked);
-  - tags (Homer and Dashy), Homer's smart cards, Dashy's status checks
-    (imported tiles start with status checks **Off**), and tile colours;
+  - tags (Homer and Dashy: HOPS has no tags; to keep a tag's tiles
+    together, make a folder for each tag in edit mode), Homer's smart
+    cards, Dashy's status checks (imported tiles start with status checks
+    **Off**), and tile colours;
   - folder icons HOPS can't draw (those it can draw are brought in), and
     Dashy's section display settings other than *collapsed*;
-  - the other dashboard's theme, colours, header links, message and
-    footer (to choose a HOPS theme, click **Theme settings** in the top
-    bar);
+  - the other dashboard's theme, colours, logo (a HOPS dashboard has no
+    logo) and footer (to choose a HOPS theme, click **Theme settings** in
+    the top bar), a header link to another page of the old dashboard, and
+    a Homer message read from an address;
   - any other setting HOPS doesn't know, by its name in the file;
   - Dashy widgets are left out (a section with only widgets is not
     imported), and tiles that opened another way in Dashy open in a new

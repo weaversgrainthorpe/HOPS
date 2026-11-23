@@ -42,19 +42,31 @@ async function tilesWithoutIcon(page: Page): Promise<string[]> {
     .map((e) => e.textContent?.trim() ?? '?'));
 }
 
-test("Homer's own example: every tile draws an icon, and the lost Font Awesome icons are listed", async ({ page }) => {
+test("Homer's own example: every Font Awesome icon draws with the internet's icon service blocked, links and message come across", async ({ page }) => {
+  // Font Awesome Free is built into HOPS (Task 144): nothing may come from api.iconify.design.
+  const outside: string[] = [];
+  await page.route('**://api.iconify.design/**', (route) => {
+    outside.push(route.request().url());
+    return route.abort();
+  });
   await importSample(page, 'homer-upstream.yml');
   const warning = page.getByTestId('import-warning');
   await expect(warning).toBeVisible();
-  await expect(warning).toContainText('Not brought in: icons for 5 tiles');
-  await expect(warning).toContainText('Get started');
-  // What else Homer has that HOPS doesn't bring in is listed too, never dropped silently.
+  await expect(warning).toContainText('Font Awesome icons (built into HOPS');
+  // What Homer has that HOPS doesn't bring in is listed, never dropped silently; icons aren't among it.
   await expect(warning).toContainText('Not brought in: tags on 5 tiles');
-  await expect(warning).toContainText("Not brought in: Homer's theme and colours, header links (Contribute, Wiki)");
+  await expect(warning).toContainText("Not brought in: Homer's theme and colours");
+  await expect(warning).not.toContainText('icons for');
   const p = await importedPath(page, 'Demo dashboard');
   try {
     await page.goto(p);
     await expect.poll(() => tilesWithoutIcon(page), { timeout: 5000 }).toEqual([]);
+    for (const f of ['Message', 'Links', 'Applications']) {
+      await expect(page.getByRole('group', { name: `${f} folder` })).toBeVisible();
+    }
+    await expect(page.getByRole('group', { name: 'Links folder' })).toContainText('Contribute');
+    await expect(page.getByRole('group', { name: 'Message folder' })).toContainText('Find more information on');
+    expect(outside).toEqual([]);
   } finally {
     await deleteDashboardsNamed(page, ['Demo dashboard']);
   }

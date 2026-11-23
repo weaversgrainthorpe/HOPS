@@ -1,8 +1,9 @@
 # Written for HOPS's import tests: one of each thing Homer has that HOPS doesn't bring in (tags,
 # smart cards with their settings, search keywords, background colours, an unknown tile field, a
 # folder icon HOPS can't draw, an unknown folder field, a target HOPS can't use, the theme, colours,
-# a stylesheet, header links, message, footer, subtitle, logo and icon, columns, and an unknown page
-# setting), so each must be listed after the import; and folder icons HOPS can draw, carried over.
+# a stylesheet, footer, logo and icon, columns, and an unknown page setting), so each must be listed
+# after the import; and folder icons HOPS can draw, header links, the message and the subtitle,
+# carried over (Task 144).
 # The key below is not a real one: it must never be shown.
 title: "Left out"
 subtitle: "Home"

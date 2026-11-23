@@ -1,0 +1,199 @@
+package converters
+
+import (
+	"fmt"
+	"net/url"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/models"
+	xhtml "golang.org/x/net/html"
+)
+
+// What Homer, Dashy and Heimdall share on import (Task 144): the header links become a "Links"
+// folder at the top of the tab, and a message becomes a note.
+
+// MaxNoteRunes is the longest note body HOPS saves (api maxDescriptionRunes); a longer message is
+// cut there, and the result says so.
+const MaxNoteRunes = 2000
+
+// headerLink is one of the other dashboard's header links (Homer links, Dashy navLinks).
+type headerLink struct {
+	name, url, icon, target string
+}
+
+// linkProblem is why a link can't be a tile, or "": only a web address (http or https) can.
+func linkProblem(raw string) string {
+	raw = strings.TrimSpace(raw)
+	switch {
+	case raw == "":
+		return "it has no address"
+	case strings.HasPrefix(raw, "#"):
+		return "it opens another page of the old dashboard, which lives in its own file"
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "its address isn't a web address HOPS can open"
+	}
+	return ""
+}
+
+// linksFolder makes the "Links" folder from the header links (nil when none can be a tile), and
+// lists each link left out with why. openMode turns a link's target into how the tile opens.
+func linksFolder(links []headerLink, icons *iconTally, openMode func(target string) string) (*models.Group, []string) {
+	g := &models.Group{ID: "group-links", Name: "Links", Entries: make([]models.Entry, 0)}
+	var left []string
+	for i, l := range links {
+		name := strings.TrimSpace(l.name)
+		if name == "" {
+			name = strings.TrimSpace(l.url)
+		}
+		if why := linkProblem(l.url); why != "" {
+			label := name
+			if label == "" {
+				label = "(no name)"
+			}
+			if u := strings.TrimSpace(l.url); u != "" && u != label {
+				label = fmt.Sprintf("%s (%s)", label, u)
+			}
+			left = append(left, fmt.Sprintf("%s: %s", label, why))
+			continue
+		}
+		icon, iconURL := icons.tile(name, l.icon)
+		g.Entries = append(g.Entries, models.Entry{
+			ID: fmt.Sprintf("entry-link-%d", i), Name: name, URL: strings.TrimSpace(l.url), Icon: icon, IconURL: iconURL,
+			OpenMode: openMode(l.target), Size: "medium", Order: len(g.Entries), StatusCheck: statusOff(),
+		})
+	}
+	if len(g.Entries) == 0 {
+		return nil, left
+	}
+	return g, left
+}
+
+// linksNote is the result's line for header links left out, or nil.
+func linksNote(whose string, left []string) []string {
+	if len(left) == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("Not brought in: %s header links that can't be tiles: %s.", whose, strings.Join(left, "; "))}
+}
+
+// noteTile is a note: heading and body text.
+func noteTile(id, heading, body string) models.Entry {
+	// Off like every imported tile (a note is never checked anyway).
+	return models.Entry{ID: id, Type: "note", Name: heading, Description: body, Size: "medium", OpenMode: "newtab", StatusCheck: statusOff()}
+}
+
+// capNote cuts a note body to MaxNoteRunes (at a line or word end where it can); cut is true when
+// it had to.
+func capNote(s string) (string, bool) {
+	if utf8.RuneCountInString(s) <= MaxNoteRunes {
+		return s, false
+	}
+	r := []rune(s)[:MaxNoteRunes-1]
+	out := string(r)
+	if i := strings.LastIndexAny(out, "\n "); i > MaxNoteRunes/2 {
+		out = out[:i]
+	}
+	return strings.TrimRight(out, " \n") + "…", true
+}
+
+// htmlToText turns a message's HTML into a note's plain text: <br> and the end of a paragraph or
+// block are a new line, a link <a href=u>t</a> is "t (u)" (only "u" when t is u), entities are
+// decoded, and every other tag is dropped, with the contents of <script> and <style>. No raw HTML is
+// ever kept. One pass over the input (the tokenizer reads each byte once), and the output is never
+// longer than the input's text, so the work is bounded by the file's size limits.
+func htmlToText(s string) string {
+	z := xhtml.NewTokenizer(strings.NewReader(s))
+	var b strings.Builder
+	var href string
+	inLink := false
+	linkStart := 0
+	skip := 0 // inside <script> or <style>
+	newline := func() {
+		if b.Len() > 0 && !strings.HasSuffix(b.String(), "\n") {
+			b.WriteString("\n")
+		}
+	}
+	for {
+		tt := z.Next()
+		switch tt {
+		case xhtml.ErrorToken:
+			return tidyText(b.String())
+		case xhtml.TextToken:
+			if skip == 0 {
+				raw := z.Raw()
+				lead, trail := len(raw) > 0 && isSpace(raw[0]), len(raw) > 0 && isSpace(raw[len(raw)-1])
+				words := strings.Join(strings.Fields(string(z.Text())), " ")
+				if lead && b.Len() > 0 && !strings.HasSuffix(b.String(), " ") && !strings.HasSuffix(b.String(), "\n") {
+					b.WriteString(" ")
+				}
+				b.WriteString(words)
+				if trail && words != "" {
+					b.WriteString(" ")
+				}
+			}
+		case xhtml.StartTagToken, xhtml.SelfClosingTagToken, xhtml.EndTagToken:
+			name, hasAttr := z.TagName()
+			tag := string(name)
+			end := tt == xhtml.EndTagToken
+			switch tag {
+			case "script", "style":
+				if tt == xhtml.StartTagToken {
+					skip++
+				} else if end && skip > 0 {
+					skip--
+				}
+			case "br":
+				b.WriteString("\n")
+			case "p", "div", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "blockquote", "pre", "hr", "table":
+				newline()
+			case "a":
+				if !end {
+					href, inLink, linkStart = "", true, b.Len()
+					for hasAttr {
+						var k, v []byte
+						k, v, hasAttr = z.TagAttr()
+						if string(k) == "href" {
+							href = strings.TrimSpace(string(v))
+						}
+					}
+				} else if inLink {
+					inLink = false
+					text := strings.TrimSpace(b.String()[linkStart:])
+					if href != "" && linkProblem(href) == "" {
+						if text == "" || text == href {
+							s := strings.TrimRight(b.String()[:linkStart], " ")
+							b.Reset()
+							b.WriteString(s)
+							if s != "" && !strings.HasSuffix(s, "\n") {
+								b.WriteString(" ")
+							}
+							b.WriteString(href)
+						} else {
+							b.WriteString(" (" + href + ")")
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// isSpace: a text run that starts or ends with white space keeps one space there ("a <b>b</b>").
+func isSpace(c byte) bool { return c == ' ' || c == '\n' || c == '\t' || c == '\r' }
+
+// tidyText trims each line and drops empty lines at the ends and runs of more than one.
+func tidyText(s string) string {
+	lines := strings.Split(s, "\n")
+	out := make([]string, 0, len(lines))
+	for _, l := range lines {
+		l = strings.TrimSpace(l)
+		if l == "" && (len(out) == 0 || out[len(out)-1] == "") {
+			continue
+		}
+		out = append(out, l)
+	}
+	return strings.TrimSpace(strings.Join(out, "\n"))
+}

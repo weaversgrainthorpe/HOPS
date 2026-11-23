@@ -63,10 +63,20 @@ func TestHomerLeftOutIsListed(t *testing.T) {
 		t.Errorf("Apps folder kept an icon HOPS can't draw: %q %q", g.Icon, g.IconURL)
 	}
 	page := noteWith(t, notes, "Not brought in: Homer's ")
-	for _, want := range []string{"theme and colours", "header links (Wiki)", "message", "footer", "subtitle", "logo", "number of columns", `the settings "connectivityCheck"`, "Theme settings"} {
+	for _, want := range []string{"theme and colours", "footer", "logo (a file on the old dashboard's own server", "number of columns", `the settings "connectivityCheck"`, "Theme settings"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page note lacks %q: %s", want, page)
 		}
+	}
+	// The header links, the message and the subtitle are brought in (Task 144).
+	for _, never := range []string{"header links", "message", "subtitle"} {
+		if strings.Contains(page, never) {
+			t.Errorf("page note still lists %q: %s", never, page)
+		}
+	}
+	tileNamed(t, folderNamed(t, d, "Links"), "Wiki")
+	if n := tileNamed(t, folderNamed(t, d, "Message"), "Hello"); n.Type != "note" || n.Description != "Home" {
+		t.Errorf("message note: %+v", n)
 	}
 	// Colours, the theme and the stylesheet are said once; the logo and the page icon once.
 	if strings.Count(page, "theme and colours") != 1 || strings.Count(page, "logo") != 1 {
@@ -78,7 +88,7 @@ func TestHomerLeftOutIsListed(t *testing.T) {
 func TestDashyLeftOutIsListed(t *testing.T) {
 	d, notes := convertFixture(t, "dashy-leftout.yml", ConvertFromDashy)
 	// The sub-item One's tag is listed too: sub-items are checked like any tile.
-	noteWith(t, notes, "Not brought in: tags on 2 tiles: Tagged, One. HOPS has no tags.")
+	noteWith(t, notes, "Not brought in: tags on 2 tiles: Tagged, One. HOPS has no tags: ")
 	// statusCheck: false is a check that was off: nothing lost.
 	if n := noteWith(t, notes, "Not brought in: status checks on 1 tile: Checked."); !strings.Contains(n, "Status check") {
 		t.Errorf("status checks: %s", n)

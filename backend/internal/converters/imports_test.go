@@ -106,14 +106,24 @@ func TestConvertIcon(t *testing.T) {
 	}
 }
 
+// Homer's own demo config (Task 144): the owner's "it is missing rather a lot". Every icon, the
+// header links, the message and the subtitle come across; only what HOPS truly has no place for is
+// listed.
 func TestHomerUpstreamExample(t *testing.T) {
 	d, notes := convertFixture(t, "homer-upstream.yml", ConvertFromHomer)
 	if d.Name != "Demo dashboard" {
 		t.Errorf("name %q", d.Name)
 	}
+	groups := d.Tabs[0].Groups
+	if len(groups) != 3 || groups[0].Name != "Message" || groups[1].Name != "Links" || groups[2].Name != "Applications" {
+		t.Fatalf("folders: %+v", groups)
+	}
 	g := folderNamed(t, d, "Applications")
 	if len(g.Entries) != 5 {
 		t.Fatalf("tiles %d", len(g.Entries))
+	}
+	if g.Icon != "fa6-solid:cloud" {
+		t.Errorf("Applications folder icon: %q", g.Icon)
 	}
 	// Every icon is Font Awesome: each is the built-in Font Awesome icon, none the generic one.
 	for _, e := range g.Entries {
@@ -121,7 +131,31 @@ func TestHomerUpstreamExample(t *testing.T) {
 			t.Errorf("%q: want a built-in Font Awesome icon, got %q", e.Name, e.Icon)
 		}
 	}
-	neverShown(t, notes, "icons for", "Font Awesome")
+	links := folderNamed(t, d, "Links")
+	if e := tileNamed(t, links, "Contribute"); e.Icon != "fa6-brands:github" || e.URL != "https://github.com/homer-dashboard/homer" || e.OpenMode != "newtab" {
+		t.Errorf("Contribute: %+v", e)
+	}
+	if e := tileNamed(t, links, "Wiki"); e.Icon != "fa6-solid:book" || e.URL != "https://www.wikipedia.org/" {
+		t.Errorf("Wiki: %+v", e)
+	}
+	// The message: a note, its title the heading, the subtitle then the content as plain text.
+	msg := tileNamed(t, folderNamed(t, d, "Message"), "Demo !")
+	want := "Homer\nThis is a dummy homepage demo.\nFind more information on github.com/homer-dashboard/homer (https://github.com/homer-dashboard/homer)"
+	if msg.Type != "note" || msg.Description != want {
+		t.Errorf("message note: type %q, text %q; want %q", msg.Type, msg.Description, want)
+	}
+	if strings.ContainsAny(msg.Description, "<>") {
+		t.Errorf("the note kept HTML: %q", msg.Description)
+	}
+	// Only what is truly left out: the tags (with what to do), the theme, footer, logo, the
+	// header switch, the refresh interval and the message's look.
+	all := strings.Join(notes, "\n")
+	for _, want := range []string{"tags on 5 tiles", "a folder for each tag", "theme and colours", "footer", "logo (a file on the old dashboard's own server", `"header"`, `"updateIntervalMs"`, `message settings "icon", "style"`} {
+		if !strings.Contains(all, want) {
+			t.Errorf("notes lack %q:\n%s", want, all)
+		}
+	}
+	neverShown(t, notes, "icons for", "Font Awesome", "header links", "subtitle", "Contribute", "Wiki", "message from an address")
 }
 
 func TestHomerHomelab(t *testing.T) {

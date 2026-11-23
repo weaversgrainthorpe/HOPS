@@ -26,7 +26,25 @@ const GenericIcon = genericIcon
 type HomerConfig struct {
 	Title    string         `yaml:"title"`
 	Subtitle string         `yaml:"subtitle"`
+	Logo     string         `yaml:"logo"`
 	Services []HomerService `yaml:"services"`
+	Links    []HomerLink    `yaml:"links"`
+	Message  *HomerMessage  `yaml:"message"`
+}
+
+// HomerLink is one of Homer's header links.
+type HomerLink struct {
+	Name   string `yaml:"name"`
+	Icon   string `yaml:"icon"`
+	URL    string `yaml:"url"`
+	Target string `yaml:"target"`
+}
+
+// HomerMessage is Homer's message box: a title and HTML content, or content fetched from url.
+type HomerMessage struct {
+	Title   string `yaml:"title"`
+	Content string `yaml:"content"`
+	URL     string `yaml:"url"`
 }
 
 type HomerService struct {
@@ -148,6 +166,9 @@ func iconNote(lostTiles, lostFolders []string) []string {
 // folderIconAdvice ends a note about icons that names folders: a folder lost its icon has none.
 const folderIconAdvice = "Each tile got the generic icon, or one matched by its name when Auto-match icons is ticked, and each folder has no icon; to choose one, open the tile's or folder's dialog in edit mode and use Icon."
 
+// tagsAdvice ends a note that lists tags: HOPS makes no folders for them, but one can by hand.
+const tagsAdvice = "HOPS has no tags: to keep a tag's tiles together, make a folder for each tag in edit mode and move its tiles into it."
+
 // themeAdvice ends a note that lists another dashboard's theme.
 const themeAdvice = "To choose a HOPS theme, click Theme settings in the top bar."
 
@@ -180,7 +201,7 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	}
 	rawServices := asList(raw["services"])
 	tiles := newLeftOut("tile", []string{"name", "logo", "icon", "subtitle", "url", "target"},
-		leftKind{label: "tags", keys: []string{"tag", "tagstyle"}, advice: "HOPS has no tags."},
+		leftKind{label: "tags", keys: []string{"tag", "tagstyle"}, advice: tagsAdvice},
 		// A smart card's own settings (where it reads from, its key) are part of the card.
 		leftKind{label: "smart cards (Homer's live information; here they are plain links)",
 			keys: []string{"type", "endpoint", "apikey", "useCredentials", "headers", "updateIntervalMs"}},
@@ -198,12 +219,33 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	dashboard := models.Dashboard{ID: "home", Name: name, Path: "/home", Tabs: make([]models.Tab, 0)}
 	tab := models.Tab{ID: "main", Name: "Main", Groups: make([]models.Group, 0)}
 
+	// The top of the tab: the message (with the subtitle as its first line) as a note, then the
+	// header links as a "Links" folder. HOPS dashboards have no description, so the subtitle goes
+	// in the note; with no message it is a note of its own.
+	var messageNotes []string
+	if g, more := homerMessage(homer, raw); g != nil {
+		tab.Groups = append(tab.Groups, *g)
+		messageNotes = more
+	} else {
+		messageNotes = more
+	}
+	var links []headerLink
+	for _, l := range homer.Links {
+		links = append(links, headerLink{name: l.Name, url: l.URL, icon: l.Icon, target: l.Target})
+	}
+	linkGroup, linksLeft := linksFolder(links, icons, func(target string) string {
+		return homerOpenMode("", target, nil)
+	})
+	if linkGroup != nil {
+		tab.Groups = append(tab.Groups, *linkGroup)
+	}
+
 	for i, service := range homer.Services {
 		gname := strings.TrimSpace(service.Name)
 		if gname == "" {
 			gname = "Services" // Homer allows a group with only items
 		}
-		group := models.Group{ID: fmt.Sprintf("group-%d", i), Name: gname, Order: i, Entries: make([]models.Entry, 0)}
+		group := models.Group{ID: fmt.Sprintf("group-%d", i), Name: gname, Order: len(tab.Groups), Entries: make([]models.Entry, 0)}
 		var rawItems []any
 		var gLogo string
 		if i < len(rawServices) {
@@ -220,14 +262,7 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 			}
 			// Homer shows the logo when there is one, else the icon.
 			icon, iconURL := icons.tile(item.Name, item.Logo, item.Icon)
-			openMode := "newtab"
-			switch item.Target {
-			case "", "_blank":
-			case "_self":
-				openMode = "sametab"
-			default: // _parent, _top, a named window
-				otherTargets = append(otherTargets, fmt.Sprintf("%s (%s)", item.Name, item.Target))
-			}
+			openMode := homerOpenMode(item.Name, item.Target, &otherTargets)
 			group.Entries = append(group.Entries, models.Entry{
 				ID: fmt.Sprintf("entry-%d-%d", i, j), Name: item.Name, Description: item.Subtitle,
 				URL: item.URL, Icon: icon, IconURL: iconURL, OpenMode: openMode, Size: "medium", Order: j,
@@ -242,18 +277,17 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	if len(otherTargets) > 0 {
 		notes = append(notes, fmt.Sprintf("These tiles opened another way in Homer and now open in a new tab: %s.", noteList(otherTargets)))
 	}
+	notes = append(notes, messageNotes...)
+	notes = append(notes, linksNote("Homer's", linksLeft)...)
 	notes = append(notes, tiles.notes()...)
 	notes = append(notes, folders.notes()...)
-	page := pageLeftOut("Homer's", raw, []string{"title", "services"}, []pageKind{
+	page := pageLeftOut("Homer's", raw, []string{"title", "services", "links", "message", "subtitle"}, []pageKind{
 		{key: "theme", label: "theme and colours"},
 		{key: "colors", label: "theme and colours"},
 		{key: "stylesheet", label: "theme and colours"},
-		{key: "links", label: "header links", names: namesIn("name")},
-		{key: "message", label: "message"},
 		{key: "footer", label: "footer"},
-		{key: "subtitle", label: "subtitle"},
-		{key: "logo", label: "logo"},
-		{key: "icon", label: "logo"},
+		{key: "logo", label: logoLabel(homer.Logo)},
+		{key: "icon", label: logoLabel(homer.Logo)},
 		{key: "columns", label: "number of columns"},
 	})
 	if raw["theme"] != nil || raw["colors"] != nil || raw["stylesheet"] != nil {
@@ -262,6 +296,79 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	notes = append(notes, page...)
 	out, err := json.Marshal(map[string]interface{}{"dashboards": []models.Dashboard{dashboard}})
 	return out, notes, err
+}
+
+// homerOpenMode is how a tile opens, from a Homer target; another kind of target is listed (when
+// others is given) and opens in a new tab.
+func homerOpenMode(name, target string, others *[]string) string {
+	switch target {
+	case "", "_blank":
+		return "newtab"
+	case "_self":
+		return "sametab"
+	}
+	if others != nil { // _parent, _top, a named window
+		*others = append(*others, fmt.Sprintf("%s (%s)", name, target))
+	}
+	return "newtab"
+}
+
+// logoLabel names another dashboard's logo in the "Not brought in" line, with why.
+func logoLabel(logo string) string {
+	logo = strings.TrimSpace(logo)
+	if strings.HasPrefix(logo, "http://") || strings.HasPrefix(logo, "https://") {
+		return "logo (a HOPS dashboard has no logo; a tab, folder or tile can have an icon)"
+	}
+	return "logo (a file on the old dashboard's own server, which HOPS can't fetch)"
+}
+
+// homerMessage is the folder holding Homer's message as a note (its title the heading, its HTML
+// content as plain text), with the subtitle as the note's first line; with no message, a note of the
+// subtitle alone; nil when there is neither. The lines are what of the message isn't brought in.
+func homerMessage(homer HomerConfig, raw map[string]any) (*models.Group, []string) {
+	var notes []string
+	subtitle := strings.TrimSpace(homer.Subtitle)
+	m := homer.Message
+	var heading, body string
+	folder := "Message"
+	if m != nil {
+		heading = strings.TrimSpace(m.Title)
+		body = htmlToText(m.Content)
+		if u := strings.TrimSpace(m.URL); u != "" {
+			notes = append(notes, "Not brought in: Homer's message from an address (Homer read it from that address each time; a HOPS note holds its own text).")
+		}
+		// Its look and how it updated (style, icon, refreshInterval, mapping) belong to Homer's box.
+		var look []string
+		for _, k := range sortedKeys(asMap(raw["message"])) {
+			switch k {
+			case "title", "content", "url":
+			default:
+				look = append(look, fmt.Sprintf("%q", k))
+			}
+		}
+		if len(look) > 0 {
+			notes = append(notes, fmt.Sprintf("Not brought in: Homer's message settings %s (a HOPS note has its own look).", strings.Join(look, ", ")))
+		}
+	}
+	if heading == "" && body == "" {
+		if subtitle == "" {
+			return nil, notes
+		}
+		heading, folder = subtitle, "Subtitle"
+	} else {
+		if subtitle != "" {
+			body = strings.TrimSpace(subtitle + "\n" + body)
+		}
+		if heading == "" {
+			heading = "Message"
+		}
+	}
+	body, cut := capNote(body)
+	if cut {
+		notes = append(notes, fmt.Sprintf("Homer's message was longer than a HOPS note holds (%d characters): the note has its start.", MaxNoteRunes))
+	}
+	g := &models.Group{ID: "group-message", Name: folder, Entries: []models.Entry{noteTile("entry-message", heading, body)}}
+	return g, notes
 }
 
 // dashyAppSettings names Dashy's app settings (appConfig) in plain words; any other is named as
@@ -322,7 +429,7 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 	// Dashy writes an id on items and sections it saves: nothing to bring in. Sub-items become a
 	// folder of their own (below).
 	tiles := newLeftOut("tile", []string{"title", "description", "icon", "url", "target", "id", "subItems"},
-		leftKind{label: "tags", keys: []string{"tags"}, advice: "HOPS has no tags."},
+		leftKind{label: "tags", keys: []string{"tags"}, advice: tagsAdvice},
 		leftKind{label: "status checks", keys: []string{"statusCheck", "statusCheckUrl", "statusCheckHeaders", "statusCheckAllowInsecure", "statusCheckAcceptCodes", "statusCheckMaxRedirects"}, present: truthy, advice: statusAdvice},
 		leftKind{label: "colours", keys: []string{"color", "backgroundColor"}, advice: colourAdvice},
 		leftKind{label: "keyboard shortcuts", keys: []string{"hotkey"}},
