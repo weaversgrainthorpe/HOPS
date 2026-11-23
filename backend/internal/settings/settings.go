@@ -38,7 +38,8 @@ type Definition struct {
 	// Type is a hint used by the API and frontend to render the right input.
 	// One of: "int", "duration_seconds", "duration_minutes", "duration_hours",
 	// "bytes", "log_level", "enum", "cidr_list", "bool", "host" (a server
-	// name or address, may be empty), "pem" (pasted certificates, may be empty).
+	// name or address, may be empty), "pem" (pasted certificates, may be empty),
+	// "domain" (a bare domain name such as example.com, stored lower-cased; may be empty).
 	Type string
 
 	// Default is the seeded value used when no row exists for this key.
@@ -125,6 +126,7 @@ const (
 	KeyDiscoveryMaxParallelProbes   = "discovery.max_parallel_probes"
 	KeyDiscoveryPerHostTimeoutSecs  = "discovery.per_host_timeout_seconds"
 	KeyDiscoveryMaxScanMinutes      = "discovery.max_scan_minutes"
+	KeyDiscoveryDomain              = "discovery.domain"
 	KeyFoldersAnimatedBackgrounds   = "folders.animated_backgrounds"
 	KeyDisplayAnimations            = "display.animations"
 	KeyDisplaySignedOutButtons      = "display.signed_out_buttons"
@@ -324,6 +326,16 @@ var Definitions = []Definition{
 		Description: "A network scan that runs this long stops, keeps what it found, and is marked as stopped early. A typical home " +
 			"network (up to 254 devices) takes well under a minute; a much larger range can take far longer.",
 		Min: 1, Max: 240,
+	},
+	// Your domain (Task 138): empty is off. A network scan tries
+	// https://<machine name>.<this domain>/ for each machine it can name and
+	// uses that link only when the same app answers there (discovery's
+	// domainlinks.go). Typed in Settings › Discovery.
+	{
+		Key: KeyDiscoveryDomain, Type: "domain", Default: "",
+		Description: "If your sites are also reachable by name through your own domain (for example via a reverse proxy), " +
+			"type the domain here. A scan then tries https://<machine name>.<your domain>/ for each machine it can name, " +
+			"and uses that link when it's the same app.",
 	},
 	{
 		Key: KeyFoldersAnimatedBackgrounds, Type: "bool", Default: "true",
@@ -685,6 +697,7 @@ func (s *Service) Set(key, value string) error {
 	if !ok {
 		return fmt.Errorf("unknown setting key %q", key)
 	}
+	value = normalise(def, value)
 	if err := validate(def, value); err != nil {
 		return err
 	}
@@ -719,6 +732,7 @@ func (s *Service) Validate(key, value string) error {
 	if !ok {
 		return fmt.Errorf("unknown setting key %q", key)
 	}
+	value = normalise(def, value)
 	if err := validate(def, value); err != nil {
 		return err
 	}
@@ -831,6 +845,10 @@ func validate(def Definition, value string) error {
 		}
 	case "pem":
 		if _, err := syslogsend.ParseCerts(value); err != nil {
+			return err
+		}
+	case "domain":
+		if err := CheckDomain(value); err != nil {
 			return err
 		}
 	case "cidr_list":

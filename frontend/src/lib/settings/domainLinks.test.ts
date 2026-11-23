@@ -1,0 +1,43 @@
+import { describe, it, expect } from 'vitest';
+import { domainLine, domainSwitch, domainSummary, normaliseDomain, type DomainCheck } from './domainLinks';
+
+const dc = (outcome: string, extra: Partial<DomainCheck> = {}): DomainCheck => ({
+  outcome,
+  name: 'proxmox.example.com',
+  url: 'https://proxmox.example.com/',
+  addressUrl: 'https://192.0.2.3:8006/',
+  ...extra
+});
+
+describe('Your domain words (Task 138)', () => {
+  it('says each outcome in one short line, the address link kept unless it is the same app', () => {
+    expect(domainLine(dc('same'))).toBe('proxmox.example.com: same app, using it');
+    expect(domainLine(dc('no-answer'))).toBe('proxmox.example.com: no answer, using the address');
+    expect(domainLine(dc('different', { app: 'Grafana' }))).toBe('proxmox.example.com: a different app (Grafana), using the address');
+    expect(domainLine(dc('outside'))).toBe('proxmox.example.com: not on your home network, using the address');
+    expect(domainLine(dc('out-of-time'))).toBe('proxmox.example.com: not checked (time ran out), using the address');
+    // Not checked is never said as no answer.
+    expect(domainLine(dc('stopped'))).not.toMatch(/no answer/);
+    expect(domainLine(dc('shared'))).toMatch(/another machine has the same name/);
+    expect(domainLine(dc('unreadable'))).toMatch(/couldn't read/);
+  });
+
+  it('offers the other link only when the name is the same app', () => {
+    expect(domainSwitch(dc('same'), 'https://proxmox.example.com/')).toEqual({ label: 'Use the address instead', url: 'https://192.0.2.3:8006/' });
+    expect(domainSwitch(dc('same'), 'https://192.0.2.3:8006/')).toEqual({ label: 'Use proxmox.example.com instead', url: 'https://proxmox.example.com/' });
+    expect(domainSwitch(dc('no-answer'), 'https://192.0.2.3:8006/')).toBeNull();
+    expect(domainSwitch(undefined, 'x')).toBeNull();
+  });
+
+  it('counts the outcomes for the summary, and says nothing when no link was tried', () => {
+    expect(domainSummary([{}, {}])).toBe('');
+    expect(domainSummary([{ domainCheck: dc('same') }, { domainCheck: dc('same') }, { domainCheck: dc('no-answer') }, { domainCheck: dc('different') }, {}])).toBe(
+      'Your domain: HOPS tried the link by name for 4 rows. 2 are the same app and use the link by name, 1 had no answer, 1 had a different app. Each row says what happened under its link.'
+    );
+    expect(domainSummary([{ domainCheck: dc('out-of-time') }])).toMatch(/1 row\. 1 wasn't checked because time ran out\./);
+  });
+
+  it('keeps a domain as the server stores it', () => {
+    expect(normaliseDomain('  Example.COM. ')).toBe('example.com');
+  });
+});

@@ -8,6 +8,7 @@ import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } f
 import { parseUsageResponse, type IconUsage, type IconUse } from '$lib/icons/iconManage';
 import { isUse, parseBackgroundUsage, type BackgroundUsage, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
 import { parsePackagedResponse, type PackagedInfo } from '$lib/icons/packagedIcons';
+import type { DomainCheck } from '$lib/settings/domainLinks';
 import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView } from '$lib/helper/computers';
 import { KEPT_HEADER, isKept, noteKept } from './swCache';
 import { isBackendDownStatus } from './errors';
@@ -1910,6 +1911,8 @@ export interface DiscoveryResult {
   categoryNote?: string;
   /** Set on rows from this computer's gateway: "Your router (this computer's gateway)" (Task 116). */
   gatewayNote?: string;
+  /** What the scan found when it tried the row's link on Your domain (Task 138); absent when it tried none. */
+  domainCheck?: DomainCheck;
   suggestedName: string;
   suggestedIcon?: string;
   suggestedUrl: string;

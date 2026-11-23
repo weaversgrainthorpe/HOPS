@@ -1,0 +1,98 @@
+/**
+ * Your domain (Task 138): the words of Settings › Discovery › Your domain and of what a network scan found
+ * when it tried each named machine's link on it (the results page's note under a row's link, and the summary).
+ * The server decides each outcome (backend/internal/discovery/domainlinks.go); these are only its words.
+ */
+
+/** The setting's key, as the server's registry has it. */
+export const DOMAIN_KEY = 'discovery.domain';
+
+/** The box's example: never anyone's real domain. */
+export const DOMAIN_PLACEHOLDER = 'e.g. example.com';
+
+/** What the server stores for what is typed: trimmed, lower-cased, without a final dot. */
+export function normaliseDomain(v: string): string {
+  return v.trim().toLowerCase().replace(/\.$/, '');
+}
+
+/** One row's check, as the server sends it (Result.domainCheck). */
+export interface DomainCheck {
+  outcome: 'same' | 'no-answer' | 'different' | 'outside' | 'out-of-time' | 'stopped' | 'shared' | 'unreadable' | string;
+  /** The name tried (proxmox.example.com) and its link. */
+  name: string;
+  url: string;
+  /** The row's link by its address, kept so the row can switch back to it. */
+  addressUrl: string;
+  /** What answered instead (a different app). */
+  app?: string;
+  /** Why the name gave no answer. */
+  why?: string;
+}
+
+/** The short line shown under a row's link: what the scan found at the name's link, and which link the row uses. */
+export function domainLine(dc: DomainCheck): string {
+  const n = dc.name;
+  switch (dc.outcome) {
+    case 'same':
+      return `${n}: same app, using it`;
+    case 'no-answer':
+      return `${n}: no answer, using the address`;
+    case 'different':
+      return `${n}: a different app (${dc.app || 'not recognised'}), using the address`;
+    case 'outside':
+      return `${n}: not on your home network, using the address`;
+    case 'out-of-time':
+      return `${n}: not checked (time ran out), using the address`;
+    case 'stopped':
+      return `${n}: not checked (the scan was stopped), using the address`;
+    case 'shared':
+      return `${n}: another machine has the same name, so HOPS can't tell which it is; using the address`;
+    case 'unreadable':
+      return "HOPS couldn't read what this scan found on your domain for this row. Scan again to check it.";
+    default:
+      return `${n}: HOPS can't say what happened, using the address`;
+  }
+}
+
+/** The row's link can switch: to the address when it uses the name's link, back to the name's when it uses the address. */
+export function domainSwitch(dc: DomainCheck | undefined, current: string): { label: string; url: string } | null {
+  if (!dc || dc.outcome !== 'same' || !dc.addressUrl || !dc.url) return null;
+  if (current === dc.addressUrl) return { label: `Use ${dc.name} instead`, url: dc.url };
+  return { label: 'Use the address instead', url: dc.addressUrl };
+}
+
+const PARTS: readonly [string, string, string][] = [
+  // outcome, one, many
+  ['same', 'is the same app and uses the link by name', 'are the same app and use the link by name'],
+  ['no-answer', 'had no answer', 'had no answer'],
+  ['different', 'had a different app', 'had a different app'],
+  ['outside', "isn't on your home network", "aren't on your home network"],
+  ['out-of-time', "wasn't checked because time ran out", "weren't checked because time ran out"],
+  ['stopped', "wasn't checked because the scan was stopped", "weren't checked because the scan was stopped"],
+  ['shared', 'shares its name with another machine', 'share their name with another machine'],
+  ['unreadable', "couldn't be read back", "couldn't be read back"]
+];
+
+/**
+ * The scan's counts ("" when it tried no link), e.g. "Your domain: HOPS tried the link by name for 3 rows. 2 are
+ * the same app and use the link by name, 1 had no answer. Each row says what happened under its link."
+ */
+export function domainSummary(rows: readonly { domainCheck?: DomainCheck }[]): string {
+  const counts = new Map<string, number>();
+  let total = 0;
+  for (const r of rows) {
+    if (!r.domainCheck) continue;
+    total++;
+    counts.set(r.domainCheck.outcome, (counts.get(r.domainCheck.outcome) ?? 0) + 1);
+  }
+  if (total === 0) return '';
+  const parts: string[] = [];
+  for (const [k, one, many] of PARTS) {
+    const c = counts.get(k) ?? 0;
+    if (c > 0) parts.push(`${c} ${c === 1 ? one : many}`);
+    counts.delete(k);
+  }
+  const other = [...counts.values()].reduce((a, b) => a + b, 0);
+  if (other > 0) parts.push(`HOPS can't say what happened for ${other}`);
+  return `Your domain: HOPS tried the link by name for ${total} ${total === 1 ? 'row' : 'rows'}. ${parts.join(', ')}. Each row says what happened under its link.`;
+}

@@ -30,6 +30,7 @@
   import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
+  import { DOMAIN_PLACEHOLDER, normaliseDomain } from '$lib/settings/domainLinks';
 
   // Settings › Global settings. The settings shell shows this page only once signed in
   // with no pending password change (the server refuses the rest until then), so it loads the
@@ -376,6 +377,8 @@
     }
     // A number input binds a number: compare and store the text, or the row stays "unsaved".
     let value = String(raw);
+    // A domain is saved as the server keeps it (trimmed, lower-cased), so the row shows what is saved.
+    if (s.type === 'domain') value = normaliseDomain(value);
     if (s.type === 'bytes') {
       // Refused here, not sent: below 1 MB, empty or not a number (the server checks too).
       const parsed = parseMBInput(value, { min: s.min, max: s.max });
@@ -428,8 +431,8 @@
     if ((s.type === 'log_level' || s.type === 'enum') && s.enum) return false;
     return s.type !== 'bool' && s.type !== 'cidr_list' && s.type !== 'bytes' && !isText(s);
   }
-  /** A setting typed as text: a server name (host) or pasted certificates (pem). Empty means none. */
-  const isText = (s: SettingDef) => s.type === 'host' || s.type === 'pem';
+  /** A setting typed as text: a server name (host), a domain or pasted certificates (pem). Empty means none. */
+  const isText = (s: SettingDef) => s.type === 'host' || s.type === 'domain' || s.type === 'pem';
 
   // --- Send logs to a syslog server: Send a test line (to the SAVED settings) ---
   const SYSLOG_GROUP = 'syslog';
@@ -898,6 +901,16 @@
                   autocomplete="off"
                   spellcheck="false"
                   placeholder="e.g. 192.168.1.5"
+                  bind:value={drafts[s.key]}
+                />
+              {:else if s.type === 'domain'}
+                <input
+                  id={`setting-${s.key}`}
+                  class="text-setting"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder={DOMAIN_PLACEHOLDER}
                   bind:value={drafts[s.key]}
                 />
               {:else if s.type === 'pem'}

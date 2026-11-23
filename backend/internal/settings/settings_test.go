@@ -52,7 +52,7 @@ func TestEveryKeyHasADefinition(t *testing.T) {
 		KeyUploadMaxBytesImport, KeyUploadMaxBytesBackground, KeyUploadMaxBytesIcon, KeyUploadMaxBytesBackup,
 		KeyHTTPReadHeaderTimeoutSeconds, KeyHTTPReadTimeoutSeconds,
 		KeyHTTPWriteTimeoutSeconds, KeyHTTPIdleTimeoutSeconds,
-		KeyDiscoveryMaxParallelProbes, KeyDiscoveryPerHostTimeoutSecs, KeyDiscoveryMaxScanMinutes,
+		KeyDiscoveryMaxParallelProbes, KeyDiscoveryPerHostTimeoutSecs, KeyDiscoveryMaxScanMinutes, KeyDiscoveryDomain,
 		KeyFoldersAnimatedBackgrounds, KeyDisplayAnimations, KeyDisplaySignedOutButtons, KeyDisplayStickyBars, KeyDisplayDateStyle, KeyBackupKeepCount, KeyBackupKeepDays, KeyBackupMaxCount,
 		KeySyslogEnabled, KeySyslogServer, KeySyslogPort, KeySyslogProtocol, KeySyslogMinLevel, KeySyslogCertificate,
 	}
@@ -879,7 +879,8 @@ func TestValidateErrorsNameNoKeys(t *testing.T) {
 			if err == nil {
 				continue
 			}
-			if key.MatchString(err.Error()) || strings.Contains(err.Error(), "strconv") || strings.Contains(err.Error(), "invalid character") {
+			// "example.com" is the example a domain's refusal gives (Task 138), never a key.
+			if key.MatchString(strings.ReplaceAll(err.Error(), "example.com", "")) || strings.Contains(err.Error(), "strconv") || strings.Contains(err.Error(), "invalid character") {
 				t.Errorf("%s=%q: %q names a key or a Go error", d.Key, v, err.Error())
 			}
 		}

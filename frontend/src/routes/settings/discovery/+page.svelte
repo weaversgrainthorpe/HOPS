@@ -9,6 +9,7 @@
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
   import DetectorHonestyNote from '$lib/components/settings/DetectorHonestyNote.svelte';
+  import DomainSetting from '$lib/components/settings/DomainSetting.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
@@ -181,6 +182,8 @@
     <b>Diagnostics</b> to teach HOPS about anything it didn't recognise.
   </p>
   <DetectorHonestyNote />
+  <!-- Your domain (Task 138): a scan uses a machine's link by name on it when the same app answers there. -->
+  <DomainSetting />
 
   {#if loading}
     <p class="muted">Loading…</p>

@@ -2770,6 +2770,26 @@ try 2 or 3 on slow Wi-Fi) and **Longest scan** (default 30 minutes). A
 scan that reaches the longest time stops, keeps what it found, and is
 marked as stopped early.
 
+#### Your domain
+
+If you also reach your sites by name through your own domain (for example
+through a reverse proxy with a proper certificate), type that domain in
+**Your domain** on **Settings › Discovery**, for example `example.com`. Type
+the domain only: no `https://`, no `/` and no port. Leave it empty to turn
+this off (it is empty to start with). It is also listed under
+**Settings › Global settings › Discovery**.
+
+A scan then tries `https://<machine name>.<your domain>/` for each machine it
+found that has a name: a machine named `proxmox.internal` gets
+`https://proxmox.example.com/` tried. HOPS uses that link only when it answers
+and it is the same app as on the machine's address; otherwise the row keeps
+its address. Each machine only ever gets its own name, so two machines
+running the same app keep their own links. Under each such row's address a
+short line says what happened (for example *proxmox.example.com: same app,
+using it*, or *no answer, using the address*), and a note above the list
+counts them. When the row uses the name, **Use the address instead** switches
+it back (and **Use *name* instead** switches it again).
+
 ### The scan list
 
 **Settings › Discovery** lists your scans with **Created**, **Addresses**,

@@ -130,6 +130,20 @@ func (p *PassiveHints) Hostname(ip string) string {
 	return p.hostnameByIP[ip]
 }
 
+// hostnames is a copy of every name learnt, by IP.
+func (p *PassiveHints) hostnames() map[string]string {
+	if p == nil {
+		return nil
+	}
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	out := make(map[string]string, len(p.hostnameByIP))
+	for ip, n := range p.hostnameByIP {
+		out[ip] = n
+	}
+	return out
+}
+
 // MDNSFor returns the mDNS service instances we collected for an IP.
 func (p *PassiveHints) MDNSFor(ip string) []mdnsInstance {
 	p.mu.RLock()

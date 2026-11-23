@@ -250,6 +250,7 @@ func runMigrations(db *sql.DB) error {
 			curate_state     TEXT NOT NULL DEFAULT 'pending',
 			curate_overrides TEXT NOT NULL DEFAULT '{}',
 			created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			domain_check     TEXT NOT NULL DEFAULT '',
 			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
 		)`,
 
@@ -511,6 +512,11 @@ func runMigrations(db *sql.DB) error {
 	}
 	if err := addColumnIfMissing(db, "scans", "internal_domain", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return fmt.Errorf("failed to add scans.internal_domain column: %w", err)
+	}
+	// scan_results.domain_check (Task 138): what a scan's check of the row's
+	// link on Your domain found (JSON), '' when there was none.
+	if err := addColumnIfMissing(db, "scan_results", "domain_check", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return fmt.Errorf("failed to add scan_results.domain_check column: %w", err)
 	}
 
 	// sessions.last_used_at (optional idle sign-out, auth.session_idle_hours).

@@ -47,12 +47,15 @@
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
   import { isFileScan, isFileRow, fileRowAddress, addresses, NOTHING_CHECKED, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileNoteLines, skippedText, fileWarningLines } from '$lib/settings/fileSites';
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
+  import { domainLine, domainSwitch, domainSummary } from '$lib/settings/domainLinks';
   import type { Entry } from '$lib/types';
 
   const scanId = $derived(page.params.id ?? '');
 
   let scan = $state<DiscoveryScan | null>(null);
   let results = $state<DiscoveryResult[]>([]);
+  // Your domain (Task 138): what the scan found when it tried each named machine's link, counted.
+  let domainNote = $derived(domainSummary(results));
   let recentHosts = $state<string[]>([]);
   let phase = $state('');
   let progressOf = $state('');
@@ -675,6 +678,12 @@
   /** Saves the row's tick and tile fields; false (and said) when HOPS refused or couldn't be reached. */
   /** Why the last persistCurateState failed (null: it didn't). */
   let lastPersistError: unknown = null;
+  /** Your domain's switch: the row's link becomes the other one (by name or by address), saved as a typed one is. */
+  function useLink(r: DiscoveryResult, url: string) {
+    urlDrafts[r.id] = url;
+    void persistCurateState(r);
+  }
+
   async function persistCurateState(r: DiscoveryResult, quiet = false): Promise<boolean> {
     lastPersistError = null;
     autoTicked.delete(r.id);
@@ -953,6 +962,14 @@
           {fileSkipped.text}
           See <a href={`/settings/discovery/diagnostics?scan=${encodeURIComponent(scan.id)}#skipped`}>Discovery › Diagnostics</a>.
         </span>
+      </p>
+    {/if}
+
+    {#if domainNote}
+      <!-- Your domain (Task 138): the counts of what each named machine's link gave, the file note's look. -->
+      <p class="status-banner boxed tone-info domain-summary" role="status" data-testid="domain-summary">
+        <Icon icon="mdi:information-outline" width="20" />
+        <span>{domainNote}</span>
       </p>
     {/if}
 
@@ -1246,6 +1263,17 @@
                     </button>
                   {/if}
                 </InputWithIcon>
+                {#if r.domainCheck}
+                  <!-- Your domain (Task 138): what the scan found at the machine's link by name, and the other
+                       link one click away (the address stays reachable). -->
+                  {@const sw = isPromoted ? null : domainSwitch(r.domainCheck, addr)}
+                  <div class="muted small domain-note" data-testid="domain-note">
+                    {domainLine(r.domainCheck)}
+                    {#if sw}
+                      <Button variant="secondary" size="small" ariaLabel={`${sw.label}, for ${rowName}`} onclick={() => useLink(r, sw.url)}>{sw.label}</Button>
+                    {/if}
+                  </div>
+                {/if}
               </td>
             </tr>
             {#if !isPromoted}
@@ -1333,7 +1361,9 @@
   .file-address { overflow-wrap: anywhere; }
   .scan-error { margin-bottom: 1rem; }
   /* A file check's notes (Task 126): the warnings box's spacing. */
-  .file-note, .skipped-note { margin: 0 0 1rem; }
+  .file-note, .skipped-note, .domain-summary { margin: 0 0 1rem; }
+  /* Your domain's line under a row's link, its switch button beside it (wrapping when narrow). */
+  .domain-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; margin-top: 0.25rem; overflow-wrap: anywhere; }
   .progress { margin-bottom: 1rem; }
   .recent { margin: 0.4rem 0 0; }
   /* The look is app.css .status-banner.boxed (warning): the theme's colours. */

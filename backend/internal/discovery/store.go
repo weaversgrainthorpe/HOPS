@@ -229,19 +229,60 @@ func insertResult(q execer, r *Result) error {
 	if category == "" {
 		category = CategoryOther
 	}
+	domain := ""
+	if r.DomainCheck != nil {
+		b, err := json.Marshal(r.DomainCheck)
+		if err != nil {
+			return fmt.Errorf("domain check: %w", err)
+		}
+		domain = string(b)
+	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err := q.Exec(`
 		INSERT INTO scan_results (
 			id, scan_id, host, hostname, port, detector_id, confidence, category,
 			suggested_name, suggested_icon, suggested_url, suggested_desc,
-			raw_fingerprint, curate_state, curate_overrides, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			raw_fingerprint, curate_state, curate_overrides, created_at, domain_check
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		r.ID, r.ScanID, r.Host, r.Hostname, r.Port, r.DetectorID, r.Confidence, category,
 		r.SuggestedName, r.SuggestedIcon, r.SuggestedURL, r.SuggestedDesc,
-		string(raw), r.CurateState, string(overrides), now,
+		string(raw), r.CurateState, string(overrides), now, domain,
 	)
 	return err
+}
+
+// resultColumns are the columns every read of a result selects, in the
+// order scanResult reads them.
+const resultColumns = `id, scan_id, host, hostname, port, detector_id, confidence, category,
+		       suggested_name, suggested_icon, suggested_url, suggested_desc,
+		       raw_fingerprint, curate_state, curate_overrides, created_at, domain_check`
+
+// rowScanner is a *sql.Row or *sql.Rows.
+type rowScanner interface{ Scan(dest ...any) error }
+
+// scanResult reads one row of resultColumns.
+func scanResult(sc rowScanner) (*Result, error) {
+	r := &Result{}
+	var raw, overrides, domain string
+	if err := sc.Scan(
+		&r.ID, &r.ScanID, &r.Host, &r.Hostname, &r.Port, &r.DetectorID, &r.Confidence, &r.Category,
+		&r.SuggestedName, &r.SuggestedIcon, &r.SuggestedURL, &r.SuggestedDesc,
+		&raw, &r.CurateState, &overrides, &r.CreatedAt, &domain,
+	); err != nil {
+		return nil, err
+	}
+	_ = json.Unmarshal([]byte(raw), &r.RawFingerprint)
+	_ = json.Unmarshal([]byte(overrides), &r.CurateOverrides)
+	if domain != "" {
+		dc := &DomainCheck{}
+		if err := json.Unmarshal([]byte(domain), dc); err != nil {
+			// Never dropped quietly: the row says its check couldn't be read.
+			dc = &DomainCheck{Outcome: DomainUnreadable}
+		}
+		r.DomainCheck = dc
+	}
+	return r, nil
 }
 
 // ListResults returns every result for a scan, ordered by host then
@@ -270,19 +311,9 @@ func (s *Store) ListResultsSince(scanID, since string) ([]*Result, error) {
 	var rows *sql.Rows
 	var err error
 	if since == "" {
-		rows, err = s.db.Query(`
-			SELECT id, scan_id, host, hostname, port, detector_id, confidence, category,
-			       suggested_name, suggested_icon, suggested_url, suggested_desc,
-			       raw_fingerprint, curate_state, curate_overrides, created_at
-			FROM scan_results WHERE scan_id = ?
-		`, scanID)
+		rows, err = s.db.Query(`SELECT `+resultColumns+` FROM scan_results WHERE scan_id = ?`, scanID)
 	} else {
-		rows, err = s.db.Query(`
-			SELECT id, scan_id, host, hostname, port, detector_id, confidence, category,
-			       suggested_name, suggested_icon, suggested_url, suggested_desc,
-			       raw_fingerprint, curate_state, curate_overrides, created_at
-			FROM scan_results WHERE scan_id = ? AND created_at >= ?
-		`, scanID, since)
+		rows, err = s.db.Query(`SELECT `+resultColumns+` FROM scan_results WHERE scan_id = ? AND created_at >= ?`, scanID, since)
 	}
 	if err != nil {
 		return nil, err
@@ -291,17 +322,10 @@ func (s *Store) ListResultsSince(scanID, since string) ([]*Result, error) {
 
 	out := []*Result{}
 	for rows.Next() {
-		r := &Result{}
-		var raw, overrides string
-		if err := rows.Scan(
-			&r.ID, &r.ScanID, &r.Host, &r.Hostname, &r.Port, &r.DetectorID, &r.Confidence, &r.Category,
-			&r.SuggestedName, &r.SuggestedIcon, &r.SuggestedURL, &r.SuggestedDesc,
-			&raw, &r.CurateState, &overrides, &r.CreatedAt,
-		); err != nil {
+		r, err := scanResult(rows)
+		if err != nil {
 			return nil, err
 		}
-		_ = json.Unmarshal([]byte(raw), &r.RawFingerprint)
-		_ = json.Unmarshal([]byte(overrides), &r.CurateOverrides)
 		out = append(out, r)
 	}
 	if err := rows.Err(); err != nil {
@@ -366,9 +390,7 @@ func (s *Store) ListUnidentifiedResults() ([]*Result, error) {
 	// SQLite ≥ 3.25 supports ROW_NUMBER OVER; modernc.org/sqlite ships
 	// new enough.
 	rows, err := s.db.Query(`
-		SELECT id, scan_id, host, hostname, port, detector_id, confidence, category,
-		       suggested_name, suggested_icon, suggested_url, suggested_desc,
-		       raw_fingerprint, curate_state, curate_overrides, created_at
+		SELECT ` + resultColumns + `
 		FROM (
 			SELECT *, ROW_NUMBER() OVER (PARTITION BY host, port ORDER BY created_at DESC) AS rn
 			FROM scan_results
@@ -383,17 +405,10 @@ func (s *Store) ListUnidentifiedResults() ([]*Result, error) {
 	defer rows.Close()
 	out := []*Result{}
 	for rows.Next() {
-		r := &Result{}
-		var raw, overrides string
-		if err := rows.Scan(
-			&r.ID, &r.ScanID, &r.Host, &r.Hostname, &r.Port, &r.DetectorID, &r.Confidence, &r.Category,
-			&r.SuggestedName, &r.SuggestedIcon, &r.SuggestedURL, &r.SuggestedDesc,
-			&raw, &r.CurateState, &overrides, &r.CreatedAt,
-		); err != nil {
+		r, err := scanResult(rows)
+		if err != nil {
 			return nil, err
 		}
-		_ = json.Unmarshal([]byte(raw), &r.RawFingerprint)
-		_ = json.Unmarshal([]byte(overrides), &r.CurateOverrides)
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -422,24 +437,7 @@ func (s *Store) GetResult(scanID, resultID string) (*Result, error) {
 }
 
 func getResult(q execer, scanID, resultID string) (*Result, error) {
-	r := &Result{}
-	var raw, overrides string
-	err := q.QueryRow(`
-		SELECT id, scan_id, host, hostname, port, detector_id, confidence, category,
-		       suggested_name, suggested_icon, suggested_url, suggested_desc,
-		       raw_fingerprint, curate_state, curate_overrides, created_at
-		FROM scan_results WHERE id = ? AND scan_id = ?
-	`, resultID, scanID).Scan(
-		&r.ID, &r.ScanID, &r.Host, &r.Hostname, &r.Port, &r.DetectorID, &r.Confidence, &r.Category,
-		&r.SuggestedName, &r.SuggestedIcon, &r.SuggestedURL, &r.SuggestedDesc,
-		&raw, &r.CurateState, &overrides, &r.CreatedAt,
-	)
-	if err != nil {
-		return nil, err
-	}
-	_ = json.Unmarshal([]byte(raw), &r.RawFingerprint)
-	_ = json.Unmarshal([]byte(overrides), &r.CurateOverrides)
-	return r, nil
+	return scanResult(q.QueryRow(`SELECT `+resultColumns+` FROM scan_results WHERE id = ? AND scan_id = ?`, resultID, scanID))
 }
 
 // UpdateResultCategory changes the category slug on one result. Rejected

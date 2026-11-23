@@ -751,3 +751,47 @@ describe('out-of-time warning and Cancel', () => {
     success.mockRestore();
   });
 });
+
+// Task 138: Your domain. Each row whose link by name was tried says what happened under its link; the address
+// stays one click away; the summary counts the outcomes.
+describe('discovery results: links on your domain', () => {
+  const scan = { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '192.0.2.0/24', intensity: 'normal', state: 'complete', progressTotal: 1, progressDone: 1 };
+  const same = {
+    ...result('d1', 'https://proxmox.example.com/'), host: '192.0.2.3', port: 8006,
+    domainCheck: { outcome: 'same', name: 'proxmox.example.com', url: 'https://proxmox.example.com/', addressUrl: 'https://192.0.2.3:8006/' },
+  };
+  const none = {
+    ...result('d2', 'http://192.0.2.4:5432/'), host: '192.0.2.4',
+    domainCheck: { outcome: 'no-answer', name: 'postgres.example.com', url: 'https://postgres.example.com/', addressUrl: 'http://192.0.2.4:5432/', why: 'no such name' },
+  };
+  it('says each outcome under the link, and counts them', async () => {
+    m.getScan.mockResolvedValue({ scan, results: [same, none, result('d3', 'http://192.0.2.5/')], recentHosts: [], phase: '', warnings: [] });
+    render(Page);
+    const notes = await screen.findAllByTestId('domain-note');
+    expect(notes.map((n) => n.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'proxmox.example.com: same app, using it Use the address instead',
+      'postgres.example.com: no answer, using the address',
+    ]);
+    expect(screen.getByTestId('domain-summary').textContent).toMatch(
+      /HOPS tried the link by name for 2 rows\. 1 is the same app and uses the link by name, 1 had no answer\./
+    );
+  });
+  it('switches the row back to its address, and saves it as a typed address is saved', async () => {
+    m.getScan.mockResolvedValue({ scan, results: [same], recentHosts: [], phase: '', warnings: [] });
+    m.updateScanResult.mockResolvedValue({ success: true });
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: /^Use the address instead, for / }));
+    await waitFor(() => expect(m.updateScanResult).toHaveBeenCalled());
+    expect(m.updateScanResult.mock.calls[0][2].overrides).toMatchObject({ url: 'https://192.0.2.3:8006/' });
+    expect(screen.getByLabelText(/^Tile address for /)).toHaveValue('https://192.0.2.3:8006/');
+    // And back to the name.
+    expect(await screen.findByRole('button', { name: /^Use proxmox\.example\.com instead, for / })).toBeTruthy();
+  });
+  it('says nothing when no link was tried', async () => {
+    m.getScan.mockResolvedValue({ scan, results: [result('d3', 'http://192.0.2.5/')], recentHosts: [], phase: '', warnings: [] });
+    render(Page);
+    await screen.findAllByText(/192\.0\.2\.0\/24/);
+    expect(screen.queryByTestId('domain-summary')).toBeNull();
+    expect(screen.queryByTestId('domain-note')).toBeNull();
+  });
+});

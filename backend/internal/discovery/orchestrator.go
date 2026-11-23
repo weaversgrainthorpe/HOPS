@@ -87,6 +87,11 @@ type Orchestrator struct {
 	filePaths   map[string][]string
 	fileAddrs   map[string]map[FileAddress]bool // the file's addresses, same life as filePaths
 
+	// domainCheckers: each running network scan's checks of Your domain
+	// (domainlinks.go), by scan id; none when no domain is set.
+	domainMu       sync.Mutex
+	domainCheckers map[string]*domainChecker
+
 	// shutdownCtx is cancelled in Stop() so in-flight scans abort cleanly
 	// on server shutdown.
 	shutdownCtx    context.Context
@@ -539,6 +544,22 @@ func (o *Orchestrator) runScan(scanID string) {
 	// is enrichment, never a hard requirement.
 	o.setPhase(scanID, "Listening for devices that announce themselves…")
 	hints := o.runPassivePrelude(ctx, scanID, allow)
+
+	// Your domain (Task 138): each named machine's link on it is tried, and
+	// used only when the same app answers there. Read once per scan.
+	if domain := o.settings.Get(settings.KeyDiscoveryDomain); domain != "" && scan.Intensity != IntensityPassive {
+		if err := settings.CheckDomain(domain); err != nil {
+			slog.Error("discovery: the saved domain isn't a domain", "component", "discovery", "scan_id", scanID, "error", err)
+			o.addWarning(scanID, "HOPS didn't try links on your domain: the saved domain isn't one HOPS can use. Type it again in Settings › Discovery › Your domain. Details are in Settings › Logs.")
+		} else {
+			dc := newDomainChecker(domain, dets, hints.hostnames())
+			o.setDomainChecker(scanID, dc)
+			defer func() {
+				dc.logSummary(scanID)
+				o.setDomainChecker(scanID, nil)
+			}()
+		}
+	}
 
 	// Track which hosts the active loop produced any result for, so we
 	// can emit mDNS-derived results only for the hosts no active
@@ -1184,6 +1205,12 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 			SuggestedDesc:  hit.SuggestedDesc,
 			RawFingerprint: fp,
 			CurateState:    CuratePending,
+		}
+		// Its link on Your domain, tried within the scan's own time limit
+		// (scanCtx), not the machine's: a machine that used up its time
+		// still has its row's link tried.
+		if dc := o.domainCheckerFor(scanID); dc != nil {
+			dc.apply(scanCtx, det, probe.Hostname, r)
 		}
 		o.saveResult(scanID, r)
 	}

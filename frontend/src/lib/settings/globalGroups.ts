@@ -45,7 +45,12 @@ export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
 		label: 'Status checks',
 		keys: ['status.checks_enabled', 'status.check_interval_minutes', 'status.check_timeout_seconds', 'status.dead_after_hours']
 	},
-	{ id: 'discovery', label: 'Discovery', keys: ['discovery.max_parallel_probes', 'discovery.per_host_timeout_seconds', 'discovery.max_scan_minutes'] },
+	// Task 138: Your domain is also set on Settings › Discovery (DomainSetting), where scans are started.
+	{
+		id: 'discovery',
+		label: 'Discovery',
+		keys: ['discovery.max_parallel_probes', 'discovery.per_host_timeout_seconds', 'discovery.max_scan_minutes', 'discovery.domain']
+	},
 	{ id: 'backups', label: 'Backups', keys: ['backup.keep_count', 'backup.keep_days', 'backup.max_count'] },
 	{
 		id: 'advanced',
@@ -99,6 +104,7 @@ export const SETTING_LABELS: Readonly<Record<string, string>> = {
 	'discovery.max_parallel_probes': 'Devices scanned at once',
 	'discovery.per_host_timeout_seconds': 'Time per port',
 	'discovery.max_scan_minutes': 'Longest scan',
+	'discovery.domain': 'Your domain',
 	'syslog.enabled': 'Send logs',
 	'syslog.server': 'Server',
 	'syslog.port': 'Port',
