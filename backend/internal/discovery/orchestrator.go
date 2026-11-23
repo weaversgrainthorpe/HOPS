@@ -457,10 +457,6 @@ func (o *Orchestrator) SettleStuck(sc *Scan) (bool, error) {
 	return true, nil
 }
 
-// runScan is the worker body. Drives one scan from StatePending through
-// to a terminal state. All errors are logged + persisted as the scan's
-// error_message; nothing here returns errors to the caller because the
-// caller is a fire-and-forget goroutine.
 // scanDomain is the Your domain a network scan tries links on: the one the
 // scan was started with (scans.domain_links), never the remembered value in
 // the settings. "" when it has none. A recorded value HOPS can't use (only
@@ -479,6 +475,10 @@ func (o *Orchestrator) scanDomain(scanID string, scan *Scan) string {
 	return domain
 }
 
+// runScan is the worker body. Drives one scan from StatePending through
+// to a terminal state. All errors are logged + persisted as the scan's
+// error_message; nothing here returns errors to the caller because the
+// caller is a fire-and-forget goroutine.
 func (o *Orchestrator) runScan(scanID string) {
 	scan, err := o.store.GetScan(scanID)
 	if err != nil {
