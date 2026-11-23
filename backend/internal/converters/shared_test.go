@@ -3,6 +3,7 @@ package converters
 import (
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -23,17 +24,52 @@ func TestHTMLToText(t *testing.T) {
 		{"", ""},
 	}
 	for _, c := range cases {
-		if got := htmlToText(c.in); got != c.want {
+		if got, _ := htmlToText(c.in); got != c.want {
 			t.Errorf("htmlToText(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 	// Never any raw HTML out, whatever comes in.
 	for _, in := range []string{"<<script>>", "<a href='x'<b>", "<!-- <a> -->x", "<![CDATA[<b>]]>", "<div <p>>"} {
-		if got := htmlToText(in); strings.ContainsAny(got, "<>") && !strings.Contains(in, "&lt;") {
+		if got, _ := htmlToText(in); strings.ContainsAny(got, "<>") && !strings.Contains(in, "&lt;") {
 			if strings.Contains(got, "<a") || strings.Contains(got, "<b") || strings.Contains(got, "<p") || strings.Contains(got, "<s") {
 				t.Errorf("htmlToText(%q) kept a tag: %q", in, got)
 			}
 		}
+	}
+}
+
+// htmlToText is linear and stops at what a note can hold (review I2): a message of a few MB of
+// links is read in well under a second, and a link-heavy one that adds no text grows linearly.
+func TestHTMLToTextIsBounded(t *testing.T) {
+	big := strings.Repeat(`<a href="http://a.example/x"></a>`, 120_000) // about 4 MB, every link adds text
+	start := time.Now()
+	out, cut := htmlToText(big)
+	if d := time.Since(start); d > 200*time.Millisecond {
+		t.Errorf("4 MB of links took %v", d)
+	}
+	if !cut || len(out) > maxHTMLTextBytes+200 {
+		t.Errorf("not stopped at the cap: %d bytes, cut %v", len(out), cut)
+	}
+	if note, c := capNote(out); !c || utf8.RuneCountInString(note) > MaxNoteRunes {
+		t.Errorf("note not capped: %d runes", utf8.RuneCountInString(note))
+	}
+	// Links that add nothing (not web addresses) are read to the end: twice the input, about twice
+	// the time (quadratic work would be four times).
+	timeOf := func(n int) time.Duration {
+		in := strings.Repeat(`<a href="javascript:x"> </a><b>`, n)
+		best := time.Hour
+		for i := 0; i < 3; i++ {
+			s := time.Now()
+			htmlToText(in)
+			if d := time.Since(s); d < best {
+				best = d
+			}
+		}
+		return best
+	}
+	small, large := timeOf(50_000), timeOf(200_000)
+	if large > 8*small+20*time.Millisecond {
+		t.Errorf("4x the input took %v vs %v: not linear", large, small)
 	}
 }
 

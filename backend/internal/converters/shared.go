@@ -1,6 +1,7 @@
 package converters
 
 import (
+	"bytes"
 	"fmt"
 	"net/url"
 	"strings"
@@ -99,39 +100,53 @@ func capNote(s string) (string, bool) {
 	return strings.TrimRight(out, " \n") + "…", true
 }
 
+// maxHTMLTextBytes is where htmlToText stops: well past what a note holds (MaxNoteRunes runes of up
+// to 4 bytes each), so the rest of a huge message is never worked on.
+const maxHTMLTextBytes = 4*MaxNoteRunes + 64
+
 // htmlToText turns a message's HTML into a note's plain text: <br> and the end of a paragraph or
-// block are a new line, a link <a href=u>t</a> is "t (u)" (only "u" when t is u), entities are
-// decoded, and every other tag is dropped, with the contents of <script> and <style>. No raw HTML is
-// ever kept. One pass over the input (the tokenizer reads each byte once), and the output is never
-// longer than the input's text, so the work is bounded by the file's size limits.
-func htmlToText(s string) string {
+// block are a new line, a link <a href=u>t</a> is "t (u)" (only "u" when t is u, or t is empty),
+// entities are decoded, and every other tag is dropped, with the contents of <script> and <style>.
+// No raw HTML is ever kept. The work is linear: the tokenizer reads each byte once, the output is
+// only ever appended to or cut back (never copied again), and reading stops once the text is past
+// what a note can hold; cut is true then.
+func htmlToText(s string) (text string, cut bool) {
 	z := xhtml.NewTokenizer(strings.NewReader(s))
-	var b strings.Builder
+	buf := make([]byte, 0, 256)
 	var href string
 	inLink := false
 	linkStart := 0
 	skip := 0 // inside <script> or <style>
+	last := func() byte {
+		if len(buf) == 0 {
+			return 0
+		}
+		return buf[len(buf)-1]
+	}
 	newline := func() {
-		if b.Len() > 0 && !strings.HasSuffix(b.String(), "\n") {
-			b.WriteString("\n")
+		if len(buf) > 0 && last() != '\n' {
+			buf = append(buf, '\n')
 		}
 	}
 	for {
+		if len(buf) > maxHTMLTextBytes {
+			return tidyText(string(buf)), true
+		}
 		tt := z.Next()
 		switch tt {
 		case xhtml.ErrorToken:
-			return tidyText(b.String())
+			return tidyText(string(buf)), false
 		case xhtml.TextToken:
 			if skip == 0 {
 				raw := z.Raw()
 				lead, trail := len(raw) > 0 && isSpace(raw[0]), len(raw) > 0 && isSpace(raw[len(raw)-1])
 				words := strings.Join(strings.Fields(string(z.Text())), " ")
-				if lead && b.Len() > 0 && !strings.HasSuffix(b.String(), " ") && !strings.HasSuffix(b.String(), "\n") {
-					b.WriteString(" ")
+				if lead && len(buf) > 0 && last() != ' ' && last() != '\n' {
+					buf = append(buf, ' ')
 				}
-				b.WriteString(words)
+				buf = append(buf, words...)
 				if trail && words != "" {
-					b.WriteString(" ")
+					buf = append(buf, ' ')
 				}
 			}
 		case xhtml.StartTagToken, xhtml.SelfClosingTagToken, xhtml.EndTagToken:
@@ -146,12 +161,12 @@ func htmlToText(s string) string {
 					skip--
 				}
 			case "br":
-				b.WriteString("\n")
+				buf = append(buf, '\n')
 			case "p", "div", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "blockquote", "pre", "hr", "table":
 				newline()
 			case "a":
 				if !end {
-					href, inLink, linkStart = "", true, b.Len()
+					href, inLink, linkStart = "", true, len(buf)
 					for hasAttr {
 						var k, v []byte
 						k, v, hasAttr = z.TagAttr()
@@ -161,18 +176,17 @@ func htmlToText(s string) string {
 					}
 				} else if inLink {
 					inLink = false
-					text := strings.TrimSpace(b.String()[linkStart:])
-					if href != "" && linkProblem(href) == "" {
-						if text == "" || text == href {
-							s := strings.TrimRight(b.String()[:linkStart], " ")
-							b.Reset()
-							b.WriteString(s)
-							if s != "" && !strings.HasSuffix(s, "\n") {
-								b.WriteString(" ")
+					linkText := strings.TrimSpace(string(buf[linkStart:]))
+					if href != "" && linkProblem(href) == "" && linkText != href {
+						if linkText == "" {
+							// No text: the address stands in its place (cut back, never copied).
+							buf = bytes.TrimRight(buf[:linkStart], " ")
+							if len(buf) > 0 && last() != '\n' {
+								buf = append(buf, ' ')
 							}
-							b.WriteString(href)
+							buf = append(buf, href...)
 						} else {
-							b.WriteString(" (" + href + ")")
+							buf = append(buf, " ("+href+")"...)
 						}
 					}
 				}

@@ -332,10 +332,13 @@ func homerMessage(homer HomerConfig, raw map[string]any) (*models.Group, []strin
 	subtitle := strings.TrimSpace(homer.Subtitle)
 	m := homer.Message
 	var heading, body string
+	messageCut := false
 	folder := "Message"
 	if m != nil {
 		heading = strings.TrimSpace(m.Title)
-		body = htmlToText(m.Content)
+		var htmlCut bool
+		body, htmlCut = htmlToText(m.Content)
+		messageCut = htmlCut
 		if u := strings.TrimSpace(m.URL); u != "" {
 			notes = append(notes, "Not brought in: Homer's message from an address (Homer read it from that address each time; a HOPS note holds its own text).")
 		}
@@ -366,7 +369,7 @@ func homerMessage(homer HomerConfig, raw map[string]any) (*models.Group, []strin
 		}
 	}
 	body, cut := capNote(body)
-	if cut {
+	if cut || messageCut {
 		notes = append(notes, fmt.Sprintf("Homer's message was longer than a HOPS note holds (%d characters): the note has its start.", MaxNoteRunes))
 	}
 	g := &models.Group{ID: "group-message", Name: folder, Entries: []models.Entry{noteTile("entry-message", heading, body)}}
