@@ -3,8 +3,8 @@ package api
 import (
 	"database/sql"
 	"net/http"
-	"os"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
