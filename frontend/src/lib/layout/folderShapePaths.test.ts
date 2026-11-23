@@ -1,8 +1,12 @@
 // The static SVG geometry of each folder shape.
 // FolderShape.svelte draws exactly these parts; the content inset (shapeInset) must sit on the body.
 import { describe, it, expect } from 'vitest';
-import { FOLDER_CHROME, FOLDER_SHAPES, TAB_POSITIONS, folderTabRect, shapeInset } from './geometry';
-import { shapeParts, miniTabPx, miniTabLabel, tabWantPx, MINI_NAME_FLOOR_PX, MINI_TAB_NAME_MIN_PX, type ShapeState } from './folderShapePaths';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { FOLDER_CHROME, FOLDER_SHAPES, TAB_EDGE_PX, TAB_MAX_SHARE, TAB_POSITIONS, folderTabRect, shapeInset } from './geometry';
+import { shapeParts, miniTabPx, miniTabLabel, tabIconPx, tabStartPadPx, tabWantPx, MINI_NAME_FLOOR_PX, MINI_TAB_NAME_MIN_PX, TAB_FONT_PX, TAB_ICON_ROOM_PX, TAB_PAD_PX, type ShapeState } from './folderShapePaths';
+import type { TextMeasure } from './textMeasure';
+import { TICK_ROOM_PX } from '$lib/editor/handleFit';
 import type { FolderShape } from '$lib/types/layout';
 
 const TAB_SHAPES = FOLDER_SHAPES.filter((s) => s !== 'rounded') as FolderShape[];
@@ -101,6 +105,58 @@ describe('tab label width', () => {
     expect(tabWantPx('Media', false)).toBeLessThan(tabWantPx('Media servers and friends', false));
     expect(tabWantPx('Media', true)).toBeGreaterThan(tabWantPx('Media', false));
     expect(tabWantPx('', false)).toBe(0);
+    expect(tabWantPx('   ', true, { tabPosition: 'left' })).toBe(0);
+  });
+  // Task 145: the name is measured (an injected measurer here), not estimated per letter.
+  const calls: [string, number, number][] = [];
+  const measure: TextMeasure = (text, px, weight) => {
+    calls.push([text, px, weight]);
+    return text === 'Music' ? 40 : text === 'Evening' ? 54 : text.length * 10;
+  };
+  it('an open tab is its measured name (14 px semibold), its 0.6rem padding each side and its icon\'s room', () => {
+    calls.length = 0;
+    expect(tabWantPx('Music', false, { measure })).toBe(Math.ceil(40 + 2 * TAB_PAD_PX));
+    expect(calls).toEqual([['Music', 14, 600]]);
+    expect(tabWantPx('Evening', true, { measure })).toBe(Math.ceil(54 + 2 * TAB_PAD_PX + TAB_ICON_ROOM_PX));
+    // A long name asks for all of its width: folderTabRect caps it.
+    const long = 'A very long folder name indeed';
+    expect(tabWantPx(long, false, { measure })).toBe(Math.ceil(long.length * 10 + 2 * TAB_PAD_PX));
+  });
+  it('a left tab\'s name starts clear of the tick box, so it asks for that room too; centre and right tabs don\'t', () => {
+    expect(tabStartPadPx(TAB_EDGE_PX)).toBe(TICK_ROOM_PX - TAB_EDGE_PX);
+    expect(tabStartPadPx(100)).toBe(TAB_PAD_PX);
+    const plain = tabWantPx('Music', false, { measure });
+    expect(tabWantPx('Music', false, { measure, tabPosition: 'left' })).toBe(Math.ceil(40 + TICK_ROOM_PX - TAB_EDGE_PX + TAB_PAD_PX));
+    expect(tabWantPx('Music', false, { measure, tabPosition: 'centre' })).toBe(plain);
+    expect(tabWantPx('Music', false, { measure, tabPosition: 'right' })).toBe(plain);
+    // An unknown position is a left tab (tabPositionOf).
+    expect(tabWantPx('Music', false, { measure, tabPosition: 'nonsense' })).toBe(tabWantPx('Music', false, { measure, tabPosition: 'left' }));
+  });
+  it('the census cases: "Music" and "Evening" get their whole measured width inside the tab folderTabRect gives', () => {
+    for (const [name, px] of [['Music', 40], ['Evening', 54]] as const) {
+      for (const w of [300, 360, 800, 1200]) {
+        const r = folderTabRect('folder-flat', 'left', { widthPx: w, heightPx: 200 }, tabWantPx(name, false, { measure, tabPosition: 'left' }))!;
+        // The text's room: the tab less its start padding (tick room, at the tab's left) and its end padding.
+        expect(r.widthPx - tabStartPadPx(r.leftPx) - TAB_PAD_PX, `${name} in ${w}`).toBeGreaterThanOrEqual(px);
+      }
+    }
+  });
+  it('the cap: a long name never takes more than TAB_MAX_SHARE of the folder (then it is ellipsised)', () => {
+    const want = tabWantPx('x'.repeat(200), true, { measure, tabPosition: 'left' });
+    for (const w of [200, 360, 1200]) {
+      expect(folderTabRect('folder-flat', 'left', { widthPx: w, heightPx: 200 }, want)!.widthPx).toBeCloseTo(TAB_MAX_SHARE * w, 6);
+    }
+  });
+  it('a minimised tab measures its name at its own font, with its em padding and its scaled icon', () => {
+    calls.length = 0;
+    expect(tabWantPx('Music', false, { measure, fontPx: 10 })).toBe(Math.ceil(40 + 2 * 0.6 * 10));
+    expect(calls).toEqual([['Music', 10, 600]]);
+    expect(tabWantPx('Music', true, { measure, fontPx: 10 })).toBe(Math.ceil(40 + 2 * 0.6 * 10 + tabIconPx(10) + 0.25 * 10));
+    expect(tabIconPx(14)).toBe(16);
+  });
+  it('without a canvas (null), an estimate of about 8 px a letter at 14 px', () => {
+    const none: TextMeasure = () => null;
+    expect(tabWantPx('Music', false, { measure: none })).toBe(Math.ceil(5 * 8 + 2 * TAB_PAD_PX));
   });
   it('the minimised name floor is 12 px', () => {
     expect(MINI_NAME_FLOOR_PX).toBe(12);
@@ -167,5 +223,37 @@ describe('a tab-shape folder open in place: its front panel fits the chrome it i
         if (p.paper) expect(p.paper.topPx + p.paper.heightPx).toBeGreaterThan(p.frontRect.topPx); // still peeks out under the front
       }
     }
+  });
+});
+
+// Task 145: tabWantPx's label box is the CSS's (Folder.svelte .shape-tab, .shape-tab.mini-tab, .icon-slot; app.css
+// --font-small); these keep the twins equal.
+describe('the tab label box is the CSS\'s', () => {
+  const folder = readFileSync(resolve(process.cwd(), 'src/lib/components/layout/Folder.svelte'), 'utf8');
+  const app = readFileSync(resolve(process.cwd(), 'src/app.css'), 'utf8');
+  const ruleOf = (selector: string) => {
+    const at = folder.indexOf(`\n  ${selector} {\n`);
+    expect(at, `${selector} rule`).toBeGreaterThan(-1);
+    const start = folder.indexOf('{', at) + 1;
+    return folder.slice(start, folder.indexOf('}', start));
+  };
+  it('an open tab: 14 px semibold, 0.6rem padding (the start clear of --tick-room), a 0.3rem gap, a 24 px icon slot', () => {
+    const tab = ruleOf('.shape-tab');
+    expect(tab).toMatch(/\n\s*padding: 0 0\.6rem;/);
+    expect(tab).toMatch(/padding-left: max\(0\.6rem, calc\(var\(--tick-room\) - var\(--tab-left, 0px\)\)\);/);
+    expect(tab).toMatch(/gap: 0\.3rem;/);
+    expect(tab).toMatch(/font-size: var\(--font-small\);/);
+    expect(tab).toMatch(/font-weight: 600;/);
+    expect(app).toMatch(/--font-small: 0\.875rem;/);
+    expect(TAB_FONT_PX).toBe(0.875 * 16);
+    expect(TAB_PAD_PX).toBe(0.6 * 16);
+    expect(TAB_ICON_ROOM_PX).toBe(24 + 0.3 * 16);
+    expect(ruleOf('.icon-slot')).toMatch(/min-width: 24px;/);
+  });
+  it('a minimised tab: 0.6em padding each side, a 0.25em gap, its icon --tab-icon-px (tabIconPx)', () => {
+    const mini = ruleOf('.shape-tab.mini-tab');
+    expect(mini).toMatch(/gap: 0\.25em;/);
+    expect(mini).toMatch(/padding: 0 0\.6em;/);
+    expect(folder).toMatch(/style:--tab-icon-px="\{tabIconPx\(miniLabel\.fontPx\)\}px"/);
   });
 });

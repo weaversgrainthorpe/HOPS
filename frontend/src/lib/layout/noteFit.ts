@@ -17,6 +17,7 @@
  */
 import { noteShapeParts } from './noteShapePaths';
 import { sizeSpan } from './geometry';
+import { measureTextPx } from './textMeasure';
 
 /** A wide note's padding inside its shape's room, px (Entry.svelte .entry.wide-note). */
 export const NOTE_WIDE_PAD = { top: 12, right: 16, bottom: 12, left: 16 } as const;
@@ -49,35 +50,13 @@ export const NOTE_TEXT = {
   iconGapRem: 0.5
 } as const;
 
-let ctx: CanvasRenderingContext2D | null | undefined;
-let family = '';
-function measurer(): CanvasRenderingContext2D | null {
-  if (ctx !== undefined) return ctx;
-  ctx = null;
-  try {
-    if (typeof document === 'undefined') return ctx;
-    const c = document.createElement('canvas').getContext('2d');
-    if (c && typeof c.measureText === 'function') {
-      family = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
-      ctx = c;
-    }
-  } catch {
-    ctx = null;
-  }
-  return ctx;
-}
-
 /** Average letter widths in em, when there is no canvas to measure with (generous, so text never spills). */
 const EST_EM = { bold: 0.62, normal: 0.56 };
 
 /** One piece of text's width in px at `px` size and `weight`. */
 function textPx(text: string, px: number, weight: 'bold' | 'normal'): number {
-  const m = measurer();
-  if (m) {
-    m.font = `${weight === 'bold' ? 700 : 400} ${px}px ${family}`;
-    const w = m.measureText(text).width;
-    if (Number.isFinite(w) && w >= 0) return w;
-  }
+  const w = measureTextPx(text, px, weight === 'bold' ? 700 : 400);
+  if (w !== null) return w;
   return [...text].length * px * EST_EM[weight];
 }
 

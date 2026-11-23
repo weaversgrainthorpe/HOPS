@@ -11,7 +11,9 @@
  * below the tab and inside the front panel (for the open flap, inside its upright part).
  */
 import type { FolderShape } from '$lib/types/layout';
-import { FLAP_TILT_PX, FOLDER_CHROME, folderTabRect, shapeOf, type InsetRect } from './geometry';
+import { FLAP_TILT_PX, FOLDER_CHROME, TAB_EDGE_PX, folderTabRect, shapeOf, tabPositionOf, type InsetRect } from './geometry';
+import { measureTextPx, type TextMeasure } from './textMeasure';
+import { TICK_ROOM_PX } from '$lib/editor/handleFit';
 
 export type ShapeState = 'minimised' | 'open' | 'nested';
 
@@ -76,16 +78,65 @@ export function miniTabPx(tileHeightPx: number): number {
 }
 
 /**
- * The width a tab's label asks for (folderTabRect clamps it): the name at the tab's 14 px semibold,
- * plus its padding and an icon. The icon's room is its slot, 24 px in both modes (edit mode draws the tick
- * box there: Folder iconSlot), and the gap after it, so the name keeps its room. An untitled tab asks for
- * nothing (the minimum tab).
+ * The open tab's label box (Folder.svelte .shape-tab): its name at --font-small (14 px) semibold, 0.6rem
+ * (9.6 px) padding each side, and an icon's room: its slot, 24 px in both modes (.icon-slot; edit mode draws
+ * the tick box there: Folder iconSlot), and the 0.3rem (4.8 px) gap after it, so the name keeps its room.
+ * A unit test keeps these equal to the CSS.
  */
-export const TAB_ICON_ROOM_PX = 28;
-export function tabWantPx(name: string, withIcon: boolean, compact = false): number {
+export const TAB_FONT_PX = 14;
+export const TAB_PAD_PX = 9.6;
+export const TAB_ICON_ROOM_PX = 24 + 4.8;
+/**
+ * A minimised tab's label (.shape-tab.mini-tab), in em of its font: 0.6em padding each side, and its icon
+ * (tabIconPx) with 0.25em after it.
+ */
+const MINI_PAD_EM = 0.6;
+const MINI_GAP_EM = 0.25;
+/** A scaled tab's icon (a minimised tab's, or one open in place): 16 px at the open tab's 14 px, in step with its font. */
+export function tabIconPx(fontPx: number): number {
+  return Math.round((fontPx * 16) / TAB_FONT_PX);
+}
+/** Without a canvas to measure with: about 8 px a letter at 14 px semibold. */
+const EST_EM_PER_CHAR = 8 / 14;
+
+/**
+ * Where an open tab's icon and name start: 0.6rem in, or clear of the tick box when the tab starts near the
+ * folder's left edge (Folder.svelte .shape-tab padding-left: max(0.6rem, --tick-room − the tab's left)).
+ */
+export function tabStartPadPx(tabLeftPx: number): number {
+  return Math.max(TAB_PAD_PX, TICK_ROOM_PX - (Number.isFinite(tabLeftPx) ? tabLeftPx : 0));
+}
+
+export interface TabWantOptions {
+  /**
+   * An open folder's tab (at the top of the folder): its position. A left tab starts TAB_EDGE_PX in, so its
+   * start padding clears the tick box (tabStartPadPx); a centre or right tab starts well past it (it is at
+   * most TAB_MAX_SHARE of the box, so it is at least a fifth of the box in). Left out: no tick room (a
+   * folder open in place, whose tab inPlaceTab scales from this, has its own padding).
+   */
+  tabPosition?: unknown;
+  /** A minimised tab's name size (miniTabLabel.fontPx): its padding and gap are in em of it. */
+  fontPx?: number;
+  /** How text is measured (the shared canvas; a test injects its own). */
+  measure?: TextMeasure;
+}
+
+/**
+ * The width a tab's label asks for (folderTabRect clamps it): the name as drawn, measured in its font, plus
+ * the label's padding and an icon's room. An untitled tab asks for nothing (the minimum tab). The tab, and so
+ * its drawn shape, the body below it and the name's room, all follow from the one rect folderTabRect gives.
+ */
+export function tabWantPx(name: string, withIcon: boolean, opts: TabWantOptions = {}): number {
   const n = (name ?? '').trim();
   if (!n) return 0;
-  return Math.ceil(n.length * (compact ? 7.2 : 8) + 24 + (withIcon ? TAB_ICON_ROOM_PX : 0));
+  const mini = opts.fontPx !== undefined && Number.isFinite(opts.fontPx) && opts.fontPx > 0;
+  const px = mini ? (opts.fontPx as number) : TAB_FONT_PX;
+  const measured = (opts.measure ?? measureTextPx)(n, px, 600);
+  const text = measured !== null && measured >= 0 ? measured : [...n].length * px * EST_EM_PER_CHAR;
+  if (mini) return Math.ceil(text + 2 * MINI_PAD_EM * px + (withIcon ? tabIconPx(px) + MINI_GAP_EM * px : 0));
+  const left = opts.tabPosition !== undefined && tabPositionOf(opts.tabPosition) === 'left';
+  const start = left ? tabStartPadPx(TAB_EDGE_PX) : TAB_PAD_PX;
+  return Math.ceil(text + start + TAB_PAD_PX + (withIcon ? TAB_ICON_ROOM_PX : 0));
 }
 
 /** Rounded rectangle path in [x0, x0+w] × [y0, y0+h] with radius r. */

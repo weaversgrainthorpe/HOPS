@@ -6,43 +6,20 @@
 
 // ---- a name's longest word, in em: a single long word shrinks its font to fit the tile's width
 
-/** The name's weight and family, as TileContent draws it (600, the page's font). */
-let ctx: CanvasRenderingContext2D | null | undefined;
-const cache = new Map<string, number>();
+import { measureTextPx } from './textMeasure';
+
 /** An average semibold letter is about 0.6 em wide: the estimate when there is no canvas to measure with. */
 const EST_EM_PER_CHAR = 0.6;
 
-function measurer(): CanvasRenderingContext2D | null {
-  if (ctx !== undefined) return ctx;
-  ctx = null;
-  try {
-    if (typeof document === 'undefined') return ctx;
-    const c = document.createElement('canvas').getContext('2d');
-    if (c && typeof c.measureText === 'function') {
-      const family = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
-      c.font = `600 100px ${family}`;
-      ctx = c;
-    }
-  } catch {
-    // No canvas (tests, a locked-down browser): the estimate below is used, which only sizes text.
-    ctx = null;
-  }
-  return ctx;
-}
-
-/** One word's width in em at the name's weight (measured once, cached). */
+/**
+ * One word's width in em at the name's weight, as TileContent draws it (600, the page's font): measured at
+ * 100 px, so px / 100 is em (the shared measurer caches it).
+ */
 function wordEm(word: string): number {
-  const hit = cache.get(word);
-  if (hit !== undefined) return hit;
-  const m = measurer();
   let em = word.length * EST_EM_PER_CHAR;
-  if (m) {
-    const w = m.measureText(word).width / 100;
-    if (Number.isFinite(w) && w > 0) em = w;
-  }
-  em = Math.max(1, Math.round(em * 1000) / 1000);
-  cache.set(word, em);
-  return em;
+  const px = measureTextPx(word, 100, 600);
+  if (px !== null && px > 0) em = px / 100;
+  return Math.max(1, Math.round(em * 1000) / 1000);
 }
 
 const words = (name: string) => String(name ?? '').trim().split(/\s+/).filter(Boolean);

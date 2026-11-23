@@ -484,7 +484,7 @@ func TestSample_StatusChecks(t *testing.T) {
 		if strings.Contains(d, how) && strings.Contains(d, "Status checks are off for this dashboard") {
 			said[n["id"].(string)] = true
 		}
-		if strings.HasPrefix(d, "Checked ") && !strings.HasPrefix(d, "Checked when status checks are on for this dashboard") {
+		if strings.HasPrefix(d, "Checked ") && d != "Checked when checks are on" {
 			t.Errorf("%v promises a status dot: %q", n["id"], d)
 		}
 		if strings.Contains(d, "are checked") || strings.Contains(d, "the pencil on a tile") {

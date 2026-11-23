@@ -77,7 +77,7 @@
   import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf, type OpenBlock, type OpenOf, type PageOf } from '$lib/layout/inPlace';
   import { setInnerLimits, type InnerResize } from '$lib/editor/resize';
   import { colourBackgroundText, deriveFolderColours, outlineText } from '$lib/layout/folderColours';
-  import { miniTabLabel, shapeParts, tabWantPx } from '$lib/layout/folderShapePaths';
+  import { miniTabLabel, shapeParts, tabIconPx, tabWantPx, type TabWantOptions } from '$lib/layout/folderShapePaths';
   import { inPlaceTab } from '$lib/layout/inPlaceTab';
   import TileContent from './TileContent.svelte';
   import FolderShape from './FolderShape.svelte';
@@ -407,9 +407,9 @@
     const m = folderMinCells(folder);
     return folder.placement.w < m.w || folder.placement.h < m.h;
   });
-  /** The width a tab's label asks for: its name (and icon); an untitled tab asks for none. */
-  function wantOf(f: FolderNode, compact = false): number {
-    return f.showTitle === false ? 0 : tabWantPx(f.name ?? '', !!(f.iconUrl || f.icon), compact);
+  /** The width a tab's label asks for: its name (measured) and icon; an untitled tab asks for none. */
+  function wantOf(f: FolderNode, opts?: TabWantOptions): number {
+    return f.showTitle === false ? 0 : tabWantPx(f.name ?? '', !!(f.iconUrl || f.icon), opts);
   }
 
   // ---- minimised tile: a compact version of its shape (measured: its size depends on where it is)
@@ -421,8 +421,8 @@
    * preview. An untitled folder, or a tile too short, keeps its name in the body (as a Rounded tile does).
    */
   const miniLabel = $derived(tabbed && tileH > 0 && folder.showTitle !== false ? miniTabLabel(tileH) : null);
-  /** The tab the name asks for: its open-tab width (tabWantPx at 14 px) scaled to the tab's font. */
-  const miniTab = $derived(miniLabel ? { heightPx: miniLabel.tabPx, wantPx: (wantOf(folder) * miniLabel.fontPx) / 14 } : null);
+  /** The tab the name asks for: its name measured at the tab's font, with the minimised tab's padding. */
+  const miniTab = $derived(miniLabel ? { heightPx: miniLabel.tabPx, wantPx: wantOf(folder, { fontPx: miniLabel.fontPx }) } : null);
   const miniParts = $derived(
     tabbed
       ? shapeParts(folder.shape, folder.tabPosition, 'minimised', { widthPx: tileW || 120, heightPx: tileH || 120 }, miniTab?.wantPx, miniTab?.heightPx)
@@ -487,7 +487,7 @@
   const contentWidthPx = $derived(openContent?.widthPx ?? 0);
   /** Where the open folder's tab and its name sit (the same rect FolderShape draws). */
   const topTab = $derived(
-    tabbed && !item ? folderTabRect(folder.shape, folder.tabPosition, { widthPx: openBoxWidthPx, heightPx: 0 }, wantOf(folder)) : null
+    tabbed && !item ? folderTabRect(folder.shape, folder.tabPosition, { widthPx: openBoxWidthPx, heightPx: 0 }, wantOf(folder, { tabPosition: folder.tabPosition })) : null
   );
   /** A drag holding folders open (openInPlace's drag layer): the page it shows here is the drag's, never remembered. */
   const layerPage = $derived($dragLayer?.dashboardId === dashboard.id ? $dragLayer.pages[folder.id] : undefined);
@@ -1138,7 +1138,7 @@
           style:left="{inTab.tab.leftPx}px"
           style:width="{inTab.tab.widthPx}px"
           style:color={ownTabText}
-          style:--tab-icon-px="{Math.round((inTab.fontPx * 16) / 14)}px"
+          style:--tab-icon-px="{tabIconPx(inTab.fontPx)}px"
           use:hoverCard={showTitle ? folderHoverContent({ name: boxName, description: folder.description }) : null}
         >
           {#if showTitle}
@@ -1345,7 +1345,7 @@
           style:height="{miniLabel.tabPx}px"
           style:line-height="{miniLabel.tabPx}px"
           style:font-size="{miniLabel.fontPx}px"
-          style:--tab-icon-px="{Math.round((miniLabel.fontPx * 16) / 14)}px"
+          style:--tab-icon-px="{tabIconPx(miniLabel.fontPx)}px"
         >
           {@render headerIcon(folder, true)}
           <span class="tab-name collapsed-name" style:opacity={folderTextOpacity}>{folder.name}</span>

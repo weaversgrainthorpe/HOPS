@@ -1239,7 +1239,7 @@
                 "content": {
                   "children": [
                     {
-                      "description": "Checked when status checks are on for this dashboard",
+                      "description": "Checked when checks are on",
                       "icon": "",
                       "iconUrl": "/api/icons/dashboard/wikipedia.svg",
                       "id": "s32-st-wikipedia",
@@ -1257,7 +1257,7 @@
                       "url": "https://www.wikipedia.org/"
                     },
                     {
-                      "description": "Checked when status checks are on for this dashboard",
+                      "description": "Checked when checks are on",
                       "icon": "mdi:radio-tower",
                       "id": "s32-st-bbc",
                       "kind": "tile",
@@ -1274,7 +1274,7 @@
                       "url": "https://www.bbc.co.uk/"
                     },
                     {
-                      "description": "Checked when status checks are on for this dashboard",
+                      "description": "Checked when checks are on",
                       "icon": "mdi:code-tags",
                       "id": "s32-st-mdn",
                       "kind": "tile",

@@ -12,6 +12,8 @@
 // all links, a scan of anything but 127.0.0.1); Cancel or leave dialogs as they are.
 
 import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, type Page, type Route } from '@playwright/test';
 import { recordEditLeases, startScan } from '../helpers';
 import { DESKTOP, EDIT_NARROWEST, EDIT_SIZES, GRID_SMALL, NARROW_SIZES, PHONE, SEED_FILE, SIZES, STACKED_EDIT_SIZES, type Seed, type Size } from './paths';
@@ -70,6 +72,9 @@ export const DEFAULT_SCOPE: Partial<Record<Kind, string>> = {
 };
 
 // ---------------------------------------------------------------- helpers for setups
+
+/** The file the Import dialog's reading is shown for (the converters' own test fixture). */
+const IMPORT_PREVIEW_FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend/internal/converters/testdata/dashy-leftout.yml');
 
 /** frontend/src/lib/stores/phoneScreen.ts EDIT_TOO_NARROW_TEXT: the words a window too narrow to edit says. */
 const TOO_NARROW_TEXT = 'To edit or open Settings, make this window at least 720 px wide.';
@@ -415,6 +420,18 @@ export const STATES: CensusState[] = [
   {
     id: 'dlg-import', sizes: EDIT_SIZES, kind: 'dialog', title: 'Import dashboards', path: '/settings/dashboards',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Import', exact: true }).click(); }
+  },
+  {
+    // Task 144's reading of a chosen file (a dry run: nothing is written). Dashy's left-out fixture has
+    // lines in both lists, what it will bring in and what it will leave out.
+    id: 'dlg-import-preview', sizes: EDIT_SIZES, kind: 'dialog', title: 'Import dashboards: a file chosen, its reading shown', path: '/settings/dashboards',
+    setup: async (p) => {
+      await settingsReady(p);
+      await p.getByRole('button', { name: 'Import', exact: true }).click();
+      await p.getByTestId('import-file').setInputFiles(IMPORT_PREVIEW_FILE);
+      await expect(p.getByTestId('import-kind')).toHaveText('A Dashy file', { timeout: 10_000 });
+      await expect(p.getByTestId('import-leave-out')).toBeVisible();
+    }
   },
   {
     id: 'dlg-qr', sizes: EDIT_SIZES, kind: 'dialog', title: 'QR code', path: '/settings/dashboards',

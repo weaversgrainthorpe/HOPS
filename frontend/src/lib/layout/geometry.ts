@@ -537,7 +537,7 @@ export function shapeInset(shape: unknown, _tabPosition: unknown, box: { widthPx
 /**
  * Where a tab shape draws its tab in `box` (px from the box's top-left), or null for Rounded (and an
  * unknown shape, which draws Rounded). It is the tab allowance high, at the top. `wantPx` is the width
- * its name asks for (measured by the component; missing = an untitled tab): at least TAB_MIN_PX, at
+ * its name asks for (folderShapePaths.tabWantPx: the name measured, with its padding and icon; missing = an untitled tab): at least TAB_MIN_PX, at
  * most TAB_MAX_SHARE of the box, and never wider than fits between the edges.
  * Left / right sit TAB_EDGE_PX in from that side; centre is centred.
  */
