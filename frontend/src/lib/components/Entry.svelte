@@ -739,6 +739,13 @@
   .entry.custom-color.entry-note.shaped-note {
     border-color: transparent;
   }
+  /* Task 137: a paper note (Sticky, Pinned, Taped, Index card) draws its paper with the Rounded corner
+     (noteShapePaths NOTE_PAPER_RADIUS_PX, the twin of --rounded-radius), so its box takes the same corner: the
+     selection ring and the focus ring round a ticked or focused paper note follow the paper, never square nor
+     rounder. Speech and Thought bubbles keep the tile's own. */
+  .entry-note.shaped-note:is([data-note-shape='sticky'], [data-note-shape='pinned'], [data-note-shape='taped'], [data-note-shape='index-card']) {
+    border-radius: var(--rounded-radius);
+  }
   /* A square shaped note with an icon: its content keeps inside the shape's room. */
   .entry-note.note-with-icon.shaped-note :global(.tc-box) {
     inset: var(--note-content-inset, 0);

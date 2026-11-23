@@ -1194,11 +1194,16 @@
     flex-shrink: 0;
     display: flex;
     align-items: center;
+    /* Task 137: the tick box's inset from the tab's top and left edges, handleFit tickInset for a tab (48 px tall,
+       its 0.5rem top corners): 2 px at every tab width. Twin of tickInset, pinned by tabTickTwin.test.ts. */
+    --tab-tick-inset: 2px;
   }
 
   .tab {
-    /* The left padding holds the tick box in edit mode (24 px, below): never under 24 px, at every text size. */
-    padding: 0 1.5rem 0 max(1.5rem, 24px);
+    /* Task 137: the left padding is the tick box's room (--tick-room, as a folder bar's): the icon and name start
+       clear of the tick, in view and edit mode alike, so the tab row is the same width in both. Never under
+       1.5rem (the right padding), at every text size. */
+    padding: 0 1.5rem 0 max(1.5rem, var(--tick-room));
     height: 48px;
     background: transparent;
     border: 1px solid var(--border);
@@ -1380,14 +1385,20 @@
     box-shadow: inset 0 0 0 1px var(--on-accent);
     pointer-events: none;
   }
-  /* The tick box (24 px, as every tick box) sits inside the tab's own left padding (at least 24 px), from its
-     1px border: clear of the icon and name at every text size, as the edit handle sits in its right. */
+  /* The tick box (24 px, as every tick box) sits INSIDE the tab's top-left corner, --tab-tick-inset in from its top
+     and left edges (Task 137: the same rule as tiles, notes and folders, handleFit tickInset), in the tab's left
+     padding (--tick-room), so it never covers the icon or name, as the edit handle sits in its right. The open tab's
+     sides are 2 px (1 px wider) and its top strip reaches 4 px down (3 px further): its tick goes in by those, so it
+     keeps the same 1 px gap clear of its edge and strip as every other tab's. */
   .tab-container > :global(.tick-box) {
     position: absolute;
-    top: 50%;
-    left: 1px;
-    transform: translateY(-50%);
+    top: var(--tab-tick-inset);
+    left: var(--tab-tick-inset);
     z-index: 3;
+  }
+  .tab-container:has(> .tab.active) > :global(.tick-box) {
+    top: calc(var(--tab-tick-inset) + 3px);
+    left: calc(var(--tab-tick-inset) + 1px);
   }
   /* The tab's edit handle takes no layout space (the tab row is identical in both modes). It sits
      inside the tab's own right padding (1.5rem), so it never covers the tab's icon or name, and it

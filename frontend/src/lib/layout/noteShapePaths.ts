@@ -105,6 +105,22 @@ function circle(cx: number, cy: number, r: number): string {
 const E = 0.5;
 
 /**
+ * THE paper corner (Task 137, owner 2026-11-23: "tiles, folders all have rounded corners"): every paper note (Sticky,
+ * Pinned, Taped with its tape anywhere, Index card) draws its paper with the Rounded look's corner, the same as a
+ * Rounded folder or note. Twin of app.css --rounded-radius (0.5rem at the 16 px base), pinned by notePaperCorner.test.ts.
+ * Speech and Thought bubbles are not paper and keep their own. The outer edge of the 1 px edge line has this radius
+ * (as a CSS border-radius does), so the line itself, E in, is drawn at PAPER_LINE_R.
+ */
+export const NOTE_PAPER_RADIUS_PX = 8;
+const PAPER_LINE_R = NOTE_PAPER_RADIUS_PX - E;
+
+/** Whether a note in `shape` is paper, drawn with the Rounded corner (NOTE_PAPER_RADIUS_PX). */
+export function notePaperRounded(shape: unknown): boolean {
+  const s = noteShapeOf(shape);
+  return s === 'sticky' || s === 'pinned' || s === 'taped' || s === 'index-card';
+}
+
+/**
  * A note's look beyond its shape: where a Taped note's tape goes and a Pinned note's pin (Task 111), and the room
  * free above the note (Task 132, px; missing: NOTE_OVERHANG_PX). The pin or tape reaches above the note by up to
  * that room; where a container or the tab's edge leaves less (a folder open in place's body), it sits lower on the
@@ -221,12 +237,20 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
       return { shape: s, paper, trail, inset: { top: b, right: b, bottom: b + tc, left: b }, above: 0 };
     }
     case 'sticky': {
-      // Square paper with a folded-over bottom-right corner and a slight shadow under it.
+      // Paper with a folded-over bottom-right corner and a slight shadow under it. Task 137: its three other corners
+      // are the Rounded corner (NOTE_PAPER_RADIUS_PX), and its shadow follows the same outline.
       const sh = clamp(2, 0.025 * m, 6);
       const f = clamp(8, 0.16 * m, 40);
       const ph = H - sh;
-      const paper = `M${E},${E}H${r2(W - E)}V${r2(ph - f)}L${r2(W - f)},${r2(ph - E)}H${E}Z`;
-      const shadow = `M${r2(E + sh)},${r2(E + sh)}H${r2(W - E)}V${r2(H - f)}L${r2(W - f + sh * 0.5)},${r2(H - E)}H${r2(E + sh)}Z`;
+      const rr = Math.max(0, Math.min(PAPER_LINE_R, (W - 2 * E) / 2, (ph - 2 * E) / 2, ph - E - f - E, W - f - 2 * E));
+      const arc = (x: number, y: number) => `A${r2(rr)},${r2(rr)} 0 0 1 ${r2(x)},${r2(y)}`;
+      const paper =
+        `M${E},${r2(E + rr)}${arc(E + rr, E)}H${r2(W - E - rr)}${arc(W - E, E + rr)}` +
+        `V${r2(ph - f)}L${r2(W - f)},${r2(ph - E)}H${r2(E + rr)}${arc(E, ph - E - rr)}Z`;
+      const s0 = E + sh;
+      const shadow =
+        `M${r2(s0)},${r2(s0 + rr)}${arc(s0 + rr, s0)}H${r2(W - E - rr)}${arc(W - E, s0 + rr)}` +
+        `V${r2(H - f)}L${r2(W - f + sh * 0.5)},${r2(H - E)}H${r2(s0 + rr)}${arc(s0, H - E - rr)}Z`;
       const fold = `M${r2(W - E)},${r2(ph - f)}L${r2(W - f)},${r2(ph - f)}L${r2(W - f)},${r2(ph - E)}Z`;
       return { shape: s, paper, shadow, fold, inset: { top: 0, right: 0, bottom: sh + f * 0.5, left: 0 }, above: 0 };
     }
@@ -246,11 +270,12 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
       // (under about 75 px) the pin goes a little right of the centre, the same in view and edit mode. Task 132: and, where there
       // is room between the two (notes about 80 px wide and up since Task 134), left of the edit handle on its top-right corner,
       // as the pin's head now lies across the top edge beside both. On a narrower note the handle lies on it.
+      // (No radius passed: the paper's corner, NOTE_PAPER_RADIUS_PX, is under the badge's 12 px, where it never moves it.)
       const fromBadge = tickBadgeEnd(W, H) + 2 + 0.4 * L;
       const h = cornerHandleFit(W, H);
       const beforeHandle = W - h.rightPx - h.sizePx - 2 - reach.right * k;
       const px = Math.max(Math.min(W / 2 - L * Math.sin(a) * 0.5, beforeHandle), fromBadge);
-      const paper = roundRect(E, E, W - E, H - E, 3);
+      const paper = roundRect(E, E, W - E, H - E, PAPER_LINE_R);
       const pin = {
         x: r2(px), y: r2(py), scale: r2(L / PIN_LENGTH), angle: PIN_TILT_DEG,
         // The soft shadow falls down and to the right of the pin, on the note.
@@ -269,7 +294,7 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
         const th = clamp(8, 0.13 * m, 24);
         const tw = Math.min(W - 8, 3.4 * th);
         const sth = th * 0.9;
-        const paper = roundRect(E, E, W - E, H - E, 2);
+        const paper = roundRect(E, E, W - E, H - E, PAPER_LINE_R);
         // Tilted by about 2.5 degrees: the left end a little lower than the right. Task 132: it lies across the
         // paper's top edge, up to half its width above it; with no room above, its top is on that edge.
         const deg = 2.5, ar = (deg * Math.PI) / 180;
@@ -291,7 +316,7 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
       // Task 132: the paper fills the box (its corners where the tick box and the edit handle sit); the top strips
       // lie across its top edge, reaching up to half their height above it (less where there is less room). With
       // no room above they sit where they always did, so the text's room is worked out there.
-      const paper = roundRect(E, E, W - E, H - E, 2);
+      const paper = roundRect(E, E, W - E, H - E, PAPER_LINE_R);
       const hy = ((len + sth) / 2) * Math.SQRT1_2;
       const top0 = p + e - hy; // a top strip's top with no room above (a hair inside the box)
       const over = Math.min(room, hy);
@@ -311,7 +336,7 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
     }
     case 'index-card': {
       // A white card with a red margin line near the top and faint ruled lines below it (noteRules).
-      const paper = roundRect(E, E, W - E, H - E, 2);
+      const paper = roundRect(E, E, W - E, H - E, PAPER_LINE_R);
       return { shape: s, paper, inset: NONE, above: 0 };
     }
   }
@@ -325,11 +350,19 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
  */
 export function noteRules(box: NoteBox, headPx: number, linePx: number, firstPx?: number): { margin: string; rules: string } {
   const W = fin(box.widthPx), H = fin(box.heightPx);
+  // Task 137: the card's corners are rounded (NOTE_PAPER_RADIUS_PX), so a line in a corner's height starts and ends
+  // on the rounded edge, never past it.
+  const rr = Math.max(0, Math.min(PAPER_LINE_R, (W - 2 * E) / 2, (H - 2 * E) / 2));
+  const line = (y: number) => {
+    const d = y < E + rr ? E + rr - y : y > H - E - rr ? y - (H - E - rr) : 0;
+    const dx = d > 0 ? E + rr - Math.sqrt(Math.max(0, rr * rr - d * d)) : 0;
+    return `M${r2(dx)},${y}H${r2(W - dx)}`;
+  };
   const y0 = Math.round(clamp(2, headPx, Math.max(2, H - 2))) + 0.5;
-  const margin = W > 0 && H > 0 ? `M0,${y0}H${r2(W)}` : '';
+  const margin = W > 0 && H > 0 ? line(y0) : '';
   let rules = '';
   const step = Math.max(6, fin(linePx));
   const first = Number.isFinite(firstPx) && (firstPx as number) > y0 ? (firstPx as number) : y0 - 0.5 + step;
-  for (let k = 0; first + k * step < H - 2; k++) rules += `M0,${Math.round(first + k * step) + 0.5}H${r2(W)}`;
+  for (let k = 0; first + k * step < H - 2; k++) rules += line(Math.round(first + k * step) + 0.5);
   return { margin, rules };
 }
