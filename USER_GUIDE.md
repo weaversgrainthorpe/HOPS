@@ -624,7 +624,7 @@ Windows Terminal) before SSH tiles open anything.
 | **Host**, **Port**, **User** | SSH | **Port** is 22 if left blank; **User** is optional. |
 | **Away host (optional)**, **Away port** | SSH | See [Home and away](#home-and-away). |
 | **Icon** | all | **Edit icon** (**Choose an icon** while there is none); see [Icons](#icons). **No icon** draws the tile as text only (below). Optional for a Note. |
-| **Look** | Note | The note's shape: *Rounded* (default), *Speech bubble*, *Thought bubble*, *Sticky note*, *Pinned note*, *Taped note* or *Index card*; for a pinned note its pin and pin colour, for a taped note where its tape goes. See [Note tiles](#note-tiles). |
+| **Look** | Note | The note's shape: *Rounded* (default), *Speech bubble*, *Thought bubble*, *Sticky note*, *Pinned note*, *Taped note* or *Index card*; for a pinned note its pin, pin colour, pin position and droop, for a taped note where its tape goes, for a speech or thought bubble which side its tail or bubbles are on, and for a sticky note which corner is folded. See [Note tiles](#note-tiles). |
 | **Colour** › **Colour** | all | A swatch, **Custom**, or *None* for the theme's colour. On a Note this section is called **Note colour**: the note's own colour, not its pin's. |
 | **Colour** › **Background opacity** | all | Fades the tile's background only. |
 | **Colour** › **Text colour** | all | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
@@ -755,8 +755,25 @@ corners).
 The pin or tape sits across the note's top edge, partly above it, as a
 real one would; the note's text always starts below it.
 
-If you give the note another shape later, HOPS remembers its pin and tape,
-so they are still there when you switch back.
+**Which side.** Some shapes let you choose where things go, just below the
+shapes:
+
+- **Tail** (Speech bubble): the tail at the bottom **Left** (the default),
+  **Centre** or **Right**.
+- **Bubbles** (Thought bubble): the small circles below the **Left** (the
+  default), **Centre** or **Right**.
+- **Pin position** (Pinned note): the pin at the top **Centre** (the
+  default), **Left** or **Right**. It always keeps clear of the note's
+  tick box and pencil while you edit.
+- **Droop** (Pinned note, with the pin at the Left or Right): **Droops**
+  tilts the whole note a little, hanging from its pin as paper does.
+  **Straight** (the default) keeps it level. While you edit, the note is
+  shown level so it is easy to move and resize.
+- **Fold** (Sticky note): the folded corner at the bottom **Right** (the
+  default) or **Left**.
+
+If you give the note another shape later, HOPS remembers its pin, tape and
+these choices, so they are still there when you switch back.
 
 ### Sizes and the grid
 

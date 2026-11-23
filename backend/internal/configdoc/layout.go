@@ -26,7 +26,9 @@ import (
 //   - a note tile's `shape`, when present, is one of NoteShapes; no other
 //     tile has a shape; likewise its `pin` (NotePins), `pinMetal`
 //     (PinMetals), `tape` (NoteTapes) and `pinColor` (a #rgb or #rrggbb
-//     colour), Task 111;
+//     colour), Task 111; and its `noteTail` (NoteTails), `notePinAt`
+//     (NotePinAts), `noteFold` (NoteFolds) and `noteDroop` (true or
+//     false), Task 139;
 //   - a folder has `size` and `contentSize` (one of ItemSizes), no
 //     `layout`, and its content has no `columns`: its children are an
 //     ordered list with no placements;
@@ -281,6 +283,21 @@ var PinMetals = []string{"brass", "silver"}
 // NoteTapes is where a Taped note's tape goes (Task 111): Top (the default),
 // Top corners or All corners. Twin of geometry.ts NOTE_TAPES.
 var NoteTapes = []string{"top", "top-corners", "corners"}
+
+// NoteTails is where a Speech bubble's tail, or a Thought bubble's trailing
+// bubbles, sit (Task 139): Left (the default; absent = left), Centre or
+// Right. Twin of geometry.ts NOTE_TAILS.
+var NoteTails = []string{"left", "centre", "right"}
+
+// NotePinAts is where a Pinned note's pin goes along its top (Task 139):
+// Centre (the default; absent = centre), Left or Right. Twin of geometry.ts
+// NOTE_PIN_ATS.
+var NotePinAts = []string{"centre", "left", "right"}
+
+// NoteFolds is which bottom corner of a Sticky note is folded over (Task
+// 139): Right (the default; absent = right) or Left. Twin of geometry.ts
+// NOTE_FOLDS.
+var NoteFolds = []string{"right", "left"}
 
 // FolderTabPositions is where a tab shape's tab sits. Absent means
 // left.

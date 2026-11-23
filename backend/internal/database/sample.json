@@ -2592,6 +2592,24 @@
                 "shape": "pinned",
                 "size": "large",
                 "type": "note"
+              },
+              {
+                "description": "Pin a note at the left or right and it can droop a little, as paper does.",
+                "id": "s32-lk-pin-droop",
+                "kind": "tile",
+                "name": "Drooping note",
+                "noteDroop": true,
+                "notePinAt": "left",
+                "order": 11,
+                "placement": {
+                  "h": 8,
+                  "w": 8,
+                  "x": 16,
+                  "y": 17
+                },
+                "shape": "pinned",
+                "size": "large",
+                "type": "note"
               }
             ],
             "columns": 48

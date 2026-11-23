@@ -924,7 +924,9 @@ func IsWideNote(n Obj) bool {
 // and the tile to be a note: a shape is only ever one of these names, never
 // markup, and no other tile has one. The same goes for a note's pin, pinMetal
 // and tape (Task 111), each one of its list, and its pinColor, a #rgb or
-// #rrggbb colour (what the colour picker makes).
+// #rrggbb colour (what the colour picker makes); and its noteTail, notePinAt
+// and noteFold (Task 139), each one of its list, and its noteDroop, true or
+// false.
 func (v *verifier) checkNoteShape(n string, t Obj) {
 	// noteOnly reports whether t may hold key: absent, or present on a note.
 	noteOnly := func(key string) (raw any, check bool) {
@@ -952,6 +954,14 @@ func (v *verifier) checkNoteShape(n string, t Obj) {
 	oneOf("pin", NotePins)
 	oneOf("pinMetal", PinMetals)
 	oneOf("tape", NoteTapes)
+	oneOf("noteTail", NoteTails)
+	oneOf("notePinAt", NotePinAts)
+	oneOf("noteFold", NoteFolds)
+	if raw, check := noteOnly("noteDroop"); check {
+		if _, ok := raw.(bool); !ok {
+			v.add("%s: noteDroop is %s, want true or false (or absent)", n, trunc(show(raw)))
+		}
+	}
 	// A pin's colour: #rgb or #rrggbb, what the colour picker makes.
 	if raw, check := noteOnly("pinColor"); check {
 		if s, ok := raw.(string); !ok || !pinColorRe.MatchString(s) {

@@ -16,18 +16,31 @@ func TestVerify_NotePinAndTape(t *testing.T) {
 		"pinColor": {"#ef4444", "#FFF", "#000000", "#3B82F6"},
 		"pinMetal": {"brass", "silver"},
 		"tape":     {"top", "top-corners", "corners"},
+		// Task 139: where the tail, pin and fold go, and a pinned note's droop.
+		"noteTail":  {"left", "centre", "right"},
+		"notePinAt": {"centre", "left", "right"},
+		"noteFold":  {"right", "left"},
+		"noteDroop": {true, false},
 	}
 	bad := map[string][]any{
-		"pin":      {"Push", "thumbtack", "", 1.0, true, Obj{"svg": "<path/>"}, "sticky"},
-		"pinColor": {"red", "#ef444", "#ef44444", "ef4444", "", "url(#x)", "rgb(0,0,0)", 3.0, "#ggg"},
-		"pinMetal": {"gold", "Brass", "", false},
-		"tape":     {"bottom", "Top", "all-corners", "", 0.0},
+		"pin":       {"Push", "thumbtack", "", 1.0, true, Obj{"svg": "<path/>"}, "sticky"},
+		"pinColor":  {"red", "#ef444", "#ef44444", "ef4444", "", "url(#x)", "rgb(0,0,0)", 3.0, "#ggg"},
+		"pinMetal":  {"gold", "Brass", "", false},
+		"tape":      {"bottom", "Top", "all-corners", "", 0.0},
+		"noteTail":  {"center", "Left", "bottom", "", 1.0, true},
+		"notePinAt": {"center", "Right", "top", "", false},
+		"noteFold":  {"centre", "top", "Right", "", 0.0},
+		"noteDroop": {"true", "yes", 1.0, 0.0, "", Obj{}},
 	}
 	wants := map[string][]string{
-		"pin":      {`"push"`, `"tack"`},
-		"pinColor": {"colour"},
-		"pinMetal": {`"brass"`, `"silver"`},
-		"tape":     {`"top"`, `"top-corners"`, `"corners"`},
+		"pin":       {`"push"`, `"tack"`},
+		"pinColor":  {"colour"},
+		"pinMetal":  {`"brass"`, `"silver"`},
+		"tape":      {`"top"`, `"top-corners"`, `"corners"`},
+		"noteTail":  {`"left"`, `"centre"`, `"right"`},
+		"notePinAt": {`"centre"`, `"left"`, `"right"`},
+		"noteFold":  {`"right"`, `"left"`},
+		"noteDroop": {"true or false"},
 	}
 	for name, verify := range noteVerifiers {
 		for key, vals := range good {
@@ -94,5 +107,16 @@ func TestNotePinAndTape_Lists(t *testing.T) {
 	}
 	if got := strings.Join(NoteTapes, " "); got != "top top-corners corners" {
 		t.Errorf("NoteTapes = %s", got)
+	}
+	// Task 139: twins of geometry.ts NOTE_TAILS, NOTE_PIN_ATS and NOTE_FOLDS (noteLookLists.test.ts pins the
+	// same strings there), the default first.
+	if got := strings.Join(NoteTails, " "); got != "left centre right" {
+		t.Errorf("NoteTails = %s", got)
+	}
+	if got := strings.Join(NotePinAts, " "); got != "centre left right" {
+		t.Errorf("NotePinAts = %s", got)
+	}
+	if got := strings.Join(NoteFolds, " "); got != "right left" {
+		t.Errorf("NoteFolds = %s", got)
 	}
 }

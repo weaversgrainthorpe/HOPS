@@ -31,7 +31,7 @@ const settings: Required<DashboardSettings> = {
 const tile: Required<TileNode> = {
   kind: 'tile', id: 't', type: 'sshScript', name: 'n', url: 'https://example.com', awayUrl: 'https://example.net',
   icon: '', iconUrl: '', description: '', openMode: 'newtab', statusCheck, size: 'medium', color: '', opacity: 1,
-  textOpacity: 1, iconOpacity: 1, noIcon: false, shape: 'sticky', pin: 'round', pinColor: '#3b82f6', pinMetal: 'silver', tape: 'corners', computer: 'h1', action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 60, signedInOnly: false, iconBgColor: '', textColor: 'auto', order: 0, showStatus: true, placement
+  textOpacity: 1, iconOpacity: 1, noIcon: false, shape: 'sticky', pin: 'round', pinColor: '#3b82f6', pinMetal: 'silver', tape: 'corners', noteTail: 'centre', notePinAt: 'right', noteDroop: true, noteFold: 'left', computer: 'h1', action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 60, signedInOnly: false, iconBgColor: '', textColor: 'auto', order: 0, showStatus: true, placement
 };
 const folder: Required<FolderNode> = {
   kind: 'folder', id: 'f', name: 'n', description: '', icon: '', iconUrl: '', iconBgColor: '', color: '', opacity: 1,

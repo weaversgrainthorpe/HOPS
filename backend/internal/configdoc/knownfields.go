@@ -36,6 +36,7 @@ var (
 		"textColor", "order", "showStatus", "placement",
 		"shape",                               // Task 108: a note tile's shape (NoteShapes)
 		"pin", "pinColor", "pinMetal", "tape", // Task 111: a note's pin and tape
+		"noteTail", "notePinAt", "noteDroop", "noteFold", // Task 139: where a note's tail, pin and fold go; a pinned note's droop
 		// SSH script tiles (type "sshScript"): the HOPS helper on the tile's computer runs the named script.
 		"computer", "action", "showOutput", "whenClicked", "stopAfterMinutes", "signedInOnly",
 	}

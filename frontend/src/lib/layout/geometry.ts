@@ -1,6 +1,6 @@
 import { PIN_RED } from '$lib/constants/colors';
 import type {
-  Container, FolderNode, FolderShape, ItemSize, LayoutNode, LayoutTab, NotePin, NoteShape, NoteTape, PinMetal, PlacedNode, Placement, TabPosition
+  Container, FolderNode, FolderShape, ItemSize, LayoutNode, LayoutTab, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal, PlacedNode, Placement, TabPosition
 } from '../types/layout';
 
 /**
@@ -443,6 +443,12 @@ export const NOTE_PINS: readonly NotePin[] = ['push', 'round', 'flat', 'tack'];
 export const PIN_METALS: readonly PinMetal[] = ['brass', 'silver'];
 /** Where a Taped note's tape goes: Top first (the default). Twin of configdoc.NoteTapes. */
 export const NOTE_TAPES: readonly NoteTape[] = ['top', 'top-corners', 'corners'];
+/** Where a Speech bubble's tail or a Thought bubble's bubbles sit: Left first (the default). Twin of configdoc.NoteTails. */
+export const NOTE_TAILS: readonly NoteTail[] = ['left', 'centre', 'right'];
+/** Where a Pinned note's pin goes: Centre first (the default). Twin of configdoc.NotePinAts. */
+export const NOTE_PIN_ATS: readonly NotePinAt[] = ['centre', 'left', 'right'];
+/** Which bottom corner of a Sticky note is folded: Right first (the default). Twin of configdoc.NoteFolds. */
+export const NOTE_FOLDS: readonly NoteFold[] = ['right', 'left'];
 /** A pin's colour when none is chosen: the colour picker's Red. */
 export const PIN_DEFAULT_COLOUR = PIN_RED;
 
@@ -457,6 +463,18 @@ export function pinMetalOf(v: unknown): PinMetal {
 /** Where a Taped note's tape goes: its own, or Top when missing or unknown. */
 export function noteTapeOf(v: unknown): NoteTape {
   return typeof v === 'string' && (NOTE_TAPES as readonly string[]).includes(v) ? (v as NoteTape) : 'top';
+}
+/** Where a bubble's tail (or a thought's bubbles) sit: its own, or Left when missing or unknown. */
+export function noteTailOf(v: unknown): NoteTail {
+  return typeof v === 'string' && (NOTE_TAILS as readonly string[]).includes(v) ? (v as NoteTail) : 'left';
+}
+/** Where a Pinned note's pin goes: its own, or Centre when missing or unknown. */
+export function notePinAtOf(v: unknown): NotePinAt {
+  return typeof v === 'string' && (NOTE_PIN_ATS as readonly string[]).includes(v) ? (v as NotePinAt) : 'centre';
+}
+/** Which bottom corner of a Sticky note is folded: its own, or Right when missing or unknown. */
+export function noteFoldOf(v: unknown): NoteFold {
+  return v === 'left' ? 'left' : 'right';
 }
 /** A pin's colour: its own when it is a #rgb or #rrggbb colour (as the colour picker makes), else red. */
 export function pinColourOf(v: unknown): string {

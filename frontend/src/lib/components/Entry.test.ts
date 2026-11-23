@@ -493,3 +493,27 @@ describe('a link tile with No icon', () => {
     expect(container.querySelector('button.entry')!.classList.contains('text-only')).toBe(false);
   });
 });
+
+// Task 139: a drooping Pinned note turns in view mode only; in the editor it is drawn straight.
+describe('Entry: a drooping Pinned note', () => {
+  const pinned: EntryType = { ...entry, type: 'note', url: '', shape: 'pinned', notePinAt: 'left', noteDroop: true };
+  const box = (c: HTMLElement) => c.querySelector('.entry-container') as HTMLElement;
+  it('turns about its pin in view mode, and is straight in the editor', async () => {
+    const { container, rerender } = render(Entry, { entry: pinned, fit: 'fill', boxPx: { widthPx: 154, heightPx: 154 } });
+    await tick();
+    expect(box(container).style.transform).toMatch(/rotate\(3deg\)/);
+    expect(box(container).classList.contains('drooping')).toBe(true);
+    await rerender({ entry: pinned, fit: 'fill', boxPx: { widthPx: 154, heightPx: 154 }, editorSelected: false });
+    expect(box(container).style.transform).toBe('');
+    await rerender({ entry: { ...pinned, notePinAt: 'right' }, fit: 'fill', boxPx: { widthPx: 154, heightPx: 154 }, editorSelected: undefined });
+    expect(box(container).style.transform).toMatch(/rotate\(-3deg\)/);
+  });
+  it('never turns with its pin in the centre, with Droop off, or as another shape', async () => {
+    for (const e of [{ ...pinned, notePinAt: undefined }, { ...pinned, noteDroop: undefined }, { ...pinned, shape: 'sticky' as const }]) {
+      const { container, unmount } = render(Entry, { entry: e, fit: 'fill', boxPx: { widthPx: 154, heightPx: 154 } });
+      await tick();
+      expect(box(container).style.transform).toBe('');
+      unmount();
+    }
+  });
+});

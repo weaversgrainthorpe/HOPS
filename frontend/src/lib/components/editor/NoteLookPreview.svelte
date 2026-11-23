@@ -8,9 +8,9 @@
    */
   import NoteShapeView from '../layout/NoteShape.svelte';
   import { PREVIEW_CARD, PREVIEW_EDGE, previewNeedsEdge } from './LookPreview.svelte';
-  import { notePaperColour } from '$lib/layout/noteShapePaths';
+  import { noteDroop, notePaperColour } from '$lib/layout/noteShapePaths';
   import { textColourOn } from '$lib/utils/colorContrast';
-  import type { NotePin, NoteShape, NoteTape, PinMetal } from '$lib/types/layout';
+  import type { NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from '$lib/types/layout';
 
   interface Props {
     shape: NoteShape;
@@ -21,8 +21,13 @@
     pinColor?: string;
     pinMetal?: PinMetal;
     tape?: NoteTape;
+    /** Task 139: the tail (or bubbles), pin position, fold and droop pickers show each choice; a droop as in view mode. */
+    tail?: NoteTail;
+    pinAt?: NotePinAt;
+    fold?: NoteFold;
+    droop?: boolean;
   }
-  let { shape, color, textColor, pin, pinColor, pinMetal, tape }: Props = $props();
+  let { shape, color, textColor, pin, pinColor, pinMetal, tape, tail, pinAt, fold, droop }: Props = $props();
 
   const W = 72;
   const H = 56;
@@ -35,14 +40,15 @@
   const paper = $derived(text.themed ? undefined : (text.fill ?? undefined));
   // The folder's Rounded preview rule: an edge only when the colour is too close to the card (a themed one always).
   const edged = $derived(shape === 'plain' && previewNeedsEdge(color, textColor));
+  const turned = $derived(noteDroop(shape, { widthPx: W, heightPx: H }, { pin, pinAt, droop, clearOfHandles: false }, false));
 </script>
 
 <span class="look-card" data-note-preview={shape} style:background-color={PREVIEW_CARD} aria-hidden="true">
-  <span class="look-shape" style:--edge={PREVIEW_EDGE}>
+  <span class="look-shape" style:--edge={PREVIEW_EDGE} style:transform={turned?.transform} style:transform-origin={turned ? '0 0' : undefined}>
     {#if shape === 'plain'}
       <span class="plain" class:edged style:background-color={paper}></span>
     {:else}
-      <NoteShapeView {shape} {paper} widthPx={W} heightPx={H} headPx={14} linePx={9} {pin} {pinColor} {pinMetal} {tape} room={ROOM} />
+      <NoteShapeView {shape} {paper} widthPx={W} heightPx={H} headPx={14} linePx={9} {pin} {pinColor} {pinMetal} {tape} {tail} {pinAt} {fold} clearOfHandles={false} room={ROOM} />
     {/if}
     <!-- Two lines standing for the note's text, in its text colour, inside the shape's room. -->
     <span class="lines" data-shape={shape} data-tape={shape === 'taped' ? (tape ?? 'top') : undefined} style:color={text.themed ? undefined : text.text}>

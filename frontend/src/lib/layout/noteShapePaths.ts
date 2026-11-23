@@ -10,7 +10,7 @@
  */
 import { cornerHandleFit, tickBadgeEnd } from '$lib/editor/handleFit';
 import type { NoteShape } from '$lib/types/layout';
-import { noteShapeOf, notePinOf, noteTapeOf } from './geometry';
+import { noteFoldOf, noteShapeOf, notePinAtOf, notePinOf, noteTailOf, noteTapeOf } from './geometry';
 import { PIN_LENGTH, PIN_TILT_DEG, pinReach } from './notePins';
 
 /**
@@ -130,6 +130,63 @@ export interface NoteLookOptions {
   tape?: unknown;
   pin?: unknown;
   room?: number;
+  /** Task 139: where a Speech bubble's tail or a Thought bubble's bubbles sit (missing: left). */
+  tail?: unknown;
+  /** Task 139: where a Pinned note's pin goes (missing: centre). */
+  pinAt?: unknown;
+  /** Task 139: which bottom corner of a Sticky note is folded (missing: right). */
+  fold?: unknown;
+  /**
+   * Task 139: false where the note never has a tick box or a pencil (the dialog's small previews): a Left or Right pin
+   * then sits near its corner, so the three positions differ even at a preview's size. Missing: true (every real note).
+   */
+  clearOfHandles?: boolean;
+}
+
+/**
+ * A path mirrored left to right in a box `W` px wide (Task 139: a tail, a thought's bubbles or a fold on the other
+ * side): every x becomes W - x, and each arc turns the other way. Takes the paths this file makes (M, L, H, V, A, Z and
+ * a circle's relative a).
+ */
+export function mirrorPath(d: string, W: number): string {
+  const toks = d.match(/[MLHVAZmlhvaz]|-?\d*\.?\d+(?:e[-+]?\d+)?/g) ?? [];
+  let out = '';
+  let cmd = '';
+  let i = 0;
+  const num = () => Number(toks[i++]);
+  while (i < toks.length) {
+    const t = toks[i];
+    if (/^[A-Za-z]$/.test(t)) {
+      cmd = t;
+      i++;
+      if (cmd === 'Z' || cmd === 'z') out += cmd;
+      continue;
+    }
+    switch (cmd) {
+      case 'M':
+      case 'L': {
+        const x = num(), y = num();
+        out += `${cmd}${r2(W - x)},${r2(y)}`;
+        break;
+      }
+      case 'H':
+        out += `H${r2(W - num())}`;
+        break;
+      case 'V':
+        out += `V${r2(num())}`;
+        break;
+      case 'A':
+      case 'a': {
+        const rx = num(), ry = num(), rot = num(), large = num(), sweep = num(), x = num(), y = num();
+        const mx = cmd === 'A' ? W - x : -x;
+        out += `${cmd}${r2(rx)},${r2(ry)} ${r2(-rot) || 0} ${large} ${1 - sweep} ${r2(mx)},${r2(y)}`;
+        break;
+      }
+      default:
+        throw new Error(`mirrorPath: unexpected ${cmd || t}`);
+    }
+  }
+  return out;
 }
 
 /** A corner of a strip of tape (its outline before the torn ends), px. */
@@ -178,21 +235,23 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
   const room = clamp(0, typeof look.room === 'number' && Number.isFinite(look.room) ? look.room : NOTE_OVERHANG_PX, NOTE_OVERHANG_PX);
   switch (s) {
     case 'speech': {
-      // A rounded box with a tail at the bottom-left.
+      // A rounded box with a tail at the bottom-left (Task 139: or under the middle, or mirrored to the bottom-right).
+      const tail = noteTailOf(look.tail);
       const r = clamp(4, 0.1 * m, 14);
       const t = clamp(8, 0.16 * m, 30);
       const bb = H - t;
-      const a = r + clamp(4, 0.1 * m, 24);
       const bw = clamp(10, 0.22 * m, 40);
+      // Under the middle the tail points down, leaning a little to the left as the corner one does.
+      const a = tail === 'centre' ? W / 2 - bw / 2 : r + clamp(4, 0.1 * m, 24);
       const b = a + bw;
-      const tip = Math.max(E + 1, a - 0.35 * bw);
+      const tip = tail === 'centre' ? a + 0.3 * bw : Math.max(E + 1, a - 0.35 * bw);
       const rr = Math.min(r, (W - 2 * E) / 2, (bb - E) / 2);
       const paper =
         `M${r2(E + rr)},${E}H${r2(W - E - rr)}A${r2(rr)},${r2(rr)} 0 0 1 ${r2(W - E)},${r2(E + rr)}` +
         `V${r2(bb - rr)}A${r2(rr)},${r2(rr)} 0 0 1 ${r2(W - E - rr)},${r2(bb)}` +
         `H${r2(b)}L${r2(tip)},${r2(H - E)}L${r2(a)},${r2(bb)}` +
         `H${r2(E + rr)}A${r2(rr)},${r2(rr)} 0 0 1 ${E},${r2(bb - rr)}V${r2(E + rr)}A${r2(rr)},${r2(rr)} 0 0 1 ${r2(E + rr)},${E}Z`;
-      return { shape: s, paper, inset: { top: 0, right: 0, bottom: t, left: 0 }, above: 0 };
+      return { shape: s, paper: tail === 'right' ? mirrorPath(paper, W) : paper, inset: { top: 0, right: 0, bottom: t, left: 0 }, above: 0 };
     }
     case 'thought': {
       // A cloud edge (bumps along a rounded box) with two small trailing circles below its bottom-left.
@@ -233,7 +292,13 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
       }
       paper += 'Z';
       const r1 = tc * 0.3, rS = tc * 0.17;
-      const trail = circle(b + 0.18 * m, hb + tc * 0.38, r1) + circle(Math.max(rS + E, b * 0.5 + 0.06 * m), hb + tc * 0.78, rS);
+      // Task 139: below the bottom-left (the default), under the middle, or mirrored below the bottom-right. Under the
+      // middle the big one sits at the middle and the small one trails off to its left, as they do from the corner.
+      const tail = noteTailOf(look.tail);
+      const cx1 = b + 0.18 * m, cx2 = Math.max(rS + E, b * 0.5 + 0.06 * m);
+      const shift = tail === 'centre' ? W / 2 - cx1 : 0;
+      const left = circle(cx1 + shift, hb + tc * 0.38, r1) + circle(cx2 + shift, hb + tc * 0.78, rS);
+      const trail = tail === 'right' ? mirrorPath(left, W) : left;
       return { shape: s, paper, trail, inset: { top: b, right: b, bottom: b + tc, left: b }, above: 0 };
     }
     case 'sticky': {
@@ -252,6 +317,13 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
         `M${r2(s0)},${r2(s0 + rr)}${arc(s0 + rr, s0)}H${r2(W - E - rr)}${arc(W - E, s0 + rr)}` +
         `V${r2(H - f)}L${r2(W - f + sh * 0.5)},${r2(H - E)}H${r2(s0 + rr)}${arc(s0, H - E - rr)}Z`;
       const fold = `M${r2(W - E)},${r2(ph - f)}L${r2(W - f)},${r2(ph - f)}L${r2(W - f)},${r2(ph - E)}Z`;
+      // Task 139: the bottom-left corner folded instead: the paper, its shadow and the fold mirrored.
+      if (noteFoldOf(look.fold) === 'left') {
+        return {
+          shape: s, paper: mirrorPath(paper, W), shadow: mirrorPath(shadow, W), fold: mirrorPath(fold, W),
+          inset: { top: 0, right: 0, bottom: sh + f * 0.5, left: 0 }, above: 0
+        };
+      }
       return { shape: s, paper, shadow, fold, inset: { top: 0, right: 0, bottom: sh + f * 0.5, left: 0 }, above: 0 };
     }
     case 'pinned': {
@@ -274,7 +346,13 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
       const fromBadge = tickBadgeEnd(W, H) + 2 + 0.4 * L;
       const h = cornerHandleFit(W, H);
       const beforeHandle = W - h.rightPx - h.sizePx - 2 - reach.right * k;
-      const px = Math.max(Math.min(W / 2 - L * Math.sin(a) * 0.5, beforeHandle), fromBadge);
+      // Task 139: Centre (the default) is the rule above; Left is just right of the tick box's room, Right just left of
+      // the edit handle. On a note too narrow for that, each keeps clear of the tick box as the centre rule does.
+      const at = notePinAtOf(look.pinAt);
+      const free = look.clearOfHandles === false;
+      const px = at === 'left' ? (free ? 0.15 * W : fromBadge)
+        : at === 'right' ? (free ? W - 4 - reach.right * k : Math.max(beforeHandle, fromBadge))
+          : Math.max(Math.min(W / 2 - L * Math.sin(a) * 0.5, beforeHandle), fromBadge);
       const paper = roundRect(E, E, W - E, H - E, PAPER_LINE_R);
       const pin = {
         x: r2(px), y: r2(py), scale: r2(L / PIN_LENGTH), angle: PIN_TILT_DEG,
@@ -341,6 +419,85 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
     }
   }
   return { shape: s, paper: '', inset: NONE, above: 0 };
+}
+
+/** How far a drooping note turns (Task 139), degrees: about 3, less on a wide note (NOTE_DROOP_MIN_SCALE). */
+export const NOTE_DROOP_DEG = 3;
+/**
+ * How far below its own box a drooping note's lowest corner may reach, px. Never past its sides (a note at the tab's
+ * edge stays inside the tab) nor above its top (the pin's room above is unchanged). Small, so neither a tab's nor a
+ * folder's edge cuts the paper.
+ */
+export const NOTE_DROOP_OVERHANG_PX = 3;
+/** The least a drooping note is scaled to keep within its box; a wider note turns less instead (a long note droops less). */
+export const NOTE_DROOP_MIN_SCALE = 0.95;
+
+export interface NoteDroop {
+  /** Degrees, clockwise positive (a pin at the left), anticlockwise negative (a pin at the right). */
+  angle: number;
+  scale: number;
+  /** The pin's point the note turns about, px in the note's box. */
+  pivot: { x: number; y: number };
+  /** The note's CSS transform (with transform-origin 0 0): the turn about the pin, kept within the overhang. */
+  transform: string;
+}
+
+/**
+ * A Pinned note's droop (Task 139): with its pin at the Left or Right and Droop on, in VIEW mode only, the whole note
+ * turns about its pin's point by about NOTE_DROOP_DEG, falling away from the pin (a Left pin turns it clockwise, a
+ * Right pin anticlockwise), scaled a little and moved so its corners stay within its box's sides and top and reach at
+ * most NOTE_DROOP_OVERHANG_PX below it. A wide note turns less, so it never shrinks below
+ * NOTE_DROOP_MIN_SCALE. In edit mode (`editing`), or with any other shape, pin position or no Droop: null (drawn straight).
+ */
+export function noteDroop(shape: unknown, box: NoteBox, look: NoteLookOptions & { droop?: unknown }, editing: boolean): NoteDroop | null {
+  if (editing || look.droop !== true || noteShapeOf(shape) !== 'pinned') return null;
+  const at = notePinAtOf(look.pinAt);
+  if (at === 'centre') return null;
+  const W = fin(box.widthPx), H = fin(box.heightPx);
+  if (W === 0 || H === 0) return null;
+  const pin = noteShapeParts('pinned', box, { pin: look.pin, pinAt: at, clearOfHandles: look.clearOfHandles, room: 0 }).pin;
+  if (!pin) return null;
+  const o = NOTE_DROOP_OVERHANG_PX;
+  const fitScale = (deg: number) => {
+    const r = (deg * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r);
+    return Math.min(1, W / (W * c + H * sn), (H + o) / (W * sn + H * c));
+  };
+  // The most turn up to NOTE_DROOP_DEG that needs no more shrinking than NOTE_DROOP_MIN_SCALE.
+  let deg = NOTE_DROOP_DEG;
+  if (fitScale(deg) < NOTE_DROOP_MIN_SCALE) {
+    let lo = 0, hi = NOTE_DROOP_DEG;
+    for (let k = 0; k < 30; k++) {
+      const mid = (lo + hi) / 2;
+      if (fitScale(mid) >= NOTE_DROOP_MIN_SCALE) lo = mid;
+      else hi = mid;
+    }
+    deg = lo;
+  }
+  // Rounded first (to a thousandth), and everything below worked out from the rounded values, so the transform written
+  // is exactly the one checked.
+  const f = (v: number) => Math.round(v * 1000) / 1000;
+  const scale = Math.floor(fitScale(deg) * 1000) / 1000;
+  const angle = f(at === 'left' ? deg : -deg);
+  const rad = (angle * Math.PI) / 180, c = Math.cos(rad), sn = Math.sin(rad);
+  // v -> P + scale * R (v - P): the turn and scale about the pin's point.
+  const P = { x: pin.x, y: pin.y };
+  const map = (x: number, y: number): Pt => {
+    const dx = x - P.x, dy = y - P.y;
+    return [P.x + scale * (c * dx - sn * dy), P.y + scale * (sn * dx + c * dy)];
+  };
+  const corners = [map(0, 0), map(W, 0), map(0, H), map(W, H)];
+  const xs = corners.map((p) => p[0]), ys = corners.map((p) => p[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  // Moved only as much as it must be to keep within the box and its overhang.
+  const shiftX = minX < 0 ? -minX : maxX > W ? W - maxX : 0;
+  const shiftY = minY < 0 ? -minY : maxY > H + o ? H + o - maxY : 0;
+  // With transform-origin 0 0: translate(t) rotate(angle) scale(scale) maps v to t + scale * R v.
+  const tx = P.x - scale * (c * P.x - sn * P.y) + shiftX;
+  const ty = P.y - scale * (sn * P.x + c * P.y) + shiftY;
+  return {
+    angle, scale, pivot: P,
+    transform: `translate(${f(tx)}px, ${f(ty)}px) rotate(${f(angle)}deg) scale(${f(scale)})`
+  };
 }
 
 /**

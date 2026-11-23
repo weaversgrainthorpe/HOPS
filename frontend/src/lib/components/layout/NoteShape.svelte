@@ -19,9 +19,9 @@
    *    shown, so it is never cut off. The text's room never depends on it.
    */
   import { getContext } from 'svelte';
-  import type { NotePin as NotePinKind, NoteShape, NoteTape, PinMetal } from '$lib/types/layout';
+  import type { NoteFold, NotePin as NotePinKind, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from '$lib/types/layout';
   import { NOTE_OVERHANG_PX, noteReachesAbove, noteRules, noteShapeParts } from '$lib/layout/noteShapePaths';
-  import { notePinOf, noteTapeOf, pinColourOf, pinMetalOf } from '$lib/layout/geometry';
+  import { noteFoldOf, notePinAtOf, notePinOf, noteTailOf, noteTapeOf, pinColourOf, pinMetalOf } from '$lib/layout/geometry';
   import NotePin from './NotePin.svelte';
   import { tapeEdge } from '$lib/layout/tapeEdge';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
@@ -51,12 +51,18 @@
     pinMetal?: PinMetal | string;
     /** Taped note (Task 111): where its tape goes; missing = Top. */
     tape?: NoteTape | string;
+    /** Task 139: a bubble's tail (or a thought's bubbles), a Pinned note's pin position, a Sticky note's fold; missing = today's. */
+    tail?: NoteTail | string;
+    pinAt?: NotePinAt | string;
+    fold?: NoteFold | string;
+    /** Task 139: false in the dialog's previews (no tick box or pencil there); see NoteLookOptions.clearOfHandles. */
+    clearOfHandles?: boolean;
     /** The room free above the note (px) where it is not measured (the dialog's previews); missing: the most. */
     room?: number;
   }
   let {
     shape, paper, opacity = 1, widthPx, heightPx, measure = false, onSize, headPx = 32, linePx = 20, firstLinePx,
-    pin, pinColor, pinMetal, tape, room
+    pin, pinColor, pinMetal, tape, room, tail, pinAt, fold, clearOfHandles
   }: Props = $props();
 
   let w = $state(0);
@@ -106,7 +112,7 @@
   }
   /** Measured here (a canvas): until the first answer the pin or tape keeps to the note, so it is never cut off. */
   const probing = $derived(reaches && !!ctx && (measure || widthPx === undefined || heightPx === undefined));
-  const parts = $derived(noteShapeParts(shape, box, { tape, pin, room: shownAbove ?? (probing ? 0 : room) }));
+  const parts = $derived(noteShapeParts(shape, box, { tape, pin, tail, pinAt, fold, clearOfHandles, room: shownAbove ?? (probing ? 0 : room) }));
   // Task 133: the tape's edge line holds 3:1 against the paper it lies on.
   const edge = $derived(tapeEdge(paper, $themeBackdrop, opacity));
   const lines = $derived(shape === 'index-card' ? noteRules(box, headPx, linePx, firstLinePx) : null);
@@ -115,7 +121,10 @@
 
 {#if shape !== 'plain'}
   <div class="note-shape" aria-hidden="true" data-note-shape={shape} data-item-surface={paper ?? 'var(--bg-secondary)'}
-    data-note-tape={shape === 'taped' ? noteTapeOf(tape) : undefined} data-note-above={reaches ? parts.above : undefined} use:measured>
+    data-note-tape={shape === 'taped' ? noteTapeOf(tape) : undefined}
+    data-note-tail={shape === 'speech' || shape === 'thought' ? noteTailOf(tail) : undefined}
+    data-note-pin-at={shape === 'pinned' ? notePinAtOf(pinAt) : undefined}
+    data-note-fold={shape === 'sticky' ? noteFoldOf(fold) : undefined} data-note-above={reaches ? parts.above : undefined} use:measured>
     {#if probing}
       <span class="room-probe" style:height="{NOTE_OVERHANG_PX}px" style:top="-{NOTE_OVERHANG_PX}px" use:roomWatch></span>
     {/if}

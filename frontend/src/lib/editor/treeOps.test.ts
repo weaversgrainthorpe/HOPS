@@ -148,6 +148,13 @@ describe('copyNodes / duplicateNode', () => {
     const r2 = duplicateNode(d, 'y', new Set(allNodeIds(d)));
     expect(locate(r2.dashboard, r2.newId)).toEqual({ tabId: 't1', folderChain: ['f1', 'f2'], index: 1 });
   });
+  it("Task 139: a note's copy keeps where its tail, pin and fold go, and its droop", () => {
+    const d = dash();
+    const look = { shape: 'pinned', noteTail: 'centre', notePinAt: 'right', noteDroop: true, noteFold: 'left' };
+    const withLook = updateNode(d, 'a', { type: 'note', url: '', ...look } as Partial<LayoutNode>);
+    const r = duplicateNode(withLook, 'a', new Set(allNodeIds(withLook)));
+    expect(byId(rootOf(r.dashboard), r.newId)).toMatchObject(look);
+  });
 });
 
 describe('mergeIntoNewFolder', () => {

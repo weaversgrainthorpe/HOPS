@@ -27,9 +27,10 @@
   import { rememberComputerNames } from '$lib/helper/runs';
   import NoteLookPreview from '../editor/NoteLookPreview.svelte';
   import {
-    NOTE_PINS, NOTE_SHAPES, NOTE_TAPES, PIN_DEFAULT_COLOUR, PIN_METALS, isWideNote, noteShapeOf, notePinOf, noteTapeOf, pinColourOf, pinMetalOf
+    NOTE_FOLDS, NOTE_PIN_ATS, NOTE_PINS, NOTE_SHAPES, NOTE_TAILS, NOTE_TAPES, PIN_DEFAULT_COLOUR, PIN_METALS, isWideNote, noteFoldOf, noteShapeOf,
+    notePinAtOf, notePinOf, noteTailOf, noteTapeOf, pinColourOf, pinMetalOf
   } from '$lib/layout/geometry';
-  import type { NotePin, NoteShape, NoteTape, PinMetal } from '$lib/types/layout';
+  import type { NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from '$lib/types/layout';
   import ColorPicker from './ColorPicker.svelte';
   import { editTitle } from '$lib/utils/editTitle';
 
@@ -107,6 +108,18 @@
   const NOTE_PIN_LABELS: Record<NotePin, string> = { push: 'Push pin', round: 'Round pin', flat: 'Flat pin', tack: 'Thumbtack' };
   const PIN_METAL_LABELS: Record<PinMetal, string> = { brass: 'Brass', silver: 'Silver' };
   const NOTE_TAPE_LABELS: Record<NoteTape, string> = { top: 'Top', 'top-corners': 'Top corners', corners: 'All corners' };
+  // Task 139: where a bubble's tail (or a thought's bubbles) sit, where a Pinned note's pin goes and whether it droops, and
+  // which corner of a Sticky note is folded. Kept whatever the shape, as the pin is; the defaults are stored as no key.
+  // svelte-ignore state_referenced_locally
+  let noteTail = $state<NoteTail>(noteTailOf(entry.noteTail));
+  // svelte-ignore state_referenced_locally
+  let notePinAt = $state<NotePinAt>(notePinAtOf(entry.notePinAt));
+  // svelte-ignore state_referenced_locally
+  let noteDroop = $state<boolean>(entry.noteDroop === true);
+  // svelte-ignore state_referenced_locally
+  let noteFold = $state<NoteFold>(noteFoldOf(entry.noteFold));
+  const SIDE_LABELS: Record<NoteTail, string> = { left: 'Left', centre: 'Centre', right: 'Right' };
+  const DROOP_CHOICES: { value: boolean; label: string }[] = [{ value: false, label: 'Straight' }, { value: true, label: 'Droops' }];
   /** A note on a tab made wider than its Size (Task 108): picking a Size makes it that Size's square again. */
   // svelte-ignore state_referenced_locally
   const wasWide = isWideNote(entry);
@@ -164,7 +177,7 @@
 
   /** Everything the dialog can change, as one string (compared with the form as opened). */
   function formSnapshot(): string {
-    return JSON.stringify([editedEntry, noteShape, notePin, pinColour, pinMetal, noteTape, textColor, statusSetting, ruleTimeout, ruleUpMode, ruleUpCodes, ruleMust, sizeValue, kind, sshHost, sshPort, sshUser, sshAwayHost, sshAwayPort, awayUrlText, scriptComputer, scriptAction, scriptShowOutput, scriptWhenClicked, scriptSignedInOnly, stopTicked, stopAmount, stopUnit]);
+    return JSON.stringify([editedEntry, noteShape, notePin, pinColour, pinMetal, noteTape, noteTail, notePinAt, noteDroop, noteFold, textColor, statusSetting, ruleTimeout, ruleUpMode, ruleUpCodes, ruleMust, sizeValue, kind, sshHost, sshPort, sshUser, sshAwayHost, sshAwayPort, awayUrlText, scriptComputer, scriptAction, scriptShowOutput, scriptWhenClicked, scriptSignedInOnly, stopTicked, stopAmount, stopUnit]);
   }
   let baseline = $state<string | null>(null);
   /** Unsaved changes in the dialog (Duplicate would copy the saved tile without them). */
@@ -561,7 +574,11 @@
         pin: undefined,
         pinColor: undefined,
         pinMetal: undefined,
-        tape: undefined
+        tape: undefined,
+        noteTail: undefined,
+        notePinAt: undefined,
+        noteDroop: undefined,
+        noteFold: undefined
       };
       onSave(withCleared(fields, fieldsForType(fields, 'sshScript')), sizePicked ? { size: sizeValue as TileSize } : {});
       return;
@@ -604,6 +621,11 @@
     editedEntry.pinColor = isNote && pinColour.toLowerCase() !== PIN_DEFAULT_COLOUR ? pinColour : undefined;
     editedEntry.pinMetal = isNote && pinMetal !== 'brass' ? pinMetal : undefined;
     editedEntry.tape = isNote && noteTape !== 'top' ? noteTape : undefined;
+    // Task 139: likewise kept whatever the shape; the defaults (Left, Centre, Straight, Right) are stored as no key.
+    editedEntry.noteTail = isNote && noteTail !== 'left' ? noteTail : undefined;
+    editedEntry.notePinAt = isNote && notePinAt !== 'centre' ? notePinAt : undefined;
+    editedEntry.noteDroop = isNote && noteDroop ? true : undefined;
+    editedEntry.noteFold = isNote && noteFold !== 'right' ? noteFold : undefined;
     if (isNote) {
       editedEntry.url = '';
       editedEntry.awayUrl = undefined;
@@ -1033,7 +1055,8 @@
           {#each NOTE_SHAPES as s (s)}
             <label class="shape-choice" class:chosen={noteShape === s}>
               <input type="radio" name="note-shape" value={s} bind:group={noteShape} />
-              <NoteLookPreview shape={s} color={editedEntry.color} {textColor} pin={notePin} pinColor={pinColour} {pinMetal} tape={noteTape} />
+              <NoteLookPreview shape={s} color={editedEntry.color} {textColor} pin={notePin} pinColor={pinColour} {pinMetal} tape={noteTape}
+                tail={noteTail} pinAt={notePinAt} fold={noteFold} />
               <span class="shape-label">{NOTE_SHAPE_LABELS[s]}</span>
             </label>
           {/each}
@@ -1048,7 +1071,7 @@
               {#each NOTE_PINS as p (p)}
                 <label class="shape-choice" class:chosen={notePin === p}>
                   <input type="radio" name="note-pin" value={p} bind:group={notePin} />
-                  <NoteLookPreview shape="pinned" color={editedEntry.color} {textColor} pin={p} pinColor={pinColour} {pinMetal} />
+                  <NoteLookPreview shape="pinned" color={editedEntry.color} {textColor} pin={p} pinColor={pinColour} {pinMetal} pinAt={notePinAt} />
                   <span class="shape-label">{NOTE_PIN_LABELS[p]}</span>
                 </label>
               {/each}
@@ -1074,6 +1097,61 @@
               <ColorPicker label="Pin colour" hideLabel allowNone={false} selectedColor={pinColour} onSelect={(c) => (pinColour = c ?? PIN_DEFAULT_COLOUR)} />
             </div>
           {/if}
+          <!-- Task 139: where the pin goes along the top, and (at the left or right) whether the note droops from it. -->
+          <fieldset class="form-group look-option" data-pin-at-choice>
+            <legend id="entry-pin-at-legend">Pin position</legend>
+            <div class="shape-picker" role="radiogroup" aria-labelledby="entry-pin-at-legend">
+              {#each NOTE_PIN_ATS as at (at)}
+                <label class="shape-choice" class:chosen={notePinAt === at}>
+                  <input type="radio" name="note-pin-at" value={at} bind:group={notePinAt} />
+                  <NoteLookPreview shape="pinned" color={editedEntry.color} {textColor} pin={notePin} pinColor={pinColour} {pinMetal} pinAt={at} />
+                  <span class="shape-label">{SIDE_LABELS[at]}</span>
+                </label>
+              {/each}
+            </div>
+          </fieldset>
+          {#if notePinAt !== 'centre'}
+            <fieldset class="form-group look-option" data-droop-choice>
+              <legend id="entry-droop-legend">Droop</legend>
+              <div class="shape-picker" role="radiogroup" aria-labelledby="entry-droop-legend">
+                {#each DROOP_CHOICES as c (c.label)}
+                  <label class="shape-choice" class:chosen={noteDroop === c.value}>
+                    <input type="radio" name="note-droop" value={c.value} bind:group={noteDroop} />
+                    <NoteLookPreview shape="pinned" color={editedEntry.color} {textColor} pin={notePin} pinColor={pinColour} {pinMetal} pinAt={notePinAt} droop={c.value} />
+                    <span class="shape-label">{c.label}</span>
+                  </label>
+                {/each}
+              </div>
+            </fieldset>
+          {/if}
+        {:else if noteShape === 'speech' || noteShape === 'thought'}
+          <!-- Task 139: which side a Speech bubble's tail, or a Thought bubble's bubbles, sit on. -->
+          <fieldset class="form-group look-option" data-tail-choice>
+            <legend id="entry-tail-legend">{noteShape === 'speech' ? 'Tail' : 'Bubbles'}</legend>
+            <div class="shape-picker" role="radiogroup" aria-labelledby="entry-tail-legend">
+              {#each NOTE_TAILS as t (t)}
+                <label class="shape-choice" class:chosen={noteTail === t}>
+                  <input type="radio" name="note-tail" value={t} bind:group={noteTail} />
+                  <NoteLookPreview shape={noteShape} color={editedEntry.color} {textColor} tail={t} />
+                  <span class="shape-label">{SIDE_LABELS[t]}</span>
+                </label>
+              {/each}
+            </div>
+          </fieldset>
+        {:else if noteShape === 'sticky'}
+          <!-- Task 139: which bottom corner of a Sticky note is folded. -->
+          <fieldset class="form-group look-option" data-fold-choice>
+            <legend id="entry-fold-legend">Fold</legend>
+            <div class="shape-picker" role="radiogroup" aria-labelledby="entry-fold-legend">
+              {#each NOTE_FOLDS as f (f)}
+                <label class="shape-choice" class:chosen={noteFold === f}>
+                  <input type="radio" name="note-fold" value={f} bind:group={noteFold} />
+                  <NoteLookPreview shape="sticky" color={editedEntry.color} {textColor} fold={f} />
+                  <span class="shape-label">{SIDE_LABELS[f]}</span>
+                </label>
+              {/each}
+            </div>
+          </fieldset>
         {:else if noteShape === 'taped'}
           <fieldset class="form-group look-option" data-tape-choice>
             <legend id="entry-tape-legend">Tape</legend>

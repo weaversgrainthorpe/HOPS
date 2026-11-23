@@ -14,7 +14,7 @@
   import TileContent from './layout/TileContent.svelte';
   import NoteShapeView from './layout/NoteShape.svelte';
   import { noteShapeOf, sizeOf } from '$lib/layout/geometry';
-  import { noteShapeParts, notePaperColour, noteReachesAbove } from '$lib/layout/noteShapePaths';
+  import { noteDroop, noteShapeParts, notePaperColour, noteReachesAbove } from '$lib/layout/noteShapePaths';
   import { NOTE_TEXT, NOTE_WIDE_PAD } from '$lib/layout/noteFit';
   import { safeOpenUrl, isValidUrl, safeFrameUrl, tileUrlProblem } from '$lib/utils/url';
   import { toast } from '$lib/stores/toast';
@@ -155,7 +155,14 @@
   const reachesAbove = $derived(isNote && noteReachesAbove(noteShape));
   let measuredBox = $state<{ widthPx: number; heightPx: number } | null>(null);
   const shapeBox = $derived(measuredBox ?? boxPx ?? { widthPx: 160, heightPx: 120 });
-  const shapeInset = $derived(shaped ? noteShapeParts(noteShape, shapeBox, { tape: entry.tape, pin: entry.pin }).inset : null);
+  const noteLook = $derived({ tape: entry.tape, pin: entry.pin, tail: entry.noteTail, pinAt: entry.notePinAt, fold: entry.noteFold });
+  const shapeInset = $derived(shaped ? noteShapeParts(noteShape, shapeBox, noteLook).inset : null);
+  /**
+   * A drooping Pinned note (Task 139): in view mode only, the whole note (its paper, pin, text and More…) turns a little
+   * about its pin. In the editor it is drawn straight, so ticks, drag, resize and the handles work as ever. Static: no
+   * transition, so nothing moves when editing starts or stops.
+   */
+  const droop = $derived(isNote ? noteDroop(noteShape, shapeBox, { ...noteLook, droop: entry.noteDroop }, inEditor) : null);
   /** The note's own padding inside its shape's room: fixed on a wide note, 5% of its shorter side on a square one. */
   const notePad = $derived.by(() => {
     if (wideNote) return NOTE_WIDE_PAD;
@@ -395,7 +402,8 @@
     {/if}
   </button>
 {:else}
-<div class="entry-container" class:sized={!!fit} style:height={fit ? '100%' : undefined}>
+<div class="entry-container" class:sized={!!fit} style:height={fit ? '100%' : undefined}
+  class:drooping={!!droop} style:transform={droop?.transform} data-note-droop={droop ? droop.angle : undefined}>
   <button
     bind:this={tileEl}
     class="entry {sizeClass}"
@@ -440,7 +448,8 @@
         widthPx={boxPx?.widthPx} heightPx={boxPx?.heightPx} measure
         onSize={(w, h) => (measuredBox = w > 0 && h > 0 ? { widthPx: w, heightPx: h } : null)}
         headPx={cardHead} linePx={bodyLinePx} firstLinePx={noteIcon && !wideNote ? undefined : cardFirstLine}
-        pin={entry.pin} pinColor={entry.pinColor} pinMetal={entry.pinMetal} tape={entry.tape} />
+        pin={entry.pin} pinColor={entry.pinColor} pinMetal={entry.pinMetal} tape={entry.tape}
+        tail={entry.noteTail} pinAt={entry.notePinAt} fold={entry.noteFold} />
     {:else}
       <span class="entry-bg" aria-hidden="true" data-item-surface={coloured && text.fill ? text.fill : 'var(--bg-secondary)'} style:background-color={coloured ? text.fill : undefined} style:opacity={bgOpacity}></span>
     {/if}
@@ -643,6 +652,12 @@
     position: relative;
     width: 100%;
     height: 100%;
+  }
+  /* A drooping Pinned note (Task 139): turned about its pin by its inline transform, from its top-left corner. Never
+     animated (nothing moves when editing starts or stops, with or without reduced motion). */
+  .entry-container.drooping {
+    transform-origin: 0 0;
+    transition: none;
   }
 
   .entry {

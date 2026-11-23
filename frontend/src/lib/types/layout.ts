@@ -54,6 +54,15 @@ export type NotePin = 'push' | 'round' | 'flat' | 'tack';
 export type PinMetal = 'brass' | 'silver';
 /** Where a Taped note's tape goes (Task 111): Top (the default; missing = top), Top corners or All corners. */
 export type NoteTape = 'top' | 'top-corners' | 'corners';
+/**
+ * Where a Speech bubble's tail, or a Thought bubble's trailing bubbles, sit (Task 139): Left (the default;
+ * missing = left), Centre or Right. Only ever one of these names (geometry.NOTE_TAILS; the server refuses anything else).
+ */
+export type NoteTail = 'left' | 'centre' | 'right';
+/** Where a Pinned note's pin goes along its top (Task 139): Centre (the default; missing = centre), Left or Right. */
+export type NotePinAt = 'centre' | 'left' | 'right';
+/** Which bottom corner of a Sticky note is folded over (Task 139): Right (the default; missing = right) or Left. */
+export type NoteFold = 'right' | 'left';
 /** Where a tab shape's tab sits. Missing = left. */
 export type TabPosition = 'left' | 'centre' | 'right';
 

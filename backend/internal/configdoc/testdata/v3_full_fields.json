@@ -46,7 +46,8 @@
                     {
                       "kind": "tile", "id": "full-b", "type": "note", "name": "Read me", "url": "", "icon": "",
                       "description": "A note", "openMode": "newtab", "size": "small", "order": 0, "shape": "sticky",
-                      "pin": "round", "pinColor": "#3b82f6", "pinMetal": "silver", "tape": "corners"
+                      "pin": "round", "pinColor": "#3b82f6", "pinMetal": "silver", "tape": "corners",
+                      "noteTail": "centre", "notePinAt": "right", "noteDroop": true, "noteFold": "left"
                     },
                     {
                       "kind": "folder", "id": "full-g", "name": "Inner", "display": "collapsed", "size": "small",
