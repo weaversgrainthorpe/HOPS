@@ -10,7 +10,8 @@
   import Button from '$lib/components/shared/Button.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
-  import { createScan, suggestDiscoveryCIDR } from '$lib/utils/api';
+  import { createScan, FieldError, listSettings, suggestDiscoveryCIDR } from '$lib/utils/api';
+  import { DOMAIN_HELP, DOMAIN_KEY, DOMAIN_PLACEHOLDER, OLD_DOMAIN_NOTE, normaliseDomain } from '$lib/settings/domainLinks';
 
   // Targets are chips — each chip is a CIDR ("10.0.0.0/24"), a range
   // ("10.0.0.1-50" shorthand or "10.0.0.1-10.0.0.50" full), or a single
@@ -19,9 +20,17 @@
   let draft = $state('');
   let label = $state('');
   let intensity = $state<'passive' | 'light' | 'full'>('light');
-  // Edit & re-scan of a scan from before Task 110 that had a home domain: the new scan runs
-  // without it, and the form says so (one line).
+  // Your domain for this scan (Task 140): '' for no links by name. It starts as the domain the last network
+  // scan used (remembered by the server), or, on Edit & re-scan, as the scan's own. The server checks it
+  // when the scan starts; a refusal is shown under the box and the scan doesn't start.
+  let domain = $state('');
+  let domainError = $state('');
+  // The remembered domain couldn't be read: said under the box (the form still works; the box starts empty).
+  let domainMemoryError = $state('');
+  // Edit & re-scan of a scan from before Task 110 that had a home domain: it is now used as Your domain, and
+  // the form says so (one line).
   let oldDomain = $state('');
+  let domainInput = $state<HTMLInputElement | null>(null);
   let submitting = $state(false);
   let formError = $state('');
 
@@ -39,6 +48,7 @@
     const targetsParam = params.get('targets');
     const intensityParam = params.get('intensity');
     const domainParam = params.get('internalDomain');
+    const yourDomainParam = params.get('domain');
     const labelParam = params.get('label');
     if (targetsParam) {
       targets = targetsParam
@@ -53,8 +63,18 @@
     if (intensityParam === 'passive' || intensityParam === 'light' || intensityParam === 'full') {
       intensity = intensityParam;
     }
-    if (domainParam) oldDomain = domainParam;
     if (labelParam) label = labelParam;
+    if (targetsParam) {
+      // Edit & re-scan: the scan's own domain, carried like its other options (none stays none). A scan from
+      // before Task 110 with a home domain has it put in instead.
+      if (yourDomainParam) domain = normaliseDomain(yourDomainParam);
+      else if (domainParam) {
+        domain = normaliseDomain(domainParam);
+        oldDomain = domainParam;
+      }
+    } else {
+      void loadRememberedDomain(); // alongside the address suggestion, not before it
+    }
 
     // Only fall back to suggesting a CIDR if the user landed here
     // without any pre-fill and we have nothing seeded. The same answer gives the gateway every scan
@@ -85,6 +105,24 @@
       }
     }
   });
+
+  // The domain the last network scan used (the server remembers it), so the box starts filled with it.
+  async function loadRememberedDomain() {
+    domainMemoryError = '';
+    try {
+      const { settings } = await listSettings();
+      const d = settings.find((x) => x.key === DOMAIN_KEY);
+      if (!d) {
+        domainMemoryError = "HOPS couldn't find the domain your last scan used. Type it if you want one; if this stays, restart HOPS.";
+        return;
+      }
+      // Never over what was typed while it loaded.
+      if (!domain) domain = d.value;
+    } catch (e) {
+      if (e instanceof Error && e.message === 'SESSION_EXPIRED') return;
+      domainMemoryError = withLead("HOPS couldn't read the domain your last scan used", errorReason(e)) + ' Type it if you want one.';
+    }
+  }
 
   // Strip a leading `!` or `NOT ` exclusion marker — used by both the
   // chip parser and the validator. Returns `{exclude, body}` so the
@@ -276,18 +314,30 @@
       formError = 'The addresses to skip cover everything, so nothing would be scanned. Remove one that starts with !.';
       return;
     }
+    if (domainError) {
+      domainInput?.focus();
+      return;
+    }
     submitting = true;
     try {
       const scan = await createScan({
         cidr: targets.join(', '),
         intensity,
         label: label.trim(),
+        domain: normaliseDomain(domain),
       });
       toast.success('Scan started');
+      if (scan.domainNotRemembered) toast.warning(scan.domainNotRemembered);
       goto(`/settings/discovery/${scan.id}`);
     } catch (e) {
-      formError = withLead("Couldn't start the scan", errorReason(e));
       submitting = false;
+      if (e instanceof FieldError && e.field === 'domain') {
+        // Said under the box; Start stays off until the domain is changed.
+        domainError = e.message;
+        domainInput?.focus();
+        return;
+      }
+      formError = withLead("Couldn't start the scan", errorReason(e));
     }
   }
 </script>
@@ -306,7 +356,7 @@
   {#if oldDomain}
     <p class="status-banner boxed tone-info old-domain-note" role="status" data-testid="old-domain-note">
       <Icon icon="mdi:information-outline" width="18" />
-      <span>This scan's home domain isn't used any more: HOPS now finds sites by address, or from your file in <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a>.</span>
+      <span>This scan is from an older HOPS. {OLD_DOMAIN_NOTE}</span>
     </p>
   {/if}
 
@@ -415,13 +465,35 @@
       </div>
     </div>
 
+    <div class="field">
+      <label for="domain">Your domain (optional)</label>
+      <input
+        id="domain"
+        type="text"
+        bind:value={domain}
+        bind:this={domainInput}
+        oninput={() => (domainError = '')}
+        placeholder={DOMAIN_PLACEHOLDER}
+        autocomplete="off"
+        spellcheck="false"
+        class:invalid={!!domainError}
+        aria-invalid={domainError ? 'true' : undefined}
+        aria-describedby="domain-hint"
+      />
+      <div class="hint" id="domain-hint" data-testid="domain-hint">
+        {DOMAIN_HELP}
+        {#if domainError}<span class="err" data-testid="domain-error">{domainError}</span>{/if}
+        {#if domainMemoryError}<span class="err" data-testid="domain-memory-error">{domainMemoryError}</span>{/if}
+      </div>
+    </div>
+
     {#if formError}
       <div class="error">{formError}</div>
     {/if}
 
     <div class="actions">
       <ActionButton action="cancel" onclick={() => goto('/settings/discovery')} />
-      <Button type="submit" variant="primary" icon="mdi:radar" disabled={submitting || targets.length === 0 || effectiveCount === 0 || includeCount === 0}>
+      <Button type="submit" variant="primary" icon="mdi:radar" disabled={submitting || targets.length === 0 || effectiveCount === 0 || includeCount === 0 || !!domainError}>
         {submitting ? 'Starting…' : `Start scan (${formatCount(scanCount)} address${scanCount === 1 ? '' : 'es'})`}
       </Button>
     </div>

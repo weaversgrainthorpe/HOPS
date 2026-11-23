@@ -1,21 +1,26 @@
 /**
- * Your domain (Task 138): the words of Settings › Discovery › Your domain and of what a network scan found
- * when it tried each named machine's link on it (the results page's note under a row's link, and the summary).
+ * Your domain (Tasks 138 and 140): the words of the New scan page's Your domain box and of what a network scan
+ * found when it tried each named machine's link on it (the results page's note under a row's link, and the summary).
  * The server decides each outcome (backend/internal/discovery/domainlinks.go); these are only its words.
  */
 
-/** The setting's key, as the server's registry has it (set only in Settings › Global settings › Discovery). */
+/**
+ * The server's key that remembers the domain the last network scan used, so the New scan box starts filled with it.
+ * Only a memory: each scan sends its own domain and keeps it. It is not shown in Global settings.
+ */
 export const DOMAIN_KEY = 'discovery.domain';
-
-/** Settings › Discovery's line about the setting: what is set, and where it is changed. */
-export function domainSettingLine(value: string): string {
-  return value
-    ? `Your domain: ${value} — scans try each machine's name there. Change it in`
-    : 'To have scans try each machine\'s name under your own domain, set Your domain in';
-}
 
 /** The box's example: never anyone's real domain. */
 export const DOMAIN_PLACEHOLDER = 'e.g. example.com';
+
+/** The box's help text: the same words as the server registry's description of discovery.domain. */
+export const DOMAIN_HELP =
+  'If your sites are also reachable by name through your own domain (for example via a reverse proxy), ' +
+  'type the domain here. A scan then tries https://<machine name>.<your domain>/ for each machine it can name, ' +
+  "and uses that link when it's the same app.";
+
+/** The note on Edit & re-scan of a scan from before 3.2 with a home domain: it is now used as Your domain. */
+export const OLD_DOMAIN_NOTE = 'Its home domain is now used as Your domain: each machine\'s name is tried there.';
 
 /** What the server stores for what is typed: trimmed, lower-cased, without a final dot. */
 export function normaliseDomain(v: string): string {

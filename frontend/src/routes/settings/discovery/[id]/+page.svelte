@@ -28,7 +28,7 @@
   import { confirm } from '$lib/stores/confirmModal';
   import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning, dashboards } from '$lib/stores/config';
   import {
-    getScan, cancelScan, deleteScan, updateScanResult, promoteScan, createScan, EditLeaseError, ResultsGoneError,
+    getScan, cancelScan, deleteScan, updateScanResult, promoteScan, createScan, EditLeaseError, ResultsGoneError, FieldError,
     createDetector, getScanDiff, checkFileSites, type FileCheckNotes,
     type ScanDiff,
     type DiscoveryScan, type DiscoveryResult, type DiscoveryReplacement,
@@ -47,7 +47,7 @@
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
   import { isFileScan, isFileRow, fileRowAddress, addresses, NOTHING_CHECKED, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileNoteLines, skippedText, fileWarningLines } from '$lib/settings/fileSites';
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
-  import { domainLine, domainSwitch, domainSummary } from '$lib/settings/domainLinks';
+  import { domainLine, domainSwitch, domainSummary, normaliseDomain, OLD_DOMAIN_NOTE } from '$lib/settings/domainLinks';
   import type { Entry } from '$lib/types';
 
   const scanId = $derived(page.params.id ?? '');
@@ -547,8 +547,8 @@
   }
 
   // "Edit & re-scan" — navigates to the New Scan form pre-filled with
-  // this draft's targets, intensity and label (and, for a scan from before
-  // Task 110, its home domain, only so the form can say it isn't used) so the
+  // this draft's targets, intensity, label and Your domain (and, for a scan from
+  // before Task 110, its home domain, which the form uses as Your domain) so the
   // admin can tweak (e.g. add a !172.16.0.50 exclusion for that printer
   // that jams on probes) before kicking off a fresh scan. The current
   // draft is left in place; the admin can delete it after the new
@@ -559,6 +559,7 @@
     params.set('targets', scan.cidr);
     if (scan.intensity) params.set('intensity', scan.intensity);
     if (scan.internalDomain) params.set('internalDomain', scan.internalDomain);
+    if (scan.domainLinks) params.set('domain', scan.domainLinks);
     if (scan.label) params.set('label', scan.label);
     // Stop polling on the old scan before navigating away (same race
     // we fixed for handleRescan — the timer can interfere with goto).
@@ -573,7 +574,10 @@
   async function handleRescan() {
     if (!scan || rescanning) return;
     rescanning = true;
-    const hadDomain = !!scan.internalDomain;
+    // The scan's own Your domain goes with it (Task 140). A scan from before Task 110 with a home domain
+    // has that used as Your domain instead, and the toast says so.
+    const oldHomeDomain = !scan.domainLinks && !!scan.internalDomain;
+    const domain = scan.domainLinks || normaliseDomain(scan.internalDomain ?? '');
     // Safety net for the case where the underlying fetch hangs without
     // resolving (server restart mid-request, dropped connection that
     // never errors out): unstick the button after 15s with an explicit
@@ -589,6 +593,7 @@
         cidr: scan.cidr,
         intensity: scan.intensity,
         label: scan.label,
+        domain,
       });
       resolved = true;
       clearTimeout(safety);
@@ -600,12 +605,8 @@
         clearTimeout(pollTimer);
         pollTimer = null;
       }
-      // A scan from before Task 110 with a home domain: the new one runs without it, and says so.
-      toast.success(
-        hadDomain
-          ? "Started a new scan with the same settings, except the home domain: it isn't used any more."
-          : 'Started a new scan with the same settings'
-      );
+      toast.success(oldHomeDomain ? `Started a new scan with the same settings. ${OLD_DOMAIN_NOTE}` : 'Started a new scan with the same settings');
+      if (fresh.domainNotRemembered) toast.warning(fresh.domainNotRemembered);
       await goto(`/settings/discovery/${fresh.id}`);
       // Reset rescanning as a defensive fallback in case the page is
       // still mounted (goto resolved but the component didn't unmount).
@@ -613,7 +614,12 @@
     } catch (e) {
       resolved = true;
       clearTimeout(safety);
-      toast.error(`Couldn't start the new scan: ${errorReason(e)}`);
+      // A domain HOPS refuses (a home domain from an older HOPS): said, with where to change it.
+      toast.error(
+        e instanceof FieldError && e.field === 'domain'
+          ? `Couldn't start the new scan: ${e.message} Click Edit & re-scan to change Your domain.`
+          : `Couldn't start the new scan: ${errorReason(e)}`
+      );
       rescanning = false;
     }
   }
@@ -861,6 +867,7 @@
               {#if scan.label}· {scan.label}{/if}
             {/if}
             {#if scan.internalDomain}· home domain {scan.internalDomain}{/if}
+            {#if scan.domainLinks}· Your domain: {scan.domainLinks}{/if}
           </div>
         {/if}
       </div>

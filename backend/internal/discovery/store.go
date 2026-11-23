@@ -33,12 +33,21 @@ func NewStore(db *sql.DB) *Store {
 // hydrated Scan. Caller supplies the ID (UUID-shaped string) so the API
 // layer can return it without an extra round-trip. A new scan has no home
 // domain (internal_domain stays empty): only scans from before Task 110 have one.
+// It has no Your domain either; CreateScanWithDomain gives a network scan one.
 func (s *Store) CreateScan(id, cidr, intensity, label string, createdBy int) (*Scan, error) {
+	return s.CreateScanWithDomain(id, cidr, intensity, label, "", createdBy)
+}
+
+// CreateScanWithDomain is CreateScan for a network scan typed on the New scan
+// page: domain is its Your domain (Task 140), already checked by the caller,
+// "" for none. The scan keeps it (domain_links), and runScan tries each named
+// machine's link on it, never on any other value.
+func (s *Store) CreateScanWithDomain(id, cidr, intensity, label, domain string, createdBy int) (*Scan, error) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err := s.db.Exec(`
-		INSERT INTO scans (id, created_at, created_by, cidr, intensity, state, label)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-	`, id, now, nullableInt(createdBy), cidr, intensity, StatePending, label)
+		INSERT INTO scans (id, created_at, created_by, cidr, intensity, state, label, domain_links)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	`, id, now, nullableInt(createdBy), cidr, intensity, StatePending, label, domain)
 	if err != nil {
 		return nil, fmt.Errorf("create scan: %w", err)
 	}
@@ -283,12 +292,6 @@ func scanResult(sc rowScanner) (*Result, error) {
 		r.DomainCheck = dc
 	}
 	return r, nil
-}
-
-// SetScanDomainLinks records the domain a scan tries links on (Task 138).
-func (s *Store) SetScanDomainLinks(id, domain string) error {
-	_, err := s.db.Exec(`UPDATE scans SET domain_links = ? WHERE id = ?`, domain, id)
-	return err
 }
 
 // ReviseResultDomain changes a saved row's link and its domain check (a name

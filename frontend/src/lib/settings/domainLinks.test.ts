@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { domainLine, domainSwitch, domainSummary, normaliseDomain, type DomainCheck } from './domainLinks';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { DOMAIN_HELP, domainLine, domainSwitch, domainSummary, normaliseDomain, type DomainCheck } from './domainLinks';
 
 const dc = (outcome: string, extra: Partial<DomainCheck> = {}): DomainCheck => ({
   outcome,
@@ -67,5 +69,17 @@ describe('Your domain words (Task 138)', () => {
 
   it('keeps a domain as the server stores it', () => {
     expect(normaliseDomain('  Example.COM. ')).toBe('example.com');
+  });
+});
+
+// Task 140: the New scan box's help text is the server registry's description of discovery.domain, word for word.
+describe('Your domain help text (Task 140)', () => {
+  it('is the registry description', () => {
+    const go = readFileSync(resolve(__dirname, '../../../../backend/internal/settings/settings.go'), 'utf8');
+    const entry = go.slice(go.indexOf('Key: KeyDiscoveryDomain,'));
+    const desc = entry.slice(entry.indexOf('Description:'), entry.indexOf('\n\t},'));
+    const text = [...desc.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((x) => x[1]).join('');
+    expect(text.length).toBeGreaterThan(50);
+    expect(DOMAIN_HELP).toBe(text);
   });
 });

@@ -461,6 +461,24 @@ func (o *Orchestrator) SettleStuck(sc *Scan) (bool, error) {
 // to a terminal state. All errors are logged + persisted as the scan's
 // error_message; nothing here returns errors to the caller because the
 // caller is a fire-and-forget goroutine.
+// scanDomain is the Your domain a network scan tries links on: the one the
+// scan was started with (scans.domain_links), never the remembered value in
+// the settings. "" when it has none. A recorded value HOPS can't use (only
+// possible if the database was changed by hand) is said as a scan warning,
+// never quietly dropped.
+func (o *Orchestrator) scanDomain(scanID string, scan *Scan) string {
+	domain := scan.DomainLinks
+	if domain == "" {
+		return ""
+	}
+	if err := settings.CheckDomain(domain); err != nil {
+		slog.Error("discovery: the scan's domain isn't a domain", "component", "discovery", "scan_id", scanID, "error", err)
+		o.addWarning(scanID, "HOPS didn't try links on your domain: this scan's domain isn't one HOPS can use. Start a new scan and type it again in Your domain. Details are in Settings › Logs.")
+		return ""
+	}
+	return domain
+}
+
 func (o *Orchestrator) runScan(scanID string) {
 	scan, err := o.store.GetScan(scanID)
 	if err != nil {
@@ -546,24 +564,15 @@ func (o *Orchestrator) runScan(scanID string) {
 	hints := o.runPassivePrelude(ctx, scanID, allow)
 
 	// Your domain (Task 138): each named machine's link on it is tried, and
-	// used only when the same app answers there. Read once per scan.
-	// A Listen only scan has it too: its named rows say they weren't tried.
-	// The scan records the domain, so its page can say when nothing could
-	// be tried (never the same as Your domain being off).
+	// used only when the same app answers there. It is the scan's own,
+	// typed on the New scan page (Task 140), so its results always match
+	// what was typed for it. A Listen only scan has it too: its named rows
+	// say they weren't tried.
 	var domainLinks *domainChecker
-	if domain := o.settings.Get(settings.KeyDiscoveryDomain); domain != "" {
-		if err := settings.CheckDomain(domain); err != nil {
-			slog.Error("discovery: the saved domain isn't a domain", "component", "discovery", "scan_id", scanID, "error", err)
-			o.addWarning(scanID, "HOPS didn't try links on your domain: the saved domain isn't one HOPS can use. Type it again in Your domain, in Settings › Global settings › Discovery. Details are in Settings › Logs.")
-		} else {
-			if err := o.store.SetScanDomainLinks(scanID, domain); err != nil {
-				slog.Error("discovery: couldn't record the scan's domain", "component", "discovery", "scan_id", scanID, "error", err)
-				o.addWarning(scanID, "HOPS couldn't record that this scan tries links on your domain, so this page may not say when none could be tried. Details are in Settings › Logs.")
-			}
-			domainLinks = newDomainChecker(domain, dets, hints.hostnames())
-			o.setDomainChecker(scanID, domainLinks)
-			defer o.setDomainChecker(scanID, nil)
-		}
+	if domain := o.scanDomain(scanID, scan); domain != "" {
+		domainLinks = newDomainChecker(domain, dets, hints.hostnames())
+		o.setDomainChecker(scanID, domainLinks)
+		defer o.setDomainChecker(scanID, nil)
 	}
 
 	// Track which hosts the active loop produced any result for, so we

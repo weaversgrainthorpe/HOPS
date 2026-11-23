@@ -5,7 +5,8 @@
  *
  * A key the server sends that is not in this table is never hidden: it goes in an "Other" group
  * at the end. globalGroups.test.ts fails when the server registry (shared fixture
- * backend/internal/settings/testdata/setting_keys.json) has a key this table lacks.
+ * backend/internal/settings/testdata/setting_keys.json) has a key this table lacks, unless
+ * SET_ELSEWHERE names the one place it is set instead.
  */
 import { DATE_STYLES, formatDate } from '$lib/utils/dateTime';
 
@@ -45,11 +46,10 @@ export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
 		label: 'Status checks',
 		keys: ['status.checks_enabled', 'status.check_interval_minutes', 'status.check_timeout_seconds', 'status.dead_after_hours']
 	},
-	// Task 138: Your domain is set here only; Settings › Discovery says what is set and links here (DomainNote).
 	{
 		id: 'discovery',
 		label: 'Discovery',
-		keys: ['discovery.max_parallel_probes', 'discovery.per_host_timeout_seconds', 'discovery.max_scan_minutes', 'discovery.domain']
+		keys: ['discovery.max_parallel_probes', 'discovery.per_host_timeout_seconds', 'discovery.max_scan_minutes']
 	},
 	{ id: 'backups', label: 'Backups', keys: ['backup.keep_count', 'backup.keep_days', 'backup.max_count'] },
 	{
@@ -59,6 +59,17 @@ export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
 		keys: ['http.read_header_timeout_seconds', 'http.read_timeout_seconds', 'http.write_timeout_seconds', 'http.idle_timeout_seconds']
 	}
 ];
+
+/**
+ * Server registry keys that are NOT global settings, each with the one place it is set. They are never
+ * listed on Global settings (not even in "Other"). Each is a named exception: globalGroups.test.ts checks
+ * every other registry key is in the table, and that these are in the registry and not in the table.
+ */
+export const SET_ELSEWHERE: Readonly<Record<string, string>> = {
+	// Task 140 (owner ruling): Your domain is typed for each scan on the New scan page. The key only
+	// remembers the domain the last network scan used, so the next form starts filled with it.
+	'discovery.domain': 'Settings › Discovery › New scan'
+};
 
 /** The groups other pages link to, by id (one place for their ids and labels). */
 export const groupById = (id: string): SettingGroupDef => GLOBAL_SETTING_GROUPS.find((g) => g.id === id)!;
@@ -104,7 +115,6 @@ export const SETTING_LABELS: Readonly<Record<string, string>> = {
 	'discovery.max_parallel_probes': 'Devices scanned at once',
 	'discovery.per_host_timeout_seconds': 'Time per port',
 	'discovery.max_scan_minutes': 'Longest scan',
-	'discovery.domain': 'Your domain',
 	'syslog.enabled': 'Send logs',
 	'syslog.server': 'Server',
 	'syslog.port': 'Port',
@@ -160,7 +170,7 @@ export interface SettingGroup<T> {
 	collapsed?: boolean;
 }
 
-/** The settings in their groups, in table order; a group with none is left out. */
+/** The settings in their groups, in table order; a group with none is left out. A key set elsewhere (SET_ELSEWHERE) isn't listed. */
 export function groupSettings<T extends { key: string }>(settings: readonly T[]): SettingGroup<T>[] {
 	const byKey = new Map(settings.map((s) => [s.key, s]));
 	const placed = new Set<string>();
@@ -176,7 +186,7 @@ export function groupSettings<T extends { key: string }>(settings: readonly T[])
 		}
 		if (items.length) out.push({ id: g.id, label: g.label, items, ...(g.collapsed ? { collapsed: true } : {}) });
 	}
-	const other = settings.filter((s) => !placed.has(s.key));
+	const other = settings.filter((s) => !placed.has(s.key) && !Object.hasOwn(SET_ELSEWHERE, s.key));
 	if (other.length) out.push({ id: OTHER_GROUP.id, label: OTHER_GROUP.label, items: other });
 	return out;
 }

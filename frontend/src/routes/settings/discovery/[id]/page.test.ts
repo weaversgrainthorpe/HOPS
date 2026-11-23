@@ -817,3 +817,69 @@ describe('discovery results: links on your domain', () => {
     expect(screen.queryByTestId('domain-note')).toBeNull();
   });
 });
+
+// Task 140: a scan carries its own Your domain: the header says it, and Re-scan and Edit & re-scan take it along
+// like the scan's other options. A scan from before 3.2 with a home domain has it used as Your domain.
+describe('discovery results: the scan\'s own domain', () => {
+  const scan = { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '192.0.2.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1, label: 'Lab' };
+  const header = () => document.querySelector('.sub')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+
+  it('the header says "Your domain: <value>" when the scan had one, and nothing when it had none', async () => {
+    m.getScan.mockResolvedValue({ scan: { ...scan, domainLinks: 'example.com' }, results: [], recentHosts: [], phase: '', warnings: [] });
+    const r = render(Page);
+    await waitFor(() => expect(header()).toContain('· Your domain: example.com'));
+    r.unmount();
+    m.getScan.mockResolvedValue({ scan, results: [], recentHosts: [], phase: '', warnings: [] });
+    render(Page);
+    await waitFor(() => expect(header()).toContain('192.0.2.0/24'));
+    expect(header()).not.toContain('Your domain');
+  });
+
+  it('Re-scan sends the scan\'s own domain with its other options', async () => {
+    m.getScan.mockResolvedValue({ scan: { ...scan, domainLinks: 'example.com' }, results: [], recentHosts: [], phase: '', warnings: [] });
+    m.createScan.mockResolvedValue({ id: 's2' });
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Re-scan' }));
+    await waitFor(() => expect(m.createScan).toHaveBeenCalledTimes(1));
+    expect(m.createScan.mock.calls[0][0]).toEqual({ cidr: '192.0.2.0/24', intensity: 'light', label: 'Lab', domain: 'example.com' });
+  });
+
+  it('Re-scan of a scan from before 3.2: its home domain is used as Your domain, and the toast says so', async () => {
+    m.getScan.mockResolvedValue({ scan: { ...scan, label: undefined, internalDomain: 'Example.LAN' }, results: [], recentHosts: [], phase: '', warnings: [] });
+    m.createScan.mockResolvedValue({ id: 's2' });
+    const success = vi.spyOn(toast, 'success');
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Re-scan' }));
+    await waitFor(() => expect(m.createScan).toHaveBeenCalledTimes(1));
+    expect(m.createScan.mock.calls[0][0].domain).toBe('example.lan');
+    await waitFor(() =>
+      expect(success).toHaveBeenCalledWith("Started a new scan with the same settings. Its home domain is now used as Your domain: each machine's name is tried there.")
+    );
+    success.mockRestore();
+  });
+
+  it('Re-scan refused on the domain says why and where to change it', async () => {
+    m.getScan.mockResolvedValue({ scan: { ...scan, internalDomain: 'my_lan' }, results: [], recentHosts: [], phase: '', warnings: [] });
+    m.createScan.mockRejectedValue(new api.FieldError('A domain has only letters, numbers, hyphens and dots.', 'domain'));
+    const error = vi.spyOn(toast, 'error');
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Re-scan' }));
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith("Couldn't start the new scan: A domain has only letters, numbers, hyphens and dots. Click Edit & re-scan to change Your domain.")
+    );
+    error.mockRestore();
+  });
+
+  it('Edit & re-scan opens New scan with the scan\'s own domain', async () => {
+    m.getScan.mockResolvedValue({ scan: { ...scan, domainLinks: 'example.com' }, results: [], recentHosts: [], phase: '', warnings: [] });
+    const { goto } = await import('$app/navigation');
+    vi.mocked(goto).mockClear();
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Edit & re-scan' }));
+    await waitFor(() => expect(goto).toHaveBeenCalled());
+    const url = new URL(String(vi.mocked(goto).mock.calls.at(-1)![0]), 'http://localhost');
+    expect(url.pathname).toBe('/settings/discovery/new');
+    expect(url.searchParams.get('domain')).toBe('example.com');
+    expect(url.searchParams.get('targets')).toBe('192.0.2.0/24');
+  });
+});

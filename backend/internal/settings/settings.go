@@ -327,10 +327,13 @@ var Definitions = []Definition{
 			"network (up to 254 devices) takes well under a minute; a much larger range can take far longer.",
 		Min: 1, Max: 240,
 	},
-	// Your domain (Task 138): empty is off. A network scan tries
-	// https://<machine name>.<this domain>/ for each machine it can name and
-	// uses that link only when the same app answers there (discovery's
-	// domainlinks.go). Set in Settings › Global settings › Discovery.
+	// Your domain (Tasks 138, 140): the domain the last network scan was
+	// started with, remembered so the next New scan form starts filled with
+	// it (empty = none). It is typed on Settings › Discovery › New scan and
+	// written when a scan starts; it is not shown in Global settings. A scan
+	// never reads it: each scan keeps its own (scans.domain_links), and its
+	// checks are in discovery's domainlinks.go. The description is the New
+	// scan box's help text.
 	{
 		Key: KeyDiscoveryDomain, Type: "domain", Default: "",
 		Description: "If your sites are also reachable by name through your own domain (for example via a reverse proxy), " +

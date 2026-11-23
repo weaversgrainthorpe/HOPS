@@ -2,7 +2,8 @@ package discovery
 
 // Your domain (Task 138, design/specs/2026-11-23-your-domain-links-design.md).
 //
-// When Your domain (Settings › Global settings › Discovery) is set, a network scan tries, for
+// When a network scan is started with Your domain (typed on Settings › Discovery › New scan,
+// Task 140; the scan keeps it in scans.domain_links), it tries, for
 // each row whose address has a name (its reverse-DNS name), the link
 // https://<the name's first part>.<your domain>/. HOPS uses that link only
 // when it answers AND the same detector (the same app) matches there as on

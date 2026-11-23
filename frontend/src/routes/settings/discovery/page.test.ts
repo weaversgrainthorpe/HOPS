@@ -12,8 +12,6 @@ vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   listScans: vi.fn(),
   cancelScan: vi.fn(),
-  // The Your domain line (Task 138) reads the settings; its own tests are in DomainNote.test.ts.
-  listSettings: vi.fn(async () => ({ settings: [{ key: 'discovery.domain', type: 'domain', value: '', default: '', restartRequired: false, description: 'x' }] })),
 }));
 
 import * as api from '$lib/utils/api';

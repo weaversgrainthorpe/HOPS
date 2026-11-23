@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import registry from '../../../../backend/internal/settings/testdata/setting_keys.json';
-import { OPTION_LABELS, GLOBAL_SETTING_GROUPS, OTHER_GROUP, SETTING_LABELS, DASHBOARD_DEFAULT_KEYS, globalSettingsPath, groupSettings, jumpBehaviour, settingLabel } from './globalGroups';
+import { OPTION_LABELS, GLOBAL_SETTING_GROUPS, OTHER_GROUP, SETTING_LABELS, DASHBOARD_DEFAULT_KEYS, SET_ELSEWHERE, globalSettingsPath, groupSettings, jumpBehaviour, settingLabel } from './globalGroups';
 
 // THE grouping table for Global settings (group → ordered keys). The server registry's key
 // list is shared with the Go suite through backend/internal/settings/testdata/setting_keys.json
@@ -38,7 +38,7 @@ describe('global settings grouping table', () => {
 			'status.checks_enabled', 'status.check_interval_minutes', 'status.check_timeout_seconds', 'status.dead_after_hours'
 		]);
 		expect(keysOf('discovery')).toEqual([
-			'discovery.max_parallel_probes', 'discovery.per_host_timeout_seconds', 'discovery.max_scan_minutes', 'discovery.domain'
+			'discovery.max_parallel_probes', 'discovery.per_host_timeout_seconds', 'discovery.max_scan_minutes'
 		]);
 		expect(keysOf('uploads')).toEqual(['upload.max_bytes_background', 'upload.max_bytes_icon', 'upload.max_bytes_import', 'upload.max_bytes_backup']);
 		expect(keysOf('backups')).toEqual(['backup.keep_count', 'backup.keep_days', 'backup.max_count']);
@@ -73,8 +73,20 @@ describe('global settings grouping table', () => {
 	it('has every key the server registry has (shared fixture with the Go suite)', () => {
 		expect(registry.keys.length).toBeGreaterThan(0);
 		const inTable = new Set(GLOBAL_SETTING_GROUPS.flatMap((g) => g.keys));
-		const missing = registry.keys.filter((k) => !inTable.has(k));
+		// Only the named exceptions (set elsewhere) are left out; every other key must be placed.
+		const missing = registry.keys.filter((k) => !inTable.has(k) && !Object.hasOwn(SET_ELSEWHERE, k));
 		expect(missing, 'add these keys to GLOBAL_SETTING_GROUPS').toEqual([]);
+	});
+
+	// Task 140: the one exception, by name. It is a real registry key, not in the table, and says where it is set.
+	it('leaves out only Your domain, which is set on Settings › Discovery › New scan', () => {
+		expect(SET_ELSEWHERE).toEqual({ 'discovery.domain': 'Settings › Discovery › New scan' });
+		const inTable = new Set(GLOBAL_SETTING_GROUPS.flatMap((g) => g.keys));
+		for (const k of Object.keys(SET_ELSEWHERE)) {
+			expect(registry.keys, `${k} is not a server key`).toContain(k);
+			expect(inTable.has(k), `${k} is set elsewhere, so it is not on Global settings`).toBe(false);
+			expect(SETTING_LABELS[k], `${k} has no Global settings label`).toBeUndefined();
+		}
 	});
 
 	it('lists no key the server registry no longer has', () => {
@@ -108,10 +120,12 @@ describe('groupSettings', () => {
 		expect(other.items.map((i) => i.key)).toEqual(['zeta.new', 'alpha.new']);
 	});
 
-	it('every registry key lands in a named group (none in "Other")', () => {
+	it('every registry key lands in a named group (none in "Other"), except a key set elsewhere, which is not listed', () => {
 		const out = groupSettings(registry.keys.map(s));
 		expect(out.find((g) => g.id === 'other')).toBeUndefined();
-		expect(out.flatMap((g) => g.items).length).toBe(registry.keys.length);
+		const listed = out.flatMap((g) => g.items.map((i) => i.key));
+		expect(listed.length).toBe(registry.keys.length - Object.keys(SET_ELSEWHERE).length);
+		expect(listed).not.toContain('discovery.domain');
 	});
 });
 
@@ -128,7 +142,7 @@ describe('jumpBehaviour', () => {
 
 describe('global setting labels', () => {
 	it('gives every server registry key a human label (never the generated one)', () => {
-		const missing = registry.keys.filter((k: string) => !SETTING_LABELS[k]?.trim());
+		const missing = registry.keys.filter((k: string) => !Object.hasOwn(SET_ELSEWHERE, k) && !SETTING_LABELS[k]?.trim());
 		expect(missing).toEqual([]);
 	});
 

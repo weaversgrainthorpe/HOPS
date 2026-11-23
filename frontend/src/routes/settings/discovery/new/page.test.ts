@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 import { writable } from 'svelte/store';
 
-// Task 110: scans no longer guess app names under a home domain, so the form has no domain field;
-// Edit & re-scan of an older scan that had one says, in one line, that it isn't used any more.
+// Task 110: scans no longer guess app names under a home domain. Task 140: the form has a Your domain box,
+// which starts with the domain the last network scan used; the scan carries it, and the server checks it.
 
 const state = vi.hoisted(() => ({ url: new URL('http://localhost/settings/discovery/new') }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
@@ -23,25 +23,35 @@ vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   createScan: vi.fn(),
   suggestDiscoveryCIDR: vi.fn(),
+  listSettings: vi.fn(),
 }));
 
 import * as api from '$lib/utils/api';
+import { goto } from '$app/navigation';
+import { DOMAIN_HELP } from '$lib/settings/domainLinks';
 import Page from './+page.svelte';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
-const NOTE =
-  "This scan's home domain isn't used any more: HOPS now finds sites by address, or from your file in Settings › Discovery › Sites from a file.";
+const remembered = (value: string) => ({
+  settings: [{ key: 'discovery.domain', type: 'domain', value, default: '', restartRequired: false, description: 'x' }],
+});
+const NOTE = "This scan is from an older HOPS. Its home domain is now used as Your domain: each machine's name is tried there.";
+const box = () => document.getElementById('domain') as HTMLInputElement;
+const start = () => screen.getByRole('button', { name: /Start scan/ });
 
 beforeEach(() => {
   m.createScan.mockReset();
   m.suggestDiscoveryCIDR.mockReset();
+  m.listSettings.mockReset();
   m.suggestDiscoveryCIDR.mockResolvedValue({ cidr: '192.0.2.0/24' });
   m.createScan.mockResolvedValue({ id: 'new1' });
+  m.listSettings.mockResolvedValue(remembered(''));
+  vi.mocked(goto).mockClear();
   state.url = new URL('http://localhost/settings/discovery/new');
 });
 
 describe('New discovery scan: no home domain', () => {
-  it('has no home domain field, no guessing text, and never sends a domain', async () => {
+  it('has no home domain field and no guessing text; an empty Your domain is sent as none', async () => {
     render(Page);
     await waitFor(() => expect(document.body.textContent).toContain('192.0.2.0/24'));
     const text = document.body.textContent ?? '';
@@ -49,23 +59,112 @@ describe('New discovery scan: no home domain', () => {
     expect(text).not.toMatch(/1,900/);
     expect(document.getElementById('internal-domain')).toBeNull();
     expect(screen.queryByTestId('old-domain-note')).toBeNull();
-    await fireEvent.click(screen.getByRole('button', { name: /Start scan/ }));
+    await fireEvent.click(start());
     await waitFor(() => expect(m.createScan).toHaveBeenCalledTimes(1));
     const sent = m.createScan.mock.calls[0][0];
-    expect(sent).toEqual({ cidr: '192.0.2.0/24', intensity: 'light', label: '' });
+    expect(sent).toEqual({ cidr: '192.0.2.0/24', intensity: 'light', label: '', domain: '' });
     expect('internalDomain' in sent).toBe(false);
   });
 
-  it('Edit & re-scan of an older scan with a home domain says, in one line, that it is not used', async () => {
-    state.url = new URL('http://localhost/settings/discovery/new?targets=192.0.2.0%2F24&intensity=light&internalDomain=example.lan&label=Old');
+  it('Edit & re-scan of an older scan with a home domain puts it in Your domain, and says so in one line', async () => {
+    state.url = new URL('http://localhost/settings/discovery/new?targets=192.0.2.0%2F24&intensity=light&internalDomain=Example.LAN&label=Old');
     render(Page);
     const note = await screen.findByTestId('old-domain-note');
     expect(note.textContent?.replace(/\s+/g, ' ').trim()).toBe(NOTE);
-    expect(note.querySelector('a')?.getAttribute('href')).toBe('/settings/discovery/file');
+    expect(box()).toHaveValue('example.lan');
     expect(document.getElementById('internal-domain')).toBeNull();
-    await fireEvent.click(screen.getByRole('button', { name: /Start scan/ }));
+    // The scan's own options, never the remembered domain.
+    expect(m.listSettings).not.toHaveBeenCalled();
+    await fireEvent.click(start());
     await waitFor(() => expect(m.createScan).toHaveBeenCalledTimes(1));
-    expect(m.createScan.mock.calls[0][0]).toEqual({ cidr: '192.0.2.0/24', intensity: 'light', label: 'Old' });
+    expect(m.createScan.mock.calls[0][0]).toEqual({ cidr: '192.0.2.0/24', intensity: 'light', label: 'Old', domain: 'example.lan' });
+  });
+});
+
+// Task 140: Your domain is typed for each scan, here.
+describe('New discovery scan: Your domain', () => {
+  it('is a box with the help text and the example, filled with the domain the last scan used', async () => {
+    m.listSettings.mockResolvedValue(remembered('example.com'));
+    render(Page);
+    await waitFor(() => expect(box()).toHaveValue('example.com'));
+    expect(screen.getByLabelText('Your domain (optional)')).toBe(box());
+    expect(box()).toHaveAttribute('placeholder', 'e.g. example.com');
+    expect(screen.getByTestId('domain-hint').textContent).toContain(DOMAIN_HELP);
+    await fireEvent.click(start());
+    await waitFor(() => expect(m.createScan).toHaveBeenCalledTimes(1));
+    expect(m.createScan.mock.calls[0][0].domain).toBe('example.com');
+  });
+
+  it('cleared, the scan is sent with none (which clears the memory on the server)', async () => {
+    m.listSettings.mockResolvedValue(remembered('example.com'));
+    render(Page);
+    await waitFor(() => expect(box()).toHaveValue('example.com'));
+    await fireEvent.input(box(), { target: { value: '' } });
+    await fireEvent.click(start());
+    await waitFor(() => expect(m.createScan).toHaveBeenCalledTimes(1));
+    expect(m.createScan.mock.calls[0][0].domain).toBe('');
+  });
+
+  it('is sent as the server keeps it: trimmed, lower-cased, without a final dot', async () => {
+    render(Page);
+    await waitFor(() => expect(m.listSettings).toHaveBeenCalled());
+    await fireEvent.input(box(), { target: { value: '  Lab.Example.COM. ' } });
+    await fireEvent.click(start());
+    await waitFor(() => expect(m.createScan).toHaveBeenCalledTimes(1));
+    expect(m.createScan.mock.calls[0][0].domain).toBe('lab.example.com');
+  });
+
+  it("a bad value: the server's words under the box, no scan, and Start off until it is changed", async () => {
+    const why = 'Type only the domain, without https:// in front: for example example.com.';
+    m.createScan.mockRejectedValue(new api.FieldError(why, 'domain'));
+    render(Page);
+    await waitFor(() => expect(m.listSettings).toHaveBeenCalled());
+    await fireEvent.input(box(), { target: { value: 'https://example.com' } });
+    await fireEvent.click(start());
+    expect((await screen.findByTestId('domain-error')).textContent).toBe(why);
+    expect(box()).toHaveAttribute('aria-invalid', 'true');
+    expect(box().classList.contains('invalid')).toBe(true);
+    expect(goto).not.toHaveBeenCalled();
+    expect(document.querySelector('.error')).toBeNull();
+    expect(start()).toBeDisabled();
+    await fireEvent.input(box(), { target: { value: 'example.com' } });
+    expect(screen.queryByTestId('domain-error')).toBeNull();
+    expect(start()).not.toBeDisabled();
+  });
+
+  it("Edit & re-scan carries the scan's own domain, or none", async () => {
+    state.url = new URL('http://localhost/settings/discovery/new?targets=192.0.2.0%2F24&intensity=full&domain=example.com');
+    m.listSettings.mockResolvedValue(remembered('other.example.org'));
+    const r = render(Page);
+    await waitFor(() => expect(box()).toHaveValue('example.com'));
+    expect(screen.queryByTestId('old-domain-note')).toBeNull();
+    r.unmount();
+
+    state.url = new URL('http://localhost/settings/discovery/new?targets=192.0.2.0%2F24&intensity=full');
+    render(Page);
+    await waitFor(() => expect(m.suggestDiscoveryCIDR).toHaveBeenCalled());
+    expect(box()).toHaveValue('');
+    expect(m.listSettings).not.toHaveBeenCalled();
+  });
+
+  it('the remembered domain unreadable: said under the box, and the form still starts a scan', async () => {
+    m.listSettings.mockRejectedValue(new Error('busy'));
+    render(Page);
+    expect((await screen.findByTestId('domain-memory-error')).textContent).toContain("HOPS couldn't read the domain your last scan used");
+    expect(box()).toHaveValue('');
+    await fireEvent.click(start());
+    await waitFor(() => expect(m.createScan).toHaveBeenCalledTimes(1));
+  });
+
+  it('a domain the server could not remember is said after the scan starts', async () => {
+    m.createScan.mockResolvedValue({ id: 'new1', domainNotRemembered: "The scan started, but HOPS couldn't remember its domain." });
+    const { toast } = await import('$lib/stores/toast');
+    const warn = vi.spyOn(toast, 'warning');
+    render(Page);
+    await waitFor(() => expect(m.listSettings).toHaveBeenCalled());
+    await fireEvent.click(start());
+    await waitFor(() => expect(warn).toHaveBeenCalledWith("The scan started, but HOPS couldn't remember its domain."));
+    warn.mockRestore();
   });
 });
 

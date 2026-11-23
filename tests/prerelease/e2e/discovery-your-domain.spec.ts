@@ -1,56 +1,87 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, openDiscovery } from '../helpers';
+import { getCsrfToken, openDiscovery, startScan } from '../helpers';
 
-// Task 138: Your domain, in a real browser. It is set in one place, Settings › Global settings › Discovery:
-// saved, it is there after a reload; a bad value is refused on the row, saying what to fix. Settings › Discovery
-// only says what is set, with a link there. Only the throwaway test HOPS is contacted: saving a domain makes no
-// request to it.
+// Tasks 138 and 140: Your domain, in a real browser. It is typed for each scan on Settings › Discovery › New scan
+// (owner ruling, Task 140): the box starts with the domain the last network scan used; a bad value is refused under
+// the box, saying what to fix, and no scan starts; a good one is kept by the scan (its results say it) and
+// remembered for the next form. It is not on Global settings, and Settings › Discovery no longer points there.
+// Only the throwaway test HOPS is contacted: the one scan started is of this computer only (127.0.0.1), Listen
+// only, and cancelled at once; the address suggestion is answered here, so no real network is ever shown.
 
-async function clearDomain(page: Page, context: BrowserContext) {
+async function setRemembered(page: Page, context: BrowserContext, value: string) {
   const r = await page.request.put('/api/settings/discovery.domain', {
     headers: { 'X-CSRF-Token': await getCsrfToken(context), 'Content-Type': 'application/json' },
-    data: { value: '' }
+    data: { value }
   });
   expect(r.ok(), await r.text()).toBeTruthy();
 }
 
+async function scanCount(page: Page): Promise<number> {
+  const r = await page.request.get('/api/discovery/scans');
+  expect(r.ok(), `list scans: ${r.status()}`).toBeTruthy();
+  return ((await r.json()).scans ?? []).length;
+}
+
 test.afterEach(async ({ page, context }) => {
-  await clearDomain(page, context);
+  await setRemembered(page, context, '');
 });
 
-const row = (p: Page) => p.locator('[data-setting="discovery.domain"]');
-const box = (p: Page) => p.locator('#setting-discovery\\.domain');
-const line = (p: Page) => p.getByTestId('domain-line');
+const box = (p: Page) => p.locator('#domain');
+const start = (p: Page) => p.getByRole('button', { name: /^Start scan/ });
 
-test('Your domain: set in Global settings, refused with how to fix it, kept after a reload, said on Discovery', async ({ page, context }) => {
-  await clearDomain(page, context);
-  await openDiscovery(page);
-  await expect(line(page)).toHaveText("To have scans try each machine's name under your own domain, set Your domain in Settings › Global settings › Discovery.");
-  await expect(page.getByTestId('domain-setting')).toHaveCount(0); // nothing to edit on this page
+async function openNewScan(page: Page) {
+  await page.route('**/api/discovery/suggest-cidr', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ cidr: '127.0.0.1/32' }) })
+  );
+  await page.goto('/settings/discovery/new');
+  await expect(page.getByRole('heading', { name: 'New discovery scan', level: 2 })).toBeVisible();
+  await expect(page.locator('.chips code')).toHaveText(['127.0.0.1/32']);
+}
 
-  // The line's link opens the row, in the same tab.
-  await line(page).getByRole('link', { name: 'Settings › Global settings › Discovery' }).click();
-  await expect(page).toHaveURL(/\/settings\/global#discovery$/);
-  await expect(box(page)).toHaveValue('');
+test('Your domain: typed on New scan, refused with how to fix it, kept by the scan and remembered', async ({ page, context }) => {
+  // Frees the one scan slot (any earlier scan is stopped) and leaves no scan running.
+  await startScan(page);
+  await setRemembered(page, context, 'example.com');
+
+  // The box starts with the remembered domain, with the help text and the example.
+  await openNewScan(page);
+  await expect(page.getByLabel('Your domain (optional)')).toHaveValue('example.com');
   await expect(box(page)).toHaveAttribute('placeholder', 'e.g. example.com');
-  await expect(row(page)).toContainText('A scan then tries https://<machine name>.<your domain>/');
+  await expect(page.getByTestId('domain-hint')).toContainText('A scan then tries https://<machine name>.<your domain>/');
+  // The radio itself is hidden inside its card: choosing is clicking the card.
+  await page.locator('label.intensity-card', { hasText: 'Listen only' }).click();
+  await expect(page.getByRole('radio', { name: /Listen only/ })).toBeChecked();
 
-  // A bad value: refused on the row, the edit kept.
+  // A bad value: refused under the box, the edit kept, no scan started, Start off until it is changed.
+  const before = await scanCount(page);
   await box(page).fill('https://example.com/');
-  await row(page).getByRole('button', { name: /^Save/ }).click();
-  await expect(row(page).getByRole('alert')).toContainText('without https:// in front');
+  await start(page).click();
+  await expect(page.getByTestId('domain-error')).toContainText('without https:// in front');
   await expect(box(page)).toHaveValue('https://example.com/');
+  await expect(start(page)).toBeDisabled();
+  await expect(page).toHaveURL(/\/settings\/discovery\/new$/);
+  expect(await scanCount(page)).toBe(before);
 
-  // A good one, typed with capitals: saved as HOPS keeps it.
-  await box(page).fill('Example.COM');
-  await row(page).getByRole('button', { name: /^Save/ }).click();
-  await expect(box(page)).toHaveValue('example.com');
-  await expect(row(page).getByRole('alert')).toHaveCount(0);
+  // A good one, typed with capitals: the scan keeps it as HOPS keeps it, and its results say it.
+  await box(page).fill('Lab.Example.COM');
+  await expect(page.getByTestId('domain-error')).toHaveCount(0);
+  await start(page).click();
+  await expect(page).toHaveURL(/\/settings\/discovery\/(?!new)[^/]+$/);
+  const id = page.url().split('/').pop()!;
+  const cancel = await page.request.post(`/api/discovery/scans/${id}/cancel`, {
+    headers: { 'X-CSRF-Token': await getCsrfToken(context) }
+  });
+  expect([200, 202, 204, 409].includes(cancel.status()), `cancel: ${cancel.status()}`).toBeTruthy();
+  await expect(page.locator('.sub')).toContainText('Your domain: lab.example.com');
 
-  await page.reload();
-  await expect(box(page)).toHaveValue('example.com');
-  await expect(row(page).getByRole('button', { name: /^Save/ })).toBeDisabled();
+  // The next New scan starts with it.
+  await openNewScan(page);
+  await expect(box(page)).toHaveValue('lab.example.com');
 
+  // Not on Global settings, and Settings › Discovery doesn't point there.
+  await page.goto('/settings/global');
+  await expect(page.locator('[data-setting="discovery.max_scan_minutes"]')).toBeVisible();
+  await expect(page.locator('[data-setting="discovery.domain"]')).toHaveCount(0);
   await openDiscovery(page);
-  await expect(line(page)).toHaveText("Your domain: example.com — scans try each machine's name there. Change it in Settings › Global settings › Discovery.");
+  await expect(page.getByTestId('domain-line')).toHaveCount(0);
 });

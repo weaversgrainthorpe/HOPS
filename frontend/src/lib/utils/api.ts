@@ -353,6 +353,9 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
         console.warn(`HOPS refused ${endpoint}: ${serverMsg}`);
         throw new Error(REFUSED_AS_INVALID);
       }
+      if (serverMsg && response.status === 400 && typeof parsedBody?.field === 'string') {
+        throw new FieldError(serverMsg, parsedBody.field as string);
+      }
       if (serverMsg) throw new Error(serverMsg);
       throw new Error(statusFallbackText(response.status));
     } catch (err) {
@@ -406,6 +409,14 @@ export class ResultsGoneError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'ResultsGoneError';
+  }
+}
+
+/** A form's field refused by the server (400 with `field`): the page shows the words under that field. */
+export class FieldError extends Error {
+  constructor(message: string, public readonly field: string) {
+    super(message);
+    this.name = 'FieldError';
   }
 }
 
@@ -1849,7 +1860,7 @@ export interface DiscoveryScan {
   label?: string;
   /** Only on scans from before Task 110: the home domain it guessed names under. New scans have none. */
   internalDomain?: string;
-  /** The domain this scan tried each named machine's link on (Your domain, Task 138); absent when it was off. */
+  /** The scan's own Your domain (typed on the New scan page, Tasks 138 and 140); absent when it had none. */
   domainLinks?: string;
 }
 
@@ -1972,7 +1983,9 @@ export async function createScan(input: {
   cidr: string;
   intensity?: ScanIntensity;
   label?: string;
-}): Promise<DiscoveryScan> {
+  /** Your domain for this scan (Task 140): '' for no links by name. A bad one is refused as a FieldError on 'domain'. */
+  domain?: string;
+}): Promise<DiscoveryScan & { domainNotRemembered?: string }> {
   return fetchAPI('/discovery/scans', {
     method: 'POST',
     body: JSON.stringify(input),

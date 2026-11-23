@@ -2778,6 +2778,10 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
   - **Thorough**: a wider sweep of about 115 ports. Slower and noisier,
     and it can upset some IoT devices. Use it when you suspect something is
     on an unusual port.
+- **Your domain (optional)**: the domain your sites are also reached by,
+  for example `example.com` (see [Your domain](#your-domain) below). It
+  starts filled with the domain your last scan used; leave it empty for no
+  links by name.
 
 Click **Start scan**.
 
@@ -2791,10 +2795,12 @@ marked as stopped early.
 
 If you also reach your sites by name through your own domain (for example
 through a reverse proxy with a proper certificate), type that domain in
-**Your domain** under **Settings › Global settings › Discovery**, for example
-`example.com`. Type the domain only: no `https://`, no `/` and no port. Leave
-it empty to turn this off (it is empty to start with). **Settings › Discovery**
-says whether it is set, with a link to it.
+**Your domain** on **Settings › Discovery › New scan**, for example
+`example.com`. Type the domain only: no `https://`, no `/` and no port. If
+it isn't one HOPS can use, the box says what is wrong and the scan doesn't
+start. Leave it empty for no links by name in that scan. The next New scan
+starts filled with the domain your last scan used (empty if it had none),
+and the scan's results show it at the top as *Your domain: example.com*.
 
 A scan then tries `https://<machine name>.<your domain>/` for each machine it
 found that has a name: a machine named `proxmox.internal` gets
@@ -2874,9 +2880,10 @@ another place (see [While a dashboard is being edited](#while-a-dashboard-is-bei
 
 At the top of the results: **Re-scan** runs the same scan again; **Edit &
 re-scan** opens **New scan** filled in with this scan's addresses,
-intensity and label, so you can add an exclusion or change the
+intensity, label and Your domain, so you can add an exclusion or change the
 intensity first. A scan from before HOPS 3.2 may have had a home domain:
-the new scan runs without it, and the form says so. **Cancel scan** stops a running scan; **Delete** removes
+the new scan uses it as Your domain (each machine's name is tried there),
+and says so. **Cancel scan** stops a running scan; **Delete** removes
 the scan once it has finished (while it runs, cancel it first).
 
 ### Sites from a file

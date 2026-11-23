@@ -22,9 +22,12 @@ func TestCreateScanBody_IgnoresHomeDomain(t *testing.T) {
 	if body != (createScanBody{CIDR: "192.0.2.0/24", Intensity: "light", Label: "L"}) {
 		t.Fatalf("body = %+v", body)
 	}
+	// The one domain field is "domain", Your domain (Task 140): tried per
+	// machine by its own name, never the old home domain's guessing. Any
+	// other domain field (internalDomain) is the old one coming back.
 	ty := reflect.TypeOf(body)
 	for i := 0; i < ty.NumField(); i++ {
-		if tag := ty.Field(i).Tag.Get("json"); strings.Contains(strings.ToLower(tag), "domain") {
+		if tag := ty.Field(i).Tag.Get("json"); tag != "domain" && strings.Contains(strings.ToLower(tag), "domain") {
 			t.Errorf("the create body takes %q again", tag)
 		}
 	}

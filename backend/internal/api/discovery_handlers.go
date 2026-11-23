@@ -16,6 +16,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // Discovery API handlers (Phase 1).
@@ -107,14 +108,38 @@ func (r *Router) handleDiscoveryScansItem(w http.ResponseWriter, req *http.Reque
 }
 
 // createScanBody is what a new scan takes. It has no home domain (Task 110).
+// Domain is the scan's Your domain (Task 140): "" for no links by name.
 type createScanBody struct {
 	CIDR      string `json:"cidr"`
 	Intensity string `json:"intensity"`
 	Label     string `json:"label"`
+	Domain    string `json:"domain"`
+}
+
+// createScanAnswer is the new scan, and, when the domain it was started with
+// couldn't be remembered for the next New scan form, why (the scan runs).
+type createScanAnswer struct {
+	*discovery.Scan
+	DomainNotRemembered string `json:"domainNotRemembered,omitempty"`
+}
+
+// writeFieldError is a 400 refusal of one field of a form: the page shows
+// the words under that field (field names the box, e.g. "domain").
+func writeFieldError(w http.ResponseWriter, field, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusBadRequest)
+	if err := json.NewEncoder(w).Encode(map[string]any{"error": message, "status": http.StatusBadRequest, "field": field}); err != nil {
+		slog.Error("failed to encode error response", "error", err)
+	}
 }
 
 // handleCreateScan: POST /api/discovery/scans
-// Body: { cidr, intensity?, label? }. intensity defaults to "light".
+// Body: { cidr, intensity?, label?, domain? }. intensity defaults to "light".
+//
+// domain is the scan's Your domain (Task 140): checked with the setting's
+// rules (a refusal names the field, and no scan starts), kept by the scan,
+// and remembered (discovery.domain) so the next New scan form starts with
+// it; an empty one clears that memory.
 //
 // A home domain (internalDomain) is no longer taken (Task 110): scans don't
 // guess names under it any more. Like any field this API doesn't know, it is
@@ -150,6 +175,12 @@ func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	domain := settings.NormaliseDomain(body.Domain)
+	if err := settings.CheckDomain(domain); err != nil {
+		writeFieldError(w, "domain", err.Error())
+		return
+	}
+
 	// Best-effort user-ID lookup for the audit trail. We've already passed
 	// the auth middleware so a valid session exists.
 	createdBy := 0
@@ -166,7 +197,7 @@ func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	id := newScanID()
-	scan, err := r.discoveryStore.CreateScan(id, body.CIDR, intensity, body.Label, createdBy)
+	scan, err := r.discoveryStore.CreateScanWithDomain(id, body.CIDR, intensity, body.Label, domain, createdBy)
 	if err != nil {
 		r.discoveryOrch.Release()
 		slog.Error("discovery: failed to create scan", "component", "discovery", "error", err)
@@ -176,12 +207,21 @@ func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
 
 	r.discoveryOrch.Submit(scan.ID)
 
+	// Remember the domain for the next New scan form (cleared when empty).
+	// Only a memory: the scan runs with its own either way, and the page
+	// says when it couldn't be kept.
+	answer := createScanAnswer{Scan: scan}
+	if err := r.settings.Set(settings.KeyDiscoveryDomain, domain); err != nil {
+		slog.Error("discovery: couldn't remember the scan's domain", "component", "discovery", "scan_id", scan.ID, "error", err)
+		answer.DomainNotRemembered = "The scan started, but HOPS couldn't remember its domain for your next scan, so type it again next time. Details are in Settings › Logs."
+	}
+
 	// Set Content-Type BEFORE WriteHeader — once status line is sent,
 	// late header sets in writeJSON are silently dropped, leaving the
 	// client to guess at a text/plain default.
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	if err := json.NewEncoder(w).Encode(scan); err != nil {
+	if err := json.NewEncoder(w).Encode(answer); err != nil {
 		slog.Error("discovery: failed to encode scan response", "error", err)
 	}
 }

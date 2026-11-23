@@ -14,6 +14,13 @@ func normalise(def Definition, value string) string {
 	if def.Type != "domain" {
 		return value
 	}
+	return NormaliseDomain(value)
+}
+
+// NormaliseDomain is the form a domain is checked and kept in: trimmed,
+// lower-cased, without a final dot ("Example.COM." is "example.com"). A
+// scan's Your domain (Task 140) is normalised the same way as the setting.
+func NormaliseDomain(value string) string {
 	v := strings.ToLower(strings.TrimSpace(value))
 	return strings.TrimSuffix(v, ".")
 }

@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // Task 138: Your domain. Every test site is a local test server on
@@ -445,13 +447,10 @@ func TestDomainCheckRevisesLateSharedName(t *testing.T) {
 }
 
 // I3: a named device that only announced itself (no detector named it) says
-// it wasn't tried; a scan records the domain it tried links on.
+// it wasn't tried; a scan keeps the domain it was started with.
 func TestPassiveNamedRowSaysNotTried(t *testing.T) {
 	o, store, _ := newLimitsOrchestrator(t)
-	if _, err := store.CreateScan("ps", "192.0.2.0/24", IntensityPassive, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.SetScanDomainLinks("ps", "example.com"); err != nil {
+	if _, err := store.CreateScanWithDomain("ps", "192.0.2.0/24", IntensityPassive, "", "example.com", 0); err != nil {
 		t.Fatal(err)
 	}
 	if sc, _ := store.GetScan("ps"); sc == nil || sc.DomainLinks != "example.com" {
@@ -505,5 +504,43 @@ func TestDomainCheckLateSharedTileIsSaid(t *testing.T) {
 	}
 	if c.counts[DomainSame] != 1 {
 		t.Errorf("counts %v: the tile's row must keep its count", c.counts)
+	}
+}
+
+// Task 140: a scan tries links on its OWN domain (typed for it on the New
+// scan page), never on the remembered value in the settings. A scan with
+// none tries none, whatever is remembered; a recorded value HOPS can't use
+// is said, never quietly dropped.
+func TestScanUsesItsOwnDomain(t *testing.T) {
+	o, store, svc := newLimitsOrchestrator(t)
+	if err := svc.Set(settings.KeyDiscoveryDomain, "remembered.example.org"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateScanWithDomain("own", "192.0.2.0/24", IntensityLight, "", "example.com", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateScan("none", "192.0.2.0/24", IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateScanWithDomain("bad", "192.0.2.0/24", IntensityLight, "", "https://example.com", 0); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"own": "example.com", "none": "", "bad": ""} {
+		sc, err := store.GetScan(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := o.scanDomain(id, sc); got != want {
+			t.Errorf("%s: tries links on %q, want %q", id, got, want)
+		}
+	}
+	if sc, _ := store.GetScan("own"); sc.DomainLinks != "example.com" {
+		t.Errorf("scan keeps %q, want example.com", sc.DomainLinks)
+	}
+	if w := o.Warnings("own"); len(w) != 0 {
+		t.Errorf("own: warnings %v", w)
+	}
+	if w := o.Warnings("bad"); len(w) != 1 || !strings.Contains(w[0], "this scan's domain isn't one HOPS can use") {
+		t.Errorf("bad: warnings %v, want one saying the domain can't be used", w)
 	}
 }
