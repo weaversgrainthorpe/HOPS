@@ -19,6 +19,9 @@ import (
 // replaces it with one matched by the tile's name where it can.
 const genericIcon = "mdi:application"
 
+// GenericIcon is that placeholder, for the import's counts.
+const GenericIcon = genericIcon
+
 // HomerConfig represents Homer dashboard config structure
 type HomerConfig struct {
 	Title    string         `yaml:"title"`
@@ -82,8 +85,9 @@ type DashyItem struct {
 }
 
 // convertIcon turns another dashboard's icon reference into HOPS's (icon, iconURL); usable is
-// false when the reference can't be drawn by HOPS (Font Awesome, emoji, "favicon", an image path
-// on the old dashboard's own server, an icon set HOPS doesn't ship) and the generic icon stands in.
+// false when the reference can't be drawn by HOPS (emoji, "favicon", an image path on the old
+// dashboard's own server, an icon set HOPS doesn't ship) and the generic icon stands in. Font
+// Awesome is read before this, by iconTally (fa.go).
 func convertIcon(ref string) (icon, iconURL string, usable bool) {
 	ref = strings.TrimSpace(ref)
 	switch {
@@ -138,7 +142,7 @@ func iconNote(lostTiles, lostFolders []string) []string {
 			names = noteList(lostFolders)
 		}
 	}
-	return []string{fmt.Sprintf("Not brought in: icons for %s, because HOPS can't draw them (Font Awesome, emoji, \"favicon\", or an icon stored on the old dashboard's own server): %s. %s", joinAnd(whats), names, advice)}
+	return []string{fmt.Sprintf("Not brought in: icons for %s, because HOPS can't draw them (emoji, \"favicon\", or an icon stored on the old dashboard's own server): %s. %s", joinAnd(whats), names, advice)}
 }
 
 // folderIconAdvice ends a note about icons that names folders: a folder lost its icon has none.
@@ -158,22 +162,6 @@ const colourAdvice = "To set one, open the tile's dialog in edit mode and use Co
 func statusOff() *models.StatusCheck {
 	off := false
 	return &models.StatusCheck{Enabled: &off}
-}
-
-// folderIcon is a folder's icon from the other dashboard's reference (refs tried in order, as that
-// dashboard shows them); lost is true when there was one HOPS can't draw (the folder then has none).
-func folderIcon(refs ...string) (icon, iconURL string, lost bool) {
-	had := false
-	for _, ref := range refs {
-		if strings.TrimSpace(ref) == "" {
-			continue
-		}
-		had = true
-		if i, u, ok := convertIcon(ref); ok {
-			return i, u, false
-		}
-	}
-	return "", "", had
 }
 
 // ConvertFromHomer converts Homer config to HOPS format
@@ -200,7 +188,8 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 		leftKind{label: "background colours", keys: []string{"background"}, advice: colourAdvice},
 	)
 	folders := newLeftOut("folder", []string{"name", "items", "icon", "logo"})
-	var otherTargets, lostFolderIcons []string
+	var otherTargets []string
+	icons := &iconTally{}
 
 	name := strings.TrimSpace(homer.Title)
 	if name == "" {
@@ -209,7 +198,6 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	dashboard := models.Dashboard{ID: "home", Name: name, Path: "/home", Tabs: make([]models.Tab, 0)}
 	tab := models.Tab{ID: "main", Name: "Main", Groups: make([]models.Group, 0)}
 
-	var lostIcons []string
 	for i, service := range homer.Services {
 		gname := strings.TrimSpace(service.Name)
 		if gname == "" {
@@ -225,29 +213,13 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 			gLogo = asString(rs["logo"])
 		}
 		// A group's logo first, then its icon, as Homer shows them.
-		var lost bool
-		group.Icon, group.IconURL, lost = folderIcon(gLogo, service.Icon)
-		if lost {
-			lostFolderIcons = append(lostFolderIcons, gname)
-		}
+		group.Icon, group.IconURL = icons.folder(gname, gLogo, service.Icon)
 		for j, item := range service.Items {
 			if j < len(rawItems) {
 				tiles.check(asMap(rawItems[j]), item.Name)
 			}
 			// Homer shows the logo when there is one, else the icon.
-			icon, iconURL, usable := "", "", false
-			if item.Logo != "" {
-				icon, iconURL, usable = convertIcon(item.Logo)
-			}
-			if !usable && item.Icon != "" {
-				icon, iconURL, usable = convertIcon(item.Icon)
-			}
-			if !usable && item.Logo == "" && item.Icon == "" {
-				icon, usable = genericIcon, true
-			}
-			if !usable {
-				lostIcons = append(lostIcons, item.Name)
-			}
+			icon, iconURL := icons.tile(item.Name, item.Logo, item.Icon)
 			openMode := "newtab"
 			switch item.Target {
 			case "", "_blank":
@@ -266,7 +238,7 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	}
 	dashboard.Tabs = append(dashboard.Tabs, tab)
 
-	notes := iconNote(lostIcons, lostFolderIcons)
+	notes := icons.notes()
 	if len(otherTargets) > 0 {
 		notes = append(notes, fmt.Sprintf("These tiles opened another way in Homer and now open in a new tab: %s.", noteList(otherTargets)))
 	}
@@ -315,11 +287,8 @@ func dashyAppNames(v any) []string {
 }
 
 // dashyTile converts one Dashy item (or sub-item) to a tile.
-func dashyTile(item DashyItem, id string, order int, lostIcons, otherTargets *[]string) models.Entry {
-	icon, iconURL, usable := convertIcon(item.Icon)
-	if !usable {
-		*lostIcons = append(*lostIcons, item.Title)
-	}
+func dashyTile(item DashyItem, id string, order int, icons *iconTally, otherTargets *[]string) models.Entry {
+	icon, iconURL := icons.tile(item.Title, item.Icon)
 	openMode := "newtab"
 	switch item.Target {
 	case "", "newtab":
@@ -377,7 +346,8 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 	dashboard := models.Dashboard{ID: "home", Name: name, Path: "/home", Tabs: make([]models.Tab, 0)}
 	tab := models.Tab{ID: "main", Name: "Main", Groups: make([]models.Group, 0)}
 
-	var lostIcons, lostFolderIcons, otherTargets, widgetSections, nestedSubs []string
+	var otherTargets, widgetSections, nestedSubs []string
+	icons := &iconTally{}
 	for i, section := range dashy.Sections {
 		if len(section.Widgets) > 0 {
 			widgetSections = append(widgetSections, section.Name)
@@ -395,11 +365,7 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 				group.Collapsed = true
 			}
 		}
-		var lost bool
-		group.Icon, group.IconURL, lost = folderIcon(section.Icon)
-		if lost {
-			lostFolderIcons = append(lostFolderIcons, section.Name)
-		}
+		group.Icon, group.IconURL = icons.folder(section.Name, section.Icon)
 		// Grouped links (an item's sub-items) become a folder of their own, after this one.
 		var subFolders []models.Group
 		for j, item := range section.Items {
@@ -410,7 +376,7 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 			}
 			// An item that is only a group of links (no address of its own) is no tile.
 			if strings.TrimSpace(item.URL) != "" || len(item.SubItems) == 0 {
-				group.Entries = append(group.Entries, dashyTile(item, fmt.Sprintf("entry-%d-%d", i, j), len(group.Entries), &lostIcons, &otherTargets))
+				group.Entries = append(group.Entries, dashyTile(item, fmt.Sprintf("entry-%d-%d", i, j), len(group.Entries), icons, &otherTargets))
 			}
 			if len(item.SubItems) == 0 {
 				continue
@@ -419,7 +385,8 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 			if sub.Name == "" {
 				sub.Name = section.Name
 			}
-			sub.Icon, sub.IconURL, _ = folderIcon(item.Icon)
+			// The item's own icon is its tile's (counted there); the folder shows it too.
+			sub.Icon, sub.IconURL = (&iconTally{}).folder(item.Title, item.Icon)
 			rawSubs := asList(rawItem["subItems"])
 			for k, si := range item.SubItems {
 				if k < len(rawSubs) {
@@ -429,7 +396,7 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 					}
 					tiles.check(rs, si.Title)
 				}
-				sub.Entries = append(sub.Entries, dashyTile(si, fmt.Sprintf("entry-%d-%d-%d", i, j, k), k, &lostIcons, &otherTargets))
+				sub.Entries = append(sub.Entries, dashyTile(si, fmt.Sprintf("entry-%d-%d-%d", i, j, k), k, icons, &otherTargets))
 			}
 			subFolders = append(subFolders, sub)
 		}
@@ -441,7 +408,7 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 	}
 	dashboard.Tabs = append(dashboard.Tabs, tab)
 
-	notes := iconNote(lostIcons, lostFolderIcons)
+	notes := icons.notes()
 	if len(widgetSections) > 0 {
 		notes = append(notes, fmt.Sprintf("Not brought in: Dashy widgets, which HOPS doesn't have, in these sections (a section with only widgets was not imported): %s.", noteList(widgetSections)))
 	}

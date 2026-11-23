@@ -49,7 +49,7 @@ func TestHomerLeftOutIsListed(t *testing.T) {
 	noteWith(t, notes, "Not brought in: background colours on 1 tile: Keyworded. To set one, open the tile's dialog in edit mode and use Colour.")
 	noteWith(t, notes, `Not brought in: folder settings HOPS doesn't know: "class" (Apps).`)
 	noteWith(t, notes, "opened another way in Homer and now open in a new tab: Parent (_parent).")
-	// Folder icons: drawn ones are carried over; a Font Awesome one is listed, with the folder.
+	// Folder icons: drawn ones are carried over; one on the old server is listed, with the folder.
 	if n := noteWith(t, notes, "Not brought in: icons for 1 folder"); !strings.Contains(n, "server): Apps.") || !strings.Contains(n, "folder's dialog") {
 		t.Errorf("folder icon: %s", n)
 	}

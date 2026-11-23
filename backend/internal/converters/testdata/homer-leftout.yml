@@ -24,7 +24,7 @@ footer: false
 connectivityCheck: true
 services:
   - name: "Apps"
-    icon: "fas fa-cloud"
+    logo: "assets/apps.png"
     class: "highlight"
     items:
       - name: "Tagged"

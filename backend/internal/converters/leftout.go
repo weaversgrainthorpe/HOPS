@@ -238,6 +238,14 @@ func countNoun(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
+// countOf is "1 <one>" or "12 <many>", for a noun whose plural isn't just an added s.
+func countOf(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
 // joinAnd is "a, b and c".
 func joinAnd(parts []string) string {
 	if len(parts) <= 1 {

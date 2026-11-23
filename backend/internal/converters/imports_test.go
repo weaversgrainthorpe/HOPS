@@ -115,12 +115,13 @@ func TestHomerUpstreamExample(t *testing.T) {
 	if len(g.Entries) != 5 {
 		t.Fatalf("tiles %d", len(g.Entries))
 	}
+	// Every icon is Font Awesome: each is the built-in Font Awesome icon, none the generic one.
 	for _, e := range g.Entries {
-		if strings.Contains(e.Icon, "fa-") {
-			t.Errorf("%q kept a Font Awesome icon HOPS can't draw: %q", e.Name, e.Icon)
+		if !strings.HasPrefix(e.Icon, "fa6-") || !knownIcon(e.Icon) {
+			t.Errorf("%q: want a built-in Font Awesome icon, got %q", e.Name, e.Icon)
 		}
 	}
-	notesContain(t, notes, "icons for 5 tiles", "Get started")
+	neverShown(t, notes, "icons for", "Font Awesome")
 }
 
 func TestHomerHomelab(t *testing.T) {
@@ -132,12 +133,17 @@ func TestHomerHomelab(t *testing.T) {
 	if e := tileNamed(t, media, "Sonarr"); e.Icon != genericIcon || e.IconURL != "" {
 		t.Errorf("Sonarr's relative logo can't be fetched: want the generic icon, got %+v", e)
 	}
-	if e := tileNamed(t, media, "Radarr"); e.Icon != genericIcon {
+	if e := tileNamed(t, media, "Radarr"); e.Icon != "fa6-solid:film" {
 		t.Errorf("Radarr: %q", e.Icon)
+	}
+	if e := tileNamed(t, folderNamed(t, d, "Infrastructure"), "Pi-hole"); e.Icon != "fa6-solid:shield-halved" {
+		t.Errorf("Pi-hole: %q", e.Icon)
 	}
 	// A group with no name gets one.
 	tileNamed(t, folderNamed(t, d, "Services"), "No-group item")
-	notesContain(t, notes, "Sonarr", "Radarr", "Pi-hole", "Grafana")
+	// Sonarr's logo is on the old server; Grafana has no Font Awesome Free icon.
+	notesContain(t, notes, "Sonarr", "Font Awesome Pro or unknown icons", "Grafana (fab fa-grafana)")
+	neverShown(t, notes, "Radarr", "Pi-hole")
 }
 
 func TestDashyUpstreamExample(t *testing.T) {
@@ -170,7 +176,7 @@ func TestDashyHomelab(t *testing.T) {
 	if e := tileNamed(t, net, "Home Assistant"); e.Icon != "mdi:home-assistant" || e.OpenMode != "newtab" {
 		t.Errorf("Home Assistant: %+v", e)
 	}
-	if e := tileNamed(t, net, "Router"); e.Icon != genericIcon || e.OpenMode != "newtab" {
+	if e := tileNamed(t, net, "Router"); e.Icon != "fa6-solid:network-wired" || e.OpenMode != "newtab" {
 		t.Errorf("Router: %+v", e)
 	}
 	notesContain(t, notes, "Sonarr", "Router", "Snake", "Home Assistant (workspace)", "Router (modal)")

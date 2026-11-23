@@ -15,3 +15,9 @@ third-party icon sets and data, each under its own licence.
 Font Awesome Free credit, as CC BY 4.0 asks: *Icons from Font Awesome Free
 by Fonticons, Inc., CC BY 4.0* (<https://creativecommons.org/licenses/by/4.0/>).
 HOPS shows the same line in **About**. The icons are used unchanged.
+
+## Data
+
+| Data | Where it is used | Licence | Source |
+|------|------------------|---------|--------|
+| Font Awesome's renamed-icon list (v4 and v5 names to v6) | Imports: an old Font Awesome name in a Homer or Dashy file is read as its v6 name (`backend/internal/converters/fa_renames.tsv`) | Font Awesome Free (its metadata comes with the MIT-licensed code) | `metadata/shims.yml` and the `aliases` of `metadata/icons.yml` in the `@fortawesome/fontawesome-free` 6.7.2 package, written by `backend/tools/farenames` |

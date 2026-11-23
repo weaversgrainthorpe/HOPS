@@ -997,8 +997,8 @@ func TestImport_ReportsRenamesAndUnrestoredImages(t *testing.T) {
 // couldn't be carried over is returned for the dialog.
 func TestImport_OtherDashboardSamples(t *testing.T) {
 	cases := map[string]string{
-		"homer-upstream.yml":   "Font Awesome",
-		"homer-homelab.yml":    "Font Awesome",
+		"homer-upstream.yml":   "tags",
+		"homer-homelab.yml":    "Font Awesome Pro or unknown icons",
 		"dashy-upstream.yml":   "widgets",
 		"dashy-homelab.yml":    "new tab",
 		"heimdall-export.json": "first tag",
@@ -1021,6 +1021,10 @@ func TestImport_OtherDashboardSamples(t *testing.T) {
 		}
 		if !strings.Contains(resp["message"].(string), "couldn't be carried over") {
 			t.Errorf("%s: message doesn't mention it: %v", f, resp["message"])
+		}
+		// Font Awesome icons came across as the built-in ones, and the result says how many.
+		if strings.HasPrefix(f, "homer") && !strings.Contains(resp["message"].(string), "Font Awesome icons (built into HOPS") {
+			t.Errorf("%s: message doesn't count the Font Awesome icons: %v", f, resp["message"])
 		}
 		ds := dashList(storedDoc(t, db))
 		if _, folders, tiles := counts(ds[len(ds)-1]); folders == 0 || tiles == 0 {

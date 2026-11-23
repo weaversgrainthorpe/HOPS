@@ -2108,6 +2108,15 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	var iconErr error
 	var assetsFailed []string
 	var names []string
+	// Counted as the file brought them in (before matching by name), as the preview counts them;
+	// a skipped dashboard isn't imported, so it isn't counted.
+	var counted []configdoc.Obj
+	for i, d := range imported {
+		if choices == nil || choices[i] != importSkip {
+			counted = append(counted, d)
+		}
+	}
+	counts := countImport(counted)
 	// Icon matching only touches the imported dashboards, so it runs before the
 	// transaction opens (it reads the icons table through r.db).
 	if autoMatchIcons {
@@ -2358,6 +2367,9 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		if len(unknownLines) > 0 {
 			message += fmt.Sprintf(". %d dashboard(s) have fields HOPS doesn't recognise (listed separately)", len(unknownLines))
 		}
+		if counts.FontAwesome > 0 {
+			message += ", brought in " + countOf(counts.FontAwesome, "Font Awesome icon", "Font Awesome icons") + " (built into HOPS: they show with no internet)"
+		}
 		if iconMatchCount > 0 {
 			message += fmt.Sprintf(", matched %d icon(s)", iconMatchCount)
 		}
@@ -2382,6 +2394,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			"skipped":         skipped,
 			"foldersEnlarged": enlarged,
 			"iconsMatched":    iconMatchCount,
+			"counts":          counts,
 			"assetsRestored":  assetsRestored,
 			"renamed":         allRenames,
 			"notCarried":      notCarried,

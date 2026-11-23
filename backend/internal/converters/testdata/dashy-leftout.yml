@@ -20,7 +20,7 @@ extraTop: 1
 sections:
   - name: Apps
     id: 0_apps
-    icon: fas fa-rocket
+    icon: "🚀"
     displayData:
       cols: 2
     collapsedByDefault: true

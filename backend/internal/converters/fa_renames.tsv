@@ -1,0 +1,868 @@
+# Font Awesome's own rename list: old icon names (v4 and v5) and their Font Awesome 6 names.
+# Source: @fortawesome/fontawesome-free 6.7.2, metadata/shims.yml (v4) and the aliases.names of
+# metadata/icons.yml (v5). Font Awesome Free; see THIRD_PARTY_NOTICES.md. Written by
+# backend/tools/farenames; do not edit by hand.
+# kind<TAB>old name<TAB>v6 name<TAB>style (solid, regular, brands; empty: as the file says)
+v4	area-chart	chart-area	
+v4	arrow-circle-o-down	circle-down	regular
+v4	arrow-circle-o-left	circle-left	regular
+v4	arrow-circle-o-right	circle-right	regular
+v4	arrow-circle-o-up	circle-up	regular
+v4	arrows	up-down-left-right	
+v4	arrows-alt	maximize	
+v4	arrows-h	left-right	
+v4	arrows-v	up-down	
+v4	asl-interpreting	hands-asl-interpreting	
+v4	automobile	car	
+v4	bank	building-columns	
+v4	bar-chart	chart-column	
+v4	bar-chart-o	chart-column	
+v4	bathtub	bath	
+v4	battery	battery-full	
+v4	battery-0	battery-empty	
+v4	battery-1	battery-quarter	
+v4	battery-2	battery-half	
+v4	battery-3	battery-three-quarters	
+v4	battery-4	battery-full	
+v4	behance-square	square-behance	brands
+v4	bitbucket-square	bitbucket	brands
+v4	bitcoin	btc	brands
+v4	cab	taxi	
+v4	calendar	calendar-days	
+v4	calendar-times-o	calendar-xmark	regular
+v4	caret-square-o-down	square-caret-down	regular
+v4	caret-square-o-left	square-caret-left	regular
+v4	caret-square-o-right	square-caret-right	regular
+v4	caret-square-o-up	square-caret-up	regular
+v4	cc	closed-captioning	regular
+v4	chain	link	
+v4	chain-broken	link-slash	
+v4	check-circle-o	circle-check	regular
+v4	check-square-o	square-check	regular
+v4	circle-o-notch	circle-notch	
+v4	circle-thin	circle	regular
+v4	clipboard	paste	
+v4	clone	clone	regular
+v4	close	xmark	
+v4	cloud-download	cloud-arrow-down	
+v4	cloud-upload	cloud-arrow-up	
+v4	cny	yen-sign	
+v4	code-fork	code-branch	
+v4	commenting	comment-dots	
+v4	commenting-o	comment-dots	regular
+v4	compass	compass	regular
+v4	compress	down-left-and-up-right-to-center	
+v4	copyright	copyright	regular
+v4	credit-card	credit-card	regular
+v4	credit-card-alt	credit-card	
+v4	cut	scissors	
+v4	cutlery	utensils	
+v4	dashboard	gauge-high	
+v4	deafness	ear-deaf	
+v4	dedent	outdent	
+v4	diamond	gem	regular
+v4	dollar	dollar-sign	
+v4	dot-circle-o	circle-dot	regular
+v4	drivers-license	id-card	
+v4	drivers-license-o	id-card	regular
+v4	edit	pen-to-square	regular
+v4	eercast	sellcast	brands
+v4	eur	euro-sign	
+v4	euro	euro-sign	
+v4	exchange	right-left	
+v4	expand	up-right-and-down-left-from-center	
+v4	external-link	up-right-from-square	
+v4	external-link-square	square-up-right	
+v4	eye	eye	regular
+v4	eye-slash	eye-slash	regular
+v4	eyedropper	eye-dropper	
+v4	fa	font-awesome	brands
+v4	facebook	facebook-f	brands
+v4	facebook-f	facebook-f	brands
+v4	facebook-official	facebook	brands
+v4	facebook-square	square-facebook	brands
+v4	feed	rss	
+v4	file-archive-o	file-zipper	regular
+v4	file-movie-o	file-video	regular
+v4	file-photo-o	file-image	regular
+v4	file-picture-o	file-image	regular
+v4	file-sound-o	file-audio	regular
+v4	file-text	file-lines	
+v4	file-text-o	file-lines	regular
+v4	file-zip-o	file-zipper	regular
+v4	files-o	copy	regular
+v4	flash	bolt	
+v4	floppy-o	floppy-disk	regular
+v4	frown-o	face-frown	regular
+v4	gbp	sterling-sign	
+v4	ge	empire	brands
+v4	git-square	square-git	brands
+v4	github-square	square-github	brands
+v4	gittip	gratipay	brands
+v4	glass	martini-glass-empty	
+v4	globe	earth-americas	
+v4	google-plus	google-plus-g	brands
+v4	google-plus-circle	google-plus	brands
+v4	google-plus-official	google-plus	brands
+v4	google-plus-square	square-google-plus	brands
+v4	group	users	
+v4	hand-grab-o	hand-back-fist	regular
+v4	hand-o-down	hand-point-down	regular
+v4	hand-o-left	hand-point-left	regular
+v4	hand-o-right	hand-point-right	regular
+v4	hand-o-up	hand-point-up	regular
+v4	hand-paper-o	hand	regular
+v4	hand-rock-o	hand-back-fist	regular
+v4	hand-stop-o	hand	regular
+v4	hard-of-hearing	ear-deaf	
+v4	hdd-o	hard-drive	regular
+v4	header	heading	
+v4	home	house	
+v4	hotel	bed	
+v4	hourglass-1	hourglass-start	
+v4	hourglass-2	hourglass-half	
+v4	hourglass-3	hourglass-end	
+v4	hourglass-o	hourglass	
+v4	id-badge	id-badge	regular
+v4	ils	shekel-sign	
+v4	image	image	regular
+v4	inr	indian-rupee-sign	
+v4	institution	building-columns	
+v4	intersex	mars-and-venus	
+v4	jpy	yen-sign	
+v4	krw	won-sign	
+v4	lastfm-square	square-lastfm	brands
+v4	legal	gavel	
+v4	level-down	turn-down	
+v4	level-up	turn-up	
+v4	life-bouy	life-ring	
+v4	life-buoy	life-ring	
+v4	life-saver	life-ring	
+v4	line-chart	chart-line	
+v4	linkedin	linkedin-in	brands
+v4	linkedin-square	linkedin	brands
+v4	list-alt	rectangle-list	regular
+v4	long-arrow-down	down-long	
+v4	long-arrow-left	left-long	
+v4	long-arrow-right	right-long	
+v4	long-arrow-up	up-long	
+v4	magic	wand-magic-sparkles	
+v4	mail-forward	share	
+v4	mail-reply	reply	
+v4	mail-reply-all	reply-all	
+v4	map-marker	location-dot	
+v4	meh-o	face-meh	regular
+v4	minus-square-o	square-minus	regular
+v4	mobile	mobile-screen-button	
+v4	mobile-phone	mobile-screen-button	
+v4	money	money-bill-1	
+v4	mortar-board	graduation-cap	
+v4	navicon	bars	
+v4	object-group	object-group	regular
+v4	object-ungroup	object-ungroup	regular
+v4	odnoklassniki-square	square-odnoklassniki	brands
+v4	pause-circle-o	circle-pause	regular
+v4	pencil-square	square-pen	
+v4	pencil-square-o	pen-to-square	regular
+v4	photo	image	regular
+v4	picture-o	image	regular
+v4	pie-chart	chart-pie	
+v4	pinterest-square	square-pinterest	brands
+v4	play-circle-o	circle-play	regular
+v4	plus-square-o	square-plus	regular
+v4	question-circle-o	circle-question	regular
+v4	ra	rebel	brands
+v4	reddit-square	square-reddit	brands
+v4	refresh	arrows-rotate	
+v4	registered	registered	regular
+v4	remove	xmark	
+v4	reorder	bars	
+v4	repeat	arrow-rotate-right	
+v4	resistance	rebel	brands
+v4	rmb	yen-sign	
+v4	rotate-left	arrow-rotate-left	
+v4	rotate-right	arrow-rotate-right	
+v4	rouble	ruble-sign	
+v4	rub	ruble-sign	
+v4	ruble	ruble-sign	
+v4	rupee	indian-rupee-sign	
+v4	s15	bath	
+v4	save	floppy-disk	regular
+v4	send	paper-plane	
+v4	send-o	paper-plane	regular
+v4	share-square-o	share-from-square	
+v4	shekel	shekel-sign	
+v4	sheqel	shekel-sign	
+v4	sign-in	right-to-bracket	
+v4	sign-out	right-from-bracket	
+v4	signing	hands	
+v4	smile-o	face-smile	regular
+v4	snapchat-ghost	snapchat	brands
+v4	snapchat-square	square-snapchat	brands
+v4	soccer-ball-o	futbol	regular
+v4	sort-alpha-asc	arrow-down-a-z	
+v4	sort-alpha-desc	arrow-down-z-a	
+v4	sort-amount-asc	arrow-down-short-wide	
+v4	sort-amount-desc	arrow-down-wide-short	
+v4	sort-asc	sort-up	
+v4	sort-desc	sort-down	
+v4	sort-numeric-asc	arrow-down-1-9	
+v4	sort-numeric-desc	arrow-down-9-1	
+v4	star-half-empty	star-half-stroke	regular
+v4	star-half-full	star-half-stroke	regular
+v4	star-half-o	star-half-stroke	regular
+v4	steam-square	square-steam	brands
+v4	sticky-note-o	note-sticky	regular
+v4	stop-circle-o	circle-stop	regular
+v4	support	life-ring	
+v4	tablet	tablet-screen-button	
+v4	tachometer	gauge-high	
+v4	tasks	bars-progress	
+v4	television	tv	
+v4	thermometer	temperature-full	
+v4	thermometer-0	temperature-empty	
+v4	thermometer-1	temperature-quarter	
+v4	thermometer-2	temperature-half	
+v4	thermometer-3	temperature-three-quarters	
+v4	thermometer-4	temperature-full	
+v4	thumb-tack	thumbtack	
+v4	thumbs-o-down	thumbs-down	regular
+v4	thumbs-o-up	thumbs-up	regular
+v4	times-circle-o	circle-xmark	regular
+v4	times-rectangle	rectangle-xmark	
+v4	times-rectangle-o	rectangle-xmark	regular
+v4	toggle-down	square-caret-down	regular
+v4	toggle-left	square-caret-left	regular
+v4	toggle-right	square-caret-right	regular
+v4	toggle-up	square-caret-up	regular
+v4	transgender	mars-and-venus	
+v4	transgender-alt	transgender	
+v4	trash	trash-can	
+v4	trash-o	trash-can	regular
+v4	try	turkish-lira-sign	
+v4	tumblr-square	square-tumblr	brands
+v4	turkish-lira	turkish-lira-sign	
+v4	twitter-square	square-twitter	brands
+v4	unlink	link-slash	
+v4	unlock-alt	unlock	
+v4	unsorted	sort	
+v4	usd	dollar-sign	
+v4	user-circle-o	circle-user	regular
+v4	vcard	address-card	
+v4	vcard-o	address-card	regular
+v4	viadeo-square	square-viadeo	brands
+v4	video-camera	video	
+v4	vimeo	vimeo-v	brands
+v4	vimeo-square	square-vimeo	brands
+v4	volume-control-phone	phone-volume	
+v4	warning	triangle-exclamation	
+v4	wechat	weixin	brands
+v4	wheelchair-alt	accessible-icon	brands
+v4	window-close-o	rectangle-xmark	regular
+v4	window-maximize	window-maximize	regular
+v4	window-restore	window-restore	regular
+v4	won	won-sign	
+v4	xing-square	square-xing	brands
+v4	y-combinator-square	hacker-news	brands
+v4	yc	y-combinator	brands
+v4	yc-square	hacker-news	brands
+v4	yen	yen-sign	
+v4	youtube-play	youtube	brands
+v4	youtube-square	square-youtube	brands
+v5	ad	rectangle-ad	
+v5	add	plus	
+v5	adjust	circle-half-stroke	
+v5	air-freshener	spray-can-sparkles	
+v5	allergies	hand-dots	
+v5	ambulance	truck-medical	
+v5	american-sign-language-interpreting	hands-asl-interpreting	
+v5	angle-double-down	angles-down	
+v5	angle-double-left	angles-left	
+v5	angle-double-right	angles-right	
+v5	angle-double-up	angles-up	
+v5	angry	face-angry	
+v5	apple-alt	apple-whole	
+v5	archive	box-archive	
+v5	area-chart	chart-area	
+v5	arrow-alt-circle-down	circle-down	
+v5	arrow-alt-circle-left	circle-left	
+v5	arrow-alt-circle-right	circle-right	
+v5	arrow-alt-circle-up	circle-up	
+v5	arrow-circle-down	circle-arrow-down	
+v5	arrow-circle-left	circle-arrow-left	
+v5	arrow-circle-right	circle-arrow-right	
+v5	arrow-circle-up	circle-arrow-up	
+v5	arrow-left-rotate	arrow-rotate-left	
+v5	arrow-right-from-file	file-export	
+v5	arrow-right-rotate	arrow-rotate-right	
+v5	arrow-right-to-file	file-import	
+v5	arrow-rotate-back	arrow-rotate-left	
+v5	arrow-rotate-backward	arrow-rotate-left	
+v5	arrow-rotate-forward	arrow-rotate-right	
+v5	arrows	arrows-up-down-left-right	
+v5	arrows-alt	up-down-left-right	
+v5	arrows-alt-h	left-right	
+v5	arrows-alt-v	up-down	
+v5	arrows-h	arrows-left-right	
+v5	arrows-v	arrows-up-down	
+v5	asl-interpreting	hands-asl-interpreting	
+v5	assistive-listening-systems	ear-listen	
+v5	atlas	book-atlas	
+v5	automobile	car	
+v5	backspace	delete-left	
+v5	balance-scale	scale-balanced	
+v5	balance-scale-left	scale-unbalanced	
+v5	balance-scale-right	scale-unbalanced-flip	
+v5	band-aid	bandage	
+v5	bank	building-columns	
+v5	bar-chart	chart-bar	
+v5	baseball-ball	baseball	
+v5	basketball-ball	basketball	
+v5	bathtub	bath	
+v5	battery	battery-full	
+v5	battery-0	battery-empty	
+v5	battery-2	battery-quarter	
+v5	battery-3	battery-half	
+v5	battery-4	battery-three-quarters	
+v5	battery-5	battery-full	
+v5	battery-car	car-battery	
+v5	beer	beer-mug-empty	
+v5	behance-square	square-behance	
+v5	bible	book-bible	
+v5	biking	person-biking	
+v5	birthday-cake	cake-candles	
+v5	blackboard	chalkboard	
+v5	blind	person-walking-with-cane	
+v5	book-dead	book-skull	
+v5	book-reader	book-open-reader	
+v5	border-style	border-top-left	
+v5	boxes	boxes-stacked	
+v5	boxes-alt	boxes-stacked	
+v5	briefcase-clock	business-time	
+v5	broadcast-tower	tower-broadcast	
+v5	burn	fire-flame-simple	
+v5	bus-alt	bus-simple	
+v5	cab	taxi	
+v5	cake	cake-candles	
+v5	calendar-alt	calendar-days	
+v5	calendar-times	calendar-xmark	
+v5	camera-alt	camera	
+v5	cancel	ban	
+v5	car-alt	car-rear	
+v5	car-crash	car-burst	
+v5	caret-square-down	square-caret-down	
+v5	caret-square-left	square-caret-left	
+v5	caret-square-right	square-caret-right	
+v5	caret-square-up	square-caret-up	
+v5	carriage-baby	baby-carriage	
+v5	chain	link	
+v5	chain-broken	link-slash	
+v5	chain-slash	link-slash	
+v5	chalkboard-teacher	chalkboard-user	
+v5	check-circle	circle-check	
+v5	check-square	square-check	
+v5	chevron-circle-down	circle-chevron-down	
+v5	chevron-circle-left	circle-chevron-left	
+v5	chevron-circle-right	circle-chevron-right	
+v5	chevron-circle-up	circle-chevron-up	
+v5	child-rifle	child-combatant	
+v5	clinic-medical	house-chimney-medical	
+v5	clock-four	clock	
+v5	close	xmark	
+v5	cloud-download	cloud-arrow-down	
+v5	cloud-download-alt	cloud-arrow-down	
+v5	cloud-upload	cloud-arrow-up	
+v5	cloud-upload-alt	cloud-arrow-up	
+v5	cny	yen-sign	
+v5	cocktail	martini-glass-citrus	
+v5	coffee	mug-saucer	
+v5	cog	gear	
+v5	cogs	gears	
+v5	columns	table-columns	
+v5	comment-alt	message	
+v5	commenting	comment-dots	
+v5	compress-alt	down-left-and-up-right-to-center	
+v5	compress-arrows-alt	minimize	
+v5	concierge-bell	bell-concierge	
+v5	contact-book	address-book	
+v5	contact-card	address-card	
+v5	credit-card-alt	credit-card	
+v5	crop-alt	crop-simple	
+v5	cut	scissors	
+v5	cutlery	utensils	
+v5	dashboard	gauge	
+v5	deaf	ear-deaf	
+v5	deafness	ear-deaf	
+v5	dedent	outdent	
+v5	desktop-alt	desktop	
+v5	diagnoses	person-dots-from-line	
+v5	digging	person-digging	
+v5	digital-tachograph	tachograph-digital	
+v5	directions	diamond-turn-right	
+v5	dizzy	face-dizzy	
+v5	dollar	dollar-sign	
+v5	dolly-box	dolly	
+v5	dolly-flatbed	cart-flatbed	
+v5	donate	circle-dollar-to-slot	
+v5	dot-circle	circle-dot	
+v5	drafting-compass	compass-drafting	
+v5	dribbble-square	square-dribbble	
+v5	drivers-license	id-card	
+v5	earth	earth-americas	
+v5	earth-america	earth-americas	
+v5	edit	pen-to-square	
+v5	ellipsis-h	ellipsis	
+v5	ellipsis-v	ellipsis-vertical	
+v5	envelope-square	square-envelope	
+v5	eur	euro-sign	
+v5	euro	euro-sign	
+v5	exchange	arrow-right-arrow-left	
+v5	exchange-alt	right-left	
+v5	exclamation-circle	circle-exclamation	
+v5	exclamation-triangle	triangle-exclamation	
+v5	expand-alt	up-right-and-down-left-from-center	
+v5	expand-arrows-alt	maximize	
+v5	external-link	arrow-up-right-from-square	
+v5	external-link-alt	up-right-from-square	
+v5	external-link-square	square-arrow-up-right	
+v5	external-link-square-alt	square-up-right	
+v5	eye-dropper-empty	eye-dropper	
+v5	eyedropper	eye-dropper	
+v5	facebook-square	square-facebook	
+v5	fast-backward	backward-fast	
+v5	fast-forward	forward-fast	
+v5	feather-alt	feather-pointed	
+v5	feed	rss	
+v5	female	person-dress	
+v5	fighter-jet	jet-fighter	
+v5	file-alt	file-lines	
+v5	file-archive	file-zipper	
+v5	file-clipboard	paste	
+v5	file-download	file-arrow-down	
+v5	file-edit	file-pen	
+v5	file-medical-alt	file-waveform	
+v5	file-text	file-lines	
+v5	file-upload	file-arrow-up	
+v5	fire-alt	fire-flame-curved	
+v5	first-aid	kit-medical	
+v5	fist-raised	hand-fist	
+v5	flushed	face-flushed	
+v5	folder-blank	folder	
+v5	font-awesome-alt	square-font-awesome-stroke	
+v5	font-awesome-flag	font-awesome	
+v5	font-awesome-logo-full	font-awesome	
+v5	football-ball	football	
+v5	frown	face-frown	
+v5	frown-open	face-frown-open	
+v5	funnel-dollar	filter-circle-dollar	
+v5	futbol-ball	futbol	
+v5	gauge-med	gauge	
+v5	gauge-simple-med	gauge-simple	
+v5	gbp	sterling-sign	
+v5	git-square	square-git	
+v5	github-square	square-github	
+v5	gitlab-square	square-gitlab	
+v5	glass-cheers	champagne-glasses	
+v5	glass-martini	martini-glass-empty	
+v5	glass-martini-alt	martini-glass	
+v5	glass-whiskey	whiskey-glass	
+v5	globe-africa	earth-africa	
+v5	globe-americas	earth-americas	
+v5	globe-asia	earth-asia	
+v5	globe-europe	earth-europe	
+v5	globe-oceania	earth-oceania	
+v5	golf-ball	golf-ball-tee	
+v5	google-plus-square	square-google-plus	
+v5	grimace	face-grimace	
+v5	grin	face-grin	
+v5	grin-alt	face-grin-wide	
+v5	grin-beam	face-grin-beam	
+v5	grin-beam-sweat	face-grin-beam-sweat	
+v5	grin-hearts	face-grin-hearts	
+v5	grin-squint	face-grin-squint	
+v5	grin-squint-tears	face-grin-squint-tears	
+v5	grin-stars	face-grin-stars	
+v5	grin-tears	face-grin-tears	
+v5	grin-tongue	face-grin-tongue	
+v5	grin-tongue-squint	face-grin-tongue-squint	
+v5	grin-tongue-wink	face-grin-tongue-wink	
+v5	grin-wink	face-grin-wink	
+v5	grip-horizontal	grip	
+v5	h-square	square-h	
+v5	hacker-news-square	square-hacker-news	
+v5	hamburger	burger	
+v5	hand-holding-usd	hand-holding-dollar	
+v5	hand-holding-water	hand-holding-droplet	
+v5	hand-paper	hand	
+v5	hand-rock	hand-back-fist	
+v5	hands-american-sign-language-interpreting	hands-asl-interpreting	
+v5	hands-helping	handshake-angle	
+v5	hands-wash	hands-bubbles	
+v5	handshake-alt	handshake-simple	
+v5	handshake-alt-slash	handshake-simple-slash	
+v5	hard-hat	helmet-safety	
+v5	hard-of-hearing	ear-deaf	
+v5	hat-hard	helmet-safety	
+v5	haykal	bahai	
+v5	hdd	hard-drive	
+v5	header	heading	
+v5	headphones-alt	headphones-simple	
+v5	heart-broken	heart-crack	
+v5	heart-music-camera-bolt	icons	
+v5	heartbeat	heart-pulse	
+v5	hiking	person-hiking	
+v5	history	clock-rotate-left	
+v5	home	house	
+v5	home-alt	house	
+v5	home-lg	house-chimney	
+v5	home-lg-alt	house	
+v5	home-user	house-user	
+v5	hospital-alt	hospital	
+v5	hospital-symbol	circle-h	
+v5	hospital-wide	hospital	
+v5	hot-tub	hot-tub-person	
+v5	hourglass-1	hourglass-start	
+v5	hourglass-2	hourglass-half	
+v5	hourglass-3	hourglass-end	
+v5	hourglass-empty	hourglass	
+v5	house-damage	house-chimney-crack	
+v5	hryvnia	hryvnia-sign	
+v5	id-card-alt	id-card-clip	
+v5	ils	shekel-sign	
+v5	indian-rupee	indian-rupee-sign	
+v5	info-circle	circle-info	
+v5	innosoft	42-group	
+v5	inr	indian-rupee-sign	
+v5	instagram-square	square-instagram	
+v5	institution	building-columns	
+v5	journal-whills	book-journal-whills	
+v5	jpy	yen-sign	
+v5	js-square	square-js	
+v5	kiss	face-kiss	
+v5	kiss-beam	face-kiss-beam	
+v5	kiss-wink-heart	face-kiss-wink-heart	
+v5	krw	won-sign	
+v5	ladder-water	water-ladder	
+v5	landmark-alt	landmark-dome	
+v5	laptop-house	house-laptop	
+v5	lastfm-square	square-lastfm	
+v5	laugh	face-laugh	
+v5	laugh-beam	face-laugh-beam	
+v5	laugh-squint	face-laugh-squint	
+v5	laugh-wink	face-laugh-wink	
+v5	legal	gavel	
+v5	level-down	arrow-turn-down	
+v5	level-down-alt	turn-down	
+v5	level-up	arrow-turn-up	
+v5	level-up-alt	turn-up	
+v5	line-chart	chart-line	
+v5	list-1-2	list-ol	
+v5	list-alt	rectangle-list	
+v5	list-dots	list-ul	
+v5	list-numeric	list-ol	
+v5	list-squares	list	
+v5	location	location-crosshairs	
+v5	long-arrow-alt-down	down-long	
+v5	long-arrow-alt-left	left-long	
+v5	long-arrow-alt-right	right-long	
+v5	long-arrow-alt-up	up-long	
+v5	long-arrow-down	arrow-down-long	
+v5	long-arrow-left	arrow-left-long	
+v5	long-arrow-right	arrow-right-long	
+v5	long-arrow-up	arrow-up-long	
+v5	low-vision	eye-low-vision	
+v5	luggage-cart	cart-flatbed-suitcase	
+v5	magic	wand-magic	
+v5	magic-wand-sparkles	wand-magic-sparkles	
+v5	mail-bulk	envelopes-bulk	
+v5	mail-forward	share	
+v5	mail-reply	reply	
+v5	mail-reply-all	reply-all	
+v5	male	person	
+v5	map-marked	map-location	
+v5	map-marked-alt	map-location-dot	
+v5	map-marker	location-pin	
+v5	map-marker-alt	location-dot	
+v5	map-signs	signs-post	
+v5	mars-stroke-h	mars-stroke-right	
+v5	mars-stroke-v	mars-stroke-up	
+v5	medium-m	medium	
+v5	medkit	suitcase-medical	
+v5	meh	face-meh	
+v5	meh-blank	face-meh-blank	
+v5	meh-rolling-eyes	face-rolling-eyes	
+v5	microphone-alt	microphone-lines	
+v5	microphone-alt-slash	microphone-lines-slash	
+v5	minus-circle	circle-minus	
+v5	minus-square	square-minus	
+v5	mobile-alt	mobile-screen-button	
+v5	mobile-android	mobile	
+v5	mobile-android-alt	mobile-screen	
+v5	mobile-phone	mobile	
+v5	money-bill-alt	money-bill-1	
+v5	money-bill-wave-alt	money-bill-1-wave	
+v5	money-check-alt	money-check-dollar	
+v5	mortar-board	graduation-cap	
+v5	mouse	computer-mouse	
+v5	mouse-pointer	arrow-pointer	
+v5	multiply	xmark	
+v5	museum	building-columns	
+v5	navicon	bars	
+v5	odnoklassniki-square	square-odnoklassniki	
+v5	paint-brush	paintbrush	
+v5	parking	square-parking	
+v5	pastafarianism	spaghetti-monster-flying	
+v5	pause-circle	circle-pause	
+v5	pen-alt	pen-clip	
+v5	pen-square	square-pen	
+v5	pencil-alt	pencil	
+v5	pencil-ruler	pen-ruler	
+v5	pencil-square	square-pen	
+v5	people-arrows-left-right	people-arrows	
+v5	people-carry	people-carry-box	
+v5	percentage	percent	
+v5	phone-alt	phone-flip	
+v5	phone-square	square-phone	
+v5	phone-square-alt	square-phone-flip	
+v5	photo-video	photo-film	
+v5	pie-chart	chart-pie	
+v5	pied-piper-square	square-pied-piper	
+v5	ping-pong-paddle-ball	table-tennis-paddle-ball	
+v5	pinterest-square	square-pinterest	
+v5	play-circle	circle-play	
+v5	plus-circle	circle-plus	
+v5	plus-square	square-plus	
+v5	poll	square-poll-vertical	
+v5	poll-h	square-poll-horizontal	
+v5	poo-bolt	poo-storm	
+v5	portrait	image-portrait	
+v5	pound-sign	sterling-sign	
+v5	pray	person-praying	
+v5	praying-hands	hands-praying	
+v5	prescription-bottle-alt	prescription-bottle-medical	
+v5	procedures	bed-pulse	
+v5	project-diagram	diagram-project	
+v5	question-circle	circle-question	
+v5	quidditch	broom-ball	
+v5	quidditch-broom-ball	broom-ball	
+v5	quote-left-alt	quote-left	
+v5	quote-right-alt	quote-right	
+v5	quran	book-quran	
+v5	radiation-alt	circle-radiation	
+v5	random	shuffle	
+v5	rectangle-times	rectangle-xmark	
+v5	reddit-square	square-reddit	
+v5	redo	arrow-rotate-right	
+v5	redo-alt	rotate-right	
+v5	refresh	arrows-rotate	
+v5	remove	xmark	
+v5	remove-format	text-slash	
+v5	rendact	wpressr	
+v5	reorder	bars-staggered	
+v5	rmb	yen-sign	
+v5	rod-asclepius	staff-snake	
+v5	rod-snake	staff-snake	
+v5	rotate-back	rotate-left	
+v5	rotate-backward	rotate-left	
+v5	rotate-forward	rotate-right	
+v5	rouble	ruble-sign	
+v5	rss-square	square-rss	
+v5	rub	ruble-sign	
+v5	ruble	ruble-sign	
+v5	running	person-running	
+v5	rupee	rupee-sign	
+v5	sad-cry	face-sad-cry	
+v5	sad-tear	face-sad-tear	
+v5	save	floppy-disk	
+v5	search	magnifying-glass	
+v5	search-dollar	magnifying-glass-dollar	
+v5	search-location	magnifying-glass-location	
+v5	search-minus	magnifying-glass-minus	
+v5	search-plus	magnifying-glass-plus	
+v5	share-alt	share-nodes	
+v5	share-alt-square	square-share-nodes	
+v5	share-square	share-from-square	
+v5	shekel	shekel-sign	
+v5	sheqel	shekel-sign	
+v5	sheqel-sign	shekel-sign	
+v5	shield-alt	shield-halved	
+v5	shield-blank	shield	
+v5	shipping-fast	truck-fast	
+v5	shopping-bag	bag-shopping	
+v5	shopping-basket	basket-shopping	
+v5	shopping-cart	cart-shopping	
+v5	shuttle-van	van-shuttle	
+v5	sign	sign-hanging	
+v5	sign-in	arrow-right-to-bracket	
+v5	sign-in-alt	right-to-bracket	
+v5	sign-language	hands	
+v5	sign-out	arrow-right-from-bracket	
+v5	sign-out-alt	right-from-bracket	
+v5	signal-5	signal	
+v5	signal-perfect	signal	
+v5	signing	hands	
+v5	skating	person-skating	
+v5	skiing	person-skiing	
+v5	skiing-nordic	person-skiing-nordic	
+v5	slack-hash	slack	
+v5	sliders-h	sliders	
+v5	smile	face-smile	
+v5	smile-beam	face-smile-beam	
+v5	smile-wink	face-smile-wink	
+v5	smoking-ban	ban-smoking	
+v5	sms	comment-sms	
+v5	snapchat-ghost	snapchat	
+v5	snapchat-square	square-snapchat	
+v5	snowboarding	person-snowboarding	
+v5	soccer-ball	futbol	
+v5	sort-alpha-asc	arrow-down-a-z	
+v5	sort-alpha-desc	arrow-down-z-a	
+v5	sort-alpha-down	arrow-down-a-z	
+v5	sort-alpha-down-alt	arrow-down-z-a	
+v5	sort-alpha-up	arrow-up-a-z	
+v5	sort-alpha-up-alt	arrow-up-z-a	
+v5	sort-amount-asc	arrow-down-wide-short	
+v5	sort-amount-desc	arrow-down-short-wide	
+v5	sort-amount-down	arrow-down-wide-short	
+v5	sort-amount-down-alt	arrow-down-short-wide	
+v5	sort-amount-up	arrow-up-wide-short	
+v5	sort-amount-up-alt	arrow-up-short-wide	
+v5	sort-asc	sort-up	
+v5	sort-desc	sort-down	
+v5	sort-numeric-asc	arrow-down-1-9	
+v5	sort-numeric-desc	arrow-down-9-1	
+v5	sort-numeric-down	arrow-down-1-9	
+v5	sort-numeric-down-alt	arrow-down-9-1	
+v5	sort-numeric-up	arrow-up-1-9	
+v5	sort-numeric-up-alt	arrow-up-9-1	
+v5	space-shuttle	shuttle-space	
+v5	sprout	seedling	
+v5	square-kickstarter	kickstarter	
+v5	square-root-alt	square-root-variable	
+v5	staff-aesculapius	staff-snake	
+v5	star-half-alt	star-half-stroke	
+v5	steam-square	square-steam	
+v5	step-backward	backward-step	
+v5	step-forward	forward-step	
+v5	sticky-note	note-sticky	
+v5	stop-circle	circle-stop	
+v5	store-alt	shop	
+v5	store-alt-slash	shop-slash	
+v5	stream	bars-staggered	
+v5	subtract	minus	
+v5	subway	train-subway	
+v5	surprise	face-surprise	
+v5	swimmer	person-swimming	
+v5	swimming-pool	water-ladder	
+v5	sync	arrows-rotate	
+v5	sync-alt	rotate	
+v5	t-shirt	shirt	
+v5	table-tennis	table-tennis-paddle-ball	
+v5	tablet-alt	tablet-screen-button	
+v5	tablet-android	tablet	
+v5	tachometer	gauge-simple-high	
+v5	tachometer-alt	gauge-high	
+v5	tachometer-alt-average	gauge	
+v5	tachometer-alt-fast	gauge-high	
+v5	tachometer-average	gauge-simple	
+v5	tachometer-fast	gauge-simple-high	
+v5	tanakh	book-tanakh	
+v5	tasks	list-check	
+v5	tasks-alt	bars-progress	
+v5	telegram-plane	telegram	
+v5	teletype	tty	
+v5	television	tv	
+v5	temperature-0	temperature-empty	
+v5	temperature-1	temperature-quarter	
+v5	temperature-2	temperature-half	
+v5	temperature-3	temperature-three-quarters	
+v5	temperature-4	temperature-full	
+v5	temperature-down	temperature-arrow-down	
+v5	temperature-up	temperature-arrow-up	
+v5	tenge	tenge-sign	
+v5	th	table-cells	
+v5	th-large	table-cells-large	
+v5	th-list	table-list	
+v5	theater-masks	masks-theater	
+v5	thermometer-0	temperature-empty	
+v5	thermometer-1	temperature-quarter	
+v5	thermometer-2	temperature-half	
+v5	thermometer-3	temperature-three-quarters	
+v5	thermometer-4	temperature-full	
+v5	thermometer-empty	temperature-empty	
+v5	thermometer-full	temperature-full	
+v5	thermometer-half	temperature-half	
+v5	thermometer-quarter	temperature-quarter	
+v5	thermometer-three-quarters	temperature-three-quarters	
+v5	thumb-tack	thumbtack	
+v5	thumb-tack-slash	thumbtack-slash	
+v5	thunderstorm	cloud-bolt	
+v5	ticket-alt	ticket-simple	
+v5	times	xmark	
+v5	times-circle	circle-xmark	
+v5	times-rectangle	rectangle-xmark	
+v5	times-square	square-xmark	
+v5	tint	droplet	
+v5	tint-slash	droplet-slash	
+v5	tired	face-tired	
+v5	tools	screwdriver-wrench	
+v5	torah	scroll-torah	
+v5	tram	cable-car	
+v5	transgender-alt	transgender	
+v5	trash-alt	trash-can	
+v5	trash-restore	trash-arrow-up	
+v5	trash-restore-alt	trash-can-arrow-up	
+v5	triangle-circle-square	shapes	
+v5	truck-loading	truck-ramp-box	
+v5	try	turkish-lira-sign	
+v5	tshirt	shirt	
+v5	tumblr-square	square-tumblr	
+v5	turkish-lira	turkish-lira-sign	
+v5	tv-alt	tv	
+v5	twitter-square	square-twitter	
+v5	undo	arrow-rotate-left	
+v5	undo-alt	rotate-left	
+v5	university	building-columns	
+v5	unlink	link-slash	
+v5	unlock-alt	unlock-keyhole	
+v5	unsorted	sort	
+v5	usd	dollar-sign	
+v5	user-alt	user-large	
+v5	user-alt-slash	user-large-slash	
+v5	user-circle	circle-user	
+v5	user-cog	user-gear	
+v5	user-edit	user-pen	
+v5	user-friends	user-group	
+v5	user-md	user-doctor	
+v5	user-times	user-xmark	
+v5	users-cog	users-gear	
+v5	utensil-spoon	spoon	
+v5	vcard	address-card	
+v5	viadeo-square	square-viadeo	
+v5	video-camera	video	
+v5	vimeo-square	square-vimeo	
+v5	volleyball-ball	volleyball	
+v5	volume-control-phone	phone-volume	
+v5	volume-down	volume-low	
+v5	volume-mute	volume-xmark	
+v5	volume-times	volume-xmark	
+v5	volume-up	volume-high	
+v5	vote-yea	check-to-slot	
+v5	walking	person-walking	
+v5	warning	triangle-exclamation	
+v5	weight	weight-scale	
+v5	whatsapp-square	square-whatsapp	
+v5	wheat-alt	wheat-awn	
+v5	wheelchair-alt	wheelchair-move	
+v5	wifi-3	wifi	
+v5	wifi-strong	wifi	
+v5	window-close	rectangle-xmark	
+v5	wine-glass-alt	wine-glass-empty	
+v5	won	won-sign	
+v5	wsh	wirsindhandwerk	
+v5	xing-square	square-xing	
+v5	xmark-circle	circle-xmark	
+v5	xmark-square	square-xmark	
+v5	yen	yen-sign	
+v5	youtube-square	square-youtube	
+v5	zap	bolt	
