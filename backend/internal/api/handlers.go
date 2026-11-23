@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -14,6 +15,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -1636,12 +1638,24 @@ func decodeEnvelopeConfig(data []byte) (configdoc.Obj, error) {
 		if yerr := yaml.Unmarshal(data, &generic); yerr != nil {
 			return nil, fmt.Errorf("could not parse the export file: %w", yerr)
 		}
-		b, jerr := json.Marshal(generic)
-		if jerr != nil {
+		// Task 144 review I8: the decoded YAML is used as it is (numbers made float64, as JSON
+		// reads them), never written out as JSON and read back: that copied the whole file twice,
+		// and json.Marshal wrote each '<', '>' and '&' as 6 bytes, so a 38 MB file of them cost
+		// about 1 GB. Anything the direct way can't be sure reads exactly as JSON would (another
+		// spelling of "config", a value JSON has no form for) takes the round trip, without HTML
+		// escaping, so it is read (or refused) exactly as before.
+		if cfg, ok, err := yamlEnvelopeConfig(generic); ok {
+			return cfg, err
+		}
+		var b bytes.Buffer
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+		if jerr := enc.Encode(generic); jerr != nil {
 			return nil, fmt.Errorf("could not read the export file: %w", jerr)
 		}
+		generic = nil
 		env.Config = nil
-		if jerr := json.Unmarshal(b, &env); jerr != nil {
+		if jerr := json.Unmarshal(b.Bytes(), &env); jerr != nil {
 			return nil, fmt.Errorf("could not read the export file: %w", jerr)
 		}
 	}
@@ -1649,6 +1663,102 @@ func decodeEnvelopeConfig(data []byte) (configdoc.Obj, error) {
 		return nil, fmt.Errorf("the export file has no \"config\" object")
 	}
 	return env.Config, nil
+}
+
+// yamlEnvelopeConfig is a decoded YAML export's "config" object, made what a JSON round trip makes
+// of it in place (ints become float64), with ok false when that can't be done exactly: the top
+// level isn't a map, "config" is missing, spelled another way (JSON's key match ignores case) or
+// not an object, or a value has no exact JSON form (NaN, an infinity, a map with keys that aren't
+// strings, text that isn't UTF-8). decodeEnvelopeConfig then takes the round trip.
+func yamlEnvelopeConfig(generic any) (configdoc.Obj, bool, error) {
+	top, isMap := generic.(map[string]any)
+	if !isMap {
+		return nil, false, nil
+	}
+	for k := range top {
+		if k != "config" && strings.EqualFold(k, "config") {
+			return nil, false, nil
+		}
+	}
+	v, present := top["config"]
+	if !present {
+		return nil, false, nil
+	}
+	// The whole file, not only "config": the round trip refuses a file with any value JSON can't
+	// write, so this does too (by leaving it to the round trip).
+	if !asJSONValues(top) {
+		return nil, false, nil
+	}
+	if v == nil {
+		return nil, true, fmt.Errorf("the export file has no \"config\" object")
+	}
+	cfg, isObj := top["config"].(map[string]any)
+	if !isObj {
+		return nil, false, nil
+	}
+	return cfg, true, nil
+}
+
+// asJSONValues turns, in place, the ints yaml.v3 decodes into the float64 JSON reads; false when a
+// value has no exact JSON form (the map may then be partly converted: the caller re-reads it).
+func asJSONValues(v any) bool {
+	switch x := v.(type) {
+	case map[string]any:
+		for k, c := range x {
+			if !utf8.ValidString(k) {
+				return false
+			}
+			n, ok := jsonNumber(c)
+			if !ok {
+				return false
+			}
+			if n != nil {
+				x[k] = *n
+			} else if !asJSONValues(c) {
+				return false
+			}
+		}
+	case []any:
+		for i, c := range x {
+			n, ok := jsonNumber(c)
+			if !ok {
+				return false
+			}
+			if n != nil {
+				x[i] = *n
+			} else if !asJSONValues(c) {
+				return false
+			}
+		}
+	case nil, bool:
+	case string:
+		return utf8.ValidString(x)
+	default:
+		return false
+	}
+	return true
+}
+
+// jsonNumber is a YAML number as the float64 JSON reads it (nil, true for a value that isn't a
+// number), or false for one JSON can't write (NaN, an infinity).
+func jsonNumber(v any) (*float64, bool) {
+	var f float64
+	switch x := v.(type) {
+	case int:
+		f = float64(x)
+	case int64:
+		f = float64(x)
+	case uint64:
+		f = float64(x)
+	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			return nil, false
+		}
+		f = x
+	default:
+		return nil, true
+	}
+	return &f, true
 }
 
 // collectIDs returns every node id (dashboards, tabs, folders, tiles) in doc.

@@ -1,10 +1,15 @@
 package api
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"mime/multipart"
 	"os"
+	"reflect"
+	"runtime"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"testing"
@@ -659,5 +664,180 @@ func TestImport_YAMLExportAliasExpansionRefused(t *testing.T) {
 	}
 	if after := storedDoc(t, db); len(dashList(after)) != len(dashList(before)) {
 		t.Errorf("dashboards %d -> %d", len(dashList(before)), len(dashList(after)))
+	}
+}
+
+// peakRSS is this process's peak resident memory in bytes (Linux VmHWM), or 0 when unknown.
+func peakRSS() int64 {
+	b, err := os.ReadFile("/proc/self/status")
+	if err != nil {
+		return 0
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(l); len(f) >= 2 && f[0] == "VmHWM:" {
+			var kb int64
+			fmt.Sscan(f[1], &kb)
+			return kb << 10
+		}
+	}
+	return 0
+}
+
+// peakGrowth runs f and returns how much this process's peak memory grew while it ran, the peak
+// reset first (/proc/self/clear_refs) as the converters' growthCheck does; it fails the test when the
+// peak can't be reset or read, never passing a check that can't measure.
+func peakGrowth(t *testing.T, f func()) int64 {
+	t.Helper()
+	runtime.GC()
+	debug.FreeOSMemory()
+	if err := os.WriteFile("/proc/self/clear_refs", []byte("5"), 0); err != nil {
+		t.Fatalf("can't reset the peak memory to measure it: %v", err)
+	}
+	before := peakRSS()
+	if before <= 0 {
+		t.Fatal("can't read the peak memory to measure it")
+	}
+	f()
+	after := peakRSS()
+	if after <= 0 {
+		t.Fatal("can't read the peak memory after the run")
+	}
+	return after - before
+}
+
+// Review I8: HOPS's own YAML export was written out as JSON with HTML escaping and read back, so a
+// 38 MB file of '<' cost about 1 GB before it was refused. It is now used as decoded: memory is
+// about what the same file as JSON takes (which reads it once, with no conversion), whatever its
+// characters.
+func TestImport_V3ExportOfAngleBracketsBounded(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	// The reviewer's shape, config: {junk: [n × 4,000 '<']}, at a quarter of its 38 MB (9 MB) so the
+	// race detector runs it in seconds. Counting only the server's work, the escaping round trip grew
+	// by 299 MB; used as decoded, 47 MB (73 MB under -race), and the JSON file 29 MB (31 MB). The
+	// limit leaves room for what the rest of the package's tests leave on the heap.
+	const limit = 200 << 20
+	t.Run("yaml", func(t *testing.T) {
+		line := "    - '" + strings.Repeat("<", 4000) + "'\n"
+		var y strings.Builder
+		y.WriteString("format: hops-export\nschemaVersion: 3\nlayoutVersion: 3\nexportType: dashboards\nconfig:\n  junk:\n")
+		for i := 0; i < 2500; i++ {
+			y.WriteString(line)
+		}
+		file := []byte(y.String())
+		y.Reset()
+		code, resp, grew := importMeasured(t, c, file)
+		if code != 400 {
+			t.Errorf("a YAML export with no dashboards: %d %v", code, resp)
+		}
+		if grew > limit {
+			t.Errorf("peak memory grew by %d MB for a %d MB file (limit %d MB)", grew>>20, len(file)>>20, limit>>20)
+		}
+	})
+	t.Run("json", func(t *testing.T) {
+		junk := make([]string, 2500)
+		for i := range junk {
+			junk[i] = strings.Repeat("<", 4000)
+		}
+		var fb bytes.Buffer
+		enc := json.NewEncoder(&fb)
+		enc.SetEscapeHTML(false) // raw '<', one byte each, as a hostile file would have
+		if err := enc.Encode(map[string]any{"format": "hops-export", "schemaVersion": 3, "layoutVersion": 3,
+			"exportType": "dashboards", "config": map[string]any{"junk": junk}}); err != nil {
+			t.Fatal(err)
+		}
+		junk = nil
+		file := fb.Bytes()
+		code, resp, grew := importMeasured(t, c, file)
+		if code != 400 {
+			t.Errorf("a JSON export with no dashboards: %d %v", code, resp)
+		}
+		if grew > limit {
+			t.Errorf("peak memory grew by %d MB for a %d MB file (limit %d MB)", grew>>20, len(file)>>20, limit>>20)
+		}
+	})
+}
+
+// importMeasured imports file and returns how much the peak memory grew while HOPS handled it: the
+// request is built first, outside the measurement, so only the server's work is counted.
+func importMeasured(t *testing.T, c *apiClient, file []byte) (int, map[string]interface{}, int64) {
+	t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fw, _ := mw.CreateFormFile("file", "import.dat")
+	fw.Write(file)
+	mw.Close()
+	var code int
+	var body []byte
+	grew := peakGrowth(t, func() { code, body = c.raw("POST", "/api/config/import", buf.Bytes(), mw.FormDataContentType()) })
+	var out map[string]interface{}
+	_ = json.Unmarshal(body, &out)
+	return code, out, grew
+}
+
+// decodeEnvelopeConfig reads a YAML export exactly as the JSON round trip it replaced did: the same
+// config for a real export (numbers as float64), and the same refusals.
+func TestDecodeEnvelopeConfigYAMLAsRoundTrip(t *testing.T) {
+	roundTrip := func(data []byte) (configdoc.Obj, error) {
+		var generic any
+		if err := yaml.Unmarshal(data, &generic); err != nil {
+			return nil, err
+		}
+		b, err := json.Marshal(generic)
+		if err != nil {
+			return nil, err
+		}
+		var env struct {
+			Config configdoc.Obj `json:"config"`
+		}
+		if err := json.Unmarshal(b, &env); err != nil {
+			return nil, err
+		}
+		if env.Config == nil {
+			return nil, fmt.Errorf("no config")
+		}
+		return env.Config, nil
+	}
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	var env map[string]any
+	if err := json.Unmarshal(c.export("?scope=dashboards"), &env); err != nil {
+		t.Fatal(err)
+	}
+	cfg := env["config"].(map[string]any)
+	cfg["extra"] = map[string]any{"text": "a <b> & c \u2028 é 😀", "n": []any{0, -3, 1 << 53, 1<<63 - 1, 2.5, -0.0, 1e300}, "t": "2026-11-23T10:00:00Z", "b": true, "z": nil}
+	good, err := yaml.Marshal(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"real export":        string(good),
+		"uint64":             "config:\n  n: 18446744073709551615\n",
+		"timestamp":          "config:\n  t: 2026-11-23\n",
+		"null config":        "config: null\n",
+		"no config":          "format: hops-export\n",
+		"config not a map":   "config: [1, 2]\n",
+		"Config spelled":     "Config:\n  a: 1\n",
+		"both spellings":     "config:\n  a: 1\nCONFIG:\n  a: 2\n",
+		"NaN outside":        "schemaVersion: .nan\nconfig:\n  a: 1\n",
+		"infinity inside":    "config:\n  a: .inf\n",
+		"non-string keys":    "config:\n  a:\n    1: x\n",
+		"binary not UTF-8":   "config:\n  a: !!binary /w==\n",
+		"top level a list":   "- config: {}\n",
+		"empty":              "",
+		"top level a scalar": "hello\n",
+	}
+	for name, f := range files {
+		want, wantErr := roundTrip([]byte(f))
+		got, gotErr := decodeEnvelopeConfig([]byte(f))
+		if (wantErr == nil) != (gotErr == nil) {
+			t.Errorf("%s: error %v, the round trip's %v", name, gotErr, wantErr)
+			continue
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: config\n%#v\nthe round trip's\n%#v", name, got, want)
+		}
 	}
 }
