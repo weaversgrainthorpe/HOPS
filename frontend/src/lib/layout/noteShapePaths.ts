@@ -107,7 +107,7 @@ const E = 0.5;
 /**
  * THE paper corner (Task 137, owner 2026-11-23: "tiles, folders all have rounded corners"): every paper note (Sticky,
  * Pinned, Taped with its tape anywhere, Index card) draws its paper with the Rounded look's corner, the same as a
- * Rounded folder or note. Twin of app.css --rounded-radius (0.5rem at the 16 px base), pinned by notePaperCorner.test.ts.
+ * Rounded folder or note. Twin of app.css --rounded-radius (a fixed 8px, at every text size), pinned by notePaperCorner.test.ts.
  * Speech and Thought bubbles are not paper and keep their own. The outer edge of the 1 px edge line has this radius
  * (as a CSS border-radius does), so the line itself, E in, is drawn at PAPER_LINE_R.
  */

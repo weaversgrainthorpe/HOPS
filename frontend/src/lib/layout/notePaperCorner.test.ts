@@ -27,13 +27,10 @@ function points(d: string): [number, number][] {
 }
 
 describe('the paper corner (Task 137)', () => {
-  it('NOTE_PAPER_RADIUS_PX is app.css --rounded-radius in px (at the 16 px base)', () => {
-    const app = src('app.css');
-    const token = app.match(/--rounded-radius:\s*var\((--radius-[a-z0-9]+)\);/);
-    expect(token, '--rounded-radius').not.toBeNull();
-    const rem = app.match(new RegExp(`${token![1]}:\\s*([\\d.]+)rem;`));
-    expect(rem, token![1]).not.toBeNull();
-    expect(Number(rem![1]) * 16).toBe(NOTE_PAPER_RADIUS_PX);
+  it('NOTE_PAPER_RADIUS_PX is app.css --rounded-radius: one fixed px corner (never rem), the same at every text size', () => {
+    const m = src('app.css').match(/--rounded-radius:\s*([^;]+);/);
+    expect(m, '--rounded-radius').not.toBeNull();
+    expect(m![1].trim()).toBe(`${NOTE_PAPER_RADIUS_PX}px`);
   });
 
   it('the paper shapes are paper; the bubbles and Rounded are not', () => {
