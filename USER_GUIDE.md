@@ -2786,9 +2786,14 @@ and it is the same app as on the machine's address; otherwise the row keeps
 its address. Each machine only ever gets its own name, so two machines
 running the same app keep their own links. Under each such row's address a
 short line says what happened (for example *proxmox.example.com: same app,
-using it*, or *no answer, using the address*), and a note above the list
-counts them. A machine whose app HOPS doesn't recognise isn't tried, because
-HOPS can't tell whether it is the same app; its row says so. When the row uses
+using it*, *no answer (your DNS server says the name doesn't exist), using the
+address*, or *sends visitors to auth.example.com, which HOPS doesn't follow*,
+which is usual when the proxy asks you to sign in first), and a note above
+the list counts them; when no machine had a name, the note says so. A
+machine whose app HOPS doesn't recognise, or a device that only announced
+itself, isn't tried, because HOPS can't tell whether it is the same app; its
+row says so. If two machines turn out to have the same name, neither gets
+the link, and only one row per machine does. When the row uses
 the name, **Use the address instead** switches
 it back (and **Use *name* instead** switches it again).
 

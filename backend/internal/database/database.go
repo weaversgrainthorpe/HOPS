@@ -230,6 +230,7 @@ func runMigrations(db *sql.DB) error {
 			error_message   TEXT NOT NULL DEFAULT '',
 			label           TEXT NOT NULL DEFAULT '',
 			internal_domain TEXT NOT NULL DEFAULT '',
+			domain_links    TEXT NOT NULL DEFAULT '',
 			FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 		)`,
 
@@ -512,6 +513,11 @@ func runMigrations(db *sql.DB) error {
 	}
 	if err := addColumnIfMissing(db, "scans", "internal_domain", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return fmt.Errorf("failed to add scans.internal_domain column: %w", err)
+	}
+	// scans.domain_links (Task 138): the domain a network scan tried links
+	// on ('' when Your domain was off), so its page can say "nothing to try".
+	if err := addColumnIfMissing(db, "scans", "domain_links", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return fmt.Errorf("failed to add scans.domain_links column: %w", err)
 	}
 	// scan_results.domain_check (Task 138): what a scan's check of the row's
 	// link on Your domain found (JSON), '' when there was none.

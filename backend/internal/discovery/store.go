@@ -62,12 +62,12 @@ func (s *Store) GetScan(id string) (*Scan, error) {
 	err := s.db.QueryRow(`
 		SELECT id, created_at, created_by, cidr, intensity, state,
 		       progress_total, progress_done, started_at, finished_at,
-		       error_message, label, internal_domain
+		       error_message, label, internal_domain, domain_links
 		FROM scans WHERE id = ?
 	`, id).Scan(
 		&sc.ID, &sc.CreatedAt, &createdBy, &sc.CIDR, &sc.Intensity, &sc.State,
 		&sc.ProgressTotal, &sc.ProgressDone, &startedAt, &finishedAt,
-		&sc.ErrorMessage, &sc.Label, &sc.InternalDomain,
+		&sc.ErrorMessage, &sc.Label, &sc.InternalDomain, &sc.DomainLinks,
 	)
 	if err != nil {
 		return nil, err
@@ -90,7 +90,7 @@ func (s *Store) ListScans() ([]*Scan, error) {
 	rows, err := s.db.Query(`
 		SELECT id, created_at, created_by, cidr, intensity, state,
 		       progress_total, progress_done, started_at, finished_at,
-		       error_message, label, internal_domain
+		       error_message, label, internal_domain, domain_links
 		FROM scans ORDER BY created_at DESC
 	`)
 	if err != nil {
@@ -106,7 +106,7 @@ func (s *Store) ListScans() ([]*Scan, error) {
 		if err := rows.Scan(
 			&sc.ID, &sc.CreatedAt, &createdBy, &sc.CIDR, &sc.Intensity, &sc.State,
 			&sc.ProgressTotal, &sc.ProgressDone, &startedAt, &finishedAt,
-			&sc.ErrorMessage, &sc.Label, &sc.InternalDomain,
+			&sc.ErrorMessage, &sc.Label, &sc.InternalDomain, &sc.DomainLinks,
 		); err != nil {
 			return nil, err
 		}
@@ -283,6 +283,29 @@ func scanResult(sc rowScanner) (*Result, error) {
 		r.DomainCheck = dc
 	}
 	return r, nil
+}
+
+// SetScanDomainLinks records the domain a scan tries links on (Task 138).
+func (s *Store) SetScanDomainLinks(id, domain string) error {
+	_, err := s.db.Exec(`UPDATE scans SET domain_links = ? WHERE id = ?`, domain, id)
+	return err
+}
+
+// ReviseResultDomain changes a saved row's link and its domain check (a name
+// found shared after the row was saved). A row already added as a tile is
+// left as it is; changed reports whether the row was revised.
+func (s *Store) ReviseResultDomain(scanID, resultID, link string, dc *DomainCheck) (changed bool, err error) {
+	b, err := json.Marshal(dc)
+	if err != nil {
+		return false, err
+	}
+	res, err := s.db.Exec(`UPDATE scan_results SET suggested_url = ?, domain_check = ? WHERE id = ? AND scan_id = ? AND curate_state != ?`,
+		link, string(b), resultID, scanID, CuratePromoted)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
 }
 
 // ListResults returns every result for a scan, ordered by host then

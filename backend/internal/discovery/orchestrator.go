@@ -547,17 +547,22 @@ func (o *Orchestrator) runScan(scanID string) {
 
 	// Your domain (Task 138): each named machine's link on it is tried, and
 	// used only when the same app answers there. Read once per scan.
-	if domain := o.settings.Get(settings.KeyDiscoveryDomain); domain != "" && scan.Intensity != IntensityPassive {
+	// A Listen only scan has it too: its named rows say they weren't tried.
+	// The scan records the domain, so its page can say when nothing could
+	// be tried (never the same as Your domain being off).
+	var domainLinks *domainChecker
+	if domain := o.settings.Get(settings.KeyDiscoveryDomain); domain != "" {
 		if err := settings.CheckDomain(domain); err != nil {
 			slog.Error("discovery: the saved domain isn't a domain", "component", "discovery", "scan_id", scanID, "error", err)
 			o.addWarning(scanID, "HOPS didn't try links on your domain: the saved domain isn't one HOPS can use. Type it again in Your domain, in Settings › Global settings › Discovery. Details are in Settings › Logs.")
 		} else {
-			dc := newDomainChecker(domain, dets, hints.hostnames())
-			o.setDomainChecker(scanID, dc)
-			defer func() {
-				dc.logSummary(scanID)
-				o.setDomainChecker(scanID, nil)
-			}()
+			if err := o.store.SetScanDomainLinks(scanID, domain); err != nil {
+				slog.Error("discovery: couldn't record the scan's domain", "component", "discovery", "scan_id", scanID, "error", err)
+				o.addWarning(scanID, "HOPS couldn't record that this scan tries links on your domain, so this page may not say when none could be tried. Details are in Settings › Logs.")
+			}
+			domainLinks = newDomainChecker(domain, dets, hints.hostnames())
+			o.setDomainChecker(scanID, domainLinks)
+			defer o.setDomainChecker(scanID, nil)
 		}
 	}
 
@@ -652,6 +657,16 @@ func (o *Orchestrator) runScan(scanID string) {
 	}
 
 	o.setPhase(scanID, "Finishing…")
+
+	// Before the scan is marked finished (its page then reads every row
+	// again): rows whose name turned out shared go back to their address.
+	if domainLinks != nil {
+		if n := domainLinks.revise(o.store, scanID); n > 0 {
+			o.addWarning(scanID, plural(n, "row still uses its link by name", "rows still use their link by name")+
+				", although another machine has the same name: HOPS couldn't change them back to the address. Change them in the Tile address box. Details are in Settings › Logs.")
+		}
+		domainLinks.logSummary(scanID)
+	}
 
 	o.finishScan(scanID, ctx, maxMinutes)
 }
@@ -1451,6 +1466,9 @@ func (o *Orchestrator) emitPassiveResults(scanID, host string, hints *PassiveHin
 			},
 			CurateState: CuratePending,
 		}
+		if dc := o.domainCheckerFor(scanID); dc != nil {
+			dc.notTried(hostname, r) // no detector named it: said, never silent
+		}
 		o.saveResult(scanID, r)
 	}
 
@@ -1476,6 +1494,9 @@ func (o *Orchestrator) emitPassiveResults(scanID, host string, hints *PassiveHin
 				"sysLocation": snmp.SysLocation,
 			},
 			CurateState: CuratePending,
+		}
+		if dc := o.domainCheckerFor(scanID); dc != nil {
+			dc.notTried(hostname, r) // no detector named it: said, never silent
 		}
 		o.saveResult(scanID, r)
 	}
@@ -1508,6 +1529,9 @@ func (o *Orchestrator) emitPassiveResults(scanID, host string, hints *PassiveHin
 				"server":       dev.Server,
 			},
 			CurateState: CuratePending,
+		}
+		if dc := o.domainCheckerFor(scanID); dc != nil {
+			dc.notTried(hostname, r) // no detector named it: said, never silent
 		}
 		o.saveResult(scanID, r)
 	}

@@ -1849,6 +1849,8 @@ export interface DiscoveryScan {
   label?: string;
   /** Only on scans from before Task 110: the home domain it guessed names under. New scans have none. */
   internalDomain?: string;
+  /** The domain this scan tried each named machine's link on (Your domain, Task 138); absent when it was off. */
+  domainLinks?: string;
 }
 
 /**

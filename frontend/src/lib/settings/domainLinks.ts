@@ -34,18 +34,29 @@ export interface DomainCheck {
   app?: string;
   /** Why the name gave no answer. */
   why?: string;
+  /** Where the name sends visitors (a redirect HOPS doesn't follow). */
+  target?: string;
+  /** The port of the same machine whose row uses the link. */
+  port?: number;
 }
 
-/** The short line shown under a row's link: what the scan found at the name's link, and which link the row uses. */
-export function domainLine(dc: DomainCheck): string {
+/**
+ * The short line shown under a row's link: what the scan found at the name's link, and which link the row uses.
+ * `current` is the row's link now, so a row switched back to its address says so.
+ */
+export function domainLine(dc: DomainCheck, current?: string): string {
   const n = dc.name;
   switch (dc.outcome) {
     case 'same':
-      return `${n}: same app, using it`;
+      return current !== undefined && current === dc.addressUrl
+        ? `${n}: same app; using the address (your choice)`
+        : `${n}: same app, using it`;
     case 'no-answer':
-      return `${n}: no answer, using the address`;
+      return dc.why ? `${n}: no answer (${dc.why}), using the address` : `${n}: no answer, using the address`;
     case 'different':
       return `${n}: a different app (${dc.app || 'not recognised'}), using the address`;
+    case 'redirect':
+      return `${n}: sends visitors to ${dc.target || 'another page'}, which HOPS doesn't follow, using the address`;
     case 'outside':
       return `${n}: not on your home network, using the address`;
     case 'out-of-time':
@@ -54,6 +65,8 @@ export function domainLine(dc: DomainCheck): string {
       return `${n}: not checked (the scan was stopped), using the address`;
     case 'shared':
       return `${n}: another machine has the same name, so HOPS can't tell which it is; using the address`;
+    case 'used-by-port':
+      return `${n}: already the link of port ${dc.port ?? '?'} on this machine, using the address`;
     case 'not-tried':
       return `not tried: HOPS can't tell which app this is, so it can't check ${n}`;
     case 'unreadable':
@@ -75,19 +88,21 @@ const PARTS: readonly [string, string, string][] = [
   ['same', 'is the same app and uses the link by name', 'are the same app and use the link by name'],
   ['no-answer', 'had no answer', 'had no answer'],
   ['different', 'had a different app', 'had a different app'],
+  ['redirect', "sends visitors elsewhere, which HOPS doesn't follow", "send visitors elsewhere, which HOPS doesn't follow"],
   ['outside', "isn't on your home network", "aren't on your home network"],
   ['out-of-time', "wasn't checked because time ran out", "weren't checked because time ran out"],
   ['stopped', "wasn't checked because the scan was stopped", "weren't checked because the scan was stopped"],
   ['shared', 'shares its name with another machine', 'share their name with another machine'],
+  ['used-by-port', 'keeps its address because another port of its machine uses the link', 'keep their address because another port of their machine uses the link'],
   ['not-tried', "wasn't tried: HOPS can't tell which app it is", "weren't tried: HOPS can't tell which apps they are"],
   ['unreadable', "couldn't be read back", "couldn't be read back"]
 ];
 
 /**
- * The scan's counts ("" when no row has a machine name to try), e.g. "Your domain: 3 rows have a machine name. 2 are
+ * The scan's counts ("" when the scan didn't try links on a domain), e.g. "Your domain: 3 rows have a machine name. 2 are
  * the same app and use the link by name, 1 had no answer. Each row says what happened under its link."
  */
-export function domainSummary(rows: readonly { domainCheck?: DomainCheck }[]): string {
+export function domainSummary(rows: readonly { domainCheck?: DomainCheck }[], scanDomain?: string): string {
   const counts = new Map<string, number>();
   let total = 0;
   for (const r of rows) {
@@ -95,7 +110,8 @@ export function domainSummary(rows: readonly { domainCheck?: DomainCheck }[]): s
     total++;
     counts.set(r.domainCheck.outcome, (counts.get(r.domainCheck.outcome) ?? 0) + 1);
   }
-  if (total === 0) return '';
+  // The scan tried links on a domain, and no row had a name: said, never the same as Your domain being off.
+  if (total === 0) return scanDomain ? 'Your domain: no row had a machine name, so no link by name was tried.' : '';
   const parts: string[] = [];
   for (const [k, one, many] of PARTS) {
     const c = counts.get(k) ?? 0;

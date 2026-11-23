@@ -774,7 +774,7 @@ describe('discovery results: links on your domain', () => {
     const notes = await screen.findAllByTestId('domain-note');
     expect(notes.map((n) => n.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       'proxmox.example.com: same app, using it Use the address instead',
-      'postgres.example.com: no answer, using the address',
+      'postgres.example.com: no answer (no such name), using the address',
       "not tried: HOPS can't tell which app this is, so it can't check photos.example.com",
     ]);
     expect(screen.getByTestId('domain-summary').textContent).toMatch(
@@ -789,8 +789,14 @@ describe('discovery results: links on your domain', () => {
     await waitFor(() => expect(m.updateScanResult).toHaveBeenCalled());
     expect(m.updateScanResult.mock.calls[0][2].overrides).toMatchObject({ url: 'https://192.0.2.3:8006/' });
     expect(screen.getByLabelText(/^Tile address for /)).toHaveValue('https://192.0.2.3:8006/');
-    // And back to the name.
+    // And back to the name; the line says the address is the user's choice.
     expect(await screen.findByRole('button', { name: /^Use proxmox\.example\.com instead, for / })).toBeTruthy();
+    expect(screen.getByTestId('domain-note').textContent).toContain('same app; using the address (your choice)');
+  });
+  it('a scan that tried links on a domain with no named row says so', async () => {
+    m.getScan.mockResolvedValue({ scan: { ...scan, intensity: 'passive', domainLinks: 'example.com' }, results: [result('d3', 'http://192.0.2.5/')], recentHosts: [], phase: '', warnings: [] });
+    render(Page);
+    expect((await screen.findByTestId('domain-summary')).textContent).toContain('Your domain: no row had a machine name, so no link by name was tried.');
   });
   it('says nothing when no link was tried', async () => {
     m.getScan.mockResolvedValue({ scan, results: [result('d3', 'http://192.0.2.5/')], recentHosts: [], phase: '', warnings: [] });

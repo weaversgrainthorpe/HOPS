@@ -84,6 +84,9 @@ type Scan struct {
 	ErrorMessage   string `json:"errorMessage,omitempty"`
 	Label          string `json:"label,omitempty"`
 	InternalDomain string `json:"internalDomain,omitempty"`
+	// DomainLinks is the domain this network scan tried each named machine's
+	// link on (Your domain, Task 138); "" when it was off.
+	DomainLinks string `json:"domainLinks,omitempty"`
 }
 
 // Result is one detector match against one host:port. Multiple detectors

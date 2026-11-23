@@ -55,7 +55,7 @@
   let scan = $state<DiscoveryScan | null>(null);
   let results = $state<DiscoveryResult[]>([]);
   // Your domain (Task 138): what the scan found when it tried each named machine's link, counted.
-  let domainNote = $derived(domainSummary(results));
+  let domainNote = $derived(domainSummary(results, scan?.domainLinks));
   let recentHosts = $state<string[]>([]);
   let phase = $state('');
   let progressOf = $state('');
@@ -1268,7 +1268,7 @@
                        link one click away (the address stays reachable). -->
                   {@const sw = isPromoted ? null : domainSwitch(r.domainCheck, addr)}
                   <div class="muted small domain-note" data-testid="domain-note">
-                    {domainLine(r.domainCheck)}
+                    {domainLine(r.domainCheck, addr)}
                     {#if sw}
                       <Button variant="secondary" size="small" ariaLabel={`${sw.label}, for ${rowName}`} onclick={() => useLink(r, sw.url)}>{sw.label}</Button>
                     {/if}

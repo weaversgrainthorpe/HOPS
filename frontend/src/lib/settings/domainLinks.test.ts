@@ -13,6 +13,17 @@ describe('Your domain words (Task 138)', () => {
   it('says each outcome in one short line, the address link kept unless it is the same app', () => {
     expect(domainLine(dc('same'))).toBe('proxmox.example.com: same app, using it');
     expect(domainLine(dc('no-answer'))).toBe('proxmox.example.com: no answer, using the address');
+    // The reason is said in the line, so a DNS failure never reads like a missing name.
+    expect(domainLine(dc('no-answer', { why: "your DNS server says the name doesn't exist" }))).toBe(
+      "proxmox.example.com: no answer (your DNS server says the name doesn't exist), using the address"
+    );
+    expect(domainLine(dc('redirect', { target: 'auth.example.com' }))).toBe(
+      "proxmox.example.com: sends visitors to auth.example.com, which HOPS doesn't follow, using the address"
+    );
+    expect(domainLine(dc('used-by-port', { port: 8006 }))).toBe('proxmox.example.com: already the link of port 8006 on this machine, using the address');
+    // Switched back to the address by the user: the line follows.
+    expect(domainLine(dc('same'), 'https://192.0.2.3:8006/')).toBe('proxmox.example.com: same app; using the address (your choice)');
+    expect(domainLine(dc('same'), 'https://proxmox.example.com/')).toBe('proxmox.example.com: same app, using it');
     expect(domainLine(dc('different', { app: 'Grafana' }))).toBe('proxmox.example.com: a different app (Grafana), using the address');
     expect(domainLine(dc('outside'))).toBe('proxmox.example.com: not on your home network, using the address');
     expect(domainLine(dc('out-of-time'))).toBe('proxmox.example.com: not checked (time ran out), using the address');
@@ -32,6 +43,9 @@ describe('Your domain words (Task 138)', () => {
 
   it('counts the outcomes for the summary, and says nothing when no link was tried', () => {
     expect(domainSummary([{}, {}])).toBe('');
+    // The scan tried links on a domain and no row had a name (a Listen only scan too): said.
+    expect(domainSummary([{}, {}], 'example.com')).toBe('Your domain: no row had a machine name, so no link by name was tried.');
+    expect(domainSummary([], 'example.com')).toBe('Your domain: no row had a machine name, so no link by name was tried.');
     expect(domainSummary([{ domainCheck: dc('same') }, { domainCheck: dc('same') }, { domainCheck: dc('no-answer') }, { domainCheck: dc('different') }, {}])).toBe(
       'Your domain: 4 rows have a machine name. 2 are the same app and use the link by name, 1 had no answer, 1 had a different app. Each row says what happened under its link.'
     );

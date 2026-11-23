@@ -26,8 +26,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -36,14 +38,19 @@ import (
 // read by the results page, so the values are part of the contract.
 const (
 	DomainSame      = "same"        // the same app answered there: the row uses it
-	DomainNoAnswer  = "no-answer"   // the name didn't lead anywhere, or nothing answered
+	DomainNoAnswer  = "no-answer"   // the name didn't lead anywhere, or nothing answered (Why says which)
 	DomainDifferent = "different"   // something else answered (App says what)
+	DomainRedirect  = "redirect"    // it sends visitors elsewhere (Target), which HOPS doesn't follow
 	DomainOutside   = "outside"     // the name leads outside the home network
 	DomainOutOfTime = "out-of-time" // the scan's time ran out before it was checked
 	DomainStopped   = "stopped"     // the scan was stopped before it was checked
 	DomainShared    = "shared"      // another address has the same name: never used for either
+	// DomainUsedByPort: another row of the same machine (Port) already uses
+	// the name's link, so this one keeps its address.
+	DomainUsedByPort = "used-by-port"
 	// DomainNotTried: no detector named the app on the address (the generic
-	// fallback found it), so "the same app" can't be told: not fetched.
+	// fallback, or a device that only announced itself), so "the same app"
+	// can't be told: not fetched.
 	DomainNotTried = "not-tried"
 	// DomainUnreadable: a stored check HOPS couldn't read back (said, never dropped).
 	DomainUnreadable = "unreadable"
@@ -62,6 +69,10 @@ type DomainCheck struct {
 	App string `json:"app,omitempty"`
 	// Why the name gave no answer (DomainNoAnswer), in words.
 	Why string `json:"why,omitempty"`
+	// Target is where the name sends visitors (DomainRedirect).
+	Target string `json:"target,omitempty"`
+	// Port is the row of the same machine that uses the link (DomainUsedByPort).
+	Port int `json:"port,omitempty"`
 }
 
 // domainLinkURL is the link tried for a name: https on its usual port. A var
@@ -103,8 +114,8 @@ func hostLabel(s string) bool {
 	return true
 }
 
-// domainCheckWorkers: names checked at once (Pi Zero friendly, as the file
-// check's workers).
+// domainCheckWorkers: names (and their detector's extra paths) checked at
+// once (Pi Zero friendly, as the file check's workers).
 const domainCheckWorkers = fileCheckWorkers
 
 // domainChecker is one scan's checks of Your domain.
@@ -123,6 +134,12 @@ type domainChecker struct {
 	// than one address has (known before the check, or met during it).
 	owner  map[string]string
 	shared map[string]bool
+	// usedBy: the port of the row on a machine that took a name's link, by
+	// name (one row per machine gets it).
+	usedBy map[string]int
+	// rows: the owner's rows of each name, so a name found shared only
+	// after they were saved is corrected at the scan's end (revise).
+	rows   map[string][]*Result
 	counts map[string]int
 }
 
@@ -143,7 +160,8 @@ func newDomainChecker(domain string, dets []Detector, names map[string]string) *
 	c := &domainChecker{
 		domain: domain, fr: fr, clients: newFileClients(fr),
 		dets: map[string]httpFingerprintDetector{}, sem: make(chan struct{}, domainCheckWorkers),
-		pages: map[string]*domainPage{}, owner: map[string]string{}, shared: map[string]bool{}, counts: map[string]int{},
+		pages: map[string]*domainPage{}, owner: map[string]string{}, shared: map[string]bool{},
+		usedBy: map[string]int{}, rows: map[string][]*Result{}, counts: map[string]int{},
 	}
 	for _, d := range dets {
 		if hp, ok := d.(httpFingerprintDetector); ok {
@@ -165,17 +183,23 @@ func newDomainChecker(domain string, dets []Detector, names map[string]string) *
 	return c
 }
 
-// check tries the domain link for one row: host is the row's address,
-// hostname its name, detID the detector that matched on the address and
-// addressURL the row's link by address. ctx is the whole scan's. It is nil
-// when there is nothing to try (no name). A row with no app to compare (the
-// generic fallback found it) is not tried, and says so (DomainNotTried).
-func (c *domainChecker) check(ctx context.Context, host, hostname, detID, addressURL string) *DomainCheck {
+// byAddress: the row's link is by its own address (not already by a name).
+func byAddress(r *Result) bool {
+	u, err := url.Parse(r.SuggestedURL)
+	return err == nil && u.Hostname() == r.Host
+}
+
+// check tries the domain link for one row (r.Host its address, r.Port its
+// port, r.SuggestedURL its link by address); hostname is the address's name
+// and detID the detector that matched there. ctx is the whole scan's. It is
+// nil when there is nothing to try (no name). A row with no app to compare
+// (the generic fallback found it) is not tried, and says so.
+func (c *domainChecker) check(ctx context.Context, r *Result, hostname, detID string) *DomainCheck {
 	name, ok := domainCandidate(hostname, c.domain)
 	if !ok {
 		return nil
 	}
-	dc := &DomainCheck{Name: name, URL: domainLinkURL(name), AddressURL: addressURL}
+	dc := &DomainCheck{Name: name, URL: domainLinkURL(name), AddressURL: r.SuggestedURL}
 	defer c.count(dc)
 	d, ok := c.dets[detID]
 	if !ok {
@@ -184,14 +208,21 @@ func (c *domainChecker) check(ctx context.Context, host, hostname, detID, addres
 	}
 
 	c.mu.Lock()
-	if o, seen := c.owner[name]; seen && o != host {
+	if o, seen := c.owner[name]; seen && o != r.Host {
 		c.shared[name] = true
 	}
-	c.owner[name] = host
+	if _, seen := c.owner[name]; !seen {
+		c.owner[name] = r.Host
+	}
 	shared := c.shared[name]
+	usedPort, used := c.usedBy[name]
 	c.mu.Unlock()
-	if shared {
+	switch {
+	case shared:
 		dc.Outcome = DomainShared
+		return dc
+	case used:
+		dc.Outcome, dc.Port = DomainUsedByPort, usedPort
 		return dc
 	}
 
@@ -205,14 +236,35 @@ func (c *domainChecker) check(ctx context.Context, host, hostname, detID, addres
 		same, cut := c.sameApp(ctx, d, dc.URL, page.ans)
 		switch {
 		case same:
-			dc.Outcome = DomainSame
+			c.mu.Lock()
+			if p, taken := c.usedBy[name]; taken {
+				dc.Outcome, dc.Port = DomainUsedByPort, p
+			} else {
+				c.usedBy[name] = r.Port
+				dc.Outcome = DomainSame
+			}
+			c.mu.Unlock()
 		case cut:
 			dc.Outcome = endedOutcome(ctx)
+		case page.ans.status >= 300 && page.ans.status < 400:
+			// A redirect HOPS didn't follow (to another machine, a sign-in
+			// service): HOPS never saw the app, so it can't say it differs.
+			dc.Outcome, dc.Target = DomainRedirect, domainRedirectTarget(page.ans)
 		default:
 			dc.Outcome, dc.App = DomainDifferent, c.whatAnswered(page.ans)
 		}
 	}
 	return dc
+}
+
+// domainRedirectTarget is the host a redirect answer sends visitors to, in words.
+func domainRedirectTarget(ans fileAnswer) string {
+	if ans.snap != nil && ans.final != nil {
+		if next, err := ans.final.Parse(ans.snap.Headers["location"]); err == nil && next.Host != "" {
+			return capText(next.Host, maxTargetLen)
+		}
+	}
+	return "another page"
 }
 
 func (c *domainChecker) count(dc *DomainCheck) {
@@ -228,6 +280,24 @@ func endedOutcome(ctx context.Context) string {
 	}
 	return DomainStopped
 }
+
+// acquire takes one of the checker's turns, or reports false when the scan
+// ended while it waited.
+func (c *domainChecker) acquire(ctx context.Context) bool {
+	select {
+	case c.sem <- struct{}{}:
+	case <-ctx.Done():
+		return false
+	}
+	if ctx.Err() != nil {
+		c.release()
+		return false
+	}
+	return true
+}
+
+// release gives back a turn taken by acquire.
+func (c *domainChecker) release() { <-c.sem }
 
 // page is name's page, fetched at most once in the scan.
 func (c *domainChecker) page(ctx context.Context, name, link string) *domainPage {
@@ -247,28 +317,26 @@ func (c *domainChecker) page(ctx context.Context, name, link string) *domainPage
 		}
 	}
 	defer close(p.done)
-	select {
-	case c.sem <- struct{}{}:
-	case <-ctx.Done():
+	if !c.acquire(ctx) {
 		p.cut = true
 		return p
 	}
-	defer func() { <-c.sem }()
-	if ctx.Err() != nil {
-		p.cut = true
-		return p
-	}
+	defer c.release()
 	// The name must lead to a home address before anything is sent to it.
-	home, err := c.fr.isHome(ctx, name)
+	ips, err := c.fr.resolve(ctx, name)
 	if err != nil {
 		if ctx.Err() != nil {
 			p.cut = true
 			return p
 		}
-		p.outcome, p.why = DomainNoAnswer, lookupErrorText(err)
+		p.outcome, p.why = DomainNoAnswer, domainLookupWhy(err)
 		return p
 	}
-	if !home {
+	if len(ips) == 0 {
+		p.outcome, p.why = DomainNoAnswer, "your DNS server has no address for the name"
+		return p
+	}
+	if !slices.ContainsFunc(ips, homeAddrIP) {
 		p.outcome = DomainOutside
 		return p
 	}
@@ -286,20 +354,37 @@ func (c *domainChecker) page(ctx context.Context, name, link string) *domainPage
 	return p
 }
 
+// domainLookupWhy says why a name's lookup gave no address: a name that
+// doesn't exist is not the same as a DNS server that couldn't be asked.
+func domainLookupWhy(err error) string {
+	var de *net.DNSError
+	switch {
+	case errors.As(err, &de) && de.IsNotFound:
+		return "your DNS server says the name doesn't exist"
+	case errors.As(err, &de) && de.IsTimeout, errors.Is(err, context.DeadlineExceeded):
+		return "your DNS server didn't answer in time, so HOPS couldn't look the name up"
+	case errors.As(err, &de):
+		return "HOPS couldn't look the name up: your DNS server answered with an error"
+	}
+	return lookupErrorText(err)
+}
+
 // sameApp: the row's detector recognises the page at the link by its
 // content (never by a certificate name alone: the proxy's certificate names
 // the very name HOPS tried), on its main page or on the detector's own extra
-// paths, fetched by the same rules. cut: the scan ended while it was asking.
+// paths, fetched by the same rules and within the checker's turns. cut: the
+// scan ended while it was asking.
 func (c *domainChecker) sameApp(ctx context.Context, d httpFingerprintDetector, link string, ans fileAnswer) (same, cut bool) {
 	if content, _ := d.matchKinds(ans.snap); content {
 		return true, false
 	}
 	base := strings.TrimSuffix(link, "/")
 	for _, path := range d.paths {
-		if ctx.Err() != nil {
+		if !c.acquire(ctx) {
 			return false, true
 		}
 		pa := c.clients.fetch(ctx, base+path)
+		c.release()
 		if pa.cut {
 			return false, true
 		}
@@ -338,11 +423,10 @@ func (c *domainChecker) whatAnswered(ans fileAnswer) string {
 // by its address is tried (the gateway's may already be by its name); a row
 // the fallback found is marked not tried (no app to compare).
 func (c *domainChecker) apply(ctx context.Context, det Detector, hostname string, r *Result) {
-	u, err := url.Parse(r.SuggestedURL)
-	if err != nil || u.Hostname() != r.Host {
+	if !byAddress(r) {
 		return
 	}
-	dc := c.check(ctx, r.Host, hostname, det.ID(), r.SuggestedURL)
+	dc := c.check(ctx, r, hostname, det.ID())
 	if dc == nil {
 		return
 	}
@@ -350,6 +434,55 @@ func (c *domainChecker) apply(ctx context.Context, det Detector, hostname string
 	if dc.Outcome == DomainSame {
 		r.SuggestedURL = dc.URL
 	}
+	c.mu.Lock()
+	if c.owner[dc.Name] == r.Host && dc.Outcome != DomainShared && dc.Outcome != DomainNotTried {
+		c.rows[dc.Name] = append(c.rows[dc.Name], r)
+	}
+	c.mu.Unlock()
+}
+
+// notTried marks a row no detector named (a device that only announced
+// itself) as not tried, when its address has a name: never silent.
+func (c *domainChecker) notTried(hostname string, r *Result) {
+	if !byAddress(r) {
+		return
+	}
+	name, ok := domainCandidate(hostname, c.domain)
+	if !ok {
+		return
+	}
+	r.DomainCheck = &DomainCheck{Outcome: DomainNotTried, Name: name, URL: domainLinkURL(name), AddressURL: r.SuggestedURL}
+	c.count(r.DomainCheck)
+}
+
+// revise corrects, at the scan's end, the saved rows of a name that turned
+// out to be shared with another address after they were saved: they go back
+// to their address and say the name is shared (used for neither). It
+// returns how many rows couldn't be corrected.
+func (c *domainChecker) revise(store *Store, scanID string) (failed int) {
+	c.mu.Lock()
+	var fix []*Result
+	for name, rows := range c.rows {
+		if c.shared[name] {
+			fix = append(fix, rows...)
+		}
+	}
+	c.mu.Unlock()
+	for _, r := range fix {
+		dc := *r.DomainCheck
+		was := dc.Outcome
+		dc.Outcome, dc.App, dc.Why, dc.Target, dc.Port = DomainShared, "", "", "", 0
+		if _, err := store.ReviseResultDomain(scanID, r.ID, dc.AddressURL, &dc); err != nil {
+			slog.Error("discovery: couldn't correct a row whose name is shared", "component", "discovery", "scan_id", scanID, "error", err)
+			failed++
+			continue
+		}
+		c.mu.Lock()
+		c.counts[was]--
+		c.counts[DomainShared]++
+		c.mu.Unlock()
+	}
+	return failed
 }
 
 // logSummary writes the scan's counts to the log (the results page says
@@ -357,11 +490,8 @@ func (c *domainChecker) apply(ctx context.Context, det Detector, hostname string
 func (c *domainChecker) logSummary(scanID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if len(c.counts) == 0 {
-		return
-	}
-	args := []any{"component", "discovery", "scan_id", scanID}
-	for _, k := range []string{DomainSame, DomainNoAnswer, DomainDifferent, DomainOutside, DomainOutOfTime, DomainStopped, DomainShared, DomainNotTried} {
+	args := []any{"component", "discovery", "scan_id", scanID, "domain", c.domain}
+	for _, k := range []string{DomainSame, DomainNoAnswer, DomainDifferent, DomainRedirect, DomainOutside, DomainOutOfTime, DomainStopped, DomainShared, DomainUsedByPort, DomainNotTried} {
 		if n := c.counts[k]; n > 0 {
 			args = append(args, k, n)
 		}

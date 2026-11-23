@@ -7,7 +7,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // Task 138: Your domain. Every test site is a local test server on
@@ -38,7 +41,7 @@ func TestDomainCandidate(t *testing.T) {
 
 // domainSites points each name's link at a local https test server (by
 // name → its port), and answers the names on the fake DNS server.
-func domainSites(t *testing.T, answers map[string][]string, sites map[string]http.Handler) {
+func domainSites(t *testing.T, answers map[string][]string, sites map[string]http.Handler, failDNS ...string) {
 	t.Helper()
 	ports := map[string]int{}
 	for name, h := range sites {
@@ -56,7 +59,7 @@ func domainSites(t *testing.T, answers map[string][]string, sites map[string]htt
 		return fmt.Sprintf("https://%s:%d/", name, p)
 	}
 	t.Cleanup(func() { domainLinkURL = old })
-	withFakeFileDNS(t, answers)
+	withFakeFileDNS(t, answers, failDNS...)
 }
 
 func bodyPage(body string) http.HandlerFunc {
@@ -64,6 +67,11 @@ func bodyPage(body string) http.HandlerFunc {
 		w.Header().Set("Content-Type", "text/html")
 		fmt.Fprint(w, body)
 	}
+}
+
+// checkRow is c.check for a row at host:8006 whose link by address is addr.
+func checkRow(c *domainChecker, ctx context.Context, host, hostname, det, addr string) *DomainCheck {
+	return c.check(ctx, &Result{Host: host, Port: 8006, SuggestedURL: addr}, hostname, det)
 }
 
 var testDomainDets = []Detector{
@@ -109,7 +117,7 @@ func TestDomainCheckOutcomes(t *testing.T) {
 	}
 	for _, cs := range cases {
 		addr := "https://" + cs.host + ":8006/"
-		dc := c.check(ctx, cs.host, cs.hostname, cs.det, addr)
+		dc := checkRow(c, ctx, cs.host, cs.hostname, cs.det, addr)
 		if dc == nil {
 			t.Fatalf("%s: no check", cs.hostname)
 		}
@@ -130,24 +138,24 @@ func TestDomainCheckOutcomes(t *testing.T) {
 	// The scan's time ran out, or it was stopped: "not checked", never "no answer".
 	limit, cancel := context.WithCancelCause(context.Background())
 	cancel(errScanTimeLimit)
-	if dc := c.check(limit, "192.0.2.9", "late.internal", "test/prox", "https://192.0.2.9:8006/"); dc == nil || dc.Outcome != DomainOutOfTime {
+	if dc := checkRow(c, limit, "192.0.2.9", "late.internal", "test/prox", "https://192.0.2.9:8006/"); dc == nil || dc.Outcome != DomainOutOfTime {
 		t.Errorf("out of time: %+v", dc)
 	}
 	stopped, stop := context.WithCancel(context.Background())
 	stop()
-	if dc := c.check(stopped, "192.0.2.10", "later.internal", "test/prox", "https://192.0.2.10:8006/"); dc == nil || dc.Outcome != DomainStopped {
+	if dc := checkRow(c, stopped, "192.0.2.10", "later.internal", "test/prox", "https://192.0.2.10:8006/"); dc == nil || dc.Outcome != DomainStopped {
 		t.Errorf("stopped: %+v", dc)
 	}
 
 	// Nothing to try: no name, no domain, or a row no detector named.
-	if dc := c.check(ctx, "192.0.2.11", "", "test/prox", "x"); dc != nil {
+	if dc := checkRow(c, ctx, "192.0.2.11", "", "test/prox", "x"); dc != nil {
 		t.Errorf("no name: %+v", dc)
 	}
 	// A row the fallback found: no app to compare, so not tried, and said.
-	if dc := c.check(ctx, "192.0.2.12", "prox.internal", "core/http-fallback", "x"); dc == nil || dc.Outcome != DomainNotTried || dc.Name != "prox.example.com" {
+	if dc := checkRow(c, ctx, "192.0.2.12", "prox.internal", "core/http-fallback", "x"); dc == nil || dc.Outcome != DomainNotTried || dc.Name != "prox.example.com" {
 		t.Errorf("no detector to compare: %+v", dc)
 	}
-	if dc := newDomainChecker("", testDomainDets, nil).check(ctx, "192.0.2.1", "prox.internal", "test/prox", "x"); dc != nil {
+	if dc := checkRow(newDomainChecker("", testDomainDets, nil), ctx, "192.0.2.1", "prox.internal", "test/prox", "x"); dc != nil {
 		t.Errorf("no domain: %+v", dc)
 	}
 }
@@ -305,5 +313,162 @@ func TestProbeFallbackRowSaysNotTried(t *testing.T) {
 	}
 	if len(dns.asked) != 0 {
 		t.Errorf("looked up %v for a row it didn't try", dns.asked)
+	}
+}
+
+// I1, I2: a name the DNS server failed on says why (never the same as a name
+// that doesn't exist), and a redirect HOPS doesn't follow (a sign-in service on
+// another name) is said as one, never as "a different app".
+func TestDomainCheckSaysWhyAndRedirects(t *testing.T) {
+	domainSites(t, map[string][]string{
+		"guarded.example.com": {"127.0.0.1"},
+		"auth.example.com":    {"127.0.0.1"},
+	}, map[string]http.Handler{
+		"guarded.example.com": http.RedirectHandler("https://auth.example.com/login?rd=x", http.StatusFound),
+	}, "dnsfail.example.com")
+	c := newDomainChecker("example.com", testDomainDets, nil)
+	ctx := context.Background()
+
+	failed := checkRow(c, ctx, "192.0.2.60", "dnsfail.internal", "test/prox", "https://192.0.2.60:8006/")
+	missing := checkRow(c, ctx, "192.0.2.61", "missing.internal", "test/prox", "https://192.0.2.61:8006/")
+	if failed.Outcome != DomainNoAnswer || missing.Outcome != DomainNoAnswer {
+		t.Fatalf("outcomes %q, %q", failed.Outcome, missing.Outcome)
+	}
+	if !strings.Contains(failed.Why, "couldn't look the name up") || !strings.Contains(missing.Why, "doesn't exist") {
+		t.Errorf("a DNS failure (%q) must say why, apart from a missing name (%q)", failed.Why, missing.Why)
+	}
+
+	red := checkRow(c, ctx, "192.0.2.62", "guarded.internal", "test/prox", "https://192.0.2.62:8006/")
+	if red.Outcome != DomainRedirect || red.Target != "auth.example.com" || red.App != "" {
+		t.Errorf("redirect: %+v", red)
+	}
+}
+
+// M2: one machine whose app answers on two ports: only the first row takes the
+// name's link; the other keeps its address and says which port has it.
+// M5: many rows asking for the same name at once fetch it once.
+func TestDomainCheckOneLinkPerMachine(t *testing.T) {
+	var hits atomic.Int64
+	domainSites(t, map[string][]string{"multi.example.com": {"127.0.0.1"}}, map[string]http.Handler{
+		"multi.example.com": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits.Add(1)
+			bodyPage("ProxApp")(w, r)
+		}),
+	})
+	c := newDomainChecker("example.com", testDomainDets, nil)
+	ctx := context.Background()
+	var wg sync.WaitGroup
+	rows := make([]*Result, 20)
+	for i := range rows {
+		rows[i] = &Result{Host: "192.0.2.70", Port: 9000 + i, SuggestedURL: fmt.Sprintf("https://192.0.2.70:%d/", 9000+i)}
+		wg.Go(func() { c.apply(ctx, testDomainDets[0], "multi.internal", rows[i]) })
+	}
+	wg.Wait()
+	same, used := 0, 0
+	var samePort int
+	for _, r := range rows {
+		switch r.DomainCheck.Outcome {
+		case DomainSame:
+			same++
+			samePort = r.Port
+		case DomainUsedByPort:
+			used++
+		}
+	}
+	if same != 1 || used != len(rows)-1 {
+		t.Fatalf("same %d, used by another port %d", same, used)
+	}
+	for _, r := range rows {
+		if r.DomainCheck.Outcome == DomainUsedByPort && (r.DomainCheck.Port != samePort || r.SuggestedURL != r.DomainCheck.AddressURL) {
+			t.Errorf("row %d: %+v, url %q", r.Port, r.DomainCheck, r.SuggestedURL)
+		}
+	}
+	if n := hits.Load(); n != 1 {
+		t.Errorf("the name was fetched %d times, want once", n)
+	}
+}
+
+// M5: a name with a public and a home address is only dialled at home.
+func TestDomainCheckDialsOnlyHomeAddresses(t *testing.T) {
+	domainSites(t, map[string][]string{"mixed.example.com": {"203.0.113.5", "127.0.0.1"}},
+		map[string]http.Handler{"mixed.example.com": bodyPage("ProxApp")})
+	c := newDomainChecker("example.com", testDomainDets, nil)
+	start := time.Now()
+	dc := checkRow(c, context.Background(), "192.0.2.80", "mixed.internal", "test/prox", "https://192.0.2.80:8006/")
+	if dc.Outcome != DomainSame {
+		t.Fatalf("outcome %+v", dc)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("took %v: it waited on the public address", d)
+	}
+}
+
+// M1: a name met at a second address only after the first's row was saved:
+// at the scan's end the first row goes back to its address, said as shared.
+func TestDomainCheckRevisesLateSharedName(t *testing.T) {
+	domainSites(t, map[string][]string{"late.example.com": {"127.0.0.1"}},
+		map[string]http.Handler{"late.example.com": bodyPage("ProxApp")})
+	_, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.CreateScan("ls", "192.0.2.0/24", IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	c := newDomainChecker("example.com", testDomainDets, nil)
+	ctx := context.Background()
+	mk := func(id, host string) *Result {
+		return &Result{ID: id, ScanID: "ls", Host: host, Port: 8006, DetectorID: "test/prox", Confidence: ConfidenceHigh,
+			SuggestedName: "Prox", SuggestedURL: "https://" + host + ":8006/", CurateState: CuratePending}
+	}
+	first, second := mk("first", "192.0.2.90"), mk("second", "192.0.2.91")
+	c.apply(ctx, testDomainDets[0], "late.internal", first)
+	if first.DomainCheck.Outcome != DomainSame {
+		t.Fatalf("first: %+v", first.DomainCheck)
+	}
+	if err := store.InsertResult(first); err != nil {
+		t.Fatal(err)
+	}
+	c.apply(ctx, testDomainDets[0], "late.lan", second)
+	if err := store.InsertResult(second); err != nil {
+		t.Fatal(err)
+	}
+	if n := c.revise(store, "ls"); n != 0 {
+		t.Fatalf("%d not corrected", n)
+	}
+	for _, id := range []string{"first", "second"} {
+		got, err := store.GetResult("ls", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.DomainCheck.Outcome != DomainShared || got.SuggestedURL != got.DomainCheck.AddressURL {
+			t.Errorf("%s: %+v, url %q; want shared, its address", id, got.DomainCheck, got.SuggestedURL)
+		}
+	}
+}
+
+// I3: a named device that only announced itself (no detector named it) says
+// it wasn't tried; a scan records the domain it tried links on.
+func TestPassiveNamedRowSaysNotTried(t *testing.T) {
+	o, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.CreateScan("ps", "192.0.2.0/24", IntensityPassive, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetScanDomainLinks("ps", "example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if sc, _ := store.GetScan("ps"); sc == nil || sc.DomainLinks != "example.com" {
+		t.Fatalf("scan's domain not recorded: %+v", sc)
+	}
+	hints := newPassiveHints()
+	hints.putHostname("192.0.2.95", "Printer.internal")
+	hints.putMDNS("192.0.2.95", mdnsInstance{Instance: "Office printer", Service: "_http._tcp.local.", Host: "192.0.2.95", Port: 80})
+	o.setDomainChecker("ps", newDomainChecker("example.com", nil, hints.hostnames()))
+	o.emitPassiveResults("ps", "192.0.2.95", hints)
+	rows, err := store.ListResults("ps")
+	if err != nil || len(rows) == 0 {
+		t.Fatalf("rows %+v, %v", rows, err)
+	}
+	for _, r := range rows {
+		if byAddress(r) && (r.DomainCheck == nil || r.DomainCheck.Outcome != DomainNotTried || r.DomainCheck.Name != "printer.example.com") {
+			t.Errorf("row %s (%s): %+v", r.DetectorID, r.SuggestedURL, r.DomainCheck)
+		}
 	}
 }
