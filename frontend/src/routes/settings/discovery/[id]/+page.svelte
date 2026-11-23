@@ -55,7 +55,7 @@
   let scan = $state<DiscoveryScan | null>(null);
   let results = $state<DiscoveryResult[]>([]);
   // Your domain (Task 138): what the scan found when it tried each named machine's link, counted.
-  let domainNote = $derived(domainSummary(results, scan?.domainLinks));
+  let domainNote = $derived(domainSummary(results, scan?.domainLinks, scan?.state));
   let recentHosts = $state<string[]>([]);
   let phase = $state('');
   let progressOf = $state('');

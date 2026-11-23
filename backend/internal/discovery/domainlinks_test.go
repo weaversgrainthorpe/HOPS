@@ -430,8 +430,8 @@ func TestDomainCheckRevisesLateSharedName(t *testing.T) {
 	if err := store.InsertResult(second); err != nil {
 		t.Fatal(err)
 	}
-	if n := c.revise(store, "ls"); n != 0 {
-		t.Fatalf("%d not corrected", n)
+	if failed, added := c.revise(store, "ls"); failed != 0 || added != 0 {
+		t.Fatalf("%d not corrected, %d already tiles", failed, added)
 	}
 	for _, id := range []string{"first", "second"} {
 		got, err := store.GetResult("ls", id)
@@ -470,5 +470,40 @@ func TestPassiveNamedRowSaysNotTried(t *testing.T) {
 		if byAddress(r) && (r.DomainCheck == nil || r.DomainCheck.Outcome != DomainNotTried || r.DomainCheck.Name != "printer.example.com") {
 			t.Errorf("row %s (%s): %+v", r.DetectorID, r.SuggestedURL, r.DomainCheck)
 		}
+	}
+}
+
+// R1: a row already added as a tile when its name turns out shared keeps its
+// link (the tile has it) and its count, and its line says so.
+func TestDomainCheckLateSharedTileIsSaid(t *testing.T) {
+	domainSites(t, map[string][]string{"tiled.example.com": {"127.0.0.1"}},
+		map[string]http.Handler{"tiled.example.com": bodyPage("ProxApp")})
+	_, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.CreateScan("lt", "192.0.2.0/24", IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	c := newDomainChecker("example.com", testDomainDets, nil)
+	ctx := context.Background()
+	first := &Result{ID: "tile", ScanID: "lt", Host: "192.0.2.100", Port: 8006, DetectorID: "test/prox", Confidence: ConfidenceHigh,
+		SuggestedName: "Prox", SuggestedURL: "https://192.0.2.100:8006/", CurateState: CuratePending}
+	c.apply(ctx, testDomainDets[0], "tiled.internal", first)
+	first.CurateState = CuratePromoted // added as a tile while the scan ran
+	if err := store.InsertResult(first); err != nil {
+		t.Fatal(err)
+	}
+	c.apply(ctx, testDomainDets[0], "tiled.lan", &Result{Host: "192.0.2.101", Port: 8006, SuggestedURL: "https://192.0.2.101:8006/"})
+	failed, added := c.revise(store, "lt")
+	if failed != 0 || added != 1 {
+		t.Fatalf("failed %d, added %d; want 0, 1", failed, added)
+	}
+	got, err := store.GetResult("lt", "tile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.DomainCheck.Outcome != DomainSharedLate || got.SuggestedURL != domainLinkURL("tiled.example.com") {
+		t.Errorf("tile's row: %+v, url %q", got.DomainCheck, got.SuggestedURL)
+	}
+	if c.counts[DomainSame] != 1 {
+		t.Errorf("counts %v: the tile's row must keep its count", c.counts)
 	}
 }

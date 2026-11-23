@@ -20,6 +20,10 @@ describe('Your domain words (Task 138)', () => {
     expect(domainLine(dc('redirect', { target: 'auth.example.com' }))).toBe(
       "proxmox.example.com: sends visitors to auth.example.com, which HOPS doesn't follow, using the address"
     );
+    expect(domainLine(dc('shared-after-added'))).toBe(
+      "proxmox.example.com: another machine turned out to have the same name after this row was added as a tile; check that tile's link"
+    );
+    expect(domainSummary([{ domainCheck: dc('shared-after-added') }])).toMatch(/1 was added as a tile before its name turned out to be shared\./);
     expect(domainLine(dc('used-by-port', { port: 8006 }))).toBe('proxmox.example.com: already the link of port 8006 on this machine, using the address');
     // Switched back to the address by the user: the line follows.
     expect(domainLine(dc('same'), 'https://192.0.2.3:8006/')).toBe('proxmox.example.com: same app; using the address (your choice)');
@@ -44,8 +48,13 @@ describe('Your domain words (Task 138)', () => {
   it('counts the outcomes for the summary, and says nothing when no link was tried', () => {
     expect(domainSummary([{}, {}])).toBe('');
     // The scan tried links on a domain and no row had a name (a Listen only scan too): said.
-    expect(domainSummary([{}, {}], 'example.com')).toBe('Your domain: no row had a machine name, so no link by name was tried.');
-    expect(domainSummary([], 'example.com')).toBe('Your domain: no row had a machine name, so no link by name was tried.');
+    expect(domainSummary([{}, {}], 'example.com', 'complete')).toBe('Your domain: no row had a machine name, so no link by name was tried.');
+    expect(domainSummary([], 'example.com', 'promoted')).toBe('Your domain: no row had a machine name, so no link by name was tried.');
+    // Not before the scan has finished, and a scan that ended early says so instead.
+    expect(domainSummary([], 'example.com', 'running')).toBe('');
+    expect(domainSummary([], 'example.com', 'pending')).toBe('');
+    expect(domainSummary([], 'example.com', 'cancelled')).toBe('Your domain: the scan ended before any machine with a name was checked.');
+    expect(domainSummary([], 'example.com', 'failed')).toBe('Your domain: the scan ended before any machine with a name was checked.');
     expect(domainSummary([{ domainCheck: dc('same') }, { domainCheck: dc('same') }, { domainCheck: dc('no-answer') }, { domainCheck: dc('different') }, {}])).toBe(
       'Your domain: 4 rows have a machine name. 2 are the same app and use the link by name, 1 had no answer, 1 had a different app. Each row says what happened under its link.'
     );

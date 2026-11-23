@@ -661,9 +661,14 @@ func (o *Orchestrator) runScan(scanID string) {
 	// Before the scan is marked finished (its page then reads every row
 	// again): rows whose name turned out shared go back to their address.
 	if domainLinks != nil {
-		if n := domainLinks.revise(o.store, scanID); n > 0 {
-			o.addWarning(scanID, plural(n, "row still uses its link by name", "rows still use their link by name")+
+		failed, added := domainLinks.revise(o.store, scanID)
+		if failed > 0 {
+			o.addWarning(scanID, plural(failed, "row still uses its link by name", "rows still use their link by name")+
 				", although another machine has the same name: HOPS couldn't change them back to the address. Change them in the Tile address box. Details are in Settings › Logs.")
+		}
+		if added > 0 {
+			o.addWarning(scanID, plural(added, "row was", "rows were")+
+				" already added as a tile with a link by name that another machine also has. Check the link of those tiles on your dashboard.")
 		}
 		domainLinks.logSummary(scanID)
 	}

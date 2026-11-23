@@ -48,6 +48,9 @@ const (
 	// DomainUsedByPort: another row of the same machine (Port) already uses
 	// the name's link, so this one keeps its address.
 	DomainUsedByPort = "used-by-port"
+	// DomainSharedLate: the row was already added as a tile with the name's
+	// link when the name turned out to be shared: its tile needs a look.
+	DomainSharedLate = "shared-after-added"
 	// DomainNotTried: no detector named the app on the address (the generic
 	// fallback, or a device that only announced itself), so "the same app"
 	// can't be told: not fetched.
@@ -458,8 +461,9 @@ func (c *domainChecker) notTried(hostname string, r *Result) {
 // revise corrects, at the scan's end, the saved rows of a name that turned
 // out to be shared with another address after they were saved: they go back
 // to their address and say the name is shared (used for neither). It
-// returns how many rows couldn't be corrected.
-func (c *domainChecker) revise(store *Store, scanID string) (failed int) {
+// returns how many rows couldn't be corrected, and how many were already
+// added as tiles (left as they are, each marked so its line says so).
+func (c *domainChecker) revise(store *Store, scanID string) (failed, added int) {
 	c.mu.Lock()
 	var fix []*Result
 	for name, rows := range c.rows {
@@ -472,9 +476,21 @@ func (c *domainChecker) revise(store *Store, scanID string) (failed int) {
 		dc := *r.DomainCheck
 		was := dc.Outcome
 		dc.Outcome, dc.App, dc.Why, dc.Target, dc.Port = DomainShared, "", "", "", 0
-		if _, err := store.ReviseResultDomain(scanID, r.ID, dc.AddressURL, &dc); err != nil {
+		changed, err := store.ReviseResultDomain(scanID, r.ID, dc.AddressURL, &dc)
+		if err != nil {
 			slog.Error("discovery: couldn't correct a row whose name is shared", "component", "discovery", "scan_id", scanID, "error", err)
 			failed++
+			continue
+		}
+		if !changed {
+			// Already a tile: its link stays (the tile has it), its line
+			// says the name turned out shared, and the count is kept.
+			late := *r.DomainCheck
+			late.Outcome = DomainSharedLate
+			if err := store.MarkResultDomain(scanID, r.ID, &late); err != nil {
+				slog.Error("discovery: couldn't mark a tile's row whose name is shared", "component", "discovery", "scan_id", scanID, "error", err)
+			}
+			added++
 			continue
 		}
 		c.mu.Lock()
@@ -482,7 +498,7 @@ func (c *domainChecker) revise(store *Store, scanID string) (failed int) {
 		c.counts[DomainShared]++
 		c.mu.Unlock()
 	}
-	return failed
+	return failed, added
 }
 
 // logSummary writes the scan's counts to the log (the results page says
@@ -491,7 +507,7 @@ func (c *domainChecker) logSummary(scanID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	args := []any{"component", "discovery", "scan_id", scanID, "domain", c.domain}
-	for _, k := range []string{DomainSame, DomainNoAnswer, DomainDifferent, DomainRedirect, DomainOutside, DomainOutOfTime, DomainStopped, DomainShared, DomainUsedByPort, DomainNotTried} {
+	for _, k := range []string{DomainSame, DomainNoAnswer, DomainDifferent, DomainRedirect, DomainOutside, DomainOutOfTime, DomainStopped, DomainShared, DomainSharedLate, DomainUsedByPort, DomainNotTried} {
 		if n := c.counts[k]; n > 0 {
 			args = append(args, k, n)
 		}

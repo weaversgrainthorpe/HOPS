@@ -798,6 +798,17 @@ describe('discovery results: links on your domain', () => {
     render(Page);
     expect((await screen.findByTestId('domain-summary')).textContent).toContain('Your domain: no row had a machine name, so no link by name was tried.');
   });
+  it('a stopped scan with no named row says it ended early; a running one says nothing yet', async () => {
+    m.getScan.mockResolvedValue({ scan: { ...scan, state: 'cancelled', domainLinks: 'example.com' }, results: [result('d3', 'http://192.0.2.5/')], recentHosts: [], phase: '', warnings: [] });
+    const first = render(Page);
+    expect((await screen.findByTestId('domain-summary')).textContent).toContain('the scan ended before any machine with a name was checked');
+    expect(screen.getByTestId('domain-summary').textContent).not.toContain('no row had a machine name');
+    first.unmount();
+    m.getScan.mockResolvedValue({ scan: { ...scan, state: 'running', domainLinks: 'example.com' }, results: [result('d3', 'http://192.0.2.5/')], recentHosts: [], phase: '', warnings: [] });
+    render(Page);
+    await screen.findAllByText(/192\.0\.2\.0\/24/);
+    expect(screen.queryByTestId('domain-summary')).toBeNull();
+  });
   it('says nothing when no link was tried', async () => {
     m.getScan.mockResolvedValue({ scan, results: [result('d3', 'http://192.0.2.5/')], recentHosts: [], phase: '', warnings: [] });
     render(Page);

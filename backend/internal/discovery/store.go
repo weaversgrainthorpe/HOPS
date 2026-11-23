@@ -308,6 +308,17 @@ func (s *Store) ReviseResultDomain(scanID, resultID, link string, dc *DomainChec
 	return n > 0, nil
 }
 
+// MarkResultDomain changes only a saved row's domain check (also on a row
+// already added as a tile).
+func (s *Store) MarkResultDomain(scanID, resultID string, dc *DomainCheck) error {
+	b, err := json.Marshal(dc)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`UPDATE scan_results SET domain_check = ? WHERE id = ? AND scan_id = ?`, string(b), resultID, scanID)
+	return err
+}
+
 // ListResults returns every result for a scan, ordered by host then
 // port. The host sort is *numeric* (172.16.0.2 before 172.16.0.100) not
 // lexicographic, which SQLite would otherwise give us — IPs are
