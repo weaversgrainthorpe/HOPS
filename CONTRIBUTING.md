@@ -173,8 +173,11 @@ nothing else contacted: outside addresses are refused or answered in the browser
 edit mode, dialogs, questions, menus, pop-ups, toasts, empty, no-match and couldn't-load states) at two sizes
 in a dark and a light theme, and measures every element by role. The sizes are 1280×800 and 375×740, except
 that a state needing editing or Settings is shown at 720×740 instead of 375 (a narrower window can't edit or
-open Settings), and the "make this window wider" messages have states of their own at 600 and 375 px
-(`census/paths.ts`). It writes
+open Settings), a state that exists only on a tab's grid is shown at 1024×740, one that exists only in a
+stacked tab in edit mode at 720×740 and 744×1133 (an iPad mini held upright), and the "make this window
+wider" messages have states of their own at 600 and 375 px (`census/paths.ts`). Clipped text and icon-only
+buttons count as having a hover name when they carry a `title` or sit in an element marked `data-hover-popup`
+(the tiles' and folders' hover card, PreviewThumb, the connection dot), which shows the name in a HOPS pop-up. It writes
 `tests/prerelease/census-out/report.md` (each role's distinct looks and where they are used, differences from
 the UI rulebook as mapped in `census/rulebook-map.ts`, clipped text, contrast below 4.5:1 or 3:1 for large
 text, icon-only buttons without a name) and a screenshot gallery, `census-out/index.html`, grouped by kind.

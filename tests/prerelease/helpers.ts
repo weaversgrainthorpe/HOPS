@@ -1,6 +1,9 @@
 import type { Page, APIRequestContext, BrowserContext, Locator } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { ADMIN_USERNAME, ADMIN_TEST_PASSWORD } from './constants';
+// The editing width's media query, the product's own (Task 109: 719 px and narrower can't edit), so a change to
+// the 720 px rule is followed here too.
+import { EDIT_QUERY } from '../../frontend/src/lib/stores/phoneScreen';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -158,7 +161,7 @@ export async function leaveEditMode(page: Page) {
 export async function releaseEditLeases(page: Page) {
   if (page.isClosed()) return;
   const bar = await page.getByRole('toolbar', { name: 'Editing' }).count().catch(() => 0);
-  const narrow = await page.evaluate(() => window.matchMedia('(max-width: 719px)').matches).catch(() => false);
+  const narrow = await page.evaluate((q) => window.matchMedia(q).matches, EDIT_QUERY).catch(() => false);
   if (!bar && !narrow) return;
   const tokens = await page
     .evaluate(

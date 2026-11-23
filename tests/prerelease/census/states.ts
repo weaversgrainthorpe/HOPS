@@ -14,7 +14,7 @@
 import * as fs from 'node:fs';
 import { expect, type Page, type Route } from '@playwright/test';
 import { recordEditLeases, startScan } from '../helpers';
-import { DESKTOP, EDIT_NARROWEST, EDIT_SIZES, GRID_SMALL, NARROW_SIZES, PHONE, SEED_FILE, SIZES, type Seed, type Size } from './paths';
+import { DESKTOP, EDIT_NARROWEST, EDIT_SIZES, GRID_SMALL, NARROW_SIZES, PHONE, SEED_FILE, SIZES, STACKED_EDIT_SIZES, type Seed, type Size } from './paths';
 
 export type Kind =
   | 'dashboard'
@@ -164,6 +164,25 @@ async function onCensus(page: Page) {
   if (!/\/census$/.test(new URL(page.url()).pathname)) await page.goto('/census');
   await expect(page.locator('.tab-canvas .entry').first()).toBeVisible({ timeout: 10_000 });
   await settled(page);
+}
+
+/** The Census folders dashboard in edit mode, its folder served narrower than its minimum, as
+ *  folder-below-min.spec does (no write path makes one; the stored folder is changed in the browser only). */
+async function smallFolderEditing(p: Page) {
+  seeded('small-folder');
+  await p.route('**/api/config', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const resp = await route.fetch();
+    const cfg = await resp.json();
+    for (const d of cfg.dashboards ?? []) for (const t of d.tabs ?? []) for (const n of t.root?.children ?? []) {
+      if (n.id === 'census-small-folder') n.placement = { ...n.placement, w: 3, h: 8 };
+    }
+    return route.fulfill({ response: resp, json: cfg });
+  });
+  await p.reload();
+  await expect(p.locator('.tab-canvas [data-node-id="census-small-folder"]').first()).toBeVisible({ timeout: 10_000 });
+  await p.getByRole('button', { name: 'Enter edit mode' }).click();
+  await expect(p.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
 }
 
 async function censusEdit(page: Page) {
@@ -327,6 +346,29 @@ export const STATES: CensusState[] = [
   {
     id: 'pop-hover-card', kind: 'pop-up', title: 'Hover card on a tile', path: '/sample', scope: '.hover-card',
     setup: async (p) => { await onSample(p); await p.getByRole('button', { name: 'Open Google' }).hover(); await expect(p.locator('.hover-card')).toBeVisible(); await settled(p, 400); }
+  },
+  {
+    // A card with a note line under the description (Google's and Router's cards have only a name and a
+    // description): Google served with no address, in the browser only, says it won't open.
+    id: 'pop-hover-card-notes', kind: 'pop-up', title: 'Hover card on a tile, with a note (a tile with no address)', path: '/sample', scope: '.hover-card',
+    setup: async (p) => {
+      await p.route('**/api/config', async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        const resp = await route.fetch();
+        const cfg = await resp.json();
+        const visit = (n: { id?: string; url?: string; content?: { children?: unknown[] }; children?: unknown[] }) => {
+          if (n.id === 's32-google') n.url = '';
+          for (const k of [...(n.content?.children ?? []), ...(n.children ?? [])]) visit(k as typeof n);
+        };
+        for (const d of cfg.dashboards ?? []) for (const t of d.tabs ?? []) if (t.root) visit(t.root);
+        return route.fulfill({ response: resp, json: cfg });
+      });
+      await p.reload();
+      await onSample(p);
+      await p.getByRole('button', { name: 'Open Google' }).hover();
+      await expect(p.locator('.hover-card')).toContainText('No address: this tile will not open');
+      await settled(p, 400);
+    }
   },
   {
     id: 'pop-backend', kind: 'pop-up', title: 'Connection status tip', path: '/sample', scope: '[role=tooltip]',
@@ -543,25 +585,21 @@ export const STATES: CensusState[] = [
   {
     id: 'pop-reveal-note', sizes: [DESKTOP, GRID_SMALL], kind: 'pop-up', title: "A folder's warning pop-up (stored below its minimum, served so in the browser; edit mode)", path: '/census-folders', scope: '.reveal-note-pop',
     setup: async (p) => {
-      seeded('small-folder');
-      // As folder-below-min.spec does: the stored folder is served narrower than its minimum (no write path makes one).
-      await p.route('**/api/config', async (route) => {
-        if (route.request().method() !== 'GET') return route.fallback();
-        const resp = await route.fetch();
-        const cfg = await resp.json();
-        for (const d of cfg.dashboards ?? []) for (const t of d.tabs ?? []) for (const n of t.root?.children ?? []) {
-          if (n.id === 'census-small-folder') n.placement = { ...n.placement, w: 3, h: 8 };
-        }
-        return route.fulfill({ response: resp, json: cfg });
-      });
-      await p.reload();
-      await expect(p.locator('.tab-canvas [data-node-id="census-small-folder"]').first()).toBeVisible({ timeout: 10_000 });
-      await p.getByRole('button', { name: 'Enter edit mode' }).click();
-      await expect(p.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+      await smallFolderEditing(p);
       await p.locator('[data-folder-notes-mark]').first().click();
       await expect(p.locator('.reveal-note-pop')).toBeVisible();
     },
     atPhone: async (p) => { await p.locator('[data-folder-notes-mark]').first().click(); await expect(p.locator('.reveal-note-pop')).toBeVisible(); }
+  },
+  {
+    // The same folder in a stacked tab (a canvas under 768 px) in edit mode: drawn full width, its note is in
+    // a strip under its tiles (no warning mark there). At the narrowest editing width and an iPad mini upright.
+    id: 'dash-folder-notes-strip', sizes: STACKED_EDIT_SIZES, kind: 'dashboard', title: "A folder's notes strip in a stacked tab (stored below its minimum, served so in the browser; edit mode)", path: '/census-folders',
+    ready: '[data-folder-notes="census-small-folder"]',
+    setup: async (p) => {
+      await smallFolderEditing(p);
+      await expect(p.locator('[data-folder-notes="census-small-folder"]')).toContainText("This folder isn't big enough");
+    }
   },
   {
     id: 'menu-helper-manage', sizes: EDIT_SIZES, kind: 'menu', title: 'HOPS helpers, a computer\'s Manage menu (it has no menu role: measured by its id)', path: '/settings/helpers', scope: '[role=menu], [id^="manage-menu-"]',

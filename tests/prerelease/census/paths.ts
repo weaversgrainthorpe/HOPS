@@ -36,6 +36,9 @@ export const EDIT_NARROWEST: Size = { id: 'edit-720', width: 720, height: 740 };
  *  a folder full width, its notes in a strip). A state that exists only on the grid, such as a small
  *  folder's warning mark and its pop-up, is shown here. */
 export const GRID_SMALL: Size = { id: 'edit-1024', width: 1024, height: 740 };
+/** An iPad mini held upright (744 px, the reason the editing width is 720 rather than 768: frontend
+ *  stores/phoneScreen.ts EDIT_QUERY): it edits, and its canvas is under 768 px, so a tab stacks. */
+export const IPAD_MINI_UPRIGHT: Size = { id: 'edit-744', width: 744, height: 1133 };
 /** Too narrow to edit but wider than a phone (481–719 px, Task 109): the "make this window at least
  *  720 px wide" messages. */
 export const TOO_NARROW: Size = { id: 'narrow-600', width: 600, height: 740 };
@@ -44,10 +47,12 @@ export const TOO_NARROW: Size = { id: 'narrow-600', width: 600, height: 740 };
 export const SIZES: readonly [Size, Size] = [DESKTOP, PHONE];
 /** The two sizes of a state that needs editing or Settings. */
 export const EDIT_SIZES: readonly [Size, Size] = [DESKTOP, EDIT_NARROWEST];
+/** The two sizes of a state that exists only in a stacked tab in edit mode (a canvas under 768 px). */
+export const STACKED_EDIT_SIZES: readonly [Size, Size] = [EDIT_NARROWEST, IPAD_MINI_UPRIGHT];
 /** The two sizes of a state that shows why a window is too narrow to edit (it exists only there). */
 export const NARROW_SIZES: readonly [Size, Size] = [TOO_NARROW, PHONE];
 /** Every size any state uses, widest first (the report's columns). */
-export const ALL_SIZES: readonly Size[] = [DESKTOP, GRID_SMALL, EDIT_NARROWEST, TOO_NARROW, PHONE];
+export const ALL_SIZES: readonly Size[] = [DESKTOP, GRID_SMALL, IPAD_MINI_UPRIGHT, EDIT_NARROWEST, TOO_NARROW, PHONE];
 /** Captures per state and theme. */
 export const SIZES_PER_STATE = 2;
 

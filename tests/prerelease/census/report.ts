@@ -279,12 +279,12 @@ export function buildReport(): { reportPath: string; galleryPath: string; summar
   lines.push('## Clipped text');
   lines.push('');
   lines.push('Text wider (or taller) than its box in buttons, fields, drop-downs, chips, badges, tabs, menu items, labels and links, ' +
-    'plus any text cut short with "…". "Has a title" means the full text is in a hover name (allowed by rulebook 33 for something cut short).');
+    'plus any text cut short with "…". "Has a hover name" means the full text shows on hover and keyboard focus: a `title`, or the HOPS pop-up of the tile, folder or button it is in (`data-hover-popup`; rulebook 33).');
   lines.push('');
   if (!clipped.size) lines.push('None.');
   const clipSorted = [...clipped.values()].sort((a, b) => Number(a.how.startsWith('ellipsis') && a.hasTitle) - Number(b.how.startsWith('ellipsis') && b.hasTitle) || a.state.localeCompare(b.state));
   for (const c of clipSorted) {
-    lines.push(`- \`${c.state}\` ${c.role} \`${md(c.sel)}\` "${md(c.text)}" — ${md(c.how)}${c.hasTitle ? ' (has a title)' : ''} — in ${c.variants.join(', ')}`);
+    lines.push(`- \`${c.state}\` ${c.role} \`${md(c.sel)}\` "${md(c.text)}" — ${md(c.how)}${c.hasTitle ? ' (has a hover name)' : ''} — in ${c.variants.join(', ')}`);
   }
   lines.push('');
 
@@ -304,7 +304,7 @@ export function buildReport(): { reportPath: string; galleryPath: string; summar
   // ---- icon-only buttons
   lines.push('## Icon-only buttons without a name');
   lines.push('');
-  lines.push(`Rulebook 16: every icon-only button has an accessible name and a hover name (\`title\`). ${iconButtons} icon-only buttons were seen in all.`);
+  lines.push(`Rulebook 16: every icon-only button has an accessible name and a hover name (\`title\`, or its own HOPS pop-up marked \`data-hover-popup\`). ${iconButtons} icon-only buttons were seen in all.`);
   lines.push('');
   lines.push(`### No accessible name (${noAccName.length})`);
   lines.push('');

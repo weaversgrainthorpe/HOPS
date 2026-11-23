@@ -20,6 +20,7 @@ export interface ClipFinding {
   role: string;
   text: string;
   how: string;
+  /** The full text is reachable on hover and keyboard focus: a `title`, or a HOPS pop-up (HOVER_POPUP). */
   hasTitle: boolean;
 }
 
@@ -117,6 +118,11 @@ export function collectInPage(args: CollectArgs): CollectResult {
   const CLIP_ROLES = /^(button|chip|badge|tab|menu-item|field|label|link)/;
 
   // ---- colours: normalise any CSS colour through a 1×1 canvas (handles color-mix, oklch, …)
+  // A hover name: a native `title`, or a HOPS pop-up that shows the element's name (and so the full
+  // text of anything cut short inside it) on hover and keyboard focus: the tiles' and folders' hover card,
+  // PreviewThumb's popover, the connection dot's tooltip. They mark their element with data-hover-popup
+  // (frontend utils/hoverCard.ts HOVER_POPUP_ATTR) and never carry a title as well (rulebook 33).
+  const HOVER_NAMED = '[title], [data-hover-popup]';
   const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
   const colourCache = new Map<string, number[]>();
   const rgba = (css: string): number[] => {
@@ -140,6 +146,12 @@ export function collectInPage(args: CollectArgs): CollectResult {
   const over = (top: number[], bottom: number[]) => {
     const a = top[3];
     return [0, 1, 2].map((i) => top[i] * a + bottom[i] * (1 - a)).concat([1]);
+  };
+  /** `top` over a see-through `bottom`: the combined layer, still see-through (source-over). */
+  const overAlpha = (top: number[], bottom: number[]) => {
+    const a = top[3] + bottom[3] * (1 - top[3]);
+    if (a <= 0) return [0, 0, 0, 0];
+    return [0, 1, 2].map((i) => (top[i] * top[3] + bottom[i] * bottom[3] * (1 - top[3])) / a).concat([a]);
   };
   const lum = (c: number[]) => {
     const [r, g, b] = c.slice(0, 3).map((x) => {
@@ -291,6 +303,24 @@ export function collectInPage(args: CollectArgs): CollectResult {
         if (kcs.backgroundImage !== 'none') return { bg: null, why: 'text over a picture or gradient', fade };
         const c = rgba(kcs.backgroundColor);
         if (c[3] > 0) shapeLayer = c[3] * parseFloat(kcs.opacity) >= 0.999 ? c : [c[0], c[1], c[2], c[3] * parseFloat(kcs.opacity)];
+        // A folder's Rounded shape is a plain box whose colour (and any background of its own) is drawn by
+        // its FolderSurface inside it, not on the shape: those covering layers, bottom first, are the surface.
+        if (!shapeLayer && kid.matches('[data-folder-shape]')) {
+          const inner: number[][] = [];
+          for (const d of Array.from(kid.querySelectorAll('*'))) {
+            const dcs = getComputedStyle(d);
+            if (dcs.display === 'none' || dcs.visibility === 'hidden') continue;
+            const db = d.getBoundingClientRect();
+            if (db.width < kb.width * 0.9 || db.height < kb.height * 0.9) continue;
+            if (dcs.backgroundImage !== 'none' || d.matches('img, video, canvas, svg')) return { bg: null, why: 'text over a picture or gradient', fade };
+            const dc = rgba(dcs.backgroundColor);
+            let op = 1;
+            for (let a: Element | null = d; a && a !== kid; a = a.parentElement) op *= parseFloat(getComputedStyle(a).opacity);
+            if (dc[3] * op > 0) inner.push([dc[0], dc[1], dc[2], dc[3] * op]);
+          }
+          // Composite the surface's layers (document order is paint order here) into one.
+          if (inner.length) shapeLayer = inner.reduce((acc, l) => (l[3] >= 0.999 ? l : acc[3] === 0 ? l : overAlpha(l, acc)));
+        }
       }
       if (shapeLayer) {
         layers.push(shapeLayer);
@@ -420,10 +450,10 @@ export function collectInPage(args: CollectArgs): CollectResult {
       if (role?.startsWith('button-icon')) {
         result.iconButtonCount++;
         const name = accName(e);
-        const hover = (e.getAttribute('title') ?? '').trim();
+        const hover = (e.getAttribute('title') ?? '').trim() || (e.hasAttribute('data-hover-popup') ? '(its HOPS pop-up)' : '');
         const missing: string[] = [];
         if (!name) missing.push('accessible name');
-        if (!hover) missing.push('hover name (title)');
+        if (!hover) missing.push('hover name (title or a HOPS pop-up)');
         if (missing.length) result.iconButtons.push({ sel, accessibleName: name, hoverName: hover, missing });
       }
 
@@ -431,7 +461,7 @@ export function collectInPage(args: CollectArgs): CollectResult {
       if (role && CLIP_ROLES.test(role)) {
         const he = e as HTMLElement;
         const cs = getComputedStyle(e);
-        const hasTitle = !!e.getAttribute('title');
+        const hasTitle = !!e.getAttribute('title') || !!e.closest('[data-hover-popup]');
         if (e.matches('select')) {
           const s = e as HTMLSelectElement;
           const optText = s.selectedOptions[0]?.textContent?.trim() ?? '';
@@ -446,8 +476,21 @@ export function collectInPage(args: CollectArgs): CollectResult {
           } else if (!i.value && i.placeholder && !e.matches('[type=checkbox],[type=radio],[type=range]')) {
             const pcs = getComputedStyle(e, '::placeholder');
             const room = he.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-            const need = textWidth(i.placeholder, pcs);
-            if (need > room + 1) result.clipped.push({ sel, role, text: snippet(i.placeholder), how: `placeholder: ${Math.round(need)}px in ${Math.round(room)}px`, hasTitle });
+            if (e.matches('textarea') && !/^(pre|nowrap)$/.test(cs.whiteSpace) && e.getAttribute('wrap') !== 'off') {
+              // A textarea wraps its placeholder over its rows: it is cut only when the wrapped lines are
+              // taller than the box (measured laid out at the box's inner width, in the placeholder's font).
+              const m = document.createElement('div');
+              m.style.cssText = `position:absolute;left:-9999px;top:0;visibility:hidden;box-sizing:content-box;padding:0;border:0;width:${room}px;white-space:${cs.whiteSpace};overflow-wrap:${cs.overflowWrap};word-break:${cs.wordBreak};font:${pcs.fontStyle} ${pcs.fontWeight} ${pcs.fontSize} / ${cs.lineHeight} ${pcs.fontFamily};letter-spacing:${pcs.letterSpacing}`;
+              m.textContent = i.placeholder;
+              document.body.appendChild(m);
+              const needH = m.getBoundingClientRect().height;
+              m.remove();
+              const roomH = he.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+              if (needH > roomH + 1) result.clipped.push({ sel, role, text: snippet(i.placeholder), how: `placeholder: ${Math.round(needH)}px high in ${Math.round(roomH)}px`, hasTitle });
+            } else {
+              const need = textWidth(i.placeholder, pcs);
+              if (need > room + 1) result.clipped.push({ sel, role, text: snippet(i.placeholder), how: `placeholder: ${Math.round(need)}px in ${Math.round(room)}px`, hasTitle });
+            }
           }
         } else if (he.clientWidth > 0 && shownText(e)) {
           const ell = cs.textOverflow === 'ellipsis';
@@ -463,7 +506,7 @@ export function collectInPage(args: CollectArgs): CollectResult {
         const he = e as HTMLElement;
         const cs = getComputedStyle(e);
         if (cs.textOverflow === 'ellipsis' && he.clientWidth > 0 && he.scrollWidth > he.clientWidth + 1 && shownText(e)) {
-          result.clipped.push({ sel, role: role ?? 'text', text: snippet(shownText(e)), how: `ellipsis: ${he.scrollWidth}px in ${he.clientWidth}px`, hasTitle: !!e.closest('[title]') });
+          result.clipped.push({ sel, role: role ?? 'text', text: snippet(shownText(e)), how: `ellipsis: ${he.scrollWidth}px in ${he.clientWidth}px`, hasTitle: !!e.closest(HOVER_NAMED) });
         }
       }
 
