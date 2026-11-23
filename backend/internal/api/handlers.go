@@ -1823,6 +1823,10 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 					writeJSONError(w, "Not imported: "+fe.Error()+" Nothing was imported.", http.StatusBadRequest)
 					return
 				}
+				if errors.Is(err, converters.ErrImportTooLarge) {
+					writeJSONError(w, "Not imported: "+err.Error()+". Nothing was imported.", http.StatusBadRequest)
+					return
+				}
 				writeJSONError(w, "This Homer file couldn't be read: it may be damaged, or not Homer's config.yml. Nothing was imported.", http.StatusBadRequest)
 				return
 			}
@@ -1833,6 +1837,10 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				slog.Warn("import: Dashy conversion failed", "component", "import", "error", err)
 				if fe := (*converters.FormatError)(nil); errors.As(err, &fe) {
 					writeJSONError(w, "Not imported: "+fe.Error()+" Nothing was imported.", http.StatusBadRequest)
+					return
+				}
+				if errors.Is(err, converters.ErrImportTooLarge) {
+					writeJSONError(w, "Not imported: "+err.Error()+". Nothing was imported.", http.StatusBadRequest)
 					return
 				}
 				writeJSONError(w, "This Dashy file couldn't be read: it may be damaged, or not Dashy's conf.yml. Nothing was imported.", http.StatusBadRequest)
@@ -1853,6 +1861,10 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				slog.Warn("import: Heimdall conversion failed", "component", "import", "error", err)
 				if fe := (*converters.FormatError)(nil); errors.As(err, &fe) {
 					writeJSONError(w, "Not imported: "+fe.Error()+" Nothing was imported.", http.StatusBadRequest)
+					return
+				}
+				if errors.Is(err, converters.ErrImportTooLarge) {
+					writeJSONError(w, "Not imported: "+err.Error()+". Nothing was imported.", http.StatusBadRequest)
 					return
 				}
 				writeJSONError(w, "This Heimdall file couldn't be read: it may be damaged, or not Heimdall's export file. Nothing was imported.", http.StatusBadRequest)

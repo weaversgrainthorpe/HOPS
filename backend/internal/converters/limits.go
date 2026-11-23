@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -20,6 +22,25 @@ const (
 	MaxImportDepth = 64
 	MaxImportNodes = 250_000
 )
+
+// The output caps (Task 144, review C1): what one imported dashboard may hold, counted BEFORE a
+// converter copies anything (an app in many Heimdall tags is a tile in each tag's folder, so a small
+// file could otherwise become millions of tiles). The same number HOPS allows one saved dashboard
+// (configdoc.MaxDashboardNodes: tiles and folders), so anything under it is also importable; and a
+// Heimdall app's tags, far beyond the handful Heimdall shows.
+const (
+	MaxImportPlacements = configdoc.MaxDashboardNodes
+	MaxImportTagsPerApp = 100
+)
+
+// placementsProblem refuses a converted dashboard of more than MaxImportPlacements tiles and folders
+// (header links and notes included), wrapping ErrImportTooLarge, or nil.
+func placementsProblem(tiles, folders int) error {
+	if tiles+folders > MaxImportPlacements {
+		return fmt.Errorf("%w: it would make more than %d tiles and folders on one dashboard (the limit for one dashboard)", ErrImportTooLarge, MaxImportPlacements)
+	}
+	return nil
+}
 
 // ErrImportTooLarge is wrapped by every CheckImportLimits refusal.
 var ErrImportTooLarge = errors.New("the file is too deeply nested or has too many entries to import")

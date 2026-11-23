@@ -170,3 +170,15 @@ func TestImport_ReplaceOrKeepAgainstEmptyIDRefused(t *testing.T) {
 		})
 	}
 }
+
+// A Heimdall export whose apps would make more tiles than one dashboard holds is refused before
+// anything is built, naming the limit (review C1).
+func TestImport_HeimdallFanOutRefused(t *testing.T) {
+	var apps []map[string]any
+	for a := 0; a < 2000; a++ {
+		apps = append(apps, map[string]any{"title": "a", "url": "https://a.example", "pinned": 1, "tags": []string{"x", "y", "z"}, "appid": "null"})
+	}
+	data, _ := json.Marshal(apps)
+	body, ct := importBody(t, data)
+	importRefused(t, body, ct, "more than 5000 tiles and folders", "Nothing was imported")
+}

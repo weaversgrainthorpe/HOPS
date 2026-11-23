@@ -133,6 +133,15 @@ func convertIcon(ref string) (icon, iconURL string, usable bool) {
 	return genericIcon, "", false
 }
 
+// folderCount is how many folders a converted dashboard has.
+func folderCount(d models.Dashboard) int {
+	n := 0
+	for _, t := range d.Tabs {
+		n += len(t.Groups)
+	}
+	return n
+}
+
 // tileCount is how many tiles a converted dashboard has. A file that converts to none is empty (a
 // FormatError, ProblemEmpty), never an empty dashboard shown as "everything comes across".
 func tileCount(d models.Dashboard) int {
@@ -310,6 +319,9 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	notes = append(notes, page...)
 	if tileCount(dashboard) == 0 {
 		return nil, nil, &FormatError{ProblemEmpty, "HOPS read this Homer file, but it is empty: it has no services with items in them, no header links and no message, so there is nothing to import."}
+	}
+	if err := placementsProblem(tileCount(dashboard), folderCount(dashboard)); err != nil {
+		return nil, nil, err
 	}
 	out, err := json.Marshal(map[string]interface{}{"dashboards": []models.Dashboard{dashboard}})
 	return out, notes, err
@@ -618,6 +630,9 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 	notes = append(notes, pageNote...)
 	if tileCount(dashboard) == 0 {
 		return nil, nil, &FormatError{ProblemEmpty, "HOPS read this Dashy file, but it is empty: it has no sections with items in them (a section with only widgets has nothing HOPS can show) and no header links, so there is nothing to import."}
+	}
+	if err := placementsProblem(tileCount(dashboard), folderCount(dashboard)); err != nil {
+		return nil, nil, err
 	}
 	out, err := json.Marshal(map[string]interface{}{"dashboards": []models.Dashboard{dashboard}})
 	return out, notes, err

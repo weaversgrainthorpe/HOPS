@@ -122,6 +122,14 @@ func checkHeimdallSchema(ctx context.Context, db *sql.DB) error {
 		return unsafe(problem)
 	}
 	for _, table := range []string{"items", "item_tag"} {
+		// Heimdall's tables are ordinary rowid tables; WITHOUT ROWID is not one it makes (review N2).
+		var wr int64
+		if err := db.QueryRowContext(ctx, `SELECT wr FROM pragma_table_list WHERE schema = 'main' AND name = ?`, table).Scan(&wr); err != nil {
+			return damaged(err)
+		}
+		if wr != 0 {
+			return unsafe(fmt.Sprintf("its %s table is made WITHOUT ROWID", table))
+		}
 		spec := heimdallColumns[table]
 		allowed := map[string]bool{}
 		for _, c := range spec.allowed {

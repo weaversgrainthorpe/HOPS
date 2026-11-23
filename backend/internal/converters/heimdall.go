@@ -146,7 +146,13 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, er
 	byFolder := map[string][]int{}
 	var tagOrder []string
 	hasHome, hasUnpinned := false, false
+	// Counted before anything is copied: each app is a tile in every one of its folders, so the
+	// tiles and folders are checked against the import's caps as they are counted (review C1).
+	placements, distinctTags := 0, map[string]bool{}
 	for i, a := range apps {
+		if len(a.tags) > MaxImportTagsPerApp*4 {
+			return nil, nil, fmt.Errorf("%w: the app %q is in %d tags (HOPS takes at most %d tags for one app)", ErrImportTooLarge, snippet(a.title), len(a.tags), MaxImportTagsPerApp)
+		}
 		var tags []string
 		seen := map[string]bool{}
 		for _, t := range a.tags {
@@ -154,6 +160,19 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, er
 				seen[t] = true
 				tags = append(tags, t)
 			}
+		}
+		if len(tags) > MaxImportTagsPerApp {
+			return nil, nil, fmt.Errorf("%w: the app %q is in %d tags (HOPS takes at most %d tags for one app)", ErrImportTooLarge, snippet(a.title), len(tags), MaxImportTagsPerApp)
+		}
+		placements += max(len(tags), 1)
+		if len(tags) > 0 && a.pinned && a.onHome {
+			placements++
+		}
+		for _, t := range tags {
+			distinctTags[t] = true
+		}
+		if err := placementsProblem(placements, len(distinctTags)+2); err != nil {
+			return nil, nil, err
 		}
 		// An app on the home dashboard and in tags shows in each, as Heimdall shows it.
 		if len(tags) > 0 && a.pinned && a.onHome {

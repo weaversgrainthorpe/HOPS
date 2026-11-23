@@ -3,10 +3,12 @@ package converters
 import (
 	"bytes"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -172,6 +174,7 @@ func TestHeimdallDatabaseRefusals(t *testing.T) {
 		"view":            {emptyDatabase(t, heimdallItemsSQL+`; CREATE TABLE item_tag (item_id int, tag_id int); CREATE VIEW v AS SELECT * FROM items`), ErrUnsafeDatabase},
 		"trigger":         {emptyDatabase(t, heimdallItemsSQL+`; CREATE TABLE item_tag (item_id int, tag_id int); CREATE TRIGGER tr AFTER INSERT ON item_tag BEGIN SELECT 1; END`), ErrUnsafeDatabase},
 		"no tag_id":       {emptyDatabase(t, heimdallItemsSQL+`; CREATE TABLE item_tag (item_id int)`), ErrNotHeimdallDatabase},
+		"without rowid":   {emptyDatabase(t, heimdallItemsSQL+`; CREATE TABLE item_tag (item_id int, tag_id int, PRIMARY KEY (item_id, tag_id)) WITHOUT ROWID`), ErrUnsafeDatabase},
 	} {
 		_, _, err := ConvertFromHeimdallSQLite(c.data)
 		if !errors.Is(err, c.want) {
@@ -332,5 +335,103 @@ func TestHeimdallTagFolderOrder(t *testing.T) {
 	}
 	if strings.Join(names, ",") != "Home,Infrastructure,Media,Not pinned in Heimdall" {
 		t.Errorf("folders %v", names)
+	}
+}
+
+// growthCheck runs f and fails when this process's peak memory grew by more than 100 MB or it took
+// over 3 s (the fan-out files below reached 2.6 GB and more than 5 GB before the caps).
+func growthCheck(t *testing.T, f func()) {
+	t.Helper()
+	runtime.GC()
+	before := peakRSS()
+	start := time.Now()
+	f()
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("took %v", d)
+	}
+	if after := peakRSS(); before > 0 && after-before > 100<<20 {
+		t.Errorf("peak memory grew by %d MB", (after-before)>>20)
+	}
+}
+
+// Tag fan-out (review C1): an app is a tile in each of its tag folders, so a small file with apps in
+// thousands of tags is refused as too large, from the counts, before any tile is copied.
+func TestHeimdallTagFanOutRefused(t *testing.T) {
+	long := func(c string, n int) string { return strings.Repeat(c, n) }
+	t.Run("database", func(t *testing.T) {
+		var b strings.Builder
+		b.WriteString(heimdallItemsSQL + "; CREATE TABLE item_tag (item_id int, tag_id int);\n")
+		b.WriteString("INSERT INTO items (id, title, url, pinned, type) VALUES (0, 'app.dashboard', '', 0, 1);\n")
+		for a := 1; a <= 4; a++ {
+			fmt.Fprintf(&b, "INSERT INTO items (id, title, url, appdescription, pinned, type) VALUES (%d, '%s', 'https://a.example/%s', '%s', 1, 0);\n", a, long("t", 500), long("u", 2000), long("d", 4000))
+		}
+		b.WriteString("WITH RECURSIVE n(i) AS (SELECT 10 UNION ALL SELECT i+1 FROM n WHERE i < 20009) INSERT INTO items (id, title, url, pinned, type) SELECT i, 'tag' || i, 'tag' || i, 1, 1 FROM n;\n")
+		b.WriteString("WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i < 79999) INSERT INTO item_tag SELECT 1 + i % 4, 10 + i % 20000 FROM n;\n")
+		data := emptyDatabase(t, b.String())
+		growthCheck(t, func() {
+			_, _, err := ConvertFromHeimdallSQLite(data)
+			if !errors.Is(err, ErrImportTooLarge) || !strings.Contains(err.Error(), "tags") {
+				t.Errorf("want refused as too large, got %v", err)
+			}
+		})
+	})
+	t.Run("export", func(t *testing.T) {
+		tags := make([]string, 20000)
+		for i := range tags {
+			tags[i] = fmt.Sprintf("tag%d", i)
+		}
+		var apps []map[string]any
+		for a := 0; a < 12; a++ {
+			apps = append(apps, map[string]any{"title": long("t", 500), "url": "https://a.example/" + long("u", 2000),
+				"appdescription": long("d", 4000), "pinned": 1, "tags": tags, "appid": "null"})
+		}
+		data, _ := json.Marshal(apps)
+		growthCheck(t, func() {
+			_, _, err := ConvertFromHeimdall(data)
+			if !errors.Is(err, ErrImportTooLarge) {
+				t.Errorf("want refused as too large, got %v", err)
+			}
+		})
+	})
+	// Many apps each in a few tags: under the per-app cap, the total placements cap refuses it.
+	t.Run("export, many small fan-outs", func(t *testing.T) {
+		var apps []map[string]any
+		for a := 0; a < 2000; a++ {
+			apps = append(apps, map[string]any{"title": fmt.Sprintf("a%d", a), "url": "https://a.example", "pinned": 1,
+				"tags": []string{"x", "y", "z"}, "appid": "null"})
+		}
+		data, _ := json.Marshal(apps)
+		_, _, err := ConvertFromHeimdall(data)
+		if !errors.Is(err, ErrImportTooLarge) || !strings.Contains(err.Error(), "tiles and folders") {
+			t.Errorf("want refused as too large, got %v", err)
+		}
+	})
+}
+
+// Homer and Dashy share the cap: header links and notes count too.
+func TestPlacementCapHomerDashy(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("title: x\nsubtitle: s\nlinks:\n")
+	for i := 0; i < 3000; i++ {
+		fmt.Fprintf(&b, "  - name: L%d\n    url: https://l.example/%d\n", i, i)
+	}
+	b.WriteString("services:\n  - name: G\n    items:\n")
+	for i := 0; i < 2100; i++ {
+		fmt.Fprintf(&b, "      - name: T%d\n        url: https://t.example/%d\n", i, i)
+	}
+	if _, _, err := ConvertFromHomer([]byte(b.String())); !errors.Is(err, ErrImportTooLarge) {
+		t.Errorf("Homer: %v", err)
+	}
+	var d strings.Builder
+	d.WriteString("pageInfo:\n  title: x\n  navLinks:\n")
+	for i := 0; i < 3000; i++ {
+		fmt.Fprintf(&d, "    - title: L%d\n      path: https://l.example/%d\n", i, i)
+	}
+	d.WriteString("sections:\n  - name: G\n    items:\n")
+	for i := 0; i < 2100; i++ {
+		fmt.Fprintf(&d, "      - title: T%d\n        url: https://t.example/%d\n", i, i)
+	}
+	if _, _, err := ConvertFromDashy([]byte(d.String())); !errors.Is(err, ErrImportTooLarge) {
+		t.Errorf("Dashy: %v", err)
 	}
 }
