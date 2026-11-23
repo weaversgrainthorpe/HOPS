@@ -510,7 +510,10 @@ func quoted(ss []string) []string {
 // heimdallDatabaseProblem says why a SQLite file couldn't be read as Heimdall's database.
 func heimdallDatabaseProblem(err error) string {
 	const expected = " Import reads a dashboard export (one dashboard or Export all) or a Homer, Dashy or Heimdall file."
+	var fe *converters.FormatError
 	switch {
+	case errors.As(err, &fe):
+		return fe.Error()
 	case errors.Is(err, converters.ErrHOPSDatabase):
 		return "This file is a HOPS backup (the whole app), not a dashboard export. Restore it in Settings › Backups." + expected
 	case errors.Is(err, converters.ErrNotHeimdallDatabase):

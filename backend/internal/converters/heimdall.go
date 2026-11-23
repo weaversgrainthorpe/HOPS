@@ -271,6 +271,13 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, er
 		notes = append(notes, fmt.Sprintf("Not brought in: descriptions on %s, because each also had an app description, which HOPS used: %s.", countNoun(len(secondDescriptions), "app"), noteList(secondDescriptions)))
 	}
 	notes = append(notes, src.notes...)
+	if tileCount(dashboard) == 0 {
+		what := "database"
+		if src.export {
+			what = "export"
+		}
+		return nil, nil, &FormatError{ProblemEmpty, fmt.Sprintf("HOPS read this Heimdall %s, but it is empty: it has no apps in it, so there is nothing to import.", what)}
+	}
 	out, err := json.Marshal(map[string]interface{}{"dashboards": []models.Dashboard{dashboard}})
 	return out, notes, err
 }

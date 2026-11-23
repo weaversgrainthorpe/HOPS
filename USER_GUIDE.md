@@ -3235,7 +3235,9 @@ Good to know:
   isn't YAML or JSON at all names the line HOPS couldn't read; a file with
   PowerShell's `@'` and `'@` lines around it (from copying a sample out of
   a PowerShell script) says to delete those two lines; and a file HOPS can
-  read that isn't a dashboard file says what HOPS looked for.
+  read that isn't a dashboard file says what HOPS looked for. A Homer, Dashy or
+  Heimdall file with nothing in it to import (no services, sections or apps
+  with tiles) says it is empty, and **Import** stays off.
 - **A backup file is not imported here.** HOPS says it is a backup and
   points you to **Settings › Backups**, where you restore it.
 - **Parts HOPS doesn't recognise.** If a HOPS file has fields this HOPS

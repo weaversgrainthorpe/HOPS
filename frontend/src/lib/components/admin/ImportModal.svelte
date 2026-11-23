@@ -42,7 +42,9 @@
   // Each choice of file is its own check; an older answer that arrives late is dropped.
   let checkSeq = 0;
 
-  const ready = $derived(preview ? choicesReady(preview.dashboards, choices) : !!previewFailed && !!selectedFile);
+  // A reading with no tiles in it is nothing to import, never "everything comes across".
+  const emptyReading = $derived(!!preview?.counts && preview.counts.tiles === 0);
+  const ready = $derived(preview ? !emptyReading && choicesReady(preview.dashboards, choices) : !!previewFailed && !!selectedFile);
   const nothing = $derived(allSkipped(choices));
   const clashes = $derived(preview ? preview.dashboards.filter((d) => d.clash).length : 0);
   const reading = $derived(preview ? previewReading(preview, autoMatchIcons) : null);
@@ -239,7 +241,12 @@
       </div>
     {/if}
 
-    {#if preview && reading}
+    {#if preview && emptyReading}
+      <div class="alert alert-error" role="alert" data-testid="import-refused">
+        <Icon icon="mdi:alert-circle-outline" width="24" />
+        <span>HOPS read the file ({reading?.kind}), but there is nothing in it to import: it has no tiles.</span>
+      </div>
+    {:else if preview && reading}
       <div class="supported-formats" data-testid="import-preview">
         <p class="formats-title" data-testid="import-kind">{reading.kind}</p>
         <p class="preview-sub">What it will bring in:</p>
@@ -347,7 +354,7 @@
 
   {#snippet footer()}
     <div class="modal-actions">
-      {#if refused && !done && !partial}
+      {#if (refused || emptyReading) && !done && !partial}
         <p class="hint footer-why" data-testid="import-off-why">Import is off: HOPS can't import this file (see above).</p>
       {/if}
       <!-- Done: only the × (an information-only dialog has no footer Close). -->

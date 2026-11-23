@@ -286,4 +286,28 @@ describe('ImportModal preview', () => {
     expect(screen.queryByTestId('import-preview')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Import$/ })).toBeDisabled();
   });
+
+  it('a file HOPS reads as empty says so, and Import is off with the reason (review I5)', async () => {
+    vi.mocked(api.previewImport).mockRejectedValue(
+      httpError('Not imported: HOPS read this Homer file, but it is empty: it has no services with items in them, no header links and no message, so there is nothing to import. Nothing was imported.', 400)
+    );
+    render(ImportModal, { props: { onClose: vi.fn() } });
+    await pickFile();
+    expect(await screen.findByTestId('import-refused')).toHaveTextContent('it is empty: it has no services with items');
+    expect(screen.getByRole('button', { name: /^Import$/ })).toBeDisabled();
+    expect(screen.getByTestId('import-off-why')).toHaveTextContent('Import is off');
+  });
+
+  it('a reading with no tiles is never "everything comes across": Import is off', async () => {
+    vi.mocked(api.previewImport).mockResolvedValue({
+      ...homer,
+      counts: { ...homer.counts, folders: 0, tiles: 0, notes: 0, fontAwesome: 0, links: 0 },
+      notCarried: []
+    });
+    render(ImportModal, { props: { onClose: vi.fn() } });
+    await pickFile();
+    expect(await screen.findByTestId('import-refused')).toHaveTextContent('there is nothing in it to import');
+    expect(screen.queryByTestId('import-leave-out-none')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Import$/ })).toBeDisabled();
+  });
 });

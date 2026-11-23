@@ -91,3 +91,34 @@ func TestDetectFormatProblems(t *testing.T) {
 		t.Errorf("unwrapped: %q %v", f, err)
 	}
 }
+
+// A file that converts to no tiles is empty, said plainly, never an empty dashboard (review I5).
+func TestConvertEmptyIsRefused(t *testing.T) {
+	for name, c := range map[string]struct {
+		in   string
+		conv func([]byte) ([]byte, []string, error)
+		want string
+	}{
+		"homer, no services":   {"title: x\nservices: []\n", ConvertFromHomer, "no services with items"},
+		"homer, empty service": {"title: x\nservices:\n  - name: A\n    items: []\n", ConvertFromHomer, "no services with items"},
+		"dashy, no sections":   {"pageInfo:\n  title: x\nsections: []\n", ConvertFromDashy, "no sections with items"},
+		"dashy, widgets only":  {"sections:\n  - name: W\n    widgets:\n      - type: clock\n", ConvertFromDashy, "only widgets"},
+	} {
+		if c.conv == nil {
+			continue
+		}
+		_, _, err := c.conv([]byte(c.in))
+		var fe *FormatError
+		if !errors.As(err, &fe) || fe.Problem != ProblemEmpty || !strings.Contains(fe.Error(), c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// A Heimdall database with no apps (only its home pseudo-tag).
+	db := emptyDatabase(t, heimdallItemsSQL+`; CREATE TABLE item_tag (item_id int, tag_id int);
+		INSERT INTO items (id, title, url, pinned, type) VALUES (0, 'app.dashboard', '', 0, 1)`)
+	_, _, err := ConvertFromHeimdallSQLite(db)
+	var fe *FormatError
+	if !errors.As(err, &fe) || fe.Problem != ProblemEmpty || !strings.Contains(fe.Error(), "Heimdall database") {
+		t.Errorf("empty Heimdall database: %v", err)
+	}
+}
