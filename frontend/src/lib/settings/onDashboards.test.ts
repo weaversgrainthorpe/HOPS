@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { sameLink, linkKey, tilePlaces, rowPlaces, placesText } from './onDashboards';
+import { sameLink, linkKey, tilePlaces, rowPlaces, alreadyPlaces, alreadyMark, alreadyCountText } from './onDashboards';
 import type { LayoutDoc } from '$lib/types/layout';
 
 describe('sameLink: normalised links (Task 142)', () => {
@@ -42,34 +42,53 @@ const doc = {
 
 describe('already on your dashboards', () => {
 	const places = tilePlaces(doc);
+	// Each tile a row is on, as its mark's list shows it (Task 146): path, then why it matched.
+	const where = (r: Parameters<typeof rowPlaces>[0]) => alreadyPlaces(rowPlaces(r, places)).map((p) => p.label);
 	it('every tile of every dashboard, tab and folder', () => {
 		expect(places.get('https://jellyfin.example.com')?.map((p) => p.tile)).toEqual(['Jellyfin', 'Jellyfin copy']);
 	});
-	it("a row's link, its other paths and its link by name (same app) are matched", () => {
+	it("a row's link, its other paths and its link by name (same app) are matched, each saying why", () => {
 		const row = (suggestedUrl: string, extra: Record<string, unknown> = {}) => ({ suggestedUrl, rawFingerprint: {}, ...extra });
-		expect(placesText(rowPlaces(row('https://jellyfin.example.com/'), places))).toBe('Jellyfin on Media and 1 more');
-		expect(placesText(rowPlaces(row('http://192.0.2.5:5000'), places))).toBe('NAS on Home');
+		expect(where(row('https://jellyfin.example.com/'))).toEqual(['Media › Main › Jellyfin (by address)', 'Media › Main › Boxes › Jellyfin copy (by address)']);
+		expect(where(row('http://192.0.2.5:5000'))).toEqual(['Home › Main › NAS (by address)']);
 		expect(rowPlaces(row('http://192.0.2.6:5000'), places)).toEqual([]);
-		expect(placesText(rowPlaces(row('http://192.0.2.5:5000/x', { rawFingerprint: { paths: ['http://192.0.2.5:5000/'] } }), places))).toBe('NAS on Home (at /)');
+		expect(where(row('http://192.0.2.5:5000/x', { rawFingerprint: { paths: ['http://192.0.2.5:5000/'] } }))).toEqual(['Home › Main › NAS (at /)']);
 		// A row as the server sends it after Your domain: its link is the name, its address kept apart.
 		const byName = (outcome: string, name = 'films.example.com') => row(`https://${name}/`, {
 			domainCheck: { outcome, name, url: `https://${name}/`, addressUrl: 'http://192.0.2.5:5000/' } });
 		// Fix round 1 (I1): a tile at the row's address matches the row that now uses the name.
-		expect(placesText(rowPlaces(byName('same'), places))).toBe('NAS on Home');
-		// And the reverse: a tile at the name matches.
+		expect(where(byName('same'))).toEqual(['Home › Main › NAS (by address)']);
+		// And the reverse: a tile at the name matches, by its link by name.
 		// (Its address is a tile too: both copies of Jellyfin and the NAS tile.)
-		expect(placesText(rowPlaces(byName('same', 'jellyfin.example.com'), places))).toBe('Jellyfin on Media and 2 more');
+		expect(where(byName('same', 'jellyfin.example.com'))).toEqual([
+			'Media › Main › Jellyfin (by its link by name)', 'Media › Main › Boxes › Jellyfin copy (by its link by name)', 'Home › Main › NAS (by address)'
+		]);
 		// A name that answered with a different app is not this row's link; its address still is.
 		const other = row('http://192.0.2.9:8096/', { domainCheck: { outcome: 'different', name: 'jellyfin.example.com', url: 'https://jellyfin.example.com/', addressUrl: 'http://192.0.2.9:8096/' } });
 		expect(rowPlaces(other, places)).toEqual([]);
 	});
 	it("fix round 1 (I2): a file row matches a tile at the address its proxy forwards to, and a tile's away link", () => {
 		const row = (suggestedUrl: string, fp: Record<string, unknown> = {}) => ({ suggestedUrl, rawFingerprint: fp });
-		expect(placesText(rowPlaces(row('https://sonarr.example.com/', { behind: ['192.0.2.10:8003'] }), places))).toBe('Sonarr on Media');
-		expect(placesText(rowPlaces(row('https://wiki.example.com/'), places))).toBe('Wiki on Media (its away link)');
+		expect(where(row('https://sonarr.example.com/', { behind: ['192.0.2.10:8003'] }))).toEqual(['Media › Main › Sonarr (by the address its proxy forwards to)']);
+		expect(where(row('https://wiki.example.com/'))).toEqual(["Media › Main › Wiki (by the tile's away link)"]);
 	});
-	it('a match on one of the row\'s other paths says which path', () => {
+	it("a match on one of the row's other paths says which path", () => {
 		const r = { suggestedUrl: 'http://192.0.2.30/', rawFingerprint: { paths: ['http://192.0.2.30/admin'] } };
-		expect(placesText(rowPlaces(r, places))).toBe('NAS admin on Media (at /admin)');
+		expect(where(r)).toEqual(['Media › Main › NAS admin (at /admin)']);
+	});
+	it('two tiles of one name on one dashboard are two places', () => {
+		const twins = { dashboards: [{ id: 'd', name: 'Home', path: '/', order: 0, tabs: [{ id: 't', name: 'Main', order: 0, root: { children: [
+			tile('x1', 'NAS', 'http://192.0.2.5/'), tile('x2', 'NAS', 'http://192.0.2.5/')] } }] }] } as unknown as LayoutDoc;
+		expect(rowPlaces({ suggestedUrl: 'http://192.0.2.5/' }, tilePlaces(twins)).map((p) => p.tileId)).toEqual(['x1', 'x2']);
+	});
+	it("each place's Locate goes to the tile: its dashboard, tab and folders (the shared showOnDashboard target)", () => {
+		const [, copy] = alreadyPlaces(rowPlaces({ suggestedUrl: 'https://jellyfin.example.com/' }, places));
+		expect(copy.key).toBe('d1:b');
+		expect(copy.locate).toEqual({ kind: 'tile', id: 'b', dashboardId: 'd1', dashboardPath: '/media', dashboardName: 'Media', tabId: 't1', folderIds: ['f'] });
+	});
+	it('the mark and the count say how many', () => {
+		expect(alreadyMark(rowPlaces({ suggestedUrl: 'https://jellyfin.example.com/' }, places))).toBe('Already a tile (2)');
+		expect(alreadyCountText(1)).toBe('1 is already on your dashboards (left unticked)');
+		expect(alreadyCountText(3)).toBe('3 are already on your dashboards (left unticked)');
 	});
 });

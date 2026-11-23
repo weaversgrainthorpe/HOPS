@@ -2859,15 +2859,19 @@ category before adding it.
   rows the search or a filter hides are kept, and a line beside **Tick all**
   says how many there are and that they won't be added, with **Show all**.
 - A row added from this scan is marked **Added** and won't be added again.
-- **Already on your dashboards (n)**: a row whose link is already a tile's
-  link on any dashboard (the same scheme, name and port, and the same path;
-  the part after `?` doesn't count) is listed apart, folded below the list.
-  Each one says where it is, for example *Already: Jellyfin on Media*. These
+- **Already a tile (n)**: a row whose link is already a tile's link on any
+  dashboard (the same scheme, name and port, and the same path; the part
+  after `?` doesn't count) stays in its place in the list, with this mark
+  under its address. The number is how many tiles use it. Click the mark to
+  open the list of those tiles: each shows its dashboard, tab and folders,
+  why it matched (*by address*, *by its link by name*, *by the address its
+  proxy forwards to*, *by the tile's away link*, or *at /admin* for another
+  of the row's paths), and **Locate**, which opens that dashboard and
+  highlights the tile, as Locate does in Dead links and Duplicates. These
   rows aren't ticked, and **Tick all** and **Tick all likely matches** leave
-  them out; tick one by hand only if you want a second tile. A row whose
-  link by name (Your domain), its address, or a tile's away link counts
-  too. If HOPS can't read your
-  dashboards, it says so and keeps every row in the list.
+  them out; tick one by hand only if you want a second tile. A line above
+  the list says how many there are. If HOPS can't read your dashboards, it
+  says so, and no row is marked or ticked for you.
 - Each row can copy its address or open it in a new tab.
 - **Edit…** on a row opens the tile dialog, so you can set its icon,
   description and how it opens before adding it; the row is then marked
@@ -2935,9 +2939,9 @@ forwards to.
    names it looks up, then the addresses it checks.
 4. When the check ends, a note says how many addresses your file had, and
    where each one went. The places add up to that number:
-   - new sites, in the list;
-   - **already on your dashboards** (folded below the list, unticked; see
-     [Reviewing a scan's results](#reviewing-a-scans-results));
+   - sites in the list. The note also says how many of them are already
+     on your dashboards: those are left unticked and marked **Already a
+     tile** (see [Reviewing a scan's results](#reviewing-a-scans-results));
    - **Other paths of a site in the list**: one site with several paths
      (your bookmarks of one Grafana, say) is one row; its other paths are
      offered under its **Tile address** (**Other paths**). HOPS checks only
@@ -4468,7 +4472,7 @@ file.*
    file), click **Upload a file**, choose it, then click **Find sites**. HOPS checks only the
    addresses on your home network and opens the check's results: tick the
    new ones and click **Add *n* to dashboard** to add them as tiles. Sites
-   already on your dashboards are folded apart and not ticked.
+   already on your dashboards are marked **Already a tile** and not ticked.
 
 More: [Dates and times](#dates-and-times), [Icons](#icons) and [Sites from
 a file](#sites-from-a-file).

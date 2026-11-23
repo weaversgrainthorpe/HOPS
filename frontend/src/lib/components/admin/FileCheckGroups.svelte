@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
    * Where every address of a file went (Task 142): the number found in the file, then each place an
-   * address can be, with its count, adding up to it. The rows are the results list itself (new ones,
-   * and the folded "Already on your dashboards"); every other group is folded here (Diagnostics' Not
+   * address can be, with its count, adding up to it. The rows are the results list itself (those already
+   * on your dashboards are in it, unticked: Task 146, said here but not a group of their own); every
+   * other group is folded here (Diagnostics' Not
    * listed look: the heading and its count as the summary) and lists its addresses with why. Public
    * sites are listed by host name only. Nothing is only counted.
    */
@@ -10,18 +11,19 @@
   import { formatCount } from '$lib/utils/formatCount';
   import type { FileCheckNotes } from '$lib/utils/api';
   import { fileAccounting, fileFoundText, nmapLines, pathsFoundText, FILE_GROUPS } from '$lib/settings/fileSites';
+  import { alreadyCountText } from '$lib/settings/onDashboards';
 
   interface Props {
     notes: FileCheckNotes | null;
-    /** The file's rows not on a dashboard, and the ones already on one. */
-    newRows: number;
+    /** The file's rows in the list, and how many of them are already on a dashboard. */
+    rows: number;
     alreadyRows: number;
-    /** The dashboards could be read (else the rows aren't split, and that is said on the page). */
+    /** The dashboards could be read (else HOPS can't say which rows are already tiles, and that is said on the page). */
     dashboardsKnown: boolean;
   }
-  let { notes, newRows, alreadyRows, dashboardsKnown }: Props = $props();
+  let { notes, rows, alreadyRows, dashboardsKnown }: Props = $props();
 
-  const acc = $derived(fileAccounting(notes, newRows, alreadyRows));
+  const acc = $derived(fileAccounting(notes, rows));
   const extra = $derived([...nmapLines(notes), pathsFoundText(notes)].filter(Boolean));
   const whyOf = (id: string) => FILE_GROUPS.find((g) => g.id === id)?.why ?? 'Why';
 </script>
@@ -33,9 +35,9 @@
       <p class="lead" data-testid="file-found">{fileFoundText(acc.found)}</p>
       <ul class="lines">
         {#each acc.lines as l (l.key)}
-          {#if l.key === 'new' || l.key === 'already'}
-            <li data-testid={`file-line-${l.key}`}>
-              {formatCount(l.n)} {dashboardsKnown || l.key === 'already' ? l.label : (l.n === 1 ? 'is a site in the list below' : 'are sites in the list below')}
+          {#if l.key === 'rows'}
+            <li data-testid="file-line-rows">
+              {formatCount(l.n)} {l.label}{#if dashboardsKnown && alreadyRows > 0}<span data-testid="file-already">. {alreadyCountText(alreadyRows)}</span>{/if}
             </li>
           {:else}
             <li data-testid={`file-line-${l.key}`}>

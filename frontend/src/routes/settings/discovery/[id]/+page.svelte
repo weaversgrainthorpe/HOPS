@@ -27,7 +27,8 @@
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
   import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning, dashboards, config, configError, needsWholeConfig, otherDashboards } from '$lib/stores/config';
-  import { tilePlaces, rowPlaces, placesText, type TilePlace } from '$lib/settings/onDashboards';
+  import { tilePlaces, rowPlaces, alreadyMark, alreadyPlaces, alreadyCountText, type TilePlace } from '$lib/settings/onDashboards';
+  import PlacesList from '$lib/components/shared/PlacesList.svelte';
   import FileCheckGroups from '$lib/components/admin/FileCheckGroups.svelte';
   import {
     getScan, cancelScan, deleteScan, updateScanResult, promoteScan, createScan, EditLeaseError, ResultsGoneError, FieldError,
@@ -159,10 +160,11 @@
     );
   });
   const resultsFiltered = $derived(visibleResults.length < results.length);
-  // Already on your dashboards (Task 142): a row whose link matches a tile's link on any dashboard is
-  // listed apart, folded, unticked and never ticked by Select all (it would be a duplicate). It can
-  // still be ticked by hand. Read from the dashboards HOPS holds; when they can't be read, that is
-  // said and every row stays in the list.
+  // Already on your dashboards (Task 142; on the row since Task 146): a row whose link matches a tile's
+  // link on any dashboard stays in its place in the list, marked "Already a tile (n)" with a closed list
+  // of those tiles (each with Locate), unticked and never ticked by Select all (it would be a duplicate).
+  // It can still be ticked by hand. Read from the dashboards HOPS holds; when they can't be read, that
+  // is said and no row is marked.
   // Known: every dashboard is held. Until then the rows wait unticked under a quiet "reading" line; only a
   // real failure is said as one (LoadError), never the wait (fix round 1, I6).
   const dashboardsKnown = $derived(!!$config && !needsWholeConfig($config));
@@ -180,10 +182,9 @@
     return out;
   });
   const isAlready = (r: DiscoveryResult) => !!placesOf[r.id];
-  const mainResults = $derived(visibleResults.filter((r) => !isAlready(r)));
-  const alreadyResults = $derived(visibleResults.filter((r) => isAlready(r)));
+  // The rows Tick all and Tick all likely matches act on: shown, not added yet, not already a tile.
+  const tickable = $derived(visibleResults.filter((r) => r.curateState !== 'promoted' && !isAlready(r)));
   const alreadyCount = $derived(results.filter((r) => isAlready(r)).length);
-  let alreadyOpen = $state(false);
   // A row that turns out to be on a dashboard loses a default tick; a tick given by hand stays. Rows
   // read before the dashboards wait unticked (waitingTick) and get their default tick only once the
   // dashboards are known and they aren't on one, so no row is shown ticked and then unticked.
@@ -210,15 +211,12 @@
     }
     waitingTick = new Set();
   });
-  // For a file check: the file's own rows, new or already on your dashboards (a row found by trying a
-  // path the file names isn't an address of the file).
-  const fileRowsNew = $derived(results.filter((r) => !isPathWordRow(r) && !isAlready(r)).length);
+  // For a file check: the file's own rows, and how many of them are already on your dashboards (a row
+  // found by trying a path the file names isn't an address of the file).
+  const fileRows = $derived(results.filter((r) => !isPathWordRow(r)).length);
   const fileRowsAlready = $derived(results.filter((r) => !isPathWordRow(r) && isAlready(r)).length);
-  const allShownTicked = $derived(
-    mainResults.some((r) => r.curateState !== 'promoted') &&
-      mainResults.every((r) => r.curateState === 'promoted' || selected[r.id])
-  );
-  const someShownTicked = $derived(mainResults.some((r) => r.curateState !== 'promoted' && selected[r.id]));
+  const allShownTicked = $derived(tickable.length > 0 && tickable.every((r) => selected[r.id]));
+  const someShownTicked = $derived(visibleResults.some((r) => r.curateState !== 'promoted' && selected[r.id]));
   // "the 18 Nov 2026 scan"; one whose time HOPS didn't send reads "the earlier scan", never a blank.
   // A "From your file" scan is a check of the addresses in one file: it is called a check.
   const fromFile = $derived(isFileScan(scan));
@@ -703,17 +701,19 @@
     // user can't accidentally untick the visual "this is on the dashboard"
     // marker or attempt to re-promote a row that already shipped.
     // They also act on the rows shown only; ticks on filtered-out rows stay as they are.
-    // Rows already on your dashboards are never ticked by it: each is ticked by hand, if at all.
-    for (const r of mainResults) {
+    // Rows already on your dashboards are never ticked by it: each is ticked by hand, if at all (unticking
+    // all unticks them too).
+    for (const r of visibleResults) {
       if (r.curateState === 'promoted') continue;
+      if (state && isAlready(r)) continue;
       selected[r.id] = state;
       autoTicked.delete(r.id);
       waitingTick.delete(r.id);
     }
   }
   function selectAllHigh() {
-    for (const r of mainResults) {
-      if (r.curateState === 'promoted') continue;
+    // A row already on your dashboards keeps its tick as it is: never ticked for you.
+    for (const r of tickable) {
       selected[r.id] = r.confidence === 'high';
       autoTicked.delete(r.id);
     }
@@ -960,7 +960,16 @@
                 {#if r.gatewayNote}<div class="muted small" data-testid="gateway-note">{r.gatewayNote}</div>{/if}
                 {#if behindNote(r)}<div class="muted small" data-testid="behind-note">{behindNote(r)}</div>{/if}
                 {#if nameNoSiteNote(r)}<div class="muted small" data-testid="name-no-site-note">{nameNoSiteNote(r)}</div>{/if}
-                {#if placesOf[r.id]}<div class="muted small" data-testid="already-where">Already: {placesText(placesOf[r.id])}</div>{/if}
+                {#if placesOf[r.id]}
+                  <!-- Already on your dashboards (Task 146): the mark, opening to each tile that uses this
+                       address with the shared Locate (PlacesList, as the delete question and HOPS helpers
+                       list places). Closed at first. -->
+                  {@const where = placesOf[r.id]}
+                  <details class="already" data-testid="already-tile">
+                    <summary><span class="badge badge--neutral">{alreadyMark(where)}</span></summary>
+                    <PlacesList label={`Tiles that already use ${rowName}`} places={alreadyPlaces(where)} />
+                  </details>
+                {/if}
               </td>
               <td class="mono">{r.port}</td>
               {#if diff?.comparable}
@@ -1218,7 +1227,7 @@
     {/if}
     {#if fromFile && fileSummary}
       <!-- Where every address of the file went (Task 142): groups that add up to the number found. -->
-      <FileCheckGroups notes={fileNotes} newRows={fileRowsNew} alreadyRows={fileRowsAlready} {dashboardsKnown} />
+      <FileCheckGroups notes={fileNotes} rows={fileRows} alreadyRows={fileRowsAlready} {dashboardsKnown} />
     {/if}
 
     {#if domainNote}
@@ -1336,7 +1345,7 @@
       {/if}
       <div class="curate-toolbar">
         <div class="bulk">
-          <TickAll checked={allShownTicked} some={someShownTicked} filtered={resultsFiltered} disabled={mainResults.length === 0} onchange={toggleAll} />
+          <TickAll checked={allShownTicked} some={someShownTicked} filtered={resultsFiltered} disabled={tickable.length === 0} onchange={toggleAll} />
           <Button variant="secondary" size="small" onclick={selectAllHigh}>Tick all likely matches</Button>
         </div>
         <!-- Any scan, any narrowing (the search, or What's new): ticked rows it hides are said, never quiet. -->
@@ -1363,29 +1372,22 @@
         <!-- Never quiet (Task 142): a failed read of the dashboards is said, also when an earlier copy is
              still used for the comparison (fix round 2, r1). -->
         <LoadError what="your dashboards" error={dashboardsError}
-          note={dashboardsKnown ? undefined : "So HOPS can't say which of these are already on your dashboards: every row is in the list below, and none is ticked for you."}
+          note={dashboardsKnown ? undefined : "So HOPS can't say which of these are already on your dashboards: none is marked, and none is ticked for you."}
           stale={dashboardsKnown} staleNote="The rows are compared with the dashboards read earlier, which may be out of date."
           retryLabel="Retry reading your dashboards" onretry={() => loadConfig()} />
       {:else if !dashboardsKnown}
         <p class="muted small" role="status" data-testid="reading-dashboards">Reading your dashboards to find which of these you already have…</p>
       {/if}
+      {#if dashboardsKnown && alreadyCount > 0 && !fromFile}
+        <!-- A file check says it in its note above (FileCheckGroups). -->
+        <p class="muted small" data-testid="already-count">{alreadyCountText(alreadyCount)}.</p>
+      {/if}
       {#if $discoveryCategories.error}
         <LoadError what="the discovery categories" error={$discoveryCategories.error} stale={$discoveryCategories.loaded} retryLabel="Retry the discovery categories" onretry={loadCategories} />
       {/if}
       <ManageLink to="discovery-categories" link />
-      {#if mainResults.length > 0}
-        {@render resultsTable(mainResults, fromFile ? 'Sites found' : 'Results')}
-      {:else if alreadyResults.length > 0}
-        <EmptyState icon="mdi:check-circle-outline" data-testid="all-already">Everything this {scanWord} found is already on your dashboards: see below.</EmptyState>
-      {/if}
-      {#if alreadyResults.length > 0}
-        <!-- Already on your dashboards (Task 142): folded (Diagnostics' Not listed look), unticked, never
-             ticked by Select all; each row names where it is. -->
-        <details class="already" bind:open={alreadyOpen} data-testid="already-on-dashboards">
-          <summary><h3 class="sub-title">Already on your dashboards <span class="heading-count">({alreadyResults.length})</span></h3></summary>
-          <p class="muted small">These links are already tiles. They aren't ticked, and Select all leaves them out; tick one by hand only if you want a second tile.</p>
-          {@render resultsTable(alreadyResults, 'Already on your dashboards')}
-        </details>
+      {#if visibleResults.length > 0}
+        {@render resultsTable(visibleResults, fromFile ? 'Sites found' : 'Results')}
       {/if}
     {/if}
     </div>
@@ -1463,9 +1465,10 @@
     order: 10;
     margin: 0;
   }
-  .already { margin-top: 1.5rem; }
-  .already summary { cursor: pointer; color: var(--accent-text); }
-  .already summary .sub-title { display: inline; }
+  /* A row's "Already a tile (n)": FileCheckGroups' folded look; its places list under it. */
+  .already { margin-top: 0.25rem; }
+  .already summary { cursor: pointer; color: var(--accent-text); font-size: var(--font-small); }
+  .already :global(.places) { font-size: var(--font-small); margin-top: 0.25rem; }
   .path-choice { margin-top: 0.25rem; }
   .path-select { max-width: 100%; }
   .curate-toolbar {

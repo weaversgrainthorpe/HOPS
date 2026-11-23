@@ -161,7 +161,7 @@ export const FILE_GROUPS: { id: FileGroup; title: string; why: string }[] = [
 
 /** One line of the accounting: a count, and its group (absent for the rows, which are the list itself). */
 export interface FileCountLine {
-	key: 'new' | 'already' | FileGroup;
+	key: 'rows' | FileGroup;
 	n: number;
 	label: string;
 	group?: FileGroupList;
@@ -180,20 +180,19 @@ const SUMMARY_FIELD: Record<FileGroup, keyof NonNullable<FileCheckNotes['summary
 };
 
 /**
- * Where every address of the file went: the rows (split into new ones and ones already on your
- * dashboards, `newRows` + `alreadyRows` of the file's own rows) and each group. The lines add up to
- * `found`; `addsUp` is false when they don't (said, never hidden). Lines with 0 are left out.
+ * Where every address of the file went: the rows (the file's own rows in the list, `rows`, those already
+ * on your dashboards among them: Task 146 keeps them in the list, so they are no group of their own) and
+ * each group. The lines add up to `found`; `addsUp` is false when they don't (said, never hidden). Lines
+ * with 0 are left out.
  */
 export function fileAccounting(
 	n: FileCheckNotes | null | undefined,
-	newRows: number,
-	alreadyRows: number
+	rows: number
 ): { found: number; lines: FileCountLine[]; addsUp: boolean } | null {
 	const s = n?.summary;
 	if (!s) return null;
 	const lines: FileCountLine[] = [
-		{ key: 'new', n: newRows, label: newRows === 1 ? 'is a new site in the list below' : 'are new sites in the list below' },
-		{ key: 'already', n: alreadyRows, label: alreadyRows === 1 ? 'is already on your dashboards' : 'are already on your dashboards' }
+		{ key: 'rows', n: rows, label: rows === 1 ? 'is a site in the list below' : 'are sites in the list below' }
 	];
 	for (const g of FILE_GROUPS) {
 		const count = Number(s[SUMMARY_FIELD[g.id]] ?? 0);

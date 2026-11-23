@@ -1,7 +1,8 @@
 /**
- * Already on your dashboards (Task 142): a found link that matches a tile's link on any dashboard is
- * listed apart, never added by default (it would be a duplicate, not a discovery). Both kinds of job
- * use it: a network scan and a check of a file.
+ * Already on your dashboards (Task 142, shown on the row since Task 146): a found link that matches a
+ * tile's link on any dashboard stays in the list, marked "Already a tile (n)", and is never ticked for
+ * you (it would be a duplicate, not a discovery). Its mark opens to each tile that uses it, with the
+ * shared Locate (PlacesList). Both kinds of job use it: a network scan and a check of a file.
  *
  * Links are compared normalised: the scheme and the host in lower case, the usual port dropped, a
  * final slash ignored, the path compared as written. The query and the fragment are ignored.
@@ -9,6 +10,8 @@
 import type { LayoutDoc } from '$lib/types/layout';
 import { eachTile } from '$lib/utils/duplicates';
 import type { DiscoveryResult } from '$lib/utils/api';
+import type { Place } from '$lib/components/shared/PlacesList.svelte';
+import { formatCount } from '$lib/utils/formatCount';
 
 const USUAL_PORT: Record<string, string> = { 'http:': '80', 'https:': '443' };
 
@@ -36,6 +39,9 @@ export function sameLink(a: string | null | undefined, b: string | null | undefi
 	return ka !== null && ka === linkKey(b);
 }
 
+/** Which of the row's links matched a tile: its address, its link by name (Your domain), the address its proxy forwards to, or another path. */
+export type MatchBy = 'address' | 'name' | 'proxy' | 'path';
+
 /** Where a tile is: its name, the dashboard it is on, and whether its away link is the one that matched. */
 export interface TilePlace {
 	tile: string;
@@ -43,6 +49,15 @@ export interface TilePlace {
 	away?: boolean;
 	/** Set by rowPlaces: the row's other path that matched (its own link and address need no note). */
 	path?: string;
+	/** Set by rowPlaces: which of the row's links matched. */
+	by?: MatchBy;
+	/** Where Locate goes, and the path shown (Dashboard › Tab › Folder…). */
+	tileId: string;
+	dashboardId: string;
+	dashboardPath: string;
+	tabId: string;
+	tabName: string;
+	folders: Array<{ id: string; name: string }>;
 }
 
 /** Every tile's link key (its link, and its away link), with where each tile with that link is. */
@@ -54,18 +69,22 @@ export function tilePlaces(doc: LayoutDoc | null | undefined): Map<string, TileP
 		if (list) list.push(place);
 		else out.set(key, [place]);
 	};
-	eachTile(doc, ({ tile, dashboard }) => {
+	eachTile(doc, ({ tile, dashboard, tabId, tabName, folders }) => {
 		const name = typeof tile.name === 'string' && tile.name.trim() ? tile.name : tile.url;
+		const at = {
+			tile: name, dashboard: dashboard.name, tileId: tile.id, dashboardId: dashboard.id, dashboardPath: dashboard.path,
+			tabId, tabName, folders
+		};
 		const key = linkKey(tile.url);
-		put(key, { tile: name, dashboard: dashboard.name });
+		put(key, at);
 		const away = linkKey(typeof tile.awayUrl === 'string' ? tile.awayUrl : '');
-		if (away !== null && away !== key) put(away, { tile: name, dashboard: dashboard.name, away: true });
+		if (away !== null && away !== key) put(away, { ...at, away: true });
 	});
 	return out;
 }
 
-/** A row's links, each with the path note it gets when it is the one that matches ('' for none). */
-type RowLink = { url: string; path: string };
+/** A row's links, each with the path note it gets when it is the one that matches ('' for none), and which link it is. */
+type RowLink = { url: string; path: string; by: MatchBy };
 
 /**
  * The links a row stands for: its link, its own address (a network row whose link was switched to its
@@ -73,14 +92,16 @@ type RowLink = { url: string; path: string };
  * https, as the file may not say), its link by name when that is the same app, and its other paths.
  */
 export function rowLinks(r: Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerprint' | 'domainCheck'>): RowLink[] {
-	const out: RowLink[] = [{ url: r.suggestedUrl, path: '' }];
 	const dc = r.domainCheck;
-	if (dc?.addressUrl) out.push({ url: dc.addressUrl, path: '' });
-	if (dc && dc.outcome === 'same' && dc.url) out.push({ url: dc.url, path: '' });
+	const byName = !!dc && dc.outcome === 'same' && !!dc.url;
+	// The row's link is its link by name when Your domain switched it to the name.
+	const out: RowLink[] = [{ url: r.suggestedUrl, path: '', by: byName && sameLink(r.suggestedUrl, dc!.url) ? 'name' : 'address' }];
+	if (dc?.addressUrl) out.push({ url: dc.addressUrl, path: '', by: 'address' });
+	if (byName) out.push({ url: dc!.url!, path: '', by: 'name' });
 	const behind = r.rawFingerprint?.behind;
 	if (Array.isArray(behind))
 		for (const b of behind)
-			if (typeof b === 'string' && b) out.push({ url: `http://${b}/`, path: '' }, { url: `https://${b}/`, path: '' });
+			if (typeof b === 'string' && b) out.push({ url: `http://${b}/`, path: '', by: 'proxy' }, { url: `https://${b}/`, path: '', by: 'proxy' });
 	const paths = r.rawFingerprint?.paths;
 	if (Array.isArray(paths))
 		for (const p of paths) {
@@ -91,7 +112,7 @@ export function rowLinks(r: Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerpri
 			} catch {
 				/* shown as written */
 			}
-			out.push({ url: p, path });
+			out.push({ url: p, path, by: 'path' });
 		}
 	return out;
 }
@@ -104,21 +125,59 @@ export function rowPlaces(r: Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerpr
 		const key = linkKey(link.url);
 		if (key === null) continue;
 		for (const p of places.get(key) ?? []) {
-			const id = `${p.tile}\u0000${p.dashboard}`;
+			// One entry per tile (two tiles of one name on one dashboard are two places).
+			const id = `${p.dashboardId}\u0000${p.tileId}`;
 			if (!seen.has(id)) {
 				seen.add(id);
-				out.push(link.path ? { ...p, path: link.path } : p);
+				out.push({ ...p, by: link.by, ...(link.path ? { path: link.path } : {}) });
 			}
 		}
 	}
 	return out;
 }
 
-/** "Jellyfin on Media", "Jellyfin on Media (its away link) and 1 more", "NAS admin on Home (at /admin)". */
-export function placesText(places: TilePlace[]): string {
-	if (places.length === 0) return '';
-	const p = places[0];
-	const notes = [p.away ? 'its away link' : '', p.path ? `at ${p.path}` : ''].filter(Boolean).join(', ');
-	const first = `${p.tile} on ${p.dashboard}${notes ? ` (${notes})` : ''}`;
-	return places.length === 1 ? first : `${first} and ${places.length - 1} more`;
+const BY_TEXT: Record<MatchBy, string> = {
+	address: 'by address',
+	name: 'by its link by name',
+	proxy: 'by the address its proxy forwards to',
+	path: ''
+};
+
+/** Why a tile matched: "by address", "by the tile's away link", "at /admin" (another path of the row). */
+export function matchText(p: TilePlace): string {
+	const notes = [p.away ? "by the tile's away link" : BY_TEXT[p.by ?? 'address'], p.path ? `at ${p.path}` : ''].filter(Boolean);
+	return notes.join(', ');
+}
+
+const named = (s: string, fallback: string) => (s && s.trim() ? s : fallback);
+
+/**
+ * The row's mark: "Already a tile" with how many, as "Already a tile (2)".
+ */
+export function alreadyMark(places: TilePlace[]): string {
+	return `Already a tile (${formatCount(places.length)})`;
+}
+
+/**
+ * Each tile a row is already on, for the shared places list (PlacesList, as Settings › HOPS helpers'
+ * SSH script tiles list them): its path, Dashboard › Tab › Folder… › Tile, why it matched in brackets,
+ * and the shared Locate (showOnDashboard) to the tile.
+ */
+export function alreadyPlaces(places: TilePlace[]): Place[] {
+	return places.map((p) => {
+		const path = [named(p.dashboard, '(unnamed dashboard)'), named(p.tabName, '(unnamed tab)'), ...p.folders.map((f) => named(f.name, 'Untitled folder')), named(p.tile, '(unnamed tile)')];
+		return {
+			key: `${p.dashboardId}:${p.tileId}`,
+			label: `${path.join(' › ')} (${matchText(p)})`,
+			locate: {
+				kind: 'tile', id: p.tileId, dashboardId: p.dashboardId, dashboardPath: p.dashboardPath, dashboardName: p.dashboard,
+				tabId: p.tabId, folderIds: p.folders.map((f) => f.id)
+			}
+		};
+	});
+}
+
+/** The summary's count: "2 are already on your dashboards (left unticked)". */
+export function alreadyCountText(n: number): string {
+	return `${formatCount(n)} ${n === 1 ? 'is' : 'are'} already on your dashboards (left unticked)`;
 }

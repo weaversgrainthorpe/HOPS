@@ -9,7 +9,12 @@ vi.mock('$lib/stores/auth', () => ({
   waitForAuthChecked: vi.fn(async () => {}),
 }));
 vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) }));
-// The dashboards are read by the test itself (setLayout): Already on your dashboards (Task 142) reads them.
+// Locate on a row's "Already a tile" list is the shared reveal (Task 146).
+vi.mock('$lib/utils/showIt', async () => ({
+  ...(await vi.importActual<object>('$lib/utils/showIt')),
+  showOnDashboard: vi.fn(),
+}));
+// The dashboards are read by the test itself (setLayout): Already on your dashboards (Task 142, 146) reads them.
 vi.mock('$lib/stores/config', async () => ({
   ...(await vi.importActual<object>('$lib/stores/config')),
   loadConfig: vi.fn(async () => {}),
@@ -31,6 +36,7 @@ import { categoryList } from '../../../../test/discoveryCategoryFixture';
 import { toast } from '$lib/stores/toast';
 import Page from './+page.svelte';
 import { config, configError, otherDashboards } from '$lib/stores/config';
+import { showOnDashboard } from '$lib/utils/showIt';
 import type { LayoutDoc } from '$lib/types/layout';
 
 /** The dashboards the page reads (whole, as loadConfig leaves them). */
@@ -565,7 +571,7 @@ describe('a check of the addresses in your file', () => {
     expect(notes.map((n) => n.textContent?.trim())).toEqual(['behind your proxy: 192.0.2.10:8003']);
   });
 
-  it('fix round 1 (I2, I3): a tile at the forwarded-to address folds the name row; an address checked because its name gave no site says so', async () => {
+  it('fix round 1 (I2, I3): a tile at the forwarded-to address marks the name row; an address checked because its name gave no site says so', async () => {
     setLayout([{ id: 'd1', name: 'Media', path: '/m', order: 0, tabs: [{ id: 't', name: 'Main', order: 0, root: { children: [
       { id: 'x', kind: 'tile', type: 'link', name: 'Sonarr', url: 'http://192.0.2.10:8003', icon: '', openMode: 'newtab', size: 'medium', order: 0 }] } }] }]);
     m.getScan.mockResolvedValue({
@@ -576,8 +582,12 @@ describe('a check of the addresses in your file', () => {
       ],
       recentHosts: [], phase: '', warnings: [],
     });
-    render(Page);
-    expect((await screen.findByTestId('already-on-dashboards')).textContent).toContain('Already: Sonarr on Media');
+    const { container } = render(Page);
+    const mark = await screen.findByTestId('already-tile');
+    expect(mark.closest('tbody')?.getAttribute('data-result-id')).toBe('f2');
+    expect([...mark.querySelectorAll('li .where')].map((li) => li.textContent)).toEqual(['Media › Main › Sonarr (by the address its proxy forwards to)']);
+    // Unticked, in the list like any other row.
+    expect(container.querySelector<HTMLInputElement>('tbody[data-result-id="f2"] input[type="checkbox"]')!.checked).toBe(false);
     expect((await screen.findByTestId('name-no-site-note')).textContent).toBe('its name radarr.example.com gave no site, so this address is used');
   });
 
@@ -598,7 +608,9 @@ describe('a check of the addresses in your file', () => {
   });
 });
 
-// Task 142: a found link that is already a tile on any dashboard is listed apart, for both kinds of job.
+// Task 142, shown on the row since Task 146: a found link that is already a tile on any dashboard stays in
+// the list, unticked, marked "Already a tile (n)" with a closed list of where (each with Locate). Both
+// kinds of job: a network scan here, a check of a file further down.
 describe('already on your dashboards', () => {
   const tile = (id: string, name: string, url: string) => ({ id, kind: 'tile', type: 'link', name, url, icon: '', openMode: 'newtab', size: 'medium', order: 0 });
   const dash = (id: string, name: string, tiles: unknown[]) => ({ id, name, path: `/${id}`, order: 0, tabs: [{ id: `${id}-t`, name: 'Main', order: 0, root: { children: tiles } }] });
@@ -622,40 +634,68 @@ describe('already on your dashboards', () => {
     m.getScan.mockResolvedValue({ scan: { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 },
       results: rows(), recentHosts: [], phase: '', warnings: [] });
     m.getScanDiff.mockResolvedValue({ scanId: 's1', comparable: false, ignored: [], states: {}, previous: {}, counts: { new: 0, changed: 0, unchanged: 0, gone: 0 }, gone: [] });
+    vi.mocked(showOnDashboard).mockReset();
   });
+  const markOf = (container: HTMLElement, id: string) => container.querySelector<HTMLDetailsElement>(`tbody[data-result-id="${id}"] [data-testid="already-tile"]`);
 
-  it('folded apart, naming where each one is; unticked even when likely; a link by name counts too', async () => {
+  it('in the main list, in their place, unticked even when likely; each marked with how many; a link by name counts too', async () => {
     const { container } = render(Page);
-    const fold = await screen.findByTestId('already-on-dashboards') as HTMLDetailsElement;
-    expect(fold.open).toBe(false);
-    expect(fold.querySelector('summary')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Already on your dashboards (3)');
-    const where = [...fold.querySelectorAll('[data-testid="already-where"]')].map((e) => e.textContent?.trim());
-    expect(where).toEqual(['Already: Jellyfin on Media and 1 more', 'Already: Films on Media', 'Already: Radarr on Media']);
+    await waitFor(() => expect(markOf(container, 'a1')).not.toBeNull());
+    expect(screen.queryByTestId('already-on-dashboards')).toBeNull();
     const main = container.querySelector('table[aria-label="Results"]')!;
-    expect([...main.querySelectorAll('tbody.result')].map((b) => b.getAttribute('data-result-id'))).toEqual(['a2']);
+    expect([...main.querySelectorAll('tbody.result')].map((b) => b.getAttribute('data-result-id'))).toEqual(['a1', 'a2', 'a3', 'a4']);
+    expect(container.querySelectorAll('table.results')).toHaveLength(1);
+    const marks = ['a1', 'a2', 'a3', 'a4'].map((id) => markOf(container, id)?.querySelector('summary')?.textContent?.trim() ?? null);
+    expect(marks).toEqual(['Already a tile (2)', null, 'Already a tile (1)', 'Already a tile (1)']);
     // High confidence ticks a new row by default, never one already on a dashboard.
     const box = (id: string) => container.querySelector<HTMLInputElement>(`tbody[data-result-id="${id}"] input[type="checkbox"]`)!;
     expect(box('a2').checked).toBe(true);
     expect(box('a1').checked).toBe(false);
     expect(box('a3').checked).toBe(false);
     expect(box('a4').checked).toBe(false);
+    // The summary says how many.
+    expect(screen.getByTestId('already-count').textContent).toBe('3 are already on your dashboards (left unticked).');
+  });
+
+  it('the list of places is closed at first and opens to each tile with why it matched; Locate is the shared reveal', async () => {
+    const { container } = render(Page);
+    await waitFor(() => expect(markOf(container, 'a1')).not.toBeNull());
+    const mark = markOf(container, 'a1')!;
+    expect(mark.open).toBe(false);
+    await fireEvent.click(mark.querySelector('summary')!);
+    expect(mark.open).toBe(true);
+    const list = within(mark).getByRole('list', { name: 'Tiles that already use Jellyfin' });
+    expect([...list.querySelectorAll('li .where')].map((li) => li.textContent)).toEqual([
+      'Media › Main › Jellyfin (by address)', 'Home › Main › Jellyfin again (by address)'
+    ]);
+    expect([...markOf(container, 'a3')!.querySelectorAll('li .where')].map((li) => li.textContent)).toEqual(['Media › Main › Films (by its link by name)']);
+    expect([...markOf(container, 'a4')!.querySelectorAll('li .where')].map((li) => li.textContent)).toEqual(['Media › Main › Radarr (by address)']);
+    const locates = within(list).getAllByRole('button', { name: /Locate/ });
+    expect(locates).toHaveLength(2);
+    await fireEvent.click(locates[1]);
+    expect(showOnDashboard).toHaveBeenCalledWith({ kind: 'tile', id: 't3', dashboardId: 'd2', dashboardPath: '/d2', dashboardName: 'Home', tabId: 'd2-t', folderIds: [] });
   });
 
   it('Select all and Tick all likely matches leave them out; one can still be ticked by hand', async () => {
     const { container } = render(Page);
-    await screen.findByTestId('already-on-dashboards');
+    await waitFor(() => expect(markOf(container, 'a1')).not.toBeNull());
     const box = (id: string) => container.querySelector<HTMLInputElement>(`tbody[data-result-id="${id}"] input[type="checkbox"]`)!;
     await fireEvent.click(box('a2')); // untick, so Select all ticks
     const all = screen.getByRole('checkbox', { name: /Select all|Tick all/ });
     await fireEvent.click(all);
     expect(box('a2').checked).toBe(true);
     expect(box('a1').checked).toBe(false);
+    expect(box('a3').checked).toBe(false);
+    expect(box('a4').checked).toBe(false);
     await fireEvent.click(screen.getByRole('button', { name: 'Tick all likely matches' }));
     expect(box('a1').checked).toBe(false);
     expect(box('a3').checked).toBe(false);
     await fireEvent.click(box('a1'));
     expect(box('a1').checked).toBe(true);
     expect(screen.getByRole('button', { name: 'Add 2 to dashboard' })).toBeTruthy();
+    // Tick all likely matches leaves a hand tick as it is.
+    await fireEvent.click(screen.getByRole('button', { name: 'Tick all likely matches' }));
+    expect(box('a1').checked).toBe(true);
   });
 
   it("the dashboards can't be read: said, and every row stays in the list", async () => {
@@ -663,13 +703,14 @@ describe('already on your dashboards', () => {
     const { container } = render(Page);
     config.set(null);
     await waitFor(() => expect(container.querySelectorAll('tbody.result').length).toBe(4));
-    expect(screen.queryByTestId('already-on-dashboards')).toBeNull();
-    await waitFor(() => expect(document.body.textContent).toContain("Couldn't load your dashboards: HOPS is busy. So HOPS can't say which of these are already on your dashboards"));
+    expect(screen.queryAllByTestId('already-tile')).toHaveLength(0);
+    expect(screen.queryByTestId('already-count')).toBeNull();
+    await waitFor(() => expect(document.body.textContent).toContain("Couldn't load your dashboards: HOPS is busy. So HOPS can't say which of these are already on your dashboards: none is marked, and none is ticked for you."));
     // None is ticked for you while HOPS can't tell.
     expect(container.querySelectorAll('tbody input[type="checkbox"]:checked')).toHaveLength(0);
   });
 
-  it('fix round 1 (I6): dashboards read after the scan: a quiet reading line, never an alert; rows wait unticked, then fold', async () => {
+  it('fix round 1 (I6): dashboards read after the scan: a quiet reading line, never an alert; rows wait unticked, then are marked', async () => {
     const tiles = [dash('d1', 'Media', [tile('t2', 'Films', 'https://films.example.com')])];
     config.set(null);
     const { container } = render(Page);
@@ -680,9 +721,10 @@ describe('already on your dashboards', () => {
     // High confidence, but not ticked until HOPS knows they aren't already tiles.
     expect(box('a2').checked).toBe(false);
     expect(box('a3').checked).toBe(false);
+    expect(screen.queryAllByTestId('already-tile')).toHaveLength(0);
     setLayout(tiles);
-    const fold = await screen.findByTestId('already-on-dashboards');
-    expect(fold.querySelector('tbody[data-result-id="a3"]')).not.toBeNull();
+    await waitFor(() => expect(markOf(container, 'a3')).not.toBeNull());
+    expect(screen.queryAllByTestId('already-tile')).toHaveLength(1);
     expect(box('a3').checked).toBe(false);
     await waitFor(() => expect(box('a2').checked).toBe(true));
     expect(screen.queryByTestId('reading-dashboards')).toBeNull();
@@ -731,7 +773,7 @@ describe('already on your dashboards', () => {
   it('r1: a failed read of the dashboards is said even while an earlier copy is used', async () => {
     configError.set('HOPS is busy');
     render(Page);
-    await screen.findByTestId('already-on-dashboards');
+    await screen.findAllByTestId('already-tile');
     await waitFor(() => expect(document.body.textContent).toContain("Couldn't load your dashboards: HOPS is busy."));
     expect(document.body.textContent).toContain('The rows are compared with the dashboards read earlier, which may be out of date.');
   });
@@ -740,7 +782,7 @@ describe('already on your dashboards', () => {
     m.getScan.mockResolvedValue({ scan: { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 },
       results: [rows()[0]], recentHosts: [], phase: '', warnings: [] });
     render(Page);
-    await screen.findByTestId('already-on-dashboards');
+    await screen.findAllByTestId('already-tile');
     expect((screen.getByRole('checkbox', { name: /Tick all/ }) as HTMLInputElement).disabled).toBe(true);
   });
 });
@@ -791,7 +833,7 @@ describe('a file check: where every address went (Task 142)', () => {
     expect(screen.getByTestId('file-found').textContent).toBe('Your file had 9 addresses. Each one is in one place below.');
     const lines = [...box.querySelectorAll('ul.lines > li')].map((li) => (li.querySelector('summary')?.textContent ?? li.textContent ?? '').replace(/\s+/g, ' ').trim());
     expect(lines).toEqual([
-      '1 is a new site in the list below', '1 is already on your dashboards', 'Other paths of a site in the list (1)',
+      '2 are sites in the list below. 1 is already on your dashboards (left unticked)', 'Other paths of a site in the list (1)',
       'Public sites, not checked (2)', "Name couldn't be looked up (1)", "Didn't answer (1)",
       'Answered, but not with a page you can open (1)', 'Not read (1)',
     ]);
@@ -803,8 +845,17 @@ describe('a file check: where every address went (Task 142)', () => {
     expect(within(lookup).getAllByRole('row')[1].textContent).toContain("flaky.example.comHOPS couldn't look up its name");
     expect(box.textContent).toContain('HOPS also found 1 site by trying the paths your file names (like /grafana).');
     expect(box.textContent).toContain("2 other services in it aren't web pages, so they weren't checked.");
-    // The row on a dashboard is in the folded group, not the list.
-    expect((await screen.findByTestId('already-on-dashboards')).textContent).toContain('Already: Jellyfin on Media');
+    // The row on a dashboard stays in the list, unticked, marked with where it is (Task 146); the note
+    // above says the count, so no second line under the toolbar.
+    const mark = await screen.findByTestId('already-tile');
+    expect(mark.closest('tbody')?.getAttribute('data-result-id')).toBe('r2');
+    expect(mark.querySelector('summary')?.textContent?.trim()).toBe('Already a tile (1)');
+    expect((mark as HTMLDetailsElement).open).toBe(false);
+    expect([...mark.querySelectorAll('li .where')].map((li) => li.textContent)).toEqual(['Media › Main › Jellyfin (by address)']);
+    await fireEvent.click(within(mark).getByRole('button', { name: /Locate/ }));
+    expect(showOnDashboard).toHaveBeenCalledWith({ kind: 'tile', id: 'x', dashboardId: 'd1', dashboardPath: '/m', dashboardName: 'Media', tabId: 't', folderIds: [] });
+    expect(document.querySelector<HTMLInputElement>('tbody[data-result-id="r2"] input[type="checkbox"]')!.checked).toBe(false);
+    expect(screen.queryByTestId('already-count')).toBeNull();
   });
 
   it("counts that don't add up are said", async () => {

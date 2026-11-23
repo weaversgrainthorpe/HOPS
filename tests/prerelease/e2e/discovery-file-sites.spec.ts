@@ -2,13 +2,13 @@ import { test, expect, type Page } from './fixtures';
 import { getCsrfToken, deleteDashboardsNamed } from '../helpers';
 import { startSites, type FixtureSites } from './fileSitesSite';
 
-// Settings › Discovery › Sites from a file (Tasks 104, 126 and 142): upload a Caddyfile naming two
+// Settings › Discovery › Sites from a file (Tasks 104, 126, 142 and 146): upload a Caddyfile naming two
 // fake sites on loopback (127.0.0.1 counts as yours) and one public address (a documentation range:
 // counted and listed by name, never opened). The upload goes straight to the check's results page (as a
 // scan), which says how many addresses the file had and where each one went. Add one site to a
-// dashboard, give HOPS the same file again (only that file is looked at: the added site is now listed
-// apart, under Already on your dashboards), then paste text and Find sites. Real browser: the file
-// chooser, the live progress and the Add dialog.
+// dashboard, give HOPS the same file again (only that file is looked at: the added site stays in the
+// list, unticked, marked Already a tile, and its Locate goes to the tile), then paste text and Find
+// sites. Real browser: the file chooser, the live progress, the Add dialog and Locate.
 
 const DASH = 'File sites e2e';
 
@@ -101,7 +101,8 @@ test.describe('Sites from a file', () => {
 		// Where every address went: the groups add up to what the file had (Task 142).
 		const groups = page.getByTestId('file-groups');
 		await expect(page.getByTestId('file-found')).toHaveText('Your file had 3 addresses. Each one is in one place below.');
-		await expect(groups.getByTestId('file-line-new')).toHaveText('2 are new sites in the list below');
+		await expect(groups.getByTestId('file-line-rows')).toHaveText('2 are sites in the list below');
+		await expect(page.getByTestId('already-tile')).toHaveCount(0);
 		const pub = groups.getByTestId('file-line-public');
 		await expect(pub.locator('summary')).toHaveText('Public sites, not checked (1)');
 		await pub.locator('summary').click();
@@ -135,29 +136,46 @@ test.describe('Sites from a file', () => {
 		const cfg = JSON.stringify(await (await page.request.get('/api/config')).json());
 		expect(cfg).toContain(DASH);
 		expect(cfg).toContain(wiki.replace('http://', ''));
+		const dashUrl = page.url();
+		// The wiki tile's id, to check Locate marks it.
+		type Node = { id: string; kind?: string; url?: string; children?: Node[]; content?: { children?: Node[] } };
+		const doc = (await (await page.request.get('/api/config')).json()) as { dashboards: Array<{ name: string; tabs: Array<{ root: { children: Node[] } }> }> };
+		// Added tiles go in their category's folder: walk folders too.
+		const all = (list: Node[]): Node[] => list.flatMap((n) => [n, ...all(n.content?.children ?? n.children ?? [])]);
+		const wikiTile = all(doc.dashboards.find((d) => d.name === DASH)!.tabs.flatMap((t) => t.root.children)).find((n) => n.kind === 'tile' && (n.url ?? '').startsWith(wiki))!;
+		expect(wikiTile, 'the added wiki tile').toBeTruthy();
 
 		try {
 			await page.goto(`/settings/discovery/${firstCheck}`);
 			await expect(page.getByText('1 already added ·')).toBeVisible();
 
-			// The same file again: a new check of that file only. The wiki is now a tile, so it is listed
-			// apart, folded and unticked, naming where it is; the notes site is the one new row.
+			// The same file again: a new check of that file only. The wiki is now a tile, so it stays in the
+			// list, unticked, marked Already a tile; its closed list names the tile, with Locate.
 			await page.goto('/settings/discovery/file');
 			await giveFile();
 			await expect(page).not.toHaveURL(new RegExp(`/${firstCheck}$`));
 			await expect(page.getByTestId('file-found')).toHaveText('Your file had 3 addresses. Each one is in one place below.', { timeout: 60_000 });
-			await expect(page.getByTestId('file-line-new')).toHaveText('1 is a new site in the list below');
-			await expect(page.getByTestId('file-line-already')).toHaveText('1 is already on your dashboards');
-			await expect(rows).toHaveCount(1);
-			const already = page.getByTestId('already-on-dashboards');
-			await expect(already.locator('summary')).toHaveText('Already on your dashboards (1)');
-			await already.locator('summary').click();
-			await expect(already.getByTestId('already-where')).toHaveText(`Already: Fixture Wiki on ${DASH}`);
-			await expect(already.locator('input[type="checkbox"]')).not.toBeChecked();
+			await expect(page.getByTestId('file-line-rows')).toHaveText('2 are sites in the list below. 1 is already on your dashboards (left unticked)');
+			await expect(rows).toHaveCount(2);
+			const again = rows.filter({ has: page.locator('.file-address', { hasText: exact(wiki) }) });
+			const mark = again.getByTestId('already-tile');
+			await expect(mark.locator('summary')).toHaveText('Already a tile (1)');
+			// Closed at first.
+			await expect(mark.getByRole('button', { name: 'Locate' })).toBeHidden();
+			await expect(again.locator('input[type="checkbox"]')).not.toBeChecked();
 			// Tick all leaves it out.
 			await page.locator('[data-tick-all] input').check();
-			await expect(already.locator('input[type="checkbox"]')).not.toBeChecked();
+			await expect(again.locator('input[type="checkbox"]')).not.toBeChecked();
 			await expect(page.getByRole('button', { name: 'Add 1 to dashboard' })).toBeVisible();
+			// Opened: the tile, where it is and why; Locate goes to it in this tab and marks it.
+			await mark.locator('summary').click();
+			// Dashboard › Home tab › its category's folder › the tile.
+			await expect(mark.locator('li .where')).toHaveText([new RegExp(`^${DASH} › Home › (?:.+ › )?Fixture Wiki \\(by address\\)$`)]);
+			await mark.getByRole('button', { name: 'Locate' }).click();
+			await expect(page).toHaveURL(dashUrl);
+			const tile = page.locator(`.tab-canvas [data-node-id="${wikiTile.id}"]`);
+			await expect(tile).toBeVisible();
+			await expect(tile).toHaveAttribute('data-search-hit', /pulse|still/);
 
 			// The list page names both checks "From your file".
 			await page.goto('/settings/discovery');
@@ -172,9 +190,9 @@ test.describe('Sites from a file', () => {
 			await area.getByRole('button', { name: 'Find sites' }).click();
 			await expect(page).toHaveURL(/\/settings\/discovery\/(?!file$)[^/]+$/);
 			await expect(page.getByTestId('file-found')).toHaveText('Your file had 1 address. Each one is in one place below.', { timeout: 60_000 });
-			await expect(page.getByTestId('file-line-new')).toHaveText('1 is a new site in the list below');
+			await expect(page.getByTestId('file-line-rows')).toHaveText('1 is a site in the list below');
 			await expect(rows).toHaveCount(1);
-			await expect(page.getByTestId('already-on-dashboards')).toHaveCount(0);
+			await expect(page.getByTestId('already-tile')).toHaveCount(0);
 		} finally {
 			await deleteDashboardsNamed(page, [DASH]);
 		}

@@ -31,25 +31,26 @@ describe('a file check: every address of the file is in one place (Task 142)', (
 		summary: SUMMARY,
 		groups: { public: { total: 2, items: [{ address: 'public.example.com' }, { address: '203.0.113.9' }] } }
 	};
-	it('the rows split into new and already on your dashboards, then each group: they add up to what was found', () => {
-		const acc = fileAccounting(notes, 1, 1)!;
+	it('the rows (those already on your dashboards among them: Task 146), then each group: they add up to what was found', () => {
+		const acc = fileAccounting(notes, 2)!;
 		expect(acc.found).toBe(13);
 		expect(acc.addsUp).toBe(true);
 		expect(acc.lines.map((l) => [l.key, l.n])).toEqual([
-			['new', 1], ['already', 1], ['other-path', 2], ['behind', 1], ['public', 3], ['lookup', 1],
+			['rows', 2], ['other-path', 2], ['behind', 1], ['public', 3], ['lookup', 1],
 			['no-answer', 1], ['not-page', 1], ['not-read', 2]
 		]);
 		expect(acc.lines.reduce((t, l) => t + l.n, 0)).toBe(13);
 		// A group carries its list (public sites by host name only).
 		expect(acc.lines.find((l) => l.key === 'public')?.group?.items.map((e) => e.address)).toEqual(['public.example.com', '203.0.113.9']);
-		expect(acc.lines.find((l) => l.key === 'already')?.label).toBe('is already on your dashboards');
+		expect(acc.lines.find((l) => l.key === 'rows')?.label).toBe('are sites in the list below');
+		expect(fileAccounting(notes, 1)!.lines[0].label).toBe('is a site in the list below');
 	});
 	it("counts that don't add up are said, never hidden", () => {
-		expect(fileAccounting(notes, 1, 0)!.addsUp).toBe(false);
+		expect(fileAccounting(notes, 1)!.addsUp).toBe(false);
 	});
 	it('no counts yet (the check is running or never ended): nothing to show', () => {
-		expect(fileAccounting({}, 0, 0)).toBeNull();
-		expect(fileAccounting(null, 0, 0)).toBeNull();
+		expect(fileAccounting({}, 0)).toBeNull();
+		expect(fileAccounting(null, 0)).toBeNull();
 	});
 	it('the lead says how many the file had', () => {
 		expect(fileFoundText(13)).toBe('Your file had 13 addresses. Each one is in one place below.');
