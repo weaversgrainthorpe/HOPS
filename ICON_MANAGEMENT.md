@@ -1,8 +1,9 @@
 # Icons in HOPS (v3.2.0)
 
-Every tile, folder and tab can have an icon. About 13,380 icons are built
-into HOPS. About 2,750 of them work with no internet connection: 2,297 app
-and service icons plus 468 bundled everyday symbols. The other 10,600 or
+Every tile, folder and tab can have an icon. About 15,440 icons are built
+into HOPS. About 4,800 of them work with no internet connection: 2,297 app
+and service icons, 2,060 Font Awesome Free icons and 468 bundled everyday
+symbols. The other 10,600 or
 so are marked **Online only**: each is fetched the first time you type or
 pick it. You can add your own too.
 
@@ -14,6 +15,7 @@ pick it. You can add your own too.
 |--------|------------|---------------------|
 | **Dashboard Icons** | 2,297 app and service logos (Plex, Proxmox, Home Assistant, …), some with light and dark versions, from the [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) collection. Built into HOPS and served by your HOPS server. | No |
 | **Icon library** | Generic icons in the built-in categories (Containers, Media & Streaming, Networking, …). | No, for the ones in the offline bundle (below) |
+| **Font Awesome** | All 2,060 Font Awesome Free 6 icons: 1,402 solid, 163 regular and 495 brands (names such as `fa6-solid:gauge-high`, `fa6-regular:file-lines`, `fa6-brands:github`). Built into HOPS and served by your HOPS server; imports from Homer, Dashy and Heimdall use them. Icons by [Font Awesome Free](https://fontawesome.com/license/free) (Fonticons, Inc.), CC BY 4.0. | No |
 | **Offline bundle** | 468 Material Design and Simple Icons icons that HOPS uses itself and suggests, built into the web interface. | No |
 | **Online only** | About 10,600 more Material Design and Simple Icons, listed under **Built-in icons**. | Yes: fetched from the Iconify service the first time you type or pick one |
 | **Your uploads** | PNG, JPG, GIF, WebP or SVG images you upload. Stored on your HOPS server. | No |
@@ -21,7 +23,7 @@ pick it. You can add your own too.
 
 HOPS never needs the internet to run. The only time it reaches out for an
 icon is when you type or pick one that isn't in its offline set (one marked
-**Online only**, or any other Iconify name). If you want a fully offline HOPS, stick to Dashboard Icons, the offline bundle and your
+**Online only**, or any other Iconify name). If you want a fully offline HOPS, stick to Dashboard Icons, Font Awesome, the offline bundle and your
 own uploads. **Settings › Icons › Offline** (at the bottom of the page)
 shows exactly how many icons of each kind your HOPS has.
 
@@ -62,8 +64,8 @@ separate from the tile's background and text.
 (below), with the same **Search**, **Category** and **Sort by**:
 
 - **Search** looks through **Your icons** and every built-in icon at once:
-  Dashboard Icons, the Icon library, Material Design and Simple Icons. The
-  same search finds the same icons as on **Settings › Icons**.
+  Dashboard Icons, the Icon library, Material Design, Simple Icons and Font
+  Awesome. The same search finds the same icons as on **Settings › Icons**.
 - An icon marked **Online only** isn't in HOPS's offline set: it is shown
   from the internet the first time, and won't show on a network with no
   internet. You can still choose it.
@@ -163,7 +165,7 @@ changed or deleted, but your own icons can go in them.
 ### Built-in icons
 
 Everything built into HOPS: Dashboard Icons, the Icon library, Material
-Design and Simple Icons. The **Source** buttons narrow it to one; **Copy
+Design, Simple Icons and Font Awesome. The **Source** buttons narrow it to one; **Copy
 name** copies an icon's name to paste into **Edit icon**. An icon marked
 **Online only** is shown from the internet.
 

@@ -91,7 +91,7 @@
   <h3 id="offline-heading" class="sub-title">Working with no internet</h3>
   <p class="offline-note" data-testid="shipped-counts">
     {#if built.info && bundledCount > 0}
-      The built-in icons ({formatCount(built.info.dashboardCount)} app icons and {formatCount(bundledCount)} symbols) show with no internet.
+      The built-in icons ({formatCount(built.info.dashboardCount)} app icons, {formatCount(built.info.fontAwesomeCount)} Font Awesome icons and {formatCount(bundledCount)} symbols) show with no internet.
     {:else}
       The built-in icons show with no internet{#if built.infoError}, but the app icons couldn't be counted ({built.infoError}){:else if !built.info} (counting the app icons…){/if}{#if bundledCount === 0}; the symbols couldn't be counted{/if}.
     {/if}

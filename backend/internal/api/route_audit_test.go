@@ -77,6 +77,7 @@ var routeClasses = map[string]routeRule{
 	"/api/icons":                 {class: classProtected, reason: "the icon library (admin screens only; Task 93: a found icon is named after its tile); tiles load their pictures from /icons/"},
 	"/icons/":                    {class: classPublic, reason: "uploaded icon files rendered in tiles (served with a sandboxing CSP)"},
 	"/api/icons/dashboard/":      {class: classPublic, reason: "bundled dashboard-icons set rendered in tiles (sandboxing CSP)"},
+	"/api/icons/iconify/":        {class: classPublic, reason: "built-in Font Awesome Free icon data (JSON, no names) drawn in tiles"},
 	"/api/backgrounds":           {class: classProtected, reason: "the picture library (admin screens only, Task 93); dashboards load their pictures from /backgrounds/ and /presets/"},
 	"/backgrounds/":              {class: classPublic, reason: "uploaded background images rendered on dashboards (sandboxing CSP)"},
 	"/presets/":                  {class: classPublic, reason: "bundled preset background images"},

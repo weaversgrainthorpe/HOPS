@@ -6,7 +6,9 @@
  *    with names and categories from their icon-library rows where there is one;
  *  - the preset library: the built-in icon-library rows that name an Iconify icon;
  *  - Material Design and Simple Icons: every name in the full lists ($lib/icons/iconNames),
- *    plus the offline bundle (listIcons) so the offline ones are there before that list loads.
+ *    plus the offline bundle (listIcons) so the offline ones are there before that list loads;
+ *  - Font Awesome Free (fa6-solid, fa6-regular, fa6-brands): every name in the same full lists. All
+ *    of them draw with no internet: the HOPS server sends them ($lib/icons/fontAwesome).
  *
  * Each item says which set it is from and whether it draws with no internet. Pure functions, so
  * the page's search, filter and pagination are unit-tested. Every name is plain text.
@@ -14,16 +16,18 @@
 import type { Icon } from '$lib/utils/api';
 import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
 import type { IconUsage, IconUse } from './iconManage';
+import { FA_PREFIXES, isFontAwesome } from './fontAwesome';
 
-export type PackagedSource = 'dashboard' | 'preset' | 'mdi' | 'simple-icons';
+export type PackagedSource = 'dashboard' | 'preset' | 'mdi' | 'simple-icons' | 'font-awesome';
 
-export const SOURCE_ORDER: readonly PackagedSource[] = ['dashboard', 'preset', 'mdi', 'simple-icons'];
+export const SOURCE_ORDER: readonly PackagedSource[] = ['dashboard', 'preset', 'mdi', 'simple-icons', 'font-awesome'];
 
 export const SOURCE_LABEL: Record<PackagedSource, string> = {
 	dashboard: 'Dashboard Icons',
 	preset: 'Icon library',
 	mdi: 'Material Design',
-	'simple-icons': 'Simple Icons'
+	'simple-icons': 'Simple Icons',
+	'font-awesome': 'Font Awesome'
 };
 
 /**
@@ -69,6 +73,13 @@ export interface PackagedInputs {
 
 const ICONIFY_SETS = new Set<PackagedSource>(['mdi', 'simple-icons']);
 
+/** Which Source an Iconify name is in (Font Awesome's three styles are one Source), or null. */
+function iconifySource(name: string): PackagedSource | null {
+	if (isFontAwesome(name)) return 'font-awesome';
+	const prefix = name.slice(0, name.indexOf(':'));
+	return ICONIFY_SETS.has(prefix as PackagedSource) ? (prefix as PackagedSource) : null;
+}
+
 const byLabel = (a: PackagedIcon, b: PackagedIcon) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' });
 
 /** The packaged icons that can have a built-in category: Dashboard Icons, then the preset library. */
@@ -99,21 +110,21 @@ function categorisedPackaged(inp: Pick<PackagedInputs, 'dashboardNames' | 'libra
 	return [...dashboard, ...preset];
 }
 
-/** Every packaged icon, in source order (Dashboard Icons, preset library, mdi, simple-icons). */
+/** Every packaged icon, in source order (Dashboard Icons, preset library, mdi, simple-icons, Font Awesome). */
 export function buildPackagedPool(inp: PackagedInputs): PackagedIcon[] {
 	const bundled = new Set(inp.bundled);
-	const sets: Record<string, PackagedIcon[]> = { mdi: [], 'simple-icons': [] };
+	const sets: Record<string, PackagedIcon[]> = { mdi: [], 'simple-icons': [], 'font-awesome': [] };
 	const seen = new Set<string>();
 	for (const n of [...inp.bundled, ...(inp.allNames ?? [])]) {
 		if (seen.has(n)) continue;
-		const prefix = n.slice(0, n.indexOf(':'));
-		if (!ICONIFY_SETS.has(prefix as PackagedSource)) continue;
+		const source = iconifySource(n);
+		if (!source) continue;
 		seen.add(n);
-		sets[prefix].push({ key: n, label: n, name: n, source: prefix as PackagedSource, icon: n, offline: bundled.has(n) });
+		sets[source].push({ key: n, label: n, name: n, source, icon: n, offline: source === 'font-awesome' || bundled.has(n) });
 	}
 	for (const list of Object.values(sets)) list.sort((a, b) => a.name.localeCompare(b.name));
 
-	return [...categorisedPackaged(inp), ...sets.mdi, ...sets['simple-icons']];
+	return [...categorisedPackaged(inp), ...sets.mdi, ...sets['simple-icons'], ...sets['font-awesome']];
 }
 
 /**
@@ -180,6 +191,10 @@ export interface PackagedInfo {
 	dashboardRows: number;
 	/** Icon library rows (built-in Iconify icons). */
 	presetRows: number;
+	/** Font Awesome Free's icons per set (fa6-solid, fa6-regular, fa6-brands), as the server serves them. */
+	fontAwesome: Record<string, number>;
+	/** All three sets together. */
+	fontAwesomeCount: number;
 }
 
 const isCount = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0;
@@ -193,10 +208,17 @@ export function parsePackagedResponse(raw: unknown): PackagedInfo {
 	if (typeof o.fetchedAt !== 'string' || !d || typeof d !== 'object') throw bad();
 	if (!isCount(d.count) || !Array.isArray(d.names) || !d.names.every((n) => typeof n === 'string') || d.names.length !== d.count) throw bad();
 	if (!isCount(o.dashboardRows) || !isCount(o.presetRows)) throw bad();
-	return { fetchedAt: o.fetchedAt, dashboardNames: d.names as string[], dashboardCount: d.count, dashboardRows: o.dashboardRows, presetRows: o.presetRows };
+	const fa = o.fontAwesome as Record<string, unknown> | undefined;
+	if (!fa || typeof fa !== 'object' || !FA_PREFIXES.every((p) => isCount(fa[p]) && (fa[p] as number) > 0)) throw bad();
+	const fontAwesome = Object.fromEntries(FA_PREFIXES.map((p) => [p, fa[p] as number]));
+	const fontAwesomeCount = FA_PREFIXES.reduce((n, p) => n + (fa[p] as number), 0);
+	return { fetchedAt: o.fetchedAt, dashboardNames: d.names as string[], dashboardCount: d.count, dashboardRows: o.dashboardRows, presetRows: o.presetRows, fontAwesome, fontAwesomeCount };
 }
 
-/** The offline Iconify icons per set (from listIcons('')). */
+/**
+ * The offline bundle's Iconify icons per set (from listIcons('')). Font Awesome icons a page has drawn
+ * are listed there too, but they are counted from the server (PackagedInfo.fontAwesome), not here.
+ */
 export function packagedCounts(bundled: readonly string[]): { mdi: number; 'simple-icons': number; total: number } {
 	let mdi = 0;
 	let si = 0;
@@ -204,5 +226,5 @@ export function packagedCounts(bundled: readonly string[]): { mdi: number; 'simp
 		if (n.startsWith('mdi:')) mdi++;
 		else if (n.startsWith('simple-icons:')) si++;
 	}
-	return { mdi, 'simple-icons': si, total: bundled.length };
+	return { mdi, 'simple-icons': si, total: mdi + si };
 }

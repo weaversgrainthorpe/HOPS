@@ -8,6 +8,7 @@ import {
 	packagedCounts,
 	packagedCategoryCounts,
 	SOURCE_LABEL,
+	SOURCE_ORDER,
 	type PackagedIcon
 } from './packagedIcons';
 import type { Icon } from '$lib/utils/api';
@@ -52,7 +53,15 @@ describe('buildPackagedPool', () => {
 		expect(pool.find((i) => i.key === 'mdi:server')).toMatchObject({ source: 'mdi', offline: true });
 		expect(pool.find((i) => i.key === 'mdi:server-network')).toMatchObject({ source: 'mdi', offline: false });
 		expect(pool.find((i) => i.key === 'simple-icons:jellyfin')).toMatchObject({ source: 'simple-icons', offline: false });
-		expect(SOURCE_LABEL).toEqual({ dashboard: 'Dashboard Icons', preset: 'Icon library', mdi: 'Material Design', 'simple-icons': 'Simple Icons' });
+		expect(SOURCE_LABEL).toEqual({ dashboard: 'Dashboard Icons', preset: 'Icon library', mdi: 'Material Design', 'simple-icons': 'Simple Icons', 'font-awesome': 'Font Awesome' });
+	});
+
+	it('Font Awesome is a Source of its own, its three styles together, and every one draws with no internet', () => {
+		const p = buildPackagedPool({ dashboardNames: [], libraryIcons: [], bundled: ['mdi:server'], allNames: ['fa6-solid:gauge-high', 'fa6-brands:github', 'fa6-regular:file-lines', 'mdi:server'] });
+		expect(SOURCE_ORDER).toContain('font-awesome');
+		expect(keys(p)).toEqual(['mdi:server', 'fa6-brands:github', 'fa6-regular:file-lines', 'fa6-solid:gauge-high']);
+		expect(p.filter((i) => i.source === 'font-awesome').every((i) => i.offline)).toBe(true);
+		expect(keys(searchPackaged(p, 'github', 'font-awesome'))).toEqual(['fa6-brands:github']);
 	});
 
 	it('never includes uploads, other icon sets, or duplicates', () => {
@@ -166,8 +175,12 @@ describe('packagedUses', () => {
 
 describe('parsePackagedResponse', () => {
 	it('reads a good answer', () => {
-		const r = parsePackagedResponse({ fetchedAt: 't', dashboardIcons: { count: 2, names: ['a', 'b'] }, dashboardRows: 1, presetRows: 170 });
-		expect(r).toEqual({ fetchedAt: 't', dashboardNames: ['a', 'b'], dashboardCount: 2, dashboardRows: 1, presetRows: 170 });
+		const fa = { 'fa6-solid': 1402, 'fa6-regular': 163, 'fa6-brands': 495 };
+		const r = parsePackagedResponse({ fetchedAt: 't', dashboardIcons: { count: 2, names: ['a', 'b'] }, dashboardRows: 1, presetRows: 170, fontAwesome: fa });
+		expect(r).toEqual({ fetchedAt: 't', dashboardNames: ['a', 'b'], dashboardCount: 2, dashboardRows: 1, presetRows: 170, fontAwesome: fa, fontAwesomeCount: 2060 });
+		// The Font Awesome counts are part of the answer: missing or empty is unreadable, never zero.
+		expect(() => parsePackagedResponse({ fetchedAt: 't', dashboardIcons: { count: 2, names: ['a', 'b'] }, dashboardRows: 1, presetRows: 170 })).toThrow();
+		expect(() => parsePackagedResponse({ fetchedAt: 't', dashboardIcons: { count: 2, names: ['a', 'b'] }, dashboardRows: 1, presetRows: 170, fontAwesome: { ...fa, 'fa6-brands': 0 } })).toThrow();
 	});
 	it('throws on anything else (never read as zero)', () => {
 		expect(() => parsePackagedResponse(null)).toThrow();
@@ -179,6 +192,6 @@ describe('parsePackagedResponse', () => {
 
 describe('packagedCounts', () => {
 	it('counts the offline Iconify icons per set', () => {
-		expect(packagedCounts(['mdi:a', 'mdi:b', 'simple-icons:c', 'other:d'])).toEqual({ mdi: 2, 'simple-icons': 1, total: 4 });
+		expect(packagedCounts(['mdi:a', 'mdi:b', 'simple-icons:c', 'other:d', 'fa6-solid:e'])).toEqual({ mdi: 2, 'simple-icons': 1, total: 3 });
 	});
 });

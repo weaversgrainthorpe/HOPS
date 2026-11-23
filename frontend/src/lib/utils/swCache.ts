@@ -36,6 +36,7 @@ export function isCacheableApiPath(pathname: string): boolean {
     pathname === '/api/config' ||
     pathname.startsWith('/api/config/dashboard/') ||
     pathname.startsWith('/api/icons/dashboard/') ||
+    pathname.startsWith('/api/icons/iconify/') ||
     pathname.startsWith('/api/icons/uploaded/') ||
     pathname.startsWith('/icons/') ||
     pathname.startsWith('/backgrounds/')

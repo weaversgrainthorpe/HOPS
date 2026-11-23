@@ -141,7 +141,7 @@
       <ul>
         <li><Icon icon="mdi:palette" width="18" /> 8 theme presets, dark, light or auto, previewed live</li>
         <li><Icon icon="mdi:image" width="18" /> Backgrounds and slideshows on dashboards, tabs and folders</li>
-        <li><Icon icon="mdi:apps" width="18" /> About 13,380 built-in icons (about 2,750 work offline), plus your own</li>
+        <li><Icon icon="mdi:apps" width="18" /> About 15,440 built-in icons (about 4,800 work offline), plus your own</li>
         <li><Icon icon="mdi:format-size" width="18" /> Text size and Recently used, chosen per browser</li>
         <li><Icon icon="mdi:animation-play" width="18" /> Animations and date style, set once for everyone</li>
       </ul>
@@ -178,6 +178,8 @@
     <div class="credits">
       <p class="authors">Created by Jonathan Brown with Claude (Anthropic)</p>
       <p>Built with SvelteKit 2, Svelte 5, Go, and SQLite</p>
+      <!-- Required credit (CC BY 4.0); an outside link, so it opens as the links above do. -->
+      <p data-testid="fa-credit">Icons from <a href="https://fontawesome.com/license/free" target="_blank" rel="noopener noreferrer">Font Awesome Free</a> by Fonticons, Inc., CC BY 4.0</p>
       <p class="heart-text">Made with <Icon icon="mdi:heart" width="14" class="heart" /> for the self-hosted community</p>
     </div>
 

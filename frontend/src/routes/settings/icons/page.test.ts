@@ -73,7 +73,7 @@ const icons = [
 	{ id: 'dock', name: 'Docker', icon: '', categoryId: 'containers', imageUrl: '/api/icons/dashboard/docker.svg', isPreset: true, createdAt: '' },
 	{ id: 'containers-generic', name: 'Container', icon: 'mdi:one', categoryId: 'containers', isPreset: true, createdAt: '' }
 ];
-const packagedInfo = { fetchedAt: 'now', dashboardNames: ['docker', 'docker-dark', 'plex'], dashboardCount: 3, dashboardRows: 1, presetRows: 1 };
+const packagedInfo = { fetchedAt: 'now', dashboardNames: ['docker', 'docker-dark', 'plex'], dashboardCount: 3, dashboardRows: 1, presetRows: 1, fontAwesome: { 'fa6-solid': 1402, 'fa6-regular': 163, 'fa6-brands': 495 }, fontAwesomeCount: 2060 };
 const usage = {
 	fetchedAt: 'now',
 	icons: {
@@ -736,7 +736,7 @@ describe('/settings/icons', () => {
 		const note = () => document.querySelector('.offline-note')?.textContent?.replace(/\s+/g, ' ');
 		await waitFor(() =>
 			expect(note()).toContain(
-				'The built-in icons (3 app icons and 2 symbols) show with no internet. Your own icons are kept in HOPS.'
+				'The built-in icons (3 app icons, 2,060 Font Awesome icons and 2 symbols) show with no internet. Your own icons are kept in HOPS.'
 			)
 		);
 		expect(screen.queryByRole('alert')).toBeNull();
@@ -880,7 +880,7 @@ describe('/settings/icons', () => {
 			names.load.mockRejectedValue(new Error('chunk missing'));
 			render(Page);
 			await list();
-			await waitFor(() => expect(screen.getByText(/Couldn't load the full Material Design and Simple Icons name lists: chunk missing/)).toBeTruthy());
+			await waitFor(() => expect(screen.getByText(/Couldn't load the full Material Design, Simple Icons and Font Awesome name lists: chunk missing/)).toBeTruthy());
 			expect(pcard('mdi:one')).toBeTruthy();
 		});
 	});

@@ -30,7 +30,7 @@ const ABOUT_FEATURES = [
   'Home and away addresses',
   '8 theme presets, dark, light or auto, previewed live',
   'Backgrounds and slideshows on dashboards, tabs and folders',
-  'About 13,380 built-in icons (about 2,750 work offline), plus your own',
+  'About 15,440 built-in icons (about 4,800 work offline), plus your own',
   'Text size and Recently used, chosen per browser',
   'Animations and date style, set once for everyone',
   'Status checks you turn on per tile',
@@ -252,5 +252,18 @@ describe('AboutModal latest version line', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
     expect(await screen.findByRole('link', { name: "What's new and how to upgrade →" })).toBeTruthy();
     isAuthenticated.set(false);
+  });
+});
+
+describe('AboutModal credits', () => {
+  it('credits Font Awesome Free (CC BY 4.0) with a link to its licence, opened like the other outside links', () => {
+    render(AboutModal, { onClose: () => {} });
+    const credit = screen.getByTestId('fa-credit');
+    expect(credit.textContent?.replace(/\s+/g, ' ').trim()).toBe('Icons from Font Awesome Free by Fonticons, Inc., CC BY 4.0');
+    const link = within(credit).getByRole('link', { name: 'Font Awesome Free' });
+    expect(link.getAttribute('href')).toBe('https://fontawesome.com/license/free');
+    const github = screen.getByRole('link', { name: /GitHub/ });
+    expect(link.getAttribute('target')).toBe(github.getAttribute('target'));
+    expect(link.getAttribute('rel')).toBe(github.getAttribute('rel'));
   });
 });

@@ -3,7 +3,10 @@
 	// (and every bundled service icon) draws with no calls to api.iconify.design.
 	// See scripts/generate-icon-bundle.mjs and TENETS.md #10.
 	import '$lib/icons/offline-bundle';
+	// Font Awesome Free is built in too, but served by HOPS on demand (never in the page's own JS).
+	import { registerFontAwesome } from '$lib/icons/fontAwesome';
 	import { onMount } from 'svelte';
+	registerFontAwesome();
 	import { reloadAnimationsOnReturn } from '$lib/settings/globalAnimations';
 	import { config, currentRoute, loadConfig, migrationFailure, refreshSettingsOnReturn, resolveDashboardRoute, settingsReturn, showMigrationFailedPage } from '$lib/stores/config';
 	import { beforeNavigate, goto } from '$app/navigation';

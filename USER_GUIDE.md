@@ -870,11 +870,11 @@ icons are never changed. The pickers still list every version.
 
 ![The icon picker](docs/screenshots/icon-picker.png)
 
-**Offline icons.** About 13,380 icons are built into HOPS. About 2,750 of
+**Offline icons.** About 15,440 icons are built into HOPS. About 4,800 of
 them work with no internet connection: 2,297 app and service icons (the
 Dashboard Icons set: logos for homelab apps, some with light and dark
-versions) plus an offline bundle of 468 Material Design and Simple Icons
-symbols. The other 10,600 or so are listed under **Built-in icons**, marked
+versions), all 2,060 Font Awesome Free icons (solid, regular and brands),
+and an offline bundle of 468 Material Design and Simple Icons symbols. The other 10,600 or so are listed under **Built-in icons**, marked
 **Online only**: each is fetched the first time you type or pick it. Uploaded icons are stored on your HOPS server. Any other
 Iconify name is fetched from the internet the first time it is used.
 **Settings › Icons › Offline** shows the counts. The largest icon file you

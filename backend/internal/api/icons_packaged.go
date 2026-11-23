@@ -10,6 +10,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/fontawesome"
 )
 
 // Settings › Icons › Packaged icons: what ships with HOPS, counted from the
@@ -60,12 +61,24 @@ func (r *Router) handlePackagedIcons(w http.ResponseWriter, req *http.Request) {
 		writePlainError(w, http.StatusInternalServerError, "Couldn't count the Dashboard Icons in the library", err)
 		return
 	}
+	// Font Awesome Free, per set (fa6-solid, fa6-regular, fa6-brands), counted from the sets served.
+	fa := map[string]int{}
+	for _, p := range fontawesome.Prefixes {
+		n, err := fontawesome.Count(p)
+		if err != nil {
+			slog.Error("packaged icons: could not read the embedded Font Awesome icons", "component", "icons", "set", p, "error", err)
+			writeJSONError(w, plainFailure("Couldn't read the Font Awesome icons that come with HOPS", err), http.StatusInternalServerError)
+			return
+		}
+		fa[p] = n
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, map[string]any{
 		"fetchedAt":      time.Now().UTC().Format(time.RFC3339),
 		"dashboardIcons": map[string]any{"count": len(names), "names": names},
 		"dashboardRows":  dashboardRows,
 		"presetRows":     presetRows,
+		"fontAwesome":    fa,
 	})
 }
 

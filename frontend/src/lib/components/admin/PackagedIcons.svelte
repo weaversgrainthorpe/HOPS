@@ -31,8 +31,8 @@
   import { SuggestionPreviewLoader } from '$lib/utils/suggestionPreview';
 
   // The shared icon list's "Built-in icons" section (IconList: Settings › Icons and the icon picker).
-  // Everything that ships with HOPS (Dashboard Icons, the Icon library, Material Design and Simple
-  // Icons), found by the list's one search (searchIcons), this section's own Source chips (each with
+  // Everything that ships with HOPS (Dashboard Icons, the Icon library, Material Design, Simple
+  // Icons and Font Awesome), found by the list's one search (searchIcons), this section's own Source chips (each with
   // how many it holds in all), and one page of results at a time (the shared pager, rows per page
   // remembered in this browser). Offline icons draw at once; an online-only name is fetched only after
   // a pause, in one batch (the icon editor's SuggestionPreviewLoader), and a failure shows the "Preview
@@ -84,7 +84,7 @@
   const categoryName = (id: string) => lib.categories.find((c) => c.id === id)?.name ?? id;
   // Each Source chip's count: how many that set holds in all (not only what the search shows).
   let sourceCounts = $derived.by(() => {
-    const m: Record<PackagedSource, number> = { dashboard: 0, preset: 0, mdi: 0, 'simple-icons': 0 };
+    const m: Record<PackagedSource, number> = { dashboard: 0, preset: 0, mdi: 0, 'simple-icons': 0, 'font-awesome': 0 };
     for (const i of pool) m[i.source]++;
     return m;
   });
@@ -169,9 +169,9 @@
   {/if}
   {#if namesState === 'failed'}
     <LoadError
-      what="the full Material Design and Simple Icons name lists"
+      what="the full Material Design, Simple Icons and Font Awesome name lists"
       error={namesError}
-      note="Only their offline icons are listed."
+      note="Only the offline Material Design and Simple Icons are listed, and no Font Awesome icons."
       retryLabel="Retry the icon name lists"
       onretry={onRetryNames}
     />

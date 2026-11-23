@@ -50,6 +50,9 @@ describe('isCacheableApiPath / offlineFallbackFor', () => {
     expect(isCacheableApiPath('/api/auth/check')).toBe(false);
     expect(isCacheableApiPath('/api/config/import')).toBe(false);
   });
+  it('keeps the built-in Font Awesome icons a page drew, so its tiles look right offline', () => {
+    expect(isCacheableApiPath('/api/icons/iconify/fa6-solid.json')).toBe(true);
+  });
   it('never keeps /api/version: it is how the app learns the server is down', () => {
     expect(isCacheableApiPath('/api/version')).toBe(false);
   });

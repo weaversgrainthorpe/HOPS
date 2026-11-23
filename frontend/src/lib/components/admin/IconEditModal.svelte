@@ -19,6 +19,7 @@
   import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
   import { topIcons, type IconHit } from '$lib/icons/iconSearch';
   import { buildPackagedPool, ONLINE_ONLY } from '$lib/icons/packagedIcons';
+  import { FA_PREFIXES, isFontAwesome } from '$lib/icons/fontAwesome';
   import { builtInIcons, ensureBuiltInIcons } from '$lib/icons/builtInIcons';
   import SourceTag from '../shared/SourceTag.svelte';
   import { SuggestionPreviewLoader } from '$lib/utils/suggestionPreview';
@@ -186,7 +187,7 @@
   //  - offline or a failed fetch says "Preview unavailable (offline)" — never a blank.
   const PREVIEW_PAUSE_MS = 400;
   const PREVIEW_TIMEOUT_MS = 8000;
-  const CHECKED_PREFIXES = ['mdi', 'simple-icons'];
+  const CHECKED_PREFIXES: string[] = ['mdi', 'simple-icons', ...FA_PREFIXES];
   type PreviewState = 'none' | 'ready' | 'waiting' | 'loading' | 'unknown' | 'unchecked' | 'offline' | 'nolist';
   let previewState = $state<PreviewState>('none');
   let previewName = $state('');
@@ -232,7 +233,8 @@
         previewState = CHECKED_PREFIXES.includes(name.split(':')[0]) ? 'unknown' : 'unchecked';
         return;
       }
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) { previewState = 'offline'; return; }
+      // Font Awesome comes from HOPS itself, so it previews with no internet.
+      if (!isFontAwesome(name) && typeof navigator !== 'undefined' && navigator.onLine === false) { previewState = 'offline'; return; }
       previewState = 'loading';
       try {
         await loadWithTimeout(name);

@@ -19,6 +19,9 @@
 		"test:coverage": "vitest run --coverage"
 	},
 	"devDependencies": {
+		"@iconify-json/fa6-brands": "1.2.6",
+		"@iconify-json/fa6-regular": "1.2.4",
+		"@iconify-json/fa6-solid": "1.2.4",
 		"@iconify-json/mdi": "^1.2.3",
 		"@iconify-json/simple-icons": "^1.2.86",
 		"@iconify/svelte": "5.1.0",

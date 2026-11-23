@@ -87,7 +87,7 @@ beforeEach(() => {
 	api.getIcons.mockResolvedValue(structuredClone(icons));
 	api.getIconCategories.mockResolvedValue(structuredClone(cats));
 	api.getIconUsage.mockResolvedValue(structuredClone(uses));
-	api.getPackagedIcons.mockResolvedValue({ fetchedAt: 'now', dashboardNames: ['docker'], dashboardCount: 1, dashboardRows: 1, presetRows: 0 });
+	api.getPackagedIcons.mockResolvedValue({ fetchedAt: 'now', dashboardNames: ['docker'], dashboardCount: 1, dashboardRows: 1, presetRows: 0, fontAwesome: { 'fa6-solid': 1402, 'fa6-regular': 163, 'fa6-brands': 495 }, fontAwesomeCount: 2060 });
 	try {
 		localStorage.clear();
 	} catch {

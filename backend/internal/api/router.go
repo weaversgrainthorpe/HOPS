@@ -662,7 +662,7 @@ func (r *Router) setupRoutes() {
 	// Icon management routes
 	// The icon and picture libraries are admin-only (Task 93): an icon found for a tile is named after the
 	// tile, so a public list would name tiles on Admin only dashboards. Tiles show their pictures through
-	// the file routes below (/icons/, /backgrounds/, /presets/, /api/icons/dashboard/), which stay public.
+	// the file routes below (/icons/, /backgrounds/, /presets/, /api/icons/dashboard/, /api/icons/iconify/), which stay public.
 	r.handle("/api/icon-categories", r.adminRead(r.handleGetIconCategories, map[string]http.HandlerFunc{
 		http.MethodPost: r.handleCreateIconCategory,
 	}))
@@ -685,6 +685,9 @@ func (r *Router) setupRoutes() {
 
 	// Serve dashboard icons (from homarr-labs/dashboard-icons)
 	r.handle("/api/icons/dashboard/", r.serveDashboardIcons)
+	// Font Awesome Free's icons, built in, in the Iconify API's form (icons_iconify.go). Public, like
+	// the Dashboard Icons: a tile's icon must draw for a visitor, and the answer carries no names.
+	r.handle("/api/icons/iconify/", r.serveIconifySet)
 
 	// Background image routes: the list (GET), upload, update and delete are
 	// all admin-only (protected); the picture files are public (/backgrounds/).

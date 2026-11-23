@@ -194,7 +194,7 @@ HOPS 3 is a big rework of how dashboards are laid out and edited.
   <tr>
     <td width="25%" valign="top" align="center">
       <a href="docs/screenshots/icon-picker.png"><img src="docs/screenshots/icon-picker.png" alt="Icon picker" /></a>
-      <p align="center"><sub><b>Icon picker</b>: about 13,380 built-in icons (about 2,750 work offline), or your own</sub></p>
+      <p align="center"><sub><b>Icon picker</b>: about 15,440 built-in icons (about 4,800 work offline), or your own</sub></p>
     </td>
     <td width="25%" valign="top" align="center">
       <a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" alt="The Settings page" /></a>
@@ -387,9 +387,9 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   image, or a slideshow with 18 transition effects
 - About 90 built-in backgrounds that work offline; upload your own,
   or add one by its web address (**From address**)
-- About 13,380 built-in icons. About 2,750 work offline: 2,297 app and
-  service icons (Dashboard Icons, some in light and dark versions) plus 468
-  bundled everyday symbols. About 10,600 more Material Design and Simple
+- About 15,440 built-in icons. About 4,800 work offline: 2,297 app and
+  service icons (Dashboard Icons, some in light and dark versions), 2,060
+  Font Awesome Free icons and 468 bundled everyday symbols. About 10,600 more Material Design and Simple
   Icons are marked **Online only** (fetched the first time you type or pick
   one); any other Iconify icon by name; your
   own uploads, or an icon's web address (**From address**). **Settings › Icons** lists them all, with where each

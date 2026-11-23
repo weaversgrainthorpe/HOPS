@@ -1,0 +1,17 @@
+# Third-party notices
+
+HOPS is MIT licensed (see [LICENSE](LICENSE)). It ships with the following
+third-party icon sets and data, each under its own licence.
+
+## Icon sets built into HOPS
+
+| Set | Where it is used | Licence | Source |
+|-----|------------------|---------|--------|
+| **Material Design Icons** (Pictogrammers) | HOPS's own symbols, and icons you choose by name (`mdi:…`) | Apache License 2.0 | <https://github.com/Templarian/MaterialDesign> (via the `@iconify-json/mdi` package) |
+| **Simple Icons** (Simple Icons Collaborators) | Brand icons you choose by name (`simple-icons:…`) | CC0 1.0 Universal | <https://github.com/simple-icons/simple-icons> (via `@iconify-json/simple-icons`) |
+| **Dashboard Icons** (homarr-labs) | App and service icons (`/api/icons/dashboard/…`) | Apache License 2.0 | <https://github.com/homarr-labs/dashboard-icons> |
+| **Font Awesome Free 6** (Fonticons, Inc.) | Icons you choose by name (`fa6-solid:…`, `fa6-regular:…`, `fa6-brands:…`), and the icons imports from Homer, Dashy and Heimdall bring in | Icons: CC BY 4.0 | <https://fontawesome.com/license/free> (via `@iconify-json/fa6-solid`, `fa6-regular` and `fa6-brands`) |
+
+Font Awesome Free credit, as CC BY 4.0 asks: *Icons from Font Awesome Free
+by Fonticons, Inc., CC BY 4.0* (<https://creativecommons.org/licenses/by/4.0/>).
+HOPS shows the same line in **About**. The icons are used unchanged.
