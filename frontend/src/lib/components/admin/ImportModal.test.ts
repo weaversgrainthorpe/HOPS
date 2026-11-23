@@ -1,7 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 
-vi.mock('$lib/utils/api', () => ({ importConfig: vi.fn(), previewImport: vi.fn() }));
+vi.mock('$lib/utils/api', () => ({
+  importConfig: vi.fn(),
+  previewImport: vi.fn(),
+  httpStatusOf: (e: unknown) => (e as { status?: number })?.status
+}));
 vi.mock('$lib/stores/toast', () => ({
   toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn() }
 }));
@@ -26,11 +30,16 @@ const preview = {
   ]
 };
 
+// Choosing a file reads it at once (the dry run): no Next.
 async function toChoices() {
   vi.mocked(api.previewImport).mockResolvedValue(preview);
   await pickFile();
-  await fireEvent.click(screen.getByRole('button', { name: /^Next$/ }));
   await screen.findByTestId('import-rows');
+}
+
+/** An error as the api module throws it for an HTTP answer. */
+function httpError(message: string, status: number) {
+  return Object.assign(new Error(message), { status });
 }
 
 beforeEach(() => {
@@ -109,7 +118,6 @@ describe('ImportModal', () => {
     });
     render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
     await pickFile();
-    await fireEvent.click(screen.getByRole('button', { name: /^Next$/ }));
     await screen.findByTestId('import-rows');
     const rows = screen.getAllByTestId('import-row');
     expect(within(rows[1]).getByTestId('import-row-unknown')).toHaveTextContent(note);
@@ -152,14 +160,15 @@ describe('ImportModal', () => {
     }
   });
 
-  it('a refused file says why, and nothing is imported', async () => {
+  it('a refused file says why, Import is off and says why, and nothing is imported', async () => {
     vi.mocked(api.previewImport).mockRejectedValue(
-      new Error('Import refused — This file is a HOPS backup (the whole app), not a dashboard export.')
+      httpError('Not imported: This file is a HOPS backup (the whole app), not a dashboard export.', 400)
     );
     render(ImportModal, { props: { onClose: vi.fn() } });
     await pickFile();
-    await fireEvent.click(screen.getByRole('button', { name: /^Next$/ }));
-    expect(await screen.findByTestId('import-error')).toHaveTextContent('HOPS backup');
+    expect(await screen.findByTestId('import-refused')).toHaveTextContent('HOPS backup');
+    expect(screen.getByRole('button', { name: /^Import$/ })).toBeDisabled();
+    expect(screen.getByTestId('import-off-why')).toHaveTextContent("Import is off: HOPS can't import this file");
     expect(api.importConfig).not.toHaveBeenCalled();
   });
 
@@ -182,5 +191,99 @@ describe('ImportModal', () => {
     await fireEvent.click(go);
     await screen.findByTestId('import-success');
     expect(vi.mocked(api.importConfig).mock.calls[0][1]).toMatchObject({ choices: ['replace', 'skip'], targets: ['d1', ''] });
+  });
+
+  it("a preview that couldn't be made is said, never shown as nothing to import, and Import stays on", async () => {
+    vi.mocked(api.previewImport).mockRejectedValue(new Error('Failed to fetch'));
+    vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'Imported 1 dashboard(s)', assetsFailed: [] });
+    render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
+    await pickFile();
+    const box = await screen.findByTestId('import-preview-failed');
+    expect(box).toHaveTextContent("HOPS couldn't show what this file will bring in");
+    expect(box).toHaveTextContent('Failed to fetch');
+    expect(box).toHaveTextContent('You can still import it');
+    expect(screen.queryByTestId('import-preview')).not.toBeInTheDocument();
+    const go = screen.getByRole('button', { name: /^Import$/ });
+    expect(go).toBeEnabled();
+    await fireEvent.click(go);
+    await screen.findByTestId('import-success');
+    // No preview, so no choices: HOPS checks the file again and adds clashes beside yours.
+    expect(vi.mocked(api.importConfig).mock.calls[0][1]).toEqual({ autoMatchIcons: true });
+  });
+
+  it('the chosen file is a chip with its size and ×; removing it clears the reading', async () => {
+    render(ImportModal, { props: { onClose: vi.fn() } });
+    await toChoices();
+    const chip = screen.getByTestId('import-chosen-file');
+    expect(chip).toHaveTextContent('conf.json (2 bytes)');
+    await fireEvent.click(within(chip).getByRole('button', { name: 'Remove conf.json' }));
+    expect(screen.queryByTestId('import-rows')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Import$/ })).toBeDisabled();
+  });
+});
+
+// What HOPS makes of a file before importing it (Task 144): the kind, what comes in, the icons, and
+// what is left out, one line each.
+describe('ImportModal preview', () => {
+  const homer = {
+    preview: true as const,
+    format: 'Homer YAML',
+    kind: 'A Homer file',
+    counts: { dashboards: 1, tabs: 1, folders: 3, tiles: 8, notes: 1, fontAwesome: 7, otherIcons: 0, generic: 0, links: 2 },
+    dashboards: [{ index: 0, name: 'Demo dashboard', path: '/home', tabs: 1, clash: null }],
+    notCarried: [
+      'Not brought in: tags on 5 tiles: Get started, Configuration, Theming, Smart cards, Dashboard icons.',
+      "Not brought in: Homer's theme and colours, footer and logo."
+    ]
+  };
+  const dashy = {
+    preview: true as const,
+    format: 'Dashy YAML',
+    kind: 'A Dashy file',
+    counts: { dashboards: 1, tabs: 1, folders: 2, tiles: 8, notes: 0, fontAwesome: 4, otherIcons: 1, generic: 3, links: 2 },
+    dashboards: [{ index: 0, name: 'Dashy', path: '/home', tabs: 1, clash: null, movesTo: '/home-1', takenBy: 'your dashboard "Home"' }],
+    notCarried: ['2 icons used the solid style: the regular style isn\'t in Font Awesome Free: Docs, Support.']
+  };
+
+  it('renders a Homer file: kind, counts, Font Awesome icons, and each left-out line on its own', async () => {
+    vi.mocked(api.previewImport).mockResolvedValue(homer);
+    render(ImportModal, { props: { onClose: vi.fn() } });
+    await pickFile();
+    expect(await screen.findByTestId('import-kind')).toHaveTextContent('A Homer file');
+    const bring = screen.getByTestId('import-bring-in');
+    expect(bring).toHaveTextContent('1 dashboard: Demo dashboard');
+    expect(bring).toHaveTextContent('1 tab, 3 folders and 8 tiles, 1 of them a note');
+    expect(bring).toHaveTextContent("2 links from the page's header, as tiles in a Links folder");
+    expect(bring).toHaveTextContent('7 icons from Font Awesome, which is built into HOPS');
+    const left = within(screen.getByTestId('import-leave-out')).getAllByRole('listitem');
+    expect(left.map((l) => l.textContent)).toEqual(homer.notCarried);
+    expect(api.importConfig).not.toHaveBeenCalled();
+  });
+
+  it('renders a Dashy file, with the generic icons and where a taken address goes', async () => {
+    vi.mocked(api.previewImport).mockResolvedValue(dashy);
+    render(ImportModal, { props: { onClose: vi.fn() } });
+    await pickFile();
+    expect(await screen.findByTestId('import-kind')).toHaveTextContent('A Dashy file');
+    const bring = screen.getByTestId('import-bring-in');
+    expect(bring).toHaveTextContent('8 tiles');
+    expect(bring).toHaveTextContent('2 links');
+    expect(bring).toHaveTextContent('3 tiles with the generic icon (Auto-match icons looks for a better one by its name when you import)');
+    expect(screen.getByTestId('import-row-moves')).toHaveTextContent('Its address /home is used by your dashboard "Home", so it will be at /home-1.');
+    expect(screen.getByRole('button', { name: /^Import$/ })).toBeEnabled();
+  });
+
+  it("renders the PowerShell-wrapped file as HOPS can't import it, saying why", async () => {
+    vi.mocked(api.previewImport).mockRejectedValue(
+      httpError(
+        'Not imported: This file has PowerShell lines wrapped around it (first and last lines). Delete those two lines, or run it in PowerShell to make the real file, then import that. Nothing was imported.',
+        400
+      )
+    );
+    render(ImportModal, { props: { onClose: vi.fn() } });
+    await pickFile();
+    expect(await screen.findByTestId('import-refused')).toHaveTextContent('PowerShell lines wrapped around it');
+    expect(screen.queryByTestId('import-preview')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Import$/ })).toBeDisabled();
   });
 });

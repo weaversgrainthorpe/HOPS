@@ -13,9 +13,8 @@ async function importSample(page: Page, file: string) {
   await page.goto('/settings/dashboards');
   await page.getByRole('button', { name: 'Import' }).click();
   await page.locator('input[type="file"][accept=".json,.yml,.yaml,.sqlite"]').setInputFiles(path.join(SAMPLES, file));
-  // The file is checked and its dashboards listed first; a name already used (left from an
+  // Choosing the file reads it at once and lists its dashboards; a name already used (left from an
   // earlier run) needs a choice, so keep both.
-  await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.getByTestId('import-rows')).toBeVisible();
   for (const keep of await page.getByRole('radio', { name: /Keep both/ }).all()) await keep.check();
   await page.getByTestId('import-confirm').click();
@@ -33,6 +32,8 @@ async function tilesWithoutIcon(page: Page): Promise<string[]> {
   await expect(entries.first()).toBeVisible();
   return entries.evaluateAll((els) => els
     .filter((e) => (e as HTMLElement).offsetParent !== null)
+    // A note (an imported message) shows no icon.
+    .filter((e) => !e.classList.contains('entry-note'))
     .filter((e) => {
       const img = e.querySelector('img') as HTMLImageElement | null;
       if (img) return !(img.complete && img.naturalWidth > 0);
@@ -65,7 +66,11 @@ test("Homer's own example: every Font Awesome icon draws with the internet's ico
       await expect(page.getByRole('group', { name: `${f} folder` })).toBeVisible();
     }
     await expect(page.getByRole('group', { name: 'Links folder' })).toContainText('Contribute');
-    await expect(page.getByRole('group', { name: 'Message folder' })).toContainText('Find more information on');
+    // The message is a note: its text, plain, opens from More….
+    const message = page.getByRole('group', { name: 'Message folder' });
+    await expect(message).toContainText('Demo !');
+    await message.getByRole('button', { name: /More/ }).click();
+    await expect(page.getByText(/Find more information on github\.com\/homer-dashboard\/homer \(https:\/\/github\.com\/homer-dashboard\/homer\)/)).toBeVisible();
     expect(outside).toEqual([]);
   } finally {
     await deleteDashboardsNamed(page, ['Demo dashboard']);
@@ -99,3 +104,38 @@ for (const file of ['heimdall/heimdall-2.8.4-export.json', 'heimdall/heimdall-2.
     }
   });
 }
+
+// The Import dialog shows HOPS's reading of a file before anything is imported (Task 144): choose
+// Dashy's own sample, read what it will bring in and leave out, import, and the dashboard is that.
+test("Dashy's sample: the dialog shows what it will bring in before importing, and the import matches", async ({ page }) => {
+  // The sample's own picture is on a public site: nothing leaves this machine in a test.
+  await page.route((url) => !['127.0.0.1', 'localhost'].includes(url.hostname), (route) => route.abort());
+  await page.goto('/settings/dashboards');
+  await page.getByRole('button', { name: 'Import' }).click();
+  await page.locator('input[type="file"][accept=".json,.yml,.yaml,.sqlite"]').setInputFiles(path.join(SAMPLES, 'dashy-sample.yml'));
+  const reading = page.getByTestId('import-preview');
+  await expect(page.getByTestId('import-kind')).toHaveText('A Dashy file');
+  await expect(reading).toContainText('1 dashboard: Dashy');
+  await expect(reading).toContainText('8 tiles');
+  await expect(reading).toContainText("2 links from the page's header, as tiles in a Links folder");
+  await expect(reading).toContainText('icons from Font Awesome, which is built into HOPS');
+  await expect(page.getByTestId('import-leave-out')).toContainText("the regular style isn't in Font Awesome Free: Docs, Support");
+  await expect(page.getByTestId('import-chosen-file')).toContainText('dashy-sample.yml');
+  for (const keep of await page.getByRole('radio', { name: /Keep both/ }).all()) await keep.check();
+  await page.getByTestId('import-confirm').click();
+  await expect(page.getByTestId('import-warning')).toBeVisible();
+  const cfg = await (await page.request.get('/api/config')).json();
+  const d = cfg.dashboards.filter((x: { name: string }) => x.name === 'Dashy' || /^Dashy \(\d+\)$/.test(x.name)).at(-1);
+  expect(d, 'the Dashy dashboard').toBeTruthy();
+  try {
+    await page.goto(d.path);
+    const links = page.getByRole('group', { name: 'Links folder' });
+    await expect(links).toContainText('GitHub');
+    await expect(links).toContainText('Documentation');
+    await expect(page.getByRole('group', { name: 'Getting Started folder' })).toContainText('Showcase');
+    // 6 tiles in Getting Started and 2 links: the 8 the dialog said.
+    await expect(page.locator('.tab-canvas .entry')).toHaveCount(8);
+  } finally {
+    await deleteDashboardsNamed(page, [d.name]);
+  }
+});

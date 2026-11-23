@@ -85,7 +85,6 @@ test('Export all, then import it back with one Replace, one Keep both and Skips'
 
   await page.getByRole('button', { name: 'Import', exact: true }).click();
   await page.getByTestId('import-file').setInputFiles(file);
-  await page.getByRole('button', { name: 'Next' }).click();
   const rows = page.getByTestId('import-row');
   await expect(rows).toHaveCount(before.dashboards.length); // every one is listed
   const confirm = page.getByTestId('import-confirm');
@@ -148,7 +147,6 @@ test('fields HOPS does not recognise are imported, and named before and after', 
   await page.getByTestId('import-file').setInputFiles({
     name: 'odd.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file))
   });
-  await page.getByRole('button', { name: 'Next' }).click();
   const where = 'mood; tab "Main" › folder "Apps" › tile "Example" › custom';
   await expect(page.getByTestId('import-row-unknown')).toHaveText(
     `2 fields HOPS doesn't recognise will be kept but not used: ${where}`
@@ -171,7 +169,8 @@ test('a backup file is refused by name, and nothing is imported', async ({ page 
     name: 'hops-backup.json', mimeType: 'application/octet-stream',
     buffer: Buffer.concat([Buffer.from('SQLite format 3\0'), Buffer.alloc(100)])
   });
-  await page.getByRole('button', { name: 'Next' }).click();
-  await expect(page.getByTestId('import-error')).toContainText('HOPS backup');
+  // Choosing the file reads it at once: refused, and Import stays off.
+  await expect(page.getByTestId('import-refused')).toContainText('HOPS backup');
+  await expect(page.getByTestId('import-confirm')).toBeDisabled();
   expect((await config(page)).dashboards.length).toBe(before);
 });

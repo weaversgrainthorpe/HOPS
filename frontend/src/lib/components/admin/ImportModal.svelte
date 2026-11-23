@@ -5,11 +5,12 @@
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
-  import { importConfig, previewImport } from '$lib/utils/api';
+  import { importConfig, previewImport, httpStatusOf } from '$lib/utils/api';
   import {
-    importProblems, initialChoices, choicesReady, allSkipped, summaryLines,
+    importProblems, initialChoices, choicesReady, allSkipped, summaryLines, previewReading,
     type ImportChoice, type ImportPreview
   } from '$lib/utils/importResult';
+  import { sizeText } from '$lib/backgrounds/backgroundManage';
   import { toast } from '$lib/stores/toast';
   import { beingEditedRefusal } from '$lib/stores/editSession';
 
@@ -19,12 +20,17 @@
   }
 
   let { onClose, onImportSuccess }: Props = $props();
-  // Two steps: the file is checked first (nothing is written) and its dashboards
-  // listed, each clash with a choice; only then is anything imported.
+  // Choosing a file reads it at once (a dry run on the server: nothing is imported or saved) and
+  // shows HOPS's reading of it: what kind of file it is, what it will bring in and leave out, and
+  // each name clash with a choice. Only Import imports.
   let checking = $state(false);
   let importing = $state(false);
   let error = $state<string | null>(null);
   let preview = $state<ImportPreview | null>(null);
+  // HOPS read the file and refused it (it can't be imported): Import is off, and says why.
+  let refused = $state<string | null>(null);
+  // The preview couldn't be made (HOPS unreachable, or it failed): said, and Import stays on.
+  let previewFailed = $state<string | null>(null);
   let choices = $state<(ImportChoice | null)[]>([]);
   // What the import did, shown until the dialog is closed.
   let done = $state<{ message: string; lines: string[] } | null>(null);
@@ -33,34 +39,49 @@
   let partial = $state<{ message: string; lines: string[]; problems: string[] } | null>(null);
   let selectedFile = $state<File | null>(null);
   let autoMatchIcons = $state(true);
+  // Each choice of file is its own check; an older answer that arrives late is dropped.
+  let checkSeq = 0;
 
-  const ready = $derived(preview ? choicesReady(preview.dashboards, choices) : false);
+  const ready = $derived(preview ? choicesReady(preview.dashboards, choices) : !!previewFailed && !!selectedFile);
   const nothing = $derived(allSkipped(choices));
   const clashes = $derived(preview ? preview.dashboards.filter((d) => d.clash).length : 0);
+  const reading = $derived(preview ? previewReading(preview, autoMatchIcons) : null);
 
-  function handleFileChange(files: File[]) {
-    selectedFile = files[0] || null;
+  function clearFile() {
+    checkSeq++;
+    selectedFile = null;
     preview = null;
+    refused = null;
+    previewFailed = null;
     choices = [];
     error = null;
+    checking = false;
   }
 
-  async function handleCheck() {
-    if (!selectedFile) {
-      error = 'Choose a file to import.';
-      return;
-    }
+  function handleFileChange(files: File[]) {
+    clearFile();
+    selectedFile = files[0] || null;
+    if (selectedFile) void handleCheck(selectedFile);
+  }
+
+  async function handleCheck(file: File) {
+    const seq = ++checkSeq;
     checking = true;
-    error = null;
     try {
-      const p = await previewImport(selectedFile);
+      const p = await previewImport(file);
+      if (seq !== checkSeq) return;
       preview = p;
       choices = initialChoices(p.dashboards);
     } catch (err) {
-      error = err instanceof Error && err.message ? err.message : "HOPS couldn't check the file. Try again.";
-      toast.error('Not imported — see the message in the Import dialog.');
+      if (seq !== checkSeq) return;
+      const status = httpStatusOf(err);
+      const reason = err instanceof Error && err.message ? err.message : errorReason(err);
+      // HOPS answered and refused the file: it can't be imported. Anything else (no answer, or HOPS
+      // failed) is a preview that couldn't be made, never "nothing to import".
+      if (status !== undefined && status >= 400 && status < 500) refused = reason;
+      else previewFailed = reason;
     } finally {
-      checking = false;
+      if (seq === checkSeq) checking = false;
     }
   }
 
@@ -75,21 +96,26 @@
   }
 
   async function handleImport() {
-    if (!selectedFile || !preview || !ready) return;
-    const refused = replaceRefusal(preview);
-    if (refused) {
-      error = refused;
-      return;
+    if (!selectedFile || !ready) return;
+    if (preview) {
+      const refusedEdit = replaceRefusal(preview);
+      if (refusedEdit) {
+        error = refusedEdit;
+        return;
+      }
     }
     importing = true;
     error = null;
     partial = null;
     try {
-      const result = await importConfig(selectedFile, {
-        autoMatchIcons,
-        choices: choices as ImportChoice[],
-        targets: preview.dashboards.map((d) => d.clash?.id ?? '')
-      });
+      // With no preview, HOPS checks the file again as it imports, and a dashboard whose name or
+      // address is taken is added beside yours (named "… (Imported)").
+      const result = await importConfig(
+        selectedFile,
+        preview
+          ? { autoMatchIcons, choices: choices as ImportChoice[], targets: preview.dashboards.map((d) => d.clash?.id ?? '') }
+          : { autoMatchIcons }
+      );
       const lines = result.summary ? summaryLines(result.summary) : [];
       const message = result.message || 'Import finished.';
       const problems = importProblems(result);
@@ -109,12 +135,6 @@
     } finally {
       importing = false;
     }
-  }
-
-  function back() {
-    preview = null;
-    choices = [];
-    error = null;
   }
 </script>
 
@@ -171,69 +191,13 @@
     </div>
   {/if}
 
-  {#if preview}
-    <p class="description">
-      {preview.dashboards.length} {preview.dashboards.length === 1 ? 'dashboard' : 'dashboards'} in this file ({preview.format}).
-      {#if clashes > 0}
-        {clashes === 1 ? 'One has' : `${clashes} have`} the same name as a dashboard you already have. Choose what to do with {clashes === 1 ? 'it' : 'each'}.
-      {/if}
-      Choose Skip for any you don't want. Nothing changes until you click Import.
-    </p>
-    <ul class="import-rows" data-testid="import-rows">
-      {#each preview.dashboards as row, i (row.index)}
-        <li class="import-row" data-testid="import-row" data-name={row.name}>
-          <div class="row-head">
-            <span class="row-name">{row.name}</span>
-            <span class="row-meta">{row.path} · {row.tabs} {row.tabs === 1 ? 'tab' : 'tabs'}</span>
-          </div>
-          {#if row.unknownFields}
-            <p class="row-unknown" data-testid="import-row-unknown">{row.unknownFields}</p>
-          {/if}
-          {#if row.clash}
-            <fieldset class="row-choice">
-              <legend>You already have a dashboard called "{row.clash.name}" ({row.clash.path}).</legend>
-              <label>
-                <input type="radio" name="choice-{i}" value="replace" bind:group={choices[i]} />
-                Replace <span class="hint">yours with the one in the file</span>
-              </label>
-              <label>
-                <input type="radio" name="choice-{i}" value="keep" bind:group={choices[i]} />
-                Keep both <span class="hint">the new one gets a number, like "{row.name} (2)"</span>
-              </label>
-              <label>
-                <input type="radio" name="choice-{i}" value="skip" bind:group={choices[i]} />
-                Skip <span class="hint">don't import this one</span>
-              </label>
-            </fieldset>
-          {:else}
-            <fieldset class="row-choice">
-              <legend>New here: no dashboard has this name.</legend>
-              <label>
-                <input type="radio" name="choice-{i}" value="add" bind:group={choices[i]} />
-                Add <span class="hint">import this one</span>
-              </label>
-              <label>
-                <input type="radio" name="choice-{i}" value="skip" bind:group={choices[i]} />
-                Skip <span class="hint">don't import this one</span>
-              </label>
-            </fieldset>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-    {#if nothing}
-      <p class="hint nothing-note" role="status" data-testid="import-nothing">Nothing would be imported: every dashboard is set to Skip.</p>
-    {/if}
-    {#if preview.notCarried?.length}
-      <p class="description">Some things in this file can't be brought across. They are listed after the import.</p>
-    {/if}
-  {:else if !done && !partial}
-    <p class="description">Choose a file. HOPS checks it and lists its dashboards before anything is imported.</p>
+  {#if !done && !partial}
+    <p class="description">Choose a file. HOPS reads it and shows what it will bring in before anything is imported.</p>
 
     <div class="file-input-container">
       <UploadButton
         what="file"
-        label="Select file"
+        label={selectedFile ? 'Choose another file' : 'Select file'}
         icon="mdi:folder-open-outline"
         variant="secondary"
         multiple={false}
@@ -243,19 +207,124 @@
         onfiles={handleFileChange}
       />
       {#if selectedFile}
-        <span class="file-name">{selectedFile.name}</span>
+        <!-- The chosen file: Sites from a file's chip (name, size, × to remove it). -->
+        <span class="chip" data-testid="import-chosen-file">
+          <span class="chip-name">{selectedFile.name}</span> <span class="chip-size">({sizeText(selectedFile.size)})</span>
+          <button type="button" class="chip-remove" onclick={clearFile} disabled={importing} title="Remove" aria-label="Remove {selectedFile.name}">
+            <Icon icon="mdi:close" width="14" />
+          </button>
+        </span>
       {/if}
     </div>
 
-    <div class="supported-formats">
-      <p class="formats-title">Supported formats:</p>
-      <ul>
-        <li><strong>HOPS export</strong> — one dashboard, or Export all</li>
-        <li><strong>Homer</strong> — its config.yml file</li>
-        <li><strong>Dashy</strong> — its conf.yml file</li>
-        <li><strong>Heimdall</strong> — its export (a .json file), or its app.sqlite file (any Heimdall version)</li>
+    {#if checking}
+      <p class="description" role="status" data-testid="import-checking">Reading the file…</p>
+    {/if}
+
+    {#if refused}
+      <div class="alert alert-error" role="alert" data-testid="import-refused">
+        <Icon icon="mdi:alert-circle-outline" width="24" />
+        <span>{refused}</span>
+      </div>
+    {/if}
+
+    {#if previewFailed}
+      <div class="alert alert-warning" role="alert" data-testid="import-preview-failed">
+        <Icon icon="mdi:alert-outline" width="24" />
+        <div>
+          <p class="alert-title">HOPS couldn't show what this file will bring in</p>
+          <p>{previewFailed}</p>
+          <p>You can still import it: HOPS checks the file again as it imports, and a dashboard whose name or address you already use is added beside yours, with "(Imported)" in its name.</p>
+        </div>
+      </div>
+    {/if}
+
+    {#if preview && reading}
+      <div class="supported-formats" data-testid="import-preview">
+        <p class="formats-title" data-testid="import-kind">{reading.kind}</p>
+        <p class="preview-sub">What it will bring in:</p>
+        <ul data-testid="import-bring-in">
+          {#each reading.bringIn as line, i (i)}<li>{line}</li>{/each}
+          {#each reading.icons as line, i (i)}<li>{line}</li>{/each}
+        </ul>
+        <p class="preview-sub">What it will leave out:</p>
+        {#if reading.leaveOut.length}
+          <ul data-testid="import-leave-out">
+            {#each reading.leaveOut as line, i (i)}<li>{line}</li>{/each}
+          </ul>
+        {:else}
+          <p class="preview-none" data-testid="import-leave-out-none">Nothing: everything in the file comes across.</p>
+        {/if}
+      </div>
+
+      <p class="description">
+        {preview.dashboards.length} {preview.dashboards.length === 1 ? 'dashboard' : 'dashboards'} in this file.
+        {#if clashes > 0}
+          {clashes === 1 ? 'One has' : `${clashes} have`} the same name as a dashboard you already have. Choose what to do with {clashes === 1 ? 'it' : 'each'}.
+        {/if}
+        Choose Skip for any you don't want. Nothing changes until you click Import.
+      </p>
+      <ul class="import-rows" data-testid="import-rows">
+        {#each preview.dashboards as row, i (row.index)}
+          <li class="import-row" data-testid="import-row" data-name={row.name}>
+            <div class="row-head">
+              <span class="row-name">{row.name}</span>
+              <span class="row-meta">{row.path} · {row.tabs} {row.tabs === 1 ? 'tab' : 'tabs'}</span>
+            </div>
+            {#if row.unknownFields}
+              <p class="row-unknown" data-testid="import-row-unknown">{row.unknownFields}</p>
+            {/if}
+            {#if row.clash}
+              <fieldset class="row-choice">
+                <legend>You already have a dashboard called "{row.clash.name}" ({row.clash.path}).</legend>
+                <label>
+                  <input type="radio" name="choice-{i}" value="replace" bind:group={choices[i]} />
+                  Replace <span class="hint">yours with the one in the file</span>
+                </label>
+                <label>
+                  <input type="radio" name="choice-{i}" value="keep" bind:group={choices[i]} />
+                  Keep both <span class="hint">the new one gets a number, like "{row.name} (2)"</span>
+                </label>
+                <label>
+                  <input type="radio" name="choice-{i}" value="skip" bind:group={choices[i]} />
+                  Skip <span class="hint">don't import this one</span>
+                </label>
+              </fieldset>
+            {:else}
+              <fieldset class="row-choice">
+                <legend>New here: no dashboard has this name.</legend>
+                {#if row.movesTo}
+                  <p class="row-unknown" data-testid="import-row-moves">Its address {row.path} is used by {row.takenBy}, so it will be at {row.movesTo}.</p>
+                {/if}
+                <label>
+                  <input type="radio" name="choice-{i}" value="add" bind:group={choices[i]} />
+                  Add <span class="hint">import this one</span>
+                </label>
+                <label>
+                  <input type="radio" name="choice-{i}" value="skip" bind:group={choices[i]} />
+                  Skip <span class="hint">don't import this one</span>
+                </label>
+              </fieldset>
+            {/if}
+          </li>
+        {/each}
       </ul>
-    </div>
+      {#if nothing}
+        <p class="hint nothing-note" role="status" data-testid="import-nothing">Nothing would be imported: every dashboard is set to Skip.</p>
+      {/if}
+    {/if}
+
+    {#if !selectedFile}
+      <div class="supported-formats">
+        <p class="formats-title">Supported formats:</p>
+        <ul>
+          <li><strong>HOPS export</strong> — one dashboard, or Export all</li>
+          <li><strong>Homer</strong> — its config.yml file</li>
+          <li><strong>Dashy</strong> — its conf.yml file</li>
+          <li><strong>Heimdall</strong> — its export (a .json file), or its app.sqlite file (any Heimdall version)</li>
+        </ul>
+      </div>
+    {/if}
 
     <label class="checkbox-option">
       <input type="checkbox" bind:checked={autoMatchIcons} />
@@ -266,25 +335,25 @@
       <span class="checkbox-description">Search for matching icons based on tile names</span>
     </label>
 
-    <div class="info-box">
-      <Icon icon="mdi:information-outline" width="20" />
-      <div>
-        <p><strong>Note:</strong> Imported dashboards are added next to yours. If one has the same name as a dashboard you have, you choose: replace it, keep both, or skip it. A backup is not imported here: restore it in Settings › Backups.</p>
+    {#if !selectedFile}
+      <div class="info-box">
+        <Icon icon="mdi:information-outline" width="20" />
+        <div>
+          <p><strong>Note:</strong> Imported dashboards are added next to yours. If one has the same name as a dashboard you have, you choose: replace it, keep both, or skip it. A backup is not imported here: restore it in Settings › Backups.</p>
+        </div>
       </div>
-    </div>
+    {/if}
   {/if}
 
   {#snippet footer()}
     <div class="modal-actions">
-      {#if preview}
-        <Button variant="secondary" onclick={back} disabled={importing}>Back</Button>
+      {#if refused && !done && !partial}
+        <p class="hint footer-why" data-testid="import-off-why">Import is off: HOPS can't import this file (see above).</p>
       {/if}
       <!-- Done: only the × (an information-only dialog has no footer Close). -->
-      {#if !done && !partial}<ActionButton action="cancel" onclick={onClose} />{/if}
-      {#if preview}
-        <Button data-testid="import-confirm" icon="mdi:import" loading={importing} disabled={!ready} onclick={handleImport}>{importing ? 'Importing…' : 'Import'}</Button>
-      {:else if !done && !partial}
-        <Button data-testid="import-check" icon="mdi:arrow-right" loading={checking} disabled={!selectedFile} onclick={handleCheck}>{checking ? 'Checking…' : 'Next'}</Button>
+      {#if !done && !partial}
+        <ActionButton action="cancel" onclick={onClose} />
+        <Button data-testid="import-confirm" icon="mdi:import" loading={importing} disabled={!ready || checking || importing} onclick={handleImport}>{importing ? 'Importing…' : 'Import'}</Button>
       {/if}
     </div>
   {/snippet}
@@ -305,13 +374,56 @@
     margin-bottom: 1rem;
   }
 
-  .file-name {
+  /* The chosen file: Sites from a file's chip (New scan's target chip). */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0.2rem 0.55rem 0.2rem 0.7rem;
+    font-size: var(--font-small);
+    overflow-wrap: anywhere;
+  }
+  .chip-size { color: var(--text-secondary); }
+  .chip-remove {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 50%;
+    padding: 0.05rem;
+  }
+  .chip-remove:hover {
+    background: color-mix(in srgb, var(--color-error) 15%, transparent);
+    color: var(--color-error);
+  }
+
+  /* HOPS's reading of the file: the Supported formats box, with a line per thing. */
+  .preview-sub {
+    margin: 0.5rem 0 0.25rem;
+    font-size: var(--font-small);
+    color: var(--text-primary);
+  }
+  .preview-none {
+    margin: 0;
     font-size: var(--font-small);
     color: var(--text-secondary);
+  }
+  .supported-formats li {
+    overflow-wrap: anywhere;
+  }
+  .footer-why {
+    margin: 0 auto 0 0;
+    align-self: center;
   }
 
   .modal-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.75rem;
     justify-content: flex-end;
     width: 100%;

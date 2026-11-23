@@ -148,6 +148,42 @@ type importRow struct {
 	// UnknownFields says which of its fields HOPS doesn't recognise (they are
 	// imported, never dropped); empty when there are none.
 	UnknownFields string `json:"unknownFields,omitempty"`
+	// MovesTo is the address it will have when added, when that isn't its own (its own is taken,
+	// or is a HOPS page): importPathFor, as the import does it. TakenBy says by what.
+	MovesTo string `json:"movesTo,omitempty"`
+	TakenBy string `json:"takenBy,omitempty"`
+}
+
+// previewAddresses fills each row's MovesTo and TakenBy: where a dashboard with no name clash will
+// be once added, in file order (each added one takes its address), the way the import does it.
+func previewAddresses(stored configdoc.Obj, imported []configdoc.Obj, rows []importRow) {
+	taken := map[string]bool{}
+	byPath := map[string]string{}
+	for _, d := range storedDashboards(stored) {
+		if p, ok := d["path"].(string); ok {
+			taken[normPath(p)] = true
+			byPath[normPath(p)] = dashboardLabel(d)
+		}
+	}
+	for i, d := range imported {
+		if rows[i].Clash != nil {
+			continue // the admin chooses; Replace keeps the stored one's address
+		}
+		p, _ := d["path"].(string)
+		pa := importPathFor(taken, p)
+		if pa.path != p {
+			rows[i].MovesTo = pa.path
+			switch {
+			case pa.page != "":
+				rows[i].TakenBy = "a HOPS page"
+			case byPath[normPath(p)] != "":
+				rows[i].TakenBy = fmt.Sprintf("your dashboard %q", byPath[normPath(p)])
+			default:
+				rows[i].TakenBy = "another dashboard in this file"
+			}
+		}
+		taken[normPath(pa.path)] = true
+	}
 }
 
 // importClashTo is the stored dashboard with the same name.

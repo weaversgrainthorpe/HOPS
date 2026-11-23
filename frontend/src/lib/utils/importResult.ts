@@ -1,3 +1,4 @@
+import { formatCount } from './formatCount';
 /** Response of POST /api/config/import. */
 export interface ImportResult {
   success: boolean;
@@ -36,13 +37,67 @@ export interface ImportPreviewRow {
   clash: ImportClash | null;
   /** Which of its fields HOPS doesn't recognise (they are imported, but not used); absent when none. */
   unknownFields?: string;
+  /** Where it will be once added, when its own address is taken or is a HOPS page; and by what. */
+  movesTo?: string;
+  takenBy?: string;
+}
+
+/** What an import brings in (the server's countImport: the preview's and the import's are the same). */
+export interface ImportCounts {
+  dashboards: number;
+  tabs: number;
+  folders: number;
+  /** Every tile, notes included. */
+  tiles: number;
+  notes: number;
+  /** The tiles' icons: Font Awesome (built in), any other icon or picture, and the generic icon. */
+  fontAwesome: number;
+  otherIcons: number;
+  generic: number;
+  /** Tiles in the Links folder made from another dashboard's header links. */
+  links: number;
 }
 
 export interface ImportPreview {
   preview: true;
   format: string;
+  /** What kind of file it is: "A Homer file", "A Heimdall database (app.sqlite)", "A HOPS export"… */
+  kind?: string;
+  counts?: ImportCounts;
   dashboards: ImportPreviewRow[];
   notCarried?: string[] | null;
+}
+
+const count = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`;
+
+/** The preview as the Import dialog says it: what kind of file, what comes in, its icons, what is left out. */
+export interface PreviewReading {
+  kind: string;
+  bringIn: string[];
+  icons: string[];
+  leaveOut: string[];
+}
+
+/** HOPS's reading of a file, in plain lines (one each), from the dry run. */
+export function previewReading(p: ImportPreview, autoMatchIcons = false): PreviewReading {
+  const bringIn: string[] = [];
+  const icons: string[] = [];
+  const names = p.dashboards.map((d) => d.name);
+  bringIn.push(`${count(names.length, 'dashboard')}: ${names.join(', ')}`);
+  const c = p.counts;
+  if (c) {
+    const notes = c.notes ? (c.notes === 1 ? ', 1 of them a note' : `, ${c.notes} of them notes`) : '';
+    bringIn.push(`${count(c.tabs, 'tab')}, ${count(c.folders, 'folder')} and ${count(c.tiles, 'tile')}${notes}`);
+    if (c.links) bringIn.push(`${count(c.links, 'link')} from the page's header, as tiles in a Links folder`);
+    if (c.fontAwesome) icons.push(`${count(c.fontAwesome, 'icon')} from Font Awesome, which is built into HOPS (they show with no internet)`);
+    if (c.otherIcons) icons.push(`${count(c.otherIcons, 'icon')} brought in as they are`);
+    if (c.generic) {
+      icons.push(
+        `${count(c.generic, 'tile')} with the generic icon${autoMatchIcons ? ' (Auto-match icons looks for a better one by its name when you import)' : ''}`
+      );
+    }
+  }
+  return { kind: p.kind || p.format, bringIn, icons, leaveOut: p.notCarried ?? [] };
 }
 
 /** add for a new name; replace, keep (both) or skip for a name already used. */

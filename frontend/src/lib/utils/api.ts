@@ -1191,8 +1191,10 @@ export async function importConfig(
 
 async function postImport(file: File, fields: Record<string, string>): Promise<unknown> {
   // A file over the import limit is refused before it is sent, naming the limit and its size.
+  // Marked 413, as HOPS would answer: a refusal, not a failure to reach HOPS (the Import dialog's
+  // preview tells the two apart).
   const refusal = await checkUploadSize('import', file);
-  if (refusal) throw new Error(refusal);
+  if (refusal) throw withHttpStatus(new Error(refusal), 413);
   const formData = new FormData();
   formData.append('file', file);
   for (const [k, v] of Object.entries(fields)) formData.append(k, v);

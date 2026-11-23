@@ -2042,9 +2042,14 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		for i := range rows {
 			rows[i].UnknownFields = unknownFieldsText(unknown[i], false)
 		}
+		previewAddresses(cur, imported, rows)
+		// The dry run: the same reading, conversion and checks as the import above, and the same
+		// counts (countImport), with nothing written.
 		writeJSON(w, map[string]interface{}{
 			"preview":    true,
 			"format":     importFormat,
+			"kind":       importKinds[format],
+			"counts":     countImport(imported),
 			"dashboards": rows,
 			"notCarried": notCarried,
 		})
@@ -2258,24 +2263,16 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				}
 				summary.Renamed = append(summary.Renamed, importRenamed{From: from, To: dashboardLabel(d)})
 			}
-			path, _ := d["path"].(string)
-			originalPath := path
-			if reservedPath(path) {
+			filePath, _ := d["path"].(string)
+			// THE address an added dashboard gets (the preview says the same: importPathFor).
+			pa := importPathFor(existingPaths, filePath)
+			originalPath, path := filePath, pa.path
+			if pa.freeOfPage != "" {
 				// HOPS's own page: move to the next free path, and say so in the result.
-				taken := make([]any, 0, len(existingPaths))
-				for ep := range existingPaths {
-					taken = append(taken, map[string]interface{}{"path": ep})
-				}
-				path = ensureUniqueDashboardPath(taken, path)
-				d["path"] = path
-				d["id"] = strings.TrimPrefix(path, "/")
-				renames = append(renames, fmt.Sprintf("Dashboard \"%s\" moved to %s because %s is a HOPS page", dashboardLabel(d), path, "/"+strings.ToLower(strings.SplitN(strings.TrimLeft(originalPath, "/"), "/", 2)[0])))
-				originalPath = path
-			}
-			suffix := 1
-			for existingPaths[normPath(path)] {
-				path = fmt.Sprintf("%s-%d", originalPath, suffix)
-				suffix++
+				originalPath = pa.freeOfPage
+				d["path"] = pa.freeOfPage
+				d["id"] = strings.TrimPrefix(pa.freeOfPage, "/")
+				renames = append(renames, fmt.Sprintf("Dashboard \"%s\" moved to %s because %s is a HOPS page", dashboardLabel(d), pa.freeOfPage, pa.page))
 			}
 			if path != originalPath {
 				renames = append(renames, fmt.Sprintf("Dashboard \"%s\" moved to %s because %s is already taken", dashboardLabel(d), path, originalPath))

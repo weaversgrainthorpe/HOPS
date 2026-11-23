@@ -3188,11 +3188,26 @@ dialog reads:
 HOPS works out the format by itself.
 
 1. Click **Select file** and choose one file. (Choosing more than one at
-   once is refused, rather than quietly importing only the first.)
-2. **Auto-match icons** (ticked by default) finds icons from the tile names
+   once is refused, rather than quietly importing only the first.) The
+   file shows by its name and size; **×** removes it, and **Choose another
+   file** picks a different one.
+2. HOPS reads the file at once and shows what it makes of it. **Nothing is
+   imported yet.**
+   - **What kind of file it is**: *A Homer file*, *A Dashy file*, *A
+     Heimdall export*, *A Heimdall database (app.sqlite)* or *A HOPS
+     export*. If HOPS can't import it, it says why instead, and **Import**
+     stays off.
+   - **What it will bring in**: the dashboards by name, how many tabs,
+     folders and tiles (and notes), the header links that become a *Links*
+     folder, and the icons: how many came across as Font Awesome, how many
+     as they were, and how many tiles get the generic icon.
+   - **What it will leave out**: one line for each kind of thing, the same
+     lines the import lists when it finishes.
+   - If HOPS couldn't make this reading (it couldn't be reached, say), it
+     says so, and **Import** stays on: HOPS checks the file again as it
+     imports.
+3. **Auto-match icons** (ticked by default) finds icons from the tile names
    for tiles whose icon HOPS can't use.
-3. Click **Next**. HOPS checks the file and lists its dashboards, with each
-   one's path and number of tabs. **Nothing is imported yet.**
 4. Choose what happens to each dashboard:
    - One with the same name as a dashboard you have: **Replace** (yours is
      swapped for the one in the file), **Keep both** (the new one gets a
@@ -3202,10 +3217,11 @@ HOPS works out the format by itself.
      browser (see
      [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
    - Any other: **Add** or **Skip**. So you can take just part of an
-     **Export all** file.
+     **Export all** file. If its address is already used (or is one of
+     HOPS's own pages), the dialog says where it will be instead.
 
    If every dashboard is set to Skip, there is nothing to import, and the
-   dialog says so. **Back** goes back to choose another file.
+   dialog says so.
 5. Click **Import**. A summary says what was added, replaced, renamed and
    skipped.
 
@@ -4315,7 +4331,7 @@ Discovery](#network-discovery).
 losing the one you have.*
 
 Coming from Homer, Dashy or Heimdall? Use your own file (Homer's
-`config.yml`, Dashy's `conf.yml`, or Heimdall's app list; see
+`config.yml`, Dashy's `conf.yml`, or Heimdall's app list or `app.sqlite`; see
 [Import](#import)). Otherwise, try it with a copy of *My start page*:
 
 1. On **Settings › Dashboards**, click the **Export** button (the arrow
@@ -4323,9 +4339,10 @@ Coming from Homer, Dashy or Heimdall? Use your own file (Homer's
    HOPS downloads it as a file.
 2. Click **Import**, then **Select file**, and choose that file (or your
    Homer, Dashy or Heimdall file). Leave **Auto-match icons** ticked.
-   Click **Next**.
-3. HOPS lists the dashboards in the file. **Nothing is imported yet.**
-   *My start page* is already there, so choose **Keep both**.
+3. HOPS reads the file at once: what kind of file it is, what it will
+   bring in and what it will leave out, then the dashboards in it.
+   **Nothing is imported yet.** *My start page* is already there, so
+   choose **Keep both**.
 4. Click **Import**. The copy arrives as *My start page (2)*.
 5. Delete the copy when you're done.
 
