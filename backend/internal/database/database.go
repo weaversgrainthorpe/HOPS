@@ -117,6 +117,12 @@ func runMigrations(db *sql.DB) error {
 	if err := dropOldArmedNotices(db); err != nil {
 		return fmt.Errorf("failed to replace the old armed_notices table: %w", err)
 	}
+	// 3.2 development (Task 142): the remembered addresses from files
+	// (file_sites, file_site_upload) are gone; each check looks only at the
+	// file given. Dropped with their bytes overwritten.
+	if err := dropFileSites(db); err != nil {
+		return fmt.Errorf("failed to drop the remembered addresses from files: %w", err)
+	}
 
 	migrations := []string{
 		// Users table for admin accounts
@@ -330,46 +336,6 @@ func runMigrations(db *sql.DB) error {
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		)`,
 
-		// Sites from a file (discovery/filesites.go): every address found in
-		// an uploaded file, as scheme, host, port and path only (never a
-		// user:password@ part, a query or a fragment; never the file's text).
-		// state: pending (not yet classified), kept (on the home network),
-		// public, lookup-failed, no-address or not-looked-up (ignored, with why). A kept
-		// address's last check: last_state answered | error | no-answer |
-		// outside, with its HTTP status, the address that answered and why it
-		// failed, stored because scan warnings live in memory only.
-		`CREATE TABLE IF NOT EXISTS file_sites (
-			scheme          TEXT NOT NULL DEFAULT '',
-			host            TEXT NOT NULL,
-			port            INTEGER NOT NULL DEFAULT 0,
-			path            TEXT NOT NULL DEFAULT '',
-			state           TEXT NOT NULL DEFAULT 'pending',
-			added_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			last_state      TEXT NOT NULL DEFAULT '',
-			last_status     INTEGER NOT NULL DEFAULT 0,
-			last_url        TEXT NOT NULL DEFAULT '',
-			last_error      TEXT NOT NULL DEFAULT '',
-			last_checked_at DATETIME,
-			PRIMARY KEY (scheme, host, port, path)
-		)`,
-
-		// The last upload's and the last check's summary (one row). Counts
-		// only: the file itself is never kept.
-		`CREATE TABLE IF NOT EXISTS file_site_upload (
-			id            INTEGER PRIMARY KEY CHECK (id = 1),
-			at            DATETIME,
-			found         INTEGER NOT NULL DEFAULT 0,
-			new_count     INTEGER NOT NULL DEFAULT 0,
-			nmap_other    INTEGER NOT NULL DEFAULT 0,
-			not_read      INTEGER NOT NULL DEFAULT 0,
-			nmap_skipped  INTEGER NOT NULL DEFAULT 0,
-			nmap_unreadable INTEGER NOT NULL DEFAULT 0,
-			check_scan_id TEXT NOT NULL DEFAULT '',
-			check_started_at DATETIME,
-			checked_at    DATETIME,
-			check_summary TEXT NOT NULL DEFAULT ''
-		)`,
-
 		// Indexes for faster lookups
 		`CREATE INDEX IF NOT EXISTS idx_icons_category ON icons(category_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_icons_preset ON icons(is_preset)`,
@@ -478,6 +444,19 @@ func runMigrations(db *sql.DB) error {
 			scan_id TEXT PRIMARY KEY,
 			upload  TEXT NOT NULL DEFAULT '',
 			summary TEXT NOT NULL DEFAULT '',
+			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
+		)`,
+		// 3.2 (Task 142): every address of a "From your file" check that
+		// didn't become a row, in its group with why (discovery/filesites.go
+		// FileGroup*), so nothing is only counted. Public sites by host name
+		// only. Deleted with the scan.
+		`CREATE TABLE IF NOT EXISTS scan_file_entries (
+			scan_id TEXT NOT NULL,
+			grp     TEXT NOT NULL,
+			seq     INTEGER NOT NULL,
+			address TEXT NOT NULL,
+			reason  TEXT NOT NULL DEFAULT '',
+			PRIMARY KEY (scan_id, seq),
 			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
 		)`,
 	} {
@@ -644,6 +623,29 @@ func resetConfigFrom(db *sql.DB, raw string) error {
 		return fmt.Errorf("couldn't record that the sample is there: %w", err)
 	}
 	return tx.Commit()
+}
+
+// dropFileSites drops the tables of addresses remembered from files (3.2
+// development, before Task 142). secure_delete is on from Initialize, so
+// their rows are deleted first to overwrite their bytes; it changes nothing
+// when they aren't there.
+func dropFileSites(db *sql.DB) error {
+	for _, table := range []string{"file_sites", "file_site_upload"} {
+		exists, err := tableExists(db, table)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			continue
+		}
+		if _, err := db.Exec(`DELETE FROM ` + table); err != nil { // #nosec G202 -- a fixed list
+			return err
+		}
+		if _, err := db.Exec(`DROP TABLE ` + table); err != nil { // #nosec G202 -- a fixed list
+			return err
+		}
+	}
+	return nil
 }
 
 // dropOldArmedNotices drops armed_notices when it exists without a text

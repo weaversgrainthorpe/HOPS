@@ -2096,45 +2096,34 @@ export const FILE_SITES_MAX_WORDS = `${FILE_SITES_MAX_BYTES / (1024 * 1024)} MB`
 /** Said when a file is over FILE_SITES_MAX_BYTES (the server's own words). */
 export const FILE_SITES_TOO_BIG = `That file is bigger than ${FILE_SITES_MAX_WORDS}, the most HOPS reads. Use a smaller file, or paste only the part with the addresses.`;
 
-/** What one file check said, kept with it (Task 126): the upload that started it (absent on Check
- *  again) and its own counts (absent until it has ended). */
+/** What one file check said, kept with it (Tasks 126 and 142): what the file held, its counts (absent
+ *  until it has ended) and, on a full read, every group's addresses. */
 export interface FileCheckNotes {
   upload?: {
+    /** Addresses in the file (the ones read and the `notRead` ones). */
     found: number;
-    newCount: number;
-    nmapOther: number;
     notRead: number;
+    nmapOther: number;
     nmapSkipped: number;
     nmapUnreadable: boolean;
-    /** IP addresses in the file that aren't on a home network: left out, never stored. */
-    public: number;
-    /** New addresses not remembered: HOPS remembers at most 10,000. */
-    notSaved: number;
-    /** Addresses of the file HOPS already remembered (so not new). */
-    alreadyRemembered?: number;
   };
   summary?: FileCheckSummary;
+  groups?: Partial<Record<FileGroup, FileGroupList>>;
 }
 
-/** A file check's skipped addresses, for Diagnostics (Task 126). `internet`: not on your home
- *  network (only counted). The rest are listed by name (`addresses`, at most 500) when `listed`: only
- *  for the last check. `counted` is false when the check's counts weren't kept (it never ended). */
-export interface FileSkipped {
-  internet: number;
-  lookupFailed: number;
-  noAddress: number;
-  notLookedUp: number;
-  counted: boolean;
-  listed: boolean;
-  addresses: { url: string; state: FileSiteState }[];
+/** The groups an address of the file is in when it isn't a row's own link (the server's FileGroup*). */
+export type FileGroup = 'other-path' | 'behind' | 'public' | 'lookup' | 'no-answer' | 'not-page' | 'not-checked' | 'not-read';
+
+/** One group: its count, and at most 500 of its addresses with why. */
+export interface FileGroupList {
+  total: number;
+  items: { address: string; reason?: string }[];
 }
 
 /** POST /api/discovery/file-sites's answer: what the file held, and the check it started (if any). */
 export interface FileSitesUpload {
-  /** Addresses found in the file. */
+  /** Addresses found in the file (`notRead` of them past a limit). */
   found: number;
-  /** Of those, how many HOPS didn't remember already. */
-  newCount: number;
   /** nmap open ports that aren't web pages (counted, not checked). */
   nmapOther: number;
   /** Addresses past the most HOPS reads from one file. */
@@ -2143,104 +2132,35 @@ export interface FileSitesUpload {
   nmapSkipped: number;
   /** The file looked like nmap results but couldn't be read as them. */
   nmapUnreadable: boolean;
-  /** New addresses not remembered (HOPS remembers at most `max`). */
-  notSaved: number;
-  /** IP addresses in the file that aren't on the home network: left out, never stored (a message says so). */
-  public?: number;
-  /** The check started for them, or null (nothing found, or a scan is running). */
+  /** The check started for them, or null (nothing found, or a scan is running: nothing is kept). */
   scanId: string | null;
-  /** A scan was running: the addresses are saved, unchecked. */
   scanBusy: boolean;
   /** Plain sentences to show as they are. */
   messages: string[];
 }
 
-/** The last check's counts. kept == answered + errors + outside + noAnswer + notChecked. */
+/** One check's counts. Every address of the file is counted once:
+ *  found == rows + otherPaths + behindProxy + public + lookupFailed + noAnswer + notPage + notChecked + notRead. */
 export interface FileCheckSummary {
   scanId: string;
-  kept: number;
+  found: number;
+  /** The file's addresses that are a row's own link. */
+  rows: number;
+  otherPaths: number;
+  behindProxy: number;
   public: number;
-  /** Names (not addresses) that couldn't be looked up: the same count as the remembered list. */
   lookupFailed: number;
-  noAddress: number;
-  notLookedUp: number;
-  answered: number;
-  errors: number;
-  outside: number;
   noAnswer: number;
+  notPage: number;
   notChecked: number;
-  /** Of `kept`, how many were in the file that started the check (the rest were remembered from
-   *  earlier files). Absent on Check again. */
-  /** True when the file breakdown below was recorded; absent on a summary saved before it existed. */
-  fileKnown?: boolean;
-  keptFromFile?: number;
-  /** This file's own addresses by why they were skipped (absent on Check again). `fileLookupFailed`
-   *  counts names; `fileSameName` the file's addresses that share one of those names. */
-  filePublic?: number;
-  fileLookupFailed?: number;
-  fileSameName?: number;
-  fileNoAddress?: number;
-  fileNotLookedUp?: number;
+  notRead: number;
+  /** Sites found by trying the file's path words (like /grafana): not addresses of the file. */
   pathsFound: number;
-  pathsNotKept?: number;
   /** Why the check ended early ('' or absent when it finished). */
   stopped?: string;
 }
 
-export type FileSiteState = 'kept' | 'pending' | 'public' | 'lookup-failed' | 'no-address' | 'not-looked-up';
-export type FileSiteAnswer = 'answered' | 'error' | 'no-answer' | 'outside' | 'not-checked';
-
-/** One remembered address and its last answer. */
-export interface FileSite {
-  url: string;
-  state: FileSiteState;
-  addedAt: string;
-  lastState?: FileSiteAnswer;
-  lastStatus?: number;
-  lastUrl?: string;
-  lastError?: string;
-  lastCheckedAt?: string;
-}
-
-/** GET /api/discovery/file-sites. */
-export interface FileSitesView {
-  /** Every remembered address. */
-  count: number;
-  /** The most HOPS remembers. */
-  max: number;
-  /** On your home network (checked). */
-  kept: number;
-  /** Saved, not looked at yet (uploaded while a scan ran). */
-  pending: number;
-  uploadedAt: string | null;
-  upload: null | {
-    uploadedAt: string;
-    found: number;
-    newCount: number;
-    nmapOther: number;
-    notRead: number;
-    nmapSkipped: number;
-    nmapUnreadable: boolean;
-    checkedAt?: string;
-    lastCheck: FileCheckSummary | null;
-  };
-  check: { state: 'none' | 'running' | 'done' | 'incomplete'; scanId?: string; since?: string; problem?: string };
-  /** This page of the kept and pending addresses, oldest first. */
-  addresses: FileSite[];
-  offset: number;
-  limit: number;
-  /** How many kept and pending addresses there are in all (what `addresses` pages through). */
-  listedTotal: number;
-  /** How many of the listed ones the search (`q`) matches: all of them with no search. */
-  matched?: number;
-  ignored: { public: number; 'lookup-failed': number; 'no-address': number; 'not-looked-up': number };
-  /** At most 20 ignored addresses, by name. */
-  ignoredSample: { url: string; state: FileSiteState }[];
-  lastScanId: string | null;
-  checkRunning: boolean;
-}
-
-/** Sends a file's text (or pasted text): its addresses are remembered and checked straight away. */
+/** Sends a file's text (or pasted text): a check of its addresses starts straight away. */
 export async function uploadFileSites(text: string): Promise<FileSitesUpload> {
   // The server reads at most 5 MB: a bigger text is refused here, before it is sent.
   if (new Blob([text]).size > FILE_SITES_MAX_BYTES) throw new Error(FILE_SITES_TOO_BIG);
@@ -2249,34 +2169,8 @@ export async function uploadFileSites(text: string): Promise<FileSitesUpload> {
     headers: { 'Content-Type': 'text/plain; charset=utf-8' },
     body: text,
   })) as FileSitesUpload | null;
-  if (!r || typeof r.found !== 'number') throw new Error("HOPS didn't say what it found in the file. Reload the page to see the remembered addresses.");
+  if (!r || typeof r.found !== 'number') throw new Error("HOPS didn't say what it found in the file. Give it the file again.");
   return { ...r, messages: Array.isArray(r.messages) ? r.messages : [] };
-}
-
-/** The remembered addresses, the last upload and where the last check stands (one page of addresses). */
-export async function getFileSites(page: { offset?: number; limit?: number; q?: string } = {}): Promise<FileSitesView> {
-  const q = new URLSearchParams();
-  if (page.offset) q.set('offset', String(page.offset));
-  if (page.limit) q.set('limit', String(page.limit));
-  if (page.q?.trim()) q.set('q', page.q.trim());
-  const qs = q.toString();
-  const r = (await fetchAPI(`/discovery/file-sites${qs ? `?${qs}` : ''}`)) as FileSitesView | null;
-  if (!r || typeof r.count !== 'number' || !Array.isArray(r.addresses)) throw new Error('HOPS sent no list of remembered addresses');
-  return r;
-}
-
-/** Check now / Check again: checks every remembered address as a new "From your file" scan. */
-export async function checkFileSites(): Promise<{ scanId: string }> {
-  const r = (await fetchAPI('/discovery/file-sites/check', { method: 'POST' })) as { scanId?: string } | null;
-  if (!r || typeof r.scanId !== 'string') throw new Error("HOPS didn't say which check it started. Reload the page to see it.");
-  return { scanId: r.scanId };
-}
-
-/** Forget these: clears the remembered addresses and the last upload's summary. */
-/** Forget the remembered addresses. `warning`: they were forgotten, but something is still to say (shown). */
-export async function forgetFileSites(): Promise<{ warning?: string }> {
-  const r = (await fetchAPI('/discovery/file-sites', { method: 'DELETE' })) as { warning?: string } | null;
-  return r ?? {};
 }
 
 /**
@@ -2530,10 +2424,6 @@ export async function getDiagnostics(scanId?: string): Promise<{
   slowHosts?: DiscoverySlowHost[];
   /** Why they couldn't be read (never shown as "none"). */
   slowHostsError?: string;
-  /** A file check only (Task 126): the addresses it skipped, and why; absent when unreadable. */
-  fileSkipped?: FileSkipped;
-  /** Why they couldn't be read (never shown as "none"). */
-  fileSkippedError?: string;
 }> {
   return fetchAPI(`/discovery/diagnostics${scanId ? `?scan=${encodeURIComponent(scanId)}` : ''}`);
 }

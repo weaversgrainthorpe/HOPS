@@ -54,8 +54,8 @@ func TestDiffFileRowsKeepPaths(t *testing.T) {
 	}
 }
 
-// The baseline of a file check is the previous file check, never a network
-// scan made in between (and a network scan never compares with a file check).
+// A file check is never compared (Task 142: each looks only at its own file),
+// and a network scan never compares with a file check.
 func TestDiffFileVsFile(t *testing.T) {
 	_, store, _ := newLimitsOrchestrator(t)
 	mk := func(id, cidr, intensity, at string, rows ...*Result) {
@@ -90,8 +90,8 @@ func TestDiffFileVsFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !d.Comparable || d.Baseline.ID != "f1" || d.Counts.New != 1 || d.Counts.Unchanged != 1 || d.Counts.Gone != 0 {
-		t.Errorf("file diff = %+v (baseline %+v)", d.Counts, d.Baseline)
+	if d.Comparable || d.Baseline != nil || d.Reason != "file" {
+		t.Errorf("file diff = %+v (baseline %+v, reason %q), want not compared", d.Counts, d.Baseline, d.Reason)
 	}
 	d, err = store.DiffFor("n2")
 	if err != nil {

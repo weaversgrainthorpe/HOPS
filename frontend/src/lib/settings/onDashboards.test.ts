@@ -1,0 +1,56 @@
+import { describe, it, expect } from 'vitest';
+import { sameLink, linkKey, tilePlaces, rowPlaces, placesText } from './onDashboards';
+import type { LayoutDoc } from '$lib/types/layout';
+
+describe('sameLink: normalised links (Task 142)', () => {
+	it('scheme and host in any case, the usual port, a final slash: the same link', () => {
+		expect(sameLink('HTTPS://Jellyfin.Example.com:443/', 'https://jellyfin.example.com')).toBe(true);
+		expect(sameLink('http://nas.lan:80/app/', 'http://nas.lan/app')).toBe(true);
+		expect(sameLink('http://nas.lan./', 'http://nas.lan/')).toBe(true);
+	});
+	it('the query and the fragment are ignored', () => {
+		expect(sameLink('https://grafana.lan/d/x?orgId=1#panel', 'https://grafana.lan/d/x')).toBe(true);
+	});
+	it('another scheme, port, host or path is another link', () => {
+		expect(sameLink('http://nas.lan/', 'https://nas.lan/')).toBe(false);
+		expect(sameLink('http://nas.lan:8080/', 'http://nas.lan/')).toBe(false);
+		expect(sameLink('http://www.nas.lan/', 'http://nas.lan/')).toBe(false);
+		expect(sameLink('http://nas.lan/a', 'http://nas.lan/b')).toBe(false);
+		// The path is compared as written.
+		expect(sameLink('http://nas.lan/App', 'http://nas.lan/app')).toBe(false);
+	});
+	it('nothing, or not a web address, matches nothing', () => {
+		expect(sameLink('', '')).toBe(false);
+		expect(sameLink('nas.lan', 'nas.lan')).toBe(false);
+		expect(linkKey('ssh://nas.lan')).toBeNull();
+	});
+});
+
+const tile = (id: string, name: string, url: string) => ({ id, kind: 'tile', type: 'link', name, url, icon: '', openMode: 'newtab', size: 'medium', order: 0 });
+const doc = {
+	dashboards: [
+		{ id: 'd1', name: 'Media', path: '/media', order: 0, tabs: [{ id: 't1', name: 'Main', order: 0, root: { children: [
+			tile('a', 'Jellyfin', 'https://jellyfin.example.com/'),
+			{ id: 'f', kind: 'folder', name: 'Boxes', content: { children: [tile('b', 'Jellyfin copy', 'https://JELLYFIN.example.com:443')] } }
+		] } }] },
+		{ id: 'd2', name: 'Home', path: '/', order: 1, tabs: [{ id: 't2', name: 'Main', order: 0, root: { children: [tile('c', 'NAS', 'http://192.0.2.5:5000/')] } }] }
+	]
+} as unknown as LayoutDoc;
+
+describe('already on your dashboards', () => {
+	const places = tilePlaces(doc);
+	it('every tile of every dashboard, tab and folder', () => {
+		expect(places.get('https://jellyfin.example.com')?.map((p) => p.tile)).toEqual(['Jellyfin', 'Jellyfin copy']);
+	});
+	it("a row's link, its other paths and its link by name (same app) are matched", () => {
+		const row = (suggestedUrl: string, extra: Record<string, unknown> = {}) => ({ suggestedUrl, rawFingerprint: {}, ...extra });
+		expect(placesText(rowPlaces(row('https://jellyfin.example.com/'), places))).toBe('Jellyfin on Media and 1 more');
+		expect(placesText(rowPlaces(row('http://192.0.2.5:5000'), places))).toBe('NAS on Home');
+		expect(rowPlaces(row('http://192.0.2.6:5000'), places)).toEqual([]);
+		expect(placesText(rowPlaces(row('http://192.0.2.5:5000/x', { rawFingerprint: { paths: ['http://192.0.2.5:5000/'] } }), places))).toBe('NAS on Home');
+		const byName = (outcome: string) => row('http://192.0.2.9:8096/', { domainCheck: { outcome, name: 'jellyfin.example.com', url: 'https://jellyfin.example.com/', addressUrl: 'http://192.0.2.9:8096/' } });
+		expect(rowPlaces(byName('same'), places)).toHaveLength(2);
+		// A name that answered with a different app is not this row's link.
+		expect(rowPlaces(byName('different'), places)).toEqual([]);
+	});
+});

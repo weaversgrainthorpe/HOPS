@@ -264,41 +264,20 @@ describe('Diagnostics › Ran out of time (Task 119)', () => {
   });
 });
 
-describe('Diagnostics › Skipped from your file (Task 126)', () => {
+describe('Diagnostics › Addresses from your file (Task 142)', () => {
   const check = { id: 'c1', createdAt: '2026-11-20T10:00:00Z', cidr: 'from-file', intensity: 'file', label: 'From your file', state: 'complete', progressTotal: 1, progressDone: 1 };
   const base = { summary: [], unidentified: [], leftOutScan: check, leftOut: [] };
 
-  it('counts the internet sites and lists the names it skipped, with why', async () => {
-    m.getDiagnostics.mockResolvedValue({ ...base, fileSkipped: { internet: 3, lookupFailed: 1, noAddress: 1, notLookedUp: 0, counted: true, listed: true,
-      addresses: [{ url: 'gone.lan', state: 'lookup-failed' }, { url: 'empty.lan', state: 'no-address' }] } });
-    render(Page);
-    const sec = await screen.findByTestId('skipped');
-    const t = (sec.textContent ?? '').replace(/\s+/g, ' ');
-    expect(t).toContain('Skipped from your file');
-    expect(t).toContain("3 addresses are internet sites, not on your home network, so they weren't checked. HOPS doesn't keep their addresses, so they aren't listed.");
-    const rows = within(sec).getAllByRole('row').map((r) => [...r.querySelectorAll('td')].map((c) => (c.textContent ?? '').trim()).join(' '));
-    expect(rows).toContain("gone.lan Couldn't look up its name");
-    expect(rows).toContain("empty.lan Its name doesn't lead to any address");
-  });
-
-  it('nothing skipped says so; a network scan has no such part', async () => {
-    m.getDiagnostics.mockResolvedValue({ ...base, fileSkipped: { internet: 0, lookupFailed: 0, noAddress: 0, notLookedUp: 0, counted: true, listed: true, addresses: [] } });
+  it("points to the check's results, which list every address of the file; a network scan has no such part", async () => {
+    m.getDiagnostics.mockResolvedValue(base);
     const { unmount } = render(Page);
-    expect((await screen.findByTestId('skipped')).textContent).toContain('Nothing was skipped');
+    const sec = await screen.findByTestId('skipped');
+    expect((sec.textContent ?? '').replace(/\s+/g, ' ')).toContain("The check's results list every address of your file");
+    expect(within(sec).getByRole('link', { name: "check's results" }).getAttribute('href')).toBe('/settings/discovery/c1');
     unmount();
     m.getDiagnostics.mockResolvedValue({ ...base, leftOutScan: { ...check, intensity: 'light', cidr: '192.168.1.0/24' } });
     render(Page);
     await screen.findByTestId('not-listed');
     expect(screen.queryByTestId('skipped')).toBeNull();
-  });
-
-  it('an older check says only the last one lists the names; unreadable is said', async () => {
-    m.getDiagnostics.mockResolvedValue({ ...base, fileSkipped: { internet: 0, lookupFailed: 2, noAddress: 0, notLookedUp: 0, counted: true, listed: false, addresses: [] } });
-    const { unmount } = render(Page);
-    expect((await screen.findByTestId('skipped')).textContent).toContain('Only the last check from your file lists them.');
-    unmount();
-    m.getDiagnostics.mockResolvedValue({ ...base, fileSkippedError: "Couldn't load the addresses this check skipped: busy. Reload the page." });
-    render(Page);
-    expect((await screen.findByTestId('skipped')).textContent).toContain("Couldn't load the addresses this check skipped");
   });
 });

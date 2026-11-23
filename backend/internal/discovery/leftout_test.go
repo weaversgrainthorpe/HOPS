@@ -324,11 +324,9 @@ func TestFileCheck_RedirectQueryNeverStored(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("rows = %+v", rows)
 	}
-	if s := fileSiteState(t, store, a); strings.Contains(s.LastURL, "secret") || !strings.HasSuffix(s.LastURL, "/login") {
-		t.Errorf("remembered = %+v", s)
-	}
 	var n int
-	if err := store.db.QueryRow(`SELECT COUNT(*) FROM scan_left_out WHERE reason LIKE '%secret%' OR url LIKE '%secret%'`).Scan(&n); err != nil || n != 0 {
+	if err := store.db.QueryRow(`SELECT (SELECT COUNT(*) FROM scan_left_out WHERE reason LIKE '%secret%' OR url LIKE '%secret%')
+		+ (SELECT COUNT(*) FROM scan_file_entries WHERE reason LIKE '%secret%' OR address LIKE '%secret%')`).Scan(&n); err != nil || n != 0 {
 		t.Errorf("a query string was stored: %d, %v", n, err)
 	}
 

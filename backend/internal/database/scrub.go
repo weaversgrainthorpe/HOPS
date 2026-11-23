@@ -5,8 +5,8 @@ import (
 	"fmt"
 )
 
-// Backups never hold anything that can be used to sign in (Task 61), nor an
-// address from a file that HOPS hasn't checked and kept (Task 113). Every
+// Backups never hold anything that can be used to sign in (Task 61), nor a
+// name from a file that may be a public site (Tasks 113 and 142). Every
 // whole-database copy that HOPS keeps as a backup, gives out as a download,
 // takes in as an upload or stages for a restore goes through scrubSignIns
 // first.
@@ -87,37 +87,66 @@ func scrubSignInsFile(path string) error {
 	return nil
 }
 
-// uncheckedFileWhere picks the file_sites rows a copy never holds: every
-// address from an uploaded file that HOPS hasn't checked and kept
-// (discovery.FileStateKept). A name not yet looked up, never looked up, whose
-// lookup failed or that answered with no address may be a public site
-// (someone's bookmarks): HOPS can't tell, so it isn't backed up. The live
-// list keeps them, each with its reason, until a check sorts them.
-const uncheckedFileWhere = `state <> 'kept'`
+// privateFileEntriesWhere picks the scan_file_entries rows a copy never
+// holds (Task 142): the groups that hold names that may be public sites
+// (someone's bookmarks): public sites, names that couldn't be looked up, and
+// addresses not read. HOPS can't tell they aren't public, so they aren't
+// backed up; the live check keeps them until it is deleted. The same list as
+// discovery.PrivateFileGroups (scrub_test.go checks they match).
+const privateFileEntriesWhere = `grp IN ('public', 'lookup', 'not-read')`
 
-// dropUncheckedFileNames deletes the unchecked addresses from a copy (an
-// older database without file_sites holds none).
+// oldFileTables held addresses remembered from files (3.2 development,
+// before Task 142); a copy of an older database never holds their rows.
+var oldFileTables = []string{"file_sites", "file_site_upload"}
+
+// dropUncheckedFileNames deletes from a copy every file address it never
+// holds (an older database without these tables holds none).
 func dropUncheckedFileNames(db *sql.DB) error {
-	exists, err := tableExists(db, "file_sites")
+	for _, table := range oldFileTables {
+		exists, err := tableExists(db, table)
+		if err != nil {
+			return err
+		}
+		if exists {
+			if _, err := db.Exec("DELETE FROM " + table); err != nil { // #nosec G202 -- a fixed list
+				return fmt.Errorf("could not delete the addresses remembered from a file: %w", err)
+			}
+		}
+	}
+	exists, err := tableExists(db, "scan_file_entries")
 	if err != nil || !exists {
 		return err
 	}
-	if _, err := db.Exec("DELETE FROM file_sites WHERE " + uncheckedFileWhere); err != nil { // #nosec G202 -- a fixed list
-		return fmt.Errorf("could not delete the addresses from a file that were never checked: %w", err)
+	if _, err := db.Exec("DELETE FROM scan_file_entries WHERE " + privateFileEntriesWhere); err != nil { // #nosec G202 -- a fixed list
+		return fmt.Errorf("could not delete the names from a file that weren't checked: %w", err)
 	}
 	return nil
 }
 
 func countUncheckedFileNames(db *sql.DB) (int, error) {
-	exists, err := tableExists(db, "file_sites")
+	total := 0
+	for _, table := range oldFileTables {
+		exists, err := tableExists(db, table)
+		if err != nil {
+			return 0, err
+		}
+		if exists {
+			var n int
+			if err := db.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&n); err != nil { // #nosec G202 -- a fixed list
+				return 0, fmt.Errorf("could not count the addresses from a file: %w", err)
+			}
+			total += n
+		}
+	}
+	exists, err := tableExists(db, "scan_file_entries")
 	if err != nil || !exists {
-		return 0, err
+		return total, err
 	}
 	var n int
-	if err := db.QueryRow("SELECT COUNT(*) FROM file_sites WHERE " + uncheckedFileWhere).Scan(&n); err != nil { // #nosec G202 -- a fixed list
+	if err := db.QueryRow("SELECT COUNT(*) FROM scan_file_entries WHERE " + privateFileEntriesWhere).Scan(&n); err != nil { // #nosec G202 -- a fixed list
 		return 0, fmt.Errorf("could not count the addresses from a file: %w", err)
 	}
-	return n, nil
+	return total + n, nil
 }
 
 // countSignIns is how many rows the sign-in tables of db hold (a missing

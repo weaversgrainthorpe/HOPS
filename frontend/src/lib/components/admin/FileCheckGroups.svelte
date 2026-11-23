@@ -1,0 +1,85 @@
+<script lang="ts">
+  /**
+   * Where every address of a file went (Task 142): the number found in the file, then each place an
+   * address can be, with its count, adding up to it. The rows are the results list itself (new ones,
+   * and the folded "Already on your dashboards"); every other group is folded here (Diagnostics' Not
+   * listed look: the heading and its count as the summary) and lists its addresses with why. Public
+   * sites are listed by host name only. Nothing is only counted.
+   */
+  import Icon from '@iconify/svelte';
+  import { formatCount } from '$lib/utils/formatCount';
+  import type { FileCheckNotes } from '$lib/utils/api';
+  import { fileAccounting, fileFoundText, nmapLines, pathsFoundText, FILE_GROUPS } from '$lib/settings/fileSites';
+
+  interface Props {
+    notes: FileCheckNotes | null;
+    /** The file's rows not on a dashboard, and the ones already on one. */
+    newRows: number;
+    alreadyRows: number;
+    /** The dashboards could be read (else the rows aren't split, and that is said on the page). */
+    dashboardsKnown: boolean;
+  }
+  let { notes, newRows, alreadyRows, dashboardsKnown }: Props = $props();
+
+  const acc = $derived(fileAccounting(notes, newRows, alreadyRows));
+  const extra = $derived([...nmapLines(notes), pathsFoundText(notes)].filter(Boolean));
+  const whyOf = (id: string) => FILE_GROUPS.find((g) => g.id === id)?.why ?? 'Why';
+</script>
+
+{#if acc}
+  <section class="file-groups status-banner boxed tone-info" data-testid="file-groups" aria-label="Where each address of your file went">
+    <Icon icon="mdi:information-outline" width="20" />
+    <div class="body">
+      <p class="lead" data-testid="file-found">{fileFoundText(acc.found)}</p>
+      <ul class="lines">
+        {#each acc.lines as l (l.key)}
+          {#if l.key === 'new' || l.key === 'already'}
+            <li data-testid={`file-line-${l.key}`}>
+              {formatCount(l.n)} {dashboardsKnown || l.key === 'already' ? l.label : (l.n === 1 ? 'is a site in the list below' : 'are sites in the list below')}
+            </li>
+          {:else}
+            <li data-testid={`file-line-${l.key}`}>
+              <details>
+                <summary>{l.label} <span class="heading-count">({formatCount(l.n)})</span></summary>
+                {#if !l.group}
+                  <p class="muted">Reload the page to see them.</p>
+                {:else}
+                  {#if l.group.items.length < l.group.total}
+                    <p class="muted">The first {formatCount(l.group.items.length)} of {formatCount(l.group.total)} are listed.</p>
+                  {/if}
+                  {#if l.key === 'public'}
+                    <p class="muted">Counted, not checked: they aren't on your home network. Listed by name only; HOPS doesn't keep their full links.</p>
+                  {/if}
+                  <div class="table-scroll"><table class="data-table" aria-label={l.label}>
+                    <thead><tr><th>{l.key === 'public' ? 'Name' : 'Address'}</th>{#if l.key !== 'public'}<th>{whyOf(l.key)}</th>{/if}</tr></thead>
+                    <tbody>
+                      {#each l.group.items as e, i (i)}
+                        <tr><td class="address">{e.address}</td>{#if l.key !== 'public'}<td>{e.reason ?? ''}</td>{/if}</tr>
+                      {/each}
+                    </tbody>
+                  </table></div>
+                {/if}
+              </details>
+            </li>
+          {/if}
+        {/each}
+      </ul>
+      {#if !acc.addsUp}
+        <p class="warn" role="alert" data-testid="file-not-adding-up">These don't add up to the {formatCount(acc.found)} in your file: some rows may have been removed, or HOPS lost count. Details are in Settings › Logs.</p>
+      {/if}
+      {#each extra as line (line)}<p class="muted">{line}</p>{/each}
+    </div>
+  </section>
+{/if}
+
+<style>
+  .file-groups { align-items: flex-start; margin-bottom: 1rem; }
+  .body { flex: 1; min-width: 0; }
+  .lead { margin: 0 0 0.4rem; }
+  .lines { margin: 0 0 0.4rem; padding-left: 1.2rem; }
+  .lines li { margin: 0.15rem 0; }
+  summary { cursor: pointer; color: var(--accent-text); }
+  .muted { color: var(--text-secondary); font-size: var(--font-small); margin: 0.3rem 0; }
+  .warn { color: var(--color-error-text); margin: 0.3rem 0; }
+  .address { overflow-wrap: anywhere; }
+</style>

@@ -56,7 +56,7 @@ type DiffCounts struct {
 type Diff struct {
 	ScanID     string `json:"scanId"`
 	Comparable bool   `json:"comparable"`
-	// Reason when not comparable: "first" (no earlier usable scan of this
+	// Reason when not comparable: "file" (a file check: never compared), "first" (no earlier usable scan of this
 	// range) or "unfinished" (this scan has not completed).
 	Reason string `json:"reason,omitempty"`
 	// Baseline is the scan compared against; nil when not comparable.
@@ -178,6 +178,12 @@ func (s *Store) DiffFor(scanID string) (*Diff, error) {
 		Previous: map[string]DiffPrevious{}, Gone: []DiffGone{}}
 	if !isUsableBaseline(sc.State) {
 		d.Reason = "unfinished"
+		return d, nil
+	}
+	if sc.Intensity == IntensityFile {
+		// Task 142: a check looks only at the file given, so it is never
+		// compared with a check of another file.
+		d.Reason = "file"
 		return d, nil
 	}
 	rows, err := s.db.Query(`

@@ -2857,8 +2857,15 @@ category before adding it.
 - The ticked count and **Add** only take in the rows you can see. Ticks on
   rows the search or a filter hides are kept, and a line beside **Tick all**
   says how many there are and that they won't be added, with **Show all**.
-- A service that is already a tile on one of your dashboards is marked and
-  won't be added again.
+- A row added from this scan is marked **Added** and won't be added again.
+- **Already on your dashboards (n)**: a row whose link is already a tile's
+  link on any dashboard (the same scheme, name and port, and the same path;
+  the part after `?` doesn't count) is listed apart, folded below the list.
+  Each one says where it is, for example *Already: Jellyfin on Media*. These
+  rows aren't ticked, and **Tick all** and **Tick all likely matches** leave
+  them out; tick one by hand only if you want a second tile. A row whose
+  link by name (Your domain) is a tile counts too. If HOPS can't read your
+  dashboards, it says so and keeps every row in the list.
 - Each row can copy its address or open it in a new tab.
 - **Edit…** on a row opens the tile dialog, so you can set its icon,
   description and how it opens before adding it; the row is then marked
@@ -2889,9 +2896,11 @@ the scan once it has finished (while it runs, cancel it first).
 
 ### Sites from a file
 
-**Already have a list of your sites somewhere?** HOPS can read it and find
-the ones that answer, the same way a scan does, but only for the addresses
-you give it. That includes sites a scan can't find, such as `/grafana`
+**Already have a list of your sites somewhere?** Give HOPS the file and it
+checks the addresses in it, the same way a scan does. It looks only at this
+file: what it finds becomes this check's results, in Discovery like any
+scan. HOPS never keeps the file itself. To check again later, give it the
+file again. A file can hold sites a scan can't find, such as `/grafana`
 behind your proxy.
 
 What you can use:
@@ -2907,10 +2916,11 @@ What you can use:
 - **Anything else:** any text with addresses in it, e.g. a notes file or a
   spreadsheet saved as CSV.
 
-Any text file up to 5 MB. HOPS picks out the web addresses in it and skips
-internet sites like google.com: it only checks addresses inside your own
-network, such as `nas.lan` or `192.168.1.20:8080`. It saves just that list
-of addresses, never your file or anything else in it.
+Any text file up to 5 MB. HOPS picks out the web addresses in it and checks
+only the ones inside your own network, such as `nas.lan` or
+`192.168.1.20:8080`; internet sites like google.com are counted, not
+checked. Behind a reverse proxy, a site's name is used, not the address it
+forwards to.
 
 1. Open **Settings › Discovery › Sites from a file**.
 2. Click **Upload a file** and choose the file: its name and size show
@@ -2921,70 +2931,60 @@ of addresses, never your file or anything else in it.
 3. HOPS opens the check's results page, as a scan does (**Check results**,
    *From your file*). While the check runs, it shows its progress: first the
    names it looks up, then the addresses it checks.
-4. When the check ends, a note says how many addresses your file had (and
-   how many were new), how many on your home network HOPS checked and what
-   they answered. Another note says how many were skipped and why, for
-   example *1 address skipped: HOPS couldn't look up its name.*, with a link
-   to **Discovery › Diagnostics**, which says more. Anything that went wrong
-   is in the warnings, as on a scan.
-5. The sites that answered with a web page or a sign-in page are listed like
-   a scan's results, each with its full address. Tick the ones you want and
-   click **Add *n* to dashboard**. The others are under **Not listed** in
-   **Diagnostics**, with why.
+4. When the check ends, a note says how many addresses your file had, and
+   where each one went. The places add up to that number:
+   - new sites, in the list;
+   - **already on your dashboards** (folded below the list, unticked; see
+     [Reviewing a scan's results](#reviewing-a-scans-results));
+   - **Other paths of a site in the list**: one site with several paths
+     (your bookmarks of one Grafana, say) is one row; its other paths are
+     offered under its **Tile address** (**Other paths**);
+   - **Behind your proxy**: the address a name forwards to (from a
+     Caddyfile, nginx, Traefik or Nginx Proxy Manager file). The name's row
+     is used, and says *behind your proxy: 192.0.2.10:8003*;
+   - **Public sites, not checked**: listed by name only;
+   - **Name couldn't be looked up**, **Didn't answer**, and **Answered, but
+     not with a page you can open**, each with why;
+   - **Not checked: the check stopped**, and **Not read** (past the most
+     HOPS reads from one file), with why.
+
+   Click a group to open it. Anything that went wrong is in the warnings,
+   as on a scan.
+5. Tick the sites you want and click **Add *n* to dashboard**.
 
 If HOPS can't start the check (nothing found in the file, or a network scan
-is running), it stays on **Sites from a file** and says why there.
+or another check is running), it stays on **Sites from a file** and says
+why there. Nothing is kept: give it the file again when the scan finishes.
 
 What HOPS keeps and checks:
 
-- **Only the addresses, never the file.** A user name, password or the
-  part after `?` in an address is dropped and never kept.
+- **Never the file.** HOPS keeps no list of addresses between checks: each
+  check keeps only its own results and groups, like any scan, and they go
+  when you delete the check. A user name, password or the part after `?` in
+  an address is dropped and never kept.
 - **Only your own sites are checked.** Addresses on your home network, names
   ending in `.lan`, `.local`, `.home.arpa` and the like, and names your DNS
-  server says are on your home network. A public IP address is left out as
-  soon as the file is read, and never kept. Names from your file wait in the
-  list, marked *Not checked yet*, until HOPS looks them up; any that lead
-  outside your home network are then deleted, and HOPS keeps only how many
-  there were. A name HOPS couldn't look up is kept by its name alone, so
-  the next check can try it again.
-- **Backups.** A backup holds only the addresses HOPS has checked and kept.
-  Names still waiting, or that couldn't be looked up, aren't in it, so after
-  restoring one, upload your file again to pick them up.
+  server says are on your home network. Public sites are only counted, and
+  listed by name.
+- **Backups.** A backup never holds the names of public sites, names that
+  couldn't be looked up, or addresses that weren't read: any of them might
+  be someone's bookmark of a public site.
 - **Big files take a while.** HOPS asks your DNS server at most 15
   questions a second (two per name), so it doesn't trip Pi-hole's limit:
   about 7 names a second, so 10,000 names take about 22 minutes. The page
   counts the names looked up so far. Names not reached before **Longest
   scan** (Settings › Global settings › Discovery, 30 minutes unless you
-  change it) are said, and wait for the next **Check again**.
-- **Each address gets a plain answer**: *Answered*, *Answered with an error*
-  (with its code, such as 401 when it needs a sign-in), *Didn't answer*, or
-  *Sends visitors outside your home network* (HOPS doesn't follow it).
-  Open **Addresses HOPS remembers from your file** on the Sites from a file
-  page to see each one.
-- **Paths from the file are tried.** When a name's main page isn't found,
-  HOPS tries the paths the file names (like `/grafana`) on it, and keeps
-  each one that answers as a site of its own.
-- **For nmap results**, only web ports are checked; the page says how many
+  change it) are listed with why.
+- **Paths from the file are tried.** When a site's main page isn't found,
+  HOPS tries the paths the file names (like `/grafana`) on it; the note
+  says how many it found that way.
+- **For nmap results**, only web ports are checked; the note says how many
   other open ports there were.
 
-HOPS remembers the addresses. On **Sites from a file**, **Addresses HOPS
-remembers from your file (n)** is folded at the bottom of the page (it isn't
-there until something is remembered): click it to open it. Inside are a
-search, each address with its last answer, and **Forget these** and **Check
-again**. **Check again** checks them all again and opens the new check's
-results, compared with the last check, so a site that stopped answering
-shows as **Gone**. If none of the addresses is on your home network, the
-results page says that nothing was checked. Uploading another file adds its
-addresses to the ones remembered (at most 10,000). **Forget these** clears
-the list (it asks first); the checks already listed in Discovery, and tiles
-you added, stay.
-
-If a network scan is running when you upload, the addresses are saved and
-the page says so: when the scan finishes, open **Addresses HOPS remembers
-from your file** (it opens by itself while addresses wait) and click
-**Check now** (or **Check again**). On the
-Discovery list and a check's own page, these checks are named **From your
-file**, and offer **Check again** instead of **Re-scan**.
+On the Discovery list and a check's own page, these checks are named **From
+your file**. A check is never compared with an earlier check (each is about
+its own file), and its page offers **Check a file** instead of
+**Re-scan**.
 
 ### Diagnostics
 
@@ -3008,11 +3008,8 @@ file**, and offer **Check again** instead of **Re-scan**.
   answering, so HOPS stopped asking it for more pages, and an app on it may
   be listed under a general name.* The scan's results name the same
   machines, with a link to this part for that scan.
-- **Skipped from your file**: for a check of your file, how many addresses
-  were internet sites (HOPS doesn't keep their addresses, so only the count
-  is shown), and each name it couldn't check, with why: for example
-  *Couldn't look up its name*. The names are listed for the last check only.
-  A check's results page links here from its note about skipped addresses.
+- **Addresses from your file**: for a check of your file, a link to the
+  check's results, which list every address of the file and where it went.
 - **Not listed (n)**: for one scan, every address that answered but not
   with a web page you can open, one row per address, port and path, with
   why: for example "Answered, but not with a web page (405 Method Not
@@ -4436,8 +4433,8 @@ file.*
    browser's bookmarks saved as a file (or your reverse proxy's settings
    file), click **Upload a file**, choose it, then click **Find sites**. HOPS checks only the
    addresses on your home network and opens the check's results: tick the
-   ones that answered and click **Add *n* to dashboard** to add them as
-   tiles.
+   new ones and click **Add *n* to dashboard** to add them as tiles. Sites
+   already on your dashboards are folded apart and not ticked.
 
 More: [Dates and times](#dates-and-times), [Icons](#icons) and [Sites from
 a file](#sites-from-a-file).

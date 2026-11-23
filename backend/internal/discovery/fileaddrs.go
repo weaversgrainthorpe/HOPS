@@ -53,7 +53,22 @@ type Extracted struct {
 	// nmap XML file built to use up memory). Nothing else is set then: the
 	// caller shows these words and stores nothing.
 	Refused string
+	// Proxies: the names a reverse proxy's settings forward to an address
+	// (fileproxy.go). The name wins: the address becomes a note on its row.
+	Proxies []ProxyPair
+	// NotReadHosts: the host names of the addresses not read, by why (at most
+	// maxNotReadHosts in all), so they are listed, not only counted.
+	NotReadHosts map[string][]string
 }
+
+// Why an address in a file wasn't read (Extracted.NotReadHosts).
+const (
+	NotReadTooMany = "HOPS reads at most 10,000 addresses from one file"
+	NotReadNmapCap = "HOPS reads at most 16 web ports for one machine in an nmap file"
+)
+
+// maxNotReadHosts: the most not-read host names kept to list (a fixed limit).
+const maxNotReadHosts = 1000
 
 // KeepResult splits addresses into the home ones (Kept) and the rest.
 // LookupFailed, NoAddress and NotLookedUp say how many of the Ignored ones
@@ -178,6 +193,10 @@ type addrSet struct {
 	list     []FileAddress
 	overflow map[FileAddress]bool
 	notRead  int
+	// cutHosts: the host names not read, by why (at most maxNotReadHosts).
+	cutHosts map[string][]string
+	cutSeen  map[string]bool
+	cutN     int
 }
 
 func (s *addrSet) add(a FileAddress) {
@@ -188,15 +207,16 @@ func (s *addrSet) add(a FileAddress) {
 		return
 	}
 	if len(s.list) >= maxFileAddresses {
-		s.cut(a)
+		s.cut(a, NotReadTooMany)
 		return
 	}
 	s.seen[a] = true
 	s.list = append(s.list, a)
 }
 
-// cut counts an address that was not read (once, while the overflow memory lasts).
-func (s *addrSet) cut(a FileAddress) {
+// cut counts an address that was not read (once, while the overflow memory
+// lasts), and keeps its host name, with why, to list.
+func (s *addrSet) cut(a FileAddress, why string) {
 	if s.overflow == nil {
 		s.overflow = map[FileAddress]bool{}
 	}
@@ -207,6 +227,15 @@ func (s *addrSet) cut(a FileAddress) {
 		s.overflow[a] = true
 	}
 	s.notRead++
+	key := why + "\x00" + a.Host
+	if s.cutSeen == nil {
+		s.cutSeen, s.cutHosts = map[string]bool{}, map[string][]string{}
+	}
+	if !s.cutSeen[key] && s.cutN < maxNotReadHosts {
+		s.cutSeen[key] = true
+		s.cutN++
+		s.cutHosts[why] = append(s.cutHosts[why], a.Host)
+	}
 }
 
 // fileChunks cuts text into pieces of about fileScanChunk bytes, each ending
@@ -233,7 +262,8 @@ func scanText(text string) Extracted {
 		scanChunk(chunk, &set)
 		paths.collect(chunk)
 	})
-	return Extracted{Addresses: set.list, Paths: paths.out, NotRead: set.notRead}
+	return Extracted{Addresses: set.list, Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
+		Proxies: proxyPairs(text)}
 }
 
 func scanChunk(text string, set *addrSet) {
@@ -566,7 +596,7 @@ func (h *nmapHostPorts) port(ex *Extracted, set *addrSet, proto string, port int
 	for _, host := range h.hosts {
 		a, _ := nmapWebAddress(host, port, service)
 		if h.webPorts >= maxNmapWebPortsPerHost {
-			set.cut(a)
+			set.cut(a, NotReadNmapCap)
 			continue
 		}
 		set.add(a)
@@ -641,7 +671,7 @@ func parseNmapXML(text string) (Extracted, error) {
 	if !sawRun {
 		return Extracted{}, errors.New("no <nmaprun> element")
 	}
-	ex.Addresses, ex.NotRead = set.list, set.notRead
+	ex.Addresses, ex.NotRead, ex.NotReadHosts = set.list, set.notRead, set.cutHosts
 	return ex, nil
 }
 
@@ -787,7 +817,7 @@ func parseNmapGrepable(text string) Extracted {
 		}
 		webPorts[hp.hosts[0]] = hp.webPorts
 	}
-	ex.Addresses, ex.NotRead = set.list, set.notRead
+	ex.Addresses, ex.NotRead, ex.NotReadHosts = set.list, set.notRead, set.cutHosts
 	return ex
 }
 

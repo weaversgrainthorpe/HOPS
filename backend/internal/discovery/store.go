@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"sort"
 	"strings"
@@ -152,8 +153,30 @@ func (s *Store) DeleteScan(id string) error {
 	if _, err := s.db.Exec("DELETE FROM scan_file_check WHERE scan_id = ?", id); err != nil {
 		return err
 	}
+	if err := s.deleteFileEntries(id); err != nil {
+		return err
+	}
 	_, err := s.db.Exec("DELETE FROM scans WHERE id = ?", id)
 	return err
+}
+
+// deleteFileEntries deletes a file check's groups (secure_delete is on from
+// Initialize, so the names, public sites among them, are overwritten), then
+// empties the journal so no older copy of them stays readable there. A busy
+// journal is only logged: a later checkpoint or a restart empties it.
+func (s *Store) deleteFileEntries(id string) error {
+	res, err := s.db.Exec("DELETE FROM scan_file_entries WHERE scan_id = ?", id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil
+	}
+	var busy, logPages, done int
+	if err := s.db.QueryRow(`PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logPages, &done); err != nil || busy != 0 {
+		slog.Warn("discovery: couldn't empty the journal after deleting a file check's names", "component", "discovery", "scan_id", id, "busy", busy, "error", err)
+	}
+	return nil
 }
 
 // FailIfUnfinished marks a scan failed with reason only if it is still

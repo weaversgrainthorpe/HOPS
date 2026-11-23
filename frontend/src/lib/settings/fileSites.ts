@@ -1,116 +1,29 @@
-// Settings › Discovery › Sites from a file: the words for what HOPS found in a file and what each
-// remembered address answered. Every number says what it counts; nothing is left out because it is 0
-// when 0 is itself the news (an upload that found nothing).
+// Settings › Discovery › Sites from a file (Task 142: only this file): the words for what HOPS found in
+// a file, and where every address of it went. Every number says what it counts; nothing is left out
+// because it is 0 when 0 is itself the news (an upload that found nothing).
 import { formatCount } from '$lib/utils/formatCount';
-import type { FileCheckNotes, FileCheckSummary, FileSite, FileSitesUpload } from '$lib/utils/api';
+import type { FileCheckNotes, FileGroup, FileGroupList, FileSitesUpload } from '$lib/utils/api';
 
 /** "1 address" / "12 addresses". */
 export function addresses(n: number): string {
 	return `${formatCount(n)} ${n === 1 ? 'address' : 'addresses'}`;
 }
 
-/** The lines said after an upload, in order: what was found, then anything not read or not added. */
+/** The lines said after an upload that started no check, in order: what was found, then why. */
 export function uploadLines(u: FileSitesUpload): string[] {
 	const out: string[] = [];
-	if (u.found > 0) {
-		out.push(`Found ${addresses(u.found)} in the file (${formatCount(u.newCount)} new to HOPS).`);
-	}
-	if (u.notRead > 0) {
-		out.push(`${formatCount(u.notRead)} more ${u.notRead === 1 ? "address in the file wasn't" : "addresses in the file weren't"} read: HOPS reads at most 10,000 from one file.`);
-	}
-	if (u.nmapUnreadable) {
-		out.push("This nmap file couldn't be read as nmap results; only the addresses in its text were used.");
-	}
-	if (u.nmapOther > 0) {
-		out.push(`${formatCount(u.nmapOther)} other ${u.nmapOther === 1 ? "service that isn't a web page" : "services that aren't web pages"} (not checked).`);
-	}
-	if (u.nmapSkipped > 0) {
-		out.push(`${formatCount(u.nmapSkipped)} ${u.nmapSkipped === 1 ? 'machine in the nmap file has' : 'machines in the nmap file have'} no address HOPS can use (not checked).`);
-	}
-	// The server's own sentences: nothing found, not added (the limit), a scan running, paths not tried.
+	if (u.found > 0) out.push(`Found ${addresses(u.found)} in the file.`);
+	// The server's own sentences: nothing found, a scan running.
 	out.push(...u.messages);
 	return out;
 }
 
-/** True when an upload's answer is news to be careful about (nothing found, not all read or added). */
+/** True when an upload's answer is news to be careful about (nothing found, nothing checked). */
 export function uploadNeedsCare(u: FileSitesUpload): boolean {
-	return u.found === 0 || u.scanBusy || u.notRead > 0 || u.notSaved > 0 || u.nmapUnreadable;
+	return u.found === 0 || u.scanBusy || u.nmapUnreadable;
 }
 
-/** Why an address was ignored, in words. */
-export const IGNORED_WHY: Record<string, string> = {
-	public: 'Not on your home network or home domain',
-	'lookup-failed': "Couldn't look up its name",
-	'no-address': "Its name doesn't lead to any address",
-	'not-looked-up': 'Not looked up (HOPS looks up at most 10,000 names in one check, or the check stopped)'
-};
-
-/** One summary line: a count and what it counts. */
-export interface CountLine {
-	n: number;
-	what: string;
-}
-
-/** What the checked ones answered (they add up to the kept count; a 0 is left out). */
-export function answerLines(s: FileCheckSummary): CountLine[] {
-	return [
-		{ n: s.answered, what: 'answered' },
-		{ n: s.errors, what: 'answered with an error' },
-		{ n: s.noAnswer, what: "didn't answer" },
-		{ n: s.outside, what: s.outside === 1 ? 'sends visitors outside your home network (not followed)' : 'send visitors outside your home network (not followed)' },
-		{ n: s.notChecked, what: 'not checked (the check stopped)' }
-	].filter((l) => l.n > 0);
-}
-
-/** Ignored addresses that are still remembered (by name): every reason but "not on your home network",
- *  whose addresses are forgotten once a check has classified them. */
-export function rememberedIgnored(ignored: Record<string, number>): number {
-	return (ignored['lookup-failed'] ?? 0) + (ignored['no-address'] ?? 0) + (ignored['not-looked-up'] ?? 0);
-}
-
-/** Said when a check checked nothing because none of the addresses is on your home network. */
-export const NOTHING_CHECKED = 'None of the addresses from your file is on your home network, so nothing was checked.';
-
-/** A remembered address's last answer, in words. `running`: a check is under way. */
-export function answerWords(a: FileSite, running: boolean): string {
-	// A name not yet looked up is never shown as checked (Task 113): HOPS doesn't know yet whether it's yours.
-	if (a.state === 'pending') return 'Not checked yet';
-	switch (a.lastState) {
-		case 'answered':
-			return 'Answered';
-		case 'error':
-			return a.lastStatus ? `Answered with an error (${a.lastStatus})` : 'Answered with an error';
-		case 'no-answer':
-			return "Didn't answer";
-		case 'outside':
-			return 'Sends visitors outside your home network';
-		case 'not-checked':
-			return 'Not checked (the check stopped)';
-	}
-	return running ? 'Being checked…' : 'Not checked yet';
-}
-
-/** The badge tone for a remembered address's last answer (the scan list's badge taxonomy). */
-export function answerTone(a: FileSite): string {
-	switch (a.lastState) {
-		case 'answered':
-			return 'badge--success';
-		case 'error':
-		case 'outside':
-			return 'badge--warning';
-		case 'no-answer':
-			return 'badge--danger';
-	}
-	return 'badge--neutral';
-}
-
-/** The detail under an answer (the server's reason), when it adds something the words don't say. */
-export function answerDetail(a: FileSite): string {
-	if (a.lastState === 'not-checked') return '';
-	return a.lastError ?? '';
-}
-
-/** A "From your file" scan (a check of the remembered addresses, not a network scan). */
+/** A "From your file" scan (a check of the addresses in one file, not a network scan). */
 export const isFileScan = (s: { intensity?: string } | null | undefined): boolean => s?.intensity === 'file';
 
 /** What a scan's Addresses show: "From your file" for a file check, else its range. */
@@ -118,18 +31,18 @@ export function scanAddresses(s: { intensity?: string; cidr: string }): string {
 	return isFileScan(s) ? 'From your file' : s.cidr;
 }
 
-/** A scan row checked from a remembered address (its raw fingerprint says source "file"). */
+/** A row of a file check (its raw fingerprint says source "file"). */
 export function isFileRow(r: { detectorId: string; rawFingerprint?: Record<string, unknown> }): boolean {
 	return r.detectorId === 'file/site' || r.rawFingerprint?.source === 'file';
 }
 
-/** The full remembered address a file row was checked from (with its path), else its tile address. */
+/** The full address of the file a row was checked from (with its path), else its tile address. */
 export function fileRowAddress(r: { suggestedUrl: string; rawFingerprint?: Record<string, unknown> }): string {
 	const a = r.rawFingerprint?.address;
 	return typeof a === 'string' && a ? a : r.suggestedUrl;
 }
 
-/** The job's noun: a "From your file" scan is a **check** (of the remembered addresses), anything
+/** The job's noun: a "From your file" scan is a **check** (of the addresses in a file), anything
  *  else a **scan** (of a network range). One word for one thing on every screen (consistency audit 3
  *  CA3-01). */
 export function jobNoun(s: { intensity?: string } | null | undefined): 'check' | 'scan' {
@@ -186,124 +99,127 @@ export function cancelToast(
 }
 
 /** The question before deleting a scan or a check (Discovery's list and the results page ask the same).
- *  `when`: its start, as the page shows times. A check's remembered addresses stay: said. */
+ *  `when`: its start, as the page shows times. */
 export function deleteScanQuestion(s: { intensity?: string; cidr: string; label?: string }, when: string) {
 	const file = isFileScan(s);
 	const label = s.label?.trim();
 	return {
 		title: file ? `Delete the check from ${when}?` : label ? `Delete "${label}"?` : `Delete the scan of ${s.cidr}?`,
 		message: file
-			? "Its results go with it. Your remembered addresses stay (Settings › Discovery › Sites from a file). This can't be undone."
+			? "Its results, and the list of where each address of your file went, go with it. This can't be undone."
 			: "Its results go with it. This can't be undone.",
 		confirmText: 'Delete',
 		confirmStyle: 'danger' as const
 	};
 }
 
-// ---- A file check's results page (Task 126): what Sites from a file's own "Last check" summary
-// used to say, said where a scan says it. Every count has a place: the info note (what the file held,
-// what was checked), the skipped note (with Diagnostics), the warnings, or the rows themselves.
 
-/** The info note's sentences: what the file held, and (once the check has ended) what was checked. */
-export function fileNoteLines(n: FileCheckNotes | null | undefined): string[] {
-	const out: string[] = [];
-	const u = n?.upload;
-	if (u) {
-		const already = u.alreadyRemembered ?? 0;
-		out.push(`Your file had ${addresses(u.found)} (${formatCount(u.newCount)} new to HOPS${already > 0 ? `, ${formatCount(already)} already remembered` : ''}).`);
-		if (u.nmapOther > 0)
-			out.push(`${formatCount(u.nmapOther)} other ${u.nmapOther === 1 ? "service in it isn't a web page" : "services in it aren't web pages"}, so ${u.nmapOther === 1 ? "it wasn't" : "they weren't"} checked.`);
-		if (u.nmapSkipped > 0)
-			out.push(`${formatCount(u.nmapSkipped)} ${u.nmapSkipped === 1 ? 'machine in the nmap file has' : 'machines in the nmap file have'} no address HOPS can use, so ${u.nmapSkipped === 1 ? "it wasn't" : "they weren't"} checked.`);
-	}
+// ---- A file check's results page (Tasks 126 and 142): what the file held, and where every address of
+// it went, in groups that add up to the number found.
+
+/** The rows of a file check offer their site's other paths in the address box. */
+export function rowPaths(r: { rawFingerprint?: Record<string, unknown> }): string[] {
+	const p = r.rawFingerprint?.paths;
+	return Array.isArray(p) ? p.filter((x): x is string => typeof x === 'string') : [];
+}
+
+/** "behind your proxy: 192.0.2.10:8003" for a name whose proxy forwards to an address, else ''. */
+export function behindNote(r: { rawFingerprint?: Record<string, unknown> }): string {
+	const b = r.rawFingerprint?.behind;
+	const list = Array.isArray(b) ? b.filter((x): x is string => typeof x === 'string') : [];
+	return list.length ? `behind your proxy: ${list.join(', ')}` : '';
+}
+
+/** A row found by trying a path named in the file (like /grafana), not an address of the file itself. */
+export function isPathWordRow(r: { rawFingerprint?: Record<string, unknown> }): boolean {
+	return r.rawFingerprint?.pathWord === true;
+}
+
+/** Each group's heading and what its "why" column says, in the order the page shows them. */
+export const FILE_GROUPS: { id: FileGroup; title: string; why: string }[] = [
+	{ id: 'other-path', title: 'Other paths of a site in the list', why: 'Offered in the address box of' },
+	{ id: 'behind', title: 'Behind your proxy', why: 'The name its row uses' },
+	{ id: 'public', title: 'Public sites, not checked', why: '' },
+	{ id: 'lookup', title: "Name couldn't be looked up", why: 'Why' },
+	{ id: 'no-answer', title: "Didn't answer", why: 'Why' },
+	{ id: 'not-page', title: 'Answered, but not with a page you can open', why: 'Why' },
+	{ id: 'not-checked', title: "Not checked: the check stopped", why: 'Why' },
+	{ id: 'not-read', title: 'Not read', why: 'Why' }
+];
+
+/** One line of the accounting: a count, and its group (absent for the rows, which are the list itself). */
+export interface FileCountLine {
+	key: 'new' | 'already' | FileGroup;
+	n: number;
+	label: string;
+	group?: FileGroupList;
+}
+
+/** What the check's counts are for each group (the server's summary fields). */
+const SUMMARY_FIELD: Record<FileGroup, keyof NonNullable<FileCheckNotes['summary']>> = {
+	'other-path': 'otherPaths',
+	behind: 'behindProxy',
+	public: 'public',
+	lookup: 'lookupFailed',
+	'no-answer': 'noAnswer',
+	'not-page': 'notPage',
+	'not-checked': 'notChecked',
+	'not-read': 'notRead'
+};
+
+/**
+ * Where every address of the file went: the rows (split into new ones and ones already on your
+ * dashboards, `newRows` + `alreadyRows` of the file's own rows) and each group. The lines add up to
+ * `found`; `addsUp` is false when they don't (said, never hidden). Lines with 0 are left out.
+ */
+export function fileAccounting(
+	n: FileCheckNotes | null | undefined,
+	newRows: number,
+	alreadyRows: number
+): { found: number; lines: FileCountLine[]; addsUp: boolean } | null {
 	const s = n?.summary;
-	if (s && s.kept > 0) {
-		const parts = answerLines(s).map((l) => `${formatCount(l.n)} ${l.what}`);
-		// Where the checked addresses came from: a check also re-checks what earlier files left.
-		// A summary saved before the breakdown existed can't say it: no split, never a false 0.
-		const known = !!u && !!s.fileKnown;
-		const fromFile = known ? Math.min(s.keptFromFile ?? 0, s.kept) : 0;
-		const remembered = s.kept - fromFile;
-		let where: string;
-		if (u && !known) where = `${s.kept === 1 ? 'address' : 'addresses'} on your home network`;
-		else if (!u) where = `${s.kept === 1 ? 'remembered address' : 'remembered addresses'} on your home network`;
-		else if (remembered === 0) where = `${s.kept === 1 ? 'address' : 'addresses'} on your home network, all from this file`;
-		else where = `${s.kept === 1 ? 'address' : 'addresses'} on your home network: ${formatCount(fromFile)} from this file and ${formatCount(remembered)} HOPS remembered from earlier files`;
-		out.push(`HOPS checked ${formatCount(s.kept)} ${where}. ${capitalFirst(joinWords(parts))}.`);
+	if (!s) return null;
+	const lines: FileCountLine[] = [
+		{ key: 'new', n: newRows, label: newRows === 1 ? 'is a new site in the list below' : 'are new sites in the list below' },
+		{ key: 'already', n: alreadyRows, label: alreadyRows === 1 ? 'is already on your dashboards' : 'are already on your dashboards' }
+	];
+	for (const g of FILE_GROUPS) {
+		const count = Number(s[SUMMARY_FIELD[g.id]] ?? 0);
+		lines.push({ key: g.id, n: count, label: g.title, group: n?.groups?.[g.id] });
 	}
-	if (s && s.pathsFound > 0) {
-		out.push(`${formatCount(s.pathsFound)} more ${s.pathsFound === 1 ? 'site was' : 'sites were'} found by trying the paths in the file (like /grafana), and ${s.pathsFound === 1 ? 'is' : 'are'} now remembered too.`);
-	}
+	const total = lines.reduce((t, l) => t + l.n, 0);
+	return { found: s.found, lines: lines.filter((l) => l.n > 0), addsUp: total === s.found };
+}
+
+/** The note's lead: how many the file held. */
+export function fileFoundText(found: number): string {
+	return found === 0
+		? 'Your file had no addresses HOPS could check.'
+		: `Your file had ${addresses(found)}. Each one is in one place below.`;
+}
+
+/** The info lines about what an nmap file held besides addresses (not checked, so not in the count). */
+export function nmapLines(n: FileCheckNotes | null | undefined): string[] {
+	const u = n?.upload;
+	const out: string[] = [];
+	if (u?.nmapOther)
+		out.push(`${formatCount(u.nmapOther)} other ${u.nmapOther === 1 ? "service in it isn't a web page" : "services in it aren't web pages"}, so ${u.nmapOther === 1 ? "it wasn't" : "they weren't"} checked.`);
+	if (u?.nmapSkipped)
+		out.push(`${formatCount(u.nmapSkipped)} ${u.nmapSkipped === 1 ? 'machine in the nmap file has' : 'machines in the nmap file have'} no address HOPS can use, so ${u.nmapSkipped === 1 ? "it wasn't" : "they weren't"} checked.`);
 	return out;
 }
 
-function capitalFirst(t: string): string {
-	return /^\d/.test(t) ? t : t.charAt(0).toUpperCase() + t.slice(1);
+/** Sites found by trying the paths the file names: not addresses of the file, so said apart. */
+export function pathsFoundText(n: FileCheckNotes | null | undefined): string {
+	const k = n?.summary?.pathsFound ?? 0;
+	if (k === 0) return '';
+	return `HOPS also found ${k === 1 ? '1 site' : `${formatCount(k)} sites`} by trying the paths your file names (like /grafana).`;
 }
 
-/** "a", "a and b", "a, b and c". */
-function joinWords(parts: string[]): string {
-	if (parts.length <= 1) return parts[0] ?? '';
-	return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
-}
-
-/** How many addresses were skipped, and why ('' for none). For a check that started from a file it is
- *  about THIS file's addresses, and adds up: the file's addresses = checked from it + skipped (the
- *  server's File* counts). A check without a file (Check again) says it about the remembered addresses.
- *  A failed name is counted once whatever its ports and paths, the same as the remembered list and
- *  Diagnostics. The page adds where to see them (Diagnostics). */
-export function skippedText(n: FileCheckNotes | null | undefined): { count: number; text: string } {
-	const s = n?.summary;
-	const u = n?.upload;
-	const own = !!u && !!s && !!s.fileKnown;
-	const internet = own ? (u?.public ?? 0) + (s?.filePublic ?? 0) : (u?.public ?? 0) + (s?.public ?? 0);
-	const failed = own ? (s?.fileLookupFailed ?? 0) : (s?.lookupFailed ?? 0);
-	const sameName = own ? (s?.fileSameName ?? 0) : 0;
-	const noAddress = own ? (s?.fileNoAddress ?? 0) : (s?.noAddress ?? 0);
-	const notLookedUp = own ? (s?.fileNotLookedUp ?? 0) : (s?.notLookedUp ?? 0);
-	const notSaved = u?.notSaved ?? 0;
-	const failedWords = (k: number) => {
-		let t = `HOPS couldn't look up ${k === 1 ? '1 name' : `${formatCount(k)} names`}`;
-		if (sameName > 0) t += ` (${formatCount(k + sameName)} addresses use ${k === 1 ? 'it' : 'them'})`;
-		return t;
-	};
-	const why = [
-		{ k: internet, one: "it's an internet site, not on your home network", all: "they're internet sites, not on your home network",
-			some: (k: number) => `${formatCount(k)} ${k === 1 ? 'is an internet site' : 'are internet sites'}, not on your home network` },
-		{ k: failed + sameName, one: "HOPS couldn't look up its name", all: "HOPS couldn't look up their names", some: () => failedWords(failed) },
-		{ k: noAddress, one: 'its name leads to no address', all: 'their names lead to no address',
-			some: (k: number) => `${k === 1 ? '1 name leads' : `${formatCount(k)} names lead`} to no address` },
-		{ k: notLookedUp, one: "its name wasn't looked up", all: "their names weren't looked up",
-			some: (k: number) => `${k === 1 ? '1 name wasn\'t' : `${formatCount(k)} names weren't`} looked up` },
-		{ k: notSaved, one: "it wasn't remembered (HOPS remembers at most 10,000)", all: "they weren't remembered (HOPS remembers at most 10,000)",
-			some: (k: number) => `${formatCount(k)} ${k === 1 ? "wasn't" : "weren't"} remembered (HOPS remembers at most 10,000)` }
-	].filter((w) => w.k > 0);
-	const count = why.reduce((t, w) => t + w.k, 0);
-	if (count === 0) return { count: 0, text: '' };
-	const single = why.length === 1 && sameName === 0;
-	const reasons = single ? (count === 1 ? why[0].one : why[0].all) : why.map((w) => w.some(w.k)).join('; ');
-	// Names not looked up: say why once (the cap, or the check stopped).
-	// The list and Diagnostics count every remembered name, so say when that is more than this file's.
-	const earlier = own ? (s?.lookupFailed ?? 0) - failed : 0;
-	const earlierNote = earlier > 0 ? ` Earlier files have ${formatCount(earlier)} more ${earlier === 1 ? 'name' : 'names'} HOPS couldn't look up.` : '';
-	const capNote = notLookedUp > 0 ? ' (HOPS looks up at most 10,000 names in one check, or the check stopped)' : '';
-	const lead = own ? `${formatCount(count)} of this file's addresses ${count === 1 ? 'was' : 'were'} skipped` : u ? `${formatCount(count)} ${count === 1 ? 'address was' : 'addresses were'} skipped` : `${formatCount(count)} of the remembered addresses ${count === 1 ? 'was' : 'were'} skipped`;
-	return { count, text: `${lead}: ${reasons}${capNote}.${earlierNote}` };
-}
-
-/** The warnings a file check adds to its results page's warnings box: what the upload couldn't read or
- *  remember, and why the check stopped early. */
-export function fileWarningLines(n: FileCheckNotes | null | undefined, max = 10000): string[] {
+/** The warnings a file check adds to its results page's warnings box. */
+export function fileWarningLines(n: FileCheckNotes | null | undefined): string[] {
 	const out: string[] = [];
-	const u = n?.upload;
-	if (u?.notRead)
-		out.push(`${formatCount(u.notRead)} more ${u.notRead === 1 ? "address in the file wasn't" : "addresses in the file weren't"} read: HOPS reads at most 10,000 from one file.`);
-	if (u?.nmapUnreadable) out.push("This nmap file couldn't be read as nmap results; only the addresses in its text were used.");
-	if (u?.notSaved)
-		out.push(`${formatCount(u.notSaved)} new ${u.notSaved === 1 ? "address wasn't" : "addresses weren't"} remembered: HOPS remembers at most ${formatCount(max)}. To start again, click Forget these on Settings › Discovery › Sites from a file.`);
-	const paths = n?.summary?.pathsNotKept ?? 0;
-	if (paths > 0)
-		out.push(`${formatCount(paths)} ${paths === 1 ? "site found on a path wasn't" : "sites found on a path weren't"} remembered: HOPS remembers at most ${formatCount(max)} addresses. To start again, click Forget these on Settings › Discovery › Sites from a file.`);
+	if (n?.upload?.nmapUnreadable) out.push("This nmap file couldn't be read as nmap results; only the addresses in its text were used.");
 	if (n?.summary?.stopped) out.push(`The check stopped before it finished: ${n.summary.stopped.replace(/\.$/, '')}.`);
 	return out;
 }

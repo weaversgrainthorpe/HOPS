@@ -2,13 +2,13 @@ import { test, expect, type Page } from './fixtures';
 import { getCsrfToken, deleteDashboardsNamed } from '../helpers';
 import { startSites, type FixtureSites } from './fileSitesSite';
 
-// Settings › Discovery › Sites from a file (Task 104, Task 126): upload a Caddyfile naming two fake
-// sites on loopback (127.0.0.1 counts as yours) and one public address (a documentation range, left
-// out at upload: never stored or opened). The upload goes straight to the check's results page (as a
-// scan), which says what the file held, what was checked and what was skipped (with Diagnostics).
-// Add one site to a dashboard, check again (nothing new), open the folded remembered list, forget
-// it, then paste text and Find sites. Real browser: the file chooser, the live progress and the Add
-// dialog.
+// Settings › Discovery › Sites from a file (Tasks 104, 126 and 142): upload a Caddyfile naming two
+// fake sites on loopback (127.0.0.1 counts as yours) and one public address (a documentation range:
+// counted and listed by name, never opened). The upload goes straight to the check's results page (as a
+// scan), which says how many addresses the file had and where each one went. Add one site to a
+// dashboard, give HOPS the same file again (only that file is looked at: the added site is now listed
+// apart, under Already on your dashboards), then paste text and Find sites. Real browser: the file
+// chooser, the live progress and the Add dialog.
 
 const DASH = 'File sites e2e';
 
@@ -18,7 +18,7 @@ async function headers(page: Page) {
 	return { 'X-CSRF-Token': await getCsrfToken(page.context()) };
 }
 
-/** No scan may be running (a file check needs the one scan slot), and nothing is remembered. */
+/** No scan may be running (a file check needs the one scan slot). */
 async function cleanSlate(page: Page) {
 	const h = await headers(page);
 	const active = async (): Promise<string[]> => {
@@ -33,8 +33,6 @@ async function cleanSlate(page: Page) {
 		expect([200, 202, 204, 409].includes(c.status()), `cancel scan ${id}: ${c.status()}`).toBeTruthy();
 	}
 	await expect.poll(active, { message: 'earlier scans stopped', timeout: 15_000 }).toEqual([]);
-	const f = await page.request.delete('/api/discovery/file-sites', { headers: h });
-	expect(f.status(), `forget: ${await f.text()}`).toBe(204);
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -47,18 +45,22 @@ test.describe('Sites from a file', () => {
 		await sites?.close();
 	});
 
-	test('upload a Caddyfile, add a site, check again, forget, paste', async ({ page }) => {
+	test('upload a Caddyfile, add a site, give the same file again, paste', async ({ page }) => {
 		test.setTimeout(150_000);
 		await page.setViewportSize({ width: 1280, height: 900 });
 		await page.goto('/settings/discovery/file');
 		await cleanSlate(page);
 		await page.reload();
 		await expect(page.getByRole('heading', { name: 'Sites from a file', level: 2 })).toBeVisible();
-		// Task 126: the page says what is expected, which sources and formats; nothing remembered, no fold.
-		await expect(page.locator('.lede')).toContainText('Already have a list of your sites somewhere?');
+		// Task 142: the top of the page says HOPS looks only at this file and never keeps it; no list
+		// is remembered between checks.
+		const lede = page.getByTestId('file-sites-lede');
+		await expect(lede).toContainText('It looks only at this file');
+		await expect(lede).toContainText('HOPS never keeps the file itself.');
 		await expect(page.getByTestId('file-sources')).toContainText('Reverse proxy settings:');
 		await expect(page.getByTestId('file-sites-about')).toContainText('Any text file up to 5 MB.');
 		await expect(page.getByTestId('remembered')).toHaveCount(0);
+		await expect(page.getByRole('button', { name: /Check (now|again)|Forget/ })).toHaveCount(0);
 
 		const [wiki, notes] = sites.bases;
 		const caddyfile = [
@@ -72,46 +74,46 @@ test.describe('Sites from a file', () => {
 			'# docs: http://192.0.2.10/help',
 			''
 		].join('\n');
-		// Upload a file sits in the one input area, beside the paste box; Find sites starts the check.
-		const area = page.getByTestId('file-input-area');
-		await expect(area.getByRole('button', { name: 'Upload a file' })).toBeVisible();
-		await area.getByTestId('file-sites-input').setInputFiles({ name: 'Caddyfile', mimeType: 'text/plain', buffer: Buffer.from(caddyfile) });
-		// Choosing starts nothing: the file fills the input area (name, size, ×), the paste box is off.
-		await expect(area.getByTestId('chosen-file')).toContainText('Caddyfile');
-		await expect(area.getByLabel('or paste the text here:')).toBeDisabled();
-		await expect(page).toHaveURL(/\/settings\/discovery\/file$/);
-		await area.getByRole('button', { name: 'Find sites' }).click();
+		const giveFile = async () => {
+			const area = page.getByTestId('file-input-area');
+			await expect(area.getByRole('button', { name: 'Upload a file' })).toBeVisible();
+			await area.getByTestId('file-sites-input').setInputFiles({ name: 'Caddyfile', mimeType: 'text/plain', buffer: Buffer.from(caddyfile) });
+			// Choosing starts nothing: the file fills the input area (name, size, ×), the paste box is off.
+			await expect(area.getByTestId('chosen-file')).toContainText('Caddyfile');
+			await expect(area.getByLabel('or paste the text here:')).toBeDisabled();
+			await expect(page).toHaveURL(/\/settings\/discovery\/file$/);
+			await area.getByRole('button', { name: 'Find sites' }).click();
+			await expect(page).toHaveURL(/\/settings\/discovery\/(?!file$)[^/]+$/);
+		};
+		await giveFile();
 
-		// Straight to the check's results page, as a scan: "From your file", full addresses, Check again.
-		await expect(page).toHaveURL(/\/settings\/discovery\/(?!file$)[^/]+$/);
+		// Straight to the check's results page, as a scan: "From your file", full addresses, Check a file.
 		const firstCheck = page.url().split('/').pop()!;
 		await expect(page.getByRole('heading', { name: 'Check results', level: 2 })).toBeVisible();
 		await expect(page).toHaveTitle('Check results — HOPS');
 		await expect(page.locator('.sub')).toContainText('From your file');
 		await expect(page.locator('.sub')).not.toContainText('from-file');
-		const rows = page.locator('table.results tbody.result');
+		const rows = page.locator('table.results[aria-label="Sites found"] tbody.result');
 		await expect(rows).toHaveCount(2, { timeout: 60_000 });
-		await expect(page.getByRole('button', { name: 'Check again' })).toBeVisible({ timeout: 30_000 });
-		// What the old "Last check" summary said, where a scan says it: what the file held and what was
-		// checked (the info note), and what was skipped (a note linking to Diagnostics).
-		const note = page.getByTestId('file-note');
-		await expect(note).toContainText('Your file had 3 addresses (2 new to HOPS).');
-		await expect(note).toContainText('HOPS checked 2 addresses on your home network, all from this file. 2 answered.');
-		// The public IP address is left out before anything is stored (Task 113, F2), and said.
-		const skipped = page.getByTestId('skipped-note');
-		await expect(skipped).toContainText("1 of this file's addresses was skipped: it's an internet site, not on your home network. See Discovery › Diagnostics.");
-		await expect(page.locator('body')).not.toContainText('192.0.2.10');
-		// Each row shows the full remembered address (the order is the server's; the set is what matters).
+		await expect(page.getByTestId('check-a-file')).toBeVisible({ timeout: 30_000 });
+		await expect(page.getByRole('button', { name: 'Check again' })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Re-scan' })).toHaveCount(0);
+		// Where every address went: the groups add up to what the file had (Task 142).
+		const groups = page.getByTestId('file-groups');
+		await expect(page.getByTestId('file-found')).toHaveText('Your file had 3 addresses. Each one is in one place below.');
+		await expect(groups.getByTestId('file-line-new')).toHaveText('2 are new sites in the list below');
+		const pub = groups.getByTestId('file-line-public');
+		await expect(pub.locator('summary')).toHaveText('Public sites, not checked (1)');
+		await pub.locator('summary').click();
+		// Listed by its name only; its full link (with its path) is never kept.
+		await expect(pub.locator('tbody tr')).toHaveText(['192.0.2.10']);
+		await expect(page.locator('body')).not.toContainText('192.0.2.10/help');
+		await expect(page.getByTestId('file-not-adding-up')).toHaveCount(0);
+		// Each row shows the full address from the file (the order is the server's; the set is what matters).
 		const shown = (await page.locator('.file-address').allInnerTexts()).map((t) => t.trim().replace(/\/$/, '')).sort();
 		expect(shown).toEqual([wiki, notes].sort());
-		await expect(page.getByRole('button', { name: 'Re-scan' })).toHaveCount(0);
-
-		// Diagnostics lists what was skipped, for this check.
-		await skipped.getByRole('link', { name: 'Discovery › Diagnostics' }).click();
-		await expect(page).toHaveURL(new RegExp(`/settings/discovery/diagnostics\\?scan=${firstCheck}#skipped$`));
-		await expect(page.getByTestId('skipped')).toContainText("1 address is an internet site, not on your home network, so it wasn't checked.");
-		await page.goto(`/settings/discovery/${firstCheck}`);
-		await expect(rows).toHaveCount(2);
+		// A check is never compared with another file's check.
+		await expect(page.getByTestId('diff-bar')).toHaveCount(0);
 
 		// Add the wiki to a new dashboard.
 		for (const box of await rows.locator('input[type="checkbox"]').all()) await box.uncheck();
@@ -137,48 +139,42 @@ test.describe('Sites from a file', () => {
 		try {
 			await page.goto(`/settings/discovery/${firstCheck}`);
 			await expect(page.getByText('1 already added ·')).toBeVisible();
-			// Check again: a new check, compared with the first one, with nothing new.
-			await page.getByRole('button', { name: 'Check again' }).click();
+
+			// The same file again: a new check of that file only. The wiki is now a tile, so it is listed
+			// apart, folded and unticked, naming where it is; the notes site is the one new row.
+			await page.goto('/settings/discovery/file');
+			await giveFile();
 			await expect(page).not.toHaveURL(new RegExp(`/${firstCheck}$`));
-			await expect(page.getByTestId('diff-summary')).toContainText('0 new, 0 gone', { timeout: 60_000 });
-			await expect(page.getByTestId('nothing-new')).toContainText('Nothing new since the');
-			await expect(page.locator('table.results tbody.result')).toHaveCount(0);
-			// Check again started no upload: only what it checked is said.
-			await expect(page.getByTestId('file-note')).toHaveText('HOPS checked 2 remembered addresses on your home network. 2 answered.');
+			await expect(page.getByTestId('file-found')).toHaveText('Your file had 3 addresses. Each one is in one place below.', { timeout: 60_000 });
+			await expect(page.getByTestId('file-line-new')).toHaveText('1 is a new site in the list below');
+			await expect(page.getByTestId('file-line-already')).toHaveText('1 is already on your dashboards');
+			await expect(rows).toHaveCount(1);
+			const already = page.getByTestId('already-on-dashboards');
+			await expect(already.locator('summary')).toHaveText('Already on your dashboards (1)');
+			await already.locator('summary').click();
+			await expect(already.getByTestId('already-where')).toHaveText(`Already: Fixture Wiki on ${DASH}`);
+			await expect(already.locator('input[type="checkbox"]')).not.toBeChecked();
+			// Tick all leaves it out.
+			await page.locator('[data-tick-all] input').check();
+			await expect(already.locator('input[type="checkbox"]')).not.toBeChecked();
+			await expect(page.getByRole('button', { name: 'Add 1 to dashboard' })).toBeVisible();
 
 			// The list page names both checks "From your file".
 			await page.goto('/settings/discovery');
 			await expect(page.locator('table.scans tbody tr td:nth-child(2)').filter({ hasText: 'From your file' })).toHaveCount(2);
 			await expect(page.locator('table.scans')).not.toContainText('from-file');
 
-			// The remembered list is folded, with its count; inside, each address's last answer.
+			// Paste the text and click Find sites: the same way, straight to the check's results, about
+			// that text only.
 			await page.goto('/settings/discovery/file');
-			const fold = page.getByTestId('remembered');
-			await expect(fold.locator('summary')).toHaveText('Addresses HOPS remembers from your file (2)');
-			await expect(page.getByTestId('kept-list')).toBeHidden();
-			await fold.locator('summary').click();
-			await expect(fold).toContainText('Last uploaded');
-			await expect(fold.getByRole('searchbox', { name: 'Search' })).toBeVisible();
-			await expect(page.locator(`tr[data-address="${wiki}"]`)).toContainText('Answered');
-			await expect(page.getByTestId('ignored-list')).toHaveCount(0);
-
-			// Forget these: asks first, then the fold goes.
-			await fold.getByRole('button', { name: 'Forget these' }).click();
-			const ask = page.getByRole('dialog', { name: 'Forget the remembered addresses?' });
-			await expect(ask).toContainText("This can't be undone.");
-			await ask.getByRole('button', { name: 'Forget these' }).click();
-			await expect(page.getByTestId('remembered')).toHaveCount(0);
-
-			// Paste the text and click Find sites: the same way, straight to the check's results.
+			const area = page.getByTestId('file-input-area');
 			await area.getByLabel('or paste the text here:').fill(`My notes\n${notes}\n`);
 			await area.getByRole('button', { name: 'Find sites' }).click();
 			await expect(page).toHaveURL(/\/settings\/discovery\/(?!file$)[^/]+$/);
-			// Same site as the last check, so What's new shows nothing new: All lists it.
-			await expect(page.getByTestId('file-note')).toContainText('Your file had 1 address (1 new to HOPS).', { timeout: 60_000 });
-			await expect(page.getByTestId('file-note')).toContainText('HOPS checked 1 address on your home network, all from this file. 1 answered.', { timeout: 60_000 });
-			await page.getByTestId('diff-bar').getByRole('button', { name: /^All/ }).click();
-			await expect(page.locator('table.results tbody.result')).toHaveCount(1);
-			await expect(page.getByTestId('skipped-note')).toHaveCount(0);
+			await expect(page.getByTestId('file-found')).toHaveText('Your file had 1 address. Each one is in one place below.', { timeout: 60_000 });
+			await expect(page.getByTestId('file-line-new')).toHaveText('1 is a new site in the list below');
+			await expect(rows).toHaveCount(1);
+			await expect(page.getByTestId('already-on-dashboards')).toHaveCount(0);
 		} finally {
 			await deleteDashboardsNamed(page, [DASH]);
 		}

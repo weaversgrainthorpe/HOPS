@@ -318,11 +318,6 @@ func (r *Router) diagnosticsLeftOut(scanID string, out map[string]interface{}) {
 	} else {
 		out["slowHosts"] = slow
 	}
-	// Task 126: a file check's addresses skipped (not on the home network, a
-	// name that couldn't be looked up), with why.
-	if scan.Intensity == discovery.IntensityFile {
-		r.diagnosticsFileSkipped(scan.ID, out)
-	}
 	left, err := r.discoveryStore.ListLeftOut(scan.ID)
 	if err != nil {
 		slog.Error("discovery: failed to list the addresses left out",
@@ -338,64 +333,6 @@ func (r *Router) diagnosticsLeftOut(scanID string, out map[string]interface{}) {
 		}
 	}
 	out["leftOut"] = left
-}
-
-// maxSkippedListed is how many skipped addresses Diagnostics lists by name.
-const maxSkippedListed = 500
-
-// fileSkipped is a file check's skipped addresses for Diagnostics (Task
-// 126). Internet: not on the home network (counted only: HOPS keeps no list
-// of them). The others are remembered by name, so they are listed (at most
-// maxSkippedListed), but only for the last check: Listed is false for an
-// older one, whose names may since have changed.
-type fileSkipped struct {
-	Internet     int             `json:"internet"`
-	LookupFailed int             `json:"lookupFailed"`
-	NoAddress    int             `json:"noAddress"`
-	NotLookedUp  int             `json:"notLookedUp"`
-	Counted      bool            `json:"counted"`
-	Listed       bool            `json:"listed"`
-	Addresses    []ignoredSample `json:"addresses"`
-}
-
-// diagnosticsFileSkipped adds fileSkipped (or fileSkippedError) for a file check.
-func (r *Router) diagnosticsFileSkipped(scanID string, out map[string]interface{}) {
-	const next = "Reload the page; if it keeps happening, see Settings › Logs."
-	fail := func(err error) {
-		slog.Error("discovery: failed to read a file check's skipped addresses", "component", "discovery", "scan_id", scanID, "error", err)
-		out["fileSkippedError"] = plainFailureNext("Couldn't load the addresses this check skipped", err, next)
-	}
-	notes, err := r.discoveryStore.FileCheckNotes(scanID)
-	if err != nil {
-		fail(err)
-		return
-	}
-	sk := fileSkipped{Addresses: []ignoredSample{}}
-	if notes.Upload != nil {
-		sk.Internet += notes.Upload.Public
-	}
-	if c := notes.Summary; c != nil {
-		sk.Counted = true
-		sk.Internet += c.Public
-		sk.LookupFailed, sk.NoAddress, sk.NotLookedUp = c.LookupFailed, c.NoAddress, c.NotLookedUp
-	}
-	upload, err := r.discoveryStore.FileUploadSummary()
-	if err != nil {
-		fail(err)
-		return
-	}
-	if upload != nil && upload.CheckScanID == scanID && notes.Summary != nil {
-		rows, err := r.discoveryStore.FileSitesPage([]string{discovery.FileStateLookupFail, discovery.FileStateNoAddress, discovery.FileStateNotLookedUp}, 0, maxSkippedListed)
-		if err != nil {
-			fail(err)
-			return
-		}
-		sk.Listed = true
-		for _, f := range rows {
-			sk.Addresses = append(sk.Addresses, ignoredSample{URL: f.URL, State: f.State})
-		}
-	}
-	out["fileSkipped"] = sk
 }
 
 // stuckWordsFailed: a scan with no worker couldn't be marked failed.
@@ -573,10 +510,11 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 		// Task 119: the machines it ran out of time on, named; "" for none.
 		"outOfTime": outOfTime,
 	}
-	// Task 126: a file check's own counts (what the upload read, what was
-	// checked and skipped), said on its results page. Unreadable is said.
+	// Task 126 / 142: a file check's own counts (what the file held, and
+	// where every address went), said on its results page; each group's
+	// addresses on a full read (no ?resultsSince). Unreadable is said.
 	if scan.Intensity == discovery.IntensityFile {
-		if notes, err := r.discoveryStore.FileCheckNotes(scanID); err != nil {
+		if notes, err := r.discoveryStore.FileCheckNotes(scanID, since == ""); err != nil {
 			slog.Error("discovery: failed to read a file check's counts", "component", "discovery", "scan_id", scanID, "error", err)
 			resp["fileNotesError"] = plainFailureNext("Couldn't load how many addresses this check found and skipped", err, "Reload the page; if it keeps happening, see Settings › Logs.")
 		} else {

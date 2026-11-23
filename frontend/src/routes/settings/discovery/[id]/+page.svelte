@@ -26,10 +26,12 @@
   import { isValidUrl } from '$lib/utils/url';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
-  import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning, dashboards } from '$lib/stores/config';
+  import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning, dashboards, config, configError, needsWholeConfig } from '$lib/stores/config';
+  import { tilePlaces, rowPlaces, placesText, type TilePlace } from '$lib/settings/onDashboards';
+  import FileCheckGroups from '$lib/components/admin/FileCheckGroups.svelte';
   import {
     getScan, cancelScan, deleteScan, updateScanResult, promoteScan, createScan, EditLeaseError, ResultsGoneError, FieldError,
-    createDetector, getScanDiff, checkFileSites, type FileCheckNotes,
+    createDetector, getScanDiff, type FileCheckNotes,
     type ScanDiff,
     type DiscoveryScan, type DiscoveryResult, type DiscoveryReplacement,
     type DiscoveryDetector, type DiscoveryDetectorInput, type PromoteTarget,
@@ -45,7 +47,7 @@
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
   import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, SITE_NO_ICON, titleSignature, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { isFileScan, isFileRow, fileRowAddress, addresses, NOTHING_CHECKED, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileNoteLines, skippedText, fileWarningLines } from '$lib/settings/fileSites';
+  import { isFileScan, isFileRow, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, behindNote, isPathWordRow } from '$lib/settings/fileSites';
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   import { domainLine, domainSwitch, domainSummary, normaliseDomain, OLD_DOMAIN_NOTE } from '$lib/settings/domainLinks';
   import type { Entry } from '$lib/types';
@@ -125,7 +127,8 @@
   const finished = $derived(scan?.state === 'complete' || scan?.state === 'promoted');
   $effect(() => {
     const id = scan?.id;
-    if (!id || !finished || diffLoadedFor === id) return;
+    // A check of a file looks only at that file: it is never compared with another file's check.
+    if (!id || !finished || isFileScan(scan) || diffLoadedFor === id) return;
     diffLoadedFor = id;
     diff = null;
     diffError = '';
@@ -156,13 +159,47 @@
     );
   });
   const resultsFiltered = $derived(visibleResults.length < results.length);
+  // Already on your dashboards (Task 142): a row whose link matches a tile's link on any dashboard is
+  // listed apart, folded, unticked and never ticked by Select all (it would be a duplicate). It can
+  // still be ticked by hand. Read from the dashboards HOPS holds; when they can't be read, that is
+  // said and every row stays in the list.
+  const dashboardsKnown = $derived(!!$config && !needsWholeConfig($config) && !$configError);
+  const places = $derived(dashboardsKnown ? tilePlaces($config) : new Map<string, TilePlace[]>());
+  const placesOf = $derived.by(() => {
+    const out: Record<string, TilePlace[]> = {};
+    for (const r of results) {
+      if (r.curateState === 'promoted') continue; // added by this job: it stays in the list, marked Added
+      const p = rowPlaces(r, places);
+      if (p.length > 0) out[r.id] = p;
+    }
+    return out;
+  });
+  const isAlready = (r: DiscoveryResult) => !!placesOf[r.id];
+  const mainResults = $derived(visibleResults.filter((r) => !isAlready(r)));
+  const alreadyResults = $derived(visibleResults.filter((r) => isAlready(r)));
+  const alreadyCount = $derived(results.filter((r) => isAlready(r)).length);
+  let alreadyOpen = $state(false);
+  // A row that turns out to be on a dashboard (the dashboards were read after it was ticked by
+  // default) loses that default tick; a tick given by hand stays.
+  $effect(() => {
+    for (const r of results) {
+      if (isAlready(r) && autoTicked.has(r.id)) {
+        autoTicked.delete(r.id);
+        selected[r.id] = false;
+      }
+    }
+  });
+  // For a file check: the file's own rows, new or already on your dashboards (a row found by trying a
+  // path the file names isn't an address of the file).
+  const fileRowsNew = $derived(results.filter((r) => !isPathWordRow(r) && !isAlready(r)).length);
+  const fileRowsAlready = $derived(results.filter((r) => !isPathWordRow(r) && isAlready(r)).length);
   const allShownTicked = $derived(
-    visibleResults.some((r) => r.curateState !== 'promoted') &&
-      visibleResults.every((r) => r.curateState === 'promoted' || selected[r.id])
+    mainResults.some((r) => r.curateState !== 'promoted') &&
+      mainResults.every((r) => r.curateState === 'promoted' || selected[r.id])
   );
-  const someShownTicked = $derived(visibleResults.some((r) => r.curateState !== 'promoted' && selected[r.id]));
+  const someShownTicked = $derived(mainResults.some((r) => r.curateState !== 'promoted' && selected[r.id]));
   // "the 18 Nov 2026 scan"; one whose time HOPS didn't send reads "the earlier scan", never a blank.
-  // A "From your file" scan is a check of the remembered addresses: it is called a check.
+  // A "From your file" scan is a check of the addresses in one file: it is called a check.
   const fromFile = $derived(isFileScan(scan));
   const scanWord = $derived(fromFile ? 'check' : 'scan');
   // The title names the job: a check's results are "Check results" (the browser tab too).
@@ -171,14 +208,11 @@
     pageTitleOverride.set(pageTitle);
     return () => pageTitleOverride.set(null);
   });
-  // A file check's own counts, kept with it (Task 126): what the file held, what was checked and what
-  // was skipped, said in the notes and warnings below (the scan's patterns). Unreadable is said
-  // (LoadError), never shown as none; a finished check with no rows then claims neither reason.
+  // A file check's own counts and groups, kept with it (Tasks 126 and 142): what the file held and where
+  // every address went (FileCheckGroups, below). Unreadable is said (LoadError), never shown as none.
   let fileNotes = $state<FileCheckNotes | null>(null);
   let fileNotesError = $state('');
   const fileSummary = $derived(fileNotes?.summary ?? null);
-  const fileInfo = $derived(fromFile ? fileNoteLines(fileNotes) : []);
-  const fileSkipped = $derived(fromFile ? skippedText(fileNotes) : { count: 0, text: '' });
   const fileWarnings = $derived(fromFile ? fileWarningLines(fileNotes) : []);
   // Why Delete is off while the job runs (Task 119); '' once it has finished.
   const whyNoDelete = $derived(deleteWhyNot(scan));
@@ -303,7 +337,9 @@
       outOfTime = data.outOfTime ?? '';
       leftOutCount = data.leftOutCount ?? 0;
       leftOutError = data.leftOutError ?? '';
-      fileNotes = data.fileNotes ?? null;
+      // The groups come on a full read only: a delta read keeps the ones held.
+      const notes = data.fileNotes ?? null;
+      fileNotes = notes && !notes.groups && fileNotes?.groups && notes.summary ? { ...notes, groups: fileNotes.groups } : notes;
       fileNotesError = data.fileNotesError ?? '';
 
       hydrateDrafts();
@@ -357,7 +393,7 @@
           selected[r.id] = false;
         } else if (r.curateState === 'selected') {
           selected[r.id] = true;
-        } else if (r.curateState === 'pending' && r.confidence === 'high') {
+        } else if (r.curateState === 'pending' && r.confidence === 'high' && !isAlready(r)) {
           selected[r.id] = true;
           autoTicked.add(r.id);
         } else {
@@ -624,27 +660,6 @@
     }
   }
 
-  // Check again (a "From your file" scan): checks every remembered address as a new check. It can't
-  // be re-scanned as a range: the server refuses that, so Re-scan and Edit & re-scan aren't offered.
-  async function handleCheckAgain() {
-    if (!scan || rescanning) return;
-    rescanning = true;
-    try {
-      const fresh = await checkFileSites();
-      stopped = true;
-      if (pollTimer) {
-        clearTimeout(pollTimer);
-        pollTimer = null;
-      }
-      toast.success('Started checking the addresses from your file');
-      await goto(`/settings/discovery/${fresh.scanId}`);
-      rescanning = false;
-    } catch (e) {
-      toast.error(`Couldn't start the check: ${errorReason(e)}`);
-      rescanning = false;
-    }
-  }
-
   async function handleDelete() {
     if (!scan) return;
     const ok = await confirm(deleteScanQuestion(scan, fmtTime(scan.createdAt)));
@@ -663,14 +678,15 @@
     // user can't accidentally untick the visual "this is on the dashboard"
     // marker or attempt to re-promote a row that already shipped.
     // They also act on the rows shown only; ticks on filtered-out rows stay as they are.
-    for (const r of visibleResults) {
+    // Rows already on your dashboards are never ticked by it: each is ticked by hand, if at all.
+    for (const r of mainResults) {
       if (r.curateState === 'promoted') continue;
       selected[r.id] = state;
       autoTicked.delete(r.id);
     }
   }
   function selectAllHigh() {
-    for (const r of visibleResults) {
+    for (const r of mainResults) {
       if (r.curateState === 'promoted') continue;
       selected[r.id] = r.confidence === 'high';
       autoTicked.delete(r.id);
@@ -849,274 +865,8 @@
   const fmtTime = (ts?: string) => formatDate(ts, 'dateTime', $dateStyle);
 </script>
 
-<div class="page">
-  <!-- Not in the sidebar: the way back to the Discovery list, at the top. -->
-  <BackLink href="/settings/discovery" label="Discovery" />
-  <header class="section-header">
-    <div class="title-row">
-      <div>
-        <h2 class="section-title">{pageTitle}</h2>
-        {#if scan}
-          <div class="sub">
-            {#if fromFile}
-              <!-- Its label is "From your file" too: said once. -->
-              From your file · {fmtTime(scan.createdAt)}
-              {#if scan.label && scan.label !== 'From your file'}· {scan.label}{/if}
-            {:else}
-              <span class="mono">{scan.cidr}</span> · {SCAN_KIND[scan.intensity] ?? scan.intensity} · {fmtTime(scan.createdAt)}
-              {#if scan.label}· {scan.label}{/if}
-            {/if}
-            {#if scan.internalDomain}· home domain {scan.internalDomain}{/if}
-            {#if scan.domainLinks}· Your domain: {scan.domainLinks}{/if}
-          </div>
-        {/if}
-      </div>
-    </div>
-    {#if scan}
-      <div class="section-actions">
-        <!-- Delete first: the destructive action sits at the left, as in every dialog. Off while the
-             job runs, with why (Task 119: HOPS won't delete it until it has finished). -->
-        <ActionButton action="delete" onclick={handleDelete} disabled={!!whyNoDelete} title={whyNoDelete || undefined}
-          aria-describedby={whyNoDelete ? 'delete-why' : undefined} />
-        {#if whyNoDelete}<span class="sr-only" id="delete-why">{whyNoDelete}</span>{/if}
-        {#if scan.state === 'running' || scan.state === 'pending'}
-          <!-- THE Cancel (ActionButton, as the Discovery list's row), with the job named (fix round 1, M7). -->
-          <ActionButton action="cancel" label={fromFile ? 'Cancel check' : 'Cancel scan'} onclick={handleCancel} />
-        {:else if fromFile}
-          <Button variant="secondary" icon="mdi:radar" onclick={handleCheckAgain} disabled={rescanning}>
-            {rescanning ? 'Starting…' : 'Check again'}
-          </Button>
-        {:else}
-          <Button variant="secondary" icon="mdi:radar" onclick={handleRescan} disabled={rescanning}>
-            {rescanning ? 'Starting…' : 'Re-scan'}
-          </Button>
-          <Button variant="secondary" icon="mdi:pencil-box-outline" onclick={handleEditAndRescan}>
-            Edit & re-scan
-          </Button>
-        {/if}
-      </div>
-    {/if}
-  </header>
-  <p class="lede">
-    {#if fromFile}What this check found. Tick the sites you want, then add them to a dashboard as tiles.
-    {:else}What this scan found. Tick the devices and services you want, then add them to a dashboard as tiles.{/if}
-  </p>
-
-  {#if loading && !scan}
-    <p class="muted">Loading…</p>
-  {:else if loadError && !scan}
-    <LoadError what="these results" error={loadError} onretry={retryLoad} />
-  {:else if scan}
-
-    {#if loadError}
-      <LoadError
-        what={`this ${scanWord}`}
-        error={loadError}
-        stale
-        staleNote="What is shown below was loaded earlier and may be out of date."
-        note={scan.state === 'running' || scan.state === 'pending' ? 'HOPS keeps trying by itself (reconnecting…).' : undefined}
-        onretry={retryLoad}
-      />
-    {/if}
-    <div class:stale-data={!!loadError}>
-
-    {#if scan.state === 'running' || scan.state === 'pending'}
-      <!-- One ProgressBar (rulebook 52): its words hold the count and the phase, read out as they change. -->
-      <div class="progress" data-testid="scan-progress">
-        <ProgressBar value={scan.progressDone} max={scan.progressTotal} label={fromFile ? 'Progress of the check' : 'Addresses scanned'}
-          text={progressText(scan, phase, progressOf)} />
-        {#if recentHosts.length > 0}
-          <p class="recent muted small">Now: <span class="mono">{recentHosts.slice(0, 5).join(', ')}</span></p>
-        {/if}
-      </div>
-    {:else if scan.state === 'failed'}
-      <div class="alert-error scan-error" role="alert">Couldn't finish the {scanWord}{scan.errorMessage ? `: ${scan.errorMessage.replace(/\.$/, '')}` : ''}.</div>
-    {/if}
-
-    {#if warnings.length > 0 || outOfTime || fileWarnings.length > 0}
-      <div class="status-banner boxed warnings" role="alert">
-        <Icon icon="mdi:alert-outline" width="20" />
-        <div>
-          <strong>{warningsHeading(scan.state, scanWord)}</strong>
-          <ul>
-            {#each warnings as w}<li>{w}</li>{/each}
-            {#each fileWarnings as w}<li>{w}</li>{/each}
-            {#if outOfTime}
-              <li data-testid="out-of-time-warning">
-                {outOfTime} See what HOPS couldn't finish in
-                <a href={`/settings/discovery/diagnostics?scan=${encodeURIComponent(scan.id)}#out-of-time`}>Discovery › Diagnostics</a>.
-              </li>
-            {/if}
-          </ul>
-        </div>
-      </div>
-    {/if}
-
-    {#if fileNotesError}
-      <LoadError what="how many addresses this check found and skipped" error={fileNotesError} whole onretry={retryLoad} />
-    {/if}
-    {#if fileInfo.length > 0}
-      <!-- What the file held and what was checked (Task 126): the left-out note's look, below. -->
-      <p class="status-banner boxed tone-info file-note" role="status" data-testid="file-note">
-        <Icon icon="mdi:information-outline" width="20" />
-        <span>{fileInfo.join(' ')}</span>
-      </p>
-    {/if}
-    {#if fileSkipped.count > 0}
-      <p class="status-banner boxed tone-info skipped-note" role="status" data-testid="skipped-note">
-        <Icon icon="mdi:information-outline" width="20" />
-        <span>
-          {fileSkipped.text}
-          See <a href={`/settings/discovery/diagnostics?scan=${encodeURIComponent(scan.id)}#skipped`}>Discovery › Diagnostics</a>.
-        </span>
-      </p>
-    {/if}
-
-    {#if domainNote}
-      <!-- Your domain (Task 138): the counts of what each named machine's link gave, the file note's look. -->
-      <p class="status-banner boxed tone-info domain-summary" role="status" data-testid="domain-summary">
-        <Icon icon="mdi:information-outline" width="20" />
-        <span>{domainNote}</span>
-      </p>
-    {/if}
-
-    {#if leftOutError}
-      <LoadError what="the count of answers that weren't web pages" error={leftOutError} whole onretry={retryLoad} />
-    {:else if leftOutCount > 0}
-      <p class="status-banner boxed tone-info left-out-note" role="status" data-testid="left-out-note">
-        <Icon icon="mdi:information-outline" width="20" />
-        <span>
-          {leftOutCount} other answer{leftOutCount === 1 ? " wasn't a web page, so it isn't" : "s weren't web pages, so they aren't"} listed.
-          See {leftOutCount === 1 ? 'it' : 'them'} in <a href={`/settings/discovery/diagnostics?scan=${encodeURIComponent(scan.id)}#not-listed`}>Discovery › Diagnostics</a>.
-        </span>
-      </p>
-    {/if}
-
-    {#if finished}
-      {#if diffError}
-        <div class="alert-error diff-error" role="alert" data-testid="diff-error">
-          Couldn't compare with the previous {scanWord}: {diffError.replace(/\.\s*$/, '')}. The list below is everything this {scanWord} found, not just what is new.
-        </div>
-      {:else if diff}
-        <div class="diff-bar" data-testid="diff-bar">
-          {#if diff.comparable && diff.baseline}
-            <div class="diff-summary" data-testid="diff-summary">
-              <strong>{diff.counts.new} new, {diff.counts.gone} gone</strong>{#if diff.counts.changed > 0}, {diff.counts.changed} changed{/if}
-              since {scanOf(diff.baseline.createdAt)}{#if diff.baseline.label && !fromFile}{' '}({diff.baseline.label}){/if}
-            </div>
-            <div class="diff-filter filter-toggles" role="group" aria-label="Show">
-              <button type="button" aria-pressed={diffFilter === 'new'} onclick={() => (diffFilter = 'new')}>New or changed <span class="count" aria-label={`${diff.counts.new + diff.counts.changed} in all`}>{diff.counts.new + diff.counts.changed}</span></button>
-              <button type="button" aria-pressed={diffFilter === 'all'} onclick={() => (diffFilter = 'all')}>All <span class="count" aria-label={`${results.length} in all`}>{results.length}</span></button>
-              <button type="button" aria-pressed={diffFilter === 'gone'} onclick={() => (diffFilter = 'gone')}>Gone <span class="count" aria-label={`${diff.counts.gone} in all`}>{diff.counts.gone}</span></button>
-            </div>
-
-          {:else}
-            <div class="diff-summary" data-testid="diff-summary">{fromFile ? 'First check of the addresses from your file' : 'First scan of this range'} — nothing to compare.</div>
-          {/if}
-          {#each diff.ignored as ig (ig.id)}
-            <div class="muted small" data-testid="diff-ignored">
-              Not compared with {scanOf(ig.createdAt)}{fromFile ? '' : ' of this range'} — it {ig.state === 'failed' ? 'failed' : 'was cancelled'}, so its list is incomplete.
-            </div>
-          {/each}
-        </div>
-      {/if}
-    {/if}
-
-    {#if diff?.comparable && diffFilter === 'gone'}
-      {#if diff.gone.length === 0}
-        <EmptyState text={`Nothing has disappeared since ${scanOf(diff.baseline?.createdAt)}.`} clear={{ label: 'Clear filters', onclick: () => (diffFilter = 'all') }} data-testid="gone-empty" />
-      {:else}
-        <div class="table-scroll"><table class="data-table results gone-table" data-testid="gone-table">
-          <thead><tr><th>Address</th><th>Port</th><th>Name</th><th>Tile address</th><th></th></tr></thead>
-          <tbody>
-            {#each diff.gone as g (g.host + ':' + g.port + ':' + g.detectorId + ':' + (g.address ?? ''))}
-              <tr class="gone-row">
-                <td class="mono">{#if g.address}<span class="file-address">{g.address}</span>{:else}{g.host}{/if}{#if g.hostname && !g.address}<div class="muted small">{g.hostname}</div>{/if}</td>
-                <td class="mono">{g.port}</td>
-                <td>{g.suggestedName}</td>
-                <td class="mono small">{g.suggestedUrl}</td>
-                <td>
-                  {#if g.wasPromoted}
-                    <span class="badge badge--danger" title="This is a tile on one of your dashboards, and it didn't answer this {scanWord}. Check it in Settings › Dashboards › Dead links.">Tile's service gone</span>
-                  {:else}
-                    <span class="badge badge--neutral">Gone</span>
-                  {/if}
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table></div>
-      {/if}
-    {:else if results.length === 0}
-      {#if scan.state === 'cancelled'}
-        <EmptyState icon="mdi:cancel">
-          {#if fromFile}
-            Check cancelled before any site answered. Click <b>Check again</b> (above, or on <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a>) when you're ready.
-          {:else}
-            Scan cancelled before any services were found. Click <b>Re-scan</b> above when you're ready.
-          {/if}
-        </EmptyState>
-      {:else if scan.state === 'complete'}
-        <EmptyState icon="mdi:magnify-close" data-testid={fromFile ? 'file-empty' : undefined}>
-          {#if fromFile}
-            {#if fileSummary && fileSummary.kept === 0}
-              {NOTHING_CHECKED} The note above says why.
-            {:else if fileSummary}
-              HOPS checked {addresses(fileSummary.kept)} from your file, and none of them answered. <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a> lists each one's answer.
-            {:else}
-              The check finished with no sites to add: none of the addresses from your file answered, or none was on your home network. <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a> lists each address and its last answer.
-            {/if}
-          {:else}
-            The scan finished and found nothing at {scan.cidr}. Check the addresses, or scan again with Light or Thorough (Edit &amp; re-scan).
-          {/if}
-        </EmptyState>
-      {:else}
-        <EmptyState text="No results yet." />
-      {/if}
-    {:else}
-      <SearchField bind:value={resultQuery} bind:input={resultSearchBox} placeholder="Name, address or category…"
-        found={visibleResults.length} total={results.length} narrowed={diffFilter !== 'all'} />
-      {#if visibleResults.length === 0 && resultQuery.trim()}
-        <EmptyState text={nothingMatches(resultQuery)} clear={{ label: clearLabel(), onclick: () => (resultQuery = ''), focus: () => resultSearchBox }} />
-      {:else if visibleResults.length === 0}
-        <EmptyState text={`Nothing new since ${scanOf(diff?.baseline?.createdAt)}.`} clear={{ label: 'Clear filters', onclick: () => (diffFilter = 'all') }} data-testid="nothing-new" />
-      {/if}
-      {#if listNotice}
-        <div class="list-notice" role="alert" data-testid="list-notice">
-          <span>{listNotice}</span>
-          <PanelClose onclick={() => (listNotice = '')} />
-        </div>
-      {/if}
-      <div class="curate-toolbar">
-        <div class="bulk">
-          <TickAll checked={allShownTicked} some={someShownTicked} filtered={resultsFiltered} disabled={visibleResults.length === 0} onchange={toggleAll} />
-          <Button variant="secondary" size="small" onclick={selectAllHigh}>Tick all likely matches</Button>
-        </div>
-        <!-- Any scan, any narrowing (the search, or What's new): ticked rows it hides are said, never quiet. -->
-        {#if hiddenTicked > 0}
-          <p class="hint hidden-ticked" role="status" data-testid="hidden-ticked">{hiddenTickedMessage(hiddenTicked)} <Button variant="secondary" size="small" onclick={() => { diffFilter = 'all'; resultQuery = ''; }}>Show all</Button></p>
-        {/if}
-        <div class="bulk">
-          {#if promotedCount > 0}
-            <span class="muted">{promotedCount} already added ·</span>
-          {/if}
-          <span class="muted">{selectedCount} ticked</span>
-          <Button
-            variant="primary"
-            icon="mdi:check-bold"
-            disabled={selectedCount === 0}
-            onclick={openPromote}
-          >
-            Add {selectedCount} to dashboard
-          </Button>
-        </div>
-      </div>
-
-      {#if $discoveryCategories.error}
-        <LoadError what="the discovery categories" error={$discoveryCategories.error} stale={$discoveryCategories.loaded} retryLabel="Retry the discovery categories" onretry={loadCategories} />
-      {/if}
-      <ManageLink to="discovery-categories" link />
-      <div class="table-scroll results-scroll"><table class="data-table results">
+{#snippet resultsTable(rows: DiscoveryResult[], label: string)}
+  <div class="table-scroll results-scroll"><table class="data-table results" aria-label={label}>
         <thead>
           <tr>
             <th class="check-col"></th>
@@ -1133,7 +883,7 @@
         <!-- Each result is its own <tbody>: its fields, then a full-width line with its actions (Task 51
              fix round 2), so the actions never start past the table's edge. One tbody per result lets
              the two lines share hover, the selected look and one separator. -->
-        {#each visibleResults as r (r.id)}
+    {#each rows as r (r.id)}
           {@const isPromoted = r.curateState === 'promoted'}
           {@const shown = shownIcon(r)}
           {@const rowName = nameDrafts[r.id] || r.suggestedName || r.host}
@@ -1182,6 +932,8 @@
                   {#if r.hostname}<div class="muted small">{r.hostname}</div>{/if}
                 {/if}
                 {#if r.gatewayNote}<div class="muted small" data-testid="gateway-note">{r.gatewayNote}</div>{/if}
+                {#if behindNote(r)}<div class="muted small" data-testid="behind-note">{behindNote(r)}</div>{/if}
+                {#if placesOf[r.id]}<div class="muted small" data-testid="already-where">Already: {placesText(placesOf[r.id])}</div>{/if}
               </td>
               <td class="mono">{r.port}</td>
               {#if diff?.comparable}
@@ -1270,6 +1022,20 @@
                     </button>
                   {/if}
                 </InputWithIcon>
+                {#if rowPaths(r).length > 0 && !isPromoted}
+                  <!-- One row per site (Task 142): its other paths from the file, one click away (Your
+                       domain's switch, below, does the same for the link by name). -->
+                  {@const choices = [r.suggestedUrl, ...rowPaths(r)]}
+                  <div class="muted small path-choice" data-testid="path-choice">
+                    <label>Other paths:
+                      <select class="path-select" aria-label={`Path for ${rowName}`} value={choices.includes(addr) ? addr : ''}
+                        onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; if (v) useLink(r, v); }}>
+                        {#if !choices.includes(addr)}<option value="">(typed)</option>{/if}
+                        {#each choices as c (c)}<option value={c}>{c}</option>{/each}
+                      </select>
+                    </label>
+                  </div>
+                {/if}
                 {#if r.domainCheck}
                   <!-- Your domain (Task 138): what the scan found at the machine's link by name, and the other
                        link one click away (the address stays reachable). -->
@@ -1308,8 +1074,282 @@
             </tr>
             {/if}
           </tbody>
-        {/each}
-      </table></div>
+    {/each}
+  </table></div>
+{/snippet}
+
+<div class="page">
+  <!-- Not in the sidebar: the way back to the Discovery list, at the top. -->
+  <BackLink href="/settings/discovery" label="Discovery" />
+  <header class="section-header">
+    <div class="title-row">
+      <div>
+        <h2 class="section-title">{pageTitle}</h2>
+        {#if scan}
+          <div class="sub">
+            {#if fromFile}
+              <!-- Its label is "From your file" too: said once. -->
+              From your file · {fmtTime(scan.createdAt)}
+              {#if scan.label && scan.label !== 'From your file'}· {scan.label}{/if}
+            {:else}
+              <span class="mono">{scan.cidr}</span> · {SCAN_KIND[scan.intensity] ?? scan.intensity} · {fmtTime(scan.createdAt)}
+              {#if scan.label}· {scan.label}{/if}
+            {/if}
+            {#if scan.internalDomain}· home domain {scan.internalDomain}{/if}
+            {#if scan.domainLinks}· Your domain: {scan.domainLinks}{/if}
+          </div>
+        {/if}
+      </div>
+    </div>
+    {#if scan}
+      <div class="section-actions">
+        <!-- Delete first: the destructive action sits at the left, as in every dialog. Off while the
+             job runs, with why (Task 119: HOPS won't delete it until it has finished). -->
+        <ActionButton action="delete" onclick={handleDelete} disabled={!!whyNoDelete} title={whyNoDelete || undefined}
+          aria-describedby={whyNoDelete ? 'delete-why' : undefined} />
+        {#if whyNoDelete}<span class="sr-only" id="delete-why">{whyNoDelete}</span>{/if}
+        {#if scan.state === 'running' || scan.state === 'pending'}
+          <!-- THE Cancel (ActionButton, as the Discovery list's row), with the job named (fix round 1, M7). -->
+          <ActionButton action="cancel" label={fromFile ? 'Cancel check' : 'Cancel scan'} onclick={handleCancel} />
+        {:else if fromFile}
+          <!-- Only this file (Task 142): to check again, give HOPS the file again. -->
+          <Button variant="secondary" icon="mdi:file-search-outline" data-testid="check-a-file" onclick={() => goto('/settings/discovery/file')}>Check a file</Button>
+        {:else}
+          <Button variant="secondary" icon="mdi:radar" onclick={handleRescan} disabled={rescanning}>
+            {rescanning ? 'Starting…' : 'Re-scan'}
+          </Button>
+          <Button variant="secondary" icon="mdi:pencil-box-outline" onclick={handleEditAndRescan}>
+            Edit & re-scan
+          </Button>
+        {/if}
+      </div>
+    {/if}
+  </header>
+  <p class="lede">
+    {#if fromFile}What this check found. Tick the sites you want, then add them to a dashboard as tiles.
+    {:else}What this scan found. Tick the devices and services you want, then add them to a dashboard as tiles.{/if}
+  </p>
+
+  {#if loading && !scan}
+    <p class="muted">Loading…</p>
+  {:else if loadError && !scan}
+    <LoadError what="these results" error={loadError} onretry={retryLoad} />
+  {:else if scan}
+
+    {#if loadError}
+      <LoadError
+        what={`this ${scanWord}`}
+        error={loadError}
+        stale
+        staleNote="What is shown below was loaded earlier and may be out of date."
+        note={scan.state === 'running' || scan.state === 'pending' ? 'HOPS keeps trying by itself (reconnecting…).' : undefined}
+        onretry={retryLoad}
+      />
+    {/if}
+    <div class:stale-data={!!loadError}>
+
+    {#if scan.state === 'running' || scan.state === 'pending'}
+      <!-- One ProgressBar (rulebook 52): its words hold the count and the phase, read out as they change. -->
+      <div class="progress" data-testid="scan-progress">
+        <ProgressBar value={scan.progressDone} max={scan.progressTotal} label={fromFile ? 'Progress of the check' : 'Addresses scanned'}
+          text={progressText(scan, phase, progressOf)} />
+        {#if recentHosts.length > 0}
+          <p class="recent muted small">Now: <span class="mono">{recentHosts.slice(0, 5).join(', ')}</span></p>
+        {/if}
+      </div>
+    {:else if scan.state === 'failed'}
+      <div class="alert-error scan-error" role="alert">Couldn't finish the {scanWord}{scan.errorMessage ? `: ${scan.errorMessage.replace(/\.$/, '')}` : ''}.</div>
+    {/if}
+
+    {#if warnings.length > 0 || outOfTime || fileWarnings.length > 0}
+      <div class="status-banner boxed warnings" role="alert">
+        <Icon icon="mdi:alert-outline" width="20" />
+        <div>
+          <strong>{warningsHeading(scan.state, scanWord)}</strong>
+          <ul>
+            {#each warnings as w}<li>{w}</li>{/each}
+            {#each fileWarnings as w}<li>{w}</li>{/each}
+            {#if outOfTime}
+              <li data-testid="out-of-time-warning">
+                {outOfTime} See what HOPS couldn't finish in
+                <a href={`/settings/discovery/diagnostics?scan=${encodeURIComponent(scan.id)}#out-of-time`}>Discovery › Diagnostics</a>.
+              </li>
+            {/if}
+          </ul>
+        </div>
+      </div>
+    {/if}
+
+    {#if fileNotesError}
+      <LoadError what="how many addresses this check found and skipped" error={fileNotesError} whole onretry={retryLoad} />
+    {/if}
+    {#if fromFile && fileSummary}
+      <!-- Where every address of the file went (Task 142): groups that add up to the number found. -->
+      <FileCheckGroups notes={fileNotes} newRows={fileRowsNew} alreadyRows={fileRowsAlready} {dashboardsKnown} />
+    {/if}
+
+    {#if domainNote}
+      <!-- Your domain (Task 138): the counts of what each named machine's link gave, the file note's look. -->
+      <p class="status-banner boxed tone-info domain-summary" role="status" data-testid="domain-summary">
+        <Icon icon="mdi:information-outline" width="20" />
+        <span>{domainNote}</span>
+      </p>
+    {/if}
+
+    {#if leftOutError}
+      <LoadError what="the count of answers that weren't web pages" error={leftOutError} whole onretry={retryLoad} />
+    {:else if leftOutCount > 0}
+      <p class="status-banner boxed tone-info left-out-note" role="status" data-testid="left-out-note">
+        <Icon icon="mdi:information-outline" width="20" />
+        <span>
+          {leftOutCount} other answer{leftOutCount === 1 ? " wasn't a web page, so it isn't" : "s weren't web pages, so they aren't"} listed.
+          See {leftOutCount === 1 ? 'it' : 'them'} in <a href={`/settings/discovery/diagnostics?scan=${encodeURIComponent(scan.id)}#not-listed`}>Discovery › Diagnostics</a>.
+        </span>
+      </p>
+    {/if}
+
+    {#if finished && !fromFile}
+      {#if diffError}
+        <div class="alert-error diff-error" role="alert" data-testid="diff-error">
+          Couldn't compare with the previous {scanWord}: {diffError.replace(/\.\s*$/, '')}. The list below is everything this {scanWord} found, not just what is new.
+        </div>
+      {:else if diff}
+        <div class="diff-bar" data-testid="diff-bar">
+          {#if diff.comparable && diff.baseline}
+            <div class="diff-summary" data-testid="diff-summary">
+              <strong>{diff.counts.new} new, {diff.counts.gone} gone</strong>{#if diff.counts.changed > 0}, {diff.counts.changed} changed{/if}
+              since {scanOf(diff.baseline.createdAt)}{#if diff.baseline.label && !fromFile}{' '}({diff.baseline.label}){/if}
+            </div>
+            <div class="diff-filter filter-toggles" role="group" aria-label="Show">
+              <button type="button" aria-pressed={diffFilter === 'new'} onclick={() => (diffFilter = 'new')}>New or changed <span class="count" aria-label={`${diff.counts.new + diff.counts.changed} in all`}>{diff.counts.new + diff.counts.changed}</span></button>
+              <button type="button" aria-pressed={diffFilter === 'all'} onclick={() => (diffFilter = 'all')}>All <span class="count" aria-label={`${results.length} in all`}>{results.length}</span></button>
+              <button type="button" aria-pressed={diffFilter === 'gone'} onclick={() => (diffFilter = 'gone')}>Gone <span class="count" aria-label={`${diff.counts.gone} in all`}>{diff.counts.gone}</span></button>
+            </div>
+
+          {:else}
+            <div class="diff-summary" data-testid="diff-summary">{fromFile ? 'First check of the addresses from your file' : 'First scan of this range'} — nothing to compare.</div>
+          {/if}
+          {#each diff.ignored as ig (ig.id)}
+            <div class="muted small" data-testid="diff-ignored">
+              Not compared with {scanOf(ig.createdAt)}{fromFile ? '' : ' of this range'} — it {ig.state === 'failed' ? 'failed' : 'was cancelled'}, so its list is incomplete.
+            </div>
+          {/each}
+        </div>
+      {/if}
+    {/if}
+
+    {#if diff?.comparable && diffFilter === 'gone'}
+      {#if diff.gone.length === 0}
+        <EmptyState text={`Nothing has disappeared since ${scanOf(diff.baseline?.createdAt)}.`} clear={{ label: 'Clear filters', onclick: () => (diffFilter = 'all') }} data-testid="gone-empty" />
+      {:else}
+        <div class="table-scroll"><table class="data-table results gone-table" data-testid="gone-table">
+          <thead><tr><th>Address</th><th>Port</th><th>Name</th><th>Tile address</th><th></th></tr></thead>
+          <tbody>
+            {#each diff.gone as g (g.host + ':' + g.port + ':' + g.detectorId + ':' + (g.address ?? ''))}
+              <tr class="gone-row">
+                <td class="mono">{#if g.address}<span class="file-address">{g.address}</span>{:else}{g.host}{/if}{#if g.hostname && !g.address}<div class="muted small">{g.hostname}</div>{/if}</td>
+                <td class="mono">{g.port}</td>
+                <td>{g.suggestedName}</td>
+                <td class="mono small">{g.suggestedUrl}</td>
+                <td>
+                  {#if g.wasPromoted}
+                    <span class="badge badge--danger" title="This is a tile on one of your dashboards, and it didn't answer this {scanWord}. Check it in Settings › Dashboards › Dead links.">Tile's service gone</span>
+                  {:else}
+                    <span class="badge badge--neutral">Gone</span>
+                  {/if}
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table></div>
+      {/if}
+    {:else if results.length === 0}
+      {#if scan.state === 'cancelled'}
+        <EmptyState icon="mdi:cancel">
+          {#if fromFile}
+            Check cancelled before any site answered. To check again, give HOPS the file again on <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a>.
+          {:else}
+            Scan cancelled before any services were found. Click <b>Re-scan</b> above when you're ready.
+          {/if}
+        </EmptyState>
+      {:else if scan.state === 'complete'}
+        <EmptyState icon="mdi:magnify-close" data-testid={fromFile ? 'file-empty' : undefined}>
+          {#if fromFile}
+            {#if fileSummary}
+              No address from your file became a site to add. The groups above say where each one went, and why.
+            {:else}
+              The check finished with no sites to add, and HOPS can't say why: the note above says what went wrong.
+            {/if}
+          {:else}
+            The scan finished and found nothing at {scan.cidr}. Check the addresses, or scan again with Light or Thorough (Edit &amp; re-scan).
+          {/if}
+        </EmptyState>
+      {:else}
+        <EmptyState text="No results yet." />
+      {/if}
+    {:else}
+      <SearchField bind:value={resultQuery} bind:input={resultSearchBox} placeholder="Name, address or category…"
+        found={visibleResults.length} total={results.length} narrowed={diffFilter !== 'all'} />
+      {#if visibleResults.length === 0 && resultQuery.trim()}
+        <EmptyState text={nothingMatches(resultQuery)} clear={{ label: clearLabel(), onclick: () => (resultQuery = ''), focus: () => resultSearchBox }} />
+      {:else if visibleResults.length === 0}
+        <EmptyState text={`Nothing new since ${scanOf(diff?.baseline?.createdAt)}.`} clear={{ label: 'Clear filters', onclick: () => (diffFilter = 'all') }} data-testid="nothing-new" />
+      {/if}
+      {#if listNotice}
+        <div class="list-notice" role="alert" data-testid="list-notice">
+          <span>{listNotice}</span>
+          <PanelClose onclick={() => (listNotice = '')} />
+        </div>
+      {/if}
+      <div class="curate-toolbar">
+        <div class="bulk">
+          <TickAll checked={allShownTicked} some={someShownTicked} filtered={resultsFiltered} disabled={visibleResults.length === 0} onchange={toggleAll} />
+          <Button variant="secondary" size="small" onclick={selectAllHigh}>Tick all likely matches</Button>
+        </div>
+        <!-- Any scan, any narrowing (the search, or What's new): ticked rows it hides are said, never quiet. -->
+        {#if hiddenTicked > 0}
+          <p class="hint hidden-ticked" role="status" data-testid="hidden-ticked">{hiddenTickedMessage(hiddenTicked)} <Button variant="secondary" size="small" onclick={() => { diffFilter = 'all'; resultQuery = ''; }}>Show all</Button></p>
+        {/if}
+        <div class="bulk">
+          {#if promotedCount > 0}
+            <span class="muted">{promotedCount} already added ·</span>
+          {/if}
+          <span class="muted">{selectedCount} ticked</span>
+          <Button
+            variant="primary"
+            icon="mdi:check-bold"
+            disabled={selectedCount === 0}
+            onclick={openPromote}
+          >
+            Add {selectedCount} to dashboard
+          </Button>
+        </div>
+      </div>
+
+      {#if !dashboardsKnown && !loading}
+        <!-- Never quiet (Task 142): without the dashboards HOPS can't tell which rows are already on them. -->
+        <LoadError what="your dashboards" error={$configError ?? (needsWholeConfig($config) ? 'HOPS is still reading them' : '')}
+          note="So HOPS can't say which of these are already on your dashboards: every row is in the list below."
+          retryLabel="Retry reading your dashboards" onretry={() => loadConfig()} />
+      {/if}
+      {#if $discoveryCategories.error}
+        <LoadError what="the discovery categories" error={$discoveryCategories.error} stale={$discoveryCategories.loaded} retryLabel="Retry the discovery categories" onretry={loadCategories} />
+      {/if}
+      <ManageLink to="discovery-categories" link />
+      {#if mainResults.length > 0}
+        {@render resultsTable(mainResults, fromFile ? 'Sites found' : 'Results')}
+      {:else if alreadyResults.length > 0}
+        <EmptyState icon="mdi:check-circle-outline" data-testid="all-already">Everything this {scanWord} found is already on your dashboards: see below.</EmptyState>
+      {/if}
+      {#if alreadyResults.length > 0}
+        <!-- Already on your dashboards (Task 142): folded (Diagnostics' Not listed look), unticked, never
+             ticked by Select all; each row names where it is. -->
+        <details class="already" bind:open={alreadyOpen} data-testid="already-on-dashboards">
+          <summary><h3 class="sub-title">Already on your dashboards <span class="heading-count">({alreadyResults.length})</span></h3></summary>
+          <p class="muted small">These links are already tiles. They aren't ticked, and Select all leaves them out; tick one by hand only if you want a second tile.</p>
+          {@render resultsTable(alreadyResults, 'Already on your dashboards')}
+        </details>
+      {/if}
     {/if}
     </div>
   {/if}
@@ -1367,8 +1407,8 @@
   /* A web address in the normal font (rulebook decision 14), wrapping when long. */
   .file-address { overflow-wrap: anywhere; }
   .scan-error { margin-bottom: 1rem; }
-  /* A file check's notes (Task 126): the warnings box's spacing. */
-  .file-note, .skipped-note, .domain-summary { margin: 0 0 1rem; }
+  /* Your domain's summary: the warnings box's spacing. */
+  .domain-summary { margin: 0 0 1rem; }
   /* Your domain's line under a row's link, its switch button beside it (wrapping when narrow). */
   .domain-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; margin-top: 0.25rem; overflow-wrap: anywhere; }
   .progress { margin-bottom: 1rem; }
@@ -1386,6 +1426,11 @@
     order: 10;
     margin: 0;
   }
+  .already { margin-top: 1.5rem; }
+  .already summary { cursor: pointer; color: var(--accent-text); }
+  .already summary .sub-title { display: inline; }
+  .path-choice { margin-top: 0.25rem; }
+  .path-select { max-width: 100%; }
   .curate-toolbar {
     display: flex;
     flex-wrap: wrap;

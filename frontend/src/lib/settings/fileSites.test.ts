@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { progressText, answerWords, fileNoteLines, skippedText } from './fileSites';
-import type { FileCheckNotes } from '$lib/utils/api';
-import type { FileSite } from '$lib/utils/api';
+import { progressText, fileAccounting, fileFoundText, behindNote, rowPaths, isPathWordRow, deleteScanQuestion, uploadLines } from './fileSites';
+import type { FileCheckNotes, FileCheckSummary } from '$lib/utils/api';
 
 const check = (done: number, total: number) => ({ intensity: 'file', cidr: 'from-file', progressDone: done, progressTotal: total });
 const scan = (done: number, total: number) => ({ intensity: 'light', cidr: '10.0.0.0/24', progressDone: done, progressTotal: total });
@@ -13,7 +12,7 @@ describe('progressText: every count is true (Task 106 fix round 1, I3)', () => {
     expect(progressText(check(1, 1), '', 'addresses')).toBe('Checked 1 of 1 address.');
   });
   it('before it counts anything, the phase or "Starting the check…"', () => {
-    expect(progressText(check(0, 0), 'Reading the remembered addresses…')).toBe('Reading the remembered addresses…');
+    expect(progressText(check(0, 0), 'Looking up 3 names…')).toBe('Looking up 3 names…');
     expect(progressText(check(0, 0))).toBe('Starting the check…');
   });
   it('a network scan: the addresses scanned, then the phase', () => {
@@ -21,91 +20,62 @@ describe('progressText: every count is true (Task 106 fix round 1, I3)', () => {
   });
 });
 
-describe('answerWords: a name not yet looked up is never shown as checked (Task 113 fix round 1)', () => {
-  const site = (over: Partial<FileSite>): FileSite => ({ url: 'https://bank.example.com/x', state: 'pending', addedAt: '', ...over }) as FileSite;
-  it('pending is Not checked yet, also while a check runs and whatever an old answer said', () => {
-    expect(answerWords(site({}), false)).toBe('Not checked yet');
-    expect(answerWords(site({}), true)).toBe('Not checked yet');
-    expect(answerWords(site({ lastState: 'answered' }), false)).toBe('Not checked yet');
-  });
-  it('a kept address still says its answer', () => {
-    expect(answerWords(site({ state: 'kept', lastState: 'answered' }), false)).toBe('Answered');
-  });
+
+const SUMMARY: FileCheckSummary = {
+	scanId: 'c1', found: 13, rows: 2, otherPaths: 2, behindProxy: 1, public: 3, lookupFailed: 1,
+	noAnswer: 1, notPage: 1, notChecked: 0, notRead: 2, pathsFound: 1
+};
+
+describe('a file check: every address of the file is in one place (Task 142)', () => {
+	const notes: FileCheckNotes = {
+		summary: SUMMARY,
+		groups: { public: { total: 2, items: [{ address: 'public.example.com' }, { address: '203.0.113.9' }] } }
+	};
+	it('the rows split into new and already on your dashboards, then each group: they add up to what was found', () => {
+		const acc = fileAccounting(notes, 1, 1)!;
+		expect(acc.found).toBe(13);
+		expect(acc.addsUp).toBe(true);
+		expect(acc.lines.map((l) => [l.key, l.n])).toEqual([
+			['new', 1], ['already', 1], ['other-path', 2], ['behind', 1], ['public', 3], ['lookup', 1],
+			['no-answer', 1], ['not-page', 1], ['not-read', 2]
+		]);
+		expect(acc.lines.reduce((t, l) => t + l.n, 0)).toBe(13);
+		// A group carries its list (public sites by host name only).
+		expect(acc.lines.find((l) => l.key === 'public')?.group?.items.map((e) => e.address)).toEqual(['public.example.com', '203.0.113.9']);
+		expect(acc.lines.find((l) => l.key === 'already')?.label).toBe('is already on your dashboards');
+	});
+	it("counts that don't add up are said, never hidden", () => {
+		expect(fileAccounting(notes, 1, 0)!.addsUp).toBe(false);
+	});
+	it('no counts yet (the check is running or never ended): nothing to show', () => {
+		expect(fileAccounting({}, 0, 0)).toBeNull();
+		expect(fileAccounting(null, 0, 0)).toBeNull();
+	});
+	it('the lead says how many the file had', () => {
+		expect(fileFoundText(13)).toBe('Your file had 13 addresses. Each one is in one place below.');
+		expect(fileFoundText(1)).toBe('Your file had 1 address. Each one is in one place below.');
+	});
 });
 
-// Task 136: the numbers add up, and each says what it counts.
-describe('a file check says where its numbers come from (Task 136)', () => {
-	const sum = (o: object) => ({ scanId: 's', kept: 0, public: 0, lookupFailed: 0, noAddress: 0, notLookedUp: 0, answered: 0, errors: 0, outside: 0, noAnswer: 0, notChecked: 0, pathsFound: 0, ...o });
-	const up = (o: object) => ({ found: 0, newCount: 0, nmapOther: 0, notRead: 0, nmapSkipped: 0, nmapUnreadable: false, public: 0, notSaved: 0, ...o });
-	const words = (n: FileCheckNotes) => fileNoteLines(n).join(' ');
-
-	it('a fresh file: all of it from this file, and what was skipped adds up to the file', () => {
-		// 10 in the file: 6 checked, 3 internet (1 at upload, 2 at the check), 1 name that couldn't be looked up.
-		const n: FileCheckNotes = {
-			upload: up({ found: 10, newCount: 10, public: 1 }),
-			summary: sum({ kept: 6, fileKnown: true, keptFromFile: 6, public: 2, filePublic: 2, lookupFailed: 1, fileLookupFailed: 1, answered: 4, noAnswer: 2 })
-		};
-		expect(words(n)).toBe('Your file had 10 addresses (10 new to HOPS). HOPS checked 6 addresses on your home network, all from this file. 4 answered and 2 didn\'t answer.');
-		const k = skippedText(n);
-		expect(k.count).toBe(4);
-		expect(6 + k.count).toBe(10);
-		expect(k.text).toBe("4 of this file's addresses were skipped: 3 are internet sites, not on your home network; HOPS couldn't look up 1 name.");
+describe("a file check's rows", () => {
+	const row = (fp: Record<string, unknown>) => ({ rawFingerprint: fp });
+	it('a name behind a reverse proxy says the address it forwards to', () => {
+		expect(behindNote(row({ behind: ['192.0.2.10:8003'] }))).toBe('behind your proxy: 192.0.2.10:8003');
+		expect(behindNote(row({}))).toBe('');
 	});
-
-	it('a file plus remembered addresses: says how many of each were checked', () => {
-		const n: FileCheckNotes = {
-			upload: up({ found: 62, newCount: 62, public: 31 }),
-			summary: sum({ kept: 77, fileKnown: true, keptFromFile: 20, public: 6, filePublic: 6, lookupFailed: 5, fileLookupFailed: 5, answered: 64, noAnswer: 13 })
-		};
-		expect(words(n)).toContain('HOPS checked 77 addresses on your home network: 20 from this file and 57 HOPS remembered from earlier files. 64 answered and 13 didn\'t answer.');
-		const k = skippedText(n);
-		expect(20 + k.count).toBe(62);
+	it("a site's other paths are offered; a path-word find is marked", () => {
+		expect(rowPaths(row({ paths: ['https://grafana.lan/d/a', 3] }))).toEqual(['https://grafana.lan/d/a']);
+		expect(rowPaths(row({}))).toEqual([]);
+		expect(isPathWordRow(row({ pathWord: true }))).toBe(true);
+		expect(isPathWordRow(row({}))).toBe(false);
 	});
-
-	it('addresses already remembered are said, and a name shared by two addresses counts once, with the addresses said', () => {
-		const n: FileCheckNotes = {
-			upload: up({ found: 5, newCount: 3, alreadyRemembered: 2 }),
-			summary: sum({ kept: 3, fileKnown: true, keptFromFile: 3, lookupFailed: 1, fileLookupFailed: 1, fileSameName: 1, answered: 3 })
-		};
-		expect(words(n)).toContain('Your file had 5 addresses (3 new to HOPS, 2 already remembered).');
-		const k = skippedText(n);
-		expect(k.count).toBe(2);
-		expect(3 + k.count).toBe(5);
-		expect(k.text).toBe("2 of this file's addresses were skipped: HOPS couldn't look up 1 name (2 addresses use it).");
+	it('deleting a check says what goes with it, and nothing about remembered addresses', () => {
+		const q = deleteScanQuestion({ intensity: 'file', cidr: 'from-file' }, '20 Nov 2026');
+		expect(q.message).not.toMatch(/remember/i);
+		expect(q.message).toContain("where each address of your file went");
 	});
-
-	it("names that couldn't be looked up in earlier files are said apart from this file's", () => {
-		const n: FileCheckNotes = {
-			upload: up({ found: 3, newCount: 3 }),
-			summary: sum({ kept: 4, fileKnown: true, keptFromFile: 2, lookupFailed: 5, fileLookupFailed: 1, answered: 4 })
-		};
-		const k = skippedText(n);
-		expect(2 + k.count).toBe(3);
-		expect(k.text).toContain("HOPS couldn't look up its name");
-		expect(k.text).toContain("Earlier files have 4 more names HOPS couldn't look up");
-	});
-
-	it("addresses that weren't remembered (the limit) are in the skipped count", () => {
-		const n: FileCheckNotes = { upload: up({ found: 4, newCount: 2, notSaved: 1 }), summary: sum({ kept: 3, fileKnown: true, keptFromFile: 3, answered: 3 }) };
-		expect(skippedText(n).count + 3).toBe(4);
-	});
-
-	it('Check again: no file, so it says "remembered addresses"', () => {
-		const n: FileCheckNotes = { summary: sum({ kept: 5, public: 1, lookupFailed: 2, answered: 5 }) };
-		expect(words(n)).toBe('HOPS checked 5 remembered addresses on your home network. 5 answered.');
-		expect(skippedText(n).text).toBe("3 of the remembered addresses were skipped: 1 is an internet site, not on your home network; HOPS couldn't look up 2 names.");
-	});
-
-	it('nothing skipped says nothing', () => {
-		expect(skippedText({ upload: up({ found: 2, newCount: 2 }), summary: sum({ kept: 2, fileKnown: true, keptFromFile: 2, answered: 2 }) })).toEqual({ count: 0, text: '' });
-	});
-
-	it('an old summary (saved before the breakdown) shows no split and the plain totals', () => {
-		const n: FileCheckNotes = {
-			upload: up({ found: 10, newCount: 10, public: 1 }),
-			summary: sum({ kept: 6, public: 2, lookupFailed: 1, answered: 6 })
-		};
-		expect(words(n)).toBe('Your file had 10 addresses (10 new to HOPS). HOPS checked 6 addresses on your home network. 6 answered.');
-		expect(skippedText(n).text).toBe("4 addresses were skipped: 3 are internet sites, not on your home network; HOPS couldn't look up 1 name.");
+	it('an upload that started no check says what it found, then why', () => {
+		expect(uploadLines({ found: 2, nmapOther: 0, notRead: 0, nmapSkipped: 0, nmapUnreadable: false, scanId: null, scanBusy: true, messages: ['A network scan is running.'] }))
+			.toEqual(['Found 2 addresses in the file.', 'A network scan is running.']);
 	});
 });

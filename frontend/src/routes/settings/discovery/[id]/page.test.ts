@@ -9,6 +9,12 @@ vi.mock('$lib/stores/auth', () => ({
   waitForAuthChecked: vi.fn(async () => {}),
 }));
 vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) }));
+// The dashboards are read by the test itself (setLayout): Already on your dashboards (Task 142) reads them.
+vi.mock('$lib/stores/config', async () => ({
+  ...(await vi.importActual<object>('$lib/stores/config')),
+  // A read takes a moment, as a real one does (the page's first scan read runs meanwhile).
+  loadConfig: vi.fn(() => new Promise<void>((done) => setTimeout(done, 50))),
+}));
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   getDiscoveryCategories: vi.fn(),
@@ -17,16 +23,22 @@ vi.mock('$lib/utils/api', async () => ({
   updateScanResult: vi.fn(),
   promoteScan: vi.fn(),
   lookupAddress: vi.fn(),
-  checkFileSites: vi.fn(),
   cancelScan: vi.fn(),
   createScan: vi.fn(),
-  getFileSites: vi.fn(),
 }));
 
 import * as api from '$lib/utils/api';
 import { categoryList } from '../../../../test/discoveryCategoryFixture';
 import { toast } from '$lib/stores/toast';
 import Page from './+page.svelte';
+import { config, configError } from '$lib/stores/config';
+import type { LayoutDoc } from '$lib/types/layout';
+
+/** The dashboards the page reads (whole, as loadConfig leaves them). */
+function setLayout(dashboards: unknown[] = []) {
+  config.set({ layoutVersion: 2, dashboards } as unknown as LayoutDoc);
+  configError.set(null);
+}
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 
@@ -39,6 +51,7 @@ function result(id: string, suggestedUrl: string) {
 
 beforeEach(() => {
   Object.values(m).forEach((f) => f.mockReset?.());
+  setLayout();
   m.getScanDiff.mockResolvedValue({ baselineId: '', new: [], changed: [], gone: [] });
   m.getDiscoveryCategories.mockResolvedValue(categoryList());
   m.getScan.mockResolvedValue({
@@ -276,7 +289,6 @@ describe('editing a discovery row with the tile dialog', () => {
     const add = await screen.findByRole('dialog', { name: 'Add 2 tiles to a dashboard' });
     await fireEvent.click(within(add).getByLabelText('A new dashboard'));
     await fireEvent.input(within(add).getByLabelText('New dashboard name'), { target: { value: 'Found' } });
-    await fireEvent.input(within(add).getByLabelText('New tab name'), { target: { value: 'Main' } });
     await fireEvent.click(within(add).getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(m.promoteScan).toHaveBeenCalled());
     const sent = Object.fromEntries(m.updateScanResult.mock.calls.map(([, id, b]) => [id, b.overrides]));
@@ -359,7 +371,6 @@ describe('Add and rows the scan replaced', () => {
     const add = await screen.findByRole('dialog', { name: /to a dashboard$/ });
     await fireEvent.click(within(add).getByLabelText('A new dashboard'));
     await fireEvent.input(within(add).getByLabelText('New dashboard name'), { target: { value: 'Found' } });
-    await fireEvent.input(within(add).getByLabelText('New tab name'), { target: { value: 'Main' } });
     await fireEvent.click(within(add).getByRole('button', { name: 'Add' }));
   }
 
@@ -513,38 +524,120 @@ describe('the search never hides ticked rows quietly', () => {
   });
 });
 
-describe('a check of the addresses from your file', () => {
-  function fileRow(id: string, address: string, url: string) {
-    return { ...result(id, url), host: 'wiki.lan', hostname: 'wiki.lan', detectorId: 'file/site', rawFingerprint: { source: 'file', address, state: 'answered', httpStatus: 200 } };
+describe('a check of the addresses in your file', () => {
+  function fileRow(id: string, address: string, url: string, fp: Record<string, unknown> = {}) {
+    return { ...result(id, url), host: 'wiki.lan', hostname: 'wiki.lan', detectorId: 'file/site', rawFingerprint: { source: 'file', address, state: 'answered', httpStatus: 200, ...fp } };
   }
   beforeEach(() => {
     m.getScan.mockResolvedValue({
       scan: { id: 's1', createdAt: '2026-11-20T10:00:00Z', cidr: 'from-file', intensity: 'file', label: 'From your file', state: 'complete', progressTotal: 2, progressDone: 2 },
-      results: [fileRow('f1', 'http://wiki.lan/grafana', 'http://wiki.lan/grafana/'), fileRow('f2', 'wiki.lan/pgadmin4', 'http://wiki.lan/pgadmin4/')],
+      results: [
+        fileRow('f1', 'http://wiki.lan/grafana', 'http://wiki.lan/grafana/', { paths: ['http://wiki.lan/grafana/d/long'] }),
+        fileRow('f2', 'sonarr.example.com', 'https://sonarr.example.com/', { behind: ['192.0.2.10:8003'] }),
+      ],
       recentHosts: [], phase: '', warnings: [],
     });
   });
 
-  it('says "From your file", offers Check again (never Re-scan), and shows each row\'s full address', async () => {
+  it('says "From your file", offers Check a file (never Check again or Re-scan), and shows each row\'s full address', async () => {
     const { container } = render(Page);
     await waitFor(() => expect(container.querySelectorAll('tbody.result').length).toBe(2));
     expect(container.querySelector('.sub')?.textContent).toMatch(/^\s*From your file · /);
     expect(container.querySelector('.sub')?.textContent).not.toContain('from-file');
     expect(screen.queryByRole('button', { name: 'Re-scan' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Edit & re-scan/ })).toBeNull();
+    await fireEvent.click(screen.getByTestId('check-a-file'));
+    const { goto } = await import('$app/navigation');
+    expect(goto).toHaveBeenCalledWith('/settings/discovery/file');
     const hosts = Array.from(container.querySelectorAll('.file-address')).map((e) => e.textContent?.trim());
-    expect(hosts).toEqual(['http://wiki.lan/grafana', 'wiki.lan/pgadmin4']);
+    expect(hosts).toEqual(['http://wiki.lan/grafana', 'sonarr.example.com']);
+    // A file check is never compared with another file's check.
+    expect(m.getScanDiff).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('diff-bar')).toBeNull();
   });
 
-  it('Check again starts a new check of the remembered addresses and opens it', async () => {
-    m.checkFileSites.mockResolvedValue({ scanId: 's2' });
+  it('a name behind your proxy says the address it forwards to', async () => {
     render(Page);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy());
-    await fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
-    await waitFor(() => expect(m.checkFileSites).toHaveBeenCalled());
-    expect(m.createScan).not.toHaveBeenCalled();
-    const { goto } = await import('$app/navigation');
-    await waitFor(() => expect(goto).toHaveBeenCalledWith('/settings/discovery/s2'));
+    const notes = await screen.findAllByTestId('behind-note');
+    expect(notes.map((n) => n.textContent?.trim())).toEqual(['behind your proxy: 192.0.2.10:8003']);
+  });
+
+  it("a site's other paths are offered in its address box, and choosing one saves it as the row's link", async () => {
+    m.updateScanResult.mockResolvedValue({});
+    const { container } = render(Page);
+    const pick = await screen.findByLabelText('Path for svc-f1') as HTMLSelectElement;
+    expect([...pick.options].map((o) => o.value)).toEqual(['http://wiki.lan/grafana/', 'http://wiki.lan/grafana/d/long']);
+    await fireEvent.change(pick, { target: { value: 'http://wiki.lan/grafana/d/long' } });
+    await waitFor(() => expect(m.updateScanResult).toHaveBeenCalledWith('s1', 'f1', expect.objectContaining({ overrides: expect.objectContaining({ url: 'http://wiki.lan/grafana/d/long' }) })));
+    const box = container.querySelector('tbody[data-result-id="f1"] .input-with-icon input') as HTMLInputElement;
+    expect(box.value).toBe('http://wiki.lan/grafana/d/long');
+    // Only rows with other paths offer them.
+    expect(screen.getAllByTestId('path-choice')).toHaveLength(1);
+  });
+});
+
+// Task 142: a found link that is already a tile on any dashboard is listed apart, for both kinds of job.
+describe('already on your dashboards', () => {
+  const tile = (id: string, name: string, url: string) => ({ id, kind: 'tile', type: 'link', name, url, icon: '', openMode: 'newtab', size: 'medium', order: 0 });
+  const dash = (id: string, name: string, tiles: unknown[]) => ({ id, name, path: `/${id}`, order: 0, tabs: [{ id: `${id}-t`, name: 'Main', order: 0, root: { children: tiles } }] });
+  function rows() {
+    return [
+      { ...result('a1', 'https://JELLYFIN.example.com:443'), suggestedName: 'Jellyfin', confidence: 'high' },
+      { ...result('a2', 'http://10.0.0.7:8080/'), suggestedName: 'New app', confidence: 'high' },
+      { ...result('a3', 'http://10.0.0.8:8096/'), suggestedName: 'By name', confidence: 'high',
+        domainCheck: { outcome: 'same', name: 'films.example.com', url: 'https://films.example.com/', addressUrl: 'http://10.0.0.8:8096/' } },
+    ];
+  }
+  beforeEach(() => {
+    setLayout([
+      dash('d1', 'Media', [tile('t1', 'Jellyfin', 'https://jellyfin.example.com/?x=1'), tile('t2', 'Films', 'https://films.example.com')]),
+      dash('d2', 'Home', [tile('t3', 'Jellyfin again', 'https://jellyfin.example.com/')]),
+    ]);
+    m.getScan.mockResolvedValue({ scan: { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 },
+      results: rows(), recentHosts: [], phase: '', warnings: [] });
+    m.getScanDiff.mockResolvedValue({ scanId: 's1', comparable: false, ignored: [], states: {}, previous: {}, counts: { new: 0, changed: 0, unchanged: 0, gone: 0 }, gone: [] });
+  });
+
+  it('folded apart, naming where each one is; unticked even when likely; a link by name counts too', async () => {
+    const { container } = render(Page);
+    const fold = await screen.findByTestId('already-on-dashboards') as HTMLDetailsElement;
+    expect(fold.open).toBe(false);
+    expect(fold.querySelector('summary')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Already on your dashboards (2)');
+    const where = [...fold.querySelectorAll('[data-testid="already-where"]')].map((e) => e.textContent?.trim());
+    expect(where).toEqual(['Already: Jellyfin on Media and 1 more', 'Already: Films on Media']);
+    const main = container.querySelector('table[aria-label="Results"]')!;
+    expect([...main.querySelectorAll('tbody.result')].map((b) => b.getAttribute('data-result-id'))).toEqual(['a2']);
+    // High confidence ticks a new row by default, never one already on a dashboard.
+    const box = (id: string) => container.querySelector<HTMLInputElement>(`tbody[data-result-id="${id}"] input[type="checkbox"]`)!;
+    expect(box('a2').checked).toBe(true);
+    expect(box('a1').checked).toBe(false);
+    expect(box('a3').checked).toBe(false);
+  });
+
+  it('Select all and Tick all likely matches leave them out; one can still be ticked by hand', async () => {
+    const { container } = render(Page);
+    await screen.findByTestId('already-on-dashboards');
+    const box = (id: string) => container.querySelector<HTMLInputElement>(`tbody[data-result-id="${id}"] input[type="checkbox"]`)!;
+    await fireEvent.click(box('a2')); // untick, so Select all ticks
+    const all = screen.getByRole('checkbox', { name: /Select all|Tick all/ });
+    await fireEvent.click(all);
+    expect(box('a2').checked).toBe(true);
+    expect(box('a1').checked).toBe(false);
+    await fireEvent.click(screen.getByRole('button', { name: 'Tick all likely matches' }));
+    expect(box('a1').checked).toBe(false);
+    expect(box('a3').checked).toBe(false);
+    await fireEvent.click(box('a1'));
+    expect(box('a1').checked).toBe(true);
+    expect(screen.getByRole('button', { name: 'Add 2 to dashboard' })).toBeTruthy();
+  });
+
+  it("the dashboards can't be read: said, and every row stays in the list", async () => {
+    configError.set('HOPS is busy');
+    const { container } = render(Page);
+    await waitFor(() => expect(container.querySelectorAll('tbody.result').length).toBe(3));
+    expect(screen.queryByTestId('already-on-dashboards')).toBeNull();
+    expect(document.body.textContent).toContain("Couldn't load your dashboards: HOPS is busy. So HOPS can't say which of these are already on your dashboards");
   });
 });
 
@@ -565,94 +658,95 @@ describe('discovery gone table', () => {
   });
 });
 
-describe('a file check with nothing to add', () => {
+describe('a file check: where every address went (Task 142)', () => {
   const fileScan = (state: string) => ({ id: 's1', createdAt: '2026-11-20T10:00:00Z', cidr: 'from-file', intensity: 'file', label: 'From your file', state, progressTotal: 1, progressDone: 1 });
-  const summary = (kept: number) => ({ scanId: 's1', kept, public: 3, lookupFailed: 0, noAddress: 0, notLookedUp: 0, answered: 0, errors: 0, outside: 0, noAnswer: kept, notChecked: 0, pathsFound: 0 });
-  // Task 126: the check's own counts come with the scan (fileNotes), never from Sites from a file.
-  const notes = (kept: number) => ({ summary: summary(kept) });
+  const summary = (over: Record<string, unknown> = {}) => ({ scanId: 's1', found: 0, rows: 0, otherPaths: 0, behindProxy: 0, public: 0, lookupFailed: 0, noAnswer: 0, notPage: 0, notChecked: 0, notRead: 0, pathsFound: 0, ...over });
+  const fileRow = (id: string, url: string, fp: Record<string, unknown> = {}) => ({ ...result(id, url), detectorId: 'file/site', confidence: 'medium', rawFingerprint: { source: 'file', address: url, ...fp } });
 
-  it('none on your home network: says nothing was checked (never "none answered"), and the note says why', async () => {
-    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [], fileNotes: notes(0) });
-    render(Page);
-    await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/^\s*None of the addresses from your file is on your home network, so nothing was checked\. The note above says why\./));
-    expect(screen.getByTestId('file-empty').textContent).not.toMatch(/answered/);
-    expect(screen.getByTestId('skipped-note').textContent).toMatch(/3 of the remembered addresses were skipped: they're internet sites, not on your home network\./);
-  });
-
-  it('checked but none answered: says how many were checked', async () => {
-    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [], fileNotes: notes(2) });
-    render(Page);
-    await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/HOPS checked 2 addresses from your file, and none of them answered\./));
-  });
-
-  it('the counts can\'t be read: said, and neutral words that claim neither', async () => {
-    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [], fileNotesError: "Couldn't load how many addresses this check found and skipped: busy." });
-    render(Page);
-    await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/none of the addresses from your file answered, or none was on your home network/));
-    expect(document.body.textContent).toContain("Couldn't load how many addresses this check found and skipped");
-    expect(screen.queryByTestId('skipped-note')).toBeNull();
-  });
-
-  // Task 126: what Sites from a file's "Last check" said is said here, where a scan says it.
-  it('says what the file held, what was checked, what was skipped (linking to Diagnostics) and what went wrong', async () => {
+  it('the groups add up to what the file held, each listing its addresses with why; public sites by name only', async () => {
+    setLayout([{ id: 'd1', name: 'Media', path: '/m', order: 0, tabs: [{ id: 't', name: 'Main', order: 0, root: { children: [
+      { id: 'x', kind: 'tile', type: 'link', name: 'Jellyfin', url: 'http://jellyfin.lan/', icon: '', openMode: 'newtab', size: 'medium', order: 0 }] } }] }]);
     m.getScan.mockResolvedValue({
-      scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: ['wiki.lan didn\'t answer (no answer).'],
+      scan: fileScan('complete'), recentHosts: [], phase: '', warnings: [],
+      results: [fileRow('r1', 'http://wiki.lan/'), fileRow('r2', 'http://jellyfin.lan/'), fileRow('r3', 'http://proxy.lan/grafana/', { pathWord: true })],
       fileNotes: {
-        upload: { found: 20, newCount: 7, nmapOther: 2, notRead: 1, nmapSkipped: 1, nmapUnreadable: true, public: 2, notSaved: 3, alreadyRemembered: 2 },
-        summary: { scanId: 's1', kept: 9, fileKnown: true, keptFromFile: 4, public: 6, filePublic: 2, lookupFailed: 1, fileLookupFailed: 1, noAddress: 2, fileNoAddress: 2, notLookedUp: 0, answered: 5, errors: 1, outside: 1, noAnswer: 1, notChecked: 1, pathsFound: 2, pathsNotKept: 1, stopped: 'the time limit was reached' },
+        upload: { found: 9, notRead: 1, nmapOther: 2, nmapSkipped: 0, nmapUnreadable: false },
+        summary: summary({ found: 9, rows: 2, otherPaths: 1, public: 2, lookupFailed: 1, noAnswer: 1, notPage: 1, notRead: 1, pathsFound: 1 }),
+        groups: {
+          'other-path': { total: 1, items: [{ address: 'http://wiki.lan/old', reason: 'http://wiki.lan/' }] },
+          public: { total: 1, items: [{ address: 'google.com' }] },
+          lookup: { total: 1, items: [{ address: 'flaky.example.com', reason: "HOPS couldn't look up its name" }] },
+          'no-answer': { total: 1, items: [{ address: 'http://192.0.2.4:81', reason: 'nothing answered' }] },
+          'not-page': { total: 1, items: [{ address: 'http://proxy.lan', reason: "Its page wasn't found (404)" }] },
+          'not-read': { total: 1, items: [{ address: 'late.example.org', reason: 'HOPS reads at most 10,000 addresses from one file' }] },
+        },
       },
     });
     render(Page);
-    const note = await screen.findByTestId('file-note');
-    const t = (note.textContent ?? '').replace(/\s+/g, ' ');
-    expect(t).toContain('Your file had 20 addresses (7 new to HOPS, 2 already remembered).');
-    expect(t).toContain("2 other services in it aren't web pages, so they weren't checked.");
-    expect(t).toContain("1 machine in the nmap file has no address HOPS can use, so it wasn't checked.");
-    expect(t).toContain("HOPS checked 9 addresses on your home network: 4 from this file and 5 HOPS remembered from earlier files. 5 answered, 1 answered with an error, 1 didn't answer, 1 sends visitors outside your home network (not followed) and 1 not checked (the check stopped).");
-    expect(t).toContain('2 more sites were found by trying the paths in the file (like /grafana), and are now remembered too.');
-    const skipped = screen.getByTestId('skipped-note');
-    expect((skipped.textContent ?? '').replace(/\s+/g, ' ')).toContain("10 of this file's addresses were skipped: 4 are internet sites, not on your home network; HOPS couldn't look up 1 name; 2 names lead to no address; 3 weren't remembered (HOPS remembers at most 10,000). See Discovery › Diagnostics.");
-    expect(skipped.querySelector('a')?.getAttribute('href')).toBe('/settings/discovery/diagnostics?scan=s1#skipped');
+    const box = await screen.findByTestId('file-groups');
+    expect(screen.getByTestId('file-found').textContent).toBe('Your file had 9 addresses. Each one is in one place below.');
+    const lines = [...box.querySelectorAll('ul.lines > li')].map((li) => (li.querySelector('summary')?.textContent ?? li.textContent ?? '').replace(/\s+/g, ' ').trim());
+    expect(lines).toEqual([
+      '1 is a new site in the list below', '1 is already on your dashboards', 'Other paths of a site in the list (1)',
+      'Public sites, not checked (2)', "Name couldn't be looked up (1)", "Didn't answer (1)",
+      'Answered, but not with a page you can open (1)', 'Not read (1)',
+    ]);
+    expect(screen.queryByTestId('file-not-adding-up')).toBeNull();
+    const pub = screen.getByTestId('file-line-public');
+    expect(within(pub).getByRole('columnheader').textContent).toBe('Name');
+    expect(within(pub).getAllByRole('row').map((r) => r.textContent?.trim())).toEqual(['Name', 'google.com']);
+    const lookup = screen.getByTestId('file-line-lookup');
+    expect(within(lookup).getAllByRole('row')[1].textContent).toContain("flaky.example.comHOPS couldn't look up its name");
+    expect(box.textContent).toContain('HOPS also found 1 site by trying the paths your file names (like /grafana).');
+    expect(box.textContent).toContain("2 other services in it aren't web pages, so they weren't checked.");
+    // The row on a dashboard is in the folded group, not the list.
+    expect((await screen.findByTestId('already-on-dashboards')).textContent).toContain('Already: Jellyfin on Media');
+  });
+
+  it("counts that don't add up are said", async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [],
+      fileNotes: { summary: summary({ found: 3, noAnswer: 1 }), groups: {} } });
+    render(Page);
+    expect((await screen.findByTestId('file-not-adding-up')).textContent).toContain("These don't add up to the 3 in your file");
+  });
+
+  it('nothing to add: says the groups above say where each address went', async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [],
+      fileNotes: { summary: summary({ found: 2, public: 2 }), groups: { public: { total: 1, items: [{ address: 'google.com' }] } } } });
+    render(Page);
+    await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/No address from your file became a site to add\. The groups above say where each one went, and why\./));
+  });
+
+  it("the counts can't be read: said, and neutral words that claim no reason", async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [], fileNotesError: "Couldn't load how many addresses this check found and skipped: busy." });
+    render(Page);
+    await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/HOPS can't say why/));
+    expect(document.body.textContent).toContain("Couldn't load how many addresses this check found and skipped");
+    expect(screen.queryByTestId('file-groups')).toBeNull();
+  });
+
+  it('what went wrong is in the warnings', async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [],
+      fileNotes: { upload: { found: 1, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: true }, summary: summary({ found: 1, notChecked: 1, stopped: 'the time limit was reached' }), groups: {} } });
+    render(Page);
+    await waitFor(() => expect(document.querySelector('.warnings')).toBeTruthy());
     const warnings = document.querySelector('.warnings')?.textContent ?? '';
-    expect(warnings).toContain("wiki.lan didn't answer");
-    expect(warnings).toContain("1 more address in the file wasn't read: HOPS reads at most 10,000 from one file.");
     expect(warnings).toContain("This nmap file couldn't be read as nmap results");
-    expect(warnings).toContain("3 new addresses weren't remembered: HOPS remembers at most 10,000.");
-    expect(warnings).toContain("1 site found on a path wasn't remembered");
     expect(warnings).toContain('The check stopped before it finished: the time limit was reached.');
   });
 
-  it('one address skipped because its name could not be looked up: the owner\'s words', async () => {
-    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [],
-      fileNotes: { summary: { ...summary(1), public: 0, lookupFailed: 1 } } });
-    render(Page);
-    const skipped = await screen.findByTestId('skipped-note');
-    expect((skipped.textContent ?? '').replace(/\s+/g, ' ').trim()).toBe("1 of the remembered addresses was skipped: HOPS couldn't look up its name. See Discovery › Diagnostics.");
-  });
-
-  it('a check that is still running says what the file held, and nothing it has not counted yet', async () => {
+  it('a check that is still running shows no counts yet', async () => {
     m.getScan.mockResolvedValue({ scan: { ...fileScan('running'), progressDone: 1, progressTotal: 4 }, results: [], recentHosts: [], phase: '', progressOf: 'addresses', warnings: [],
-      fileNotes: { upload: { found: 4, newCount: 4, nmapOther: 0, notRead: 0, nmapSkipped: 0, nmapUnreadable: false, public: 0, notSaved: 0 } } });
+      fileNotes: { upload: { found: 4, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false } } });
     render(Page);
-    const note = await screen.findByTestId('file-note');
-    expect((note.textContent ?? '').trim()).toBe('Your file had 4 addresses (4 new to HOPS).');
-    expect(screen.queryByTestId('skipped-note')).toBeNull();
-    expect(screen.getByTestId('scan-progress')).toBeTruthy();
+    await screen.findByTestId('scan-progress');
+    expect(screen.queryByTestId('file-groups')).toBeNull();
   });
 
-  it("a check whose comparison fails says so without the word scan (Task 106 fix round 1, I1)", async () => {
-    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [] });
-    m.getScanDiff.mockRejectedValue(new Error("HOPS couldn't read one of the two results. Reload the page; if it keeps happening, see Settings › Logs."));
-    render(Page);
-    const err = await screen.findByTestId('diff-error');
-    expect(err.textContent).toMatch(/^\s*Couldn't compare with the previous check: HOPS couldn't read one of the two results\. Reload the page; if it keeps happening, see Settings › Logs\. The list below is everything this check found/);
-    expect(document.querySelector('.page')?.textContent).not.toMatch(/\bscan\b/i);
-  });
-
-  it('cancelled: says Check again (never "Start a new scan")', async () => {
+  it('cancelled: says to give HOPS the file again (never "Start a new scan")', async () => {
     m.getScan.mockResolvedValue({ scan: fileScan('cancelled'), results: [], recentHosts: [], phase: '', warnings: [] });
     render(Page);
-    await waitFor(() => expect(document.body.textContent).toContain('Check cancelled before any site answered. Click Check again'));
+    await waitFor(() => expect(document.body.textContent).toContain('Check cancelled before any site answered. To check again, give HOPS the file again'));
     expect(document.body.textContent).not.toContain('Start a new scan');
   });
 

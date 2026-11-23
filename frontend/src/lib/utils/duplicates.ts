@@ -1,4 +1,4 @@
-import type { LayoutDoc, LayoutDashboard, LayoutNode, Container } from '$lib/types/layout';
+import type { LayoutDoc, LayoutDashboard, LayoutNode, Container, TileNode } from '$lib/types/layout';
 
 /**
  * Duplicate finder: tiles that point at the same address. The address is compared after
@@ -55,9 +55,18 @@ export interface DupReport {
   totalTiles: number;
 }
 
-export function findDuplicates(doc: LayoutDoc | null | undefined): DupReport {
-  const by = new Map<string, DupTile[]>();
-  let totalTiles = 0;
+/** One tile of the layout, with where it lives (every dashboard, tab and folder depth). */
+export interface TileAt {
+  tile: TileNode;
+  dashboard: LayoutDashboard;
+  tabId: string;
+  tabName: string;
+  /** Enclosing folders, outermost first. */
+  folders: Array<{ id: string; name: string }>;
+}
+
+/** Calls fn for every tile of every dashboard, tab and folder (the duplicate finder's walk, shared). */
+export function eachTile(doc: LayoutDoc | null | undefined, fn: (t: TileAt) => void): void {
   for (const d of doc?.dashboards ?? []) {
     for (const t of d.tabs ?? []) {
       const walk = (c: Container | undefined, chain: Array<{ id: string; name: string }>) => {
@@ -67,33 +76,41 @@ export function findDuplicates(doc: LayoutDoc | null | undefined): DupReport {
           if (n.kind === 'folder') {
             walk(n.content, [...chain, { id: n.id, name: typeof n.name === 'string' ? n.name : '' }]);
           } else if (n.kind === 'tile') {
-            totalTiles++;
-            const key = normalizeAddress(n.url);
-            if (key === null) continue;
-            const tile: DupTile = {
-              id: n.id,
-              name: typeof n.name === 'string' ? n.name : '',
-              icon: typeof n.icon === 'string' ? n.icon : '',
-              ...(typeof n.iconUrl === 'string' && n.iconUrl ? { iconUrl: n.iconUrl } : {}),
-              openMode: typeof n.openMode === 'string' ? n.openMode : '',
-              url: n.url,
-              awayUrl: typeof n.awayUrl === 'string' ? n.awayUrl : '',
-              dashboardId: d.id,
-              dashboardPath: d.path,
-              dashboardName: d.name,
-              tabId: t.id,
-              folderIds: chain.map((f) => f.id),
-              path: [d.name, t.name, ...chain.map((f) => f.name)]
-            };
-            const list = by.get(key);
-            if (list) list.push(tile);
-            else by.set(key, [tile]);
+            fn({ tile: n, dashboard: d, tabId: t.id, tabName: t.name, folders: chain });
           }
         }
       };
       walk(t.root, []);
     }
   }
+}
+
+export function findDuplicates(doc: LayoutDoc | null | undefined): DupReport {
+  const by = new Map<string, DupTile[]>();
+  let totalTiles = 0;
+  eachTile(doc, ({ tile: n, dashboard: d, tabId, tabName, folders: chain }) => {
+    totalTiles++;
+    const key = normalizeAddress(n.url);
+    if (key === null) return;
+    const tile: DupTile = {
+      id: n.id,
+      name: typeof n.name === 'string' ? n.name : '',
+      icon: typeof n.icon === 'string' ? n.icon : '',
+      ...(typeof n.iconUrl === 'string' && n.iconUrl ? { iconUrl: n.iconUrl } : {}),
+      openMode: typeof n.openMode === 'string' ? n.openMode : '',
+      url: n.url,
+      awayUrl: typeof n.awayUrl === 'string' ? n.awayUrl : '',
+      dashboardId: d.id,
+      dashboardPath: d.path,
+      dashboardName: d.name,
+      tabId,
+      folderIds: chain.map((f) => f.id),
+      path: [d.name, tabName, ...chain.map((f) => f.name)]
+    };
+    const list = by.get(key);
+    if (list) list.push(tile);
+    else by.set(key, [tile]);
+  });
   const groups: DupGroup[] = [];
   for (const [address, tiles] of by) if (tiles.length > 1) groups.push({ address, tiles });
   return { groups, totalTiles };

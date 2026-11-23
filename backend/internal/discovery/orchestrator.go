@@ -80,12 +80,10 @@ type Orchestrator struct {
 	warningsMu sync.RWMutex
 	warnings   map[string][]string
 
-	// filePaths: the path-like words of the file a file check was started
-	// from (SubmitFileCheck), by scan id. In memory only: the file's words
-	// are never stored; a check started later (Check again) has none.
-	filePathsMu sync.Mutex
-	filePaths   map[string][]string
-	fileAddrs   map[string]map[FileAddress]bool // the file's addresses, same life as filePaths
+	// filePlans: what a file check looks at (SubmitFileCheck), by scan id.
+	// In memory only: a file's addresses are never kept between checks.
+	filePlansMu sync.Mutex
+	filePlans   map[string]*FilePlan
 
 	// domainCheckers: each running network scan's checks of Your domain
 	// (domainlinks.go), by scan id; none when no domain is set.
@@ -294,31 +292,8 @@ func (o *Orchestrator) Start() {
 	} else if n > 0 {
 		slog.Warn("discovery: scans interrupted by a restart marked failed", "component", "discovery", "scans", n)
 	}
-	// Privacy: older versions could leave public addresses from a file in
-	// file_sites (stored at upload, deleted only when a check ran). Delete
-	// them, with their bytes overwritten.
-	if gone, err := o.store.DeletePublicFileSites(); err != nil {
-		text := publicLeftoversText
-		if JournalNotTidied(err) {
-			// They were deleted: only an older copy may stay on disk for now.
-			text = publicNotTidiedStartText
-		}
-		slog.Error("discovery: couldn't delete public addresses left from a file", "component", "discovery", "deleted", gone, "error", err)
-		o.mu.Lock()
-		o.startProblem = strings.TrimSpace(o.startProblem + " " + text)
-		o.mu.Unlock()
-	} else if gone > 0 {
-		slog.Info("discovery: deleted public addresses an older version left from a file", "component", "discovery", "deleted", gone)
-	}
 	slog.Info("discovery orchestrator started", "component", "discovery")
 }
-
-// publicLeftoversText: Start couldn't delete public addresses left from a file.
-const publicLeftoversText = "HOPS couldn't delete addresses that aren't on your home network, left from a file by an older version. To delete them, open Settings › Discovery › Sites from a file and click Forget these. Details are in Settings › Logs."
-
-// publicNotTidiedStartText: the start-up clean-up's deletes (if any) were
-// saved, but the older copy SQLite keeps beside the database wasn't cleared.
-const publicNotTidiedStartText = "HOPS couldn't clear an older copy of deleted addresses from its data folder, so it may stay there for now. Restart HOPS to try again. Details are in Settings › Logs."
 
 // StartProblem is why Start couldn't clean up after a restart, or "".
 func (o *Orchestrator) StartProblem() string {
