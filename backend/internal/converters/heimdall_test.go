@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -257,18 +258,12 @@ func TestHeimdallHostileComputedColumnBounded(t *testing.T) {
 	if len(data) > 64*1024 {
 		t.Fatalf("the hostile file is %d bytes", len(data))
 	}
-	before := peakRSS()
-	start := time.Now()
-	_, _, err := ConvertFromHeimdallSQLite(data)
-	if !errors.Is(err, ErrUnsafeDatabase) || !strings.Contains(err.Error(), "computes") {
-		t.Fatalf("want refused as unsafe, got %v", err)
-	}
-	if d := time.Since(start); d > 2*time.Second {
-		t.Errorf("took %v", d)
-	}
-	if after := peakRSS(); before > 0 && after-before > 100<<20 {
-		t.Errorf("peak memory grew by %d MB", (after-before)>>20)
-	}
+	growthCheck(t, 100<<20, func() {
+		_, _, err := ConvertFromHeimdallSQLite(data)
+		if !errors.Is(err, ErrUnsafeDatabase) || !strings.Contains(err.Error(), "computes") {
+			t.Fatalf("want refused as unsafe, got %v", err)
+		}
+	})
 }
 
 // An app on Heimdall's home dashboard AND in a tag shows in both, as Heimdall shows it (review I6).
@@ -338,19 +333,32 @@ func TestHeimdallTagFolderOrder(t *testing.T) {
 	}
 }
 
-// growthCheck runs f and fails when this process's peak memory grew by more than 100 MB or it took
-// over 3 s (the fan-out files below reached 2.6 GB and more than 5 GB before the caps).
-func growthCheck(t *testing.T, f func()) {
+// growthCheck runs f and fails when this process's peak memory grows by more than limit while f
+// runs, or f takes over 3 s. The peak (VmHWM) is reset first (/proc/self/clear_refs), so what earlier
+// tests used can't hide a regression; when the peak can't be reset or read, the test FAILS: a check
+// that can't measure never passes (review N3).
+func growthCheck(t *testing.T, limit int64, f func()) {
 	t.Helper()
 	runtime.GC()
+	debug.FreeOSMemory()
+	if err := os.WriteFile("/proc/self/clear_refs", []byte("5"), 0); err != nil {
+		t.Fatalf("can't reset the peak memory to measure it: %v", err)
+	}
 	before := peakRSS()
+	if before <= 0 {
+		t.Fatal("can't read the peak memory to measure it")
+	}
 	start := time.Now()
 	f()
 	if d := time.Since(start); d > 3*time.Second {
 		t.Errorf("took %v", d)
 	}
-	if after := peakRSS(); before > 0 && after-before > 100<<20 {
-		t.Errorf("peak memory grew by %d MB", (after-before)>>20)
+	after := peakRSS()
+	if after <= 0 {
+		t.Fatal("can't read the peak memory after the run")
+	}
+	if after-before > limit {
+		t.Errorf("peak memory grew by %d MB (limit %d MB)", (after-before)>>20, limit>>20)
 	}
 }
 
@@ -368,7 +376,7 @@ func TestHeimdallTagFanOutRefused(t *testing.T) {
 		b.WriteString("WITH RECURSIVE n(i) AS (SELECT 10 UNION ALL SELECT i+1 FROM n WHERE i < 20009) INSERT INTO items (id, title, url, pinned, type) SELECT i, 'tag' || i, 'tag' || i, 1, 1 FROM n;\n")
 		b.WriteString("WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i < 79999) INSERT INTO item_tag SELECT 1 + i % 4, 10 + i % 20000 FROM n;\n")
 		data := emptyDatabase(t, b.String())
-		growthCheck(t, func() {
+		growthCheck(t, 100<<20, func() {
 			_, _, err := ConvertFromHeimdallSQLite(data)
 			if !errors.Is(err, ErrImportTooLarge) || !strings.Contains(err.Error(), "tags") {
 				t.Errorf("want refused as too large, got %v", err)
@@ -386,7 +394,7 @@ func TestHeimdallTagFanOutRefused(t *testing.T) {
 				"appdescription": long("d", 4000), "pinned": 1, "tags": tags, "appid": "null"})
 		}
 		data, _ := json.Marshal(apps)
-		growthCheck(t, func() {
+		growthCheck(t, 100<<20, func() {
 			_, _, err := ConvertFromHeimdall(data)
 			if !errors.Is(err, ErrImportTooLarge) {
 				t.Errorf("want refused as too large, got %v", err)
@@ -434,4 +442,123 @@ func TestPlacementCapHomerDashy(t *testing.T) {
 	if _, _, err := ConvertFromDashy([]byte(d.String())); !errors.Is(err, ErrImportTooLarge) {
 		t.Errorf("Dashy: %v", err)
 	}
+}
+
+// Review C2: one app with a 20 MB description in 100 tags (export). Each text is cut to HOPS's limit
+// as it is read, so the copies are small; it imports, with the cut said, in bounded memory.
+func TestHeimdallHugeDescriptionInManyTags(t *testing.T) {
+	tags := make([]string, 100)
+	for i := range tags {
+		tags[i] = fmt.Sprintf("tag%d", i)
+	}
+	data, _ := json.Marshal([]map[string]any{{"title": "Big", "url": "https://a.example", "pinned": 1, "appid": "null",
+		"appdescription": strings.Repeat("d", 20<<20), "tags": tags}})
+	growthCheck(t, 120<<20, func() {
+		out, notes, err := ConvertFromHeimdall(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(out) > 2<<20 {
+			t.Errorf("made %d bytes", len(out))
+		}
+		notesContain(t, notes, "Cut to HOPS's limits", "Big (description)")
+	})
+}
+
+// Review C3: a YAML alias repeating a 5 MB string on 200 tiles is refused from its expanded size,
+// before anything is copied (Homer and Dashy).
+func TestYAMLAliasBombRefused(t *testing.T) {
+	big := strings.Repeat("x", 5<<20)
+	var h strings.Builder
+	h.WriteString("title: t\nservices:\n  - name: G\n    items:\n")
+	fmt.Fprintf(&h, "      - name: A0\n        url: https://a.example\n        subtitle: &s \"%s\"\n", big)
+	for i := 1; i < 200; i++ {
+		fmt.Fprintf(&h, "      - name: A%d\n        url: https://a.example\n        subtitle: *s\n", i)
+	}
+	var d strings.Builder
+	d.WriteString("sections:\n  - name: G\n    items:\n")
+	fmt.Fprintf(&d, "      - title: A0\n        url: https://a.example\n        description: &s \"%s\"\n", big)
+	for i := 1; i < 200; i++ {
+		fmt.Fprintf(&d, "      - title: A%d\n        url: https://a.example\n        description: *s\n", i)
+	}
+	for name, c := range map[string]struct {
+		in   string
+		conv func([]byte) ([]byte, []string, error)
+	}{"homer": {h.String(), ConvertFromHomer}, "dashy": {d.String(), ConvertFromDashy}} {
+		growthCheck(t, 100<<20, func() {
+			if _, _, err := c.conv([]byte(c.in)); !errors.Is(err, ErrImportTooLarge) || !strings.Contains(err.Error(), "aliases") {
+				t.Errorf("%s: want refused, got %v", name, err)
+			}
+		})
+	}
+	// A smaller repeat (under the expanded-size cap) imports, each copy cut to a description.
+	var small strings.Builder
+	small.WriteString("title: t\nservices:\n  - name: G\n    items:\n")
+	fmt.Fprintf(&small, "      - name: A0\n        url: https://a.example\n        subtitle: &s \"%s\"\n", strings.Repeat("y", 1<<20))
+	for i := 1; i < 40; i++ {
+		fmt.Fprintf(&small, "      - name: A%d\n        url: https://a.example\n        subtitle: *s\n", i)
+	}
+	growthCheck(t, 100<<20, func() {
+		out, _, err := ConvertFromHomer([]byte(small.String()))
+		if err != nil || len(out) > 1<<20 {
+			t.Errorf("small repeat: %v, %d bytes", err, len(out))
+		}
+	})
+}
+
+// A large real-ish dashboard still imports in bounded memory: 2,000 tiles in 40 folders with normal
+// names, addresses and descriptions, each format.
+func TestLargeRealDashboardImports(t *testing.T) {
+	var h strings.Builder
+	h.WriteString("title: Big homelab\nservices:\n")
+	for g := 0; g < 40; g++ {
+		fmt.Fprintf(&h, "  - name: Group %d\n    icon: fas fa-server\n    items:\n", g)
+		for i := 0; i < 50; i++ {
+			fmt.Fprintf(&h, "      - name: Service %d-%d\n        subtitle: A service on the rack, port %d\n        url: https://svc%d-%d.example.lan:8443/dashboard\n        icon: fas fa-cloud\n", g, i, 8000+i, g, i)
+		}
+	}
+	var apps []map[string]any
+	for i := 0; i < 2000; i++ {
+		apps = append(apps, map[string]any{"title": fmt.Sprintf("App %d", i), "url": fmt.Sprintf("https://app%d.example.lan", i),
+			"appdescription": "An app in the homelab", "pinned": 1, "appid": "null", "tags": []string{fmt.Sprintf("Tag %d", i%40)}})
+	}
+	hj, _ := json.Marshal(apps)
+	growthCheck(t, 100<<20, func() {
+		d, notes := convertFixtureBytes(t, []byte(h.String()), ConvertFromHomer)
+		if tileCount(d) != 2000 {
+			t.Errorf("Homer tiles %d", tileCount(d))
+		}
+		neverShown(t, notes, "Cut to HOPS's limits")
+		e, _ := convertFixtureBytes(t, hj, ConvertFromHeimdall)
+		if tileCount(e) != 2000 || folderCount(e) != 40 {
+			t.Errorf("Heimdall tiles %d folders %d", tileCount(e), folderCount(e))
+		}
+	})
+}
+
+// The output budget refuses as it builds: 4,000 tiles, each at HOPS's limits (a long name, address
+// and description), come to more than 10 MB, under the placements cap.
+func TestOutputBudgetRefusesAsItBuilds(t *testing.T) {
+	name, url, desc := strings.Repeat("n", 300), "https://a.example/"+strings.Repeat("u", 3000), strings.Repeat("d", 3000)
+	var h strings.Builder
+	h.WriteString("title: t\nservices:\n  - name: G\n    items:\n")
+	for i := 0; i < 4000; i++ {
+		fmt.Fprintf(&h, "      - name: %s%d\n        url: %s\n        subtitle: %s\n", name, i, url, desc)
+	}
+	growthCheck(t, 150<<20, func() {
+		_, _, err := ConvertFromHomer([]byte(h.String()))
+		if !errors.Is(err, ErrImportTooLarge) || !strings.Contains(err.Error(), "MB") {
+			t.Errorf("want refused by the output budget, got %v", err)
+		}
+	})
+	// Fewer of the same import, with every field cut to HOPS's limit and said.
+	var few strings.Builder
+	few.WriteString("title: t\nservices:\n  - name: G\n    items:\n")
+	fmt.Fprintf(&few, "      - name: %s\n        url: %s\n        subtitle: %s\n", name, url, desc)
+	d, notes := convertFixtureBytes(t, []byte(few.String()), ConvertFromHomer)
+	e := d.Tabs[0].Groups[0].Entries[0]
+	if len([]rune(e.Name)) != MaxImportNameRunes || len(e.URL) != MaxImportURLBytes || len([]rune(e.Description)) != MaxImportDescriptionRunes {
+		t.Errorf("not cut: %d %d %d", len([]rune(e.Name)), len(e.URL), len([]rune(e.Description)))
+	}
+	notesContain(t, notes, "Cut to HOPS's limits", "(name)", "(address)", "(description)")
 }

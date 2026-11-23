@@ -41,8 +41,11 @@ func linkProblem(raw string) string {
 
 // linksFolder makes the "Links" folder from the header links (nil when none can be a tile), and
 // lists each link left out with why. openMode turns a link's target into how the tile opens.
-func linksFolder(links []headerLink, icons *iconTally, openMode func(target string) string) (*models.Group, []string) {
+func linksFolder(links []headerLink, icons *iconTally, budget *importBudget, openMode func(target string) string) (*models.Group, []string, error) {
 	g := &models.Group{ID: "group-links", Name: "Links", Entries: make([]models.Entry, 0)}
+	if err := budget.folder(*g); err != nil {
+		return nil, nil, err
+	}
 	var left []string
 	for i, l := range links {
 		name := strings.TrimSpace(l.name)
@@ -61,15 +64,19 @@ func linksFolder(links []headerLink, icons *iconTally, openMode func(target stri
 			continue
 		}
 		icon, iconURL := icons.tile(name, l.icon)
-		g.Entries = append(g.Entries, models.Entry{
+		e := models.Entry{
 			ID: fmt.Sprintf("entry-link-%d", i), Name: name, URL: strings.TrimSpace(l.url), Icon: icon, IconURL: iconURL,
 			OpenMode: openMode(l.target), Size: "medium", Order: len(g.Entries), StatusCheck: statusOff(),
-		})
+		}
+		if err := budget.tile(e); err != nil {
+			return nil, nil, err
+		}
+		g.Entries = append(g.Entries, e)
 	}
 	if len(g.Entries) == 0 {
-		return nil, left
+		return nil, left, nil
 	}
-	return g, left
+	return g, left, nil
 }
 
 // linksNote is the result's line for header links left out, or nil.

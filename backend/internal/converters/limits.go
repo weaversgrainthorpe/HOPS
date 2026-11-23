@@ -21,6 +21,10 @@ import (
 const (
 	MaxImportDepth = 64
 	MaxImportNodes = 250_000
+	// MaxImportExpandedBytes caps a YAML file's text once its aliases are expanded (review C3: a
+	// 5 MB string repeated by aliases). Above the default 50 MB import size, so any file without
+	// aliases that may be uploaded passes; counted while walking, never by expanding anything.
+	MaxImportExpandedBytes = 64 << 20
 )
 
 // The output caps (Task 144, review C1): what one imported dashboard may hold, counted BEFORE a
@@ -100,7 +104,7 @@ func checkJSONLimits(data []byte) (bool, error) {
 	}
 }
 
-type yamlWalker struct{ nodes int }
+type yamlWalker struct{ nodes, bytes int }
 
 func (w *yamlWalker) walk(n *yaml.Node, depth int) error {
 	if n == nil {
@@ -112,6 +116,11 @@ func (w *yamlWalker) walk(n *yaml.Node, depth int) error {
 	w.nodes++
 	if w.nodes > MaxImportNodes {
 		return fmt.Errorf("%w: it has more than %d entries once its aliases are expanded", ErrImportTooLarge, MaxImportNodes)
+	}
+	// The text, counted each time an alias repeats it.
+	w.bytes += len(n.Value)
+	if w.bytes > MaxImportExpandedBytes {
+		return fmt.Errorf("%w: its text comes to more than %d MB once its aliases are expanded", ErrImportTooLarge, MaxImportExpandedBytes>>20)
 	}
 	if n.Kind == yaml.AliasNode {
 		// Counted as what it expands to: this is what stops an alias bomb.

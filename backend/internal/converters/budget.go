@@ -1,0 +1,165 @@
+package converters
+
+import (
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/models"
+)
+
+// What one import may make (Task 144, reviews C2 and C3): ONE mechanism for every importer.
+//
+//  1. Each text a converter reads is cut to HOPS's own limit for that kind of field as it is read
+//     (importFields.text), before anything uses or copies it: names, descriptions, addresses, icon
+//     references, tags. A cut is listed in the result.
+//  2. A running count of the bytes the dashboard will take (importBudget) is charged as each tile
+//     and folder is added, and the import is refused (ErrImportTooLarge) the moment it passes
+//     MaxImportOutputBytes: never after building it.
+//
+// With both, no file (a huge description copied into many tag folders, a YAML alias repeating a big
+// string) can make more than a bounded amount, whatever its shape.
+
+// HOPS's own field limits, as the rest of HOPS has them (none invented here):
+const (
+	// MaxImportNameRunes: a dashboard's or tab's name (api maxDashboardNameRunes).
+	MaxImportNameRunes = 200
+	// MaxImportDescriptionRunes: a tile's or folder's description, a note's text (api
+	// maxDescriptionRunes, MaxNoteRunes).
+	MaxImportDescriptionRunes = MaxNoteRunes
+	// MaxImportURLBytes: a tile's address (the frontend's URL_MAX, Add to HOPS's limit).
+	MaxImportURLBytes = 2048
+	// MaxImportShortRunes: a colour, a target, an app id: short values by nature.
+	MaxImportShortRunes = 100
+)
+
+// MaxImportOutputBytes is the most one import may make, counted as JSON-ish bytes while it is built:
+// 10 MB, far above a large real dashboard (5,000 tiles of a few hundred bytes each is about 2 MB).
+const MaxImportOutputBytes = 10 << 20
+
+// importFields cuts each text to its limit as it is read, and remembers what was cut.
+type importFields struct {
+	cut []string // "Name (description)"
+}
+
+// capRunes is s cut to at most max runes (a prefix: never a copy of the whole string).
+func capRunes(s string, max int) (string, bool) {
+	if len(s) <= max { // bytes >= runes: short enough
+		return s, false
+	}
+	n := 0
+	for i := range s {
+		if n == max {
+			return s[:i], true
+		}
+		n++
+	}
+	return s, false
+}
+
+// capBytes is s cut to at most max bytes, on a character boundary.
+func capBytes(s string, max int) (string, bool) {
+	if len(s) <= max {
+		return s, false
+	}
+	i := max
+	for i > 0 && !utf8.RuneStart(s[i]) {
+		i--
+	}
+	return s[:i], true
+}
+
+// text cuts one field of the thing named owner ("a name", "a description", ...) to its limit.
+func (f *importFields) text(s string, max int, what, owner string) string {
+	out, cut := capRunes(s, max)
+	if cut {
+		f.note(owner, what)
+	}
+	return out
+}
+
+// url cuts an address (or an icon reference) to MaxImportURLBytes.
+func (f *importFields) url(s, owner string) string {
+	out, cut := capBytes(s, MaxImportURLBytes)
+	if cut {
+		f.note(owner, "address")
+	}
+	return out
+}
+
+func (f *importFields) name(s string) string {
+	out, cut := capRunes(s, MaxImportNameRunes)
+	if cut {
+		f.note(out, "name")
+	}
+	return out
+}
+
+func (f *importFields) desc(s, owner string) string {
+	return f.text(s, MaxImportDescriptionRunes, "description", owner)
+}
+
+func (f *importFields) short(s, owner string) string {
+	return f.text(s, MaxImportShortRunes, "setting", owner)
+}
+
+func (f *importFields) note(owner, what string) {
+	owner, _ = capRunes(strings.TrimSpace(owner), 60)
+	if owner == "" {
+		owner = "(no name)"
+	}
+	f.cut = append(f.cut, fmt.Sprintf("%s (%s)", owner, what))
+}
+
+// notes is the result's line about cut fields, or none.
+func (f *importFields) notes() []string {
+	if len(f.cut) == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("Cut to HOPS's limits (names %d characters, descriptions %d, addresses %d): %s. A cut address may no longer open the page it did: check those tiles.",
+		MaxImportNameRunes, MaxImportDescriptionRunes, MaxImportURLBytes, noteList(f.cut))}
+}
+
+// importBudget counts the bytes the dashboard will take as it is built.
+type importBudget struct{ n int }
+
+// perItem is a tile's or folder's fixed cost in JSON (its keys, id, status check and so on).
+const perItem = 256
+
+func (b *importBudget) charge(parts ...string) error {
+	n := perItem
+	for _, p := range parts {
+		n += len(p)
+	}
+	b.n += n
+	if b.n > MaxImportOutputBytes {
+		return fmt.Errorf("%w: it would make a dashboard of more than %d MB", ErrImportTooLarge, MaxImportOutputBytes>>20)
+	}
+	return nil
+}
+
+// tile charges one tile, before it is added.
+func (b *importBudget) tile(e models.Entry) error {
+	return b.charge(e.ID, e.Name, e.URL, e.Icon, e.IconURL, e.Description, e.Color)
+}
+
+// folder charges one folder (its own fields; its tiles are charged one by one), before it is added.
+func (b *importBudget) folder(g models.Group) error {
+	return b.charge(g.ID, g.Name, g.Icon, g.IconURL)
+}
+
+// group charges a whole small folder built in one go (the message note, the Links folder).
+func (b *importBudget) group(g *models.Group) error {
+	if g == nil {
+		return nil
+	}
+	if err := b.folder(*g); err != nil {
+		return err
+	}
+	for _, e := range g.Entries {
+		if err := b.tile(e); err != nil {
+			return err
+		}
+	}
+	return nil
+}

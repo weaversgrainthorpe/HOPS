@@ -157,10 +157,18 @@ func tileCount(d models.Dashboard) int {
 // noteList is "a, b and 3 more" for a note.
 func noteList(names []string) string {
 	const max = 8
-	if len(names) <= max {
-		return strings.Join(names, ", ")
+	shown := make([]string, 0, min(len(names), max))
+	for _, n := range names[:min(len(names), max)] {
+		// Each name at most 80 characters: a note never repeats a huge value.
+		if c, cut := capRunes(n, 80); cut {
+			n = c + "…"
+		}
+		shown = append(shown, n)
 	}
-	return fmt.Sprintf("%s and %d more", strings.Join(names[:max], ", "), len(names)-max)
+	if len(names) <= max {
+		return strings.Join(shown, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(shown, ", "), len(names)-max)
 }
 
 // iconNote lists the tiles and folders whose icon HOPS can't draw.
@@ -217,6 +225,10 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	if err := yaml.Unmarshal(yamlData, &homer); err != nil {
 		return nil, nil, fmt.Errorf("failed to parse Homer config: %w", err)
 	}
+	// Every text cut to HOPS's own limits as it is read, before anything uses it (budget.go).
+	fields := &importFields{}
+	capHomer(&homer, fields)
+	budget := &importBudget{}
 	// The same file as plain maps, to list what isn't brought in.
 	var raw map[string]any
 	if err := yaml.Unmarshal(yamlData, &raw); err != nil {
@@ -247,6 +259,9 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	// in the note; with no message it is a note of its own.
 	var messageNotes []string
 	if g, more := homerMessage(homer, raw); g != nil {
+		if err := budget.group(g); err != nil {
+			return nil, nil, err
+		}
 		tab.Groups = append(tab.Groups, *g)
 		messageNotes = more
 	} else {
@@ -256,9 +271,12 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	for _, l := range homer.Links {
 		links = append(links, headerLink{name: l.Name, url: l.URL, icon: l.Icon, target: l.Target})
 	}
-	linkGroup, linksLeft := linksFolder(links, icons, func(target string) string {
+	linkGroup, linksLeft, err := linksFolder(links, icons, budget, func(target string) string {
 		return homerOpenMode("", target, nil)
 	})
+	if err != nil {
+		return nil, nil, err
+	}
 	if linkGroup != nil {
 		tab.Groups = append(tab.Groups, *linkGroup)
 	}
@@ -275,10 +293,13 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 			rs := asMap(rawServices[i])
 			folders.check(rs, gname)
 			rawItems = asList(rs["items"])
-			gLogo = asString(rs["logo"])
+			gLogo = fields.url(asString(rs["logo"]), gname)
 		}
 		// A group's logo first, then its icon, as Homer shows them.
 		group.Icon, group.IconURL = icons.folder(gname, gLogo, service.Icon)
+		if err := budget.folder(group); err != nil {
+			return nil, nil, err
+		}
 		for j, item := range service.Items {
 			if j < len(rawItems) {
 				tiles.check(asMap(rawItems[j]), item.Name)
@@ -286,17 +307,21 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 			// Homer shows the logo when there is one, else the icon.
 			icon, iconURL := icons.tile(item.Name, item.Logo, item.Icon)
 			openMode := homerOpenMode(item.Name, item.Target, &otherTargets)
-			group.Entries = append(group.Entries, models.Entry{
+			e := models.Entry{
 				ID: fmt.Sprintf("entry-%d-%d", i, j), Name: item.Name, Description: item.Subtitle,
 				URL: item.URL, Icon: icon, IconURL: iconURL, OpenMode: openMode, Size: "medium", Order: j,
 				StatusCheck: statusOff(),
-			})
+			}
+			if err := budget.tile(e); err != nil {
+				return nil, nil, err
+			}
+			group.Entries = append(group.Entries, e)
 		}
 		tab.Groups = append(tab.Groups, group)
 	}
 	dashboard.Tabs = append(dashboard.Tabs, tab)
 
-	notes := icons.notes()
+	notes := append(fields.notes(), icons.notes()...)
 	if len(otherTargets) > 0 {
 		notes = append(notes, fmt.Sprintf("These tiles opened another way in Homer and now open in a new tab: %s.", noteList(otherTargets)))
 	}
@@ -325,6 +350,79 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	}
 	out, err := json.Marshal(map[string]interface{}{"dashboards": []models.Dashboard{dashboard}})
 	return out, notes, err
+}
+
+// capHomer cuts every text of a Homer config to HOPS's limits (budget.go), as it is read.
+func capHomer(h *HomerConfig, f *importFields) {
+	h.Title = f.name(h.Title)
+	h.Subtitle = f.desc(h.Subtitle, "the subtitle")
+	h.Logo = f.url(h.Logo, "the logo")
+	for i := range h.Services {
+		sv := &h.Services[i]
+		sv.Name = f.name(sv.Name)
+		sv.Icon = f.url(sv.Icon, sv.Name)
+		for j := range sv.Items {
+			it := &sv.Items[j]
+			it.Name = f.name(it.Name)
+			it.Logo = f.url(it.Logo, it.Name)
+			it.Icon = f.url(it.Icon, it.Name)
+			it.Subtitle = f.desc(it.Subtitle, it.Name)
+			it.Tag = f.short(it.Tag, it.Name)
+			it.URL = f.url(it.URL, it.Name)
+			it.Target = f.short(it.Target, it.Name)
+		}
+	}
+	for i := range h.Links {
+		l := &h.Links[i]
+		l.Name = f.name(l.Name)
+		l.Icon = f.url(l.Icon, l.Name)
+		l.URL = f.url(l.URL, l.Name)
+		l.Target = f.short(l.Target, l.Name)
+	}
+	if m := h.Message; m != nil {
+		m.Title = f.name(m.Title)
+		m.URL = f.url(m.URL, "the message")
+		// The content is HTML: htmlToText reads it in one pass and stops at what a note holds.
+	}
+}
+
+// capDashy cuts every text of a Dashy config to HOPS's limits (budget.go), as it is read.
+func capDashy(d *DashyConfig, f *importFields) {
+	d.PageInfo.Title = f.name(d.PageInfo.Title)
+	d.PageInfo.Description = f.desc(d.PageInfo.Description, "the page description")
+	d.PageInfo.Logo = f.url(d.PageInfo.Logo, "the logo")
+	for i := range d.PageInfo.NavLinks {
+		l := &d.PageInfo.NavLinks[i]
+		l.Title = f.name(l.Title)
+		l.Path = f.url(l.Path, l.Title)
+		l.Target = f.short(l.Target, l.Title)
+	}
+	for i := range d.Pages {
+		d.Pages[i].Name = f.name(d.Pages[i].Name)
+		d.Pages[i].Path = f.url(d.Pages[i].Path, d.Pages[i].Name)
+	}
+	var item func(it *DashyItem)
+	item = func(it *DashyItem) {
+		it.Title = f.name(it.Title)
+		it.Description = f.desc(it.Description, it.Title)
+		it.Icon = f.url(it.Icon, it.Title)
+		it.URL = f.url(it.URL, it.Title)
+		it.Target = f.short(it.Target, it.Title)
+		for k := range it.Tags {
+			it.Tags[k] = f.short(it.Tags[k], it.Title)
+		}
+		for k := range it.SubItems {
+			item(&it.SubItems[k])
+		}
+	}
+	for i := range d.Sections {
+		sc := &d.Sections[i]
+		sc.Name = f.name(sc.Name)
+		sc.Icon = f.url(sc.Icon, sc.Name)
+		for j := range sc.Items {
+			item(&sc.Items[j])
+		}
+	}
 }
 
 // homerOpenMode is how a tile opens, from a Homer target; another kind of target is listed (when
@@ -474,6 +572,10 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 	if err := yaml.Unmarshal(yamlData, &dashy); err != nil {
 		return nil, nil, fmt.Errorf("failed to parse Dashy config: %w", err)
 	}
+	// Every text cut to HOPS's own limits as it is read, before anything uses it (budget.go).
+	fields := &importFields{}
+	capDashy(&dashy, fields)
+	budget := &importBudget{}
 	// The same file as plain maps, to list what isn't brought in.
 	var raw map[string]any
 	if err := yaml.Unmarshal(yamlData, &raw); err != nil {
@@ -513,15 +615,21 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 	// The page description (Homer's subtitle rule: a note at the top), then the header links as a
 	// "Links" folder.
 	if g := subtitleFolder(dashy.PageInfo.Description); g != nil {
+		if err := budget.group(g); err != nil {
+			return nil, nil, err
+		}
 		tab.Groups = append(tab.Groups, *g)
 	}
 	var links []headerLink
 	for _, l := range dashy.PageInfo.NavLinks {
 		links = append(links, headerLink{name: l.Title, url: l.Path, target: l.Target})
 	}
-	linkGroup, linksLeft := linksFolder(links, icons, func(target string) string {
+	linkGroup, linksLeft, err := linksFolder(links, icons, budget, func(target string) string {
 		return dashyOpenMode("", target, nil)
 	})
+	if err != nil {
+		return nil, nil, err
+	}
 	if linkGroup != nil {
 		tab.Groups = append(tab.Groups, *linkGroup)
 	}
@@ -543,6 +651,9 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 			}
 		}
 		group.Icon, group.IconURL = icons.folder(section.Name, section.Icon)
+		if err := budget.folder(group); err != nil {
+			return nil, nil, err
+		}
 		// Grouped links (an item's sub-items) become a folder of their own, after this one.
 		var subFolders []models.Group
 		for j, item := range section.Items {
@@ -553,7 +664,11 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 			}
 			// An item that is only a group of links (no address of its own) is no tile.
 			if strings.TrimSpace(item.URL) != "" || len(item.SubItems) == 0 {
-				group.Entries = append(group.Entries, dashyTile(item, fmt.Sprintf("entry-%d-%d", i, j), len(group.Entries), icons, &otherTargets))
+				e := dashyTile(item, fmt.Sprintf("entry-%d-%d", i, j), len(group.Entries), icons, &otherTargets)
+				if err := budget.tile(e); err != nil {
+					return nil, nil, err
+				}
+				group.Entries = append(group.Entries, e)
 			}
 			if len(item.SubItems) == 0 {
 				continue
@@ -564,6 +679,9 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 			}
 			// The item's own icon is its tile's (counted there); the folder shows it too.
 			sub.Icon, sub.IconURL = (&iconTally{}).folder(item.Title, item.Icon)
+			if err := budget.folder(sub); err != nil {
+				return nil, nil, err
+			}
 			rawSubs := asList(rawItem["subItems"])
 			for k, si := range item.SubItems {
 				if k < len(rawSubs) {
@@ -573,7 +691,11 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 					}
 					tiles.check(rs, si.Title)
 				}
-				sub.Entries = append(sub.Entries, dashyTile(si, fmt.Sprintf("entry-%d-%d-%d", i, j, k), k, icons, &otherTargets))
+				e := dashyTile(si, fmt.Sprintf("entry-%d-%d-%d", i, j, k), k, icons, &otherTargets)
+				if err := budget.tile(e); err != nil {
+					return nil, nil, err
+				}
+				sub.Entries = append(sub.Entries, e)
 			}
 			subFolders = append(subFolders, sub)
 		}
@@ -585,7 +707,7 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 	}
 	dashboard.Tabs = append(dashboard.Tabs, tab)
 
-	notes := icons.notes()
+	notes := append(fields.notes(), icons.notes()...)
 	if len(widgetSections) > 0 {
 		notes = append(notes, fmt.Sprintf("Not brought in: Dashy widgets, which HOPS doesn't have, in these sections (a section with only widgets was not imported): %s.", noteList(widgetSections)))
 	}

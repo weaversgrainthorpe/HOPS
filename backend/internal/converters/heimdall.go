@@ -140,6 +140,25 @@ type heimdallSource struct {
 
 // buildHeimdall lays the apps out as Heimdall shows them and returns the HOPS dashboard and notes.
 func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, error) {
+	// Every text cut to HOPS's limits first, before anything uses or copies it (budget.go), for the
+	// export and the database alike; and the bytes made counted as each tile is placed.
+	caps := &importFields{}
+	for i := range apps {
+		a := &apps[i]
+		a.title = caps.name(a.title)
+		a.url = caps.url(a.url, a.title)
+		a.icon = caps.url(a.icon, a.title)
+		a.colour = caps.short(a.colour, a.title)
+		a.appID = caps.short(a.appID, a.title)
+		a.appDescription = caps.desc(a.appDescription, a.title)
+		a.plainDescription = caps.desc(a.plainDescription, a.title)
+		if len(a.tags) <= MaxImportTagsPerApp*4 { // more is refused just below
+			for k := range a.tags {
+				a.tags[k] = caps.name(a.tags[k])
+			}
+		}
+	}
+	budget := &importBudget{}
 	sort.SliceStable(apps, func(i, j int) bool { return apps[i].order < apps[j].order })
 
 	const home, unpinned = "Home", "Not pinned in Heimdall"
@@ -262,17 +281,24 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, er
 	tab := models.Tab{ID: "main", Name: "Main", Groups: make([]models.Group, 0)}
 	for fi, f := range folders {
 		g := models.Group{ID: fmt.Sprintf("group-%d", fi), Name: f.name, Order: fi, Entries: make([]models.Entry, 0)}
+		if err := budget.folder(g); err != nil {
+			return nil, nil, err
+		}
 		for _, i := range byFolder[f.key] {
 			e := tiles[i]
 			e.ID = fmt.Sprintf("entry-%d-%d", fi, len(g.Entries))
 			e.Order = len(g.Entries)
+			// Charged before it is placed: a big app in many tags is refused as it goes.
+			if err := budget.tile(e); err != nil {
+				return nil, nil, err
+			}
 			g.Entries = append(g.Entries, e)
 		}
 		tab.Groups = append(tab.Groups, g)
 	}
 	dashboard.Tabs = append(dashboard.Tabs, tab)
 
-	var notes []string
+	notes := caps.notes()
 	if len(enhanced) > 0 {
 		notes = append(notes, fmt.Sprintf("Not brought in: enhanced app settings on %s: %s. These are Heimdall's live information and can hold API keys, so HOPS never reads them.", countNoun(len(enhanced), "app"), noteList(enhanced)))
 	}
