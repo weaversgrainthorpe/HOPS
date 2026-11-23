@@ -170,13 +170,16 @@ To find visual inconsistencies by machine, rebuild the frontend (`cd frontend &&
 `cd tests/prerelease && npm run census`. It starts its own throwaway HOPS (port 18090, the seeded Sample
 dashboard plus a few fixtures it seeds through that server's API, its own signed-in session in `census-out/`;
 nothing else contacted: outside addresses are refused or answered in the browser), visits every state listed in `tests/prerelease/census/states.ts` (pages,
-edit mode, dialogs, questions, menus, pop-ups, toasts, empty, no-match and couldn't-load states) at 1280×800
-and 375×740 in a dark and a light theme, and measures every element by role. It writes
+edit mode, dialogs, questions, menus, pop-ups, toasts, empty, no-match and couldn't-load states) at two sizes
+in a dark and a light theme, and measures every element by role. The sizes are 1280×800 and 375×740, except
+that a state needing editing or Settings is shown at 720×740 instead of 375 (a narrower window can't edit or
+open Settings), and the "make this window wider" messages have states of their own at 600 and 375 px
+(`census/paths.ts`). It writes
 `tests/prerelease/census-out/report.md` (each role's distinct looks and where they are used, differences from
 the UI rulebook as mapped in `census/rulebook-map.ts`, clipped text, contrast below 4.5:1 or 3:1 for large
 text, icon-only buttons without a name) and a screenshot gallery, `census-out/index.html`, grouped by kind.
 The folder is gitignored and deleted at the start of each run; a state it can't reach is listed as FAILED
-at the top of both. A full run takes about 7 minutes. When you add a page, dialog or message, add its state to
+at the top of both. A full run takes about 8 minutes. When you add a page, dialog or message, add its state to
 `states.ts`.
 
 #### Checks on real computers before a release

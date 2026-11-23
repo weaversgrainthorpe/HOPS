@@ -152,9 +152,14 @@ export async function leaveEditMode(page: Page) {
  * be open, and a draft may be unsaved), so the cleanup's API writes aren't refused. The page's
  * tabs say their leases on the same-browser presence channel (hops.editPresence), which only this
  * browser hears; each is released through the API. A page not in edit mode costs nothing.
+ * A window narrower than 720 px hides the editing bar while edit mode can still be on (the window turned
+ * narrow with unsaved changes, Task 109), so there the page is always asked: no bar is no proof of no lease.
  */
 export async function releaseEditLeases(page: Page) {
-  if (page.isClosed() || !(await page.getByRole('toolbar', { name: 'Editing' }).count().catch(() => 0))) return;
+  if (page.isClosed()) return;
+  const bar = await page.getByRole('toolbar', { name: 'Editing' }).count().catch(() => 0);
+  const narrow = await page.evaluate(() => window.matchMedia('(max-width: 719px)').matches).catch(() => false);
+  if (!bar && !narrow) return;
   const tokens = await page
     .evaluate(
       () =>

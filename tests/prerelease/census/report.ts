@@ -8,16 +8,17 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { CensusElement } from './collect';
-import { DATA_DIR, OUT_DIR, RUN_FILE, SEED_FILE, SIZES, THEMES, type Seed, type StateRecord } from './paths';
+import { ALL_SIZES, DATA_DIR, OUT_DIR, RUN_FILE, SEED_FILE, SIZES_PER_STATE, THEMES, type Seed, type StateRecord } from './paths';
 import { RULEBOOK, RULEBOOK_SOURCE } from './rulebook-map';
-import { STATES, type Kind } from './states';
+import { STATES, sizesOf, type Kind } from './states';
 
 type Place = { state: string; sel: string; text: string };
 type LookGroup = { key: string; look: Record<string, string>; places: Place[] };
 
-const VARIANTS = THEMES.flatMap((t) => SIZES.map((s) => ({ id: `${t.id}·${s.id}`, theme: t.id, size: s.id })))
-  // dark·desktop, light·desktop, dark·phone, light·phone
-  .sort((a, b) => SIZES.findIndex((s) => s.id === a.size) - SIZES.findIndex((s) => s.id === b.size));
+// Only the sizes some state uses: dark·desktop, light·desktop, dark·edit-720, light·edit-720, …, dark·phone, light·phone.
+const USED_SIZES = ALL_SIZES.filter((z) => STATES.some((s) => sizesOf(s).some((x) => x.id === z.id)));
+const VARIANTS = THEMES.flatMap((t) => USED_SIZES.map((s) => ({ id: `${t.id}·${s.id}`, theme: t.id, size: s.id })))
+  .sort((a, b) => USED_SIZES.findIndex((s) => s.id === a.size) - USED_SIZES.findIndex((s) => s.id === b.size));
 const PRIMARY = VARIANTS[0].id;
 const KIND_ORDER: Kind[] = ['dashboard', 'settings page', 'other page', 'dialog', 'question', 'menu', 'pop-up', 'toast', 'empty or no match', 'load error', 'banner', 'signed out'];
 const PROP_ORDER = ['color', 'background', 'font-size', 'font-weight', 'font-style', 'line-height', 'text-decoration', 'padding', 'radius', 'border', 'height', 'font'];
@@ -149,10 +150,10 @@ export function buildReport(): { reportPath: string; galleryPath: string; summar
   const noAccName = [...unnamed.values()].filter((u) => u.missing.includes('accessible name'));
   const noHoverName = [...unnamed.values()].filter((u) => !u.missing.includes('accessible name'));
   const hardClips = [...clipped.values()].filter((c) => !(c.how.startsWith('ellipsis') && c.hasTitle));
-  const totalCaptures = STATES.length * THEMES.length * SIZES.length;
+  const totalCaptures = STATES.length * THEMES.length * SIZES_PER_STATE;
   const lines: string[] = [];
   const summary = [
-    `Census: ${okCaptures} of ${totalCaptures} captures OK (${STATES.length} states × ${THEMES.length} themes × ${SIZES.length} sizes)` +
+    `Census: ${okCaptures} of ${totalCaptures} captures OK (${STATES.length} states × ${THEMES.length} themes × ${SIZES_PER_STATE} sizes each)` +
       (failed.length || notRun.length ? `; ${failed.length} FAILED, ${notRun.length} state·theme NOT RUN` : '') +
       (seedProblems.length ? `; ${seedProblems.length} fixture(s) NOT SEEDED` : ''),
     `  roles with more than one look: ${multiLook.length} of ${looks.size}`,
@@ -164,7 +165,7 @@ export function buildReport(): { reportPath: string; galleryPath: string; summar
   lines.push('# HOPS screen census');
   lines.push('');
   lines.push(`Run: started ${run.startedAt ?? '?'}, report built ${new Date().toISOString()}. Harness HOPS only (fresh data folder, the seeded Sample). ` +
-    `Sizes: ${SIZES.map((s) => `${s.id} ${s.width}×${s.height}`).join(', ')}. Themes: ${THEMES.map((t) => `${t.id} (${t.preset} preset, ${t.mode})`).join(', ')}. ` +
+    `Sizes: ${USED_SIZES.map((s) => `${s.id} ${s.width}×${s.height}`).join(', ')} (each state at two: desktop and phone; or desktop and edit-720 where it needs editing or Settings, edit-1024 where it exists only on a tab's grid in edit mode; or narrow-600 and phone where it says the window is too narrow to edit). Themes: ${THEMES.map((t) => `${t.id} (${t.preset} preset, ${t.mode})`).join(', ')}. ` +
     'Phone width is the 375px window in desktop Chrome (a fine pointer), so touch-only rules (44px targets) are not measured.');
   lines.push('');
   lines.push(`Rulebook compared: ${RULEBOOK_SOURCE} (census/rulebook-map.ts).`);
@@ -349,7 +350,7 @@ export function buildReport(): { reportPath: string; galleryPath: string; summar
   fs.writeFileSync(galleryPath, gallery(records, failed, notRun, summary, perState));
 
   fs.writeFileSync(RUN_FILE, JSON.stringify({ ...run, status: failed.length || notRun.length ? 'finished with failures' : 'finished', finishedAt: new Date().toISOString(),
-    captures: { ok: okCaptures, failed: failed.length, notRun: notRun.length * SIZES.length, total: totalCaptures } }, null, 2));
+    captures: { ok: okCaptures, failed: failed.length, notRun: notRun.length * SIZES_PER_STATE, total: totalCaptures } }, null, 2));
   return { reportPath, galleryPath, summary };
 }
 
@@ -367,7 +368,7 @@ function gallery(
     const cards = states.map((s) => {
       const counts = perState.get(s.id);
       const badges = counts ? `<span class="counts">clipped ${counts.clipped} · contrast ${counts.contrast} · unnamed icon buttons ${counts.unnamed}</span>` : '';
-      const cells = SIZES.flatMap((size) => THEMES.map((t) => {
+      const cells = sizesOf(s).flatMap((size) => THEMES.map((t) => {
         const r = rec.get(`${s.id}__${t.id}`);
         const cap = r?.captures.find((c) => c.size === size.id);
         const label = `${t.id} · ${size.id}`;
@@ -407,7 +408,7 @@ figcaption { font-size: 12px; color: var(--muted); }
 nav a { color: inherit; }
 </style></head><body>
 <h1>HOPS screen census</h1>
-<p>Every state at desktop and phone width in a dark and a light theme, grouped by kind. Findings: <a href="report.md">report.md</a> · raw data: <a href="census.json">census.json</a></p>
+<p>Every state at two sizes (desktop and phone, or 720 px where it needs editing or Settings) in a dark and a light theme, grouped by kind. Findings: <a href="report.md">report.md</a> · raw data: <a href="census.json">census.json</a></p>
 <pre>${esc(summary)}</pre>
 ${fails}
 <nav>${toc}</nav>

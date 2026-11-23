@@ -1,6 +1,9 @@
-// The screen census (Task 79). One test per state per theme: the state is reached at 1280×800,
-// measured and photographed, then shown at 375×740 (resized, or set up again where the state says
-// so) and measured and photographed again. Each test writes census-out/data/<state>__<theme>.json;
+// The screen census (Task 79). One test per state per theme: the state is reached at its first size
+// (1280×800 for most), measured and photographed, then shown at its second size (resized, or set up
+// again where the state says so) and measured and photographed again. The second size is 375×740 (a
+// phone) unless the state needs editing or Settings, which need a window at least 720 px wide (Task
+// 109): those are shown at 720×740, and the "make this window wider" messages have states of their own
+// at 600 and 375 px (paths.ts, states.ts). Each test writes census-out/data/<state>__<theme>.json;
 // globalTeardown.ts turns them into the report and the gallery.
 //
 // Only the harness's own HOPS is visited (playwright.census.config.ts starts it). Every browser
@@ -13,8 +16,8 @@ import { test } from '../e2e/fixtures';
 import { releaseEditLeases } from '../helpers';
 import { collectInPage, type CollectResult } from './collect';
 import { RULEBOOK } from './rulebook-map';
-import { DEFAULT_SCOPE, STATES, type CensusState } from './states';
-import { AUTH_FILE, DATA_DIR, SHOTS_DIR, SIZES, THEMES, type Capture, type StateRecord, shotName } from './paths';
+import { DEFAULT_SCOPE, STATES, sizesOf, type CensusState } from './states';
+import { AUTH_FILE, DATA_DIR, SHOTS_DIR, THEMES, type Capture, type StateRecord, shotName } from './paths';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
@@ -27,6 +30,15 @@ function expectations(size: string): Record<string, Record<string, string>> {
 async function reach(page: Page, s: CensusState) {
   await page.goto(s.path);
   if (s.setup) await s.setup(page);
+}
+
+/** A failure's first line and, where Playwright gives them, the locator and what it waited for: enough
+ *  to tell which step of a setup failed (its colour codes taken out). */
+function whatFailed(message: string): string {
+  // eslint-disable-next-line no-control-regex
+  const lines = message.replace(/\x1b\[[0-9;]*m/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const detail = lines.slice(1).filter((l) => /^(Locator|Expected|Received|- waiting for|- locator resolved|- element is)/.test(l)).slice(0, 3);
+  return [lines[0], ...detail].join(' / ');
 }
 
 function scopeOf(s: CensusState): string | null {
@@ -48,7 +60,7 @@ for (const s of STATES) {
       const ctx = await browser.newContext({
         baseURL,
         storageState: s.signedOut ? undefined : AUTH_FILE,
-        viewport: { width: SIZES[0].width, height: SIZES[0].height },
+        viewport: { width: sizesOf(s)[0].width, height: sizesOf(s)[0].height },
         reducedMotion: 'reduce',
         serviceWorkers: 'block'
       });
@@ -96,7 +108,7 @@ for (const s of STATES) {
       const started = Date.now();
       try {
         let reached = false;
-        for (const size of SIZES) {
+        for (const size of sizesOf(s)) {
           const cap: Capture = { size: size.id, ok: false, shot: shotName(s.id, theme.id, size.id) };
           try {
             if (!reached || s.redoAtPhone) {
@@ -123,7 +135,7 @@ for (const s of STATES) {
             cap.result = result;
             cap.ok = true;
           } catch (e) {
-            cap.error = e instanceof Error ? e.message.split('\n')[0] : String(e);
+            cap.error = e instanceof Error ? whatFailed(e.message) : String(e);
           }
           try {
             const full = s.fullPage ?? (s.kind === 'settings page' || s.kind === 'other page');

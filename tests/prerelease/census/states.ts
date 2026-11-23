@@ -14,7 +14,7 @@
 import * as fs from 'node:fs';
 import { expect, type Page, type Route } from '@playwright/test';
 import { recordEditLeases, startScan } from '../helpers';
-import { SEED_FILE, type Seed } from './paths';
+import { DESKTOP, EDIT_NARROWEST, EDIT_SIZES, GRID_SMALL, NARROW_SIZES, PHONE, SEED_FILE, SIZES, type Seed, type Size } from './paths';
 
 export type Kind =
   | 'dashboard'
@@ -42,9 +42,14 @@ export interface CensusState {
   scope?: string;
   /** Must be visible for the capture to count. Default: the scope, else `main, body`. */
   ready?: string;
-  /** At phone width set the state up again from the start instead of resizing the open state. */
+  /** The two sizes it is captured at (paths.ts). Default SIZES (desktop, then phone). EDIT_SIZES (desktop,
+   *  then 720 px) for a state that needs editing or Settings: a window narrower than 720 px can't edit or
+   *  open Settings by design (Task 109), so the state doesn't exist at phone width; the messages saying so
+   *  are states of their own (NARROW_SIZES). */
+  sizes?: readonly [Size, Size];
+  /** At the second size set the state up again from the start instead of resizing the open state. */
   redoAtPhone?: boolean;
-  /** When resizing to phone width closes the state (menus close on resize), this reopens it in the
+  /** When resizing to the second size closes the state (menus close on resize), this reopens it in the
    *  same page. Without it, the state is set up again from `path`. */
   atPhone?: (page: Page) => Promise<void>;
   /** Screenshot the whole page height (long pages). Default true for pages, false otherwise. */
@@ -54,6 +59,9 @@ export interface CensusState {
   fakeHosts?: RegExp;
 }
 
+/** The two sizes a state is captured at. */
+export const sizesOf = (s: CensusState): readonly [Size, Size] => s.sizes ?? SIZES;
+
 export const DEFAULT_SCOPE: Partial<Record<Kind, string>> = {
   dialog: '[role=dialog], [role=alertdialog]',
   question: '[role=dialog], [role=alertdialog]',
@@ -62,6 +70,9 @@ export const DEFAULT_SCOPE: Partial<Record<Kind, string>> = {
 };
 
 // ---------------------------------------------------------------- helpers for setups
+
+/** frontend/src/lib/stores/phoneScreen.ts EDIT_TOO_NARROW_TEXT: the words a window too narrow to edit says. */
+const TOO_NARROW_TEXT = 'To edit or open Settings, make this window at least 720 px wide.';
 
 const settled = (page: Page, ms = 350) => page.waitForTimeout(ms);
 
@@ -103,6 +114,13 @@ async function dialogTab(page: Page, name: string) {
 async function settingsReady(page: Page) {
   await expect(page.getByRole('heading', { level: 2 }).first()).toBeVisible({ timeout: 10_000 });
   await settled(page, 500);
+}
+
+/** THE Manage categories dialog of a Settings page (Task 96): every category's Edit and Delete are in it. */
+async function manageCategories(page: Page) {
+  await page.getByRole('button', { name: 'Manage categories', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('list', { name: 'Your categories' })).toBeVisible();
 }
 
 async function search(page: Page, text: string) {
@@ -204,33 +222,33 @@ export const STATES: CensusState[] = [
     id: 'dash-folder-open', kind: 'dashboard', title: 'Sample, a folder opened in place', path: '/sample',
     setup: async (p) => { await onSample(p, 'Folders'); await p.getByRole('button', { name: /^Lab, folder/ }).click(); await settled(p, 600); }
   },
-  { id: 'dash-edit', kind: 'dashboard', title: 'Sample in edit mode', path: '/sample', setup: editMode },
+  { id: 'dash-edit', sizes: EDIT_SIZES, kind: 'dashboard', title: 'Sample in edit mode', path: '/sample', setup: editMode },
   {
     id: 'dash-not-found', kind: 'other page', title: 'A dashboard address that does not exist', path: '/no-such-dashboard',
     setup: (p) => settled(p, 1200)
   },
 
   // ---- dashboard dialogs
-  { id: 'dlg-tile-edit', kind: 'dialog', title: 'Edit tile', path: '/sample', setup: (p) => editNode(p, 'Reddit', true) },
-  { id: 'dlg-folder-edit', kind: 'dialog', title: 'Edit folder', path: '/sample', setup: (p) => editNode(p, 'Search') },
+  { id: 'dlg-tile-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit tile', path: '/sample', setup: (p) => editNode(p, 'Reddit', true) },
+  { id: 'dlg-folder-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit folder', path: '/sample', setup: (p) => editNode(p, 'Search') },
   {
-    id: 'dlg-tab-edit', kind: 'dialog', title: 'Edit tab', path: '/sample',
+    id: 'dlg-tab-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit tab', path: '/sample',
     setup: async (p) => { await editMode(p); await p.getByRole('button', { name: 'Edit Home tab' }).click({ force: true }); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   {
-    id: 'dlg-add-tile', kind: 'dialog', title: 'New tile', path: '/sample',
+    id: 'dlg-add-tile', sizes: EDIT_SIZES, kind: 'dialog', title: 'New tile', path: '/sample',
     setup: async (p) => { await editMode(p); await p.getByRole('button', { name: 'Add tile' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   {
-    id: 'dlg-add-folder', kind: 'dialog', title: 'New folder', path: '/sample',
+    id: 'dlg-add-folder', sizes: EDIT_SIZES, kind: 'dialog', title: 'New folder', path: '/sample',
     setup: async (p) => { await editMode(p); await p.getByRole('button', { name: 'Add folder' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   {
-    id: 'dlg-add-tab', kind: 'dialog', title: 'New tab', path: '/sample',
+    id: 'dlg-add-tab', sizes: EDIT_SIZES, kind: 'dialog', title: 'New tab', path: '/sample',
     setup: async (p) => { await editMode(p); await p.getByRole('button', { name: 'Add tab' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   ...(['Name', 'Header', 'Background', 'Settings'] as const).map((t): CensusState => ({
-    id: `dlg-dashboard-edit-${t.toLowerCase()}`, kind: 'dialog', title: `Edit dashboard, ${t}`, path: '/sample',
+    id: `dlg-dashboard-edit-${t.toLowerCase()}`, sizes: EDIT_SIZES, kind: 'dialog', title: `Edit dashboard, ${t}`, path: '/sample',
     setup: async (p) => {
       await editMode(p);
       await p.getByRole('button', { name: 'Edit dashboard' }).click();
@@ -239,15 +257,15 @@ export const STATES: CensusState[] = [
     }
   })),
   {
-    id: 'dlg-move-copy', kind: 'dialog', title: 'Move or copy to…', path: '/sample',
+    id: 'dlg-move-copy', sizes: EDIT_SIZES, kind: 'dialog', title: 'Move or copy to…', path: '/sample',
     setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Reddit', true); await p.getByRole('menuitem', { name: 'Move or copy to…' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   {
-    id: 'dlg-icon-edit', kind: 'dialog', title: 'Edit icon (from the tile dialog)', path: '/sample',
+    id: 'dlg-icon-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit icon (from the tile dialog)', path: '/sample',
     setup: async (p) => { await editNode(p, 'Reddit', true); await p.getByRole('dialog').getByRole('button', { name: /Edit icon/ }).first().click(); await expect(p.getByRole('dialog')).toHaveCount(2); }
   },
   {
-    id: 'dlg-icon-picker', kind: 'dialog', title: 'Icon picker (from Edit icon)', path: '/sample',
+    id: 'dlg-icon-picker', sizes: EDIT_SIZES, kind: 'dialog', title: 'Icon picker (from Edit icon)', path: '/sample',
     setup: async (p) => {
       await editNode(p, 'Reddit', true);
       await p.getByRole('dialog').getByRole('button', { name: /Edit icon/ }).first().click();
@@ -258,7 +276,7 @@ export const STATES: CensusState[] = [
     }
   },
   {
-    id: 'q-discard', kind: 'question', title: 'Discard unsaved changes?', path: '/sample',
+    id: 'q-discard', sizes: EDIT_SIZES, kind: 'question', title: 'Discard unsaved changes?', path: '/sample',
     setup: async (p) => {
       await editMode(p);
       await contextMenuOn(p, 'Reddit', true);
@@ -269,7 +287,7 @@ export const STATES: CensusState[] = [
     }
   },
   {
-    id: 'q-delete-tile', kind: 'question', title: 'Delete a tile? (from the tile dialog)', path: '/sample',
+    id: 'q-delete-tile', sizes: EDIT_SIZES, kind: 'question', title: 'Delete a tile? (from the tile dialog)', path: '/sample',
     setup: async (p) => {
       await editNode(p, 'Reddit', true);
       await p.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
@@ -287,28 +305,28 @@ export const STATES: CensusState[] = [
     setup: async (p) => { await onSample(p); await p.getByRole('button', { name: 'Search', exact: true }).click(); await p.keyboard.type('zzqqxx'); await settled(p, 500); }
   },
   {
-    id: 'dlg-export', kind: 'dialog', title: 'Export dashboards', path: '/sample',
+    id: 'dlg-export', sizes: EDIT_SIZES, kind: 'dialog', title: 'Export dashboards', path: '/sample',
     setup: async (p) => { await editMode(p); await p.getByRole('button', { name: 'Export dashboards' }).click(); }
   },
   {
     id: 'menu-switcher', kind: 'menu', title: 'Dashboard switcher', path: '/sample',
     setup: async (p) => { await onSample(p); await p.getByRole('button', { name: /switch dashboard/ }).click(); }
   },
-  { id: 'menu-tile', kind: 'menu', title: 'Tile menu (edit mode)', path: '/sample', setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Reddit', true); }, atPhone: (p) => contextMenuOn(p, 'Reddit', true) },
-  { id: 'menu-folder', kind: 'menu', title: 'Folder menu (edit mode)', path: '/sample', setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Search'); }, atPhone: (p) => contextMenuOn(p, 'Search') },
+  { id: 'menu-tile', sizes: EDIT_SIZES, kind: 'menu', title: 'Tile menu (edit mode)', path: '/sample', setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Reddit', true); }, atPhone: (p) => contextMenuOn(p, 'Reddit', true) },
+  { id: 'menu-folder', sizes: EDIT_SIZES, kind: 'menu', title: 'Folder menu (edit mode)', path: '/sample', setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Search'); }, atPhone: (p) => contextMenuOn(p, 'Search') },
   {
-    id: 'menu-tile-size', kind: 'menu', title: 'Tile menu, Size sub-menu', path: '/sample',
+    id: 'menu-tile-size', sizes: EDIT_SIZES, kind: 'menu', title: 'Tile menu, Size sub-menu', path: '/sample',
     setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Reddit', true); await p.getByRole('menuitem', { name: /^Size/ }).click(); await settled(p); },
     atPhone: async (p) => { await contextMenuOn(p, 'Reddit', true); await p.getByRole('menuitem', { name: /^Size/ }).click(); await settled(p); }
   },
   {
-    id: 'menu-tab', kind: 'menu', title: 'Tab menu (edit mode)', path: '/sample',
+    id: 'menu-tab', sizes: EDIT_SIZES, kind: 'menu', title: 'Tab menu (edit mode)', path: '/sample',
     setup: async (p) => { await editMode(p); await p.getByRole('tab', { name: 'Switch to Home tab' }).click({ button: 'right' }); await expect(p.getByRole('menu')).toBeVisible(); },
     atPhone: async (p) => { await p.getByRole('tab', { name: 'Switch to Home tab' }).click({ button: 'right' }); await expect(p.getByRole('menu')).toBeVisible(); }
   },
   {
     id: 'pop-hover-card', kind: 'pop-up', title: 'Hover card on a tile', path: '/sample', scope: '.hover-card',
-    setup: async (p) => { await onSample(p); await p.getByRole('button', { name: 'Open Router' }).hover(); await expect(p.locator('.hover-card')).toBeVisible(); await settled(p, 400); }
+    setup: async (p) => { await onSample(p); await p.getByRole('button', { name: 'Open Google' }).hover(); await expect(p.locator('.hover-card')).toBeVisible(); await settled(p, 400); }
   },
   {
     id: 'pop-backend', kind: 'pop-up', title: 'Connection status tip', path: '/sample', scope: '[role=tooltip]',
@@ -316,107 +334,107 @@ export const STATES: CensusState[] = [
   },
 
   // ---- Settings pages
-  { id: 'set-dashboards', kind: 'settings page', title: 'Settings › Dashboards', path: '/settings/dashboards', setup: settingsReady },
+  { id: 'set-dashboards', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Dashboards', path: '/settings/dashboards', setup: settingsReady },
   {
-    id: 'set-dashboards-new', kind: 'settings page', title: 'Settings › Dashboards, New dashboard form', path: '/settings/dashboards',
+    id: 'set-dashboards-new', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Dashboards, New dashboard form', path: '/settings/dashboards',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'New dashboard' }).click(); await settled(p); }
   },
-  { id: 'set-add-to-hops', kind: 'settings page', title: 'Settings › Dashboards › Add to HOPS bookmark', path: '/settings/dashboards/add-to-hops', setup: settingsReady },
-  { id: 'set-dead-links', kind: 'settings page', title: 'Settings › Dashboards › Dead links', path: '/settings/dashboards/dead-links', setup: settingsReady },
-  { id: 'set-duplicates', kind: 'settings page', title: 'Settings › Dashboards › Duplicates', path: '/settings/dashboards/duplicates', setup: settingsReady },
-  { id: 'set-blocked', kind: 'settings page', title: 'Settings › Dashboards › Blocked status checks', path: '/settings/dashboards/blocked-status-checks', setup: settingsReady },
+  { id: 'set-add-to-hops', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Dashboards › Add to HOPS bookmark', path: '/settings/dashboards/add-to-hops', setup: settingsReady },
+  { id: 'set-dead-links', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Dashboards › Dead links', path: '/settings/dashboards/dead-links', setup: settingsReady },
+  { id: 'set-duplicates', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Dashboards › Duplicates', path: '/settings/dashboards/duplicates', setup: settingsReady },
+  { id: 'set-blocked', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Dashboards › Blocked status checks', path: '/settings/dashboards/blocked-status-checks', setup: settingsReady },
   {
-    id: 'set-tab-order', kind: 'settings page', title: 'Settings › Dashboards › Tab order', path: '/settings/dashboards',
+    id: 'set-tab-order', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Dashboards › Tab order', path: '/settings/dashboards',
     setup: async (p) => { await p.goto(`/settings/dashboards/tab-order/${await sampleId(p)}`); await settingsReady(p); }
   },
-  { id: 'set-icons', kind: 'settings page', title: 'Settings › Icons', path: '/settings/icons', setup: settingsReady },
-  { id: 'set-backgrounds', kind: 'settings page', title: 'Settings › Backgrounds', path: '/settings/backgrounds', setup: settingsReady },
-  { id: 'set-global', kind: 'settings page', title: 'Settings › Global settings', path: '/settings/global', setup: settingsReady },
+  { id: 'set-icons', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Icons', path: '/settings/icons', setup: settingsReady },
+  { id: 'set-backgrounds', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Backgrounds', path: '/settings/backgrounds', setup: settingsReady },
+  { id: 'set-global', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Global settings', path: '/settings/global', setup: settingsReady },
   {
-    id: 'set-global-advanced', kind: 'settings page', title: 'Settings › Global settings, advanced settings shown', path: '/settings/global',
+    id: 'set-global-advanced', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Global settings, advanced settings shown', path: '/settings/global',
     setup: async (p) => { await settingsReady(p); for (const b of await p.getByRole('button', { name: /^Show the \d+ advanced/ }).all()) await b.click(); await settled(p); }
   },
-  { id: 'set-discovery', kind: 'settings page', title: 'Settings › Discovery (no scans yet)', path: '/settings/discovery', setup: settingsReady },
-  { id: 'set-discovery-new', kind: 'settings page', title: 'Settings › Discovery › New discovery scan', path: '/settings/discovery/new', setup: settingsReady },
+  { id: 'set-discovery', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Discovery (no scans yet)', path: '/settings/discovery', setup: settingsReady },
+  { id: 'set-discovery-new', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Discovery › New discovery scan', path: '/settings/discovery/new', setup: settingsReady },
   {
-    id: 'set-discovery-results', kind: 'settings page', title: 'Settings › Discovery › Scan results (a stopped loopback scan)', path: '/settings/discovery',
+    id: 'set-discovery-results', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Discovery › Scan results (a stopped loopback scan)', path: '/settings/discovery',
     setup: async (p) => { const id = await startScan(p); await p.goto(`/settings/discovery/${id}`); await settingsReady(p); await settled(p, 600); }
   },
-  { id: 'set-detectors', kind: 'settings page', title: 'Settings › Discovery › Detectors', path: '/settings/discovery/detectors', setup: settingsReady },
-  { id: 'set-diagnostics', kind: 'settings page', title: 'Settings › Discovery › Diagnostics', path: '/settings/discovery/diagnostics', setup: settingsReady },
-  { id: 'set-helpers', kind: 'settings page', title: 'Settings › HOPS helpers', path: '/settings/helpers', setup: settingsReady },
-  { id: 'set-backups', kind: 'settings page', title: 'Settings › Backups', path: '/settings/backups', setup: settingsReady },
-  { id: 'set-logs', kind: 'settings page', title: 'Settings › Logs', path: '/settings/logs', setup: settingsReady },
-  { id: 'set-password', kind: 'settings page', title: 'Settings › Password', path: '/settings/password', setup: settingsReady },
-  { id: 'set-reset', kind: 'settings page', title: 'Settings › Factory reset', path: '/settings/reset', setup: settingsReady },
-  { id: 'page-add', kind: 'other page', title: 'Add to HOPS', path: '/add?url=https%3A%2F%2Fcensus.example.lan%2F&title=Census%20page', setup: (p) => settled(p, 1200) },
+  { id: 'set-detectors', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Discovery › Detectors', path: '/settings/discovery/detectors', setup: settingsReady },
+  { id: 'set-diagnostics', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Discovery › Diagnostics', path: '/settings/discovery/diagnostics', setup: settingsReady },
+  { id: 'set-helpers', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › HOPS helpers', path: '/settings/helpers', setup: settingsReady },
+  { id: 'set-backups', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Backups', path: '/settings/backups', setup: settingsReady },
+  { id: 'set-logs', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Logs', path: '/settings/logs', setup: settingsReady },
+  { id: 'set-password', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Password', path: '/settings/password', setup: settingsReady },
+  { id: 'set-reset', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Factory reset', path: '/settings/reset', setup: settingsReady },
+  { id: 'page-add', sizes: EDIT_SIZES, kind: 'other page', title: 'Add to HOPS', path: '/add?url=https%3A%2F%2Fcensus.example.lan%2F&title=Census%20page', setup: (p) => settled(p, 1200) },
 
   // ---- Settings dialogs and questions
   {
-    id: 'dlg-import', kind: 'dialog', title: 'Import dashboards', path: '/settings/dashboards',
+    id: 'dlg-import', sizes: EDIT_SIZES, kind: 'dialog', title: 'Import dashboards', path: '/settings/dashboards',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Import', exact: true }).click(); }
   },
   {
-    id: 'dlg-qr', kind: 'dialog', title: 'QR code', path: '/settings/dashboards',
+    id: 'dlg-qr', sizes: EDIT_SIZES, kind: 'dialog', title: 'QR code', path: '/settings/dashboards',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Show QR code for Sample' }).click(); await settled(p, 600); }
   },
   {
-    id: 'dlg-dashboard-edit-settings-page', kind: 'dialog', title: 'Edit dashboard (from Settings › Dashboards)', path: '/settings/dashboards',
+    id: 'dlg-dashboard-edit-settings-page', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit dashboard (from Settings › Dashboards)', path: '/settings/dashboards',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Edit dashboard Sample' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   {
-    id: 'q-delete-dashboard', kind: 'question', title: 'Delete "Sample"?', path: '/settings/dashboards',
+    id: 'q-delete-dashboard', sizes: EDIT_SIZES, kind: 'question', title: 'Delete "Sample"?', path: '/settings/dashboards',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Delete Sample' }).click(); }
   },
   {
-    id: 'set-icons-from-address', kind: 'settings page', title: 'Settings › Icons, From address panel', path: '/settings/icons',
+    id: 'set-icons-from-address', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Icons, From address panel', path: '/settings/icons',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'From address' }).click(); }
   },
   {
-    id: 'pop-preview-thumb', kind: 'pop-up', title: 'Icon preview pop-up (Settings › Icons)', path: '/settings/icons', scope: '[role=tooltip]',
+    id: 'pop-preview-thumb', sizes: EDIT_SIZES, kind: 'pop-up', title: 'Icon preview pop-up (Settings › Icons)', path: '/settings/icons', scope: '[role=tooltip]',
     setup: async (p) => { await settingsReady(p); await p.locator('button.preview-thumb').first().hover(); await expect(p.locator('[role=tooltip]').first()).toBeVisible(); await settled(p, 400); }
   },
   {
-    id: 'dlg-background-edit', kind: 'dialog', title: 'Background of a place (from Settings › Backgrounds)', path: '/settings/backgrounds',
+    id: 'dlg-background-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Background of a place (from Settings › Backgrounds)', path: '/settings/backgrounds',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: /^Edit Sample › Home/ }).first().click(); await expect(p.getByRole('dialog')).toBeVisible(); await settled(p, 600); }
   },
   {
-    id: 'q-restart', kind: 'question', title: 'Restart HOPS?', path: '/settings/global',
+    id: 'q-restart', sizes: EDIT_SIZES, kind: 'question', title: 'Restart HOPS?', path: '/settings/global',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Restart HOPS' }).first().click(); }
   },
   {
-    id: 'dlg-detector-new', kind: 'dialog', title: 'Add detector', path: '/settings/discovery/detectors',
+    id: 'dlg-detector-new', sizes: EDIT_SIZES, kind: 'dialog', title: 'Add detector', path: '/settings/discovery/detectors',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Add detector' }).click(); }
   },
   {
-    id: 'dlg-detector-edit', kind: 'dialog', title: 'Edit a built-in detector', path: '/settings/discovery/detectors',
+    id: 'dlg-detector-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit a built-in detector', path: '/settings/discovery/detectors',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Edit AdGuard Home' }).click(); }
   },
   // Edit category (Task 80, owner ruling AI3): a detector category's has Name and Icon.
   {
-    id: 'dlg-category-edit-detector', kind: 'dialog', title: 'Edit category (detector: Name and Icon)', path: '/settings/discovery/detectors',
-    setup: async (p) => { seeded('discovery-category'); await settingsReady(p); await p.getByRole('button', { name: 'Edit category Census lab' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
+    id: 'dlg-category-edit-detector', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit category (detector: Name and Icon)', path: '/settings/discovery/detectors',
+    setup: async (p) => { seeded('discovery-category'); await settingsReady(p); await manageCategories(p); await p.getByRole('button', { name: 'Edit category Census lab' }).click(); await expect(p.getByRole('dialog')).toHaveCount(2); }
   },
   {
-    id: 'set-helpers-add', kind: 'settings page', title: 'Settings › HOPS helpers, Add a computer', path: '/settings/helpers',
+    id: 'set-helpers-add', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › HOPS helpers, Add a computer', path: '/settings/helpers',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Add a computer' }).click(); await settled(p, 600); }
   },
   {
-    id: 'q-restore-backup', kind: 'question', title: 'Restore a backup?', path: '/settings/backups',
+    id: 'q-restore-backup', sizes: EDIT_SIZES, kind: 'question', title: 'Restore a backup?', path: '/settings/backups',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: /^Restore / }).first().click(); }
   },
   {
-    id: 'q-delete-backup', kind: 'question', title: 'Delete a backup?', path: '/settings/backups',
+    id: 'q-delete-backup', sizes: EDIT_SIZES, kind: 'question', title: 'Delete a backup?', path: '/settings/backups',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: /^Delete hops-backup/ }).first().click(); }
   },
   {
-    id: 'q-factory-reset', kind: 'question', title: 'Factory reset?', path: '/settings/reset',
+    id: 'q-factory-reset', sizes: EDIT_SIZES, kind: 'question', title: 'Factory reset?', path: '/settings/reset',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Factory reset' }).click(); }
   },
 
   // ---- toasts
   {
-    id: 'toast-success', kind: 'toast', title: 'Toast: done (Copied)', path: '/settings/icons',
+    id: 'toast-success', sizes: EDIT_SIZES, kind: 'toast', title: 'Toast: done (Copied)', path: '/settings/icons',
     setup: async (p) => {
       await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
       await settingsReady(p);
@@ -425,7 +443,7 @@ export const STATES: CensusState[] = [
     }
   },
   {
-    id: 'toast-error', kind: 'toast', title: "Toast: couldn't (the dashboard is being edited elsewhere)", path: '/sample',
+    id: 'toast-error', sizes: EDIT_SIZES, kind: 'toast', title: "Toast: couldn't (the dashboard is being edited elsewhere)", path: '/sample',
     setup: async (p) => {
       // Another browser holds the edit lease: a second context enters edit mode first.
       const other = await p.context().browser()!.newContext({ storageState: await p.context().storageState() });
@@ -444,35 +462,35 @@ export const STATES: CensusState[] = [
   },
 
   // ---- empty and no-match
-  { id: 'nomatch-icons', kind: 'empty or no match', title: 'Settings › Icons, nothing matches', path: '/settings/icons', setup: async (p) => { await settingsReady(p); await search(p, 'zzqqxx'); } },
-  { id: 'nomatch-backgrounds', kind: 'empty or no match', title: 'Settings › Backgrounds, nothing matches', path: '/settings/backgrounds', setup: async (p) => { await settingsReady(p); await search(p, 'zzqqxx'); } },
-  { id: 'nomatch-detectors', kind: 'empty or no match', title: 'Detectors, Yours (none yet)', path: '/settings/discovery/detectors', setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: /^Yours/ }).first().click(); await settled(p); } },
+  { id: 'nomatch-icons', sizes: EDIT_SIZES, kind: 'empty or no match', title: 'Settings › Icons, nothing matches', path: '/settings/icons', setup: async (p) => { await settingsReady(p); await search(p, 'zzqqxx'); } },
+  { id: 'nomatch-backgrounds', sizes: EDIT_SIZES, kind: 'empty or no match', title: 'Settings › Backgrounds, nothing matches', path: '/settings/backgrounds', setup: async (p) => { await settingsReady(p); await search(p, 'zzqqxx'); } },
+  { id: 'nomatch-detectors', sizes: EDIT_SIZES, kind: 'empty or no match', title: 'Detectors, Yours (none yet)', path: '/settings/discovery/detectors', setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: /^Yours/ }).first().click(); await settled(p); } },
 
   // ---- load errors (the read is made to fail in the browser; the server is untouched)
-  { id: 'err-icons', kind: 'load error', title: "Settings › Icons, couldn't load", path: '/settings/icons', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/icons(\?|$)/); await p.reload(); await settingsReady(p); } },
-  { id: 'err-backgrounds', kind: 'load error', title: "Settings › Backgrounds, couldn't load", path: '/settings/backgrounds', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/backgrounds(\?|$)/); await p.reload(); await settingsReady(p); } },
-  { id: 'err-global', kind: 'load error', title: "Settings › Global settings, couldn't load", path: '/settings/global', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/settings(\?|$)/); await p.reload(); await settingsReady(p); } },
-  { id: 'err-discovery', kind: 'load error', title: "Settings › Discovery, couldn't load", path: '/settings/discovery', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/discovery\/scans(\?|$)/); await p.reload(); await settingsReady(p); } },
-  { id: 'err-detectors', kind: 'load error', title: "Detectors, couldn't load", path: '/settings/discovery/detectors', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/discovery\/detectors(\?|$)/); await p.reload(); await settingsReady(p); } },
-  { id: 'err-helpers', kind: 'load error', title: "Settings › HOPS helpers, couldn't load", path: '/settings/helpers', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/helpers(\?|$)/); await p.reload(); await settingsReady(p); } },
-  { id: 'err-backups', kind: 'load error', title: "Settings › Backups, couldn't load", path: '/settings/backups', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/backups(\?|$)/); await p.reload(); await settingsReady(p); } },
-  { id: 'err-logs', kind: 'load error', title: "Settings › Logs, couldn't load", path: '/settings/logs', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/logs(\?|$)/); await p.reload(); await settingsReady(p); } },
+  { id: 'err-icons', sizes: EDIT_SIZES, kind: 'load error', title: "Settings › Icons, couldn't load", path: '/settings/icons', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/icons(\?|$)/); await p.reload(); await settingsReady(p); } },
+  { id: 'err-backgrounds', sizes: EDIT_SIZES, kind: 'load error', title: "Settings › Backgrounds, couldn't load", path: '/settings/backgrounds', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/backgrounds(\?|$)/); await p.reload(); await settingsReady(p); } },
+  { id: 'err-global', sizes: EDIT_SIZES, kind: 'load error', title: "Settings › Global settings, couldn't load", path: '/settings/global', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/settings(\?|$)/); await p.reload(); await settingsReady(p); } },
+  { id: 'err-discovery', sizes: EDIT_SIZES, kind: 'load error', title: "Settings › Discovery, couldn't load", path: '/settings/discovery', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/discovery\/scans(\?|$)/); await p.reload(); await settingsReady(p); } },
+  { id: 'err-detectors', sizes: EDIT_SIZES, kind: 'load error', title: "Detectors, couldn't load", path: '/settings/discovery/detectors', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/discovery\/detectors(\?|$)/); await p.reload(); await settingsReady(p); } },
+  { id: 'err-helpers', sizes: EDIT_SIZES, kind: 'load error', title: "Settings › HOPS helpers, couldn't load", path: '/settings/helpers', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/helpers(\?|$)/); await p.reload(); await settingsReady(p); } },
+  { id: 'err-backups', sizes: EDIT_SIZES, kind: 'load error', title: "Settings › Backups, couldn't load", path: '/settings/backups', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/backups(\?|$)/); await p.reload(); await settingsReady(p); } },
+  { id: 'err-logs', sizes: EDIT_SIZES, kind: 'load error', title: "Settings › Logs, couldn't load", path: '/settings/logs', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/logs(\?|$)/); await p.reload(); await settingsReady(p); } },
   { id: 'err-dashboard', kind: 'load error', title: "Dashboard, couldn't load (the configuration read fails)", path: '/sample', ready: 'button:has-text("Retry")', setup: async (p) => { await fail(p, /\/api\/config(\?|$)/); await p.reload(); await settled(p, 1500); } },
 
 
   // ---- seeded by census-setup.ts (the Census dashboard, an icon in use, a category with icons)
   { id: 'dash-census', kind: 'dashboard', title: 'Census dashboard (seeded: uploaded icon, script tile)', path: '/census', setup: onCensus },
   {
-    id: 'q-delete-icon-in-use', kind: 'question', title: 'Delete an icon in use ("Delete anyway")', path: '/settings/icons',
+    id: 'q-delete-icon-in-use', sizes: EDIT_SIZES, kind: 'question', title: 'Delete an icon in use ("Delete anyway")', path: '/settings/icons',
     setup: async (p) => { seeded('icon-in-use'); await settingsReady(p); await p.getByRole('button', { name: 'Delete census-icon', exact: true }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   {
-    id: 'q-delete-category', kind: 'question', title: 'Delete a category with icons', path: '/settings/icons',
-    setup: async (p) => { seeded('icon-category'); await settingsReady(p); await p.getByRole('button', { name: 'Delete category Census icons' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
+    id: 'q-delete-category', sizes: EDIT_SIZES, kind: 'question', title: 'Delete a category with icons', path: '/settings/icons',
+    setup: async (p) => { seeded('icon-category'); await settingsReady(p); await manageCategories(p); await p.getByRole('button', { name: 'Delete category Census icons' }).click(); await expect(p.locator('[role=dialog], [role=alertdialog]')).toHaveCount(2); }
   },
   {
-    id: 'dlg-category-edit', kind: 'dialog', title: 'Edit category (icon: Name only)', path: '/settings/icons',
-    setup: async (p) => { seeded('icon-category'); await settingsReady(p); await p.getByRole('button', { name: 'Edit category Census icons' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
+    id: 'dlg-category-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit category (icon: Name only)', path: '/settings/icons',
+    setup: async (p) => { seeded('icon-category'); await settingsReady(p); await manageCategories(p); await p.getByRole('button', { name: 'Edit category Census icons' }).click(); await expect(p.getByRole('dialog')).toHaveCount(2); }
   },
   {
     id: 'dlg-iframe', kind: 'dialog', title: 'A tile opened inside HOPS (the site is a census stub)', path: '/census', fakeHosts: /^census-frame\.example\.lan$/,
@@ -523,7 +541,7 @@ export const STATES: CensusState[] = [
     atPhone: async (p) => { await p.getByRole('button', { name: 'Recently used options' }).click(); await expect(p.getByRole('menu')).toBeVisible(); }
   },
   {
-    id: 'pop-reveal-note', kind: 'pop-up', title: "A folder's warning pop-up (stored below its minimum, served so in the browser; edit mode)", path: '/census-folders', scope: '.reveal-note-pop',
+    id: 'pop-reveal-note', sizes: [DESKTOP, GRID_SMALL], kind: 'pop-up', title: "A folder's warning pop-up (stored below its minimum, served so in the browser; edit mode)", path: '/census-folders', scope: '.reveal-note-pop',
     setup: async (p) => {
       seeded('small-folder');
       // As folder-below-min.spec does: the stored folder is served narrower than its minimum (no write path makes one).
@@ -546,13 +564,13 @@ export const STATES: CensusState[] = [
     atPhone: async (p) => { await p.locator('[data-folder-notes-mark]').first().click(); await expect(p.locator('.reveal-note-pop')).toBeVisible(); }
   },
   {
-    id: 'menu-helper-manage', kind: 'menu', title: 'HOPS helpers, a computer\'s Manage menu (it has no menu role: measured by its id)', path: '/settings/helpers', scope: '[role=menu], [id^="manage-menu-"]',
+    id: 'menu-helper-manage', sizes: EDIT_SIZES, kind: 'menu', title: 'HOPS helpers, a computer\'s Manage menu (it has no menu role: measured by its id)', path: '/settings/helpers', scope: '[role=menu], [id^="manage-menu-"]',
     setup: async (p) => { seeded('helper'); await settingsReady(p); await p.getByRole('button', { name: 'Manage' }).first().click(); await settled(p); }
   },
 
   // ---- banners and notices (made in the browser: route interception, offline mode)
   {
-    id: 'banner-parked-draft', kind: 'banner', title: 'Unsaved changes kept after signing out (parked draft)', path: '/census', ready: '.parked-banner',
+    id: 'banner-parked-draft', sizes: EDIT_SIZES, kind: 'banner', title: 'Unsaved changes kept after signing out (parked draft)', path: '/census', ready: '.parked-banner',
     setup: async (p) => {
       const leases = recordEditLeases(p);
       await censusEdit(p);
@@ -571,7 +589,7 @@ export const STATES: CensusState[] = [
     }
   },
   {
-    id: 'banner-conflict', kind: 'banner', title: 'Save refused: the dashboard changed elsewhere (conflict)', path: '/census', ready: '.conflict-banner',
+    id: 'banner-conflict', sizes: EDIT_SIZES, kind: 'banner', title: 'Save refused: the dashboard changed elsewhere (conflict)', path: '/census', ready: '.conflict-banner',
     setup: async (p) => {
       await censusEdit(p);
       await p.route(/\/api\/dashboards\/[^/]+$/, (r) => (r.request().method() === 'GET' ? r.fallback() : json(r, 409, { error: 'conflict', currentRevision: 99 })));
@@ -596,7 +614,7 @@ export const STATES: CensusState[] = [
     }
   },
   {
-    id: 'set-dead-links-results', kind: 'settings page', title: 'Settings › Dashboards › Dead links, with results (answered in the browser)', path: '/settings/dashboards/dead-links',
+    id: 'set-dead-links-results', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Dashboards › Dead links, with results (answered in the browser)', path: '/settings/dashboards/dead-links',
     setup: async (p) => {
       seeded('dashboard');
       const at = new Date().toISOString();
@@ -629,7 +647,66 @@ export const STATES: CensusState[] = [
     }
   },
 
+  // ---- too narrow to edit (Task 109): below 720 px a window can't edit or open Settings, and says so. Each
+  // state is set up again at each size (600 px, then a 375 px phone), where the words differ.
+  {
+    id: 'narrow-dashboard', sizes: NARROW_SIZES, redoAtPhone: true, kind: 'dashboard', title: "Sample signed in, too narrow to edit: no pencil or gear (at 600 px the note in the pencil's place, pressed)", path: '/sample',
+    ready: '.tab-canvas .entry',
+    setup: async (p) => {
+      await onSample(p);
+      await expect(p.getByRole('button', { name: 'Enter edit mode' })).toHaveCount(0);
+      await expect(p.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0);
+      if ((p.viewportSize()?.width ?? 0) <= PHONE.width) {
+        // A phone shows dashboards only: no pencil, no note, no gear; ☰ holds the rest (Task 92).
+        await expect(p.getByTestId('edit-too-narrow')).toHaveCount(0);
+        await expect(p.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
+        return;
+      }
+      // The note is dimmed (aria-disabled, so it keeps focus and presses): Enter says its words, as a click does.
+      const note = p.getByTestId('edit-too-narrow');
+      await expect(note).toHaveAttribute('aria-label', TOO_NARROW_TEXT);
+      await note.focus();
+      await p.keyboard.press('Enter');
+      await expect(p.locator('.toast', { hasText: TOO_NARROW_TEXT })).toBeVisible();
+    }
+  },
+  {
+    id: 'narrow-settings', sizes: NARROW_SIZES, redoAtPhone: true, kind: 'other page', title: 'Settings, too narrow: the bigger-window message', path: '/settings/global',
+    ready: '[data-testid="needs-bigger-screen"]',
+    setup: async (p) => {
+      const phone = (p.viewportSize()?.width ?? 0) <= PHONE.width;
+      await expect(p.getByTestId('needs-bigger-screen')).toContainText(phone ? 'Settings needs a bigger screen.' : TOO_NARROW_TEXT);
+      await expect(p.locator('.settings-shell')).toHaveCount(0);
+    }
+  },
+  {
+    id: 'narrow-add', sizes: NARROW_SIZES, redoAtPhone: true, kind: 'other page', title: 'Add to HOPS, too narrow: the bigger-window message', path: '/add?url=https%3A%2F%2Fcensus.example.lan%2F&title=Census%20page',
+    ready: '[data-testid="needs-bigger-screen"]',
+    setup: async (p) => {
+      const phone = (p.viewportSize()?.width ?? 0) <= PHONE.width;
+      await expect(p.getByTestId('needs-bigger-screen')).toContainText(
+        phone ? 'Adding a page to HOPS needs a bigger screen.' : 'To add a page to HOPS, make this window at least 720 px wide.'
+      );
+    }
+  },
+  {
+    id: 'q-narrow-unsaved', sizes: NARROW_SIZES, redoAtPhone: true, kind: 'question', title: 'Unsaved changes? (the window turned too narrow to edit)', path: '/sample',
+    setup: async (p) => {
+      // Edited at a width that edits, then made narrow: edit mode ends the way Stop editing ends it.
+      const size = p.viewportSize()!;
+      await p.setViewportSize({ width: EDIT_NARROWEST.width, height: size.height });
+      await editMode(p);
+      await contextMenuOn(p, 'Reddit', true);
+      await p.getByRole('menuitem', { name: 'Duplicate' }).click();
+      await expect(p.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ })).toBeEnabled();
+      await p.setViewportSize(size);
+      const q = p.locator('[role=dialog], [role=alertdialog]').filter({ hasText: 'Unsaved changes' });
+      await expect(q).toBeVisible();
+      await expect(q.getByRole('button', { name: 'Keep editing' })).toBeVisible();
+    }
+  },
+
   // ---- signed out
   { id: 'out-dashboard', kind: 'signed out', title: 'Sample, signed out', path: '/sample', signedOut: true, setup: (p) => onSample(p) },
-  { id: 'out-sign-in', kind: 'signed out', title: 'Sign in (opening Settings signed out)', path: '/settings', signedOut: true, scope: '[role=dialog]', setup: async (p) => { await expect(p.getByRole('dialog', { name: 'Sign in' })).toBeVisible(); } }
+  { id: 'out-sign-in', sizes: EDIT_SIZES, kind: 'signed out', title: 'Sign in (opening Settings signed out)', path: '/settings', signedOut: true, scope: '[role=dialog]', setup: async (p) => { await expect(p.getByRole('dialog', { name: 'Sign in' })).toBeVisible(); } }
 ];
