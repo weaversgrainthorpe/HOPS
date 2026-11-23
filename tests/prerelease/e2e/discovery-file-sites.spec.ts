@@ -124,7 +124,8 @@ test.describe('Sites from a file', () => {
 		const dialog = page.getByRole('dialog', { name: 'Add 1 tile to a dashboard' });
 		await dialog.getByLabel('A new dashboard').check();
 		await dialog.getByLabel('New dashboard name').fill(DASH);
-		await dialog.getByLabel('New tab name').fill('Found');
+		// A new dashboard's one tab is Home, as any new dashboard: no tab name to type (owner 2026-11-23).
+		await expect(dialog.getByLabel('New tab name')).toHaveCount(0);
 		await dialog.getByRole('button', { name: 'Add', exact: true }).click();
 		await expect(dialog).toHaveCount(0, { timeout: 15_000 });
 		// Add opens the new dashboard, with the site's tile on it.

@@ -34,6 +34,8 @@
   let dest = $state<TreeRow | undefined>(undefined);
   let gone = $state(false);
   let newTabName = $state('');
+  /** The first tab of a new dashboard: the same name the server gives one made in Settings › Dashboards. */
+  const NEW_DASHBOARD_TAB = 'Home';
   let newDashName = $state('');
   // The one new-dashboard rule (Settings › Dashboards' New dashboard, audit D5): a name, and an address
   // made from it that can be changed.
@@ -66,10 +68,10 @@
         ? { dashboardId: dest.dashboardId, tabId: dest.tabId, folderId: dest.folderId }
         : { dashboardId: dest.dashboardId, tabId: dest.tabId };
     }
-    if (!newTabName.trim()) return null;
-    if (mode === 'new-tab') return tabDash ? { dashboardId: tabDash, newTab: { name: newTabName.trim() } } : null;
+    if (mode === 'new-tab') return tabDash && newTabName.trim() ? { dashboardId: tabDash, newTab: { name: newTabName.trim() } } : null;
+    // A new dashboard starts with one tab called Home, as Settings › Dashboards' New dashboard does (owner 2026-11-23).
     return newDashName.trim() && !pathProblem
-      ? { newDashboard: { name: newDashName.trim(), path: newDashPath.trim() }, newTab: { name: newTabName.trim() } }
+      ? { newDashboard: { name: newDashName.trim(), path: newDashPath.trim() }, newTab: { name: NEW_DASHBOARD_TAB } }
       : null;
   });
 
@@ -161,10 +163,14 @@
           <small class="hint" id="promote-new-path-hint">Made from the name; change it if you like.</small>
         </div>
       {/if}
-      <div class="field">
-        <label for="promote-new-tab">New tab name</label>
-        <input id="promote-new-tab" type="text" bind:value={newTabName} autocomplete="off" />
-      </div>
+      {#if mode === 'new-tab'}
+        <div class="field">
+          <label for="promote-new-tab">New tab name</label>
+          <input id="promote-new-tab" type="text" bind:value={newTabName} autocomplete="off" />
+        </div>
+      {:else}
+        <p class="hint" data-testid="promote-home-tab">The new dashboard starts with one tab, {NEW_DASHBOARD_TAB}, like any new dashboard. Rename it later if you like.</p>
+      {/if}
     {/if}
 
     <div class="preview">

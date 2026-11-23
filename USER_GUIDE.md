@@ -2870,7 +2870,8 @@ Click **Add *n* to dashboard**. **Where should the tiles go?**
 - **A new tab on an existing dashboard**: pick the **Dashboard** and type a
   **New tab name**;
 - **A new dashboard**: type a **New dashboard name** (the path is made from
-  it) and a **New tab name**.
+  it). Like any new dashboard, it starts with one tab called **Home**; rename
+  it later if you like.
 
 Into a tab, each category becomes a folder (an existing top-level folder
 with the same name is reused). Into a folder, all the tiles go into it.

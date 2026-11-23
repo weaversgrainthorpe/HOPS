@@ -90,15 +90,22 @@ describe('PromoteDialog: targets from the v3 tree', () => {
     expect(onSubmit).toHaveBeenCalledWith({ dashboardId: 's1', newTab: { name: 'Found' } });
   });
 
-  it('a new dashboard needs a name and a tab name', async () => {
+  it('a new dashboard needs a name; its one tab is Home, as any new dashboard (owner 2026-11-23)', async () => {
     render(PromoteDialog, { count: 1, categories, busy: false, onSubmit, onCancel });
     await fireEvent.click(screen.getByLabelText('A new dashboard'));
-    await fireEvent.input(screen.getByLabelText('New dashboard name'), { target: { value: 'Lab' } });
+    expect(screen.queryByLabelText('New tab name')).toBeNull();
+    expect(screen.getByTestId('promote-home-tab')).toHaveTextContent('one tab, Home');
     expect(promote()).toBeDisabled();
-    await fireEvent.input(screen.getByLabelText('New tab name'), { target: { value: 'Services' } });
+    await fireEvent.input(screen.getByLabelText('New dashboard name'), { target: { value: 'Lab' } });
     await fireEvent.click(promote());
     // The one new-dashboard rule (D5): the address is made from the name and sent with it.
-    expect(onSubmit).toHaveBeenCalledWith({ newDashboard: { name: 'Lab', path: '/lab' }, newTab: { name: 'Services' } });
+    expect(onSubmit).toHaveBeenCalledWith({ newDashboard: { name: 'Lab', path: '/lab' }, newTab: { name: 'Home' } });
+  });
+
+  it('a new tab on an existing dashboard still asks for its name', async () => {
+    render(PromoteDialog, { count: 1, categories, busy: false, onSubmit, onCancel });
+    await fireEvent.click(screen.getByLabelText('A new tab on an existing dashboard'));
+    expect(screen.getByLabelText('New tab name')).toBeInTheDocument();
   });
 
   it('a chosen folder that disappears (refresh) is dropped and said so', async () => {
