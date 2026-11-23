@@ -12,6 +12,9 @@
    * hover card's does. `shape` 'picture' makes the large one wider, as a background is: `largeSize` wide (Settings ›
    * Backgrounds: 320), at the picture's own proportions (`aspect`, width ÷ height; 16:9 until known),
    * never wider than the window allows.
+   * Its hover name is the popover (its name is the popover's first line), never a `title` too (rulebook
+   * 33: no native title where a HOPS pop-up shows the same words): data-hover-popup marks it, as the
+   * hover card's action marks a tile (utils/hoverCard.ts HOVER_POPUP_ATTR).
    */
   import type { Snippet } from 'svelte';
   import { onDestroy, untrack } from 'svelte';
@@ -156,6 +159,7 @@
   aria-expanded={open}
   aria-describedby={open ? popId : undefined}
   data-preview-thumb
+  data-hover-popup
   onmouseenter={pointIn}
   onmouseleave={() => hide('hover')}
   onfocus={() => show('focus')}

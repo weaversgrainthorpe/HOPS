@@ -1,7 +1,10 @@
 // The one hover popup (tiles and folders): what it says, where it goes, and when it shows.
 // One popup for the whole page (HoverCard.svelte, mounted once in the root layout) driven by the
 // `hoverCard` action on each tile or folder title. It replaces the browser's native title there,
-// which can't be sized; the element keeps no `title` of its own (no double popups).
+// which can't be sized; the element keeps no `title` of its own (no double popups). Instead it carries
+// HOVER_POPUP_ATTR while it has a popup, as PreviewThumb and the connection dot do: the mark that its
+// name (and the full text of anything cut short inside it) shows on hover and keyboard focus, which the
+// screen census reads in place of a `title` (rulebook 16 and 33).
 //
 // Shows: after a short hover (HOVER_DELAY_MS, like the native one; at once when moving straight from
 // one popup to the next) and on keyboard focus. Hides: pointer leave, a press (a click or the start of
@@ -30,6 +33,8 @@ export interface HoverCardState {
 }
 
 export const HOVER_DELAY_MS = 500;
+/** Marks an element whose own HOPS pop-up shows its name on hover and keyboard focus (no `title`). */
+export const HOVER_POPUP_ATTR = 'data-hover-popup';
 /** Moving from one popup straight onto the next shows it at once (as native tooltips do). */
 const WARM_MS = 300;
 /** A scroll this soon after a keyboard show is the focus scrolling its item into view; later ones hide it. */
@@ -102,6 +107,8 @@ function clean(c: HoverCardContent): HoverCardContent {
 export function hoverCard(node: HTMLElement, content: HoverCardContent | null) {
   ensureGlobals();
   let current = content ? clean(content) : null;
+  const mark = () => (current ? node.setAttribute(HOVER_POPUP_ATTR, '') : node.removeAttribute(HOVER_POPUP_ATTR));
+  mark();
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const active = () => get(state)?.anchor === node;
@@ -145,6 +152,7 @@ export function hoverCard(node: HTMLElement, content: HoverCardContent | null) {
   return {
     update(next: HoverCardContent | null) {
       current = next ? clean(next) : null;
+      mark();
       if (!active()) return;
       const s = get(state);
       if (current) state.set({ anchor: node, content: current, byKeyboard: s?.byKeyboard ?? false, shownAt: s?.shownAt ?? Date.now() });
@@ -152,6 +160,7 @@ export function hoverCard(node: HTMLElement, content: HoverCardContent | null) {
     },
     destroy() {
       hide();
+      node.removeAttribute(HOVER_POPUP_ATTR);
       node.removeEventListener('pointerenter', onEnter);
       node.removeEventListener('pointerleave', onLeave);
       node.removeEventListener('pointerdown', onLeave);

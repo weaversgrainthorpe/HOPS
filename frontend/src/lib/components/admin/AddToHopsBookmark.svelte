@@ -25,8 +25,10 @@
   <p class="muted">
     For desktop browsers. If your browser won't let you drag it, make a new bookmark and paste this as its address:
   </p>
-  <div class="copy-row">
-    <input type="text" readonly value={href} aria-label="Add to HOPS bookmark code" onfocus={(e) => (e.currentTarget as HTMLInputElement).select()} />
+  <!-- The code in full, wrapped, as Settings › HOPS helpers shows a command (never a one-line field that
+       cuts it short): a click selects all of it; Copy copies it. -->
+  <div class="cmd">
+    <code class="line" data-bookmark-code>{href}</code>
     <CopyButton text={href} what="bookmark code" pronoun="the code below" size="medium" />
   </div>
   <p class="muted">
@@ -56,13 +58,24 @@
     text-decoration: none;
     cursor: grab;
   }
-  .copy-row {
+  /* As Settings › HOPS helpers' command lines (.cmd, .line). */
+  .cmd {
     display: flex;
+    align-items: flex-start;
     gap: 0.5rem;
+    min-width: 0;
   }
-  .copy-row input {
+  .line {
     flex: 1;
     min-width: 0;
-    font-family: var(--font-mono);
+    display: block;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-primary);
+    font-size: var(--font-tiny);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: all;
   }
 </style>

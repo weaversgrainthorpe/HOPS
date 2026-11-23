@@ -76,7 +76,7 @@
   } from '$lib/layout/geometry';
   import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf, type OpenBlock, type OpenOf, type PageOf } from '$lib/layout/inPlace';
   import { setInnerLimits, type InnerResize } from '$lib/editor/resize';
-  import { deriveFolderColours, outlineText } from '$lib/layout/folderColours';
+  import { colourBackgroundText, deriveFolderColours, outlineText } from '$lib/layout/folderColours';
   import { miniTabLabel, shapeParts, tabWantPx } from '$lib/layout/folderShapePaths';
   import { inPlaceTab } from '$lib/layout/inPlaceTab';
   import TileContent from './TileContent.svelte';
@@ -353,15 +353,22 @@
    */
   function lookText(f: FolderNode): string | undefined {
     if (shapeOf(f.shape) === 'folder-outline') return outlineText(f.textColor);
+    // A stored colour background fills a Rounded folder's whole surface: its text is that colour's.
+    if (shapeOf(f.shape) === 'rounded') {
+      const onBackground = colourBackgroundText(f.color, f.textColor, f.background);
+      if (onBackground) return onBackground;
+    }
     return deriveFolderColours(f.color, f.textColor).text;
   }
   const textColor = $derived(lookText(folder) ?? 'inherit');
   /**
    * A folder open in place always draws its own surface (Rounded, its colour or the theme's), so its
    * text is that surface's: Auto with no colour is the theme's text — never a coloured parent's
-   * inherited onto the theme surface.
+   * inherited onto the theme surface. A stored colour background is its surface too (colourBackgroundText).
    */
-  const inPlaceText = $derived(deriveFolderColours(folder.color, folder.textColor).text || 'var(--text-primary)');
+  const inPlaceText = $derived(
+    colourBackgroundText(folder.color, folder.textColor, folder.background) || deriveFolderColours(folder.color, folder.textColor).text || 'var(--text-primary)'
+  );
   /** Never silent: a stored look or colour that can't be drawn says so in edit mode. */
   function lookProblems(f: FolderNode): { unknownShape: string | null; unreadableColour: boolean } {
     return {

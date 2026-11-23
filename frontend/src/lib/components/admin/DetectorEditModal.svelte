@@ -308,7 +308,7 @@
     </fieldset>
 
     <div class="row row-split">
-      <div>
+      <div class="fits-choice">
         <label for="d-conf">Confidence</label>
         <select id="d-conf" bind:value={confidence}>
           <option value="high">High — ticked for you in the scan results</option>
@@ -343,8 +343,11 @@
   .row { display: flex; flex-direction: column; gap: 0.3rem; }
   .row-split { flex-direction: row; gap: 1rem; }
   /* Phones: one field per line, so a field's words are never cut short. */
-  @media (max-width: 480px) { .row-split { flex-direction: column; } }
   .row-split > div { flex: 1; display: flex; flex-direction: column; gap: 0.3rem; }
+  /* A drop-down's chosen words are never cut short: beside another field, its column is at least as wide
+     as its longest choice (at 720 px the even split was too narrow); the other column takes what's left. */
+  .row-split > .fits-choice { min-width: max-content; }
+  @media (max-width: 480px) { .row-split { flex-direction: column; } .row-split > .fits-choice { min-width: 0; } }
   input[type="text"], select, textarea {
     width: 100%; box-sizing: border-box;
   }

@@ -17,7 +17,7 @@
  * visible note.
  */
 
-import { MIN_TEXT_CONTRAST, alphaOf, autoTextFor, contrastRatio, drawnFill, parseHex, ratio, type Rgb } from '../utils/colorContrast';
+import { MIN_TEXT_CONTRAST, alphaOf, autoTextFor, contrastRatio, drawnFill, parseHex, ratio, textColourOn, type Rgb } from '../utils/colorContrast';
 
 /** WCAG AA for normal text (the one shared value). */
 export { MIN_TEXT_CONTRAST, contrastRatio };
@@ -99,6 +99,25 @@ function shadeKeeping(base: Rgb, to: Rgb, t: number, text: Rgb): string {
  * and warned about as on a coloured folder. Missing, unreadable or see-through: nothing is measured
  * and nothing is warned about (never a guess).
  */
+/**
+ * A folder with no colour of its own that draws a stored colour background (a legacy folder colour, kept as
+ * it was: components/background/legacyFolderColour.ts) has that colour as its surface, not the theme's. Where
+ * it fills the whole folder (Rounded, and every folder open in place), its text takes THE one rule on that
+ * colour (textColourOn, Auto or the folder's own Light / Dark), as it would were the colour the folder's.
+ * undefined: the folder has a colour of its own, no such background, one it inherits, or one that can't be
+ * read (the theme's text then, as before).
+ */
+export function colourBackgroundText(
+  color: string | null | undefined,
+  textColor: string | null | undefined,
+  background: { type?: string; value?: unknown; inherit?: boolean } | null | undefined
+): string | undefined {
+  if ((typeof color === 'string' && color.trim() !== '') || !background || background.type !== 'color' || background.inherit) return undefined;
+  if (typeof background.value !== 'string') return undefined;
+  const t = textColourOn(background.value, textColor);
+  return t.themed ? undefined : t.text;
+}
+
 export function deriveFolderColours(
   color?: string | null, textColor?: 'auto' | 'light' | 'dark' | string, themeSurface?: string | null,
   seeThrough = false

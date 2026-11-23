@@ -189,7 +189,7 @@ test('Settings › Dashboards › Add to HOPS bookmark shows the draggable bookm
   const href = (await link.getAttribute('href')) ?? '';
   expect(href.startsWith('javascript:')).toBe(true);
   expect(href).toContain(`${new URL(baseURL!).origin}/add?url=`);
-  await expect(page.getByLabel('Add to HOPS bookmark code')).toHaveValue(href);
+  await expect(page.locator('[data-bookmark-code]')).toHaveText(href);
   await expect(page.getByText(/Some sites block bookmarks like this one/)).toBeVisible();
   await expect(page.getByText(/For desktop browsers/)).toBeVisible();
 });

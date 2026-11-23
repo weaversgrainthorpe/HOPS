@@ -1406,6 +1406,23 @@ describe('folder text colour: one rule with tiles', () => {
       }
     }
   });
+  // Task 143: a folder with no colour of its own drawing a stored colour background (the Sample's Weather,
+  // #1e3a8a) had the theme's text on it: dark on navy in a light theme (1.7:1). Its text is that colour's.
+  const NAVY = { type: 'color', value: '#1e3a8a', opacity: 1 };
+  it('a Rounded folder with a colour background: Auto on that colour (white on navy), Light and Dark as chosen', async () => {
+    for (const [tc, want] of [['auto', 'rgb(255, 255, 255)'], [undefined, 'rgb(255, 255, 255)'], ['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(0, 0, 0)']] as const) {
+      const { container, unmount } = await renderTab([folder('f', [kid('a')], { shape: 'rounded', textColor: tc, background: NAVY })]);
+      expect(openText(container, 'f'), String(tc)).toBe(want);
+      unmount();
+    }
+  });
+  it('a folder open in place with a colour background: Auto on that colour', async () => {
+    openInPlace('d1', 'f', 's');
+    const { container, unmount } = await renderTab([folder('f', [sub('s', [kid('deep')], { shape: 'rounded', background: NAVY })])]);
+    expect(inPlaceEl(container, 's')!.style.color).toBe('rgb(255, 255, 255)');
+    unmount();
+    resetOpenInPlaceForTests();
+  });
   it('a folder open in place with a colour of its own: Auto on that colour', async () => {
     openInPlace('d1', 'f', 's');
     const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { color: '#3b82f6' })], { color: '#8b5cf6' })]);

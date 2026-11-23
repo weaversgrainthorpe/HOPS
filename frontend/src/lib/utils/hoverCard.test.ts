@@ -8,7 +8,8 @@ import {
   folderHoverContent,
   resetHoverCard,
   setHoverCardSuppressed,
-  HOVER_DELAY_MS
+  HOVER_DELAY_MS,
+  HOVER_POPUP_ATTR
 } from './hoverCard';
 
 describe('hover card content', () => {
@@ -85,6 +86,17 @@ describe('hoverCard action', () => {
     el.dispatchEvent(e);
   };
 
+  it('marks its element as having a hover name (no title of its own) only while it has a popup', () => {
+    expect(el.hasAttribute(HOVER_POPUP_ATTR)).toBe(true);
+    expect(el.hasAttribute('title')).toBe(false);
+    action.update?.(null);
+    expect(el.hasAttribute(HOVER_POPUP_ATTR)).toBe(false);
+    action.update?.({ name: 'NAS' });
+    expect(el.hasAttribute(HOVER_POPUP_ATTR)).toBe(true);
+    action.destroy();
+    expect(el.hasAttribute(HOVER_POPUP_ATTR)).toBe(false);
+    action = hoverCard(el, { name: 'NAS' });
+  });
   it('shows after the hover delay, not before; hides on leave', () => {
     enter();
     vi.advanceTimersByTime(HOVER_DELAY_MS - 1);
