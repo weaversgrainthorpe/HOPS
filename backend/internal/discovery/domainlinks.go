@@ -2,7 +2,7 @@ package discovery
 
 // Your domain (Task 138, design/specs/2026-11-23-your-domain-links-design.md).
 //
-// When Settings › Discovery › Your domain is set, a network scan tries, for
+// When Your domain (Settings › Global settings › Discovery) is set, a network scan tries, for
 // each row whose address has a name (its reverse-DNS name), the link
 // https://<the name's first part>.<your domain>/. HOPS uses that link only
 // when it answers AND the same detector (the same app) matches there as on
@@ -42,6 +42,9 @@ const (
 	DomainOutOfTime = "out-of-time" // the scan's time ran out before it was checked
 	DomainStopped   = "stopped"     // the scan was stopped before it was checked
 	DomainShared    = "shared"      // another address has the same name: never used for either
+	// DomainNotTried: no detector named the app on the address (the generic
+	// fallback found it), so "the same app" can't be told: not fetched.
+	DomainNotTried = "not-tried"
 	// DomainUnreadable: a stored check HOPS couldn't read back (said, never dropped).
 	DomainUnreadable = "unreadable"
 )
@@ -165,19 +168,20 @@ func newDomainChecker(domain string, dets []Detector, names map[string]string) *
 // check tries the domain link for one row: host is the row's address,
 // hostname its name, detID the detector that matched on the address and
 // addressURL the row's link by address. ctx is the whole scan's. It is nil
-// when there is nothing to try: no name, or no app to compare (a row the
-// fallback found has no detector, so "the same app" can't be told).
+// when there is nothing to try (no name). A row with no app to compare (the
+// generic fallback found it) is not tried, and says so (DomainNotTried).
 func (c *domainChecker) check(ctx context.Context, host, hostname, detID, addressURL string) *DomainCheck {
 	name, ok := domainCandidate(hostname, c.domain)
 	if !ok {
 		return nil
 	}
-	d, ok := c.dets[detID]
-	if !ok {
-		return nil
-	}
 	dc := &DomainCheck{Name: name, URL: domainLinkURL(name), AddressURL: addressURL}
 	defer c.count(dc)
+	d, ok := c.dets[detID]
+	if !ok {
+		dc.Outcome = DomainNotTried
+		return dc
+	}
 
 	c.mu.Lock()
 	if o, seen := c.owner[name]; seen && o != host {
@@ -331,11 +335,9 @@ func (c *domainChecker) whatAnswered(ans fileAnswer) string {
 
 // apply tries the domain link for a row about to be saved, and uses it as
 // the row's link when the same app answered there. Only a row whose link is
-// by its address is tried (the gateway's may already be by its name).
+// by its address is tried (the gateway's may already be by its name); a row
+// the fallback found is marked not tried (no app to compare).
 func (c *domainChecker) apply(ctx context.Context, det Detector, hostname string, r *Result) {
-	if det.IsFallback() {
-		return
-	}
 	u, err := url.Parse(r.SuggestedURL)
 	if err != nil || u.Hostname() != r.Host {
 		return
@@ -359,7 +361,7 @@ func (c *domainChecker) logSummary(scanID string) {
 		return
 	}
 	args := []any{"component", "discovery", "scan_id", scanID}
-	for _, k := range []string{DomainSame, DomainNoAnswer, DomainDifferent, DomainOutside, DomainOutOfTime, DomainStopped, DomainShared} {
+	for _, k := range []string{DomainSame, DomainNoAnswer, DomainDifferent, DomainOutside, DomainOutOfTime, DomainStopped, DomainShared, DomainNotTried} {
 		if n := c.counts[k]; n > 0 {
 			args = append(args, k, n)
 		}

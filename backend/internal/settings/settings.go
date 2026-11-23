@@ -330,7 +330,7 @@ var Definitions = []Definition{
 	// Your domain (Task 138): empty is off. A network scan tries
 	// https://<machine name>.<this domain>/ for each machine it can name and
 	// uses that link only when the same app answers there (discovery's
-	// domainlinks.go). Typed in Settings › Discovery.
+	// domainlinks.go). Set in Settings › Global settings › Discovery.
 	{
 		Key: KeyDiscoveryDomain, Type: "domain", Default: "",
 		Description: "If your sites are also reachable by name through your own domain (for example via a reverse proxy), " +

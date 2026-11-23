@@ -550,7 +550,7 @@ func (o *Orchestrator) runScan(scanID string) {
 	if domain := o.settings.Get(settings.KeyDiscoveryDomain); domain != "" && scan.Intensity != IntensityPassive {
 		if err := settings.CheckDomain(domain); err != nil {
 			slog.Error("discovery: the saved domain isn't a domain", "component", "discovery", "scan_id", scanID, "error", err)
-			o.addWarning(scanID, "HOPS didn't try links on your domain: the saved domain isn't one HOPS can use. Type it again in Settings › Discovery › Your domain. Details are in Settings › Logs.")
+			o.addWarning(scanID, "HOPS didn't try links on your domain: the saved domain isn't one HOPS can use. Type it again in Your domain, in Settings › Global settings › Discovery. Details are in Settings › Logs.")
 		} else {
 			dc := newDomainChecker(domain, dets, hints.hostnames())
 			o.setDomainChecker(scanID, dc)

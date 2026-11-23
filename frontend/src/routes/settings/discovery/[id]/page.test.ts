@@ -764,16 +764,21 @@ describe('discovery results: links on your domain', () => {
     ...result('d2', 'http://192.0.2.4:5432/'), host: '192.0.2.4',
     domainCheck: { outcome: 'no-answer', name: 'postgres.example.com', url: 'https://postgres.example.com/', addressUrl: 'http://192.0.2.4:5432/', why: 'no such name' },
   };
+  const fallback = {
+    ...result('d4', 'http://192.0.2.6/'), host: '192.0.2.6', detectorId: 'core/http-fallback',
+    domainCheck: { outcome: 'not-tried', name: 'photos.example.com', url: 'https://photos.example.com/', addressUrl: 'http://192.0.2.6/' },
+  };
   it('says each outcome under the link, and counts them', async () => {
-    m.getScan.mockResolvedValue({ scan, results: [same, none, result('d3', 'http://192.0.2.5/')], recentHosts: [], phase: '', warnings: [] });
+    m.getScan.mockResolvedValue({ scan, results: [same, none, result('d3', 'http://192.0.2.5/'), fallback], recentHosts: [], phase: '', warnings: [] });
     render(Page);
     const notes = await screen.findAllByTestId('domain-note');
     expect(notes.map((n) => n.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       'proxmox.example.com: same app, using it Use the address instead',
       'postgres.example.com: no answer, using the address',
+      "not tried: HOPS can't tell which app this is, so it can't check photos.example.com",
     ]);
     expect(screen.getByTestId('domain-summary').textContent).toMatch(
-      /HOPS tried the link by name for 2 rows\. 1 is the same app and uses the link by name, 1 had no answer\./
+      /3 rows have a machine name\. 1 is the same app and uses the link by name, 1 had no answer, 1 wasn't tried: HOPS can't tell which app it is\./
     );
   });
   it('switches the row back to its address, and saves it as a typed address is saved', async () => {

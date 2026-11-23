@@ -20,6 +20,7 @@ describe('Your domain words (Task 138)', () => {
     expect(domainLine(dc('stopped'))).not.toMatch(/no answer/);
     expect(domainLine(dc('shared'))).toMatch(/another machine has the same name/);
     expect(domainLine(dc('unreadable'))).toMatch(/couldn't read/);
+    expect(domainLine(dc('not-tried'))).toBe("not tried: HOPS can't tell which app this is, so it can't check proxmox.example.com");
   });
 
   it('offers the other link only when the name is the same app', () => {
@@ -32,9 +33,13 @@ describe('Your domain words (Task 138)', () => {
   it('counts the outcomes for the summary, and says nothing when no link was tried', () => {
     expect(domainSummary([{}, {}])).toBe('');
     expect(domainSummary([{ domainCheck: dc('same') }, { domainCheck: dc('same') }, { domainCheck: dc('no-answer') }, { domainCheck: dc('different') }, {}])).toBe(
-      'Your domain: HOPS tried the link by name for 4 rows. 2 are the same app and use the link by name, 1 had no answer, 1 had a different app. Each row says what happened under its link.'
+      'Your domain: 4 rows have a machine name. 2 are the same app and use the link by name, 1 had no answer, 1 had a different app. Each row says what happened under its link.'
     );
-    expect(domainSummary([{ domainCheck: dc('out-of-time') }])).toMatch(/1 row\. 1 wasn't checked because time ran out\./);
+    expect(domainSummary([{ domainCheck: dc('out-of-time') }])).toMatch(/1 row has a machine name\. 1 wasn't checked because time ran out\./);
+    // A row the fallback found is counted too, never left out.
+    expect(domainSummary([{ domainCheck: dc('same') }, { domainCheck: dc('not-tried') }, { domainCheck: dc('not-tried') }])).toBe(
+      "Your domain: 3 rows have a machine name. 1 is the same app and uses the link by name, 2 weren't tried: HOPS can't tell which apps they are. Each row says what happened under its link."
+    );
   });
 
   it('keeps a domain as the server stores it', () => {

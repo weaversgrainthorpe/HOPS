@@ -143,7 +143,8 @@ func TestDomainCheckOutcomes(t *testing.T) {
 	if dc := c.check(ctx, "192.0.2.11", "", "test/prox", "x"); dc != nil {
 		t.Errorf("no name: %+v", dc)
 	}
-	if dc := c.check(ctx, "192.0.2.12", "prox.internal", "core/http-fallback", "x"); dc != nil {
+	// A row the fallback found: no app to compare, so not tried, and said.
+	if dc := c.check(ctx, "192.0.2.12", "prox.internal", "core/http-fallback", "x"); dc == nil || dc.Outcome != DomainNotTried || dc.Name != "prox.example.com" {
 		t.Errorf("no detector to compare: %+v", dc)
 	}
 	if dc := newDomainChecker("", testDomainDets, nil).check(ctx, "192.0.2.1", "prox.internal", "test/prox", "x"); dc != nil {
@@ -195,13 +196,17 @@ func TestDomainCheckNeverMergesMachines(t *testing.T) {
 	if second.SuggestedURL != "https://192.0.2.41:8006/" || second.DomainCheck.Outcome != DomainShared {
 		t.Errorf("second machine with the same name: %+v, url %q", second.DomainCheck, second.SuggestedURL)
 	}
-	// A row the fallback found (no app to compare), or a link already by name, is not tried.
-	fb := &Result{Host: "192.0.2.20", SuggestedURL: "https://192.0.2.20:8006/"}
-	c.apply(ctx, httpFallbackDetector{}, "alpha.internal", fb)
+	// A row the fallback found (no app to compare) is marked not tried and keeps
+	// its address; a link already by name is left alone.
+	fb := &Result{Host: "192.0.2.50", SuggestedURL: "https://192.0.2.50:8006/"}
+	c.apply(ctx, httpFallbackDetector{}, "gamma.internal", fb)
+	if fb.DomainCheck == nil || fb.DomainCheck.Outcome != DomainNotTried || fb.SuggestedURL != "https://192.0.2.50:8006/" {
+		t.Errorf("fallback row: %+v, url %q", fb.DomainCheck, fb.SuggestedURL)
+	}
 	named := &Result{Host: "192.0.2.20", SuggestedURL: "https://router.internal/"}
 	c.apply(ctx, testDomainDets[0], "alpha.internal", named)
-	if fb.DomainCheck != nil || named.DomainCheck != nil {
-		t.Errorf("tried a row it shouldn't: %+v %+v", fb.DomainCheck, named.DomainCheck)
+	if named.DomainCheck != nil {
+		t.Errorf("tried a link already by name: %+v", named.DomainCheck)
 	}
 }
 
@@ -267,5 +272,38 @@ func TestDomainCheckStored(t *testing.T) {
 	}
 	if got, _ := store.GetResult("s", "plain"); got == nil || got.DomainCheck == nil || got.DomainCheck.Outcome != DomainUnreadable {
 		t.Fatalf("unreadable row: %+v", got)
+	}
+}
+
+// A machine with a name whose page no detector names (the generic fallback's
+// row): with a domain set, the row says it wasn't tried; nothing is fetched
+// at the name.
+func TestProbeFallbackRowSaysNotTried(t *testing.T) {
+	addr := httptest.NewServer(bodyPage("<html><title>Family Photos</title></html>"))
+	t.Cleanup(addr.Close)
+	port := portOf(t, addr.URL)
+	dns := withFakeFileDNS(t, map[string][]string{"photos.example.com": {"127.0.0.1"}})
+
+	o, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.CreateScan("fb", "127.0.0.1", IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	hints := newPassiveHints()
+	hints.putHostname("127.0.0.1", "photos.internal")
+	o.setDomainChecker("fb", newDomainChecker("example.com", nil, hints.hostnames()))
+	o.probeHost(context.Background(), "fb", "127.0.0.1", []int{port}, hints, nil)
+
+	rows, err := store.ListResults("fb")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("rows = %+v, %v", rows, err)
+	}
+	if dc := rows[0].DomainCheck; dc == nil || dc.Outcome != DomainNotTried || dc.Name != "photos.example.com" {
+		t.Fatalf("domain check = %+v", dc)
+	}
+	if !strings.HasPrefix(rows[0].SuggestedURL, "http://127.0.0.1:") {
+		t.Errorf("link %q, want the address", rows[0].SuggestedURL)
+	}
+	if len(dns.asked) != 0 {
+		t.Errorf("looked up %v for a row it didn't try", dns.asked)
 	}
 }

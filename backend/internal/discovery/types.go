@@ -106,7 +106,7 @@ type Result struct {
 	CurateOverrides map[string]interface{} `json:"curateOverrides,omitempty"`
 	CreatedAt       string                 `json:"createdAt"`
 	// DomainCheck is what the scan found when it tried the row's link on
-	// Your domain (Settings › Discovery, Task 138); nil when it had none to
+	// Your domain (Settings › Global settings › Discovery, Task 138); nil when it had none to
 	// try (no domain set, no name for the address, no app to compare).
 	DomainCheck *DomainCheck `json:"domainCheck,omitempty"`
 	// TileIcon / TileIconURL: the icon a tile made from this result gets

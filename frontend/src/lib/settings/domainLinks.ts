@@ -4,8 +4,15 @@
  * The server decides each outcome (backend/internal/discovery/domainlinks.go); these are only its words.
  */
 
-/** The setting's key, as the server's registry has it. */
+/** The setting's key, as the server's registry has it (set only in Settings › Global settings › Discovery). */
 export const DOMAIN_KEY = 'discovery.domain';
+
+/** Settings › Discovery's line about the setting: what is set, and where it is changed. */
+export function domainSettingLine(value: string): string {
+  return value
+    ? `Your domain: ${value} — scans try each machine's name there. Change it in`
+    : 'To have scans try each machine\'s name under your own domain, set Your domain in';
+}
 
 /** The box's example: never anyone's real domain. */
 export const DOMAIN_PLACEHOLDER = 'e.g. example.com';
@@ -47,6 +54,8 @@ export function domainLine(dc: DomainCheck): string {
       return `${n}: not checked (the scan was stopped), using the address`;
     case 'shared':
       return `${n}: another machine has the same name, so HOPS can't tell which it is; using the address`;
+    case 'not-tried':
+      return `not tried: HOPS can't tell which app this is, so it can't check ${n}`;
     case 'unreadable':
       return "HOPS couldn't read what this scan found on your domain for this row. Scan again to check it.";
     default:
@@ -70,11 +79,12 @@ const PARTS: readonly [string, string, string][] = [
   ['out-of-time', "wasn't checked because time ran out", "weren't checked because time ran out"],
   ['stopped', "wasn't checked because the scan was stopped", "weren't checked because the scan was stopped"],
   ['shared', 'shares its name with another machine', 'share their name with another machine'],
+  ['not-tried', "wasn't tried: HOPS can't tell which app it is", "weren't tried: HOPS can't tell which apps they are"],
   ['unreadable', "couldn't be read back", "couldn't be read back"]
 ];
 
 /**
- * The scan's counts ("" when it tried no link), e.g. "Your domain: HOPS tried the link by name for 3 rows. 2 are
+ * The scan's counts ("" when no row has a machine name to try), e.g. "Your domain: 3 rows have a machine name. 2 are
  * the same app and use the link by name, 1 had no answer. Each row says what happened under its link."
  */
 export function domainSummary(rows: readonly { domainCheck?: DomainCheck }[]): string {
@@ -94,5 +104,5 @@ export function domainSummary(rows: readonly { domainCheck?: DomainCheck }[]): s
   }
   const other = [...counts.values()].reduce((a, b) => a + b, 0);
   if (other > 0) parts.push(`HOPS can't say what happened for ${other}`);
-  return `Your domain: HOPS tried the link by name for ${total} ${total === 1 ? 'row' : 'rows'}. ${parts.join(', ')}. Each row says what happened under its link.`;
+  return `Your domain: ${total} ${total === 1 ? 'row has a machine name' : 'rows have a machine name'}. ${parts.join(', ')}. Each row says what happened under its link.`;
 }

@@ -45,7 +45,7 @@ export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
 		label: 'Status checks',
 		keys: ['status.checks_enabled', 'status.check_interval_minutes', 'status.check_timeout_seconds', 'status.dead_after_hours']
 	},
-	// Task 138: Your domain is also set on Settings › Discovery (DomainSetting), where scans are started.
+	// Task 138: Your domain is set here only; Settings › Discovery says what is set and links here (DomainNote).
 	{
 		id: 'discovery',
 		label: 'Discovery',
