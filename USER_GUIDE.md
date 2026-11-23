@@ -2864,7 +2864,8 @@ category before adding it.
   Each one says where it is, for example *Already: Jellyfin on Media*. These
   rows aren't ticked, and **Tick all** and **Tick all likely matches** leave
   them out; tick one by hand only if you want a second tile. A row whose
-  link by name (Your domain) is a tile counts too. If HOPS can't read your
+  link by name (Your domain), its address, or a tile's away link counts
+  too. If HOPS can't read your
   dashboards, it says so and keeps every row in the list.
 - Each row can copy its address or open it in a new tab.
 - **Edit…** on a row opens the tile dialog, so you can set its icon,
@@ -2938,10 +2939,13 @@ forwards to.
      [Reviewing a scan's results](#reviewing-a-scans-results));
    - **Other paths of a site in the list**: one site with several paths
      (your bookmarks of one Grafana, say) is one row; its other paths are
-     offered under its **Tile address** (**Other paths**);
+     offered under its **Tile address** (**Other paths**). HOPS checks only
+     the first one that answers; the others are marked *not checked*;
    - **Behind your proxy**: the address a name forwards to (from a
      Caddyfile, nginx, Traefik or Nginx Proxy Manager file). The name's row
-     is used, and says *behind your proxy: 192.0.2.10:8003*;
+     is used, and says *behind your proxy: 192.0.2.10:8003*. If the name
+     gives no site (say it leads outside your home network), HOPS checks the
+     address itself instead, and says so;
    - **Public sites, not checked**: listed by name only;
    - **Name couldn't be looked up**, **Didn't answer**, and **Answered, but
      not with a page you can open**, each with why;

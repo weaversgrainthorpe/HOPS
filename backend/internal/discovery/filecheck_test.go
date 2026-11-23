@@ -796,6 +796,13 @@ func TestFileCheckOneRowPerSite(t *testing.T) {
 	if why, _ := reasonIn(t, store, sc.ID, FileGroupNotPage, base); !strings.Contains(why, "404") {
 		t.Errorf("main page: %q", why)
 	}
+	// Fix round 1 (I5): the other path wasn't checked, and says so.
+	if why, _ := reasonIn(t, store, sc.ID, FileGroupOtherPath, base+"/d/long-dashboard"); why != OtherPathText+base+"/d/a" {
+		t.Errorf("other path: %q", why)
+	}
+	if rows[0].RawFingerprint["pathsChecked"] != nil {
+		t.Errorf("unchecked paths marked checked: %v", rows[0].RawFingerprint["pathsChecked"])
+	}
 }
 
 // Task 142: every address of a mixed file is counted once, in a row or a

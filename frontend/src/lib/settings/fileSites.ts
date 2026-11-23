@@ -130,6 +130,18 @@ export function behindNote(r: { rawFingerprint?: Record<string, unknown> }): str
 	return list.length ? `behind your proxy: ${list.join(', ')}` : '';
 }
 
+/** The other paths of a row that were checked (found by trying the file's path words); the rest weren't. */
+export function rowPathsChecked(r: { rawFingerprint?: Record<string, unknown> }): Set<string> {
+	const p = r.rawFingerprint?.pathsChecked;
+	return new Set(Array.isArray(p) ? p.filter((x): x is string => typeof x === 'string') : []);
+}
+
+/** For an address checked because the name its proxy answers for gave no site: says so, else ''. */
+export function nameNoSiteNote(r: { rawFingerprint?: Record<string, unknown> }): string {
+	const n = r.rawFingerprint?.nameNoSite;
+	return typeof n === 'string' && n ? `its name ${n} gave no site, so this address is used` : '';
+}
+
 /** A row found by trying a path named in the file (like /grafana), not an address of the file itself. */
 export function isPathWordRow(r: { rawFingerprint?: Record<string, unknown> }): boolean {
 	return r.rawFingerprint?.pathWord === true;
@@ -137,7 +149,7 @@ export function isPathWordRow(r: { rawFingerprint?: Record<string, unknown> }): 
 
 /** Each group's heading and what its "why" column says, in the order the page shows them. */
 export const FILE_GROUPS: { id: FileGroup; title: string; why: string }[] = [
-	{ id: 'other-path', title: 'Other paths of a site in the list', why: 'Offered in the address box of' },
+	{ id: 'other-path', title: 'Other paths of a site in the list', why: 'Why' },
 	{ id: 'behind', title: 'Behind your proxy', why: 'The name its row uses' },
 	{ id: 'public', title: 'Public sites, not checked', why: '' },
 	{ id: 'lookup', title: "Name couldn't be looked up", why: 'Why' },

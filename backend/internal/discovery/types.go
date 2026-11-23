@@ -35,8 +35,8 @@ const (
 	IntensityPassive = "passive"
 	IntensityLight   = "light"
 	IntensityFull    = "full"
-	// IntensityFile is a "From your file" check: the remembered addresses
-	// from an uploaded file, checked as a scan of their own (filecheck.go).
+	// IntensityFile is a "From your file" check: the addresses of one
+	// uploaded file, checked as a scan of their own (filecheck.go).
 	IntensityFile = "file"
 )
 

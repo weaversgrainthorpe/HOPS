@@ -88,12 +88,13 @@ func scrubSignInsFile(path string) error {
 }
 
 // privateFileEntriesWhere picks the scan_file_entries rows a copy never
-// holds (Task 142): the groups that hold names that may be public sites
-// (someone's bookmarks): public sites, names that couldn't be looked up, and
-// addresses not read. HOPS can't tell they aren't public, so they aren't
-// backed up; the live check keeps them until it is deleted. The same list as
-// discovery.PrivateFileGroups (scrub_test.go checks they match).
-const privateFileEntriesWhere = `grp IN ('public', 'lookup', 'not-read')`
+// holds (Task 142): the groups that may hold public sites (someone's
+// bookmarks): addresses behind a proxy (never checked), public sites, names
+// that couldn't be looked up, and addresses not read. HOPS can't tell they
+// aren't public, so they aren't backed up; the live check keeps them until it
+// is deleted. The same list as discovery.PrivateFileGroups
+// (filesites_backup_test.go checks they match).
+const privateFileEntriesWhere = `grp IN ('behind', 'public', 'lookup', 'not-read')`
 
 // oldFileTables held addresses remembered from files (3.2 development,
 // before Task 142); a copy of an older database never holds their rows.

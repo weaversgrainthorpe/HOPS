@@ -26,15 +26,42 @@ type ProxyPair struct {
 	Upstream FileAddress // the address it forwards to (Scheme may be "", Port 0 when none was written)
 }
 
-// maxProxyPairs: the most pairs read from one file (a fixed limit).
-const maxProxyPairs = 10000
+// Fixed limits on reading proxy pairs (not settings), so a crafted file can't
+// make the work grow with the square of its size: at most maxProxyPairs pairs,
+// maxProxyPerBlock names and forwarded-to addresses looked at in one site
+// block (the rest are ignored), and at most maxProxyWork name × address steps
+// in all, after which reading pairs stops. A real Caddyfile or nginx file uses
+// a tiny part of each.
+const (
+	maxProxyPairs    = 10000
+	maxProxyPerBlock = 1000
+	maxProxyWork     = 2_000_000
+	// maxNginxUpstreamBytes: how far an nginx upstream block's "}" is looked for.
+	maxNginxUpstreamBytes = 64 << 10
+	// maxTraefikDepth: the deepest a Traefik YAML key is followed (real ones nest about 6 deep).
+	maxTraefikDepth = 32
+)
 
 // proxyPairs finds the name → forwarded-to address pairs in text.
 func proxyPairs(text string) []ProxyPair {
 	var out []ProxyPair
 	seen := map[ProxyPair]bool{}
+	work := 0
 	add := func(names []string, ups []FileAddress) {
+		if len(names) > maxProxyPerBlock {
+			names = names[:maxProxyPerBlock]
+		}
+		if len(ups) > maxProxyPerBlock {
+			ups = ups[:maxProxyPerBlock]
+		}
+		if len(ups) == 0 {
+			return
+		}
 		for _, n := range names {
+			work++ // each name looked at counts too
+			if len(out) >= maxProxyPairs || work >= maxProxyWork {
+				return
+			}
 			n = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(n)), ".")
 			if !validFileHost(n) {
 				continue
@@ -43,8 +70,12 @@ func proxyPairs(text string) []ProxyPair {
 				continue // an address is not a name
 			}
 			for _, u := range ups {
+				work++
+				if len(out) >= maxProxyPairs || work >= maxProxyWork {
+					return
+				}
 				p := ProxyPair{Name: n, Upstream: u}
-				if seen[p] || len(out) >= maxProxyPairs {
+				if seen[p] {
 					continue
 				}
 				seen[p] = true
@@ -194,13 +225,14 @@ func nginxPairs(text string, add func([]string, []FileAddress)) {
 	upstreams := map[string][]FileAddress{}
 	for _, m := range nginxUpstreamRe.FindAllStringSubmatchIndex(text, -1) {
 		name := text[m[2]:m[3]]
-		end := strings.IndexByte(text[m[1]:], '}')
+		window := text[m[1]:min(len(text), m[1]+maxNginxUpstreamBytes)]
+		end := strings.IndexByte(window, '}')
 		if end < 0 {
 			continue
 		}
 		for line := range strings.Lines(text[m[1] : m[1]+end]) {
 			if s := nginxUpServerRe.FindStringSubmatch(stripComment(line)); s != nil {
-				if u, ok := parseUpstream(s[1]); ok {
+				if u, ok := parseUpstream(s[1]); ok && len(upstreams[name]) < maxProxyPerBlock {
 					upstreams[name] = append(upstreams[name], u)
 				}
 			}
@@ -259,12 +291,14 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, add func
 				name = name[:k]
 			}
 			if us, ok := upstreams[name]; ok {
-				ups = append(ups, us...)
+				ups = append(ups, us[:min(len(us), max(0, maxProxyPerBlock-len(ups)))]...)
 				continue
 			}
 		}
 		if u, ok := parseUpstream(target); ok {
-			ups = append(ups, u)
+			if len(ups) < maxProxyPerBlock {
+				ups = append(ups, u)
+			}
 		}
 	}
 	add(names, ups)
@@ -301,7 +335,9 @@ func traefikPairs(text string, add func([]string, []FileAddress)) {
 					}
 					for _, m := range traefikHostRe.FindAllStringSubmatch(value, -1) {
 						for _, q := range traefikQuoteRe.FindAllStringSubmatch(m[1], -1) {
-							routerHosts[name] = append(routerHosts[name], q[1])
+							if len(routerHosts[name]) < maxProxyPerBlock {
+								routerHosts[name] = append(routerHosts[name], q[1])
+							}
 						}
 					}
 				case "service":
@@ -311,7 +347,7 @@ func traefikPairs(text string, add func([]string, []FileAddress)) {
 			case "services":
 				name := full[i+1]
 				if strings.EqualFold(key, "url") {
-					if u, ok := parseUpstream(value); ok {
+					if u, ok := parseUpstream(value); ok && len(serviceURLs[name]) < maxProxyPerBlock {
 						serviceURLs[name] = append(serviceURLs[name], u)
 					}
 				}
@@ -356,7 +392,9 @@ func traefikPairs(text string, add func([]string, []FileAddress)) {
 			stack = stack[:len(stack)-1]
 		}
 		if value == "" || value == "{" {
-			stack = append(stack, level{indent, key})
+			if len(stack) < maxTraefikDepth {
+				stack = append(stack, level{indent, key})
+			}
 			continue
 		}
 		path := append([]string{}, tomlPath...)

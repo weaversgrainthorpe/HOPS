@@ -36,7 +36,7 @@ type DiffGone struct {
 	DetectorID    string `json:"detectorId"`
 	SuggestedName string `json:"suggestedName"`
 	SuggestedURL  string `json:"suggestedUrl"`
-	// Address is the full remembered address of a file check's row (with its
+	// Address is the full address from the file of a file check's row (with its
 	// path); empty for every other row.
 	Address string `json:"address,omitempty"`
 	// WasPromoted: it had become a dashboard tile, which may now be dead.
@@ -93,7 +93,7 @@ func ComputeDiff(prev, cur []*Result) (states map[string]string, previous map[st
 			return hp{r.Host, r.Port, r.Hostname}
 		}
 		if isFileRow(r) {
-			// The remembered address it was checked from: many sites share
+			// The address from the file it was checked from: many sites share
 			// one proxy's host and port (the path keeps /grafana and
 			// /pgadmin4 apart), and a bare address may answer on https
 			// in one check and http in the next (still the same site).

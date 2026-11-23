@@ -12,8 +12,7 @@ vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) })
 // The dashboards are read by the test itself (setLayout): Already on your dashboards (Task 142) reads them.
 vi.mock('$lib/stores/config', async () => ({
   ...(await vi.importActual<object>('$lib/stores/config')),
-  // A read takes a moment, as a real one does (the page's first scan read runs meanwhile).
-  loadConfig: vi.fn(() => new Promise<void>((done) => setTimeout(done, 50))),
+  loadConfig: vi.fn(async () => {}),
 }));
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
@@ -31,13 +30,14 @@ import * as api from '$lib/utils/api';
 import { categoryList } from '../../../../test/discoveryCategoryFixture';
 import { toast } from '$lib/stores/toast';
 import Page from './+page.svelte';
-import { config, configError } from '$lib/stores/config';
+import { config, configError, otherDashboards } from '$lib/stores/config';
 import type { LayoutDoc } from '$lib/types/layout';
 
 /** The dashboards the page reads (whole, as loadConfig leaves them). */
 function setLayout(dashboards: unknown[] = []) {
   config.set({ layoutVersion: 2, dashboards } as unknown as LayoutDoc);
   configError.set(null);
+  otherDashboards.set('ready');
 }
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
@@ -425,8 +425,10 @@ describe('Add and rows the scan replaced', () => {
     await fireEvent.input(within(dlg).getByLabelText('Description'), { target: { value: 'kept' } });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(container.querySelectorAll('tbody.result tr.fields')[1] as HTMLElement).getByTestId('row-edited')).toBeTruthy());
+    const before = m.getScan.mock.calls.length;
     done = true;
-    await waitFor(() => expect(m.getScan.mock.calls.some(([, since]) => !since) && m.getScan.mock.calls.length >= 4).toBe(true), { timeout: 4000 });
+    // The completion reload: a whole read after the scan says it has finished.
+    await waitFor(() => expect(m.getScan.mock.calls.slice(before).some(([, since]) => !since)).toBe(true), { timeout: 4000 });
     await waitFor(() => expect(within(container.querySelectorAll('tbody.result tr.fields')[1] as HTMLElement).getByTestId('row-edited')).toBeTruthy());
     m.updateScanResult.mockClear();
     await fireEvent.click(container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')[1]);
@@ -563,11 +565,30 @@ describe('a check of the addresses in your file', () => {
     expect(notes.map((n) => n.textContent?.trim())).toEqual(['behind your proxy: 192.0.2.10:8003']);
   });
 
+  it('fix round 1 (I2, I3): a tile at the forwarded-to address folds the name row; an address checked because its name gave no site says so', async () => {
+    setLayout([{ id: 'd1', name: 'Media', path: '/m', order: 0, tabs: [{ id: 't', name: 'Main', order: 0, root: { children: [
+      { id: 'x', kind: 'tile', type: 'link', name: 'Sonarr', url: 'http://192.0.2.10:8003', icon: '', openMode: 'newtab', size: 'medium', order: 0 }] } }] }]);
+    m.getScan.mockResolvedValue({
+      scan: { id: 's1', createdAt: '2026-11-20T10:00:00Z', cidr: 'from-file', intensity: 'file', label: 'From your file', state: 'complete', progressTotal: 2, progressDone: 2 },
+      results: [
+        fileRow('f2', 'sonarr.example.com', 'https://sonarr.example.com/', { behind: ['192.0.2.10:8003'] }),
+        fileRow('f3', '192.0.2.11:8004', 'http://192.0.2.11:8004/', { nameNoSite: 'radarr.example.com' }),
+      ],
+      recentHosts: [], phase: '', warnings: [],
+    });
+    render(Page);
+    expect((await screen.findByTestId('already-on-dashboards')).textContent).toContain('Already: Sonarr on Media');
+    expect((await screen.findByTestId('name-no-site-note')).textContent).toBe('its name radarr.example.com gave no site, so this address is used');
+  });
+
   it("a site's other paths are offered in its address box, and choosing one saves it as the row's link", async () => {
     m.updateScanResult.mockResolvedValue({});
     const { container } = render(Page);
     const pick = await screen.findByLabelText('Path for svc-f1') as HTMLSelectElement;
     expect([...pick.options].map((o) => o.value)).toEqual(['http://wiki.lan/grafana/', 'http://wiki.lan/grafana/d/long']);
+    // Fix round 1 (I5): a path HOPS didn't check says so.
+    expect([...pick.options].map((o) => o.textContent)).toEqual(['http://wiki.lan/grafana/', 'http://wiki.lan/grafana/d/long (not checked)']);
+    expect(screen.getByTestId('paths-unchecked').textContent).toContain('marked "not checked" weren\'t checked');
     await fireEvent.change(pick, { target: { value: 'http://wiki.lan/grafana/d/long' } });
     await waitFor(() => expect(m.updateScanResult).toHaveBeenCalledWith('s1', 'f1', expect.objectContaining({ overrides: expect.objectContaining({ url: 'http://wiki.lan/grafana/d/long' }) })));
     const box = container.querySelector('tbody[data-result-id="f1"] .input-with-icon input') as HTMLInputElement;
@@ -585,13 +606,17 @@ describe('already on your dashboards', () => {
     return [
       { ...result('a1', 'https://JELLYFIN.example.com:443'), suggestedName: 'Jellyfin', confidence: 'high' },
       { ...result('a2', 'http://10.0.0.7:8080/'), suggestedName: 'New app', confidence: 'high' },
-      { ...result('a3', 'http://10.0.0.8:8096/'), suggestedName: 'By name', confidence: 'high',
+      // As the server sends it after Your domain: its link is the name, its address kept apart.
+      { ...result('a3', 'https://films.example.com/'), suggestedName: 'By name', confidence: 'high',
         domainCheck: { outcome: 'same', name: 'films.example.com', url: 'https://films.example.com/', addressUrl: 'http://10.0.0.8:8096/' } },
+      // Fix round 1 (I1): its link is the name, and a tile opens its address.
+      { ...result('a4', 'https://radarr.example.com/'), suggestedName: 'Radarr', confidence: 'high',
+        domainCheck: { outcome: 'same', name: 'radarr.example.com', url: 'https://radarr.example.com/', addressUrl: 'http://10.0.0.9:7878/' } },
     ];
   }
   beforeEach(() => {
     setLayout([
-      dash('d1', 'Media', [tile('t1', 'Jellyfin', 'https://jellyfin.example.com/?x=1'), tile('t2', 'Films', 'https://films.example.com')]),
+      dash('d1', 'Media', [tile('t1', 'Jellyfin', 'https://jellyfin.example.com/?x=1'), tile('t2', 'Films', 'https://films.example.com'), tile('t4', 'Radarr', 'http://10.0.0.9:7878')]),
       dash('d2', 'Home', [tile('t3', 'Jellyfin again', 'https://jellyfin.example.com/')]),
     ]);
     m.getScan.mockResolvedValue({ scan: { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 },
@@ -603,9 +628,9 @@ describe('already on your dashboards', () => {
     const { container } = render(Page);
     const fold = await screen.findByTestId('already-on-dashboards') as HTMLDetailsElement;
     expect(fold.open).toBe(false);
-    expect(fold.querySelector('summary')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Already on your dashboards (2)');
+    expect(fold.querySelector('summary')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Already on your dashboards (3)');
     const where = [...fold.querySelectorAll('[data-testid="already-where"]')].map((e) => e.textContent?.trim());
-    expect(where).toEqual(['Already: Jellyfin on Media and 1 more', 'Already: Films on Media']);
+    expect(where).toEqual(['Already: Jellyfin on Media and 1 more', 'Already: Films on Media', 'Already: Radarr on Media']);
     const main = container.querySelector('table[aria-label="Results"]')!;
     expect([...main.querySelectorAll('tbody.result')].map((b) => b.getAttribute('data-result-id'))).toEqual(['a2']);
     // High confidence ticks a new row by default, never one already on a dashboard.
@@ -613,6 +638,7 @@ describe('already on your dashboards', () => {
     expect(box('a2').checked).toBe(true);
     expect(box('a1').checked).toBe(false);
     expect(box('a3').checked).toBe(false);
+    expect(box('a4').checked).toBe(false);
   });
 
   it('Select all and Tick all likely matches leave them out; one can still be ticked by hand', async () => {
@@ -635,9 +661,40 @@ describe('already on your dashboards', () => {
   it("the dashboards can't be read: said, and every row stays in the list", async () => {
     configError.set('HOPS is busy');
     const { container } = render(Page);
-    await waitFor(() => expect(container.querySelectorAll('tbody.result').length).toBe(3));
+    config.set(null);
+    await waitFor(() => expect(container.querySelectorAll('tbody.result').length).toBe(4));
     expect(screen.queryByTestId('already-on-dashboards')).toBeNull();
-    expect(document.body.textContent).toContain("Couldn't load your dashboards: HOPS is busy. So HOPS can't say which of these are already on your dashboards");
+    await waitFor(() => expect(document.body.textContent).toContain("Couldn't load your dashboards: HOPS is busy. So HOPS can't say which of these are already on your dashboards"));
+    // None is ticked for you while HOPS can't tell.
+    expect(container.querySelectorAll('tbody input[type="checkbox"]:checked')).toHaveLength(0);
+  });
+
+  it('fix round 1 (I6): dashboards read after the scan: a quiet reading line, never an alert; rows wait unticked, then fold', async () => {
+    const tiles = [dash('d1', 'Media', [tile('t2', 'Films', 'https://films.example.com')])];
+    config.set(null);
+    const { container } = render(Page);
+    await waitFor(() => expect(container.querySelectorAll('tbody.result').length).toBe(4));
+    expect(screen.getByTestId('reading-dashboards').textContent).toBe('Reading your dashboards to find which of these you already have…');
+    expect(screen.queryByRole('alert')).toBeNull();
+    const box = (id: string) => container.querySelector<HTMLInputElement>(`tbody[data-result-id="${id}"] input[type="checkbox"]`)!;
+    // High confidence, but not ticked until HOPS knows they aren't already tiles.
+    expect(box('a2').checked).toBe(false);
+    expect(box('a3').checked).toBe(false);
+    setLayout(tiles);
+    const fold = await screen.findByTestId('already-on-dashboards');
+    expect(fold.querySelector('tbody[data-result-id="a3"]')).not.toBeNull();
+    expect(box('a3').checked).toBe(false);
+    await waitFor(() => expect(box('a2').checked).toBe(true));
+    expect(screen.queryByTestId('reading-dashboards')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('m5: with every shown row already on a dashboard, Tick all is off', async () => {
+    m.getScan.mockResolvedValue({ scan: { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 },
+      results: [rows()[0]], recentHosts: [], phase: '', warnings: [] });
+    render(Page);
+    await screen.findByTestId('already-on-dashboards');
+    expect((screen.getByRole('checkbox', { name: /Tick all/ }) as HTMLInputElement).disabled).toBe(true);
   });
 });
 

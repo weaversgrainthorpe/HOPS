@@ -1841,7 +1841,7 @@ export async function updateSetting(key: string, value: string | number): Promis
 export type ScanState =
   | 'pending' | 'running' | 'complete'
   | 'cancelled' | 'failed' | 'promoted';
-// 'file': a check of the addresses remembered from a file (Sites from a file), not a network scan.
+// 'file': a check of the addresses in one file (Sites from a file), not a network scan.
 export type ScanIntensity = 'passive' | 'light' | 'full' | 'file';
 export type CurateState = 'pending' | 'selected' | 'ignored' | 'promoted';
 
@@ -2086,8 +2086,8 @@ export async function promoteScan(
 }
 
 // ---- Sites from a file (Settings › Discovery › Sites from a file) ----
-// A file's addresses are remembered; each check of them is a scan of its own kind ("From your file",
-// intensity 'file'). The file itself is never kept.
+// Each check looks only at the file given, as a scan of its own kind ("From your file", intensity
+// 'file'). No list of addresses is kept between checks, and the file itself is never kept.
 
 /** The most a file (or pasted text) may be: a fixed limit, the server's too. */
 export const FILE_SITES_MAX_BYTES = 5 * 1024 * 1024;

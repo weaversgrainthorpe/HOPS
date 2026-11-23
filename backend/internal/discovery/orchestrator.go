@@ -459,11 +459,12 @@ func (o *Orchestrator) runScan(scanID string) {
 	if err != nil {
 		slog.Error("discovery: scan disappeared before worker started",
 			"component", "discovery", "scan_id", scanID, "error", err)
+		o.takeFilePlan(scanID) // a file check's addresses don't outlive it
 		return
 	}
 
 	if scan.Intensity == IntensityFile {
-		// A "From your file" check: the remembered addresses, never a range.
+		// A "From your file" check: the addresses of one file, never a range.
 		ctx, maxMinutes, done := o.scanContext(scanID)
 		defer done()
 		o.runFileCheck(ctx, scan)

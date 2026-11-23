@@ -26,7 +26,7 @@
   import { isValidUrl } from '$lib/utils/url';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
-  import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning, dashboards, config, configError, needsWholeConfig } from '$lib/stores/config';
+  import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning, dashboards, config, configError, needsWholeConfig, otherDashboards } from '$lib/stores/config';
   import { tilePlaces, rowPlaces, placesText, type TilePlace } from '$lib/settings/onDashboards';
   import FileCheckGroups from '$lib/components/admin/FileCheckGroups.svelte';
   import {
@@ -47,7 +47,7 @@
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
   import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, SITE_NO_ICON, titleSignature, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { isFileScan, isFileRow, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, behindNote, isPathWordRow } from '$lib/settings/fileSites';
+  import { isFileScan, isFileRow, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote, isPathWordRow } from '$lib/settings/fileSites';
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   import { domainLine, domainSwitch, domainSummary, normaliseDomain, OLD_DOMAIN_NOTE } from '$lib/settings/domainLinks';
   import type { Entry } from '$lib/types';
@@ -163,7 +163,12 @@
   // listed apart, folded, unticked and never ticked by Select all (it would be a duplicate). It can
   // still be ticked by hand. Read from the dashboards HOPS holds; when they can't be read, that is
   // said and every row stays in the list.
-  const dashboardsKnown = $derived(!!$config && !needsWholeConfig($config) && !$configError);
+  // Known: every dashboard is held. Until then the rows wait unticked under a quiet "reading" line; only a
+  // real failure is said as one (LoadError), never the wait (fix round 1, I6).
+  const dashboardsKnown = $derived(!!$config && !needsWholeConfig($config));
+  const dashboardsError = $derived(
+    $configError || (typeof $otherDashboards === 'object' && $otherDashboards !== null ? $otherDashboards.error : '')
+  );
   const places = $derived(dashboardsKnown ? tilePlaces($config) : new Map<string, TilePlace[]>());
   const placesOf = $derived.by(() => {
     const out: Record<string, TilePlace[]> = {};
@@ -179,8 +184,10 @@
   const alreadyResults = $derived(visibleResults.filter((r) => isAlready(r)));
   const alreadyCount = $derived(results.filter((r) => isAlready(r)).length);
   let alreadyOpen = $state(false);
-  // A row that turns out to be on a dashboard (the dashboards were read after it was ticked by
-  // default) loses that default tick; a tick given by hand stays.
+  // A row that turns out to be on a dashboard loses a default tick; a tick given by hand stays. Rows
+  // read before the dashboards wait unticked (waitingTick) and get their default tick only once the
+  // dashboards are known and they aren't on one, so no row is shown ticked and then unticked.
+  let waitingTick = new Set<string>();
   $effect(() => {
     for (const r of results) {
       if (isAlready(r) && autoTicked.has(r.id)) {
@@ -188,6 +195,17 @@
         selected[r.id] = false;
       }
     }
+  });
+  $effect(() => {
+    if (!dashboardsKnown || waitingTick.size === 0) return;
+    for (const r of results) {
+      if (!waitingTick.has(r.id)) continue;
+      if (!isAlready(r) && r.curateState === 'pending' && !selected[r.id]) {
+        selected[r.id] = true;
+        autoTicked.add(r.id);
+      }
+    }
+    waitingTick = new Set();
   });
   // For a file check: the file's own rows, new or already on your dashboards (a row found by trying a
   // path the file names isn't an address of the file).
@@ -224,9 +242,9 @@
       goto('/settings', { replaceState: true }); // logged out: Settings asks for the password in place
       return;
     }
-    await loadConfig();
+    // The scan is read by the scanId effect below (once), alongside the dashboards: never twice.
     void loadCategories();
-    await refresh();
+    await loadConfig();
   });
 
   onDestroy(() => {
@@ -261,6 +279,7 @@
     diffLoadedFor = '';
     selected = {};
     autoTicked = new Set();
+    waitingTick = new Set();
     nameDrafts = {};
     urlDrafts = {};
     categoryDrafts = {};
@@ -393,6 +412,9 @@
           selected[r.id] = false;
         } else if (r.curateState === 'selected') {
           selected[r.id] = true;
+        } else if (r.curateState === 'pending' && r.confidence === 'high' && !dashboardsKnown) {
+          selected[r.id] = false;
+          waitingTick.add(r.id);
         } else if (r.curateState === 'pending' && r.confidence === 'high' && !isAlready(r)) {
           selected[r.id] = true;
           autoTicked.add(r.id);
@@ -683,6 +705,7 @@
       if (r.curateState === 'promoted') continue;
       selected[r.id] = state;
       autoTicked.delete(r.id);
+      waitingTick.delete(r.id);
     }
   }
   function selectAllHigh() {
@@ -709,6 +732,7 @@
   async function persistCurateState(r: DiscoveryResult, quiet = false): Promise<boolean> {
     lastPersistError = null;
     autoTicked.delete(r.id);
+    waitingTick.delete(r.id);
     if (!scan) return false;
     // Locked rows are read-only — the server rejects writes to them
     // anyway but skipping here avoids spurious error toasts on blur.
@@ -915,8 +939,7 @@
               </td>
               <td class:mono={!isFileRow(r)}>
                 {#if isFileRow(r)}
-                  <!-- From your file: the remembered address in full, with its path (two sites behind
-                       one proxy differ only by it). -->
+                  <!-- From your file: the address in full, as the file wrote it, with its path. -->
                   <span class="file-address">{fileRowAddress(r)}</span>
                 {:else if r.detectorId === 'dns/forward'}
                   <!-- Forward-enum hits live behind a reverse proxy:
@@ -933,6 +956,7 @@
                 {/if}
                 {#if r.gatewayNote}<div class="muted small" data-testid="gateway-note">{r.gatewayNote}</div>{/if}
                 {#if behindNote(r)}<div class="muted small" data-testid="behind-note">{behindNote(r)}</div>{/if}
+                {#if nameNoSiteNote(r)}<div class="muted small" data-testid="name-no-site-note">{nameNoSiteNote(r)}</div>{/if}
                 {#if placesOf[r.id]}<div class="muted small" data-testid="already-where">Already: {placesText(placesOf[r.id])}</div>{/if}
               </td>
               <td class="mono">{r.port}</td>
@@ -1026,14 +1050,20 @@
                   <!-- One row per site (Task 142): its other paths from the file, one click away (Your
                        domain's switch, below, does the same for the link by name). -->
                   {@const choices = [r.suggestedUrl, ...rowPaths(r)]}
+                  {@const checkedPaths = rowPathsChecked(r)}
+                  {@const unchecked = rowPaths(r).filter((c) => !checkedPaths.has(c)).length}
+                  <!-- Never unverified as verified (fix round 1, I5): a path HOPS didn't check says so. -->
                   <div class="muted small path-choice" data-testid="path-choice">
                     <label>Other paths:
                       <select class="path-select" aria-label={`Path for ${rowName}`} value={choices.includes(addr) ? addr : ''}
                         onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; if (v) useLink(r, v); }}>
                         {#if !choices.includes(addr)}<option value="">(typed)</option>{/if}
-                        {#each choices as c (c)}<option value={c}>{c}</option>{/each}
+                        {#each choices as c (c)}<option value={c}>{c === r.suggestedUrl || checkedPaths.has(c) ? c : `${c} (not checked)`}</option>{/each}
                       </select>
                     </label>
+                    {#if unchecked > 0}
+                      <div data-testid="paths-unchecked">HOPS stopped at the first path that answered, so the ones marked "not checked" weren't checked.</div>
+                    {/if}
                   </div>
                 {/if}
                 {#if r.domainCheck}
@@ -1303,7 +1333,7 @@
       {/if}
       <div class="curate-toolbar">
         <div class="bulk">
-          <TickAll checked={allShownTicked} some={someShownTicked} filtered={resultsFiltered} disabled={visibleResults.length === 0} onchange={toggleAll} />
+          <TickAll checked={allShownTicked} some={someShownTicked} filtered={resultsFiltered} disabled={mainResults.length === 0} onchange={toggleAll} />
           <Button variant="secondary" size="small" onclick={selectAllHigh}>Tick all likely matches</Button>
         </div>
         <!-- Any scan, any narrowing (the search, or What's new): ticked rows it hides are said, never quiet. -->
@@ -1326,11 +1356,13 @@
         </div>
       </div>
 
-      {#if !dashboardsKnown && !loading}
+      {#if !dashboardsKnown && dashboardsError}
         <!-- Never quiet (Task 142): without the dashboards HOPS can't tell which rows are already on them. -->
-        <LoadError what="your dashboards" error={$configError ?? (needsWholeConfig($config) ? 'HOPS is still reading them' : '')}
-          note="So HOPS can't say which of these are already on your dashboards: every row is in the list below."
+        <LoadError what="your dashboards" error={dashboardsError}
+          note="So HOPS can't say which of these are already on your dashboards: every row is in the list below, and none is ticked for you."
           retryLabel="Retry reading your dashboards" onretry={() => loadConfig()} />
+      {:else if !dashboardsKnown}
+        <p class="muted small" role="status" data-testid="reading-dashboards">Reading your dashboards to find which of these you already have…</p>
       {/if}
       {#if $discoveryCategories.error}
         <LoadError what="the discovery categories" error={$discoveryCategories.error} stale={$discoveryCategories.loaded} retryLabel="Retry the discovery categories" onretry={loadCategories} />

@@ -36,33 +36,63 @@ export function sameLink(a: string | null | undefined, b: string | null | undefi
 	return ka !== null && ka === linkKey(b);
 }
 
-/** Where a tile is: its name, and the dashboard it is on. */
+/** Where a tile is: its name, the dashboard it is on, and whether its away link is the one that matched. */
 export interface TilePlace {
 	tile: string;
 	dashboard: string;
+	away?: boolean;
+	/** Set by rowPlaces: the row's other path that matched (its own link and address need no note). */
+	path?: string;
 }
 
-/** Every tile's link key, with where each tile with that link is. */
+/** Every tile's link key (its link, and its away link), with where each tile with that link is. */
 export function tilePlaces(doc: LayoutDoc | null | undefined): Map<string, TilePlace[]> {
 	const out = new Map<string, TilePlace[]>();
-	eachTile(doc, ({ tile, dashboard }) => {
-		const key = linkKey(tile.url);
+	const put = (key: string | null, place: TilePlace) => {
 		if (key === null) return;
-		const place = { tile: typeof tile.name === 'string' && tile.name.trim() ? tile.name : tile.url, dashboard: dashboard.name };
 		const list = out.get(key);
 		if (list) list.push(place);
 		else out.set(key, [place]);
+	};
+	eachTile(doc, ({ tile, dashboard }) => {
+		const name = typeof tile.name === 'string' && tile.name.trim() ? tile.name : tile.url;
+		const key = linkKey(tile.url);
+		put(key, { tile: name, dashboard: dashboard.name });
+		const away = linkKey(typeof tile.awayUrl === 'string' ? tile.awayUrl : '');
+		if (away !== null && away !== key) put(away, { tile: name, dashboard: dashboard.name, away: true });
 	});
 	return out;
 }
 
-/** The links a row was found at: its link, the other paths offered for it, and (a network scan) its
- *  link by name on Your domain when that is the same app. */
-export function rowLinks(r: Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerprint' | 'domainCheck'>): string[] {
-	const out = [r.suggestedUrl];
+/** A row's links, each with the path note it gets when it is the one that matches ('' for none). */
+type RowLink = { url: string; path: string };
+
+/**
+ * The links a row stands for: its link, its own address (a network row whose link was switched to its
+ * name on Your domain keeps its address there), the address its proxy forwards to (a file row: http and
+ * https, as the file may not say), its link by name when that is the same app, and its other paths.
+ */
+export function rowLinks(r: Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerprint' | 'domainCheck'>): RowLink[] {
+	const out: RowLink[] = [{ url: r.suggestedUrl, path: '' }];
+	const dc = r.domainCheck;
+	if (dc?.addressUrl) out.push({ url: dc.addressUrl, path: '' });
+	if (dc && dc.outcome === 'same' && dc.url) out.push({ url: dc.url, path: '' });
+	const behind = r.rawFingerprint?.behind;
+	if (Array.isArray(behind))
+		for (const b of behind)
+			if (typeof b === 'string' && b) out.push({ url: `http://${b}/`, path: '' }, { url: `https://${b}/`, path: '' });
 	const paths = r.rawFingerprint?.paths;
-	if (Array.isArray(paths)) for (const p of paths) if (typeof p === 'string') out.push(p);
-	if (r.domainCheck && r.domainCheck.outcome === 'same' && r.domainCheck.url) out.push(r.domainCheck.url);
+	if (Array.isArray(paths))
+		for (const p of paths) {
+			if (typeof p !== 'string') continue;
+			let path = p;
+			try {
+				path = new URL(p).pathname;
+			} catch {
+				/* shown as written */
+			}
+			out.push({ url: p, path });
+		}
 	return out;
 }
 
@@ -71,22 +101,24 @@ export function rowPlaces(r: Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerpr
 	const seen = new Set<string>();
 	const out: TilePlace[] = [];
 	for (const link of rowLinks(r)) {
-		const key = linkKey(link);
+		const key = linkKey(link.url);
 		if (key === null) continue;
 		for (const p of places.get(key) ?? []) {
 			const id = `${p.tile}\u0000${p.dashboard}`;
 			if (!seen.has(id)) {
 				seen.add(id);
-				out.push(p);
+				out.push(link.path ? { ...p, path: link.path } : p);
 			}
 		}
 	}
 	return out;
 }
 
-/** "Jellyfin on Media", "Jellyfin on Media and 1 more". */
+/** "Jellyfin on Media", "Jellyfin on Media (its away link) and 1 more", "NAS admin on Home (at /admin)". */
 export function placesText(places: TilePlace[]): string {
 	if (places.length === 0) return '';
-	const first = `${places[0].tile} on ${places[0].dashboard}`;
+	const p = places[0];
+	const notes = [p.away ? 'its away link' : '', p.path ? `at ${p.path}` : ''].filter(Boolean).join(', ');
+	const first = `${p.tile} on ${p.dashboard}${notes ? ` (${notes})` : ''}`;
 	return places.length === 1 ? first : `${first} and ${places.length - 1} more`;
 }

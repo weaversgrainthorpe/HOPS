@@ -31,6 +31,9 @@ const doc = {
 	dashboards: [
 		{ id: 'd1', name: 'Media', path: '/media', order: 0, tabs: [{ id: 't1', name: 'Main', order: 0, root: { children: [
 			tile('a', 'Jellyfin', 'https://jellyfin.example.com/'),
+			tile('s', 'Sonarr', 'http://192.0.2.10:8003'),
+			{ ...tile('w', 'Wiki', 'http://192.0.2.20:8080/'), awayUrl: 'https://wiki.example.com/' },
+			tile('ad', 'NAS admin', 'http://192.0.2.30/admin'),
 			{ id: 'f', kind: 'folder', name: 'Boxes', content: { children: [tile('b', 'Jellyfin copy', 'https://JELLYFIN.example.com:443')] } }
 		] } }] },
 		{ id: 'd2', name: 'Home', path: '/', order: 1, tabs: [{ id: 't2', name: 'Main', order: 0, root: { children: [tile('c', 'NAS', 'http://192.0.2.5:5000/')] } }] }
@@ -47,10 +50,26 @@ describe('already on your dashboards', () => {
 		expect(placesText(rowPlaces(row('https://jellyfin.example.com/'), places))).toBe('Jellyfin on Media and 1 more');
 		expect(placesText(rowPlaces(row('http://192.0.2.5:5000'), places))).toBe('NAS on Home');
 		expect(rowPlaces(row('http://192.0.2.6:5000'), places)).toEqual([]);
-		expect(placesText(rowPlaces(row('http://192.0.2.5:5000/x', { rawFingerprint: { paths: ['http://192.0.2.5:5000/'] } }), places))).toBe('NAS on Home');
-		const byName = (outcome: string) => row('http://192.0.2.9:8096/', { domainCheck: { outcome, name: 'jellyfin.example.com', url: 'https://jellyfin.example.com/', addressUrl: 'http://192.0.2.9:8096/' } });
-		expect(rowPlaces(byName('same'), places)).toHaveLength(2);
-		// A name that answered with a different app is not this row's link.
-		expect(rowPlaces(byName('different'), places)).toEqual([]);
+		expect(placesText(rowPlaces(row('http://192.0.2.5:5000/x', { rawFingerprint: { paths: ['http://192.0.2.5:5000/'] } }), places))).toBe('NAS on Home (at /)');
+		// A row as the server sends it after Your domain: its link is the name, its address kept apart.
+		const byName = (outcome: string, name = 'films.example.com') => row(`https://${name}/`, {
+			domainCheck: { outcome, name, url: `https://${name}/`, addressUrl: 'http://192.0.2.5:5000/' } });
+		// Fix round 1 (I1): a tile at the row's address matches the row that now uses the name.
+		expect(placesText(rowPlaces(byName('same'), places))).toBe('NAS on Home');
+		// And the reverse: a tile at the name matches.
+		// (Its address is a tile too: both copies of Jellyfin and the NAS tile.)
+		expect(placesText(rowPlaces(byName('same', 'jellyfin.example.com'), places))).toBe('Jellyfin on Media and 2 more');
+		// A name that answered with a different app is not this row's link; its address still is.
+		const other = row('http://192.0.2.9:8096/', { domainCheck: { outcome: 'different', name: 'jellyfin.example.com', url: 'https://jellyfin.example.com/', addressUrl: 'http://192.0.2.9:8096/' } });
+		expect(rowPlaces(other, places)).toEqual([]);
+	});
+	it("fix round 1 (I2): a file row matches a tile at the address its proxy forwards to, and a tile's away link", () => {
+		const row = (suggestedUrl: string, fp: Record<string, unknown> = {}) => ({ suggestedUrl, rawFingerprint: fp });
+		expect(placesText(rowPlaces(row('https://sonarr.example.com/', { behind: ['192.0.2.10:8003'] }), places))).toBe('Sonarr on Media');
+		expect(placesText(rowPlaces(row('https://wiki.example.com/'), places))).toBe('Wiki on Media (its away link)');
+	});
+	it('a match on one of the row\'s other paths says which path', () => {
+		const r = { suggestedUrl: 'http://192.0.2.30/', rawFingerprint: { paths: ['http://192.0.2.30/admin'] } };
+		expect(placesText(rowPlaces(r, places))).toBe('NAS admin on Media (at /admin)');
 	});
 });

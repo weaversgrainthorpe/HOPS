@@ -50,9 +50,10 @@ const (
 var FileGroups = []string{FileGroupOtherPath, FileGroupBehind, FileGroupPublic, FileGroupLookup,
 	FileGroupNoAnswer, FileGroupNotPage, FileGroupNotChecked, FileGroupNotRead}
 
-// privateFileGroups hold names that may be public sites (someone's
-// bookmarks): a backup copy never holds them (database/scrub.go uses the same list).
-var privateFileGroups = []string{FileGroupPublic, FileGroupLookup, FileGroupNotRead}
+// privateFileGroups hold names or addresses that may be public sites
+// (someone's bookmarks, or a public address a proxy forwards to, never
+// checked): a backup copy never holds them (database/scrub.go uses the same list).
+var privateFileGroups = []string{FileGroupBehind, FileGroupPublic, FileGroupLookup, FileGroupNotRead}
 
 // PrivateFileGroups is privateFileGroups for the backup scrub.
 func PrivateFileGroups() []string { return append([]string(nil), privateFileGroups...) }
@@ -63,6 +64,9 @@ const (
 	NoAddressText    = "Its name doesn't lead to any address"
 	NotLookedUpText  = "Its name wasn't looked up (HOPS looks up at most 10,000 names in one check, or the check stopped)"
 	NotCheckedText   = "Not checked: the check stopped first"
+	// OtherPathText leads an other path's reason, then the row's link: once
+	// one path of a site answered, its other paths weren't checked.
+	OtherPathText = "Not checked: offered in the address box of "
 )
 
 // FileAddressText is how an address is shown: scheme://host[:port]path, or

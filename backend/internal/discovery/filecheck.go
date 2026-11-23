@@ -438,6 +438,13 @@ type fileCheckRun struct {
 	paths   []string
 	// behindNotes: each name's forwarded-to addresses, said on its row.
 	behindNotes map[string][]string
+	// rowHosts: the hosts that became a row (a name a proxy answers for wins
+	// over the address it forwards to only when it did).
+	rowHosts map[string]bool
+	// noSiteName: forwarded-to addresses checked themselves because their
+	// name gave no row, by host:port and by address text: that name.
+	noSiteName     map[string]string
+	noSiteNameText map[string]string
 
 	mu      sync.Mutex
 	sum     FileCheckSummary
@@ -461,7 +468,8 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 		return
 	}
 	fr := newFileResolver()
-	run := &fileCheckRun{o: o, scanID: scanID, fr: fr, clients: newFileClients(fr), paths: plan.Paths}
+	run := &fileCheckRun{o: o, scanID: scanID, fr: fr, clients: newFileClients(fr), paths: plan.Paths,
+		rowHosts: map[string]bool{}, noSiteName: map[string]string{}, noSiteNameText: map[string]string{}}
 	run.sum.ScanID = scanID
 	run.sum.Found = len(plan.Addresses) + plan.NotRead
 	run.sum.NotRead = plan.NotRead
@@ -474,12 +482,6 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 
 	addrs, behind, notes := splitBehind(plan.Addresses, plan.Proxies)
 	run.behindNotes = notes
-	for _, a := range plan.Addresses {
-		if name, ok := behind[a]; ok {
-			run.sum.BehindProxy++
-			run.entry(FileGroupBehind, FileAddressText(a), name)
-		}
-	}
 	kept := run.classify(ctx, addrs)
 	if ctx.Err() == nil {
 		var detWarnings []string
@@ -489,12 +491,48 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 		}
 	}
 	run.check(ctx, kept)
+	// An address a name forwards to is "behind your proxy" only when that
+	// name became a row. Otherwise it is checked as an address of its own,
+	// saying what happened to its name: never dropped for a row that isn't there.
+	var retry []FileAddress
+	for _, a := range plan.Addresses {
+		name, ok := behind[a]
+		if !ok {
+			continue
+		}
+		if run.rowHosts[name] {
+			run.sum.BehindProxy++
+			run.entry(FileGroupBehind, FileAddressText(a), name)
+			continue
+		}
+		retry = append(retry, a)
+		run.noSiteName[hostPortKey(a)] = name
+		run.noSiteNameText[FileAddressText(a)] = name
+	}
+	if len(retry) > 0 {
+		run.check(ctx, run.classify(ctx, retry))
+	}
 	run.saveEntries()
 	run.sayOutcome(run.saveSummary(ctx))
 }
 
+// hostPortKey is a's host and written port.
+func hostPortKey(a FileAddress) string { return a.Host + ":" + strconv.Itoa(a.Port) }
+
+// noSiteText is said with an address checked because its name gave no row.
+func noSiteText(name string) string {
+	return "its name " + name + " gave no site, so HOPS checked this address instead"
+}
+
 // entry puts an address in a group, with why.
 func (r *fileCheckRun) entry(group, address, reason string) {
+	if name, ok := r.noSiteNameText[address]; ok && group != FileGroupPublic {
+		if reason == "" {
+			reason = noSiteText(name)
+		} else {
+			reason += " (" + noSiteText(name) + ")"
+		}
+	}
 	r.mu.Lock()
 	r.entries = append(r.entries, fileGroupEntry{group: group, FileEntry: FileEntry{Address: address, Reason: reason}})
 	r.mu.Unlock()
@@ -758,7 +796,10 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 		rest = nil
 	}
 
-	var alts []string
+	// alts: the other paths offered in the row's address box; checkedAlts:
+	// those that were checked and answered with a page (the rest weren't
+	// checked, and the page says so).
+	var alts, checkedAlts []string
 	pathWord := false
 	if chosen == nil && root != nil && ctx.Err() == nil {
 		inFile := map[string]bool{}
@@ -789,6 +830,7 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 			chosen, pathWord = found[0], true
 			for _, f := range found[1:] {
 				alts = append(alts, fileURLWith(f.a, f.scheme))
+				checkedAlts = append(checkedAlts, fileURLWith(f.a, f.scheme))
 			}
 		}
 	}
@@ -807,14 +849,14 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 		r.mu.Lock()
 		r.sum.OtherPaths++
 		r.mu.Unlock()
-		r.entry(FileGroupOtherPath, FileAddressText(a), link)
+		r.entry(FileGroupOtherPath, FileAddressText(a), OtherPathText+link)
 	}
 	if !pathWord {
 		r.mu.Lock()
 		r.sum.Rows++
 		r.mu.Unlock()
 	}
-	r.emit(ctx, chosen, alts, pathWord)
+	r.emit(ctx, chosen, alts, checkedAlts, pathWord)
 }
 
 // notPage puts an address that answered without a page a person can open in its group.
@@ -837,8 +879,9 @@ func (r *fileCheckRun) saveFailed(err error) {
 }
 
 // emit writes the result row for a site: t is its link; alts the other
-// paths offered in its address box; pathWord: found by trying a path word.
-func (r *fileCheckRun) emit(ctx context.Context, t *fileTried, alts []string, pathWord bool) {
+// paths offered in its address box (checkedAlts of them were checked);
+// pathWord: found by trying a path word.
+func (r *fileCheckRun) emit(ctx context.Context, t *fileTried, alts, checkedAlts []string, pathWord bool) {
 	a, scheme, ans := t.a, t.scheme, t.ans
 	site := fileURLWith(a, scheme)
 	u, err := url.Parse(site)
@@ -851,12 +894,21 @@ func (r *fileCheckRun) emit(ctx context.Context, t *fileTried, alts []string, pa
 	}
 	fp := map[string]interface{}{"source": fileRowSource, "httpStatus": ans.status, "state": ans.state,
 		"address": FileAddressText(a)}
+	if len(checkedAlts) > 0 {
+		fp["pathsChecked"] = checkedAlts
+	}
 	if len(alts) > 0 {
 		fp["paths"] = alts
 	}
 	if notes := r.behindNotes[a.Host]; len(notes) > 0 {
 		fp["behind"] = notes
 	}
+	if name, ok := r.noSiteName[hostPortKey(a)]; ok {
+		fp["nameNoSite"] = name
+	}
+	r.mu.Lock()
+	r.rowHosts[a.Host] = true
+	r.mu.Unlock()
 	if pathWord {
 		fp["pathWord"] = true
 	}

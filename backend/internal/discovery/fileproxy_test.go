@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func pairTexts(ps []ProxyPair) []string {
@@ -130,5 +131,101 @@ func TestFileCheckNameWinsOverForwardedAddress(t *testing.T) {
 	addsUp(t, n.Summary)
 	if why, _ := reasonIn(t, store, sc.ID, FileGroupBehind, "127.0.0.1:8003"); why != "sonarr.home.example" {
 		t.Errorf("behind group: %q", why)
+	}
+}
+
+// Fix round 1 (I3): a forwarded-to address is "behind your proxy" only when
+// its name became a row. When the name gives no row (here it leads to a
+// public address, so it isn't checked), the address is checked as one of its
+// own, saying what happened to its name; it is never dropped.
+func TestFileCheckForwardedAddressCheckedWhenNameGivesNoRow(t *testing.T) {
+	up := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "<title>Sonarr</title>")
+	}))
+	withFakeFileDNS(t, map[string][]string{"sonarr.example.com": {"203.0.113.5"}})
+	text := fmt.Sprintf("sonarr.example.com {\n\treverse_proxy 127.0.0.1:%d\n}\n", up)
+	ex := ExtractAddresses(text)
+	if len(ex.Proxies) != 1 {
+		t.Fatalf("pairs = %v", ex.Proxies)
+	}
+	o, store, _ := newLimitsOrchestrator(t)
+	_, _, sc, rows := submitPlanAndWait(t, o, store, PlanFromExtracted(ex))
+	if len(rows) != 1 || rows[0].SuggestedName != "Sonarr" || rows[0].RawFingerprint["nameNoSite"] != "sonarr.example.com" {
+		t.Fatalf("rows = %+v", rows)
+	}
+	n := notesOf(t, store, sc.ID)
+	if s := n.Summary; s.BehindProxy != 0 || s.Public != 1 || s.Rows != 1 || s.Found != 2 {
+		t.Errorf("summary = %+v", s)
+	}
+	addsUp(t, n.Summary)
+	if g := n.Groups[FileGroupBehind]; g.Total != 0 {
+		t.Errorf("behind group claims a row: %+v", g)
+	}
+
+	// The forwarded-to address doesn't answer either: listed, with what happened to its name.
+	closed := closedPort(t)
+	ex = ExtractAddresses(fmt.Sprintf("sonarr.example.com {\n\treverse_proxy 127.0.0.1:%d\n}\n", closed))
+	_, _, sc, rows = submitPlanAndWait(t, o, store, PlanFromExtracted(ex))
+	if len(rows) != 0 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	why, ok := reasonIn(t, store, sc.ID, FileGroupNoAnswer, fmt.Sprintf("127.0.0.1:%d", closed))
+	if !ok || !strings.Contains(why, "its name sonarr.example.com gave no site") {
+		t.Errorf("no answer = %q (%v)", why, ok)
+	}
+	addsUp(t, notesOf(t, store, sc.ID).Summary)
+}
+
+// Fix round 1 (I4): reading proxy pairs is bounded: crafted Caddyfile, nginx
+// and Traefik files of 5 MB finish quickly, and the work grows in step with
+// the size, never with its square (a file 4 times bigger takes well under 16
+// times as long; the time limit is loose, as -race slows every step).
+func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
+	build := func(size int, head, line string) string {
+		var b strings.Builder
+		b.WriteString(head)
+		for i := 0; b.Len() < size; i++ {
+			fmt.Fprintf(&b, line, i)
+		}
+		return b.String()
+	}
+	names := func(size int) string { return build(size, "", "n%d.example.com ") }
+	files := map[string]func(size int) string{
+		"caddy, many names and upstreams in one block": func(n int) string {
+			return names(n/2) + "{\n" + build(n/2, "", "\treverse_proxy 192.0.2.%d:80\n") + "}\n"
+		},
+		"caddy, many names, an upstream repeated": func(n int) string {
+			return names(n/2) + "{\n" + build(n/2, "", "\treverse_proxy 192.0.2.1:80 # %d\n") + "}\n"
+		},
+		"nginx, open upstreams": func(n int) string {
+			return build(n, "server { server_name a.example.com; proxy_pass http://u0; }\n", "upstream u%d {\n server 192.0.2.1:80;\n")
+		},
+		"nginx, one big upstream used many times": func(n int) string {
+			return "upstream big {\n" + build(n/2, "", " server 192.0.2.%d:80;\n") + "}\nserver { server_name " + names(n/4) + ";\n" + build(n/4, "", " proxy_pass http://big; # %d\n") + "}\n"
+		},
+		"traefik, keys nested deeper and deeper": func(n int) string {
+			var b strings.Builder
+			b.WriteString("rule: Host(`a.example.com`)\n")
+			for i := 0; b.Len() < n; i++ {
+				b.WriteString(strings.Repeat(" ", i%2000) + "k:\n")
+			}
+			return b.String()
+		},
+	}
+	timeOf := func(text string) (time.Duration, int) {
+		start := time.Now()
+		pairs := proxyPairs(text)
+		return time.Since(start), len(pairs)
+	}
+	const size = 5 << 20
+	for name, mk := range files {
+		small, _ := timeOf(mk(size / 4))
+		big, pairs := timeOf(mk(size))
+		if pairs > maxProxyPairs {
+			t.Errorf("%s: %d pairs, over the limit", name, pairs)
+		}
+		if big > 16*small/2+200*time.Millisecond || big > 60*time.Second {
+			t.Errorf("%s: %v for 5 MB, %v for a quarter of it: more than in step with the size", name, big, small)
+		}
 	}
 }

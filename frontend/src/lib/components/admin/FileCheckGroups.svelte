@@ -43,6 +43,9 @@
                 <summary>{l.label} <span class="heading-count">({formatCount(l.n)})</span></summary>
                 {#if !l.group}
                   <p class="muted">Reload the page to see them.</p>
+                {:else if l.group.total === 0}
+                  <!-- A check restored from a backup: these names are never in a backup, so only the count is left. -->
+                  <p class="muted" data-testid="group-not-in-backup">These addresses aren't kept in backups (some may be public sites), so this copy of the check can't list them.</p>
                 {:else}
                   {#if l.group.items.length < l.group.total}
                     <p class="muted">The first {formatCount(l.group.items.length)} of {formatCount(l.group.total)} are listed.</p>
