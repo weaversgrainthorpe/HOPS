@@ -120,6 +120,16 @@
       --desc-reserve: 0px;
     }
   }
+  /* On a phone (a stacked tab) a description, like a name, takes up to two lines before "…": two lines are
+     reserved, and the icon gives way to them. A tile too short for a line keeps none, as above. */
+  :global(.tab-canvas[data-stacked]) .tc {
+    --desc-reserve: calc(var(--desc-font) * 2.4 + var(--gap));
+  }
+  @container tc (max-height: 89.99px) {
+    :global(.tab-canvas[data-stacked]) .tc {
+      --desc-reserve: 0px;
+    }
+  }
 
   /* A dot in the tile's corner (Entry sets --dot-inset and --dot-box): the name keeps clear of it, in the
      padding, so the icon and description never move. At every size only the dot's (end) side is reserved,
