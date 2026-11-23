@@ -101,9 +101,10 @@ function shadeKeeping(base: Rgb, to: Rgb, t: number, text: Rgb): string {
  */
 /**
  * A folder with no colour of its own that draws a stored colour background (a legacy folder colour, kept as
- * it was: components/background/legacyFolderColour.ts) has that colour as its surface, not the theme's. Where
- * it fills the whole folder (Rounded, and every folder open in place), its text takes THE one rule on that
- * colour (textColourOn, Auto or the folder's own Light / Dark), as it would were the colour the folder's.
+ * it was: components/background/legacyFolderColour.ts) has that colour as its body, not the theme's: every
+ * look draws it on its body (Rounded's whole surface, a tab shape's front panel). The text on the body takes
+ * THE one rule on that colour (textColourOn, Auto or the folder's own Light / Dark), as it would were the
+ * colour the folder's. A tab shape's tab keeps its panel's text (the background never fills the tab).
  * undefined: the folder has a colour of its own, no such background, one it inherits, or one that can't be
  * read (the theme's text then, as before).
  */

@@ -25,12 +25,14 @@
   <p class="muted">
     For desktop browsers. If your browser won't let you drag it, make a new bookmark and paste this as its address:
   </p>
-  <!-- The code in full, wrapped, as Settings › HOPS helpers shows a command (never a one-line field that
-       cuts it short): a click selects all of it; Copy copies it. -->
-  <div class="cmd">
+  <!-- Copy copies the whole code. The code itself (about 3,600 characters) is in a fold, closed at first, as
+       Settings › HOPS helpers folds its options; open, it is shown in full, wrapped, as a helper command
+       is (a click selects all of it). -->
+  <CopyButton text={href} what="bookmark code" pronoun="the code under Show the code" size="medium" />
+  <details class="more" data-bookmark-fold>
+    <summary>Show the code</summary>
     <code class="line" data-bookmark-code>{href}</code>
-    <CopyButton text={href} what="bookmark code" pronoun="the code below" size="medium" />
-  </div>
+  </details>
   <p class="muted">
     Some sites block bookmarks like this one (a strict security policy), and nothing happens when you click it. There, copy
     the page's address and use Add tile on your dashboard instead.
@@ -58,15 +60,20 @@
     text-decoration: none;
     cursor: grab;
   }
-  /* As Settings › HOPS helpers' command lines (.cmd, .line). */
-  .cmd {
-    display: flex;
-    align-items: flex-start;
+  /* As Settings › HOPS helpers' fold (details.more) and command lines (.line). */
+  details.more {
+    margin-top: 0.5rem;
+  }
+  details.more summary {
+    cursor: pointer;
+    color: var(--text-secondary);
+    font-size: var(--font-small);
+  }
+  details.more[open] {
+    display: grid;
     gap: 0.5rem;
-    min-width: 0;
   }
   .line {
-    flex: 1;
     min-width: 0;
     display: block;
     padding: 0.4rem 0.6rem;

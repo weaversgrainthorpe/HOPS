@@ -189,6 +189,11 @@ test('Settings › Dashboards › Add to HOPS bookmark shows the draggable bookm
   const href = (await link.getAttribute('href')) ?? '';
   expect(href.startsWith('javascript:')).toBe(true);
   expect(href).toContain(`${new URL(baseURL!).origin}/add?url=`);
+  // The code is in a fold, closed at first; Copy works without opening it; open, it is shown in full.
+  await expect(page.locator('[data-bookmark-code]')).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Copy/ }).first()).toBeVisible();
+  await page.getByText('Show the code', { exact: true }).click();
+  await expect(page.locator('[data-bookmark-code]')).toBeVisible();
   await expect(page.locator('[data-bookmark-code]')).toHaveText(href);
   await expect(page.getByText(/Some sites block bookmarks like this one/)).toBeVisible();
   await expect(page.getByText(/For desktop browsers/)).toBeVisible();

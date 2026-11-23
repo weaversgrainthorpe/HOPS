@@ -352,12 +352,15 @@
    * folder (never inherited from a coloured folder around it).
    */
   function lookText(f: FolderNode): string | undefined {
+    // A stored colour background fills the body of every look (FolderShape's front panel; Rounded's whole
+    // surface): the text on the body is that colour's, by the same one rule. A tab keeps its panel's (tabText).
+    const onBackground = colourBackgroundText(f.color, f.textColor, f.background);
+    if (onBackground) return onBackground;
+    return tabText(f);
+  }
+  /** The text on a tab shape's tab: its look's panel (a colour background fills only the body, never the tab). */
+  function tabText(f: FolderNode): string | undefined {
     if (shapeOf(f.shape) === 'folder-outline') return outlineText(f.textColor);
-    // A stored colour background fills a Rounded folder's whole surface: its text is that colour's.
-    if (shapeOf(f.shape) === 'rounded') {
-      const onBackground = colourBackgroundText(f.color, f.textColor, f.background);
-      if (onBackground) return onBackground;
-    }
     return deriveFolderColours(f.color, f.textColor).text;
   }
   const textColor = $derived(lookText(folder) ?? 'inherit');
@@ -674,6 +677,10 @@
   const arrowsCantFit = $derived(barLayout.arrowsCantFit);
   /** Its own text on its tab and its body (its look's, as a folder open on a tab); the row beside the tab is its parent's. */
   const inTabText = $derived(lookText(folder) || 'var(--text-primary)');
+  /** Its tab's own text (a colour background is on its body only), on a tab drawn open in place (as inTabText)… */
+  const ownTabText = $derived(tabText(folder) || 'var(--text-primary)');
+  /** …and on its tab at tab level and when minimised (as its textColor: an outline's Auto inherits). */
+  const topTabText = $derived(tabText(folder) ?? 'inherit');
   /**
    * Edit mode: what this folder open in place's handles set (batch D3): its maximum in its own tiles,
    * from its minimum to its room (its parent's page), and the outline each size draws at (maxOutline).
@@ -1130,7 +1137,7 @@
           data-tab-position={tabPos}
           style:left="{inTab.tab.leftPx}px"
           style:width="{inTab.tab.widthPx}px"
-          style:color={inTabText}
+          style:color={ownTabText}
           style:--tab-icon-px="{Math.round((inTab.fontPx * 16) / 14)}px"
           use:hoverCard={showTitle ? folderHoverContent({ name: boxName, description: folder.description }) : null}
         >
@@ -1332,6 +1339,7 @@
           class="shape-tab mini-tab"
           aria-hidden="true"
           data-folder-mini-tab={folder.id}
+          style:color={topTabText}
           style:left="{miniParts.tab.leftPx}px"
           style:width="{miniParts.tab.widthPx}px"
           style:height="{miniLabel.tabPx}px"
@@ -1445,6 +1453,7 @@
           style:left="{topTab.leftPx}px"
           style:width="{topTab.widthPx}px"
           style:--tab-left="{topTab.leftPx}px"
+          style:color={topTabText}
           use:hoverCard={showTitle ? folderHoverContent({ name: boxName, description: folder.description }) : null}
         >
           {#if showTitle}
