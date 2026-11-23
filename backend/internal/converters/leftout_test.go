@@ -100,13 +100,16 @@ func TestDashyLeftOutIsListed(t *testing.T) {
 	noteWith(t, notes, "Not brought in: display settings on 1 folder: Apps.")
 	noteWith(t, notes, `Not brought in: folder settings HOPS doesn't know: "collapsedByDefault" (Apps).`)
 	page := noteWith(t, notes, "Not brought in: Dashy's ")
-	for _, want := range []string{`app settings (status checks for every tile, theme, "someNewSetting")`, "page description", "header links (Docs)", "footer", "logo", `the settings "extraTop"`, "Theme settings", "use Status check"} {
+	for _, want := range []string{`app settings (status checks for every tile, theme, "someNewSetting")`, "page description", "footer", "logo (a HOPS dashboard has no logo", `the settings "extraTop"`, "Theme settings", "use Status check"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page note lacks %q: %s", want, page)
 		}
 	}
 	// Dashy's own ids and a closed section are nothing lost; a value is never shown.
-	neverShown(t, notes, `"id"`, "0_apps", "secret-dashy-token", "Bearer", "Closed", "grouped links")
+	neverShown(t, notes, `"id"`, "0_apps", "secret-dashy-token", "Bearer", "Closed", "grouped links", "header links")
+	if e := tileNamed(t, folderNamed(t, d, "Links"), "Docs"); e.URL != "https://docs.example.lan" {
+		t.Errorf("Docs link: %+v", e)
+	}
 
 	// Brought in: a folder icon HOPS can draw, a closed section.
 	closed := folderNamed(t, d, "Closed")

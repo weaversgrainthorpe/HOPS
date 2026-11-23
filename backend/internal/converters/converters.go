@@ -78,9 +78,11 @@ type DashyPage struct {
 type PageInfo struct {
 	Title       string `yaml:"title"`
 	Description string `yaml:"description"`
+	Logo        string `yaml:"logo"`
 	NavLinks    []struct {
-		Title string `yaml:"title"`
-		Path  string `yaml:"path"`
+		Title  string `yaml:"title"`
+		Path   string `yaml:"path"`
+		Target string `yaml:"target"`
 	} `yaml:"navLinks"`
 }
 
@@ -393,17 +395,25 @@ func dashyAppNames(v any) []string {
 	return append(known, unknown...)
 }
 
+// dashyOpenMode is how a tile opens, from a Dashy target; another kind of target is listed (when
+// others is given) and opens in a new tab.
+func dashyOpenMode(name, target string, others *[]string) string {
+	switch target {
+	case "", "newtab":
+		return "newtab"
+	case "sametab":
+		return "sametab"
+	}
+	if others != nil { // modal, workspace, clipboard, top, parent
+		*others = append(*others, fmt.Sprintf("%s (%s)", name, target))
+	}
+	return "newtab"
+}
+
 // dashyTile converts one Dashy item (or sub-item) to a tile.
 func dashyTile(item DashyItem, id string, order int, icons *iconTally, otherTargets *[]string) models.Entry {
 	icon, iconURL := icons.tile(item.Title, item.Icon)
-	openMode := "newtab"
-	switch item.Target {
-	case "", "newtab":
-	case "sametab":
-		openMode = "sametab"
-	default: // modal, workspace, clipboard, top, parent
-		*otherTargets = append(*otherTargets, fmt.Sprintf("%s (%s)", item.Title, item.Target))
-	}
+	openMode := dashyOpenMode(item.Title, item.Target, otherTargets)
 	return models.Entry{
 		ID: id, Name: item.Title, Description: item.Description,
 		URL: item.URL, Icon: icon, IconURL: iconURL, OpenMode: openMode, Size: "medium", Order: order,
@@ -455,6 +465,18 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 
 	var otherTargets, widgetSections, nestedSubs []string
 	icons := &iconTally{}
+
+	// The header links first, as a "Links" folder at the top of the tab.
+	var links []headerLink
+	for _, l := range dashy.PageInfo.NavLinks {
+		links = append(links, headerLink{name: l.Title, url: l.Path, target: l.Target})
+	}
+	linkGroup, linksLeft := linksFolder(links, icons, func(target string) string {
+		return dashyOpenMode("", target, nil)
+	})
+	if linkGroup != nil {
+		tab.Groups = append(tab.Groups, *linkGroup)
+	}
 	for i, section := range dashy.Sections {
 		if len(section.Widgets) > 0 {
 			widgetSections = append(widgetSections, section.Name)
@@ -532,6 +554,7 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 		}
 		notes = append(notes, fmt.Sprintf("This config links %d other Dashy page(s), which live in their own files; import each of those to bring them in: %s.", len(pages), noteList(pages)))
 	}
+	notes = append(notes, linksNote("Dashy's", linksLeft)...)
 	notes = append(notes, tiles.notes()...)
 	notes = append(notes, folders.notes()...)
 	// The page-wide settings: the top level, and pageInfo's own fields (named pageInfo.<field>).
@@ -544,12 +567,11 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 	for k, v := range asMap(raw["pageInfo"]) {
 		page["pageInfo."+k] = v
 	}
-	pageNote := pageLeftOut("Dashy's", page, []string{"sections", "pages", "pageInfo.title"}, []pageKind{
+	pageNote := pageLeftOut("Dashy's", page, []string{"sections", "pages", "pageInfo.title", "pageInfo.navLinks"}, []pageKind{
 		{key: "appConfig", label: "app settings", names: dashyAppNames},
 		{key: "pageInfo.description", label: "page description"},
-		{key: "pageInfo.navLinks", label: "header links", names: namesIn("title")},
 		{key: "pageInfo.footerText", label: "footer"},
-		{key: "pageInfo.logo", label: "logo"},
+		{key: "pageInfo.logo", label: logoLabel(dashy.PageInfo.Logo)},
 	})
 	app := asMap(raw["appConfig"])
 	if truthy(app["statusCheck"]) {

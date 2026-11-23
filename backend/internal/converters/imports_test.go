@@ -301,3 +301,41 @@ func TestImportedTilesAreOff(t *testing.T) {
 		})
 	}
 }
+
+// Dashy's own sample (Task 144): the header links become a Links folder, Font Awesome icons the
+// built-in ones, and a regular icon Font Awesome Free has only in solid uses the solid one, counted.
+func TestDashySample(t *testing.T) {
+	d, notes := convertFixture(t, "dashy-sample.yml", ConvertFromDashy)
+	if d.Name != "Dashy" {
+		t.Errorf("name %q", d.Name)
+	}
+	groups := d.Tabs[0].Groups
+	if len(groups) != 2 || groups[0].Name != "Links" || groups[1].Name != "Getting Started" {
+		t.Fatalf("folders: %+v", groups)
+	}
+	links := folderNamed(t, d, "Links")
+	if len(links.Entries) != 2 || links.Entries[0].Name != "GitHub" || links.Entries[1].Name != "Documentation" {
+		t.Errorf("links: %+v", links.Entries)
+	}
+	g := folderNamed(t, d, "Getting Started")
+	if g.Icon != "fa6-solid:rocket" {
+		t.Errorf("section icon %q", g.Icon)
+	}
+	want := map[string]string{
+		"Docs":         "fa6-solid:book",               // far fa-book: regular is Pro, solid is Free
+		"Showcase":     "fa6-regular:face-grin-hearts", // far fa-grin-hearts: renamed, regular is Free
+		"Config Guide": "fa6-solid:wrench",
+		"Support":      "fa6-solid:handshake-angle", // far fa-hands-helping: renamed, regular is Pro
+		"GitHub":       genericIcon,                 // "favicon": the site's own icon, which HOPS can't fetch
+	}
+	for name, icon := range want {
+		if e := tileNamed(t, g, name); e.Icon != icon {
+			t.Errorf("%s: %q, want %q", name, e.Icon, icon)
+		}
+	}
+	if e := tileNamed(t, g, "Dashy Live"); e.IconURL == "" {
+		t.Errorf("Dashy Live keeps its picture address: %+v", e)
+	}
+	notesContain(t, notes, "2 icons used the solid style: the regular style isn't in Font Awesome Free: Docs, Support.", "icons for 1 tile", "GitHub")
+	neverShown(t, notes, "header links", "Font Awesome Pro")
+}
