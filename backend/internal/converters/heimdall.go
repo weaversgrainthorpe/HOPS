@@ -1,0 +1,352 @@
+package converters
+
+import (
+	"bufio"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/assets"
+	"github.com/weaversgrainthorpe/HOPS/internal/models"
+)
+
+// Heimdall (Task 144). Two files are read: its export (GET /api/item, Heimdall 2.5.4 and later) and
+// its database, app.sqlite (every version; heimdall_sqlite.go). Both become the same list of apps,
+// laid out as Heimdall shows them:
+//   - each tag is a folder, and an app in several tags is in each of them;
+//   - pinned apps with no tag (Heimdall's home dashboard) are a "Home" folder, first;
+//   - apps with no tag that aren't pinned are a "Not pinned in Heimdall" folder, last;
+//   - tiles in Heimdall's one global order.
+//
+// An app's enhanced settings (its "description" field: JSON that can hold an API key) are never
+// read into HOPS: the export's is dropped unread when it starts with "{", and the database's is never
+// selected. The human description is "appdescription".
+//
+// Icons: the export has none, so each app's icon is found from its app id in Heimdall's public app
+// list (heimdall_apps.tsv: id, name, icon file); the database names the icon file itself. Either is
+// matched to a built-in Dashboard Icon by the file name, then the app's name, then the tile's title.
+// An icon uploaded to Heimdall (icons/<random>.png) is a file beside the database, so it can't come.
+
+//go:embed heimdall_apps.tsv
+var heimdallAppsTSV string
+
+type heimdallCatalogueApp struct{ name, icon string }
+
+var (
+	heimdallAppsOnce sync.Once
+	heimdallApps     map[string]heimdallCatalogueApp
+)
+
+func loadHeimdallApps() {
+	heimdallApps = map[string]heimdallCatalogueApp{}
+	sc := bufio.NewScanner(strings.NewReader(heimdallAppsTSV))
+	for sc.Scan() {
+		line := sc.Text()
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if f := strings.Split(line, "\t"); len(f) == 3 {
+			heimdallApps[f[0]] = heimdallCatalogueApp{name: f[1], icon: f[2]}
+		}
+	}
+}
+
+// heimdallCatalogue is the app with this id in Heimdall's public app list.
+func heimdallCatalogue(appID string) (heimdallCatalogueApp, bool) {
+	heimdallAppsOnce.Do(loadHeimdallApps)
+	a, ok := heimdallApps[strings.TrimSpace(appID)]
+	return a, ok
+}
+
+var (
+	dashIconsOnce sync.Once
+	dashIconsNorm map[string]string // "homeassistant" -> "home-assistant"
+)
+
+// iconKey is a name as Dashboard Icons file names are compared: lower case, letters and digits only.
+func iconKey(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func loadDashIcons() {
+	dashIconsNorm = map[string]string{}
+	entries, err := fs.ReadDir(assets.DashboardIcons, "dashboard-icons")
+	if err != nil {
+		return // no matches: each app gets the generic icon, and the result lists it
+	}
+	var names []string
+	for _, e := range entries {
+		if n, ok := strings.CutSuffix(e.Name(), ".svg"); ok && !e.IsDir() {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names) // "home-assistant" before "home-assistant-alt": the base icon wins a key
+	for _, n := range names {
+		if k := iconKey(n); k != "" {
+			if _, taken := dashIconsNorm[k]; !taken {
+				dashIconsNorm[k] = n
+			}
+		}
+	}
+}
+
+// dashboardIconFor is the built-in Dashboard Icon whose file name matches name ("pihole.svg",
+// "Pi-hole", "ProxmoxBackupServer"), as /api/icons/dashboard/<file>.svg, or "".
+func dashboardIconFor(name string) string {
+	dashIconsOnce.Do(loadDashIcons)
+	name = strings.TrimSpace(name)
+	for _, ext := range []string{".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif"} {
+		if strings.HasSuffix(strings.ToLower(name), ext) {
+			name = name[:len(name)-len(ext)]
+			break
+		}
+	}
+	if slug, ok := dashIconsNorm[iconKey(name)]; ok && len(iconKey(name)) >= 2 {
+		return "/api/icons/dashboard/" + slug + ".svg"
+	}
+	return ""
+}
+
+// heimdallApp is one app, from the export or the database, as the import uses it.
+type heimdallApp struct {
+	title, colour, url, appID, appDescription string
+	// plainDescription is the export's description when it isn't enhanced settings (an old export).
+	plainDescription string
+	enhanced         bool // it has enhanced settings (never read)
+	pinned           bool
+	order            int
+	tags             []string
+	icon             string // the icon file (the database, or an export that has one)
+}
+
+// heimdallSource is the file the apps came from, for the result's words.
+type heimdallSource struct {
+	export bool     // the export (no icons in it), else the database
+	notes  []string // what the reader itself found left out (fields of the export)
+}
+
+// buildHeimdall lays the apps out as Heimdall shows them and returns the HOPS dashboard and notes.
+func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, error) {
+	sort.SliceStable(apps, func(i, j int) bool { return apps[i].order < apps[j].order })
+
+	const home, unpinned = "Home", "Not pinned in Heimdall"
+	byFolder := map[string][]int{}
+	var tagOrder []string
+	hasHome, hasUnpinned := false, false
+	for i, a := range apps {
+		var tags []string
+		seen := map[string]bool{}
+		for _, t := range a.tags {
+			if t = strings.TrimSpace(t); t != "" && !seen[t] {
+				seen[t] = true
+				tags = append(tags, t)
+			}
+		}
+		switch {
+		case len(tags) > 0:
+			for _, t := range tags {
+				if _, ok := byFolder[t]; !ok {
+					tagOrder = append(tagOrder, t)
+				}
+				byFolder[t] = append(byFolder[t], i)
+			}
+		case a.pinned:
+			hasHome = true
+			byFolder["\x00home"] = append(byFolder["\x00home"], i)
+		default:
+			hasUnpinned = true
+			byFolder["\x00unpinned"] = append(byFolder["\x00unpinned"], i)
+		}
+	}
+	type folder struct{ key, name string }
+	var folders []folder
+	if hasHome {
+		folders = append(folders, folder{"\x00home", home})
+	}
+	for _, t := range tagOrder {
+		name := t
+		if (t == home && hasHome) || (t == unpinned && hasUnpinned) {
+			name = t + " (tag)" // never two folders of one name
+		}
+		folders = append(folders, folder{t, name})
+	}
+	if hasUnpinned {
+		folders = append(folders, folder{"\x00unpinned", unpinned})
+	}
+
+	// Each app's tile, made once (the same tile in each of its folders).
+	var uploaded, noIcon, secondDescriptions, enhanced []string
+	tiles := make([]models.Entry, len(apps))
+	for i, a := range apps {
+		description := a.appDescription
+		if description == "" {
+			description = a.plainDescription
+		} else if a.plainDescription != "" {
+			secondDescriptions = append(secondDescriptions, a.title)
+		}
+		if a.enhanced {
+			enhanced = append(enhanced, a.title)
+		}
+		icon, iconURL := genericIcon, ""
+		cat, inCatalogue := heimdallCatalogue(a.appID)
+		switch {
+		case strings.HasPrefix(a.icon, "icons/"):
+			uploaded = append(uploaded, a.title)
+		default:
+			for _, n := range []string{a.icon, cat.icon, cat.name, a.title} {
+				if n == "" {
+					continue
+				}
+				if u := dashboardIconFor(n); u != "" {
+					icon, iconURL = "", u
+					break
+				}
+			}
+			// A catalogue app with no built-in icon is listed; a plain link with none is expected.
+			if iconURL == "" && (inCatalogue || a.icon != "") {
+				noIcon = append(noIcon, a.title)
+			}
+		}
+		color := ""
+		if strings.HasPrefix(a.colour, "#") {
+			color = a.colour
+		}
+		tiles[i] = models.Entry{
+			Name: a.title, Description: description, URL: a.url, Icon: icon, IconURL: iconURL,
+			Color: color, OpenMode: "newtab", Size: "medium", StatusCheck: statusOff(),
+		}
+	}
+
+	dashboard := models.Dashboard{ID: "heimdall", Name: "Heimdall", Path: "/heimdall", Tabs: make([]models.Tab, 0)}
+	tab := models.Tab{ID: "main", Name: "Main", Groups: make([]models.Group, 0)}
+	for fi, f := range folders {
+		g := models.Group{ID: fmt.Sprintf("group-%d", fi), Name: f.name, Order: fi, Entries: make([]models.Entry, 0)}
+		for _, i := range byFolder[f.key] {
+			e := tiles[i]
+			e.ID = fmt.Sprintf("entry-%d-%d", fi, len(g.Entries))
+			e.Order = len(g.Entries)
+			g.Entries = append(g.Entries, e)
+		}
+		tab.Groups = append(tab.Groups, g)
+	}
+	dashboard.Tabs = append(dashboard.Tabs, tab)
+
+	var notes []string
+	if len(enhanced) > 0 {
+		notes = append(notes, fmt.Sprintf("Not brought in: enhanced app settings on %s: %s. These are Heimdall's live information and can hold API keys, so HOPS never reads them.", countNoun(len(enhanced), "app"), noteList(enhanced)))
+	}
+	if len(uploaded) > 0 {
+		where := "the file isn't in Heimdall's export"
+		if !src.export {
+			where = "the file is in Heimdall's icons folder, not in its database"
+		}
+		notes = append(notes, fmt.Sprintf("Not brought in: icons uploaded to Heimdall for %s, because %s: %s. %s", countNoun(len(uploaded), "app"), where, noteList(uploaded), iconAdvice))
+	}
+	if len(noIcon) > 0 {
+		notes = append(notes, fmt.Sprintf("Not brought in: icons for %s, because HOPS has no built-in icon for them: %s. %s", countNoun(len(noIcon), "app"), noteList(noIcon), iconAdvice))
+	}
+	if len(secondDescriptions) > 0 {
+		notes = append(notes, fmt.Sprintf("Not brought in: descriptions on %s, because each also had an app description, which HOPS used: %s.", countNoun(len(secondDescriptions), "app"), noteList(secondDescriptions)))
+	}
+	notes = append(notes, src.notes...)
+	out, err := json.Marshal(map[string]interface{}{"dashboards": []models.Dashboard{dashboard}})
+	return out, notes, err
+}
+
+// heimdallExportItem is one app in a Heimdall export (Heimdall's /api/item list).
+type heimdallExportItem struct {
+	Title          string          `json:"title"`
+	Colour         string          `json:"colour"`
+	URL            string          `json:"url"`
+	Description    *string         `json:"description"`
+	AppID          string          `json:"appid"`
+	AppDescription *string         `json:"appdescription"`
+	Pinned         json.RawMessage `json:"pinned"`
+	PinnedOrder    json.RawMessage `json:"pinned_order"`
+	Order          json.RawMessage `json:"order"`
+	Tags           []string        `json:"tags"`
+	Icon           string          `json:"icon"`
+}
+
+// rawInt reads a JSON number, string number or bool as an int (0 when it is none of these).
+func rawInt(r json.RawMessage) int {
+	var v any
+	if json.Unmarshal(r, &v) != nil {
+		return 0
+	}
+	switch x := v.(type) {
+	case float64:
+		return int(x)
+	case bool:
+		if x {
+			return 1
+		}
+	case string:
+		var n int
+		if _, err := fmt.Sscanf(strings.TrimSpace(x), "%d", &n); err == nil {
+			return n
+		}
+	}
+	return 0
+}
+
+// ConvertFromHeimdall converts a Heimdall export (GET /api/item) to HOPS format.
+func ConvertFromHeimdall(jsonData []byte) ([]byte, []string, error) {
+	if err := CheckImportLimits(jsonData); err != nil {
+		return nil, nil, err
+	}
+	var items []heimdallExportItem
+	if err := json.Unmarshal(jsonData, &items); err != nil {
+		return nil, nil, fmt.Errorf("failed to parse Heimdall config: %w", err)
+	}
+	// The same file as plain maps, to list what isn't brought in.
+	var raw []map[string]any
+	if err := json.Unmarshal(jsonData, &raw); err != nil {
+		return nil, nil, fmt.Errorf("failed to parse Heimdall config: %w", err)
+	}
+	// Heimdall's own bookkeeping (ids, order, timestamps, which app it is) holds nothing to bring
+	// in; the enhanced settings are their own line (buildHeimdall).
+	fields := newLeftOut("app", []string{"title", "colour", "url", "description", "appdescription", "tags", "icon",
+		"pinned", "id", "appid", "class", "type", "order", "pinned_order", "user_id", "created_at", "updated_at", "deleted_at", "role"},
+		leftKind{label: "colours HOPS can't read", keys: []string{"colour"},
+			present: func(v any) bool { s := asString(v); return s != "" && !strings.HasPrefix(s, "#") }},
+	)
+	apps := make([]heimdallApp, 0, len(items))
+	for i, it := range items {
+		if i < len(raw) {
+			fields.check(raw[i], it.Title)
+		}
+		a := heimdallApp{title: it.Title, colour: it.Colour, url: it.URL, appID: it.AppID, tags: it.Tags, icon: strings.TrimSpace(it.Icon)}
+		if it.AppDescription != nil {
+			a.appDescription = strings.TrimSpace(*it.AppDescription)
+		}
+		// The description is an enhanced app's settings (JSON, with API keys): never imported.
+		if it.Description != nil {
+			if d := strings.TrimSpace(*it.Description); strings.HasPrefix(d, "{") {
+				a.enhanced = true
+			} else {
+				a.plainDescription = d
+			}
+		}
+		// pinned is 1/0 (or true/false); absent is pinned (an old export without it).
+		a.pinned = len(it.Pinned) == 0 || string(it.Pinned) == "null" || rawInt(it.Pinned) != 0
+		a.order = i
+		if len(it.PinnedOrder) > 0 {
+			a.order = rawInt(it.PinnedOrder)
+		} else if len(it.Order) > 0 {
+			a.order = rawInt(it.Order)
+		}
+		apps = append(apps, a)
+	}
+	return buildHeimdall(apps, heimdallSource{export: true, notes: fields.notes()})
+}

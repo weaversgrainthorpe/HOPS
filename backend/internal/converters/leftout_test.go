@@ -160,14 +160,17 @@ func TestDashySubItemsWithAddress(t *testing.T) {
 }
 
 func TestHeimdallLeftOutIsListed(t *testing.T) {
-	_, notes := convertFixture(t, "heimdall-leftout.json", ConvertFromHeimdall)
-	if n := noteWith(t, notes, "Not brought in: icons for 5 apps"); !strings.Contains(n, "Iconed, Enhanced, Unpinned, Odd colour, Two descriptions") || !strings.Contains(n, "use Icon") {
+	d, notes := convertFixture(t, "heimdall-leftout.json", ConvertFromHeimdall)
+	// An icon uploaded to Heimdall is a file beside it: named, with why.
+	if n := noteWith(t, notes, "Not brought in: icons uploaded to Heimdall for 2 apps"); !strings.Contains(n, "Iconed, Enhanced") || !strings.Contains(n, "use Icon") {
 		t.Errorf("icons: %s", n)
 	}
-	if n := noteWith(t, notes, "Not brought in: enhanced app settings"); !strings.HasSuffix(n, "on 1 app: Enhanced.") {
+	if n := noteWith(t, notes, "Not brought in: enhanced app settings"); !strings.Contains(n, "on 1 app: Enhanced.") || !strings.Contains(n, "API keys") {
 		t.Errorf("enhanced: %s", n)
 	}
-	noteWith(t, notes, `Not brought in: Heimdall's "not pinned" setting on 1 app: Unpinned. In HOPS it is a tile like the rest.`)
+	// Not pinned is a folder of its own now, never a lost setting.
+	tileNamed(t, folderNamed(t, d, "Not pinned in Heimdall"), "Unpinned")
+	neverShown(t, notes, "not pinned", "Unpinned")
 	noteWith(t, notes, "Not brought in: colours HOPS can't read on 1 app: Odd colour.")
 	noteWith(t, notes, `Not brought in: app settings HOPS doesn't know: "weather" (Odd colour).`)
 	noteWith(t, notes, "Not brought in: descriptions on 1 app, because each also had an app description, which HOPS used: Two descriptions.")

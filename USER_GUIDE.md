@@ -3183,7 +3183,7 @@ dialog reads:
 | **HOPS export** (HOPS 2) | An export from HOPS 2 | Converted: each group becomes a folder (see [What changes](#what-changes)). |
 | **Homer** | Homer's `config.yml` | One dashboard; each Homer service group becomes a folder. Homer's message (with the subtitle as its first line) becomes a note at the top of the tab, in a *Message* folder, and the header links become tiles in a *Links* folder. |
 | **Dashy** | Dashy's `conf.yml` | One dashboard; each section becomes a folder, and a tile that groups links (sub-items) becomes a folder of those links, after its section. The header links become tiles in a *Links* folder at the top of the tab. |
-| **Heimdall** | Heimdall's list of apps (signed in to Heimdall, open `http://<your-heimdall>/api/item` and save the page as a `.json` file) | A dashboard called *Heimdall Import*; each tag becomes a folder; untagged apps go in *Services*. |
+| **Heimdall** | Heimdall's list of apps (Heimdall 2.5.4 or later: signed in to Heimdall, open `http://<your-heimdall>/api/item` and save the page as a `.json` file), or Heimdall's database, `app.sqlite` (any version: stop Heimdall and copy the file from its `www` folder, for example `/config/www/app.sqlite` in the Docker image) | A dashboard called *Heimdall*, laid out as Heimdall shows it: pinned apps with no tag in a *Home* folder, a folder for each tag (an app in several tags is in each), and apps that aren't pinned in a *Not pinned in Heimdall* folder, in Heimdall's order. Each app gets its built-in icon where HOPS has one. |
 
 HOPS works out the format by itself.
 
@@ -3234,9 +3234,8 @@ Good to know:
     Awesome Pro icon (or an unknown name) gets a generic icon and is named;
   - icons HOPS can't draw (emoji, an image on the old dashboard's own
     server) get a generic icon (or a matched one);
-  - every Heimdall icon, because Heimdall keeps its icons on its own
-    server (HOPS matches icons by name when **Auto-match icons** is
-    ticked);
+  - a Heimdall icon you uploaded to Heimdall (its file is beside the
+    database, not in it), and an app HOPS has no built-in icon for;
   - tags (Homer and Dashy: HOPS has no tags; to keep a tag's tiles
     together, make a folder for each tag in edit mode), Homer's smart
     cards, Dashy's status checks (imported tiles start with status checks
@@ -3252,7 +3251,6 @@ Good to know:
     imported), and tiles that opened another way in Dashy open in a new
     tab;
   - Dashy pages kept in other files must be imported one by one;
-  - Heimdall apps with several tags go into their first tag's folder;
   - Heimdall "enhanced app" settings (which can hold API keys) are never
     imported;
   - HOPS 2 settings with no HOPS 3 equivalent (see [What

@@ -1,0 +1,158 @@
+[
+    {
+        "title": "Pi-hole",
+        "colour": "#161b1f",
+        "url": "http://192.0.2.12/admin",
+        "description": null,
+        "appid": "b89920409bdce40e08ba1023480b0546061cd577",
+        "appdescription": null,
+        "pinned": 1,
+        "pinned_order": 0,
+        "tags": []
+    },
+    {
+        "title": "Proxmox VE",
+        "colour": "#fafbfc",
+        "url": "http://192.0.2.10:8006",
+        "description": null,
+        "appid": "391f2b7f3fe853e1ea09723eeafc354fa291ab48",
+        "appdescription": null,
+        "pinned": 1,
+        "pinned_order": 1,
+        "tags": []
+    },
+    {
+        "title": "Home Assistant",
+        "colour": "#161b1f",
+        "url": "http://192.0.2.11:8123",
+        "description": null,
+        "appid": "5c81a4f5ee23ebffa0724a22a040c54e6cb9d7c5",
+        "appdescription": null,
+        "pinned": 1,
+        "pinned_order": 2,
+        "tags": []
+    },
+    {
+        "title": "Notes Wiki",
+        "colour": "#161b1f",
+        "url": "https://example.com/wiki",
+        "description": null,
+        "appid": "null",
+        "appdescription": "Team wiki, generic link with a description and no app",
+        "pinned": 1,
+        "pinned_order": 3,
+        "tags": []
+    },
+    {
+        "title": "Example Docs",
+        "colour": "#aa3355",
+        "url": "https://example.com/docs",
+        "description": null,
+        "appid": "null",
+        "appdescription": "Generic link with a custom colour",
+        "pinned": 1,
+        "pinned_order": 4,
+        "tags": []
+    },
+    {
+        "title": "Nextcloud",
+        "colour": "#fafbfc",
+        "url": "https://nextcloud.example.com",
+        "description": null,
+        "appid": "f2baa52d02ca888455ce47823f47bf372d5eecb3",
+        "appdescription": null,
+        "pinned": 1,
+        "pinned_order": 5,
+        "tags": [
+            "Media",
+            "Infrastructure"
+        ]
+    },
+    {
+        "title": "Jellyfin",
+        "colour": "#161b1f",
+        "url": "http://192.0.2.20:8096",
+        "description": null,
+        "appid": "3e0a7f109bd760b9474c78cb652e8c3e82669226",
+        "appdescription": null,
+        "pinned": 1,
+        "pinned_order": 6,
+        "tags": [
+            "Media"
+        ]
+    },
+    {
+        "title": "Sonarr",
+        "colour": "#161b1f",
+        "url": "http://192.0.2.21:8989",
+        "description": "{\"enabled\":\"1\",\"override_url\":null,\"apikey\":\"dummy-key-123\"}",
+        "appid": "6e2a525ceb737f9ed8badcef5eb20d1502e39656",
+        "appdescription": null,
+        "pinned": 1,
+        "pinned_order": 7,
+        "tags": [
+            "Media"
+        ]
+    },
+    {
+        "title": "Grafana",
+        "colour": "#161b1f",
+        "url": "http://192.0.2.31:3000",
+        "description": null,
+        "appid": "f519bce8b0ae84d8dbbc0a793bf6a180043be855",
+        "appdescription": null,
+        "pinned": 1,
+        "pinned_order": 8,
+        "tags": [
+            "Infrastructure"
+        ]
+    },
+    {
+        "title": "Portainer",
+        "colour": "#161b1f",
+        "url": "http://192.0.2.30:9000",
+        "description": null,
+        "appid": "07b796b3a10eaa8b6f485ed2379187a39400b459",
+        "appdescription": null,
+        "pinned": 1,
+        "pinned_order": 9,
+        "tags": [
+            "Infrastructure"
+        ]
+    },
+    {
+        "title": "Custom Icon Link",
+        "colour": "#2a9d8f",
+        "url": "https://example.com/custom",
+        "description": null,
+        "appid": "null",
+        "appdescription": null,
+        "pinned": 1,
+        "pinned_order": 10,
+        "tags": [
+            "Infrastructure"
+        ]
+    },
+    {
+        "title": "Unpinned Link",
+        "colour": "#161b1f",
+        "url": "https://example.com/unpinned",
+        "description": null,
+        "appid": "null",
+        "appdescription": null,
+        "pinned": 0,
+        "pinned_order": 11,
+        "tags": []
+    },
+    {
+        "title": "Unpinned Proxmox Backup",
+        "colour": "#161b1f",
+        "url": "https://pbs.example.com:8007",
+        "description": null,
+        "appid": "e368337b94ce07c52ef5f319e18319b4fa2ac5c6",
+        "appdescription": null,
+        "pinned": 0,
+        "pinned_order": 12,
+        "tags": []
+    }
+]

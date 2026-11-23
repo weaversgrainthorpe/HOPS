@@ -585,112 +585,12 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 	return out, notes, err
 }
 
-// HeimdallItem is one app in a Heimdall export (Heimdall's /api/item list).
-type HeimdallItem struct {
-	Title          string   `json:"title"`
-	Colour         string   `json:"colour"`
-	URL            string   `json:"url"`
-	Description    *string  `json:"description"`
-	AppID          string   `json:"appid"`
-	AppDescription *string  `json:"appdescription"`
-	Tags           []string `json:"tags"`
-}
-
-// ConvertFromHeimdall converts a Heimdall export to HOPS format: each tag (Heimdall's
-// grouping) becomes a folder, untagged apps go in "Services", and each app keeps its colour.
-func ConvertFromHeimdall(jsonData []byte) ([]byte, []string, error) {
-	if err := CheckImportLimits(jsonData); err != nil {
-		return nil, nil, err
-	}
-	var items []HeimdallItem
-	if err := json.Unmarshal(jsonData, &items); err != nil {
-		return nil, nil, fmt.Errorf("failed to parse Heimdall config: %w", err)
-	}
-	// The same file as plain maps, to list what isn't brought in.
-	var raw []map[string]any
-	if err := json.Unmarshal(jsonData, &raw); err != nil {
-		return nil, nil, fmt.Errorf("failed to parse Heimdall config: %w", err)
-	}
-	// Heimdall's own bookkeeping (ids, order, timestamps, which app it is) holds nothing to bring
-	// in; its icon is listed for every app below.
-	apps := newLeftOut("app", []string{"title", "colour", "url", "description", "appdescription", "tags", "icon",
-		"id", "appid", "class", "type", "order", "pinned_order", "user_id", "created_at", "updated_at", "deleted_at"},
-		leftKind{label: "enhanced app settings (Heimdall's live information, which can hold API keys)", keys: []string{"description"},
-			present: func(v any) bool { return strings.HasPrefix(asString(v), "{") }},
-		leftKind{label: "Heimdall's \"not pinned\" setting", keys: []string{"pinned"}, present: notPinned, advice: "In HOPS it is a tile like the rest."},
-		leftKind{label: "colours HOPS can't read", keys: []string{"colour"},
-			present: func(v any) bool { s := asString(v); return s != "" && !strings.HasPrefix(s, "#") }},
-	)
-	var allApps, secondDescriptions []string
-
-	dashboard := models.Dashboard{ID: "heimdall", Name: "Heimdall Import", Path: "/heimdall", Tabs: make([]models.Tab, 0)}
-	tab := models.Tab{ID: "main", Name: "Main", Groups: make([]models.Group, 0)}
-	groupIdx := map[string]int{}
-	var multiTag []string
-
-	for i, item := range items {
-		if i < len(raw) {
-			apps.check(raw[i], item.Title)
-		}
-		allApps = append(allApps, item.Title)
-		// The description holds an enhanced app's settings (JSON, with API keys): never imported.
-		description := ""
-		if item.AppDescription != nil && *item.AppDescription != "" {
-			description = *item.AppDescription
-			// A plain description as well: only one fits, so the other is listed.
-			if item.Description != nil && strings.TrimSpace(*item.Description) != "" && !strings.HasPrefix(strings.TrimSpace(*item.Description), "{") {
-				secondDescriptions = append(secondDescriptions, item.Title)
-			}
-		} else if item.Description != nil && len(*item.Description) > 0 && (*item.Description)[0] != '{' {
-			description = *item.Description
-		}
-		folder := "Services"
-		for _, tg := range item.Tags {
-			if strings.TrimSpace(tg) != "" {
-				folder = strings.TrimSpace(tg)
-				break
-			}
-		}
-		if len(item.Tags) > 1 {
-			multiTag = append(multiTag, fmt.Sprintf("%s (in %s)", item.Title, folder))
-		}
-		gi, ok := groupIdx[folder]
-		if !ok {
-			gi = len(tab.Groups)
-			groupIdx[folder] = gi
-			tab.Groups = append(tab.Groups, models.Group{ID: fmt.Sprintf("group-%d", gi), Name: folder, Order: gi, Entries: make([]models.Entry, 0)})
-		}
-		g := &tab.Groups[gi]
-		color := ""
-		if strings.HasPrefix(item.Colour, "#") {
-			color = item.Colour
-		}
-		g.Entries = append(g.Entries, models.Entry{
-			ID: fmt.Sprintf("entry-%d", i), Name: item.Title, Description: description, URL: item.URL,
-			Icon: genericIcon, Color: color, OpenMode: "newtab", Size: "medium", Order: len(g.Entries),
-			StatusCheck: statusOff(),
-		})
-	}
-	dashboard.Tabs = append(dashboard.Tabs, tab)
-
-	var notes []string
-	if len(allApps) > 0 {
-		// Heimdall's export names an icon file on Heimdall's own server, which HOPS can't fetch.
-		notes = append(notes, fmt.Sprintf("Not brought in: icons for %s, because Heimdall keeps them on its own server: %s. %s", countNoun(len(allApps), "app"), noteList(allApps), iconAdvice))
-	}
-	if len(multiTag) > 0 {
-		notes = append(notes, fmt.Sprintf("Apps with several tags are placed in their first tag's folder only: %s.", noteList(multiTag)))
-	}
-	if len(secondDescriptions) > 0 {
-		notes = append(notes, fmt.Sprintf("Not brought in: descriptions on %s, because each also had an app description, which HOPS used: %s.", countNoun(len(secondDescriptions), "app"), noteList(secondDescriptions)))
-	}
-	notes = append(notes, apps.notes()...)
-	out, err := json.Marshal(map[string]interface{}{"dashboards": []models.Dashboard{dashboard}})
-	return out, notes, err
-}
-
 // DetectFormat attempts to detect the dashboard format
 func DetectFormat(data []byte) (string, error) {
+	// A SQLite file is read as Heimdall's database (its converter says if it isn't one).
+	if IsSQLite(data) {
+		return "heimdall-sqlite", nil
+	}
 	// Size and depth caps (and YAML alias bombs) are refused before any
 	// decode into Go values.
 	if err := CheckImportLimits(data); err != nil {

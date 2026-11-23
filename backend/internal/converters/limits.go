@@ -29,8 +29,12 @@ var ErrImportTooLarge = errors.New("the file is too deeply nested or has too man
 // built); YAML is parsed to its node tree and walked with every alias
 // expanded, so an alias bomb counts as the document it would expand to.
 // A file that is neither valid JSON nor YAML passes: the import's own parse
-// reports that.
+// reports that. A SQLite file passes too (MaxHeimdallRows caps its read).
 func CheckImportLimits(data []byte) error {
+	// A SQLite file (Heimdall's database) is neither: its reader caps the rows it reads.
+	if IsSQLite(data) {
+		return nil
+	}
 	trimmed := bytes.TrimLeft(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), " \t\r\n")
 	if len(trimmed) > 0 && (trimmed[0] == '{' || trimmed[0] == '[') {
 		ok, err := checkJSONLimits(data)

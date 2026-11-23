@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/converters"
 	"gopkg.in/yaml.v3"
 )
 
@@ -29,11 +30,11 @@ var importableExportTypes = map[string]bool{"single-dashboard": true, "dashboard
 // notADashboardFile names a file that is plainly something else (a backup),
 // so the refusal says what it is and what was expected. "" when it is not
 // recognised here (format detection then decides).
+// A SQLite file is not refused here: it may be Heimdall's database, and its reader says whether it
+// is a HOPS backup (heimdallDatabaseProblem).
 func notADashboardFile(data []byte) string {
 	const expected = " Import reads a dashboard export (one dashboard or Export all) or a Homer, Dashy or Heimdall file."
 	switch {
-	case bytes.HasPrefix(data, []byte("SQLite format 3\x00")):
-		return "This file is a HOPS backup (the whole app), not a dashboard export. Restore it in Settings › Backups." + expected
 	case bytes.HasPrefix(data, []byte{0x1f, 0x8b}):
 		return "This file is a compressed archive, such as a HOPS backup download, not a dashboard export. Restore a backup in Settings › Backups." + expected
 	case bytes.HasPrefix(data, []byte("PK\x03\x04")):
@@ -468,4 +469,20 @@ func quoted(ss []string) []string {
 		out[i] = fmt.Sprintf("%q", s)
 	}
 	return out
+}
+
+// heimdallDatabaseProblem says why a SQLite file couldn't be read as Heimdall's database.
+func heimdallDatabaseProblem(err error) string {
+	const expected = " Import reads a dashboard export (one dashboard or Export all) or a Homer, Dashy or Heimdall file."
+	switch {
+	case errors.Is(err, converters.ErrHOPSDatabase):
+		return "This file is a HOPS backup (the whole app), not a dashboard export. Restore it in Settings › Backups." + expected
+	case errors.Is(err, converters.ErrNotHeimdallDatabase):
+		return "This file is a database, but not Heimdall's app.sqlite (it has no Heimdall apps in it), so there is nothing HOPS can import from it. A HOPS backup is restored in Settings › Backups." + expected
+	case errors.Is(err, converters.ErrDamagedDatabase):
+		return "This database file is damaged or incomplete, so HOPS can't read it. If it is Heimdall's app.sqlite, stop Heimdall, copy the file again and import the copy. A HOPS backup is restored in Settings › Backups, not imported here."
+	case errors.Is(err, converters.ErrImportTooLarge):
+		return err.Error() + "."
+	}
+	return "HOPS couldn't read this database file: " + err.Error() + ". See Settings › Logs."
 }

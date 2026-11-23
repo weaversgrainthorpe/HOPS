@@ -227,9 +227,11 @@ func TestHeimdallExport(t *testing.T) {
 	}
 	infra := folderNamed(t, d, "Infrastructure")
 	tileNamed(t, infra, "Proxmox")
-	tileNamed(t, infra, "Pi-hole") // its first tag
-	tileNamed(t, folderNamed(t, d, "Services"), "Wiki")
-	notesContain(t, notes, "Pi-hole")
+	// An app in two tags is in both folders, even when not pinned.
+	tileNamed(t, infra, "Pi-hole")
+	tileNamed(t, folderNamed(t, d, "Network"), "Pi-hole")
+	tileNamed(t, folderNamed(t, d, "Home"), "Wiki")
+	neverShown(t, notes, "first tag", "xxxx")
 }
 
 // An imported dashboard's tiles arrive Off (statusCheck.enabled false), and

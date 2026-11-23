@@ -997,11 +997,14 @@ func TestImport_ReportsRenamesAndUnrestoredImages(t *testing.T) {
 // couldn't be carried over is returned for the dialog.
 func TestImport_OtherDashboardSamples(t *testing.T) {
 	cases := map[string]string{
-		"homer-upstream.yml":   "tags",
-		"homer-homelab.yml":    "Font Awesome Pro or unknown icons",
-		"dashy-upstream.yml":   "widgets",
-		"dashy-homelab.yml":    "new tab",
-		"heimdall-export.json": "first tag",
+		"homer-upstream.yml":                  "tags",
+		"homer-homelab.yml":                   "Font Awesome Pro or unknown icons",
+		"dashy-upstream.yml":                  "widgets",
+		"dashy-homelab.yml":                   "new tab",
+		"heimdall-export.json":                "enhanced app settings",
+		"heimdall/heimdall-2.8.4-export.json": "enhanced app settings",
+		"heimdall/heimdall-2.8.4-app.sqlite":  "icons uploaded to Heimdall",
+		"heimdall/heimdall-2.4.15-app.sqlite": "icons uploaded to Heimdall",
 	}
 	for f, want := range cases {
 		data, err := os.ReadFile("../converters/testdata/" + f)
@@ -1031,6 +1034,10 @@ func TestImport_OtherDashboardSamples(t *testing.T) {
 			t.Errorf("%s: imported %d folders, %d tiles", f, folders, tiles)
 		}
 		assertUniqueIDs(t, storedDoc(t, db))
+		// A Heimdall app's enhanced settings (its API key) are never stored or said.
+		if raw, _ := json.Marshal(storedDoc(t, db)); strings.Contains(string(raw)+fmt.Sprint(resp), "dummy-key-123") {
+			t.Errorf("%s: the Heimdall API key came across", f)
+		}
 	}
 }
 

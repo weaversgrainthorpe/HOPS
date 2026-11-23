@@ -238,7 +238,7 @@
         variant="secondary"
         multiple={false}
         inputLabel="File to import"
-        accept={['.json', '.yml', '.yaml']}
+        accept={['.json', '.yml', '.yaml', '.sqlite']}
         testid="import-file"
         onfiles={handleFileChange}
       />
@@ -253,7 +253,7 @@
         <li><strong>HOPS export</strong> — one dashboard, or Export all</li>
         <li><strong>Homer</strong> — its config.yml file</li>
         <li><strong>Dashy</strong> — its conf.yml file</li>
-        <li><strong>Heimdall</strong> — its list of apps, saved as a .json file</li>
+        <li><strong>Heimdall</strong> — its export (a .json file), or its app.sqlite file (any Heimdall version)</li>
       </ul>
     </div>
 

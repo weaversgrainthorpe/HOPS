@@ -12,7 +12,7 @@ const SAMPLES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.
 async function importSample(page: Page, file: string) {
   await page.goto('/settings/dashboards');
   await page.getByRole('button', { name: 'Import' }).click();
-  await page.locator('input[type="file"][accept=".json,.yml,.yaml"]').setInputFiles(path.join(SAMPLES, file));
+  await page.locator('input[type="file"][accept=".json,.yml,.yaml,.sqlite"]').setInputFiles(path.join(SAMPLES, file));
   // The file is checked and its dashboards listed first; a name already used (left from an
   // earlier run) needs a choice, so keep both.
   await page.getByRole('button', { name: 'Next' }).click();
@@ -72,18 +72,30 @@ test("Homer's own example: every Font Awesome icon draws with the internet's ico
   }
 });
 
-test('Heimdall export: tags become folders, colours kept, packaged icons matched', async ({ page }) => {
-  await importSample(page, 'heimdall-export.json');
-  await expect(page.getByTestId('import-warning')).toContainText("first tag's folder");
-  await expect(page.getByTestId('import-warning')).toContainText('Not brought in: icons for 5 apps, because Heimdall keeps them on its own server');
-  const p = await importedPath(page, 'Heimdall Import');
-  try {
-    await page.goto(p);
-    for (const f of ['Media', 'Infrastructure', 'Services']) {
-      await expect(page.getByRole('group', { name: `${f} folder` })).toBeVisible();
+// The real Heimdall files (Task 144): its export, and its app.sqlite (the only file a Heimdall before
+// 2.5.4 has). Both are laid out as Heimdall shows them, the catalogue apps get their built-in icons,
+// and the enhanced app's API key never comes across.
+for (const file of ['heimdall/heimdall-2.8.4-export.json', 'heimdall/heimdall-2.4.15-app.sqlite']) {
+  test(`Heimdall ${file.endsWith('.sqlite') ? 'database' : 'export'}: Heimdall's layout, icons matched, no API key`, async ({ page }) => {
+    await importSample(page, file);
+    const warning = page.getByTestId('import-warning');
+    await expect(warning).toContainText('Not brought in: enhanced app settings on 1 app: Sonarr');
+    await expect(warning).not.toContainText('dummy-key-123');
+    const cfg = await (await page.request.get('/api/config')).json();
+    const d = cfg.dashboards.filter((x: { name: string }) => x.name === 'Heimdall' || /^Heimdall \(\d+\)$/.test(x.name)).at(-1);
+    expect(d, 'the Heimdall dashboard').toBeTruthy();
+    expect(JSON.stringify(d)).not.toContain('dummy-key-123');
+    try {
+      await page.goto(d.path);
+      for (const f of ['Home', 'Media', 'Infrastructure', 'Not pinned in Heimdall']) {
+        await expect(page.getByRole('group', { name: `${f} folder` })).toBeVisible();
+      }
+      // Nextcloud is in two tags, so it is in both folders.
+      await expect(page.getByRole('group', { name: 'Media folder' })).toContainText('Nextcloud');
+      await expect(page.getByRole('group', { name: 'Infrastructure folder' })).toContainText('Nextcloud');
+      await expect.poll(() => tilesWithoutIcon(page), { timeout: 5000 }).toEqual([]);
+    } finally {
+      await deleteDashboardsNamed(page, [d.name]);
     }
-    await expect.poll(() => tilesWithoutIcon(page), { timeout: 5000 }).toEqual([]);
-  } finally {
-    await deleteDashboardsNamed(page, ['Heimdall Import']);
-  }
-});
+  });
+}

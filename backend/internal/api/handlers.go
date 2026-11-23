@@ -1824,6 +1824,14 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				return
 			}
 			importFormat = "Dashy YAML"
+		case "heimdall-sqlite":
+			configJSON, notCarried, err = converters.ConvertFromHeimdallSQLite(fileData)
+			if err != nil {
+				slog.Warn("import: Heimdall database unreadable", "component", "import", "error", err)
+				writeJSONError(w, "Not imported: "+heimdallDatabaseProblem(err)+" Nothing was imported.", http.StatusBadRequest)
+				return
+			}
+			importFormat = "Heimdall database (app.sqlite)"
 		case "heimdall":
 			configJSON, notCarried, err = converters.ConvertFromHeimdall(fileData)
 			if err != nil {
