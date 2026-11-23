@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"mime/multipart"
+	"os"
 	"strings"
 	"testing"
 
@@ -81,7 +82,8 @@ func TestImport_DamagedJSONNamedAsSuch(t *testing.T) {
 	}
 }
 
-// Valid JSON of another shape, and YAML, are still "not a format HOPS reads".
+// Valid JSON of another shape, and YAML, are "read, but not a dashboard file HOPS knows", naming
+// what HOPS looked for (Task 144).
 func TestImport_UnknownFormatStillSaysSo(t *testing.T) {
 	for name, data := range map[string][]byte{
 		"json object": []byte(`{"hello": 1}`),
@@ -89,7 +91,31 @@ func TestImport_UnknownFormatStillSaysSo(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			body, ct := importBody(t, data)
-			importRefused(t, body, ct, "HOPS can't tell what kind of file this is")
+			importRefused(t, body, ct, "isn't a dashboard file HOPS knows", "services", "sections", "title and url", `"hello"`)
+		})
+	}
+}
+
+// Three different reasons (Task 144): not YAML or JSON at all (with the line), PowerShell lines
+// around it, and read but empty.
+func TestImport_CantReadReasons(t *testing.T) {
+	sample, err := os.ReadFile("../converters/testdata/dashy-sample-powershell.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		data  []byte
+		wants []string
+	}{
+		"powershell": {sample, []string{"PowerShell lines wrapped around it", "Delete those two lines"}},
+		"not yaml":   {[]byte("title: x\n\tbad: [\n"), []string{"couldn't read line", "isn't YAML or JSON"}},
+		"empty list": {[]byte("[]"), []string{"empty"}},
+		"empty map":  {[]byte("{}"), []string{"empty"}},
+		"comments":   {[]byte("# only a comment\n"), []string{"empty"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body, ct := importBody(t, c.data)
+			importRefused(t, body, ct, c.wants...)
 		})
 	}
 }

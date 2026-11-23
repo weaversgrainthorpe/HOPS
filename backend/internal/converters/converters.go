@@ -645,7 +645,7 @@ func DetectFormat(data []byte) (string, error) {
 		}
 	}
 
-	return "", fmt.Errorf("unknown dashboard format")
+	return "", formatProblem(data)
 }
 
 // isVersion3 reports whether a decoded schemaVersion value is 3 (YAML decodes

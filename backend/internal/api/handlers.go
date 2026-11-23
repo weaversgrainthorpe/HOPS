@@ -1782,6 +1782,13 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			writeJSONError(w, "Not imported: "+why, http.StatusBadRequest)
 			return
 		}
+		// Not readable at all, PowerShell lines around it, read but not a dashboard file, or empty:
+		// each says so plainly.
+		var fe *converters.FormatError
+		if errors.As(err, &fe) {
+			writeJSONError(w, "Not imported: "+fe.Error()+" Nothing was imported.", http.StatusBadRequest)
+			return
+		}
 		writeJSONError(w, "HOPS can't tell what kind of file this is. Choose a HOPS export, or a Homer, Dashy or Heimdall file. Nothing was imported.", http.StatusBadRequest)
 		return
 	}

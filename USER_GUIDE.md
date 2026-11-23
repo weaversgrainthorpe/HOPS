@@ -3215,7 +3215,11 @@ Good to know:
   nothing is imported, and HOPS says which dashboard and why.
 - **A file HOPS can't read is named for what it is.** A cut-off or damaged
   file, an empty file, and an export from a newer HOPS each get their own
-  message, saying what to do (export it again, or update HOPS).
+  message, saying what to do (export it again, or update HOPS). A file that
+  isn't YAML or JSON at all names the line HOPS couldn't read; a file with
+  PowerShell's `@'` and `'@` lines around it (from copying a sample out of
+  a PowerShell script) says to delete those two lines; and a file HOPS can
+  read that isn't a dashboard file says what HOPS looked for.
 - **A backup file is not imported here.** HOPS says it is a backup and
   points you to **Settings › Backups**, where you restore it.
 - **Parts HOPS doesn't recognise.** If a HOPS file has fields this HOPS
