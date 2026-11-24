@@ -114,6 +114,10 @@ func convertIcon(ref string) (icon, iconURL string, usable bool) {
 	case ref == "":
 		return genericIcon, "", true
 	case strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://"):
+		// A Dashboard Icons address HOPS ships uses HOPS's own copy, as hl- does (Task 157): no fetch.
+		if builtIn, ok := assets.BuiltInIconForAddress(ref); ok {
+			return "", builtIn, true
+		}
 		return "", ref, true
 	case strings.HasPrefix(ref, "mdi:"), strings.HasPrefix(ref, "simple-icons:"):
 		return ref, "", true
@@ -127,7 +131,7 @@ func convertIcon(ref string) (icon, iconURL string, usable bool) {
 		// Dashy's homelab icons are the dashboard-icons set HOPS packages.
 		name := strings.ToLower(strings.TrimPrefix(ref, "hl-"))
 		if _, err := fs.Stat(assets.DashboardIcons, "dashboard-icons/"+name+".svg"); err == nil {
-			return "", "/api/icons/dashboard/" + name + ".svg", true
+			return "", assets.DashboardIconURL(name), true
 		}
 	}
 	return genericIcon, "", false

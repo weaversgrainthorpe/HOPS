@@ -2205,6 +2205,8 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		iconMatchCount, iconErr = r.applyIconMatching(imported)
 		slog.Info("icon matching complete", "component", "import", "matched", iconMatchCount, "error", iconErr)
 	}
+	// Icons that were Dashboard Icons web addresses now use HOPS's own copy (Task 157): matched too.
+	iconMatchCount += iconCopied.builtIn
 
 	var sizeItems []string
 	var renames []string

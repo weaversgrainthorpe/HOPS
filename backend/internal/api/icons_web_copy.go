@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
@@ -78,12 +79,41 @@ func (r *Router) copyIconIn(ctx context.Context, raw string) copyOutcome {
 	return copyOutcome{URL: saved.URL, Created: saved.Created}
 }
 
-// webIconUses is every web-address icon in doc (dashboards, tabs, folders, tiles), with its places.
-func webIconUses(doc configdoc.Obj) map[string][]iconUse {
+// iconAddressUses is every icon in doc (dashboards, tabs, folders, tiles) that is a web address, with
+// its places: those to copy in and those that are Dashboard Icons HOPS ships (Task 157).
+func iconAddressUses(doc configdoc.Obj) map[string][]iconUse {
 	out := map[string][]iconUse{}
 	for u, uses := range iconUsageByURL(doc) {
 		if isWebBackground(u) { // the same test: an http(s) address
 			out[u] = uses
+		}
+	}
+	return out
+}
+
+// webIconUses is every web-address icon in doc to copy into HOPS, with its places. A Dashboard Icons
+// address HOPS ships (assets.BuiltInIconForAddress) isn't one: it uses HOPS's own copy instead
+// (Task 157), so it is never listed as not copied, never counted, never fetched.
+func webIconUses(doc configdoc.Obj) map[string][]iconUse {
+	return dropBuiltInIcons(iconAddressUses(doc))
+}
+
+// dropBuiltInIcons leaves out the Dashboard Icons addresses HOPS ships (Task 157).
+func dropBuiltInIcons(m map[string][]iconUse) map[string][]iconUse {
+	for u := range m {
+		if _, ok := assets.BuiltInIconForAddress(u); ok {
+			delete(m, u)
+		}
+	}
+	return m
+}
+
+// builtInIcons is, for each address given that is a Dashboard Icon HOPS ships, its own address.
+func builtInIcons(addrs []string) map[string]string {
+	out := map[string]string{}
+	for _, a := range addrs {
+		if b, ok := assets.BuiltInIconForAddress(a); ok {
+			out[a] = b
 		}
 	}
 	return out
@@ -121,8 +151,9 @@ func swapDashboardIcons(d configdoc.Obj, copied map[string]string) bool {
 
 func (r *Router) iconPass() copyPass {
 	return copyPass{marker: iconCopyMarker, state: &r.iconCopy, what: "icon", component: "icons",
-		uses:    func(d configdoc.Obj) []string { return sortedAddrs(webIconUses(d)) },
+		uses:    func(d configdoc.Obj) []string { return sortedAddrs(iconAddressUses(d)) },
 		copyOne: r.copyIconIn, swap: swapDashboardIcons,
+		builtIn:    assets.BuiltInIconForAddress,
 		outsideNow: r.backgroundCategoriesNow,
 		extraAddrs: func(q rowsQuerier, outside []BackgroundCategory) ([]string, error) {
 			m, err := webIconExtras(q, outside)
@@ -208,8 +239,9 @@ func (r *Router) webIconExtrasNow() (map[string][]iconUse, error) {
 	return webIconExtras(r.db, cats)
 }
 
-// webIconAddrs is every icon web address in use: in the dashboards and outside them. A failure to read
-// those outside is logged; the dashboards' are still given.
+// webIconAddrs is every icon web address in use to copy into HOPS: in the dashboards and outside them
+// (a Dashboard Icon HOPS ships isn't one, Task 157). A failure to read those outside is logged; the
+// dashboards' are still given.
 func (r *Router) webIconAddrs(doc configdoc.Obj) []string {
 	m := map[string]bool{}
 	for u := range webIconUses(doc) {
@@ -219,7 +251,7 @@ func (r *Router) webIconAddrs(doc configdoc.Obj) []string {
 	if err != nil {
 		slog.Error("icon copy: couldn't read the detector and category icons", "component", "icons", "error", err)
 	}
-	for u := range extra {
+	for u := range dropBuiltInIcons(extra) {
 		m[u] = true
 	}
 	return sortedAddrs(m)
@@ -347,7 +379,7 @@ func (r *Router) handleIconWebAddresses(w http.ResponseWriter, req *http.Request
 			writeJSONError(w, plainFailure("Couldn't read the detector and category icons to find those that are web addresses", err), http.StatusInternalServerError)
 			return
 		}
-		for u, us := range extra {
+		for u, us := range dropBuiltInIcons(extra) {
 			uses[u] = append(uses[u], us...)
 		}
 		rows := []webIconRow{}
@@ -377,7 +409,8 @@ func (r *Router) handleIconWebAddresses(w http.ResponseWriter, req *http.Request
 			return
 		}
 		budget := r.copyReplyBudget()
-		if budget == 0 {
+		// A Dashboard Icon HOPS ships is put in place, never fetched (Task 157): no reply time needed.
+		if _, builtIn := assets.BuiltInIconForAddress(addr); budget == 0 && !builtIn {
 			writeJSON(w, map[string]any{"copied": map[string]string{}, "failed": map[string]string{addr: noReplyTime}})
 			return
 		}
@@ -400,15 +433,29 @@ func (r *Router) handleIconWebAddresses(w http.ResponseWriter, req *http.Request
 }
 
 // importedIconCopies copies the web-address icons of the dashboards being imported into HOPS (before
-// the import is saved), within budget, and puts the copies in place.
+// the import is saved), within budget, and puts the copies in place. A Dashboard Icons address HOPS
+// ships (a HOPS file's, say: Homer's and Dashy's are turned into it when converted) uses HOPS's own
+// copy instead, never fetched (Task 157); how many is builtIn.
 func (r *Router) importedIconCopies(ctx context.Context, imported []configdoc.Obj, budget time.Duration) importCopy {
 	dashes := make([]any, len(imported))
 	for i, d := range imported {
 		dashes[i] = d
 	}
-	uses := webIconUses(configdoc.Obj{"dashboards": dashes})
+	all := iconAddressUses(configdoc.Obj{"dashboards": dashes})
+	builtIn := builtInIcons(sortedAddrs(all))
+	builtInCount := 0
+	for a := range builtIn {
+		builtInCount += len(all[a])
+	}
+	if len(builtIn) > 0 {
+		for _, d := range imported {
+			swapDashboardIcons(d, builtIn)
+		}
+		slog.Info(fmt.Sprintf("import: %d icon web address(es) used HOPS's built-in icon", builtInCount), "component", "icons", "used_builtin", builtInCount)
+	}
+	uses := dropBuiltInIcons(all)
 	if len(uses) == 0 {
-		return importCopy{}
+		return importCopy{builtIn: builtInCount}
 	}
 	var b copyBatch
 	if budget <= 0 {
@@ -428,7 +475,7 @@ func (r *Router) importedIconCopies(ctx context.Context, imported []configdoc.Ob
 		}
 		return n
 	})
-	return importCopy{lines: lines, failed: b.Failed, created: b.Created}
+	return importCopy{lines: lines, failed: b.Failed, created: b.Created, builtIn: builtInCount}
 }
 
 // recordImportedIconFailures is recordImportedFailures for icons.

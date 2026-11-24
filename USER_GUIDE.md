@@ -901,7 +901,7 @@ category icon saved by an older HOPS),
 HOPS copies it into **Your icons** (category **Uploads**) by itself and
 uses that copy: an import does it as the file comes in, and older data is
 done once, when HOPS is updated, before it starts showing pages. The same
-picture twice is one icon. One HOPS couldn't copy (the site didn't
+picture twice is one icon. If the address is one of the Dashboard Icons that come with HOPS, HOPS uses its own copy. One HOPS couldn't copy (the site didn't
 answer, it isn't a picture, it is too large, or it is an address HOPS
 doesn't fetch from) is still shown from that site and won't show on a
 network with no internet: its icon field says **Not copied into HOPS

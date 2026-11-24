@@ -534,6 +534,11 @@ type copyPass struct {
 	extraAddrs   func(q rowsQuerier, outside []BackgroundCategory) ([]string, error)
 	placeOutside func(copied map[string]string, outside []BackgroundCategory) map[string]string
 	swapExtra    func(tx *sql.Tx, copied map[string]string) error
+	// builtIn (icons, Task 157) is HOPS's own address for an address that is a Dashboard Icon HOPS
+	// ships: such an address is put in place instead of fetched, in the same pass, at every start
+	// (even once the pass is done: it needs no network, and changes nothing when there is none) and
+	// on Retry. It is never counted as copied into Your icons, and a failure recorded for it goes.
+	builtIn func(string) (string, bool)
 }
 
 func (r *Router) bgPass() copyPass {
@@ -558,11 +563,13 @@ func (r *Router) copyLocked(ctx context.Context, p copyPass, only []string) (bgC
 	if err != nil {
 		return res, err
 	}
-	if upgrade && before.Done {
-		return res, nil // done at an earlier start: never again
-	}
 	if upgrade && damaged {
 		return res, nil // not known whether it ran: never run it again by itself (the notice says so; Retry repairs the record)
+	}
+	// Done at an earlier start: never fetched again; only built-in icons are put in place (Task 157).
+	builtInOnly := upgrade && before.Done
+	if builtInOnly && p.builtIn == nil {
+		return res, nil
 	}
 	doc, err := configdoc.Load(r.db)
 	if err != nil {
@@ -600,16 +607,36 @@ func (r *Router) copyLocked(ctx context.Context, p copyPass, only []string) (bgC
 			}
 		}
 	}
-	res.Ran = upgrade
+	// Built-in icons (Task 157) are put in place, never fetched; the rest are fetched (unless done).
+	builtIn := map[string]string{}
+	var fetch []string
+	for _, a := range targets {
+		if p.builtIn != nil {
+			if b, ok := p.builtIn(a); ok {
+				builtIn[a] = b
+				continue
+			}
+		}
+		if !builtInOnly {
+			fetch = append(fetch, a)
+		}
+	}
+	if builtInOnly && len(builtIn) == 0 {
+		return res, nil // done, and nothing to put in place: nothing is written
+	}
+	res.Ran = upgrade && !builtInOnly
 	batch := copyBatch{Copied: map[string]string{}, Failed: map[string]string{}}
-	if len(targets) > 0 {
-		slog.Info(p.what+" copy: copying "+p.what+"s from other sites into HOPS", "component", p.component, "count", len(targets), "upgrade", upgrade)
-		batch = copyEach(ctx, targets, p.copyOne)
+	if len(fetch) > 0 {
+		slog.Info(p.what+" copy: copying "+p.what+"s from other sites into HOPS", "component", p.component, "count", len(fetch), "upgrade", upgrade)
+		batch = copyEach(ctx, fetch, p.copyOne)
 	}
 	res.Copied, res.Failed = batch.Copied, batch.Failed
+	for a, b := range builtIn {
+		res.Copied[a] = b
+	}
 	// No real answer at all (every address tried met no network; the rest weren't reached in time):
 	// the network isn't up yet (M8, rulings). Not marked done: the next start tries again.
-	networkDown := upgrade && len(targets) > 0 && batch.realAnswers() == 0
+	networkDown := upgrade && len(fetch) > 0 && batch.realAnswers() == 0
 
 	// Pictures kept in files (background categories' icons) are put in place now, before the
 	// transaction (lock order). One that couldn't be is recorded as failed, with why (I2).
@@ -706,11 +733,21 @@ func (r *Router) copyLocked(ctx context.Context, p copyPass, only []string) (bgC
 	for a := range rec.Failed {
 		if !inUse[a] {
 			delete(rec.Failed, a) // no longer shown anywhere: nothing to copy
+		} else if p.builtIn != nil {
+			if _, ok := p.builtIn(a); ok {
+				delete(rec.Failed, a) // a built-in icon is never fetched: never "couldn't copy" (Task 157)
+			}
 		}
 	}
-	if upgrade {
+	usedBuiltIn := 0
+	for a := range res.Copied {
+		if _, ok := builtIn[a]; ok {
+			usedBuiltIn++
+		}
+	}
+	if upgrade && !builtInOnly {
 		rec.At = now
-		rec.Copied += len(res.Copied)
+		rec.Copied += len(res.Copied) - usedBuiltIn // only copies made into Your icons
 		if networkDown {
 			rec.Attempts++
 			rec.NetworkDown = true
@@ -734,7 +771,11 @@ func (r *Router) copyLocked(ctx context.Context, p copyPass, only []string) (bgC
 	}
 	p.state.keepUnsaved(nil)
 	if len(targets) > 0 {
-		slog.Info(p.what+" copy: done", "component", p.component, "upgrade", upgrade, "copied", len(res.Copied), "failed", len(res.Failed),
+		msg := p.what + " copy: done"
+		if p.builtIn != nil {
+			msg += fmt.Sprintf(" (%d used HOPS's built-in icon)", usedBuiltIn)
+		}
+		slog.Info(msg, "component", p.component, "upgrade", upgrade, "copied", len(res.Copied)-usedBuiltIn, "used_builtin", usedBuiltIn, "failed", len(res.Failed),
 			"network_down", networkDown, "dashboards_changed", strings.Join(changed, ", "))
 	}
 	for _, a := range sortedAddrs(res.Failed) {
@@ -1003,6 +1044,7 @@ type importCopy struct {
 	lines   []string
 	failed  map[string]string
 	created []string // copies made by this import (removed again if the import isn't saved)
+	builtIn int      // icons that used HOPS's own Dashboard Icon instead (Task 157)
 }
 
 // importCopyLines are the result's lines for what couldn't be copied: kind is "Background" or

@@ -123,3 +123,20 @@ func TestConvertEmptyIsRefused(t *testing.T) {
 		t.Errorf("empty Heimdall database: %v", err)
 	}
 }
+
+// Task 157: convertIcon gives HOPS's own copy for a Dashboard Icons address it ships (as hl- does);
+// any other address (another host, a name not shipped) stays a web address, copied in later.
+func TestConvertIconDashboardIconsAddress(t *testing.T) {
+	for _, c := range []struct{ ref, wantURL string }{
+		{"https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/jellyfin.png", "/api/icons/dashboard/jellyfin.svg"},
+		{"https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons@main/webp/plex.webp?x=1", "/api/icons/dashboard/plex.svg"},
+		{"https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/svg/proxmox.svg", "/api/icons/dashboard/proxmox.svg"},
+		{"https://icons.example.com/png/jellyfin.png", "https://icons.example.com/png/jellyfin.png"},
+		{"https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/not-shipped-anywhere.png", "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/not-shipped-anywhere.png"},
+	} {
+		icon, iconURL, ok := convertIcon(c.ref)
+		if !ok || icon != "" || iconURL != c.wantURL {
+			t.Errorf("%q: %q %q %v, want %q", c.ref, icon, iconURL, ok, c.wantURL)
+		}
+	}
+}

@@ -161,8 +161,12 @@ func TestHomerUpstreamExample(t *testing.T) {
 func TestHomerHomelab(t *testing.T) {
 	d, notes := convertFixture(t, "homer-homelab.yml", ConvertFromHomer)
 	media := folderNamed(t, d, "Media")
-	if e := tileNamed(t, media, "Jellyfin"); e.IconURL != "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/jellyfin.png" || e.OpenMode != "newtab" {
+	// A Dashboard Icons address HOPS ships uses HOPS's own copy (Task 157): png and svg alike.
+	if e := tileNamed(t, media, "Jellyfin"); e.IconURL != "/api/icons/dashboard/jellyfin.svg" || e.Icon != "" || e.OpenMode != "newtab" {
 		t.Errorf("Jellyfin logo/target: %+v", e)
+	}
+	if e := tileNamed(t, folderNamed(t, d, "Infrastructure"), "Proxmox"); e.IconURL != "/api/icons/dashboard/proxmox.svg" {
+		t.Errorf("Proxmox logo: %+v", e)
 	}
 	if e := tileNamed(t, media, "Sonarr"); e.Icon != genericIcon || e.IconURL != "" {
 		t.Errorf("Sonarr's relative logo can't be fetched: want the generic icon, got %+v", e)
@@ -200,7 +204,8 @@ func TestDashyHomelab(t *testing.T) {
 	if e := tileNamed(t, media, "Plex"); e.IconURL != "/api/icons/dashboard/plex.svg" {
 		t.Errorf("hl-plex: %+v", e)
 	}
-	if e := tileNamed(t, media, "Radarr"); e.OpenMode != "sametab" || !strings.HasSuffix(e.IconURL, "radarr.svg") {
+	// Its jsDelivr Dashboard Icons address uses HOPS's own copy (Task 157).
+	if e := tileNamed(t, media, "Radarr"); e.OpenMode != "sametab" || e.IconURL != "/api/icons/dashboard/radarr.svg" {
 		t.Errorf("Radarr: %+v", e)
 	}
 	net := folderNamed(t, d, "Network")
