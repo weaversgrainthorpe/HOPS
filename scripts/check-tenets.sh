@@ -50,7 +50,8 @@ echo "▸ Tenet 10 (No telemetry): no analytics / telemetry / update-check hosts
 if grep -rniE 'sentry\.io|posthog|google-analytics|googletagmanager|mixpanel|amplitude|api\.github\.com/repos' \
      backend frontend/src --include='*.go' --include='*.ts' --include='*.svelte' 2>/dev/null | grep -v '_test.go' \
      | grep -v '^frontend/src/lib/icons/icon-names.ts:' \
-     | grep -v '^backend/internal/updatecheck/updatecheck.go:'; then  # generated icon-name list (has an mdi "google-analytics" icon), not a host
+     | grep -vE '^frontend/src/lib/icons/set-categories-(mdi|dashboard)\.ts:' \
+     | grep -v '^backend/internal/updatecheck/updatecheck.go:'; then  # generated icon-name lists (an mdi "google-analytics" icon, a Dashboard Icons one), not hosts
   fail=1; note "✗ telemetry/analytics/update-check reference found — HOPS must never phone home (TENET 10)."
 else
   note "✓ no telemetry/analytics/update-check references"
