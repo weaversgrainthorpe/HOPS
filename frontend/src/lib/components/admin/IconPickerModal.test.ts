@@ -114,6 +114,27 @@ describe('IconPickerModal: the Settings › Icons list, in choose mode', () => {
 		expect(row('ia').querySelector('ul.places')).toBeNull();
 	});
 
+	it('Symbols (Task 153): in the picker too, Material Design and Font Awesome solid / regular only; Choose gives its name', async () => {
+		const { onSelect } = open();
+		await loaded();
+		await waitFor(() => expect(option('__symbols__')?.textContent).toMatch(/^Symbols \([\d,]+\)$/));
+		const n = Number(option('__symbols__').textContent!.match(/\(([\d,]+)\)$/)![1].replace(/,/g, ''));
+		expect(n).toBeGreaterThan(9000);
+		// A–Z among the categories, before No category (the last option).
+		const opts = [...picker().options];
+		expect(opts.at(-1)!.value).toBe('__none__');
+		await fireEvent.change(picker(), { target: { value: '__symbols__' } });
+		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'test-tube' } });
+		const choose = await screen.findByRole('button', { name: 'Choose mdi:test-tube' }, { timeout: 5000 });
+		const items = [...document.querySelectorAll('[data-icon-list="choose"] [data-source]')];
+		expect(items.length).toBeGreaterThan(0);
+		expect(items.every((e) => /^(mdi|fa6-solid|fa6-regular):/.test(e.getAttribute('data-key') ?? ''))).toBe(true);
+		// None of your icons are symbols.
+		expect(screen.queryByRole('button', { name: 'Choose Alpha' })).toBeNull();
+		await fireEvent.click(choose);
+		expect(onSelect).toHaveBeenCalledWith({ icon: 'mdi:test-tube' });
+	});
+
 	it('Choose on one of Your icons picks its picture and the current one is marked Chosen; no Cancel (the × closes)', async () => {
 		const { onSelect } = open({ currentImageUrl: '/icons/found-abc.png' });
 		await loaded();

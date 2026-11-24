@@ -46,8 +46,10 @@ describe('buildPackagedPool', () => {
 	it('has every source, each item labelled with its set and whether it is offline', () => {
 		const plex = pool.find((i) => i.key === 'dashboard:plex')!;
 		expect(plex).toMatchObject({ label: 'Plex', name: 'plex', imageUrl: '/api/icons/dashboard/plex.svg', offline: true, categoryId: 'media' });
-		// A shipped file without a library row still appears (by its file name), with no category.
-		expect(pool.find((i) => i.key === 'dashboard:plex-dark')).toMatchObject({ label: 'plex-dark', offline: true, categoryId: undefined });
+		// A shipped file without a library row still appears (by its file name); a light or dark copy is in its
+		// logo's category (Task 154), any other has none.
+		expect(pool.find((i) => i.key === 'dashboard:plex-dark')).toMatchObject({ label: 'plex-dark', offline: true, categoryId: 'media' });
+		expect(pool.find((i) => i.key === 'dashboard:complex-thing')).toMatchObject({ label: 'complex-thing', categoryId: undefined });
 		expect(pool.find((i) => i.key === 'preset:media-generic')).toMatchObject({ label: 'Media', name: 'mdi:filmstrip', icon: 'mdi:filmstrip', offline: true });
 		expect(pool.find((i) => i.key === 'preset:net-generic')).toMatchObject({ offline: false });
 		expect(pool.find((i) => i.key === 'mdi:server')).toMatchObject({ source: 'mdi', offline: true });
@@ -110,7 +112,7 @@ describe('searchPackaged', () => {
 	});
 
 	it('filters by built-in category (only icons that have one)', () => {
-		expect(keys(searchPackaged(pool, '', '', 'media'))).toEqual(['dashboard:plex', 'preset:media-generic']);
+		expect(keys(searchPackaged(pool, '', '', 'media'))).toEqual(['dashboard:plex', 'dashboard:plex-dark', 'preset:media-generic']);
 	});
 
 	it('an empty query lists everything in source order', () => {
@@ -141,7 +143,7 @@ describe('paginate', () => {
 describe('packagedCategoryCounts', () => {
 	it('counts the packaged icons per built-in category, the same rows the list shows', () => {
 		const m = packagedCategoryCounts({ dashboardNames: ['plex', 'plex-dark', 'sonarr', 'complex-thing'], libraryIcons: library });
-		expect(Object.fromEntries(m)).toEqual({ media: 2, downloads: 1, networking: 1 });
+		expect(Object.fromEntries(m)).toEqual({ media: 3, downloads: 1, networking: 1 }); // plex, its copy plex-dark, the generic one
 		const fromPool = new Map<string, number>();
 		for (const i of pool) if (i.categoryId) fromPool.set(i.categoryId, (fromPool.get(i.categoryId) ?? 0) + 1);
 		expect(m).toEqual(fromPool);

@@ -18,6 +18,7 @@ import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
 import { BRANDS_CATEGORY, BUILT_IN_GROUPS, NO_CATEGORY, SYMBOLS_CATEGORY, inCategory, isBuiltInGroup } from '$lib/utils/categoryOrder';
 import type { IconUsage, IconUse } from './iconManage';
 import { FA_PREFIXES, isFontAwesome } from './fontAwesome';
+import { familyBase } from './iconVariant';
 
 export type PackagedSource = 'dashboard' | 'preset' | 'mdi' | 'simple-icons' | 'font-awesome';
 
@@ -70,13 +71,6 @@ export interface PackagedInputs {
 	bundled: readonly string[];
 	/** The full mdi / simple-icons names (loadIconNames().suggest); null until loaded or if it failed. */
 	allNames: readonly string[] | null;
-	/**
-	 * Dashboard Icons file name → HOPS category id, from the Dashboard Icons project's own categories
-	 * ($lib/icons/dashboardHopsCategories, Task 153). It fills only a picture with no category of its
-	 * own (no library row, or a row with none): a library row's category always wins. Leave it out
-	 * where categories don't matter (the icon editor's name box).
-	 */
-	dashboardCategories?: ReadonlyMap<string, string> | null;
 }
 
 const ICONIFY_SETS = new Set<PackagedSource>(['mdi', 'simple-icons']);
@@ -91,7 +85,7 @@ function iconifySource(name: string): PackagedSource | null {
 const byLabel = (a: PackagedIcon, b: PackagedIcon) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' });
 
 /** The packaged icons that can have a built-in category: Dashboard Icons, then the preset library. */
-function categorisedPackaged(inp: Pick<PackagedInputs, 'dashboardNames' | 'libraryIcons' | 'bundled' | 'dashboardCategories'>): PackagedIcon[] {
+function categorisedPackaged(inp: Pick<PackagedInputs, 'dashboardNames' | 'libraryIcons' | 'bundled'>): PackagedIcon[] {
 	const bundled = new Set(inp.bundled);
 	const rowsByImage = new Map<string, Icon>();
 	for (const r of inp.libraryIcons) if (r.isPreset && r.imageUrl?.startsWith(DASHBOARD_ICON_PREFIX)) rowsByImage.set(r.imageUrl, r);
@@ -101,8 +95,10 @@ function categorisedPackaged(inp: Pick<PackagedInputs, 'dashboardNames' | 'libra
 		for (const n of inp.dashboardNames) {
 			const imageUrl = `${DASHBOARD_ICON_PREFIX}${n}.svg`;
 			const r = rowsByImage.get(imageUrl);
-			// The library row's category first; only a picture with none takes its mapped one (Task 153).
-			const categoryId = r?.categoryId || inp.dashboardCategories?.get(n) || undefined;
+			// Its own row's category; a light or dark copy with none is listed with its logo (Task 154:
+			// the server gives a copy no row of its own when its logo is shipped, iconVariant.familyBase).
+			const base = r?.categoryId ? null : familyBase(n);
+			const categoryId = r?.categoryId || (base ? rowsByImage.get(`${DASHBOARD_ICON_PREFIX}${base}.svg`)?.categoryId : undefined) || undefined;
 			dashboard.push({ key: `dashboard:${n}`, label: r?.name || n, name: n, source: 'dashboard', imageUrl, offline: true, categoryId });
 		}
 	} else {
@@ -142,7 +138,7 @@ export function buildPackagedPool(inp: PackagedInputs): PackagedIcon[] {
  * counts). The same rows the Packaged icons list shows (only Dashboard Icons and preset rows have a
  * category), so the two always agree.
  */
-export function packagedCategoryCounts(inp: Pick<PackagedInputs, 'dashboardNames' | 'libraryIcons' | 'dashboardCategories'>): Map<string, number> {
+export function packagedCategoryCounts(inp: Pick<PackagedInputs, 'dashboardNames' | 'libraryIcons'>): Map<string, number> {
 	const m = new Map<string, number>();
 	for (const i of categorisedPackaged({ ...inp, bundled: [] })) if (i.categoryId) m.set(i.categoryId, (m.get(i.categoryId) ?? 0) + 1);
 	return m;

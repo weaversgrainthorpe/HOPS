@@ -53,7 +53,7 @@ func TestFormatDisplayName(t *testing.T) {
 	}
 }
 
-// --- categorizeIcon tests ---
+// --- keywordGuess tests ---
 
 func TestCategorizeIconSpecificApp(t *testing.T) {
 	// SpecificApps maps known apps directly
@@ -70,32 +70,32 @@ func TestCategorizeIconSpecificApp(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		got := categorizeIcon(tt.icon)
-		if got != tt.expected {
-			t.Errorf("categorizeIcon(%q) = %q, want %q", tt.icon, got, tt.expected)
+		got, ok := keywordGuess(tt.icon)
+		if !ok || got != tt.expected {
+			t.Errorf("keywordGuess(%q) = %q, %v; want %q", tt.icon, got, ok, tt.expected)
 		}
 	}
 }
 
 func TestCategorizeIconKeywordMatch(t *testing.T) {
 	// Icons matching category keywords (not in SpecificApps)
-	got := categorizeIcon("sonarr")
-	if got != "media" {
-		t.Errorf("categorizeIcon(%q) = %q, want %q", "sonarr", got, "media")
+	got, ok := keywordGuess("sonarr")
+	if !ok || got != "media" {
+		t.Errorf("keywordGuess(%q) = %q, %v; want %q", "sonarr", got, ok, "media")
 	}
 }
 
-func TestCategorizeIconUnknownDefaultsToDevelopment(t *testing.T) {
-	got := categorizeIcon("some-completely-unknown-icon-xyz")
-	if got != "development" {
-		t.Errorf("categorizeIcon unknown should default to 'development', got %q", got)
+// Task 154: no fallback any more; an unmatched name is not a match (it goes to Other apps, not Development).
+func TestKeywordGuessUnknownIsNoMatch(t *testing.T) {
+	if got, ok := keywordGuess("zzqqxx-unknown"); ok {
+		t.Errorf("keywordGuess of an unknown name matched %q; want no match", got)
 	}
 }
 
 func TestCategorizeIconCaseInsensitive(t *testing.T) {
-	got := categorizeIcon("DOCKER")
+	got, _ := keywordGuess("DOCKER")
 	if got != "containers" {
-		t.Errorf("categorizeIcon should be case-insensitive, got %q for DOCKER", got)
+		t.Errorf("keywordGuess should be case-insensitive, got %q for DOCKER", got)
 	}
 }
 
@@ -243,7 +243,7 @@ func TestImportDashboardIconsKeepsUserIconWithSameID(t *testing.T) {
 
 func TestCategorizeIconHops(t *testing.T) {
 	// "hops" contains the "os" keyword; HOPS itself is not an operating system.
-	if got := categorizeIcon("hops"); got != "monitoring" {
-		t.Errorf("categorizeIcon(hops) = %q, want monitoring", got)
+	if got, _ := keywordGuess("hops"); got != "monitoring" {
+		t.Errorf("keywordGuess(hops) = %q, want monitoring", got)
 	}
 }

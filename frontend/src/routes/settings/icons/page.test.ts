@@ -891,11 +891,11 @@ describe('/settings/icons', () => {
 			expect(screen.queryByLabelText('Built-in category')).toBeNull();
 			expect(screen.queryByLabelText('Search built-in icons')).toBeNull();
 			const cat = screen.getByLabelText('Category') as HTMLSelectElement;
-			// Containers: Bravo (yours) + Docker and Container (packaged).
-			await waitFor(() => expect([...cat.options].map((o) => o.textContent)).toContain('Containers (3)'));
+			// Containers: Bravo (yours) + Docker, its copy docker-dark (Task 154: listed with its logo) and Container (packaged).
+			await waitFor(() => expect([...cat.options].map((o) => o.textContent)).toContain('Containers (4)'));
 			await fireEvent.change(cat, { target: { value: 'containers' } });
 			const keys = [...document.querySelectorAll('[aria-label="Built-in icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
-			expect(keys).toEqual(['dashboard:docker', 'preset:containers-generic']);
+			expect(keys).toEqual(['dashboard:docker', 'dashboard:docker-dark', 'preset:containers-generic']);
 			// The heading keeps the total; no count line under a short list (rulebook 47 as amended).
 			expect(document.querySelectorAll('[data-showing]')).toHaveLength(0);
 			await fireEvent.change(cat, { target: { value: 'spare' } });
@@ -933,8 +933,9 @@ describe('/settings/icons', () => {
 				expect(opts(mdi)).toEqual(['All Material Design icons (3)', 'Animal (2)', 'Nature (1)', 'Not in a category (1)']);
 				expect(screen.queryByLabelText('Font Awesome category')).toBeNull();
 				// Loaded only when its Source was chosen.
-				// Dashboard Icons' are read when the list opens (Task 153: they put some pictures in HOPS categories).
-				expect(setData.load.mock.calls.map((c) => c[0])).toEqual(['dashboard', 'font-awesome', 'mdi']);
+				// Loaded only when its Source was chosen (Task 154: the server puts app icons in categories, so the
+				// page no longer reads the Dashboard Icons list for that).
+				expect(setData.load.mock.calls.map((c) => c[0])).toEqual(['font-awesome', 'mdi']);
 			});
 
 			it('narrows the list, with Search and the main Category list (AND); the main Category list is unchanged', async () => {
@@ -1082,7 +1083,7 @@ describe('/settings/icons', () => {
 				await waitFor(() => expect(opts(cat)).toContain('Brands (3)'));
 				// A–Z among the categories, in the Categories group, before No category.
 				const rest = [...(cat.querySelector('optgroup[data-separator]') as HTMLOptGroupElement).querySelectorAll('option')].map((o) => o.textContent);
-				expect(rest).toEqual(['Brands (3)', 'Containers (3)', 'Mine (1)', 'Spare (0)', expect.stringMatching(/^Symbols \(\d+\)$/), expect.stringMatching(/^No category \(\d+\)$/)]);
+				expect(rest).toEqual(['Brands (3)', 'Containers (4)', 'Mine (1)', 'Spare (0)', expect.stringMatching(/^Symbols \(\d+\)$/), expect.stringMatching(/^No category \(\d+\)$/)]);
 				const n = (o: HTMLOptionElement) => Number(o.textContent!.match(/\(([\d,]+)\)$/)![1].replace(/,/g, ''));
 				expect([...cat.options].slice(1).reduce((t, o) => t + n(o), 0)).toBe(n(cat.options[0]));
 				await fireEvent.change(cat, { target: { value: '__brands__' } });
@@ -1093,7 +1094,7 @@ describe('/settings/icons', () => {
 				expect(keys()).not.toContain('simple-icons:plex');
 				expect(keys()).not.toContain('fa6-brands:github');
 				expect(keys()).not.toContain('fa6-solid:cat');
-				expect(keys()).toContain('dashboard:docker-dark');
+				expect(keys()).toEqual(['dashboard:plex']); // docker-dark is with its logo (Task 154)
 			});
 
 			it('Brands is never offered where an icon\'s category is chosen (Edit…)', async () => {
@@ -1145,7 +1146,6 @@ describe('/settings/icons', () => {
 			const opts = (sel: HTMLSelectElement) => [...sel.options].map((o) => o.textContent);
 			const n = (o: HTMLOptionElement) => Number(o.textContent!.match(/\(([\d,]+)\)$/)![1].replace(/,/g, ''));
 			const mediaCat = { id: 'media', name: 'Media & Streaming', icon: 'mdi:play-circle', order: 1, isPreset: true, createdAt: '' };
-			const autoCat = { id: 'automation', name: 'Automation', icon: 'mdi:home-automation', order: 9, isPreset: true, createdAt: '' };
 			beforeEach(() => {
 				names.load.mockResolvedValue({
 					suggest: ['mdi:one', 'mdi:two', 'simple-icons:plex', 'fa6-solid:cat', 'fa6-regular:cat', 'fa6-brands:github'],
@@ -1192,57 +1192,44 @@ describe('/settings/icons', () => {
 				expect(opts(cat)).toContain('Symbols (0)');
 			});
 
-			it('a Dashboard Icons picture with no library row is listed under its mapped HOPS category; a row keeps its own', async () => {
-				// The (test) Dashboard Icons data: plex in Media and Smart home, docker in Smart home (but it has a row: Containers).
-				// plex takes the first table entry that holds it: Smart home → Automation, before Media → Media & Streaming.
-				api.getIconCategories.mockResolvedValue([...structuredClone(cats), mediaCat, autoCat]);
+			it('a light or dark copy (no row of its own) is listed with its logo, in both the filter and the counts (Task 154)', async () => {
+				// docker has a row (Containers); docker-dark is its copy; plex has no row and no copy.
 				render(Page);
 				await list();
 				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
-				await waitFor(() => expect(opts(cat)).toContain('Automation (1)'));
-				expect(opts(cat)).toContain('Media & Streaming (0)');
-				expect(opts(cat)).toContain('Containers (3)');
+				await waitFor(() => expect(opts(cat)).toContain('Containers (4)'));
 				expect([...cat.options].slice(1).reduce((t, o) => t + n(o), 0)).toBe(n(cat.options[0]));
-				await fireEvent.change(cat, { target: { value: 'automation' } });
-				expect(keys()).toEqual(['dashboard:plex']);
 				await fireEvent.change(cat, { target: { value: 'containers' } });
-				expect(keys()).toContain('dashboard:docker');
-				expect(keys()).not.toContain('dashboard:plex');
+				expect(keys()).toEqual(expect.arrayContaining(['dashboard:docker', 'dashboard:docker-dark']));
 				await fireEvent.change(cat, { target: { value: '__none__' } });
-				expect(keys()).toEqual(['dashboard:docker-dark']);
+				expect(keys()).toEqual(['dashboard:plex']);
 			});
 
-			it('a mapped HOPS category the library lacks is skipped: the next one that fits, else No category; the list adds up', async () => {
-				api.getIconCategories.mockResolvedValue([...structuredClone(cats), mediaCat]);
-				const { unmount } = render(Page);
-				await list();
-				let cat = screen.getByLabelText('Category') as HTMLSelectElement;
-				await waitFor(() => expect(opts(cat)).toContain('Media & Streaming (1)'));
-				expect([...cat.options].slice(1).reduce((t, o) => t + n(o), 0)).toBe(n(cat.options[0]));
-				unmount();
-				api.getIconCategories.mockResolvedValue(structuredClone(cats));
-				resetIconLibrary();
+			it("the main list's counts don't wait for the Dashboard Icons categories (Task 154): a failure there is said once, beside Source", async () => {
+				const ok = failSetCategories('dashboard');
 				render(Page);
 				await list();
-				cat = screen.getByLabelText('Category') as HTMLSelectElement;
-				await waitFor(() => expect(opts(cat)[0]).toMatch(/^All categories \(\d+\)$/));
-				expect([...cat.options].slice(1).reduce((t, o) => t + n(o), 0)).toBe(n(cat.options[0]));
-				await fireEvent.change(cat, { target: { value: '__none__' } });
-				expect(keys()).toEqual(['dashboard:docker-dark', 'dashboard:plex']);
-			});
-
-			it('Dashboard Icons categories that failed: no counts, said with its reason and Retry; Retry brings the counts back', async () => {
-				setData.load.mockRejectedValueOnce(new Error('chunk missing'));
-				api.getIconCategories.mockResolvedValue([...structuredClone(cats), mediaCat, autoCat]);
-				render(Page);
-				await list();
-				await waitFor(() => expect(screen.getByText(/Dashboard Icons categories couldn't be loaded \(chunk missing\)\./)).toBeTruthy());
-				expect(screen.getByText(/Counts aren't shown, and some app icons are under No category instead of their category\./)).toBeTruthy();
 				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
-				expect(opts(cat).some((o) => /\(\d/.test(o ?? ''))).toBe(false);
-				await fireEvent.click(screen.getByRole('button', { name: 'Retry the Dashboard Icons categories' }));
-				await waitFor(() => expect(opts(cat)).toContain('Automation (1)'));
-				expect(screen.queryByText(/Dashboard Icons categories couldn't be loaded/)).toBeNull();
+				await waitFor(() => expect(opts(cat)[0]).toMatch(/^All categories \(\d+\)$/));
+				expect(setData.load).not.toHaveBeenCalled();
+				await fireEvent.click(within(screen.getByRole('group', { name: 'Source' })).getByRole('button', { name: /^Dashboard Icons \d+ in all$/ }));
+				await waitFor(() => expect(screen.getByText(/Dashboard Icons categories couldn't be loaded \(chunk missing\)\./)).toBeTruthy());
+				expect(screen.getAllByRole('button', { name: 'Retry the Dashboard Icons categories' })).toHaveLength(1);
+				expect(opts(cat)[0]).toMatch(/^All categories \(\d+\)$/);
+				ok();
+			});
+
+			it('Brands and Symbols are never offered where icons are moved: Delete category\'s "Move its icons to"', async () => {
+				render(Page);
+				await openManager();
+				await fireEvent.click(screen.getByRole('button', { name: 'Delete category Mine' }));
+				const del = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
+				const sel = within(del).getByLabelText('Move its icons to') as HTMLSelectElement;
+				expect(sel.options.length).toBeGreaterThan(1);
+				const values = [...sel.options].map((o) => o.value);
+				expect(values).not.toContain('__brands__');
+				expect(values).not.toContain('__symbols__');
+				expect(opts(sel).some((o) => /^(Brands|Symbols)/.test(o ?? ''))).toBe(false);
 			});
 		});
 
@@ -1275,7 +1262,7 @@ describe('/settings/icons', () => {
 			const cat = screen.getByLabelText('Category') as HTMLSelectElement;
 			await waitFor(() =>
 				expect([...cat.options].map((o) => o.textContent)).toEqual([
-					expect.stringMatching(/^All categories \(\d+\)$/), 'Uploads (0)', 'Discovered (1)', 'apps (0)', expect.stringMatching(/^Brands \(\d+\)$/), 'Containers (3)', 'Mine (1)', 'Spare (0)', expect.stringMatching(/^Symbols \(\d+\)$/), expect.stringMatching(/^No category \(\d+\)$/)
+					expect.stringMatching(/^All categories \(\d+\)$/), 'Uploads (0)', 'Discovered (1)', 'apps (0)', expect.stringMatching(/^Brands \(\d+\)$/), 'Containers (4)', 'Mine (1)', 'Spare (0)', expect.stringMatching(/^Symbols \(\d+\)$/), expect.stringMatching(/^No category \(\d+\)$/)
 				])
 			);
 			// The groups are named like the page's sections: "Your icons" (Uploads, Discovered), then "Categories"; not options.

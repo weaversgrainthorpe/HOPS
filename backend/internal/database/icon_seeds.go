@@ -65,12 +65,26 @@ func seedIconData(db *sql.DB) error {
 		{"audio", "Audio", "mdi:waveform", 15},
 		{"cameras", "Cameras & Surveillance", "mdi:cctv", 16},
 		{"sensors", "Smart Home & Sensors", "mdi:home-thermometer", 17},
+		// App icons no rule places (Task 154; ImportDashboardIcons).
+		{OtherAppsCategoryID, OtherAppsCategoryName, "mdi:apps", 18},
 	}
 
 	for _, cat := range categories {
+		name := cat.Name
+		if cat.ID == OtherAppsCategoryID {
+			// New in 3.2 (Task 154): category names are unique (any case; the API refuses a second one), so
+			// if one of your own is already called Other apps, the built-in one is added as "Other apps (built-in)".
+			var taken int
+			if err := tx.QueryRow(`SELECT COUNT(*) FROM icon_categories WHERE id <> ? AND lower(name) = lower(?)`, cat.ID, name).Scan(&taken); err != nil {
+				return fmt.Errorf("failed to check category %s: %w", cat.ID, err)
+			}
+			if taken > 0 {
+				name += " (built-in)"
+			}
+		}
 		_, err := tx.Exec(
 			"INSERT OR IGNORE INTO icon_categories (id, name, icon, order_num, is_preset) VALUES (?, ?, ?, ?, 1)",
-			cat.ID, cat.Name, cat.Icon, cat.Order,
+			cat.ID, name, cat.Icon, cat.Order,
 		)
 		if err != nil {
 			return fmt.Errorf("failed to insert category %s: %w", cat.ID, err)

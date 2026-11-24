@@ -72,10 +72,20 @@ export function iconBackdrop(surface: IconSurface, theme: Backdrop): Backdrop {
 
 const SUFFIX: Record<string, string> = { b: '', l: '-light', d: '-dark' };
 
+/**
+ * THE family rule for the built-in (Dashboard Icons) pictures: a family is a logo with its -light and
+ * -dark copies. The logo's name for a copy ("plex" for "plex-dark"), or null when `name` doesn't end in
+ * -light or -dark. Whether that logo is shipped is the caller's to check (one with no logo is its own).
+ */
+export function familyBase(name: string): string | null {
+	const base = name.replace(/-(light|dark)$/, '');
+	return base && base !== name ? base : null;
+}
+
 /** The built-in icon name to draw for `name` on `on` (the name itself when it has no family). */
 export function variantName(name: string, on: Backdrop): string {
 	// A family is a base name with its -light and -dark files; the name is the base, or one of those.
-	const key = Object.hasOwn(ICON_VARIANTS, name) ? name : name.replace(/-(light|dark)$/, '');
+	const key = Object.hasOwn(ICON_VARIANTS, name) ? name : (familyBase(name) ?? name);
 	const code = Object.hasOwn(ICON_VARIANTS, key) ? ICON_VARIANTS[key] : undefined;
 	if (!code) return name;
 	return key + SUFFIX[code[on === 'dark' ? 0 : 1]];

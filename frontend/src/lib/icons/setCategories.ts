@@ -171,7 +171,8 @@ export function loadSetCategories(source: SetSource): Promise<void> {
  * ("Font Awesome › Animals", "Font Awesome icons not in a category"); the main list's No category is
  * "icons with no category" ("Material Design icons with no category" with a Source). With a set
  * category chosen, the main list's choice is named after it ("Font Awesome › Games in icons with no
- * category"): it narrows too (No category leaves out brands, and Dashboard Icons with a library row).
+ * category"): it narrows too (No category leaves out Brands, Symbols and every icon in a category,
+ * such as a Dashboard Icons logo and the light and dark copies listed with it).
  */
 export function builtInFilterPhrases(
 	source: PackagedSource | '',

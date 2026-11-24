@@ -40,8 +40,8 @@ export function sortedCategories<C extends { id: string; name: string }>(categor
 
 /**
  * The Category list's last option, "No category" (Settings › Icons and the icon picker): the icons
- * that are in no category and in neither built-in group (Brands, Symbols): mostly Dashboard Icons
- * pictures with no library row and no mapped category (Task 153). A reserved value that no real
+ * that are in no category and in neither built-in group (Brands, Symbols): since Task 154 normally
+ * none of the built-in ones (every Dashboard Icons logo has a category, and its copies go with it). A reserved value that no real
  * category id can be (ids are plain words and numbers), so the counts add up to "All categories".
  */
 export const NO_CATEGORY = '__none__';

@@ -6,7 +6,9 @@
 // read from a local path given as the argument. That file is NEVER shipped or committed (it holds
 // contributors' names and emails): only the category names and icon names are written. Nothing is
 // fetched, here or when HOPS runs. Run it by hand when the Dashboard Icons are updated, and commit
-// src/lib/icons/set-categories-dashboard.ts:
+// both files it writes: src/lib/icons/set-categories-dashboard.ts (the list beside Source) and
+// backend/internal/database/dashboard_icon_categories.json (the same data, which the server uses to put
+// its app-icon library rows in HOPS categories, Task 154; a vitest test checks the two agree):
 //
 //   node scripts/generate-dashboard-icon-categories.mjs <metadata.json> --commit <sha> --date <YYYY-MM-DD>
 //
@@ -25,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const ICONS = join(here, '..', '..', 'backend', 'internal', 'assets', 'dashboard-icons');
 const OUT = join(here, '..', 'src', 'lib', 'icons', 'set-categories-dashboard.ts');
+const OUT_BACKEND = join(here, '..', '..', 'backend', 'internal', 'database', 'dashboard_icon_categories.json');
 
 /** Words kept as written, whatever case upstream used. */
 const KEEP = { ai: 'AI', llm: 'LLM', vpn: 'VPN', devops: 'DevOps' };
@@ -85,9 +88,15 @@ export function render(cats, commit, date) {
 // The Dashboard Icons set's own categories (from homarr-labs/dashboard-icons metadata.json, Apache 2.0,
 // upstream commit ${commit} (${date})), names tidied: each category's shipped icon names (no SVG data,
 // nothing else from that file), newline-joined. Imported only by $lib/icons/setCategoryData.ts with
-// a dynamic import(), so it is its own chunk, loaded when Settings › Icons or the icon picker opens.
+// a dynamic import(), so it is its own chunk, loaded when the Dashboard Icons Source is chosen.
 export const SET_CATEGORIES = ${JSON.stringify({ dashboard: lists })};
 `;
+}
+
+/** The same data for the server (Task 154): JSON, one category per line so a diff reads well. */
+export function renderBackend(cats, commit, date) {
+	const lines = Object.entries(cats).map(([c, names]) => `    ${JSON.stringify(c)}: ${JSON.stringify(names)}`);
+	return `{\n  "generatedBy": "frontend/scripts/generate-dashboard-icon-categories.mjs",\n  "upstream": ${JSON.stringify(`homarr-labs/dashboard-icons metadata.json (Apache 2.0), commit ${commit} (${date})`)},\n  "categories": {\n${lines.join(',\n')}\n  }\n}\n`;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -116,6 +125,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 		process.exit(1);
 	}
 	writeFileSync(OUT, render(cats, commit, date));
+	writeFileSync(OUT_BACKEND, renderBackend(cats, commit, date));
 	const icons = new Set(Object.values(cats).flat()).size;
-	console.log(`✓ wrote src/lib/icons/set-categories-dashboard.ts (${n} categories, ${icons} icons)`);
+	console.log(`✓ wrote src/lib/icons/set-categories-dashboard.ts and backend/internal/database/dashboard_icon_categories.json (${n} categories, ${icons} icons)`);
 }

@@ -503,8 +503,8 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await expect(page.getByRole('list', { name: 'Your icons' })).toHaveCount(0);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
-		// photoprism-light has no library row (light and dark copies get none); Dashboard Icons puts it in
-		// "Media servers", which HOPS maps to Media & Streaming.
+		// photoprism-light has no library row (a copy of a shipped logo gets none); it is listed with its
+		// logo photoprism, which HOPS puts in Media & Streaming (Task 154).
 		await sourceChip(page, 'All').click();
 		await page.getByRole('searchbox', { name: 'Search' }).fill('photoprism-light');
 		await cat.selectOption('media');
@@ -512,6 +512,30 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await expect(results(page).locator(':scope > li[data-key="dashboard:photoprism-light"]')).toContainText('Media & Streaming');
 		await cat.selectOption('__none__');
 		await expect(results(page).locator(':scope > li[data-key="dashboard:photoprism-light"]')).toHaveCount(0);
+	});
+
+	test('Task 154: every app icon is in a category (No category is empty), Other apps holds the rest, and a copy goes with its logo', async ({ page }) => {
+		await openIcons(page);
+		const cat = page.getByLabel('Category', { exact: true });
+		await expect(cat.locator('option').first()).toHaveText(/^All categories \([\d,]+\)$/);
+		// A fresh server has none of your icons, so No category is empty: every built-in icon has a place.
+		await expect(cat.locator('option[value="__none__"]')).toHaveText('No category (0)');
+		const other = cat.locator('option[value="other-apps"]');
+		await expect(other).toHaveText(/^Other apps \([1-9][\d,]*\)$/);
+		// Development keeps only what a rule put there: far fewer than the 1,300 or so it held.
+		const n = (t: string | null) => Number(t!.match(/\(([\d,]+)\)$/)![1].replace(/,/g, ''));
+		expect(n(await cat.locator('option[value="development"]').textContent())).toBeLessThan(400);
+		// synology-light (no row of its own) is listed with synology, in synology's category.
+		await search(page).fill('synology');
+		const logoCat = (await cardOf(page, 'dashboard:synology').textContent()) ?? '';
+		await expect(cardOf(page, 'dashboard:synology-light')).toBeVisible();
+		const options = await cat.locator('option').evaluateAll((els) => els.map((e) => [(e as HTMLOptionElement).value, (e.textContent ?? '').replace(/ \([\d,]+\)$/, '')]));
+		const hit = options.find(([v, name]) => v && !v.startsWith('__') && logoCat.includes(name));
+		expect(hit, `synology's category in: ${logoCat}`).toBeTruthy();
+		await cat.selectOption(hit![0]);
+		await expect(cardOf(page, 'dashboard:synology')).toBeVisible();
+		await expect(cardOf(page, 'dashboard:synology-light')).toBeVisible();
+		await expect(cardOf(page, 'dashboard:synology-light')).toContainText(hit![1]);
 	});
 
 	test('the narrowest Settings width (720 px): no sideways scrolling', async ({ page }) => {

@@ -1,6 +1,6 @@
 // Task 150: the Dashboard Icons categories generator (build time, scripts/generate-dashboard-icon-categories.mjs).
 import { describe, it, expect } from 'vitest';
-import { tidyCategory, buildCategories } from '../../../scripts/generate-dashboard-icon-categories.mjs';
+import { tidyCategory, buildCategories, renderBackend } from '../../../scripts/generate-dashboard-icon-categories.mjs';
 
 describe('tidyCategory: dashes to spaces, sentence case, acronyms kept', () => {
 	it.each([
@@ -41,5 +41,15 @@ describe('buildCategories', () => {
 
 	it('carries nothing but category and icon names', () => {
 		expect(JSON.stringify(buildCategories(meta, shipped))).not.toMatch(/@|author/);
+	});
+});
+
+describe("renderBackend: the server's copy (Task 154)", () => {
+	it('the same categories and names as JSON, with where they came from', () => {
+		const cats = { 'Media servers': ['plex', 'plex-dark'], Wiki: ['bookstack'] };
+		const out = JSON.parse(renderBackend(cats, 'abc123', '2026-11-23'));
+		expect(out.categories).toEqual(cats);
+		expect(out.upstream).toContain('abc123 (2026-11-23)');
+		expect(out.generatedBy).toBe('frontend/scripts/generate-dashboard-icon-categories.mjs');
 	});
 });
