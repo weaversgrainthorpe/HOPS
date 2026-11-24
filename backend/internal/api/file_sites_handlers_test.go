@@ -170,8 +170,32 @@ func TestUploadJSONWordsAndCounts(t *testing.T) {
 	}
 	waitIdle(t, r)
 	notes, err = r.discoveryStore.FileCheckNotes(out["scanId"].(string), false)
-	if err != nil || notes.Upload == nil || notes.Upload.ProxyLocal != 2 {
+	// radarr:7878, localhost:7879 and (Task 164) 127.0.0.1:7, the proxy's own machine.
+	if err != nil || notes.Upload == nil || notes.Upload.ProxyLocal != 3 {
 		t.Errorf("container names and localhost not kept: %+v %v", notes.Upload, err)
+	}
+}
+
+// Task 164 (controller's addition): an upload that starts no check still
+// says what the proxy settings held that HOPS couldn't use. A Caddy JSON
+// config whose only route forwards to a container name finds no address; the
+// answer says "No addresses found" and carries the counts the page says in
+// the results page's words.
+func TestUploadNoAddressesStillSaysProxyCounts(t *testing.T) {
+	c, _, db := newFileSitesClient(t)
+	scans := countRows(t, db, `SELECT COUNT(*) FROM scans`)
+	code, out := c.upload(`{"apps":{"http":{"servers":{"s":{"routes":[
+ {"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"sonarr:8989"},{"dial":"radarr:7878"}]}]}]}}}}}`)
+	if code != http.StatusOK || out["scanId"] != nil || !hasMessage(out, fileSitesNoneFoundText) {
+		t.Fatalf("container names only: %d %v", code, out)
+	}
+	if out["proxyLocal"] != float64(2) || out["proxyNotPaired"] != float64(0) || out["proxyNoAddress"] != float64(0) || out["caddyTooDeep"] != float64(0) {
+		t.Errorf("counts not in the answer: %v", out)
+	}
+	// (A named site's "not matched" count, proxyNoAddress, is read by the discovery
+	// tests: a name here would be looked up in DNS.)
+	if n := countRows(t, db, `SELECT COUNT(*) FROM scans`); n != scans {
+		t.Errorf("an upload with no addresses started a check")
 	}
 }
 

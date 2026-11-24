@@ -571,7 +571,7 @@ describe('a check of the addresses in your file', () => {
     expect(notes.map((n) => n.textContent?.trim())).toEqual(['behind your proxy: 192.0.2.10:8003']);
   });
 
-  it('fix round 1 (I2, I3): a tile at the forwarded-to address marks the name row; an address checked because its name gave no site says so', async () => {
+  it('Task 164: a tile at the forwarded-to address does NOT mark the name row (a tile cares only about its own address); an address checked because its name gave no site says so', async () => {
     setLayout([{ id: 'd1', name: 'Media', path: '/m', order: 0, tabs: [{ id: 't', name: 'Main', order: 0, root: { children: [
       { id: 'x', kind: 'tile', type: 'link', name: 'Sonarr', url: 'http://192.0.2.10:8003', icon: '', openMode: 'newtab', size: 'medium', order: 0 }] } }] }]);
     m.getScan.mockResolvedValue({
@@ -583,12 +583,9 @@ describe('a check of the addresses in your file', () => {
       recentHosts: [], phase: '', warnings: [],
     });
     const { container } = render(Page);
-    const mark = await screen.findByTestId('already-tile');
-    expect(mark.closest('tbody')?.getAttribute('data-result-id')).toBe('f2');
-    await fireEvent.click(mark);
-    expect([...(await screen.findByTestId('already-places')).querySelectorAll('li .where')].map((li) => li.textContent)).toEqual(['Media › Main › Sonarr – the address your proxy sends it to']);
-    // Unticked, in the list like any other row.
-    expect(container.querySelector<HTMLInputElement>('tbody[data-result-id="f2"] input[type="checkbox"]')!.checked).toBe(false);
+    await screen.findByTestId('already-rule');
+    expect(screen.queryAllByTestId('already-tile')).toHaveLength(0);
+    expect(container.querySelector('tbody[data-result-id="f2"]')).not.toBeNull();
     expect((await screen.findByTestId('name-no-site-note')).textContent).toBe('its name radarr.example.com gave no site, so this address is used');
   });
 
@@ -622,8 +619,8 @@ describe('already on your dashboards', () => {
       // As the server sends it after Your domain: its link is the name, its address kept apart.
       { ...result('a3', 'https://films.example.com/'), suggestedName: 'By name', confidence: 'high',
         domainCheck: { outcome: 'same', name: 'films.example.com', url: 'https://films.example.com/', addressUrl: 'http://10.0.0.8:8096/' } },
-      // Fix round 1 (I1): its link is the name, and a tile opens its address.
-      { ...result('a4', 'https://radarr.example.com/'), suggestedName: 'Radarr', confidence: 'high',
+      // Task 164: its link is the name, and its Tile address was switched to the address, where a tile is.
+      { ...result('a4', 'https://radarr.example.com/'), suggestedName: 'Radarr', confidence: 'high', curateOverrides: { url: 'http://10.0.0.9:7878/' },
         domainCheck: { outcome: 'same', name: 'radarr.example.com', url: 'https://radarr.example.com/', addressUrl: 'http://10.0.0.9:7878/' } },
     ];
   }
@@ -640,7 +637,7 @@ describe('already on your dashboards', () => {
   const markOf = (container: HTMLElement, id: string) => container.querySelector<HTMLButtonElement>(`tbody[data-result-id="${id}"] [data-testid="already-tile"]`);
   const placesOfRow = (container: HTMLElement, id: string) => container.querySelector<HTMLElement>(`tbody[data-result-id="${id}"] [data-testid="already-places"]`);
 
-  it('in the main list, in their place, unticked even when likely; each marked with how many; a link by name counts too', async () => {
+  it('in the main list, in their place, unticked even when likely; each marked with how many; the Tile address as shown counts', async () => {
     const { container } = render(Page);
     await waitFor(() => expect(markOf(container, 'a1')).not.toBeNull());
     expect(screen.queryByTestId('already-on-dashboards')).toBeNull();
@@ -657,6 +654,23 @@ describe('already on your dashboards', () => {
     expect(box('a4').checked).toBe(false);
     // The summary says how many.
     expect(screen.getByTestId('already-count').textContent).toBe('3 are already on your dashboards (left unticked).');
+    // The one rule, in plain words (Task 164).
+    expect(screen.getByTestId('already-rule').textContent).toBe('A site is already on your dashboards when a tile there has the same web address.');
+  });
+
+  it("Task 164: a row's Tile address switched to its address re-evaluates the mark: a tile there marks it, and its default tick goes", async () => {
+    const r = { ...rows()[3], curateOverrides: undefined };
+    m.getScan.mockResolvedValue({ scan: { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 },
+      results: [r], recentHosts: [], phase: '', warnings: [] });
+    m.updateScanResult.mockResolvedValue({});
+    const { container } = render(Page);
+    const box = () => container.querySelector<HTMLInputElement>('tbody[data-result-id="a4"] input[type="checkbox"]')!;
+    // At the name, the tile at its address doesn't count: new, and ticked as a likely match.
+    await waitFor(() => expect(box().checked).toBe(true));
+    expect(markOf(container, 'a4')).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Use the address instead, for Radarr' }));
+    await waitFor(() => expect(markOf(container, 'a4')?.textContent?.trim()).toBe('Already a tile (1)'));
+    expect(box().checked).toBe(false);
   });
 
   it('the list of places is closed at first and opens to each tile with why it matched; Locate is the shared reveal', async () => {
@@ -676,7 +690,7 @@ describe('already on your dashboards', () => {
     ]);
     await fireEvent.click(markOf(container, 'a3')!);
     await fireEvent.click(markOf(container, 'a4')!);
-    expect([...placesOfRow(container, 'a3')!.querySelectorAll('li .where')].map((li) => li.textContent)).toEqual(['Media › Main › Films – same name link']);
+    expect([...placesOfRow(container, 'a3')!.querySelectorAll('li .where')].map((li) => li.textContent)).toEqual(['Media › Main › Films – same address']);
     expect([...placesOfRow(container, 'a4')!.querySelectorAll('li .where')].map((li) => li.textContent)).toEqual(['Media › Main › Radarr – same address']);
     const locates = within(list).getAllByRole('button', { name: /Locate/ });
     expect(locates).toHaveLength(2);
@@ -907,44 +921,6 @@ describe('a file check: where every address went (Task 142)', () => {
     render(Page);
     await waitFor(() => expect(document.querySelector('.warnings')).toBeTruthy());
     expect(document.querySelector('.warnings')?.textContent ?? '').toContain("This file looks like Caddy's JSON config, but it isn't valid JSON, so HOPS only picked out the addresses in its text");
-  });
-
-  it("Task 160: no name linked to its address is in the warnings; the same-site group is counted; an address that may be the same site as a tile's name says so and isn't ticked", async () => {
-    setLayout([{ id: 'd1', name: 'Servers', path: '/s', order: 0, tabs: [{ id: 't', name: 'Main', order: 0, root: { children: [
-      { id: 'x', kind: 'tile', type: 'link', name: 'Proxmox', url: 'https://pve.example.com/', icon: '', openMode: 'newtab', size: 'medium', order: 0 }] } }] }]);
-    m.getScan.mockResolvedValue({ scan: fileScan('complete'), recentHosts: [], phase: '', warnings: [],
-      results: [
-        { ...fileRow('n1', 'https://pve.example.com/'), confidence: 'high' },
-        { ...fileRow('a1', 'https://192.0.2.10:8006/', { maybeSame: ['https://pve.example.com/'] }), confidence: 'high' },
-        { ...fileRow('a2', 'https://192.0.2.11:8006/', { maybeSame: ['https://pve.example.com/'] }), confidence: 'high' },
-        { ...fileRow('n2', 'https://media.example.com/', { sameSite: ['192.0.2.20:8096'] }), confidence: 'high' },
-      ],
-      fileNotes: { summary: summary({ found: 5, rows: 4, sameSite: 1, noLink: true }),
-        groups: { 'same-site': { total: 1, items: [{ address: 'http://192.0.2.20:8096', reason: 'media.example.com' }] } } } });
-    const { container } = render(Page);
-    await waitFor(() => expect(document.querySelector('.warnings')).toBeTruthy());
-    expect(document.querySelector('.warnings')?.textContent ?? '').toContain("HOPS couldn't tell which name goes to which address in this file, so a site may be listed twice: once by name and once by address.");
-    expect(screen.getByTestId('file-line-same-site').querySelector('summary')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Same site as a name in your file (1)');
-    expect(screen.queryByTestId('file-not-adding-up')).toBeNull();
-    expect((await screen.findAllByTestId('maybe-same-note')).map((n) => n.textContent)).toEqual(['may be the same site as pve.example.com', 'may be the same site as pve.example.com']);
-    expect(screen.getByTestId('same-site-note').textContent).toBe('same site as 192.0.2.20:8096 in your file');
-    const box = (id: string) => container.querySelector<HTMLInputElement>(`tbody[data-result-id="${id}"] input[type="checkbox"]`)!;
-    await waitFor(() => expect(box('n2').checked).toBe(true));
-    // The name is already a tile: it, and the addresses that may be it, are left unticked.
-    expect(box('n1').checked).toBe(false);
-    expect(box('a1').checked).toBe(false);
-    expect(box('a2').checked).toBe(false);
-    // Not marked Already a tile themselves (their own links aren't tiles).
-    expect(container.querySelector('tbody[data-result-id="a1"] [data-testid="already-tile"]')).toBeNull();
-  });
-
-  it('Task 160 ruling 3: while the check runs, a name and its address may both be listed, under the check\'s progress', async () => {
-    m.getScan.mockResolvedValue({ scan: { ...fileScan('running'), progressDone: 2, progressTotal: 4 }, recentHosts: [], phase: '', progressOf: 'addresses', warnings: [],
-      results: [fileRow('n1', 'https://pve.example.com/'), fileRow('a1', 'https://192.0.2.10:8006/')],
-      fileNotes: { upload: { found: 4, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false } } });
-    const { container } = render(Page);
-    await waitFor(() => expect(container.querySelectorAll('tbody.result').length).toBe(2));
-    expect(screen.getByTestId('scan-progress').textContent).toContain('Checked 2 of 4 addresses.');
   });
 
   it('a check that is still running shows no counts yet', async () => {

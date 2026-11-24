@@ -100,6 +100,7 @@ func TestSplitBehindTwoSitesOneHost(t *testing.T) {
 // addresses on one host gives one row per name, using the name's link, each
 // with a "behind your proxy" note; no row for either address.
 func TestFileCheckNameWinsOverForwardedAddress(t *testing.T) {
+	testSitesAsUpstreams(t)
 	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "<title>%s</title>", strings.Split(r.Host, ".")[0])
 	}))
@@ -139,6 +140,7 @@ func TestFileCheckNameWinsOverForwardedAddress(t *testing.T) {
 // public address, so it isn't checked), the address is checked as one of its
 // own, saying what happened to its name; it is never dropped.
 func TestFileCheckForwardedAddressCheckedWhenNameGivesNoRow(t *testing.T) {
+	testSitesAsUpstreams(t)
 	up := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "<title>Sonarr</title>")
 	}))
@@ -235,6 +237,7 @@ func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
 // behind the second, never checked as a duplicate row of its own, and the
 // second name's row says what it forwards to.
 func TestFileCheckTwoNamesOneForwardedAddress(t *testing.T) {
+	testSitesAsUpstreams(t)
 	site := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "<title>Sonarr</title>")
 	}))
@@ -253,6 +256,111 @@ func TestFileCheckTwoNamesOneForwardedAddress(t *testing.T) {
 	}
 	n := notesOf(t, store, sc.ID)
 	if s := n.Summary; s.BehindProxy != 1 || s.Rows != 1 || s.Public != 1 {
+		t.Errorf("summary = %+v", s)
+	}
+	addsUp(t, n.Summary)
+}
+
+// testSitesAsUpstreams lets a test forward to its test sites on 127.0.0.1:
+// a real proxy's 127.x.x.x or ::1 is its own machine, never checked (Task
+// 164), but a test site can listen nowhere else.
+func testSitesAsUpstreams(t *testing.T) {
+	t.Helper()
+	old := proxyOwnMachine
+	proxyOwnMachine = func(string) bool { return false }
+	t.Cleanup(func() { proxyOwnMachine = old })
+}
+
+// Task 164: an address a proxy forwards to on 127.x.x.x or ::1 is the proxy's
+// own machine, exactly like localhost: counted and said, never paired and
+// never checked from HOPS. Text that isn't proxy settings keeps it.
+func TestProxyOwnMachineUpstreamsCountedNeverChecked(t *testing.T) {
+	has := func(ex Extracted, host string) bool {
+		for _, a := range ex.Addresses {
+			if a.Host == host {
+				return true
+			}
+		}
+		return false
+	}
+	caddy := "a.example.com {\n\treverse_proxy 127.0.0.1:8080\n}\nb.example.com {\n\treverse_proxy [::1]:9000\n}\nc.example.com {\n\treverse_proxy 127.0.0.5 localhost:81 192.0.2.4:80\n}\n"
+	ex := ExtractAddresses(caddy)
+	if ex.ProxyLocal != 4 {
+		t.Errorf("Caddyfile: ProxyLocal = %d, want 4 (127.0.0.1, ::1, 127.0.0.5, localhost)", ex.ProxyLocal)
+	}
+	if got := pairTexts(ex.Proxies); len(got) != 1 {
+		t.Errorf("Caddyfile: pairs = %q, want only c.example.com → 192.0.2.4:80", got)
+	}
+	for _, h := range []string{"127.0.0.1", "::1", "127.0.0.5"} {
+		if has(ex, h) {
+			t.Errorf("Caddyfile: %s is checked: %q", h, hostPorts(ex))
+		}
+	}
+	if !has(ex, "192.0.2.4") || !has(ex, "a.example.com") {
+		t.Errorf("Caddyfile: a usable address or a name went missing: %q", hostPorts(ex))
+	}
+
+	js := `{"apps":{"http":{"servers":{"s":{"routes":[
+ {"match":[{"host":["a.example.com"]}],"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"127.0.0.1:8080"}]}]},
+ {"match":[{"host":["b.example.com"]}],"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"[::1]:8080"}]}]}
+]}}}}}`
+	ex = ExtractAddresses(js)
+	if ex.ProxyLocal != 2 || len(ex.Proxies) != 0 || has(ex, "127.0.0.1") || has(ex, "::1") {
+		t.Errorf("Caddy JSON: local %d, pairs %q, addresses %q", ex.ProxyLocal, pairTexts(ex.Proxies), hostPorts(ex))
+	}
+
+	ex = ExtractAddresses("my notes: the test page is at http://127.0.0.1:8080/")
+	if ex.ProxyLocal != 0 || !has(ex, "127.0.0.1") {
+		t.Errorf("a notes file: local %d, addresses %q", ex.ProxyLocal, hostPorts(ex))
+	}
+}
+
+// Task 164: a recognised proxy file that paired fewer names than it has
+// always says how many (ProxyNoAddress), whatever the proxy; a file that
+// isn't proxy settings never does.
+func TestRecognisedProxyFileSaysNamesNotPaired(t *testing.T) {
+	cases := []struct {
+		name, text    string
+		pairs, noAddr int
+	}{
+		{"Caddyfile", "a.example.com {\n\treverse_proxy 192.0.2.4:80\n}\nb.example.com {\n\treverse_proxy sonarr:8989\n}\nc.example.com {\n\treverse_proxy 127.0.0.1:80\n}\nd.example.com {\n\tfile_server\n}\n", 1, 2},
+		{"Caddyfile, all paired", "a.example.com {\n\treverse_proxy 192.0.2.4:80\n}\n", 1, 0},
+		{"Caddy JSON", `{"apps":{"http":{"servers":{"s":{"routes":[
+ {"match":[{"host":["a.example.com"]}],"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"192.0.2.4:80"}]}]},
+ {"match":[{"host":["b.example.com","c.example.com"]}],"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"jellyfin:8096"}]}]}
+]}}}}}`, 1, 2},
+		{"nginx", "server { server_name a.example.com; location / { proxy_pass http://192.0.2.4:80; } }\nserver { server_name b.example.com; location / { proxy_pass http://backend; } }\nserver { server_name c.example.com; root /srv; }\n", 1, 1},
+		{"Traefik", "http:\n  routers:\n    a:\n      rule: Host(`a.example.com`)\n      service: a\n    b:\n      rule: Host(`b.example.com`)\n      service: b\n  services:\n    a:\n      loadBalancer:\n        servers:\n          - url: http://192.0.2.4:80\n    b:\n      loadBalancer:\n        servers:\n          - url: http://whoami:80\n", 1, 1},
+		{"Nginx Proxy Manager", `[{"domain_names":["a.example.com"],"forward_host":"192.0.2.4","forward_port":80},{"domain_names":["b.example.com"],"forward_host":"sonarr","forward_port":8989}]`, 1, 1},
+		{"notes", "a.example.com is at 192.0.2.4, b.example.com somewhere else", 0, 0},
+	}
+	for _, c := range cases {
+		ex := ExtractAddresses(c.text)
+		if len(ex.Proxies) != c.pairs || ex.ProxyNoAddress != c.noAddr {
+			t.Errorf("%s: pairs %q, not paired %d; want %d pairs, %d not paired", c.name, pairTexts(ex.Proxies), ex.ProxyNoAddress, c.pairs, c.noAddr)
+		}
+	}
+}
+
+// Task 164: a check of a Caddyfile whose site forwards to 127.0.0.1: one row
+// for the name, the forwarded-to address isn't found or checked, and the
+// groups add up.
+func TestFileCheckProxyOwnMachineGroupsAddUp(t *testing.T) {
+	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "<title>Sonarr</title>")
+	}))
+	withFakeFileDNS(t, map[string][]string{"sonarr.home.example": {"127.0.0.1"}})
+	ex := ExtractAddresses(fmt.Sprintf("http://sonarr.home.example:%d {\n\treverse_proxy 127.0.0.1:8003\n}\n", port))
+	if ex.ProxyLocal != 1 || ex.ProxyNoAddress != 1 {
+		t.Fatalf("local %d, not paired %d", ex.ProxyLocal, ex.ProxyNoAddress)
+	}
+	o, store, _ := newLimitsOrchestrator(t)
+	_, _, sc, rows := submitPlanAndWait(t, o, store, PlanFromExtracted(ex))
+	if len(rows) != 1 || rows[0].Host != "sonarr.home.example" {
+		t.Fatalf("rows = %+v", rows)
+	}
+	n := notesOf(t, store, sc.ID)
+	if s := n.Summary; s.Found != 1 || s.Rows != 1 || s.BehindProxy != 0 {
 		t.Errorf("summary = %+v", s)
 	}
 	addsUp(t, n.Summary)

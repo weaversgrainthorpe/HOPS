@@ -15,6 +15,9 @@ export function uploadLines(u: FileSitesUpload): string[] {
 	if (u.found > 0) out.push(`Found ${addresses(u.found)} in the file.`);
 	// The server's own sentences: nothing found, a scan running.
 	out.push(...u.messages);
+	// When no check starts, what the proxy settings held that HOPS couldn't use is said here, in the
+	// results page's words (a started check says it there).
+	if (!u.scanId) out.push(...proxyCountLines(u));
 	return out;
 }
 
@@ -130,52 +133,6 @@ export function behindNote(r: { rawFingerprint?: Record<string, unknown> }): str
 	return list.length ? `behind your proxy: ${list.join(', ')}` : '';
 }
 
-/** "the same site as 192.0.2.10:8006 in your file" for a name whose address showed the same app (Task 160), else ''. */
-export function sameSiteNote(r: { rawFingerprint?: Record<string, unknown> }): string {
-	const b = r.rawFingerprint?.sameSite;
-	const list = Array.isArray(b) ? b.filter((x): x is string => typeof x === 'string') : [];
-	return list.length ? `same site as ${list.join(', ')} in your file` : '';
-}
-
-/** The links of the names an address row may be the same site as (Task 160: the same app, but not one-to-one). */
-export function maybeSameLinks(r: { rawFingerprint?: Record<string, unknown> }): string[] {
-	const m = r.rawFingerprint?.maybeSame;
-	return Array.isArray(m) ? m.filter((x): x is string => typeof x === 'string' && x !== '') : [];
-}
-
-/** A link shown as its name (and port when it has one): "pve.example.com:8006". */
-function linkName(link: string): string {
-	try {
-		return new URL(link).host;
-	} catch {
-		return link;
-	}
-}
-
-/** "may be the same site as a.example.com or b.example.com" (and how many more), else ''. */
-export function maybeSameNote(r: { rawFingerprint?: Record<string, unknown> }): string {
-	const names = maybeSameLinks(r).map(linkName);
-	if (!names.length) return '';
-	const more = Number(r.rawFingerprint?.maybeSameMore ?? 0);
-	const tail = more > 0 ? ` or ${formatCount(more)} more` : '';
-	const list = names.length > 1 && !tail ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names.join(', ');
-	return `may be the same site as ${list}${tail}`;
-}
-
-/**
- * Whether an address row may be the same site as a name whose row is already a tile (Task 160): such a
- * row is left unticked, as a row already a tile is. `isTile` says whether a row of the list is a tile.
- */
-export function maybeSameIsTile<R extends { suggestedUrl: string; rawFingerprint?: Record<string, unknown> }>(
-	r: R,
-	rows: R[],
-	isTile: (row: R) => boolean
-): boolean {
-	const links = maybeSameLinks(r);
-	if (!links.length) return false;
-	return rows.some((o) => o !== r && links.includes(o.suggestedUrl) && isTile(o));
-}
-
 /** The other paths of a row that were checked (found by trying the file's path words); the rest weren't. */
 export function rowPathsChecked(r: { rawFingerprint?: Record<string, unknown> }): Set<string> {
 	const p = r.rawFingerprint?.pathsChecked;
@@ -197,7 +154,6 @@ export function isPathWordRow(r: { rawFingerprint?: Record<string, unknown> }): 
 export const FILE_GROUPS: { id: FileGroup; title: string; why: string }[] = [
 	{ id: 'other-path', title: 'Other paths of a site in the list', why: 'Why' },
 	{ id: 'behind', title: 'Behind your proxy', why: 'The name its row uses' },
-	{ id: 'same-site', title: 'Same site as a name in your file', why: 'The name its row uses' },
 	{ id: 'public', title: 'Public sites, not checked', why: '' },
 	{ id: 'lookup', title: "Name couldn't be looked up", why: 'Why' },
 	{ id: 'no-answer', title: "Didn't answer", why: 'Why' },
@@ -218,7 +174,6 @@ export interface FileCountLine {
 const SUMMARY_FIELD: Record<FileGroup, keyof NonNullable<FileCheckNotes['summary']>> = {
 	'other-path': 'otherPaths',
 	behind: 'behindProxy',
-	'same-site': 'sameSite',
 	public: 'public',
 	lookup: 'lookupFailed',
 	'no-answer': 'noAnswer',
@@ -282,6 +237,29 @@ export const FILE_CADDY_UNREADABLE =
 export const FILE_JSON_UNREADABLE =
 	"This file looks like JSON, but it isn't valid JSON, so HOPS only picked out the addresses in its text. Check the file is complete.";
 
+/** What the proxy settings in a file held that HOPS couldn't use, counted (Task 159 follow-up; Task 164).
+ *  One wording: a check's results page's warnings box (fileWarningLines) and the upload's answer when no
+ *  check starts (uploadLines). */
+export interface ProxyCounts {
+	proxyLocal?: number;
+	proxyNotPaired?: number;
+	proxyNoAddress?: number;
+	caddyTooDeep?: number;
+}
+
+export function proxyCountLines(u: ProxyCounts): string[] {
+	const out: string[] = [];
+	if (u.proxyNoAddress)
+		out.push(`HOPS couldn't match ${formatCount(u.proxyNoAddress)} ${u.proxyNoAddress === 1 ? 'name' : 'names'} in your proxy settings to an address ${u.proxyNoAddress === 1 ? 'it forwards' : 'they forward'} to (a container name, the proxy's own machine, or something HOPS can't read), so HOPS uses ${u.proxyNoAddress === 1 ? 'its name' : 'their names'} only.`);
+	if (u.proxyLocal)
+		out.push(`${formatCount(u.proxyLocal)} of the addresses your proxy forwards to ${u.proxyLocal === 1 ? 'is a container name' : 'are container names'} or the proxy's own machine (like localhost or 127.0.0.1), which HOPS can't check from here.`);
+	if (u.proxyNotPaired)
+		out.push(`${formatCount(u.proxyNotPaired)} ${u.proxyNotPaired === 1 ? 'name or address' : 'names or addresses'} in your proxy settings ${u.proxyNotPaired === 1 ? 'was' : 'were'} past the most HOPS matches (1,000 for one site, 10,000 in all), so a site may be listed twice: once by name and once by address.`);
+	if (u.caddyTooDeep)
+		out.push(`${formatCount(u.caddyTooDeep)} ${u.caddyTooDeep === 1 ? 'route' : 'routes'} in your Caddy config ${u.caddyTooDeep === 1 ? 'is' : 'are'} nested more than 32 deep, so HOPS didn't read ${u.caddyTooDeep === 1 ? 'it' : 'them'}.`);
+	return out;
+}
+
 /** The warnings a file check adds to its results page's warnings box. */
 export function fileWarningLines(n: FileCheckNotes | null | undefined): string[] {
 	const out: string[] = [];
@@ -289,16 +267,7 @@ export function fileWarningLines(n: FileCheckNotes | null | undefined): string[]
 	const u = n?.upload;
 	if (u?.caddyUnreadable) out.push(FILE_CADDY_UNREADABLE);
 	if (u?.jsonUnreadable) out.push(FILE_JSON_UNREADABLE);
-	if (u?.proxyLocal)
-		out.push(`${formatCount(u.proxyLocal)} of the addresses your proxy forwards to ${u.proxyLocal === 1 ? 'is a container name' : 'are container names'} or this machine (localhost), which HOPS can't check from here.`);
-	if (u?.proxyNotPaired)
-		out.push(`${formatCount(u.proxyNotPaired)} ${u.proxyNotPaired === 1 ? 'name or address' : 'names or addresses'} in your proxy settings ${u.proxyNotPaired === 1 ? 'was' : 'were'} past the most HOPS matches (1,000 for one site, 10,000 in all), so a site may be listed twice: once by name and once by address.`);
-	if (u?.caddyTooDeep)
-		out.push(`${formatCount(u.caddyTooDeep)} ${u.caddyTooDeep === 1 ? 'route' : 'routes'} in your Caddy config ${u.caddyTooDeep === 1 ? 'is' : 'are'} nested more than 32 deep, so HOPS didn't read ${u.caddyTooDeep === 1 ? 'it' : 'them'}.`);
-	if (n?.summary?.noLink)
-		out.push("HOPS couldn't tell which name goes to which address in this file, so a site may be listed twice: once by name and once by address.");
-	else if (n?.summary?.unlinked)
-		out.push(`HOPS couldn't tell which name goes to which address for ${formatCount(n.summary.unlinked)} of the sites in this file, so some may be listed twice: once by name and once by address.`);
+	if (u) out.push(...proxyCountLines(u));
 	if (n?.summary?.stopped) out.push(`The check stopped before it finished: ${n.summary.stopped.replace(/\.$/, '')}.`);
 	return out;
 }

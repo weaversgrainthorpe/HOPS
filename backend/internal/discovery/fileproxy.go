@@ -67,6 +67,42 @@ type pairCollector struct {
 	// one counted once (as far as maxFileOverflowTracked; then each).
 	local     int
 	localSeen map[string]bool
+	// loopback: forwarded-to addresses on 127.x.x.x or ::1 (Task 164): the
+	// proxy's own machine, exactly like localhost. Counted in local, never
+	// paired, and taken out of the addresses HOPS checks (dropLoopbackUps).
+	loopback map[hostPort]bool
+	// forwarding: every site name a proxy setting forwards somewhere (with
+	// or without an address HOPS can use; at most maxFileOverflowTracked,
+	// forwardingOver counts the rest). The ones never offered with a usable
+	// address are noAddress (Task 164: a recognised proxy file that paired
+	// fewer names than it has always says so).
+	forwarding     map[string]bool
+	forwardingOver int
+}
+
+// hostPort is an address by host and port (the scheme's usual port when none is written).
+type hostPort struct {
+	host string
+	port int
+}
+
+func hostPortOf(a FileAddress) hostPort {
+	h := strings.Trim(strings.ToLower(a.Host), "[]")
+	if ip, err := netip.ParseAddr(h); err == nil {
+		h = ip.WithZone("").Unmap().String()
+	}
+	return hostPort{h, upstreamPort(a)}
+}
+
+// proxyOwnMachine: a forwarded-to host that is the proxy's own machine
+// (127.x.x.x or ::1). A variable only so tests whose test sites listen on
+// 127.0.0.1 can use them as forwarded-to addresses.
+var proxyOwnMachine = loopbackHost
+
+// loopbackHost: a host on 127.x.x.x or ::1, the machine it is written on.
+func loopbackHost(h string) bool {
+	ip, err := netip.ParseAddr(strings.Trim(h, "[]"))
+	return err == nil && ip.WithZone("").Unmap().IsLoopback()
 }
 
 // namesKey is one names list, by where it is in memory and its length.
@@ -76,8 +112,19 @@ type namesKey struct {
 }
 
 type siteNameList struct {
-	names   []string // the site names, in order (not capped)
-	offered bool
+	names     []string // the site names, in order (not capped)
+	offered   bool
+	forwarded bool
+}
+
+// forwardNames: the names, the first time they are given to add (once per
+// names list, so many proxies in one site cost no more than its size).
+func (e *siteNameList) forwardNames() []string {
+	if e.forwarded {
+		return nil
+	}
+	e.forwarded = true
+	return e.names
 }
 
 // siteNamesOf drops what isn't a site's name (an address, a wildcard like
@@ -112,11 +159,40 @@ func (c *pairCollector) siteNamesOf(names []string) *siteNameList {
 // maxProxyPerBlock of each in one call, within maxProxyPairs and
 // maxProxyWork in all. What is left unpaired is counted (notPaired).
 func (c *pairCollector) add(names []string, ups []FileAddress) {
-	if len(ups) == 0 {
-		return
+	// An address on 127.x.x.x or ::1 is the proxy's own machine: counted and
+	// said like localhost, never paired (Task 164).
+	usable := ups[:0:0]
+	for _, u := range ups {
+		if proxyOwnMachine(u.Host) {
+			c.countLocal(FileAddressText(u))
+			if c.loopback == nil {
+				c.loopback = map[hostPort]bool{}
+			}
+			if len(c.loopback) < maxFileOverflowTracked {
+				c.loopback[hostPortOf(u)] = true
+			}
+			continue
+		}
+		usable = append(usable, u)
 	}
+	ups = usable
 	e := c.siteNamesOf(names)
 	if len(e.names) == 0 {
+		return
+	}
+	if c.forwarding == nil {
+		c.forwarding = map[string]bool{}
+	}
+	for _, n := range e.forwardNames() {
+		if !c.forwarding[n] {
+			if len(c.forwarding) < maxFileOverflowTracked {
+				c.forwarding[n] = true
+			} else {
+				c.forwardingOver++
+			}
+		}
+	}
+	if len(ups) == 0 {
 		return
 	}
 	if c.seen == nil {
@@ -196,12 +272,48 @@ func (c *pairCollector) notPaired() int {
 	return n
 }
 
+// noAddress: the site names a proxy setting forwards somewhere that were
+// never offered with an address HOPS can use (only container names, the
+// proxy's own machine, or something it can't read), each counted once. Names
+// offered and then left unpaired by the limits are in notPaired instead.
+func (c *pairCollector) noAddress() int {
+	n := c.forwardingOver
+	for k := range c.forwarding {
+		if !c.offeredNames[k] {
+			n++
+		}
+	}
+	return n
+}
+
+// dropLoopbackUps takes out of addrs every address the proxy forwards to on
+// its own machine (127.x.x.x or ::1): HOPS never checks those from here.
+func (c *pairCollector) dropLoopbackUps(addrs []FileAddress) []FileAddress {
+	if len(c.loopback) == 0 {
+		return addrs
+	}
+	out := addrs[:0:0]
+	for _, a := range addrs {
+		if c.loopback[hostPortOf(a)] {
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
 // unreadable looks at a forwarded-to address that parseUpstream didn't
 // take, and counts it when it is a container name or this machine.
 func (c *pairCollector) unreadable(tok string) {
 	if !localUpstream(tok) {
 		return
 	}
+	c.countLocal(tok)
+}
+
+// countLocal counts one forwarded-to address on the proxy's own machine or a
+// container name, each distinct one once.
+func (c *pairCollector) countLocal(tok string) {
 	key := strings.ToLower(strings.Trim(strings.TrimSpace(tok), `"';,`))
 	if c.localSeen == nil {
 		c.localSeen = map[string]bool{}
@@ -252,8 +364,11 @@ func localUpstream(tok string) bool {
 type proxyRead struct {
 	pairs     []ProxyPair
 	notPaired int // names and forwarded-to addresses past the limits, not matched
-	local     int // forwarded-to container names or localhost, not checkable from here
+	noAddress int // names forwarded only to addresses HOPS can't use, not matched
+	local     int // forwarded-to container names, localhost, 127.x.x.x or ::1: not checkable from here
 	tooDeep   int // Caddy JSON routes nested deeper than maxCaddyJSONDepth, not read
+	// drop: takes the forwarded-to addresses on the proxy's own machine out of a list.
+	drop func([]FileAddress) []FileAddress
 }
 
 // proxyPairs finds the name → forwarded-to address pairs in text.
@@ -273,7 +388,7 @@ func readProxies(text string, doc any) proxyRead {
 	nginxPairs(text, c.add)
 	traefikPairs(text, c.add)
 	npmPairs(doc, c.add)
-	return proxyRead{pairs: c.out, notPaired: c.notPaired(), local: c.local, tooDeep: deep}
+	return proxyRead{pairs: c.out, notPaired: c.notPaired(), noAddress: c.noAddress(), local: c.local, tooDeep: deep, drop: c.dropLoopbackUps}
 }
 
 // parseUpstream reads one forwarded-to address: "10.0.0.9:8003",
@@ -291,6 +406,14 @@ func parseUpstream(tok string) (FileAddress, bool) {
 		}
 		a.Path = ""
 		return a, true
+	}
+	if strings.HasPrefix(tok, "[") {
+		// An IPv6 address with its port: "[::1]:9000" (Task 164: ::1 is the proxy's own machine).
+		ap, err := netip.ParseAddrPort(tok)
+		if err != nil || ap.Port() == 0 {
+			return FileAddress{}, false
+		}
+		return FileAddress{Host: ap.Addr().WithZone("").Unmap().String(), Port: int(ap.Port())}, true
 	}
 	b := []byte(tok)
 	m := fileHostRe.FindIndex(b)
@@ -468,12 +591,16 @@ func isWordByte(c byte) bool {
 }
 
 func nginxServerBlock(block string, upstreams map[string][]FileAddress, add func([]string, []FileAddress)) {
+	passes := nginxProxyPassRe.FindAllStringSubmatch(block, -1)
+	if len(passes) == 0 {
+		return // a block that forwards nowhere has nothing to pair
+	}
 	var names []string
 	for _, m := range nginxServerNameRe.FindAllStringSubmatch(block, -1) {
 		names = append(names, strings.Fields(m[1])...)
 	}
 	var ups []FileAddress
-	for _, m := range nginxProxyPassRe.FindAllStringSubmatch(block, -1) {
+	for _, m := range passes {
 		target := m[1]
 		if rest, ok := strings.CutPrefix(target, "http://"); ok {
 			name := rest
@@ -638,15 +765,18 @@ func npmPairs(doc any, add func([]string, []FileAddress)) {
 				if scheme == "http" || scheme == "https" {
 					tok = scheme + "://" + tok
 				}
-				if u, ok := parseUpstream(tok); ok {
-					var names []string
-					for _, n := range dn {
-						if s, ok := n.(string); ok {
-							names = append(names, s)
-						}
+				var names []string
+				for _, n := range dn {
+					if s, ok := n.(string); ok {
+						names = append(names, s)
 					}
-					add(names, []FileAddress{u})
 				}
+				var ups []FileAddress
+				if u, ok := parseUpstream(tok); ok {
+					ups = []FileAddress{u}
+				}
+				// With no address HOPS can use, its names are still counted (noAddress).
+				add(names, ups)
 			}
 			for _, e := range t {
 				walk(e, depth+1)
@@ -878,9 +1008,8 @@ func walkCaddyHandlers(handle any, hosts []string, depth int, v caddyVisitor) {
 			continue
 		}
 		if hm["handler"] == "reverse_proxy" && v.proxy != nil {
-			if ups := caddyUpstreams(hm, v.local); len(ups) > 0 {
-				v.proxy(hosts, ups)
-			}
+			// Called with no address HOPS can use too, so its names are counted (noAddress).
+			v.proxy(hosts, caddyUpstreams(hm, v.local))
 		}
 		// A subroute (and any other handler with routes of its own).
 		if rs, ok := hm["routes"]; ok {

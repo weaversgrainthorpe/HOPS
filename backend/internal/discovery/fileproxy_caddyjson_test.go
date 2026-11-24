@@ -88,6 +88,7 @@ func TestCaddyJSONUnreadableSaid(t *testing.T) {
 // wildcard route's upstream is checked as an address of its own; the groups
 // add up to the addresses found.
 func TestFileCheckCaddyJSONOneRowPerName(t *testing.T) {
+	testSitesAsUpstreams(t)
 	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "<title>%s</title>", strings.Split(r.Host, ".")[0])
 	}))

@@ -1,6 +1,7 @@
 /**
- * Already on your dashboards (Task 142, shown on the row since Task 146): a found link that matches a
- * tile's link on any dashboard stays in the list, marked "Already a tile (n)", and is never ticked for
+ * Already on your dashboards (Task 142, shown on the row since Task 146; one rule since Task 164: a tile
+ * there has the same web address as the row's Tile address or one of its other paths): a found link that
+ * matches a tile's link on any dashboard stays in the list, marked "Already a tile (n)", and is never ticked for
  * you (it would be a duplicate, not a discovery). Its mark opens to each tile that uses it, with the
  * shared Locate (PlacesList). Both kinds of job use it: a network scan and a check of a file.
  *
@@ -12,6 +13,9 @@ import { eachTile } from '$lib/utils/duplicates';
 import type { DiscoveryResult } from '$lib/utils/api';
 import type { Place } from '$lib/components/shared/PlacesList.svelte';
 import { formatCount } from '$lib/utils/formatCount';
+
+/** The one rule, in the owner's words (Task 164): said in Help, on Sites from a file and on the results page. */
+export const ALREADY_RULE = 'A site is already on your dashboards when a tile there has the same web address.';
 
 const USUAL_PORT: Record<string, string> = { 'http:': '80', 'https:': '443' };
 
@@ -39,8 +43,8 @@ export function sameLink(a: string | null | undefined, b: string | null | undefi
 	return ka !== null && ka === linkKey(b);
 }
 
-/** Which of the row's links matched a tile: its address, its link by name (Your domain), the address its proxy forwards to, or another path. */
-export type MatchBy = 'address' | 'name' | 'proxy' | 'site' | 'path';
+/** Which of the row's links matched a tile: its Tile address, or another of its paths. */
+export type MatchBy = 'address' | 'path';
 
 /** Where a tile is: its name, the dashboard it is on, and whether its away link is the one that matched. */
 export interface TilePlace {
@@ -86,30 +90,27 @@ export function tilePlaces(doc: LayoutDoc | null | undefined): Map<string, TileP
 /** A row's links, each with the path note it gets when it is the one that matches ('' for none), and which link it is. */
 type RowLink = { url: string; path: string; by: MatchBy };
 
+/** The row fields rowLinks reads. */
+export type RowForLinks = Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerprint'>;
+
 /**
- * The links a row stands for: its link, its own address (a network row whose link was switched to its
- * name on Your domain keeps its address there), the address its proxy forwards to (a file row: http and
- * https, as the file may not say), the address in the file showing the same app (a file row, Task 160: http
- * and https), its link by name when that is the same app, and its other paths.
+ * The links a row stands for (Task 164, the owner's one rule for a network scan and a file check alike):
+ * "A site is already on your dashboards when a tile there has the same web address." So a row's links
+ * are only its own web addresses: the Tile address as shown (`shown`: the one the user typed or picked,
+ * else the row's link) and its other paths from the file (Task 142). Never the address a proxy forwards
+ * to, the address behind a name, or a page that looks like the same app: a tile cares only about the
+ * address typed in its own address field.
  */
-export function rowLinks(r: Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerprint' | 'domainCheck'>): RowLink[] {
-	const dc = r.domainCheck;
-	const byName = !!dc && dc.outcome === 'same' && !!dc.url;
-	// The row's link is its link by name when Your domain switched it to the name.
-	const out: RowLink[] = [{ url: r.suggestedUrl, path: '', by: byName && sameLink(r.suggestedUrl, dc!.url) ? 'name' : 'address' }];
-	if (dc?.addressUrl) out.push({ url: dc.addressUrl, path: '', by: 'address' });
-	if (byName) out.push({ url: dc!.url!, path: '', by: 'name' });
-	const behind = r.rawFingerprint?.behind;
-	if (Array.isArray(behind))
-		for (const b of behind)
-			if (typeof b === 'string' && b) out.push({ url: `http://${b}/`, path: '', by: 'proxy' }, { url: `https://${b}/`, path: '', by: 'proxy' });
-	const same = r.rawFingerprint?.sameSite;
-	if (Array.isArray(same))
-		for (const b of same)
-			if (typeof b === 'string' && b) out.push({ url: `http://${b}/`, path: '', by: 'site' }, { url: `https://${b}/`, path: '', by: 'site' });
+export function rowLinks(r: RowForLinks, shown?: string): RowLink[] {
+	const tileAddress = typeof shown === 'string' && shown.trim() ? shown : r.suggestedUrl;
+	const out: RowLink[] = [{ url: tileAddress, path: '', by: 'address' }];
 	const paths = r.rawFingerprint?.paths;
-	if (Array.isArray(paths))
-		for (const p of paths) {
+	if (Array.isArray(paths) && paths.length > 0) {
+		// A site with several paths (Task 142): its first path, the row's link, is one of them too, so it
+		// still counts when another path (or a typed address) is the Tile address. A row with no other
+		// paths whose address was changed stands only for the address it now has.
+		const all = [r.suggestedUrl, ...paths];
+		for (const p of all) {
 			if (typeof p !== 'string') continue;
 			let path = p;
 			try {
@@ -119,14 +120,15 @@ export function rowLinks(r: Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerpri
 			}
 			out.push({ url: p, path, by: 'path' });
 		}
+	}
 	return out;
 }
 
-/** The tiles a row is already on (none: it is new). */
-export function rowPlaces(r: Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerprint' | 'domainCheck'>, places: Map<string, TilePlace[]>): TilePlace[] {
+/** The tiles a row is already on (none: it is new). `shown` is the row's Tile address as shown (rowLinks). */
+export function rowPlaces(r: RowForLinks, places: Map<string, TilePlace[]>, shown?: string): TilePlace[] {
 	const seen = new Set<string>();
 	const out: TilePlace[] = [];
-	for (const link of rowLinks(r)) {
+	for (const link of rowLinks(r, shown)) {
 		const key = linkKey(link.url);
 		if (key === null) continue;
 		for (const p of places.get(key) ?? []) {
@@ -134,7 +136,10 @@ export function rowPlaces(r: Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerpr
 			const id = `${p.dashboardId}\u0000${p.tileId}`;
 			if (!seen.has(id)) {
 				seen.add(id);
-				out.push({ ...p, by: link.by, ...(link.path ? { path: link.path } : {}) });
+				// The Tile address is "same address"; another path says which path, even when it is the
+				// row's own link (the user picked another path as the Tile address).
+				const path = link.by === 'path' ? link.path : '';
+				out.push({ ...p, by: link.by, ...(path ? { path } : {}) });
 			}
 		}
 	}
@@ -143,9 +148,6 @@ export function rowPlaces(r: Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerpr
 
 const BY_TEXT: Record<MatchBy, string> = {
 	address: 'same address',
-	name: 'same name link',
-	proxy: 'the address your proxy sends it to',
-	site: 'its address in your file',
 	path: ''
 };
 

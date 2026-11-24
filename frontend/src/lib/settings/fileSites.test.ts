@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { progressText, fileAccounting, fileFoundText, behindNote, rowPaths, isPathWordRow, deleteScanQuestion, uploadLines, sameSiteNote, maybeSameNote, maybeSameIsTile, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE } from './fileSites';
+import { proxyCountLines, progressText, fileAccounting, fileFoundText, behindNote, rowPaths, isPathWordRow, deleteScanQuestion, uploadLines, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE } from './fileSites';
 import type { FileCheckNotes, FileCheckSummary } from '$lib/utils/api';
 
 const check = (done: number, total: number) => ({ intensity: 'file', cidr: 'from-file', progressDone: done, progressTotal: total });
@@ -81,46 +81,6 @@ describe("a file check's rows", () => {
 	});
 });
 
-describe('Task 160: a name and an address that show the same app', () => {
-	const row = (fp: Record<string, unknown>) => ({ rawFingerprint: fp });
-	it("a name's row says the address folded into it", () => {
-		expect(sameSiteNote(row({ sameSite: ['192.0.2.10:8006'] }))).toBe('same site as 192.0.2.10:8006 in your file');
-		expect(sameSiteNote(row({}))).toBe('');
-	});
-	it('an address that may be the same site says each name, capped with how many more', () => {
-		expect(maybeSameNote(row({ maybeSame: ['https://pve.example.com:8006/'] }))).toBe('may be the same site as pve.example.com:8006');
-		expect(maybeSameNote(row({ maybeSame: ['https://a.example.com/', 'https://b.example.com/', 'https://c.example.com/'] })))
-			.toBe('may be the same site as a.example.com, b.example.com or c.example.com');
-		expect(maybeSameNote(row({ maybeSame: ['https://a.example.com/', 'https://b.example.com/'], maybeSameMore: 3 })))
-			.toBe('may be the same site as a.example.com, b.example.com or 3 more');
-		expect(maybeSameNote(row({}))).toBe('');
-	});
-	it("isn't ticked for you when a name it may be is already a tile (as Already a tile rows)", () => {
-		const name = { suggestedUrl: 'https://pve.example.com/', rawFingerprint: {} };
-		const addr = { suggestedUrl: 'https://192.0.2.10:8006/', rawFingerprint: { maybeSame: ['https://pve.example.com/'] } };
-		const plain = { suggestedUrl: 'https://192.0.2.11/', rawFingerprint: {} };
-		const rows = [name, addr, plain];
-		expect(maybeSameIsTile(addr, rows, (r) => r === name)).toBe(true);
-		expect(maybeSameIsTile(addr, rows, () => false)).toBe(false);
-		expect(maybeSameIsTile(plain, rows, () => true)).toBe(false);
-	});
-	it('a check that linked no name to its address says a site may be listed twice; otherwise nothing', () => {
-		const line = "HOPS couldn't tell which name goes to which address in this file, so a site may be listed twice: once by name and once by address.";
-		expect(fileWarningLines({ summary: { ...SUMMARY, noLink: true } })).toEqual([line]);
-		expect(fileWarningLines({ summary: SUMMARY })).toEqual([]);
-	});
-	it('a check that linked some but left others says how many, never silent', () => {
-		expect(fileWarningLines({ summary: { ...SUMMARY, unlinked: 7 } })).toEqual([
-			"HOPS couldn't tell which name goes to which address for 7 of the sites in this file, so some may be listed twice: once by name and once by address."
-		]);
-	});
-	it('the same-site group is counted, and the groups still add up', () => {
-		const acc = fileAccounting({ summary: { ...SUMMARY, found: 14, sameSite: 1 } }, 2)!;
-		expect(acc.addsUp).toBe(true);
-		expect(acc.lines.find((l) => l.key === 'same-site')?.label).toBe('Same site as a name in your file');
-	});
-});
-
 describe('fileWarningLines: what a proxy file held that HOPS could not use is said (Task 159 follow-up)', () => {
 	const up = { found: 4, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false };
 	it('a broken JSON file: Caddy only when it is shaped like Caddy, in the upload answer\'s words', () => {
@@ -130,14 +90,35 @@ describe('fileWarningLines: what a proxy file held that HOPS could not use is sa
 	});
 	it('container names, localhost, names past the limit and routes nested too deep are counted', () => {
 		expect(fileWarningLines({ upload: { ...up, proxyLocal: 1, proxyNotPaired: 1, caddyTooDeep: 1 } })).toEqual([
-			"1 of the addresses your proxy forwards to is a container name or this machine (localhost), which HOPS can't check from here.",
+			"1 of the addresses your proxy forwards to is a container name or the proxy's own machine (like localhost or 127.0.0.1), which HOPS can't check from here.",
 			'1 name or address in your proxy settings was past the most HOPS matches (1,000 for one site, 10,000 in all), so a site may be listed twice: once by name and once by address.',
 			"1 route in your Caddy config is nested more than 32 deep, so HOPS didn't read it."
 		]);
 		expect(fileWarningLines({ upload: { ...up, proxyLocal: 3, proxyNotPaired: 1200, caddyTooDeep: 2 } })).toEqual([
-			"3 of the addresses your proxy forwards to are container names or this machine (localhost), which HOPS can't check from here.",
+			"3 of the addresses your proxy forwards to are container names or the proxy's own machine (like localhost or 127.0.0.1), which HOPS can't check from here.",
 			'1,200 names or addresses in your proxy settings were past the most HOPS matches (1,000 for one site, 10,000 in all), so a site may be listed twice: once by name and once by address.',
 			"2 routes in your Caddy config are nested more than 32 deep, so HOPS didn't read them."
 		]);
+	});
+});
+
+describe("Task 164: a recognised proxy file that matched fewer names than it has says so; an upload that starts no check says the counts", () => {
+	const up = { found: 0, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false };
+	it('names not matched to an address are counted, in one wording', () => {
+		expect(proxyCountLines({ proxyNoAddress: 1 })).toEqual([
+			"HOPS couldn't match 1 name in your proxy settings to an address it forwards to (a container name, the proxy's own machine, or something HOPS can't read), so HOPS uses its name only."
+		]);
+		expect(proxyCountLines({ proxyNoAddress: 3 })[0]).toBe(
+			"HOPS couldn't match 3 names in your proxy settings to an address they forward to (a container name, the proxy's own machine, or something HOPS can't read), so HOPS uses their names only."
+		);
+		expect(fileWarningLines({ upload: { ...up, found: 2, proxyNoAddress: 3 } })).toEqual(proxyCountLines({ proxyNoAddress: 3 }));
+		expect(proxyCountLines({})).toEqual([]);
+	});
+	it("an upload that starts no check shows each count beside \"No addresses found\", in the results page's words", () => {
+		const u = { ...up, scanId: null, scanBusy: false, messages: ['No addresses found in this file.'], proxyLocal: 2 };
+		expect(uploadLines(u)).toEqual(['No addresses found in this file.', ...proxyCountLines({ proxyLocal: 2 })]);
+		expect(uploadLines(u)[1]).toBe(fileWarningLines({ upload: { ...up, proxyLocal: 2 } })[0]);
+		// A started check says them on its results page instead.
+		expect(uploadLines({ ...u, found: 1, scanId: 'x', messages: [] })).toEqual(['Found 1 address in the file.']);
 	});
 });

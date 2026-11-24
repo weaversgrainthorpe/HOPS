@@ -2940,14 +2940,19 @@ category before adding it.
   rows the search or a filter hides are kept, and a line beside **Tick all**
   says how many there are and that they won't be added, with **Show all**.
 - A row added from this scan is marked **Added** and won't be added again.
-- **Already a tile (n)**: a row whose link is already a tile's link on any
-  dashboard (the same scheme, name and port, and the same path; the part
-  after `?` doesn't count) stays in its place in the list, with this mark
+- **Already a tile (n)**: A site is already on your dashboards when a tile
+  there has the same web address. HOPS compares the row's **Tile address**
+  as it shows it (so if you type another one, or switch it to the address
+  or the name, the mark follows) and, for a site with several paths, its
+  other paths, with each tile's address and away address on any dashboard
+  (the same scheme, name and port, and the same path; the part after `?`
+  doesn't count). The address a proxy forwards to, or the one behind a
+  name, doesn't count: a tile cares only about the address in its own
+  address field. Such a row stays in its place in the list, with this mark
   under its address. The number is how many tiles use it. Click the mark to
   open the list of those tiles: each shows its dashboard, tab and folders,
-  how it matched (*same address*, *same name link*, *the address your
-  proxy sends it to*, *its away link*, or *another page of the site
-  (/admin)*), and **Locate**, which opens that dashboard and
+  how it matched (*same address*, *its away link*, or *another page of the
+  site (/admin)*), and **Locate**, which opens that dashboard and
   highlights the tile, as Locate does in Dead links and Duplicates. These
   rows aren't ticked, and **Tick all** and **Tick all likely matches** leave
   them out; tick one by hand only if you want a second tile. A line above
@@ -3007,8 +3012,7 @@ Any text file up to 5 MB. HOPS picks out the web addresses in it and checks
 only the ones inside your own network, such as `nas.lan` or
 `192.168.1.20:8080`; internet sites like google.com are counted, not
 checked. Behind a reverse proxy, a site's name is used, not the address it
-forwards to. In any file, HOPS links a name and an address that show the
-same app, and says when it isn't sure or couldn't link some of them.
+forwards to.
 
 1. Open **Settings › Discovery › Sites from a file**.
 2. Click **Upload a file** and choose the file: its name and size show
@@ -3033,19 +3037,12 @@ same app, and says when it isn't sure or couldn't link some of them.
      is used, and says *behind your proxy: 192.0.2.10:8003*. If the name
      gives no site (say it leads outside your home network), HOPS checks the
      address itself instead, and says so. An address your proxy forwards to
-     that is a container name (like `sonarr:8989`) or this machine
-     (`localhost`) means something only to the proxy, so HOPS can't check
-     it: the check's warnings say how many there were;
-   - **Same site as a name in your file**: an address whose page shows the
-     same app, with the same page title (and the same icon), as one name in
-     your file, and no other name does (from any file, such as a notes
-     file). The name's row is used, and says *same site
-     as 192.0.2.10:8006 in your file*. When HOPS isn't sure (two addresses
-     show the same app as one name, or the titles differ, say), it keeps both rows and the
-     address's row says *may be the same site as* the name; it isn't ticked
-     for you if that name is already a tile. When your file has names and
-     addresses that HOPS couldn't link (all of them, or some), the note says
-     so, with how many, as a site may be listed twice;
+     that is a container name (like `sonarr:8989`) or the proxy's own
+     machine (`localhost`, `127.0.0.1` or `::1`) means something only to
+     the proxy, so HOPS doesn't check it: the check's warnings say how many
+     there were, and how many names HOPS couldn't match to an address they
+     forward to (those are checked by name only). If no address is found at
+     all, the answer on the Sites from a file page says the same;
    - **Public sites, not checked**: listed by name only;
    - **Name couldn't be looked up**, **Didn't answer**, and **Answered, but
      not with a page you can open**, each with why;
@@ -4568,6 +4565,8 @@ file.*
    addresses on your home network and opens the check's results: tick the
    new ones and click **Add *n* to dashboard** to add them as tiles. Sites
    already on your dashboards are marked **Already a tile** and not ticked.
+   A site is already on your dashboards when a tile there has the same web
+   address.
 
 More: [Dates and times](#dates-and-times), [Icons](#icons) and [Sites from
 a file](#sites-from-a-file).

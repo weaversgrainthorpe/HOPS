@@ -58,9 +58,14 @@ type Extracted struct {
 	// ProxyNotPaired: names and forwarded-to addresses in proxy settings past
 	// the most HOPS matches (pairCollector), so not matched.
 	ProxyNotPaired int
-	// ProxyLocal: forwarded-to addresses that are a container name or this
-	// machine (localhost), which HOPS can't check from here (Caddyfile and
-	// Caddy JSON).
+	// ProxyNoAddress (Task 164): site names a recognised proxy file forwards
+	// somewhere, never matched to an address because every address they
+	// forward to is one HOPS can't use (a container name, the proxy's own
+	// machine, or something it can't read).
+	ProxyNoAddress int
+	// ProxyLocal: forwarded-to addresses that are a container name or the
+	// proxy's own machine (localhost, 127.x.x.x, ::1), which HOPS can't check
+	// from here (Caddyfile and Caddy JSON; 127.x.x.x and ::1 from every proxy reader).
 	ProxyLocal int
 	// CaddyTooDeep: Caddy JSON routes nested more than maxCaddyJSONDepth deep, not read.
 	CaddyTooDeep int
@@ -298,8 +303,8 @@ func scanText(text string, doc any) Extracted {
 		paths.collect(chunk)
 	})
 	pr := readProxies(text, doc)
-	return Extracted{Addresses: set.list, Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
-		Proxies: pr.pairs, ProxyNotPaired: pr.notPaired, ProxyLocal: pr.local, CaddyTooDeep: pr.tooDeep}
+	return Extracted{Addresses: pr.drop(set.list), Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
+		Proxies: pr.pairs, ProxyNotPaired: pr.notPaired, ProxyNoAddress: pr.noAddress, ProxyLocal: pr.local, CaddyTooDeep: pr.tooDeep}
 }
 
 // caddyJSONAddresses reads Caddy's JSON config (Task 159): the addresses are
@@ -326,7 +331,9 @@ func caddyJSONAddresses(servers map[string]any) Extracted {
 		},
 		proxy: func(names []string, ups []FileAddress) {
 			for _, u := range ups {
-				set.add(u)
+				if !proxyOwnMachine(u.Host) { // the proxy's own machine: counted, never checked (Task 164)
+					set.add(u)
+				}
 			}
 			pairs.add(names, ups)
 		},
@@ -335,7 +342,7 @@ func caddyJSONAddresses(servers map[string]any) Extracted {
 		deep:  func(n int) { deep += n },
 	})
 	return Extracted{Addresses: set.list, Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
-		Proxies: pairs.out, ProxyNotPaired: pairs.notPaired(), ProxyLocal: pairs.local, CaddyTooDeep: deep}
+		Proxies: pairs.out, ProxyNotPaired: pairs.notPaired(), ProxyNoAddress: pairs.noAddress(), ProxyLocal: pairs.local, CaddyTooDeep: deep}
 }
 
 func scanChunk(text string, set *addrSet) {

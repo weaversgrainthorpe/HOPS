@@ -27,7 +27,7 @@
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
   import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning, dashboards, config, configError, needsWholeConfig, otherDashboards } from '$lib/stores/config';
-  import { tilePlaces, rowPlaces, alreadyMark, alreadyPlaces, alreadyCountText, type TilePlace } from '$lib/settings/onDashboards';
+  import { tilePlaces, rowPlaces, alreadyMark, alreadyPlaces, alreadyCountText, ALREADY_RULE, type TilePlace } from '$lib/settings/onDashboards';
   import PlacesList from '$lib/components/shared/PlacesList.svelte';
   import FileCheckGroups from '$lib/components/admin/FileCheckGroups.svelte';
   import {
@@ -48,7 +48,7 @@
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
   import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, SITE_NO_ICON, titleSignature, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { isFileScan, isFileRow, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, sameSiteNote, maybeSameNote, maybeSameIsTile, nameNoSiteNote, isPathWordRow } from '$lib/settings/fileSites';
+  import { isFileScan, isFileRow, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote, isPathWordRow } from '$lib/settings/fileSites';
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   import { domainLine, domainSwitch, domainSummary, normaliseDomain, OLD_DOMAIN_NOTE } from '$lib/settings/domainLinks';
   import type { Entry } from '$lib/types';
@@ -160,8 +160,8 @@
     );
   });
   const resultsFiltered = $derived(visibleResults.length < results.length);
-  // Already on your dashboards (Task 142; on the row since Task 146): a row whose link matches a tile's
-  // link on any dashboard stays in its place in the list, marked "Already a tile (n)" with a closed list
+  // Already on your dashboards (Task 142; on the row since Task 146): a row whose Tile address (as shown)
+  // or one of its other paths is a tile's web address on any dashboard (Task 164) stays in its place in the list, marked "Already a tile (n)" with a closed list
   // of those tiles (each with Locate), unticked and never ticked by Select all (it would be a duplicate).
   // It can still be ticked by hand. Read from the dashboards HOPS holds; when they can't be read, that
   // is said and no row is marked.
@@ -176,17 +176,15 @@
     const out: Record<string, TilePlace[]> = {};
     for (const r of results) {
       if (r.curateState === 'promoted') continue; // added by this job: it stays in the list, marked Added
-      const p = rowPlaces(r, places);
+      // Its Tile address as shown (typed, picked or switched; Task 164): an edit re-evaluates the mark.
+      const p = rowPlaces(r, places, urlDrafts[r.id] || r.suggestedUrl);
       if (p.length > 0) out[r.id] = p;
     }
     return out;
   });
   const isAlready = (r: DiscoveryResult) => !!placesOf[r.id];
-  // Never ticked for you (Task 160): a row already a tile, and an address row of a file check that may be
-  // the same site as a name whose row is already a tile (it may be a duplicate too). Ticked by hand, if at all.
-  const holdsTick = (r: DiscoveryResult) => isAlready(r) || maybeSameIsTile(r, results, isAlready);
   // The rows Tick all and Tick all likely matches act on: shown, not added yet, not already a tile.
-  const tickable = $derived(visibleResults.filter((r) => r.curateState !== 'promoted' && !holdsTick(r)));
+  const tickable = $derived(visibleResults.filter((r) => r.curateState !== 'promoted' && !isAlready(r)));
   const alreadyCount = $derived(results.filter((r) => isAlready(r)).length);
   // Which rows' "Already a tile" lists are open (closed at first).
   let alreadyOpen = $state<Record<string, boolean>>({});
@@ -196,7 +194,7 @@
   let waitingTick = new Set<string>();
   $effect(() => {
     for (const r of results) {
-      if (holdsTick(r) && autoTicked.has(r.id)) {
+      if (isAlready(r) && autoTicked.has(r.id)) {
         autoTicked.delete(r.id);
         selected[r.id] = false;
       }
@@ -209,7 +207,7 @@
       // Not a row the comparison with the earlier scan calls unchanged (fix round 2, R1): those are never
       // ticked for you, whichever answer came first (the diff unticks a default tick it finds).
       if (diff?.comparable && diff.states[r.id] === 'unchanged') continue;
-      if (!holdsTick(r) && r.curateState === 'pending' && !selected[r.id]) {
+      if (!isAlready(r) && r.curateState === 'pending' && !selected[r.id]) {
         selected[r.id] = true;
         autoTicked.add(r.id);
       }
@@ -422,7 +420,7 @@
         } else if (r.curateState === 'pending' && r.confidence === 'high' && !dashboardsKnown) {
           selected[r.id] = false;
           waitingTick.add(r.id);
-        } else if (r.curateState === 'pending' && r.confidence === 'high' && !holdsTick(r)) {
+        } else if (r.curateState === 'pending' && r.confidence === 'high' && !isAlready(r)) {
           selected[r.id] = true;
           autoTicked.add(r.id);
         } else {
@@ -711,7 +709,7 @@
     // all unticks them too).
     for (const r of visibleResults) {
       if (r.curateState === 'promoted') continue;
-      if (state && holdsTick(r)) continue;
+      if (state && isAlready(r)) continue;
       selected[r.id] = state;
       autoTicked.delete(r.id);
       waitingTick.delete(r.id);
@@ -738,8 +736,15 @@
     void persistCurateState(r);
   }
 
+  // A Tile address changed (typed, picked or switched) to one a tile has: the row's default tick goes,
+  // as for any row already on your dashboards (Task 164). A tick given by hand stays.
+  function dropDefaultTickIfTile(r: DiscoveryResult) {
+    if (autoTicked.has(r.id) && isAlready(r)) selected[r.id] = false;
+  }
+
   async function persistCurateState(r: DiscoveryResult, quiet = false): Promise<boolean> {
     lastPersistError = null;
+    dropDefaultTickIfTile(r);
     autoTicked.delete(r.id);
     waitingTick.delete(r.id);
     if (!scan) return false;
@@ -786,9 +791,10 @@
       return;
     }
     rowEditBusy = false;
-    autoTicked.delete(r.id);
     nameDrafts[r.id] = out.name;
     urlDrafts[r.id] = out.url;
+    dropDefaultTickIfTile(r);
+    autoTicked.delete(r.id);
     rowDrafts[r.id] = out.draft;
     editedRows[r.id] = true;
     editingRow = null;
@@ -965,8 +971,6 @@
                 {/if}
                 {#if r.gatewayNote}<div class="muted small" data-testid="gateway-note">{r.gatewayNote}</div>{/if}
                 {#if behindNote(r)}<div class="muted small" data-testid="behind-note">{behindNote(r)}</div>{/if}
-                {#if sameSiteNote(r)}<div class="muted small" data-testid="same-site-note">{sameSiteNote(r)}</div>{/if}
-                {#if maybeSameNote(r)}<div class="muted small" data-testid="maybe-same-note">{maybeSameNote(r)}</div>{/if}
                 {#if nameNoSiteNote(r)}<div class="muted small" data-testid="name-no-site-note">{nameNoSiteNote(r)}</div>{/if}
                 {#if placesOf[r.id]}
                   <!-- Already on your dashboards (Task 146): the mark, under the row's other notes. It opens
@@ -1395,6 +1399,10 @@
       {#if dashboardsKnown && alreadyCount > 0 && !fromFile}
         <!-- A file check says it in its note above (FileCheckGroups). -->
         <p class="muted small" data-testid="already-count">{alreadyCountText(alreadyCount)}.</p>
+      {/if}
+      {#if dashboardsKnown && results.length > 0}
+        <!-- The one rule (Task 164), so a row that isn't marked is never a puzzle. -->
+        <p class="muted small" data-testid="already-rule">{ALREADY_RULE}</p>
       {/if}
       {#if $discoveryCategories.error}
         <LoadError what="the discovery categories" error={$discoveryCategories.error} stale={$discoveryCategories.loaded} retryLabel="Retry the discovery categories" onretry={loadCategories} />

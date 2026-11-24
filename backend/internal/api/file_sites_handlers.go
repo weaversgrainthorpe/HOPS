@@ -72,10 +72,18 @@ type fileUploadAnswer struct {
 	NmapUnreadable bool `json:"nmapUnreadable"`
 	// CaddyUnreadable / JSONUnreadable: the file is shaped like Caddy's JSON
 	// config / like JSON, but isn't valid JSON.
-	CaddyUnreadable bool    `json:"caddyUnreadable"`
-	JSONUnreadable  bool    `json:"jsonUnreadable"`
-	ScanID          *string `json:"scanId"`
-	ScanBusy        bool    `json:"scanBusy"`
+	CaddyUnreadable bool `json:"caddyUnreadable"`
+	JSONUnreadable  bool `json:"jsonUnreadable"`
+	// What the proxy settings in the file held that HOPS couldn't use: the
+	// same counts a started check keeps (FileUploadNotes). The page says each
+	// non-zero one in the words its results page's warnings use, also when no
+	// check starts (a Caddy config forwarding only to container names, say).
+	ProxyLocal     int     `json:"proxyLocal"`
+	ProxyNotPaired int     `json:"proxyNotPaired"`
+	ProxyNoAddress int     `json:"proxyNoAddress"`
+	CaddyTooDeep   int     `json:"caddyTooDeep"`
+	ScanID         *string `json:"scanId"`
+	ScanBusy       bool    `json:"scanBusy"`
 	// Messages: plain words the page shows as they are ("nothing found",
 	// "a scan is running").
 	Messages []string `json:"messages"`
@@ -114,7 +122,8 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 	ans := fileUploadAnswer{
 		Found: len(ex.Addresses) + ex.NotRead, NmapOther: ex.NmapOther, NotRead: ex.NotRead,
 		NmapSkipped: ex.NmapSkipped, NmapUnreadable: ex.NmapUnreadable, CaddyUnreadable: ex.CaddyUnreadable,
-		JSONUnreadable: ex.JSONUnreadable, Messages: []string{},
+		JSONUnreadable: ex.JSONUnreadable, ProxyLocal: ex.ProxyLocal, ProxyNotPaired: ex.ProxyNotPaired,
+		ProxyNoAddress: ex.ProxyNoAddress, CaddyTooDeep: ex.CaddyTooDeep, Messages: []string{},
 	}
 	// When no check starts, the page shows only these sentences, so a JSON
 	// file that couldn't be read is said here (a started check says it on its
@@ -135,7 +144,7 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 	}
 	notes := discovery.FileUploadNotes{Found: ans.Found, NotRead: ans.NotRead, NmapOther: ans.NmapOther,
 		NmapSkipped: ans.NmapSkipped, NmapUnread: ans.NmapUnreadable, CaddyUnread: ans.CaddyUnreadable,
-		JSONUnread: ans.JSONUnreadable, ProxyLocal: ex.ProxyLocal, ProxyNotPaired: ex.ProxyNotPaired, CaddyTooDeep: ex.CaddyTooDeep}
+		JSONUnread: ans.JSONUnreadable, ProxyLocal: ex.ProxyLocal, ProxyNotPaired: ex.ProxyNotPaired, ProxyNoAddress: ex.ProxyNoAddress, CaddyTooDeep: ex.CaddyTooDeep}
 	id, busy, err := r.startFileCheck(req, discovery.PlanFromExtracted(ex), notes)
 	if err != nil {
 		slog.Error("discovery: couldn't start a file check", "component", "discovery", "error", err)
