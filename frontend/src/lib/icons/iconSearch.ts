@@ -6,7 +6,7 @@
  *    name or path of a place that uses one), then Sort by;
  *  - Built-in icons: everything that ships with HOPS (searchPackaged over the packaged pool:
  *    Dashboard Icons, the Icon library, Material Design and Simple Icons, offline or online only),
- *    narrowed by Source, then Sort by.
+ *    narrowed by Source (and Material Design's or Font Awesome's own category), then Sort by.
  * Category narrows both. Pure, so it is unit-tested; nothing here draws.
  */
 import type { Icon } from '$lib/utils/api';
@@ -24,6 +24,8 @@ export interface IconQuery {
 	category: string;
 	/** '' = every source of built-in icons. */
 	source: PackagedSource | '';
+	/** The chosen Material Design or Font Awesome category (setCategoryFilter); null = none. Built-in icons only. */
+	setFilter?: ((item: PackagedIcon) => boolean) | null;
 	sort: IconSort;
 	/** Where icons are used; null = unknown (the search then matches names only). */
 	usage: IconUsage | null;
@@ -53,7 +55,7 @@ export function searchIcons(q: IconQuery): IconResults {
 	const usesOf = (id: string) => yourIconUses(q.usage, id);
 	return {
 		yours: sortIcons(filterIcons(q.library, q.query, q.category, usesOf), q.sort, usesOf),
-		builtIn: sortByUse(searchPackaged(q.pool, q.query, q.source, q.category), q.sort, (i) => packagedUses(q.usage, i))
+		builtIn: sortByUse(searchPackaged(q.pool, q.query, q.source, q.category, q.setFilter ?? null), q.sort, (i) => packagedUses(q.usage, i))
 	};
 }
 

@@ -45,6 +45,17 @@ function bundleCounts(): { mdi: number; si: number } {
 	return { mdi: n('mdi'), si: n('simple-icons') };
 }
 
+/** Font Awesome's own "Animals" category, every style merged, read from the packages HOPS ships it from (Task 149). */
+function faAnimals(): Set<string> {
+	const here = path.dirname(fileURLToPath(import.meta.url));
+	const keys = new Set<string>();
+	for (const p of ['fa6-solid', 'fa6-regular', 'fa6-brands']) {
+		const meta = JSON.parse(fs.readFileSync(path.join(here, `../../../frontend/node_modules/@iconify-json/${p}/metadata.json`), 'utf8'));
+		for (const n of meta.categories?.Animals ?? []) keys.add(`${p}:${n}`);
+	}
+	return keys;
+}
+
 const fmt = (n: number) => n.toLocaleString('en-GB');
 const results = (page: Page) => page.getByRole('list', { name: 'Built-in icons' });
 const cardOf = (page: Page, key: string) => results(page).locator(`[data-key="${key}"]`);
@@ -364,6 +375,35 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await openIcons(page);
 		await expect(page.getByTestId('shipped-counts')).toContainText("the app icons couldn't be counted");
 		await expect(page.getByRole('alert').filter({ hasText: "Couldn't load the Dashboard Icons list" })).toBeVisible();
+	});
+
+	test('Font Awesome category (Task 149): Animals lists only those icons, its count matches; another Source hides it; 720 px fits', async ({ page }) => {
+		const animals = faAnimals();
+		expect(animals.size).toBeGreaterThan(5);
+		await page.setViewportSize({ width: 720, height: 844 });
+		await openIcons(page);
+		await expect(page.getByLabel('Font Awesome category')).toHaveCount(0);
+		await sourceChip(page, 'Font Awesome').click();
+		const sel = page.getByLabel('Font Awesome category');
+		await expect(sel).toBeVisible();
+		await expect(sel.locator('option').first()).toHaveText(/^All Font Awesome icons \([\d,]+\)$/);
+		await expect(sel.locator('option').last()).toHaveText(/^Not in a category \([\d,]+\)$/);
+		await expect(sel.locator('option', { hasText: /^Animals / })).toHaveText(`Animals (${fmt(animals.size)})`);
+		await expect(page.getByText('An icon can be in more than one category, so these counts can add up to more than All.')).toBeVisible();
+		await sel.selectOption('Animals');
+		// Every Animals icon on one page, and nothing else.
+		const rows = page.locator('[data-pager="settings-icons-packaged"]').getByLabel('Rows per page');
+		if (await rows.count()) await rows.selectOption('200');
+		await expect(results(page).locator(':scope > li')).toHaveCount(animals.size);
+		const keys = await results(page).locator(':scope > li[data-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
+		expect(new Set(keys)).toEqual(animals);
+		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		expect(overflow).toBeLessThanOrEqual(0);
+		// Another Source: the drop-down goes, and its choice with it.
+		await sourceChip(page, 'Simple Icons').click();
+		await expect(page.getByLabel('Font Awesome category')).toHaveCount(0);
+		await sourceChip(page, 'Font Awesome').click();
+		await expect(page.getByLabel('Font Awesome category')).toHaveValue('');
 	});
 
 	test('the narrowest Settings width (720 px): no sideways scrolling', async ({ page }) => {

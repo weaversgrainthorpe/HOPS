@@ -157,11 +157,18 @@ function score(item: PackagedIcon, q: string): number {
  * The packaged icons matching `query` across every source (or only `source`, '' = all, and only
  * `categoryId`, '' = any). Exact matches first, then prefix, word-start and contains matches;
  * within a group by source (Dashboard Icons first), then shorter names, then A–Z. An empty query
- * lists everything in source order.
+ * lists everything in source order. `keep` (the chosen set category, $lib/icons/setCategories)
+ * narrows it further.
  */
-export function searchPackaged(pool: readonly PackagedIcon[], query: string, source: PackagedSource | '', categoryId = ''): PackagedIcon[] {
+export function searchPackaged(
+	pool: readonly PackagedIcon[],
+	query: string,
+	source: PackagedSource | '',
+	categoryId = '',
+	keep: ((item: PackagedIcon) => boolean) | null = null
+): PackagedIcon[] {
 	const q = query.trim().toLowerCase();
-	const base = pool.filter((i) => (!source || i.source === source) && inCategory(categoryId, i.categoryId));
+	const base = pool.filter((i) => (!source || i.source === source) && inCategory(categoryId, i.categoryId) && (!keep || keep(i)));
 	if (!q) return base;
 	const scored: { item: PackagedIcon; s: number; tail: number }[] = [];
 	for (const item of base) {

@@ -29,6 +29,20 @@
     type PackagedSource
   } from '$lib/icons/packagedIcons';
   import { SuggestionPreviewLoader } from '$lib/utils/suggestionPreview';
+  import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
+  import { NO_CATEGORY } from '$lib/utils/categoryOrder';
+  import { NO_REASON } from '$lib/utils/errors';
+  import {
+    isSetSource,
+    loadSetCategories,
+    setCategories,
+    setCategoryCounts,
+    NOT_IN_SET_CATEGORY,
+    SET_ALL_LABEL,
+    SET_CATEGORY_FAILED,
+    SET_CATEGORY_LABEL,
+    SET_CATEGORY_NOTE
+  } from '$lib/icons/setCategories';
 
   // The shared icon list's "Built-in icons" section (IconList: Settings › Icons and the icon picker).
   // Everything that ships with HOPS (Dashboard Icons, the Icon library, Material Design, Simple
@@ -38,6 +52,9 @@
   // a pause, in one batch (the icon editor's SuggestionPreviewLoader), and a failure shows the "Preview
   // unavailable" glyph; such an icon carries the "Online only" mark. On Settings › Icons each row has
   // "Copy name" and lists where it is used (Locate); in the picker each row has Choose.
+  // Material Design and Font Awesome each add their own category drop-down under Source (Task 149,
+  // $lib/icons/setCategories): the shared CategorySelect, A–Z with counts, All first and "Not in a
+  // category" last; it narrows the list with Search and Category, and goes (cleared) with its Source.
 
   interface Props {
     /** Every built-in icon (the heading's count, the chips' counts). */
@@ -46,6 +63,8 @@
     results: readonly PackagedIcon[];
     /** The Source chip chosen ('' = All). */
     source: PackagedSource | '';
+    /** Material Design's or Font Awesome's own category chosen under Source ('' = all; NO_CATEGORY = in none). */
+    setCategory?: string;
     infoError: string | null;
     onRetryInfo: () => void;
     namesState: 'loading' | 'ok' | 'failed';
@@ -69,7 +88,7 @@
   }
 
   let {
-    pool, results, source = $bindable(), infoError, onRetryInfo, namesState, namesError, onRetryNames,
+    pool, results, source = $bindable(), setCategory = $bindable(''), infoError, onRetryInfo, namesState, namesError, onRetryNames,
     usage, usageStale, onUsageChanged, query = $bindable(), category = $bindable(), searchBox,
     mode = 'manage', onchoose, current
   }: Props = $props();
@@ -88,13 +107,29 @@
     for (const i of pool) m[i.source]++;
     return m;
   });
-  let chosen = $derived([source ? SOURCE_LABEL[source] : '', category ? categoryName(category) : '']);
+  let chosen = $derived([
+    source ? SOURCE_LABEL[source] : '',
+    category ? categoryName(category) : '',
+    setCategory ? (setCategory === NO_CATEGORY ? NOT_IN_SET_CATEGORY : setCategory) : ''
+  ]);
   let onlineShown = $derived(shown.items.some((i) => !i.offline));
   function clearFind() {
     query = '';
     category = '';
-    source = '';
+    chooseSource('');
   }
+  /** A Source button: the set drop-down goes with the Source it belongs to, and its choice with it. */
+  function chooseSource(s: PackagedSource | '') {
+    source = s;
+    setCategory = '';
+  }
+  // The chosen set's categories, and their counts once the full name lists are read (before that, or
+  // when they failed, the counts would be too low, so none are shown rather than wrong ones).
+  let setCats = $derived(isSetSource(source) ? $setCategories[source] : null);
+  let setCounts = $derived(
+    isSetSource(source) && setCats?.data && namesState === 'ok' ? setCategoryCounts(setCats.data, pool, source) : null
+  );
+  let setOptions = $derived(setCats?.data ? setCats.data.names.map((n) => ({ id: n, name: n })) : []);
   const isCurrent = (item: PackagedIcon) =>
     !!current && (item.imageUrl ? item.imageUrl === current.imageUrl : !!item.icon && !current.imageUrl && item.icon === current.icon);
 
@@ -152,11 +187,43 @@
 
   <!-- Only here: the sets apply to built-in icons alone. The one chip look for a short fixed filter. -->
   <div class="filter-toggles source" role="group" aria-label="Source">
-    <button type="button" aria-pressed={source === ''} onclick={() => (source = '')}>All <span class="count" aria-label={`${formatCount(pool.length)} in all`}>{formatCount(pool.length)}</span></button>
+    <button type="button" aria-pressed={source === ''} onclick={() => chooseSource('')}>All <span class="count" aria-label={`${formatCount(pool.length)} in all`}>{formatCount(pool.length)}</span></button>
     {#each SOURCE_ORDER as s (s)}
-      <button type="button" aria-pressed={source === s} onclick={() => (source = s)}>{SOURCE_LABEL[s]} <span class="count" aria-label={`${formatCount(sourceCounts[s])} in all`}>{formatCount(sourceCounts[s])}</span></button>
+      <button type="button" aria-pressed={source === s} onclick={() => chooseSource(s)}>{SOURCE_LABEL[s]} <span class="count" aria-label={`${formatCount(sourceCounts[s])} in all`}>{formatCount(sourceCounts[s])}</span></button>
     {/each}
   </div>
+
+  {#if isSetSource(source) && setCats}
+    {@const setSource = source}
+    {#if setCats.state === 'failed'}
+      <LoadError
+        what={`the ${SOURCE_LABEL[setSource]} categories`}
+        error={`${SET_CATEGORY_FAILED[setSource]} (${setCats.error || NO_REASON})`}
+        whole
+        retryLabel={`Retry the ${SOURCE_LABEL[setSource]} categories`}
+        onretry={() => loadSetCategories(setSource)}
+      />
+    {:else if setCats.data}
+      {@const id = `${choosing ? 'picker' : 'icons'}-set-category`}
+      <div class="field set-category" data-set-category={setSource}>
+        <label for={id}>{SET_CATEGORY_LABEL[setSource]}</label>
+        <CategorySelect
+          {id}
+          categories={setOptions}
+          firstIds={[]}
+          counts={setCounts?.per ?? null}
+          allLabel={SET_ALL_LABEL[setSource]}
+          allCount={setCounts?.all}
+          noCategoryLabel={NOT_IN_SET_CATEGORY}
+          noCategoryCount={setCounts?.none}
+          bind:value={setCategory}
+        />
+        <p class="muted small set-note">{SET_CATEGORY_NOTE}</p>
+      </div>
+    {:else}
+      <p class="muted small set-category" role="status">Loading the {SOURCE_LABEL[setSource]} categories…</p>
+    {/if}
+  {/if}
 
   {#if infoError}
     <LoadError
@@ -268,6 +335,31 @@
 
   .source {
     margin-bottom: 0.75rem;
+  }
+
+  /* Under the Source buttons, labelled like the list's Category field (IconList). */
+  .set-category {
+    margin: 0 0 0.75rem;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: var(--font-small);
+    color: var(--text-secondary);
+  }
+
+  .field :global(select) {
+    align-self: flex-start;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    min-height: 2.4rem;
+  }
+
+  .set-note {
+    margin: 0;
   }
 
   .intro {

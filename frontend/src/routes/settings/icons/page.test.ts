@@ -41,6 +41,9 @@ vi.mock('@iconify/svelte', async () => ({
 const names = vi.hoisted(() => ({ load: vi.fn() }));
 vi.mock('$lib/icons/iconNames', () => ({ loadIconNames: names.load }));
 vi.mock('$lib/utils/showIt', () => ({ showOnDashboard: vi.fn() }));
+// Material Design's and Font Awesome's own categories (Task 149): a small stand-in for the shipped data.
+const setData = vi.hoisted(() => ({ load: vi.fn() }));
+vi.mock('$lib/icons/setCategoryData', () => ({ importSetCategories: setData.load }));
 // afterNavigate's callbacks are kept, so a test can play a later visit to this page (?manage=categories).
 const navigated = vi.hoisted(() => ({ cbs: [] as Array<(n: { to: { url: URL } }) => void> }));
 vi.mock('$app/navigation', () => ({
@@ -52,6 +55,7 @@ vi.mock('$app/navigation', () => ({
 import Page from './+page.svelte';
 import { resetIconLibrary } from '$lib/icons/iconLibrary';
 import { resetBuiltInIcons } from '$lib/icons/builtInIcons';
+import { resetSetCategories } from '$lib/icons/setCategories';
 import { IconInUseError, CategoryNotEmptyError } from '$lib/utils/api';
 import { showOnDashboard } from '$lib/utils/showIt';
 import { goto } from '$app/navigation';
@@ -102,6 +106,13 @@ beforeEach(() => {
 	vi.mocked(goto).mockClear();
 	resetIconLibrary();
 	resetBuiltInIcons();
+	resetSetCategories();
+	setData.load.mockReset();
+	setData.load.mockImplementation(async (s: string) =>
+		s === 'mdi'
+			? { mdi: { Animal: 'one\nplex', Nature: 'plex' } }
+			: { 'fa6-solid': { Animals: 'cat\ndog' }, 'fa6-regular': { Animals: 'cat' }, 'fa6-brands': { Games: 'steam' } }
+	);
 	for (const f of Object.values(api)) f.mockReset();
 	confirmMock.mockReset();
 	api.getIcons.mockResolvedValue(structuredClone(icons));
@@ -878,6 +889,98 @@ describe('/settings/icons', () => {
 			await fireEvent.change(cat, { target: { value: 'spare' } });
 			expect(screen.getAllByText('Nothing matches this filter.')).toHaveLength(2);
 			expect(screen.getAllByRole('button', { name: 'Clear filters' })).toHaveLength(2);
+		});
+
+		describe('Material Design and Font Awesome categories, under Source (Task 149)', () => {
+			const keys = () => [...document.querySelectorAll('[aria-label="Built-in icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
+			const chip = (name: string) => within(screen.getByRole('group', { name: 'Source' })).getByRole('button', { name: new RegExp(`^${name} \\d+ in all$`) });
+			const opts = (sel: HTMLSelectElement) => [...sel.options].map((o) => o.textContent);
+			const faNames = ['fa6-solid:cat', 'fa6-solid:dog', 'fa6-solid:star', 'fa6-regular:cat', 'fa6-brands:steam', 'fa6-brands:github'];
+			beforeEach(() => {
+				names.load.mockResolvedValue({ suggest: ['mdi:one', 'mdi:two', 'mdi:plex', 'simple-icons:plex', ...faNames], known: new Set() });
+			});
+
+			it('shown only for Material Design and Font Awesome: the set\'s categories A–Z with counts, All first, Not in a category last', async () => {
+				render(Page);
+				await list();
+				await waitFor(() => expect(pcard('fa6-brands:steam')).toBeTruthy());
+				for (const s of ['All', 'Dashboard Icons', 'Icon library', 'Simple Icons']) {
+					await fireEvent.click(chip(s));
+					expect(document.querySelector('[data-set-category]')).toBeNull();
+				}
+				await fireEvent.click(chip('Font Awesome'));
+				const sel = (await screen.findByLabelText('Font Awesome category')) as HTMLSelectElement;
+				// Animals merges the solid and regular styles: 3 icons, each style's its own; All is the Source button's count.
+				expect(opts(sel)).toEqual(['All Font Awesome icons (6)', 'Animals (3)', 'Games (1)', 'Not in a category (2)']);
+				expect(chip('Font Awesome').textContent).toContain('6');
+				expect(screen.getByText('An icon can be in more than one category, so these counts can add up to more than All.')).toBeTruthy();
+				await fireEvent.click(chip('Material Design'));
+				const mdi = (await screen.findByLabelText('Material Design category')) as HTMLSelectElement;
+				// plex is in both Animal and Nature.
+				expect(opts(mdi)).toEqual(['All Material Design icons (3)', 'Animal (2)', 'Nature (1)', 'Not in a category (1)']);
+				expect(screen.queryByLabelText('Font Awesome category')).toBeNull();
+				// Loaded only when its Source was chosen.
+				expect(setData.load.mock.calls.map((c) => c[0])).toEqual(['font-awesome', 'mdi']);
+			});
+
+			it('narrows the list, with Search and the main Category list (AND); the main Category list is unchanged', async () => {
+				render(Page);
+				await list();
+				await waitFor(() => expect(pcard('fa6-brands:steam')).toBeTruthy());
+				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
+				const before = opts(cat);
+				await fireEvent.click(chip('Font Awesome'));
+				const sel = (await screen.findByLabelText('Font Awesome category')) as HTMLSelectElement;
+				await fireEvent.change(sel, { target: { value: 'Animals' } });
+				expect(keys()).toEqual(['fa6-regular:cat', 'fa6-solid:cat', 'fa6-solid:dog']);
+				await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'dog' } });
+				expect(keys()).toEqual(['fa6-solid:dog']);
+				await fireEvent.change(cat, { target: { value: '__none__' } });
+				expect(keys()).toEqual(['fa6-solid:dog']);
+				await fireEvent.change(cat, { target: { value: 'containers' } });
+				expect(keys()).toEqual([]);
+				expect(opts(cat)).toEqual(before);
+				await fireEvent.change(cat, { target: { value: '' } });
+				await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: '' } });
+				await fireEvent.change(sel, { target: { value: '__none__' } });
+				expect(keys()).toEqual(['fa6-brands:github', 'fa6-solid:star']);
+			});
+
+			it('switching Source hides it and clears its choice; Clear filters resets it too', async () => {
+				render(Page);
+				await list();
+				await waitFor(() => expect(pcard('fa6-brands:steam')).toBeTruthy());
+				await fireEvent.click(chip('Font Awesome'));
+				let sel = (await screen.findByLabelText('Font Awesome category')) as HTMLSelectElement;
+				await fireEvent.change(sel, { target: { value: 'Games' } });
+				expect(keys()).toEqual(['fa6-brands:steam']);
+				await fireEvent.click(chip('All'));
+				expect(screen.queryByLabelText('Font Awesome category')).toBeNull();
+				expect(keys()).toContain('mdi:one');
+				await fireEvent.click(chip('Font Awesome'));
+				sel = (await screen.findByLabelText('Font Awesome category')) as HTMLSelectElement;
+				expect(sel.value).toBe('');
+				await fireEvent.change(sel, { target: { value: 'Games' } });
+				await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'cat' } });
+				expect(screen.getByText('Nothing matches "cat" in Font Awesome in Games.')).toBeTruthy();
+				await fireEvent.click(within(screen.getByRole('region', { name: /^Built-in icons/ })).getByRole('button', { name: 'Clear filters' }));
+				expect(chip('All').getAttribute('aria-pressed')).toBe('true');
+				expect(screen.queryByLabelText('Font Awesome category')).toBeNull();
+				await fireEvent.click(chip('Font Awesome'));
+				expect(((await screen.findByLabelText('Font Awesome category')) as HTMLSelectElement).value).toBe('');
+			});
+
+			it('categories that could not be loaded are said, with Retry; never an empty list or 0 counts', async () => {
+				setData.load.mockRejectedValueOnce(new Error('chunk missing'));
+				render(Page);
+				await list();
+				await fireEvent.click(chip('Material Design'));
+				await waitFor(() => expect(screen.getByText(/Material Design categories couldn't be loaded \(chunk missing\)\./)).toBeTruthy());
+				expect(screen.queryByLabelText('Material Design category')).toBeNull();
+				await fireEvent.click(screen.getByRole('button', { name: 'Retry the Material Design categories' }));
+				expect(await screen.findByLabelText('Material Design category')).toBeTruthy();
+				expect(screen.queryByText(/categories couldn't be loaded/)).toBeNull();
+			});
 		});
 
 		it('a names list that failed to load is said, with the offline icons still listed', async () => {

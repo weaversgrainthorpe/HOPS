@@ -948,6 +948,22 @@ name** instead of Edit… and Delete; its **Source** buttons (under its
 heading, each with how many icons that set holds) show only one set, such
 as **Material Design**.
 
+Material Design and Font Awesome sort their own icons into categories,
+such as *Animals* or *Weather*. When **Source** is **Material Design** or
+**Font Awesome**, a second list appears under the Source buttons:
+**Material Design category** or **Font Awesome category**. It lists that
+set's categories A to Z, each with how many icons it holds, for example
+*Animals (52)*, starting with *All Font Awesome icons* and ending with
+*Not in a category* (that set's icons in none of its categories). Pick one
+to show only those icons; it works together with **Search** and
+**Category**. An icon can be in more than one category, so these counts can
+add up to more than All. Font Awesome's solid, regular and brands icons
+share one list: *Animals* holds the animals of every style. Pick another
+Source and the list goes away, and its choice is cleared; so does **Clear
+filters**. The categories come with HOPS, so they work with no internet.
+These are the set's own categories: in the **Category** list at the top,
+these icons are still under *No category*.
+
 To add, change or delete your own icon categories, click **Manage
 categories** at the top of the page (beside **Upload icons** and **From
 address**). It opens **Icon categories**, which lists your own categories,

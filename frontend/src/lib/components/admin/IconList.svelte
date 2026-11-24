@@ -50,6 +50,7 @@
   import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
   import { iconPlace } from '$lib/usage/places';
   import { buildPackagedPool, packagedCategoryCounts, type PackagedIcon, type PackagedSource } from '$lib/icons/packagedIcons';
+  import { isSetSource, loadSetCategories, setCategories, setCategoryFilter } from '$lib/icons/setCategories';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import Pager from '$lib/components/shared/Pager.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
@@ -120,6 +121,9 @@
   let query = $state('');
   let filterCategory = $state('');
   let source = $state<PackagedSource | ''>('');
+  // Material Design's or Font Awesome's own category (Task 149), under Source in Built-in icons: '' = all.
+  // Choosing another Source clears it (PackagedIcons).
+  let setCategory = $state('');
   let uploading = $state(false);
   $effect(() => {
     busyUploading = uploading;
@@ -165,8 +169,14 @@
   const usesOf = (id: string): IconUse[] | null => yourIconUses(usage, id);
   // The last usage refresh failed: what is shown is from an earlier check and may be out of date.
   let usageStale = $derived(!!usageError && !!usage);
+  // A set's own categories load only when its Source is chosen (their own chunk).
+  $effect(() => {
+    const s = source;
+    if (isSetSource(s)) untrack(() => void loadSetCategories(s));
+  });
+  let setFilter = $derived(isSetSource(source) ? setCategoryFilter($setCategories[source].data, setCategory) : null);
   // THE icon search: the same for Settings › Icons and the picker.
-  let found = $derived(searchIcons({ library: lib.icons, pool, query, category: filterCategory, source, sort, usage }));
+  let found = $derived(searchIcons({ library: lib.icons, pool, query, category: filterCategory, source, setFilter, sort, usage }));
   let yoursShown = $derived(paginate(found.yours, yoursPage, yoursSize).items);
   // No match: the button resets the Search and Category (both sections share them).
   let chosen = $derived([filterCategory ? categoryName(filterCategory) : '']);
@@ -439,6 +449,7 @@
   {pool}
   results={found.builtIn}
   bind:source
+  bind:setCategory
   infoError={built.infoError}
   onRetryInfo={() => void loadBuiltInInfo()}
   namesState={built.namesState}
