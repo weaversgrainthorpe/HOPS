@@ -49,10 +49,21 @@ type Extracted struct {
 	// NmapUnreadable: the text looked like nmap XML (-oX) but could not be
 	// read as nmap results, so only the addresses in its text were used.
 	NmapUnreadable bool
-	// CaddyUnreadable: the text looked like Caddy's JSON config but is not
-	// valid JSON, so only the addresses in its text were used (and no name
-	// was paired with the address it forwards to).
-	CaddyUnreadable bool
+	// CaddyUnreadable: the text is shaped like Caddy's JSON config (its
+	// "apps", "http" and "servers" objects in place) but is not valid JSON,
+	// so only the addresses in its text were used (and no name was paired
+	// with the address it forwards to). JSONUnreadable: shaped like JSON,
+	// not Caddy's, and not valid JSON.
+	CaddyUnreadable, JSONUnreadable bool
+	// ProxyNotPaired: names and forwarded-to addresses in proxy settings past
+	// the most HOPS matches (pairCollector), so not matched.
+	ProxyNotPaired int
+	// ProxyLocal: forwarded-to addresses that are a container name or this
+	// machine (localhost), which HOPS can't check from here (Caddyfile and
+	// Caddy JSON).
+	ProxyLocal int
+	// CaddyTooDeep: Caddy JSON routes nested more than maxCaddyJSONDepth deep, not read.
+	CaddyTooDeep int
 	// Refused: plain words saying why HOPS won't read this file at all (an
 	// nmap XML file built to use up memory). Nothing else is set then: the
 	// caller shows these words and stores nothing.
@@ -173,14 +184,21 @@ var fileSystemDirs = map[string]bool{
 // are counted in NotRead), and the text is scanned in pieces, so memory does
 // not grow with the number of addresses in the file.
 func ExtractAddresses(text string) Extracted {
-	servers, caddyUnreadable := parseCaddyJSON(text)
-	if servers != nil {
+	doc := readJSONDoc(text)
+	if doc.refused != "" {
+		return Extracted{Refused: doc.refused}
+	}
+	if servers := caddyServers(doc.v); servers != nil {
 		return caddyJSONAddresses(servers)
 	}
-	if caddyUnreadable {
-		ex := scanText(text)
-		ex.CaddyUnreadable = true
+	if doc.unreadable {
+		ex := scanText(text, nil)
+		ex.CaddyUnreadable = doc.caddy
+		ex.JSONUnreadable = !doc.caddy
 		return ex
+	}
+	if doc.v != nil {
+		return scanText(text, doc.v)
 	}
 	if strings.Contains(text, "<nmaprun") {
 		ex, err := parseNmapXML(text)
@@ -191,14 +209,14 @@ func ExtractAddresses(text string) Extracted {
 		if errors.As(err, &lim) {
 			return Extracted{Refused: lim.text}
 		}
-		ex = scanText(text)
+		ex = scanText(text, nil)
 		ex.NmapUnreadable = true
 		return ex
 	}
 	if isNmapGrepable(text) {
 		return parseNmapGrepable(text)
 	}
-	return scanText(text)
+	return scanText(text, nil)
 }
 
 // addrSet collects unique addresses in first-seen order, at most
@@ -270,15 +288,18 @@ func fileChunks(text string, yield func(chunk string)) {
 	}
 }
 
-func scanText(text string) Extracted {
+// scanText is the generic text scan; doc is the text decoded as JSON when
+// it is a JSON file a proxy reader needs (readJSONDoc), else nil.
+func scanText(text string, doc any) Extracted {
 	var set addrSet
 	paths := pathCollector{seen: map[string]bool{}}
 	fileChunks(text, func(chunk string) {
 		scanChunk(chunk, &set)
 		paths.collect(chunk)
 	})
+	pr := readProxies(text, doc)
 	return Extracted{Addresses: set.list, Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
-		Proxies: proxyPairs(text)}
+		Proxies: pr.pairs, ProxyNotPaired: pr.notPaired, ProxyLocal: pr.local, CaddyTooDeep: pr.tooDeep}
 }
 
 // caddyJSONAddresses reads Caddy's JSON config (Task 159): the addresses are
@@ -291,6 +312,7 @@ func caddyJSONAddresses(servers map[string]any) Extracted {
 	var set addrSet
 	paths := pathCollector{seen: map[string]bool{}}
 	var pairs pairCollector
+	deep := 0
 	walkCaddyJSON(servers, caddyVisitor{
 		host: func(h string) {
 			h = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(h)), ".")
@@ -308,10 +330,12 @@ func caddyJSONAddresses(servers map[string]any) Extracted {
 			}
 			pairs.add(names, ups)
 		},
-		path: paths.collect,
+		path:  paths.collect,
+		local: pairs.unreadable,
+		deep:  func(n int) { deep += n },
 	})
 	return Extracted{Addresses: set.list, Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
-		Proxies: pairs.out}
+		Proxies: pairs.out, ProxyNotPaired: pairs.notPaired(), ProxyLocal: pairs.local, CaddyTooDeep: deep}
 }
 
 func scanChunk(text string, set *addrSet) {

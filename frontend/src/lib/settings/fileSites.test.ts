@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { progressText, fileAccounting, fileFoundText, behindNote, rowPaths, isPathWordRow, deleteScanQuestion, uploadLines, sameSiteNote, maybeSameNote, maybeSameIsTile, fileWarningLines } from './fileSites';
+import { progressText, fileAccounting, fileFoundText, behindNote, rowPaths, isPathWordRow, deleteScanQuestion, uploadLines, sameSiteNote, maybeSameNote, maybeSameIsTile, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE } from './fileSites';
 import type { FileCheckNotes, FileCheckSummary } from '$lib/utils/api';
 
 const check = (done: number, total: number) => ({ intensity: 'file', cidr: 'from-file', progressDone: done, progressTotal: total });
@@ -118,5 +118,26 @@ describe('Task 160: a name and an address that show the same app', () => {
 		const acc = fileAccounting({ summary: { ...SUMMARY, found: 14, sameSite: 1 } }, 2)!;
 		expect(acc.addsUp).toBe(true);
 		expect(acc.lines.find((l) => l.key === 'same-site')?.label).toBe('Same site as a name in your file');
+	});
+});
+
+describe('fileWarningLines: what a proxy file held that HOPS could not use is said (Task 159 follow-up)', () => {
+	const up = { found: 4, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false };
+	it('a broken JSON file: Caddy only when it is shaped like Caddy, in the upload answer\'s words', () => {
+		expect(fileWarningLines({ upload: { ...up, caddyUnreadable: true } })).toEqual([FILE_CADDY_UNREADABLE]);
+		expect(fileWarningLines({ upload: { ...up, jsonUnreadable: true } })).toEqual([FILE_JSON_UNREADABLE]);
+		expect(FILE_JSON_UNREADABLE).not.toContain('Caddy');
+	});
+	it('container names, localhost, names past the limit and routes nested too deep are counted', () => {
+		expect(fileWarningLines({ upload: { ...up, proxyLocal: 1, proxyNotPaired: 1, caddyTooDeep: 1 } })).toEqual([
+			"1 of the addresses your proxy forwards to is a container name or this machine (localhost), which HOPS can't check from here.",
+			'1 name or address in your proxy settings was past the most HOPS matches (1,000 for one site, 10,000 in all), so a site may be listed twice: once by name and once by address.',
+			"1 route in your Caddy config is nested more than 32 deep, so HOPS didn't read it."
+		]);
+		expect(fileWarningLines({ upload: { ...up, proxyLocal: 3, proxyNotPaired: 1200, caddyTooDeep: 2 } })).toEqual([
+			"3 of the addresses your proxy forwards to are container names or this machine (localhost), which HOPS can't check from here.",
+			'1,200 names or addresses in your proxy settings were past the most HOPS matches (1,000 for one site, 10,000 in all), so a site may be listed twice: once by name and once by address.',
+			"2 routes in your Caddy config are nested more than 32 deep, so HOPS didn't read them."
+		]);
 	});
 });

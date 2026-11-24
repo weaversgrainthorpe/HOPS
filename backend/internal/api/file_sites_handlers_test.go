@@ -121,17 +121,57 @@ func TestUploadNoAddresses(t *testing.T) {
 func TestUploadCaddyJSONUnreadableSaid(t *testing.T) {
 	c, r, _ := newFileSitesClient(t)
 	code, out := c.upload(`{"apps": {"http": {"servers": {"srv0": {"routes": [`)
-	if code != http.StatusOK || out["caddyUnreadable"] != true || !hasMessage(out, fileSitesNoneFoundText) || !hasMessage(out, fileSitesCaddyUnreadText) {
+	if code != http.StatusOK || out["caddyUnreadable"] != true || !hasMessage(out, fileSitesNoneFoundText) || !hasMessage(out, discovery.FileCaddyUnreadableText) {
 		t.Fatalf("nothing found: %d %v", code, out)
 	}
 	code, out = c.upload(`{"apps": {"http": {"servers": {"srv0": {"listen": ["127.0.0.1:9"`)
-	if code != http.StatusOK || out["caddyUnreadable"] != true || out["scanId"] == nil || hasMessage(out, fileSitesCaddyUnreadText) {
+	if code != http.StatusOK || out["caddyUnreadable"] != true || out["scanId"] == nil || hasMessage(out, discovery.FileCaddyUnreadableText) {
 		t.Fatalf("check started: %d %v", code, out)
 	}
 	waitIdle(t, r)
 	notes, err := r.discoveryStore.FileCheckNotes(out["scanId"].(string), false)
 	if err != nil || notes.Upload == nil || !notes.Upload.CaddyUnread {
 		t.Errorf("not kept with the check: %+v %v", notes, err)
+	}
+}
+
+// Task 159 follow-up: broken JSON that isn't Caddy's is said as JSON, in the
+// same words the results page uses; JSON built to use up memory is refused
+// in plain words; what a proxy file held that HOPS can't check or match is
+// kept with the check.
+func TestUploadJSONWordsAndCounts(t *testing.T) {
+	c, r, db := newFileSitesClient(t)
+	code, out := c.upload(`{"apps": ["a"], "servers": [{"url": "http://127.0.0.1:9/"}`)
+	if code != http.StatusOK || out["jsonUnreadable"] != true || out["caddyUnreadable"] != false || out["scanId"] == nil {
+		t.Fatalf("broken JSON: %d %v", code, out)
+	}
+	waitIdle(t, r)
+	notes, err := r.discoveryStore.FileCheckNotes(out["scanId"].(string), false)
+	if err != nil || notes.Upload == nil || !notes.Upload.JSONUnread || notes.Upload.CaddyUnread {
+		t.Errorf("broken JSON not kept: %+v %v", notes, err)
+	}
+	code, out = c.upload(`{"url": "nothing here"`)
+	if code != http.StatusOK || !hasMessage(out, discovery.FileJSONUnreadableText) {
+		t.Errorf("broken JSON, nothing found: %d %v", code, out)
+	}
+
+	scans := countRows(t, db, `SELECT COUNT(*) FROM scans`)
+	code, out = c.upload(`{"apps":{"http":{"servers":{"s":{"routes":[` + strings.Repeat(`{},`, 300_000) + `{}]}}}}}`)
+	if code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(out["error"]), "far more pieces than a real Caddy or Nginx Proxy Manager file") {
+		t.Errorf("hostile JSON: %d %v", code, out)
+	}
+	if n := countRows(t, db, `SELECT COUNT(*) FROM scans`); n != scans {
+		t.Errorf("a refused file started a check")
+	}
+
+	code, out = c.upload("http://127.0.0.1:9 {\n\treverse_proxy radarr:7878 localhost:7879 127.0.0.1:7\n}\n")
+	if code != http.StatusOK || out["scanId"] == nil {
+		t.Fatalf("Caddyfile: %d %v", code, out)
+	}
+	waitIdle(t, r)
+	notes, err = r.discoveryStore.FileCheckNotes(out["scanId"].(string), false)
+	if err != nil || notes.Upload == nil || notes.Upload.ProxyLocal != 2 {
+		t.Errorf("container names and localhost not kept: %+v %v", notes.Upload, err)
 	}
 }
 

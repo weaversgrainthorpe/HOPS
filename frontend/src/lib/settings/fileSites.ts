@@ -20,7 +20,7 @@ export function uploadLines(u: FileSitesUpload): string[] {
 
 /** True when an upload's answer is news to be careful about (nothing found, nothing checked). */
 export function uploadNeedsCare(u: FileSitesUpload): boolean {
-	return u.found === 0 || u.scanBusy || u.nmapUnreadable || !!u.caddyUnreadable;
+	return u.found === 0 || u.scanBusy || u.nmapUnreadable || !!u.caddyUnreadable || !!u.jsonUnreadable;
 }
 
 /** A "From your file" scan (a check of the addresses in one file, not a network scan). */
@@ -275,12 +275,26 @@ export function pathsFoundText(n: FileCheckNotes | null | undefined): string {
 	return `HOPS also found ${k === 1 ? '1 site' : `${formatCount(k)} sites`} by trying the paths your file names (like /grafana).`;
 }
 
+/** Said when a file shaped like JSON isn't valid JSON: the server's FileCaddyUnreadableText and
+ *  FileJSONUnreadableText, word for word (the upload's answer says the same, tenet 12). */
+export const FILE_CADDY_UNREADABLE =
+	"This file looks like Caddy's JSON config, but it isn't valid JSON, so HOPS only picked out the addresses in its text and couldn't match names to the addresses they forward to. Check the file is complete, or save it from Caddy again.";
+export const FILE_JSON_UNREADABLE =
+	"This file looks like JSON, but it isn't valid JSON, so HOPS only picked out the addresses in its text. Check the file is complete.";
+
 /** The warnings a file check adds to its results page's warnings box. */
 export function fileWarningLines(n: FileCheckNotes | null | undefined): string[] {
 	const out: string[] = [];
 	if (n?.upload?.nmapUnreadable) out.push("This nmap file couldn't be read as nmap results; only the addresses in its text were used.");
-	if (n?.upload?.caddyUnreadable)
-		out.push("This file looks like Caddy's JSON config, but HOPS couldn't read it as one (it isn't valid JSON), so only the addresses in its text were used and no name was matched to the address it forwards to.");
+	const u = n?.upload;
+	if (u?.caddyUnreadable) out.push(FILE_CADDY_UNREADABLE);
+	if (u?.jsonUnreadable) out.push(FILE_JSON_UNREADABLE);
+	if (u?.proxyLocal)
+		out.push(`${formatCount(u.proxyLocal)} of the addresses your proxy forwards to ${u.proxyLocal === 1 ? 'is a container name' : 'are container names'} or this machine (localhost), which HOPS can't check from here.`);
+	if (u?.proxyNotPaired)
+		out.push(`${formatCount(u.proxyNotPaired)} ${u.proxyNotPaired === 1 ? 'name or address' : 'names or addresses'} in your proxy settings ${u.proxyNotPaired === 1 ? 'was' : 'were'} past the most HOPS matches (1,000 for one site, 10,000 in all), so a site may be listed twice: once by name and once by address.`);
+	if (u?.caddyTooDeep)
+		out.push(`${formatCount(u.caddyTooDeep)} ${u.caddyTooDeep === 1 ? 'route' : 'routes'} in your Caddy config ${u.caddyTooDeep === 1 ? 'is' : 'are'} nested more than 32 deep, so HOPS didn't read ${u.caddyTooDeep === 1 ? 'it' : 'them'}.`);
 	if (n?.summary?.noLink)
 		out.push("HOPS couldn't tell which name goes to which address in this file, so a site may be listed twice: once by name and once by address.");
 	else if (n?.summary?.unlinked)

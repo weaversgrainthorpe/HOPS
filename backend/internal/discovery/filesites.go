@@ -152,9 +152,26 @@ type FileUploadNotes struct {
 	NmapOther   int  `json:"nmapOther"`
 	NmapSkipped int  `json:"nmapSkipped"`
 	NmapUnread  bool `json:"nmapUnreadable"`
-	// CaddyUnread: the file looked like Caddy's JSON config but couldn't be read as it.
+	// CaddyUnread: the file is shaped like Caddy's JSON config but isn't
+	// valid JSON; JSONUnread: shaped like JSON (not Caddy's), not valid JSON.
 	CaddyUnread bool `json:"caddyUnreadable"`
+	JSONUnread  bool `json:"jsonUnreadable"`
+	// ProxyLocal: forwarded-to addresses that are container names or
+	// localhost, which HOPS can't check from here.
+	ProxyLocal int `json:"proxyLocal"`
+	// ProxyNotPaired: names and forwarded-to addresses past the most HOPS matches.
+	ProxyNotPaired int `json:"proxyNotPaired"`
+	// CaddyTooDeep: Caddy JSON routes nested deeper than HOPS reads.
+	CaddyTooDeep int `json:"caddyTooDeep"`
 }
+
+// Said when a file shaped like JSON couldn't be read as JSON: in the upload's
+// answer when no check starts, and on the check's results page (the page
+// keeps the same words, tenet 12).
+const (
+	FileCaddyUnreadableText = "This file looks like Caddy's JSON config, but it isn't valid JSON, so HOPS only picked out the addresses in its text and couldn't match names to the addresses they forward to. Check the file is complete, or save it from Caddy again."
+	FileJSONUnreadableText  = "This file looks like JSON, but it isn't valid JSON, so HOPS only picked out the addresses in its text. Check the file is complete."
+)
 
 // FileEntry is one address of the file that didn't become a row, with why.
 type FileEntry struct {

@@ -906,7 +906,7 @@ describe('a file check: where every address went (Task 142)', () => {
       fileNotes: { upload: { found: 1, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false, caddyUnreadable: true }, summary: summary({ found: 1, notChecked: 1 }), groups: {} } });
     render(Page);
     await waitFor(() => expect(document.querySelector('.warnings')).toBeTruthy());
-    expect(document.querySelector('.warnings')?.textContent ?? '').toContain("This file looks like Caddy's JSON config, but HOPS couldn't read it as one");
+    expect(document.querySelector('.warnings')?.textContent ?? '').toContain("This file looks like Caddy's JSON config, but it isn't valid JSON, so HOPS only picked out the addresses in its text");
   });
 
   it("Task 160: no name linked to its address is in the warnings; the same-site group is counted; an address that may be the same site as a tile's name says so and isn't ticked", async () => {

@@ -15,6 +15,7 @@ package discovery
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -44,40 +45,117 @@ const (
 	maxTraefikDepth = 32
 )
 
-// pairCollector gathers unique pairs under the fixed limits above.
+// pairCollector gathers unique pairs under the fixed limits above, and
+// counts what it couldn't use, so the check can say so.
 type pairCollector struct {
 	out  []ProxyPair
 	seen map[ProxyPair]bool
 	work int
+	// valid: each names list given to add (the same list for every
+	// reverse_proxy of one site), its site names worked out once, so a site
+	// with many names and many proxies costs no more than its size.
+	valid map[namesKey]*siteNameList
+	// offeredNames / offeredUps: every site name, and every forwarded-to
+	// address, given to add with something to pair it with (at most
+	// maxFileOverflowTracked of each; offeredOver counts the rest). The ones
+	// in no pair at the end are notPaired.
+	offeredNames map[string]bool
+	offeredUps   map[FileAddress]bool
+	offeredOver  int
+	// local: forwarded-to addresses HOPS can't check from here: a container
+	// name ("sonarr:8989") or this machine ("localhost:8080"). Each distinct
+	// one counted once (as far as maxFileOverflowTracked; then each).
+	local     int
+	localSeen map[string]bool
 }
 
-// add pairs each name with each forwarded-to address (at most
-// maxProxyPerBlock of each). Names that aren't a site's name (an address, a
-// wildcard like *.example.com, a word with no dot) are skipped.
-func (c *pairCollector) add(names []string, ups []FileAddress) {
-	if c.seen == nil {
-		c.seen = map[ProxyPair]bool{}
+// namesKey is one names list, by where it is in memory and its length.
+type namesKey struct {
+	first *string
+	n     int
+}
+
+type siteNameList struct {
+	names   []string // the site names, in order (not capped)
+	offered bool
+}
+
+// siteNamesOf drops what isn't a site's name (an address, a wildcard like
+// *.example.com, a word with no dot): once per names list.
+func (c *pairCollector) siteNamesOf(names []string) *siteNameList {
+	if len(names) == 0 {
+		return &siteNameList{}
 	}
-	if len(names) > maxProxyPerBlock {
-		names = names[:maxProxyPerBlock]
+	k := namesKey{&names[0], len(names)}
+	if e := c.valid[k]; e != nil {
+		return e
 	}
-	if len(ups) > maxProxyPerBlock {
-		ups = ups[:maxProxyPerBlock]
-	}
-	if len(ups) == 0 {
-		return
-	}
+	e := &siteNameList{}
 	for _, n := range names {
-		c.work++ // each name looked at counts too
-		if len(c.out) >= maxProxyPairs || c.work >= maxProxyWork {
-			return
-		}
 		n = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(n)), ".")
 		if !validFileHost(n) {
 			continue
 		}
 		if _, err := netip.ParseAddr(n); err == nil {
 			continue // an address is not a name
+		}
+		e.names = append(e.names, n)
+	}
+	if c.valid == nil {
+		c.valid = map[namesKey]*siteNameList{}
+	}
+	c.valid[k] = e
+	return e
+}
+
+// add pairs each site name with each forwarded-to address: at most
+// maxProxyPerBlock of each in one call, within maxProxyPairs and
+// maxProxyWork in all. What is left unpaired is counted (notPaired).
+func (c *pairCollector) add(names []string, ups []FileAddress) {
+	if len(ups) == 0 {
+		return
+	}
+	e := c.siteNamesOf(names)
+	if len(e.names) == 0 {
+		return
+	}
+	if c.seen == nil {
+		c.seen = map[ProxyPair]bool{}
+		c.offeredNames = map[string]bool{}
+		c.offeredUps = map[FileAddress]bool{}
+	}
+	if !e.offered {
+		e.offered = true
+		for _, n := range e.names {
+			if !c.offeredNames[n] {
+				if len(c.offeredNames) < maxFileOverflowTracked {
+					c.offeredNames[n] = true
+				} else {
+					c.offeredOver++
+				}
+			}
+		}
+	}
+	for _, u := range ups {
+		if !c.offeredUps[u] {
+			if len(c.offeredUps) < maxFileOverflowTracked {
+				c.offeredUps[u] = true
+			} else {
+				c.offeredOver++
+			}
+		}
+	}
+	valid := e.names
+	if len(valid) > maxProxyPerBlock {
+		valid = valid[:maxProxyPerBlock]
+	}
+	if len(ups) > maxProxyPerBlock {
+		ups = ups[:maxProxyPerBlock]
+	}
+	for _, n := range valid {
+		c.work++ // each name looked at counts too
+		if len(c.out) >= maxProxyPairs || c.work >= maxProxyWork {
+			return
 		}
 		for _, u := range ups {
 			c.work++
@@ -94,15 +172,108 @@ func (c *pairCollector) add(names []string, ups []FileAddress) {
 	}
 }
 
+// notPaired: the site names and forwarded-to addresses given to add that
+// are in no pair (past maxProxyPerBlock in one site, or past maxProxyPairs
+// / maxProxyWork), each counted once.
+func (c *pairCollector) notPaired() int {
+	pairedN := map[string]bool{}
+	pairedU := map[FileAddress]bool{}
+	for _, p := range c.out {
+		pairedN[p.Name] = true
+		pairedU[p.Upstream] = true
+	}
+	n := c.offeredOver
+	for k := range c.offeredNames {
+		if !pairedN[k] {
+			n++
+		}
+	}
+	for k := range c.offeredUps {
+		if !pairedU[k] {
+			n++
+		}
+	}
+	return n
+}
+
+// unreadable looks at a forwarded-to address that parseUpstream didn't
+// take, and counts it when it is a container name or this machine.
+func (c *pairCollector) unreadable(tok string) {
+	if !localUpstream(tok) {
+		return
+	}
+	key := strings.ToLower(strings.Trim(strings.TrimSpace(tok), `"';,`))
+	if c.localSeen == nil {
+		c.localSeen = map[string]bool{}
+	}
+	if c.localSeen[key] {
+		return
+	}
+	if len(c.localSeen) < maxFileOverflowTracked {
+		c.localSeen[key] = true
+	}
+	c.local++
+}
+
+var localNameRe = regexp.MustCompile(`^[a-z0-9_-]*[a-z_-][a-z0-9_-]*$`)
+
+// localUpstream: a forwarded-to address that is a container or service name
+// with no dot ("sonarr:8989", "http://jellyfin:8096") or this machine
+// ("localhost:8080"). HOPS can't check those from here: they mean something
+// only to the proxy. A placeholder, a unix socket or a path is not one.
+func localUpstream(tok string) bool {
+	tok = strings.ToLower(strings.Trim(strings.TrimSpace(tok), `"';,`))
+	if tok == "" || strings.ContainsAny(tok, "{}$@*") {
+		return false
+	}
+	if k := strings.Index(tok, "://"); k >= 0 {
+		if sch := tok[:k]; sch != "http" && sch != "https" && sch != "h2c" {
+			return false
+		}
+		tok = tok[k+3:]
+		if j := strings.IndexByte(tok, '/'); j >= 0 {
+			tok = tok[:j]
+		}
+	}
+	if k := strings.LastIndexByte(tok, ':'); k >= 0 {
+		if parsePort(tok[k+1:]) == 0 {
+			return false
+		}
+		tok = tok[:k]
+	}
+	if tok == "localhost" || strings.HasSuffix(tok, ".localhost") {
+		return true
+	}
+	return localNameRe.MatchString(tok)
+}
+
+// proxyRead is what the proxy readers found in a file: the pairs, and the
+// counts the check must say.
+type proxyRead struct {
+	pairs     []ProxyPair
+	notPaired int // names and forwarded-to addresses past the limits, not matched
+	local     int // forwarded-to container names or localhost, not checkable from here
+	tooDeep   int // Caddy JSON routes nested deeper than maxCaddyJSONDepth, not read
+}
+
 // proxyPairs finds the name → forwarded-to address pairs in text.
 func proxyPairs(text string) []ProxyPair {
+	return readProxies(text, readJSONDoc(text).v).pairs
+}
+
+// readProxies runs every proxy reader on text. doc: the text decoded as
+// JSON (readJSONDoc), shared so a JSON file is decoded once; nil otherwise.
+func readProxies(text string, doc any) proxyRead {
 	var c pairCollector
-	caddyPairs(text, c.add)
-	caddyJSONPairs(text, c.add)
+	deep := 0
+	caddyPairs(text, &c)
+	if servers := caddyServers(doc); servers != nil {
+		walkCaddyJSON(servers, caddyVisitor{proxy: c.add, local: c.unreadable, deep: func(n int) { deep += n }})
+	}
 	nginxPairs(text, c.add)
 	traefikPairs(text, c.add)
-	npmPairs(text, c.add)
-	return c.out
+	npmPairs(doc, c.add)
+	return proxyRead{pairs: c.out, notPaired: c.notPaired(), local: c.local, tooDeep: deep}
 }
 
 // parseUpstream reads one forwarded-to address: "10.0.0.9:8003",
@@ -168,7 +339,7 @@ func stripComment(line string) string {
 
 // caddyPairs reads Caddyfile site blocks: "names {" at the top, and every
 // reverse_proxy (and its "to" lines) inside.
-func caddyPairs(text string, add func([]string, []FileAddress)) {
+func caddyPairs(text string, c *pairCollector) {
 	depth := 0
 	var names []string
 	inProxy := -1 // depth of an open reverse_proxy { block
@@ -197,17 +368,21 @@ func caddyPairs(text string, add func([]string, []FileAddress)) {
 					}
 					if u, ok := parseUpstream(f); ok {
 						ups = append(ups, u)
+					} else {
+						c.unreadable(f)
 					}
 				}
-				add(names, ups)
+				c.add(names, ups)
 			case fields[0] == "to" && inProxy == depth:
 				var ups []FileAddress
 				for _, f := range fields[1:] {
 					if u, ok := parseUpstream(f); ok {
 						ups = append(ups, u)
+					} else {
+						c.unreadable(f)
 					}
 				}
-				add(names, ups)
+				c.add(names, ups)
 			}
 		}
 		depth += opens - closes
@@ -428,14 +603,11 @@ func traefikPairs(text string, add func([]string, []FileAddress)) {
 	}
 }
 
-// npmPairs reads an Nginx Proxy Manager export: every object with
-// domain_names, forward_host and forward_port.
-func npmPairs(text string, add func([]string, []FileAddress)) {
-	if !strings.Contains(text, "forward_host") || !strings.Contains(text, "domain_names") {
-		return
-	}
-	var v any
-	if err := json.Unmarshal([]byte(text), &v); err != nil {
+// npmPairs reads an Nginx Proxy Manager export (doc: the file decoded as
+// JSON, nil when it isn't JSON): every object with domain_names,
+// forward_host and forward_port.
+func npmPairs(doc any, add func([]string, []FileAddress)) {
+	if doc == nil {
 		return
 	}
 	var walk func(any, int)
@@ -481,31 +653,143 @@ func npmPairs(text string, add func([]string, []FileAddress)) {
 			}
 		}
 	}
-	walk(v, 0)
+	walk(doc, 0)
 }
 
 // maxCaddyJSONDepth: the deepest Caddy JSON routes are followed (a route's
 // subroute's routes, and so on). Real ones nest two or three deep.
 const maxCaddyJSONDepth = 32
 
-// parseCaddyJSON reads text as Caddy's JSON config (what "caddy adapt" gives,
-// or the admin API's /config/). looks: the text is a JSON object naming
-// "apps" and "servers", so it is meant as one. servers: its apps.http.servers
-// (nil when it isn't Caddy's JSON config). unreadable: it looks like one but
-// isn't valid JSON, so the caller must say so.
-func parseCaddyJSON(text string) (servers map[string]any, unreadable bool) {
-	t := strings.TrimSpace(text)
-	if !strings.HasPrefix(t, "{") || !strings.Contains(t, `"apps"`) || !strings.Contains(t, `"servers"`) {
-		return nil, false
+// Fixed limits on decoding a JSON file (not settings). Decoding builds a
+// value for every piece of the file, so a file built to use up memory is
+// refused before it is decoded: more than maxJSONPieces pieces (values,
+// objects and lists), or parts nested more than maxJSONDepth deep. A real
+// Caddy config or Nginx Proxy Manager export uses a small part of each.
+const (
+	maxJSONPieces = 250_000
+	maxJSONDepth  = 256
+)
+
+var (
+	jsonTooManyText = "HOPS didn't read this file: it holds far more pieces than a real Caddy or Nginx Proxy Manager file. Save it from your proxy again, or paste only the addresses."
+	jsonTooDeepText = fmt.Sprintf("HOPS didn't read this file: its parts are nested more than %d deep, which a real Caddy or Nginx Proxy Manager file never is. Save it from your proxy again, or paste only the addresses.", maxJSONDepth)
+)
+
+// Caddy's JSON config's markers in their places: "apps": {, "http": { and
+// "servers": {. Said of a broken file only when all three are there.
+var caddyJSONMarkerRes = []*regexp.Regexp{
+	regexp.MustCompile(`"apps"\s*:\s*\{`),
+	regexp.MustCompile(`"http"\s*:\s*\{`),
+	regexp.MustCompile(`"servers"\s*:\s*\{`),
+}
+
+// jsonDoc is a file read as JSON, once, for every reader that needs it.
+type jsonDoc struct {
+	v any // the decoded value; nil when not decoded
+	// unreadable: the text is shaped like JSON but isn't valid JSON; caddy:
+	// and it has Caddy's JSON config's markers in their places.
+	unreadable, caddy bool
+	// refused: valid JSON built to use up memory, in plain words; nothing of
+	// the file is read then.
+	refused string
+}
+
+// readJSONDoc reads text as JSON when it is shaped like it (an object
+// starting with a "key", or a list of objects). Only a file a JSON reader
+// needs (Caddy's JSON config, an Nginx Proxy Manager export) is decoded;
+// other valid JSON gets the generic text scan, like any text.
+func readJSONDoc(text string) jsonDoc {
+	t := strings.TrimSpace(strings.TrimPrefix(text, "\ufeff"))
+	if !looksJSON(t) {
+		return jsonDoc{}
 	}
-	var root map[string]any
-	if err := json.Unmarshal([]byte(t), &root); err != nil {
-		return nil, true
+	caddy := true
+	for _, re := range caddyJSONMarkerRes {
+		if !re.MatchString(t) {
+			caddy = false
+			break
+		}
 	}
+	b := []byte(t)
+	if !json.Valid(b) {
+		return jsonDoc{unreadable: true, caddy: caddy}
+	}
+	npm := strings.Contains(t, `"forward_host"`) && strings.Contains(t, `"domain_names"`)
+	if !caddy && !npm {
+		return jsonDoc{}
+	}
+	if why := jsonTooBig(b); why != "" {
+		return jsonDoc{refused: why}
+	}
+	var v any
+	if err := json.Unmarshal(b, &v); err != nil {
+		return jsonDoc{unreadable: true, caddy: caddy}
+	}
+	return jsonDoc{v: v}
+}
+
+// looksJSON: t (trimmed) starts like a JSON object with a key ({"…) or a
+// list of objects ([{…). A Caddyfile's global block ({ then a word) and a
+// TOML table ([[…) don't.
+func looksJSON(t string) bool {
+	if len(t) < 2 || (t[0] != '{' && t[0] != '[') {
+		return false
+	}
+	rest := strings.TrimLeft(t[1:], " \t\r\n")
+	if rest == "" {
+		return false
+	}
+	if t[0] == '{' {
+		return rest[0] == '"'
+	}
+	return rest[0] == '{'
+}
+
+// jsonTooBig says why valid JSON b is refused ("" when it isn't): one pass,
+// counting pieces and depth outside strings, building nothing.
+func jsonTooBig(b []byte) string {
+	depth, pieces := 0, 0
+	inStr, esc := false, false
+	for _, c := range b {
+		if inStr {
+			switch {
+			case esc:
+				esc = false
+			case c == '\\':
+				esc = true
+			case c == '"':
+				inStr = false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inStr = true
+		case '{', '[':
+			pieces++
+			if depth++; depth > maxJSONDepth {
+				return jsonTooDeepText
+			}
+		case '}', ']':
+			depth--
+		case ',':
+			pieces++
+		}
+		if pieces > maxJSONPieces {
+			return jsonTooManyText
+		}
+	}
+	return ""
+}
+
+// caddyServers is doc's apps.http.servers: Caddy's JSON config's servers
+// (nil when doc isn't Caddy's JSON config).
+func caddyServers(doc any) map[string]any {
+	root, _ := doc.(map[string]any)
 	apps, _ := root["apps"].(map[string]any)
 	httpApp, _ := apps["http"].(map[string]any)
-	servers, _ = httpApp["servers"].(map[string]any)
-	return servers, false
+	servers, _ := httpApp["servers"].(map[string]any)
+	return servers
 }
 
 // caddyVisitor is told what a Caddy JSON config holds, route by route: each
@@ -515,14 +799,16 @@ type caddyVisitor struct {
 	host  func(name string)
 	proxy func(names []string, ups []FileAddress)
 	path  func(p string)
+	local func(dial string) // a dial parseUpstream didn't take (counted when it is a container name or localhost)
+	deep  func(n int)       // n routes nested past maxCaddyJSONDepth, not read
 }
 
 // walkCaddyJSON goes through every server's routes (and its error routes),
 // in server-name order. A nested route with no host of its own uses its
 // enclosing route's. Bounded: routes nested deeper than maxCaddyJSONDepth are
-// not followed, at most maxProxyPerBlock names of one route are paired
-// (pairCollector caps the rest of the pairing work), and every other step is
-// one step per part of the parsed file (at most fileSitesMaxBytes).
+// not followed (counted, through v.deep), pairCollector caps the pairing
+// work (and counts what it leaves), and every other step is one step per
+// part of the decoded file (at most maxJSONPieces).
 func walkCaddyJSON(servers map[string]any, v caddyVisitor) {
 	names := make([]string, 0, len(servers))
 	for n := range servers {
@@ -541,6 +827,9 @@ func walkCaddyJSON(servers map[string]any, v caddyVisitor) {
 func walkCaddyRoutes(routes any, hosts []string, depth int, v caddyVisitor) {
 	list, _ := routes.([]any)
 	if depth >= maxCaddyJSONDepth {
+		if v.deep != nil && len(list) > 0 {
+			v.deep(len(list))
+		}
 		return
 	}
 	for _, r := range list {
@@ -559,13 +848,12 @@ func walkCaddyRoutes(routes any, hosts []string, depth int, v caddyVisitor) {
 					continue
 				}
 				// Every name is an address (the caller counts any past its
-				// limit); at most maxProxyPerBlock are paired.
+				// limit); pairCollector drops the ones that aren't names and
+				// counts any past what it pairs.
 				if v.host != nil {
 					v.host(s)
 				}
-				if len(own) < maxProxyPerBlock {
-					own = append(own, s)
-				}
+				own = append(own, s)
 			}
 			ps, _ := mm["path"].([]any)
 			for _, p := range ps {
@@ -590,7 +878,7 @@ func walkCaddyHandlers(handle any, hosts []string, depth int, v caddyVisitor) {
 			continue
 		}
 		if hm["handler"] == "reverse_proxy" && v.proxy != nil {
-			if ups := caddyUpstreams(hm); len(ups) > 0 {
+			if ups := caddyUpstreams(hm, v.local); len(ups) > 0 {
 				v.proxy(hosts, ups)
 			}
 		}
@@ -604,7 +892,7 @@ func walkCaddyHandlers(handle any, hosts []string, depth int, v caddyVisitor) {
 // caddyUpstreams reads a reverse_proxy handler's upstreams[].dial: https when
 // its transport speaks TLS ({"protocol":"http","tls":{…}}), else http. A dial
 // holding a placeholder ({http.request.host}) or a unix socket is skipped.
-func caddyUpstreams(h map[string]any) []FileAddress {
+func caddyUpstreams(h map[string]any, local func(string)) []FileAddress {
 	scheme := "http"
 	if tr, ok := h["transport"].(map[string]any); ok && tr["tls"] != nil {
 		scheme = "https"
@@ -616,6 +904,8 @@ func caddyUpstreams(h map[string]any) []FileAddress {
 		dial, _ := um["dial"].(string)
 		if a, ok := caddyDial(dial, scheme); ok {
 			out = append(out, a)
+		} else if local != nil {
+			local(dial)
 		}
 	}
 	return out
@@ -647,16 +937,6 @@ func caddyDial(dial, scheme string) (FileAddress, bool) {
 	}
 	a.Scheme = scheme
 	return a, true
-}
-
-// caddyJSONPairs reads Caddy's JSON config: each route's host names and the
-// reverse_proxy upstreams under it.
-func caddyJSONPairs(text string, add func([]string, []FileAddress)) {
-	servers, _ := parseCaddyJSON(text)
-	if servers == nil {
-		return
-	}
-	walkCaddyJSON(servers, caddyVisitor{proxy: add})
 }
 
 // upstreamPort is a's port, or its scheme's usual one (http when none was written).

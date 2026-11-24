@@ -2108,8 +2108,16 @@ export interface FileCheckNotes {
     nmapOther: number;
     nmapSkipped: number;
     nmapUnreadable: boolean;
-    /** The file looked like Caddy's JSON config but couldn't be read as it (absent on older checks). */
+    /** The file is shaped like Caddy's JSON config but isn't valid JSON (absent on older checks). */
     caddyUnreadable?: boolean;
+    /** The file is shaped like JSON (not Caddy's) but isn't valid JSON (absent on older checks). */
+    jsonUnreadable?: boolean;
+    /** Addresses a proxy forwards to that are container names or localhost: HOPS can't check them from here. */
+    proxyLocal?: number;
+    /** Names and forwarded-to addresses past the most HOPS matches in one site, so not matched. */
+    proxyNotPaired?: number;
+    /** Caddy JSON routes nested deeper than HOPS reads. */
+    caddyTooDeep?: number;
   };
   summary?: FileCheckSummary;
   groups?: Partial<Record<FileGroup, FileGroupList>>;
@@ -2136,8 +2144,10 @@ export interface FileSitesUpload {
   nmapSkipped: number;
   /** The file looked like nmap results but couldn't be read as them. */
   nmapUnreadable: boolean;
-  /** The file looked like Caddy's JSON config but couldn't be read as it. */
+  /** The file is shaped like Caddy's JSON config but isn't valid JSON. */
   caddyUnreadable?: boolean;
+  /** The file is shaped like JSON (not Caddy's) but isn't valid JSON. */
+  jsonUnreadable?: boolean;
   /** The check started for them, or null (nothing found, or a scan is running: nothing is kept). */
   scanId: string | null;
   scanBusy: boolean;

@@ -3032,7 +3032,10 @@ same app, and says when it isn't sure or couldn't link some of them.
      Caddy, nginx, Traefik or Nginx Proxy Manager file). The name's row
      is used, and says *behind your proxy: 192.0.2.10:8003*. If the name
      gives no site (say it leads outside your home network), HOPS checks the
-     address itself instead, and says so;
+     address itself instead, and says so. An address your proxy forwards to
+     that is a container name (like `sonarr:8989`) or this machine
+     (`localhost`) means something only to the proxy, so HOPS can't check
+     it: the check's warnings say how many there were;
    - **Same site as a name in your file**: an address whose page shows the
      same app, with the same page title (and the same icon), as one name in
      your file, and no other name does (from any file, such as a notes

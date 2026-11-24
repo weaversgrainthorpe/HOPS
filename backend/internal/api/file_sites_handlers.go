@@ -32,12 +32,10 @@ const fileSitesMaxBytes int64 = 5 << 20
 // Words the page shows as they are.
 const (
 	fileSitesNoneFoundText = "No addresses found in this file."
-	// fileSitesCaddyUnreadText: said when no check starts; a started check says it on its results page.
-	fileSitesCaddyUnreadText = "This file looks like Caddy's JSON config, but HOPS couldn't read it as one (it isn't valid JSON), so it only picked addresses out of its text. Check the file is complete, or save it from Caddy again."
-	fileSitesBusyFileCheck   = "HOPS is still checking another file. Give it this file again when that check finishes."
-	fileSitesBusyScan        = "A network scan is running. Give HOPS this file again when the scan finishes."
-	fileSitesBusyUnknown     = "Another scan or check is running. Give HOPS this file again when it finishes."
-	fileSitesUploadBusy      = "HOPS is already reading another file. Try again in a moment."
+	fileSitesBusyFileCheck = "HOPS is still checking another file. Give it this file again when that check finishes."
+	fileSitesBusyScan      = "A network scan is running. Give HOPS this file again when the scan finishes."
+	fileSitesBusyUnknown   = "Another scan or check is running. Give HOPS this file again when it finishes."
+	fileSitesUploadBusy    = "HOPS is already reading another file. Try again in a moment."
 	// fileUploadNotesNotKept: what the upload read couldn't be kept with its check.
 	fileUploadNotesNotKept = "HOPS couldn't save what it read from your file (how many addresses it found), so this page can't say it. Details are in Settings › Logs."
 	// fileSitesGoneText: the remembered list's old routes.
@@ -72,8 +70,10 @@ type fileUploadAnswer struct {
 	NotRead        int  `json:"notRead"`
 	NmapSkipped    int  `json:"nmapSkipped"`
 	NmapUnreadable bool `json:"nmapUnreadable"`
-	// CaddyUnreadable: the file looked like Caddy's JSON config but couldn't be read as it.
+	// CaddyUnreadable / JSONUnreadable: the file is shaped like Caddy's JSON
+	// config / like JSON, but isn't valid JSON.
 	CaddyUnreadable bool    `json:"caddyUnreadable"`
+	JSONUnreadable  bool    `json:"jsonUnreadable"`
 	ScanID          *string `json:"scanId"`
 	ScanBusy        bool    `json:"scanBusy"`
 	// Messages: plain words the page shows as they are ("nothing found",
@@ -105,7 +105,8 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 	}
 	ex := discovery.ExtractAddresses(string(body))
 	if ex.Refused != "" {
-		// A file built to use up memory (nmap XML nested too deep): refused
+		// A file built to use up memory (nmap XML nested too deep, JSON
+		// with far more pieces than a real proxy file): refused
 		// in plain words, and nothing is kept.
 		writeJSONError(w, ex.Refused, http.StatusBadRequest)
 		return
@@ -113,24 +114,28 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 	ans := fileUploadAnswer{
 		Found: len(ex.Addresses) + ex.NotRead, NmapOther: ex.NmapOther, NotRead: ex.NotRead,
 		NmapSkipped: ex.NmapSkipped, NmapUnreadable: ex.NmapUnreadable, CaddyUnreadable: ex.CaddyUnreadable,
-		Messages: []string{},
+		JSONUnreadable: ex.JSONUnreadable, Messages: []string{},
 	}
-	// When no check starts, the page shows only these sentences, so a Caddy
-	// JSON file that couldn't be read is said here (a started check says it
-	// on its results page).
-	caddyUnread := func() {
+	// When no check starts, the page shows only these sentences, so a JSON
+	// file that couldn't be read is said here (a started check says it on its
+	// results page, in the same words).
+	jsonUnread := func() {
 		if ex.CaddyUnreadable {
-			ans.Messages = append(ans.Messages, fileSitesCaddyUnreadText)
+			ans.Messages = append(ans.Messages, discovery.FileCaddyUnreadableText)
+		}
+		if ex.JSONUnreadable {
+			ans.Messages = append(ans.Messages, discovery.FileJSONUnreadableText)
 		}
 	}
 	if len(ex.Addresses) == 0 {
 		ans.Messages = append(ans.Messages, fileSitesNoneFoundText)
-		caddyUnread()
+		jsonUnread()
 		writeJSON(w, ans)
 		return
 	}
 	notes := discovery.FileUploadNotes{Found: ans.Found, NotRead: ans.NotRead, NmapOther: ans.NmapOther,
-		NmapSkipped: ans.NmapSkipped, NmapUnread: ans.NmapUnreadable, CaddyUnread: ans.CaddyUnreadable}
+		NmapSkipped: ans.NmapSkipped, NmapUnread: ans.NmapUnreadable, CaddyUnread: ans.CaddyUnreadable,
+		JSONUnread: ans.JSONUnreadable, ProxyLocal: ex.ProxyLocal, ProxyNotPaired: ex.ProxyNotPaired, CaddyTooDeep: ex.CaddyTooDeep}
 	id, busy, err := r.startFileCheck(req, discovery.PlanFromExtracted(ex), notes)
 	if err != nil {
 		slog.Error("discovery: couldn't start a file check", "component", "discovery", "error", err)
@@ -141,7 +146,7 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 		// Nothing is kept: the file is checked only when given again.
 		ans.ScanBusy = true
 		ans.Messages = append(ans.Messages, r.fileSitesBusyReason())
-		caddyUnread()
+		jsonUnread()
 	} else {
 		ans.ScanID = &id
 	}

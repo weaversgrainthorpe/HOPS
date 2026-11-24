@@ -3,6 +3,9 @@ package discovery
 import (
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -73,7 +76,7 @@ func TestCaddyJSONUnreadableSaid(t *testing.T) {
 	if len(ex.Addresses) == 0 {
 		t.Error("the text of an unreadable Caddy JSON file wasn't read")
 	}
-	if ex := ExtractAddresses(`{"apps": {"servers": []}, "url": "http://nas.lan:5000"}`); ex.CaddyUnreadable || len(ex.Addresses) != 1 {
+	if ex := ExtractAddresses(`{"apps": {"servers": []}, "url": "http://nas.lan:5000"}`); ex.CaddyUnreadable || ex.JSONUnreadable || len(ex.Addresses) != 1 {
 		t.Errorf("other JSON: %+v", ex)
 	}
 	if ex := ExtractAddresses(readFixture(t, "sources/npm-export.json")); ex.CaddyUnreadable {
@@ -135,8 +138,10 @@ func TestFileCheckCaddyJSONOneRowPerName(t *testing.T) {
 }
 
 // A huge or hostile Caddy JSON file never hangs or grows the work past the
-// limits: routes nested far deeper than real ones, JSON nested deeper than
-// Go reads, and one route with very many names and upstreams.
+// limits: JSON nested deeper or holding more pieces than a real proxy file
+// is refused in plain words (before it is decoded); routes nested deeper
+// than HOPS follows are counted; one route with very many names and
+// upstreams is read within the caps, and what is past them is counted.
 func TestCaddyJSONBounded(t *testing.T) {
 	const size = 5 << 20
 	nested := func(levels int) string {
@@ -149,44 +154,157 @@ func TestCaddyJSONBounded(t *testing.T) {
 	wide := func() string {
 		var b strings.Builder
 		b.WriteString(`{"apps":{"http":{"servers":{"s":{"routes":[{"match":[{"host":[`)
-		for i := 0; b.Len() < size/2; i++ {
+		for i := 0; i < 100_000; i++ {
 			fmt.Fprintf(&b, `"n%d.example.com",`, i)
 		}
 		b.WriteString(`"last.example.com"]}],"handle":[{"handler":"reverse_proxy","upstreams":[`)
-		for i := 0; b.Len() < size; i++ {
+		for i := 0; i < 1500; i++ {
 			fmt.Fprintf(&b, `{"dial":"192.0.%d.%d:80"},`, i/250%250, i%250)
 		}
 		b.WriteString(`{"dial":"192.0.2.1:80"}]}]}]}}}}}`)
 		return b.String()
 	}
+	manyPieces := `{"apps":{"http":{"servers":{"s":{"routes":[` + strings.Repeat(`{},`, size/3) + `{}]}}}}}`
 	cases := map[string]string{
-		"routes nested 2,000 deep":       nested(2000),
+		"routes nested 40 deep":          nested(40),
+		"JSON nested 70 routes deep":     nested(70),
+		"5 MB of empty routes":           manyPieces,
 		"JSON nested 5 MB deep, cut off": strings.Repeat(`{"apps":{"servers":`, size/19+1)[:size],
 		"one route, very many names":     wide(),
 	}
 	for name, text := range cases {
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
 		start := time.Now()
 		ex := ExtractAddresses(text)
-		if d := time.Since(start); d > 30*time.Second {
+		d := time.Since(start)
+		runtime.ReadMemStats(&after)
+		if d > 30*time.Second {
 			t.Errorf("%s: took %v", name, d)
 		}
 		if len(ex.Proxies) > maxProxyPairs || len(ex.Addresses) > maxFileAddresses {
 			t.Errorf("%s: %d pairs, %d addresses: over the limits", name, len(ex.Proxies), len(ex.Addresses))
 		}
 		switch name {
-		case "routes nested 2,000 deep":
-			// Past maxCaddyJSONDepth the upstream isn't reached; the name still is.
-			if len(ex.Proxies) != 0 || !slices.Contains(hostPorts(ex), "|deep.example.com|0|") {
-				t.Errorf("%s: %q %q", name, hostPorts(ex), pairTexts(ex.Proxies))
+		case "routes nested 40 deep":
+			// Past maxCaddyJSONDepth the upstream isn't reached (counted); the name still is.
+			if len(ex.Proxies) != 0 || ex.CaddyTooDeep != 1 || !slices.Contains(hostPorts(ex), "|deep.example.com|0|") {
+				t.Errorf("%s: %q %q, too deep %d", name, hostPorts(ex), pairTexts(ex.Proxies), ex.CaddyTooDeep)
+			}
+		case "JSON nested 70 routes deep":
+			if ex.Refused != jsonTooDeepText {
+				t.Errorf("%s: refused = %q", name, ex.Refused)
+			}
+		case "5 MB of empty routes":
+			// Refused before it is decoded: far less memory than decoding it would take.
+			if ex.Refused != jsonTooManyText {
+				t.Errorf("%s: refused = %q", name, ex.Refused)
+			}
+			if got := after.TotalAlloc - before.TotalAlloc; got > 3*size {
+				t.Errorf("%s: %d bytes allocated, more than reading it once", name, got)
 			}
 		case "JSON nested 5 MB deep, cut off":
-			if !ex.CaddyUnreadable {
-				t.Errorf("%s: not said", name)
+			if !ex.JSONUnreadable || ex.CaddyUnreadable {
+				t.Errorf("%s: json %v caddy %v", name, ex.JSONUnreadable, ex.CaddyUnreadable)
 			}
 		case "one route, very many names":
-			if len(ex.Proxies) == 0 || ex.NotRead == 0 {
-				t.Errorf("%s: %d pairs, %d not read", name, len(ex.Proxies), ex.NotRead)
+			// The 10,000 pairs are 10 names × the first 1,000 upstreams: the
+			// other 99,991 names and 500 distinct upstreams (the last dial
+			// repeats one) are counted, each once.
+			if len(ex.Proxies) != maxProxyPairs || ex.NotRead == 0 || ex.ProxyNotPaired != (100_001-10)+(1500-1000) {
+				t.Errorf("%s: %d pairs, %d not read, %d not paired", name, len(ex.Proxies), ex.NotRead, ex.ProxyNotPaired)
 			}
+		}
+	}
+}
+
+// Fix round (review 1): only a file with Caddy's markers in their places is
+// said to be Caddy's; other broken JSON is said as JSON; a Caddyfile's global
+// block and a TOML table are not JSON at all.
+func TestJSONUnreadableWords(t *testing.T) {
+	for _, tc := range []struct {
+		name, text  string
+		caddy, json bool
+	}{
+		{"broken Caddy JSON", `{"apps": {"http": {"servers": {"srv0": {"routes": [`, true, false},
+		{"broken other JSON naming apps and servers", `{"apps": ["a"], "servers": [{"url": "http://nas.lan:5000"}`, false, true},
+		{"broken NPM export", `[{"domain_names":["nas.example.com"],"forward_host":"192.0.2.40"`, false, true},
+		{"JSON lines", "{\"url\": \"http://nas.lan:5000\"}\n{\"url\": \"http://pi.lan\"}\n", false, true},
+		{"Caddyfile", "{\n\temail admin@example.com\n}\nnas.example.com {\n\treverse_proxy 192.0.2.4:5000\n}\n", false, false},
+		{"TOML", "[[http.services.wiki.loadBalancer.servers]]\n  url = \"http://192.0.2.31:8080\"\n", false, false},
+		{"valid other JSON", `{"apps": {"http": {}}, "url": "http://nas.lan:5000"}`, false, false},
+	} {
+		ex := ExtractAddresses(tc.text)
+		if ex.CaddyUnreadable != tc.caddy || ex.JSONUnreadable != tc.json {
+			t.Errorf("%s: caddy %v json %v, want %v %v", tc.name, ex.CaddyUnreadable, ex.JSONUnreadable, tc.caddy, tc.json)
+		}
+	}
+}
+
+// Fix round (review 3): a route's names are capped after the ones that
+// aren't names (wildcards) are dropped, and names past the cap are counted.
+func TestProxyNamesCappedAfterDroppingNonNames(t *testing.T) {
+	hosts := func(n int, f string) string {
+		var b strings.Builder
+		for i := 0; i < n; i++ {
+			fmt.Fprintf(&b, `"`+f+`",`, i)
+		}
+		return b.String()
+	}
+	route := func(h string) string {
+		return `{"apps":{"http":{"servers":{"s":{"routes":[{"match":[{"host":[` + h +
+			`"last.example.com"]}],"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"192.0.2.1:80"}]}]}]}}}}}`
+	}
+	ex := ExtractAddresses(route(hosts(maxProxyPerBlock, "*.w%d.example.com")))
+	if !slices.Contains(pairTexts(ex.Proxies), "last.example.com -> http://192.0.2.1:80") || ex.ProxyNotPaired != 0 {
+		t.Errorf("after %d wildcards: %q, not paired %d", maxProxyPerBlock, pairTexts(ex.Proxies), ex.ProxyNotPaired)
+	}
+	ex = ExtractAddresses(route(hosts(maxProxyPerBlock+4, "n%d.example.com")))
+	if len(ex.Proxies) != maxProxyPerBlock || ex.ProxyNotPaired != 5 {
+		t.Errorf("%d pairs, not paired %d; want %d and 5", len(ex.Proxies), ex.ProxyNotPaired, maxProxyPerBlock)
+	}
+}
+
+// Fix round (review 4): forwarded-to container names and localhost are
+// counted (each once), in a Caddyfile and in Caddy JSON alike; placeholders,
+// unix sockets and matchers are not.
+func TestProxyLocalUpstreamsCounted(t *testing.T) {
+	caddyfile := `sonarr.example.com {
+	reverse_proxy sonarr:8989
+}
+films.example.com {
+	reverse_proxy /api/* @local {
+		to http://radarr:7878 localhost:7879 unix//run/radarr.sock {http.request.host}:80
+	}
+}
+again.example.com {
+	reverse_proxy sonarr:8989 192.0.2.5:80
+}
+`
+	if ex := ExtractAddresses(caddyfile); ex.ProxyLocal != 3 || len(ex.Proxies) != 1 {
+		t.Errorf("Caddyfile: local %d, pairs %q", ex.ProxyLocal, pairTexts(ex.Proxies))
+	}
+	caddyJSON := `{"apps":{"http":{"servers":{"s":{"routes":[{"match":[{"host":["a.example.com"]}],"handle":[{"handler":"reverse_proxy","upstreams":[
+		{"dial":"sonarr:8989"},{"dial":"localhost:9000"},{"dial":"{http.request.host}:80"},{"dial":"unix//run/x.sock"},{"dial":"192.0.2.6:80"}]}]}]}}}}}`
+	if ex := ExtractAddresses(caddyJSON); ex.ProxyLocal != 2 || len(ex.Proxies) != 1 {
+		t.Errorf("Caddy JSON: local %d, pairs %q", ex.ProxyLocal, pairTexts(ex.Proxies))
+	}
+	if ex := ExtractAddresses(readFixture(t, "sources/caddy.json")); ex.ProxyLocal != 0 {
+		t.Errorf("fixture: local %d", ex.ProxyLocal)
+	}
+}
+
+// Fix round (review 6): the results page says a JSON file couldn't be read
+// in the same words as the upload's answer (tenet 12).
+func TestJSONUnreadableWordsMatchThePage(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "frontend", "src", "lib", "settings", "fileSites.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{FileCaddyUnreadableText, FileJSONUnreadableText} {
+		if !strings.Contains(string(b), w) {
+			t.Errorf("fileSites.ts doesn't say, word for word: %q", w)
 		}
 	}
 }
