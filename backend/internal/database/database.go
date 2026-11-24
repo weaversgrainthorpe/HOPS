@@ -464,6 +464,17 @@ func runMigrations(db *sql.DB) error {
 			PRIMARY KEY (scan_id, seq),
 			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
 		)`,
+		// 3.2 (Task 161): every warning a scan or a check raised, so its
+		// results page still says them after HOPS restarts (never a clean
+		// page standing in for one that had problems). Deleted with the scan.
+		`CREATE TABLE IF NOT EXISTS scan_warnings (
+			scan_id TEXT NOT NULL,
+			seq     INTEGER NOT NULL,
+			message TEXT NOT NULL,
+			PRIMARY KEY (scan_id, seq),
+			UNIQUE (scan_id, message),
+			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
+		)`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
 			return fmt.Errorf("failed to create discovery tables: %w", err)
@@ -502,6 +513,12 @@ func runMigrations(db *sql.DB) error {
 	// on ('' when Your domain was off), so its page can say "nothing to try".
 	if err := addColumnIfMissing(db, "scans", "domain_links", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return fmt.Errorf("failed to add scans.domain_links column: %w", err)
+	}
+	// scans.keeps_warnings (Task 161): 1 for a scan whose warnings are saved
+	// with it (scan_warnings); 0 for one made before, whose warnings were
+	// held only until HOPS restarted, so its page says they may be missing.
+	if err := addColumnIfMissing(db, "scans", "keeps_warnings", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return fmt.Errorf("failed to add scans.keeps_warnings column: %w", err)
 	}
 	// scan_results.domain_check (Task 138): what a scan's check of the row's
 	// link on Your domain found (JSON), '' when there was none.

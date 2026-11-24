@@ -265,6 +265,21 @@ func (r *Router) handleDiscoveryDiagnostics(w http.ResponseWriter, req *http.Req
 	writeJSON(w, out)
 }
 
+// gatewayMissingText says why a network scan has no gateway record (Task
+// 161, M4): every scan since 3.2 saves one as it starts, so on a newer scan a
+// missing one is a save that failed, never blamed on an older version.
+func gatewayMissingText(scan *discovery.Scan) string {
+	switch {
+	case !scan.KeepsWarnings:
+		return "This scan didn't check this computer's gateway: scans made with older versions of HOPS didn't."
+	case scan.State == discovery.StatePending || scan.State == discovery.StateRunning:
+		return "This scan hasn't checked this computer's gateway yet. Reload the page in a moment."
+	case scan.State == discovery.StateFailed || scan.State == discovery.StateCancelled:
+		return "This scan stopped before HOPS saved what it found on this computer's gateway."
+	}
+	return "HOPS couldn't save what it found on this computer's gateway for this scan. Run the scan again; if it keeps happening, see Settings › Logs."
+}
+
 // diagnosticsLeftOut adds leftOutScan and leftOut (or leftOutError, never an
 // empty list in its place) for scanID, or for the newest scan when it is "".
 // No scan at all gives neither: the page says there is none yet.
@@ -303,6 +318,9 @@ func (r *Router) diagnosticsLeftOut(scanID string, out map[string]interface{}) {
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		gw = nil
+		if scan.Intensity != discovery.IntensityFile {
+			out["gatewayMissing"] = gatewayMissingText(scan)
+		}
 	case err != nil:
 		slog.Error("discovery: failed to read the scan's gateway", "component", "discovery", "scan_id", scan.ID, "error", err)
 		out["gatewayError"] = plainFailureNext("Couldn't load what HOPS found on this computer's gateway", err, next)
@@ -469,7 +487,7 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 	}
 	// Task 116: rows from this computer's gateway say so. If that can't be
 	// read, the scan's warnings say why the rows don't.
-	warnings := r.discoveryOrch.Warnings(scanID)
+	warnings := r.discoveryOrch.SavedWarnings(scan) // Task 161: saved with the scan, so said after a restart too
 	if stuckWarning != "" {
 		warnings = append(warnings, stuckWarning)
 	}

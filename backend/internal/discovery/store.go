@@ -46,13 +46,38 @@ func (s *Store) CreateScan(id, cidr, intensity, label string, createdBy int) (*S
 func (s *Store) CreateScanWithDomain(id, cidr, intensity, label, domain string, createdBy int) (*Scan, error) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err := s.db.Exec(`
-		INSERT INTO scans (id, created_at, created_by, cidr, intensity, state, label, domain_links)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO scans (id, created_at, created_by, cidr, intensity, state, label, domain_links, keeps_warnings)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
 	`, id, now, nullableInt(createdBy), cidr, intensity, StatePending, label, domain)
 	if err != nil {
 		return nil, fmt.Errorf("create scan: %w", err)
 	}
 	return s.GetScan(id)
+}
+
+// AddScanWarning saves one of a scan's warnings with it (Task 161), once.
+func (s *Store) AddScanWarning(scanID, msg string) error {
+	_, err := s.db.Exec(`INSERT OR IGNORE INTO scan_warnings (scan_id, seq, message)
+		VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM scan_warnings WHERE scan_id = ?), ?)`, scanID, scanID, msg)
+	return err
+}
+
+// ScanWarnings is a scan's saved warnings, in the order they were raised.
+func (s *Store) ScanWarnings(scanID string) ([]string, error) {
+	rows, err := s.db.Query(`SELECT message FROM scan_warnings WHERE scan_id = ? ORDER BY seq`, scanID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var m string
+		if err := rows.Scan(&m); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
 }
 
 // nullableInt returns nil if v == 0 so the created_by foreign key stores
@@ -72,12 +97,12 @@ func (s *Store) GetScan(id string) (*Scan, error) {
 	err := s.db.QueryRow(`
 		SELECT id, created_at, created_by, cidr, intensity, state,
 		       progress_total, progress_done, started_at, finished_at,
-		       error_message, label, internal_domain, domain_links
+		       error_message, label, internal_domain, domain_links, keeps_warnings
 		FROM scans WHERE id = ?
 	`, id).Scan(
 		&sc.ID, &sc.CreatedAt, &createdBy, &sc.CIDR, &sc.Intensity, &sc.State,
 		&sc.ProgressTotal, &sc.ProgressDone, &startedAt, &finishedAt,
-		&sc.ErrorMessage, &sc.Label, &sc.InternalDomain, &sc.DomainLinks,
+		&sc.ErrorMessage, &sc.Label, &sc.InternalDomain, &sc.DomainLinks, &sc.KeepsWarnings,
 	)
 	if err != nil {
 		return nil, err
@@ -100,7 +125,7 @@ func (s *Store) ListScans() ([]*Scan, error) {
 	rows, err := s.db.Query(`
 		SELECT id, created_at, created_by, cidr, intensity, state,
 		       progress_total, progress_done, started_at, finished_at,
-		       error_message, label, internal_domain, domain_links
+		       error_message, label, internal_domain, domain_links, keeps_warnings
 		FROM scans ORDER BY created_at DESC
 	`)
 	if err != nil {
@@ -116,7 +141,7 @@ func (s *Store) ListScans() ([]*Scan, error) {
 		if err := rows.Scan(
 			&sc.ID, &sc.CreatedAt, &createdBy, &sc.CIDR, &sc.Intensity, &sc.State,
 			&sc.ProgressTotal, &sc.ProgressDone, &startedAt, &finishedAt,
-			&sc.ErrorMessage, &sc.Label, &sc.InternalDomain, &sc.DomainLinks,
+			&sc.ErrorMessage, &sc.Label, &sc.InternalDomain, &sc.DomainLinks, &sc.KeepsWarnings,
 		); err != nil {
 			return nil, err
 		}
@@ -151,6 +176,9 @@ func (s *Store) DeleteScan(id string) error {
 		return err
 	}
 	if _, err := s.db.Exec("DELETE FROM scan_file_check WHERE scan_id = ?", id); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec("DELETE FROM scan_warnings WHERE scan_id = ?", id); err != nil {
 		return err
 	}
 	if err := s.deleteFileEntries(id); err != nil {

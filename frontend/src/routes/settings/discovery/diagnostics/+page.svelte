@@ -36,6 +36,7 @@
   // What that scan did with this computer's gateway, usually the router (Task 116).
   let gateway = $state<DiscoveryGateway | null>(null);
   let gatewayError = $state('');
+  let gatewayMissing = $state('');
   // That scan's machines it ran out of time on, or whose ports stopped answering (Task 119).
   let slowHosts = $state<DiscoverySlowHost[]>([]);
   let slowHostsError = $state('');
@@ -98,6 +99,7 @@
       leftOutError = resp?.leftOutError ?? '';
       gateway = resp?.gateway ?? null;
       gatewayError = resp?.gatewayError ?? '';
+      gatewayMissing = resp?.gatewayMissing ?? '';
       slowHosts = resp?.slowHosts ?? [];
       slowHostsError = resp?.slowHostsError ?? '';
       if (names.ok) {
@@ -310,9 +312,11 @@
         {#if gatewayError}
           <LoadError what="what HOPS found on this computer's gateway" error={gatewayError} whole onretry={refresh} />
         {:else if !gateway}
-          <EmptyState icon="mdi:radar">
-            This scan didn't check this computer's gateway: scans made with older versions of HOPS didn't.
-            Start a <b>New scan</b> (<a href="/settings/discovery">Settings › Discovery</a>) to check it.
+          <EmptyState icon="mdi:radar" data-testid="gateway-missing">
+            {gatewayMissing || "This scan didn't check this computer's gateway: scans made with older versions of HOPS didn't."}
+            {#if leftOutScan.state !== 'pending' && leftOutScan.state !== 'running'}
+              Start a <b>New scan</b> (<a href="/settings/discovery">Settings › Discovery</a>) to check it.
+            {/if}
           </EmptyState>
         {:else}
           <p class="count">From the scan of {fmtTime(leftOutScan.createdAt)} ({leftOutScan.label || leftOutScan.cidr}).</p>

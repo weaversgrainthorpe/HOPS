@@ -1374,6 +1374,9 @@
             The scan finished and found nothing at {scan.cidr}. Check the addresses, or scan again with Light or Thorough (Edit &amp; re-scan).
           {/if}
         </EmptyState>
+      {:else if scan.state === 'failed'}
+        <!-- Task 161 (L3): a failed job with no rows says it stopped, under the red banner above. -->
+        <EmptyState icon="mdi:alert-circle-outline" data-testid="failed-empty" text={`The ${fromFile ? 'check' : 'scan'} stopped before it found anything.`} />
       {:else}
         <EmptyState text="No results yet." />
       {/if}

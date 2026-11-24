@@ -2544,6 +2544,9 @@ export async function getDiagnostics(scanId?: string): Promise<{
   gateway?: DiscoveryGateway;
   /** Why the gateway's record couldn't be read. */
   gatewayError?: string;
+  /** Why a network scan has no gateway record, in plain words (Task 161): an older scan, not yet, stopped
+   *  first, or a save that failed. */
+  gatewayMissing?: string;
   /** That scan's machines it ran out of time on, or whose ports stopped answering; absent when unreadable. */
   slowHosts?: DiscoverySlowHost[];
   /** Why they couldn't be read (never shown as "none"). */

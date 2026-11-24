@@ -218,6 +218,29 @@ describe("Diagnostics › This computer's gateway (Task 116)", () => {
   });
 });
 
+describe("Diagnostics › This computer's gateway: why a newer scan has none (Task 161, M4)", () => {
+  const scan = { id: 's5', createdAt: '2026-11-24T09:00:00Z', cidr: '192.0.2.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 };
+  beforeEach(() => {
+    statePage.url = new URL('http://localhost/settings/discovery/diagnostics');
+  });
+  it("says the server's reason (a save that failed), never \"older versions\"", async () => {
+    const why = "HOPS couldn't save what it found on this computer's gateway for this scan. Run the scan again; if it keeps happening, see Settings › Logs.";
+    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: scan, leftOut: [], gatewayMissing: why });
+    render(Page);
+    const box = await screen.findByTestId('gateway-missing');
+    expect(box.textContent).toContain(why);
+    expect(box.textContent).not.toContain('older versions');
+  });
+  it('a running scan says not yet, with no "Start a New scan"', async () => {
+    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: { ...scan, state: 'running' }, leftOut: [],
+      gatewayMissing: "This scan hasn't checked this computer's gateway yet. Reload the page in a moment." });
+    render(Page);
+    const box = await screen.findByTestId('gateway-missing');
+    expect(box.textContent).toContain("hasn't checked this computer's gateway yet");
+    expect(box.textContent).not.toContain('New scan');
+  });
+});
+
 describe('Diagnostics › Ran out of time (Task 119)', () => {
   const scan = { id: 's4', createdAt: '2026-11-22T09:00:00Z', cidr: '192.168.1.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 };
   const qnap = [

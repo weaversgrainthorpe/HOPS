@@ -87,6 +87,9 @@ type Scan struct {
 	// DomainLinks is the domain this network scan tried each named machine's
 	// link on (Your domain, Task 138); "" when it was off.
 	DomainLinks string `json:"domainLinks,omitempty"`
+	// KeepsWarnings (Task 161): its warnings are saved with it. False for a
+	// scan made before, whose warnings were gone once HOPS restarted.
+	KeepsWarnings bool `json:"-"`
 }
 
 // Result is one detector match against one host:port. Multiple detectors

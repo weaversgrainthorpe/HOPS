@@ -162,13 +162,58 @@ func (o *Orchestrator) addWarning(scanID, msg string) {
 		return
 	}
 	o.warningsMu.Lock()
-	defer o.warningsMu.Unlock()
 	for _, existing := range o.warnings[scanID] {
 		if existing == msg {
+			o.warningsMu.Unlock()
 			return
 		}
 	}
 	o.warnings[scanID] = append(o.warnings[scanID], msg)
+	o.warningsMu.Unlock()
+	if o.store == nil {
+		return // a test's orchestrator with no store
+	}
+	// Task 161: saved with the scan, so its page still says it after a
+	// restart. If it can't be, that is said too (until a restart, here).
+	if err := o.store.AddScanWarning(scanID, msg); err != nil {
+		slog.Error("discovery: couldn't save a scan's warning", "component", "discovery", "scan_id", scanID, "error", err)
+		o.warningsMu.Lock()
+		if !slices.Contains(o.warnings[scanID], WarningsNotSaved) {
+			o.warnings[scanID] = append(o.warnings[scanID], WarningsNotSaved)
+		}
+		o.warningsMu.Unlock()
+	}
+}
+
+// WarningsNotSaved: a scan's warning couldn't be saved with it, so it lasts
+// only until HOPS restarts.
+const WarningsNotSaved = "HOPS couldn't save this scan's warnings with it, so they will be gone if HOPS restarts. Details are in Settings › Logs."
+
+// WarningsOlderScan: a finished scan made before HOPS saved warnings (Task
+// 161); any it had were gone once HOPS restarted.
+const WarningsOlderScan = "This scan was made by an older version of HOPS, which didn't keep the problems a scan had once HOPS restarted, so any it had aren't shown here. If something looks missing, run the scan again."
+
+// SavedWarnings is a scan's warnings for its results page: those saved with
+// it, then any held only here (one that couldn't be saved). An older scan,
+// finished, says its warnings may be missing. A failed read is said, never
+// read as "no warnings".
+func (o *Orchestrator) SavedWarnings(sc *Scan) []string {
+	saved, err := o.store.ScanWarnings(sc.ID)
+	out := []string{}
+	if err != nil {
+		slog.Error("discovery: couldn't read a scan's warnings", "component", "discovery", "scan_id", sc.ID, "error", err)
+		out = append(out, "HOPS couldn't read the warnings saved with this scan, so some may be missing here. Reload the page; if it keeps happening, see Settings › Logs.")
+	}
+	out = append(out, saved...)
+	for _, w := range o.Warnings(sc.ID) {
+		if !slices.Contains(out, w) {
+			out = append(out, w)
+		}
+	}
+	if !sc.KeepsWarnings && sc.State != StatePending && sc.State != StateRunning {
+		out = append(out, WarningsOlderScan)
+	}
+	return out
 }
 
 // leaveOut records an address the scan found answering but didn't list

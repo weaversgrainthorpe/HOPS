@@ -958,6 +958,13 @@ describe('a file check: where every address went (Task 142)', () => {
     expect(screen.getByTestId('file-line-behind').textContent?.replace(/\s+/g, ' ').trim()).toBe('Behind your proxy (0)');
   });
 
+  it('Task 161 (L3): a failed check with no rows says it stopped, never "No results yet"', async () => {
+    m.getScan.mockResolvedValue({ scan: { ...fileScan('failed'), errorMessage: 'HOPS stopped' }, results: [], recentHosts: [], phase: '', warnings: [] });
+    render(Page);
+    expect((await screen.findByTestId('failed-empty')).textContent).toContain('The check stopped before it found anything.');
+    expect(screen.queryByText('No results yet.')).toBeNull();
+  });
+
   it("counts that don't add up are said", async () => {
     m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [],
       fileNotes: { summary: summary({ found: 3, noAnswer: 1 }), groups: {} } });

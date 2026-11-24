@@ -164,6 +164,36 @@ func TestDiagnosticsAndResultsShowGateway(t *testing.T) {
 	if _, ok := raw["gatewayError"]; ok {
 		t.Fatalf("g0 = %s", w.Body.String())
 	}
+	// Task 161 (M4): why it has none, never blamed on an older version for a newer scan.
+	gatewayMissing := func(id string) string {
+		t.Helper()
+		w := c.do(http.MethodGet, "/api/discovery/diagnostics?scan="+id, nil)
+		var m map[string]interface{}
+		_ = json.Unmarshal(w.Body.Bytes(), &m)
+		s, _ := m["gatewayMissing"].(string)
+		return s
+	}
+	if got := gatewayMissing("g0"); !strings.HasPrefix(got, "This scan hasn't checked this computer's gateway yet") {
+		t.Errorf("pending: %q", got)
+	}
+	if err := st.SetScanState("g0", discovery.StateComplete, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := gatewayMissing("g0"); !strings.HasPrefix(got, "HOPS couldn't save what it found on this computer's gateway") {
+		t.Errorf("complete, newer scan: %q", got)
+	}
+	if err := st.SetScanState("g0", discovery.StateFailed, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if got := gatewayMissing("g0"); !strings.HasPrefix(got, "This scan stopped before HOPS saved") {
+		t.Errorf("failed: %q", got)
+	}
+	if _, err := db.Exec(`UPDATE scans SET keeps_warnings = 0 WHERE id = 'g0'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := gatewayMissing("g0"); !strings.Contains(got, "older versions of HOPS") {
+		t.Errorf("older scan: %q", got)
+	}
 
 	// The record can't be read: said on both pages.
 	if _, err := db.Exec(`DROP TABLE scan_gateway`); err != nil {
