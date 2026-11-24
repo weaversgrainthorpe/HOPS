@@ -346,11 +346,14 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		// The real Dashboard Icons collection: over two thousand SVGs, not the library's subset.
 		expect(info.dashboardIcons.count).toBeGreaterThan(2000);
 		expect(info.presetRows).toBeGreaterThan(100);
+		// Font Awesome Free ships in HOPS too (Task 144): its count is the server's, every style added up.
+		const fa = Object.values(info.fontAwesome as Record<string, number>).reduce((a, c) => a + c, 0);
+		expect(fa).toBeGreaterThan(1000);
 		const b = bundleCounts();
 		await openIcons(page);
 		const note = page.getByTestId('shipped-counts');
 		await expect(note).toHaveText(
-			`The built-in icons (${fmt(info.dashboardIcons.count)} app icons and ${fmt(b.mdi + b.si)} symbols) show with no internet. ` +
+			`The built-in icons (${fmt(info.dashboardIcons.count)} app icons, ${fmt(fa)} Font Awesome icons and ${fmt(b.mdi + b.si)} symbols) show with no internet. ` +
 				'Your own icons are kept in HOPS. Any other icon name you type needs the internet the first time it shows.',
 			{ useInnerText: true }
 		);
