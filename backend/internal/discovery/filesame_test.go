@@ -255,3 +255,69 @@ func TestFilePageMatchAllLinkedNoNote(t *testing.T) {
 		t.Errorf("summary = %+v", s)
 	}
 }
+
+// pvePage is a Proxmox node's page with its title and declared icon.
+func pvePage(title, icon string) string {
+	return `<html><head><title>` + title + `</title><link rel="icon" href="` + icon + `"></head><body>Proxmox Virtual Environment</body></html>`
+}
+
+// Task 160 ruling: two Proxmox nodes (the same app, different titles) and
+// one name: never folded, the address says it may be the same site.
+func TestFilePageMatchSameAppOtherTitleNotFolded(t *testing.T) {
+	node1 := appSite(t, pvePage("pve1 - Proxmox Virtual Environment", "/pve2/images/logo-128.png"))
+	node2 := appSite(t, pvePage("pve2 - Proxmox Virtual Environment", "/pve2/images/logo-128.png"))
+	withFakeFileDNS(t, map[string][]string{"pve.home.example": {"127.0.0.1"}})
+	_, store, sc, rows := runFileCheckFor(t, []FileAddress{
+		{Scheme: "http", Host: "pve.home.example", Port: node1},
+		{Scheme: "http", Host: "127.0.0.1", Port: node2},
+	}, nil)
+	if len(rows) != 2 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if got := strList(rowOf(rows, "127.0.0.1", node2).RawFingerprint["maybeSame"]); len(got) != 1 || !strings.Contains(got[0], "pve.home.example") {
+		t.Errorf("maybeSame = %v", got)
+	}
+	n := notesOf(t, store, sc.ID)
+	if s := n.Summary; s.SameSite != 0 || s.Rows != 2 || s.NoLink || s.Unlinked != 0 {
+		t.Errorf("summary = %+v", s)
+	}
+	addsUp(t, n.Summary)
+}
+
+// Task 160 ruling: the same title (any case, trimmed) and the same icon,
+// one-to-one: folded. The same title but another icon: not folded.
+func TestFilePageMatchTitleAndIcon(t *testing.T) {
+	page := appSite(t, pvePage("pve1 - Proxmox Virtual Environment", "/pve2/images/logo-128.png"))
+	same := appSite(t, pvePage("  PVE1 - Proxmox Virtual Environment ", "/pve2/images/logo-128.png"))
+	withFakeFileDNS(t, map[string][]string{"pve.home.example": {"127.0.0.1"}})
+	_, store, sc, rows := runFileCheckFor(t, []FileAddress{
+		{Scheme: "http", Host: "pve.home.example", Port: page},
+		{Scheme: "http", Host: "127.0.0.1", Port: same},
+	}, nil)
+	if len(rows) != 1 || len(strList(rows[0].RawFingerprint["sameSite"])) != 1 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	addsUp(t, notesOf(t, store, sc.ID).Summary)
+
+	other := appSite(t, pvePage("pve1 - Proxmox Virtual Environment", "/other/icon.png"))
+	_, _, _, rows = runFileCheckFor(t, []FileAddress{
+		{Scheme: "http", Host: "pve.home.example", Port: page},
+		{Scheme: "http", Host: "127.0.0.1", Port: other},
+	}, nil)
+	if len(rows) != 2 || rowOf(rows, "127.0.0.1", other).RawFingerprint["maybeSame"] == nil {
+		t.Errorf("another icon folded: %+v", rows)
+	}
+}
+
+// Task 160 ruling: the same app with no title to compare: never folded.
+func TestFilePageMatchNoTitleNotFolded(t *testing.T) {
+	port := appSite(t, "<html><body>jellyfin-web</body></html>")
+	withFakeFileDNS(t, map[string][]string{"media.home.example": {"127.0.0.1"}})
+	_, _, _, rows := runFileCheckFor(t, []FileAddress{
+		{Scheme: "http", Host: "media.home.example", Port: port},
+		{Scheme: "http", Host: "127.0.0.1", Port: port},
+	}, nil)
+	if len(rows) != 2 || rowOf(rows, "127.0.0.1", port).RawFingerprint["maybeSame"] == nil {
+		t.Errorf("rows = %+v", rows)
+	}
+}

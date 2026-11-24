@@ -12,11 +12,12 @@ package discovery
 // already fetched are compared; nothing is fetched again.
 //
 //   - A clear one-to-one match (the address matches only that name, and the
-//     name only that address) folds the address into the name's row, as a
+//     name only that address) that is also the same site by sameSiteRows
+//     (the same title, and the same icon when both declare one) folds the address into the name's row, as a
 //     proxy pair does: the address is in the "same site" group and the
 //     name's row says it.
 //   - Anything less clear (two addresses of one app and one name, one
-//     address and two names) is never folded: the address's row says which
+//     address and two names, the same app with another title) is never folded: the address's row says which
 //     names it may be the same site as.
 //   - Rows by name and rows by address left with no link and nothing said
 //     (neither from the file's layout nor by page) are said in the check's
@@ -58,6 +59,7 @@ type fileRowSeen struct {
 	a                FileAddress
 	det              *httpFingerprintDetector // the app its page showed (nil: none HOPS knows)
 	snap             *HTTPSnapshot
+	final            *url.URL // where the page answered (for its declared icon)
 	alts             []string // its other paths, offered in its address box
 	checkedAlts      []string
 	byName, pathWord bool
@@ -75,6 +77,38 @@ func sameSiteText(a FileAddress) string {
 // by sameAppPage (no app named on the address: nothing to compare).
 func sameAppRows(addr, name *fileRowSeen) bool {
 	return addr.det != nil && name.snap != nil && sameAppPage(*addr.det, name.snap)
+}
+
+// sameSiteRows is the stricter test a fold needs (Task 160 ruling): two
+// machines can run the same app (two Proxmox nodes), so the same app alone
+// never makes an address and a name one site. They must show the same app
+// (sameAppRows), the same page title (trimmed, case-insensitive; a page
+// with no title never folds) and, when both pages declare an icon, the same
+// icon (its path, as the hosts differ). Same app but not this: "may be the
+// same site", never folded.
+func sameSiteRows(addr, name *fileRowSeen) bool {
+	if !sameAppRows(addr, name) || addr.snap == nil {
+		return false
+	}
+	at, nt := strings.TrimSpace(extractHTMLTitle(addr.snap.Body)), strings.TrimSpace(extractHTMLTitle(name.snap.Body))
+	if at == "" || !strings.EqualFold(at, nt) {
+		return false
+	}
+	ai, ni := pageIconPath(addr), pageIconPath(name)
+	return ai == "" || ni == "" || ai == ni
+}
+
+// pageIconPath is the path (and query) of the icon a row's page declares, ""
+// when it declares none.
+func pageIconPath(s *fileRowSeen) string {
+	if s.final == nil {
+		return ""
+	}
+	u := DeclaredPageIcon(s.snap, s.final, nil)
+	if u == nil {
+		return ""
+	}
+	return u.EscapedPath() + "?" + u.RawQuery
 }
 
 // pageMatches is, for each address row, the name rows that show the same app,
@@ -125,7 +159,7 @@ func (r *fileCheckRun) linkByPage() {
 		for _, n := range names {
 			linked[n] = true
 		}
-		if len(names) == 1 && len(byName[names[0]]) == 1 && r.fold(a, names[0]) {
+		if len(names) == 1 && len(byName[names[0]]) == 1 && sameSiteRows(a, names[0]) && r.fold(a, names[0]) {
 			folded++
 			continue
 		}

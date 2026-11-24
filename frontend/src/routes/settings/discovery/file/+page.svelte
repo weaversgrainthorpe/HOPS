@@ -139,7 +139,7 @@
     Any text file up to {FILE_SITES_MAX_WORDS}. HOPS picks out the web addresses in it and checks only the ones
     inside your own network, such as <code>nas.lan</code> or <code>192.168.1.20:8080</code>; internet sites like
     google.com are counted, not checked. Behind a reverse proxy, a site's name is used, not the address it forwards to.
-    In any file, HOPS links a name and an address that show the same app, and says when it isn't sure.
+    In any file, HOPS links a name and an address that show the same app, and says when it isn't sure or couldn't link some of them.
   </p>
 
   <!-- What the last upload found (or why it failed), read out once: see showOutcome. -->

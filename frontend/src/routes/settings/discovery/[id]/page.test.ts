@@ -938,6 +938,15 @@ describe('a file check: where every address went (Task 142)', () => {
     expect(container.querySelector('tbody[data-result-id="a1"] [data-testid="already-tile"]')).toBeNull();
   });
 
+  it('Task 160 ruling 3: while the check runs, a name and its address may both be listed, under the check\'s progress', async () => {
+    m.getScan.mockResolvedValue({ scan: { ...fileScan('running'), progressDone: 2, progressTotal: 4 }, recentHosts: [], phase: '', progressOf: 'addresses', warnings: [],
+      results: [fileRow('n1', 'https://pve.example.com/'), fileRow('a1', 'https://192.0.2.10:8006/')],
+      fileNotes: { upload: { found: 4, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false } } });
+    const { container } = render(Page);
+    await waitFor(() => expect(container.querySelectorAll('tbody.result').length).toBe(2));
+    expect(screen.getByTestId('scan-progress').textContent).toContain('Checked 2 of 4 addresses.');
+  });
+
   it('a check that is still running shows no counts yet', async () => {
     m.getScan.mockResolvedValue({ scan: { ...fileScan('running'), progressDone: 1, progressTotal: 4 }, results: [], recentHosts: [], phase: '', progressOf: 'addresses', warnings: [],
       fileNotes: { upload: { found: 4, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false } } });

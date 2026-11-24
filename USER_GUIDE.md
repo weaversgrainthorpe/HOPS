@@ -3008,7 +3008,7 @@ only the ones inside your own network, such as `nas.lan` or
 `192.168.1.20:8080`; internet sites like google.com are counted, not
 checked. Behind a reverse proxy, a site's name is used, not the address it
 forwards to. In any file, HOPS links a name and an address that show the
-same app, and says when it isn't sure.
+same app, and says when it isn't sure or couldn't link some of them.
 
 1. Open **Settings › Discovery › Sites from a file**.
 2. Click **Upload a file** and choose the file: its name and size show
@@ -3034,10 +3034,11 @@ same app, and says when it isn't sure.
      gives no site (say it leads outside your home network), HOPS checks the
      address itself instead, and says so;
    - **Same site as a name in your file**: an address whose page shows the
-     same app as one name in your file, and no other name does (from any
-     file, such as a notes file). The name's row is used, and says *same site
+     same app, with the same page title (and the same icon), as one name in
+     your file, and no other name does (from any file, such as a notes
+     file). The name's row is used, and says *same site
      as 192.0.2.10:8006 in your file*. When HOPS isn't sure (two addresses
-     show the same app as one name, say), it keeps both rows and the
+     show the same app as one name, or the titles differ, say), it keeps both rows and the
      address's row says *may be the same site as* the name; it isn't ticked
      for you if that name is already a tile. When your file has names and
      addresses that HOPS couldn't link (all of them, or some), the note says

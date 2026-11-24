@@ -41,7 +41,7 @@ async function paste(text: string) {
 // Task 142: the top of the page says plainly that HOPS looks only at this file, keeps what it finds as
 // this check's results and never keeps the file.
 const LEAD = 'Already have a list of your sites somewhere? Give HOPS the file and it checks the addresses in it, the same way a scan does. It looks only at this file: what it finds becomes this check\'s results, in Discovery like any scan. HOPS never keeps the file itself. To check again later, give it the file again.';
-const ABOUT = "Any text file up to 5 MB. HOPS picks out the web addresses in it and checks only the ones inside your own network, such as nas.lan or 192.168.1.20:8080; internet sites like google.com are counted, not checked. Behind a reverse proxy, a site's name is used, not the address it forwards to. In any file, HOPS links a name and an address that show the same app, and says when it isn't sure.";
+const ABOUT = "Any text file up to 5 MB. HOPS picks out the web addresses in it and checks only the ones inside your own network, such as nas.lan or 192.168.1.20:8080; internet sites like google.com are counted, not checked. Behind a reverse proxy, a site's name is used, not the address it forwards to. In any file, HOPS links a name and an address that show the same app, and says when it isn't sure or couldn't link some of them.";
 const SOURCES = [
   'Browser bookmarks: Chrome, Edge or Firefox: Bookmarks › Export (an .html file).',
   'Reverse proxy settings: Caddy (a Caddyfile or its JSON config), an nginx .conf, Traefik rules, an Nginx Proxy Manager export.',

@@ -964,7 +964,7 @@ func (r *fileCheckRun) emit(ctx context.Context, t *fileTried, alts, checkedAlts
 	}
 	_, paired := r.noSiteName[hostPortKey(a)]
 	r.mu.Lock()
-	r.seen = append(r.seen, &fileRowSeen{res: res, a: a, det: hp, snap: ans.snap, alts: alts, checkedAlts: checkedAlts,
+	r.seen = append(r.seen, &fileRowSeen{res: res, a: a, det: hp, snap: ans.snap, final: ans.final, alts: alts, checkedAlts: checkedAlts,
 		byName: hostname != "", pathWord: pathWord, paired: paired || len(r.behindNotes[a.Host]) > 0})
 	r.mu.Unlock()
 }
