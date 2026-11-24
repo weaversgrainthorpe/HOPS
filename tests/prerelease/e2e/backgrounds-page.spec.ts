@@ -126,7 +126,7 @@ test('Settings › Backgrounds: one toolbar, built-in backgrounds paged, listed 
   await expect(page.getByRole('group', { name: 'Show backgrounds by category' })).toHaveCount(0);
   const bar = page.getByRole('group', { name: 'Find backgrounds' });
   await expect(bar.getByRole('combobox', { name: 'Category' })).toBeVisible();
-  await expect(bar.getByRole('combobox', { name: 'Category' }).locator('optgroup[label="Other categories"]')).toHaveCount(1);
+  await expect(bar.getByRole('combobox', { name: 'Category' }).locator('optgroup[label="Categories"]')).toHaveCount(1);
   const builtIn = page.getByRole('list', { name: 'Built-in backgrounds' });
   // Paged at 50 by the shared pager.
   await expect(builtIn.locator(':scope > li')).toHaveCount(50);

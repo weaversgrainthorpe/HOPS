@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { searchIcons, topIcons } from './iconSearch';
+import { noCategoryCount, searchIcons, topIcons } from './iconSearch';
+import { NO_CATEGORY } from '$lib/utils/categoryOrder';
+import { categoryCounts, isUploadedIcon } from './iconManage';
+import { packagedCategoryCounts } from './packagedIcons';
 import { buildPackagedPool } from './packagedIcons';
 import type { Icon } from '$lib/utils/api';
 import type { IconUsage } from './iconManage';
@@ -83,5 +86,34 @@ describe('topIcons: the icon editor\'s name box is the same search', () => {
 		const tube = topIcons({ ...base, query: 'test-tube' });
 		expect(tube.find((h) => h.key === 'mdi:test-tube-off')).toMatchObject({ icon: 'mdi:test-tube-off', source: 'Material Design', offline: false });
 		expect(topIcons({ ...base, query: '  ' })).toEqual([]);
+	});
+});
+
+describe('No category (Task 148)', () => {
+	const uploads = library.filter(isUploadedIcon);
+	const withNone = [...library, row('loose', 'Loose', { imageUrl: '/icons/loose.png', categoryId: '' })];
+
+	it('filters to exactly the icons with no category, in both sections', () => {
+		const r = searchIcons({ ...base, library: withNone, category: NO_CATEGORY });
+		expect(r.yours.map((i) => i.id)).toEqual(['loose']);
+		expect(r.builtIn.length).toBeGreaterThan(0);
+		expect(r.builtIn.every((i) => !i.categoryId)).toBe(true);
+		// A real category still filters as before, and no icon is in both.
+		const media = searchIcons({ ...base, category: 'media' });
+		expect(media.yours.map((i) => i.id)).toEqual(['tube']);
+		expect(media.builtIn.every((i) => i.categoryId === 'media')).toBe(true);
+	});
+
+	it('the options add up to All categories: every icon is in exactly one option', () => {
+		const ups = withNone.filter(isUploadedIcon);
+		const per = packagedCategoryCounts({ dashboardNames: ['plex', 'speedtest-tracker'], libraryIcons: withNone });
+		for (const [id, n] of categoryCounts(ups)) per.set(id, (per.get(id) ?? 0) + n);
+		let sum = noCategoryCount(ups, pool);
+		for (const [id, n] of per) if (id) sum += n;
+		expect(sum).toBe(ups.length + pool.length);
+		// And the count is what the filter lists.
+		const r = searchIcons({ ...base, library: withNone, category: NO_CATEGORY });
+		expect(r.yours.length + r.builtIn.length).toBe(noCategoryCount(ups, pool));
+		expect(uploads.length).toBeGreaterThan(0);
 	});
 });

@@ -31,7 +31,7 @@
     type IconCategory
   } from '$lib/utils/api';
   import { iconLibrary, loadIconLibrary } from '$lib/icons/iconLibrary';
-  import { categoryCounts, iconFactsText, usePlace, UPLOADS_ICON_CATEGORY, type IconUse } from '$lib/icons/iconManage';
+  import { categoryCounts, iconFactsText, usePlace, UPLOADS_ICON_CATEGORY, YOUR_ICONS, type IconUse } from '$lib/icons/iconManage';
   import { iconPlace } from '$lib/usage/places';
   import { PUT_TO_USE_SINCE, uncheckedDeleteText, unusedDeleteText } from '$lib/utils/deleteQuestions';
 
@@ -227,6 +227,7 @@
   bind:this={catDeleter}
   bind:busy={categoryBusy}
   {categories}
+  headLabel={YOUR_ICONS.name}
   noun={{ one: 'icon', many: 'icons' }}
   kind="icon category"
   defaultTarget={DEFAULT_CATEGORY}

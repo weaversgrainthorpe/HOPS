@@ -43,7 +43,8 @@
     type IconSort,
     type IconUse
   } from '$lib/icons/iconManage';
-  import { searchIcons, yourIconUses } from '$lib/icons/iconSearch';
+  import { NO_CATEGORY, NO_CATEGORY_LABEL } from '$lib/utils/categoryOrder';
+  import { noCategoryCount, searchIcons, yourIconUses } from '$lib/icons/iconSearch';
   import { builtInIcons, loadBuiltInInfo, loadBuiltInNames } from '$lib/icons/builtInIcons';
   import { GLOBAL_SETTING_GROUPS } from '$lib/settings/globalGroups';
   import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
@@ -155,7 +156,8 @@
     return m;
   });
 
-  const categoryName = (id: string) => lib.categories.find((c) => c.id === id)?.name ?? id;
+  let noCategoryN = $derived(noCategoryCount(uploads, pool));
+  const categoryName = (id: string) => id === NO_CATEGORY ? NO_CATEGORY_LABEL : lib.categories.find((c) => c.id === id)?.name ?? id;
   // Unknown (null) when the usage couldn't be read or doesn't cover this icon yet (never "Not used").
   const usesOf = (id: string): IconUse[] | null => yourIconUses(usage, id);
   // The last usage refresh failed: what is shown is from an earlier check and may be out of date.
@@ -329,7 +331,7 @@
   <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->
   <div class="field">
     <label for={choosing ? 'picker-category' : 'icons-category'}>Category</label>
-    <CategorySelect id={choosing ? 'picker-category' : 'icons-category'} categories={lib.categories} counts={bothCounts} allLabel="All categories" allCount={loaded ? uploads.length + pool.length : undefined} bind:value={filterCategory} />
+    <CategorySelect id={choosing ? 'picker-category' : 'icons-category'} categories={lib.categories} counts={bothCounts} headLabel={YOUR_ICONS.name} noCategoryLabel={NO_CATEGORY_LABEL} noCategoryCount={loaded ? noCategoryN : undefined} allLabel="All categories" allCount={loaded ? uploads.length + pool.length : undefined} bind:value={filterCategory} />
   </div>
   <SortBy bind:value={sort} options={SORTS} />
 </div>

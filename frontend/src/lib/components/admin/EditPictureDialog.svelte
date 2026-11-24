@@ -110,7 +110,7 @@
     </label>
     <div class="field">
       <label for={categoryId}>Category</label>
-      <CategorySelect id={categoryId} {categories} {firstIds} bind:value={editCategory} aria-describedby={categoryNote ? noteId : undefined} />
+      <CategorySelect id={categoryId} {categories} {firstIds} headLabel={noun === 'icon' ? 'Your icons' : 'Your backgrounds'} bind:value={editCategory} aria-describedby={categoryNote ? noteId : undefined} />
     </div>
     {#if categoryNote}<p class="muted small" id={noteId}>{categoryNote}</p>{/if}
     {#if manage}<ManageLink to={manage} />{/if}

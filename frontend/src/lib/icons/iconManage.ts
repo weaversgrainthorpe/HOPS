@@ -4,6 +4,7 @@
  * picker's "Your icons" uses (isUploadedIcon). Every name here is plain text; nothing is HTML.
  */
 import type { Icon, IconCategory } from '$lib/utils/api';
+import { inCategory } from '$lib/utils/categoryOrder';
 
 /** One place that shows an icon, as GET /api/icons/usage reports it. */
 export interface IconUse {
@@ -323,7 +324,7 @@ export function filterIcons(
 	const q = query.trim().toLowerCase();
 	return icons
 		.filter(isUploadedIcon)
-		.filter((i) => !categoryId || i.categoryId === categoryId)
+		.filter((i) => inCategory(categoryId, i.categoryId))
 		.filter((i) => !q || i.name.toLowerCase().includes(q) || !!usesOf?.(i.id)?.some((u) => useSearchText(u).includes(q)))
 		// By name, then id: a total order, so icons with the same name always list the same way.
 		.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

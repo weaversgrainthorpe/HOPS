@@ -213,7 +213,10 @@ describe('Settings › Backgrounds', () => {
 		// The divider sits between Uploads and the rest; it is not an option.
 		const group = sel.querySelector('optgroup[data-separator]') as HTMLOptGroupElement;
 		expect(group.previousElementSibling?.textContent).toMatch(/^Uploads/);
-		expect(group.label).toBe('Other categories');
+		expect(group.label).toBe('Categories');
+		expect((sel.querySelector('optgroup[data-head]') as HTMLOptGroupElement).label).toBe('Your backgrounds');
+		// Every background has a category, so there is no "No category" option here (Task 148).
+		expect([...sel.options].some((o) => /No category/.test(o.textContent!))).toBe(false);
 		// Counts: yours plus the built-in ones in each category.
 		const count = (id: string) => [...sel.options].find((o) => o.value === id)!.textContent!;
 		expect(count('uploaded')).toBe('Uploads (1)');

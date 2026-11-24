@@ -886,7 +886,7 @@ describe('/settings/icons', () => {
 	});
 
 	describe('Your icons (the same name, counts and From address as the icon picker)', () => {
-		it('the Category list: Uploads, Discovered, the rest A–Z under "Other categories" with counts across both sections; a source tag only where it adds', async () => {
+		it('the Category list: Uploads, Discovered, the rest A–Z under "Categories", then No category, with counts across both sections; a source tag only where it adds', async () => {
 			api.getIcons.mockResolvedValue([
 				...structuredClone(icons),
 				{ id: 'found-1', name: 'Router', icon: '', categoryId: 'found', imageUrl: '/icons/found-1.png', isPreset: false, createdAt: '' },
@@ -905,18 +905,31 @@ describe('/settings/icons', () => {
 			const cat = screen.getByLabelText('Category') as HTMLSelectElement;
 			await waitFor(() =>
 				expect([...cat.options].map((o) => o.textContent)).toEqual([
-					expect.stringMatching(/^All categories \(\d+\)$/), 'Uploads (0)', 'Discovered (1)', 'apps (0)', 'Containers (3)', 'Mine (1)', 'Spare (0)'
+					expect.stringMatching(/^All categories \(\d+\)$/), 'Uploads (0)', 'Discovered (1)', 'apps (0)', 'Containers (3)', 'Mine (1)', 'Spare (0)', expect.stringMatching(/^No category \(\d+\)$/)
 				])
 			);
-			// The divider: the "Other categories" group after Discovered, not an option.
-			expect((cat.querySelector('optgroup[data-separator]') as HTMLOptGroupElement | null)?.previousElementSibling?.textContent).toBe('Discovered (1)');
+			// The groups are named like the page's sections: "Your icons" (Uploads, Discovered), then "Categories"; not options.
+			expect((cat.querySelector('optgroup[data-head]') as HTMLOptGroupElement).label).toBe('Your icons');
+			const rest = cat.querySelector('optgroup[data-separator]') as HTMLOptGroupElement;
+			expect(rest.label).toBe('Categories');
+			expect(rest.previousElementSibling).toBe(cat.querySelector('optgroup[data-head]'));
+			// No category is the last option, and the counts add up to All categories (Task 148).
+			expect(cat.options[cat.options.length - 1].value).toBe('__none__');
+			const n = (o: HTMLOptionElement) => Number(o.textContent!.match(/\(([\d,]+)\)$/)![1].replace(/,/g, ''));
+			const all = n(cat.options[0]);
+			expect([...cat.options].slice(1).reduce((t, o) => t + n(o), 0)).toBe(all);
+			// Choosing it lists exactly the icons with no category, in both sections.
+			await fireEvent.change(cat, { target: { value: '__none__' } });
+			await waitFor(() => expect(screen.queryByRole('list', { name: 'Your icons' })).toBeNull());
+			expect(document.querySelectorAll('[aria-label="Built-in icons"] [data-key]').length).toBeGreaterThan(0);
+			await fireEvent.change(cat, { target: { value: '' } });
 			// Discovered, in Discovered: said once (Task 46), never "· Discovered · Discovered".
 			expect(card('Router').querySelector('.source-tag')).toBeNull();
 			expect(card('Router').querySelector('.details')!.textContent!.match(/Discovered/g)).toHaveLength(1);
 			// An upload filed in Containers: the tag says what the category doesn't.
 			expect(card('Bravo').querySelector('.source-tag')?.textContent).toBe('Uploaded');
 			await fireEvent.change(cat, { target: { value: 'found' } });
-			expect(rowsOf(grid)).toHaveLength(1);
+			expect(rowsOf(await screen.findByRole('list', { name: 'Your icons' }))).toHaveLength(1);
 			expect(screen.getByRole('heading', { name: 'Your icons (3)' })).toBeTruthy();
 			expect(pagerText('yours')).toBe(''); // no count line under a short list
 		});

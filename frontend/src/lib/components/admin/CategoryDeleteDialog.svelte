@@ -24,6 +24,8 @@
     categories: readonly Category[];
     /** The Category list's first entries (CategorySelect). */
     firstIds?: readonly string[];
+    /** The heading of that first group ("Your icons"); none when its entries aren't yours (Discovery's Other). */
+    headLabel?: string;
     /** What a category holds: { one: 'icon', many: 'icons' }. */
     noun: { one: string; many: string };
     /** "icon category", "background category": the empty category's question. */
@@ -53,7 +55,7 @@
     words?: { move: string; field: string; empty: string; moved: string };
   }
 
-  let { categories, firstIds, noun, kind, defaultTarget, deleteCategory, reload, onDeleted, busy = $bindable(false), zIndex, describe, words }: Props = $props();
+  let { categories, firstIds, headLabel, noun, kind, defaultTarget, deleteCategory, reload, onDeleted, busy = $bindable(false), zIndex, describe, words }: Props = $props();
 
   const moveLabel = $derived(words?.move ?? `Move ${noun.many} and delete`);
   const fieldLabel = $derived(words?.field ?? `Move its ${noun.many} to`);
@@ -129,7 +131,7 @@
       <p>{describe ? describe(cd.category, cd.count) : `"${cd.category.name}" has ${many(cd.count)}. ${capital(noun.many)} are never deleted with their category: choose where they go.`}</p>
       <div class="field">
         <label for="category-delete-target">{fieldLabel}</label>
-        <CategorySelect id="category-delete-target" categories={categories.filter((c) => c.id !== cd.category.id)} {firstIds} bind:value={target} />
+        <CategorySelect id="category-delete-target" categories={categories.filter((c) => c.id !== cd.category.id)} {firstIds} {headLabel} bind:value={target} />
       </div>
       {#if error}<p class="field-error" role="alert">{error}</p>{/if}
     </form>

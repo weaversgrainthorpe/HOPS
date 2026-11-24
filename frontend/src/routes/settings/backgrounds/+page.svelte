@@ -158,6 +158,7 @@
   bind:busy={catBusy}
   categories={allCategories}
   firstIds={BACKGROUND_FIRST_CATEGORY_IDS}
+  headLabel="Your backgrounds"
   noun={{ one: 'background', many: 'backgrounds' }}
   kind="background category"
   defaultTarget={UPLOADED_BACKGROUND_CATEGORY}

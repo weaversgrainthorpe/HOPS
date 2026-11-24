@@ -15,6 +15,7 @@
  */
 import type { Icon } from '$lib/utils/api';
 import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
+import { inCategory } from '$lib/utils/categoryOrder';
 import type { IconUsage, IconUse } from './iconManage';
 import { FA_PREFIXES, isFontAwesome } from './fontAwesome';
 
@@ -160,7 +161,7 @@ function score(item: PackagedIcon, q: string): number {
  */
 export function searchPackaged(pool: readonly PackagedIcon[], query: string, source: PackagedSource | '', categoryId = ''): PackagedIcon[] {
 	const q = query.trim().toLowerCase();
-	const base = pool.filter((i) => (!source || i.source === source) && (!categoryId || i.categoryId === categoryId));
+	const base = pool.filter((i) => (!source || i.source === source) && inCategory(categoryId, i.categoryId));
 	if (!q) return base;
 	const scored: { item: PackagedIcon; s: number; tail: number }[] = [];
 	for (const item of base) {

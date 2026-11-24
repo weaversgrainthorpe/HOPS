@@ -37,3 +37,20 @@ export function sortedCategories<C extends { id: string; name: string }>(categor
 	const { head, rest } = orderCategories(categories, firstIds);
 	return [...head, ...rest];
 }
+
+/**
+ * The Category list's last option, "No category" (Settings › Icons and the icon picker): the icons
+ * that are in no category (Material Design, Simple Icons, Font Awesome and any Dashboard Icons picture
+ * without a row). A reserved value that no real category id can be (ids are plain words and numbers),
+ * so the counts add up to "All categories".
+ */
+export const NO_CATEGORY = '__none__';
+/** What the option says (the count is added by the list). */
+export const NO_CATEGORY_LABEL = 'No category';
+
+/** Does an icon or picture in category `own` (undefined or '' = none) pass the Category list's `selected` ('' = any)? */
+export function inCategory(selected: string, own: string | undefined): boolean {
+	if (!selected) return true;
+	if (selected === NO_CATEGORY) return !own;
+	return own === selected;
+}

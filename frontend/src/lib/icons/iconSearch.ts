@@ -34,6 +34,15 @@ export interface IconResults {
 	builtIn: PackagedIcon[];
 }
 
+/**
+ * How many icons are in no category, across both sections (the Category list's "No category (n)"):
+ * Your icons with no category, and every built-in icon without one (Material Design, Simple Icons,
+ * Font Awesome, and any Dashboard Icons picture without a library row).
+ */
+export function noCategoryCount(uploads: readonly Pick<Icon, 'categoryId'>[], pool: readonly Pick<PackagedIcon, 'categoryId'>[]): number {
+	return uploads.filter((i) => !i.categoryId).length + pool.filter((i) => !i.categoryId).length;
+}
+
 /** Where one of Your icons is used; null = unknown. */
 export function yourIconUses(usage: IconUsage | null, id: string): IconUse[] | null {
 	return usage && Object.hasOwn(usage.icons, id) ? usage.icons[id] : null;

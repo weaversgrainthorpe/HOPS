@@ -250,11 +250,15 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		expect(labels[0]).toMatch(/^All categories \([\d,]+\)$/); // every icon, both sections (Task 67)
 		expect(labels[1]).toMatch(/^Uploads \([\d,]+\)$/);
 		expect(labels[2]).toMatch(/^Discovered \([\d,]+\)$/);
-		const rest = labels.slice(3).map((l) => l.replace(/ \([\d,]+\)$/, ''));
-		// The divider is the "Other categories" group heading after Discovered (Task 58: a native list ignores
+		// The last option is No category (Task 148); the rest between are A-Z.
+		expect(labels[labels.length - 1]).toMatch(/^No category \([\d,]+\)$/);
+		const rest = labels.slice(3, -1).map((l) => l.replace(/ \([\d,]+\)$/, ''));
+		const num = (l: string) => Number(l.match(/\(([\d,]+)\)$/)![1].replace(/,/g, ''));
+		expect(labels.slice(1).reduce((t, l) => t + num(l), 0)).toBe(num(labels[0])); // the counts add up to All
+		// The divider is the "Categories" group heading after "Your icons" (Uploads, Discovered) (Task 58: a native list ignores
 		// <hr> styles; the heading is drawn by every browser). It is not an option.
 		await expect(cat.locator('hr')).toHaveCount(0);
-		await expect(cat.locator('optgroup[label="Other categories"]')).toHaveCount(1);
+		await expect(cat.locator('optgroup[label="Categories"]')).toHaveCount(1);
 		// Chromium's real accessibility tree of this list only (ariaSnapshot leaves out a select's groups and
 		// separators): one node per option, the group's name, and no separator.
 		type AX = { nodeId: string; ignored: boolean; role?: { value: string }; name?: { value: string } };
@@ -278,7 +282,7 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		for (const r of roots) await walk(r);
 		expect(shown[0]?.role?.value).toBe('combobox');
 		expect(shown.filter((n) => n.role?.value === 'separator')).toHaveLength(0);
-		expect(shown.filter((n) => n.role?.value === 'group' && n.name?.value === 'Other categories')).toHaveLength(1);
+		expect(shown.filter((n) => n.role?.value === 'group' && n.name?.value === 'Categories')).toHaveLength(1);
 		const axOptions = shown.filter((n) => n.role?.value === 'option').map((n) => n.name?.value);
 		expect(axOptions).toEqual(labels);
 		expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));

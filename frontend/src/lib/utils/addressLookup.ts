@@ -45,10 +45,10 @@ export interface LookupResult {
 
 /**
  * Said when the site's icon couldn't be got or read (LookupResult.iconProblem 'unfetched' or
- * 'unreadable') and the Icon field is empty, so its button reads Choose an icon. Not said when an
+ * 'unreadable') and the Icon field is empty, so the message points at the Icon section (its button says Choose an icon or Edit icon, so it names neither). Not said when an
  * icon (or No icon) is already set: there is nothing to choose.
  */
-export const ICON_NONE_USABLE = 'This site has no icon HOPS can use. Click Choose an icon to pick one.';
+export const ICON_NONE_USABLE = 'This site has no icon HOPS can use. Pick one under Icon below.';
 
 /** The start of the server's warning for a reverse-DNS lookup it couldn't do (discovery.ReverseDNSWarning). */
 export const REVERSE_DNS_WARNING = "The address's host name couldn't be looked up";

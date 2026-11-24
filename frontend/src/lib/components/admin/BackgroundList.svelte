@@ -510,6 +510,7 @@
         allLabel="All categories"
         allCount={loaded ? mine.length + presets.length : undefined}
         firstIds={BACKGROUND_FIRST_CATEGORY_IDS}
+        headLabel="Your backgrounds"
         bind:value={filterCategory}
       />
     </div>

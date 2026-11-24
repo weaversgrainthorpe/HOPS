@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applyLookup, settleAddLookup, addLookupFailedMessage, lookupMessage, lookupTarget, shouldLookUp, lookupFailedMessage, lookupStillApplies, withHttps, type LookupResult } from './addressLookup';
+import { ICON_NONE_USABLE, applyLookup, settleAddLookup, addLookupFailedMessage, lookupMessage, lookupTarget, shouldLookUp, lookupFailedMessage, lookupStillApplies, withHttps, type LookupResult } from './addressLookup';
 
 const app: LookupResult = { host: 'pi.lan', reached: true, name: 'Pi-hole', nameSource: 'app', app: 'Pi-hole', iconUrl: '/api/icons/dashboard/pi-hole.svg' };
 const title: LookupResult = { host: 'nas.lan', reached: true, name: 'My NAS', nameSource: 'title' };
@@ -140,15 +140,15 @@ describe('the status line: an icon HOPS could not use', () => {
   const base: LookupResult = { host: 'box.example.lan', reached: true, name: 'Box', nameSource: 'title' };
   it('unfetched', () => {
     expect(lookupMessage({ ...base, iconProblem: 'unfetched' }, { name: true, icon: false })).toBe(
-      "Name filled in from the page title. This site has no icon HOPS can use. Click Choose an icon to pick one."
+      "Name filled in from the page title. This site has no icon HOPS can use. Pick one under Icon below."
     );
   });
   it('unreadable', () => {
     expect(lookupMessage({ ...base, iconProblem: 'unreadable' }, { name: true, icon: false })).toBe(
-      "Name filled in from the page title. This site has no icon HOPS can use. Click Choose an icon to pick one."
+      "Name filled in from the page title. This site has no icon HOPS can use. Pick one under Icon below."
     );
     expect(lookupMessage({ ...base, nameSource: 'host', nameDetail: 'box.example.lan', iconProblem: 'unreadable' }, { name: true, icon: false })).toBe(
-      "Reached box.example.lan but didn't recognise it — name filled in from its host name, box.example.lan. This site has no icon HOPS can use. Click Choose an icon to pick one."
+      "Reached box.example.lan but didn't recognise it — name filled in from its host name, box.example.lan. This site has no icon HOPS can use. Pick one under Icon below."
     );
   });
   it('absent: nothing said about the icon', () => {
@@ -227,5 +227,12 @@ describe('Add to HOPS: the lookup decides, as in the tile dialog', () => {
   it('the request failing is said too', () => {
     expect(addLookupFailedMessage(new Error('HTTP 502'))).toBe("Couldn't look up this address: HTTP 502. Choose a name and icon yourself.");
     expect(addLookupFailedMessage(new Error('SESSION_EXPIRED'))).toContain('you are signed out');
+  });
+});
+
+describe('ICON_NONE_USABLE (Task 148)', () => {
+  it('names no button (the Icon button reads Choose an icon or Edit icon), only where to pick', () => {
+    expect(ICON_NONE_USABLE).toBe('This site has no icon HOPS can use. Pick one under Icon below.');
+    expect(ICON_NONE_USABLE).not.toMatch(/Choose an icon|Edit icon|Click/);
   });
 });
