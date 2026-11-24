@@ -276,6 +276,14 @@ func countOf(n int, one, many string) string {
 	return fmt.Sprintf("%d %s", n, many)
 }
 
+// joinOr is "a, b or c".
+func joinOr(parts []string) string {
+	if len(parts) <= 1 {
+		return strings.Join(parts, "")
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " or " + parts[len(parts)-1]
+}
+
 // joinAnd is "a, b and c".
 func joinAnd(parts []string) string {
 	if len(parts) <= 1 {

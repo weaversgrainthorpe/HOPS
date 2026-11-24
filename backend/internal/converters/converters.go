@@ -171,8 +171,8 @@ func noteList(names []string) string {
 	return fmt.Sprintf("%s and %d more", strings.Join(shown, ", "), len(names)-max)
 }
 
-// iconNote lists the tiles and folders whose icon HOPS can't draw.
-func iconNote(lostTiles, lostFolders []string) []string {
+// iconNote lists the tiles and folders whose icon HOPS can't draw, and why (each reason that applies).
+func iconNote(lostTiles, lostFolders, whys []string) []string {
 	if len(lostTiles) == 0 && len(lostFolders) == 0 {
 		return nil
 	}
@@ -191,7 +191,11 @@ func iconNote(lostTiles, lostFolders []string) []string {
 			names = noteList(lostFolders)
 		}
 	}
-	return []string{fmt.Sprintf("Not brought in: icons for %s, because HOPS can't draw them (emoji, \"favicon\", or an icon stored on the old dashboard's own server): %s. %s", joinAnd(whats), names, advice)}
+	why := "icons HOPS doesn't have"
+	if len(whys) > 0 {
+		why = joinOr(whys)
+	}
+	return []string{fmt.Sprintf("Not brought in: icons for %s, because HOPS can't draw them (%s): %s. %s", joinAnd(whats), why, names, advice)}
 }
 
 // folderIconAdvice ends a note about icons that names folders: a folder lost its icon has none.
@@ -246,6 +250,7 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	folders := newLeftOut("folder", []string{"name", "items", "icon", "logo"})
 	var otherTargets []string
 	icons := &iconTally{}
+	unusable := &unopenable{}
 
 	name := strings.TrimSpace(homer.Title)
 	if name == "" {
@@ -301,6 +306,11 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 			return nil, nil, err
 		}
 		for j, item := range service.Items {
+			// An item with no address a tile can open (a smart card with none, a typo) is left out
+			// on its own and listed, never a tile that does nothing, never the whole file refused.
+			if !unusable.keep(item.Name, item.URL) {
+				continue
+			}
 			if j < len(rawItems) {
 				tiles.check(asMap(rawItems[j]), item.Name)
 			}
@@ -309,7 +319,7 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 			openMode := homerOpenMode(item.Name, item.Target, &otherTargets)
 			e := models.Entry{
 				ID: fmt.Sprintf("entry-%d-%d", i, j), Name: item.Name, Description: item.Subtitle,
-				URL: item.URL, Icon: icon, IconURL: iconURL, OpenMode: openMode, Size: "medium", Order: j,
+				URL: strings.TrimSpace(item.URL), Icon: icon, IconURL: iconURL, OpenMode: openMode, Size: "medium", Order: len(group.Entries),
 				StatusCheck: statusOff(),
 			}
 			if err := budget.tile(e); err != nil {
@@ -327,6 +337,7 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	}
 	notes = append(notes, messageNotes...)
 	notes = append(notes, linksNote("Homer's", linksLeft)...)
+	notes = append(notes, unusable.notes("item")...)
 	notes = append(notes, tiles.notes()...)
 	notes = append(notes, folders.notes()...)
 	page := pageLeftOut("Homer's", raw, []string{"title", "services", "links", "message", "subtitle"}, []pageKind{
@@ -342,6 +353,9 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 		page = withAdvice(page, themeAdvice)
 	}
 	notes = append(notes, page...)
+	if tileCount(dashboard) == 0 && len(unusable.items) > 0 {
+		return nil, nil, noneOpenable("Homer file", "item", unusable)
+	}
 	if tileCount(dashboard) == 0 {
 		return nil, nil, &FormatError{ProblemEmpty, "HOPS read this Homer file, but it is empty: it has no services with items in them, no header links and no message, so there is nothing to import."}
 	}
@@ -426,6 +440,12 @@ func capDashy(d *DashyConfig, f *importFields) {
 			item(&sc.Items[j])
 		}
 	}
+}
+
+// noneOpenable is the refusal of a file whose every item was left out for its address: nothing is
+// left to import, and the reason is the items' own.
+func noneOpenable(what, noun string, u *unopenable) error {
+	return &FormatError{ProblemEmpty, fmt.Sprintf("HOPS read this %s, but none of its %ss has an address a tile can open, so there is nothing to import. %s", what, noun, strings.TrimPrefix(u.notes(noun)[0], "Not brought in: "))}
 }
 
 // homerOpenMode is how a tile opens, from a Homer target; another kind of target is listed (when
@@ -614,6 +634,7 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 
 	var otherTargets, widgetSections, nestedSubs []string
 	icons := &iconTally{}
+	unusable := &unopenable{}
 
 	// The page description (Homer's subtitle rule: a note at the top), then the header links as a
 	// "Links" folder.
@@ -663,15 +684,23 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 			var rawItem map[string]any
 			if j < len(rawItems) {
 				rawItem = asMap(rawItems[j])
-				tiles.check(rawItem, item.Title)
 			}
-			// An item that is only a group of links (no address of its own) is no tile.
+			// An item that is only a group of links (no address of its own) is no tile. Any other
+			// item with no address a tile can open (Dashy's clipboard mode copies plain text such as
+			// "ssh admin@host") is left out on its own and listed, never the whole file refused.
 			if strings.TrimSpace(item.URL) != "" || len(item.SubItems) == 0 {
-				e := dashyTile(item, fmt.Sprintf("entry-%d-%d", i, j), len(group.Entries), icons, &otherTargets)
-				if err := budget.tile(e); err != nil {
-					return nil, nil, err
+				if unusable.keep(item.Title, item.URL) {
+					if rawItem != nil {
+						tiles.check(rawItem, item.Title)
+					}
+					e := dashyTile(item, fmt.Sprintf("entry-%d-%d", i, j), len(group.Entries), icons, &otherTargets)
+					if err := budget.tile(e); err != nil {
+						return nil, nil, err
+					}
+					group.Entries = append(group.Entries, e)
 				}
-				group.Entries = append(group.Entries, e)
+			} else if rawItem != nil {
+				tiles.check(rawItem, item.Title)
 			}
 			if len(item.SubItems) == 0 {
 				continue
@@ -687,6 +716,9 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 			}
 			rawSubs := asList(rawItem["subItems"])
 			for k, si := range item.SubItems {
+				if !unusable.keep(si.Title, si.URL) {
+					continue
+				}
 				if k < len(rawSubs) {
 					rs := asMap(rawSubs[k])
 					if _, deeper := rs["subItems"]; deeper {
@@ -694,7 +726,7 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 					}
 					tiles.check(rs, si.Title)
 				}
-				e := dashyTile(si, fmt.Sprintf("entry-%d-%d-%d", i, j, k), k, icons, &otherTargets)
+				e := dashyTile(si, fmt.Sprintf("entry-%d-%d-%d", i, j, k), len(sub.Entries), icons, &otherTargets)
 				if err := budget.tile(e); err != nil {
 					return nil, nil, err
 				}
@@ -728,6 +760,7 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 		notes = append(notes, fmt.Sprintf("This config links %d other Dashy page(s), which live in their own files; import each of those to bring them in: %s.", len(pages), noteList(pages)))
 	}
 	notes = append(notes, linksNote("Dashy's", linksLeft)...)
+	notes = append(notes, unusable.notes("item")...)
 	notes = append(notes, tiles.notes()...)
 	notes = append(notes, folders.notes()...)
 	// The page-wide settings: the top level, and pageInfo's own fields (named pageInfo.<field>).
@@ -753,6 +786,9 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 		pageNote = withAdvice(pageNote, themeAdvice)
 	}
 	notes = append(notes, pageNote...)
+	if tileCount(dashboard) == 0 && len(unusable.items) > 0 {
+		return nil, nil, noneOpenable("Dashy file", "item", unusable)
+	}
 	if tileCount(dashboard) == 0 {
 		return nil, nil, &FormatError{ProblemEmpty, "HOPS read this Dashy file, but it is empty: it has no sections with items in them (a section with only widgets has nothing HOPS can show) and no header links, so there is nothing to import."}
 	}

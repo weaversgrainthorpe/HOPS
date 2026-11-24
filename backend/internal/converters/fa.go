@@ -203,9 +203,42 @@ func convertFontAwesome(ref string) (string, faStatus) {
 
 // iconTally collects, over one import, how each tile's and folder's icon came across, for the notes.
 type iconTally struct {
-	lostTiles, lostFolders []string // icons HOPS can't draw (emoji, "favicon", a path on the old server)
-	faUnknown              []string // Font Awesome Pro or unknown icons: "Name (fas fa-x)"
-	faSolid                []string // regular icons only Free in solid
+	lostTiles, lostFolders []string        // icons HOPS can't draw (emoji, "favicon", a path on the old server)
+	lostWhy                map[string]bool // why, for each of those (lostReason)
+	notShipped             []string        // Dashboard Icons names HOPS's set lacks: "Name (hl-x)"
+	notShippedFolder       bool            // one of those is a folder's
+	faUnknown              []string        // Font Awesome Pro or unknown icons: "Name (fas fa-x)"
+	faSolid                []string        // regular icons only Free in solid
+}
+
+// The reasons an icon reference can't be drawn, in the order the result names them.
+const (
+	whyEmoji      = "an emoji"
+	whyFavicon    = "a \"favicon\" the old dashboard fetched from the site"
+	whyGenerative = "a \"generative\" picture the old dashboard made up"
+	whyLocal      = "an icon stored on the old dashboard's own server"
+	whyUnknown    = "an icon name HOPS doesn't know"
+)
+
+var lostReasonOrder = []string{whyEmoji, whyFavicon, whyGenerative, whyLocal, whyUnknown}
+
+// lostReason is why HOPS can't draw ref (one convertIcon refused, not a Dashboard Icons name).
+func lostReason(ref string) string {
+	lower := strings.ToLower(strings.TrimSpace(ref))
+	switch {
+	case lower == "favicon" || strings.HasPrefix(lower, "favicon-"):
+		return whyFavicon
+	case lower == "generative":
+		return whyGenerative
+	case strings.ContainsAny(lower, "./\\"):
+		return whyLocal
+	}
+	for _, r := range lower {
+		if r < 0x80 && (r >= 'a' && r <= 'z' || r >= '0' && r <= '9') {
+			return whyUnknown
+		}
+	}
+	return whyEmoji
 }
 
 // tile is the icon for a tile named name from the other dashboard's references, tried in order (Homer
@@ -228,7 +261,7 @@ func (t *iconTally) resolve(name string, folder bool, refs []string) (string, st
 	if strings.TrimSpace(name) == "" {
 		name = "(no name)"
 	}
-	had, unknownFA := false, ""
+	had, unknownFA, notShipped, why := false, "", "", ""
 	for _, ref := range refs {
 		ref = strings.TrimSpace(ref)
 		if ref == "" {
@@ -251,18 +284,38 @@ func (t *iconTally) resolve(name string, folder bool, refs []string) (string, st
 		if icon, iconURL, ok := convertIcon(ref); ok {
 			return icon, iconURL, true
 		}
+		// The first reference's reason is the one named.
+		if strings.HasPrefix(strings.ToLower(ref), "hl-") {
+			if notShipped == "" && why == "" {
+				notShipped = ref
+			}
+		} else if why == "" && notShipped == "" {
+			why = lostReason(ref)
+		}
 	}
 	switch {
 	case unknownFA != "":
 		t.faUnknown = append(t.faUnknown, fmt.Sprintf("%s (%s)", name, unknownFA))
+	case notShipped != "":
+		t.notShipped = append(t.notShipped, fmt.Sprintf("%s (%s)", name, notShipped))
+		t.notShippedFolder = t.notShippedFolder || folder
 	case had && folder:
 		t.lostFolders = append(t.lostFolders, name)
+		t.lost(why)
 	case had:
 		t.lostTiles = append(t.lostTiles, name)
+		t.lost(why)
 	case !folder:
 		return genericIcon, "", true // no icon in the file: the generic one, nothing lost
 	}
 	return "", "", false
+}
+
+func (t *iconTally) lost(why string) {
+	if t.lostWhy == nil {
+		t.lostWhy = map[string]bool{}
+	}
+	t.lostWhy[why] = true
 }
 
 // notes are the result's lines about icons: Pro or unknown Font Awesome icons, regular icons shown
@@ -277,5 +330,19 @@ func (t *iconTally) notes() []string {
 		out = append(out, fmt.Sprintf("%s used the solid style: the regular style isn't in Font Awesome Free: %s.",
 			countNoun(len(t.faSolid), "icon"), noteList(t.faSolid)))
 	}
-	return append(out, iconNote(t.lostTiles, t.lostFolders)...)
+	if len(t.notShipped) > 0 {
+		advice := iconAdvice
+		if t.notShippedFolder {
+			advice = folderIconAdvice
+		}
+		out = append(out, fmt.Sprintf("Not brought in: icons for %s, because HOPS's built-in icons (Dashboard Icons) have no icon called that: %s. %s",
+			countOf(len(t.notShipped), "tile or folder", "tiles or folders"), noteList(t.notShipped), advice))
+	}
+	var whys []string
+	for _, w := range lostReasonOrder {
+		if t.lostWhy[w] {
+			whys = append(whys, w)
+		}
+	}
+	return append(out, iconNote(t.lostTiles, t.lostFolders, whys)...)
 }

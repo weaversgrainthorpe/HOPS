@@ -35,8 +35,19 @@ func TestTileURL_RefusedOnSave(t *testing.T) {
 	}
 }
 
-// ...and on import, in both the v3 and the v2 format.
-func TestTileURL_RefusedOnImport(t *testing.T) {
+// ...and on import, in both the v3 and the v2 format, that one tile is left out on its own and listed
+// (Task 151): the rest of the file comes in, and the address is never stored.
+func TestTileURL_LeftOutOnImport(t *testing.T) {
+	check := func(t *testing.T, what string, code int, resp map[string]interface{}) {
+		t.Helper()
+		if code != 200 {
+			t.Fatalf("%s: got %d %v, want 200 with the tile left out", what, code, resp)
+		}
+		notes := fmt.Sprint(resp["notCarried"])
+		if !strings.Contains(notes, "Not brought in: 1 tile with an address HOPS can't open: Example: its address") {
+			t.Errorf("%s: the tile isn't listed: %s", what, notes)
+		}
+	}
 	t.Run("v3", func(t *testing.T) {
 		router, db := setupTestRouter(t)
 		c := newClient(t, router)
@@ -53,7 +64,10 @@ func TestTileURL_RefusedOnImport(t *testing.T) {
 		})
 		b, _ := json.Marshal(env)
 		code, resp := c.importFile(b)
-		wantURLRefused(t, "v3 import", code, resp)
+		check(t, "v3 import", code, resp)
+		if strings.Contains(storedRaw(db), "javascript:") {
+			t.Error("the refused address was stored")
+		}
 	})
 	t.Run("v2", func(t *testing.T) {
 		router, db := setupTestRouter(t)
@@ -65,7 +79,10 @@ func TestTileURL_RefusedOnImport(t *testing.T) {
 		e["url"] = badTileURL
 		b, _ := json.Marshal(map[string]interface{}{"dashboards": []interface{}{d}})
 		code, resp := c.importFile(b)
-		wantURLRefused(t, "v2 import", code, resp)
+		check(t, "v2 import", code, resp)
+		if strings.Contains(storedRaw(db), "javascript:") {
+			t.Error("the refused address was stored")
+		}
 	})
 }
 

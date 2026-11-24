@@ -1460,132 +1460,6 @@ func bestMatch(candidates []iconRecord) (IconMatch, bool) {
 	return IconMatch{}, false
 }
 
-// matchIconInMemory performs icon matching against a pre-loaded icon slice.
-// This avoids N+1 database queries when called in a loop.
-func matchIconInMemory(name string, icons []iconRecord) (IconMatch, bool) {
-	if name == "" {
-		return IconMatch{}, false
-	}
-
-	normalizedName := strings.ToLower(strings.TrimSpace(name))
-
-	// Check brand aliases first
-	for alias, canonical := range brandAliases {
-		if strings.Contains(normalizedName, alias) {
-			var candidates []iconRecord
-			for _, ic := range icons {
-				if ic.ID == canonical || ic.Name == canonical {
-					candidates = append(candidates, ic)
-				}
-			}
-			if m, ok := bestMatch(candidates); ok {
-				return m, true
-			}
-		}
-	}
-
-	noSpaceName := strings.ReplaceAll(normalizedName, " ", "")
-	noSpaceName = strings.ReplaceAll(noSpaceName, "-", "")
-	noSpaceName = strings.ReplaceAll(noSpaceName, "_", "")
-
-	// Try exact match on name or id
-	var candidates []iconRecord
-	for _, ic := range icons {
-		if ic.Name == normalizedName || ic.ID == normalizedName {
-			candidates = append(candidates, ic)
-		}
-	}
-	if m, ok := bestMatch(candidates); ok {
-		return m, true
-	}
-
-	// Try normalized match (without spaces/hyphens/underscores)
-	candidates = nil
-	for _, ic := range icons {
-		if ic.Normalized == noSpaceName {
-			candidates = append(candidates, ic)
-		}
-	}
-	if m, ok := bestMatch(candidates); ok {
-		return m, true
-	}
-
-	// Try partial match (name contains search term)
-	candidates = nil
-	for _, ic := range icons {
-		if len(ic.Name) >= 4 && (strings.Contains(ic.Name, normalizedName) || strings.Contains(ic.ID, normalizedName)) {
-			candidates = append(candidates, ic)
-		}
-	}
-	// Sort by longest name first (more specific match)
-	if len(candidates) > 1 {
-		for i := 0; i < len(candidates)-1; i++ {
-			for j := i + 1; j < len(candidates); j++ {
-				if len(candidates[j].Name) > len(candidates[i].Name) {
-					candidates[i], candidates[j] = candidates[j], candidates[i]
-				}
-			}
-		}
-	}
-	if m, ok := bestMatch(candidates); ok {
-		return m, true
-	}
-
-	// Try word-based matching
-	words := strings.FieldsFunc(normalizedName, func(c rune) bool {
-		return c == ' ' || c == '-' || c == '_'
-	})
-
-	for _, word := range words {
-		if len(word) < 3 {
-			continue
-		}
-		candidates = nil
-		for _, ic := range icons {
-			if ic.Name == word || ic.ID == word {
-				candidates = append(candidates, ic)
-			}
-		}
-		if m, ok := bestMatch(candidates); ok {
-			return m, true
-		}
-	}
-
-	// Try combining adjacent words
-	for i := 0; i < len(words)-1; i++ {
-		combined := words[i] + "-" + words[i+1]
-		combinedNoHyphen := words[i] + words[i+1]
-
-		candidates = nil
-		for _, ic := range icons {
-			if ic.Name == combined || ic.ID == combined || ic.Name == combinedNoHyphen || ic.ID == combinedNoHyphen || ic.Normalized == combinedNoHyphen {
-				candidates = append(candidates, ic)
-			}
-		}
-		if m, ok := bestMatch(candidates); ok {
-			return m, true
-		}
-	}
-
-	// Final fallback: partial match on individual words
-	for _, word := range words {
-		if len(word) < 4 {
-			continue
-		}
-		candidates = nil
-		for _, ic := range icons {
-			if len(ic.Name) >= 4 && (strings.Contains(ic.Name, word) || strings.Contains(ic.ID, word)) {
-				candidates = append(candidates, ic)
-			}
-		}
-		if m, ok := bestMatch(candidates); ok {
-			return m, true
-		}
-	}
-
-	return IconMatch{}, false
-}
-
 // applyIconMatching matches icons for the tiles of the given (v3) dashboards.
 // Pre-loads all icons once to avoid N+1 database queries.
 func (r *Router) applyIconMatching(dashboards []configdoc.Obj) (int, error) {
@@ -1598,9 +1472,12 @@ func (r *Router) applyIconMatching(dashboards []configdoc.Obj) (int, error) {
 	for i, d := range dashboards {
 		list[i] = d
 	}
+	idx := newIconIndex(icons)
 	matchCount := 0
 	configdoc.Walk(configdoc.Obj{"dashboards": list}, func(_, _ configdoc.Obj, _ []configdoc.Obj, entry configdoc.Obj) bool {
-		if entry["kind"] != "tile" {
+		// Only tiles that open something: a note is drawn with no icon unless one is chosen for it
+		// (Entry.svelte noteIcon), so it never gets one by its heading's words.
+		if entry["kind"] != "tile" || entry["type"] == "note" {
 			return true
 		}
 		// Skip tiles that already have a non-generic icon.
@@ -1610,7 +1487,7 @@ func (r *Router) applyIconMatching(dashboards []configdoc.Obj) (int, error) {
 			return true
 		}
 		name, _ := entry["name"].(string)
-		if match, found := matchIconInMemory(name, icons); found {
+		if match, found := idx.match(name); found {
 			// Prefer image_url (local SVG) over iconify icon
 			if match.ImageURL != "" {
 				entry["iconUrl"] = match.ImageURL
@@ -2030,6 +1907,10 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	// they are (nothing is dropped), but named in the preview and the result.
 	var unknown [][]configdoc.UnknownField
 	var skipped []string
+	// Tiles (and away addresses) left out because HOPS can't open their address (Task 151).
+	var badTiles, badAway []addressLeftOut
+	// A HOPS file (its ids and keys are the file's own), not one converted from another dashboard.
+	ownFile := format == "hops" || format == "hops-v3"
 	for i, raw := range rawDashboards {
 		d, ok := raw.(configdoc.Obj)
 		if !ok {
@@ -2069,7 +1950,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 					)
 				}
 				if uerr != nil {
-					writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q couldn't be brought up to date for this HOPS: %s. Nothing was imported.", dashboardLabel(d), verifyProblems(uerr)), http.StatusBadRequest)
+					writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q couldn't be brought up to date for this HOPS: %s. Nothing was imported.", dashboardLabel(d), importCheckProblem(dashboardLabel(d), uerr, true)), http.StatusBadRequest)
 					return
 				}
 				d = up
@@ -2081,22 +1962,29 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			}
 			// New to this install: revision restarts at 1; settings are kept.
 			d["revision"] = 1
+			// A tile whose address HOPS can't open is left out on its own and listed; an away
+			// address HOPS can't open is left out of its tile.
+			bt, ba := leaveOutBadTilesV3(d)
+			badTiles, badAway = append(badTiles, bt...), append(badAway, ba...)
 			// A folder stored below its minimum is enlarged (neighbours pushed
 			// aside) and listed in the result, never imported squashed.
 			if g := configdoc.GrowFolderMinimums(d); len(g) > 0 {
 				grownFolders = append(grownFolders, importedGrowth{dash: d, grown: g})
 			}
 			if verr := configdoc.VerifyImportedDashboard(d); verr != nil {
-				writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q is damaged in this file: %s", dashboardLabel(d), verifyProblems(verr)), http.StatusBadRequest)
+				writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q is damaged in this file: %s. Nothing was imported.", dashboardLabel(d), importCheckProblem(dashboardLabel(d), verr, ownFile)), http.StatusBadRequest)
 				return
 			}
 			imported = append(imported, d)
 			unknown = append(unknown, configdoc.UnknownFields(d))
 			continue
 		}
+		// A tile whose address HOPS can't open is left out on its own and listed (a converter has
+		// already done this for its own items).
+		badTiles = append(badTiles, leaveOutBadTilesV2(d)...)
 		v3, sizes, err := configdoc.ConvertDashboardV2Full(d)
 		if err != nil {
-			writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q couldn't be brought into HOPS: %v", dashboardLabel(d), err), http.StatusBadRequest)
+			writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q couldn't be brought into HOPS: %s. Nothing was imported.", dashboardLabel(d), importCheckProblem(dashboardLabel(d), err, ownFile)), http.StatusBadRequest)
 			return
 		}
 		if g := configdoc.GrowFolderMinimums(v3); len(g) > 0 { // the converter's backstop
@@ -2113,12 +2001,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			nil, sizes,
 		)
 		if verr != nil {
-			var ve *configdoc.VerifyError
-			msg := verr.Error()
-			if errors.As(verr, &ve) {
-				msg = strings.Join(ve.Problems, "; ")
-			}
-			writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q didn't come through unchanged: %s", dashboardLabel(d), msg), http.StatusBadRequest)
+			writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q didn't come through unchanged: %s. Nothing was imported.", dashboardLabel(d), importCheckProblem(dashboardLabel(d), verr, ownFile)), http.StatusBadRequest)
 			return
 		}
 		imported = append(imported, v3)
@@ -2128,6 +2011,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			sizeChanges = append(sizeChanges, importedSizes{dash: v3, changes: sizes})
 		}
 	}
+	notCarried = append(notCarried, addressLines(badTiles, badAway, len(rawDashboards))...)
 	// A dashboard the editor could never save (too deep, too many items or
 	// tabs) is refused now, not after the user has started editing it. The
 	// v3 ones were checked above; this covers the converted formats.

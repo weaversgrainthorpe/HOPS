@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/models"
 	xhtml "golang.org/x/net/html"
 )
@@ -37,6 +38,59 @@ func linkProblem(raw string) string {
 		return "its address isn't a web address HOPS can open"
 	}
 	return ""
+}
+
+// TileAddressProblem is why an address can't be a tile's, in plain words ("it has no address", or
+// that HOPS can't open it), or "" when it can. It is the rule a saved tile is checked by
+// (configdoc.ValidTileURL), so a tile an importer keeps never fails the save checks after it, and one
+// unusable address leaves out only its own tile, never the whole file (Task 151).
+func TileAddressProblem(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "it has no address"
+	}
+	if configdoc.ValidTileURL(s) {
+		return ""
+	}
+	shown := s
+	if c, cut := capRunes(s, 60); cut {
+		shown = c + "…"
+	}
+	return fmt.Sprintf("its address %q isn't one HOPS can open (a web address, or one starting ssh://, ftp:// or mailto:)", shown)
+}
+
+// unopenable collects, over one import, the items left out because their address can't be a tile's.
+type unopenable struct{ items []string }
+
+// keep reports whether an item with this address can be a tile; when it can't, the item is listed
+// with why.
+func (u *unopenable) keep(name, address string) bool {
+	why := TileAddressProblem(address)
+	if why == "" {
+		return true
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "(no name)"
+	}
+	if c, cut := capRunes(name, 80); cut {
+		name = c + "…"
+	}
+	u.items = append(u.items, name+": "+why)
+	return false
+}
+
+// notes is the result's line for the items left out, or nil.
+func (u *unopenable) notes(what string) []string {
+	if len(u.items) == 0 {
+		return nil
+	}
+	const max = 8
+	shown := strings.Join(u.items[:min(len(u.items), max)], "; ")
+	if len(u.items) > max {
+		shown += fmt.Sprintf("; and %d more", len(u.items)-max)
+	}
+	return []string{fmt.Sprintf("Not brought in: %s with no address a tile can open: %s. To add one, make a tile in edit mode and give it an address HOPS can open.", countNoun(len(u.items), what), shown)}
 }
 
 // linksFolder makes the "Links" folder from the header links (nil when none can be a tile), and

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -136,6 +137,10 @@ type heimdallSource struct {
 	notes  []string // what the reader itself found left out (fields of the export)
 	// tagOrder is each tag's own place in Heimdall's tag bar (the database has it; the export doesn't).
 	tagOrder map[string]int
+	// tagColour is each tag's own colour, kept as its folder's colour (the database has it).
+	tagColour map[string]string
+	// hiddenTags are tags Heimdall's tag bar didn't show ("pinned" off; the database has it).
+	hiddenTags []string
 }
 
 // buildHeimdall lays the apps out as Heimdall shows them and returns the HOPS dashboard and notes.
@@ -160,6 +165,18 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, er
 	}
 	budget := &importBudget{}
 	sort.SliceStable(apps, func(i, j int) bool { return apps[i].order < apps[j].order })
+	// An app with no address a tile can open is left out on its own and listed (Task 151).
+	unusable := &unopenable{}
+	kept := apps[:0:0]
+	hasTags := false
+	for _, a := range apps {
+		if unusable.keep(a.title, a.url) {
+			a.url = strings.TrimSpace(a.url)
+			kept = append(kept, a)
+			hasTags = hasTags || len(a.tags) > 0
+		}
+	}
+	apps = kept
 
 	const home, unpinned = "Home", "Not pinned in Heimdall"
 	byFolder := map[string][]int{}
@@ -277,10 +294,23 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, er
 		}
 	}
 
+	// Each tag's colour by its folder's key (the tag's name, cut as the apps' tags were); only a
+	// colour written as #rgb or #rrggbb (Heimdall's colour picker) is used.
+	tagColours := map[string]string{}
+	for t, c := range src.tagColour {
+		if hexColour.MatchString(c) {
+			k, _ := capRunes(strings.TrimSpace(t), MaxImportNameRunes)
+			tagColours[k] = c
+		}
+	}
 	dashboard := models.Dashboard{ID: "heimdall", Name: "Heimdall", Path: "/heimdall", Tabs: make([]models.Tab, 0)}
 	tab := models.Tab{ID: "main", Name: "Main", Groups: make([]models.Group, 0)}
 	for fi, f := range folders {
 		g := models.Group{ID: fmt.Sprintf("group-%d", fi), Name: f.name, Order: fi, Entries: make([]models.Entry, 0)}
+		// A tag's own colour is its folder's colour (a tag folder's key is the tag's name).
+		if c, ok := tagColours[f.key]; ok {
+			g.Color = c
+		}
 		if err := budget.folder(g); err != nil {
 			return nil, nil, err
 		}
@@ -315,7 +345,21 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, er
 	if len(secondDescriptions) > 0 {
 		notes = append(notes, fmt.Sprintf("Not brought in: descriptions on %s, because each also had an app description, which HOPS used: %s.", countNoun(len(secondDescriptions), "app"), noteList(secondDescriptions)))
 	}
+	notes = append(notes, unusable.notes("app")...)
+	if src.export && hasTags {
+		notes = append(notes, "A Heimdall export doesn't say which apps were also on Heimdall's home dashboard, so an app in a tag is only in its tag's folder (Home has only the apps with no tag). To bring that in too, import Heimdall's database, app.sqlite, instead.")
+	}
+	if len(src.hiddenTags) > 0 {
+		notes = append(notes, fmt.Sprintf("Not brought in: that Heimdall's tag bar didn't show %s: %s. HOPS shows each tag's folder like any other; to hide one, delete the folder in edit mode, or close it so it starts closed.", countNoun(len(src.hiddenTags), "tag"), noteList(src.hiddenTags)))
+	}
 	notes = append(notes, src.notes...)
+	if tileCount(dashboard) == 0 && len(unusable.items) > 0 {
+		what := "database"
+		if src.export {
+			what = "export"
+		}
+		return nil, nil, noneOpenable("Heimdall "+what, "app", unusable)
+	}
 	if tileCount(dashboard) == 0 {
 		what := "database"
 		if src.export {
@@ -329,6 +373,9 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, er
 	out, err := json.Marshal(map[string]interface{}{"dashboards": []models.Dashboard{dashboard}})
 	return out, notes, err
 }
+
+// hexColour is a colour as Heimdall's colour picker writes it.
+var hexColour = regexp.MustCompile(`^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
 
 // heimdallExportItem is one app in a Heimdall export (Heimdall's /api/item list).
 type heimdallExportItem struct {

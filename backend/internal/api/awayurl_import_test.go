@@ -9,7 +9,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
-// An imported v3 export carries a tile's awayUrl through; a bad one is refused.
+// An imported v3 export carries a tile's awayUrl through; a bad one is left out of its tile, listed,
+// and never stored (Task 151), the tile kept with its main address.
 func TestImport_AwayURL(t *testing.T) {
 	withAway := func(t *testing.T, c *apiClient, away string) []byte {
 		var env map[string]interface{}
@@ -54,8 +55,14 @@ func TestImport_AwayURL(t *testing.T) {
 		c := newClient(t, router)
 		seed(t, db)
 		code, resp := c.importFile(withAway(t, c, "javascript:alert(1)"))
-		if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "awayUrl") {
+		if code != 200 || !strings.Contains(fmt.Sprint(resp["notCarried"]), "Not brought in: the away address of 1 tile, because HOPS can't open it") {
 			t.Fatalf("got %d %v", code, resp)
+		}
+		if strings.Contains(storedRaw(db), "javascript:") {
+			t.Error("the refused away address was stored")
+		}
+		if n := strings.Count(storedRaw(db), "https://example.com"); n < 2 {
+			t.Errorf("the tile wasn't brought in with its main address (%d copies)", n)
 		}
 	})
 }

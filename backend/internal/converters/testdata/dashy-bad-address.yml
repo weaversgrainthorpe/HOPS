@@ -1,0 +1,26 @@
+# Written for HOPS's import tests (Task 151): good items around ones whose address HOPS can't open.
+# Dashy's clipboard mode copies the item's url as plain text, so "ssh admin@host" with target
+# clipboard is a normal Dashy item. Each unusable one is left out on its own and listed (a sub-item
+# too); the rest comes in, and the file is never refused.
+pageInfo:
+  title: Bad address
+sections:
+  - name: Public sites
+    items:
+      - title: GitHub
+        url: https://github.com
+      - title: Copy SSH command
+        url: ssh admin@198.51.100.5
+        target: clipboard
+        tags: [ssh]
+      - title: No address
+        description: Nothing to open
+      - title: Wikipedia
+        url: https://en.wikipedia.org
+      - title: Grouped
+        url: https://grouped.example.lan
+        subItems:
+          - title: Sub good
+            url: https://sub.example.lan
+          - title: Sub bad
+            url: data:text/html,hello

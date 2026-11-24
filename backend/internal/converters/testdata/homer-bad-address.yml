@@ -1,0 +1,21 @@
+# Written for HOPS's import tests (Task 151): good items around ones whose address HOPS can't open
+# (plain text, a javascript: address) or that have none (a smart card such as OpenWeather). Each is
+# left out on its own and listed; the rest comes in, and the file is never refused.
+title: "Bad address"
+services:
+  - name: "Apps"
+    items:
+      - name: "Good one"
+        url: "https://one.example.lan"
+      - name: "Copy SSH command"
+        url: "ssh admin@198.51.100.5"
+      - name: "Good two"
+        url: "https://two.example.lan"
+      - name: "Weather"
+        subtitle: "Back garden"
+        type: "OpenWeather"
+        location: "London"
+      - name: "Script"
+        url: "javascript:alert(1)"
+      - name: "Good three"
+        url: "ssh://admin@198.51.100.6"
