@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
@@ -425,6 +426,23 @@ describe('Settings › Backgrounds', () => {
 		await fireEvent.click(within(dlg).getByRole('button', { name: /Save/ }));
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Edit background: / })).toBeNull());
 		expect(api.updateBackground).toHaveBeenLastCalledWith('aaaa', { name: 'Racks', category: 'network' });
+	});
+
+	it('after a save the list is read again for the background saved: never "couldn\'t be read again" (owner NE9, 2026-11-24)', async () => {
+		const { toast } = await import('$lib/stores/toast');
+		const err = vi.spyOn(toast, 'error');
+		await shown();
+		const reads = api.getBackgrounds.mock.calls.length;
+		await fireEvent.click(within(rowOf(yours(), A)).getByRole('button', { name: 'Edit Rack room' }));
+		const dlg = await screen.findByRole('dialog', { name: /^Edit background: / });
+		await fireEvent.input(within(dlg).getByRole('textbox', { name: 'Name' }), { target: { value: 'Racks' } });
+		api.updateBackground.mockResolvedValueOnce(undefined);
+		await fireEvent.click(within(dlg).getByRole('button', { name: /Save/ }));
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Edit background: / })).toBeNull());
+		await waitFor(() => expect(api.getBackgrounds.mock.calls.length).toBeGreaterThan(reads));
+		await tick();
+		expect(err.mock.calls.map((c) => String(c[0])).filter((m) => m.includes("couldn't be read again"))).toEqual([]);
+		err.mockRestore();
 	});
 
 	it('Edit… with nothing changed closes without saving (as Edit icon: one shared Edit background dialog)', async () => {

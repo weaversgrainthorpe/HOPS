@@ -90,10 +90,18 @@
     }
     saving = false;
     toast.success(`Saved "${changes.name ?? was}"`);
-    onclose();
     // Saved: what happens next (re-reading the list) is the caller's, and says its own failures.
+    // It is STARTED before the dialog closes: the caller's onsaved reads the picture it was opened
+    // for (an {#if}'s @const), which closing clears; started after, it read null (owner NE9, 2026-11-24).
+    let after: Promise<void> | void;
     try {
-      await onsaved?.();
+      after = onsaved?.();
+    } catch (e) {
+      after = Promise.reject(e);
+    }
+    onclose();
+    try {
+      await after;
     } catch (e) {
       toast.error(`Saved "${changes.name ?? was}", but the list couldn't be read again: ${errorReason(e)}`);
     }
