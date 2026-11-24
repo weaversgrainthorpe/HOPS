@@ -39,6 +39,7 @@
     YOUR_ICONS,
     UPLOADS_ICON_CATEGORY,
     uploadsHint,
+    PICTURE_RIGHTS_HINT,
     type IconUsage,
     type IconSort,
     type IconUse
@@ -370,6 +371,7 @@
   {/if}
   <!-- Where an upload goes (always Uploads, Tasks 90 and 95), and how to move one: the same line here and in the picker. -->
   <p class="muted small limit-note uploads-note" data-testid="upload-hint">{uploadsHint(YOUR_ICONS.name)}</p>
+  <p class="muted small limit-note uploads-note" data-testid="picture-rights-hint">{PICTURE_RIGHTS_HINT}</p>
   <!-- Where the upload is: the largest file it takes (one sentence, as on Settings › Backgrounds). In the picker
        (opened while editing) it is plain text, never a link that would leave the edit (Task 123). -->
   <p class="muted small limit-note" data-testid="upload-limit">

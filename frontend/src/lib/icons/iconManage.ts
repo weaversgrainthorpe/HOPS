@@ -64,6 +64,13 @@ export function uploadsHint(section: string): string {
 }
 
 /**
+ * THE line about the right to use a picture (owner ruling Task 152, 2026-11-24, checklist NE10), said once
+ * wherever a user adds a picture of their own (Upload, From address): both icon and background lists, both
+ * pickers, the icon editor's Upload. A quiet hint, never a toast, alert or warning colour. Not on built-ins.
+ */
+export const PICTURE_RIGHTS_HINT = 'Only add pictures you have the right to use. HOPS keeps its own copy.';
+
+/**
  * Where an icon uploaded from a tile, folder or tab dialog goes: the built-in Uploads category (the
  * same name as on Settings › Icons and Backgrounds' "Uploads"). Every message that says so uses this.
  */

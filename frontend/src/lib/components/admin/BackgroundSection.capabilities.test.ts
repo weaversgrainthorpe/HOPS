@@ -1,3 +1,4 @@
+import { PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import BackgroundSection from './BackgroundSection.svelte';
@@ -223,6 +224,8 @@ describe("the picker's categories", () => {
     // The same line as Settings › Backgrounds (one shared uploadsHint, Task 95).
     const hint = screen.getByTestId('upload-hint');
     expect(hint.textContent).toBe('Uploads go into Backgrounds › Uploads. To move one to another category, use its Edit…');
+    expect(screen.getAllByText(PICTURE_RIGHTS_HINT)).toHaveLength(1);
+    expect(screen.getByTestId('picture-rights-hint').textContent).toBe(PICTURE_RIGHTS_HINT);
   });
 
   it('an upload in the picker goes into Uploads (category "uploaded"), whatever the Category filter shows', async () => {

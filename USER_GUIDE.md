@@ -950,7 +950,7 @@ large at the top of its dialog too.
 
 **Upload icons** (one or several at a time), or add one **From address**.
 Both always go into **Uploads**, as the line under **Upload** says; to move
-an icon to another category, click its **Edit…**. **Built-in icons** uses the same layout, with **Copy
+an icon to another category, click its **Edit…**. A line there reminds you to add only pictures you have the right to use; HOPS keeps its own copy (the same line is wherever you add a picture, in the pickers too). **Built-in icons** uses the same layout, with **Copy
 name** instead of Edit… and Delete; its **Source** buttons (under its
 heading, each with how many icons that set holds) show only one set, such
 as **Material Design**.
@@ -2116,7 +2116,7 @@ For backgrounds:
   bigger view.
 - **Upload backgrounds**: your own JPEG, PNG, GIF or WebP, up to 25 MB by
   default (**Settings › Global settings › Uploads › Largest background**). An upload, and **From address**, always go into
-  **Backgrounds › Uploads**, as the line under **Upload** says. Each file's
+  **Backgrounds › Uploads**, as the line under **Upload** says. Another line asks you to add only pictures you have the right to use; HOPS keeps its own copy. Each file's
   result is listed. To move a background to another category, click its
   **Edit…**. You add, change and delete categories on **Settings ›
   Backgrounds**.

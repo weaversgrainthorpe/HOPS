@@ -1,3 +1,4 @@
+import { PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { readFileSync } from 'node:fs';
@@ -558,6 +559,8 @@ describe('/settings/icons', () => {
 		expect(within(screen.getByRole('group', { name: 'Icon actions' })).queryByRole('combobox')).toBeNull();
 		expect(document.getElementById('icons-upload-into')).toBeNull();
 		expect(screen.getByTestId('upload-hint').textContent).toBe('Uploads go into Your icons › Uploads. To move one to another category, use its Edit…');
+		expect(screen.getAllByText(PICTURE_RIGHTS_HINT)).toHaveLength(1);
+		expect(screen.getByTestId('picture-rights-hint').textContent).toBe(PICTURE_RIGHTS_HINT);
 	});
 
 	it('uploads several files into Uploads and reports each one', async () => {

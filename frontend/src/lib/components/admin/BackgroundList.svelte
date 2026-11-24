@@ -49,7 +49,7 @@
     type BackgroundUsage,
     type BackgroundUse
   } from '$lib/backgrounds/backgroundManage';
-  import { shownIconName, uploadsHint } from '$lib/icons/iconManage';
+  import { shownIconName, uploadsHint, PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
   import { GLOBAL_SETTING_GROUPS } from '$lib/settings/globalGroups';
   import { backgroundPlace } from '$lib/usage/places';
 
@@ -536,6 +536,7 @@
     {/if}
     <!-- Where an upload goes (always Uploads, Tasks 90 and 95), and how to move one: the same line here and in the picker. -->
     <p class="muted small limit-note uploads-note" data-testid="upload-hint">{uploadsHint('Backgrounds')}</p>
+    <p class="muted small limit-note uploads-note" data-testid="picture-rights-hint">{PICTURE_RIGHTS_HINT}</p>
     <!-- Where the upload is: the largest file it takes (one sentence, as on Settings › Icons). In the picker
          (opened while editing) it is plain text, never a link that would leave the edit (Task 123). -->
     <p class="muted small limit-note" data-testid="upload-limit">

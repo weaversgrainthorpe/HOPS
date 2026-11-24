@@ -15,7 +15,7 @@
   import IconPickerModal from './IconPickerModal.svelte';
   import { uploadIcon } from '$lib/utils/api';
   import { loadIconLibrary } from '$lib/icons/iconLibrary';
-  import { iconUrlSummary, nameFromFile, uploadTypeProblem, ICON_UPLOAD_TYPES, UPLOADS_PLACE } from '$lib/icons/iconManage';
+  import { iconUrlSummary, nameFromFile, uploadTypeProblem, ICON_UPLOAD_TYPES, UPLOADS_PLACE, PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
   import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
   import { topIcons, type IconHit } from '$lib/icons/iconSearch';
   import { buildPackagedPool, ONLINE_ONLY } from '$lib/icons/packagedIcons';
@@ -507,6 +507,7 @@
     <!-- Where an upload goes, said where it is made (not on hover only): plain text, so touch users see it too.
          Where they are sorted is plain text too, never a link that would leave the edit (Task 123). -->
     <p class="hint upload-hint" data-testid="icon-upload-hint">Uploads go into Your icons › Uploads. Sort them in Settings › Icons.</p>
+    <p class="hint upload-hint" data-testid="picture-rights-hint">{PICTURE_RIGHTS_HINT}</p>
 
     {#if uploadError}
       <small class="error-text" role="alert">{uploadError}</small>

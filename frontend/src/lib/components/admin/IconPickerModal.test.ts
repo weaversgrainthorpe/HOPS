@@ -39,7 +39,7 @@ vi.mock('$lib/stores/toast', () => ({ toast: toastMock }));
 import IconPickerModal from './IconPickerModal.svelte';
 import { resetIconLibrary } from '$lib/icons/iconLibrary';
 import { IconInUseError } from '$lib/utils/api';
-import { uploadsHint } from '$lib/icons/iconManage';
+import { uploadsHint, PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
 
 const cats = [
 	{ id: 'uploads', name: 'Uploads', icon: 'mdi:cloud-upload-outline', order: -1, isPreset: true, createdAt: '' },
@@ -158,6 +158,8 @@ describe('IconPickerModal: the Settings › Icons list, in choose mode', () => {
 		const hint = screen.getByTestId('upload-hint');
 		expect(hint.textContent).toBe('Uploads go into Your icons › Uploads. To move one to another category, use its Edit…');
 		expect(hint.textContent).toBe(uploadsHint('Your icons'));
+		expect(screen.getAllByText(PICTURE_RIGHTS_HINT)).toHaveLength(1);
+		expect(screen.getByTestId('picture-rights-hint').textContent).toBe(PICTURE_RIGHTS_HINT);
 	});
 });
 

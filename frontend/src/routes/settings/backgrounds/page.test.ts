@@ -1,3 +1,4 @@
+import { PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { readFileSync } from 'node:fs';
@@ -828,6 +829,8 @@ describe('Settings › Backgrounds has no category choice for uploads: every upl
 		expect(within(screen.getByRole('group', { name: 'Background actions' })).queryByRole('combobox')).toBeNull();
 		expect(document.getElementById('backgrounds-upload-into')).toBeNull();
 		expect(screen.getByTestId('upload-hint').textContent).toBe('Uploads go into Backgrounds › Uploads. To move one to another category, use its Edit…');
+		expect(screen.getAllByText(PICTURE_RIGHTS_HINT)).toHaveLength(1);
+		expect(screen.getByTestId('picture-rights-hint').textContent).toBe(PICTURE_RIGHTS_HINT);
 		await fireEvent.change(screen.getByRole('combobox', { name: 'Category' }), { target: { value: 'servers' } });
 		const input = screen.getByLabelText('Choose backgrounds to upload') as HTMLInputElement;
 		const f = new File(['a'], 'one.png', { type: 'image/png' });
