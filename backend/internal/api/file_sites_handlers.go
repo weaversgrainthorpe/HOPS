@@ -78,18 +78,18 @@ type fileUploadAnswer struct {
 	// same counts a started check keeps (FileUploadNotes). The page says each
 	// non-zero one in the words its results page's warnings use, also when no
 	// check starts (a Caddy config forwarding only to container names, say).
-	ProxyLocal     int     `json:"proxyLocal"`
-	ProxyNotPaired int     `json:"proxyNotPaired"`
-	ProxyNoAddress int     `json:"proxyNoAddress"`
-	ProxyTooDeep   int     `json:"proxyTooDeep"`
+	ProxyLocal     int `json:"proxyLocal"`
+	ProxyNotPaired int `json:"proxyNotPaired"`
+	ProxyNoAddress int `json:"proxyNoAddress"`
+	ProxyTooDeep   int `json:"proxyTooDeep"`
 	// Task 161: an Nginx Proxy Manager export that isn't valid JSON, Caddy's
 	// JSON config with no site HOPS can read, and the names the proxy
 	// settings forward (above 0: a proxy's settings).
-	NPMUnreadable bool `json:"npmUnreadable"`
-	CaddyNoSites  bool `json:"caddyNoSites"`
-	ProxySites    int  `json:"proxySites"`
-	ScanID         *string `json:"scanId"`
-	ScanBusy       bool    `json:"scanBusy"`
+	NPMUnreadable bool    `json:"npmUnreadable"`
+	CaddyNoSites  bool    `json:"caddyNoSites"`
+	ProxySites    int     `json:"proxySites"`
+	ScanID        *string `json:"scanId"`
+	ScanBusy      bool    `json:"scanBusy"`
 	// Messages: plain words the page shows as they are ("nothing found",
 	// "a scan is running").
 	Messages []string `json:"messages"`

@@ -67,3 +67,83 @@ func TestScanWarningsNotSavedSaid(t *testing.T) {
 		}
 	}
 }
+
+// Task 161 (M3): a row whose saved changes or findings can't be read back
+// says so (DetailsUnreadable), never quietly showing HOPS's suggestion; an
+// empty value is a real "none".
+func TestResultDetailsUnreadableSaid(t *testing.T) {
+	_, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.CreateScan("d1", "192.0.2.0/24", "light", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"ok", "bad-overrides", "bad-raw", "empty"} {
+		if err := store.InsertResult(&Result{ID: id, ScanID: "d1", Host: "192.0.2.5", Port: 80, DetectorID: "core/http-fallback",
+			Confidence: "medium", SuggestedURL: "http://192.0.2.5", CurateState: CuratePending,
+			CurateOverrides: map[string]interface{}{"name": "Proxmox (main)"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for q, id := range map[string]string{
+		`UPDATE scan_results SET curate_overrides = '{"name": "Prox' WHERE id = ?`:         "bad-overrides",
+		`UPDATE scan_results SET raw_fingerprint = 'not json' WHERE id = ?`:                "bad-raw",
+		`UPDATE scan_results SET raw_fingerprint = '', curate_overrides = '' WHERE id = ?`: "empty",
+	} {
+		if _, err := store.db.Exec(q, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := store.ListResultsSince("d1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, r := range rows {
+		got[r.ID] = r.DetailsUnreadable
+	}
+	want := map[string]bool{"ok": false, "bad-overrides": true, "bad-raw": true, "empty": false}
+	for id, w := range want {
+		if got[id] != w {
+			t.Errorf("%s: unreadable %v, want %v", id, got[id], w)
+		}
+	}
+}
+
+// Task 161 (M6): a check whose progress can't be saved says so on its
+// page, once, and still finishes.
+func TestProgressNotSavedSaid(t *testing.T) {
+	withFakeFileDNS(t, map[string][]string{"public.example.com": {"203.0.113.5"}})
+	o, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.db.Exec(`CREATE TRIGGER no_progress BEFORE UPDATE OF progress_done ON scans BEGIN SELECT RAISE(FAIL, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	_, _, sc, _ := runFileCheckOn(t, o, store, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
+	want := strings.ReplaceAll(WarnProgressNotSaved, "this scan's", "this check's")
+	n := 0
+	for _, w := range o.Warnings(sc.ID) {
+		if w == want {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("progress warning said %d times: %q", n, o.Warnings(sc.ID))
+	}
+	if sc.State != StateComplete {
+		t.Errorf("state %s", sc.State)
+	}
+}
+
+// Task 161 (L7): a scan that couldn't start, whose reason couldn't be saved
+// as its error, says the reason as a warning.
+func TestScanStartReasonSaidWhenNotSaved(t *testing.T) {
+	o, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.CreateScan("bad", "not an address", IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.Exec(`CREATE TRIGGER no_state BEFORE UPDATE OF state ON scans BEGIN SELECT RAISE(FAIL, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	o.runScan("bad")
+	if got := strings.Join(o.Warnings("bad"), "\n"); !strings.Contains(got, "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan") {
+		t.Errorf("warnings = %q", got)
+	}
+}

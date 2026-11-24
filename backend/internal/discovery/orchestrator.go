@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -184,6 +185,21 @@ func (o *Orchestrator) addWarning(scanID, msg string) {
 		o.warningsMu.Unlock()
 	}
 }
+
+// progressNotSaved says, once per scan, that its state or progress couldn't
+// be saved (Task 161, M6): the list and the bar may not have shown it moving.
+// noun: "scan", or "check" for a file check.
+func (o *Orchestrator) progressNotSaved(scanID, noun string, err error) {
+	msg := strings.ReplaceAll(WarnProgressNotSaved, "this scan's", "this "+noun+"'s")
+	if slices.Contains(o.Warnings(scanID), msg) {
+		return // said, and logged, once
+	}
+	slog.Error("discovery: couldn't save a scan's progress", "component", "discovery", "scan_id", scanID, "error", err)
+	o.addWarning(scanID, msg)
+}
+
+// WarnProgressNotSaved: a scan's state or progress couldn't be saved.
+const WarnProgressNotSaved = "HOPS couldn't save this scan's progress while it ran, so the list and the progress bar may not have shown it moving. Its results are here as it found them. Details are in Settings › Logs."
 
 // WarningsNotSaved: a scan's warning couldn't be saved with it, so it lasts
 // only until HOPS restarts.
@@ -505,6 +521,11 @@ func (o *Orchestrator) runScan(scanID string) {
 		slog.Error("discovery: scan disappeared before worker started",
 			"component", "discovery", "scan_id", scanID, "error", err)
 		o.takeFilePlan(scanID) // a file check's addresses don't outlive it
+		if !errors.Is(err, sql.ErrNoRows) {
+			// Still there but unreadable: its page says why it never ran (L7),
+			// beside the "stopped" words SettleStuck gives it.
+			o.addWarning(scanID, "HOPS couldn't read this scan when it was about to start, so it didn't run. Start it again; if it keeps happening, see Settings › Logs.")
+		}
 		return
 	}
 
@@ -519,7 +540,11 @@ func (o *Orchestrator) runScan(scanID string) {
 
 	hosts, err := expandTargets(scan.CIDR)
 	if err != nil {
-		_ = o.store.SetScanState(scanID, StateFailed, "invalid targets: "+err.Error())
+		if serr := o.store.SetScanState(scanID, StateFailed, "invalid targets: "+err.Error()); serr != nil {
+			// The reason isn't saved as its error: said as a warning (L7).
+			slog.Error("discovery: couldn't mark a scan failed", "component", "discovery", "scan_id", scanID, "error", serr)
+			o.addWarning(scanID, "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan ("+plainerr.Reason(err)+"). Start a new scan with them typed again.")
+		}
 		return
 	}
 	// This computer's gateway (usually the router) is checked first in a Light
@@ -559,12 +584,10 @@ func (o *Orchestrator) runScan(scanID string) {
 
 	total := len(hosts)
 	if err := o.store.UpdateScanProgress(scanID, 0, total); err != nil {
-		slog.Error("discovery: failed to persist initial progress",
-			"component", "discovery", "scan_id", scanID, "error", err)
+		o.progressNotSaved(scanID, "scan", err)
 	}
 	if err := o.store.SetScanState(scanID, StateRunning, ""); err != nil {
-		slog.Error("discovery: failed to mark scan running",
-			"component", "discovery", "scan_id", scanID, "error", err)
+		o.progressNotSaved(scanID, "scan", err)
 	}
 	slog.Info("discovery scan started",
 		"component", "discovery", "scan_id", scanID,
@@ -659,8 +682,7 @@ func (o *Orchestrator) runScan(scanID string) {
 				persist := done
 				doneMu.Unlock()
 				if err := o.store.UpdateScanProgress(scanID, persist, total); err != nil {
-					slog.Debug("discovery: progress update failed",
-						"component", "discovery", "scan_id", scanID, "error", err)
+					o.progressNotSaved(scanID, "scan", err)
 				}
 			}(host)
 		}
@@ -668,7 +690,9 @@ func (o *Orchestrator) runScan(scanID string) {
 	} else {
 		// Passive-only: mark progress at 100 % so the UI doesn't sit
 		// at 0 / N forever.
-		_ = o.store.UpdateScanProgress(scanID, total, total)
+		if err := o.store.UpdateScanProgress(scanID, total, total); err != nil {
+			o.progressNotSaved(scanID, "scan", err)
+		}
 	}
 
 	// Emit mDNS-derived Results for hosts no active detector picked up.
@@ -699,6 +723,9 @@ func (o *Orchestrator) runScan(scanID string) {
 		if added > 0 {
 			o.addWarning(scanID, plural(added, "row was", "rows were")+
 				" already added as a tile with a link by name that another machine also has. Check the link of those tiles on your dashboard.")
+		}
+		for _, name := range domainLinks.unmarked {
+			o.addWarning(scanID, fmt.Sprintf("HOPS couldn't mark %q as having a name another machine also has. Check that tile's link on your dashboard. Details are in Settings › Logs.", name))
 		}
 		domainLinks.logSummary(scanID)
 	}
@@ -1365,7 +1392,13 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	if err != nil {
 		slog.Warn("discovery: mDNS browse failed",
 			"component", "discovery", "error", err)
-		o.addWarning(scanID, "Devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't listen for them here ("+plainerr.Reason(err)+").")
+		msg := "Devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't listen for them here (" + plainerr.Reason(err) + ")."
+		// Only some questions couldn't be sent (Task 161, L5): said as that.
+		var partial *partialSendError
+		if errors.As(err, &partial) {
+			msg = fmt.Sprintf("Some devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't send %d of its %d questions for them (%s).", partial.unsent, partial.total, plainerr.Reason(partial.err))
+		}
+		o.addWarning(scanID, msg)
 	}
 	// Whatever arrived before a failure is still real.
 	for _, e := range entries {
@@ -1396,7 +1429,12 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	if err != nil {
 		slog.Warn("discovery: SSDP browse failed",
 			"component", "discovery", "error", err)
-		o.addWarning(scanID, "Smart TVs and media players may be missing: HOPS couldn't ask for them here ("+plainerr.Reason(err)+").")
+		msg := "Smart TVs and media players may be missing: HOPS couldn't ask for them here (" + plainerr.Reason(err) + ")."
+		if errors.Is(err, errSSDPCapped) {
+			// More answered than HOPS asks about (Task 161, L5).
+			msg = fmt.Sprintf("Some smart TVs and media players may be missing: more than %d devices answered, and HOPS asks only the first %d what they are.", ssdpMaxFetches, ssdpMaxFetches)
+		}
+		o.addWarning(scanID, msg)
 	}
 	for _, d := range devs {
 		hints.putSSDP(d.Host, d)

@@ -463,11 +463,13 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 	scanID := scan.ID
 	plan := o.takeFilePlan(scanID)
 	if err := o.store.SetScanState(scanID, StateRunning, ""); err != nil {
-		slog.Error("discovery: failed to mark scan running", "component", "discovery", "scan_id", scanID, "error", err)
+		o.progressNotSaved(scanID, "check", err)
 	}
 	if plan == nil {
 		o.addWarning(scanID, fileCheckNoPlanText)
-		_ = o.store.UpdateScanProgress(scanID, 0, 0)
+		if err := o.store.UpdateScanProgress(scanID, 0, 0); err != nil {
+			o.progressNotSaved(scanID, "check", err)
+		}
 		return
 	}
 	fr := newFileResolver()
@@ -565,7 +567,9 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 	}
 	r.total = min(len(names), maxFileLookupNames)
 	r.o.setProgressOf(r.scanID, "names")
-	_ = r.o.store.UpdateScanProgress(r.scanID, 0, r.total)
+	if err := r.o.store.UpdateScanProgress(r.scanID, 0, r.total); err != nil {
+		r.o.progressNotSaved(r.scanID, "check", err)
+	}
 	if len(names) > 0 {
 		r.o.setPhase(r.scanID, r.passLead()+fmt.Sprintf("Looking up %d names to see which are on your home network…", r.total))
 	}
@@ -632,7 +636,7 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 func (r *fileCheckRun) progress(n int) {
 	done := r.done.Add(int64(n))
 	if err := r.o.store.UpdateScanProgress(r.scanID, int(done), r.total); err != nil {
-		slog.Debug("discovery: progress update failed", "component", "discovery", "scan_id", r.scanID, "error", err)
+		r.o.progressNotSaved(r.scanID, "check", err)
 	}
 }
 
@@ -687,7 +691,9 @@ func (r *fileCheckRun) check(ctx context.Context, kept []FileAddress) {
 	r.total = len(kept)
 	r.done.Store(0)
 	r.o.setProgressOf(r.scanID, "addresses")
-	_ = r.o.store.UpdateScanProgress(r.scanID, 0, r.total)
+	if err := r.o.store.UpdateScanProgress(r.scanID, 0, r.total); err != nil {
+		r.o.progressNotSaved(r.scanID, "check", err)
+	}
 	if len(kept) == 0 {
 		return
 	}

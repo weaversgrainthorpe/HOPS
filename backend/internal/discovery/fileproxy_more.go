@@ -136,7 +136,7 @@ func haproxyPairs(text string, c *pairCollector) {
 					for j < len(cond) && cond[j] != "}" {
 						j++
 					}
-					take(haproxyHostValues(cond[i+1:j]))
+					take(haproxyHostValues(cond[i+1 : j]))
 					i = j
 					continue
 				}

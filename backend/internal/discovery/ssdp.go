@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -111,6 +112,7 @@ func browseSSDPForHosts(ctx context.Context, allow hostAllowlist) ([]ssdpDevice,
 	pending := map[string]pendingLocation{}
 
 	var listenErr error
+	capped := false
 	buf := make([]byte, 4096)
 	for ctx.Err() == nil {
 		n, src, err := conn.ReadFromUDP(buf)
@@ -133,6 +135,7 @@ func browseSSDPForHosts(ctx context.Context, allow hostAllowlist) ([]ssdpDevice,
 		}
 		pending[location] = pendingLocation{ip: ip, server: server}
 		if len(pending) >= ssdpMaxFetches {
+			capped = true // the rest aren't heard: said (Task 161, L5)
 			break
 		}
 	}
@@ -141,8 +144,14 @@ func browseSSDPForHosts(ctx context.Context, allow hostAllowlist) ([]ssdpDevice,
 	if listenErr != nil {
 		return out, fmt.Errorf("listening for answers: %w", listenErr)
 	}
+	if fetchErr == nil && capped {
+		return out, errSSDPCapped
+	}
 	return out, fetchErr
 }
+
+// errSSDPCapped: more devices answered than HOPS asks about (ssdpMaxFetches).
+var errSSDPCapped = errors.New("more devices answered than HOPS asks about")
 
 // pendingLocation is one SSDP responder whose device description is still
 // to be fetched.

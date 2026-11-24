@@ -507,6 +507,33 @@ func TestDomainCheckLateSharedTileIsSaid(t *testing.T) {
 	}
 }
 
+// Task 161 (M7): a tile's row that couldn't be marked as shared is named,
+// for the scan's warning, never only in the log.
+func TestDomainCheckLateSharedUnmarkedNamed(t *testing.T) {
+	domainSites(t, map[string][]string{"tiled.example.com": {"127.0.0.1"}},
+		map[string]http.Handler{"tiled.example.com": bodyPage("ProxApp")})
+	_, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.CreateScan("lu", "192.0.2.0/24", IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	c := newDomainChecker("example.com", testDomainDets, nil)
+	ctx := context.Background()
+	first := &Result{ID: "tile", ScanID: "lu", Host: "192.0.2.100", Port: 8006, DetectorID: "test/prox", Confidence: ConfidenceHigh,
+		SuggestedName: "Prox", SuggestedURL: "https://192.0.2.100:8006/", CurateState: CuratePending}
+	c.apply(ctx, testDomainDets[0], "tiled.internal", first)
+	first.CurateState = CuratePromoted
+	if err := store.InsertResult(first); err != nil {
+		t.Fatal(err)
+	}
+	c.apply(ctx, testDomainDets[0], "tiled.lan", &Result{Host: "192.0.2.101", Port: 8006, SuggestedURL: "https://192.0.2.101:8006/"})
+	if _, err := store.db.Exec(`CREATE TRIGGER no_mark BEFORE UPDATE OF domain_check ON scan_results BEGIN SELECT RAISE(FAIL, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, added := c.revise(store, "lu"); added != 1 || len(c.unmarked) != 1 || c.unmarked[0] != "Prox" {
+		t.Fatalf("added %d, unmarked %q", added, c.unmarked)
+	}
+}
+
 // Task 140: a scan tries links on its OWN domain (typed for it on the New
 // scan page), never on the remembered value in the settings. A scan with
 // none tries none, whatever is remembered; a recorded value HOPS can't use

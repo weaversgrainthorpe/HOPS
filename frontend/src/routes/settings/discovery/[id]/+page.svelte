@@ -52,17 +52,19 @@
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   import { domainLine, domainSwitch, domainSummary, normaliseDomain, OLD_DOMAIN_NOTE } from '$lib/settings/domainLinks';
   import type { Entry } from '$lib/types';
+  // Task 161 (M3): a row whose saved changes couldn't be read back shows HOPS's suggestion, and says so.
+  const DETAILS_UNREADABLE = "HOPS couldn't read the changes you made to this row, so it shows what HOPS found. Make your changes again before adding it. Details are in Settings › Logs.";
 
   const scanId = $derived(page.params.id ?? '');
 
   let scan = $state<DiscoveryScan | null>(null);
   let results = $state<DiscoveryResult[]>([]);
-  // Your domain (Task 138): what the scan found when it tried each named machine's link, counted.
-  let domainNote = $derived(domainSummary(results, scan?.domainLinks, scan?.state));
   let recentHosts = $state<string[]>([]);
   let phase = $state('');
   let progressOf = $state('');
   let warnings = $state<string[]>([]);
+  // Your domain (Task 138): what the scan found when it tried each named machine's link, counted.
+  let domainNote = $derived(domainSummary(results, scan?.domainLinks, scan?.state, warnings));
   // The machines this scan ran out of time on, named (Task 119); shown with the warnings and a link
   // to this scan's Diagnostics.
   let outOfTime = $state('');
@@ -1118,6 +1120,10 @@
                       <div data-testid="paths-unchecked">HOPS stopped at the first path that answered, so the ones marked "not checked" weren't checked.</div>
                     {/if}
                   </div>
+                {/if}
+                {#if r.detailsUnreadable}
+                  <!-- Task 161 (M3): never a quiet fall back to HOPS's suggestion. -->
+                  <div class="muted small domain-note" data-testid="details-unreadable">{DETAILS_UNREADABLE}</div>
                 {/if}
                 {#if r.domainCheck}
                   <!-- Your domain (Task 138): what the scan found at the machine's link by name, and the other

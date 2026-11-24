@@ -87,8 +87,15 @@ func browseMDNSForHosts(ctx context.Context, allow hostAllowlist) ([]mdnsInstanc
 	if err := sendMDNSQuery(conn, addr, servicesPTR, dnsmessage.TypePTR); err != nil {
 		return nil, err
 	}
+	// A type question that can't be sent is counted and said (Task 161, L5):
+	// the devices of that type may be missing.
+	unsent := 0
+	var unsentErr error
 	for _, t := range commonMDNSTypes {
-		_ = sendMDNSQuery(conn, addr, t, dnsmessage.TypePTR)
+		if err := sendMDNSQuery(conn, addr, t, dnsmessage.TypePTR); err != nil {
+			unsent++
+			unsentErr = err
+		}
 	}
 
 	deadline := time.Now().Add(mdnsListenWindow)
@@ -115,8 +122,23 @@ func browseMDNSForHosts(ctx context.Context, allow hostAllowlist) ([]mdnsInstanc
 		parseMDNSMessage(buf[:n], byKey)
 	}
 
+	if unsent > 0 {
+		return collectMDNS(byKey, allow), &partialSendError{unsent: unsent, total: len(commonMDNSTypes), err: unsentErr}
+	}
 	return collectMDNS(byKey, allow), nil
 }
+
+// partialSendError: some of mDNS's type questions couldn't be sent (the
+// first one was), so devices of those types may be missing.
+type partialSendError struct {
+	unsent, total int
+	err           error
+}
+
+func (e *partialSendError) Error() string {
+	return fmt.Sprintf("%d of %d mDNS questions couldn't be sent: %v", e.unsent, e.total, e.err)
+}
+func (e *partialSendError) Unwrap() error { return e.err }
 
 // collectMDNS keeps the in-scope instances gathered so far.
 func collectMDNS(byKey map[string]*mdnsInstance, allow hostAllowlist) []mdnsInstance {

@@ -332,8 +332,20 @@ func scanResult(sc rowScanner) (*Result, error) {
 	); err != nil {
 		return nil, err
 	}
-	_ = json.Unmarshal([]byte(raw), &r.RawFingerprint)
-	_ = json.Unmarshal([]byte(overrides), &r.CurateOverrides)
+	// Task 161: a saved value that can't be read is said on the row (an
+	// empty one is a real "none").
+	for _, f := range []struct {
+		name, text string
+		into       any
+	}{{"raw_fingerprint", raw, &r.RawFingerprint}, {"curate_overrides", overrides, &r.CurateOverrides}} {
+		if f.text == "" {
+			continue
+		}
+		if err := json.Unmarshal([]byte(f.text), f.into); err != nil {
+			slog.Error("discovery: couldn't read a row's saved details", "component", "discovery", "result_id", r.ID, "column", f.name, "error", err)
+			r.DetailsUnreadable = true
+		}
+	}
 	if domain != "" {
 		dc := &DomainCheck{}
 		if err := json.Unmarshal([]byte(domain), dc); err != nil {

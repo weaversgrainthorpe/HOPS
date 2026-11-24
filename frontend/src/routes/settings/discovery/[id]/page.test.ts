@@ -958,6 +958,16 @@ describe('a file check: where every address went (Task 142)', () => {
     expect(screen.getByTestId('file-line-behind').textContent?.replace(/\s+/g, ' ').trim()).toBe('Behind your proxy (0)');
   });
 
+  it("Task 161 (M3): a row whose saved changes couldn't be read says so under its link", async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), recentHosts: [], phase: '', warnings: [],
+      results: [{ ...fileRow('r1', 'http://wiki.lan/'), detailsUnreadable: true }, fileRow('r2', 'http://nas.lan/')] });
+    render(Page);
+    const notes = await screen.findAllByTestId('details-unreadable');
+    expect(notes).toHaveLength(1);
+    expect(notes[0].textContent).toContain("HOPS couldn't read the changes you made to this row");
+    expect(notes[0].closest('tbody')?.getAttribute('data-result-id')).toBe('r1');
+  });
+
   it('Task 161 (L3): a failed check with no rows says it stopped, never "No results yet"', async () => {
     m.getScan.mockResolvedValue({ scan: { ...fileScan('failed'), errorMessage: 'HOPS stopped' }, results: [], recentHosts: [], phase: '', warnings: [] });
     render(Page);

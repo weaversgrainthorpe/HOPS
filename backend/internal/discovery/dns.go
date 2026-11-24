@@ -87,6 +87,7 @@ func enrichDNSForHosts(ctx context.Context, allow hostAllowlist, hints *PassiveH
 	// DNS record. Runs concurrently across the host list.
 	if failed, total, firstErr := bulkReverseDNS(ctx, allowHostList(allow), hints); failed > 0 {
 		slog.Warn("discovery: reverse DNS failed for some addresses", "component", "discovery", "failed", failed, "total", total, "error", firstErr)
+		// The page's Your domain line keys on this lead (domainLinks.ts NAMES_MISSING_LEAD): keep it word for word.
 		warnings = append(warnings, fmt.Sprintf(
 			"Some device names may be missing: %d of %d addresses couldn't be looked up.", failed, total))
 	}

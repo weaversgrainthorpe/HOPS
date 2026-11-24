@@ -145,6 +145,9 @@ type domainChecker struct {
 	// after they were saved is corrected at the scan's end (revise).
 	rows   map[string][]*Result
 	counts map[string]int
+	// unmarked: the names of tiles' rows revise couldn't mark as shared
+	// (Task 161): the scan's warning names each.
+	unmarked []string
 }
 
 // domainPage is one name's answer.
@@ -490,6 +493,14 @@ func (c *domainChecker) revise(store *Store, scanID string) (failed, added int) 
 			late.Outcome = DomainSharedLate
 			if err := store.MarkResultDomain(scanID, r.ID, &late); err != nil {
 				slog.Error("discovery: couldn't mark a tile's row whose name is shared", "component", "discovery", "scan_id", scanID, "error", err)
+				// Named in the scan's warning (Task 161, M7): its own line can't say it.
+				name := r.SuggestedName
+				if name == "" {
+					name = r.Host
+				}
+				c.mu.Lock()
+				c.unmarked = append(c.unmarked, name)
+				c.mu.Unlock()
 			}
 			added++
 			continue

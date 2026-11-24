@@ -52,6 +52,11 @@ describe('Your domain words (Task 138)', () => {
     // The scan tried links on a domain and no row had a name (a Listen only scan too): said.
     expect(domainSummary([{}, {}], 'example.com', 'complete')).toBe('Your domain: no row had a machine name, so no link by name was tried.');
     expect(domainSummary([], 'example.com', 'promoted')).toBe('Your domain: no row had a machine name, so no link by name was tried.');
+    // Task 161 (L8): tied to the names HOPS couldn't look up, when the warnings say some.
+    expect(domainSummary([{}], 'example.com', 'complete', ['Some device names may be missing: 254 of 254 addresses couldn\'t be looked up.'])).toBe(
+      "Your domain: no row had a machine name, so no link by name was tried. HOPS couldn't look up some machines' names (see the warnings above).",
+    );
+    expect(domainSummary([{}], 'example.com', 'complete', ['Something else.'])).toBe('Your domain: no row had a machine name, so no link by name was tried.');
     // Not before the scan has finished, and a scan that ended early says so instead.
     expect(domainSummary([], 'example.com', 'running')).toBe('');
     expect(domainSummary([], 'example.com', 'pending')).toBe('');

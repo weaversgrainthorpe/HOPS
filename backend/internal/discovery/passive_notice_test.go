@@ -252,3 +252,24 @@ func TestFetchSSDPDevices_ReportsUnreadable(t *testing.T) {
 		t.Errorf("err = %v, want '1 of 2' unreadable", err)
 	}
 }
+
+// Task 161 (L5): mDNS questions that couldn't all be sent, and more SSDP
+// devices than HOPS asks about, are each said as a scan warning.
+func TestPassivePartialSaid(t *testing.T) {
+	oldM, oldS, oldSn := browseMDNS, browseSSDP, snmpSweep
+	t.Cleanup(func() { browseMDNS, browseSSDP, snmpSweep = oldM, oldS, oldSn })
+	browseMDNS = func(context.Context, hostAllowlist) ([]mdnsInstance, error) {
+		return nil, &partialSendError{unsent: 3, total: 9, err: errors.New("network is unreachable")}
+	}
+	browseSSDP = func(context.Context, hostAllowlist) ([]ssdpDevice, error) { return nil, errSSDPCapped }
+	snmpSweep = func(context.Context, []string) ([]snmpResult, error) { return nil, nil }
+	withARP(t, false, "/proc/net/arp")
+	o := NewOrchestrator(nil, nil)
+	o.runPassivePrelude(context.Background(), "p1", newHostAllowlist(nil))
+	got := strings.Join(o.Warnings("p1"), "\n")
+	for _, want := range []string{"HOPS couldn't send 3 of its 9 questions for them", "more than 64 devices answered, and HOPS asks only the first 64"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("warnings lack %q:\n%s", want, got)
+		}
+	}
+}

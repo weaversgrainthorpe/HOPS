@@ -115,6 +115,10 @@ type Result struct {
 	// Your domain (typed for the scan on the New scan page, Tasks 138 and 140); nil when it had none to
 	// try (no domain set, no name for the address, no app to compare).
 	DomainCheck *DomainCheck `json:"domainCheck,omitempty"`
+	// DetailsUnreadable (Task 161): the row's saved changes (curate
+	// overrides) or what HOPS found (raw fingerprint) couldn't be read back,
+	// so it shows HOPS's suggestion. Said on the row, never quietly.
+	DetailsUnreadable bool `json:"detailsUnreadable,omitempty"`
 	// TileIcon / TileIconURL: the icon a tile made from this result gets
 	// (SettleResultIcon), filled in by the API when the results are listed;
 	// never stored.
