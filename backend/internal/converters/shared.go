@@ -52,8 +52,9 @@ func TileAddressProblem(raw string) string {
 	if configdoc.ValidTileURL(s) {
 		return ""
 	}
-	shown := s
-	if c, cut := capRunes(s, 60); cut {
+	// Never a password or key in a message (Task 166): the address is quoted without them.
+	shown := configdoc.MaskURLSecrets(s)
+	if c, cut := capRunes(shown, 60); cut {
 		shown = c + "…"
 	}
 	return fmt.Sprintf("its address %q isn't one HOPS can open (a web address, or one starting ssh://, ftp:// or mailto:)", shown)

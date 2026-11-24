@@ -234,3 +234,11 @@ func TestHeimdallTagColourAndHiddenTag(t *testing.T) {
 		}
 	}
 }
+
+// Task 166 (K3): a refused address is quoted without its password or key.
+func TestTileAddressProblem_NeverQuotesASecret(t *testing.T) {
+	got := TileAddressProblem("smb://user:pw3SECRET@nas.example.com/share?token=SECRET2")
+	if strings.Contains(got, "SECRET") || !strings.Contains(got, "smb://nas.example.com/share") {
+		t.Errorf("TileAddressProblem quoted a secret or lost the address: %q", got)
+	}
+}
