@@ -178,8 +178,12 @@
     <div class="credits">
       <p class="authors">Created by Jonathan Brown with Claude (Anthropic)</p>
       <p>Built with SvelteKit 2, Svelte 5, Go, and SQLite</p>
-      <!-- Required credit (CC BY 4.0); an outside link, so it opens as the links above do. -->
-      <p data-testid="fa-credit">Icons from <a href="https://fontawesome.com/license/free" target="_blank" rel="noopener noreferrer">Font Awesome Free</a> by Fonticons, Inc., CC BY 4.0</p>
+      <!-- Icons come from several open sets, each under its own licence (THIRD_PARTY_NOTICES.md). Font Awesome
+           Free's CC BY 4.0 requires its credit to be shown, so it is named; the rest are in the notices.
+           Outside links, so they open as the links above do (owner 2026-11-24: not as if Font Awesome were
+           the only source). -->
+      <p data-testid="icon-credits">Icons come from several open-source sets, each under its own licence (<a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener noreferrer">third-party notices</a>).</p>
+      <p data-testid="fa-credit">Font Awesome icons: <a href="https://fontawesome.com/license/free" target="_blank" rel="noopener noreferrer">Font Awesome Free</a> by Fonticons, Inc., CC BY 4.0</p>
       <p class="heart-text">Made with <Icon icon="mdi:heart" width="14" class="heart" /> for the self-hosted community</p>
     </div>
 

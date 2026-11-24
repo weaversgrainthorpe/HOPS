@@ -259,7 +259,11 @@ describe('AboutModal credits', () => {
   it('credits Font Awesome Free (CC BY 4.0) with a link to its licence, opened like the other outside links', () => {
     render(AboutModal, { onClose: () => {} });
     const credit = screen.getByTestId('fa-credit');
-    expect(credit.textContent?.replace(/\s+/g, ' ').trim()).toBe('Icons from Font Awesome Free by Fonticons, Inc., CC BY 4.0');
+    expect(credit.textContent?.replace(/\s+/g, ' ').trim()).toBe('Font Awesome icons: Font Awesome Free by Fonticons, Inc., CC BY 4.0');
+    // Never as if Font Awesome were the only source (owner 2026-11-24): the line before says there are several, with the notices.
+    const all = screen.getByTestId('icon-credits');
+    expect(all.textContent?.replace(/\s+/g, ' ').trim()).toBe('Icons come from several open-source sets, each under its own licence (third-party notices).');
+    expect(within(all).getByRole('link', { name: 'third-party notices' }).getAttribute('href')).toBe('https://github.com/weaversgrainthorpe/HOPS/blob/main/THIRD_PARTY_NOTICES.md');
     const link = within(credit).getByRole('link', { name: 'Font Awesome Free' });
     expect(link.getAttribute('href')).toBe('https://fontawesome.com/license/free');
     const github = screen.getByRole('link', { name: /GitHub/ });
