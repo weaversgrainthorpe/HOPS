@@ -942,6 +942,22 @@ describe('a file check: where every address went (Task 142)', () => {
     expect(screen.queryByTestId('already-count')).toBeNull();
   });
 
+  it('Task 161: lists that could not be saved say so (never "not kept in backups"); a proxy file keeps "Behind your proxy (0)"', async () => {
+    m.getScan.mockResolvedValue({
+      scan: fileScan('complete'), recentHosts: [], phase: '', warnings: [], results: [fileRow('r1', 'http://wiki.lan/')],
+      fileNotes: {
+        upload: { found: 3, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false, proxySites: 2 },
+        summary: summary({ found: 3, rows: 1, public: 2, entriesUnsaved: true }),
+        groups: { public: { total: 0, items: [] } },
+      },
+    });
+    render(Page);
+    await screen.findByTestId('file-groups');
+    expect(screen.getByTestId('group-unsaved').textContent).toContain("HOPS couldn't save this list when the check ran");
+    expect(screen.queryByTestId('group-not-in-backup')).toBeNull();
+    expect(screen.getByTestId('file-line-behind').textContent?.replace(/\s+/g, ' ').trim()).toBe('Behind your proxy (0)');
+  });
+
   it("counts that don't add up are said", async () => {
     m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [],
       fileNotes: { summary: summary({ found: 3, noAnswer: 1 }), groups: {} } });

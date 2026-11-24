@@ -2118,8 +2118,14 @@ export interface FileCheckNotes {
     proxyNotPaired?: number;
     /** Names in proxy settings forwarded only to addresses HOPS can't use, so not matched (Task 164). */
     proxyNoAddress?: number;
-    /** Caddy JSON routes nested deeper than HOPS reads. */
+    /** Caddy JSON routes and Traefik settings nested deeper than HOPS reads. */
     proxyTooDeep?: number;
+    /** Shaped like an Nginx Proxy Manager export, but not valid JSON (Task 161). */
+    npmUnreadable?: boolean;
+    /** Caddy's JSON config with no site HOPS can read (Task 161). */
+    caddyNoSites?: boolean;
+    /** Site names the file's proxy settings forward somewhere (Task 161): above 0, a proxy's settings. */
+    proxySites?: number;
   };
   summary?: FileCheckSummary;
   groups?: Partial<Record<FileGroup, FileGroupList>>;
@@ -2155,6 +2161,11 @@ export interface FileSitesUpload {
   proxyNotPaired?: number;
   proxyNoAddress?: number;
   proxyTooDeep?: number;
+  /** Task 161: an Nginx Proxy Manager export that isn't valid JSON; Caddy's JSON config with no site;
+   *  the site names the proxy settings forward. */
+  npmUnreadable?: boolean;
+  caddyNoSites?: boolean;
+  proxySites?: number;
   /** The check started for them, or null (nothing found, or a scan is running: nothing is kept). */
   scanId: string | null;
   scanBusy: boolean;
@@ -2181,6 +2192,8 @@ export interface FileCheckSummary {
   pathsFound: number;
   /** Why the check ended early ('' or absent when it finished). */
   stopped?: string;
+  /** The groups' addresses couldn't be saved when the check ran: only their counts are left (Task 161). */
+  entriesUnsaved?: boolean;
 }
 
 /** Sends a file's text (or pasted text): a check of its addresses starts straight away. */

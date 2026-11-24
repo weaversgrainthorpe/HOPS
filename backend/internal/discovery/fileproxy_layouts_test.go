@@ -208,3 +208,48 @@ func TestTraefikTooDeepCounted(t *testing.T) {
 		t.Errorf("ProxyTooDeep = 0, want the keys past %d counted", maxTraefikDepth)
 	}
 }
+
+// Task 161 (M1, M2, L6, L1, H1): what a recognised proxy file held that HOPS
+// couldn't read is flagged, never left to look like an ordinary empty file.
+func TestRecognisedProxyFileFlags(t *testing.T) {
+	// M1: an Nginx Proxy Manager export cut short.
+	ex := ExtractAddresses(`[{"domain_names":["nas.example.com"],"forward_host":"192.0.2.5","forward_port":5000}`)
+	if !ex.NPMUnreadable || !ex.JSONUnreadable || ex.CaddyUnreadable {
+		t.Errorf("NPM cut short: npm %v json %v caddy %v", ex.NPMUnreadable, ex.JSONUnreadable, ex.CaddyUnreadable)
+	}
+	if ex := ExtractAddresses(`{"url": "http://192.0.2.5:80"`); ex.NPMUnreadable || !ex.JSONUnreadable {
+		t.Errorf("other JSON cut short read as NPM: %+v", ex)
+	}
+	// M2: valid Caddy JSON whose routes match only by remote_ip and forward to a placeholder.
+	ex = ExtractAddresses(`{"apps":{"http":{"servers":{"s":{"routes":[{"match":[{"remote_ip":{"ranges":["192.0.2.0/24"]}}],
+ "handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"{http.request.host}:80"}]}]}]}}}}}`)
+	if !ex.CaddyNoSites || len(ex.Addresses) != 0 {
+		t.Errorf("Caddy JSON with no site: no sites %v, addresses %q", ex.CaddyNoSites, hostPorts(ex))
+	}
+	// Container names only: said by their own count, not as "no site".
+	ex = ExtractAddresses(`{"apps":{"http":{"servers":{"s":{"routes":[{"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"sonarr:8989"}]}]}]}}}}}`)
+	if ex.CaddyNoSites || ex.ProxyLocal != 1 {
+		t.Errorf("container names only: no sites %v, local %d", ex.CaddyNoSites, ex.ProxyLocal)
+	}
+	// L6: Caddy's markers, but no apps › http › servers at the top.
+	ex = ExtractAddresses(`{"apps":{"layer4":{"servers":{"x":{"routes":[]}}},"other":{"http":{"servers":{}}}}}`)
+	if !ex.CaddyNoSites {
+		t.Errorf("Caddy JSON with no web servers not flagged")
+	}
+	// A Caddy config with a site is not flagged.
+	if ex := ExtractAddresses(`{"apps":{"http":{"servers":{"s":{"routes":[{"match":[{"host":["nas.example.com"]}],"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"192.0.2.5:80"}]}]}]}}}}}`); ex.CaddyNoSites || ex.ProxySites != 1 {
+		t.Errorf("Caddy JSON with a site: no sites %v, proxy sites %d", ex.CaddyNoSites, ex.ProxySites)
+	}
+	// H1: the site names a proxy file forwards are counted (paired or not); a plain list has none.
+	if ex := ExtractAddresses("a.example.com {\n\treverse_proxy sonarr:8989\n}\nb.example.com {\n\treverse_proxy 192.0.2.5:80\n}\n"); ex.ProxySites != 2 {
+		t.Errorf("proxy sites = %d, want 2", ex.ProxySites)
+	}
+	if ex := ExtractAddresses("http://192.0.2.5:80\nnas.example.com\n"); ex.ProxySites != 0 {
+		t.Errorf("a plain list counted as a proxy file: %d", ex.ProxySites)
+	}
+	// L1: an nginx upstream block with no "}" HOPS looks that far for is counted, never dropped quietly.
+	ex = ExtractAddresses("upstream big {\n server 192.0.2.5:80;\n" + strings.Repeat("# filler\n", maxNginxUpstreamBytes/8) + "server { server_name a.example.com; location / { proxy_pass http://big; } }\n")
+	if ex.ProxyNotPaired == 0 {
+		t.Errorf("upstream with no end not counted")
+	}
+}

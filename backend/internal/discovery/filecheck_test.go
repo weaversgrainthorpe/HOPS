@@ -888,3 +888,25 @@ func TestFileCheckWithoutPlanSaid(t *testing.T) {
 		t.Errorf("warnings = %q", w)
 	}
 }
+
+// Task 161 (M5): when a check's lists couldn't be saved, its counts say so,
+// so the page never explains the empty lists as a copy restored from a backup.
+func TestFileCheckEntriesUnsavedKept(t *testing.T) {
+	withFakeFileDNS(t, map[string][]string{"public.example.com": {"203.0.113.5"}})
+	o, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.db.Exec(`CREATE TRIGGER no_entries BEFORE INSERT ON scan_file_entries BEGIN SELECT RAISE(FAIL, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	_, _, sc, _ := runFileCheckOn(t, o, store, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
+	if s := notesOf(t, store, sc.ID).Summary; !s.EntriesUnsaved || s.Public != 1 {
+		t.Errorf("summary = %+v, want the lists said as unsaved", s)
+	}
+	// A check whose lists were saved doesn't say it.
+	if _, err := store.db.Exec(`DROP TRIGGER no_entries`); err != nil {
+		t.Fatal(err)
+	}
+	_, _, sc, _ = runFileCheckOn(t, o, store, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
+	if s := notesOf(t, store, sc.ID).Summary; s.EntriesUnsaved {
+		t.Errorf("summary = %+v, lists saved but said unsaved", s)
+	}
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { proxyCountLines, progressText, fileAccounting, fileFoundText, behindNote, rowPaths, isPathWordRow, deleteScanQuestion, uploadLines, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE } from './fileSites';
+import { proxyCountLines, progressText, fileAccounting, fileFoundText, behindNote, rowPaths, isPathWordRow, deleteScanQuestion, uploadLines, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE, FILE_NPM_UNREADABLE, FILE_CADDY_NO_SITES, NMAP_UNREADABLE, groupListedText } from './fileSites';
 import type { FileCheckNotes, FileCheckSummary } from '$lib/utils/api';
 
 const check = (done: number, total: number) => ({ intensity: 'file', cidr: 'from-file', progressDone: done, progressTotal: total });
@@ -123,5 +123,42 @@ describe("Task 164: a recognised proxy file that matched fewer names than it has
 		// Another check is running: this file isn't checked, and the answer says only that (follow-up N2).
 		const busy = 'HOPS is still checking another file. Give it this file again when that check finishes.';
 		expect(uploadLines({ ...u, found: 1, scanBusy: true, messages: [busy] })).toEqual(['Found 1 address in the file.', busy]);
+	});
+});
+
+describe('Task 161: nothing a file held is left unsaid', () => {
+	const up = { found: 0, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false };
+	it('an upload that starts no check says what its nmap file held, and that it could not be read as nmap (H3)', () => {
+		const u = { ...up, nmapOther: 40, nmapSkipped: 3, scanId: null, scanBusy: false, messages: ['No addresses found in this file.'] };
+		expect(uploadLines(u)).toEqual([
+			'No addresses found in this file.',
+			"40 other services in it aren't web pages, so they weren't checked.",
+			"3 machines in the nmap file have no address HOPS can use, so they weren't checked."
+		]);
+		expect(uploadLines({ ...u, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: true })).toEqual(['No addresses found in this file.', NMAP_UNREADABLE]);
+		// The same when a scan is running (the file isn't checked at all).
+		expect(uploadLines({ ...u, found: 1, nmapOther: 1, nmapSkipped: 0, scanBusy: true, messages: ['busy'] })).toEqual([
+			'Found 1 address in the file.', 'busy', "1 other service in it isn't a web page, so it wasn't checked."
+		]);
+		// A started check says them on its results page instead.
+		expect(uploadLines({ ...u, found: 1, scanId: 'x', messages: [] })).toEqual(['Found 1 address in the file.']);
+	});
+	it('an Nginx Proxy Manager export cut short, and Caddy JSON with no site, are said (M1, M2)', () => {
+		expect(fileWarningLines({ upload: { ...up, found: 2, jsonUnreadable: true, npmUnreadable: true } })).toEqual([FILE_NPM_UNREADABLE]);
+		expect(fileWarningLines({ upload: { ...up, found: 2, caddyNoSites: true } })).toEqual([FILE_CADDY_NO_SITES]);
+		expect(FILE_NPM_UNREADABLE).toContain('Nginx Proxy Manager');
+	});
+	it('a proxy file keeps "Behind your proxy (0)"; any other file leaves the 0 out (H1)', () => {
+		const summary = { scanId: 's', found: 2, rows: 2, otherPaths: 0, behindProxy: 0, public: 0, lookupFailed: 0, noAnswer: 0, notPage: 0, notChecked: 0, notRead: 0, pathsFound: 0 };
+		const keys = (proxySites: number) => fileAccounting({ upload: { ...up, found: 2, proxySites }, summary }, 2)!.lines.map((l) => l.key);
+		expect(keys(2)).toEqual(['rows', 'behind']);
+		expect(keys(0)).toEqual(['rows']);
+	});
+	it('a group listed by name says both counts (L2)', () => {
+		const items = (k: number) => Array.from({ length: k }, (_, i) => ({ address: `n${i}.example.com` }));
+		expect(groupListedText(5000, { total: 1000, items: items(500) })).toBe('The first 500 of the 1,000 names are listed (5,000 addresses).');
+		expect(groupListedText(3, { total: 2, items: items(2) })).toBe('All 2 names are listed (3 addresses).');
+		expect(groupListedText(700, { total: 700, items: items(500) })).toBe('The first 500 of 700 are listed.');
+		expect(groupListedText(4, { total: 4, items: items(4) })).toBe('');
 	});
 });

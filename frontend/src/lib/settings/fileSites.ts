@@ -19,12 +19,15 @@ export function uploadLines(u: FileSitesUpload): string[] {
 	// here, in the results page's words (a started check says it there). When another check or scan is
 	// running, the file isn't checked at all: the answer says only that, and to give the file again.
 	if (!u.scanId && !u.scanBusy) out.push(...proxyCountLines(u));
+	// What an nmap file held besides web addresses, and that it couldn't be read as nmap (Task 161): a
+	// started check says these on its results page; with none, they are said here.
+	if (!u.scanId) out.push(...nmapUploadLines(u));
 	return out;
 }
 
 /** True when an upload's answer is news to be careful about (nothing found, nothing checked). */
 export function uploadNeedsCare(u: FileSitesUpload): boolean {
-	return u.found === 0 || u.scanBusy || u.nmapUnreadable || !!u.caddyUnreadable || !!u.jsonUnreadable;
+	return u.found === 0 || u.scanBusy || u.nmapUnreadable || !!u.caddyUnreadable || !!u.jsonUnreadable || !!u.npmUnreadable || !!u.caddyNoSites;
 }
 
 /** A "From your file" scan (a check of the addresses in one file, not a network scan). */
@@ -203,7 +206,30 @@ export function fileAccounting(
 		lines.push({ key: g.id, n: count, label: g.title, group: n?.groups?.[g.id] });
 	}
 	const total = lines.reduce((t, l) => t + l.n, 0);
-	return { found: s.found, lines: lines.filter((l) => l.n > 0), addsUp: total === s.found };
+	// A proxy's settings (Task 161): "Behind your proxy (0)" is itself the news (no name was matched to the
+	// address it forwards to), so it is kept.
+	const proxyFile = (n?.upload?.proxySites ?? 0) > 0;
+	return { found: s.found, lines: lines.filter((l) => l.n > 0 || (l.key === 'behind' && proxyFile)), addsUp: total === s.found };
+}
+
+/** Said in a group whose list couldn't be saved when the check ran (Task 161): only its count is left. */
+export const ENTRIES_UNSAVED = "HOPS couldn't save this list when the check ran, so only the count is left. Give HOPS the file again to see them.";
+
+/**
+ * How much of a group is listed ('' when all of it is, one per address). Public sites and addresses not
+ * read are listed by name, and one name can stand for several addresses, so those say both counts
+ * (Task 161): "The first 500 of the 1,000 names are listed (5,000 addresses)."
+ */
+export function groupListedText(n: number, g: FileGroupList): string {
+	const shown = g.items.length;
+	if (g.total === n) return shown < g.total ? `The first ${formatCount(shown)} of ${formatCount(g.total)} are listed.` : '';
+	const listed =
+		shown < g.total
+			? `The first ${formatCount(shown)} of the ${formatCount(g.total)} names are listed`
+			: g.total === 1
+				? 'Its 1 name is listed'
+				: `All ${formatCount(g.total)} names are listed`;
+	return `${listed} (${addresses(n)}).`;
 }
 
 /** The note's lead: how many the file held. */
@@ -215,7 +241,18 @@ export function fileFoundText(found: number): string {
 
 /** The info lines about what an nmap file held besides addresses (not checked, so not in the count). */
 export function nmapLines(n: FileCheckNotes | null | undefined): string[] {
-	const u = n?.upload;
+	return nmapCountLines(n?.upload);
+}
+
+/** Said when a file looked like nmap results (-oX) but couldn't be read as them. */
+export const NMAP_UNREADABLE = "This nmap file couldn't be read as nmap results (it may be cut short); only the addresses in its text were used.";
+
+/** An upload that started no check (Task 161): that it couldn't be read as nmap, and the nmap counts. */
+export function nmapUploadLines(u: { nmapOther?: number; nmapSkipped?: number; nmapUnreadable?: boolean }): string[] {
+	return [...(u.nmapUnreadable ? [NMAP_UNREADABLE] : []), ...nmapCountLines(u)];
+}
+
+function nmapCountLines(u: { nmapOther?: number; nmapSkipped?: number } | undefined): string[] {
 	const out: string[] = [];
 	if (u?.nmapOther)
 		out.push(`${formatCount(u.nmapOther)} other ${u.nmapOther === 1 ? "service in it isn't a web page" : "services in it aren't web pages"}, so ${u.nmapOther === 1 ? "it wasn't" : "they weren't"} checked.`);
@@ -237,6 +274,11 @@ export const FILE_CADDY_UNREADABLE =
 	"This file looks like Caddy's JSON config, but it isn't valid JSON, so HOPS only picked out the addresses in its text and couldn't match names to the addresses they forward to. Check the file is complete, or save it from Caddy again.";
 export const FILE_JSON_UNREADABLE =
 	"This file looks like JSON, but it isn't valid JSON, so HOPS only picked out the addresses in its text. Check the file is complete.";
+/** Task 161: the server's FileNPMUnreadableText and FileCaddyNoSitesText, word for word. */
+export const FILE_NPM_UNREADABLE =
+	"This file looks like an Nginx Proxy Manager export, but it isn't valid JSON, so HOPS only picked out the addresses in its text and couldn't match names to the addresses they forward to. Check the file is complete, or export it again.";
+export const FILE_CADDY_NO_SITES =
+	"HOPS read this file as Caddy's JSON config, but none of its routes names a site by host name or forwards to an address HOPS can read (placeholders and sockets are skipped).";
 
 /** What the proxy settings in a file held that HOPS couldn't use, counted (Task 159 follow-up; Task 164).
  *  One wording: a check's results page's warnings box (fileWarningLines) and the upload's answer when no
@@ -264,10 +306,12 @@ export function proxyCountLines(u: ProxyCounts): string[] {
 /** The warnings a file check adds to its results page's warnings box. */
 export function fileWarningLines(n: FileCheckNotes | null | undefined): string[] {
 	const out: string[] = [];
-	if (n?.upload?.nmapUnreadable) out.push("This nmap file couldn't be read as nmap results; only the addresses in its text were used.");
+	if (n?.upload?.nmapUnreadable) out.push(NMAP_UNREADABLE);
 	const u = n?.upload;
 	if (u?.caddyUnreadable) out.push(FILE_CADDY_UNREADABLE);
-	if (u?.jsonUnreadable) out.push(FILE_JSON_UNREADABLE);
+	if (u?.npmUnreadable) out.push(FILE_NPM_UNREADABLE);
+	else if (u?.jsonUnreadable) out.push(FILE_JSON_UNREADABLE);
+	if (u?.caddyNoSites) out.push(FILE_CADDY_NO_SITES);
 	if (u) out.push(...proxyCountLines(u));
 	if (n?.summary?.stopped) out.push(`The check stopped before it finished: ${n.summary.stopped.replace(/\.$/, '')}.`);
 	return out;

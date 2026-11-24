@@ -10,7 +10,7 @@
   import Icon from '@iconify/svelte';
   import { formatCount } from '$lib/utils/formatCount';
   import type { FileCheckNotes } from '$lib/utils/api';
-  import { fileAccounting, fileFoundText, nmapLines, pathsFoundText, FILE_GROUPS } from '$lib/settings/fileSites';
+  import { fileAccounting, fileFoundText, groupListedText, nmapLines, pathsFoundText, FILE_GROUPS, ENTRIES_UNSAVED } from '$lib/settings/fileSites';
   import { alreadyCountText } from '$lib/settings/onDashboards';
 
   interface Props {
@@ -39,18 +39,24 @@
             <li data-testid="file-line-rows">
               {formatCount(l.n)} {l.label}{#if dashboardsKnown && alreadyRows > 0}<span data-testid="file-already">. {alreadyCountText(alreadyRows)}</span>{/if}
             </li>
+          {:else if l.n === 0}
+            <!-- Only "Behind your proxy" is kept at 0 (a proxy's settings, Task 161): nothing to list. -->
+            <li data-testid={`file-line-${l.key}`}>{l.label} <span class="heading-count">(0)</span></li>
           {:else}
             <li data-testid={`file-line-${l.key}`}>
               <details>
                 <summary>{l.label} <span class="heading-count">({formatCount(l.n)})</span></summary>
                 {#if !l.group}
                   <p class="muted">Reload the page to see them.</p>
+                {:else if l.group.total === 0 && notes?.summary?.entriesUnsaved}
+                  <!-- Task 161: the list couldn't be saved when the check ran (never said as a backup). -->
+                  <p class="muted" data-testid="group-unsaved">{ENTRIES_UNSAVED}</p>
                 {:else if l.group.total === 0}
                   <!-- A check restored from a backup: these names are never in a backup, so only the count is left. -->
                   <p class="muted" data-testid="group-not-in-backup">These addresses aren't kept in backups (some may be public sites), so this copy of the check can't list them.</p>
                 {:else}
-                  {#if l.group.items.length < l.group.total}
-                    <p class="muted">The first {formatCount(l.group.items.length)} of {formatCount(l.group.total)} are listed.</p>
+                  {#if groupListedText(l.n, l.group)}
+                    <p class="muted" data-testid="group-listed">{groupListedText(l.n, l.group)}</p>
                   {/if}
                   {#if l.key === 'public'}
                     <p class="muted">Counted, not checked: they aren't on your home network. Listed by name only; HOPS doesn't keep their full links.</p>

@@ -122,6 +122,10 @@ type FileCheckSummary struct {
 	PathsFound int `json:"pathsFound"`
 	// Stopped says why the check ended early ("" when it finished).
 	Stopped string `json:"stopped,omitempty"`
+	// EntriesUnsaved (Task 161): the groups' addresses couldn't be saved
+	// when the check ran, so only their counts are left (never read as a
+	// copy restored from a backup).
+	EntriesUnsaved bool `json:"entriesUnsaved,omitempty"`
 }
 
 // Accounted is the sum of the groups: equal to Found when nothing is lost.
@@ -150,6 +154,13 @@ type FileUploadNotes struct {
 	ProxyNoAddress int `json:"proxyNoAddress"`
 	// ProxyTooDeep: Caddy JSON routes and Traefik settings nested deeper than HOPS reads.
 	ProxyTooDeep int `json:"proxyTooDeep"`
+	// NPMUnread: shaped like an Nginx Proxy Manager export, not valid JSON (Task 161).
+	NPMUnread bool `json:"npmUnreadable,omitempty"`
+	// CaddyNoSites: Caddy's JSON config with no site HOPS can read (Task 161).
+	CaddyNoSites bool `json:"caddyNoSites,omitempty"`
+	// ProxySites: site names the proxy settings forward somewhere (Task 161):
+	// above 0, the file is a reverse proxy's settings.
+	ProxySites int `json:"proxySites,omitempty"`
 }
 
 // Said when a file shaped like JSON couldn't be read as JSON: in the upload's
@@ -158,6 +169,11 @@ type FileUploadNotes struct {
 const (
 	FileCaddyUnreadableText = "This file looks like Caddy's JSON config, but it isn't valid JSON, so HOPS only picked out the addresses in its text and couldn't match names to the addresses they forward to. Check the file is complete, or save it from Caddy again."
 	FileJSONUnreadableText  = "This file looks like JSON, but it isn't valid JSON, so HOPS only picked out the addresses in its text. Check the file is complete."
+	// Task 161: an Nginx Proxy Manager export that isn't valid JSON (said
+	// instead of FileJSONUnreadableText), and Caddy's JSON config read with
+	// no site in it.
+	FileNPMUnreadableText = "This file looks like an Nginx Proxy Manager export, but it isn't valid JSON, so HOPS only picked out the addresses in its text and couldn't match names to the addresses they forward to. Check the file is complete, or export it again."
+	FileCaddyNoSitesText  = "HOPS read this file as Caddy's JSON config, but none of its routes names a site by host name or forwards to an address HOPS can read (placeholders and sockets are skipped)."
 )
 
 // FileEntry is one address of the file that didn't become a row, with why.

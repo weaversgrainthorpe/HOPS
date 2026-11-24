@@ -337,6 +337,12 @@ func (c *pairCollector) noAddress() int {
 	return n
 }
 
+// sites: the site names a proxy setting forwards somewhere, paired or not
+// (above 0, the file holds a reverse proxy's settings).
+func (c *pairCollector) sites() int {
+	return len(c.forwarding) + c.forwardingOver
+}
+
 // dropLoopbackUps takes out of addrs every address the proxy forwards to on
 // its own machine (127.x.x.x or ::1): HOPS never checks those from here.
 func (c *pairCollector) dropLoopbackUps(addrs []FileAddress) []FileAddress {
@@ -418,6 +424,7 @@ type proxyRead struct {
 	noAddress int // names forwarded only to addresses HOPS can't use, not matched
 	local     int // forwarded-to container names, localhost, 127.x.x.x or ::1: not checkable from here
 	tooDeep   int // Caddy JSON routes and Traefik settings nested deeper than HOPS reads, not read
+	sites     int // site names the proxy settings forward somewhere, paired or not
 	// fix: takes the forwarded-to addresses on the proxy's own machine out of
 	// a list, and puts each assembled address in place of its bare host.
 	fix func([]FileAddress) []FileAddress
@@ -443,7 +450,7 @@ func readProxies(text string, doc any) proxyRead {
 	haproxyPairs(text, &c)
 	apachePairs(text, &c)
 	fix := func(addrs []FileAddress) []FileAddress { return c.useAssembled(c.dropLoopbackUps(addrs)) }
-	return proxyRead{pairs: c.out, notPaired: c.notPaired(), noAddress: c.noAddress(), local: c.local, tooDeep: deep + c.tooDeep, fix: fix}
+	return proxyRead{pairs: c.out, notPaired: c.notPaired(), noAddress: c.noAddress(), local: c.local, tooDeep: deep + c.tooDeep, sites: c.sites(), fix: fix}
 }
 
 // parseUpstream reads one forwarded-to address: "10.0.0.9:8003",
@@ -775,6 +782,7 @@ func nginxPairs(text string, c *pairCollector) {
 		window := text[m[1]:min(len(text), m[1]+maxNginxUpstreamBytes)]
 		end := strings.IndexByte(window, '}')
 		if end < 0 {
+			c.offeredOver++ // past the most HOPS reads: counted, said with the other limits
 			continue
 		}
 		for line := range strings.Lines(text[m[1] : m[1]+end]) {
@@ -1111,6 +1119,8 @@ type jsonDoc struct {
 	// unreadable: the text is shaped like JSON but isn't valid JSON; caddy:
 	// and it has Caddy's JSON config's markers in their places.
 	unreadable, caddy bool
+	// npm: it has an Nginx Proxy Manager export's keys (forward_host, domain_names).
+	npm bool
 	// refused: valid JSON built to use up memory, in plain words; nothing of
 	// the file is read then.
 	refused string
@@ -1133,10 +1143,10 @@ func readJSONDoc(text string) jsonDoc {
 		}
 	}
 	b := []byte(t)
-	if !json.Valid(b) {
-		return jsonDoc{unreadable: true, caddy: caddy}
-	}
 	npm := strings.Contains(t, `"forward_host"`) && strings.Contains(t, `"domain_names"`)
+	if !json.Valid(b) {
+		return jsonDoc{unreadable: true, caddy: caddy, npm: npm}
+	}
 	if !caddy && !npm {
 		return jsonDoc{}
 	}
@@ -1145,9 +1155,9 @@ func readJSONDoc(text string) jsonDoc {
 	}
 	var v any
 	if err := json.Unmarshal(b, &v); err != nil {
-		return jsonDoc{unreadable: true, caddy: caddy}
+		return jsonDoc{unreadable: true, caddy: caddy, npm: npm}
 	}
-	return jsonDoc{v: v}
+	return jsonDoc{v: v, caddy: caddy}
 }
 
 // looksJSON: t (trimmed) starts like a JSON object with a key ({"…) or a

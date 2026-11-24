@@ -462,3 +462,17 @@ func TestFileTextNeverStored(t *testing.T) {
 
 // I3: a check that never finished (HOPS restarted) is said, and no older
 // check's summary or answers stand in for it.
+
+// Task 161 (M1, M2): an upload that starts no check says when an Nginx Proxy
+// Manager export couldn't be read, and when Caddy's JSON config held no site.
+func TestUploadNPMAndCaddyNoSitesSaid(t *testing.T) {
+	c, _, _ := newFileSitesClient(t)
+	code, out := c.upload(`[{"domain_names":["*.example.com"],"forward_host":"sonarr"`)
+	if code != http.StatusOK || !hasMessage(out, discovery.FileNPMUnreadableText) || hasMessage(out, discovery.FileJSONUnreadableText) || out["npmUnreadable"] != true {
+		t.Errorf("NPM cut short: %d %v", code, out)
+	}
+	code, out = c.upload(`{"apps":{"http":{"servers":{"s":{"routes":[{"match":[{"remote_ip":{"ranges":["192.0.2.0/24"]}}],"handle":[{"handler":"static_response"}]}]}}}}}`)
+	if code != http.StatusOK || !hasMessage(out, discovery.FileCaddyNoSitesText) || out["caddyNoSites"] != true {
+		t.Errorf("Caddy JSON with no site: %d %v", code, out)
+	}
+}

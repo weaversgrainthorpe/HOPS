@@ -901,6 +901,9 @@ func (r *fileCheckRun) emit(ctx context.Context, t *fileTried, alts, checkedAlts
 	site := fileURLWith(a, scheme)
 	u, err := url.Parse(site)
 	if err != nil {
+		// Counted as a row already: said like any row that couldn't be saved, never missing quietly.
+		slog.Error("discovery: file check couldn't build a row", "component", "discovery", "scan_id", r.scanID, "address", site, "error", err)
+		r.o.addWarning(r.scanID, warnResultNotSaved)
 		return
 	}
 	hostname := ""
@@ -961,6 +964,9 @@ func (r *fileCheckRun) saveEntries() {
 	entries := r.entries
 	r.mu.Unlock()
 	if err := r.o.store.saveFileEntries(r.scanID, entries); err != nil {
+		r.mu.Lock()
+		r.sum.EntriesUnsaved = true // kept with the counts: the groups say why they can't list them
+		r.mu.Unlock()
 		r.saveFailed(err)
 	}
 }

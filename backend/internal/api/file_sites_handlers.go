@@ -82,6 +82,12 @@ type fileUploadAnswer struct {
 	ProxyNotPaired int     `json:"proxyNotPaired"`
 	ProxyNoAddress int     `json:"proxyNoAddress"`
 	ProxyTooDeep   int     `json:"proxyTooDeep"`
+	// Task 161: an Nginx Proxy Manager export that isn't valid JSON, Caddy's
+	// JSON config with no site HOPS can read, and the names the proxy
+	// settings forward (above 0: a proxy's settings).
+	NPMUnreadable bool `json:"npmUnreadable"`
+	CaddyNoSites  bool `json:"caddyNoSites"`
+	ProxySites    int  `json:"proxySites"`
 	ScanID         *string `json:"scanId"`
 	ScanBusy       bool    `json:"scanBusy"`
 	// Messages: plain words the page shows as they are ("nothing found",
@@ -124,6 +130,7 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 		NmapSkipped: ex.NmapSkipped, NmapUnreadable: ex.NmapUnreadable, CaddyUnreadable: ex.CaddyUnreadable,
 		JSONUnreadable: ex.JSONUnreadable, ProxyLocal: ex.ProxyLocal, ProxyNotPaired: ex.ProxyNotPaired,
 		ProxyNoAddress: ex.ProxyNoAddress, ProxyTooDeep: ex.ProxyTooDeep, Messages: []string{},
+		NPMUnreadable: ex.NPMUnreadable, CaddyNoSites: ex.CaddyNoSites, ProxySites: ex.ProxySites,
 	}
 	// When no check starts, the page shows only these sentences, so a JSON
 	// file that couldn't be read is said here (a started check says it on its
@@ -132,8 +139,14 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 		if ex.CaddyUnreadable {
 			ans.Messages = append(ans.Messages, discovery.FileCaddyUnreadableText)
 		}
-		if ex.JSONUnreadable {
+		switch {
+		case ex.NPMUnreadable:
+			ans.Messages = append(ans.Messages, discovery.FileNPMUnreadableText)
+		case ex.JSONUnreadable:
 			ans.Messages = append(ans.Messages, discovery.FileJSONUnreadableText)
+		}
+		if ex.CaddyNoSites {
+			ans.Messages = append(ans.Messages, discovery.FileCaddyNoSitesText)
 		}
 	}
 	if len(ex.Addresses) == 0 {
@@ -144,7 +157,8 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 	}
 	notes := discovery.FileUploadNotes{Found: ans.Found, NotRead: ans.NotRead, NmapOther: ans.NmapOther,
 		NmapSkipped: ans.NmapSkipped, NmapUnread: ans.NmapUnreadable, CaddyUnread: ans.CaddyUnreadable,
-		JSONUnread: ans.JSONUnreadable, ProxyLocal: ex.ProxyLocal, ProxyNotPaired: ex.ProxyNotPaired, ProxyNoAddress: ex.ProxyNoAddress, ProxyTooDeep: ex.ProxyTooDeep}
+		JSONUnread: ans.JSONUnreadable, ProxyLocal: ex.ProxyLocal, ProxyNotPaired: ex.ProxyNotPaired, ProxyNoAddress: ex.ProxyNoAddress, ProxyTooDeep: ex.ProxyTooDeep,
+		NPMUnread: ex.NPMUnreadable, CaddyNoSites: ex.CaddyNoSites, ProxySites: ex.ProxySites}
 	id, busy, err := r.startFileCheck(req, discovery.PlanFromExtracted(ex), notes)
 	if err != nil {
 		slog.Error("discovery: couldn't start a file check", "component", "discovery", "error", err)

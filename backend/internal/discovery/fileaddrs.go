@@ -55,6 +55,19 @@ type Extracted struct {
 	// with the address it forwards to). JSONUnreadable: shaped like JSON,
 	// not Caddy's, and not valid JSON.
 	CaddyUnreadable, JSONUnreadable bool
+	// NPMUnreadable (Task 161): shaped like an Nginx Proxy Manager export
+	// (JSON with forward_host and domain_names) but not valid JSON, so only
+	// the addresses in its text were used and no name was paired. Set with
+	// JSONUnreadable, and said instead of it.
+	NPMUnreadable bool
+	// CaddyNoSites (Task 161): read as Caddy's JSON config, but none of its
+	// routes names a site by host name or forwards to an address HOPS can
+	// read (or it has no web servers at all, apps › http › servers).
+	CaddyNoSites bool
+	// ProxySites (Task 161): the site names the file's proxy settings forward
+	// somewhere (paired or not): above 0, the file was read as a reverse
+	// proxy's settings, so "Behind your proxy" is said even when it is 0.
+	ProxySites int
 	// ProxyNotPaired: names and forwarded-to addresses in proxy settings past
 	// the most HOPS matches (pairCollector), so not matched.
 	ProxyNotPaired int
@@ -195,16 +208,25 @@ func ExtractAddresses(text string) Extracted {
 		return Extracted{Refused: doc.refused}
 	}
 	if servers := caddyServers(doc.v); servers != nil {
-		return caddyJSONAddresses(servers)
+		ex := caddyJSONAddresses(servers)
+		// Nothing read and nothing else to explain it (container names and
+		// routes nested too deep are said on their own).
+		ex.CaddyNoSites = len(ex.Addresses) == 0 && ex.NotRead == 0 && ex.ProxyLocal == 0 && ex.ProxyTooDeep == 0
+		return ex
 	}
 	if doc.unreadable {
 		ex := scanText(text, nil)
 		ex.CaddyUnreadable = doc.caddy
 		ex.JSONUnreadable = !doc.caddy
+		ex.NPMUnreadable = !doc.caddy && doc.npm
 		return ex
 	}
 	if doc.v != nil {
-		return scanText(text, doc.v)
+		ex := scanText(text, doc.v)
+		// Caddy's markers, but no apps › http › servers: no web site in it
+		// (a layer4-only config). Its text is still scanned, and that is said.
+		ex.CaddyNoSites = doc.caddy
+		return ex
 	}
 	if strings.Contains(text, "<nmaprun") {
 		ex, err := parseNmapXML(text)
@@ -305,7 +327,8 @@ func scanText(text string, doc any) Extracted {
 	})
 	pr := readProxies(text, doc)
 	return Extracted{Addresses: pr.fix(set.list), Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
-		Proxies: pr.pairs, ProxyNotPaired: pr.notPaired, ProxyNoAddress: pr.noAddress, ProxyLocal: pr.local, ProxyTooDeep: pr.tooDeep}
+		Proxies: pr.pairs, ProxyNotPaired: pr.notPaired, ProxyNoAddress: pr.noAddress, ProxyLocal: pr.local, ProxyTooDeep: pr.tooDeep,
+		ProxySites: pr.sites}
 }
 
 // caddyJSONAddresses reads Caddy's JSON config (Task 159): the addresses are
@@ -343,7 +366,8 @@ func caddyJSONAddresses(servers map[string]any) Extracted {
 		deep:  func(n int) { deep += n },
 	})
 	return Extracted{Addresses: set.list, Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
-		Proxies: pairs.out, ProxyNotPaired: pairs.notPaired(), ProxyNoAddress: pairs.noAddress(), ProxyLocal: pairs.local, ProxyTooDeep: deep}
+		Proxies: pairs.out, ProxyNotPaired: pairs.notPaired(), ProxyNoAddress: pairs.noAddress(), ProxyLocal: pairs.local, ProxyTooDeep: deep,
+		ProxySites: pairs.sites()}
 }
 
 func scanChunk(text string, set *addrSet) {
