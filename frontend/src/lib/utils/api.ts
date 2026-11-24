@@ -2240,6 +2240,29 @@ export async function addBackgroundFromAddress(dataUrl: string, name: string, ca
   return fetchAPI('/backgrounds/from-address', { method: 'POST', body: JSON.stringify({ dataUrl, name, category }) });
 }
 
+/** One background still at another site's address (Task 155): why HOPS couldn't copy it, and where it is used. */
+export interface BackgroundWebAddress {
+  url: string;
+  /** Why the last copy failed; absent when HOPS hasn't tried yet. */
+  reason?: string;
+  at?: string;
+  uses: BackgroundUse[];
+}
+
+/** GET /api/backgrounds/web-addresses: every background in use that is still a web address. */
+export async function getBackgroundWebAddresses(): Promise<{ addresses: BackgroundWebAddress[]; running: boolean; problem?: string; fetchedAt: string }> {
+  return fetchAPI('/backgrounds/web-addresses');
+}
+
+/**
+ * Try again (Task 155): HOPS fetches these addresses now (the From address fetcher), keeps each as
+ * one of Your backgrounds and puts the copy in place in every dashboard not open in edit mode.
+ * `copied` maps an address to its copy, `failed` to why not.
+ */
+export async function copyBackgroundsIntoHops(urls: string[]): Promise<{ copied: Record<string, string>; failed: Record<string, string> }> {
+  return fetchAPI('/backgrounds/web-addresses', { method: 'POST', body: JSON.stringify({ urls }) });
+}
+
 // ---- Phase 4: admin-defined detectors ----
 
 export interface DiscoveryDetector {

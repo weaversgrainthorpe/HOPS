@@ -2145,10 +2145,21 @@ For backgrounds:
 - In a picker, deleting a picture that is in use lists the places that use
   it by name, with no **Locate**: Locate would leave what you are editing.
   On Settings › Icons and Settings › Backgrounds, each place has **Locate**.
-- A background saved earlier with a background on another site still works,
-  marked **Online only** (it is shown from that site each time, and won't
-  show on a network with no internet). **Copy into HOPS** fetches it once,
-  keeps a copy in **Your backgrounds** and uses that instead.
+- Every background is kept in HOPS. Upload one and it is uploaded and
+  used. Add one **From address** and HOPS fetches it once and keeps its own
+  copy. When a background arrives as a web address on another site (in an
+  imported file, or saved by an older HOPS), HOPS copies it into **Your
+  backgrounds** (category **Uploads**) by itself and uses that copy: an
+  import does it as the file comes in, and older data is done once, when
+  HOPS is updated, before it starts showing pages. The same address twice
+  is one copy.
+- A background HOPS couldn't copy (the site didn't answer, it isn't a
+  picture, it is too large, or it is an address HOPS doesn't fetch from)
+  is still shown from that site, and won't show on a network with no
+  internet. It is marked **Not copied into HOPS yet**, with why, and
+  **Try again** copies it now. **Settings › Backgrounds** lists every
+  one, with why and where it is used; the import's result and a notice
+  after an update say how many.
 - **Image fit**: *Cover* (fills the whole area, keeps the background's shape,
   so its edges may be cut off), *Contain* (shows the whole background, keeping
   its shape, with empty space at the sides or top) or *Fill* (stretches the

@@ -21,14 +21,12 @@
   import Button from '$lib/components/shared/Button.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import SourceTag from '$lib/components/shared/SourceTag.svelte';
-  import { BACKGROUND_ONLINE_ONLY_TIP, isOutsideBackground, UPLOADED_BACKGROUND_CATEGORY } from '$lib/backgrounds/backgroundManage';
-  import { ONLINE_ONLY } from '$lib/icons/packagedIcons';
-  import { nameFromAddress } from '$lib/icons/iconManage';
+  import { isOutsideBackground, NOT_COPIED, notCopiedText } from '$lib/backgrounds/backgroundManage';
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { ACTIONS } from '../shared/actions';
   import { BACKGROUND_PRESETS } from '$lib/constants/backgrounds';
-  import { addBackgroundFromAddress, previewBackgroundFromAddress } from '$lib/utils/api';
+  import { copyBackgroundsIntoHops, getBackgroundWebAddresses } from '$lib/utils/api';
   import ColorPicker from './ColorPicker.svelte';
   import OpacitySlider from './OpacitySlider.svelte';
   import { BACKGROUND_HINTS } from '$lib/components/background/backgroundCapabilities';
@@ -259,47 +257,66 @@
     }
   }
 
-  // ── Online only: a picture that points at another site (an older background, or a stored address).
-  // Copy into HOPS fetches it once into Your backgrounds (the From address route) and uses that copy.
+  // ── Not copied into HOPS yet (Task 155): HOPS copies every background that arrives as a web
+  // address into HOPS by itself (on import, and once when it was updated). One it couldn't copy is
+  // still a web address here: it keeps the mark, with why (GET /api/backgrounds/web-addresses), and
+  // Try again copies it now (the From address fetcher) and uses the copy.
   const outsideSlides = $derived(slideshowImages.filter((u) => isOutsideBackground(u)));
+  const outsideNow = $derived(
+    backgroundType === 'image' ? (isOutsideBackground(singleImageUrl) ? [singleImageUrl.trim()] : []) : backgroundType === 'slideshow' ? outsideSlides : []
+  );
   let copying = $state(false);
   let copyProblems = $state<string[]>([]);
+  /** Why each address couldn't be copied, as HOPS last tried (absent: not known). */
+  let notCopiedWhy = $state<Record<string, string>>({});
+  let whyLoaded = false;
 
-  async function copyOne(url: string): Promise<string> {
-    const prev = await previewBackgroundFromAddress(url);
-    const saved = await addBackgroundFromAddress(prev.dataUrl, nameFromAddress(url) || 'Background', UPLOADED_BACKGROUND_CATEGORY);
-    return saved.url;
+  $effect(() => {
+    if (outsideNow.length === 0 || whyLoaded) return;
+    whyLoaded = true;
+    untrack(() => {
+      getBackgroundWebAddresses()
+        .then((r) => {
+          const why: Record<string, string> = {};
+          for (const a of r.addresses) if (a.reason) why[a.url] = a.reason;
+          notCopiedWhy = why;
+        })
+        .catch((e) => {
+          copyProblems = [`Couldn't read why ${outsideNow.length === 1 ? 'this background is' : 'these backgrounds are'} not copied into HOPS yet: ${errorReason(e).replace(/[.\s]*$/, '.')} Try again still works.`];
+        });
+    });
+  });
+
+  /** The mark's words for one address. */
+  function markText(url: string): string {
+    return `${notCopiedText(notCopiedWhy[url.trim()])} Try again copies it into HOPS now.`;
   }
 
-  /** Copy into HOPS: every online-only picture this background uses (the one, or the slideshow's). */
-  async function copyIntoHops() {
+  /** Try again: copy every web address this background uses into HOPS now, and use the copies. */
+  async function tryAgainCopy() {
+    const urls = [...outsideNow];
+    if (urls.length === 0) return;
     copying = true;
     copyProblems = [];
-    const problems: string[] = [];
     let last = '';
     try {
+      const res = await copyBackgroundsIntoHops(urls);
       if (backgroundType === 'image') {
-        const url = singleImageUrl.trim();
-        try {
-          last = await copyOne(url);
-          singleImageUrl = last;
-        } catch (e) {
-          problems.push(`Couldn't copy "${url}" into HOPS: ${errorReason(e).replace(/[.\s]*$/, ".")} Check that the address opens in your browser, then click Copy into HOPS again.`);
-        }
+        const got = res.copied[singleImageUrl.trim()];
+        if (got) singleImageUrl = last = got;
       } else {
-        for (const url of outsideSlides) {
-          try {
-            const copied = await copyOne(url);
-            slideshowImages = slideshowImages.map((u) => (u === url ? copied : u));
-            last = copied;
-          } catch (e) {
-            problems.push(`Couldn't copy "${url}" into HOPS: ${errorReason(e).replace(/[.\s]*$/, ".")} Check that the address opens in your browser, then click Copy into HOPS again.`);
-          }
-        }
+        slideshowImages = slideshowImages.map((u) => {
+          const got = res.copied[u];
+          if (got) last = got;
+          return got ?? u;
+        });
       }
+      notCopiedWhy = { ...notCopiedWhy, ...res.failed };
+      copyProblems = Object.entries(res.failed).map(([url, why]) => `Couldn't copy "${url}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Try again.`);
+    } catch (e) {
+      copyProblems = [`Couldn't copy into HOPS: ${errorReason(e).replace(/[.\s]*$/, '.')} Click Try again.`];
     } finally {
       copying = false;
-      copyProblems = problems;
     }
     if (last) await pictureList?.added(last);
   }
@@ -657,9 +674,9 @@
         <div class="chosen-meta">
           <span class="chosen-name">{pictureName(singleImageUrl)}</span>
           {#if isOutsideBackground(singleImageUrl)}
-            <span><SourceTag text={ONLINE_ONLY} /></span>
-            <p class="muted small online-tip">{ONLINE_ONLY}: {BACKGROUND_ONLINE_ONLY_TIP}</p>
-            <div><Button variant="secondary" size="small" icon="mdi:download" loading={copying} onclick={() => void copyIntoHops()}>Copy into HOPS</Button></div>
+            <span><SourceTag text={NOT_COPIED} /></span>
+            <p class="muted small online-tip" data-not-copied>{markText(singleImageUrl)}</p>
+            <div><Button variant="secondary" size="small" icon="mdi:refresh" loading={copying} onclick={() => void tryAgainCopy()}>Try again</Button></div>
           {/if}
         </div>
       </div>
@@ -890,7 +907,7 @@
           <div class="selected-image" class:unsafe={!isSafeBackgroundUrl(imageUrl)}>
             {#if isSafeBackgroundUrl(imageUrl)}
               <img src={presetUrl(imageUrl)} alt="Slide {index + 1}" />
-              {#if isOutsideBackground(imageUrl)}<span class="slide-online"><SourceTag text={ONLINE_ONLY} /></span>{/if}
+              {#if isOutsideBackground(imageUrl)}<span class="slide-online" title={markText(imageUrl)}><SourceTag text={NOT_COPIED} /></span>{/if}
             {:else}
               <span class="unsafe-note" title={imageUrl}>Can't be used</span>
             {/if}
@@ -911,10 +928,13 @@
       </p>
     {/if}
     {#if outsideSlides.length > 0}
-      <p class="muted small online-tip" data-online-slides>
-        {outsideSlides.length === 1 ? 'One background' : `${outsideSlides.length} backgrounds`} in this slideshow {outsideSlides.length === 1 ? 'is' : 'are'} {ONLINE_ONLY.toLowerCase()}: {BACKGROUND_ONLINE_ONLY_TIP}
-      </p>
-      <div><Button variant="secondary" size="small" icon="mdi:download" loading={copying} onclick={() => void copyIntoHops()}>Copy into HOPS</Button></div>
+      <div class="muted small online-tip" data-not-copied>
+        <p>{outsideSlides.length === 1 ? 'One background' : `${outsideSlides.length} backgrounds`} in this slideshow {outsideSlides.length === 1 ? 'is' : 'are'} not copied into HOPS yet, so {outsideSlides.length === 1 ? 'it is' : 'they are'} still shown from {outsideSlides.length === 1 ? 'its own site' : 'their own sites'}:</p>
+        <ul>
+          {#each outsideSlides as u (u)}<li>{u}: {notCopiedWhy[u] ? notCopiedWhy[u].replace(/[.\s]*$/, '.') : "HOPS hasn't tried to copy it yet."}</li>{/each}
+        </ul>
+      </div>
+      <div><Button variant="secondary" size="small" icon="mdi:refresh" loading={copying} onclick={() => void tryAgainCopy()}>Try again</Button></div>
     {/if}
     {#each copyProblems as p (p)}<p class="field-error" role="alert">{p}</p>{/each}
   </div>

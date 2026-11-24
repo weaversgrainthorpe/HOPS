@@ -267,7 +267,7 @@
     if (filterCategory === id) filterCategory = '';
   }
 
-  /** A picture was just added elsewhere (the picker's Copy into HOPS): read the list and show it. */
+  /** A picture was just added elsewhere (the picker's Try again copied a web address into HOPS): read the list and show it. */
   export async function added(url: string) {
     await reload();
     await revealBackground(url);

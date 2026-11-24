@@ -164,12 +164,28 @@ func (r *Router) addBackgroundFromAddress(w http.ResponseWriter, dataURL, name, 
 	if category == "" {
 		category = uploadedBackgroundCategoryID // no category given: Uploads
 	}
+	saved, created, status, words, err := r.saveAddressBackground(data, ext, name, category)
+	if status != 0 {
+		if err != nil {
+			writePlainErrorNext(w, status, words, "See Settings › Logs.", err)
+		} else {
+			writeJSONError(w, words, status)
+		}
+		return
+	}
+	writeJSON(w, map[string]interface{}{"id": saved.ID, "url": saved.URL, "name": saved.Name, "category": saved.Category, "created": created})
+}
+
+// saveAddressBackground stores a checked picture (ext from checkBackgroundPicture) as one of Your
+// backgrounds named name in category, unless the same picture already is one (then that one, created
+// false). The one store step of From address and of the copy HOPS makes by itself
+// (backgrounds_web_copy.go). A refusal is a status, its words and (for a server fault) the error.
+func (r *Router) saveAddressBackground(data []byte, ext, name, category string) (BackgroundImage, bool, int, string, error) {
 	id := addressBackgroundPrefix + pictureHash(data)
 
 	dir := filepath.Join(r.config.DataDir, "backgrounds")
 	if err := os.MkdirAll(dir, 0755); err != nil { // #nosec G301 -- data dir for non-secret files (icons, backgrounds); HOPS is the only service user, accepted in triage
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the background", "See Settings › Logs.", err)
-		return
+		return BackgroundImage{}, false, http.StatusInternalServerError, "Couldn't save the background", err
 	}
 
 	// One step under bgMu: "already one of Your backgrounds" and the store, so two identical Adds
@@ -180,24 +196,16 @@ func (r *Router) addBackgroundFromAddress(w http.ResponseWriter, dataURL, name, 
 	existing, lerr := r.loadBackgroundData()
 	if lerr != nil {
 		slog.Error("background from address: could not read the backgrounds list", "component", "backgrounds", "error", lerr)
-		writeJSONError(w, plainFailure("Couldn't read Settings › Backgrounds", lerr), http.StatusInternalServerError)
-		return
+		return BackgroundImage{}, false, http.StatusInternalServerError, plainFailure("Couldn't read Settings › Backgrounds", lerr), nil
 	}
 	for _, im := range existing.Images {
 		if im.ID == id {
-			// The same picture: that one, not a copy.
-			writeJSON(w, map[string]interface{}{"id": im.ID, "url": im.URL, "name": im.Name, "category": im.Category, "created": false})
-			return
+			return im, false, 0, "", nil // the same picture: that one, not a copy
 		}
 	}
 	saved, status, words, err := r.storeBackgroundLocked(dir, id, id+ext, data, name, category)
 	if status != 0 {
-		if err != nil {
-			writePlainErrorNext(w, status, words, "See Settings › Logs.", err)
-		} else {
-			writeJSONError(w, words, status)
-		}
-		return
+		return BackgroundImage{}, false, status, words, err
 	}
-	writeJSON(w, map[string]interface{}{"id": saved.ID, "url": saved.URL, "name": saved.Name, "category": saved.Category, "created": true})
+	return saved, true, 0, "", nil
 }

@@ -13,6 +13,10 @@
   import { updateBackgroundCategory, deleteBackgroundCategory, type BackgroundCategory } from '$lib/utils/api';
   import { BACKGROUND_CATEGORIES } from '$lib/constants/backgrounds';
   import { addBackgroundCategory } from '$lib/backgrounds/backgroundCategories';
+  import { onMount } from 'svelte';
+  import { copyBackgroundsIntoHops, getBackgroundWebAddresses, type BackgroundWebAddress } from '$lib/utils/api';
+  import { NOT_COPIED, notCopiedText, placeLabel } from '$lib/backgrounds/backgroundManage';
+  import { errorReason } from '$lib/utils/errors';
   import { sortedCategories } from '$lib/utils/categoryOrder';
   import {
     backgroundCategoryCounts,
@@ -78,6 +82,42 @@
   }
 
   const deleteCategory = (id: string, moveTo: string) => deleteBackgroundCategory(id, moveTo ? { moveTo } : {});
+
+  // Not copied into HOPS yet (Task 155): HOPS copies every background that arrives as a web address
+  // into HOPS by itself (on import, and once when it was updated). Those it couldn't copy are listed
+  // here, each with why and where it is used, and Try again copies them now. The admin notice after
+  // an update links here.
+  let webAddresses = $state<BackgroundWebAddress[]>([]);
+  let webError = $state('');
+  let copyingWeb = $state<string | null>(null); // the address being copied, or '*' for all
+
+  async function loadWebAddresses() {
+    try {
+      webAddresses = (await getBackgroundWebAddresses()).addresses;
+      webError = '';
+    } catch (e) {
+      webError = `Couldn't read which backgrounds are not copied into HOPS yet: ${errorReason(e).replace(/[.\s]*$/, '.')} Reload the page to try again.`;
+    }
+  }
+
+  async function tryAgainWeb(urls: string[], which: string) {
+    copyingWeb = which;
+    try {
+      const res = await copyBackgroundsIntoHops(urls);
+      for (const [url, why] of Object.entries(res.failed)) {
+        notice(`Couldn't copy "${url}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Try again.`);
+      }
+    } catch (e) {
+      notice(`Couldn't copy into HOPS: ${errorReason(e).replace(/[.\s]*$/, '.')} Click Try again.`);
+    } finally {
+      copyingWeb = null;
+    }
+    await Promise.all([loadWebAddresses(), list?.reload()]);
+  }
+
+  onMount(() => {
+    void loadWebAddresses();
+  });
 </script>
 
 <!-- The page's actions sit in the title row, as on every Settings page (owner ruling, CA3-08). -->
@@ -100,6 +140,34 @@
     <ActionButton action="dismiss" small onclick={() => (notices = notices.filter((x) => x.id !== n.id))} />
   </div>
 {/each}
+
+{#if webError}
+  <div class="alert-error block page-notice" role="alert">{webError}</div>
+{:else if webAddresses.length > 0}
+  <section class="block not-copied" data-not-copied-list aria-labelledby="not-copied-title">
+    <h3 id="not-copied-title" class="not-copied-title">{NOT_COPIED}</h3>
+    <p class="muted">
+      HOPS keeps its own copy of every background, so it shows with no internet. It couldn't copy
+      {webAddresses.length === 1 ? 'this one, so it is' : `these ${webAddresses.length}, so they are`} still shown from {webAddresses.length === 1 ? 'its own site' : 'their own sites'}.
+      Check that the address opens in your browser, then click Try again.
+    </p>
+    <ul class="not-copied-rows">
+      {#each webAddresses as a (a.url)}
+        <li data-not-copied-row>
+          <div class="not-copied-meta">
+            <span class="not-copied-url">{a.url}</span>
+            <span class="muted small">{notCopiedText(a.reason ?? "HOPS hasn't tried to copy it yet")}</span>
+            <span class="muted small">Used by {a.uses.map(placeLabel).join(', ')}</span>
+          </div>
+          <Button variant="secondary" size="small" icon="mdi:refresh" loading={copyingWeb === a.url} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb([a.url], a.url)}>Try again</Button>
+        </li>
+      {/each}
+    </ul>
+    {#if webAddresses.length > 1}
+      <Button variant="secondary" size="small" icon="mdi:refresh" loading={copyingWeb === '*'} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb(webAddresses.map((a) => a.url), '*')}>Try again for all</Button>
+    {/if}
+  </section>
+{/if}
 
 <BackgroundList
   bind:this={list}
@@ -171,5 +239,31 @@
 <style>
   .block {
     margin-bottom: 1.75rem;
+  }
+  .not-copied-title {
+    margin: 0 0 0.5rem;
+    font-size: var(--font-base, 1rem);
+  }
+  .not-copied-rows {
+    list-style: none;
+    margin: 0.75rem 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .not-copied-rows li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .not-copied-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .not-copied-url {
+    overflow-wrap: anywhere;
   }
 </style>

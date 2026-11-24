@@ -85,6 +85,7 @@ type Router struct {
 	notices          noticeState          // dismissed one-time notices (notices.go)
 	sampleProblem    string               // why the built-in Sample fails the save checks, or "" (sample_check.go)
 	sampleAddProblem string               // why the one-time add of the 3.2 sample failed at start, or "" (sample_check.go)
+	bgCopy           bgCopyState          // web-address backgrounds copied into HOPS (backgrounds_web_copy.go)
 	bgRenameProblem  string               // why the Uploaded → Uploads background category rename failed, or "" (backgrounds_rename.go)
 	cleanupStop      chan struct{}        // stops the daily backup cleanup
 	sizeNotes        sizeNoteState        // tiles whose unknown size became Medium (notices.go)
@@ -419,6 +420,11 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	}
 	r.sweepIconLeftovers() // interrupted icon deletes; failures become an admin notice
 	r.adoptOrphanIcons()   // icon files without a library row (3.1 and earlier, restores); failures become an admin notice
+	// Task 155: backgrounds stored as web addresses on other sites are copied into HOPS once, at the
+	// upgrade, before HOPS serves a page (bounded: bgUpgradeBudget); what couldn't be is a notice.
+	if !migration.Failed {
+		r.upgradeBackgroundCopy()
+	}
 	if len(migration.SizeChanges) > 0 {
 		// Name each tile's dashboard from the migrated document; if it cannot
 		// be read the dashboard id stands in (the notice is never dropped).
@@ -697,6 +703,7 @@ func (r *Router) setupRoutes() {
 	// Where each background picture is used, and each upload's size (admin-only, GET only): Settings › Backgrounds.
 	r.handle("/api/backgrounds/usage", r.protected(r.handleBackgroundUsage))
 	r.handle("/api/backgrounds/from-address", r.protected(r.handleBackgroundFromAddress))
+	r.handle("/api/backgrounds/web-addresses", r.protected(r.handleBackgroundWebAddresses))
 	r.handle("/api/backgrounds/categories", r.protected(r.handleBackgroundCategories))
 	r.handle("/api/backgrounds/categories/", r.protected(r.handleBackgroundCategoryActions))
 	r.handle("/api/backgrounds/", r.protected(r.handleBackgroundActions))

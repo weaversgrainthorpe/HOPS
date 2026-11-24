@@ -253,8 +253,10 @@ background picker and message in HOPS look and read the same.
   is marked **Online only**.
 - **From address** adds an icon or a background by its web address. HOPS
   keeps its own copy, so it still shows if the website changes or goes
-  away. A background still pointing at another site says **Online only**
-  and offers **Copy into HOPS**.
+  away. A background that arrives as a web address on another site (an
+  import, or older data when HOPS is updated) is copied into HOPS by HOPS
+  itself; one it couldn't copy is marked **Not copied into HOPS yet**,
+  with why and **Try again**.
 - **Settings › Backgrounds**, a new page for your backgrounds:
   upload, rename, move between categories and delete them. Under each
   background, every dashboard, tab and folder that uses it is listed, with

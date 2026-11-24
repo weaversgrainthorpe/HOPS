@@ -17,6 +17,8 @@ vi.mock('$lib/utils/api', async (orig) => ({
   createBackgroundCategory: vi.fn(),
   previewBackgroundFromAddress: vi.fn(),
   addBackgroundFromAddress: vi.fn(),
+  getBackgroundWebAddresses: vi.fn().mockResolvedValue({ addresses: [], running: false, fetchedAt: '' }),
+  copyBackgroundsIntoHops: vi.fn(),
   BackgroundInUseError: class BackgroundInUseError extends Error {
     usage: unknown[];
     constructor(message: string, usage: unknown[]) {
@@ -362,29 +364,47 @@ describe('BackgroundConfigModal at every level', () => {
     expect((onSave.mock.calls[0][0] as Background).images).toEqual(['/presets/network-grid.jpg', '/backgrounds/u1.jpg', '/backgrounds/u2.jpg']);
   });
 
-  it('a background at another site keeps working, marked Online only, with Copy into HOPS', async () => {
+  // Task 155: HOPS copies web-address backgrounds into HOPS by itself; one it couldn't copy keeps the
+  // "Not copied into HOPS yet" mark, with why, and Try again (never "Online only" / "Copy into HOPS").
+  it('a background HOPS couldn\'t copy is marked with why, and Try again copies it and uses the copy', async () => {
     const api = await import('$lib/utils/api');
-    vi.mocked(api.previewBackgroundFromAddress).mockResolvedValue({ dataUrl: 'data:image/png;base64,AAAA', contentType: 'image/png', bytes: 3 });
-    vi.mocked(api.addBackgroundFromAddress).mockResolvedValue({ id: 'addr-1', url: '/backgrounds/addr-1.png', name: 'photo', category: 'uploaded', created: true });
+    vi.mocked(api.getBackgroundWebAddresses).mockResolvedValue({
+      addresses: [{ url: 'https://img.example.invalid/photo.jpg', reason: 'no answer within 5 seconds', uses: [] }],
+      running: false,
+      fetchedAt: ''
+    });
+    vi.mocked(api.copyBackgroundsIntoHops).mockResolvedValue({ copied: { 'https://img.example.invalid/photo.jpg': '/backgrounds/addr-1.png' }, failed: {} });
     const { onSave } = open('tab', { type: 'slideshow', images: ['https://img.example.invalid/photo.jpg', '/presets/network-grid.jpg'] });
-    const note = document.querySelector('[data-online-slides]');
-    expect(note?.textContent).toContain('One background in this slideshow is online only');
-    await fireEvent.click(screen.getByRole('button', { name: 'Copy into HOPS' }));
-    await waitFor(() => expect(api.addBackgroundFromAddress).toHaveBeenCalledWith('data:image/png;base64,AAAA', 'photo', 'uploaded'));
-    expect(api.previewBackgroundFromAddress).toHaveBeenCalledWith('https://img.example.invalid/photo.jpg');
-    await waitFor(() => expect(document.querySelector('[data-online-slides]')).toBeNull());
+    await waitFor(() =>
+      expect(document.querySelector('[data-not-copied]')?.textContent).toContain('https://img.example.invalid/photo.jpg: no answer within 5 seconds.')
+    );
+    expect(document.querySelector('[data-not-copied]')?.textContent).toContain('One background in this slideshow is not copied into HOPS yet');
+    expect(document.body.textContent).not.toContain('Copy into HOPS');
+    expect(document.body.textContent).not.toContain('Online only');
+    await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(api.copyBackgroundsIntoHops).toHaveBeenCalledWith(['https://img.example.invalid/photo.jpg']));
+    await waitFor(() => expect(document.querySelector('[data-not-copied]')).toBeNull());
     await save();
     expect((onSave.mock.calls[0][0] as Background).images).toEqual(['/backgrounds/addr-1.png', '/presets/network-grid.jpg']);
   });
 
-  it('a failed Copy into HOPS is said, and the background stays as it was', async () => {
+  it('a single background still at another site says "Not copied into HOPS yet: <why>." and a failed Try again is said', async () => {
     const api = await import('$lib/utils/api');
-    vi.mocked(api.previewBackgroundFromAddress).mockRejectedValue(new Error('That address answered with an error (HTTP 404 Not Found), not a background.'));
+    vi.mocked(api.getBackgroundWebAddresses).mockResolvedValue({
+      addresses: [{ url: 'https://img.example.invalid/gone.jpg', reason: 'the site answered with an error (HTTP 404 Not Found)', uses: [] }],
+      running: false,
+      fetchedAt: ''
+    });
+    vi.mocked(api.copyBackgroundsIntoHops).mockResolvedValue({ copied: {}, failed: { 'https://img.example.invalid/gone.jpg': 'the site answered with an error (HTTP 404 Not Found)' } });
     const { onSave } = open('tab', { type: 'image', value: 'https://img.example.invalid/gone.jpg' });
-    expect(document.querySelector('[data-chosen-picture]')?.textContent).toContain('Online only');
-    await fireEvent.click(screen.getByRole('button', { name: 'Copy into HOPS' }));
     await waitFor(() =>
-      expect(screen.getAllByRole('alert').some((a) => (a.textContent ?? '').includes('Couldn\'t copy "https://img.example.invalid/gone.jpg" into HOPS: That address answered with an error (HTTP 404 Not Found), not a background. Check that the address opens in your browser, then click Copy into HOPS again.'))).toBe(true)
+      expect(document.querySelector('[data-chosen-picture] [data-not-copied]')?.textContent).toBe(
+        'Not copied into HOPS yet: the site answered with an error (HTTP 404 Not Found). Try again copies it into HOPS now.'
+      )
+    );
+    await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() =>
+      expect(screen.getAllByRole('alert').some((a) => (a.textContent ?? '').includes('Couldn\'t copy "https://img.example.invalid/gone.jpg" into HOPS: the site answered with an error (HTTP 404 Not Found). Check that the address opens in your browser, then click Try again.'))).toBe(true)
     );
     await save();
     expect(onSave.mock.calls[0][0]).toMatchObject({ type: 'image', value: 'https://img.example.invalid/gone.jpg' });

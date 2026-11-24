@@ -342,11 +342,20 @@ export function searchBackgrounds<T extends { url: string; name: string; categor
 	};
 }
 
-/** A background that points at another site (not kept in HOPS): it carries the "Online only" mark. */
+/**
+ * A background that is still a web address on another site (Task 155): HOPS copies every such
+ * picture into HOPS by itself (on import, and once when it was updated); one it couldn't copy keeps
+ * this mark, with why and Try again.
+ */
 export function isOutsideBackground(url: string): boolean {
 	return /^https?:\/\//i.test(url.trim());
 }
 
-/** What the "Online only" mark means on a background (fetched from its own site on every view). */
-export const BACKGROUND_ONLINE_ONLY_TIP =
-	"shown from its own site each time it is viewed; it won't show on a network with no internet. Copy into HOPS keeps a copy here.";
+/** The mark on a background HOPS couldn't copy into HOPS yet. */
+export const NOT_COPIED = 'Not copied into HOPS yet';
+
+/** The mark's words: "Not copied into HOPS yet: <why>." (just the mark when why isn't known). */
+export function notCopiedText(reason?: string | null): string {
+	const why = (reason ?? '').trim().replace(/[.\s]+$/, '');
+	return why ? `${NOT_COPIED}: ${why}.` : `${NOT_COPIED}.`;
+}

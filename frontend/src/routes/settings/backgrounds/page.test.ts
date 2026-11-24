@@ -21,7 +21,9 @@ const api = vi.hoisted(() => ({
 	deleteBackgroundCategory: vi.fn(),
 	saveDashboardV3: vi.fn(),
 	previewBackgroundFromAddress: vi.fn(),
-	addBackgroundFromAddress: vi.fn()
+	addBackgroundFromAddress: vi.fn(),
+	getBackgroundWebAddresses: vi.fn(),
+	copyBackgroundsIntoHops: vi.fn()
 }));
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
@@ -102,6 +104,53 @@ beforeEach(() => {
 	vi.mocked(goto).mockClear();
 	api.getBackgrounds.mockResolvedValue(structuredClone(list));
 	api.getBackgroundUsage.mockResolvedValue(structuredClone(usage));
+	api.getBackgroundWebAddresses.mockResolvedValue({ addresses: [], running: false, fetchedAt: 'now' });
+});
+
+// Task 155: backgrounds HOPS couldn't copy into HOPS are listed (the notice after an update links
+// here), each with why and where it is used; Try again copies it and reads the lists again.
+describe('Settings › Backgrounds: not copied into HOPS yet', () => {
+	const GONE = 'https://img.example.invalid/gone.jpg';
+	const row = { url: GONE, reason: 'no answer within 5 seconds', uses: [{ ...base, kind: 'dashboard', id: 'd1', name: 'Home' }] };
+
+	it('nothing is shown when every background is in HOPS', async () => {
+		render(Page);
+		await waitFor(() => expect(api.getBackgroundWebAddresses).toHaveBeenCalled());
+		expect(document.querySelector('[data-not-copied-list]')).toBeNull();
+		expect(document.body.textContent).not.toContain('Copy into HOPS');
+	});
+
+	it('lists each with why and where, and Try again copies it then reads the lists again', async () => {
+		api.getBackgroundWebAddresses.mockResolvedValueOnce({ addresses: [row], running: false, fetchedAt: 'now' });
+		api.copyBackgroundsIntoHops.mockResolvedValue({ copied: { [GONE]: '/backgrounds/addr-1.jpg' }, failed: {} });
+		render(Page);
+		const listEl = await waitFor(() => {
+			const el = document.querySelector('[data-not-copied-list]');
+			expect(el).not.toBeNull();
+			return el as HTMLElement;
+		});
+		const r = listEl.querySelector('[data-not-copied-row]')!;
+		expect(r.textContent).toContain(GONE);
+		expect(r.textContent).toContain('Not copied into HOPS yet: no answer within 5 seconds.');
+		expect(r.textContent).toContain('Used by Home');
+		await fireEvent.click(within(listEl).getByRole('button', { name: 'Try again' }));
+		await waitFor(() => expect(api.copyBackgroundsIntoHops).toHaveBeenCalledWith([GONE]));
+		await waitFor(() => expect(document.querySelector('[data-not-copied-list]')).toBeNull());
+		expect(api.getBackgrounds.mock.calls.length).toBeGreaterThan(1);
+	});
+
+	it('a Try again that fails is said on the page', async () => {
+		api.getBackgroundWebAddresses.mockResolvedValue({ addresses: [row], running: false, fetchedAt: 'now' });
+		api.copyBackgroundsIntoHops.mockResolvedValue({ copied: {}, failed: { [GONE]: 'no answer within 5 seconds' } });
+		render(Page);
+		const btn = await screen.findByRole('button', { name: 'Try again' });
+		await fireEvent.click(btn);
+		await waitFor(() =>
+			expect(document.querySelector('[data-page-notice]')?.textContent).toContain(
+				`Couldn't copy "${GONE}" into HOPS: no answer within 5 seconds. Check that the address opens in your browser, then click Try again.`
+			)
+		);
+	});
 });
 
 async function shown() {

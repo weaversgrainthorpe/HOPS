@@ -295,7 +295,7 @@
               <Icon icon="mdi:upload" width="24" />
               <div>
                 <strong>Upload backgrounds</strong>
-                <p>Upload your own backgrounds (JPEG, PNG, GIF, WebP) for dashboards, tabs and folders, or add one by its web address with From address. Settings › Backgrounds lists every background, with where each is used and your own categories.</p>
+                <p>Upload your own backgrounds (JPEG, PNG, GIF, WebP) for dashboards, tabs and folders, or add one by its web address with From address: HOPS fetches it once and keeps its own copy. A background that comes as a web address on another site (in an imported file, or from an older HOPS) is copied into HOPS by HOPS itself. One it couldn't copy is marked Not copied into HOPS yet, with why and Try again; Settings › Backgrounds lists them. Settings › Backgrounds lists every background, with where each is used and your own categories.</p>
               </div>
             </div>
           </div>

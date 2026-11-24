@@ -2169,6 +2169,10 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	counts := countImport(counted)
 	// Icon matching only touches the imported dashboards, so it runs before the
 	// transaction opens (it reads the icons table through r.db).
+	// Backgrounds that are web addresses are copied into HOPS now (Task 155), before the import is
+	// saved; each that can't be is listed, and the import goes ahead.
+	bgCopyLines, bgCopyFailed := r.importedBackgroundCopies(req.Context(), imported)
+	notCarried = append(notCarried, bgCopyLines...)
 	if autoMatchIcons {
 		iconMatchCount, iconErr = r.applyIconMatching(imported)
 		slog.Info("icon matching complete", "component", "import", "matched", iconMatchCount, "error", iconErr)
@@ -2452,6 +2456,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		importResp = resp
 		return stored, resp, nil
 	}, func() {
+		r.recordImportedCopyFailures(bgCopyFailed)
 		// Committed: the one-time notice lists these tiles until dismissed.
 		r.sizeNotes.add(sizeItems...)
 		r.armList(&r.sizeNotes) // kept until dismissed, across restarts

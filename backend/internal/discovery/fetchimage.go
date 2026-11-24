@@ -33,6 +33,10 @@ type FetchedImage struct {
 // ImageFetchError is why an address gave no usable picture, in words.
 type ImageFetchError struct {
 	Words string
+	// Reason is what went wrong as a short clause, without what to do next
+	// ("no answer within 10 seconds", "it is a web page, not a picture"), for a
+	// line that names the address itself (a background HOPS copies in by itself).
+	Reason string
 	// TooLarge: the picture is over the limit (the caller words the limit).
 	TooLarge bool
 }
@@ -50,16 +54,16 @@ func FetchImage(ctx context.Context, u *url.URL, max int64, lookup netguard.Look
 	snap, _, err := lookupFetchAccept(ctx, lookupClient(lookup), u.String(), max+1, acceptPicture)
 	if err != nil {
 		slog.Warn("icon from address: fetch failed", "component", "icons", "host", u.Hostname(), "error", err)
-		return nil, &ImageFetchError{Words: "Couldn't get the picture from that address: " + lookupErrorText(err) + ". Check the address, or save the picture and upload it instead."}
+		return nil, &ImageFetchError{Reason: lookupErrorText(err), Words: "Couldn't get the picture from that address: " + lookupErrorText(err) + ". Check the address, or save the picture and upload it instead."}
 	}
 	if snap.Status < 200 || snap.Status > 299 {
-		return nil, &ImageFetchError{Words: fmt.Sprintf("That address answered with an error (HTTP %d %s), not a picture. Check the address: open it in your browser, then right-click the picture › Copy image address.", snap.Status, http.StatusText(snap.Status))}
+		return nil, &ImageFetchError{Reason: fmt.Sprintf("the site answered with an error (HTTP %d %s)", snap.Status, http.StatusText(snap.Status)), Words: fmt.Sprintf("That address answered with an error (HTTP %d %s), not a picture. Check the address: open it in your browser, then right-click the picture › Copy image address.", snap.Status, http.StatusText(snap.Status))}
 	}
 	if int64(len(snap.Body)) > max {
-		return nil, &ImageFetchError{TooLarge: true, Words: "the picture is too large"}
+		return nil, &ImageFetchError{TooLarge: true, Reason: "the picture is too large", Words: "the picture is too large"}
 	}
 	if len(snap.Body) == 0 {
-		return nil, &ImageFetchError{Words: "That address returned nothing (an empty answer), not a picture. " + copyImageAddress}
+		return nil, &ImageFetchError{Reason: "the site returned nothing", Words: "That address returned nothing (an empty answer), not a picture. " + copyImageAddress}
 	}
 	if ct := guessFaviconContentType(snap.Body); ct != "" && (ct != "image/svg+xml" || strings.Contains(string(snap.Body[:min(len(snap.Body), 4096)]), "<svg")) {
 		return &FetchedImage{ContentType: ct, Data: snap.Body}, nil
@@ -70,13 +74,13 @@ func FetchImage(ctx context.Context, u *url.URL, max int64, lookup netguard.Look
 	}
 	switch {
 	case declared == "text/html" || declared == "application/xhtml+xml" || looksLikeHTML(snap.Body):
-		return nil, &ImageFetchError{Words: "That address didn't return a picture (it returned a web page). " + copyImageAddress}
+		return nil, &ImageFetchError{Reason: "it is a web page, not a picture", Words: "That address didn't return a picture (it returned a web page). " + copyImageAddress}
 	case strings.HasPrefix(declared, "image/"):
-		return nil, &ImageFetchError{Words: fmt.Sprintf("That address returned a picture of a type HOPS can't use (%s). HOPS takes PNG, JPEG, GIF, WebP, SVG and ICO: save the picture in one of those and upload it instead.", declared)}
+		return nil, &ImageFetchError{Reason: fmt.Sprintf("it is a picture of a type HOPS can't use (%s)", declared), Words: fmt.Sprintf("That address returned a picture of a type HOPS can't use (%s). HOPS takes PNG, JPEG, GIF, WebP, SVG and ICO: save the picture in one of those and upload it instead.", declared)}
 	case declared != "":
-		return nil, &ImageFetchError{Words: fmt.Sprintf("That address didn't return a picture (it returned %s). %s", declared, copyImageAddress)}
+		return nil, &ImageFetchError{Reason: fmt.Sprintf("it isn't a picture (it is %s)", declared), Words: fmt.Sprintf("That address didn't return a picture (it returned %s). %s", declared, copyImageAddress)}
 	}
-	return nil, &ImageFetchError{Words: "That address didn't return a picture HOPS can read. " + copyImageAddress}
+	return nil, &ImageFetchError{Reason: "it isn't a picture HOPS can read", Words: "That address didn't return a picture HOPS can read. " + copyImageAddress}
 }
 
 // looksLikeHTML: a page sent without (or with a wrong) type. A byte-order

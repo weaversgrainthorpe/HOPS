@@ -12,6 +12,7 @@ import {
 	sortBackgrounds,
 	searchBackgrounds,
 	isOutsideBackground,
+	notCopiedText,
 	usageShort,
 	backgroundTypeProblem,
 	type BackgroundUse
@@ -154,7 +155,10 @@ describe('searchBackgrounds: one search for Settings › Backgrounds and the bac
 		expect(searchBackgrounds({ ...q, query: 'a' })).toEqual(searchBackgrounds({ ...q, query: 'a' }));
 	});
 
-	it('marks a background that points at another site as online only', () => {
+	it('marks a background still at another site as not copied into HOPS yet, with why', () => {
+		expect(notCopiedText('no answer within 5 seconds')).toBe('Not copied into HOPS yet: no answer within 5 seconds.');
+		expect(notCopiedText('it is a web page, not a picture.')).toBe('Not copied into HOPS yet: it is a web page, not a picture.');
+		expect(notCopiedText(undefined)).toBe('Not copied into HOPS yet.');
 		expect(isOutsideBackground('https://example.invalid/a.jpg')).toBe(true);
 		expect(isOutsideBackground('http://example.invalid/a.jpg')).toBe(true);
 		expect(isOutsideBackground('/backgrounds/a.jpg')).toBe(false);
