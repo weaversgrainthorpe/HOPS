@@ -203,7 +203,7 @@
               <Icon icon="mdi:sort" width="24" />
               <div>
                 <strong>Tab order</strong>
-                <p>Right-click a tab and choose Tab order…, or use the Tab order button on the dashboard's row in Settings › Dashboards. It is a list for big moves: tick tabs and move them to the top, the bottom or a place you choose.</p>
+                <p>Right-click a tab and choose Tab order…, or use the Tab order button on the dashboard's row in Settings › Dashboards. Either opens a dialog with a list for big moves: tick tabs and move them to the top, the bottom or a place you choose. In edit mode, its Save is one change you can Undo; in Settings it saves straight away.</p>
               </div>
             </div>
             <div class="feature">

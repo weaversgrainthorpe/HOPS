@@ -33,7 +33,7 @@ import { nodeClipboard } from '$lib/stores/nodeClipboard';
 import { liveTabSelection, selectTabsOnly, selectedNodes, tickNode, ticking, toggleNode } from '$lib/stores/nodeSelection';
 import { resetFolderViewsForTests, setFolderView, setFolderPage, folderViewFor, folderNavFor } from '$lib/stores/folderView';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
-import { holdBusy, undo, session } from '$lib/stores/editSession';
+import { holdBusy, undo, session, parkedDraft } from '$lib/stores/editSession';
 import SelectionBar from './SelectionBar.svelte';
 import { PASTE_ON_CUT, SELECTION_ACTION_IDS, FOLDER_SELECTION_ACTION_IDS, ONE_TAB_ACTION_IDS, TAB_ACTION_IDS, pasteState } from '$lib/editor/selectionActions';
 import { editMode } from '$lib/stores/editMode';
@@ -600,11 +600,29 @@ describe('NodeContextMenu — Select all', () => {
     expect(get(showTabRequest)).toBe('t1');
   });
 
-  it('Tab order… opens Settings › Dashboards › Tab order for this dashboard (owner ruling D10: both ways kept)', async () => {
+  it('Tab order… opens the Tab order dialog over the dashboard: no navigation, the session stays open and is not parked (Task 147)', async () => {
     open({ kind: 'tab', id: 't1' });
     gotoMock.mockClear();
     await fireEvent.click(item('Tab order…'));
-    expect(gotoMock).toHaveBeenCalledWith(`/settings/dashboards/tab-order/${encodeURIComponent(get(session)!.dashboardId)}`);
+    expect(gotoMock).not.toHaveBeenCalled();
+    expect(get(editorDialog)).toEqual({ kind: 'taborder' });
+    expect(get(session)?.dashboardId).toBe('d1');
+    expect(get(parkedDraft)).toBeNull();
+    // EditorDialogs draws it, on the draft's tabs; Save there is one "Reorder tabs" step.
+    cleanup();
+    render(EditorDialogs, { tabId: 't1' });
+    const dlg = await screen.findByRole('dialog', { name: /^Tab order: / });
+    const before = get(session)!.undo.length;
+    const first = draft().tabs[0];
+    await fireEvent.click(within(dlg).getByRole('button', { name: `Move ${first.name} to the bottom` }));
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+    expect(draft().tabs[draft().tabs.length - 1].id).toBe(first.id);
+    expect(get(session)!.undo.length).toBe(before + 1);
+    expect(get(session)!.lastLabel).toBe('Reorder tabs');
+    expect(get(editorDialog)).toBeNull();
+    expect(gotoMock).not.toHaveBeenCalled();
+    undo();
+    expect(draft().tabs[0].id).toBe(first.id);
   });
 
   it('Select everything on ANOTHER tab survives the real switch to that tab (R1); a plain switch afterwards clears it', async () => {

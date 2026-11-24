@@ -33,8 +33,7 @@ const normalPart = (src: string) => src.replace(/\{#if \$migrationFailure\}[\s\S
 const LISTED = [...SECTIONS, ...DASHBOARD_PAGES.slice(1), ...DISCOVERY_PAGES.slice(1)];
 const UNLISTED = [
   { dir: '/settings/discovery/new', title: 'New discovery scan', back: '/settings/discovery' },
-  { dir: '/settings/discovery/[id]', title: 'Scan results', back: '/settings/discovery' },
-  { dir: '/settings/dashboards/tab-order/[id]', title: 'Tab order', back: '/settings/dashboards' }
+  { dir: '/settings/discovery/[id]', title: 'Scan results', back: '/settings/discovery' }
 ];
 
 describe('settings pages: one title, the sidebar label', () => {
@@ -90,7 +89,8 @@ describe('settings browser-tab titles', () => {
     ['/settings/icons', 'Icons — HOPS'],
     ['/settings/dashboards', 'Dashboards — HOPS'],
     ['/settings/dashboards/dead-links', 'Dead links — HOPS'],
-    ['/settings/dashboards/tab-order/abc', 'Tab order — HOPS'],
+    // Tab order is a dialog now (Task 147): its old address goes to Settings › Dashboards.
+    ['/settings/dashboards/tab-order/abc', 'Dashboards — HOPS'],
     ['/settings/discovery', 'Discovery — HOPS'],
     ['/settings/discovery/detectors', 'Detectors — HOPS'],
     ['/settings/discovery/new', 'New discovery scan — HOPS'],

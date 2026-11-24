@@ -123,7 +123,8 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
     [While a dashboard is being edited](#while-a-dashboard-is-being-edited)). If the dashboard was changed somewhere
     else after you opened the dialog, Save refuses too, so it never puts
     old values back: close the dialog and open it again.
-  - **Tab order**: a page for reordering that dashboard's tabs; see [Tab order](#tab-order).
+  - **Tab order**: opens a dialog for reordering that dashboard's tabs; see [Tab order](#tab-order).
+    It is off for a dashboard with one tab (there is nothing to reorder).
   - **Duplicate**: makes a whole copy of the dashboard, with every tab,
     folder and tile, its header, background and its own settings. The copy
     is named "*name* (Copy)" (or "(Copy 2)" and so on: see [How copies are
@@ -162,11 +163,21 @@ its own pages: `/add`, `/admin`, `/settings`, `/api`, `/icons`,
 
 ### Tab order
 
-For moving a tab a long way, or rearranging many, use **Tab order** on the
-dashboard's row in **Settings › Dashboards**, or **Tab order…** in a tab's
-right-click menu in edit mode (dragging tabs on the dashboard is still the
-quick way for a small move). It lists every tab with its
-position, and nothing changes on the dashboard until you click **Save**.
+For moving a tab a long way, or rearranging many, use the **Tab order**
+dialog (dragging tabs on the dashboard is still the quick way for a small
+move). It lists every tab with its position. It opens from two places, looks
+and works the same in both, and only **Save** differs:
+
+- **In edit mode**: right-click a tab and choose **Tab order…**. The dialog
+  opens over the dashboard and you stay in edit mode. **Save** puts the tabs
+  in your order on the dashboard you are editing and closes the dialog. It is
+  one change: **Undo** in the bottom toolbar puts the old order back, and
+  **Redo** brings yours back. Nothing is stored until you click **Save** in
+  the bottom toolbar, as for any other change.
+- **On Settings › Dashboards**: click the **Tab order** button on the
+  dashboard's row. Nothing changes on the dashboard until you click **Save**
+  in the dialog, which saves the new order straight away and closes the
+  dialog.
 
 - **Move a tab**: drag a row by its handle, or use the buttons on the row:
   **Up** and **Down** move it one place, **To the top** and **To the
@@ -180,16 +191,19 @@ position, and nothing changes on the dashboard until you click **Save**.
   to each other.
 - **Sort by name** puts every tab in name order (capitals ignored, "Tab 2"
   before "Tab 10").
-- **Undo** takes back the last move (a sort is one step). **Discard** goes
-  back to the saved order. **Save** saves it. Leaving the page with unsaved
-  changes warns you once, and each move is announced to screen readers.
+- **Undo** under the list takes back the last move in the dialog (a sort is
+  one step). **Discard** goes back to the order the dialog opened with.
+  **Save** saves it, as above. Closing the dialog (the **×** or **Esc**)
+  without saving drops your changes, and each move is announced to screen
+  readers.
 
-Saving is refused, with the reason, while that dashboard is being edited,
-here or in another browser (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)). If the dashboard was changed somewhere else in the meantime, nothing
-is saved; HOPS keeps your order, applies it to the latest version (new tabs
-go at the end, tabs deleted elsewhere drop out, and both are named) and asks
-you to check it and Save again. A dashboard with one tab has nothing to
-reorder.
+On **Settings › Dashboards**, saving is refused, with the reason, while that
+dashboard is being edited, here or in another browser (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)); use **Tab order…** in edit mode instead.
+If the dashboard was changed somewhere else in the meantime, nothing is
+saved; the dialog stays open, keeps your order, applies it to the latest
+version (new tabs go at the end, tabs deleted elsewhere drop out, and both
+are named) and asks you to check it and Save again. A dashboard with one tab
+has nothing to reorder.
 
 ### Dashboard order
 

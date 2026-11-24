@@ -92,12 +92,14 @@ test('Undo, Discard and Save look the same on Tab order, a Global settings row a
 
   // Tab order: the same three, the same icons and words.
   await page.goto('/settings/dashboards');
-  await page.getByRole('link', { name: `Tab order for ${d.name}` }).click();
-  const tabUndo = page.getByRole('button', { name: 'Undo', exact: true });
+  await page.getByRole('button', { name: `Tab order for ${d.name}` }).click();
+  // The Tab order dialog (Task 147), over the list (which has its own Undo, Discard and Save).
+  const tabDlg = page.getByRole('dialog', { name: `Tab order: ${d.name}` });
+  const tabUndo = tabDlg.getByRole('button', { name: 'Undo', exact: true });
   // Settings may still re-read the whole config just after it opens, which draws the page again;
   // a button read in between is detached (every style ""). Poll until the drawn button answers.
   await expect.poll(() => disabledLook(tabUndo)).toEqual(barDisabled);
-  await page.getByRole('button', { name: 'Move Tab 3 to the top' }).click();
+  await tabDlg.getByRole('button', { name: 'Move Tab 3 to the top' }).click();
   expect(await look(tabUndo)).toEqual(ref.undo);
   // Enabled, the page's Undo is drawn exactly like the toolbar's buttons (item 15).
   expect(await enabledLook(tabUndo)).toEqual(barSecondary);
@@ -109,9 +111,9 @@ test('Undo, Discard and Save look the same on Tab order, a Global settings row a
   expect(hoverBg, 'hovered Undo stays visible on the page').not.toBe(pageBg);
   expect(hoverBg, 'hover changes the fill').not.toBe(barSecondary.bg);
   await page.mouse.move(0, 0);
-  expect(await look(page.getByRole('button', { name: 'Discard', exact: true }))).toEqual(ref.discard);
-  expect(await look(page.getByRole('button', { name: 'Save', exact: true }))).toEqual(ref.save);
-  await page.getByRole('button', { name: 'Discard', exact: true }).click();
+  expect(await look(tabDlg.getByRole('button', { name: 'Discard', exact: true }))).toEqual(ref.discard);
+  expect(await look(tabDlg.getByRole('button', { name: 'Save', exact: true }))).toEqual(ref.save);
+  await tabDlg.getByRole('button', { name: 'Discard', exact: true }).click();
 
   // A Global settings row: Reset to default, Discard, Save.
   await page.goto('/settings/global');

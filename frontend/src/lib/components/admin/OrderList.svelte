@@ -15,12 +15,12 @@
 </script>
 
 <script lang="ts">
-  // THE order list (Settings › Dashboards › Tab order, and the Settings › Dashboards list itself):
+  // THE order list (the Tab order dialog, and the Settings › Dashboards list itself):
   // numbered rows with a drag handle, a tick box and the reorder buttons; tick several to move them
   // together (to the top, the bottom or a typed position); Sort by name; a find box; Undo, Discard
   // and one Save. The working order is the parent's (`order`, against the stored `saved`), and
-  // nothing is written until Save, which is the parent's (`onSave`). An unsaved order joins the
-  // editor's leave guard, so leaving the page asks first. A parent can draw a row's own content
+  // nothing is written until Save, which is the parent's (`onSave`). On a page, an unsaved order
+  // joins the editor's leave guard, so leaving the page asks first (not in a dialog: pageGuard). A parent can draw a row's own content
   // (`main`) and add its own buttons after the reorder ones (`actions`), and give the ticked rows a
   // Delete (`deleting`: Settings › Dashboards, Task 129).
   import SearchField from '$lib/components/shared/SearchField.svelte';
@@ -65,11 +65,17 @@
     ordering?: boolean;
     /** Delete for the ticked rows: shown in the bar while rows are ticked. */
     deleting?: TickedDelete;
+    /**
+     * True (a page): an unsaved order joins the leave guard, and the leave prompt's Save is this
+     * list's Save. False (a dialog, which is closed rather than navigated away from: Tab order): it
+     * never touches the page's guard, so the page's own unsaved state and Save stay as they are.
+     */
+    pageGuard?: boolean;
   }
 
   let {
     order = $bindable(), saved = $bindable(), names, noun, rowAttr, busy, problem = $bindable(), onSave,
-    main, actions, rowClass = '', scroll = true, ordering = true, deleting
+    main, actions, rowClass = '', scroll = true, ordering = true, deleting, pageGuard = true
   }: Props = $props();
 
   const nouns = $derived(`${noun}s`);
@@ -232,22 +238,28 @@
 
   // An unsaved arrangement joins the editor's leave guard (the layout's beforeNavigate and
   // beforeunload handlers), so a user with both this page and an edit session unsaved is asked once.
+  // Not in a dialog (pageGuard false): it is fixed when the list is made.
+  // svelte-ignore state_referenced_locally
+  const guarded = pageGuard;
   $effect(() => {
-    pageUnsaved.set(dirty);
+    if (guarded) pageUnsaved.set(dirty);
   });
   // The leave prompt's Save is this page's Save: it goes on only when the order was saved (a refusal
   // or failure stays here, shown on the page as always).
-  const disposePageSave = setPageSave(async () => {
-    await onSave();
-    return !dirty;
-  });
+  const disposePageSave = guarded
+    ? setPageSave(async () => {
+        await onSave();
+        return !dirty;
+      })
+    : () => {};
   onDestroy(() => {
+    if (!guarded) return;
     pageUnsaved.set(false);
     disposePageSave(); // only if it is still this page's (the next page may have registered its own)
   });
   // Leaving clears the flag, and a navigation that keeps this page open (same page, another query)
   // leaves the arrangement here still unsaved: guard it again.
-  afterNavigate(() => pageUnsaved.set(dirty));
+  if (guarded) afterNavigate(() => pageUnsaved.set(dirty));
 
   /** What a screen reader hears. Only a change of text is read out, so a repeat differs by a space. */
   let announcement = $state('');

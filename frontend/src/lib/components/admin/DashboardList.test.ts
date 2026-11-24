@@ -900,3 +900,68 @@ describe('DashboardList: delete the ticked dashboards', () => {
     expect(api.reorderDashboards).not.toHaveBeenCalled();
   });
 });
+
+// Task 147: a row's Tab order button opens THE Tab order dialog over the list (no page), whose
+// Save saves that dashboard's tab order straight away. A one-tab dashboard's button is off, saying why.
+describe('DashboardList: Tab order is a dialog over the list', () => {
+  const two = (): LayoutDashboard => ({
+    id: 'd2', name: 'Two tabs', path: '/two', revision: 3, order: 0,
+    tabs: [{ id: 'a', name: 'Alpha', root: { columns: 24, children: [] } }, { id: 'b', name: 'Beta', root: { columns: 24, children: [] } }]
+  });
+  const dashRow = (name: string) => within(screen.getByText(name).closest('[data-dashboard-row]') as HTMLElement);
+  beforeEach(() => {
+    config.set(doc(two(), { ...home(), order: 1 }) as Config);
+  });
+  afterEach(async () => {
+    const { pageUnsaved } = await import('$lib/stores/editSession');
+    pageUnsaved.set(false);
+    toast.clear();
+  });
+
+  it('opens the dialog (never a link to a page); its Save saves only the tab order and closes it', async () => {
+    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: doc({ ...two(), revision: 4, tabs: [...two().tabs].reverse() }) } as never);
+    const ok = vi.spyOn(toast, 'success');
+    render(DashboardList);
+    await tick();
+    expect(screen.queryByRole('link', { name: 'Tab order for Two tabs' })).toBeNull();
+    await fireEvent.click(dashRow('Two tabs').getByRole('button', { name: 'Tab order for Two tabs' }));
+    const dlg = within(await screen.findByRole('dialog', { name: 'Tab order: Two tabs' }));
+    await fireEvent.click(dlg.getByRole('button', { name: 'Move Alpha down' }));
+    await fireEvent.click(dlg.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(ok).toHaveBeenCalledWith('Saved the tab order'));
+    const [id, sent, rev] = vi.mocked(api.saveDashboardV3).mock.calls[0];
+    expect(id).toBe('d2');
+    expect(rev).toBe(3);
+    expect(sent).toEqual({ ...two(), tabs: [two().tabs[1], two().tabs[0]] });
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it("a one-tab dashboard's button is off with the reason, and a click says it", async () => {
+    const info = vi.spyOn(toast, 'info');
+    render(DashboardList);
+    await tick();
+    const b = dashRow('Home').getByRole('button', { name: 'Tab order for Home' });
+    expect(b.getAttribute('aria-disabled')).toBe('true');
+    expect(b.getAttribute('title')).toBe('This dashboard has only one tab, so there is nothing to reorder.');
+    await fireEvent.click(b);
+    expect(info).toHaveBeenCalledWith('This dashboard has only one tab, so there is nothing to reorder.');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(dashRow('Two tabs').getByRole('button', { name: 'Tab order for Two tabs' }).getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it("the list's unsaved order keeps its leave guard while the dialog opens and closes", async () => {
+    const { pageUnsaved } = await import('$lib/stores/editSession');
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(screen.getByRole('button', { name: 'Move Two tabs down' }));
+    expect(get(pageUnsaved)).toBe(true);
+    await fireEvent.click(dashRow('Two tabs').getByRole('button', { name: 'Tab order for Two tabs' }));
+    const dlg = within(await screen.findByRole('dialog', { name: 'Tab order: Two tabs' }));
+    await fireEvent.click(dlg.getByRole('button', { name: 'Move Alpha down' }));
+    expect(get(pageUnsaved)).toBe(true);
+    await fireEvent.click(dlg.getByRole('button', { name: 'Close' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(get(pageUnsaved)).toBe(true);
+    expect(api.saveDashboardV3).not.toHaveBeenCalled();
+  });
+});

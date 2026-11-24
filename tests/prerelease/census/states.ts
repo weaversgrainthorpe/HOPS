@@ -256,6 +256,16 @@ export const STATES: CensusState[] = [
   { id: 'dlg-tile-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit tile', path: '/sample', setup: (p) => editNode(p, 'Reddit', true) },
   { id: 'dlg-folder-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit folder', path: '/sample', setup: (p) => editNode(p, 'Search') },
   {
+    // Task 147: the same Tab order dialog, on the draft (right-click a tab › Tab order…).
+    id: 'dlg-tab-order', sizes: EDIT_SIZES, kind: 'dialog', title: 'Tab order (edit mode)', path: '/sample',
+    setup: async (p) => {
+      await editMode(p);
+      await p.getByRole('tab', { name: 'Switch to Home tab' }).click({ button: 'right' });
+      await p.getByRole('menuitem', { name: 'Tab order…' }).click();
+      await expect(p.getByRole('dialog', { name: /^Tab order: / })).toBeVisible();
+    }
+  },
+  {
     id: 'dlg-tab-edit', sizes: EDIT_SIZES, kind: 'dialog', title: 'Edit tab', path: '/sample',
     setup: async (p) => { await editMode(p); await p.getByRole('button', { name: 'Edit Home tab' }).click({ force: true }); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
@@ -391,8 +401,14 @@ export const STATES: CensusState[] = [
   { id: 'set-duplicates', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Dashboards › Duplicates', path: '/settings/dashboards/duplicates', setup: settingsReady },
   { id: 'set-blocked', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Dashboards › Blocked status checks', path: '/settings/dashboards/blocked-status-checks', setup: settingsReady },
   {
-    id: 'set-tab-order', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Dashboards › Tab order', path: '/settings/dashboards',
-    setup: async (p) => { await p.goto(`/settings/dashboards/tab-order/${await sampleId(p)}`); await settingsReady(p); }
+    // Task 147: Tab order is a dialog over the list (a row's Tab order button), no longer a page.
+    id: 'set-tab-order', sizes: EDIT_SIZES, kind: 'dialog', title: 'Settings › Dashboards, Tab order dialog', path: '/settings/dashboards',
+    setup: async (p) => {
+      await sampleId(p);
+      await settingsReady(p);
+      await p.locator('[data-dashboard-row]', { has: p.getByText('/sample', { exact: true }) }).locator('[data-tab-order-button]').click();
+      await expect(p.getByRole('dialog', { name: /^Tab order: / })).toBeVisible();
+    }
   },
   { id: 'set-icons', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Icons', path: '/settings/icons', setup: settingsReady },
   { id: 'set-backgrounds', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Backgrounds', path: '/settings/backgrounds', setup: settingsReady },

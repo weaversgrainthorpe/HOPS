@@ -243,15 +243,14 @@ test.describe('discovery pages keep the sidebar in place', () => {
 	}
 });
 
-// A page that isn't in the sidebar (a scan's results, New discovery scan, Tab order) has "‹ <where it
+// A page that isn't in the sidebar (a scan's results, New discovery scan) has "‹ <where it
 // belongs>" above its title; a page that is in the sidebar or its sub-list has none (the sidebar is
 // the way there).
 test.describe('‹ back links', () => {
 	const OFF_SIDEBAR = [
 		{ path: '/settings/discovery/new', heading: 'New discovery scan', back: 'Discovery', to: /\/settings\/discovery$/ },
-		{ path: '/settings/discovery/SCAN', heading: 'Scan results', back: 'Discovery', to: /\/settings\/discovery$/ },
-		// An unknown dashboard: the page still has its title and the way back.
-		{ path: '/settings/dashboards/tab-order/no-such-dashboard', heading: 'Tab order', back: 'Dashboards', to: /\/settings\/dashboards$/ }
+		{ path: '/settings/discovery/SCAN', heading: 'Scan results', back: 'Discovery', to: /\/settings\/discovery$/ }
+		// Tab order is a dialog on Settings › Dashboards now (Task 147), not a page: tab-order.spec.
 	];
 	for (const pg of OFF_SIDEBAR) {
 		test(`${pg.heading}: a "‹ ${pg.back}" link at the top goes back`, async ({ page }) => {

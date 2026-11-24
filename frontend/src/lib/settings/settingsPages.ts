@@ -42,8 +42,8 @@ export const DISCOVERY_PAGES: SettingsPage[] = [
   { href: '/settings/discovery/diagnostics', label: 'Diagnostics' }
 ];
 
-// Dashboards' pages, the same way. The list page is /settings/dashboards itself; Tab order
-// (/tab-order/[id]) is reached from a dashboard's row and has a back link.
+// Dashboards' pages, the same way. The list page is /settings/dashboards itself (a row's Tab order
+// is a dialog over it, Task 147).
 export const DASHBOARD_PAGES: SettingsPage[] = [
   { href: '/settings/dashboards', label: 'Dashboards' },
   { href: '/settings/dashboards/add-to-hops', label: 'Add to HOPS bookmark' },
@@ -55,8 +55,7 @@ export const DASHBOARD_PAGES: SettingsPage[] = [
 /** The pages that aren't in the sidebar, by address. Their titles are their h2s too. */
 const OTHER_PAGES: Array<{ match: RegExp; title: string }> = [
   { match: /^\/settings\/discovery\/new\/?$/, title: 'New discovery scan' },
-  { match: /^\/settings\/discovery\/[^/]+\/?$/, title: 'Scan results' },
-  { match: /^\/settings\/dashboards\/tab-order\/[^/]+\/?$/, title: 'Tab order' }
+  { match: /^\/settings\/discovery\/[^/]+\/?$/, title: 'Scan results' }
 ];
 
 /** The title of the settings page at `path`: its sidebar label, else its own name, else "Settings". */

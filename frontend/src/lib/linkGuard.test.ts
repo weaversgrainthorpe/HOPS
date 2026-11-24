@@ -85,7 +85,7 @@ describe('linkGuard: one link look (rulebook 1)', () => {
     const ALLOWED_BUTTON_LINKS: Record<string, number> = {
       'lib/components/PopupModal.svelte': 2, // Open in new tab, Open in this tab
       'lib/components/Dashboard.svelte': 1, // Open settings (an empty dashboard's way onwards: reachable, Task 80 AT5: an API save with tabs: [] and a v2 dashboard with none)
-      'lib/components/admin/DashboardList.svelte': 2, // Tab order (the row's way onwards), Open (the same tab, Task 123)
+      'lib/components/admin/DashboardList.svelte': 1, // Open (the same tab, Task 123); Tab order is a dialog button (Task 147)
       'lib/components/admin/BackupsPanel.svelte': 1, // Download (a server file: an <a download>, rulebook 57)
       'routes/+page.svelte': 1, // Open <dashboard>
       'routes/[dashboard]/+page.svelte': 1, // Go home (a missing dashboard's way onwards)

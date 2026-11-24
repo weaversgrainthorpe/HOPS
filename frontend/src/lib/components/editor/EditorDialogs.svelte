@@ -9,6 +9,7 @@
   import { NOT_EDITING } from '$lib/editor/editWords';
   import FolderEditModal, { type FolderFields } from './FolderEditModal.svelte';
   import MoveCopyDialog from './MoveCopyDialog.svelte';
+  import TabOrderDialog from '../admin/TabOrderDialog.svelte';
   import NodeContextMenu from './NodeContextMenu.svelte';
   import { canvasStacked, editorDialog, editorMenu, openDialog } from '$lib/editor/editorUi';
   import { fitReason, fitToContents } from '$lib/editor/resize';
@@ -161,4 +162,6 @@
   {/if}
 {:else if dlg?.kind === 'movecopy'}
   <MoveCopyDialog ids={dlg.ids} tabIds={dlg.tabIds} onClose={close} />
+{:else if dlg?.kind === 'taborder' && $session}
+  <TabOrderDialog dashboardId={$session.dashboardId} saveTo="draft" onClose={close} />
 {/if}

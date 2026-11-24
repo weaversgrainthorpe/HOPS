@@ -21,7 +21,6 @@
   import { closeInPlace, openChildOf, openInPlace } from '$lib/stores/openInPlace';
   import { playDrill, playFolderToggle } from '$lib/editor/drag/flourishes';
   import { get } from 'svelte/store';
-  import { goto } from '$app/navigation';
   import { portal } from '$lib/utils/portal';
   import { toast } from '$lib/stores/toast';
   import { MAX_NESTING_DEPTH, tooDeepMessage } from '$lib/editor/bounds';
@@ -156,15 +155,15 @@
           run: () => runSelectionAction(a)
         });
       });
-      // The other way to reorder (owner ruling D10, both kept): the list on Settings › Dashboards › Tab order,
-      // for big moves. Leaving with unsaved changes asks first (the navigation guard).
-      const dashId = $session?.dashboardId;
-      if (!onTabSelection && dashId) {
+      // The other way to reorder (owner ruling D10, both kept): the Tab order dialog, for big moves. It
+      // works on the draft over the dashboard (Task 147): the session stays open, and its Save is one
+      // "Reorder tabs" step in the editor's Undo.
+      if (!onTabSelection && $session) {
         const at = out.findIndex((it) => it.action?.id === 'delete');
         out.splice(at === -1 ? out.length : at, 0, {
           label: 'Tab order…',
           icon: 'mdi:sort',
-          run: () => goto(`/settings/dashboards/tab-order/${encodeURIComponent(dashId)}`)
+          run: () => openDialog({ kind: 'taborder' })
         });
       }
       return out;

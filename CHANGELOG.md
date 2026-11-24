@@ -449,8 +449,10 @@ background picker and message in HOPS look and read the same.
   moved.
 - **Dashboard order and Tab order** are lists: move buttons, drag, tick
   several (**Tick all**) and move them together, **Sort by name**, and one
-  **Save**. Dashboards are ordered on Settings › Dashboards itself; a tab's
-  right-click menu has **Tab order…**.
+  **Save**. Dashboards are ordered on Settings › Dashboards itself. **Tab
+  order** is one dialog, from a dashboard's row in Settings › Dashboards or
+  a tab's right-click menu in edit mode; in edit mode you stay editing and
+  its Save is one step you can Undo.
 - **Duplicate a whole dashboard** from Settings › Dashboards.
 - **One Edit dashboard dialog** from Settings › Dashboards and from edit
   mode.

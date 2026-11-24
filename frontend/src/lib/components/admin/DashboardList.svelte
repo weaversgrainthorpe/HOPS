@@ -26,6 +26,7 @@
   import { suggestDashboardPath } from '$lib/utils/dashboardPath';
   import QRCodeModal from './QRCodeModal.svelte';
   import DashboardEditModal from '$lib/components/editor/DashboardEditModal.svelte';
+  import TabOrderDialog from './TabOrderDialog.svelte';
 
   // Settings › Dashboards. Every row action writes straight away through its own endpoint (create,
   // the Edit dashboard dialog's save at the stored revision, delete with the revision); a refusal is
@@ -43,6 +44,17 @@
 
   /** The dashboard whose Edit dashboard dialog is open (saves straight to the server). */
   let editingId = $state<string | null>(null);
+  /** The dashboard whose Tab order dialog is open (its Save saves straight to the server). */
+  let tabOrderId = $state<string | null>(null);
+  const ONE_TAB = 'This dashboard has only one tab, so there is nothing to reorder.';
+  /** Off with its reason for a one-tab dashboard (aria-disabled, still focusable): a click says why. */
+  function openTabOrder(d: LayoutDashboard) {
+    if (d.tabs.length < 2) {
+      toast.info(ONE_TAB);
+      return;
+    }
+    tabOrderId = d.id;
+  }
   let showImport = $state(false);
   let exportingId = $state<string | null>(null);
   let exportingAll = $state(false);
@@ -457,9 +469,15 @@
         {#if dashboard}
           <span class="dashboard-actions" data-dashboard-id={dashboard.id}>
             <ActionButton action="edit" iconOnly ariaLabel="Edit dashboard {dashboard.name}" title="Edit dashboard…" onclick={() => (editingId = dashboard.id)} />
-            <a href="/settings/dashboards/tab-order/{encodeURIComponent(dashboard.id)}" class="btn btn-secondary btn-icon" aria-label="Tab order for {dashboard.name}" title="Tab order">
+            <Button variant="secondary" class="btn-icon"
+              onclick={() => openTabOrder(dashboard)}
+              title={dashboard.tabs.length < 2 ? ONE_TAB : 'Tab order…'}
+              aria-label="Tab order for {dashboard.name}"
+              aria-disabled={dashboard.tabs.length < 2 ? 'true' : undefined}
+              data-tab-order-button
+            >
               <Icon icon="mdi:sort" width="18" />
-            </a>
+            </Button>
             <ActionButton
               action="duplicate"
               iconOnly
@@ -506,6 +524,10 @@
 
 {#if editingId}
   <DashboardEditModal dashboardId={editingId} saveTo="server" onClose={() => (editingId = null)} />
+{/if}
+
+{#if tabOrderId}
+  <TabOrderDialog dashboardId={tabOrderId} saveTo="server" onClose={() => (tabOrderId = null)} />
 {/if}
 
 {#if qrDashboard}

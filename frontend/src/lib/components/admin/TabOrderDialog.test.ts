@@ -20,11 +20,12 @@ vi.mock('$lib/stores/config', async () => ({
 import * as api from '$lib/utils/api';
 import { get } from 'svelte/store';
 import { loadConfig, config, configError, OLD_LAYOUT_FORM, SIGNED_OUT_VIEW, migrationFailure, migrationFailureKind } from '$lib/stores/config';
-import { guardNavigation, guardUnload, pageUnsaved, dirty, session, apply, setPageSave } from '$lib/stores/editSession';
+import { guardNavigation, guardUnload, pageUnsaved, session, setPageSave, undo, redo, apply as applyEdit } from '$lib/stores/editSession';
 import { confirmChoice } from '$lib/stores/confirmModal';
+import { draft } from '$lib/components/editor/editorTestKit';
 import { toast } from '$lib/stores/toast';
 import { setLayout, resetEditor, startSession } from '$lib/components/editor/editorTestKit';
-import TabOrder from './TabOrder.svelte';
+import TabOrderDialog from './TabOrderDialog.svelte';
 import type { LayoutDashboard } from '$lib/types/layout';
 
 const save = api.saveDashboardV3 as unknown as ReturnType<typeof vi.fn>;
@@ -39,6 +40,9 @@ const rows = () => [...document.querySelectorAll('[data-tab-row]')].map((r) => r
 const nums = () => [...document.querySelectorAll('[data-tab-row] .num')].map((n) => n.textContent);
 const tickRow = (name: string) => fireEvent.click(screen.getByRole('checkbox', { name }));
 const btn = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+const onClose = vi.fn();
+/** The dialog as Settings › Dashboards opens it (Save saves straight away). */
+const open = (dashboardId = 'd1') => render(TabOrderDialog, { dashboardId, saveTo: 'server', onClose });
 
 beforeEach(() => {
   resetEditor();
@@ -47,14 +51,17 @@ beforeEach(() => {
   ask.mockReset();
   nav.goto.mockClear();
   nav.after.length = 0;
+  onClose.mockReset();
   configError.set(null);
   setLayout([dash(SIX)]);
 });
 
-describe('Tab order page', () => {
+describe('Tab order dialog (Settings › Dashboards: Save saves straight away)', () => {
   it('shows every tab numbered in the stored order', () => {
-    render(TabOrder, { dashboardId: 'd1' });
-    expect(screen.getByRole('heading', { name: /Tab order: Home/ }).textContent).toContain('(6 tabs)');
+    open();
+    expect(screen.getByRole('dialog', { name: 'Tab order: Home' })).toBeTruthy();
+    expect(document.querySelector('.lede')!.textContent).toContain('6 tabs.');
+    expect(document.querySelector('.lede')!.textContent).toContain('Nothing changes on the dashboard until you Save.');
     expect(rows()).toEqual(SIX);
     expect(nums()).toEqual(['1', '2', '3', '4', '5', '6']);
     expect(screen.getByText('No changes')).toBeTruthy();
@@ -62,7 +69,7 @@ describe('Tab order page', () => {
   });
 
   it('↓ moves one place and marks unsaved', async () => {
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     await fireEvent.click(btn('Move t1 down'));
     expect(rows()).toEqual(['t2', 't1', 't3', 't4', 't5', 't6']);
     expect(screen.getByText('Unsaved changes')).toBeTruthy();
@@ -70,7 +77,7 @@ describe('Tab order page', () => {
   });
 
   it('to the top and to the bottom buttons work, and the ends are disabled', async () => {
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     expect(btn('Move t1 up').disabled).toBe(true);
     expect(btn('Move t6 to the bottom').disabled).toBe(true);
     await fireEvent.click(btn('Move t5 to the top'));
@@ -79,7 +86,7 @@ describe('Tab order page', () => {
   });
 
   it('tick two and Move ticked to top moves them as a block', async () => {
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     expect(screen.getByText('0 ticked')).toBeTruthy();
     await tickRow('t3');
     await tickRow('t5');
@@ -91,7 +98,7 @@ describe('Tab order page', () => {
   });
 
   it('Move ticked to position 4', async () => {
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     await tickRow('t1');
     await tickRow('t2');
     await fireEvent.input(screen.getByLabelText('Move ticked to position'), { target: { value: '4' } });
@@ -101,7 +108,7 @@ describe('Tab order page', () => {
 
   it('Sort by name is one Undo step', async () => {
     setLayout([dash(['b', 'c', 'a'])]);
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     await fireEvent.click(btn('Sort by name'));
     expect(rows()).toEqual(['a', 'b', 'c']);
     await fireEvent.click(btn('Undo'));
@@ -111,7 +118,7 @@ describe('Tab order page', () => {
   });
 
   it('Discard returns to the saved order', async () => {
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     await fireEvent.click(btn('Move t1 to the bottom'));
     await fireEvent.click(btn('Move t2 to the bottom'));
     await fireEvent.click(btn('Discard'));
@@ -119,14 +126,14 @@ describe('Tab order page', () => {
   });
 
   it('the find box narrows the list but numbers stay the real positions', async () => {
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 't5' } });
     expect(rows()).toEqual(['t5']);
     expect(nums()).toEqual(['5']);
   });
 
   it('dropping a row on another moves it there (a ticked row takes the ticked rows with it)', async () => {
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     const row = (id: string) => document.querySelector(`[data-tab-row="${id}"]`)!;
     await fireEvent.dragStart(row('t3'));
     await fireEvent.dragOver(row('t1'));
@@ -143,7 +150,7 @@ describe('Tab order page', () => {
   it('Save sends one reorderTabs save with the base revision', async () => {
     save.mockResolvedValue({ revision: 5, layout: { layoutVersion: 3, dashboards: [dash(['t2', 't1', 't3', 't4', 't5', 't6'], 5)] } });
     const ok = vi.spyOn(toast, 'success');
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     await fireEvent.click(btn('Move t1 down'));
     await fireEvent.click(btn('Save'));
     await waitFor(() => expect(ok).toHaveBeenCalledWith('Saved the tab order'));
@@ -152,12 +159,13 @@ describe('Tab order page', () => {
     expect(id).toBe('d1');
     expect(rev).toBe(4);
     expect(d.tabs.map((t: { id: string }) => t.id)).toEqual(['t2', 't1', 't3', 't4', 't5', 't6']);
-    expect(screen.getByText('No changes')).toBeTruthy();
+    // A save that went through closes the dialog.
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('refuses while that dashboard is being edited, and sends nothing', async () => {
     startSession('d1');
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     await fireEvent.click(btn('Move t1 down'));
     await fireEvent.click(btn('Save'));
     expect(screen.getByRole('alert').textContent).toBe(
@@ -165,6 +173,7 @@ describe('Tab order page', () => {
     );
     expect(save).not.toHaveBeenCalled();
     expect(rows()[0]).toBe('t2');
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("a 409 keeps the user's order, applies it to the latest version, and names what changed", async () => {
@@ -172,7 +181,7 @@ describe('Tab order page', () => {
     load.mockImplementation(async () => {
       setLayout([dash(['t1', 't2', 't4', 't5', 't6', 't7'], 9)]);
     });
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     await fireEvent.click(btn('Move t6 to the top'));
     await fireEvent.click(btn('Save'));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('changed somewhere else'));
@@ -183,6 +192,7 @@ describe('Tab order page', () => {
     expect(msg.endsWith('Check it and Save again.')).toBe(true);
     expect(save).toHaveBeenCalledTimes(1);
     expect(btn('Save').disabled).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
     // Discard returns to the FRESH saved order.
     await fireEvent.click(btn('Discard'));
     expect(rows()).toEqual(['t1', 't2', 't4', 't5', 't6', 't7']);
@@ -191,7 +201,7 @@ describe('Tab order page', () => {
   it('a 409 whose latest version cannot be read says so and keeps the order', async () => {
     save.mockRejectedValue(new api.ConflictError('d1', 9));
     load.mockResolvedValue(undefined);
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     await fireEvent.click(btn('Move t6 to the top'));
     await fireEvent.click(btn('Save'));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('could not be read'));
@@ -200,7 +210,7 @@ describe('Tab order page', () => {
 
   it('any other save failure is shown with its reason and keeps the order', async () => {
     save.mockRejectedValue(new Error('disk full'));
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     await fireEvent.click(btn('Move t6 to the top'));
     await fireEvent.click(btn('Save'));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Not saved: disk full'));
@@ -209,7 +219,7 @@ describe('Tab order page', () => {
   });
 
   it('a downward drag shows the line under the row it will land after, an upward one above', async () => {
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     const row = (id: string) => document.querySelector(`[data-tab-row="${id}"]`)!;
     await fireEvent.dragStart(row('t2'));
     await fireEvent.dragOver(row('t5'));
@@ -221,7 +231,7 @@ describe('Tab order page', () => {
   });
 
   it('dropping downward lands after the target', async () => {
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     const row = (id: string) => document.querySelector(`[data-tab-row="${id}"]`)!;
     await fireEvent.dragStart(row('t2'));
     await fireEvent.dragOver(row('t5'));
@@ -230,7 +240,7 @@ describe('Tab order page', () => {
   });
 
   it('Move to position is off with an empty or fractional box, and says why', async () => {
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     await tickRow('t1');
     const box = screen.getByLabelText('Move ticked to position');
     await fireEvent.input(box, { target: { value: '' } });
@@ -242,7 +252,7 @@ describe('Tab order page', () => {
   });
 
   it('an out-of-range position is refused with the range, never clamped (rulebook 21)', async () => {
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     await tickRow('t1');
     await tickRow('t2');
     const box = screen.getByLabelText('Move ticked to position') as HTMLInputElement;
@@ -256,7 +266,7 @@ describe('Tab order page', () => {
   });
 
   it('config changed elsewhere while open: Save sends nothing, merges onto the latest, second Save uses the new revision', async () => {
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     await fireEvent.click(btn('Move t6 to the top'));
     setLayout([dash(['t1', 't2', 't4', 't5', 't6', 't7'], 9)]);
     await fireEvent.click(btn('Save'));
@@ -275,34 +285,32 @@ describe('Tab order page', () => {
   });
 
   it('says so for an unknown id', () => {
-    render(TabOrder, { dashboardId: 'nope' });
+    open('nope');
     expect(screen.getByText('This dashboard no longer exists. It may have been deleted.')).toBeTruthy();
-    // The page's one way back: "‹ Dashboards" at the top (as every page off the sidebar).
-    expect(screen.getByRole('link', { name: 'Dashboards' }).getAttribute('href')).toBe('/settings/dashboards');
   });
 
-  it('has "‹ Dashboards" at the top on the normal page too', () => {
-    setLayout([dash(['t1', 't2'])]);
-    render(TabOrder, { dashboardId: 'd1' });
-    const back = screen.getByRole('link', { name: 'Dashboards' });
-    expect(back.getAttribute('href')).toBe('/settings/dashboards');
-    expect(back.className).toBe('back-link');
-    expect(back.textContent).toMatch(/‹\s*Dashboards/);
-    // Above the title.
-    const h2 = screen.getByRole('heading', { level: 2 });
-    expect(back.compareDocumentPosition(h2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it('is a dialog: the × and Escape close it, sending nothing and keeping nothing', async () => {
+    open();
+    await fireEvent.click(btn('Move t1 down'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(save).not.toHaveBeenCalled();
+    // Never a link out of it (it is not a page): no "‹ Dashboards".
+    expect(screen.queryByRole('link', { name: 'Dashboards' })).toBeNull();
   });
 
   it('says so for a one-tab dashboard', () => {
     setLayout([dash(['t1'])]);
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     expect(screen.getByText('This dashboard has only one tab, so there is nothing to reorder.')).toBeTruthy();
   });
 
   it('a failed config load shows the error and a Retry, never Loading… forever', async () => {
     config.set(null);
     configError.set('Server error (500)');
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     expect(screen.queryByText('Loading…')).toBeNull();
     expect(screen.getByRole('alert').textContent).toContain("Couldn't load the dashboards: Server error (500).");
     await fireEvent.click(btn('Retry'));
@@ -311,14 +319,14 @@ describe('Tab order page', () => {
 
   it('a save error ending in a full stop is not doubled', async () => {
     save.mockRejectedValue(new Error('The tab order is not valid.'));
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     await fireEvent.click(btn('Move t6 to the top'));
     await fireEvent.click(btn('Save'));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Not saved: The tab order is not valid. Your order is kept.'));
   });
 
   it('the drag handle is no keyboard stop (the move buttons are the keyboard path)', () => {
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     expect(screen.queryByRole('button', { name: 'Drag t1' })).toBeNull();
     const grip = document.querySelector('[data-tab-row="t1"] .grip') as HTMLElement;
     expect(grip.tagName).toBe('SPAN');
@@ -332,7 +340,7 @@ describe('Tab order page', () => {
     load.mockImplementation(async () => {
       setLayout([dash(['t6', 't1', 't2', 't3', 't4', 't5', 't7'], 9)]);
     });
-    render(TabOrder, { dashboardId: 'd1' });
+    open();
     await fireEvent.click(btn('Move t6 to the top'));
     await fireEvent.click(btn('Save'));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('changed somewhere else'));
@@ -342,176 +350,51 @@ describe('Tab order page', () => {
     expect(btn('Save').disabled).toBe(true);
   });
 
-  describe('leaving with unsaved changes', () => {
-    const navTo = (path: string, extra: object = {}) => {
+  // A dialog is closed, not navigated away from (Task 147): its list never joins the page's leave
+  // guard (OrderList pageGuard={false}). The page-guard cases that used to be here are the list
+  // page's own now (DashboardList.test: the list's order still asks before leaving).
+  describe('the leave guard is the page\'s, never the dialog\'s', () => {
+    const navTo = (path: string) => {
       const cancel = vi.fn();
-      guardNavigation({ willUnload: false, to: { url: new URL(`http://hops.test${path}`) }, cancel, type: 'link', ...extra }, async (h) => { await nav.goto(h); });
+      guardNavigation({ willUnload: false, to: { url: new URL(`http://hops.test${path}`) }, cancel, type: 'link' }, async (h) => { await nav.goto(h); });
       return cancel;
     };
-    const dirtyEdit = () => {
-      startSession('d1');
-      apply('rename', (d) => ({ ...d, name: 'Renamed' }));
-    };
 
-    it('lets a navigation go with nothing unsaved', () => {
-      render(TabOrder, { dashboardId: 'd1' });
+    it('an unsaved order in the dialog never sets pageUnsaved, and a navigation is not asked about', async () => {
+      const { unmount } = open();
+      await fireEvent.click(btn('Move t1 down'));
+      expect(get(pageUnsaved)).toBe(false);
       expect(navTo('/settings').mock.calls.length).toBe(0);
       expect(ask).not.toHaveBeenCalled();
-    });
-
-    it('an unsaved order is flagged to the shared leave guard, and cleared when it is saved or the page closes', async () => {
-      const { unmount } = render(TabOrder, { dashboardId: 'd1' });
+      nav.after.forEach((fn) => fn());
       expect(get(pageUnsaved)).toBe(false);
-      await fireEvent.click(btn('Move t1 down'));
-      await waitFor(() => expect(get(pageUnsaved)).toBe(true));
-      await fireEvent.click(btn('Discard'));
-      await waitFor(() => expect(get(pageUnsaved)).toBe(false));
-      await fireEvent.click(btn('Move t1 down'));
       unmount();
       expect(get(pageUnsaved)).toBe(false);
     });
 
-    it('asks first; Stay keeps the page and the order', async () => {
-      ask.mockResolvedValue('cancel');
-      render(TabOrder, { dashboardId: 'd1' });
+    it("the page's unsaved state and its Save stay the page's while the dialog opens and closes", async () => {
+      const pageSave = vi.fn(async () => true);
+      const disposePage = setPageSave(pageSave); // the page under the dialog (Settings › Dashboards' list)
+      pageUnsaved.set(true);
+      const { unmount } = open();
       await fireEvent.click(btn('Move t1 down'));
-      expect(navTo('/settings').mock.calls.length).toBe(1);
-      await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
-      // This page has a Save of its own, so the prompt offers Save / Discard / Stay.
-      expect(ask.mock.calls[0][0]).toMatchObject({ title: 'Unsaved changes', confirmText: 'Save', alternateText: 'Discard', cancelText: 'Stay' });
-      expect(ask.mock.calls[0][0].message).toContain('unsaved changes');
-      await Promise.resolve();
-      expect(nav.goto).not.toHaveBeenCalled();
-      expect(rows()[0]).toBe('t2');
-      expect(get(pageUnsaved)).toBe(true);
-    });
-
-    it('Discard goes on to where the user was going, without asking again', async () => {
-      ask.mockResolvedValue('alternate');
-      render(TabOrder, { dashboardId: 'd1' });
-      await fireEvent.click(btn('Move t1 down'));
-      navTo('/settings/global?x=1');
-      await waitFor(() => expect(nav.goto).toHaveBeenCalledWith('/settings/global?x=1'));
-      expect(navTo('/settings').mock.calls.length).toBe(0);
-    });
-
-    it('with this page AND an edit session unsaved, one dialog asks once; Stay keeps both', async () => {
-      ask.mockResolvedValue('cancel');
-      render(TabOrder, { dashboardId: 'd1' });
-      await fireEvent.click(btn('Move t1 down'));
-      dirtyEdit();
-      expect(get(dirty)).toBe(true);
-      navTo('/settings');
-      await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
-      await Promise.resolve();
-      expect(ask).toHaveBeenCalledTimes(1);
-      expect(get(dirty)).toBe(true);
-      expect(get(pageUnsaved)).toBe(true);
-      expect(rows()[0]).toBe('t2');
-    });
-
-    it('with both unsaved, Discard discards both and goes on', async () => {
-      ask.mockResolvedValue('alternate');
-      render(TabOrder, { dashboardId: 'd1' });
-      await fireEvent.click(btn('Move t1 down'));
-      dirtyEdit();
-      navTo('/settings');
-      await waitFor(() => expect(nav.goto).toHaveBeenCalledWith('/settings'));
-      expect(ask).toHaveBeenCalledTimes(1);
-      expect(get(dirty)).toBe(false);
-      expect(get(pageUnsaved)).toBe(false);
-    });
-
-    it('Discard with only this page unsaved keeps a clean edit session open', async () => {
-      ask.mockResolvedValue('alternate');
-      render(TabOrder, { dashboardId: 'd1' });
-      await fireEvent.click(btn('Move t1 down'));
-      startSession('d1');
-      navTo('/settings');
-      await waitFor(() => expect(nav.goto).toHaveBeenCalledWith('/settings'));
-      expect(get(session)?.dashboardId).toBe('d1');
-    });
-
-    it('a navigation that leaves the page open puts the guard back on the order still unsaved', async () => {
-      ask.mockResolvedValue('alternate');
-      render(TabOrder, { dashboardId: 'd1' });
-      await fireEvent.click(btn('Move t1 down'));
-      navTo('/settings/dashboards/tab-order/d1?x=1');
-      await waitFor(() => expect(nav.goto).toHaveBeenCalledTimes(1));
-      await waitFor(() => expect(get(pageUnsaved)).toBe(false));
-      nav.after.forEach((fn) => fn());
-      expect(get(pageUnsaved)).toBe(true);
-      ask.mockClear();
-      ask.mockResolvedValue('cancel');
-      expect(navTo('/settings').mock.calls.length).toBe(1);
-      await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
-      expect(rows()[0]).toBe('t2');
-    });
-
-    it("Save in the leave prompt is this page's Save, then goes on", async () => {
-      ask.mockResolvedValue('confirm');
-      save.mockResolvedValue({ revision: 5 });
-      render(TabOrder, { dashboardId: 'd1' });
-      await fireEvent.click(btn('Move t1 down'));
-      navTo('/settings');
-      await waitFor(() => expect(nav.goto).toHaveBeenCalledWith('/settings'));
-      expect(save).toHaveBeenCalledTimes(1);
-      expect(save.mock.calls[0][0]).toBe('d1');
-      expect(get(pageUnsaved)).toBe(false);
-    });
-
-    it('a Save in the leave prompt that fails stays here, with the order kept and the reason shown', async () => {
-      ask.mockResolvedValue('confirm');
-      save.mockRejectedValue(new Error('Network down'));
-      render(TabOrder, { dashboardId: 'd1' });
-      await fireEvent.click(btn('Move t1 down'));
-      navTo('/settings');
-      await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Not saved: Network down'));
-      expect(nav.goto).not.toHaveBeenCalled();
-      expect(rows()[0]).toBe('t2');
-      expect(get(pageUnsaved)).toBe(true);
-    });
-
-    it("closing this page after the next page registered its Save leaves that page's Save in place", async () => {
-      const { unmount } = render(TabOrder, { dashboardId: 'd1' });
-      const next = vi.fn(async () => true);
-      const disposeNext = setPageSave(next); // the incoming page, created before this one is destroyed
       unmount();
-      pageUnsaved.set(true); // the incoming page has unsaved changes
+      expect(get(pageUnsaved)).toBe(true);
       ask.mockResolvedValue('confirm');
       navTo('/settings');
       await waitFor(() => expect(nav.goto).toHaveBeenCalledWith('/settings'));
-      expect(ask.mock.calls[0][0]).toMatchObject({ confirmText: 'Save', alternateText: 'Discard' });
-      expect(next).toHaveBeenCalledTimes(1);
-      disposeNext();
+      expect(pageSave).toHaveBeenCalledTimes(1);
+      expect(save).not.toHaveBeenCalled();
+      disposePage();
+      pageUnsaved.set(false);
     });
 
-    it('a navigation that leaves a clean page open sets nothing', async () => {
-      render(TabOrder, { dashboardId: 'd1' });
-      nav.after.forEach((fn) => fn());
-      expect(get(pageUnsaved)).toBe(false);
-    });
-
-    it("going back to the edit session's own dashboard still asks while the order is unsaved", async () => {
-      ask.mockResolvedValue(false);
-      render(TabOrder, { dashboardId: 'd1' });
+    it('a page unload is not held back by the dialog', async () => {
+      open();
       await fireEvent.click(btn('Move t1 down'));
-      dirtyEdit();
-      const cancel = vi.fn();
-      guardNavigation({ willUnload: false, to: { url: new URL('http://hops.test/home') }, cancel }, async (h) => { await nav.goto(h); }, 'd1');
-      expect(cancel).toHaveBeenCalled();
-      await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
-    });
-
-    it('a page unload is held back while the order is unsaved', async () => {
-      render(TabOrder, { dashboardId: 'd1' });
       const e = new Event('beforeunload', { cancelable: true });
       guardUnload(e as BeforeUnloadEvent);
       expect(e.defaultPrevented).toBe(false);
-      await fireEvent.click(btn('Move t1 down'));
-      const e2 = new Event('beforeunload', { cancelable: true });
-      guardUnload(e2 as BeforeUnloadEvent);
-      expect(e2.defaultPrevented).toBe(true);
     });
   });
 
@@ -519,7 +402,7 @@ describe('Tab order page', () => {
     const said = () => document.querySelector('[aria-live="polite"][data-testid="tab-order-announce"]')!.textContent;
 
     it('says where a tab went after a button move, a drop and a ticked block', async () => {
-      render(TabOrder, { dashboardId: 'd1' });
+      open();
       expect(said()).toBe('');
       await fireEvent.click(btn('Move t2 down'));
       expect(said()).toBe('t2 moved to position 3 of 6.');
@@ -535,7 +418,7 @@ describe('Tab order page', () => {
     });
 
     it('the same words twice still change the text, or a screen reader stays silent', async () => {
-      render(TabOrder, { dashboardId: 'd1' });
+      open();
       await tickRow('t3');
       await fireEvent.click(btn('Move ticked to top'));
       const first = said();
@@ -550,7 +433,7 @@ describe('Tab order page', () => {
     });
 
     it('says when a change is undone, each time', async () => {
-      render(TabOrder, { dashboardId: 'd1' });
+      open();
       await fireEvent.click(btn('Move t1 down'));
       await fireEvent.click(btn('Move t1 down'));
       await fireEvent.click(btn('Undo'));
@@ -567,14 +450,14 @@ describe('Tab order page', () => {
 
     it('says when Sort by name has run', async () => {
       setLayout([dash(['b', 'c', 'a'])]);
-      render(TabOrder, { dashboardId: 'd1' });
+      open();
       expect(said()).toBe('');
       await fireEvent.click(btn('Sort by name'));
       expect(said()).toBe('Tabs sorted by name.');
     });
 
     it('says when changes are discarded', async () => {
-      render(TabOrder, { dashboardId: 'd1' });
+      open();
       await fireEvent.click(btn('Move t1 down'));
       await fireEvent.click(btn('Discard'));
       expect(said()).toBe('Changes discarded. The saved order is back.');
@@ -583,7 +466,7 @@ describe('Tab order page', () => {
 
   describe('saving checks', () => {
     it('an old layout form is shown and nothing is sent', async () => {
-      render(TabOrder, { dashboardId: 'd1' });
+      open();
       await fireEvent.click(btn('Move t1 down'));
       config.update((c) => ({ ...c!, layoutVersion: 1 }));
       await fireEvent.click(btn('Save'));
@@ -593,7 +476,7 @@ describe('Tab order page', () => {
     });
 
     it('the signed-out view is never saved: refused, said, the order kept', async () => {
-      render(TabOrder, { dashboardId: 'd1' });
+      open();
       await fireEvent.click(btn('Move t1 down'));
       config.update((c) => ({ ...c!, signedOutView: true }));
       await fireEvent.click(btn('Save'));
@@ -604,7 +487,7 @@ describe('Tab order page', () => {
 
     it('a failed migration shows the migration-failed page state and keeps the order', async () => {
       save.mockRejectedValue(new api.MigrationFailedError('bad config', 'corrupt'));
-      render(TabOrder, { dashboardId: 'd1' });
+      open();
       await fireEvent.click(btn('Move t1 down'));
       await fireEvent.click(btn('Save'));
       await waitFor(() => expect(get(migrationFailure)).toBe('bad config'));
@@ -614,3 +497,80 @@ describe('Tab order page', () => {
     });
   });
 });
+
+// Edit mode (Task 147): right-click a tab › Tab order… opens the same dialog over the dashboard. It
+// works on the DRAFT; Save is one "Reorder tabs" step in the editor's Undo, and nothing is sent.
+describe('Tab order dialog in edit mode (Save changes the draft)', () => {
+  const openDraft = () => render(TabOrderDialog, { dashboardId: 'd1', saveTo: 'draft', onClose });
+  const draftOrder = () => draft().tabs.map((t) => t.id);
+
+  beforeEach(() => {
+    startSession('d1');
+  });
+
+  it("shows the draft's tabs, not the stored ones, and says Save is one change you can undo", () => {
+    // The draft already has t2 first (an earlier edit); the stored dashboard does not.
+    undoFree(['t2', 't1', 't3', 't4', 't5', 't6']);
+    openDraft();
+    expect(rows()).toEqual(['t2', 't1', 't3', 't4', 't5', 't6']);
+    expect(screen.getByRole('dialog', { name: 'Tab order: Home' })).toBeTruthy();
+    const lede = document.querySelector('.lede')!.textContent!;
+    expect(lede).toContain('one change you can undo with Undo in the bottom toolbar');
+    expect(lede).not.toContain('Nothing changes on the dashboard until you Save');
+  });
+
+  it('Save puts the order in the draft as ONE "Reorder tabs" step, sends nothing, and closes; Undo and Redo work', async () => {
+    openDraft();
+    const before = get(session)!.undo.length;
+    await fireEvent.click(btn('Move t6 to the top'));
+    await fireEvent.click(btn('Move t1 to the bottom'));
+    await fireEvent.click(btn('Save'));
+    expect(draftOrder()).toEqual(['t6', 't2', 't3', 't4', 't5', 't1']);
+    expect(get(session)!.undo.length).toBe(before + 1);
+    expect(get(session)!.lastLabel).toBe('Reorder tabs');
+    expect(save).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(get(session)?.dashboardId).toBe('d1');
+    expect(get(pageUnsaved)).toBe(false);
+    undo();
+    expect(draftOrder()).toEqual(SIX);
+    redo();
+    expect(draftOrder()).toEqual(['t6', 't2', 't3', 't4', 't5', 't1']);
+  });
+
+  it('the ×, Escape and Discard change nothing and add no undo step', async () => {
+    openDraft();
+    const before = get(session)!.undo.length;
+    await fireEvent.click(btn('Move t1 down'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
+    await fireEvent.click(btn('Discard'));
+    expect(btn('Save').disabled).toBe(true);
+    expect(draftOrder()).toEqual(SIX);
+    expect(get(session)!.undo.length).toBe(before);
+    expect(get(pageUnsaved)).toBe(false);
+  });
+
+  it('an order moved back to where it started adds no undo step', async () => {
+    openDraft();
+    const before = get(session)!.undo.length;
+    await fireEvent.click(btn('Move t1 down'));
+    await fireEvent.click(btn('Move t1 up'));
+    expect(btn('Save').disabled).toBe(true);
+    expect(get(session)!.undo.length).toBe(before);
+  });
+
+  it('is never refused as "being edited" (it IS the edit session)', async () => {
+    openDraft();
+    await fireEvent.click(btn('Move t1 down'));
+    await fireEvent.click(btn('Save'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(draftOrder()[0]).toBe('t2');
+  });
+});
+
+/** Put the draft in `ids` order as if an earlier edit had (one apply). */
+function undoFree(ids: string[]) {
+  applyEdit('Reorder tabs', (d) => ({ ...d, tabs: ids.map((i) => d.tabs.find((t) => t.id === i)!) }));
+}

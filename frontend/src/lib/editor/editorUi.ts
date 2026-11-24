@@ -15,7 +15,9 @@ export type EditorDialog =
   /** Move or copy items (`ids`), or whole tabs (`tabIds`, Task 18: the destination is a dashboard). */
   | { kind: 'movecopy'; ids: string[]; tabIds?: string[] }
   /** Edit a tab of the draft (TabEditModal, mounted by Dashboard). */
-  | { kind: 'tab'; id: string };
+  | { kind: 'tab'; id: string }
+  /** The Tab order dialog on the draft's tabs (Task 147): its Save is one "Reorder tabs" step. */
+  | { kind: 'taborder' };
 
 export const editorDialog = writable<EditorDialog | null>(null);
 
