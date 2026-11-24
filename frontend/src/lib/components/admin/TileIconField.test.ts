@@ -24,6 +24,7 @@ vi.mock('$lib/stores/confirmModal', async () => ({
 
 import TileIconField from './TileIconField.svelte';
 import { resetIconLibrary } from '$lib/icons/iconLibrary';
+import { GENERIC_ICON_PICTURE } from '$lib/utils/hopsPicture';
 
 // THE icon field (every place that sets an icon: tiles, folders, tabs, detectors, categories): its
 // icon dialog keeps its changes only on Save; Cancel, × and Escape throw them away (tenet 5).
@@ -110,9 +111,12 @@ describe('TileIconField: an icon not copied into HOPS yet', () => {
 		api.copyIconIntoHops.mockResolvedValue({ copied: { [WEB]: '/icons/addr-1.png' }, failed: {} });
 		render(TileIconField, { props: { iconUrl: WEB } });
 		await waitFor(() =>
-			expect(document.querySelector('[data-not-copied]')?.textContent).toContain('Not copied into HOPS yet: no answer within 5 seconds. Retry copies it into HOPS now.')
+			expect(document.querySelector('[data-not-copied]')?.textContent).toContain("Not copied into HOPS yet: no answer within 5 seconds. It shows HOPS's generic icon until a copy works. Click Retry to copy it into HOPS now.")
 		);
 		expect(screen.getByTestId('icon-summary-text').textContent).toContain('Not copied into HOPS yet (from cdn.example.invalid)');
+		// Task 166 (owner, NE17): never loaded from the other site: HOPS's generic icon is drawn instead.
+		expect(screen.getByTestId('icon-summary-image').getAttribute('src')).toBe(GENERIC_ICON_PICTURE);
+		expect(document.body.innerHTML).not.toContain('src="https://cdn.example.invalid');
 		expect(document.body.textContent).not.toMatch(/Online only|Web image/);
 		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 		await waitFor(() => expect(api.copyIconIntoHops).toHaveBeenCalledWith(WEB));
@@ -139,7 +143,7 @@ describe('TileIconField: why not known', () => {
 		render(TileIconField, { props: { iconUrl: 'https://cdn.example.invalid/x.png' } });
 		await waitFor(() =>
 			expect(document.querySelector('[data-not-copied]')?.textContent).toContain(
-				"Not copied into HOPS yet: HOPS couldn't be asked why (HOPS is not answering). Retry copies it into HOPS now."
+				"Not copied into HOPS yet: HOPS couldn't be asked why (HOPS is not answering). It shows HOPS's generic icon until a copy works. Click Retry to copy it into HOPS now."
 			)
 		);
 		expect(document.querySelector('[data-not-copied]')?.textContent).not.toMatch(/: [^:]*: /);

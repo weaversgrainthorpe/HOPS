@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -173,9 +174,49 @@ func TestSave_UnsafeIconURL(t *testing.T) {
 		t.Fatalf("save with a javascript: icon: %d %v, want 400 naming the tile", code, resp)
 	}
 	tile["iconUrl"] = "/icons/ok.png"
-	folder["iconUrl"] = "https://example.com/f.png"
+	folder["iconUrl"] = "/api/icons/dashboard/proxmox.svg"
 	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
 		t.Fatalf("save with good icons: %d %v", code, resp)
+	}
+}
+
+// Task 166: a save never adds a picture at a web address on another site (an icon or a background),
+// and says where to copy it in instead; one already stored is kept while unchanged (Retry copies it).
+func TestSave_NewWebPictureRefused(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+
+	d := v3Body(t, c, "d1")
+	folder, tile := seededFolderAndTile(d)
+	tile["iconUrl"] = "https://cdn.example.com/x.png"
+	code, resp := v3Put(c, "d1", d, 1)
+	msg, _ := resp["error"].(string)
+	if code != 400 || !strings.Contains(msg, `tile "`+tile["name"].(string)+`"`) || !strings.Contains(msg, "Settings › Icons, click From address") {
+		t.Fatalf("save adding a web-address icon: %d %v, want 400 naming the tile and From address", code, resp)
+	}
+	delete(tile, "iconUrl")
+	folder["background"] = map[string]any{"type": "image", "value": "http://192.0.2.7/bg.jpg"}
+	code, resp = v3Put(c, "d1", d, 1)
+	msg, _ = resp["error"].(string)
+	if code != 400 || !strings.Contains(msg, `folder "`+folder["name"].(string)+`"`) || !strings.Contains(msg, "Settings › Backgrounds, click From address") {
+		t.Fatalf("save adding a web-address background: %d %v, want 400 naming the folder and From address", code, resp)
+	}
+	if strings.Contains(fmt.Sprint(storedDoc(t, db)), "cdn.example.com") || strings.Contains(fmt.Sprint(storedDoc(t, db)), "192.0.2.7") {
+		t.Fatal("a refused save stored the web address")
+	}
+
+	// Stored before (an import whose copy failed): kept while unchanged, so another edit still saves.
+	doc := storedDoc(t, db)
+	textNode(doc, 0, "tile")["iconUrl"] = "https://cdn.example.com/kept.png"
+	if err := configdoc.Save(db, doc); err != nil {
+		t.Fatal(err)
+	}
+	d = v3Body(t, c, "d1")
+	folder, _ = seededFolderAndTile(d)
+	folder["name"] = "Renamed"
+	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
+		t.Fatalf("save keeping a stored web-address icon: %d %v", code, resp)
 	}
 }
 

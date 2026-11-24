@@ -108,6 +108,34 @@ describe('IconEditModal: Save keeps, Cancel throws away (tenet 5)', () => {
 	});
 });
 
+// Task 166 (owner, 2026-11-24): a name from an icon set HOPS doesn't include is refused in the dialog,
+// saying which sets can be used and where to pick one; it is never handed on (never fetched). No hint
+// sends the admin to iconify.design any more.
+describe('IconEditModal: only the icon sets HOPS includes', () => {
+	it('refuses another set\'s name on Save, saying which sets can be used; the dialog stays open', async () => {
+		const p = open();
+		p.onIconChange.mockClear();
+		const input = screen.getByRole('combobox');
+		await fireEvent.input(input, { target: { value: 'logos:docker' } });
+		await fireEvent.blur(input);
+		expect(p.onIconChange).not.toHaveBeenCalledWith('logos:docker');
+		expect(document.getElementById('icon-preview-status')?.textContent).toBe(
+			'"logos:docker" can\'t be used. Only icons from the sets that come with HOPS can be used: names starting mdi: (Material Design Icons), simple-icons: (Simple Icons), or fa6-solid:, fa6-regular: or fa6-brands: (Font Awesome). Click Browse to pick one.'
+		);
+		expect(document.body.innerHTML).not.toContain('iconify.design');
+		expect(document.body.textContent).toContain('click Browse to pick one of the icons that come with HOPS');
+	});
+	it('with no picture, Save is refused for another set\'s name', async () => {
+		const props = { iconUrl: '', icon: '', onIconChange: vi.fn(), onIconUrlChange: vi.fn(), onIconBgColorChange: vi.fn(), onSave: vi.fn(), onClose: vi.fn() };
+		render(IconEditModal, { props });
+		await fireEvent.input(screen.getByRole('combobox'), { target: { value: 'twemoji:rocket' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(props.onSave).not.toHaveBeenCalled();
+		expect(props.onIconChange).not.toHaveBeenCalledWith('twemoji:rocket');
+		expect(document.getElementById('icon-preview-status')?.textContent).toContain('"twemoji:rocket" can\'t be used.');
+	});
+});
+
 describe('IconEditModal: Save waits for an upload (R10)', () => {
 	it('while a picture uploads, Save is held (busy); it is pressable again when the upload ends', async () => {
 		let finish!: (v: unknown) => void;

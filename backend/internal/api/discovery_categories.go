@@ -53,6 +53,9 @@ func (r *Router) categoryIconProblem(icon *string) (string, error) {
 		}
 		return "", nil
 	}
+	if otherIconSet(*icon) {
+		return "That icon (" + shownIconName(*icon) + ") can't be used for a category: " + iconSetsWords + ". Choose one with Edit icon beside Icon.", nil
+	}
 	return "That icon (" + shownIconName(*icon) + ") can't be used for a category: use an icon name such as mdi:server, or choose one with Edit icon beside Icon.", nil
 }
 

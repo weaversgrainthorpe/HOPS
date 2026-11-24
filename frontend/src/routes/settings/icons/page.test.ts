@@ -1537,11 +1537,35 @@ describe('Settings › Icons: not copied into HOPS yet', () => {
 			return el as HTMLElement;
 		});
 		expect(r.textContent).toContain('Not copied into HOPS yet: no answer within 5 seconds.');
+		// Task 166 (owner, NE17): the list says HOPS's generic icon shows, and never loads the address.
+		const list = document.querySelector('[data-not-copied-list]') as HTMLElement;
+		expect(list.textContent).toContain("HOPS couldn't copy this one, so it shows HOPS's generic icon until a copy works.");
+		expect(list.textContent).not.toMatch(/shown from there/);
+		expect(document.body.innerHTML).not.toContain(`src="${GONE}"`);
+		expect([...document.querySelectorAll('img')].map((i) => i.getAttribute('src') ?? '').filter((u) => /^(https?:)?\/\//i.test(u))).toEqual([]);
 		expect(r.querySelector('[data-not-copied-used]')?.textContent).toBe('Used by 1 tile:');
 		expect(placeRows(r).map(placeText)).toEqual([['Plex', 'Home › Media']]);
 		await fireEvent.click(within(r).getByRole('button', { name: 'Retry' }));
 		await waitFor(() => expect(api.copyIconIntoHops).toHaveBeenCalledWith(GONE));
 		await waitFor(() => expect(document.querySelector('[data-not-copied-list]')).toBeNull());
+	});
+
+	// Task 166: an address that holds a password or key (from an older import) is shown masked.
+	it('shows an address with a key masked, and Retry still copies the stored one', async () => {
+		const keyed = 'https://img.example.invalid/k.png?token=SECRET-1';
+		api.getIconWebAddresses.mockResolvedValueOnce({ addresses: [{ ...row, url: keyed, shown: 'https://img.example.invalid/k.png' }], running: false, fetchedAt: 'now' });
+		api.copyIconIntoHops.mockResolvedValue({ copied: {}, failed: { [keyed]: 'no answer within 5 seconds' } });
+		render(Page);
+		const r = await waitFor(() => {
+			const el = document.querySelector('[data-not-copied-row]');
+			expect(el).not.toBeNull();
+			return el as HTMLElement;
+		});
+		expect(r.textContent).toContain('https://img.example.invalid/k.png');
+		await fireEvent.click(within(r).getByRole('button', { name: 'Retry' }));
+		await waitFor(() => expect(api.copyIconIntoHops).toHaveBeenCalledWith(keyed));
+		await waitFor(() => expect(document.body.textContent).toContain("Couldn't copy \"https://img.example.invalid/k.png\" into HOPS"));
+		expect(document.body.textContent).not.toContain('SECRET');
 	});
 
 	it('a failed Retry is said on the page; a never-tried one says so plainly', async () => {

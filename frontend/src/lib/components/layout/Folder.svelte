@@ -84,13 +84,14 @@
   import PreviewMini from './PreviewMini.svelte';
   import { FOLDER_ICON, minimisedShowsOwnIcon } from '$lib/layout/folderIcon';
   import Icon from '@iconify/svelte';
+  import { drawnIconName } from '$lib/icons/iconSets';
   import ColoredIcon from '../ColoredIcon.svelte';
   import ContainerView from './ContainerView.svelte';
   import PageNav from './PageNav.svelte';
   import { MORE_PAGES_NOTE, innerBarLayout, NAME_MIN_PX, PAGE_BAR_NAV, TOO_DEEP_TEXT, innerFolderDrawable, innerNavBudgetPx, innerNavMetrics, morePagesLabel } from '$lib/layout/pageNav';
   import { toast } from '$lib/stores/toast';
   import { failedBackgroundUrls, failedFor } from '$lib/stores/backgroundErrors';
-  import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
+  import { NOTE_TEXT, backgroundNote } from '$lib/layout/barNoteTexts';
   import {
     FOLDER_VIEW_CONTEXT, clearFolderView, differsFromSaved, folderNavFor, pageReveal,
     setFolderPage, setFolderView, takePageReveal, type DrawnFolder, type FolderViewContext
@@ -384,7 +385,7 @@
   let bgFailedSaid = $state('');
   const bgFailedNow = $derived(editing && failedFor(folder.background, $failedBackgroundUrls).length > 0);
   $effect(() => {
-    bgFailedSaid = bgFailedNow ? `${NOTE_TEXT.backgroundFailed}: ${boxName}` : '';
+    bgFailedSaid = bgFailedNow ? `${backgroundNote(failedFor(folder.background, $failedBackgroundUrls))}: ${boxName}` : '';
   });
   /**
    * Never silent: a tab-level folder STORED below its smallest open box (imported, converted, or saved
@@ -606,8 +607,9 @@
       t.push({ kind: 'shape', danger: false, text: `${NOTE_TEXT.unknownShape(problems.unknownShape)}. ${NOTE_TEXT.unknownShapeFix}`, attrs: { 'data-shape-unknown': folder.id } });
     if (problems.unreadableColour)
       t.push({ kind: 'colour', danger: false, text: NOTE_TEXT.unreadableColour, attrs: { 'data-colour-unreadable': folder.id } });
-    if (failedFor(folder.background, $failedBackgroundUrls).length)
-      t.push({ kind: 'bg', danger: true, text: NOTE_TEXT.backgroundFailed, attrs: { 'data-bg-failed': 'folder' } });
+    const bgFailed = failedFor(folder.background, $failedBackgroundUrls);
+    if (bgFailed.length)
+      t.push({ kind: 'bg', danger: true, text: backgroundNote(bgFailed), attrs: { 'data-bg-failed': 'folder' } });
     return t;
   });
   /**
@@ -941,7 +943,7 @@
       {#if f.iconUrl}
         <img use:chosenIconOnError={f.iconUrl} src={iconSrc(f.iconUrl, iconOnOf(f, false))} alt="" class="tab-icon" style:opacity={iconOpacityOf(f)} />
       {:else if f.icon}
-        <Icon icon={f.icon} width="16" class="tab-icon" style="opacity: {iconOpacityOf(f)}" />
+        <Icon icon={drawnIconName(f.icon)} width="16" class="tab-icon" style="opacity: {iconOpacityOf(f)}" />
       {/if}
     {:else}
       {@render iconBacking(f, { width: compact ? '18' : '24', imgClass: 'folder-icon-img' })}
@@ -981,7 +983,7 @@
     {:else if f.iconUrl}
       <img src={iconSrc(f.iconUrl, iconOnOf(f, true))} alt="" class={o.imgClass} onerror={(e) => { if (showChosenIcon(e.currentTarget as HTMLImageElement, f.iconUrl)) return; if (o.own) ownIconFailed = f.iconUrl ?? null; }} />
     {:else if f.icon}
-      {#if o.own}<ColoredIcon icon={f.icon} width={o.width} />{:else}<Icon icon={f.icon} width={o.width} />{/if}
+      {#if o.own}<ColoredIcon icon={f.icon} width={o.width} />{:else}<Icon icon={drawnIconName(f.icon)} width={o.width} />{/if}
     {/if}
   </span>
 {/snippet}

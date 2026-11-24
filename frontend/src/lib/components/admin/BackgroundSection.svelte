@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+  import { maskUrlSecrets } from '$lib/utils/urlSecrets';
   /**
    * The background picker's form: inherit, type, fit, opacity, overlay, slideshow and
    * the image gallery. Hosted by BackgroundConfigModal (tab and folder levels) and by the dashboard
@@ -289,7 +290,7 @@
 
   /** The mark's words for one address. */
   function markText(url: string): string {
-    return `${notCopiedText(notCopiedWhy[url.trim()])} Retry copies it into HOPS now.`;
+    return `${notCopiedText(notCopiedWhy[url.trim()])} Until a copy works, only the colour behind it shows. Click Retry to copy it into HOPS now.`;
   }
 
   /** Retry: copy every web address this background uses into HOPS now, and use the copies. */
@@ -312,7 +313,7 @@
         });
       }
       notCopiedWhy = { ...notCopiedWhy, ...res.failed };
-      copyProblems = Object.entries(res.failed).map(([url, why]) => `Couldn't copy "${url}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`);
+      copyProblems = Object.entries(res.failed).map(([url, why]) => `Couldn't copy "${maskUrlSecrets(url)}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`);
       if (res.notTried?.length) copyProblems = [...copyProblems, notTriedWords(res.notTried.length, 'background', 'Retry')];
     } catch (e) {
       copyProblems = [`Couldn't copy into HOPS: ${errorReason(e).replace(/[.\s]*$/, '.')} Click Retry.`];
@@ -671,7 +672,12 @@
       <p class="field-error" role="alert">{URL_RULE}</p>
     {:else}
       <div class="chosen">
-        <img class="chosen-preview" src={presetUrl(singleImageUrl)} alt={`Preview of ${pictureName(singleImageUrl)}`} />
+        {#if isOutsideBackground(singleImageUrl)}
+          <!-- Never loaded from the other site (Task 166): the picture's place, with the mark beside it. -->
+          <span class="chosen-preview not-copied-preview" role="img" aria-label="Not copied into HOPS yet, so it isn't shown" title="Not copied into HOPS yet, so it isn't shown"><Icon icon="mdi:image-off-outline" width="32" /></span>
+        {:else}
+          <img class="chosen-preview" src={presetUrl(singleImageUrl)} alt={`Preview of ${pictureName(singleImageUrl)}`} />
+        {/if}
         <div class="chosen-meta">
           <span class="chosen-name">{pictureName(singleImageUrl)}</span>
           {#if isOutsideBackground(singleImageUrl)}
@@ -907,8 +913,13 @@
         {#each slideshowImages as imageUrl, index}
           <div class="selected-image" class:unsafe={!isSafeBackgroundUrl(imageUrl)}>
             {#if isSafeBackgroundUrl(imageUrl)}
-              <img src={presetUrl(imageUrl)} alt="Slide {index + 1}" />
-              {#if isOutsideBackground(imageUrl)}<span class="slide-online" title={markText(imageUrl)}><SourceTag text={NOT_COPIED} /></span>{/if}
+              {#if isOutsideBackground(imageUrl)}
+                <!-- Never loaded from the other site (Task 166). -->
+                <span class="not-copied-preview" role="img" aria-label="Slide {index + 1}: not copied into HOPS yet, so it isn't shown"><Icon icon="mdi:image-off-outline" width="28" /></span>
+                <span class="slide-online" title={markText(imageUrl)}><SourceTag text={NOT_COPIED} /></span>
+              {:else}
+                <img src={presetUrl(imageUrl)} alt="Slide {index + 1}" />
+              {/if}
             {:else}
               <span class="unsafe-note" title={imageUrl}>Can't be used</span>
             {/if}
@@ -930,9 +941,9 @@
     {/if}
     {#if outsideSlides.length > 0}
       <div class="muted small online-tip" data-not-copied>
-        <p>{outsideSlides.length === 1 ? 'One background' : `${outsideSlides.length} backgrounds`} in this slideshow {outsideSlides.length === 1 ? 'is' : 'are'} not copied into HOPS yet, so {outsideSlides.length === 1 ? 'it is' : 'they are'} still shown from {outsideSlides.length === 1 ? 'its own site' : 'their own sites'}:</p>
+        <p>HOPS couldn't copy {outsideSlides.length === 1 ? 'one background' : `${outsideSlides.length} backgrounds`} in this slideshow into HOPS yet, so the slideshow skips {outsideSlides.length === 1 ? 'it' : 'them'} until a copy works (HOPS never loads a background from another site). Click Retry to try again:</p>
         <ul>
-          {#each outsideSlides as u (u)}<li>{u}: {notCopiedWhy[u] ? notCopiedWhy[u].replace(/[.\s]*$/, '.') : "HOPS hasn't tried to copy it yet."}</li>{/each}
+          {#each outsideSlides as u (u)}<li>{maskUrlSecrets(u)}: {notCopiedWhy[u] ? notCopiedWhy[u].replace(/[.\s]*$/, '.') : "HOPS hasn't tried to copy it yet."}</li>{/each}
         </ul>
       </div>
       <div><ActionButton action="retry" small busy={copying} onclick={() => void tryAgainCopy()} /></div>
@@ -1180,6 +1191,17 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+
+  /* A picture HOPS couldn't copy: its place, never the picture from the other site (Task 166). */
+  .not-copied-preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
   }
 
   .image-index {

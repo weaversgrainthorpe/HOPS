@@ -5,7 +5,8 @@
  * icon uses the same editor and the string stays what the server accepts:
  *  - "mdi:server" (anything with a colon): an Iconify name;
  *  - "/icons/…", "/api/icons/dashboard/….svg": a picture (an icon library or Dashboard Icons one);
- *  - "https://…": a picture at another site (older data), shown as a picture;
+ *  - "https://…": a picture at another site (older data) HOPS couldn't copy: drawn as HOPS's generic
+ *    icon, never loaded from there (iconSrc, Task 166);
  *  - a bare slug ("proxmox", a built-in detector's own): the packaged Dashboard Icons picture.
  */
 import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';

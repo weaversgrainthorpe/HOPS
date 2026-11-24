@@ -828,8 +828,10 @@ nothing jumps to the bottom of the tab. One Undo puts it all back.
 yet) opens the icon editor:
 
 - Type a name for suggestions (↑/↓ to move, Tab or Enter to accept), for
-  example `mdi:server`. Any icon name from
-  [iconify.design](https://iconify.design) works.
+  example `mdi:server`. Only names from the icon sets that come with HOPS
+  work: they start `mdi:` (Material Design Icons), `simple-icons:` (Simple
+  Icons), or `fa6-solid:`, `fa6-regular:` or `fa6-brands:` (Font Awesome).
+  A name from any other icon set is refused, with that list.
 - **Browse** opens **Choose an icon**: the same list as **Settings › Icons**,
   with the same **Search**, **Category** and **Sort by**. A search looks
   through **Your icons** and every built-in icon at once (Dashboard Icons,
@@ -890,8 +892,8 @@ them work with no internet connection: 2,297 app and service icons (the
 Dashboard Icons set: logos for homelab apps, some with light and dark
 versions), all 2,060 Font Awesome Free icons (solid, regular and brands),
 and an offline bundle of 468 Material Design and Simple Icons symbols. The other 10,600 or so are listed under **Built-in icons**, marked
-**Online only**: each is fetched the first time you type or pick it. Uploaded icons are stored on your HOPS server. Any other
-Iconify name is fetched from the internet the first time it is used.
+**Online only**: each is fetched the first time you type or pick it. Uploaded icons are stored on your HOPS server. Names from
+other icon sets can't be used.
 **Online only** is only ever a built-in icon set chosen by its name; a
 picture you add is always kept in HOPS. Upload one and it is uploaded and
 used. Add one **From address** and HOPS fetches it once and keeps its own
@@ -904,8 +906,8 @@ done once, when HOPS is updated, before it starts showing pages. The same
 picture twice is one icon. If the address is one of the Dashboard
 Icons that come with HOPS, HOPS uses its own copy. One HOPS couldn't
 copy (the site didn't answer, it isn't a picture, it is too large, or it
-is an address HOPS doesn't fetch from) is still shown from that site
-and won't show on a network with no internet: its icon field says
+is an address HOPS doesn't fetch from) is never shown from that site:
+HOPS shows its generic icon there until a copy works. Its icon field says
 **Not copied into HOPS yet**, with why, and **Retry** copies it now. **Settings › Icons**
 lists every one, with why and where it is used; the import's result and a
 notice after an update say how many (one notice for backgrounds and icons).
@@ -2175,8 +2177,8 @@ For backgrounds:
   is one copy.
 - A background HOPS couldn't copy (the site didn't answer, it isn't a
   picture, it is too large, or it is an address HOPS doesn't fetch from)
-  is still shown from that site, and won't show on a network with no
-  internet. It is marked **Not copied into HOPS yet**, with why, and
+  is never shown from that site: that place shows only the colour behind
+  it until a copy works. It is marked **Not copied into HOPS yet**, with why, and
   **Retry** copies it now. **Settings › Backgrounds** lists every
   one, with why and where it is used; the import's result and a notice
   after an update say how many. Each place there has **Locate** and
@@ -4171,8 +4173,9 @@ built-in backgrounds all show with no internet.
 
 **An icon is missing without internet.**
 Only the Dashboard Icons, the offline bundle and your uploads work offline.
-Another Iconify name is fetched from the internet the first time. Pick one
-from **Browse**, or upload your own.
+A Material Design or Simple Icons name marked **Online only** is fetched
+from the internet the first time. Pick one from **Browse** that works
+offline, or upload your own.
 
 **An import failed.**
 Check the file is one of the [formats HOPS reads](#import). The message

@@ -334,7 +334,7 @@ func TestDiscoveryCategoryLongIconNotEchoed(t *testing.T) {
 	c := newClient(t, h)
 	long := "a" + strings.Repeat("-a", 20000) + ":b"
 	code, out := c.do("POST", dcPath, map[string]interface{}{"name": "Lab", "icon": long})
-	if code != 400 || len(errText(out)) > 300 || !strings.Contains(errText(out), "…") {
+	if code != 400 || len(errText(out)) > 450 || !strings.Contains(errText(out), "…") { // the words naming the icon sets HOPS includes (Task 166) are ~180 characters
 		t.Errorf("long icon: %d %d chars", code, len(errText(out)))
 	}
 }

@@ -134,7 +134,7 @@ async function contrast(page: Page, fg: string, bg: string): Promise<number> {
 
 test.describe('icon field is readable', () => {
 	for (const theme of ['dark', 'light'] as const) {
-		test(`placeholder, hint and hint link reach 4.5:1 (${theme} theme)`, async ({ page, context }) => {
+		test(`placeholder and hint reach 4.5:1 (${theme} theme)`, async ({ page, context }) => {
 			await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
 			const field = await seedAndOpenIconEditor(page, context);
 			await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
@@ -158,9 +158,9 @@ test.describe('icon field is readable', () => {
 				return 'rgb(255, 255, 255)';
 			});
 			const hintColor = await hint.evaluate((el) => getComputedStyle(el).color);
-			const linkColor = await hint.locator('a').evaluate((el) => getComputedStyle(el).color);
 			expect(await contrast(page, hintColor, dialogBg)).toBeGreaterThanOrEqual(4.5);
-			expect(await contrast(page, linkColor, dialogBg)).toBeGreaterThanOrEqual(4.5);
+			// Task 166: the hint no longer sends anyone to iconify.design (only the sets HOPS includes work).
+			await expect(hint.locator('a')).toHaveCount(0);
 			// The upload hint (where uploads go, and where they are sorted: plain text, no link, Task 123) reads as well.
 			const up = dialog.getByTestId('icon-upload-hint');
 			await expect(up).toContainText('Uploads go into Your icons › Uploads. Sort them in Settings › Icons.');

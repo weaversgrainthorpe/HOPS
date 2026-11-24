@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -23,10 +24,21 @@ import (
 //   - style-src 'self' 'unsafe-inline': Svelte renders style="" attributes
 //     (and the icon library's SVGs carry them), which CSP cannot hash. Inline
 //     style cannot run script; this is the accepted residual risk.
-//   - img-src 'self' data: http: https: — tile, folder and tab icons may be
-//     any image URL the admin sets, and homelab services commonly serve their
-//     logos over plain http on the LAN. Images cannot run script. No blob:
-//     (the app never renders blob images; blobs are only downloaded).
+//   - img-src 'self' data: (+ this HOPS's own host at another port, below):
+//     the owner's ruling (Task 166): every picture HOPS draws is HOPS's own
+//     copy, and "there is to be no linking to urls for image of any kind
+//     other than when the url is specified to download from". An icon or
+//     background HOPS couldn't copy is drawn as a placeholder by the page; this
+//     is the backstop that blocks any address that slips through. From address
+//     previews are data: pictures the HOPS server fetched, and Iconify icons
+//     load through connect-src, so neither needs an outside image source. No
+//     blob: (the app never renders blob images; blobs are only downloaded).
+//     The one other source is the host the page was opened at, on any port
+//     (http://host:* and https://host:*): after a port change, Settings ›
+//     Global's Restart HOPS waits for the new start's restart probe picture at
+//     the new port (restartHops.ts waitForAddress). That is this HOPS's own
+//     machine, never another site; an IPv6 or unusual host gets no such source
+//     (the page then says it hasn't seen HOPS answer, with the new link).
 //   - connect-src 'self' + the Iconify API and its two fallback hosts (the
 //     online icon fallback in @iconify/svelte). SSH script tiles go through
 //     HOPS itself ('self'), never to the viewer's own computer, so nothing on
@@ -43,9 +55,10 @@ import (
 // Asset routes (uploaded icons/backgrounds, presets, dashboard icons) replace
 // this with the much stricter setAssetCSP sandbox policy.
 const (
+	cspImgSrc        = "img-src 'self' data:"
 	cspScriptSrcBase = "script-src 'self'"
 	cspRest          = "; style-src 'self' 'unsafe-inline'" +
-		"; img-src 'self' data: http: https:" +
+		"; " + cspImgSrc +
 		"; font-src 'self' data:" +
 		"; connect-src 'self' https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com" +
 		"; frame-src http: https:" +
@@ -86,6 +99,23 @@ func appContentSecurityPolicy(indexHTML []byte) string {
 		script += " " + strings.Join(hashes, " ")
 	}
 	return "default-src 'self'; " + script + cspRest
+}
+
+// cspHostRe is a host name or IPv4 address that may be written into a CSP source as it is.
+var cspHostRe = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62})(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}))*$`)
+
+// withOwnHostImages adds, to csp's img-src, the host the request was made to on any port (http and
+// https): Restart HOPS's probe of the new port (see the img-src note above). A host that isn't a plain
+// name or IPv4 address (IPv6, anything odd) adds nothing.
+func withOwnHostImages(csp string, req *http.Request) string {
+	host := req.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	if len(host) > 253 || !cspHostRe.MatchString(host) {
+		return csp
+	}
+	return strings.Replace(csp, cspImgSrc, cspImgSrc+" http://"+host+":* https://"+host+":*", 1)
 }
 
 // setSecurityHeaders sets every browser security header on a response.

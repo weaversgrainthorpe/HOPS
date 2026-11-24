@@ -20,6 +20,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import Icon from '@iconify/svelte';
+  import { drawnIconName } from '$lib/icons/iconSets';
   import { hoverCard } from '$lib/utils/hoverCard';
   import Button from '$lib/components/shared/Button.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
@@ -990,7 +991,7 @@
                 {:else if shown.iconUrl}
                   <img use:chosenIconOnError={shown.iconUrl} src={iconSrc(shown.iconUrl, $themeBackdrop)} alt="" class="row-icon" loading="lazy" decoding="async" />
                 {:else if shown.icon}
-                  <Icon icon={shown.icon} width="24" />
+                  <Icon icon={drawnIconName(shown.icon)} width="24" />
                 {:else}
                   <span class="no-site-icon" role="img" aria-label={SITE_NO_ICON} use:hoverCard={{ name: SITE_NO_ICON }}><Icon icon="mdi:application-outline" width="24" class="muted-icon" /></span>
                 {/if}

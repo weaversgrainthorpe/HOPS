@@ -1,0 +1,229 @@
+package api
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+)
+
+// Task 166: ONE shared step every import goes through (Homer, Dashy, Heimdall and HOPS files alike:
+// each is a HOPS dashboard by now), after the checks that may leave a tile out and before any picture
+// is copied in, so a key never reaches a fetch, the database, a backup or a viewer:
+//   - every address loses a password or key (configdoc.StripURLSecrets): a tile's address and away
+//     address, and an icon's or background's picture address;
+//   - an icon name from an icon set HOPS doesn't include is left out (it would be fetched from the
+//     Iconify service): a tile then shows HOPS's generic icon, a folder or tab none.
+// The result lists each place this happened to, by name only (never the key), so the person can put
+// it back by hand where an app needs it.
+
+// cleanedPlace is one tile, folder, tab or dashboard an import changed.
+type cleanedPlace struct {
+	dashboard, kind, name, detail string
+}
+
+// importCleanup is what cleanImported did.
+type importCleanup struct {
+	addresses []cleanedPlace // a tile's address or away address lost a password or key
+	pictures  []cleanedPlace // an icon's or background's address lost a password or key
+	iconSets  []cleanedPlace // an icon name from a set HOPS doesn't include, left out
+}
+
+// stripStringField strips the secrets from o[key] when it is a string; true when it changed.
+func stripStringField(o configdoc.Obj, key string) bool {
+	s, ok := o[key].(string)
+	if !ok {
+		return false
+	}
+	clean, removed := configdoc.StripURLSecrets(s)
+	if removed {
+		o[key] = clean
+	}
+	return removed
+}
+
+// stripBackground strips the secrets from a background's picture and slideshow pictures.
+func stripBackground(raw any) bool {
+	bg, ok := raw.(configdoc.Obj)
+	if !ok {
+		return false
+	}
+	changed := false
+	if bg["type"] == "image" && stripStringField(bg, "value") {
+		changed = true
+	}
+	if imgs, ok := bg["images"].([]any); ok {
+		for i, im := range imgs {
+			if s, ok := im.(string); ok {
+				if clean, removed := configdoc.StripURLSecrets(s); removed {
+					imgs[i], changed = clean, true
+				}
+			}
+		}
+	}
+	return changed
+}
+
+// dropIconOutsideSets leaves out o's icon name when it is from a set HOPS doesn't include; it returns
+// the name left out, or "".
+func dropIconOutsideSets(o configdoc.Obj) string {
+	name, ok := o["icon"].(string)
+	if !ok || iconNameProblem(name) == "" {
+		return ""
+	}
+	delete(o, "icon")
+	return name
+}
+
+// cleanImported runs the step over the dashboards being imported (changed in place).
+func cleanImported(imported []configdoc.Obj) importCleanup {
+	var c importCleanup
+	for _, d := range imported {
+		dash := dashboardLabel(d)
+		place := func(kind string, o configdoc.Obj, detail string) cleanedPlace {
+			name, _ := o["name"].(string)
+			return cleanedPlace{dashboard: dash, kind: kind, name: name, detail: detail}
+		}
+		pictures := func(kind string, o configdoc.Obj) {
+			if stripStringField(o, "iconUrl") {
+				c.pictures = append(c.pictures, place(kind, o, "icon"))
+			}
+			if stripBackground(o["background"]) {
+				c.pictures = append(c.pictures, place(kind, o, "background"))
+			}
+			if n := dropIconOutsideSets(o); n != "" {
+				c.iconSets = append(c.iconSets, place(kind, o, n))
+			}
+		}
+		pictures("dashboard", d)
+		tabs, _ := d["tabs"].([]any)
+		for _, t := range tabs {
+			if tab, ok := t.(configdoc.Obj); ok {
+				pictures("tab", tab)
+			}
+		}
+		configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
+			kind := "tile"
+			if n["kind"] == "folder" {
+				kind = "folder"
+			} else {
+				main := stripStringField(n, "url")
+				away := stripStringField(n, configdoc.AwayURLKey)
+				switch {
+				case main && away:
+					c.addresses = append(c.addresses, place(kind, n, "address and away address"))
+				case main:
+					c.addresses = append(c.addresses, place(kind, n, "address"))
+				case away:
+					c.addresses = append(c.addresses, place(kind, n, "away address"))
+				}
+			}
+			pictures(kind, n)
+			return true
+		})
+	}
+	return c
+}
+
+// lines are the import result's lines for what cleanImported did (none when it did nothing). The
+// dashboard is named only when the file has more than one.
+func (c importCleanup) lines(dashboards int) []string {
+	label := func(p cleanedPlace) string {
+		name := strings.TrimSpace(p.name)
+		if name == "" {
+			name = "(no name)"
+		}
+		s := fmt.Sprintf("%s %q", p.kind, trunc(name, 80))
+		if dashboards > 1 && p.kind != "dashboard" {
+			s += fmt.Sprintf(" (on %q)", trunc(p.dashboard, 80))
+		}
+		return s
+	}
+	list := func(ps []cleanedPlace, part func(cleanedPlace) string) string {
+		const max = 8
+		var parts []string
+		for _, p := range ps[:min(len(ps), max)] {
+			parts = append(parts, part(p))
+		}
+		s := strings.Join(parts, "; ")
+		if len(ps) > max {
+			s += fmt.Sprintf("; and %d more", len(ps)-max)
+		}
+		return s
+	}
+	var out []string
+	if n := len(c.addresses); n > 0 {
+		out = append(out, fmt.Sprintf("Not brought in: a password or key in the address of %s: %s. HOPS never keeps one from an import. "+
+			"If an app needs it, add it back by hand: in edit mode, open the tile's dialog and put it in its address.",
+			countTiles(n), list(c.addresses, func(p cleanedPlace) string { return label(p) + " (its " + p.detail + ")" })))
+	}
+	if n := len(c.pictures); n > 0 {
+		out = append(out, fmt.Sprintf("Not brought in: a password or key in the address of %s: %s. HOPS copies each picture without it, and never keeps one from an import.",
+			countOf(n, "picture", "pictures"), list(c.pictures, func(p cleanedPlace) string { return "the " + p.detail + " of " + label(p) })))
+	}
+	if n := len(c.iconSets); n > 0 {
+		out = append(out, fmt.Sprintf("Not brought in: %s, because each is from an icon set HOPS doesn't include (only Material Design Icons, Simple Icons and Font Awesome can be used): %s. "+
+			"A tile shows HOPS's generic icon instead, and a folder or tab no icon. To choose another, open its dialog in edit mode and click Edit icon.",
+			countOf(n, "icon", "icons"), list(c.iconSets, func(p cleanedPlace) string { return label(p) + " (" + trunc(p.detail, 60) + ")" })))
+	}
+	return out
+}
+
+// forEachIconName calls fn with each dashboard's, tab's, folder's and tile's icon name in doc.
+func forEachIconName(doc configdoc.Obj, fn func(kind, name, icon string) bool) {
+	dashes, _ := doc["dashboards"].([]any)
+	for _, d := range dashes {
+		dm, _ := d.(configdoc.Obj)
+		tabs, _ := dm["tabs"].([]any)
+		for _, t := range tabs {
+			tm, _ := t.(configdoc.Obj)
+			if s, ok := tm["icon"].(string); ok {
+				name, _ := tm["name"].(string)
+				if !fn("tab", name, s) {
+					return
+				}
+			}
+		}
+	}
+	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
+		s, ok := n["icon"].(string)
+		if !ok {
+			return true
+		}
+		kind := "tile"
+		if n["kind"] == "folder" {
+			kind = "folder"
+		}
+		name, _ := n["name"].(string)
+		return fn(kind, name, s)
+	})
+}
+
+// storedIconNames is every icon name stored in doc: one from another set, stored before Task 166, is
+// kept while unchanged (it shows HOPS's generic icon).
+func storedIconNames(doc configdoc.Obj) map[string]bool {
+	kept := map[string]bool{}
+	forEachIconName(doc, func(_, _, icon string) bool {
+		kept[icon] = true
+		return true
+	})
+	return kept
+}
+
+// iconNameBoundsError refuses a save that sets an icon name from a set HOPS doesn't include, naming
+// the place and the sets that can be used; one of kept is allowed. A visible 400, nothing stored.
+func iconNameBoundsError(d configdoc.Obj, kept map[string]bool) *apiError {
+	var ae *apiError
+	forEachIconName(configdoc.Obj{"dashboards": []any{d}}, func(kind, name, icon string) bool {
+		if kept[icon] {
+			return true
+		}
+		if why := iconNameProblem(icon); why != "" {
+			ae = newAPIError(http.StatusBadRequest, fmt.Sprintf("The icon %q of %s %q can't be used: %s. Click Edit icon, then Browse, to pick one. Nothing was saved.", trunc(icon, 80), kind, name, why))
+			return false
+		}
+		return true
+	})
+	return ae
+}

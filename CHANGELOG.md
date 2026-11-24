@@ -255,12 +255,21 @@ background picker and message in HOPS look and read the same.
   keeps its own copy, so it still shows if the website changes or goes
   away. A background that arrives as a web address on another site (an
   import, or older data when HOPS is updated) is copied into HOPS by HOPS
-  itself; one it couldn't copy is marked **Not copied into HOPS yet**,
-  with why and **Retry**. Icons work the same way: an icon at a web
+  itself; one it couldn't copy is never shown from the other site (only the
+  colour behind it shows until a copy works) and is marked **Not copied into
+  HOPS yet**, with why and **Retry**. Icons work the same way (one HOPS
+  couldn't copy shows HOPS's generic icon): an icon at a web
   address (an imported Homer logo, a Dashy or Heimdall icon, an older
   tile's) is copied into **Your icons**. If the address is one of the
   Dashboard Icons that come with HOPS, HOPS uses its own copy. **Online
-  only** is now only the mark of a built-in icon set chosen by name.
+  only** is now only the mark of a built-in icon set chosen by name, and an
+  icon name must come from a set HOPS includes (Material Design, Simple
+  Icons, Font Awesome).
+- **An import never keeps a password or key from an address.** A tile's
+  address, or a picture's, from a Homer, Dashy, Heimdall or HOPS file loses
+  any `user:password@` and any part that carries a key or token (such as
+  `?apikey=` or `?token=`). The import's result lists each tile and picture
+  this happened to, so you can add it back by hand if an app needs it.
 - **Settings › Backgrounds**, a new page for your backgrounds:
   upload, rename, move between categories and delete them. Under each
   background, every dashboard, tab and folder that uses it is listed, with

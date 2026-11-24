@@ -9,7 +9,16 @@ describe('presetUrl', () => {
     expect(PRESETS_VERSION).toBe('testpresets');
     expect(presetUrl('/presets/orange-glow.jpg')).toBe('/presets/orange-glow.jpg?v=testpresets');
     expect(presetUrl('/presets/x.jpg?v=other')).toBe('/presets/x.jpg?v=other');
-    for (const u of ['/backgrounds/up.png', 'https://example.com/presets/x.jpg', '', null, undefined]) expect(presetUrl(u)).toBe(u);
+    for (const u of ['/backgrounds/up.png', '', null, undefined]) expect(presetUrl(u)).toBe(u);
+  });
+
+  // Task 166 (owner, NE17): a picture that isn't HOPS's own (a web address HOPS couldn't copy) is
+  // nothing to load: never fetched from the other site, in an <img> or a url().
+  it('never hands on a web address to load', () => {
+    for (const u of ['https://example.com/presets/x.jpg', 'http://192.0.2.4/a.png', '//example.com/a.png', '/\\example.com/a.png']) {
+      expect(presetUrl(u)).toBe('');
+      expect(cssUrl(u)).toBe('none');
+    }
   });
 
   it('every background drawn through cssUrl gets it; other pictures are untouched', () => {

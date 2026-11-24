@@ -378,7 +378,10 @@ func (r *Router) tryAgainIconCopy(ctx context.Context, addr string) (res bgCopyR
 
 // webIconRow is one web-address icon in use, for Settings › Icons and the icon editor's mark.
 type webIconRow struct {
-	URL    string    `json:"url"`
+	URL string `json:"url"`
+	// Shown is the address to show when it holds a password or key (an older import's): masked, never
+	// quoted (Task 166). URL stays as stored, for Retry.
+	Shown  string    `json:"shown,omitempty"`
 	Reason string    `json:"reason,omitempty"`
 	At     string    `json:"at,omitempty"`
 	Uses   []iconUse `json:"uses"`
@@ -413,6 +416,9 @@ func (r *Router) handleIconWebAddresses(w http.ResponseWriter, req *http.Request
 		rows := []webIconRow{}
 		for _, a := range sortedAddrs(uses) {
 			row := webIconRow{URL: a, Uses: uses[a]}
+			if m := configdoc.MaskURLSecrets(a); m != a {
+				row.Shown = m
+			}
 			if _, builtIn := assets.BuiltInIconForAddress(a); builtIn {
 				// Only a placement failure is kept for one (copyLocked); else Retry uses HOPS's own copy.
 				row.Reason = builtInWhy

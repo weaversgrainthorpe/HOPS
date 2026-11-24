@@ -1035,7 +1035,7 @@ func (r *Router) corsMiddleware(next http.Handler) http.Handler {
 // sandbox policy.
 func (r *Router) securityHeadersMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		setSecurityHeaders(w, r.appCSP)
+		setSecurityHeaders(w, withOwnHostImages(r.appCSP, req))
 		next.ServeHTTP(w, req)
 	})
 }

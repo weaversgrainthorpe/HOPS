@@ -389,8 +389,8 @@ describe('BackgroundLayer', () => {
 
   it.each([
     ['/backgrounds/photo (1).jpg', 'url("/backgrounds/photo (1).jpg")'],
-    ["https://cdn.example/it's.jpg", 'url("https://cdn.example/it\'s.jpg")'],
-    ['https://x.example/img(2).jpg', 'url("https://x.example/img(2).jpg")'],
+    ["/backgrounds/it's.jpg", 'url("/backgrounds/it\'s.jpg")'],
+    ['/backgrounds/img(2).jpg', 'url("/backgrounds/img(2).jpg")'],
     ['/presets/a\\b.jpg', 'url("/presets/a\\\\b.jpg?v=testpresets")']
   ])('accepts %j and renders it escaped', async (good, css) => {
     const onError = vi.fn();
@@ -421,18 +421,18 @@ describe('BackgroundLayer', () => {
     expect(layer.style.backgroundImage.startsWith('url("/backgrounds/a.jpg\\")')).toBe(true);
   });
 
-  it('accepts http(s) and same-origin asset paths', async () => {
+  it('accepts same-origin asset paths', async () => {
     const onError = vi.fn();
     const { container } = render(BackgroundLayer, {
-      background: slideshow(['https://example.com/x y.jpg', '/presets/data-center.jpg'], { interval: 5 }),
+      background: slideshow(['/backgrounds/x y.jpg', '/presets/data-center.jpg'], { interval: 5 }),
       scope: 'box',
       animate: true,
       onError
     });
     await settle();
-    img('https://example.com/x y.jpg').load();
+    img('/backgrounds/x y.jpg').load();
     await settle();
-    expect(visibleImage(container)).toBe('url("https://example.com/x y.jpg")');
+    expect(visibleImage(container)).toBe('url("/backgrounds/x y.jpg")');
     vi.advanceTimersByTime(5_000);
     await settle();
     // A preset is drawn (and preloaded) with this build's version, so a changed picture is never stale.
@@ -440,6 +440,45 @@ describe('BackgroundLayer', () => {
     await settle();
     expect(visibleImage(container)).toBe('url("/presets/data-center.jpg?v=testpresets")');
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  // Task 166 (owner, NE17): a background HOPS couldn't copy (still a web address) is never loaded from
+  // the other site: no preload, no CSS url() of it; it is reported (the edit-mode mark), and the
+  // slideshow goes on with HOPS's own pictures, or the fallback colour shows.
+  it('never loads a web address: reported, skipped, never in a preload or a url()', async () => {
+    const onError = vi.fn();
+    const web = 'https://example.com/x y.jpg';
+    const { container } = render(BackgroundLayer, {
+      background: slideshow([web, '/presets/data-center.jpg', 'http://192.0.2.4/b.png'], { interval: 5 }),
+      scope: 'box',
+      animate: true,
+      onError
+    });
+    await settle();
+    expect(onError).toHaveBeenCalledWith(web);
+    expect(onError).toHaveBeenCalledWith('http://192.0.2.4/b.png');
+    img('/presets/data-center.jpg?v=testpresets').load();
+    await settle();
+    vi.advanceTimersByTime(20_000);
+    await settle();
+    expect(FakeImage.all.map((i) => i.src).filter((s) => /^https?:/i.test(s))).toEqual([]);
+    expect(bgImages(container).filter((u) => /https?:/i.test(u))).toEqual([]);
+    expect(visibleImage(container)).toBe('url("/presets/data-center.jpg?v=testpresets")');
+  });
+
+  it('a single background still at a web address shows the fallback colour, never the address', async () => {
+    const onError = vi.fn();
+    const { container } = render(BackgroundLayer, {
+      background: { type: 'image', value: 'https://example.com/sky.jpg' },
+      scope: 'box',
+      onError,
+      fallbackColor: '#000'
+    });
+    await settle();
+    expect(onError).toHaveBeenCalledWith('https://example.com/sky.jpg');
+    expect(FakeImage.all.length).toBe(0);
+    expect(container.innerHTML).not.toContain('example.com');
+    expect(container.querySelector('.background-fallback')).not.toBeNull();
   });
 
   it('a single image that fails to load reports it and shows the fallback colour', async () => {

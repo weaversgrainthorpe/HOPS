@@ -3,11 +3,15 @@
  * bar (Folder.svelte lookNotes), an inner folder's note icons (innerBarNotes), the failed-background
  * badge (BackgroundFailedBadge) and a folder's size notes and their fix (folderNotes).
  */
+import { isWebPictureAddress } from '$lib/utils/hopsPicture';
+
 export const NOTE_TEXT = {
   unknownShape: (_shape: string) => "This folder's look isn't one this HOPS knows, so it shows as Rounded",
   unknownShapeFix: 'Pick a look in Edit folder › Look',
   unreadableColour: "Its colour can't be read, so the theme colour shows. Pick a colour in Edit folder.",
   backgroundFailed: "Background image couldn't be loaded",
+  /** A background still at a web address (HOPS couldn't copy it): never loaded from there (Task 166). */
+  backgroundNotCopied: 'Background not copied into HOPS yet: Retry is on Settings › Backgrounds',
   /**
    * The size notes (folderNotes.boxNotes), in plain words with no grid sizes (owner K2, 2026-11-17): they
    * name what is shown smaller or not shown, and say how to fix it. `names` is "Plex" or "Plex" and 2 more.
@@ -23,3 +27,9 @@ export const NOTE_TEXT = {
   /** The one-click fix: its words, tip and accessible name. It says only what the click does, never the note. */
   makeBigEnough: 'Make this folder big enough'
 } as const;
+
+/** The note for a level's failed background pictures: "not copied into HOPS yet" when each is a web
+ *  address HOPS couldn't copy (never loaded from there, Task 166), else "couldn't be loaded". */
+export function backgroundNote(failed: readonly string[]): string {
+  return failed.length > 0 && failed.every((u) => isWebPictureAddress(u)) ? NOTE_TEXT.backgroundNotCopied : NOTE_TEXT.backgroundFailed;
+}

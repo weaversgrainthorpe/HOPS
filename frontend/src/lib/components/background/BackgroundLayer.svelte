@@ -15,7 +15,7 @@
   import { slideshowInterval, slideshowTransitionDuration } from './backgroundTiming';
   import { slideshowTransition, randomTransition } from './backgroundTransitions';
   import { untrack } from 'svelte';
-  import { isSafeBackgroundUrl, cssUrl } from './backgroundUrl';
+  import { isDrawableBackground, cssUrl } from './backgroundUrl';
 
   interface Props {
     background?: Background;
@@ -173,7 +173,7 @@
       }
       const usable: string[] = [];
       for (const u of urls) {
-        if (isSafeBackgroundUrl(u)) usable.push(u);
+        if (isDrawableBackground(u)) usable.push(u); // never a web address (Task 166): it is reported, not loaded
         else report(String(u));
       }
       const failed = new Set<number>();

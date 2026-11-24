@@ -367,6 +367,26 @@ export function notCopiedHint(noun: 'background' | 'icon'): string {
 		: 'Click Retry if the site was only down for a while, or if the row says HOPS has its own copy. If the site will never work, pick another icon: click Edit… on a tile, or Locate a folder, tab or dashboard and change its icon there. The address goes from this list once nothing uses it.';
 }
 
+/**
+ * What the "Not copied into HOPS yet" list on Settings › Icons and Settings › Backgrounds says first
+ * (Task 166, owner NE17): HOPS never loads one from another site, so one it couldn't copy shows HOPS's
+ * generic icon (an icon) or only the colour behind it (a background) until a copy works, and the address is
+ * kept only so Retry can copy it.
+ */
+export function notCopiedLede(noun: 'background' | 'icon', n: number): string {
+	const these = n === 1 ? 'this one' : `these ${n}`;
+	const own = noun === 'icon' ? 'icon you add' : 'background';
+	const instead =
+		noun === 'icon'
+			? `${n === 1 ? 'it shows' : 'they show'} HOPS's generic icon`
+			: `the places that use ${n === 1 ? 'it' : 'them'} show only their colour`;
+	return (
+		`HOPS keeps its own copy of every ${own} and never loads one from another site. ` +
+		`HOPS couldn't copy ${these}, so ${instead} until a copy works. ` +
+		`The web address is kept only so Retry can try again. Each says why it isn't copied yet.`
+	);
+}
+
 /** The mark's words: "Not copied into HOPS yet: <why>." (just the mark when why isn't known). */
 export function notCopiedText(reason?: string | null): string {
 	const why = (reason ?? '').trim().replace(/[.\s]+$/, '');

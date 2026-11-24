@@ -132,7 +132,7 @@ func TestBackgroundWebCopy_Import(t *testing.T) {
 	}
 	lines := fmt.Sprint(resp["notCarried"])
 	for _, want := range []string{
-		fmt.Sprintf(`Background for "Tab" (%s): couldn't copy it into HOPS (the site answered with an error (HTTP 404 Not Found)). It is still shown from that site; Retry on Settings › Backgrounds.`, gone),
+		fmt.Sprintf(`Background for "Tab" (%s): couldn't copy it into HOPS (the site answered with an error (HTTP 404 Not Found)). It shows only the colour behind it until a copy works; Retry on Settings › Backgrounds.`, gone),
 		fmt.Sprintf(`Background for "Tab" (%s): couldn't copy it into HOPS (HOPS does not connect to that kind of address).`, refusedBg),
 	} {
 		if !strings.Contains(lines, want) {
@@ -215,7 +215,7 @@ func TestBackgroundWebCopy_UpgradeRunsBeforeServing(t *testing.T) {
 		t.Fatalf("record: %+v %v", rec, err)
 	}
 	c := newClient(t, h)
-	want := "Copied 1 picture into HOPS from other sites when HOPS was updated; 1 picture couldn't be copied (backgrounds: 1, see Settings › Backgrounds), each with why and Retry. Until then it is still shown from its own site and won't show with no internet."
+	want := "Copied 1 picture into HOPS from other sites when HOPS was updated; 1 picture couldn't be copied (backgrounds: 1, see Settings › Backgrounds), each with why and Retry. Until then a background shows only the colour behind it: HOPS never loads a picture from another site."
 	if txt := noticeText(t, c, noticePictureCopy); txt != want {
 		t.Errorf("notice:\n got %q\nwant %q", txt, want)
 	}

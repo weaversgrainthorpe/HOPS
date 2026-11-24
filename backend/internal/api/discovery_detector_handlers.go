@@ -267,6 +267,9 @@ func (r *Router) detectorIconProblem(icon *string, stored string) (string, error
 	if stored != "" && discovery.NormaliseIcon(stored) == *icon {
 		return "This detector's icon (" + shownIconName(*icon) + ") no longer exists. Choose another icon with Edit icon beside Icon, or No icon, and save.", nil
 	}
+	if otherIconSet(*icon) {
+		return "That icon (" + shownIconName(*icon) + ") can't be used for a detector: " + iconSetsWords + ". Choose one with Edit icon beside Icon.", nil
+	}
 	return "That icon (" + shownIconName(*icon) + ") can't be used for a detector: use an icon name such as mdi:server, or choose one with Edit icon beside Icon.", nil
 }
 

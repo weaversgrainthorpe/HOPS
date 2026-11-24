@@ -19,11 +19,11 @@ pick it. You can add your own too.
 | **Offline bundle** | 468 Material Design and Simple Icons icons that HOPS uses itself and suggests, built into the web interface. | No |
 | **Online only** | About 10,600 more Material Design and Simple Icons, listed under **Built-in icons**. | Yes: fetched from the Iconify service the first time you type or pick one |
 | **Your uploads** | PNG, JPG, GIF, WebP or SVG images you upload. Stored on your HOPS server. | No |
-| **Any other Iconify name** | Any of the 200,000+ icons at [iconify.design](https://icon-sets.iconify.design/), typed by name (for example `mdi:server`). | Yes: fetched from the Iconify service when first shown |
 
 HOPS never needs the internet to run. The only time it reaches out for an
 icon is when you type or pick one that isn't in its offline set (one marked
-**Online only**, or any other Iconify name). If you want a fully offline HOPS, stick to Dashboard Icons, Font Awesome, the offline bundle and your
+**Online only**). A name from an icon set that isn't listed above can't be
+used: the icon editor says so, and HOPS never fetches it. If you want a fully offline HOPS, stick to Dashboard Icons, Font Awesome, the offline bundle and your
 own uploads. **Settings › Icons › Offline** (at the bottom of the page)
 shows exactly how many icons of each kind your HOPS has.
 
@@ -196,6 +196,6 @@ backup still uses it, so restoring an older backup brings the icon back.
 - Looking for a service's logo? Type its name in **Edit icon** first:
   Dashboard Icons covers most homelab apps.
 - Need a generic symbol (a server, a lamp, a camera)? Try a Material Design
-  name such as `mdi:server`, `mdi:lightbulb` or `mdi:cctv`. Browse the set at
-  [iconify.design](https://icon-sets.iconify.design/).
+  name such as `mdi:server`, `mdi:lightbulb` or `mdi:cctv`, or click
+  **Browse** in **Edit icon** to look through them.
 - A logo that disappears against your theme? Give it an **Icon background**.

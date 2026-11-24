@@ -1,13 +1,24 @@
 import { describe, it, expect } from 'vitest';
 import { iconSrc, PACKAGED_ICONS_VERSION, showChosenIcon, chosenIconOnError } from './packagedIcon';
+import { GENERIC_ICON_PICTURE } from './hopsPicture';
 
 describe('iconSrc', () => {
 	it('versions a packaged dashboard icon', () => {
 		expect(PACKAGED_ICONS_VERSION).toMatch(/\S/);
 		expect(iconSrc('/api/icons/dashboard/hops.svg', null)).toBe(`/api/icons/dashboard/hops.svg?v=${PACKAGED_ICONS_VERSION}`);
 	});
-	it('leaves everything else alone', () => {
-		for (const u of ['/icons/abc.png', '/api/icons/uploaded/x.png', 'https://g.lan/f.png', '', '/api/icons/dashboard/a.svg?v=1']) {
+	// Task 166 (owner, NE17): an icon HOPS couldn't copy (still a web address) is never loaded from the
+	// other site: HOPS's generic icon, a picture inside the page, is drawn instead.
+	it('draws HOPS\'s generic icon for anything that isn\'t HOPS\'s own picture', () => {
+		for (const u of ['https://g.example.com/f.png', 'http://192.0.2.1/x.png', 'HTTPS://A.EXAMPLE/B.PNG', '//example.com/a.png', '/\\example.com/a.png', 'ftp://example.com/a.png', 'icons/relative.png']) {
+			expect(iconSrc(u, null)).toBe(GENERIC_ICON_PICTURE);
+			expect(iconSrc(u, 'dark')).toBe(GENERIC_ICON_PICTURE);
+		}
+		expect(GENERIC_ICON_PICTURE.startsWith('data:image/svg+xml,')).toBe(true);
+		expect(iconSrc('data:image/png;base64,AAAA', null)).toBe('data:image/png;base64,AAAA');
+	});
+	it('leaves HOPS\'s own pictures alone', () => {
+		for (const u of ['/icons/abc.png', '/api/icons/uploaded/x.png', '', '/api/icons/dashboard/a.svg?v=1']) {
 			expect(iconSrc(u, null)).toBe(u);
 			expect(iconSrc(u, 'dark')).toBe(u);
 		}

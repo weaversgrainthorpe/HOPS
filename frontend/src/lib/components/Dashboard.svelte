@@ -43,6 +43,7 @@
   import { deleteTabs, duplicateTabs } from '$lib/editor/tabActions';
   import { contextForTab } from '$lib/editor/statusChecks';
   import Icon from '@iconify/svelte';
+  import { drawnIconName } from '$lib/icons/iconSets';
   import { onDestroy, onMount, setContext, tick, untrack } from 'svelte';
   import { get } from 'svelte/store';
   import { toast } from '$lib/stores/toast';
@@ -885,7 +886,7 @@
                   {#if tab.iconUrl}
                     <img use:chosenIconOnError={tab.iconUrl} src={iconSrc(tab.iconUrl, iconBackdrop({ color: tabText.fill, opacity: tab.opacity ?? 0.95, iconBgColor: tab.iconBgColor, iconBgOpacity: clamp01(tab.iconOpacity, 1) }, $themeBackdrop))} alt="" class="tab-icon-img" />
                   {:else if tab.icon}
-                    <Icon icon={tab.icon} width="24" />
+                    <Icon icon={drawnIconName(tab.icon)} width="24" />
                   {/if}
                 </span>
               {/if}

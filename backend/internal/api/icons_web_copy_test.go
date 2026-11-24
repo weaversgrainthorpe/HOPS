@@ -80,7 +80,7 @@ func TestIconWebCopy_Import(t *testing.T) {
 	}
 	lines := fmt.Sprint(resp["notCarried"])
 	for _, want := range []string{
-		fmt.Sprintf("(%s): couldn't copy it into HOPS (the site answered with an error (HTTP 404 Not Found)). It is still shown from that site; Retry on Settings › Icons.", gone),
+		fmt.Sprintf("(%s): couldn't copy it into HOPS (the site answered with an error (HTTP 404 Not Found)). It shows HOPS's generic icon until a copy works; Retry on Settings › Icons.", gone),
 	} {
 		if !strings.Contains(lines, want) {
 			t.Errorf("result lacks %q\ngot %s", want, lines)
@@ -121,7 +121,7 @@ func TestIconWebCopy_UpgradeOnceAndTryAgain(t *testing.T) {
 		t.Errorf("revision %d, want 2", rev)
 	}
 	c := newClient(t, h)
-	want := "Copied 1 picture into HOPS from other sites when HOPS was updated; 1 picture couldn't be copied (icons: 1, see Settings › Icons), each with why and Retry. Until then it is still shown from its own site and won't show with no internet."
+	want := "Copied 1 picture into HOPS from other sites when HOPS was updated; 1 picture couldn't be copied (icons: 1, see Settings › Icons), each with why and Retry. Until then an icon shows HOPS's generic icon: HOPS never loads a picture from another site."
 	if txt := noticeText(t, c, noticePictureCopy); txt != want {
 		t.Errorf("notice:\n got %q\nwant %q", txt, want)
 	}
@@ -330,7 +330,7 @@ func TestIconWebCopy_DetectorAndCategoryIcons(t *testing.T) {
 			found = m
 		}
 	}
-	want := "Copied 1 picture into HOPS from other sites when HOPS was updated; 2 pictures couldn't be copied (backgrounds: 1, see Settings › Backgrounds; icons: 1, see Settings › Icons), each with why and Retry. Until then they are still shown from their own sites and won't show with no internet."
+	want := "Copied 1 picture into HOPS from other sites when HOPS was updated; 2 pictures couldn't be copied (backgrounds: 1, see Settings › Backgrounds; icons: 1, see Settings › Icons), each with why and Retry. Until then a background shows only the colour behind it and an icon shows HOPS's generic icon: HOPS never loads a picture from another site."
 	if found == nil || found["text"] != want {
 		t.Fatalf("notice:\n got %v\nwant %q", found, want)
 	}

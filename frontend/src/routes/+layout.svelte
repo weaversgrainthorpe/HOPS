@@ -7,6 +7,10 @@
 	import { registerFontAwesome } from '$lib/icons/fontAwesome';
 	import { onMount } from 'svelte';
 	registerFontAwesome();
+	// Only the icon sets HOPS includes are ever fetched from Iconify (Task 166): every other set is
+	// answered "not found" in the page, never asked for.
+	import { installIconifyGuard } from '$lib/icons/iconSets';
+	installIconifyGuard();
 	import { reloadAnimationsOnReturn } from '$lib/settings/globalAnimations';
 	import { config, currentRoute, loadConfig, migrationFailure, refreshSettingsOnReturn, resolveDashboardRoute, settingsReturn, showMigrationFailedPage } from '$lib/stores/config';
 	import { beforeNavigate, goto } from '$app/navigation';

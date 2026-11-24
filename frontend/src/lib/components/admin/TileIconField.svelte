@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { maskUrlSecrets } from '$lib/utils/urlSecrets';
   /**
    * THE icon field: a preview with the icon's name, which opens the one icon editor (IconEditModal:
    * the icon library, an Iconify name, an upload, From address, the icon background), and No icon
@@ -17,6 +18,7 @@
   import { iconUrlSummary } from '$lib/icons/iconManage';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { isOutsideBackground as isWebPicture, notCopiedText } from '$lib/backgrounds/backgroundManage';
+  import { iconSetIncluded } from '$lib/icons/iconSets';
   import { copyIconIntoHops, getIconWebAddresses } from '$lib/utils/api';
   import { errorReason, NO_REASON_SHORT } from '$lib/utils/errors';
 
@@ -133,7 +135,7 @@
         void loadIconLibrary();
       } else {
         webWhy = r.failed[u] ?? webWhy;
-        copyProblem = `Couldn't copy "${u}" into HOPS: ${(r.failed[u] ?? NO_REASON_SHORT).replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`;
+        copyProblem = `Couldn't copy "${maskUrlSecrets(u)}" into HOPS: ${(r.failed[u] ?? NO_REASON_SHORT).replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`;
       }
     } catch (e) {
       copyProblem = `Couldn't copy into HOPS: ${errorReason(e).replace(/[.\s]*$/, '.')} Click Retry.`;
@@ -201,10 +203,15 @@
 
 {#if webIcon && !deletedPicture && !textOnlyChosen}
   <div class="field-note web-icon-note" data-not-copied>
-    <small>{notCopiedText(webWhy)} Retry copies it into HOPS now.</small>
+    <small>{notCopiedText(webWhy)} It shows HOPS's generic icon until a copy works. Click Retry to copy it into HOPS now.</small>
     {#if !disabled}<ActionButton action="retry" small busy={copyingIcon} onclick={() => void tryAgainIcon()} />{/if}
   </div>
   {#if copyProblem}<p class="field-error" role="alert">{copyProblem}</p>{/if}
+{/if}
+
+{#if icon && !iconUrl && !deletedPicture && !textOnlyChosen && !iconSetIncluded(icon)}
+  <!-- Never fetched (Task 166): it shows HOPS's generic icon until another is chosen. -->
+  <p class="alert-warning field-note" role="status" data-testid="icon-set-not-included">"{icon}" is from an icon set HOPS doesn't include, so it shows HOPS's generic icon. Click Edit icon and pick another.</p>
 {/if}
 
 {#if foundCandidate && iconUrl && !(noIcon && !emptyIsNoIcon)}

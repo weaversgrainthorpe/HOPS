@@ -378,7 +378,10 @@ describe('BackgroundConfigModal at every level', () => {
     await waitFor(() =>
       expect(document.querySelector('[data-not-copied]')?.textContent).toContain('https://img.example.invalid/photo.jpg: no answer within 5 seconds.')
     );
-    expect(document.querySelector('[data-not-copied]')?.textContent).toContain('One background in this slideshow is not copied into HOPS yet');
+    expect(document.querySelector('[data-not-copied]')?.textContent).toContain("HOPS couldn't copy one background in this slideshow into HOPS yet, so the slideshow skips it until a copy works (HOPS never loads a background from another site).");
+    // Task 166 (owner, NE17): never loaded from the other site, in the slide's preview or anywhere.
+    expect(document.body.innerHTML).not.toMatch(/src="https?:/);
+    expect(document.body.innerHTML).not.toMatch(/url\(&quot;https?:|url\("https?:/);
     expect(document.body.textContent).not.toContain('Copy into HOPS');
     expect(document.body.textContent).not.toContain('Online only');
     await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -399,7 +402,7 @@ describe('BackgroundConfigModal at every level', () => {
     const { onSave } = open('tab', { type: 'image', value: 'https://img.example.invalid/gone.jpg' });
     await waitFor(() =>
       expect(document.querySelector('[data-chosen-picture] [data-not-copied]')?.textContent).toBe(
-        'Not copied into HOPS yet: the site answered with an error (HTTP 404 Not Found). Retry copies it into HOPS now.'
+        'Not copied into HOPS yet: the site answered with an error (HTTP 404 Not Found). Until a copy works, only the colour behind it shows. Click Retry to copy it into HOPS now.'
       )
     );
     await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

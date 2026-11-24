@@ -14,6 +14,7 @@
    */
   import { tick } from 'svelte';
   import Icon from '@iconify/svelte';
+  import { drawnIconName } from '$lib/icons/iconSets';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import CategoryEditDialog from '$lib/components/admin/CategoryEditDialog.svelte';
   import CategoryAddForm from '$lib/components/admin/CategoryAddForm.svelte';
@@ -109,7 +110,7 @@
       {#if f.iconUrl}
         {@const url = f.iconUrl}
         <img src={iconSrc(url, $themeBackdrop)} alt="" width="18" height="18" onerror={(e) => { if (!showChosenIcon(e.currentTarget as HTMLImageElement, url)) brokenPictures = { ...brokenPictures, [url]: true }; }} />
-      {:else}<Icon icon={f.icon} width="18" />{/if}
+      {:else}<Icon icon={drawnIconName(f.icon)} width="18" />{/if}
     </span>
   {/if}
 {/snippet}

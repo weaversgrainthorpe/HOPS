@@ -5,6 +5,7 @@
   import { markRow, pageHolding } from '$lib/utils/revealRow';
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
+  import { drawnIconName } from '$lib/icons/iconSets';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
@@ -509,7 +510,7 @@
               {:else if d.icon.startsWith('/') || d.icon.startsWith('http')}
                 <img src={iconSrc(d.icon, $themeBackdrop)} alt="" width="22" height="22" onerror={(e) => { const img = e.currentTarget as HTMLImageElement; if (!showChosenIcon(img, d.icon)) img.style.display = 'none'; }} />
               {:else if d.icon.includes(':')}
-                <Icon icon={d.icon} width="22" />
+                <Icon icon={drawnIconName(d.icon)} width="22" />
               {:else}
                 <img src={iconSrc(`/api/icons/dashboard/${d.icon}.svg`, $themeBackdrop)} alt="" width="22" height="22" onerror={(e) => { const img = e.currentTarget as HTMLImageElement; if (!showChosenIcon(img, `/api/icons/dashboard/${d.icon}.svg`)) img.style.display = 'none'; }} />
               {/if}

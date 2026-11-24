@@ -933,6 +933,8 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 	keep := configdoc.StoredTileURLs(dash)
 	keepDesc := storedLongDescriptions(configdoc.Obj{"dashboards": []any{dash}})
 	keepIcons := storedIconURLs(configdoc.Obj{"dashboards": []any{dash}})
+	keepWebIcons, keepWebBgs := storedWebPictures(configdoc.Obj{"dashboards": []any{dash}})
+	keepIconNames := storedIconNames(configdoc.Obj{"dashboards": []any{dash}})
 	newSize := configdoc.NewItemSize(dash)
 	tabID := t.TabID
 	if t.NewTab != nil {
@@ -1022,6 +1024,12 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 	}
 	if ie := iconURLBoundsError(dash, keepIcons); ie != nil {
 		return nil, nil, newAPIError(http.StatusBadRequest, "Adding the tiles stopped, the dashboard would be invalid: "+ie.Error())
+	}
+	if ne := iconNameBoundsError(dash, keepIconNames); ne != nil {
+		return nil, nil, newAPIError(http.StatusBadRequest, "Adding the tiles stopped: "+ne.Error())
+	}
+	if we := newWebPictureError(dash, keepWebIcons, keepWebBgs); we != nil {
+		return nil, nil, newAPIError(http.StatusBadRequest, "Adding the tiles stopped: "+we.Error())
 	}
 	if err := configdoc.VerifyDashboardKeeping(dash, keep); err != nil {
 		return nil, nil, newAPIError(http.StatusBadRequest, "Adding the tiles stopped, the dashboard would be invalid: "+verifyProblems(err))

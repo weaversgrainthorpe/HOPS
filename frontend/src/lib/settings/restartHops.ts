@@ -75,7 +75,8 @@ export interface ProbeOptions {
 /**
  * Wait until a NEW start of HOPS answers at another address (a new port). The page can't read another
  * origin's API (the content security policy allows it to connect only to its own address), but it may
- * show pictures from anywhere: /api/restart-probe.png?not=<the boot id before the restart> is a picture
+ * show pictures from its own host at another port (csp.go: img-src, the one source besides HOPS's own
+ * pictures, Task 166): /api/restart-probe.png?not=<the boot id before the restart> is a picture
  * only HOPS serves, and only once it has started again. Another program on that port, or the old HOPS,
  * gives no picture. False when none loaded (or the wait was stopped): never "answers" without seeing it.
  */

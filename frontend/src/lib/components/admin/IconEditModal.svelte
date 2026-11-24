@@ -4,6 +4,7 @@
   import { iconBackdrop } from '$lib/icons/iconVariant';
   import NoIconButton from '../editor/NoIconButton.svelte';
   import Icon, { addIcon, iconLoaded, listIcons, loadIcon, loadIcons } from '@iconify/svelte';
+  import { ICON_SETS_WORDS, iconSetIncluded } from '$lib/icons/iconSets';
   import { onDestroy, untrack } from 'svelte';
   import { loadIconNames } from '$lib/icons/iconNames';
   import Modal from '../shared/Modal.svelte';
@@ -188,7 +189,7 @@
   const PREVIEW_PAUSE_MS = 400;
   const PREVIEW_TIMEOUT_MS = 8000;
   const CHECKED_PREFIXES: string[] = ['mdi', 'simple-icons', ...FA_PREFIXES];
-  type PreviewState = 'none' | 'ready' | 'waiting' | 'loading' | 'unknown' | 'unchecked' | 'offline' | 'nolist';
+  type PreviewState = 'none' | 'ready' | 'waiting' | 'loading' | 'unknown' | 'offline' | 'nolist' | 'notIncluded';
   let previewState = $state<PreviewState>('none');
   let previewName = $state('');
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -227,10 +228,12 @@
     previewState = 'waiting';
     previewTimer = setTimeout(async () => {
       if (token !== previewToken) return;
+      // A set HOPS doesn't include is never fetched (Task 166): said, and never handed on.
+      if (!iconSetIncluded(name)) { previewState = 'notIncluded'; return; }
       if (ns === 'loading') return; // the effect runs again when the list arrives
       if (ns === 'failed' || !names) { previewState = 'nolist'; return; }
       if (!names.has(name)) {
-        previewState = CHECKED_PREFIXES.includes(name.split(':')[0]) ? 'unknown' : 'unchecked';
+        previewState = 'unknown'; // every included set is fully listed (CHECKED_PREFIXES)
         return;
       }
       // Font Awesome comes from HOPS itself, so it previews with no internet.
@@ -251,8 +254,8 @@
   const previewMessage = $derived(
     previewState === 'offline' ? 'Preview unavailable (offline).'
     : previewState === 'unknown' ? 'No preview: not a known icon name.'
-    : previewState === 'unchecked' ? 'No preview here: HOPS can only preview names that start with mdi: or simple-icons:.'
     : previewState === 'nolist' ? "No preview: the list of icon names couldn't be loaded. Reload the page."
+    : previewState === 'notIncluded' ? `"${iconSearch.trim()}" can't be used. ${ICON_SETS_WORDS} Click Browse to pick one.`
     : previewState === 'loading' ? 'Loading preview…'
     : ''
   );
@@ -262,6 +265,11 @@
    *  drawing it never asks the Iconify API for a name that does not exist. */
   function commitTyped() {
     const name = iconSearch.trim();
+    // A name from a set HOPS doesn't include is never handed on (the message under the box says why).
+    if (!iconSetIncluded(name)) {
+      previewState = 'notIncluded';
+      return;
+    }
     if (name && knownNames && !iconLoaded(name) && !knownNames.has(name)
         && CHECKED_PREFIXES.includes(name.split(':')[0])) {
       addIcon(name, null);
@@ -272,6 +280,8 @@
   /** Save: the typed name is handed over, then the caller keeps the changes. */
   function save() {
     commitTyped();
+    // Refused in the dialog, which stays open with the reason under the name box (Task 166).
+    if (!iconUrl && !iconSetIncluded(iconSearch.trim())) return;
     onSave();
   }
 
@@ -513,7 +523,7 @@
       <small class="error-text" role="alert">{uploadError}</small>
     {/if}
 
-    <small class="hint">Type a name for suggestions (↑/↓ to move, Tab or Enter to accept), browse the icon library, use any name from <a href="https://icon-sets.iconify.design/" target="_blank" rel="noopener">iconify.design</a>, or upload your own</small>
+    <small class="hint">Type a name for suggestions (↑/↓ to move, Tab or Enter to accept), click Browse to pick one of the icons that come with HOPS, or click Upload to add your own.</small>
 
     {#if background}
       <div class="icon-bg-section">

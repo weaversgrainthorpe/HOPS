@@ -86,17 +86,17 @@ func (r *Router) iconExistsCheck(id string) (bool, error) {
 }
 
 // iconifyNameKnown: a well-formed Iconify name that is short enough to store (the icon library's
-// limits: a prefix of at most 50 characters, a name of at most 100) and, in a collection HOPS bundles
-// (mdi, simple-icons), a real icon: "mdi:nope" would draw nothing (Task 80 fix round 1, C5). A name of
-// another collection can't be checked here (HOPS has no list of it) and is accepted; it shows online.
-// The embedded list failing to read is a broken build: an error, never a quiet refusal.
+// limits: a prefix of at most 50 characters, a name of at most 100), in an icon set HOPS includes, and
+// a real icon of it: "mdi:nope" would draw nothing (Task 80 fix round 1, C5). A name of another
+// collection is refused (Task 166: it would be fetched from a third party). The embedded list failing
+// to read is a broken build: an error, never a quiet refusal.
 func iconifyNameKnown(id string) (bool, error) {
 	prefix, name, _ := strings.Cut(id, ":")
 	if len(prefix) > 50 || len(name) > 100 {
 		return false, nil
 	}
 	if !iconnames.Checked(id) {
-		return true, nil
+		return false, nil
 	}
 	ok, err := iconnames.Known(id)
 	if err != nil {
@@ -108,4 +108,35 @@ func iconifyNameKnown(id string) (bool, error) {
 // writeIconCheckFailure: the icon couldn't be checked (a server problem, not a bad icon).
 func writeIconCheckFailure(w http.ResponseWriter, err error) {
 	writePlainError(w, http.StatusInternalServerError, "Couldn't check the icon", err)
+}
+
+// iconNameProblem says why an icon name (a tab's, folder's or tile's "icon") can't be used, or "" when
+// it can (or is empty). Task 166 (owner's ruling): only the icon sets HOPS includes (iconnames.Prefixes:
+// Material Design Icons and Simple Icons, fetched online the first time when not bundled, and Font
+// Awesome, sent by HOPS) are ever drawn by name; any other Iconify set would be fetched from a third
+// party, so it is refused.
+func iconNameProblem(name string) string {
+	s := strings.TrimSpace(name)
+	if s == "" {
+		return ""
+	}
+	prefix, rest, ok := strings.Cut(s, ":")
+	if ok && rest != "" {
+		for _, p := range iconnames.Prefixes {
+			if prefix == p {
+				return ""
+			}
+		}
+	}
+	return iconSetsWords
+}
+
+// iconSetsWords is why another icon name can't be used, and which can.
+const iconSetsWords = "it isn't from an icon set HOPS includes; only names starting mdi: (Material Design Icons), " +
+	"simple-icons: (Simple Icons), or fa6-solid:, fa6-regular: or fa6-brands: (Font Awesome) can be used"
+
+// otherIconSet reports whether s is an icon name ("prefix:name", not a picture's address) from a set
+// HOPS doesn't include.
+func otherIconSet(s string) bool {
+	return strings.Contains(s, ":") && !strings.Contains(s, "/") && iconNameProblem(s) != ""
 }

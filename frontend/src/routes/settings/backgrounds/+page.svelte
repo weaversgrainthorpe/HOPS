@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { maskUrlSecrets } from '$lib/utils/urlSecrets';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PlaceBackgroundEditor from '$lib/components/admin/PlaceBackgroundEditor.svelte';
   import BackgroundList, { type Picture } from '$lib/components/admin/BackgroundList.svelte';
@@ -15,7 +16,7 @@
   import { addBackgroundCategory } from '$lib/backgrounds/backgroundCategories';
   import { onMount } from 'svelte';
   import { copyBackgroundsIntoHops, getBackgroundWebAddresses, type BackgroundWebAddress } from '$lib/utils/api';
-  import { NOT_COPIED, notCopiedText, notTriedWords, notCopiedHint, usedByLine } from '$lib/backgrounds/backgroundManage';
+  import { NOT_COPIED, notCopiedText, notTriedWords, notCopiedHint, notCopiedLede, usedByLine } from '$lib/backgrounds/backgroundManage';
   import UsagePlaces from '$lib/components/shared/UsagePlaces.svelte';
   import { backgroundPlace } from '$lib/usage/places';
   import { errorReason } from '$lib/utils/errors';
@@ -117,7 +118,7 @@
     try {
       const res = await copyBackgroundsIntoHops(urls);
       for (const [url, why] of Object.entries(res.failed)) {
-        notice(`Couldn't copy "${url}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`);
+        notice(`Couldn't copy "${maskUrlSecrets(url)}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`);
       }
       if (res.notTried?.length) notice(notTriedWords(res.notTried.length, 'background', 'Retry all'));
     } catch (e) {
@@ -174,9 +175,8 @@
   <section class="block not-copied" data-not-copied-list aria-labelledby="not-copied-title">
     <h3 id="not-copied-title" class="sub-title">{NOT_COPIED}</h3>
     <p class="muted">
-      HOPS keeps its own copy of every background, so it shows with no internet.
-      {webAddresses.length === 1 ? 'This one is' : `These ${webAddresses.length} are`} still a web address on another site, so {webAddresses.length === 1 ? 'it is' : 'they are'} shown from there.
-      Each says why it isn't copied yet. <span data-not-copied-hint>{notCopiedHint('background')}</span>
+      {notCopiedLede('background', webAddresses.length)}
+      <span data-not-copied-hint>{notCopiedHint('background')}</span>
     </p>
     {#if webRunning}<p class="muted small" role="status" data-web-running>HOPS is copying backgrounds into HOPS now. Retry when it has finished.</p>{/if}
     <ul class="not-copied-rows">
@@ -184,7 +184,7 @@
         <li data-not-copied-row>
           <div class="not-copied-head">
             <div class="not-copied-meta">
-              <span class="not-copied-url">{a.url}</span>
+              <span class="not-copied-url">{a.shown ?? a.url}</span>
               <span class="muted small">{notCopiedText(a.reason ?? "HOPS hasn't tried to copy it yet")}</span>
               {#if a.uses.length}<span class="muted small" data-not-copied-used>{startOfLine(usedByLine(a.uses))}:</span>{/if}
             </div>
@@ -194,7 +194,7 @@
           <UsagePlaces
             indent={false}
             places={a.uses.map(backgroundPlace)}
-            placesLabel={`Where ${a.url} is used`}
+            placesLabel={`Where ${a.shown ?? a.url} is used`}
             oneditplace={(ref) => (editingPlace = { ref, seq: ++placeSeq })}
           />
         </li>

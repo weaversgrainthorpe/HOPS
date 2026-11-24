@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { maskUrlSecrets } from '$lib/utils/urlSecrets';
   import { formatCount } from '$lib/utils/formatCount';
   import { listIcons } from '@iconify/svelte';
   import IconList from '$lib/components/admin/IconList.svelte';
@@ -18,7 +19,7 @@
   import { onMount } from 'svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { copyEachIntoHops, copyIconIntoHops, getIconWebAddresses, type IconWebAddress } from '$lib/utils/api';
-  import { NOT_COPIED, notCopiedText, notTriedWords, notCopiedHint } from '$lib/backgrounds/backgroundManage';
+  import { NOT_COPIED, notCopiedText, notTriedWords, notCopiedHint, notCopiedLede } from '$lib/backgrounds/backgroundManage';
   import { usedByLine } from '$lib/icons/iconManage';
   import UsagePlaces from '$lib/components/shared/UsagePlaces.svelte';
   import { iconPlace } from '$lib/usage/places';
@@ -86,7 +87,7 @@
       // HOPS's limit of pictures a minute: at the limit the rest wait for Retry all a minute later.
       const res = await copyEachIntoHops(urls, copyIconIntoHops);
       for (const [url, why] of Object.entries(res.failed)) {
-        webNotice(`Couldn't copy "${url}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`);
+        webNotice(`Couldn't copy "${maskUrlSecrets(url)}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`);
       }
       if (res.notTried.length) webNotice(notTriedWords(res.notTried.length, 'icon', 'Retry all'));
     } finally {
@@ -144,9 +145,8 @@
   <section class="block not-copied" data-not-copied-list aria-labelledby="icons-not-copied-title">
     <h3 id="icons-not-copied-title" class="sub-title">{NOT_COPIED}</h3>
     <p class="muted">
-      HOPS keeps its own copy of every icon you add, so it shows with no internet.
-      {webIcons.length === 1 ? 'This one is' : `These ${webIcons.length} are`} still a web address on another site, so {webIcons.length === 1 ? 'it is' : 'they are'} shown from there.
-      Each says why it isn't copied yet. <span data-not-copied-hint>{notCopiedHint('icon')}</span>
+      {notCopiedLede('icon', webIcons.length)}
+      <span data-not-copied-hint>{notCopiedHint('icon')}</span>
     </p>
     {#if webRunning}<p class="muted small" role="status" data-web-running>HOPS is copying icons into HOPS now. Retry when it has finished.</p>{/if}
     <ul class="not-copied-rows">
@@ -154,7 +154,7 @@
         <li data-not-copied-row>
           <div class="not-copied-head">
             <div class="not-copied-meta">
-              <span class="not-copied-url">{a.url}</span>
+              <span class="not-copied-url">{a.shown ?? a.url}</span>
               <span class="muted small">{notCopiedText(a.reason ?? "HOPS hasn't tried to copy it yet")}</span>
               {#if a.uses.length}<span class="muted small" data-not-copied-used>{startOfLine(usedByLine(a.uses))}:</span>{/if}
             </div>
@@ -165,7 +165,7 @@
           <UsagePlaces
             indent={false}
             places={a.uses.map((u, i) => iconPlace(u, i))}
-            placesLabel={`Where ${a.url} is used`}
+            placesLabel={`Where ${a.shown ?? a.url} is used`}
             onplacechanged={refreshAfterEdit}
           />
         </li>
@@ -209,7 +209,7 @@
     {:else}
       The built-in icons show with no internet{#if built.infoError}, but the app icons couldn't be counted ({built.infoError}){:else if !built.info} (counting the app icons…){/if}{#if bundledCount === 0}; the symbols couldn't be counted{/if}.
     {/if}
-    Your own icons are kept in HOPS. Any other icon name you type needs the internet the first time it shows.
+    Your own icons are kept in HOPS. A Material Design or Simple Icons name that isn't built in needs the internet the first time it shows; names from other icon sets can't be used.
   </p>
   {#if bundledCount === 0}
     <p class="field-error" role="alert">HOPS's own symbols didn't load, so icons need the internet. Reload the page. If this stays, reinstall HOPS the way you installed it.</p>

@@ -126,7 +126,7 @@ func iconURLBoundsError(d configdoc.Obj, kept map[string]bool) *apiError {
 			return true
 		}
 		if why := iconURLProblem(u); why != "" {
-			ae = newAPIError(http.StatusBadRequest, fmt.Sprintf("The icon address of %s %q can't be used (%s): %q", kind, name, why, trunc(u, 120)))
+			ae = newAPIError(http.StatusBadRequest, fmt.Sprintf("The icon address of %s %q can't be used (%s): %q", kind, name, why, trunc(configdoc.MaskURLSecrets(u), 120)))
 			return false
 		}
 		return true
@@ -141,4 +141,52 @@ func trunc(s string, n int) string {
 		return s
 	}
 	return string(r[:n]) + "…"
+}
+
+// Task 166 (owner's ruling): every picture HOPS draws is HOPS's own copy. A save never ADDS a picture
+// at a web address on another site, as an icon (a dashboard's, tab's, folder's or tile's iconUrl) or as
+// a background (a dashboard's, tab's or folder's picture or slideshow pictures): the editor and Add to
+// HOPS never set one, and an API client or an older page that tries is told how to copy it in. One
+// already stored (an import whose copy failed) is kept while unchanged, so Retry can still copy it;
+// it is never drawn (the page shows a placeholder).
+
+// newWebPictureError refuses the first web-address icon or background in d that isn't one of the
+// stored ones (keptIcons, keptBackgrounds); nil when there is none.
+func newWebPictureError(d configdoc.Obj, keptIcons, keptBackgrounds map[string]bool) *apiError {
+	doc := configdoc.Obj{"dashboards": []any{d}}
+	icons := iconUsageByURL(doc)
+	for _, u := range sortedAddrs(icons) {
+		if !isWebBackground(u) || keptIcons[u] {
+			continue
+		}
+		use := icons[u][0]
+		return newAPIError(http.StatusBadRequest, fmt.Sprintf(
+			"The icon of %s %q is a picture at a web address on another site, and HOPS only shows its own copy of a picture. "+
+				"To use that picture, open Settings › Icons, click From address and paste the address, then choose the copy as the icon. Nothing was saved.",
+			use.Kind, use.Name))
+	}
+	bgs := backgroundUsageByURL(doc)
+	for _, u := range sortedAddrs(bgs) {
+		if !isWebBackground(u) || keptBackgrounds[u] {
+			continue
+		}
+		use := bgs[u][0]
+		return newAPIError(http.StatusBadRequest, fmt.Sprintf(
+			"The background of %s %q is a picture at a web address on another site, and HOPS only shows its own copy of a picture. "+
+				"To use that picture, open Settings › Backgrounds, click From address and paste the address, then choose the copy as the background. Nothing was saved.",
+			use.Kind, use.Name))
+	}
+	return nil
+}
+
+// storedWebPictures is every web-address icon and background stored in doc (kept while unchanged).
+func storedWebPictures(doc configdoc.Obj) (icons, backgrounds map[string]bool) {
+	icons, backgrounds = map[string]bool{}, map[string]bool{}
+	for u := range webIconUses(doc) {
+		icons[u] = true
+	}
+	for u := range webBackgroundUses(doc) {
+		backgrounds[u] = true
+	}
+	return icons, backgrounds
 }

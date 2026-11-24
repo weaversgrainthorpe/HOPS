@@ -881,12 +881,18 @@ func (r *Router) pictureCopyNotice(stored configdoc.Obj) (notice, bool) {
 				}
 			}
 		}
-		return r.pictureNotice(noticePictureCopy, true, strings.Join(problems, " ")+" Until then those pictures are still shown from their own sites.", links), true
+		return r.pictureNotice(noticePictureCopy, true, strings.Join(problems, " ")+" Until then each icon among them shows HOPS's generic icon and each background shows no picture: HOPS never loads a picture from another site.", links), true
 	}
 	if failed > 0 {
-		plural := func(one, many string) string { return map[bool]string{true: one, false: many}[failed == 1] }
 		detail := "(" + strings.Join(failedParts, "; ") + ")"
-		until := fmt.Sprintf("Until then %s still shown from %s own site%s and won't show with no internet.", plural("it is", "they are"), plural("its", "their"), plural("", "s"))
+		// Never loaded from those sites (Task 166): what shows in their place, by the kinds that failed.
+		var instead []string
+		for _, k := range kinds {
+			if k.failed > 0 {
+				instead = append(instead, map[string]string{"icons": "an icon shows HOPS's generic icon", "backgrounds": "a background shows only the colour behind it"}[k.many])
+			}
+		}
+		until := fmt.Sprintf("Until then %s: HOPS never loads a picture from another site.", strings.Join(instead, " and "))
 		var text string
 		switch {
 		case netDown:
@@ -935,7 +941,9 @@ func (r *Router) pictureNotice(id string, warning bool, text string, links []not
 
 // webAddressRow is one web-address background in use, for Settings › Backgrounds.
 type webAddressRow struct {
-	URL    string  `json:"url"`
+	URL string `json:"url"`
+	// Shown: the address masked when it holds a password or key (never quoted, Task 166); URL is for Retry.
+	Shown  string  `json:"shown,omitempty"`
 	Reason string  `json:"reason,omitempty"` // why the last copy failed; "" when not tried yet
 	At     string  `json:"at,omitempty"`
 	Uses   []bgUse `json:"uses"`
@@ -995,6 +1003,9 @@ func (r *Router) handleBackgroundWebAddresses(w http.ResponseWriter, req *http.R
 		rows := []webAddressRow{}
 		for _, a := range sortedAddrs(uses) {
 			row := webAddressRow{URL: a, Uses: uses[a]}
+			if m := configdoc.MaskURLSecrets(a); m != a {
+				row.Shown = m
+			}
 			if f, ok := rec.Failed[a]; ok {
 				row.Reason, row.At = f.Reason, f.At.Format(time.RFC3339)
 			} else if damaged {
@@ -1075,8 +1086,13 @@ func importCopyLines(kind, page, morePlural string, failed map[string]string, na
 		if len(quoted) > 5 {
 			quoted = append(quoted[:5], fmt.Sprintf("%d more", len(quoted)-5))
 		}
-		lines = append(lines, fmt.Sprintf("%s for %s (%s): couldn't copy it into HOPS (%s). It is still shown from that site; Retry on %s.",
-			kind, joinNames(quoted), trunc(a, 100), failed[a], page))
+		// Never loaded from that site (Task 166): an icon shows HOPS's generic icon, a background none.
+		instead := "only the colour behind it"
+		if kind == "Icon" {
+			instead = "HOPS's generic icon"
+		}
+		lines = append(lines, fmt.Sprintf("%s for %s (%s): couldn't copy it into HOPS (%s). It shows %s until a copy works; Retry on %s.",
+			kind, joinNames(quoted), trunc(configdoc.MaskURLSecrets(a), 100), failed[a], instead, page))
 	}
 	return lines
 }

@@ -2290,6 +2290,8 @@ export async function addBackgroundFromAddress(dataUrl: string, name: string, ca
 /** One background still at another site's address (Task 155): why HOPS couldn't copy it, and where it is used. */
 export interface BackgroundWebAddress {
   url: string;
+  /** The address to show when it holds a password or key: masked, never quoted (Task 166). url stays for Retry. */
+  shown?: string;
   /** Why the last copy failed; absent when HOPS hasn't tried yet. */
   reason?: string;
   at?: string;
@@ -2354,6 +2356,8 @@ export function copyBackgroundsIntoHops(urls: string[]): Promise<CopyManyResult>
 /** One icon still at another site's address (Task 156): why HOPS couldn't copy it, and where it is used. */
 export interface IconWebAddress {
   url: string;
+  /** The address to show when it holds a password or key: masked, never quoted (Task 166). url stays for Retry. */
+  shown?: string;
   reason?: string;
   at?: string;
   uses: IconUse[];

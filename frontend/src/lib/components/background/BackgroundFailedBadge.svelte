@@ -6,7 +6,7 @@
   // parent must be positioned).
   import type { Background } from '$lib/types';
   import { failedBackgroundUrls, failedFor } from '$lib/stores/backgroundErrors';
-  import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
+  import { backgroundNote } from '$lib/layout/barNoteTexts';
   import { revealNote } from '$lib/utils/revealNote';
 
   interface Props {
@@ -22,9 +22,9 @@
     reveal?: boolean;
   }
   let { background, editing, level, placement, label, reveal = false }: Props = $props();
-  const text = $derived(`${NOTE_TEXT.backgroundFailed}${label ? ` ${label}` : ''}`);
-
   const failed = $derived(editing ? failedFor(background, $failedBackgroundUrls) : []);
+  // A web address HOPS couldn't copy is never loaded (Task 166): it says so, and where Retry is.
+  const text = $derived(`${backgroundNote(failed)}${label ? ` ${label}` : ''}`);
 </script>
 
 {#if failed.length > 0}

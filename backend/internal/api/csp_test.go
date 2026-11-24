@@ -37,7 +37,6 @@ func checkAppCSP(t *testing.T, label, csp string) {
 	}
 	want := map[string]string{
 		"default-src":     "'self'",
-		"img-src":         "'self' data: http: https:",
 		"connect-src":     wantConnectSrc,
 		"frame-src":       "http: https:",
 		"frame-ancestors": "'self'",
@@ -48,6 +47,17 @@ func checkAppCSP(t *testing.T, label, csp string) {
 	for k, v := range want {
 		if dirs[k] != v {
 			t.Errorf("%s: CSP %s = %q, want %q (full: %s)", label, k, dirs[k], v, csp)
+		}
+	}
+	// Task 166: no outside pictures. Only HOPS itself, data: pictures, and (Restart HOPS's probe of a
+	// new port) the very host the page was opened at, on any port; never "http:" or "https:" alone.
+	img := strings.Fields(dirs["img-src"])
+	if len(img) < 2 || img[0] != "'self'" || img[1] != "data:" {
+		t.Errorf("%s: img-src %q must start 'self' data:", label, dirs["img-src"])
+	}
+	for _, src := range img[min(2, len(img)):] {
+		if !regexp.MustCompile(`^https?://[A-Za-z0-9.-]+:\*$`).MatchString(src) {
+			t.Errorf("%s: img-src has %q: only this HOPS's own host may be added (full: %s)", label, src, csp)
 		}
 	}
 	script := dirs["script-src"]
@@ -157,6 +167,42 @@ func TestNoInlineProtectedGates(t *testing.T) {
 			if inline.MatchString(line) {
 				t.Errorf("%s:%d gates a method inline; register the write through r.protected/r.publicRead instead: %s", f, i+1, strings.TrimSpace(line))
 			}
+		}
+	}
+}
+
+// Task 166: a picture at another site never loads (the CSP backstop of iconSrc / cssUrl): img-src is
+// 'self' data: plus only the host the page was opened at (any port, for Restart HOPS's probe); an
+// odd or IPv6 host adds nothing, and nothing in a Host header can add another directive.
+func TestAppCSPImgSrcIsOwnPicturesOnly(t *testing.T) {
+	base := appContentSecurityPolicy([]byte("<html></html>"))
+	imgSrc := func(csp string) string {
+		for _, d := range strings.Split(csp, ";") {
+			if f := strings.Fields(d); len(f) > 0 && f[0] == "img-src" {
+				return strings.Join(f[1:], " ")
+			}
+		}
+		return ""
+	}
+	if got := imgSrc(base); got != "'self' data:" {
+		t.Fatalf("img-src = %q, want 'self' data:", got)
+	}
+	for host, want := range map[string]string{
+		"hops.example.com:8080":   "'self' data: http://hops.example.com:* https://hops.example.com:*",
+		"192.0.2.10":              "'self' data: http://192.0.2.10:* https://192.0.2.10:*",
+		"[2001:db8::1]:3000":      "'self' data:",
+		"evil.example; img-src *": "'self' data:",
+		"a b":                     "'self' data:",
+		"":                        "'self' data:",
+	} {
+		req := httptest.NewRequest("GET", "/", nil)
+		req.Host = host
+		csp := withOwnHostImages(base, req)
+		if got := imgSrc(csp); got != want {
+			t.Errorf("Host %q: img-src = %q, want %q", host, got, want)
+		}
+		if strings.Count(csp, "img-src") != 1 {
+			t.Errorf("Host %q: more than one img-src: %s", host, csp)
 		}
 	}
 }

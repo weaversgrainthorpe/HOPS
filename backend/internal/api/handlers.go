@@ -2024,6 +2024,9 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	notCarried = append(notCarried, addressLines(badTiles, badAway, len(rawDashboards))...)
+	// Task 166: every import's ONE shared step: no password or key in any address, no icon name from a
+	// set HOPS doesn't include; each place listed by name. Before the preview, and before any copy.
+	notCarried = append(notCarried, cleanImported(imported).lines(len(imported))...)
 	// A dashboard the editor could never save (too deep, too many items or
 	// tabs) is refused now, not after the user has started editing it. The
 	// v3 ones were checked above; this covers the converted formats.
