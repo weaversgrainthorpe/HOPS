@@ -80,7 +80,7 @@ func TestIconWebCopy_Import(t *testing.T) {
 	}
 	lines := fmt.Sprint(resp["notCarried"])
 	for _, want := range []string{
-		fmt.Sprintf("(%s): couldn't copy it into HOPS (the site answered with an error (HTTP 404 Not Found)). It is still shown from that site; Try again on Settings › Icons.", gone),
+		fmt.Sprintf("(%s): couldn't copy it into HOPS (the site answered with an error (HTTP 404 Not Found)). It is still shown from that site; Retry on Settings › Icons.", gone),
 	} {
 		if !strings.Contains(lines, want) {
 			t.Errorf("result lacks %q\ngot %s", want, lines)
@@ -100,7 +100,7 @@ func TestIconWebCopy_Import(t *testing.T) {
 	if err := db.QueryRow("SELECT name, category_id FROM icons WHERE image_url = ?", tabIcon).Scan(&name, &cat); err != nil || name != "sky" || cat != "uploads" {
 		t.Errorf("icon row: %q %q %v", name, cat, err)
 	}
-	if txt := noticeText(t, c, noticeIconCopy); !strings.Contains(txt, "1 icon couldn't be copied (see Settings › Icons") {
+	if txt := noticeText(t, c, noticePictureCopy); !strings.Contains(txt, "1 picture couldn't be copied (icons: 1, see Settings › Icons)") {
 		t.Errorf("notice: %q", txt)
 	}
 }
@@ -121,8 +121,8 @@ func TestIconWebCopy_UpgradeOnceAndTryAgain(t *testing.T) {
 		t.Errorf("revision %d, want 2", rev)
 	}
 	c := newClient(t, h)
-	want := "Copied 1 icon into HOPS from other sites when HOPS was updated; 1 icon couldn't be copied (see Settings › Icons, which says why, with Try again). Until then it is still shown from its own site and won't show with no internet."
-	if txt := noticeText(t, c, noticeIconCopy); txt != want {
+	want := "Copied 1 picture into HOPS from other sites when HOPS was updated; 1 picture couldn't be copied (icons: 1, see Settings › Icons), each with why and Retry. Until then it is still shown from its own site and won't show with no internet."
+	if txt := noticeText(t, c, noticePictureCopy); txt != want {
 		t.Errorf("notice:\n got %q\nwant %q", txt, want)
 	}
 	hits := site.hits.Load()
@@ -138,10 +138,10 @@ func TestIconWebCopy_UpgradeOnceAndTryAgain(t *testing.T) {
 	if got := firstTileIcon(storedDoc(t, db)); got != copied[gone] {
 		t.Errorf("tile icon %q, want %v", got, copied[gone])
 	}
-	if txt := noticeText(t, c, noticeIconCopy); txt != "" {
+	if txt := noticeText(t, c, noticePictureCopy); txt != "" {
 		t.Errorf("warning still shown: %q", txt)
 	}
-	if txt := noticeText(t, c, noticeIconCopyDone); !strings.HasPrefix(txt, "Copied 1 icon into HOPS from other sites") {
+	if txt := noticeText(t, c, noticePictureCopyDone); txt != "Copied 1 picture into HOPS from other sites when HOPS was updated (icons: 1): they are in Your backgrounds and Your icons (Uploads) and now show with no internet." {
 		t.Errorf("copied notice: %q", txt)
 	}
 	if _, list := c.do("GET", "/api/icons/web-addresses", nil); fmt.Sprint(list["addresses"]) != "[]" {
@@ -168,8 +168,8 @@ func TestIconWebCopy_UpgradeTimeCap(t *testing.T) {
 		t.Fatalf("the start took %v", took)
 	}
 	rec, err := loadCopyRecord(db, iconCopyMarker)
-	// No real answer at all: not done; the next start tries again (bounded the same way).
-	if err != nil || rec.Done || !rec.NetworkDown || len(rec.Failed) != 2 {
+	// A hanging site is an answer (failed): done.
+	if err != nil || !rec.Done || rec.NetworkDown || len(rec.Failed) != 2 {
 		t.Fatalf("record: %+v %v", rec, err)
 	}
 	for a, f := range rec.Failed {
@@ -251,5 +251,88 @@ func TestIconWebCopy_ImportSkipsSkipped(t *testing.T) {
 	code, res := c.importFileWith(v2File(skipped, added), map[string]string{"choices": `["skip","add"]`, "targets": `["",""]`})
 	if code != 200 || site.hits.Load() != 1 || strings.Contains(fmt.Sprint(res["notCarried"]), "gone.png") {
 		t.Errorf("import %d, fetches %d, result %v", code, site.hits.Load(), res["notCarried"])
+	}
+}
+
+// Rulings: older data's detector and category icons stored as web addresses are copied at the
+// upgrade too (icon categories, Discovery categories, detectors, background categories), and one
+// notice counts backgrounds and icons together, with links to both pages.
+func TestIconWebCopy_DetectorAndCategoryIcons(t *testing.T) {
+	r, h, db := setupTestRouterInDir(t, t.TempDir())
+	site := newBgSite(t)
+	sky, gone := site.srv.URL+"/sky.png", site.srv.URL+"/gone.png"
+	for _, q := range []string{
+		"INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES ('pets', 'Pets', '" + sky + "', 99, 0)",
+		"INSERT INTO discovery_categories (slug, name, icon) VALUES ('labs', 'Labs', '" + sky + "')",
+		"INSERT INTO user_detectors (id, name, icon) VALUES ('my-app', 'My app', '" + gone + "')",
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, err := r.loadBackgroundData()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data.Categories = append(data.Categories, BackgroundCategory{ID: "trips", Name: "Trips", Icon: sky})
+	if err := r.saveBackgroundData(data); err != nil {
+		t.Fatal(err)
+	}
+	// A background on another site too, so the one notice counts both kinds.
+	doc := storedDoc(t, db)
+	if dashes, _ := doc["dashboards"].([]any); len(dashes) == 0 {
+		seed(t, db)
+		doc = storedDoc(t, db)
+	}
+	setWebBackgrounds(firstDash(doc), gone)
+	if err := configdoc.Save(db, doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []string{iconCopyMarker, bgCopyMarker} {
+		if _, err := db.Exec("DELETE FROM once_markers WHERE name = ?", m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.upgradeBackgroundCopy()
+	res := r.upgradeIconCopy()
+	if !res.Ran || len(res.Copied) != 1 || len(res.Failed) != 1 {
+		t.Fatalf("pass: %+v", res)
+	}
+	copied := res.Copied[sky]
+	var a, b, d string
+	_ = db.QueryRow("SELECT icon FROM icon_categories WHERE id = 'pets'").Scan(&a)
+	_ = db.QueryRow("SELECT icon FROM discovery_categories WHERE slug = 'labs'").Scan(&b)
+	_ = db.QueryRow("SELECT icon FROM user_detectors WHERE id = 'my-app'").Scan(&d)
+	if a != copied || b != copied || d != gone {
+		t.Errorf("icon category %q, Discovery category %q, detector %q (copy %q)", a, b, d, copied)
+	}
+	data, _ = r.loadBackgroundData()
+	for _, c := range data.Categories {
+		if c.ID == "trips" && c.Icon != copied {
+			t.Errorf("background category icon %q", c.Icon)
+		}
+	}
+	c := newClient(t, h)
+	code, cfg := c.do("GET", "/api/config", nil)
+	if code != 200 {
+		t.Fatal(code)
+	}
+	var found map[string]any
+	for _, n := range cfg["notices"].([]any) {
+		if m, _ := n.(map[string]any); m["id"] == noticePictureCopy {
+			found = m
+		}
+	}
+	want := "Copied 1 picture into HOPS from other sites when HOPS was updated; 2 pictures couldn't be copied (backgrounds: 1, see Settings › Backgrounds; icons: 1, see Settings › Icons), each with why and Retry. Until then they are still shown from their own sites and won't show with no internet."
+	if found == nil || found["text"] != want {
+		t.Fatalf("notice:\n got %v\nwant %q", found, want)
+	}
+	if links := fmt.Sprint(found["links"]); !strings.Contains(links, "/settings/backgrounds") || !strings.Contains(links, "/settings/icons") {
+		t.Errorf("links: %s", links)
+	}
+	// Settings › Icons lists the detector's icon with its place.
+	_, list := c.do("GET", "/api/icons/web-addresses", nil)
+	if s := fmt.Sprint(list["addresses"]); !strings.Contains(s, gone) || !strings.Contains(s, "kind:detector") {
+		t.Errorf("list: %s", s)
 	}
 }

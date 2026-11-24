@@ -1523,7 +1523,7 @@ describe('Settings › Icons: not copied into HOPS yet', () => {
 	const GONE = 'https://img.example.invalid/logo.png';
 	const row = { url: GONE, reason: 'no answer within 5 seconds', uses: [{ kind: 'tile', id: 't1', name: 'Plex', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home', tabId: 'tb', tab: 'Media' }] };
 
-	it('lists each with why and where; Try again copies it and the row goes', async () => {
+	it('lists each with why and where; Retry copies it and the row goes', async () => {
 		api.getIconWebAddresses.mockResolvedValueOnce({ addresses: [row], running: false, fetchedAt: 'now' });
 		api.copyIconIntoHops.mockResolvedValue({ copied: { [GONE]: '/icons/addr-1.png' }, failed: {} });
 		render(Page);
@@ -1534,18 +1534,18 @@ describe('Settings › Icons: not copied into HOPS yet', () => {
 		});
 		expect(r.textContent).toContain('Not copied into HOPS yet: no answer within 5 seconds.');
 		expect(r.textContent).toContain('Used by Home › Media › Plex');
-		await fireEvent.click(within(r).getByRole('button', { name: 'Try again' }));
+		await fireEvent.click(within(r).getByRole('button', { name: 'Retry' }));
 		await waitFor(() => expect(api.copyIconIntoHops).toHaveBeenCalledWith(GONE));
 		await waitFor(() => expect(document.querySelector('[data-not-copied-list]')).toBeNull());
 	});
 
-	it('a failed Try again is said on the page; a never-tried one says so plainly', async () => {
+	it('a failed Retry is said on the page; a never-tried one says so plainly', async () => {
 		api.getIconWebAddresses.mockResolvedValue({ addresses: [row, { url: 'https://b.example.invalid/x.png', uses: [] }], running: false, fetchedAt: 'now' });
 		api.copyIconIntoHops.mockResolvedValue({ copied: {}, failed: { [GONE]: 'no answer within 5 seconds' } });
 		render(Page);
 		await waitFor(() => expect(document.querySelectorAll('[data-not-copied-row]')).toHaveLength(2));
 		expect(document.querySelectorAll('[data-not-copied-row]')[1].textContent).toContain("Not copied into HOPS yet: HOPS hasn't tried to copy it yet.");
-		await fireEvent.click(within(document.querySelectorAll('[data-not-copied-row]')[0] as HTMLElement).getByRole('button', { name: 'Try again' }));
+		await fireEvent.click(within(document.querySelectorAll('[data-not-copied-row]')[0] as HTMLElement).getByRole('button', { name: 'Retry' }));
 		await waitFor(() =>
 			expect(document.querySelector('[data-page-notice]')?.textContent).toContain(`Couldn't copy "${GONE}" into HOPS: no answer within 5 seconds.`)
 		);

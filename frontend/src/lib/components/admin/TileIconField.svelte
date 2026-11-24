@@ -101,7 +101,7 @@
 
   // ── Not copied into HOPS yet (Task 156): HOPS copies every icon that arrives as a web address into
   // Your icons by itself (on import, and once when it was updated). One it couldn't copy is still a
-  // web address: the field says so, with why, and Try again copies it now and uses the copy.
+  // web address: the field says so, with why, and Retry copies it now and uses the copy.
   const webIcon = $derived(!foundCandidate && !!iconUrl && isWebPicture(iconUrl));
   let webWhy = $state<string | null>(null);
   let webWhyFor = '';
@@ -117,7 +117,7 @@
         if (webWhyFor === u) webWhy = r.addresses.find((a) => a.url === u)?.reason ?? null;
       })
       .catch(() => {
-        // Why isn't known: the mark is still shown, with Try again.
+        // Why isn't known: the mark is still shown, with Retry.
       });
   });
 
@@ -132,10 +132,10 @@
         void loadIconLibrary();
       } else {
         webWhy = r.failed[u] ?? webWhy;
-        copyProblem = `Couldn't copy "${u}" into HOPS: ${(r.failed[u] ?? NO_REASON_SHORT).replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Try again.`;
+        copyProblem = `Couldn't copy "${u}" into HOPS: ${(r.failed[u] ?? NO_REASON_SHORT).replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`;
       }
     } catch (e) {
-      copyProblem = `Couldn't copy into HOPS: ${errorReason(e).replace(/[.\s]*$/, '.')} Click Try again.`;
+      copyProblem = `Couldn't copy into HOPS: ${errorReason(e).replace(/[.\s]*$/, '.')} Click Retry.`;
     } finally {
       copyingIcon = false;
     }
@@ -200,8 +200,8 @@
 
 {#if webIcon && !deletedPicture && !textOnlyChosen}
   <div class="field-note web-icon-note" data-not-copied>
-    <small>{notCopiedText(webWhy)} Try again copies it into HOPS now.</small>
-    {#if !disabled}<ActionButton action="retry" label="Try again" small busy={copyingIcon} onclick={() => void tryAgainIcon()} />{/if}
+    <small>{notCopiedText(webWhy)} Retry copies it into HOPS now.</small>
+    {#if !disabled}<ActionButton action="retry" small busy={copyingIcon} onclick={() => void tryAgainIcon()} />{/if}
   </div>
   {#if copyProblem}<p class="field-error" role="alert">{copyProblem}</p>{/if}
 {/if}

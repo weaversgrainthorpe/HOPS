@@ -51,7 +51,7 @@
   }
   // Not copied into HOPS yet (Task 156): HOPS copies every icon that arrives as a web address into
   // Your icons by itself (on import, and once when it was updated). Those it couldn't copy are listed
-  // here, each with why and where it is used, and Try again copies them now. The admin notice after an
+  // here, each with why and where it is used, and Retry copies them now. The admin notice after an
   // update links here. (Built-in icon sets chosen by name are not pictures at an address: never here.)
   let webIcons = $state<IconWebAddress[]>([]);
   let webError = $state('');
@@ -93,7 +93,7 @@
         } catch (e) {
           why = errorReason(e);
         }
-        if (why) webNotice(`Couldn't copy "${url}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Try again.`);
+        if (why) webNotice(`Couldn't copy "${url}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`);
       }
     } finally {
       copyingWeb = null;
@@ -142,9 +142,9 @@
     <p class="muted">
       HOPS keeps its own copy of every icon you add, so it shows with no internet.
       {webIcons.length === 1 ? 'This one is' : `These ${webIcons.length} are`} still a web address on another site, so {webIcons.length === 1 ? 'it is' : 'they are'} shown from there.
-      Each says why it isn't copied yet. Check that the address opens in your browser, then click Try again.
+      Each says why it isn't copied yet. Check that the address opens in your browser, then click Retry.
     </p>
-    {#if webRunning}<p class="muted small" role="status" data-web-running>HOPS is copying icons into HOPS now. Try again when it has finished.</p>{/if}
+    {#if webRunning}<p class="muted small" role="status" data-web-running>HOPS is copying icons into HOPS now. Retry when it has finished.</p>{/if}
     <ul class="not-copied-rows">
       {#each webIcons as a (a.url)}
         <li data-not-copied-row>
@@ -153,12 +153,12 @@
             <span class="muted small">{notCopiedText(a.reason ?? "HOPS hasn't tried to copy it yet")}</span>
             <span class="muted small">Used by {a.uses.map(iconPlace).join(', ')}</span>
           </div>
-          <ActionButton action="retry" label="Try again" small busy={copyingWeb === a.url} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb([a.url], a.url)} />
+          <ActionButton action="retry" small busy={copyingWeb === a.url} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb([a.url], a.url)} />
         </li>
       {/each}
     </ul>
     {#if webIcons.length > 1}
-      <ActionButton action="retry" label="Try again for all" small busy={copyingWeb === '*'} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb(webIcons.map((a) => a.url), '*')} />
+      <ActionButton action="retry" label="Retry all" small busy={copyingWeb === '*'} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb(webIcons.map((a) => a.url), '*')} />
     {/if}
   </section>
 {/if}

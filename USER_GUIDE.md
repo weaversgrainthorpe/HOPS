@@ -896,7 +896,8 @@ Iconify name is fetched from the internet the first time it is used.
 picture you add is always kept in HOPS. Upload one and it is uploaded and
 used. Add one **From address** and HOPS fetches it once and keeps its own
 copy. When an icon arrives as a web address on another site (an imported
-Homer, Dashy, Heimdall or HOPS file, or a tile saved by an older HOPS),
+Homer, Dashy, Heimdall or HOPS file, or a tile, folder, tab, detector or
+category icon saved by an older HOPS),
 HOPS copies it into **Your icons** (category **Uploads**) by itself and
 uses that copy: an import does it as the file comes in, and older data is
 done once, when HOPS is updated, before it starts showing pages. The same
@@ -904,9 +905,11 @@ picture twice is one icon. One HOPS couldn't copy (the site didn't
 answer, it isn't a picture, it is too large, or it is an address HOPS
 doesn't fetch from) is still shown from that site and won't show on a
 network with no internet: its icon field says **Not copied into HOPS
-yet**, with why, and **Try again** copies it now. **Settings › Icons**
+yet**, with why, and **Retry** copies it now. **Settings › Icons**
 lists every one, with why and where it is used; the import's result and a
-notice after an update say how many.
+notice after an update say how many (one notice for backgrounds and icons).
+If HOPS couldn't reach the network at all when it was updated, it tries
+again at the next start, at most three times.
 **Settings › Icons › Offline** shows the counts. The largest icon file you
 can upload is said under the **Upload** button.
 
@@ -2172,7 +2175,7 @@ For backgrounds:
   picture, it is too large, or it is an address HOPS doesn't fetch from)
   is still shown from that site, and won't show on a network with no
   internet. It is marked **Not copied into HOPS yet**, with why, and
-  **Try again** copies it now. **Settings › Backgrounds** lists every
+  **Retry** copies it now. **Settings › Backgrounds** lists every
   one, with why and where it is used; the import's result and a notice
   after an update say how many.
 - **Image fit**: *Cover* (fills the whole area, keeps the background's shape,

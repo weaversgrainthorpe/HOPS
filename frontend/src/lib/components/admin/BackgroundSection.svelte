@@ -260,7 +260,7 @@
   // ── Not copied into HOPS yet (Task 155): HOPS copies every background that arrives as a web
   // address into HOPS by itself (on import, and once when it was updated). One it couldn't copy is
   // still a web address here: it keeps the mark, with why (GET /api/backgrounds/web-addresses), and
-  // Try again copies it now (the From address fetcher) and uses the copy.
+  // Retry copies it now (the From address fetcher) and uses the copy.
   const outsideSlides = $derived(slideshowImages.filter((u) => isOutsideBackground(u)));
   const outsideNow = $derived(
     backgroundType === 'image' ? (isOutsideBackground(singleImageUrl) ? [singleImageUrl.trim()] : []) : backgroundType === 'slideshow' ? outsideSlides : []
@@ -282,17 +282,17 @@
           notCopiedWhy = why;
         })
         .catch((e) => {
-          copyProblems = [`Couldn't read why ${outsideNow.length === 1 ? 'this background is' : 'these backgrounds are'} not copied into HOPS yet: ${errorReason(e).replace(/[.\s]*$/, '.')} Try again still works.`];
+          copyProblems = [`Couldn't read why ${outsideNow.length === 1 ? 'this background is' : 'these backgrounds are'} not copied into HOPS yet: ${errorReason(e).replace(/[.\s]*$/, '.')} Retry still works.`];
         });
     });
   });
 
   /** The mark's words for one address. */
   function markText(url: string): string {
-    return `${notCopiedText(notCopiedWhy[url.trim()])} Try again copies it into HOPS now.`;
+    return `${notCopiedText(notCopiedWhy[url.trim()])} Retry copies it into HOPS now.`;
   }
 
-  /** Try again: copy every web address this background uses into HOPS now, and use the copies. */
+  /** Retry: copy every web address this background uses into HOPS now, and use the copies. */
   async function tryAgainCopy() {
     const urls = [...outsideNow];
     if (urls.length === 0) return;
@@ -312,9 +312,9 @@
         });
       }
       notCopiedWhy = { ...notCopiedWhy, ...res.failed };
-      copyProblems = Object.entries(res.failed).map(([url, why]) => `Couldn't copy "${url}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Try again.`);
+      copyProblems = Object.entries(res.failed).map(([url, why]) => `Couldn't copy "${url}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`);
     } catch (e) {
-      copyProblems = [`Couldn't copy into HOPS: ${errorReason(e).replace(/[.\s]*$/, '.')} Click Try again.`];
+      copyProblems = [`Couldn't copy into HOPS: ${errorReason(e).replace(/[.\s]*$/, '.')} Click Retry.`];
     } finally {
       copying = false;
     }
@@ -676,7 +676,7 @@
           {#if isOutsideBackground(singleImageUrl)}
             <span><SourceTag text={NOT_COPIED} /></span>
             <p class="muted small online-tip" data-not-copied>{markText(singleImageUrl)}</p>
-            <div><ActionButton action="retry" label="Try again" small busy={copying} onclick={() => void tryAgainCopy()} /></div>
+            <div><ActionButton action="retry" small busy={copying} onclick={() => void tryAgainCopy()} /></div>
           {/if}
         </div>
       </div>
@@ -934,7 +934,7 @@
           {#each outsideSlides as u (u)}<li>{u}: {notCopiedWhy[u] ? notCopiedWhy[u].replace(/[.\s]*$/, '.') : "HOPS hasn't tried to copy it yet."}</li>{/each}
         </ul>
       </div>
-      <div><ActionButton action="retry" label="Try again" small busy={copying} onclick={() => void tryAgainCopy()} /></div>
+      <div><ActionButton action="retry" small busy={copying} onclick={() => void tryAgainCopy()} /></div>
     {/if}
     {#each copyProblems as p (p)}<p class="field-error" role="alert">{p}</p>{/each}
   </div>

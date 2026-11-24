@@ -44,7 +44,7 @@ import (
 //     answer always fits in the server's reply time); each one that can't be is a line in the
 //     import's result, and the import still succeeds. Copies an import made are removed again if
 //     that import isn't saved.
-//   - Try again (only when the admin asks): POST /api/backgrounds/web-addresses, one address per
+//   - Retry (only when the admin asks): POST /api/backgrounds/web-addresses, one address per
 //     request (one fetch, one rate-limit token, always within the reply time), from Settings ›
 //     Backgrounds and the background picker's mark.
 //
@@ -52,7 +52,7 @@ import (
 // each that couldn't be is listed with why on Settings › Backgrounds (GET
 // /api/backgrounds/web-addresses). Every dashboard a copy changes gets a new revision, so an editor
 // left open on an older copy is told it changed elsewhere rather than saving the address back; a
-// dashboard open in edit mode is left to its editor (its form takes the copy from Try again).
+// dashboard open in edit mode is left to its editor (its form takes the copy from Retry).
 //
 // The machinery (copyOutcome, copyEach, copyRecord, copyReplyBudget) is shared with icons
 // (icons_web_copy.go, Task 156).
@@ -70,7 +70,7 @@ var bgUpgradeBudget = 30 * time.Second
 // bgOutOfTime is why an address wasn't copied when the time allowed ran out first.
 const bgOutOfTime = "HOPS stopped waiting for it: the time allowed for copying ran out"
 
-// copyReplyCap is the most an import's copying (or one Try again) may take; copyReplyMargin is left
+// copyReplyCap is the most an import's copying (or one Retry) may take; copyReplyMargin is left
 // for the rest of the request inside the server's reply time (owner ruling, fix round 1 I2).
 const (
 	copyReplyCap    = 30 * time.Second
@@ -88,7 +88,7 @@ type bgCopyFailure struct {
 
 // copyState is one kind of picture's copy state (backgrounds, icons).
 type copyState struct {
-	mu      sync.Mutex // one pass (or Try again) at a time
+	mu      sync.Mutex // one pass (or Retry) at a time
 	recMu   sync.Mutex // the record's read-change-write (a pass's, an import's)
 	stateMu sync.Mutex
 	running bool
@@ -249,7 +249,7 @@ func copyEach(ctx context.Context, addrs []string, copyOne func(context.Context,
 					o = copyOne(ctx, a)
 				}
 				if o.URL == "" && ctx.Err() != nil {
-					o = copyOutcome{Reason: bgOutOfTime, Unreached: true} // the time ran out, whatever the fetch said
+					o = copyOutcome{Reason: bgOutOfTime} // the time ran out, whatever the fetch said (an answer, not "no network")
 				}
 				mu.Lock()
 				if o.URL != "" {
@@ -371,14 +371,17 @@ func swapDashboardBackgrounds(d configdoc.Obj, copied map[string]string) bool {
 }
 
 // bgCopyRecord is a once_markers copy record: whether the upgrade pass is done, what it copied, and
-// the addresses (from it, an import or Try again) that couldn't be copied, with why. NetworkDown: the
+// the addresses (from it, an import or Retry) that couldn't be copied, with why. NetworkDown: the
 // last pass reached nothing at all, so it isn't done and runs again at the next start (M8).
 type bgCopyRecord struct {
-	Done        bool                     `json:"done"`
-	At          time.Time                `json:"at,omitempty"`
-	Copied      int                      `json:"copied"`
-	NetworkDown bool                     `json:"networkDown,omitempty"`
-	Failed      map[string]bgCopyFailure `json:"failed"`
+	Done        bool      `json:"done"`
+	At          time.Time `json:"at,omitempty"`
+	Copied      int       `json:"copied"`
+	NetworkDown bool      `json:"networkDown,omitempty"`
+	// Attempts: starts at which the pass reached no network; at maxNetworkDownStarts it is marked
+	// done anyway (a dead network or site never makes every start wait).
+	Attempts int                      `json:"attempts,omitempty"`
+	Failed   map[string]bgCopyFailure `json:"failed"`
 }
 
 // loadCopyRecord reads a copy record by its once_markers name (an empty one when there is none yet).
@@ -440,7 +443,7 @@ func (r *Router) upgradeBackgroundCopy() bgCopyResult {
 	return res
 }
 
-// tryAgainBackgroundCopy is Try again: exactly the address given, failed before or not. busy is true
+// tryAgainBackgroundCopy is Retry: exactly the address given, failed before or not. busy is true
 // (and nothing is done) while another copy is running.
 func (r *Router) tryAgainBackgroundCopy(ctx context.Context, addr string) (res bgCopyResult, busy bool, err error) {
 	if !r.bgCopy.mu.TryLock() {
@@ -453,6 +456,14 @@ func (r *Router) tryAgainBackgroundCopy(ctx context.Context, addr string) (res b
 	return res, false, err
 }
 
+// maxNetworkDownStarts is how many starts the pass is tried at when it reaches no network at all.
+const maxNetworkDownStarts = 3
+
+// rowsQuerier is satisfied by *sql.DB and *sql.Tx.
+type rowsQuerier interface {
+	Query(string, ...any) (*sql.Rows, error)
+}
+
 // copyPass is one kind of picture's pass over the stored dashboards (backgrounds, icons).
 type copyPass struct {
 	marker    string
@@ -462,6 +473,12 @@ type copyPass struct {
 	copyOne   func(context.Context, string) copyOutcome
 	swap      func(configdoc.Obj, map[string]string) bool
 	component string
+	// Pictures kept outside the dashboards (icons: detectors and categories, Task 156 rulings): their
+	// web addresses (read through q, the pass's transaction when it has one), the swap inside the
+	// transaction, and one after it commits (a file); each optional.
+	extraAddrs  func(q rowsQuerier) ([]string, error)
+	swapExtra   func(tx *sql.Tx, copied map[string]string) error
+	afterCommit func(copied map[string]string)
 }
 
 func (r *Router) bgPass() copyPass {
@@ -471,7 +488,7 @@ func (r *Router) bgPass() copyPass {
 }
 
 // backgroundCopyLocked copies and puts the copies in place. only nil is the upgrade pass (every
-// web-address background in use, once: nothing when it is already done); only given is Try again.
+// web-address background in use, once: nothing when it is already done); only given is Retry.
 func (r *Router) backgroundCopyLocked(ctx context.Context, only []string) (bgCopyResult, error) {
 	return r.copyLocked(ctx, r.bgPass(), only)
 }
@@ -494,6 +511,22 @@ func (r *Router) copyLocked(ctx context.Context, p copyPass, only []string) (bgC
 	var targets []string
 	if upgrade {
 		targets = p.uses(doc)
+		if p.extraAddrs != nil {
+			extra, err := p.extraAddrs(r.db)
+			if err != nil {
+				return res, err
+			}
+			seen := map[string]bool{}
+			for _, a := range targets {
+				seen[a] = true
+			}
+			for _, a := range extra {
+				if !seen[a] {
+					seen[a] = true
+					targets = append(targets, a)
+				}
+			}
+		}
 	} else {
 		for _, a := range only {
 			if isWebBackground(a) {
@@ -548,6 +581,11 @@ func (r *Router) copyLocked(ctx context.Context, p copyPass, only []string) (bgC
 			changed = append(changed, dashboardLabel(d))
 		}
 	}
+	if p.swapExtra != nil && len(res.Copied) > 0 {
+		if err := p.swapExtra(tx, res.Copied); err != nil {
+			return res, err
+		}
+	}
 	now := time.Now().UTC()
 	for a, f := range p.state.unsavedFailures() {
 		if _, known := rec.Failed[a]; !known {
@@ -564,14 +602,30 @@ func (r *Router) copyLocked(ctx context.Context, p copyPass, only []string) (bgC
 	for _, a := range p.uses(doc) {
 		inUse[a] = true
 	}
+	if p.extraAddrs != nil {
+		extra, err := p.extraAddrs(tx)
+		if err != nil {
+			return res, err
+		}
+		for _, a := range extra {
+			inUse[a] = true
+		}
+	}
 	for a := range rec.Failed {
 		if !inUse[a] {
 			delete(rec.Failed, a) // no longer shown anywhere: nothing to copy
 		}
 	}
 	if upgrade {
-		rec.Done, rec.At, rec.NetworkDown = !networkDown, now, networkDown
+		rec.At = now
 		rec.Copied += len(res.Copied)
+		if networkDown {
+			rec.Attempts++
+			rec.NetworkDown = true
+			rec.Done = rec.Attempts >= maxNetworkDownStarts // never more than 3 starts
+		} else {
+			rec.Done, rec.NetworkDown, rec.Attempts = true, false, 0
+		}
 	}
 	if len(changed) > 0 {
 		if err := configdoc.Save(tx, doc); err != nil {
@@ -585,6 +639,9 @@ func (r *Router) copyLocked(ctx context.Context, p copyPass, only []string) (bgC
 		return res, err
 	}
 	p.state.keepUnsaved(nil)
+	if p.afterCommit != nil && len(res.Copied) > 0 {
+		p.afterCommit(res.Copied)
+	}
 	if len(targets) > 0 {
 		slog.Info(p.what+" copy: done", "component", p.component, "upgrade", upgrade, "copied", len(res.Copied), "failed", len(res.Failed),
 			"network_down", networkDown, "dashboards_changed", strings.Join(changed, ", "))
@@ -595,46 +652,35 @@ func (r *Router) copyLocked(ctx context.Context, p copyPass, only []string) (bgC
 	return res, nil
 }
 
-// The notices about backgrounds copied into HOPS from other sites.
+// The one notice about pictures (backgrounds and icons) copied into HOPS from other sites (Task 156
+// rulings: one notice for both kinds).
 const (
-	noticeBgCopy     = "background-copy-failed"
-	noticeBgCopyDone = "background-copy-done"
+	noticePictureCopy     = "picture-copy-failed"
+	noticePictureCopyDone = "picture-copy-done"
 )
 
-// copyNoticeWords is a copy notice's words for one kind of picture (Settings page, nouns).
-type copyNoticeWords struct {
-	page      string // "Settings › Backgrounds"
-	href      string
-	one, many string // "background", "backgrounds"
-	failedID  string
-	doneID    string
-	yours     string // "Your backgrounds"
+// copyKind is what one kind of picture's record says, for the notice.
+type copyKind struct {
+	one, many, page, href string
+	copied, failed        int
+	netDown, gaveUp       bool
+	problem               string
 }
 
-// copyNotice is the admin notice for pictures of one kind copied into HOPS from other sites (the
-// Task 154 start-up notice pattern): after the upgrade, what it copied (information, dismissible);
-// a sticky warning while any picture still in use couldn't be copied (it goes once each is copied
-// or changed), with both counts and where to see which; a pass that reached nothing (no network)
-// or couldn't run, and a record that can't be read or saved, are said.
-func (r *Router) copyNotice(stored configdoc.Obj, marker string, state *copyState, uses func(configdoc.Obj) []string, w copyNoticeWords) (notice, bool) {
-	link := &noticeLink{Href: w.href, Label: w.page}
-	_, problem := state.snapshot()
-	if problem != "" {
-		return notice{ID: w.failedID, Level: "warning", Sticky: true, Link: link,
-			Text: problem + ". Those " + w.many + " are still shown from their own sites, and HOPS tries again when it next starts. " + checkDataFolder}, true
-	}
+// kindForNotice reads one kind's record: m is the failures still in use (uses), problems are said.
+func (r *Router) kindForNotice(stored configdoc.Obj, marker string, state *copyState, uses func(configdoc.Obj) []string, k copyKind) copyKind {
+	_, k.problem = state.snapshot()
 	rec, err := loadCopyRecord(r.db, marker)
 	if err != nil {
 		slog.Error("picture copy: couldn't read its record", "component", "api", "record", marker, "error", err)
-		return notice{ID: w.failedID, Level: "warning", Sticky: true, Link: link,
-			Text: plainFailure("HOPS couldn't read which "+w.many+" it couldn't copy into HOPS", err) + ". " + w.page + " still lists every one that is a web address."}, true
+		k.problem = plainFailure("HOPS couldn't read which "+k.many+" it couldn't copy into HOPS", err) + " (" + k.page + " still lists every one)"
+		return k
 	}
 	for a, f := range state.unsavedFailures() {
 		if _, ok := rec.Failed[a]; !ok {
 			rec.Failed[a] = f
 		}
 	}
-	m := 0
 	if stored != nil {
 		inUse := map[string]bool{}
 		for _, a := range uses(stored) {
@@ -642,38 +688,106 @@ func (r *Router) copyNotice(stored configdoc.Obj, marker string, state *copyStat
 		}
 		for a := range rec.Failed {
 			if inUse[a] {
-				m++
+				k.failed++
 			}
 		}
 	}
-	n := rec.Copied
-	plural := func(k int, one, many string) string { return map[bool]string{true: one, false: many}[k == 1] }
-	if rec.NetworkDown && !rec.Done && m > 0 {
-		return notice{ID: w.failedID, Level: "warning", Sticky: true, Link: link,
-			Text: fmt.Sprintf("When HOPS was updated it couldn't reach the network, so it couldn't copy %s from other sites into HOPS. It tries again when it next starts, or use Try again on %s. Until then %s still shown from %s own site%s and won't show with no internet.",
-				countOf(m, w.one, w.many), w.page, plural(m, "it is", "they are"), plural(m, "its", "their"), plural(m, "", "s"))}, true
+	k.copied = rec.Copied
+	k.netDown = rec.NetworkDown && !rec.Done
+	k.gaveUp = rec.NetworkDown && rec.Done
+	return k
+}
+
+// pictureCopyNotice is the one admin notice for pictures copied into HOPS from other sites (the Task
+// 154 start-up notice pattern): after the upgrade, what it copied (information, dismissible); a
+// sticky warning while any picture still in use couldn't be copied, with the counts by kind and
+// links to Settings › Backgrounds and Settings › Icons (it goes once each is copied or changed); a
+// pass that reached no network (tried again at the next start, at most 3) or couldn't run, and a
+// record that can't be read, are said.
+func (r *Router) pictureCopyNotice(stored configdoc.Obj) (notice, bool) {
+	kinds := []copyKind{
+		r.kindForNotice(stored, bgCopyMarker, &r.bgCopy, func(d configdoc.Obj) []string { return sortedAddrs(webBackgroundUses(d)) },
+			copyKind{one: "background", many: "backgrounds", page: "Settings › Backgrounds", href: "/settings/backgrounds"}),
+		r.kindForNotice(stored, iconCopyMarker, &r.iconCopy, r.webIconAddrs,
+			copyKind{one: "icon", many: "icons", page: "Settings › Icons", href: "/settings/icons"}),
 	}
-	if m > 0 {
-		lead := ""
-		if n > 0 {
-			lead = fmt.Sprintf("Copied %s into HOPS from other sites when HOPS was updated; ", countOf(n, w.one, w.many))
+	var problems []string
+	var links []noticeLink
+	copied, failed := 0, 0
+	netDown, gaveUp := false, false
+	var failedParts, copiedParts []string
+	for _, k := range kinds {
+		if k.problem != "" {
+			problems = append(problems, k.problem)
 		}
-		text := fmt.Sprintf("%s%s couldn't be copied (see %s, which says why, with Try again). Until then %s still shown from %s own site%s and won't show with no internet.",
-			lead, countOf(m, w.one, w.many), w.page, plural(m, "it is", "they are"), plural(m, "its", "their"), plural(m, "", "s"))
-		return notice{ID: w.failedID, Text: capitalize(text), Level: "warning", Sticky: true, Link: link}, true
+		copied += k.copied
+		failed += k.failed
+		if k.failed > 0 {
+			netDown = netDown || k.netDown
+			gaveUp = gaveUp || k.gaveUp
+			failedParts = append(failedParts, fmt.Sprintf("%s: %d, see %s", k.many, k.failed, k.page))
+			links = append(links, noticeLink{Href: k.href, Label: k.page})
+		}
+		if k.copied > 0 {
+			copiedParts = append(copiedParts, fmt.Sprintf("%s: %d", k.many, k.copied))
+		}
 	}
-	if n > 0 {
-		return notice{ID: w.doneID, Link: link,
-			Text: fmt.Sprintf("Copied %s into HOPS from other sites when HOPS was updated: they are in %s (Uploads) and now show with no internet.", countOf(n, w.one, w.many), w.yours)}, true
+	if len(problems) > 0 {
+		if len(links) == 0 {
+			for _, k := range kinds {
+				if k.problem != "" {
+					links = append(links, noticeLink{Href: k.href, Label: k.page})
+				}
+			}
+		}
+		return r.pictureNotice(noticePictureCopy, true, strings.Join(problems, "; ")+". Those pictures are still shown from their own sites, and HOPS tries again when it next starts. "+checkDataFolder, links), true
+	}
+	if failed > 0 {
+		plural := func(one, many string) string { return map[bool]string{true: one, false: many}[failed == 1] }
+		detail := "(" + strings.Join(failedParts, "; ") + ")"
+		until := fmt.Sprintf("Until then %s still shown from %s own site%s and won't show with no internet.", plural("it is", "they are"), plural("its", "their"), plural("", "s"))
+		var text string
+		switch {
+		case netDown:
+			text = fmt.Sprintf("When HOPS was updated it couldn't reach the network, so it couldn't copy %s from other sites into HOPS %s. It tries again when it next starts (at most %d starts), or use Retry there. %s",
+				countOf(failed, "picture", "pictures"), detail, maxNetworkDownStarts, until)
+		case gaveUp:
+			text = fmt.Sprintf("When HOPS was updated it couldn't reach the network at %d starts, so it has stopped trying by itself: %s couldn't be copied into HOPS %s. Use Retry there once the network is up. %s",
+				maxNetworkDownStarts, countOf(failed, "picture", "pictures"), detail, until)
+		default:
+			lead := ""
+			if copied > 0 {
+				lead = fmt.Sprintf("Copied %s into HOPS from other sites when HOPS was updated; ", countOf(copied, "picture", "pictures"))
+			}
+			text = capitalize(fmt.Sprintf("%s%s couldn't be copied %s, each with why and Retry. %s", lead, countOf(failed, "picture", "pictures"), detail, until))
+		}
+		return r.pictureNotice(noticePictureCopy, true, text, links), true
+	}
+	if copied > 0 {
+		var done []noticeLink
+		for _, k := range kinds {
+			if k.copied > 0 {
+				done = append(done, noticeLink{Href: k.href, Label: k.page})
+			}
+		}
+		return r.pictureNotice(noticePictureCopyDone, false, fmt.Sprintf("Copied %s into HOPS from other sites when HOPS was updated (%s): they are in Your backgrounds and Your icons (Uploads) and now show with no internet.",
+			countOf(copied, "picture", "pictures"), strings.Join(copiedParts, "; ")), done), true
 	}
 	return notice{}, false
 }
 
-// bgCopyNotice is copyNotice for backgrounds.
-func (r *Router) bgCopyNotice(stored configdoc.Obj) (notice, bool) {
-	return r.copyNotice(stored, bgCopyMarker, &r.bgCopy, func(d configdoc.Obj) []string { return sortedAddrs(webBackgroundUses(d)) }, copyNoticeWords{
-		page: "Settings › Backgrounds", href: "/settings/backgrounds", one: "background", many: "backgrounds",
-		failedID: noticeBgCopy, doneID: noticeBgCopyDone, yours: "Your backgrounds"})
+// pictureNotice builds the notice: a sticky warning, or dismissible information; its first link is
+// Link (older pages show that one), and all of them are Links.
+func (r *Router) pictureNotice(id string, warning bool, text string, links []noticeLink) notice {
+	n := notice{ID: id, Text: text, Links: links}
+	if len(links) > 0 {
+		l := links[0]
+		n.Link = &l
+	}
+	if warning {
+		n.Level, n.Sticky = "warning", true
+	}
+	return n
 }
 
 // webAddressRow is one web-address background in use, for Settings › Backgrounds.
@@ -698,7 +812,7 @@ func (r *Router) copyFailuresNow(marker string, state *copyState) (bgCopyRecord,
 	return rec, nil
 }
 
-// tryAgainBody reads Try again's {"url": "…"}: one address per request (fix round 1, I2/M7).
+// tryAgainBody reads Retry's {"url": "…"}: one address per request (fix round 1, I2/M7).
 func tryAgainBody(w http.ResponseWriter, req *http.Request) (string, bool) {
 	var body struct {
 		URL string `json:"url"`
@@ -715,7 +829,7 @@ func tryAgainBody(w http.ResponseWriter, req *http.Request) (string, bool) {
 //   - GET lists every background in use that is still a web address, with why it couldn't be
 //     copied (when tried) and where it is used; "running" and "problem" say whether a copy is
 //     running and why the last pass couldn't run.
-//   - POST {"url": "…"} is Try again for one address: it is fetched and copied now, within the
+//   - POST {"url": "…"} is Retry for one address: it is fetched and copied now, within the
 //     server's reply time, and put in place in every dashboard not open in edit mode;
 //     {"copied": {address: copy}, "failed": {address: why}} says how it went.
 func (r *Router) handleBackgroundWebAddresses(w http.ResponseWriter, req *http.Request) {
@@ -767,11 +881,11 @@ func (r *Router) handleBackgroundWebAddresses(w http.ResponseWriter, req *http.R
 		defer cancel()
 		res, busy, err := r.tryAgainBackgroundCopy(ctx, addr)
 		if busy {
-			writeJSONError(w, "HOPS is already copying backgrounds into HOPS. Try again in a moment.", http.StatusTooManyRequests)
+			writeJSONError(w, "HOPS is already copying backgrounds into HOPS. Wait a moment, then click Retry.", http.StatusTooManyRequests)
 			return
 		}
 		if err != nil {
-			slog.Error("background web addresses: Try again failed", "component", "backgrounds", "error", err)
+			slog.Error("background web addresses: Retry failed", "component", "backgrounds", "error", err)
 			writeJSONError(w, plainFailure("Couldn't copy the background into HOPS", err)+". See Settings › Logs.", http.StatusInternalServerError)
 			return
 		}
@@ -789,13 +903,13 @@ type importCopy struct {
 }
 
 // importCopyLines are the result's lines for what couldn't be copied: kind is "Background" or
-// "Icon", page where Try again is; bounded (20 lines, 5 names of 80 runes, address 100).
+// "Icon", page where Retry is; bounded (20 lines, 5 names of 80 runes, address 100).
 func importCopyLines(kind, page, morePlural string, failed map[string]string, names func(string) []string) []string {
 	const maxLines = 20
 	var lines []string
 	for i, a := range sortedAddrs(failed) {
 		if i == maxLines {
-			lines = append(lines, fmt.Sprintf("And %s from other sites couldn't be copied into HOPS: %s lists every one, with why and Try again.",
+			lines = append(lines, fmt.Sprintf("And %s from other sites couldn't be copied into HOPS: %s lists every one, with why and Retry.",
 				countOf(len(failed)-maxLines, "more "+strings.ToLower(kind), "more "+morePlural), page))
 			break
 		}
@@ -814,7 +928,7 @@ func importCopyLines(kind, page, morePlural string, failed map[string]string, na
 		if len(quoted) > 5 {
 			quoted = append(quoted[:5], fmt.Sprintf("%d more", len(quoted)-5))
 		}
-		lines = append(lines, fmt.Sprintf("%s for %s (%s): couldn't copy it into HOPS (%s). It is still shown from that site; Try again on %s.",
+		lines = append(lines, fmt.Sprintf("%s for %s (%s): couldn't copy it into HOPS (%s). It is still shown from that site; Retry on %s.",
 			kind, joinNames(quoted), trunc(a, 100), failed[a], page))
 	}
 	return lines
@@ -866,7 +980,7 @@ func joinNames(n []string) string {
 
 // recordImportedFailures remembers, once an import is saved, the pictures it couldn't copy, so the
 // notice, the Settings page and the editor's mark say why (the upgrade pass is done once and never
-// fetches them again; only Try again does). A record that can't be saved is logged at Error and the
+// fetches them again; only Retry does). A record that can't be saved is logged at Error and the
 // failures are kept in memory (shown with their reasons, and counted by the notice) until a save
 // works.
 func (r *Router) recordImportedFailures(marker string, state *copyState, failed map[string]string) {

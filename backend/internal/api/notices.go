@@ -30,6 +30,8 @@ type notice struct {
 	Sticky bool `json:"sticky,omitempty"`
 	// Link points at the settings page where the notice can be acted on.
 	Link *noticeLink `json:"link,omitempty"`
+	// Links: when a notice points at several pages (Link is the first of them).
+	Links []noticeLink `json:"links,omitempty"`
 	// At is the moment the text names (RFC 3339) and AtText how the text
 	// says it in the server's clock: the page puts that moment in the
 	// viewer's own time zone and date style in place of AtText.
@@ -59,8 +61,7 @@ const noticeUploadDefaultsMoved = "upload-defaults-moved-v3"
 // id is a 404.
 var knownNotices = map[string]bool{
 	noticeUploadDefaultsMoved: true,
-	noticeBgCopyDone:          true, // what the upgrade copied in (backgrounds_web_copy.go); the warning is sticky
-	noticeIconCopyDone:        true, // the same for icons (icons_web_copy.go)
+	noticePictureCopyDone:     true, // what the upgrade copied in (backgrounds_web_copy.go); the warning is sticky
 }
 
 // uploadLimitLabels names each moved setting as the settings page does.
@@ -369,10 +370,7 @@ func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 	if n, ok := r.bgUploadsClashNotice(); ok {
 		out = append(out, n)
 	}
-	if n, ok := r.bgCopyNotice(stored); ok {
-		out = append(out, n)
-	}
-	if n, ok := r.iconCopyNotice(stored); ok {
+	if n, ok := r.pictureCopyNotice(stored); ok {
 		out = append(out, n)
 	}
 	if n, ok := r.listenFallbackNotice(); ok {

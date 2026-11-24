@@ -168,6 +168,19 @@ describe('NoticesBanner: notice link', () => {
     expect(a).toHaveAttribute('href', '/settings/dashboards/dead-links');
   });
 
+  it('renders several links (the one notice about pictures copied in: both Settings pages), none outside /settings/', () => {
+    const links = [
+      { href: '/settings/backgrounds', label: 'Settings › Backgrounds' },
+      { href: '/settings/icons', label: 'Settings › Icons' },
+      { href: 'https://evil.example/', label: 'Click me' }
+    ];
+    config.set({ schemaVersion: 3, dashboards: [], notices: [{ ...base, link: links[0], links }] });
+    render(NoticesBanner);
+    expect(screen.getByRole('link', { name: 'Settings › Backgrounds' })).toHaveAttribute('href', '/settings/backgrounds');
+    expect(screen.getByRole('link', { name: 'Settings › Icons' })).toHaveAttribute('href', '/settings/icons');
+    expect(screen.queryByRole('link', { name: 'Click me' })).toBeNull();
+  });
+
   it('does not render a link whose href is outside /settings/', () => {
     config.set({
       schemaVersion: 3,

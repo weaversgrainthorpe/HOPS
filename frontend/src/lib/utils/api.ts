@@ -2255,7 +2255,7 @@ export async function getBackgroundWebAddresses(): Promise<{ addresses: Backgrou
 }
 
 /**
- * Try again (Task 155) for one address: HOPS fetches it now (the From address fetcher), keeps it as
+ * Retry (Task 155) for one address: HOPS fetches it now (the From address fetcher), keeps it as
  * one of Your backgrounds and puts the copy in place in every dashboard not open in edit mode.
  * One address per request, so each answer comes within the server's reply time.
  */
@@ -2264,7 +2264,7 @@ export async function copyBackgroundIntoHops(url: string): Promise<{ copied: Rec
 }
 
 /**
- * Try again for several addresses: one request each, in turn. `copied` maps an address to its copy,
+ * Retry for several addresses: one request each, in turn. `copied` maps an address to its copy,
  * `failed` to why not (a request that failed says why for its own address; the rest still run).
  */
 export async function copyBackgroundsIntoHops(urls: string[]): Promise<{ copied: Record<string, string>; failed: Record<string, string> }> {
@@ -2294,7 +2294,7 @@ export async function getIconWebAddresses(): Promise<{ addresses: IconWebAddress
   return fetchAPI('/icons/web-addresses');
 }
 
-/** Try again for one icon address: fetched now into Your icons and put in place (one per request). */
+/** Retry for one icon address: fetched now into Your icons and put in place (one per request). */
 export async function copyIconIntoHops(url: string): Promise<{ copied: Record<string, string>; failed: Record<string, string> }> {
   return fetchAPI('/icons/web-addresses', { method: 'POST', body: JSON.stringify({ url }) });
 }

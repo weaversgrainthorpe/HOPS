@@ -49,7 +49,11 @@
       <!-- A moment the server names in its own clock is shown in this browser's time and style. -->
       {withLocalTime(notice.text, notice.at, notice.atText, 'dateTime', $dateStyle)}
       <!-- Server data: a link is shown only when its href is a string inside /settings/. -->
-      {#if typeof notice.link?.href === 'string' && notice.link.href.startsWith('/settings/')}
+      {#if Array.isArray(notice.links) && notice.links.length > 1}
+        {#each notice.links.filter((l) => typeof l?.href === 'string' && l.href.startsWith('/settings/')) as l (l.href)}
+          <a class="notice-link" href={l.href}>{l.label}</a>
+        {/each}
+      {:else if typeof notice.link?.href === 'string' && notice.link.href.startsWith('/settings/')}
         <a class="notice-link" href={notice.link.href}>{notice.link.label}</a>
       {/if}
       {#if $noticesStale}

@@ -345,7 +345,7 @@ export function searchBackgrounds<T extends { url: string; name: string; categor
 /**
  * A background that is still a web address on another site (Task 155): HOPS copies every such
  * picture into HOPS by itself (on import, and once when it was updated); one it couldn't copy keeps
- * this mark, with why and Try again.
+ * this mark, with why and Retry.
  */
 export function isOutsideBackground(url: string): boolean {
 	return /^https?:\/\//i.test(url.trim());

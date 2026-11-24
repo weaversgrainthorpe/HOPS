@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -32,10 +34,10 @@ import (
 //     backgrounds leave icons no time at all), 4 at a time; marked done ("icon-web-copy"), and not
 //     marked done when nothing answered at all (no network at boot).
 //   - Import: one reply budget shared with the backgrounds (handlers.go), only for dashboards imported.
-//   - Try again: POST /api/icons/web-addresses {"url"}, one address per request.
+//   - Retry: POST /api/icons/web-addresses {"url"}, one address per request.
 //   - The editor and Add to HOPS never set a web address (the page's own icon is saved through
 //     /api/icons/found when the tile is made); an older one shows "Not copied into HOPS yet: <why>."
-//     with Try again, and Settings › Icons lists every one.
+//     with Retry, and Settings › Icons lists every one.
 
 // iconCopyMarker is the once_markers row of the icons' copy record.
 const iconCopyMarker = "icon-web-copy"
@@ -113,7 +115,119 @@ func swapDashboardIcons(d configdoc.Obj, copied map[string]string) bool {
 func (r *Router) iconPass() copyPass {
 	return copyPass{marker: iconCopyMarker, state: &r.iconCopy, what: "icon", component: "icons",
 		uses:    func(d configdoc.Obj) []string { return sortedAddrs(webIconUses(d)) },
-		copyOne: r.copyIconIn, swap: swapDashboardIcons}
+		copyOne: r.copyIconIn, swap: swapDashboardIcons,
+		extraAddrs: func(q rowsQuerier) ([]string, error) {
+			m, err := r.webIconExtras(q)
+			return sortedAddrs(m), err
+		},
+		swapExtra:   swapExtraIcons,
+		afterCommit: r.swapBackgroundCategoryIcons}
+}
+
+// webIconExtras is every icon kept outside the dashboards that is a web address (Task 156 rulings:
+// older data's detector and category icons are copied at the upgrade too): your icon categories,
+// Discovery's categories and detectors (read through q), and your background categories
+// (backgrounds.json).
+func (r *Router) webIconExtras(q rowsQuerier) (map[string][]iconUse, error) {
+	out := map[string][]iconUse{}
+	for _, t := range []struct{ kind, query string }{
+		{"icon-category", "SELECT id, name, icon FROM icon_categories WHERE is_preset = 0"},
+		{"detector-category", "SELECT slug, name, icon FROM discovery_categories"},
+		{"detector", "SELECT id, name, icon FROM user_detectors"},
+	} {
+		rows, err := q.Query(t.query)
+		if err != nil {
+			return nil, fmt.Errorf("read the %ss' icons: %w", t.kind, err)
+		}
+		for rows.Next() {
+			var id, name, icon string
+			if err := rows.Scan(&id, &name, &icon); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("read the %ss' icons: %w", t.kind, err)
+			}
+			if isWebBackground(icon) {
+				icon = strings.TrimSpace(icon)
+				out[icon] = append(out[icon], iconUse{Kind: t.kind, ID: id, Name: name})
+			}
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, fmt.Errorf("read the %ss' icons: %w", t.kind, err)
+		}
+	}
+	r.bgMu.Lock()
+	data, err := r.loadBackgroundData()
+	r.bgMu.Unlock()
+	if err != nil {
+		return nil, fmt.Errorf("read the background categories: %w", err)
+	}
+	for _, c := range data.Categories {
+		if isWebBackground(c.Icon) {
+			u := strings.TrimSpace(c.Icon)
+			out[u] = append(out[u], iconUse{Kind: "background-category", ID: c.ID, Name: c.Name})
+		}
+	}
+	return out, nil
+}
+
+// webIconAddrs is every icon web address in use: in the dashboards and outside them. A failure to read
+// those outside is logged; the dashboards' are still given.
+func (r *Router) webIconAddrs(doc configdoc.Obj) []string {
+	m := map[string]bool{}
+	for u := range webIconUses(doc) {
+		m[u] = true
+	}
+	extra, err := r.webIconExtras(r.db)
+	if err != nil {
+		slog.Error("icon copy: couldn't read the detector and category icons", "component", "icons", "error", err)
+	}
+	for u := range extra {
+		m[u] = true
+	}
+	return sortedAddrs(m)
+}
+
+// swapExtraIcons puts the copies in place in the icon categories, Discovery categories and detectors.
+func swapExtraIcons(tx *sql.Tx, copied map[string]string) error {
+	for from, to := range copied {
+		for _, q := range []string{
+			"UPDATE icon_categories SET icon = ? WHERE TRIM(icon) = ? AND is_preset = 0",
+			"UPDATE discovery_categories SET icon = ? WHERE TRIM(icon) = ?",
+			"UPDATE user_detectors SET icon = ? WHERE TRIM(icon) = ?",
+		} {
+			if _, err := tx.Exec(q, to, from); err != nil {
+				return fmt.Errorf("put a copied icon in place: %w", err)
+			}
+		}
+	}
+	return nil
+}
+
+// swapBackgroundCategoryIcons puts the copies in place in your background categories
+// (backgrounds.json), after the pass committed. A failure is logged: those categories keep the
+// address, and their icon field shows the mark with Retry.
+func (r *Router) swapBackgroundCategoryIcons(copied map[string]string) {
+	r.bgMu.Lock()
+	defer r.bgMu.Unlock()
+	data, err := r.loadBackgroundData()
+	if err != nil {
+		slog.Error("icon copy: couldn't read the background categories to put copied icons in place", "component", "icons", "error", err)
+		return
+	}
+	changed := false
+	for i, c := range data.Categories {
+		if to, ok := copied[strings.TrimSpace(c.Icon)]; ok {
+			data.Categories[i].Icon = to
+			changed = true
+		}
+	}
+	if !changed {
+		return
+	}
+	if err := r.saveBackgroundData(data); err != nil {
+		slog.Error("icon copy: couldn't put copied icons in place in the background categories", "component", "icons", "error", err)
+	}
 }
 
 // upgradeIconCopy is the icons' upgrade pass (NewRouter, before serving).
@@ -132,7 +246,7 @@ func (r *Router) upgradeIconCopy() bgCopyResult {
 	return res
 }
 
-// tryAgainIconCopy is Try again for one icon address.
+// tryAgainIconCopy is Retry for one icon address.
 func (r *Router) tryAgainIconCopy(ctx context.Context, addr string) (res bgCopyResult, busy bool, err error) {
 	if !r.iconCopy.mu.TryLock() {
 		return res, true, nil
@@ -142,19 +256,6 @@ func (r *Router) tryAgainIconCopy(ctx context.Context, addr string) (res bgCopyR
 	defer r.iconCopy.setRunning(false)
 	res, err = r.copyLocked(ctx, r.iconPass(), []string{addr})
 	return res, false, err
-}
-
-// The notices about icons copied into HOPS from other sites.
-const (
-	noticeIconCopy     = "icon-copy-failed"
-	noticeIconCopyDone = "icon-copy-done"
-)
-
-// iconCopyNotice is copyNotice for icons.
-func (r *Router) iconCopyNotice(stored configdoc.Obj) (notice, bool) {
-	return r.copyNotice(stored, iconCopyMarker, &r.iconCopy, func(d configdoc.Obj) []string { return sortedAddrs(webIconUses(d)) }, copyNoticeWords{
-		page: "Settings › Icons", href: "/settings/icons", one: "icon", many: "icons",
-		failedID: noticeIconCopy, doneID: noticeIconCopyDone, yours: "Your icons"})
 }
 
 // webIconRow is one web-address icon in use, for Settings › Icons and the icon editor's mark.
@@ -182,6 +283,15 @@ func (r *Router) handleIconWebAddresses(w http.ResponseWriter, req *http.Request
 			return
 		}
 		uses := webIconUses(doc)
+		extra, err := r.webIconExtras(r.db)
+		if err != nil {
+			slog.Error("icon web addresses: could not read the detector and category icons", "component", "icons", "error", err)
+			writeJSONError(w, plainFailure("Couldn't read the detector and category icons to find those that are web addresses", err), http.StatusInternalServerError)
+			return
+		}
+		for u, us := range extra {
+			uses[u] = append(uses[u], us...)
+		}
 		rows := []webIconRow{}
 		for _, a := range sortedAddrs(uses) {
 			row := webIconRow{URL: a, Uses: uses[a]}
@@ -215,11 +325,11 @@ func (r *Router) handleIconWebAddresses(w http.ResponseWriter, req *http.Request
 		defer cancel()
 		res, busy, err := r.tryAgainIconCopy(ctx, addr)
 		if busy {
-			writeJSONError(w, "HOPS is already copying icons into HOPS. Try again in a moment.", http.StatusTooManyRequests)
+			writeJSONError(w, "HOPS is already copying icons into HOPS. Wait a moment, then click Retry.", http.StatusTooManyRequests)
 			return
 		}
 		if err != nil {
-			slog.Error("icon web addresses: Try again failed", "component", "icons", "error", err)
+			slog.Error("icon web addresses: Retry failed", "component", "icons", "error", err)
 			writeJSONError(w, plainFailure("Couldn't copy the icon into HOPS", err)+". See Settings › Logs.", http.StatusInternalServerError)
 			return
 		}

@@ -132,7 +132,7 @@ func TestBackgroundWebCopy_Import(t *testing.T) {
 	}
 	lines := fmt.Sprint(resp["notCarried"])
 	for _, want := range []string{
-		fmt.Sprintf(`Background for "Tab" (%s): couldn't copy it into HOPS (the site answered with an error (HTTP 404 Not Found)). It is still shown from that site; Try again on Settings › Backgrounds.`, gone),
+		fmt.Sprintf(`Background for "Tab" (%s): couldn't copy it into HOPS (the site answered with an error (HTTP 404 Not Found)). It is still shown from that site; Retry on Settings › Backgrounds.`, gone),
 		fmt.Sprintf(`Background for "Tab" (%s): couldn't copy it into HOPS (HOPS does not connect to that kind of address).`, refusedBg),
 	} {
 		if !strings.Contains(lines, want) {
@@ -161,7 +161,7 @@ func TestBackgroundWebCopy_Import(t *testing.T) {
 		t.Errorf("slideshow: %v", imgs)
 	}
 	// Remembered: the notice counts them, and Settings › Backgrounds lists them with why.
-	if txt := noticeText(t, c, noticeBgCopy); !strings.Contains(txt, "2 backgrounds couldn't be copied (see Settings › Backgrounds") {
+	if txt := noticeText(t, c, noticePictureCopy); !strings.Contains(txt, "2 pictures couldn't be copied (backgrounds: 2, see Settings › Backgrounds), each with why and Retry.") {
 		t.Errorf("notice: %q", txt)
 	}
 	code, list := c.do("GET", "/api/backgrounds/web-addresses", nil)
@@ -215,8 +215,8 @@ func TestBackgroundWebCopy_UpgradeRunsBeforeServing(t *testing.T) {
 		t.Fatalf("record: %+v %v", rec, err)
 	}
 	c := newClient(t, h)
-	want := "Copied 1 background into HOPS from other sites when HOPS was updated; 1 background couldn't be copied (see Settings › Backgrounds, which says why, with Try again). Until then it is still shown from its own site and won't show with no internet."
-	if txt := noticeText(t, c, noticeBgCopy); txt != want {
+	want := "Copied 1 picture into HOPS from other sites when HOPS was updated; 1 picture couldn't be copied (backgrounds: 1, see Settings › Backgrounds), each with why and Retry. Until then it is still shown from its own site and won't show with no internet."
+	if txt := noticeText(t, c, noticePictureCopy); txt != want {
 		t.Errorf("notice:\n got %q\nwant %q", txt, want)
 	}
 	_ = r
@@ -252,16 +252,16 @@ func TestBackgroundWebCopy_DoneOnceThenOnlyTryAgain(t *testing.T) {
 	if imgs[0] != copied[gone] {
 		t.Errorf("slideshow: %v", imgs)
 	}
-	if txt := noticeText(t, c, noticeBgCopy); txt != "" {
+	if txt := noticeText(t, c, noticePictureCopy); txt != "" {
 		t.Errorf("warning still shown: %q", txt)
 	}
-	if txt := noticeText(t, c, noticeBgCopyDone); txt != "Copied 1 background into HOPS from other sites when HOPS was updated: they are in Your backgrounds (Uploads) and now show with no internet." {
+	if txt := noticeText(t, c, noticePictureCopyDone); txt != "Copied 1 picture into HOPS from other sites when HOPS was updated (backgrounds: 1): they are in Your backgrounds and Your icons (Uploads) and now show with no internet." {
 		t.Errorf("copied notice: %q", txt)
 	}
-	if code, _ := c.do("POST", "/api/notices/"+noticeBgCopyDone+"/dismiss", nil); code != 200 {
+	if code, _ := c.do("POST", "/api/notices/"+noticePictureCopyDone+"/dismiss", nil); code != 200 {
 		t.Errorf("dismiss: %d", code)
 	}
-	if txt := noticeText(t, c, noticeBgCopyDone); txt != "" {
+	if txt := noticeText(t, c, noticePictureCopyDone); txt != "" {
 		t.Errorf("dismissed notice still shown: %q", txt)
 	}
 	if _, list := c.do("GET", "/api/backgrounds/web-addresses", nil); fmt.Sprint(list["addresses"]) != "[]" {
@@ -270,7 +270,7 @@ func TestBackgroundWebCopy_DoneOnceThenOnlyTryAgain(t *testing.T) {
 }
 
 // The time cap holds: a site that never answers can't hold the upgrade up past bgUpgradeBudget; it
-// counts as failed, with why. With no real answer at all the pass isn't marked done (M8).
+// counts as failed, with why, and the pass is marked done (a hanging site is an answer: rulings).
 func TestBackgroundWebCopy_UpgradeTimeCap(t *testing.T) {
 	release := make(chan struct{})
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -290,8 +290,8 @@ func TestBackgroundWebCopy_UpgradeTimeCap(t *testing.T) {
 		t.Fatalf("the start took %v; the cap is %v", took, bgUpgradeBudget)
 	}
 	rec, err := loadBgCopyRecord(db)
-	// No real answer at all: not done (it runs again at the next start, bounded the same way).
-	if err != nil || rec.Done || !rec.NetworkDown || len(rec.Failed) != 3 {
+	// A site that accepts the connection and hangs is an answer (failed), not "no network": done.
+	if err != nil || !rec.Done || rec.NetworkDown || len(rec.Failed) != 3 {
 		t.Fatalf("record: %+v %v", rec, err)
 	}
 	for a, f := range rec.Failed {
@@ -536,7 +536,7 @@ func TestBackgroundWebCopy_NetworkDownNotDone(t *testing.T) {
 		t.Fatalf("record %+v", rec)
 	}
 	c := newClient(t, h)
-	if txt := noticeText(t, c, noticeBgCopy); !strings.HasPrefix(txt, "When HOPS was updated it couldn't reach the network, so it couldn't copy 2 backgrounds from other sites into HOPS. It tries again when it next starts") {
+	if txt := noticeText(t, c, noticePictureCopy); !strings.HasPrefix(txt, "When HOPS was updated it couldn't reach the network, so it couldn't copy 2 pictures from other sites into HOPS (backgrounds: 2, see Settings › Backgrounds). It tries again when it next starts (at most 3 starts), or use Retry there.") {
 		t.Errorf("notice: %q", txt)
 	}
 	if res := r.upgradeBackgroundCopy(); !res.Ran {
@@ -552,5 +552,31 @@ func TestBackgroundWebCopy_NetworkDownNotDone(t *testing.T) {
 	r.upgradeBackgroundCopy()
 	if rec, _ := loadBgCopyRecord(db); !rec.Done || rec.NetworkDown {
 		t.Errorf("record %+v, want done", rec)
+	}
+}
+
+// Rulings: a pass that reaches no network is tried at no more than 3 starts; then it is marked done,
+// with each picture marked, and the notice says HOPS stopped trying by itself.
+func TestBackgroundWebCopy_NetworkDownAtMostThreeStarts(t *testing.T) {
+	closed := httptest.NewServer(http.NotFoundHandler())
+	dead := closed.URL
+	closed.Close()
+	r, h, db := setupTestRouterCore(t, webDoc(t, dead+"/a.png"), nil, nil, t.TempDir()) // start 1
+	if res := r.upgradeBackgroundCopy(); !res.Ran {                                     // start 2
+		t.Fatal("start 2 didn't run")
+	}
+	if rec, _ := loadBgCopyRecord(db); rec.Done || rec.Attempts != 2 {
+		t.Fatalf("after 2 starts: %+v", rec)
+	}
+	r.upgradeBackgroundCopy() // start 3
+	rec, _ := loadBgCopyRecord(db)
+	if !rec.Done || !rec.NetworkDown || rec.Attempts != 3 || len(rec.Failed) != 1 {
+		t.Fatalf("after 3 starts: %+v", rec)
+	}
+	if res := r.upgradeBackgroundCopy(); res.Ran { // start 4: nothing
+		t.Errorf("start 4 ran: %+v", res)
+	}
+	if txt := noticeText(t, newClient(t, h), noticePictureCopy); !strings.HasPrefix(txt, "When HOPS was updated it couldn't reach the network at 3 starts, so it has stopped trying by itself: 1 picture couldn't be copied into HOPS (backgrounds: 1, see Settings › Backgrounds). Use Retry there once the network is up.") {
+		t.Errorf("notice: %q", txt)
 	}
 }

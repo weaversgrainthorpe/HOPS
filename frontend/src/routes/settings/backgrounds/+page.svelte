@@ -85,7 +85,7 @@
 
   // Not copied into HOPS yet (Task 155): HOPS copies every background that arrives as a web address
   // into HOPS by itself (on import, and once when it was updated). Those it couldn't copy are listed
-  // here, each with why and where it is used, and Try again copies them now. The admin notice after
+  // here, each with why and where it is used, and Retry copies them now. The admin notice after
   // an update links here.
   let webAddresses = $state<BackgroundWebAddress[]>([]);
   let webError = $state('');
@@ -111,10 +111,10 @@
     try {
       const res = await copyBackgroundsIntoHops(urls);
       for (const [url, why] of Object.entries(res.failed)) {
-        notice(`Couldn't copy "${url}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Try again.`);
+        notice(`Couldn't copy "${url}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`);
       }
     } catch (e) {
-      notice(`Couldn't copy into HOPS: ${errorReason(e).replace(/[.\s]*$/, '.')} Click Try again.`);
+      notice(`Couldn't copy into HOPS: ${errorReason(e).replace(/[.\s]*$/, '.')} Click Retry.`);
     } finally {
       copyingWeb = null;
     }
@@ -159,9 +159,9 @@
     <p class="muted">
       HOPS keeps its own copy of every background, so it shows with no internet.
       {webAddresses.length === 1 ? 'This one is' : `These ${webAddresses.length} are`} still a web address on another site, so {webAddresses.length === 1 ? 'it is' : 'they are'} shown from there.
-      Each says why it isn't copied yet. Check that the address opens in your browser, then click Try again.
+      Each says why it isn't copied yet. Check that the address opens in your browser, then click Retry.
     </p>
-    {#if webRunning}<p class="muted small" role="status" data-web-running>HOPS is copying backgrounds into HOPS now. Try again when it has finished.</p>{/if}
+    {#if webRunning}<p class="muted small" role="status" data-web-running>HOPS is copying backgrounds into HOPS now. Retry when it has finished.</p>{/if}
     <ul class="not-copied-rows">
       {#each webAddresses as a (a.url)}
         <li data-not-copied-row>
@@ -170,12 +170,12 @@
             <span class="muted small">{notCopiedText(a.reason ?? "HOPS hasn't tried to copy it yet")}</span>
             <span class="muted small">Used by {a.uses.map(placeLabel).join(', ')}</span>
           </div>
-          <ActionButton action="retry" label="Try again" small busy={copyingWeb === a.url} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb([a.url], a.url)} />
+          <ActionButton action="retry" small busy={copyingWeb === a.url} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb([a.url], a.url)} />
         </li>
       {/each}
     </ul>
     {#if webAddresses.length > 1}
-      <ActionButton action="retry" label="Try again for all" small busy={copyingWeb === '*'} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb(webAddresses.map((a) => a.url), '*')} />
+      <ActionButton action="retry" label="Retry all" small busy={copyingWeb === '*'} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb(webAddresses.map((a) => a.url), '*')} />
     {/if}
   </section>
 {/if}

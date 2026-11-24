@@ -108,7 +108,7 @@ beforeEach(() => {
 });
 
 // Task 155: backgrounds HOPS couldn't copy into HOPS are listed (the notice after an update links
-// here), each with why and where it is used; Try again copies it and reads the lists again.
+// here), each with why and where it is used; Retry copies it and reads the lists again.
 describe('Settings › Backgrounds: not copied into HOPS yet', () => {
 	const GONE = 'https://img.example.invalid/gone.jpg';
 	const row = { url: GONE, reason: 'no answer within 5 seconds', uses: [{ ...base, kind: 'dashboard', id: 'd1', name: 'Home' }] };
@@ -132,12 +132,12 @@ describe('Settings › Backgrounds: not copied into HOPS yet', () => {
 		});
 		render(Page);
 		await waitFor(() => expect(document.querySelector('[data-web-problem]')?.textContent).toContain("couldn't copy backgrounds from other sites"));
-		expect(document.querySelector('[data-web-running]')?.textContent).toBe('HOPS is copying backgrounds into HOPS now. Try again when it has finished.');
+		expect(document.querySelector('[data-web-running]')?.textContent).toBe('HOPS is copying backgrounds into HOPS now. Retry when it has finished.');
 		// Never tried: said plainly, never "it couldn't copy".
 		expect(document.querySelector('[data-not-copied-row]')?.textContent).toContain("Not copied into HOPS yet: HOPS hasn't tried to copy it yet.");
 	});
 
-	it('lists each with why and where, and Try again copies it then reads the lists again', async () => {
+	it('lists each with why and where, and Retry copies it then reads the lists again', async () => {
 		api.getBackgroundWebAddresses.mockResolvedValueOnce({ addresses: [row], running: false, fetchedAt: 'now' });
 		api.copyBackgroundsIntoHops.mockResolvedValue({ copied: { [GONE]: '/backgrounds/addr-1.jpg' }, failed: {} });
 		render(Page);
@@ -150,21 +150,21 @@ describe('Settings › Backgrounds: not copied into HOPS yet', () => {
 		expect(r.textContent).toContain(GONE);
 		expect(r.textContent).toContain('Not copied into HOPS yet: no answer within 5 seconds.');
 		expect(r.textContent).toContain('Used by Home');
-		await fireEvent.click(within(listEl).getByRole('button', { name: 'Try again' }));
+		await fireEvent.click(within(listEl).getByRole('button', { name: 'Retry' }));
 		await waitFor(() => expect(api.copyBackgroundsIntoHops).toHaveBeenCalledWith([GONE]));
 		await waitFor(() => expect(document.querySelector('[data-not-copied-list]')).toBeNull());
 		expect(api.getBackgrounds.mock.calls.length).toBeGreaterThan(1);
 	});
 
-	it('a Try again that fails is said on the page', async () => {
+	it('a Retry that fails is said on the page', async () => {
 		api.getBackgroundWebAddresses.mockResolvedValue({ addresses: [row], running: false, fetchedAt: 'now' });
 		api.copyBackgroundsIntoHops.mockResolvedValue({ copied: {}, failed: { [GONE]: 'no answer within 5 seconds' } });
 		render(Page);
-		const btn = await screen.findByRole('button', { name: 'Try again' });
+		const btn = await screen.findByRole('button', { name: 'Retry' });
 		await fireEvent.click(btn);
 		await waitFor(() =>
 			expect(document.querySelector('[data-page-notice]')?.textContent).toContain(
-				`Couldn't copy "${GONE}" into HOPS: no answer within 5 seconds. Check that the address opens in your browser, then click Try again.`
+				`Couldn't copy "${GONE}" into HOPS: no answer within 5 seconds. Check that the address opens in your browser, then click Retry.`
 			)
 		);
 	});
