@@ -272,7 +272,8 @@ func (o *Orchestrator) SavedWarnings(sc *Scan) ScanWarnings {
 	case sc.State == StatePending || sc.State == StateRunning:
 	case sc.WarningsKept == WarningsKeptOlder:
 		out.NotKept = "older"
-	case sc.WarningsKept == WarningsKeptSomeLost:
+	case sc.WarningsKept == WarningsKeptSomeLost && !slices.Contains(out.Warnings, WarningsNotSaved):
+		// (Before a restart, WarningsNotSaved already says it.)
 		out.NotKept = "some-lost"
 	}
 	return out
@@ -318,7 +319,9 @@ func (o *Orchestrator) Warnings(scanID string) []string {
 func (o *Orchestrator) ClearWarnings(scanID string) {
 	o.warningsMu.Lock()
 	delete(o.warnings, scanID)
+	delete(o.warningKinds, scanID)
 	o.warningsMu.Unlock()
+	o.readFailLogged.Delete(scanID)
 }
 
 // Replaced is the scan's replaced results, by old id (nil when none or
@@ -1470,13 +1473,12 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	// never emit Results. Bounded by a 4s child ctx so a stalled DNS
 	// server can't drag out the prelude.
 	dctx, dcancel := context.WithTimeout(ctx, 4*time.Second)
-	dnsWarnings, namesMissing := enrichDNSForHosts(dctx, allow, hints)
-	for i, w := range dnsWarnings {
-		kind := ""
-		if i == 0 && namesMissing {
-			kind = WarningKindNamesMissing // the first is the names one (enrichDNSForHosts)
-		}
-		o.addWarningKind(scanID, kind, w)
+	namesWarning, dnsWarnings := enrichDNSForHosts(dctx, allow, hints)
+	if namesWarning != "" {
+		o.addWarningKind(scanID, WarningKindNamesMissing, namesWarning)
+	}
+	for _, w := range dnsWarnings {
+		o.addWarning(scanID, w)
 	}
 	dcancel()
 

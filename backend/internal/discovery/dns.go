@@ -78,20 +78,19 @@ func axfrWarning(zone string, err error) string {
 // The AXFR zone is the first `search` directive in /etc/resolv.conf; with
 // none, AXFR skips.
 //
-// namesMissing: some addresses' names couldn't be looked up; that warning
-// is then the first (the scan saves it typed, WarningKindNamesMissing).
-func enrichDNSForHosts(ctx context.Context, allow hostAllowlist, hints *PassiveHints) (warnings []string, namesMissing bool) {
+// namesWarning: said when some addresses' names couldn't be looked up, apart
+// from the others ("" when none), so the scan saves it typed
+// (WarningKindNamesMissing) without picking it by position.
+func enrichDNSForHosts(ctx context.Context, allow hostAllowlist, hints *PassiveHints) (namesWarning string, warnings []string) {
 	if hints == nil || len(allow) == 0 {
-		return nil, false
+		return "", nil
 	}
 
 	// PTR sweep first — fast and reliable for any host with a reverse
 	// DNS record. Runs concurrently across the host list.
 	if failed, total, firstErr := bulkReverseDNS(ctx, allowHostList(allow), hints); failed > 0 {
 		slog.Warn("discovery: reverse DNS failed for some addresses", "component", "discovery", "failed", failed, "total", total, "error", firstErr)
-		warnings = append(warnings, fmt.Sprintf(
-			"Some device names may be missing: %d of %d addresses couldn't be looked up.", failed, total))
-		namesMissing = true
+		namesWarning = fmt.Sprintf("Some device names may be missing: %d of %d addresses couldn't be looked up.", failed, total)
 	}
 
 	// AXFR is opportunistic. Pick a resolver IP + a candidate zone; if
@@ -99,14 +98,14 @@ func enrichDNSForHosts(ctx context.Context, allow hostAllowlist, hints *PassiveH
 	resolverIP, err := resolverFromResolvConf()
 	if err != nil {
 		slog.Warn("discovery: couldn't read the name server settings", "component", "discovery", "file", resolvConfPath, "error", err)
-		return append(warnings, "Names on your local domain may be missing: HOPS couldn't read this computer's name server settings ("+plainerr.Reason(err)+")."), namesMissing
+		return namesWarning, append(warnings, "Names on your local domain may be missing: HOPS couldn't read this computer's name server settings ("+plainerr.Reason(err)+").")
 	}
 	if resolverIP == "" {
-		return warnings, namesMissing
+		return namesWarning, warnings
 	}
 	zone := axfrCandidateZone()
 	if zone == "" {
-		return warnings, namesMissing
+		return namesWarning, warnings
 	}
 	actx, acancel := context.WithTimeout(ctx, axfrTimeout)
 	defer acancel()
@@ -118,7 +117,7 @@ func enrichDNSForHosts(ctx context.Context, allow hostAllowlist, hints *PassiveH
 			warnings = append(warnings, w)
 		}
 	}
-	return warnings, namesMissing
+	return namesWarning, warnings
 }
 
 // bulkReverseDNS resolves every IP in hosts to a hostname via the

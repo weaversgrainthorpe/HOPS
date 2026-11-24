@@ -50,7 +50,10 @@ const (
 	// together may grow to (Task 161 fix round, I1). A real one is a few
 	// dozen bytes; past either, the rest is counted, never read.
 	maxSnippetLineBytes = 64 << 10
-	maxSnippetBytes     = 8 << 20
+	maxSnippetBytes     = 2 << 20
+	// maxSnippetPlaceholders: the most {args…} in one snippet line (a real
+	// one has one or two); a line with more is counted, never read (R1).
+	maxSnippetPlaceholders = 64
 	// maxNginxTargetBytes, maxNginxSetBytes, maxNginxTargetVars: the longest
 	// proxy_pass target and "set" value HOPS puts together, and the most
 	// "$" values in one target (I2). A real host:port is short; past these,
@@ -676,6 +679,10 @@ func caddyPairs(text string, c *pairCollector) {
 		if snippet != "" {
 			// Only what an import uses: its reverse_proxy and "to" lines (and the braces around them).
 			if f := strings.Fields(ln.text); f[0] == "reverse_proxy" || f[0] == "to" {
+				if strings.Count(ln.text, "{args") > maxSnippetPlaceholders {
+					c.offeredOver++ // built to be slow: counted, said with the other limits
+					continue
+				}
 				snippets[snippet] = append(snippets[snippet], ln)
 			}
 			continue
@@ -776,7 +783,9 @@ func caddyPairs(text string, c *pairCollector) {
 				}
 				continue
 			}
-			if snipWork += len(body); snipWork > maxSnippetLines {
+			// Once the file's budget is spent, each further import is counted
+			// before anything is built (R1): many small imports can't add up.
+			if snipWork += len(body); snipWork > maxSnippetLines || snipBytes >= maxSnippetBytes {
 				c.offeredOver++ // past the most HOPS reads: counted, said with the other limits
 				continue
 			}
@@ -786,7 +795,8 @@ func caddyPairs(text string, c *pairCollector) {
 					snipProxy = -1
 				}
 				line, ok := caddyArgs(sl.text, args)
-				if snipBytes += len(line); !ok || snipBytes > maxSnippetBytes {
+				// Charged for the work (the line read and what it grew to), not only the result.
+				if snipBytes += len(sl.text) + len(line); !ok || snipBytes > maxSnippetBytes {
 					c.offeredOver++ // grew past the most HOPS reads: counted, said with the other limits
 					break
 				}

@@ -233,6 +233,16 @@ func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
 		"caddy, one import with many arguments": func(n int) string {
 			return "(p) {\n" + build(n/2, "", "\treverse_proxy {args[:]} # %d\n") + "}\ns.example.com {\n\timport p " + build(n/2, "", "192.0.2.%d:80 ") + "\n}\n"
 		},
+		// Follow-up (R1): many small imports of a line with many placeholders.
+		"caddy, 1,000 {args[:]} imported many times with short arguments": func(n int) string {
+			return "(p) {\n\treverse_proxy " + strings.Repeat("{args[:]} ", 1000) + "\n}\n" + build(n, "", "s%d.example.com {\n\timport p 192.0.2.1:80 192.0.2.2:80 192.0.2.3:80 192.0.2.4:80\n}\n")
+		},
+		"caddy, 7,000 {args[0]} imported many times": func(n int) string {
+			return "(p) {\n\treverse_proxy " + strings.Repeat("{args[0]} ", 7000) + "\n}\n" + build(n, "", "import p a%d\n")
+		},
+		"caddy, 64 {args[:]} imported many times with short arguments": func(n int) string {
+			return "(p) {\n\treverse_proxy " + strings.Repeat("{args[:]} ", 64) + "\n}\n" + build(n, "", "s%d.example.com {\n\timport p 192.0.2.1:80 192.0.2.2:80 192.0.2.3:80 192.0.2.4:80\n}\n")
+		},
 		"nginx, one target with many values": func(n int) string {
 			return "server { server_name a.example.com;\n set $v " + strings.Repeat("a", n/2) + ";\n set $w " + strings.Repeat("b", 200) + ";\n proxy_pass http://" + strings.Repeat("$w", n/4) + ";\n}\n"
 		},
@@ -272,7 +282,7 @@ func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
 		if alloc > maxCraftedAlloc {
 			t.Errorf("%s: %d MB allocated reading a 5 MB file, over %d MB", name, alloc>>20, maxCraftedAlloc>>20)
 		}
-		if big > 16*small/2+200*time.Millisecond || big > 60*time.Second {
+		if big > 16*small/2+200*time.Millisecond || big > 10*time.Second { // a few seconds here; a Pi Zero is about 10 times slower
 			t.Errorf("%s: %v for 5 MB, %v for a quarter of it: more than in step with the size", name, big, small)
 		}
 	}

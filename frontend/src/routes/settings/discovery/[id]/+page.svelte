@@ -69,6 +69,8 @@
   // Task 161: names HOPS couldn't look up (typed), and why warnings may not all be shown.
   let namesMissing = $state(false);
   let warningsNotKept = $state('');
+  // Some warnings couldn't be saved (N10): said in the warnings box, not as an information note.
+  const warningsLost = $derived(warningsNotKept === 'some-lost' ? warningsNotKeptText(warningsNotKept, scan) : '');
   // Your domain (Task 138): what the scan found when it tried each named machine's link, counted.
   let domainNote = $derived(domainSummary(results, scan?.domainLinks, scan?.state, namesMissing));
   // The machines this scan ran out of time on, named (Task 119); shown with the warnings and a link
@@ -1270,7 +1272,7 @@
       <div class="alert-error scan-error" role="alert">Couldn't finish the {scanWord}{scan.errorMessage ? `: ${scan.errorMessage.replace(/\.$/, '')}` : ''}.</div>
     {/if}
 
-    {#if warnings.length > 0 || outOfTime || fileWarnings.length > 0}
+    {#if warnings.length > 0 || outOfTime || fileWarnings.length > 0 || warningsLost}
       <div class="status-banner boxed warnings" role="alert">
         <Icon icon="mdi:alert-outline" width="20" />
         <div>
@@ -1278,6 +1280,10 @@
           <ul>
             {#each warnings as w}<li>{w}</li>{/each}
             {#each fileWarnings as w}<li>{w}</li>{/each}
+            {#if warningsLost}
+              <!-- Task 161 follow-up (N10): a warning that couldn't be saved is a real failure: the warnings box. -->
+              <li data-testid="warnings-lost">{warningsLost}</li>
+            {/if}
             {#if outOfTime}
               <li data-testid="out-of-time-warning">
                 {outOfTime} See what HOPS couldn't finish in
@@ -1297,9 +1303,9 @@
       <FileCheckGroups notes={fileNotes} rows={fileRows} alreadyRows={fileRowsAlready} {dashboardsKnown} />
     {/if}
 
-    {#if warningsNotKeptText(warningsNotKept, scan)}
+    {#if warningsNotKept === 'older'}
       <!-- Task 161 fix round (I4): provenance, not a problem the scan had: the information note's look. -->
-      <p class="status-banner boxed tone-info domain-summary" role="status" data-testid="warnings-not-kept">
+      <p class="status-banner boxed tone-info info-note" role="status" data-testid="warnings-not-kept">
         <Icon icon="mdi:information-outline" width="20" />
         <span>{warningsNotKeptText(warningsNotKept, scan)}</span>
       </p>
@@ -1529,7 +1535,7 @@
   .file-address { overflow-wrap: anywhere; }
   .scan-error { margin-bottom: 1rem; }
   /* Your domain's summary: the warnings box's spacing. */
-  .domain-summary { margin: 0 0 1rem; }
+  .domain-summary, .info-note { margin: 0 0 1rem; }
   /* Your domain's line under a row's link, its switch button beside it (wrapping when narrow). */
   .domain-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; margin-top: 0.25rem; overflow-wrap: anywhere; }
   .progress { margin-bottom: 1rem; }

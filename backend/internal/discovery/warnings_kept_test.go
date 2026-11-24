@@ -82,9 +82,13 @@ func TestScanWarningsNotSavedSaid(t *testing.T) {
 	if sc.WarningsKept != WarningsKeptSomeLost {
 		t.Errorf("keeps_warnings = %d, want %d", sc.WarningsKept, WarningsKeptSomeLost)
 	}
+	sc.State = StateComplete
+	// Before a restart, WarningsNotSaved already says it: not said twice (N10).
+	if v := o.SavedWarnings(sc); v.NotKept != "" {
+		t.Errorf("before a restart: %+v", v)
+	}
 	restarted := NewOrchestrator(store, nil)
 	t.Cleanup(restarted.Stop)
-	sc.State = StateComplete
 	if v := restarted.SavedWarnings(sc); v.NotKept != "some-lost" {
 		t.Errorf("after a restart: %+v", v)
 	}
@@ -169,5 +173,30 @@ func TestScanStartReasonSaidWhenNotSaved(t *testing.T) {
 	o.runScan("bad")
 	if got := strings.Join(o.Warnings("bad"), "\n"); !strings.Contains(got, "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan") {
 		t.Errorf("warnings = %q", got)
+	}
+}
+
+// Task 161 follow-up (N9): deleting a scan drops what HOPS held for it here:
+// its warnings, their kinds and its "read failure logged" mark.
+func TestClearWarningsDropsKindsAndLogMark(t *testing.T) {
+	o, store, _ := newLimitsOrchestrator(t)
+	sc, err := store.CreateScan("w9", "192.0.2.0/24", "light", "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.addWarningKind(sc.ID, WarningKindNamesMissing, "Some names may be missing.")
+	if _, err := store.db.Exec(`DROP TABLE scan_warnings`); err != nil {
+		t.Fatal(err)
+	}
+	o.SavedWarnings(sc) // the read fails: logged, and marked
+	if _, ok := o.readFailLogged.Load(sc.ID); !ok {
+		t.Fatalf("read failure not marked")
+	}
+	o.ClearWarnings(sc.ID)
+	o.warningsMu.RLock()
+	_, kinds := o.warningKinds[sc.ID]
+	o.warningsMu.RUnlock()
+	if _, logged := o.readFailLogged.Load(sc.ID); kinds || logged || len(o.Warnings(sc.ID)) != 0 {
+		t.Errorf("left after clear: kinds %v, logged %v, warnings %q", kinds, logged, o.Warnings(sc.ID))
 	}
 }

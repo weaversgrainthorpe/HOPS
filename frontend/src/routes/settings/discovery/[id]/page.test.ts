@@ -964,9 +964,19 @@ describe('a file check: where every address went (Task 142)', () => {
     const note = await screen.findByTestId('warnings-not-kept');
     expect(note.getAttribute('role')).toBe('status');
     expect(note.className).toContain('tone-info');
+    expect(note.className).toContain('info-note');
     expect(note.textContent).toContain("This check is from an older HOPS, which didn't keep a check's warnings after a restart");
     expect(note.textContent).toContain('click Check a file above');
     expect(document.querySelector('.status-banner.warnings')).toBeNull();
+  });
+
+  it('Task 161 follow-up (N10): warnings that could not all be saved are a failure: said in the warnings box', async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [fileRow('r1', 'http://wiki.lan/')], recentHosts: [], phase: '', warnings: [], warningsNotKept: 'some-lost' });
+    render(Page);
+    const li = await screen.findByTestId('warnings-lost');
+    expect(li.textContent).toContain("HOPS couldn't save some of this check's warnings");
+    expect(li.closest('.status-banner.warnings')?.getAttribute('role')).toBe('alert');
+    expect(screen.queryByTestId('warnings-not-kept')).toBeNull();
   });
 
   it('Task 161 fix round: no note when every warning is here', async () => {
