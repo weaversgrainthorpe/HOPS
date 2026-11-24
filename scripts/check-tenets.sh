@@ -114,6 +114,18 @@ else
   note "✗ couldn't search tracked files for home-network addresses (git grep exit $rc): $priv"
 fi
 
+echo "▸ No dev code in the product: every shipped build has no build tags"
+# Dev-only code (the dev tag) and the owner's hops-staging extras (partycycle) are behind build tags that no
+# shipped build sets: the release, RC, Docker and plain builds run `go build` with no -tags at all.
+# (release.yml's `go test -tags dev` is a test run, not a build, so only `go build` lines are read.)
+tagged=$(grep -nE 'go build' scripts/build.sh scripts/build-rc.sh Dockerfile .github/workflows/release.yml | grep -E -- '-tags' || true)
+if [[ -n "$tagged" ]]; then
+  fail=1; note "✗ a shipped build sets build tags, so dev-only code could ship:"
+  printf '%s\n' "$tagged" | sed 's/^/        /'
+else
+  note "✓ no shipped build sets build tags"
+fi
+
 echo "▸ Tenet 12 (One way to do each thing): consistency guard tests present"
 # The guards themselves run in vitest (CI frontend job). This static check only
 # makes sure none of them has been deleted or renamed away.
