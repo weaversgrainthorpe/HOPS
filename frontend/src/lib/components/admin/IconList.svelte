@@ -157,6 +157,9 @@
   });
 
   let noCategoryN = $derived(noCategoryCount(uploads, pool));
+  // The counts are shown only once both your icons and the Dashboard Icons list are read: before that
+  // (or when that list couldn't be read) they would be too low, so none are shown rather than wrong ones.
+  let countsReady = $derived(loaded && !!built.info);
   const categoryName = (id: string) => id === NO_CATEGORY ? NO_CATEGORY_LABEL : lib.categories.find((c) => c.id === id)?.name ?? id;
   // Unknown (null) when the usage couldn't be read or doesn't cover this icon yet (never "Not used").
   const usesOf = (id: string): IconUse[] | null => yourIconUses(usage, id);
@@ -331,7 +334,7 @@
   <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->
   <div class="field">
     <label for={choosing ? 'picker-category' : 'icons-category'}>Category</label>
-    <CategorySelect id={choosing ? 'picker-category' : 'icons-category'} categories={lib.categories} counts={bothCounts} headLabel={YOUR_ICONS.name} noCategoryLabel={NO_CATEGORY_LABEL} noCategoryCount={loaded ? noCategoryN : undefined} allLabel="All categories" allCount={loaded ? uploads.length + pool.length : undefined} bind:value={filterCategory} />
+    <CategorySelect id={choosing ? 'picker-category' : 'icons-category'} categories={lib.categories} counts={countsReady ? bothCounts : null} headLabel={YOUR_ICONS.name} noCategoryLabel={NO_CATEGORY_LABEL} noCategoryCount={countsReady ? noCategoryN : undefined} allLabel="All categories" allCount={countsReady ? uploads.length + pool.length : undefined} bind:value={filterCategory} />
   </div>
   <SortBy bind:value={sort} options={SORTS} />
 </div>

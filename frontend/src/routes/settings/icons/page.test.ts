@@ -752,6 +752,10 @@ describe('/settings/icons', () => {
 		expect(screen.getByText(/Couldn't load the Dashboard Icons list: server down\./)).toBeTruthy();
 		// The library's Dashboard Icons are still listed.
 		expect(within(screen.getByRole('list', { name: 'Built-in icons' })).getByText('Docker')).toBeTruthy();
+		// The Category list shows no counts (they would be too low), never wrong ones.
+		const cat = screen.getByLabelText('Category') as HTMLSelectElement;
+		expect([...cat.options].some((o) => /\(\d/.test(o.textContent ?? ''))).toBe(false);
+		expect(cat.options[0].textContent).toBe('All categories');
 	});
 
 	it('an offline set that did not load is said, not shown as "0 icons bundled"', async () => {
