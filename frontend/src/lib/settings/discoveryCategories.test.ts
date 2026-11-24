@@ -32,7 +32,9 @@ function files(dir: string): string[] {
     // list by the Go test TestFrontendCategoryFixtureMatchesBuiltins); the app never imports it.
     if (statSync(p).isDirectory()) {
       if (p !== join(SRC, 'test')) out.push(...files(p));
-    } else if (/\.(ts|svelte)$/.test(n) && !/\.test\.ts$/.test(n)) out.push(p);
+    } else if (/\.(ts|svelte)$/.test(n) && !/\.test\.ts$/.test(n) && !/^set-categories-.*\.ts$/.test(n)) out.push(p);
+    // The generated set-categories-*.ts files (Tasks 149–150) are ICON sets' own category names
+    // (Dashboard Icons has a "Security" too); they are not a copy of the discovery list.
   }
   return out;
 }
