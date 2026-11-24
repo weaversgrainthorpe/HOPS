@@ -123,6 +123,7 @@ func (r *Router) handleBackgroundCategories(w http.ResponseWriter, req *http.Req
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	// Lock order: bgMu, then iconFilesMu, then a database transaction (backgrounds_web_copy.go).
 	r.bgMu.Lock()
 	defer r.bgMu.Unlock()
 	bgData, err := r.loadBackgroundData()
@@ -207,6 +208,7 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 		writeJSONError(w, "Built-in categories can't be "+verb+".", http.StatusBadRequest)
 		return
 	}
+	// Lock order: bgMu, then iconFilesMu, then a database transaction (backgrounds_web_copy.go).
 	r.bgMu.Lock()
 	defer r.bgMu.Unlock()
 	bgData, err := r.loadBackgroundData()

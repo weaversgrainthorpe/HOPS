@@ -7,7 +7,7 @@
   import Modal from '$lib/components/shared/Modal.svelte';
   import { importConfig, previewImport, httpStatusOf } from '$lib/utils/api';
   import {
-    importProblems, initialChoices, choicesReady, allSkipped, summaryLines, previewReading, importingText,
+    importProblems, initialChoices, choicesReady, allSkipped, summaryLines, previewReading, importingText, copyInFor, copyInLine,
     type ImportChoice, type ImportPreview
   } from '$lib/utils/importResult';
   import { sizeText } from '$lib/backgrounds/backgroundManage';
@@ -48,6 +48,10 @@
   const nothing = $derived(allSkipped(choices));
   const clashes = $derived(preview ? preview.dashboards.filter((d) => d.clash).length : 0);
   const reading = $derived(preview ? previewReading(preview, autoMatchIcons) : null);
+  // The pictures it will copy in from other sites, for the dashboards not skipped (fix round 2, M8).
+  const copyIn = $derived(preview ? copyInFor(preview, choices) : { backgrounds: 0, icons: 0 });
+  const copyLine = $derived(copyInLine(copyIn));
+  const copyTotal = $derived(copyIn.backgrounds + copyIn.icons);
 
   function clearFile() {
     checkSeq++;
@@ -253,7 +257,7 @@
         <ul data-testid="import-bring-in">
           {#each reading.bringIn as line, i (i)}<li>{line}</li>{/each}
           {#each reading.icons as line, i (i)}<li>{line}</li>{/each}
-          {#if reading.copyIn}<li data-testid="import-copy-in">{reading.copyIn}</li>{/if}
+          {#if copyLine}<li data-testid="import-copy-in">{copyLine}</li>{/if}
         </ul>
         <p class="preview-sub">What it will leave out:</p>
         {#if reading.leaveOut.length}
@@ -359,8 +363,8 @@
         <p class="hint footer-why" data-testid="import-off-why">Import is off: HOPS can't import this file (see above).</p>
       {/if}
       <!-- Done: only the × (an information-only dialog has no footer Close). -->
-      {#if importing && reading && reading.copyTotal > 0}
-        <p class="hint footer-why" role="status" data-testid="import-copying">{importingText(reading.copyTotal)}</p>
+      {#if importing && copyTotal > 0}
+        <p class="hint footer-why" role="status" data-testid="import-copying">{importingText(copyTotal)}</p>
       {/if}
       {#if !done && !partial}
         <ActionButton action="cancel" onclick={onClose} />

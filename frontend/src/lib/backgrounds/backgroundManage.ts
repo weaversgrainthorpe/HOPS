@@ -359,3 +359,12 @@ export function notCopiedText(reason?: string | null): string {
 	const why = (reason ?? '').trim().replace(/[.\s]+$/, '');
 	return why ? `${NOT_COPIED}: ${why}.` : `${NOT_COPIED}.`;
 }
+
+/**
+ * Said when Retry over several backgrounds or icons reached HOPS's limit of copies a minute: HOPS's
+ * own words, then how many were left (`noun`: "background" or "icon"), and what to do.
+ */
+export function notTriedWords(left: number, limitWords: string, noun: 'background' | 'icon'): string {
+	const lead = limitWords.trim().replace(/[.\s]*$/, '.');
+	return `${lead ? `${lead} ` : ''}${left === 1 ? `1 ${noun} was` : `${left} ${noun}s were`} not tried yet: click Retry again in a minute.`;
+}

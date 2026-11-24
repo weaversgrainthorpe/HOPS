@@ -106,7 +106,7 @@ func TestIconWebCopy_Import(t *testing.T) {
 }
 
 // The upgrade pass runs before serving, is marked done and never runs again; its notice has both
-// counts; Try again copies a failed one.
+// counts; Retry copies a failed one.
 func TestIconWebCopy_UpgradeOnceAndTryAgain(t *testing.T) {
 	site := newBgSite(t)
 	sky, gone := site.srv.URL+"/sky.png", site.srv.URL+"/gone.png"
@@ -141,7 +141,7 @@ func TestIconWebCopy_UpgradeOnceAndTryAgain(t *testing.T) {
 	if txt := noticeText(t, c, noticePictureCopy); txt != "" {
 		t.Errorf("warning still shown: %q", txt)
 	}
-	if txt := noticeText(t, c, noticePictureCopyDone); txt != "Copied 1 picture into HOPS from other sites when HOPS was updated (icons: 1): they are in Your backgrounds and Your icons (Uploads) and now show with no internet." {
+	if txt := noticeText(t, c, noticePictureCopyDone); txt != "Copied 1 picture into HOPS from other sites when HOPS was updated (icons: 1): they are in Your icons (Uploads) and now show with no internet." {
 		t.Errorf("copied notice: %q", txt)
 	}
 	if _, list := c.do("GET", "/api/icons/web-addresses", nil); fmt.Sprint(list["addresses"]) != "[]" {
@@ -179,7 +179,7 @@ func TestIconWebCopy_UpgradeTimeCap(t *testing.T) {
 	}
 }
 
-// Try again never fetches a refused address (link-local: the dialer refuses it before connecting),
+// Retry never fetches a refused address (link-local: the dialer refuses it before connecting),
 // and says why.
 func TestIconWebCopy_TryAgainRefusedAddress(t *testing.T) {
 	r, _, _ := setupTestRouterInDir(t, t.TempDir())
@@ -307,10 +307,17 @@ func TestIconWebCopy_DetectorAndCategoryIcons(t *testing.T) {
 		t.Errorf("icon category %q, Discovery category %q, detector %q (copy %q)", a, b, d, copied)
 	}
 	data, _ = r.loadBackgroundData()
+	foundTrips := false
 	for _, c := range data.Categories {
-		if c.ID == "trips" && c.Icon != copied {
-			t.Errorf("background category icon %q", c.Icon)
+		if c.ID == "trips" {
+			foundTrips = true
+			if c.Icon != copied {
+				t.Errorf("background category icon %q", c.Icon)
+			}
 		}
+	}
+	if !foundTrips {
+		t.Error("the background category \"trips\" is gone")
 	}
 	c := newClient(t, h)
 	code, cfg := c.do("GET", "/api/config", nil)
@@ -334,5 +341,120 @@ func TestIconWebCopy_DetectorAndCategoryIcons(t *testing.T) {
 	_, list := c.do("GET", "/api/icons/web-addresses", nil)
 	if s := fmt.Sprint(list["addresses"]); !strings.Contains(s, gone) || !strings.Contains(s, "kind:detector") {
 		t.Errorf("list: %s", s)
+	}
+}
+
+// Fix round 2, I1: the lock order. A Retry never holds the database while it waits for bgMu (the
+// pool has one connection): while another request holds bgMu, the database still answers. Before
+// the fix the Retry opened its transaction and then waited for bgMu, and this read hung.
+func TestIconWebCopy_LockOrderNeverHoldsTheDatabase(t *testing.T) {
+	r, _, db := setupTestRouterInDir(t, t.TempDir())
+	site := newBgSite(t)
+	r.bgMu.Lock()
+	locked := true
+	defer func() {
+		if locked {
+			r.bgMu.Unlock()
+		}
+	}()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _, _ = r.tryAgainIconCopy(context.Background(), site.srv.URL+"/sky.png")
+	}()
+	time.Sleep(300 * time.Millisecond) // the Retry is now waiting for bgMu
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var n int
+	err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM icons").Scan(&n)
+	r.bgMu.Unlock()
+	locked = false
+	if err != nil {
+		t.Fatalf("the database didn't answer while a Retry waited for bgMu (lock order broken): %v", err)
+	}
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		t.Fatal("the Retry never finished")
+	}
+}
+
+// Fix round 2, I2: a copied icon that can't be put in place in your background categories (an
+// unwritable backgrounds.json) is recorded as failed with the true reason: listed, counted, never
+// "hasn't tried yet".
+func TestIconWebCopy_BackgroundCategoryPlaceFailureIsRecorded(t *testing.T) {
+	dir := t.TempDir()
+	r, h, db := setupTestRouterInDir(t, dir)
+	site := newBgSite(t)
+	sky := site.srv.URL + "/sky.png"
+	data, err := r.loadBackgroundData()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data.Categories = append(data.Categories, BackgroundCategory{ID: "trips", Name: "Trips", Icon: sky})
+	if err := r.saveBackgroundData(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "icons"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	res, _, err := r.tryAgainIconCopy(context.Background(), sky)
+	if err != nil || res.Failed[sky] != placeNotPossible {
+		t.Fatalf("retry: %+v %v", res, err)
+	}
+	_ = os.Chmod(dir, 0o755)
+	if rec, _ := loadCopyRecord(db, iconCopyMarker); rec.Failed[sky].Reason != placeNotPossible {
+		t.Errorf("record: %+v", rec)
+	}
+	c := newClient(t, h)
+	_, list := c.do("GET", "/api/icons/web-addresses", nil)
+	if s := fmt.Sprint(list["addresses"]); !strings.Contains(s, "couldn't put it in place in your background categories") || !strings.Contains(s, "kind:background-category") {
+		t.Errorf("list: %s", s)
+	}
+	if txt := noticeText(t, c, noticePictureCopy); !strings.Contains(txt, "icons: 1, see Settings › Icons") {
+		t.Errorf("notice: %q", txt)
+	}
+}
+
+// Fix round 2, M9: Retry for a detector's icon copies it and puts the copy in the detector.
+func TestIconWebCopy_RetryForADetectorIcon(t *testing.T) {
+	_, h, db := setupTestRouterInDir(t, t.TempDir())
+	site := newBgSite(t)
+	sky := site.srv.URL + "/sky.png"
+	if _, err := db.Exec("INSERT INTO user_detectors (id, name, icon) VALUES ('my-app', 'My app', ?)", sky); err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, h)
+	code, resp := c.do("POST", "/api/icons/web-addresses", map[string]any{"url": sky})
+	copied, _ := resp["copied"].(map[string]any)
+	if code != 200 || copied[sky] == nil {
+		t.Fatalf("retry: %d %v", code, resp)
+	}
+	var icon string
+	if err := db.QueryRow("SELECT icon FROM user_detectors WHERE id = 'my-app'").Scan(&icon); err != nil || icon != copied[sky] {
+		t.Errorf("detector icon %q (%v), want %v", icon, err, copied[sky])
+	}
+}
+
+// Fix round 2, M9: the icons' pass reaching no network is tried at up to 3 starts in all.
+func TestIconWebCopy_NetworkDownAtMostThreeStarts(t *testing.T) {
+	closed := httptest.NewServer(http.NotFoundHandler())
+	dead := closed.URL
+	closed.Close()
+	r, _, db := setupTestRouterCore(t, webIconDoc(t, dead+"/a.png", dead+"/b.png"), nil, nil, t.TempDir())
+	if rec, _ := loadCopyRecord(db, iconCopyMarker); rec.Done || rec.Attempts != 1 {
+		t.Fatalf("after start 1: %+v", rec)
+	}
+	r.upgradeIconCopy()
+	r.upgradeIconCopy()
+	if rec, _ := loadCopyRecord(db, iconCopyMarker); !rec.Done || rec.Attempts != 3 || len(rec.Failed) != 2 {
+		t.Fatalf("after start 3: %+v", rec)
+	}
+	if res := r.upgradeIconCopy(); res.Ran {
+		t.Errorf("start 4 ran")
 	}
 }

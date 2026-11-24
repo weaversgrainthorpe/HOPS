@@ -223,7 +223,7 @@ func TestBackgroundWebCopy_UpgradeRunsBeforeServing(t *testing.T) {
 }
 
 // Marked done, the pass never runs again (the next start does nothing, fetches nothing), even for
-// the one that failed: only Try again fetches it, and once it is copied the warning goes and the
+// the one that failed: only Retry fetches it, and once it is copied the warning goes and the
 // dismissible "copied" notice is left.
 func TestBackgroundWebCopy_DoneOnceThenOnlyTryAgain(t *testing.T) {
 	site := newBgSite(t)
@@ -241,7 +241,7 @@ func TestBackgroundWebCopy_DoneOnceThenOnlyTryAgain(t *testing.T) {
 		t.Errorf("revision changed: %d → %d", rev, again)
 	}
 
-	// Try again, the site fixed.
+	// Retry, the site fixed.
 	site.fix()
 	code, resp := c.do("POST", "/api/backgrounds/web-addresses", map[string]any{"url": gone})
 	copied, _ := resp["copied"].(map[string]any)
@@ -255,7 +255,7 @@ func TestBackgroundWebCopy_DoneOnceThenOnlyTryAgain(t *testing.T) {
 	if txt := noticeText(t, c, noticePictureCopy); txt != "" {
 		t.Errorf("warning still shown: %q", txt)
 	}
-	if txt := noticeText(t, c, noticePictureCopyDone); txt != "Copied 1 picture into HOPS from other sites when HOPS was updated (backgrounds: 1): they are in Your backgrounds and Your icons (Uploads) and now show with no internet." {
+	if txt := noticeText(t, c, noticePictureCopyDone); txt != "Copied 1 picture into HOPS from other sites when HOPS was updated (backgrounds: 1): they are in Your backgrounds (Uploads) and now show with no internet." {
 		t.Errorf("copied notice: %q", txt)
 	}
 	if code, _ := c.do("POST", "/api/notices/"+noticePictureCopyDone+"/dismiss", nil); code != 200 {
@@ -301,7 +301,7 @@ func TestBackgroundWebCopy_UpgradeTimeCap(t *testing.T) {
 	}
 }
 
-// A dashboard open in edit mode is left to its editor; Try again still gives its form the copy.
+// A dashboard open in edit mode is left to its editor; Retry still gives its form the copy.
 func TestBackgroundWebCopy_LeavesEditedDashboard(t *testing.T) {
 	r, _, db := setupTestRouterInDir(t, t.TempDir())
 	seed(t, db)
@@ -536,7 +536,7 @@ func TestBackgroundWebCopy_NetworkDownNotDone(t *testing.T) {
 		t.Fatalf("record %+v", rec)
 	}
 	c := newClient(t, h)
-	if txt := noticeText(t, c, noticePictureCopy); !strings.HasPrefix(txt, "When HOPS was updated it couldn't reach the network, so it couldn't copy 2 pictures from other sites into HOPS (backgrounds: 2, see Settings › Backgrounds). It tries again when it next starts (at most 3 starts), or use Retry there.") {
+	if txt := noticeText(t, c, noticePictureCopy); !strings.HasPrefix(txt, "When HOPS was updated it couldn't reach the network, so it couldn't copy 2 pictures from other sites into HOPS (backgrounds: 2, see Settings › Backgrounds). It tries again when it next starts (at up to 3 starts in all), or use Retry there.") {
 		t.Errorf("notice: %q", txt)
 	}
 	if res := r.upgradeBackgroundCopy(); !res.Ran {
@@ -578,5 +578,69 @@ func TestBackgroundWebCopy_NetworkDownAtMostThreeStarts(t *testing.T) {
 	}
 	if txt := noticeText(t, newClient(t, h), noticePictureCopy); !strings.HasPrefix(txt, "When HOPS was updated it couldn't reach the network at 3 starts, so it has stopped trying by itself: 1 picture couldn't be copied into HOPS (backgrounds: 1, see Settings › Backgrounds). Use Retry there once the network is up.") {
 		t.Errorf("notice: %q", txt)
+	}
+}
+
+// Fix round 2, M5: addresses not tried because the time ran out are not answers: with none tried at
+// all the pass isn't marked done.
+func TestBackgroundWebCopy_NotTriedIsNoAnswer(t *testing.T) {
+	site := newBgSite(t)
+	old := bgUpgradeBudget
+	bgUpgradeBudget = time.Nanosecond
+	t.Cleanup(func() { bgUpgradeBudget = old })
+	_, _, db := setupTestRouterCore(t, webDoc(t, site.srv.URL+"/sky.png", site.srv.URL+"/gone.png"), nil, nil, t.TempDir())
+	rec, _ := loadBgCopyRecord(db)
+	if rec.Done || !rec.NetworkDown || rec.Attempts != 1 || site.hits.Load() != 0 {
+		t.Fatalf("record %+v, fetches %d", rec, site.hits.Load())
+	}
+}
+
+// Fix round 2, M5: after HOPS stopped trying by itself, a Retry that gets a real answer clears the
+// "stopped trying" words.
+func TestBackgroundWebCopy_GaveUpClearsAfterARealAnswer(t *testing.T) {
+	closed := httptest.NewServer(http.NotFoundHandler())
+	dead := closed.URL
+	closed.Close()
+	r, h, db := setupTestRouterCore(t, webDoc(t, dead+"/a.png"), nil, nil, t.TempDir())
+	r.upgradeBackgroundCopy()
+	r.upgradeBackgroundCopy()
+	c := newClient(t, h)
+	if txt := noticeText(t, c, noticePictureCopy); !strings.Contains(txt, "stopped trying by itself") {
+		t.Fatalf("notice: %q", txt)
+	}
+	site := newBgSite(t)
+	if code, _ := c.do("POST", "/api/backgrounds/web-addresses", map[string]any{"url": site.srv.URL + "/gone.png"}); code != 200 {
+		t.Fatal(code)
+	}
+	if rec, _ := loadBgCopyRecord(db); rec.NetworkDown {
+		t.Errorf("record still says no network: %+v", rec)
+	}
+	if txt := noticeText(t, c, noticePictureCopy); strings.Contains(txt, "stopped trying") || !strings.Contains(txt, "1 picture couldn't be copied (backgrounds: 1") {
+		t.Errorf("notice: %q", txt)
+	}
+}
+
+// Fix round 2, M2: a damaged copy record is said, the page still lists every address (each with
+// "why isn't known"), the upgrade doesn't run by itself, and a Retry writes a sound record.
+func TestBackgroundWebCopy_DamagedRecord(t *testing.T) {
+	site := newBgSite(t)
+	r, h, db := setupTestRouterCore(t, webDoc(t, site.srv.URL+"/gone.png"), nil, nil, t.TempDir())
+	if _, err := db.Exec("UPDATE once_markers SET state = '{not json' WHERE name = ?", bgCopyMarker); err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, h)
+	if txt := noticeText(t, c, noticePictureCopy); !strings.Contains(txt, "record of which backgrounds it couldn't copy into HOPS was damaged") {
+		t.Errorf("notice: %q", txt)
+	}
+	code, list := c.do("GET", "/api/backgrounds/web-addresses", nil)
+	if code != 200 || !strings.Contains(fmt.Sprint(list["addresses"]), damagedWhy) {
+		t.Errorf("list: %d %v", code, list)
+	}
+	if res := r.upgradeBackgroundCopy(); res.Ran {
+		t.Errorf("the pass ran by itself on a damaged record")
+	}
+	c.do("POST", "/api/backgrounds/web-addresses", map[string]any{"url": site.srv.URL + "/gone.png"})
+	if _, err := loadBgCopyRecord(db); err != nil {
+		t.Errorf("record still damaged: %v", err)
 	}
 }

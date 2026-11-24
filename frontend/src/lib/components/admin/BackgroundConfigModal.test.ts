@@ -373,7 +373,7 @@ describe('BackgroundConfigModal at every level', () => {
       running: false,
       fetchedAt: ''
     });
-    vi.mocked(api.copyBackgroundsIntoHops).mockResolvedValue({ copied: { 'https://img.example.invalid/photo.jpg': '/backgrounds/addr-1.png' }, failed: {} });
+    vi.mocked(api.copyBackgroundsIntoHops).mockResolvedValue({ copied: { 'https://img.example.invalid/photo.jpg': '/backgrounds/addr-1.png' }, failed: {}, notTried: [], limitWords: '' });
     const { onSave } = open('tab', { type: 'slideshow', images: ['https://img.example.invalid/photo.jpg', '/presets/network-grid.jpg'] });
     await waitFor(() =>
       expect(document.querySelector('[data-not-copied]')?.textContent).toContain('https://img.example.invalid/photo.jpg: no answer within 5 seconds.')
@@ -395,7 +395,7 @@ describe('BackgroundConfigModal at every level', () => {
       running: false,
       fetchedAt: ''
     });
-    vi.mocked(api.copyBackgroundsIntoHops).mockResolvedValue({ copied: {}, failed: { 'https://img.example.invalid/gone.jpg': 'the site answered with an error (HTTP 404 Not Found)' } });
+    vi.mocked(api.copyBackgroundsIntoHops).mockResolvedValue({ copied: {}, failed: { 'https://img.example.invalid/gone.jpg': 'the site answered with an error (HTTP 404 Not Found)' }, notTried: [], limitWords: '' });
     const { onSave } = open('tab', { type: 'image', value: 'https://img.example.invalid/gone.jpg' });
     await waitFor(() =>
       expect(document.querySelector('[data-chosen-picture] [data-not-copied]')?.textContent).toBe(

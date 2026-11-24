@@ -55,7 +55,9 @@ func TestImportPreviewIsADryRunWithTheImportsCounts(t *testing.T) {
 			if !reflect.DeepEqual(pc, res["counts"]) {
 				t.Errorf("preview counts %v != import counts %v", pc, res["counts"])
 			}
-			if !reflect.DeepEqual(prev["notCarried"], res["notCarried"]) {
+			// The import also lists the pictures at other sites it couldn't copy in (Tasks 155/156:
+			// here every outside name "doesn't exist"); the preview fetches nothing, so it can't.
+			if !reflect.DeepEqual(prev["notCarried"], withoutCopyLines(res["notCarried"])) {
 				t.Errorf("preview notes != import notes")
 			}
 			// And what was stored has those counts (icons counted before matching by name, which is
@@ -112,4 +114,21 @@ func TestImportPreviewSaysWhereATakenAddressGoes(t *testing.T) {
 			t.Errorf("the preview said %v, the import put it elsewhere: %v", r["movesTo"], got)
 		}
 	}
+}
+
+// withoutCopyLines leaves out an import result's lines about pictures it couldn't copy into HOPS.
+func withoutCopyLines(v any) any {
+	l, ok := v.([]any)
+	if !ok {
+		return v
+	}
+	out := []any{}
+	for _, x := range l {
+		s, _ := x.(string)
+		if (strings.HasPrefix(s, "Icon for ") || strings.HasPrefix(s, "Background for ") || strings.HasPrefix(s, "And ")) && strings.Contains(s, "copy") {
+			continue
+		}
+		out = append(out, x)
+	}
+	return out
 }

@@ -122,14 +122,19 @@ func (r *Router) prepareFoundPicture(ct string, data []byte, subject string) ([]
 // same picture already saved by either source is that icon, reused with its
 // own source: the first one saved wins.
 func (r *Router) saveFoundPicture(ct string, data []byte, nameHint, subject, prefix, category string) (savedFound, error) {
+	r.iconFilesMu.Lock()
+	defer r.iconFilesMu.Unlock()
+	return r.saveFoundPictureLocked(ct, data, nameHint, subject, prefix, category)
+}
+
+// saveFoundPictureLocked is saveFoundPicture for a caller that holds iconFilesMu (the copy of an
+// icon from another site takes it with a deadline: icons_web_copy.go).
+func (r *Router) saveFoundPictureLocked(ct string, data []byte, nameHint, subject, prefix, category string) (savedFound, error) {
 	if category == "" {
 		category = database.FoundIconsCategoryID
 	}
 	hash := pictureHash(data)
 	id := prefix + hash
-
-	r.iconFilesMu.Lock()
-	defer r.iconFilesMu.Unlock()
 
 	for _, p := range []string{foundIconPrefix, addressIconPrefix} {
 		var existing, existingName string

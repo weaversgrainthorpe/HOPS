@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { importProblems, initialChoices, choicesReady, allSkipped, summaryLines, copyInLine, importingText, type ImportPreviewRow } from './importResult';
+import { importProblems, initialChoices, choicesReady, allSkipped, summaryLines, copyInLine, importingText, copyInFor, type ImportPreviewRow } from './importResult';
 
 describe('importProblems', () => {
   it('is empty for a clean import', () => {
@@ -86,5 +86,22 @@ describe('pictures copied in from other sites', () => {
 		expect(importingText(8)).toBe('Importing and copying 8 pictures into HOPS…');
 		expect(importingText(1)).toBe('Importing and copying 1 picture into HOPS…');
 		expect(importingText(0)).toBe('Importing…');
+	});
+});
+
+// Fix round 2 (M8): only the dashboards not skipped count.
+describe('copyInFor', () => {
+	const p = {
+		preview: true as const,
+		format: 'x',
+		copyIn: { backgrounds: 3, icons: 5 },
+		dashboards: [
+			{ index: 0, name: 'A', path: '/a', tabs: 1, clash: null, copyBackgrounds: 1, copyIcons: 2 },
+			{ index: 1, name: 'B', path: '/b', tabs: 1, clash: null, copyBackgrounds: 2, copyIcons: 3 }
+		]
+	};
+	it('leaves out a skipped dashboard', () => {
+		expect(copyInFor(p, ['add', 'skip'])).toEqual({ backgrounds: 1, icons: 2 });
+		expect(copyInFor(p, ['add', 'add'])).toEqual({ backgrounds: 3, icons: 5 });
 	});
 });

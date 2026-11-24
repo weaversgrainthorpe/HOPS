@@ -51,7 +51,9 @@ var spaFS = func() *packedfs.FS {
 // Router holds all dependencies for the API
 type Router struct {
 	// bgMu serialises every load-change-save of backgrounds.json (pictures and their categories), so
-	// two saves at once never silently drop one of them.
+	// two saves at once never silently drop one of them. Lock order (one for all of HOPS): bgMu, then
+	// iconFilesMu, then a database transaction; never take bgMu or iconFilesMu while holding a
+	// transaction (the pool has one connection).
 	bgMu sync.Mutex
 	// iconCatMu serialises adding an icon category, so its count against the
 	// 200 cap and its insert are one step (Task 113, F8).

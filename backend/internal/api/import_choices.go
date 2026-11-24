@@ -152,6 +152,11 @@ type importRow struct {
 	// or is a HOPS page): importPathFor, as the import does it. TakenBy says by what.
 	MovesTo string `json:"movesTo,omitempty"`
 	TakenBy string `json:"takenBy,omitempty"`
+	// CopyBackgrounds and CopyIcons: how many of its pictures are on other sites and will be copied
+	// into HOPS as it is imported (Task 155/156 fix round 2, M8: the dialog counts only the
+	// dashboards not skipped).
+	CopyBackgrounds int `json:"copyBackgrounds,omitempty"`
+	CopyIcons       int `json:"copyIcons,omitempty"`
 }
 
 // previewAddresses fills each row's MovesTo and TakenBy: where a dashboard with no name clash will

@@ -2076,6 +2076,11 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		// What the import will copy into HOPS from other sites (Task 155 fix round 1, I3): said now,
 		// so a slower import is expected.
 		copyBg, copyIcons := importCopyCounts(imported)
+		for i := range rows {
+			if i < len(imported) {
+				rows[i].CopyBackgrounds, rows[i].CopyIcons = importCopyCounts(imported[i : i+1])
+			}
+		}
 		// The dry run: the same reading, conversion and checks as the import above, and the same
 		// counts (countImport), with nothing written.
 		writeJSON(w, map[string]interface{}{
@@ -2912,6 +2917,7 @@ func (r *Router) handleUploadBackground(w http.ResponseWriter, req *http.Request
 // failed record removes the file again, so nothing is left half-done, and a
 // category deleted meanwhile is refused (never a picture no list shows).
 func (r *Router) storeBackground(dir, id, filename string, data []byte, name, category string) (BackgroundImage, int, string, error) {
+	// Lock order: bgMu, then iconFilesMu, then a database transaction (backgrounds_web_copy.go).
 	r.bgMu.Lock()
 	defer r.bgMu.Unlock()
 	return r.storeBackgroundLocked(dir, id, filename, data, name, category)
@@ -3222,6 +3228,7 @@ func (r *Router) handleUpdateBackgroundImage(w http.ResponseWriter, req *http.Re
 		update.Name = name
 	}
 
+	// Lock order: bgMu, then iconFilesMu, then a database transaction (backgrounds_web_copy.go).
 	r.bgMu.Lock()
 	defer r.bgMu.Unlock()
 	bgData, err := r.loadBackgroundData()
@@ -3303,6 +3310,7 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 		return
 	}
 
+	// Lock order: bgMu, then iconFilesMu, then a database transaction (backgrounds_web_copy.go).
 	r.bgMu.Lock()
 	defer r.bgMu.Unlock()
 	bgData, err := r.loadBackgroundData()

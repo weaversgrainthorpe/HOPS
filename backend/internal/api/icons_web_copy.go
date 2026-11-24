@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -60,11 +61,17 @@ func (r *Router) copyIconIn(ctx context.Context, raw string) copyOutcome {
 		return copyOutcome{Reason: "it isn't a whole web address starting with http:// or https://"}
 	}
 	limit := int64(r.settings.GetInt(uploadIcon.key))
-	img, err := discovery.FetchImage(ctx, u, limit, nil)
+	img, err := discovery.FetchImage(ctx, u, limit, pictureCopyLookup)
 	if err != nil {
 		return fetchFailure(err, uploadIcon.largest, limit)
 	}
-	saved, err := r.saveFoundPicture(img.ContentType, img.Data, nameFromIconAddress(raw), pictureSubject, addressIconPrefix, database.UploadsCategoryID)
+	// The store waits for iconFilesMu only as long as the time allowed (fix round 2, M3: an import's
+	// save can hold it), so a Retry always answers within its reply time.
+	if !lockWithin(ctx, &r.iconFilesMu) {
+		return copyOutcome{Reason: "HOPS was busy saving other icons and the time allowed ran out; click Retry"}
+	}
+	saved, err := r.saveFoundPictureLocked(img.ContentType, img.Data, nameFromIconAddress(raw), pictureSubject, addressIconPrefix, database.UploadsCategoryID)
+	r.iconFilesMu.Unlock()
 	if err != nil {
 		return copyOutcome{Reason: err.Error()}
 	}
@@ -116,19 +123,46 @@ func (r *Router) iconPass() copyPass {
 	return copyPass{marker: iconCopyMarker, state: &r.iconCopy, what: "icon", component: "icons",
 		uses:    func(d configdoc.Obj) []string { return sortedAddrs(webIconUses(d)) },
 		copyOne: r.copyIconIn, swap: swapDashboardIcons,
-		extraAddrs: func(q rowsQuerier) ([]string, error) {
-			m, err := r.webIconExtras(q)
+		outsideNow: r.backgroundCategoriesNow,
+		extraAddrs: func(q rowsQuerier, outside []BackgroundCategory) ([]string, error) {
+			m, err := webIconExtras(q, outside)
 			return sortedAddrs(m), err
 		},
-		swapExtra:   swapExtraIcons,
-		afterCommit: r.swapBackgroundCategoryIcons}
+		placeOutside: r.placeBackgroundCategoryIcons,
+		swapExtra:    swapExtraIcons}
+}
+
+// lockWithin takes mu, waiting no longer than ctx allows; false when it ran out first.
+func lockWithin(ctx context.Context, mu *sync.Mutex) bool {
+	for {
+		if mu.TryLock() {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+// backgroundCategoriesNow reads your background categories (backgrounds.json) under bgMu. Lock
+// order: never called while a transaction is open.
+func (r *Router) backgroundCategoriesNow() ([]BackgroundCategory, error) {
+	r.bgMu.Lock()
+	defer r.bgMu.Unlock()
+	data, err := r.loadBackgroundData()
+	if err != nil {
+		return nil, fmt.Errorf("read the background categories: %w", err)
+	}
+	return data.Categories, nil
 }
 
 // webIconExtras is every icon kept outside the dashboards that is a web address (Task 156 rulings:
 // older data's detector and category icons are copied at the upgrade too): your icon categories,
-// Discovery's categories and detectors (read through q), and your background categories
-// (backgrounds.json).
-func (r *Router) webIconExtras(q rowsQuerier) (map[string][]iconUse, error) {
+// Discovery's categories and detectors (read through q), and your background categories (given:
+// read beforehand, never under a transaction).
+func webIconExtras(q rowsQuerier, bgCats []BackgroundCategory) (map[string][]iconUse, error) {
 	out := map[string][]iconUse{}
 	for _, t := range []struct{ kind, query string }{
 		{"icon-category", "SELECT id, name, icon FROM icon_categories WHERE is_preset = 0"},
@@ -156,19 +190,22 @@ func (r *Router) webIconExtras(q rowsQuerier) (map[string][]iconUse, error) {
 			return nil, fmt.Errorf("read the %ss' icons: %w", t.kind, err)
 		}
 	}
-	r.bgMu.Lock()
-	data, err := r.loadBackgroundData()
-	r.bgMu.Unlock()
-	if err != nil {
-		return nil, fmt.Errorf("read the background categories: %w", err)
-	}
-	for _, c := range data.Categories {
+	for _, c := range bgCats {
 		if isWebBackground(c.Icon) {
 			u := strings.TrimSpace(c.Icon)
 			out[u] = append(out[u], iconUse{Kind: "background-category", ID: c.ID, Name: c.Name})
 		}
 	}
 	return out, nil
+}
+
+// webIconExtrasNow is webIconExtras through r.db, with the background categories read first.
+func (r *Router) webIconExtrasNow() (map[string][]iconUse, error) {
+	cats, err := r.backgroundCategoriesNow()
+	if err != nil {
+		return nil, err
+	}
+	return webIconExtras(r.db, cats)
 }
 
 // webIconAddrs is every icon web address in use: in the dashboards and outside them. A failure to read
@@ -178,7 +215,7 @@ func (r *Router) webIconAddrs(doc configdoc.Obj) []string {
 	for u := range webIconUses(doc) {
 		m[u] = true
 	}
-	extra, err := r.webIconExtras(r.db)
+	extra, err := r.webIconExtrasNow()
 	if err != nil {
 		slog.Error("icon copy: couldn't read the detector and category icons", "component", "icons", "error", err)
 	}
@@ -204,30 +241,41 @@ func swapExtraIcons(tx *sql.Tx, copied map[string]string) error {
 	return nil
 }
 
-// swapBackgroundCategoryIcons puts the copies in place in your background categories
-// (backgrounds.json), after the pass committed. A failure is logged: those categories keep the
-// address, and their icon field shows the mark with Retry.
-func (r *Router) swapBackgroundCategoryIcons(copied map[string]string) {
+// placeNotPossible is why a copied icon couldn't be put in place in your background categories.
+const placeNotPossible = "HOPS copied it but couldn't put it in place in your background categories (see Settings › Logs); click Retry"
+
+// placeBackgroundCategoryIcons puts the copies in place in your background categories
+// (backgrounds.json), before the pass's transaction (lock order: bgMu is never taken inside one). It
+// returns each copied address still used there that couldn't be put in place, with why, so the pass
+// records it as failed (listed, counted, and Retry fixes it): never only logged (fix round 2, I2).
+func (r *Router) placeBackgroundCategoryIcons(copied map[string]string) map[string]string {
+	failed := map[string]string{}
 	r.bgMu.Lock()
 	defer r.bgMu.Unlock()
 	data, err := r.loadBackgroundData()
 	if err != nil {
 		slog.Error("icon copy: couldn't read the background categories to put copied icons in place", "component", "icons", "error", err)
-		return
+		return failed // what is there isn't known: its addresses stay listed as not copied (the read error is the page's too)
 	}
 	changed := false
+	var placed []string
 	for i, c := range data.Categories {
 		if to, ok := copied[strings.TrimSpace(c.Icon)]; ok {
+			placed = append(placed, strings.TrimSpace(c.Icon))
 			data.Categories[i].Icon = to
 			changed = true
 		}
 	}
 	if !changed {
-		return
+		return failed
 	}
 	if err := r.saveBackgroundData(data); err != nil {
 		slog.Error("icon copy: couldn't put copied icons in place in the background categories", "component", "icons", "error", err)
+		for _, a := range placed {
+			failed[a] = placeNotPossible
+		}
 	}
+	return failed
 }
 
 // upgradeIconCopy is the icons' upgrade pass (NewRouter, before serving).
@@ -276,14 +324,14 @@ func (r *Router) handleIconWebAddresses(w http.ResponseWriter, req *http.Request
 			writeJSONError(w, plainFailure("Couldn't read the dashboards to find icons that are web addresses", err), http.StatusInternalServerError)
 			return
 		}
-		rec, err := r.copyFailuresNow(iconCopyMarker, &r.iconCopy)
+		rec, damaged, err := r.copyFailuresNow(iconCopyMarker, &r.iconCopy)
 		if err != nil {
 			slog.Error("icon web addresses: could not read the copy record", "component", "icons", "error", err)
 			writeJSONError(w, plainFailure("Couldn't read which icons HOPS couldn't copy", err), http.StatusInternalServerError)
 			return
 		}
 		uses := webIconUses(doc)
-		extra, err := r.webIconExtras(r.db)
+		extra, err := r.webIconExtrasNow()
 		if err != nil {
 			slog.Error("icon web addresses: could not read the detector and category icons", "component", "icons", "error", err)
 			writeJSONError(w, plainFailure("Couldn't read the detector and category icons to find those that are web addresses", err), http.StatusInternalServerError)
@@ -297,6 +345,8 @@ func (r *Router) handleIconWebAddresses(w http.ResponseWriter, req *http.Request
 			row := webIconRow{URL: a, Uses: uses[a]}
 			if f, ok := rec.Failed[a]; ok {
 				row.Reason, row.At = f.Reason, f.At.Format(time.RFC3339)
+			} else if damaged {
+				row.Reason = damagedWhy
 			}
 			rows = append(rows, row)
 		}
@@ -313,7 +363,7 @@ func (r *Router) handleIconWebAddresses(w http.ResponseWriter, req *http.Request
 			return
 		}
 		if !r.lookupLimiter.Allow(r.clientIP(req)) {
-			writeJSONError(w, "Too many icon addresses were tried in the last minute. Wait a minute, then try again.", http.StatusTooManyRequests)
+			writeJSONError(w, fmt.Sprintf("HOPS copies at most %d icons a minute. Wait a minute, then click Retry.", lookupPerMinute), http.StatusTooManyRequests)
 			return
 		}
 		budget := r.copyReplyBudget()

@@ -60,7 +60,8 @@ func FetchImage(ctx context.Context, u *url.URL, max int64, lookup netguard.Look
 	snap, _, err := lookupFetchAccept(ctx, lookupClient(lookup), u.String(), max+1, acceptPicture)
 	if err != nil {
 		slog.Warn("icon from address: fetch failed", "component", "icons", "host", u.Hostname(), "error", err)
-		return nil, &ImageFetchError{Reason: lookupErrorText(err), Unreached: networkUnreachable(err), Words: "Couldn't get the picture from that address: " + lookupErrorText(err) + ". Check the address, or save the picture and upload it instead."}
+		reason, unreached := fetchErrorReason(err)
+		return nil, &ImageFetchError{Reason: reason, Unreached: unreached, Words: "Couldn't get the picture from that address: " + lookupErrorText(err) + ". Check the address, or save the picture and upload it instead."}
 	}
 	if snap.Status < 200 || snap.Status > 299 {
 		return nil, &ImageFetchError{Reason: fmt.Sprintf("the site answered with an error (HTTP %d %s)", snap.Status, http.StatusText(snap.Status)), Words: fmt.Sprintf("That address answered with an error (HTTP %d %s), not a picture. Check the address: open it in your browser, then right-click the picture › Copy image address.", snap.Status, http.StatusText(snap.Status))}
@@ -118,9 +119,15 @@ func IsImageFetchError(err error) (*ImageFetchError, bool) {
 	return e, ok
 }
 
-// networkUnreachable: a DNS failure, a refused connection, or no route (owner ruling, Task 156).
-func networkUnreachable(err error) bool {
+// fetchErrorReason is a failed fetch's short reason, and whether the network wasn't reachable (owner
+// ruling, Task 156): a DNS failure, a refused connection or no route. A name the DNS answered doesn't
+// exist (NXDOMAIN) is an answer: "that site's name doesn't exist" (fix round 2, M5).
+func fetchErrorReason(err error) (string, bool) {
 	var dnsErr *net.DNSError
-	return errors.As(err, &dnsErr) || errors.Is(err, syscall.ECONNREFUSED) ||
+	if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+		return "that site's name doesn't exist", false
+	}
+	unreached := errors.As(err, &dnsErr) || errors.Is(err, syscall.ECONNREFUSED) ||
 		errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH)
+	return lookupErrorText(err), unreached
 }

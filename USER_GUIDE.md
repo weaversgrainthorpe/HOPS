@@ -909,7 +909,7 @@ yet**, with why, and **Retry** copies it now. **Settings › Icons**
 lists every one, with why and where it is used; the import's result and a
 notice after an update say how many (one notice for backgrounds and icons).
 If HOPS couldn't reach the network at all when it was updated, it tries
-again at the next start, at most three times.
+again at the next start: at up to three starts in all.
 **Settings › Icons › Offline** shows the counts. The largest icon file you
 can upload is said under the **Upload** button.
 

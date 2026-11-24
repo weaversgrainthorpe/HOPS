@@ -116,8 +116,9 @@
       .then((r) => {
         if (webWhyFor === u) webWhy = r.addresses.find((a) => a.url === u)?.reason ?? null;
       })
-      .catch(() => {
-        // Why isn't known: the mark is still shown, with Retry.
+      .catch((e) => {
+        // Why isn't known: said so (never as if there were no reason); the mark and Retry stay.
+        if (webWhyFor === u) webWhy = `why isn't known: HOPS couldn't be asked (${errorReason(e).replace(/[.\s]*$/, '')})`;
       });
   });
 

@@ -2263,22 +2263,45 @@ export async function copyBackgroundIntoHops(url: string): Promise<{ copied: Rec
   return fetchAPI('/backgrounds/web-addresses', { method: 'POST', body: JSON.stringify({ url }) });
 }
 
+/** What Retry over several addresses did: `notTried` are those left when HOPS's limit was reached. */
+export interface CopyManyResult {
+  copied: Record<string, string>;
+  failed: Record<string, string>;
+  /** Not asked for: HOPS copies at most a set number of pictures a minute (HTTP 429). */
+  notTried: string[];
+  /** HOPS's words when it stopped them (the limit), or ''. */
+  limitWords: string;
+}
+
 /**
- * Retry for several addresses: one request each, in turn. `copied` maps an address to its copy,
- * `failed` to why not (a request that failed says why for its own address; the rest still run).
+ * Retry for several addresses (Retry all, a slideshow): one request each, in turn, within HOPS's
+ * limit of pictures copied a minute. At the limit (429) it stops: the rest are `notTried`, with
+ * HOPS's words, and nothing is lost (Retry all again a minute later). Any other failed request says
+ * why for its own address; the rest still run.
  */
-export async function copyBackgroundsIntoHops(urls: string[]): Promise<{ copied: Record<string, string>; failed: Record<string, string> }> {
-  const out = { copied: {} as Record<string, string>, failed: {} as Record<string, string> };
-  for (const url of urls) {
+export async function copyEachIntoHops(urls: string[], one: (url: string) => Promise<{ copied: Record<string, string>; failed: Record<string, string> }>): Promise<CopyManyResult> {
+  const out: CopyManyResult = { copied: {}, failed: {}, notTried: [], limitWords: '' };
+  for (let i = 0; i < urls.length; i++) {
+    const url = urls[i];
     try {
-      const r = await copyBackgroundIntoHops(url);
+      const r = await one(url);
       Object.assign(out.copied, r.copied);
       Object.assign(out.failed, r.failed);
     } catch (e) {
+      if (httpStatusOf(e) === 429) {
+        out.notTried = urls.slice(i);
+        out.limitWords = e instanceof Error ? e.message : String(e);
+        break;
+      }
       out.failed[url] = e instanceof Error ? e.message : String(e);
     }
   }
   return out;
+}
+
+/** Retry for several background addresses (copyEachIntoHops). */
+export function copyBackgroundsIntoHops(urls: string[]): Promise<CopyManyResult> {
+  return copyEachIntoHops(urls, copyBackgroundIntoHops);
 }
 
 /** One icon still at another site's address (Task 156): why HOPS couldn't copy it, and where it is used. */
@@ -2292,6 +2315,11 @@ export interface IconWebAddress {
 /** GET /api/icons/web-addresses: every icon in use that is still a web address. */
 export async function getIconWebAddresses(): Promise<{ addresses: IconWebAddress[]; running: boolean; problem?: string; fetchedAt: string }> {
   return fetchAPI('/icons/web-addresses');
+}
+
+/** Retry for several icon addresses (copyEachIntoHops). */
+export function copyIconsIntoHops(urls: string[]): Promise<CopyManyResult> {
+  return copyEachIntoHops(urls, copyIconIntoHops);
 }
 
 /** Retry for one icon address: fetched now into Your icons and put in place (one per request). */

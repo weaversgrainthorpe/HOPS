@@ -15,7 +15,7 @@
   import { addBackgroundCategory } from '$lib/backgrounds/backgroundCategories';
   import { onMount } from 'svelte';
   import { copyBackgroundsIntoHops, getBackgroundWebAddresses, type BackgroundWebAddress } from '$lib/utils/api';
-  import { NOT_COPIED, notCopiedText, placeLabel } from '$lib/backgrounds/backgroundManage';
+  import { NOT_COPIED, notCopiedText, notTriedWords, placeLabel } from '$lib/backgrounds/backgroundManage';
   import { errorReason } from '$lib/utils/errors';
   import { sortedCategories } from '$lib/utils/categoryOrder';
   import {
@@ -113,6 +113,7 @@
       for (const [url, why] of Object.entries(res.failed)) {
         notice(`Couldn't copy "${url}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`);
       }
+      if (res.notTried?.length) notice(notTriedWords(res.notTried.length, res.limitWords, 'background'));
     } catch (e) {
       notice(`Couldn't copy into HOPS: ${errorReason(e).replace(/[.\s]*$/, '.')} Click Retry.`);
     } finally {

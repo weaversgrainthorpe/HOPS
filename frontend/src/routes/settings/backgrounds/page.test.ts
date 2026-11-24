@@ -139,7 +139,7 @@ describe('Settings › Backgrounds: not copied into HOPS yet', () => {
 
 	it('lists each with why and where, and Retry copies it then reads the lists again', async () => {
 		api.getBackgroundWebAddresses.mockResolvedValueOnce({ addresses: [row], running: false, fetchedAt: 'now' });
-		api.copyBackgroundsIntoHops.mockResolvedValue({ copied: { [GONE]: '/backgrounds/addr-1.jpg' }, failed: {} });
+		api.copyBackgroundsIntoHops.mockResolvedValue({ copied: { [GONE]: '/backgrounds/addr-1.jpg' }, failed: {}, notTried: [], limitWords: '' });
 		render(Page);
 		const listEl = await waitFor(() => {
 			const el = document.querySelector('[data-not-copied-list]');
@@ -158,7 +158,7 @@ describe('Settings › Backgrounds: not copied into HOPS yet', () => {
 
 	it('a Retry that fails is said on the page', async () => {
 		api.getBackgroundWebAddresses.mockResolvedValue({ addresses: [row], running: false, fetchedAt: 'now' });
-		api.copyBackgroundsIntoHops.mockResolvedValue({ copied: {}, failed: { [GONE]: 'no answer within 5 seconds' } });
+		api.copyBackgroundsIntoHops.mockResolvedValue({ copied: {}, failed: { [GONE]: 'no answer within 5 seconds' }, notTried: [], limitWords: '' });
 		render(Page);
 		const btn = await screen.findByRole('button', { name: 'Retry' });
 		await fireEvent.click(btn);

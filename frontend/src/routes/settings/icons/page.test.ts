@@ -62,6 +62,7 @@ vi.mock('$app/navigation', () => ({
 	afterNavigate: (cb: (n: { to: { url: URL } }) => void) => navigated.cbs.push(cb)
 }));
 
+import { withHttpStatus } from '$lib/utils/api';
 import Page from './+page.svelte';
 import { resetIconLibrary } from '$lib/icons/iconLibrary';
 import { resetBuiltInIcons } from '$lib/icons/builtInIcons';
@@ -1533,7 +1534,7 @@ describe('Settings › Icons: not copied into HOPS yet', () => {
 			return el as HTMLElement;
 		});
 		expect(r.textContent).toContain('Not copied into HOPS yet: no answer within 5 seconds.');
-		expect(r.textContent).toContain('Used by Home › Media › Plex');
+		expect(r.textContent).toContain('Used by Tile "Plex" on Home › Media');
 		await fireEvent.click(within(r).getByRole('button', { name: 'Retry' }));
 		await waitFor(() => expect(api.copyIconIntoHops).toHaveBeenCalledWith(GONE));
 		await waitFor(() => expect(document.querySelector('[data-not-copied-list]')).toBeNull());
@@ -1549,5 +1550,42 @@ describe('Settings › Icons: not copied into HOPS yet', () => {
 		await waitFor(() =>
 			expect(document.querySelector('[data-page-notice]')?.textContent).toContain(`Couldn't copy "${GONE}" into HOPS: no answer within 5 seconds.`)
 		);
+	});
+});
+
+// Fix round 2: a detector's or a category's icon is placed by the one place formatter (usePlace),
+// never "(no name)"; Retry all stops at HOPS's limit of pictures a minute and says what to do.
+describe('Settings › Icons: detector and category icons, and the limit', () => {
+	it('names a detector and an icon category where they are managed', async () => {
+		api.getIconWebAddresses.mockResolvedValueOnce({
+			addresses: [
+				{ url: 'https://a.example.invalid/d.png', reason: 'no answer within 5 seconds', uses: [{ kind: 'detector', id: 'my-app', name: 'My app', dashboardId: '', dashboardPath: '', dashboard: '' }] },
+				{ url: 'https://a.example.invalid/c.png', uses: [{ kind: 'icon-category', id: 'pets', name: 'Pets', dashboardId: '', dashboardPath: '', dashboard: '' }] }
+			],
+			running: false,
+			fetchedAt: 'now'
+		});
+		render(Page);
+		await waitFor(() => expect(document.querySelectorAll('[data-not-copied-row]')).toHaveLength(2));
+		const rows = [...document.querySelectorAll('[data-not-copied-row]')].map((r) => r.textContent ?? '');
+		expect(rows[0]).toContain('Used by Detector "My app" in Settings › Discovery › Detectors');
+		expect(rows[1]).toContain('Used by Icon category "Pets" in Settings › Icons');
+		expect(rows.join(' ')).not.toContain('(no name)');
+	});
+
+	it('Retry all stops at the limit: the rest are said, with what to do', async () => {
+		const urls = ['https://a.example.invalid/1.png', 'https://a.example.invalid/2.png', 'https://a.example.invalid/3.png'];
+		api.getIconWebAddresses.mockResolvedValue({ addresses: urls.map((url) => ({ url, uses: [] })), running: false, fetchedAt: 'now' });
+		api.copyIconIntoHops
+			.mockResolvedValueOnce({ copied: { [urls[0]]: '/icons/addr-1.png' }, failed: {} })
+			.mockRejectedValueOnce(withHttpStatus(new Error('HOPS copies at most 30 icons a minute. Wait a minute, then click Retry.'), 429));
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Retry all' }));
+		await waitFor(() =>
+			expect(document.querySelector('[data-page-notice]')?.textContent).toContain(
+				'HOPS copies at most 30 icons a minute. Wait a minute, then click Retry. 2 icons were not tried yet: click Retry again in a minute.'
+			)
+		);
+		expect(api.copyIconIntoHops).toHaveBeenCalledTimes(2);
 	});
 });

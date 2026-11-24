@@ -40,6 +40,27 @@ export interface ImportPreviewRow {
   /** Where it will be once added, when its own address is taken or is a HOPS page; and by what. */
   movesTo?: string;
   takenBy?: string;
+  /** Its pictures on other sites that will be copied into HOPS as it is imported. */
+  copyBackgrounds?: number;
+  copyIcons?: number;
+}
+
+/**
+ * The pictures the import will copy in, counted only for the dashboards not skipped (fix round 2,
+ * M8). Without per-dashboard counts (an older answer), the file's own total.
+ */
+export function copyInFor(p: ImportPreview, choices: readonly (ImportChoice | null)[]): { backgrounds: number; icons: number } {
+  if (!p.dashboards.some((d) => d.copyBackgrounds !== undefined || d.copyIcons !== undefined)) {
+    return { backgrounds: p.copyIn?.backgrounds ?? 0, icons: p.copyIn?.icons ?? 0 };
+  }
+  let backgrounds = 0;
+  let icons = 0;
+  p.dashboards.forEach((d, i) => {
+    if (choices[i] === 'skip') return;
+    backgrounds += d.copyBackgrounds ?? 0;
+    icons += d.copyIcons ?? 0;
+  });
+  return { backgrounds, icons };
 }
 
 /** What an import brings in (the server's countImport: the preview's and the import's are the same). */

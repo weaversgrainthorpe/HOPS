@@ -21,7 +21,7 @@
   import Button from '$lib/components/shared/Button.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import SourceTag from '$lib/components/shared/SourceTag.svelte';
-  import { isOutsideBackground, NOT_COPIED, notCopiedText } from '$lib/backgrounds/backgroundManage';
+  import { isOutsideBackground, NOT_COPIED, notCopiedText, notTriedWords } from '$lib/backgrounds/backgroundManage';
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { ACTIONS } from '../shared/actions';
@@ -313,6 +313,7 @@
       }
       notCopiedWhy = { ...notCopiedWhy, ...res.failed };
       copyProblems = Object.entries(res.failed).map(([url, why]) => `Couldn't copy "${url}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`);
+      if (res.notTried?.length) copyProblems = [...copyProblems, notTriedWords(res.notTried.length, res.limitWords, 'background')];
     } catch (e) {
       copyProblems = [`Couldn't copy into HOPS: ${errorReason(e).replace(/[.\s]*$/, '.')} Click Retry.`];
     } finally {

@@ -16,9 +16,9 @@
   import { packagedCounts } from '$lib/icons/packagedIcons';
   import { onMount } from 'svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import { copyIconIntoHops, getIconWebAddresses, type IconWebAddress } from '$lib/utils/api';
-  import { NOT_COPIED, notCopiedText } from '$lib/backgrounds/backgroundManage';
-  import type { IconUse } from '$lib/icons/iconManage';
+  import { copyEachIntoHops, copyIconIntoHops, getIconWebAddresses, type IconWebAddress } from '$lib/utils/api';
+  import { NOT_COPIED, notCopiedText, notTriedWords } from '$lib/backgrounds/backgroundManage';
+  import { usePlace } from '$lib/icons/iconManage';
 
   // Settings › Icons: THE icon list (IconList, the icon picker's too: one Search, Category and Sort by
   // over Your icons and the built-in icons, through the one icon search), with Manage categories beside
@@ -61,15 +61,6 @@
   let webNotices = $state<Array<{ id: number; text: string }>>([]);
   let webNoticeSeq = 0;
   const webNotice = (text: string) => (webNotices = [...webNotices, { id: ++webNoticeSeq, text }]);
-  const named = (s: string | undefined) => (s && s.trim() ? s : '(no name)');
-  function iconPlace(u: IconUse): string {
-    const parts = [named(u.dashboard)];
-    if (u.kind !== 'dashboard' && u.tab !== undefined) parts.push(named(u.tab));
-    if (u.folders?.length) parts.push(...u.folders.map(named));
-    if (u.kind === 'tile' || u.kind === 'folder') parts.push(named(u.name));
-    return parts.join(' › ');
-  }
-
   async function loadWebIcons() {
     try {
       const r = await getIconWebAddresses();
@@ -85,16 +76,13 @@
   async function tryAgainWeb(urls: string[], which: string) {
     copyingWeb = which;
     try {
-      // One address per request (each answer comes within the server's reply time), in turn.
-      for (const url of urls) {
-        let why = '';
-        try {
-          why = (await copyIconIntoHops(url)).failed[url] ?? '';
-        } catch (e) {
-          why = errorReason(e);
-        }
-        if (why) webNotice(`Couldn't copy "${url}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`);
+      // One address per request (each answer comes within the server's reply time), in turn, within
+      // HOPS's limit of pictures a minute: at the limit the rest wait for Retry all a minute later.
+      const res = await copyEachIntoHops(urls, copyIconIntoHops);
+      for (const [url, why] of Object.entries(res.failed)) {
+        webNotice(`Couldn't copy "${url}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`);
       }
+      if (res.notTried.length) webNotice(notTriedWords(res.notTried.length, res.limitWords, 'icon'));
     } finally {
       copyingWeb = null;
     }
@@ -151,7 +139,7 @@
           <div class="not-copied-meta">
             <span class="not-copied-url">{a.url}</span>
             <span class="muted small">{notCopiedText(a.reason ?? "HOPS hasn't tried to copy it yet")}</span>
-            <span class="muted small">Used by {a.uses.map(iconPlace).join(', ')}</span>
+            <span class="muted small">Used by {a.uses.map(usePlace).join('; ')}</span>
           </div>
           <ActionButton action="retry" small busy={copyingWeb === a.url} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb([a.url], a.url)} />
         </li>
