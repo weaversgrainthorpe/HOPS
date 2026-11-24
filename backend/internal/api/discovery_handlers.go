@@ -1199,8 +1199,12 @@ func ensureUniqueDashboardPath(dashboards []interface{}, candidate string) strin
 // returning the first RFC1918 IPv4 network that's bigger than /32.
 // Never auto-submits; just a helpful default.
 func (r *Router) handleSuggestCIDR(w http.ResponseWriter, _ *http.Request) {
-	cidr := suggestLocalCIDR()
+	// Task 161 (H4): no guess is "" with why, never a made-up range.
+	cidr, problem := suggestLocalCIDR()
 	out := map[string]interface{}{"cidr": cidr}
+	if problem != "" {
+		out["cidrProblem"] = problem
+	}
 	// Task 116: the gateway every scan also checks (unless it covers only
 	// this computer or is Listen only), so the page's count can include it.
 	if r.discoveryOrch != nil {
@@ -1217,13 +1221,25 @@ func (r *Router) handleSuggestCIDR(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, out)
 }
 
+// interfaceAddrs is this computer's addresses; a variable for tests.
+var interfaceAddrs = net.InterfaceAddrs
+
+// Why New scan's Addresses box starts empty (Task 161): the interfaces
+// couldn't be read, or none has a home-network address.
+const (
+	cidrProblemUnreadable = "HOPS couldn't read this computer's network addresses. Type yours in, e.g. 192.168.1.0/24. Details are in Settings › Logs."
+	cidrProblemNone       = "HOPS couldn't find your home network's addresses on this computer (it has no home-network address). Type them in, e.g. 192.168.1.0/24."
+)
+
 // suggestLocalCIDR returns the first RFC1918 IPv4 network found on a
 // non-loopback interface, sized to /24 if the interface advertises a
-// larger network (a /16 default would surprise people).
-func suggestLocalCIDR() string {
-	addrs, err := net.InterfaceAddrs()
+// larger network (a /16 default would surprise people). With none, it
+// returns "" and why (never a made-up range, Task 161).
+func suggestLocalCIDR() (string, string) {
+	addrs, err := interfaceAddrs()
 	if err != nil {
-		return "192.168.1.0/24"
+		slog.Error("discovery: couldn't read this computer's network addresses", "component", "discovery", "error", err)
+		return "", cidrProblemUnreadable
 	}
 	for _, a := range addrs {
 		ipnet, ok := a.(*net.IPNet)
@@ -1245,9 +1261,9 @@ func suggestLocalCIDR() string {
 		}
 		mask := net.CIDRMask(ones, 32)
 		network := ip4.Mask(mask)
-		return fmt.Sprintf("%s/%d", network.String(), ones)
+		return fmt.Sprintf("%s/%d", network.String(), ones), ""
 	}
-	return "192.168.1.0/24"
+	return "", cidrProblemNone
 }
 
 func isPrivateIPv4(ip net.IP) bool {

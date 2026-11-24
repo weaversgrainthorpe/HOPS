@@ -2214,7 +2214,9 @@ export async function uploadFileSites(text: string): Promise<FileSitesUpload> {
  * gatewayKind what it is; gatewayUnknown: this computer's routes couldn't be read.
  */
 export async function suggestDiscoveryCIDR(): Promise<{
+  /** '' when HOPS found no home network on this computer; cidrProblem then says why (Task 161). */
   cidr: string;
+  cidrProblem?: string;
   gateway?: string;
   gatewayKind?: 'router' | 'docker-host';
   gatewayUnknown?: boolean;

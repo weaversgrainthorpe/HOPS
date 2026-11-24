@@ -247,3 +247,21 @@ describe('New discovery scan: the gateway kind and an unknown gateway', () => {
     await waitFor(async () => expect(await countText()).toBe("254 addresses will be scanned. HOPS couldn't find this computer's gateway, so it may check one more address than this."));
   });
 });
+
+// Task 161 (H4): no home network found (or its addresses unreadable): the box stays empty and says why,
+// never a made-up 192.168.1.0/24.
+describe('New discovery scan: no guess is said, never made up', () => {
+  it("the server's reason shows under an empty Addresses box", async () => {
+    const why = "HOPS couldn't find your home network's addresses on this computer (it has no home-network address). Type them in, e.g. 192.168.1.0/24.";
+    m.suggestDiscoveryCIDR.mockResolvedValue({ cidr: '', cidrProblem: why });
+    render(Page);
+    expect((await screen.findByTestId('cidr-problem')).textContent).toBe(why);
+    expect(document.querySelector('.chip')).toBeNull();
+  });
+  it('a suggestion fills the box and says nothing', async () => {
+    m.suggestDiscoveryCIDR.mockResolvedValue({ cidr: '192.0.2.0/24' });
+    render(Page);
+    await waitFor(() => expect(document.querySelector('.chip')).not.toBeNull());
+    expect(screen.queryByTestId('cidr-problem')).toBeNull();
+  });
+});

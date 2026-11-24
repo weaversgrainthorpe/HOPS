@@ -88,10 +88,9 @@
       gatewayUnknown = !!r.gatewayUnknown;
       if (!seeded) {
         if (suggested) targets = [suggested];
-        // Empty `suggested` is a normal outcome (no obvious LAN
-        // subnet found from /proc/net/route) — leave the chip-list
-        // empty, the form's placeholder text tells the admin what
-        // to type.
+        // Empty `suggested`: no home network found on this computer, or its addresses couldn't be read.
+        // The box stays empty and the server's words say why, under it (Task 161), never a made-up range.
+        else cidrProblem = r.cidrProblem || "HOPS couldn't find your home network's addresses on this computer. Type them in, e.g. 192.168.1.0/24.";
       }
     } catch (e) {
       // The gateway can't be known either: the count says it may be one short.
@@ -264,6 +263,8 @@
   // This computer's gateway couldn't be found out (routes unreadable, or the ask failed): the count
   // may be one short, and says so.
   let gatewayUnknown = $state(false);
+  // Why the Addresses box starts empty (Task 161): no home network found here, or its addresses unreadable.
+  let cidrProblem = $state('');
   const gatewayAdded = $derived.by(() => {
     if (!gateway || intensity === 'passive' || effectiveCount === 0) return false;
     const g = ipToInt(gateway);
@@ -408,6 +409,9 @@
         Up to 65,536 addresses in all.
         {#if draftError}<span class="err">{draftError}</span>{/if}
       </div>
+      {#if targets.length === 0 && cidrProblem}
+        <div class="count-bad" data-testid="cidr-problem">{cidrProblem}</div>
+      {/if}
       {#if targets.length > 0}
         {#if includeCount === 0}
           <div class="count-bad">Everything listed is set to skip. Add at least one address to scan (without !).</div>
