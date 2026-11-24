@@ -79,9 +79,11 @@ func (r *Router) copyIconIn(ctx context.Context, raw string) copyOutcome {
 	return copyOutcome{URL: saved.URL, Created: saved.Created}
 }
 
-// iconAddressUses is every icon in doc (dashboards, tabs, folders, tiles) that is a web address, with
-// its places: those to copy in and those that are Dashboard Icons HOPS ships (Task 157).
-func iconAddressUses(doc configdoc.Obj) map[string][]iconUse {
+// webIconUses is every icon in doc (dashboards, tabs, folders, tiles) that is a web address, with its
+// places: those to copy in, and those that are Dashboard Icons HOPS ships (Task 157: the copy pass
+// and Retry put HOPS's own copy in place of those, never fetching them; until then they are listed,
+// with builtInWhy, fix round 1, M3).
+func webIconUses(doc configdoc.Obj) map[string][]iconUse {
 	out := map[string][]iconUse{}
 	for u, uses := range iconUsageByURL(doc) {
 		if isWebBackground(u) { // the same test: an http(s) address
@@ -89,13 +91,6 @@ func iconAddressUses(doc configdoc.Obj) map[string][]iconUse {
 		}
 	}
 	return out
-}
-
-// webIconUses is every web-address icon in doc to copy into HOPS, with its places. A Dashboard Icons
-// address HOPS ships (assets.BuiltInIconForAddress) isn't one: it uses HOPS's own copy instead
-// (Task 157), so it is never listed as not copied, never counted, never fetched.
-func webIconUses(doc configdoc.Obj) map[string][]iconUse {
-	return dropBuiltInIcons(iconAddressUses(doc))
 }
 
 // dropBuiltInIcons leaves out the Dashboard Icons addresses HOPS ships (Task 157).
@@ -151,7 +146,7 @@ func swapDashboardIcons(d configdoc.Obj, copied map[string]string) bool {
 
 func (r *Router) iconPass() copyPass {
 	return copyPass{marker: iconCopyMarker, state: &r.iconCopy, what: "icon", component: "icons",
-		uses:    func(d configdoc.Obj) []string { return sortedAddrs(iconAddressUses(d)) },
+		uses:    func(d configdoc.Obj) []string { return sortedAddrs(webIconUses(d)) },
 		copyOne: r.copyIconIn, swap: swapDashboardIcons,
 		builtIn:    assets.BuiltInIconForAddress,
 		outsideNow: r.backgroundCategoriesNow,
@@ -239,9 +234,8 @@ func (r *Router) webIconExtrasNow() (map[string][]iconUse, error) {
 	return webIconExtras(r.db, cats)
 }
 
-// webIconAddrs is every icon web address in use to copy into HOPS: in the dashboards and outside them
-// (a Dashboard Icon HOPS ships isn't one, Task 157). A failure to read those outside is logged; the
-// dashboards' are still given.
+// webIconAddrs is every icon web address in use: in the dashboards and outside them. A failure to read
+// those outside is logged; the dashboards' are still given.
 func (r *Router) webIconAddrs(doc configdoc.Obj) []string {
 	m := map[string]bool{}
 	for u := range webIconUses(doc) {
@@ -251,7 +245,7 @@ func (r *Router) webIconAddrs(doc configdoc.Obj) []string {
 	if err != nil {
 		slog.Error("icon copy: couldn't read the detector and category icons", "component", "icons", "error", err)
 	}
-	for u := range dropBuiltInIcons(extra) {
+	for u := range extra {
 		m[u] = true
 	}
 	return sortedAddrs(m)
@@ -271,6 +265,33 @@ func swapExtraIcons(tx *sql.Tx, copied map[string]string) error {
 		}
 	}
 	return nil
+}
+
+// builtInWhy is why a Dashboard Icons address HOPS ships is listed (Task 157, fix round 1, M3): it
+// arrived after HOPS started (the start puts HOPS's own copy in place of each), and Retry uses it now.
+const builtInWhy = "This is one of the Dashboard Icons that come with HOPS. Click Retry to use HOPS's own copy."
+
+// The built-in icon couldn't be put in place in your background categories (Task 157, fix round 1,
+// I1): recorded, listed and counted like any failure, never dropped.
+const (
+	builtInPlaceNotReadable = "This is one of the Dashboard Icons that come with HOPS, but HOPS couldn't read your " +
+		"background categories to use its own copy there (see Settings › Logs); click Retry"
+	builtInPlaceNotPossible = "This is one of the Dashboard Icons that come with HOPS, but HOPS couldn't change your " +
+		"background categories to use its own copy there (see Settings › Logs); click Retry"
+)
+
+// builtInPlaceFailure reports whether why is a built-in icon's placement failure (kept in the record).
+func builtInPlaceFailure(why string) bool {
+	return why == builtInPlaceNotReadable || why == builtInPlaceNotPossible
+}
+
+// placeWhy is the reason recorded for an address that couldn't be put in place in your background
+// categories: the built-in icon's words for a Dashboard Icon HOPS ships, else a copy's.
+func placeWhy(addr, copyWhy, builtInWords string) string {
+	if _, ok := assets.BuiltInIconForAddress(addr); ok {
+		return builtInWords
+	}
+	return copyWhy
 }
 
 // placeNotReadable is why, when your background categories couldn't be read to put the copy in place.
@@ -294,7 +315,8 @@ func (r *Router) placeBackgroundCategoryIcons(copied map[string]string, outside 
 		slog.Error("icon copy: couldn't read the background categories to put copied icons in place", "component", "icons", "error", err)
 		for _, c := range outside {
 			if _, ok := copied[strings.TrimSpace(c.Icon)]; ok {
-				failed[strings.TrimSpace(c.Icon)] = placeNotReadable
+				a := strings.TrimSpace(c.Icon)
+				failed[a] = placeWhy(a, placeNotReadable, builtInPlaceNotReadable)
 			}
 		}
 		return failed
@@ -314,7 +336,7 @@ func (r *Router) placeBackgroundCategoryIcons(copied map[string]string, outside 
 	if err := r.saveBackgroundData(data); err != nil {
 		slog.Error("icon copy: couldn't put copied icons in place in the background categories", "component", "icons", "error", err)
 		for _, a := range placed {
-			failed[a] = placeNotPossible
+			failed[a] = placeWhy(a, placeNotPossible, builtInPlaceNotPossible)
 		}
 	}
 	return failed
@@ -326,10 +348,16 @@ func (r *Router) upgradeIconCopy() bgCopyResult {
 	defer r.iconCopy.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), iconUpgradeBudget)
 	defer cancel()
+	// Once the update's pass is done, each start only puts HOPS's own Dashboard Icons in place (Task
+	// 157): a failure then is said as what it is (fix round 1, M1), never as the update's.
+	words := "When HOPS was updated it couldn't copy icons from other sites into HOPS"
+	if before, _, rerr := loadCopyRecordLenient(r.db, iconCopyMarker); rerr == nil && before.Done {
+		words = "When HOPS started it couldn't switch icons at Dashboard Icons web addresses to the copies that come with HOPS"
+	}
 	res, err := r.copyLocked(ctx, r.iconPass(), nil)
 	if err != nil {
-		slog.Error("icon copy: the upgrade pass couldn't run", "component", "icons", "error", err)
-		r.iconCopy.setProblem(plainFailure("When HOPS was updated it couldn't copy icons from other sites into HOPS", err))
+		slog.Error("icon copy: the pass at start couldn't run", "component", "icons", "error", err)
+		r.iconCopy.setProblem(plainFailure(words, err))
 		return res
 	}
 	r.iconCopy.setProblem("")
@@ -379,13 +407,19 @@ func (r *Router) handleIconWebAddresses(w http.ResponseWriter, req *http.Request
 			writeJSONError(w, plainFailure("Couldn't read the detector and category icons to find those that are web addresses", err), http.StatusInternalServerError)
 			return
 		}
-		for u, us := range dropBuiltInIcons(extra) {
+		for u, us := range extra {
 			uses[u] = append(uses[u], us...)
 		}
 		rows := []webIconRow{}
 		for _, a := range sortedAddrs(uses) {
 			row := webIconRow{URL: a, Uses: uses[a]}
-			if f, ok := rec.Failed[a]; ok {
+			if _, builtIn := assets.BuiltInIconForAddress(a); builtIn {
+				// Only a placement failure is kept for one (copyLocked); else Retry uses HOPS's own copy.
+				row.Reason = builtInWhy
+				if f, ok := rec.Failed[a]; ok && builtInPlaceFailure(f.Reason) {
+					row.Reason, row.At = f.Reason, f.At.Format(time.RFC3339)
+				}
+			} else if f, ok := rec.Failed[a]; ok {
 				row.Reason, row.At = f.Reason, f.At.Format(time.RFC3339)
 			} else if damaged {
 				row.Reason = damagedWhy
@@ -441,7 +475,7 @@ func (r *Router) importedIconCopies(ctx context.Context, imported []configdoc.Ob
 	for i, d := range imported {
 		dashes[i] = d
 	}
-	all := iconAddressUses(configdoc.Obj{"dashboards": dashes})
+	all := webIconUses(configdoc.Obj{"dashboards": dashes})
 	builtIn := builtInIcons(sortedAddrs(all))
 	builtInCount := 0
 	for a := range builtIn {

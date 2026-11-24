@@ -734,8 +734,10 @@ func (r *Router) copyLocked(ctx context.Context, p copyPass, only []string) (bgC
 		if !inUse[a] {
 			delete(rec.Failed, a) // no longer shown anywhere: nothing to copy
 		} else if p.builtIn != nil {
-			if _, ok := p.builtIn(a); ok {
-				delete(rec.Failed, a) // a built-in icon is never fetched: never "couldn't copy" (Task 157)
+			// A built-in icon is never fetched: never "couldn't copy" (Task 157). Only a failure to put
+			// it in place in your background categories is kept (fix round 1, I1: listed and counted).
+			if _, ok := p.builtIn(a); ok && !builtInPlaceFailure(rec.Failed[a].Reason) {
+				delete(rec.Failed, a)
 			}
 		}
 	}
@@ -1204,5 +1206,6 @@ func importCopyCounts(imported []configdoc.Obj) (backgrounds, icons int) {
 		dashes[i] = d
 	}
 	doc := configdoc.Obj{"dashboards": dashes}
-	return len(webBackgroundUses(doc)), len(webIconUses(doc))
+	// A Dashboard Icon HOPS ships is never copied in: the import uses HOPS's own (Task 157).
+	return len(webBackgroundUses(doc)), len(dropBuiltInIcons(webIconUses(doc)))
 }

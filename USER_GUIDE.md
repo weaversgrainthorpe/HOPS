@@ -901,11 +901,12 @@ category icon saved by an older HOPS),
 HOPS copies it into **Your icons** (category **Uploads**) by itself and
 uses that copy: an import does it as the file comes in, and older data is
 done once, when HOPS is updated, before it starts showing pages. The same
-picture twice is one icon. If the address is one of the Dashboard Icons that come with HOPS, HOPS uses its own copy. One HOPS couldn't copy (the site didn't
-answer, it isn't a picture, it is too large, or it is an address HOPS
-doesn't fetch from) is still shown from that site and won't show on a
-network with no internet: its icon field says **Not copied into HOPS
-yet**, with why, and **Retry** copies it now. **Settings › Icons**
+picture twice is one icon. If the address is one of the Dashboard
+Icons that come with HOPS, HOPS uses its own copy. One HOPS couldn't
+copy (the site didn't answer, it isn't a picture, it is too large, or it
+is an address HOPS doesn't fetch from) is still shown from that site
+and won't show on a network with no internet: its icon field says
+**Not copied into HOPS yet**, with why, and **Retry** copies it now. **Settings › Icons**
 lists every one, with why and where it is used; the import's result and a
 notice after an update say how many (one notice for backgrounds and icons).
 Each place there has **Locate** (and **Edit…** for a tile): if an address will never work, pick another icon with **Edit…**, and the address leaves the list once nothing uses it.

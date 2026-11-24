@@ -19,6 +19,8 @@ func TestDashboardIconFromAddress(t *testing.T) {
 		// GitHub Direct, any branch.
 		{"https://raw.githubusercontent.com/walkxcode/dashboard-icons/main/png/jellyfin.png", "jellyfin"},
 		{"https://raw.githubusercontent.com/homarr-labs/dashboard-icons/master/svg/proxmox.svg", "proxmox"},
+		{"https://raw.githubusercontent.com/homarr-labs/dashboard-icons/refs/heads/main/png/jellyfin.png", "jellyfin"},
+		{"https://raw.githubusercontent.com/walkxcode/dashboard-icons/refs/heads/dev/webp/radarr.webp", "radarr"},
 		{"http://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/webp/radarr.webp", "radarr"},
 		// Host case, name case, query string and fragment don't matter; a shipped -light name is one.
 		{"https://CDN.JSDELIVR.NET/gh/walkxcode/dashboard-icons/png/jellyfin.png", "jellyfin"},
@@ -46,6 +48,21 @@ func TestDashboardIconFromAddress(t *testing.T) {
 		{"ftp://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/jellyfin.png", ""},
 		{"cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/jellyfin.png", ""},
 		{"https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/..png", ""},
+		// Path tricks never match: an encoded slash, dot segments, a trailing slash, a user-info @,
+		// refs/heads with no branch or another refs kind.
+		{"https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png%2Fjellyfin.png", ""},
+		{"https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/..%2Fjellyfin.png", ""},
+		{"https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/../png/jellyfin.png", ""},
+		{"https://cdn.jsdelivr.net/gh/walkxcode/../walkxcode/dashboard-icons/png/jellyfin.png", ""},
+		{"https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/jellyfin.png/", ""},
+		{"https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/./jellyfin.png", ""},
+		{"https://cdn.jsdelivr.net@evil.example/gh/walkxcode/dashboard-icons/png/jellyfin.png", ""},
+		{"http://evil.example@cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/jellyfin.png", ""},
+		{"https://cdn.jsdelivr.net./gh/walkxcode/dashboard-icons/png/jellyfin.png", ""},
+		{"https://cdn.jsdelivr.net.evil.example/gh/walkxcode/dashboard-icons/png/jellyfin.png", ""},
+		{"https://raw.githubusercontent.com/walkxcode/dashboard-icons/refs/heads//png/jellyfin.png", ""},
+		{"https://raw.githubusercontent.com/walkxcode/dashboard-icons/refs/tags/v1/png/jellyfin.png", ""},
+		{"https://raw.githubusercontent.com/walkxcode/dashboard-icons/refs/heads/main/x/png/jellyfin.png", ""},
 		{"", ""},
 	} {
 		got, ok := DashboardIconFromAddress(c.addr)

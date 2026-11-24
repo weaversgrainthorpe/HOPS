@@ -3,7 +3,6 @@ package converters
 import (
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
@@ -130,7 +129,7 @@ func convertIcon(ref string) (icon, iconURL string, usable bool) {
 	case strings.HasPrefix(ref, "hl-"):
 		// Dashy's homelab icons are the dashboard-icons set HOPS packages.
 		name := strings.ToLower(strings.TrimPrefix(ref, "hl-"))
-		if _, err := fs.Stat(assets.DashboardIcons, "dashboard-icons/"+name+".svg"); err == nil {
+		if assets.ShipsDashboardIcon(name) {
 			return "", assets.DashboardIconURL(name), true
 		}
 	}

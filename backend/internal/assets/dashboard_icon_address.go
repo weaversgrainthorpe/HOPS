@@ -16,7 +16,9 @@ import (
 //
 //	cdn.jsdelivr.net/gh/<owner>/dashboard-icons[@<version>]/<png|svg|webp>/<name>.<same>
 //	raw.githubusercontent.com/<owner>/dashboard-icons/<branch>/<png|svg|webp>/<name>.<same>
+//	raw.githubusercontent.com/<owner>/dashboard-icons/refs/heads/<branch>/<png|svg|webp>/<name>.<same>
 //
+// (the last is what GitHub's Raw button gives today)
 // with <owner> walkxcode (the project's first home) or homarr-labs (its home now). These are the two
 // hosts the project's README names (jsDelivr, and GitHub Direct); dashboardicons.com is its site for
 // browsing, not an address icons are used from. The name, lower case, must be one HOPS ships; a name
@@ -36,7 +38,12 @@ func DashboardIconFromAddress(raw string) (name string, ok bool) {
 	if p := u.Port(); p != "" && p != "80" && p != "443" {
 		return "", false
 	}
-	segs := strings.Split(strings.TrimPrefix(u.Path, "/"), "/")
+	// Split as written: an encoded character (%2F, %2E…) is never part of a Dashboard Icons address.
+	escaped := u.EscapedPath()
+	if strings.Contains(escaped, "%") {
+		return "", false
+	}
+	segs := strings.Split(strings.TrimPrefix(escaped, "/"), "/")
 	var owner, repo, folder, file string
 	switch strings.ToLower(u.Hostname()) {
 	case "cdn.jsdelivr.net":
@@ -52,11 +59,15 @@ func DashboardIconFromAddress(raw string) (name string, ok bool) {
 			repo = repo[:at]
 		}
 	case "raw.githubusercontent.com":
-		// <owner>/dashboard-icons/<branch>/<folder>/<file>
-		if len(segs) != 5 || segs[2] == "" {
+		// <owner>/dashboard-icons/<branch>/<folder>/<file>, or .../refs/heads/<branch>/<folder>/<file>
+		switch {
+		case len(segs) == 5 && segs[2] != "":
+			owner, repo, folder, file = segs[0], segs[1], segs[3], segs[4]
+		case len(segs) == 7 && segs[2] == "refs" && segs[3] == "heads" && segs[4] != "":
+			owner, repo, folder, file = segs[0], segs[1], segs[5], segs[6]
+		default:
 			return "", false
 		}
-		owner, repo, folder, file = segs[0], segs[1], segs[3], segs[4]
 	default:
 		return "", false
 	}
@@ -72,13 +83,20 @@ func DashboardIconFromAddress(raw string) (name string, ok bool) {
 		return "", false
 	}
 	name = strings.TrimSuffix(lower, "."+folder)
-	if name == "" || strings.ContainsAny(name, `/\`) || !fs.ValidPath("dashboard-icons/"+name+".svg") {
-		return "", false
-	}
-	if _, err := fs.Stat(DashboardIcons, "dashboard-icons/"+name+".svg"); err != nil {
+	if !ShipsDashboardIcon(name) {
 		return "", false
 	}
 	return name, true
+}
+
+// ShipsDashboardIcon reports whether HOPS ships the Dashboard Icon of this name (lower case, no
+// extension): the one place that says which names are built in, for an address and for Dashy's hl-.
+func ShipsDashboardIcon(name string) bool {
+	if name == "" || strings.ContainsAny(name, `/\`) || !fs.ValidPath("dashboard-icons/"+name+".svg") {
+		return false
+	}
+	_, err := fs.Stat(DashboardIcons, "dashboard-icons/"+name+".svg")
+	return err == nil
 }
 
 // DashboardIconURL is HOPS's own address of a built-in Dashboard Icon (served by /api/icons/dashboard/).

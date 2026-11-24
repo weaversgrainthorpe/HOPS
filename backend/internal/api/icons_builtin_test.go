@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -230,8 +232,23 @@ func TestIconBuiltIn_ListAndRetry(t *testing.T) {
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)
 	}
-	if _, list := c.do("GET", "/api/icons/web-addresses", nil); fmt.Sprint(list["addresses"]) != "[]" {
-		t.Errorf("listed: %v", list["addresses"])
+	// Listed with a plain reason (fix round 1, M3); GET never writes.
+	_, list := c.do("GET", "/api/icons/web-addresses", nil)
+	rows, _ := list["addresses"].([]any)
+	if len(rows) != 2 {
+		t.Fatalf("listed: %v", list["addresses"])
+	}
+	for _, rv := range rows {
+		row := rv.(map[string]any)
+		if row["reason"] != builtInWhy {
+			t.Errorf("%v: reason %q, want %q", row["url"], row["reason"], builtInWhy)
+		}
+	}
+	if got := firstTileIcon(storedDoc(t, db)); got != jellyfinCDN {
+		t.Errorf("GET changed the tile's icon to %q", got)
+	}
+	if txt := noticeText(t, c, noticePictureCopy); txt != "" {
+		t.Errorf("notice for an address HOPS hasn't failed on: %q", txt)
 	}
 	code, resp := c.do("POST", "/api/icons/web-addresses", map[string]any{"url": jellyfinCDN})
 	copied, _ := resp["copied"].(map[string]any)
@@ -246,4 +263,119 @@ func TestIconBuiltIn_ListAndRetry(t *testing.T) {
 		t.Errorf("tab icon %q: Retry puts in place only the address given", tab)
 	}
 	noDashboardIconsFetch(t, looked)
+}
+
+// Fix round 1, M4: the built-in icon is put in place in your icon categories, Discovery categories
+// and background categories too (each start, once the update's pass is done), with no fetch.
+func TestIconBuiltIn_Categories(t *testing.T) {
+	looked := watchLookups(t)
+	r, _, db := setupTestRouterInDir(t, t.TempDir())
+	for _, q := range []string{
+		"INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES ('pets', 'Pets', '" + jellyfinCDN + "', 99, 0)",
+		"INSERT INTO discovery_categories (slug, name, icon) VALUES ('labs', 'Labs', '" + proxmoxRaw + "')",
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, err := r.loadBackgroundData()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data.Categories = append(data.Categories, BackgroundCategory{ID: "trips", Name: "Trips", Icon: jellyfinCDN})
+	if err := r.saveBackgroundData(data); err != nil {
+		t.Fatal(err)
+	}
+	res := r.upgradeIconCopy()
+	if res.Copied[jellyfinCDN] != jellyfinOwn || res.Copied[proxmoxRaw] != proxmoxOwn || len(res.Failed) != 0 {
+		t.Fatalf("pass: %+v", res)
+	}
+	var a, b string
+	_ = db.QueryRow("SELECT icon FROM icon_categories WHERE id = 'pets'").Scan(&a)
+	_ = db.QueryRow("SELECT icon FROM discovery_categories WHERE slug = 'labs'").Scan(&b)
+	if a != jellyfinOwn || b != proxmoxOwn {
+		t.Errorf("icon category %q, Discovery category %q", a, b)
+	}
+	data, _ = r.loadBackgroundData()
+	found := false
+	for _, c := range data.Categories {
+		if c.ID == "trips" {
+			found = true
+			if c.Icon != jellyfinOwn {
+				t.Errorf("background category icon %q, want %q", c.Icon, jellyfinOwn)
+			}
+		}
+	}
+	if !found {
+		t.Error("the background category \"trips\" is gone")
+	}
+	noDashboardIconsFetch(t, looked)
+}
+
+// Fix round 1, I1: when the built-in icon can't be put in place in your background categories
+// (backgrounds.json can't be saved), the failure is recorded, listed with why, counted in the notice,
+// and kept by later starts: never dropped or hidden.
+func TestIconBuiltIn_BackgroundCategoryPlaceFailureIsSurfaced(t *testing.T) {
+	dir := t.TempDir()
+	r, h, db := setupTestRouterInDir(t, dir)
+	data, err := r.loadBackgroundData()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data.Categories = append(data.Categories, BackgroundCategory{ID: "trips", Name: "Trips", Icon: jellyfinCDN})
+	if err := r.saveBackgroundData(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	res, _, err := r.tryAgainIconCopy(context.Background(), jellyfinCDN)
+	if err != nil || res.Failed[jellyfinCDN] != builtInPlaceNotPossible {
+		t.Fatalf("retry: %+v %v", res, err)
+	}
+	if _, both := res.Copied[jellyfinCDN]; both {
+		t.Errorf("counted as put in place and failed: %+v", res)
+	}
+	// A later start (the update's pass done) tries again, fails again, and keeps it.
+	if res := r.upgradeIconCopy(); res.Failed[jellyfinCDN] != builtInPlaceNotPossible {
+		t.Errorf("at start: %+v", res)
+	}
+	_ = os.Chmod(dir, 0o755)
+	if rec, _ := loadCopyRecord(db, iconCopyMarker); rec.Failed[jellyfinCDN].Reason != builtInPlaceNotPossible {
+		t.Errorf("record: %+v", rec)
+	}
+	c := newClient(t, h)
+	_, list := c.do("GET", "/api/icons/web-addresses", nil)
+	if s := fmt.Sprint(list["addresses"]); !strings.Contains(s, builtInPlaceNotPossible) || !strings.Contains(s, "kind:background-category") {
+		t.Errorf("list: %s", s)
+	}
+	if txt := noticeText(t, c, noticePictureCopy); !strings.Contains(txt, "icons: 1, see Settings › Icons") {
+		t.Errorf("notice: %q", txt)
+	}
+	// Once it can be saved, Retry puts it in place and the failure goes.
+	res, _, err = r.tryAgainIconCopy(context.Background(), jellyfinCDN)
+	if err != nil || res.Copied[jellyfinCDN] != jellyfinOwn {
+		t.Fatalf("retry once writable: %+v %v", res, err)
+	}
+	if rec, _ := loadCopyRecord(db, iconCopyMarker); len(rec.Failed) != 0 {
+		t.Errorf("record after: %+v", rec)
+	}
+}
+
+// Fix round 1, M1: once the update's pass is done, a start that can't check the icons says so in
+// words about this start, never "When HOPS was updated".
+func TestIconBuiltIn_StartFailureWords(t *testing.T) {
+	dir := t.TempDir()
+	r, _, _ := setupTestRouterInDir(t, dir)
+	path := filepath.Join(dir, "backgrounds.json")
+	if err := os.WriteFile(path, []byte("{}"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+	r.upgradeIconCopy()
+	_, problem := r.iconCopy.snapshot()
+	if !strings.HasPrefix(problem, "When HOPS started it couldn't switch icons at Dashboard Icons web addresses") || strings.Contains(problem, "updated") {
+		t.Errorf("problem: %q", problem)
+	}
 }
