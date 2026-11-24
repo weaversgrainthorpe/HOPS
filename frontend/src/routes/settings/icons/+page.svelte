@@ -82,7 +82,7 @@
       for (const [url, why] of Object.entries(res.failed)) {
         webNotice(`Couldn't copy "${url}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`);
       }
-      if (res.notTried.length) webNotice(notTriedWords(res.notTried.length, res.limitWords, 'icon'));
+      if (res.notTried.length) webNotice(notTriedWords(res.notTried.length, 'icon', 'Retry all'));
     } finally {
       copyingWeb = null;
     }

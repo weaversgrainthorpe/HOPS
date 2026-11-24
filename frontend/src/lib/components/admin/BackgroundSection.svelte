@@ -313,7 +313,7 @@
       }
       notCopiedWhy = { ...notCopiedWhy, ...res.failed };
       copyProblems = Object.entries(res.failed).map(([url, why]) => `Couldn't copy "${url}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`);
-      if (res.notTried?.length) copyProblems = [...copyProblems, notTriedWords(res.notTried.length, res.limitWords, 'background')];
+      if (res.notTried?.length) copyProblems = [...copyProblems, notTriedWords(res.notTried.length, 'background', 'Retry')];
     } catch (e) {
       copyProblems = [`Couldn't copy into HOPS: ${errorReason(e).replace(/[.\s]*$/, '.')} Click Retry.`];
     } finally {

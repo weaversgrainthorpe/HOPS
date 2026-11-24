@@ -13,6 +13,7 @@ import {
 	searchBackgrounds,
 	isOutsideBackground,
 	notCopiedText,
+	notTriedWords,
 	usageShort,
 	backgroundTypeProblem,
 	type BackgroundUse
@@ -163,5 +164,17 @@ describe('searchBackgrounds: one search for Settings › Backgrounds and the bac
 		expect(isOutsideBackground('http://example.invalid/a.jpg')).toBe(true);
 		expect(isOutsideBackground('/backgrounds/a.jpg')).toBe(false);
 		expect(isOutsideBackground('/presets/a.jpg')).toBe(false);
+	});
+});
+
+// Follow-up (N1): the limit is said truly (one per browser, shared), with what to do once, naming the
+// button on that screen.
+describe('notTriedWords', () => {
+	it('names the kind, the shared limit and the button', () => {
+		expect(notTriedWords(1, 'background', 'Retry')).toBe(
+			"This browser has reached HOPS's limit of fetches from other sites a minute (Retry, From address and address lookups count together), so 1 background was not tried yet. Wait a minute, then click Retry."
+		);
+		expect(notTriedWords(3, 'icon', 'Retry all')).toContain('so 3 icons were not tried yet. Wait a minute, then click Retry all.');
+		expect(notTriedWords(3, 'icon', 'Retry all').match(/Wait a minute/g)).toHaveLength(1);
 	});
 });

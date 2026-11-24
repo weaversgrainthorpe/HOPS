@@ -131,3 +131,17 @@ describe('TileIconField: an icon not copied into HOPS yet', () => {
 		expect(document.querySelector('[data-not-copied]')?.textContent).toContain('Not copied into HOPS yet: the site answered with an error (HTTP 404 Not Found).');
 	});
 });
+
+// Follow-up (nit): when why can't be read, it is said in one plain clause (no two colons in a row).
+describe('TileIconField: why not known', () => {
+	it("says HOPS couldn't be asked why", async () => {
+		api.getIconWebAddresses.mockRejectedValue(new Error('HOPS is not answering'));
+		render(TileIconField, { props: { iconUrl: 'https://cdn.example.invalid/x.png' } });
+		await waitFor(() =>
+			expect(document.querySelector('[data-not-copied]')?.textContent).toContain(
+				"Not copied into HOPS yet: HOPS couldn't be asked why (HOPS is not answering). Retry copies it into HOPS now."
+			)
+		);
+		expect(document.querySelector('[data-not-copied]')?.textContent).not.toMatch(/: [^:]*: /);
+	});
+});

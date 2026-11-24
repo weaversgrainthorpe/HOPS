@@ -406,6 +406,10 @@ func TestIconWebCopy_BackgroundCategoryPlaceFailureIsRecorded(t *testing.T) {
 	if err != nil || res.Failed[sky] != placeNotPossible {
 		t.Fatalf("retry: %+v %v", res, err)
 	}
+	// Follow-up, N2: failed only, never copied as well.
+	if _, both := res.Copied[sky]; both {
+		t.Errorf("counted as copied and failed: %+v", res)
+	}
 	_ = os.Chmod(dir, 0o755)
 	if rec, _ := loadCopyRecord(db, iconCopyMarker); rec.Failed[sky].Reason != placeNotPossible {
 		t.Errorf("record: %+v", rec)
@@ -456,5 +460,72 @@ func TestIconWebCopy_NetworkDownAtMostThreeStarts(t *testing.T) {
 	}
 	if res := r.upgradeIconCopy(); res.Ran {
 		t.Errorf("start 4 ran")
+	}
+}
+
+// Follow-up, N2: in the upgrade, an icon copied but not put in place counts as failed only: the
+// notice's "copied" count leaves it out.
+func TestIconWebCopy_UpgradeCountsAnUnplacedIconAsFailedOnly(t *testing.T) {
+	dir := t.TempDir()
+	r, _, db := setupTestRouterInDir(t, dir)
+	site := newBgSite(t)
+	sky := site.srv.URL + "/sky.png"
+	data, err := r.loadBackgroundData()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data.Categories = append(data.Categories, BackgroundCategory{ID: "trips", Name: "Trips", Icon: sky})
+	if err := r.saveBackgroundData(data); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("DELETE FROM once_markers WHERE name = ?", iconCopyMarker); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "icons"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	res := r.upgradeIconCopy()
+	_ = os.Chmod(dir, 0o755)
+	rec, _ := loadCopyRecord(db, iconCopyMarker)
+	if len(res.Copied) != 0 || rec.Copied != 0 || rec.Failed[sky].Reason != placeNotPossible {
+		t.Errorf("result %+v, record %+v", res, rec)
+	}
+}
+
+// Follow-up, N3: when the background categories can't be read to put a copy in place, each copied
+// address they held is recorded as failed, with why (never "hasn't tried yet").
+func TestIconWebCopy_PlacementReadFailureIsRecorded(t *testing.T) {
+	dir := t.TempDir()
+	r, _, _ := setupTestRouterInDir(t, dir)
+	sky := "https://a.example.invalid/sky.png"
+	outside := []BackgroundCategory{{ID: "trips", Name: "Trips", Icon: sky}}
+	path := filepath.Join(dir, "backgrounds.json")
+	if err := os.WriteFile(path, []byte("{}"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+	failed := r.placeBackgroundCategoryIcons(map[string]string{sky: "/icons/addr-1.png"}, outside)
+	if failed[sky] != placeNotReadable {
+		t.Errorf("failed: %v", failed)
+	}
+}
+
+// Follow-up, N1: the limit answer is true (one limit shared by Retry, From address and address
+// lookups, per browser) and says what to do once.
+func TestIconWebCopy_LimitWords(t *testing.T) {
+	_, h, _ := setupTestRouterInDir(t, t.TempDir())
+	c := newClient(t, h)
+	var code int
+	var resp map[string]any
+	for i := 0; i <= lookupPerMinute; i++ {
+		code, resp = c.do("POST", "/api/icons/web-addresses", map[string]any{"url": refusedBg})
+	}
+	want := fmt.Sprintf("This browser has reached HOPS's limit of %d fetches from other sites a minute (Retry, From address and address lookups count together). Wait a minute, then click Retry.", lookupPerMinute)
+	if code != http.StatusTooManyRequests || resp["error"] != want {
+		t.Errorf("%d %v", code, resp)
 	}
 }

@@ -361,10 +361,12 @@ export function notCopiedText(reason?: string | null): string {
 }
 
 /**
- * Said when Retry over several backgrounds or icons reached HOPS's limit of copies a minute: HOPS's
- * own words, then how many were left (`noun`: "background" or "icon"), and what to do.
+ * Said when Retry over several backgrounds or icons stopped at HOPS's limit: one limit per browser on
+ * fetches from other sites, shared by Retry, From address and address lookups (follow-up, N1). How
+ * many were left (`noun`: "background" or "icon"), then what to do, once, naming the button on that
+ * screen.
  */
-export function notTriedWords(left: number, limitWords: string, noun: 'background' | 'icon'): string {
-	const lead = limitWords.trim().replace(/[.\s]*$/, '.');
-	return `${lead ? `${lead} ` : ''}${left === 1 ? `1 ${noun} was` : `${left} ${noun}s were`} not tried yet: click Retry again in a minute.`;
+export function notTriedWords(left: number, noun: 'background' | 'icon', button: 'Retry' | 'Retry all'): string {
+	const count = left === 1 ? `1 ${noun} was` : `${left} ${noun}s were`;
+	return `This browser has reached HOPS's limit of fetches from other sites a minute (Retry, From address and address lookups count together), so ${count} not tried yet. Wait a minute, then click ${button}.`;
 }

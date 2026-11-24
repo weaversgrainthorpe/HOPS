@@ -118,7 +118,7 @@
       })
       .catch((e) => {
         // Why isn't known: said so (never as if there were no reason); the mark and Retry stay.
-        if (webWhyFor === u) webWhy = `why isn't known: HOPS couldn't be asked (${errorReason(e).replace(/[.\s]*$/, '')})`;
+        if (webWhyFor === u) webWhy = `HOPS couldn't be asked why (${errorReason(e).replace(/[.\s]*$/, '')})`;
       });
   });
 

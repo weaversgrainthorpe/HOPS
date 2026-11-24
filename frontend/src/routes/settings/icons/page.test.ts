@@ -1578,14 +1578,16 @@ describe('Settings › Icons: detector and category icons, and the limit', () =>
 		api.getIconWebAddresses.mockResolvedValue({ addresses: urls.map((url) => ({ url, uses: [] })), running: false, fetchedAt: 'now' });
 		api.copyIconIntoHops
 			.mockResolvedValueOnce({ copied: { [urls[0]]: '/icons/addr-1.png' }, failed: {} })
-			.mockRejectedValueOnce(withHttpStatus(new Error('HOPS copies at most 30 icons a minute. Wait a minute, then click Retry.'), 429));
+			.mockRejectedValueOnce(withHttpStatus(new Error("This browser has reached HOPS's limit of 30 fetches from other sites a minute (Retry, From address and address lookups count together). Wait a minute, then click Retry."), 429));
 		render(Page);
 		await fireEvent.click(await screen.findByRole('button', { name: 'Retry all' }));
 		await waitFor(() =>
 			expect(document.querySelector('[data-page-notice]')?.textContent).toContain(
-				'HOPS copies at most 30 icons a minute. Wait a minute, then click Retry. 2 icons were not tried yet: click Retry again in a minute.'
+				"This browser has reached HOPS's limit of fetches from other sites a minute (Retry, From address and address lookups count together), so 2 icons were not tried yet. Wait a minute, then click Retry all."
 			)
 		);
+		// The instruction is said once.
+		expect((document.querySelector('[data-page-notice]')?.textContent?.match(/Wait a minute/g) ?? []).length).toBe(1);
 		expect(api.copyIconIntoHops).toHaveBeenCalledTimes(2);
 	});
 });

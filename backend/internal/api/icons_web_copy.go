@@ -241,6 +241,9 @@ func swapExtraIcons(tx *sql.Tx, copied map[string]string) error {
 	return nil
 }
 
+// placeNotReadable is why, when your background categories couldn't be read to put the copy in place.
+const placeNotReadable = "HOPS copied it but couldn't read your background categories to put it in place (see Settings › Logs); click Retry"
+
 // placeNotPossible is why a copied icon couldn't be put in place in your background categories.
 const placeNotPossible = "HOPS copied it but couldn't put it in place in your background categories (see Settings › Logs); click Retry"
 
@@ -248,14 +251,21 @@ const placeNotPossible = "HOPS copied it but couldn't put it in place in your ba
 // (backgrounds.json), before the pass's transaction (lock order: bgMu is never taken inside one). It
 // returns each copied address still used there that couldn't be put in place, with why, so the pass
 // records it as failed (listed, counted, and Retry fixes it): never only logged (fix round 2, I2).
-func (r *Router) placeBackgroundCategoryIcons(copied map[string]string) map[string]string {
+func (r *Router) placeBackgroundCategoryIcons(copied map[string]string, outside []BackgroundCategory) map[string]string {
 	failed := map[string]string{}
 	r.bgMu.Lock()
 	defer r.bgMu.Unlock()
 	data, err := r.loadBackgroundData()
 	if err != nil {
+		// What is there now isn't known: each copied address the categories held when the pass began
+		// is recorded as failed, so it is never shown as "hasn't tried yet" (follow-up, N3).
 		slog.Error("icon copy: couldn't read the background categories to put copied icons in place", "component", "icons", "error", err)
-		return failed // what is there isn't known: its addresses stay listed as not copied (the read error is the page's too)
+		for _, c := range outside {
+			if _, ok := copied[strings.TrimSpace(c.Icon)]; ok {
+				failed[strings.TrimSpace(c.Icon)] = placeNotReadable
+			}
+		}
+		return failed
 	}
 	changed := false
 	var placed []string
@@ -363,7 +373,7 @@ func (r *Router) handleIconWebAddresses(w http.ResponseWriter, req *http.Request
 			return
 		}
 		if !r.lookupLimiter.Allow(r.clientIP(req)) {
-			writeJSONError(w, fmt.Sprintf("HOPS copies at most %d icons a minute. Wait a minute, then click Retry.", lookupPerMinute), http.StatusTooManyRequests)
+			writeJSONError(w, limitWords(), http.StatusTooManyRequests)
 			return
 		}
 		budget := r.copyReplyBudget()

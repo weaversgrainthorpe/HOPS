@@ -91,6 +91,12 @@ const (
 	copyReplyMargin = 10 * time.Second
 )
 
+// limitWords is the answer when this browser has reached the one limit on fetches from other sites
+// (lookupLimiter: Retry, From address and address lookups count together; follow-up, N1).
+func limitWords() string {
+	return fmt.Sprintf("This browser has reached HOPS's limit of %d fetches from other sites a minute (Retry, From address and address lookups count together). Wait a minute, then click Retry.", lookupPerMinute)
+}
+
 // noReplyTime is why nothing was copied when the server's reply time leaves no time to copy.
 const noReplyTime = "HOPS's reply time is too short to copy it while answering: raise \"Longest time to send a reply\" in Settings › Global settings › Advanced, restart HOPS, then click Retry"
 
@@ -460,7 +466,7 @@ func loadCopyRecordLenient(q configdoc.Querier, marker string) (bgCopyRecord, bo
 }
 
 // damagedWhy is a listed picture's reason when the record that said why was damaged.
-const damagedWhy = "why isn't known: HOPS's record of it was damaged (Retry finds out)"
+const damagedWhy = "HOPS's record of why was damaged (Retry finds out)"
 
 // bgCopyResult is what one pass did.
 type bgCopyResult struct {
@@ -526,7 +532,7 @@ type copyPass struct {
 	// them in place in the database inside it.
 	outsideNow   func() ([]BackgroundCategory, error)
 	extraAddrs   func(q rowsQuerier, outside []BackgroundCategory) ([]string, error)
-	placeOutside func(copied map[string]string) map[string]string
+	placeOutside func(copied map[string]string, outside []BackgroundCategory) map[string]string
 	swapExtra    func(tx *sql.Tx, copied map[string]string) error
 }
 
@@ -609,9 +615,21 @@ func (r *Router) copyLocked(ctx context.Context, p copyPass, only []string) (bgC
 	// transaction (lock order). One that couldn't be is recorded as failed, with why (I2).
 	placeFailed := map[string]string{}
 	if p.placeOutside != nil && len(res.Copied) > 0 {
-		placeFailed = p.placeOutside(res.Copied)
+		placeFailed = p.placeOutside(res.Copied, outside)
 		if outside, err = p.outsideNow(); err != nil {
 			return res, err
+		}
+	}
+	// swapWith is every copy (the dashboards and the database still take it); an address that couldn't
+	// be put in place everywhere counts as failed only, never as copied too (follow-up, N2).
+	swapWith := res.Copied
+	if len(placeFailed) > 0 {
+		swapWith = make(map[string]string, len(res.Copied))
+		for a, c := range res.Copied {
+			swapWith[a] = c
+		}
+		for a := range placeFailed {
+			delete(res.Copied, a)
 		}
 	}
 
@@ -644,15 +662,15 @@ func (r *Router) copyLocked(ctx context.Context, p copyPass, only []string) (bgC
 		if _, editing := leased[id]; editing {
 			continue // left to its editor, which takes the copy itself
 		}
-		if p.swap(d, res.Copied) {
+		if p.swap(d, swapWith) {
 			if rev, ok := intRevision(d["revision"]); ok {
 				d["revision"] = rev + 1
 			}
 			changed = append(changed, dashboardLabel(d))
 		}
 	}
-	if p.swapExtra != nil && len(res.Copied) > 0 {
-		if err := p.swapExtra(tx, res.Copied); err != nil {
+	if p.swapExtra != nil && len(swapWith) > 0 {
+		if err := p.swapExtra(tx, swapWith); err != nil {
 			return res, err
 		}
 	}
@@ -954,7 +972,7 @@ func (r *Router) handleBackgroundWebAddresses(w http.ResponseWriter, req *http.R
 			return
 		}
 		if !r.lookupLimiter.Allow(r.clientIP(req)) {
-			writeJSONError(w, fmt.Sprintf("HOPS copies at most %d backgrounds a minute. Wait a minute, then click Retry.", lookupPerMinute), http.StatusTooManyRequests)
+			writeJSONError(w, limitWords(), http.StatusTooManyRequests)
 			return
 		}
 		budget := r.copyReplyBudget()
