@@ -194,7 +194,7 @@ export function refusedWhileBusy(): boolean {
 }
 
 /**
- * True while a page other than the editor holds unsaved changes (the Tab order page). It is
+ * True while a page other than the editor holds unsaved changes (the dashboard order on Settings › Dashboards). It is
  * part of the same leave decision as the edit session: one dialog, one answer, so the user is
  * never asked twice. The page keeps this up to date; leaving anyway clears it, and a page that is
  * still there once the navigation is done (one that stayed on it) sets it again.
@@ -202,8 +202,8 @@ export function refusedWhileBusy(): boolean {
 export const pageUnsaved = writable(false);
 
 /**
- * The page's own Save, for the leave prompt's Save while `pageUnsaved` is set (the Tab order page's
- * Save): resolves true when it saved, false when it did not (the page shows why). A page with none
+ * The page's own Save, for the leave prompt's Save while `pageUnsaved` is set (the Settings ›
+ * Dashboards list's Save of the dashboard order): resolves true when it saved, false when it did not (the page shows why). A page with none
  * is offered Discard / Stay only: the prompt never invents a save.
  */
 let pageSave: (() => Promise<boolean>) | null = null;

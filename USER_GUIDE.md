@@ -194,11 +194,11 @@ and works the same in both, and only **Save** differs:
 - **Undo** under the list takes back the last move in the dialog (a sort is
   one step). **Discard** goes back to the order the dialog opened with.
   **Save** saves it, as above. Closing the dialog (the **×** or **Esc**)
-  without saving drops your changes, and each move is announced to screen
-  readers.
+  without saving drops your changes.
+- Each move is announced to screen readers.
 
 On **Settings › Dashboards**, saving is refused, with the reason, while that
-dashboard is being edited, here or in another browser (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)); use **Tab order…** in edit mode instead.
+dashboard is being edited, here or in another browser (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)). Use **Tab order…** in edit mode in the browser that is editing it, or wait until that editing ends.
 If the dashboard was changed somewhere else in the meantime, nothing is
 saved; the dialog stays open, keeps your order, applies it to the latest
 version (new tabs go at the end, tabs deleted elsewhere drop out, and both

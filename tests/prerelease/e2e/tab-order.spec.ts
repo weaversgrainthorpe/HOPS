@@ -198,6 +198,54 @@ test.describe('tab order dialog (Settings › Dashboards)', () => {
     expect(await serverOrder(page, d.id)).toEqual(['Tab 1', 'Tab 2', 'Tab 3', 'Tab 4', 'Tab 5', 'Tab 6']);
   });
 
+  // The narrowest screens it can open on: Settings (and edit mode) need 720 px, so on a 360 px phone
+  // there is no Tab order button to press at all, only "needs a bigger screen". At 720 × 640, the
+  // smallest window it is drawn in, it fits: no sideways scroll, one scroll area, Save reachable.
+  test('a 360 × 640 phone has no Settings, so no Tab order; at 720 × 640 the dialog fits with one scroll area and Save reachable', async ({ page, context }) => {
+    const d = await seed(page, context, 12);
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto('/settings/dashboards');
+    await expect(page.getByText('Settings needs a bigger screen.', { exact: false })).toBeVisible();
+    await expect(page.getByRole('button', { name: `Tab order for ${d.name}` })).toHaveCount(0);
+
+    const W = 720;
+    const H = 640;
+    await page.setViewportSize({ width: W, height: H });
+    const dlg = await openTabOrder(page, d.name);
+    const body = dlg.locator('.modal-body');
+    // Nothing wider than the screen, in the page or inside the dialog.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const dlgBox = (await dlg.boundingBox())!;
+    expect(dlgBox.x).toBeGreaterThanOrEqual(0);
+    expect(dlgBox.x + dlgBox.width).toBeLessThanOrEqual(W);
+    for (const r of await dlg.locator('[data-tab-row]').all()) {
+      const b = (await r.boundingBox())!;
+      expect(b.x + b.width).toBeLessThanOrEqual(dlgBox.x + dlgBox.width + 0.5);
+    }
+    for (const label of ['Move Tab 12 to the top', 'Move Tab 12 up', 'Move Tab 1 down', 'Move Tab 1 to the bottom']) {
+      const btn = dlg.getByRole('button', { name: label });
+      await btn.scrollIntoViewIfNeeded();
+      const b = (await btn.boundingBox())!;
+      expect(b.width, label).toBeGreaterThanOrEqual(44);
+      expect(b.height, label).toBeGreaterThanOrEqual(44);
+      expect(b.x + b.width, label).toBeLessThanOrEqual(dlgBox.x + dlgBox.width);
+    }
+    // One scroll area: the list does not scroll on its own; the dialog's body does.
+    expect(await dlg.locator('ul.list').evaluate((el) => getComputedStyle(el).overflowY)).toBe('visible');
+    expect(await body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    // Save is reached by scrolling the dialog, and works.
+    await dlg.getByRole('button', { name: 'Move Tab 12 to the top' }).click();
+    const save = dlg.getByRole('button', { name: 'Save', exact: true });
+    await save.scrollIntoViewIfNeeded();
+    const sb = (await save.boundingBox())!;
+    expect(sb.y + sb.height).toBeLessThanOrEqual(H);
+    expect(sb.x + sb.width).toBeLessThanOrEqual(W);
+    await save.click();
+    await expect(page.getByText('Saved the tab order')).toBeVisible();
+    expect((await serverOrder(page, d.id))[0]).toBe('Tab 12');
+  });
+
   test("an old bookmark to the Tab order page goes to Settings › Dashboards", async ({ page, context }) => {
     const d = await seed(page, context, 3);
     await page.goto(`/settings/dashboards/tab-order/${encodeURIComponent(d.id)}`);
@@ -217,6 +265,9 @@ test.describe('tab order dialog (edit mode)', () => {
     const tabNames = async () => (await page.getByRole('tab').allTextContents()).map((t) => t.trim()).filter((t) => /^Tab \d+$/.test(t));
     expect(await tabNames()).toEqual(['Tab 1', 'Tab 2', 'Tab 3', 'Tab 4']);
 
+    // Tab 2 is the one shown; after the reorder it is still the one shown, at its new place.
+    await page.getByRole('tab', { name: 'Switch to Tab 2 tab' }).click();
+    await expect(page.getByRole('tab', { name: 'Switch to Tab 2 tab' })).toHaveAttribute('aria-selected', 'true');
     await page.getByRole('tab', { name: 'Switch to Tab 2 tab' }).click({ button: 'right' });
     await page.getByRole('menu', { name: 'Tab actions: Tab 2' }).getByRole('menuitem', { name: 'Tab order…' }).click();
     const dlg = page.getByRole('dialog', { name: `Tab order: ${d.name}` });
@@ -230,6 +281,8 @@ test.describe('tab order dialog (edit mode)', () => {
     expect(page.url()).toBe(url);
     await expect(bar).toBeVisible();
     await expect.poll(tabNames).toEqual(['Tab 4', 'Tab 1', 'Tab 2', 'Tab 3']);
+    await expect(page.getByRole('tab', { name: 'Switch to Tab 2 tab' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab').filter({ hasText: /^\s*Tab \d+\s*$/ }).nth(2)).toHaveAttribute('aria-selected', 'true');
     // Nothing sent yet.
     expect(await serverOrder(page, d.id)).toEqual(['Tab 1', 'Tab 2', 'Tab 3', 'Tab 4']);
 

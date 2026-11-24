@@ -474,10 +474,12 @@
               title={dashboard.tabs.length < 2 ? ONE_TAB : 'Tab order…'}
               aria-label="Tab order for {dashboard.name}"
               aria-disabled={dashboard.tabs.length < 2 ? 'true' : undefined}
+              aria-describedby={dashboard.tabs.length < 2 ? `tab-order-off-${dashboard.id}` : undefined}
               data-tab-order-button
             >
               <Icon icon="mdi:sort" width="18" />
             </Button>
+            {#if dashboard.tabs.length < 2}<span class="sr-only" id="tab-order-off-{dashboard.id}">{ONE_TAB}</span>{/if}
             <ActionButton
               action="duplicate"
               iconOnly

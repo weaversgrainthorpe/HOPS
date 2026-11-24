@@ -561,6 +561,40 @@ describe('Tab order dialog in edit mode (Save changes the draft)', () => {
     expect(get(session)!.undo.length).toBe(before);
   });
 
+  it('Save when the draft already has that order (changed under the dialog) closes and adds no step', async () => {
+    openDraft();
+    await fireEvent.click(btn('Move t1 down'));
+    // The draft reaches the same order some other way while the dialog is open.
+    undoFree(['t2', 't1', 't3', 't4', 't5', 't6']);
+    const before = get(session)!.undo.length;
+    expect(btn('Save').disabled).toBe(false);
+    await fireEvent.click(btn('Save'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(get(session)!.undo.length).toBe(before);
+    expect(draftOrder()).toEqual(['t2', 't1', 't3', 't4', 't5', 't6']);
+  });
+
+  it("the draft's tabs changed while it was open: nothing is changed, the order is kept and merged, and it says so; a second Save is one step", async () => {
+    openDraft();
+    await fireEvent.click(btn('Move t6 to the top'));
+    // A tab is added to the draft under the dialog.
+    applyEdit('Add tab', (d) => ({ ...d, tabs: [...d.tabs, { id: 't7', name: 't7', root: { columns: 24, children: [] } }] }));
+    const before = get(session)!.undo.length;
+    await fireEvent.click(btn('Save'));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Not changed: the tabs on this dashboard changed while this was open. Your order is kept and applied to the latest version — new tabs added at the end: t7. Check it and Save again.'
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    expect(get(session)!.undo.length).toBe(before);
+    expect(draftOrder()).toEqual([...SIX, 't7']);
+    expect(rows()).toEqual(['t6', 't1', 't2', 't3', 't4', 't5', 't7']);
+    await fireEvent.click(btn('Save'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(get(session)!.undo.length).toBe(before + 1);
+    expect(get(session)!.lastLabel).toBe('Reorder tabs');
+    expect(draftOrder()).toEqual(['t6', 't1', 't2', 't3', 't4', 't5', 't7']);
+  });
+
   it('is never refused as "being edited" (it IS the edit session)', async () => {
     openDraft();
     await fireEvent.click(btn('Move t1 down'));

@@ -21,11 +21,20 @@ vi.mock('$lib/utils/api', async () => {
   };
 });
 
+// The leave guard lives in the layout (editSession's guardNavigation); tests play navigations through it.
+const nav = vi.hoisted(() => ({ goto: vi.fn(async (_h?: string) => {}), after: [] as (() => void)[] }));
+vi.mock('$app/navigation', () => ({ goto: nav.goto, beforeNavigate: () => {}, afterNavigate: (fn: () => void) => nav.after.push(fn) }));
+vi.mock('$lib/stores/confirmModal', async () => ({
+  ...(await vi.importActual<object>('$lib/stores/confirmModal')),
+  confirmChoice: vi.fn()
+}));
+
 import * as api from '$lib/utils/api';
 import DashboardList from './DashboardList.svelte';
 import { config, saveConflict } from '$lib/stores/config';
-import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
-import { resetEditSessionForTests } from '$lib/stores/editSession';
+import { confirmModalState, closeConfirmModal, confirmChoice } from '$lib/stores/confirmModal';
+import { resetEditSessionForTests, guardNavigation, guardUnload, pageUnsaved, dirty, session, apply, setPageSave } from '$lib/stores/editSession';
+import { startSession } from '$lib/components/editor/editorTestKit';
 import { toast } from '$lib/stores/toast';
 import type { Config } from '$lib/types';
 import type { LayoutDashboard } from '$lib/types/layout';
@@ -943,6 +952,8 @@ describe('DashboardList: Tab order is a dialog over the list', () => {
     const b = dashRow('Home').getByRole('button', { name: 'Tab order for Home' });
     expect(b.getAttribute('aria-disabled')).toBe('true');
     expect(b.getAttribute('title')).toBe('This dashboard has only one tab, so there is nothing to reorder.');
+    // The reason is announced too (title alone is not reliably read): as the ticked Delete's.
+    expect(document.getElementById(b.getAttribute('aria-describedby')!)!.textContent).toBe('This dashboard has only one tab, so there is nothing to reorder.');
     await fireEvent.click(b);
     expect(info).toHaveBeenCalledWith('This dashboard has only one tab, so there is nothing to reorder.');
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -963,5 +974,207 @@ describe('DashboardList: Tab order is a dialog over the list', () => {
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(get(pageUnsaved)).toBe(true);
     expect(api.saveDashboardV3).not.toHaveBeenCalled();
+  });
+});
+
+// The list's leave guard (OrderList on a page: pageGuard on). These are the old Tab order page's
+// leave-guard cases (Task 147 made Tab order a dialog, which never joins the guard), adapted to the
+// one page list left: the dashboard order. The leave prompt's Save is the list's Save (reorderDashboards).
+describe('DashboardList: leaving with an unsaved dashboard order', () => {
+  const d = (id: string, name: string, order: number): LayoutDashboard => ({
+    id, name, path: `/${id}`, revision: 1, order, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children: [] } }]
+  });
+  const FOUR = () => [d('z', 'Zeta', 0), d('a', 'alpha', 1), d('b10', 'Beta 10', 2), d('b2', 'Beta 2', 3)];
+  const rows = () => [...document.querySelectorAll('[data-dashboard-row]')].map((r) => r.getAttribute('data-dashboard-row'));
+  const btn = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+  const put = () => vi.mocked(api.reorderDashboards);
+  const ask = vi.mocked(confirmChoice);
+  const navTo = (path: string, extra: object = {}) => {
+    const cancel = vi.fn();
+    guardNavigation({ willUnload: false, to: { url: new URL(`http://hops.test${path}`) }, cancel, type: 'link', ...extra }, async (h) => { await nav.goto(h); });
+    return cancel;
+  };
+  /** An unsaved edit session on Zeta. */
+  const dirtyEdit = () => {
+    startSession('z');
+    apply('rename', (x) => ({ ...x, name: 'Renamed' }));
+  };
+  /** Render the list and make the order unsaved (Zeta one down). */
+  async function unsavedOrder() {
+    const r = render(DashboardList);
+    await tick();
+    await fireEvent.click(btn('Move Zeta down'));
+    expect(rows()).toEqual(['a', 'z', 'b10', 'b2']);
+    return r;
+  }
+
+  beforeEach(() => {
+    config.set(doc(...FOUR()) as Config);
+    nav.goto.mockClear();
+    nav.after.length = 0;
+    ask.mockReset();
+    vi.mocked(api.getConfig).mockResolvedValue(doc(...FOUR()) as never);
+  });
+  afterEach(() => {
+    pageUnsaved.set(false);
+    toast.clear();
+  });
+
+  it('lets a navigation go with nothing unsaved', async () => {
+    render(DashboardList);
+    await tick();
+    expect(navTo('/settings').mock.calls.length).toBe(0);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('an unsaved order is flagged to the shared leave guard, and cleared when it is discarded or the page closes', async () => {
+    const { unmount } = await unsavedOrder();
+    await vi.waitFor(() => expect(get(pageUnsaved)).toBe(true));
+    await fireEvent.click(btn('Discard'));
+    await vi.waitFor(() => expect(get(pageUnsaved)).toBe(false));
+    await fireEvent.click(btn('Move Zeta down'));
+    await vi.waitFor(() => expect(get(pageUnsaved)).toBe(true));
+    unmount();
+    expect(get(pageUnsaved)).toBe(false);
+  });
+
+  it('asks first; Stay keeps the page and the order', async () => {
+    ask.mockResolvedValue('cancel');
+    await unsavedOrder();
+    expect(navTo('/settings').mock.calls.length).toBe(1);
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    // The list has a Save of its own, so the prompt offers Save / Discard / Stay.
+    expect(ask.mock.calls[0][0]).toMatchObject({ title: 'Unsaved changes', confirmText: 'Save', alternateText: 'Discard', cancelText: 'Stay' });
+    expect(ask.mock.calls[0][0].message).toContain('unsaved changes');
+    await Promise.resolve();
+    expect(nav.goto).not.toHaveBeenCalled();
+    expect(rows()[0]).toBe('a');
+    expect(get(pageUnsaved)).toBe(true);
+  });
+
+  it('Discard goes on to where the user was going, without asking again', async () => {
+    ask.mockResolvedValue('alternate');
+    await unsavedOrder();
+    navTo('/settings/global?x=1');
+    await vi.waitFor(() => expect(nav.goto).toHaveBeenCalledWith('/settings/global?x=1'));
+    expect(navTo('/settings').mock.calls.length).toBe(0);
+    expect(put()).not.toHaveBeenCalled();
+  });
+
+  it('with the list AND an edit session unsaved, one dialog asks once; Stay keeps both', async () => {
+    ask.mockResolvedValue('cancel');
+    await unsavedOrder();
+    dirtyEdit();
+    expect(get(dirty)).toBe(true);
+    navTo('/settings');
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(get(dirty)).toBe(true);
+    expect(get(pageUnsaved)).toBe(true);
+    expect(rows()[0]).toBe('a');
+  });
+
+  it('with both unsaved, Discard discards both and goes on', async () => {
+    ask.mockResolvedValue('alternate');
+    await unsavedOrder();
+    dirtyEdit();
+    navTo('/settings');
+    await vi.waitFor(() => expect(nav.goto).toHaveBeenCalledWith('/settings'));
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(get(dirty)).toBe(false);
+    expect(get(pageUnsaved)).toBe(false);
+  });
+
+  it('Discard with only the list unsaved keeps a clean edit session open', async () => {
+    ask.mockResolvedValue('alternate');
+    await unsavedOrder();
+    startSession('z');
+    navTo('/settings');
+    await vi.waitFor(() => expect(nav.goto).toHaveBeenCalledWith('/settings'));
+    expect(get(session)?.dashboardId).toBe('z');
+  });
+
+  it('a navigation that leaves the page open puts the guard back on the order still unsaved', async () => {
+    ask.mockResolvedValue('alternate');
+    await unsavedOrder();
+    navTo('/settings/dashboards?x=1');
+    await vi.waitFor(() => expect(nav.goto).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(get(pageUnsaved)).toBe(false));
+    nav.after.forEach((fn) => fn());
+    expect(get(pageUnsaved)).toBe(true);
+    ask.mockClear();
+    ask.mockResolvedValue('cancel');
+    expect(navTo('/settings').mock.calls.length).toBe(1);
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(rows()[0]).toBe('a');
+  });
+
+  it("Save in the leave prompt is the list's Save (the dashboard order), then goes on", async () => {
+    ask.mockResolvedValue('confirm');
+    put().mockResolvedValue({ layout: doc(d('a', 'alpha', 0), d('z', 'Zeta', 1), d('b10', 'Beta 10', 2), d('b2', 'Beta 2', 3)) } as never);
+    await unsavedOrder();
+    navTo('/settings');
+    await vi.waitFor(() => expect(nav.goto).toHaveBeenCalledWith('/settings'));
+    expect(put()).toHaveBeenCalledTimes(1);
+    expect(put()).toHaveBeenCalledWith(['a', 'z', 'b10', 'b2']);
+    expect(api.saveDashboardV3).not.toHaveBeenCalled();
+    expect(get(pageUnsaved)).toBe(false);
+  });
+
+  it('a Save in the leave prompt that fails stays here, with the order kept and the reason shown', async () => {
+    ask.mockResolvedValue('confirm');
+    put().mockRejectedValue(new Error('Network down'));
+    await unsavedOrder();
+    navTo('/settings');
+    await vi.waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Not saved: Network down'));
+    expect(nav.goto).not.toHaveBeenCalled();
+    expect(rows()[0]).toBe('a');
+    expect(get(pageUnsaved)).toBe(true);
+  });
+
+  it("closing the list after the next page registered its Save leaves that page's Save in place", async () => {
+    const { unmount } = render(DashboardList);
+    await tick();
+    const next = vi.fn(async () => true);
+    const disposeNext = setPageSave(next); // the incoming page, created before this one is destroyed
+    unmount();
+    pageUnsaved.set(true); // the incoming page has unsaved changes
+    ask.mockResolvedValue('confirm');
+    navTo('/settings');
+    await vi.waitFor(() => expect(nav.goto).toHaveBeenCalledWith('/settings'));
+    expect(ask.mock.calls[0][0]).toMatchObject({ confirmText: 'Save', alternateText: 'Discard' });
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(put()).not.toHaveBeenCalled();
+    disposeNext();
+  });
+
+  it('a navigation that leaves a clean list open sets nothing', async () => {
+    render(DashboardList);
+    await tick();
+    nav.after.forEach((fn) => fn());
+    expect(get(pageUnsaved)).toBe(false);
+  });
+
+  it("going back to the edit session's own dashboard still asks while the order is unsaved", async () => {
+    ask.mockResolvedValue(false as never);
+    await unsavedOrder();
+    dirtyEdit();
+    const cancel = vi.fn();
+    guardNavigation({ willUnload: false, to: { url: new URL('http://hops.test/z') }, cancel }, async (h) => { await nav.goto(h); }, 'z');
+    expect(cancel).toHaveBeenCalled();
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+  });
+
+  it('a page unload is held back while the order is unsaved', async () => {
+    render(DashboardList);
+    await tick();
+    const e = new Event('beforeunload', { cancelable: true });
+    guardUnload(e as BeforeUnloadEvent);
+    expect(e.defaultPrevented).toBe(false);
+    await fireEvent.click(btn('Move Zeta down'));
+    const e2 = new Event('beforeunload', { cancelable: true });
+    guardUnload(e2 as BeforeUnloadEvent);
+    expect(e2.defaultPrevented).toBe(true);
   });
 });

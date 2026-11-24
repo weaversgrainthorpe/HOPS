@@ -198,12 +198,18 @@
           Nothing changes on the dashboard until you Save. You can also drag tabs in edit mode.
         {/if}
       </p>
-      <OrderList bind:this={list} bind:order bind:saved bind:problem names={nameOf} noun="tab" rowAttr="data-tab-row" {busy} onSave={save} pageGuard={false} />
+      <OrderList bind:this={list} bind:order bind:saved bind:problem names={nameOf} noun="tab" rowAttr="data-tab-row" rowClass="tab-order-row" scroll={false} {busy} onSave={save} pageGuard={false} />
     {/if}
   </div>
 </Modal>
 
 <style>
   p { margin: 0.4rem 0; line-height: 1.45; }
+  /* One scroll area: the dialog's body (scroll={false} on the list), so Save is reached by scrolling
+     the dialog, never hidden under a list that scrolls on its own. A row wraps, as the Settings ›
+     Dashboards list's rows do (DashboardList), so a long tab name never pushes the move buttons out.
+     (The dialog is never drawn narrower than 720 px: Settings and edit mode both need that width.) */
+  .tab-order :global(.row.tab-order-row) { flex-wrap: wrap; }
+  .tab-order :global(.row.tab-order-row .acts) { margin-left: auto; justify-content: flex-end; }
   .muted { color: var(--text-secondary); font-size: var(--font-small); }
 </style>
