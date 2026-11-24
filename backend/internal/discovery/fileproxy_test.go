@@ -238,7 +238,13 @@ func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
 			return "(p) {\n\treverse_proxy " + strings.Repeat("{args[:]} ", 1000) + "\n}\n" + build(n, "", "s%d.example.com {\n\timport p 192.0.2.1:80 192.0.2.2:80 192.0.2.3:80 192.0.2.4:80\n}\n")
 		},
 		"caddy, 7,000 {args[0]} imported many times": func(n int) string {
-			return "(p) {\n\treverse_proxy " + strings.Repeat("{args[0]} ", 7000) + "\n}\n" + build(n, "", "import p a%d\n")
+			// Each import inside a site block, where caddyPairs reads it (N13).
+			return "(p) {\n\treverse_proxy " + strings.Repeat("{args[0]} ", 7000) + "\n}\n" + build(n, "", "s%d.example.com {\n\timport p a\n}\n")
+		},
+		"caddy, 64 {args[:]}, each import with 200 arguments": func(n int) string {
+			// Each import grows a line past its 64 KiB limit: charged the limit (N12).
+			args := strings.TrimSpace(strings.Repeat("192.0.2.1:8080 ", 200))
+			return "(p) {\n\treverse_proxy " + strings.Repeat("{args[:]} ", 64) + "\n}\n" + build(n, "", "s%d.example.com {\n\timport p "+args+"\n}\n")
 		},
 		"caddy, 64 {args[:]} imported many times with short arguments": func(n int) string {
 			return "(p) {\n\treverse_proxy " + strings.Repeat("{args[:]} ", 64) + "\n}\n" + build(n, "", "s%d.example.com {\n\timport p 192.0.2.1:80 192.0.2.2:80 192.0.2.3:80 192.0.2.4:80\n}\n")

@@ -795,8 +795,13 @@ func caddyPairs(text string, c *pairCollector) {
 					snipProxy = -1
 				}
 				line, ok := caddyArgs(sl.text, args)
-				// Charged for the work (the line read and what it grew to), not only the result.
-				if snipBytes += len(sl.text) + len(line); !ok || snipBytes > maxSnippetBytes {
+				// Charged for the work (the line read and what it grew to), not only
+				// the result; a line cut at its limit cost up to that limit (N12).
+				grew := len(line)
+				if !ok {
+					grew = maxSnippetLineBytes
+				}
+				if snipBytes += len(sl.text) + grew; !ok || snipBytes > maxSnippetBytes {
 					c.offeredOver++ // grew past the most HOPS reads: counted, said with the other limits
 					break
 				}
