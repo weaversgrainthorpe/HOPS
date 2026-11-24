@@ -1035,10 +1035,26 @@ describe('/settings/icons', () => {
 				expect(screen.queryByText(/these counts can add up/)).toBeNull();
 				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
 				expect(opts(cat).some((o) => /\(\d/.test(o ?? ''))).toBe(false);
+				expect(screen.queryByText(/Counts aren't shown/)).toBeNull(); // still loading: nothing failed
 				finish({ suggest: ['mdi:one', 'mdi:two', 'mdi:plex'], known: new Set() });
 				await waitFor(() => expect(opts(sel)[0]).toBe('All Material Design icons (3)'));
 				expect(screen.getByText(/these counts can add up/)).toBeTruthy();
 				await waitFor(() => expect(opts(cat)[0]).toMatch(/^All categories \(\d+\)$/));
+			});
+
+			it('name lists that failed: no counts in the Category list, and a line under it says why (with Retry below)', async () => {
+				names.load.mockRejectedValue(new Error('chunk missing'));
+				render(Page);
+				await list();
+				await waitFor(() => expect(screen.getByText("Counts aren't shown: the built-in icon lists couldn't be loaded. See Built-in icons below for Retry.")).toBeTruthy());
+				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
+				expect(opts(cat).some((o) => /\(\d/.test(o ?? ''))).toBe(false);
+				expect(screen.getByRole('button', { name: 'Retry the icon name lists' })).toBeTruthy();
+				// Retry that works: the counts come back and the line goes.
+				names.load.mockResolvedValue({ suggest: ['mdi:one', 'simple-icons:plex'], known: new Set() });
+				await fireEvent.click(screen.getByRole('button', { name: 'Retry the icon name lists' }));
+				await waitFor(() => expect(opts(cat)[0]).toMatch(/^All categories \(\d+\)$/));
+				expect(screen.queryByText(/Counts aren't shown/)).toBeNull();
 			});
 
 			it('Brands in the main Category list: Simple Icons and Font Awesome brands only, none of yours; the list still adds up', async () => {

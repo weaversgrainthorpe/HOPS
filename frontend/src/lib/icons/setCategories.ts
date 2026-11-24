@@ -170,7 +170,8 @@ export function loadSetCategories(source: SetSource): Promise<void> {
  * filter that is on, in words that read after "in". A set category is named with its Source
  * ("Font Awesome › Animals", "Font Awesome icons not in a category"); the main list's No category is
  * "icons with no category" ("Material Design icons with no category" with a Source). With a set
- * category chosen, the main list's No category adds nothing (every such icon has none), so it is left out.
+ * category chosen, the main list's choice is named after it ("Font Awesome › Games in icons with no
+ * category"): it narrows too (No category leaves out brands, and Dashboard Icons with a library row).
  */
 export function builtInFilterPhrases(
 	source: PackagedSource | '',
@@ -181,7 +182,7 @@ export function builtInFilterPhrases(
 	const src = source ? SOURCE_LABEL[source] : '';
 	if (isSetSource(source) && setCategory) {
 		const set = setCategory === NO_CATEGORY ? `${src} icons not in a category` : `${src} › ${setCategory}`;
-		return [set, category && category !== NO_CATEGORY ? categoryPhrase(category, categories) : ''];
+		return [set, categoryPhrase(category, categories)];
 	}
 	if (category === NO_CATEGORY) return [src ? `${src} icons with no category` : categoryPhrase(category, categories)];
 	return [src, categoryPhrase(category, categories)];

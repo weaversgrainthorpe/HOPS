@@ -10,6 +10,11 @@
 # Needs: Node (svgo is fetched by npx at the pinned version), Go, rsvg-convert.
 # hops.svg is left alone (scripts/build-icons.sh writes and checks it).
 # Any failure stops the script before an icon is replaced.
+#
+# After adding, removing or renaming Dashboard Icons, also re-run
+# frontend/scripts/generate-dashboard-icon-categories.mjs with a fresh metadata.json from
+# homarr-labs/dashboard-icons (its header says how), so the "Dashboard Icons category" list
+# matches the icons shipped (a vitest test names any icon it lists that is no longer shipped).
 set -euo pipefail
 
 SVGO_VERSION=4.0.0

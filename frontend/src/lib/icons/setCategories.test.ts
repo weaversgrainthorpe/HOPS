@@ -148,14 +148,29 @@ describe('the filter: AND with Search and Category', () => {
 		expect(keys(r.builtIn)).toEqual(['mdi:cat']);
 	});
 
-	it('every main Category option ANDed with a set category lists exactly the icons in both (and the main list adds up)', () => {
+	it('each main Category option ANDed with a set category: literal lists (and the main list adds up)', () => {
 		const f = setCategoryFilter(cats, 'Nature')!;
-		const options = ['', 'animals', NO_CATEGORY, BRANDS_CATEGORY];
-		for (const c of options) {
-			const both = keys(searchPackaged(pool, '', 'mdi', c, f));
-			const main = keys(searchPackaged(pool, '', 'mdi', c)).filter((k) => keys(searchPackaged(pool, '', 'mdi', '', f)).includes(k));
-			expect(both).toEqual(main);
-		}
+		expect(keys(searchPackaged(pool, '', 'mdi', '', f))).toEqual(['mdi:dog', 'mdi:tree']);
+		expect(keys(searchPackaged(pool, '', 'mdi', NO_CATEGORY, f))).toEqual(['mdi:dog', 'mdi:tree']);
+		expect(keys(searchPackaged(pool, '', 'mdi', 'animals', f))).toEqual([]);
+		// Font Awesome: Games holds a brand and a solid icon; Brands keeps the brand, No category the other.
+		const fa = parseSetCategories({ 'fa6-brands': { Games: 'steam' }, 'fa6-solid': { Games: 'dice' } });
+		const faPool = buildPackagedPool({ dashboardNames: [], libraryIcons: [], bundled: [], allNames: ['fa6-brands:steam', 'fa6-brands:github', 'fa6-solid:dice', 'fa6-solid:cat'] });
+		const games = setCategoryFilter(fa, 'Games')!;
+		expect(keys(searchPackaged(faPool, '', 'font-awesome', '', games))).toEqual(['fa6-brands:steam', 'fa6-solid:dice']);
+		expect(keys(searchPackaged(faPool, '', 'font-awesome', BRANDS_CATEGORY, games))).toEqual(['fa6-brands:steam']);
+		expect(keys(searchPackaged(faPool, '', 'font-awesome', NO_CATEGORY, games))).toEqual(['fa6-solid:dice']);
+		// Dashboard Icons: plex has a library row (Media), docker none.
+		const dash = parseSetCategories({ dashboard: { Media: 'plex\ndocker' } });
+		const dPool = buildPackagedPool({
+			dashboardNames: ['docker', 'plex'],
+			libraryIcons: [{ id: 'px', name: 'Plex', icon: '', imageUrl: '/api/icons/dashboard/plex.svg', categoryId: 'media', isPreset: true, createdAt: '' }],
+			bundled: [],
+			allNames: []
+		});
+		const media = setCategoryFilter(dash, 'Media')!;
+		expect(keys(searchPackaged(dPool, '', 'dashboard', NO_CATEGORY, media))).toEqual(['dashboard:docker']);
+		expect(keys(searchPackaged(dPool, '', 'dashboard', 'media', media))).toEqual(['dashboard:plex']);
 		// The main list's options add up to every built-in icon: categories, Brands and No category.
 		const per = packagedCategoryCounts({ dashboardNames: ['plex'], libraryIcons: [{ id: 'p', name: 'Paw', icon: 'mdi:paw', categoryId: 'animals', isPreset: true, createdAt: '' }] });
 		const sum = [...per.values()].reduce((a, b) => a + b, 0) + brandsCount(pool) + noCategoryCount([], pool);
@@ -206,7 +221,11 @@ describe('Dashboard Icons (Task 150)', () => {
 		const c = parseSetCategories(DASHBOARD as RawSetCategories);
 		expect(Object.keys(DASHBOARD)).toEqual(['dashboard']);
 		expect(c.names.length).toBeGreaterThan(50);
-		for (const k of c.any) expect(shipped.has(k.slice('dashboard:'.length))).toBe(true);
+		const missing = [...c.any].map((k) => k.slice('dashboard:'.length)).filter((n) => !shipped.has(n));
+		expect(
+			missing,
+			'the Dashboard Icons categories are out of date (these icons are no longer shipped): re-run frontend/scripts/generate-dashboard-icon-categories.mjs with a fresh metadata.json'
+		).toEqual([]);
 		expect(c.names).toContain('Developer tools');
 		expect(c.names).toContain('AI & LLM platforms');
 		// Merged: one Media, one Home automation.
@@ -243,7 +262,10 @@ describe('builtInFilterPhrases: what "Nothing matches … in" names (Task 149 re
 	it('in words, never a reserved value', () => {
 		expect(builtInFilterPhrases('font-awesome', '', NO_CATEGORY, cats)).toEqual(['Font Awesome icons not in a category', '']);
 		expect(builtInFilterPhrases('font-awesome', '', 'Animals', cats)).toEqual(['Font Awesome › Animals', '']);
-		expect(builtInFilterPhrases('font-awesome', NO_CATEGORY, 'Animals', cats)).toEqual(['Font Awesome › Animals', '']);
+		// The main list's No category narrows too (it leaves out brands, and Dashboard Icons with a library row), so it is named.
+		expect(builtInFilterPhrases('font-awesome', NO_CATEGORY, 'Games', cats)).toEqual(['Font Awesome › Games', 'icons with no category']);
+		expect(builtInFilterPhrases('dashboard', NO_CATEGORY, 'Media', cats)).toEqual(['Dashboard Icons › Media', 'icons with no category']);
+		expect(builtInFilterPhrases('font-awesome', BRANDS_CATEGORY, NO_CATEGORY, cats)).toEqual(['Font Awesome icons not in a category', 'Brands']);
 		expect(builtInFilterPhrases('mdi', NO_CATEGORY, '', cats)).toEqual(['Material Design icons with no category']);
 		expect(builtInFilterPhrases('', NO_CATEGORY, '', cats)).toEqual(['icons with no category']);
 		expect(builtInFilterPhrases('', BRANDS_CATEGORY, '', cats)).toEqual(['', 'Brands']);

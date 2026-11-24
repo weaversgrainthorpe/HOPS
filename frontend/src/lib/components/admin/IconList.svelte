@@ -353,6 +353,10 @@
   </div>
   <SortBy bind:value={sort} options={SORTS} />
 </div>
+<!-- The Category list's counts need the full name lists (Task 150): when they failed, say why there are none. -->
+{#if built.namesState === 'failed'}
+  <p class="muted small counts-note" data-counts-note>Counts aren't shown: the built-in icon lists couldn't be loaded. See Built-in icons below for Retry.</p>
+{/if}
 {#if belowToolbar}{@render belowToolbar()}{/if}
 
 <section class="block" aria-labelledby={choosing ? 'picker-uploads-heading' : 'uploads-heading'}>
@@ -532,6 +536,10 @@
 
   .hint {
     margin: -0.5rem 0 0.75rem;
+  }
+
+  .counts-note {
+    margin: -0.75rem 0 1rem;
   }
 
   .from-address-panel {

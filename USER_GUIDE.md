@@ -906,10 +906,13 @@ heading says how many icons it holds, for example *Your icons (3)*:
 - **Category** lists every category with how many icons it holds across
   both sections, for example *Media & Streaming (14)*: **Uploads** and
   **Discovered** first, then a thin line, then all the others A to Z.
-  **Brands** (built in) holds the brand logos that come with HOPS: every
-  Simple Icons icon and every Font Awesome brands icon, for example
-  *Brands (3,973)*. If one of your own categories is called Brands too, the
-  built-in one shows as *Brands (built-in)*.
+  **Brands** holds the brand logos that come with HOPS: every Simple Icons
+  icon and every Font Awesome brands icon, for example *Brands (3,973)*. It
+  is only in this list, not in **Manage categories**: it shows them, you
+  can't put icons in it. If one of your own categories is called Brands
+  too, this one shows as *Brands (built-in)*. If the built-in icon lists
+  couldn't be loaded, a line under the list says the counts aren't shown;
+  **Retry** is under **Built-in icons**.
 - **Sort by**: **Name**, **Most used** or **Not used first**.
 
 When a section has nothing that matches, it says so (*Nothing matches
