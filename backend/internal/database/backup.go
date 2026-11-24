@@ -105,6 +105,9 @@ const (
 	// ProblemJournalMode: SQLite would not use WAL for the data folder.
 	// Not dismissible; it is checked at every start.
 	ProblemJournalMode = "journal-mode"
+	// ProblemAppIcons: the app icons couldn't be re-sorted, or the built-in Other apps category can't
+	// be used (Task 154). Not dismissible; it is checked at every start.
+	ProblemAppIcons = "app-icons"
 )
 
 // BackupProblem is a backup failure the admin must see: what failed, when,
@@ -178,6 +181,7 @@ type BackupManager struct {
 	noticesSaveErr *BackupProblem
 	journalErr     *BackupProblem // the restore journal couldn't be removed (retried before the next restore)
 	journalMode    *BackupProblem // SQLite is not in WAL mode (set at startup)
+	appIcons       *BackupProblem // the app icons' re-sort failed, or Other apps can't be used (set at startup)
 
 	// Uploaded images: the attic sweep's notices, and the restore's
 	// image report (dismissible, kept across restarts).
@@ -322,7 +326,7 @@ func (bm *BackupManager) Problems() []BackupProblem {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
 	var out []BackupProblem
-	for _, p := range []*BackupProblem{bm.restore, bm.backupErr, bm.rotateErr, bm.ceiling, bm.recovered, bm.noticesLoadErr, bm.noticesSaveErr, bm.journalErr, bm.journalMode,
+	for _, p := range []*BackupProblem{bm.restore, bm.backupErr, bm.rotateErr, bm.ceiling, bm.recovered, bm.noticesLoadErr, bm.noticesSaveErr, bm.journalErr, bm.journalMode, bm.appIcons,
 		bm.atticBlocked, bm.atticFailed, bm.atticLargeP, bm.restoreImages, bm.indexRebuilt} {
 		if p != nil {
 			out = append(out, *p)
@@ -367,6 +371,13 @@ func (bm *BackupManager) RecordJournalMode(reason string) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
 	bm.journalMode = &BackupProblem{Kind: ProblemJournalMode, At: time.Now(), Reason: reason}
+}
+
+// RecordAppIcons records what the app icons' start-up step couldn't do (ImportDashboardIcons' notice).
+func (bm *BackupManager) RecordAppIcons(reason string) {
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	bm.appIcons = &BackupProblem{Kind: ProblemAppIcons, At: time.Now(), Reason: reason}
 }
 
 // RecordJournalLeft records that the restore journal couldn't be removed.

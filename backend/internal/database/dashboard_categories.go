@@ -182,24 +182,47 @@ type appIconRules struct {
 	otherApps bool
 }
 
-// maxDashboardTags: an icon the Dashboard Icons project puts in more categories than this is not mapped:
-// tags that wide (homarr has 8, ilo 10) don't say what the app is.
-const maxDashboardTags = 5
+// notMappedApps are icons whose Dashboard Icons categories are wrong for them, so the mapping skips
+// them and the next rule decides (an explicit name in appNames, a keyword, or Other apps). Upstream
+// tags some apps with whatever is near: homarr (a dashboard) and ilo (HPE server management) are in
+// 8 and 10 categories; the rest are members of a mapped category that are not that kind of app.
+var notMappedApps = map[string]bool{
+	// Tagged with nearly everything.
+	"homarr": true, "ilo": true,
+	// In "Communication", not communication apps.
+	"4chan": true, "bitmagnet": true, "build-better": true, "clickup": true, "elgato-wave-link": true,
+	"fios": true, "hathway": true, "openwebrx-plus": true, "zashboard": true, "free-sas": true,
+	// In "Networking tools", not networking tools.
+	"davical": true, "emq": true, "emqx": true, "mosquitto": true, "rabbitmq": true, "guacamole": true,
+	"screenconnect": true, "kutt": true, "openstreetmap": true, "pushfish": true, "slash": true, "hatsh": true,
+	// In "Media", not media apps.
+	"capacities": true, "alexa": true, "readwise-reader": true,
+}
+
+// appNames are whole icon names HOPS places itself (Task 154): with SpecificApps they are rule 0,
+// before the Dashboard Icons mapping. Kept apart from SpecificApps, whose old contents also say which
+// categories the importer before Task 154 could have chosen (legacyGuesses).
+var appNames = map[string]string{
+	// Upstream puts these somewhere wrong (see notMappedApps and the Task 154 report).
+	"knx": "automation", "idrac": "hardware", "samba-server": "storage", "signoz": "monitoring",
+	"snikket": "communication", "signal": "communication", "mysterium": "networking",
+	"kali-linux": "os", "musicbrainz": "media", "microsoft-power-automate": "automation", "openldap": "security",
+	// Names a keyword can't safely find ("os", "db", "log" also end many other names).
+	"nixos": "os", "coreos": "os", "casaos": "os", "hexos": "os", "talos": "os",
+	"graylog": "monitoring", "victorialogs": "monitoring",
+	"questdb": "databases", "omnidb": "databases", "nocodb": "databases", "undb": "databases",
+	// Clear apps with no rule of their own.
+	"thunderbird": "communication", "apache": "networking", "infoblox": "networking", "javascript": "development",
+}
 
 func newAppIconRules(data map[string][]string, cats map[string]iconCategoryRow) appIconRules {
 	r := appIconRules{mapped: map[string]string{}, mappedAll: map[string][]string{}, cats: cats}
-	tags := map[string]int{}
-	for _, names := range data {
-		for _, n := range names {
-			tags[n]++
-		}
-	}
 	for _, m := range dashboardToHOPS {
 		if c, ok := cats[m.Category]; !ok || !c.preset {
 			continue // only into HOPS's own built-in categories
 		}
 		for _, n := range data[m.Upstream] {
-			if tags[n] > maxDashboardTags {
+			if notMappedApps[n] {
 				continue
 			}
 			if _, ok := r.mapped[n]; !ok {
@@ -238,18 +261,26 @@ func (r appIconRules) category(file string) (string, bool) {
 }
 
 // untouched: the row is exactly as HOPS made it, so the re-sort may move it. Built-in rows can't be
-// changed in HOPS 3 (the server refuses), but HOPS 2 let you change one, and such a row came along
-// on the upgrade. So a row counts as HOPS's only when its id, name, picture and (no) icon and colour
-// are the ones HOPS gives it, AND its category is one HOPS itself could have given it: any guess the
-// importer ever made (legacyGuesses), any category these rules can give it or its logo, or Other
-// apps. Anything else is yours and is left alone. A rule change in a later release must keep this
-// release's results in that set, so rows it sorted stay movable.
+// changed in HOPS 3 (the server refuses), but earlier versions let you change one, and such a row came
+// along on the upgrade. So a row counts as HOPS's only when its id, picture, (no) icon, (no) colour
+// and name are the ones some HOPS importer gave it (the Go one's name, or the HOPS 0.10/0.11 Python
+// script's), AND its category is one a HOPS importer could have given it: any guess the Go importer
+// ever made (legacyGuesses), the Python scripts' guesses and fixes (pyGuesses), any category these
+// rules can give it or its logo, or Other apps (only when that is HOPS's own). Anything else is
+// yours and is left alone. A rule change in a later release must keep this release's results in
+// that set, so rows it sorted stay movable.
 func (r appIconRules) untouched(row appIconRow, file string) bool {
 	if !row.preset || row.icon != "" || row.color != "" || row.imageURL != dashboardImageURL(file) ||
-		row.id != strings.ToLower(file) || row.name != formatDisplayName(file) {
+		row.id != strings.ToLower(file) || (row.name != formatDisplayName(file) && row.name != pyFormatName(file)) {
 		return false
 	}
-	allowed := map[string]bool{OtherAppsCategoryID: true}
+	allowed := map[string]bool{}
+	if r.otherApps {
+		allowed[OtherAppsCategoryID] = true
+	}
+	for c := range pyGuesses(file) {
+		allowed[c] = true
+	}
 	names := []string{file}
 	if base, ok := strings.CutSuffix(file, "-dark"); ok {
 		names = append(names, base)
@@ -266,6 +297,9 @@ func (r appIconRules) untouched(row appIconRow, file string) bool {
 		if c, ok := keywordGuess(n); ok {
 			allowed[c] = true
 		}
+		if c, ok := r.category(n); ok {
+			allowed[c] = true
+		}
 	}
 	return allowed[row.category]
 }
@@ -276,6 +310,9 @@ func exactName(file string) (string, bool) {
 	if c, ok := SpecificApps[n]; ok {
 		return c, true
 	}
+	if c, ok := appNames[n]; ok {
+		return c, true
+	}
 	for _, c := range keywordCategoryOrder {
 		for _, k := range CategoryKeywords[c] {
 			if k == n {
@@ -284,4 +321,80 @@ func exactName(file string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// pyAcronyms are the words HOPS 0.10/0.11's Python importer wrote in capitals.
+var pyAcronyms = map[string]bool{
+	"AI": true, "ML": true, "API": true, "UI": true, "UX": true, "DB": true, "SQL": true, "AWS": true, "GCP": true,
+	"DNS": true, "VPN": true, "SSH": true, "FTP": true, "NFS": true, "SMB": true, "HTTP": true, "HTTPS": true,
+	"TCP": true, "UDP": true, "IP": true, "NAS": true, "VPS": true, "VM": true, "OS": true, "TV": true, "PC": true,
+	"IT": true, "ID": true, "LLM": true, "GPU": true, "CPU": true, "RAM": true, "SSD": true, "HDD": true, "USB": true,
+}
+
+// pyFormatName is the name HOPS 0.10/0.11's Python importer gave a file (format_name): -light / -dark
+// dropped, words capitalised, known acronyms in capitals ("apple-tv-plus-dark" → "Apple TV Plus").
+func pyFormatName(file string) string {
+	name := file
+	if b, ok := strings.CutSuffix(name, "-light"); ok {
+		name = b
+	} else if b, ok := strings.CutSuffix(name, "-dark"); ok {
+		name = b
+	}
+	words := strings.Fields(strings.NewReplacer("-", " ", "_", " ").Replace(name))
+	for i, w := range words {
+		if pyAcronyms[strings.ToUpper(w)] {
+			words[i] = strings.ToUpper(w)
+		} else {
+			words[i] = strings.ToUpper(w[:1]) + strings.ToLower(w[1:])
+		}
+	}
+	return strings.Join(words, " ")
+}
+
+// pyGuesses is every category HOPS 0.10/0.11's Python scripts could have given the icon: each
+// importer version's categorize_icon, and fix_icon_categories.py's exact list.
+func pyGuesses(file string) map[string]bool {
+	out := map[string]bool{}
+	for _, v := range pyImporters {
+		out[pyCategorize(file, v.keywords, v.apps)] = true
+	}
+	if c, ok := pyFixed[strings.ToLower(file)]; ok {
+		out[c] = true
+	}
+	return out
+}
+
+// pyCategorize is the Python importer's categorize_icon, line for line.
+func pyCategorize(file string, keywords []pyKeywordList, apps []pyApp) string {
+	nameLower := strings.NewReplacer("-light", "", "-dark", "").Replace(strings.ToLower(file))
+	words := map[string]bool{}
+	for _, w := range strings.Fields(strings.NewReplacer("-", " ", "_", " ").Replace(nameLower)) {
+		words[w] = true
+	}
+	for _, a := range apps {
+		if nameLower == a.name || strings.HasPrefix(nameLower, a.name+"-") || strings.HasSuffix(nameLower, "-"+a.name) {
+			return a.category
+		}
+	}
+	for _, list := range keywords {
+		for _, k := range list.keywords {
+			kwords := strings.Fields(strings.ReplaceAll(k, "-", " "))
+			if nameLower == k || strings.HasPrefix(nameLower, k+"-") || words[k] {
+				return list.category
+			}
+			if len(kwords) > 1 {
+				all := true
+				for _, w := range kwords {
+					all = all && words[w]
+				}
+				if all {
+					return list.category
+				}
+			}
+			if len(k) >= 8 && strings.Contains(nameLower, k) {
+				return list.category
+			}
+		}
+	}
+	return "development"
 }

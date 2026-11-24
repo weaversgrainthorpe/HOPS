@@ -105,7 +105,7 @@ func TestImportDashboardIconsEmptyFilesystem(t *testing.T) {
 	db := newSchemaDB(t)
 
 	// Empty fs — should be a no-op, not an error
-	if err := ImportDashboardIcons(db, fstest.MapFS{}); err != nil {
+	if _, err := ImportDashboardIcons(db, fstest.MapFS{}); err != nil {
 		t.Errorf("ImportDashboardIcons should not fail on empty filesystem: %v", err)
 	}
 
@@ -134,7 +134,7 @@ func TestImportDashboardIcons(t *testing.T) {
 		"plex-light.svg":      {Data: []byte("<svg></svg>")}, // variant - skipped
 	}
 
-	if err := ImportDashboardIcons(db, iconsFS); err != nil {
+	if _, err := ImportDashboardIcons(db, iconsFS); err != nil {
 		t.Fatalf("ImportDashboardIcons failed: %v", err)
 	}
 
@@ -179,7 +179,7 @@ func TestImportDashboardIconsIdempotent(t *testing.T) {
 		"docker.svg": {Data: []byte("<svg></svg>")},
 	}
 
-	if err := ImportDashboardIcons(db, iconsFS); err != nil {
+	if _, err := ImportDashboardIcons(db, iconsFS); err != nil {
 		t.Fatalf("first ImportDashboardIcons failed: %v", err)
 	}
 
@@ -187,7 +187,7 @@ func TestImportDashboardIconsIdempotent(t *testing.T) {
 	db.QueryRow("SELECT COUNT(*) FROM icons WHERE image_url LIKE '/api/icons/dashboard/%'").Scan(&count1)
 
 	// Second call should be a no-op since icons already exist
-	if err := ImportDashboardIcons(db, iconsFS); err != nil {
+	if _, err := ImportDashboardIcons(db, iconsFS); err != nil {
 		t.Fatalf("second ImportDashboardIcons failed: %v", err)
 	}
 
@@ -202,11 +202,11 @@ func TestImportDashboardIconsIdempotent(t *testing.T) {
 func TestImportDashboardIconsAddsNewPackagedIconsToExistingInstall(t *testing.T) {
 	db := newSchemaDB(t)
 
-	if err := ImportDashboardIcons(db, fstest.MapFS{"docker.svg": {Data: []byte("<svg></svg>")}}); err != nil {
+	if _, err := ImportDashboardIcons(db, fstest.MapFS{"docker.svg": {Data: []byte("<svg></svg>")}}); err != nil {
 		t.Fatalf("first import: %v", err)
 	}
 	// A later release ships one more packaged icon: an upgraded install gets it too.
-	if err := ImportDashboardIcons(db, fstest.MapFS{
+	if _, err := ImportDashboardIcons(db, fstest.MapFS{
 		"docker.svg": {Data: []byte("<svg></svg>")},
 		"hops.svg":   {Data: []byte("<svg></svg>")},
 	}); err != nil {
@@ -228,7 +228,7 @@ func TestImportDashboardIconsKeepsUserIconWithSameID(t *testing.T) {
 		VALUES ('hops', 'My HOPS', '', 'development', '/api/icons/custom/mine.png', 0)`); err != nil {
 		t.Fatalf("seed user icon: %v", err)
 	}
-	if err := ImportDashboardIcons(db, fstest.MapFS{"hops.svg": {Data: []byte("<svg></svg>")}}); err != nil {
+	if _, err := ImportDashboardIcons(db, fstest.MapFS{"hops.svg": {Data: []byte("<svg></svg>")}}); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 	var url string

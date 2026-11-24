@@ -95,8 +95,13 @@ func Initialize(dbPath string) (*sql.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to scope dashboard icons filesystem: %w", err)
 	}
-	if err := ImportDashboardIcons(db, iconsFS); err != nil {
+	notice, err := ImportDashboardIcons(db, iconsFS)
+	if err != nil {
 		return nil, fmt.Errorf("failed to import dashboard icons: %w", err)
+	}
+	// A re-sort that failed, or Other apps that can't be used, never stops HOPS: the admin is told.
+	if notice != "" && dbPath != ":memory:" && !strings.HasPrefix(dbPath, "file:") {
+		SharedBackupManager(dbPath).RecordAppIcons(notice)
 	}
 
 	return db, nil

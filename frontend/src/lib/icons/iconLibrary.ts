@@ -30,11 +30,23 @@ let inFlight: Promise<void> | null = null;
 // been answered before the write, so it runs once more after it and the caller waits for that.
 let again = false;
 
+/**
+ * A built-in category with the same name as one of yours (any case, trimmed) is shown as "<name>
+ * (built-in)", the way Brands and Symbols are (Task 154: "Other apps" is new in 3.2, and you may
+ * already have one). Only what is shown: the server keeps the plain name, and built-in categories
+ * can't be renamed, so nothing sends this name back.
+ */
+export function builtInClashNames(categories: IconCategory[]): IconCategory[] {
+	const key = (n: string) => n.trim().toLocaleLowerCase();
+	const yours = new Set(categories.filter((c) => !c.isPreset).map((c) => key(c.name)));
+	return categories.map((c) => (c.isPreset && yours.has(key(c.name)) ? { ...c, name: `${c.name} (built-in)` } : c));
+}
+
 async function loadOnce(): Promise<void> {
 	try {
 		const [categories, icons] = await Promise.all([getIconCategories(), getIcons()]);
 		if (!Array.isArray(categories) || !Array.isArray(icons)) throw new Error('the server sent an unreadable answer');
-		iconLibrary.set({ state: 'ok', error: null, icons, categories, loadedAt: nowStamp() });
+		iconLibrary.set({ state: 'ok', error: null, icons, categories: builtInClashNames(categories), loadedAt: nowStamp() });
 	} catch (e) {
 		const error = errorReason(e);
 		iconLibrary.update((s) => ({ ...s, state: 'failed', error }));

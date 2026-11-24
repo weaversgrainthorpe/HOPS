@@ -130,25 +130,29 @@ var SpecificApps = map[string]string{
 }
 
 // ImportDashboardIcons keeps the app-icon library rows in step with the Dashboard Icons that ship
-// with HOPS. It runs on every start (an upgraded install gets the icons a newer release packages),
-// in one transaction:
+// with HOPS. It runs on every start (an upgraded install gets the icons a newer release packages):
 //
-//  1. Each shipped logo with no row gets one, in the category presetCategory gives it. A light or
-//     dark copy (name-dark / name-light whose name is shipped too) gets no row: it is listed with its
-//     logo's category. An existing icon with the same id (including a user's own) is left alone.
-//  2. Re-sort (Task 154): each existing row HOPS made and you haven't changed (untouchedAppRow) is
-//     moved to the category the rules give it now; a copy's row to its logo's row's category. Rows
-//     you changed or made are never touched. It logs "Re-sorted n app icons: …" when anything moved.
+//  1. Import (one transaction; a failure is returned and stops the start, as before): each shipped
+//     logo with no row gets one, in the category the rules give it (appIconRules). A light or dark
+//     copy (name-dark / name-light whose name is shipped too) gets no row: it is listed with its
+//     logo. An existing icon with the same id (including a user's own) is left alone.
+//  2. Re-sort (Task 154; its own transaction): each row HOPS made and you haven't changed (untouched)
+//     moves to the category the rules give it now; a copy's row to its logo's built-in row's category.
+//     Rows you changed or made are never touched. It logs "Re-sorted n app icons: …" and how many
+//     were left alone. A failure here does NOT stop HOPS: it is rolled back (every row keeps the
+//     category it had), logged as an error, and returned as `notice`.
 //
+// notice is a sentence for the admin ("" when there is nothing to say): the re-sort failed, or the
+// built-in Other apps category can't be used. Initialize shows it as a warning until a start without it.
 // Pass an fs.FS rooted at the directory holding the .svg files (the embedded dashboard-icons).
-func ImportDashboardIcons(db *sql.DB, iconsFS fs.FS) error {
+func ImportDashboardIcons(db *sql.DB, iconsFS fs.FS) (notice string, err error) {
 	data, err := dashboardCategoryData()
 	if err != nil {
-		return err
+		return "", err
 	}
 	entries, err := fs.ReadDir(iconsFS, ".")
 	if err != nil {
-		return fmt.Errorf("failed to read dashboard icons filesystem: %w", err)
+		return "", fmt.Errorf("failed to read dashboard icons filesystem: %w", err)
 	}
 	shipped := map[string]bool{}
 	var files []string
@@ -162,27 +166,55 @@ func ImportDashboardIcons(db *sql.DB, iconsFS fs.FS) error {
 	}
 	sort.Strings(files)
 
+	rules, err := importAppIcons(db, data, files, shipped)
+	if err != nil {
+		return "", err
+	}
+	if !rules.otherApps {
+		notice = otherAppsUnusableNotice(rules.cats)
+		slog.Warn(notice, "component", "icons", "category", OtherAppsCategoryID)
+	}
+	if rerr := resortAppIcons(db, rules, files, shipped); rerr != nil {
+		slog.Error("the app icons couldn't be re-sorted; they keep the categories they had", "component", "icons", "error", rerr)
+		failed := "HOPS couldn't sort its app icons into categories when it started (" + rerr.Error() + "). They keep the categories " +
+			"they had, and HOPS tries again at the next start. The details are in Settings › Logs"
+		if notice != "" {
+			notice += ". " + failed
+		} else {
+			notice = failed
+		}
+	}
+	return notice, nil
+}
+
+// otherAppsUnusableNotice: the built-in Other apps category is missing, or its id is one of your own
+// categories (HOPS 1 and 2 let you type a category's id).
+func otherAppsUnusableNotice(cats map[string]iconCategoryRow) string {
+	if c, ok := cats[OtherAppsCategoryID]; ok && !c.preset {
+		return fmt.Sprintf("Your icon category %q uses the id HOPS needs for its built-in Other apps category, so app icons HOPS "+
+			"can't place stay where they are. To fix it, delete %q in Settings › Icons › Manage categories (move its icons to "+
+			"another category when asked); HOPS adds Other apps at the next start", c.name, c.name)
+	}
+	return "HOPS's built-in Other apps icon category is missing, so app icons HOPS can't place stay where they are. HOPS adds it again at the next start"
+}
+
+// importAppIcons is step 1: a row for each shipped logo that has none.
+func importAppIcons(db *sql.DB, data map[string][]string, files []string, shipped map[string]bool) (appIconRules, error) {
 	tx, err := db.Begin()
 	if err != nil {
-		return fmt.Errorf("failed to begin transaction: %w", err)
+		return appIconRules{}, fmt.Errorf("failed to begin transaction: %w", err)
 	}
 	defer tx.Rollback() // #nosec G104 -- no-op after Commit; on an error path the primary error is returned
 
 	cats, err := readIconCategories(tx)
 	if err != nil {
-		return err
+		return appIconRules{}, err
 	}
 	rules := newAppIconRules(data, cats)
-	if !rules.otherApps {
-		slog.Warn("the built-in Other apps icon category is missing or is one of your own: app icons HOPS can't place stay where they are",
-			"component", "icons", "category", OtherAppsCategoryID)
-	}
 	rows, err := readAppIconRows(tx)
 	if err != nil {
-		return err
+		return appIconRules{}, err
 	}
-
-	// 1. A row for each shipped logo that has none.
 	imported, copies := 0, 0
 	for _, f := range files {
 		if _, ok := copyBase(f, shipped); ok {
@@ -195,32 +227,49 @@ func ImportDashboardIcons(db *sql.DB, iconsFS fs.FS) error {
 		}
 		category, ok := rules.category(f)
 		if !ok {
-			// Only when Other apps can't be used (see the warning above): where HOPS always put them.
+			// Only when Other apps can't be used (the notice says so): where HOPS always put them.
 			category = "development"
 		}
-		r := appIconRow{id: id, name: formatDisplayName(f), category: category, imageURL: dashboardImageURL(f), preset: true}
 		if _, err := tx.Exec(`INSERT OR IGNORE INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES (?, ?, '', ?, ?, 1)`,
-			r.id, r.name, r.category, r.imageURL); err != nil {
-			return fmt.Errorf("failed to add the %s icon: %w", f, err)
+			id, formatDisplayName(f), category, dashboardImageURL(f)); err != nil {
+			return appIconRules{}, fmt.Errorf("failed to add the %s icon: %w", f, err)
 		}
-		rows[id] = r
 		imported++
 	}
+	if err := tx.Commit(); err != nil {
+		return appIconRules{}, fmt.Errorf("failed to commit dashboard icons: %w", err)
+	}
+	if imported > 0 {
+		slog.Info("imported dashboard icons", "component", "icons", "imported", imported, "copies_with_their_logo", copies)
+	}
+	return rules, nil
+}
 
-	// 2. Re-sort the rows HOPS made and you haven't changed.
+// resortAppIcons is step 2, all or nothing.
+func resortAppIcons(db *sql.DB, rules appIconRules, files []string, shipped map[string]bool) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't start: %w", err)
+	}
+	defer tx.Rollback() // #nosec G104 -- no-op after Commit; on an error path every change is undone
+
+	rows, err := readAppIconRows(tx)
+	if err != nil {
+		return err
+	}
 	moved := map[string]int{}
 	resorted, leftAlone := 0, 0
-	for _, f := range files {
+	for _, f := range files { // sorted: a logo ("foo") always before its copies ("foo-dark")
 		r, ok := rows[strings.ToLower(f)]
 		if !ok || !r.preset || r.imageURL != dashboardImageURL(f) {
 			continue
 		}
 		want, ok := rules.category(f)
 		if base, isCopy := copyBase(f, shipped); isCopy {
-			if b, has := rows[strings.ToLower(base)]; has {
-				want, ok = b.category, true
+			if b, has := rows[strings.ToLower(base)]; has && b.preset {
+				want, ok = b.category, true // its logo's built-in row, even in a category you chose
 			} else {
-				want, ok = rules.category(base)
+				want, ok = rules.category(base) // never a row of your own
 			}
 		}
 		if !ok || r.category == want {
@@ -231,27 +280,31 @@ func ImportDashboardIcons(db *sql.DB, iconsFS fs.FS) error {
 			continue
 		}
 		if _, err := tx.Exec(`UPDATE icons SET category_id = ? WHERE id = ? AND is_preset = 1`, want, r.id); err != nil {
-			return fmt.Errorf("failed to re-sort the %s icon: %w", f, err)
+			return fmt.Errorf("the %s icon: %w", f, err)
 		}
 		r.category = want
 		rows[r.id] = r
 		moved[want]++
 		resorted++
 	}
-
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("failed to commit dashboard icons: %w", err)
-	}
-	if imported > 0 {
-		slog.Info("imported dashboard icons", "component", "icons", "imported", imported, "copies_with_their_logo", copies)
+		return fmt.Errorf("couldn't save: %w", err)
 	}
 	if resorted > 0 {
-		slog.Info(resortSummary(resorted, moved, cats), "component", "icons", "left_alone", leftAlone)
-	} else if leftAlone > 0 {
-		// Every start finds them again: not news after the first time.
-		slog.Debug("app icons in a category you chose were left alone", "component", "icons", "left_alone", leftAlone)
+		slog.Info(resortSummary(resorted, moved, rules.cats), "component", "icons", "left_alone", leftAlone)
+	}
+	if leftAlone > 0 {
+		slog.Info(fmt.Sprintf("Left %d app %s in a category you chose (HOPS only moves the ones it filed itself)", leftAlone, plural(leftAlone, "icon", "icons")),
+			"component", "icons", "left_alone", leftAlone)
 	}
 	return nil
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 // resortSummary is the log line: "Re-sorted 1,215 app icons: 640 to Other apps, 120 to Media & Streaming, …"
@@ -277,11 +330,7 @@ func resortSummary(n int, moved map[string]int, cats map[string]iconCategoryRow)
 	for i, id := range ids {
 		parts[i] = fmt.Sprintf("%d to %s", moved[id], name(id))
 	}
-	icons := "icons"
-	if n == 1 {
-		icons = "icon"
-	}
-	return fmt.Sprintf("Re-sorted %d app %s: %s", n, icons, strings.Join(parts, ", "))
+	return fmt.Sprintf("Re-sorted %d app %s: %s", n, plural(n, "icon", "icons"), strings.Join(parts, ", "))
 }
 
 // keywordCategoryOrder is the fixed order the keyword lists are tried in (Task 154: Go's map order
@@ -331,6 +380,15 @@ func keywordGuess(iconName string) (category string, ok bool) {
 			}
 		}
 	}
+	// Last, a suffix keyword at a word's end ("nordvpn"): only when no keyword matched outright, so
+	// "truenas-scale" stays with truenas (Operating Systems), not "nas".
+	for _, category := range keywordCategoryOrder {
+		for _, keyword := range CategoryKeywords[category] {
+			if suffixKeywords[keyword] && endsAWord(nameLower, keyword) {
+				return category, true
+			}
+		}
+	}
 	return "", false
 }
 
@@ -338,6 +396,7 @@ func keywordGuess(iconName string) (category string, ok bool) {
 // not a match (Task 154: "pinterest" holds "pi", "costco" holds "os", "logitech" holds "log"). One of
 // 3 letters or fewer must be a whole word of the name (words split at - and _); one of 4 letters a
 // whole word or the name's start ("mailcow", "authentik"); a longer one may be anywhere in it.
+// (keywordGuess then tries suffixKeywords at a word's end: "nordvpn".)
 func keywordIn(name, keyword string) bool {
 	switch {
 	case len(keyword) <= 3:
@@ -347,6 +406,20 @@ func keywordIn(name, keyword string) bool {
 	default:
 		return strings.Contains(name, keyword)
 	}
+}
+
+// suffixKeywords also match at the end of a word, where products put them ("nordvpn", "freenas",
+// "zohomail", "snapchat", "fusionauth", "ddns"). Only these: "os", "db", "log" and "pi" end too many
+// other names (thanos, tmdb, openchangelog, strapi), so those apps are named in appNames instead.
+var suffixKeywords = map[string]bool{"vpn": true, "nas": true, "mail": true, "chat": true, "auth": true, "dns": true}
+
+func endsAWord(name, suffix string) bool {
+	for _, w := range strings.FieldsFunc(name, func(r rune) bool { return r == '-' || r == '_' }) {
+		if strings.HasSuffix(w, suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 func hasWord(name, word string) bool {

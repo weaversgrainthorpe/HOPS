@@ -70,21 +70,12 @@ func seedIconData(db *sql.DB) error {
 	}
 
 	for _, cat := range categories {
-		name := cat.Name
-		if cat.ID == OtherAppsCategoryID {
-			// New in 3.2 (Task 154): category names are unique (any case; the API refuses a second one), so
-			// if one of your own is already called Other apps, the built-in one is added as "Other apps (built-in)".
-			var taken int
-			if err := tx.QueryRow(`SELECT COUNT(*) FROM icon_categories WHERE id <> ? AND lower(name) = lower(?)`, cat.ID, name).Scan(&taken); err != nil {
-				return fmt.Errorf("failed to check category %s: %w", cat.ID, err)
-			}
-			if taken > 0 {
-				name += " (built-in)"
-			}
-		}
+		// Other apps (new in 3.2, Task 154) is added under its own name even when one of your categories is
+		// already called that: the page then shows the built-in one as "Other apps (built-in)", the way it
+		// shows Brands and Symbols, so nothing stays stored that a rename of yours would make wrong.
 		_, err := tx.Exec(
 			"INSERT OR IGNORE INTO icon_categories (id, name, icon, order_num, is_preset) VALUES (?, ?, ?, ?, 1)",
-			cat.ID, name, cat.Icon, cat.Order,
+			cat.ID, cat.Name, cat.Icon, cat.Order,
 		)
 		if err != nil {
 			return fmt.Errorf("failed to insert category %s: %w", cat.ID, err)

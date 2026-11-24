@@ -4,7 +4,7 @@ import { get } from 'svelte/store';
 const api = vi.hoisted(() => ({ getIcons: vi.fn(), getIconCategories: vi.fn() }));
 vi.mock('$lib/utils/api', async () => ({ ...(await vi.importActual<object>('$lib/utils/api')), ...api }));
 
-import { iconLibrary, loadIconLibrary, resetIconLibrary } from './iconLibrary';
+import { builtInClashNames, iconLibrary, loadIconLibrary, resetIconLibrary } from './iconLibrary';
 
 const icon = (name: string) => ({ id: name, name, icon: '', categoryId: 'uploads', imageUrl: `/icons/${name}.png`, isPreset: false, createdAt: '' });
 
@@ -51,5 +51,23 @@ describe('iconLibrary', () => {
 		expect(s.state).toBe('failed');
 		expect(s.error).toBe('offline');
 		expect(s.icons.map((i) => i.name)).toEqual(['kept']);
+	});
+});
+
+describe('a built-in category with the same name as one of yours (Task 154: Other apps)', () => {
+	const cat = (id: string, name: string, isPreset: boolean) => ({ id, name, icon: '', order: 1, isPreset, createdAt: '' });
+
+	it('is shown as "… (built-in)"; yours keeps its name; nothing else changes', async () => {
+		const cats = [cat('other-apps', 'Other apps', true), cat('mine-1', ' other APPS ', false), cat('media', 'Media & Streaming', true)];
+		expect(builtInClashNames(cats).map((c) => c.name)).toEqual(['Other apps (built-in)', ' other APPS ', 'Media & Streaming']);
+		expect(cats[0].name).toBe('Other apps'); // the server's list is not changed
+		api.getIconCategories.mockResolvedValue(cats);
+		api.getIcons.mockResolvedValue([]);
+		await loadIconLibrary();
+		expect(get(iconLibrary).categories.map((c) => c.name)).toEqual(['Other apps (built-in)', ' other APPS ', 'Media & Streaming']);
+	});
+
+	it('no clash: the plain name', () => {
+		expect(builtInClashNames([cat('other-apps', 'Other apps', true)])[0].name).toBe('Other apps');
 	});
 });

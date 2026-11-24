@@ -94,7 +94,7 @@ func backupProblemWords(p database.BackupProblem) notice {
 			"check that HOPS can use its data folder (About HOPS, the i in the top bar, shows where it is).", at, p.Reason)
 	case database.ProblemAtticLarge:
 		text = fmt.Sprintf("%s (%s).", capitalize(p.Reason), at)
-	case database.ProblemJournalLeft, database.ProblemJournalMode:
+	case database.ProblemJournalLeft, database.ProblemJournalMode, database.ProblemAppIcons:
 		text = fmt.Sprintf("%s (%s).", capitalize(p.Reason), at)
 	case database.ProblemNoticesUnsaved:
 		text = fmt.Sprintf("%s (%s). Check that HOPS can write to its backups folder.", capitalize(p.Reason), at)
