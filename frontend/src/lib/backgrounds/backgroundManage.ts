@@ -355,16 +355,17 @@ export function isOutsideBackground(url: string): boolean {
 export const NOT_COPIED = 'Not copied into HOPS yet';
 
 /**
- * The "Not copied into HOPS yet" list's hint (Task 158): what to do with an address that never copies.
- * Each place under it has Locate and Edit… (the places list, UsagePlaces); once nothing uses the
+ * The "Not copied into HOPS yet" list's hint (Task 158): what to do with an address that never copies,
+ * true for what each list offers. On Settings › Backgrounds every place has Locate and Edit…; on
+ * Settings › Icons only a tile has Edit… (a folder, tab or dashboard is Locate, then changed there), and
+ * a Dashboard Icons address is fixed by Retry (HOPS uses its own copy, Task 157). Once nothing uses an
  * address it leaves the list.
  */
 export function notCopiedHint(noun: 'background' | 'icon'): string {
-	return `Retry if the site was only down for a while. If it will never work, use Edit… to pick another ${noun}; the address goes from this list once nothing uses it.`;
+	return noun === 'background'
+		? 'Retry if the site was only down for a while. If it will never work, use Edit… to pick another background; the address goes from this list once nothing uses it.'
+		: 'Click Retry if the site was only down for a while, or if the row says HOPS has its own copy. If the site will never work, pick another icon: click Edit… on a tile, or Locate a folder, tab or dashboard and change its icon there. The address goes from this list once nothing uses it.';
 }
-
-/** "used by 2 tiles" as the start of a line: "Used by 2 tiles". */
-export const startOfLine = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The mark's words: "Not copied into HOPS yet: <why>." (just the mark when why isn't known). */
 export function notCopiedText(reason?: string | null): string {

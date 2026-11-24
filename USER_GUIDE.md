@@ -909,7 +909,7 @@ and won't show on a network with no internet: its icon field says
 **Not copied into HOPS yet**, with why, and **Retry** copies it now. **Settings › Icons**
 lists every one, with why and where it is used; the import's result and a
 notice after an update say how many (one notice for backgrounds and icons).
-Each place there has **Locate** (and **Edit…** for a tile): if an address will never work, pick another icon with **Edit…**, and the address leaves the list once nothing uses it.
+Each place there has **Locate** (and **Edit…** for a tile). Click **Retry** if the site was only down for a while, or if the row says HOPS has its own copy. If the site will never work, pick another icon: **Edit…** on a tile opens its editor; for a folder, tab or dashboard, **Locate** it, then change its icon there. The address leaves the list once nothing uses it.
 If HOPS couldn't reach the network at all when it was updated, it tries
 again at the next start: at up to three starts in all.
 **Settings › Icons › Offline** shows the counts. The largest icon file you

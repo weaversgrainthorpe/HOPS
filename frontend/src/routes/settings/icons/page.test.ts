@@ -1603,7 +1603,7 @@ describe('Settings › Icons: not copied into HOPS yet, Locate and Edit… (Task
 		render(Page);
 		await rowEl();
 		expect(document.querySelector('[data-not-copied-hint]')?.textContent).toBe(
-			'Retry if the site was only down for a while. If it will never work, use Edit… to pick another icon; the address goes from this list once nothing uses it.'
+			"Click Retry if the site was only down for a while, or if the row says HOPS has its own copy. If the site will never work, pick another icon: click Edit… on a tile, or Locate a folder, tab or dashboard and change its icon there. The address goes from this list once nothing uses it."
 		);
 	});
 
@@ -1619,6 +1619,10 @@ describe('Settings › Icons: not copied into HOPS yet, Locate and Edit… (Task
 		]);
 		// The buttons sit after the place, then Retry for the whole address.
 		expect(within(r).getAllByRole('button').map((b) => b.textContent?.trim())[0]).toBe('Retry');
+		// A tile shows HOPS's generic tile glyph, never the address that couldn't be copied (nothing loads it).
+		expect(rows[0].querySelector('.row-pic img')).toBeNull();
+		expect(rows[0].querySelector('.row-pic')).not.toBeNull();
+		expect(r.innerHTML).not.toContain(`src="${GONE}"`);
 		await fireEvent.click(within(rows[0]).getByRole('button', { name: 'Locate Plex' }));
 		expect(showOnDashboard).toHaveBeenLastCalledWith({
 			kind: 'tile', id: 't1', name: 'Plex', dashboardId: 'd1', dashboardPath: '/home', dashboardName: 'Home', tabId: 'tab1', folderIds: []

@@ -11,13 +11,14 @@
   import { openManageCategoriesFromAddress, clearManageCategoriesAddress } from '$lib/icons/manageCategoriesAddress';
   import { sortedCategories } from '$lib/utils/categoryOrder';
   import { errorReason } from '$lib/utils/errors';
+  import { startOfLine } from '$lib/utils/startOfLine';
   import { categoryCounts, userCategories } from '$lib/icons/iconManage';
   import { builtInIcons } from '$lib/icons/builtInIcons';
   import { packagedCounts } from '$lib/icons/packagedIcons';
   import { onMount } from 'svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { copyEachIntoHops, copyIconIntoHops, getIconWebAddresses, type IconWebAddress } from '$lib/utils/api';
-  import { NOT_COPIED, notCopiedText, notTriedWords, notCopiedHint, startOfLine } from '$lib/backgrounds/backgroundManage';
+  import { NOT_COPIED, notCopiedText, notTriedWords, notCopiedHint } from '$lib/backgrounds/backgroundManage';
   import { usedByLine } from '$lib/icons/iconManage';
   import UsagePlaces from '$lib/components/shared/UsagePlaces.svelte';
   import { iconPlace } from '$lib/usage/places';
@@ -159,10 +160,11 @@
             </div>
             <ActionButton action="retry" small busy={copyingWeb === a.url} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb([a.url], a.url)} />
           </div>
-          <!-- Each place with Locate (and Edit… for a tile), as under each icon below (THE places list). -->
+          <!-- Each place with Locate (and Edit… for a tile), as under each icon below (THE places list). A tile
+               shows HOPS's generic tile glyph, never the address that couldn't be copied (no load of it). -->
           <UsagePlaces
             indent={false}
-            places={a.uses.map((u, i) => iconPlace(u, i, u.kind === 'tile' ? { iconUrl: a.url } : {}))}
+            places={a.uses.map((u, i) => iconPlace(u, i))}
             placesLabel={`Where ${a.url} is used`}
             onplacechanged={refreshAfterEdit}
           />

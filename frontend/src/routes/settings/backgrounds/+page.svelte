@@ -15,10 +15,11 @@
   import { addBackgroundCategory } from '$lib/backgrounds/backgroundCategories';
   import { onMount } from 'svelte';
   import { copyBackgroundsIntoHops, getBackgroundWebAddresses, type BackgroundWebAddress } from '$lib/utils/api';
-  import { NOT_COPIED, notCopiedText, notTriedWords, notCopiedHint, startOfLine, usedByLine } from '$lib/backgrounds/backgroundManage';
+  import { NOT_COPIED, notCopiedText, notTriedWords, notCopiedHint, usedByLine } from '$lib/backgrounds/backgroundManage';
   import UsagePlaces from '$lib/components/shared/UsagePlaces.svelte';
   import { backgroundPlace } from '$lib/usage/places';
   import { errorReason } from '$lib/utils/errors';
+  import { startOfLine } from '$lib/utils/startOfLine';
   import { sortedCategories } from '$lib/utils/categoryOrder';
   import {
     backgroundCategoryCounts,
