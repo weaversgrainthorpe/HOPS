@@ -676,7 +676,7 @@
           {#if isOutsideBackground(singleImageUrl)}
             <span><SourceTag text={NOT_COPIED} /></span>
             <p class="muted small online-tip" data-not-copied>{markText(singleImageUrl)}</p>
-            <div><Button variant="secondary" size="small" icon="mdi:refresh" loading={copying} onclick={() => void tryAgainCopy()}>Try again</Button></div>
+            <div><ActionButton action="retry" label="Try again" small busy={copying} onclick={() => void tryAgainCopy()} /></div>
           {/if}
         </div>
       </div>
@@ -934,7 +934,7 @@
           {#each outsideSlides as u (u)}<li>{u}: {notCopiedWhy[u] ? notCopiedWhy[u].replace(/[.\s]*$/, '.') : "HOPS hasn't tried to copy it yet."}</li>{/each}
         </ul>
       </div>
-      <div><Button variant="secondary" size="small" icon="mdi:refresh" loading={copying} onclick={() => void tryAgainCopy()}>Try again</Button></div>
+      <div><ActionButton action="retry" label="Try again" small busy={copying} onclick={() => void tryAgainCopy()} /></div>
     {/if}
     {#each copyProblems as p (p)}<p class="field-error" role="alert">{p}</p>{/each}
   </div>

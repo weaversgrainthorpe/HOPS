@@ -155,7 +155,7 @@
 {/if}
 {#if !webError && webAddresses.length > 0}
   <section class="block not-copied" data-not-copied-list aria-labelledby="not-copied-title">
-    <h3 id="not-copied-title" class="not-copied-title">{NOT_COPIED}</h3>
+    <h3 id="not-copied-title" class="sub-title">{NOT_COPIED}</h3>
     <p class="muted">
       HOPS keeps its own copy of every background, so it shows with no internet.
       {webAddresses.length === 1 ? 'This one is' : `These ${webAddresses.length} are`} still a web address on another site, so {webAddresses.length === 1 ? 'it is' : 'they are'} shown from there.
@@ -170,12 +170,12 @@
             <span class="muted small">{notCopiedText(a.reason ?? "HOPS hasn't tried to copy it yet")}</span>
             <span class="muted small">Used by {a.uses.map(placeLabel).join(', ')}</span>
           </div>
-          <Button variant="secondary" size="small" icon="mdi:refresh" loading={copyingWeb === a.url} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb([a.url], a.url)}>Try again</Button>
+          <ActionButton action="retry" label="Try again" small busy={copyingWeb === a.url} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb([a.url], a.url)} />
         </li>
       {/each}
     </ul>
     {#if webAddresses.length > 1}
-      <Button variant="secondary" size="small" icon="mdi:refresh" loading={copyingWeb === '*'} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb(webAddresses.map((a) => a.url), '*')}>Try again for all</Button>
+      <ActionButton action="retry" label="Try again for all" small busy={copyingWeb === '*'} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb(webAddresses.map((a) => a.url), '*')} />
     {/if}
   </section>
 {/if}
@@ -250,10 +250,6 @@
 <style>
   .block {
     margin-bottom: 1.75rem;
-  }
-  .not-copied-title {
-    margin: 0 0 0.5rem;
-    font-size: var(--font-base, 1rem);
   }
   .not-copied-rows {
     list-style: none;
