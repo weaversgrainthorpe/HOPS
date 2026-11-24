@@ -192,7 +192,7 @@ func ConvertFromHeimdallSQLite(data []byte) ([]byte, []string, error) {
 }
 
 // heimdallTags is what the database says about its tags: each one's place in the tag bar and colour,
-// and the tags the tag bar didn't show.
+// and the tags Heimdall didn't show on its home dashboard or tag list.
 type heimdallTags struct {
 	order  map[string]int
 	colour map[string]string
@@ -344,7 +344,7 @@ func queryHeimdall(ctx context.Context, db *sql.DB) ([]heimdallApp, heimdallTags
 			if _, seen := tags.order[it.app.title]; !seen {
 				tags.order[it.app.title] = it.app.order
 				tags.colour[it.app.title] = it.app.colour
-				// A tag with apps in it that the tag bar didn't show is listed (a tag with none is
+				// A tag with apps in it that Heimdall didn't show is listed (a tag with none is
 				// no folder, so nothing about it is lost).
 				if !it.app.pinned && tagUsed[it.id] {
 					tags.hidden = append(tags.hidden, it.app.title)

@@ -1,7 +1,8 @@
 # Written for HOPS's import tests (Task 151): good items around ones whose address HOPS can't open.
 # Dashy's clipboard mode copies the item's url as plain text, so "ssh admin@host" with target
 # clipboard is a normal Dashy item. Each unusable one is left out on its own and listed (a sub-item
-# too); the rest comes in, and the file is never refused.
+# too); the rest comes in, and the file is never refused. A folder whose every item is left out
+# (Docker hosts, a grouped item; All bad, a section) isn't made, and is listed (fix round 1).
 pageInfo:
   title: Bad address
 sections:
@@ -24,3 +25,14 @@ sections:
             url: https://sub.example.lan
           - title: Sub bad
             url: data:text/html,hello
+      - title: Docker hosts
+        subItems:
+          - title: docker-01
+            url: ssh docker-01
+          - title: docker-02
+            url: ssh docker-02
+  - name: All bad
+    items:
+      - title: Clipboard only
+        url: ssh admin@198.51.100.9
+        target: clipboard

@@ -139,7 +139,8 @@ type heimdallSource struct {
 	tagOrder map[string]int
 	// tagColour is each tag's own colour, kept as its folder's colour (the database has it).
 	tagColour map[string]string
-	// hiddenTags are tags Heimdall's tag bar didn't show ("pinned" off; the database has it).
+	// hiddenTags are tags Heimdall didn't show on its home dashboard or tag list ("pinned" off; the
+	// database has it).
 	hiddenTags []string
 }
 
@@ -349,8 +350,19 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []string, er
 	if src.export && hasTags {
 		notes = append(notes, "A Heimdall export doesn't say which apps were also on Heimdall's home dashboard, so an app in a tag is only in its tag's folder (Home has only the apps with no tag). To bring that in too, import Heimdall's database, app.sqlite, instead.")
 	}
-	if len(src.hiddenTags) > 0 {
-		notes = append(notes, fmt.Sprintf("Not brought in: that Heimdall's tag bar didn't show %s: %s. HOPS shows each tag's folder like any other; to hide one, delete the folder in edit mode, or close it so it starts closed.", countNoun(len(src.hiddenTags), "tag"), noteList(src.hiddenTags)))
+	// A hidden tag is listed only when it is a folder here: one whose apps were all left out made none.
+	var hidden []string
+	for _, t := range src.hiddenTags {
+		if k, _ := capRunes(strings.TrimSpace(t), MaxImportNameRunes); len(byFolder[k]) > 0 {
+			hidden = append(hidden, t)
+		}
+	}
+	if len(hidden) > 0 {
+		were := "1 tag wasn't"
+		if len(hidden) > 1 {
+			were = fmt.Sprintf("%d tags weren't", len(hidden))
+		}
+		notes = append(notes, fmt.Sprintf("Not brought in: that %s shown on Heimdall's home dashboard or tag list: %s. HOPS shows each tag's folder like any other; to hide one, delete the folder in edit mode, or close it so it starts closed.", were, noteList(hidden)))
 	}
 	notes = append(notes, src.notes...)
 	if tileCount(dashboard) == 0 && len(unusable.items) > 0 {

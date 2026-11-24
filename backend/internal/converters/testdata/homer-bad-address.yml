@@ -19,3 +19,7 @@ services:
         url: "javascript:alert(1)"
       - name: "Good three"
         url: "ssh://admin@198.51.100.6"
+  - name: "Dead"
+    items:
+      - name: "Only bad"
+        url: "ssh admin@198.51.100.8"

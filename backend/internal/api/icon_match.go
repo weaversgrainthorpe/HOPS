@@ -19,6 +19,10 @@ import (
 //  7. one word of the name as a whole word of an icon's id or name ("Speedtest Tracker" is
 //     "ookla-speedtest").
 //
+// A word that ends in a common word of 4 letters or more is also tried by its front part, in steps 1,
+// 5 and 7, when that part is a brand alias or distinctive ("WGDashboard" is WireGuard by the alias
+// "wg"); the split is only ever at a whole common word (compoundFronts).
+//
 // Steps 4 to 7 never use a common word (iconStopWords): "link", "window", "server" or "docs" say what
 // a tile is for, not which app it is, so "Unpinned Link" is not D-Link, "Maintenance window" is not
 // Microsoft Windows and "Backup NAS" is not Docker Volume Backup. A name that is only common words
@@ -172,7 +176,9 @@ func (idx iconIndex) match(name string) (IconMatch, bool) {
 	}
 
 	// 1. Brand aliases: a whole word, two words run together, or the whole name run together.
-	keys := append([]string(nil), words...)
+	// A word ending in a common word ("wgdashboard", "proxmoxbackup") also tries its front part.
+	fronts := compoundFronts(words)
+	keys := append(append([]string(nil), words...), fronts...)
 	for i := 0; i+1 < len(words); i++ {
 		keys = append(keys, words[i]+words[i+1])
 	}
@@ -195,7 +201,7 @@ func (idx iconIndex) match(name string) (IconMatch, bool) {
 	}
 
 	// The words that can pick an icon on their own.
-	anyDistinctive := false
+	anyDistinctive := len(fronts) > 0
 	for _, w := range words {
 		if distinctive(w, 3) {
 			anyDistinctive = true
@@ -211,8 +217,8 @@ func (idx iconIndex) match(name string) (IconMatch, bool) {
 			return m, true
 		}
 	}
-	// 5. One word, as an icon's name or id.
-	for _, w := range words {
+	// 5. One word (or a compound word's front part), as an icon's name or id.
+	for _, w := range append(append([]string(nil), words...), fronts...) {
 		if !distinctive(w, 3) {
 			continue
 		}
@@ -232,8 +238,8 @@ func (idx iconIndex) match(name string) (IconMatch, bool) {
 			return m, true
 		}
 	}
-	// 7. One word as a whole word of an icon's id or name.
-	for _, w := range words {
+	// 7. One word (or a compound word's front part) as a whole word of an icon's id or name.
+	for _, w := range append(append([]string(nil), words...), fronts...) {
 		if !distinctive(w, 4) {
 			continue
 		}
@@ -242,4 +248,27 @@ func (idx iconIndex) match(name string) (IconMatch, bool) {
 		}
 	}
 	return IconMatch{}, false
+}
+
+// compoundFronts are the front parts of the name's words that end in a common word of 4 letters or
+// more ("wgdashboard" is "wg" + "dashboard"), when the front part is a brand alias or a distinctive
+// word of 4 letters or more ("homepage" gives nothing: "home" is common too). Only a whole common
+// word is split off, never any other ending, so this is no prefix matching.
+func compoundFronts(words []string) []string {
+	var out []string
+	for _, w := range words {
+		var these []string
+		for stop := range iconStopWords {
+			if len(stop) < 4 || len(w) <= len(stop) || !strings.HasSuffix(w, stop) {
+				continue
+			}
+			front := strings.TrimSuffix(w, stop)
+			if _, alias := brandAliases[front]; alias || distinctive(front, 4) {
+				these = append(these, front)
+			}
+		}
+		sort.Strings(these) // the stop words are a map: one order every time
+		out = append(out, these...)
+	}
+	return out
 }

@@ -28,6 +28,7 @@ func task151Icons() []iconRecord {
 		rec("router", "Router"), rec("nzbhydra2", "Nzbhydra2"), rec("amazon", "Amazon"), rec("home-assistant", "Home Assistant"),
 		rec("plex", "Plex"), rec("pi-hole", "Pi-hole"), rec("whats-up-docker", "Whats Up Docker"), rec("docker", "Docker"),
 		rec("wikijs", "Wikijs"), rec("pepperminty-wiki", "Pepperminty Wiki"),
+		rec("wireguard", "WireGuard"), rec("qbittorrent", "qBittorrent"), rec("home-x", "Home X"),
 	}
 }
 
@@ -71,6 +72,11 @@ func TestIconMatchCommonWords(t *testing.T) {
 		"What's up Docker":      "whats-up-docker",
 		"Wiki.js":               "wikijs",
 		"Plex":                  "plex",
+		// Fix round 1 (M1): a word ending in a common word tries its front part, and qBit is an alias.
+		"WGDashboard":   "wireguard",
+		"qBit Manage":   "qbittorrent",
+		"ProxmoxBackup": "proxmox",
+		"Homepage":      "",
 		// A word shorter than the minimum never matches on its own.
 		"Pi": "",
 	} {
@@ -113,7 +119,7 @@ func TestImportDashyClipboardItemLeftOut(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	seed(t, db)
-	const line = `Not brought in: 3 items with no address a tile can open: Copy SSH command: its address "ssh admin@198.51.100.5"`
+	const line = `Not brought in: 6 items with no address a tile can open: Copy SSH command: its address "ssh admin@198.51.100.5"`
 	code, resp := c.importFileWith(data, map[string]string{"preview": "true"})
 	if code != 200 || !strings.Contains(fmt.Sprint(resp["notCarried"]), line) {
 		t.Fatalf("preview: %d %v", code, resp)
@@ -173,4 +179,111 @@ func TestImportCheckProblemPlain(t *testing.T) {
 	if strings.Contains(got, "configdoc") || strings.Contains(got, "verification failed") || !strings.Contains(got, "url is") {
 		t.Errorf("own file: %q", got)
 	}
+}
+
+// Fix round 1 (M7): a bad tile in a folder inside a folder is left out; its neighbours there, and the
+// rest of the dashboard, stay.
+func TestImportV3BadTileInNestedFolder(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	var env map[string]interface{}
+	if err := json.Unmarshal(c.export(""), &env); err != nil {
+		t.Fatal(err)
+	}
+	added := false
+	configdoc.Walk(env["config"].(map[string]interface{}), func(_, _ configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
+		if added || n["kind"] != "folder" || len(path) != 0 {
+			return true
+		}
+		content := n["content"].(map[string]interface{})
+		content["children"] = append(content["children"].([]interface{}), map[string]interface{}{
+			"kind": "folder", "id": "f-in", "name": "Inner", "display": "collapsed", "size": "medium", "contentSize": "medium",
+			"content": map[string]interface{}{"children": []interface{}{
+				map[string]interface{}{"kind": "tile", "id": "in-a", "name": "Inner A", "url": "https://inner-a.example.lan", "size": "medium"},
+				map[string]interface{}{"kind": "tile", "id": "in-bad", "name": "Inner bad", "url": "ssh admin@198.51.100.7", "size": "medium"},
+				map[string]interface{}{"kind": "tile", "id": "in-b", "name": "Inner B", "url": "https://inner-b.example.lan", "size": "medium"},
+			}},
+		})
+		added = true
+		return true
+	})
+	if !added {
+		t.Fatal("no folder in the export")
+	}
+	b, _ := json.Marshal(env)
+	code, resp := c.importFile(b)
+	if code != 200 || !strings.Contains(fmt.Sprint(resp["notCarried"]), `Not brought in: 1 tile with an address HOPS can't open: Inner bad: its address "ssh admin@198.51.100.7"`) {
+		t.Fatalf("got %d %v", code, resp)
+	}
+	var names []string
+	var imported configdoc.Obj
+	for _, d := range storedDoc(t, db)["dashboards"].([]any) {
+		if dm := d.(configdoc.Obj); dm["name"] == "First (Imported)" {
+			imported = dm
+		}
+	}
+	if imported == nil {
+		t.Fatal("the dashboard wasn't imported")
+	}
+	configdoc.Walk(configdoc.Obj{"dashboards": []any{imported}}, func(_, _ configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
+		if n["kind"] == "tile" {
+			names = append(names, fmt.Sprintf("%d:%s", len(path), n["name"]))
+		}
+		return true
+	})
+	if got := strings.Join(names, ","); got != "1:Example,2:Inner A,2:Inner B" {
+		t.Errorf("tiles %s", got)
+	}
+}
+
+// Fix round 1 (M2, M4): an away address HOPS can't use is dropped from its tile, with its own reason,
+// in a HOPS 3 export (a blank one too) and a HOPS 2 file alike; the tile comes in.
+func TestImportAwayAddressReasons(t *testing.T) {
+	if got := awayProblem(""); got != "its away address is blank" {
+		t.Errorf("blank: %q", got)
+	}
+	if got := awayProblem(3); got != "its away address isn't text" {
+		t.Errorf("number: %q", got)
+	}
+	if got := awayProblem("ssh admin@host"); !strings.HasPrefix(got, `its away address "ssh admin@host" isn't one HOPS can open`) {
+		t.Errorf("bad: %q", got)
+	}
+	t.Run("v3 blank", func(t *testing.T) {
+		router, db := setupTestRouter(t)
+		c := newClient(t, router)
+		seed(t, db)
+		var env map[string]interface{}
+		if err := json.Unmarshal(c.export(""), &env); err != nil {
+			t.Fatal(err)
+		}
+		configdoc.Walk(env["config"].(map[string]interface{}), func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
+			if n["kind"] == "tile" {
+				n["awayUrl"] = ""
+			}
+			return true
+		})
+		b, _ := json.Marshal(env)
+		code, resp := c.importFile(b)
+		if code != 200 || !strings.Contains(fmt.Sprint(resp["notCarried"]), "Example: its away address is blank") {
+			t.Fatalf("got %d %v", code, resp)
+		}
+	})
+	t.Run("v2 bad", func(t *testing.T) {
+		router, db := setupTestRouter(t)
+		c := newClient(t, router)
+		seed(t, db)
+		d := legacyDashWithID("d9", "Legacy")
+		d["path"] = "/legacy"
+		e := d["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})["entries"].([]interface{})[0].(map[string]interface{})
+		e["awayUrl"] = "javascript:alert(1)"
+		b, _ := json.Marshal(map[string]interface{}{"dashboards": []interface{}{d}})
+		code, resp := c.importFile(b)
+		if code != 200 || !strings.Contains(fmt.Sprint(resp["notCarried"]), `Not brought in: the away address of 1 tile, because HOPS can't open it (each tile is brought in with its main address): Example: its away address "javascript:alert(1)"`) {
+			t.Fatalf("got %d %v", code, resp)
+		}
+		if strings.Contains(storedRaw(db), "javascript:") {
+			t.Error("the refused away address was stored")
+		}
+	})
 }

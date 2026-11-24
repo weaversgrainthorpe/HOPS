@@ -37,15 +37,15 @@ func TestTileURL_RefusedOnSave(t *testing.T) {
 
 // ...and on import, in both the v3 and the v2 format, that one tile is left out on its own and listed
 // (Task 151): the rest of the file comes in, and the address is never stored.
+// When that was the dashboard's only tile, nothing is left to import from it: it is refused plainly,
+// as a converted file in that state is (fix round 1, M5).
 func TestTileURL_LeftOutOnImport(t *testing.T) {
 	check := func(t *testing.T, what string, code int, resp map[string]interface{}) {
 		t.Helper()
-		if code != 200 {
-			t.Fatalf("%s: got %d %v, want 200 with the tile left out", what, code, resp)
-		}
-		notes := fmt.Sprint(resp["notCarried"])
-		if !strings.Contains(notes, "Not brought in: 1 tile with an address HOPS can't open: Example: its address") {
-			t.Errorf("%s: the tile isn't listed: %s", what, notes)
+		msg := fmt.Sprint(resp["error"])
+		if code != 400 || !strings.Contains(msg, "has no tile with an address HOPS can open, so there is nothing to import from it. 1 tile with an address HOPS can't open: Example: its address") ||
+			strings.Contains(msg, "configdoc") || strings.Contains(msg, "-e1") {
+			t.Fatalf("%s: got %d %v, want 400 saying no tile is left", what, code, resp)
 		}
 	}
 	t.Run("v3", func(t *testing.T) {

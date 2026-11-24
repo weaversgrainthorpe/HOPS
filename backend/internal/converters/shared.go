@@ -60,7 +60,10 @@ func TileAddressProblem(raw string) string {
 }
 
 // unopenable collects, over one import, the items left out because their address can't be a tile's.
-type unopenable struct{ items []string }
+type unopenable struct {
+	items   []string
+	folders []string // folders not made because every item in them was left out
+}
 
 // keep reports whether an item with this address can be a tile; when it can't, the item is listed
 // with why.
@@ -90,7 +93,15 @@ func (u *unopenable) notes(what string) []string {
 	if len(u.items) > max {
 		shown += fmt.Sprintf("; and %d more", len(u.items)-max)
 	}
-	return []string{fmt.Sprintf("Not brought in: %s with no address a tile can open: %s. To add one, make a tile in edit mode and give it an address HOPS can open.", countNoun(len(u.items), what), shown)}
+	folders := ""
+	if len(u.folders) > 0 {
+		in := "it"
+		if len(u.folders) > 1 {
+			in = "each"
+		}
+		folders = fmt.Sprintf(" No folder was made for %s, because every item in %s was left out: %s.", countNoun(len(u.folders), "folder"), in, noteList(u.folders))
+	}
+	return []string{fmt.Sprintf("Not brought in: %s with no address a tile can open: %s.%s To add one, make a tile in edit mode and give it an address HOPS can open.", countNoun(len(u.items), what), shown, folders)}
 }
 
 // linksFolder makes the "Links" folder from the header links (nil when none can be a tile), and

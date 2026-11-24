@@ -66,13 +66,18 @@ func TestBadAddressLeftOutHomer(t *testing.T) {
 	}
 	everyAddressOpens(t, d)
 	notesContain(t, notes,
-		`Not brought in: 3 items with no address a tile can open: Copy SSH command: its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
+		`Not brought in: 4 items with no address a tile can open: Copy SSH command: its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
+		// Fix round 1: a folder emptied by left-out items isn't made, and says so.
+		"No folder was made for 1 folder, because every item in it was left out: Dead.",
 		// Ruling: an item with no address (Homer's Weather card) is left out and listed, as Dashy and
 		// Heimdall items and header links are, never a tile that opens nothing.
 		"Weather: it has no address",
 		`Script: its address "javascript:alert(1)" isn't one HOPS can open`)
 	// Its other fields aren't listed as well: the whole item is.
 	neverShown(t, notes, "smart cards")
+	if len(d.Tabs[0].Groups) != 1 {
+		t.Errorf("want only the Apps folder, got %d folders", len(d.Tabs[0].Groups))
+	}
 	// Each tile is in order, with no gap.
 	for i, e := range folderNamed(t, d, "Apps").Entries {
 		if e.Order != i {
@@ -88,9 +93,19 @@ func TestBadAddressLeftOutDashy(t *testing.T) {
 	}
 	everyAddressOpens(t, d)
 	notesContain(t, notes,
-		`Not brought in: 3 items with no address a tile can open: Copy SSH command: its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
+		`Not brought in: 6 items with no address a tile can open: Copy SSH command: its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
 		"No address: it has no address",
-		`Sub bad: its address "data:text/html,hello" isn't one HOPS can open`)
+		`Sub bad: its address "data:text/html,hello" isn't one HOPS can open`,
+		`docker-01: its address "ssh docker-01"`,
+		// Fix round 1 (M3): a folder emptied by left-out items isn't made, and says so.
+		"No folder was made for 2 folders, because every item in each was left out: Docker hosts, All bad.")
+	var folders []string
+	for _, g := range d.Tabs[0].Groups {
+		folders = append(folders, g.Name)
+	}
+	if got := strings.Join(folders, ","); got != "Public sites,Grouped" {
+		t.Errorf("folders %s", got)
+	}
 	// A left-out item is listed once, for its address: not also for its tags or its target.
 	neverShown(t, notes, "tags", "clipboard")
 }
@@ -125,8 +140,8 @@ func TestBadAddressLeftOutHeimdallDatabase(t *testing.T) {
 	}
 	everyAddressOpens(t, d)
 	notesContain(t, notes,
-		`Not brought in: 2 apps with no address a tile can open: Copy SSH command: its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
-		`Script: its address "javascript:alert(1)"`)
+		`Not brought in: 3 apps with no address a tile can open: Copy SSH command: its address "ssh admin@198.51.100.5" isn't one HOPS can open`,
+		`Script: its address "javascript:alert(1)"`, `Phantom app: its address "ssh phantom"`)
 }
 
 // Every unusable item: nothing left to import is said plainly, with each item's reason.
@@ -203,7 +218,19 @@ func TestHeimdallTagColourAndHiddenTag(t *testing.T) {
 	if c := folderNamed(t, d, "Home").Color; c != "" {
 		t.Errorf("Home has a colour %q (it is no tag)", c)
 	}
-	notesContain(t, notes, "Not brought in: that Heimdall's tag bar didn't show 1 tag: Hidden. HOPS shows each tag's folder like any other")
-	// A hidden tag with no apps is no folder: nothing about it is lost.
+	// Fix round 1 (M6): words that fit both of Heimdall's modes (tags as tags, or as folders).
+	const line = "Not brought in: that 1 tag wasn't shown on Heimdall's home dashboard or tag list: Hidden. HOPS shows each tag's folder like any other"
+	notesContain(t, notes, line)
+	// A hidden tag with no apps, or whose apps were all left out, is no folder: nothing about it is lost.
 	neverShown(t, notes, "Unused hidden")
+	for _, n := range notes {
+		if strings.HasPrefix(n, "Not brought in: that ") && strings.Contains(n, "Phantom") {
+			t.Errorf("a hidden tag with no folder is listed: %s", n)
+		}
+	}
+	for _, g := range d.Tabs[0].Groups {
+		if g.Name == "Phantom" {
+			t.Error("Phantom has a folder")
+		}
+	}
 }

@@ -43,10 +43,42 @@ func badAddress(raw any, blankOK bool) string {
 	return converters.TileAddressProblem(s)
 }
 
+// awayProblem is why a stored away address can't be kept, or "" when it can. Unlike the main
+// address, a present away address must not be blank (configdoc's checkAwayURLs).
+func awayProblem(raw any) string {
+	s, ok := raw.(string)
+	switch {
+	case !ok:
+		return "its away address isn't text"
+	case strings.TrimSpace(s) == "":
+		return "its away address is blank"
+	case configdoc.ValidTileURL(s):
+		return ""
+	}
+	return strings.Replace(converters.TileAddressProblem(s), "its address", "its away address", 1)
+}
+
+// checkTile decides one tile: left out (its main address can't be opened), or kept with any away
+// address HOPS can't open dropped. Both are listed.
+func checkTile(dash string, n configdoc.Obj, tiles, away *[]addressLeftOut) (keep bool) {
+	name, _ := n["name"].(string)
+	if why := badAddress(n["url"], true); why != "" {
+		*tiles = append(*tiles, addressLeftOut{dash, name, why})
+		return false
+	}
+	if raw, has := n[configdoc.AwayURLKey]; has {
+		if why := awayProblem(raw); why != "" {
+			delete(n, configdoc.AwayURLKey)
+			*away = append(*away, addressLeftOut{dash, name, why})
+		}
+	}
+	return true
+}
+
 // leaveOutBadTilesV2 removes, from one HOPS 2 dashboard, each tile whose address HOPS can't open,
-// and lists it.
-func leaveOutBadTilesV2(d configdoc.Obj) []addressLeftOut {
-	var out []addressLeftOut
+// and each away address it can't open (the tile itself is kept), and lists them; left is how many
+// tiles remain.
+func leaveOutBadTilesV2(d configdoc.Obj) (tiles, away []addressLeftOut, left int) {
 	dash := dashboardLabel(d)
 	tabs, _ := d["tabs"].([]any)
 	for _, t := range tabs {
@@ -60,27 +92,24 @@ func leaveOutBadTilesV2(d configdoc.Obj) []addressLeftOut {
 			}
 			kept := entries[:0:0]
 			for _, e := range entries {
-				entry, _ := e.(configdoc.Obj)
-				if entry != nil {
-					if why := badAddress(entry["url"], true); why != "" {
-						name, _ := entry["name"].(string)
-						out = append(out, addressLeftOut{dash, name, why})
-						continue
-					}
+				if entry, _ := e.(configdoc.Obj); entry != nil && !checkTile(dash, entry, &tiles, &away) {
+					continue
 				}
 				kept = append(kept, e)
 			}
+			left += len(kept)
 			if len(kept) != len(entries) {
 				group["entries"] = kept
 			}
 		}
 	}
-	return out
+	return tiles, away, left
 }
 
 // leaveOutBadTilesV3 removes, from one HOPS 3 dashboard, each tile whose address HOPS can't open,
-// and each away address it can't open (the tile itself is kept), and lists them.
-func leaveOutBadTilesV3(d configdoc.Obj) (tiles, away []addressLeftOut) {
+// and each away address it can't open (the tile itself is kept), and lists them; left is how many
+// tiles remain.
+func leaveOutBadTilesV3(d configdoc.Obj) (tiles, away []addressLeftOut, left int) {
 	dash := dashboardLabel(d)
 	type removal struct {
 		container configdoc.Obj
@@ -91,22 +120,15 @@ func leaveOutBadTilesV3(d configdoc.Obj) (tiles, away []addressLeftOut) {
 		if n["kind"] != "tile" {
 			return true
 		}
-		name, _ := n["name"].(string)
-		if why := badAddress(n["url"], true); why != "" {
-			container, _ := tab["root"].(configdoc.Obj)
-			if len(path) > 0 {
-				container, _ = path[len(path)-1]["content"].(configdoc.Obj)
-			}
-			gone = append(gone, removal{container, n})
-			tiles = append(tiles, addressLeftOut{dash, name, why})
+		if checkTile(dash, n, &tiles, &away) {
+			left++
 			return true
 		}
-		if raw, has := n[configdoc.AwayURLKey]; has {
-			if why := badAddress(raw, false); why != "" {
-				delete(n, configdoc.AwayURLKey)
-				away = append(away, addressLeftOut{dash, name, strings.Replace(why, "its address", "its away address", 1)})
-			}
+		container, _ := tab["root"].(configdoc.Obj)
+		if len(path) > 0 {
+			container, _ = path[len(path)-1]["content"].(configdoc.Obj)
 		}
+		gone = append(gone, removal{container, n})
 		return true
 	})
 	for _, r := range gone {
@@ -122,7 +144,18 @@ func leaveOutBadTilesV3(d configdoc.Obj) (tiles, away []addressLeftOut) {
 		}
 		r.container["children"] = kept
 	}
-	return tiles, away
+	return tiles, away, left
+}
+
+// noTileLeft is the refusal of a HOPS file's dashboard whose every tile was left out for its
+// address (as a converted file in that state is refused: there is nothing to import from it), or
+// "" when it has tiles left or none was left out.
+func noTileLeft(dashboard string, tiles []addressLeftOut, left int) string {
+	if left > 0 || len(tiles) == 0 {
+		return ""
+	}
+	line := addressLines(tiles, nil, 1)[0]
+	return fmt.Sprintf("Not imported: the dashboard %q has no tile with an address HOPS can open, so there is nothing to import from it. %s Nothing was imported.", dashboard, strings.TrimPrefix(line, "Not brought in: "))
 }
 
 // sameObj reports whether a and b are the same map (not equal contents: the very one).

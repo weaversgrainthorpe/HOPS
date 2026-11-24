@@ -1325,6 +1325,9 @@ var brandAliases = map[string]string{
 	"archer": "tp-link",
 	"tplink": "tp-link",
 
+	// qBittorrent's own nickname ("qBit Manage")
+	"qbit": "qbittorrent",
+
 	// Ubiquiti family
 	"ubnt":       "ubiquiti",
 	"edgemax":    "ubiquiti",
@@ -1964,7 +1967,11 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			d["revision"] = 1
 			// A tile whose address HOPS can't open is left out on its own and listed; an away
 			// address HOPS can't open is left out of its tile.
-			bt, ba := leaveOutBadTilesV3(d)
+			bt, ba, left := leaveOutBadTilesV3(d)
+			if msg := noTileLeft(dashboardLabel(d), bt, left); msg != "" {
+				writeJSONError(w, msg, http.StatusBadRequest)
+				return
+			}
 			badTiles, badAway = append(badTiles, bt...), append(badAway, ba...)
 			// A folder stored below its minimum is enlarged (neighbours pushed
 			// aside) and listed in the result, never imported squashed.
@@ -1981,7 +1988,12 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		}
 		// A tile whose address HOPS can't open is left out on its own and listed (a converter has
 		// already done this for its own items).
-		badTiles = append(badTiles, leaveOutBadTilesV2(d)...)
+		bt, ba, left := leaveOutBadTilesV2(d)
+		if msg := noTileLeft(dashboardLabel(d), bt, left); msg != "" {
+			writeJSONError(w, msg, http.StatusBadRequest)
+			return
+		}
+		badTiles, badAway = append(badTiles, bt...), append(badAway, ba...)
 		v3, sizes, err := configdoc.ConvertDashboardV2Full(d)
 		if err != nil {
 			writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q couldn't be brought into HOPS: %s. Nothing was imported.", dashboardLabel(d), importCheckProblem(dashboardLabel(d), err, ownFile)), http.StatusBadRequest)

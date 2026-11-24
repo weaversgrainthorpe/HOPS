@@ -305,6 +305,7 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 		if err := budget.folder(group); err != nil {
 			return nil, nil, err
 		}
+		groupLeftBefore := len(unusable.items)
 		for j, item := range service.Items {
 			// An item with no address a tile can open (a smart card with none, a typo) is left out
 			// on its own and listed, never a tile that does nothing, never the whole file refused.
@@ -326,6 +327,11 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 				return nil, nil, err
 			}
 			group.Entries = append(group.Entries, e)
+		}
+		// A folder whose every item was left out for its address isn't made (it would be empty).
+		if len(group.Entries) == 0 && len(unusable.items) > groupLeftBefore {
+			unusable.folders = append(unusable.folders, group.Name)
+			continue
 		}
 		tab.Groups = append(tab.Groups, group)
 	}
@@ -680,6 +686,7 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 		}
 		// Grouped links (an item's sub-items) become a folder of their own, after this one.
 		var subFolders []models.Group
+		sectionLeftBefore := len(unusable.items)
 		for j, item := range section.Items {
 			var rawItem map[string]any
 			if j < len(rawItems) {
@@ -715,6 +722,7 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 				return nil, nil, err
 			}
 			rawSubs := asList(rawItem["subItems"])
+			leftBefore := len(unusable.items)
 			for k, si := range item.SubItems {
 				if !unusable.keep(si.Title, si.URL) {
 					continue
@@ -732,9 +740,19 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 				}
 				sub.Entries = append(sub.Entries, e)
 			}
+			// A folder whose every item was left out for its address isn't made (it would be empty):
+			// the items are listed, and so is the folder.
+			if len(sub.Entries) == 0 && len(unusable.items) > leftBefore {
+				unusable.folders = append(unusable.folders, sub.Name)
+				continue
+			}
 			subFolders = append(subFolders, sub)
 		}
-		tab.Groups = append(tab.Groups, group)
+		if len(group.Entries) == 0 && len(unusable.items) > sectionLeftBefore {
+			unusable.folders = append(unusable.folders, group.Name) // emptied by left-out items
+		} else {
+			tab.Groups = append(tab.Groups, group)
+		}
 		tab.Groups = append(tab.Groups, subFolders...)
 	}
 	for gi := range tab.Groups {
