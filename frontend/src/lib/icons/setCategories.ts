@@ -1,6 +1,7 @@
 /**
  * Built-in icons' per-set categories (Task 149): Material Design's and Font Awesome's own categories,
- * as their packages ship them (metadata.json), chosen under Source in Built-in icons ("Material Design
+ * as their packages ship them (metadata.json), and the Dashboard Icons project's (Task 150, from its
+ * metadata.json by scripts/generate-dashboard-icon-categories.mjs), chosen under Source in Built-in icons ("Material Design
  * category", "Font Awesome category"). The main Category list is not touched: these icons stay in "No
  * category" there, so a set category narrows that too.
  *
@@ -12,27 +13,29 @@
  * cached, so Retry reads again; never an empty list standing in for one.
  */
 import { writable } from 'svelte/store';
-import { NO_CATEGORY } from '$lib/utils/categoryOrder';
+import { NO_CATEGORY, categoryPhrase } from '$lib/utils/categoryOrder';
 import { importSetCategories } from './setCategoryData';
-import type { PackagedIcon, PackagedSource } from './packagedIcons';
+import { SOURCE_LABEL, type PackagedIcon, type PackagedSource } from './packagedIcons';
 
-/** The Sources that have categories of their own. Simple Icons has none. */
-export type SetSource = 'mdi' | 'font-awesome';
-export const SET_SOURCES: readonly SetSource[] = ['mdi', 'font-awesome'];
+/** The Sources that have categories of their own (Dashboard Icons since Task 150). Simple Icons has none. */
+export type SetSource = 'mdi' | 'font-awesome' | 'dashboard';
+export const SET_SOURCES: readonly SetSource[] = ['mdi', 'font-awesome', 'dashboard'];
 
 export function isSetSource(s: PackagedSource | ''): s is SetSource {
-	return s === 'mdi' || s === 'font-awesome';
+	return s === 'mdi' || s === 'font-awesome' || s === 'dashboard';
 }
 
 /** The drop-down's label, beside the Source buttons. */
 export const SET_CATEGORY_LABEL: Record<SetSource, string> = {
 	mdi: 'Material Design category',
-	'font-awesome': 'Font Awesome category'
+	'font-awesome': 'Font Awesome category',
+	dashboard: 'Dashboard Icons category'
 };
 /** Its first option ('' = every icon of the set; the count is added by the list). */
 export const SET_ALL_LABEL: Record<SetSource, string> = {
 	mdi: 'All Material Design icons',
-	'font-awesome': 'All Font Awesome icons'
+	'font-awesome': 'All Font Awesome icons',
+	dashboard: 'All Dashboard Icons icons'
 };
 /** Its last option (value NO_CATEGORY): the set's icons in none of its categories. */
 export const NOT_IN_SET_CATEGORY = 'Not in a category';
@@ -41,13 +44,17 @@ export const SET_CATEGORY_NOTE = 'An icon can be in more than one category, so t
 /** What a failed load says (the reason goes in brackets). */
 export const SET_CATEGORY_FAILED: Record<SetSource, string> = {
 	mdi: "Material Design categories couldn't be loaded",
-	'font-awesome': "Font Awesome categories couldn't be loaded"
+	'font-awesome': "Font Awesome categories couldn't be loaded",
+	dashboard: "Dashboard Icons categories couldn't be loaded"
 };
 
 export interface SetCategories {
 	/** Category names, A–Z ignoring case. */
 	names: string[];
-	/** Each category's icons, as full Iconify names ("fa6-solid:cat"). */
+	/**
+	 * Each category's icons, as Built-in icons' item keys: full Iconify names ("fa6-solid:cat"), or
+	 * "dashboard:<file>" for a Dashboard Icons picture (the data's prefix is "dashboard").
+	 */
 	members: Map<string, Set<string>>;
 	/** Every icon in at least one category. */
 	any: Set<string>;
@@ -88,7 +95,7 @@ export interface SetCategoryCounts {
 /** How many icons of `source` in `pool` each category holds, All, and Not in a category. */
 export function setCategoryCounts(cats: SetCategories, pool: readonly PackagedIcon[], source: SetSource): SetCategoryCounts {
 	const names = new Set<string>();
-	for (const i of pool) if (i.source === source && i.icon) names.add(i.icon);
+	for (const i of pool) if (i.source === source) names.add(i.key);
 	let none = 0;
 	for (const n of names) if (!cats.any.has(n)) none++;
 	const per = new Map<string, number>();
@@ -106,9 +113,9 @@ export function setCategoryCounts(cats: SetCategories, pool: readonly PackagedIc
  */
 export function setCategoryFilter(cats: SetCategories | null, selected: string): ((item: PackagedIcon) => boolean) | null {
 	if (!selected || !cats) return null;
-	if (selected === NO_CATEGORY) return (i) => !!i.icon && !cats.any.has(i.icon);
+	if (selected === NO_CATEGORY) return (i) => !cats.any.has(i.key);
 	const set = cats.members.get(selected) ?? new Set<string>();
-	return (i) => !!i.icon && set.has(i.icon);
+	return (i) => set.has(i.key);
 }
 
 // ── Loading (once per Source; a failure is said and Retry reads again) ──────────────────────────
@@ -121,7 +128,8 @@ export interface SetCategoryState {
 
 const idle = (): Record<SetSource, SetCategoryState> => ({
 	mdi: { state: 'idle', data: null, error: '' },
-	'font-awesome': { state: 'idle', data: null, error: '' }
+	'font-awesome': { state: 'idle', data: null, error: '' },
+	dashboard: { state: 'idle', data: null, error: '' }
 });
 
 export const setCategories = writable<Record<SetSource, SetCategoryState>>(idle());
@@ -155,4 +163,26 @@ export function loadSetCategories(source: SetSource): Promise<void> {
 		});
 	pending[source] = p;
 	return p;
+}
+
+/**
+ * What Built-in icons' "Nothing matches "zz" in …" names (Task 150, from the Task 149 review): each
+ * filter that is on, in words that read after "in". A set category is named with its Source
+ * ("Font Awesome › Animals", "Font Awesome icons not in a category"); the main list's No category is
+ * "icons with no category" ("Material Design icons with no category" with a Source). With a set
+ * category chosen, the main list's No category adds nothing (every such icon has none), so it is left out.
+ */
+export function builtInFilterPhrases(
+	source: PackagedSource | '',
+	category: string,
+	setCategory: string,
+	categories: readonly { id: string; name: string }[]
+): string[] {
+	const src = source ? SOURCE_LABEL[source] : '';
+	if (isSetSource(source) && setCategory) {
+		const set = setCategory === NO_CATEGORY ? `${src} icons not in a category` : `${src} › ${setCategory}`;
+		return [set, category && category !== NO_CATEGORY ? categoryPhrase(category, categories) : ''];
+	}
+	if (category === NO_CATEGORY) return [src ? `${src} icons with no category` : categoryPhrase(category, categories)];
+	return [src, categoryPhrase(category, categories)];
 }

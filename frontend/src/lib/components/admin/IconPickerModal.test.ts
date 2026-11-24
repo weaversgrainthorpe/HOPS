@@ -100,7 +100,8 @@ describe('IconPickerModal: the Settings › Icons list, in choose mode', () => {
 		open();
 		await loaded();
 		expect(picker().value).toBe('');
-		expect(option('').textContent).toMatch(/^All categories \(\d+\)$/);
+		// The counts wait for the full name lists too (Task 150: Brands and No category count them).
+		await waitFor(() => expect(option('').textContent).toMatch(/^All categories \([\d,]+\)$/));
 		expect(option('found').textContent).toMatch(/\(2\)$/);
 		expect(option('mine').textContent).toMatch(/\(1\)$/);
 		expect(option('spare').textContent).toMatch(/\(0\)$/);

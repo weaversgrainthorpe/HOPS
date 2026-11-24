@@ -906,6 +906,10 @@ heading says how many icons it holds, for example *Your icons (3)*:
 - **Category** lists every category with how many icons it holds across
   both sections, for example *Media & Streaming (14)*: **Uploads** and
   **Discovered** first, then a thin line, then all the others A to Z.
+  **Brands** (built in) holds the brand logos that come with HOPS: every
+  Simple Icons icon and every Font Awesome brands icon, for example
+  *Brands (3,973)*. If one of your own categories is called Brands too, the
+  built-in one shows as *Brands (built-in)*.
 - **Sort by**: **Name**, **Most used** or **Not used first**.
 
 When a section has nothing that matches, it says so (*Nothing matches
@@ -948,21 +952,24 @@ name** instead of Edit… and Delete; its **Source** buttons (under its
 heading, each with how many icons that set holds) show only one set, such
 as **Material Design**.
 
-Material Design and Font Awesome sort their own icons into categories,
-such as *Animals* or *Weather*. When **Source** is **Material Design** or
-**Font Awesome**, a second list appears under the Source buttons:
-**Material Design category** or **Font Awesome category**. It lists that
-set's categories A to Z, each with how many icons it holds, for example
-*Animals (52)*, starting with *All Font Awesome icons* and ending with
-*Not in a category* (that set's icons in none of its categories). Pick one
-to show only those icons; it works together with **Search** and
+Material Design, Font Awesome and Dashboard Icons sort their own icons into
+categories, such as *Weather* or *Media servers*. When **Source** is
+**Material Design**, **Font Awesome** or **Dashboard Icons**, a second list
+appears under the Source buttons: **Material Design category**, **Font
+Awesome category** or **Dashboard Icons category**. It lists that set's
+categories A to Z, each with how many icons it holds, for example
+*Weather (159)* in Material Design, starting with *All Material Design
+icons* (or *All Font Awesome icons*, *All Dashboard Icons icons*) and ending
+with *Not in a category* (that set's icons in none of its categories). Pick
+one to show only those icons; it works together with **Search** and
 **Category**. An icon can be in more than one category, so these counts can
 add up to more than All. Font Awesome's solid, regular and brands icons
-share one list: *Animals* holds the animals of every style. Pick another
+share one list: *Animals* holds the animals of every style. A Dashboard
+Icons icon's light and dark versions are in its categories too. Pick another
 Source and the list goes away, and its choice is cleared; so does **Clear
 filters**. The categories come with HOPS, so they work with no internet.
 These are the set's own categories: in the **Category** list at the top,
-these icons are still under *No category*.
+these icons are still under *No category* (or *Brands*).
 
 To add, change or delete your own icon categories, click **Manage
 categories** at the top of the page (beside **Upload icons** and **From

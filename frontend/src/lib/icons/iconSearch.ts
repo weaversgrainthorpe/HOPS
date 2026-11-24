@@ -11,7 +11,7 @@
  */
 import type { Icon } from '$lib/utils/api';
 import { filterIcons, sortByUse, sortIcons, type IconSort, type IconUsage, type IconUse } from './iconManage';
-import { packagedUses, searchPackaged, SOURCE_LABEL, type PackagedIcon, type PackagedSource } from './packagedIcons';
+import { isBrandIcon, packagedUses, searchPackaged, SOURCE_LABEL, type PackagedIcon, type PackagedSource } from './packagedIcons';
 import { YOUR_ICONS } from './iconManage';
 
 export interface IconQuery {
@@ -39,10 +39,15 @@ export interface IconResults {
 /**
  * How many icons are in no category, across both sections (the Category list's "No category (n)"):
  * Your icons with no category, and every built-in icon without one (Material Design, Simple Icons,
- * Font Awesome, and any Dashboard Icons picture without a library row).
+ * Font Awesome, and any Dashboard Icons picture without a library row), except the brand icons, which
+ * are in Brands (Task 150).
  */
-export function noCategoryCount(uploads: readonly Pick<Icon, 'categoryId'>[], pool: readonly Pick<PackagedIcon, 'categoryId'>[]): number {
-	return uploads.filter((i) => !i.categoryId).length + pool.filter((i) => !i.categoryId).length;
+export function noCategoryCount(
+	uploads: readonly Pick<Icon, 'categoryId'>[],
+	pool: readonly Pick<PackagedIcon, 'categoryId' | 'source' | 'icon'>[]
+): number {
+	// The brand icons are in Brands instead (Task 150).
+	return uploads.filter((i) => !i.categoryId).length + pool.filter((i) => !i.categoryId && !isBrandIcon(i)).length;
 }
 
 /** Where one of Your icons is used; null = unknown. */

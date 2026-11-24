@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { noCategoryCount, searchIcons, topIcons } from './iconSearch';
 import { NO_CATEGORY } from '$lib/utils/categoryOrder';
 import { categoryCounts, isUploadedIcon } from './iconManage';
-import { packagedCategoryCounts } from './packagedIcons';
+import { brandsCount, packagedCategoryCounts } from './packagedIcons';
 import { buildPackagedPool } from './packagedIcons';
 import type { Icon } from '$lib/utils/api';
 import type { IconUsage } from './iconManage';
@@ -108,7 +108,8 @@ describe('No category (Task 148)', () => {
 		const ups = withNone.filter(isUploadedIcon);
 		const per = packagedCategoryCounts({ dashboardNames: ['plex', 'speedtest-tracker'], libraryIcons: withNone });
 		for (const [id, n] of categoryCounts(ups)) per.set(id, (per.get(id) ?? 0) + n);
-		let sum = noCategoryCount(ups, pool);
+		// Brands (Task 150) holds the brand icons, which left No category.
+		let sum = noCategoryCount(ups, pool) + brandsCount(pool);
 		for (const [id, n] of per) if (id) sum += n;
 		expect(sum).toBe(ups.length + pool.length);
 		// And the count is what the filter lists.

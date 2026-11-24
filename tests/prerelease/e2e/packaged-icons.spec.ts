@@ -56,6 +56,23 @@ function faAnimals(): Set<string> {
 	return keys;
 }
 
+/** The Dashboard Icons categories HOPS ships (Task 150), read from the generated file the app loads. */
+function dashboardCategories(): Record<string, string[]> {
+	const here = path.dirname(fileURLToPath(import.meta.url));
+	const src = fs.readFileSync(path.join(here, '../../../frontend/src/lib/icons/set-categories-dashboard.ts'), 'utf8');
+	const m = src.match(/SET_CATEGORIES = (\{.*\});\n/s);
+	if (!m) throw new Error('Dashboard Icons categories not readable');
+	const raw = JSON.parse(m[1]).dashboard as Record<string, string>;
+	return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v.split('\n').filter(Boolean)]));
+}
+
+/** How many icons a set shows (its visible ones), read from the package HOPS ships it from. */
+function visibleIcons(prefix: string): number {
+	const here = path.dirname(fileURLToPath(import.meta.url));
+	const j = JSON.parse(fs.readFileSync(path.join(here, `../../../frontend/node_modules/@iconify-json/${prefix}/icons.json`), 'utf8'));
+	return Object.values(j.icons as Record<string, { hidden?: boolean }>).filter((d) => !d.hidden).length;
+}
+
 const fmt = (n: number) => n.toLocaleString('en-GB');
 const results = (page: Page) => page.getByRole('list', { name: 'Built-in icons' });
 const cardOf = (page: Page, key: string) => results(page).locator(`[data-key="${key}"]`);
@@ -257,6 +274,8 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await openIcons(page);
 		await expect(page.getByRole('list', { name: 'Built-in categories' })).toHaveCount(0);
 		const cat = page.getByLabel('Category', { exact: true });
+		// The counts show once the full name lists are read (Task 150: Brands and No category count them).
+		await expect(cat.locator('option').first()).toHaveText(/^All categories \([\d,]+\)$/);
 		const labels = await cat.locator('option').allTextContents();
 		expect(labels[0]).toMatch(/^All categories \([\d,]+\)$/); // every icon, both sections (Task 67)
 		expect(labels[1]).toMatch(/^Uploads \([\d,]+\)$/);
@@ -404,6 +423,57 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await expect(page.getByLabel('Font Awesome category')).toHaveCount(0);
 		await sourceChip(page, 'Font Awesome').click();
 		await expect(page.getByLabel('Font Awesome category')).toHaveValue('');
+	});
+
+	test('Dashboard Icons category (Task 150): Media servers lists only those icons, its count matches; 720 px fits', async ({ page }) => {
+		const info = await (await page.request.get('/api/icons/packaged')).json();
+		const shipped = new Set<string>(info.dashboardIcons.names);
+		const media = dashboardCategories()['Media servers'].filter((n) => shipped.has(n));
+		expect(media.length).toBeGreaterThan(5);
+		await page.setViewportSize({ width: 720, height: 844 });
+		await openIcons(page);
+		await sourceChip(page, 'Dashboard Icons').click();
+		const sel = page.getByLabel('Dashboard Icons category');
+		await expect(sel.locator('option').first()).toHaveText(`All Dashboard Icons icons (${fmt(info.dashboardIcons.count)})`);
+		await expect(sel.locator('option').last()).toHaveText(/^Not in a category \([\d,]+\)$/);
+		await expect(sel.locator('option', { hasText: /^Media servers / })).toHaveText(`Media servers (${fmt(media.length)})`);
+		await sel.selectOption('Media servers');
+		const rows = page.locator('[data-pager="settings-icons-packaged"]').getByLabel('Rows per page');
+		if (await rows.count()) await rows.selectOption('200');
+		await expect(results(page).locator(':scope > li')).toHaveCount(media.length);
+		const keys = await results(page).locator(':scope > li[data-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
+		expect(new Set(keys)).toEqual(new Set(media.map((n) => `dashboard:${n}`)));
+		expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+		await sourceChip(page, 'Icon library').click();
+		await expect(page.getByLabel('Dashboard Icons category')).toHaveCount(0);
+	});
+
+	test('Category Brands (Task 150): Simple Icons and Font Awesome brands only, and its count is theirs; 720 px fits', async ({ page }) => {
+		await page.setViewportSize({ width: 720, height: 844 });
+		await openIcons(page);
+		const cat = page.getByLabel('Category', { exact: true });
+		await expect(cat.locator('option').first()).toHaveText(/^All categories \([\d,]+\)$/);
+		// Every Simple Icons icon (its Source button's count: the full list and the offline bundle's few
+		// older names) and every Font Awesome brands icon.
+		const si = Number((await sourceChip(page, 'Simple Icons').locator('.count').textContent())!.replace(/,/g, ''));
+		expect(si).toBeGreaterThanOrEqual(visibleIcons('simple-icons'));
+		const brands = si + visibleIcons('fa6-brands');
+		await expect(cat.locator('option', { hasText: /^Brands / })).toHaveText(`Brands (${fmt(brands)})`);
+		await cat.selectOption({ label: `Brands (${fmt(brands)})` });
+		await expect(page.locator('[data-pager="settings-icons-packaged"] [data-showing]')).toHaveText(new RegExp(`of ${fmt(brands)}$`));
+		const pager = page.locator('[data-pager="settings-icons-packaged"]');
+		await pager.getByLabel('Rows per page').selectOption('200');
+		const sources = async () => results(page).locator(':scope > li[data-source]').evaluateAll((els) => els.map((e) => e.getAttribute('data-source')));
+		expect(new Set(await sources())).toEqual(new Set(['simple-icons']));
+		// Font Awesome's brands are there too, and only its brands.
+		await sourceChip(page, 'Font Awesome').click();
+		await expect(pager.locator('[data-showing]')).toHaveText(new RegExp(`of ${fmt(visibleIcons('fa6-brands'))}$`));
+		const keys = await results(page).locator(':scope > li[data-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
+		expect(keys.length).toBeGreaterThan(0);
+		expect(keys.every((k) => k!.startsWith('fa6-brands:'))).toBe(true);
+		// None of your own icons are brands.
+		await expect(page.getByRole('list', { name: 'Your icons' })).toHaveCount(0);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 	});
 
 	test('the narrowest Settings width (720 px): no sideways scrolling', async ({ page }) => {

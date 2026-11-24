@@ -30,9 +30,10 @@
   } from '$lib/icons/packagedIcons';
   import { SuggestionPreviewLoader } from '$lib/utils/suggestionPreview';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
-  import { NO_CATEGORY } from '$lib/utils/categoryOrder';
+  import { filterCategoryName } from '$lib/utils/categoryOrder';
   import { NO_REASON } from '$lib/utils/errors';
   import {
+    builtInFilterPhrases,
     isSetSource,
     loadSetCategories,
     setCategories,
@@ -63,9 +64,11 @@
     results: readonly PackagedIcon[];
     /** The Source chip chosen ('' = All). */
     source: PackagedSource | '';
-    /** Material Design's or Font Awesome's own category chosen under Source ('' = all; NO_CATEGORY = in none). */
+    /** Material Design's, Font Awesome's or Dashboard Icons' own category chosen under Source ('' = all; NO_CATEGORY = in none). */
     setCategory?: string;
     infoError: string | null;
+    /** The Dashboard Icons list is read (its set category counts wait for it, Task 150). */
+    infoLoaded?: boolean;
     onRetryInfo: () => void;
     namesState: 'loading' | 'ok' | 'failed';
     namesError: string;
@@ -88,7 +91,7 @@
   }
 
   let {
-    pool, results, source = $bindable(), setCategory = $bindable(''), infoError, onRetryInfo, namesState, namesError, onRetryNames,
+    pool, results, source = $bindable(), setCategory = $bindable(''), infoError, infoLoaded = false, onRetryInfo, namesState, namesError, onRetryNames,
     usage, usageStale, onUsageChanged, query = $bindable(), category = $bindable(), searchBox,
     mode = 'manage', onchoose, current
   }: Props = $props();
@@ -100,18 +103,15 @@
 
   let lib = $derived($iconLibrary);
   let shown = $derived(paginate(results, page, pageSize));
-  const categoryName = (id: string) => lib.categories.find((c) => c.id === id)?.name ?? id;
+  const categoryName = (id: string) => filterCategoryName(id, lib.categories);
   // Each Source chip's count: how many that set holds in all (not only what the search shows).
   let sourceCounts = $derived.by(() => {
     const m: Record<PackagedSource, number> = { dashboard: 0, preset: 0, mdi: 0, 'simple-icons': 0, 'font-awesome': 0 };
     for (const i of pool) m[i.source]++;
     return m;
   });
-  let chosen = $derived([
-    source ? SOURCE_LABEL[source] : '',
-    category ? categoryName(category) : '',
-    setCategory ? (setCategory === NO_CATEGORY ? NOT_IN_SET_CATEGORY : setCategory) : ''
-  ]);
+  // Named in words that read after "Nothing matches … in" (never a reserved value, Task 150).
+  let chosen = $derived(builtInFilterPhrases(source, category, setCategory, lib.categories));
   let onlineShown = $derived(shown.items.some((i) => !i.offline));
   function clearFind() {
     query = '';
@@ -127,7 +127,7 @@
   // when they failed, the counts would be too low, so none are shown rather than wrong ones).
   let setCats = $derived(isSetSource(source) ? $setCategories[source] : null);
   let setCounts = $derived(
-    isSetSource(source) && setCats?.data && namesState === 'ok' ? setCategoryCounts(setCats.data, pool, source) : null
+    isSetSource(source) && setCats?.data && (source === 'dashboard' ? infoLoaded : namesState === 'ok') ? setCategoryCounts(setCats.data, pool, source) : null
   );
   let setOptions = $derived(setCats?.data ? setCats.data.names.map((n) => ({ id: n, name: n })) : []);
   const isCurrent = (item: PackagedIcon) =>
@@ -218,7 +218,8 @@
           noCategoryCount={setCounts?.none}
           bind:value={setCategory}
         />
-        <p class="muted small set-note">{SET_CATEGORY_NOTE}</p>
+        <!-- About the counts, so only while they are shown (Task 149 review). -->
+        {#if setCounts}<p class="muted small set-note">{SET_CATEGORY_NOTE}</p>{/if}
       </div>
     {:else}
       <p class="muted small set-category" role="status">Loading the {SOURCE_LABEL[setSource]} categories…</p>

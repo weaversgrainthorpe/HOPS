@@ -15,7 +15,7 @@
  */
 import type { Icon } from '$lib/utils/api';
 import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
-import { inCategory } from '$lib/utils/categoryOrder';
+import { BRANDS_CATEGORY, NO_CATEGORY, inCategory } from '$lib/utils/categoryOrder';
 import type { IconUsage, IconUse } from './iconManage';
 import { FA_PREFIXES, isFontAwesome } from './fontAwesome';
 
@@ -139,6 +139,26 @@ export function packagedCategoryCounts(inp: Pick<PackagedInputs, 'dashboardNames
 	return m;
 }
 
+/** Is it in the Category list's built-in Brands (Task 150): a Simple Icons or Font Awesome Brands icon. */
+export function isBrandIcon(item: Pick<PackagedIcon, 'source' | 'icon'>): boolean {
+	return item.source === 'simple-icons' || (item.source === 'font-awesome' && !!item.icon?.startsWith('fa6-brands:'));
+}
+
+/** How many built-in icons Brands holds. */
+export function brandsCount(pool: readonly Pick<PackagedIcon, 'source' | 'icon'>[]): number {
+	return pool.filter(isBrandIcon).length;
+}
+
+/**
+ * Does a built-in icon pass the Category list's `selected` ('' = any)? Brands holds the brand icons, and
+ * they are not in No category (so the list adds up to All categories).
+ */
+export function inPackagedCategory(selected: string, item: PackagedIcon): boolean {
+	if (selected === BRANDS_CATEGORY) return isBrandIcon(item);
+	if (selected === NO_CATEGORY) return !item.categoryId && !isBrandIcon(item);
+	return inCategory(selected, item.categoryId);
+}
+
 /** How well an item matches q (lower case): 0 exact, 1 prefix, 2 word start, 3 contains, -1 no. */
 function score(item: PackagedIcon, q: string): number {
 	const label = item.label.toLowerCase();
@@ -168,7 +188,7 @@ export function searchPackaged(
 	keep: ((item: PackagedIcon) => boolean) | null = null
 ): PackagedIcon[] {
 	const q = query.trim().toLowerCase();
-	const base = pool.filter((i) => (!source || i.source === source) && inCategory(categoryId, i.categoryId) && (!keep || keep(i)));
+	const base = pool.filter((i) => (!source || i.source === source) && inPackagedCategory(categoryId, i) && (!keep || keep(i)));
 	if (!q) return base;
 	const scored: { item: PackagedIcon; s: number; tail: number }[] = [];
 	for (const item of base) {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { orderCategories, sortedCategories } from './categoryOrder';
+import { orderCategories, sortedCategories, BRANDS_CATEGORY, BRANDS_LABEL, brandsLabel, categoryPhrase, filterCategoryName, NO_CATEGORY } from './categoryOrder';
 
 const c = (id: string, name: string) => ({ id, name });
 
@@ -22,5 +22,20 @@ describe('orderCategories', () => {
 	it('the head follows the built-in ids, never the names (a renamed one still leads)', () => {
 		const { head } = orderCategories([c('found', 'Aaa'), c('uploads', 'Zzz')]);
 		expect(head.map((x) => x.id)).toEqual(['uploads', 'found']);
+	});
+});
+
+describe('Brands and the filter names (Task 150)', () => {
+	it('"Brands (built-in)" only when one of yours is called Brands too (any case)', () => {
+		expect(brandsLabel([{ name: 'Media' }])).toBe(BRANDS_LABEL);
+		expect(brandsLabel([{ name: ' brands ' }])).toBe('Brands (built-in)');
+	});
+	it('names the reserved values in words', () => {
+		const cats = [{ id: 'm', name: 'Media' }];
+		expect(filterCategoryName(NO_CATEGORY, cats)).toBe('No category');
+		expect(filterCategoryName(BRANDS_CATEGORY, cats)).toBe('Brands');
+		expect(filterCategoryName('m', cats)).toBe('Media');
+		expect(categoryPhrase(NO_CATEGORY, cats)).toBe('icons with no category');
+		expect(categoryPhrase('', cats)).toBe('');
 	});
 });

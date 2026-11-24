@@ -6,6 +6,11 @@
 import type { RawSetCategories, SetSource } from './setCategories';
 
 export async function importSetCategories(source: SetSource): Promise<RawSetCategories> {
-	const m = source === 'mdi' ? await import('./set-categories-mdi') : await import('./set-categories-fa');
+	const m =
+		source === 'mdi'
+			? await import('./set-categories-mdi')
+			: source === 'dashboard'
+				? await import('./set-categories-dashboard')
+				: await import('./set-categories-fa');
 	return m.SET_CATEGORIES as RawSetCategories;
 }

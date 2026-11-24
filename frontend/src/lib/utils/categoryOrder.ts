@@ -54,3 +54,38 @@ export function inCategory(selected: string, own: string | undefined): boolean {
 	if (selected === NO_CATEGORY) return !own;
 	return own === selected;
 }
+
+/**
+ * The Category list's built-in "Brands" (Task 150, Settings › Icons and the icon picker): every Simple
+ * Icons icon and every Font Awesome Brands icon (fa6-brands). Like NO_CATEGORY, a reserved value no
+ * real category id can be, and only a filter: never offered where an icon's category is chosen, never
+ * saved. Those icons are not in "No category", so the list still adds up to "All categories". Your
+ * own icons are never in it.
+ */
+export const BRANDS_CATEGORY = '__brands__';
+export const BRANDS_LABEL = 'Brands';
+/** Its name when one of your own categories is called "Brands" too, so the two can be told apart. */
+export const BRANDS_CLASH_LABEL = 'Brands (built-in)';
+
+/** What the built-in Brands is called in a list that also holds `categories`. */
+export function brandsLabel(categories: readonly { name: string }[]): string {
+	const clash = categories.some((c) => c.name.trim().localeCompare(BRANDS_LABEL, undefined, { sensitivity: 'base' }) === 0);
+	return clash ? BRANDS_CLASH_LABEL : BRANDS_LABEL;
+}
+
+/** A Category list value's name (a real category, No category or Brands), for "Nothing matches … in X". */
+export function filterCategoryName(id: string, categories: readonly { id: string; name: string }[]): string {
+	if (id === NO_CATEGORY) return NO_CATEGORY_LABEL;
+	if (id === BRANDS_CATEGORY) return brandsLabel(categories);
+	return categories.find((c) => c.id === id)?.name ?? id;
+}
+
+/**
+ * A Category list value as it reads in "Nothing matches "zz" in …" (shared/EmptyState): a category's
+ * name, Brands, or "icons with no category" (never the reserved value, never "in No category").
+ */
+export function categoryPhrase(id: string, categories: readonly { id: string; name: string }[]): string {
+	if (!id) return '';
+	if (id === NO_CATEGORY) return 'icons with no category';
+	return filterCategoryName(id, categories);
+}

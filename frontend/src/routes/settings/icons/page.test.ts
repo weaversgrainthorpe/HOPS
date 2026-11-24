@@ -111,7 +111,9 @@ beforeEach(() => {
 	setData.load.mockImplementation(async (s: string) =>
 		s === 'mdi'
 			? { mdi: { Animal: 'one\nplex', Nature: 'plex' } }
-			: { 'fa6-solid': { Animals: 'cat\ndog' }, 'fa6-regular': { Animals: 'cat' }, 'fa6-brands': { Games: 'steam' } }
+			: s === 'dashboard'
+				? { dashboard: { Media: 'plex', 'Smart home': 'docker\nplex' } }
+				: { 'fa6-solid': { Animals: 'cat\ndog' }, 'fa6-regular': { Animals: 'cat' }, 'fa6-brands': { Games: 'steam' } }
 	);
 	for (const f of Object.values(api)) f.mockReset();
 	confirmMock.mockReset();
@@ -904,7 +906,8 @@ describe('/settings/icons', () => {
 				render(Page);
 				await list();
 				await waitFor(() => expect(pcard('fa6-brands:steam')).toBeTruthy());
-				for (const s of ['All', 'Dashboard Icons', 'Icon library', 'Simple Icons']) {
+				// Dashboard Icons has its own list too since Task 150.
+				for (const s of ['All', 'Icon library', 'Simple Icons']) {
 					await fireEvent.click(chip(s));
 					expect(document.querySelector('[data-set-category]')).toBeNull();
 				}
@@ -962,7 +965,7 @@ describe('/settings/icons', () => {
 				expect(sel.value).toBe('');
 				await fireEvent.change(sel, { target: { value: 'Games' } });
 				await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'cat' } });
-				expect(screen.getByText('Nothing matches "cat" in Font Awesome in Games.')).toBeTruthy();
+				expect(screen.getByText('Nothing matches "cat" in Font Awesome › Games.')).toBeTruthy();
 				await fireEvent.click(within(screen.getByRole('region', { name: /^Built-in icons/ })).getByRole('button', { name: 'Clear filters' }));
 				expect(chip('All').getAttribute('aria-pressed')).toBe('true');
 				expect(screen.queryByLabelText('Font Awesome category')).toBeNull();
@@ -980,6 +983,125 @@ describe('/settings/icons', () => {
 				await fireEvent.click(screen.getByRole('button', { name: 'Retry the Material Design categories' }));
 				expect(await screen.findByLabelText('Material Design category')).toBeTruthy();
 				expect(screen.queryByText(/categories couldn't be loaded/)).toBeNull();
+			});
+		});
+
+		describe('Task 150: Dashboard Icons category, Brands, and the no-match wording', () => {
+			const keys = () => [...document.querySelectorAll('[aria-label="Built-in icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
+			const chip = (name: string) => within(screen.getByRole('group', { name: 'Source' })).getByRole('button', { name: new RegExp(`^${name} \\d+ in all$`) });
+			const opts = (sel: HTMLSelectElement) => [...sel.options].map((o) => o.textContent);
+			const search = (v: string) => fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: v } });
+			beforeEach(() => {
+				names.load.mockResolvedValue({
+					suggest: ['mdi:one', 'mdi:two', 'mdi:plex', 'simple-icons:plex', 'simple-icons:steam', 'fa6-solid:cat', 'fa6-brands:github'],
+					known: new Set()
+				});
+			});
+
+			it('Dashboard Icons has its own category list, counted like the others; choosing one narrows the list', async () => {
+				render(Page);
+				await list();
+				await waitFor(() => expect(pcard('simple-icons:steam')).toBeTruthy());
+				await fireEvent.click(chip('Dashboard Icons'));
+				const sel = (await screen.findByLabelText('Dashboard Icons category')) as HTMLSelectElement;
+				// docker, docker-dark and plex; plex is in two categories; docker-dark in none.
+				expect(opts(sel)).toEqual(['All Dashboard Icons icons (3)', 'Media (1)', 'Smart home (2)', 'Not in a category (1)']);
+				expect(chip('Dashboard Icons').textContent).toContain('3');
+				await fireEvent.change(sel, { target: { value: 'Smart home' } });
+				expect(keys()).toEqual(['dashboard:docker', 'dashboard:plex']);
+				await fireEvent.change(sel, { target: { value: '__none__' } });
+				expect(keys()).toEqual(['dashboard:docker-dark']);
+			});
+
+			it('Dashboard Icons categories that could not be loaded are said, with Retry', async () => {
+				setData.load.mockRejectedValueOnce(new Error('chunk missing'));
+				render(Page);
+				await list();
+				await fireEvent.click(chip('Dashboard Icons'));
+				await waitFor(() => expect(screen.getByText(/Dashboard Icons categories couldn't be loaded \(chunk missing\)\./)).toBeTruthy());
+				expect(screen.queryByLabelText('Dashboard Icons category')).toBeNull();
+				await fireEvent.click(screen.getByRole('button', { name: 'Retry the Dashboard Icons categories' }));
+				expect(await screen.findByLabelText('Dashboard Icons category')).toBeTruthy();
+			});
+
+			it('no counts (and no note about them) until the full name lists are read', async () => {
+				let finish: (v: unknown) => void = () => {};
+				names.load.mockReturnValue(new Promise((r) => (finish = r)));
+				render(Page);
+				await list();
+				await fireEvent.click(chip('Material Design'));
+				const sel = (await screen.findByLabelText('Material Design category')) as HTMLSelectElement;
+				expect(opts(sel)).toEqual(['All Material Design icons', 'Animal', 'Nature', 'Not in a category']);
+				expect(screen.queryByText(/these counts can add up/)).toBeNull();
+				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
+				expect(opts(cat).some((o) => /\(\d/.test(o ?? ''))).toBe(false);
+				finish({ suggest: ['mdi:one', 'mdi:two', 'mdi:plex'], known: new Set() });
+				await waitFor(() => expect(opts(sel)[0]).toBe('All Material Design icons (3)'));
+				expect(screen.getByText(/these counts can add up/)).toBeTruthy();
+				await waitFor(() => expect(opts(cat)[0]).toMatch(/^All categories \(\d+\)$/));
+			});
+
+			it('Brands in the main Category list: Simple Icons and Font Awesome brands only, none of yours; the list still adds up', async () => {
+				render(Page);
+				await list();
+				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
+				await waitFor(() => expect(opts(cat)).toContain('Brands (3)'));
+				// A–Z among the categories, in the Categories group, before No category.
+				const rest = [...(cat.querySelector('optgroup[data-separator]') as HTMLOptGroupElement).querySelectorAll('option')].map((o) => o.textContent);
+				expect(rest).toEqual(['Brands (3)', 'Containers (3)', 'Mine (1)', 'Spare (0)', expect.stringMatching(/^No category \(\d+\)$/)]);
+				const n = (o: HTMLOptionElement) => Number(o.textContent!.match(/\(([\d,]+)\)$/)![1].replace(/,/g, ''));
+				expect([...cat.options].slice(1).reduce((t, o) => t + n(o), 0)).toBe(n(cat.options[0]));
+				await fireEvent.change(cat, { target: { value: '__brands__' } });
+				expect(keys()).toEqual(['simple-icons:plex', 'simple-icons:steam', 'fa6-brands:github']);
+				expect(screen.queryByRole('list', { name: 'Your icons' })).toBeNull();
+				// No category no longer holds them.
+				await fireEvent.change(cat, { target: { value: '__none__' } });
+				expect(keys()).not.toContain('simple-icons:plex');
+				expect(keys()).not.toContain('fa6-brands:github');
+				expect(keys()).toContain('fa6-solid:cat');
+			});
+
+			it('Brands is never offered where an icon\'s category is chosen (Edit…)', async () => {
+				render(Page);
+				await screen.findByRole('list', { name: 'Your icons' });
+				await fireEvent.click(screen.getByRole('button', { name: 'Edit Bravo' }));
+				const dlg = await screen.findByRole('dialog', { name: /Edit icon/ });
+				const sel = within(dlg).getByLabelText('Category') as HTMLSelectElement;
+				expect([...sel.options].map((o) => o.value)).not.toContain('__brands__');
+				expect(opts(sel).some((o) => /^Brands/.test(o ?? ''))).toBe(false);
+			});
+
+			it('one of yours called Brands too: both show, the built-in one as "Brands (built-in)"', async () => {
+				api.getIconCategories.mockResolvedValue([...structuredClone(cats), { id: 'mybrands', name: 'brands', icon: '', order: 30, isPreset: false, createdAt: '' }]);
+				render(Page);
+				await list();
+				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
+				await waitFor(() => expect(opts(cat)).toContain('Brands (built-in) (3)'));
+				expect(opts(cat)).toContain('brands (0)');
+				await search('zz');
+				await fireEvent.change(cat, { target: { value: '__brands__' } });
+				expect(screen.getAllByText('Nothing matches "zz" in Brands (built-in).').length).toBeGreaterThan(0);
+			});
+
+			it('"Nothing matches" names each choice in words, never a reserved value', async () => {
+				render(Page);
+				await list();
+				await waitFor(() => expect(pcard('simple-icons:steam')).toBeTruthy());
+				const cat = screen.getByLabelText('Category') as HTMLSelectElement;
+				await search('zz');
+				await fireEvent.change(cat, { target: { value: '__none__' } });
+				// Both sections.
+				expect(screen.getAllByText('Nothing matches "zz" in icons with no category.')).toHaveLength(2);
+				await fireEvent.click(chip('Material Design'));
+				expect(screen.getByText('Nothing matches "zz" in Material Design icons with no category.')).toBeTruthy();
+				await fireEvent.change(cat, { target: { value: '__brands__' } });
+				expect(screen.getAllByText('Nothing matches "zz" in Brands.').length).toBeGreaterThan(0);
+				await fireEvent.change(cat, { target: { value: '' } });
+				await fireEvent.click(chip('Font Awesome'));
+				const sel = (await screen.findByLabelText('Font Awesome category')) as HTMLSelectElement;
+				await fireEvent.change(sel, { target: { value: '__none__' } });
+				expect(screen.getByText('Nothing matches "zz" in Font Awesome icons not in a category.')).toBeTruthy();
+				expect(document.body.textContent).not.toMatch(/__none__|__brands__|in Not in a category/);
 			});
 		});
 
@@ -1012,7 +1134,7 @@ describe('/settings/icons', () => {
 			const cat = screen.getByLabelText('Category') as HTMLSelectElement;
 			await waitFor(() =>
 				expect([...cat.options].map((o) => o.textContent)).toEqual([
-					expect.stringMatching(/^All categories \(\d+\)$/), 'Uploads (0)', 'Discovered (1)', 'apps (0)', 'Containers (3)', 'Mine (1)', 'Spare (0)', expect.stringMatching(/^No category \(\d+\)$/)
+					expect.stringMatching(/^All categories \(\d+\)$/), 'Uploads (0)', 'Discovered (1)', 'apps (0)', expect.stringMatching(/^Brands \(\d+\)$/), 'Containers (3)', 'Mine (1)', 'Spare (0)', expect.stringMatching(/^No category \(\d+\)$/)
 				])
 			);
 			// The groups are named like the page's sections: "Your icons" (Uploads, Discovered), then "Categories"; not options.

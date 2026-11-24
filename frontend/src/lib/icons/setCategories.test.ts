@@ -1,21 +1,27 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
+import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 // Material Design's and Font Awesome's own categories (Task 149): parsed from the data HOPS ships
 // (generated from the packages' metadata.json), merged across Font Awesome's three styles, counted
 // against the same pool the Source buttons count, and ANDed with Search and Category.
 
-const data = vi.hoisted(() => ({ fail: null as Error | null }));
+const data = vi.hoisted(() => ({ fail: null as Error | null, calls: [] as string[] }));
 vi.mock('./setCategoryData', async () => {
 	const real = await vi.importActual<typeof import('./setCategoryData')>('./setCategoryData');
 	return {
-		importSetCategories: (s: 'mdi' | 'font-awesome') => (data.fail ? Promise.reject(data.fail) : real.importSetCategories(s))
+		importSetCategories: (s: 'mdi' | 'font-awesome' | 'dashboard') => {
+			data.calls.push(s);
+			return data.fail ? Promise.reject(data.fail) : real.importSetCategories(s);
+		}
 	};
 });
 
 import { SET_CATEGORIES as MDI } from './set-categories-mdi';
 import { SET_CATEGORIES as FA } from './set-categories-fa';
 import {
+	builtInFilterPhrases,
 	isSetSource,
 	loadSetCategories,
 	parseSetCategories,
@@ -25,9 +31,10 @@ import {
 	setCategoryFilter,
 	type RawSetCategories
 } from './setCategories';
-import { buildPackagedPool, searchPackaged, type PackagedIcon } from './packagedIcons';
+import { brandsCount, buildPackagedPool, packagedCategoryCounts, searchPackaged, type PackagedIcon } from './packagedIcons';
+import { SET_CATEGORIES as DASHBOARD } from './set-categories-dashboard';
 import { noCategoryCount, searchIcons } from './iconSearch';
-import { NO_CATEGORY } from '$lib/utils/categoryOrder';
+import { BRANDS_CATEGORY, NO_CATEGORY } from '$lib/utils/categoryOrder';
 import mdiMeta from '@iconify-json/mdi/metadata.json';
 import mdiIcons from '@iconify-json/mdi/icons.json';
 import faSolidMeta from '@iconify-json/fa6-solid/metadata.json';
@@ -39,6 +46,7 @@ const visible = (icons: { icons: Record<string, { hidden?: boolean }> }, prefix:
 
 beforeEach(() => {
 	data.fail = null;
+	data.calls = [];
 	resetSetCategories();
 });
 
@@ -140,27 +148,37 @@ describe('the filter: AND with Search and Category', () => {
 		expect(keys(r.builtIn)).toEqual(['mdi:cat']);
 	});
 
-	it('the main Category list is unchanged: its No category count still adds up with the other categories to All', () => {
-		const counts = new Map<string, number>();
-		for (const i of pool) if (i.categoryId) counts.set(i.categoryId, (counts.get(i.categoryId) ?? 0) + 1);
-		const sum = [...counts.values()].reduce((a, b) => a + b, 0) + noCategoryCount([], pool);
+	it('every main Category option ANDed with a set category lists exactly the icons in both (and the main list adds up)', () => {
+		const f = setCategoryFilter(cats, 'Nature')!;
+		const options = ['', 'animals', NO_CATEGORY, BRANDS_CATEGORY];
+		for (const c of options) {
+			const both = keys(searchPackaged(pool, '', 'mdi', c, f));
+			const main = keys(searchPackaged(pool, '', 'mdi', c)).filter((k) => keys(searchPackaged(pool, '', 'mdi', '', f)).includes(k));
+			expect(both).toEqual(main);
+		}
+		// The main list's options add up to every built-in icon: categories, Brands and No category.
+		const per = packagedCategoryCounts({ dashboardNames: ['plex'], libraryIcons: [{ id: 'p', name: 'Paw', icon: 'mdi:paw', categoryId: 'animals', isPreset: true, createdAt: '' }] });
+		const sum = [...per.values()].reduce((a, b) => a + b, 0) + brandsCount(pool) + noCategoryCount([], pool);
 		expect(sum).toBe(pool.length);
 	});
 });
 
 describe('which Sources have a set drop-down', () => {
-	it('only Material Design and Font Awesome', () => {
-		expect(['', 'dashboard', 'preset', 'mdi', 'simple-icons', 'font-awesome'].filter((s) => isSetSource(s as never))).toEqual(['mdi', 'font-awesome']);
+	it('Material Design, Font Awesome and (Task 150) Dashboard Icons', () => {
+		expect(['', 'dashboard', 'preset', 'mdi', 'simple-icons', 'font-awesome'].filter((s) => isSetSource(s as never))).toEqual(['dashboard', 'mdi', 'font-awesome']);
 	});
 });
 
 describe('loading', () => {
 	it('loads a Source\'s categories once', async () => {
+		await Promise.all([loadSetCategories('font-awesome'), loadSetCategories('font-awesome')]);
 		await loadSetCategories('font-awesome');
+		expect(data.calls).toEqual(['font-awesome']);
 		const s = get(setCategories);
 		expect(s['font-awesome'].state).toBe('ok');
 		expect(s['font-awesome'].data?.members.has('Animals')).toBe(true);
 		expect(s.mdi.state).toBe('idle');
+		expect(s.dashboard.state).toBe('idle');
 	});
 
 	it('a failed load is said with its reason (no data, never an empty list), and Retry reads again', async () => {
@@ -174,5 +192,61 @@ describe('loading', () => {
 
 	it('an empty category list is a failure, not "no categories"', () => {
 		expect(() => parseSetCategories({ mdi: {} })).toThrow('the category list is empty');
+	});
+});
+
+describe('Dashboard Icons (Task 150)', () => {
+	const shipped = new Set(
+		readdirSync(resolve(__dirname, '../../../../backend/internal/assets/dashboard-icons'))
+			.filter((f) => /\.svg(\.gz)?$/.test(f))
+			.map((f) => f.replace(/\.svg(\.gz)?$/, ''))
+	);
+
+	it('the shipped data names only icons HOPS ships, under tidied names, nothing else from the upstream file', () => {
+		const c = parseSetCategories(DASHBOARD as RawSetCategories);
+		expect(Object.keys(DASHBOARD)).toEqual(['dashboard']);
+		expect(c.names.length).toBeGreaterThan(50);
+		for (const k of c.any) expect(shipped.has(k.slice('dashboard:'.length))).toBe(true);
+		expect(c.names).toContain('Developer tools');
+		expect(c.names).toContain('AI & LLM platforms');
+		// Merged: one Media, one Home automation.
+		expect(c.names.filter((n) => n.toLowerCase() === 'media')).toEqual(['Media']);
+		expect(c.names.every((n) => !n.includes('-') || n.startsWith('E-commerce'))).toBe(true);
+		const text = readFileSync(resolve(__dirname, 'set-categories-dashboard.ts'), 'utf8');
+		// Never the contributors' names or emails, nor anything else of theirs.
+		expect(text).not.toMatch(/author|timestamp|[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
+	});
+
+	it('counts against the shipped list (light and dark files their own icons): All is the Source count, in one or none', () => {
+		const pool = buildPackagedPool({ dashboardNames: [...shipped].filter((n) => n !== 'assetgrid'), libraryIcons: [], bundled: [], allNames: [] });
+		const c = parseSetCategories(DASHBOARD as RawSetCategories);
+		const n = setCategoryCounts(c, pool, 'dashboard');
+		expect(n.all).toBe(pool.filter((i) => i.source === 'dashboard').length);
+		expect(n.all - n.none).toBe(c.any.size);
+		expect(n.none).toBeGreaterThan(0);
+		const f = setCategoryFilter(c, 'Media')!;
+		expect(searchPackaged(pool, '', 'dashboard', '', f).length).toBe(n.per.get('Media'));
+	});
+
+	it('loads, and a failure is said, then Retry reads again', async () => {
+		data.fail = new Error('offline chunk');
+		await loadSetCategories('dashboard');
+		expect(get(setCategories).dashboard).toEqual({ state: 'failed', data: null, error: 'offline chunk' });
+		data.fail = null;
+		await loadSetCategories('dashboard');
+		expect(get(setCategories).dashboard.data?.members.has('Media')).toBe(true);
+	});
+});
+
+describe('builtInFilterPhrases: what "Nothing matches … in" names (Task 149 review)', () => {
+	const cats = [{ id: 'containers', name: 'Containers' }];
+	it('in words, never a reserved value', () => {
+		expect(builtInFilterPhrases('font-awesome', '', NO_CATEGORY, cats)).toEqual(['Font Awesome icons not in a category', '']);
+		expect(builtInFilterPhrases('font-awesome', '', 'Animals', cats)).toEqual(['Font Awesome › Animals', '']);
+		expect(builtInFilterPhrases('font-awesome', NO_CATEGORY, 'Animals', cats)).toEqual(['Font Awesome › Animals', '']);
+		expect(builtInFilterPhrases('mdi', NO_CATEGORY, '', cats)).toEqual(['Material Design icons with no category']);
+		expect(builtInFilterPhrases('', NO_CATEGORY, '', cats)).toEqual(['icons with no category']);
+		expect(builtInFilterPhrases('', BRANDS_CATEGORY, '', cats)).toEqual(['', 'Brands']);
+		expect(builtInFilterPhrases('simple-icons', 'containers', '', cats)).toEqual(['Simple Icons', 'Containers']);
 	});
 });

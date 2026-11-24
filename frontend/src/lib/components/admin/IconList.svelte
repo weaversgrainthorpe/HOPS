@@ -43,13 +43,13 @@
     type IconSort,
     type IconUse
   } from '$lib/icons/iconManage';
-  import { NO_CATEGORY, NO_CATEGORY_LABEL } from '$lib/utils/categoryOrder';
+  import { BRANDS_CATEGORY, NO_CATEGORY, NO_CATEGORY_LABEL, brandsLabel, categoryPhrase } from '$lib/utils/categoryOrder';
   import { noCategoryCount, searchIcons, yourIconUses } from '$lib/icons/iconSearch';
   import { builtInIcons, loadBuiltInInfo, loadBuiltInNames } from '$lib/icons/builtInIcons';
   import { GLOBAL_SETTING_GROUPS } from '$lib/settings/globalGroups';
   import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
   import { iconPlace } from '$lib/usage/places';
-  import { buildPackagedPool, packagedCategoryCounts, type PackagedIcon, type PackagedSource } from '$lib/icons/packagedIcons';
+  import { brandsCount, buildPackagedPool, packagedCategoryCounts, type PackagedIcon, type PackagedSource } from '$lib/icons/packagedIcons';
   import { isSetSource, loadSetCategories, setCategories, setCategoryFilter } from '$lib/icons/setCategories';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import Pager from '$lib/components/shared/Pager.svelte';
@@ -157,13 +157,18 @@
   let bothCounts = $derived.by(() => {
     const m = new Map(packagedPerCategory);
     for (const [id, n] of uploadCounts) m.set(id, (m.get(id) ?? 0) + n);
+    m.set(BRANDS_CATEGORY, brandsCount(pool));
     return m;
   });
 
   let noCategoryN = $derived(noCategoryCount(uploads, pool));
   // The counts are shown only once both your icons and the Dashboard Icons list are read: before that
   // (or when that list couldn't be read) they would be too low, so none are shown rather than wrong ones.
-  let countsReady = $derived(loaded && !!built.info);
+  // Brands, No category and All also count the full name lists (Task 150), so they wait for those too.
+  let countsReady = $derived(loaded && !!built.info && built.namesState === 'ok');
+  // The main Category list's options: every category, and the built-in Brands (a filter only, Task 150),
+  // A–Z among them; "Brands (built-in)" when one of yours is called Brands too.
+  let filterCategories = $derived([...lib.categories, { id: BRANDS_CATEGORY, name: brandsLabel(lib.categories) }]);
   const categoryName = (id: string) => id === NO_CATEGORY ? NO_CATEGORY_LABEL : lib.categories.find((c) => c.id === id)?.name ?? id;
   // Unknown (null) when the usage couldn't be read or doesn't cover this icon yet (never "Not used").
   const usesOf = (id: string): IconUse[] | null => yourIconUses(usage, id);
@@ -179,7 +184,7 @@
   let found = $derived(searchIcons({ library: lib.icons, pool, query, category: filterCategory, source, setFilter, sort, usage }));
   let yoursShown = $derived(paginate(found.yours, yoursPage, yoursSize).items);
   // No match: the button resets the Search and Category (both sections share them).
-  let chosen = $derived([filterCategory ? categoryName(filterCategory) : '']);
+  let chosen = $derived([categoryPhrase(filterCategory, lib.categories)]);
   let searchBox = $state<HTMLInputElement>();
   const clearFind = () => {
     query = '';
@@ -344,7 +349,7 @@
   <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->
   <div class="field">
     <label for={choosing ? 'picker-category' : 'icons-category'}>Category</label>
-    <CategorySelect id={choosing ? 'picker-category' : 'icons-category'} categories={lib.categories} counts={countsReady ? bothCounts : null} headLabel={YOUR_ICONS.name} noCategoryLabel={NO_CATEGORY_LABEL} noCategoryCount={countsReady ? noCategoryN : undefined} allLabel="All categories" allCount={countsReady ? uploads.length + pool.length : undefined} bind:value={filterCategory} />
+    <CategorySelect id={choosing ? 'picker-category' : 'icons-category'} categories={filterCategories} counts={countsReady ? bothCounts : null} headLabel={YOUR_ICONS.name} noCategoryLabel={NO_CATEGORY_LABEL} noCategoryCount={countsReady ? noCategoryN : undefined} allLabel="All categories" allCount={countsReady ? uploads.length + pool.length : undefined} bind:value={filterCategory} />
   </div>
   <SortBy bind:value={sort} options={SORTS} />
 </div>
@@ -451,6 +456,7 @@
   bind:source
   bind:setCategory
   infoError={built.infoError}
+  infoLoaded={!!built.info}
   onRetryInfo={() => void loadBuiltInInfo()}
   namesState={built.namesState}
   namesError={built.namesError}

@@ -418,7 +418,7 @@
               <Icon icon="mdi:shape-outline" width="24" />
               <div>
                 <strong>Icon and background categories</strong>
-                <p>Sort your icons and backgrounds into categories. To add, rename or delete one, click <strong>Manage categories</strong> on <strong>Settings › Icons</strong> or <strong>Settings › Backgrounds</strong>. A category can have its own icon.</p>
+                <p>Sort your icons and backgrounds into categories. To add, rename or delete one, click <strong>Manage categories</strong> on <strong>Settings › Icons</strong> or <strong>Settings › Backgrounds</strong>. A category can have its own icon. On Settings › Icons, the built-in <strong>Brands</strong> category holds the brand logos that come with HOPS (Simple Icons and Font Awesome brands).</p>
               </div>
             </div>
             <div class="feature">
