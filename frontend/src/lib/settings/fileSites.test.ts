@@ -120,5 +120,8 @@ describe("Task 164: a recognised proxy file that matched fewer names than it has
 		expect(uploadLines(u)[1]).toBe(fileWarningLines({ upload: { ...up, proxyLocal: 2 } })[0]);
 		// A started check says them on its results page instead.
 		expect(uploadLines({ ...u, found: 1, scanId: 'x', messages: [] })).toEqual(['Found 1 address in the file.']);
+		// Another check is running: this file isn't checked, and the answer says only that (follow-up N2).
+		const busy = 'HOPS is still checking another file. Give it this file again when that check finishes.';
+		expect(uploadLines({ ...u, found: 1, scanBusy: true, messages: [busy] })).toEqual(['Found 1 address in the file.', busy]);
 	});
 });

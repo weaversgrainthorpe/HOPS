@@ -100,13 +100,12 @@ func TestSplitBehindTwoSitesOneHost(t *testing.T) {
 // addresses on one host gives one row per name, using the name's link, each
 // with a "behind your proxy" note; no row for either address.
 func TestFileCheckNameWinsOverForwardedAddress(t *testing.T) {
-	testSitesAsUpstreams(t)
 	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "<title>%s</title>", strings.Split(r.Host, ".")[0])
 	}))
 	withFakeFileDNS(t, map[string][]string{"sonarr.home.example": {"127.0.0.1"}, "radarr.home.example": {"127.0.0.1"}})
-	text := fmt.Sprintf("http://sonarr.home.example:%[1]d {\n\treverse_proxy 127.0.0.1:8003\n}\nhttp://radarr.home.example:%[1]d {\n\treverse_proxy 127.0.0.1:8004\n}\n", port)
-	ex := ExtractAddresses(text)
+	text := fmt.Sprintf("http://sonarr.home.example:%[1]d {\n\treverse_proxy 192.0.2.77:8003\n}\nhttp://radarr.home.example:%[1]d {\n\treverse_proxy 192.0.2.77:8004\n}\n", port)
+	ex := testSitesAt(ExtractAddresses(text))
 	o, store, _ := newLimitsOrchestrator(t)
 	_, _, sc, rows := submitPlanAndWait(t, o, store, PlanFromExtracted(ex))
 	if len(rows) != 2 {
@@ -140,13 +139,12 @@ func TestFileCheckNameWinsOverForwardedAddress(t *testing.T) {
 // public address, so it isn't checked), the address is checked as one of its
 // own, saying what happened to its name; it is never dropped.
 func TestFileCheckForwardedAddressCheckedWhenNameGivesNoRow(t *testing.T) {
-	testSitesAsUpstreams(t)
 	up := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "<title>Sonarr</title>")
 	}))
 	withFakeFileDNS(t, map[string][]string{"sonarr.example.com": {"203.0.113.5"}})
-	text := fmt.Sprintf("sonarr.example.com {\n\treverse_proxy 127.0.0.1:%d\n}\n", up)
-	ex := ExtractAddresses(text)
+	text := fmt.Sprintf("sonarr.example.com {\n\treverse_proxy 192.0.2.77:%d\n}\n", up)
+	ex := testSitesAt(ExtractAddresses(text))
 	if len(ex.Proxies) != 1 {
 		t.Fatalf("pairs = %v", ex.Proxies)
 	}
@@ -166,7 +164,7 @@ func TestFileCheckForwardedAddressCheckedWhenNameGivesNoRow(t *testing.T) {
 
 	// The forwarded-to address doesn't answer either: listed, with what happened to its name.
 	closed := closedPort(t)
-	ex = ExtractAddresses(fmt.Sprintf("sonarr.example.com {\n\treverse_proxy 127.0.0.1:%d\n}\n", closed))
+	ex = testSitesAt(ExtractAddresses(fmt.Sprintf("sonarr.example.com {\n\treverse_proxy 192.0.2.77:%d\n}\n", closed)))
 	_, _, sc, rows = submitPlanAndWait(t, o, store, PlanFromExtracted(ex))
 	if len(rows) != 0 {
 		t.Fatalf("rows = %+v", rows)
@@ -237,14 +235,13 @@ func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
 // behind the second, never checked as a duplicate row of its own, and the
 // second name's row says what it forwards to.
 func TestFileCheckTwoNamesOneForwardedAddress(t *testing.T) {
-	testSitesAsUpstreams(t)
 	site := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "<title>Sonarr</title>")
 	}))
 	withFakeFileDNS(t, map[string][]string{"old.example.com": {"203.0.113.5"}, "sonarr.home.example": {"127.0.0.1"}})
-	text := fmt.Sprintf("old.example.com {\n\treverse_proxy 127.0.0.1:%[1]d\n}\nhttp://sonarr.home.example:%[1]d {\n\treverse_proxy 127.0.0.1:%[1]d\n}\n", site)
+	text := fmt.Sprintf("old.example.com {\n\treverse_proxy 192.0.2.77:%[1]d\n}\nhttp://sonarr.home.example:%[1]d {\n\treverse_proxy 192.0.2.77:%[1]d\n}\n", site)
 	o, store, _ := newLimitsOrchestrator(t)
-	_, _, sc, rows := submitPlanAndWait(t, o, store, PlanFromExtracted(ExtractAddresses(text)))
+	_, _, sc, rows := submitPlanAndWait(t, o, store, PlanFromExtracted(testSitesAt(ExtractAddresses(text))))
 	if len(rows) != 1 || rows[0].Host != "sonarr.home.example" {
 		t.Fatalf("rows = %+v", rows)
 	}
@@ -261,14 +258,24 @@ func TestFileCheckTwoNamesOneForwardedAddress(t *testing.T) {
 	addsUp(t, n.Summary)
 }
 
-// testSitesAsUpstreams lets a test forward to its test sites on 127.0.0.1:
-// a real proxy's 127.x.x.x or ::1 is its own machine, never checked (Task
-// 164), but a test site can listen nowhere else.
-func testSitesAsUpstreams(t *testing.T) {
-	t.Helper()
-	old := proxyOwnMachine
-	proxyOwnMachine = func(string) bool { return false }
-	t.Cleanup(func() { proxyOwnMachine = old })
+// testSitesAt points the forwarded-to address testUpstreamHost at the test
+// sites on 127.0.0.1. A real proxy's 127.x.x.x or ::1 is its own machine and
+// never checked (Task 164), so the file names a documentation address, read
+// as any home address is, and the test sends it to where its test site listens.
+const testUpstreamHost = "192.0.2.77"
+
+func testSitesAt(ex Extracted) Extracted {
+	for i := range ex.Addresses {
+		if ex.Addresses[i].Host == testUpstreamHost {
+			ex.Addresses[i].Host = "127.0.0.1"
+		}
+	}
+	for i := range ex.Proxies {
+		if ex.Proxies[i].Upstream.Host == testUpstreamHost {
+			ex.Proxies[i].Upstream.Host = "127.0.0.1"
+		}
+	}
+	return ex
 }
 
 // Task 164: an address a proxy forwards to on 127.x.x.x or ::1 is the proxy's

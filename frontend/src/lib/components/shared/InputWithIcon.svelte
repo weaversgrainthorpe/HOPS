@@ -14,14 +14,17 @@
     /** Classes for the box itself ("inline-input mono"). */
     class?: string;
     onblur?: () => void;
+    /** Enter pressed in the box (a typed value is committed, as on blur). */
+    onenter?: () => void;
     children: Snippet;
   }
 
-  let { value = $bindable(), ariaLabel, disabled = false, class: className = '', onblur, children }: Props = $props();
+  let { value = $bindable(), ariaLabel, disabled = false, class: className = '', onblur, onenter, children }: Props = $props();
 </script>
 
 <div class="input-with-icon">
-  <input class={className} type="text" aria-label={ariaLabel} bind:value {disabled} {onblur} />
+  <input class={className} type="text" aria-label={ariaLabel} bind:value {disabled} {onblur}
+    onkeydown={onenter ? (e) => { if (e.key === 'Enter') onenter(); } : undefined} />
   <span class="field-end">{@render children()}</span>
 </div>
 

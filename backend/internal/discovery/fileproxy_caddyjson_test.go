@@ -88,7 +88,6 @@ func TestCaddyJSONUnreadableSaid(t *testing.T) {
 // wildcard route's upstream is checked as an address of its own; the groups
 // add up to the addresses found.
 func TestFileCheckCaddyJSONOneRowPerName(t *testing.T) {
-	testSitesAsUpstreams(t)
 	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "<title>%s</title>", strings.Split(r.Host, ".")[0])
 	}))
@@ -97,13 +96,13 @@ func TestFileCheckCaddyJSONOneRowPerName(t *testing.T) {
 	text := fmt.Sprintf(`{"logging":{"logs":{"default":{"exclude":["http.log.access.log0"]}}},
 "apps":{"http":{"servers":{"srv0":{"listen":[":443"],"routes":[
  {"match":[{"host":["proxmox.home.example"]}],"handle":[{"handler":"subroute","routes":[{"handle":[{"handler":"subroute","routes":[{"handle":[
-   {"handler":"reverse_proxy","transport":{"protocol":"http","tls":{"insecure_skip_verify":true}},"upstreams":[{"dial":"127.0.0.1:%d"}]}]}]}]}]}]},
+   {"handler":"reverse_proxy","transport":{"protocol":"http","tls":{"insecure_skip_verify":true}},"upstreams":[{"dial":"192.0.2.77:%d"}]}]}]}]}]}]},
  {"match":[{"host":["sonarr.home.example"]}],"handle":[{"handler":"subroute","routes":[{"handle":[
-   {"handler":"reverse_proxy","upstreams":[{"dial":"127.0.0.1:%d"},{"dial":"{http.request.host}:1"}]}]}]}]},
+   {"handler":"reverse_proxy","upstreams":[{"dial":"192.0.2.77:%d"},{"dial":"{http.request.host}:1"}]}]}]}]},
  {"match":[{"host":["*.home.example"]}],"handle":[{"handler":"subroute","routes":[{"handle":[
-   {"handler":"reverse_proxy","upstreams":[{"dial":"127.0.0.1:%d"}]}]}]}]}
+   {"handler":"reverse_proxy","upstreams":[{"dial":"192.0.2.77:%d"}]}]}]}]}
 ]}}},"tls":{"automation":{"policies":[{"issuers":[{"module":"acme","email":"admin@example.com"}]}]}}}}`, upA, upB, wild)
-	ex := ExtractAddresses(text)
+	ex := testSitesAt(ExtractAddresses(text))
 	if len(ex.Addresses) != 5 || len(ex.Proxies) != 2 {
 		t.Fatalf("addresses = %q, pairs = %q", hostPorts(ex), pairTexts(ex.Proxies))
 	}

@@ -92,6 +92,10 @@
   let autoTicked = new Set<string>();
   let nameDrafts = $state<Record<string, string>>({});
   let urlDrafts = $state<Record<string, string>>({});
+  // The Tile address as last committed (blur, Enter, a switch or path pick, Edit…, or as read): what
+  // "Already a tile" is worked out from (Task 164 follow-up), never each keystroke, so typing through a
+  // tile's address on the way to another one never changes the mark or drops a default tick.
+  let urlCommitted = $state<Record<string, string>>({});
 
   // Local per-row category override before any PATCH lands. Lets the
   // dropdown reflect the user's choice immediately without waiting on
@@ -176,8 +180,9 @@
     const out: Record<string, TilePlace[]> = {};
     for (const r of results) {
       if (r.curateState === 'promoted') continue; // added by this job: it stays in the list, marked Added
-      // Its Tile address as shown (typed, picked or switched; Task 164): an edit re-evaluates the mark.
-      const p = rowPlaces(r, places, urlDrafts[r.id] || r.suggestedUrl);
+      // Its Tile address as committed (typed, picked or switched; Task 164): an edit re-evaluates the
+      // mark. An emptied address matches nothing (and the row can't be added until it has one).
+      const p = rowPlaces(r, places, urlCommitted[r.id] ?? r.suggestedUrl);
       if (p.length > 0) out[r.id] = p;
     }
     return out;
@@ -287,6 +292,7 @@
     waitingTick = new Set();
     nameDrafts = {};
     urlDrafts = {};
+    urlCommitted = {};
     categoryDrafts = {};
     rowDrafts = {};
     editedRows = {};
@@ -434,6 +440,7 @@
       if (urlDrafts[r.id] === undefined) {
         const ov = r.curateOverrides as Record<string, unknown> | undefined;
         urlDrafts[r.id] = (ov?.url as string) ?? r.suggestedUrl;
+        urlCommitted[r.id] = urlDrafts[r.id];
       }
       if (categoryDrafts[r.id] === undefined) {
         // A category that no longer exists shows as Other (the row's note says so); it is never re-saved until chosen.
@@ -479,13 +486,14 @@
         }
         // A typed name or address goes with it; otherwise the new row's own.
         if (typedName !== undefined) nameDrafts[by.id] = typedName;
-        if (typedUrl !== undefined) urlDrafts[by.id] = typedUrl;
+        if (typedUrl !== undefined) urlDrafts[by.id] = urlCommitted[by.id] = typedUrl;
         carried.push(by.id);
       }
       delete selected[row.id];
       autoTicked.delete(row.id);
       delete nameDrafts[row.id];
       delete urlDrafts[row.id];
+      delete urlCommitted[row.id];
       delete categoryDrafts[row.id];
       delete rowDrafts[row.id];
       delete editedRows[row.id];
@@ -744,8 +752,11 @@
 
   async function persistCurateState(r: DiscoveryResult, quiet = false): Promise<boolean> {
     lastPersistError = null;
+    // Saving is committing: the mark follows the Tile address now held.
+    if (urlDrafts[r.id] !== undefined) urlCommitted[r.id] = urlDrafts[r.id];
+    // A default tick stays a default tick through other edits (a typed address, a name), so a later
+    // commit to a tile's address can still drop it; only a tick given by hand is kept (the checkbox).
     dropDefaultTickIfTile(r);
-    autoTicked.delete(r.id);
     waitingTick.delete(r.id);
     if (!scan) return false;
     // Locked rows are read-only — the server rejects writes to them
@@ -792,7 +803,7 @@
     }
     rowEditBusy = false;
     nameDrafts[r.id] = out.name;
-    urlDrafts[r.id] = out.url;
+    urlDrafts[r.id] = urlCommitted[r.id] = out.url;
     dropDefaultTickIfTile(r);
     autoTicked.delete(r.id);
     rowDrafts[r.id] = out.draft;
@@ -847,9 +858,22 @@
       .map((c) => ({ slug: c.id, label: c.label, icon: c.icon, count: c.count }));
   });
 
+  // A ticked row whose Tile address was emptied: said, and nothing is added (the server would otherwise
+  // fall back to the row's first link, which may be a tile already). Task 164 follow-up.
+  function noAddressRow(): DiscoveryResult | undefined {
+    return promotableRows(visibleResults, selected).find((r) => urlDrafts[r.id] !== undefined && !urlDrafts[r.id].trim());
+  }
+  const noAddressText = (r: DiscoveryResult) =>
+    `"${nameDrafts[r.id] || r.suggestedName || r.host}" has no Tile address. Type one, or untick it, then click Add again.`;
+
   function openPromote() {
     if (selectedCount === 0) {
       toast.error('Tick at least one result to add');
+      return;
+    }
+    const empty = noAddressRow();
+    if (empty) {
+      toast.error(noAddressText(empty));
       return;
     }
     showPromote = true;
@@ -857,6 +881,11 @@
 
   async function doPromote(target: PromoteTarget) {
     if (!scan || promoting) return;
+    const empty = noAddressRow();
+    if (empty) {
+      toast.error(noAddressText(empty));
+      return;
+    }
     promoting = true;
     listNotice = '';
     const rows = promotableRows(visibleResults, selected);
@@ -936,7 +965,7 @@
                   <input
                     type="checkbox"
                     bind:checked={selected[r.id]}
-                    onchange={() => persistCurateState(r)}
+                    onchange={() => { autoTicked.delete(r.id); persistCurateState(r); }}
                   />
                 {/if}
               </td>
@@ -1040,6 +1069,7 @@
                   ariaLabel={`Tile address for ${rowName}`}
                   bind:value={urlDrafts[r.id]}
                   onblur={() => persistCurateState(r)}
+                  onenter={() => persistCurateState(r)}
                   disabled={isPromoted}
                 >
                   {#if isCopyOnlyURL(addr)}

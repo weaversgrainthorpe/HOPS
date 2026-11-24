@@ -15,9 +15,10 @@ export function uploadLines(u: FileSitesUpload): string[] {
 	if (u.found > 0) out.push(`Found ${addresses(u.found)} in the file.`);
 	// The server's own sentences: nothing found, a scan running.
 	out.push(...u.messages);
-	// When no check starts, what the proxy settings held that HOPS couldn't use is said here, in the
-	// results page's words (a started check says it there).
-	if (!u.scanId) out.push(...proxyCountLines(u));
+	// When the file has no address to check, what its proxy settings held that HOPS couldn't use is said
+	// here, in the results page's words (a started check says it there). When another check or scan is
+	// running, the file isn't checked at all: the answer says only that, and to give the file again.
+	if (!u.scanId && !u.scanBusy) out.push(...proxyCountLines(u));
 	return out;
 }
 

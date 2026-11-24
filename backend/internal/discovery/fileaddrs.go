@@ -331,7 +331,7 @@ func caddyJSONAddresses(servers map[string]any) Extracted {
 		},
 		proxy: func(names []string, ups []FileAddress) {
 			for _, u := range ups {
-				if !proxyOwnMachine(u.Host) { // the proxy's own machine: counted, never checked (Task 164)
+				if !loopbackHost(u.Host) { // the proxy's own machine: counted, never checked (Task 164)
 					set.add(u)
 				}
 			}

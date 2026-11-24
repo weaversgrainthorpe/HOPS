@@ -673,6 +673,65 @@ describe('already on your dashboards', () => {
     expect(box().checked).toBe(false);
   });
 
+  // Task 164 follow-up: the mark is worked out from the committed Tile address (blur, Enter, a switch),
+  // never each keystroke.
+  const one = (r: unknown) => m.getScan.mockResolvedValue({ scan: { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 },
+    results: [r], recentHosts: [], phase: '', warnings: [] });
+  const tickOf = (container: HTMLElement, id: string) => container.querySelector<HTMLInputElement>(`tbody[data-result-id="${id}"] input[type="checkbox"]`)!;
+
+  it('M1: typing through a tile\'s address on the way to another one never marks the row or drops its default tick', async () => {
+    one(rows()[1]);
+    m.updateScanResult.mockResolvedValue({});
+    const { container } = render(Page);
+    await waitFor(() => expect(tickOf(container, 'a2').checked).toBe(true));
+    const box = screen.getByLabelText('Tile address for New app') as HTMLInputElement;
+    // On the way: the box reads a tile's address (Radarr's), but nothing is committed yet.
+    await fireEvent.input(box, { target: { value: 'http://10.0.0.9:7878' } });
+    expect(markOf(container, 'a2')).toBeNull();
+    expect(tickOf(container, 'a2').checked).toBe(true);
+    await fireEvent.input(box, { target: { value: 'http://10.0.0.9:7878/other' } });
+    await fireEvent.blur(box);
+    expect(markOf(container, 'a2')).toBeNull();
+    expect(tickOf(container, 'a2').checked).toBe(true);
+    // Enter commits as blur does: now a tile's address, it is marked and its default tick goes.
+    await fireEvent.input(box, { target: { value: 'http://10.0.0.9:7878/' } });
+    await fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(markOf(container, 'a2')?.textContent?.trim()).toBe('Already a tile (1)'));
+    expect(tickOf(container, 'a2').checked).toBe(false);
+  });
+
+  it('M3: a tick given by hand survives editing the Tile address to a tile\'s address', async () => {
+    one({ ...rows()[1], confidence: 'low' });
+    m.updateScanResult.mockResolvedValue({});
+    const { container } = render(Page);
+    await waitFor(() => expect(container.querySelector('tbody[data-result-id="a2"]')).not.toBeNull());
+    expect(tickOf(container, 'a2').checked).toBe(false);
+    await fireEvent.click(tickOf(container, 'a2'));
+    expect(tickOf(container, 'a2').checked).toBe(true);
+    const box = screen.getByLabelText('Tile address for New app') as HTMLInputElement;
+    await fireEvent.input(box, { target: { value: 'http://10.0.0.9:7878/' } });
+    await fireEvent.blur(box);
+    await waitFor(() => expect(markOf(container, 'a2')?.textContent?.trim()).toBe('Already a tile (1)'));
+    expect(tickOf(container, 'a2').checked).toBe(true);
+  });
+
+  it('M2: an emptied Tile address has no mark, and Add says the row needs an address and adds nothing', async () => {
+    one(rows()[0]);
+    m.updateScanResult.mockResolvedValue({});
+    const errSpy = vi.spyOn(toast, 'error');
+    const { container } = render(Page);
+    await waitFor(() => expect(markOf(container, 'a1')).not.toBeNull());
+    const box = screen.getByLabelText('Tile address for Jellyfin') as HTMLInputElement;
+    await fireEvent.input(box, { target: { value: '' } });
+    await fireEvent.blur(box);
+    await waitFor(() => expect(markOf(container, 'a1')).toBeNull());
+    await fireEvent.click(tickOf(container, 'a1'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Add 1 to dashboard' }));
+    expect(errSpy).toHaveBeenCalledWith('"Jellyfin" has no Tile address. Type one, or untick it, then click Add again.');
+    expect(m.promoteScan).not.toHaveBeenCalled();
+    errSpy.mockRestore();
+  });
+
   it('the list of places is closed at first and opens to each tile with why it matched; Locate is the shared reveal', async () => {
     const { container } = render(Page);
     await waitFor(() => expect(markOf(container, 'a1')).not.toBeNull());

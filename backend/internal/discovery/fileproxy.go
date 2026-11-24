@@ -94,11 +94,6 @@ func hostPortOf(a FileAddress) hostPort {
 	return hostPort{h, upstreamPort(a)}
 }
 
-// proxyOwnMachine: a forwarded-to host that is the proxy's own machine
-// (127.x.x.x or ::1). A variable only so tests whose test sites listen on
-// 127.0.0.1 can use them as forwarded-to addresses.
-var proxyOwnMachine = loopbackHost
-
 // loopbackHost: a host on 127.x.x.x or ::1, the machine it is written on.
 func loopbackHost(h string) bool {
 	ip, err := netip.ParseAddr(strings.Trim(h, "[]"))
@@ -163,7 +158,7 @@ func (c *pairCollector) add(names []string, ups []FileAddress) {
 	// said like localhost, never paired (Task 164).
 	usable := ups[:0:0]
 	for _, u := range ups {
-		if proxyOwnMachine(u.Host) {
+		if loopbackHost(u.Host) {
 			c.countLocal(FileAddressText(u))
 			if c.loopback == nil {
 				c.loopback = map[hostPort]bool{}

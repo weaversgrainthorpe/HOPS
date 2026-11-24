@@ -102,7 +102,8 @@ export type RowForLinks = Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerprint
  * address typed in its own address field.
  */
 export function rowLinks(r: RowForLinks, shown?: string): RowLink[] {
-	const tileAddress = typeof shown === 'string' && shown.trim() ? shown : r.suggestedUrl;
+	// An emptied Tile address is no address: it matches nothing (the row can't be added until it has one).
+	const tileAddress = shown ?? r.suggestedUrl;
 	const out: RowLink[] = [{ url: tileAddress, path: '', by: 'address' }];
 	const paths = r.rawFingerprint?.paths;
 	if (Array.isArray(paths) && paths.length > 0) {
