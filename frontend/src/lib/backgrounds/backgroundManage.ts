@@ -354,6 +354,18 @@ export function isOutsideBackground(url: string): boolean {
 /** The mark on a background HOPS couldn't copy into HOPS yet. */
 export const NOT_COPIED = 'Not copied into HOPS yet';
 
+/**
+ * The "Not copied into HOPS yet" list's hint (Task 158): what to do with an address that never copies.
+ * Each place under it has Locate and Edit… (the places list, UsagePlaces); once nothing uses the
+ * address it leaves the list.
+ */
+export function notCopiedHint(noun: 'background' | 'icon'): string {
+	return `Retry if the site was only down for a while. If it will never work, use Edit… to pick another ${noun}; the address goes from this list once nothing uses it.`;
+}
+
+/** "used by 2 tiles" as the start of a line: "Used by 2 tiles". */
+export const startOfLine = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
 /** The mark's words: "Not copied into HOPS yet: <why>." (just the mark when why isn't known). */
 export function notCopiedText(reason?: string | null): string {
 	const why = (reason ?? '').trim().replace(/[.\s]+$/, '');

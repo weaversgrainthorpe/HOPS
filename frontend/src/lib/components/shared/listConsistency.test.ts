@@ -39,7 +39,7 @@ describe('lists share one approach (Task 54)', () => {
       'lib/components/admin/Duplicates.svelte',
       'lib/components/admin/BlockedStatusChecks.svelte',
       'lib/components/admin/CustomStatusRules.svelte',
-      'lib/components/shared/UsageGroup.svelte'
+      'lib/components/shared/UsagePlaces.svelte'
     ]) {
       const s = read(p);
       expect(s, p).toMatch(/<ReportRow\b/);

@@ -1534,7 +1534,8 @@ describe('Settings › Icons: not copied into HOPS yet', () => {
 			return el as HTMLElement;
 		});
 		expect(r.textContent).toContain('Not copied into HOPS yet: no answer within 5 seconds.');
-		expect(r.textContent).toContain('Used by Tile "Plex" on Home › Media');
+		expect(r.querySelector('[data-not-copied-used]')?.textContent).toBe('Used by 1 tile:');
+		expect(placeRows(r).map(placeText)).toEqual([['Plex', 'Home › Media']]);
 		await fireEvent.click(within(r).getByRole('button', { name: 'Retry' }));
 		await waitFor(() => expect(api.copyIconIntoHops).toHaveBeenCalledWith(GONE));
 		await waitFor(() => expect(document.querySelector('[data-not-copied-list]')).toBeNull());
@@ -1553,6 +1554,133 @@ describe('Settings › Icons: not copied into HOPS yet', () => {
 	});
 });
 
+// Task 158: each place under a not-copied address has the buttons the places under each icon have
+// (THE places list, UsagePlaces): a tile Locate and Edit… (its tile editor), a folder, tab or
+// dashboard Locate. After an Edit… the list is read again: an address nothing uses goes.
+describe('Settings › Icons: not copied into HOPS yet, Locate and Edit… (Task 158)', () => {
+	const GONE = 'https://img.example.invalid/logo.png';
+	const tileUse = { kind: 'tile', id: 't1', name: 'Plex', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home', tabId: 'tab1', tab: 'Main' };
+	const folderUse = { kind: 'folder', id: 'f9', name: 'Box', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home', tabId: 'tab1', tab: 'Main' };
+	const tabUse = { kind: 'tab', id: 'tab1', name: 'Main', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home', tabId: 'tab1', tab: 'Main' };
+	const dashUse = { kind: 'dashboard', id: 'd1', name: 'Home', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' };
+	const rowEl = async () =>
+		waitFor(() => {
+			const el = document.querySelector<HTMLElement>('[data-not-copied-row]');
+			expect(el).not.toBeNull();
+			return el!;
+		});
+	const homeDoc = () => ({
+		schemaVersion: 3, layoutVersion: LAYOUT_VERSION,
+		dashboards: [{
+			id: 'd1', name: 'Home', path: '/home', revision: 4,
+			tabs: [{ id: 'tab1', name: 'Main', root: { columns: 24, children: [
+				{ id: 't1', kind: 'tile', type: 'link', name: 'Plex', url: 'http://plex.example.lan', iconUrl: GONE, openMode: 'newtab', size: 'small', order: 0, placement: { x: 0, y: 0, w: 4, h: 4 } }
+			] } }]
+		}]
+	});
+	/** Plex's Edit… from the not-copied row: change its icon to mdi:one and save. */
+	async function changeIcon(r: HTMLElement) {
+		api.saveDashboardV3.mockImplementation(async (_id: string, d: object, rev: number) => ({
+			revision: rev + 1,
+			layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...d, revision: rev + 1 }] }
+		}));
+		const plex = placeRows(r).find((li) => li.querySelector('.row-name')?.textContent === 'Plex')!;
+		await fireEvent.click(within(plex).getByRole('button', { name: 'Edit Plex' }));
+		const dlg = await screen.findByRole('dialog');
+		await fireEvent.click(within(dlg).getByRole('button', { name: /Edit icon/ }));
+		const iconDlg = await screen.findByRole('dialog', { name: /icon/i });
+		const field = within(iconDlg).getByRole('combobox', { name: /Iconify icon name/ });
+		await fireEvent.input(field, { target: { value: 'mdi:one' } });
+		await fireEvent.blur(field);
+		await fireEvent.click(within(iconDlg).getByRole('button', { name: 'Save' }));
+		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
+		return plex;
+	}
+
+	it('the hint says what to do with an address that never copies', async () => {
+		api.getIconWebAddresses.mockResolvedValue({ addresses: [{ url: GONE, uses: [tileUse] }], running: false, fetchedAt: 'now' });
+		render(Page);
+		await rowEl();
+		expect(document.querySelector('[data-not-copied-hint]')?.textContent).toBe(
+			'Retry if the site was only down for a while. If it will never work, use Edit… to pick another icon; the address goes from this list once nothing uses it.'
+		);
+	});
+
+	it('a tile has Locate and Edit… (the reports\' ones); a folder, tab or dashboard Locate only, as under each icon', async () => {
+		api.getIconWebAddresses.mockResolvedValue({ addresses: [{ url: GONE, uses: [tileUse, folderUse, tabUse, dashUse] }], running: false, fetchedAt: 'now' });
+		render(Page);
+		const r = await rowEl();
+		expect(r.querySelector('[data-not-copied-used]')?.textContent).toBe('Used by 1 tile, 1 folder, 1 tab and 1 dashboard:');
+		const rows = placeRows(r);
+		expect(rows.map((li) => li.getAttribute('data-place-kind'))).toEqual(['tile', 'folder', 'tab', 'dashboard']);
+		expect(rows.map((li) => within(li).getAllByRole('button').map((b) => b.textContent?.trim()))).toEqual([
+			['Locate', 'Edit…'], ['Locate'], ['Locate'], ['Locate']
+		]);
+		// The buttons sit after the place, then Retry for the whole address.
+		expect(within(r).getAllByRole('button').map((b) => b.textContent?.trim())[0]).toBe('Retry');
+		await fireEvent.click(within(rows[0]).getByRole('button', { name: 'Locate Plex' }));
+		expect(showOnDashboard).toHaveBeenLastCalledWith({
+			kind: 'tile', id: 't1', name: 'Plex', dashboardId: 'd1', dashboardPath: '/home', dashboardName: 'Home', tabId: 'tab1', folderIds: []
+		});
+		await fireEvent.click(within(rows[2]).getByRole('button', { name: 'Locate Main' }));
+		expect(showOnDashboard).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'tab', id: 'tab1', dashboardId: 'd1' }));
+		await fireEvent.click(within(rows[3]).getByRole('button', { name: 'Locate Home' }));
+		expect(goto).toHaveBeenLastCalledWith('/home');
+	});
+
+	it("a tile's Edit… opens its tile editor; changing the icon reads the list again and the address goes", async () => {
+		config.set(homeDoc() as never);
+		api.getIconWebAddresses
+			.mockResolvedValueOnce({ addresses: [{ url: GONE, uses: [tileUse] }], running: false, fetchedAt: 'now' })
+			.mockResolvedValue({ addresses: [], running: false, fetchedAt: 'now' });
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		const usageReads = () => api.getIconUsage.mock.calls.length;
+		const before = usageReads();
+		await changeIcon(await rowEl());
+		const sent = api.saveDashboardV3.mock.calls[0][1] as { tabs: { root: { children: { icon?: string; iconUrl?: string }[] } }[] };
+		expect(sent.tabs[0].root.children[0]).toMatchObject({ icon: 'mdi:one' });
+		await waitFor(() => expect(document.querySelector('[data-not-copied-list]')).toBeNull());
+		// Your icons' "used by" lines are read again with it.
+		expect(usageReads()).toBeGreaterThan(before);
+		config.set(null);
+	});
+
+	it('a row still used elsewhere shows only the places left', async () => {
+		config.set(homeDoc() as never);
+		api.getIconWebAddresses
+			.mockResolvedValueOnce({ addresses: [{ url: GONE, uses: [tileUse, dashUse] }], running: false, fetchedAt: 'now' })
+			.mockResolvedValue({ addresses: [{ url: GONE, uses: [dashUse] }], running: false, fetchedAt: 'now' });
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		await changeIcon(await rowEl());
+		await waitFor(() => expect(placeRows(document.querySelector<HTMLElement>('[data-not-copied-row]')!).map(placeText)).toEqual([['Home', 'Dashboard']]));
+		expect(document.querySelector('[data-not-copied-used]')?.textContent).toBe('Used by 1 dashboard:');
+		config.set(null);
+	});
+
+	it('a failed re-read after an Edit… is said on the page and in a toast, never a quietly old list', async () => {
+		config.set(homeDoc() as never);
+		api.getIconWebAddresses
+			.mockResolvedValueOnce({ addresses: [{ url: GONE, uses: [tileUse] }], running: false, fetchedAt: 'now' })
+			.mockRejectedValue(new Error('timed out'));
+		const { toast } = await import('$lib/stores/toast');
+		const spy = vi.spyOn(toast, 'error');
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		await changeIcon(await rowEl());
+		await waitFor(() =>
+			expect(screen.getAllByRole('alert').map((a) => a.textContent).join(' ')).toContain("Couldn't read which icons are not copied into HOPS yet: timed out.")
+		);
+		// The old list is not left standing as if it were up to date.
+		expect(document.querySelector('[data-not-copied-list]')).toBeNull();
+		expect(spy).toHaveBeenCalledWith(expect.stringContaining("The list couldn't be brought up to date: timed out"));
+		spy.mockRestore();
+		config.set(null);
+	});
+});
+
 // Fix round 2: a detector's or a category's icon is placed by the one place formatter (usePlace),
 // never "(no name)"; Retry all stops at HOPS's limit of pictures a minute and says what to do.
 describe('Settings › Icons: detector and category icons, and the limit', () => {
@@ -1567,10 +1695,14 @@ describe('Settings › Icons: detector and category icons, and the limit', () =>
 		});
 		render(Page);
 		await waitFor(() => expect(document.querySelectorAll('[data-not-copied-row]')).toHaveLength(2));
-		const rows = [...document.querySelectorAll('[data-not-copied-row]')].map((r) => r.textContent ?? '');
-		expect(rows[0]).toContain('Used by Detector "My app" in Settings › Discovery › Detectors');
-		expect(rows[1]).toContain('Used by Icon category "Pets" in Settings › Icons');
-		expect(rows.join(' ')).not.toContain('(no name)');
+		const els = [...document.querySelectorAll<HTMLElement>('[data-not-copied-row]')];
+		expect(placeRows(els[0]).map(placeText)).toEqual([['My app', 'Detector in Settings › Discovery › Detectors']]);
+		expect(placeRows(els[1]).map(placeText)).toEqual([['Pets', 'Icon category in Settings › Icons']]);
+		expect(els.map((r) => r.textContent).join(' ')).not.toContain('(no name)');
+		// Locate only, to where each is managed (as under each icon in the list below; never a dead Edit…).
+		expect(within(placeRows(els[0])[0]).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Locate']);
+		await fireEvent.click(within(placeRows(els[0])[0]).getByRole('button', { name: 'Locate My app' }));
+		expect(goto).toHaveBeenLastCalledWith('/settings/discovery/detectors');
 	});
 
 	it('Retry all stops at the limit: the rest are said, with what to do', async () => {

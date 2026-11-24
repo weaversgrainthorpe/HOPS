@@ -908,6 +908,7 @@ network with no internet: its icon field says **Not copied into HOPS
 yet**, with why, and **Retry** copies it now. **Settings › Icons**
 lists every one, with why and where it is used; the import's result and a
 notice after an update say how many (one notice for backgrounds and icons).
+Each place there has **Locate** (and **Edit…** for a tile): if an address will never work, pick another icon with **Edit…**, and the address leaves the list once nothing uses it.
 If HOPS couldn't reach the network at all when it was updated, it tries
 again at the next start: at up to three starts in all.
 **Settings › Icons › Offline** shows the counts. The largest icon file you
@@ -2177,7 +2178,9 @@ For backgrounds:
   internet. It is marked **Not copied into HOPS yet**, with why, and
   **Retry** copies it now. **Settings › Backgrounds** lists every
   one, with why and where it is used; the import's result and a notice
-  after an update say how many.
+  after an update say how many. Each place there has **Locate** and
+  **Edit…**: if an address will never work, pick another background with
+  **Edit…**, and the address leaves the list once nothing uses it.
 - **Image fit**: *Cover* (fills the whole area, keeps the background's shape,
   so its edges may be cut off), *Contain* (shows the whole background, keeping
   its shape, with empty space at the sides or top) or *Fill* (stretches the

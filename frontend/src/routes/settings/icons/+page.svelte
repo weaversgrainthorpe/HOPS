@@ -17,8 +17,10 @@
   import { onMount } from 'svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { copyEachIntoHops, copyIconIntoHops, getIconWebAddresses, type IconWebAddress } from '$lib/utils/api';
-  import { NOT_COPIED, notCopiedText, notTriedWords } from '$lib/backgrounds/backgroundManage';
-  import { usePlace } from '$lib/icons/iconManage';
+  import { NOT_COPIED, notCopiedText, notTriedWords, notCopiedHint, startOfLine } from '$lib/backgrounds/backgroundManage';
+  import { usedByLine } from '$lib/icons/iconManage';
+  import UsagePlaces from '$lib/components/shared/UsagePlaces.svelte';
+  import { iconPlace } from '$lib/usage/places';
 
   // Settings › Icons: THE icon list (IconList, the icon picker's too: one Search, Category and Sort by
   // over Your icons and the built-in icons, through the one icon search), with Manage categories beside
@@ -61,15 +63,18 @@
   let webNotices = $state<Array<{ id: number; text: string }>>([]);
   let webNoticeSeq = 0;
   const webNotice = (text: string) => (webNotices = [...webNotices, { id: ++webNoticeSeq, text }]);
-  async function loadWebIcons() {
+  /** Read the list; '' when read, else why not (also said on the page: webError). */
+  async function loadWebIcons(): Promise<string> {
     try {
       const r = await getIconWebAddresses();
       webIcons = r.addresses;
       webProblem = r.problem ?? '';
       webRunning = r.running;
       webError = '';
+      return '';
     } catch (e) {
       webError = `Couldn't read which icons are not copied into HOPS yet: ${errorReason(e).replace(/[.\s]*$/, '.')} Reload the page to try again.`;
+      return errorReason(e);
     }
   }
 
@@ -87,6 +92,16 @@
       copyingWeb = null;
     }
     await Promise.all([loadWebIcons(), loadIconLibrary()]);
+  }
+
+  /**
+   * A tile's Edit… saved (or the tile was found gone): read the list again, so an address nothing uses
+   * any more goes and a row shows only its remaining places; and Your icons' "used by" lines with it.
+   * A failed read is said on the page (webError), and thrown so the row says the list isn't up to date.
+   */
+  async function refreshAfterEdit() {
+    const [why] = await Promise.all([loadWebIcons(), list?.refreshUsage()]);
+    if (why) throw new Error(why);
   }
 
   onMount(() => {
@@ -130,18 +145,27 @@
     <p class="muted">
       HOPS keeps its own copy of every icon you add, so it shows with no internet.
       {webIcons.length === 1 ? 'This one is' : `These ${webIcons.length} are`} still a web address on another site, so {webIcons.length === 1 ? 'it is' : 'they are'} shown from there.
-      Each says why it isn't copied yet. Check that the address opens in your browser, then click Retry.
+      Each says why it isn't copied yet. <span data-not-copied-hint>{notCopiedHint('icon')}</span>
     </p>
     {#if webRunning}<p class="muted small" role="status" data-web-running>HOPS is copying icons into HOPS now. Retry when it has finished.</p>{/if}
     <ul class="not-copied-rows">
       {#each webIcons as a (a.url)}
         <li data-not-copied-row>
-          <div class="not-copied-meta">
-            <span class="not-copied-url">{a.url}</span>
-            <span class="muted small">{notCopiedText(a.reason ?? "HOPS hasn't tried to copy it yet")}</span>
-            <span class="muted small">Used by {a.uses.map(usePlace).join('; ')}</span>
+          <div class="not-copied-head">
+            <div class="not-copied-meta">
+              <span class="not-copied-url">{a.url}</span>
+              <span class="muted small">{notCopiedText(a.reason ?? "HOPS hasn't tried to copy it yet")}</span>
+              {#if a.uses.length}<span class="muted small" data-not-copied-used>{startOfLine(usedByLine(a.uses))}:</span>{/if}
+            </div>
+            <ActionButton action="retry" small busy={copyingWeb === a.url} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb([a.url], a.url)} />
           </div>
-          <ActionButton action="retry" small busy={copyingWeb === a.url} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb([a.url], a.url)} />
+          <!-- Each place with Locate (and Edit… for a tile), as under each icon below (THE places list). -->
+          <UsagePlaces
+            indent={false}
+            places={a.uses.map((u, i) => iconPlace(u, i, u.kind === 'tile' ? { iconUrl: a.url } : {}))}
+            placesLabel={`Where ${a.url} is used`}
+            onplacechanged={refreshAfterEdit}
+          />
         </li>
       {/each}
     </ul>
@@ -203,7 +227,7 @@
     flex-direction: column;
     gap: 0.5rem;
   }
-  .not-copied-rows li {
+  .not-copied-head {
     display: flex;
     align-items: center;
     justify-content: space-between;

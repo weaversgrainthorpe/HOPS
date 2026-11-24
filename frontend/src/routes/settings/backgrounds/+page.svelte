@@ -15,7 +15,9 @@
   import { addBackgroundCategory } from '$lib/backgrounds/backgroundCategories';
   import { onMount } from 'svelte';
   import { copyBackgroundsIntoHops, getBackgroundWebAddresses, type BackgroundWebAddress } from '$lib/utils/api';
-  import { NOT_COPIED, notCopiedText, notTriedWords, placeLabel } from '$lib/backgrounds/backgroundManage';
+  import { NOT_COPIED, notCopiedText, notTriedWords, notCopiedHint, startOfLine, usedByLine } from '$lib/backgrounds/backgroundManage';
+  import UsagePlaces from '$lib/components/shared/UsagePlaces.svelte';
+  import { backgroundPlace } from '$lib/usage/places';
   import { errorReason } from '$lib/utils/errors';
   import { sortedCategories } from '$lib/utils/categoryOrder';
   import {
@@ -94,15 +96,18 @@
   let webRunning = $state(false);
   let copyingWeb = $state<string | null>(null); // the address being copied, or '*' for all
 
-  async function loadWebAddresses() {
+  /** Read the list; '' when read, else why not (also said on the page: webError). */
+  async function loadWebAddresses(): Promise<string> {
     try {
       const r = await getBackgroundWebAddresses();
       webAddresses = r.addresses;
       webProblem = r.problem ?? '';
       webRunning = r.running;
       webError = '';
+      return '';
     } catch (e) {
       webError = `Couldn't read which backgrounds are not copied into HOPS yet: ${errorReason(e).replace(/[.\s]*$/, '.')} Reload the page to try again.`;
+      return errorReason(e);
     }
   }
 
@@ -120,6 +125,16 @@
       copyingWeb = null;
     }
     await Promise.all([loadWebAddresses(), list?.reload()]);
+  }
+
+  /**
+   * A place's background Edit… saved: read where pictures are used again, and the not-copied list with
+   * it (Task 158), so an address nothing uses any more goes and a row shows only its remaining places.
+   * A failed read is said on the page (webError) and thrown, so the editor says so too.
+   */
+  async function refreshAfterEdit() {
+    const [why] = await Promise.all([loadWebAddresses(), list?.refreshUsage()]);
+    if (why) throw new Error(why);
   }
 
   onMount(() => {
@@ -160,18 +175,27 @@
     <p class="muted">
       HOPS keeps its own copy of every background, so it shows with no internet.
       {webAddresses.length === 1 ? 'This one is' : `These ${webAddresses.length} are`} still a web address on another site, so {webAddresses.length === 1 ? 'it is' : 'they are'} shown from there.
-      Each says why it isn't copied yet. Check that the address opens in your browser, then click Retry.
+      Each says why it isn't copied yet. <span data-not-copied-hint>{notCopiedHint('background')}</span>
     </p>
     {#if webRunning}<p class="muted small" role="status" data-web-running>HOPS is copying backgrounds into HOPS now. Retry when it has finished.</p>{/if}
     <ul class="not-copied-rows">
       {#each webAddresses as a (a.url)}
         <li data-not-copied-row>
-          <div class="not-copied-meta">
-            <span class="not-copied-url">{a.url}</span>
-            <span class="muted small">{notCopiedText(a.reason ?? "HOPS hasn't tried to copy it yet")}</span>
-            <span class="muted small">Used by {a.uses.map(placeLabel).join(', ')}</span>
+          <div class="not-copied-head">
+            <div class="not-copied-meta">
+              <span class="not-copied-url">{a.url}</span>
+              <span class="muted small">{notCopiedText(a.reason ?? "HOPS hasn't tried to copy it yet")}</span>
+              {#if a.uses.length}<span class="muted small" data-not-copied-used>{startOfLine(usedByLine(a.uses))}:</span>{/if}
+            </div>
+            <ActionButton action="retry" small busy={copyingWeb === a.url} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb([a.url], a.url)} />
           </div>
-          <ActionButton action="retry" small busy={copyingWeb === a.url} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb([a.url], a.url)} />
+          <!-- Each place with Locate and Edit… (its background picker), as under each background below (THE places list). -->
+          <UsagePlaces
+            indent={false}
+            places={a.uses.map(backgroundPlace)}
+            placesLabel={`Where ${a.url} is used`}
+            oneditplace={(ref) => (editingPlace = { ref, seq: ++placeSeq })}
+          />
         </li>
       {/each}
     </ul>
@@ -224,7 +248,7 @@
     <!-- A replaced editor's late close (its open was still pending) must not close the newer picker. -->
     <PlaceBackgroundEditor
       place={editingPlace.ref}
-      onchanged={() => list?.refreshUsage() ?? Promise.resolve()}
+      onchanged={refreshAfterEdit}
       onnotice={notice}
       onclose={() => {
         if (editingPlace?.seq === seq) editingPlace = null;
@@ -260,7 +284,7 @@
     flex-direction: column;
     gap: 0.5rem;
   }
-  .not-copied-rows li {
+  .not-copied-head {
     display: flex;
     align-items: center;
     justify-content: space-between;

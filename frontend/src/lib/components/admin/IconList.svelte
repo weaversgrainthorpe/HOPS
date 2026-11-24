@@ -231,7 +231,7 @@
   }
 
   /** After a place's Edit… (or a tile found gone): read where icons are used again; a failure throws, so the row says so. */
-  async function refreshUsage() {
+  export async function refreshUsage() {
     await loadUsage();
     if (usageError) throw new Error(usageError);
   }

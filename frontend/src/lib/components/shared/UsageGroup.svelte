@@ -1,6 +1,4 @@
 <script lang="ts">
-  import Button from '$lib/components/shared/Button.svelte';
-  import { errorReason } from '$lib/utils/errors';
   /**
    * THE group for one icon or background picture on Settings › Icons and Settings › Backgrounds, laid
    * out like a Duplicates group (Task 46, "Always listed"):
@@ -15,16 +13,11 @@
    */
   import type { Snippet } from 'svelte';
   import type { HTMLLiAttributes } from 'svelte/elements';
-  import ActionButton from './ActionButton.svelte';
   import SourceTag from './SourceTag.svelte';
-  import { goto } from '$app/navigation';
   import type { RowChange } from '$lib/components/admin/ReportRowActions.svelte';
-  import ReportRow from './ReportRow.svelte';
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
-  import { showOnDashboard } from '$lib/utils/showIt';
-  import { dashboardHref } from '$lib/stores/config';
-  import { toast } from '$lib/stores/toast';
-  import { PLACES_SHOWN, type UsagePart, type UsagePlace } from '$lib/usage/places';
+  import UsagePlaces from './UsagePlaces.svelte';
+  import type { UsagePart, UsagePlace } from '$lib/usage/places';
 
   interface Props extends Omit<HTMLLiAttributes, 'children'> {
     /** The whole name (tooltip, accessible name, and what Enter or a click shows). */
@@ -64,22 +57,7 @@
   }: Props = $props();
 
   let nameOpen = $state(false);
-  let showAll = $state(false);
-  let listed = $derived(places && !showAll ? places.slice(0, PLACES_SHOWN) : (places ?? []));
   let usedPart = $derived(places ? `${usedText}${stale ? ' (may be out of date)' : ''}` : 'where used: unknown');
-
-  function locate(p: UsagePlace) {
-    if (p.locate) return showOnDashboard(p.locate);
-    if (p.settingsHref) {
-      const href = p.settingsHref;
-      return goto(href).catch((e) => toast.error(`Couldn't open "${p.name}": ${errorReason(e)}`));
-    }
-    if (p.dashboardPath !== undefined) {
-      goto(dashboardHref(p.dashboardPath)).catch((e) =>
-        toast.error(`Couldn't open "${p.dashboardName ?? p.name}": ${errorReason(e)}`)
-      );
-    }
-  }
 </script>
 
 <li class="report-group usage-group" {...rest}>
@@ -112,39 +90,7 @@
   </div>
 
   {#if places && places.length > 0 && !compact}
-    <ul class="report-rows places" class:stale-data={stale} aria-label={placesLabel}>
-      {#each listed as p (p.key)}
-        <!-- THE report row (Task 54): the same row as Duplicates and the other reports. -->
-        <ReportRow
-          detail
-          name={p.name}
-          path={p.path}
-          tile={p.tile}
-          icon={p.icon ?? ''}
-          iconUrl={p.iconUrl ?? ''}
-          glyph={p.kind === 'dashboard' ? 'mdi:view-dashboard-outline' : p.kind === 'tab' ? 'mdi:tab' : p.kind === 'folder' || p.kind === 'detector-category' || p.kind === 'icon-category' || p.kind === 'background-category' ? 'mdi:folder-outline' : p.kind === 'detector' ? 'mdi:radar' : 'mdi:card-outline'}
-          deletable={false}
-          label={p.name}
-          onchanged={onplacechanged}
-          actions={p.tile || !(p.locate || p.dashboardPath !== undefined || p.settingsHref || p.background) ? undefined : placeButtons}
-          data-place={p.key}
-          data-place-kind={p.kind}
-        />
-        {#snippet placeButtons()}
-          {#if p.locate || p.dashboardPath !== undefined || p.settingsHref}
-            <ActionButton action="locate" small ariaLabel={`Locate ${p.name}`} onclick={() => locate(p)} />
-          {/if}
-          {#if p.background && oneditplace}
-            {@const ref = p.background}
-            <ActionButton action="edit" small ariaLabel={`Edit ${p.name}`} data-place-edit onclick={() => oneditplace(ref)} />
-          {/if}
-        {/snippet}
-      {/each}
-    </ul>
-    {#if places.length > PLACES_SHOWN}
-      <Button variant="secondary" class="usage-more" aria-expanded={showAll} onclick={() => (showAll = !showAll)}
-        >{showAll ? 'Show fewer' : `Show all ${places.length}`}</Button>
-    {/if}
+    <UsagePlaces {places} {placesLabel} {stale} {onplacechanged} {oneditplace} />
   {/if}
 </li>
 
@@ -276,21 +222,5 @@
     margin-left: auto;
     flex-wrap: wrap;
     justify-content: flex-end;
-  }
-
-  /* The places: details of the picture above (owner ruling 2026-11-19), not more pictures: THE report rows in
-     their detail form (small text, a small picture, small buttons), indented under the name, with no line or
-     box of their own. */
-  .places {
-    margin: 0.25rem 0 0 calc(40px + 0.75rem);
-    gap: 0.15rem;
-  }
-  .places > :global(li + li) {
-    border-top: 0;
-    padding-top: 0;
-  }
-
-  :global(.usage-more) {
-    margin-top: 0.5rem;
   }
 </style>
