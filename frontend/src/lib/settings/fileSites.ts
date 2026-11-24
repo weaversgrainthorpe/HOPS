@@ -245,7 +245,7 @@ export interface ProxyCounts {
 	proxyLocal?: number;
 	proxyNotPaired?: number;
 	proxyNoAddress?: number;
-	caddyTooDeep?: number;
+	proxyTooDeep?: number;
 }
 
 export function proxyCountLines(u: ProxyCounts): string[] {
@@ -256,8 +256,8 @@ export function proxyCountLines(u: ProxyCounts): string[] {
 		out.push(`${formatCount(u.proxyLocal)} of the addresses your proxy forwards to ${u.proxyLocal === 1 ? 'is a container name' : 'are container names'} or the proxy's own machine (like localhost or 127.0.0.1), which HOPS can't check from here.`);
 	if (u.proxyNotPaired)
 		out.push(`${formatCount(u.proxyNotPaired)} ${u.proxyNotPaired === 1 ? 'name or address' : 'names or addresses'} in your proxy settings ${u.proxyNotPaired === 1 ? 'was' : 'were'} past the most HOPS matches (1,000 for one site, 10,000 in all), so a site may be listed twice: once by name and once by address.`);
-	if (u.caddyTooDeep)
-		out.push(`${formatCount(u.caddyTooDeep)} ${u.caddyTooDeep === 1 ? 'route' : 'routes'} in your Caddy config ${u.caddyTooDeep === 1 ? 'is' : 'are'} nested more than 32 deep, so HOPS didn't read ${u.caddyTooDeep === 1 ? 'it' : 'them'}.`);
+	if (u.proxyTooDeep)
+		out.push(`${formatCount(u.proxyTooDeep)} ${u.proxyTooDeep === 1 ? 'part' : 'parts'} of your proxy settings ${u.proxyTooDeep === 1 ? 'is' : 'are'} nested more than 32 deep, so HOPS didn't read ${u.proxyTooDeep === 1 ? 'it' : 'them'}.`);
 	return out;
 }
 

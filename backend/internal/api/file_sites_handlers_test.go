@@ -189,7 +189,7 @@ func TestUploadNoAddressesStillSaysProxyCounts(t *testing.T) {
 	if code != http.StatusOK || out["scanId"] != nil || !hasMessage(out, fileSitesNoneFoundText) {
 		t.Fatalf("container names only: %d %v", code, out)
 	}
-	if out["proxyLocal"] != float64(2) || out["proxyNotPaired"] != float64(0) || out["proxyNoAddress"] != float64(0) || out["caddyTooDeep"] != float64(0) {
+	if out["proxyLocal"] != float64(2) || out["proxyNotPaired"] != float64(0) || out["proxyNoAddress"] != float64(0) || out["proxyTooDeep"] != float64(0) {
 		t.Errorf("counts not in the answer: %v", out)
 	}
 	// (A named site's "not matched" count, proxyNoAddress, is read by the discovery

@@ -67,8 +67,9 @@ type Extracted struct {
 	// proxy's own machine (localhost, 127.x.x.x, ::1), which HOPS can't check
 	// from here (Caddyfile and Caddy JSON; 127.x.x.x and ::1 from every proxy reader).
 	ProxyLocal int
-	// CaddyTooDeep: Caddy JSON routes nested more than maxCaddyJSONDepth deep, not read.
-	CaddyTooDeep int
+	// ProxyTooDeep: Caddy JSON routes nested more than maxCaddyJSONDepth deep, and
+	// Traefik settings nested more than maxTraefikDepth deep, not read.
+	ProxyTooDeep int
 	// Refused: plain words saying why HOPS won't read this file at all (an
 	// nmap XML file built to use up memory). Nothing else is set then: the
 	// caller shows these words and stores nothing.
@@ -303,8 +304,8 @@ func scanText(text string, doc any) Extracted {
 		paths.collect(chunk)
 	})
 	pr := readProxies(text, doc)
-	return Extracted{Addresses: pr.drop(set.list), Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
-		Proxies: pr.pairs, ProxyNotPaired: pr.notPaired, ProxyNoAddress: pr.noAddress, ProxyLocal: pr.local, CaddyTooDeep: pr.tooDeep}
+	return Extracted{Addresses: pr.fix(set.list), Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
+		Proxies: pr.pairs, ProxyNotPaired: pr.notPaired, ProxyNoAddress: pr.noAddress, ProxyLocal: pr.local, ProxyTooDeep: pr.tooDeep}
 }
 
 // caddyJSONAddresses reads Caddy's JSON config (Task 159): the addresses are
@@ -342,7 +343,7 @@ func caddyJSONAddresses(servers map[string]any) Extracted {
 		deep:  func(n int) { deep += n },
 	})
 	return Extracted{Addresses: set.list, Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
-		Proxies: pairs.out, ProxyNotPaired: pairs.notPaired(), ProxyNoAddress: pairs.noAddress(), ProxyLocal: pairs.local, CaddyTooDeep: deep}
+		Proxies: pairs.out, ProxyNotPaired: pairs.notPaired(), ProxyNoAddress: pairs.noAddress(), ProxyLocal: pairs.local, ProxyTooDeep: deep}
 }
 
 func scanChunk(text string, set *addrSet) {
@@ -373,7 +374,8 @@ func scanChunk(text string, set *addrSet) {
 	}
 	for _, m := range fileV6Re.FindAllSubmatchIndex(rest, -1) {
 		ip, err := netip.ParseAddr(string(rest[m[2]:m[3]]))
-		if err == nil && ip.Is6() && !ip.Is4In6() {
+		// "::" (nginx's "listen [::]:80") means any address, never a site.
+		if err == nil && ip.Is6() && !ip.Is4In6() && !ip.IsUnspecified() {
 			port := 0
 			if m[4] >= 0 {
 				if port = parsePort(string(rest[m[4]:m[5]])); port == 0 {

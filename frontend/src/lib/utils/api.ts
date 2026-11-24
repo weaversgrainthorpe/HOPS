@@ -2119,7 +2119,7 @@ export interface FileCheckNotes {
     /** Names in proxy settings forwarded only to addresses HOPS can't use, so not matched (Task 164). */
     proxyNoAddress?: number;
     /** Caddy JSON routes nested deeper than HOPS reads. */
-    caddyTooDeep?: number;
+    proxyTooDeep?: number;
   };
   summary?: FileCheckSummary;
   groups?: Partial<Record<FileGroup, FileGroupList>>;
@@ -2154,7 +2154,7 @@ export interface FileSitesUpload {
   proxyLocal?: number;
   proxyNotPaired?: number;
   proxyNoAddress?: number;
-  caddyTooDeep?: number;
+  proxyTooDeep?: number;
   /** The check started for them, or null (nothing found, or a scan is running: nothing is kept). */
   scanId: string | null;
   scanBusy: boolean;

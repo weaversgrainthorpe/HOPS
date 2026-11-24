@@ -189,8 +189,8 @@ func TestCaddyJSONBounded(t *testing.T) {
 		switch name {
 		case "routes nested 40 deep":
 			// Past maxCaddyJSONDepth the upstream isn't reached (counted); the name still is.
-			if len(ex.Proxies) != 0 || ex.CaddyTooDeep != 1 || !slices.Contains(hostPorts(ex), "|deep.example.com|0|") {
-				t.Errorf("%s: %q %q, too deep %d", name, hostPorts(ex), pairTexts(ex.Proxies), ex.CaddyTooDeep)
+			if len(ex.Proxies) != 0 || ex.ProxyTooDeep != 1 || !slices.Contains(hostPorts(ex), "|deep.example.com|0|") {
+				t.Errorf("%s: %q %q, too deep %d", name, hostPorts(ex), pairTexts(ex.Proxies), ex.ProxyTooDeep)
 			}
 		case "JSON nested 70 routes deep":
 			if ex.Refused != jsonTooDeepText {

@@ -89,15 +89,15 @@ describe('fileWarningLines: what a proxy file held that HOPS could not use is sa
 		expect(FILE_JSON_UNREADABLE).not.toContain('Caddy');
 	});
 	it('container names, localhost, names past the limit and routes nested too deep are counted', () => {
-		expect(fileWarningLines({ upload: { ...up, proxyLocal: 1, proxyNotPaired: 1, caddyTooDeep: 1 } })).toEqual([
+		expect(fileWarningLines({ upload: { ...up, proxyLocal: 1, proxyNotPaired: 1, proxyTooDeep: 1 } })).toEqual([
 			"1 of the addresses your proxy forwards to is a container name or the proxy's own machine (like localhost or 127.0.0.1), which HOPS can't check from here.",
 			'1 name or address in your proxy settings was past the most HOPS matches (1,000 for one site, 10,000 in all), so a site may be listed twice: once by name and once by address.',
-			"1 route in your Caddy config is nested more than 32 deep, so HOPS didn't read it."
+			"1 part of your proxy settings is nested more than 32 deep, so HOPS didn't read it."
 		]);
-		expect(fileWarningLines({ upload: { ...up, proxyLocal: 3, proxyNotPaired: 1200, caddyTooDeep: 2 } })).toEqual([
+		expect(fileWarningLines({ upload: { ...up, proxyLocal: 3, proxyNotPaired: 1200, proxyTooDeep: 2 } })).toEqual([
 			"3 of the addresses your proxy forwards to are container names or the proxy's own machine (like localhost or 127.0.0.1), which HOPS can't check from here.",
 			'1,200 names or addresses in your proxy settings were past the most HOPS matches (1,000 for one site, 10,000 in all), so a site may be listed twice: once by name and once by address.',
-			"2 routes in your Caddy config are nested more than 32 deep, so HOPS didn't read them."
+			"2 parts of your proxy settings are nested more than 32 deep, so HOPS didn't read them."
 		]);
 	});
 });

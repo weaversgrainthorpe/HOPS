@@ -148,8 +148,8 @@ type FileUploadNotes struct {
 	ProxyNotPaired int `json:"proxyNotPaired"`
 	// ProxyNoAddress: names in proxy settings forwarded only to addresses HOPS can't use (Task 164).
 	ProxyNoAddress int `json:"proxyNoAddress"`
-	// CaddyTooDeep: Caddy JSON routes nested deeper than HOPS reads.
-	CaddyTooDeep int `json:"caddyTooDeep"`
+	// ProxyTooDeep: Caddy JSON routes and Traefik settings nested deeper than HOPS reads.
+	ProxyTooDeep int `json:"proxyTooDeep"`
 }
 
 // Said when a file shaped like JSON couldn't be read as JSON: in the upload's

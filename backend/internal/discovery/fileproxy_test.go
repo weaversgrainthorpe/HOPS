@@ -203,6 +203,25 @@ func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
 		"nginx, one big upstream used many times": func(n int) string {
 			return "upstream big {\n" + build(n/2, "", " server 192.0.2.%d:80;\n") + "}\nserver { server_name " + names(n/4) + ";\n" + build(n/4, "", " proxy_pass http://big; # %d\n") + "}\n"
 		},
+		// Task 161's readers.
+		"caddy, a big snippet imported many times": func(n int) string {
+			return "(p) {\n" + build(n/2, "", "\treverse_proxy {args[0]} # %d\n") + "}\n" + build(n/2, "", "s%d.example.com {\n\timport p 192.0.2.1:80\n}\n")
+		},
+		"caddy, one host matcher with many names used many times": func(n int) string {
+			return "*.example.com {\n\t@m host " + names(n/2) + "\n" + build(n/2, "", "\treverse_proxy @m 192.0.2.%d:80\n") + "}\n"
+		},
+		"haproxy, one acl with many names used many times": func(n int) string {
+			return "frontend f\n acl h hdr(host) -i " + names(n/2) + "\n" + build(n/2, "", " use_backend b%d if h\n") + "backend b0\n server s 192.0.2.1:80\n"
+		},
+		"haproxy, two acls with many names used many times": func(n int) string {
+			return "frontend f\n acl h hdr(host) -i " + names(n/2) + "\n acl g hdr(host) -i x.example.com\n" + build(n/2, "", " use_backend b%d if h or g\n") + "backend b0\n server s 192.0.2.1:80\n"
+		},
+		"nginx, many set values": func(n int) string {
+			return "server { server_name a.example.com;\n" + build(n, "", " set $v%d 192.0.2.1; proxy_pass http://$v1:80;\n") + "}\n"
+		},
+		"apache, many virtual hosts": func(n int) string {
+			return build(n, "", "<VirtualHost *:80>\n ServerName s%d.example.com\n ProxyPass / http://192.0.2.1:80/\n</VirtualHost>\n")
+		},
 		"traefik, keys nested deeper and deeper": func(n int) string {
 			var b strings.Builder
 			b.WriteString("rule: Host(`a.example.com`)\n")

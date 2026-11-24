@@ -81,7 +81,7 @@ type fileUploadAnswer struct {
 	ProxyLocal     int     `json:"proxyLocal"`
 	ProxyNotPaired int     `json:"proxyNotPaired"`
 	ProxyNoAddress int     `json:"proxyNoAddress"`
-	CaddyTooDeep   int     `json:"caddyTooDeep"`
+	ProxyTooDeep   int     `json:"proxyTooDeep"`
 	ScanID         *string `json:"scanId"`
 	ScanBusy       bool    `json:"scanBusy"`
 	// Messages: plain words the page shows as they are ("nothing found",
@@ -123,7 +123,7 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 		Found: len(ex.Addresses) + ex.NotRead, NmapOther: ex.NmapOther, NotRead: ex.NotRead,
 		NmapSkipped: ex.NmapSkipped, NmapUnreadable: ex.NmapUnreadable, CaddyUnreadable: ex.CaddyUnreadable,
 		JSONUnreadable: ex.JSONUnreadable, ProxyLocal: ex.ProxyLocal, ProxyNotPaired: ex.ProxyNotPaired,
-		ProxyNoAddress: ex.ProxyNoAddress, CaddyTooDeep: ex.CaddyTooDeep, Messages: []string{},
+		ProxyNoAddress: ex.ProxyNoAddress, ProxyTooDeep: ex.ProxyTooDeep, Messages: []string{},
 	}
 	// When no check starts, the page shows only these sentences, so a JSON
 	// file that couldn't be read is said here (a started check says it on its
@@ -144,7 +144,7 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 	}
 	notes := discovery.FileUploadNotes{Found: ans.Found, NotRead: ans.NotRead, NmapOther: ans.NmapOther,
 		NmapSkipped: ans.NmapSkipped, NmapUnread: ans.NmapUnreadable, CaddyUnread: ans.CaddyUnreadable,
-		JSONUnread: ans.JSONUnreadable, ProxyLocal: ex.ProxyLocal, ProxyNotPaired: ex.ProxyNotPaired, ProxyNoAddress: ex.ProxyNoAddress, CaddyTooDeep: ex.CaddyTooDeep}
+		JSONUnread: ans.JSONUnreadable, ProxyLocal: ex.ProxyLocal, ProxyNotPaired: ex.ProxyNotPaired, ProxyNoAddress: ex.ProxyNoAddress, ProxyTooDeep: ex.ProxyTooDeep}
 	id, busy, err := r.startFileCheck(req, discovery.PlanFromExtracted(ex), notes)
 	if err != nil {
 		slog.Error("discovery: couldn't start a file check", "component", "discovery", "error", err)
