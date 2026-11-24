@@ -2137,18 +2137,22 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 
 	warning := r.preUpdateBackup()
 
-	// Pictures that are web addresses on other sites are copied into HOPS now (Task 155), for the
-	// dashboards actually imported (never a skipped one), within the time the reply allows, and
-	// before iconFilesMu is taken below (fetching never holds it). Each that can't be is listed, and
-	// the import goes ahead; copies this import made are removed again if it isn't saved.
+	// Pictures that are web addresses on other sites are copied into HOPS now (Tasks 155 and 156),
+	// for the dashboards actually imported (never a skipped one), within one budget the reply allows
+	// (backgrounds first, then icons in what is left), and before iconFilesMu is taken below
+	// (fetching never holds it). Each that can't be is listed, and the import goes ahead; copies this
+	// import made are removed again if it isn't saved.
 	var toCopy []configdoc.Obj
 	for i, d := range imported {
 		if choices == nil || choices[i] != importSkip {
 			toCopy = append(toCopy, d)
 		}
 	}
-	bgCopied := r.importedBackgroundCopies(req.Context(), toCopy, r.copyReplyBudget())
+	copyDeadline := time.Now().Add(r.copyReplyBudget())
+	bgCopied := r.importedBackgroundCopies(req.Context(), toCopy, time.Until(copyDeadline))
 	notCarried = append(notCarried, bgCopied.lines...)
+	iconCopied := r.importedIconCopies(req.Context(), toCopy, time.Until(copyDeadline))
+	notCarried = append(notCarried, iconCopied.lines...)
 
 	var iconMatchCount, assetsRestored int
 	var importResp map[string]interface{} // the answer, completed once the import has committed
@@ -2160,6 +2164,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	defer func() {
 		if !committed {
 			r.removeCreatedBackgrounds(bgCopied.created)
+			r.removeCreatedIcons(iconCopied.created)
 		}
 	}()
 	r.iconFilesMu.Lock()
@@ -2475,6 +2480,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		return stored, resp, nil
 	}, func() {
 		r.recordImportedCopyFailures(bgCopied.failed)
+		r.recordImportedIconFailures(iconCopied.failed)
 		// Committed: the one-time notice lists these tiles until dismissed.
 		r.sizeNotes.add(sizeItems...)
 		r.armList(&r.sizeNotes) // kept until dismissed, across restarts

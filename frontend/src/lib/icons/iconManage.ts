@@ -442,10 +442,11 @@ export function iconUrlSummary(iconUrl: string, lib: LibraryForSummary): string 
 	if (/^\/backgrounds\/[^/]+$/.test(u)) return 'Uploaded background';
 	if (/^data:image\//i.test(u)) return 'Image embedded in the tile';
 	if (/^https?:\/\//i.test(u)) {
+		// Task 156: a picture still at another site's address (HOPS couldn't copy it in yet).
 		try {
-			return `Web image from ${new URL(u).host}`;
+			return `Not copied into HOPS yet (from ${new URL(u).host})`;
 		} catch {
-			return `Web image: ${u}`;
+			return `Not copied into HOPS yet: ${u}`;
 		}
 	}
 	return `Image: ${u}`;

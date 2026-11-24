@@ -892,6 +892,21 @@ versions), all 2,060 Font Awesome Free icons (solid, regular and brands),
 and an offline bundle of 468 Material Design and Simple Icons symbols. The other 10,600 or so are listed under **Built-in icons**, marked
 **Online only**: each is fetched the first time you type or pick it. Uploaded icons are stored on your HOPS server. Any other
 Iconify name is fetched from the internet the first time it is used.
+**Online only** is only ever a built-in icon set chosen by its name; a
+picture you add is always kept in HOPS. Upload one and it is uploaded and
+used. Add one **From address** and HOPS fetches it once and keeps its own
+copy. When an icon arrives as a web address on another site (an imported
+Homer, Dashy, Heimdall or HOPS file, or a tile saved by an older HOPS),
+HOPS copies it into **Your icons** (category **Uploads**) by itself and
+uses that copy: an import does it as the file comes in, and older data is
+done once, when HOPS is updated, before it starts showing pages. The same
+picture twice is one icon. One HOPS couldn't copy (the site didn't
+answer, it isn't a picture, it is too large, or it is an address HOPS
+doesn't fetch from) is still shown from that site and won't show on a
+network with no internet: its icon field says **Not copied into HOPS
+yet**, with why, and **Try again** copies it now. **Settings › Icons**
+lists every one, with why and where it is used; the import's result and a
+notice after an update say how many.
 **Settings › Icons › Offline** shows the counts. The largest icon file you
 can upload is said under the **Upload** button.
 

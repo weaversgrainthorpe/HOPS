@@ -60,6 +60,7 @@ const noticeUploadDefaultsMoved = "upload-defaults-moved-v3"
 var knownNotices = map[string]bool{
 	noticeUploadDefaultsMoved: true,
 	noticeBgCopyDone:          true, // what the upgrade copied in (backgrounds_web_copy.go); the warning is sticky
+	noticeIconCopyDone:        true, // the same for icons (icons_web_copy.go)
 }
 
 // uploadLimitLabels names each moved setting as the settings page does.
@@ -369,6 +370,9 @@ func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 		out = append(out, n)
 	}
 	if n, ok := r.bgCopyNotice(stored); ok {
+		out = append(out, n)
+	}
+	if n, ok := r.iconCopyNotice(stored); ok {
 		out = append(out, n)
 	}
 	if n, ok := r.listenFallbackNotice(); ok {

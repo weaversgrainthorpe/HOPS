@@ -945,5 +945,5 @@ func importCopyCounts(imported []configdoc.Obj) (backgrounds, icons int) {
 		dashes[i] = d
 	}
 	doc := configdoc.Obj{"dashboards": dashes}
-	return len(webBackgroundUses(doc)), 0
+	return len(webBackgroundUses(doc)), len(webIconUses(doc))
 }

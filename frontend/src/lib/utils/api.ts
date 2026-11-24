@@ -2281,6 +2281,25 @@ export async function copyBackgroundsIntoHops(urls: string[]): Promise<{ copied:
   return out;
 }
 
+/** One icon still at another site's address (Task 156): why HOPS couldn't copy it, and where it is used. */
+export interface IconWebAddress {
+  url: string;
+  reason?: string;
+  at?: string;
+  uses: IconUse[];
+}
+
+/** GET /api/icons/web-addresses: every icon in use that is still a web address. */
+export async function getIconWebAddresses(): Promise<{ addresses: IconWebAddress[]; running: boolean; problem?: string; fetchedAt: string }> {
+  return fetchAPI('/icons/web-addresses');
+}
+
+/** Try again for one icon address: fetched now into Your icons and put in place (one per request). */
+export async function copyIconIntoHops(url: string): Promise<{ copied: Record<string, string>; failed: Record<string, string> }> {
+  return fetchAPI('/icons/web-addresses', { method: 'POST', body: JSON.stringify({ url }) });
+}
+
+
 // ---- Phase 4: admin-defined detectors ----
 
 export interface DiscoveryDetector {

@@ -256,7 +256,10 @@ background picker and message in HOPS look and read the same.
   away. A background that arrives as a web address on another site (an
   import, or older data when HOPS is updated) is copied into HOPS by HOPS
   itself; one it couldn't copy is marked **Not copied into HOPS yet**,
-  with why and **Try again**.
+  with why and **Try again**. Icons work the same way: an icon at a web
+  address (an imported Homer logo, a Dashy or Heimdall icon, an older
+  tile's) is copied into **Your icons**; **Online only** is now only the
+  mark of a built-in icon set chosen by name.
 - **Settings › Backgrounds**, a new page for your backgrounds:
   upload, rename, move between categories and delete them. Under each
   background, every dashboard, tab and folder that uses it is listed, with

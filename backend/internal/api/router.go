@@ -86,6 +86,7 @@ type Router struct {
 	sampleProblem    string               // why the built-in Sample fails the save checks, or "" (sample_check.go)
 	sampleAddProblem string               // why the one-time add of the 3.2 sample failed at start, or "" (sample_check.go)
 	bgCopy           bgCopyState          // web-address backgrounds copied into HOPS (backgrounds_web_copy.go)
+	iconCopy         copyState            // web-address icons copied into HOPS (icons_web_copy.go)
 	bgRenameProblem  string               // why the Uploaded → Uploads background category rename failed, or "" (backgrounds_rename.go)
 	cleanupStop      chan struct{}        // stops the daily backup cleanup
 	sizeNotes        sizeNoteState        // tiles whose unknown size became Medium (notices.go)
@@ -424,6 +425,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	// upgrade, before HOPS serves a page (bounded: bgUpgradeBudget); what couldn't be is a notice.
 	if !migration.Failed {
 		r.upgradeBackgroundCopy()
+		r.upgradeIconCopy() // Task 156: icons the same way, with their own budget (iconUpgradeBudget)
 	}
 	if len(migration.SizeChanges) > 0 {
 		// Name each tile's dashboard from the migrated document; if it cannot
@@ -679,6 +681,7 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/icons/upload", r.protected(r.handleUploadIcon))
 	// A page's own icon (the lookup's candidate) saved to the icon library when a tile is made with it.
 	r.handle("/api/icons/found", r.protected(r.handleFoundIcon))
+	r.handle("/api/icons/web-addresses", r.protected(r.handleIconWebAddresses))
 	r.handle("/api/icons/from-address", r.protected(r.handleIconFromAddress))
 	// Where each uploaded icon is used (admin-only, GET only): Settings › Icons.
 	r.handle("/api/icons/usage", r.protected(r.handleIconUsage))

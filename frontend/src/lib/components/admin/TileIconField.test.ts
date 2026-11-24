@@ -7,7 +7,9 @@ const api = vi.hoisted(() => ({
 	getIcons: vi.fn(),
 	getIconCategories: vi.fn(),
 	getIconUsage: vi.fn(),
-	deleteIcon: vi.fn()
+	deleteIcon: vi.fn(),
+	getIconWebAddresses: vi.fn(),
+	copyIconIntoHops: vi.fn()
 }));
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
@@ -31,6 +33,7 @@ beforeEach(() => {
 	api.getIcons.mockResolvedValue([]);
 	api.getIconCategories.mockResolvedValue([]);
 	api.getIconUsage.mockResolvedValue({ fetchedAt: 'now', icons: {} });
+	api.getIconWebAddresses.mockResolvedValue({ addresses: [], running: false, fetchedAt: 'now' });
 	names.load.mockReset();
 	names.load.mockResolvedValue({ suggest: [], known: new Set(['mdi:server']) });
 });
@@ -95,4 +98,36 @@ describe('TileIconField: a deleted picture is never kept (R2)', () => {
 			expect(screen.getByTestId('icon-deleted-note').textContent).toBe('That icon ("Alpha") was deleted. Choose another, or No icon.');
 		});
 	}
+});
+
+// Task 156: an icon still at another site's address (HOPS couldn't copy it in) is marked with why,
+// never offered as an "online" picture; Try again copies it (one request) and the field uses the copy.
+describe('TileIconField: an icon not copied into HOPS yet', () => {
+	const WEB = 'https://cdn.example.invalid/logo.png';
+
+	it('says why, and Try again copies it and uses the copy', async () => {
+		api.getIconWebAddresses.mockResolvedValue({ addresses: [{ url: WEB, reason: 'no answer within 5 seconds', uses: [] }], running: false, fetchedAt: 'now' });
+		api.copyIconIntoHops.mockResolvedValue({ copied: { [WEB]: '/icons/addr-1.png' }, failed: {} });
+		render(TileIconField, { props: { iconUrl: WEB } });
+		await waitFor(() =>
+			expect(document.querySelector('[data-not-copied]')?.textContent).toContain('Not copied into HOPS yet: no answer within 5 seconds. Try again copies it into HOPS now.')
+		);
+		expect(screen.getByTestId('icon-summary-text').textContent).toContain('Not copied into HOPS yet (from cdn.example.invalid)');
+		expect(document.body.textContent).not.toMatch(/Online only|Web image/);
+		await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+		await waitFor(() => expect(api.copyIconIntoHops).toHaveBeenCalledWith(WEB));
+		await waitFor(() => expect(document.querySelector('[data-not-copied]')).toBeNull());
+	});
+
+	it('a failed Try again is said, and the mark stays', async () => {
+		api.copyIconIntoHops.mockResolvedValue({ copied: {}, failed: { [WEB]: 'the site answered with an error (HTTP 404 Not Found)' } });
+		render(TileIconField, { props: { iconUrl: WEB } });
+		await fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+		await waitFor(() =>
+			expect(screen.getByRole('alert').textContent).toBe(
+				`Couldn't copy "${WEB}" into HOPS: the site answered with an error (HTTP 404 Not Found). Check that the address opens in your browser, then click Try again.`
+			)
+		);
+		expect(document.querySelector('[data-not-copied]')?.textContent).toContain('Not copied into HOPS yet: the site answered with an error (HTTP 404 Not Found).');
+	});
 });
