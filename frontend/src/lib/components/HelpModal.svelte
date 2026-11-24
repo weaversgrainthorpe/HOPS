@@ -44,9 +44,9 @@
             </div>
             <div class="shortcut" data-testid="help-search-locate">
               <div class="keys">
-                <kbd>Shift</kbd> + <kbd>Enter</kbd> or <kbd>Shift</kbd> + click
+                Click or <kbd>Shift</kbd> + <kbd>Enter</kbd>
               </div>
-              <div class="desc">In Search: Locate the result (show it on its dashboard) instead of opening it. Ctrl or Cmd + click works too.</div>
+              <div class="desc">In Search: Locate the result (show it on its dashboard). <kbd>Enter</kbd> opens it instead.</div>
             </div>
             <div class="shortcut">
               <div class="keys">

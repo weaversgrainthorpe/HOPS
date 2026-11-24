@@ -102,7 +102,11 @@ describe('SearchModal recursive search', () => {
     const result = screen.getByRole('button', { name: /Deep Thing/ });
     expect(result).toHaveTextContent('Second › Outer › Mid › Inner');
 
-    await fireEvent.click(result, { shiftKey: true });
+    // A plain click locates it (owner 2026-11-24): it never opens the address.
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    await fireEvent.click(result);
+    expect(open).not.toHaveBeenCalled();
+    open.mockRestore();
     expect(onClose).toHaveBeenCalled();
     // Switched to the tile's tab, opened the outermost folder and each folder inside it in place,
     // down to Inner (as if the user had done it) — nothing pops over.

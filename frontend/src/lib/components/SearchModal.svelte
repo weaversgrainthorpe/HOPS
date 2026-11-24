@@ -147,7 +147,8 @@
     inputEl?.focus();
   });
 
-  // "Locate" (shared with the dead-link report): reveal it on its dashboard, then close.
+  // "Locate" (shared with the dead-link report): reveal it on its dashboard, then close. A click on a
+  // result locates it (owner 2026-11-24); Enter opens it.
   // A tab: switches to it (Shift+Enter also marks its tab briefly).
   function showResult(r: Result, activate = false, locate = false) {
     showOnDashboard(r, activate, r.kind === 'tab' && locate ? { mark: 'copies' } : {});
@@ -299,7 +300,7 @@
       <!-- Nothing loaded in full yet (an unknown address): nothing to search meanwhile. -->
     {:else if !query.trim()}
       <div class="search-empty-hint">
-        Start typing to search {scoped ? 'this dashboard' : partial ? loadedNames : 'across all dashboards'}. <kbd>↑</kbd><kbd>↓</kbd> to navigate, <kbd>Enter</kbd> to open, <kbd>Shift</kbd>+<kbd>Enter</kbd> (or Shift/Ctrl-click) to locate it on its dashboard. <kbd>Esc</kbd> to close.
+        Start typing to search {scoped ? 'this dashboard' : partial ? loadedNames : 'across all dashboards'}. Click a result (or <kbd>Shift</kbd>+<kbd>Enter</kbd>) to show where it is on its dashboard. <kbd>↑</kbd><kbd>↓</kbd> to move, <kbd>Enter</kbd> to open it. <kbd>Esc</kbd> to close.
       </div>
     {:else if results.length === 0}
       <div class="search-no-results">No {noMatch.what} {#if partial}on {loadedNames} {/if}match <code>{query}</code>{#if noMatch.hidden}{` — ${noMatch.hidden}.`}{/if}</div>
@@ -310,7 +311,7 @@
       <ul class="search-results">
         {#each results as r, i (r.dashboardId + '·' + r.tabId + '·' + r.kind + '·' + r.id)}
           <li class:selected={i === selectedIndex} data-kind={r.kind}>
-            <button type="button" onclick={(ev) => (ev.shiftKey || ev.ctrlKey || ev.metaKey ? showResult(r, false, true) : openResult(r))} onmouseenter={() => selectedIndex = i}>
+            <button type="button" onclick={() => showResult(r, false, true)} onmouseenter={() => selectedIndex = i}>
               <div class="result-icon">
                 {#if r.kind === 'tab'}
                   <Icon icon="mdi:tab" width="20" />

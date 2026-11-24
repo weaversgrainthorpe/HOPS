@@ -2282,7 +2282,7 @@ tiles open.
 - On Away, a tile without an away address opens its home address.
 - [Status checks](#status-checks) always use the home address (HOPS runs
   them from the server, which is at home).
-- [Search](#search) opens the same address a click would.
+- [Search](#search) (**Enter** on a result) opens the same address a click would.
 
 ---
 
@@ -2436,13 +2436,14 @@ Click **Search** or press `/`.
   This browser remembers your choice. When nothing matches but a type
   you turned off would match, search says so, for example: *No tiles
   match "folders" — 1 tab matches (Tabs is off).*
-- ↑ and ↓ move through the results. **Enter** opens the tile (as a click
-  would, including [Home/Away](#home-and-away)), or switches to the tab
-  (on another dashboard, HOPS goes there and opens that tab).
-  **Shift**+**Enter** (or Shift-click or Ctrl-click) locates it instead:
+- **Click a result** (or press **Shift**+**Enter**) to see where it is:
   HOPS switches to its tab, opens the folders around it and marks it (see
   [Locate](#locate)); for a tab, it switches to it and marks the tab
-  briefly.
+  briefly. A click never opens the tile, so this works the same on a phone.
+- ↑ and ↓ move through the results. **Enter** opens the tile (as clicking
+  it on the dashboard would, including [Home/Away](#home-and-away)), or
+  switches to the tab (on another dashboard, HOPS goes there and opens that
+  tab).
 - **Esc** closes search wherever you are in it, and so does the **×** at its
   top right, the same close button every dialog has.
 - While the other dashboards are still loading (see [Switching

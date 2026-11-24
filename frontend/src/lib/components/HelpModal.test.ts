@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import HelpModal from './HelpModal.svelte';
 
-// Search's Locate way (Shift+Enter, Shift-click, Ctrl/Cmd-click) is listed in Help, so it is
+// Search's Locate way (a click, or Shift+Enter; owner 2026-11-24) is listed in Help, so it is
 // found without reading the guide (consistency audit: "Show a tile on its dashboard").
 describe('HelpModal', () => {
   it('lists Search\'s Locate shortcut beside Search', () => {
@@ -10,7 +10,8 @@ describe('HelpModal', () => {
     render(HelpModal, { onClose: () => {} });
     const row = screen.getByTestId('help-search-locate');
     expect(row).toHaveTextContent(/Shift\s*\+\s*Enter/);
-    expect(row).toHaveTextContent(/Shift\s*\+\s*click/);
+    expect(row).toHaveTextContent(/^Click/);
+    expect(row).toHaveTextContent(/Enter opens it/);
     expect(row).toHaveTextContent(/Locate/);
   });
 

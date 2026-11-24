@@ -2,7 +2,7 @@ import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken } from '../helpers';
 
 // Search reaches every tile on the dashboard (other tabs, any folder depth, minimised and paged
-// folders), shows the path as text, Enter opens, Shift+Enter shows where it lives, and a folder is a
+// folders), shows the path as text, Enter opens, a click or Shift+Enter shows where it lives, and a folder is a
 // result too. Needs Chromium (real layout, real popups).
 
 let seq = 0;
@@ -113,6 +113,20 @@ test.describe('search inside folders', () => {
     await expect(page.locator(`[data-open-in-place="${f.id('arch')}"] [data-node-id="${f.id('sonarr')}"]`)).toBeVisible();
     await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
     await expect(page.locator(`.tab-canvas [data-node-id="${f.id('plain')}"]`)).toHaveCount(0); // on the Media tab
+  });
+
+  test('a plain click on a result locates it, the same as Shift+Enter, and opens nothing (owner 2026-11-24)', async ({ page, context }) => {
+    const f = await setup(page, context);
+    await page.goto(f.path);
+    await search(page, 'sonarr');
+    let opened = 0;
+    context.on('page', () => { opened++; });
+    await page.getByRole('button', { name: /Sonarr/ }).click();
+    const tile = page.locator(`.tab-canvas [data-node-id="${f.id('sonarr')}"]`);
+    await expect(tile).toBeVisible();
+    await expect(tile).toHaveAttribute('data-search-hit', /pulse|still/);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(opened).toBe(0);
   });
 
   test('a folder is a result and Enter opens it', async ({ page, context }) => {
