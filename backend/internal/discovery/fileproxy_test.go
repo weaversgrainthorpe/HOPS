@@ -3,6 +3,7 @@ package discovery
 import (
 	"fmt"
 	"net/http"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -180,6 +181,9 @@ func TestFileCheckForwardedAddressCheckedWhenNameGivesNoRow(t *testing.T) {
 // and Traefik files of 5 MB finish quickly, and the work grows in step with
 // the size, never with its square (a file 4 times bigger takes well under 16
 // times as long; the time limit is loose, as -race slows every step).
+// maxCraftedAlloc: the most reading one crafted 5 MB file may allocate in all.
+const maxCraftedAlloc = 256 << 20
+
 func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
 	build := func(size int, head, line string) string {
 		var b strings.Builder
@@ -222,6 +226,19 @@ func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
 		"apache, many virtual hosts": func(n int) string {
 			return build(n, "", "<VirtualHost *:80>\n ServerName s%d.example.com\n ProxyPass / http://192.0.2.1:80/\n</VirtualHost>\n")
 		},
+		// Fix round (I1, I2): what a reader puts together can't grow past the file.
+		"caddy, one snippet line with many {args[:]}": func(n int) string {
+			return "(p) {\n\treverse_proxy " + strings.Repeat("{args[:]} ", n/20) + "\n}\ns.example.com {\n\timport p " + build(n/2, "", "192.0.2.%d:80 ") + "\n}\n"
+		},
+		"caddy, one import with many arguments": func(n int) string {
+			return "(p) {\n" + build(n/2, "", "\treverse_proxy {args[:]} # %d\n") + "}\ns.example.com {\n\timport p " + build(n/2, "", "192.0.2.%d:80 ") + "\n}\n"
+		},
+		"nginx, one target with many values": func(n int) string {
+			return "server { server_name a.example.com;\n set $v " + strings.Repeat("a", n/2) + ";\n set $w " + strings.Repeat("b", 200) + ";\n proxy_pass http://" + strings.Repeat("$w", n/4) + ";\n}\n"
+		},
+		"nginx, many targets with values": func(n int) string {
+			return "server { server_name a.example.com;\n set $w " + strings.Repeat("b", 250) + ";\n" + build(n, "", " proxy_pass http://$w$w$w$w$w$w$w$w:80/%d;\n") + "}\n"
+		},
 		"traefik, keys nested deeper and deeper": func(n int) string {
 			var b strings.Builder
 			b.WriteString("rule: Host(`a.example.com`)\n")
@@ -231,17 +248,29 @@ func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
 			return b.String()
 		},
 	}
+	var alloc uint64
 	timeOf := func(text string) (time.Duration, int) {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
 		start := time.Now()
 		pairs := proxyPairs(text)
-		return time.Since(start), len(pairs)
+		took := time.Since(start)
+		runtime.ReadMemStats(&after)
+		alloc = after.TotalAlloc - before.TotalAlloc
+		return took, len(pairs)
 	}
 	const size = 5 << 20
 	for name, mk := range files {
 		small, _ := timeOf(mk(size / 4))
 		big, pairs := timeOf(mk(size))
+		t.Logf("%s: %v, %d MB allocated", name, big, alloc>>20)
 		if pairs > maxProxyPairs {
 			t.Errorf("%s: %d pairs, over the limit", name, pairs)
+		}
+		// Memory (fix round): what reading allocates stays in step with the
+		// file, never its square (a Pi Zero has 512 MB in all).
+		if alloc > maxCraftedAlloc {
+			t.Errorf("%s: %d MB allocated reading a 5 MB file, over %d MB", name, alloc>>20, maxCraftedAlloc>>20)
 		}
 		if big > 16*small/2+200*time.Millisecond || big > 60*time.Second {
 			t.Errorf("%s: %v for 5 MB, %v for a quarter of it: more than in step with the size", name, big, small)

@@ -278,7 +278,7 @@ export const FILE_JSON_UNREADABLE =
 export const FILE_NPM_UNREADABLE =
 	"This file looks like an Nginx Proxy Manager export, but it isn't valid JSON, so HOPS only picked out the addresses in its text and couldn't match names to the addresses they forward to. Check the file is complete, or export it again.";
 export const FILE_CADDY_NO_SITES =
-	"HOPS read this file as Caddy's JSON config, but none of its routes names a site by host name or forwards to an address HOPS can read (placeholders and sockets are skipped).";
+	"HOPS read this file as Caddy's JSON config, but none of its routes names a site by host name or forwards to an address HOPS can read (addresses written as {…} settings or as socket files can't be checked from here).";
 
 /** What the proxy settings in a file held that HOPS couldn't use, counted (Task 159 follow-up; Task 164).
  *  One wording: a check's results page's warnings box (fileWarningLines) and the upload's answer when no
@@ -288,12 +288,15 @@ export interface ProxyCounts {
 	proxyNotPaired?: number;
 	proxyNoAddress?: number;
 	proxyTooDeep?: number;
+	proxyPatterns?: number;
 }
 
 export function proxyCountLines(u: ProxyCounts): string[] {
 	const out: string[] = [];
 	if (u.proxyNoAddress)
 		out.push(`HOPS couldn't match ${formatCount(u.proxyNoAddress)} ${u.proxyNoAddress === 1 ? 'name' : 'names'} in your proxy settings to an address ${u.proxyNoAddress === 1 ? 'it forwards' : 'they forward'} to (a container name, the proxy's own machine, or something HOPS can't read), so HOPS uses ${u.proxyNoAddress === 1 ? 'its name' : 'their names'} only.`);
+	if (u.proxyPatterns)
+		out.push(`${formatCount(u.proxyPatterns)} ${u.proxyPatterns === 1 ? 'site name in your proxy settings is a pattern' : 'site names in your proxy settings are patterns'} (like sonarr.* or *.example.com), not one site's name, so HOPS lists ${u.proxyPatterns === 1 ? 'that site' : 'those sites'} by the address ${u.proxyPatterns === 1 ? 'it forwards' : 'they forward'} to instead.`);
 	if (u.proxyLocal)
 		out.push(`${formatCount(u.proxyLocal)} of the addresses your proxy forwards to ${u.proxyLocal === 1 ? 'is a container name' : 'are container names'} or the proxy's own machine (like localhost or 127.0.0.1), which HOPS can't check from here.`);
 	if (u.proxyNotPaired)

@@ -253,3 +253,78 @@ func TestRecognisedProxyFileFlags(t *testing.T) {
 		t.Errorf("upstream with no end not counted")
 	}
 }
+
+// Fix round (M-b, M-c, N7): SWAG's own default "server_name sonarr.*" is
+// counted as a pattern (never dropped quietly) and its address is checked at
+// the port it forwards to; SWAG's subfolder confs (a location block on its
+// own) are put together too; an Nginx Proxy Manager host with a custom
+// location keeps its main address; HAProxy's "req.hdr(host)" is never an
+// address.
+func TestProxyLayoutsFixRound(t *testing.T) {
+	addrs := func(ex Extracted) []string {
+		var out []string
+		for _, a := range ex.Addresses {
+			out = append(out, FileAddressText(a))
+		}
+		return out
+	}
+	swag := `server {
+    listen 443 ssl;
+    server_name sonarr.*;
+    location / {
+        include /config/nginx/proxy.conf;
+        set $upstream_app 192.0.2.5;
+        set $upstream_port 8989;
+        set $upstream_proto http;
+        proxy_pass $upstream_proto://$upstream_app:$upstream_port;
+    }
+}
+`
+	ex := ExtractAddresses(swag)
+	if ex.ProxyPatterns != 1 || ex.ProxySites != 1 || len(ex.Proxies) != 0 {
+		t.Errorf("SWAG sonarr.*: patterns %d, sites %d, pairs %q", ex.ProxyPatterns, ex.ProxySites, pairTexts(ex.Proxies))
+	}
+	if got := addrs(ex); !slices.Equal(got, []string{"http://192.0.2.5:8989"}) {
+		t.Errorf("SWAG sonarr.*: addresses %q", got)
+	}
+
+	sub := `location ^~ /sonarr {
+    include /config/nginx/proxy.conf;
+    set $upstream_app 192.0.2.6;
+    set $upstream_port 8989;
+    set $upstream_proto http;
+    proxy_pass $upstream_proto://$upstream_app:$upstream_port;
+}
+`
+	if got := addrs(ExtractAddresses(sub)); !slices.Equal(got, []string{"http://192.0.2.6:8989"}) {
+		t.Errorf("SWAG subfolder: addresses %q", got)
+	}
+
+	npm := `server {
+  set $forward_scheme http;
+  set $server         "192.0.2.20";
+  set $port           8080;
+  server_name nas.example.com;
+  location /api {
+    proxy_pass http://192.0.2.21:9000;
+  }
+  location / {
+    include conf.d/include/proxy.conf;
+  }
+}
+`
+	ex = ExtractAddresses(npm)
+	if got := pairTexts(ex.Proxies); !slices.Equal(got, []string{"nas.example.com -> http://192.0.2.21:9000", "nas.example.com -> http://192.0.2.20:8080"}) {
+		t.Errorf("NPM custom location: pairs %q", got)
+	}
+	if got := addrs(ex); slices.Contains(got, "192.0.2.20") {
+		t.Errorf("NPM custom location: bare main address left: %q", got)
+	}
+
+	ha := "frontend f\n use_backend b if { req.hdr(host) -i nas.example.com }\nbackend b\n server s 192.0.2.5:80\n"
+	for _, a := range addrs(ExtractAddresses(ha)) {
+		if strings.Contains(a, "hdr") {
+			t.Errorf("HAProxy: %q made an address", a)
+		}
+	}
+}

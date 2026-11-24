@@ -475,4 +475,9 @@ func TestUploadNPMAndCaddyNoSitesSaid(t *testing.T) {
 	if code != http.StatusOK || !hasMessage(out, discovery.FileCaddyNoSitesText) || out["caddyNoSites"] != true {
 		t.Errorf("Caddy JSON with no site: %d %v", code, out)
 	}
+	// Fix round (M-b): a pattern site name is counted in the answer.
+	code, out = c.upload("server { server_name sonarr.*; location / { proxy_pass http://sonarr:8989; } }\n")
+	if code != http.StatusOK || out["proxyPatterns"] != float64(1) || out["proxySites"] != float64(1) {
+		t.Errorf("pattern name: %d %v", code, out)
+	}
 }

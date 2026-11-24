@@ -68,6 +68,10 @@ type Extracted struct {
 	// somewhere (paired or not): above 0, the file was read as a reverse
 	// proxy's settings, so "Behind your proxy" is said even when it is 0.
 	ProxySites int
+	// ProxyPatterns (fix round, M-b): site names that are patterns (sonarr.*,
+	// *.example.com, ~regex), not one site's name: HOPS lists those sites by
+	// the address they forward to instead.
+	ProxyPatterns int
 	// ProxyNotPaired: names and forwarded-to addresses in proxy settings past
 	// the most HOPS matches (pairCollector), so not matched.
 	ProxyNotPaired int
@@ -328,7 +332,7 @@ func scanText(text string, doc any) Extracted {
 	pr := readProxies(text, doc)
 	return Extracted{Addresses: pr.fix(set.list), Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
 		Proxies: pr.pairs, ProxyNotPaired: pr.notPaired, ProxyNoAddress: pr.noAddress, ProxyLocal: pr.local, ProxyTooDeep: pr.tooDeep,
-		ProxySites: pr.sites}
+		ProxySites: pr.sites, ProxyPatterns: pr.patterns}
 }
 
 // caddyJSONAddresses reads Caddy's JSON config (Task 159): the addresses are
@@ -367,7 +371,7 @@ func caddyJSONAddresses(servers map[string]any) Extracted {
 	})
 	return Extracted{Addresses: set.list, Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
 		Proxies: pairs.out, ProxyNotPaired: pairs.notPaired(), ProxyNoAddress: pairs.noAddress(), ProxyLocal: pairs.local, ProxyTooDeep: deep,
-		ProxySites: pairs.sites()}
+		ProxySites: pairs.sites(), ProxyPatterns: pairs.patterns}
 }
 
 func scanChunk(text string, set *addrSet) {
@@ -506,8 +510,8 @@ func hostToken(b []byte, i, j int) (FileAddress, bool) {
 	}
 	if j < len(b) {
 		switch c := b[j]; {
-		case c == '@', c == '_', c >= 0x80:
-			// email local part, identifier, non-ASCII word
+		case c == '@', c == '_', c == '(', c >= 0x80:
+			// email local part, identifier, a function's name ("req.hdr(host)"), non-ASCII word
 			return FileAddress{}, false
 		case c == ':' && j+1 < len(b) && b[j+1] >= '0' && b[j+1] <= '9':
 			// a longer colon run (10.0.0.1:80:90, a bad port)

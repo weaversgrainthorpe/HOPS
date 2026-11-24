@@ -45,6 +45,22 @@ const (
 	maxTraefikDepth = 32
 	// maxSnippetLines: the most Caddyfile snippet lines read for all its imports together.
 	maxSnippetLines = 200_000
+	// maxSnippetLineBytes: the most one snippet line may grow to with an
+	// import's arguments put in; maxSnippetBytes: the most all imports
+	// together may grow to (Task 161 fix round, I1). A real one is a few
+	// dozen bytes; past either, the rest is counted, never read.
+	maxSnippetLineBytes = 64 << 10
+	maxSnippetBytes     = 8 << 20
+	// maxNginxTargetBytes, maxNginxSetBytes, maxNginxTargetVars: the longest
+	// proxy_pass target and "set" value HOPS puts together, and the most
+	// "$" values in one target (I2). A real host:port is short; past these,
+	// the target is a value HOPS can't read (its names are counted).
+	maxNginxTargetBytes = 512
+	maxNginxSetBytes    = 255
+	maxNginxTargetVars  = 8
+	// maxNginxBuiltBytes: the most all put-together targets of one file may
+	// come to; past it, the rest are counted, never built.
+	maxNginxBuiltBytes = 4 << 20
 )
 
 // pairCollector gathers unique pairs under the fixed limits above, and
@@ -89,6 +105,11 @@ type pairCollector struct {
 	assembledN int
 	// tooDeep: Traefik settings nested deeper than maxTraefikDepth, not read.
 	tooDeep int
+	// nginxBuilt: the bytes of nginx targets put together so far (maxNginxBuiltBytes).
+	nginxBuilt int
+	// patterns: site names that are patterns, not one site's name (fix round, M-b).
+	patterns    int
+	patternSeen map[string]bool
 }
 
 // assemble records u, put together from settings, as the address its bare host stands for.
@@ -191,6 +212,10 @@ func (c *pairCollector) siteNamesOf(names []string) *siteNameList {
 	e := &siteNameList{}
 	for _, n := range names {
 		n = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(n)), ".")
+		if strings.Contains(n, "*") || strings.HasPrefix(n, "~") {
+			c.countPattern(n) // "sonarr.*", "*.example.com", "~^nas": said, never dropped quietly
+			continue
+		}
 		if !validFileHost(n) {
 			continue
 		}
@@ -337,10 +362,26 @@ func (c *pairCollector) noAddress() int {
 	return n
 }
 
-// sites: the site names a proxy setting forwards somewhere, paired or not
-// (above 0, the file holds a reverse proxy's settings).
+// sites: the site names a proxy setting forwards somewhere, paired or not,
+// patterns among them (above 0, the file holds a reverse proxy's settings).
 func (c *pairCollector) sites() int {
-	return len(c.forwarding) + c.forwardingOver
+	return len(c.forwarding) + c.forwardingOver + c.patterns
+}
+
+// countPattern counts a site name that is a pattern (a wildcard like
+// sonarr.* or *.example.com, or nginx's ~regex), each distinct one once:
+// not one site's name, so HOPS lists that site by its address instead.
+func (c *pairCollector) countPattern(n string) {
+	if c.patternSeen == nil {
+		c.patternSeen = map[string]bool{}
+	}
+	if c.patternSeen[n] {
+		return
+	}
+	if len(c.patternSeen) < maxFileOverflowTracked {
+		c.patternSeen[n] = true
+	}
+	c.patterns++
 }
 
 // dropLoopbackUps takes out of addrs every address the proxy forwards to on
@@ -425,6 +466,7 @@ type proxyRead struct {
 	local     int // forwarded-to container names, localhost, 127.x.x.x or ::1: not checkable from here
 	tooDeep   int // Caddy JSON routes and Traefik settings nested deeper than HOPS reads, not read
 	sites     int // site names the proxy settings forward somewhere, paired or not
+	patterns  int // site names that are patterns (sonarr.*, *.example.com), not one site's name
 	// fix: takes the forwarded-to addresses on the proxy's own machine out of
 	// a list, and puts each assembled address in place of its bare host.
 	fix func([]FileAddress) []FileAddress
@@ -450,7 +492,7 @@ func readProxies(text string, doc any) proxyRead {
 	haproxyPairs(text, &c)
 	apachePairs(text, &c)
 	fix := func(addrs []FileAddress) []FileAddress { return c.useAssembled(c.dropLoopbackUps(addrs)) }
-	return proxyRead{pairs: c.out, notPaired: c.notPaired(), noAddress: c.noAddress(), local: c.local, tooDeep: deep + c.tooDeep, sites: c.sites(), fix: fix}
+	return proxyRead{pairs: c.out, notPaired: c.notPaired(), noAddress: c.noAddress(), local: c.local, tooDeep: deep + c.tooDeep, sites: c.sites(), patterns: c.patterns, fix: fix}
 }
 
 // parseUpstream reads one forwarded-to address: "10.0.0.9:8003",
@@ -559,28 +601,49 @@ func caddyLines(text string) []caddyLine {
 var caddyArgsRe = regexp.MustCompile(`\{args(?:\[(\d+)\]|\.(\d+)|\[(\d*):(\d*)\])\}`)
 
 // caddyArgs puts an import's arguments in a snippet line's placeholders.
-func caddyArgs(l string, args []string) string {
-	return caddyArgsRe.ReplaceAllStringFunc(l, func(m string) string {
+// ok is false when the line would grow past maxSnippetLineBytes (nothing
+// past that is built).
+func caddyArgs(l string, args []string) (string, bool) {
+	size, over := len(l), false
+	out := caddyArgsRe.ReplaceAllStringFunc(l, func(m string) string {
+		if over {
+			return ""
+		}
 		s := caddyArgsRe.FindStringSubmatch(m)
-		idx := s[1] + s[2]
-		if idx != "" {
-			if i, err := strconv.Atoi(idx); err == nil && i < len(args) {
-				return args[i]
+		pick := []string(nil)
+		if idx := s[1] + s[2]; idx != "" {
+			i, err := strconv.Atoi(idx)
+			if err != nil || i >= len(args) {
+				return m
 			}
-			return m
+			pick = args[i : i+1]
+		} else {
+			from, to := 0, len(args)
+			if s[3] != "" {
+				from, _ = strconv.Atoi(s[3])
+			}
+			if s[4] != "" {
+				to, _ = strconv.Atoi(s[4])
+			}
+			if from > to || to > len(args) {
+				return m
+			}
+			pick = args[from:to]
 		}
-		from, to := 0, len(args)
-		if s[3] != "" {
-			from, _ = strconv.Atoi(s[3])
+		n := len(pick)
+		for _, a := range pick {
+			n += len(a)
 		}
-		if s[4] != "" {
-			to, _ = strconv.Atoi(s[4])
+		if size += n - len(m); size > maxSnippetLineBytes {
+			over = true
+			return ""
 		}
-		if from > to || to > len(args) {
-			return m
-		}
-		return strings.Join(args[from:to], " ")
+		return strings.Join(pick, " ")
 	})
+	if over {
+		return "", false
+	}
+	return out, true
 }
 
 // caddyPairs reads Caddyfile site blocks: "names {" at the top, and every
@@ -647,8 +710,9 @@ func caddyPairs(text string, c *pairCollector) {
 		names []string
 	}
 	var scopes []scope
-	inProxy := -1 // depth of an open reverse_proxy { block
-	snipWork := 0 // snippet lines read for imports, at most maxSnippetLines
+	inProxy := -1  // depth of an open reverse_proxy { block
+	snipWork := 0  // snippet lines read for imports, at most maxSnippetLines
+	snipBytes := 0 // what those lines grew to, at most maxSnippetBytes
 	matcherNames := func(block int, tok string) ([]string, bool) {
 		hs, ok := matchers[block][tok]
 		return hs, ok && len(hs) > 0
@@ -667,22 +731,14 @@ func caddyPairs(text string, c *pairCollector) {
 				inProxy = depth + 1
 				continue
 			}
-			if u, ok := parseUpstream(f); ok {
-				ups = append(ups, u)
-			} else {
-				c.unreadable(f)
-			}
+			ups = upstreamInto(c, ups, f)
 		}
 		c.add(names, ups)
 	}
 	toLine := func(fields []string, names []string) {
 		var ups []FileAddress
 		for _, f := range fields[1:] {
-			if u, ok := parseUpstream(f); ok {
-				ups = append(ups, u)
-			} else {
-				c.unreadable(f)
-			}
+			ups = upstreamInto(c, ups, f)
 		}
 		c.add(names, ups)
 	}
@@ -729,7 +785,12 @@ func caddyPairs(text string, c *pairCollector) {
 				if snipProxy > sl.depth {
 					snipProxy = -1
 				}
-				f := strings.Fields(caddyArgs(sl.text, args))
+				line, ok := caddyArgs(sl.text, args)
+				if snipBytes += len(line); !ok || snipBytes > maxSnippetBytes {
+					c.offeredOver++ // grew past the most HOPS reads: counted, said with the other limits
+					break
+				}
+				f := strings.Fields(line)
 				switch {
 				case f[0] == "reverse_proxy":
 					inProxy = -1
@@ -748,6 +809,22 @@ func caddyPairs(text string, c *pairCollector) {
 			}
 		}
 	}
+}
+
+// upstreamInto adds the forwarded-to address f to ups, at most
+// maxProxyPerBlock (one past that is counted, never kept); one HOPS can't
+// read is looked at for a container name or this machine.
+func upstreamInto(c *pairCollector, ups []FileAddress, f string) []FileAddress {
+	u, ok := parseUpstream(f)
+	switch {
+	case !ok:
+		c.unreadable(f)
+	case len(ups) >= maxProxyPerBlock:
+		c.offeredOver++
+	default:
+		ups = append(ups, u)
+	}
+	return ups
 }
 
 var (
@@ -805,7 +882,14 @@ func nginxPairs(text string, c *pairCollector) {
 				i = len(text)
 			}
 		case '{':
-			if serverAt < 0 && isServerOpen(text, i) {
+			switch {
+			case serverAt < 0 && isServerOpen(text, i):
+				serverAt, start = depth, i+1
+			case serverAt < 0 && isLocationOpen(text, i):
+				// A location block on its own (SWAG's subfolder confs,
+				// fix round M-b): no name to pair, but the address it
+				// forwards to is put together, so it is checked at the
+				// right port.
 				serverAt, start = depth, i+1
 			}
 			depth++
@@ -828,6 +912,19 @@ func isServerOpen(text string, i int) bool {
 	return strings.HasSuffix(head, "server") && (len(head) == 6 || !isWordByte(head[len(head)-7]))
 }
 
+// isLocationOpen: the "{" at i ends a line that starts with "location"
+// (looked for at most 256 bytes back).
+func isLocationOpen(text string, i int) bool {
+	head := text[max(0, i-256):i]
+	if k := strings.LastIndexByte(head, '\n'); k >= 0 {
+		head = head[k+1:]
+	} else if i > 256 {
+		return false
+	}
+	f := strings.Fields(head)
+	return len(f) > 0 && f[0] == "location"
+}
+
 func isWordByte(c byte) bool {
 	return c == '_' || c == '-' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
@@ -838,6 +935,11 @@ func isWordByte(c byte) bool {
 func nginxTarget(target string, vars map[string]string) (string, bool) {
 	if !strings.Contains(target, "$") {
 		return target, true
+	}
+	// Bounded (I2): a long target, or one with many values, is one HOPS
+	// can't read, so a crafted file can't make it grow.
+	if len(target) > maxNginxTargetBytes || strings.Count(target, "$") > maxNginxTargetVars {
+		return target, false
 	}
 	t := nginxVarRe.ReplaceAllStringFunc(target, func(m string) string {
 		name := nginxVarRe.FindStringSubmatch(m)[1]
@@ -862,16 +964,21 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 	}
 	vars := map[string]string{}
 	for _, m := range nginxSetRe.FindAllStringSubmatch(block, -1) {
-		vars[m[1]] = strings.Trim(m[2], `"'`)
+		if v := strings.Trim(m[2], `"'`); len(v) <= maxNginxSetBytes {
+			vars[m[1]] = v // a longer one stays unread: a target using it can't be read (I2)
+		}
+	}
+	// Nginx Proxy Manager: its "location /" always forwards to the three
+	// "set"s (from an included file), also when the host has custom
+	// locations of its own (fix round, M-c).
+	_, s := vars["server"]
+	_, p := vars["port"]
+	_, f := vars["forward_scheme"]
+	if s && p && f && !slices.Contains(targets, nginxNPMPass) {
+		targets = append(targets, nginxNPMPass)
 	}
 	if len(targets) == 0 {
-		_, s := vars["server"]
-		_, p := vars["port"]
-		_, f := vars["forward_scheme"]
-		if !s || !p || !f {
-			return // a block that forwards nowhere has nothing to pair
-		}
-		targets = []string{nginxNPMPass}
+		return // a block that forwards nowhere has nothing to pair
 	}
 	var names []string
 	for _, m := range nginxServerNameRe.FindAllStringSubmatch(block, -1) {
@@ -879,6 +986,14 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 	}
 	var ups []FileAddress
 	for _, raw := range targets {
+		if strings.Contains(raw, "$") {
+			// Each "$" value can add up to maxNginxSetBytes: past the file's
+			// budget, the target is counted and not built (I2).
+			if c.nginxBuilt += len(raw) + strings.Count(raw, "$")*maxNginxSetBytes; c.nginxBuilt > maxNginxBuiltBytes {
+				c.offeredOver++
+				continue
+			}
+		}
 		target, ok := nginxTarget(raw, vars)
 		if !ok {
 			continue // its address is a value HOPS can't read: the names are counted (noAddress)

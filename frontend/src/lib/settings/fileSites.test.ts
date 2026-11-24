@@ -162,3 +162,12 @@ describe('Task 161: nothing a file held is left unsaid', () => {
 		expect(groupListedText(4, { total: 4, items: items(4) })).toBe('');
 	});
 });
+
+describe('Task 161 fix round: pattern site names are said (M-b)', () => {
+	it('one wording, counted', () => {
+		expect(proxyCountLines({ proxyPatterns: 1 })).toEqual([
+			"1 site name in your proxy settings is a pattern (like sonarr.* or *.example.com), not one site's name, so HOPS lists that site by the address it forwards to instead."
+		]);
+		expect(proxyCountLines({ proxyPatterns: 3 })[0]).toContain('3 site names in your proxy settings are patterns');
+	});
+});

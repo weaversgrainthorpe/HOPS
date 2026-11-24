@@ -2128,6 +2128,8 @@ export interface FileCheckNotes {
     caddyNoSites?: boolean;
     /** Site names the file's proxy settings forward somewhere (Task 161): above 0, a proxy's settings. */
     proxySites?: number;
+    /** Site names that are patterns (sonarr.*, *.example.com), not one site's name (Task 161 fix round). */
+    proxyPatterns?: number;
   };
   summary?: FileCheckSummary;
   groups?: Partial<Record<FileGroup, FileGroupList>>;
@@ -2168,6 +2170,7 @@ export interface FileSitesUpload {
   npmUnreadable?: boolean;
   caddyNoSites?: boolean;
   proxySites?: number;
+  proxyPatterns?: number;
   /** The check started for them, or null (nothing found, or a scan is running: nothing is kept). */
   scanId: string | null;
   scanBusy: boolean;

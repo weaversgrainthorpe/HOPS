@@ -161,6 +161,8 @@ type FileUploadNotes struct {
 	// ProxySites: site names the proxy settings forward somewhere (Task 161):
 	// above 0, the file is a reverse proxy's settings.
 	ProxySites int `json:"proxySites,omitempty"`
+	// ProxyPatterns: site names that are patterns, not one site's name (fix round).
+	ProxyPatterns int `json:"proxyPatterns,omitempty"`
 }
 
 // Said when a file shaped like JSON couldn't be read as JSON: in the upload's
@@ -173,7 +175,7 @@ const (
 	// instead of FileJSONUnreadableText), and Caddy's JSON config read with
 	// no site in it.
 	FileNPMUnreadableText = "This file looks like an Nginx Proxy Manager export, but it isn't valid JSON, so HOPS only picked out the addresses in its text and couldn't match names to the addresses they forward to. Check the file is complete, or export it again."
-	FileCaddyNoSitesText  = "HOPS read this file as Caddy's JSON config, but none of its routes names a site by host name or forwards to an address HOPS can read (placeholders and sockets are skipped)."
+	FileCaddyNoSitesText  = "HOPS read this file as Caddy's JSON config, but none of its routes names a site by host name or forwards to an address HOPS can read (addresses written as {…} settings or as socket files can't be checked from here)."
 )
 
 // FileEntry is one address of the file that didn't become a row, with why.
