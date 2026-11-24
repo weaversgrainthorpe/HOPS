@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { orderCategories, sortedCategories, BRANDS_CATEGORY, BRANDS_LABEL, brandsLabel, categoryPhrase, filterCategoryName, NO_CATEGORY } from './categoryOrder';
+import { orderCategories, sortedCategories, BRANDS_CATEGORY, BRANDS_LABEL, BUILT_IN_GROUPS, brandsLabel, builtInGroupOptions, categoryPhrase, filterCategoryName, isBuiltInGroup, NO_CATEGORY, SYMBOLS_CATEGORY } from './categoryOrder';
 
 const c = (id: string, name: string) => ({ id, name });
 
@@ -37,5 +37,28 @@ describe('Brands and the filter names (Task 150)', () => {
 		expect(filterCategoryName('m', cats)).toBe('Media');
 		expect(categoryPhrase(NO_CATEGORY, cats)).toBe('icons with no category');
 		expect(categoryPhrase('', cats)).toBe('');
+	});
+});
+
+describe('Symbols and the built-in groups table (Task 153)', () => {
+	it('Brands and Symbols, each a reserved value, "(built-in)" on a name clash (any case, trimmed)', () => {
+		expect(BUILT_IN_GROUPS.map((g) => g.id)).toEqual([BRANDS_CATEGORY, SYMBOLS_CATEGORY]);
+		expect(isBuiltInGroup(SYMBOLS_CATEGORY)).toBe(true);
+		expect(isBuiltInGroup(NO_CATEGORY)).toBe(false);
+		expect(isBuiltInGroup('media')).toBe(false);
+		expect(builtInGroupOptions([{ name: 'Media' }])).toEqual([
+			{ id: BRANDS_CATEGORY, name: 'Brands' },
+			{ id: SYMBOLS_CATEGORY, name: 'Symbols' }
+		]);
+		expect(builtInGroupOptions([{ name: ' SYMBOLS ' }])).toEqual([
+			{ id: BRANDS_CATEGORY, name: 'Brands' },
+			{ id: SYMBOLS_CATEGORY, name: 'Symbols (built-in)' }
+		]);
+	});
+	it('names Symbols in words, never the reserved value', () => {
+		const cats = [{ id: 'm', name: 'Media' }];
+		expect(filterCategoryName(SYMBOLS_CATEGORY, cats)).toBe('Symbols');
+		expect(categoryPhrase(SYMBOLS_CATEGORY, cats)).toBe('Symbols');
+		expect(categoryPhrase(SYMBOLS_CATEGORY, [{ id: 's', name: 'symbols' }])).toBe('Symbols (built-in)');
 	});
 });

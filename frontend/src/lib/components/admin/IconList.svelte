@@ -12,7 +12,7 @@
 <script lang="ts">
   import { uploadingText } from '$lib/utils/uploadResults';
   import SearchField from '$lib/components/shared/SearchField.svelte';
-  import { errorReason } from '$lib/utils/errors';
+  import { errorReason, NO_REASON } from '$lib/utils/errors';
   import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import { onMount, tick, untrack, type Snippet } from 'svelte';
@@ -44,14 +44,15 @@
     type IconSort,
     type IconUse
   } from '$lib/icons/iconManage';
-  import { BRANDS_CATEGORY, NO_CATEGORY, NO_CATEGORY_LABEL, brandsLabel, categoryPhrase } from '$lib/utils/categoryOrder';
+  import { NO_CATEGORY, NO_CATEGORY_LABEL, builtInGroupOptions, categoryPhrase } from '$lib/utils/categoryOrder';
   import { noCategoryCount, searchIcons, yourIconUses } from '$lib/icons/iconSearch';
   import { builtInIcons, loadBuiltInInfo, loadBuiltInNames } from '$lib/icons/builtInIcons';
   import { GLOBAL_SETTING_GROUPS } from '$lib/settings/globalGroups';
   import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
   import { iconPlace } from '$lib/usage/places';
-  import { brandsCount, buildPackagedPool, packagedCategoryCounts, type PackagedIcon, type PackagedSource } from '$lib/icons/packagedIcons';
-  import { isSetSource, loadSetCategories, setCategories, setCategoryFilter } from '$lib/icons/setCategories';
+  import { buildPackagedPool, builtInGroupCounts, packagedCategoryCounts, type PackagedIcon, type PackagedSource } from '$lib/icons/packagedIcons';
+  import { dashboardHopsCategories } from '$lib/icons/dashboardHopsCategories';
+  import { isSetSource, loadSetCategories, setCategories, setCategoryFilter, SET_CATEGORY_FAILED } from '$lib/icons/setCategories';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import Pager from '$lib/components/shared/Pager.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
@@ -150,26 +151,32 @@
   let uploadCounts = $derived(categoryCounts(uploads));
   // Every built-in icon: Dashboard Icons, the Icon library, then Material Design and Simple Icons.
   const bundled = listIcons('');
+  // Dashboard Icons pictures with no category of their own take one from the Dashboard Icons project's
+  // own categories, where they map clearly to a HOPS category (Task 153). That list is its own chunk,
+  // read when this list opens (never with the dashboard); only into categories the library has.
+  let dashboardSet = $derived($setCategories.dashboard);
+  let dashboardCategories = $derived(dashboardSet.data ? dashboardHopsCategories(dashboardSet.data, lib.categories.map((c) => c.id)) : null);
   let pool = $derived(
-    buildPackagedPool({ dashboardNames: built.info?.dashboardNames ?? null, libraryIcons: lib.icons, bundled, allNames: built.names })
+    buildPackagedPool({ dashboardNames: built.info?.dashboardNames ?? null, libraryIcons: lib.icons, bundled, allNames: built.names, dashboardCategories })
   );
   // The Category list's counts: your icons plus the built-in icons in each category (both sections).
-  let packagedPerCategory = $derived(packagedCategoryCounts({ dashboardNames: built.info?.dashboardNames ?? null, libraryIcons: lib.icons }));
+  let packagedPerCategory = $derived(packagedCategoryCounts({ dashboardNames: built.info?.dashboardNames ?? null, libraryIcons: lib.icons, dashboardCategories }));
   let bothCounts = $derived.by(() => {
     const m = new Map(packagedPerCategory);
     for (const [id, n] of uploadCounts) m.set(id, (m.get(id) ?? 0) + n);
-    m.set(BRANDS_CATEGORY, brandsCount(pool));
+    for (const [id, n] of builtInGroupCounts(pool)) m.set(id, n);
     return m;
   });
 
   let noCategoryN = $derived(noCategoryCount(uploads, pool));
   // The counts are shown only once both your icons and the Dashboard Icons list are read: before that
   // (or when that list couldn't be read) they would be too low, so none are shown rather than wrong ones.
-  // Brands, No category and All also count the full name lists (Task 150), so they wait for those too.
-  let countsReady = $derived(loaded && !!built.info && built.namesState === 'ok');
-  // The main Category list's options: every category, and the built-in Brands (a filter only, Task 150),
-  // A–Z among them; "Brands (built-in)" when one of yours is called Brands too.
-  let filterCategories = $derived([...lib.categories, { id: BRANDS_CATEGORY, name: brandsLabel(lib.categories) }]);
+  // Brands, Symbols, No category and All also count the full name lists (Tasks 150, 153), so they wait for those too.
+  // The Dashboard Icons categories put some pictures in HOPS categories (Task 153), so they wait for those too.
+  let countsReady = $derived(loaded && !!built.info && built.namesState === 'ok' && dashboardSet.state === 'ok');
+  // The main Category list's options: every category, and the built-in Brands and Symbols (filters only,
+  // Tasks 150, 153), A–Z among them; "Brands (built-in)" when one of yours is called Brands too (Symbols the same).
+  let filterCategories = $derived([...lib.categories, ...builtInGroupOptions(lib.categories)]);
   const categoryName = (id: string) => id === NO_CATEGORY ? NO_CATEGORY_LABEL : lib.categories.find((c) => c.id === id)?.name ?? id;
   // Unknown (null) when the usage couldn't be read or doesn't cover this icon yet (never "Not used").
   const usesOf = (id: string): IconUse[] | null => yourIconUses(usage, id);
@@ -244,6 +251,7 @@
     void reload();
     void loadBuiltInInfo();
     loadBuiltInNames();
+    void loadSetCategories('dashboard');
   });
 
   /** Delete category… from Settings › Icons' Manage categories dialog (the shared flow, with where its icons go). */
@@ -357,6 +365,17 @@
 <!-- The Category list's counts need the full name lists (Task 150): when they failed, say why there are none. -->
 {#if built.namesState === 'failed'}
   <p class="muted small counts-note" data-counts-note>Counts aren't shown: the built-in icon lists couldn't be loaded. See Built-in icons below for Retry.</p>
+{:else if dashboardSet.state === 'failed' && source !== 'dashboard'}
+  <!-- Task 153: the Dashboard Icons categories put some pictures in a HOPS category; when they failed, say so
+       (with Dashboard Icons chosen as Source, Built-in icons says the same with its own Retry). -->
+  <LoadError
+    what="the Dashboard Icons categories"
+    error={`${SET_CATEGORY_FAILED.dashboard} (${dashboardSet.error || NO_REASON})`}
+    whole
+    note="Counts aren't shown, and some app icons are under No category instead of their category."
+    retryLabel="Retry the Dashboard Icons categories"
+    onretry={() => loadSetCategories('dashboard')}
+  />
 {/if}
 {#if belowToolbar}{@render belowToolbar()}{/if}
 

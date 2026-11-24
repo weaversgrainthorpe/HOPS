@@ -476,6 +476,44 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 	});
 
+	test('Category Symbols (Task 153): Material Design and Font Awesome non-brand icons only; a mapped Dashboard Icons app is under its HOPS category', async ({ page }) => {
+		await page.setViewportSize({ width: 720, height: 844 });
+		await openIcons(page);
+		const cat = page.getByLabel('Category', { exact: true });
+		await expect(cat.locator('option').first()).toHaveText(/^All categories \([\d,]+\)$/);
+		// Every Material Design icon (its Source button's count) and every Font Awesome solid and regular icon.
+		const mdi = Number((await sourceChip(page, 'Material Design').locator('.count').textContent())!.replace(/,/g, ''));
+		const faOther = visibleIcons('fa6-solid') + visibleIcons('fa6-regular');
+		const symbols = mdi + faOther;
+		await expect(cat.locator('option', { hasText: /^Symbols / })).toHaveText(`Symbols (${fmt(symbols)})`);
+		await cat.selectOption({ label: `Symbols (${fmt(symbols)})` });
+		const pager = page.locator('[data-pager="settings-icons-packaged"]');
+		await expect(pager.locator('[data-showing]')).toHaveText(new RegExp(`of ${fmt(symbols)}$`));
+		await pager.getByLabel('Rows per page').selectOption('200');
+		const keys = async () => results(page).locator(':scope > li[data-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
+		const first = await keys();
+		expect(first.length).toBeGreaterThan(0);
+		expect(first.every((k) => /^(mdi|fa6-solid|fa6-regular):/.test(k!))).toBe(true);
+		// With Source Font Awesome: only solid and regular, never brands.
+		await sourceChip(page, 'Font Awesome').click();
+		await expect(pager.locator('[data-showing]')).toHaveText(new RegExp(`of ${fmt(faOther)}$`));
+		const fa = await keys();
+		expect(fa.length).toBeGreaterThan(0);
+		expect(fa.every((k) => /^fa6-(solid|regular):/.test(k!))).toBe(true);
+		await expect(page.getByRole('list', { name: 'Your icons' })).toHaveCount(0);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+
+		// photoprism-light has no library row (light and dark copies get none); Dashboard Icons puts it in
+		// "Media servers", which HOPS maps to Media & Streaming.
+		await sourceChip(page, 'All').click();
+		await page.getByRole('searchbox', { name: 'Search' }).fill('photoprism-light');
+		await cat.selectOption('media');
+		await expect(results(page).locator(':scope > li[data-key="dashboard:photoprism-light"]')).toHaveCount(1);
+		await expect(results(page).locator(':scope > li[data-key="dashboard:photoprism-light"]')).toContainText('Media & Streaming');
+		await cat.selectOption('__none__');
+		await expect(results(page).locator(':scope > li[data-key="dashboard:photoprism-light"]')).toHaveCount(0);
+	});
+
 	test('the narrowest Settings width (720 px): no sideways scrolling', async ({ page }) => {
 		await page.setViewportSize({ width: 720, height: 844 });
 		await openIcons(page);

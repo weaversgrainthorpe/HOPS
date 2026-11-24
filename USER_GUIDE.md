@@ -910,7 +910,12 @@ heading says how many icons it holds, for example *Your icons (3)*:
   icon and every Font Awesome brands icon, for example *Brands (3,973)*. It
   is only in this list, not in **Manage categories**: it shows them, you
   can't put icons in it. If one of your own categories is called Brands
-  too, this one shows as *Brands (built-in)*. If the built-in icon lists
+  too, this one shows as *Brands (built-in)*. **Symbols** works the same
+  way for the everyday symbols: every Material Design icon and every Font
+  Awesome solid and regular icon, for example *Symbols (9,012)*. Some app
+  icons that HOPS has no category for are put in one of its categories
+  (such as *Media & Streaming*) from the Dashboard Icons project's own
+  categories, where the match is clear. If the built-in icon lists
   couldn't be loaded, a line under the list says the counts aren't shown;
   **Retry** is under **Built-in icons**.
 - **Sort by**: **Name**, **Most used** or **Not used first**.
@@ -972,7 +977,8 @@ Icons icon's light and dark versions are in its categories too. Pick another
 Source and the list goes away, and its choice is cleared; so does **Clear
 filters**. The categories come with HOPS, so they work with no internet.
 These are the set's own categories: in the **Category** list at the top,
-these icons are still under *No category* (or *Brands*).
+these icons are under *Symbols* or *Brands*, and Dashboard Icons ones under
+a HOPS category where one fits, otherwise *No category*.
 
 To add, change or delete your own icon categories, click **Manage
 categories** at the top of the page (beside **Upload icons** and **From

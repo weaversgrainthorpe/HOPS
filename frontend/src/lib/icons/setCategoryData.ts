@@ -1,7 +1,8 @@
 /**
  * Where each Source's own categories are read from (Task 149): the generated modules, each its own
- * chunk through a dynamic import(), so neither loads until its Source is chosen. Kept apart from
- * setCategories.ts so tests can stand in for the data.
+ * chunk through a dynamic import(), so none loads with the dashboard. Material Design's and Font
+ * Awesome's load when their Source is chosen; Dashboard Icons' when the icon list opens (Task 153: they
+ * put some pictures in HOPS categories). Kept apart from setCategories.ts so tests can stand in for the data.
  */
 import type { RawSetCategories, SetSource } from './setCategories';
 

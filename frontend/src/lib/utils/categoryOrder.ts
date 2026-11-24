@@ -40,9 +40,9 @@ export function sortedCategories<C extends { id: string; name: string }>(categor
 
 /**
  * The Category list's last option, "No category" (Settings › Icons and the icon picker): the icons
- * that are in no category (Material Design, Simple Icons, Font Awesome and any Dashboard Icons picture
- * without a row). A reserved value that no real category id can be (ids are plain words and numbers),
- * so the counts add up to "All categories".
+ * that are in no category and in neither built-in group (Brands, Symbols): mostly Dashboard Icons
+ * pictures with no library row and no mapped category (Task 153). A reserved value that no real
+ * category id can be (ids are plain words and numbers), so the counts add up to "All categories".
  */
 export const NO_CATEGORY = '__none__';
 /** What the option says (the count is added by the list). */
@@ -56,33 +56,68 @@ export function inCategory(selected: string, own: string | undefined): boolean {
 }
 
 /**
- * The Category list's built-in "Brands" (Task 150, Settings › Icons and the icon picker): every Simple
- * Icons icon and every Font Awesome Brands icon (fa6-brands). Like NO_CATEGORY, a reserved value no
- * real category id can be, and only a filter: never offered where an icon's category is chosen, never
- * saved. Those icons are not in "No category", so the list still adds up to "All categories". Your
- * own icons are never in it.
+ * The Category list's built-in groups (Settings › Icons and the icon picker): "Brands" (Task 150),
+ * every Simple Icons icon and every Font Awesome Brands icon (fa6-brands); and "Symbols" (Task 153),
+ * every Material Design icon and every Font Awesome Solid and Regular icon. No icon is in both. Like
+ * NO_CATEGORY, each is a reserved value no real category id can be, and only a filter: never offered
+ * where an icon's category is chosen (Edit…, move, delete), never saved. Their icons are not in
+ * "No category", so the list still adds up to "All categories". Your own icons are never in them.
+ * Which icons each holds: $lib/icons/packagedIcons (builtInGroupOf).
  */
 export const BRANDS_CATEGORY = '__brands__';
 export const BRANDS_LABEL = 'Brands';
 /** Its name when one of your own categories is called "Brands" too, so the two can be told apart. */
 export const BRANDS_CLASH_LABEL = 'Brands (built-in)';
+export const SYMBOLS_CATEGORY = '__symbols__';
+export const SYMBOLS_LABEL = 'Symbols';
+export const SYMBOLS_CLASH_LABEL = 'Symbols (built-in)';
+
+export interface BuiltInGroup {
+	id: string;
+	label: string;
+	/** Its name when one of your own categories has the same name (any case, trimmed). */
+	clashLabel: string;
+}
+
+/** THE table of built-in groups: the list draws each A–Z among the categories. */
+export const BUILT_IN_GROUPS: readonly BuiltInGroup[] = [
+	{ id: BRANDS_CATEGORY, label: BRANDS_LABEL, clashLabel: BRANDS_CLASH_LABEL },
+	{ id: SYMBOLS_CATEGORY, label: SYMBOLS_LABEL, clashLabel: SYMBOLS_CLASH_LABEL }
+];
+
+/** Is `id` one of the built-in groups' reserved values? */
+export function isBuiltInGroup(id: string): boolean {
+	return BUILT_IN_GROUPS.some((g) => g.id === id);
+}
+
+/** What a built-in group is called in a list that also holds `categories` ("… (built-in)" on a name clash). */
+export function builtInGroupLabel(id: string, categories: readonly { name: string }[]): string {
+	const g = BUILT_IN_GROUPS.find((x) => x.id === id);
+	if (!g) return id;
+	const clash = categories.some((c) => c.name.trim().localeCompare(g.label, undefined, { sensitivity: 'base' }) === 0);
+	return clash ? g.clashLabel : g.label;
+}
+
+/** The built-in groups as Category list options, named for a list that also holds `categories`. */
+export function builtInGroupOptions(categories: readonly { name: string }[]): { id: string; name: string }[] {
+	return BUILT_IN_GROUPS.map((g) => ({ id: g.id, name: builtInGroupLabel(g.id, categories) }));
+}
 
 /** What the built-in Brands is called in a list that also holds `categories`. */
 export function brandsLabel(categories: readonly { name: string }[]): string {
-	const clash = categories.some((c) => c.name.trim().localeCompare(BRANDS_LABEL, undefined, { sensitivity: 'base' }) === 0);
-	return clash ? BRANDS_CLASH_LABEL : BRANDS_LABEL;
+	return builtInGroupLabel(BRANDS_CATEGORY, categories);
 }
 
-/** A Category list value's name (a real category, No category or Brands), for "Nothing matches … in X". */
+/** A Category list value's name (a real category, No category, Brands or Symbols), for "Nothing matches … in X". */
 export function filterCategoryName(id: string, categories: readonly { id: string; name: string }[]): string {
 	if (id === NO_CATEGORY) return NO_CATEGORY_LABEL;
-	if (id === BRANDS_CATEGORY) return brandsLabel(categories);
+	if (isBuiltInGroup(id)) return builtInGroupLabel(id, categories);
 	return categories.find((c) => c.id === id)?.name ?? id;
 }
 
 /**
  * A Category list value as it reads in "Nothing matches "zz" in …" (shared/EmptyState): a category's
- * name, Brands, or "icons with no category" (never the reserved value, never "in No category").
+ * name, Brands, Symbols, or "icons with no category" (never the reserved value, never "in No category").
  */
 export function categoryPhrase(id: string, categories: readonly { id: string; name: string }[]): string {
 	if (!id) return '';

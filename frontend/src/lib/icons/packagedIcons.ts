@@ -15,7 +15,7 @@
  */
 import type { Icon } from '$lib/utils/api';
 import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
-import { BRANDS_CATEGORY, NO_CATEGORY, inCategory } from '$lib/utils/categoryOrder';
+import { BRANDS_CATEGORY, BUILT_IN_GROUPS, NO_CATEGORY, SYMBOLS_CATEGORY, inCategory, isBuiltInGroup } from '$lib/utils/categoryOrder';
 import type { IconUsage, IconUse } from './iconManage';
 import { FA_PREFIXES, isFontAwesome } from './fontAwesome';
 
@@ -70,6 +70,13 @@ export interface PackagedInputs {
 	bundled: readonly string[];
 	/** The full mdi / simple-icons names (loadIconNames().suggest); null until loaded or if it failed. */
 	allNames: readonly string[] | null;
+	/**
+	 * Dashboard Icons file name → HOPS category id, from the Dashboard Icons project's own categories
+	 * ($lib/icons/dashboardHopsCategories, Task 153). It fills only a picture with no category of its
+	 * own (no library row, or a row with none): a library row's category always wins. Leave it out
+	 * where categories don't matter (the icon editor's name box).
+	 */
+	dashboardCategories?: ReadonlyMap<string, string> | null;
 }
 
 const ICONIFY_SETS = new Set<PackagedSource>(['mdi', 'simple-icons']);
@@ -84,7 +91,7 @@ function iconifySource(name: string): PackagedSource | null {
 const byLabel = (a: PackagedIcon, b: PackagedIcon) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' });
 
 /** The packaged icons that can have a built-in category: Dashboard Icons, then the preset library. */
-function categorisedPackaged(inp: Pick<PackagedInputs, 'dashboardNames' | 'libraryIcons' | 'bundled'>): PackagedIcon[] {
+function categorisedPackaged(inp: Pick<PackagedInputs, 'dashboardNames' | 'libraryIcons' | 'bundled' | 'dashboardCategories'>): PackagedIcon[] {
 	const bundled = new Set(inp.bundled);
 	const rowsByImage = new Map<string, Icon>();
 	for (const r of inp.libraryIcons) if (r.isPreset && r.imageUrl?.startsWith(DASHBOARD_ICON_PREFIX)) rowsByImage.set(r.imageUrl, r);
@@ -94,7 +101,9 @@ function categorisedPackaged(inp: Pick<PackagedInputs, 'dashboardNames' | 'libra
 		for (const n of inp.dashboardNames) {
 			const imageUrl = `${DASHBOARD_ICON_PREFIX}${n}.svg`;
 			const r = rowsByImage.get(imageUrl);
-			dashboard.push({ key: `dashboard:${n}`, label: r?.name || n, name: n, source: 'dashboard', imageUrl, offline: true, categoryId: r?.categoryId });
+			// The library row's category first; only a picture with none takes its mapped one (Task 153).
+			const categoryId = r?.categoryId || inp.dashboardCategories?.get(n) || undefined;
+			dashboard.push({ key: `dashboard:${n}`, label: r?.name || n, name: n, source: 'dashboard', imageUrl, offline: true, categoryId });
 		}
 	} else {
 		for (const [imageUrl, r] of rowsByImage) {
@@ -133,7 +142,7 @@ export function buildPackagedPool(inp: PackagedInputs): PackagedIcon[] {
  * counts). The same rows the Packaged icons list shows (only Dashboard Icons and preset rows have a
  * category), so the two always agree.
  */
-export function packagedCategoryCounts(inp: Pick<PackagedInputs, 'dashboardNames' | 'libraryIcons'>): Map<string, number> {
+export function packagedCategoryCounts(inp: Pick<PackagedInputs, 'dashboardNames' | 'libraryIcons' | 'dashboardCategories'>): Map<string, number> {
 	const m = new Map<string, number>();
 	for (const i of categorisedPackaged({ ...inp, bundled: [] })) if (i.categoryId) m.set(i.categoryId, (m.get(i.categoryId) ?? 0) + 1);
 	return m;
@@ -144,18 +153,45 @@ export function isBrandIcon(item: Pick<PackagedIcon, 'source' | 'icon'>): boolea
 	return item.source === 'simple-icons' || (item.source === 'font-awesome' && !!item.icon?.startsWith('fa6-brands:'));
 }
 
+/** Is it in the Category list's built-in Symbols (Task 153): a Material Design or Font Awesome Solid / Regular icon. */
+export function isSymbolIcon(item: Pick<PackagedIcon, 'source' | 'icon'>): boolean {
+	return item.source === 'mdi' || (item.source === 'font-awesome' && !item.icon?.startsWith('fa6-brands:'));
+}
+
+/** Which built-in group (Brands, Symbols) a built-in icon is in, or null: never both. */
+export function builtInGroupOf(item: Pick<PackagedIcon, 'source' | 'icon'>): string | null {
+	if (isBrandIcon(item)) return BRANDS_CATEGORY;
+	if (isSymbolIcon(item)) return SYMBOLS_CATEGORY;
+	return null;
+}
+
+/** How many built-in icons each built-in group holds (every group listed, 0 if empty). */
+export function builtInGroupCounts(pool: readonly Pick<PackagedIcon, 'source' | 'icon'>[]): Map<string, number> {
+	const m = new Map<string, number>(BUILT_IN_GROUPS.map((g) => [g.id, 0]));
+	for (const i of pool) {
+		const g = builtInGroupOf(i);
+		if (g) m.set(g, m.get(g)! + 1);
+	}
+	return m;
+}
+
 /** How many built-in icons Brands holds. */
 export function brandsCount(pool: readonly Pick<PackagedIcon, 'source' | 'icon'>[]): number {
 	return pool.filter(isBrandIcon).length;
 }
 
+/** How many built-in icons Symbols holds. */
+export function symbolsCount(pool: readonly Pick<PackagedIcon, 'source' | 'icon'>[]): number {
+	return pool.filter(isSymbolIcon).length;
+}
+
 /**
- * Does a built-in icon pass the Category list's `selected` ('' = any)? Brands holds the brand icons, and
- * they are not in No category (so the list adds up to All categories).
+ * Does a built-in icon pass the Category list's `selected` ('' = any)? Brands and Symbols hold their
+ * icons, and those are not in No category (so the list adds up to All categories).
  */
 export function inPackagedCategory(selected: string, item: PackagedIcon): boolean {
-	if (selected === BRANDS_CATEGORY) return isBrandIcon(item);
-	if (selected === NO_CATEGORY) return !item.categoryId && !isBrandIcon(item);
+	if (isBuiltInGroup(selected)) return builtInGroupOf(item) === selected;
+	if (selected === NO_CATEGORY) return !item.categoryId && !builtInGroupOf(item);
 	return inCategory(selected, item.categoryId);
 }
 

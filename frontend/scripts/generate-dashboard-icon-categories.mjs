@@ -85,7 +85,7 @@ export function render(cats, commit, date) {
 // The Dashboard Icons set's own categories (from homarr-labs/dashboard-icons metadata.json, Apache 2.0,
 // upstream commit ${commit} (${date})), names tidied: each category's shipped icon names (no SVG data,
 // nothing else from that file), newline-joined. Imported only by $lib/icons/setCategoryData.ts with
-// a dynamic import(), so it is its own chunk, loaded when the Dashboard Icons Source is chosen.
+// a dynamic import(), so it is its own chunk, loaded when Settings › Icons or the icon picker opens.
 export const SET_CATEGORIES = ${JSON.stringify({ dashboard: lists })};
 `;
 }

@@ -31,10 +31,10 @@ import {
 	setCategoryFilter,
 	type RawSetCategories
 } from './setCategories';
-import { brandsCount, buildPackagedPool, packagedCategoryCounts, searchPackaged, type PackagedIcon } from './packagedIcons';
+import { brandsCount, buildPackagedPool, packagedCategoryCounts, searchPackaged, symbolsCount, type PackagedIcon } from './packagedIcons';
 import { SET_CATEGORIES as DASHBOARD } from './set-categories-dashboard';
 import { noCategoryCount, searchIcons } from './iconSearch';
-import { BRANDS_CATEGORY, NO_CATEGORY } from '$lib/utils/categoryOrder';
+import { BRANDS_CATEGORY, NO_CATEGORY, SYMBOLS_CATEGORY } from '$lib/utils/categoryOrder';
 import mdiMeta from '@iconify-json/mdi/metadata.json';
 import mdiIcons from '@iconify-json/mdi/icons.json';
 import faSolidMeta from '@iconify-json/fa6-solid/metadata.json';
@@ -135,9 +135,11 @@ describe('the filter: AND with Search and Category', () => {
 		expect(keys(searchPackaged(pool, 'tree', 'mdi', '', setCategoryFilter(cats, 'Animal')))).toEqual([]);
 	});
 
-	it('with the main Category list: No category plus a set category is that set category; a real category is none of them', () => {
+	it('with the main Category list: Symbols plus a set category is that set category; No category and a real category are none of them', () => {
 		const f = setCategoryFilter(cats, 'Nature');
-		expect(keys(searchPackaged(pool, '', 'mdi', NO_CATEGORY, f))).toEqual(['mdi:dog', 'mdi:tree']);
+		// Material Design icons are in Symbols (Task 153), not No category.
+		expect(keys(searchPackaged(pool, '', 'mdi', SYMBOLS_CATEGORY, f))).toEqual(['mdi:dog', 'mdi:tree']);
+		expect(keys(searchPackaged(pool, '', 'mdi', NO_CATEGORY, f))).toEqual([]);
 		expect(keys(searchPackaged(pool, '', 'mdi', 'animals', f))).toEqual([]);
 	});
 
@@ -151,15 +153,17 @@ describe('the filter: AND with Search and Category', () => {
 	it('each main Category option ANDed with a set category: literal lists (and the main list adds up)', () => {
 		const f = setCategoryFilter(cats, 'Nature')!;
 		expect(keys(searchPackaged(pool, '', 'mdi', '', f))).toEqual(['mdi:dog', 'mdi:tree']);
-		expect(keys(searchPackaged(pool, '', 'mdi', NO_CATEGORY, f))).toEqual(['mdi:dog', 'mdi:tree']);
+		expect(keys(searchPackaged(pool, '', 'mdi', SYMBOLS_CATEGORY, f))).toEqual(['mdi:dog', 'mdi:tree']);
+		expect(keys(searchPackaged(pool, '', 'mdi', NO_CATEGORY, f))).toEqual([]);
 		expect(keys(searchPackaged(pool, '', 'mdi', 'animals', f))).toEqual([]);
-		// Font Awesome: Games holds a brand and a solid icon; Brands keeps the brand, No category the other.
+		// Font Awesome: Games holds a brand and a solid icon; Brands keeps the brand, Symbols the other (Task 153), No category neither.
 		const fa = parseSetCategories({ 'fa6-brands': { Games: 'steam' }, 'fa6-solid': { Games: 'dice' } });
 		const faPool = buildPackagedPool({ dashboardNames: [], libraryIcons: [], bundled: [], allNames: ['fa6-brands:steam', 'fa6-brands:github', 'fa6-solid:dice', 'fa6-solid:cat'] });
 		const games = setCategoryFilter(fa, 'Games')!;
 		expect(keys(searchPackaged(faPool, '', 'font-awesome', '', games))).toEqual(['fa6-brands:steam', 'fa6-solid:dice']);
 		expect(keys(searchPackaged(faPool, '', 'font-awesome', BRANDS_CATEGORY, games))).toEqual(['fa6-brands:steam']);
-		expect(keys(searchPackaged(faPool, '', 'font-awesome', NO_CATEGORY, games))).toEqual(['fa6-solid:dice']);
+		expect(keys(searchPackaged(faPool, '', 'font-awesome', SYMBOLS_CATEGORY, games))).toEqual(['fa6-solid:dice']);
+		expect(keys(searchPackaged(faPool, '', 'font-awesome', NO_CATEGORY, games))).toEqual([]);
 		// Dashboard Icons: plex has a library row (Media), docker none.
 		const dash = parseSetCategories({ dashboard: { Media: 'plex\ndocker' } });
 		const dPool = buildPackagedPool({
@@ -171,9 +175,9 @@ describe('the filter: AND with Search and Category', () => {
 		const media = setCategoryFilter(dash, 'Media')!;
 		expect(keys(searchPackaged(dPool, '', 'dashboard', NO_CATEGORY, media))).toEqual(['dashboard:docker']);
 		expect(keys(searchPackaged(dPool, '', 'dashboard', 'media', media))).toEqual(['dashboard:plex']);
-		// The main list's options add up to every built-in icon: categories, Brands and No category.
+		// The main list's options add up to every built-in icon: categories, Brands, Symbols and No category.
 		const per = packagedCategoryCounts({ dashboardNames: ['plex'], libraryIcons: [{ id: 'p', name: 'Paw', icon: 'mdi:paw', categoryId: 'animals', isPreset: true, createdAt: '' }] });
-		const sum = [...per.values()].reduce((a, b) => a + b, 0) + brandsCount(pool) + noCategoryCount([], pool);
+		const sum = [...per.values()].reduce((a, b) => a + b, 0) + brandsCount(pool) + symbolsCount(pool) + noCategoryCount([], pool);
 		expect(sum).toBe(pool.length);
 	});
 });
