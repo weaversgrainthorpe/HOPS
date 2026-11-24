@@ -8,6 +8,7 @@
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { onDestroy, untrack } from 'svelte';
   import Icon, { iconLoaded, loadIcons } from '@iconify/svelte';
+  import { isFontAwesome } from '$lib/icons/fontAwesome';
   import { toast } from '$lib/stores/toast';
   import { iconLibrary } from '$lib/icons/iconLibrary';
   import { usedByLine, type IconUsage } from '$lib/icons/iconManage';
@@ -142,30 +143,51 @@
   // ── Pictures for online-only names ───────────────────────────────────
   let previewTick = $state(0);
   const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
+  const loadPictures = (names: string[], done: (l: string[], m: string[], p: string[]) => void) =>
+    loadIcons(names, (loaded, missing, pending) => {
+      const full = (l: { prefix: string; name: string }[]) => l.map((i) => `${i.prefix}:${i.name}`);
+      done(full(loaded), full(missing), full(pending));
+    });
   const pictures = new SuggestionPreviewLoader({
-    load: (names, done) =>
-      loadIcons(names, (loaded, missing, pending) => {
-        const full = (l: { prefix: string; name: string }[]) => l.map((i) => `${i.prefix}:${i.name}`);
-        done(full(loaded), full(missing), full(pending));
-      }),
+    load: loadPictures,
     isLoaded: (name) => iconLoaded(name),
     isOnline,
     onChange: () => {
       previewTick++;
     }
   });
-  onDestroy(() => pictures.dispose());
+  // Font Awesome works with no internet but isn't in the page: HOPS sends each picture when it is
+  // first shown (fontAwesome.ts). So its pictures are fetched like online ones, from HOPS, whether or
+  // not this browser has the internet (owner NE14, 2026-11-24: they stayed on the loading square).
+  const faPictures = new SuggestionPreviewLoader({
+    load: loadPictures,
+    isLoaded: (name) => iconLoaded(name),
+    isOnline: () => true,
+    onChange: () => {
+      previewTick++;
+    }
+  });
+  onDestroy(() => {
+    pictures.dispose();
+    faPictures.dispose();
+  });
 
-  // The page on show changed: once it has been stable for the pause, fetch its online-only
-  // pictures in one batch. Typing restarts the pause, so nothing is fetched per keystroke.
+  // The page on show changed: once it has been stable for the pause, fetch its pictures that the page
+  // doesn't carry (online-only names, and Font Awesome from HOPS) in one batch each. Typing restarts
+  // the pause, so nothing is fetched per keystroke.
   $effect(() => {
-    const names = shown.items.filter((i) => i.icon && !i.offline).map((i) => i.icon as string);
-    untrack(() => pictures.schedule(names));
+    const names = shown.items.filter((i) => i.icon).map((i) => i.icon as string);
+    const fa = names.filter(isFontAwesome);
+    const online = shown.items.filter((i) => i.icon && !i.offline && !isFontAwesome(i.icon)).map((i) => i.icon as string);
+    untrack(() => {
+      pictures.schedule(online);
+      faPictures.schedule(fa);
+    });
   });
 
   function pictureState(name: string) {
     void previewTick;
-    return pictures.state(name);
+    return (isFontAwesome(name) ? faPictures : pictures).state(name);
   }
 
   // Dashboard Icons images that failed to load (shown as unavailable, never a blank box).

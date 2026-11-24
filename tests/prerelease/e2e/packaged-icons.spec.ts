@@ -396,6 +396,17 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await expect(page.getByRole('alert').filter({ hasText: "Couldn't load the Dashboard Icons list" })).toBeVisible();
 	});
 
+	test('Font Awesome pictures draw in the list (sent by HOPS), not stuck on the loading square (owner NE14, 2026-11-24)', async ({ page }) => {
+		const asked: string[] = [];
+		page.on('request', (r) => { if (r.url().includes('/api/icons/iconify/fa6-')) asked.push(r.url()); });
+		await openIcons(page);
+		await sourceChip(page, 'Font Awesome').click();
+		const ready = results(page).locator('[data-preview="ready"] svg');
+		await expect(ready.first()).toBeVisible({ timeout: 10_000 });
+		await expect(results(page).locator('[data-preview="loading"]')).toHaveCount(0, { timeout: 10_000 });
+		expect(asked.length).toBeGreaterThan(0);
+	});
+
 	test('Font Awesome category (Task 149): Animals lists only those icons, its count matches; another Source hides it; 720 px fits', async ({ page }) => {
 		const animals = faAnimals();
 		expect(animals.size).toBeGreaterThan(5);
