@@ -72,6 +72,10 @@ describe('already on your dashboards', () => {
 		expect(where(row('https://sonarr.example.com/', { behind: ['192.0.2.10:8003'] }))).toEqual(['Media › Main › Sonarr – the address your proxy sends it to']);
 		expect(where(row('https://wiki.example.com/'))).toEqual(["Media › Main › Wiki – its away link"]);
 	});
+	it('Task 160: a file row matches a tile at the address in the file that showed the same app', () => {
+		const row = (suggestedUrl: string, fp: Record<string, unknown> = {}) => ({ suggestedUrl, rawFingerprint: fp });
+		expect(where(row('https://sonarr.example.com/', { sameSite: ['192.0.2.10:8003'] }))).toEqual(['Media › Main › Sonarr – its address in your file']);
+	});
 	it("a match on one of the row's other paths says which path", () => {
 		const r = { suggestedUrl: 'http://192.0.2.30/', rawFingerprint: { paths: ['http://192.0.2.30/admin'] } };
 		expect(where(r)).toEqual(['Media › Main › NAS admin – another page of the site (/admin)']);

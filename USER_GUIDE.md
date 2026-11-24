@@ -3007,7 +3007,8 @@ Any text file up to 5 MB. HOPS picks out the web addresses in it and checks
 only the ones inside your own network, such as `nas.lan` or
 `192.168.1.20:8080`; internet sites like google.com are counted, not
 checked. Behind a reverse proxy, a site's name is used, not the address it
-forwards to.
+forwards to. In any file, HOPS links a name and an address that show the
+same app, and says when it isn't sure.
 
 1. Open **Settings › Discovery › Sites from a file**.
 2. Click **Upload a file** and choose the file: its name and size show
@@ -3032,6 +3033,15 @@ forwards to.
      is used, and says *behind your proxy: 192.0.2.10:8003*. If the name
      gives no site (say it leads outside your home network), HOPS checks the
      address itself instead, and says so;
+   - **Same site as a name in your file**: an address whose page shows the
+     same app as one name in your file, and no other name does (from any
+     file, such as a notes file). The name's row is used, and says *same site
+     as 192.0.2.10:8006 in your file*. When HOPS isn't sure (two addresses
+     show the same app as one name, say), it keeps both rows and the
+     address's row says *may be the same site as* the name; it isn't ticked
+     for you if that name is already a tile. When your file has names and
+     addresses that HOPS couldn't link (all of them, or some), the note says
+     so, with how many, as a site may be listed twice;
    - **Public sites, not checked**: listed by name only;
    - **Name couldn't be looked up**, **Didn't answer**, and **Answered, but
      not with a page you can open**, each with why;

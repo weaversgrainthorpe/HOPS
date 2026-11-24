@@ -130,6 +130,52 @@ export function behindNote(r: { rawFingerprint?: Record<string, unknown> }): str
 	return list.length ? `behind your proxy: ${list.join(', ')}` : '';
 }
 
+/** "the same site as 192.0.2.10:8006 in your file" for a name whose address showed the same app (Task 160), else ''. */
+export function sameSiteNote(r: { rawFingerprint?: Record<string, unknown> }): string {
+	const b = r.rawFingerprint?.sameSite;
+	const list = Array.isArray(b) ? b.filter((x): x is string => typeof x === 'string') : [];
+	return list.length ? `same site as ${list.join(', ')} in your file` : '';
+}
+
+/** The links of the names an address row may be the same site as (Task 160: the same app, but not one-to-one). */
+export function maybeSameLinks(r: { rawFingerprint?: Record<string, unknown> }): string[] {
+	const m = r.rawFingerprint?.maybeSame;
+	return Array.isArray(m) ? m.filter((x): x is string => typeof x === 'string' && x !== '') : [];
+}
+
+/** A link shown as its name (and port when it has one): "pve.example.com:8006". */
+function linkName(link: string): string {
+	try {
+		return new URL(link).host;
+	} catch {
+		return link;
+	}
+}
+
+/** "may be the same site as a.example.com or b.example.com" (and how many more), else ''. */
+export function maybeSameNote(r: { rawFingerprint?: Record<string, unknown> }): string {
+	const names = maybeSameLinks(r).map(linkName);
+	if (!names.length) return '';
+	const more = Number(r.rawFingerprint?.maybeSameMore ?? 0);
+	const tail = more > 0 ? ` or ${formatCount(more)} more` : '';
+	const list = names.length > 1 && !tail ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names.join(', ');
+	return `may be the same site as ${list}${tail}`;
+}
+
+/**
+ * Whether an address row may be the same site as a name whose row is already a tile (Task 160): such a
+ * row is left unticked, as a row already a tile is. `isTile` says whether a row of the list is a tile.
+ */
+export function maybeSameIsTile<R extends { suggestedUrl: string; rawFingerprint?: Record<string, unknown> }>(
+	r: R,
+	rows: R[],
+	isTile: (row: R) => boolean
+): boolean {
+	const links = maybeSameLinks(r);
+	if (!links.length) return false;
+	return rows.some((o) => o !== r && links.includes(o.suggestedUrl) && isTile(o));
+}
+
 /** The other paths of a row that were checked (found by trying the file's path words); the rest weren't. */
 export function rowPathsChecked(r: { rawFingerprint?: Record<string, unknown> }): Set<string> {
 	const p = r.rawFingerprint?.pathsChecked;
@@ -151,6 +197,7 @@ export function isPathWordRow(r: { rawFingerprint?: Record<string, unknown> }): 
 export const FILE_GROUPS: { id: FileGroup; title: string; why: string }[] = [
 	{ id: 'other-path', title: 'Other paths of a site in the list', why: 'Why' },
 	{ id: 'behind', title: 'Behind your proxy', why: 'The name its row uses' },
+	{ id: 'same-site', title: 'Same site as a name in your file', why: 'The name its row uses' },
 	{ id: 'public', title: 'Public sites, not checked', why: '' },
 	{ id: 'lookup', title: "Name couldn't be looked up", why: 'Why' },
 	{ id: 'no-answer', title: "Didn't answer", why: 'Why' },
@@ -171,6 +218,7 @@ export interface FileCountLine {
 const SUMMARY_FIELD: Record<FileGroup, keyof NonNullable<FileCheckNotes['summary']>> = {
 	'other-path': 'otherPaths',
 	behind: 'behindProxy',
+	'same-site': 'sameSite',
 	public: 'public',
 	lookup: 'lookupFailed',
 	'no-answer': 'noAnswer',
@@ -233,6 +281,10 @@ export function fileWarningLines(n: FileCheckNotes | null | undefined): string[]
 	if (n?.upload?.nmapUnreadable) out.push("This nmap file couldn't be read as nmap results; only the addresses in its text were used.");
 	if (n?.upload?.caddyUnreadable)
 		out.push("This file looks like Caddy's JSON config, but HOPS couldn't read it as one (it isn't valid JSON), so only the addresses in its text were used and no name was matched to the address it forwards to.");
+	if (n?.summary?.noLink)
+		out.push("HOPS couldn't tell which name goes to which address in this file, so a site may be listed twice: once by name and once by address.");
+	else if (n?.summary?.unlinked)
+		out.push(`HOPS couldn't tell which name goes to which address for ${formatCount(n.summary.unlinked)} of the sites in this file, so some may be listed twice: once by name and once by address.`);
 	if (n?.summary?.stopped) out.push(`The check stopped before it finished: ${n.summary.stopped.replace(/\.$/, '')}.`);
 	return out;
 }

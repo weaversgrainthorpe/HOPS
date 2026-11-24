@@ -16,6 +16,10 @@ package discovery
 //     answers with a page is its row; its other paths are offered in the
 //     row's address box. Every address that isn't a row's link is kept in a
 //     group with why (scan_file_entries), so the counts add up.
+//  4. A name and an address the file didn't pair but whose pages show the
+//     same app are one site when the match is clear one-to-one; unclear
+//     ones are noted on the address's row, and names and addresses with no
+//     link at all are said (filesame.go, Task 160).
 //
 // Nothing here writes or logs the file's text, only addresses and counts.
 
@@ -448,6 +452,9 @@ type fileCheckRun struct {
 	noSiteNameText map[string]string
 	// secondPass: checking the addresses whose names gave no site.
 	secondPass bool
+	// seen: every row saved, with what its page showed, for the page match
+	// at the end (filesame.go).
+	seen []*fileRowSeen
 
 	mu      sync.Mutex
 	sum     FileCheckSummary
@@ -519,6 +526,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 		run.secondPass = true
 		run.check(ctx, run.classify(ctx, retry))
 	}
+	run.linkByPage()
 	run.saveEntries()
 	run.sayOutcome(run.saveSummary(ctx))
 }
@@ -952,7 +960,13 @@ func (r *fileCheckRun) emit(ctx context.Context, t *fileTried, alts, checkedAlts
 	if err := r.o.store.InsertResult(res); err != nil {
 		slog.Error("discovery: failed to persist result", "component", "discovery", "scan_id", r.scanID, "error", err)
 		r.o.addWarning(r.scanID, warnResultNotSaved)
+		return
 	}
+	_, paired := r.noSiteName[hostPortKey(a)]
+	r.mu.Lock()
+	r.seen = append(r.seen, &fileRowSeen{res: res, a: a, det: hp, snap: ans.snap, alts: alts, checkedAlts: checkedAlts,
+		byName: hostname != "", pathWord: pathWord, paired: paired || len(r.behindNotes[a.Host]) > 0})
+	r.mu.Unlock()
 }
 
 // saveEntries keeps the groups with the check.
@@ -971,8 +985,14 @@ func (r *fileCheckRun) saveEntries() {
 func (r *fileCheckRun) sayOutcome(noted bool) {
 	s, id, o := r.sum, r.scanID, r.o
 	if !noted {
-		o.addWarning(id, fmt.Sprintf("Your file had %s: %d became rows, %d are other paths of a row, %d are behind your proxy, %d are public sites, %d had a name HOPS couldn't look up, %d didn't answer, %d answered without a page, %d weren't checked and %d weren't read.",
-			plural(s.Found, "address", "addresses"), s.Rows, s.OtherPaths, s.BehindProxy, s.Public, s.LookupFailed, s.NoAnswer, s.NotPage, s.NotChecked, s.NotRead))
+		o.addWarning(id, fmt.Sprintf("Your file had %s: %d became rows, %d are other paths of a row, %d are behind your proxy, %d are the same site as a name in your file, %d are public sites, %d had a name HOPS couldn't look up, %d didn't answer, %d answered without a page, %d weren't checked and %d weren't read.",
+			plural(s.Found, "address", "addresses"), s.Rows, s.OtherPaths, s.BehindProxy, s.SameSite, s.Public, s.LookupFailed, s.NoAnswer, s.NotPage, s.NotChecked, s.NotRead))
+		if s.NoLink {
+			o.addWarning(id, NoLinkText)
+		}
+		if s.Unlinked > 0 {
+			o.addWarning(id, unlinkedText(s.Unlinked))
+		}
 	}
 	if lost := s.Found - s.Accounted(); lost != 0 {
 		slog.Error("discovery: file check counts don't add up", "component", "discovery", "scan_id", id, "found", s.Found, "accounted", s.Accounted())

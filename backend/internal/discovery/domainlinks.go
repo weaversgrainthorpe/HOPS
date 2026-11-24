@@ -379,7 +379,7 @@ func domainLookupWhy(err error) string {
 // paths, fetched by the same rules and within the checker's turns. cut: the
 // scan ended while it was asking.
 func (c *domainChecker) sameApp(ctx context.Context, d httpFingerprintDetector, link string, ans fileAnswer) (same, cut bool) {
-	if content, _ := d.matchKinds(ans.snap); content {
+	if sameAppPage(d, ans.snap) {
 		return true, false
 	}
 	base := strings.TrimSuffix(link, "/")
@@ -395,11 +395,21 @@ func (c *domainChecker) sameApp(ctx context.Context, d httpFingerprintDetector, 
 		if pa.snap == nil || pa.state == FileCheckOutside || rejectedPathStatus(pa.snap.Status) {
 			continue
 		}
-		if content, _ := d.matchKinds(pa.snap); content {
+		if sameAppPage(d, pa.snap) {
 			return true, false
 		}
 	}
 	return false, false
+}
+
+// sameAppPage is HOPS's one rule for "the same app" (Task 160): d, the
+// detector that named the app at an address, recognises page by its content
+// (body, title or header; never by a certificate name alone). The network
+// scan's Your domain (sameApp, above) and a file check's page match
+// (filesame.go) both decide with it.
+func sameAppPage(d httpFingerprintDetector, page *HTTPSnapshot) bool {
+	content, _ := d.matchKinds(page)
+	return content
 }
 
 // whatAnswered names what answered at a link that isn't the row's app: the

@@ -36,8 +36,12 @@ const (
 // (scan_file_entries.grp). Every address of the file is in exactly one group
 // or is a row's own link: FileCheckSummary adds them up.
 const (
-	FileGroupOtherPath  = "other-path"  // another path of a row's site, offered in its address box
-	FileGroupBehind     = "behind"      // the address a name of the file forwards to (the name's row says it)
+	FileGroupOtherPath = "other-path" // another path of a row's site, offered in its address box
+	FileGroupBehind    = "behind"     // the address a name of the file forwards to (the name's row says it)
+	// FileGroupSameSite: an address whose page is the same app as exactly one
+	// name's row of the file, and that name's as no other address (Task 160):
+	// folded into the name's row, which says it.
+	FileGroupSameSite   = "same-site"
 	FileGroupPublic     = "public"      // not on the home network: counted, listed by host name only
 	FileGroupLookup     = "lookup"      // its name couldn't be looked up (or led nowhere, or wasn't looked up)
 	FileGroupNoAnswer   = "no-answer"   // didn't answer
@@ -47,7 +51,7 @@ const (
 )
 
 // FileGroups is every group, in the order the results page shows them.
-var FileGroups = []string{FileGroupOtherPath, FileGroupBehind, FileGroupPublic, FileGroupLookup,
+var FileGroups = []string{FileGroupOtherPath, FileGroupBehind, FileGroupSameSite, FileGroupPublic, FileGroupLookup,
 	FileGroupNoAnswer, FileGroupNotPage, FileGroupNotChecked, FileGroupNotRead}
 
 // privateFileGroups hold names or addresses that may be public sites
@@ -105,28 +109,39 @@ func fileURLWith(a FileAddress, scheme string) string {
 // a row's own link; whether a row is already on a dashboard is said by the
 // results page, which reads the dashboards).
 type FileCheckSummary struct {
-	ScanID       string `json:"scanId"`
-	Found        int    `json:"found"`
-	Rows         int    `json:"rows"`
-	OtherPaths   int    `json:"otherPaths"`
-	BehindProxy  int    `json:"behindProxy"`
-	Public       int    `json:"public"`
-	LookupFailed int    `json:"lookupFailed"`
-	NoAnswer     int    `json:"noAnswer"`
-	NotPage      int    `json:"notPage"`
-	NotChecked   int    `json:"notChecked"`
-	NotRead      int    `json:"notRead"`
+	ScanID      string `json:"scanId"`
+	Found       int    `json:"found"`
+	Rows        int    `json:"rows"`
+	OtherPaths  int    `json:"otherPaths"`
+	BehindProxy int    `json:"behindProxy"`
+	// SameSite: addresses folded into a name's row because the same app
+	// answers at both (Task 160, FileGroupSameSite).
+	SameSite     int `json:"sameSite"`
+	Public       int `json:"public"`
+	LookupFailed int `json:"lookupFailed"`
+	NoAnswer     int `json:"noAnswer"`
+	NotPage      int `json:"notPage"`
+	NotChecked   int `json:"notChecked"`
+	NotRead      int `json:"notRead"`
 	// PathsFound: sites found by trying the file's path words (like /grafana)
 	// on an address whose main page is no use. Not addresses of the file, so
 	// not in Found.
 	PathsFound int `json:"pathsFound"`
+	// NoLink: the check had rows by name and rows by address, and HOPS
+	// couldn't link any name to its address, neither from the file's layout
+	// nor by the app their pages show (Task 160): a site may be listed twice.
+	NoLink bool `json:"noLink,omitempty"`
+	// Unlinked: some names and addresses were linked (or said as "may be the
+	// same site as"), but this many rows by name and by address were left
+	// with neither (Task 160): some sites may be listed twice.
+	Unlinked int `json:"unlinked,omitempty"`
 	// Stopped says why the check ended early ("" when it finished).
 	Stopped string `json:"stopped,omitempty"`
 }
 
 // Accounted is the sum of the groups: equal to Found when nothing is lost.
 func (s FileCheckSummary) Accounted() int {
-	return s.Rows + s.OtherPaths + s.BehindProxy + s.Public + s.LookupFailed + s.NoAnswer + s.NotPage + s.NotChecked + s.NotRead
+	return s.Rows + s.OtherPaths + s.BehindProxy + s.SameSite + s.Public + s.LookupFailed + s.NoAnswer + s.NotPage + s.NotChecked + s.NotRead
 }
 
 // FileUploadNotes is what the upload that started a check read from its file.

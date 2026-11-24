@@ -40,7 +40,7 @@ export function sameLink(a: string | null | undefined, b: string | null | undefi
 }
 
 /** Which of the row's links matched a tile: its address, its link by name (Your domain), the address its proxy forwards to, or another path. */
-export type MatchBy = 'address' | 'name' | 'proxy' | 'path';
+export type MatchBy = 'address' | 'name' | 'proxy' | 'site' | 'path';
 
 /** Where a tile is: its name, the dashboard it is on, and whether its away link is the one that matched. */
 export interface TilePlace {
@@ -89,7 +89,8 @@ type RowLink = { url: string; path: string; by: MatchBy };
 /**
  * The links a row stands for: its link, its own address (a network row whose link was switched to its
  * name on Your domain keeps its address there), the address its proxy forwards to (a file row: http and
- * https, as the file may not say), its link by name when that is the same app, and its other paths.
+ * https, as the file may not say), the address in the file showing the same app (a file row, Task 160: http
+ * and https), its link by name when that is the same app, and its other paths.
  */
 export function rowLinks(r: Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerprint' | 'domainCheck'>): RowLink[] {
 	const dc = r.domainCheck;
@@ -102,6 +103,10 @@ export function rowLinks(r: Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerpri
 	if (Array.isArray(behind))
 		for (const b of behind)
 			if (typeof b === 'string' && b) out.push({ url: `http://${b}/`, path: '', by: 'proxy' }, { url: `https://${b}/`, path: '', by: 'proxy' });
+	const same = r.rawFingerprint?.sameSite;
+	if (Array.isArray(same))
+		for (const b of same)
+			if (typeof b === 'string' && b) out.push({ url: `http://${b}/`, path: '', by: 'site' }, { url: `https://${b}/`, path: '', by: 'site' });
 	const paths = r.rawFingerprint?.paths;
 	if (Array.isArray(paths))
 		for (const p of paths) {
@@ -140,6 +145,7 @@ const BY_TEXT: Record<MatchBy, string> = {
 	address: 'same address',
 	name: 'same name link',
 	proxy: 'the address your proxy sends it to',
+	site: 'its address in your file',
 	path: ''
 };
 

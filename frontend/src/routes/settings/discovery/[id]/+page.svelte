@@ -48,7 +48,7 @@
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
   import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, SITE_NO_ICON, titleSignature, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { isFileScan, isFileRow, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote, isPathWordRow } from '$lib/settings/fileSites';
+  import { isFileScan, isFileRow, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, sameSiteNote, maybeSameNote, maybeSameIsTile, nameNoSiteNote, isPathWordRow } from '$lib/settings/fileSites';
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   import { domainLine, domainSwitch, domainSummary, normaliseDomain, OLD_DOMAIN_NOTE } from '$lib/settings/domainLinks';
   import type { Entry } from '$lib/types';
@@ -182,8 +182,11 @@
     return out;
   });
   const isAlready = (r: DiscoveryResult) => !!placesOf[r.id];
+  // Never ticked for you (Task 160): a row already a tile, and an address row of a file check that may be
+  // the same site as a name whose row is already a tile (it may be a duplicate too). Ticked by hand, if at all.
+  const holdsTick = (r: DiscoveryResult) => isAlready(r) || maybeSameIsTile(r, results, isAlready);
   // The rows Tick all and Tick all likely matches act on: shown, not added yet, not already a tile.
-  const tickable = $derived(visibleResults.filter((r) => r.curateState !== 'promoted' && !isAlready(r)));
+  const tickable = $derived(visibleResults.filter((r) => r.curateState !== 'promoted' && !holdsTick(r)));
   const alreadyCount = $derived(results.filter((r) => isAlready(r)).length);
   // Which rows' "Already a tile" lists are open (closed at first).
   let alreadyOpen = $state<Record<string, boolean>>({});
@@ -193,7 +196,7 @@
   let waitingTick = new Set<string>();
   $effect(() => {
     for (const r of results) {
-      if (isAlready(r) && autoTicked.has(r.id)) {
+      if (holdsTick(r) && autoTicked.has(r.id)) {
         autoTicked.delete(r.id);
         selected[r.id] = false;
       }
@@ -206,7 +209,7 @@
       // Not a row the comparison with the earlier scan calls unchanged (fix round 2, R1): those are never
       // ticked for you, whichever answer came first (the diff unticks a default tick it finds).
       if (diff?.comparable && diff.states[r.id] === 'unchanged') continue;
-      if (!isAlready(r) && r.curateState === 'pending' && !selected[r.id]) {
+      if (!holdsTick(r) && r.curateState === 'pending' && !selected[r.id]) {
         selected[r.id] = true;
         autoTicked.add(r.id);
       }
@@ -419,7 +422,7 @@
         } else if (r.curateState === 'pending' && r.confidence === 'high' && !dashboardsKnown) {
           selected[r.id] = false;
           waitingTick.add(r.id);
-        } else if (r.curateState === 'pending' && r.confidence === 'high' && !isAlready(r)) {
+        } else if (r.curateState === 'pending' && r.confidence === 'high' && !holdsTick(r)) {
           selected[r.id] = true;
           autoTicked.add(r.id);
         } else {
@@ -708,7 +711,7 @@
     // all unticks them too).
     for (const r of visibleResults) {
       if (r.curateState === 'promoted') continue;
-      if (state && isAlready(r)) continue;
+      if (state && holdsTick(r)) continue;
       selected[r.id] = state;
       autoTicked.delete(r.id);
       waitingTick.delete(r.id);
@@ -962,6 +965,8 @@
                 {/if}
                 {#if r.gatewayNote}<div class="muted small" data-testid="gateway-note">{r.gatewayNote}</div>{/if}
                 {#if behindNote(r)}<div class="muted small" data-testid="behind-note">{behindNote(r)}</div>{/if}
+                {#if sameSiteNote(r)}<div class="muted small" data-testid="same-site-note">{sameSiteNote(r)}</div>{/if}
+                {#if maybeSameNote(r)}<div class="muted small" data-testid="maybe-same-note">{maybeSameNote(r)}</div>{/if}
                 {#if nameNoSiteNote(r)}<div class="muted small" data-testid="name-no-site-note">{nameNoSiteNote(r)}</div>{/if}
                 {#if placesOf[r.id]}
                   <!-- Already on your dashboards (Task 146): the mark, under the row's other notes. It opens

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { progressText, fileAccounting, fileFoundText, behindNote, rowPaths, isPathWordRow, deleteScanQuestion, uploadLines } from './fileSites';
+import { progressText, fileAccounting, fileFoundText, behindNote, rowPaths, isPathWordRow, deleteScanQuestion, uploadLines, sameSiteNote, maybeSameNote, maybeSameIsTile, fileWarningLines } from './fileSites';
 import type { FileCheckNotes, FileCheckSummary } from '$lib/utils/api';
 
 const check = (done: number, total: number) => ({ intensity: 'file', cidr: 'from-file', progressDone: done, progressTotal: total });
@@ -78,5 +78,45 @@ describe("a file check's rows", () => {
 	it('an upload that started no check says what it found, then why', () => {
 		expect(uploadLines({ found: 2, nmapOther: 0, notRead: 0, nmapSkipped: 0, nmapUnreadable: false, scanId: null, scanBusy: true, messages: ['A network scan is running.'] }))
 			.toEqual(['Found 2 addresses in the file.', 'A network scan is running.']);
+	});
+});
+
+describe('Task 160: a name and an address that show the same app', () => {
+	const row = (fp: Record<string, unknown>) => ({ rawFingerprint: fp });
+	it("a name's row says the address folded into it", () => {
+		expect(sameSiteNote(row({ sameSite: ['192.0.2.10:8006'] }))).toBe('same site as 192.0.2.10:8006 in your file');
+		expect(sameSiteNote(row({}))).toBe('');
+	});
+	it('an address that may be the same site says each name, capped with how many more', () => {
+		expect(maybeSameNote(row({ maybeSame: ['https://pve.example.com:8006/'] }))).toBe('may be the same site as pve.example.com:8006');
+		expect(maybeSameNote(row({ maybeSame: ['https://a.example.com/', 'https://b.example.com/', 'https://c.example.com/'] })))
+			.toBe('may be the same site as a.example.com, b.example.com or c.example.com');
+		expect(maybeSameNote(row({ maybeSame: ['https://a.example.com/', 'https://b.example.com/'], maybeSameMore: 3 })))
+			.toBe('may be the same site as a.example.com, b.example.com or 3 more');
+		expect(maybeSameNote(row({}))).toBe('');
+	});
+	it("isn't ticked for you when a name it may be is already a tile (as Already a tile rows)", () => {
+		const name = { suggestedUrl: 'https://pve.example.com/', rawFingerprint: {} };
+		const addr = { suggestedUrl: 'https://192.0.2.10:8006/', rawFingerprint: { maybeSame: ['https://pve.example.com/'] } };
+		const plain = { suggestedUrl: 'https://192.0.2.11/', rawFingerprint: {} };
+		const rows = [name, addr, plain];
+		expect(maybeSameIsTile(addr, rows, (r) => r === name)).toBe(true);
+		expect(maybeSameIsTile(addr, rows, () => false)).toBe(false);
+		expect(maybeSameIsTile(plain, rows, () => true)).toBe(false);
+	});
+	it('a check that linked no name to its address says a site may be listed twice; otherwise nothing', () => {
+		const line = "HOPS couldn't tell which name goes to which address in this file, so a site may be listed twice: once by name and once by address.";
+		expect(fileWarningLines({ summary: { ...SUMMARY, noLink: true } })).toEqual([line]);
+		expect(fileWarningLines({ summary: SUMMARY })).toEqual([]);
+	});
+	it('a check that linked some but left others says how many, never silent', () => {
+		expect(fileWarningLines({ summary: { ...SUMMARY, unlinked: 7 } })).toEqual([
+			"HOPS couldn't tell which name goes to which address for 7 of the sites in this file, so some may be listed twice: once by name and once by address."
+		]);
+	});
+	it('the same-site group is counted, and the groups still add up', () => {
+		const acc = fileAccounting({ summary: { ...SUMMARY, found: 14, sameSite: 1 } }, 2)!;
+		expect(acc.addsUp).toBe(true);
+		expect(acc.lines.find((l) => l.key === 'same-site')?.label).toBe('Same site as a name in your file');
 	});
 });

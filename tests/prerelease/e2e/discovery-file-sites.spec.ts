@@ -110,6 +110,8 @@ test.describe('Sites from a file', () => {
 		await expect(pub.locator('tbody tr')).toHaveText(['192.0.2.10']);
 		await expect(page.locator('body')).not.toContainText('192.0.2.10/help');
 		await expect(page.getByTestId('file-not-adding-up')).toHaveCount(0);
+		// Task 160: addresses only (no names), so nothing to link and no "couldn't tell" note.
+		await expect(page.locator('body')).not.toContainText("couldn't tell which name goes to which address");
 		// Each row shows the full address from the file (the order is the server's; the set is what matters).
 		const shown = (await page.locator('.file-address').allInnerTexts()).map((t) => t.trim().replace(/\/$/, '')).sort();
 		expect(shown).toEqual([wiki, notes].sort());

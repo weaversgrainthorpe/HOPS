@@ -2116,7 +2116,7 @@ export interface FileCheckNotes {
 }
 
 /** The groups an address of the file is in when it isn't a row's own link (the server's FileGroup*). */
-export type FileGroup = 'other-path' | 'behind' | 'public' | 'lookup' | 'no-answer' | 'not-page' | 'not-checked' | 'not-read';
+export type FileGroup = 'other-path' | 'behind' | 'same-site' | 'public' | 'lookup' | 'no-answer' | 'not-page' | 'not-checked' | 'not-read';
 
 /** One group: its count, and at most 500 of its addresses with why. */
 export interface FileGroupList {
@@ -2146,7 +2146,7 @@ export interface FileSitesUpload {
 }
 
 /** One check's counts. Every address of the file is counted once:
- *  found == rows + otherPaths + behindProxy + public + lookupFailed + noAnswer + notPage + notChecked + notRead. */
+ *  found == rows + otherPaths + behindProxy + sameSite + public + lookupFailed + noAnswer + notPage + notChecked + notRead. */
 export interface FileCheckSummary {
   scanId: string;
   found: number;
@@ -2154,6 +2154,8 @@ export interface FileCheckSummary {
   rows: number;
   otherPaths: number;
   behindProxy: number;
+  /** Addresses folded into a name's row because the same app answers at both (Task 160; absent on older checks). */
+  sameSite?: number;
   public: number;
   lookupFailed: number;
   noAnswer: number;
@@ -2162,6 +2164,10 @@ export interface FileCheckSummary {
   notRead: number;
   /** Sites found by trying the file's path words (like /grafana): not addresses of the file. */
   pathsFound: number;
+  /** Rows by name and rows by address, and no name linked to its address (Task 160): a site may be listed twice. */
+  noLink?: boolean;
+  /** Some names and addresses were linked, but this many rows by name and by address were left with no link (Task 160). */
+  unlinked?: number;
   /** Why the check ended early ('' or absent when it finished). */
   stopped?: string;
 }

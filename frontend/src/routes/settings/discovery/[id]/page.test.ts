@@ -909,6 +909,35 @@ describe('a file check: where every address went (Task 142)', () => {
     expect(document.querySelector('.warnings')?.textContent ?? '').toContain("This file looks like Caddy's JSON config, but HOPS couldn't read it as one");
   });
 
+  it("Task 160: no name linked to its address is in the warnings; the same-site group is counted; an address that may be the same site as a tile's name says so and isn't ticked", async () => {
+    setLayout([{ id: 'd1', name: 'Servers', path: '/s', order: 0, tabs: [{ id: 't', name: 'Main', order: 0, root: { children: [
+      { id: 'x', kind: 'tile', type: 'link', name: 'Proxmox', url: 'https://pve.example.com/', icon: '', openMode: 'newtab', size: 'medium', order: 0 }] } }] }]);
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), recentHosts: [], phase: '', warnings: [],
+      results: [
+        { ...fileRow('n1', 'https://pve.example.com/'), confidence: 'high' },
+        { ...fileRow('a1', 'https://192.0.2.10:8006/', { maybeSame: ['https://pve.example.com/'] }), confidence: 'high' },
+        { ...fileRow('a2', 'https://192.0.2.11:8006/', { maybeSame: ['https://pve.example.com/'] }), confidence: 'high' },
+        { ...fileRow('n2', 'https://media.example.com/', { sameSite: ['192.0.2.20:8096'] }), confidence: 'high' },
+      ],
+      fileNotes: { summary: summary({ found: 5, rows: 4, sameSite: 1, noLink: true }),
+        groups: { 'same-site': { total: 1, items: [{ address: 'http://192.0.2.20:8096', reason: 'media.example.com' }] } } } });
+    const { container } = render(Page);
+    await waitFor(() => expect(document.querySelector('.warnings')).toBeTruthy());
+    expect(document.querySelector('.warnings')?.textContent ?? '').toContain("HOPS couldn't tell which name goes to which address in this file, so a site may be listed twice: once by name and once by address.");
+    expect(screen.getByTestId('file-line-same-site').querySelector('summary')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Same site as a name in your file (1)');
+    expect(screen.queryByTestId('file-not-adding-up')).toBeNull();
+    expect((await screen.findAllByTestId('maybe-same-note')).map((n) => n.textContent)).toEqual(['may be the same site as pve.example.com', 'may be the same site as pve.example.com']);
+    expect(screen.getByTestId('same-site-note').textContent).toBe('same site as 192.0.2.20:8096 in your file');
+    const box = (id: string) => container.querySelector<HTMLInputElement>(`tbody[data-result-id="${id}"] input[type="checkbox"]`)!;
+    await waitFor(() => expect(box('n2').checked).toBe(true));
+    // The name is already a tile: it, and the addresses that may be it, are left unticked.
+    expect(box('n1').checked).toBe(false);
+    expect(box('a1').checked).toBe(false);
+    expect(box('a2').checked).toBe(false);
+    // Not marked Already a tile themselves (their own links aren't tiles).
+    expect(container.querySelector('tbody[data-result-id="a1"] [data-testid="already-tile"]')).toBeNull();
+  });
+
   it('a check that is still running shows no counts yet', async () => {
     m.getScan.mockResolvedValue({ scan: { ...fileScan('running'), progressDone: 1, progressTotal: 4 }, results: [], recentHosts: [], phase: '', progressOf: 'addresses', warnings: [],
       fileNotes: { upload: { found: 4, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false } } });
