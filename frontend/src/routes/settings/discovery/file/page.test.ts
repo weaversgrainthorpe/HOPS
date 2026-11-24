@@ -44,7 +44,7 @@ const LEAD = 'Already have a list of your sites somewhere? Give HOPS the file an
 const ABOUT = "Any text file up to 5 MB. HOPS picks out the web addresses in it and checks only the ones inside your own network, such as nas.lan or 192.168.1.20:8080; internet sites like google.com are counted, not checked. Behind a reverse proxy, a site's name is used, not the address it forwards to.";
 const SOURCES = [
   'Browser bookmarks: Chrome, Edge or Firefox: Bookmarks › Export (an .html file).',
-  'Reverse proxy settings: a Caddyfile, an nginx .conf, Traefik rules, an Nginx Proxy Manager export.',
+  'Reverse proxy settings: Caddy (a Caddyfile or its JSON config), an nginx .conf, Traefik rules, an Nginx Proxy Manager export.',
   "Local DNS or DHCP lists: Pi-hole or AdGuard local DNS records, an Unbound or dnsmasq config, your router's DHCP list (only its IP addresses are read, each tried on ports 80 and 443).",
   'nmap results: the file from -oX or -oG.',
   'Anything else: any text with addresses in it, e.g. a notes file or a spreadsheet saved as CSV.',

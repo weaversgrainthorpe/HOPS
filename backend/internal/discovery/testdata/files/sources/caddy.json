@@ -1,0 +1,130 @@
+{
+  "admin": {"listen": "localhost:2019"},
+  "logging": {
+    "logs": {
+      "default": {
+        "writer": {"output": "net", "address": "198.51.100.50:5140"},
+        "encoder": {"format": "json", "time_format": "iso8601"},
+        "exclude": ["http.log.access.log0"]
+      },
+      "log0": {
+        "writer": {"output": "file", "filename": "/var/log/caddy/access.log"},
+        "encoder": {"format": "json"},
+        "include": ["http.log.access.log0"]
+      }
+    }
+  },
+  "apps": {
+    "http": {
+      "grace_period": 5000000000,
+      "servers": {
+        "srv0": {
+          "listen": [":443"],
+          "protocols": ["h1", "h2"],
+          "routes": [
+            {
+              "match": [{"host": ["proxmox.example.com"]}],
+              "handle": [
+                {
+                  "handler": "subroute",
+                  "routes": [
+                    {
+                      "group": "group0",
+                      "handle": [
+                        {"handler": "headers", "request": {"delete": ["X-Forwarded-For"]}},
+                        {
+                          "handler": "subroute",
+                          "routes": [
+                            {
+                              "handle": [
+                                {
+                                  "handler": "reverse_proxy",
+                                  "transport": {"protocol": "http", "tls": {"insecure_skip_verify": true}},
+                                  "upstreams": [{"dial": "192.0.2.3:8006"}]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "match": [{"host": ["sonarr.example.com", "tv.example.com"]}],
+              "handle": [
+                {
+                  "handler": "subroute",
+                  "routes": [
+                    {
+                      "handle": [
+                        {
+                          "handler": "reverse_proxy",
+                          "transport": {"protocol": "http", "max_conns_per_host": 8},
+                          "upstreams": [{"dial": "192.0.2.10:8989"}]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "match": [{"host": ["wiki.example.com"]}],
+              "handle": [
+                {
+                  "handler": "subroute",
+                  "routes": [
+                    {
+                      "match": [{"path": ["/api/*"]}],
+                      "handle": [{"handler": "reverse_proxy", "upstreams": [{"dial": "[2001:db8::20]:3000"}]}]
+                    },
+                    {
+                      "handle": [{"handler": "reverse_proxy", "upstreams": [{"dial": "{http.request.host}:3000"}]}]
+                    }
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "match": [{"host": ["*.example.com"]}],
+              "handle": [
+                {
+                  "handler": "subroute",
+                  "routes": [
+                    {"handle": [{"handler": "reverse_proxy", "upstreams": [{"dial": "203.0.113.7:8080"}]}]}
+                  ]
+                }
+              ],
+              "terminal": true
+            }
+          ],
+          "tls_connection_policies": [
+            {"match": {"sni": ["proxmox.example.com"]}, "certificate_selection": {"any_tag": ["cert0"]}}
+          ]
+        }
+      }
+    },
+    "pki": {"certificate_authorities": {"local": {"install_trust": false}}},
+    "tls": {
+      "automation": {
+        "policies": [
+          {
+            "subjects": ["certs.example.com", "*.example.com"],
+            "issuers": [{"module": "acme", "ca": "https://acme.example.net/directory", "email": "admin@example.com"}]
+          }
+        ]
+      },
+      "certificates": {
+        "load_files": [
+          {"certificate": "/etc/caddy/certs/example.com.crt", "key": "/etc/caddy/certs/example.com.key", "tags": ["cert0"]}
+        ]
+      }
+    }
+  }
+}

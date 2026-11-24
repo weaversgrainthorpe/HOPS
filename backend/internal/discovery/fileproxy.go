@@ -7,7 +7,8 @@ package discovery
 // address said as a note ("behind your proxy: 192.0.2.10:8003").
 //
 // Read from the forms HOPS already reads: a Caddyfile (site blocks with
-// reverse_proxy), nginx (server blocks with server_name and proxy_pass, and
+// reverse_proxy), Caddy's JSON config (routes' host matchers and their
+// reverse_proxy upstreams, Task 159), nginx (server blocks with server_name and proxy_pass, and
 // upstream blocks), Traefik rules (YAML, TOML or labels: a router's
 // Host(`…`) rule and its service's url) and an Nginx Proxy Manager export
 // (domain_names with forward_host and forward_port). Read in memory only.
@@ -43,52 +44,65 @@ const (
 	maxTraefikDepth = 32
 )
 
-// proxyPairs finds the name → forwarded-to address pairs in text.
-func proxyPairs(text string) []ProxyPair {
-	var out []ProxyPair
-	seen := map[ProxyPair]bool{}
-	work := 0
-	add := func(names []string, ups []FileAddress) {
-		if len(names) > maxProxyPerBlock {
-			names = names[:maxProxyPerBlock]
-		}
-		if len(ups) > maxProxyPerBlock {
-			ups = ups[:maxProxyPerBlock]
-		}
-		if len(ups) == 0 {
+// pairCollector gathers unique pairs under the fixed limits above.
+type pairCollector struct {
+	out  []ProxyPair
+	seen map[ProxyPair]bool
+	work int
+}
+
+// add pairs each name with each forwarded-to address (at most
+// maxProxyPerBlock of each). Names that aren't a site's name (an address, a
+// wildcard like *.example.com, a word with no dot) are skipped.
+func (c *pairCollector) add(names []string, ups []FileAddress) {
+	if c.seen == nil {
+		c.seen = map[ProxyPair]bool{}
+	}
+	if len(names) > maxProxyPerBlock {
+		names = names[:maxProxyPerBlock]
+	}
+	if len(ups) > maxProxyPerBlock {
+		ups = ups[:maxProxyPerBlock]
+	}
+	if len(ups) == 0 {
+		return
+	}
+	for _, n := range names {
+		c.work++ // each name looked at counts too
+		if len(c.out) >= maxProxyPairs || c.work >= maxProxyWork {
 			return
 		}
-		for _, n := range names {
-			work++ // each name looked at counts too
-			if len(out) >= maxProxyPairs || work >= maxProxyWork {
+		n = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(n)), ".")
+		if !validFileHost(n) {
+			continue
+		}
+		if _, err := netip.ParseAddr(n); err == nil {
+			continue // an address is not a name
+		}
+		for _, u := range ups {
+			c.work++
+			if len(c.out) >= maxProxyPairs || c.work >= maxProxyWork {
 				return
 			}
-			n = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(n)), ".")
-			if !validFileHost(n) {
+			p := ProxyPair{Name: n, Upstream: u}
+			if c.seen[p] {
 				continue
 			}
-			if _, err := netip.ParseAddr(n); err == nil {
-				continue // an address is not a name
-			}
-			for _, u := range ups {
-				work++
-				if len(out) >= maxProxyPairs || work >= maxProxyWork {
-					return
-				}
-				p := ProxyPair{Name: n, Upstream: u}
-				if seen[p] {
-					continue
-				}
-				seen[p] = true
-				out = append(out, p)
-			}
+			c.seen[p] = true
+			c.out = append(c.out, p)
 		}
 	}
-	caddyPairs(text, add)
-	nginxPairs(text, add)
-	traefikPairs(text, add)
-	npmPairs(text, add)
-	return out
+}
+
+// proxyPairs finds the name → forwarded-to address pairs in text.
+func proxyPairs(text string) []ProxyPair {
+	var c pairCollector
+	caddyPairs(text, c.add)
+	caddyJSONPairs(text, c.add)
+	nginxPairs(text, c.add)
+	traefikPairs(text, c.add)
+	npmPairs(text, c.add)
+	return c.out
 }
 
 // parseUpstream reads one forwarded-to address: "10.0.0.9:8003",
@@ -468,6 +482,181 @@ func npmPairs(text string, add func([]string, []FileAddress)) {
 		}
 	}
 	walk(v, 0)
+}
+
+// maxCaddyJSONDepth: the deepest Caddy JSON routes are followed (a route's
+// subroute's routes, and so on). Real ones nest two or three deep.
+const maxCaddyJSONDepth = 32
+
+// parseCaddyJSON reads text as Caddy's JSON config (what "caddy adapt" gives,
+// or the admin API's /config/). looks: the text is a JSON object naming
+// "apps" and "servers", so it is meant as one. servers: its apps.http.servers
+// (nil when it isn't Caddy's JSON config). unreadable: it looks like one but
+// isn't valid JSON, so the caller must say so.
+func parseCaddyJSON(text string) (servers map[string]any, unreadable bool) {
+	t := strings.TrimSpace(text)
+	if !strings.HasPrefix(t, "{") || !strings.Contains(t, `"apps"`) || !strings.Contains(t, `"servers"`) {
+		return nil, false
+	}
+	var root map[string]any
+	if err := json.Unmarshal([]byte(t), &root); err != nil {
+		return nil, true
+	}
+	apps, _ := root["apps"].(map[string]any)
+	httpApp, _ := apps["http"].(map[string]any)
+	servers, _ = httpApp["servers"].(map[string]any)
+	return servers, false
+}
+
+// caddyVisitor is told what a Caddy JSON config holds, route by route: each
+// route's own host names, each reverse_proxy (the names it answers for and
+// the addresses it forwards to), and each path a route matches.
+type caddyVisitor struct {
+	host  func(name string)
+	proxy func(names []string, ups []FileAddress)
+	path  func(p string)
+}
+
+// walkCaddyJSON goes through every server's routes (and its error routes),
+// in server-name order. A nested route with no host of its own uses its
+// enclosing route's. Bounded: routes nested deeper than maxCaddyJSONDepth are
+// not followed, at most maxProxyPerBlock names of one route are paired
+// (pairCollector caps the rest of the pairing work), and every other step is
+// one step per part of the parsed file (at most fileSitesMaxBytes).
+func walkCaddyJSON(servers map[string]any, v caddyVisitor) {
+	names := make([]string, 0, len(servers))
+	for n := range servers {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	for _, n := range names {
+		srv, _ := servers[n].(map[string]any)
+		walkCaddyRoutes(srv["routes"], nil, 0, v)
+		if errs, ok := srv["errors"].(map[string]any); ok {
+			walkCaddyRoutes(errs["routes"], nil, 0, v)
+		}
+	}
+}
+
+func walkCaddyRoutes(routes any, hosts []string, depth int, v caddyVisitor) {
+	list, _ := routes.([]any)
+	if depth >= maxCaddyJSONDepth {
+		return
+	}
+	for _, r := range list {
+		route, _ := r.(map[string]any)
+		if route == nil {
+			continue
+		}
+		var own []string
+		matches, _ := route["match"].([]any)
+		for _, m := range matches {
+			mm, _ := m.(map[string]any)
+			hs, _ := mm["host"].([]any)
+			for _, h := range hs {
+				s, ok := h.(string)
+				if !ok {
+					continue
+				}
+				// Every name is an address (the caller counts any past its
+				// limit); at most maxProxyPerBlock are paired.
+				if v.host != nil {
+					v.host(s)
+				}
+				if len(own) < maxProxyPerBlock {
+					own = append(own, s)
+				}
+			}
+			ps, _ := mm["path"].([]any)
+			for _, p := range ps {
+				if s, ok := p.(string); ok && v.path != nil {
+					v.path(s)
+				}
+			}
+		}
+		use := hosts
+		if len(own) > 0 {
+			use = own
+		}
+		walkCaddyHandlers(route["handle"], use, depth+1, v)
+	}
+}
+
+func walkCaddyHandlers(handle any, hosts []string, depth int, v caddyVisitor) {
+	list, _ := handle.([]any)
+	for _, h := range list {
+		hm, _ := h.(map[string]any)
+		if hm == nil {
+			continue
+		}
+		if hm["handler"] == "reverse_proxy" && v.proxy != nil {
+			if ups := caddyUpstreams(hm); len(ups) > 0 {
+				v.proxy(hosts, ups)
+			}
+		}
+		// A subroute (and any other handler with routes of its own).
+		if rs, ok := hm["routes"]; ok {
+			walkCaddyRoutes(rs, hosts, depth, v)
+		}
+	}
+}
+
+// caddyUpstreams reads a reverse_proxy handler's upstreams[].dial: https when
+// its transport speaks TLS ({"protocol":"http","tls":{…}}), else http. A dial
+// holding a placeholder ({http.request.host}) or a unix socket is skipped.
+func caddyUpstreams(h map[string]any) []FileAddress {
+	scheme := "http"
+	if tr, ok := h["transport"].(map[string]any); ok && tr["tls"] != nil {
+		scheme = "https"
+	}
+	list, _ := h["upstreams"].([]any)
+	var out []FileAddress
+	for _, u := range list {
+		um, _ := u.(map[string]any)
+		dial, _ := um["dial"].(string)
+		if a, ok := caddyDial(dial, scheme); ok {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// caddyDial reads one dial address: "192.0.2.3:8006", "[2001:db8::3]:8006",
+// "nas.lan:5000", "tcp/192.0.2.3:80".
+func caddyDial(dial, scheme string) (FileAddress, bool) {
+	dial = strings.TrimSpace(dial)
+	for _, p := range []string{"tcp/", "tcp4/", "tcp6/"} {
+		dial = strings.TrimPrefix(dial, p)
+	}
+	if dial == "" || strings.ContainsAny(dial, "{}$") {
+		return FileAddress{}, false
+	}
+	if strings.HasPrefix(dial, "[") {
+		ap, err := netip.ParseAddrPort(dial)
+		if err != nil || ap.Port() == 0 {
+			return FileAddress{}, false
+		}
+		return FileAddress{Scheme: scheme, Host: ap.Addr().WithZone("").Unmap().String(), Port: int(ap.Port())}, true
+	}
+	if strings.Contains(dial, "://") {
+		return FileAddress{}, false
+	}
+	a, ok := parseUpstream(dial)
+	if !ok {
+		return FileAddress{}, false
+	}
+	a.Scheme = scheme
+	return a, true
+}
+
+// caddyJSONPairs reads Caddy's JSON config: each route's host names and the
+// reverse_proxy upstreams under it.
+func caddyJSONPairs(text string, add func([]string, []FileAddress)) {
+	servers, _ := parseCaddyJSON(text)
+	if servers == nil {
+		return
+	}
+	walkCaddyJSON(servers, caddyVisitor{proxy: add})
 }
 
 // upstreamPort is a's port, or its scheme's usual one (http when none was written).

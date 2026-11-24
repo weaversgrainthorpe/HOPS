@@ -128,7 +128,7 @@
     <p class="formats-title">What you can use:</p>
     <ul>
       <li><strong>Browser bookmarks:</strong> Chrome, Edge or Firefox: Bookmarks › Export (an .html file).</li>
-      <li><strong>Reverse proxy settings:</strong> a Caddyfile, an nginx .conf, Traefik rules, an Nginx Proxy Manager export.</li>
+      <li><strong>Reverse proxy settings:</strong> Caddy (a Caddyfile or its JSON config), an nginx .conf, Traefik rules, an Nginx Proxy Manager export.</li>
       <li><strong>Local DNS or DHCP lists:</strong> Pi-hole or AdGuard local DNS records, an Unbound or dnsmasq config, your router's DHCP list (only its IP addresses are read, each tried on ports 80 and 443).</li>
       <li><strong>nmap results:</strong> the file from <code>-oX</code> or <code>-oG</code>.</li>
       <li><strong>Anything else:</strong> any text with addresses in it, e.g. a notes file or a spreadsheet saved as CSV.</li>

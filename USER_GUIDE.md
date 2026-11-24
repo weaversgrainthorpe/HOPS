@@ -2994,8 +2994,8 @@ What you can use:
 
 - **Browser bookmarks:** Chrome, Edge or Firefox: Bookmarks › Export (an
   .html file).
-- **Reverse proxy settings:** a Caddyfile, an nginx .conf, Traefik rules, an
-  Nginx Proxy Manager export.
+- **Reverse proxy settings:** Caddy (a Caddyfile or its JSON config), an
+  nginx .conf, Traefik rules, an Nginx Proxy Manager export.
 - **Local DNS or DHCP lists:** Pi-hole or AdGuard local DNS records, an
   Unbound or dnsmasq config, your router's DHCP list (only its IP addresses
   are read, each tried on ports 80 and 443).
@@ -3028,7 +3028,7 @@ forwards to.
      offered under its **Tile address** (**Other paths**). HOPS checks only
      the first one that answers; the others are marked *not checked*;
    - **Behind your proxy**: the address a name forwards to (from a
-     Caddyfile, nginx, Traefik or Nginx Proxy Manager file). The name's row
+     Caddy, nginx, Traefik or Nginx Proxy Manager file). The name's row
      is used, and says *behind your proxy: 192.0.2.10:8003*. If the name
      gives no site (say it leads outside your home network), HOPS checks the
      address itself instead, and says so;

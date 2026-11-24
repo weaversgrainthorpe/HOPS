@@ -20,7 +20,7 @@ export function uploadLines(u: FileSitesUpload): string[] {
 
 /** True when an upload's answer is news to be careful about (nothing found, nothing checked). */
 export function uploadNeedsCare(u: FileSitesUpload): boolean {
-	return u.found === 0 || u.scanBusy || u.nmapUnreadable;
+	return u.found === 0 || u.scanBusy || u.nmapUnreadable || !!u.caddyUnreadable;
 }
 
 /** A "From your file" scan (a check of the addresses in one file, not a network scan). */
@@ -231,6 +231,8 @@ export function pathsFoundText(n: FileCheckNotes | null | undefined): string {
 export function fileWarningLines(n: FileCheckNotes | null | undefined): string[] {
 	const out: string[] = [];
 	if (n?.upload?.nmapUnreadable) out.push("This nmap file couldn't be read as nmap results; only the addresses in its text were used.");
+	if (n?.upload?.caddyUnreadable)
+		out.push("This file looks like Caddy's JSON config, but HOPS couldn't read it as one (it isn't valid JSON), so only the addresses in its text were used and no name was matched to the address it forwards to.");
 	if (n?.summary?.stopped) out.push(`The check stopped before it finished: ${n.summary.stopped.replace(/\.$/, '')}.`);
 	return out;
 }

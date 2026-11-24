@@ -115,6 +115,26 @@ func TestUploadNoAddresses(t *testing.T) {
 	}
 }
 
+// Task 159: a file meant as Caddy's JSON config that isn't valid JSON is
+// said: in the answer's words when no check starts, and kept with the check
+// (for its results page) when one does.
+func TestUploadCaddyJSONUnreadableSaid(t *testing.T) {
+	c, r, _ := newFileSitesClient(t)
+	code, out := c.upload(`{"apps": {"http": {"servers": {"srv0": {"routes": [`)
+	if code != http.StatusOK || out["caddyUnreadable"] != true || !hasMessage(out, fileSitesNoneFoundText) || !hasMessage(out, fileSitesCaddyUnreadText) {
+		t.Fatalf("nothing found: %d %v", code, out)
+	}
+	code, out = c.upload(`{"apps": {"http": {"servers": {"srv0": {"listen": ["127.0.0.1:9"`)
+	if code != http.StatusOK || out["caddyUnreadable"] != true || out["scanId"] == nil || hasMessage(out, fileSitesCaddyUnreadText) {
+		t.Fatalf("check started: %d %v", code, out)
+	}
+	waitIdle(t, r)
+	notes, err := r.discoveryStore.FileCheckNotes(out["scanId"].(string), false)
+	if err != nil || notes.Upload == nil || !notes.Upload.CaddyUnread {
+		t.Errorf("not kept with the check: %+v %v", notes, err)
+	}
+}
+
 // Task 142: an upload starts a check of this file's addresses only; its
 // counts and groups are kept with the check, public sites by host name only,
 // and nothing is kept between checks.

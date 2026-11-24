@@ -49,6 +49,10 @@ type Extracted struct {
 	// NmapUnreadable: the text looked like nmap XML (-oX) but could not be
 	// read as nmap results, so only the addresses in its text were used.
 	NmapUnreadable bool
+	// CaddyUnreadable: the text looked like Caddy's JSON config but is not
+	// valid JSON, so only the addresses in its text were used (and no name
+	// was paired with the address it forwards to).
+	CaddyUnreadable bool
 	// Refused: plain words saying why HOPS won't read this file at all (an
 	// nmap XML file built to use up memory). Nothing else is set then: the
 	// caller shows these words and stores nothing.
@@ -160,13 +164,24 @@ var fileSystemDirs = map[string]bool{
 }
 
 // ExtractAddresses finds the web addresses in text. nmap results (-oX or
-// -oG) are read as host and open-port pairs; anything else, including nmap
-// XML that does not parse strictly, gets the generic text scan.
+// -oG) are read as host and open-port pairs; Caddy's JSON config as its
+// routes' names and the addresses they forward to (Task 159); anything else,
+// including nmap XML or Caddy JSON that does not parse, gets the generic
+// text scan.
 //
 // Bounded: at most maxFileAddresses distinct addresses are read (the rest
 // are counted in NotRead), and the text is scanned in pieces, so memory does
 // not grow with the number of addresses in the file.
 func ExtractAddresses(text string) Extracted {
+	servers, caddyUnreadable := parseCaddyJSON(text)
+	if servers != nil {
+		return caddyJSONAddresses(servers)
+	}
+	if caddyUnreadable {
+		ex := scanText(text)
+		ex.CaddyUnreadable = true
+		return ex
+	}
 	if strings.Contains(text, "<nmaprun") {
 		ex, err := parseNmapXML(text)
 		if err == nil {
@@ -264,6 +279,39 @@ func scanText(text string) Extracted {
 	})
 	return Extracted{Addresses: set.list, Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
 		Proxies: proxyPairs(text)}
+}
+
+// caddyJSONAddresses reads Caddy's JSON config (Task 159): the addresses are
+// its routes' host names and its reverse_proxy upstreams, nothing else. Every
+// other string in it (logger names like http.log.access, log writer
+// addresses, the ACME issuer and its e-mail, TLS subjects, certificate file
+// paths, admin.listen) is a setting, not a site, so it is not read.
+// Wildcard names (*.example.com) and placeholders are not sites either.
+func caddyJSONAddresses(servers map[string]any) Extracted {
+	var set addrSet
+	paths := pathCollector{seen: map[string]bool{}}
+	var pairs pairCollector
+	walkCaddyJSON(servers, caddyVisitor{
+		host: func(h string) {
+			h = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(h)), ".")
+			if !validFileHost(h) {
+				return
+			}
+			if a, err := netip.ParseAddr(h); err == nil {
+				h = a.WithZone("").Unmap().String()
+			}
+			set.add(FileAddress{Host: h})
+		},
+		proxy: func(names []string, ups []FileAddress) {
+			for _, u := range ups {
+				set.add(u)
+			}
+			pairs.add(names, ups)
+		},
+		path: paths.collect,
+	})
+	return Extracted{Addresses: set.list, Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
+		Proxies: pairs.out}
 }
 
 func scanChunk(text string, set *addrSet) {

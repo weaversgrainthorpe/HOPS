@@ -21,6 +21,10 @@ func TestExtract_SourcesListed(t *testing.T) {
 		{"Caddyfile", "Caddyfile", []string{
 			"|immich.home.example|0|", "|10.20.0.123|2283|", "|postgres.home.example|0|",
 			"|10.20.0.124|5050|", "|grafana.home.example|0|", "|10.20.0.125|3000|"}},
+		// Caddy's JSON config (Task 159): only its routes' names and the addresses they forward to.
+		{"Caddy JSON config", "sources/caddy.json", []string{
+			"|proxmox.example.com|0|", "https|192.0.2.3|8006|", "|sonarr.example.com|0|", "|tv.example.com|0|",
+			"http|192.0.2.10|8989|", "|wiki.example.com|0|", "http|2001:db8::20|3000|", "http|203.0.113.7|8080|"}},
 		{"nginx .conf", "sources/nginx.conf", []string{
 			"http|192.168.1.30|3000|", "http|192.168.1.31|8096|", "|grafana.lan|0|", "|jellyfin.lan|0|", "|192.168.1.32|8123|"}},
 		{"Traefik rules", "sources/traefik-dynamic.yml", []string{"http|192.168.1.30|3000|", "|grafana.lan|0|"}},

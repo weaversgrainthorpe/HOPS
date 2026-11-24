@@ -32,10 +32,12 @@ const fileSitesMaxBytes int64 = 5 << 20
 // Words the page shows as they are.
 const (
 	fileSitesNoneFoundText = "No addresses found in this file."
-	fileSitesBusyFileCheck = "HOPS is still checking another file. Give it this file again when that check finishes."
-	fileSitesBusyScan      = "A network scan is running. Give HOPS this file again when the scan finishes."
-	fileSitesBusyUnknown   = "Another scan or check is running. Give HOPS this file again when it finishes."
-	fileSitesUploadBusy    = "HOPS is already reading another file. Try again in a moment."
+	// fileSitesCaddyUnreadText: said when no check starts; a started check says it on its results page.
+	fileSitesCaddyUnreadText = "This file looks like Caddy's JSON config, but HOPS couldn't read it as one (it isn't valid JSON), so it only picked addresses out of its text. Check the file is complete, or save it from Caddy again."
+	fileSitesBusyFileCheck   = "HOPS is still checking another file. Give it this file again when that check finishes."
+	fileSitesBusyScan        = "A network scan is running. Give HOPS this file again when the scan finishes."
+	fileSitesBusyUnknown     = "Another scan or check is running. Give HOPS this file again when it finishes."
+	fileSitesUploadBusy      = "HOPS is already reading another file. Try again in a moment."
 	// fileUploadNotesNotKept: what the upload read couldn't be kept with its check.
 	fileUploadNotesNotKept = "HOPS couldn't save what it read from your file (how many addresses it found), so this page can't say it. Details are in Settings › Logs."
 	// fileSitesGoneText: the remembered list's old routes.
@@ -65,13 +67,15 @@ func (r *Router) handleCheckFileSites(w http.ResponseWriter, _ *http.Request) {
 // fileUploadAnswer is POST /api/discovery/file-sites's answer.
 type fileUploadAnswer struct {
 	// Found: the addresses in the file (NotRead of them past a limit).
-	Found          int     `json:"found"`
-	NmapOther      int     `json:"nmapOther"`
-	NotRead        int     `json:"notRead"`
-	NmapSkipped    int     `json:"nmapSkipped"`
-	NmapUnreadable bool    `json:"nmapUnreadable"`
-	ScanID         *string `json:"scanId"`
-	ScanBusy       bool    `json:"scanBusy"`
+	Found          int  `json:"found"`
+	NmapOther      int  `json:"nmapOther"`
+	NotRead        int  `json:"notRead"`
+	NmapSkipped    int  `json:"nmapSkipped"`
+	NmapUnreadable bool `json:"nmapUnreadable"`
+	// CaddyUnreadable: the file looked like Caddy's JSON config but couldn't be read as it.
+	CaddyUnreadable bool    `json:"caddyUnreadable"`
+	ScanID          *string `json:"scanId"`
+	ScanBusy        bool    `json:"scanBusy"`
 	// Messages: plain words the page shows as they are ("nothing found",
 	// "a scan is running").
 	Messages []string `json:"messages"`
@@ -108,15 +112,25 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 	}
 	ans := fileUploadAnswer{
 		Found: len(ex.Addresses) + ex.NotRead, NmapOther: ex.NmapOther, NotRead: ex.NotRead,
-		NmapSkipped: ex.NmapSkipped, NmapUnreadable: ex.NmapUnreadable, Messages: []string{},
+		NmapSkipped: ex.NmapSkipped, NmapUnreadable: ex.NmapUnreadable, CaddyUnreadable: ex.CaddyUnreadable,
+		Messages: []string{},
+	}
+	// When no check starts, the page shows only these sentences, so a Caddy
+	// JSON file that couldn't be read is said here (a started check says it
+	// on its results page).
+	caddyUnread := func() {
+		if ex.CaddyUnreadable {
+			ans.Messages = append(ans.Messages, fileSitesCaddyUnreadText)
+		}
 	}
 	if len(ex.Addresses) == 0 {
 		ans.Messages = append(ans.Messages, fileSitesNoneFoundText)
+		caddyUnread()
 		writeJSON(w, ans)
 		return
 	}
 	notes := discovery.FileUploadNotes{Found: ans.Found, NotRead: ans.NotRead, NmapOther: ans.NmapOther,
-		NmapSkipped: ans.NmapSkipped, NmapUnread: ans.NmapUnreadable}
+		NmapSkipped: ans.NmapSkipped, NmapUnread: ans.NmapUnreadable, CaddyUnread: ans.CaddyUnreadable}
 	id, busy, err := r.startFileCheck(req, discovery.PlanFromExtracted(ex), notes)
 	if err != nil {
 		slog.Error("discovery: couldn't start a file check", "component", "discovery", "error", err)
@@ -127,6 +141,7 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 		// Nothing is kept: the file is checked only when given again.
 		ans.ScanBusy = true
 		ans.Messages = append(ans.Messages, r.fileSitesBusyReason())
+		caddyUnread()
 	} else {
 		ans.ScanID = &id
 	}

@@ -901,6 +901,14 @@ describe('a file check: where every address went (Task 142)', () => {
     expect(warnings).toContain('The check stopped before it finished: the time limit was reached.');
   });
 
+  it('a Caddy JSON file that could not be read is in the warnings (Task 159)', async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [],
+      fileNotes: { upload: { found: 1, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false, caddyUnreadable: true }, summary: summary({ found: 1, notChecked: 1 }), groups: {} } });
+    render(Page);
+    await waitFor(() => expect(document.querySelector('.warnings')).toBeTruthy());
+    expect(document.querySelector('.warnings')?.textContent ?? '').toContain("This file looks like Caddy's JSON config, but HOPS couldn't read it as one");
+  });
+
   it('a check that is still running shows no counts yet', async () => {
     m.getScan.mockResolvedValue({ scan: { ...fileScan('running'), progressDone: 1, progressTotal: 4 }, results: [], recentHosts: [], phase: '', progressOf: 'addresses', warnings: [],
       fileNotes: { upload: { found: 4, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false } } });

@@ -137,6 +137,8 @@ type FileUploadNotes struct {
 	NmapOther   int  `json:"nmapOther"`
 	NmapSkipped int  `json:"nmapSkipped"`
 	NmapUnread  bool `json:"nmapUnreadable"`
+	// CaddyUnread: the file looked like Caddy's JSON config but couldn't be read as it.
+	CaddyUnread bool `json:"caddyUnreadable"`
 }
 
 // FileEntry is one address of the file that didn't become a row, with why.
