@@ -21,22 +21,33 @@ func TestScanWarningsKeptAfterRestart(t *testing.T) {
 	}
 	o.addWarning(sc.ID, "Apple TVs and printers may be missing.")
 	o.addWarning(sc.ID, "Apple TVs and printers may be missing.") // once
-	o.addWarning(sc.ID, "Some names may be missing.")
+	o.addWarningKind(sc.ID, WarningKindNamesMissing, "Some names may be missing.")
 
 	restarted := NewOrchestrator(store, svc)
 	t.Cleanup(restarted.Stop)
 	sc, _ = store.GetScan(sc.ID)
-	if got := restarted.SavedWarnings(sc); !slices.Equal(got, []string{"Apple TVs and printers may be missing.", "Some names may be missing."}) {
-		t.Errorf("after a restart: %q", got)
+	got := restarted.SavedWarnings(sc)
+	if !slices.Equal(got.Warnings, []string{"Apple TVs and printers may be missing.", "Some names may be missing."}) {
+		t.Errorf("after a restart: %q", got.Warnings)
+	}
+	// Fix round (I3, I4): the names flag is typed and kept; a scan whose
+	// warnings are all here has no "not kept" note.
+	if !got.NamesMissing || got.NotKept != "" {
+		t.Errorf("after a restart: names missing %v, not kept %q", got.NamesMissing, got.NotKept)
 	}
 
-	// A scan made before warnings were kept: said, once it has finished.
+	// A scan made before warnings were kept: an information note, never one of its warnings.
 	if _, err := store.db.Exec(`UPDATE scans SET keeps_warnings = 0 WHERE id = ?`, sc.ID); err != nil {
 		t.Fatal(err)
 	}
 	sc, _ = store.GetScan(sc.ID)
-	if got := restarted.SavedWarnings(sc); !slices.Contains(got, WarningsOlderScan) {
-		t.Errorf("older scan: %q", got)
+	if got := restarted.SavedWarnings(sc); got.NotKept != "older" || len(got.Warnings) != 2 {
+		t.Errorf("older scan: %+v", got)
+	}
+	// Not while it runs.
+	sc.State = StateRunning
+	if got := restarted.SavedWarnings(sc); got.NotKept != "" {
+		t.Errorf("running: %+v", got)
 	}
 
 	// Deleted with the scan.
@@ -59,12 +70,23 @@ func TestScanWarningsNotSavedSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	o.addWarning(sc.ID, "Some names may be missing.")
-	got := o.SavedWarnings(sc)
+	got := o.SavedWarnings(sc).Warnings
 	joined := strings.Join(got, "\n")
 	for _, want := range []string{"Some names may be missing.", WarningsNotSaved, "couldn't read the warnings saved with this scan"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("warnings lack %q: %q", want, got)
 		}
+	}
+	// Fix round (M-a): marked, so after a restart the page says some may be missing.
+	sc, _ = store.GetScan(sc.ID)
+	if sc.WarningsKept != WarningsKeptSomeLost {
+		t.Errorf("keeps_warnings = %d, want %d", sc.WarningsKept, WarningsKeptSomeLost)
+	}
+	restarted := NewOrchestrator(store, nil)
+	t.Cleanup(restarted.Stop)
+	sc.State = StateComplete
+	if v := restarted.SavedWarnings(sc); v.NotKept != "some-lost" {
+		t.Errorf("after a restart: %+v", v)
 	}
 }
 

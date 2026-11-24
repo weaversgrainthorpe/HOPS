@@ -87,10 +87,22 @@ type Scan struct {
 	// DomainLinks is the domain this network scan tried each named machine's
 	// link on (Your domain, Task 138); "" when it was off.
 	DomainLinks string `json:"domainLinks,omitempty"`
-	// KeepsWarnings (Task 161): its warnings are saved with it. False for a
-	// scan made before, whose warnings were gone once HOPS restarted.
-	KeepsWarnings bool `json:"-"`
+	// WarningsKept (Task 161, scans.keeps_warnings): WarningsKeptYes when its
+	// warnings are saved with it; WarningsKeptOlder for a scan made before
+	// 3.2; WarningsKeptSomeLost when one couldn't be saved.
+	WarningsKept int `json:"-"`
 }
+
+// What scans.keeps_warnings holds (Scan.WarningsKept).
+const (
+	WarningsKeptOlder    = 0
+	WarningsKeptYes      = 1
+	WarningsKeptSomeLost = 2
+)
+
+// WarningKindNamesMissing: the warning saying names couldn't be looked up
+// (typed, so the page's Your domain line points at it without matching words).
+const WarningKindNamesMissing = "names-missing"
 
 // Result is one detector match against one host:port. Multiple detectors
 // can match the same host/port; each emits its own row.

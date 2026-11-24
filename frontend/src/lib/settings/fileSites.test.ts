@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { proxyCountLines, progressText, fileAccounting, fileFoundText, behindNote, rowPaths, isPathWordRow, deleteScanQuestion, uploadLines, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE, FILE_NPM_UNREADABLE, FILE_CADDY_NO_SITES, NMAP_UNREADABLE, groupListedText } from './fileSites';
+import { proxyCountLines, progressText, fileAccounting, fileFoundText, behindNote, rowPaths, isPathWordRow, deleteScanQuestion, uploadLines, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE, FILE_NPM_UNREADABLE, FILE_CADDY_NO_SITES, NMAP_UNREADABLE, groupListedText, warningsNotKeptText } from './fileSites';
 import type { FileCheckNotes, FileCheckSummary } from '$lib/utils/api';
 
 const check = (done: number, total: number) => ({ intensity: 'file', cidr: 'from-file', progressDone: done, progressTotal: total });
@@ -169,5 +169,17 @@ describe('Task 161 fix round: pattern site names are said (M-b)', () => {
 			"1 site name in your proxy settings is a pattern (like sonarr.* or *.example.com), not one site's name, so HOPS lists that site by the address it forwards to instead."
 		]);
 		expect(proxyCountLines({ proxyPatterns: 3 })[0]).toContain('3 site names in your proxy settings are patterns');
+	});
+});
+
+describe('Task 161 fix round: why warnings may not all be shown (I4, M-a)', () => {
+	it('says where to click, for a scan and for a check; nothing when all are here', () => {
+		expect(warningsNotKeptText('older', { intensity: 'light' })).toBe(
+			"This scan is from an older HOPS, which didn't keep a scan's warnings after a restart, so any it had aren't shown here. If something looks missing, click Edit & re-scan above to run it again."
+		);
+		expect(warningsNotKeptText('some-lost', { intensity: 'full' })).toContain("HOPS couldn't save some of this scan's warnings");
+		expect(warningsNotKeptText('some-lost', { intensity: 'file' })).toContain('click Check a file above and give HOPS the file again');
+		expect(warningsNotKeptText('', { intensity: 'light' })).toBe('');
+		expect(warningsNotKeptText(undefined, null)).toBe('');
 	});
 });

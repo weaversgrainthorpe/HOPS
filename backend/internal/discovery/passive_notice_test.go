@@ -131,9 +131,13 @@ func TestEnrichDNS_ReverseFailuresBecomeWarning(t *testing.T) {
 		return nil, &net.DNSError{Err: "server misbehaving"}
 	}
 	resolvConfPath = filepath.Join(t.TempDir(), "absent") // no AXFR attempt
-	ws := enrichDNSForHosts(context.Background(), newHostAllowlist([]string{"10.0.0.7"}), newPassiveHints())
+	ws, namesMissing := enrichDNSForHosts(context.Background(), newHostAllowlist([]string{"10.0.0.7"}), newPassiveHints())
 	if !hasWarning(ws, "Some device names may be missing: 1 of 1 addresses") {
 		t.Fatalf("warnings = %q, want the reverse-DNS failure", ws)
+	}
+	// Task 161 fix round (I3): typed, and the first, so the scan saves it with its kind.
+	if !namesMissing || !strings.HasPrefix(ws[0], "Some device names may be missing") {
+		t.Errorf("names missing %v, first %q", namesMissing, ws[0])
 	}
 }
 
@@ -142,7 +146,10 @@ func TestEnrichDNS_UnreadableResolvConfBecomesWarning(t *testing.T) {
 	t.Cleanup(func() { lookupAddr, resolvConfPath = oldL, oldR })
 	lookupAddr = func(context.Context, string) ([]string, error) { return []string{"a.lan."}, nil }
 	resolvConfPath = t.TempDir() // a directory: unreadable as a file
-	ws := enrichDNSForHosts(context.Background(), newHostAllowlist([]string{"10.0.0.7"}), newPassiveHints())
+	ws, namesMissing := enrichDNSForHosts(context.Background(), newHostAllowlist([]string{"10.0.0.7"}), newPassiveHints())
+	if namesMissing {
+		t.Errorf("names all looked up, but said missing")
+	}
 	if !hasWarning(ws, "couldn't read this computer's name server settings") {
 		t.Fatalf("warnings = %q, want the resolv.conf read failure", ws)
 	}

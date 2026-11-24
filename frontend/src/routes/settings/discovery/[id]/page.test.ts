@@ -958,6 +958,24 @@ describe('a file check: where every address went (Task 142)', () => {
     expect(screen.getByTestId('file-line-behind').textContent?.replace(/\s+/g, ' ').trim()).toBe('Behind your proxy (0)');
   });
 
+  it('Task 161 fix round (I4): an older check says its warnings are not kept as an information note, never in the warnings box', async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [fileRow('r1', 'http://wiki.lan/')], recentHosts: [], phase: '', warnings: [], warningsNotKept: 'older' });
+    render(Page);
+    const note = await screen.findByTestId('warnings-not-kept');
+    expect(note.getAttribute('role')).toBe('status');
+    expect(note.className).toContain('tone-info');
+    expect(note.textContent).toContain("This check is from an older HOPS, which didn't keep a check's warnings after a restart");
+    expect(note.textContent).toContain('click Check a file above');
+    expect(document.querySelector('.status-banner.warnings')).toBeNull();
+  });
+
+  it('Task 161 fix round: no note when every warning is here', async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [fileRow('r1', 'http://wiki.lan/')], recentHosts: [], phase: '', warnings: [], warningsNotKept: '' });
+    render(Page);
+    await screen.findAllByText('http://wiki.lan/');
+    expect(screen.queryByTestId('warnings-not-kept')).toBeNull();
+  });
+
   it("Task 161 (M3): a row whose saved changes couldn't be read says so under its link", async () => {
     m.getScan.mockResolvedValue({ scan: fileScan('complete'), recentHosts: [], phase: '', warnings: [],
       results: [{ ...fileRow('r1', 'http://wiki.lan/'), detailsUnreadable: true }, fileRow('r2', 'http://nas.lan/')] });

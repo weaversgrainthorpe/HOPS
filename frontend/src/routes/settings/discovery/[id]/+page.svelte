@@ -48,7 +48,7 @@
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
   import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, SITE_NO_ICON, titleSignature, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { isFileScan, isFileRow, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote, isPathWordRow } from '$lib/settings/fileSites';
+  import { isFileScan, isFileRow, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote, isPathWordRow, warningsNotKeptText } from '$lib/settings/fileSites';
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   import { domainLine, domainSwitch, domainSummary, normaliseDomain, OLD_DOMAIN_NOTE } from '$lib/settings/domainLinks';
   import type { Entry } from '$lib/types';
@@ -63,8 +63,11 @@
   let phase = $state('');
   let progressOf = $state('');
   let warnings = $state<string[]>([]);
+  // Task 161: names HOPS couldn't look up (typed), and why warnings may not all be shown.
+  let namesMissing = $state(false);
+  let warningsNotKept = $state('');
   // Your domain (Task 138): what the scan found when it tried each named machine's link, counted.
-  let domainNote = $derived(domainSummary(results, scan?.domainLinks, scan?.state, warnings));
+  let domainNote = $derived(domainSummary(results, scan?.domainLinks, scan?.state, namesMissing));
   // The machines this scan ran out of time on, named (Task 119); shown with the warnings and a link
   // to this scan's Diagnostics.
   let outOfTime = $state('');
@@ -281,6 +284,8 @@
     recentHosts = [];
     phase = '';
     warnings = [];
+    namesMissing = false;
+    warningsNotKept = '';
     outOfTime = '';
     fileNotes = null;
     fileNotesError = '';
@@ -366,6 +371,8 @@
       phase = data.phase ?? '';
       progressOf = data.progressOf ?? '';
       warnings = data.warnings ?? [];
+      namesMissing = !!data.namesMissing;
+      warningsNotKept = data.warningsNotKept ?? '';
       outOfTime = data.outOfTime ?? '';
       leftOutCount = data.leftOutCount ?? 0;
       leftOutError = data.leftOutError ?? '';
@@ -1282,6 +1289,14 @@
     {#if fromFile && fileSummary}
       <!-- Where every address of the file went (Task 142): groups that add up to the number found. -->
       <FileCheckGroups notes={fileNotes} rows={fileRows} alreadyRows={fileRowsAlready} {dashboardsKnown} />
+    {/if}
+
+    {#if warningsNotKeptText(warningsNotKept, scan)}
+      <!-- Task 161 fix round (I4): provenance, not a problem the scan had: the information note's look. -->
+      <p class="status-banner boxed tone-info domain-summary" role="status" data-testid="warnings-not-kept">
+        <Icon icon="mdi:information-outline" width="20" />
+        <span>{warningsNotKeptText(warningsNotKept, scan)}</span>
+      </p>
     {/if}
 
     {#if domainNote}

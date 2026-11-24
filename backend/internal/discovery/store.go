@@ -55,11 +55,37 @@ func (s *Store) CreateScanWithDomain(id, cidr, intensity, label, domain string, 
 	return s.GetScan(id)
 }
 
-// AddScanWarning saves one of a scan's warnings with it (Task 161), once.
-func (s *Store) AddScanWarning(scanID, msg string) error {
-	_, err := s.db.Exec(`INSERT OR IGNORE INTO scan_warnings (scan_id, seq, message)
-		VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM scan_warnings WHERE scan_id = ?), ?)`, scanID, scanID, msg)
+// AddScanWarning saves one of a scan's warnings with it (Task 161), once,
+// with its kind ("" for most).
+func (s *Store) AddScanWarning(scanID, kind, msg string) error {
+	_, err := s.db.Exec(`INSERT OR IGNORE INTO scan_warnings (scan_id, seq, message, kind)
+		VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM scan_warnings WHERE scan_id = ?), ?, ?)`, scanID, scanID, msg, kind)
 	return err
+}
+
+// MarkWarningsLost records that one of a scan's warnings couldn't be saved,
+// so after a restart its page says some may be missing (fix round, M-a).
+func (s *Store) MarkWarningsLost(scanID string) error {
+	_, err := s.db.Exec(`UPDATE scans SET keeps_warnings = ? WHERE id = ?`, WarningsKeptSomeLost, scanID)
+	return err
+}
+
+// ScanWarningKinds is the kinds of a scan's saved warnings.
+func (s *Store) ScanWarningKinds(scanID string) (map[string]bool, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT kind FROM scan_warnings WHERE scan_id = ? AND kind != ''`, scanID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			return nil, err
+		}
+		out[k] = true
+	}
+	return out, rows.Err()
 }
 
 // ScanWarnings is a scan's saved warnings, in the order they were raised.
@@ -102,7 +128,7 @@ func (s *Store) GetScan(id string) (*Scan, error) {
 	`, id).Scan(
 		&sc.ID, &sc.CreatedAt, &createdBy, &sc.CIDR, &sc.Intensity, &sc.State,
 		&sc.ProgressTotal, &sc.ProgressDone, &startedAt, &finishedAt,
-		&sc.ErrorMessage, &sc.Label, &sc.InternalDomain, &sc.DomainLinks, &sc.KeepsWarnings,
+		&sc.ErrorMessage, &sc.Label, &sc.InternalDomain, &sc.DomainLinks, &sc.WarningsKept,
 	)
 	if err != nil {
 		return nil, err
@@ -141,7 +167,7 @@ func (s *Store) ListScans() ([]*Scan, error) {
 		if err := rows.Scan(
 			&sc.ID, &sc.CreatedAt, &createdBy, &sc.CIDR, &sc.Intensity, &sc.State,
 			&sc.ProgressTotal, &sc.ProgressDone, &startedAt, &finishedAt,
-			&sc.ErrorMessage, &sc.Label, &sc.InternalDomain, &sc.DomainLinks, &sc.KeepsWarnings,
+			&sc.ErrorMessage, &sc.Label, &sc.InternalDomain, &sc.DomainLinks, &sc.WarningsKept,
 		); err != nil {
 			return nil, err
 		}

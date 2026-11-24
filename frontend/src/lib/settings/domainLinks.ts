@@ -90,9 +90,6 @@ export function domainSwitch(dc: DomainCheck | undefined, current: string): { la
   return { label: 'Use the address instead', url: dc.addressUrl };
 }
 
-/** The start of the scan warning for names that couldn't be looked up (the server's words, discovery/dns.go). */
-export const NAMES_MISSING_LEAD = 'Some device names may be missing:';
-
 const PARTS: readonly [string, string, string][] = [
   // outcome, one, many
   ['same', 'is the same app and uses the link by name', 'are the same app and use the link by name'],
@@ -113,7 +110,7 @@ const PARTS: readonly [string, string, string][] = [
  * The scan's counts ("" when the scan didn't try links on a domain), e.g. "Your domain: 3 rows have a machine name. 2 are
  * the same app and use the link by name, 1 had no answer. Each row says what happened under its link."
  */
-export function domainSummary(rows: readonly { domainCheck?: DomainCheck }[], scanDomain?: string, scanState?: string, warnings: readonly string[] = []): string {
+export function domainSummary(rows: readonly { domainCheck?: DomainCheck }[], scanDomain?: string, scanState?: string, namesMissing = false): string {
   const counts = new Map<string, number>();
   let total = 0;
   for (const r of rows) {
@@ -126,8 +123,8 @@ export function domainSummary(rows: readonly { domainCheck?: DomainCheck }[], sc
   if (total === 0) {
     if (!scanDomain) return '';
     if (scanState === 'complete' || scanState === 'promoted') {
-      // Task 161 (L8): tied to the names HOPS couldn't look up, when the scan's warnings say some.
-      const lookups = warnings.some((w) => w.startsWith(NAMES_MISSING_LEAD)) ? " HOPS couldn't look up some machines' names (see the warnings above)." : '';
+      // Task 161 (L8): tied to the names HOPS couldn't look up, when the server says some (a typed flag).
+      const lookups = namesMissing ? " HOPS couldn't look up some machines' names (see the warnings above)." : '';
       return `Your domain: no row had a machine name, so no link by name was tried.${lookups}`;
     }
     if (scanState === 'failed' || scanState === 'cancelled') return 'Your domain: the scan ended before any machine with a name was checked.';

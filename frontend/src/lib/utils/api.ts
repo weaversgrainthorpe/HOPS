@@ -2004,6 +2004,11 @@ export async function getScan(id: string, resultsSince?: string): Promise<{
   /** What the progress counts while a file check runs: "names" (looked up), then "addresses" (checked). */
   progressOf?: string;
   warnings?: string[];
+  /** Some machines' names couldn't be looked up (typed, Task 161): Your domain's line says so. */
+  namesMissing?: boolean;
+  /** Why this scan's warnings may not all be shown (Task 161): 'older' (made before HOPS kept them),
+   *  'some-lost' (one couldn't be saved), or '' when they are all here. An information note, not a warning. */
+  warningsNotKept?: '' | 'older' | 'some-lost';
   /** The machines the scan ran out of time on, named (Task 119); '' or absent for none. The page adds a link to this scan's Diagnostics. */
   outOfTime?: string;
   /** Old scans only (before 3.2): rows removed because the same service found by its name on the home domain took their place; old id → the replacement. */

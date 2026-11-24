@@ -80,6 +80,10 @@ type Orchestrator struct {
 	// these enrichment sources failed" instead of a silent success.
 	warningsMu sync.RWMutex
 	warnings   map[string][]string
+	// warningKinds: the kinds of a scan's warnings held here (addWarningKind).
+	warningKinds map[string]map[string]bool
+	// readFailLogged: scans whose saved warnings couldn't be read, logged once.
+	readFailLogged sync.Map
 
 	// filePlans: what a file check looks at (SubmitFileCheck), by scan id.
 	// In memory only: a file's addresses are never kept between checks.
@@ -159,10 +163,25 @@ func (o *Orchestrator) clearRecent(scanID string) {
 // per-message — the same warning is recorded only once even if the
 // underlying source fails repeatedly.
 func (o *Orchestrator) addWarning(scanID, msg string) {
+	o.addWarningKind(scanID, "", msg)
+}
+
+// addWarningKind is addWarning with a kind the page reads as a flag
+// (WarningKindNamesMissing), never by matching its words.
+func (o *Orchestrator) addWarningKind(scanID, kind, msg string) {
 	if scanID == "" || msg == "" {
 		return
 	}
 	o.warningsMu.Lock()
+	if kind != "" {
+		if o.warningKinds == nil {
+			o.warningKinds = map[string]map[string]bool{}
+		}
+		if o.warningKinds[scanID] == nil {
+			o.warningKinds[scanID] = map[string]bool{}
+		}
+		o.warningKinds[scanID][kind] = true
+	}
 	for _, existing := range o.warnings[scanID] {
 		if existing == msg {
 			o.warningsMu.Unlock()
@@ -175,9 +194,13 @@ func (o *Orchestrator) addWarning(scanID, msg string) {
 		return // a test's orchestrator with no store
 	}
 	// Task 161: saved with the scan, so its page still says it after a
-	// restart. If it can't be, that is said too (until a restart, here).
-	if err := o.store.AddScanWarning(scanID, msg); err != nil {
+	// restart. If it can't be, that is said now, and the scan is marked so
+	// that after a restart its page says some may be missing (M-a).
+	if err := o.store.AddScanWarning(scanID, kind, msg); err != nil {
 		slog.Error("discovery: couldn't save a scan's warning", "component", "discovery", "scan_id", scanID, "error", err)
+		if merr := o.store.MarkWarningsLost(scanID); merr != nil {
+			slog.Error("discovery: couldn't mark a scan's warnings as not all saved", "component", "discovery", "scan_id", scanID, "error", merr)
+		}
 		o.warningsMu.Lock()
 		if !slices.Contains(o.warnings[scanID], WarningsNotSaved) {
 			o.warnings[scanID] = append(o.warnings[scanID], WarningsNotSaved)
@@ -205,29 +228,52 @@ const WarnProgressNotSaved = "HOPS couldn't save this scan's progress while it r
 // only until HOPS restarts.
 const WarningsNotSaved = "HOPS couldn't save this scan's warnings with it, so they will be gone if HOPS restarts. Details are in Settings › Logs."
 
-// WarningsOlderScan: a finished scan made before HOPS saved warnings (Task
-// 161); any it had were gone once HOPS restarted.
-const WarningsOlderScan = "This scan was made by an older version of HOPS, which didn't keep the problems a scan had once HOPS restarted, so any it had aren't shown here. If something looks missing, run the scan again."
+// ScanWarnings is what a scan's results page says about its warnings.
+type ScanWarnings struct {
+	// Warnings: those saved with it, then any held only here (one that
+	// couldn't be saved); a failed read is said, never read as "none".
+	Warnings []string
+	// NamesMissing: names couldn't be looked up (WarningKindNamesMissing).
+	NamesMissing bool
+	// NotKept (fix round, I4): "older" for a finished scan made before
+	// warnings were kept, "some-lost" for one where a warning couldn't be
+	// saved; "" otherwise. Said as an information note, not a warning.
+	NotKept string
+}
 
-// SavedWarnings is a scan's warnings for its results page: those saved with
-// it, then any held only here (one that couldn't be saved). An older scan,
-// finished, says its warnings may be missing. A failed read is said, never
-// read as "no warnings".
-func (o *Orchestrator) SavedWarnings(sc *Scan) []string {
+// SavedWarnings is a scan's warnings for its results page.
+func (o *Orchestrator) SavedWarnings(sc *Scan) ScanWarnings {
+	out := ScanWarnings{Warnings: []string{}}
 	saved, err := o.store.ScanWarnings(sc.ID)
-	out := []string{}
-	if err != nil {
-		slog.Error("discovery: couldn't read a scan's warnings", "component", "discovery", "scan_id", sc.ID, "error", err)
-		out = append(out, "HOPS couldn't read the warnings saved with this scan, so some may be missing here. Reload the page; if it keeps happening, see Settings › Logs.")
+	kinds, kerr := map[string]bool{}, error(nil)
+	if err == nil {
+		kinds, kerr = o.store.ScanWarningKinds(sc.ID)
 	}
-	out = append(out, saved...)
+	if err == nil {
+		err = kerr
+	}
+	if err != nil {
+		// Logged once per scan: the page asks about once a second (N6).
+		if _, logged := o.readFailLogged.LoadOrStore(sc.ID, true); !logged {
+			slog.Error("discovery: couldn't read a scan's warnings", "component", "discovery", "scan_id", sc.ID, "error", err)
+		}
+		out.Warnings = append(out.Warnings, "HOPS couldn't read the warnings saved with this scan, so some may be missing here. Reload the page; if it keeps happening, see Settings › Logs.")
+	}
+	out.Warnings = append(out.Warnings, saved...)
 	for _, w := range o.Warnings(sc.ID) {
-		if !slices.Contains(out, w) {
-			out = append(out, w)
+		if !slices.Contains(out.Warnings, w) {
+			out.Warnings = append(out.Warnings, w)
 		}
 	}
-	if !sc.KeepsWarnings && sc.State != StatePending && sc.State != StateRunning {
-		out = append(out, WarningsOlderScan)
+	o.warningsMu.RLock()
+	out.NamesMissing = kinds[WarningKindNamesMissing] || o.warningKinds[sc.ID][WarningKindNamesMissing]
+	o.warningsMu.RUnlock()
+	switch {
+	case sc.State == StatePending || sc.State == StateRunning:
+	case sc.WarningsKept == WarningsKeptOlder:
+		out.NotKept = "older"
+	case sc.WarningsKept == WarningsKeptSomeLost:
+		out.NotKept = "some-lost"
 	}
 	return out
 }
@@ -1414,8 +1460,13 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	// never emit Results. Bounded by a 4s child ctx so a stalled DNS
 	// server can't drag out the prelude.
 	dctx, dcancel := context.WithTimeout(ctx, 4*time.Second)
-	for _, w := range enrichDNSForHosts(dctx, allow, hints) {
-		o.addWarning(scanID, w)
+	dnsWarnings, namesMissing := enrichDNSForHosts(dctx, allow, hints)
+	for i, w := range dnsWarnings {
+		kind := ""
+		if i == 0 && namesMissing {
+			kind = WarningKindNamesMissing // the first is the names one (enrichDNSForHosts)
+		}
+		o.addWarningKind(scanID, kind, w)
 	}
 	dcancel()
 

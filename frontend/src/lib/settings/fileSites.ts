@@ -212,6 +212,20 @@ export function fileAccounting(
 	return { found: s.found, lines: lines.filter((l) => l.n > 0 || (l.key === 'behind' && proxyFile)), addsUp: total === s.found };
 }
 
+/** Why a scan's warnings may not all be shown (Task 161 fix round, I4 and M-a), as an information note
+ *  under the title, with where to click to run it again; '' when they are all here. */
+export function warningsNotKeptText(kind: string | undefined, s: { intensity?: string } | null | undefined): string {
+	const file = isFileScan(s);
+	const again = file
+		? 'click Check a file above and give HOPS the file again'
+		: 'click Edit & re-scan above to run it again';
+	if (kind === 'older')
+		return `This ${file ? 'check' : 'scan'} is from an older HOPS, which didn't keep a ${file ? 'check' : 'scan'}'s warnings after a restart, so any it had aren't shown here. If something looks missing, ${again}.`;
+	if (kind === 'some-lost')
+		return `HOPS couldn't save some of this ${file ? 'check' : 'scan'}'s warnings, so any it had may not all be shown here. If something looks missing, ${again}. Details are in Settings › Logs.`;
+	return '';
+}
+
 /** Said in a group whose list couldn't be saved when the check ran (Task 161): only its count is left. */
 export const ENTRIES_UNSAVED = "HOPS couldn't save this list when the check ran, so only the count is left. Give HOPS the file again to see them.";
 

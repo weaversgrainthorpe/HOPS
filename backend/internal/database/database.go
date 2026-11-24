@@ -471,6 +471,9 @@ func runMigrations(db *sql.DB) error {
 			scan_id TEXT NOT NULL,
 			seq     INTEGER NOT NULL,
 			message TEXT NOT NULL,
+			-- kind: '' for most; 'names-missing' when names couldn't be
+			-- looked up (the page's Your domain line says so, typed).
+			kind    TEXT NOT NULL DEFAULT '',
 			PRIMARY KEY (scan_id, seq),
 			UNIQUE (scan_id, message),
 			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
@@ -515,8 +518,9 @@ func runMigrations(db *sql.DB) error {
 		return fmt.Errorf("failed to add scans.domain_links column: %w", err)
 	}
 	// scans.keeps_warnings (Task 161): 1 for a scan whose warnings are saved
-	// with it (scan_warnings); 0 for one made before, whose warnings were
-	// held only until HOPS restarted, so its page says they may be missing.
+	// with it (scan_warnings); 0 for one made before 3.2, whose warnings were
+	// held only until HOPS restarted; 2 for one where a warning couldn't be
+	// saved. Its page says when they may be missing (0 or 2).
 	if err := addColumnIfMissing(db, "scans", "keeps_warnings", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return fmt.Errorf("failed to add scans.keeps_warnings column: %w", err)
 	}

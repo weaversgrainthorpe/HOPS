@@ -270,7 +270,10 @@ func (r *Router) handleDiscoveryDiagnostics(w http.ResponseWriter, req *http.Req
 // missing one is a save that failed, never blamed on an older version.
 func gatewayMissingText(scan *discovery.Scan) string {
 	switch {
-	case !scan.KeepsWarnings:
+	// Every scan since 3.2 saves its gateway record as it starts (Listen only
+	// too, gateway.go planGateway), and every one since 3.2 also keeps its
+	// warnings, so WarningsKeptOlder means "made before 3.2" (N5).
+	case scan.WarningsKept == discovery.WarningsKeptOlder:
 		return "This scan didn't check this computer's gateway: scans made with older versions of HOPS didn't."
 	case scan.State == discovery.StatePending || scan.State == discovery.StateRunning:
 		return "This scan hasn't checked this computer's gateway yet. Reload the page in a moment."
@@ -487,7 +490,9 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 	}
 	// Task 116: rows from this computer's gateway say so. If that can't be
 	// read, the scan's warnings say why the rows don't.
-	warnings := r.discoveryOrch.SavedWarnings(scan) // Task 161: saved with the scan, so said after a restart too
+	// Task 161: saved with the scan, so said after a restart too.
+	sw := r.discoveryOrch.SavedWarnings(scan)
+	warnings := sw.Warnings
 	if stuckWarning != "" {
 		warnings = append(warnings, stuckWarning)
 	}
@@ -525,6 +530,11 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 		"phase":       r.discoveryOrch.Phase(scanID),
 		"progressOf":  r.discoveryOrch.ProgressOf(scanID),
 		"warnings":    warnings,
+		// Task 161 fix round: names couldn't be looked up (typed, for Your
+		// domain's line), and why warnings may be missing ("older",
+		// "some-lost", or "" when they are all here).
+		"namesMissing":    sw.NamesMissing,
+		"warningsNotKept": sw.NotKept,
 		// Task 119: the machines it ran out of time on, named; "" for none.
 		"outOfTime": outOfTime,
 	}
