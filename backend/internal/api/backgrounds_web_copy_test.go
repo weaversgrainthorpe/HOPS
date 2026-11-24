@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // Task 155: a background that arrives as a web address is copied into HOPS by HOPS itself, through
@@ -242,7 +243,7 @@ func TestBackgroundWebCopy_DoneOnceThenOnlyTryAgain(t *testing.T) {
 
 	// Try again, the site fixed.
 	site.fix()
-	code, resp := c.do("POST", "/api/backgrounds/web-addresses", map[string]any{"urls": []string{gone}})
+	code, resp := c.do("POST", "/api/backgrounds/web-addresses", map[string]any{"url": gone})
 	copied, _ := resp["copied"].(map[string]any)
 	if code != 200 || copied[gone] == nil {
 		t.Fatalf("try again: %d %v", code, resp)
@@ -269,7 +270,7 @@ func TestBackgroundWebCopy_DoneOnceThenOnlyTryAgain(t *testing.T) {
 }
 
 // The time cap holds: a site that never answers can't hold the upgrade up past bgUpgradeBudget; it
-// counts as failed, with why, and the pass is still marked done.
+// counts as failed, with why. With no real answer at all the pass isn't marked done (M8).
 func TestBackgroundWebCopy_UpgradeTimeCap(t *testing.T) {
 	release := make(chan struct{})
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -289,7 +290,8 @@ func TestBackgroundWebCopy_UpgradeTimeCap(t *testing.T) {
 		t.Fatalf("the start took %v; the cap is %v", took, bgUpgradeBudget)
 	}
 	rec, err := loadBgCopyRecord(db)
-	if err != nil || !rec.Done || len(rec.Failed) != 3 {
+	// No real answer at all: not done (it runs again at the next start, bounded the same way).
+	if err != nil || rec.Done || !rec.NetworkDown || len(rec.Failed) != 3 {
 		t.Fatalf("record: %+v %v", rec, err)
 	}
 	for a, f := range rec.Failed {
@@ -315,7 +317,7 @@ func TestBackgroundWebCopy_LeavesEditedDashboard(t *testing.T) {
 	r.leases.mu.Lock()
 	r.leases.m[id] = &editLease{token: "t", session: "s", since: now, lastSeen: now, lastActive: now}
 	r.leases.mu.Unlock()
-	res, busy, err := r.tryAgainBackgroundCopy(context.Background(), []string{sky})
+	res, busy, err := r.tryAgainBackgroundCopy(context.Background(), sky)
 	if err != nil || busy || len(res.Copied) != 1 {
 		t.Fatalf("try again: %+v %v %v", res, busy, err)
 	}
@@ -333,5 +335,222 @@ func TestNameFromBackgroundAddress(t *testing.T) {
 		if got := nameFromBackgroundAddress(in); got != want {
 			t.Errorf("%s: %q, want %q", in, got, want)
 		}
+	}
+}
+
+// Fix round 1, I1: a dashboard the admin chose to skip is never fetched from, copied or listed.
+func TestBackgroundWebCopy_ImportSkipsSkippedDashboards(t *testing.T) {
+	_, h, db := setupTestRouterInDir(t, t.TempDir())
+	c := newClient(t, h)
+	seed(t, db)
+	site := newBgSite(t)
+	skipped, added := v2Dash("s1", "Skipped one", "/skipped"), v2Dash("a1", "Added one", "/added")
+	skipped["background"] = map[string]any{"type": "image", "value": site.srv.URL + "/gone.png"}
+	added["background"] = map[string]any{"type": "image", "value": site.srv.URL + "/sky.png"}
+	code, res := c.importFileWith(v2File(skipped, added), map[string]string{"choices": `["skip","add"]`, "targets": `["",""]`})
+	if code != 200 {
+		t.Fatalf("import: %d %v", code, res)
+	}
+	if n := site.hits.Load(); n != 1 {
+		t.Errorf("fetches: %d, want 1 (the skipped dashboard's picture never fetched)", n)
+	}
+	if strings.Contains(fmt.Sprint(res["notCarried"]), "gone.png") {
+		t.Errorf("the skipped dashboard's picture is listed: %v", res["notCarried"])
+	}
+	if rec, _ := loadBgCopyRecord(db); len(rec.Failed) != 0 {
+		t.Errorf("recorded: %v", rec.Failed)
+	}
+}
+
+// Fix round 1, I2: copying always fits in the server's reply time. With no time left (a 5 s reply
+// time) nothing is fetched; each picture is listed with why, the import still succeeds, and Try
+// again answers at once with the same reason (never a bare network error).
+func TestBackgroundWebCopy_ReplyTimeTooShort(t *testing.T) {
+	r, h, db := setupTestRouterInDir(t, t.TempDir())
+	c := newClient(t, h)
+	seed(t, db)
+	r.inUse[settings.KeyHTTPWriteTimeoutSeconds] = "5"
+	site := newBgSite(t)
+	d := v2Dash("a1", "Added one", "/added")
+	d["background"] = map[string]any{"type": "image", "value": site.srv.URL + "/sky.png"}
+	code, res := c.importFile(v2File(d))
+	if code != 200 || res["success"] != true {
+		t.Fatalf("import: %d %v", code, res)
+	}
+	if !strings.Contains(fmt.Sprint(res["notCarried"]), noReplyTime) || site.hits.Load() != 0 {
+		t.Errorf("result %v, fetches %d", res["notCarried"], site.hits.Load())
+	}
+	code, tr := c.do("POST", "/api/backgrounds/web-addresses", map[string]any{"url": site.srv.URL + "/sky.png"})
+	if failed, _ := tr["failed"].(map[string]any); code != 200 || failed[site.srv.URL+"/sky.png"] != noReplyTime {
+		t.Errorf("try again: %d %v", code, tr)
+	}
+	if got := r.copyReplyBudget(); got != 0 {
+		t.Errorf("budget %v", got)
+	}
+	r.inUse[settings.KeyHTTPWriteTimeoutSeconds] = "120"
+	if got := r.copyReplyBudget(); got != copyReplyCap {
+		t.Errorf("budget %v, want %v", got, copyReplyCap)
+	}
+	r.inUse[settings.KeyHTTPWriteTimeoutSeconds] = "25"
+	if got := r.copyReplyBudget(); got != 15*time.Second {
+		t.Errorf("budget %v, want 15s", got)
+	}
+}
+
+// Fix round 1, I3: the preview says how many pictures will be copied in.
+func TestBackgroundWebCopy_PreviewCounts(t *testing.T) {
+	_, h, db := setupTestRouterInDir(t, t.TempDir())
+	c := newClient(t, h)
+	seed(t, db)
+	d := v2Dash("a1", "Added one", "/added")
+	d["background"] = map[string]any{"type": "slideshow", "images": []any{"https://a.example.invalid/1.jpg", "https://a.example.invalid/2.jpg", "/presets/network-grid.jpg"}}
+	code, prev := c.importFileWith(v2File(d), map[string]string{"preview": "true"})
+	if code != 200 {
+		t.Fatalf("preview: %d %v", code, prev)
+	}
+	if ci, _ := prev["copyIn"].(map[string]any); ci["backgrounds"] != float64(2) {
+		t.Errorf("copyIn: %v", prev["copyIn"])
+	}
+}
+
+// Fix round 1, M1: the copies an import made are removed if it isn't saved; a picture that was
+// already one of Your backgrounds (created false) is never in that list.
+func TestBackgroundWebCopy_RemoveCreated(t *testing.T) {
+	r, _, _ := setupTestRouterInDir(t, t.TempDir())
+	site := newBgSite(t)
+	first := r.copyBackgroundIn(context.Background(), site.srv.URL+"/sky.png")
+	again := r.copyBackgroundIn(context.Background(), site.srv.URL+"/sky.png")
+	if !first.Created || again.Created || again.URL != first.URL {
+		t.Fatalf("first %+v again %+v", first, again)
+	}
+	r.removeCreatedBackgrounds([]string{first.URL})
+	if files := backgroundFileNames(t, r); len(files) != 0 {
+		t.Errorf("files left: %v", files)
+	}
+	data, err := r.loadBackgroundData()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, im := range data.Images {
+		if im.URL == first.URL {
+			t.Errorf("record left: %v", im)
+		}
+	}
+}
+
+// Fix round 1, M4: HOPS 2 data with a web-address background goes through the v2→v3 conversion and
+// then the pass, before serving.
+func TestBackgroundWebCopy_HOPS2DataUpgraded(t *testing.T) {
+	site := newBgSite(t)
+	d := v2Dash("old", "Old home", "/old")
+	d["background"] = map[string]any{"type": "image", "value": site.srv.URL + "/sky.png"}
+	_, _, db := setupTestRouterCore(t, string(v2File(d)), nil, nil, t.TempDir())
+	v, _ := firstDash(storedDoc(t, db))["background"].(configdoc.Obj)["value"].(string)
+	if !strings.HasPrefix(v, "/backgrounds/addr-") {
+		t.Fatalf("HOPS 2 background not copied: %q", v)
+	}
+	if rec, _ := loadBgCopyRecord(db); !rec.Done || rec.Copied != 1 {
+		t.Errorf("record %+v", rec)
+	}
+}
+
+// Fix round 1, M4: a pass killed after it saved copies but before it committed isn't done; the rerun
+// copies again with no duplicate (the same picture is the same background).
+func TestBackgroundWebCopy_KilledPassRerunsWithoutDuplicates(t *testing.T) {
+	site := newBgSite(t)
+	r, _, db := setupTestRouterCore(t, webDoc(t, site.srv.URL+"/sky.png"), nil, nil, t.TempDir())
+	// Undo the commit: the dashboards and the record as before the pass; the copy stays on disk,
+	// as after a kill between the fetch and the commit.
+	if err := configdoc.Save(db, func() configdoc.Obj {
+		var d configdoc.Obj
+		_ = json.Unmarshal([]byte(webDoc(t, site.srv.URL+"/sky.png")), &d)
+		return d
+	}()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("DELETE FROM once_markers WHERE name = ?", bgCopyMarker); err != nil {
+		t.Fatal(err)
+	}
+	if res := r.upgradeBackgroundCopy(); !res.Ran || len(res.Copied) != 1 {
+		t.Fatalf("rerun: %+v", res)
+	}
+	if files := backgroundFileNames(t, r); len(files) != 1 {
+		t.Errorf("files: %v, want one copy", files)
+	}
+	data, _ := r.loadBackgroundData()
+	n := 0
+	for _, im := range data.Images {
+		if strings.HasPrefix(im.ID, "addr-") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d records, want 1", n)
+	}
+}
+
+// Fix round 1, M4: never more than bgCopyWorkers fetches at once.
+func TestBackgroundWebCopy_FourAtATime(t *testing.T) {
+	var now, peak atomic.Int64
+	pic := solidPNG(t, color.Black)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n := now.Add(1)
+		for {
+			p := peak.Load()
+			if n <= p || peak.CompareAndSwap(p, n) {
+				break
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+		now.Add(-1)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(pic)
+	}))
+	t.Cleanup(srv.Close)
+	var addrs []string
+	for i := 0; i < 12; i++ {
+		addrs = append(addrs, fmt.Sprintf("%s/p%d.png", srv.URL, i))
+	}
+	b := copyEach(context.Background(), addrs, func(ctx context.Context, a string) copyOutcome {
+		resp, err := http.Get(a) // the test's own loopback server
+		if err != nil {
+			return copyOutcome{Reason: err.Error()}
+		}
+		resp.Body.Close()
+		return copyOutcome{URL: "/x"}
+	})
+	if len(b.Copied) != 12 || peak.Load() > bgCopyWorkers || peak.Load() < 2 {
+		t.Errorf("copied %d, peak %d (cap %d)", len(b.Copied), peak.Load(), bgCopyWorkers)
+	}
+}
+
+// Fix round 1, M8: when nothing answered at all (no network at boot), the pass isn't marked done,
+// the notice says the network wasn't reachable, and the next start runs it again.
+func TestBackgroundWebCopy_NetworkDownNotDone(t *testing.T) {
+	closed := httptest.NewServer(http.NotFoundHandler())
+	dead := closed.URL
+	closed.Close() // nothing listens there now: connection refused
+	r, h, db := setupTestRouterCore(t, webDoc(t, dead+"/a.png", dead+"/b.png"), nil, nil, t.TempDir())
+	rec, _ := loadBgCopyRecord(db)
+	if rec.Done || !rec.NetworkDown || len(rec.Failed) != 2 {
+		t.Fatalf("record %+v", rec)
+	}
+	c := newClient(t, h)
+	if txt := noticeText(t, c, noticeBgCopy); !strings.HasPrefix(txt, "When HOPS was updated it couldn't reach the network, so it couldn't copy 2 backgrounds from other sites into HOPS. It tries again when it next starts") {
+		t.Errorf("notice: %q", txt)
+	}
+	if res := r.upgradeBackgroundCopy(); !res.Ran {
+		t.Errorf("the next start didn't run it again: %+v", res)
+	}
+	// One real answer (an error page) is enough to mark it done.
+	site := newBgSite(t)
+	doc := storedDoc(t, db)
+	setWebBackgrounds(firstDash(doc), site.srv.URL+"/gone.png", dead+"/b.png")
+	if err := configdoc.Save(db, doc); err != nil {
+		t.Fatal(err)
+	}
+	r.upgradeBackgroundCopy()
+	if rec, _ := loadBgCopyRecord(db); !rec.Done || rec.NetworkDown {
+		t.Errorf("record %+v, want done", rec)
 	}
 }

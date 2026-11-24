@@ -7,7 +7,7 @@
   import Modal from '$lib/components/shared/Modal.svelte';
   import { importConfig, previewImport, httpStatusOf } from '$lib/utils/api';
   import {
-    importProblems, initialChoices, choicesReady, allSkipped, summaryLines, previewReading,
+    importProblems, initialChoices, choicesReady, allSkipped, summaryLines, previewReading, importingText,
     type ImportChoice, type ImportPreview
   } from '$lib/utils/importResult';
   import { sizeText } from '$lib/backgrounds/backgroundManage';
@@ -253,6 +253,7 @@
         <ul data-testid="import-bring-in">
           {#each reading.bringIn as line, i (i)}<li>{line}</li>{/each}
           {#each reading.icons as line, i (i)}<li>{line}</li>{/each}
+          {#if reading.copyIn}<li data-testid="import-copy-in">{reading.copyIn}</li>{/if}
         </ul>
         <p class="preview-sub">What it will leave out:</p>
         {#if reading.leaveOut.length}
@@ -358,6 +359,9 @@
         <p class="hint footer-why" data-testid="import-off-why">Import is off: HOPS can't import this file (see above).</p>
       {/if}
       <!-- Done: only the × (an information-only dialog has no footer Close). -->
+      {#if importing && reading && reading.copyTotal > 0}
+        <p class="hint footer-why" role="status" data-testid="import-copying">{importingText(reading.copyTotal)}</p>
+      {/if}
       {#if !done && !partial}
         <ActionButton action="cancel" onclick={onClose} />
         <Button data-testid="import-confirm" icon="mdi:import" loading={importing} disabled={!ready || checking || importing} onclick={handleImport}>{importing ? 'Importing…' : 'Import'}</Button>

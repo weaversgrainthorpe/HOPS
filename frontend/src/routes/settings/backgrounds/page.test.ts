@@ -113,11 +113,28 @@ describe('Settings › Backgrounds: not copied into HOPS yet', () => {
 	const GONE = 'https://img.example.invalid/gone.jpg';
 	const row = { url: GONE, reason: 'no answer within 5 seconds', uses: [{ ...base, kind: 'dashboard', id: 'd1', name: 'Home' }] };
 
-	it('nothing is shown when every background is in HOPS', async () => {
-		render(Page);
-		await waitFor(() => expect(api.getBackgroundWebAddresses).toHaveBeenCalled());
+	it('nothing is shown when every background is in HOPS (the list loaded, the page drawn)', async () => {
+		await shown();
+		await waitFor(() => expect(api.getBackgroundWebAddresses).toHaveBeenCalledTimes(1));
+		await tick();
+		expect(screen.getByRole('heading', { name: 'Backgrounds' })).toBeTruthy();
 		expect(document.querySelector('[data-not-copied-list]')).toBeNull();
-		expect(document.body.textContent).not.toContain('Copy into HOPS');
+		expect(document.querySelector('[data-web-problem]')).toBeNull();
+		expect(document.body.textContent).not.toContain('Not copied into HOPS yet');
+	});
+
+	it("says why the last pass couldn't run, and that a copy is running", async () => {
+		api.getBackgroundWebAddresses.mockResolvedValueOnce({
+			addresses: [{ url: 'https://img.example.invalid/x.jpg', uses: [] }],
+			running: true,
+			problem: "When HOPS was updated it couldn't copy backgrounds from other sites into HOPS: the dashboards couldn't be read",
+			fetchedAt: 'now'
+		});
+		render(Page);
+		await waitFor(() => expect(document.querySelector('[data-web-problem]')?.textContent).toContain("couldn't copy backgrounds from other sites"));
+		expect(document.querySelector('[data-web-running]')?.textContent).toBe('HOPS is copying backgrounds into HOPS now. Try again when it has finished.');
+		// Never tried: said plainly, never "it couldn't copy".
+		expect(document.querySelector('[data-not-copied-row]')?.textContent).toContain("Not copied into HOPS yet: HOPS hasn't tried to copy it yet.");
 	});
 
 	it('lists each with why and where, and Try again copies it then reads the lists again', async () => {

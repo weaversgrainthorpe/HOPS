@@ -89,11 +89,17 @@
   // an update links here.
   let webAddresses = $state<BackgroundWebAddress[]>([]);
   let webError = $state('');
+  /** From the server: why the last pass couldn't run, and whether a copy is running now. */
+  let webProblem = $state('');
+  let webRunning = $state(false);
   let copyingWeb = $state<string | null>(null); // the address being copied, or '*' for all
 
   async function loadWebAddresses() {
     try {
-      webAddresses = (await getBackgroundWebAddresses()).addresses;
+      const r = await getBackgroundWebAddresses();
+      webAddresses = r.addresses;
+      webProblem = r.problem ?? '';
+      webRunning = r.running;
       webError = '';
     } catch (e) {
       webError = `Couldn't read which backgrounds are not copied into HOPS yet: ${errorReason(e).replace(/[.\s]*$/, '.')} Reload the page to try again.`;
@@ -143,14 +149,19 @@
 
 {#if webError}
   <div class="alert-error block page-notice" role="alert">{webError}</div>
-{:else if webAddresses.length > 0}
+{/if}
+{#if webProblem}
+  <div class="alert-error block page-notice" role="alert" data-web-problem>{webProblem}.</div>
+{/if}
+{#if !webError && webAddresses.length > 0}
   <section class="block not-copied" data-not-copied-list aria-labelledby="not-copied-title">
     <h3 id="not-copied-title" class="not-copied-title">{NOT_COPIED}</h3>
     <p class="muted">
-      HOPS keeps its own copy of every background, so it shows with no internet. It couldn't copy
-      {webAddresses.length === 1 ? 'this one, so it is' : `these ${webAddresses.length}, so they are`} still shown from {webAddresses.length === 1 ? 'its own site' : 'their own sites'}.
-      Check that the address opens in your browser, then click Try again.
+      HOPS keeps its own copy of every background, so it shows with no internet.
+      {webAddresses.length === 1 ? 'This one is' : `These ${webAddresses.length} are`} still a web address on another site, so {webAddresses.length === 1 ? 'it is' : 'they are'} shown from there.
+      Each says why it isn't copied yet. Check that the address opens in your browser, then click Try again.
     </p>
+    {#if webRunning}<p class="muted small" role="status" data-web-running>HOPS is copying backgrounds into HOPS now. Try again when it has finished.</p>{/if}
     <ul class="not-copied-rows">
       {#each webAddresses as a (a.url)}
         <li data-not-copied-row>

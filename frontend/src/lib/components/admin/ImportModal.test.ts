@@ -310,4 +310,23 @@ describe('ImportModal preview', () => {
     expect(screen.queryByTestId('import-leave-out-none')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Import$/ })).toBeDisabled();
   });
+
+  // Task 155 fix round 1 (I3): pictures on other sites are copied in as the file is imported, which
+  // takes longer: the preview says how many, and the dialog says so while it imports.
+  it('says how many pictures will be copied in, and that it is copying them while it imports', async () => {
+    let finish: (v: unknown) => void = () => {};
+    vi.mocked(api.importConfig).mockReturnValue(new Promise((res) => (finish = res)) as never);
+    vi.mocked(api.previewImport).mockResolvedValue({
+      ...preview,
+      dashboards: [preview.dashboards[1]],
+      counts: { tabs: 1, folders: 0, tiles: 2, notes: 0, fontAwesome: 0, otherIcons: 0, generic: 0, links: 0 },
+      copyIn: { backgrounds: 3, icons: 5 }
+    } as never);
+    render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
+    await pickFile();
+    expect((await screen.findByTestId('import-copy-in')).textContent).toBe('3 backgrounds and 5 icons will be copied into HOPS from other sites');
+    await fireEvent.click(screen.getByTestId('import-confirm'));
+    expect((await screen.findByTestId('import-copying')).textContent).toBe('Importing and copying 8 pictures into HOPS…');
+    finish({ success: true, message: 'ok', assetsFailed: [], summary: { added: ['Garage'], replaced: [], renamed: [], skipped: [] } });
+  });
 });

@@ -66,6 +66,8 @@ export interface ImportPreview {
   counts?: ImportCounts;
   dashboards: ImportPreviewRow[];
   notCarried?: string[] | null;
+  /** Pictures on other sites HOPS will copy in as it imports (Task 155/156). */
+  copyIn?: { backgrounds?: number; icons?: number } | null;
 }
 
 const count = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`;
@@ -76,6 +78,24 @@ export interface PreviewReading {
   bringIn: string[];
   icons: string[];
   leaveOut: string[];
+  /** "3 backgrounds and 5 icons will be copied into HOPS from other sites", or null. */
+  copyIn: string | null;
+  /** How many pictures the import will copy in (for "Importing and copying n pictures into HOPS…"). */
+  copyTotal: number;
+}
+
+/** The preview's line for the pictures HOPS will copy in from other sites, or null when none. */
+export function copyInLine(c: ImportPreview['copyIn']): string | null {
+  const parts: string[] = [];
+  if (c?.backgrounds) parts.push(count(c.backgrounds, 'background'));
+  if (c?.icons) parts.push(count(c.icons, 'icon'));
+  if (!parts.length) return null;
+  return `${parts.join(' and ')} will be copied into HOPS from other sites`;
+}
+
+/** What the dialog says while it imports. */
+export function importingText(copyTotal: number): string {
+  return copyTotal > 0 ? `Importing and copying ${count(copyTotal, 'picture')} into HOPS…` : 'Importing…';
 }
 
 /** HOPS's reading of a file, in plain lines (one each), from the dry run. */
@@ -97,7 +117,8 @@ export function previewReading(p: ImportPreview, autoMatchIcons = false): Previe
       );
     }
   }
-  return { kind: p.kind || p.format, bringIn, icons, leaveOut: p.notCarried ?? [] };
+  const copyTotal = (p.copyIn?.backgrounds ?? 0) + (p.copyIn?.icons ?? 0);
+  return { kind: p.kind || p.format, bringIn, icons, leaveOut: p.notCarried ?? [], copyIn: copyInLine(p.copyIn), copyTotal };
 }
 
 /** add for a new name; replace, keep (both) or skip for a name already used. */

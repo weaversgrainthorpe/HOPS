@@ -37,6 +37,9 @@ type ImageFetchError struct {
 	// ("no answer within 10 seconds", "it is a web page, not a picture"), for a
 	// line that names the address itself (a background HOPS copies in by itself).
 	Reason string
+	// Unreached: nothing answered (no route, no name, no answer in time), as opposed to a site that
+	// answered with something that isn't a usable picture, or an address HOPS refuses.
+	Unreached bool
 	// TooLarge: the picture is over the limit (the caller words the limit).
 	TooLarge bool
 }
@@ -54,7 +57,8 @@ func FetchImage(ctx context.Context, u *url.URL, max int64, lookup netguard.Look
 	snap, _, err := lookupFetchAccept(ctx, lookupClient(lookup), u.String(), max+1, acceptPicture)
 	if err != nil {
 		slog.Warn("icon from address: fetch failed", "component", "icons", "host", u.Hostname(), "error", err)
-		return nil, &ImageFetchError{Reason: lookupErrorText(err), Words: "Couldn't get the picture from that address: " + lookupErrorText(err) + ". Check the address, or save the picture and upload it instead."}
+		unreached := !errors.Is(err, netguard.ErrBlocked) && !errors.As(err, new(lookupSaid))
+		return nil, &ImageFetchError{Reason: lookupErrorText(err), Unreached: unreached, Words: "Couldn't get the picture from that address: " + lookupErrorText(err) + ". Check the address, or save the picture and upload it instead."}
 	}
 	if snap.Status < 200 || snap.Status > 299 {
 		return nil, &ImageFetchError{Reason: fmt.Sprintf("the site answered with an error (HTTP %d %s)", snap.Status, http.StatusText(snap.Status)), Words: fmt.Sprintf("That address answered with an error (HTTP %d %s), not a picture. Check the address: open it in your browser, then right-click the picture › Copy image address.", snap.Status, http.StatusText(snap.Status))}

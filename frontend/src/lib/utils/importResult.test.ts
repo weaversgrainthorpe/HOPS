@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { importProblems, initialChoices, choicesReady, allSkipped, summaryLines, type ImportPreviewRow } from './importResult';
+import { importProblems, initialChoices, choicesReady, allSkipped, summaryLines, copyInLine, importingText, type ImportPreviewRow } from './importResult';
 
 describe('importProblems', () => {
   it('is empty for a clean import', () => {
@@ -71,4 +71,20 @@ describe('import choices', () => {
     ).toEqual(['Added: Garage', 'Replaced: Home', 'Kept both: Office, the new one is "Office (2)"', 'Skipped: Shed, Loft']);
     expect(summaryLines({ added: [], replaced: [], renamed: [], skipped: [] })).toEqual([]);
   });
+});
+
+// Task 155 fix round 1 (I3): the preview says how many pictures will be copied in from other sites,
+// and the dialog says so while it imports.
+describe('pictures copied in from other sites', () => {
+	it('names each kind, and nothing when there are none', () => {
+		expect(copyInLine({ backgrounds: 3, icons: 5 })).toBe('3 backgrounds and 5 icons will be copied into HOPS from other sites');
+		expect(copyInLine({ backgrounds: 1 })).toBe('1 background will be copied into HOPS from other sites');
+		expect(copyInLine({ backgrounds: 0, icons: 0 })).toBeNull();
+		expect(copyInLine(undefined)).toBeNull();
+	});
+	it('while importing', () => {
+		expect(importingText(8)).toBe('Importing and copying 8 pictures into HOPS…');
+		expect(importingText(1)).toBe('Importing and copying 1 picture into HOPS…');
+		expect(importingText(0)).toBe('Importing…');
+	});
 });

@@ -2073,6 +2073,9 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			rows[i].UnknownFields = unknownFieldsText(unknown[i], false)
 		}
 		previewAddresses(cur, imported, rows)
+		// What the import will copy into HOPS from other sites (Task 155 fix round 1, I3): said now,
+		// so a slower import is expected.
+		copyBg, copyIcons := importCopyCounts(imported)
 		// The dry run: the same reading, conversion and checks as the import above, and the same
 		// counts (countImport), with nothing written.
 		writeJSON(w, map[string]interface{}{
@@ -2082,6 +2085,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			"counts":     countImport(imported),
 			"dashboards": rows,
 			"notCarried": notCarried,
+			"copyIn":     map[string]int{"backgrounds": copyBg, "icons": copyIcons},
 		})
 		return
 	}
@@ -2133,6 +2137,19 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 
 	warning := r.preUpdateBackup()
 
+	// Pictures that are web addresses on other sites are copied into HOPS now (Task 155), for the
+	// dashboards actually imported (never a skipped one), within the time the reply allows, and
+	// before iconFilesMu is taken below (fetching never holds it). Each that can't be is listed, and
+	// the import goes ahead; copies this import made are removed again if it isn't saved.
+	var toCopy []configdoc.Obj
+	for i, d := range imported {
+		if choices == nil || choices[i] != importSkip {
+			toCopy = append(toCopy, d)
+		}
+	}
+	bgCopied := r.importedBackgroundCopies(req.Context(), toCopy, r.copyReplyBudget())
+	notCarried = append(notCarried, bgCopied.lines...)
+
 	var iconMatchCount, assetsRestored int
 	var importResp map[string]interface{} // the answer, completed once the import has committed
 	// The files the import writes into the data folder, and whether it
@@ -2140,6 +2157,11 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	// throughout, so adoption never sees them before the import decides.
 	var assetsWritten []string
 	committed := false
+	defer func() {
+		if !committed {
+			r.removeCreatedBackgrounds(bgCopied.created)
+		}
+	}()
 	r.iconFilesMu.Lock()
 	defer r.iconFilesMu.Unlock()
 	defer func() {
@@ -2169,10 +2191,6 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	counts := countImport(counted)
 	// Icon matching only touches the imported dashboards, so it runs before the
 	// transaction opens (it reads the icons table through r.db).
-	// Backgrounds that are web addresses are copied into HOPS now (Task 155), before the import is
-	// saved; each that can't be is listed, and the import goes ahead.
-	bgCopyLines, bgCopyFailed := r.importedBackgroundCopies(req.Context(), imported)
-	notCarried = append(notCarried, bgCopyLines...)
 	if autoMatchIcons {
 		iconMatchCount, iconErr = r.applyIconMatching(imported)
 		slog.Info("icon matching complete", "component", "import", "matched", iconMatchCount, "error", iconErr)
@@ -2456,7 +2474,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		importResp = resp
 		return stored, resp, nil
 	}, func() {
-		r.recordImportedCopyFailures(bgCopyFailed)
+		r.recordImportedCopyFailures(bgCopied.failed)
 		// Committed: the one-time notice lists these tiles until dismissed.
 		r.sizeNotes.add(sizeItems...)
 		r.armList(&r.sizeNotes) // kept until dismissed, across restarts

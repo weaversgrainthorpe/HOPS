@@ -2255,12 +2255,30 @@ export async function getBackgroundWebAddresses(): Promise<{ addresses: Backgrou
 }
 
 /**
- * Try again (Task 155): HOPS fetches these addresses now (the From address fetcher), keeps each as
+ * Try again (Task 155) for one address: HOPS fetches it now (the From address fetcher), keeps it as
  * one of Your backgrounds and puts the copy in place in every dashboard not open in edit mode.
- * `copied` maps an address to its copy, `failed` to why not.
+ * One address per request, so each answer comes within the server's reply time.
+ */
+export async function copyBackgroundIntoHops(url: string): Promise<{ copied: Record<string, string>; failed: Record<string, string> }> {
+  return fetchAPI('/backgrounds/web-addresses', { method: 'POST', body: JSON.stringify({ url }) });
+}
+
+/**
+ * Try again for several addresses: one request each, in turn. `copied` maps an address to its copy,
+ * `failed` to why not (a request that failed says why for its own address; the rest still run).
  */
 export async function copyBackgroundsIntoHops(urls: string[]): Promise<{ copied: Record<string, string>; failed: Record<string, string> }> {
-  return fetchAPI('/backgrounds/web-addresses', { method: 'POST', body: JSON.stringify({ urls }) });
+  const out = { copied: {} as Record<string, string>, failed: {} as Record<string, string> };
+  for (const url of urls) {
+    try {
+      const r = await copyBackgroundIntoHops(url);
+      Object.assign(out.copied, r.copied);
+      Object.assign(out.failed, r.failed);
+    } catch (e) {
+      out.failed[url] = e instanceof Error ? e.message : String(e);
+    }
+  }
+  return out;
 }
 
 // ---- Phase 4: admin-defined detectors ----

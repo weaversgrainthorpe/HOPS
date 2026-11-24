@@ -1217,7 +1217,7 @@
     border-top: 1px solid var(--border);
   }
 
-  /* The chosen picture (one picture): its preview, its name, and the Online only mark when it isn't kept in HOPS. */
+  /* The chosen picture (one picture): its preview, its name, and the Not copied into HOPS yet mark when it is still a web address. */
   .label-text {
     display: block;
     margin-bottom: 0.5rem;
