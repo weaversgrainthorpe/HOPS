@@ -118,14 +118,16 @@ func TestResultDetailsUnreadableSaid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]bool{}
+	// Fix round (M-d): each column has its own flag, so each is said in its own words.
+	type flags struct{ overrides, found bool }
+	got := map[string]flags{}
 	for _, r := range rows {
-		got[r.ID] = r.DetailsUnreadable
+		got[r.ID] = flags{r.OverridesUnreadable, r.FoundUnreadable}
 	}
-	want := map[string]bool{"ok": false, "bad-overrides": true, "bad-raw": true, "empty": false}
+	want := map[string]flags{"ok": {}, "bad-overrides": {overrides: true}, "bad-raw": {found: true}, "empty": {}}
 	for id, w := range want {
 		if got[id] != w {
-			t.Errorf("%s: unreadable %v, want %v", id, got[id], w)
+			t.Errorf("%s: unreadable %+v, want %+v", id, got[id], w)
 		}
 	}
 }

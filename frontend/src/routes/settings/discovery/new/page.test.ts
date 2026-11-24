@@ -252,11 +252,16 @@ describe('New discovery scan: the gateway kind and an unknown gateway', () => {
 // never a made-up 192.168.1.0/24.
 describe('New discovery scan: no guess is said, never made up', () => {
   it("the server's reason shows under an empty Addresses box", async () => {
-    const why = "HOPS couldn't find your home network's addresses on this computer (it has no home-network address). Type them in, e.g. 192.168.1.0/24.";
+    const why = "This computer has no address on a home network (like 192.168.x.x or 10.x.x.x), so HOPS can't suggest one. Type the addresses to scan, e.g. 192.168.1.0/24.";
     m.suggestDiscoveryCIDR.mockResolvedValue({ cidr: '', cidrProblem: why });
     render(Page);
     expect((await screen.findByTestId('cidr-problem')).textContent).toBe(why);
     expect(document.querySelector('.chip')).toBeNull();
+  });
+  it('the ask failed: the reason stays under the empty box, not only in a toast', async () => {
+    m.suggestDiscoveryCIDR.mockRejectedValue(new Error('busy'));
+    render(Page);
+    expect((await screen.findByTestId('cidr-problem')).textContent).toBe("HOPS couldn't guess your home network's addresses. Type them in, e.g. 192.168.1.0/24.");
   });
   it('a suggestion fills the box and says nothing', async () => {
     m.suggestDiscoveryCIDR.mockResolvedValue({ cidr: '192.0.2.0/24' });

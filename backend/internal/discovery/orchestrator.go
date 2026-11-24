@@ -570,7 +570,7 @@ func (o *Orchestrator) runScan(scanID string) {
 		if !errors.Is(err, sql.ErrNoRows) {
 			// Still there but unreadable: its page says why it never ran (L7),
 			// beside the "stopped" words SettleStuck gives it.
-			o.addWarning(scanID, "HOPS couldn't read this scan when it was about to start, so it didn't run. Start it again; if it keeps happening, see Settings › Logs.")
+			o.addWarning(scanID, "HOPS couldn't read this scan when it was about to start, so it didn't run. To run it again, click Edit & re-scan above (for a check of a file, click Check a file). If it keeps happening, see Settings › Logs.")
 		}
 		return
 	}
@@ -589,7 +589,7 @@ func (o *Orchestrator) runScan(scanID string) {
 		if serr := o.store.SetScanState(scanID, StateFailed, "invalid targets: "+err.Error()); serr != nil {
 			// The reason isn't saved as its error: said as a warning (L7).
 			slog.Error("discovery: couldn't mark a scan failed", "component", "discovery", "scan_id", scanID, "error", serr)
-			o.addWarning(scanID, "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan ("+plainerr.Reason(err)+"). Start a new scan with them typed again.")
+			o.addWarning(scanID, "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan ("+plainerr.Reason(err)+"). Click New scan in Settings › Discovery and type the addresses again.")
 		}
 		return
 	}
@@ -770,13 +770,23 @@ func (o *Orchestrator) runScan(scanID string) {
 			o.addWarning(scanID, plural(added, "row was", "rows were")+
 				" already added as a tile with a link by name that another machine also has. Check the link of those tiles on your dashboard.")
 		}
-		for _, name := range domainLinks.unmarked {
-			o.addWarning(scanID, fmt.Sprintf("HOPS couldn't mark %q as having a name another machine also has. Check that tile's link on your dashboard. Details are in Settings › Logs.", name))
+		for _, msg := range unmarkedWarnings(domainLinks.unmarked) {
+			o.addWarning(scanID, msg)
 		}
 		domainLinks.logSummary(scanID)
 	}
 
 	o.finishScan(scanID, ctx, maxMinutes)
+}
+
+// unmarkedWarnings is the scan warning for each tile's row revise couldn't
+// mark as sharing its name, by the tile's name (M7).
+func unmarkedWarnings(names []string) []string {
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		out = append(out, fmt.Sprintf("HOPS couldn't mark the tile %q as having a name another machine also has. Open that tile on your dashboard and check its link. Details are in Settings › Logs.", n))
+	}
+	return out
 }
 
 // scanContext is a running scan's context: it derives from shutdownCtx so a
@@ -1477,15 +1487,16 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	// Bounded by a 6s child ctx (listen window + fetch round-trips).
 	sctx, scancel := context.WithTimeout(ctx, ssdpListenWindow+3*time.Second)
 	devs, err := browseSSDP(sctx, allow)
+	var capped *ssdpCapError
+	if errors.As(err, &capped) {
+		// More answered than HOPS asks about (Task 161, L5), said with any other failure (N1).
+		o.addWarning(scanID, fmt.Sprintf("Some smart TVs and media players may be missing: more than %d devices answered, and HOPS asks only the first %d what they are.", ssdpMaxFetches, ssdpMaxFetches))
+		err = capped.err
+	}
 	if err != nil {
 		slog.Warn("discovery: SSDP browse failed",
 			"component", "discovery", "error", err)
-		msg := "Smart TVs and media players may be missing: HOPS couldn't ask for them here (" + plainerr.Reason(err) + ")."
-		if errors.Is(err, errSSDPCapped) {
-			// More answered than HOPS asks about (Task 161, L5).
-			msg = fmt.Sprintf("Some smart TVs and media players may be missing: more than %d devices answered, and HOPS asks only the first %d what they are.", ssdpMaxFetches, ssdpMaxFetches)
-		}
-		o.addWarning(scanID, msg)
+		o.addWarning(scanID, "Smart TVs and media players may be missing: HOPS couldn't ask for them here ("+plainerr.Reason(err)+").")
 	}
 	for _, d := range devs {
 		hints.putSSDP(d.Host, d)

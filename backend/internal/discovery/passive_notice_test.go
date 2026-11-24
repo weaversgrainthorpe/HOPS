@@ -268,7 +268,7 @@ func TestPassivePartialSaid(t *testing.T) {
 	browseMDNS = func(context.Context, hostAllowlist) ([]mdnsInstance, error) {
 		return nil, &partialSendError{unsent: 3, total: 9, err: errors.New("network is unreachable")}
 	}
-	browseSSDP = func(context.Context, hostAllowlist) ([]ssdpDevice, error) { return nil, errSSDPCapped }
+	browseSSDP = func(context.Context, hostAllowlist) ([]ssdpDevice, error) { return nil, &ssdpCapError{} }
 	snmpSweep = func(context.Context, []string) ([]snmpResult, error) { return nil, nil }
 	withARP(t, false, "/proc/net/arp")
 	o := NewOrchestrator(nil, nil)

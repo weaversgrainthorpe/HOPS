@@ -494,10 +494,7 @@ func (c *domainChecker) revise(store *Store, scanID string) (failed, added int) 
 			if err := store.MarkResultDomain(scanID, r.ID, &late); err != nil {
 				slog.Error("discovery: couldn't mark a tile's row whose name is shared", "component", "discovery", "scan_id", scanID, "error", err)
 				// Named in the scan's warning (Task 161, M7): its own line can't say it.
-				name := r.SuggestedName
-				if name == "" {
-					name = r.Host
-				}
+				name := tileNameOf(r)
 				c.mu.Lock()
 				c.unmarked = append(c.unmarked, name)
 				c.mu.Unlock()
@@ -511,6 +508,18 @@ func (c *domainChecker) revise(store *Store, scanID string) (failed, added int) 
 		c.mu.Unlock()
 	}
 	return failed, added
+}
+
+// tileNameOf is the name a row's tile has: the name typed for it before
+// Add, else HOPS's suggestion, else its address (fix round, M-e).
+func tileNameOf(r *Result) string {
+	if n, ok := r.CurateOverrides["name"].(string); ok && strings.TrimSpace(n) != "" {
+		return strings.TrimSpace(n)
+	}
+	if r.SuggestedName != "" {
+		return r.SuggestedName
+	}
+	return r.Host
 }
 
 // logSummary writes the scan's counts to the log (the results page says

@@ -363,13 +363,14 @@ func scanResult(sc rowScanner) (*Result, error) {
 	for _, f := range []struct {
 		name, text string
 		into       any
-	}{{"raw_fingerprint", raw, &r.RawFingerprint}, {"curate_overrides", overrides, &r.CurateOverrides}} {
+		flag       *bool
+	}{{"raw_fingerprint", raw, &r.RawFingerprint, &r.FoundUnreadable}, {"curate_overrides", overrides, &r.CurateOverrides, &r.OverridesUnreadable}} {
 		if f.text == "" {
 			continue
 		}
 		if err := json.Unmarshal([]byte(f.text), f.into); err != nil {
 			slog.Error("discovery: couldn't read a row's saved details", "component", "discovery", "result_id", r.ID, "column", f.name, "error", err)
-			r.DetailsUnreadable = true
+			*f.flag = true
 		}
 	}
 	if domain != "" {

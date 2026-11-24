@@ -90,7 +90,7 @@
         if (suggested) targets = [suggested];
         // Empty `suggested`: no home network found on this computer, or its addresses couldn't be read.
         // The box stays empty and the server's words say why, under it (Task 161), never a made-up range.
-        else cidrProblem = r.cidrProblem || "HOPS couldn't find your home network's addresses on this computer. Type them in, e.g. 192.168.1.0/24.";
+        else cidrProblem = r.cidrProblem || NO_GUESS;
       }
     } catch (e) {
       // The gateway can't be known either: the count says it may be one short.
@@ -100,7 +100,8 @@
       // so they understand WHY the field isn't pre-populated.
       // SESSION_EXPIRED is handled globally; skip the toast for it.
       if (!seeded && !(e instanceof Error && e.message === 'SESSION_EXPIRED')) {
-        toast.warning("HOPS couldn't guess your home network's addresses. Type them in, e.g. 192.168.1.0/24.");
+        toast.warning(NO_GUESS);
+        cidrProblem = NO_GUESS; // stays under the empty box after the toast fades (Task 161 fix round)
       }
     }
   });
@@ -265,6 +266,8 @@
   let gatewayUnknown = $state(false);
   // Why the Addresses box starts empty (Task 161): no home network found here, or its addresses unreadable.
   let cidrProblem = $state('');
+  // Said when HOPS has no suggestion and the server gave no reason (the ask failed): one wording.
+  const NO_GUESS = "HOPS couldn't guess your home network's addresses. Type them in, e.g. 192.168.1.0/24.";
   const gatewayAdded = $derived.by(() => {
     if (!gateway || intensity === 'passive' || effectiveCount === 0) return false;
     const g = ipToInt(gateway);

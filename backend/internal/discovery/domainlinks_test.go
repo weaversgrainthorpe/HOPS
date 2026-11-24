@@ -519,7 +519,8 @@ func TestDomainCheckLateSharedUnmarkedNamed(t *testing.T) {
 	c := newDomainChecker("example.com", testDomainDets, nil)
 	ctx := context.Background()
 	first := &Result{ID: "tile", ScanID: "lu", Host: "192.0.2.100", Port: 8006, DetectorID: "test/prox", Confidence: ConfidenceHigh,
-		SuggestedName: "Prox", SuggestedURL: "https://192.0.2.100:8006/", CurateState: CuratePending}
+		SuggestedName: "Prox", SuggestedURL: "https://192.0.2.100:8006/", CurateState: CuratePending,
+		CurateOverrides: map[string]interface{}{"name": "Proxmox (main)"}}
 	c.apply(ctx, testDomainDets[0], "tiled.internal", first)
 	first.CurateState = CuratePromoted
 	if err := store.InsertResult(first); err != nil {
@@ -529,8 +530,12 @@ func TestDomainCheckLateSharedUnmarkedNamed(t *testing.T) {
 	if _, err := store.db.Exec(`CREATE TRIGGER no_mark BEFORE UPDATE OF domain_check ON scan_results BEGIN SELECT RAISE(FAIL, 'disk full'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if _, added := c.revise(store, "lu"); added != 1 || len(c.unmarked) != 1 || c.unmarked[0] != "Prox" {
+	// Fix round (M-e): named as the tile is (the name typed before Add), and said as a scan warning.
+	if _, added := c.revise(store, "lu"); added != 1 || len(c.unmarked) != 1 || c.unmarked[0] != "Proxmox (main)" {
 		t.Fatalf("added %d, unmarked %q", added, c.unmarked)
+	}
+	if w := unmarkedWarnings(c.unmarked); len(w) != 1 || !strings.Contains(w[0], `the tile "Proxmox (main)"`) || !strings.Contains(w[0], "Open that tile on your dashboard") {
+		t.Errorf("warning = %q", w)
 	}
 }
 

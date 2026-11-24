@@ -84,7 +84,7 @@ func browseMDNSForHosts(ctx context.Context, allow hostAllowlist) ([]mdnsInstanc
 	defer conn.Close()
 
 	// Send the enumeration query plus the well-known type queries.
-	if err := sendMDNSQuery(conn, addr, servicesPTR, dnsmessage.TypePTR); err != nil {
+	if err := sendMDNS(conn, addr, servicesPTR, dnsmessage.TypePTR); err != nil {
 		return nil, err
 	}
 	// A type question that can't be sent is counted and said (Task 161, L5):
@@ -92,7 +92,7 @@ func browseMDNSForHosts(ctx context.Context, allow hostAllowlist) ([]mdnsInstanc
 	unsent := 0
 	var unsentErr error
 	for _, t := range commonMDNSTypes {
-		if err := sendMDNSQuery(conn, addr, t, dnsmessage.TypePTR); err != nil {
+		if err := sendMDNS(conn, addr, t, dnsmessage.TypePTR); err != nil {
 			unsent++
 			unsentErr = err
 		}
@@ -165,6 +165,9 @@ func listenReadErr(ctx context.Context, err error) error {
 	}
 	return err
 }
+
+// sendMDNS sends one question; a variable for tests (nothing leaves the machine).
+var sendMDNS = sendMDNSQuery
 
 func sendMDNSQuery(conn *net.UDPConn, dst *net.UDPAddr, name string, qtype dnsmessage.Type) error {
 	q := dnsmessage.Question{

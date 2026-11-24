@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/xml"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -90,7 +89,7 @@ func browseSSDPForHosts(ctx context.Context, allow hostAllowlist) ([]ssdpDevice,
 	var sendErr error
 	sent := 0
 	for _, st := range ssdpSearchTargets {
-		if err := sendSSDPMSearch(conn, addr, st); err != nil {
+		if err := sendSSDPSearch(conn, addr, st); err != nil {
 			sendErr = err
 			continue
 		}
@@ -133,25 +132,37 @@ func browseSSDPForHosts(ctx context.Context, allow hostAllowlist) ([]ssdpDevice,
 		if _, dup := pending[location]; dup {
 			continue
 		}
-		pending[location] = pendingLocation{ip: ip, server: server}
 		if len(pending) >= ssdpMaxFetches {
-			capped = true // the rest aren't heard: said (Task 161, L5)
+			// One more device than HOPS asks about answered: the rest
+			// aren't heard, and that is said (Task 161, L5).
+			capped = true
 			break
 		}
+		pending[location] = pendingLocation{ip: ip, server: server}
 	}
 
 	out, fetchErr := fetchSSDPDevices(ctx, pending)
 	if listenErr != nil {
 		return out, fmt.Errorf("listening for answers: %w", listenErr)
 	}
-	if fetchErr == nil && capped {
-		return out, errSSDPCapped
+	if capped {
+		// Said with any failure to fetch a description, never instead of it (N1).
+		return out, &ssdpCapError{err: fetchErr}
 	}
 	return out, fetchErr
 }
 
-// errSSDPCapped: more devices answered than HOPS asks about (ssdpMaxFetches).
-var errSSDPCapped = errors.New("more devices answered than HOPS asks about")
+// ssdpCapError: more devices answered than HOPS asks about (ssdpMaxFetches);
+// err is any other failure of the same browse (nil when none).
+type ssdpCapError struct{ err error }
+
+func (e *ssdpCapError) Error() string {
+	if e.err != nil {
+		return "more devices answered than HOPS asks about; " + e.err.Error()
+	}
+	return "more devices answered than HOPS asks about"
+}
+func (e *ssdpCapError) Unwrap() error { return e.err }
 
 // pendingLocation is one SSDP responder whose device description is still
 // to be fetched.
@@ -186,6 +197,9 @@ func fetchSSDPDevices(ctx context.Context, pending map[string]pendingLocation) (
 
 // sendSSDPMSearch writes one M-SEARCH datagram to the multicast group
 // with the given search target.
+// sendSSDPSearch sends one M-SEARCH; a variable for tests (nothing leaves the machine).
+var sendSSDPSearch = sendSSDPMSearch
+
 func sendSSDPMSearch(conn *net.UDPConn, dst *net.UDPAddr, st string) error {
 	req := fmt.Sprintf(
 		"M-SEARCH * HTTP/1.1\r\n"+

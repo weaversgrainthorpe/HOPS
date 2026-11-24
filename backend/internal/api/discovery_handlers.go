@@ -1238,7 +1238,7 @@ var interfaceAddrs = net.InterfaceAddrs
 // couldn't be read, or none has a home-network address.
 const (
 	cidrProblemUnreadable = "HOPS couldn't read this computer's network addresses. Type yours in, e.g. 192.168.1.0/24. Details are in Settings › Logs."
-	cidrProblemNone       = "HOPS couldn't find your home network's addresses on this computer (it has no home-network address). Type them in, e.g. 192.168.1.0/24."
+	cidrProblemNone       = "This computer has no address on a home network (like 192.168.x.x or 10.x.x.x), so HOPS can't suggest one. Type the addresses to scan, e.g. 192.168.1.0/24."
 )
 
 // suggestLocalCIDR returns the first RFC1918 IPv4 network found on a

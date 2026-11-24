@@ -1928,8 +1928,9 @@ export interface DiscoveryResult {
   gatewayNote?: string;
   /** What the scan found when it tried the row's link on Your domain (Task 138); absent when it tried none. */
   domainCheck?: DomainCheck;
-  /** The row's saved changes or what HOPS found couldn't be read back (Task 161): said on the row. */
-  detailsUnreadable?: boolean;
+  /** The row's saved changes / what HOPS found for it couldn't be read back (Task 161): each said on the row. */
+  overridesUnreadable?: boolean;
+  foundUnreadable?: boolean;
   suggestedName: string;
   suggestedIcon?: string;
   suggestedUrl: string;

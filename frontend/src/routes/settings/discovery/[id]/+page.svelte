@@ -52,8 +52,11 @@
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   import { domainLine, domainSwitch, domainSummary, normaliseDomain, OLD_DOMAIN_NOTE } from '$lib/settings/domainLinks';
   import type { Entry } from '$lib/types';
-  // Task 161 (M3): a row whose saved changes couldn't be read back shows HOPS's suggestion, and says so.
-  const DETAILS_UNREADABLE = "HOPS couldn't read the changes you made to this row, so it shows what HOPS found. Make your changes again before adding it. Details are in Settings › Logs.";
+  // Task 161 (M3, fix round M-d): a row whose saved changes, or what HOPS found for it, couldn't be read back
+  // says which, in its own words.
+  const OVERRIDES_UNREADABLE = "HOPS couldn't read the changes you made to this row, so it shows what HOPS found. Make your changes again before adding it. Details are in Settings › Logs.";
+  const foundUnreadable = (file: boolean) =>
+    `HOPS couldn't read some of what it found for this row (such as its icon and other paths), so they aren't shown. ${file ? 'Give HOPS the file again in Settings › Discovery › Sites from a file' : 'Click Re-scan above'} to find them again. Details are in Settings › Logs.`;
 
   const scanId = $derived(page.params.id ?? '');
 
@@ -1128,9 +1131,12 @@
                     {/if}
                   </div>
                 {/if}
-                {#if r.detailsUnreadable}
+                {#if r.overridesUnreadable}
                   <!-- Task 161 (M3): never a quiet fall back to HOPS's suggestion. -->
-                  <div class="muted small domain-note" data-testid="details-unreadable">{DETAILS_UNREADABLE}</div>
+                  <div class="muted small domain-note" data-testid="overrides-unreadable">{OVERRIDES_UNREADABLE}</div>
+                {/if}
+                {#if r.foundUnreadable}
+                  <div class="muted small domain-note" data-testid="found-unreadable">{foundUnreadable(fromFile)}</div>
                 {/if}
                 {#if r.domainCheck}
                   <!-- Your domain (Task 138): what the scan found at the machine's link by name, and the other

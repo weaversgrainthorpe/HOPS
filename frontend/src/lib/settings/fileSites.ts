@@ -227,7 +227,7 @@ export function warningsNotKeptText(kind: string | undefined, s: { intensity?: s
 }
 
 /** Said in a group whose list couldn't be saved when the check ran (Task 161): only its count is left. */
-export const ENTRIES_UNSAVED = "HOPS couldn't save this list when the check ran, so only the count is left. Give HOPS the file again to see them.";
+export const ENTRIES_UNSAVED = "HOPS couldn't save this list when the check ran, so only the count is left. Give HOPS the file again in Settings › Discovery › Sites from a file to see them.";
 
 /**
  * How much of a group is listed ('' when all of it is, one per address). Public sites and addresses not

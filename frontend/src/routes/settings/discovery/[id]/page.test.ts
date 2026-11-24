@@ -978,12 +978,18 @@ describe('a file check: where every address went (Task 142)', () => {
 
   it("Task 161 (M3): a row whose saved changes couldn't be read says so under its link", async () => {
     m.getScan.mockResolvedValue({ scan: fileScan('complete'), recentHosts: [], phase: '', warnings: [],
-      results: [{ ...fileRow('r1', 'http://wiki.lan/'), detailsUnreadable: true }, fileRow('r2', 'http://nas.lan/')] });
+      results: [{ ...fileRow('r1', 'http://wiki.lan/'), overridesUnreadable: true }, { ...fileRow('r2', 'http://nas.lan/'), foundUnreadable: true }] });
     render(Page);
-    const notes = await screen.findAllByTestId('details-unreadable');
+    const notes = await screen.findAllByTestId('overrides-unreadable');
     expect(notes).toHaveLength(1);
     expect(notes[0].textContent).toContain("HOPS couldn't read the changes you made to this row");
     expect(notes[0].closest('tbody')?.getAttribute('data-result-id')).toBe('r1');
+    // Fix round (M-d): what HOPS found, in its own words, with where to go.
+    const found = screen.getAllByTestId('found-unreadable');
+    expect(found).toHaveLength(1);
+    expect(found[0].textContent).toContain("HOPS couldn't read some of what it found for this row");
+    expect(found[0].textContent).toContain('Settings › Discovery › Sites from a file');
+    expect(found[0].closest('tbody')?.getAttribute('data-result-id')).toBe('r2');
   });
 
   it('Task 161 (L3): a failed check with no rows says it stopped, never "No results yet"', async () => {
