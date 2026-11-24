@@ -142,7 +142,8 @@ beforeEach(() => {
 /** THE Manage categories dialog (Task 96): opened by the button beside Upload icons; its list of your categories. */
 async function openManager(): Promise<HTMLElement> {
 	await screen.findByRole('list', { name: 'Your icons' });
-	await fireEvent.click(within(screen.getByRole('group', { name: 'Icon actions' })).getByRole('button', { name: 'Manage categories' }));
+	// Found, not got: under a full run's load the row can render a moment after the list.
+	await fireEvent.click(await within(await screen.findByRole('group', { name: 'Icon actions' })).findByRole('button', { name: 'Manage categories' }));
 	const dlg = await screen.findByRole('dialog', { name: 'Icon categories' });
 	return within(dlg).findByRole('list', { name: 'Your categories' });
 }
@@ -1397,10 +1398,12 @@ describe('Settings › Icons: Manage categories', () => {
 	it('the button sits in the top row, after Upload icons and From address; there is no categories section on the page', async () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
-		const row = screen.getByRole('group', { name: 'Icon actions' });
+		const row = await screen.findByRole('group', { name: 'Icon actions' });
+		// Found, not got: under a full run's load the button and its icon can render a moment later.
+		const manage = await within(row).findByRole('button', { name: 'Manage categories' });
 		const buttons = within(row).getAllByRole('button').map((b) => b.textContent?.trim());
 		expect(buttons.slice(-2)).toEqual(['From address', 'Manage categories']);
-		expect(within(row).getByRole('button', { name: 'Manage categories' }).querySelector('svg, [data-icon]')).toBeTruthy();
+		await waitFor(() => expect(manage.querySelector('svg, [data-icon]')).toBeTruthy());
 		expect(screen.queryByRole('heading', { name: /categories/i, level: 3 })).toBeNull();
 		expect(screen.queryByRole('list', { name: 'Your categories' })).toBeNull();
 		expect(document.querySelector('[data-category-add-form]')).toBeNull();
