@@ -402,6 +402,7 @@ func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 		out = append(out, n)
 	}
 	out = append(out, r.armedNotices()...)
+	out = append(out, r.dashboardOverrideNotices(stored)...)
 	r.notices.load(r.db) // retries if the startup read failed
 	if len(out) == 0 {
 		return out
@@ -470,4 +471,48 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 	r.grownNotes.clearIf(id)
 	r.keyNotes.clearIf(id)
 	writeJSONSuccess(w)
+}
+
+// dashboardsLink is Settings › Dashboards, where each dashboard's Edit dashboard dialog opens.
+var dashboardsLink = &noticeLink{Href: "/settings/dashboards", Label: "Settings › Dashboards"}
+
+// dashboardOverrideNotices: one sticky notice per dashboard with a stored
+// setting HOPS can't use (configdoc.InvalidOverrides), so the global value
+// applying instead is said, never only logged (Task 162, M4). It goes once a
+// valid value is saved.
+func (r *Router) dashboardOverrideNotices(stored configdoc.Obj) []notice {
+	if r.settings == nil {
+		return nil
+	}
+	var out []notice
+	list, _ := stored["dashboards"].([]any)
+	for _, raw := range list {
+		d, ok := raw.(configdoc.Obj)
+		if !ok {
+			continue
+		}
+		bad := configdoc.InvalidOverrides(r.settings, d)
+		if len(bad) == 0 {
+			continue
+		}
+		id, _ := d["id"].(string)
+		name, _ := d["name"].(string)
+		var parts []string
+		for _, b := range bad {
+			if b.Key == "" {
+				parts = append(parts, "its settings can't be read, so HOPS uses the global settings for it")
+				continue
+			}
+			parts = append(parts, fmt.Sprintf("its \"%s\" setting (%s) isn't allowed any more, so HOPS uses the global value (%s)", b.Label, b.Stored, b.Global))
+		}
+		out = append(out, notice{
+			ID: "dashboard-settings-invalid-" + id,
+			Text: fmt.Sprintf("Dashboard \"%s\": %s. To fix it: in Settings › Dashboards, click Edit dashboard beside \"%s\", "+
+				"open its Settings tab and save a new value.", name, strings.Join(parts, "; "), name),
+			Level:  "warning",
+			Sticky: true,
+			Link:   dashboardsLink,
+		})
+	}
+	return out
 }

@@ -120,3 +120,29 @@ func TestVersionSaysWhenTheDatabaseCantBeRead(t *testing.T) {
 		t.Fatal("a closed database: want connected false")
 	}
 }
+
+// Task 162, M4: a dashboard's stored setting that isn't allowed any more is told to the admin, with
+// where to fix it, never only logged while the global value quietly applies.
+func TestDashboardOverrideNoLongerAllowedIsNoticed(t *testing.T) {
+	router, db := setupTestRouterSeeded(t, `{"dashboards":[{"id":"home","name":"Home","path":"/home","order":0,"tabs":[]}]}`)
+	if _, err := db.Exec(`UPDATE config SET data = json_set(data, '$.dashboards[0].settings', json('{"statusCheckIntervalMinutes":0}'))`); err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, router)
+	var found string
+	list, _ := getView(t, c)["notices"].([]interface{})
+	for _, raw := range list {
+		n, _ := raw.(map[string]interface{})
+		if text, _ := n["text"].(string); strings.HasPrefix(text, `Dashboard "Home":`) {
+			found = text
+			if n["sticky"] != true || n["level"] != "warning" {
+				t.Errorf("want a sticky warning: %v", n)
+			}
+		}
+	}
+	want := `Dashboard "Home": its "Check every" setting (0 minutes) isn't allowed any more, so HOPS uses the global value (5 minutes). ` +
+		`To fix it: in Settings › Dashboards, click Edit dashboard beside "Home", open its Settings tab and save a new value.`
+	if found != want {
+		t.Fatalf("notice:\n got %q\nwant %q", found, want)
+	}
+}

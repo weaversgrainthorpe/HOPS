@@ -175,3 +175,77 @@ func ValidateOverrides(svc *settings.Service, overrides Obj) error {
 	}
 	return nil
 }
+
+// InvalidOverride is a stored dashboard override HOPS can't use (the wrong
+// type, or a value no longer allowed), so the global value applies instead.
+type InvalidOverride struct {
+	Key    string // the DashboardSettings JSON key
+	Label  string // its row label in Edit dashboard › Settings, unquoted
+	Stored string // the stored value as it reads
+	Global string // the global value used instead
+}
+
+// InvalidOverrides lists dash's stored overrides that Resolve (and the status
+// gate) can't use, in key order, so the admin is told rather than finding
+// checks or edit mode quietly following the global value while the dialog
+// shows the stored one (Task 162, M4). A settings block that isn't an object
+// at all is one entry with an empty Key.
+func InvalidOverrides(svc *settings.Service, dash Obj) []InvalidOverride {
+	raw := dash["settings"]
+	if raw == nil {
+		return nil
+	}
+	ov, ok := raw.(Obj)
+	if !ok {
+		return []InvalidOverride{{Stored: fmt.Sprintf("%v", raw)}}
+	}
+	var out []InvalidOverride
+	for _, k := range settingsKeys {
+		v, present := ov[k]
+		if !present || v == nil {
+			continue
+		}
+		gk := SettingKeys[k]
+		s, ok := overrideString(svc, k, v)
+		if ok && svc.Validate(gk, s) == nil {
+			continue
+		}
+		label := k
+		if l, has := overrideLabels[k]; has {
+			label = l
+		}
+		out = append(out, InvalidOverride{Key: k, Label: label, Stored: shownValue(svc, gk, fmt.Sprintf("%v", v)), Global: shownValue(svc, gk, svc.Get(gk))})
+	}
+	return out
+}
+
+// shownValue says a setting's value as a person reads it: "on"/"off", or a
+// number with its unit ("1 minute", "30 seconds"); anything else as it is.
+func shownValue(svc *settings.Service, globalKey, v string) string {
+	def, _ := svc.Definition(globalKey)
+	unit := ""
+	switch def.Type {
+	case "bool":
+		switch v {
+		case "true":
+			return "on"
+		case "false":
+			return "off"
+		}
+		return v
+	case "duration_seconds":
+		unit = "second"
+	case "duration_minutes":
+		unit = "minute"
+	case "duration_hours":
+		unit = "hour"
+	}
+	n, err := strconv.Atoi(v)
+	if unit == "" || err != nil {
+		return v
+	}
+	if n == 1 {
+		return "1 " + unit
+	}
+	return strconv.Itoa(n) + " " + unit + "s"
+}

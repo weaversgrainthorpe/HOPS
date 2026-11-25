@@ -169,3 +169,33 @@ func TestResolve_WarnsOnBadOverrides(t *testing.T) {
 		t.Errorf("no warning expected for valid/absent settings, got %q", buf.String())
 	}
 }
+
+// Task 162, M4: every stored override Resolve can't use is listed, with the stored and the global
+// value in words, so the admin is told; valid and unset ones are not.
+func TestInvalidOverrides(t *testing.T) {
+	svc := newSvc(t)
+	got := InvalidOverrides(svc, Obj{"id": "d1", "settings": Obj{
+		"statusCheckIntervalMinutes": float64(0), // below the minimum (1)
+		"statusCheckTimeoutSeconds":  float64(20),
+		"statusChecksEnabled":        float64(1), // wrong type
+		"editIdleTimeoutMinutes":     nil,
+	}})
+	want := []InvalidOverride{
+		{Key: "statusCheckIntervalMinutes", Label: "Check every", Stored: "0 minutes", Global: "5 minutes"},
+		{Key: "statusChecksEnabled", Label: "Status checks for tiles in this dashboard", Stored: "1", Global: "on"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("[%d] got %+v, want %+v", i, got[i], want[i])
+		}
+	}
+	if got := InvalidOverrides(svc, Obj{"id": "d1"}); got != nil {
+		t.Errorf("no overrides: got %+v", got)
+	}
+	if got := InvalidOverrides(svc, Obj{"id": "d1", "settings": "x"}); len(got) != 1 || got[0].Key != "" {
+		t.Errorf("an unreadable settings block: got %+v", got)
+	}
+}
