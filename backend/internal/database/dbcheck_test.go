@@ -1,0 +1,357 @@
+package database
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Task 169: the database check. A damaged file is found and stops backups
+// (and the deleting of older ones); a broken link is found; a check that
+// couldn't run is never "no problems".
+
+// damagedCopy makes a HOPS database at dir/hops.db and writes junk over the
+// first page of its icons table, as a disk fault would.
+func damagedCopy(t *testing.T, dir string) string {
+	t.Helper()
+	path := filepath.Join(dir, "hops.db")
+	db, err := Initialize(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var root, pageSize int64
+	if err := db.QueryRow(`SELECT rootpage FROM sqlite_master WHERE type = 'table' AND name = 'icons'`).Scan(&root); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`PRAGMA page_size`).Scan(&pageSize); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	junk := []byte(strings.Repeat("\xab\xcd", int(pageSize/2)))
+	if _, err := f.WriteAt(junk, (root-1)*pageSize); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	return path
+}
+
+// openPlain opens a database without Initialize (which would read the damage).
+func openPlain(t *testing.T, path string) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { db.Close() })
+	return db
+}
+
+func TestCheck_DamagedPageIsFound(t *testing.T) {
+	dir := t.TempDir()
+	path := damagedCopy(t, dir)
+	db := openPlain(t, path)
+	bm := NewBackupManager(path)
+	for _, full := range []bool{false, true} {
+		res := bm.CheckDatabase(context.Background(), db, full, CheckByButton)
+		if res.Outcome != CheckDamaged || res.Physical != "damaged" {
+			t.Fatalf("full=%v: outcome %q physical %q, want damaged: %+v", full, res.Outcome, res.Physical, res)
+		}
+		if res.Count == 0 || res.Findings[0].Kind != FindingDamaged || res.Findings[0].Detail == "" {
+			t.Fatalf("full=%v: want a damage finding with SQLite's report under Details: %+v", full, res.Findings)
+		}
+		if !strings.HasPrefix(res.Findings[0].Text, "Part of the database file") {
+			t.Errorf("full=%v: plain words first, got %q", full, res.Findings[0].Text)
+		}
+		if res.CheckedAt.Location() != time.UTC || res.StartedAt.Location() != time.UTC {
+			t.Errorf("times must be UTC: %v %v", res.StartedAt, res.CheckedAt)
+		}
+	}
+}
+
+func TestCheck_BrokenLinkIsFound(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hops.db")
+	db := openDB(t, path)
+	if _, err := db.Exec(`PRAGMA foreign_keys=OFF`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO icons (id, name, icon, category_id) VALUES ('t169', 'Lost', 'mdi:help', 'no-such-category')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`PRAGMA foreign_keys=ON`); err != nil {
+		t.Fatal(err)
+	}
+	bm := NewBackupManager(path)
+	res := bm.CheckDatabase(context.Background(), db, false, CheckAtStart)
+	if res.Outcome != CheckProblems || res.Physical != "sound" || res.Count != 1 {
+		t.Fatalf("want one link problem on a sound file: %+v", res)
+	}
+	f := res.Findings[0]
+	if f.Kind != FindingLink || !strings.Contains(f.Text, "1 icon in Settings › Icons is in a category that no longer exists") {
+		t.Fatalf("link finding: %+v", f)
+	}
+	bm.RecordCheck(res)
+	var got *BackupProblem
+	for _, p := range bm.Problems() {
+		if p.Kind == ProblemDatabaseProblems {
+			p := p
+			got = &p
+		}
+	}
+	if got == nil || got.Count != 1 {
+		t.Fatalf("want the problems notice with its count: %+v", bm.Problems())
+	}
+	// Nothing was fixed.
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM icons WHERE id = 't169'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("the check changed the data: %d %v", n, err)
+	}
+}
+
+func TestCheck_SoundDatabaseIsOK(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hops.db")
+	db := openDB(t, path)
+	bm := NewBackupManager(path)
+	res := bm.CheckDatabase(context.Background(), db, true, CheckByButton)
+	if res.Outcome != CheckOK || res.Count != 0 || len(res.Unchecked) != 0 {
+		t.Fatalf("want ok: %+v", res)
+	}
+	// An in-memory database is read through itself.
+	mem := openPlain(t, ":memory:")
+	if _, err := mem.Exec(`CREATE TABLE users (id INTEGER); CREATE TABLE config (id INTEGER, data TEXT); CREATE TABLE app_settings (key TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	if res := bm.CheckDatabase(context.Background(), mem, false, CheckAtStart); res.Outcome != CheckOK {
+		t.Fatalf("in memory: %+v", res)
+	}
+}
+
+// A check that runs out of time is "busy" (couldn't check), never ok and
+// never damaged; the backup is still made, but no older backup is deleted.
+func TestCheck_TimeoutIsCouldntCheck_BackupKeepsOlder(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	db := openDB(t, dbPath)
+	old := BackupCheckTimeout
+	BackupCheckTimeout = time.Nanosecond
+	t.Cleanup(func() { BackupCheckTimeout = old })
+	writeOldBackups(t, bm, DefaultKeepCount+3)
+
+	if _, err := bm.CreateBackupWithDB(db, "startup"); err != nil {
+		t.Fatalf("the backup must still be made: %v", err)
+	}
+	last := bm.CheckStatus().Last
+	if last == nil || last.Outcome != CheckBusy || len(last.Unchecked) == 0 || last.Physical == "damaged" {
+		t.Fatalf("want busy (couldn't check), never ok or damaged: %+v", last)
+	}
+	list, _ := bm.ListBackups()
+	if len(list) != DefaultKeepCount+4 {
+		t.Fatalf("no older backup may be deleted after a check that couldn't run: %d backups", len(list))
+	}
+	found := false
+	for _, p := range bm.Problems() {
+		found = found || p.Kind == ProblemDatabaseUnchecked
+	}
+	if !found {
+		t.Fatalf("couldn't check must be a notice: %+v", bm.Problems())
+	}
+}
+
+// writeOldBackups places n automatic backups (dummy files, oldest first).
+func writeOldBackups(t *testing.T, bm *BackupManager, n int) {
+	t.Helper()
+	if err := os.MkdirAll(bm.backupDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < n; i++ {
+		name := filepath.Join(bm.backupDir, BackupPrefix+"2026-01-01_00-00-"+padZero(i)+"_startup"+BackupSuffix)
+		if err := os.WriteFile(name, []byte("dummy"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mt := time.Now().Add(-time.Hour).Add(time.Duration(i) * time.Second)
+		if err := os.Chtimes(name, mt, mt); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A damaged database is never backed up, and no older backup is deleted on
+// that run, nor by the daily cleanup or Clean up now.
+func TestCheck_DamagedRefusesBackupAndKeepsOlder(t *testing.T) {
+	dir := t.TempDir()
+	path := damagedCopy(t, dir)
+	db := openPlain(t, path)
+	bm := NewBackupManager(path)
+	writeOldBackups(t, bm, DefaultKeepCount+3)
+
+	for _, reason := range []string{"startup", "pre-config-update", "manual"} {
+		_, err := bm.CreateBackupWithDB(db, reason)
+		var de *DamagedError
+		if !errors.As(err, &de) {
+			t.Fatalf("%s: want the backup refused as damaged, got %v", reason, err)
+		}
+	}
+	list, _ := bm.ListBackups()
+	if len(list) != DefaultKeepCount+3 {
+		t.Fatalf("no backup made and none deleted: %d backups", len(list))
+	}
+	if err := bm.CleanupOldBackups(); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := bm.ListBackups(); len(list) != DefaultKeepCount+3 {
+		t.Fatalf("the daily cleanup deleted backups while damaged: %d", len(list))
+	}
+	if _, err := bm.CleanupConfirmed([]string{list[len(list)-1].Name}); !errors.Is(err, ErrCleanupWhileDamaged) {
+		t.Fatalf("Clean up now must be refused while damaged: %v", err)
+	}
+	kinds := map[string]BackupProblem{}
+	for _, p := range bm.Problems() {
+		kinds[p.Kind] = p
+	}
+	if _, ok := kinds[ProblemDatabaseDamaged]; !ok {
+		t.Fatalf("want the damaged notice: %+v", bm.Problems())
+	}
+	if p, ok := kinds[ProblemBackupRefused]; !ok || p.Trigger != "manual" {
+		t.Fatalf("want the refused backup said, with which one: %+v", bm.Problems())
+	}
+	if !bm.DatabaseDamaged() || bm.DamagedSince().IsZero() {
+		t.Fatal("damage on record")
+	}
+
+	// The damage is kept across a restart (backups/.notices.json), with when it was first found.
+	since := bm.DamagedSince()
+	again := NewBackupManager(path)
+	if !again.DatabaseDamaged() || !again.DamagedSince().Equal(since) {
+		t.Fatalf("damage not kept across a restart: %v vs %v", again.DamagedSince(), since)
+	}
+}
+
+// Before a restore, a damaged database is kept aside as it is (a backup of
+// it can't be made), so the restore that mends it goes ahead and nothing is
+// lost; no older backup is deleted.
+func TestCheck_DamagedKeptAsideBeforeRestore(t *testing.T) {
+	dir := t.TempDir()
+	path := damagedCopy(t, dir)
+	db := openPlain(t, path)
+	bm := NewBackupManager(path)
+	writeOldBackups(t, bm, DefaultKeepCount+3)
+	got, err := bm.CreateBackupWithDB(db, "pre-restore")
+	if err != nil {
+		t.Fatalf("the safety copy must not fail on the damage: %v", err)
+	}
+	if filepath.Dir(got) != dir || !strings.HasPrefix(filepath.Base(got), "hops.db"+DamagedCopyPrefix) {
+		t.Fatalf("want the damaged file kept aside in the data folder, got %s", got)
+	}
+	if fi, err := os.Stat(got); err != nil || fi.Size() == 0 {
+		t.Fatalf("copy kept aside: %v", err)
+	}
+	if list, _ := bm.ListBackups(); len(list) != DefaultKeepCount+3 {
+		t.Fatalf("older backups deleted (or the copy listed as a backup): %d", len(list))
+	}
+	found := false
+	for _, p := range bm.Problems() {
+		found = found || (p.Kind == ProblemRestoreRecovered && strings.Contains(p.Reason, filepath.Base(got)))
+	}
+	if !found {
+		t.Fatalf("the kept copy must be said, by name: %+v", bm.Problems())
+	}
+}
+
+// A quick_check that passes doesn't clear damage integrity_check found.
+func TestRecordCheck_QuickPassDoesNotClearFullDamage(t *testing.T) {
+	bm, _ := setupBackupTest(t)
+	now := time.Now().UTC()
+	bm.RecordCheck(CheckResult{Outcome: CheckDamaged, Physical: "damaged", Full: true, DamagedReason: "x", CheckedAt: now,
+		Count: 1, Findings: []CheckFinding{{Kind: FindingDamaged, Text: "X."}}})
+	bm.RecordCheck(CheckResult{Outcome: CheckOK, Physical: "sound", CheckedAt: now.Add(time.Second), Findings: []CheckFinding{}})
+	if !bm.DatabaseDamaged() {
+		t.Fatal("a quick check cleared what the full check found")
+	}
+	bm.RecordCheck(CheckResult{Outcome: CheckOK, Physical: "sound", Full: true, CheckedAt: now.Add(2 * time.Second), Findings: []CheckFinding{}})
+	if bm.DatabaseDamaged() {
+		t.Fatal("a full check that passes clears it")
+	}
+	// A check whose file part couldn't run leaves the damage on record.
+	bm.RecordCheck(CheckResult{Outcome: CheckDamaged, Physical: "damaged", DamagedReason: "y", CheckedAt: now, Findings: []CheckFinding{}})
+	bm.RecordCheck(CheckResult{Outcome: CheckBusy, Physical: "unchecked", Unchecked: []string{"the database file: busy"}, CheckedAt: now, Findings: []CheckFinding{}})
+	if !bm.DatabaseDamaged() {
+		t.Fatal("couldn't check cleared the damage")
+	}
+}
+
+// Only one start check or Check database runs at a time.
+func TestStartCheck_OneAtATime(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	db := openDB(t, dbPath)
+	started, done := bm.StartCheck(db, true, CheckByButton)
+	again, done2 := bm.StartCheck(db, true, CheckByButton)
+	if !started {
+		t.Fatal("the first click starts a check")
+	}
+	if again && done2 != done {
+		// The first may already have finished; then a second may start.
+		<-done2
+	}
+	<-done
+	st := bm.CheckStatus()
+	if st.Running || st.Last == nil || st.Last.Trigger != CheckByButton || !st.Last.Full {
+		t.Fatalf("status after: %+v", st)
+	}
+	bm.StopChecks()
+}
+
+func TestClassifyCheckErr(t *testing.T) {
+	ctx := context.Background()
+	if classifyCheckErr(ctx, errors.New("database is locked (5) (SQLITE_BUSY)")) != failBusy {
+		t.Error("locked is busy")
+	}
+	if classifyCheckErr(ctx, errors.New("database disk image is malformed (11)")) != failDamaged {
+		t.Error("malformed is damage")
+	}
+	if classifyCheckErr(ctx, context.DeadlineExceeded) != failTimeout {
+		t.Error("out of time is busy")
+	}
+	if classifyCheckErr(ctx, errors.New("other")) != failOther {
+		t.Error("other")
+	}
+}
+
+// The notice's advice works: a recent backup can be restored over a damaged
+// database (the damaged file is kept aside, the restore is staged).
+func TestCheck_RestoreOverDamagedDatabase(t *testing.T) {
+	good, _ := setupBackupTest(t)
+	made, err := good.CreateBackup("manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	path := damagedCopy(t, dir)
+	db := openPlain(t, path)
+	bm := NewBackupManager(path)
+	if err := os.MkdirAll(bm.backupDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Base(made)
+	if err := copyFile(made, filepath.Join(bm.backupDir, name)); err != nil {
+		t.Fatal(err)
+	}
+	if err := bm.RestoreBackup(db, name); err != nil {
+		t.Fatalf("restoring a good backup over a damaged database must work: %v", err)
+	}
+	if !bm.PendingRestore() {
+		t.Fatal("the restore must be staged")
+	}
+}

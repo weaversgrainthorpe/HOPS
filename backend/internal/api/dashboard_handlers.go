@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -570,6 +571,12 @@ func (r *Router) preUpdateBackup() string {
 		return ""
 	}
 	if _, err := r.backupManager.CreateBackupWithDB(r.db, "pre-config-update"); err != nil {
+		var damaged *database.DamagedError
+		if errors.As(err, &damaged) {
+			// Not made on purpose (Task 169): say why, and what to do.
+			return "Saved, but no backup was made first: HOPS's database is damaged (" + damaged.Reason + "). " +
+				"Restore a recent backup in Settings › Backups (the red notice there says which)."
+		}
 		slog.Warn("failed to create pre-update backup", "component", "backup", "error", err)
 		return plainFailure("Saved, but the backup HOPS takes before each change failed", err)
 	}

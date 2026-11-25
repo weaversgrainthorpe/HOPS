@@ -202,6 +202,9 @@ func (r *Router) Stop() {
 		close(r.cleanupStop)
 		r.cleanupStop = nil
 	}
+	if r.backupManager != nil {
+		r.backupManager.StopChecks() // a running database check ends before the database closes
+	}
 	r.stopLinkScan()
 }
 
@@ -457,6 +460,12 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		r.grownNotes.add(grownNoteItems(migration.LayoutUpgrade.FoldersGrown, doc)...)
 		r.armList(&r.grownNotes) // kept until dismissed, across restarts
 	}
+
+	// Task 169: the database check at every start (the file, the links, HOPS's
+	// own data), after the start-up passes above and before serving: it waits
+	// up to startCheckWait, then carries on while HOPS serves (db_check.go).
+	backupManager.SetDataChecker(r.checkStoredData)
+	r.startDatabaseCheck()
 
 	// Retention also runs once a day, so keep_days takes effect even when no
 	// new backup is taken. A failure is recorded as a notice.

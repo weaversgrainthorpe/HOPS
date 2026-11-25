@@ -2,6 +2,7 @@ package database
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -118,6 +119,8 @@ type BackupProblem struct {
 	Trigger string    `json:"trigger,omitempty"` // the backup's reason, e.g. "startup"
 	At      time.Time `json:"at"`
 	Reason  string    `json:"reason"`
+	// Count is how many problems (the database check's links and data).
+	Count int `json:"count,omitempty"`
 }
 
 // SafetyBackupError means the backup taken before a destructive action
@@ -143,6 +146,9 @@ func (e *InvalidBackupError) Error() string {
 }
 
 func (e *InvalidBackupError) Unwrap() error { return e.Err }
+
+// ErrCleanupWhileDamaged refuses Clean up now while the database is damaged.
+var ErrCleanupWhileDamaged = errors.New("HOPS's database is damaged, so it keeps every older backup until you restore one")
 
 // ErrBackupNotFound is returned for a well-formed name with no such backup.
 var ErrBackupNotFound = errors.New("backup not found")
@@ -188,6 +194,13 @@ type BackupManager struct {
 	journalMode    *BackupProblem // SQLite is not in WAL mode (set at startup)
 	appIcons       *BackupProblem // the app icons' re-sort failed, or Other apps can't be used (set at startup)
 
+	// The database check (dbcheck.go): the file is damaged (kept across
+	// restarts), problems in the links or data, a check that couldn't run.
+	dbDamaged   *BackupProblem
+	dbProblems  *BackupProblem
+	dbUnchecked *BackupProblem
+	chk         checkState
+
 	// Uploaded images: the attic sweep's notices, and the restore's
 	// image report (dismissible, kept across restarts).
 	atticBlocked  *BackupProblem
@@ -221,6 +234,9 @@ type persistedNotices struct {
 	Recovered *BackupProblem `json:"recovered,omitempty"`
 	Images    *BackupProblem `json:"images,omitempty"`
 	Index     *BackupProblem `json:"index,omitempty"`
+	// Damaged: the database check found the file damaged (Task 169), kept so a
+	// restart that can't check still says so, with when it was first found.
+	Damaged *BackupProblem `json:"damaged,omitempty"`
 }
 
 // loadNotices reads the persisted notices. An unreadable file is itself
@@ -243,6 +259,7 @@ func (bm *BackupManager) loadNotices() {
 		return
 	}
 	bm.restore, bm.ceiling, bm.recovered, bm.restoreImages, bm.indexRebuilt = pn.Restore, pn.Ceiling, pn.Recovered, pn.Images, pn.Index
+	bm.dbDamaged = pn.Damaged
 }
 
 // saveNoticesLocked writes the dismissible notices (bm.mu held). A failure
@@ -251,13 +268,13 @@ func (bm *BackupManager) loadNotices() {
 func (bm *BackupManager) saveNoticesLocked() {
 	path := filepath.Join(bm.backupDir, noticesFile)
 	err := func() error {
-		if bm.restore == nil && bm.ceiling == nil && bm.recovered == nil && bm.restoreImages == nil && bm.indexRebuilt == nil {
+		if bm.restore == nil && bm.ceiling == nil && bm.recovered == nil && bm.restoreImages == nil && bm.indexRebuilt == nil && bm.dbDamaged == nil {
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 				return err
 			}
 			return nil
 		}
-		raw, _ := json.Marshal(persistedNotices{Restore: bm.restore, Ceiling: bm.ceiling, Recovered: bm.recovered, Images: bm.restoreImages, Index: bm.indexRebuilt})
+		raw, _ := json.Marshal(persistedNotices{Restore: bm.restore, Ceiling: bm.ceiling, Recovered: bm.recovered, Images: bm.restoreImages, Index: bm.indexRebuilt, Damaged: bm.dbDamaged})
 		if err := os.MkdirAll(bm.backupDir, 0700); err != nil {
 			return err
 		}
@@ -332,7 +349,7 @@ func (bm *BackupManager) Problems() []BackupProblem {
 	defer bm.mu.Unlock()
 	var out []BackupProblem
 	for _, p := range []*BackupProblem{bm.restore, bm.backupErr, bm.rotateErr, bm.ceiling, bm.recovered, bm.noticesLoadErr, bm.noticesSaveErr, bm.journalErr, bm.journalMode, bm.appIcons,
-		bm.atticBlocked, bm.atticFailed, bm.atticLargeP, bm.restoreImages, bm.indexRebuilt} {
+		bm.atticBlocked, bm.atticFailed, bm.atticLargeP, bm.restoreImages, bm.indexRebuilt, bm.dbDamaged, bm.dbProblems, bm.dbUnchecked} {
 		if p != nil {
 			out = append(out, *p)
 		}
@@ -485,6 +502,12 @@ func (bm *BackupManager) noteBackup(reason string, err error) {
 	defer bm.mu.Unlock()
 	if reason == "startup" {
 		bm.startupPending = false // finished: a failure is said by backupErr below
+	}
+	var de *DamagedError
+	if errors.As(err, &de) {
+		// Not made on purpose (the database check): its own words, not "check the disk space".
+		bm.backupErr = &BackupProblem{Kind: ProblemBackupRefused, Trigger: reason, At: time.Now().UTC(), Reason: de.Reason}
+		return
 	}
 	if err != nil {
 		slog.Error("backup failed", "component", "backup", "trigger", reason, "error", err)
@@ -676,6 +699,17 @@ func (bm *BackupManager) createBackup(reason string, db *sql.DB) (string, error)
 	if err := bm.createHook(reason); err != nil {
 		return "", err
 	}
+	// The database check first (Task 169): a damaged file is never backed up
+	// (and nothing older is deleted), so good backups are never rotated away
+	// for damaged ones; a check that couldn't run keeps every older backup too.
+	g, err := bm.backupGate(db, reason)
+	if err != nil {
+		return "", err
+	}
+	if g == gateSetAside {
+		return bm.setAsideDamaged(reason)
+	}
+	keepOld := g == gateKeepOld
 	if err := os.MkdirAll(bm.backupDir, 0700); err != nil {
 		return "", fmt.Errorf("failed to create backup directory: %w", err)
 	}
@@ -725,6 +759,10 @@ func (bm *BackupManager) createBackup(reason string, db *sql.DB) (string, error)
 
 	slog.Info("created backup", "component", "backup", "name", backupName)
 
+	if keepOld {
+		slog.Warn("no older backup deleted after this backup: the database check didn't find the database sound", "component", "backup", "name", backupName)
+		return backupPath, nil
+	}
 	if err := bm.CleanupOldBackups(); err != nil {
 		slog.Warn("failed to cleanup old backups", "component", "backup", "error", err)
 	}
@@ -1433,22 +1471,23 @@ func ValidateHOPSDatabase(path string) error {
 	defer db.Close()
 	db.SetMaxOpenConns(1)
 
-	var check string
-	if err := db.QueryRow("PRAGMA quick_check").Scan(&check); err != nil {
+	// The same file check as the live database's (dbcheck.go).
+	ctx := context.Background()
+	first := ""
+	sound, err := physicalCheck(ctx, db, false, func(row string) {
+		if first == "" {
+			first = row
+		}
+	})
+	if err != nil {
 		return &InvalidBackupError{Reason: "this file is not a HOPS backup, or it is damaged", Err: err}
 	}
-	if check != "ok" {
-		return &InvalidBackupError{Reason: "this backup is damaged", Err: errors.New("quick_check: " + check)}
+	if !sound {
+		return &InvalidBackupError{Reason: "this backup is damaged", Err: errors.New("quick_check: " + first)}
 	}
-	var missing []string
-	for _, t := range requiredTables {
-		var n int
-		if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, t).Scan(&n); err != nil {
-			return &InvalidBackupError{Reason: "this file is not a HOPS backup, or it is damaged", Err: err}
-		}
-		if n == 0 {
-			missing = append(missing, t)
-		}
+	missing, err := missingTables(ctx, db)
+	if err != nil {
+		return &InvalidBackupError{Reason: "this file is not a HOPS backup, or it is damaged", Err: err}
 	}
 	if len(missing) > 0 {
 		return &InvalidBackupError{Reason: "this file is not a HOPS backup", Err: errors.New("no " + strings.Join(missing, ", ") + " table")}
@@ -1500,6 +1539,12 @@ func (bm *BackupManager) DeleteBackup(backupName string) error {
 // works, and returned as an error; deletions within keep_days (for the
 // ceiling) are recorded as a notice too.
 func (bm *BackupManager) CleanupOldBackups() error {
+	// While the database is damaged no backup is deleted by itself: the older
+	// ones may be the only good copies (the damage notice says so).
+	if bm.DatabaseDamaged() {
+		slog.Warn("old backups not cleaned up: HOPS's database is damaged, so every older backup is kept", "component", "backup")
+		return nil
+	}
 	plan, err := bm.PlanCleanup()
 	if err != nil {
 		bm.noteCleanup(err)
@@ -1524,6 +1569,9 @@ func (bm *BackupManager) PlanCleanup() ([]RetentionDeletion, error) {
 // (re-planned, so nothing outside the rules is ever deleted, even if the
 // list the user confirmed is stale). It returns what was deleted.
 func (bm *BackupManager) CleanupConfirmed(names []string) ([]string, error) {
+	if bm.DatabaseDamaged() {
+		return nil, ErrCleanupWhileDamaged
+	}
 	plan, err := bm.PlanCleanup()
 	if err != nil {
 		bm.noteCleanup(err)

@@ -74,6 +74,12 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 		}
 
 		backupPath, err := r.backupManager.CreateBackupWithDB(r.db, reason)
+		var damaged *database.DamagedError
+		if errors.As(err, &damaged) {
+			// Refused on purpose (Task 169): the reason, and what to do, in the dialog.
+			writeJSONError(w, damagedBackupText(damaged), http.StatusConflict)
+			return
+		}
 		if err != nil {
 			slog.Error("failed to create backup", "component", "backup", "error", err)
 			writeJSONError(w, plainFailure("Couldn't create the backup", err), http.StatusInternalServerError)
@@ -153,6 +159,9 @@ func (r *Router) handleBackupActions(w http.ResponseWriter, req *http.Request) {
 		return
 	case "cleanup":
 		r.handleBackupCleanup(w, req)
+		return
+	case "check":
+		r.handleDatabaseCheck(w, req)
 		return
 	case "attic-unknown":
 		r.handleAtticUnknown(w, req)
@@ -361,6 +370,11 @@ func (r *Router) handleBackupCleanup(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		deleted, err := r.backupManager.CleanupConfirmed(body.Names)
+		if errors.Is(err, database.ErrCleanupWhileDamaged) {
+			writeJSONError(w, "Nothing was deleted: HOPS's database is damaged, so it keeps every older backup (one of them may be the copy you need). "+
+				"Restore a recent backup first: pick one in the list below and click Restore.", http.StatusConflict)
+			return
+		}
 		if deleted == nil {
 			deleted = []string{}
 		}

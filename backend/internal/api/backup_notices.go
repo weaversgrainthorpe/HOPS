@@ -40,6 +40,35 @@ func backupFailedWhat(trigger string) string {
 	}
 }
 
+// backupsPageLink is Settings › Backups, where a backup is restored and Check database is.
+var backupsPageLink = &noticeLink{Href: "/settings/backups", Label: "Settings › Backups"}
+
+// damagedNoticeText is THE words for a damaged database (Task 169): the
+// notice, and a manual backup's refusal. since is when it was first found.
+func damagedNoticeText(reason, since string) string {
+	return fmt.Sprintf("HOPS's database is damaged (%s). Restore a recent backup: Settings › Backups, pick one from before %s, click Restore. "+
+		"Until then HOPS keeps running, makes no new backups and deletes no old ones.", reason, since)
+}
+
+// damagedBackupText is the manual backup's refusal while the database is damaged.
+func damagedBackupText(e *database.DamagedError) string {
+	return fmt.Sprintf("No backup was made: HOPS's database is damaged (%s), and a backup of it would be damaged too. Every older backup is kept. "+
+		"Restore a recent one: in the list below, pick one made before the time the red notice at the top of the page gives, and click Restore.", e.Reason)
+}
+
+// backupRefusedWhat names the backup that wasn't made.
+func backupRefusedWhat(trigger string) string {
+	switch trigger {
+	case "startup":
+		return "The automatic backup HOPS takes when it starts"
+	case "pre-config-update":
+		return "The backup HOPS takes before each save (the change was saved)"
+	case "manual":
+		return "The backup you asked for"
+	}
+	return fmt.Sprintf("A backup (%q)", trigger)
+}
+
 // backupProblemNotice renders one problem as a warning notice. Its text names
 // when it happened in the server's clock; the notice also carries that moment
 // (RFC 3339), so the page shows it in the viewer's own time and date style.
@@ -99,6 +128,46 @@ func backupProblemWords(p database.BackupProblem) notice {
 		text = fmt.Sprintf("%s (%s).", capitalize(p.Reason), at)
 	case database.ProblemJournalLeft, database.ProblemJournalMode, database.ProblemAppIcons:
 		text = fmt.Sprintf("%s (%s).", capitalize(p.Reason), at)
+	case database.ProblemDatabaseDamaged:
+		// Red (Task 169): HOPS keeps running, so the admin can reach the restore.
+		return notice{
+			ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			Text:   damagedNoticeText(p.Reason, at),
+			Level:  "error",
+			Sticky: true,
+			Link:   backupsPageLink,
+		}
+	case database.ProblemDatabaseProblems:
+		return notice{
+			ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			Text: fmt.Sprintf("HOPS found %s in its saved data when it checked its database (%s). Settings › Backups › Check database lists them, "+
+				"with where each one is. Nothing was changed. Backups are still made: a backup of slightly wrong data is better than none.", p.Reason, at),
+			Level:  "warning",
+			Sticky: true,
+			Link:   backupsPageLink,
+		}
+	case database.ProblemDatabaseUnchecked:
+		when := "when it started"
+		after := ""
+		switch p.Trigger {
+		case database.CheckBeforeBackup:
+			when = "before a backup"
+			after = " The backup was made, but no older backup was deleted, in case it is the good copy."
+		case database.CheckByButton:
+			when = "with Check database"
+		}
+		return notice{
+			ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			Text: fmt.Sprintf("HOPS couldn't check its database %s (%s): %s. So it doesn't know whether it is sound.%s "+
+				"It checks again before the next backup; to check now, click Check database in Settings › Backups.", when, at, p.Reason, after),
+			Level:  "warning",
+			Sticky: true,
+			Link:   backupsPageLink,
+		}
+	case database.ProblemBackupRefused:
+		text = fmt.Sprintf("%s wasn't made (%s), because HOPS's database is damaged (%s). HOPS kept every older backup. "+
+			"Restore a recent one: Settings › Backups, pick one, click Restore.", backupRefusedWhat(p.Trigger), at, p.Reason)
+		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: text, Level: "error", Sticky: true, Link: backupsPageLink}
 	case database.ProblemNoticesUnsaved:
 		text = fmt.Sprintf("%s (%s). Check that HOPS can write to its backups folder.", capitalize(p.Reason), at)
 	default:
