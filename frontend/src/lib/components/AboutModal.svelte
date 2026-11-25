@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ICON_TOTAL_ABOUT } from '$lib/icons/iconCountWords';
   import { dateStyle } from '$lib/utils/dateTime';
   import { isServerDown } from '$lib/stores/backendStatus';
   import Icon from '@iconify/svelte';
@@ -141,7 +142,7 @@
       <ul>
         <li><Icon icon="mdi:palette" width="18" /> 8 theme presets, dark, light or auto, previewed live</li>
         <li><Icon icon="mdi:image" width="18" /> Backgrounds and slideshows on dashboards, tabs and folders</li>
-        <li><Icon icon="mdi:apps" width="18" /> About 15,440 built-in icons, all working with no internet, plus your own</li>
+        <li><Icon icon="mdi:apps" width="18" /> {ICON_TOTAL_ABOUT} built-in icons, all working with no internet, plus your own</li>
         <li><Icon icon="mdi:format-size" width="18" /> Text size and Recently used, chosen per browser</li>
         <li><Icon icon="mdi:animation-play" width="18" /> Animations and date style, set once for everyone</li>
       </ul>

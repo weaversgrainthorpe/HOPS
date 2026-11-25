@@ -6,8 +6,8 @@
 //     source actually references, plus icons referenced only by DATA (see "Data sources" below),
 //     registered with addCollection() so HOPS's own screens draw at once. Only the used icons go in,
 //     so the page stays small (~100 KB);
-//   - every built-in set WHOLE for the server (backend/internal/iconsets/sets/<prefix>.json.gz,
-//     embedded): Material Design Icons, Simple Icons and Font Awesome Free's three styles. The page
+//   - every built-in set WHOLE for the server (backend/internal/iconsets/sets/<prefix>.pack, HOPS's
+//     icon pack, scripts/iconPack.mjs: looked up in place, a small block unpacked per icon; embedded): Material Design Icons, Simple Icons and Font Awesome Free's three styles. The page
 //     asks HOPS for any other icon of them it shows (GET /api/icons/iconify/<prefix>.json?icons=…,
 //     $lib/icons/hopsIcons.ts), so the page's first load carries none of them;
 //   - the name lists (the icon editor's type-ahead, and the server's name check) and each set's own
@@ -31,12 +31,13 @@
 //   node scripts/generate-icon-bundle.mjs           # (re)write the bundle
 //   node scripts/generate-icon-bundle.mjs --check    # fail if stale/unresolved (CI)
 
-import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { getIconData } from '@iconify/utils';
+import { buildPack, packMatches } from './iconPack.mjs';
 
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -55,9 +56,10 @@ const NAMES_OUT = join(OUT_DIR, 'icon-names.ts');
 // line, sorted, gzipped (compared unzipped, so the zip's own bytes never make it look out of date).
 const SERVER_NAMES_OUT = join(BACKEND_INTERNAL, 'iconnames', 'names.txt.gz');
 // Every built-in set, whole, for the server (Task 144 for Font Awesome, Task 171 for the rest): the
-// server keeps each set (backend/internal/iconsets/sets/<prefix>.json.gz, embedded) and serves the
+// server keeps each set (backend/internal/iconsets/sets/<prefix>.pack, embedded) and serves the
 // icons a page asks for (GET /api/icons/iconify/<prefix>.json?icons=…); the page reaches them through
-// $lib/icons/hopsIcons.ts. Written only when the set changed (compared unzipped), and checked by --check.
+// $lib/icons/hopsIcons.ts. Written only when the set's content changed (compared entry by entry, not
+// by packed bytes), and checked by --check.
 const SERVER_SETS_DIR = join(BACKEND_INTERNAL, 'iconsets', 'sets');
 
 // The sets whose used icons go into the page's bundle. A new Iconify prefix must be added here and to
@@ -221,13 +223,39 @@ const serverNames = NAME_PREFIXES.flatMap((prefix) =>
   [nameLists[prefix].suggest, nameLists[prefix].other].flatMap((l) => l.split('\n')).filter(Boolean).map((n) => `${prefix}:${n}`)
 ).sort().join('\n') + '\n';
 
-// 3c. Every set as the server keeps it: the package's icons.json, unchanged.
+// 3c. Every set as the server keeps it: HOPS's icon pack of the package's icons.json (aliases
+//     resolved to their icon; a chain that ends nowhere is dropped and said).
 const serverSets = SERVER_PREFIXES.map((prefix) => ({
   prefix,
-  path: join(SERVER_SETS_DIR, `${prefix}.json.gz`),
-  text: readFileSync(require.resolve(`@iconify-json/${prefix}/icons.json`), 'utf8'),
+  path: join(SERVER_SETS_DIR, `${prefix}.pack`),
+  set: collections[prefix],
 }));
-const setSame = (s) => existsSync(s.path) && gunzipSync(readFileSync(s.path)).toString('utf8') === s.text;
+const setSame = (s) => existsSync(s.path) && packMatches(readFileSync(s.path), s.set);
+// Files of the old whole-set format (Task 144's <prefix>.json.gz): none may be left beside the packs.
+const oldSetFiles = existsSync(SERVER_SETS_DIR) ? readdirSync(SERVER_SETS_DIR).filter((f) => !f.endsWith('.pack')).map((f) => join(SERVER_SETS_DIR, f)) : [];
+
+// 3c2. How many icons are built in, for the words that count them (Help, About, and the docs, whose
+//      "About n" a test compares with these): one source, so the counts can't drift apart.
+const DASHBOARD_ICONS_DIR = join(BACKEND_INTERNAL, 'assets', 'dashboard-icons');
+const dashboardCount = readdirSync(DASHBOARD_ICONS_DIR).filter((f) => f.endsWith('.svg') || f.endsWith('.svg.gz')).length;
+if (dashboardCount === 0) {
+  console.error(`✗ no Dashboard Icons in ${DASHBOARD_ICONS_DIR} — refusing to count 0`);
+  process.exit(1);
+}
+const visibleOf = (prefix) => Object.values(collections[prefix].icons).filter((d) => !d.hidden).length;
+const counts = {
+  dashboard: dashboardCount,
+  mdi: visibleOf('mdi'),
+  simpleIcons: visibleOf('simple-icons'),
+  fontAwesome: FA_PREFIXES.reduce((n, p) => n + visibleOf(p), 0),
+};
+counts.total = counts.dashboard + counts.mdi + counts.simpleIcons + counts.fontAwesome;
+const COUNTS_OUT = join(OUT_DIR, 'builtInCounts.ts');
+const countsOut = `// AUTO-GENERATED by scripts/generate-icon-bundle.mjs — DO NOT EDIT.
+// How many icons are built into HOPS, counted from the sets themselves (visible icons; Dashboard
+// Icons' files). The words that count them read these ($lib/icons/iconCountWords.ts).
+export const BUILT_IN_COUNTS = ${JSON.stringify(counts)} as const;
+`;
 
 // 3d. Each set's categories: { prefix: { category: "name\nname…" } }, every name a visible icon of
 //     the set (an unknown one fails the build, never a category quietly holding nothing).
@@ -285,6 +313,14 @@ if (isCheck) {
     console.error('✗ backend/internal/iconnames/names.txt.gz is out of date — run: npm run icons:bundle');
     process.exit(1);
   }
+  if (!existsSync(COUNTS_OUT) || readFileSync(COUNTS_OUT, 'utf8') !== countsOut) {
+    console.error('✗ src/lib/icons/builtInCounts.ts is out of date — run: npm run icons:bundle');
+    process.exit(1);
+  }
+  if (oldSetFiles.length) {
+    console.error(`✗ old icon set files left beside the packs: ${oldSetFiles.join(', ')} — run: npm run icons:bundle`);
+    process.exit(1);
+  }
   const setsStale = serverSets.filter((s) => !setSame(s));
   if (setsStale.length) {
     console.error(`✗ ${setsStale.map((s) => s.path).join(', ')} out of date — run: npm run icons:bundle`);
@@ -310,11 +346,18 @@ if (isCheck) {
     writeFileSync(SERVER_NAMES_OUT, gzipSync(Buffer.from(serverNames, 'utf8'), { level: 9 }));
     console.log(`✓ wrote ${SERVER_NAMES_OUT}`);
   }
+  writeFileSync(COUNTS_OUT, countsOut);
+  for (const f of oldSetFiles) {
+    unlinkSync(f);
+    console.log(`✓ removed ${f} (the old whole-set format)`);
+  }
   for (const set of serverSets) {
     if (setSame(set)) continue;
+    const { pack, dropped } = buildPack(set.set);
+    if (dropped.length) console.warn(`⚠ ${set.prefix}: ${dropped.length} alias(es) whose chain ends nowhere were left out: ${dropped.join(', ')}`);
     mkdirSync(dirname(set.path), { recursive: true });
-    writeFileSync(set.path, gzipSync(Buffer.from(set.text, 'utf8'), { level: 9 }));
-    console.log(`✓ wrote ${set.path}`);
+    writeFileSync(set.path, pack);
+    console.log(`✓ wrote ${set.path} (${pack.length} bytes)`);
   }
   console.log(`✓ wrote ${NAMES_OUT} (${nameTotal} names)`);
   console.log(`✓ wrote ${OUT} (${total} icons across ${ordered.length} collections)`);

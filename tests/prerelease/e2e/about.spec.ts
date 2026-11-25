@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { refuseOutsideHops } from './outsideHops';
 
 // The About dialog lists v3's features, each with its icon drawn from the offline bundle
 // (no request to the Iconify API), and says nothing about folder shapes or the v2 upgrade.
@@ -14,7 +15,7 @@ const FEATURES = [
   'Home and away addresses',
   '8 theme presets, dark, light or auto, previewed live',
   'Backgrounds and slideshows on dashboards, tabs and folders',
-  'About 15,440 built-in icons, all working with no internet, plus your own',
+  'About 15,270 built-in icons, all working with no internet, plus your own',
   'Text size and Recently used, chosen per browser',
   'Animations and date style, set once for everyone',
   'Status checks you turn on per tile',
@@ -30,11 +31,9 @@ const FEATURES = [
   'Restart HOPS from Settings'
 ];
 
-test('About lists v3 features with offline icons', async ({ page }) => {
-  const iconify: string[] = [];
-  page.on('request', (r) => {
-    if (/iconify\.design|api\.simplesvg|api\.unisvg/.test(r.url())) iconify.push(r.url());
-  });
+test('About lists v3 features with offline icons', async ({ page }, testInfo) => {
+  // Nothing may leave HOPS (Task 171): refused, and checked at the end.
+  const iconify = await refuseOutsideHops(page, String(testInfo.project.use.baseURL));
   await page.goto('/');
   await page.getByRole('button', { name: 'About HOPS' }).click();
   const dlg = page.getByRole('dialog', { name: 'HOPS' });
@@ -45,7 +44,7 @@ test('About lists v3 features with offline icons', async ({ page }) => {
     await expect(items.nth(i).locator('svg'), `${FEATURES[i]} has its icon`).toBeVisible();
   }
   await expect(dlg.locator('.features')).not.toContainText(/shape|v2|upgrade/i);
-  expect(iconify, 'no icon fetched from the network').toEqual([]);
+  expect(iconify, 'nothing fetched from outside HOPS').toEqual([]);
 });
 
 // Task 53: About is the shared dialog, and its Offline copy is one line of normal text beside the data

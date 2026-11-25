@@ -9,6 +9,9 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
 )
 
+// iconSubsetForTest is a test seam: nil (and unused) unless a test sets it, to make a lookup fail.
+var iconSubsetForTest func(prefix string, names []string) ([]byte, error)
+
 // iconifyIconName is one icon name as the Iconify sets spell them.
 var iconifyIconName = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
@@ -48,10 +51,16 @@ func (r *Router) serveIconifySet(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Too many icons in one request.", http.StatusBadRequest)
 		return
 	}
-	body, err := iconsets.Subset(prefix, names)
+	subset := iconsets.Subset
+	if iconSubsetForTest != nil {
+		subset = iconSubsetForTest
+	}
+	body, err := subset(prefix, names)
 	if err != nil {
-		slog.Error("iconify: could not read a built-in icon set", "component", "icons", "set", prefix, "error", err)
-		writeJSONError(w, plainFailure("Couldn't read the "+iconsets.Label(prefix)+" icons that come with HOPS", err), http.StatusInternalServerError)
+		// Never only logged (R2): the admin's sticky notice names the set (iconSetsNotice); the why is in the log.
+		r.iconSetsBad.add(prefix)
+		slog.Error("a built-in icon set can't be read; its icons show HOPS's generic icon", "component", "icons", "set", prefix, "error", err)
+		writeJSONError(w, plainFailureNext("Couldn't read the "+iconsets.Phrase(prefix)+" that come with HOPS", nil, seeLogs), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

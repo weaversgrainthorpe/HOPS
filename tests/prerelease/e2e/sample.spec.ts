@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { refuseOutsideHops } from './outsideHops';
 
 // A fresh install seeds the 3.2 sample (backend/internal/database/sample.json): the Sample (tabs
 // Home, Homelab, Tiles, Folders and Look: folders of every shape, nesting, every tile size, packaged
@@ -13,14 +14,10 @@ function allTiles(n: SampleNode): SampleNode[] {
   return [...(n.kind === 'tile' ? [n] : []), ...kids.flatMap(allTiles)];
 }
 
-const ICONIFY_HOSTS = /(api\.)?(iconify\.design|simplesvg\.com|unisvg\.com)/;
-
-test('a fresh install shows the v3 Sample on every tab with no failed images or icons (offline)', async ({ page }) => {
+test('a fresh install shows the v3 Sample on every tab with no failed images or icons (offline)', async ({ page }, testInfo) => {
   const problems: string[] = [];
-  await page.route(ICONIFY_HOSTS, (route) => {
-    problems.push(`Iconify API call: ${route.request().url()}`);
-    return route.abort();
-  });
+  // Nothing may leave HOPS (Task 171): every such request is refused, and each one is a problem.
+  const outside = await refuseOutsideHops(page, String(testInfo.project.use.baseURL));
   page.on('requestfailed', (r) => problems.push(`request failed: ${r.url()} (${r.failure()?.errorText})`));
   page.on('response', (r) => {
     if (r.status() >= 400 && ['image', 'stylesheet', 'script', 'font'].includes(r.request().resourceType())) {
@@ -64,4 +61,5 @@ test('a fresh install shows the v3 Sample on every tab with no failed images or 
   const r = await page.request.get(bg);
   expect(r.status(), `background ${bg}`).toBe(200);
   expect(problems).toEqual([]);
+  expect(outside, `requests left HOPS: ${outside.join(', ')}`).toEqual([]);
 });

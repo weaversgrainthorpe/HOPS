@@ -1,4 +1,5 @@
 import { test, expect, type Page } from './fixtures';
+import { refuseOutsideHops } from './outsideHops';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deleteDashboardsNamed } from '../helpers';
@@ -43,13 +44,9 @@ async function tilesWithoutIcon(page: Page): Promise<string[]> {
     .map((e) => e.textContent?.trim() ?? '?'));
 }
 
-test("Homer's own example: every Font Awesome icon draws with the internet's icon service blocked, links and message come across", async ({ page }) => {
-  // Font Awesome Free is built into HOPS (Task 144): nothing may come from api.iconify.design.
-  const outside: string[] = [];
-  await page.route('**://api.iconify.design/**', (route) => {
-    outside.push(route.request().url());
-    return route.abort();
-  });
+test("Homer's own example: every Font Awesome icon draws with every address outside HOPS refused, links and message come across", async ({ page }, testInfo) => {
+  // Font Awesome Free is built into HOPS (Task 144): nothing may come from outside HOPS (Task 171).
+  const outside = await refuseOutsideHops(page, String(testInfo.project.use.baseURL));
   await importSample(page, 'homer-upstream.yml');
   const warning = page.getByTestId('import-warning');
   await expect(warning).toBeVisible();

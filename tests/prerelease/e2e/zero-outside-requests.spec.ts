@@ -10,7 +10,12 @@ import { refuseOutsideHops, watchPolicyRefusals } from './outsideHops';
 //
 // What it walks: a dashboard with icons from every built-in set, a background, and a note holding a
 // picture link (shown as text, never loaded); the icon picker with each Source; Settings › Icons;
-// Settings › Backgrounds; a Discovery scan's results and Diagnostics; Help and About.
+// Settings › Backgrounds; a Discovery scan's results and Diagnostics; Help and About. Also an old
+// tile whose icon is a web address and a dashboard background that is one (both never loaded).
+//
+// Not walked here: the service worker (the suite blocks it, playwright.config.ts). It passes every
+// request to another origin straight through untouched (service-worker.ts: `url.origin !==
+// sw.location.origin` returns early), so it adds no outside load of its own; covered by review.
 
 const SETS = ['mdi:test-tube', 'simple-icons:forgejo', 'fa6-solid:gauge-high', 'fa6-regular:file-lines', 'fa6-brands:github', 'mdi:server'];
 const NOTE_TEXT = 'A picture link: ![logo](https://pics.example.com/logo.png) and <img src="https://pics.example.com/x.png">';
@@ -24,15 +29,23 @@ async function seed(page: Page): Promise<{ path: string; id: (s: string) => stri
     id: id(`t${i}`), kind: 'tile', type: 'link', name: `Tile ${i}`, url: `https://t${i}.example.lan/`, icon,
     openMode: 'newtab', size: 'medium', order: i, placement: { x: (i % 6) * 2, y: 0, w: 2, h: 2 },
   }));
+  // A tile whose icon is still a web address on another site (as an old export carries it, Task 166):
+  // drawn as HOPS's generic picture, never loaded.
+  tiles.push({
+    id: id('webicon'), kind: 'tile', type: 'link', name: 'Web icon', url: 'https://webicon.example.lan/', icon: '',
+    iconUrl: 'https://pics.example.invalid/x.png', openMode: 'newtab', size: 'medium', order: tiles.length,
+    placement: { x: 0, y: 5, w: 2, h: 2 },
+  });
   tiles.push({
     id: id('note'), kind: 'tile', type: 'note', name: 'Picture link', description: NOTE_TEXT, shape: 'plain',
     size: 'large', order: tiles.length, placement: { x: 0, y: 2, w: 12, h: 3 },
   });
   const dash = {
     id: id('dash'), name: `Zero outside ${p}`, order: 0, path: `/${p}`, revision: 1,
-    background: { type: 'image', value: '/presets/dark-gradient.jpg', fit: 'cover', images: [], interval: 0, opacity: 1, overlayBlur: 0, overlayOpacity: 0.3, transition: 'crossfade', transitionDuration: 0 },
+    // The dashboard's background is a web address on another site (never drawn); the tab's is HOPS's own preset.
+    background: { type: 'image', value: 'https://pics.example.invalid/bg.jpg', fit: 'cover', images: [], interval: 0, opacity: 1, overlayBlur: 0, overlayOpacity: 0.3, transition: 'crossfade', transitionDuration: 0 },
     settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: tiles } }],
+    tabs: [{ id: id('tab'), name: 'Main', order: 0, background: { type: 'image', value: '/presets/dark-gradient.jpg', fit: 'cover', images: [], interval: 0, opacity: 1, overlayBlur: 0, overlayOpacity: 0.3, transition: 'crossfade', transitionDuration: 0 }, root: { columns: 24, children: tiles } }],
   };
   const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
   const r = await page.request.post('/api/config/import', {
@@ -95,6 +108,10 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
   await expect(note).toContainText('![logo](https://pics.example.com/logo.png)');
   await expect(note.locator('img')).toHaveCount(0);
   await expect(page.locator('img[src*="pics.example.com"]')).toHaveCount(0);
+  // The web-address icon is HOPS's generic picture, and no picture of the other site is anywhere.
+  await expect(page.locator(`[data-node-id="${id('webicon')}"] img`).first()).toHaveAttribute('src', /^data:image\/svg\+xml,/);
+  await expect(page.locator('img[src*="pics.example.invalid"]')).toHaveCount(0);
+  expect(await page.evaluate(() => [...document.querySelectorAll('*')].some((e) => getComputedStyle(e).backgroundImage.includes('pics.example.invalid')))).toBe(false);
 
   // 3. The icon picker, with each Source.
   await page.locator('[aria-label="Enter edit mode"]').click();

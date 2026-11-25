@@ -2,31 +2,47 @@
 // of their icons draws with no internet: Material Design Icons (mdi, Apache-2.0, by Pictogrammers),
 // Simple Icons (simple-icons, CC0-1.0) and Font Awesome Free's fa6-solid, fa6-regular and fa6-brands
 // (icons CC BY 4.0, by Fonticons, Inc.). Font Awesome came first (Task 144); Material Design and
-// Simple Icons joined it in Task 171, when HOPS stopped fetching any icon from the internet. The sets
-// are the @iconify-json/<prefix> packages' icons.json files, unchanged and gzipped, written by the
-// frontend's scripts/generate-icon-bundle.mjs (npm run icons:bundle) and checked by its --check.
+// Simple Icons joined it in Task 171, when HOPS stopped fetching any icon from the internet.
+//
+// Each set is a HOPS icon pack (sets/<prefix>.pack, written by the frontend's
+// scripts/generate-icon-bundle.mjs with scripts/iconPack.mjs, and checked by its --check): a sorted
+// index read IN PLACE from the embedded data (never copied to the heap), and the icons' JSON in
+// small blocks, each deflated on its own. A lookup binary-searches the index and unpacks only the
+// blocks it needs, keeping the last few in a small cache (pack.go). So a set costs next to no memory
+// however much of it is used, and the first icon takes milliseconds.
 //
 // The page carries only the few icons HOPS's own screens use (its offline bundle). For any other it
 // asks HOPS (GET /api/icons/iconify/<prefix>.json?icons=a,b), and Subset answers in the Iconify API's
-// own form. A set is read into memory the first time it is asked for, and kept; Check reads each one
-// through once at start, without keeping it, so a damaged build is said at once.
+// own form. Check verifies every pack's checksum at start, so a damaged build is said at once.
 package iconsets
 
 import (
-	"bytes"
-	"compress/gzip"
-	"embed"
+	_ "embed"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
-	"io/fs"
 	"strings"
 	"sync"
 )
 
-//go:embed sets/*.json.gz
-var setsFS embed.FS
+// The packs, embedded as strings: read-only data inside the binary, never copied to the heap and
+// paged in only where a lookup touches them.
+var (
+	//go:embed sets/mdi.pack
+	mdiPack string
+	//go:embed sets/simple-icons.pack
+	simpleIconsPack string
+	//go:embed sets/fa6-solid.pack
+	faSolidPack string
+	//go:embed sets/fa6-regular.pack
+	faRegularPack string
+	//go:embed sets/fa6-brands.pack
+	faBrandsPack string
+)
+
+var packs = map[string]*string{
+	"mdi": &mdiPack, "simple-icons": &simpleIconsPack,
+	"fa6-solid": &faSolidPack, "fa6-regular": &faRegularPack, "fa6-brands": &faBrandsPack,
+}
 
 // Prefixes are the sets, in the order the icon lists show them.
 var Prefixes = []string{"mdi", "simple-icons", "fa6-solid", "fa6-regular", "fa6-brands"}
@@ -47,20 +63,18 @@ func Label(prefix string) string {
 	return prefix
 }
 
-// set is one Iconify set as stored: each icon's and alias's JSON as it is in the file.
-type set struct {
-	Prefix  string                     `json:"prefix"`
-	Icons   map[string]json.RawMessage `json:"icons"`
-	Aliases map[string]json.RawMessage `json:"aliases"`
-	Width   json.RawMessage            `json:"width,omitempty"`
-	Height  json.RawMessage            `json:"height,omitempty"`
-	// visible is how many icons are not hidden (what the icon lists count).
-	visible int
+// Phrase is how a sentence names a set's icons: "Material Design icons", "Simple Icons" (already
+// a plural name), "Font Awesome icons". For the start-up notice and the route's error.
+func Phrase(prefix string) string {
+	if prefix == "simple-icons" {
+		return "Simple Icons"
+	}
+	return Label(prefix) + " icons"
 }
 
 type loaded struct {
 	once sync.Once
-	s    *set
+	p    *pack
 	err  error
 }
 
@@ -78,110 +92,68 @@ func IsPrefix(prefix string) bool {
 	return ok
 }
 
-func get(prefix string) (*set, error) {
+// packData is a set's embedded pack (a string pointing into the binary: nothing is copied).
+func packData(prefix string) (string, error) {
+	d, ok := packs[prefix]
+	if !ok || *d == "" {
+		return "", fmt.Errorf("the %s icon pack is missing from this build", prefix)
+	}
+	return *d, nil
+}
+
+func get(prefix string) (*pack, error) {
 	l, ok := sets[prefix]
 	if !ok {
 		return nil, fmt.Errorf("%q is not an icon set HOPS includes", prefix)
 	}
-	l.once.Do(func() { l.s, l.err = read(prefix) })
-	return l.s, l.err
+	l.once.Do(func() {
+		data, err := packData(prefix)
+		if err != nil {
+			l.err = fmt.Errorf("read the %s icon pack: %w", prefix, err)
+			return
+		}
+		l.p, l.err = openPack(prefix, data, true)
+	})
+	return l.p, l.err
 }
 
-func read(prefix string) (*set, error) {
-	packed, err := setsFS.ReadFile("sets/" + prefix + ".json.gz")
-	if err != nil {
-		return nil, fmt.Errorf("read the %s icons: %w", prefix, err)
-	}
-	zr, err := gzip.NewReader(bytes.NewReader(packed))
-	if err != nil {
-		return nil, fmt.Errorf("read the %s icons: %w", prefix, err)
-	}
-	defer zr.Close()
-	// Decoded straight from the stream, so the whole unpacked file is never held as well as the set.
-	var s set
-	if err := json.NewDecoder(zr).Decode(&s); err != nil {
-		return nil, fmt.Errorf("read the %s icons: %w", prefix, err)
-	}
-	if s.Prefix != prefix || len(s.Icons) == 0 {
-		return nil, fmt.Errorf("the %s icons are missing or damaged in this build", prefix)
-	}
-	for _, body := range s.Icons {
-		var h struct {
-			Hidden bool `json:"hidden"`
-		}
-		if json.Unmarshal(body, &h) == nil && !h.Hidden {
-			s.visible++
-		}
-	}
-	return &s, nil
+// Problem is one set that couldn't be read: which set, and why (the why is for the log only).
+type Problem struct {
+	Prefix string
+	Err    error
 }
 
-// Check reads every embedded set through once (its gzip checksum, and that it is the set it says),
-// keeping nothing, and says in plain words which sets are missing or damaged: HOPS's start-up notice
-// (api: iconSetsNotice). nil when every set is whole.
-func Check() error {
-	var errs []error
+// Check verifies every embedded pack at start (its header, and the checksum of every byte a lookup
+// reads), keeping nothing, and lists the sets that are missing or damaged: HOPS's start-up notice
+// (api: iconSetsNotice). Empty when every set is whole.
+func Check() []Problem {
+	var out []Problem
 	for _, p := range Prefixes {
-		data, err := setsFS.ReadFile("sets/" + p + ".json.gz")
-		missing := errors.Is(err, fs.ErrNotExist)
-		if err != nil && !missing {
-			errs = append(errs, fmt.Errorf("the %s icons couldn't be read (%v)", Label(p), err))
-			continue
+		data, err := packData(p)
+		if err == nil {
+			_, err = openPack(p, data, true)
 		}
-		if err := checkOne(p, data, !missing); err != nil {
-			errs = append(errs, err)
+		if err != nil {
+			out = append(out, Problem{Prefix: p, Err: err})
 		}
 	}
-	return errors.Join(errs...)
+	return out
 }
 
-// checkOne checks one set's stored bytes: present, a whole gzip stream, and a JSON object whose
-// first field names this set. Only the first field is decoded; the rest is read through for the
-// checksum, so the check holds next to nothing in memory.
-func checkOne(prefix string, packed []byte, present bool) error {
-	label := Label(prefix)
-	if !present {
-		return fmt.Errorf("the %s icons are missing from this build", label)
-	}
-	damaged := func(why string) error { return fmt.Errorf("the %s icons are damaged in this build (%s)", label, why) }
-	zr, err := gzip.NewReader(bytes.NewReader(packed))
-	if err != nil {
-		return damaged("not a packed file")
-	}
-	defer zr.Close()
-	var head bytes.Buffer
-	if _, err := io.CopyN(&head, zr, 64); err != nil && err != io.EOF {
-		return damaged("unreadable")
-	}
-	if _, err := io.Copy(io.Discard, zr); err != nil {
-		return damaged("its checksum doesn't match")
-	}
-	dec := json.NewDecoder(bytes.NewReader(head.Bytes()))
-	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
-		return damaged("not an icon set")
-	}
-	if k, err := dec.Token(); err != nil || k != "prefix" {
-		return damaged("not an icon set")
-	}
-	if v, err := dec.Token(); err != nil || v != prefix {
-		return damaged("it holds another set")
-	}
-	return nil
-}
-
-// Count is how many visible icons the set holds (aliases and hidden icons left out).
+// Count is how many visible icons the set holds (aliases and hidden icons left out), from its header.
 func Count(prefix string) (int, error) {
-	s, err := get(prefix)
+	p, err := get(prefix)
 	if err != nil {
 		return 0, err
 	}
-	return s.visible, nil
+	return p.visible, nil
 }
 
 // Subset is the Iconify JSON for the named icons of one set: each icon found (an alias with the icon
-// it points at), the set's default size, and "not_found" for the rest, as the Iconify API answers.
+// it names), the set's default size, and "not_found" for the rest, as the Iconify API answers. Every
+// alias chain was resolved when the pack was built, so an alias always names an icon itself.
 func Subset(prefix string, names []string) ([]byte, error) {
-	s, err := get(prefix)
+	p, err := get(prefix)
 	if err != nil {
 		return nil, err
 	}
@@ -189,45 +161,45 @@ func Subset(prefix string, names []string) ([]byte, error) {
 	aliases := map[string]json.RawMessage{}
 	notFound := []string{}
 	for _, n := range names {
-		if body, ok := s.Icons[n]; ok {
-			icons[n] = body
+		i, ok := p.find(n)
+		if !ok {
+			notFound = append(notFound, n)
 			continue
 		}
-		// An alias (an old name) points at its parent icon, perhaps through another alias.
-		cur, found := n, false
-		for hops := 0; hops < 8; hops++ {
-			a, ok := s.Aliases[cur]
-			if !ok {
-				break
+		e := p.entry(i)
+		if e.alias {
+			if e.target < 0 || e.target >= p.entries {
+				return nil, fmt.Errorf("the %s icon pack is damaged in this build (alias %q names no entry)", prefix, n)
 			}
-			aliases[cur] = a
-			var p struct {
-				Parent string `json:"parent"`
+			target := p.entry(e.target)
+			if target.alias {
+				return nil, fmt.Errorf("the %s icon pack is damaged in this build (alias %q names another alias)", prefix, n)
 			}
-			if json.Unmarshal(a, &p) != nil || p.Parent == "" {
-				break
+			body, err := p.body(target)
+			if err != nil {
+				return nil, err
 			}
-			if body, ok := s.Icons[p.Parent]; ok {
-				icons[p.Parent] = body
-				found = true
-				break
-			}
-			cur = p.Parent
+			tname := p.name(e.target)
+			icons[tname] = body
+			parent, _ := json.Marshal(map[string]string{"parent": tname})
+			aliases[n] = parent
+			continue
 		}
-		if !found {
-			delete(aliases, n)
-			notFound = append(notFound, n)
+		body, err := p.body(e)
+		if err != nil {
+			return nil, err
 		}
+		icons[n] = body
 	}
 	out := map[string]any{"prefix": prefix, "icons": icons}
 	if len(aliases) > 0 {
 		out["aliases"] = aliases
 	}
-	if len(s.Width) > 0 {
-		out["width"] = s.Width
+	if p.width > 0 {
+		out["width"] = p.width
 	}
-	if len(s.Height) > 0 {
-		out["height"] = s.Height
+	if p.height > 0 {
+		out["height"] = p.height
 	}
 	if len(notFound) > 0 {
 		out["not_found"] = notFound

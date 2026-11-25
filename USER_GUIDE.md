@@ -887,7 +887,7 @@ icons are never changed. The pickers still list every version.
 
 ![The icon picker](docs/screenshots/icon-picker.png)
 
-**Offline icons.** About 15,440 icons are built into HOPS, and all of them
+**Icons with no internet.** About 15,270 icons are built into HOPS, and all of them
 work with no internet connection: 2,297 app and service icons (the Dashboard
 Icons set: logos for homelab apps, some with light and dark versions), about
 7,450 Material Design icons, about 3,470 Simple Icons (brand logos) and all

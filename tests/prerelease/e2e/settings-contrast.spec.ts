@@ -7,6 +7,7 @@
 // One browser page; per page the theme is switched in place (the store's tokens on <html>, as
 // applyThemePreset does), not by reloading.
 import { test, expect, type Page } from './fixtures';
+import { refuseOutsideHops } from './outsideHops';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createDashboardViaUI, deleteDashboardsNamed, uniqueName, closeContext } from '../helpers';
@@ -198,9 +199,10 @@ test.afterAll(async ({ browser }) => {
   await closeContext(context);
 });
 
-test('every Settings page and dialog is readable on every preset × mode; hover leaves disabled controls alone', async ({ page }) => {
+test('every Settings page and dialog is readable on every preset × mode; hover leaves disabled controls alone', async ({ page }, testInfo) => {
   test.setTimeout(300_000);
-  await page.route(/api\.iconify\.design|api\.simplesvg\.com|api\.unisvg\.com/, (route) => route.abort());
+  // Nothing may leave HOPS (Task 171): refused, and checked at the end.
+  const outside = await refuseOutsideHops(page, String(testInfo.project.use.baseURL));
   // Discovery pages show their scan badges and "Create detector" rows only when there is scan data,
   // which otherwise depends on what earlier tests left behind. Supply it, so every run checks them.
   const now = new Date().toISOString();
@@ -289,4 +291,5 @@ test('every Settings page and dialog is readable on every preset × mode; hover 
   // Unique by element + theme-independent description, so one bad token reads as one line per place.
   const lines = [...new Set(failed.map((f) => `${f.ratio.toFixed(2)}<${f.min} ${f.what}`))];
   expect(lines.slice(0, 60), `${failed.length} contrast failures`).toEqual([]);
+  expect(outside, `requests left HOPS: ${outside.join(", ")}`).toEqual([]);
 });

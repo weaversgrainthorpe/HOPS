@@ -3,32 +3,74 @@ package api
 import (
 	"log/slog"
 	"strings"
+	"sync"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
 )
 
-// noticeIconSetsDamaged is the sticky warning for a built-in icon set that couldn't be read at start
-// (Task 171, iconsets.Check): its icons then show HOPS's generic icon. It goes with a build whose sets are whole.
+// noticeIconSetsDamaged is the sticky warning for a built-in icon set HOPS couldn't read (Task 171):
+// at start (iconsets.Check: every pack's checksum) or later, when a lookup failed (serveIconifySet).
+// Its icons then show HOPS's generic icon. It goes with a build whose sets are whole.
 const noticeIconSetsDamaged = "icon-sets-damaged"
 
-// checkIconSets reads every built-in icon set through once at start (iconsets.Check, keeping
-// nothing); a problem is logged at ERROR and kept for the sticky notice, never only logged.
-func (r *Router) checkIconSets(check func() error) {
-	err := check()
-	if err == nil {
-		return
+// iconSetProblems is which built-in sets couldn't be read, in iconsets.Prefixes order. The zero value
+// is ready to use; it is safe for the route's requests and GET /api/config at once.
+type iconSetProblems struct {
+	mu  sync.Mutex
+	bad map[string]bool
+}
+
+// add records a set that couldn't be read (the caller logs the why: it never goes in the notice).
+func (p *iconSetProblems) add(prefix string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.bad == nil {
+		p.bad = map[string]bool{}
 	}
-	slog.Error("some built-in icon sets can't be read; their icons show HOPS's generic icon", "component", "icons", "error", err)
-	r.iconSetsProblem = strings.ReplaceAll(err.Error(), "\n", "; ")
+	p.bad[prefix] = true
+}
+
+// phrases names the sets, for a sentence: "the Material Design icons and the Simple Icons".
+func (p *iconSetProblems) phrases() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var names []string
+	seen := map[string]bool{}
+	for _, prefix := range iconsets.Prefixes {
+		ph := "the " + iconsets.Phrase(prefix)
+		if p.bad[prefix] && !seen[ph] { // Font Awesome's three styles are one name
+			seen[ph] = true
+			names = append(names, ph)
+		}
+	}
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+// checkIconSets checks every built-in icon set once at start (iconsets.Check, keeping nothing);
+// each problem is logged at ERROR and kept for the sticky notice, never only logged.
+func (r *Router) checkIconSets(check func() []iconsets.Problem) {
+	for _, p := range check() {
+		slog.Error("a built-in icon set can't be read; its icons show HOPS's generic icon", "component", "icons", "set", p.Prefix, "error", p.Err)
+		r.iconSetsBad.add(p.Prefix)
+	}
 }
 
 func (r *Router) iconSetsNotice() (notice, bool) {
-	if r.iconSetsProblem == "" {
+	sets := r.iconSetsBad.phrases()
+	if sets == "" {
 		return notice{}, false
 	}
 	return notice{
 		ID: noticeIconSetsDamaged,
-		Text: "HOPS couldn't read some of the icons that come with it: " + r.iconSetsProblem +
-			". Tiles, folders and tabs that use those icons show HOPS's generic icon instead. Installing this HOPS version again " +
-			"should fix it; if it doesn't, please report it. The details are in Settings › Logs.",
+		Text: "HOPS couldn't read some of the icons that come with it: " + sets +
+			". Tiles, folders and tabs that use them show HOPS's generic icon instead. Reinstall HOPS the way you installed it; " +
+			"if that doesn't fix it, raise an issue on GitHub (About HOPS › Report issue). The details are in Settings › Logs.",
 		Level:  "warning",
 		Sticky: true,
 		Link:   logsPageLink,

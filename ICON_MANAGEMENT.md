@@ -1,6 +1,6 @@
 # Icons in HOPS (v3.2.0)
 
-Every tile, folder and tab can have an icon. About 15,440 icons are built
+Every tile, folder and tab can have an icon. About 15,270 icons are built
 into HOPS, and all of them work with no internet connection: 2,297 app and
 service icons, about 7,450 Material Design icons, about 3,470 Simple Icons and
 2,060 Font Awesome Free icons. You can add your own too.

@@ -792,7 +792,7 @@ describe('/settings/icons', () => {
 		bundled.names = [];
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
-		expect(screen.getByRole('alert').textContent).toContain("HOPS's own symbols didn't load with this page, so each one is asked of HOPS as it shows. Reload the page.");
+		expect(screen.getByRole('alert').textContent).toContain("HOPS's own symbols didn't load with this page, so each is fetched from HOPS as it shows and may appear slowly. Reload the page.");
 	});
 
 	it('Material Design and Simple Icons that could not be counted say so, never 0 (Task 171)', async () => {

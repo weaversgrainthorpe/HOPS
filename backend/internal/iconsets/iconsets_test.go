@@ -1,24 +1,25 @@
 package iconsets
 
 import (
-	"bytes"
-	"compress/gzip"
 	"encoding/json"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCounts(t *testing.T) {
 	for _, tc := range []struct {
 		prefix string
-		min    int
-	}{{"mdi", 7000}, {"simple-icons", 3000}, {"fa6-solid", 1300}, {"fa6-regular", 150}, {"fa6-brands", 450}} {
+		want   int
+	}{{"mdi", 7447}, {"simple-icons", 3467}, {"fa6-solid", 1402}, {"fa6-regular", 163}, {"fa6-brands", 495}} {
 		n, err := Count(tc.prefix)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n < tc.min {
-			t.Errorf("%s: only %d icons", tc.prefix, n)
+		// From the pack's header: the visible icons, as the package's info.json counts them.
+		if n != tc.want {
+			t.Errorf("%s: %d icons, want %d", tc.prefix, n, tc.want)
 		}
 	}
 	if _, err := Count("logos"); err == nil {
@@ -26,52 +27,121 @@ func TestCounts(t *testing.T) {
 	}
 }
 
-func TestSubset(t *testing.T) {
-	raw, err := Subset("fa6-brands", []string{"github", "github-square", "no-such-icon"})
+type subsetAnswer struct {
+	Prefix   string                     `json:"prefix"`
+	Icons    map[string]json.RawMessage `json:"icons"`
+	Aliases  map[string]json.RawMessage `json:"aliases"`
+	NotFound []string                   `json:"not_found"`
+	Width    int                        `json:"width"`
+	Height   int                        `json:"height"`
+}
+
+func subset(t *testing.T, prefix string, names ...string) subsetAnswer {
+	t.Helper()
+	raw, err := Subset(prefix, names)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out struct {
-		Prefix   string                     `json:"prefix"`
-		Icons    map[string]json.RawMessage `json:"icons"`
-		Aliases  map[string]json.RawMessage `json:"aliases"`
-		NotFound []string                   `json:"not_found"`
-	}
+	var out subsetAnswer
 	if err := json.Unmarshal(raw, &out); err != nil {
-		t.Fatal(err)
+		t.Fatalf("%v: %s", err, raw)
 	}
+	return out
+}
+
+func TestSubset(t *testing.T) {
+	out := subset(t, "fa6-brands", "github", "github-square", "no-such-icon")
 	if out.Prefix != "fa6-brands" || out.Icons["github"] == nil {
-		t.Fatalf("github missing: %s", raw)
+		t.Fatalf("github missing: %+v", out)
 	}
-	// An alias comes with the icon it points at.
-	if out.Aliases["github-square"] == nil || out.Icons["square-github"] == nil {
-		t.Errorf("alias not resolved: %s", raw)
+	// An alias comes with the icon it names.
+	if string(out.Aliases["github-square"]) != `{"parent":"square-github"}` || out.Icons["square-github"] == nil {
+		t.Errorf("alias not resolved: %+v", out)
 	}
 	if len(out.NotFound) != 1 || out.NotFound[0] != "no-such-icon" {
 		t.Errorf("not_found = %v", out.NotFound)
+	}
+	if out.Width <= 0 || out.Height != 512 {
+		t.Errorf("the set's default size: %d×%d", out.Width, out.Height)
 	}
 	if _, err := Subset("logos", []string{"x"}); err == nil {
 		t.Error("only the sets HOPS includes are served")
 	}
 }
 
-// Task 171: Material Design Icons and Simple Icons are built in, whole, and sent by HOPS itself.
+// Task 171: Material Design Icons and Simple Icons are built in, whole, and sent by HOPS itself;
+// the body is the package's own JSON for that icon.
 func TestSubset_MaterialDesignAndSimpleIcons(t *testing.T) {
-	for _, tc := range []struct{ prefix, name string }{{"mdi", "server"}, {"mdi", "test-tube"}, {"simple-icons", "github"}, {"simple-icons", "plex"}} {
-		raw, err := Subset(tc.prefix, []string{tc.name})
+	for _, tc := range []struct{ prefix, name string }{{"mdi", "server"}, {"mdi", "test-tube"}, {"mdi", "zodiac-virgo"}, {"mdi", "ab-testing"}, {"simple-icons", "github"}, {"simple-icons", "plex"}, {"simple-icons", "42"}} {
+		out := subset(t, tc.prefix, tc.name)
+		var body struct {
+			Body string `json:"body"`
+		}
+		if err := json.Unmarshal(out.Icons[tc.name], &body); err != nil || !strings.Contains(body.Body, "<path") {
+			t.Errorf("%s:%s missing or not an icon: %s", tc.prefix, tc.name, out.Icons[tc.name])
+		}
+	}
+}
+
+// The index is sorted and searched by bytes: every name in a pack is found, in its own entry.
+func TestIndexLookup_EveryName(t *testing.T) {
+	for _, prefix := range Prefixes {
+		p, err := get(prefix)
 		if err != nil {
-			t.Fatalf("%s: %v", tc.prefix, err)
-		}
-		var out struct {
-			Prefix string                     `json:"prefix"`
-			Icons  map[string]json.RawMessage `json:"icons"`
-		}
-		if err := json.Unmarshal(raw, &out); err != nil {
 			t.Fatal(err)
 		}
-		if out.Prefix != tc.prefix || out.Icons[tc.name] == nil {
-			t.Errorf("%s:%s missing: %.200s", tc.prefix, tc.name, raw)
+		prev := ""
+		for i := 0; i < p.entries; i++ {
+			n := p.name(i)
+			if n == "" || (i > 0 && n <= prev) {
+				t.Fatalf("%s: entry %d %q not sorted after %q", prefix, i, n, prev)
+			}
+			if j, ok := p.find(n); !ok || j != i {
+				t.Fatalf("%s: %q found at %d, %v (want %d)", prefix, n, j, ok, i)
+			}
+			prev = n
 		}
+		for _, miss := range []string{"", "-", "zzzzzz-no", "aaaa-no", strings.Repeat("x", 300)} {
+			if _, ok := p.find(miss); ok {
+				t.Errorf("%s: %q found", prefix, miss)
+			}
+		}
+	}
+}
+
+// Every alias was resolved when the pack was built: it names an icon, never another alias (N5).
+func TestAliasChains_ResolvedToAnIcon(t *testing.T) {
+	aliases := 0
+	for _, prefix := range Prefixes {
+		p, _ := get(prefix)
+		for i := 0; i < p.entries; i++ {
+			e := p.entry(i)
+			if !e.alias {
+				continue
+			}
+			aliases++
+			if e.target < 0 || e.target >= p.entries || p.entry(e.target).alias {
+				t.Fatalf("%s: alias %q names %d, not an icon", prefix, p.name(i), e.target)
+			}
+		}
+	}
+	if aliases < 6000 {
+		t.Errorf("only %d aliases across the sets (mdi alone has 6,363)", aliases)
+	}
+	// An mdi alias answers with its icon, in the Iconify form.
+	p, _ := get("mdi")
+	alias := ""
+	for i := 0; i < p.entries && alias == ""; i++ {
+		if p.entry(i).alias {
+			alias = p.name(i)
+		}
+	}
+	out := subset(t, "mdi", alias)
+	var a struct {
+		Parent string `json:"parent"`
+	}
+	if json.Unmarshal(out.Aliases[alias], &a) != nil || a.Parent == "" || out.Icons[a.Parent] == nil {
+		t.Errorf("alias %q answer: %+v", alias, out)
 	}
 }
 
@@ -87,47 +157,109 @@ func TestPrefixes_TheSetsHOPSIncludes(t *testing.T) {
 	}
 }
 
-// The start-up check reads every embedded set through (the gzip checksum included) and says which
-// one is missing or damaged, never passing over one.
+// The start-up check verifies every pack's checksum and says which one is missing or damaged.
 func TestCheck(t *testing.T) {
-	if err := Check(); err != nil {
-		t.Fatalf("the embedded sets: %v", err)
+	if probs := Check(); len(probs) != 0 {
+		t.Fatalf("the embedded sets: %v", probs)
 	}
-	gz := func(s string) []byte {
-		var b bytes.Buffer
-		zw := gzip.NewWriter(&b)
-		_, _ = zw.Write([]byte(s))
-		_ = zw.Close()
-		return b.Bytes()
-	}
-	good := gz(`{"prefix":"mdi","icons":{"a":{"body":"<path/>"}}}`)
-	damaged := append([]byte{}, good...)
-	damaged[len(damaged)-6] ^= 0xff // the checksum no longer matches
+	good := mdiPack
+	flip := func(at int) string { b := []byte(good); b[at] ^= 0xff; return string(b) }
 	for _, tc := range []struct {
-		name string
-		data []byte
-		want string
+		name, data, want string
 	}{
-		{"missing", nil, "missing"},
-		{"not gzip", []byte("plain"), "damaged"},
-		{"checksum", damaged, "damaged"},
-		{"wrong set", gz(`{"prefix":"logos","icons":{}}`), "damaged"},
-		{"not json", gz(`nope`), "damaged"},
+		{"missing", "", "not an icon pack"},
+		{"not a pack", "plain text, nothing more", "not an icon pack"},
+		{"a damaged block", flip(len(good) - 100), "checksum"},
+		{"a damaged index", flip(packHeader + 50), "checksum"},
 	} {
-		err := checkOne("mdi", tc.data, tc.data != nil)
-		if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "Material Design") {
-			t.Errorf("%s: err = %v, want it to name Material Design and say %q", tc.name, err, tc.want)
+		_, err := openPack("mdi", tc.data, true)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want %q", tc.name, err, tc.want)
 		}
 	}
-	if err := checkOne("mdi", good, true); err != nil {
-		t.Errorf("a good set: %v", err)
+	if _, err := openPack("simple-icons", good, true); err == nil || !strings.Contains(err.Error(), "another set") {
+		t.Errorf("mdi's pack opened as simple-icons: %v", err)
 	}
 }
 
-func TestLabel(t *testing.T) {
-	for p, want := range map[string]string{"mdi": "Material Design", "simple-icons": "Simple Icons", "fa6-solid": "Font Awesome", "fa6-brands": "Font Awesome"} {
-		if got := Label(p); got != want {
-			t.Errorf("Label(%q) = %q, want %q", p, got, want)
+// A block that can't be unpacked is an error for the icons in it (the route then answers an error,
+// the page draws the generic icon and HOPS raises the notice), never a panic or a wrong icon.
+func TestDamagedBlock_AnErrorNotAPanic(t *testing.T) {
+	good := mdiPack
+	b := []byte(good)
+	p0, err := openPack("mdi", good, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i, _ := p0.find("ab-testing") // the first icon: block 0
+	e := p0.entry(i)
+	off := u32(good, p0.tableOff+e.block*12)
+	for k := 0; k < 64; k++ {
+		b[off+k] ^= 0x5a
+	}
+	p, err := openPack("mdi", string(b), false) // the checksum would refuse it: read past it
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.unpack(e.block); err == nil || !strings.Contains(err.Error(), "damaged") {
+		t.Errorf("a damaged block unpacked: %v", err)
+	}
+	// Out-of-bounds index fields are refused too.
+	if _, err := p.unpack(p.blocks + 3); err == nil {
+		t.Error("a block that doesn't exist unpacked")
+	}
+}
+
+// The unpacked blocks kept are bounded, however many icons are asked for.
+func TestBlockCache_Bounded(t *testing.T) {
+	p, _ := get("simple-icons")
+	if p.blocks <= cacheBlocks {
+		t.Fatalf("simple-icons has only %d blocks", p.blocks)
+	}
+	var names []string
+	for i := 0; i < p.entries; i += 17 {
+		names = append(names, p.name(i))
+	}
+	for i := 0; i < len(names); i += MaxIcons {
+		if _, err := Subset("simple-icons", names[i:min(i+MaxIcons, len(names))]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := blockCache.size(); n == 0 || n > cacheBlocks {
+		t.Errorf("the cache holds %d blocks, want 1..%d", n, cacheBlocks)
+	}
+}
+
+// Fix round, M4: a set costs next to nothing to use, and the first icon is quick.
+func TestMemoryAndFirstIcon(t *testing.T) {
+	runtime.GC()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	start := time.Now()
+	for _, p := range Prefixes {
+		if _, err := Subset(p, []string{"github", "server", "house"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	took := time.Since(start)
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	kept := int64(after.HeapAlloc) - int64(before.HeapAlloc)
+	t.Logf("first icons from all five sets: %v; heap kept %d bytes", took, kept)
+	if kept > 1<<20 {
+		t.Errorf("%d bytes kept after the first icons (want under 1 MB)", kept)
+	}
+}
+
+func TestLabelAndPhrase(t *testing.T) {
+	for p, want := range map[string][2]string{
+		"mdi":          {"Material Design", "Material Design icons"},
+		"simple-icons": {"Simple Icons", "Simple Icons"},
+		"fa6-solid":    {"Font Awesome", "Font Awesome icons"},
+		"fa6-brands":   {"Font Awesome", "Font Awesome icons"},
+	} {
+		if Label(p) != want[0] || Phrase(p) != want[1] {
+			t.Errorf("%s: Label %q Phrase %q", p, Label(p), Phrase(p))
 		}
 	}
 }

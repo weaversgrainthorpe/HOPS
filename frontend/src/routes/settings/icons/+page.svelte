@@ -215,7 +215,7 @@
     Your own icons are kept in HOPS too. Names from other icon sets can't be used.
   </p>
   {#if bundledCount === 0}
-    <p class="field-error" role="alert">HOPS's own symbols didn't load with this page, so each one is asked of HOPS as it shows. Reload the page. If this stays, reinstall HOPS the way you installed it.</p>
+    <p class="field-error" role="alert">HOPS's own symbols didn't load with this page, so each is fetched from HOPS as it shows and may appear slowly. Reload the page. If this stays, reinstall HOPS the way you installed it.</p>
   {/if}
 </section>
 

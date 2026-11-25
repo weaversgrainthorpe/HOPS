@@ -194,7 +194,7 @@ HOPS 3 is a big rework of how dashboards are laid out and edited.
   <tr>
     <td width="25%" valign="top" align="center">
       <a href="docs/screenshots/icon-picker.png"><img src="docs/screenshots/icon-picker.png" alt="Icon picker" /></a>
-      <p align="center"><sub><b>Icon picker</b>: about 15,440 built-in icons, all working with no internet, or your own</sub></p>
+      <p align="center"><sub><b>Icon picker</b>: about 15,270 built-in icons, all working with no internet, or your own</sub></p>
     </td>
     <td width="25%" valign="top" align="center">
       <a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" alt="The Settings page" /></a>
@@ -387,7 +387,7 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   image, or a slideshow with 18 transition effects
 - About 90 built-in backgrounds that work offline; upload your own,
   or add one by its web address (**From address**)
-- About 15,440 built-in icons, and all of them work with no internet: 2,297
+- About 15,270 built-in icons, and all of them work with no internet: 2,297
   app and service icons (Dashboard Icons, some in light and dark versions),
   about 7,450 Material Design icons, about 3,470 Simple Icons and 2,060 Font
   Awesome Free icons; your own uploads, or a picture copied in from a web

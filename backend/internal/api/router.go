@@ -83,21 +83,21 @@ type Router struct {
 	// file under an open connection leaves the running process with a
 	// stale view). main.go selects on it alongside SIGTERM.
 	shutdownReq      chan struct{}
-	appCSP           string        // CSP for app pages and API responses, with the SPA's inline-script hashes (csp.go)
-	mu               sync.RWMutex  // guards trustedProxies (rebuilt on settings change requires restart, but the slice itself is accessed concurrently)
-	trustedProxies   []*net.IPNet  // parsed at construction from settings.proxy.trusted_cidrs
-	trustedListBad   bool          // the saved trusted proxy list couldn't be read: none is trusted (trustedListNotice)
-	notices          noticeState   // dismissed one-time notices (notices.go)
-	sampleProblem    string        // why the built-in Sample fails the save checks, or "" (sample_check.go)
-	iconSetsProblem  string        // which built-in icon sets couldn't be read at start, or "" (icon_sets_check.go)
-	sampleAddProblem string        // why the one-time add of the 3.2 sample failed at start, or "" (sample_check.go)
-	bgCopy           bgCopyState   // web-address backgrounds copied into HOPS (backgrounds_web_copy.go)
-	iconCopy         copyState     // web-address icons copied into HOPS (icons_web_copy.go)
-	bgRenameProblem  string        // why the Uploaded → Uploads background category rename failed, or "" (backgrounds_rename.go)
-	cleanupStop      chan struct{} // stops the daily backup cleanup
-	sizeNotes        sizeNoteState // tiles whose unknown size became Medium (notices.go)
-	grownNotes       sizeNoteState // folders the move to 3.2 made bigger (notices.go, ruling E)
-	keyNotes         sizeNoteState // tiles whose stored address holds a password or key (stored_keys_notice.go)
+	appCSP           string          // CSP for app pages and API responses, with the SPA's inline-script hashes (csp.go)
+	mu               sync.RWMutex    // guards trustedProxies (rebuilt on settings change requires restart, but the slice itself is accessed concurrently)
+	trustedProxies   []*net.IPNet    // parsed at construction from settings.proxy.trusted_cidrs
+	trustedListBad   bool            // the saved trusted proxy list couldn't be read: none is trusted (trustedListNotice)
+	notices          noticeState     // dismissed one-time notices (notices.go)
+	sampleProblem    string          // why the built-in Sample fails the save checks, or "" (sample_check.go)
+	iconSetsBad      iconSetProblems // which built-in icon sets couldn't be read, at start or since (icon_sets_check.go)
+	sampleAddProblem string          // why the one-time add of the 3.2 sample failed at start, or "" (sample_check.go)
+	bgCopy           bgCopyState     // web-address backgrounds copied into HOPS (backgrounds_web_copy.go)
+	iconCopy         copyState       // web-address icons copied into HOPS (icons_web_copy.go)
+	bgRenameProblem  string          // why the Uploaded → Uploads background category rename failed, or "" (backgrounds_rename.go)
+	cleanupStop      chan struct{}   // stops the daily backup cleanup
+	sizeNotes        sizeNoteState   // tiles whose unknown size became Medium (notices.go)
+	grownNotes       sizeNoteState   // folders the move to 3.2 made bigger (notices.go, ruling E)
+	keyNotes         sizeNoteState   // tiles whose stored address holds a password or key (stored_keys_notice.go)
 	// storedKeysProblem: the one-time stored-keys check couldn't run (a warning notice; it runs again).
 	storedKeysProblem string
 	v2Notes           v2NoteState          // HOPS 2 settings the upgrade did not carry over (v2_globals.go)
