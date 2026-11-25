@@ -170,6 +170,10 @@ type BackupManager struct {
 	retention func() RetentionPolicy
 	hooks     FailureHooks
 	backupErr *BackupProblem // the latest failed backup, until one succeeds
+	// startupPending: the start-up backup has been started (asynchronously)
+	// and hasn't finished yet, so an empty list means "the first backup is
+	// being made", not "there are no backups" (Task 162, Q2). Guarded by mu.
+	startupPending bool
 	rotateErr *BackupProblem // the latest cleanup that could not delete, until one works
 	restore   *BackupProblem // a staged restore that could not be applied at startup
 	ceiling   *BackupProblem // backups within keep_days deleted for max_count, until dismissed
@@ -458,9 +462,27 @@ func (bm *BackupManager) RecordRestoreFailure(err error) {
 	bm.saveNoticesLocked()
 }
 
+// MarkStartupBackupPending records that the start-up backup is about to be
+// made in the background; it ends when that backup succeeds or fails.
+func (bm *BackupManager) MarkStartupBackupPending() {
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	bm.startupPending = true
+}
+
+// StartupBackupPending reports whether the start-up backup is still being made.
+func (bm *BackupManager) StartupBackupPending() bool {
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	return bm.startupPending
+}
+
 func (bm *BackupManager) noteBackup(reason string, err error) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
+	if reason == "startup" {
+		bm.startupPending = false // finished: a failure is said by backupErr below
+	}
 	if err != nil {
 		slog.Error("backup failed", "component", "backup", "trigger", reason, "error", err)
 		bm.backupErr = &BackupProblem{Kind: ProblemBackupFailed, Trigger: reason, At: time.Now(), Reason: plainerr.Reason(err)}

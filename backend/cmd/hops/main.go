@@ -375,6 +375,7 @@ func run() bool {
 		}
 	}
 	if !backedUp && !fromSettings {
+		backupManager.MarkStartupBackupPending() // the Backups page says the first backup is being made
 		go func() {
 			if err := startupBackup(); err != nil {
 				slog.Warn("failed to create startup backup", "component", "backup", "error", err)

@@ -1598,6 +1598,8 @@ export interface BackupList {
   retention?: BackupRetention;
   /** A restore is staged but not yet applied (HOPS hasn't restarted). */
   pendingRestore?: boolean;
+  /** The start-up backup is still being made (an empty list is not "no backups"). */
+  startupPending?: boolean;
   /** How HOPS runs (container, systemd service), for the ways to restart it by hand. */
   runtime?: { container?: boolean; os?: string; systemdUnit?: string; systemdUser?: boolean };
   attic?: AtticUsage;
@@ -1619,6 +1621,7 @@ export async function listBackups(): Promise<BackupList> {
     problems: Array.isArray(resp.problems) ? resp.problems : [],
     ...(resp.retention && typeof resp.retention.keepCount === 'number' ? { retention: resp.retention } : {}),
     ...(resp.pendingRestore === true ? { pendingRestore: true } : {}),
+    ...(resp.startupPending === true ? { startupPending: true } : {}),
     ...(resp.runtime && typeof resp.runtime === 'object'
       ? {
           runtime: {

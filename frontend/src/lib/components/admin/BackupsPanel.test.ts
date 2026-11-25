@@ -108,6 +108,14 @@ describe('BackupsPanel', () => {
     expect(screen.getByText(unread).closest('[role="alert"]')).toBeTruthy();
   });
 
+  it('Task 162 Q2: while the start-up backup is being made, says so, never "No backups yet"', async () => {
+    vi.mocked(listBackups).mockResolvedValue({ backups: [], problems: [], startupPending: true });
+    render(BackupsPanel);
+    expect(await screen.findByText('HOPS is making its first backup… Reload this page in a moment to see it.')).toBeTruthy();
+    expect(screen.queryByText(/No backups yet/)).toBeNull();
+    expect(screen.queryByText(/There are no backups/)).toBeNull();
+  });
+
   it('says how many backups are kept, with a link to the setting, and labels protected ones', async () => {
     vi.mocked(listBackups).mockResolvedValue({
       backups: [backup, { ...backup, name: 'hops-backup-2026-10-25_09-00-00_startup.db', protected: false }].map((b, i) => (i === 0 ? { ...b, protected: true } : b)),

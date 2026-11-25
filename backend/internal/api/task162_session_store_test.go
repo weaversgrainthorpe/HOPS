@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -155,24 +156,55 @@ func TestDashboardOverrideNoLongerAllowedIsNoticed(t *testing.T) {
 func TestListingProblems(t *testing.T) {
 	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 	one := []database.BackupInfo{{Name: "hops-backup-a.db"}}
-	if got := listingProblems(one, database.BackupListing{}, nil, now); len(got) != 0 {
+	if got := listingProblems(one, database.BackupListing{}, nil, false, now); len(got) != 0 {
 		t.Fatalf("a normal list: %+v", got)
 	}
-	got := listingProblems(one, database.BackupListing{Unreadable: []string{"hops-backup-b.db", "hops-backup-c.db"}}, nil, now)
+	got := listingProblems(one, database.BackupListing{Unreadable: []string{"hops-backup-b.db", "hops-backup-c.db"}}, nil, false, now)
 	if len(got) != 1 || got[0].Kind != problemBackupsUnreadable || !strings.HasPrefix(got[0].Reason, "2 backup files couldn't be read, so they aren't listed: hops-backup-b.db, hops-backup-c.db.") {
 		t.Fatalf("unreadable files: %+v", got)
 	}
-	got = listingProblems(nil, database.BackupListing{}, nil, now)
+	got = listingProblems(nil, database.BackupListing{}, nil, false, now)
 	if len(got) != 1 || got[0].Kind != problemNoBackups || !strings.HasPrefix(got[0].Reason, "There are no backups, though HOPS takes one every time it starts") {
 		t.Fatalf("an empty list: %+v", got)
 	}
-	got = listingProblems(nil, database.BackupListing{FolderMissing: true}, nil, now)
+	got = listingProblems(nil, database.BackupListing{FolderMissing: true}, nil, false, now)
 	if len(got) != 1 || !strings.HasPrefix(got[0].Reason, "HOPS's backups folder is missing from its data folder") {
 		t.Fatalf("a missing folder: %+v", got)
 	}
 	failed := []database.BackupProblem{{Kind: database.ProblemBackupFailed}}
-	if got := listingProblems(nil, database.BackupListing{}, failed, now); len(got) != 0 {
+	if got := listingProblems(nil, database.BackupListing{}, failed, false, now); len(got) != 0 {
 		t.Fatalf("a failed backup already explains an empty list: %+v", got)
+	}
+	// Q2: while the start-up backup is still being made, never "There are no backups".
+	if got := listingProblems(nil, database.BackupListing{}, nil, true, now); len(got) != 0 {
+		t.Fatalf("start-up backup pending: %+v", got)
+	}
+}
+
+// Q2: the start-up backup's pending mark is set before it runs and ends when it finishes, and the
+// Backups list says so.
+func TestStartupBackupPendingIsListed(t *testing.T) {
+	r, router, _ := setupTestRouterInDir(t, t.TempDir())
+	r.backupManager.MarkStartupBackupPending()
+	token := loginTestUser(t, router)
+	read := func() map[string]interface{} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, authedRequest(http.MethodGet, "/api/backups", nil, token, ""))
+		var out map[string]interface{}
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatalf("%d %s", w.Code, w.Body.String())
+		}
+		return out
+	}
+	out := read()
+	if out["startupPending"] != true || strings.Contains(fmt.Sprint(out["problems"]), "There are no backups") {
+		t.Fatalf("pending: %v", out)
+	}
+	if _, err := r.backupManager.CreateBackupWithDB(r.db, "startup"); err != nil {
+		t.Fatal(err)
+	}
+	if out := read(); out["startupPending"] != false {
+		t.Fatalf("after the start-up backup: %v", out["startupPending"])
 	}
 }
 

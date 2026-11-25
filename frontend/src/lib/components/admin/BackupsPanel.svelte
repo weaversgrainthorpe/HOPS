@@ -32,6 +32,8 @@
   let problems = $state<BackupProblem[]>([]);
   let retention = $state<BackupRetention | null>(null);
   let pendingRestore = $state(false);
+  /** The start-up backup is still being made: the empty list says so, never "no backups". */
+  let startupPending = $state(false);
   // How HOPS runs (container, systemd service), so the ways to restart it by hand name the real service.
   let runtime = $state<RestartRuntime>({});
   // A restore's restart (or Restart HOPS) and the wait for the new start. While it runs, the list's
@@ -102,6 +104,7 @@
       problems = result.problems;
       retention = result.retention ?? null;
       pendingRestore = result.pendingRestore === true;
+      startupPending = result.startupPending === true;
       attic = result.attic ?? null;
       atticError = result.atticError ?? '';
       atticUnknown = result.atticUnknown ?? 0;
@@ -598,6 +601,8 @@
       <p class="muted">Loading…</p>
     {:else if error}
       <LoadError what="the backups" {error} onretry={loadBackups} />
+    {:else if backups.length === 0 && startupPending}
+      <EmptyState icon="mdi:database-clock-outline" text="HOPS is making its first backup… Reload this page in a moment to see it." />
     {:else if backups.length === 0}
       <EmptyState icon="mdi:database-off-outline" text="No backups yet. HOPS takes one when it starts and before every save; use the buttons above to make or upload one now." />
     {:else}

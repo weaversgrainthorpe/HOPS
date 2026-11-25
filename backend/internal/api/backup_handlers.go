@@ -29,13 +29,16 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 		if problems == nil {
 			problems = []database.BackupProblem{}
 		}
-		problems = append(problems, listingProblems(backups, listing, problems, time.Now())...)
+		pending := r.backupManager.StartupBackupPending()
+		problems = append(problems, listingProblems(backups, listing, problems, pending, time.Now())...)
 		resp := map[string]interface{}{
 			"backups":   backups,
 			"problems":  problems,
 			"retention": r.backupManager.Retention(),
 			// A restore staged but not yet applied (the server hasn't restarted).
 			"pendingRestore": r.backupManager.PendingRestore(),
+			// The start-up backup is still being made: an empty list says so, never "no backups".
+			"startupPending": pending,
 			// How this HOPS runs, so the page names the real way to restart it by hand.
 			"runtime": restartRuntime(),
 		}
@@ -419,7 +422,7 @@ const (
 // dataFolderHow says where the data folder is shown, for every "check the folder" message.
 const dataFolderHow = "About HOPS (the ⓘ in the top bar) shows where the data folder is"
 
-func listingProblems(backups []database.BackupInfo, listing database.BackupListing, known []database.BackupProblem, now time.Time) []database.BackupProblem {
+func listingProblems(backups []database.BackupInfo, listing database.BackupListing, known []database.BackupProblem, startupPending bool, now time.Time) []database.BackupProblem {
 	var out []database.BackupProblem
 	if n := len(listing.Unreadable); n > 0 {
 		what := "1 backup file couldn't be read, so it isn't listed: "
@@ -429,7 +432,8 @@ func listingProblems(backups []database.BackupInfo, listing database.BackupListi
 		out = append(out, database.BackupProblem{Kind: problemBackupsUnreadable, At: now,
 			Reason: what + strings.Join(listing.Unreadable, ", ") + ". Check that HOPS can read its backups folder, in its data folder (" + dataFolderHow + ")."})
 	}
-	if len(backups) == 0 && len(listing.Unreadable) == 0 {
+	// While the start-up backup is still being made, the page says so instead (startupPending).
+	if len(backups) == 0 && len(listing.Unreadable) == 0 && !startupPending {
 		for _, p := range known {
 			if p.Kind == database.ProblemBackupFailed {
 				return out // a failed backup is already said, with its reason
