@@ -1356,10 +1356,17 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 	// A safety backup first; without one the reset is refused (nothing is
 	// changed), never done regardless.
 	if r.backupManager != nil {
-		if _, err := r.backupManager.CreateBackupWithDB(r.db, "pre-factory-reset"); err != nil {
+		kept, err := r.backupManager.CreateBackupWithDB(r.db, "pre-factory-reset")
+		if err != nil {
 			slog.Error("factory reset refused: pre-factory-reset backup failed", "component", "backup", "error", err)
 			writeJSONError(w, plainFailure("Couldn't take a safety backup first, so nothing was reset", err), http.StatusInternalServerError)
 			return
+		}
+		if strings.Contains(filepath.Base(kept), database.DamagedCopyPrefix) {
+			// A damaged database was kept aside as it is (Task 169): a factory
+			// reset keeps the live keys and sign-ins, so they are replaced, and
+			// the copy's stop working (review M2).
+			r.renewKeysAfterDamagedCopy()
 		}
 	}
 

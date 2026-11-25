@@ -1307,6 +1307,15 @@ func (bm *BackupManager) AfterRestore(applied bool) RestoredImages {
 	if !applied {
 		return res
 	}
+	// The file was replaced: the damage on record was the old one's (review
+	// M5). The start check checks the new file.
+	bm.mu.Lock()
+	if bm.dbDamaged != nil {
+		slog.Info("restore applied: the damage on record was the replaced database's, so it is cleared", "component", "backup")
+		bm.dbDamaged, bm.chk.damagedByFull = nil, false
+		bm.saveNoticesLocked()
+	}
+	bm.mu.Unlock()
 	bm.atticMu.Lock()
 	defer bm.atticMu.Unlock()
 

@@ -230,6 +230,13 @@ func TestCheck_DamagedRefusesBackupAndKeepsOlder(t *testing.T) {
 	if !bm.DatabaseDamaged() || bm.DamagedSince().IsZero() {
 		t.Fatal("damage on record")
 	}
+	// Damaged is said as damaged, never also as "couldn't check" (review I2), and the status carries it.
+	if _, ok := kinds[ProblemDatabaseUnchecked]; ok {
+		t.Fatalf("a damaged file must not also be \"couldn't check\": %+v", kinds[ProblemDatabaseUnchecked])
+	}
+	if st := bm.CheckStatus(); st.Damaged == nil || !st.CleanupHeld || len(st.Last.Skipped) != 2 || len(st.Last.Unchecked) != 0 {
+		t.Fatalf("status: %+v / last %+v", st.Damaged, st.Last)
+	}
 
 	// The damage is kept across a restart (backups/.notices.json), with when it was first found.
 	since := bm.DamagedSince()
@@ -263,10 +270,10 @@ func TestCheck_DamagedKeptAsideBeforeRestore(t *testing.T) {
 	}
 	found := false
 	for _, p := range bm.Problems() {
-		found = found || (p.Kind == ProblemRestoreRecovered && strings.Contains(p.Reason, filepath.Base(got)))
+		found = found || (p.Kind == ProblemDamagedCopyKept && strings.Contains(p.Reason, "Damaged copy kept from") && !strings.Contains(p.Reason, filepath.Base(got)))
 	}
 	if !found {
-		t.Fatalf("the kept copy must be said, by name: %+v", bm.Problems())
+		t.Fatalf("the kept copy must be said in its own notice, with where it is listed (no UTC file name): %+v", bm.Problems())
 	}
 	// Never hidden: listed (Settings › Backups), never deleted by a cleanup, deleted only when asked.
 	copies, err := bm.ListDamagedCopies()
@@ -274,7 +281,7 @@ func TestCheck_DamagedKeptAsideBeforeRestore(t *testing.T) {
 		t.Fatalf("the damaged copy must be listed: %+v %v", copies, err)
 	}
 	for _, p := range bm.Problems() {
-		if p.Kind == ProblemRestoreRecovered && !strings.Contains(p.Reason, "listed in Settings › Backups as \"Damaged copy kept from\"") {
+		if p.Kind == ProblemDamagedCopyKept && !strings.Contains(p.Reason, "listed in Settings › Backups as \"Damaged copy kept from\"") {
 			t.Errorf("the notice must say where it is listed: %q", p.Reason)
 		}
 	}
@@ -405,5 +412,158 @@ func TestCheck_RestoreOverDamagedDatabase(t *testing.T) {
 	}
 	if !bm.PendingRestore() {
 		t.Fatal("the restore must be staged")
+	}
+}
+
+// Review I3: damage the full check found stays in the status after a quick check passes.
+func TestCheckStatus_DamageOnRecordAfterQuickPass(t *testing.T) {
+	bm, _ := setupBackupTest(t)
+	now := time.Now().UTC()
+	bm.RecordCheck(CheckResult{Outcome: CheckDamaged, Physical: "damaged", Full: true, DamagedReason: "x", CheckedAt: now,
+		Findings: []CheckFinding{{Kind: FindingDamaged, Text: "X."}}, Count: 1})
+	bm.RecordCheck(CheckResult{Outcome: CheckOK, Physical: "sound", DataChecked: true, CheckedAt: now.Add(time.Second), Findings: []CheckFinding{}})
+	st := bm.CheckStatus()
+	if st.Last.Outcome != CheckOK || st.Damaged == nil || !st.Damaged.ByFull || st.Damaged.Since != now.Format(time.RFC3339) {
+		t.Fatalf("the damage on record must be in the status whatever the last check said: %+v", st.Damaged)
+	}
+}
+
+// Review M1: a check that couldn't run holds every clean-up until one runs cleanly.
+func TestCheck_CouldntCheckHoldsEveryCleanup(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	db := openDB(t, dbPath)
+	writeOldBackups(t, bm, DefaultKeepCount+3)
+	old := BackupCheckTimeout
+	BackupCheckTimeout = time.Nanosecond
+	if _, err := bm.CreateBackupWithDB(db, "startup"); err != nil {
+		t.Fatal(err)
+	}
+	BackupCheckTimeout = old
+	if err := bm.CleanupOldBackups(); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := bm.ListBackups()
+	if len(list) != DefaultKeepCount+4 {
+		t.Fatalf("the daily clean-up deleted backups after a check that couldn't run: %d", len(list))
+	}
+	if _, err := bm.CleanupConfirmed([]string{list[len(list)-1].Name}); !errors.Is(err, ErrCleanupWhileUnchecked) {
+		t.Fatalf("Clean up now must be held too: %v", err)
+	}
+	// A check that runs cleanly releases it (here: no data checker is "not run in full" for the
+	// data part, but the hold follows "couldn't check", which a clean file and links check clears).
+	bm.RecordCheck(bm.CheckDatabase(context.Background(), db, false, CheckByButton))
+	if err := bm.CleanupHeld(); err != nil {
+		t.Fatalf("a clean check releases the hold: %v", err)
+	}
+	if err := bm.CleanupOldBackups(); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := bm.ListBackups(); len(list) != DefaultKeepCount {
+		t.Fatalf("after a clean check the clean-up runs: %d", len(list))
+	}
+}
+
+// Review M4: a write still in the WAL is in the copy kept aside.
+func TestSetAsideDamaged_KeepsWhatIsStillInTheWAL(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hops.db")
+	db := openDB(t, path)
+	if _, err := db.Exec(`PRAGMA wal_autocheckpoint=0`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO app_settings (key, value) VALUES ('t169.wal', 'still in the WAL')`); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(path + "-wal"); err != nil || fi.Size() == 0 {
+		t.Fatalf("the write must be in the WAL for this test: %v", err)
+	}
+	bm := NewBackupManager(path)
+	got, err := bm.setAsideDamaged("pre-restore")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp, err := sql.Open("sqlite", got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cp.Close()
+	var v string
+	if err := cp.QueryRow(`SELECT value FROM app_settings WHERE key = 't169.wal'`).Scan(&v); err != nil || v != "still in the WAL" {
+		t.Fatalf("the copy lost the write still in the WAL: %q %v", v, err)
+	}
+}
+
+// Review M5: a restore applied clears the damage on record (it was the old file's).
+func TestAfterRestore_ClearsDamageOnRecord(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	bm.RecordCheck(CheckResult{Outcome: CheckDamaged, Physical: "damaged", Full: true, DamagedReason: "x", CheckedAt: time.Now().UTC(),
+		Findings: []CheckFinding{{Kind: FindingDamaged, Text: "X."}}, Count: 1})
+	again := NewBackupManager(dbPath)
+	if !again.DatabaseDamaged() {
+		t.Fatal("setup: damage on record")
+	}
+	again.AfterRestore(true)
+	if again.DatabaseDamaged() || again.StartNeedsFullCheck() || NewBackupManager(dbPath).DatabaseDamaged() {
+		t.Fatal("a restore applied must clear the damage on record")
+	}
+}
+
+// Review M2: the download of a damaged copy is scrubbed when the damage allows; the
+// key renewal is said in the kept-copy notice.
+func TestScrubbedDamagedCopy(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hops.db")
+	db := openDB(t, path)
+	if _, err := db.Exec(`INSERT INTO server_secrets (name, value) VALUES ('csrf_hmac', randomblob(32))`); err != nil {
+		t.Fatal(err)
+	}
+	bm := NewBackupManager(path)
+	kept, err := bm.setAsideDamaged("pre-factory-reset") // a sound file stands in: "lightly damaged"
+	if err != nil {
+		t.Fatal(err)
+	}
+	clean, drop, err := bm.ScrubbedDamagedCopy(filepath.Base(kept))
+	if err != nil {
+		t.Fatalf("a scrub the file allows must work: %v", err)
+	}
+	defer drop()
+	cdb, err := sql.Open("sqlite", clean)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := countSignIns(cdb); err != nil || n != 0 {
+		t.Fatalf("the download must hold no sign-in or secret key: %d %v", n, err)
+	}
+	cdb.Close()
+	// The raw damaged file can't be scrubbed: an error, never a "scrubbed" raw file.
+	junk := path + DamagedCopyPrefix + "2026-01-01_00-00-00"
+	if err := os.WriteFile(junk, []byte(strings.Repeat("junk", 2000)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := bm.ScrubbedDamagedCopy(filepath.Base(junk)); err == nil {
+		t.Fatal("junk can't be scrubbed")
+	}
+	if err := RenewSecretsAndSignOut(db); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := countSignIns(db); n != 0 {
+		t.Fatalf("live keys and sign-ins must be gone: %d", n)
+	}
+	bm.NoteKeysRenewed("HOPS made new keys.")
+	found := false
+	for _, p := range bm.Problems() {
+		found = found || (p.Kind == ProblemDamagedCopyKept && strings.Contains(p.Reason, "HOPS made new keys."))
+	}
+	if !found {
+		t.Fatal("the renewal must be said in the kept-copy notice")
+	}
+}
+
+func TestCheckErrWords_Plain(t *testing.T) {
+	if got := checkErrWords(&PlainCheckError{Words: "the dashboards weren't checked"}); got != "the dashboards weren't checked" {
+		t.Fatal(got)
 	}
 }

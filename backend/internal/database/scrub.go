@@ -9,7 +9,11 @@ import (
 // name from a file that may be a public site (Tasks 113 and 142). Every
 // whole-database copy that HOPS keeps as a backup, gives out as a download,
 // takes in as an upload or stages for a restore goes through scrubSignIns
-// first.
+// first. The one exception is a damaged database kept aside before a restore
+// or a factory reset (dbcheck.go): its download is scrubbed when the damage
+// allows (ScrubbedDamagedCopy); when it doesn't, the raw file is given only
+// after the page has said plainly that it holds sign-in records and secret
+// keys and must not be shared.
 
 // signInTables are the tables a backup never holds rows of: sessions (the
 // sign-ins; stored hashed, but a row is still a sign-in's record) and

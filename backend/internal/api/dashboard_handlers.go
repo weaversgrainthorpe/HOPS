@@ -506,6 +506,7 @@ func (r *Router) updateDocTx(w http.ResponseWriter, onLoadErr func(error) *apiEr
 	if onCommit != nil {
 		onCommit()
 	}
+	r.recheckAfterSave() // a fixed problem's notice goes at once (Task 169, M3)
 	if m, ok := resp.(map[string]interface{}); ok {
 		r.attachLayout(m, committed)
 	}

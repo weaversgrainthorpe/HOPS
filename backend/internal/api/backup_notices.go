@@ -152,17 +152,28 @@ func backupProblemWords(p database.BackupProblem) notice {
 		switch p.Trigger {
 		case database.CheckBeforeBackup:
 			when = "before a backup"
-			after = " HOPS made the backup anyway, and deleted no older backup, in case one of them is the good copy."
+			after = " HOPS made the backup anyway."
 		case database.CheckByButton:
 			when = "with Check database"
+		case database.CheckAfterSave:
+			when = "after a save"
 		}
 		return notice{
 			ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
 			Text: fmt.Sprintf("HOPS couldn't check its database %s (%s): %s. So it doesn't know whether it is sound.%s "+
+				"Until a check runs cleanly, HOPS deletes no older backup (not after a backup, nor by the daily clean-up or Clean up now), in case one of them is the good copy. "+
 				"It checks again before the next backup; to check now, click Check database in Settings › Backups.", when, at, p.Reason, after),
 			Level:  "warning",
 			Sticky: true,
 			Link:   backupsPageLink,
+		}
+	case database.ProblemDamagedCopyKept:
+		// A report of what was done: dismissible (the copy itself stays listed on the page).
+		return notice{
+			ID:    fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			Text:  fmt.Sprintf("%s (%s)", p.Reason, at),
+			Level: "warning",
+			Link:  backupsPageLink,
 		}
 	case database.ProblemBackupRefused:
 		text = fmt.Sprintf("%s wasn't made (%s), because HOPS's database is damaged (%s). HOPS kept every older backup. "+
@@ -250,7 +261,7 @@ func isBackupNoticeID(id string) bool { return strings.HasPrefix(id, noticeBacku
 func dismissibleBackupNotice(id string) (string, bool) {
 	for _, kind := range []string{database.ProblemCeilingDeleted, database.ProblemRestoreFailed,
 		database.ProblemRestoreRecovered, database.ProblemNoticesUnreadable, database.ProblemRestoreImages,
-		database.ProblemAtticIndexRebuilt} {
+		database.ProblemAtticIndexRebuilt, database.ProblemDamagedCopyKept} {
 		if strings.HasPrefix(id, noticeBackupPrefix+kind+"-") {
 			return kind, true
 		}

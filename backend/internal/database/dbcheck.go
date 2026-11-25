@@ -56,6 +56,9 @@ const (
 	CheckAtStart      = "start"
 	CheckBeforeBackup = "backup"
 	CheckByButton     = "button"
+	// CheckAfterSave: after a save, while problems are on record, so a fixed
+	// one's notice goes at once (review M3).
+	CheckAfterSave = "save"
 )
 
 // Problem kinds the check records (shown as notices, like the backup ones).
@@ -69,6 +72,9 @@ const (
 	ProblemDatabaseUnchecked = "database-unchecked"
 	// ProblemBackupRefused: a backup wasn't made because the file is damaged.
 	ProblemBackupRefused = "backup-refused-damaged"
+	// ProblemDamagedCopyKept: a damaged database was kept aside before a
+	// restore or a factory reset. Dismissible; kept across restarts.
+	ProblemDamagedCopyKept = "damaged-copy-kept"
 )
 
 // maxKeptFindings bounds the findings a result keeps (the rest are counted):
@@ -117,6 +123,9 @@ type CheckResult struct {
 	Findings []CheckFinding `json:"findings"`
 	// Unchecked names each part that couldn't run, with why, in plain words.
 	Unchecked []string `json:"unchecked,omitempty"`
+	// Skipped names the parts not run because the file is damaged: that is
+	// "damaged", never "couldn't check" (review I2).
+	Skipped []string `json:"skipped,omitempty"`
 	// DataChecked: HOPS's own data was checked (it isn't before the data
 	// checker is installed, e.g. the backup taken before a start-up conversion).
 	DataChecked bool `json:"dataChecked"`
@@ -170,8 +179,24 @@ type CheckStatus struct {
 	RunningTrigger string       `json:"runningTrigger,omitempty"`
 	RunningFull    bool         `json:"runningFull,omitempty"`
 	Last           *CheckResult `json:"last"`
-	// LastFullAt is when the full check (Check database) last ran, UTC (none: "").
+	// LastFullAt is when the full check last ran, UTC (none: "").
 	LastFullAt string `json:"lastFullAt,omitempty"`
+	// Damaged is the damage on record, whatever the latest check said (a
+	// quick check can pass while damage the full check found is on record):
+	// the page shows "damaged" whenever it is set (review I3).
+	Damaged *DamageOnRecord `json:"damaged,omitempty"`
+	// CleanupHeld: no older backup is deleted (not after a backup, nor by the
+	// daily clean-up or Clean up now) until a check runs cleanly.
+	CleanupHeld bool `json:"cleanupHeld,omitempty"`
+}
+
+// DamageOnRecord is the damage the check has on record.
+type DamageOnRecord struct {
+	Reason string `json:"reason"`
+	// Since is when it was first found (UTC).
+	Since string `json:"since"`
+	// ByFull: only the full check found it (a quick check can't see it).
+	ByFull bool `json:"byFull,omitempty"`
 }
 
 // CheckStatus returns the last check and the one running now, if any.
@@ -182,6 +207,10 @@ func (bm *BackupManager) CheckStatus() CheckStatus {
 	if !bm.chk.lastFullAt.IsZero() {
 		s.LastFullAt = bm.chk.lastFullAt.UTC().Format(time.RFC3339)
 	}
+	if bm.dbDamaged != nil {
+		s.Damaged = &DamageOnRecord{Reason: bm.dbDamaged.Reason, Since: bm.dbDamaged.At.UTC().Format(time.RFC3339), ByFull: bm.chk.damagedByFull}
+	}
+	s.CleanupHeld = bm.dbDamaged != nil || bm.dbUnchecked != nil
 	if bm.chk.running {
 		s.RunningSince = bm.chk.runningSince.UTC().Format(time.RFC3339)
 		s.RunningTrigger = bm.chk.runningTrigger
@@ -327,8 +356,18 @@ func (c *checkRun) couldnt(part string, err error) {
 	slog.Warn("database check: a part couldn't run", "component", "backup", "part", part, "error", err)
 }
 
+// PlainCheckError is a part that couldn't be checked, already in plain words
+// (the data checker's: e.g. the dashboards weren't in this version's form).
+type PlainCheckError struct{ Words string }
+
+func (e *PlainCheckError) Error() string { return e.Words }
+
 // checkErrWords is a plain reason for a failure that is neither busy nor damage.
 func checkErrWords(err error) string {
+	var pe *PlainCheckError
+	if errors.As(err, &pe) {
+		return pe.Words
+	}
 	if errors.Is(err, errCheckStopped) {
 		return "HOPS was stopping"
 	}
@@ -361,7 +400,7 @@ func (bm *BackupManager) CheckDatabase(parent context.Context, db *sql.DB, full 
 	switch {
 	case full:
 		timeout = FullCheckTimeout
-	case trigger == CheckBeforeBackup:
+	case trigger == CheckBeforeBackup || trigger == CheckAfterSave:
 		timeout = BackupCheckTimeout
 	}
 	ctx, cancel := context.WithTimeout(parent, timeout)
@@ -407,7 +446,7 @@ func (bm *BackupManager) CheckDatabase(parent context.Context, db *sql.DB, full 
 	// A damaged file: the rest still runs for Check database (the whole
 	// list), not before a backup (which is refused anyway).
 	if res.Physical == "damaged" && !full {
-		c.res.Unchecked = append(c.res.Unchecked, partLinks+": not checked (the file is damaged)", partData+": not checked (the file is damaged)")
+		c.res.Skipped = append(c.res.Skipped, partLinks, partData)
 		return res
 	}
 
@@ -445,6 +484,14 @@ func outcomeOf(c *checkRun) string {
 }
 
 // checkConn is what the check reads through: a read-only connection of its
+// own. In WAL mode a reader blocks neither the serving connection's writes nor
+// VACUUM INTO. Two harmless waits remain (review N10): when SQLite is not in
+// WAL mode (the journal-mode notice says so), the reader's shared lock during
+// a long integrity_check holds the serving connection's commits up to its
+// busy wait; and a wal_checkpoint(TRUNCATE) (Discovery's) waits for the
+// reader to finish. Both are milliseconds at today's sizes.
+//
+// checkConn: a read-only connection of its
 // own to db's file, or db itself for an in-memory database (or none: the
 // manager's live one, then its file).
 func (bm *BackupManager) checkConn(ctx context.Context, db *sql.DB) (CheckQuerier, func(), error) {
@@ -680,7 +727,9 @@ func (bm *BackupManager) RecordCheck(res CheckResult) {
 	}
 	// Links and data: only when both parts ran (a part that couldn't run
 	// leaves what an earlier check found).
-	ranAll := len(res.Unchecked) == 0
+	// A check without HOPS's own data (before the data check is installed, at
+	// the very start) didn't run in full: it keeps what an earlier one found (N2).
+	ranAll := len(res.Unchecked) == 0 && len(res.Skipped) == 0 && res.DataChecked
 	others := 0
 	for _, f := range res.Findings {
 		if f.Kind != FindingDamaged {
@@ -697,14 +746,43 @@ func (bm *BackupManager) RecordCheck(res CheckResult) {
 	case ranAll:
 		bm.dbProblems = nil
 	}
-	if len(res.Unchecked) > 0 {
+	switch {
+	case res.Physical == "damaged":
+		// Damaged is said as damaged, never also as "couldn't check" (I2).
+		bm.dbUnchecked = nil
+	case len(res.Unchecked) > 0:
 		bm.dbUnchecked = &BackupProblem{Kind: ProblemDatabaseUnchecked, Trigger: res.Trigger, At: at, Reason: strings.Join(res.Unchecked, "; ")}
-	} else {
+	default:
 		bm.dbUnchecked = nil
 	}
 	if saveDamage {
 		bm.saveNoticesLocked()
 	}
+}
+
+// ErrCleanupWhileUnchecked refuses Clean up now while the last check couldn't run in full.
+var ErrCleanupWhileUnchecked = errors.New("HOPS couldn't check its database, so it keeps every older backup until a check runs cleanly")
+
+// CleanupHeld is why no older backup may be deleted now (nil: it may): the
+// file is damaged, or the last check couldn't run in full (review M1). It
+// holds the clean-up after a backup, the daily one and Clean up now alike.
+func (bm *BackupManager) CleanupHeld() error {
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	switch {
+	case bm.dbDamaged != nil:
+		return ErrCleanupWhileDamaged
+	case bm.dbUnchecked != nil:
+		return ErrCleanupWhileUnchecked
+	}
+	return nil
+}
+
+// HasDataProblems reports whether problems in the links or data are on record.
+func (bm *BackupManager) HasDataProblems() bool {
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	return bm.dbProblems != nil
 }
 
 // DatabaseDamaged reports whether the file is known to be damaged.
@@ -790,6 +868,15 @@ func (bm *BackupManager) setAsideDamaged(reason string) (string, error) {
 		}
 		dst = fmt.Sprintf("%s-%d", base, n)
 	}
+	// The file and its WAL are copied while a read transaction is held on a
+	// connection of the copy's own (review M4): while a reader holds its
+	// snapshot, SQLite never resets the WAL, so every page a checkpoint writes
+	// into the main file meanwhile is still in the copied WAL, and the copy is
+	// whole. (VACUUM INTO, the backups' consistent copy, reads every page and
+	// fails on the damage.) If the damage stops even that read, the copy is
+	// made without it, and the log says so.
+	release := bm.holdReadSnapshot()
+	defer release()
 	if err := copyFile(bm.dbPath, dst); err != nil {
 		os.Remove(dst) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged)
 		return "", fmt.Errorf("failed to keep a copy of the damaged database: %w", err)
@@ -803,21 +890,68 @@ func (bm *BackupManager) setAsideDamaged(reason string) (string, error) {
 	}
 	slog.Warn("kept a copy of the damaged database aside instead of a safety backup", "component", "backup", "trigger", reason, "file", dst)
 	what := "the restore"
+	after := " The sign-ins and secret keys it holds stop working once the restore is applied (the restored HOPS makes new ones)."
 	if reason == "pre-factory-reset" {
-		what = "the factory reset"
+		what, after = "the factory reset", ""
 	}
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
-	text := fmt.Sprintf("Before %s, HOPS kept a copy of its damaged database as %s in its data folder, in place of a safety backup, which can't be made "+
-		"of a damaged database. It is listed in Settings › Backups as \"Damaged copy kept from\" the time it was made, with Download and Delete. "+
-		"HOPS never deletes it by itself: delete it there once you no longer need it",
-		what, filepath.Base(dst))
-	if bm.recovered != nil {
-		text = bm.recovered.Reason + ". " + text
-	}
-	bm.recovered = &BackupProblem{Kind: ProblemRestoreRecovered, At: time.Now().UTC(), Reason: text}
+	// Its own notice (review N8), dismissible and kept across restarts. No file
+	// name (its time is UTC without a Z, review N9): the page lists the copy
+	// with its time in this browser's style.
+	bm.damagedKept = &BackupProblem{Kind: ProblemDamagedCopyKept, Trigger: reason, At: time.Now().UTC(), Reason: fmt.Sprintf(
+		"Before %s, HOPS kept a copy of its damaged database in its data folder, in place of a safety backup, which can't be made of a damaged database. "+
+			"It is listed in Settings › Backups as \"Damaged copy kept from\" the time at the end of this notice, with Download and Delete. HOPS never deletes it by itself: delete it there "+
+			"once you no longer need it.%s", what, after)}
 	bm.saveNoticesLocked()
 	return dst, nil
+}
+
+// NoteKeysRenewed adds to the kept-copy notice that the live sign-ins and
+// keys were replaced, so the copy's no longer work (a factory reset over a
+// damaged database, review M2).
+func (bm *BackupManager) NoteKeysRenewed(words string) {
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	if bm.damagedKept == nil {
+		return
+	}
+	bm.damagedKept.Reason += " " + words
+	bm.saveNoticesLocked()
+}
+
+// holdReadSnapshot opens a read transaction on a read-only connection of its
+// own and returns what ends it. A failure (the damage, a busy file) is logged
+// and holds nothing.
+func (bm *BackupManager) holdReadSnapshot() func() {
+	uri, err := sqliteFileURI(bm.dbPath, "mode=ro&_pragma=busy_timeout(5000)")
+	if err != nil {
+		slog.Warn("damaged copy: couldn't hold the WAL in place while copying", "component", "backup", "error", err)
+		return func() {}
+	}
+	ro, err := sql.Open("sqlite", uri)
+	if err != nil {
+		slog.Warn("damaged copy: couldn't hold the WAL in place while copying", "component", "backup", "error", err)
+		return func() {}
+	}
+	ctx := context.Background()
+	conn, err := ro.Conn(ctx)
+	if err == nil {
+		if _, err = conn.ExecContext(ctx, "BEGIN"); err == nil {
+			var n int
+			if err = conn.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master").Scan(&n); err == nil {
+				return func() {
+					conn.ExecContext(ctx, "ROLLBACK") // #nosec G104 -- a read-only transaction; nothing to lose
+					conn.Close()                      // #nosec G104 -- a read-only handle; nothing to lose on close
+					ro.Close()                        // #nosec G104 -- a read-only handle; nothing to lose on close
+				}
+			}
+		}
+		conn.Close() // #nosec G104 -- a read-only handle on an error path
+	}
+	ro.Close() // #nosec G104 -- a read-only handle on an error path
+	slog.Warn("damaged copy: couldn't hold the WAL in place while copying (the damage may stop it); copying as it is", "component", "backup", "error", err)
+	return func() {}
 }
 
 // DamagedCopy is a damaged database kept aside before a restore or a factory
@@ -894,5 +1028,72 @@ func (bm *BackupManager) DeleteDamagedCopy(name string) error {
 		}
 	}
 	slog.Info("deleted a damaged copy", "component", "backup", "name", name)
+	return nil
+}
+
+// ScrubbedDamagedCopy makes a temporary copy of the damaged copy name (with
+// its WAL) and gives it the scrub every backup gets (no sign-ins, no secret
+// keys, no unchecked file names). It returns the scrubbed file and what
+// removes it. An error means the damage stopped the scrub (or a copy failed):
+// the caller may then offer the raw file only after a plain warning.
+func (bm *BackupManager) ScrubbedDamagedCopy(name string) (string, func(), error) {
+	files, err := bm.DamagedCopyFiles(name)
+	if err != nil {
+		return "", nil, err
+	}
+	if err := os.MkdirAll(bm.backupDir, 0o700); err != nil {
+		return "", nil, err
+	}
+	tmp := filepath.Join(bm.backupDir, scrubTempPrefix+name+".tmp")
+	drop := func() {
+		for _, f := range []string{tmp, tmp + "-wal", tmp + "-shm", tmp + "-journal"} {
+			if err := os.Remove(f); err != nil && !os.IsNotExist(err) {
+				slog.Error("could not remove a damaged copy's scrubbed temporary file; it is removed at the next start", "component", "backup", "file", f, "error", err)
+			}
+		}
+	}
+	for i, f := range files {
+		dst := tmp
+		if i > 0 {
+			dst = tmp + "-wal"
+		}
+		if err := copyFile(f, dst); err != nil {
+			drop()
+			return "", nil, err
+		}
+	}
+	if err := scrubSignIns(tmp); err != nil {
+		drop()
+		return "", nil, err
+	}
+	for _, f := range []string{tmp + "-wal", tmp + "-shm"} {
+		if err := os.Remove(f); err != nil && !os.IsNotExist(err) {
+			drop()
+			return "", nil, err
+		}
+	}
+	return tmp, drop, nil
+}
+
+// RenewSecretsAndSignOut deletes the live server keys (the CSRF key and the
+// helper-update key, made afresh on first use) and every sign-in, in one
+// transaction: after a factory reset over a damaged database, the copy kept
+// aside then holds only keys and sign-ins that no longer work (review M2).
+// The caller drops any key it has loaded.
+func RenewSecretsAndSignOut(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("failed to replace the server keys: %w", err)
+	}
+	defer tx.Rollback() // #nosec G104 -- no-op after Commit; on an error path the primary error is returned
+	for _, table := range signInTables {
+		if _, err := tx.Exec("DELETE FROM " + table); err != nil { // #nosec G202 -- table is one of the fixed names in signInTables
+			return fmt.Errorf("failed to replace the server keys: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to replace the server keys: %w", err)
+	}
+	slog.Warn("replaced the server keys and ended every sign-in, so the damaged copy kept aside holds only ones that no longer work", "component", "auth")
 	return nil
 }

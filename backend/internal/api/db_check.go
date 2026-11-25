@@ -70,6 +70,17 @@ func (r *Router) handleDatabaseCheck(w http.ResponseWriter, req *http.Request) {
 	}
 }
 
+// recheckAfterSave runs the quick check again after a save has committed,
+// while problems are on record: the check before the save's backup saw the
+// document before the change, so the save that fixes the last problem would
+// otherwise leave its notice up (review M3). About 6 ms on the dev data.
+func (r *Router) recheckAfterSave() {
+	if r.backupManager == nil || !r.backupManager.HasDataProblems() {
+		return
+	}
+	r.backupManager.RecordCheck(r.backupManager.CheckDatabase(context.Background(), r.db, false, database.CheckAfterSave))
+}
+
 // checkStoredData is the database.DataChecker the router installs.
 func (r *Router) checkStoredData(ctx context.Context, q database.CheckQuerier, emit func(database.CheckFinding)) error {
 	var raw string
@@ -88,21 +99,27 @@ func (r *Router) checkStoredData(ctx context.Context, q database.CheckQuerier, e
 	}
 	raw = ""
 	if !configdoc.IsV3(doc) || r.migration.Failed {
-		emit(dataFinding("HOPS couldn't bring its saved dashboards to this version's form when it started, so they weren't checked: "+
-			migrationHint(r.migration.Kind)+".", nil))
-		return nil
+		// Not checked, so "couldn't check", never counted as a problem (review N3).
+		return &database.PlainCheckError{Words: "HOPS couldn't bring its saved dashboards to this version's form when it started, so they weren't checked (" +
+			migrationHint(r.migration.Kind) + ")"}
 	}
 	bg, bgErr := r.loadBackgroundData()
 	if bgErr != nil {
 		slog.Warn("database check: can't read the backgrounds list", "component", "backup", "error", bgErr)
-		emit(dataFinding("HOPS couldn't read its list of backgrounds (Settings › Backgrounds), so the categories of your background pictures weren't checked. Details are in Settings › Logs.", nil))
 		bg = nil
 	}
 	ck := &docCheck{r: r, emit: emit, dataDir: r.config.DataDir, pictures: map[string]string{}}
 	if err := ck.run(ctx, doc, bg); err != nil {
 		return err
 	}
-	return ck.detectorCategories(ctx, q)
+	if err := ck.detectorCategories(ctx, q); err != nil {
+		return err
+	}
+	if bgErr != nil {
+		return &database.PlainCheckError{Words: "HOPS couldn't read its list of backgrounds (Settings › Backgrounds), so the categories of your background " +
+			"pictures weren't checked (details in Settings › Logs)"}
+	}
+	return nil
 }
 
 // detectorCategories: each of your Discovery detectors must be in a category
@@ -236,7 +253,7 @@ func (ck *docCheck) dashboard(doc, d configdoc.Obj) {
 		np := nodeIconUse(dash, tab, path, n)
 		ck.pictureFields(n, &np)
 		if n["kind"] == "tile" && needsAddress(n) {
-			ck.emit(dataFinding("This tile has no address, so clicking it opens nothing, and a save of it is refused. Give it an address (Edit…), or delete it.", &np))
+			ck.emit(dataFinding("This tile has no address, so clicking it opens nothing, and its Edit… dialog won't save it without one. Give it an address (Edit…), or delete it.", &np))
 		}
 		return true
 	})
@@ -471,36 +488,57 @@ func (ck *docCheck) backgroundCategories(bg *BackgroundData) {
 	}
 }
 
-// handleDamagedCopy serves /api/backups/damaged-copy?name=…: GET downloads the
-// damaged copy kept aside before a restore or a factory reset (a .zip with the
-// file, and its WAL when there is one), DELETE deletes it (the page asks first).
+// handleDamagedCopy serves /api/backups/damaged-copy?name=…: the damaged copy
+// kept aside before a restore or a factory reset.
+//
+//	GET ?probe=1 → {"scrubbed": bool}: whether its download can leave out the
+//	               sign-ins and secret keys (the page asks before a raw one);
+//	GET          → the scrubbed copy as a .zip (409 when the damage stops the scrub);
+//	GET ?raw=1   → the file as it is (and its WAL), after the page's warning;
+//	DELETE       → delete it (the page asks first).
 func (r *Router) handleDamagedCopy(w http.ResponseWriter, req *http.Request) {
 	name := req.URL.Query().Get("name")
+	gone := func() {
+		writeJSONError(w, "That damaged copy is no longer there. Reload the page.", http.StatusNotFound)
+	}
 	switch req.Method {
 	case http.MethodGet:
-		files, err := r.backupManager.DamagedCopyFiles(name)
-		if err != nil {
-			writeJSONError(w, "That damaged copy is no longer there. Reload the page.", http.StatusNotFound)
-			return
-		}
-		w.Header().Set("Content-Type", "application/zip")
-		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.zip"`)
-		w.Header().Set("Cache-Control", "no-store")
-		zw := zip.NewWriter(w)
-		for _, f := range files {
-			if err := addFileToZip(zw, f); err != nil {
-				// The headers are sent: the download is cut short, which the browser shows as failed.
-				logRaw("backups: couldn't send a damaged copy", err, "name", name)
+		raw := req.URL.Query().Get("raw") == "1"
+		if raw {
+			files, err := r.backupManager.DamagedCopyFiles(name)
+			if err != nil {
+				gone()
 				return
 			}
+			slog.Warn("downloading a damaged copy as it is (it holds sign-in records and secret keys)", "component", "backup", "name", name)
+			sendZip(w, name+"-as-it-is.zip", files, name)
+			return
 		}
-		if err := zw.Close(); err != nil {
-			logRaw("backups: couldn't finish sending a damaged copy", err, "name", name)
+		if _, err := r.backupManager.DamagedCopyFiles(name); err != nil {
+			gone()
+			return
 		}
+		scrubbed, drop, err := r.backupManager.ScrubbedDamagedCopy(name)
+		if req.URL.Query().Get("probe") == "1" {
+			if err == nil {
+				drop()
+			} else {
+				slog.Warn("a damaged copy can't be scrubbed for download", "component", "backup", "name", name, "error", err)
+			}
+			writeJSON(w, map[string]interface{}{"scrubbed": err == nil})
+			return
+		}
+		if err != nil {
+			slog.Warn("a damaged copy can't be scrubbed for download", "component", "backup", "name", name, "error", err)
+			writeJSONError(w, "The damage stops HOPS from taking the sign-ins and secret keys out of this copy, so it wasn't downloaded. Reload the page and click Download again to get it as it is.", http.StatusConflict)
+			return
+		}
+		defer drop()
+		sendZip(w, name+".zip", []string{scrubbed}, name)
 	case http.MethodDelete:
 		if err := r.backupManager.DeleteDamagedCopy(name); err != nil {
 			if errors.Is(err, database.ErrDamagedCopyNotFound) {
-				writeJSONError(w, "That damaged copy is no longer there. Reload the page.", http.StatusNotFound)
+				gone()
 				return
 			}
 			writePlainError(w, http.StatusInternalServerError, "Couldn't delete the damaged copy", err)
@@ -512,17 +550,61 @@ func (r *Router) handleDamagedCopy(w http.ResponseWriter, req *http.Request) {
 	}
 }
 
-// addFileToZip adds the file at path to zw under its own name.
-func addFileToZip(zw *zip.Writer, path string) error {
+// sendZip sends files as the .zip archive, the first one named name inside
+// it and the others (its WAL) name-wal.
+func sendZip(w http.ResponseWriter, archive string, files []string, name string) {
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+archive+`"`)
+	w.Header().Set("Cache-Control", "no-store")
+	zw := zip.NewWriter(w)
+	for i, f := range files {
+		inside := name
+		if i > 0 {
+			inside = name + "-wal"
+		}
+		if err := addFileToZip(zw, f, inside); err != nil {
+			// The headers are sent: the download is cut short, which the browser shows as failed.
+			logRaw("backups: couldn't send a damaged copy", err, "name", name)
+			return
+		}
+	}
+	if err := zw.Close(); err != nil {
+		logRaw("backups: couldn't finish sending a damaged copy", err, "name", name)
+	}
+}
+
+// addFileToZip adds the file at path to zw as inside.
+func addFileToZip(zw *zip.Writer, path, inside string) error {
 	f, err := os.Open(path) // #nosec G304 -- a damaged copy's path, from a name checked against its strict pattern in the data folder
 	if err != nil {
 		return err
 	}
 	defer f.Close() // #nosec G104 -- read-only file; nothing to lose on close
-	out, err := zw.Create(filepath.Base(path))
+	out, err := zw.Create(inside)
 	if err != nil {
 		return err
 	}
 	_, err = io.Copy(out, f)
 	return err
+}
+
+// renewKeysAfterDamagedCopy replaces the live server keys (the CSRF key and
+// the helper-update key) and ends every sign-in, so the damaged copy just kept
+// aside holds only ones that no longer work, and says so in its notice. Paired
+// HOPS helpers don't use these keys (they keep working); an update line copied
+// before now carries an update key made with the old one.
+func (r *Router) renewKeysAfterDamagedCopy() {
+	if err := database.RenewSecretsAndSignOut(r.db); err != nil {
+		slog.Error("couldn't replace the server keys after keeping a damaged copy", "component", "auth", "error", err)
+		r.backupManager.NoteKeysRenewed("HOPS couldn't replace its secret keys, so the copy still holds ones that work: don't share it (details in Settings › Logs).")
+		return
+	}
+	r.csrfKeyMu.Lock()
+	r.csrfKey = nil
+	r.csrfKeyMu.Unlock()
+	r.helperKeyMu.Lock()
+	r.helperKey = nil
+	r.helperKeyMu.Unlock()
+	r.backupManager.NoteKeysRenewed("So the sign-ins and secret keys in that copy no longer work, HOPS made new keys and signed everyone out: sign in again. " +
+		"Paired HOPS helpers keep working, but an update line for a helper copied before now no longer does: copy a new one from Settings › HOPS helpers.")
 }

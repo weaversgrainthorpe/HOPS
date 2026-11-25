@@ -105,6 +105,16 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 	}
 }
 
+// cleanupHeldText is why Clean up now deletes nothing now (review M1, N6).
+func cleanupHeldText(err error) string {
+	if errors.Is(err, database.ErrCleanupWhileDamaged) {
+		return "Nothing was deleted: HOPS's database is damaged, so it keeps every older backup (one of them may be the copy you need). " +
+			"Restore a recent backup first: pick one in the list below and click Restore."
+	}
+	return "Nothing was deleted: HOPS couldn't check its database last time, so it keeps every older backup until a check runs cleanly. " +
+		"Click Check database below; once it finishes without trouble, Clean up now works again."
+}
+
 // backupNameFromPath takes the {name} of /api/backups/{name}. A name with
 // any further path is refused here; the name itself is validated strictly
 // by the backup manager (database.ValidateBackupName).
@@ -363,6 +373,11 @@ func (r *Router) handleUploadBackup(w http.ResponseWriter, req *http.Request) {
 func (r *Router) handleBackupCleanup(w http.ResponseWriter, req *http.Request) {
 	switch req.Method {
 	case http.MethodGet:
+		// Held (damaged, or the last check couldn't run): no preview of deletions that won't happen (review N6).
+		if held := r.backupManager.CleanupHeld(); held != nil {
+			writeJSONError(w, cleanupHeldText(held), http.StatusConflict)
+			return
+		}
 		plan, err := r.backupManager.PlanCleanup()
 		if err != nil {
 			writePlainError(w, http.StatusInternalServerError, "Couldn't work out which old backups can be deleted", err)
@@ -381,9 +396,8 @@ func (r *Router) handleBackupCleanup(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		deleted, err := r.backupManager.CleanupConfirmed(body.Names)
-		if errors.Is(err, database.ErrCleanupWhileDamaged) {
-			writeJSONError(w, "Nothing was deleted: HOPS's database is damaged, so it keeps every older backup (one of them may be the copy you need). "+
-				"Restore a recent backup first: pick one in the list below and click Restore.", http.StatusConflict)
+		if errors.Is(err, database.ErrCleanupWhileDamaged) || errors.Is(err, database.ErrCleanupWhileUnchecked) {
+			writeJSONError(w, cleanupHeldText(err), http.StatusConflict)
 			return
 		}
 		if deleted == nil {

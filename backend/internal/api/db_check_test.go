@@ -269,8 +269,8 @@ func TestDatabaseCheck_DuplicateAcrossDashboards_DeleteOneKeepsOther(t *testing.
 		h.ServeHTTP(w, authedRequest("PUT", "/api/dashboards/"+d["id"].(string), strings.NewReader(string(body)), session, csrf))
 		return w
 	}
-	if w := put(a); w.Code == http.StatusOK {
-		t.Fatalf("a save must be refused while the same internal name is on two dashboards: %s", w.Body.String())
+	if w := put(a); w.Code == http.StatusOK || !strings.Contains(w.Body.String(), orig["id"].(string)) {
+		t.Fatalf("a save must be refused while the same internal name is on two dashboards, for that name: %d %s", w.Code, w.Body.String())
 	}
 	root["children"] = before // delete the copy on the second dashboard
 	if w := put(b); w.Code != http.StatusOK {
@@ -339,8 +339,20 @@ func TestDatabaseCheck_DamagedCopyListedDownloadedDeleted(t *testing.T) {
 	if len(list.DamagedCopies) != 1 || list.DamagedCopies[0].Name != name || list.DamagedCopies[0].Size != int64(len("damaged")+len("wal")) {
 		t.Fatalf("listed: %+v (%s)", list.DamagedCopies, w.Body.String())
 	}
+	// Junk can't be scrubbed: the probe says so, the plain download refuses, and only ?raw=1 (after
+	// the page's warning) gives it as it is (review M2).
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest("GET", "/api/backups/damaged-copy?name="+name+"&probe=1", nil, session, ""))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"scrubbed":false`) {
+		t.Fatalf("probe: %d %s", w.Code, w.Body.String())
+	}
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, authedRequest("GET", "/api/backups/damaged-copy?name="+name, nil, session, ""))
+	if w.Code != http.StatusConflict {
+		t.Fatalf("an unscrubbable copy must not download without the warning: %d", w.Code)
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest("GET", "/api/backups/damaged-copy?name="+name+"&raw=1", nil, session, ""))
 	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/zip" {
 		t.Fatalf("download: %d %s", w.Code, w.Header())
 	}
@@ -362,5 +374,65 @@ func TestDatabaseCheck_DamagedCopyListedDownloadedDeleted(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, f)); !os.IsNotExist(err) {
 			t.Fatalf("%s not deleted", f)
 		}
+	}
+}
+
+// Review M3: the save that fixes the last problem clears its notice at once.
+func TestDatabaseCheck_SaveThatFixesClearsNotice(t *testing.T) {
+	r, h, db := setupTestRouterInDir(t, t.TempDir())
+	doc, err := configdoc.Load(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dash, tile configdoc.Obj
+	configdoc.Walk(doc, func(d, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
+		if tile == nil && n["kind"] == "tile" && n["type"] != "note" && n["type"] != "sshScript" {
+			dash, tile = d, n
+		}
+		return true
+	})
+	url := tile["url"]
+	delete(tile, "url")
+	raw, _ := json.Marshal(doc)
+	if _, err := db.Exec("UPDATE config SET data = ? WHERE id = 1", string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	r.backupManager.RecordCheck(r.backupManager.CheckDatabase(context.Background(), db, false, database.CheckByButton))
+	if !r.backupManager.HasDataProblems() {
+		t.Fatal("setup: a tile with no address is a problem")
+	}
+	tile["url"] = url
+	session, csrf := loginTestUserWithCSRF(t, h)
+	body, _ := json.Marshal(map[string]any{"schema": 3, "dashboard": dash, "revision": dash["revision"], "layoutVersion": configdoc.LayoutVersion})
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest("PUT", "/api/dashboards/"+dash["id"].(string), strings.NewReader(string(body)), session, csrf))
+	if w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	if r.backupManager.HasDataProblems() {
+		t.Fatalf("the notice must go with the save that fixed it: %+v", r.backupManager.CheckStatus().Last)
+	}
+}
+
+// Review M2: after a factory reset over a damaged database, the live keys and sign-ins
+// are replaced, and the router's loaded keys dropped.
+func TestRenewKeysAfterDamagedCopy(t *testing.T) {
+	r, _, db := setupTestRouterInDir(t, t.TempDir())
+	for _, q := range []string{
+		`CREATE TABLE IF NOT EXISTS server_secrets (name TEXT PRIMARY KEY, value BLOB NOT NULL)`,
+		`INSERT INTO server_secrets (name, value) VALUES ('csrf_hmac', randomblob(32)), ('helper_update_hmac', randomblob(32))`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.csrfKey, r.helperKey = []byte("old"), []byte("old")
+	r.renewKeysAfterDamagedCopy()
+	var n int
+	if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM server_secrets) + (SELECT COUNT(*) FROM sessions)`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("keys and sign-ins must be gone: %d %v", n, err)
+	}
+	if r.csrfKey != nil || r.helperKey != nil {
+		t.Fatal("the loaded keys must be dropped")
 	}
 }

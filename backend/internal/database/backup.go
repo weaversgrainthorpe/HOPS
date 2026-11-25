@@ -199,6 +199,7 @@ type BackupManager struct {
 	dbDamaged   *BackupProblem
 	dbProblems  *BackupProblem
 	dbUnchecked *BackupProblem
+	damagedKept *BackupProblem // a damaged database kept aside (dismissible, kept across restarts)
 	chk         checkState
 
 	// Uploaded images: the attic sweep's notices, and the restore's
@@ -242,6 +243,8 @@ type persistedNotices struct {
 	DamagedByFull bool `json:"damagedByFull,omitempty"`
 	// LastFullCheck: when the full check (Check database) last ran (UTC).
 	LastFullCheck *time.Time `json:"lastFullCheck,omitempty"`
+	// DamagedKept: a damaged database was kept aside (dismissible).
+	DamagedKept *BackupProblem `json:"damagedKept,omitempty"`
 }
 
 // loadNotices reads the persisted notices. An unreadable file is itself
@@ -265,6 +268,7 @@ func (bm *BackupManager) loadNotices() {
 	}
 	bm.restore, bm.ceiling, bm.recovered, bm.restoreImages, bm.indexRebuilt = pn.Restore, pn.Ceiling, pn.Recovered, pn.Images, pn.Index
 	bm.dbDamaged = pn.Damaged
+	bm.damagedKept = pn.DamagedKept
 	bm.chk.damagedByFull = pn.Damaged != nil && pn.DamagedByFull
 	if pn.LastFullCheck != nil {
 		bm.chk.lastFullAt = pn.LastFullCheck.UTC()
@@ -277,7 +281,7 @@ func (bm *BackupManager) loadNotices() {
 func (bm *BackupManager) saveNoticesLocked() {
 	path := filepath.Join(bm.backupDir, noticesFile)
 	err := func() error {
-		if bm.restore == nil && bm.ceiling == nil && bm.recovered == nil && bm.restoreImages == nil && bm.indexRebuilt == nil && bm.dbDamaged == nil &&
+		if bm.restore == nil && bm.ceiling == nil && bm.recovered == nil && bm.restoreImages == nil && bm.indexRebuilt == nil && bm.dbDamaged == nil && bm.damagedKept == nil &&
 			bm.chk.lastFullAt.IsZero() {
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 				return err
@@ -285,7 +289,7 @@ func (bm *BackupManager) saveNoticesLocked() {
 			return nil
 		}
 		pn := persistedNotices{Restore: bm.restore, Ceiling: bm.ceiling, Recovered: bm.recovered, Images: bm.restoreImages, Index: bm.indexRebuilt,
-			Damaged: bm.dbDamaged, DamagedByFull: bm.dbDamaged != nil && bm.chk.damagedByFull}
+			Damaged: bm.dbDamaged, DamagedByFull: bm.dbDamaged != nil && bm.chk.damagedByFull, DamagedKept: bm.damagedKept}
 		if !bm.chk.lastFullAt.IsZero() {
 			t := bm.chk.lastFullAt
 			pn.LastFullCheck = &t
@@ -365,7 +369,7 @@ func (bm *BackupManager) Problems() []BackupProblem {
 	defer bm.mu.Unlock()
 	var out []BackupProblem
 	for _, p := range []*BackupProblem{bm.restore, bm.backupErr, bm.rotateErr, bm.ceiling, bm.recovered, bm.noticesLoadErr, bm.noticesSaveErr, bm.journalErr, bm.journalMode, bm.appIcons,
-		bm.atticBlocked, bm.atticFailed, bm.atticLargeP, bm.restoreImages, bm.indexRebuilt, bm.dbDamaged, bm.dbProblems, bm.dbUnchecked} {
+		bm.atticBlocked, bm.atticFailed, bm.atticLargeP, bm.restoreImages, bm.indexRebuilt, bm.dbDamaged, bm.dbProblems, bm.dbUnchecked, bm.damagedKept} {
 		if p != nil {
 			out = append(out, *p)
 		}
@@ -392,6 +396,8 @@ func (bm *BackupManager) DismissProblem(kind string) bool {
 		had, bm.restoreImages = bm.restoreImages != nil, nil
 	case ProblemAtticIndexRebuilt:
 		had, bm.indexRebuilt = bm.indexRebuilt != nil, nil
+	case ProblemDamagedCopyKept:
+		had, bm.damagedKept = bm.damagedKept != nil, nil
 	case ProblemNoticesUnreadable:
 		had, bm.noticesLoadErr = bm.noticesLoadErr != nil, nil
 		return had // nothing in the file changes
@@ -1557,8 +1563,8 @@ func (bm *BackupManager) DeleteBackup(backupName string) error {
 func (bm *BackupManager) CleanupOldBackups() error {
 	// While the database is damaged no backup is deleted by itself: the older
 	// ones may be the only good copies (the damage notice says so).
-	if bm.DatabaseDamaged() {
-		slog.Warn("old backups not cleaned up: HOPS's database is damaged, so every older backup is kept", "component", "backup")
+	if err := bm.CleanupHeld(); err != nil {
+		slog.Warn("old backups not cleaned up: every older backup is kept", "component", "backup", "why", err)
 		return nil
 	}
 	plan, err := bm.PlanCleanup()
@@ -1585,8 +1591,8 @@ func (bm *BackupManager) PlanCleanup() ([]RetentionDeletion, error) {
 // (re-planned, so nothing outside the rules is ever deleted, even if the
 // list the user confirmed is stale). It returns what was deleted.
 func (bm *BackupManager) CleanupConfirmed(names []string) ([]string, error) {
-	if bm.DatabaseDamaged() {
-		return nil, ErrCleanupWhileDamaged
+	if err := bm.CleanupHeld(); err != nil {
+		return nil, err
 	}
 	plan, err := bm.PlanCleanup()
 	if err != nil {
