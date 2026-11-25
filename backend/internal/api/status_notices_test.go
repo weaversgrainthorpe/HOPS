@@ -24,6 +24,8 @@ func TestStatusNotices(t *testing.T) {
 			[]string{"status-checks-behind", "took 22 minutes for 1129 tiles"}},
 		{"saving failed", status.Health{SaveError: "database is locked", SaveErrorAt: t0, Took: time.Second, Interval: five}, t0,
 			[]string{"status-save-failed", "database is locked"}},
+		{"the dashboards couldn't be read (Task 162 M3)", status.Health{LoadError: "the database is locked", LoadErrorAt: t0, Took: time.Second, Interval: five}, t0,
+			[]string{"status-checks-paused", "Status checks are paused: HOPS couldn't read your dashboards"}},
 	}
 	for _, c := range cases {
 		r := &Router{}

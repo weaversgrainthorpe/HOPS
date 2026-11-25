@@ -34,6 +34,16 @@ func (r *Router) statusNotices(now time.Time) []notice {
 			Sticky: true,
 		}.withMoment(h.SaveErrorAt, since))
 	}
+	if h.LoadError != "" {
+		since := h.LoadErrorAt.Local().Format("15:04")
+		out = append(out, notice{
+			ID: "status-checks-paused",
+			Text: fmt.Sprintf("Status checks are paused: HOPS couldn't read your dashboards (since %s: %s). "+
+				"Status dots are not being updated; see Settings › Logs. This goes once HOPS can read them again.", since, h.LoadError),
+			Level:  "warning",
+			Sticky: true,
+		}.withMoment(h.LoadErrorAt, since))
+	}
 	if h.Behind(now) {
 		var what string
 		if h.Running {

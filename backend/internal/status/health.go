@@ -35,6 +35,11 @@ type Health struct {
 	// SaveError is the last failure to save results ("" once a save works).
 	SaveError   string
 	SaveErrorAt time.Time
+	// LoadError is why the last pass couldn't read the dashboards, so it
+	// checked nothing ("" once a pass reads them); LoadErrorAt is when that
+	// began (Task 162, M3).
+	LoadError   string
+	LoadErrorAt time.Time
 }
 
 // Behind reports whether checks can't keep up with their interval: the pass
@@ -101,4 +106,21 @@ func (c *Checker) noteSave(err error) {
 	slog.Error("failed to save status check results", "component", "status", "error", err)
 	c.health.h.SaveError = plainerr.Reason(err) // shown in a notice: plain words; the raw error is logged above
 	c.health.h.SaveErrorAt = c.now()
+}
+
+// noteLoad records whether a pass could read the dashboards: an error is kept
+// (and logged), with the moment it began, until a later pass reads them.
+func (c *Checker) noteLoad(err error) {
+	c.health.mu.Lock()
+	defer c.health.mu.Unlock()
+	if err == nil {
+		c.health.h.LoadError = ""
+		c.health.h.LoadErrorAt = time.Time{}
+		return
+	}
+	slog.Error("status check pass skipped: cannot load config", "component", "status", "error", err)
+	if c.health.h.LoadError == "" {
+		c.health.h.LoadErrorAt = c.now()
+	}
+	c.health.h.LoadError = plainerr.Reason(err) // shown in a notice: plain words; the raw error is logged above
 }

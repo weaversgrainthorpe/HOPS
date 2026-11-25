@@ -135,3 +135,32 @@ func TestHealth_SaveErrorIsKeptUntilASaveWorks(t *testing.T) {
 		t.Fatalf("SaveError = %q after a good save, want none", got)
 	}
 }
+
+// Task 162, M3: a pass that can't read the dashboards is recorded (with when it began) for the
+// admin's notice, never only logged; it clears once a pass reads them again.
+func TestCheckAllEntries_ConfigUnreadableIsRecorded(t *testing.T) {
+	c, db, _ := newTestChecker(t, manyConfig("http://192.0.2.1", 0))
+	t0 := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+	now := t0
+	c.now = func() time.Time { return now }
+	if _, err := db.Exec(`UPDATE config SET data = 'not json'`); err != nil {
+		t.Fatal(err)
+	}
+	c.checkAllEntries()
+	h := c.Health()
+	if h.LoadError == "" || !h.LoadErrorAt.Equal(t0) {
+		t.Fatalf("an unreadable config: want LoadError since %v, got %+v", t0, h)
+	}
+	now = t0.Add(10 * time.Minute)
+	c.checkAllEntries()
+	if h := c.Health(); !h.LoadErrorAt.Equal(t0) {
+		t.Fatalf("the notice says when it began, not the latest pass: %v", h.LoadErrorAt)
+	}
+	if _, err := db.Exec(`UPDATE config SET data = '{"schemaVersion":3,"dashboards":[]}'`); err != nil {
+		t.Fatal(err)
+	}
+	c.checkAllEntries()
+	if h := c.Health(); h.LoadError != "" {
+		t.Fatalf("a readable config again: want no LoadError, got %q", h.LoadError)
+	}
+}

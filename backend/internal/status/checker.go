@@ -372,10 +372,11 @@ func (c *Checker) checkAllEntries() {
 		// Probe nothing, but leave the cache alone: pruning on an unknown
 		// config would wipe results for tiles that may well still exist.
 		// The stored rows keep their own last_checked so consumers can see
-		// how old they are.
-		slog.Error("status check pass skipped: cannot load config", "component", "status", "error", err)
+		// how old they are. The admin is told (Health.LoadError → a notice).
+		c.noteLoad(err)
 		return
 	}
+	c.noteLoad(nil)
 
 	slog.Debug("checking status for entries", "component", "status", "count", len(entries))
 	c.forget(entries)
