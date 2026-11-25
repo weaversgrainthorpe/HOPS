@@ -64,8 +64,27 @@ describe('isStatusStale', () => {
     const info = { status: 'up' as const, lastChecked: '2026-10-19T11:40:00Z', intervalMinutes: 30 };
     expect(isStatusStale(info, now)).toBe(false);
   });
-  it('down rows are exempt from the age rule (server backoff)', () => {
-    expect(isStatusStale({ status: 'down', lastChecked: '2026-10-19T08:00:00Z' }, now)).toBe(false);
+  it('a down row within the longest back-off (2 x 1 hour) is not stale', () => {
+    expect(isStatusStale({ status: 'down', lastChecked: '2026-10-19T10:30:00Z' }, now)).toBe(false);
+  });
+  it('Task 162 H1: a down or error row older than 2 x max(interval, 1 hour) is stale', () => {
+    expect(isStatusStale({ status: 'down', lastChecked: '2026-10-19T08:00:00Z' }, now)).toBe(true);
+    expect(isStatusStale({ status: 'error', lastChecked: '2026-10-19T08:00:00Z' }, now)).toBe(true);
+    // A 3-hour interval: 4 hours old is still within 2 x 3 hours.
+    expect(isStatusStale({ status: 'down', lastChecked: '2026-10-19T08:00:00Z', intervalMinutes: 180 }, now)).toBe(false);
+  });
+  it('Task 162 H1: the tooltip says when HOPS last checked and that a down tile may have recovered', () => {
+    const r = staleReason({ status: 'down', lastChecked: '2026-10-19T08:00:00Z' });
+    expect(r).toMatch(/^Status is out of date: HOPS hasn't checked this tile since .+\. It may have recovered\.$/);
+    expect(staleReason({ status: 'up', lastChecked: '2026-10-19T08:00:00Z' })).not.toContain('recovered');
+  });
+  it('Task 162 L7: an unreadable lastChecked is stale, never fresh, and says so', () => {
+    for (const status of ['up', 'down', 'error'] as const) {
+      expect(isStatusStale({ status, lastChecked: 'not a time' }, now)).toBe(true);
+    }
+    expect(staleReason({ status: 'up', lastChecked: 'not a time' })).toBe(
+      "Status is out of date: HOPS couldn't read when it last checked this tile."
+    );
   });
   it('explains why in the tooltip text', () => {
     expect(staleReason({ status: 'up', fetchError: 'Config unavailable' })).toContain('Config unavailable');

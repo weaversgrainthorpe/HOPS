@@ -1,6 +1,7 @@
 import { writable, readable, get } from 'svelte/store';
 import { STATUS_BATCH_MAX, getStatus as apiGetStatus, getStatuses as apiGetStatuses } from '$lib/utils/api';
 import { logError, errorReason } from '$lib/utils/errors';
+import { formatTimeOrDateTime } from '$lib/utils/dateTime';
 
 export interface StatusInfo {
   status: 'up' | 'down' | 'error' | 'unknown' | 'loading' | 'disabled';
@@ -33,23 +34,38 @@ export const now = readable(Date.now(), (set) => {
 export const DEFAULT_INTERVAL_MINUTES = 5;
 
 /**
- * True when a status must NOT be rendered as fresh: the last fetch failed,
- * or an "up" row's lastChecked is older than ~2x its probe interval. (Down
- * rows are exempt from the age rule: the server backs them off up to 32x.)
+ * The longest a failing (down / error) tile waits between server checks, in minutes: the checker's
+ * back-off is capped at MaxBackoff (1 hour) or the tile's own interval, whichever is longer.
+ */
+export const MAX_BACKOFF_MINUTES = 60;
+
+/**
+ * True when a status must NOT be rendered as fresh (Task 162, H1/L7): the last fetch failed; an "up"
+ * row's lastChecked is older than 2x its probe interval; a "down" / "error" row's is older than 2x the
+ * longest back-off (max(interval, 1 hour)), so a red dot can't stand for hours after checks stopped
+ * being saved; or the server's lastChecked can't be read at all (never treated as fresh).
  */
 export function isStatusStale(info: StatusInfo, now: number = Date.now()): boolean {
   if (info.fetchError) return true;
-  if (info.status !== 'up' || !info.lastChecked) return false;
+  if (!info.lastChecked) return false;
+  if (info.status !== 'up' && info.status !== 'down' && info.status !== 'error') return false;
   const checked = Date.parse(info.lastChecked);
-  if (Number.isNaN(checked)) return false;
+  if (Number.isNaN(checked)) return true;
   const interval = info.intervalMinutes ?? DEFAULT_INTERVAL_MINUTES;
-  return now - checked > 2 * interval * 60_000;
+  const allowed = info.status === 'up' ? interval : Math.max(interval, MAX_BACKOFF_MINUTES);
+  return now - checked > 2 * allowed * 60_000;
 }
 
 /** Human-readable reason a status is stale, for tooltips. */
 export function staleReason(info: StatusInfo): string {
   if (info.fetchError) return `Status unavailable (${info.fetchError}) \u2014 showing the last known value.`;
-  return 'Status is out of date \u2014 the server has not re-checked this recently.';
+  const checked = info.lastChecked ? Date.parse(info.lastChecked) : NaN;
+  if (Number.isNaN(checked)) {
+    return "Status is out of date: HOPS couldn't read when it last checked this tile.";
+  }
+  const since = formatTimeOrDateTime(checked);
+  const after = info.status === 'down' || info.status === 'error' ? ' It may have recovered.' : '';
+  return `Status is out of date: HOPS hasn't checked this tile since ${since}.${after}`;
 }
 
 // Store for all entry statuses
