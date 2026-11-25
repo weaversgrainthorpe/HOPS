@@ -113,3 +113,20 @@ func TestDeadLinks_AdminOnly(t *testing.T) {
 		t.Fatalf("anonymous GET: %d, want 401", w.Code)
 	}
 }
+
+// Task 162, L8: a failing start time that can't be read keeps the tile in the report, its start
+// unknown (""), listed first; it is never quietly dropped.
+func TestDeadLinks_UnreadableSinceIsKept(t *testing.T) {
+	router, db := setupTestRouterSeeded(t, deadLinksFixture)
+	now := time.Now().UTC()
+	for id, since := range map[string]string{"nas": now.Add(-10 * 24 * time.Hour).Format(time.RFC3339), "fresh": "not a time"} {
+		if _, err := db.Exec(`INSERT INTO status_failing (entry_id, since, last_error, last_checked) VALUES (?, ?, 'HTTP 502', ?)`,
+			id, since, now.Format(time.RFC3339)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := getDeadLinks(t, router)
+	if len(out.Links) != 2 || out.Links[0].ID != "fresh" || out.Links[0].FailingSince != "" || out.Links[1].ID != "nas" {
+		t.Fatalf("links = %+v", out.Links)
+	}
+}

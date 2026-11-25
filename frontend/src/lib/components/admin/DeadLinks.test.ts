@@ -75,3 +75,22 @@ describe('DeadLinks rows (Task 54: THE report row)', () => {
     }
   });
 });
+
+describe('Task 162 L8: a failing start HOPS could not read', () => {
+  it('the row stays, and says the start is unknown, never "an unknown time"', async () => {
+    vi.mocked(api.getDeadLinks).mockResolvedValue({
+      ...report(true, 1),
+      links: [{
+        id: 'odd', name: 'Odd', url: 'https://odd.example.lan/', dashboardId: 'd', dashboardPath: '/home', dashboardName: 'Home',
+        tabId: 't', folderIds: [], path: ['Home', 'Main'], failingSince: '', lastChecked: '2026-11-01T00:00:00Z', lastError: ''
+      }]
+    });
+    const { container } = render(DeadLinks);
+    const row = await vi.waitFor(() => {
+      const el = container.querySelector('[data-dead-link="odd"]');
+      if (!el) throw new Error('no row');
+      return el;
+    });
+    expect(row.querySelector('.since')?.textContent).toBe("Failing since: unknown (HOPS couldn't read when it started failing)");
+  });
+});

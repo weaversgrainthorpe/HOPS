@@ -103,7 +103,11 @@
           {#each report.links as l (l.id)}
             <ReportRow name={l.name} path={reportPath(l.path)} tile={l} address={l.url} onchanged={changed} data-dead-link={l.id}>
               <span class="detail"><code>{l.url}</code></span>
-              <span class="detail since">Failing since {fmtDate(l.failingSince)} — for {durationSince(l.failingSince)}</span>
+              {#if isKnownTime(l.failingSince)}
+                <span class="detail since">Failing since {fmtDate(l.failingSince)} — for {durationSince(l.failingSince)}</span>
+              {:else}
+                <span class="detail since">Failing since: unknown (HOPS couldn't read when it started failing)</span>
+              {/if}
               {#if l.lastError}<span class="detail">Last error: {l.lastError}</span>{/if}
               {#if rowNote[l.id]}<span class="note" role="status" data-row-changed>{rowNote[l.id]}</span>{/if}
             </ReportRow>

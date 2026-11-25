@@ -107,8 +107,12 @@ func (r *Router) handleDeadLinks(w http.ResponseWriter, req *http.Request) {
 		if !ok {
 			return true
 		}
-		since, err := time.Parse(time.RFC3339, f[0])
-		if err != nil || !since.Before(cutoff) {
+		// A start time that can't be read keeps the tile in the report (its
+		// start unknown, sent as ""), never quietly drops it (Task 162, L8).
+		failingSince := f[0]
+		if since, err := time.Parse(time.RFC3339, f[0]); err != nil {
+			failingSince = ""
+		} else if !since.Before(cutoff) {
 			return true
 		}
 		str := func(o configdoc.Obj, k string) string { s, _ := o[k].(string); return s }
@@ -122,11 +126,11 @@ func (r *Router) handleDeadLinks(w http.ResponseWriter, req *http.Request) {
 			ID: id, Name: str(node, "name"), URL: u,
 			DashboardID: str(dash, "id"), DashboardPath: str(dash, "path"), DashboardName: str(dash, "name"),
 			TabID: str(tab, "id"), FolderIDs: folderIDs, Path: names,
-			FailingSince: f[0], LastChecked: f[1], LastError: f[2],
+			FailingSince: failingSince, LastChecked: f[1], LastError: f[2],
 		})
 		return true
 	})
-	// Longest-failing first.
+	// Longest-failing first (an unknown start first of all: it may be the oldest).
 	sort.SliceStable(links, func(i, j int) bool { return links[i].FailingSince < links[j].FailingSince })
 
 	writeJSON(w, map[string]any{
