@@ -94,3 +94,29 @@ func TestSettingPersistFailureIsNotAnInvalidValue(t *testing.T) {
 		t.Fatalf("an invalid value: want 400, got %d", w.Code)
 	}
 }
+
+// Task 162, M2: the version answer the top-bar dot polls says when HOPS can't read its database.
+func TestVersionSaysWhenTheDatabaseCantBeRead(t *testing.T) {
+	router, db := setupTestRouter(t)
+	read := func() (bool, bool) {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/version", nil))
+		var resp struct {
+			Version  string `json:"version"`
+			Database *struct {
+				Connected bool `json:"connected"`
+			} `json:"database"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil || resp.Database == nil || resp.Version == "" {
+			t.Fatalf("no database field: %s", w.Body.String())
+		}
+		return resp.Database.Connected, true
+	}
+	if ok, _ := read(); !ok {
+		t.Fatal("a readable database: want connected true")
+	}
+	db.Close()
+	if ok, _ := read(); ok {
+		t.Fatal("a closed database: want connected false")
+	}
+}

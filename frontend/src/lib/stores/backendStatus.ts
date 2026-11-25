@@ -8,6 +8,8 @@ export type BackendStatusType = 'checking' | 'online' | 'offline' | 'error' | 's
 
 interface BackendState {
   status: BackendStatusType;
+  /** With 'error': what is wrong, when the answer said (null: the general "answered with an error"). */
+  problem: string | null;
   version: string | null;
   responseTime: number | null;
   lastCheck: Date | null;
@@ -22,8 +24,13 @@ export function isServerDown(e: unknown): boolean {
   return e instanceof TypeError || (e instanceof HttpStatusError && isBackendDownStatus(e.status));
 }
 
+/** The dot's words when HOPS answers but can't read its database (Task 162, M2). */
+export const DATABASE_UNREADABLE =
+  "HOPS is running but can't read its database, so dashboards may not load and changes may not save. Press Retry in a minute; if this keeps happening, restart HOPS on the computer it runs on.";
+
 const initialState: BackendState = {
   status: 'checking',
+  problem: null,
   version: null,
   responseTime: null,
   lastCheck: null
@@ -41,10 +48,13 @@ function createBackendStatusStore() {
       const endTime = performance.now();
       // Reached, but no version in the answer: degraded, never "online, version unknown".
       const version = result && typeof result.version === 'string' && result.version ? result.version : null;
+      // Running, but its database can't be read: degraded, never green "online" while every action fails.
+      const dbDown = result?.database?.connected === false;
 
       update(state => ({
         ...state,
-        status: version ? 'online' : 'error',
+        status: version && !dbDown ? 'online' : 'error',
+        problem: dbDown ? DATABASE_UNREADABLE : null,
         version,
         responseTime: Math.round(endTime - startTime),
         lastCheck: new Date()
@@ -53,6 +63,7 @@ function createBackendStatusStore() {
       update(state => ({
         ...state,
         status: e instanceof ProbeTimeoutError ? 'slow' : isServerDown(e) ? 'offline' : 'error',
+        problem: null,
         version: null,
         responseTime: null,
         lastCheck: new Date()

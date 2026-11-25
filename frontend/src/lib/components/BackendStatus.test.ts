@@ -82,6 +82,16 @@ describe('BackendStatus header dot', () => {
 		expect(screen.getByRole('button', { name: /retry/i })).toBeTruthy();
 	});
 
+	it("Task 162 M2: running but unable to read its database: the amber dot says so", async () => {
+		getBackendVersion.mockResolvedValue({ version: '3.2.0', database: { connected: false } });
+		render(BackendStatus);
+		await settle();
+		const dot = screen.getByRole('button', { name: 'HOPS is having problems' });
+		expect(dot.querySelector('svg[data-glyph="degraded"]')).toBeTruthy();
+		await fireEvent.click(dot);
+		expect(screen.getByRole('tooltip').textContent).toMatch(/running but can't read its database/);
+	});
+
 	it('each state has its own glyph, not only a colour', async () => {
 		getBackendVersion.mockResolvedValue({ version: '3.0.0' });
 		render(BackendStatus);

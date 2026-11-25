@@ -66,12 +66,31 @@ func (r *Router) handleGetVersion(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	// The top-bar dot polls this: it also says whether HOPS can read its database, so the dot is never
+	// green "online" while every action fails (Task 162, M2). No error text: this route is public.
 	writeJSON(w, map[string]interface{}{
 		"version": version.String(),
 		"major":   version.Major,
 		"minor":   version.Minor,
 		"patch":   version.Patch,
+		"database": map[string]interface{}{
+			"connected": r.databaseReadable(req.Context()),
+		},
 	})
+}
+
+// databaseReadable reports whether HOPS can read its database now: a real read
+// (the schema's first page), not only a ping, which an open SQLite handle
+// passes even when the file can't be read. Bounded at 3 seconds.
+func (r *Router) databaseReadable(parent context.Context) bool {
+	ctx, cancel := context.WithTimeout(parent, 3*time.Second)
+	defer cancel()
+	var n int
+	if err := r.db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master").Scan(&n); err != nil {
+		slog.Warn("HOPS couldn't read its database", "component", "api", "error", err)
+		return false
+	}
+	return true
 }
 
 // handleGetAbout serves GET /api/about (admin-only): what the About window
@@ -96,9 +115,7 @@ func (r *Router) handleGetHealth(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(req.Context(), 3*time.Second)
-	defer cancel()
-	dbConnected := r.db.PingContext(ctx) == nil
+	dbConnected := r.databaseReadable(req.Context())
 	status := "ok"
 	if !dbConnected {
 		status = "degraded"

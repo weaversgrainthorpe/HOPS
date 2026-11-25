@@ -12,7 +12,7 @@ vi.mock('$lib/utils/api', async () => ({
 
 import { backendStatus } from './backendStatus';
 import { HttpStatusError, ProbeTimeoutError } from '$lib/utils/api';
-import { isBackendOffline } from './backendStatus';
+import { isBackendOffline, DATABASE_UNREADABLE } from './backendStatus';
 
 beforeEach(() => {
   backendStatus.reset();
@@ -61,6 +61,17 @@ describe('backend status', () => {
     getBackendVersion.mockRejectedValue(new HttpStatusError('The server answered 500', 500));
     await backendStatus.check();
     expect(get(backendStatus).status).toBe('error');
+  });
+
+  it('Task 162 M2: running but unable to read its database is degraded with its reason, never online', async () => {
+    getBackendVersion.mockResolvedValue({ version: '3.2.0', database: { connected: false } });
+    await backendStatus.check();
+    expect(get(backendStatus).status).toBe('error');
+    expect(get(backendStatus).problem).toBe(DATABASE_UNREADABLE);
+    getBackendVersion.mockResolvedValue({ version: '3.2.0', database: { connected: true } });
+    await backendStatus.check();
+    expect(get(backendStatus).status).toBe('online');
+    expect(get(backendStatus).problem).toBeNull();
   });
 
   it('an answer without a version is degraded, not "online, version unknown"', async () => {

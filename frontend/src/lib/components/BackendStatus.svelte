@@ -108,7 +108,7 @@
         <span>No reply in 15 s</span>
         <ActionButton action="retry" small class="retry-btn" onclick={() => backendStatus.check()} />
       {:else if $backendStatus.status === 'error'}
-        <span>HOPS answered with an error. See Settings › Logs.</span>
+        <span>{$backendStatus.problem ?? 'HOPS answered with an error. See Settings › Logs.'}</span>
         <ActionButton action="retry" small class="retry-btn" onclick={() => backendStatus.check()} />
       {/if}
     </div>
