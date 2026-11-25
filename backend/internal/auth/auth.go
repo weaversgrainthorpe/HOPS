@@ -213,6 +213,15 @@ func (s *Service) validate(sessionID string, activity bool) (int, error) {
 		return 0, fmt.Errorf("invalid session")
 	}
 	if err != nil {
+		// A row whose values can't be read (a damaged expires_at, say) is an
+		// invalid session, not a database failure: if the row itself can be
+		// read, the database answered, so the row is deleted and refused.
+		var one int
+		if s.db.QueryRow("SELECT 1 FROM sessions WHERE id = ?", stored).Scan(&one) == nil {
+			slog.Warn("a sign-in's stored values can't be read; ending it", "component", "auth", "error", err)
+			s.deleteSession(stored, "unreadable")
+			return 0, fmt.Errorf("invalid session")
+		}
 		return 0, fmt.Errorf("%w: %w", ErrSessionStore, err)
 	}
 

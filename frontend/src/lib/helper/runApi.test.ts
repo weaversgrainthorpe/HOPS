@@ -134,6 +134,15 @@ describe('calls', () => {
 		expect(e.message).toBe(RUN_ERROR_MESSAGES[e.code]);
 	});
 
+	it("Task 162: HOPS's own 503 sign-in-unreadable: its sentence, never 'unreachable'", async () => {
+		const words = "HOPS couldn't check your sign-in because it couldn't read its database, so nothing was shown or changed.";
+		const fetch = vi.fn(async () => json(503, { error: 'sign-in-unreadable', message: words }));
+		const e = (await api(fetch).startRun('t1', 'd1').catch((x) => x)) as RunError;
+		expect(e.code).toBe('sign-in-unreadable');
+		expect(e.message).toBe(words);
+		expect(e.reason).toBeUndefined();
+	});
+
 	it('every code has its own words', () => {
 		const words = Object.values(RUN_ERROR_MESSAGES);
 		expect(new Set(words).size).toBe(words.length);
@@ -204,6 +213,14 @@ describe('the event stream', () => {
 		const c = collect(api(fetch), 'r1');
 		await c.finished;
 		expect(c.events).toEqual([{ type: 'error', error: expect.objectContaining({ code: 'too-many-streams' }) }]);
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it("Task 162: a sign-in HOPS couldn't check ends the stream at once with HOPS's words, never reconnecting as unreachable", async () => {
+		const fetch = vi.fn(async () => json(503, { error: 'sign-in-unreadable', message: 'HOPS couldn\'t check your sign-in.' }));
+		const c = collect(api(fetch), 'r1');
+		await c.finished;
+		expect(c.events).toEqual([{ type: 'error', error: expect.objectContaining({ code: 'sign-in-unreadable', message: "HOPS couldn't check your sign-in." }) }]);
 		expect(fetch).toHaveBeenCalledTimes(1);
 	});
 

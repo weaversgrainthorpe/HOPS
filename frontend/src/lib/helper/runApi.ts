@@ -94,6 +94,8 @@ export type RunErrorCode =
 	| 'server-error'
 	/** The dashboard asked about isn't on HOPS any more (the tiles' dots). */
 	| 'dashboard-unknown'
+	/** HOPS couldn't read its database to check the sign-in (503): its own sentence, never "unreachable". */
+	| 'sign-in-unreadable'
 	/** 403: the CSRF check (a signed-in page whose token is out of date). */
 	| 'csrf'
 	/** HOPS couldn't be reached at all (network, HOPS restarting). */
@@ -121,7 +123,8 @@ const SERVER_CODES = new Set<string>([
 	'json-only',
 	'bad-request',
 	'server-error',
-	'dashboard-unknown'
+	'dashboard-unknown',
+	'sign-in-unreadable'
 ]);
 
 /**
@@ -145,6 +148,7 @@ export const RUN_ERROR_MESSAGES: Record<RunErrorCode, string> = {
 	'bad-request': REFUSED_AS_INVALID,
 	'server-error': "HOPS hit a problem running this. See Settings › Logs.",
 	'dashboard-unknown': "This dashboard isn't on HOPS any more. Reload the page.",
+	'sign-in-unreadable': "HOPS couldn't check your sign-in because it couldn't read its database, so nothing was run. Reload the page in a minute.",
 	csrf: "HOPS refused this because the page's sign-in check is out of date. Reload the page and try again.",
 	unreachable: "HOPS couldn't be reached. Check the connection to HOPS, then try again.",
 	http: "HOPS gave an answer this page didn't understand. Reload the page; if it keeps happening, see Settings › Logs.",
@@ -163,11 +167,13 @@ export class RunError extends Error {
 	readonly bootId?: string;
 
 	constructor(code: RunErrorCode, opts: { computer?: string; reason?: string; status?: number; bootId?: string } = {}) {
-		super(RUN_ERROR_MESSAGES[code]);
+		// A sign-in HOPS couldn't check: HOPS's own sentence is the message (it says what to do).
+		const own = code === 'sign-in-unreadable' && opts.reason ? opts.reason : '';
+		super(own || RUN_ERROR_MESSAGES[code]);
 		this.name = 'RunError';
 		this.code = code;
 		if (opts.computer) this.computer = opts.computer;
-		if (opts.reason) this.reason = opts.reason;
+		if (opts.reason && !own) this.reason = opts.reason;
 		if (opts.status !== undefined) this.status = opts.status;
 		if (opts.bootId) this.bootId = opts.bootId;
 	}
@@ -221,6 +227,7 @@ async function refusal(res: Response): Promise<RunError> {
 	const code = typeof b.error === 'string' ? b.error : '';
 	const computer = typeof b.computer === 'string' ? b.computer : undefined;
 	const message = typeof b.message === 'string' ? b.message : undefined;
+	if (code === 'sign-in-unreadable') return new RunError('sign-in-unreadable', { status: res.status, reason: message, bootId: bootOf(res) });
 	if (SERVER_CODES.has(code)) return new RunError(code as RunErrorCode, { computer, status: res.status, bootId: bootOf(res) });
 	if (res.status === 403) return new RunError('csrf', { status: 403, reason: message });
 	if (res.status === 502 || res.status === 503 || res.status === 504) {

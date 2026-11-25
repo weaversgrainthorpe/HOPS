@@ -142,6 +142,24 @@ func TestValidateSessionStoreErrorIsDistinct(t *testing.T) {
 	}
 }
 
+// A session row whose values can't be read is an invalid session (ended), not a database failure.
+func TestValidateDamagedSessionRowIsInvalid(t *testing.T) {
+	db := setupTestDB(t)
+	svc := NewService(db)
+	result, _ := svc.Login("admin", "testpass", 24)
+	if _, err := db.Exec("UPDATE sessions SET expires_at = 'not a time'"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := svc.ValidateSession(result.SessionID)
+	if err == nil || errors.Is(err, ErrSessionStore) {
+		t.Fatalf("a damaged row: want an invalid session, got %v", err)
+	}
+	var n int
+	if err := db.QueryRow("SELECT count(*) FROM sessions").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("the damaged row must be deleted: %d %v", n, err)
+	}
+}
+
 func TestValidateExpiredSession(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)

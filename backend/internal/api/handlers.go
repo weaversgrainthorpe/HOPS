@@ -493,14 +493,22 @@ func (r *Router) handleAuthCheck(w http.ResponseWriter, req *http.Request) {
 		if err == nil {
 			authenticated = true
 			mustChange, err := r.authService.MustChangePassword(userID)
-			if err != nil {
+			switch {
+			case errors.Is(err, auth.ErrSessionStore):
 				// Never "no password change owed" on a failed read: every
 				// protected route would then refuse with no reason.
 				writeSessionStoreError(w, err)
 				return
+			case err != nil:
+				// The session's user is gone: signed out, as authMiddleware
+				// and adminState treat it.
+				authenticated = false
+			default:
+				mustChangePassword = mustChange
 			}
-			mustChangePassword = mustChange
 
+		}
+		if authenticated {
 			// Ensure the authenticated client holds this session's CSRF
 			// token. If the cookie is missing or is not the token bound to
 			// this session (the browser cleared it, it pre-dates session

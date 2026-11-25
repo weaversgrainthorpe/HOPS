@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
@@ -213,5 +214,77 @@ func TestListBackupsCheckedFolderMissing(t *testing.T) {
 	list, listing, err := bm.ListBackupsChecked()
 	if err != nil || len(list) != 0 || !listing.FolderMissing {
 		t.Fatalf("got %v %+v %v", list, listing, err)
+	}
+}
+
+// Task 162 fix round, H2: the other sign-in checks say the same, never "signed out" nor a reduced
+// view: /api/config/dashboard/{id}, script runs (their own code), the helper download (plain
+// text), change-password, and the migration guard. Every answer carries the one fixed restart
+// sentence (Q1).
+func TestSessionStoreFailureOtherCallers(t *testing.T) {
+	rt, router, db := setupTestRouterCore(t, `{"dashboards":[{"id":"home","name":"Home","path":"/home","order":0,"tabs":[]}]}`, nil, nil, t.TempDir())
+	token, csrf := loginTestUserWithCSRF(t, router)
+	if _, err := db.Exec("ALTER TABLE sessions RENAME TO sessions_gone"); err != nil {
+		t.Fatal(err)
+	}
+	const restart = "restart HOPS on the computer it runs on (if it was installed as a service: sudo systemctl restart hops)."
+	check := func(what string, w *httptest.ResponseRecorder, field string) {
+		t.Helper()
+		if w.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s: want 503, got %d: %s", what, w.Code, w.Body.String())
+		}
+		text := w.Body.String()
+		if field != "" {
+			var body map[string]any
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+				t.Fatalf("%s: not JSON: %s", what, text)
+			}
+			text, _ = body[field].(string)
+		}
+		if !strings.HasPrefix(text, "HOPS couldn't check your sign-in because it couldn't read its database") || !strings.Contains(text, restart) {
+			t.Fatalf("%s: wrong words: %q", what, text)
+		}
+	}
+	serve := func(req *http.Request) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w
+	}
+	check("config/dashboard", serve(authedRequest(http.MethodGet, "/api/config/dashboard/home", nil, token, "")), "error")
+	w := serve(authedRequest(http.MethodGet, "/api/runs?dashboardId=home", nil, token, ""))
+	check("runs", w, "message")
+	if !strings.Contains(w.Body.String(), `"error":"sign-in-unreadable"`) {
+		t.Fatalf("runs: want the sign-in-unreadable code: %s", w.Body.String())
+	}
+	check("helper download", serve(authedRequest(http.MethodGet, helperDownloadPrefix+"hops-helper-linux-amd64", nil, token, "")), "")
+	check("change-password", serve(authedRequest(http.MethodPost, "/api/auth/change-password", strings.NewReader(`{"oldPassword":"admin","newPassword":"something-new"}`), token, csrf)), "error")
+
+	// The migration guard (a failed migration): the same 503, never the viewer's text.
+	rt.migration = configdoc.MigrationResult{Failed: true, Kind: "unreadable", Detail: "the stored config is damaged"}
+	gw := httptest.NewRecorder()
+	gr := authedRequest(http.MethodGet, "/api/config", nil, token, "")
+	if rt.migrationGuard(gw, gr) {
+		t.Fatal("migration guard: want refused")
+	}
+	check("migration guard", gw, "error")
+}
+
+// M-b: a session whose user is gone is signed out at the auth check, as everywhere else, never the
+// "couldn't read its database" 503.
+func TestAuthCheckSessionUserGoneIsSignedOut(t *testing.T) {
+	router, db := setupTestRouter(t)
+	token := loginTestUser(t, router)
+	if _, err := db.Exec("PRAGMA foreign_keys=OFF"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("DELETE FROM users"); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/auth/check", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"authenticated":false`) {
+		t.Fatalf("want 200 authenticated:false, got %d %s", w.Code, w.Body.String())
 	}
 }

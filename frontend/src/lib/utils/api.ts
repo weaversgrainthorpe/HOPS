@@ -244,7 +244,8 @@ export function outcomeUnknown(e: unknown): boolean {
   const status = httpStatusOf(e);
   if (status === undefined) return true;
   if (status < 500) return false;
-  // HOPS never answers 502 or 504 itself; its only 503 is migration_failed, which carries its body.
+  // HOPS never answers 502 or 504 itself; its own 503s (migration_failed, a sign-in it couldn't check,
+  // dashboards it can't read) carry its body, so they are refusals: nothing was written.
   if (status === 502 || status === 504) return true;
   return !(e instanceof Error && HOPS_ANSWER in e);
 }
