@@ -5,61 +5,54 @@
 // - Hovering a disabled button changes nothing: its computed colours, and those of the key chips
 //   beside it, are identical before and after.
 // One browser page; per page the theme is switched in place (the store's tokens on <html>, as
-// applyThemePreset does), not by reloading.
+// applyThemePreset does), not by reloading. Every token comes from HOPS's own colour rules
+// (frontend/src/lib/stores/themeColours.ts), and each page first checks that what the app painted
+// on <html> is exactly what the spec builds.
 import { test, expect, type Page } from './fixtures';
 import { refuseOutsideHops } from './outsideHops';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+import { themeTokens, themePresets } from '../../../frontend/src/lib/stores/themeColours';
 import { createDashboardViaUI, deleteDashboardsNamed, uniqueName, closeContext } from '../helpers';
 
 const PRESETS = ['default', 'metallic', 'modern', 'subtle', 'cyberpunk', 'sunset', 'ocean', 'forest'];
 const MODES = ['dark', 'light'] as const;
 
-/** theme.ts disabledOpacity, for the tokens built here (the lowest from 0.45 keeping the text >= 3:1). */
-function disabledOpacity(c: Record<string, string>, mode: string): number {
-  const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const lum = (x: number[]) => {
-    const [r, g, b] = x.map((v) => { const t = v / 255; return t <= 0.03928 ? t / 12.92 : ((t + 0.055) / 1.055) ** 2.4; });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  const cr = (a: number[], b: number[]) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-  const mix = (a: string, b: string, t: number) => hex(a).map((v, i) => Math.round(v + (hex(b)[i] - v) * t));
-  const text = mode === 'dark' ? '#f1f5f9' : '#0f172a';
-  for (let o = 0.45; o < 0.7 - 1e-9; o = Math.round((o + 0.05) * 100) / 100) {
-    const on = (bg: string) => cr(mix(bg, text, o), hex(bg)) >= 3;
-    const bar = cr(mix(c.accentSolid, text, o), mix(c.accentSolid, c.primary, o)) >= 3;
-    if (on(c.tertiary) && on(c.primary) && on(c.secondary) && bar) return o;
-  }
-  return 0.7;
-}
-
-/** The presets' tokens, read from the theme store's own source (the same values it applies). */
+/** Every token the theme store sets for each preset and mode, built by HOPS's own colour rules (nothing copied). */
 function presetTokens(): Record<string, Record<string, Record<string, string>>> {
-  const src = fs.readFileSync(path.resolve(process.cwd(), '../../frontend/src/lib/stores/theme.ts'), 'utf8');
-  const grab = (name: string) => {
-    const m = src.match(new RegExp(`const ${name}[^=]*=\\s*(\\{[\\s\\S]*?\\n\\});`));
-    if (!m) throw new Error(`theme.ts: ${name} not found`);
-    return Function(`return (${m[1]});`)();
-  };
-  const presets = grab('themePresets');
-  const modeTokens = grab('modeTokens');
   const out: Record<string, Record<string, Record<string, string>>> = {};
   for (const id of PRESETS) {
     out[id] = {};
     for (const mode of MODES) {
-      const c = presets[id][mode];
-      out[id][mode] = {
-        '--bg-primary': c.primary, '--bg-secondary': c.secondary, '--bg-tertiary': c.tertiary,
-        '--accent': c.accent, '--accent-hover': c.accentHover, '--accent-solid': c.accentSolid,
-        '--accent-solid-hover': c.accentSolidHover,
-        '--text-secondary': c.textSecondary ?? (mode === 'dark' ? '#dbe4f0' : '#334155'),
-        ...modeTokens[mode]
-      };
-      out[id][mode]['--disabled-opacity'] = String(disabledOpacity(c, mode));
-      if (presets[id].gradient) out[id][mode]['data-gradient'] = '1';
+      const t = themeTokens(id, mode);
+      if (!t) throw new Error(`themeColours.ts: no preset "${id}"`);
+      out[id][mode] = { ...t };
+      if (themePresets[id].gradient) out[id][mode]['data-gradient'] = '1';
     }
   }
   return out;
+}
+
+/** --… properties other stores set on <html> that are not theme colours (textSize.ts: the Text size setting). */
+const NOT_THEME_TOKENS = new Set(['--text-size-base', '--text-size-scale']);
+
+/**
+ * What the app itself painted on <html> (applyThemePreset) must be exactly what presetTokens() builds:
+ * the same token names and the same values. A token the app sets that the spec doesn't build fails here,
+ * so the sweep can never again measure a stale app.css default in place of a preset's colour.
+ */
+async function expectSameTokensAsApp(page: Page, where: string) {
+  const painted = await page.evaluate(() => {
+    const root = document.documentElement;
+    const props: Record<string, string> = {};
+    for (const k of Array.from(root.style)) if (k.startsWith('--')) props[k] = root.style.getPropertyValue(k).trim();
+    const preset = localStorage.getItem('hops_theme_preset') || 'default';
+    return { mode: root.getAttribute('data-theme'), preset, props };
+  });
+  const mode = painted.mode === 'light' ? 'light' : 'dark';
+  const built = themeTokens(painted.preset, mode);
+  expect(built, `${where}: the app's preset "${painted.preset}" is unknown to themeColours.ts`).not.toBeNull();
+  const appThemeProps = Object.fromEntries(Object.entries(painted.props).filter(([k]) => !NOT_THEME_TOKENS.has(k)));
+  expect(appThemeProps, `${where}: the tokens the app set on <html> (${painted.preset}, ${mode}) differ from what the spec builds`)
+    .toEqual(Object.fromEntries(Object.entries(built!).map(([k, v]) => [k, String(v)])));
 }
 
 async function applyTheme(page: Page, mode: string, tokens: Record<string, string>) {
@@ -244,6 +237,7 @@ test('every Settings page and dialog is readable on every preset × mode; hover 
     await noMotion();
     await expect(page.getByRole('heading', { name: heading, level: 2 }).first()).toBeVisible();
     await page.waitForTimeout(400);
+    await expectSameTokensAsApp(page, url);
   }
 
   await visit('/settings/dashboards', 'Dashboards');
