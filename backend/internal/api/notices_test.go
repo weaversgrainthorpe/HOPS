@@ -292,8 +292,11 @@ func TestNotices_DismissedReadFailureShowsThenRetries(t *testing.T) {
 	buf := captureSlog(t)
 	router := restartRouter(t, db) // restartRouter does not re-run the schema migrations
 	c := newClient(t, router)
-	if ns := noticesOf(t, getView(t, c)); len(ns) != 1 {
-		t.Fatalf("with dismissals unreadable: %v, want the notice shown", ns)
+	// The notice is shown, and (Task 162, L5) the admin is told why hidden notices may come back.
+	ns := noticesOf(t, getView(t, c))
+	if len(ns) != 2 || ns[0]["id"] != uploadNoticeID || ns[1]["id"] != "dismissed-notices-unreadable" ||
+		!strings.HasPrefix(ns[1]["text"].(string), "HOPS couldn't read which notices you hid") || ns[1]["sticky"] != true {
+		t.Fatalf("with dismissals unreadable: %v, want the notice shown and the reason said", ns)
 	}
 	if !strings.Contains(buf.String(), "level=ERROR") {
 		t.Errorf("unreadable dismissals not logged: %q", buf.String())
@@ -375,5 +378,20 @@ func TestNotices_NoneHasALink(t *testing.T) {
 	sz.add("Tile A")
 	if n, ok := sz.notice(); !ok || n.Link != nil {
 		t.Errorf("tile-size notice: ok=%v link=%v", ok, n.Link)
+	}
+}
+
+// Task 162, L4: a saved-notices read that fails while hiding a notice is said as that, never
+// "That's no longer on HOPS".
+func TestNotices_DismissArmedReadFailure(t *testing.T) {
+	router, db := noticeRouter(t)
+	token, csrf := loginTestUserWithCSRF(t, router)
+	if _, err := db.Exec(`ALTER TABLE armed_notices RENAME TO armed_gone`); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, authedRequest(http.MethodPost, "/api/notices/some-saved-notice/dismiss", nil, token, csrf))
+	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "Couldn't hide the notice: HOPS couldn't read its saved notices") {
+		t.Fatalf("got %d %s", w.Code, w.Body.String())
 	}
 }

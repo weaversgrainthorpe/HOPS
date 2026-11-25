@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"log/slog"
@@ -258,10 +259,18 @@ func (r *Router) armedNotices() []notice {
 	return out
 }
 
-// isArmed reports whether id is a saved one-time notice.
-func (r *Router) isArmed(id string) bool {
+// isArmed reports whether id is a saved one-time notice. err is set when the
+// saved notices couldn't be read: that is not "not armed" (Task 162, L4).
+func (r *Router) isArmed(id string) (bool, error) {
 	var one int
-	return r.db.QueryRow(`SELECT 1 FROM armed_notices WHERE id = ?`, id).Scan(&one) == nil
+	switch err := r.db.QueryRow(`SELECT 1 FROM armed_notices WHERE id = ?`, id).Scan(&one); {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, sql.ErrNoRows):
+		return false, nil
+	default:
+		return false, err
+	}
 }
 
 // sizeNoteItems describes each normalised tile for the notice, naming its
@@ -403,7 +412,16 @@ func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 	}
 	out = append(out, r.armedNotices()...)
 	out = append(out, r.dashboardOverrideNotices(stored)...)
-	r.notices.load(r.db) // retries if the startup read failed
+	if !r.notices.load(r.db) { // retries if the startup read failed
+		// Every notice is shown meanwhile; the admin is told why hidden ones came back (Task 162, L5).
+		out = append(out, notice{
+			ID:     "dismissed-notices-unreadable",
+			Text:   "HOPS couldn't read which notices you hid, so notices you hid may show again. This goes once HOPS can read them; see Settings › Logs.",
+			Level:  "warning",
+			Sticky: true,
+			Link:   logsPageLink,
+		})
+	}
 	if len(out) == 0 {
 		return out
 	}
@@ -449,8 +467,18 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "This notice stays until the backup problem is fixed: see Settings › Backups.", http.StatusConflict)
 		return
 	}
-	armed := r.isArmed(id)
-	if !knownNotices[id] && !r.sizeNotes.isCurrent(id) && !r.v2Notes.isCurrent(id) && !r.grownNotes.isCurrent(id) && !r.keyNotes.isCurrent(id) && !armed {
+	known := knownNotices[id] || r.sizeNotes.isCurrent(id) || r.v2Notes.isCurrent(id) || r.grownNotes.isCurrent(id) || r.keyNotes.isCurrent(id)
+	armed, armedErr := r.isArmed(id)
+	if armedErr != nil {
+		if !known {
+			// Can't tell whether it is one: never "That's no longer on HOPS" for a read failure.
+			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't hide the notice: HOPS couldn't read its saved notices",
+				"Try again; if it keeps happening, see Settings › Logs.", armedErr, "notice", id)
+			return
+		}
+		slog.Error("notices: cannot read the saved notices; hiding a known one anyway", "component", "api", "notice", id, "error", armedErr)
+	}
+	if !known && !armed {
 		writeJSONError(w, noticeGoneText, http.StatusNotFound)
 		return
 	}
