@@ -47,6 +47,24 @@ func TestStatusNotices(t *testing.T) {
 	}
 }
 
+// Task 162 Q3: while the startup migration has failed, "Status checks are paused" is not added
+// (the migration failure is already shown and explains it).
+func TestStatusNotices_PausedHiddenWhileMigrationFailed(t *testing.T) {
+	t0 := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
+	h := status.Health{LoadError: "the stored dashboards can't be read", LoadErrorAt: t0, Took: time.Second, Interval: 5 * time.Minute}
+	r := &Router{}
+	r.SetStatusHealth(func() status.Health { return h })
+	if got := r.statusNotices(t0); len(got) != 1 || got[0].ID != "status-checks-paused" {
+		t.Fatalf("migration fine: got %+v", got)
+	}
+	r.migration.Failed = true
+	for _, n := range r.statusNotices(t0) {
+		if n.ID == "status-checks-paused" {
+			t.Fatalf("migration failed: the paused notice must stay away: %+v", n)
+		}
+	}
+}
+
 func TestRoughDuration(t *testing.T) {
 	for d, want := range map[time.Duration]string{
 		40 * time.Second: "40 seconds", time.Minute: "1 minute", 22 * time.Minute: "22 minutes",
