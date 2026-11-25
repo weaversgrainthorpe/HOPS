@@ -63,8 +63,10 @@ describe('backend status', () => {
     expect(get(backendStatus).status).toBe('error');
   });
 
-  it('Task 162 M2: running but unable to read its database is degraded with its reason, never online', async () => {
+  it('Task 162 M2: running but unable to read its database (two reads in a row) is degraded with its reason, never online', async () => {
     getBackendVersion.mockResolvedValue({ version: '3.2.0', database: { connected: false } });
+    await backendStatus.check();
+    expect(get(backendStatus).status, 'one failed read is not yet the alarm').toBe('online');
     await backendStatus.check();
     expect(get(backendStatus).status).toBe('error');
     expect(get(backendStatus).problem).toBe(DATABASE_UNREADABLE);
@@ -72,6 +74,30 @@ describe('backend status', () => {
     await backendStatus.check();
     expect(get(backendStatus).status).toBe('online');
     expect(get(backendStatus).problem).toBeNull();
+  });
+
+  it('M2 fix round: a busy database (reads that ran out of time) turns amber only on the third in a row', async () => {
+    getBackendVersion.mockResolvedValue({ version: '3.2.0', database: { connected: false, busy: true } });
+    await backendStatus.check();
+    await backendStatus.check();
+    expect(get(backendStatus).status).toBe('online');
+    await backendStatus.check();
+    expect(get(backendStatus).status).toBe('error');
+    expect(get(backendStatus).problem).toBe(DATABASE_UNREADABLE);
+  });
+
+  it('M2 fix round: a good read in between starts the count again; a busy read breaks a run of real failures', async () => {
+    const down = { version: '3.2.0', database: { connected: false } };
+    const busy = { version: '3.2.0', database: { connected: false, busy: true } };
+    const ok = { version: '3.2.0', database: { connected: true } };
+    for (const answer of [down, ok, down, busy]) {
+      getBackendVersion.mockResolvedValueOnce(answer);
+      await backendStatus.check();
+      expect(get(backendStatus).status).toBe('online');
+    }
+    getBackendVersion.mockResolvedValueOnce(down); // three failed reads in a row (down, busy, down)
+    await backendStatus.check();
+    expect(get(backendStatus).status).toBe('error');
   });
 
   it('an answer without a version is degraded, not "online, version unknown"', async () => {

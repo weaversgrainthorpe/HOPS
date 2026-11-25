@@ -447,7 +447,7 @@ export class ProbeTimeoutError extends Error {
  * GET /api/version, the backend status probe. A network failure rejects with fetch's TypeError; an
  * error answer rejects with HttpStatusError (its status says whether a proxy found the backend down).
  */
-export async function getBackendVersion(): Promise<{ version?: string; database?: { connected?: boolean } }> {
+export async function getBackendVersion(): Promise<{ version?: string; database?: { connected?: boolean; busy?: boolean } }> {
   // A probe that is accepted but never answered must not leave the dot "checking" (hidden, on a header
   // without the logo) for minutes: past this it is a failure to reach the server, offline, which shows.
   const abort = new AbortController();

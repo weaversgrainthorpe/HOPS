@@ -86,6 +86,8 @@ describe('BackendStatus header dot', () => {
 		getBackendVersion.mockResolvedValue({ version: '3.2.0', database: { connected: false } });
 		render(BackendStatus);
 		await settle();
+		await backendStatus.check(); // the second failed read in a row
+		await settle();
 		const dot = screen.getByRole('button', { name: 'HOPS is having problems' });
 		expect(dot.querySelector('svg[data-glyph="degraded"]')).toBeTruthy();
 		await fireEvent.click(dot);

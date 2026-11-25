@@ -28,6 +28,15 @@ export function isServerDown(e: unknown): boolean {
 export const DATABASE_UNREADABLE =
   "HOPS is running but can't read its database, so dashboards may not load and changes may not save. Press Retry in a minute; if this keeps happening, restart HOPS on the computer it runs on (if it was installed as a service: sudo systemctl restart hops).";
 
+/**
+ * When the dot says the database can't be read (Task 162 fix round, M2): a read that ran out of time
+ * mostly means HOPS's one database connection is busy (a backup, a save), so it takes three such
+ * answers in a row; a read that really failed takes two in a row. Any mix of three failed reads in a
+ * row counts too. One good read clears both.
+ */
+export const DB_FAILS_BEFORE_AMBER = 2;
+export const DB_BUSY_FAILS_BEFORE_AMBER = 3;
+
 const initialState: BackendState = {
   status: 'checking',
   problem: null,
@@ -39,6 +48,9 @@ const initialState: BackendState = {
 function createBackendStatusStore() {
   const { subscribe, set, update } = writable<BackendState>(initialState);
   let intervalId: ReturnType<typeof setInterval> | undefined;
+  /** Failed database reads in a row: any kind, and those that weren't timeouts. */
+  let dbFailStreak = 0;
+  let dbErrorStreak = 0;
 
   async function check() {
     const startTime = performance.now();
@@ -49,7 +61,15 @@ function createBackendStatusStore() {
       // Reached, but no version in the answer: degraded, never "online, version unknown".
       const version = result && typeof result.version === 'string' && result.version ? result.version : null;
       // Running, but its database can't be read: degraded, never green "online" while every action fails.
-      const dbDown = result?.database?.connected === false;
+      // A busy connection (a timeout) is not that until it lasts (see DB_BUSY_FAILS_BEFORE_AMBER).
+      if (result?.database?.connected === false) {
+        dbFailStreak++;
+        dbErrorStreak = result.database.busy === true ? 0 : dbErrorStreak + 1;
+      } else {
+        dbFailStreak = 0;
+        dbErrorStreak = 0;
+      }
+      const dbDown = dbErrorStreak >= DB_FAILS_BEFORE_AMBER || dbFailStreak >= DB_BUSY_FAILS_BEFORE_AMBER;
 
       update(state => ({
         ...state,
@@ -96,7 +116,7 @@ function createBackendStatusStore() {
     check,
     startPolling,
     stopPolling,
-    reset: () => { stopPolling(); set(initialState); }
+    reset: () => { stopPolling(); dbFailStreak = 0; dbErrorStreak = 0; set(initialState); }
   };
 }
 

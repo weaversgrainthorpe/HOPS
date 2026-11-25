@@ -69,28 +69,39 @@ func (r *Router) handleGetVersion(w http.ResponseWriter, req *http.Request) {
 	// The top-bar dot polls this: it also says whether HOPS can read its database, so the dot is never
 	// green "online" while every action fails (Task 162, M2). No error text: this route is public.
 	writeJSON(w, map[string]interface{}{
-		"version": version.String(),
-		"major":   version.Major,
-		"minor":   version.Minor,
-		"patch":   version.Patch,
-		"database": map[string]interface{}{
-			"connected": r.databaseReadable(req.Context()),
-		},
+		"version":  version.String(),
+		"major":    version.Major,
+		"minor":    version.Minor,
+		"patch":    version.Patch,
+		"database": r.databaseState(req.Context()),
 	})
 }
 
-// databaseReadable reports whether HOPS can read its database now: a real read
-// (the schema's first page), not only a ping, which an open SQLite handle
-// passes even when the file can't be read. Bounded at 3 seconds.
-func (r *Router) databaseReadable(parent context.Context) bool {
-	ctx, cancel := context.WithTimeout(parent, 3*time.Second)
+// databaseReadTimeout bounds databaseState's read (a variable so tests can shorten it).
+var databaseReadTimeout = 3 * time.Second
+
+// databaseState says whether HOPS can read its database now: a real read (the
+// schema's first page), not only a ping, which an open SQLite handle passes
+// even when the file can't be read. {"connected": true} when it could;
+// {"connected": false} when the read failed; {"connected": false, "busy":
+// true} when it ran out of time, which mostly means the one database
+// connection is busy (a backup's VACUUM INTO, a save), not that the database
+// is unreadable: the page counts those separately (Task 162 fix round, M2).
+func (r *Router) databaseState(parent context.Context) map[string]interface{} {
+	ctx, cancel := context.WithTimeout(parent, databaseReadTimeout)
 	defer cancel()
 	var n int
-	if err := r.db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master").Scan(&n); err != nil {
+	err := r.db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master").Scan(&n)
+	switch {
+	case err == nil:
+		return map[string]interface{}{"connected": true}
+	case errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded):
+		slog.Info("HOPS's database didn't answer in time (busy)", "component", "api", "waited", databaseReadTimeout)
+		return map[string]interface{}{"connected": false, "busy": true}
+	default:
 		slog.Warn("HOPS couldn't read its database", "component", "api", "error", err)
-		return false
+		return map[string]interface{}{"connected": false}
 	}
-	return true
 }
 
 // handleGetAbout serves GET /api/about (admin-only): what the About window
@@ -115,20 +126,18 @@ func (r *Router) handleGetHealth(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	dbConnected := r.databaseReadable(req.Context())
+	db := r.databaseState(req.Context())
 	status := "ok"
-	if !dbConnected {
+	if db["connected"] != true && db["busy"] != true {
 		status = "degraded"
 	}
 
 	writeJSON(w, map[string]interface{}{
-		"status":  status,
-		"version": version.String(),
-		"uptime":  time.Since(r.startTime).Seconds(),
-		"bootId":  r.bootID,
-		"database": map[string]interface{}{
-			"connected": dbConnected,
-		},
+		"status":   status,
+		"version":  version.String(),
+		"uptime":   time.Since(r.startTime).Seconds(),
+		"bootId":   r.bootID,
+		"database": db,
 	})
 }
 

@@ -126,6 +126,31 @@ func TestVersionSaysWhenTheDatabaseCantBeRead(t *testing.T) {
 	}
 }
 
+// M2 fix round: a read that runs out of time because the one connection is busy (a backup, a
+// save) says busy, not unreadable.
+func TestVersionSaysBusyWhenTheConnectionIsHeld(t *testing.T) {
+	prev := databaseReadTimeout
+	databaseReadTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { databaseReadTimeout = prev })
+	router, db := setupTestRouter(t) // one connection, as in production
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/version", nil))
+	var resp struct {
+		Database map[string]bool `json:"database"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Database["connected"] || !resp.Database["busy"] {
+		t.Fatalf("a held connection: want busy, got %v", resp.Database)
+	}
+}
+
 // Task 162, M4: a dashboard's stored setting that isn't allowed any more is told to the admin, with
 // where to fix it, never only logged while the global value quietly applies.
 func TestDashboardOverrideNoLongerAllowedIsNoticed(t *testing.T) {
