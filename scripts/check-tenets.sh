@@ -118,11 +118,21 @@ fi
 echo "▸ No dev code in the product: every shipped build has no build tags"
 # Dev-only code (the dev tag) and the owner's hops-staging extras (partycycle) are behind build tags that no
 # shipped build sets: the release, RC, Docker and plain builds run `go build` with no -tags at all.
-# (release.yml's `go test -tags dev` is a test run, not a build, so only `go build` lines are read.)
-tagged=$(grep -nE 'go build' scripts/build.sh scripts/build-rc.sh Dockerfile .github/workflows/release.yml | grep -E -- '-tags' || true)
+# (release.yml's `go test -tags dev` is a test run, not a build, so only `go build` commands are read.)
+# A command continued over several lines (a trailing \) is read whole; a listed file that is missing fails.
+tagged=""
+for f in scripts/build.sh scripts/build-rc.sh Dockerfile .github/workflows/release.yml; do
+  if [[ ! -f "$f" ]]; then
+    tagged+="$f: missing, so its builds can't be checked"$'\n'
+    continue
+  fi
+  # Join continued lines, then keep each `go build` command that sets tags.
+  hits=$(sed -e ':a' -e '/\\$/N; s/\\\n/ /; ta' "$f" | grep -nE 'go build' | grep -E -- '-tags' || true)
+  [[ -n "$hits" ]] && tagged+="$(printf '%s\n' "$hits" | sed "s|^|$f:|")"$'\n'
+done
 if [[ -n "$tagged" ]]; then
-  fail=1; note "✗ a shipped build sets build tags, so dev-only code could ship:"
-  printf '%s\n' "$tagged" | sed 's/^/        /'
+  fail=1; note "✗ a shipped build sets build tags (or its file is missing), so dev-only code could ship:"
+  printf '%s' "$tagged" | sed 's/^/        /'
 else
   note "✓ no shipped build sets build tags"
 fi
