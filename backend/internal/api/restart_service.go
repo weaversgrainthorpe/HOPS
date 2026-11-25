@@ -8,7 +8,7 @@ import (
 
 // serviceUnit is the systemd service HOPS runs as.
 type serviceUnit struct {
-	// Name without ".service" ("hops", "hops-staging").
+	// Name without ".service" ("hops", "hops-test").
 	Name string
 	// User: a per-user service (systemctl --user), not one of the system's.
 	User bool
@@ -20,7 +20,7 @@ type serviceUnit struct {
 var systemdUnit = func() serviceUnit {
 	// systemd sets INVOCATION_ID for every service it starts; without it HOPS isn't a systemd service
 	// (started by hand, Docker, Windows), even if its cgroup path happens to name one.
-	if os.Getenv("INVOCATION_ID") == "" { // config-guard: allow systemd sets it for its services: process environment, not a setting
+	if os.Getenv("INVOCATION_ID") == "" { // config-guard: allow Systemd sets this for its own services; it is process environment, not a setting.
 		return serviceUnit{}
 	}
 	b, err := os.ReadFile("/proc/self/cgroup")
@@ -30,7 +30,7 @@ var systemdUnit = func() serviceUnit {
 	return unitFromCgroup(string(b))
 }
 
-// unitFromCgroup finds the service in /proc/self/cgroup: cgroup v2 ("0::/system.slice/hops-staging.service")
+// unitFromCgroup finds the service in /proc/self/cgroup: cgroup v2 ("0::/system.slice/hops-test.service")
 // or v1 ("1:name=systemd:/system.slice/hops.service"). Only the leaf, or its direct parent (a service
 // with a sub-group), counts. A user manager (user@1000.service) is never one: restarting it would end
 // that user's whole session, which a shell inheriting INVOCATION_ID could otherwise suggest. A service

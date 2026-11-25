@@ -6,7 +6,7 @@ import { AUTH_FILE } from './paths';
 // tests/prerelease/census-out/ (gitignored). Test tooling only: never part of the product.
 //
 // It runs ONLY against the harness's own HOPS (start-test-server.sh: a fresh, disposable data
-// folder on 127.0.0.1 with the seeded Sample), never hops-staging, prod or any other host. Its own port
+// folder on 127.0.0.1 with the seeded Sample), never the dev box, prod or any other host. Its own port
 // (18090) and its own signed-in session (census-out/auth.json, written by census-setup.ts, which also
 // seeds the census fixtures) keep it apart from the main suite (18080, tests/prerelease/auth.json). Every request to any other host is refused in
 // the browser (census.census.ts) and counted in the report.

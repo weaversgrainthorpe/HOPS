@@ -6,7 +6,7 @@
 #      frontend, SCP artifacts, swap binary, restart hops, health-check.
 #   2. --dev-only — build the latest COMMIT in a clean checkout, install it
 #      into DEV_DIR on MIRROR_HOST and restart the persistent
-#      hops-staging service (scripts/hops-staging.service), against dev's OWN data dir
+#      dev box's service (DEV_SERVICE), against dev's OWN data dir
 #      (never prod's). A prod deploy never touches dev.
 #
 # Use this during rapid iteration when the release workflow is disabled.
@@ -16,13 +16,14 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # Targets come from scripts/deploy-local.conf (gitignored: real hosts never go in
 # the public repo), not from env vars. It sets PROD_HOST, PROD_DIR, MIRROR_HOST
-# (the dev box; "" disables the dev update) and DEV_DIR (dev's OWN install dir,
-# never the working tree; only this script writes it). See deploy-local.conf.example.
+# (the dev box; "" disables the dev update), DEV_DIR (dev's OWN install dir,
+# never the working tree; only this script writes it) and DEV_SERVICE (the dev box's systemd
+# service). See deploy-local.conf.example.
 CONF="$REPO_DIR/scripts/deploy-local.conf"
 [[ -f "$CONF" ]] || { echo "✗ $CONF is missing: copy deploy-local.conf.example and fill in your hosts" >&2; exit 2; }
 # shellcheck source=/dev/null
 source "$CONF"
-for v in PROD_HOST PROD_DIR DEV_DIR; do
+for v in PROD_HOST PROD_DIR DEV_DIR DEV_SERVICE; do
   [[ -n "${!v:-}" ]] || { echo "✗ $v is not set in $CONF" >&2; exit 2; }
 done
 MIRROR_HOST="${MIRROR_HOST-}"
@@ -33,7 +34,7 @@ cd "$REPO_DIR"
 source "$REPO_DIR/scripts/lib/node.sh" || exit 1
 
 # --- Arguments --------------------------------------------------------------
-# --dev-only: build HEAD, then update ONLY the dev box (DEV_DIR + hops-staging).
+# --dev-only: build HEAD, then update ONLY the dev box (DEV_DIR + DEV_SERVICE).
 # Never touches PROD_HOST. This is the only mode allowed off the main branch.
 DEV_ONLY=0
 for arg in "$@"; do
@@ -111,7 +112,7 @@ echo "▸ Building the HOPS helper downloads to embed"
 "$BUILD_ROOT/scripts/build-helper-bundle.sh" "$VERSION"
 
 echo "▸ Building backend (linux/amd64, UI and HOPS helper downloads embedded)"
-# -tags partycycle, --dev-only ONLY: hops-staging shows the party themes (the edit-mode logo easter egg) in
+# -tags partycycle, --dev-only ONLY: the dev box shows the party themes (the edit-mode logo easter egg) in
 # order, one per party, so each can be checked (backend/internal/api/partycycle_on.go). A prod deploy
 # (normal mode), build.sh, build-rc.sh and CI never add it; this script never adds -tags dev (other test hooks).
 # (${BUILD_TAGS[@]+"${BUILD_TAGS[@]}"}: an empty array is safe under set -u on bash before 4.4 too.)
@@ -162,39 +163,39 @@ else
 fi
 fi  # end prod-only section (skipped by --dev-only)
 
-# --- Dev box (MIRROR_HOST): install into DEV_DIR + restart hops-staging ----------
-# hops-staging runs $DEV_DIR/hops (UI embedded) against $DEV_DIR/data — dev's OWN
+# --- Dev box (MIRROR_HOST): install into DEV_DIR + restart DEV_SERVICE ------
+# The dev box's service runs $DEV_DIR/hops (UI embedded) against $DEV_DIR/data — dev's OWN
 # data, never prod's. Nothing else writes DEV_DIR, so tests and builds in the
 # working tree can never change what dev serves.
 
 # Only --dev-only touches dev. A prod deploy builds main, and main's build must
 # never land on dev (dev runs v3 against v3 data — dev/prod isolation).
 if [[ "$DEV_ONLY" == 1 && -n "$MIRROR_HOST" ]]; then
-  echo "▸ Installing into $MIRROR_HOST:$DEV_DIR and restarting hops-staging"
+  echo "▸ Installing into $MIRROR_HOST:$DEV_DIR and restarting $DEV_SERVICE"
   scp -q /tmp/hops-linux-amd64 "$MIRROR_HOST:$DEV_DIR/hops.new"
   DEV_RESULT=$(ssh "$MIRROR_HOST" "set -e
     chmod +x $DEV_DIR/hops.new
     mv $DEV_DIR/hops.new $DEV_DIR/hops
-    old=\$(systemctl show hops-staging -p MainPID --value)
-    sudo systemctl restart hops-staging
+    old=\$(systemctl show $DEV_SERVICE -p MainPID --value)
+    sudo systemctl restart $DEV_SERVICE
     # Every v3 build reports the same VERSION, so a health answer alone proves
-    # nothing (dev.sh can also listen on :8080). Require a NEW hops-staging process
+    # nothing (dev.sh can also listen on :8080). Require a NEW dev-box process
     # that is active AND is the one listening on :8080.
     for i in \$(seq 1 40); do
       sleep 1
-      pid=\$(systemctl show hops-staging -p MainPID --value)
-      state=\$(systemctl show hops-staging -p ActiveState --value)
+      pid=\$(systemctl show $DEV_SERVICE -p MainPID --value)
+      state=\$(systemctl show $DEV_SERVICE -p ActiveState --value)
       [ \"\$pid\" != 0 ] && [ \"\$pid\" != \"\$old\" ] && [ \"\$state\" = active ] || continue
       ss -ltnpH 'sport = :8080' 2>/dev/null | grep -q \"pid=\$pid,\" || continue
       if v=\$(curl -sf http://localhost:8080/api/health); then echo \"\$v\"; exit 0; fi
     done
-    echo \"NOT CONFIRMED (no new active hops-staging process serving :8080 within 40s; MainPID was \$old)\"") || DEV_RESULT="SSH FAILED"
+    echo \"NOT CONFIRMED (no new active $DEV_SERVICE process serving :8080 within 40s; MainPID was \$old)\"") || DEV_RESULT="SSH FAILED"
   DEV_VERSION=$(python3 -c "import json,sys; d=json.loads(sys.argv[1]); print(f\"{d['version']} ({d['status']})\")" "$DEV_RESULT" 2>/dev/null || echo "$DEV_RESULT")
   echo "  $DEV_VERSION"
   if [[ "$DEV_VERSION" == "$VERSION (ok)" ]]; then
-    echo "✓ hops-staging restarted on commit $(git -C "$REPO_DIR" rev-parse --short HEAD) ($VERSION)"
+    echo "✓ $DEV_SERVICE restarted on commit $(git -C "$REPO_DIR" rev-parse --short HEAD) ($VERSION)"
   else
-    echo "✗ hops-staging update failed: $DEV_VERSION (prod deploy above is unaffected)"
+    echo "✗ $DEV_SERVICE update failed: $DEV_VERSION (prod deploy above is unaffected)"
     exit 1
   fi
 fi

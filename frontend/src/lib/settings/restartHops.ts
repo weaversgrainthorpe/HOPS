@@ -35,7 +35,7 @@ export async function waitForRestart(oldBootId: string, opts: WaitOptions = {}):
 				if (body.bootId && body.bootId !== oldBootId) return { ok: true };
 			}
 		} catch {
-			// nsf: allow Not answering yet: that is what a restart looks like. Try again.
+			// nsf: allow HOPS not answering yet is what a restart looks like, so it tries again.
 		}
 	}
 	return { ok: false, reason: 'timeout' };
@@ -112,7 +112,7 @@ export interface RestartRuntime {
 	container?: boolean;
 	/** The server's operating system, as Go names it ("linux", "windows", "darwin"). */
 	os?: string;
-	/** The systemd service HOPS runs as ("hops-staging"); absent when it isn't one or the name can't be read. */
+	/** The systemd service HOPS runs as ("hops-test"); absent when it isn't one or the name can't be read. */
 	systemdUnit?: string;
 	/** systemdUnit is a per-user service (systemctl --user, no sudo). */
 	systemdUser?: boolean;

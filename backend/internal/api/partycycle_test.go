@@ -27,7 +27,7 @@ func TestPartyCycleFlagFollowsTheBuild(t *testing.T) {
 }
 
 // A plain `go build` (every release binary) compiles partycycle_off.go only: no flag, no cycling.
-// -tags dev (local dev servers) and -tags partycycle (hops-staging, deploy-local.sh) compile partycycle_on.go.
+// -tags dev (local dev servers) and -tags partycycle (the dev box, deploy-local.sh) compile partycycle_on.go.
 func TestPlainBuildHasNoPartyCycle(t *testing.T) {
 	cases := []struct {
 		tags   []string
@@ -55,9 +55,9 @@ func TestPlainBuildHasNoPartyCycle(t *testing.T) {
 	}
 }
 
-// Only hops-staging cycles: scripts/deploy-local.sh adds the partycycle tag on its --dev-only path alone
+// Only the dev box cycles: scripts/deploy-local.sh adds the partycycle tag on its --dev-only path alone
 // (DEV_ONLY=1), never in its normal mode (a prod deploy), and never -tags dev (that would switch on the
-// other test hooks on hops-staging). No release build script or workflow names the tag.
+// other test hooks on the dev box). No release build script or workflow names the tag.
 func TestOnlyDevOnlyDeployAddsPartyCycle(t *testing.T) {
 	repo := filepath.Join("..", "..", "..")
 	read := func(rel string) string {

@@ -91,7 +91,7 @@ dist/
 /node_modules/
 /local/
 scripts/deploy-local.conf
-scripts/hops-staging.service
+scripts/*-dev.service
 
 # Local private test data: never committed.
 /tests/prerelease/hopsexport/

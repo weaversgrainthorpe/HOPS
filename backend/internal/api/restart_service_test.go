@@ -7,7 +7,7 @@ import (
 func TestUnitFromCgroup(t *testing.T) {
 	sys := func(n string) serviceUnit { return serviceUnit{Name: n} }
 	cases := map[string]serviceUnit{
-		"0::/system.slice/hops-staging.service\n":                                            sys("hops-staging"),
+		"0::/system.slice/hops-test.service\n":                                           sys("hops-test"),
 		"0::/system.slice/hops.service/child\n":                                          sys("hops"),
 		"12:cpu:/foo\n1:name=systemd:/system.slice/hops-test.service":                    sys("hops-test"),
 		"12:cpu:/system.slice/other.service\n1:name=systemd:/user.slice/session-3.scope": {},
@@ -34,7 +34,7 @@ func TestUnitFromCgroup(t *testing.T) {
 // The settings list and the backups list both say which systemd service HOPS runs as, when it is
 // one, so the pages name the real service and never guess (Task 62).
 func TestRestartRuntimeNamesTheService(t *testing.T) {
-	for _, u := range []serviceUnit{{Name: "hops-staging"}, {}, {Name: "hops", User: true}} {
+	for _, u := range []serviceUnit{{Name: "hops-test"}, {}, {Name: "hops", User: true}} {
 		unit := u.Name
 		old := systemdUnit
 		systemdUnit = func() serviceUnit { return u }

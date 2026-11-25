@@ -225,7 +225,7 @@ describe('BackupsPanel', () => {
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
       render(BackupsPanel);
       await screen.findByRole('button', { name: `Restore ${backup.name}` });
-      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], pendingRestore: true, runtime: { container: false, systemdUnit: 'hops-staging' } });
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], pendingRestore: true, runtime: { container: false, systemdUnit: 'hops-test' } });
       await fireEvent.click(screen.getByRole('button', { name: `Restore ${backup.name}` }));
       await vi.waitFor(() => expect(screen.getByTestId('restore-status')).toHaveTextContent("HOPS didn't restart, so the restore is still waiting."));
       const banner = await screen.findByTestId('restore-waiting');
@@ -233,7 +233,7 @@ describe('BackupsPanel', () => {
       expect(screen.getByRole('button', { name: 'Restart HOPS' })).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Cancel the restore' })).toBeTruthy();
       // The real service, as the server says; never a guessed "hops".
-      expect(banner).toHaveTextContent('sudo systemctl restart hops-staging');
+      expect(banner).toHaveTextContent('sudo systemctl restart hops-test');
       expect(banner.textContent).not.toMatch(/restart hops[;,)]|restart hops$/);
       expect(openAfterRestart).not.toHaveBeenCalled();
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });

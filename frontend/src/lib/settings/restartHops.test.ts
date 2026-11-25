@@ -88,8 +88,8 @@ describe('restartAndWait (the shared Restart HOPS flow)', () => {
 describe('otherRestartWays', () => {
 	const text = (ws: { how: string; command: string; note?: string }[]) => ws.map((w) => `${w.how}: ${w.command} ${w.note ?? ''}`).join('\n');
 	it('names the systemd service the server reports, and only that', () => {
-		const ways = otherRestartWays({ os: 'linux', systemdUnit: 'hops-staging' });
-		expect(ways.map((w) => w.command)).toEqual(['sudo systemctl restart hops-staging', 'systemctl restart hops-staging']);
+		const ways = otherRestartWays({ os: 'linux', systemdUnit: 'hops-test' });
+		expect(ways.map((w) => w.command)).toEqual(['sudo systemctl restart hops-test', 'systemctl restart hops-test']);
 	});
 	it('a per-user service: systemctl --user, never sudo', () => {
 		const ways = otherRestartWays({ os: 'linux', systemdUnit: 'hops', systemdUser: true });

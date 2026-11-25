@@ -22,7 +22,7 @@ cleanup() {
         kill $FRONTEND_PID 2>/dev/null
     fi
     # Also kill orphaned processes of THIS script only (its own binary path).
-    # Never a broad pattern: it once matched the hops-dev service too.
+    # Never a broad pattern: it once matched the dev box's own service too.
     pkill -f "^\./hops --data $HOPS_DIR/data " 2>/dev/null
     exit 0
 }

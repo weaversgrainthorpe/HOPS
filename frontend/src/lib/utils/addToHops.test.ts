@@ -153,7 +153,7 @@ describe('inPlaceAdd (the bookmark clicked on a HOPS page)', () => {
 		expect(inPlaceAdd('http://hops.lan/add?url=x&name=y', 'http://hops.lan')).toBe('/add?url=x&name=y');
 	});
 	it('made for another HOPS: null, so it opens that HOPS (in a new tab), never this one', () => {
-		expect(inPlaceAdd('http://hops-prod.lan:8080/add?url=x', 'http://hops-staging.lan:8080')).toBeNull();
+		expect(inPlaceAdd('http://hops-prod.lan:8080/add?url=x', 'http://hops-test.lan:8080')).toBeNull();
 		expect(inPlaceAdd('http://hops.lan:8081/add?url=x', 'http://hops.lan:8080')).toBeNull();
 	});
 	it('not an /add address, or not an address: null', () => {

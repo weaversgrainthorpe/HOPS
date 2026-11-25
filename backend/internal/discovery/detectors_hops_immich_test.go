@@ -11,7 +11,7 @@ import (
 // its ping answer, which doesn't say "Immich").
 
 // hopsPageHead is the start of the page a HOPS server serves at / without
-// signing in, captured (read-only GET) from hops-staging on this dev box. It has
+// signing in, captured (read-only GET) from a dev server. It has
 // no <title>: the dashboard sets its own once its script runs.
 //
 //go:embed testdata/files/hops-root-head.html
