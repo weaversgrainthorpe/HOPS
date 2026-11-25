@@ -9,7 +9,8 @@
 //   8   SHA-256 of every byte from 40 on    (32 bytes): the server's start-up check
 //   40  u32 version (1)
 //   44  u32 default width, u32 default height (0 = the set has none)
-//   52  u32 visible icons (what the icon lists count: not hidden, not aliases)
+//   52  u32 visible icons (what the icon lists count: the set's own icons, not hidden; never an
+//       alias, even one stored whole)
 //   56  u32 entries, u32 blocks
 //   64  u32 prefix offset, u32 prefix length
 //   72  u32 names offset, u32 index offset, u32 block table offset
@@ -82,7 +83,9 @@ export function resolveSet(set) {
 		}
 		// An alias that changes its icon: stored as the icon it draws (Iconify's own merge rules).
 		const merged = mergeAliasChain(set, name);
-		out.set(name, { kind: 'icon', json: JSON.stringify(merged), hidden: !!alias.hidden });
+		// fromAlias: not one of the set's own icons, so the visible count (the icon lists', and
+		// builtInCounts.ts's) leaves it out (review RR2).
+		out.set(name, { kind: 'icon', json: JSON.stringify(merged), hidden: !!alias.hidden, fromAlias: true });
 	}
 	return { entries: out, dropped };
 }
@@ -164,7 +167,7 @@ export function buildPack(set) {
 			index.writeUInt16LE(p.block, at + 6);
 			index.writeUInt16LE(p.off, at + 8);
 			index.writeUInt16LE(p.len, at + 10);
-			if (!e.hidden) visible++;
+			if (!e.hidden && !e.fromAlias) visible++;
 		} else {
 			index.writeUInt8(FLAG_ALIAS, at + 5);
 			index.writeUInt16LE(ALIAS_BLOCK, at + 6);
@@ -248,6 +251,11 @@ export function readPack(buf) {
 	return { prefix, width: buf.readUInt32LE(44), height: buf.readUInt32LE(48), visible: buf.readUInt32LE(52), entries };
 }
 
+/** How many of a set's own icons are visible (what the header must say, and builtInCounts.ts counts). */
+export function visibleCount(set) {
+	return Object.values(set.icons ?? {}).filter((d) => !d.hidden).length;
+}
+
 /** Whether a pack holds exactly what a set resolves to (compared by content, not by packed bytes). */
 export function packMatches(buf, set) {
 	let got;
@@ -258,6 +266,7 @@ export function packMatches(buf, set) {
 	}
 	const want = resolveSet(set).entries;
 	if (got.prefix !== set.prefix || got.width !== (set.width ?? 0) || got.height !== (set.height ?? 0) || got.entries.size !== want.size) return false;
+	if (got.visible !== visibleCount(set)) return false;
 	for (const [n, e] of want) {
 		const g = got.entries.get(n);
 		if (!g || g.kind !== e.kind) return false;

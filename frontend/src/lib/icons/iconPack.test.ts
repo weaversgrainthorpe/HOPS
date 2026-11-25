@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { createHash } from 'node:crypto';
 // @ts-ignore - a plain .mjs build helper
-import { buildPack, readPack, packMatches, resolveSet, BLOCK_SIZE } from '../../../scripts/iconPack.mjs';
+import { buildPack, readPack, packMatches, resolveSet, visibleCount, BLOCK_SIZE } from '../../../scripts/iconPack.mjs';
 
 // Task 171 fix round (review M4, N5): HOPS's icon pack. Alias chains are resolved when the pack is
 // built, so the server never walks one: a chain ends at its icon, or the alias is left out.
@@ -39,13 +40,27 @@ describe('icon pack', () => {
 		const back = readPack(pack);
 		expect(back.prefix).toBe('demo');
 		expect([back.width, back.height]).toEqual([24, 24]);
-		// home, house, house-turned, house-turned-flipped: visible; secret is hidden; aliases aren't counted.
-		expect(back.visible).toBe(4);
+		// The set's own icons only: home and house (secret is hidden). Aliases are never counted, not even
+		// house-turned and house-turned-flipped, which are stored as whole icons (review RR2).
+		expect(back.visible).toBe(2);
+		expect(back.visible).toBe(visibleCount(set));
+		expect(back.entries.get('house-turned')).toMatchObject({ kind: 'icon' });
 		expect([...back.entries.keys()]).toEqual([...back.entries.keys()].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b))));
 		expect(back.entries.get('home-older')).toEqual({ kind: 'alias', target: 'home' });
 		expect(back.entries.get('secret')).toMatchObject({ kind: 'icon', hidden: true });
 		expect(packMatches(pack, set)).toBe(true);
 		expect(packMatches(pack, { ...set, icons: { ...set.icons, home: body('changed') } })).toBe(false);
+	});
+
+	it('a pack whose visible count drifts from the set\'s is out of date (review RR2)', () => {
+		const { pack } = buildPack(set);
+		const drifted = Buffer.from(pack);
+		drifted.writeUInt32LE(4, 52); // what counting the alias-made icons would say
+		// Re-sealed, so only the count differs (a broken checksum is a different refusal).
+		createHash('sha256').update(drifted.subarray(40)).digest().copy(drifted, 8);
+		expect(readPack(drifted).visible).toBe(4);
+		expect(packMatches(drifted, set)).toBe(false);
+		expect(packMatches(pack, set)).toBe(true);
 	});
 
 	it('refuses a damaged pack (the checksum), never a partial read', () => {

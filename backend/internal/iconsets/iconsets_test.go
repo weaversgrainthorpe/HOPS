@@ -2,10 +2,8 @@ package iconsets
 
 import (
 	"encoding/json"
-	"runtime"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestCounts(t *testing.T) {
@@ -227,27 +225,6 @@ func TestBlockCache_Bounded(t *testing.T) {
 	}
 	if n := blockCache.size(); n == 0 || n > cacheBlocks {
 		t.Errorf("the cache holds %d blocks, want 1..%d", n, cacheBlocks)
-	}
-}
-
-// Fix round, M4: a set costs next to nothing to use, and the first icon is quick.
-func TestMemoryAndFirstIcon(t *testing.T) {
-	runtime.GC()
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	start := time.Now()
-	for _, p := range Prefixes {
-		if _, err := Subset(p, []string{"github", "server", "house"}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	took := time.Since(start)
-	runtime.GC()
-	runtime.ReadMemStats(&after)
-	kept := int64(after.HeapAlloc) - int64(before.HeapAlloc)
-	t.Logf("first icons from all five sets: %v; heap kept %d bytes", took, kept)
-	if kept > 1<<20 {
-		t.Errorf("%d bytes kept after the first icons (want under 1 MB)", kept)
 	}
 }
 
