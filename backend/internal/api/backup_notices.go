@@ -40,6 +40,26 @@ func backupFailedWhat(trigger string) string {
 	}
 }
 
+// ceilingHeldWords is THE words for a backup not made because the file
+// couldn't be checked and the automatic backups are at "Never keep more than"
+// (owner, Task 169): the notice, the save's warning and the dialog's refusal.
+func ceilingHeldWords(e *database.CeilingHeldError) string {
+	if e.CountErr != nil {
+		return "HOPS couldn't check its database, and it couldn't count its backups either, so it kept every older one and made no new one, in case one of " +
+			"them is the good copy. Click Check database on Settings › Backups; once a check runs cleanly, backups and clean-up carry on."
+	}
+	return fmt.Sprintf("it couldn't check its database, and you already have the most automatic backups your settings allow (%d). It keeps the older ones "+
+		"in case one of them is the good copy. Click Check database on Settings › Backups; once a check runs cleanly, backups and clean-up carry on.", e.Max)
+}
+
+// countErrOf: a skipped-at-the-ceiling problem whose backups couldn't be counted (Count 0).
+func countErrOf(p database.BackupProblem) error {
+	if p.Count == 0 {
+		return errors.New("count unknown")
+	}
+	return nil
+}
+
 // backupsPageLink is Settings › Backups, where a backup is restored and Check database is.
 var backupsPageLink = &noticeLink{Href: "/settings/backups", Label: "Settings › Backups"}
 
@@ -158,11 +178,35 @@ func backupProblemWords(p database.BackupProblem) notice {
 		case database.CheckAfterSave:
 			when = "after a save"
 		}
+		text := fmt.Sprintf("HOPS couldn't check its database %s (%s): %s. So it doesn't know whether it is sound.%s "+
+			"Until a check of the file runs cleanly, HOPS deletes no older backup (not after a backup, nor by the daily clean-up or Clean up now), in case one of them is the good copy. "+
+			"It checks again before the next backup; to check now, click Check database in Settings › Backups.", when, at, p.Reason, after)
+		if !p.FileUnchecked {
+			// Only HOPS's own data (or the links) wasn't checked: the file was, so
+			// backups and their clean-up go on as usual (re-review R1).
+			text = fmt.Sprintf("HOPS couldn't check part of its saved data %s (%s): %s. The database file itself was checked and is sound, so backups "+
+				"and their clean-up go on as usual. To check again, click Check database in Settings › Backups.", when, at, p.Reason)
+		}
 		return notice{
-			ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
-			Text: fmt.Sprintf("HOPS couldn't check its database %s (%s): %s. So it doesn't know whether it is sound.%s "+
-				"Until a check runs cleanly, HOPS deletes no older backup (not after a backup, nor by the daily clean-up or Clean up now), in case one of them is the good copy. "+
-				"It checks again before the next backup; to check now, click Check database in Settings › Backups.", when, at, p.Reason, after),
+			ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			Text:   text,
+			Level:  "warning",
+			Sticky: true,
+			Link:   backupsPageLink,
+		}
+	case database.ProblemBackupSkippedCeiling:
+		what := "HOPS didn't make a backup"
+		switch p.Trigger {
+		case "startup":
+			what = "HOPS didn't make its start-up backup"
+		case "pre-config-update":
+			what = "HOPS didn't make a backup before a save (the save went ahead)"
+		case "manual":
+			what = "HOPS didn't make the backup you asked for"
+		}
+		return notice{
+			ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			Text:   fmt.Sprintf("%s (%s): %s", what, at, ceilingHeldWords(&database.CeilingHeldError{Max: p.Count, CountErr: countErrOf(p)})),
 			Level:  "warning",
 			Sticky: true,
 			Link:   backupsPageLink,

@@ -3456,7 +3456,7 @@ backup fails, nothing is changed.
 - **Clean up now**: deletes automatic backups the retention rules no longer
   keep. It shows exactly what it would delete, and why, first. (Cleanup
   also runs by itself after every backup and once a day.) While HOPS's
-  database is damaged, or its last check couldn't run, nothing is cleaned up
+  database is damaged, or its last check couldn't check the file, nothing is cleaned up
   and **Clean up now** says why (see [Checking the
   database](#checking-the-database)).
 
@@ -3503,14 +3503,20 @@ What you may see:
   it doesn't, HOPS says so first, because that copy still holds them: keep it
   to yourself. After a factory reset over a damaged database, HOPS also makes
   new secret keys and signs everyone out, so the ones in the copy no longer
-  work; a HOPS helper's update line copied before then must be copied again
-  from **Settings › HOPS helpers** (paired helpers keep working). **Details** under the result shows SQLite's
+  work. The page says so as soon as the reset is done; sign in again. A HOPS
+  helper's update line copied before then must be copied again from
+  **Settings › HOPS helpers** (paired helpers keep working). **Details** under the result shows SQLite's
   own report.
 - **HOPS couldn't check its database**, with why (for example it was busy,
   or the check took too long). That is never "no problems": click **Check
-  database** to try again. Until a check runs cleanly, HOPS still makes
-  backups but deletes no older one: not after a backup, nor by the daily
-  clean-up or **Clean up now**.
+  database** to try again. When it was the file itself that couldn't be
+  checked, HOPS still makes backups but deletes no older one until a check of
+  the file runs cleanly: not after a backup, nor by the daily clean-up or
+  **Clean up now**; and once there are as many automatic backups as
+  **Never keep more than** allows, it makes no new one (see
+  [Retention](#retention)). When only part of your saved data couldn't be checked,
+  the file was checked and is sound, so backups and their clean-up go on as
+  usual.
 
 While a check runs, **Check database** shows that it is busy; clicking it
 again starts no second check.
@@ -3535,6 +3541,16 @@ click **Clean up now**.
 Backups you create or upload, and the one taken before an upgrade, are
 **protected**: they are never deleted automatically and don't count
 towards these numbers.
+
+While HOPS can't check its database file (see [Checking the
+database](#checking-the-database)), it deletes no automatic backup, in case
+one of them is the good copy, but the ceiling still holds: once there are
+**Never keep more than** automatic backups, HOPS makes no new one (not at
+start, not before a save; the save itself still goes ahead) and says so in
+a notice. **Create backup** then says the same and makes none. Before a
+restore or a factory reset, HOPS keeps a copy of the database aside instead
+(listed as *Unchecked copy kept from* the time, with Download and Delete).
+Once a check runs cleanly, backups and clean-up carry on.
 
 ---
 

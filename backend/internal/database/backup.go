@@ -121,6 +121,9 @@ type BackupProblem struct {
 	Reason  string    `json:"reason"`
 	// Count is how many problems (the database check's links and data).
 	Count int `json:"count,omitempty"`
+	// FileUnchecked: the database check couldn't check the file itself (the
+	// clean-ups are held then; not when only the links or data weren't checked).
+	FileUnchecked bool `json:"fileUnchecked,omitempty"`
 }
 
 // SafetyBackupError means the backup taken before a destructive action
@@ -525,6 +528,16 @@ func (bm *BackupManager) noteBackup(reason string, err error) {
 	if reason == "startup" {
 		bm.startupPending = false // finished: a failure is said by backupErr below
 	}
+	var ce *CeilingHeldError
+	if errors.As(err, &ce) {
+		// Skipped on purpose: the ceiling is never passed while nothing older is deleted.
+		n := ce.Max
+		if ce.CountErr != nil {
+			n = 0 // the notice then says the backups couldn't be counted
+		}
+		bm.backupErr = &BackupProblem{Kind: ProblemBackupSkippedCeiling, Trigger: reason, At: time.Now().UTC(), Reason: ce.Error(), Count: n}
+		return
+	}
 	var de *DamagedError
 	if errors.As(err, &de) {
 		// Not made on purpose (the database check): its own words, not "check the disk space".
@@ -728,8 +741,8 @@ func (bm *BackupManager) createBackup(reason string, db *sql.DB) (string, error)
 	if err != nil {
 		return "", err
 	}
-	if g == gateSetAside {
-		return bm.setAsideDamaged(reason)
+	if g == gateSetAside || g == gateSetAsideUnchecked {
+		return bm.setAsideCopy(reason, g == gateSetAsideUnchecked)
 	}
 	keepOld := g == gateKeepOld
 	if err := os.MkdirAll(bm.backupDir, 0700); err != nil {

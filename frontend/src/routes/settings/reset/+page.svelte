@@ -37,8 +37,9 @@
       confirmStyle: 'danger',
     });
     if (!confirmed || resetRefused()) return;
+    let warning = '';
     try {
-      await resetConfig();
+      ({ warning = '' } = await resetConfig());
     } catch (e) {
       const msg = errorReasonInline(e);
       // Being edited in another browser: already said, with Take over editing (editLease.ts).
@@ -49,6 +50,9 @@
       void refreshServerNotices();
       return;
     }
+    // The reset signed everyone out (the old database was damaged, Task 169): said first and kept on
+    // screen, before the reload and the sign-in it leads to.
+    if (warning) toast.warning(warning, 0);
     // The reset itself is done; re-reading the dashboards is a separate step that can fail on
     // its own — say exactly that, never "reset failed" and never a success over stale data.
     await loadConfig();
@@ -57,7 +61,7 @@
       toast.error(`The factory reset was done, but the dashboards couldn't be reloaded: ${reloadError}. Reload the page.`);
       return;
     }
-    toast.success('Reset the dashboards to Sample and Admin tools');
+    if (!warning) toast.success('Reset the dashboards to Sample and Admin tools');
   }
 </script>
 

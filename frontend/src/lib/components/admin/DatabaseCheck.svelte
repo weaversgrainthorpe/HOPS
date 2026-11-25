@@ -162,8 +162,8 @@
         <span>
           HOPS couldn't finish checking its database ({when(last.checkedAt)}), so this is not "no problems":
           {(last.unchecked ?? []).join('; ') || (last.dataChecked ? 'a part of the check didn\'t run' : "HOPS's own data wasn't checked (HOPS was still starting)")}.
-          Until a check runs cleanly, HOPS deletes no older backup. Click Check database to try again; if this keeps happening, see
-          Settings › Logs.
+          {#if last.physical === 'unchecked'}Until a check of the file runs cleanly, HOPS deletes no older backup.{:else}The database file itself was checked and is sound, so backups and their clean-up go on as usual.{/if}
+          Click Check database to try again; if this keeps happening, see Settings › Logs.
         </span>
       </div>
     {:else if view === 'ok' && last}

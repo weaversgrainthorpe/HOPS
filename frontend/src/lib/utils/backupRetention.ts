@@ -11,8 +11,10 @@ const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
  */
 export function retentionSentence(r: BackupRetention): string {
 	const own = 'Backups you make or upload yourself, and the one made before an upgrade, are kept until you delete them.';
+	// Owner (Task 169): the clean-up hold never lets the automatic backups pass the ceiling.
+	const held = `If HOPS can't check its database file, it deletes none until a check runs cleanly, and makes no new automatic backup once there are ${r.maxCount}.`;
 	if (r.keepDays > 0) {
-		return `HOPS keeps the newest ${backups(r.keepCount)}, plus every one newer than ${days(r.keepDays)}, but never more than ${r.maxCount} in all; older ones are deleted at its next clean-up. ${own}`;
+		return `HOPS keeps the newest ${backups(r.keepCount)}, plus every one newer than ${days(r.keepDays)}, but never more than ${r.maxCount} in all; older ones are deleted at its next clean-up. ${held} ${own}`;
 	}
-	return `HOPS keeps the newest ${backups(r.keepCount)}; older ones are deleted at its next clean-up. ${own}`;
+	return `HOPS keeps the newest ${backups(r.keepCount)}; older ones are deleted at its next clean-up. ${held} ${own}`;
 }

@@ -491,9 +491,8 @@ func (ck *docCheck) backgroundCategories(bg *BackgroundData) {
 // handleDamagedCopy serves /api/backups/damaged-copy?name=…: the damaged copy
 // kept aside before a restore or a factory reset.
 //
-//	GET ?probe=1 → {"scrubbed": bool}: whether its download can leave out the
-//	               sign-ins and secret keys (the page asks before a raw one);
-//	GET          → the scrubbed copy as a .zip (409 when the damage stops the scrub);
+//	GET          → the scrubbed copy as a .zip (409 when the damage stops the
+//	               scrub: the page then asks before a raw one);
 //	GET ?raw=1   → the file as it is (and its WAL), after the page's warning;
 //	DELETE       → delete it (the page asks first).
 func (r *Router) handleDamagedCopy(w http.ResponseWriter, req *http.Request) {
@@ -518,16 +517,9 @@ func (r *Router) handleDamagedCopy(w http.ResponseWriter, req *http.Request) {
 			gone()
 			return
 		}
+		// One scrub per download (re-review R4): its 409 is the page's "can't
+		// scrub" answer, which then asks before ?raw=1.
 		scrubbed, drop, err := r.backupManager.ScrubbedDamagedCopy(name)
-		if req.URL.Query().Get("probe") == "1" {
-			if err == nil {
-				drop()
-			} else {
-				slog.Warn("a damaged copy can't be scrubbed for download", "component", "backup", "name", name, "error", err)
-			}
-			writeJSON(w, map[string]interface{}{"scrubbed": err == nil})
-			return
-		}
 		if err != nil {
 			slog.Warn("a damaged copy can't be scrubbed for download", "component", "backup", "name", name, "error", err)
 			writeJSONError(w, "The damage stops HOPS from taking the sign-ins and secret keys out of this copy, so it wasn't downloaded. Reload the page and click Download again to get it as it is.", http.StatusConflict)
@@ -593,11 +585,13 @@ func addFileToZip(zw *zip.Writer, path, inside string) error {
 // aside holds only ones that no longer work, and says so in its notice. Paired
 // HOPS helpers don't use these keys (they keep working); an update line copied
 // before now carries an update key made with the old one.
-func (r *Router) renewKeysAfterDamagedCopy() {
+// It returns what the factory reset's answer says, in plain words.
+func (r *Router) renewKeysAfterDamagedCopy(kept string) string {
 	if err := database.RenewSecretsAndSignOut(r.db); err != nil {
 		slog.Error("couldn't replace the server keys after keeping a damaged copy", "component", "auth", "error", err)
 		r.backupManager.NoteKeysRenewed("HOPS couldn't replace its secret keys, so the copy still holds ones that work: don't share it (details in Settings › Logs).")
-		return
+		return "Factory reset done. HOPS kept a copy of the old database (Settings › Backups lists it), but it couldn't make new secret keys, " +
+			"so that copy still holds ones that work: don't share it. Details are in Settings › Logs."
 	}
 	r.csrfKeyMu.Lock()
 	r.csrfKey = nil
@@ -607,4 +601,9 @@ func (r *Router) renewKeysAfterDamagedCopy() {
 	r.helperKeyMu.Unlock()
 	r.backupManager.NoteKeysRenewed("So the sign-ins and secret keys in that copy no longer work, HOPS made new keys and signed everyone out: sign in again. " +
 		"Paired HOPS helpers keep working, but an update line for a helper copied before now no longer does: copy a new one from Settings › HOPS helpers.")
+	why := "because the old database was damaged (a copy of it is listed in Settings › Backups)"
+	if !strings.Contains(filepath.Base(kept), database.DamagedCopyPrefix) {
+		why = "because the copy of the old database HOPS kept (listed in Settings › Backups) holds the old ones"
+	}
+	return "Factory reset done. Everyone was signed out and HOPS made new secret keys, " + why + ". Sign in again. Paired HOPS helpers keep working; an update line for a helper copied before now must be copied again from Settings › HOPS helpers."
 }

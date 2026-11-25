@@ -1355,6 +1355,7 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 
 	// A safety backup first; without one the reset is refused (nothing is
 	// changed), never done regardless.
+	damagedCopy, keptCopy := false, ""
 	if r.backupManager != nil {
 		kept, err := r.backupManager.CreateBackupWithDB(r.db, "pre-factory-reset")
 		if err != nil {
@@ -1362,12 +1363,10 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 			writeJSONError(w, plainFailure("Couldn't take a safety backup first, so nothing was reset", err), http.StatusInternalServerError)
 			return
 		}
-		if strings.Contains(filepath.Base(kept), database.DamagedCopyPrefix) {
-			// A damaged database was kept aside as it is (Task 169): a factory
-			// reset keeps the live keys and sign-ins, so they are replaced, and
-			// the copy's stop working (review M2).
-			r.renewKeysAfterDamagedCopy()
-		}
+		// A damaged database was kept aside as it is (Task 169): its keys and
+		// sign-ins are the live ones, so they are replaced, but only once the
+		// reset has succeeded, so a refused reset changes nothing (re-review R2).
+		damagedCopy, keptCopy = database.IsKeptCopy(kept), kept
 	}
 
 	// The Sample must pass the same checks as a save, or nothing is reset.
@@ -1380,6 +1379,18 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 	if err := database.ResetConfig(r.db); err != nil {
 		slog.Error("factory reset failed; stored config left untouched", "component", "api", "error", err)
 		writeJSONError(w, plainFailure("Factory reset didn't run (nothing was changed)", err), http.StatusInternalServerError)
+		return
+	}
+
+	if damagedCopy {
+		// The answer says it, so the page shows it before anything else: the
+		// admin is signed out by it (re-review R2).
+		var answer map[string]interface{}
+		if err := json.Unmarshal([]byte(database.SampleConfig), &answer); err != nil {
+			answer = map[string]interface{}{}
+		}
+		answer["resetWarning"] = r.renewKeysAfterDamagedCopy(keptCopy)
+		writeJSON(w, answer)
 		return
 	}
 

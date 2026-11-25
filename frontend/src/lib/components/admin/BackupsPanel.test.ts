@@ -21,7 +21,6 @@ vi.mock('$lib/utils/api', async (orig) => ({
   // Check database (DatabaseCheck.test.ts covers it).
   getDatabaseCheck: vi.fn(async () => ({ running: false, last: null })),
   startDatabaseCheck: vi.fn(),
-  probeDamagedCopy: vi.fn(),
   downloadDamagedCopy: vi.fn(async () => new Blob(['zip'])),
   deleteDamagedCopy: vi.fn(async () => {})
 }));
@@ -49,7 +48,7 @@ import { getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup,
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { anyBeingEditedRefusal } from '$lib/stores/editSession';
-import { probeDamagedCopy, downloadDamagedCopy } from '$lib/utils/api';
+import { downloadDamagedCopy, withHttpStatus } from '$lib/utils/api';
 import { downloadBlob } from '$lib/utils/download';
 
 const backup = { name: 'hops-backup-2026-10-25_10-00-00_manual.db', path: '/x', size: 2048, createdAt: '2026-10-25T10:00:00Z' };
@@ -446,16 +445,20 @@ describe('BackupsPanel: damaged copies', () => {
   });
 
   it('scrubbable: downloads the scrubbed copy, no warning', async () => {
-    vi.mocked(probeDamagedCopy).mockResolvedValue({ scrubbed: true });
+    vi.mocked(downloadDamagedCopy).mockResolvedValue(new Blob(['zip']));
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: /^Download Damaged copy kept from/ }));
     await vi.waitFor(() => expect(downloadBlob).toHaveBeenCalled());
+    expect(downloadDamagedCopy).toHaveBeenCalledTimes(1);
     expect(downloadDamagedCopy).toHaveBeenCalledWith(copy.name, false);
     expect(confirm).not.toHaveBeenCalled();
   });
 
-  it('not scrubbable: says plainly what it holds first, then downloads it as it is', async () => {
-    vi.mocked(probeDamagedCopy).mockResolvedValue({ scrubbed: false });
+  it('not scrubbable (HOPS answers 409): says plainly what it holds first, then downloads it as it is', async () => {
+    vi.mocked(downloadDamagedCopy).mockImplementation(async (_n: string, raw: boolean) => {
+      if (raw) return new Blob(['zip']);
+      throw withHttpStatus(new Error("The damage stops HOPS from taking the sign-ins and secret keys out of this copy"), 409);
+    });
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: /^Download Damaged copy kept from/ }));
     await vi.waitFor(() => expect(downloadBlob).toHaveBeenCalled());
@@ -464,5 +467,19 @@ describe('BackupsPanel: damaged copies', () => {
     expect(asked.message).toContain('secret keys');
     expect(asked.message).toContain("don't send it to anyone");
     expect(downloadDamagedCopy).toHaveBeenCalledWith(copy.name, true);
+  });
+});
+
+// Owner (Task 169): at the ceiling while the file can't be checked, the skipped backup is said in plain words.
+describe('BackupsPanel: a backup skipped at the ceiling', () => {
+  it('says which backup, the ceiling, and what to do', async () => {
+    vi.mocked(listBackups).mockResolvedValue({
+      backups: [backup],
+      problems: [{ kind: 'backup-skipped-ceiling', trigger: 'pre-config-update', at: '2026-11-25T05:00:00Z', reason: 'x', count: 100 }]
+    });
+    render(BackupsPanel);
+    const p = await screen.findByText(/^HOPS didn't make a backup before a save \(the save went ahead\)/);
+    expect(p.textContent).toContain('you already have the most automatic backups your settings allow (100)');
+    expect(p.textContent).toContain('once a check runs cleanly, backups and clean-up carry on');
   });
 });

@@ -109,6 +109,20 @@ describe('/settings/reset', () => {
 		expect(seen.some((t) => t.startsWith('success:'))).toBe(false);
 	});
 
+	it('done over a damaged database: the sign-out warning is said first, before the reload, never a plain success (Task 169 re-review R2)', async () => {
+		const words = 'Factory reset done. Everyone was signed out and HOPS made new secret keys, because the old database was damaged (a copy of it is listed in Settings › Backups). Sign in again.';
+		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ warning: words });
+		const { seen, unsub } = watchToasts();
+		render(Page);
+		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
+		await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(seen).toContain(`warning:${words}`));
+		unsub();
+		expect(seen[0]).toBe(`warning:${words}`);
+		expect(seen.some((t) => t.startsWith('success:'))).toBe(false);
+	});
+
 	it('refused, with the reason and nothing sent, while a dashboard has an open edit session or a parked draft (audit #4)', async () => {
 		const { config } = await import('$lib/stores/config');
 		const { begin, apply, park, resetEditSessionForTests } = await import('$lib/stores/editSession');

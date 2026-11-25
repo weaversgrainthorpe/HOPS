@@ -88,6 +88,11 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 			writeJSONError(w, damagedBackupText(damaged), http.StatusConflict)
 			return
 		}
+		var ceiling *database.CeilingHeldError
+		if errors.As(err, &ceiling) {
+			writeJSONError(w, "No backup was made: "+ceilingHeldWords(ceiling), http.StatusConflict)
+			return
+		}
 		if err != nil {
 			slog.Error("failed to create backup", "component", "backup", "error", err)
 			writeJSONError(w, plainFailure("Couldn't create the backup", err), http.StatusInternalServerError)
@@ -111,7 +116,7 @@ func cleanupHeldText(err error) string {
 		return "Nothing was deleted: HOPS's database is damaged, so it keeps every older backup (one of them may be the copy you need). " +
 			"Restore a recent backup first: pick one in the list below and click Restore."
 	}
-	return "Nothing was deleted: HOPS couldn't check its database last time, so it keeps every older backup until a check runs cleanly. " +
+	return "Nothing was deleted: HOPS couldn't check its database file last time, so it keeps every older backup until a check of the file runs cleanly. " +
 		"Click Check database below; once it finishes without trouble, Clean up now works again."
 }
 

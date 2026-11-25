@@ -75,6 +75,9 @@ const (
 	// ProblemDamagedCopyKept: a damaged database was kept aside before a
 	// restore or a factory reset. Dismissible; kept across restarts.
 	ProblemDamagedCopyKept = "damaged-copy-kept"
+	// ProblemBackupSkippedCeiling: a backup not made because the file couldn't
+	// be checked and the automatic backups are at the ceiling (Count).
+	ProblemBackupSkippedCeiling = "backup-skipped-ceiling"
 )
 
 // maxKeptFindings bounds the findings a result keeps (the rest are counted):
@@ -210,7 +213,7 @@ func (bm *BackupManager) CheckStatus() CheckStatus {
 	if bm.dbDamaged != nil {
 		s.Damaged = &DamageOnRecord{Reason: bm.dbDamaged.Reason, Since: bm.dbDamaged.At.UTC().Format(time.RFC3339), ByFull: bm.chk.damagedByFull}
 	}
-	s.CleanupHeld = bm.dbDamaged != nil || bm.dbUnchecked != nil
+	s.CleanupHeld = bm.dbDamaged != nil || (bm.dbUnchecked != nil && bm.dbUnchecked.FileUnchecked)
 	if bm.chk.running {
 		s.RunningSince = bm.chk.runningSince.UTC().Format(time.RFC3339)
 		s.RunningTrigger = bm.chk.runningTrigger
@@ -751,7 +754,11 @@ func (bm *BackupManager) RecordCheck(res CheckResult) {
 		// Damaged is said as damaged, never also as "couldn't check" (I2).
 		bm.dbUnchecked = nil
 	case len(res.Unchecked) > 0:
-		bm.dbUnchecked = &BackupProblem{Kind: ProblemDatabaseUnchecked, Trigger: res.Trigger, At: at, Reason: strings.Join(res.Unchecked, "; ")}
+		// FileUnchecked: the file part itself didn't run, so a new backup may be
+		// damaged and every older one is kept. Only HOPS's data or the links
+		// not checked says nothing about the backups (re-review R1).
+		bm.dbUnchecked = &BackupProblem{Kind: ProblemDatabaseUnchecked, Trigger: res.Trigger, At: at, Reason: strings.Join(res.Unchecked, "; "),
+			FileUnchecked: res.Physical == "unchecked"}
 	default:
 		bm.dbUnchecked = nil
 	}
@@ -761,10 +768,12 @@ func (bm *BackupManager) RecordCheck(res CheckResult) {
 }
 
 // ErrCleanupWhileUnchecked refuses Clean up now while the last check couldn't run in full.
-var ErrCleanupWhileUnchecked = errors.New("HOPS couldn't check its database, so it keeps every older backup until a check runs cleanly")
+var ErrCleanupWhileUnchecked = errors.New("HOPS couldn't check its database file, so it keeps every older backup until a check of the file runs cleanly")
 
 // CleanupHeld is why no older backup may be deleted now (nil: it may): the
-// file is damaged, or the last check couldn't run in full (review M1). It
+// file is damaged, or the last check couldn't check the file itself (review
+// M1; only the file part, re-review R1: a lasting data-side failure, such as
+// a failed conversion, would otherwise stop every clean-up for good). It
 // holds the clean-up after a backup, the daily one and Clean up now alike.
 func (bm *BackupManager) CleanupHeld() error {
 	bm.mu.Lock()
@@ -772,7 +781,7 @@ func (bm *BackupManager) CleanupHeld() error {
 	switch {
 	case bm.dbDamaged != nil:
 		return ErrCleanupWhileDamaged
-	case bm.dbUnchecked != nil:
+	case bm.dbUnchecked != nil && bm.dbUnchecked.FileUnchecked:
 		return ErrCleanupWhileUnchecked
 	}
 	return nil
@@ -820,7 +829,44 @@ const (
 	gateKeepOld              // the check couldn't run in full: back up, delete nothing older
 	gateRefuse               // damaged: no backup, nothing older deleted
 	gateSetAside             // damaged, before a restore or a factory reset: keep a raw copy aside
+	// gateSetAsideUnchecked: the file couldn't be checked and the automatic
+	// backups are at the ceiling, before a restore or a factory reset: keep a
+	// copy aside (not a backup), so the ceiling is never passed.
+	gateSetAsideUnchecked
 )
+
+// CeilingHeldError: a backup not made because the file couldn't be checked
+// (so nothing older is deleted) and the automatic backups are already at the
+// ceiling ("Never keep more than"): the ceiling is never passed (owner, Task
+// 169). CountErr is set when the backups couldn't even be counted.
+type CeilingHeldError struct {
+	Max      int
+	CountErr error
+}
+
+func (e *CeilingHeldError) Error() string {
+	if e.CountErr != nil {
+		return "HOPS couldn't check its database file and couldn't count its backups, so it made no new backup and deleted no older one"
+	}
+	return fmt.Sprintf("HOPS couldn't check its database file and already has the most automatic backups its settings allow (%d), so it made no new backup and deleted no older one", e.Max)
+}
+
+// atCeiling reports whether the automatic backups (protected ones never
+// count) are at or past the "Never keep more than" ceiling.
+func (bm *BackupManager) atCeiling() (bool, int, error) {
+	max := bm.Retention().MaxCount
+	list, err := bm.ListBackups()
+	if err != nil {
+		return true, max, err
+	}
+	n := 0
+	for _, b := range list {
+		if !IsProtectedBackup(b.Name) {
+			n++
+		}
+	}
+	return n >= max, max, nil
+}
 
 // backupGate runs the check before a backup and says what to do. A damaged
 // file is never backed up and nothing older is deleted (*DamagedError). The
@@ -844,8 +890,19 @@ func (bm *BackupManager) backupGate(db *sql.DB, reason string) (gate, error) {
 		slog.Error("database check: the file is damaged; no backup made, no older backup deleted", "component", "backup", "trigger", reason, "reason", damaged.Reason)
 		return gateRefuse, &DamagedError{Reason: damaged.Reason, Since: damaged.At}
 	}
-	if !res.Sound() || len(res.Unchecked) > 0 {
-		slog.Warn("database check couldn't run in full before a backup; the backup is made, and no older backup is deleted this time", "component", "backup", "trigger", reason)
+	if !res.Sound() {
+		// Nothing older is deleted, so the ceiling must stop new ones instead:
+		// the automatic backups never pass "Never keep more than".
+		full, max, cerr := bm.atCeiling()
+		if full {
+			if reason == "pre-restore" || reason == "pre-factory-reset" {
+				slog.Warn("database check couldn't check the file and the backups are at the ceiling; the safety copy is kept aside instead", "component", "backup", "trigger", reason, "max", max)
+				return gateSetAsideUnchecked, nil
+			}
+			slog.Warn("database check couldn't check the file and the backups are at the ceiling; no backup made, none deleted", "component", "backup", "trigger", reason, "max", max, "count_error", cerr)
+			return gateRefuse, &CeilingHeldError{Max: max, CountErr: cerr}
+		}
+		slog.Warn("database check couldn't check the file before a backup; the backup is made, and no older backup is deleted this time", "component", "backup", "trigger", reason)
 		return gateKeepOld, nil
 	}
 	return gateBackup, nil
@@ -855,12 +912,32 @@ func (bm *BackupManager) backupGate(db *sql.DB, reason string) (gate, error) {
 // restore or a factory reset: hops.db.damaged-<time> in the data folder.
 const DamagedCopyPrefix = ".damaged-"
 
+// UncheckedCopyPrefix names the copy kept aside the same way when the file
+// couldn't be checked and the backups were at the ceiling: hops.db.unchecked-<time>.
+const UncheckedCopyPrefix = ".unchecked-"
+
+// IsKeptCopy reports whether path is a copy kept aside (damaged or unchecked).
+func IsKeptCopy(path string) bool {
+	b := filepath.Base(path)
+	return strings.Contains(b, DamagedCopyPrefix) || strings.Contains(b, UncheckedCopyPrefix)
+}
+
 // setAsideDamaged copies the damaged database file (and its WAL) as it is to
 // hops.db.damaged-<time> in the data folder, so the data being replaced is
 // never lost, and says so in a notice kept until dismissed. It is not a
 // backup: it isn't listed, downloaded or deleted by HOPS.
 func (bm *BackupManager) setAsideDamaged(reason string) (string, error) {
-	base := bm.dbPath + DamagedCopyPrefix + time.Now().UTC().Format("2006-01-02_15-04-05")
+	return bm.setAsideCopy(reason, false)
+}
+
+// setAsideCopy is setAsideDamaged; unchecked: the file wasn't checked (not
+// known to be damaged) and the backups were at the ceiling.
+func (bm *BackupManager) setAsideCopy(reason string, unchecked bool) (string, error) {
+	prefix := DamagedCopyPrefix
+	if unchecked {
+		prefix = UncheckedCopyPrefix
+	}
+	base := bm.dbPath + prefix + time.Now().UTC().Format("2006-01-02_15-04-05")
 	dst := base
 	for n := 2; ; n++ {
 		if _, err := os.Lstat(dst); os.IsNotExist(err) {
@@ -875,7 +952,7 @@ func (bm *BackupManager) setAsideDamaged(reason string) (string, error) {
 	// whole. (VACUUM INTO, the backups' consistent copy, reads every page and
 	// fails on the damage.) If the damage stops even that read, the copy is
 	// made without it, and the log says so.
-	release := bm.holdReadSnapshot()
+	release, held := bm.holdReadSnapshot()
 	defer release()
 	if err := copyFile(bm.dbPath, dst); err != nil {
 		os.Remove(dst) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged)
@@ -890,7 +967,7 @@ func (bm *BackupManager) setAsideDamaged(reason string) (string, error) {
 	}
 	slog.Warn("kept a copy of the damaged database aside instead of a safety backup", "component", "backup", "trigger", reason, "file", dst)
 	what := "the restore"
-	after := " The sign-ins and secret keys it holds stop working once the restore is applied (the restored HOPS makes new ones)."
+	after := " The sign-ins and secret keys it holds stop working once the restore is applied (the restored HOPS makes new ones); if you cancel the restore instead, they still work, so don't share the copy."
 	if reason == "pre-factory-reset" {
 		what, after = "the factory reset", ""
 	}
@@ -899,12 +976,26 @@ func (bm *BackupManager) setAsideDamaged(reason string) (string, error) {
 	// Its own notice (review N8), dismissible and kept across restarts. No file
 	// name (its time is UTC without a Z, review N9): the page lists the copy
 	// with its time in this browser's style.
+	why, label := "of its damaged database in its data folder, in place of a safety backup, which can't be made of a damaged database", "Damaged copy kept from"
+	if unchecked {
+		why, label = "of its database in its data folder, in place of a safety backup: HOPS couldn't check the file, and you already have the most automatic "+
+			"backups your settings allow, so a new one would have passed that limit", "Unchecked copy kept from"
+	}
 	bm.damagedKept = &BackupProblem{Kind: ProblemDamagedCopyKept, Trigger: reason, At: time.Now().UTC(), Reason: fmt.Sprintf(
-		"Before %s, HOPS kept a copy of its damaged database in its data folder, in place of a safety backup, which can't be made of a damaged database. "+
-			"It is listed in Settings › Backups as \"Damaged copy kept from\" the time at the end of this notice, with Download and Delete. HOPS never deletes it by itself: delete it there "+
-			"once you no longer need it.%s", what, after)}
+		"Before %s, HOPS kept a copy %s. "+
+			"It is listed in Settings › Backups as \"%s\" the time at the end of this notice, with Download and Delete. HOPS never deletes it by itself: delete it there "+
+			"once you no longer need it.%s%s", what, why, label, after, notHeld(held))}
 	bm.saveNoticesLocked()
 	return dst, nil
+}
+
+// notHeld is the kept-copy notice's words when the WAL couldn't be held still
+// while copying (re-review R3): never only a log line.
+func notHeld(held bool) string {
+	if held {
+		return ""
+	}
+	return " HOPS couldn't hold its database still while copying it (the damage stopped it), so this copy may be missing changes made in the last moments before it."
 }
 
 // NoteKeysRenewed adds to the kept-copy notice that the live sign-ins and
@@ -921,18 +1012,18 @@ func (bm *BackupManager) NoteKeysRenewed(words string) {
 }
 
 // holdReadSnapshot opens a read transaction on a read-only connection of its
-// own and returns what ends it. A failure (the damage, a busy file) is logged
-// and holds nothing.
-func (bm *BackupManager) holdReadSnapshot() func() {
+// own and returns what ends it, and whether it held. A failure (the damage, a
+// busy file) holds nothing; the caller says so in the notice.
+func (bm *BackupManager) holdReadSnapshot() (release func(), held bool) {
 	uri, err := sqliteFileURI(bm.dbPath, "mode=ro&_pragma=busy_timeout(5000)")
 	if err != nil {
 		slog.Warn("damaged copy: couldn't hold the WAL in place while copying", "component", "backup", "error", err)
-		return func() {}
+		return func() {}, false
 	}
 	ro, err := sql.Open("sqlite", uri)
 	if err != nil {
 		slog.Warn("damaged copy: couldn't hold the WAL in place while copying", "component", "backup", "error", err)
-		return func() {}
+		return func() {}, false
 	}
 	ctx := context.Background()
 	conn, err := ro.Conn(ctx)
@@ -944,14 +1035,14 @@ func (bm *BackupManager) holdReadSnapshot() func() {
 					conn.ExecContext(ctx, "ROLLBACK") // #nosec G104 -- a read-only transaction; nothing to lose
 					conn.Close()                      // #nosec G104 -- a read-only handle; nothing to lose on close
 					ro.Close()                        // #nosec G104 -- a read-only handle; nothing to lose on close
-				}
+				}, true
 			}
 		}
 		conn.Close() // #nosec G104 -- a read-only handle on an error path
 	}
 	ro.Close() // #nosec G104 -- a read-only handle on an error path
 	slog.Warn("damaged copy: couldn't hold the WAL in place while copying (the damage may stop it); copying as it is", "component", "backup", "error", err)
-	return func() {}
+	return func() {}, false
 }
 
 // DamagedCopy is a damaged database kept aside before a restore or a factory
@@ -960,6 +1051,9 @@ type DamagedCopy struct {
 	Name      string    `json:"name"`
 	Size      int64     `json:"size"`
 	CreatedAt time.Time `json:"createdAt"`
+	// Unchecked: kept because the file couldn't be checked (at the ceiling),
+	// not because it is known to be damaged.
+	Unchecked bool `json:"unchecked,omitempty"`
 }
 
 // ErrDamagedCopyNotFound: no damaged copy by that name (or not a valid name).
@@ -967,7 +1061,8 @@ var ErrDamagedCopyNotFound = errors.New("damaged copy not found")
 
 // damagedCopyPattern is a damaged copy's name for the database file base.
 func (bm *BackupManager) damagedCopyPattern() *regexp.Regexp {
-	return regexp.MustCompile(`^` + regexp.QuoteMeta(filepath.Base(bm.dbPath)+DamagedCopyPrefix) + `\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-\d+)?$`)
+	b := regexp.QuoteMeta(filepath.Base(bm.dbPath))
+	return regexp.MustCompile(`^` + b + `(` + regexp.QuoteMeta(DamagedCopyPrefix) + `|` + regexp.QuoteMeta(UncheckedCopyPrefix) + `)\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-\d+)?$`)
 }
 
 // ListDamagedCopies lists the damaged copies kept aside, newest first. They
@@ -992,7 +1087,7 @@ func (bm *BackupManager) ListDamagedCopies() ([]DamagedCopy, error) {
 		if wi, err := os.Lstat(filepath.Join(filepath.Dir(bm.dbPath), e.Name()+"-wal")); err == nil {
 			size += wi.Size()
 		}
-		out = append(out, DamagedCopy{Name: e.Name(), Size: size, CreatedAt: fi.ModTime().UTC()})
+		out = append(out, DamagedCopy{Name: e.Name(), Size: size, CreatedAt: fi.ModTime().UTC(), Unchecked: strings.Contains(e.Name(), UncheckedCopyPrefix)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name > out[j].Name })
 	return out, nil
@@ -1044,7 +1139,13 @@ func (bm *BackupManager) ScrubbedDamagedCopy(name string) (string, func(), error
 	if err := os.MkdirAll(bm.backupDir, 0o700); err != nil {
 		return "", nil, err
 	}
-	tmp := filepath.Join(bm.backupDir, scrubTempPrefix+name+".tmp")
+	// Its own temporary file each time (re-review R4): two downloads at once never share one.
+	tf, err := os.CreateTemp(bm.backupDir, scrubTempPrefix+"damaged-*.tmp")
+	if err != nil {
+		return "", nil, err
+	}
+	tmp := tf.Name()
+	tf.Close() // #nosec G104 -- an empty temp file, overwritten below
 	drop := func() {
 		for _, f := range []string{tmp, tmp + "-wal", tmp + "-shm", tmp + "-journal"} {
 			if err := os.Remove(f); err != nil && !os.IsNotExist(err) {

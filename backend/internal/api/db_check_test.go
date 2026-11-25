@@ -4,7 +4,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -339,13 +341,8 @@ func TestDatabaseCheck_DamagedCopyListedDownloadedDeleted(t *testing.T) {
 	if len(list.DamagedCopies) != 1 || list.DamagedCopies[0].Name != name || list.DamagedCopies[0].Size != int64(len("damaged")+len("wal")) {
 		t.Fatalf("listed: %+v (%s)", list.DamagedCopies, w.Body.String())
 	}
-	// Junk can't be scrubbed: the probe says so, the plain download refuses, and only ?raw=1 (after
+	// Junk can't be scrubbed: the plain download refuses (the page's cue to ask), and only ?raw=1 (after
 	// the page's warning) gives it as it is (review M2).
-	w = httptest.NewRecorder()
-	h.ServeHTTP(w, authedRequest("GET", "/api/backups/damaged-copy?name="+name+"&probe=1", nil, session, ""))
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"scrubbed":false`) {
-		t.Fatalf("probe: %d %s", w.Code, w.Body.String())
-	}
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, authedRequest("GET", "/api/backups/damaged-copy?name="+name, nil, session, ""))
 	if w.Code != http.StatusConflict {
@@ -427,12 +424,122 @@ func TestRenewKeysAfterDamagedCopy(t *testing.T) {
 		}
 	}
 	r.csrfKey, r.helperKey = []byte("old"), []byte("old")
-	r.renewKeysAfterDamagedCopy()
+	r.renewKeysAfterDamagedCopy("hops.db.damaged-2026-11-25_05-00-00")
 	var n int
 	if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM server_secrets) + (SELECT COUNT(*) FROM sessions)`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("keys and sign-ins must be gone: %d %v", n, err)
 	}
 	if r.csrfKey != nil || r.helperKey != nil {
 		t.Fatal("the loaded keys must be dropped")
+	}
+}
+
+// Re-review R2: a factory reset over a damaged database renews the keys and signs everyone
+// out only once the reset has succeeded, and its answer says so; a refused reset changes nothing.
+func damagedResetRig(t *testing.T) (*Router, http.Handler, *sql.DB, string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	r, h, db := setupTestRouterInDir(t, dir)
+	// The file the damaged copy is taken from (the test database itself is in memory).
+	if err := os.WriteFile(filepath.Join(dir, "hops.db"), []byte("damaged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.backupManager.RecordCheck(database.CheckResult{Outcome: database.CheckDamaged, Physical: "damaged", Full: true,
+		DamagedReason: "part of the database file can't be read correctly", CheckedAt: time.Now().UTC(), Count: 1,
+		Findings: []database.CheckFinding{{Kind: database.FindingDamaged, Text: "X."}}})
+	t.Cleanup(func() {
+		r.backupManager.RecordCheck(database.CheckResult{Outcome: database.CheckOK, Physical: "sound", Full: true, DataChecked: true, CheckedAt: time.Now().UTC()})
+	})
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS server_secrets (name TEXT PRIMARY KEY, value BLOB NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	session, csrf := loginTestUserWithCSRF(t, h)
+	if _, err := db.Exec(`INSERT OR REPLACE INTO server_secrets (name, value) VALUES ('helper_update_hmac', randomblob(32))`); err != nil {
+		t.Fatal(err)
+	}
+	return r, h, db, session, csrf
+}
+
+func countKeysAndSignIns(t *testing.T, db *sql.DB) int {
+	t.Helper()
+	var n int
+	if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM server_secrets) + (SELECT COUNT(*) FROM sessions)`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestFactoryResetOverDamaged_RenewsAfterSuccessAndSaysSo(t *testing.T) {
+	_, h, db, session, csrf := damagedResetRig(t)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest("POST", "/api/config/reset", nil, session, csrf))
+	if w.Code != http.StatusOK {
+		t.Fatalf("reset: %d %s", w.Code, w.Body.String())
+	}
+	var ans map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &ans); err != nil {
+		t.Fatal(err)
+	}
+	warn, _ := ans["resetWarning"].(string)
+	if !strings.HasPrefix(warn, "Factory reset done. Everyone was signed out and HOPS made new secret keys, because the old database was damaged") ||
+		!strings.Contains(warn, "Sign in again") || ans["dashboards"] == nil {
+		t.Fatalf("the answer must carry the sample and the sign-out warning: %v", warn)
+	}
+	if n := countKeysAndSignIns(t, db); n != 0 {
+		t.Fatalf("keys and sign-ins must be renewed after the reset: %d", n)
+	}
+}
+
+func TestFactoryResetOverDamaged_RefusedChangesNothing(t *testing.T) {
+	_, h, db, session, csrf := damagedResetRig(t)
+	before := countKeysAndSignIns(t, db)
+	if before == 0 {
+		t.Fatal("setup: there must be keys and a sign-in")
+	}
+	// The reset itself fails (the layout can't be written).
+	if _, err := db.Exec(`CREATE TRIGGER t169_no_reset BEFORE UPDATE ON config BEGIN SELECT RAISE(ABORT, 'test: no reset'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TRIGGER t169_no_reset_ins BEFORE INSERT ON config BEGIN SELECT RAISE(ABORT, 'test: no reset'); END`); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest("POST", "/api/config/reset", nil, session, csrf))
+	if w.Code == http.StatusOK || !strings.Contains(w.Body.String(), "nothing was changed") {
+		t.Fatalf("the reset must fail and say nothing was changed: %d %s", w.Code, w.Body.String())
+	}
+	if after := countKeysAndSignIns(t, db); after != before {
+		t.Fatalf("a refused reset must change nothing (keys and sign-ins %d → %d)", before, after)
+	}
+}
+
+// Owner (Task 169): at the ceiling while the file can't be checked, a manual backup is refused
+// in the dialog with the reason, and the notice says the backup wasn't made.
+func TestDatabaseCheck_CeilingWhileHeld_ManualRefusedAndSaid(t *testing.T) {
+	dir := t.TempDir()
+	r, h, _ := setupTestRouterInDir(t, dir)
+	r.backupManager.SetRetention(func() database.RetentionPolicy { return database.RetentionPolicy{KeepCount: 3, MaxCount: 3} })
+	if err := os.MkdirAll(filepath.Join(dir, "backups"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		if err := os.WriteFile(filepath.Join(dir, "backups", fmt.Sprintf("hops-backup-2026-01-01_00-00-0%d_startup.db", i)), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := database.BackupCheckTimeout
+	database.BackupCheckTimeout = time.Nanosecond
+	t.Cleanup(func() { database.BackupCheckTimeout = old })
+	session, csrf := loginTestUserWithCSRF(t, h)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest("POST", "/api/backups", strings.NewReader(`{"reason":"manual"}`), session, csrf))
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "you already have the most automatic backups your settings allow (3)") {
+		t.Fatalf("manual at the ceiling while held: %d %s", w.Code, w.Body.String())
+	}
+	database.BackupCheckTimeout = old
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest("GET", "/api/config", nil, session, ""))
+	if !strings.Contains(w.Body.String(), "HOPS didn't make the backup you asked for") {
+		t.Fatalf("the notice must say it: %s", w.Body.String())
 	}
 }

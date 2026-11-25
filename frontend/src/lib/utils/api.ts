@@ -1458,8 +1458,13 @@ export async function deleteBackgroundCategory(id: string, opts: { moveTo?: stri
 
 // Config reset
 
-export async function resetConfig(): Promise<unknown> {
-  return fetchAPI('/config/reset', { method: 'POST' });
+/**
+ * Factory reset. `warning`: what the page must say before anything else, e.g. that everyone was
+ * signed out because the old database was damaged (Task 169).
+ */
+export async function resetConfig(): Promise<{ warning?: string }> {
+  const resp = await fetchAPI('/config/reset', { method: 'POST' });
+  return typeof resp?.resetWarning === 'string' && resp.resetWarning ? { warning: resp.resetWarning } : {};
 }
 
 // Backup API calls
@@ -1602,6 +1607,10 @@ export interface BackupProblem {
   trigger?: string;
   at: string;
   reason: string;
+  /** How many (the database check's problems; the ceiling a skipped backup met). */
+  count?: number;
+  /** The database check couldn't check the file itself (clean-ups are held then). */
+  fileUnchecked?: boolean;
 }
 
 /** Deleted images kept because older backups still refer to them. */
@@ -1640,19 +1649,14 @@ export interface DamagedCopy {
   name: string;
   size: number;
   createdAt: string;
+  /** Kept because the file couldn't be checked (at the ceiling), not because it is known to be damaged. */
+  unchecked?: boolean;
 }
 
 /**
- * Whether a damaged copy's download can leave out its sign-in records and secret keys (the scrub every
- * backup gets): when it can't, the page warns before it downloads the copy as it is.
+ * A damaged copy's download (.zip): scrubbed (no sign-in records or secret keys, as every backup), or
+ * `raw` (as it is, after the page's warning). A 409 for the scrubbed one means the damage stops the scrub.
  */
-export async function probeDamagedCopy(name: string): Promise<{ scrubbed: boolean }> {
-  const resp = await fetchAPI(`/backups/damaged-copy?name=${encodeURIComponent(name)}&probe=1`);
-  if (!resp || typeof resp.scrubbed !== 'boolean') throw new Error("HOPS didn't say whether the copy can be downloaded safely. Reload the page.");
-  return { scrubbed: resp.scrubbed };
-}
-
-/** A damaged copy's download (.zip): scrubbed, or `raw` (as it is, after the page's warning). */
 export async function downloadDamagedCopy(name: string, raw: boolean): Promise<Blob> {
   const response = await fetch(`${API_BASE}/backups/damaged-copy?name=${encodeURIComponent(name)}${raw ? '&raw=1' : ''}`, { credentials: 'same-origin' });
   if (response.status === 401) {

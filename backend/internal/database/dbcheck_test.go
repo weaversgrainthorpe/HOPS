@@ -567,3 +567,128 @@ func TestCheckErrWords_Plain(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// Re-review R1: a lasting "couldn't check HOPS's data" (here: the data check always
+// fails) never holds the clean-ups; only the file part not being checked does.
+func TestCheck_DataSideCouldntCheckDoesNotHoldCleanups(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	db := openDB(t, dbPath)
+	bm.SetDataChecker(func(context.Context, CheckQuerier, func(CheckFinding)) error {
+		return &PlainCheckError{Words: "HOPS couldn't read its list of backgrounds"}
+	})
+	writeOldBackups(t, bm, DefaultKeepCount+3)
+	if _, err := bm.CreateBackupWithDB(db, "startup"); err != nil {
+		t.Fatal(err)
+	}
+	if err := bm.CleanupHeld(); err != nil {
+		t.Fatalf("a data-side couldn't-check must not hold the clean-ups: %v", err)
+	}
+	if list, _ := bm.ListBackups(); len(list) != DefaultKeepCount {
+		t.Fatalf("the clean-up after the backup must run: %d backups", len(list))
+	}
+	var unchecked *BackupProblem
+	for _, p := range bm.Problems() {
+		if p.Kind == ProblemDatabaseUnchecked {
+			p := p
+			unchecked = &p
+		}
+	}
+	if unchecked == nil || unchecked.FileUnchecked || !strings.Contains(unchecked.Reason, "list of backgrounds") {
+		t.Fatalf("still said, as data-side only: %+v", unchecked)
+	}
+	if bm.CheckStatus().CleanupHeld {
+		t.Fatal("the status must not say the clean-ups are held")
+	}
+}
+
+// Re-review R3: when the damage stops even the read that holds the WAL still, the
+// kept-copy notice says the copy may miss the latest changes.
+func TestSetAsideDamaged_NotHeldIsSaid(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hops.db")
+	db, err := Initialize(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if err := os.WriteFile(path, append([]byte("junk over page one"), make([]byte, 8192)...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(path + "-wal")
+	os.Remove(path + "-shm")
+	bm := NewBackupManager(path)
+	if _, err := bm.setAsideDamaged("pre-restore"); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, p := range bm.Problems() {
+		found = found || (p.Kind == ProblemDamagedCopyKept && strings.Contains(p.Reason, "may be missing changes made in the last moments before it"))
+	}
+	if !found {
+		t.Fatalf("the notice must say the copy may miss the latest changes: %+v", bm.Problems())
+	}
+}
+
+// Owner (Task 169): while the file couldn't be checked, nothing older is deleted, so the
+// "Never keep more than" ceiling stops new automatic backups instead: below it a backup is
+// made; at it, the backup is skipped, nothing is deleted, the count never passes it, and the
+// notice says so. Protected backups never count.
+func TestCheck_HeldNeverPassesTheCeiling(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	db := openDB(t, dbPath)
+	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{KeepCount: 3, MaxCount: 5} })
+	writeOldBackups(t, bm, 4)
+	// A protected (manual) backup never counts towards the ceiling.
+	if err := os.WriteFile(filepath.Join(bm.backupDir, BackupPrefix+"2026-01-01_00-00-59_manual"+BackupSuffix), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := BackupCheckTimeout
+	BackupCheckTimeout = time.Nanosecond
+	t.Cleanup(func() { BackupCheckTimeout = old })
+	auto := func() int {
+		list, _ := bm.ListBackups()
+		n := 0
+		for _, b := range list {
+			if !IsProtectedBackup(b.Name) {
+				n++
+			}
+		}
+		return n
+	}
+	// Held, below the ceiling (4 of 5): made, nothing deleted.
+	if _, err := bm.CreateBackupWithDB(db, "startup"); err != nil {
+		t.Fatalf("below the ceiling a backup is made: %v", err)
+	}
+	if auto() != 5 {
+		t.Fatalf("want 5 automatic backups, got %d", auto())
+	}
+	// Held, at the ceiling: skipped, none deleted, never past it.
+	for _, reason := range []string{"pre-config-update", "startup", "manual"} {
+		_, err := bm.CreateBackupWithDB(db, reason)
+		var ce *CeilingHeldError
+		if !errors.As(err, &ce) || ce.Max != 5 {
+			t.Fatalf("%s at the ceiling must be skipped: %v", reason, err)
+		}
+		if err := bm.CleanupOldBackups(); err != nil {
+			t.Fatal(err)
+		}
+		if auto() != 5 {
+			t.Fatalf("%s: the count must stay at the ceiling: %d", reason, auto())
+		}
+	}
+	found := false
+	for _, p := range bm.Problems() {
+		found = found || (p.Kind == ProblemBackupSkippedCeiling && p.Count == 5)
+	}
+	if !found {
+		t.Fatalf("the skipped backup must be a notice: %+v", bm.Problems())
+	}
+	// Before a restore at the ceiling: the copy is kept aside, never a backup past the ceiling.
+	got, err := bm.CreateBackupWithDB(db, "pre-restore")
+	if err != nil || !strings.Contains(filepath.Base(got), UncheckedCopyPrefix) || auto() != 5 {
+		t.Fatalf("pre-restore at the ceiling: %s %v (%d)", got, err, auto())
+	}
+	if copies, _ := bm.ListDamagedCopies(); len(copies) != 1 || !copies[0].Unchecked {
+		t.Fatalf("the copy kept aside must be listed as unchecked: %+v", copies)
+	}
+}

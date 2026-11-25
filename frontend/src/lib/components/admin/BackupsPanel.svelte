@@ -11,7 +11,7 @@
   import {
     EditLeaseError, listBackups, createBackup, restoreBackup, deleteBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup,
     backupDownloadUrl, backupArchiveName, checkBackupImages, discardPendingRestore, restartHops,
-    previewUnknownCleanup, confirmUnknownCleanup, type UnknownImage, probeDamagedCopy, downloadDamagedCopy, deleteDamagedCopy, type DamagedCopy,
+    previewUnknownCleanup, confirmUnknownCleanup, type UnknownImage, downloadDamagedCopy, deleteDamagedCopy, httpStatusOf, type DamagedCopy,
     type AtticUsage, type BackupInfo, type BackupProblem, type BackupRetention, type CleanupDeletion
   } from '$lib/utils/api';
   import { refreshServerNotices } from '$lib/stores/config';
@@ -292,18 +292,27 @@
     await loadBackups();
   }
 
+  /** A kept copy's row label: damaged, or kept because the file couldn't be checked (at the ceiling). */
+  const keptLabel = (c: DamagedCopy) => `${c.unchecked ? 'Unchecked copy' : 'Damaged copy'} kept from ${when(c.createdAt)}`;
+
   /**
    * Download a damaged copy: without its sign-in records and secret keys when the damage allows (the
-   * scrub every backup gets); when it doesn't, only after saying plainly what it holds (review M2).
+   * scrub every backup gets); when it doesn't (HOPS answers 409), only after saying plainly what it holds.
    */
   async function handleDownloadDamaged(c: DamagedCopy) {
-    const label = `Damaged copy kept from ${when(c.createdAt)}`;
+    const label = keptLabel(c);
     actionError = '';
     actionInProgress = c.name;
     actionType = null;
     try {
-      const { scrubbed } = await probeDamagedCopy(c.name);
-      if (!scrubbed) {
+      // The scrubbed copy first; HOPS answers 409 when the damage stops the scrub (one scrub, no probe).
+      let blob: Blob | null = null;
+      try {
+        blob = await downloadDamagedCopy(c.name, false);
+      } catch (err) {
+        if (httpStatusOf(err) !== 409) throw err;
+      }
+      if (!blob) {
         const ok = await confirm({
           title: `Download "${label}" as it is?`,
           message:
@@ -313,8 +322,10 @@
           confirmStyle: 'warning',
         });
         if (!ok) return;
+        downloadBlob(await downloadDamagedCopy(c.name, true), `${c.name}-as-it-is.zip`);
+        return;
       }
-      downloadBlob(await downloadDamagedCopy(c.name, !scrubbed), `${c.name}${scrubbed ? '' : '-as-it-is'}.zip`);
+      downloadBlob(blob, `${c.name}.zip`);
     } catch (err) {
       actionError = led("Couldn't download the damaged copy", err);
       toast.error(actionError);
@@ -325,10 +336,10 @@
 
   /** Delete a damaged copy: asked first, as a backup's Delete is. */
   async function handleDeleteDamaged(c: DamagedCopy) {
-    const label = `Damaged copy kept from ${when(c.createdAt)}`;
+    const label = keptLabel(c);
     const confirmed = await confirm({
       title: `Delete "${label}"?`,
-      message: "This copy of the damaged database is removed from HOPS's data folder. This can't be undone.",
+      message: "This copy of the database is removed from HOPS's data folder. This can't be undone.",
       confirmText: 'Delete',
       confirmStyle: 'danger',
     });
@@ -488,8 +499,14 @@
     // The database check (Task 169): the same words as the notices.
     if (p.kind === 'database-damaged') return `HOPS's database is damaged (${p.reason}). Restore a recent backup: pick one from before ${at} in the list below and click Restore. Until then HOPS keeps running, makes no new backups and deletes no old ones.`;
     if (p.kind === 'database-problems') return `HOPS found ${p.reason} in its saved data when it checked its database (${at}). They are listed under Check database below. Nothing was changed, and backups are still made.`;
-    if (p.kind === 'database-unchecked') return `HOPS couldn't check its database ${p.trigger === 'backup' ? 'before a backup' : p.trigger === 'button' ? 'with Check database' : p.trigger === 'save' ? 'after a save' : 'when it started'} (${at}): ${p.reason}. So it doesn't know whether it is sound.${p.trigger === 'backup' ? ' HOPS made the backup anyway.' : ''} Until a check runs cleanly, HOPS deletes no older backup (not after a backup, nor by the daily clean-up or Clean up now), in case one of them is the good copy. Click Check database below to try again.`;
+    if (p.kind === 'database-unchecked') return `HOPS couldn't check its database ${p.trigger === 'backup' ? 'before a backup' : p.trigger === 'button' ? 'with Check database' : p.trigger === 'save' ? 'after a save' : 'when it started'} (${at}): ${p.reason}. So it doesn't know whether it is sound.${p.trigger === 'backup' ? ' HOPS made the backup anyway.' : ''}${p.fileUnchecked ? ' Until a check of the file runs cleanly, HOPS deletes no older backup (not after a backup, nor by the daily clean-up or Clean up now), in case one of them is the good copy.' : ' The database file itself was checked and is sound, so backups and their clean-up go on as usual.'} Click Check database below to try again.`;
     if (p.kind === 'damaged-copy-kept') return `${p.reason} (${at})`;
+    if (p.kind === 'backup-skipped-ceiling') {
+      const which = p.trigger === 'startup' ? "HOPS didn't make its start-up backup" : p.trigger === 'pre-config-update' ? "HOPS didn't make a backup before a save (the save went ahead)" : p.trigger === 'manual' ? "HOPS didn't make the backup you asked for" : "HOPS didn't make a backup";
+      return p.count
+        ? `${which} (${at}): it couldn't check its database, and you already have the most automatic backups your settings allow (${p.count}). It keeps the older ones in case one of them is the good copy. Click Check database below; once a check runs cleanly, backups and clean-up carry on.`
+        : `${which} (${at}): HOPS couldn't check its database, and it couldn't count its backups either, so it kept every older one and made no new one. Click Check database below; once a check runs cleanly, backups and clean-up carry on.`;
+    }
     if (p.kind === 'backup-refused-damaged') {
       const which = p.trigger === 'startup' ? 'The backup HOPS takes when it starts' : p.trigger === 'pre-config-update' ? 'The backup HOPS takes before each save (the change was saved)' : p.trigger === 'manual' ? 'The backup you asked for' : 'A backup';
       return `${which} wasn't made (${at}), because HOPS's database is damaged (${p.reason}). HOPS kept every older backup.`;
@@ -699,7 +716,7 @@
       <div class="backup-list" data-testid="damaged-copies">
         {#each damagedCopies as c (c.name)}
           {@const busy = actionInProgress === c.name}
-          {@const label = `Damaged copy kept from ${when(c.createdAt)}`}
+          {@const label = keptLabel(c)}
           <div class="backup-item" class:busy data-damaged-copy={c.name}>
             <div class="backup-info">
               <span class="backup-name" title={c.name}>{label}</span>
@@ -708,7 +725,7 @@
               </span>
             </div>
             <div class="backup-actions">
-              <!-- A button, not the backups' <a download>: it first asks whether the copy can be scrubbed (review M2). -->
+              <!-- A button, not the backups' <a download>: a copy the damage stops HOPS scrubbing downloads only after a warning. -->
               <Button variant="secondary" class="btn-icon" icon="mdi:download" title="Download" ariaLabel={`Download ${label}`}
                 loading={busy && actionType === null} disabled={!!actionInProgress} onclick={() => handleDownloadDamaged(c)} />
               <ActionButton action="delete" iconOnly ariaLabel={`Delete ${label}`} busy={busy && actionType === 'delete'} disabled={!!actionInProgress} onclick={() => handleDeleteDamaged(c)} />
