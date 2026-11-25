@@ -766,7 +766,7 @@ func (r *Router) statusOf(doc configdoc.Obj, entryID string, admin bool) (map[st
 
 	result := map[string]interface{}{
 		"status":          status,
-		"lastChecked":     lastChecked,
+		"lastChecked":     utcTimeText(lastChecked), // SQLite's zone-less UTC, sent as "…Z" (I5)
 		"intervalMinutes": eff.StatusCheckIntervalMinutes,
 		"source":          string(source),
 		"sourceId":        sourceID,
@@ -2667,7 +2667,7 @@ func (r *Router) handleGetIconCategories(w http.ResponseWriter, req *http.Reques
 			"icon":      icon,
 			"order":     orderNum,
 			"isPreset":  isPreset,
-			"createdAt": createdAt,
+			"createdAt": utcTimeText(createdAt),
 		})
 	}
 
@@ -2726,7 +2726,7 @@ func (r *Router) handleGetIcons(w http.ResponseWriter, req *http.Request) {
 			"icon":       icon,
 			"categoryId": categoryID,
 			"isPreset":   isPreset,
-			"createdAt":  createdAt,
+			"createdAt":  utcTimeText(createdAt),
 		}
 
 		if color.Valid {

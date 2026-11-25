@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
@@ -105,4 +106,21 @@ func writeDevRefusal(w http.ResponseWriter, message string, status int) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	writeJSONBody(w, map[string]any{"error": message, "status": status, "code": devRefusalCode})
+}
+
+// sqliteTimeLayout is how SQLite's datetime('now') and CURRENT_TIMESTAMP write a
+// moment: UTC, with no zone marker.
+const sqliteTimeLayout = "2006-01-02 15:04:05"
+
+// utcTimeText is a stored moment as the page reads it: RFC 3339 in UTC ("…Z"),
+// so a browser never reads SQLite's zone-less form as its own local time
+// (Task 162 fix round, I5). Already-zoned forms are normalised too; anything
+// else is sent as it is, and the page then says it can't read it.
+func utcTimeText(s string) string {
+	for _, layout := range []string{time.RFC3339Nano, sqliteTimeLayout, "2006-01-02T15:04:05", "2006-01-02 15:04:05.999999999-07:00", "2006-01-02 15:04:05Z07:00"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.UTC().Format(time.RFC3339)
+		}
+	}
+	return s
 }

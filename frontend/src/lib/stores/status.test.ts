@@ -9,7 +9,7 @@ vi.mock('$lib/utils/api', () => {
 vi.mock('$lib/utils/errors', async (orig) => ({ ...(await orig<typeof import('$lib/utils/errors')>()), logError: vi.fn() }));
 
 import { getStatus as apiGetStatus } from '$lib/utils/api';
-import { fetchStatus, isStatusStale, staleReason } from './status';
+import { fetchStatus, isStatusStale, staleReason, parseServerTime } from './status';
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -88,6 +88,25 @@ describe('isStatusStale', () => {
   });
   it('explains why in the tooltip text', () => {
     expect(staleReason({ status: 'up', fetchError: 'Config unavailable' })).toContain('Config unavailable');
+  });
+});
+
+describe('Task 162 I5: times read the same in every timezone', () => {
+  it('in Australia/Sydney, a down row checked 30 minutes ago is not stale, in the "Z" form or SQLite\'s zone-less UTC form', () => {
+    const prev = process.env.TZ;
+    process.env.TZ = 'Australia/Sydney';
+    try {
+      expect(new Date(Date.UTC(2026, 10, 25, 12)).getTimezoneOffset()).not.toBe(0); // the zone really changed
+      const now = Date.parse('2026-11-25T12:00:00Z');
+      expect(isStatusStale({ status: 'down', lastChecked: '2026-11-25T11:30:00Z' }, now)).toBe(false);
+      expect(isStatusStale({ status: 'down', lastChecked: '2026-11-25 11:30:00' }, now)).toBe(false);
+      expect(parseServerTime('2026-11-25 11:30:00')).toBe(Date.parse('2026-11-25T11:30:00Z'));
+      // And an old one still goes out of date.
+      expect(isStatusStale({ status: 'down', lastChecked: '2026-11-25 08:00:00' }, now)).toBe(true);
+    } finally {
+      if (prev === undefined) delete process.env.TZ;
+      else process.env.TZ = prev;
+    }
   });
 });
 

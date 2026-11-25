@@ -40,6 +40,16 @@ export const DEFAULT_INTERVAL_MINUTES = 5;
 export const MAX_BACKOFF_MINUTES = 60;
 
 /**
+ * A server time as a moment (ms), or NaN. HOPS sends "…Z"; a zone-less form ("2026-11-25 04:20:57",
+ * what SQLite writes, from an older HOPS) is UTC, never this browser's local time (Task 162, I5).
+ */
+export function parseServerTime(s: string | undefined): number {
+  if (!s) return NaN;
+  const zoneless = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}(?:\.\d+)?)$/.exec(s.trim());
+  return Date.parse(zoneless ? `${zoneless[1]}T${zoneless[2]}Z` : s);
+}
+
+/**
  * True when a status must NOT be rendered as fresh (Task 162, H1/L7): the last fetch failed; an "up"
  * row's lastChecked is older than 2x its probe interval; a "down" / "error" row's is older than 2x the
  * longest back-off (max(interval, 1 hour)), so a red dot can't stand for hours after checks stopped
@@ -49,7 +59,7 @@ export function isStatusStale(info: StatusInfo, now: number = Date.now()): boole
   if (info.fetchError) return true;
   if (!info.lastChecked) return false;
   if (info.status !== 'up' && info.status !== 'down' && info.status !== 'error') return false;
-  const checked = Date.parse(info.lastChecked);
+  const checked = parseServerTime(info.lastChecked);
   if (Number.isNaN(checked)) return true;
   const interval = info.intervalMinutes ?? DEFAULT_INTERVAL_MINUTES;
   const allowed = info.status === 'up' ? interval : Math.max(interval, MAX_BACKOFF_MINUTES);
@@ -59,7 +69,7 @@ export function isStatusStale(info: StatusInfo, now: number = Date.now()): boole
 /** Human-readable reason a status is stale, for tooltips. */
 export function staleReason(info: StatusInfo): string {
   if (info.fetchError) return `Status unavailable (${info.fetchError}) \u2014 showing the last known value.`;
-  const checked = info.lastChecked ? Date.parse(info.lastChecked) : NaN;
+  const checked = parseServerTime(info.lastChecked);
   if (Number.isNaN(checked)) {
     return "Status is out of date: HOPS couldn't read when it last checked this tile.";
   }

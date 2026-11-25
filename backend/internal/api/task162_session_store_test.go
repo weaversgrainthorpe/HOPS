@@ -288,3 +288,40 @@ func TestAuthCheckSessionUserGoneIsSignedOut(t *testing.T) {
 		t.Fatalf("want 200 authenticated:false, got %d %s", w.Code, w.Body.String())
 	}
 }
+
+// I5: status times reach the page as RFC 3339 UTC ("…Z"), whatever the server's own zone, so a
+// browser never reads SQLite's zone-less form as local time.
+func TestStatusLastCheckedIsUTCWithZone(t *testing.T) {
+	sydney, err := time.LoadLocation("Australia/Sydney")
+	if err != nil {
+		t.Skip("no zone data:", err)
+	}
+	prev := time.Local
+	time.Local = sydney
+	t.Cleanup(func() { time.Local = prev })
+
+	router, db := setupTestRouterSeeded(t, deadLinksFixture)
+	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status, last_checked) VALUES ('nas', 'down', '2026-11-25 04:20:57')`); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/status/nas", nil))
+	var out struct {
+		LastChecked string `json:"lastChecked"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if out.LastChecked != "2026-11-25T04:20:57Z" {
+		t.Fatalf("lastChecked = %q, want 2026-11-25T04:20:57Z", out.LastChecked)
+	}
+	for in, want := range map[string]string{
+		"2026-11-25 04:20:57":       "2026-11-25T04:20:57Z",
+		"2026-11-25T15:20:57+11:00": "2026-11-25T04:20:57Z",
+		"not a time":                "not a time",
+	} {
+		if got := utcTimeText(in); got != want {
+			t.Errorf("utcTimeText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
