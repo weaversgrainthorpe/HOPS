@@ -173,3 +173,18 @@ func TestRestartMark(t *testing.T) {
 		t.Fatal("a stale mark is removed too")
 	}
 }
+
+// Task 170 (R3): the mark is read by the one reader, so a mark in another form HOPS has written (an
+// offset, or no zone: UTC) still counts.
+func TestRestartMarkReadInEveryForm(t *testing.T) {
+	now := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
+	for _, mark := range []string{"2026-11-15T23:00:00+11:00\n", "2026-11-15 12:00:00", "2026-11-15T12:00:00Z"} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, RestartMarkFile), []byte(mark), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if !TakeRestartMark(dir, now.Add(5*time.Second)) {
+			t.Errorf("mark %q: not read as a fresh restart", mark)
+		}
+	}
+}

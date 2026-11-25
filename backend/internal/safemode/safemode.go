@@ -200,8 +200,8 @@ func TakeRestartMark(dataDir string, now time.Time) bool {
 	if err := os.Remove(p); err != nil {
 		slog.Warn("could not remove the restart mark; the next start may skip its backup", "component", "backup", "error", err)
 	}
-	at, err := time.Parse(time.RFC3339, strings.TrimSpace(string(raw)))
-	if err != nil {
+	at, ok := hopstime.Parse(string(raw)) // the one reader: any form HOPS has written
+	if !ok {
 		return false
 	}
 	age := now.Sub(at)

@@ -578,3 +578,39 @@ func TestPairedAt(t *testing.T) {
 		t.Errorf("no paired_at: paired %v, want %v", hs[0].PairedAt, t0)
 	}
 }
+
+// Task 170 (R3): stored helper times are read by the one reader, in every form HOPS has written.
+func TestParseTimeEveryStoredForm(t *testing.T) {
+	want := time.Date(2026, 11, 25, 4, 20, 57, 500_000_000, time.UTC)
+	for _, s := range []string{"2026-11-25T04:20:57.5Z", "2026-11-25T04:20:57.500000000Z", "2026-11-25T15:20:57.5+11:00", "2026-11-25 04:20:57.5"} {
+		got := parseTime(sql.NullString{String: s, Valid: true})
+		if got == nil || !got.Equal(want) {
+			t.Errorf("parseTime(%q) = %v, want %v", s, got, want)
+		}
+	}
+	if parseTime(sql.NullString{String: "not a time", Valid: true}) != nil || parseTime(sql.NullString{}) != nil {
+		t.Error("an unreadable or missing time must be nil")
+	}
+}
+
+// Task 170 (R5): a pairing code's expiry is compared as fixed-width text, so text order is time order
+// below a second too. With RFC3339Nano ("…:57Z" vs "…:57.5Z") a code half a second past its hour read as
+// still valid.
+func TestPairCodeExpiryBelowASecond(t *testing.T) {
+	s := NewStore(testDB(t))
+	at := t0.Truncate(time.Second) // the expiry is a whole second, the check half a second later
+	code, exp, err := s.MintCode(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.CodeValid(code, exp.Add(500*time.Millisecond)) {
+		t.Fatal("a code half a second past its hour is still valid")
+	}
+	code2, exp2, _ := s.MintCode(at)
+	if !s.CodeValid(code2, exp2.Add(-500*time.Millisecond)) {
+		t.Fatal("a code half a second before its hour is not valid")
+	}
+	if _, _, err := s.Redeem(code2, pgdev(), exp2.Add(500*time.Millisecond)); !errors.Is(err, ErrCodeInvalid) {
+		t.Fatalf("Redeem half a second late: %v", err)
+	}
+}

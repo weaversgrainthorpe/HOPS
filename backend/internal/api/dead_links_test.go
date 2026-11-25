@@ -130,3 +130,29 @@ func TestDeadLinks_UnreadableSinceIsKept(t *testing.T) {
 		t.Fatalf("links = %+v", out.Links)
 	}
 }
+
+// Task 170 (R3): the failing start is read by the one reader (hopstime.Parse): SQLite's unmarked UTC or an
+// offset form counts as its moment, and is sent as UTC with a Z.
+func TestDeadLinks_SinceInEveryStoredForm(t *testing.T) {
+	router, db := setupTestRouterSeeded(t, deadLinksFixture)
+	now := time.Now().UTC()
+	old := now.Add(-10 * 24 * time.Hour).Truncate(time.Second)
+	for id, since := range map[string]string{
+		"nas":   old.Format("2006-01-02 15:04:05"),                            // SQLite's own, unmarked UTC
+		"fresh": old.In(time.FixedZone("AEDT", 11*3600)).Format(time.RFC3339), // an offset form
+	} {
+		if _, err := db.Exec(`INSERT INTO status_failing (entry_id, since, last_error, last_checked) VALUES (?, ?, 'HTTP 502', ?)`,
+			id, since, now.Format(time.RFC3339)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := getDeadLinks(t, router)
+	if len(out.Links) != 2 {
+		t.Fatalf("links = %+v", out.Links)
+	}
+	for _, l := range out.Links {
+		if l.FailingSince != old.Format(time.RFC3339) {
+			t.Errorf("%s: failingSince %q, want %q", l.ID, l.FailingSince, old.Format(time.RFC3339))
+		}
+	}
+}

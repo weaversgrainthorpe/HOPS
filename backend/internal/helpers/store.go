@@ -192,16 +192,17 @@ func newSecret() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-func dbTime(t time.Time) string { return hopstime.StampNano(t) }
+// dbTime is a moment as this store writes it: fixed width (hopstime.StampFixed), because pairing codes'
+// expiry is compared as text in SQL (expires_at > ?), and fixed width makes text order time order.
+func dbTime(t time.Time) string { return hopstime.StampFixed(t) }
 
+// parseTime reads a stored moment in any form HOPS has written, through the one reader.
 func parseTime(s sql.NullString) *time.Time {
 	if !s.Valid || s.String == "" {
 		return nil
 	}
-	for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05"} {
-		if t, err := time.Parse(layout, s.String); err == nil {
-			return &t
-		}
+	if t, ok := hopstime.Parse(s.String); ok {
+		return &t
 	}
 	return nil
 }

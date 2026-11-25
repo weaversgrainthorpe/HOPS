@@ -131,7 +131,11 @@ func Message(r logbuf.Record) string {
 // milliseconds; MSGID and STRUCTURED-DATA are "-". The line is cut to max
 // bytes (0 = no cap) at a character boundary, marked with "…".
 func Line(t time.Time, sev int, hostname string, procID int, msg string, max int) []byte {
-	head := fmt.Sprintf("<%d>1 %s %s %s %d - - ", Facility*8+sev, hopstime.StampMilli(t), Hostname(hostname), AppName, procID)
+	ts := hopstime.StampMilli(t)
+	if ts == "" {
+		ts = "-" // RFC 5424's NILVALUE: no time known, never an empty field
+	}
+	head := fmt.Sprintf("<%d>1 %s %s %s %d - - ", Facility*8+sev, ts, Hostname(hostname), AppName, procID)
 	line := head + msg
 	if max > 0 && len(line) > max {
 		const mark = "… [cut]"

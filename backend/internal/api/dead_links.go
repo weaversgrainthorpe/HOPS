@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -109,8 +110,8 @@ func (r *Router) handleDeadLinks(w http.ResponseWriter, req *http.Request) {
 		}
 		// A start time that can't be read keeps the tile in the report (its
 		// start unknown, sent as ""), never quietly drops it (Task 162, L8).
-		failingSince := f[0]
-		if since, err := time.Parse(time.RFC3339, f[0]); err != nil {
+		failingSince := hopstime.SentText(f[0]) // either stored form, sent as UTC "…Z"
+		if since, ok := hopstime.Parse(f[0]); !ok {
 			failingSince = ""
 		} else if !since.Before(cutoff) {
 			return true

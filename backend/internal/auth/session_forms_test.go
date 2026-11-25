@@ -20,10 +20,12 @@ func TestSessionTimesInEveryStoredForm(t *testing.T) {
 	sydney := time.FixedZone("AEDT", 11*3600)
 	newYork := time.FixedZone("EST", -5*3600)
 	forms := map[string]func(time.Time) string{
-		"Sydney t.String with m=": func(x time.Time) string { return x.In(sydney).Format("2006-01-02 15:04:05.999999999 -0700 MST") + " m=+12.345" },
-		"New York driver offset":  func(x time.Time) string { return x.In(newYork).Format("2006-01-02 15:04:05.999999999-07:00") },
-		"SQLite unmarked UTC":     func(x time.Time) string { return x.UTC().Format("2006-01-02 15:04:05") },
-		"RFC 3339 with a Z":       func(x time.Time) string { return x.UTC().Format(time.RFC3339Nano) },
+		"Sydney t.String with m=": func(x time.Time) string {
+			return x.In(sydney).Format("2006-01-02 15:04:05.999999999 -0700 MST") + " m=+12.345"
+		},
+		"New York driver offset": func(x time.Time) string { return x.In(newYork).Format("2006-01-02 15:04:05.999999999-07:00") },
+		"SQLite unmarked UTC":    func(x time.Time) string { return x.UTC().Format("2006-01-02 15:04:05") },
+		"RFC 3339 with a Z":      func(x time.Time) string { return x.UTC().Format(time.RFC3339Nano) },
 	}
 	type row struct {
 		token          string

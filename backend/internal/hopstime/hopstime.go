@@ -61,6 +61,16 @@ func StampNano(t time.Time) string {
 	return t.UTC().Format(time.RFC3339Nano)
 }
 
+// StampFixed is a moment for a column compared as text in SQL (expires_at > ?): UTC, always nine
+// fraction digits, so text order is time order ("…57.500000000Z" > "…57.000000000Z"). RFC3339Nano drops
+// trailing zeros, and "…57.5Z" would sort before "…57Z". A zero moment is "".
+func StampFixed(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format("2006-01-02T15:04:05.000000000Z")
+}
+
 // StampMilli is Stamp to the millisecond, for log lines ("2026-11-25T04:20:57.123Z").
 func StampMilli(t time.Time) string {
 	if t.IsZero() {
