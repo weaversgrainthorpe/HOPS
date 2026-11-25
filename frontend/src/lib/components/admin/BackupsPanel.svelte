@@ -292,8 +292,8 @@
     await loadBackups();
   }
 
-  /** A kept copy's row label: damaged, or kept because the file couldn't be checked (at the ceiling). */
-  const keptLabel = (c: DamagedCopy) => `${c.unchecked ? 'Unchecked copy' : 'Damaged copy'} kept from ${when(c.createdAt)}`;
+  /** A damaged copy's row label. */
+  const keptLabel = (c: DamagedCopy) => `Damaged copy kept from ${when(c.createdAt)}`;
 
   /**
    * Download a damaged copy: without its sign-in records and secret keys when the damage allows (the
@@ -339,7 +339,7 @@
     const label = keptLabel(c);
     const confirmed = await confirm({
       title: `Delete "${label}"?`,
-      message: "This copy of the database is removed from HOPS's data folder. This can't be undone.",
+      message: "This copy of the damaged database is removed from HOPS's data folder. This can't be undone.",
       confirmText: 'Delete',
       confirmStyle: 'danger',
     });

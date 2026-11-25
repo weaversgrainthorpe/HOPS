@@ -424,7 +424,7 @@ func TestRenewKeysAfterDamagedCopy(t *testing.T) {
 		}
 	}
 	r.csrfKey, r.helperKey = []byte("old"), []byte("old")
-	r.renewKeysAfterDamagedCopy("hops.db.damaged-2026-11-25_05-00-00")
+	r.renewKeysAfterDamagedCopy()
 	var n int
 	if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM server_secrets) + (SELECT COUNT(*) FROM sessions)`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("keys and sign-ins must be gone: %d %v", n, err)

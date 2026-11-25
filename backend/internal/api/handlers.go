@@ -1355,7 +1355,7 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 
 	// A safety backup first; without one the reset is refused (nothing is
 	// changed), never done regardless.
-	damagedCopy, keptCopy := false, ""
+	damagedCopy := false
 	if r.backupManager != nil {
 		kept, err := r.backupManager.CreateBackupWithDB(r.db, "pre-factory-reset")
 		if err != nil {
@@ -1366,7 +1366,7 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 		// A damaged database was kept aside as it is (Task 169): its keys and
 		// sign-ins are the live ones, so they are replaced, but only once the
 		// reset has succeeded, so a refused reset changes nothing (re-review R2).
-		damagedCopy, keptCopy = database.IsKeptCopy(kept), kept
+		damagedCopy = database.IsDamagedCopy(kept)
 	}
 
 	// The Sample must pass the same checks as a save, or nothing is reset.
@@ -1389,7 +1389,7 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 		if err := json.Unmarshal([]byte(database.SampleConfig), &answer); err != nil {
 			answer = map[string]interface{}{}
 		}
-		answer["resetWarning"] = r.renewKeysAfterDamagedCopy(keptCopy)
+		answer["resetWarning"] = r.renewKeysAfterDamagedCopy()
 		writeJSON(w, answer)
 		return
 	}

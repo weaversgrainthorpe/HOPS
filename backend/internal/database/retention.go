@@ -24,13 +24,14 @@ const (
 
 // automaticReasons are the backups HOPS takes by itself. Only these are ever
 // deleted automatically: anything else (the pre-v3-migration and
-// pre-3.2-upgrade backups, a manual "Create", an upload, or a name HOPS
-// doesn't recognise) is protected.
+// pre-3.2-upgrade backups, a manual "Create", an upload, the safety backups
+// taken when you click Restore or Factory reset, or a name HOPS doesn't
+// recognise) is protected. The safety backups are made by your own action,
+// so they are kept like a manual one and never count towards the ceiling
+// (owner, Task 169: one rule, held or not).
 var automaticReasons = map[string]bool{
 	"startup":           true,
 	"pre-config-update": true,
-	"pre-restore":       true,
-	"pre-factory-reset": true,
 }
 
 // backupReasonPattern takes the reason out of

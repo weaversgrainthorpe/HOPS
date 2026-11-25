@@ -741,8 +741,8 @@ func (bm *BackupManager) createBackup(reason string, db *sql.DB) (string, error)
 	if err != nil {
 		return "", err
 	}
-	if g == gateSetAside || g == gateSetAsideUnchecked {
-		return bm.setAsideCopy(reason, g == gateSetAsideUnchecked)
+	if g == gateSetAside {
+		return bm.setAsideDamaged(reason)
 	}
 	keepOld := g == gateKeepOld
 	if err := os.MkdirAll(bm.backupDir, 0700); err != nil {

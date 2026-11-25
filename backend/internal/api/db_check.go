@@ -586,11 +586,11 @@ func addFileToZip(zw *zip.Writer, path, inside string) error {
 // HOPS helpers don't use these keys (they keep working); an update line copied
 // before now carries an update key made with the old one.
 // It returns what the factory reset's answer says, in plain words.
-func (r *Router) renewKeysAfterDamagedCopy(kept string) string {
+func (r *Router) renewKeysAfterDamagedCopy() string {
 	if err := database.RenewSecretsAndSignOut(r.db); err != nil {
 		slog.Error("couldn't replace the server keys after keeping a damaged copy", "component", "auth", "error", err)
 		r.backupManager.NoteKeysRenewed("HOPS couldn't replace its secret keys, so the copy still holds ones that work: don't share it (details in Settings › Logs).")
-		return "Factory reset done. HOPS kept a copy of the old database (Settings › Backups lists it), but it couldn't make new secret keys, " +
+		return "Factory reset done. HOPS kept a copy of the old, damaged database (Settings › Backups lists it), but it couldn't make new secret keys, " +
 			"so that copy still holds ones that work: don't share it. Details are in Settings › Logs."
 	}
 	r.csrfKeyMu.Lock()
@@ -601,9 +601,6 @@ func (r *Router) renewKeysAfterDamagedCopy(kept string) string {
 	r.helperKeyMu.Unlock()
 	r.backupManager.NoteKeysRenewed("So the sign-ins and secret keys in that copy no longer work, HOPS made new keys and signed everyone out: sign in again. " +
 		"Paired HOPS helpers keep working, but an update line for a helper copied before now no longer does: copy a new one from Settings › HOPS helpers.")
-	why := "because the old database was damaged (a copy of it is listed in Settings › Backups)"
-	if !strings.Contains(filepath.Base(kept), database.DamagedCopyPrefix) {
-		why = "because the copy of the old database HOPS kept (listed in Settings › Backups) holds the old ones"
-	}
-	return "Factory reset done. Everyone was signed out and HOPS made new secret keys, " + why + ". Sign in again. Paired HOPS helpers keep working; an update line for a helper copied before now must be copied again from Settings › HOPS helpers."
+	return "Factory reset done. Everyone was signed out and HOPS made new secret keys, because the old database was damaged (a copy of it is listed in " +
+		"Settings › Backups). Sign in again. Paired HOPS helpers keep working; an update line for a helper copied before now must be copied again from Settings › HOPS helpers."
 }

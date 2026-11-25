@@ -507,6 +507,9 @@ background picker and message in HOPS look and read the same.
   damaged, so a good backup is always there to restore; a red notice says so
   and which backup to pick. Problems in your saved dashboards are listed with
   where each one is, and nothing is ever changed by itself.
+- **The safety backup taken when you click Restore or Factory reset is kept
+  until you delete it,** like a backup you make yourself; it no longer counts
+  towards the backups HOPS keeps.
 - **A new Sample:** the **Sample** dashboard has five tabs (Home, Homelab,
   Tiles, Folders and Look), and a small **Admin tools** dashboard beside it
   is marked Admin only. An upgrade adds both once, beside your own (as

@@ -683,12 +683,18 @@ func TestCheck_HeldNeverPassesTheCeiling(t *testing.T) {
 	if !found {
 		t.Fatalf("the skipped backup must be a notice: %+v", bm.Problems())
 	}
-	// Before a restore at the ceiling: the copy is kept aside, never a backup past the ceiling.
-	got, err := bm.CreateBackupWithDB(db, "pre-restore")
-	if err != nil || !strings.Contains(filepath.Base(got), UncheckedCopyPrefix) || auto() != 5 {
-		t.Fatalf("pre-restore at the ceiling: %s %v (%d)", got, err, auto())
+	// The safety backup before a restore or a factory reset is protected (your own action): it is
+	// made at the ceiling as a normal, scrubbed, listed backup, and never counts towards it.
+	for _, reason := range []string{"pre-restore", "pre-factory-reset"} {
+		got, err := bm.CreateBackupWithDB(db, reason)
+		if err != nil || !strings.HasSuffix(filepath.Base(got), "_"+reason+BackupSuffix) || auto() != 5 {
+			t.Fatalf("%s at the ceiling: %s %v (%d automatic)", reason, got, err, auto())
+		}
+		if !IsProtectedBackup(filepath.Base(got)) {
+			t.Fatalf("%s must be protected", reason)
+		}
 	}
-	if copies, _ := bm.ListDamagedCopies(); len(copies) != 1 || !copies[0].Unchecked {
-		t.Fatalf("the copy kept aside must be listed as unchecked: %+v", copies)
+	if copies, _ := bm.ListDamagedCopies(); len(copies) != 0 {
+		t.Fatalf("no raw copy kept aside for a file that isn't damaged: %+v", copies)
 	}
 }

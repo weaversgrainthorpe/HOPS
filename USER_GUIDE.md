@@ -3538,7 +3538,8 @@ ticked, but never more than the ceiling in all; older ones are deleted at
 its next clean-up (once a day, and after each new backup), or when you
 click **Clean up now**.
 
-Backups you create or upload, and the one taken before an upgrade, are
+Backups you create or upload, the safety backup taken when you click
+**Restore** or **Factory reset**, and the one taken before an upgrade, are
 **protected**: they are never deleted automatically and don't count
 towards these numbers.
 
@@ -3547,10 +3548,10 @@ database](#checking-the-database)), it deletes no automatic backup, in case
 one of them is the good copy, but the ceiling still holds: once there are
 **Never keep more than** automatic backups, HOPS makes no new one (not at
 start, not before a save; the save itself still goes ahead) and says so in
-a notice. **Create backup** then says the same and makes none. Before a
-restore or a factory reset, HOPS keeps a copy of the database aside instead
-(listed as *Unchecked copy kept from* the time, with Download and Delete).
-Once a check runs cleanly, backups and clean-up carry on.
+a notice. **Create backup** then says the same and makes none. The safety
+backup taken when you click **Restore** or **Factory reset** is still made:
+it is protected, so it never counts towards the ceiling. Once a check runs
+cleanly, backups and clean-up carry on.
 
 ---
 

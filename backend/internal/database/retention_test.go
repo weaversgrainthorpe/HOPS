@@ -114,9 +114,15 @@ func TestPlanRetentionNeverDeletesProtected(t *testing.T) {
 	if !IsProtectedBackup("hops-backup-weird.db") {
 		t.Fatal("unrecognised name not protected")
 	}
-	for _, r := range []string{"startup", "pre-config-update", "pre-restore", "pre-factory-reset"} {
+	for _, r := range []string{"startup", "pre-config-update"} {
 		if IsProtectedBackup(bk(r, 1, 1).Name) {
 			t.Errorf("%s should be auto-deletable", r)
+		}
+	}
+	// The safety backups taken when you click Restore or Factory reset are your own action: kept (Task 169).
+	for _, r := range []string{"pre-restore", "pre-factory-reset"} {
+		if !IsProtectedBackup(bk(r, 1, 1).Name) {
+			t.Errorf("%s must be protected", r)
 		}
 	}
 	if IsProtectedBackup("hops-backup-2026-01-01_00-00-00-3_startup.db") {

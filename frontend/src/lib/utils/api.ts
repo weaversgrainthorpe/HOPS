@@ -1566,7 +1566,7 @@ export interface BackupInfo {
   path: string;
   size: number;
   createdAt: string;
-  /** Never deleted automatically (before an upgrade, manual, uploaded): "kept until you delete it". */
+  /** Never deleted automatically (before an upgrade, manual, uploaded, the safety backup before a restore or factory reset): "kept until you delete it". */
   protected?: boolean;
 }
 
@@ -1649,8 +1649,6 @@ export interface DamagedCopy {
   name: string;
   size: number;
   createdAt: string;
-  /** Kept because the file couldn't be checked (at the ceiling), not because it is known to be damaged. */
-  unchecked?: boolean;
 }
 
 /**

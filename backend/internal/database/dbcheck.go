@@ -829,10 +829,6 @@ const (
 	gateKeepOld              // the check couldn't run in full: back up, delete nothing older
 	gateRefuse               // damaged: no backup, nothing older deleted
 	gateSetAside             // damaged, before a restore or a factory reset: keep a raw copy aside
-	// gateSetAsideUnchecked: the file couldn't be checked and the automatic
-	// backups are at the ceiling, before a restore or a factory reset: keep a
-	// copy aside (not a backup), so the ceiling is never passed.
-	gateSetAsideUnchecked
 )
 
 // CeilingHeldError: a backup not made because the file couldn't be checked
@@ -893,12 +889,12 @@ func (bm *BackupManager) backupGate(db *sql.DB, reason string) (gate, error) {
 	if !res.Sound() {
 		// Nothing older is deleted, so the ceiling must stop new ones instead:
 		// the automatic backups never pass "Never keep more than".
+		// The safety backup before a restore or a factory reset is protected (it
+		// never counts towards the ceiling), so it is always made: refusing it
+		// would stop the restore. A manual Create backup at the ceiling is
+		// refused with the reason, as the owner ruled.
 		full, max, cerr := bm.atCeiling()
-		if full {
-			if reason == "pre-restore" || reason == "pre-factory-reset" {
-				slog.Warn("database check couldn't check the file and the backups are at the ceiling; the safety copy is kept aside instead", "component", "backup", "trigger", reason, "max", max)
-				return gateSetAsideUnchecked, nil
-			}
+		if full && reason != "pre-restore" && reason != "pre-factory-reset" {
 			slog.Warn("database check couldn't check the file and the backups are at the ceiling; no backup made, none deleted", "component", "backup", "trigger", reason, "max", max, "count_error", cerr)
 			return gateRefuse, &CeilingHeldError{Max: max, CountErr: cerr}
 		}
@@ -912,32 +908,15 @@ func (bm *BackupManager) backupGate(db *sql.DB, reason string) (gate, error) {
 // restore or a factory reset: hops.db.damaged-<time> in the data folder.
 const DamagedCopyPrefix = ".damaged-"
 
-// UncheckedCopyPrefix names the copy kept aside the same way when the file
-// couldn't be checked and the backups were at the ceiling: hops.db.unchecked-<time>.
-const UncheckedCopyPrefix = ".unchecked-"
-
-// IsKeptCopy reports whether path is a copy kept aside (damaged or unchecked).
-func IsKeptCopy(path string) bool {
-	b := filepath.Base(path)
-	return strings.Contains(b, DamagedCopyPrefix) || strings.Contains(b, UncheckedCopyPrefix)
-}
+// IsDamagedCopy reports whether path is a damaged copy kept aside.
+func IsDamagedCopy(path string) bool { return strings.Contains(filepath.Base(path), DamagedCopyPrefix) }
 
 // setAsideDamaged copies the damaged database file (and its WAL) as it is to
 // hops.db.damaged-<time> in the data folder, so the data being replaced is
 // never lost, and says so in a notice kept until dismissed. It is not a
 // backup: it isn't listed, downloaded or deleted by HOPS.
 func (bm *BackupManager) setAsideDamaged(reason string) (string, error) {
-	return bm.setAsideCopy(reason, false)
-}
-
-// setAsideCopy is setAsideDamaged; unchecked: the file wasn't checked (not
-// known to be damaged) and the backups were at the ceiling.
-func (bm *BackupManager) setAsideCopy(reason string, unchecked bool) (string, error) {
-	prefix := DamagedCopyPrefix
-	if unchecked {
-		prefix = UncheckedCopyPrefix
-	}
-	base := bm.dbPath + prefix + time.Now().UTC().Format("2006-01-02_15-04-05")
+	base := bm.dbPath + DamagedCopyPrefix + time.Now().UTC().Format("2006-01-02_15-04-05")
 	dst := base
 	for n := 2; ; n++ {
 		if _, err := os.Lstat(dst); os.IsNotExist(err) {
@@ -977,10 +956,6 @@ func (bm *BackupManager) setAsideCopy(reason string, unchecked bool) (string, er
 	// name (its time is UTC without a Z, review N9): the page lists the copy
 	// with its time in this browser's style.
 	why, label := "of its damaged database in its data folder, in place of a safety backup, which can't be made of a damaged database", "Damaged copy kept from"
-	if unchecked {
-		why, label = "of its database in its data folder, in place of a safety backup: HOPS couldn't check the file, and you already have the most automatic "+
-			"backups your settings allow, so a new one would have passed that limit", "Unchecked copy kept from"
-	}
 	bm.damagedKept = &BackupProblem{Kind: ProblemDamagedCopyKept, Trigger: reason, At: time.Now().UTC(), Reason: fmt.Sprintf(
 		"Before %s, HOPS kept a copy %s. "+
 			"It is listed in Settings › Backups as \"%s\" the time at the end of this notice, with Download and Delete. HOPS never deletes it by itself: delete it there "+
@@ -1051,9 +1026,6 @@ type DamagedCopy struct {
 	Name      string    `json:"name"`
 	Size      int64     `json:"size"`
 	CreatedAt time.Time `json:"createdAt"`
-	// Unchecked: kept because the file couldn't be checked (at the ceiling),
-	// not because it is known to be damaged.
-	Unchecked bool `json:"unchecked,omitempty"`
 }
 
 // ErrDamagedCopyNotFound: no damaged copy by that name (or not a valid name).
@@ -1061,8 +1033,7 @@ var ErrDamagedCopyNotFound = errors.New("damaged copy not found")
 
 // damagedCopyPattern is a damaged copy's name for the database file base.
 func (bm *BackupManager) damagedCopyPattern() *regexp.Regexp {
-	b := regexp.QuoteMeta(filepath.Base(bm.dbPath))
-	return regexp.MustCompile(`^` + b + `(` + regexp.QuoteMeta(DamagedCopyPrefix) + `|` + regexp.QuoteMeta(UncheckedCopyPrefix) + `)\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-\d+)?$`)
+	return regexp.MustCompile(`^` + regexp.QuoteMeta(filepath.Base(bm.dbPath)+DamagedCopyPrefix) + `\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-\d+)?$`)
 }
 
 // ListDamagedCopies lists the damaged copies kept aside, newest first. They
@@ -1087,7 +1058,7 @@ func (bm *BackupManager) ListDamagedCopies() ([]DamagedCopy, error) {
 		if wi, err := os.Lstat(filepath.Join(filepath.Dir(bm.dbPath), e.Name()+"-wal")); err == nil {
 			size += wi.Size()
 		}
-		out = append(out, DamagedCopy{Name: e.Name(), Size: size, CreatedAt: fi.ModTime().UTC(), Unchecked: strings.Contains(e.Name(), UncheckedCopyPrefix)})
+		out = append(out, DamagedCopy{Name: e.Name(), Size: size, CreatedAt: fi.ModTime().UTC()})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name > out[j].Name })
 	return out, nil

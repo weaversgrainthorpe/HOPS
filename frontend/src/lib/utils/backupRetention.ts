@@ -10,7 +10,7 @@ const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
  * THE one wording: the Backups page and the report pages' "there is no Undo" text both use it.
  */
 export function retentionSentence(r: BackupRetention): string {
-	const own = 'Backups you make or upload yourself, and the one made before an upgrade, are kept until you delete them.';
+	const own = 'Backups you make or upload yourself, the safety backup taken when you click Restore or Factory reset, and the one made before an upgrade, are kept until you delete them.';
 	// Owner (Task 169): the clean-up hold never lets the automatic backups pass the ceiling.
 	const held = `If HOPS can't check its database file, it deletes none until a check runs cleanly, and makes no new automatic backup once there are ${r.maxCount}.`;
 	if (r.keepDays > 0) {
