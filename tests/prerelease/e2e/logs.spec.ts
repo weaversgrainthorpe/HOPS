@@ -22,12 +22,14 @@ test.describe('Settings › Logs', () => {
 		levelBefore = '';
 	});
 
-	test('the sidebar has Logs after Backups, and it opens the page', async ({ page }) => {
+	test('the sidebar has Logs after Database (which follows Backups), and it opens the page', async ({ page }) => {
 		await page.goto('/settings/dashboards');
 		await expect(side(page).getByRole('link', { name: 'Logs', exact: true })).toBeVisible();
 		const links = side(page).locator('a.side-item');
 		const labels = (await links.allTextContents()).map((t) => t.trim());
-		expect(labels.indexOf('Logs')).toBe(labels.indexOf('Backups') + 1);
+		// Backups, then Database (Task 169), then Logs.
+		expect(labels.indexOf('Database')).toBe(labels.indexOf('Backups') + 1);
+		expect(labels.indexOf('Logs')).toBe(labels.indexOf('Database') + 1);
 		await side(page).getByRole('link', { name: 'Logs', exact: true }).click();
 		await expect(page).toHaveURL(/\/settings\/logs$/);
 		await expect(side(page).getByRole('link', { name: 'Logs', exact: true })).toHaveAttribute('aria-current', 'page');

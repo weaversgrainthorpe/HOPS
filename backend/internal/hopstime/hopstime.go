@@ -218,11 +218,33 @@ func Zones() []string { return slices.Clone(zoneNames) }
 // etcDir is where the computer's zone is read from (a variable so tests can use their own).
 var etcDir = "/etc"
 
-// ComputerZone is the time zone of the computer HOPS runs on, and where it was read: the zone file
-// /etc/localtime links to (Linux, macOS), else the name in /etc/timezone (Debian and Raspberry Pi OS,
-// where /etc/localtime may be a copy). "" when neither gives a zone HOPS knows (Windows, a container
-// with neither file). The TZ variable is not read: settings never come from the environment (tenet 1).
+// lookupTZ reads the TZ variable: how Docker and systemd declare the zone of the computer (or
+// container) HOPS runs on. It is deployment environment, never a setting: it only fills the zone in
+// while nothing is saved, and never overrides a saved one (owner ruling, Task 170). Set in tzenv.go;
+// nil means it isn't read. A variable so tests can give their own.
+var lookupTZ func() (string, bool)
+
+// windowsZone reads the zone Windows is set to, by its Windows name ("GMT Standard Time"). Set in
+// zone_windows.go on Windows; nil elsewhere. A variable so tests can give their own.
+var windowsZone func() (string, error)
+
+// ComputerZone is the time zone of the computer HOPS runs on, and where it was read, in this order:
+//   - the TZ variable (Docker, systemd), a zone name (":Europe/London" too) or a zone file's path;
+//   - the zone file /etc/localtime links to (Linux, macOS);
+//   - the name in /etc/timezone (Debian and Raspberry Pi OS, where /etc/localtime may be a copy);
+//   - Windows' own zone, by its Windows name, through the CLDR mapping (windowsZones).
+//
+// A source that gives nothing HOPS knows (an empty TZ, a POSIX rule such as "AEST-10", a Windows zone
+// with no mapping) is passed over for the next. "" when none gives a zone HOPS knows: HOPS then uses
+// UTC and asks the admin to choose (the time-zone notice).
 func ComputerZone() (name, from string) {
+	if lookupTZ != nil {
+		if tz, ok := lookupTZ(); ok {
+			if n := zoneFromTZ(tz); n != "" {
+				return n, "the TZ variable"
+			}
+		}
+	}
 	lt := filepath.Join(etcDir, "localtime")
 	if target, err := os.Readlink(lt); err == nil {
 		if n := zoneFromPath(target); n != "" && Valid(n) {
@@ -236,7 +258,45 @@ func ComputerZone() (name, from string) {
 			return n, tzFile
 		}
 	}
+	if windowsZone != nil {
+		win, err := windowsZone()
+		if err != nil {
+			slog.Warn("couldn't read Windows' time zone", "component", "settings", "error", err)
+		} else if n := ZoneForWindows(win); n != "" {
+			return n, "Windows (" + win + ")"
+		} else {
+			slog.Warn("Windows' time zone has no matching zone HOPS knows", "component", "settings", "windows_zone", win)
+		}
+	}
 	return "", ""
+}
+
+// zoneFromTZ is the zone a TZ value names: "Europe/London", ":Europe/London" or a zone file's path
+// ("/usr/share/zoneinfo/Europe/London"). "" when it names none HOPS knows (empty, or a POSIX rule).
+func zoneFromTZ(tz string) string {
+	tz = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(tz), ":"))
+	if tz == "" {
+		return ""
+	}
+	if strings.HasPrefix(tz, "/") {
+		if n := zoneFromPath(tz); n != "" && Valid(n) {
+			return n
+		}
+		return ""
+	}
+	if Valid(tz) {
+		return tz
+	}
+	return ""
+}
+
+// ZoneForWindows is the zone for a Windows time zone name ("GMT Standard Time" → "Europe/London"),
+// from the CLDR mapping; "" when it has none HOPS knows.
+func ZoneForWindows(win string) string {
+	if n, ok := windowsZones[strings.TrimSpace(win)]; ok && Valid(n) {
+		return n
+	}
+	return ""
 }
 
 // zoneFromPath is the zone name in a zone file's path: ".../zoneinfo/Europe/London" → "Europe/London"

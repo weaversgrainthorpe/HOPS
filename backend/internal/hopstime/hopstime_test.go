@@ -1,9 +1,11 @@
 package hopstime
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -28,9 +30,11 @@ func withEtc(t *testing.T, files map[string]string, link string) {
 			t.Fatal(err)
 		}
 	}
-	old, prev := etcDir, Current()
+	old, prev, oldTZ, oldWin := etcDir, Current(), lookupTZ, windowsZone
 	etcDir = dir
-	t.Cleanup(func() { etcDir = old; Restore(prev) })
+	// Only the files given here: no TZ (the test process has TZ=Australia/Sydney) and no Windows.
+	lookupTZ, windowsZone = nil, nil
+	t.Cleanup(func() { etcDir, lookupTZ, windowsZone = old, oldTZ, oldWin; Restore(prev) })
 }
 
 func TestGoClockIsUTC(t *testing.T) {
@@ -160,6 +164,129 @@ func TestZonesListLoads(t *testing.T) {
 	for _, n := range z {
 		if !Valid(n) {
 			t.Errorf("listed zone %q doesn't load (with the zone data built in)", n)
+		}
+	}
+}
+
+// withTZ gives ComputerZone a TZ variable (set: whether it is set at all).
+func withTZ(t *testing.T, value string, set bool) {
+	t.Helper()
+	lookupTZ = func() (string, bool) { return value, set }
+}
+
+// Owner ruling (Task 170): the saved setting, then TZ, then /etc/localtime, then /etc/timezone, then
+// (on Windows) Windows' own zone, then UTC with the notice.
+func TestComputerZonePrecedence(t *testing.T) {
+	t.Run("TZ wins over /etc/localtime and /etc/timezone", func(t *testing.T) {
+		withEtc(t, map[string]string{"timezone": "Europe/Dublin\n"}, "/usr/share/zoneinfo/Europe/London")
+		withTZ(t, "Asia/Tokyo", true)
+		if n, from := ComputerZone(); n != "Asia/Tokyo" || from != "the TZ variable" {
+			t.Fatalf("ComputerZone = %q from %q", n, from)
+		}
+	})
+	t.Run("the saved zone wins over TZ", func(t *testing.T) {
+		withEtc(t, nil, "/usr/share/zoneinfo/Europe/London")
+		withTZ(t, "Asia/Tokyo", true)
+		if st := Apply(hopsZone); st.Name != hopsZone || !st.Saved || st.Computer != "Asia/Tokyo" {
+			t.Fatalf("Apply = %+v", st)
+		}
+	})
+	for tz, want := range map[string]string{
+		":Europe/Berlin":                      "Europe/Berlin",
+		"/usr/share/zoneinfo/America/Chicago": "America/Chicago",
+		" Pacific/Auckland ":                  "Pacific/Auckland",
+	} {
+		t.Run("TZ="+tz, func(t *testing.T) {
+			withEtc(t, nil, "/usr/share/zoneinfo/Europe/London")
+			withTZ(t, tz, true)
+			if n, _ := ComputerZone(); n != want {
+				t.Fatalf("ComputerZone = %q, want %q", n, want)
+			}
+		})
+	}
+	// A TZ that names no zone HOPS knows (empty, a POSIX rule, nonsense) is passed over.
+	for _, tz := range []string{"", "AEST-10", "Mars/Olympus_Mons", "/etc/passwd"} {
+		t.Run("TZ unusable "+tz, func(t *testing.T) {
+			withEtc(t, nil, "/usr/share/zoneinfo/Europe/London")
+			withTZ(t, tz, true)
+			if n, from := ComputerZone(); n != "Europe/London" || !strings.HasSuffix(from, "localtime") {
+				t.Fatalf("ComputerZone = %q from %q, want /etc/localtime's Europe/London", n, from)
+			}
+		})
+	}
+	t.Run("TZ not set", func(t *testing.T) {
+		withEtc(t, map[string]string{"timezone": "Europe/Dublin\n"}, "")
+		withTZ(t, "", false)
+		if n, _ := ComputerZone(); n != "Europe/Dublin" {
+			t.Fatalf("ComputerZone = %q", n)
+		}
+	})
+	t.Run("TZ=UTC asks", func(t *testing.T) {
+		withEtc(t, nil, "/usr/share/zoneinfo/Europe/London")
+		withTZ(t, "UTC", true)
+		if st := Apply(""); st.Name != "UTC" || !st.UsesUTCByDefault() {
+			t.Fatalf("Apply = %+v", st)
+		}
+	})
+}
+
+// Tenet 4: Windows doesn't start on UTC needlessly. Its zone is read by its Windows name and mapped
+// through the CLDR table; one with no mapping is UTC with the notice.
+func TestWindowsZones(t *testing.T) {
+	for win, want := range map[string]string{
+		"GMT Standard Time":         "Europe/London",
+		"W. Europe Standard Time":   "Europe/Berlin",
+		"Romance Standard Time":     "Europe/Paris",
+		"Eastern Standard Time":     "America/New_York",
+		"Pacific Standard Time":     "America/Los_Angeles",
+		"AUS Eastern Standard Time": "Australia/Sydney",
+		"Tokyo Standard Time":       "Asia/Tokyo",
+		"India Standard Time":       "Asia/Calcutta",
+	} {
+		t.Run(win, func(t *testing.T) {
+			withEtc(t, nil, "")
+			windowsZone = func() (string, error) { return win, nil }
+			st := Apply("")
+			if st.Name != want || st.Computer != want || st.UsesUTCByDefault() {
+				t.Fatalf("Windows %q: %+v, want %s", win, st, want)
+			}
+		})
+	}
+	t.Run("UTC on Windows asks", func(t *testing.T) {
+		withEtc(t, nil, "")
+		windowsZone = func() (string, error) { return "UTC", nil }
+		if st := Apply(""); st.Name != "Etc/UTC" || !st.UsesUTCByDefault() {
+			t.Fatalf("%+v", st)
+		}
+	})
+	t.Run("no mapping: UTC with the notice", func(t *testing.T) {
+		withEtc(t, nil, "")
+		windowsZone = func() (string, error) { return "Mars Standard Time", nil }
+		if st := Apply(""); st.Name != "UTC" || st.Computer != "" || !st.UsesUTCByDefault() {
+			t.Fatalf("%+v", st)
+		}
+	})
+	t.Run("can't read it: UTC with the notice", func(t *testing.T) {
+		withEtc(t, nil, "")
+		windowsZone = func() (string, error) { return "", errors.New("access denied") }
+		if st := Apply(""); st.Name != "UTC" || !st.UsesUTCByDefault() {
+			t.Fatalf("%+v", st)
+		}
+	})
+	t.Run("TZ still wins on Windows", func(t *testing.T) {
+		withEtc(t, nil, "")
+		windowsZone = func() (string, error) { return "GMT Standard Time", nil }
+		withTZ(t, "Asia/Tokyo", true)
+		if n, _ := ComputerZone(); n != "Asia/Tokyo" {
+			t.Fatalf("ComputerZone = %q", n)
+		}
+	})
+	if len(windowsZones) < 100 {
+		t.Fatalf("the Windows table has only %d zones", len(windowsZones))
+	}
+	for win, n := range windowsZones {
+		if !Valid(n) {
+			t.Errorf("Windows %q maps to %q, which doesn't load", win, n)
 		}
 	}
 }

@@ -2097,12 +2097,13 @@ hours*), and a time HOPS doesn't know reads *an unknown time*.
 **One time zone.** Every date and time HOPS shows is in the HOPS time
 zone, for everyone who opens it, whatever the time zone of the phone or
 computer they are looking on. HOPS fills it in from the computer it runs
-on. To check or change it, open **Settings › Global settings**, go to
+on (the zone its TZ variable names, as Docker and systemd set it; else the
+computer's own setting, Windows included). To check or change it, open **Settings › Global settings**, go to
 **Time zone**, start typing a place's name in the box (for example
 `London`), pick your zone from the list (for example *Europe/London*), and
 click **Save** on its row. Until you save one, the row says *Taken from
 the computer HOPS runs on*. If that computer is set to UTC, or HOPS can't
-read its time zone (Windows, some containers), HOPS uses UTC and shows a
+read its time zone (some containers), HOPS uses UTC and shows a
 notice at the top of every page you see while signed in, asking you to
 choose: choose yours, or click **Save** to keep UTC, and the notice goes.
 A change shows on every page that is opened or reloaded after it, and on
