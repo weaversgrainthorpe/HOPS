@@ -26,13 +26,6 @@ import (
 )
 
 const (
-	// DefaultKeepCount is how many backups rotation keeps when no keep-count
-	// is configured (the backup.keep_count setting's default).
-	DefaultKeepCount = 10
-	// MinKeepCount and MaxKeepCount bound the keep-count, whatever the
-	// configured value (the settings registry enforces the same bounds).
-	MinKeepCount = 3
-	MaxKeepCount = 100
 	// BackupPrefix is the prefix for backup files
 	BackupPrefix = "hops-backup-"
 	// BackupSuffix is the suffix for backup files
@@ -89,9 +82,6 @@ const (
 	ProblemBackupFailed   = "backup-failed"
 	ProblemRotationFailed = "rotation-failed"
 	ProblemRestoreFailed  = "restore-failed"
-	// ProblemCeilingDeleted is not a failure but must be seen: backups newer
-	// than keep_days were deleted to stay under max_count.
-	ProblemCeilingDeleted = "ceiling-deleted"
 	// ProblemRestoreRecovered reports what startup did with an interrupted
 	// restore (undone, or completed). Dismissible.
 	ProblemRestoreRecovered = "restore-recovered"
@@ -122,8 +112,9 @@ type BackupProblem struct {
 	Reason  string    `json:"reason"`
 	// Count is how many problems (the database check's links and data).
 	Count int `json:"count,omitempty"`
-	// FileUnchecked: the database check couldn't check the file itself (the
-	// clean-ups are held then; not when only the links or data weren't checked).
+	// FileUnchecked: the database check couldn't check the file itself (not
+	// only the links or data). Backups and their clean-up go on as usual
+	// (owner, Task 172: "Same rule, always"); the backup is marked.
 	FileUnchecked bool `json:"fileUnchecked,omitempty"`
 }
 
@@ -189,7 +180,6 @@ type BackupManager struct {
 	startupPendingSince time.Time
 	rotateErr           *BackupProblem // the latest cleanup that could not delete, until one works
 	restore             *BackupProblem // a staged restore that could not be applied at startup
-	ceiling             *BackupProblem // backups within keep_days deleted for max_count, until dismissed
 	recovered           *BackupProblem // an interrupted restore was undone / completed at startup, until dismissed
 	// The notices file itself: unreadable/damaged at load (dismissible;
 	// also cleared by the next successful save), and a save that failed
@@ -206,7 +196,12 @@ type BackupManager struct {
 	dbProblems  *BackupProblem
 	dbUnchecked *BackupProblem
 	damagedKept *BackupProblem // a damaged database kept aside (dismissible, kept across restarts)
-	overCeiling *BackupProblem // more automatic backups than the ceiling, said until they are back within it
+	overNumber  *BackupProblem // more backups than the number, only kept-until-deleted ones left over (or they couldn't be counted)
+	// cleanupWait: the automatic clean-ups (after a backup, daily) delete
+	// nothing before this moment (the day after the upgrade to one number,
+	// Task 172; until the settings are read at start). Clean up now is the
+	// admin's own choice and doesn't wait. Guarded by mu.
+	cleanupWait time.Time
 	markErr     *BackupProblem // a "made without a check" mark couldn't be written (dismissible)
 	createMu    sync.Mutex     // one backup at a time, check to clean-up (lock order: before mu and atticMu)
 	chk         checkState
@@ -237,10 +232,11 @@ func NewBackupManager(dbPath string) *BackupManager {
 }
 
 // persistedNotices is backups/.notices.json: the dismissible notices
-// (restore-failed, ceiling-deleted), kept until the admin dismisses them.
+// (restore-failed and the others below), kept until the admin dismisses them.
+// An older file's "ceiling" notice (backups deleted for "Never keep more
+// than", before Task 172) is no longer read: that setting is gone.
 type persistedNotices struct {
 	Restore   *BackupProblem `json:"restore,omitempty"`
-	Ceiling   *BackupProblem `json:"ceiling,omitempty"`
 	Recovered *BackupProblem `json:"recovered,omitempty"`
 	Images    *BackupProblem `json:"images,omitempty"`
 	Index     *BackupProblem `json:"index,omitempty"`
@@ -278,7 +274,7 @@ func (bm *BackupManager) loadNotices() {
 			Reason: "the saved backup notices are damaged (the details are in Settings › Logs); a notice may be missing"}
 		return
 	}
-	bm.restore, bm.ceiling, bm.recovered, bm.restoreImages, bm.indexRebuilt = pn.Restore, pn.Ceiling, pn.Recovered, pn.Images, pn.Index
+	bm.restore, bm.recovered, bm.restoreImages, bm.indexRebuilt = pn.Restore, pn.Recovered, pn.Images, pn.Index
 	bm.dbDamaged = pn.Damaged
 	bm.damagedKept = pn.DamagedKept
 	bm.markErr = pn.MarkUnwritten
@@ -294,14 +290,14 @@ func (bm *BackupManager) loadNotices() {
 func (bm *BackupManager) saveNoticesLocked() {
 	path := filepath.Join(bm.backupDir, noticesFile)
 	err := func() error {
-		if bm.restore == nil && bm.ceiling == nil && bm.recovered == nil && bm.restoreImages == nil && bm.indexRebuilt == nil && bm.dbDamaged == nil && bm.damagedKept == nil && bm.markErr == nil &&
+		if bm.restore == nil && bm.recovered == nil && bm.restoreImages == nil && bm.indexRebuilt == nil && bm.dbDamaged == nil && bm.damagedKept == nil && bm.markErr == nil &&
 			bm.chk.lastFullAt.IsZero() {
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 				return err
 			}
 			return nil
 		}
-		pn := persistedNotices{Restore: bm.restore, Ceiling: bm.ceiling, Recovered: bm.recovered, Images: bm.restoreImages, Index: bm.indexRebuilt,
+		pn := persistedNotices{Restore: bm.restore, Recovered: bm.recovered, Images: bm.restoreImages, Index: bm.indexRebuilt,
 			Damaged: bm.dbDamaged, DamagedByFull: bm.dbDamaged != nil && bm.chk.damagedByFull, DamagedKept: bm.damagedKept, MarkUnwritten: bm.markErr}
 		if !bm.chk.lastFullAt.IsZero() {
 			t := bm.chk.lastFullAt
@@ -349,8 +345,8 @@ func SharedBackupManager(dbPath string) *BackupManager {
 	return bm
 }
 
-// SetRetention sets where the retention policy comes from (the backup.*
-// settings). The policy is normalized (RetentionPolicy.Normalized).
+// SetRetention sets where the retention policy comes from (the "Number of
+// backups kept" setting). The policy is normalized (RetentionPolicy.Normalized).
 func (bm *BackupManager) SetRetention(fn func() RetentionPolicy) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
@@ -381,8 +377,8 @@ func (bm *BackupManager) Problems() []BackupProblem {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
 	var out []BackupProblem
-	for _, p := range []*BackupProblem{bm.restore, bm.backupErr, bm.rotateErr, bm.ceiling, bm.recovered, bm.noticesLoadErr, bm.noticesSaveErr, bm.journalErr, bm.journalMode, bm.appIcons,
-		bm.atticBlocked, bm.atticFailed, bm.atticLargeP, bm.restoreImages, bm.indexRebuilt, bm.dbDamaged, bm.dbProblems, bm.dbUnchecked, bm.damagedKept, bm.overCeiling, bm.markErr} {
+	for _, p := range []*BackupProblem{bm.restore, bm.backupErr, bm.rotateErr, bm.recovered, bm.noticesLoadErr, bm.noticesSaveErr, bm.journalErr, bm.journalMode, bm.appIcons,
+		bm.atticBlocked, bm.atticFailed, bm.atticLargeP, bm.restoreImages, bm.indexRebuilt, bm.dbDamaged, bm.dbProblems, bm.dbUnchecked, bm.damagedKept, bm.overNumber, bm.markErr} {
 		if p != nil {
 			out = append(out, *p)
 		}
@@ -391,16 +387,14 @@ func (bm *BackupManager) Problems() []BackupProblem {
 	return out
 }
 
-// DismissProblem drops a dismissible notice (ceiling-deleted or
-// restore-failed) and forgets it across restarts. It reports whether there
+// DismissProblem drops a dismissible notice (restore-failed and the other
+// reports of what happened) and forgets it across restarts. It reports whether there
 // was one; failures (backup, cleanup) are not dismissible.
 func (bm *BackupManager) DismissProblem(kind string) bool {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
 	var had bool
 	switch kind {
-	case ProblemCeilingDeleted:
-		had, bm.ceiling = bm.ceiling != nil, nil
 	case ProblemRestoreFailed:
 		had, bm.restore = bm.restore != nil, nil
 	case ProblemRestoreRecovered:
@@ -543,16 +537,6 @@ func (bm *BackupManager) noteBackup(reason string, err error) {
 	var be *BackupBusyError
 	if errors.As(err, &be) {
 		bm.backupErr = &BackupProblem{Kind: ProblemBackupSkippedBusy, Trigger: reason, At: time.Now().UTC(), Reason: be.Error()}
-		return
-	}
-	var ce *CeilingHeldError
-	if errors.As(err, &ce) {
-		// Skipped on purpose: the ceiling is never passed while nothing older is deleted.
-		n := ce.Max
-		if ce.CountErr != nil {
-			n = 0 // the notice then says the backups couldn't be counted
-		}
-		bm.backupErr = &BackupProblem{Kind: ProblemBackupSkippedCeiling, Trigger: reason, At: time.Now().UTC(), Reason: ce.Error(), Count: n}
 		return
 	}
 	var de *DamagedError
@@ -802,8 +786,8 @@ func (bm *BackupManager) createBackupLocked(reason string, db *sql.DB) (string, 
 	if err := bm.createHook(reason); err != nil {
 		return "", false, err
 	}
-	// One backup at a time, from its check to its clean-up (re-review S1): two
-	// at once could each see one free slot under the ceiling. Lock order: the
+	// One backup at a time, from its check to its clean-up (re-review S1), so
+	// two clean-ups never plan from the same list. Lock order: the
 	// callers hold no transaction (and bgMu or iconFilesMu, if ever, before
 	// this); bm.mu and atticMu are only taken inside it.
 	if err := bm.lockCreate(reason); err != nil {
@@ -812,7 +796,8 @@ func (bm *BackupManager) createBackupLocked(reason string, db *sql.DB) (string, 
 	defer bm.createMu.Unlock()
 	// The database check first (Task 169): a damaged file is never backed up
 	// (and nothing older is deleted), so good backups are never rotated away
-	// for damaged ones; a check that couldn't run keeps every older backup too.
+	// for damaged ones. A check that couldn't run still backs up and cleans up
+	// as usual, and marks the backup (owner, Task 172: "Same rule, always").
 	g, err := bm.backupGate(db, reason)
 	if err != nil {
 		return "", false, err
@@ -822,7 +807,7 @@ func (bm *BackupManager) createBackupLocked(reason string, db *sql.DB) (string, 
 		return p, false, err
 	}
 	bm.afterGateHook(reason)
-	keepOld := g == gateKeepOld
+	unchecked := g == gateUnchecked
 	if err := os.MkdirAll(bm.backupDir, 0700); err != nil {
 		return "", false, fmt.Errorf("failed to create backup directory: %w", err)
 	}
@@ -872,18 +857,16 @@ func (bm *BackupManager) createBackupLocked(reason string, db *sql.DB) (string, 
 
 	slog.Info("created backup", "component", "backup", "name", backupName)
 
-	if keepOld {
+	if unchecked {
 		// Made while the file couldn't be checked: said on its row (and by a
 		// manual backup's answer), as it may hold the same damage.
 		bm.writeUncheckedMark(backupName)
-		slog.Warn("no older backup deleted after this backup: the database check didn't find the database sound", "component", "backup", "name", backupName)
-	} else if err := bm.cleanupOldBackups(true); err != nil {
-		// This run's own check found the file sound: its clean-up runs even if
-		// another check has meanwhile recorded a hold (re-review S1).
+	}
+	if err := bm.cleanupOldBackups(); err != nil {
 		slog.Warn("failed to cleanup old backups", "component", "backup", "error", err)
 	}
-	bm.noteOverCeiling()
-	return backupPath, keepOld, nil
+	bm.noteOverNumber()
+	return backupPath, unchecked, nil
 }
 
 // uncheckedMarkPath marks a backup made while the file couldn't be checked.
@@ -928,40 +911,39 @@ func (bm *BackupManager) writeUncheckedMark(name string) {
 	}
 }
 
-// NoteOverCeiling counts the automatic backups against "Never keep more than"
-// and says it when they are over, for any reason; it goes once they are back
-// within it. It runs after every backup, Delete, clean-up and at start
-// (re-review T1), so it is never stale. A listing that fails is said too.
-func (bm *BackupManager) NoteOverCeiling() { bm.noteOverCeiling() }
+// NoteOverNumber counts every backup against "Number of backups kept" and
+// says it when, after what a clean-up deletes, there are still more: only
+// kept-until-deleted ones are left over the number (owner, Task 172: "Make
+// it, go over, say so"). It goes once they are back within it. It runs after
+// every backup, Delete, clean-up, a change of the number and at start, so it
+// is never stale. A listing that fails is said too: nothing is deleted then.
+func (bm *BackupManager) NoteOverNumber() { bm.noteOverNumber() }
 
-func (bm *BackupManager) noteOverCeiling() {
-	max := bm.Retention().MaxCount
+func (bm *BackupManager) noteOverNumber() {
+	p := bm.Retention()
 	list, err := bm.ListBackups()
-	n := 0
-	for _, b := range list {
-		if !IsProtectedBackup(b.Name) {
-			n++
-		}
-	}
-	damaged := bm.DatabaseDamaged()
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
-	switch {
-	case err != nil:
-		bm.overCeiling = &BackupProblem{Kind: ProblemOverCeiling, At: time.Now().UTC(), Reason: "HOPS couldn't count its backups (" + plainerr.Reason(err) +
-			"), so it can't tell whether there are more than \"Never keep more than\" allows. Reload Settings › Backups; if this stays, see Settings › Logs"}
-	case n <= max:
-		bm.overCeiling = nil
-	default:
-		slog.Error("more automatic backups than the ceiling allows", "component", "backup", "count", n, "max", max)
-		how := "To delete some now, use Clean up now or Delete in Settings › Backups"
-		if damaged {
-			how = "While the database is damaged HOPS deletes none by itself and Clean up now is refused: delete some with Delete in Settings › Backups, or restore a recent backup"
-		}
-		bm.overCeiling = &BackupProblem{Kind: ProblemOverCeiling, At: time.Now().UTC(), Count: n,
-			Reason: fmt.Sprintf("There are %d automatic backups, more than the %d that \"Never keep more than\" allows (Settings › Global settings › Backups). "+
-				"HOPS couldn't bring them down to that number this time; it tries again at its next clean-up, once a check of the database runs cleanly. %s", n, max, how)}
+	if err != nil {
+		bm.overNumber = &BackupProblem{Kind: ProblemOverNumber, At: time.Now().UTC(), Reason: "HOPS couldn't count its backups (" + plainerr.Reason(err) +
+			"), so it deleted none and can't tell whether there are more than Number of backups kept. Reload Settings › Backups; if this stays, see Settings › Logs"}
+		return
 	}
+	left := KeptOverNumber(list, p)
+	if left == 0 {
+		bm.overNumber = nil
+		return
+	}
+	kept := 0
+	for _, b := range list {
+		if IsProtectedBackup(b.Name) {
+			kept++
+		}
+	}
+	slog.Warn("more backups than Number of backups kept: the rest are kept until the admin deletes them", "component", "backup", "count", left, "number", p.Count, "kept", kept)
+	bm.overNumber = &BackupProblem{Kind: ProblemOverNumber, At: time.Now().UTC(), Count: left,
+		Reason: fmt.Sprintf("You have more kept-until-deleted backups than Number of backups kept (%d of your %d backups are kept until you delete them, "+
+			"and the number is %d). Delete some on Settings › Backups", kept, left, p.Count)}
 }
 
 // ListBackups returns a list of available backups sorted by date (newest first)
@@ -1741,30 +1723,51 @@ func (bm *BackupManager) DeleteBackup(backupName string) error {
 
 	slog.Info("deleted backup", "component", "backup", "name", backupName)
 	bm.sweepAfterCleanup()
-	bm.noteOverCeiling()
+	bm.noteOverNumber()
 	return nil
 }
 
-// CleanupOldBackups deletes what the retention policy says (PlanRetention).
-// A backup it cannot delete is recorded (Problems) until a later cleanup
-// works, and returned as an error; deletions within keep_days (for the
-// ceiling) are recorded as a notice too.
+// CleanupOldBackups deletes what the retention policy says (PlanRetention):
+// the daily clean-up. A backup it cannot delete is recorded (Problems) until
+// a later cleanup works, and returned as an error.
 func (bm *BackupManager) CleanupOldBackups() error {
-	err := bm.cleanupOldBackups(false)
-	bm.noteOverCeiling() // the daily clean-up: the count is said again (T1)
+	err := bm.cleanupOldBackups()
+	bm.noteOverNumber() // the daily clean-up: the count is said again (T1)
 	return err
 }
 
-// cleanupOldBackups is CleanupOldBackups; ownCheck: the backup just made had
-// its own check find the file sound, so that result decides, not a hold
-// another check recorded meanwhile (re-review S1).
-func (bm *BackupManager) cleanupOldBackups(ownCheck bool) error {
+// SetCleanupWait makes the automatic clean-ups (after a backup, daily) delete
+// nothing before until (zero: no wait). Start-up sets it to "until the
+// settings are read" before its first backups, and the router then to the
+// day after the upgrade to one number (Task 172), so no backup is deleted by
+// the new rule before its notice has been shown.
+func (bm *BackupManager) SetCleanupWait(until time.Time) {
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	bm.cleanupWait = until
+}
+
+// CleanupWait is the moment the automatic clean-ups wait for (zero: none, or past).
+func (bm *BackupManager) CleanupWait() time.Time {
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	if !bm.cleanupWait.After(time.Now()) {
+		return time.Time{}
+	}
+	return bm.cleanupWait
+}
+
+// cleanupOldBackups is CleanupOldBackups and the clean-up after a backup
+// (Clean up now, CleanupConfirmed, is the admin's own choice and doesn't wait).
+func (bm *BackupManager) cleanupOldBackups() error {
 	// While the database is damaged no backup is deleted by itself: the older
 	// ones may be the only good copies (the damage notice says so).
-	// A hold for damage always wins; a hold for "couldn't check" doesn't
-	// over a backup whose own check found the file sound.
-	if err := bm.CleanupHeld(); err != nil && !(ownCheck && errors.Is(err, ErrCleanupWhileUnchecked)) {
+	if err := bm.CleanupHeld(); err != nil {
 		slog.Warn("old backups not cleaned up: every older backup is kept", "component", "backup", "why", err)
+		return nil
+	}
+	if w := bm.CleanupWait(); !w.IsZero() {
+		slog.Info("old backups not cleaned up yet: the automatic clean-ups wait (for the settings at start, or the day after the move to Number of backups kept)", "component", "backup", "until", w.UTC().Format(time.RFC3339))
 		return nil
 	}
 	plan, err := bm.PlanCleanup()
@@ -1784,7 +1787,7 @@ func (bm *BackupManager) PlanCleanup() ([]RetentionDeletion, error) {
 	if err != nil {
 		return nil, err
 	}
-	return PlanRetention(all, bm.Retention(), time.Now()), nil
+	return PlanRetention(all, bm.Retention()), nil
 }
 
 // CleanupConfirmed deletes those of names that the policy still deletes now
@@ -1811,39 +1814,42 @@ func (bm *BackupManager) CleanupConfirmed(names []string) ([]string, error) {
 	}
 	deleted, err := bm.deletePlanned(chosen)
 	bm.sweepAfterCleanup()
-	bm.noteOverCeiling() // Clean up now: the count is said again (T1)
+	bm.noteOverNumber() // Clean up now: the count is said again (T1)
 	return deleted, err
 }
 
+// deletePlanned deletes the planned backups. One that can't be deleted is
+// named, with why, in the clean-up notice; the rest carry on.
 func (bm *BackupManager) deletePlanned(plan []RetentionDeletion) ([]string, error) {
-	var deleted, failed []string
-	ceiling := 0
+	var deleted, failed, words []string
 	for _, d := range plan {
 		if err := bm.remove(filepath.Join(bm.backupDir, d.Name)); err != nil {
 			slog.Warn("failed to remove old backup", "component", "backup", "name", d.Name, "error", err)
-			failed = append(failed, d.Name+": "+errText(err))
-			continue
+			failed = append(failed, d.Name+" ("+errText(err)+")")
+			words = append(words, d.Name+" ("+plainerr.Reason(err)+")")
+			continue // the rest carry on
 		}
 		slog.Info("removed old backup", "component", "backup", "name", d.Name, "reason", d.Reason)
 		bm.removeBackupExtras(d.Name)
 		deleted = append(deleted, d.Name)
-		if d.OverCeiling {
-			ceiling++
-		}
 	}
-	var err error
-	if len(failed) > 0 {
-		err = fmt.Errorf("could not delete %d old backup(s): %s", len(failed), strings.Join(failed, "; "))
+	if len(failed) == 0 {
+		bm.noteCleanup(nil)
+		return deleted, nil
 	}
-	bm.noteCleanup(err)
-	if ceiling > 0 {
-		p := bm.Retention()
-		bm.mu.Lock()
-		bm.ceiling = &BackupProblem{Kind: ProblemCeilingDeleted, At: time.Now(),
-			Reason: fmt.Sprintf("HOPS deleted %d automatic %s newer than %d days, so that it keeps no more than %d", ceiling, map[bool]string{true: "backup", false: "backups"}[ceiling == 1], p.KeepDays, p.MaxCount)}
-		bm.saveNoticesLocked()
-		bm.mu.Unlock()
+	err := fmt.Errorf("couldn't delete %d old backups: %s", len(failed), strings.Join(failed, "; "))
+	slog.Error("old backups could not be deleted", "component", "backup", "error", err)
+	// The notice names each backup and why, in plain words (Task 172 §5).
+	reason := "the old backup " + words[0] + " couldn't be deleted"
+	if len(words) > 1 {
+		reason = fmt.Sprintf("%d old backups couldn't be deleted: %s", len(words), strings.Join(words, "; "))
 	}
+	if len(deleted) > 0 {
+		reason += fmt.Sprintf("; the other %d were deleted", len(deleted))
+	}
+	bm.mu.Lock()
+	bm.rotateErr = &BackupProblem{Kind: ProblemRotationFailed, At: time.Now(), Reason: reason}
+	bm.mu.Unlock()
 	return deleted, err
 }
 

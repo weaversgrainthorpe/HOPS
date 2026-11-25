@@ -18,7 +18,7 @@ import (
 // safety backup's cleanup ran before the target was staged).
 func TestRestoreOldestKeptBackupKeepsTarget(t *testing.T) {
 	bm, dbPath := setupBackupTest(t)
-	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{KeepCount: 3, MaxCount: 3} })
+	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{Count: 3} })
 	db := openDB(t, dbPath)
 	var names []string
 	for i := 0; i < 3; i++ {
@@ -221,22 +221,12 @@ func TestDiscardPendingRestore(t *testing.T) {
 	}
 }
 
-// I2 + I3: the restore-failed and ceiling notices are dismissible and
+// I2 + I3: the restore-failed and restore-recovered notices are dismissible and
 // survive a restart (backups/.notices.json) until dismissed.
 func TestDismissibleNoticesPersist(t *testing.T) {
 	bm, dbPath := setupBackupTest(t)
 	bm.RecordRestoreFailure(errors.New("stage broken"))
-	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{KeepCount: 3, KeepDays: 3650, MaxCount: 3} })
-	os.MkdirAll(bm.backupDir, 0o755)
-	for i := 0; i < 5; i++ {
-		name := filepath.Join(bm.backupDir, BackupPrefix+"2026-01-01_00-00-"+padZero(i)+"_startup"+BackupSuffix)
-		os.WriteFile(name, []byte("x"), 0o644)
-		mt := time.Now().Add(-time.Duration(i) * time.Minute)
-		os.Chtimes(name, mt, mt)
-	}
-	if err := bm.CleanupOldBackups(); err != nil {
-		t.Fatal(err)
-	}
+	bm.RecordRestoreRecovery(OutcomeUndone)
 	kinds := func(b *BackupManager) map[string]BackupProblem {
 		m := map[string]BackupProblem{}
 		for _, p := range b.Problems() {
@@ -245,19 +235,19 @@ func TestDismissibleNoticesPersist(t *testing.T) {
 		return m
 	}
 	if k := kinds(bm); len(k) != 2 {
-		t.Fatalf("want restore-failed + ceiling, got %+v", k)
+		t.Fatalf("want restore-failed + restore-recovered, got %+v", k)
 	}
 
 	// "Restart": a fresh manager for the same DB loads them.
 	again := NewBackupManager(dbPath)
 	k := kinds(again)
-	if _, ok := k[ProblemCeilingDeleted]; !ok {
-		t.Fatalf("ceiling notice lost on restart: %+v", k)
+	if _, ok := k[ProblemRestoreRecovered]; !ok {
+		t.Fatalf("restore-recovered notice lost on restart: %+v", k)
 	}
 	if _, ok := k[ProblemRestoreFailed]; !ok {
 		t.Fatalf("restore-failed notice lost on restart: %+v", k)
 	}
-	if !again.DismissProblem(ProblemCeilingDeleted) || !again.DismissProblem(ProblemRestoreFailed) {
+	if !again.DismissProblem(ProblemRestoreRecovered) || !again.DismissProblem(ProblemRestoreFailed) {
 		t.Fatal("dismiss reported nothing")
 	}
 	if k := kinds(NewBackupManager(dbPath)); len(k) != 0 {

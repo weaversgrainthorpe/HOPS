@@ -33,7 +33,9 @@ import (
 // only reads and never fixes anything. A check that couldn't run (the
 // database was busy, it took too long, a read failed) says so: it is never
 // "no problems". Physical damage stops new backups and the deleting of old
-// ones, so good backups are never rotated away for damaged ones.
+// ones, so good backups are never rotated away for damaged ones. A check that
+// couldn't run changes nothing about backups: they are made and cleaned up as
+// usual, and marked (owner, Task 172: "Same rule, always").
 
 // Finding kinds.
 const (
@@ -75,12 +77,10 @@ const (
 	// ProblemDamagedCopyKept: a damaged database was kept aside before a
 	// restore or a factory reset. Dismissible; kept across restarts.
 	ProblemDamagedCopyKept = "damaged-copy-kept"
-	// ProblemBackupSkippedCeiling: a backup not made because the file couldn't
-	// be checked and the automatic backups are at the ceiling (Count).
-	ProblemBackupSkippedCeiling = "backup-skipped-ceiling"
-	// ProblemOverCeiling: more automatic backups than the ceiling (Count), or
-	// they couldn't be counted.
-	ProblemOverCeiling = "over-ceiling"
+	// ProblemOverNumber: more backups than "Number of backups kept" with only
+	// kept-until-deleted ones left over (Count: how many there are), or the
+	// backups couldn't be counted (Task 172).
+	ProblemOverNumber = "over-number"
 	// ProblemMarkUnwritten: a "made without a check" mark couldn't be written. Dismissible.
 	ProblemMarkUnwritten = "mark-unwritten"
 	// ProblemBackupSkippedBusy: the backup before a save wasn't made because
@@ -196,8 +196,9 @@ type CheckStatus struct {
 	// quick check can pass while damage the full check found is on record):
 	// the page shows "damaged" whenever it is set (review I3).
 	Damaged *DamageOnRecord `json:"damaged,omitempty"`
-	// CleanupHeld: no older backup is deleted (not after a backup, nor by the
-	// daily clean-up or Clean up now) until a check runs cleanly.
+	// CleanupHeld: the database is damaged, so no older backup is deleted (not
+	// after a backup, nor by the daily clean-up or Clean up now) until a check
+	// finds it sound or a backup is restored.
 	CleanupHeld bool `json:"cleanupHeld,omitempty"`
 }
 
@@ -221,7 +222,7 @@ func (bm *BackupManager) CheckStatus() CheckStatus {
 	if bm.dbDamaged != nil {
 		s.Damaged = &DamageOnRecord{Reason: bm.dbDamaged.Reason, Since: bm.dbDamaged.At.UTC().Format(time.RFC3339), ByFull: bm.chk.damagedByFull}
 	}
-	s.CleanupHeld = bm.dbDamaged != nil || (bm.dbUnchecked != nil && bm.dbUnchecked.FileUnchecked)
+	s.CleanupHeld = bm.dbDamaged != nil
 	if bm.chk.running {
 		s.RunningSince = bm.chk.runningSince.UTC().Format(time.RFC3339)
 		s.RunningTrigger = bm.chk.runningTrigger
@@ -763,8 +764,8 @@ func (bm *BackupManager) RecordCheck(res CheckResult) {
 		bm.dbUnchecked = nil
 	case len(res.Unchecked) > 0:
 		// FileUnchecked: the file part itself didn't run, so a new backup may be
-		// damaged and every older one is kept. Only HOPS's data or the links
-		// not checked says nothing about the backups (re-review R1).
+		// damaged (it is marked). Only HOPS's data or the links not checked
+		// says nothing about the backups (re-review R1).
 		bm.dbUnchecked = &BackupProblem{Kind: ProblemDatabaseUnchecked, Trigger: res.Trigger, At: at, Reason: strings.Join(res.Unchecked, "; "),
 			FileUnchecked: res.Physical == "unchecked"}
 	default:
@@ -775,22 +776,14 @@ func (bm *BackupManager) RecordCheck(res CheckResult) {
 	}
 }
 
-// ErrCleanupWhileUnchecked refuses Clean up now while the last check couldn't run in full.
-var ErrCleanupWhileUnchecked = errors.New("HOPS couldn't check its database file, so it keeps every older backup until a check of the file runs cleanly")
-
 // CleanupHeld is why no older backup may be deleted now (nil: it may): the
-// file is damaged, or the last check couldn't check the file itself (review
-// M1; only the file part, re-review R1: a lasting data-side failure, such as
-// a failed conversion, would otherwise stop every clean-up for good). It
-// holds the clean-up after a backup, the daily one and Clean up now alike.
+// file is damaged. It holds the clean-up after a backup, the daily one and
+// Clean up now alike. A check that couldn't run holds nothing (Task 172).
 func (bm *BackupManager) CleanupHeld() error {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
-	switch {
-	case bm.dbDamaged != nil:
+	if bm.dbDamaged != nil {
 		return ErrCleanupWhileDamaged
-	case bm.dbUnchecked != nil && bm.dbUnchecked.FileUnchecked:
-		return ErrCleanupWhileUnchecked
 	}
 	return nil
 }
@@ -833,44 +826,11 @@ func (e *DamagedError) Error() string {
 type gate int
 
 const (
-	gateBackup   gate = iota // sound: back up, then clean up as usual
-	gateKeepOld              // the check couldn't run in full: back up, delete nothing older
-	gateRefuse               // damaged: no backup, nothing older deleted
-	gateSetAside             // damaged, before a restore or a factory reset: keep a raw copy aside
+	gateBackup    gate = iota // sound: back up, then clean up as usual
+	gateUnchecked             // the check couldn't run in full: back up and clean up as usual, mark the backup
+	gateRefuse                // damaged: no backup, nothing older deleted
+	gateSetAside              // damaged, before a restore or a factory reset: keep a raw copy aside
 )
-
-// CeilingHeldError: a backup not made because the file couldn't be checked
-// (so nothing older is deleted) and the automatic backups are already at the
-// ceiling ("Never keep more than"): the ceiling is never passed (owner, Task
-// 169). CountErr is set when the backups couldn't even be counted.
-type CeilingHeldError struct {
-	Max      int
-	CountErr error
-}
-
-func (e *CeilingHeldError) Error() string {
-	if e.CountErr != nil {
-		return "HOPS couldn't check its database file and couldn't count its backups, so it made no new backup and deleted no older one"
-	}
-	return fmt.Sprintf("HOPS couldn't check its database file and already has the most automatic backups its settings allow (%d), so it made no new backup and deleted no older one", e.Max)
-}
-
-// atCeiling reports whether the automatic backups (protected ones never
-// count) are at or past the "Never keep more than" ceiling.
-func (bm *BackupManager) atCeiling() (bool, int, error) {
-	max := bm.Retention().MaxCount
-	list, err := bm.ListBackups()
-	if err != nil {
-		return true, max, err
-	}
-	n := 0
-	for _, b := range list {
-		if !IsProtectedBackup(b.Name) {
-			n++
-		}
-	}
-	return n >= max, max, nil
-}
 
 // backupGate runs the check before a backup and says what to do. A damaged
 // file is never backed up and nothing older is deleted (*DamagedError). The
@@ -878,8 +838,8 @@ func (bm *BackupManager) atCeiling() (bool, int, error) {
 // it would stop the very restore that mends the damage, and a backup of a
 // damaged file may not even be possible (VACUUM INTO reads every page), so
 // the file is kept aside as it is instead (setAsideDamaged), outside the
-// backups. A check that couldn't run in full still backs up, but deletes
-// nothing older.
+// backups. A check that couldn't run in full backs up and cleans up as usual
+// (Task 172), and the backup is marked as made without a check.
 func (bm *BackupManager) backupGate(db *sql.DB, reason string) (gate, error) {
 	res := bm.CheckDatabase(context.Background(), db, false, CheckBeforeBackup)
 	bm.RecordCheck(res)
@@ -895,18 +855,8 @@ func (bm *BackupManager) backupGate(db *sql.DB, reason string) (gate, error) {
 		return gateRefuse, &DamagedError{Reason: damaged.Reason, Since: damaged.At}
 	}
 	if !res.Sound() {
-		// Nothing older is deleted, so the ceiling must stop new ones instead:
-		// the automatic backups never pass "Never keep more than".
-		// A protected backup (a manual Create, the safety backup before a
-		// restore or a factory reset) never counts towards the ceiling, so it
-		// is always made, and marked as made without a check (owner, S2).
-		full, max, cerr := bm.atCeiling()
-		if full && automaticReasons[reason] {
-			slog.Warn("database check couldn't check the file and the backups are at the ceiling; no backup made, none deleted", "component", "backup", "trigger", reason, "max", max, "count_error", cerr)
-			return gateRefuse, &CeilingHeldError{Max: max, CountErr: cerr}
-		}
-		slog.Warn("database check couldn't check the file before a backup; the backup is made, and no older backup is deleted this time", "component", "backup", "trigger", reason)
-		return gateKeepOld, nil
+		slog.Warn("database check couldn't check the file before a backup; the backup is made, and marked as made without a check", "component", "backup", "trigger", reason)
+		return gateUnchecked, nil
 	}
 	return gateBackup, nil
 }

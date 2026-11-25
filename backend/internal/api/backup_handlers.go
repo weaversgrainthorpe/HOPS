@@ -111,14 +111,11 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 	}
 }
 
-// cleanupHeldText is why Clean up now deletes nothing now (review M1, N6).
-func cleanupHeldText(err error) string {
-	if errors.Is(err, database.ErrCleanupWhileDamaged) {
-		return "Nothing was deleted: HOPS's database is damaged, so it keeps every older backup (one of them may be the copy you need). " +
-			"Restore a recent backup first: pick one in the list below and click Restore."
-	}
-	return "Nothing was deleted: HOPS couldn't check its database file last time, so it keeps every older backup until a check of the file runs cleanly. " +
-		"Click Check database below; once it finishes without trouble, Clean up now works again."
+// cleanupHeldText is why Clean up now deletes nothing now (review M1, N6):
+// the database is damaged (the only hold since Task 172).
+func cleanupHeldText(error) string {
+	return "Nothing was deleted: HOPS's database is damaged, so it keeps every older backup (one of them may be the copy you need). " +
+		"Restore a recent backup first: pick one in the list below and click Restore."
 }
 
 // backupNameFromPath takes the {name} of /api/backups/{name}. A name with
@@ -379,7 +376,7 @@ func (r *Router) handleUploadBackup(w http.ResponseWriter, req *http.Request) {
 func (r *Router) handleBackupCleanup(w http.ResponseWriter, req *http.Request) {
 	switch req.Method {
 	case http.MethodGet:
-		// Held (damaged, or the last check couldn't run): no preview of deletions that won't happen (review N6).
+		// Held (damaged): no preview of deletions that won't happen (review N6).
 		if held := r.backupManager.CleanupHeld(); held != nil {
 			writeJSONError(w, cleanupHeldText(held), http.StatusConflict)
 			return
@@ -402,7 +399,7 @@ func (r *Router) handleBackupCleanup(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		deleted, err := r.backupManager.CleanupConfirmed(body.Names)
-		if errors.Is(err, database.ErrCleanupWhileDamaged) || errors.Is(err, database.ErrCleanupWhileUnchecked) {
+		if errors.Is(err, database.ErrCleanupWhileDamaged) {
 			writeJSONError(w, cleanupHeldText(err), http.StatusConflict)
 			return
 		}

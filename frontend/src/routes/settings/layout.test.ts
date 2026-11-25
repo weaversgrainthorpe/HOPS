@@ -290,6 +290,7 @@ describe('settings shell, signed in', () => {
 			['Discovery', '/settings/discovery'],
 			['HOPS helpers', '/settings/helpers'],
 			['Backups', '/settings/backups'],
+			['Database', '/settings/database'],
 			['Logs', '/settings/logs'],
 			['Password', '/settings/password'],
 			['Factory reset', '/settings/reset']
@@ -310,6 +311,7 @@ describe('settings shell, signed in', () => {
 		['/settings/discovery/detectors', 'Discovery'],
 		['/settings/discovery/0123abcd', 'Discovery'],
 		['/settings/backups', 'Backups'],
+		['/settings/database', 'Database'],
 		['/settings/icons', 'Icons'],
 		['/settings/backgrounds', 'Backgrounds'],
 		['/settings/logs', 'Logs'],

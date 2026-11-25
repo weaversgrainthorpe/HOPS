@@ -299,7 +299,7 @@ func TestDeleteBackupNonexistent(t *testing.T) {
 func TestCleanupOldBackupsBelowLimit(t *testing.T) {
 	bm, _ := setupBackupTest(t)
 
-	// Create fewer backups than DefaultKeepCount
+	// Create fewer backups than the number (100 by default)
 	for i := 0; i < 3; i++ {
 		if _, err := bm.CreateBackup("test"); err != nil {
 			t.Fatalf("CreateBackup failed: %v", err)
@@ -320,9 +320,10 @@ func TestCleanupOldBackupsBelowLimit(t *testing.T) {
 func TestCleanupOldBackupsRemovesExcess(t *testing.T) {
 	bm, _ := setupBackupTest(t)
 
-	// Create one more than DefaultKeepCount by manually placing files with distinct mod times.
+	// Three more than the number, by placing files with distinct mod times.
 	// We avoid CreateBackup here to keep the test fast (no per-iteration sleep).
-	for i := 0; i < DefaultKeepCount+3; i++ {
+	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{Count: 10} })
+	for i := 0; i < 10+3; i++ {
 		name := filepath.Join(bm.backupDir, BackupPrefix+
 			"2026-01-01_00-00-"+padZero(i)+"_startup"+BackupSuffix)
 		if err := os.MkdirAll(bm.backupDir, 0755); err != nil {
@@ -343,8 +344,8 @@ func TestCleanupOldBackupsRemovesExcess(t *testing.T) {
 	}
 
 	backups, _ := bm.ListBackups()
-	if len(backups) != DefaultKeepCount {
-		t.Errorf("expected %d backups after cleanup, got %d", DefaultKeepCount, len(backups))
+	if len(backups) != 10 {
+		t.Errorf("expected 10 backups after cleanup, got %d", len(backups))
 	}
 }
 
@@ -395,7 +396,8 @@ func TestCleanupOldBackupsKeepsPreV3MigrationBackup(t *testing.T) {
 	if err := os.Chtimes(pinned, old, old); err != nil {
 		t.Fatalf("chtimes: %v", err)
 	}
-	for i := 0; i < DefaultKeepCount+3; i++ {
+	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{Count: 10} })
+	for i := 0; i < 10+3; i++ {
 		name := filepath.Join(bm.backupDir, BackupPrefix+"2026-01-01_00-00-"+padZero(i)+"_pre-config-update"+BackupSuffix)
 		if err := os.WriteFile(name, []byte("dummy"), 0644); err != nil {
 			t.Fatalf("write: %v", err)
@@ -412,8 +414,9 @@ func TestCleanupOldBackupsKeepsPreV3MigrationBackup(t *testing.T) {
 		t.Fatalf("pre-v3-migration backup was rotated away: %v", err)
 	}
 	backups, _ := bm.ListBackups()
-	if len(backups) != DefaultKeepCount+1 {
-		t.Errorf("expected %d rotated backups + the pinned one, got %d", DefaultKeepCount, len(backups))
+	// The pinned one counts towards the 10 (Task 172): 9 automatic + it.
+	if len(backups) != 10 {
+		t.Errorf("expected 9 rotated backups + the pinned one, got %d", len(backups))
 	}
 }
 

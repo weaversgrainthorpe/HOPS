@@ -216,7 +216,7 @@ c.commit()
 		expect(fs.existsSync(atticFile()), 'the deleted image is kept in the attic').toBe(true);
 		expect((await page.request.get(iconUrl)).status()).toBe(404);
 		await openBackups();
-		await expect(backupsDialog().getByTestId('backup-attic')).toContainText('Deleted pictures kept for older backups: 1 file');
+		await expect(backupsDialog().getByTestId('backup-attic')).toContainText('HOPS also keeps 1 picture you deleted');
 
 		await restoreViaUI(beforeDelete);
 		expect(await dashboard(), 'the restored data is live').toBeTruthy();

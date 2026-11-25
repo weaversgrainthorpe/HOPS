@@ -51,7 +51,8 @@ export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
 		label: 'Discovery',
 		keys: ['discovery.max_parallel_probes', 'discovery.per_host_timeout_seconds', 'discovery.max_scan_minutes']
 	},
-	{ id: 'backups', label: 'Backups', keys: ['backup.keep_count', 'backup.keep_days', 'backup.max_count'] },
+	// One number (Task 172, owner 2026-11-25): it replaced 3.1's three backup settings.
+	{ id: 'backups', label: 'Backups', keys: ['backup.count'] },
 	{
 		id: 'advanced',
 		label: 'Advanced',
@@ -91,9 +92,7 @@ export const SETTING_LABELS: Readonly<Record<string, string>> = {
 	'http.read_timeout_seconds': 'Longest time for a browser to send',
 	'http.write_timeout_seconds': 'Longest time to send a reply',
 	'http.idle_timeout_seconds': 'Keep an idle connection open for',
-	'backup.keep_count': 'Always keep the newest',
-	'backup.keep_days': 'Also keep every backup newer than',
-	'backup.max_count': 'Never keep more than',
+	'backup.count': 'Number of backups kept',
 	'auth.session_lifetime_hours': 'Stay signed in for',
 	'auth.session_idle_hours': 'Sign out when unused for',
 	'auth.login_rate_limit_per_min': 'Failed sign-ins allowed per minute',

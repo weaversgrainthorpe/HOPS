@@ -18,7 +18,7 @@ vi.mock('$lib/utils/api', async (orig) => ({
   confirmUnknownCleanup: vi.fn(),
   restartHops: vi.fn(async () => ({ restarting: true, bootId: 'b2', message: '' })),
   getAlsoAffected: vi.fn(async () => ({ otherSignIns: [], editing: [] })),
-  // Check database (DatabaseCheck.test.ts covers it).
+  // Check database is on Settings › Database (Task 172): the Backups page never asks for it.
   getDatabaseCheck: vi.fn(async () => ({ running: false, last: null })),
   startDatabaseCheck: vi.fn(),
   downloadDamagedCopy: vi.fn(async () => new Blob(['zip'])),
@@ -137,12 +137,12 @@ describe('BackupsPanel', () => {
     vi.mocked(listBackups).mockResolvedValue({
       backups: [backup, { ...backup, name: 'hops-backup-2026-10-25_09-00-00_startup.db', protected: false }].map((b, i) => (i === 0 ? { ...b, protected: true } : b)),
       problems: [],
-      retention: { keepCount: 7, keepDays: 30, maxCount: 50 }
+      retention: { count: 7 }
     });
     render(BackupsPanel);
     const line = await screen.findByTestId('backup-retention');
-    // The one retention sentence (backupRetention.ts); the report pages link here instead.
-    expect(line).toHaveTextContent('HOPS keeps the newest 7 automatic backups, plus every one newer than 30 days, but never more than 50 in all');
+    // The one retention sentence (backupRetention.ts), from the one number (Task 172).
+    expect(line).toHaveTextContent('HOPS keeps your newest 7 backups (all kinds together). When a new one is made, the oldest goes, but never one marked "kept until you delete it".');
     expect(screen.getByRole('link', { name: 'Change in Settings › Global settings › Backups' })).toHaveAttribute('href', '/settings/global#backups');
     expect(screen.getAllByText('kept until you delete it')).toHaveLength(1);
     expect(screen.getByRole('link', { name: `Download ${backup.name}` })).toHaveAttribute('href', `/api/backups/${backup.name}`);
@@ -150,7 +150,7 @@ describe('BackupsPanel', () => {
 
   it('Clean up now previews what would be deleted and why, and deletes only after confirming', async () => {
     vi.mocked(previewBackupCleanup).mockResolvedValue([
-      { name: 'hops-backup-2026-01-01_00-00-00_startup.db', createdAt: '', size: 1, reason: 'not among the newest 10', overCeiling: false }
+      { name: 'hops-backup-2026-01-01_00-00-00_startup.db', createdAt: '', size: 1, reason: 'not among the newest 10' }
     ]);
     vi.mocked(confirmBackupCleanup).mockResolvedValue(['hops-backup-2026-01-01_00-00-00_startup.db']);
     render(BackupsPanel);
@@ -374,7 +374,7 @@ describe('BackupsPanel', () => {
       problems: [{ kind: 'attic-blocked', at: '2026-10-25T10:00:00Z', reason: '1 backup couldn\'t be read, so no image in the attic was deleted' }]
     });
     const { unmount } = render(BackupsPanel);
-    expect((await screen.findByTestId('backup-attic')).textContent).toMatch(/2 files, 3\.0 MB/);
+    expect((await screen.findByTestId('backup-attic')).textContent).toMatch(/HOPS also keeps\s+2 pictures you deleted \(3\.0 MB\)/);
     expect(await screen.findByText(/Deleted pictures couldn't be cleaned up, so none were deleted/)).toBeTruthy();
     unmount();
     vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], atticError: "Couldn't read the attic (/data/attic): permission denied" });
@@ -470,17 +470,55 @@ describe('BackupsPanel: damaged copies', () => {
   });
 });
 
-// Owner (Task 169): at the ceiling while the file can't be checked, the skipped backup is said in plain words.
-describe('BackupsPanel: a backup skipped at the ceiling', () => {
-  it('says which backup, the ceiling, and what to do', async () => {
+// Task 172: Check database moved to Settings › Database; the Backups page keeps one line pointing
+// there, and the database notices point there too.
+describe('BackupsPanel: the database check lives on Settings › Database', () => {
+  it('shows no Check database, one line with the link, and asks for no check', async () => {
+    const { getDatabaseCheck } = await import('$lib/utils/api');
+    vi.mocked(getDatabaseCheck).mockClear();
+    vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
+    render(BackupsPanel);
+    const line = await screen.findByTestId('backup-database-line');
+    expect(line).toHaveTextContent('HOPS checks its database before each backup. See Settings › Database.');
+    expect(screen.getByRole('link', { name: 'Settings › Database' })).toHaveAttribute('href', '/settings/database');
+    expect(screen.queryByRole('button', { name: /Check database/ })).toBeNull();
+    expect(screen.queryByTestId('database-check')).toBeNull();
+    expect(getDatabaseCheck).not.toHaveBeenCalled();
+  });
+
+  it('the damaged and couldn\'t-check notices point to Settings › Database', async () => {
     vi.mocked(listBackups).mockResolvedValue({
       backups: [backup],
-      problems: [{ kind: 'backup-skipped-ceiling', trigger: 'pre-config-update', at: '2026-11-25T05:00:00Z', reason: 'x', count: 100 }]
+      problems: [
+        { kind: 'database-damaged', at: '2026-11-25T05:00:00Z', reason: 'part of the file can\'t be read' },
+        { kind: 'database-unchecked', trigger: 'backup', at: '2026-11-25T05:00:00Z', reason: 'it took too long', fileUnchecked: true }
+      ]
     });
     render(BackupsPanel);
-    const p = await screen.findByText(/^HOPS didn't make a backup before a save \(the save went ahead\)/);
-    expect(p.textContent).toContain('you already have the most automatic backups your settings allow (100)');
-    expect(p.textContent).toContain('once a check runs cleanly, backups and clean-up carry on');
+    const damaged = await screen.findByText(/^HOPS's database is damaged/);
+    expect(damaged.textContent).toContain('What the check found is on Settings › Database.');
+    const unchecked = screen.getByText(/^HOPS couldn't check its database before a backup/);
+    expect(unchecked.textContent).toContain('HOPS made the backup anyway');
+    expect(unchecked.textContent).toContain('click Check database on Settings › Database');
+    // Task 172: a check that couldn't run holds no clean-up any more, so the page never says it does.
+    expect(unchecked.textContent).not.toMatch(/deletes no older backup|clean-up/);
+  });
+});
+
+// Owner (Task 172, "Make it, go over, say so"): more kept-until-deleted backups than the number.
+describe('BackupsPanel: kept-until-deleted backups over the number', () => {
+  it('shows the owner\'s notice', async () => {
+    const reason = 'You have more kept-until-deleted backups than Number of backups kept (4 of your 5 backups are kept until you delete them, and the number is 3). Delete some on Settings › Backups';
+    vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [{ kind: 'over-number', at: '2026-11-25T05:00:00Z', reason, count: 5 }] });
+    render(BackupsPanel);
+    const p = await screen.findByText(/^You have more kept-until-deleted backups than Number of backups kept/);
+    expect(p.textContent).toContain('Delete some on Settings › Backups');
+  });
+
+  it('a number that couldn\'t be read is said on the page', async () => {
+    vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], retention: { count: 100, unreadable: true } });
+    render(BackupsPanel);
+    expect(await screen.findByTestId('backup-retention')).toHaveTextContent("Couldn't read Number of backups kept, so HOPS uses 100.");
   });
 });
 

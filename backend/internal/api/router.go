@@ -363,19 +363,20 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	backupManager := database.SharedBackupManager(dbPath)
 	backupManager.SetRetention(func() database.RetentionPolicy {
 		return database.RetentionPolicy{
-			KeepCount: settingsSvc.GetInt(settings.KeyBackupKeepCount),
-			KeepDays:  settingsSvc.GetInt(settings.KeyBackupKeepDays),
-			MaxCount:  settingsSvc.GetInt(settings.KeyBackupMaxCount),
+			Count:      settingsSvc.GetInt(settings.KeyBackupCount),
+			Unreadable: settingsSvc.BackupCountUnreadable(),
 		}
 	})
+	// The first automatic clean-up after the move to one backup number waits a
+	// day, so its notice (how many would go) is seen first (Task 172). Until
+	// now (main.go) the clean-ups waited for the settings to be read.
+	backupManager.SetCleanupWait(firstCleanupAfterMove(settingsSvc.BackupCountMove()))
 
 	// The attic sweep reads what the running app references.
 	backupManager.SetLiveDB(db)
-	// A change to the retention settings counts the backups again at once, so
-	// the over-the-ceiling notice appears or goes with it (Task 169, U1).
-	for _, key := range []string{settings.KeyBackupKeepCount, settings.KeyBackupKeepDays, settings.KeyBackupMaxCount} {
-		settingsSvc.Subscribe(key, func(string) { backupManager.NoteOverCeiling() })
-	}
+	// A change to Number of backups kept counts the backups again at once, so
+	// the over-the-number notice appears or goes with it (Task 169, U1).
+	settingsSvc.Subscribe(settings.KeyBackupCount, func(string) { backupManager.NoteOverNumber() })
 
 	r := &Router{
 		db:               db,
@@ -483,8 +484,8 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	backupManager.SetDataChecker(r.checkStoredData)
 	r.startDatabaseCheck()
 
-	// Retention also runs once a day, so keep_days takes effect even when no
-	// new backup is taken. A failure is recorded as a notice.
+	// Retention also runs once a day, so a lowered number takes effect even
+	// when no new backup is taken. A failure is recorded as a notice.
 	go r.dailyBackupCleanup(24*time.Hour, r.cleanupStop)
 
 	r.snapshotInUse()

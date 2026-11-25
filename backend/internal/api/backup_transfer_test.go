@@ -193,24 +193,30 @@ func writeStartupBackups(t *testing.T, dir string, n int, start time.Duration) {
 	}
 }
 
+// Task 172: one number, Number of backups kept, which counts every backup.
 func TestRetentionSettingsAndCleanupPreview(t *testing.T) {
 	router, db := setupTestRouter(t)
 	seed(t, db)
 	c := newClient(t, router)
 	dir, _, manual := backupsOf(t, c)
 
-	// The ceiling can't go below keep_count.
-	if code, _ := c.do("PUT", "/api/settings/backup.max_count", map[string]string{"value": "5"}); code != 400 {
-		t.Fatalf("ceiling below keep accepted: %d", code)
+	_, list := c.do("GET", "/api/backups", nil)
+	if ret, _ := list["retention"].(map[string]interface{}); ret["count"] != float64(100) || ret["unreadable"] != nil {
+		t.Fatalf("the default retention is the owner's 100: %v", ret)
 	}
-	for k, v := range map[string]string{"backup.keep_count": "3"} {
-		if code, r := c.do("PUT", "/api/settings/"+k, map[string]string{"value": v}); code != 200 {
-			t.Fatalf("%s: %d %v", k, code, r)
+	for _, gone := range []string{"backup.keep_count", "backup.keep_days", "backup.max_count"} {
+		if code, _ := c.do("PUT", "/api/settings/"+gone, map[string]string{"value": "5"}); code == 200 {
+			t.Fatalf("%s must be gone from the API", gone)
 		}
 	}
-	_, list := c.do("GET", "/api/backups", nil)
-	ret, _ := list["retention"].(map[string]interface{})
-	if ret["keepCount"] != float64(3) || ret["keepDays"] != float64(0) || ret["maxCount"] != float64(100) {
+	if code, _ := c.do("PUT", "/api/settings/backup.count", map[string]string{"value": "2"}); code != 400 {
+		t.Fatalf("2 (below 3) accepted: %d", code)
+	}
+	if code, r := c.do("PUT", "/api/settings/backup.count", map[string]string{"value": "3"}); code != 200 {
+		t.Fatalf("backup.count: %d %v", code, r)
+	}
+	_, list = c.do("GET", "/api/backups", nil)
+	if ret, _ := list["retention"].(map[string]interface{}); ret["count"] != float64(3) {
 		t.Fatalf("retention %v", ret)
 	}
 
@@ -220,8 +226,9 @@ func TestRetentionSettingsAndCleanupPreview(t *testing.T) {
 		t.Fatalf("preview: %d %v", code, prev)
 	}
 	dels, _ := prev["deletions"].([]interface{})
-	if len(dels) != 3 {
-		t.Fatalf("preview should list 3 (6 automatic, keep 3): %v", dels)
+	// 7 backups (6 automatic + the manual one) over 3: the 4 oldest automatic ones.
+	if len(dels) != 4 {
+		t.Fatalf("preview should list 4: %v", dels)
 	}
 	var toDelete []string
 	for _, d := range dels {
@@ -237,7 +244,7 @@ func TestRetentionSettingsAndCleanupPreview(t *testing.T) {
 	}
 	// Confirm with one extra name that the rules don't delete (the manual backup): it stays.
 	code, done := c.do("POST", "/api/backups/cleanup", map[string]interface{}{"names": append(toDelete, manual)})
-	if code != 200 || len(done["deleted"].([]interface{})) != 3 {
+	if code != 200 || len(done["deleted"].([]interface{})) != 4 {
 		t.Fatalf("cleanup: %d %v", code, done)
 	}
 	if _, err := os.Stat(filepath.Join(dir, manual)); err != nil {
@@ -253,35 +260,41 @@ func TestRetentionSettingsAndCleanupPreview(t *testing.T) {
 	}
 }
 
-func TestCeilingDeletionNotice(t *testing.T) {
+// Owner (Task 172, "Make it, go over, say so"): kept-until-deleted backups alone at the
+// number: a new backup is still made, and the owner's notice says so until the count is
+// back within the number.
+func TestKeptOverNumberNotice(t *testing.T) {
 	router, db := setupTestRouter(t)
 	seed(t, db)
 	c := newClient(t, router)
-	dir, _, _ := backupsOf(t, c)
-	for k, v := range map[string]string{"backup.keep_count": "3", "backup.keep_days": "3650"} {
-		if code, r := c.do("PUT", "/api/settings/"+k, map[string]string{"value": v}); code != 200 {
-			t.Fatalf("%s: %d %v", k, code, r)
+	_, _, first := backupsOf(t, c)
+	if code, r := c.do("PUT", "/api/settings/backup.count", map[string]string{"value": "3"}); code != 200 {
+		t.Fatalf("backup.count: %d %v", code, r)
+	}
+	for i := 0; i < 2; i++ {
+		if code, r := c.do("POST", "/api/backups", map[string]string{"reason": "manual"}); code != 200 {
+			t.Fatalf("%d %v", code, r)
 		}
 	}
-	if code, r := c.do("PUT", "/api/settings/backup.max_count", map[string]string{"value": "5"}); code != 200 {
-		t.Fatalf("max: %d %v", code, r)
+	if n := backupNotice(t, c); n != nil {
+		t.Fatalf("3 backups, the number 3: no notice yet: %v", n)
 	}
-	writeStartupBackups(t, dir, 8, time.Hour)
 	if code, r := c.do("POST", "/api/backups", map[string]string{"reason": "manual"}); code != 200 {
-		t.Fatalf("%d %v", code, r)
+		t.Fatalf("a new backup is never blocked by the number: %d %v", code, r)
+	}
+	if backupCount(t, c) != 4 {
+		t.Fatalf("kept-until-deleted backups are never deleted: %d", backupCount(t, c))
 	}
 	n := backupNotice(t, c)
-	if n == nil || !strings.Contains(n["text"].(string), "HOPS deleted 3 automatic backups newer than 3650 days, so that it keeps no more than 5") {
-		t.Fatalf("no ceiling notice: %v", n)
+	if n == nil || !strings.HasPrefix(n["text"].(string), "You have more kept-until-deleted backups than Number of backups kept") ||
+		!strings.Contains(n["text"].(string), "Delete some on Settings › Backups") || n["sticky"] != true {
+		t.Fatalf("want the owner's notice, sticky: %v", n)
 	}
-	if n["sticky"] == true {
-		t.Fatal("the ceiling notice should be dismissible")
-	}
-	if code, r := c.do("POST", "/api/notices/"+n["id"].(string)+"/dismiss", nil); code != 200 {
-		t.Fatalf("dismiss: %d %v", code, r)
+	if code, r := c.do("DELETE", "/api/backups/"+first, nil); code != 200 {
+		t.Fatalf("delete: %d %v", code, r)
 	}
 	if n := backupNotice(t, c); n != nil {
-		t.Fatalf("still there: %v", n)
+		t.Fatalf("back within the number: the notice goes: %v", n)
 	}
 }
 
@@ -291,7 +304,7 @@ func TestFewerBackupsThanKeepIsSilent(t *testing.T) {
 	c := newClient(t, router)
 	backupsOf(t, c)
 	if n := backupNotice(t, c); n != nil {
-		t.Fatalf("a notice with fewer backups than keep_count: %v", n)
+		t.Fatalf("a notice with fewer backups than the number: %v", n)
 	}
 	_, prev := c.do("GET", "/api/backups/cleanup", nil)
 	if d, _ := prev["deletions"].([]interface{}); len(d) != 0 {
@@ -302,7 +315,7 @@ func TestFewerBackupsThanKeepIsSilent(t *testing.T) {
 func TestDailyBackupCleanupRuns(t *testing.T) {
 	_, dbPath := tempBackupDB(t)
 	bm := database.NewBackupManager(dbPath)
-	bm.SetRetention(func() database.RetentionPolicy { return database.RetentionPolicy{KeepCount: 3, MaxCount: 100} })
+	bm.SetRetention(func() database.RetentionPolicy { return database.RetentionPolicy{Count: 3} })
 	dir := filepath.Join(filepath.Dir(dbPath), "backups")
 	os.MkdirAll(dir, 0o755)
 	writeStartupBackups(t, dir, 6, time.Hour)

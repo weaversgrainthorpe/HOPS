@@ -132,9 +132,7 @@ const (
 	KeyDisplaySignedOutButtons      = "display.signed_out_buttons"
 	KeyDisplayStickyBars            = "display.sticky_bars"
 	KeyDisplayDateStyle             = "display.date_style"
-	KeyBackupKeepCount              = "backup.keep_count"
-	KeyBackupKeepDays               = "backup.keep_days"
-	KeyBackupMaxCount               = "backup.max_count"
+	KeyBackupCount                  = "backup.count"
 	KeySyslogEnabled                = "syslog.enabled"
 	KeySyslogServer                 = "syslog.server"
 	KeySyslogPort                   = "syslog.port"
@@ -260,27 +258,15 @@ var Definitions = []Definition{
 			"over 50 MB. The file is saved to disk as it arrives, so this doesn't use memory, and HOPS waits as long as a big file needs.",
 		Min: 1 * MB, Max: 1024 * MB,
 	},
-	// Backup retention. The bounds match database.RetentionPolicy;
-	// max_count may never be below keep_count (crossCheck). Protected
-	// backups (before an upgrade, manual, uploaded) are never deleted
-	// automatically and count toward neither.
+	// Backup retention: one number (Task 172). The bounds match
+	// database.MinKeptBackups/MaxKeptBackups (the old "Never keep more than"
+	// range); 3.0/3.1's three settings are moved to it once (moveRetention).
 	{
-		Key: KeyBackupKeepCount, Type: "int", Default: "10",
-		Description: "HOPS makes an automatic backup when it starts and before every change you save. The newest this-many are always " +
-			"kept, however old. Backups you make or upload yourself, and the one made before an upgrade, are never deleted automatically " +
-			"and don't count. Applies at the next clean-up (once a day, and after each new backup), or use Clean up now in Settings › Backups.",
-		Min: 3, Max: 100,
-	},
-	{
-		Key: KeyBackupKeepDays, Type: "int", Default: "0",
-		Description: "Ticked: every automatic backup younger than this is kept too, as well as the newest ones above (but never more " +
-			"than the most below). Unticked: only the newest ones above are kept.",
-		Min: 0, Max: 3650, ZeroOff: true,
-	},
-	{
-		Key: KeyBackupMaxCount, Type: "int", Default: "100",
-		Description: "Protects the disk: if there are more automatic backups than this, the oldest are deleted even if they're newer " +
-			"than the days above, and Settings › Backups says so. Can't be less than the newest kept above.",
+		Key: KeyBackupCount, Type: "int", Default: "100",
+		Description: "How many backups HOPS keeps, of every kind together: the automatic ones, the ones you make or upload, and the safety " +
+			"backups made before an upgrade, a restore or a factory reset. A new backup is always made; then, while there are more than this, " +
+			"HOPS deletes the oldest automatic one. Backups marked \"kept until you delete it\" are never deleted by HOPS. Applies at the next " +
+			"clean-up (after each new backup, and once a day), or use Clean up now in Settings › Backups.",
 		Min: 3, Max: 1000,
 	},
 	{
@@ -449,6 +435,8 @@ type Service struct {
 	// back from settings_once on every start so the notice can be shown
 	// until it is dismissed.
 	moves []DefaultMove
+	// backupMove is what the one-time move to one backup number did (Task 172).
+	backupMove BackupCountMove
 }
 
 // DefaultMove is a setting that was still at its previous default and was
@@ -497,6 +485,11 @@ func (s *Service) seedAndLoad() error {
 	// install's rows are never mistaken for an old install's).
 	if err := s.moveOldDefaults(); err != nil {
 		return fmt.Errorf("move old defaults: %w", err)
+	}
+	// The three backup settings become one (Task 172); after moveOldDefaults,
+	// which makes settings_once.
+	if err := s.moveRetention(); err != nil {
+		return fmt.Errorf("move the backup settings: %w", err)
 	}
 	// "Animations" was a bool; keep the saved choice (true → on,
 	// false → off). Idempotent, so it runs on every start.
@@ -635,6 +628,17 @@ func (s *Service) clampOnLoad(key, value string) string {
 		slog.Warn("stored setting can't be read; using the default until it is saved",
 			"component", "settings", "key", key, "stored", value, "using", def.Default)
 		return def.Default
+	}
+	// Number of backups kept outside its range (a hand-edited database): never
+	// quietly brought inside it; the default is used and said, like an
+	// unreadable one (Task 172).
+	if key == KeyBackupCount {
+		if v, _ := strconv.Atoi(value); v < def.Min || v > def.Max {
+			s.adjusted[key] = value
+			slog.Warn("stored Number of backups kept is outside its range; using the default until it is saved",
+				"component", "settings", "stored", value, "using", def.Default)
+			return def.Default
+		}
 	}
 	if def.Type != "bytes" {
 		return value
@@ -776,20 +780,10 @@ func (s *Service) Validate(key, value string) error {
 	return s.crossCheck(key, value)
 }
 
-// crossCheck enforces rules between settings: the backup ceiling
-// (backup.max_count) is never below backup.keep_count, and syslog sending is
-// never on without a server.
+// crossCheck enforces rules between settings: syslog sending is never on
+// without a server.
 func (s *Service) crossCheck(key, value string) error {
-	v, _ := strconv.Atoi(value) // validate already checked it is an integer
 	switch key {
-	case KeyBackupMaxCount:
-		if keep := s.GetInt(KeyBackupKeepCount); v < keep {
-			return fmt.Errorf("\"Never keep more than\" can't be less than \"Always keep the newest\" (%d). Raise it, or lower that one first.", keep)
-		}
-	case KeyBackupKeepCount:
-		if ceiling := s.GetInt(KeyBackupMaxCount); v > ceiling {
-			return fmt.Errorf("\"Always keep the newest\" can't be more than \"Never keep more than\" (%d). Raise that one first.", ceiling)
-		}
 	case KeySyslogEnabled:
 		if value == "true" {
 			if why := syslogsend.CheckEnable(s.Get(KeySyslogServer)); why != "" {

@@ -427,6 +427,7 @@ export const STATES: CensusState[] = [
   { id: 'set-diagnostics', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Discovery › Diagnostics', path: '/settings/discovery/diagnostics', setup: settingsReady },
   { id: 'set-helpers', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › HOPS helpers', path: '/settings/helpers', setup: settingsReady },
   { id: 'set-backups', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Backups', path: '/settings/backups', setup: settingsReady },
+  { id: 'set-database', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Database', path: '/settings/database', setup: settingsReady },
   { id: 'set-logs', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Logs', path: '/settings/logs', setup: settingsReady },
   { id: 'set-password', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Password', path: '/settings/password', setup: settingsReady },
   { id: 'set-reset', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Factory reset', path: '/settings/reset', setup: settingsReady },

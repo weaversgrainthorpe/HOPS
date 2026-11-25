@@ -152,6 +152,11 @@ func run() bool {
 	// leaves the current data in place and is shown to the admin as a notice.
 	dbPath := filepath.Join(cfg.DataDir, "hops.db")
 	backupManager := database.SharedBackupManager(dbPath)
+	// No backup is deleted by a clean-up until the settings have been read
+	// (Number of backups kept, and the day's wait after the move to it, Task
+	// 172): the backups taken before an upgrade's conversion below come first.
+	// api.NewRouter sets the real wait.
+	backupManager.SetCleanupWait(time.Now().AddDate(100, 0, 0))
 	if err := database.SweepStaleTempFiles(dbPath); err != nil {
 		slog.Warn("startup sweep", "component", "backup", "error", err)
 	}

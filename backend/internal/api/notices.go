@@ -62,6 +62,7 @@ const noticeUploadDefaultsMoved = "upload-defaults-moved-v3"
 // id is a 404.
 var knownNotices = map[string]bool{
 	noticeUploadDefaultsMoved: true,
+	noticeBackupCountMoved:    true, // the move to one backup number (backup_count_notice.go)
 	noticePictureCopyDone:     true, // what the upgrade copied in (backgrounds_web_copy.go); the warning is sticky
 }
 

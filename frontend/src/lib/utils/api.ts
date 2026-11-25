@@ -1579,11 +1579,12 @@ export interface BackupInfo {
   unchecked?: boolean;
 }
 
-/** The retention settings as the server applies them. */
+/** Number of backups kept (Settings › Global settings › Backups) as the server applies it (Task 172). */
 export interface BackupRetention {
-  keepCount: number;
-  keepDays: number;
-  maxCount: number;
+  /** Every backup counts, kept-until-deleted ones too. */
+  count: number;
+  /** The saved number couldn't be read, so `count` is the default (said on the page). */
+  unreadable?: boolean;
 }
 
 /** The database check (Task 169): the last one, and the one running now (GET /api/backups/check). */
@@ -1607,7 +1608,6 @@ export interface CleanupDeletion {
   createdAt: string;
   size: number;
   reason: string;
-  overCeiling: boolean;
 }
 
 /** A backup failure the admin must see (GET /api/backups `problems`); stays until fixed. */
@@ -1616,9 +1616,9 @@ export interface BackupProblem {
   trigger?: string;
   at: string;
   reason: string;
-  /** How many (the database check's problems; the ceiling a skipped backup met). */
+  /** How many (the database check's problems; the backups there are, for over-number). */
   count?: number;
-  /** The database check couldn't check the file itself (clean-ups are held then). */
+  /** The database check couldn't check the file itself (not only HOPS's data or the links). */
   fileUnchecked?: boolean;
 }
 
@@ -1687,7 +1687,9 @@ export async function listBackups(): Promise<BackupList> {
   return {
     backups: resp.backups,
     problems: Array.isArray(resp.problems) ? resp.problems : [],
-    ...(resp.retention && typeof resp.retention.keepCount === 'number' ? { retention: resp.retention } : {}),
+    ...(resp.retention && typeof resp.retention.count === 'number'
+      ? { retention: { count: resp.retention.count, ...(resp.retention.unreadable === true ? { unreadable: true } : {}) } }
+      : {}),
     ...(resp.pendingRestore === true ? { pendingRestore: true } : {}),
     ...(resp.startupPending === true ? { startupPending: true } : {}),
     ...(typeof resp.startupPendingSince === 'string' && resp.startupPendingSince ? { startupPendingSince: resp.startupPendingSince } : {}),

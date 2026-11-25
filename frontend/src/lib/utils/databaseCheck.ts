@@ -49,7 +49,7 @@ export interface CheckStatus {
 	runningFull?: boolean;
 	last: CheckResult | null;
 	damaged?: DamageOnRecord;
-	/** No older backup is deleted until a check runs cleanly. */
+	/** The database is damaged, so no older backup is deleted (Task 172: the only hold). */
 	cleanupHeld?: boolean;
 }
 

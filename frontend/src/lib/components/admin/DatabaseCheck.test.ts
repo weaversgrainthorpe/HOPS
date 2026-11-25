@@ -11,7 +11,7 @@ import DatabaseCheck from './DatabaseCheck.svelte';
 import { getDatabaseCheck, startDatabaseCheck } from '$lib/utils/api';
 import type { CheckResult, CheckStatus } from '$lib/utils/databaseCheck';
 
-// Task 169: Check database on Settings › Backups. Each state is said in plain words; "couldn't check"
+// Task 169: Check database (on Settings › Database since Task 172). Each state is said in plain words; "couldn't check"
 // is never shown as "No problems found"; one check at a time.
 
 const result = (over: Partial<CheckResult> = {}): CheckResult => ({
@@ -128,6 +128,9 @@ describe('DatabaseCheck', () => {
     const box = await screen.findByTestId('database-check-couldnt');
     expect(box.textContent).toContain('not "no problems"');
     expect(box.textContent).toContain("HOPS's database was busy");
+    // Task 172: a check that couldn't run holds no clean-up; backups are still made, and marked.
+    expect(box.textContent).toContain('HOPS still makes its backups, and marks each one on Settings › Backups');
+    expect(box.textContent).not.toMatch(/deletes no older backup|clean-up/);
     expect(screen.queryByTestId('database-check-ok')).toBeNull();
   });
 

@@ -41,7 +41,9 @@ describe('global settings grouping table', () => {
 			'discovery.max_parallel_probes', 'discovery.per_host_timeout_seconds', 'discovery.max_scan_minutes'
 		]);
 		expect(keysOf('uploads')).toEqual(['upload.max_bytes_background', 'upload.max_bytes_icon', 'upload.max_bytes_import', 'upload.max_bytes_backup']);
-		expect(keysOf('backups')).toEqual(['backup.keep_count', 'backup.keep_days', 'backup.max_count']);
+		// Task 172: one number replaces the three backup settings.
+		expect(keysOf('backups')).toEqual(['backup.count']);
+		expect(SETTING_LABELS['backup.count']).toBe('Number of backups kept');
 		expect(keysOf('server')).toEqual(['server.port', 'server.listen', 'log.level']);
 		// The four HTTP timeouts, in Advanced, collapsed until opened.
 		expect(keysOf('advanced')).toEqual([

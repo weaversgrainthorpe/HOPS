@@ -582,10 +582,6 @@ func (r *Router) preUpdateBackup() string {
 		if errors.As(err, &busy) {
 			return "Saved, but HOPS didn't make a backup before this save: " + busy.Error() + ", so the save went ahead without one. The next save makes one."
 		}
-		var ceiling *database.CeilingHeldError
-		if errors.As(err, &ceiling) {
-			return "Saved, but HOPS didn't make a backup before this save: " + ceilingHeldWords(ceiling)
-		}
 		slog.Warn("failed to create pre-update backup", "component", "backup", "error", err)
 		return plainFailure("Saved, but the backup HOPS takes before each change failed", err)
 	}

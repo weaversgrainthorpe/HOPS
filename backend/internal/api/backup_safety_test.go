@@ -244,6 +244,9 @@ func TestRotationFailureNotice(t *testing.T) {
 	seed(t, db)
 	c := newClient(t, router)
 	dir, bm, _ := backupsOf(t, c)
+	if code, r := c.do("PUT", "/api/settings/backup.count", map[string]string{"value": "10"}); code != 200 {
+		t.Fatalf("backup.count: %d %v", code, r)
+	}
 	for i := 0; i < 12; i++ {
 		os.WriteFile(filepath.Join(dir, "hops-backup-2020-01-01_00-00-"+twoDigits(i)+"_startup.db"), []byte("x"), 0o644)
 	}
@@ -252,7 +255,8 @@ func TestRotationFailureNotice(t *testing.T) {
 		t.Fatalf("%d %v", code, resp)
 	}
 	n := backupNotice(t, c)
-	if n == nil || !strings.Contains(n["text"].(string), "couldn't delete old backups") || !strings.Contains(n["text"].(string), "HOPS's data folder is read-only") {
+	if n == nil || !strings.Contains(n["text"].(string), "couldn't delete old backups") || !strings.Contains(n["text"].(string), "HOPS's data folder is read-only") ||
+		!strings.Contains(n["text"].(string), "hops-backup-2020-01-01_00-00-00_startup.db") {
 		t.Fatalf("no rotation notice: %v", n)
 	}
 	// The list carries the problem too, for the Backups dialog.

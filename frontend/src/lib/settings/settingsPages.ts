@@ -27,6 +27,8 @@ export const SECTIONS: Array<SettingsPage & { icon: string }> = [
   { href: '/settings/discovery', label: 'Discovery', icon: 'mdi:radar' },
   { href: '/settings/helpers', label: 'HOPS helpers', icon: 'mdi:laptop' },
   { href: '/settings/backups', label: 'Backups', icon: 'mdi:backup-restore' },
+  // Task 172 (owner NF7): the database check's own page, beside Backups, with the Check database button's icon.
+  { href: '/settings/database', label: 'Database', icon: 'mdi:database-check-outline' },
   { href: '/settings/logs', label: 'Logs', icon: 'mdi:text-box-search-outline' },
   { href: '/settings/password', label: 'Password', icon: 'mdi:key' },
   { href: '/settings/reset', label: 'Factory reset', icon: 'mdi:delete-forever' }

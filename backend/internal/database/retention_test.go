@@ -49,66 +49,92 @@ func infoNames(b []BackupInfo) []string {
 	return out
 }
 
+// mixed is n automatic (startup) backups 0..n-1 days old, plus k
+// kept-until-deleted ("manual") ones older than all of them.
+func mixed(n, k int) ([]BackupInfo, []BackupInfo) {
+	auto := series(n, 0, 1)
+	var kept []BackupInfo
+	for i := 0; i < k; i++ {
+		kept = append(kept, bk("manual", 500+float64(i), 1000+i))
+	}
+	return auto, kept
+}
+
+// Task 172: ONE number that counts every backup. While there are more, the
+// oldest automatic one goes; kept-until-deleted ones never; the newest
+// automatic one (the backup just made) always stays.
 func TestPlanRetention(t *testing.T) {
-	s10 := series(10, 0, 1)   // 0..9 days old
-	s20 := series(20, 0, 1)   // 0..19 days old
-	quiet := series(5, 90, 1) // 90..94 days old: nothing new for 90 days
+	s10 := series(10, 0, 1)
+	s20 := series(20, 0, 1)
+	a8, k5 := mixed(8, 5)
+	a3, k3 := mixed(3, 3)
+	a2, k4 := mixed(2, 4)
 	tests := []struct {
 		name        string
 		backups     []BackupInfo
-		policy      RetentionPolicy
+		count       int
 		wantDeleted []BackupInfo
-		wantCeiling int
 	}{
-		{"4 backups, keep 5 — nothing happens", series(4, 0, 1), RetentionPolicy{5, 0, 100}, nil, 0},
-		{"keep 5 / 60 days after 90 quiet days — all 5 stay", quiet, RetentionPolicy{5, 60, 100}, nil, 0},
-		{"empty", nil, RetentionPolicy{10, 0, 100}, nil, 0},
-		{"exactly keep_count", s10, RetentionPolicy{10, 0, 100}, nil, 0},
-		{"keep_days off: everything beyond the newest N goes", s20, RetentionPolicy{10, 0, 100}, s20[10:], 0},
-		{"keep_days window keeps the newer extras", s20, RetentionPolicy{10, 14, 100}, s20[15:], 0},
-		{"window covers all: nothing goes", s20, RetentionPolicy{10, 365, 100}, nil, 0},
-		{"ceiling trims the window's oldest, never the newest N", s20, RetentionPolicy{5, 365, 12}, s20[12:], 8},
-		{"ceiling equals keep_count", s20, RetentionPolicy{5, 365, 5}, s20[5:], 15},
-		{"ceiling below keep_count is raised to it (safe)", s20, RetentionPolicy{8, 365, 3}, s20[8:], 12},
-		{"ceiling and window together", s20, RetentionPolicy{5, 10, 8}, s20[8:], 3},
-		{"keep_count below the minimum is raised to 3", s10, RetentionPolicy{1, 0, 100}, s10[3:], 0},
+		{"empty", nil, 10, nil},
+		{"fewer than the number: nothing goes", series(4, 0, 1), 5, nil},
+		{"exactly the number: nothing goes", s10, 10, nil},
+		{"over the number: the oldest go", s20, 10, s20[10:]},
+		{"the owner's default, 100: 20 backups all stay", s20, 100, nil},
+		{"kept-until-deleted ones count too", append(append([]BackupInfo{}, a8...), k5...), 10, a8[5:]},
+		{"kept-until-deleted alone at the number: the newest automatic one stays", append(append([]BackupInfo{}, a3...), k3...), 3, a3[1:]},
+		{"kept-until-deleted alone over the number: only older automatic ones go", append(append([]BackupInfo{}, a2...), k4...), 3, a2[1:]},
+		{"a number below 3 is read as 3", s10, 1, s10[3:]},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := PlanRetention(tc.backups, tc.policy, now)
+			got := PlanRetention(tc.backups, RetentionPolicy{Count: tc.count})
 			if g, w := names(got), infoNames(tc.wantDeleted); strings.Join(g, ",") != strings.Join(w, ",") {
 				t.Fatalf("deleted\n got %v\nwant %v", g, w)
 			}
-			ceiling := 0
 			for _, d := range got {
 				if d.Reason == "" {
 					t.Errorf("%s has no reason", d.Name)
 				}
-				if d.OverCeiling {
-					ceiling++
-				}
-			}
-			if ceiling != tc.wantCeiling {
-				t.Errorf("over-ceiling deletions: got %d want %d", ceiling, tc.wantCeiling)
 			}
 		})
 	}
 }
 
+// The owner's example (NF8): number 5, a new backup over it: the oldest
+// automatic one goes; kept-until-deleted ones stay.
+func TestPlanRetention_OwnersExample(t *testing.T) {
+	auto := series(4, 0, 1) // the newest is the one just made
+	all := append(append([]BackupInfo{}, auto...), bk("manual", 2.5, 50), bk(UploadedReason, 10, 51))
+	got := PlanRetention(all, RetentionPolicy{Count: 5})
+	if len(got) != 1 || got[0].Name != auto[3].Name {
+		t.Fatalf("want only the oldest automatic backup deleted, got %v", names(got))
+	}
+}
+
+func TestKeptOverNumber(t *testing.T) {
+	a2, k4 := mixed(2, 4)
+	if n := KeptOverNumber(append(append([]BackupInfo{}, a2...), k4...), RetentionPolicy{Count: 3}); n != 5 {
+		t.Fatalf("4 kept + the newest automatic over 3: got %d left over, want 5", n)
+	}
+	if n := KeptOverNumber(series(20, 0, 1), RetentionPolicy{Count: 3}); n != 0 {
+		t.Fatalf("automatic backups only: the clean-up brings them within the number, got %d", n)
+	}
+}
+
 func TestPlanRetentionNeverDeletesProtected(t *testing.T) {
 	var all []BackupInfo
-	for i, r := range []string{PreV3MigrationReason, "manual", UploadedReason, "my-custom-reason", "something-unknown"} {
+	for i, r := range []string{PreV3MigrationReason, "manual", UploadedReason, "my-custom-reason", "something-unknown", "pre-restore", "pre-factory-reset"} {
 		all = append(all, bk(r, 400+float64(i), 100+i)) // very old
 	}
 	all = append(all, series(8, 0, 1)...)
-	got := PlanRetention(all, RetentionPolicy{3, 0, 3}, now)
+	got := PlanRetention(all, RetentionPolicy{Count: 3})
 	for _, d := range got {
 		if IsProtectedBackup(d.Name) {
 			t.Fatalf("protected backup deleted: %s", d.Name)
 		}
 	}
-	if len(got) != 5 {
-		t.Fatalf("protected backups counted toward keep_count: %d deleted, want 5", len(got))
+	if len(got) != 7 {
+		t.Fatalf("%d deleted, want 7 (every automatic one but the newest)", len(got))
 	}
 	// A name HOPS doesn't recognise is protected (the safe reading).
 	if !IsProtectedBackup("hops-backup-weird.db") {
@@ -136,8 +162,8 @@ func TestPlanRetentionOrderIndependentAndPure(t *testing.T) {
 	for i := range s {
 		rev[i] = s[len(s)-1-i]
 	}
-	a := PlanRetention(s, RetentionPolicy{5, 7, 100}, now)
-	b := PlanRetention(rev, RetentionPolicy{5, 7, 100}, now)
+	a := PlanRetention(s, RetentionPolicy{Count: 5})
+	b := PlanRetention(rev, RetentionPolicy{Count: 5})
 	if strings.Join(names(a), ",") != strings.Join(names(b), ",") {
 		t.Fatal("input order changed the plan")
 	}
@@ -147,20 +173,13 @@ func TestPlanRetentionOrderIndependentAndPure(t *testing.T) {
 }
 
 func TestPlanRetentionReasons(t *testing.T) {
-	s := series(20, 0, 1)
-	got := PlanRetention(s, RetentionPolicy{5, 10, 8}, now)
-	var old, ceil int
+	got := PlanRetention(series(20, 0, 1), RetentionPolicy{Count: 8})
 	for _, d := range got {
-		switch {
-		case d.OverCeiling && strings.Contains(d.Reason, "HOPS keeps at most 8"):
-			ceil++
-		case !d.OverCeiling && strings.Contains(d.Reason, "older than 10 days"):
-			old++
-		default:
+		if d.Reason != "one of the oldest automatic backups; HOPS keeps 8 backups in all" {
 			t.Errorf("unexpected reason %q", d.Reason)
 		}
 	}
-	if old != 9 || ceil != 3 {
-		t.Fatalf("old %d ceil %d", old, ceil)
+	if len(got) != 12 {
+		t.Fatalf("%d deleted, want 12", len(got))
 	}
 }

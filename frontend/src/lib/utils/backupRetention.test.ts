@@ -1,16 +1,21 @@
 import { describe, it, expect } from 'vitest';
 import { retentionSentence } from './backupRetention';
 
+// Task 172: one number, said in one plain sentence.
 describe('retentionSentence', () => {
-	it('without days: the newest N', () => {
-		expect(retentionSentence({ keepCount: 10, keepDays: 0, maxCount: 100 })).toBe(
-			"HOPS keeps the newest 10 automatic backups; older ones are deleted at its next clean-up. If HOPS can't check its database file, it deletes none until a check runs cleanly, and makes no new automatic backup once there are 100 (Never keep more than). Backups you make or upload yourself, the safety backup taken when you click Restore or Factory reset, and the one made before an upgrade, are kept until you delete them."
+	it('says the number, that every kind counts, and that kept-until-deleted ones never go', () => {
+		expect(retentionSentence({ count: 100 })).toBe(
+			'HOPS keeps your newest 100 backups (all kinds together). When a new one is made, the oldest goes, but never one marked "kept until you delete it".'
 		);
 	});
-	it('with days: the newest N, plus every one newer than D days, never more than the ceiling', () => {
-		expect(retentionSentence({ keepCount: 3, keepDays: 1, maxCount: 50 })).toBe(
-			"HOPS keeps the newest 3 automatic backups, plus every one newer than 1 day, but never more than 50 in all; older ones are deleted at its next clean-up. If HOPS can't check its database file, it deletes none until a check runs cleanly, and makes no new automatic backup once there are 50 (Never keep more than). Backups you make or upload yourself, the safety backup taken when you click Restore or Factory reset, and the one made before an upgrade, are kept until you delete them."
+	it('a number that couldn\'t be read is said, never used silently', () => {
+		expect(retentionSentence({ count: 100, unreadable: true })).toBe(
+			'Couldn\'t read Number of backups kept, so HOPS uses 100. HOPS keeps your newest 100 backups (all kinds together). When a new one is made, the oldest goes, but never one marked "kept until you delete it".'
 		);
-		expect(retentionSentence({ keepCount: 1, keepDays: 30, maxCount: 1 })).toContain('the newest 1 automatic backup, plus every one newer than 30 days, but never more than 1 in all');
+	});
+	it('never names the old settings', () => {
+		for (const r of [{ count: 3 }, { count: 1000, unreadable: true }]) {
+			expect(retentionSentence(r)).not.toMatch(/Never keep more than|Always keep the newest|newer than|ceiling|automatic backups/);
+		}
 	});
 });

@@ -6,29 +6,33 @@ import (
 	"time"
 )
 
-// Backup retention. When the rules conflict the
-// SAFEST reading wins: never delete what might be the last good copy, and
-// never complain about having fewer backups than the target.
+// Backup retention: ONE number, "Number of backups kept" (Task 172, owner
+// 2026-11-25). It counts every backup: automatic ones, the ones the admin
+// made or uploaded, and the safety backups before an upgrade, a restore or a
+// factory reset. A new backup is never blocked by it. After a backup is made
+// (and in the daily clean-up and Clean up now), while there are more backups
+// than the number, the OLDEST one that isn't kept-until-deleted is deleted.
+// If only kept-until-deleted ones are left over the number, nothing more is
+// deleted and a notice says so.
 //
 // PlanRetention is the ONE function that decides what is deleted; every
-// cleanup (after a backup, daily, and "Clean up now") uses it.
+// clean-up (after a backup, daily, and "Clean up now") uses it.
 
-// Retention bounds; the settings registry enforces the same.
+// The number's bounds and default; the settings registry enforces the same.
+// The range is the old "Never keep more than" range (3–1000), so every value
+// an older HOPS saved there still fits.
 const (
-	MinKeepDays     = 0
-	MaxKeepDays     = 3650
-	MaxMaxCount     = 1000
-	DefaultMaxCount = 100
-	DefaultKeepDays = 0
+	MinKeptBackups     = 3
+	MaxKeptBackups     = 1000
+	DefaultKeptBackups = 100
 )
 
 // automaticReasons are the backups HOPS takes by itself. Only these are ever
 // deleted automatically: anything else (the pre-v3-migration and
 // pre-3.2-upgrade backups, a manual "Create", an upload, the safety backups
 // taken when you click Restore or Factory reset, or a name HOPS doesn't
-// recognise) is protected. The safety backups are made by your own action,
-// so they are kept like a manual one and never count towards the ceiling
-// (owner, Task 169: one rule, held or not).
+// recognise) is kept until the admin deletes it. Every backup counts towards
+// the number, kept-until-deleted ones included (owner, Task 172).
 var automaticReasons = map[string]bool{
 	"startup":           true,
 	"pre-config-update": true,
@@ -47,30 +51,30 @@ func BackupReason(name string) string {
 	return m[1]
 }
 
-// IsProtectedBackup reports whether a backup is never deleted automatically
-// (and so doesn't count toward keep_count or max_count): every backup that
-// is not one HOPS takes by itself.
+// IsProtectedBackup reports whether a backup is kept until the admin deletes
+// it (never deleted automatically): every backup that is not one HOPS takes
+// by itself. It still counts towards the number.
 func IsProtectedBackup(name string) bool {
 	return !automaticReasons[BackupReason(name)]
 }
 
-// RetentionPolicy is the three retention settings.
+// RetentionPolicy is the one retention setting.
 type RetentionPolicy struct {
-	KeepCount int `json:"keepCount"` // always keep the newest N (whatever their age)
-	KeepDays  int `json:"keepDays"`  // also keep any newer than D days; 0 = off
-	MaxCount  int `json:"maxCount"`  // hard ceiling on auto-deletable backups (never below KeepCount)
+	// Count is "Number of backups kept": every backup counts.
+	Count int `json:"count"`
+	// Unreadable: the saved number couldn't be read, so Count is the default
+	// (said on Settings › Backups and as a notice, never silently).
+	Unreadable bool `json:"unreadable,omitempty"`
 }
 
-// DefaultRetention is the settings' defaults.
-var DefaultRetention = RetentionPolicy{KeepCount: DefaultKeepCount, KeepDays: DefaultKeepDays, MaxCount: DefaultMaxCount}
+// DefaultRetention is the setting's default.
+var DefaultRetention = RetentionPolicy{Count: DefaultKeptBackups}
 
-// Normalized clamps the policy to its bounds, the safe way: KeepCount to
-// [MinKeepCount, MaxKeepCount], KeepDays to [0, MaxKeepDays], MaxCount to
-// [KeepCount, MaxMaxCount].
+// Normalized brings Count inside [MinKeptBackups, MaxKeptBackups]. The
+// settings registry refuses anything outside, and a stored value outside is
+// read as unreadable (the default, said), so this only guards callers.
 func (p RetentionPolicy) Normalized() RetentionPolicy {
-	p.KeepCount = clampInt(p.KeepCount, MinKeepCount, MaxKeepCount)
-	p.KeepDays = clampInt(p.KeepDays, MinKeepDays, MaxKeepDays)
-	p.MaxCount = clampInt(p.MaxCount, p.KeepCount, MaxMaxCount)
+	p.Count = clampInt(p.Count, MinKeptBackups, MaxKeptBackups)
 	return p
 }
 
@@ -90,24 +94,25 @@ type RetentionDeletion struct {
 	CreatedAt time.Time `json:"createdAt"`
 	Size      int64     `json:"size"`
 	Reason    string    `json:"reason"`
-	// OverCeiling: deleted although newer than KeepDays, to stay under MaxCount.
-	OverCeiling bool `json:"overCeiling"`
 }
 
 // Ages come from each file's modification time (BackupInfo.CreatedAt), which
 // HOPS sets when it writes the backup and never touches again. Anyone who can
 // change mtimes in the data directory can already delete backups outright, so
-// this trusts them; a file with a future mtime simply counts as newest (kept).
+// this trusts them; a file with a future mtime simply counts as newest.
 //
-// PlanRetention returns the backups the policy deletes, oldest last. A
-// backup is deleted only if it is not protected, not among the newest
-// KeepCount auto-deletable backups, and older than KeepDays (or KeepDays is
-// 0). If the auto-deletable backups that remain still exceed MaxCount, the
-// oldest beyond MaxCount are deleted too even if newer than KeepDays (never
-// one of the newest KeepCount: MaxCount >= KeepCount). It is pure: the
-// backups' order in the input doesn't matter, and nothing is touched.
-func PlanRetention(backups []BackupInfo, policy RetentionPolicy, now time.Time) []RetentionDeletion {
+// PlanRetention returns the backups the policy deletes, newest first: while
+// there are more backups (of every kind) than Count, the oldest one that is
+// not kept-until-deleted. The newest automatic backup is never deleted, so
+// the backup just made always stays (a new backup is never undone by the
+// number). It is pure: the backups' order in the input doesn't matter, and
+// nothing is touched.
+func PlanRetention(backups []BackupInfo, policy RetentionPolicy) []RetentionDeletion {
 	p := policy.Normalized()
+	excess := len(backups) - p.Count
+	if excess <= 0 {
+		return nil
+	}
 	auto := make([]BackupInfo, 0, len(backups))
 	for _, b := range backups {
 		if !IsProtectedBackup(b.Name) {
@@ -115,36 +120,31 @@ func PlanRetention(backups []BackupInfo, policy RetentionPolicy, now time.Time) 
 		}
 	}
 	sortNewestFirst(auto)
-
+	if len(auto) <= 1 {
+		return nil // only the newest automatic one (or none): it stays
+	}
+	deletable := auto[1:] // never the newest automatic backup
+	if excess > len(deletable) {
+		excess = len(deletable)
+	}
 	var out []RetentionDeletion
-	var inWindow []BackupInfo // beyond the newest KeepCount but newer than KeepDays, newest first
-	window := time.Duration(p.KeepDays) * 24 * time.Hour
-	for i, b := range auto {
-		if i < p.KeepCount {
-			continue
-		}
-		if p.KeepDays == 0 {
-			out = append(out, RetentionDeletion{Name: b.Name, CreatedAt: b.CreatedAt, Size: b.Size,
-				Reason: fmt.Sprintf("not one of the newest %d", p.KeepCount)})
-			continue
-		}
-		if now.Sub(b.CreatedAt) > window {
-			out = append(out, RetentionDeletion{Name: b.Name, CreatedAt: b.CreatedAt, Size: b.Size,
-				Reason: fmt.Sprintf("older than %d days and not one of the newest %d", p.KeepDays, p.KeepCount)})
-			continue
-		}
-		inWindow = append(inWindow, b)
+	for _, b := range deletable[len(deletable)-excess:] {
+		out = append(out, RetentionDeletion{Name: b.Name, CreatedAt: b.CreatedAt, Size: b.Size,
+			Reason: fmt.Sprintf("one of the oldest automatic backups; HOPS keeps %d backups in all", p.Count)})
 	}
-
-	if kept := len(auto) - len(out); kept > p.MaxCount {
-		excess := kept - p.MaxCount // <= len(inWindow), since MaxCount >= KeepCount
-		for _, b := range inWindow[len(inWindow)-excess:] {
-			out = append(out, RetentionDeletion{Name: b.Name, CreatedAt: b.CreatedAt, Size: b.Size, OverCeiling: true,
-				Reason: fmt.Sprintf("newer than %d days, but HOPS keeps at most %d", p.KeepDays, p.MaxCount)})
-		}
-	}
-	sortDeletionsNewestFirst(out)
 	return out
+}
+
+// KeptOverNumber reports how many backups there would still be after the
+// plan, when that is more than Count: only kept-until-deleted ones (and the
+// newest automatic one) are left over the number. 0 when within it.
+func KeptOverNumber(backups []BackupInfo, policy RetentionPolicy) int {
+	p := policy.Normalized()
+	left := len(backups) - len(PlanRetention(backups, p))
+	if left > p.Count {
+		return left
+	}
+	return 0
 }
 
 func sortNewestFirst(b []BackupInfo) {
@@ -162,12 +162,4 @@ func newer(a, b BackupInfo) bool {
 		return a.CreatedAt.After(b.CreatedAt)
 	}
 	return a.Name > b.Name
-}
-
-func sortDeletionsNewestFirst(d []RetentionDeletion) {
-	for i := 1; i < len(d); i++ {
-		for j := i; j > 0 && newer(BackupInfo{Name: d[j].Name, CreatedAt: d[j].CreatedAt}, BackupInfo{Name: d[j-1].Name, CreatedAt: d[j-1].CreatedAt}); j-- {
-			d[j], d[j-1] = d[j-1], d[j]
-		}
-	}
 }

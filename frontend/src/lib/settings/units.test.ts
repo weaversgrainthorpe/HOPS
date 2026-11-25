@@ -25,7 +25,7 @@ describe('fixed units', () => {
 		expect(withUnit('sign-in', 20)).toBe('20 sign-ins');
 		expect(withUnit('backup', 1)).toBe('1 backup');
 		expect(withUnit('device', 128)).toBe('128 devices');
-		expect(SETTING_UNITS['backup.keep_count']).toBe('backup');
+		expect(SETTING_UNITS['backup.count']).toBe('backup');
 		expect(SETTING_UNITS['discovery.max_parallel_probes']).toBe('device');
 	});
 

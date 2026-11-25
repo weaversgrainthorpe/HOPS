@@ -220,7 +220,7 @@ func TestStartupBackupFailureRecordedUntilNextSuccess(t *testing.T) {
 
 func TestRotationFailureRecorded(t *testing.T) {
 	bm, _ := setupBackupTest(t)
-	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{KeepCount: 3, MaxCount: 100} })
+	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{Count: 3} })
 	if err := os.MkdirAll(bm.backupDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -237,13 +237,15 @@ func TestRotationFailureRecorded(t *testing.T) {
 	if err := bm.CleanupOldBackups(); err == nil {
 		t.Fatal("a rotation that deleted nothing reported success")
 	}
-	// The names and the raw error moved to the log (N9): asserted there.
+	// The raw error is in the log (N9): asserted there. The notice names the backups in plain words (Task 172 §5).
 	if l := logged.String(); !strings.Contains(l, "_startup.db") || !strings.Contains(l, "read-only file system") || !strings.Contains(l, "level=ERROR") {
 		t.Fatalf("the log line lacks the backups or the raw error: %s", l)
 	}
 	probs := bm.Problems()
 	// Task 30: plain words for the user; the backups' names and the raw error go to the log.
-	if len(probs) != 1 || probs[0].Kind != ProblemRotationFailed || probs[0].Reason != "HOPS's data folder is read-only" {
+	// Task 172 §5: the notice names each backup that couldn't be deleted, and why.
+	if len(probs) != 1 || probs[0].Kind != ProblemRotationFailed || !strings.HasPrefix(probs[0].Reason, "2 old backups couldn't be deleted: hops-backup-2026-01-01_00-00-") ||
+		strings.Count(probs[0].Reason, "(HOPS's data folder is read-only)") != 2 || strings.Contains(probs[0].Reason, "file system") {
 		t.Fatalf("rotation failure not recorded: %+v", probs)
 	}
 	// A later rotation that works clears it.
@@ -256,19 +258,20 @@ func TestRotationFailureRecorded(t *testing.T) {
 	}
 	list, _ := bm.ListBackups()
 	if len(list) != 3 {
-		t.Fatalf("keep count 3 not applied: %d", len(list))
+		t.Fatalf("Number of backups kept, 3, not applied: %d", len(list))
 	}
 }
 
-func TestRetentionNormalizedAndProtectedNotCounted(t *testing.T) {
+// Task 172: one number, and kept-until-deleted backups count towards it.
+func TestRetentionNormalizedAndProtectedCounted(t *testing.T) {
 	bm, _ := setupBackupTest(t)
-	if got := bm.Retention(); got != DefaultRetention {
-		t.Fatalf("default retention %+v", got)
+	if got := bm.Retention(); got != DefaultRetention || got.Count != 100 {
+		t.Fatalf("default retention %+v, want the owner's 100", got)
 	}
 	for _, tc := range []struct{ in, want RetentionPolicy }{
-		{RetentionPolicy{0, -5, 0}, RetentionPolicy{MinKeepCount, 0, MinKeepCount}},
-		{RetentionPolicy{7, 30, 5}, RetentionPolicy{7, 30, 7}}, // ceiling never below keep
-		{RetentionPolicy{1000, 99999, 99999}, RetentionPolicy{MaxKeepCount, MaxKeepDays, MaxMaxCount}},
+		{RetentionPolicy{Count: 0}, RetentionPolicy{Count: MinKeptBackups}},
+		{RetentionPolicy{Count: 7}, RetentionPolicy{Count: 7}},
+		{RetentionPolicy{Count: 99999}, RetentionPolicy{Count: MaxKeptBackups}},
 	} {
 		in := tc.in
 		bm.SetRetention(func() RetentionPolicy { return in })
@@ -276,7 +279,7 @@ func TestRetentionNormalizedAndProtectedNotCounted(t *testing.T) {
 			t.Errorf("%+v: got %+v want %+v", tc.in, got, tc.want)
 		}
 	}
-	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{KeepCount: 3, MaxCount: 3} })
+	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{Count: 5} })
 	os.MkdirAll(bm.backupDir, 0o755)
 	old := time.Now().Add(-time.Hour)
 	for _, reason := range []string{PreV3MigrationReason, "manual", UploadedReason} {
@@ -294,8 +297,17 @@ func TestRetentionNormalizedAndProtectedNotCounted(t *testing.T) {
 		t.Fatal(err)
 	}
 	list, _ := bm.ListBackups()
-	if len(list) != 6 {
-		t.Fatalf("want 3 newest + 3 protected, got %d", len(list))
+	if len(list) != 5 {
+		t.Fatalf("want 5 in all (3 protected + the 2 newest automatic), got %d", len(list))
+	}
+	protected := 0
+	for _, b := range list {
+		if b.Protected {
+			protected++
+		}
+	}
+	if protected != 3 {
+		t.Fatalf("a kept-until-deleted backup was deleted: %d left", protected)
 	}
 	for _, b := range list {
 		if b.Protected != IsProtectedBackup(b.Name) {

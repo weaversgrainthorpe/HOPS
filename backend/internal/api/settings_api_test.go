@@ -108,7 +108,7 @@ func TestSettingsListReturnsFullSchema(t *testing.T) {
 
 	// The API says which settings are "0 means off" (the UI's tick boxes), from the registry, not by guessing.
 	for _, s := range list {
-		want := s.Key == settings.KeyAuthSessionIdleHours || s.Key == settings.KeyEditModeIdleTimeoutMinutes || s.Key == settings.KeyBackupKeepDays
+		want := s.Key == settings.KeyAuthSessionIdleHours || s.Key == settings.KeyEditModeIdleTimeoutMinutes
 		if s.ZeroOff != want {
 			t.Errorf("%s: zeroOff = %v, want %v", s.Key, s.ZeroOff, want)
 		}

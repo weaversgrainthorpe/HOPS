@@ -38,13 +38,14 @@ test('a fixed unit sits after its box, singular for 1, and the label no longer c
 
 test('a 0-means-off setting is a tick box: untick saves 0, tick needs an amount over 0, reload keeps it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  const KEY = 'backup.keep_days';
+  // Task 172: the backup days setting is gone; Leave edit mode after is the 0-means-off setting with a fixed unit.
+  const KEY = 'editmode.idle_timeout_minutes';
   const before = String((await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === KEY).value);
   const stored = async () =>
     (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === KEY).value;
   try {
     await setSetting(page, KEY, '0');
-    await page.goto('/settings/global#backups');
+    await page.goto('/settings/global#editing');
     const tick = page.locator(`[id="setting-${KEY}"]`);
     const amount = page.locator(`[id="setting-${KEY}-amount"]`);
     const row = page.locator('.row', { has: tick });
@@ -52,17 +53,17 @@ test('a 0-means-off setting is a tick box: untick saves 0, tick needs an amount 
     await expect(row).not.toContainText('0 = off');
     await expect(tick).not.toBeChecked();
     await expect(amount).toHaveCount(0);
-    await expect(row.locator('.meta-defaults')).toContainText('Default Off');
+    await expect(row.locator('.meta-defaults')).toContainText('Default 15 minutes');
 
     await tick.check();
-    await expect(amount).toHaveValue('1');
-    await expect(row.locator('.setting-unit')).toHaveText('day');
+    await expect(amount).toHaveValue('15');
+    await expect(row.locator('.setting-unit')).toHaveText('minutes');
     await amount.fill('0');
     await saveBtn.click();
     await expect(row).toContainText('Must be at least 1');
     expect(await stored()).toBe('0');
     await amount.fill('30');
-    await expect(row.locator('.setting-unit')).toHaveText('days');
+    await expect(row.locator('.setting-unit')).toHaveText('minutes');
     await saveBtn.click();
     await expect(saveBtn).toBeDisabled();
     expect(await stored()).toBe('30');

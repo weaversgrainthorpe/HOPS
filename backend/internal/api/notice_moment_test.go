@@ -29,7 +29,7 @@ func TestNoticesCarryTheirMoment(t *testing.T) {
 	}
 
 	kinds := []string{database.ProblemBackupFailed, database.ProblemRotationFailed, database.ProblemRestoreFailed,
-		database.ProblemCeilingDeleted, database.ProblemRestoreImages, database.ProblemJournalMode, "something-new"}
+		database.ProblemOverNumber, database.ProblemRestoreImages, database.ProblemJournalMode, "something-new"}
 	for _, k := range kinds {
 		n := backupProblemNotice(database.BackupProblem{Kind: k, At: at, Trigger: "startup", Reason: "why it happened"})
 		if n.At != wantAt || n.AtText == "" || !strings.Contains(n.Text, n.AtText) {

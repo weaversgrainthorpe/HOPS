@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { getCsrfToken, setSetting } from '../helpers';
 
 // Backup retention and the backups additions, in a REAL browser and server:
-// - the retention setting works (Settings › Global settings › Backups), the Backups dialog says what is kept,
+// - Number of backups kept works (Settings › Global settings › Backups, Task 172), the Backups page says what is kept,
 //   and "Clean up now" previews what it would delete, with reasons, before deleting;
 // - a backup downloads as a file;
 // - a valid uploaded backup is listed (not restored); an invalid one shows a visible reason.
@@ -22,7 +22,7 @@ async function openBackups(page: Page) {
 async function list(page: Page) {
 	return (await (await page.request.get('/api/backups')).json()) as {
 		backups: { name: string; protected: boolean }[];
-		retention: { keepCount: number; keepDays: number; maxCount: number };
+		retention: { count: number; unreadable?: boolean };
 	};
 }
 
@@ -43,34 +43,34 @@ test.describe('backups: retention, download, upload', () => {
 	let keepBefore = '';
 
 	test.afterEach(async ({ page }) => {
-		if (keepBefore) await setSetting(page, 'backup.keep_count', keepBefore);
+		if (keepBefore) await setSetting(page, 'backup.count', keepBefore);
 		keepBefore = '';
 	});
 
-	test('the keep setting works: the dialog says so, and Clean up now previews before deleting', async ({ page, context }) => {
-		keepBefore = String((await list(page)).retention.keepCount);
+	test('Number of backups kept works: the page says so, and Clean up now previews before deleting', async ({ page, context }) => {
+		keepBefore = String((await list(page)).retention.count);
 		await makeAutomaticBackups(page, context, 8);
 
 		// Set it in Settings › Global settings › Backups, as the admin would.
 		await page.goto('/settings/global');
-		const input = page.getByLabel('Always keep the newest', { exact: true });
+		const input = page.getByLabel('Number of backups kept', { exact: true });
 		await expect(input).toBeVisible();
 		await input.fill('3');
 		const row = page.locator('.row').filter({ has: input });
-		const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().includes('/api/settings/backup.keep_count'));
+		const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().includes('/api/settings/backup.count'));
 		await row.getByRole('button', { name: 'Save', exact: true }).click();
 		expect((await saved).status()).toBe(200);
-		expect((await list(page)).retention.keepCount).toBe(3);
+		expect((await list(page)).retention.count).toBe(3);
 
 		await openBackups(page);
 		const dlg = backupsDialog(page);
-		await expect(dlg.getByTestId('backup-retention')).toContainText('HOPS keeps the newest 3 automatic backups');
+		await expect(dlg.getByTestId('backup-retention')).toContainText('HOPS keeps your newest 3 backups (all kinds together).');
 		await expect(dlg.getByRole('link', { name: 'Change in Settings › Global settings › Backups' })).toHaveAttribute('href', '/settings/global#backups');
 
 		await dlg.getByRole('button', { name: /Clean up now/ }).click();
 		const preview = dlg.getByRole('region', { name: 'Clean up preview' });
 		await expect(preview).toContainText('would be deleted');
-		await expect(preview).toContainText('not one of the newest 3');
+		await expect(preview).toContainText('HOPS keeps 3 backups in all');
 		const before = await list(page);
 		const auto = before.backups.filter((b) => !b.protected);
 		expect(auto.length).toBeGreaterThan(3);
@@ -79,7 +79,9 @@ test.describe('backups: retention, download, upload', () => {
 		await preview.getByRole('button', { name: /^Delete/ }).click();
 		await expect(page.locator('.toast', { hasText: /Deleted \d+ backups?/ })).toBeVisible();
 		const after = await list(page);
-		expect(after.backups.filter((b) => !b.protected).length).toBe(3);
+		// Every kind counts towards the 3; the newest automatic one always stays.
+		const kept = before.backups.filter((b) => b.protected).length;
+		expect(after.backups.filter((b) => !b.protected).length).toBe(Math.max(1, 3 - kept));
 		// Protected ones (manual, uploaded, before an upgrade) are untouched and labelled.
 		expect(after.backups.filter((b) => b.protected).length).toBe(before.backups.filter((b) => b.protected).length);
 	});

@@ -40,34 +40,18 @@ func backupFailedWhat(trigger string) string {
 	}
 }
 
-// ceilingHeldWords is THE words for a backup not made because the file
-// couldn't be checked and the automatic backups are at "Never keep more than"
-// (owner, Task 169): the notice, the save's warning and the dialog's refusal.
-func ceilingHeldWords(e *database.CeilingHeldError) string {
-	if e.CountErr != nil {
-		return "HOPS couldn't check its database, and it couldn't count its backups either, so it kept every older one and made no new one, in case one of " +
-			"them is the good copy. Click Check database on Settings › Backups; once a check runs cleanly, backups and clean-up carry on."
-	}
-	return fmt.Sprintf("it couldn't check its database, and you already have the most automatic backups your settings allow (%d). It keeps the older ones "+
-		"in case one of them is the good copy. Click Check database on Settings › Backups; once a check runs cleanly, backups and clean-up carry on.", e.Max)
-}
-
-// countErrOf: a skipped-at-the-ceiling problem whose backups couldn't be counted (Count 0).
-func countErrOf(p database.BackupProblem) error {
-	if p.Count == 0 {
-		return errors.New("count unknown")
-	}
-	return nil
-}
-
-// backupsPageLink is Settings › Backups, where a backup is restored and Check database is.
+// backupsPageLink is Settings › Backups, where a backup is restored.
 var backupsPageLink = &noticeLink{Href: "/settings/backups", Label: "Settings › Backups"}
+
+// databasePageLink is Settings › Database, where Check database and its
+// problem list are (Task 172).
+var databasePageLink = &noticeLink{Href: "/settings/database", Label: "Settings › Database"}
 
 // damagedNoticeText is THE words for a damaged database (Task 169): the
 // notice, and a manual backup's refusal. since is when it was first found.
 func damagedNoticeText(reason, since string) string {
 	return fmt.Sprintf("HOPS's database is damaged (%s). Restore a recent backup: Settings › Backups, pick one from before %s, click Restore. "+
-		"Until then HOPS keeps running, makes no new backups and deletes no old ones.", reason, since)
+		"Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.", reason, since)
 }
 
 // damagedBackupText is the manual backup's refusal while the database is damaged.
@@ -116,14 +100,6 @@ func backupProblemWords(p database.BackupProblem) notice {
 				"the data it had before the restore. You can try the restore again from Settings › Backups.", at, p.Reason),
 			Level: "warning",
 		}
-	case database.ProblemCeilingDeleted:
-		// Not a failure, so it can be dismissed; but it must be seen.
-		return notice{
-			ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
-			Text: fmt.Sprintf("%s (%s). To keep more, raise \"Never keep more than\" in Settings › Global settings › Backups.",
-				p.Reason, at),
-			Level: "warning",
-		}
 	case database.ProblemRestoreRecovered, database.ProblemNoticesUnreadable:
 		// Reports of what happened: dismissible.
 		return notice{
@@ -156,15 +132,16 @@ func backupProblemWords(p database.BackupProblem) notice {
 			Level:  "error",
 			Sticky: true,
 			Link:   backupsPageLink,
+			Links:  []noticeLink{*backupsPageLink, *databasePageLink},
 		}
 	case database.ProblemDatabaseProblems:
 		return notice{
 			ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
-			Text: fmt.Sprintf("HOPS found %s in its saved data when it checked its database (%s). Settings › Backups › Check database lists them, "+
+			Text: fmt.Sprintf("HOPS found %s in its saved data when it checked its database (%s). Settings › Database lists them, "+
 				"with where each one is. Nothing was changed. Backups are still made: a backup of slightly wrong data is better than none.", p.Reason, at),
 			Level:  "warning",
 			Sticky: true,
-			Link:   backupsPageLink,
+			Link:   databasePageLink,
 		}
 	case database.ProblemDatabaseUnchecked:
 		when := "when it started"
@@ -172,49 +149,33 @@ func backupProblemWords(p database.BackupProblem) notice {
 		switch p.Trigger {
 		case database.CheckBeforeBackup:
 			when = "before a backup"
-			after = " HOPS made the backup anyway."
+			after = " HOPS made the backup anyway, and marked it in Settings › Backups as made while it couldn't check."
 		case database.CheckByButton:
 			when = "with Check database"
 		case database.CheckAfterSave:
 			when = "after a save"
 		}
 		text := fmt.Sprintf("HOPS couldn't check its database %s (%s): %s. So it doesn't know whether it is sound.%s "+
-			"Until a check of the file runs cleanly, HOPS deletes no older backup (not after a backup, nor by the daily clean-up or Clean up now), in case one of them is the good copy. "+
-			"It checks again before the next backup; to check now, click Check database in Settings › Backups.", when, at, p.Reason, after)
+			"It checks again before the next backup; to check now, click Check database in Settings › Database.", when, at, p.Reason, after)
 		if !p.FileUnchecked {
 			// Only HOPS's own data (or the links) wasn't checked: the file was, so
 			// backups and their clean-up go on as usual (re-review R1).
-			text = fmt.Sprintf("HOPS couldn't check part of its saved data %s (%s): %s. The database file itself was checked and is sound, so backups "+
-				"and their clean-up go on as usual. To check again, click Check database in Settings › Backups.", when, at, p.Reason)
+			text = fmt.Sprintf("HOPS couldn't check part of its saved data %s (%s): %s. The database file itself was checked and is sound. "+
+				"To check again, click Check database in Settings › Database.", when, at, p.Reason)
 		}
 		return notice{
 			ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
 			Text:   text,
 			Level:  "warning",
 			Sticky: true,
-			Link:   backupsPageLink,
-		}
-	case database.ProblemBackupSkippedCeiling:
-		what := "HOPS didn't make a backup"
-		switch p.Trigger {
-		case "startup":
-			what = "HOPS didn't make its start-up backup"
-		case "pre-config-update":
-			what = "HOPS didn't make a backup before a save (the save went ahead)"
-		}
-		return notice{
-			ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
-			Text:   fmt.Sprintf("%s (%s): %s", what, at, ceilingHeldWords(&database.CeilingHeldError{Max: p.Count, CountErr: countErrOf(p)})),
-			Level:  "warning",
-			Sticky: true,
-			Link:   backupsPageLink,
+			Link:   databasePageLink,
 		}
 	case database.ProblemBackupSkippedBusy:
 		text = fmt.Sprintf("HOPS didn't make a backup before a save (%s): %s, so the save went ahead without one. The next save makes one.", at, p.Reason)
 		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: text, Level: "warning", Sticky: true, Link: backupsPageLink}
 	case database.ProblemMarkUnwritten:
 		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: fmt.Sprintf("%s (%s).", p.Reason, at), Level: "warning", Link: backupsPageLink}
-	case database.ProblemOverCeiling:
+	case database.ProblemOverNumber:
 		text = fmt.Sprintf("%s (%s).", p.Reason, at)
 		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: text, Level: "warning", Sticky: true, Link: backupsPageLink}
 	case database.ProblemDamagedCopyKept:
@@ -251,6 +212,16 @@ func (r *Router) backupNotices(signedIn bool) []notice {
 	var out []notice
 	for _, p := range r.backupManager.Problems() {
 		out = append(out, backupProblemNotice(p))
+	}
+	// One backup number (Task 172): the saved number can't be read (sticky),
+	// and the one-time notice of the move (dismissible).
+	if r.settings != nil {
+		if n, ok := r.backupCountUnreadableNotice(); ok {
+			out = append(out, n)
+		}
+		if n, ok := r.backupCountMovedNotice(); ok && !r.notices.isDismissed(n.ID) {
+			out = append(out, n)
+		}
 	}
 	return out
 }
@@ -306,10 +277,10 @@ func writeSessionStoreError(w http.ResponseWriter, err error) {
 func isBackupNoticeID(id string) bool { return strings.HasPrefix(id, noticeBackupPrefix) }
 
 // dismissibleBackupNotice reports whether id names a dismissible backup
-// notice (backups deleted for the ceiling, a restore that couldn't be
-// applied), and its kind.
+// notice (a restore that couldn't be applied, and the other reports of what
+// happened), and its kind.
 func dismissibleBackupNotice(id string) (string, bool) {
-	for _, kind := range []string{database.ProblemCeilingDeleted, database.ProblemRestoreFailed,
+	for _, kind := range []string{database.ProblemRestoreFailed,
 		database.ProblemRestoreRecovered, database.ProblemNoticesUnreadable, database.ProblemRestoreImages,
 		database.ProblemAtticIndexRebuilt, database.ProblemDamagedCopyKept, database.ProblemMarkUnwritten} {
 		if strings.HasPrefix(id, noticeBackupPrefix+kind+"-") {

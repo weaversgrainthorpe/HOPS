@@ -522,7 +522,6 @@ describe('/settings/global leaving with unsaved changes', () => {
 describe('/settings/global tick boxes and units', () => {
 	const IDLE = { key: 'auth.session_idle_hours', value: '0', default: '0', type: 'duration_hours', max: 8760, description: 'Idle sign-out', restartRequired: false, zeroOff: true };
 	const EDIT = { key: 'editmode.idle_timeout_minutes', value: '0', default: '15', type: 'duration_minutes', max: 1440, description: 'Edit idle', restartRequired: false, zeroOff: true };
-	const KEEP = { key: 'backup.keep_days', value: '0', default: '0', type: 'int', max: 3650, description: 'Keep days', restartRequired: false, zeroOff: true };
 	const LIFE = { key: 'auth.session_lifetime_hours', value: '24', default: '8760', type: 'duration_hours', min: 1, max: 43800, description: 'Lifetime', restartRequired: false };
 	const READ = { key: 'http.read_timeout_seconds', value: '1', default: '60', type: 'duration_seconds', min: 1, max: 3600, description: 'Read', restartRequired: true };
 	const RATE = { key: 'auth.login_rate_limit_per_min', value: '20', default: '20', type: 'int', min: 1, max: 1000, description: 'Rate', restartRequired: false };
@@ -530,7 +529,7 @@ describe('/settings/global tick boxes and units', () => {
 	const saveOf = (row: HTMLElement) => Array.from(row.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save') as HTMLButtonElement;
 
 	it('0 shows an unticked box, no amount box, and no "Off" unit choice', async () => {
-		listSettings.mockResolvedValue({ settings: [IDLE, EDIT, KEEP] });
+		listSettings.mockResolvedValue({ settings: [IDLE, EDIT] });
 		render(Page);
 		const idle = (await screen.findByLabelText('Sign out when unused for')) as HTMLInputElement;
 		expect(idle.type).toBe('checkbox');
@@ -540,24 +539,17 @@ describe('/settings/global tick boxes and units', () => {
 		expect(row.querySelector('input[type="text"], input[type="number"]')).toBeNull();
 		expect(row.textContent).toContain('Default');
 		expect(row.textContent).toContain('Off');
-		for (const l of ['Leave edit mode after', 'Also keep every backup newer than']) {
-			expect(((await screen.findByLabelText(l)) as HTMLInputElement).type).toBe('checkbox');
-		}
+		expect(((await screen.findByLabelText('Leave edit mode after')) as HTMLInputElement).type).toBe('checkbox');
 	});
 
 	it('ticking pre-fills the setting\'s default when it has one (15 minutes), else the smallest amount (1)', async () => {
-		listSettings.mockResolvedValue({ settings: [IDLE, EDIT, KEEP] });
+		listSettings.mockResolvedValue({ settings: [IDLE, EDIT] });
 		render(Page);
 		const edit = (await screen.findByLabelText('Leave edit mode after')) as HTMLInputElement;
 		await fireEvent.click(edit);
 		const editAmount = screen.getByLabelText('Leave edit mode after: amount') as HTMLInputElement;
 		expect(editAmount.value).toBe('15');
 		expect(rowOf(edit).querySelector('.setting-unit')!.textContent).toBe('minutes');
-		const keep = (await screen.findByLabelText('Also keep every backup newer than')) as HTMLInputElement;
-		await fireEvent.click(keep);
-		const keepAmount = screen.getByLabelText('Also keep every backup newer than: amount') as HTMLInputElement;
-		expect(keepAmount.value).toBe('1');
-		expect(rowOf(keep).querySelector('.setting-unit')!.textContent).toBe('day');
 		const idle = (await screen.findByLabelText('Sign out when unused for')) as HTMLInputElement;
 		await fireEvent.click(idle);
 		// Ruled: ticking idle sign-out offers 1 day (24 hours), not 1 hour.
@@ -584,13 +576,13 @@ describe('/settings/global tick boxes and units', () => {
 	});
 
 	it('ticked, 0, empty or too big is refused on the row and never sent', async () => {
-		listSettings.mockResolvedValue({ settings: [KEEP] });
+		listSettings.mockResolvedValue({ settings: [EDIT] });
 		render(Page);
-		const keep = (await screen.findByLabelText('Also keep every backup newer than')) as HTMLInputElement;
-		await fireEvent.click(keep);
-		const amount = screen.getByLabelText('Also keep every backup newer than: amount') as HTMLInputElement;
-		const row = rowOf(keep);
-		for (const [v, msg] of [['0', 'at least 1'], ['', 'Enter a number'], ['99999', 'at most 3650']]) {
+		const edit = (await screen.findByLabelText('Leave edit mode after')) as HTMLInputElement;
+		await fireEvent.click(edit);
+		const amount = screen.getByLabelText('Leave edit mode after: amount') as HTMLInputElement;
+		const row = rowOf(edit);
+		for (const [v, msg] of [['0', 'at least 1'], ['', 'Enter a number'], ['99999', 'at most 1440']]) {
 			await fireEvent.input(amount, { target: { value: v } });
 			await fireEvent.click(saveOf(row));
 			await waitFor(() => expect(row.textContent).toContain(msg));
@@ -598,7 +590,7 @@ describe('/settings/global tick boxes and units', () => {
 		expect(save).not.toHaveBeenCalled();
 		await fireEvent.input(amount, { target: { value: '30' } });
 		await fireEvent.click(saveOf(row));
-		await waitFor(() => expect(save).toHaveBeenCalledWith('backup.keep_days', '30'));
+		await waitFor(() => expect(save).toHaveBeenCalledWith('editmode.idle_timeout_minutes', '30'));
 	});
 
 	it('a fixed unit is static text after the box, described by it, and follows the value (1 second / 2 seconds)', async () => {

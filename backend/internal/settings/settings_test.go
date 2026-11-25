@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	_ "modernc.org/sqlite"
 
@@ -53,7 +54,7 @@ func TestEveryKeyHasADefinition(t *testing.T) {
 		KeyHTTPReadHeaderTimeoutSeconds, KeyHTTPReadTimeoutSeconds,
 		KeyHTTPWriteTimeoutSeconds, KeyHTTPIdleTimeoutSeconds,
 		KeyDiscoveryMaxParallelProbes, KeyDiscoveryPerHostTimeoutSecs, KeyDiscoveryMaxScanMinutes, KeyDiscoveryDomain,
-		KeyFoldersAnimatedBackgrounds, KeyDisplayAnimations, KeyDisplaySignedOutButtons, KeyDisplayStickyBars, KeyDisplayDateStyle, KeyBackupKeepCount, KeyBackupKeepDays, KeyBackupMaxCount,
+		KeyFoldersAnimatedBackgrounds, KeyDisplayAnimations, KeyDisplaySignedOutButtons, KeyDisplayStickyBars, KeyDisplayDateStyle, KeyBackupCount,
 		KeySyslogEnabled, KeySyslogServer, KeySyslogPort, KeySyslogProtocol, KeySyslogMinLevel, KeySyslogCertificate,
 	}
 	for _, k := range keys {
@@ -779,31 +780,92 @@ func TestAnimationsOldBooleanIsMigrated(t *testing.T) {
 	}
 }
 
-func TestBackupCeilingNeverBelowKeepCount(t *testing.T) {
+// Task 172: one number, Number of backups kept: default 100 (the owner), 3–1000.
+func TestBackupCountSetting(t *testing.T) {
+	def, ok := defByKey[KeyBackupCount]
+	if !ok || def.Type != "int" || def.Default != "100" || def.Min != 3 || def.Max != 1000 || def.ZeroOff {
+		t.Fatalf("definition = %+v", def)
+	}
+	for _, old := range []string{"backup.keep_count", "backup.keep_days", "backup.max_count"} {
+		if _, ok := defByKey[old]; ok {
+			t.Errorf("%s must be gone from the registry", old)
+		}
+	}
 	s := newTestService(t)
-	if err := s.Validate(KeyBackupKeepDays, "99999"); err == nil || err.Error() != "Use a whole number from 1 to 3650 (or switch it off)." {
-		t.Errorf("ZeroOff range: %v", err)
+	if s.GetInt(KeyBackupCount) != 100 {
+		t.Fatalf("fresh install: %d", s.GetInt(KeyBackupCount))
 	}
-	if err := s.Set(KeyBackupMaxCount, "5"); err == nil {
-		t.Fatal("ceiling 5 below keep 10 accepted")
+	if err := s.Set(KeyBackupCount, "2"); err == nil {
+		t.Fatal("2 accepted")
 	}
-	if err := s.Validate(KeyBackupMaxCount, "5"); err == nil {
-		t.Fatal("Validate accepted ceiling below keep")
+	if err := s.Set(KeyBackupCount, "1001"); err == nil {
+		t.Fatal("1001 accepted")
 	}
-	if err := s.Set(KeyBackupMaxCount, "10"); err != nil {
-		t.Fatalf("ceiling = keep refused: %v", err)
+	if err := s.Set(KeyBackupCount, "5"); err != nil || s.GetInt(KeyBackupCount) != 5 {
+		t.Fatalf("Set 5: %v", err)
 	}
-	if err := s.Set(KeyBackupKeepCount, "11"); err == nil {
-		t.Fatal("keep above ceiling accepted")
+	if m := s.BackupCountMove(); m.Upgraded {
+		t.Fatalf("a fresh install has no upgrade notice: %+v", m)
 	}
-	if err := s.Set(KeyBackupKeepCount, "3"); err != nil {
-		t.Fatal(err)
+}
+
+// Task 172 §3.4: 3.0/3.1's three settings move to the one number once: a changed "Never
+// keep more than" is kept, anything else becomes 100; a value that can't be read becomes 100
+// and is said; the old rows go with the move.
+func TestBackupCountMovesFromTheOldSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		rows     map[string]string
+		want     int
+		unmapped bool
+	}{
+		{"the old defaults", map[string]string{"backup.keep_count": "10", "backup.keep_days": "0", "backup.max_count": "100"}, 100, false},
+		{"a changed ceiling is kept", map[string]string{"backup.keep_count": "10", "backup.keep_days": "30", "backup.max_count": "250"}, 250, false},
+		{"a lower ceiling is kept", map[string]string{"backup.keep_count": "5", "backup.max_count": "20"}, 20, false},
+		{"the old maximum", map[string]string{"backup.max_count": "1000"}, 1000, false},
+		{"unreadable", map[string]string{"backup.keep_count": "10", "backup.max_count": "lots"}, 100, true},
+		{"out of range", map[string]string{"backup.max_count": "5000"}, 100, true},
+		{"no ceiling stored", map[string]string{"backup.keep_count": "50"}, 100, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, db := newServiceWithRows(t, tc.rows)
+			if got := s.GetInt(KeyBackupCount); got != tc.want {
+				t.Fatalf("Number of backups kept = %d, want %d", got, tc.want)
+			}
+			m := s.BackupCountMove()
+			if !m.Upgraded || m.To != tc.want || m.Unmapped != tc.unmapped || m.At.IsZero() || m.At.Location() != time.UTC {
+				t.Fatalf("move record = %+v", m)
+			}
+			var n int
+			if err := db.QueryRow(`SELECT COUNT(*) FROM app_settings WHERE key IN ('backup.keep_count','backup.keep_days','backup.max_count')`).Scan(&n); err != nil || n != 0 {
+				t.Fatalf("the old rows must go with the move: %d %v", n, err)
+			}
+			// Once: a later start reads the record back and changes nothing.
+			if err := s.Set(KeyBackupCount, "7"); err != nil {
+				t.Fatal(err)
+			}
+			again, err := New(db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if again.GetInt(KeyBackupCount) != 7 || again.BackupCountMove() != m {
+				t.Fatalf("the move ran again: %d %+v", again.GetInt(KeyBackupCount), again.BackupCountMove())
+			}
+		})
 	}
-	if err := s.Set(KeyBackupKeepDays, "0"); err != nil {
-		t.Fatalf("keep_days 0 (off) refused: %v", err)
-	}
-	if err := s.Set(KeyBackupKeepDays, "3651"); err == nil {
-		t.Fatal("keep_days above 3650 accepted")
+}
+
+// §5: a saved number that can't be read, or is outside 3–1000, is never used quietly: HOPS
+// uses 100 and says so (Adjustments, BackupCountUnreadable).
+func TestBackupCountUnreadableIsSaid(t *testing.T) {
+	for _, bad := range []string{"lots", "2", "99999"} {
+		s, _ := newServiceWithRows(t, map[string]string{KeyBackupCount: bad})
+		if s.GetInt(KeyBackupCount) != 100 || !s.BackupCountUnreadable() || s.Adjustments()[KeyBackupCount] != bad {
+			t.Fatalf("%q: got %d, unreadable %v, adjustments %v", bad, s.GetInt(KeyBackupCount), s.BackupCountUnreadable(), s.Adjustments())
+		}
+		if err := s.Set(KeyBackupCount, "50"); err != nil || s.BackupCountUnreadable() {
+			t.Fatalf("%q: saving clears it: %v", bad, err)
+		}
 	}
 }
 
@@ -822,7 +884,7 @@ func TestZeroOffIsExplicit(t *testing.T) {
 			t.Errorf("%s: a numeric setting with no minimum must say whether 0 means off (ZeroOff) or get a Min", d.Key)
 		}
 	}
-	want := []string{KeyAuthSessionIdleHours, KeyEditModeIdleTimeoutMinutes, KeyBackupKeepDays}
+	want := []string{KeyAuthSessionIdleHours, KeyEditModeIdleTimeoutMinutes}
 	if len(got) != len(want) {
 		t.Fatalf("ZeroOff settings = %v, want %v", got, want)
 	}
@@ -871,7 +933,7 @@ func TestUnknownStoredKeyIsIgnored(t *testing.T) {
 }
 
 // Task 72 (plain words 4.1, guard 4): a refused value says what to do in
-// plain words, never the setting's key ("backup.max_count") or Go error text.
+// plain words, never the setting's key ("backup.count") or Go error text.
 func TestValidateErrorsNameNoKeys(t *testing.T) {
 	s := newTestService(t)
 	key := regexp.MustCompile(`\b[a-z]+\.[a-z_]+\b`)
@@ -888,11 +950,8 @@ func TestValidateErrorsNameNoKeys(t *testing.T) {
 			}
 		}
 	}
-	if err := s.Validate(KeyBackupKeepDays, "99999"); err == nil || err.Error() != "Use a whole number from 1 to 3650 (or switch it off)." {
+	if err := s.Validate(KeyAuthSessionIdleHours, "99999"); err == nil || err.Error() != "Use a whole number of hours from 1 to 8760 (or switch it off)." {
 		t.Errorf("ZeroOff range: %v", err)
-	}
-	if err := s.Set(KeyBackupMaxCount, "5"); err == nil || !strings.Contains(err.Error(), `"Never keep more than" can't be less than "Always keep the newest"`) {
-		t.Errorf("max below keep: %v", err)
 	}
 }
 
@@ -900,17 +959,17 @@ func TestValidateErrorsNameNoKeys(t *testing.T) {
 // negative number with the plain range, never stores it.
 func TestMinZeroSettingRefusesNegative(t *testing.T) {
 	s := newTestService(t)
-	want := "Use a whole number from 1 to 3650 (or switch it off)."
-	if err := s.Validate(KeyBackupKeepDays, "-5"); err == nil || err.Error() != want {
+	want := "Use a whole number of hours from 1 to 8760 (or switch it off)."
+	if err := s.Validate(KeyAuthSessionIdleHours, "-5"); err == nil || err.Error() != want {
 		t.Errorf("Validate -5 = %v, want %q", err, want)
 	}
-	if err := s.Set(KeyBackupKeepDays, "-5"); err == nil || err.Error() != want {
+	if err := s.Set(KeyAuthSessionIdleHours, "-5"); err == nil || err.Error() != want {
 		t.Errorf("Set -5 = %v, want %q", err, want)
 	}
-	if got := s.Get(KeyBackupKeepDays); got == "-5" {
+	if got := s.Get(KeyAuthSessionIdleHours); got == "-5" {
 		t.Errorf("stored %q", got)
 	}
-	if err := s.Validate(KeyBackupKeepDays, "0"); err != nil {
+	if err := s.Validate(KeyAuthSessionIdleHours, "0"); err != nil {
 		t.Errorf("0 (Off) refused: %v", err)
 	}
 }

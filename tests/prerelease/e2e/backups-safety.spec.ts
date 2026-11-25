@@ -165,9 +165,16 @@ c.commit()
 	});
 
 	// Task 169: Check database runs the full check in the real server, and says the result with when.
-	test('Check database runs the full check and says No problems found, with when it checked', async () => {
+	// Task 172: it is on Settings › Database; Settings › Backups keeps one line pointing there.
+	test('Check database is on Settings › Database, runs the full check and says No problems found, with when', async () => {
 		await page.goto('/settings/backups');
-		const modal = page.locator('#backups');
+		const backups = page.locator('#backups');
+		await expect(backups.getByTestId('backup-database-line')).toContainText('HOPS checks its database before each backup. See Settings › Database.');
+		await expect(backups.getByRole('button', { name: 'Check database' })).toHaveCount(0);
+		await backups.getByRole('link', { name: 'Settings › Database' }).click();
+		await expect(page).toHaveURL(/\/settings\/database$/);
+		await expect(page.getByRole('heading', { name: 'Database', level: 2 })).toBeVisible();
+		const modal = page.getByTestId('database-check');
 		await expect(modal.getByTestId('database-check-last')).toContainText('Last checked', { timeout: 10_000 });
 		await modal.getByRole('button', { name: 'Check database' }).click();
 		await expect(modal.getByTestId('database-check-ok')).toContainText('No problems found', { timeout: 15_000 });

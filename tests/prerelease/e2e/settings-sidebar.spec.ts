@@ -14,8 +14,9 @@ const PAGES = [
   { label: 'Factory reset', path: '/settings/reset', heading: 'Factory reset' },
   { label: 'Icons', path: '/settings/icons', heading: 'Icons' },
   { label: 'Backgrounds', path: '/settings/backgrounds', heading: 'Backgrounds' },
+  { label: 'Database', path: '/settings/database', heading: 'Database' },
 ];
-const ALL_ITEMS = ['Dashboards', 'Icons', 'Backgrounds', 'Global settings', 'Discovery', 'HOPS helpers', 'Backups', 'Logs', 'Password', 'Factory reset', 'Sign out'];
+const ALL_ITEMS = ['Dashboards', 'Icons', 'Backgrounds', 'Global settings', 'Discovery', 'HOPS helpers', 'Backups', 'Database', 'Logs', 'Password', 'Factory reset', 'Sign out'];
 
 const sidebar = (p: Page) => p.getByRole('navigation', { name: 'Settings sections' });
 // The section links only (a section's sub-pages list repeats names such as "Dashboards").

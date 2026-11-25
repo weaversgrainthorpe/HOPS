@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * Check database on Settings › Backups (Task 169): the row with the last check and its button, laid out
-   * like the page's leftover-pictures row, and the result under it:
+   * Check database on Settings › Database (Task 169; its own page since Task 172): the row with the last
+   * check and its button, laid out like Settings › Backups' leftover-pictures row, and the result under it:
    *   - no problems: said with the date and time it was checked;
    *   - problems: each one in plain words, with where it is as THE "used by" rows (UsagePlaces: Locate,
    *     and Edit… on a tile);
@@ -143,7 +143,7 @@
       <div class="alert-error" role="alert" data-testid="database-check-damaged">
         <p>
           HOPS's database is damaged ({damaged?.reason ?? last?.damagedReason ?? 'part of the file can\'t be read'}). Restore a recent
-          backup: in the list below, pick one made before {damaged ? when(damaged.since) : 'the damage was found'}, and click Restore.
+          backup: on <a href="/settings/backups">Settings › Backups</a>, pick one made before {damaged ? when(damaged.since) : 'the damage was found'}, and click Restore.
           Until then HOPS keeps running, makes no new backups and deletes no old ones. Nothing was changed.
           {#if damaged?.byFull && last && last.physical === 'sound'}
             The last check was a quicker one, which can't see this damage; only Check database (the full check) can clear it.
@@ -162,7 +162,7 @@
         <span>
           HOPS couldn't finish checking its database ({when(last.checkedAt)}), so this is not "no problems":
           {(last.unchecked ?? []).join('; ') || (last.dataChecked ? 'a part of the check didn\'t run' : "HOPS's own data wasn't checked (HOPS was still starting)")}.
-          {#if last.physical === 'unchecked'}Until a check of the file runs cleanly, HOPS deletes no older backup.{:else}The database file itself was checked and is sound, so backups and their clean-up go on as usual.{/if}
+          {#if last.physical === 'unchecked'}HOPS still makes its backups, and marks each one on Settings › Backups as made while it couldn't check.{:else}The database file itself was checked and is sound.{/if}
           Click Check database to try again; if this keeps happening, see Settings › Logs.
         </span>
       </div>

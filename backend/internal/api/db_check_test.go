@@ -109,8 +109,9 @@ func TestDatabaseCheck_StoredDataProblems(t *testing.T) {
 	found := false
 	for _, n := range cfg.Notices {
 		if strings.HasPrefix(n.ID, "backup-"+database.ProblemDatabaseProblems) {
-			found = n.Level == "warning" && strings.Contains(n.Text, "Settings › Backups › Check database lists them") &&
-				strings.Contains(n.Text, "Backups are still made")
+			// Task 172: the problem list is on Settings › Database, and the notice links there.
+			found = n.Level == "warning" && strings.Contains(n.Text, "Settings › Database lists them") &&
+				strings.Contains(n.Text, "Backups are still made") && n.Link != nil && n.Link.Href == "/settings/database"
 		}
 	}
 	if !found {
@@ -215,7 +216,8 @@ func TestDatabaseCheck_ManualBackupRefusedWhileDamaged(t *testing.T) {
 	for _, n := range cfg.Notices {
 		if strings.HasPrefix(n.ID, "backup-"+database.ProblemDatabaseDamaged) {
 			red = n.Level == "error" && n.Sticky && strings.Contains(n.Text, "Restore a recent backup: Settings › Backups, pick one from before") &&
-				n.At != "" && strings.Contains(n.Text, n.AtText)
+				n.At != "" && strings.Contains(n.Text, n.AtText) && strings.Contains(n.Text, "Settings › Database") &&
+				len(n.Links) == 2 && n.Links[0].Href == "/settings/backups" && n.Links[1].Href == "/settings/database"
 		}
 		if strings.HasPrefix(n.ID, "backup-"+database.ProblemBackupRefused) {
 			refused = strings.Contains(n.Text, "The backup you asked for wasn't made")
@@ -514,20 +516,24 @@ func TestFactoryResetOverDamaged_RefusedChangesNothing(t *testing.T) {
 	}
 }
 
-// Owner (Task 169, S2): at the ceiling while the file can't be checked, a manual Create (protected,
-// never counted) is still made, and its answer and row say it was made without a check; the
-// backup before a save is skipped, and the save's warning says so.
-func TestDatabaseCheck_CeilingWhileHeld_ManualMadeAndMarked(t *testing.T) {
+// Owner (Task 172, "Same rule, always"): while the file can't be checked, a manual Create is
+// made, and its answer and row say it was made without a check; the backup before a save is
+// made too (never skipped), so the save carries no backup warning; the oldest automatic backup
+// over the number goes.
+func TestDatabaseCheck_CouldntCheck_BackupsMadeAndMarked(t *testing.T) {
 	dir := t.TempDir()
 	r, h, db := setupTestRouterInDir(t, dir)
-	r.backupManager.SetRetention(func() database.RetentionPolicy { return database.RetentionPolicy{KeepCount: 3, MaxCount: 3} })
+	r.backupManager.SetRetention(func() database.RetentionPolicy { return database.RetentionPolicy{Count: 3} })
 	if err := os.MkdirAll(filepath.Join(dir, "backups"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 3; i++ {
-		if err := os.WriteFile(filepath.Join(dir, "backups", fmt.Sprintf("hops-backup-2026-01-01_00-00-0%d_startup.db", i)), []byte("x"), 0o600); err != nil {
+		p := filepath.Join(dir, "backups", fmt.Sprintf("hops-backup-2026-01-01_00-00-0%d_startup.db", i))
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
+		mt := time.Now().Add(-time.Hour).Add(time.Duration(i) * time.Second)
+		os.Chtimes(p, mt, mt)
 	}
 	old := database.BackupCheckTimeout
 	database.BackupCheckTimeout = time.Nanosecond
@@ -536,7 +542,7 @@ func TestDatabaseCheck_CeilingWhileHeld_ManualMadeAndMarked(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, authedRequest("POST", "/api/backups", strings.NewReader(`{"reason":"manual"}`), session, csrf))
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"unchecked":true`) {
-		t.Fatalf("manual at the ceiling while held must be made, and say so: %d %s", w.Code, w.Body.String())
+		t.Fatalf("manual while HOPS can't check must be made, and say so: %d %s", w.Code, w.Body.String())
 	}
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, authedRequest("GET", "/api/backups", nil, session, ""))
@@ -551,14 +557,17 @@ func TestDatabaseCheck_CeilingWhileHeld_ManualMadeAndMarked(t *testing.T) {
 	body, _ := json.Marshal(map[string]any{"schema": 3, "dashboard": d, "revision": d["revision"], "layoutVersion": configdoc.LayoutVersion})
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, authedRequest("PUT", "/api/dashboards/"+d["id"].(string), strings.NewReader(string(body)), session, csrf))
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "HOPS didn't make a backup before this save") {
-		t.Fatalf("the save goes ahead and its warning says the backup was skipped: %d %s", w.Code, w.Body.String())
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "didn't make a backup") {
+		t.Fatalf("the save goes ahead with its backup: %d %s", w.Code, w.Body.String())
+	}
+	if list, _ := r.backupManager.ListBackups(); len(list) != 3 {
+		t.Fatalf("the oldest automatic backups over the number go, as always: %d", len(list))
 	}
 }
 
-// Re-review 4, U1: a change to the retention settings counts the backups again at once:
-// lowering "Never keep more than" below the count while held shows the notice; raising it
-// past the count clears it.
+// Re-review 4, U1: a change to Number of backups kept counts the backups again at once:
+// lowering it below the kept-until-deleted ones shows the owner's notice; raising it past the
+// count clears it.
 func TestRetentionChange_CountsAgain(t *testing.T) {
 	dir := t.TempDir()
 	r, _, _ := setupTestRouterInDir(t, dir)
@@ -566,33 +575,29 @@ func TestRetentionChange_CountsAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 4; i++ {
-		if err := os.WriteFile(filepath.Join(dir, "backups", fmt.Sprintf("hops-backup-2026-01-01_00-00-0%d_startup.db", i)), []byte("x"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "backups", fmt.Sprintf("hops-backup-2026-01-01_00-00-0%d_manual.db", i)), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// Held: the file couldn't be checked, so nothing is cleaned up.
-	r.backupManager.RecordCheck(database.CheckResult{Outcome: database.CheckBusy, Physical: "unchecked", Unchecked: []string{"the database file: busy"}, CheckedAt: time.Now().UTC()})
 	over := func() *database.BackupProblem {
 		for _, p := range r.backupManager.Problems() {
-			if p.Kind == database.ProblemOverCeiling {
+			if p.Kind == database.ProblemOverNumber {
 				p := p
 				return &p
 			}
 		}
 		return nil
 	}
-	for _, kv := range [][2]string{{settings.KeyBackupKeepCount, "3"}, {settings.KeyBackupMaxCount, "3"}} {
-		if err := r.settings.Set(kv[0], kv[1]); err != nil {
-			t.Fatal(err)
-		}
+	if err := r.settings.Set(settings.KeyBackupCount, "3"); err != nil {
+		t.Fatal(err)
 	}
-	if p := over(); p == nil || p.Count != 4 || !strings.Contains(p.Reason, "more than the 3") {
-		t.Fatalf("lowering the ceiling below the count while held must show the notice at once: %+v", p)
+	if p := over(); p == nil || p.Count != 4 || !strings.Contains(p.Reason, "the number is 3") {
+		t.Fatalf("lowering the number below the kept-until-deleted backups must show the notice at once: %+v", p)
 	}
-	if err := r.settings.Set(settings.KeyBackupMaxCount, "10"); err != nil {
+	if err := r.settings.Set(settings.KeyBackupCount, "10"); err != nil {
 		t.Fatal(err)
 	}
 	if p := over(); p != nil {
-		t.Fatalf("raising the ceiling past the count must clear the notice at once: %+v", p)
+		t.Fatalf("raising the number past the count must clear the notice at once: %+v", p)
 	}
 }

@@ -22,7 +22,6 @@
   import Button from '$lib/components/shared/Button.svelte';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
-  import DatabaseCheck from './DatabaseCheck.svelte';
   import { downloadBlob } from '$lib/utils/download';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, type RestartRuntime } from '$lib/settings/restartHops';
@@ -498,7 +497,6 @@
   function problemText(p: BackupProblem): string {
     const at = when(p.at);
     if (p.kind === 'rotation-failed') return `Old backups couldn't be deleted (${at}): ${p.reason}`;
-    if (p.kind === 'ceiling-deleted') return `${p.reason} (${at}).`;
     if (p.kind === 'restore-failed') return `A restore couldn't be applied when HOPS restarted (${at}): ${p.reason}`;
     if (p.kind === 'restore-images') return `${p.reason} (${at}).`;
     if (p.kind === 'attic-blocked') return `Deleted pictures couldn't be cleaned up, so none were deleted (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; delete or replace the unreadable backup below.`;
@@ -508,18 +506,12 @@
     if (p.kind === 'backups-unreadable' || p.kind === 'no-backups') return p.reason;
     if (p.kind === 'restore-recovered' || p.kind === 'notices-unreadable' || p.kind === 'notices-unsaved' || p.kind === 'restore-journal-left') return `${p.reason} (${at}).`;
     // The database check (Task 169): the same words as the notices.
-    if (p.kind === 'database-damaged') return `HOPS's database is damaged (${p.reason}). Restore a recent backup: pick one from before ${at} in the list below and click Restore. Until then HOPS keeps running, makes no new backups and deletes no old ones.`;
-    if (p.kind === 'database-problems') return `HOPS found ${p.reason} in its saved data when it checked its database (${at}). They are listed under Check database below. Nothing was changed, and backups are still made.`;
-    if (p.kind === 'database-unchecked') return `HOPS couldn't check its database ${p.trigger === 'backup' ? 'before a backup' : p.trigger === 'button' ? 'with Check database' : p.trigger === 'save' ? 'after a save' : 'when it started'} (${at}): ${p.reason}. So it doesn't know whether it is sound.${p.trigger === 'backup' ? ' HOPS made the backup anyway.' : ''}${p.fileUnchecked ? ' Until a check of the file runs cleanly, HOPS deletes no older backup (not after a backup, nor by the daily clean-up or Clean up now), in case one of them is the good copy.' : ' The database file itself was checked and is sound, so backups and their clean-up go on as usual.'} Click Check database below to try again.`;
+    if (p.kind === 'database-damaged') return `HOPS's database is damaged (${p.reason}). Restore a recent backup: pick one from before ${at} in the list below and click Restore. Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.`;
+    if (p.kind === 'database-problems') return `HOPS found ${p.reason} in its saved data when it checked its database (${at}). Settings › Database lists them. Nothing was changed, and backups are still made.`;
+    if (p.kind === 'database-unchecked') return `HOPS couldn't check its database ${p.trigger === 'backup' ? 'before a backup' : p.trigger === 'button' ? 'with Check database' : p.trigger === 'save' ? 'after a save' : 'when it started'} (${at}): ${p.reason}. So it doesn't know whether it is sound.${p.trigger === 'backup' ? " HOPS made the backup anyway, and marked it in the list below as made while it couldn't check." : ''}${p.fileUnchecked ? '' : ' The database file itself was checked and is sound.'} To check again, click Check database on Settings › Database.`;
     if (p.kind === 'damaged-copy-kept') return `${p.reason} (${at})`;
-    if (p.kind === 'over-ceiling' || p.kind === 'mark-unwritten') return `${p.reason} (${at}).`;
+    if (p.kind === 'over-number' || p.kind === 'mark-unwritten') return `${p.reason} (${at}).`;
     if (p.kind === 'backup-skipped-busy') return `HOPS didn't make a backup before a save (${at}): ${p.reason}, so the save went ahead without one. The next save makes one.`;
-    if (p.kind === 'backup-skipped-ceiling') {
-      const which = p.trigger === 'startup' ? "HOPS didn't make its start-up backup" : p.trigger === 'pre-config-update' ? "HOPS didn't make a backup before a save (the save went ahead)" : "HOPS didn't make a backup";
-      return p.count
-        ? `${which} (${at}): it couldn't check its database, and you already have the most automatic backups your settings allow (${p.count}). It keeps the older ones in case one of them is the good copy. Click Check database below; once a check runs cleanly, backups and clean-up carry on.`
-        : `${which} (${at}): HOPS couldn't check its database, and it couldn't count its backups either, so it kept every older one and made no new one. Click Check database below; once a check runs cleanly, backups and clean-up carry on.`;
-    }
     if (p.kind === 'backup-refused-damaged') {
       const which = p.trigger === 'startup' ? 'The backup HOPS takes when it starts' : p.trigger === 'pre-config-update' ? 'The backup HOPS takes before each save (the change was saved)' : p.trigger === 'manual' ? 'The backup you asked for' : 'A backup';
       return `${which} wasn't made (${at}), because HOPS's database is damaged (${p.reason}). HOPS kept every older backup.`;
@@ -566,8 +558,8 @@
   A backup holds your dashboards, settings, a scrambled copy of the password, and Discovery scans and detectors. It never
   holds a sign-in. It isn't encrypted: keep a downloaded backup somewhere private.
   HOPS backs up automatically: when it starts, before every save, before a restore or a factory reset, and before an
-  upgrade. You can also create one yourself. Before every backup HOPS checks its database, and it never backs up a
-  damaged one or deletes an older backup for it. Restoring takes a safety backup first, then restarts HOPS to apply it.
+  upgrade. You can also create one yourself. HOPS never backs up a damaged database. Restoring takes a safety backup
+  first, then restarts HOPS to apply it.
   Download gives a file that also holds the icons and backgrounds the backup uses: keep it somewhere other than the
   HOPS computer.
 </p>
@@ -631,12 +623,15 @@
       </div>
     {/if}
 
-    <DatabaseCheck onfinished={() => void loadBackups({ quiet: true })} />
+    <!-- The database check has its own page (Task 172): one line here points to it. -->
+    <p class="retention" data-testid="backup-database-line">
+      HOPS checks its database before each backup. See <a class="settings-link" href="/settings/database">Settings › Database</a>.
+    </p>
 
     {#if retention}
       <p class="retention" data-testid="backup-retention">
         {retentionSentence(retention)}
-        <a class="settings-link" href="/settings/global#backups">Change in {globalSettingsPath('backups')}</a>
+        <a class="settings-link" href="/settings/global#backups">Change in {globalSettingsPath('backups')}</a>.
       </p>
     {/if}
 
@@ -647,10 +642,11 @@
     {:else if attic}
       <p class="retention" data-testid="backup-attic">
         {#if attic.files === 0}
-          Downloads include the pictures each backup uses. No deleted pictures are being kept for older backups.
+          A download holds the icons and backgrounds its backup uses.
         {:else}
-          Downloads include the pictures each backup uses. Deleted pictures kept for older backups:
-          {attic.files === 1 ? '1 file' : `${attic.files} files`}, {formatSize(attic.bytes)}. They go once no backup uses them.
+          A download holds the icons and backgrounds its backup uses. HOPS also keeps
+          {attic.files === 1 ? '1 picture' : `${attic.files} pictures`} you deleted ({formatSize(attic.bytes)}), because older
+          backups still use {attic.files === 1 ? 'it' : 'them'}; {attic.files === 1 ? 'it goes' : 'they go'} once no backup does.
         {/if}
       </p>
     {/if}
