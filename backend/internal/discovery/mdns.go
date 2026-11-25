@@ -194,7 +194,7 @@ func sendMDNSQuery(conn *net.UDPConn, dst *net.UDPAddr, name string, qtype dnsme
 func parseMDNSMessage(raw []byte, byKey map[string]*mdnsInstance) {
 	var p dnsmessage.Parser
 	if _, err := p.Start(raw); err != nil {
-		return
+		return // nsf: allow a malformed multicast packet from another device is not a found device
 	}
 	_ = p.SkipAllQuestions()
 

@@ -83,7 +83,7 @@ func loadDashIcons() {
 	dashIconsNorm = map[string]string{}
 	entries, err := fs.ReadDir(assets.DashboardIcons, "dashboard-icons")
 	if err != nil {
-		return // no matches: each app gets the generic icon, and the result lists it
+		return // nsf: allow the icons are embedded at build time, so this fails only in a broken binary; each app then gets the generic icon, and the result lists it
 	}
 	var names []string
 	for _, e := range entries {

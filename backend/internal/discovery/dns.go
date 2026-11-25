@@ -260,7 +260,7 @@ func attemptAXFR(ctx context.Context, resolverIP, zone string, allow hostAllowli
 		for records < axfrMaxRecords {
 			hdr, err := p.AnswerHeader()
 			if err != nil {
-				break
+				break // nsf: allow the parser's end-of-section answer is the normal end of the transfer
 			}
 			records++
 			switch hdr.Type {

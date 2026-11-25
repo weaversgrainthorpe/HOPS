@@ -42,7 +42,7 @@ export async function failedAnswerText(response: Response): Promise<string> {
   let text = '';
   try {
     text = await response.text();
-  } catch { /* body unreadable */ }
+  } catch { /* nsf: allow body unreadable */ }
   if (text) {
     try {
       const b = JSON.parse(text) as { error?: unknown; message?: unknown; code?: unknown } | null;
@@ -51,7 +51,7 @@ export async function failedAnswerText(response: Response): Promise<string> {
       if (refused) return refused;
       if (b && typeof b.message === 'string' && b.message) return b.message;
       if (b && typeof b.error === 'string' && b.error) return b.error;
-    } catch { /* not JSON: a proxy's page */ }
+    } catch { /* nsf: allow not JSON: a proxy's page */ }
   }
   return statusFallbackText(response.status);
 }

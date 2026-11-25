@@ -520,7 +520,7 @@ async function readEvents(res: Response, on: (e: RunEvent) => boolean, idleMs: n
 		timer = setTimeout(() => {
 			onIdle();
 			// Also end the read itself: an aborted fetch doesn't always end a body already being read.
-			reader.cancel().catch(() => {});
+			reader.cancel().catch(() => {}); // nsf: allow ends a read that is already over; onIdle says what happened
 		}, idleMs);
 	};
 	try {

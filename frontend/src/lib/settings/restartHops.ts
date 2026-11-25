@@ -35,7 +35,7 @@ export async function waitForRestart(oldBootId: string, opts: WaitOptions = {}):
 				if (body.bootId && body.bootId !== oldBootId) return { ok: true };
 			}
 		} catch {
-			// Not answering yet: that is what a restart looks like. Try again.
+			// nsf: allow Not answering yet: that is what a restart looks like. Try again.
 		}
 	}
 	return { ok: false, reason: 'timeout' };

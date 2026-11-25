@@ -113,7 +113,7 @@
   let partialHeld = $derived(needsWholeConfig($config));
   function loadAll() {
     // A failure is shown by OtherDashboardsStatus (otherDashboards), not here.
-    return ensureFullConfig().catch(() => undefined);
+    return ensureFullConfig().catch(() => undefined); // nsf: allow a failure is shown by OtherDashboardsStatus, with Retry
   }
   $effect(() => {
     if (loadsAllowed && partialHeld) void loadAll();

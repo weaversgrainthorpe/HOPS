@@ -33,7 +33,7 @@
       const v = localStorage.getItem(SCOPE_KEY);
       if (DUP_SCOPES.some((x) => x.id === v)) return v as DupScope;
     } catch {
-      /* storage unavailable: the default is fine, this is only a viewer convenience */
+      /* nsf: allow storage unavailable: the default is fine, this is only a viewer convenience */
     }
     return 'all';
   }
@@ -49,7 +49,7 @@
     try {
       localStorage.setItem(SCOPE_KEY, s);
     } catch {
-      /* not remembered; still works for this visit */
+      /* nsf: allow not remembered; still works for this visit */
     }
   }
   /** group address -> id of the tile to keep. */

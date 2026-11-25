@@ -196,7 +196,7 @@ export function initStoragePresence(tabKey: string): () => void {
 		try {
 			localStorage.setItem(key, JSON.stringify({ at: Date.now(), edits: liveEdits() }));
 		} catch {
-			// No storage: other tabs can't be seen; changes made elsewhere are still caught at Save.
+			// nsf: allow No storage: other tabs can't be seen; changes made elsewhere are still caught at Save.
 		}
 	};
 	setOtherTabsEditing(() => {
@@ -210,7 +210,7 @@ export function initStoragePresence(tabKey: string): () => void {
 				for (const e of v.edits ?? []) if (protects(e)) out.add(e.dashboardId);
 			}
 		} catch {
-			// Unreadable: nothing known (see write).
+			// nsf: allow Unreadable: nothing known (see write).
 		}
 		return out;
 	});
@@ -220,7 +220,7 @@ export function initStoragePresence(tabKey: string): () => void {
 		try {
 			localStorage.removeItem(key);
 		} catch {
-			// see write
+			// nsf: allow no storage: other tabs can't be seen; changes made elsewhere are still caught at Save
 		}
 	};
 	window.addEventListener('pagehide', gone);

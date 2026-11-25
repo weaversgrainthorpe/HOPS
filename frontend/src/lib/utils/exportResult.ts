@@ -24,7 +24,7 @@ export function missingAssetsFromHeader(header: string | null): MissingAsset[] {
       }));
     }
   } catch {
-    // reported below
+    // nsf: allow an answer that can't be read is reported below
   }
   return [{ path: '(unknown)', reason: "the server's list of left-out pictures couldn't be read" }];
 }

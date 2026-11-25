@@ -33,7 +33,7 @@ export function saveKinds(on: ReadonlySet<SearchKind>): void {
   try {
     localStorage.setItem(KINDS_KEY, JSON.stringify(SEARCH_KINDS.filter((k) => on.has(k))));
   } catch {
-    // Not remembered in this browser.
+    // nsf: allow Not remembered in this browser.
   }
 }
 

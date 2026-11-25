@@ -54,7 +54,7 @@
     try {
       sessionStorage.setItem(key(dashboardId, revision), '1');
     } catch {
-      // Remembered for this view only.
+      // nsf: allow Remembered for this view only.
     }
   }
 

@@ -849,7 +849,7 @@ func (s *Service) GetStringList(key string) []string {
 	}
 	var out []string
 	if err := json.Unmarshal([]byte(raw), &out); err != nil {
-		return nil
+		return nil // nsf: allow values are saved as validated JSON lists; a damaged one reads as the safe empty list
 	}
 	return out
 }

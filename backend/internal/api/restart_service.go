@@ -20,7 +20,7 @@ type serviceUnit struct {
 var systemdUnit = func() serviceUnit {
 	// systemd sets INVOCATION_ID for every service it starts; without it HOPS isn't a systemd service
 	// (started by hand, Docker, Windows), even if its cgroup path happens to name one.
-	if os.Getenv("INVOCATION_ID") == "" {
+	if os.Getenv("INVOCATION_ID") == "" { // config-guard: allow systemd sets it for its services: process environment, not a setting
 		return serviceUnit{}
 	}
 	b, err := os.ReadFile("/proc/self/cgroup")

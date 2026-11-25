@@ -127,11 +127,11 @@ export async function networkOrKept(
     const first = await Promise.race([network, slow]);
     if (first) return first;
     // The server may still answer: a copy that can't be read is no reason to stop waiting for it.
-    const kept = await keptCopy().catch(() => undefined);
+    const kept = await keptCopy().catch(() => undefined); // nsf: allow a copy that can't be read is the same as none
     return kept ? markKept(kept) : await network;
   } catch {
     // A copy that can't be read is the same as none: the app's offline answer, never a rejection.
-    const kept = await keptCopy().catch(() => undefined);
+    const kept = await keptCopy().catch(() => undefined); // nsf: allow a copy that can't be read is the same as none
     if (kept) return markKept(kept);
     return new Response(JSON.stringify({ error: 'offline' }), {
       status: 503,

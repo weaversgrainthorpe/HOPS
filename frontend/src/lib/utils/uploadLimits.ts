@@ -6,7 +6,7 @@
 import { leaseRefusalText } from './editLeaseText';
 import { statusFallbackText, developerRefusalText } from './answerText';
 
-const API_BASE = import.meta.env.VITE_API_BASE || '/api';
+const API_BASE = '/api';
 
 /** One megabyte as HOPS shows it: 1,048,576 bytes (matches the server). */
 export const MB = 1048576;
@@ -91,7 +91,7 @@ export async function uploadErrorMessage(response: Response, fallback: string): 
 			if (refused) return refused;
 			if (parsed && typeof parsed.error === 'string' && parsed.error) return parsed.error;
 		} catch {
-			/* not JSON: fall through */
+			/* nsf: allow not JSON: fall through */
 		}
 	}
 	if (response.status === 413) return 'That file is bigger than the upload limit.';

@@ -11,7 +11,7 @@ export async function copyText(text: string): Promise<void> {
 			await navigator.clipboard.writeText(text);
 			return;
 		} catch {
-			// Refused (permission, focus): the textarea way below may still work on this click.
+			// nsf: allow Refused (permission, focus): the textarea way below may still work on this click.
 		}
 	}
 	const ta = document.createElement('textarea');

@@ -1,0 +1,44 @@
+# Which shared family rules apply to HOPS, and what they look at.
+#
+# The family's shared guard runner (one implementation of each shared rule, kept next to this repo
+# rather than in it) reads this file. It IS the record of how HOPS legitimately differs from its
+# sibling projects: which folders to scan and which languages HOPS is written in. The rules
+# themselves don't vary. scripts/run-guards.sh runs it with HOPS's own guards (scripts/check-tenets.sh);
+# see CONTRIBUTING.md › Git hooks.
+#
+# Added 2026-11-25 (Task 0): the owner's ruling that the family rules apply to HOPS in full. Before
+# this, no shared check could run on HOPS at all, and neither of them read Go, TypeScript or Svelte.
+
+[repo]
+name = "hops"
+
+[scan]
+# backend/ and helper/ are HOPS's two Go modules; frontend/src and frontend/scripts its TypeScript,
+# Svelte and build scripts; scripts/ and packaging/ its shell and Python.
+scan_dirs = ["backend", "helper", "frontend/src", "frontend/scripts", "scripts", "packaging"]
+scan_root_files = true
+# Test code sets up its own process and fakes failures on purpose, so it is out of scope for these
+# rules: tests/ (Playwright) and packaging/proxmox/test/ (a stub harness whose stubs are steered by
+# variables the test sets). Go `_test.go` and TS `*.test.ts` files are left out by the checks
+# themselves. frontend/src/test holds the vitest mocks.
+skip_dirs = ["node_modules", "__pycache__", "tests", "test", ".git", ".svelte-kit", "build", "dist"]
+
+# Settings never come from an environment variable (tenet 1, and the family's config rule).
+[checks.config-env]
+enabled = true
+
+[checks.config-env-go]
+enabled = true
+
+[checks.config-env-web]
+enabled = true
+
+# No failure is silent (the family rule, restated by the owner 2026-11-24).
+[checks.no-silent-failures]
+enabled = true
+
+[checks.no-silent-failures-go]
+enabled = true
+
+[checks.no-silent-failures-web]
+enabled = true

@@ -49,7 +49,7 @@ function remember(h: { dashboardId: string; token: string } | null): void {
 		if (h) sessionStorage.setItem(STORE_KEY, JSON.stringify(h));
 		else sessionStorage.removeItem(STORE_KEY);
 	} catch {
-		// see stored
+		// nsf: allow per-browser memory only: HOPS works without it
 	}
 }
 /** The draft last seen: a new one is a change (an apply, undo, redo, discard or save). */

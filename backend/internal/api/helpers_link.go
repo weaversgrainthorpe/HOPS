@@ -217,7 +217,7 @@ func (r *Router) handleHelperLink(w http.ResponseWriter, req *http.Request) {
 			}
 		case <-ticks:
 			if err := write(helpers.Command{Type: "ping"}); err != nil {
-				return
+				return // nsf: allow a failed write means the link is gone, and this loop ends with it
 			}
 		}
 	}

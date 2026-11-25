@@ -95,7 +95,7 @@ func readFloor(dbPath string) (int, bool, bool, error) {
 // undoes itself into a refusal to start).
 func RaiseFloorFromOutgoing(dbPath string) {
 	if _, err := os.Lstat(PendingRestorePath(dbPath)); err != nil {
-		return
+		return // nsf: allow no restore is waiting, so there is no floor to raise
 	}
 	if _, err := os.Lstat(dbPath + restoreJournalSuffix); err == nil {
 		return // an interrupted apply: recoverInterrupted decides, untouched

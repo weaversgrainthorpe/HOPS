@@ -870,7 +870,7 @@ func (r *Router) sweepIconLeftovers() {
 	dir := filepath.Join(r.config.DataDir, "icons")
 	matches, err := filepath.Glob(filepath.Join(dir, "*.deleting"))
 	if err != nil {
-		return
+		return // nsf: allow Glob fails only on a malformed pattern, and this one is fixed
 	}
 	for _, m := range matches {
 		if err := os.Remove(m); err != nil && !errors.Is(err, os.ErrNotExist) {

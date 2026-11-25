@@ -1456,7 +1456,7 @@ func moveAsideBack(dbPath string) error {
 	for _, suf := range dbFileSuffixes {
 		from := dbPath + preApplySuffix + suf
 		if _, err := os.Lstat(from); err != nil {
-			continue
+			continue // nsf: allow nothing was moved aside under this name, so there is nothing to move back
 		}
 		if _, err := os.Lstat(dbPath + suf); err == nil {
 			errs = append(errs, fmt.Sprintf("%s already exists", dbPath+suf))

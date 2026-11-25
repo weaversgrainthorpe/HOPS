@@ -375,7 +375,7 @@ func iconRejection(snap *HTTPSnapshot) string {
 func scanPageURL(host string, port int, tlsOn bool, p string) *url.URL {
 	u, err := url.Parse(schemeForPort(tlsOn) + "://" + net.JoinHostPort(host, strconv.Itoa(port)) + p)
 	if err != nil {
-		return nil
+		return nil // nsf: allow host and port come from the scan itself; callers treat nil as no address
 	}
 	return u
 }

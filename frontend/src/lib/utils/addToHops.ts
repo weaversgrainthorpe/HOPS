@@ -152,7 +152,7 @@ export function writeLastTarget(t: LastTarget): void {
 	try {
 		localStorage.setItem(LAST_KEY, JSON.stringify(t));
 	} catch {
-		/* a per-browser convenience only: the tile was still added */
+		/* nsf: allow a per-browser convenience only: the tile was still added */
 	}
 }
 
@@ -168,7 +168,7 @@ export function writeLastViewed(v: LastViewed): void {
 	try {
 		localStorage.setItem(VIEWED_KEY, JSON.stringify(v));
 	} catch {
-		/* per-browser convenience: /add falls back to the last add target */
+		/* nsf: allow per-browser convenience: /add falls back to the last add target */
 	}
 }
 

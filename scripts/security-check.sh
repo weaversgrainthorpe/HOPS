@@ -2,7 +2,7 @@
 # HOPS security check: vulnerability, static, dependency and secrets scans.
 # Local and offline-capable where possible (govulncheck and npm audit need the
 # network for their advisory databases; they FAIL, not skip, if unreachable).
-# Usage: scripts/security-check.sh [--quick]   (--quick skips the history secret scan)
+# Usage: scripts/security-check.sh [--quick] [--out DIR]   (--quick skips the history secret scan)
 # A missing tool is a FAILED check with install instructions, never a silent skip.
 # NEVER scans or prints local private folders (never committed: tests/prerelease/hopsexport/,
 # design/feedback/), node_modules or data dirs.
@@ -11,10 +11,18 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 2
 source "$ROOT/scripts/lib/node.sh" || exit 2
 export PATH="$PATH:$HOME/go/bin:$(go env GOPATH 2>/dev/null)/bin"
-QUICK=0; [ "${1:-}" = "--quick" ] && QUICK=1
-# Scan output goes to a fresh temp dir OUTSIDE the repo (override: SECURITY_CHECK_OUT=dir; wiped first).
-if [ -n "${SECURITY_CHECK_OUT:-}" ]; then OUT="$SECURITY_CHECK_OUT"; rm -rf "$OUT"; mkdir -p "$OUT"
-else OUT="$(mktemp -d "${TMPDIR:-/var/tmp}/hops-security-check.XXXXXX")" || { echo "cannot create output dir" >&2; exit 2; }; fi
+QUICK=0; OUT_ARG=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --quick) QUICK=1 ;;
+    --out) [ $# -ge 2 ] || { echo "--out needs a folder" >&2; exit 2; }; OUT_ARG="$2"; shift ;;
+    *) echo "unknown option: $1 (use --quick, --out DIR)" >&2; exit 2 ;;
+  esac
+  shift
+done
+# Scan output goes to a fresh temp dir OUTSIDE the repo (or --out DIR, wiped first).
+if [ -n "$OUT_ARG" ]; then OUT="$OUT_ARG"; rm -rf "$OUT"; mkdir -p "$OUT"
+else OUT="$(mktemp -d "${TMPDIR:-/var/tmp}/hops-security-check.XXXXXX")" || { echo "cannot create output dir" >&2; exit 2; }; fi  # config-guard: allow TMPDIR is the system's temp folder, not a setting
 NAMES=(); RESULTS=(); COUNTS=(); NOTES=()
 record() { NAMES+=("$1"); RESULTS+=("$2"); COUNTS+=("$3"); NOTES+=("${4:-}"); }
 need() { # tool, install hint, check name

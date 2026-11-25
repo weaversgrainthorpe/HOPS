@@ -33,7 +33,7 @@ function loadViews(dashboardId: string): Views {
   try {
     localStorage.removeItem(viewKey(dashboardId));
   } catch {
-    /* storage blocked: nothing stored to remove */
+    /* nsf: allow storage blocked: nothing stored to remove */
   }
   return {};
 }
@@ -48,7 +48,7 @@ function dropStoredViews(): void {
     }
     for (const k of keys) localStorage.removeItem(k);
   } catch {
-    /* storage blocked: nothing stored to remove */
+    /* nsf: allow storage blocked: nothing stored to remove */
   }
 }
 dropStoredViews();
@@ -62,7 +62,7 @@ function loadNav(dashboardId: string): FolderNav {
   try {
     localStorage.removeItem(navKey(dashboardId));
   } catch {
-    /* storage blocked: nothing stored to remove */
+    /* nsf: allow storage blocked: nothing stored to remove */
   }
   return { page: {} };
 }

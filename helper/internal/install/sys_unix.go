@@ -49,10 +49,10 @@ func (osSys) Privileged() bool { return os.Geteuid() == 0 }
 // SudoUser is who ran sudo (SUDO_USER) or doas (DOAS_USER). These say who
 // started this process; they are not settings.
 func (osSys) SudoUser() string {
-	if u := os.Getenv("SUDO_USER"); u != "" {
+	if u := os.Getenv("SUDO_USER"); u != "" { // config-guard: allow who ran sudo: process environment, not a setting
 		return u
 	}
-	return os.Getenv("DOAS_USER")
+	return os.Getenv("DOAS_USER") // config-guard: allow who ran doas: process environment, not a setting
 }
 
 func (osSys) CurrentAccount() (string, error) {
