@@ -932,7 +932,7 @@ func (c *Checker) saveBatch(results []statusCheckResult, now time.Time) error {
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
 	}
-	at := now.UTC().Format(time.RFC3339)
+	at := hopstime.Stamp(now)
 	for _, r := range results {
 		var err error
 		switch {

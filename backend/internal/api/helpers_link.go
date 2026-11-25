@@ -15,6 +15,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // The HOPS helper's side of HOPS (wire protocol: design plan "Wire
@@ -424,7 +425,7 @@ func (r *Router) handleHelperCode(w http.ResponseWriter) {
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't make a pairing code. See HOPS's log.")
 		return
 	}
-	slog.Info("pairing code made", "component", "helpers", "expires", exp.UTC().Format(time.RFC3339))
+	slog.Info("pairing code made", "component", "helpers", "expires", hopstime.Stamp(exp))
 	// mintedAt: the Add a computer page takes a computer paired at or after it as the one this code added.
 	writeJSON(w, map[string]any{"code": code, "expiresAt": exp.UTC(), "mintedAt": now.UTC()})
 }

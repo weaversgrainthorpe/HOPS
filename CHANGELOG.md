@@ -31,6 +31,9 @@ background picker and message in HOPS look and read the same.
   it, otherwise 100, so on the old defaults nothing is lost unless you keep
   more than 90 backups of your own; the notice says how many, if any. That
   first clean-up waits a day, so you can change the number first.
+- **Service logs carry UTC.** Lines in HOPS's own service log (journalctl,
+  docker logs) and in the HOPS helper's helper.log carry UTC, marked with a
+  *Z*, where they were in the computer's own time zone.
 - **Backup names now carry UTC,** marked with a *Z*
   (`hops-backup-2026-11-25_04-20-57Z_startup.db`). Older backups keep their
   names, in the old server's clock, and work as before: nothing is lost.
@@ -465,8 +468,9 @@ background picker and message in HOPS look and read the same.
   can't use them when it starts, it goes back to the last ones that worked
   and says so.
 - **Date and time style:** every date and time looks the same way (*18 Nov
-  2026, 14:02*), in each viewer's own time zone. Choose another for everyone
-  in Settings › Global settings › Look & motion.
+  2026, 14:02*), in the HOPS time zone (Settings › Global settings › Time
+  zone). Choose another for everyone in Settings › Global settings › Look &
+  motion.
 - **Check for a newer HOPS when you ask.** About HOPS › **Check now** asks
   GitHub (sending nothing about you), says what it found and when, and
   links to what's new. A dot on ⓘ tells a signed-in admin. It also says when

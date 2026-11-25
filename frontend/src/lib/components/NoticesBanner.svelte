@@ -47,7 +47,7 @@
     <Icon icon={notice.level === 'error' ? 'mdi:alert-circle-outline' : notice.level === 'warning' ? 'mdi:alert-outline' : 'mdi:information-outline'} width="20" />
     <!-- Rendered as text: the server's notice text is never markup. -->
     <div class="text">
-      <!-- A moment the server names in its own clock is shown in this browser's time and style. -->
+      <!-- A moment the server names (in the HOPS time zone) is shown in the Date and time style. -->
       {withLocalTime(notice.text, notice.at, notice.atText, 'dateTime', $dateStyle)}
       <!-- Server data: a link is shown only when its href is a string inside /settings/. -->
       {#if Array.isArray(notice.links) && notice.links.length > 1}

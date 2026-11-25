@@ -383,7 +383,7 @@ func (bm *BackupManager) Retention() RetentionPolicy {
 		p = fn()
 	}
 	if w := bm.CleanupWait(); !w.IsZero() {
-		p.CleanupWaitUntil = w.UTC().Format(time.RFC3339)
+		p.CleanupWaitUntil = hopstime.Stamp(w)
 	}
 	return p.Normalized()
 }
@@ -1788,7 +1788,7 @@ func (bm *BackupManager) cleanupOldBackups() error {
 		return nil
 	}
 	if w := bm.CleanupWait(); !w.IsZero() {
-		slog.Info("old backups not cleaned up yet: the automatic clean-ups wait (for the settings at start, or the day after the move to Number of backups kept)", "component", "backup", "until", w.UTC().Format(time.RFC3339))
+		slog.Info("old backups not cleaned up yet: the automatic clean-ups wait (for the settings at start, or the day after the move to Number of backups kept)", "component", "backup", "until", hopstime.Stamp(w))
 		return nil
 	}
 	plan, err := bm.PlanCleanup()

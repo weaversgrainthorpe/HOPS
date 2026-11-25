@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 	"unicode/utf8"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // Discovery lists only web pages a person can open (Task 114). An address
@@ -222,7 +224,7 @@ func (s *Store) InsertLeftOut(l *LeftOut) error {
 	}
 	_, err := s.db.Exec(`INSERT INTO scan_left_out (id, scan_id, host, hostname, port, url, reason, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		l.ID, l.ScanID, l.Host, l.Hostname, l.Port, l.URL, l.Reason, time.Now().UTC().Format(time.RFC3339))
+		l.ID, l.ScanID, l.Host, l.Hostname, l.Port, l.URL, l.Reason, hopstime.Stamp(time.Now()))
 	return err
 }
 

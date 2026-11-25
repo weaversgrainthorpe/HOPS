@@ -156,3 +156,25 @@ func TestTimeZone_NoticeMomentsInHOPSZone(t *testing.T) {
 		t.Fatalf("leaseClock = %q, want the HOPS zone's 23:20", got)
 	}
 }
+
+// F2: Reset to default saves "" (nothing chosen): HOPS follows the computer again, and the row says so.
+func TestTimeZone_SavingNothingFollowsTheComputerAgain(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	if code, resp := c.do("PUT", "/api/settings/"+settings.KeyTimeZone, map[string]string{"value": "America/New_York"}); code != 200 {
+		t.Fatalf("save: %d %v", code, resp)
+	}
+	if code, resp := c.do("PUT", "/api/settings/"+settings.KeyTimeZone, map[string]string{"value": ""}); code != 200 {
+		t.Fatalf("follow the computer: %d %v", code, resp)
+	}
+	var stored string
+	if err := db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, settings.KeyTimeZone).Scan(&stored); err != nil || stored != "" {
+		t.Fatalf("stored %q (%v), want nothing chosen", stored, err)
+	}
+	applyZone(t, "", "Australia/Sydney") // main.go's subscription, with what was saved
+	_, resp := c.do("GET", "/api/settings", nil)
+	row := settingRow(t, resp, settings.KeyTimeZone)
+	if row["value"] != "Australia/Sydney" || row["fromComputer"] != true || row["default"] != "Australia/Sydney" {
+		t.Fatalf("row after following the computer: %v", row)
+	}
+}

@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"strconv"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // One backup number (Task 172, owner 2026-11-25). 3.0 and 3.1 had three
@@ -101,7 +103,7 @@ func (s *Service) moveRetention() error {
 			m.To = v
 		}
 		if _, err := tx.Exec(`INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
-			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`, KeyBackupCount, strconv.Itoa(m.To), m.At.Format(time.RFC3339)); err != nil {
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`, KeyBackupCount, strconv.Itoa(m.To), hopstime.Stamp(m.At)); err != nil {
 			return fmt.Errorf("set %q: %w", KeyBackupCount, err)
 		}
 		if _, err := tx.Exec(`DELETE FROM app_settings WHERE key IN (?, ?, ?)`, oldKeyBackupKeepCount, oldKeyBackupKeepDays, oldKeyBackupMaxCount); err != nil {
@@ -112,7 +114,7 @@ func (s *Service) moveRetention() error {
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`INSERT INTO settings_once (id, detail, applied_at) VALUES (?, ?, ?)`, backupCountMoveID, string(b), m.At.Format(time.RFC3339)); err != nil {
+	if _, err := tx.Exec(`INSERT INTO settings_once (id, detail, applied_at) VALUES (?, ?, ?)`, backupCountMoveID, string(b), hopstime.Stamp(m.At)); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

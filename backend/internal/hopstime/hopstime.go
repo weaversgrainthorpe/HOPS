@@ -52,6 +52,15 @@ func Stamp(t time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
 
+// StampNano is Stamp to the nanosecond, for a moment kept to compare later ("2026-11-25T04:20:57.123456789Z";
+// trailing zeros dropped, as RFC 3339 allows). A zero moment is "".
+func StampNano(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339Nano)
+}
+
 // StampMilli is Stamp to the millisecond, for log lines ("2026-11-25T04:20:57.123Z").
 func StampMilli(t time.Time) string {
 	if t.IsZero() {
@@ -98,6 +107,9 @@ func SentText(s string) string {
 
 // FileStamp is the time in a file name: UTC, marked with a Z, "2026-11-25_04-20-57Z".
 func FileStamp(t time.Time) string { return t.UTC().Format(FileStampLayout) }
+
+// CompactStamp is a time in a file name's suffix: UTC, marked with a Z, "20261125T042057Z".
+func CompactStamp(t time.Time) string { return t.UTC().Format("20060102T150405Z") }
 
 // FileStampLayout is FileStamp's layout (for reading a name back).
 const FileStampLayout = "2006-01-02_15-04-05Z"

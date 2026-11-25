@@ -2109,7 +2109,8 @@ choose: choose yours, or click **Save** to keep UTC, and the notice goes.
 A change shows on every page that is opened or reloaded after it, and on
 pages already open the next time they read from HOPS. Log lines sent to a
 syslog server are the one exception: they carry UTC, as syslog servers
-expect.
+expect. Lines in HOPS's own service log (journalctl, docker logs) and in
+the HOPS helper's helper.log carry UTC too, marked with a *Z*.
 
 To choose another look, open **Settings › Global settings**, go to **Look &
 motion**, pick one under **Date and time style**, and click **Save** on its
@@ -3783,12 +3784,18 @@ to *Everything* for a while, then back to *Normal*.
 **Download JSON Lines** saves the same lines (the **Lines** and **Level**
 you chose) for a log tool: one JSON object per line, with `time` (the full
 date and time), `level`, `message` and each detail of the line as its own
-field. The file is named like `hops-log-2026-11-22-054400.jsonl`. Its first
+field. The file is named like `hops-log-2026-11-22-054400Z.jsonl` (the time
+in its name is UTC, marked with a *Z*). Its first
 lines, marked `"hops_note": true`, say what the file holds and what is
 missing from it (lines from before HOPS started, lines dropped, levels not
 recorded), the same as the text file's `#` lines. Passwords, sign-in
 cookies, tokens and other secrets are hidden in both files, as on the page,
 including a password or token written inside a web address.
+
+The page shows each line's time in the HOPS time zone. The same lines in
+HOPS's own service log (`journalctl -u hops`, `docker logs hops`) carry UTC,
+marked with a *Z* (`time=2026-11-25T04:20:57.123Z`), as do the lines in the
+HOPS helper's `helper.log` on each computer.
 
 #### Send logs to a syslog server
 

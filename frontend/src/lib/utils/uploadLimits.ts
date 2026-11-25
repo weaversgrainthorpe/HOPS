@@ -84,7 +84,7 @@ export async function uploadErrorMessage(response: Response, fallback: string): 
 	if (text) {
 		try {
 			const parsed = JSON.parse(text);
-			// Being edited in another browser: the server's words, in this browser's time.
+			// Being edited in another browser: the server's words, its moment in the Date and time style.
 			const lease = leaseRefusalText(parsed);
 			if (lease) return lease;
 			const refused = developerRefusalText(parsed, response.url);

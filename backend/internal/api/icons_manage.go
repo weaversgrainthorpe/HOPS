@@ -20,6 +20,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
@@ -282,7 +283,7 @@ func (r *Router) handleIconUsage(w http.ResponseWriter, req *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	// "packaged": where the packaged icons are used (icons_packaged.go).
-	writeJSON(w, map[string]any{"fetchedAt": time.Now().UTC().Format(time.RFC3339), "icons": icons, "packaged": packagedIconUsage(doc, usage)})
+	writeJSON(w, map[string]any{"fetchedAt": hopstime.Stamp(time.Now()), "icons": icons, "packaged": packagedIconUsage(doc, usage)})
 }
 
 // cleanDisplayName trims a user-typed icon/category name and checks it: not

@@ -24,6 +24,7 @@ import {
 	hopsTimeZone,
 	setHopsTimeZone,
 	zoneProblem,
+	toMoment,
 	type DateShape,
 	type DateStyle
 } from './dateTime';
@@ -113,6 +114,13 @@ describe('the one date module: every shape in every style', () => {
 		expect(get(hopsTimeZone)).toBe('America/New_York');
 		expect(formatDate(AT, 'dateTime', 'named')).toBe('18 Nov 2026, 09:02');
 		expect(formatDate('2026-11-19T03:30:00Z', 'dateTime', 'named')).toBe('18 Nov 2026, 22:30');
+	});
+
+	it('toMoment is the one reader: an unmarked time is UTC, a marked one its own moment, junk null', () => {
+		expect(toMoment('2026-11-18 14:02:33')?.toISOString()).toBe('2026-11-18T14:02:33.000Z');
+		expect(toMoment('2026-11-18T14:02:33')?.toISOString()).toBe('2026-11-18T14:02:33.000Z');
+		expect(toMoment('2026-11-19T01:02:33+11:00')?.toISOString()).toBe('2026-11-18T14:02:33.000Z');
+		for (const bad of ['garbage', '', undefined, null, '0001-01-01T00:00:00Z']) expect(toMoment(bad)).toBeNull();
 	});
 
 	it("reads SQLite's unmarked form (an older HOPS's rows) as UTC, never as the browser's time", () => {

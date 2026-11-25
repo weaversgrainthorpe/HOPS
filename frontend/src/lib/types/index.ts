@@ -164,8 +164,8 @@ export interface ServerNotice {
   /** Several pages (Task 156: the one notice about pictures copied in links Settings › Backgrounds and › Icons); `link` is the first. */
   links?: { href: string; label: string }[];
   /**
-   * The moment the text names (RFC 3339) and how the text says it in the server's clock (`atText`):
-   * the banner shows that moment in this browser's time and the date and time style instead.
+   * The moment the text names (RFC 3339, UTC) and how the text says it in the HOPS time zone (`atText`):
+   * the banner shows that moment in the Date and time style instead (still in the HOPS time zone).
    */
   at?: string;
   atText?: string;

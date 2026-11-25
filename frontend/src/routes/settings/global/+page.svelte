@@ -343,7 +343,7 @@
     // A clamped value is saved to acknowledge it, so its Save stays available; so is UTC that nobody
     // chose (the time-zone notice asks the admin to choose or confirm it).
     if (compareAsNumber(s)) return draftNum(s) !== Number(s.value) || s.adjustedFrom !== undefined;
-    return String(drafts[s.key]) !== shown(s, s.value) || s.adjustedFrom !== undefined || s.confirmZone === true;
+    return String(drafts[s.key]) !== shown(s, s.value) || s.adjustedFrom !== undefined || s.confirmZone === true || followsAgain(s);
   }
 
   /**
@@ -352,7 +352,7 @@
    */
   function edited(s: SettingDef): boolean {
     if (compareAsNumber(s)) return draftNum(s) !== Number(s.value);
-    return String(drafts[s.key]) !== shown(s, s.value);
+    return String(drafts[s.key]) !== shown(s, s.value) || followsAgain(s);
   }
   const anyEdited = $derived(settings.some(edited));
 
@@ -395,7 +395,11 @@
     }
     // A number input binds a number: compare and store the text, or the row stays "unsaved".
     let value = String(raw);
-    if (s.type === 'time_zone') {
+    // Reset to default on the time zone: saved as "" (nothing chosen), so HOPS follows the computer
+    // again (and asks again if the computer is in UTC or unreadable).
+    const follow = followsAgain(s);
+    if (follow) value = '';
+    else if (s.type === 'time_zone') {
       // One of the list's zones (or the one in use); the server checks again.
       value = value.trim();
       if (!(s.zones ?? []).includes(value) && value !== s.value) {
@@ -435,10 +439,16 @@
       // Also re-reads what depends on the global values (status-check levels, notices, badges).
       await saveGlobalSetting(s.key, value);
       // Update the in-memory record so the dirty indicator clears.
-      settings = settings.map((x) =>
-        x.key === s.key ? { ...x, value, adjustedFrom: undefined, ...(x.type === 'time_zone' ? { fromComputer: false, confirmZone: false } : {}) } : x
-      );
-      setShown(s, value);
+      if (follow) {
+        // What "the computer's zone" now means (and whether HOPS asks again) is the server's to say.
+        zoneFollow[s.key] = false;
+        await refreshZoneRow(s.key);
+      } else {
+        settings = settings.map((x) =>
+          x.key === s.key ? { ...x, value, adjustedFrom: undefined, ...(x.type === 'time_zone' ? { fromComputer: false, confirmZone: false } : {}) } : x
+        );
+        setShown(s, value);
+      }
       // What waits for a restart is the server's to say (it survives a reload).
       if (s.restartRequired) await refreshServerState();
       toast.success(`Saved "${labelFor(s.key)}"`);
@@ -520,12 +530,39 @@
 
   function reset(s: SettingDef) {
     setShown(s, s.value);
+    zoneFollow[s.key] = false;
     perKeyError[s.key] = '';
   }
 
   function resetToDefault(s: SettingDef) {
     setShown(s, s.default);
+    // The time zone's default is "follow the computer HOPS runs on", not that zone's name.
+    if (s.type === 'time_zone') zoneFollow[s.key] = true;
     perKeyError[s.key] = '';
+  }
+
+  // --- the time zone's Reset to default: follow the computer again ---
+  let zoneFollow = $state<Record<string, boolean>>({});
+  /** Reset to default was clicked on a saved time zone and the box still shows the computer's zone. */
+  const followsAgain = (s: SettingDef) =>
+    s.type === 'time_zone' && !!zoneFollow[s.key] && !s.fromComputer && String(drafts[s.key]).trim() === s.default;
+  /** Whether the row offers Reset to default: shown when it differs from the default, or a zone is saved. */
+  function canResetToDefault(s: SettingDef): boolean {
+    if (s.type === 'time_zone') return !followsAgain(s) && (!s.fromComputer || String(drafts[s.key]) !== s.default);
+    return compareAsNumber(s) ? draftNum(s) !== Number(s.default) : String(drafts[s.key]) !== shown(s, s.default);
+  }
+  /** Read the time zone's row again from HOPS after it was set to follow the computer. */
+  async function refreshZoneRow(key: string) {
+    try {
+      const { settings: list } = await listSettings();
+      const fresh = list.find((x) => x.key === key);
+      if (!fresh) throw new Error("HOPS didn't send the Time zone row");
+      settings = settings.map((x) => (x.key === key ? fresh : x));
+      drafts[key] = fresh.value;
+    } catch (e) {
+      // Saved, but the row can't say what it now uses: said, never a row that silently lags.
+      toast.error(`Saved, but couldn't read which time zone HOPS now uses: ${errorReasonInline(e)}. Reload the page.`);
+    }
   }
 
   // The row's human label: one table, in globalGroups.ts.
@@ -1051,7 +1088,7 @@
             {/snippet}
             {#snippet actions()}
                 {#if !readOnlyWhy(s)}
-                  {#if compareAsNumber(s) ? draftNum(s) !== Number(s.default) : String(drafts[s.key]) !== shown(s, s.default)}
+                  {#if canResetToDefault(s)}
                     <ActionButton action="reset" small onclick={() => resetToDefault(s)} />
                   {/if}
                   <ActionButton action="discard" small onclick={() => reset(s)} disabled={!isDirty(s)} />

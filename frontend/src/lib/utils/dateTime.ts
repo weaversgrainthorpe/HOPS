@@ -127,10 +127,22 @@ function partsOf(d: Date): Parts {
 	return { year: out.year, month: out.month, day: out.day, hour: out.hour % 24, minute: out.minute, second: out.second };
 }
 
-/** The moment's day in the HOPS time zone as a whole number of days (for counting days between two). */
+/** A calendar day as a whole number of days (for counting days between two). */
+const dayOf = (p: Parts) => Math.round(Date.UTC(p.year, p.month - 1, p.day) / 86400000);
+
+/** The moment's day in the HOPS time zone as a whole number of days. */
 function dayNumber(d: Date): number {
-	const p = partsOf(d);
-	return Math.round(Date.UTC(p.year, p.month - 1, p.day) / 86400000);
+	return dayOf(partsOf(d));
+}
+
+// "Today" for a list of values (Settings › Logs asks once per line): worked out once per zone and second.
+let todayCache = { zone: '', second: NaN, day: 0 };
+function todayNumber(now: Date): number {
+	trackZone();
+	const zone = get(hopsTimeZone);
+	const second = Math.floor(now.getTime() / 1000);
+	if (todayCache.zone !== zone || todayCache.second !== second) todayCache = { zone, second, day: dayNumber(now) };
+	return todayCache.day;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -143,10 +155,11 @@ export const UNKNOWN_TIME = 'an unknown time';
 const UNMARKED = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
 
 /**
- * A moment as a Date, or null when there is none, it can't be read, or it is a zero value (a Go zero
- * time, 0001-01-01, or the Unix epoch): nothing HOPS shows is from before 2000.
+ * THE reader of a moment HOPS sent (or the page made): a Date, or null when there is none, it can't be
+ * read, or it is a zero value (a Go zero time, 0001-01-01, or the Unix epoch): nothing HOPS shows is
+ * from before 2000. Every page reads HOPS's times through it, so an unmarked one is always UTC.
  */
-function toDate(when: string | number | Date | null | undefined): Date | null {
+export function toMoment(when: string | number | Date | null | undefined): Date | null {
 	if (when === null || when === undefined || when === '') return null;
 	// SQLite's own form ("2026-11-25 04:20:57", from a row an older HOPS wrote) has no zone, and a browser
 	// would read it as its own local time: it is UTC, so it is read as UTC.
@@ -158,7 +171,7 @@ function toDate(when: string | number | Date | null | undefined): Date | null {
 
 /** Whether `when` is a real moment formatDate can show (not missing, unreadable or zero). */
 export function isKnownTime(when: string | number | Date | null | undefined): boolean {
-	return toDate(when) !== null;
+	return toMoment(when) !== null;
 }
 
 function datePart(p: Parts, style: DateStyle): string {
@@ -193,9 +206,12 @@ const joiner = (style: DateStyle) => (style === 'named' || style === 'us' ? ', '
  * 1970.
  */
 export function formatDate(when: string | number | Date | null | undefined, shape: DateShape, style: DateStyle = get(dateStyle)): string {
-	const t = toDate(when);
-	if (!t) return UNKNOWN_TIME;
-	const d = partsOf(t);
+	const t = toMoment(when);
+	return t ? formatParts(partsOf(t), shape, style) : UNKNOWN_TIME;
+}
+
+/** A moment's parts (worked out once) in one of the shapes and styles. */
+function formatParts(d: Parts, shape: DateShape, style: DateStyle): string {
 	switch (shape) {
 		case 'date':
 			return datePart(d, style);
@@ -221,10 +237,12 @@ export function formatTimeOrDateTime(
 	style: DateStyle = get(dateStyle),
 	seconds = false
 ): string {
-	const d = toDate(when);
+	const d = toMoment(when);
 	if (!d) return UNKNOWN_TIME;
-	const today = sameDay(d, now);
-	return formatDate(d, seconds ? (today ? 'timeSeconds' : 'dateTimeSeconds') : today ? 'time' : 'dateTime', style);
+	// The value's parts once, for both "is it today?" and the words.
+	const p = partsOf(d);
+	const today = dayOf(p) === todayNumber(now);
+	return formatParts(p, seconds ? (today ? 'timeSeconds' : 'dateTimeSeconds') : today ? 'time' : 'dateTime', style);
 }
 
 /**
@@ -233,7 +251,7 @@ export function formatTimeOrDateTime(
  * style. Unreadable: UNKNOWN_TIME.
  */
 export function isoStamp(when: string | number | Date | null | undefined): string {
-	const d = toDate(when);
+	const d = toMoment(when);
 	if (!d) return UNKNOWN_TIME;
 	const p = partsOf(d);
 	const ms = ((d.getTime() % 1000) + 1000) % 1000;
@@ -291,7 +309,7 @@ export function daysBetween(a: Date, b: Date): number {
 export function withLocalTime(text: string, at: unknown, atText: unknown, shape: DateShape = 'dateTime', style?: DateStyle): string {
 	if (typeof atText !== 'string' || !atText) return text;
 	// A moment HOPS sent but this page can't read: the words say so, never the server's own clock.
-	if (typeof at !== 'string' || !toDate(at)) return at === undefined ? text : text.split(atText).join(UNKNOWN_TIME);
+	if (typeof at !== 'string' || !toMoment(at)) return at === undefined ? text : text.split(atText).join(UNKNOWN_TIME);
 	return text.split(atText).join(formatDate(at, shape, style));
 }
 
@@ -327,13 +345,13 @@ export function formatMinutes(minutes: number): string {
 
 /** How long since `since` ("for 9 days 2 hours"); UNKNOWN_TIME when it can't be read. */
 export function durationSince(since: string | number | Date | null | undefined, now: Date = new Date(hopsNow())): string {
-	const d = toDate(since);
+	const d = toMoment(since);
 	return d ? formatDuration(now.getTime() - d.getTime()) : UNKNOWN_TIME;
 }
 
 /** Time left until `until`, rounded down to whole minutes: "about 42 minutes left", "less than a minute left". */
 export function timeLeftText(until: string | number | Date | null | undefined, now: number): string {
-	const d = toDate(until);
+	const d = toMoment(until);
 	const m = d ? Math.floor((d.getTime() - now) / 60000) : NaN;
 	if (Number.isNaN(m) || m < 1) return 'less than a minute left';
 	return `about ${formatMinutes(m)} left`;

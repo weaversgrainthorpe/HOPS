@@ -154,19 +154,32 @@ describe('the results list', () => {
   });
 
   it('says when the results are from, and that a stopped check is partial', () => {
-    const now = new Date(2026, 10, 11, 10, 54);
-    const at = new Date(2026, 10, 11, 10, 42).toISOString();
+    // In the HOPS time zone (UTC until HOPS sends another), whatever this browser's own (tenet 13).
+    const now = new Date('2026-11-11T10:54:00Z');
+    const at = '2026-11-11T10:42:00Z';
     expect(provenanceText(check({ finishedAt: at }), now)).toBe('Results of the check at 10:42 today (12 minutes ago).');
     expect(provenanceText(check({ state: 'stopped', finishedAt: at }), now)).toBe(
       'Results of the check at 10:42 today (12 minutes ago). It stopped before it finished, so these results are partial.'
     );
-    expect(provenanceText(check({ finishedAt: new Date(2026, 10, 9, 8, 5).toISOString() }), now)).toBe(
+    expect(provenanceText(check({ finishedAt: '2026-11-09T08:05:00Z' }), now)).toBe(
       'Results of the check on 9 Nov 2026 at 08:05 (2 days ago).'
     );
     expect(provenanceText(check({ state: 'running' }), now)).toBe('');
     // A zero or unreadable time gives no provenance line, never "on an unknown time at an unknown time".
     expect(provenanceText(check({ finishedAt: '0001-01-01T00:00:00Z', startedAt: '0001-01-01T00:00:00Z' }), now)).toBe('');
     expect(provenanceText(check({ finishedAt: 'garbage', startedAt: '' }), now)).toBe('');
+  });
+
+  it("Task 170 (F5): an unmarked time is read by the one reader, as UTC, never this browser's local time", () => {
+    const tz = process.env.TZ;
+    process.env.TZ = 'Australia/Sydney'; // the browser's own zone, 11 hours ahead
+    try {
+      const now = new Date('2026-11-11T10:54:00Z');
+      expect(provenanceText(check({ finishedAt: '2026-11-11 10:42:00' }), now)).toBe('Results of the check at 10:42 today (12 minutes ago).');
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
   });
 });
 

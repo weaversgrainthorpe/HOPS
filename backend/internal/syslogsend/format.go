@@ -23,6 +23,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
 )
 
@@ -130,7 +131,7 @@ func Message(r logbuf.Record) string {
 // milliseconds; MSGID and STRUCTURED-DATA are "-". The line is cut to max
 // bytes (0 = no cap) at a character boundary, marked with "…".
 func Line(t time.Time, sev int, hostname string, procID int, msg string, max int) []byte {
-	head := fmt.Sprintf("<%d>1 %s %s %s %d - - ", Facility*8+sev, t.UTC().Format("2006-01-02T15:04:05.000Z07:00"), Hostname(hostname), AppName, procID)
+	head := fmt.Sprintf("<%d>1 %s %s %s %d - - ", Facility*8+sev, hopstime.StampMilli(t), Hostname(hostname), AppName, procID)
 	line := head + msg
 	if max > 0 && len(line) > max {
 		const mark = "… [cut]"

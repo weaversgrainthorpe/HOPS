@@ -76,10 +76,10 @@ func (r *Router) syslogStatusJSON() map[string]any {
 		out["notBackfilled"] = st.NotBackfilled
 	}
 	if !st.LastSent.IsZero() {
-		out["lastSentAt"] = st.LastSent.UTC().Format(time.RFC3339Nano)
+		out["lastSentAt"] = hopstime.StampNano(st.LastSent)
 	}
 	if st.Failing() {
-		out["failingSince"] = st.FailingSince.UTC().Format(time.RFC3339Nano)
+		out["failingSince"] = hopstime.StampNano(st.FailingSince)
 		out["reason"] = st.Reason
 		out["detail"] = st.Detail
 	}

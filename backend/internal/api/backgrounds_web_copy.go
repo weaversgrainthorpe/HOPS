@@ -1008,14 +1008,14 @@ func (r *Router) handleBackgroundWebAddresses(w http.ResponseWriter, req *http.R
 				row.Shown = m
 			}
 			if f, ok := rec.Failed[a]; ok {
-				row.Reason, row.At = f.Reason, f.At.Format(time.RFC3339)
+				row.Reason, row.At = f.Reason, hopstime.Stamp(f.At)
 			} else if damaged {
 				row.Reason = damagedWhy
 			}
 			rows = append(rows, row)
 		}
 		running, problem := r.bgCopy.snapshot()
-		resp := map[string]any{"fetchedAt": time.Now().UTC().Format(time.RFC3339), "addresses": rows, "running": running}
+		resp := map[string]any{"fetchedAt": hopstime.Stamp(time.Now()), "addresses": rows, "running": running}
 		if problem != "" {
 			resp["problem"] = problem
 		}

@@ -3,8 +3,8 @@ import { formatTimeOrDateTime, isKnownTime } from './dateTime';
 
 /**
  * The server's refusal for a write to a dashboard being edited in another browser (an edit lease,
- * HTTP 409 with `editLease: true`), in its own words, with "since HH:MM" in this browser's time (the one date module's time shape):
- * the server says it in ITS local time (`sinceText`) and also sends the moment (`since`). A
+ * HTTP 409 with `editLease: true`), in its own words, with "since HH:MM" in the Date and time style (the one date module's time shape):
+ * the server says it in the HOPS time zone (`sinceText`) and also sends the moment (`since`). A
  * taken-over message's "at HH:MM" is the same moment and is rewritten the same way.
  * Any other body gives ''.
  */

@@ -26,6 +26,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // Schema is the helpers tables (database.go creates them; tests use it too).
@@ -190,7 +192,7 @@ func newSecret() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-func dbTime(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
+func dbTime(t time.Time) string { return hopstime.StampNano(t) }
 
 func parseTime(s sql.NullString) *time.Time {
 	if !s.Valid || s.String == "" {

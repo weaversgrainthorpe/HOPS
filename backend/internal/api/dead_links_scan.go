@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
 )
 
@@ -165,10 +166,10 @@ func (s *linkScan) view() scanView {
 		ID: s.id, State: s.state, StopReason: s.stopReason,
 		Total: len(s.plan.Probe) - s.lateBlocked, Checked: s.checked, Answered: s.checked - len(s.failures),
 		Failed: failed, NotChecked: nc, SSHTotal: sshTotal - s.lateBlockedSSH,
-		StartedAt: s.startedAt.UTC().Format(time.RFC3339),
+		StartedAt: hopstime.Stamp(s.startedAt),
 	}
 	if !s.finishedAt.IsZero() {
-		v.FinishedAt = s.finishedAt.UTC().Format(time.RFC3339)
+		v.FinishedAt = hopstime.Stamp(s.finishedAt)
 	}
 	return v
 }

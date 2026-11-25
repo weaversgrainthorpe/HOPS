@@ -14,6 +14,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // Service handles authentication operations
@@ -291,34 +293,16 @@ func sessionInt(v any) (int, bool) {
 	return 0, false
 }
 
-// sessionTimeLayouts: the forms a stored session time is written in (the
-// driver's own, RFC 3339, SQLite's CURRENT_TIMESTAMP).
-var sessionTimeLayouts = []string{
-	time.RFC3339Nano,
-	"2006-01-02 15:04:05.999999999-07:00",
-	"2006-01-02 15:04:05.999999999 -0700 MST",
-	"2006-01-02T15:04:05.999999999",
-	"2006-01-02 15:04:05.999999999",
-	"2006-01-02 15:04:05",
-}
-
-// sessionTime converts a stored session time; false when it won't convert.
+// sessionTime converts a stored session time, in any form HOPS has written (the driver's own, RFC 3339,
+// SQLite's unmarked UTC), through the one reader (hopstime.Parse); false when it won't convert.
 func sessionTime(v any) (time.Time, bool) {
-	var str string
 	switch t := v.(type) {
 	case time.Time:
 		return t, true
 	case string:
-		str = t
+		return hopstime.Parse(t)
 	case []byte:
-		str = string(t)
-	default:
-		return time.Time{}, false
-	}
-	for _, layout := range sessionTimeLayouts {
-		if t, err := time.Parse(layout, str); err == nil {
-			return t, true
-		}
+		return hopstime.Parse(string(t))
 	}
 	return time.Time{}, false
 }
@@ -416,7 +400,7 @@ func generateSessionID() (string, error) {
 }
 
 // dbTime is a session time as it is stored: UTC, RFC 3339 with a Z (tenet 13).
-func dbTime(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
+func dbTime(t time.Time) string { return hopstime.StampNano(t) }
 
 // CleanupExpiredSessions removes all expired sessions: past their lifetime, or unused for longer than
 // the idle limit. The times are compared as moments, never as text: rows from older HOPS versions

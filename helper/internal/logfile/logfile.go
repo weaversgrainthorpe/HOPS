@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/utcstamp"
 )
 
 // MaxSize is the cap the helper uses.
@@ -21,7 +23,7 @@ const MaxSize = 1 << 20
 // Stamp is the time at the start of each log line: UTC, marked with a Z
 // ("2026-11-25T04:20:57Z"), so a line reads the same whichever computer's
 // clock or zone it is read against (HOPS's one-time-zone rule, tenet 13).
-func Stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05Z") }
+func Stamp(t time.Time) string { return utcstamp.Line(t) }
 
 // Stamped writes each write (one log line, as the log package makes them)
 // to w with Stamp in front. Loggers writing through it use no flags of their

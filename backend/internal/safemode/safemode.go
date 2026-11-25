@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // LastPortFile (in the data directory) holds the port the server last
@@ -185,7 +186,7 @@ const restartMarkFresh = 2 * time.Minute
 
 // MarkRestart records that Restart HOPS is restarting HOPS now.
 func MarkRestart(dataDir string, now time.Time) error {
-	return os.WriteFile(filepath.Join(dataDir, RestartMarkFile), []byte(now.UTC().Format(time.RFC3339)+"\n"), 0o600)
+	return os.WriteFile(filepath.Join(dataDir, RestartMarkFile), []byte(hopstime.Stamp(now)+"\n"), 0o600)
 }
 
 // TakeRestartMark reports whether this start follows a Restart HOPS of the

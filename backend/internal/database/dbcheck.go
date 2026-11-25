@@ -219,14 +219,14 @@ func (bm *BackupManager) CheckStatus() CheckStatus {
 	defer bm.mu.Unlock()
 	s := CheckStatus{Running: bm.chk.running, Last: bm.chk.last}
 	if !bm.chk.lastFullAt.IsZero() {
-		s.LastFullAt = bm.chk.lastFullAt.UTC().Format(time.RFC3339)
+		s.LastFullAt = hopstime.Stamp(bm.chk.lastFullAt)
 	}
 	if bm.dbDamaged != nil {
-		s.Damaged = &DamageOnRecord{Reason: bm.dbDamaged.Reason, Since: bm.dbDamaged.At.UTC().Format(time.RFC3339), ByFull: bm.chk.damagedByFull}
+		s.Damaged = &DamageOnRecord{Reason: bm.dbDamaged.Reason, Since: hopstime.Stamp(bm.dbDamaged.At), ByFull: bm.chk.damagedByFull}
 	}
 	s.CleanupHeld = bm.dbDamaged != nil
 	if bm.chk.running {
-		s.RunningSince = bm.chk.runningSince.UTC().Format(time.RFC3339)
+		s.RunningSince = hopstime.Stamp(bm.chk.runningSince)
 		s.RunningTrigger = bm.chk.runningTrigger
 		s.RunningFull = bm.chk.runningFull
 	}

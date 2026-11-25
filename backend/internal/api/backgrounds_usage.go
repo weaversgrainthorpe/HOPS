@@ -11,6 +11,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // Settings › Backgrounds: where each background picture is used, and the
@@ -225,7 +226,7 @@ func (r *Router) handleBackgroundUsage(w http.ResponseWriter, req *http.Request)
 	}
 	files, filesErr := r.backgroundFiles(bgData.Images)
 	resp := map[string]any{
-		"fetchedAt": time.Now().UTC().Format(time.RFC3339),
+		"fetchedAt": hopstime.Stamp(time.Now()),
 		"uses":      backgroundUsageByURL(doc),
 		"files":     files,
 	}

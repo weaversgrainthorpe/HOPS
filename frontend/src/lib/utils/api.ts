@@ -311,7 +311,7 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
           typeof parsedBody.dashboardName === 'string' ? parsedBody.dashboardName : ''
         );
       }
-      // Being edited in another browser (an edit lease): the server's words, in this browser's time.
+      // Being edited in another browser (an edit lease): the server's words, its moment in the Date and time style.
       if (response.status === 409 && parsedBody?.editLease === true) {
         const lease = editLeaseErrorOf(parsedBody, serverMsg);
         // A write from outside an edit session (no lease token): offer Take over editing. The

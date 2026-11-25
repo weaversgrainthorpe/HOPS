@@ -16,6 +16,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // Task 156: Task 155's rule for icons. An icon picture that arrives as a web address on another site
@@ -423,17 +424,17 @@ func (r *Router) handleIconWebAddresses(w http.ResponseWriter, req *http.Request
 				// Only a placement failure is kept for one (copyLocked); else Retry uses HOPS's own copy.
 				row.Reason = builtInWhy
 				if f, ok := rec.Failed[a]; ok && builtInPlaceFailure(f.Reason) {
-					row.Reason, row.At = f.Reason, f.At.Format(time.RFC3339)
+					row.Reason, row.At = f.Reason, hopstime.Stamp(f.At)
 				}
 			} else if f, ok := rec.Failed[a]; ok {
-				row.Reason, row.At = f.Reason, f.At.Format(time.RFC3339)
+				row.Reason, row.At = f.Reason, hopstime.Stamp(f.At)
 			} else if damaged {
 				row.Reason = damagedWhy
 			}
 			rows = append(rows, row)
 		}
 		running, problem := r.iconCopy.snapshot()
-		resp := map[string]any{"fetchedAt": time.Now().UTC().Format(time.RFC3339), "addresses": rows, "running": running}
+		resp := map[string]any{"fetchedAt": hopstime.Stamp(time.Now()), "addresses": rows, "running": running}
 		if problem != "" {
 			resp["problem"] = problem
 		}

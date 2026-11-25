@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // Store wraps the SQLite read/write helpers for scans and scan_results.
@@ -44,7 +46,7 @@ func (s *Store) CreateScan(id, cidr, intensity, label string, createdBy int) (*S
 // "" for none. The scan keeps it (domain_links), and runScan tries each named
 // machine's link on it, never on any other value.
 func (s *Store) CreateScanWithDomain(id, cidr, intensity, label, domain string, createdBy int) (*Scan, error) {
-	now := time.Now().UTC().Format(time.RFC3339)
+	now := hopstime.Stamp(time.Now())
 	_, err := s.db.Exec(`
 		INSERT INTO scans (id, created_at, created_by, cidr, intensity, state, label, domain_links, keeps_warnings)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
@@ -239,7 +241,7 @@ func (s *Store) deleteFileEntries(id string) error {
 func (s *Store) FailIfUnfinished(id, reason string) (bool, error) {
 	res, err := s.db.Exec(`UPDATE scans SET state = ?, finished_at = ?, error_message = ?
 		WHERE id = ? AND state IN (?, ?)`,
-		StateFailed, time.Now().UTC().Format(time.RFC3339), reason, id, StatePending, StateRunning)
+		StateFailed, hopstime.Stamp(time.Now()), reason, id, StatePending, StateRunning)
 	if err != nil {
 		return false, err
 	}
@@ -252,7 +254,7 @@ func (s *Store) FailIfUnfinished(id, reason string) (bool, error) {
 // running/complete/cancelled/failed transitions and from the API on
 // cancel and promote.
 func (s *Store) SetScanState(id, state, errorMessage string) error {
-	now := time.Now().UTC().Format(time.RFC3339)
+	now := hopstime.Stamp(time.Now())
 	switch state {
 	case StateRunning:
 		_, err := s.db.Exec(
@@ -323,7 +325,7 @@ func insertResult(q execer, r *Result) error {
 		}
 		domain = string(b)
 	}
-	now := time.Now().UTC().Format(time.RFC3339)
+	now := hopstime.Stamp(time.Now())
 	_, err := q.Exec(`
 		INSERT INTO scan_results (
 			id, scan_id, host, hostname, port, detector_id, confidence, category,
@@ -679,7 +681,7 @@ func (s *Store) MarkOrphanedScans() (int, error) {
 		   SET state = ?, finished_at = ?, error_message = ?
 		 WHERE state IN (?, ?)`,
 		StateFailed,
-		time.Now().UTC().Format(time.RFC3339),
+		hopstime.Stamp(time.Now()),
 		RestartedScanReason,
 		StateRunning, StatePending,
 	)

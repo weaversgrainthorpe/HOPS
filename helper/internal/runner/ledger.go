@@ -10,6 +10,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/utcstamp"
 )
 
 // Record is what the helper writes down about a run before it lets it
@@ -56,7 +58,7 @@ func OpenLedger(path string) (*Ledger, error) {
 	}
 	recs, err := parseRecords(raw)
 	if err != nil {
-		aside := fmt.Sprintf("%s.unreadable-%s", path, time.Now().UTC().Format("20060102T150405Z"))
+		aside := fmt.Sprintf("%s.unreadable-%s", path, utcstamp.Compact(time.Now()))
 		if rerr := os.Rename(path, aside); rerr != nil {
 			return nil, fmt.Errorf("the record of running scripts %s is damaged (%v) and couldn't be moved aside: %w", path, err, rerr)
 		}

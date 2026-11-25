@@ -909,6 +909,24 @@ describe('/settings/global: Time zone', () => {
 		await waitFor(() => expect(save).toHaveBeenCalledWith('time.zone', 'UTC'));
 	});
 
+	it("Reset to default saves nothing chosen (follow the computer again), and \"Taken from the computer\" comes back", async () => {
+		const saved = { ...TZ, value: 'America/New_York', fromComputer: undefined };
+		listSettings.mockResolvedValueOnce({ settings: [saved] });
+		listSettings.mockResolvedValueOnce({ settings: [TZ] }); // HOPS's answer after the save
+		render(Page);
+		const input = (await screen.findByLabelText('Time zone', { selector: 'input' })) as HTMLInputElement;
+		expect(screen.queryByTestId('time-zone-from-computer')).toBeNull();
+		const row = input.closest('.row') as HTMLElement;
+		await fireEvent.click(Array.from(row.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Reset to default')!);
+		expect(input.value).toBe('Australia/Sydney');
+		await fireEvent.click(saveOf(input));
+		await waitFor(() => expect(save).toHaveBeenCalledWith('time.zone', ''));
+		expect(await screen.findByTestId('time-zone-from-computer')).toHaveTextContent('Taken from the computer HOPS runs on.');
+		expect(input.value).toBe('Australia/Sydney');
+		// Nothing saved, the computer's zone in use: no Reset to default left to offer.
+		expect(Array.from(row.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Reset to default')).toBe(false);
+	});
+
 	it('a saved zone this HOPS does not know is said, with the zone in use', async () => {
 		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'Europe/London', default: 'Europe/London', adjustedFrom: 'Mars/Olympus_Mons' }] });
 		render(Page);

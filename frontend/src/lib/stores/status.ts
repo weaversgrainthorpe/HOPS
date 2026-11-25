@@ -1,7 +1,7 @@
 import { writable, readable, get } from 'svelte/store';
 import { STATUS_BATCH_MAX, getStatus as apiGetStatus, getStatuses as apiGetStatuses } from '$lib/utils/api';
 import { logError, errorReason } from '$lib/utils/errors';
-import { formatTimeOrDateTime, hopsNow } from '$lib/utils/dateTime';
+import { formatTimeOrDateTime, hopsNow, toMoment } from '$lib/utils/dateTime';
 
 export interface StatusInfo {
   status: 'up' | 'down' | 'error' | 'unknown' | 'loading' | 'disabled';
@@ -42,13 +42,12 @@ export const DEFAULT_INTERVAL_MINUTES = 5;
 export const MAX_BACKOFF_MINUTES = 60;
 
 /**
- * A server time as a moment (ms), or NaN. HOPS sends "…Z"; a zone-less form ("2026-11-25 04:20:57",
- * what SQLite writes, from an older HOPS) is UTC, never this browser's local time (Task 162, I5).
+ * A server time as a moment (ms), or NaN, through the one reader (toMoment): "…Z", or SQLite's
+ * zone-less form from an older HOPS, read as UTC, never this browser's local time (Task 162 I5, tenet 13).
  */
 export function parseServerTime(s: string | undefined): number {
-  if (!s) return NaN;
-  const zoneless = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}(?:\.\d+)?)$/.exec(s.trim());
-  return Date.parse(zoneless ? `${zoneless[1]}T${zoneless[2]}Z` : s);
+  const d = toMoment(s);
+  return d ? d.getTime() : NaN;
 }
 
 /**

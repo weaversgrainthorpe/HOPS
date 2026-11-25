@@ -4,9 +4,9 @@ import (
 	"log/slog"
 	"net/http"
 	"sort"
-	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // GET /api/also-affected (admin): who else a restart, a restore or a factory
@@ -61,7 +61,7 @@ func (r *Router) handleAlsoAffected(w http.ResponseWriter, req *http.Request) {
 	}
 	out := alsoAffected{OtherSignIns: make([]otherSignIn, 0, len(used)), Editing: []editingNow{}}
 	for _, t := range used {
-		out.OtherSignIns = append(out.OtherSignIns, otherSignIn{LastActive: t.UTC().Format(time.RFC3339)})
+		out.OtherSignIns = append(out.OtherSignIns, otherSignIn{LastActive: hopstime.Stamp(t)})
 	}
 	live := r.leases.liveLeases()
 	if len(live) > 0 {

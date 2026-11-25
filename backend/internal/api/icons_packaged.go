@@ -10,6 +10,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
 )
 
@@ -77,7 +78,7 @@ func (r *Router) handlePackagedIcons(w http.ResponseWriter, req *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, map[string]any{
-		"fetchedAt":      time.Now().UTC().Format(time.RFC3339),
+		"fetchedAt":      hopstime.Stamp(time.Now()),
 		"dashboardIcons": map[string]any{"count": len(names), "names": names},
 		"dashboardRows":  dashboardRows,
 		"presetRows":     presetRows,

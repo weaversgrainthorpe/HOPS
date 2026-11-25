@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"log/slog"
 	"regexp"
@@ -414,7 +415,7 @@ func (s *Store) CreateDetector(d *UserDetector) error {
 	}
 	now := d.CreatedAt
 	if now == "" {
-		now = time.Now().UTC().Format(time.RFC3339)
+		now = hopstime.Stamp(time.Now())
 	}
 	d.UpdatedAt = now
 	ports, _ := json.Marshal(d.Ports)
@@ -515,7 +516,7 @@ func (s *Store) UpdateDetector(d *UserDetector) error {
 		}
 	}
 	d.CertNames = trimCertNames(d.CertNames)
-	now := time.Now().UTC().Format(time.RFC3339)
+	now := hopstime.Stamp(time.Now())
 	ports, _ := json.Marshal(d.Ports)
 	paths, _ := json.Marshal(d.Paths)
 	body, _ := json.Marshal(d.BodyContains)

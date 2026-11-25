@@ -22,6 +22,8 @@ import (
 	"runtime"
 	"sync"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/helper/internal/utcstamp"
 )
 
 // Settings is what the helper keeps.
@@ -67,7 +69,7 @@ func Open(path string) (*Store, error) {
 	}
 	var f Settings
 	if err := json.Unmarshal(raw, &f); err != nil {
-		aside := fmt.Sprintf("%s.unreadable-%s", path, time.Now().UTC().Format("20060102T150405Z"))
+		aside := fmt.Sprintf("%s.unreadable-%s", path, utcstamp.Compact(time.Now()))
 		if rerr := os.Rename(path, aside); rerr != nil {
 			return nil, fmt.Errorf("the HOPS helper settings %s are damaged (%v) and couldn't be moved aside: %w", path, err, rerr)
 		}

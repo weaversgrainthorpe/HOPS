@@ -507,7 +507,7 @@ func (r *Router) handleEditLease(w http.ResponseWriter, req *http.Request, id st
 	cur.session = extractSessionID(req)
 	resp := map[string]interface{}{
 		"token":       token,
-		"since":       cur.since.UTC().Format(time.RFC3339),
+		"since":       hopstime.Stamp(cur.since),
 		"holderLabel": cur.holder,
 		"retaken":     retaken,
 		"takenOver":   tookOver,

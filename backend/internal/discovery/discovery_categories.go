@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // Your own discovery categories (Settings › Discovery › Detectors' Manage
@@ -289,7 +291,7 @@ func (s *Store) CreateCategory(name, icon string) (CategoryInfo, error) {
 		Slug:        categorySlugFor(name, func(s string) bool { return slugs[s] }),
 		DisplayName: name,
 		Icon:        icon,
-		CreatedAt:   time.Now().UTC().Format(time.RFC3339),
+		CreatedAt:   hopstime.Stamp(time.Now()),
 	}
 	if _, err := s.db.Exec(`INSERT INTO discovery_categories (slug, name, icon, created_at) VALUES (?, ?, ?, ?)`,
 		c.Slug, c.DisplayName, c.Icon, c.CreatedAt); err != nil {
