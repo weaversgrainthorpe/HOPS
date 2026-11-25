@@ -294,6 +294,26 @@ describe('insert/update/delete', () => {
     expect(byId(rootOf(r), 'b').placement).toEqual(M(6, 0));
     expect(() => deleteNodes(d, ['nope'])).toThrow(TreeOpError);
   });
+  // Task 169 Q5: the database check's advice for two items sharing an internal name must be true.
+  // Deleting one of them in edit mode (Delete tile, deleteNodes by id) deletes BOTH, wherever they
+  // sit on the dashboard; changing one (updateNode by id) changes both. The check's words say so.
+  it('two items with the same internal name: deleting one deletes both, changing one changes both', () => {
+    const d = deepFreeze({
+      ...dash(),
+      tabs: [
+        { id: 't1', name: 'One', root: { columns: 48, children: [tile('a', M(0, 0)), folder('f1', p(0, 6, 8, 6), [tile('dup')])] } },
+        { id: 't2', name: 'Two', root: { columns: 48, children: [tile('dup', M(10, 10))] } }
+      ]
+    } as LayoutDashboard);
+    const r = deleteNodes(d, ['dup']);
+    expect(allNodeIds(r).filter((id) => id === 'dup')).toEqual([]);
+    expect(allNodeIds(r)).toContain('a');
+    const u = updateNode(d, 'dup', { name: 'renamed' } as Partial<LayoutNode>);
+    const names: string[] = [];
+    const walk = (cs: LayoutNode[]) => cs.forEach((n) => { if (n.id === 'dup') names.push(n.name ?? ''); if (n.kind === 'folder') walk(n.content.children); });
+    u.tabs.forEach((t) => walk(t.root.children));
+    expect(names).toEqual(['renamed', 'renamed']);
+  });
 });
 
 describe('resizeNode', () => {

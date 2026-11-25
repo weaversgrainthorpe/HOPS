@@ -1,10 +1,14 @@
 package api
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -216,5 +220,147 @@ func TestDatabaseCheck_ManualBackupRefusedWhileDamaged(t *testing.T) {
 	}
 	if !red || !refused {
 		t.Fatalf("red=%v refused=%v: %+v", red, refused, cfg.Notices)
+	}
+}
+
+// Task 169 Q5: the advice for a duplicated internal name must be true. Across two
+// dashboards: while both are there a save of either is refused, and deleting the one on
+// one dashboard (a save of it without that tile) leaves the other dashboard's tile alone.
+// (On one dashboard, the editor's Delete removes both: treeOps.test.ts.)
+func TestDatabaseCheck_DuplicateAcrossDashboards_DeleteOneKeepsOther(t *testing.T) {
+	_, h, db := setupTestRouterInDir(t, t.TempDir())
+	doc, err := configdoc.Load(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dashes := doc["dashboards"].([]any)
+	if len(dashes) < 2 {
+		t.Fatal("want two dashboards in the test document")
+	}
+	a, b := dashes[0].(configdoc.Obj), dashes[1].(configdoc.Obj)
+	var orig configdoc.Obj
+	configdoc.Walk(configdoc.Obj{"dashboards": []any{a}}, func(_, _ configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
+		if orig == nil && n["kind"] == "tile" && len(path) == 0 {
+			orig = n
+		}
+		return true
+	})
+	if orig == nil {
+		t.Fatal("no tab-level tile on the first dashboard")
+	}
+	copyTile := configdoc.Obj{}
+	for k, v := range orig {
+		copyTile[k] = v
+	}
+	pl := orig["placement"].(configdoc.Obj)
+	copyTile["placement"] = configdoc.Obj{"x": 0.0, "y": 400.0, "w": pl["w"], "h": pl["h"]}
+	bTab := b["tabs"].([]any)[0].(configdoc.Obj)
+	root := bTab["root"].(configdoc.Obj)
+	before, _ := root["children"].([]any)
+	root["children"] = append(append([]any{}, before...), copyTile)
+	raw, _ := json.Marshal(doc)
+	if _, err := db.Exec("UPDATE config SET data = ? WHERE id = 1", string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	session, csrf := loginTestUserWithCSRF(t, h)
+	put := func(d configdoc.Obj) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]any{"schema": 3, "dashboard": d, "revision": d["revision"], "layoutVersion": configdoc.LayoutVersion})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, authedRequest("PUT", "/api/dashboards/"+d["id"].(string), strings.NewReader(string(body)), session, csrf))
+		return w
+	}
+	if w := put(a); w.Code == http.StatusOK {
+		t.Fatalf("a save must be refused while the same internal name is on two dashboards: %s", w.Body.String())
+	}
+	root["children"] = before // delete the copy on the second dashboard
+	if w := put(b); w.Code != http.StatusOK {
+		t.Fatalf("deleting the copy must save: %d %s", w.Code, w.Body.String())
+	}
+	after, err := configdoc.Load(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, tile, ok := configdoc.FindTile(after, orig["id"].(string)); !ok || tile["name"] != orig["name"] {
+		t.Fatal("the other dashboard's tile must be left alone")
+	}
+}
+
+// Task 169 Q6: a Discovery detector's category must exist: a built-in one (known in
+// code) or one of yours. Only a category that is neither is a problem.
+func TestDatabaseCheck_DetectorCategories(t *testing.T) {
+	r, _, db := setupTestRouterInDir(t, t.TempDir())
+	for _, q := range []string{
+		`CREATE TABLE IF NOT EXISTS discovery_categories (slug TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+		`CREATE TABLE IF NOT EXISTS user_detectors (id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL DEFAULT 'other')`,
+		`INSERT INTO discovery_categories (slug, name) VALUES ('mine-1', 'Mine')`,
+		`INSERT INTO user_detectors (id, name, category) VALUES ('user/a', 'Built-in category', 'ai'), ('user/b', 'My category', 'mine-1'),
+			('user/c', 'No category', ''), ('user/d', 'Lost category', 'deleted-long-ago')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	res := r.backupManager.CheckDatabase(context.Background(), db, false, database.CheckByButton)
+	var got []string
+	for _, f := range res.Findings {
+		if u, ok := f.Place.(*iconUse); ok && u.Kind == "detector" {
+			got = append(got, u.Name)
+			if !strings.Contains(f.Text, "category that no longer exists") {
+				t.Errorf("words: %q", f.Text)
+			}
+		}
+	}
+	if len(got) != 1 || got[0] != "Lost category" {
+		t.Fatalf("only the detector whose category is neither built-in nor yours: %v (%+v)", got, res)
+	}
+}
+
+// Q1: a damaged copy kept aside is never hidden: Settings › Backups lists it, downloads
+// it (with its WAL) and deletes it when asked.
+func TestDatabaseCheck_DamagedCopyListedDownloadedDeleted(t *testing.T) {
+	dir := t.TempDir()
+	_, h, _ := setupTestRouterInDir(t, dir)
+	name := "hops.db" + database.DamagedCopyPrefix + "2026-11-25_05-00-00"
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("damaged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name+"-wal"), []byte("wal"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	session, csrf := loginTestUserWithCSRF(t, h)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest("GET", "/api/backups", nil, session, ""))
+	var list struct {
+		DamagedCopies []database.DamagedCopy `json:"damagedCopies"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.DamagedCopies) != 1 || list.DamagedCopies[0].Name != name || list.DamagedCopies[0].Size != int64(len("damaged")+len("wal")) {
+		t.Fatalf("listed: %+v (%s)", list.DamagedCopies, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest("GET", "/api/backups/damaged-copy?name="+name, nil, session, ""))
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/zip" {
+		t.Fatalf("download: %d %s", w.Code, w.Header())
+	}
+	zr, err := zip.NewReader(bytes.NewReader(w.Body.Bytes()), int64(w.Body.Len()))
+	if err != nil || len(zr.File) != 2 {
+		t.Fatalf("want the copy and its WAL in the download: %v", err)
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest("GET", "/api/backups/damaged-copy?name=../hops.db", nil, session, ""))
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("a name outside the pattern: %d", w.Code)
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest("DELETE", "/api/backups/damaged-copy?name="+name, nil, session, csrf))
+	if w.Code != http.StatusOK {
+		t.Fatalf("delete: %d %s", w.Code, w.Body.String())
+	}
+	for _, f := range []string{name, name + "-wal"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); !os.IsNotExist(err) {
+			t.Fatalf("%s not deleted", f)
+		}
 	}
 }

@@ -18,7 +18,7 @@
   import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import { errorReason } from '$lib/utils/errors';
   import { getDatabaseCheck, startDatabaseCheck } from '$lib/utils/api';
-  import { checkView, problemsWords, triggerWords, type CheckStatus } from '$lib/utils/databaseCheck';
+  import { checkView, checkKindWords, problemsWords, type CheckStatus } from '$lib/utils/databaseCheck';
 
   interface Props {
     /** A check finished: the page reads its notices and backups again. */
@@ -109,11 +109,14 @@
       {#if running && status}
         {runningText(status)}
       {:else if last}
-        Database last checked {when(last.checkedAt)}, {triggerWords(last.trigger)}{last.full ? ' (the full check)' : ''}.
+        Last checked {when(last.checkedAt)} ({checkKindWords(last)}).
       {:else if !loadError}
         HOPS hasn't checked its database since it started.
       {/if}
-      HOPS checks it when it starts and before every backup; Check database also reads every page of the file.
+      {#if status?.lastFullAt}
+        <span class="last-full" data-testid="database-check-last-full">Last full check (Check database): {when(status.lastFullAt)}.</span>
+      {/if}
+      HOPS checks its database when it starts and before every backup; Check database also reads every page of the file.
     </span>
     <Button variant="secondary" icon="mdi:database-check-outline" loading={running || starting} onclick={start}
       >Check database</Button

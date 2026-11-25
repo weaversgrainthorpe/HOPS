@@ -268,6 +268,58 @@ func TestCheck_DamagedKeptAsideBeforeRestore(t *testing.T) {
 	if !found {
 		t.Fatalf("the kept copy must be said, by name: %+v", bm.Problems())
 	}
+	// Never hidden: listed (Settings › Backups), never deleted by a cleanup, deleted only when asked.
+	copies, err := bm.ListDamagedCopies()
+	if err != nil || len(copies) != 1 || copies[0].Name != filepath.Base(got) || copies[0].CreatedAt.Location() != time.UTC {
+		t.Fatalf("the damaged copy must be listed: %+v %v", copies, err)
+	}
+	for _, p := range bm.Problems() {
+		if p.Kind == ProblemRestoreRecovered && !strings.Contains(p.Reason, "listed in Settings › Backups as \"Damaged copy kept from\"") {
+			t.Errorf("the notice must say where it is listed: %q", p.Reason)
+		}
+	}
+	bm.RecordCheck(CheckResult{Outcome: CheckOK, Physical: "sound", Full: true, CheckedAt: time.Now().UTC(), Findings: []CheckFinding{}})
+	if err := bm.CleanupOldBackups(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(got); err != nil {
+		t.Fatal("a cleanup deleted the damaged copy")
+	}
+	if files, err := bm.DamagedCopyFiles("../hops.db"); err == nil || files != nil {
+		t.Fatal("a name outside the pattern must be refused")
+	}
+	if err := bm.DeleteDamagedCopy(filepath.Base(got)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(got); !os.IsNotExist(err) {
+		t.Fatal("Delete must delete it")
+	}
+	if copies, _ := bm.ListDamagedCopies(); len(copies) != 0 {
+		t.Fatalf("still listed: %+v", copies)
+	}
+}
+
+// Q3: damage only the full check found is kept across a restart, and the next
+// start runs the full check. Q4: the last full check's time is kept and sent.
+func TestRecordCheck_FullDamageAndLastFullKeptAcrossRestart(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	if bm.StartNeedsFullCheck() || bm.CheckStatus().LastFullAt != "" {
+		t.Fatal("nothing on record yet")
+	}
+	bm.RecordCheck(CheckResult{Outcome: CheckDamaged, Physical: "damaged", Full: true, DamagedReason: "x", CheckedAt: now,
+		Findings: []CheckFinding{{Kind: FindingDamaged, Text: "X."}}, Count: 1})
+	again := NewBackupManager(dbPath)
+	if !again.StartNeedsFullCheck() {
+		t.Fatal("the next start must run the full check")
+	}
+	if got := again.CheckStatus().LastFullAt; got != now.Format(time.RFC3339) || !strings.HasSuffix(got, "Z") {
+		t.Fatalf("last full check: %q", got)
+	}
+	again.RecordCheck(CheckResult{Outcome: CheckOK, Physical: "sound", Full: true, CheckedAt: now.Add(time.Minute), Findings: []CheckFinding{}})
+	if NewBackupManager(dbPath).StartNeedsFullCheck() {
+		t.Fatal("a full check that passes ends it")
+	}
 }
 
 // A quick_check that passes doesn't clear damage integrity_check found.

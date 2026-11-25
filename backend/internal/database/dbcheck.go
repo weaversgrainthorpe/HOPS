@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -146,8 +148,11 @@ type checkState struct {
 	wg             sync.WaitGroup
 	last           *CheckResult
 	// damagedByFull: the damage on record was found by integrity_check, which
-	// a later quick_check that passes can't clear (it checks less).
+	// a later quick_check that passes can't clear (it checks less); the next
+	// start then runs the full check (kept across restarts).
 	damagedByFull bool
+	// lastFullAt: when the full check last ran (UTC; kept across restarts).
+	lastFullAt time.Time
 }
 
 // SetDataChecker installs the HOPS-data part of the check (the api package).
@@ -165,6 +170,8 @@ type CheckStatus struct {
 	RunningTrigger string       `json:"runningTrigger,omitempty"`
 	RunningFull    bool         `json:"runningFull,omitempty"`
 	Last           *CheckResult `json:"last"`
+	// LastFullAt is when the full check (Check database) last ran, UTC (none: "").
+	LastFullAt string `json:"lastFullAt,omitempty"`
 }
 
 // CheckStatus returns the last check and the one running now, if any.
@@ -172,6 +179,9 @@ func (bm *BackupManager) CheckStatus() CheckStatus {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
 	s := CheckStatus{Running: bm.chk.running, Last: bm.chk.last}
+	if !bm.chk.lastFullAt.IsZero() {
+		s.LastFullAt = bm.chk.lastFullAt.UTC().Format(time.RFC3339)
+	}
 	if bm.chk.running {
 		s.RunningSince = bm.chk.runningSince.UTC().Format(time.RFC3339)
 		s.RunningTrigger = bm.chk.runningTrigger
@@ -207,6 +217,14 @@ func (bm *BackupManager) StartCheck(db *sql.DB, full bool, trigger string) (bool
 		bm.RecordCheck(res)
 	}()
 	return true, done
+}
+
+// StartNeedsFullCheck: damage only the full check finds is on record, so the
+// start check must be the full one (a quick one would pass and say nothing).
+func (bm *BackupManager) StartNeedsFullCheck() bool {
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	return bm.dbDamaged != nil && bm.chk.damagedByFull
 }
 
 // StopChecks stops a running start check or Check database and waits for it
@@ -635,6 +653,10 @@ func (bm *BackupManager) RecordCheck(res CheckResult) {
 		at = time.Now().UTC()
 	}
 	saveDamage := false
+	if res.Full && res.Physical != "unchecked" {
+		bm.chk.lastFullAt = at.UTC()
+		saveDamage = true
+	}
 	switch res.Physical {
 	case "damaged":
 		reason := res.DamagedReason
@@ -645,7 +667,10 @@ func (bm *BackupManager) RecordCheck(res CheckResult) {
 			bm.dbDamaged.Reason = reason // still damaged since the first time it was found
 			saveDamage = true
 		}
-		bm.chk.damagedByFull = bm.chk.damagedByFull || res.Full
+		if res.Full && !bm.chk.damagedByFull {
+			bm.chk.damagedByFull = true
+			saveDamage = true
+		}
 	case "sound":
 		if bm.dbDamaged != nil && !(bm.chk.damagedByFull && !res.Full) {
 			bm.dbDamaged = nil
@@ -783,8 +808,9 @@ func (bm *BackupManager) setAsideDamaged(reason string) (string, error) {
 	}
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
-	text := fmt.Sprintf("Before %s, HOPS kept a copy of its damaged database as %s in its data folder (About HOPS, the i in the top bar, shows where that is), "+
-		"in place of a safety backup, which can't be made of a damaged database. HOPS never deletes it: delete it yourself once you no longer need it",
+	text := fmt.Sprintf("Before %s, HOPS kept a copy of its damaged database as %s in its data folder, in place of a safety backup, which can't be made "+
+		"of a damaged database. It is listed in Settings › Backups as \"Damaged copy kept from\" the time it was made, with Download and Delete. "+
+		"HOPS never deletes it by itself: delete it there once you no longer need it",
 		what, filepath.Base(dst))
 	if bm.recovered != nil {
 		text = bm.recovered.Reason + ". " + text
@@ -792,4 +818,81 @@ func (bm *BackupManager) setAsideDamaged(reason string) (string, error) {
 	bm.recovered = &BackupProblem{Kind: ProblemRestoreRecovered, At: time.Now().UTC(), Reason: text}
 	bm.saveNoticesLocked()
 	return dst, nil
+}
+
+// DamagedCopy is a damaged database kept aside before a restore or a factory
+// reset (setAsideDamaged), as Settings › Backups lists it.
+type DamagedCopy struct {
+	Name      string    `json:"name"`
+	Size      int64     `json:"size"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// ErrDamagedCopyNotFound: no damaged copy by that name (or not a valid name).
+var ErrDamagedCopyNotFound = errors.New("damaged copy not found")
+
+// damagedCopyPattern is a damaged copy's name for the database file base.
+func (bm *BackupManager) damagedCopyPattern() *regexp.Regexp {
+	return regexp.MustCompile(`^` + regexp.QuoteMeta(filepath.Base(bm.dbPath)+DamagedCopyPrefix) + `\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-\d+)?$`)
+}
+
+// ListDamagedCopies lists the damaged copies kept aside, newest first. They
+// are never hidden (each uses disk space) and never deleted by HOPS itself.
+// An unreadable data folder is an error, never "none".
+func (bm *BackupManager) ListDamagedCopies() ([]DamagedCopy, error) {
+	entries, err := os.ReadDir(filepath.Dir(bm.dbPath))
+	if err != nil {
+		return nil, err
+	}
+	pat := bm.damagedCopyPattern()
+	out := []DamagedCopy{}
+	for _, e := range entries {
+		if !pat.MatchString(e.Name()) || !e.Type().IsRegular() {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil {
+			return nil, err
+		}
+		size := fi.Size()
+		if wi, err := os.Lstat(filepath.Join(filepath.Dir(bm.dbPath), e.Name()+"-wal")); err == nil {
+			size += wi.Size()
+		}
+		out = append(out, DamagedCopy{Name: e.Name(), Size: size, CreatedAt: fi.ModTime().UTC()})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name > out[j].Name })
+	return out, nil
+}
+
+// DamagedCopyFiles is the files of the damaged copy name (the copy, and its
+// WAL when there is one), for its download.
+func (bm *BackupManager) DamagedCopyFiles(name string) ([]string, error) {
+	if !bm.damagedCopyPattern().MatchString(name) {
+		return nil, ErrDamagedCopyNotFound
+	}
+	p := filepath.Join(filepath.Dir(bm.dbPath), name)
+	fi, err := os.Lstat(p)
+	if err != nil || !fi.Mode().IsRegular() {
+		return nil, ErrDamagedCopyNotFound
+	}
+	files := []string{p}
+	if wi, err := os.Lstat(p + "-wal"); err == nil && wi.Mode().IsRegular() {
+		files = append(files, p+"-wal")
+	}
+	return files, nil
+}
+
+// DeleteDamagedCopy deletes the damaged copy name (and its WAL).
+func (bm *BackupManager) DeleteDamagedCopy(name string) error {
+	files, err := bm.DamagedCopyFiles(name)
+	if err != nil {
+		return err
+	}
+	for i := len(files) - 1; i >= 0; i-- { // the WAL first, so a failure never leaves a WAL without its copy
+		if err := os.Remove(files[i]); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("failed to delete the damaged copy: %w", err)
+		}
+	}
+	slog.Info("deleted a damaged copy", "component", "backup", "name", name)
+	return nil
 }

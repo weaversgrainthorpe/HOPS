@@ -3475,7 +3475,9 @@ three ways: that the file itself can be read, that its records still point
 at each other, and that your saved dashboards pass the same checks a save
 does. **Check database** (on **Settings › Backups**, beside the line that
 says when it last checked) runs the full check now, which reads every page
-of the file. A check never changes anything.
+of the file. The line beside it says when the last check ran and which
+kind it was (when HOPS started, before a backup, or Check database), and when
+the last full check ran. A check never changes anything.
 
 What you may see:
 
@@ -3490,10 +3492,11 @@ What you may see:
 - **A red notice: HOPS's database is damaged.** HOPS keeps running, but it
   makes no new backups and deletes no old ones, so a good one is always
   there. Restore a recent backup: on **Settings › Backups**, pick one from
-  before the time the notice gives, and click **Restore**. HOPS keeps a copy
-  of the damaged database in its data folder (named `hops.db.damaged-` and
-  the time) in place of the safety backup, and says so; delete it yourself
-  once you no longer need it. **Details** under the result shows SQLite's
+  before the time the notice gives, and click **Restore**. In place of the
+  safety backup, HOPS keeps a copy of the damaged database in its data
+  folder. It is listed on **Settings › Backups** as *Damaged copy kept from*
+  the time it was made, with **Download** and **Delete** (which asks first).
+  HOPS never deletes it by itself. **Details** under the result shows SQLite's
   own report.
 - **HOPS couldn't check its database**, with why (for example it was busy,
   or the check took too long). That is never "no problems": click **Check

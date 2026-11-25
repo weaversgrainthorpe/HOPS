@@ -152,7 +152,7 @@ func backupProblemWords(p database.BackupProblem) notice {
 		switch p.Trigger {
 		case database.CheckBeforeBackup:
 			when = "before a backup"
-			after = " The backup was made, but no older backup was deleted, in case it is the good copy."
+			after = " HOPS made the backup anyway, and deleted no older backup, in case one of them is the good copy."
 		case database.CheckByButton:
 			when = "with Check database"
 		}

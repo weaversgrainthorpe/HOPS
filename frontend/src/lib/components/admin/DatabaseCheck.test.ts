@@ -43,7 +43,15 @@ describe('DatabaseCheck', () => {
     render(DatabaseCheck);
     const ok = await screen.findByTestId('database-check-ok');
     expect(ok.textContent).toMatch(/No problems found \(.*2026.*\)/);
-    expect(screen.getByTestId('database-check-last').textContent).toContain('with Check database (the full check)');
+    expect(screen.getByTestId('database-check-last').textContent).toMatch(/Last checked .*2026.* \(Check database, the full check\)/);
+  });
+
+  it('says which kind of check ran last and when, and the last full check too', async () => {
+    vi.mocked(getDatabaseCheck).mockResolvedValue({ running: false, lastFullAt: '2026-11-24T09:00:00Z', last: result({ trigger: 'backup', full: false }) });
+    render(DatabaseCheck);
+    const line = await screen.findByTestId('database-check-last');
+    expect(line.textContent).toMatch(/Last checked .*2026.* \(before a backup\)/);
+    expect(screen.getByTestId('database-check-last-full').textContent).toMatch(/Last full check \(Check database\): .*2026/);
   });
 
   it('problems: each one in plain words, with where it is (Locate)', async () => {

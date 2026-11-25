@@ -237,6 +237,11 @@ type persistedNotices struct {
 	// Damaged: the database check found the file damaged (Task 169), kept so a
 	// restart that can't check still says so, with when it was first found.
 	Damaged *BackupProblem `json:"damaged,omitempty"`
+	// DamagedByFull: that damage was found by the full check only, so the next
+	// start runs the full check (Task 169 Q3).
+	DamagedByFull bool `json:"damagedByFull,omitempty"`
+	// LastFullCheck: when the full check (Check database) last ran (UTC).
+	LastFullCheck *time.Time `json:"lastFullCheck,omitempty"`
 }
 
 // loadNotices reads the persisted notices. An unreadable file is itself
@@ -260,6 +265,10 @@ func (bm *BackupManager) loadNotices() {
 	}
 	bm.restore, bm.ceiling, bm.recovered, bm.restoreImages, bm.indexRebuilt = pn.Restore, pn.Ceiling, pn.Recovered, pn.Images, pn.Index
 	bm.dbDamaged = pn.Damaged
+	bm.chk.damagedByFull = pn.Damaged != nil && pn.DamagedByFull
+	if pn.LastFullCheck != nil {
+		bm.chk.lastFullAt = pn.LastFullCheck.UTC()
+	}
 }
 
 // saveNoticesLocked writes the dismissible notices (bm.mu held). A failure
@@ -268,13 +277,20 @@ func (bm *BackupManager) loadNotices() {
 func (bm *BackupManager) saveNoticesLocked() {
 	path := filepath.Join(bm.backupDir, noticesFile)
 	err := func() error {
-		if bm.restore == nil && bm.ceiling == nil && bm.recovered == nil && bm.restoreImages == nil && bm.indexRebuilt == nil && bm.dbDamaged == nil {
+		if bm.restore == nil && bm.ceiling == nil && bm.recovered == nil && bm.restoreImages == nil && bm.indexRebuilt == nil && bm.dbDamaged == nil &&
+			bm.chk.lastFullAt.IsZero() {
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 				return err
 			}
 			return nil
 		}
-		raw, _ := json.Marshal(persistedNotices{Restore: bm.restore, Ceiling: bm.ceiling, Recovered: bm.recovered, Images: bm.restoreImages, Index: bm.indexRebuilt, Damaged: bm.dbDamaged})
+		pn := persistedNotices{Restore: bm.restore, Ceiling: bm.ceiling, Recovered: bm.recovered, Images: bm.restoreImages, Index: bm.indexRebuilt,
+			Damaged: bm.dbDamaged, DamagedByFull: bm.dbDamaged != nil && bm.chk.damagedByFull}
+		if !bm.chk.lastFullAt.IsZero() {
+			t := bm.chk.lastFullAt
+			pn.LastFullCheck = &t
+		}
+		raw, _ := json.Marshal(pn)
 		if err := os.MkdirAll(bm.backupDir, 0700); err != nil {
 			return err
 		}

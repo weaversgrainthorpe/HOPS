@@ -45,6 +45,14 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 		if pending {
 			resp["startupPendingSince"] = pendingSince.UTC().Format(time.RFC3339)
 		}
+		// Damaged copies kept aside before a restore (Task 169): never hidden,
+		// and a folder that can't be read is said, never shown as none.
+		if dc, err := r.backupManager.ListDamagedCopies(); err != nil {
+			logRaw("backups: can't list the damaged copies", err)
+			resp["damagedCopiesError"] = plainFailure("Couldn't look for copies of a damaged database kept in HOPS's data folder", err)
+		} else {
+			resp["damagedCopies"] = dc
+		}
 		// Deleted images kept for older backups; an unreadable attic
 		// is said, never shown as empty.
 		if u, err := r.backupManager.AtticUsage(); err != nil {
@@ -162,6 +170,9 @@ func (r *Router) handleBackupActions(w http.ResponseWriter, req *http.Request) {
 		return
 	case "check":
 		r.handleDatabaseCheck(w, req)
+		return
+	case "damaged-copy":
+		r.handleDamagedCopy(w, req)
 		return
 	case "attic-unknown":
 		r.handleAtticUnknown(w, req)

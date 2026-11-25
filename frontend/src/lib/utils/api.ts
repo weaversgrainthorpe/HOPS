@@ -1628,6 +1628,27 @@ export interface BackupList {
   atticUnknown?: number;
   /** The unknown images couldn't be counted (never shown as none). */
   atticUnknownError?: string;
+  /** Copies of a damaged database kept aside before a restore (Task 169): never hidden. */
+  damagedCopies?: DamagedCopy[];
+  /** They couldn't be looked for (never shown as none). */
+  damagedCopiesError?: string;
+}
+
+/** A damaged database kept aside before a restore or a factory reset, in HOPS's data folder. */
+export interface DamagedCopy {
+  name: string;
+  size: number;
+  createdAt: string;
+}
+
+/** Where a damaged copy downloads from (a .zip with the file, and its WAL when there is one). */
+export function damagedCopyDownloadUrl(name: string): string {
+  return `/api/backups/damaged-copy?name=${encodeURIComponent(name)}`;
+}
+
+/** Delete a damaged copy (the page asks first). */
+export async function deleteDamagedCopy(name: string): Promise<void> {
+  await fetchAPI(`/backups/damaged-copy?name=${encodeURIComponent(name)}`, { method: 'DELETE' });
 }
 
 export async function listBackups(): Promise<BackupList> {
@@ -1655,8 +1676,21 @@ export async function listBackups(): Promise<BackupList> {
     ...(resp.attic && typeof resp.attic.files === 'number' && typeof resp.attic.bytes === 'number' ? { attic: resp.attic } : {}),
     ...(typeof resp.atticError === 'string' && resp.atticError ? { atticError: resp.atticError } : {}),
     ...(typeof resp.atticUnknown === 'number' && resp.atticUnknown > 0 ? { atticUnknown: resp.atticUnknown } : {}),
-    ...(typeof resp.atticUnknownError === 'string' && resp.atticUnknownError ? { atticUnknownError: resp.atticUnknownError } : {})
+    ...(typeof resp.atticUnknownError === 'string' && resp.atticUnknownError ? { atticUnknownError: resp.atticUnknownError } : {}),
+    ...damagedCopiesOf(resp)
   };
+}
+
+/** The damaged copies of a backup list; one this page can't read is said, never dropped. */
+function damagedCopiesOf(resp: Record<string, unknown>): { damagedCopies?: DamagedCopy[]; damagedCopiesError?: string } {
+  if (typeof resp.damagedCopiesError === 'string' && resp.damagedCopiesError) return { damagedCopiesError: resp.damagedCopiesError };
+  if (resp.damagedCopies === undefined) return {};
+  const ok = (c: unknown): c is DamagedCopy =>
+    !!c && typeof (c as DamagedCopy).name === 'string' && typeof (c as DamagedCopy).createdAt === 'string' && typeof (c as DamagedCopy).size === 'number';
+  if (!Array.isArray(resp.damagedCopies) || !resp.damagedCopies.every(ok)) {
+    return { damagedCopiesError: "HOPS sent a list of damaged copies this page can't read. Reload the page." };
+  }
+  return { damagedCopies: resp.damagedCopies };
 }
 
 /** One deleted image version that couldn't be matched to a name. */

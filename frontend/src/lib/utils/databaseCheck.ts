@@ -32,6 +32,8 @@ export interface CheckResult {
 
 export interface CheckStatus {
 	running: boolean;
+	/** When the full check (Check database) last ran, UTC; absent: never. */
+	lastFullAt?: string;
 	runningSince?: string;
 	runningTrigger?: string;
 	runningFull?: boolean;
@@ -88,6 +90,7 @@ export function parseCheckStatus(raw: unknown): CheckStatus {
 	if (typeof o.running !== 'boolean') throw new Error(UNREADABLE);
 	return {
 		running: o.running,
+		...(typeof o.lastFullAt === 'string' && o.lastFullAt ? { lastFullAt: o.lastFullAt } : {}),
 		...(typeof o.runningSince === 'string' && o.runningSince ? { runningSince: o.runningSince } : {}),
 		...(typeof o.runningTrigger === 'string' && o.runningTrigger ? { runningTrigger: o.runningTrigger } : {}),
 		...(o.runningFull === true ? { runningFull: true } : {}),
@@ -101,6 +104,13 @@ export function triggerWords(trigger: string): string {
 	if (trigger === 'backup') return 'before a backup';
 	if (trigger === 'button') return 'with Check database';
 	return '';
+}
+
+/** Which kind of check a result was, in words: "before a backup", "when HOPS started, the full check". */
+export function checkKindWords(r: Pick<CheckResult, 'trigger' | 'full'>): string {
+	if (r.trigger === 'button') return 'Check database, the full check';
+	const when = triggerWords(r.trigger);
+	return r.full ? `${when}, the full check` : when;
 }
 
 /** How many problems, in words ("1 problem", "3 problems"). */

@@ -168,11 +168,27 @@ c.commit()
 	test('Check database runs the full check and says No problems found, with when it checked', async () => {
 		await page.goto('/settings/backups');
 		const modal = page.locator('#backups');
-		await expect(modal.getByTestId('database-check-last')).toContainText('Database last checked', { timeout: 10_000 });
+		await expect(modal.getByTestId('database-check-last')).toContainText('Last checked', { timeout: 10_000 });
 		await modal.getByRole('button', { name: 'Check database' }).click();
 		await expect(modal.getByTestId('database-check-ok')).toContainText('No problems found', { timeout: 15_000 });
-		await expect(modal.getByTestId('database-check-last')).toContainText('with Check database (the full check)');
+		await expect(modal.getByTestId('database-check-last')).toContainText('(Check database, the full check)');
 		await expect(modal.getByTestId('database-check-couldnt')).toHaveCount(0);
+	});
+
+	// Task 169 Q1: a copy of a damaged database kept aside is never hidden: listed with Download and
+	// Delete, and Delete asks first. (Synthetic file in this spec's own data folder.)
+	test('a damaged copy kept aside is listed on Settings › Backups, and Delete asks first', async () => {
+		const name = 'hops.db.damaged-2026-11-25_05-00-00';
+		fs.writeFileSync(path.join(dataDir, name), 'not a database');
+		await page.goto('/settings/backups');
+		const modal = page.locator('#backups');
+		const row = modal.locator(`[data-damaged-copy="${name}"]`);
+		await expect(row).toContainText('Damaged copy kept from', { timeout: 10_000 });
+		await expect(row.getByRole('link', { name: /^Download Damaged copy kept from/ })).toHaveAttribute('href', `/api/backups/damaged-copy?name=${name}`);
+		await row.getByRole('button', { name: /^Delete Damaged copy kept from/ }).click();
+		await page.locator('[aria-labelledby="confirm-title"]').getByRole('button', { name: 'Delete', exact: true }).click();
+		await expect(row).toHaveCount(0);
+		expect(fs.existsSync(path.join(dataDir, name))).toBe(false);
 	});
 
 	test('a working restore takes its safety backup, restarts, and is applied on the next start', async () => {

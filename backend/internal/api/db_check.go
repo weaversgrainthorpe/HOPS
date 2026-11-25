@@ -1,11 +1,13 @@
 package api
 
 import (
+	"archive/zip"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
 // Task 169: HOPS's own data, the third part of the database check
@@ -42,7 +45,9 @@ var startCheckWait = 2 * time.Second
 // startDatabaseCheck runs the start check (NewRouter): quick_check, the
 // links, and HOPS's own data.
 func (r *Router) startDatabaseCheck() {
-	_, done := r.backupManager.StartCheck(r.db, false, database.CheckAtStart)
+	// Damage only the full check finds is on record: the start runs the full
+	// check, or a quick one would pass and say nothing (Task 169 Q3).
+	_, done := r.backupManager.StartCheck(r.db, r.backupManager.StartNeedsFullCheck(), database.CheckAtStart)
 	select {
 	case <-done:
 	case <-time.After(startCheckWait):
@@ -94,7 +99,60 @@ func (r *Router) checkStoredData(ctx context.Context, q database.CheckQuerier, e
 		bg = nil
 	}
 	ck := &docCheck{r: r, emit: emit, dataDir: r.config.DataDir, pictures: map[string]string{}}
-	return ck.run(ctx, doc, bg)
+	if err := ck.run(ctx, doc, bg); err != nil {
+		return err
+	}
+	return ck.detectorCategories(ctx, q)
+}
+
+// detectorCategories: each of your Discovery detectors must be in a category
+// that exists: a built-in one (known in code) or one of yours (stored). An
+// empty one is Other. A database without Discovery's tables has none to check.
+func (ck *docCheck) detectorCategories(ctx context.Context, q database.CheckQuerier) error {
+	var n int
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('user_detectors', 'discovery_categories')`).Scan(&n); err != nil {
+		return err
+	}
+	if n < 2 {
+		slog.Info("database check: no Discovery tables, so no detector categories to check", "component", "backup")
+		return nil
+	}
+	mine := map[string]bool{}
+	rows, err := q.QueryContext(ctx, `SELECT slug FROM discovery_categories`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var slug string
+		if err := rows.Scan(&slug); err != nil {
+			rows.Close() // #nosec G104 -- read-only query on an error path; the scan error is returned
+			return err
+		}
+		mine[slug] = true
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close() // #nosec G104 -- read-only query on an error path; the read error is returned
+		return err
+	}
+	rows.Close() // #nosec G104 -- read-only query; nothing to lose on close
+	rows, err = q.QueryContext(ctx, `SELECT id, name, category FROM user_detectors ORDER BY name COLLATE NOCASE`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close() // #nosec G104 -- read-only query; nothing to lose on close
+	for rows.Next() {
+		var id, name, cat string
+		if err := rows.Scan(&id, &name, &cat); err != nil {
+			return err
+		}
+		if cat == "" || discovery.IsBuiltinCategory(cat) || mine[cat] {
+			continue
+		}
+		place := iconUse{Kind: "detector", ID: id, Name: name}
+		ck.emit(dataFinding("This Discovery detector is in a category that no longer exists, so Discovery files what it finds under Other. "+
+			"Click Locate beside it below, open the detector and pick another category.", &place))
+	}
+	return rows.Err()
 }
 
 // dataFinding is a problem in HOPS's own data, at place (nil: nowhere to go).
@@ -340,8 +398,8 @@ func (ck *docCheck) duplicates(doc configdoc.Obj) {
 			return // an empty id is the save checks' to say
 		}
 		if f, dup := first[id]; dup {
-			ck.emit(dataFinding(fmt.Sprintf("It has the same internal name as %s, so HOPS can't tell them apart (Locate and links may open the other one). HOPS hasn't changed either. To mend it, delete one and add it again if you need it (a new one gets its own internal name).",
-				placeWords(f)), &u))
+			ck.emit(dataFinding(fmt.Sprintf("It has the same internal name as %s, so HOPS can't tell them apart (Locate and links may open the other one), "+
+				"and a save of the dashboard is refused while both are there. HOPS hasn't changed either. %s", placeWords(f), duplicateAdvice(f, u)), &u))
 			return
 		}
 		first[id] = u
@@ -378,6 +436,21 @@ func (ck *docCheck) duplicates(doc configdoc.Obj) {
 	})
 }
 
+// duplicateAdvice is how to mend two items sharing an internal name, as HOPS
+// really behaves (Task 169 Q5, tested): on one dashboard, edit mode's Delete
+// (and every change) acts on both, as it finds them by that name; on two
+// dashboards, deleting the one leaves the other alone.
+func duplicateAdvice(first, this iconUse) string {
+	switch {
+	case first.Kind == "dashboard" || this.Kind == "dashboard":
+		return "To mend it, restore a recent backup from before this appeared (Settings › Backups): deleting or changing either dashboard may delete or change the other."
+	case first.DashboardID == this.DashboardID:
+		return "In edit mode, deleting or changing one deletes or changes both, as HOPS finds them by that name. To mend it, note what both hold, " +
+			"delete this one in edit mode (the other goes with it), save, and add them again; or restore a recent backup from before this appeared (Settings › Backups)."
+	}
+	return "To mend it, note what this one holds, delete it in edit mode on this dashboard and save (the other one stays as it is), then add it again: a new one gets its own internal name."
+}
+
 // backgroundCategories: each background picture's category must be one of
 // the categories (Settings › Backgrounds).
 func (ck *docCheck) backgroundCategories(bg *BackgroundData) {
@@ -396,4 +469,60 @@ func (ck *docCheck) backgroundCategories(bg *BackgroundData) {
 		ck.emit(dataFinding(fmt.Sprintf("The background picture %q is in a category that no longer exists. In Settings › Backgrounds, click Edit… on it and pick another category.",
 			trunc(name, 80)), nil))
 	}
+}
+
+// handleDamagedCopy serves /api/backups/damaged-copy?name=…: GET downloads the
+// damaged copy kept aside before a restore or a factory reset (a .zip with the
+// file, and its WAL when there is one), DELETE deletes it (the page asks first).
+func (r *Router) handleDamagedCopy(w http.ResponseWriter, req *http.Request) {
+	name := req.URL.Query().Get("name")
+	switch req.Method {
+	case http.MethodGet:
+		files, err := r.backupManager.DamagedCopyFiles(name)
+		if err != nil {
+			writeJSONError(w, "That damaged copy is no longer there. Reload the page.", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.zip"`)
+		w.Header().Set("Cache-Control", "no-store")
+		zw := zip.NewWriter(w)
+		for _, f := range files {
+			if err := addFileToZip(zw, f); err != nil {
+				// The headers are sent: the download is cut short, which the browser shows as failed.
+				logRaw("backups: couldn't send a damaged copy", err, "name", name)
+				return
+			}
+		}
+		if err := zw.Close(); err != nil {
+			logRaw("backups: couldn't finish sending a damaged copy", err, "name", name)
+		}
+	case http.MethodDelete:
+		if err := r.backupManager.DeleteDamagedCopy(name); err != nil {
+			if errors.Is(err, database.ErrDamagedCopyNotFound) {
+				writeJSONError(w, "That damaged copy is no longer there. Reload the page.", http.StatusNotFound)
+				return
+			}
+			writePlainError(w, http.StatusInternalServerError, "Couldn't delete the damaged copy", err)
+			return
+		}
+		writeJSON(w, map[string]interface{}{"success": true})
+	default:
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+// addFileToZip adds the file at path to zw under its own name.
+func addFileToZip(zw *zip.Writer, path string) error {
+	f, err := os.Open(path) // #nosec G304 -- a damaged copy's path, from a name checked against its strict pattern in the data folder
+	if err != nil {
+		return err
+	}
+	defer f.Close() // #nosec G104 -- read-only file; nothing to lose on close
+	out, err := zw.Create(filepath.Base(path))
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, f)
+	return err
 }

@@ -86,7 +86,7 @@ describe('linkGuard: one link look (rulebook 1)', () => {
       'lib/components/PopupModal.svelte': 2, // Open in new tab, Open in this tab
       'lib/components/Dashboard.svelte': 1, // Open settings (an empty dashboard's way onwards: reachable, Task 80 AT5: an API save with tabs: [] and a v2 dashboard with none)
       'lib/components/admin/DashboardList.svelte': 1, // Open (the same tab, Task 123); Tab order is a dialog button (Task 147)
-      'lib/components/admin/BackupsPanel.svelte': 1, // Download (a server file: an <a download>, rulebook 57)
+      'lib/components/admin/BackupsPanel.svelte': 2, // Download a backup, and a damaged copy (server files: an <a download>, rulebook 57)
       'routes/+page.svelte': 1, // Open <dashboard>
       'routes/[dashboard]/+page.svelte': 1, // Go home (a missing dashboard's way onwards)
       'routes/add/+page.svelte': 1 // Open the dashboard
