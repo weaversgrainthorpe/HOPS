@@ -43,9 +43,9 @@ import (
 //     Settings › Global's Restart HOPS waits for the new start's restart probe
 //     picture at the new port (restartHops.ts waitForAddress). That is this
 //     HOPS's own machine. A port saved after the page loaded isn't in that
-//     page's policy, so Restart HOPS loads the page again first. An IPv6 or
-//     unusual host gets no such source (the page then says it hasn't seen HOPS
-//     answer, with the new link).
+//     page's policy, and neither is any port for an IPv6 or unusual host: then
+//     Restart HOPS restarts without checking and says to open the new address,
+//     with the link (never "hasn't been seen answering").
 //   - connect-src 'self' + the Iconify API and its two fallback hosts (the
 //     online icon fallback in @iconify/svelte). SSH script tiles go through
 //     HOPS itself ('self'), never to the viewer's own computer, so nothing on

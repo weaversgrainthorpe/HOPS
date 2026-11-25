@@ -27,7 +27,7 @@
   } from '$lib/settings/globalGroups';
   import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount, amountProblem, numberWidth } from '$lib/settings/units';
   import { globalNav, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
-  import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, NOT_ANSWERED_TEXT, reloadThenRestart, takeCarriedRestart } from '$lib/settings/restartHops';
+  import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, NOT_ANSWERED_TEXT, notePortAtLoad, policyCoversPort, watchProbeBlocked } from '$lib/settings/restartHops';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
 
@@ -499,6 +499,7 @@
     | { phase: 'done'; text: string }
     | { phase: 'moved'; href: string }
     | { phase: 'unseen'; href: string; oldHref: string; port: number }
+    | { phase: 'started'; href: string; oldHref: string; port: number }
     | { phase: 'failed'; text: string };
   let restart = $state<RestartState>({ phase: 'idle' });
   let restartBusy = $derived(restart.phase === 'restarting');
@@ -517,24 +518,14 @@
       confirmStyle: 'warning'
     });
     if (!ok) return;
-    // The page may check the new port only if it was waiting when this page was loaded (csp.go: img-src
-    // allows this HOPS's host on its port and the waiting one, read when the page loads). A port saved
-    // since: the page is loaded again first and carries on with the restart by itself (Task 166).
-    if (newAddress && portInPolicy !== savedPort && reloadThenRestart(savedPort)) return;
     await runRestart(newAddress);
   }
 
-  /** The port waiting for a restart when this page was loaded (NaN: none). */
-  let portInPolicy = NaN;
-  let policyRead = false;
+  // The port waiting for a restart when this document first read the settings: the only new port the
+  // page's picture rule lets it check (restartHops.ts policyCoversPort; csp.go img-src).
   $effect(() => {
-    if (policyRead || loading || loadError || settings.length === 0) return;
-    policyRead = true;
-    const port = untrack(() => savedPort);
-    const moves = untrack(() => portMoves);
-    portInPolicy = moves ? port : NaN;
-    // Loaded again by Restart HOPS for a port saved before it: the restart goes on, already confirmed.
-    if (takeCarriedRestart(port) && moves) void runRestart(addressAfterRestart(location, port));
+    if (loading || loadError || settings.length === 0) return;
+    untrack(() => notePortAtLoad(portMoves && Number.isFinite(savedPort) ? savedPort : null));
   });
 
   async function runRestart(newAddress: string) {
@@ -546,28 +537,36 @@
       return;
     }
     const bootId = asked.bootId;
+    // A new port this page can't check (saved after the app was loaded: the page's picture rule doesn't
+    // allow it): said at once, with the link, never "hasn't been seen answering". HOPS answering here
+    // again (it went back to its old port) still replaces this.
+    if (newAddress && !policyCoversPort(savedPort)) {
+      restart = { phase: 'started', href: newAddress, oldHref: `${location.origin}/settings/global`, port: savedPort };
+      const back = await waitForRestart(bootId);
+      if (back.ok) await afterRestartHere();
+      return;
+    }
     // A new port: wait for whichever answers first, the new address (its restart probe picture, which only a
     // new start of HOPS serves) or this one (HOPS had to go back to the last port that worked). Never
     // "answers" without seeing it.
     let seenAtNew = false;
     let doneHere = false;
+    const probe = newAddress ? watchProbeBlocked(originAt(location, savedPort)) : null;
     const [outcome] = await Promise.all([
       waitForRestart(bootId, { stopped: () => seenAtNew }).then((o) => ((doneHere = o.ok), o)),
       newAddress
         ? waitForAddress(originAt(location, savedPort), bootId, { stopped: () => doneHere }).then((ok) => (seenAtNew = ok))
         : Promise.resolve(false)
     ]);
+    probe?.stop();
     if (seenAtNew && !outcome.ok) {
       restart = { phase: 'moved', href: newAddress };
       toast.success('HOPS restarted and answers at its new address');
     } else if (outcome.ok) {
-      await loadSettings();
-      const still = settings.filter((s) => s.restartRequired && s.pendingRestart);
-      restart = still.length
-        ? { phase: 'failed', text: `HOPS restarted, but ${still.map((s) => labelFor(s.key)).join(', ')} still isn't in use: see the notice at the top of this page.` }
-        : { phase: 'done', text: 'HOPS restarted. Everything you saved is now in use.' };
-      if (restart.phase === 'done') toast.success(restart.text);
-      else toast.error(restart.text);
+      await afterRestartHere();
+    } else if (newAddress && probe?.blocked()) {
+      // The browser refused the check: it couldn't run, so it is never said as "not seen".
+      restart = { phase: 'started', href: newAddress, oldHref: `${location.origin}/settings/global`, port: savedPort };
     } else if (newAddress) {
       // Not seen anywhere: this browser may not reach the new port (a proxy in between), or HOPS didn't start.
       restart = { phase: 'unseen', href: newAddress, oldHref: `${location.origin}/settings/global`, port: savedPort };
@@ -581,6 +580,17 @@
       };
       toast.error(restart.text);
     }
+  }
+
+  /** HOPS answered here again after the restart: what it uses now. */
+  async function afterRestartHere() {
+    await loadSettings();
+    const still = settings.filter((s) => s.restartRequired && s.pendingRestart);
+    restart = still.length
+      ? { phase: 'failed', text: `HOPS restarted, but ${still.map((s) => labelFor(s.key)).join(', ')} still isn't in use: see the notice at the top of this page.` }
+      : { phase: 'done', text: 'HOPS restarted. Everything you saved is now in use.' };
+    if (restart.phase === 'done') toast.success(restart.text);
+    else toast.error(restart.text);
   }
 
   // --- cidr_list list-builder ---
@@ -681,6 +691,15 @@
 {/if}
 
 {#if !loading && !loadError}
+  <!-- What to do when the new address doesn't open (said with "unseen" and "started"). -->
+  {#snippet newPortSteps(r: { href: string; oldHref: string; port: number })}
+    <ol class="restart-steps">
+      <li>Open <a href={r.href}>{r.href}</a>.</li>
+      <li>If that doesn't open, open <a href={r.oldHref}>{r.oldHref}</a>. HOPS may have gone back to its old port, and says why at the top of the page.</li>
+      <li>Still nothing? A firewall may block port {r.port} (Linux: <code>sudo ufw allow {r.port}</code>; Windows: allow it in Windows Defender Firewall), a reverse proxy may need to forward to port {r.port}, or HOPS didn't start: restart it the way you installed it (Other ways to restart HOPS, below).</li>
+    </ol>
+  {/snippet}
+
   <RestartPanel waiting={pendingRestart.length > 0} busy={restartBusy} onrestart={restartNow} {runtime} error={restart.phase === 'failed' ? restart.text : ''}>
     {#snippet status()}
       {#if pendingRestart.length > 0}
@@ -702,11 +721,14 @@
       {:else if restart.phase === 'unseen'}
         <div role="alert" class="alert-error" data-testid="restart-status">
           <p>HOPS should now answer at <a href={restart.href}>{restart.href}</a>, but this page hasn't heard from it for a minute.</p>
-          <ol class="restart-steps">
-            <li>Open <a href={restart.href}>{restart.href}</a>.</li>
-            <li>If that doesn't open, open <a href={restart.oldHref}>{restart.oldHref}</a>. HOPS may have gone back to its old port, and says why at the top of the page.</li>
-            <li>Still nothing? A firewall may block port {restart.port} (Linux: <code>sudo ufw allow {restart.port}</code>; Windows: allow it in Windows Defender Firewall), a reverse proxy may need to forward to port {restart.port}, or HOPS didn't start: restart it the way you installed it (Other ways to restart HOPS, below).</li>
-          </ol>
+          {@render newPortSteps(restart)}
+        </div>
+      {:else if restart.phase === 'started'}
+        <!-- The page couldn't check the new port (its picture rule was read before the port was saved). -->
+        <div role="status" class="alert-warning" data-testid="restart-status">
+          <p>HOPS is starting again at its new address. In a few seconds, click <a href={restart.href}>{restart.href}</a>.</p>
+          <p>If it doesn't open:</p>
+          {@render newPortSteps(restart)}
         </div>
       {/if}
     {/snippet}

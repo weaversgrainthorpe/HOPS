@@ -140,10 +140,13 @@ func TestImport_HOPSFileLosesSecretsBeforeAnyFetch(t *testing.T) {
 	}
 	notes := fmt.Sprint(resp["notCarried"])
 	for _, want := range []string{
-		`a password or key in the address of 1 tile: tile "` + tile["name"].(string) + `" (its address and away address)`,
+		// R2: each named by what was taken out (the login part, the parameter's name), never its value.
+		`tile "` + tile["name"].(string) + `" (its address: the login part and apikey; its away address: token)`,
 		`a password or key in the address of 2 pictures:`,
-		`the icon of tile "` + tile["name"].(string) + `"`,
-		`the background of dashboard`,
+		`the icon of tile "` + tile["name"].(string) + `" (token)`,
+		`(sig)`,
+		// R3: the one way to open a tile's dialog, as the stored-keys notice says it.
+		tileDialogHow,
 	} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("the result lacks %q: %s", want, notes)

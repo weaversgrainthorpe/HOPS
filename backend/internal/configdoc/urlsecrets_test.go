@@ -1,6 +1,10 @@
 package configdoc
 
-import "testing"
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
 
 // Task 166: an imported address loses a user:password@ and the query parameters that carry a key,
 // token or password; everything else is kept exactly as written.
@@ -31,6 +35,24 @@ func TestStripURLSecrets(t *testing.T) {
 		got, removed := StripURLSecrets(tc.in)
 		if got != tc.want || removed != tc.removed {
 			t.Errorf("StripURLSecrets(%q) = %q, %v; want %q, %v", tc.in, got, removed, tc.want, tc.removed)
+		}
+	}
+}
+
+// Task 166 re-review (R2): what was removed is named (the login part, each parameter's name), never a
+// value, so one taken out by mistake can be put back by hand.
+func TestStripURLSecretsNamed(t *testing.T) {
+	for in, want := range map[string][]string{
+		"https://admin:SECRET@plex.example.com/web?X-Plex-Token=SECRET&sortKey=SECRET2&page=1#/p?jwt=SECRET": {LoginPart, "X-Plex-Token", "sortKey", "jwt"},
+		"https://example.com/?%61pikey=SECRET&apikey=SECRET":                                                 {"apikey"},
+		"https://example.com/?page=1":                                                                        nil,
+	} {
+		got, names := StripURLSecretsNamed(in)
+		if fmt.Sprint(names) != fmt.Sprint(want) {
+			t.Errorf("StripURLSecretsNamed(%q) names %v, want %v", in, names, want)
+		}
+		if strings.Contains(got+fmt.Sprint(names), "SECRET") {
+			t.Errorf("a value is left: %q %v", got, names)
 		}
 	}
 }

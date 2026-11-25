@@ -250,44 +250,42 @@ export function otherRestartWays(rt: RestartRuntime = {}): RestartWay[] {
 }
 
 /**
- * The page may load the restart probe only from a port that was waiting when it was loaded (csp.go:
- * img-src is read with the page). Restart HOPS for a port saved since then loads the page again first
- * and carries the confirmed restart over (Task 166 fix round). The key in this browser's tab storage.
+ * The page may load the restart probe only from a port that was waiting when the app's document was
+ * loaded (csp.go: img-src is read with the document; a page opened later in the app, without a reload,
+ * keeps it). The first read of the settings in this document notes which port that was (Task 166 fix
+ * round, owner: no reload, nothing saved). A port saved since then can't be checked: the page says so
+ * and gives the link, never "hasn't been seen answering".
  */
-export const RESTART_AFTER_RELOAD = 'hops-restart-after-reload';
+let portAtLoad: number | null | undefined;
 
-type TabStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-
-/** Remember the restart for `port`, then reload: true; false when this browser can't remember it (the
- *  restart then goes on without a reload, and the page may not see the new port: it says so, with the link). */
-export function reloadThenRestart(port: number, store: TabStore | null = safeSessionStorage(), reload: () => void = () => location.reload()): boolean {
-	if (!store) return false;
-	try {
-		store.setItem(RESTART_AFTER_RELOAD, String(port));
-		if (store.getItem(RESTART_AFTER_RELOAD) !== String(port)) return false;
-	} catch {
-		return false;
-	}
-	reload();
-	return true;
+/** Note the port waiting for a restart (null: none) the first time this document reads the settings. */
+export function notePortAtLoad(waiting: number | null): void {
+	if (portAtLoad === undefined) portAtLoad = waiting;
 }
 
-/** Whether this load was asked to carry on with a restart for `port` (read once, then forgotten). */
-export function takeCarriedRestart(port: number, store: TabStore | null = safeSessionStorage()): boolean {
-	if (!store) return false;
-	try {
-		const v = store.getItem(RESTART_AFTER_RELOAD);
-		store.removeItem(RESTART_AFTER_RELOAD);
-		return v !== null && v === String(port);
-	} catch {
-		return false;
-	}
+/** Whether this document's picture rule lets the page check `port` (it was waiting when it loaded). */
+export function policyCoversPort(port: number): boolean {
+	return portAtLoad !== undefined && portAtLoad !== null && portAtLoad === port;
 }
 
-function safeSessionStorage(): TabStore | null {
-	try {
-		return typeof sessionStorage === 'undefined' ? null : sessionStorage;
-	} catch {
-		return null;
-	}
+/** Tests only: forget the note (a new document). */
+export function forgetPortAtLoad(): void {
+	portAtLoad = undefined;
+}
+
+/**
+ * Watches for the browser refusing a picture from `origin` by the page's rule (a securitypolicyviolation):
+ * then the check couldn't run, which is never said as "HOPS wasn't seen".
+ */
+export function watchProbeBlocked(origin: string, doc: Pick<Document, 'addEventListener' | 'removeEventListener'> | null = typeof document === 'undefined' ? null : document) {
+	let blocked = false;
+	const onViolation = (e: Event) => {
+		const uri = (e as SecurityPolicyViolationEvent).blockedURI ?? '';
+		if (uri.startsWith(origin)) blocked = true;
+	};
+	doc?.addEventListener('securitypolicyviolation', onViolation);
+	return {
+		blocked: () => blocked,
+		stop: () => doc?.removeEventListener('securitypolicyviolation', onViolation)
+	};
 }

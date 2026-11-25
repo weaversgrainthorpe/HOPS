@@ -43,7 +43,7 @@ func TestStoredKeysNoticeOnce(t *testing.T) {
 		}
 	}
 	if !strings.Contains(text, `"Plex" on dashboard "Home" (its address and its away address)`) ||
-		!strings.Contains(text, "click the pencil in the top bar, then the tile's own pencil") {
+		!strings.Contains(text, tileDialogHow) {
 		t.Fatalf("notice: %q (all: %v)", text, ns)
 	}
 	if strings.Contains(text, "SECRET") {
@@ -65,3 +65,37 @@ func TestStoredKeysNoticeOnce(t *testing.T) {
 }
 
 func fmtJSON(v any) string { b, _ := json.Marshal(v); return string(b) }
+
+// R4: a notice that can't be saved is shown this run, says HOPS checks again at the next start, and the
+// check isn't marked done.
+func TestStoredKeysNoticeUnsavedIsRetried(t *testing.T) {
+	legacy := legacyDash("Home")
+	entry := legacy["tabs"].([]any)[0].(map[string]any)["groups"].([]any)[0].(map[string]any)["entries"].([]any)[0].(map[string]any)
+	entry["url"] = "https://plex.example.com/web?X-Plex-Token=SECRET-STORED"
+	doc, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{legacy}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(doc)
+	r, h, db := setupTestRouterCore(t, string(b), nil, nil, t.TempDir())
+	// Start over as if the first start's save had failed: no marker, and no armed_notices table to save in.
+	if _, err := db.Exec("DELETE FROM once_markers WHERE name = ?", storedKeysMarker); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("DELETE FROM armed_notices"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("ALTER TABLE armed_notices RENAME TO armed_notices_gone"); err != nil {
+		t.Fatal(err)
+	}
+	r.keyNotes = sizeNoteState{}
+	r.storedKeysOnce()
+	_, cfg := newClient(t, h).do("GET", "/api/config", nil)
+	if s := fmtJSON(cfg["notices"]); !strings.Contains(s, "HOPS checks again and shows it when it next starts") {
+		t.Errorf("notices: %s", s)
+	}
+	var n int
+	if err := db.QueryRow("SELECT COUNT(*) FROM once_markers WHERE name = ?", storedKeysMarker).Scan(&n); err != nil || n != 0 {
+		t.Errorf("marked done although the notice wasn't saved (%d, %v)", n, err)
+	}
+}

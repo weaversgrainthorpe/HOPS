@@ -2,6 +2,7 @@ package configdoc
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
@@ -28,18 +29,21 @@ func isSecretParam(raw string) bool {
 }
 
 // stripSecretParams drops the secret parameters from a query string ("a=1&token=x"), keeping the
-// others in order and as written. It reports whether any was dropped.
-func stripSecretParams(q string) (string, bool) {
+// others in order and as written. It returns the names it dropped (as written; never a value).
+func stripSecretParams(q string) (string, []string) {
 	if q == "" {
-		return q, false
+		return q, nil
 	}
 	parts := strings.Split(q, "&")
 	kept := parts[:0:0]
-	dropped := false
+	var dropped []string
 	for _, p := range parts {
 		name, _, _ := strings.Cut(p, "=")
 		if name != "" && isSecretParam(name) {
-			dropped = true
+			if n, err := url.QueryUnescape(name); err == nil {
+				name = n
+			}
+			dropped = append(dropped, name)
 			continue
 		}
 		kept = append(kept, p)
@@ -47,37 +51,54 @@ func stripSecretParams(q string) (string, bool) {
 	return strings.Join(kept, "&"), dropped
 }
 
+// LoginPart is how a removed `user:password@` is named (StripURLSecretsNamed).
+const LoginPart = "the login part"
+
 // StripURLSecrets returns raw without a `user:password@` (a user name alone, such as ssh://admin@host,
 // is kept: it is no secret) and without the query parameters that carry a key, token or password. It
 // reports whether anything was removed; when nothing was, raw comes back exactly as it was.
 func StripURLSecrets(raw string) (string, bool) {
-	s := raw
-	removed := false
+	s, removed := StripURLSecretsNamed(raw)
+	return s, len(removed) > 0
+}
+
+// StripURLSecretsNamed is StripURLSecrets, naming what it removed: LoginPart for a `user:password@`,
+// then each parameter's name as written (never its value), each once. A name isn't a secret, and the
+// import result gives it so a parameter taken out by mistake can be put back by hand.
+func StripURLSecretsNamed(raw string) (string, []string) {
+	var removed []string
+	add := func(names ...string) {
+		for _, n := range names {
+			if !slices.Contains(removed, n) {
+				removed = append(removed, n)
+			}
+		}
+	}
 
 	// The fragment: "#section" stays; "#access_token=…&…" or "#/page?token=…" loses the secret.
-	base, frag, hasFrag := strings.Cut(s, "#")
+	base, frag, hasFrag := strings.Cut(raw, "#")
+	var fragDropped []string
 	if hasFrag {
 		if before, q, ok := strings.Cut(frag, "?"); ok {
-			if clean, d := stripSecretParams(q); d {
-				removed = true
+			if clean, d := stripSecretParams(q); len(d) > 0 {
 				frag = before
 				if clean != "" {
 					frag += "?" + clean
 				}
+				fragDropped = d
 			}
 		} else if strings.Contains(frag, "=") {
-			if clean, d := stripSecretParams(frag); d {
-				removed, frag = true, clean
+			if clean, d := stripSecretParams(frag); len(d) > 0 {
+				frag, fragDropped = clean, d
 			}
 		}
 	}
 
 	// The query.
 	pre, query, hasQuery := strings.Cut(base, "?")
+	var queryDropped []string
 	if hasQuery {
-		if clean, d := stripSecretParams(query); d {
-			removed, query = true, clean
-		}
+		query, queryDropped = stripSecretParams(query)
 	}
 
 	// The user and password: in the authority after "scheme://", before the first "/", "?" or "#".
@@ -90,12 +111,14 @@ func StripURLSecrets(raw string) (string, bool) {
 		authority := rest[:end]
 		if at := strings.LastIndex(authority, "@"); at >= 0 && strings.Contains(authority[:at], ":") {
 			pre = pre[:i+3] + authority[at+1:] + rest[end:]
-			removed = true
+			add(LoginPart)
 		}
 	}
+	add(queryDropped...)
+	add(fragDropped...) // in the order they appear in the address
 
-	if !removed {
-		return raw, false
+	if len(removed) == 0 {
+		return raw, nil
 	}
 	out := pre
 	if hasQuery && query != "" {
@@ -104,7 +127,7 @@ func StripURLSecrets(raw string) (string, bool) {
 	if hasFrag && frag != "" {
 		out += "#" + frag
 	}
-	return out, true
+	return out, removed
 }
 
 // MaskURLSecrets is an address safe to quote in a message: StripURLSecrets' result.

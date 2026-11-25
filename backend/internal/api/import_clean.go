@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -30,39 +31,60 @@ type importCleanup struct {
 	iconSets  []cleanedPlace // an icon name from a set HOPS doesn't include, left out
 }
 
-// stripStringField strips the secrets from o[key] when it is a string; true when it changed.
-func stripStringField(o configdoc.Obj, key string) bool {
+// stripStringField strips the secrets from o[key] when it is a string; it returns what was removed,
+// named (configdoc.StripURLSecretsNamed: the login part, parameter names; never a value).
+func stripStringField(o configdoc.Obj, key string) []string {
 	s, ok := o[key].(string)
 	if !ok {
-		return false
+		return nil
 	}
-	clean, removed := configdoc.StripURLSecrets(s)
-	if removed {
+	clean, removed := configdoc.StripURLSecretsNamed(s)
+	if len(removed) > 0 {
 		o[key] = clean
 	}
 	return removed
 }
 
-// stripBackground strips the secrets from a background's picture and slideshow pictures.
-func stripBackground(raw any) bool {
+// stripBackground strips the secrets from a background's picture and slideshow pictures, naming them.
+func stripBackground(raw any) []string {
 	bg, ok := raw.(configdoc.Obj)
 	if !ok {
-		return false
+		return nil
 	}
-	changed := false
-	if bg["type"] == "image" && stripStringField(bg, "value") {
-		changed = true
+	var removed []string
+	if bg["type"] == "image" {
+		removed = addNames(removed, stripStringField(bg, "value"))
 	}
 	if imgs, ok := bg["images"].([]any); ok {
 		for i, im := range imgs {
 			if s, ok := im.(string); ok {
-				if clean, removed := configdoc.StripURLSecrets(s); removed {
-					imgs[i], changed = clean, true
+				if clean, r := configdoc.StripURLSecretsNamed(s); len(r) > 0 {
+					imgs[i] = clean
+					removed = addNames(removed, r)
 				}
 			}
 		}
 	}
-	return changed
+	return removed
+}
+
+// addNames adds each of more not yet in names.
+func addNames(names, more []string) []string {
+	for _, n := range more {
+		if !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+	return names
+}
+
+// removedWords is what was removed, for the result: "X-Plex-Token", "the login part and apikey".
+func removedWords(names []string) string {
+	shown := make([]string, len(names))
+	for i, n := range names {
+		shown[i] = trunc(n, 40)
+	}
+	return joinNames(shown)
 }
 
 // dropIconOutsideSets leaves out o's icon name when it is from a set HOPS doesn't include; it returns
@@ -86,11 +108,11 @@ func cleanImported(imported []configdoc.Obj) importCleanup {
 			return cleanedPlace{dashboard: dash, kind: kind, name: name, detail: detail}
 		}
 		pictures := func(kind string, o configdoc.Obj) {
-			if stripStringField(o, "iconUrl") {
-				c.pictures = append(c.pictures, place(kind, o, "icon"))
+			if r := stripStringField(o, "iconUrl"); len(r) > 0 {
+				c.pictures = append(c.pictures, place(kind, o, "icon: "+removedWords(r)))
 			}
-			if stripBackground(o["background"]) {
-				c.pictures = append(c.pictures, place(kind, o, "background"))
+			if r := stripBackground(o["background"]); len(r) > 0 {
+				c.pictures = append(c.pictures, place(kind, o, "background: "+removedWords(r)))
 			}
 			if n := dropIconOutsideSets(o); n != "" {
 				c.iconSets = append(c.iconSets, place(kind, o, n))
@@ -108,15 +130,15 @@ func cleanImported(imported []configdoc.Obj) importCleanup {
 			if n["kind"] == "folder" {
 				kind = "folder"
 			} else {
-				main := stripStringField(n, "url")
-				away := stripStringField(n, configdoc.AwayURLKey)
-				switch {
-				case main && away:
-					c.addresses = append(c.addresses, place(kind, n, "address and away address"))
-				case main:
-					c.addresses = append(c.addresses, place(kind, n, "address"))
-				case away:
-					c.addresses = append(c.addresses, place(kind, n, "away address"))
+				var parts []string
+				if r := stripStringField(n, "url"); len(r) > 0 {
+					parts = append(parts, "its address: "+removedWords(r))
+				}
+				if r := stripStringField(n, configdoc.AwayURLKey); len(r) > 0 {
+					parts = append(parts, "its away address: "+removedWords(r))
+				}
+				if len(parts) > 0 {
+					c.addresses = append(c.addresses, place(kind, n, strings.Join(parts, "; ")))
 				}
 			}
 			pictures(kind, n)
@@ -154,17 +176,20 @@ func (c importCleanup) lines(dashboards int) []string {
 	}
 	var out []string
 	if n := len(c.addresses); n > 0 {
-		out = append(out, fmt.Sprintf("Not brought in: a password or key in the address of %s: %s. HOPS never keeps one from an import. "+
-			"If an app needs it, add it back by hand: in edit mode, open the tile's dialog and put it in its address.",
-			countTiles(n), list(c.addresses, func(p cleanedPlace) string { return label(p) + " (its " + p.detail + ")" })))
+		out = append(out, fmt.Sprintf("Not brought in: a password or key in the address of %s (each named by what was taken out, never its value): %s. HOPS never keeps one from an import. "+
+			"If an app needs one back, add it by hand: %s, put it back in Address or Away address, and click Save.",
+			countTiles(n), list(c.addresses, func(p cleanedPlace) string { return label(p) + " (" + p.detail + ")" }), tileDialogHow))
 	}
 	if n := len(c.pictures); n > 0 {
 		out = append(out, fmt.Sprintf("Not brought in: a password or key in the address of %s: %s. HOPS copies each picture without it, and never keeps one from an import.",
-			countOf(n, "picture", "pictures"), list(c.pictures, func(p cleanedPlace) string { return "the " + p.detail + " of " + label(p) })))
+			countOf(n, "picture", "pictures"), list(c.pictures, func(p cleanedPlace) string {
+				kind, what, _ := strings.Cut(p.detail, ": ")
+				return "the " + kind + " of " + label(p) + " (" + what + ")"
+			})))
 	}
 	if n := len(c.iconSets); n > 0 {
 		out = append(out, fmt.Sprintf("Not brought in: %s, because each is from an icon set HOPS doesn't include (only Material Design Icons, Simple Icons and Font Awesome can be used): %s. "+
-			"A tile shows HOPS's generic icon instead, and a folder or tab no icon. To choose another, open its dialog in edit mode and click Edit icon.",
+			"A tile shows HOPS's generic icon instead, and a folder or tab no icon. To choose another, open the dashboard, click the pencil in the top bar, then the item's own pencil, and click Edit icon.",
 			countOf(n, "icon", "icons"), list(c.iconSets, func(p cleanedPlace) string { return label(p) + " (" + trunc(p.detail, 60) + ")" })))
 	}
 	return out

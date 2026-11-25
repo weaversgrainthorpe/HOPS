@@ -139,30 +139,28 @@ describe('currentBootId', () => {
 	});
 });
 
-// Task 166 fix round: the page's picture policy allows only a port that was waiting when it loaded, so a
-// restart for a port saved since then loads the page again and carries on.
-import { reloadThenRestart, takeCarriedRestart, RESTART_AFTER_RELOAD } from './restartHops';
-describe('reloadThenRestart / takeCarriedRestart', () => {
-	const memory = () => {
-		const m = new Map<string, string>();
-		return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
-	};
-	it('remembers the port, reloads, and the next load carries on once', () => {
-		const store = memory();
-		const reload = vi.fn();
-		expect(reloadThenRestart(9090, store, reload)).toBe(true);
-		expect(reload).toHaveBeenCalledTimes(1);
-		expect(store.getItem(RESTART_AFTER_RELOAD)).toBe('9090');
-		expect(takeCarriedRestart(9091, memory())).toBe(false);
-		expect(takeCarriedRestart(9090, store)).toBe(true);
-		expect(takeCarriedRestart(9090, store)).toBe(false);
+// Task 166 fix round (owner): the page notes, once per document, which port was waiting when it loaded;
+// only that one can be checked. A refused probe is noticed, so it is never said as "not seen".
+import { notePortAtLoad, policyCoversPort, forgetPortAtLoad, watchProbeBlocked } from './restartHops';
+describe('the port the page can check', () => {
+	it('is the one waiting at the first read of this document, kept after later reads', () => {
+		forgetPortAtLoad();
+		expect(policyCoversPort(9090)).toBe(false);
+		notePortAtLoad(null);
+		notePortAtLoad(9090); // saved later, read again on coming back: not in this document's rule
+		expect(policyCoversPort(9090)).toBe(false);
+		forgetPortAtLoad();
+		notePortAtLoad(9090);
+		expect(policyCoversPort(9090)).toBe(true);
+		expect(policyCoversPort(9091)).toBe(false);
+		forgetPortAtLoad();
 	});
-	it('no storage: no reload (the restart goes on here)', () => {
-		const reload = vi.fn();
-		expect(reloadThenRestart(9090, null, reload)).toBe(false);
-		const broken = { getItem: () => null, setItem: () => { throw new Error('full'); }, removeItem: () => {} };
-		expect(reloadThenRestart(9090, broken, reload)).toBe(false);
-		expect(reload).not.toHaveBeenCalled();
-		expect(takeCarriedRestart(9090, null)).toBe(false);
+	it('notices the browser refusing the probe picture', () => {
+		const w = watchProbeBlocked('http://localhost:9090');
+		document.dispatchEvent(Object.assign(new Event('securitypolicyviolation'), { blockedURI: 'http://localhost:8081/x.png' }));
+		expect(w.blocked()).toBe(false);
+		document.dispatchEvent(Object.assign(new Event('securitypolicyviolation'), { blockedURI: 'http://localhost:9090/api/restart-probe.png?not=a' }));
+		expect(w.blocked()).toBe(true);
+		w.stop();
 	});
 });

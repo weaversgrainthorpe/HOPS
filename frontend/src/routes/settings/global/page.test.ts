@@ -27,7 +27,7 @@ import { replaceState } from '$app/navigation';
 import { globalNav, resetGlobalNavForTests } from '$lib/settings/globalNav';
 import { globalAnimations } from '$lib/settings/globalAnimations';
 import Page from './+page.svelte';
-import { waitForRestart, waitForAddress } from '$lib/settings/restartHops';
+import { waitForRestart, waitForAddress, forgetPortAtLoad } from '$lib/settings/restartHops';
 import { guardNavigation, guardUnload, pageUnsaved, resetEditSessionForTests } from '$lib/stores/editSession';
 import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
 
@@ -40,6 +40,7 @@ const PORT = { key: 'server.port', value: '8080', default: '8080', type: 'int', 
 beforeEach(() => {
 	vi.clearAllMocks();
 	resetGlobalNavForTests();
+	forgetPortAtLoad(); // each test is a fresh document
 	listSettings.mockResolvedValue({ settings: [LOG, PORT] });
 });
 
@@ -723,19 +724,45 @@ describe('/settings/global restart, badges and Advanced', () => {
 		expect(screen.getByTestId('restart-status').querySelector('a')!.getAttribute('href')).toBe('http://localhost:9090/settings/global');
 	});
 
-	// Task 166 fix round: loaded again by Restart HOPS for a port saved after the page loaded, the restart
-	// goes on by itself (already confirmed), and the new port is checked.
-	it('a restart carried over a reload goes on without asking again', async () => {
-		sessionStorage.setItem('hops-restart-after-reload', '9090');
+	// Task 166 fix round (owner): the page can check only a port that was waiting when the app was loaded
+	// (its picture rule). Saved later (here: save the port, go to another settings page, come back),
+	// Restart HOPS restarts at the click and says plainly to open the new address: never "hasn't been
+	// seen answering", no reload, nothing kept for later.
+	it('a port saved after the app loaded: restarts, skips the check, and gives the link', async () => {
+		const first = render(Page); // the app loads: nothing waiting
+		await screen.findByRole('button', { name: 'Restart HOPS' });
+		first.unmount(); // another settings page
 		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, value: '9090', inUse: '8080', pendingRestart: true }] });
 		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });
 		vi.mocked(waitForRestart).mockResolvedValue({ ok: false, reason: 'timeout' });
-		vi.mocked(waitForAddress).mockResolvedValue(true);
+		render(Page); // back again, no new document
+		await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toContain('HOPS is starting again at its new address. In a few seconds, click http://localhost:9090/settings/global.'));
+		const status = screen.getByTestId('restart-status');
+		expect(status.querySelector('a')!.getAttribute('href')).toBe('http://localhost:9090/settings/global');
+		expect(status.textContent).toContain('A firewall may block port 9090');
+		expect(status.textContent).not.toMatch(/hasn't (been seen|heard)/);
+		expect(vi.mocked(waitForAddress)).not.toHaveBeenCalled();
+		expect(api.restartHops).toHaveBeenCalledTimes(1);
+		expect(sessionStorage.length).toBe(0);
+	});
+
+	it('a check the browser refused is never said as "not seen"', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, value: '9090', inUse: '8080', pendingRestart: true }] });
+		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });
+		vi.mocked(waitForRestart).mockResolvedValue({ ok: false, reason: 'timeout' });
+		vi.mocked(waitForAddress).mockImplementation(async (origin) => {
+			document.dispatchEvent(Object.assign(new Event('securitypolicyviolation'), { blockedURI: `${origin}/api/restart-probe.png?not=old` }));
+			return false;
+		});
 		render(Page);
-		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toContain('HOPS restarted and now answers at its new address'));
-		expect(get(confirmModalState).isOpen).toBe(false);
-		expect(vi.mocked(waitForAddress).mock.calls[0][0]).toBe('http://localhost:9090');
-		expect(sessionStorage.getItem('hops-restart-after-reload')).toBeNull();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toContain('HOPS is starting again at its new address.'));
+		expect(screen.getByTestId('restart-status').textContent).not.toMatch(/hasn't (been seen|heard)/);
 	});
 
 	it('a new port never seen answering: says it should, with the exact steps (never "answers")', async () => {

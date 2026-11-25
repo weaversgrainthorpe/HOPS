@@ -122,6 +122,9 @@ type sizeNoteState struct {
 	// unsaved is why the list could not be saved to armed_notices (empty when
 	// it was, or was never tried): the notice then says so.
 	unsaved string
+	// retried: a list that couldn't be saved is worked out again at the next
+	// start (the stored-keys check), so its notice says that instead.
+	retried bool
 }
 
 func (s *sizeNoteState) add(items ...string) {
@@ -146,7 +149,11 @@ func (s *sizeNoteState) notice() (notice, bool) {
 	h.Write([]byte(text)) // #nosec G104 -- hash.Hash.Write never returns an error
 	n := notice{ID: fmt.Sprintf("%s%08x", prefix, h.Sum32()), Text: text}
 	if s.unsaved != "" {
-		n.Text += " (This notice could not be saved, so it will not be shown again after a restart: " + s.unsaved + ")"
+		if s.retried {
+			n.Text += " (This notice could not be saved: " + s.unsaved + ". HOPS checks again and shows it when it next starts.)"
+		} else {
+			n.Text += " (This notice could not be saved, so it will not be shown again after a restart: " + s.unsaved + ")"
+		}
 		n.Level = "warning"
 	}
 	return n, true

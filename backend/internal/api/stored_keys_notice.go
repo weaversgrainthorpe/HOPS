@@ -25,10 +25,12 @@ const noticeStoredKeysPrefix = "addresses-with-keys-"
 // noticeStoredKeysUnchecked is the warning when the check couldn't run (it runs again at the next start).
 const noticeStoredKeysUnchecked = "addresses-with-keys-unchecked"
 
-const storedKeysLead = "Some tiles' addresses, brought in by an import before this version of HOPS, hold a password or key, " +
-	"which everyone who can see the dashboard can read. HOPS hasn't changed them. To take one out: open the dashboard, " +
-	"click the pencil in the top bar, then the tile's own pencil; in its dialog remove the password (the name:password@ part) " +
-	"or the key (the part after \"?\" that holds it) from Address or Away address, and click Save. The tiles: "
+// tileDialogHow is THE words for opening a tile's dialog (tenet 12: the import result and this notice).
+const tileDialogHow = "open the dashboard, click the pencil in the top bar, then the tile's own pencil to open its dialog"
+
+var storedKeysLead = "Some tiles' addresses, brought in by an import before this version of HOPS, hold a password or key, " +
+	"which everyone who can see the dashboard can read. HOPS hasn't changed them. To take one out: " + tileDialogHow +
+	", remove the password (the name:password@ part) or the key (the part after \"?\" that holds it) from Address or Away address, and click Save. The tiles: "
 
 // storedKeyItems lists each tile in doc whose address or away address holds a password or key.
 func storedKeyItems(doc configdoc.Obj) []string {
@@ -61,9 +63,9 @@ func storedKeyItems(doc configdoc.Obj) []string {
 	return out
 }
 
-// storedKeysOnce runs the check once (NewRouter, after the update's other steps). A failure to read is
-// a warning notice and the check runs again at the next start; a failure to mark it done is logged (the
-// notice keeps its id, so a dismissed one stays dismissed).
+// storedKeysOnce runs the check once (NewRouter, after the update's other steps). A failure to read, or
+// a notice that couldn't be saved, leaves it not done: it runs again at the next start, and the page says
+// so. A failure to mark it done is logged (the notice keeps its id, so a dismissed one stays dismissed).
 func (r *Router) storedKeysOnce() {
 	var state string
 	err := r.db.QueryRow("SELECT state FROM once_markers WHERE name = ?", storedKeysMarker).Scan(&state)
@@ -82,9 +84,17 @@ func (r *Router) storedKeysOnce() {
 		return
 	}
 	if items := storedKeyItems(doc); len(items) > 0 {
-		r.keyNotes.prefix, r.keyNotes.lead = noticeStoredKeysPrefix, storedKeysLead
+		r.keyNotes.prefix, r.keyNotes.lead, r.keyNotes.retried = noticeStoredKeysPrefix, storedKeysLead, true
 		r.keyNotes.add(items...)
 		r.armList(&r.keyNotes) // kept until dismissed, across restarts
+		r.keyNotes.mu.Lock()
+		unsaved := r.keyNotes.unsaved
+		r.keyNotes.mu.Unlock()
+		if unsaved != "" {
+			// Shown this run, saying so; not marked done, so the check runs and saves it at the next start.
+			slog.Error("stored address keys: the notice couldn't be saved; the check runs again at the next start", "component", "import")
+			return
+		}
 	}
 	if _, err := r.db.Exec("INSERT OR REPLACE INTO once_markers (name, state, updated_at) VALUES (?, 'done', CURRENT_TIMESTAMP)", storedKeysMarker); err != nil {
 		slog.Error("stored address keys: couldn't record that the check ran; it runs again at the next start", "component", "import", "error", err)
