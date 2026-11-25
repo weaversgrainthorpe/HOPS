@@ -722,3 +722,50 @@ func TestOtherSignIns(t *testing.T) {
 		}
 	})
 }
+
+// failingRow is a read that fails as the database would (busy, an I/O error).
+type failingRow struct{ err error }
+
+func (f failingRow) Scan(...any) error { return f.err }
+
+// Task 162 follow-up, R1: a read that fails (the database's fault) is ErrSessionStore and never
+// ends the session, even when the very next read works: the row stays and the session is valid.
+func TestValidateTransientReadFailureKeepsTheSession(t *testing.T) {
+	db := setupTestDB(t)
+	svc := NewService(db)
+	result, _ := svc.Login("admin", "testpass", 24)
+	failOnce := true
+	svc.rowHook = func(query string, args ...any) rowScanner {
+		if failOnce {
+			failOnce = false
+			return failingRow{errors.New("database is locked (5) (SQLITE_BUSY)")}
+		}
+		return db.QueryRow(query, args...)
+	}
+	if _, err := svc.ValidateSession(result.SessionID); !errors.Is(err, ErrSessionStore) {
+		t.Fatalf("a failed read: want ErrSessionStore, got %v", err)
+	}
+	var n int
+	if err := db.QueryRow("SELECT count(*) FROM sessions").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("the session row must stay: %d %v", n, err)
+	}
+	if _, err := svc.ValidateSession(result.SessionID); err != nil {
+		t.Fatalf("the next read works: want the session valid, got %v", err)
+	}
+}
+
+// A damaged last_used_at (the row's own value) ends the session too; a readable one doesn't.
+func TestValidateDamagedLastUsedIsInvalid(t *testing.T) {
+	db := setupTestDB(t)
+	svc := NewService(db)
+	result, _ := svc.Login("admin", "testpass", 24)
+	if _, err := svc.ValidateSession(result.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("UPDATE sessions SET last_used_at = 'yesterday-ish'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ValidateSession(result.SessionID); err == nil || errors.Is(err, ErrSessionStore) {
+		t.Fatalf("a damaged last_used_at: want an invalid session, got %v", err)
+	}
+}

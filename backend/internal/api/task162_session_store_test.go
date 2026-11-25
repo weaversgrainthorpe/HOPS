@@ -149,6 +149,24 @@ func TestVersionSaysBusyWhenTheConnectionIsHeld(t *testing.T) {
 	if resp.Database["connected"] || !resp.Database["busy"] {
 		t.Fatalf("a held connection: want busy, got %v", resp.Database)
 	}
+	// /api/health: never "ok" unless the read worked.
+	hw := httptest.NewRecorder()
+	router.ServeHTTP(hw, httptest.NewRequest(http.MethodGet, "/api/health", nil))
+	if !strings.Contains(hw.Body.String(), `"status":"busy"`) {
+		t.Fatalf("health with a held connection: want busy, got %s", hw.Body.String())
+	}
+	tx.Rollback()
+	hw = httptest.NewRecorder()
+	router.ServeHTTP(hw, httptest.NewRequest(http.MethodGet, "/api/health", nil))
+	if !strings.Contains(hw.Body.String(), `"status":"ok"`) {
+		t.Fatalf("health with the connection free: want ok, got %s", hw.Body.String())
+	}
+	db.Close()
+	hw = httptest.NewRecorder()
+	router.ServeHTTP(hw, httptest.NewRequest(http.MethodGet, "/api/health", nil))
+	if !strings.Contains(hw.Body.String(), `"status":"degraded"`) {
+		t.Fatalf("health with the database closed: want degraded, got %s", hw.Body.String())
+	}
 }
 
 // Task 162, M4: a dashboard's stored setting that isn't allowed any more is told to the admin, with

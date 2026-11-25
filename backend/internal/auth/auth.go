@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"time"
 	"unicode/utf8"
 
@@ -21,6 +22,8 @@ type Service struct {
 	// idleLimit returns the idle sign-out limit (auth.session_idle_hours);
 	// 0 or less means off.
 	idleLimit func() time.Duration
+	// rowHook replaces validate's read (tests only; nil in HOPS).
+	rowHook func(query string, args ...any) rowScanner
 }
 
 // NewService creates a new auth service
@@ -200,29 +203,35 @@ func (s *Service) ValidateSessionActivity(sessionID string) (int, error) {
 
 func (s *Service) validate(sessionID string, activity bool) (int, error) {
 	stored := HashSessionToken(sessionID)
-	var userID int
-	var expiresAt time.Time
-	var lastUsed sql.NullTime
-
-	err := s.db.QueryRow(
+	// The values are read as they are stored and converted here, so a value
+	// that won't convert is known to be the row's own damage; every error
+	// from the query itself is the database's (ErrSessionStore) and never
+	// ends a session (Task 162 follow-up, R1).
+	var rawUser, rawExpires, rawLastUsed any
+	err := s.readRow(
 		"SELECT user_id, expires_at, last_used_at FROM sessions WHERE id = ?",
 		stored,
-	).Scan(&userID, &expiresAt, &lastUsed)
+	).Scan(&rawUser, &rawExpires, &rawLastUsed)
 
 	if err == sql.ErrNoRows {
 		return 0, fmt.Errorf("invalid session")
 	}
 	if err != nil {
-		// A row whose values can't be read (a damaged expires_at, say) is an
-		// invalid session, not a database failure: if the row itself can be
-		// read, the database answered, so the row is deleted and refused.
-		var one int
-		if s.db.QueryRow("SELECT 1 FROM sessions WHERE id = ?", stored).Scan(&one) == nil {
-			slog.Warn("a sign-in's stored values can't be read; ending it", "component", "auth", "error", err)
-			s.deleteSession(stored, "unreadable")
-			return 0, fmt.Errorf("invalid session")
-		}
 		return 0, fmt.Errorf("%w: %w", ErrSessionStore, err)
+	}
+	userID, uok := sessionInt(rawUser)
+	expiresAt, eok := sessionTime(rawExpires)
+	var lastUsed sql.NullTime
+	lok := true
+	if rawLastUsed != nil {
+		lastUsed.Time, lok = sessionTime(rawLastUsed)
+		lastUsed.Valid = lok
+	}
+	if !uok || !eok || !lok {
+		// The database answered; the row's own values are damaged: end it.
+		slog.Warn("a sign-in's stored values can't be read; ending it", "component", "auth")
+		s.deleteSession(stored, "unreadable")
+		return 0, fmt.Errorf("invalid session")
 	}
 
 	now := s.now()
@@ -245,6 +254,72 @@ func (s *Service) validate(sessionID string, activity bool) (int, error) {
 	}
 
 	return userID, nil
+}
+
+// rowScanner is what validate reads a session through (a *sql.Row; tests wrap it).
+type rowScanner interface{ Scan(dest ...any) error }
+
+// readRow runs a one-row query (a seam so a test can make the first read fail).
+func (s *Service) readRow(query string, args ...any) rowScanner {
+	if s.rowHook != nil {
+		return s.rowHook(query, args...)
+	}
+	return s.db.QueryRow(query, args...)
+}
+
+// sessionInt converts a stored user id; false when it isn't a whole number.
+func sessionInt(v any) (int, bool) {
+	switch n := v.(type) {
+	case int64:
+		return int(n), true
+	case int:
+		return n, true
+	case float64:
+		if n == float64(int(n)) {
+			return int(n), true
+		}
+	case string:
+		if i, err := strconv.Atoi(n); err == nil {
+			return i, true
+		}
+	case []byte:
+		if i, err := strconv.Atoi(string(n)); err == nil {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// sessionTimeLayouts: the forms a stored session time is written in (the
+// driver's own, RFC 3339, SQLite's CURRENT_TIMESTAMP).
+var sessionTimeLayouts = []string{
+	time.RFC3339Nano,
+	"2006-01-02 15:04:05.999999999-07:00",
+	"2006-01-02 15:04:05.999999999 -0700 MST",
+	"2006-01-02T15:04:05.999999999",
+	"2006-01-02 15:04:05.999999999",
+	"2006-01-02 15:04:05",
+}
+
+// sessionTime converts a stored session time; false when it won't convert.
+func sessionTime(v any) (time.Time, bool) {
+	var str string
+	switch t := v.(type) {
+	case time.Time:
+		return t, true
+	case string:
+		str = t
+	case []byte:
+		str = string(t)
+	default:
+		return time.Time{}, false
+	}
+	for _, layout := range sessionTimeLayouts {
+		if t, err := time.Parse(layout, str); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
 }
 
 // deleteSession deletes the row whose id is stored (the token's hash).

@@ -127,9 +127,16 @@ func (r *Router) handleGetHealth(w http.ResponseWriter, req *http.Request) {
 	}
 
 	db := r.databaseState(req.Context())
-	status := "ok"
-	if db["connected"] != true && db["busy"] != true {
-		status = "degraded"
+	// "ok" only when the read worked; a read that ran out of time is "busy"
+	// (it says nothing either way, so never "ok"); a real error is "degraded".
+	// One read per answer: a monitor polling this sees each state as it is
+	// (Task 162 follow-up).
+	status := "degraded"
+	switch {
+	case db["connected"] == true:
+		status = "ok"
+	case db["busy"] == true:
+		status = "busy"
 	}
 
 	writeJSON(w, map[string]interface{}{
