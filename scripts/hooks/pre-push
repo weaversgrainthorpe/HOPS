@@ -12,13 +12,31 @@ cd "$REPO_DIR"
 # Every guard again, on the tip being pushed: a commit made with --no-verify (or with hooks off) is
 # caught here, not only in CI at release.
 refs=$(cat)                                      # git's ref lines, read before anything else can take stdin
+zero=0000000000000000000000000000000000000000
+
+# The guards judge the working tree, so the tree must BE the commit being pushed: a clean checkout at it.
+# (A tag on another commit: check that commit out first.) Waivers are read from each pushed commit.
+head=$(git rev-parse HEAD)
+dirty=$(git status --porcelain --untracked-files=no)
+while read -r _lref lsha rref rsha; do
+    [ -n "$lsha" ] || continue
+    [ "$lsha" = "$zero" ] && continue
+    tip=$(git rev-parse "$lsha^{commit}")
+    if [ "$tip" != "$head" ] || [ -n "$dirty" ]; then
+        echo "[pre-push] ✗ Not pushed: $rref is commit ${tip:0:10}, but this tree is at ${head:0:10}$([ -n "$dirty" ] && echo ' with uncommitted changes')."
+        echo "  The guards must check the commit being pushed: check it out in a clean tree (git switch --detach ${tip:0:10}), then push."
+        exit 1
+    fi
+done <<< "$refs"
+
+# Every guard again, on the tip being pushed: a commit made with --no-verify (or with hooks off) is
+# caught here, not only in CI at release.
 echo "[pre-push] every guard..."
 scripts/run-guards.sh </dev/null
 
 # The commits being pushed: private names, attribution lines, and a waiver added or widened without the
-# owner's approval trailer. git gives one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
-# To main or a tag (a release), no waiver may still be open (RULES-FOR-AGENTS §4).
-zero=0000000000000000000000000000000000000000
+# owner's approval trailer; then every approval in them, shown to the owner to confirm; then, to main or a
+# tag (a release), no waiver may still be open in that commit (RULES-FOR-AGENTS §4).
 while read -r _lref lsha rref rsha; do
     [ -n "$lsha" ] || continue
     [ "$lsha" = "$zero" ] && continue            # deleting a branch pushes no commits
@@ -29,10 +47,11 @@ while read -r _lref lsha rref rsha; do
     fi
     echo "[pre-push] the commits in $range..."
     python3 scripts/lib/tenet_guards.py --history "$range"
+    python3 scripts/lib/tenet_guards.py --confirm-approvals "$range"
     case "$rref" in
         refs/heads/main|refs/tags/*)
             echo "[pre-push] release gate for $rref..."
-            python3 scripts/lib/tenet_guards.py --release-gate ;;
+            python3 scripts/lib/tenet_guards.py --release-gate "$lsha" ;;
     esac
 done <<< "$refs"
 

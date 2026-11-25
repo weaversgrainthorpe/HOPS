@@ -839,7 +839,9 @@ WEAKENED_ALLOW = re.compile(r"weakened-test:\s*allow\s+\w")
 # The consistency guards' own checks: a line that records a breach or asserts.
 GUARD_TEST = re.compile(r"^frontend/src/lib/(.*/)?\w*(Guard|Consistency|Vocabulary|Way|Retired|Look|Twin|Marks|settingsPages)"
                         r"\.test\.ts$")
-ASSERTION_LINE = re.compile(r"\bexpect\(|\b(bad|hits|out|found|marked|missing)\.push\(")
+# A guard's two kinds of check line, counted apart: one can't stand in for the other (a `.push` of a
+# breach taken out and a trivial `expect(true)` put in still takes a check out).
+CHECK_KINDS = {"expect": re.compile(r"\bexpect\("), "push": re.compile(r"\.push\(")}
 
 
 def diff_text(root: Path, opts) -> tuple[str, str]:
@@ -866,8 +868,11 @@ def scan_weakened_tests(root: Path, opts) -> Outcome:
             continue
         if line.startswith("--- "):
             continue
-        if cur and GUARD_TEST.search(cur) and line[:1] in "+-" and ASSERTION_LINE.search(line):
-            checks_net[cur] = checks_net.get(cur, 0) + (1 if line[0] == "+" else -1)
+        if cur and GUARD_TEST.search(cur) and line[:1] in "+-":
+            for kind, pat in CHECK_KINDS.items():
+                if pat.search(line):
+                    key = (cur, kind)
+                    checks_net[key] = checks_net.get(key, 0) + (1 if line[0] == "+" else -1)
         if cur and line.startswith("+") and WEAKENED_ALLOW.search(line):
             allowed_files.add(cur)
         m = re.match(r"^@@ -\d+(?:,\d+)? \+(\d+)", line)
@@ -886,10 +891,10 @@ def scan_weakened_tests(root: Path, opts) -> Outcome:
                 if pat.search(line):
                     f.append(Finding(cur, n, cat, line[1:].strip()[:140]))
                     break
-    for path, net in sorted(checks_net.items()):
+    for (path, kind), net in sorted(checks_net.items()):
         if net < 0 and path not in allowed_files:
             f.append(Finding(path, 0, "guard-check-removed",
-                             f"{-net} check line(s) (expect / .push) taken out of a guard test with nothing put back"))
+                             f"{-net} `{kind}` check line(s) taken out of a guard test without as many put back"))
     return Outcome(f, f"{added} added test lines in {len(tests)} test files ({what})")
 
 
@@ -1017,17 +1022,33 @@ VITEST_CANARIES = [
 
 # A guard file may not switch any of its tests off, and must import the shared helper that makes every
 # test in it assert something (M3).
-GUARD_SWITCHED_OFF = re.compile(r"\b(it|test|describe)\.(skip|only|todo|skipIf|runIf|fails)\b|\b(xit|xdescribe|fit|fdescribe)\(")
+GUARD_SWITCHED_OFF = re.compile(r"\b(it|test|describe|bench)(\.\w+)*\.(skip|only|todo|skipIf|runIf|fails)\b|"
+                                r"\b(it|test|describe)(\.\w+)*\[\s*['\"`](skip|only|todo|skipIf|runIf|fails)['\"`]\s*\]|"
+                                r"\.each\(\s*\[\s*\]\s*\)|\b(xit|xtest|xdescribe|fit|fdescribe)\(")
+GUARD_HELPER_IMPORT = re.compile(r"^import\s+\{[^}]*\bguardCoverage\b[^}]*\}\s+from\s+['\"](\.\./)+test-support/guardCoverage['\"];?\s*$", re.M)
+DECLARED_TEST = re.compile(r"^\s*(it|test)(\.\w+)*\s*\(", re.M)
 
 
 def guard_file_problems(rel: str, text: str) -> list[Finding]:
     out = []
-    if "test-support/guardCoverage" not in text:
+    if not GUARD_HELPER_IMPORT.search(text):
         out.append(Finding(rel, 0, "guard-without-assertion-check",
                            "doesn't import test-support/guardCoverage, so a test that asserts nothing would pass"))
     for n, line in enumerate(text.split("\n"), 1):
         if GUARD_SWITCHED_OFF.search(line) and not COMMENT_LINE.match(line):
             out.append(Finding(rel, n, "guard-test-switched-off", line.strip()[:120]))
+    return out
+
+
+def ran_vs_declared(rel: str, text: str, statuses: dict) -> list[Finding]:
+    declared = len(DECLARED_TEST.findall(text))
+    ran = statuses.get("passed", 0) + statuses.get("failed", 0)
+    off = sum(v for k, v in statuses.items() if k not in ("passed", "failed"))
+    out = []
+    if off:
+        out.append(Finding(rel, 0, "guard-test-not-run", f"{off} test(s) reported {sorted(k for k in statuses if k not in ('passed', 'failed'))}"))
+    if ran < declared:
+        out.append(Finding(rel, 0, "guard-test-not-run", f"{ran} test(s) ran, but the file writes {declared}"))
     return out
 
 
@@ -1047,6 +1068,33 @@ def vitest_results(out_json: Path) -> dict:
         for a in tf.get("assertionResults", []):
             res[(name, a.get("fullName") or a.get("title", ""))] = a.get("status")
     return res
+
+
+def vitest_statuses(out_json: Path) -> dict:
+    """{test file name: {status: count}}, counted from every result (titles may repeat)."""
+    data = json.loads(out_json.read_text())
+    out: dict = {}
+    for tf in data.get("testResults", []):
+        c = out.setdefault(tf.get("name", ""), {})
+        for a in tf.get("assertionResults", []):
+            st = a.get("status") or "unknown"
+            c[st] = c.get(st, 0) + 1
+    return out
+
+
+def ran_problems(fe: Path, statuses: dict, prefix: str) -> list[Finding]:
+    out = []
+    for g in VITEST_GUARDS:
+        rel = f"src/lib/{g}.test.ts"
+        st = next((v for k, v in statuses.items() if k.endswith("/" + rel)), {})
+        out += ran_vs_declared(prefix + rel, (fe / rel).read_text(), st)
+    return out
+
+
+# Tests switched off without any guard-file pattern noticing must still be caught by the
+# ran-against-declared count (R1): planted together with the canaries above.
+VITEST_RAN_CANARY = ("buttonVocabulary", ("replace", "src/lib/buttonVocabulary.test.ts",
+                                          r"\bit\('sees a label on its own line", "it.concurrent.skip('sees a label on its own line"))
 
 
 def planted_copy(tmp: Path) -> Path:
@@ -1090,10 +1138,20 @@ def scan_vitest_guards(root: Path, opts) -> Outcome:
     missing = [f for f in files if not (fe / f).is_file()]
     if missing:
         return Outcome([Finding("frontend/" + m, 0, "guard-missing", "a consistency guard was deleted") for m in missing])
-    if not guard_file_problems("canary", "import { x } from '../../test-support/guardCoverage';\nit.only('a', () => {});") or \
-            not guard_file_problems("canary", "it('a', () => { expect(1).toBe(1); });") or \
-            guard_file_problems("canary", "import { x } from '../../test-support/guardCoverage';\nit('a', () => { expect(1).toBe(1); });"):
-        return Outcome(couldnt="GUARD BROKEN: the guard-file check missed its canary")
+    imp = "import { guardCoverage } from '../../test-support/guardCoverage';\n"
+    must_flag = [imp + "it.only('a', () => {});", "it('a', () => { expect(1).toBe(1); });",
+                 imp + "it.concurrent.skip('a', () => {});", imp + "it['skip']('a', () => {});",
+                 imp + "it.each([])('a %s', () => {});", imp + "test.skipIf(ci)('a', () => {});",
+                 "// test-support/guardCoverage\nit('a', () => { expect(1).toBe(1); });"]
+    if not all(guard_file_problems("canary", t) for t in must_flag) or \
+            guard_file_problems("canary", imp + "it('a', () => { expect(1).toBe(1); });"):
+        return Outcome(couldnt="GUARD BROKEN: the guard-file check missed one of its canaries")
+    # The tests that RAN, against the tests each file declares: a test switched off in any way (or a
+    # file where fewer ran than are written) fails, however the switch was spelled.
+    if not ran_vs_declared("c", imp + "it('a', () => {});\nit('b', () => {});", {"passed": 1}) or \
+            not ran_vs_declared("c", imp + "it('a', () => {});", {"passed": 1, "skipped": 1}) or \
+            ran_vs_declared("c", imp + "it('a', () => {});", {"passed": 1}):
+        return Outcome(couldnt="GUARD BROKEN: the ran-against-declared check missed its canary")
     meta = [p for g, rel in ((g, f"src/lib/{g}.test.ts") for g in VITEST_GUARDS)
             for p in guard_file_problems("frontend/" + rel, (fe / rel).read_text())]
     covered = {c[0] for c in VITEST_CANARIES}
@@ -1107,6 +1165,7 @@ def scan_vitest_guards(root: Path, opts) -> Outcome:
         try:
             for c in VITEST_CANARIES:
                 apply_plant(cfe, c[2])
+            apply_plant(cfe, VITEST_RAN_CANARY[1])
         except (OSError, RuntimeError) as ex:
             return Outcome(couldnt=f"the canaries couldn't be planted: {ex}")
         rc, out = vitest_run(cfe, files, td / "canary.json")
@@ -1120,6 +1179,10 @@ def scan_vitest_guards(root: Path, opts) -> Outcome:
                 broken.append(f"{g}: no test named like '{title}' ran")
             elif "failed" not in hits:
                 broken.append(f"{g}: MISSED its planted breach ('{title}' still passed)")
+        ranp = ran_problems(cfe, vitest_statuses(td / "canary.json"), "")
+        if not any(p.file.endswith(f"{VITEST_RAN_CANARY[0]}.test.ts") for p in ranp):
+            broken.append(f"{VITEST_RAN_CANARY[0]}: a test switched off with it.concurrent.skip wasn't caught by the "
+                          f"ran-against-declared count")
         if broken:
             return Outcome(couldnt="GUARD BROKEN (a canary failed):\n        " + "\n        ".join(broken))
         # Then the real tree.
@@ -1127,6 +1190,7 @@ def scan_vitest_guards(root: Path, opts) -> Outcome:
         if not (td / "real.json").is_file():
             return Outcome(couldnt="vitest didn't run:\n" + out[-800:])
         res = vitest_results(td / "real.json")
+        meta += ran_problems(fe, vitest_statuses(td / "real.json"), "frontend/")
     cov = dict(re.findall(r"^\[guard\] ([\w/]+): (\d+) files scanned", out, re.M))
     nocov = [g for g in VITEST_GUARDS if g.split("/")[-1] not in cov]
     f = meta + [Finding("frontend/" + fn.split("/frontend/")[-1], 0, "guard-test-failed", t)
@@ -1148,46 +1212,72 @@ def family_runner() -> Path | None:
     return p if p.is_file() else None
 
 
-def family_expected(root: Path) -> int:
-    """How many shared checks family-guards.toml enables: the runner must report running every one."""
+def family_expected(root: Path) -> list[str]:
+    """The shared checks family-guards.toml enables, by name: the runner must report each one."""
     import tomllib
     try:
         cfg = tomllib.loads((root / "family-guards.toml").read_text())
     except (OSError, tomllib.TOMLDecodeError):
-        return -1
-    return sum(1 for v in cfg.get("checks", {}).values() if v.get("enabled", True))
+        return []
+    return sorted(k for k, v in cfg.get("checks", {}).items() if v.get("enabled", True))
 
 
-def judge_family(rc: int, out: str, expected: int) -> Outcome:
-    """The family runner's answer, read strictly (I1, GUARDS G3): a PASS only when it exited 0 AND said
-    it ran every enabled check, each PASS. A crash, any other exit code, or fewer checks than enabled is
-    "couldn't check"."""
+def judge_family(rc: int, out: str, expected: list[str]) -> Outcome:
+    """The family runner's answer, read strictly (I1, R4; GUARDS G2, G3): a PASS only when it exited 0, its
+    header says it ran every enabled check, and each enabled check's NAME appears exactly once, as a PASS
+    over more than 0 files. A crash, any other exit code, a missing, extra or repeated name, or a check
+    that read nothing is "couldn't check"."""
     lines = [l for l in out.splitlines() if l.strip()]
-    passes = [l.strip() for l in lines if re.match(r"^\s+[\w-]+: PASS \(", l)]
-    fails = [l.strip() for l in lines if re.match(r"^\s+[\w-]+: FAIL", l)]
+    rows = [re.match(r"^\s+([\w-]+): (PASS|FAIL)\b(.*)$", l) for l in lines]
+    rows = [m for m in rows if m]
+    names = [m.group(1) for m in rows]
     head = next((l for l in lines if re.match(r"^family-guards: \S+ — \d+ of \d+ shared check", l)), "")
     ran = int(re.search(r"— (\d+) of", head).group(1)) if head else -1
-    if expected < 1:
+    if not expected:
         return Outcome(couldnt="family-guards.toml is missing, unreadable, or enables no shared check")
-    if rc == 1 and fails and ran == expected and len(passes) + len(fails) == expected:
-        return Outcome([Finding("family-guards.toml", 0, "shared-rule", l) for l in fails],
-                       f"{expected} shared checks ({len(fails)} failed; findings above)")
-    if rc == 0 and ran == expected and len(passes) == expected and not fails:
-        return Outcome([], f"{expected} of {expected} shared checks passed (coverage above)")
-    why = (f"exit {rc}" + ("" if head else ", no 'N of M shared checks' line") +
-           (f", it ran {ran} checks, not the {expected} enabled" if head and ran != expected else "") +
-           (f", {len(passes)} PASS and {len(fails)} FAIL lines" if head else ""))
-    return Outcome(couldnt=f"the family runner's answer isn't a whole check ({why}), so the shared rules "
-                           f"weren't proven")
+    problems = []
+    if not head:
+        problems.append("no 'N of M shared checks' line")
+    elif ran != len(expected):
+        problems.append(f"it ran {ran} checks, not the {len(expected)} enabled")
+    for n in expected:
+        if names.count(n) != 1:
+            problems.append(f"'{n}' appears {names.count(n)} times")
+    extra = sorted(set(names) - set(expected))
+    if extra:
+        problems.append(f"checks it wasn't asked for: {', '.join(extra)}")
+    for m in rows:
+        fm = re.search(r"(\d[\d,]*) files", m.group(3))
+        if not fm or int(fm.group(1).replace(",", "")) == 0:
+            problems.append(f"'{m.group(1)}' read no files")
+    fails = [m for m in rows if m.group(2) == "FAIL"]
+    if rc not in (0, 1) or (rc == 1) != bool(fails):
+        problems.append(f"exit {rc} with {len(fails)} FAIL line(s)")
+    if problems:
+        return Outcome(couldnt=f"the family runner's answer isn't a whole check ({'; '.join(problems)}), so the "
+                               f"shared rules weren't proven")
+    if fails:
+        return Outcome([Finding("family-guards.toml", 0, "shared-rule", m.group(0).strip()) for m in fails],
+                       f"{len(expected)} shared checks ({len(fails)} failed; findings above)")
+    return Outcome([], f"{len(expected)} of {len(expected)} shared checks passed, each by name (coverage above)")
 
 
+_SIX = ["config-env", "config-env-go", "config-env-web", "no-silent-failures", "no-silent-failures-go",
+        "no-silent-failures-web"]
 FAMILY_CANARIES = [  # (rc, output, expected), each must NOT read as a pass
-    (1, "Traceback (most recent call last):\n  File run.py\nKeyError: 'x'\n", 6),
-    (3, "family-guards: hops — 6 of 6 shared check(s)\n", 6),
-    (0, "", 6),
+    (1, "Traceback (most recent call last):\n  File run.py\nKeyError: 'x'\n", _SIX),
+    (3, "family-guards: hops — 6 of 6 shared check(s)\n", _SIX),
+    (0, "", _SIX),
     (0, "family-guards: hops — 2 of 6 shared check(s)\n  config-env: PASS (1 canaries, 1 files, 1 lines)\n"
-        "  no-silent-failures: PASS (1 canaries, 1 files, 1 lines)\n", 6),
+        "  no-silent-failures: PASS (1 canaries, 1 files, 1 lines)\n", _SIX),
+    # The re-review's fake: six anonymous PASS lines over nothing under a "6 of 6" header.
+    (0, "family-guards: hops — 6 of 6 shared check(s)\n" + "  a: PASS (1 canaries, 0 files, 0 lines)\n" * 6, _SIX),
+    # The right names, but one read nothing.
+    (0, "family-guards: hops — 6 of 6 shared check(s)\n" + "".join(
+        f"  {n}: PASS (1 canaries, {0 if i == 0 else 9} files, 9 lines)\n" for i, n in enumerate(_SIX)), _SIX),
 ]
+FAMILY_GOOD = (0, "family-guards: hops — 6 of 6 shared check(s)\n" + "".join(
+    f"  {n}: PASS (21 canaries, 3 files, 9 lines)\n" for n in _SIX), _SIX)
 
 
 def scan_family(root: Path, opts) -> Outcome:
@@ -1195,7 +1285,7 @@ def scan_family(root: Path, opts) -> Outcome:
         o = judge_family(rc, out, exp)
         if not o.couldnt:
             return Outcome(couldnt=f"GUARD BROKEN: a fake runner (exit {rc}) read as a result")
-    ok = judge_family(0, "family-guards: hops — 1 of 1 shared check(s)\n  config-env: PASS (21 canaries, 3 files, 9 lines)\n", 1)
+    ok = judge_family(*FAMILY_GOOD)
     if ok.couldnt or ok.findings:
         return Outcome(couldnt="GUARD BROKEN: a whole, passing fake run didn't read as a pass")
     runner = family_runner()
@@ -1374,6 +1464,8 @@ GUARDS: list[Guard] = [
            ("a sleep", {"canary.diff": "+++ b/backend/x_test.go\n@@ -1,0 +2,1 @@\n+\ttime.Sleep(2 * time.Second)\n"}, None),
            ("a conditional skip", {"canary.diff": "+++ b/frontend/src/a.test.ts\n@@ -1,0 +2,1 @@\n+it.skipIf(ci)('x', () => {});\n"}, None),
            ("a soft assertion", {"canary.diff": "+++ b/frontend/src/a.test.ts\n@@ -1,0 +2,1 @@\n+expect.soft(x).toBe(1);\n"}, None),
+           ("a breach record swapped for a trivial expect", {"canary.diff": "--- a/frontend/src/lib/newTabGuard.test.ts\n+++ b/frontend/src/lib/newTabGuard.test.ts\n"
+                                        "@@ -40,1 +40,1 @@\n-        bad.push(`${rel(f)}: x`);\n+        void href; expect(true).toBe(true);\n"}, None),
            ("a guard's check removed", {"canary.diff": "--- a/frontend/src/lib/newTabGuard.test.ts\n+++ b/frontend/src/lib/newTabGuard.test.ts\n"
                                         "@@ -40,1 +40,1 @@\n-        bad.push(`${rel(f)}: <a href=${href} target=…>`);\n+        void href;\n"}, None)],
           [("product code", {"canary.diff": "+++ b/frontend/src/a.ts\n@@ -1,0 +2,1 @@\n+setTimeout(go, 1500);\n"}, None),
@@ -1509,8 +1601,10 @@ def waiver_growth(old_text: str, new_text: str) -> list[str]:
             if cnt > old[key]:
                 out.append(f"raises {g} {fglob} [{breach}] from ×{old[key]} to ×{cnt}")
             continue
-        narrower = any(og == g and ob == breach and fnmatch.fnmatch(fglob, of) and fglob != of and cnt <= oc
-                       for (og, of, ob), oc in old.items())
+        # Narrower only when the wider line it narrows gives up at least as much in the same change
+        # (removed, or lowered): a narrow line added beside an unchanged wide one is a new waiver.
+        narrower = any(og == g and ob == breach and fnmatch.fnmatch(fglob, of) and fglob != of
+                       and oc - new.get((og, of, ob), 0) >= cnt for (og, of, ob), oc in old.items())
         if not narrower:
             out.append(f"adds {g} {fglob} [{breach}] ×{cnt}")
     return out
@@ -1576,6 +1670,8 @@ APPROVAL_CANARIES = [  # (why, msg, old waivers, new waivers, diff, must flag)
     ("a waiver removed", "x", "g | a.go | b | 1 | Task 1 | 2026-11-25\n", "", "", False),
     ("a count lowered", "x", "g | a.go | b | 3 | Task 1 | 2026-11-25\n", "g | a.go | b | 2 | Task 1 | 2026-11-25\n", "", False),
     ("a glob narrowed to one file", "x", "g | a/* | c | 2 | Task 1 | 2026-11-25\n", "g | a/b.go | c | 1 | Task 1 | 2026-11-25\n", "", False),
+    ("a narrow line added beside the unchanged wide one", "x", "g | a/* | c | 1 | Task 1 | 2026-11-25\n",
+     "g | a/b.go | c | 1 | Task 1 | 2026-11-25\ng | a/* | c | 1 | Task 1 | 2026-11-25\n", "", True),
     ("an inline waiver reworded", "x", "", "", "+++ b/a.go\n@@ -1,1 +1,1 @@\n-\treturn nil // nsf: allow it is ok\n+\treturn nil // nsf: allow the file is optional here\n", False),
 ]
 
@@ -1622,6 +1718,72 @@ def scan_inline_reasons(root: Path, opts) -> Outcome:
             if w < 3:
                 f.append(Finding(rel, n, "terse-waiver-reason", line.strip()[:120]))
     return Outcome(f, f"{seen} inline waivers in {len(files)} files")
+
+
+# ---------------------------------------------------------------------------------------------
+# The owner sees every approval before it goes public (the trailer is self-asserted)
+# ---------------------------------------------------------------------------------------------
+CONFIRM_FILE_REL = "hops-push-approvals"        # inside .git: never tracked, one push at a time
+
+
+def approved_commits(rng: str) -> list[tuple[str, str, list[str]]]:
+    """(hash, subject, trailer lines) for each commit in rng whose message carries a Waiver-Approved trailer."""
+    out = []
+    for c in git_text("rev-list", *rng.split()).split():
+        msg = git_text("log", "-1", "--format=%B", c)
+        lines = [l for l in msg.splitlines() if APPROVAL.match(l)]
+        if lines:
+            out.append((c, msg.splitlines()[0] if msg else "", lines))
+    return out
+
+
+def confirmed_by_file(path: Path, hashes: list[str]) -> bool:
+    """The per-push confirmation file names every approved commit being pushed (full or 10-character hashes)."""
+    try:
+        listed = {w.strip() for w in path.read_text().split() if w.strip()}
+    except OSError:
+        return False
+    return all(h in listed or h[:10] in listed for h in hashes)
+
+
+def confirm_approvals(rng: str) -> int:
+    with tempfile.TemporaryDirectory(prefix="hops-guard-") as td:
+        p = Path(td) / "c"
+        p.write_text("abcdef1234 0123456789abcdef\n")
+        if not confirmed_by_file(p, ["abcdef1234ffff", "0123456789abcdef"]) or confirmed_by_file(p, ["fedcba9876"]):
+            print("✗ GUARD BROKEN: the approval confirmation check missed its canary")
+            return 2
+    found = approved_commits(rng)
+    if not found:
+        print("[pre-push] no commit being pushed carries a waiver approval")
+        return 0
+    print(f"!!! {len(found)} commit(s) being pushed carry a waiver approval. Each must be one the owner gave:")
+    for c, subject, lines in found:
+        print(f"!!!   {c[:10]} {subject}")
+        for l in lines:
+            print(f"!!!       {l}")
+        for x in approval_findings("", git_text("show", f"{c}^1:{WAIVERS_REL}"), git_text("show", f"{c}:{WAIVERS_REL}"),
+                                   git_text("diff", "--no-color", "-U0", f"{c}^1", c), c[:10]):
+            print(f"!!!       {x.text.split(' — ')[0]}")
+    gitdir = Path(git_text("rev-parse", "--absolute-git-dir").strip() or (REPO / ".git"))
+    cfile = gitdir / CONFIRM_FILE_REL
+    try:
+        with open("/dev/tty", "r+") as tty:
+            tty.write("Type yes to push these approvals: ")
+            tty.flush()
+            ok = tty.readline().strip() == "yes"
+    except OSError:
+        ok = confirmed_by_file(cfile, [c for c, _, _ in found])
+        if not ok:
+            print(f"✗ Not pushed: no terminal to ask on. To confirm these approvals for this one push, write their "
+                  f"hashes into {cfile} (it is deleted once used), then push again.")
+            return 1
+    if not ok:
+        print("✗ Not pushed: the approvals weren't confirmed.")
+        return 1
+    cfile.unlink(missing_ok=True)                 # per push: used once
+    print("✓ approvals confirmed for this push")
+    return 0
 
 
 def release_gate_findings(text: str) -> list[Finding]:
@@ -1679,12 +1841,14 @@ def main(argv=None) -> int:
     ap.add_argument("--build", action="store_true", help="rebuild the UI first when the build is missing or stale")
     ap.add_argument("--public", action="store_true",
                     help="CI only: the guards that need the maintainers' local files are NOT RUN, said loudly")
-    ap.add_argument("--release-gate", action="store_true",
-                    help="pre-push to main or a tag: fails while scripts/guard-waivers.txt has any waiver")
+    ap.add_argument("--release-gate", default="", metavar="SHA",
+                    help="pre-push to main or a tag: fails while that commit's scripts/guard-waivers.txt has any waiver")
     ap.add_argument("--only", default="", help="comma-separated guard names")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--history", default="", help="scan these commits (e.g. origin/main..HEAD) for private names")
     ap.add_argument("--commit-msg", default="", help="check a commit message file")
+    ap.add_argument("--confirm-approvals", default="", metavar="RANGE",
+                    help="pre-push: list each pushed commit's Waiver-Approved trailer and ask the owner to confirm")
     a = ap.parse_args(argv)
 
     if a.list:
@@ -1713,19 +1877,37 @@ def main(argv=None) -> int:
             return 2
         print(f"!!! PUBLIC MODE: {len(local_only)} checks NOT RUN: {', '.join(local_only)}. This is not a pass for them.")
 
+    if a.confirm_approvals:
+        return confirm_approvals(a.confirm_approvals)
+
     if a.release_gate:
+        # Read from the commit being pushed, never the working tree (R3).
         if release_gate_findings("one-time-zone | a.go | b | 1 | Task 1 | 2026-11-25\n") == [] or \
                 release_gate_findings("# only a comment\n\n") != []:
             print("✗ GUARD BROKEN: the release-gate check missed its canary")
             return 2
-        left = release_gate_findings(WAIVERS_FILE.read_text())
+        first = git_text("log", "--diff-filter=A", "--format=%H", "--", WAIVERS_REL).split()
+        if first and not release_gate_findings(git_text("show", f"{first[-1]}:{WAIVERS_REL}")):
+            print("✗ GUARD BROKEN: the release gate passed the commit that first added waivers (a tag on an older "
+                  "commit must be read at that commit)")
+            return 2
+        sha = git_text("rev-parse", "--verify", "-q", a.release_gate + "^{commit}").strip()
+        if not sha:
+            print(f"✗ RELEASE GATE COULDN'T CHECK: {a.release_gate} isn't a commit here")
+            return 2
+        text = subprocess.run(["git", "-C", str(REPO), "show", f"{sha}:{WAIVERS_REL}"], capture_output=True, text=True)
+        if text.returncode != 0:
+            print(f"✗ RELEASE GATE COULDN'T CHECK: commit {sha[:10]} has no {WAIVERS_REL}, so whether it has open "
+                  f"waivers can't be told")
+            return 2
+        left = release_gate_findings(text.stdout)
         if left:
-            print(f"✗ RELEASE GATE: {WAIVERS_REL} still has {len(left)} open waiver(s). Nothing goes to main or a tag "
-                  f"until every waiver's task is done and its line removed (RULES-FOR-AGENTS §4):")
+            print(f"✗ RELEASE GATE: commit {sha[:10]}'s {WAIVERS_REL} still has {len(left)} open waiver(s). Nothing "
+                  f"goes to main or a tag until every waiver's task is done and its line removed (RULES-FOR-AGENTS §4):")
             for x in left:
                 print(f"    line {x.line}: {x.text}")
             return 1
-        print(f"✓ release gate: {WAIVERS_REL} has no open waiver")
+        print(f"✓ release gate: commit {sha[:10]} has no open waiver")
         return 0
 
     if a.commit_msg:

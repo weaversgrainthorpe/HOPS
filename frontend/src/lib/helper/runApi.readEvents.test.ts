@@ -12,6 +12,12 @@ describe('readEvents ending', () => {
     const res = fakeResponse(async () => ({ done: true }), async () => { throw new Error('stream broke'); });
     await expect(readEvents(res, () => false, 60_000, () => {})).rejects.toThrow('stream broke');
   });
+  it('a run that is over stays over when its cancel fails, and the failure is reported on its own', async () => {
+    const res = fakeResponse(async () => ({ done: false, value: new TextEncoder().encode('id: 1\nevent: out\ndata: {}\n\n') }), async () => { throw new Error('stream broke'); });
+    const failures: unknown[] = [];
+    await expect(readEvents(res, () => true, 60_000, () => {}, (e) => failures.push(e))).resolves.toBe(true);
+    expect(failures).toHaveLength(1);
+  });
   it('a clean end whose cancel works resolves', async () => {
     const res = fakeResponse(async () => ({ done: true }), async () => {});
     await expect(readEvents(res, () => false, 60_000, () => {})).resolves.toBe(false);

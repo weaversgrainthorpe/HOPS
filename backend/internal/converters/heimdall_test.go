@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -238,22 +237,6 @@ func hostileHeimdall(t *testing.T, _ bool) []byte {
 		INSERT INTO item_tag (x, tag_id) VALUES (1, 0), (2, 0), (3, 0)`)
 }
 
-// peakRSS is this process's peak resident memory in bytes (Linux), or 0 when unknown.
-func peakRSS() int64 {
-	b, err := os.ReadFile("/proc/self/status")
-	if err != nil {
-		return 0
-	}
-	for _, l := range strings.Split(string(b), "\n") {
-		if f := strings.Fields(l); len(f) >= 2 && f[0] == "VmHWM:" {
-			var kb int64
-			fmt.Sscan(f[1], &kb)
-			return kb * 1024
-		}
-	}
-	return 0
-}
-
 // The computed-column file is refused quickly, with memory bounded (it took ~600 MB before).
 func TestHeimdallHostileComputedColumnBounded(t *testing.T) {
 	data := hostileHeimdall(t, false)
@@ -335,32 +318,55 @@ func TestHeimdallTagFolderOrder(t *testing.T) {
 	}
 }
 
-// growthCheck runs f and fails when this process's peak memory grows by more than limit while f
-// runs, or f takes over 3 s (scaled under the race detector, which slows it, never the memory limit). The peak (VmHWM) is reset first (/proc/self/clear_refs), so what earlier
-// tests used can't hide a regression; when the peak can't be reset or read, the test FAILS: a check
-// that can't measure never passes (review N3).
+// growthCheck runs f and fails when the Go heap in use grows by more than limit while f runs, or f
+// takes over 3 s (scaled under the race detector, which slows it, never the memory limit).
+//
+// It measures this test's own heap (runtime.ReadMemStats, sampled while f runs, with a GC forced
+// before and after), not the process's peak resident memory: peak RSS moved with how much CPU the
+// collector got while other packages' tests ran at the same time (a 61 MB "peak" against 60 MB in a
+// full run, passing alone), while the heap is what this code allocates. The limit is not raised. A
+// sampler that never ran can't vouch for anything, so it FAILS (review N3).
 func growthCheck(t *testing.T, limit int64, f func()) {
 	t.Helper()
 	runtime.GC()
-	debug.FreeOSMemory()
-	if err := os.WriteFile("/proc/self/clear_refs", []byte("5"), 0); err != nil {
-		t.Fatalf("can't reset the peak memory to measure it: %v", err)
-	}
-	before := peakRSS()
-	if before <= 0 {
-		t.Fatal("can't read the peak memory to measure it")
-	}
+	var base runtime.MemStats
+	runtime.ReadMemStats(&base)
+	var peak uint64
+	samples := 0
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(2 * time.Millisecond)
+		defer tick.Stop()
+		var m runtime.MemStats
+		for {
+			runtime.ReadMemStats(&m)
+			if m.HeapInuse > peak {
+				peak = m.HeapInuse
+			}
+			samples++
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+			}
+		}
+	}()
 	start := time.Now()
 	f()
-	if d := time.Since(start); d > 3*time.Second*raceSlowdown {
+	d := time.Since(start)
+	close(stop)
+	<-done
+	runtime.GC()
+	if d > 3*time.Second*raceSlowdown {
 		t.Errorf("took %v", d)
 	}
-	after := peakRSS()
-	if after <= 0 {
-		t.Fatal("can't read the peak memory after the run")
+	if samples == 0 {
+		t.Fatal("the heap was never sampled, so its growth can't be measured")
 	}
-	if after-before > limit {
-		t.Errorf("peak memory grew by %d MB (limit %d MB)", (after-before)>>20, limit>>20)
+	if peak > base.HeapInuse && int64(peak-base.HeapInuse) > limit {
+		t.Errorf("heap in use grew by %d MB (limit %d MB)", int64(peak-base.HeapInuse)>>20, limit>>20)
 	}
 }
 

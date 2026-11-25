@@ -234,10 +234,12 @@ That points git at `scripts/hooks`:
 - **commit-msg** refuses a robot or "Generated with …" attribution line, and a
   waiver added or widened without the owner's approval (RULES-FOR-AGENTS.md
   §9).
-- **pre-push** runs every guard again, checks the commits being pushed, the
-  version numbers, the Go build and the CSS lint (`npm install` in the repo
-  root first: a missing stylelint stops the push instead of skipping the
-  lint), and refuses `main` or a tag while any waiver is still open.
+- **pre-push** needs a clean checkout of the commit being pushed. It runs
+  every guard again, checks the commits being pushed (and shows any waiver
+  approval in them for confirmation), the version numbers, the Go build and
+  the CSS lint (`npm install` in the repo root first: a missing stylelint
+  stops the push instead of skipping the lint), and refuses `main` or a tag
+  while that commit still has a waiver open.
 
 Every guard first proves it can still fail on planted breaches, prints how
 much it read, and exits with 2 when it couldn't check, which is never a pass.

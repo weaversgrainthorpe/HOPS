@@ -205,8 +205,12 @@ func TestAttemptAXFR_RefusalVsCutOff(t *testing.T) {
 		_, _ = c.Write(append([]byte{0, byte(len(msg))}, msg...))
 		c.Close()
 	})
-	if err := attemptAXFR(context.Background(), "127.0.0.1", "lan", newHostAllowlist(nil), newPassiveHints()); err == nil || !strings.Contains(err.Error(), "stopped partway") {
+	err := attemptAXFR(context.Background(), "127.0.0.1", "lan", newHostAllowlist(nil), newPassiveHints())
+	if err == nil || !strings.Contains(err.Error(), "stopped partway") {
 		t.Errorf("a malformed answer: %v, want the transfer said to have stopped partway", err)
+	}
+	if w := axfrWarning("lan", err); w != "Names on lan may be missing: its name server stopped partway through the list, so only some arrived." {
+		t.Errorf("warning %q, want the plain stopped-partway sentence (no parser words)", w)
 	}
 }
 

@@ -54,6 +54,13 @@ type axfrDialError struct{ err error }
 func (e *axfrDialError) Error() string { return "dial: " + e.err.Error() }
 func (e *axfrDialError) Unwrap() error { return e.err }
 
+// axfrPartialError: the transfer began, then an answer couldn't be read, so what arrived is only part
+// of the zone ("failed partway", R2). The parser's own words go to the log, never the screen.
+type axfrPartialError struct{ err error }
+
+func (e *axfrPartialError) Error() string { return "the transfer stopped partway: " + e.err.Error() }
+func (e *axfrPartialError) Unwrap() error { return e.err }
+
 // axfrWarning is the scan warning for a failed zone transfer, or "" when
 // there is nothing to report. A refusal by policy is already nil (a real
 // answer). A resolver that won't even take a TCP connection is just "no AXFR
@@ -68,6 +75,10 @@ func axfrWarning(zone string, err error) string {
 		return ""
 	}
 	slog.Warn("discovery: DNS zone transfer failed", "component", "discovery", "zone", zone, "error", err)
+	var partial *axfrPartialError
+	if errors.As(err, &partial) {
+		return "Names on " + zone + " may be missing: its name server stopped partway through the list, so only some arrived."
+	}
 	return "Names on " + zone + " may be missing: its name server wouldn't list them (" + plainerr.Reason(err) + ")."
 }
 
@@ -264,7 +275,7 @@ func attemptAXFR(ctx context.Context, resolverIP, zone string, allow hostAllowli
 			}
 			if err != nil {
 				// A malformed or cut-off answer: what was read is only part of the zone.
-				return fmt.Errorf("the transfer stopped partway: a malformed answer: %w", err)
+				return &axfrPartialError{err: err}
 			}
 			records++
 			switch hdr.Type {

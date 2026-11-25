@@ -509,7 +509,13 @@ export function createRunApi(deps: RunApiDeps): RunApi {
  * Resolves true when it was, false when the body ran out first. If no bytes arrive for idleMs,
  * onIdle is called (which aborts the fetch) and the read is ended.
  */
-export async function readEvents(res: Response, on: (e: RunEvent) => boolean, idleMs: number, onIdle: () => void): Promise<boolean> {
+export async function readEvents(
+	res: Response,
+	on: (e: RunEvent) => boolean,
+	idleMs: number,
+	onIdle: () => void,
+	onCancelFailed: (e: unknown) => void = (e) => console.error('HOPS: closing a finished run stream failed', e)
+): Promise<boolean> {
 	if (!res.body) return false;
 	const reader = res.body.getReader();
 	const decoder = new TextDecoder();
@@ -541,9 +547,18 @@ export async function readEvents(res: Response, on: (e: RunEvent) => boolean, id
 		throw e;
 	}
 	if (timer !== undefined) clearTimeout(timer);
-	// After a clean end: a cancel that fails means the stream broke, so it goes to the caller's
-	// failure path (shown, and reconnected while the run isn't over), never dropped here.
-	await reader.cancel();
+	try {
+		await reader.cancel();
+	} catch (c) {
+		// A run that has already said it is over stays over: the cancel's failure is reported on its own.
+		if (over) {
+			onCancelFailed(c);
+			return over;
+		}
+		// Otherwise the stream broke before the run ended: the caller's failure path shows it ("The output
+		// stream dropped (…)") and reconnects.
+		throw c;
+	}
 	return over;
 
 	async function readUntilOver(): Promise<boolean> {
