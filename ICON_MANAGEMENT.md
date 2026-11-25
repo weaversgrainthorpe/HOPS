@@ -43,7 +43,8 @@ dialog has:
 - **Upload**, to use an image of your own. It is stored in HOPS straight
   away and goes into **Your icons › Uploads**, as the line under **Upload**
   says, so you can reuse it on other tiles. Rename, move or delete it in
-  **Settings › Icons** (the link in that line opens it in a new tab).
+  **Settings › Icons** (that line names the page as plain text: finish the
+  dialog first, then open Settings from the gear, top right).
 - **Icon background**, a colour behind the icon: pick a swatch, any colour,
   or none. It helps a dark logo stand out on a dark tile, or gives a
   transparent PNG a solid backing. The preview shows the result.
