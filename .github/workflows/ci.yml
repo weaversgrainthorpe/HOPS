@@ -133,9 +133,10 @@ jobs:
         run: npm ci
 
       - name: Offline icon bundle is current (TENET 10)
-        # The committed Iconify bundle must cover every icon the app references,
-        # so the UI renders with no calls to api.iconify.design. Run before the
-        # build (which would otherwise regenerate it and mask staleness).
+        # The committed icon data must be current: the page's own icons, and
+        # every built-in set's pack the server sends (HOPS fetches no icon from
+        # outside, Task 171). Run before the build (which would otherwise
+        # regenerate it and mask staleness).
         working-directory: frontend
         run: npm run icons:check
 
