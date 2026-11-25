@@ -268,7 +268,7 @@
       {:else if !$authChecked}
         <p class="muted" role="status">Checking sign-in…</p>
       {:else if $sessionUnsettled}
-        <SessionCheckNotice waiting="Settings will open once HOPS can reach it." onSignIn={() => (signInAnyway = true)} />
+        <SessionCheckNotice waiting="Settings will open once HOPS can check your sign-in." onSignIn={() => (signInAnyway = true)} />
       {:else if needsLogin}
         <p class="muted">Sign in to manage HOPS.</p>
       {:else if $mustChangePassword}

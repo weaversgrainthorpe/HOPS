@@ -793,4 +793,12 @@ func TestHelperLastSeenUnsavedIsKeptAndSaid(t *testing.T) {
 	if !list[0].LastSeen.Equal(later.Add(time.Minute)) || list[0].LastSeenUnsaved {
 		t.Fatalf("saved again: %+v", list[0])
 	}
+	// A helper removed while its save was failing leaves nothing behind.
+	g.rt.helperSeen.at = map[string]time.Time{f.id: later}
+	if w := g.admin("DELETE", "/api/helpers/"+f.id, ""); w.Code >= 300 {
+		t.Fatalf("remove: %d %s", w.Code, w.Body)
+	}
+	if _, kept := g.rt.helperSeen.at[f.id]; kept {
+		t.Fatal("the removed helper's unsaved moment is still kept")
+	}
 }

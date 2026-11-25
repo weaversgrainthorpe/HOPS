@@ -330,6 +330,13 @@ type unsavedSeen struct {
 	at map[string]time.Time
 }
 
+// forget drops a removed helper's unsaved moment.
+func (u *unsavedSeen) forget(id string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	delete(u.at, id)
+}
+
 // noteHelperSeen saves when a helper was last seen; when that fails the
 // moment is kept in memory and the list says it couldn't be saved.
 func (r *Router) noteHelperSeen(id string, now time.Time) {
@@ -522,6 +529,7 @@ func (r *Router) removeHelperWith(w http.ResponseWriter, id string, remove func(
 	}
 	r.helperReg.Forget(id)
 	r.helperRuns.HelperRemoved(id)
+	r.helperSeen.forget(id)
 	return true
 }
 

@@ -535,7 +535,7 @@ func (r *Router) dashboardOverrideNotices(stored configdoc.Obj) []notice {
 		}
 		out = append(out, notice{
 			ID: "dashboard-settings-invalid-" + id,
-			Text: fmt.Sprintf("Dashboard \"%s\": %s. To fix it: in Settings › Dashboards, click Edit dashboard beside \"%s\", "+
+			Text: fmt.Sprintf("Dashboard \"%s\": %s. To fix it: in Settings › Dashboards, click the pencil (Edit dashboard) beside \"%s\", "+
 				"open its Settings tab and save a new value.", name, strings.Join(parts, "; "), name),
 			Level:  "warning",
 			Sticky: true,

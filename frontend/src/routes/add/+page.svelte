@@ -504,7 +504,7 @@
     {#if !$authChecked}
       <p class="muted" role="status">Checking sign-in…</p>
     {:else if $sessionUnsettled}
-      <SessionCheckNotice waiting="This page will carry on once HOPS can reach it." onSignIn={() => (signInAnyway = true)} />
+      <SessionCheckNotice waiting="This page will carry on once HOPS can check your sign-in." onSignIn={() => (signInAnyway = true)} />
     {:else if !$isAuthenticated}
       <p class="muted">Sign in to add this page as a tile.</p>
     {:else if $mustChangePassword}
