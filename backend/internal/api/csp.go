@@ -46,8 +46,8 @@ import (
 //     page's policy, and neither is any port for an IPv6 or unusual host: then
 //     Restart HOPS restarts without checking and says to open the new address,
 //     with the link (never "hasn't been seen answering").
-//   - connect-src 'self' + the Iconify API and its two fallback hosts (the
-//     online icon fallback in @iconify/svelte). SSH script tiles go through
+//   - connect-src 'self' only (Task 171): every icon comes from HOPS itself
+//     (/api/icons/iconify/), never an icon service. SSH script tiles go through
 //     HOPS itself ('self'), never to the viewer's own computer, so nothing on
 //     127.0.0.1 is allowed. Nothing else may be fetched, so injected markup cannot exfiltrate data
 //     by XHR/fetch to any other host.
@@ -67,7 +67,7 @@ const (
 	cspRest          = "; style-src 'self' 'unsafe-inline'" +
 		"; " + cspImgSrc +
 		"; font-src 'self' data:" +
-		"; connect-src 'self' https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com" +
+		"; connect-src 'self'" +
 		"; frame-src http: https:" +
 		"; worker-src 'self'" +
 		"; manifest-src 'self'" +

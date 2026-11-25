@@ -1,24 +1,21 @@
-// Generate an OFFLINE Iconify bundle for HOPS.
+// Generate HOPS's built-in Iconify icon data. Every icon HOPS draws comes from HOPS itself: none is
+// ever fetched from the internet (TENETS.md tenets 3 and 10, Ruling R1; Task 171).
 //
-// Why: @iconify/svelte fetches icon data from api.iconify.design at runtime for
-// any icon it doesn't already have. HOPS uses Iconify for its own UI chrome
-// (mdi:* — cog, search, arrows…) and for the brand logos it suggests for known
-// services (simple-icons:*). Left as-is, the UI wouldn't render offline and
-// would call an external host — breaking the "fully offline-capable, no
-// external CDN" tenet (TENETS.md #10).
-//
-// This script scans the source for every `mdi:` / `simple-icons:` name actually
-// referenced — plus icons referenced only by DATA (see "Data sources" below) —
-// extracts just those icons from the full @iconify-json data
-// packages (devDependencies — never shipped), and writes a small module that
-// registers them via addCollection(). Only the used icons are embedded, so the
-// bundle stays tiny (~100 KB) instead of pulling the full 7.6 MB collections.
-//
-// Arbitrary Iconify names a user types by hand that aren't in this set still
-// fall back to the API — the one documented online-only nicety.
+// What it writes:
+//   - the page's offline bundle (src/lib/icons/offline-bundle.ts): every mdi: / simple-icons: name the
+//     source actually references, plus icons referenced only by DATA (see "Data sources" below),
+//     registered with addCollection() so HOPS's own screens draw at once. Only the used icons go in,
+//     so the page stays small (~100 KB);
+//   - every built-in set WHOLE for the server (backend/internal/iconsets/sets/<prefix>.json.gz,
+//     embedded): Material Design Icons, Simple Icons and Font Awesome Free's three styles. The page
+//     asks HOPS for any other icon of them it shows (GET /api/icons/iconify/<prefix>.json?icons=…,
+//     $lib/icons/hopsIcons.ts), so the page's first load carries none of them;
+//   - the name lists (the icon editor's type-ahead, and the server's name check) and each set's own
+//     categories.
+// The @iconify-json data packages are devDependencies, pinned to exact versions.
 //
 // Data sources (icons that appear in no frontend source file but that stored
-// content uses, so an offline host must still render them):
+// content uses, so they draw at once like HOPS's own):
 //   - backend/internal/**/testdata/*.json — fixtures, incl. the v3 Showcase
 //     export (TestImport_V3Showcase asserts every icon in it is bundled);
 //   - backend/internal/database/*.go     — the DB icon seeds (icon_seeds.go);
@@ -57,20 +54,21 @@ const NAMES_OUT = join(OUT_DIR, 'icon-names.ts');
 // Discovery category is saved with must be a real one (Task 80 fix round 1, C5). One "prefix:name" per
 // line, sorted, gzipped (compared unzipped, so the zip's own bytes never make it look out of date).
 const SERVER_NAMES_OUT = join(BACKEND_INTERNAL, 'iconnames', 'names.txt.gz');
-// Font Awesome Free (Task 144): every icon of its three sets is built into HOPS, but not into the page.
-// The server keeps each set whole (backend/internal/fontawesome/sets/<prefix>.json.gz, embedded) and
-// serves the icons a page asks for (GET /api/icons/iconify/<prefix>.json?icons=…); the page reaches
-// them through $lib/icons/fontAwesome.ts, so the first page load carries none of them. Written only
-// when the set changed (compared unzipped), and checked by --check.
-const FA_SETS_DIR = join(BACKEND_INTERNAL, 'fontawesome', 'sets');
+// Every built-in set, whole, for the server (Task 144 for Font Awesome, Task 171 for the rest): the
+// server keeps each set (backend/internal/iconsets/sets/<prefix>.json.gz, embedded) and serves the
+// icons a page asks for (GET /api/icons/iconify/<prefix>.json?icons=…); the page reaches them through
+// $lib/icons/hopsIcons.ts. Written only when the set changed (compared unzipped), and checked by --check.
+const SERVER_SETS_DIR = join(BACKEND_INTERNAL, 'iconsets', 'sets');
 
-// Collections we embed. A new Iconify prefix used in the app must be added here
-// (and its @iconify-json/<prefix> data package installed as a devDependency),
-// otherwise its icons fall back to the runtime API.
+// The sets whose used icons go into the page's bundle. A new Iconify prefix must be added here and to
+// SERVER_PREFIXES (with its @iconify-json/<prefix> data package as a pinned devDependency), and to the
+// server's iconsets.Prefixes: HOPS never fetches an icon from anywhere else.
 const PREFIXES = ['mdi', 'simple-icons'];
-// Served whole by the HOPS server (never bundled): their names go in the name lists too.
+// Font Awesome's styles: served whole by the HOPS server, never bundled into the page.
 const FA_PREFIXES = ['fa6-solid', 'fa6-regular', 'fa6-brands'];
 const NAME_PREFIXES = [...PREFIXES, ...FA_PREFIXES];
+// Every set the server keeps whole (all of them).
+const SERVER_PREFIXES = NAME_PREFIXES;
 // Each set's own categories (Task 149), from the packages' metadata.json: names only (no SVGs), one
 // module per Source (Material Design; Font Awesome's three styles together), each reached only by a
 // dynamic import() in $lib/icons/setCategories.ts, so a module loads only when its Source is chosen
@@ -179,8 +177,8 @@ const total = ordered.reduce((n, b) => n + Object.keys(b.icons).length, 0);
 //    out of svelte-check.
 const out = `// @ts-nocheck
 // AUTO-GENERATED by scripts/generate-icon-bundle.mjs — DO NOT EDIT.
-// Offline Iconify data for every icon the app references, registered so the UI
-// renders with no calls to api.iconify.design. Regenerate: npm run icons:bundle
+// Iconify data for every icon HOPS's own screens reference, registered so they draw at once. Every
+// other built-in icon is sent by HOPS itself ($lib/icons/hopsIcons.ts). Regenerate: npm run icons:bundle
 import { addCollection } from '@iconify/svelte';
 
 const collections = ${JSON.stringify(ordered)};
@@ -223,13 +221,13 @@ const serverNames = NAME_PREFIXES.flatMap((prefix) =>
   [nameLists[prefix].suggest, nameLists[prefix].other].flatMap((l) => l.split('\n')).filter(Boolean).map((n) => `${prefix}:${n}`)
 ).sort().join('\n') + '\n';
 
-// 3c. The Font Awesome sets as the server keeps them: the package's icons.json, unchanged.
-const faSets = FA_PREFIXES.map((prefix) => ({
+// 3c. Every set as the server keeps it: the package's icons.json, unchanged.
+const serverSets = SERVER_PREFIXES.map((prefix) => ({
   prefix,
-  path: join(FA_SETS_DIR, `${prefix}.json.gz`),
+  path: join(SERVER_SETS_DIR, `${prefix}.json.gz`),
   text: readFileSync(require.resolve(`@iconify-json/${prefix}/icons.json`), 'utf8'),
 }));
-const faSame = (s) => existsSync(s.path) && gunzipSync(readFileSync(s.path)).toString('utf8') === s.text;
+const setSame = (s) => existsSync(s.path) && gunzipSync(readFileSync(s.path)).toString('utf8') === s.text;
 
 // 3d. Each set's categories: { prefix: { category: "name\nname…" } }, every name a visible icon of
 //     the set (an unknown one fails the build, never a category quietly holding nothing).
@@ -287,13 +285,13 @@ if (isCheck) {
     console.error('✗ backend/internal/iconnames/names.txt.gz is out of date — run: npm run icons:bundle');
     process.exit(1);
   }
-  const faStale = faSets.filter((s) => !faSame(s));
-  if (faStale.length) {
-    console.error(`✗ ${faStale.map((s) => s.path).join(', ')} out of date — run: npm run icons:bundle`);
+  const setsStale = serverSets.filter((s) => !setSame(s));
+  if (setsStale.length) {
+    console.error(`✗ ${setsStale.map((s) => s.path).join(', ')} out of date — run: npm run icons:bundle`);
     process.exit(1);
   }
   if (missing.length) {
-    console.warn(`⚠ ${missing.length} referenced icon(s) absent from the data packages (fall back to runtime API): ${missing.join(', ')}`);
+    console.warn(`⚠ ${missing.length} referenced icon(s) absent from the data packages (they draw HOPS's generic icon): ${missing.join(', ')}`);
   }
   if (stale) {
     console.error('✗ offline-bundle.ts is out of date — run: npm run icons:bundle');
@@ -312,13 +310,13 @@ if (isCheck) {
     writeFileSync(SERVER_NAMES_OUT, gzipSync(Buffer.from(serverNames, 'utf8'), { level: 9 }));
     console.log(`✓ wrote ${SERVER_NAMES_OUT}`);
   }
-  for (const fa of faSets) {
-    if (faSame(fa)) continue;
-    mkdirSync(dirname(fa.path), { recursive: true });
-    writeFileSync(fa.path, gzipSync(Buffer.from(fa.text, 'utf8'), { level: 9 }));
-    console.log(`✓ wrote ${fa.path}`);
+  for (const set of serverSets) {
+    if (setSame(set)) continue;
+    mkdirSync(dirname(set.path), { recursive: true });
+    writeFileSync(set.path, gzipSync(Buffer.from(set.text, 'utf8'), { level: 9 }));
+    console.log(`✓ wrote ${set.path}`);
   }
   console.log(`✓ wrote ${NAMES_OUT} (${nameTotal} names)`);
   console.log(`✓ wrote ${OUT} (${total} icons across ${ordered.length} collections)`);
-  if (missing.length) console.warn(`⚠ ${missing.length} unresolved, left to runtime API: ${missing.join(', ')}`);
+  if (missing.length) console.warn(`⚠ ${missing.length} unresolved (they draw HOPS's generic icon): ${missing.join(', ')}`);
 }

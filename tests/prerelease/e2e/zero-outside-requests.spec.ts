@@ -1,0 +1,160 @@
+import { test, expect, type Page } from './fixtures';
+import { getCsrfToken, startScan } from '../helpers';
+import { refuseOutsideHops, watchPolicyRefusals } from './outsideHops';
+
+// Task 171, Ruling R1 (owner, 2026-11-25): "NO links to internet icons, pictures. they are ALL to be
+// internal to hops! without exception". Nothing HOPS draws (icons, backgrounds, pictures, fonts,
+// scripts, styles) comes from outside HOPS. This spec refuses EVERY request that leaves HOPS's own
+// address, for the whole browser context (pop-ups and frames too), walks the screens that draw
+// pictures, and fails on any attempt.
+//
+// What it walks: a dashboard with icons from every built-in set, a background, and a note holding a
+// picture link (shown as text, never loaded); the icon picker with each Source; Settings › Icons;
+// Settings › Backgrounds; a Discovery scan's results and Diagnostics; Help and About.
+
+const SETS = ['mdi:test-tube', 'simple-icons:forgejo', 'fa6-solid:gauge-high', 'fa6-regular:file-lines', 'fa6-brands:github', 'mdi:server'];
+const NOTE_TEXT = 'A picture link: ![logo](https://pics.example.com/logo.png) and <img src="https://pics.example.com/x.png">';
+
+let made = '';
+
+async function seed(page: Page): Promise<{ path: string; id: (s: string) => string }> {
+  const p = `t171z${Date.now().toString(36)}`;
+  const id = (s: string) => `${p}-${s}`;
+  const tiles: Record<string, unknown>[] = SETS.map((icon, i) => ({
+    id: id(`t${i}`), kind: 'tile', type: 'link', name: `Tile ${i}`, url: `https://t${i}.example.lan/`, icon,
+    openMode: 'newtab', size: 'medium', order: i, placement: { x: (i % 6) * 2, y: 0, w: 2, h: 2 },
+  }));
+  tiles.push({
+    id: id('note'), kind: 'tile', type: 'note', name: 'Picture link', description: NOTE_TEXT, shape: 'plain',
+    size: 'large', order: tiles.length, placement: { x: 0, y: 2, w: 12, h: 3 },
+  });
+  const dash = {
+    id: id('dash'), name: `Zero outside ${p}`, order: 0, path: `/${p}`, revision: 1,
+    background: { type: 'image', value: '/presets/dark-gradient.jpg', fit: 'cover', images: [], interval: 0, opacity: 1, overlayBlur: 0, overlayOpacity: 0.3, transition: 'crossfade', transitionDuration: 0 },
+    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
+    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: tiles } }],
+  };
+  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
+  const r = await page.request.post('/api/config/import', {
+    headers: { 'X-CSRF-Token': await getCsrfToken(page.context()) },
+    multipart: { file: { name: 'zero.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } },
+  });
+  expect(r.status(), await r.text()).toBe(200);
+  made = id('dash');
+  return { path: `/${p}`, id };
+}
+
+test.afterEach(async ({ page, context }) => {
+  if (!made) return;
+  const id = made;
+  made = '';
+  const cfg = await (await page.request.get('/api/config')).json();
+  const rev = cfg.dashboards.find((d: { id: string }) => d.id === id)?.revision;
+  const r = await page.request.delete(`/api/dashboards/${encodeURIComponent(id)}?revision=${rev}`, {
+    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
+  });
+  expect(r.ok(), await r.text()).toBe(true);
+});
+
+/** Every built-in icon picture in the list has settled: drawn, or the "unavailable" mark; never loading. */
+async function picturesSettled(scope: ReturnType<Page['locator']>) {
+  await expect(scope.locator('[data-preview="loading"]')).toHaveCount(0, { timeout: 15_000 });
+}
+
+test('no request leaves HOPS: a dashboard with every icon set, a background and a picture link in a note, the icon picker, Settings › Icons and Backgrounds, Discovery, Help and About', async ({ page, context }, testInfo) => {
+  test.setTimeout(150_000);
+  const outside = await refuseOutsideHops(context, String(testInfo.project.use.baseURL));
+  const refused = await watchPolicyRefusals(context);
+  // Canaries: the watchers see an attempt, before they are trusted. A page that goes outside HOPS is
+  // refused and recorded; a picture from outside, refused by the page's security policy, is recorded.
+  const probe = await context.newPage();
+  await expect(probe.goto('https://pics.example.com/canary')).rejects.toThrow();
+  await probe.close();
+  expect(outside, 'the outside-request watcher works').toEqual([expect.stringContaining('https://pics.example.com/canary')]);
+  outside.length = 0;
+  await page.goto('/');
+  await page.evaluate(() => {
+    const img = document.createElement('img');
+    img.src = 'https://pics.example.com/canary.png';
+    document.body.appendChild(img);
+  });
+  await expect.poll(() => refused.length, { message: 'the security-policy watcher works' }).toBe(1);
+  expect(refused[0]).toContain('pics.example.com/canary.png');
+  refused.length = 0;
+  expect(outside, 'the policy refused the canary picture before it was asked for').toEqual([]);
+
+  const { path, id } = await seed(page);
+
+  // 1. The dashboard: every set's icon draws (sent by HOPS), the background is HOPS's own picture.
+  await page.goto(path);
+  for (let i = 0; i < SETS.length; i++) {
+    await expect(page.locator(`[data-node-id="${id(`t${i}`)}"] svg`).first(), `${SETS[i]} drew`).toBeVisible({ timeout: 10_000 });
+  }
+  // 2. The note's picture link is shown as its text and never loaded (no <img> for it anywhere).
+  const note = page.locator(`[data-node-id="${id('note')}"]`);
+  await expect(note).toContainText('![logo](https://pics.example.com/logo.png)');
+  await expect(note.locator('img')).toHaveCount(0);
+  await expect(page.locator('img[src*="pics.example.com"]')).toHaveCount(0);
+
+  // 3. The icon picker, with each Source.
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  await page.locator(`[data-node-id="${id('t0')}"]`).dblclick();
+  const tileDlg = page.getByRole('dialog', { name: 'Edit tile' });
+  await tileDlg.getByRole('button', { name: /Edit icon/ }).click();
+  const iconDlg = page.getByRole('dialog', { name: 'Edit icon' });
+  await iconDlg.getByRole('button', { name: /Browse/ }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose an icon' });
+  const sources = picker.getByRole('group', { name: 'Source' }).getByRole('button');
+  await expect(sources.first()).toBeVisible({ timeout: 15_000 });
+  const n = await sources.count();
+  expect(n, 'the Source buttons: All and five sources').toBe(6);
+  for (let i = 0; i < n; i++) {
+    await sources.nth(i).click();
+    await expect(sources.nth(i)).toHaveAttribute('aria-pressed', 'true');
+    await picturesSettled(picker);
+    await expect(picker.locator('[data-preview="ready"]').first()).toBeVisible({ timeout: 15_000 });
+  }
+  await expect(picker).not.toContainText('Online only');
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+  await iconDlg.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(iconDlg).toHaveCount(0);
+  await tileDlg.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(tileDlg).toHaveCount(0);
+
+  // 4. Settings › Icons and Settings › Backgrounds.
+  await page.goto('/settings/icons');
+  const builtIn = page.getByRole('list', { name: 'Built-in icons' });
+  await expect(builtIn).toBeVisible({ timeout: 15_000 });
+  await picturesSettled(builtIn);
+  await expect(page.getByTestId('shipped-counts')).toContainText('all work with no internet', { timeout: 15_000 });
+  await expect(page.locator('body')).not.toContainText('Online only');
+  await page.goto('/settings/backgrounds');
+  await expect(page.getByRole('heading', { name: 'Backgrounds', level: 2 })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+
+  // 5. Discovery: a loopback scan's results and its Diagnostics (favicons are pictures HOPS fetched).
+  const scan = await startScan(page, { leaveRunning: true });
+  await expect
+    .poll(async () => (await (await page.request.get(`/api/discovery/scans/${scan}`)).json()).scan.state, { timeout: 60_000 })
+    .toBe('complete');
+  await page.goto(`/settings/discovery/${scan}`);
+  await expect(page.getByRole('heading', { name: 'Scan results', level: 2 })).toBeVisible({ timeout: 10_000 });
+  await page.waitForLoadState('networkidle');
+  await page.goto(`/settings/discovery/diagnostics?scan=${scan}`);
+  await expect(page.getByTestId('gateway')).toBeVisible({ timeout: 10_000 });
+  await page.waitForLoadState('networkidle');
+
+  // 6. Help and About.
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Help' }).click();
+  await expect(page.getByRole('dialog').first()).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^About HOPS/ }).click();
+  await expect(page.getByRole('dialog', { name: 'HOPS' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+
+  expect(outside, `requests left HOPS: ${outside.join(', ')}`).toEqual([]);
+  expect(refused, `loads from outside HOPS the page security policy refused: ${refused.join(', ')}`).toEqual([]);
+});

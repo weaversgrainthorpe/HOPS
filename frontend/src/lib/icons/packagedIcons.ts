@@ -6,18 +6,19 @@
  *    with names and categories from their icon-library rows where there is one;
  *  - the preset library: the built-in icon-library rows that name an Iconify icon;
  *  - Material Design and Simple Icons: every name in the full lists ($lib/icons/iconNames),
- *    plus the offline bundle (listIcons) so the offline ones are there before that list loads;
- *  - Font Awesome Free (fa6-solid, fa6-regular, fa6-brands): every name in the same full lists. All
- *    of them draw with no internet: the HOPS server sends them ($lib/icons/fontAwesome).
+ *    plus the page's own bundle (listIcons) so its icons are there before that list loads;
+ *  - Font Awesome Free (fa6-solid, fa6-regular, fa6-brands): every name in the same full lists.
+ * Every one of them draws with no internet: HOPS keeps them all and sends each one a page shows
+ * ($lib/icons/hopsIcons; Task 171).
  *
- * Each item says which set it is from and whether it draws with no internet. Pure functions, so
- * the page's search, filter and pagination are unit-tested. Every name is plain text.
+ * Each item says which set it is from. Pure functions, so the page's search, filter and pagination
+ * are unit-tested. Every name is plain text.
  */
 import type { Icon } from '$lib/utils/api';
 import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
 import { BRANDS_CATEGORY, BUILT_IN_GROUPS, NO_CATEGORY, SYMBOLS_CATEGORY, inCategory, isBuiltInGroup } from '$lib/utils/categoryOrder';
 import type { IconUsage, IconUse } from './iconManage';
-import { FA_PREFIXES, isFontAwesome } from './fontAwesome';
+import { FA_PREFIXES, isFontAwesome } from './hopsIcons';
 import { familyBase } from './iconVariant';
 
 export type PackagedSource = 'dashboard' | 'preset' | 'mdi' | 'simple-icons' | 'font-awesome';
@@ -31,14 +32,6 @@ export const SOURCE_LABEL: Record<PackagedSource, string> = {
 	'simple-icons': 'Simple Icons',
 	'font-awesome': 'Font Awesome'
 };
-
-/**
- * THE mark on a picture that is fetched from the internet, not kept in HOPS (a built-in icon outside
- * the offline bundle, a background that points at another site), and what it means: one wording for
- * Settings › Icons, the icon picker and the background picker.
- */
-export const ONLINE_ONLY = 'Online only';
-export const ONLINE_ONLY_TIP = "shown from the internet the first time; it won't show on a network with no internet.";
 
 // At most one page of results is drawn at once (the Pi Zero tenet: never thousands of nodes): the
 // shared pager, rows per page 25 / 50 / 100 / 200 ($lib/utils/pager).
@@ -56,8 +49,6 @@ export interface PackagedIcon {
 	icon?: string;
 	/** A Dashboard Icons image, served by HOPS. */
 	imageUrl?: string;
-	/** Draws with no internet (served by HOPS, or in the offline bundle). */
-	offline: boolean;
 	/** The built-in category, for icons that have a library row. */
 	categoryId?: string;
 }
@@ -67,7 +58,7 @@ export interface PackagedInputs {
 	dashboardNames: readonly string[] | null;
 	/** The icon library's rows (the picker's data). */
 	libraryIcons: readonly Icon[];
-	/** The offline Iconify names (listIcons('')). */
+	/** The Iconify names the page carries itself (listIcons('')). */
 	bundled: readonly string[];
 	/** The full mdi / simple-icons names (loadIconNames().suggest); null until loaded or if it failed. */
 	allNames: readonly string[] | null;
@@ -85,8 +76,7 @@ function iconifySource(name: string): PackagedSource | null {
 const byLabel = (a: PackagedIcon, b: PackagedIcon) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' });
 
 /** The packaged icons that can have a built-in category: Dashboard Icons, then the preset library. */
-function categorisedPackaged(inp: Pick<PackagedInputs, 'dashboardNames' | 'libraryIcons' | 'bundled'>): PackagedIcon[] {
-	const bundled = new Set(inp.bundled);
+function categorisedPackaged(inp: Pick<PackagedInputs, 'dashboardNames' | 'libraryIcons'>): PackagedIcon[] {
 	const rowsByImage = new Map<string, Icon>();
 	for (const r of inp.libraryIcons) if (r.isPreset && r.imageUrl?.startsWith(DASHBOARD_ICON_PREFIX)) rowsByImage.set(r.imageUrl, r);
 
@@ -99,26 +89,25 @@ function categorisedPackaged(inp: Pick<PackagedInputs, 'dashboardNames' | 'libra
 			// the server gives a copy no row of its own when its logo is shipped, iconVariant.familyBase).
 			const base = r?.categoryId ? null : familyBase(n);
 			const categoryId = r?.categoryId || (base ? rowsByImage.get(`${DASHBOARD_ICON_PREFIX}${base}.svg`)?.categoryId : undefined) || undefined;
-			dashboard.push({ key: `dashboard:${n}`, label: r?.name || n, name: n, source: 'dashboard', imageUrl, offline: true, categoryId });
+			dashboard.push({ key: `dashboard:${n}`, label: r?.name || n, name: n, source: 'dashboard', imageUrl, categoryId });
 		}
 	} else {
 		for (const [imageUrl, r] of rowsByImage) {
 			const n = imageUrl.slice(DASHBOARD_ICON_PREFIX.length).replace(/\.svg$/, '');
-			dashboard.push({ key: `dashboard:${n}`, label: r.name || n, name: n, source: 'dashboard', imageUrl, offline: true, categoryId: r.categoryId });
+			dashboard.push({ key: `dashboard:${n}`, label: r.name || n, name: n, source: 'dashboard', imageUrl, categoryId: r.categoryId });
 		}
 		dashboard.sort((a, b) => a.name.localeCompare(b.name));
 	}
 
 	const preset: PackagedIcon[] = inp.libraryIcons
 		.filter((r) => r.isPreset && !r.imageUrl && r.icon)
-		.map((r) => ({ key: `preset:${r.id}`, label: r.name || r.icon, name: r.icon, source: 'preset' as const, icon: r.icon, offline: bundled.has(r.icon), categoryId: r.categoryId }))
+		.map((r) => ({ key: `preset:${r.id}`, label: r.name || r.icon, name: r.icon, source: 'preset' as const, icon: r.icon, categoryId: r.categoryId }))
 		.sort(byLabel);
 	return [...dashboard, ...preset];
 }
 
 /** Every packaged icon, in source order (Dashboard Icons, preset library, mdi, simple-icons, Font Awesome). */
 export function buildPackagedPool(inp: PackagedInputs): PackagedIcon[] {
-	const bundled = new Set(inp.bundled);
 	const sets: Record<string, PackagedIcon[]> = { mdi: [], 'simple-icons': [], 'font-awesome': [] };
 	const seen = new Set<string>();
 	for (const n of [...inp.bundled, ...(inp.allNames ?? [])]) {
@@ -126,7 +115,7 @@ export function buildPackagedPool(inp: PackagedInputs): PackagedIcon[] {
 		const source = iconifySource(n);
 		if (!source) continue;
 		seen.add(n);
-		sets[source].push({ key: n, label: n, name: n, source, icon: n, offline: source === 'font-awesome' || bundled.has(n) });
+		sets[source].push({ key: n, label: n, name: n, source, icon: n });
 	}
 	for (const list of Object.values(sets)) list.sort((a, b) => a.name.localeCompare(b.name));
 
@@ -140,7 +129,7 @@ export function buildPackagedPool(inp: PackagedInputs): PackagedIcon[] {
  */
 export function packagedCategoryCounts(inp: Pick<PackagedInputs, 'dashboardNames' | 'libraryIcons'>): Map<string, number> {
 	const m = new Map<string, number>();
-	for (const i of categorisedPackaged({ ...inp, bundled: [] })) if (i.categoryId) m.set(i.categoryId, (m.get(i.categoryId) ?? 0) + 1);
+	for (const i of categorisedPackaged(inp)) if (i.categoryId) m.set(i.categoryId, (m.get(i.categoryId) ?? 0) + 1);
 	return m;
 }
 
@@ -276,8 +265,9 @@ export function parsePackagedResponse(raw: unknown): PackagedInfo {
 }
 
 /**
- * The offline bundle's Iconify icons per set (from listIcons('')). Font Awesome icons a page has drawn
- * are listed there too, but they are counted from the server (PackagedInfo.fontAwesome), not here.
+ * How many Material Design and Simple Icons names a list holds, per set: the page's own icons
+ * (listIcons('')), or the full name lists (Settings › Icons' counts). Font Awesome is counted from the
+ * server (PackagedInfo.fontAwesome), not here.
  */
 export function packagedCounts(bundled: readonly string[]): { mdi: number; 'simple-icons': number; total: number } {
 	let mdi = 0;

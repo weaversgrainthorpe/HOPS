@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 // The icon picker is Settings › Icons' own list (IconList) in choose mode (Task 68b): the same search
-// over Your icons and every built-in icon (an online-only one marked so), the same Category list and
+// over Your icons and every built-in icon (none marked as needing the internet), the same Category list and
 // counts, the same shared dialogs for Edit icon and Delete (with the where-used list and Delete
 // anyway) and From address. No category choice for uploads and no add-a-category form (owner rulings Tasks 90 and 95): an
 // upload there always goes into Uploads. Adding, renaming and deleting categories happen on Settings ›
@@ -145,15 +145,16 @@ describe('IconPickerModal: the Settings › Icons list, in choose mode', () => {
 		expect(within(dlg).queryByRole('button', { name: 'Cancel' })).toBeNull();
 	});
 
-	it('search "test-tube" finds the Material Design icon, marked Online only, and Choose gives its Iconify name', async () => {
+	it('search "test-tube" finds the Material Design icon, with no "Online only" mark (Task 171), and Choose gives its Iconify name', async () => {
 		const { onSelect } = open();
 		await loaded();
 		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'test-tube' } });
 		const choose = await screen.findByRole('button', { name: 'Choose mdi:test-tube' }, { timeout: 5000 });
 		const item = choose.closest('[data-key]') as HTMLElement;
 		expect(item.getAttribute('data-source')).toBe('mdi');
-		expect(tags(item)).toEqual(expect.arrayContaining(['Material Design', 'Online only']));
-		expect(document.querySelector('[data-online-tip]')?.textContent).toBe("Online only: shown from the internet the first time; it won't show on a network with no internet.");
+		expect(tags(item)).toEqual(['Material Design']);
+		expect(document.querySelector('[data-online-tip]')).toBeNull();
+		expect(document.body.textContent).not.toMatch(/Online only/);
 		await fireEvent.click(choose);
 		expect(onSelect).toHaveBeenCalledWith({ icon: 'mdi:test-tube' });
 	});

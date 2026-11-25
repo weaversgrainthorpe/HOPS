@@ -22,10 +22,10 @@ var wantSecurityHeaders = map[string]string{
 	"Referrer-Policy":        "same-origin",
 }
 
-// wantConnectSrc is the whole connect-src: the app itself and the Iconify
-// API and its two fallback hosts. Nothing on the viewer's own computer
+// wantConnectSrc is the whole connect-src: the app itself, and nothing else (Task 171: every icon
+// comes from HOPS, so no icon service is allowed). Nothing on the viewer's own computer
 // (127.0.0.1, localhost): SSH script tiles run through HOPS.
-const wantConnectSrc = "'self' https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com"
+const wantConnectSrc = "'self'"
 
 // checkAppCSP asserts the deliberate shape of the app CSP.
 func checkAppCSP(t *testing.T, label, csp string) {

@@ -10,7 +10,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/fontawesome"
+	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
 )
 
 // Settings › Icons › Packaged icons: what ships with HOPS, counted from the
@@ -63,8 +63,11 @@ func (r *Router) handlePackagedIcons(w http.ResponseWriter, req *http.Request) {
 	}
 	// Font Awesome Free, per set (fa6-solid, fa6-regular, fa6-brands), counted from the sets served.
 	fa := map[string]int{}
-	for _, p := range fontawesome.Prefixes {
-		n, err := fontawesome.Count(p)
+	for _, p := range iconsets.Prefixes {
+		if !strings.HasPrefix(p, "fa6-") {
+			continue // Material Design and Simple Icons are counted by the page, from its name lists
+		}
+		n, err := iconsets.Count(p)
 		if err != nil {
 			slog.Error("packaged icons: could not read the embedded Font Awesome icons", "component", "icons", "set", p, "error", err)
 			writeJSONError(w, plainFailure("Couldn't read the Font Awesome icons that come with HOPS", err), http.StatusInternalServerError)

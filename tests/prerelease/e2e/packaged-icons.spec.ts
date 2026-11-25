@@ -3,47 +3,17 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getCsrfToken, deleteDashboardsNamed } from '../helpers';
+import { HOPS_ICON_ROUTE, parseHopsIconRequest, refuseOutsideHops, type HopsIconRequest } from './outsideHops';
 
 // Settings › Icons › Built-in icons, in a REAL browser and server: one search across the icons
-// that ship with HOPS, the source filter, offline drawing (the Iconify API is blocked), online-only
-// previews fetched after a pause in one batch (mocked API) or "unavailable" when blocked, the
-// built-in categories read-only, "where used" for a packaged icon, no edit or delete, and the
-// "Offline and limits" note stating the real shipped counts.
+// that ship with HOPS, the source filter, every built-in icon drawn with no internet (Task 171:
+// every address outside HOPS is refused; any icon not in the page is sent by HOPS after a pause, in
+// one batch, or shows "unavailable" when HOPS's icon address fails), the built-in categories
+// read-only, "where used" for a packaged icon, no edit or delete, and the "Working with no internet"
+// note stating the real shipped counts.
 
-const ICONIFY_HOSTS = /(api\.)?(iconify\.design|simplesvg\.com|unisvg\.com)/;
-
-interface IconifyRequest { host: string; prefix: string; names: string[] }
-
-function parseIconifyRequest(url: string): IconifyRequest {
-	const u = new URL(url);
-	return {
-		host: u.host,
-		prefix: u.pathname.replace(/^\//, '').replace(/\.json$/, ''),
-		names: (u.searchParams.get('icons') || '').split(',').filter(Boolean)
-	};
-}
-
-function svgResponse(r: IconifyRequest) {
-	return {
-		status: 200,
-		contentType: 'application/json',
-		body: JSON.stringify({
-			prefix: r.prefix, width: 24, height: 24,
-			icons: Object.fromEntries(r.names.map((n) => [n, { body: '<path d="M2 2h20v20H2z" fill="currentColor"/>' }]))
-		})
-	};
-}
-
-/** The offline bundle's real counts, read from the generated file the app registers. */
-function bundleCounts(): { mdi: number; si: number } {
-	const here = path.dirname(fileURLToPath(import.meta.url));
-	const src = fs.readFileSync(path.join(here, '../../../frontend/src/lib/icons/offline-bundle.ts'), 'utf8');
-	const m = src.match(/const collections = (\[.*?\]);\n/s);
-	if (!m) throw new Error('offline bundle not readable');
-	const cols = JSON.parse(m[1]) as { prefix: string; icons: Record<string, unknown> }[];
-	const n = (p: string) => Object.keys(cols.find((c) => c.prefix === p)?.icons ?? {}).length;
-	return { mdi: n('mdi'), si: n('simple-icons') };
-}
+type IconifyRequest = HopsIconRequest;
+const parseIconifyRequest = parseHopsIconRequest;
 
 /** Font Awesome's own "Animals" category, every style merged, read from the packages HOPS ships it from (Task 149). */
 function faAnimals(): Set<string> {
@@ -92,32 +62,34 @@ const sourceChip = (page: Page, name: string) =>
 test.describe('Settings › Icons › Built-in icons', () => {
 	const madeDashes: string[] = [];
 
-	test.beforeEach(async ({ page }) => {
-		// No test may reach the internet: Iconify is refused unless a test routes it itself.
-		await page.route(ICONIFY_HOSTS, (route) => route.abort());
+	let outside: string[] = [];
+	test.beforeEach(async ({ page }, testInfo) => {
+		// No test may reach outside HOPS (Task 171): every such request is refused, and fails the test.
+		outside = await refuseOutsideHops(page, String(testInfo.project.use.baseURL));
 	});
 
 	test.afterEach(async ({ page }) => {
+		expect(outside, `requests left HOPS: ${outside.join(', ')}`).toEqual([]);
 		if (madeDashes.length) await deleteDashboardsNamed(page, madeDashes.splice(0));
 	});
 
-	test('searching "plex" finds the Dashboard Icons logo first, drawn offline', async ({ page }) => {
+	test('searching "plex" finds the Dashboard Icons logo first, drawn with no internet', async ({ page }) => {
 		await openIcons(page);
 		await search(page).fill('plex');
 		const first = results(page).locator(':scope > li').first();
 		await expect(first).toHaveAttribute('data-key', 'dashboard:plex');
 		await expect(first).toContainText('Dashboard Icons');
-		await expect(first).toContainText('Offline');
+		await expect(first).not.toContainText('Online only');
 		// The card's own picture (a place row where the icon is used may show a picture too). Cards
 		// are drawn against the theme (Task 115): on this dark theme plex's light version, plex-light.
 		await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 		const img = first.locator('img[data-preview="ready"]');
 		await expect(img).toHaveAttribute('src', /^\/api\/icons\/dashboard\/plex-light\.svg\?v=[0-9a-f]{10}$/);
 		await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
-		// An offline Material Design icon draws too, with the API blocked.
+		// A Material Design icon draws too, with no internet.
 		await search(page).fill('mdi:server');
 		const srv = cardOf(page, 'mdi:server');
-		await expect(srv).toContainText('Offline');
+		await expect(srv).toContainText('Material Design');
 		await expect(srv.locator('[data-preview="ready"] svg')).toBeVisible();
 	});
 
@@ -237,21 +209,20 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		}
 	});
 
-	test('an online-only name previews after a pause, in one batch, with a mocked API', async ({ page }) => {
+	test('a name not in the page is sent by HOPS after a pause, in one batch, with no internet (Task 171)', async ({ page }) => {
 		const requests: IconifyRequest[] = [];
-		await page.route(ICONIFY_HOSTS, (route: Route) => {
-			const r = parseIconifyRequest(route.request().url());
-			requests.push(r);
-			return route.fulfill(svgResponse(r));
+		await page.route(HOPS_ICON_ROUTE, (route: Route) => {
+			requests.push(parseIconifyRequest(route.request().url()));
+			return route.continue();
 		});
 		await openIcons(page);
-		// The first page (Dashboard Icons, offline) asks for nothing; wait for the full name list.
+		// The first page (Dashboard Icons, HOPS's own files) asks for nothing; wait for the full name list.
 		await expect(page.getByText(/still loading/)).toHaveCount(0);
 		await page.waitForTimeout(600);
 		expect(requests).toEqual([]);
 		await search(page).pressSequentially('account-cowboy-hat', { delay: 40 });
 		const card = cardOf(page, 'mdi:account-cowboy-hat');
-		await expect(card).toContainText('Online only');
+		await expect(card).not.toContainText('Online only');
 		await expect(card.locator('[data-preview="ready"] svg')).toBeVisible({ timeout: 10_000 });
 		// Nothing per keystroke: only whole names from the final results, one request per prefix.
 		const visible = await results(page).locator(':scope > li').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
@@ -260,7 +231,8 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		for (const r of requests) for (const n of r.names) expect(visible).toContain(`${r.prefix}:${n}`);
 	});
 
-	test('an online-only name shows "Preview unavailable" when the API is blocked, never a blank', async ({ page }) => {
+	test('a name not in the page shows "Preview unavailable" when HOPS\'s icon address fails, never a blank', async ({ page }) => {
+		await page.route(HOPS_ICON_ROUTE, (route: Route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }));
 		await openIcons(page);
 		await expect(page.getByText(/still loading/)).toHaveCount(0);
 		await search(page).fill('account-cowboy-hat');
@@ -379,13 +351,13 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		// Font Awesome Free ships in HOPS too (Task 144): its count is the server's, every style added up.
 		const fa = Object.values(info.fontAwesome as Record<string, number>).reduce((a, c) => a + c, 0);
 		expect(fa).toBeGreaterThan(1000);
-		const b = bundleCounts();
 		await openIcons(page);
 		const note = page.getByTestId('shipped-counts');
 		await expect(note).toHaveText(
-			`The built-in icons (${fmt(info.dashboardIcons.count)} app icons, ${fmt(fa)} Font Awesome icons and ${fmt(b.mdi + b.si)} symbols) show with no internet. ` +
-				'Your own icons are kept in HOPS. Any other icon name you type needs the internet the first time it shows.',
-			{ useInnerText: true }
+			`The built-in icons (${fmt(info.dashboardIcons.count)} app icons, ${fmt(visibleIcons('mdi'))} Material Design icons, ` +
+				`${fmt(visibleIcons('simple-icons'))} Simple Icons and ${fmt(fa)} Font Awesome icons) all work with no internet. ` +
+				"Your own icons are kept in HOPS too. Names from other icon sets can't be used.",
+			{ useInnerText: true, timeout: 15_000 }
 		);
 	});
 

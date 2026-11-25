@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { getCsrfToken, closeContext } from '../helpers';
+import { refuseOutsideHops } from './outsideHops';
 import { hopsCommand } from '../hops-bin';
 import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 
@@ -115,11 +116,11 @@ test.describe('uploaded icons are in the library', () => {
 	});
 
 	// Task 68b: the picker searches what Settings › Icons searches (Material Design and Simple Icons
-	// too), marks an icon outside the offline bundle Online only, and choosing it stores its Iconify
-	// name on the tile, as typing it in the icon editor does. The Iconify hosts are blocked: no outside
-	// host is contacted (the preview then says it is unavailable).
-	test('the picker finds mdi:test-tube by "test-tube", marked Online only, and choosing it sets the tile\'s icon', async ({ page, context }) => {
-		await context.route(/(api\.)?(iconify\.design|simplesvg\.com|unisvg\.com)/, (r) => r.abort());
+	// too), and choosing an icon stores its Iconify name on the tile, as typing it in the icon editor
+	// does. Task 171: an icon not in the page is sent by HOPS and carries no "Online only" mark; every
+	// address outside HOPS is refused, and none is asked for.
+	test('the picker finds mdi:test-tube by "test-tube", drawn with no internet, and choosing it sets the tile\'s icon', async ({ page, context }, testInfo) => {
+		const outside = await refuseOutsideHops(context, String(testInfo.project.use.baseURL));
 		const p = `it${tag()}`;
 		const cfg = await (await page.request.get('/api/config')).json();
 		const { dash, doc } = dashDoc(p, cfg.layoutVersion, { name: `Tube ${p}`, icon: 'mdi:server' });
@@ -137,8 +138,9 @@ test.describe('uploaded icons are in the library', () => {
 		await picker.getByRole('searchbox', { name: 'Search' }).fill('test-tube');
 		const row = picker.locator('[data-key="mdi:test-tube"]');
 		await expect(row).toBeVisible({ timeout: 15_000 });
-		await expect(row.locator('[data-source-tag]')).toContainText(['Material Design', 'Online only']);
-		await expect(picker.locator('[data-online-tip]')).toHaveText("Online only: shown from the internet the first time; it won't show on a network with no internet.");
+		await expect(row.locator('[data-source-tag]')).toHaveText(['Material Design']);
+		await expect(picker.locator('[data-online-tip]')).toHaveCount(0);
+		await expect(row.locator('[data-preview="ready"] svg')).toBeVisible({ timeout: 15_000 });
 		// Settings › Icons finds the same icons for the same search, in the same order.
 		const pickerKeys = await picker.locator('[data-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
 		await row.getByRole('button', { name: 'Choose mdi:test-tube' }).click();
@@ -159,6 +161,7 @@ test.describe('uploaded icons are in the library', () => {
 		await expect(builtIn.locator('[data-key="mdi:test-tube"]')).toBeVisible({ timeout: 15_000 });
 		const pageKeys = await builtIn.locator('[data-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
 		expect(pageKeys).toEqual(pickerKeys);
+		expect(outside, `requests left HOPS: ${outside.join(', ')}`).toEqual([]);
 	});
 });
 

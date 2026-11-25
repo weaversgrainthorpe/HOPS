@@ -26,7 +26,8 @@
 
   // Settings › Icons: THE icon list (IconList, the icon picker's too: one Search, Category and Sort by
   // over Your icons and the built-in icons, through the one icon search), with Manage categories beside
-  // Upload icons and From address (THE Manage categories dialog, Task 96), then what works offline.
+  // Upload icons and From address (THE Manage categories dialog, Task 96), then how many are built in
+  // (every one works with no internet: HOPS keeps them all, Task 171).
   // Each icon says where it is used, computed by the server from the stored dashboards; deleting one
   // that is in use lists those places first. Every failure is shown on the page; names are text only.
 
@@ -110,9 +111,11 @@
     void loadWebIcons();
   });
 
-  // The offline Iconify bundle, counted from what is registered in this page.
-  const bundledCounts = packagedCounts(listIcons(''));
-  const bundledCount = bundledCounts.total;
+  // The icons this page carries itself (HOPS's own screens' symbols), counted from what is registered.
+  const bundledCount = packagedCounts(listIcons('')).total;
+  // Every built-in Material Design and Simple Icons name, counted from the full name lists (as the
+  // Source buttons count them); null until they are read.
+  let setCounts = $derived(built.names ? packagedCounts(built.names) : null);
 </script>
 
 <!-- The page's actions sit in the title row, as on every Settings page (owner ruling, CA3-08). -->
@@ -204,15 +207,15 @@
 <section class="block note" aria-labelledby="offline-heading">
   <h3 id="offline-heading" class="sub-title">Working with no internet</h3>
   <p class="offline-note" data-testid="shipped-counts">
-    {#if built.info && bundledCount > 0}
-      The built-in icons ({formatCount(built.info.dashboardCount)} app icons, {formatCount(built.info.fontAwesomeCount)} Font Awesome icons and {formatCount(bundledCount)} symbols) show with no internet.
+    {#if built.info && setCounts}
+      The built-in icons ({formatCount(built.info.dashboardCount)} app icons, {formatCount(setCounts.mdi)} Material Design icons, {formatCount(setCounts['simple-icons'])} Simple Icons and {formatCount(built.info.fontAwesomeCount)} Font Awesome icons) all work with no internet.
     {:else}
-      The built-in icons show with no internet{#if built.infoError}, but the app icons couldn't be counted ({built.infoError}){:else if !built.info} (counting the app icons…){/if}{#if bundledCount === 0}; the symbols couldn't be counted{/if}.
+      Every built-in icon works with no internet{#if built.infoError}, but the app icons couldn't be counted ({built.infoError}){:else if !built.info} (counting the app icons…){/if}{#if built.namesState === 'failed'}; the Material Design and Simple Icons couldn't be counted ({built.namesError}){:else if !setCounts} (counting the Material Design and Simple Icons…){/if}.
     {/if}
-    Your own icons are kept in HOPS. A Material Design or Simple Icons name that isn't built in needs the internet the first time it shows; names from other icon sets can't be used.
+    Your own icons are kept in HOPS too. Names from other icon sets can't be used.
   </p>
   {#if bundledCount === 0}
-    <p class="field-error" role="alert">HOPS's own symbols didn't load, so icons need the internet. Reload the page. If this stays, reinstall HOPS the way you installed it.</p>
+    <p class="field-error" role="alert">HOPS's own symbols didn't load with this page, so each one is asked of HOPS as it shows. Reload the page. If this stays, reinstall HOPS the way you installed it.</p>
   {/if}
 </section>
 

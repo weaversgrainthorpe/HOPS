@@ -5,7 +5,8 @@
  *  - Your icons: the icon library's uploaded and saved pictures (filterIcons: by name, or by the
  *    name or path of a place that uses one), then Sort by;
  *  - Built-in icons: everything that ships with HOPS (searchPackaged over the packaged pool:
- *    Dashboard Icons, the Icon library, Material Design and Simple Icons, offline or online only),
+ *    Dashboard Icons, the Icon library, Material Design, Simple Icons and Font Awesome, every one
+ *    built into HOPS),
  *    narrowed by Source (and Material Design's or Font Awesome's own category), then Sort by.
  * Category narrows both. Pure, so it is unit-tested; nothing here draws.
  */
@@ -75,8 +76,6 @@ export interface IconHit {
 	imageUrl?: string;
 	/** Where it is from: "Your icons", "Dashboard Icons", "Material Design", … */
 	source: string;
-	/** Draws with no internet (otherwise it carries the "Online only" mark). */
-	offline: boolean;
 }
 
 /** How many the icon editor's name box offers. */
@@ -90,10 +89,10 @@ export const SUGGESTION_LIMIT = 5;
 export function topIcons(q: IconQuery, limit = SUGGESTION_LIMIT): IconHit[] {
 	if (!q.query.trim()) return [];
 	const r = searchIcons(q);
-	const hits: IconHit[] = r.yours.map((i) => ({ key: `yours:${i.id}`, label: i.name, imageUrl: i.imageUrl, source: YOUR_ICONS.name, offline: true }));
+	const hits: IconHit[] = r.yours.map((i) => ({ key: `yours:${i.id}`, label: i.name, imageUrl: i.imageUrl, source: YOUR_ICONS.name }));
 	for (const i of r.builtIn) {
 		if (hits.length >= limit) break;
-		hits.push({ key: i.key, label: i.label, icon: i.imageUrl ? undefined : i.icon, imageUrl: i.imageUrl, source: SOURCE_LABEL[i.source], offline: i.offline });
+		hits.push({ key: i.key, label: i.label, icon: i.imageUrl ? undefined : i.icon, imageUrl: i.imageUrl, source: SOURCE_LABEL[i.source] });
 	}
 	return hits.slice(0, limit);
 }

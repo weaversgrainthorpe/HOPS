@@ -1,18 +1,19 @@
 // Pictures for the icon-name field's type-ahead suggestions.
 //
-// Most suggestions come from the full mdi / simple-icons NAME list, whose pictures are not in
-// memory. Rather than show an empty box, the visible suggestions are fetched — but only once
-// typing has paused (the list has been stable for `pauseMs`), only whole names from the list
-// (never the half-typed text) and in ONE batched call (Iconify's loadIcons batches per prefix).
-// A name that fails to load is remembered for the session and never asked for again; offline
-// nothing is requested. Every state has something to draw: the icon, a loading mark, or an
-// "unavailable" glyph — never a blank.
+// Most suggestions come from the full built-in NAME lists, whose pictures are not in memory.
+// Rather than show an empty box, the visible suggestions are asked of HOPS (every built-in icon is
+// sent by HOPS itself, Task 171, so whether this browser has the internet doesn't matter) — but
+// only once typing has paused (the list has been stable for `pauseMs`), only whole names from the
+// list (never the half-typed text) and in ONE batched call (Iconify's loadIcons batches per
+// prefix). A name that fails to load is remembered for the session and never asked for again.
+// Every state has something to draw: the icon, a loading mark, or an "unavailable" glyph — never
+// a blank.
 //
 // The loader is framework-free (its Iconify and browser dependencies are injected) so it is
 // unit-tested without a browser; the component re-renders on `onChange`.
 
 /** What a suggestion's picture slot shows. */
-export type SuggestionPreviewState = 'ready' | 'loading' | 'unavailable' | 'offline';
+export type SuggestionPreviewState = 'ready' | 'loading' | 'unavailable';
 
 /** A batched loader with Iconify's loadIcons callback shape, reduced to names. */
 export type BatchLoad = (
@@ -23,7 +24,6 @@ export type BatchLoad = (
 export interface SuggestionPreviewDeps {
 	load: BatchLoad;
 	isLoaded: (name: string) => boolean;
-	isOnline: () => boolean;
 	/** Called whenever a state may have changed (the component bumps a reactive tick). */
 	onChange: () => void;
 	pauseMs?: number;
@@ -67,7 +67,6 @@ export class SuggestionPreviewLoader {
 	state(name: string): SuggestionPreviewState {
 		if (this.deps.isLoaded(name)) return 'ready';
 		if (this.failed.has(name)) return 'unavailable';
-		if (!this.deps.isOnline()) return 'offline';
 		return 'loading';
 	}
 
@@ -79,10 +78,6 @@ export class SuggestionPreviewLoader {
 	}
 
 	private fetch(names: string[]): void {
-		if (!this.deps.isOnline()) {
-			this.deps.onChange();
-			return;
-		}
 		const wanted = namesToFetch(names, this.deps.isLoaded, this.failed, this.inFlight);
 		if (wanted.length === 0) return;
 		for (const n of wanted) this.inFlight.add(n);

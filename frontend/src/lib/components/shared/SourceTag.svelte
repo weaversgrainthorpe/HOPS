@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * THE small tag on a picture: where it comes from ("Material Design", "From an address") or how it
-   * works ("Offline", "Online only", "Chosen"). One look wherever a picture is listed or chosen:
+   * is used ("Chosen"). One look wherever a picture is listed or chosen:
    * Settings › Icons, Settings › Backgrounds and both pickers (UsageGroup's tags are these), and the
    * background picker's chosen pictures.
    */

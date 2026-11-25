@@ -42,11 +42,11 @@ const usage: IconUsage = {
 const base = { library, pool, query: '', category: '', source: '' as const, sort: 'name' as const, usage: null };
 
 describe('searchIcons: one search for Settings › Icons and the icon picker', () => {
-	it('"test-tube" finds the Material Design icons, online only or not, as Settings › Icons does', () => {
+	it('"test-tube" finds the Material Design icons, in the page or not, as Settings › Icons does', () => {
 		const r = searchIcons({ ...base, query: 'test-tube' });
 		expect(r.builtIn.map((i) => i.key)).toEqual(['mdi:test-tube', 'mdi:test-tube-off', 'mdi:test-tube-empty']);
-		expect(r.builtIn.find((i) => i.key === 'mdi:test-tube')).toMatchObject({ source: 'mdi', offline: true });
-		expect(r.builtIn.find((i) => i.key === 'mdi:test-tube-off')).toMatchObject({ source: 'mdi', offline: false });
+		expect(r.builtIn.find((i) => i.key === 'mdi:test-tube')).toMatchObject({ source: 'mdi' });
+		expect(r.builtIn.find((i) => i.key === 'mdi:test-tube-off')).toMatchObject({ source: 'mdi' });
 	});
 
 	it('searches every source at once: Your icons, Dashboard Icons, Material Design and Simple Icons', () => {
@@ -76,15 +76,16 @@ describe('searchIcons: one search for Settings › Icons and the icon picker', (
 });
 
 describe('topIcons: the icon editor\'s name box is the same search', () => {
-	it('offers the first results of searchIcons, in its order (Your icons, then built-in), with the set and online state', () => {
+	it('offers the first results of searchIcons, in its order (Your icons, then built-in), with the set (Task 171: no online state, every icon works with no internet)', () => {
 		const q = { ...base, query: 'test' };
 		const r = searchIcons(q);
 		const listOrder = [...r.yours.map((i) => `yours:${i.id}`), ...r.builtIn.map((i) => i.key)].slice(0, 5);
 		const hits = topIcons(q);
 		expect(hits.map((h) => h.key)).toEqual(listOrder);
-		expect(hits[0]).toMatchObject({ source: 'Your icons', imageUrl: '/icons/lab.png', offline: true });
+		expect(hits[0]).toMatchObject({ source: 'Your icons', imageUrl: '/icons/lab.png' });
+		expect(hits.some((h) => 'offline' in h)).toBe(false);
 		const tube = topIcons({ ...base, query: 'test-tube' });
-		expect(tube.find((h) => h.key === 'mdi:test-tube-off')).toMatchObject({ icon: 'mdi:test-tube-off', source: 'Material Design', offline: false });
+		expect(tube.find((h) => h.key === 'mdi:test-tube-off')).toMatchObject({ icon: 'mdi:test-tube-off', source: 'Material Design' });
 		expect(topIcons({ ...base, query: '  ' })).toEqual([]);
 	});
 });

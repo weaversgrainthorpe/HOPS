@@ -1,17 +1,14 @@
 /**
  * The icon sets HOPS includes, chosen by name (owner ruling, 2026-11-24, Task 166): Material Design
- * Icons and Simple Icons (some of them bundled, the rest fetched from Iconify the first time they
- * show, with the "Online only" mark) and Font Awesome (sent by HOPS itself). A name from any other
- * Iconify set is never fetched: the dialog refuses it, the server refuses a save that adds one, and one
- * already stored shows HOPS's generic icon. Kept in step with the server (iconnames.Prefixes).
+ * Icons, Simple Icons and Font Awesome, every one of their icons built into HOPS and sent by HOPS
+ * itself (Task 171, $lib/icons/hopsIcons). A name from any other Iconify set is never fetched: the
+ * dialog refuses it, the server refuses a save that adds one, and one already stored shows HOPS's
+ * generic icon. Kept in step with the server (iconnames.Prefixes, iconsets.Prefixes).
  */
 import { _api } from '@iconify/svelte';
 
 /** The sets an icon name may come from, in the order the words below name them. */
 export const ICON_NAME_SETS = ['mdi', 'simple-icons', 'fa6-solid', 'fa6-regular', 'fa6-brands'] as const;
-
-/** The only sets ever fetched from the Iconify service (Font Awesome comes from HOPS). */
-const ONLINE_SETS = new Set(['mdi', 'simple-icons']);
 
 const SETS = new Set<string>(ICON_NAME_SETS);
 
@@ -28,33 +25,14 @@ export function iconSetIncluded(name: string | null | undefined): boolean {
 }
 
 /**
- * The Iconify service URL's set, or null when it isn't one: "https://api.iconify.design/mdi.json?icons=a"
- * → "mdi".
+ * The icon component's own fetch (Task 171): it never fetches anything. Every built-in set has HOPS's
+ * own loader ($lib/icons/hopsIcons), so the component only reaches for its fetch for a set HOPS
+ * doesn't include, or a search; each is answered "not found" here, without leaving the page, so the
+ * icon simply isn't drawn (and HOPS's own places show the generic icon instead, ColoredIcon).
+ * Installed once, by the root layout.
  */
-export function iconifyRequestSet(url: string): string | null {
-	try {
-		const m = /^\/([a-z0-9-]+)\.json$/.exec(new URL(url).pathname);
-		return m ? m[1] : null;
-	} catch {
-		return null;
-	}
-}
-
-/**
- * Every request the icon component makes to the Iconify service goes through this: only Material
- * Design Icons and Simple Icons are fetched; anything else (another set, a search) is answered "not
- * found" here without leaving the browser, so the icon simply isn't drawn (and HOPS's own places show
- * the generic icon instead, ColoredIcon). Installed once, by the root layout.
- */
-export function guardIconifyFetch(base: typeof fetch = (...a) => fetch(...a)): typeof fetch {
-	return (input, init) => {
-		const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-		const set = iconifyRequestSet(url);
-		if (set === null || !ONLINE_SETS.has(set)) {
-			return Promise.resolve(new Response('404', { status: 404, statusText: 'Not an icon set HOPS includes' }));
-		}
-		return base(input, init);
-	};
+export function guardIconifyFetch(): typeof fetch {
+	return () => Promise.resolve(new Response('404', { status: 404, statusText: 'Not an icon HOPS sends' }));
 }
 
 /** Install the guard (the root layout calls this before anything draws). */

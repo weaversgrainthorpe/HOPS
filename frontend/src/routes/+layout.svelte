@@ -1,14 +1,14 @@
 <script lang="ts">
-	// Register the embedded Iconify icons before anything renders, so the UI
-	// (and every bundled service icon) draws with no calls to api.iconify.design.
-	// See scripts/generate-icon-bundle.mjs and TENETS.md #10.
+	// Register the icons HOPS's own screens use before anything renders, so they draw at once.
+	// See scripts/generate-icon-bundle.mjs and TENETS.md tenets 3 and 10.
 	import '$lib/icons/offline-bundle';
-	// Font Awesome Free is built in too, but served by HOPS on demand (never in the page's own JS).
-	import { registerFontAwesome } from '$lib/icons/fontAwesome';
+	// Every other built-in icon (Material Design, Simple Icons, Font Awesome) is sent by HOPS on demand
+	// (never in the page's own JS, never from the internet: Task 171).
+	import { registerHopsIcons } from '$lib/icons/hopsIcons';
 	import { onMount } from 'svelte';
-	registerFontAwesome();
-	// Only the icon sets HOPS includes are ever fetched from Iconify (Task 166): every other set is
-	// answered "not found" in the page, never asked for.
+	registerHopsIcons();
+	// The icon component never fetches anything itself (Tasks 166 and 171): any other set is answered
+	// "not found" in the page, never asked for.
 	import { installIconifyGuard } from '$lib/icons/iconSets';
 	installIconifyGuard();
 	import { reloadAnimationsOnReturn } from '$lib/settings/globalAnimations';

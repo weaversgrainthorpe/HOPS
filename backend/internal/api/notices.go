@@ -380,6 +380,9 @@ func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 	if n, ok := r.sampleAddNotice(); ok {
 		out = append(out, n)
 	}
+	if n, ok := r.iconSetsNotice(); ok {
+		out = append(out, n)
+	}
 	if n, ok := r.bgRenameNotice(); ok {
 		out = append(out, n)
 	}

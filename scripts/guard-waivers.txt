@@ -8,17 +8,6 @@
 #   the breach removes its lines here.
 # - Nothing else goes here. A finding with no owning task is fixed, not waived.
 
-# Task 171 (every picture inside HOPS): the browser still fetches the Online-only icon sets.
-csp-no-outside-hosts | backend/internal/api/csp.go | connect-src https://api.iconify.design | 1 | Task 171 | 2026-11-25
-csp-no-outside-hosts | backend/internal/api/csp.go | connect-src https://api.simplesvg.com | 1 | Task 171 | 2026-11-25
-csp-no-outside-hosts | backend/internal/api/csp.go | connect-src https://api.unisvg.com | 1 | Task 171 | 2026-11-25
-no-outside-assets-src | frontend/src/lib/icons/iconSets.ts | api.iconify.design | 1 | Task 171 | 2026-11-25
-no-outside-assets-src | frontend/src/lib/icons/offline-bundle.ts | api.iconify.design | 1 | Task 171 | 2026-11-25
-no-outside-assets-src | frontend/src/routes/+layout.svelte | api.iconify.design | 1 | Task 171 | 2026-11-25
-# The built UI still carries @iconify/svelte's online fallback (its chunk name changes with each build).
-no-outside-assets-build | frontend/build/* | api.iconify.design | 1 | Task 171 | 2026-11-25
-no-outside-assets-build | frontend/build/* | api.simplesvg.com | 1 | Task 171 | 2026-11-25
-
 # Task 170 (one HOPS time zone, tenet 13): times stored unmarked (SQLite's UTC with no Z), formatted in the
 # server's zone, or shown in the browser's zone.
 one-time-zone | backend/internal/api/backgrounds_web_copy.go | sqlite-unmarked-now | 1 | Task 170 | 2026-11-25

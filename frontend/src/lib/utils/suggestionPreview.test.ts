@@ -19,7 +19,6 @@ describe('namesToFetch', () => {
 
 describe('SuggestionPreviewLoader', () => {
 	let loaded: Set<string>;
-	let online: boolean;
 	let calls: string[][];
 	let pendingDone: ((l: string[], m: string[], p: string[]) => void) | null;
 	let onChange: ReturnType<typeof vi.fn<() => void>>;
@@ -33,7 +32,6 @@ describe('SuggestionPreviewLoader', () => {
 		new SuggestionPreviewLoader({
 			load,
 			isLoaded: (n) => loaded.has(n),
-			isOnline: () => online,
 			onChange,
 			pauseMs: 300,
 			timeoutMs: 5000
@@ -42,7 +40,6 @@ describe('SuggestionPreviewLoader', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
 		loaded = new Set(['mdi:server']);
-		online = true;
 		calls = [];
 		pendingDone = null;
 		onChange = vi.fn<() => void>();
@@ -94,14 +91,20 @@ describe('SuggestionPreviewLoader', () => {
 		expect(calls).toEqual([['mdi:a'], ['mdi:b']]);
 	});
 
-	it('offline: requests nothing and says offline', () => {
-		online = false;
-		const l = make();
-		l.schedule(['mdi:a']);
-		vi.advanceTimersByTime(1000);
-		expect(calls).toEqual([]);
-		expect(l.state('mdi:a')).toBe('offline');
-		expect(l.state('mdi:server')).toBe('ready');
+	it('asks HOPS whether or not this browser has the internet (Task 171: every icon comes from HOPS)', () => {
+		const was = Object.getOwnPropertyDescriptor(Navigator.prototype, 'onLine');
+		Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+		try {
+			const l = make();
+			expect(l.state('mdi:a')).toBe('loading');
+			l.schedule(['mdi:a']);
+			vi.advanceTimersByTime(300);
+			expect(calls).toEqual([['mdi:a']]);
+			expect(l.state('mdi:server')).toBe('ready');
+		} finally {
+			delete (navigator as unknown as Record<string, unknown>).onLine;
+			if (was) Object.defineProperty(Navigator.prototype, 'onLine', was);
+		}
 	});
 
 	it('a batch that never answers fails after the timeout (aborted, unavailable)', () => {

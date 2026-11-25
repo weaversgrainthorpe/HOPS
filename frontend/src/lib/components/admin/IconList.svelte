@@ -70,7 +70,7 @@
    * one Search, Category and Sort by at the top, filtering both sections, through the one icon search
    * ($lib/icons/iconSearch): Your icons (uploaded, or saved by HOPS from your devices' own pages), with
    * Upload icons and From address (both always into Uploads); then the built-in icons (PackagedIcons, with their
-   * Source chips and the "Online only" mark). Each list pages (the shared pager). Each icon says where
+   * Source chips; every one works with no internet). Each list pages (the shared pager). Each icon says where
    * it is used, computed by the server from the stored dashboards; Edit… and Delete (with where it is
    * used first) are the shared IconManageDialogs.
    *
@@ -265,8 +265,8 @@
   }
 
   function chooseBuiltIn(item: PackagedIcon) {
-    // A Dashboard Icons picture is its address; any other is its Iconify name (online only or not,
-    // the same as typing it in the icon editor).
+    // A Dashboard Icons picture is its address; any other is its Iconify name (the same as typing it
+    // in the icon editor).
     onchoose?.(item.imageUrl ? { icon: '', imageUrl: item.imageUrl } : { icon: item.icon ?? '' });
   }
 

@@ -3,8 +3,8 @@
    * THE icon picker ("Choose an icon"), opened only by the one icon editor (IconEditModal, through
    * Browse; a grep guard, oneIconWay.test.ts, keeps it so). It is Settings › Icons' own list (IconList)
    * in choose mode, so the same search gives the same icons, in the same order, from the same sources:
-   * Your icons, then every built-in icon (Dashboard Icons, the Icon library, Material Design and Simple
-   * Icons; one not in the offline bundle carries the "Online only" mark). Choose on a row picks it and
+   * Your icons, then every built-in icon (Dashboard Icons, the Icon library, Material Design, Simple
+   * Icons and Font Awesome; every one works with no internet). Choose on a row picks it and
    * closes the picker (a click chooses, so there is no Save and no Cancel: the × closes it).
    *
    * In place it uploads and adds From address, always into Uploads (owner rulings Task 90 and Task 95:

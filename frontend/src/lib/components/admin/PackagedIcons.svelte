@@ -8,7 +8,6 @@
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { onDestroy, untrack } from 'svelte';
   import Icon, { iconLoaded, loadIcons } from '@iconify/svelte';
-  import { isFontAwesome } from '$lib/icons/fontAwesome';
   import { toast } from '$lib/stores/toast';
   import { iconLibrary } from '$lib/icons/iconLibrary';
   import { usedByLine, type IconUsage } from '$lib/icons/iconManage';
@@ -24,8 +23,6 @@
     paginate,
     SOURCE_LABEL,
     SOURCE_ORDER,
-    ONLINE_ONLY,
-    ONLINE_ONLY_TIP,
     type PackagedIcon,
     type PackagedSource
   } from '$lib/icons/packagedIcons';
@@ -50,9 +47,10 @@
   // Everything that ships with HOPS (Dashboard Icons, the Icon library, Material Design, Simple
   // Icons and Font Awesome), found by the list's one search (searchIcons), this section's own Source chips (each with
   // how many it holds in all), and one page of results at a time (the shared pager, rows per page
-  // remembered in this browser). Offline icons draw at once; an online-only name is fetched only after
-  // a pause, in one batch (the icon editor's SuggestionPreviewLoader), and a failure shows the "Preview
-  // unavailable" glyph; such an icon carries the "Online only" mark. On Settings › Icons each row has
+  // remembered in this browser). Every one works with no internet (Task 171): the icons the page
+  // carries draw at once; any other is asked of HOPS only after a pause, in one batch (the icon
+  // editor's SuggestionPreviewLoader), and a failure shows the "Preview unavailable" glyph, never a
+  // blank. On Settings › Icons each row has
   // "Copy name" and lists where it is used (Locate); in the picker each row has Choose.
   // Material Design and Font Awesome each add their own category drop-down under Source (Task 149,
   // $lib/icons/setCategories): the shared CategorySelect, A–Z with counts, All first and "Not in a
@@ -113,7 +111,6 @@
   });
   // Named in words that read after "Nothing matches … in" (never a reserved value, Task 150).
   let chosen = $derived(builtInFilterPhrases(source, category, setCategory, lib.categories));
-  let onlineShown = $derived(shown.items.some((i) => !i.offline));
   function clearFind() {
     query = '';
     category = '';
@@ -140,54 +137,34 @@
     untrack(() => (page = 1));
   });
 
-  // ── Pictures for online-only names ───────────────────────────────────
+  // ── Pictures HOPS sends ──────────────────────────────────────────────
+  // Every built-in icon the page doesn't carry comes from HOPS itself (hopsIcons.ts), so its picture
+  // is asked for whether or not this browser has the internet (owner NE14, 2026-11-24: Font Awesome
+  // stayed on the loading square; Task 171: every set since).
   let previewTick = $state(0);
-  const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
-  const loadPictures = (names: string[], done: (l: string[], m: string[], p: string[]) => void) =>
-    loadIcons(names, (loaded, missing, pending) => {
-      const full = (l: { prefix: string; name: string }[]) => l.map((i) => `${i.prefix}:${i.name}`);
-      done(full(loaded), full(missing), full(pending));
-    });
   const pictures = new SuggestionPreviewLoader({
-    load: loadPictures,
+    load: (names, done) =>
+      loadIcons(names, (loaded, missing, pending) => {
+        const full = (l: { prefix: string; name: string }[]) => l.map((i) => `${i.prefix}:${i.name}`);
+        done(full(loaded), full(missing), full(pending));
+      }),
     isLoaded: (name) => iconLoaded(name),
-    isOnline,
     onChange: () => {
       previewTick++;
     }
   });
-  // Font Awesome works with no internet but isn't in the page: HOPS sends each picture when it is
-  // first shown (fontAwesome.ts). So its pictures are fetched like online ones, from HOPS, whether or
-  // not this browser has the internet (owner NE14, 2026-11-24: they stayed on the loading square).
-  const faPictures = new SuggestionPreviewLoader({
-    load: loadPictures,
-    isLoaded: (name) => iconLoaded(name),
-    isOnline: () => true,
-    onChange: () => {
-      previewTick++;
-    }
-  });
-  onDestroy(() => {
-    pictures.dispose();
-    faPictures.dispose();
-  });
+  onDestroy(() => pictures.dispose());
 
-  // The page on show changed: once it has been stable for the pause, fetch its pictures that the page
-  // doesn't carry (online-only names, and Font Awesome from HOPS) in one batch each. Typing restarts
-  // the pause, so nothing is fetched per keystroke.
+  // The page on show changed: once it has been stable for the pause, ask HOPS for its pictures that
+  // the page doesn't carry, in one batch. Typing restarts the pause, so nothing is fetched per keystroke.
   $effect(() => {
     const names = shown.items.filter((i) => i.icon).map((i) => i.icon as string);
-    const fa = names.filter(isFontAwesome);
-    const online = shown.items.filter((i) => i.icon && !i.offline && !isFontAwesome(i.icon)).map((i) => i.icon as string);
-    untrack(() => {
-      pictures.schedule(online);
-      faPictures.schedule(fa);
-    });
+    untrack(() => pictures.schedule(names));
   });
 
   function pictureState(name: string) {
     void previewTick;
-    return (isFontAwesome(name) ? faPictures : pictures).state(name);
+    return pictures.state(name);
   }
 
   // Dashboard Icons images that failed to load (shown as unavailable, never a blank box).
@@ -202,8 +179,8 @@
     <p class="muted small intro">Icons that come with HOPS: click Choose to use one. The search above matches their names.</p>
   {:else}
     <p class="muted small intro">
-      Icons that come with HOPS. They can't be changed or deleted here; see which set each is from and whether it works with no
-      internet, and copy a name to use in the icon editor. The search at the top of the page matches their names.
+      Icons that come with HOPS. Every one of them works with no internet. They can't be changed or deleted here; see which set
+      each is from, and copy a name to use in the icon editor. The search at the top of the page matches their names.
     </p>
   {/if}
 
@@ -261,7 +238,7 @@
     <LoadError
       what="the full Material Design, Simple Icons and Font Awesome name lists"
       error={namesError}
-      note="Only the offline Material Design and Simple Icons are listed, and no Font Awesome icons."
+      note="Only the Material Design and Simple Icons that HOPS's own screens use are listed, and no Font Awesome icons."
       retryLabel="Retry the icon name lists"
       onretry={onRetryNames}
     />
@@ -281,10 +258,6 @@
       {#if namesState === 'loading'}
         <p class="muted still-loading" role="status">The full name lists are still loading, so more icons may appear.</p>
       {/if}
-      {#if onlineShown}
-        <!-- What the "Online only" mark means, wherever it shows (Settings › Icons and the icon picker). -->
-        <p class="muted small hint online-tip" data-online-tip>{ONLINE_ONLY}: {ONLINE_ONLY_TIP}</p>
-      {/if}
       <ul class="icon-grid" aria-label="Built-in icons">
         {#each shown.items as item (item.key)}
           {@const uses = packagedUses(usage, item)}
@@ -296,7 +269,6 @@
             parts={[
               ...(item.name !== item.label ? [{ text: item.name }] : []),
               { text: SOURCE_LABEL[item.source], kind: 'tag' as const },
-              { text: item.offline ? 'Offline' : ONLINE_ONLY, kind: 'tag' as const },
               ...(cat && cat !== SOURCE_LABEL[item.source] ? [{ text: cat }] : []),
               ...(choosing && isCurrent(item) ? [{ text: 'Chosen', kind: 'tag' as const }] : [])
             ]}
@@ -326,14 +298,13 @@
                   {:else if pv === 'loading'}
                     <span data-preview="loading" role="img" aria-label="Loading preview" title="Loading preview"><span class="loading-mark" style:width="{glyph}px" style:height="{glyph}px"></span></span>
                   {:else}
-                    {@const why = pv === 'offline' ? 'Preview unavailable (offline)' : 'Preview unavailable'}
-                    <span class="unavailable" data-preview={pv} role="img" aria-label={why} title={why}>
+                    <span class="unavailable" data-preview={pv} role="img" aria-label="Preview unavailable" title="Preview unavailable">
                       <Icon icon="mdi:image-off-outline" width={glyph} />
                     </span>
                   {/if}
                 {/if}
               {/snippet}
-              <PreviewThumb name={item.label} source={`${SOURCE_LABEL[item.source]} · ${item.offline ? 'Offline' : ONLINE_ONLY}`} picture={pic} />
+              <PreviewThumb name={item.label} source={SOURCE_LABEL[item.source]} picture={pic} />
             {/snippet}
             {#snippet actions()}
               {#if choosing}
@@ -395,10 +366,6 @@
 
   .small {
     font-size: var(--font-small);
-  }
-
-  .online-tip {
-    margin: 0 0 0.5rem;
   }
 
   .still-loading {

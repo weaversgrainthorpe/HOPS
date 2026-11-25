@@ -1,27 +1,19 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken } from '../helpers';
+import { HOPS_ICON_ROUTE, parseHopsIconRequest, refuseOutsideHops, type HopsIconRequest } from './outsideHops';
 
-// The icon-name field in "Edit icon" has a readable
-// placeholder and hint, and type-ahead suggestions drawn from the icons HOPS has offline
-// (the bundled Iconify set + the imported dashboard-icons). Driven with the real keyboard.
-
-const ICONIFY_HOSTS = /(api\.)?(iconify\.design|simplesvg\.com|unisvg\.com)/;
+// The icon-name field in "Edit icon" has a readable placeholder and hint, and type-ahead suggestions
+// drawn from the icons built into HOPS (the page's own icons, every other built-in icon sent by HOPS
+// itself, and the Dashboard Icons). Driven with the real keyboard. Task 171: no request ever leaves
+// HOPS; the specs watch (and, where they say so, hold up or refuse) HOPS's own icon address.
 
 let made = '';
+let outside: string[] = [];
 
-interface IconifyRequest { host: string; prefix: string; names: string[] }
+type IconifyRequest = HopsIconRequest;
+const parseIconifyRequest = parseHopsIconRequest;
 
-/** An Iconify API request: https://<host>/<prefix>.json?icons=a,b */
-function parseIconifyRequest(url: string): IconifyRequest {
-	const u = new URL(url);
-	return {
-		host: u.host,
-		prefix: u.pathname.replace(/^\//, '').replace(/\.json$/, ''),
-		names: (u.searchParams.get('icons') || '').split(',').filter(Boolean)
-	};
-}
-
-/** A successful Iconify answer drawing a square for every requested name. */
+/** An answer drawing a square for every requested name (in the Iconify form HOPS sends). */
 function svgResponse(r: IconifyRequest) {
 	return {
 		status: 200,
@@ -41,7 +33,7 @@ async function expectEveryPictureSettled(options: Locator, unavailableLabel: str
 	for (let i = 0; i < n; i++) {
 		const opt = options.nth(i);
 		const slot = opt.locator('[data-preview]');
-		await expect(slot).toHaveAttribute('data-preview', /^(ready|unavailable|offline)$/, { timeout: 15_000 });
+		await expect(slot).toHaveAttribute('data-preview', /^(ready|unavailable)$/, { timeout: 15_000 });
 		await expect(slot.locator('svg')).toBeVisible();
 		const state = await slot.getAttribute('data-preview');
 		if (state !== 'ready') {
@@ -55,16 +47,15 @@ async function expectEveryPictureSettled(options: Locator, unavailableLabel: str
 	return { unavailable };
 }
 
-/** Requests hold only names from the visible list, at most one batch per prefix per API host
- *  (Iconify tries its fallback hosts when one is unreachable), and every expected name was asked. */
+/** Requests to HOPS's icon address hold only names from the visible list, at most one batch per
+ *  set, and every expected name was asked. */
 function expectBatched(reqs: IconifyRequest[], expected: string[], visible: string[]) {
-	const perHostPrefix = new Map<string, number>();
+	const perPrefix = new Map<string, number>();
 	for (const r of reqs) {
-		const k = `${r.host}|${r.prefix}`;
-		perHostPrefix.set(k, (perHostPrefix.get(k) || 0) + 1);
+		perPrefix.set(r.prefix, (perPrefix.get(r.prefix) || 0) + 1);
 		for (const n of r.names) expect(visible).toContain(`${r.prefix}:${n}`);
 	}
-	for (const [k, c] of perHostPrefix) expect(c, `requests for ${k}`).toBe(1);
+	for (const [k, c] of perPrefix) expect(c, `requests for ${k}`).toBe(1);
 	const asked = new Set(reqs.flatMap((r) => r.names));
 	for (const n of expected) expect(asked.has(n), `${n} was asked for`).toBe(true);
 }
@@ -99,13 +90,14 @@ async function seedAndOpenIconEditor(page: Page, context: BrowserContext): Promi
 	return field;
 }
 
-// No test here may reach the internet: Iconify hosts are refused unless a test routes them
-// itself (a later page.route takes precedence).
-test.beforeEach(async ({ page }) => {
-	await page.route(ICONIFY_HOSTS, (route) => route.abort());
+// No test here may reach outside HOPS (Task 171): every such request is refused and recorded, and
+// each test fails if there was one.
+test.beforeEach(async ({ page }, testInfo) => {
+	outside = await refuseOutsideHops(page, String(testInfo.project.use.baseURL));
 });
 
 test.afterEach(async ({ page, context }) => {
+	expect(outside, `requests left HOPS: ${outside.join(', ')}`).toEqual([]);
 	if (!made) return;
 	const id = made;
 	made = '';
@@ -171,17 +163,17 @@ test.describe('icon field is readable', () => {
 });
 
 test.describe('icon type-ahead', () => {
-	test('suggests the top 5 from every icon name and narrows as you type; pictures load after a pause (Iconify API blocked)', async ({ page, context }) => {
+	test('suggests the top 5 from every icon name and narrows as you type; pictures are asked of HOPS after a pause (HOPS\'s icon address refusing)', async ({ page, context }) => {
 		const external: IconifyRequest[] = [];
-		await page.route(ICONIFY_HOSTS, (route) => { external.push(parseIconifyRequest(route.request().url())); return route.abort(); });
+		await page.route(HOPS_ICON_ROUTE, (route) => { external.push(parseIconifyRequest(route.request().url())); return route.abort(); });
 		const field = await seedAndOpenIconEditor(page, context);
 		await field.focus();
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.press('Backspace');
 		// The top 5 of the one icon search (Task 68b fix round 1), for names that are neither in the
-		// offline set nor Icon library rows, so every picture is fetched after the pause.
+		// page's own icons nor Icon library rows, so every picture is asked of HOPS after the pause.
 		await page.keyboard.type('mdi:account-c');
-		// Nothing goes online while typing.
+		// Nothing is asked for while typing.
 		expect(external).toEqual([]);
 		const list = page.getByRole('listbox', { name: 'Icon suggestions' });
 		await expect(list).toBeVisible();
@@ -194,8 +186,8 @@ test.describe('icon type-ahead', () => {
 		// The order Settings › Icons and the picker give: prefix matches, shorter names first, then A–Z.
 		expect(await labels()).toEqual(['mdi:account-cog', 'mdi:account-card', 'mdi:account-cash', 'mdi:account-check', 'mdi:account-child']);
 		const first = await icons();
-		// After the pause the others were asked for in one batch; the API is unreachable, so each
-		// shows the "unavailable" glyph — never an empty box.
+		// After the pause the others were asked of HOPS in one batch; its icon address is refused here,
+		// so each shows the "unavailable" glyph — never an empty box.
 		const stage1 = await expectEveryPictureSettled(options, 'Preview unavailable');
 		expect(stage1.unavailable.length).toBeGreaterThan(0);
 		expectBatched(external, stage1.unavailable, first);
@@ -210,7 +202,7 @@ test.describe('icon type-ahead', () => {
 		const stage2 = await expectEveryPictureSettled(options, 'Preview unavailable');
 		await page.waitForTimeout(800);
 		// Only names not tried before were asked for (failures are remembered), only from this list,
-		// and the half-typed text never went online.
+		// and the half-typed text was never asked for.
 		const fresh = external.slice(stage1Count);
 		const tried = new Set(stage1.unavailable);
 		expectBatched(fresh, stage2.unavailable.filter((n) => !tried.has(n)), second);
@@ -220,10 +212,9 @@ test.describe('icon type-ahead', () => {
 
 	test('a half name is never fetched; the visible suggestions are, after a pause; a known name previews', async ({ page, context }) => {
 		const requested: IconifyRequest[] = [];
-		await page.route(ICONIFY_HOSTS, (route) => {
-			const r = parseIconifyRequest(route.request().url());
-			requested.push(r);
-			return route.fulfill(svgResponse(r));
+		await page.route(HOPS_ICON_ROUTE, (route) => {
+			requested.push(parseIconifyRequest(route.request().url()));
+			return route.continue();
 		});
 		const field = await seedAndOpenIconEditor(page, context);
 		await field.focus();
@@ -245,14 +236,14 @@ test.describe('icon type-ahead', () => {
 		await expect(page.locator('#icon-preview-status')).toBeEmpty();
 	});
 
-	test('API unreachable: a known name that is not bundled shows "preview unavailable (offline)", never a blank', async ({ page, context }) => {
+	test('HOPS\'s icon address failing: a known name not in the page says HOPS couldn\'t send it, never a blank', async ({ page, context }) => {
 		const requested: IconifyRequest[] = [];
-		await page.route(ICONIFY_HOSTS, (route) => { requested.push(parseIconifyRequest(route.request().url())); return route.abort(); });
+		await page.route(HOPS_ICON_ROUTE, (route) => { requested.push(parseIconifyRequest(route.request().url())); return route.fulfill({ status: 500, body: 'boom' }); });
 		const field = await seedAndOpenIconEditor(page, context);
 		await field.focus();
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.type('mdi:account-cowboy-hat');
-		await expect(page.locator('#icon-preview-status')).toContainText('Preview unavailable (offline)', { timeout: 15_000 });
+		await expect(page.locator('#icon-preview-status')).toHaveText("Preview unavailable: HOPS couldn't send this icon. Reload the page; if it stays, see Settings › Logs.", { timeout: 15_000 });
 		await expect(page.locator('.icon-preview svg')).toHaveCount(0);
 		const options = page.getByRole('listbox', { name: 'Icon suggestions' }).getByRole('option');
 		const visible = await options.locator('.suggestion-label').allTextContents();
@@ -260,48 +251,41 @@ test.describe('icon type-ahead', () => {
 		expect(names.has('account-cowboy-hat')).toBe(true);
 		for (const n of names) expect(visible).toContain(`mdi:${n}`);
 		await expectEveryPictureSettled(options, 'Preview unavailable');
-		// A bundled icon still previews at once.
+		// One of the page's own icons still previews at once.
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.type('mdi:server');
 		await expect(page.locator('.icon-preview svg')).toBeVisible();
 		await expect(page.locator('#icon-preview-status')).toBeEmpty();
 	});
 
-	test('browser offline: suggestions request nothing and show "Preview unavailable (offline)"', async ({ page, context }) => {
+	test('no internet (every address outside HOPS refused): every suggestion still draws, sent by HOPS (Task 171)', async ({ page, context }) => {
 		const requested: IconifyRequest[] = [];
-		await page.route(ICONIFY_HOSTS, (route) => { requested.push(parseIconifyRequest(route.request().url())); return route.abort(); });
+		await page.route(HOPS_ICON_ROUTE, (route) => {
+			requested.push(parseIconifyRequest(route.request().url()));
+			return route.continue();
+		});
 		const field = await seedAndOpenIconEditor(page, context);
 		await field.focus();
-		// Let the names list and the dashboard-icons list load while online.
 		await page.keyboard.press('ControlOrMeta+a');
-		await page.keyboard.type('mdi:serv');
+		await page.keyboard.type('mdi:account-cowb');
 		const options = page.getByRole('listbox', { name: 'Icon suggestions' }).getByRole('option');
-		// The first suggestion is the mdi:server icon (as its own Material Design row, or the Icon library's row
-		// "Server Hardware" when that list has arrived first: the same icon either way).
-		await expect(options.first()).toHaveAttribute('data-icon', 'mdi:server');
-		await expect(page.locator('#icon-suggest-status')).not.toContainText('Loading the Dashboard Icons');
-		await page.waitForTimeout(800);
-		requested.length = 0;
-		await context.setOffline(true);
-		try {
-			await page.keyboard.press('ControlOrMeta+a');
-			await page.keyboard.type('mdi:account-cowb');
-			await expect(options.first()).toBeVisible();
-			const settled = await expectEveryPictureSettled(options, 'Preview unavailable (offline)');
-			expect(settled.unavailable.length).toBeGreaterThan(0);
-			await page.waitForTimeout(800);
-			expect(requested).toEqual([]);
-		} finally {
-			await context.setOffline(false);
-		}
+		await expect(options.first()).toBeVisible();
+		const n = await options.count();
+		for (let i = 0; i < n; i++) await expect(options.nth(i).locator('[data-preview="ready"] svg')).toBeVisible({ timeout: 10_000 });
+		// Simple Icons too: a name not in the page, drawn from HOPS, and previewed.
+		await page.keyboard.press('ControlOrMeta+a');
+		await page.keyboard.type('simple-icons:forgejo');
+		await expect(page.locator('.icon-preview svg')).toBeVisible({ timeout: 10_000 });
+		await expect(page.locator('#icon-preview-status')).toBeEmpty();
+		expect(requested.some((r) => r.prefix === 'simple-icons' && r.names.includes('forgejo'))).toBe(true);
+		expect(requested.length).toBeGreaterThan(0);
 	});
 
-	test('with the API answering, every suggestion draws its icon after the pause; retyping asks again for nothing', async ({ page, context }) => {
+	test('with HOPS answering, every suggestion draws its icon after the pause; retyping asks again for nothing', async ({ page, context }) => {
 		const requested: IconifyRequest[] = [];
-		await page.route(ICONIFY_HOSTS, (route) => {
-			const r = parseIconifyRequest(route.request().url());
-			requested.push(r);
-			return route.fulfill(svgResponse(r));
+		await page.route(HOPS_ICON_ROUTE, (route) => {
+			requested.push(parseIconifyRequest(route.request().url()));
+			return route.continue();
 		});
 		const field = await seedAndOpenIconEditor(page, context);
 		await field.focus();
@@ -326,8 +310,8 @@ test.describe('icon type-ahead', () => {
 		expect(requested).toHaveLength(1);
 	});
 
-	test('a slow API shows the loading mark, then the icons', async ({ page, context }) => {
-		await page.route(ICONIFY_HOSTS, async (route) => {
+	test('a slow answer from HOPS shows the loading mark, then the icons', async ({ page, context }) => {
+		await page.route(HOPS_ICON_ROUTE, async (route) => {
 			await new Promise((r) => setTimeout(r, 1500));
 			await route.fulfill(svgResponse(parseIconifyRequest(route.request().url()))).catch(() => {});
 		});
@@ -454,7 +438,6 @@ test.describe('icon type-ahead', () => {
 	for (const [theme, file] of [['dark', 'proxmox-light'], ['light', 'proxmox']] as const) {
 		test(`suggests imported dashboard-icons; accepting one sets the picture (${theme} theme: ${file}.svg drawn, proxmox.svg stored)`, async ({ page, context }) => {
 			await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
-			await page.route(ICONIFY_HOSTS, (route) => route.abort());
 			const field = await seedAndOpenIconEditor(page, context);
 			await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 			const drawn = new RegExp(`^/api/icons/dashboard/${file}\\.svg\\?v=[0-9a-f]{10}$`);

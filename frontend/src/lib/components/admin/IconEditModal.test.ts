@@ -155,6 +155,62 @@ describe('IconEditModal: only the icon sets HOPS includes', () => {
 	});
 });
 
+// Task 171: every built-in icon is sent by HOPS itself, so a typed name previews with no internet,
+// and HOPS's icon address failing says so in plain words (never "offline", never a blank).
+describe('IconEditModal: the live preview asks HOPS, never the internet (Task 171)', () => {
+	async function typeKnown(name: string, answer: (url: string) => Response) {
+		const { registerHopsIcons } = await import('$lib/icons/hopsIcons');
+		registerHopsIcons();
+		names.load.mockResolvedValue({ suggest: [name], known: new Set([name]) });
+		const asked: string[] = [];
+		const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (u) => {
+			asked.push(String(u));
+			return answer(String(u));
+		});
+		const online = Object.getOwnPropertyDescriptor(Navigator.prototype, 'onLine');
+		Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+		const p = open();
+		p.onIconChange.mockClear();
+		await fireEvent.input(screen.getByRole('combobox'), { target: { value: name } });
+		const restore = () => {
+			fetchSpy.mockRestore();
+			delete (navigator as unknown as Record<string, unknown>).onLine;
+			if (online) Object.defineProperty(Navigator.prototype, 'onLine', online);
+		};
+		return { p, asked, restore };
+	}
+
+	it('a Material Design name not in the page is asked of HOPS and previews with the browser offline', async () => {
+		const { p, asked, restore } = await typeKnown('mdi:server-network-off', () =>
+			new Response(JSON.stringify({ prefix: 'mdi', icons: { 'server-network-off': { body: '<path d="M0 0h1v1H0z"/>' } } }))
+		);
+		try {
+			await waitFor(() => expect(p.onIconChange).toHaveBeenCalledWith('mdi:server-network-off'), { timeout: 3000 });
+			expect(asked).toEqual(['/api/icons/iconify/mdi.json?icons=server-network-off']);
+			expect(document.getElementById('icon-preview-status')?.textContent ?? '').not.toMatch(/offline/i);
+		} finally {
+			restore();
+		}
+	});
+
+	it('HOPS\'s icon address failing says so, in plain words, with what to do', async () => {
+		const { p, asked, restore } = await typeKnown('simple-icons:forgejo', () => new Response('no', { status: 500 }));
+		try {
+			await waitFor(
+				() =>
+					expect(document.getElementById('icon-preview-status')?.textContent).toBe(
+						"Preview unavailable: HOPS couldn't send this icon. Reload the page; if it stays, see Settings › Logs."
+					),
+				{ timeout: 3000 }
+			);
+			expect(asked.every((u) => u.startsWith('/api/icons/iconify/simple-icons.json?icons='))).toBe(true);
+			expect(p.onIconChange).not.toHaveBeenCalledWith('simple-icons:forgejo');
+		} finally {
+			restore();
+		}
+	});
+});
+
 describe('IconEditModal: Save waits for an upload (R10)', () => {
 	it('while a picture uploads, Save is held (busy); it is pressable again when the upload ends', async () => {
 		let finish!: (v: unknown) => void;

@@ -22,7 +22,7 @@ import (
 // (a dashboard's, tab's, folder's or tile's iconUrl) is fetched once into Your icons (Uploads, named
 // after the address; the same picture twice is one icon) and that copy is used. There is no "online"
 // mode for an icon you add. Built-in icon sets chosen by name (mdi:server, Simple Icons) are names,
-// not pictures at an address: they keep their own "Online only" set mark and are never copied here.
+// not pictures at an address: every one of them is built into HOPS (Task 171), so none is copied here.
 //
 // The fetch is the icon From address route's exactly (icons_found.go): discovery.FetchImage (the
 // shared SSRF guard, bounded redirects, no credentials, 5 s per picture), the icon size limit, and

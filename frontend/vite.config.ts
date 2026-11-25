@@ -1,5 +1,7 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
+// @ts-ignore - a plain .mjs build helper
+import iconifyOwnEndpoint from './scripts/iconify-own-endpoint.mjs';
 // @ts-ignore - fs is available in Node.js environment
 import { readFileSync, readdirSync } from 'fs';
 // @ts-ignore - crypto is available in Node.js environment
@@ -47,7 +49,8 @@ function presetsVersion(): string {
 }
 
 export default defineConfig({
-	plugins: [sveltekit()],
+	// iconifyOwnEndpoint: the shipped page names no outside icon service (Task 171).
+	plugins: [iconifyOwnEndpoint(), sveltekit()],
 	define: {
 		__APP_VERSION__: JSON.stringify(pkg.version),
 		__PACKAGED_ICONS_VERSION__: JSON.stringify(packagedIconsVersion()),

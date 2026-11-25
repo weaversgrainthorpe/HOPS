@@ -27,6 +27,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/helperbundle"
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
+	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
 	"github.com/weaversgrainthorpe/HOPS/internal/packedfs"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
@@ -88,6 +89,7 @@ type Router struct {
 	trustedListBad   bool          // the saved trusted proxy list couldn't be read: none is trusted (trustedListNotice)
 	notices          noticeState   // dismissed one-time notices (notices.go)
 	sampleProblem    string        // why the built-in Sample fails the save checks, or "" (sample_check.go)
+	iconSetsProblem  string        // which built-in icon sets couldn't be read at start, or "" (icon_sets_check.go)
 	sampleAddProblem string        // why the one-time add of the 3.2 sample failed at start, or "" (sample_check.go)
 	bgCopy           bgCopyState   // web-address backgrounds copied into HOPS (backgrounds_web_copy.go)
 	iconCopy         copyState     // web-address icons copied into HOPS (icons_web_copy.go)
@@ -435,8 +437,9 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		}
 	})
 
-	r.notices.load(db) // a failure is logged and retried on GET /api/config
-	r.checkSample()    // a bad built-in Sample is a sticky notice (sample_check.go)
+	r.notices.load(db)              // a failure is logged and retried on GET /api/config
+	r.checkSample()                 // a bad built-in Sample is a sticky notice (sample_check.go)
+	r.checkIconSets(iconsets.Check) // a damaged built-in icon set is a sticky notice (icon_sets_check.go)
 	// 3.2: the background category "Uploaded" becomes "Uploads"; a failure is a notice (backgrounds_rename.go).
 	if err := r.renameUploadedBackgroundCategory(); err != nil {
 		slog.Error("could not rename the Uploaded background category", "component", "backgrounds", "error", err)
@@ -724,7 +727,7 @@ func (r *Router) setupRoutes() {
 
 	// Serve dashboard icons (from homarr-labs/dashboard-icons)
 	r.handle("/api/icons/dashboard/", r.serveDashboardIcons)
-	// Font Awesome Free's icons, built in, in the Iconify API's form (icons_iconify.go). Public, like
+	// Every built-in icon set's icons (Material Design, Simple Icons, Font Awesome), in the Iconify API's form (icons_iconify.go). Public, like
 	// the Dashboard Icons: a tile's icon must draw for a visitor, and the answer carries no names.
 	r.handle("/api/icons/iconify/", r.serveIconifySet)
 

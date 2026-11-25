@@ -19,8 +19,8 @@
   import { iconUrlSummary, nameFromFile, uploadTypeProblem, ICON_UPLOAD_TYPES, UPLOADS_PLACE, PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
   import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
   import { topIcons, type IconHit } from '$lib/icons/iconSearch';
-  import { buildPackagedPool, ONLINE_ONLY } from '$lib/icons/packagedIcons';
-  import { FA_PREFIXES, isFontAwesome } from '$lib/icons/fontAwesome';
+  import { buildPackagedPool } from '$lib/icons/packagedIcons';
+  import { HOPS_ICON_PREFIXES } from '$lib/icons/hopsIcons';
   import { builtInIcons, ensureBuiltInIcons } from '$lib/icons/builtInIcons';
   import SourceTag from '../shared/SourceTag.svelte';
   import { SuggestionPreviewLoader } from '$lib/utils/suggestionPreview';
@@ -97,8 +97,8 @@
   // ── Type-ahead ───────────────────────────────
   // THE icon search (Task 68b fix round 1, UI1): the name box offers the first few icons of the one
   // search Settings › Icons and the picker use ($lib/icons/iconSearch topIcons): Your icons, then every
-  // built-in icon (Dashboard Icons, the Icon library, Material Design, Simple Icons), in that order,
-  // each with its set and the "Online only" mark. A list that couldn't be read is said under the
+  // built-in icon (Dashboard Icons, the Icon library, Material Design, Simple Icons, Font Awesome), in
+  // that order, each with its set. A list that couldn't be read is said under the
   // box, never silently treated as "no icons". The full names list also tells the live preview
   // whether a typed name exists (knownNames).
   const bundled = listIcons('');
@@ -152,11 +152,11 @@
   // Most suggestions come from the names-only list, so their pictures are not in memory. Once the
   // list has been stable for a pause in typing, the visible ones are loaded in ONE batched call
   // (loadIcons batches per prefix) — only whole names from the list, never the half-typed text,
-  // nothing while typing continues. Until then a subtle loading mark shows; offline or a failed
-  // load shows an "unavailable" glyph (failures are remembered for the session, so they are not
-  // asked for again). iconLoaded is not reactive, so `previewTick` re-renders the list.
+  // nothing while typing continues. Every one is asked of HOPS (Task 171: never the internet). Until
+  // then a subtle loading mark shows; a failed load shows an "unavailable" glyph (failures are
+  // remembered for the session, so they are not asked for again). iconLoaded is not reactive, so
+  // `previewTick` re-renders the list.
   let previewTick = $state(0);
-  const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
   const suggestionPictures = new SuggestionPreviewLoader({
     load: (names, done) =>
       loadIcons(names, (loaded, missing, pending) => {
@@ -164,7 +164,6 @@
         done(full(loaded), full(missing), full(pending));
       }),
     isLoaded: (name) => iconLoaded(name),
-    isOnline,
     onChange: () => { previewTick++; },
   });
   onDestroy(() => suggestionPictures.dispose());
@@ -182,14 +181,14 @@
 
   // ── Live preview ──────────────────────────────────────
   // Never a fetch per keystroke, never a fetch for a name that does not exist:
-  //  - a name already in memory (the offline bundle, or fetched earlier) draws at once;
-  //  - any other name is fetched only after a PREVIEW_PAUSE_MS pause in typing, and only if
-  //    it is in the full names list;
-  //  - offline or a failed fetch says "Preview unavailable (offline)" — never a blank.
+  //  - a name already in memory (the page's own icons, or sent by HOPS earlier) draws at once;
+  //  - any other name is asked of HOPS only after a PREVIEW_PAUSE_MS pause in typing, and only if
+  //    it is in the full names list (never the internet, Task 171: with no internet it still draws);
+  //  - a failed fetch says why ("Preview unavailable: HOPS couldn't send this icon…") — never a blank.
   const PREVIEW_PAUSE_MS = 400;
   const PREVIEW_TIMEOUT_MS = 8000;
-  const CHECKED_PREFIXES: string[] = ['mdi', 'simple-icons', ...FA_PREFIXES];
-  type PreviewState = 'none' | 'ready' | 'waiting' | 'loading' | 'unknown' | 'offline' | 'nolist' | 'notIncluded';
+  const CHECKED_PREFIXES: string[] = [...HOPS_ICON_PREFIXES];
+  type PreviewState = 'none' | 'ready' | 'waiting' | 'loading' | 'unknown' | 'failed' | 'nolist' | 'notIncluded';
   let previewState = $state<PreviewState>('none');
   let previewName = $state('');
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -243,8 +242,7 @@
         previewState = 'unknown'; // every included set is fully listed (CHECKED_PREFIXES)
         return;
       }
-      // Font Awesome comes from HOPS itself, so it previews with no internet.
-      if (!isFontAwesome(name) && typeof navigator !== 'undefined' && navigator.onLine === false) { previewState = 'offline'; return; }
+      // Every built-in icon comes from HOPS itself, so it previews with no internet (Task 171).
       previewState = 'loading';
       try {
         await loadWithTimeout(name);
@@ -253,13 +251,13 @@
         previewState = 'ready';
         pushIcon(name);
       } catch {
-        if (token === previewToken) previewState = 'offline';
+        if (token === previewToken) previewState = 'failed';
       }
     }, PREVIEW_PAUSE_MS);
   });
 
   const previewMessage = $derived(
-    previewState === 'offline' ? 'Preview unavailable (offline).'
+    previewState === 'failed' ? "Preview unavailable: HOPS couldn't send this icon. Reload the page; if it stays, see Settings › Logs."
     : previewState === 'unknown' ? 'No preview: not a known icon name.'
     : previewState === 'nolist' ? "No preview: the list of icon names couldn't be loaded. Reload the page."
     : previewState === 'notIncluded' ? notIncludedWords(iconSearch.trim())
@@ -413,7 +411,6 @@
   }
 </script>
 
-<svelte:window ononline={() => previewTick++} onoffline={() => previewTick++} />
 
 <Modal id="icon-edit" {title} titleIcon="mdi:image-edit-outline" {onClose} size="medium">
   <div class="body">
@@ -498,15 +495,14 @@
                       <span class="suggestion-loading"></span>
                     </span>
                   {:else}
-                    {@const why = pic === 'offline' ? 'Preview unavailable (offline)' : 'Preview unavailable'}
-                    <span class="suggestion-icon suggestion-unavailable" data-preview={pic} role="img" aria-label={why} title={why}>
+                    <span class="suggestion-icon suggestion-unavailable" data-preview={pic} role="img" aria-label="Preview unavailable" title="Preview unavailable">
                       <Icon icon="mdi:image-off-outline" width="20" />
                     </span>
                   {/if}
                 {/if}
                 <span class="suggestion-label">{s.label}</span>
-                <!-- Its set, and the "Online only" mark: the same tags as Settings › Icons and the picker. -->
-                <span class="suggestion-tags"><SourceTag text={s.source} />{#if !s.offline}<SourceTag text={ONLINE_ONLY} />{/if}</span>
+                <!-- Its set: the same tag as Settings › Icons and the picker. -->
+                <span class="suggestion-tags"><SourceTag text={s.source} /></span>
               </li>
             {/each}
           </ul>

@@ -764,10 +764,12 @@ describe('/settings/icons', () => {
 		const note = () => document.querySelector('.offline-note')?.textContent?.replace(/\s+/g, ' ');
 		await waitFor(() =>
 			expect(note()).toContain(
-				'The built-in icons (3 app icons, 2,060 Font Awesome icons and 2 symbols) show with no internet. Your own icons are kept in HOPS.'
+				'The built-in icons (3 app icons, 3 Material Design icons, 1 Simple Icons and 2,060 Font Awesome icons) all work with no internet. Your own icons are kept in HOPS too.'
 			)
 		);
 		expect(screen.queryByRole('alert')).toBeNull();
+		// Task 171: no icon needs the internet, so the page never says one does.
+		expect(document.body.textContent).not.toMatch(/Online only|needs the internet|need the internet/);
 	});
 
 	it('counts that could not be loaded say so, never 0', async () => {
@@ -786,30 +788,39 @@ describe('/settings/icons', () => {
 		expect(cat.options[0].textContent).toBe('All categories');
 	});
 
-	it('an offline set that did not load is said, not shown as "0 icons bundled"', async () => {
+	it('the page\'s own symbols that did not load are said, not shown as "0 icons bundled"', async () => {
 		bundled.names = [];
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
-		expect(screen.getByRole('alert').textContent).toContain("HOPS's own symbols didn't load, so icons need the internet. Reload the page.");
-		expect(document.querySelector('.offline-note')?.textContent).toContain("the symbols couldn't be counted");
+		expect(screen.getByRole('alert').textContent).toContain("HOPS's own symbols didn't load with this page, so each one is asked of HOPS as it shows. Reload the page.");
+	});
+
+	it('Material Design and Simple Icons that could not be counted say so, never 0 (Task 171)', async () => {
+		names.load.mockRejectedValue(new Error('chunk missing'));
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		await waitFor(() =>
+			expect(document.querySelector('.offline-note')?.textContent).toContain("the Material Design and Simple Icons couldn't be counted (chunk missing)")
+		);
+		expect(document.querySelector('.offline-note')?.textContent).toContain('Every built-in icon works with no internet');
 	});
 
 	describe('packaged icons', () => {
 		const list = () => screen.findByRole('list', { name: 'Built-in icons' });
 		const pcard = (key: string) => document.querySelector(`[data-key="${key}"]`) as HTMLElement;
 
-		it('lists every source with its set and whether it works offline; read-only', async () => {
+		it('lists every source with its set; read-only; no icon is marked as needing the internet (Task 171)', async () => {
 			render(Page);
 			const l = await list();
 			await waitFor(() => expect(pcard('simple-icons:plex')).toBeTruthy());
 			expect(pcard('dashboard:plex').textContent).toContain('Dashboard Icons');
-			expect(pcard('dashboard:plex').textContent).toContain('Offline');
 			expect(pcard('dashboard:docker').textContent).toContain('Docker');
 			expect(pcard('dashboard:docker').textContent).toContain('Containers');
 			expect(pcard('preset:containers-generic').textContent).toContain('Icon library');
 			expect(pcard('mdi:one').textContent).toContain('Material Design');
-			expect(pcard('mdi:one').textContent).toContain('Offline');
-			expect(pcard('mdi:plex').textContent).toContain('Online only');
+			expect(pcard('mdi:plex').textContent).toContain('Material Design');
+			expect(l.textContent).not.toMatch(/Online only|Offline/);
+			expect(document.querySelector('[data-online-tip]')).toBeNull();
 			expect(pcard('simple-icons:plex').textContent).toContain('Simple Icons');
 			expect(within(l).queryAllByRole('button', { name: /Edit|Delete|Rename/ })).toHaveLength(0);
 			expect(within(l).getByRole('button', { name: 'Copy name mdi:plex' })).toBeTruthy();
@@ -1238,7 +1249,7 @@ describe('/settings/icons', () => {
 			});
 		});
 
-		it('a names list that failed to load is said, with the offline icons still listed', async () => {
+		it('a names list that failed to load is said, with the page\'s own icons still listed', async () => {
 			names.load.mockRejectedValue(new Error('chunk missing'));
 			render(Page);
 			await list();
