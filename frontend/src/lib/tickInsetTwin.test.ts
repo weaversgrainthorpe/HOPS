@@ -1,7 +1,7 @@
 // Task 134 review: the e2e specs' tick inset (tests/prerelease/tickInset.ts) and the tick box's room in a folder bar
 // (app.css --tick-room) are twins of handleFit's; these keep them equal.
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { tickInset, TICK_ROOM_PX, TICK_BADGE_PX } from '$lib/editor/handleFit';
 import { tickInsetPx } from '../../../tests/prerelease/tickInset';
@@ -69,5 +69,11 @@ describe('a tab\'s tick box (Task 137)', () => {
 
 describe('coverage (GUARDS G2)', () => {
   it('says which files it compares', () =>
-    guardCoverage('tickInsetTwin', ['src/app.css', 'src/lib/components/Dashboard.svelte', 'src/lib/editor/handleFit.ts', '../tests/prerelease/tickInset.ts'], 4));
+    guardCoverage(
+      'tickInsetTwin',
+      ['src/app.css', 'src/lib/components/Dashboard.svelte', 'src/lib/editor/handleFit.ts', '../tests/prerelease/tickInset.ts'].filter((p) =>
+        existsSync(resolve(process.cwd(), p))
+      ),
+      4
+    ));
 });

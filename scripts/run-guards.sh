@@ -5,12 +5,8 @@
 #
 #   ./scripts/run-guards.sh             # what the pre-commit hook runs (it adds --staged)
 #
-# A clone set up with `scripts/install-hooks.sh --public` (no local private files) runs with --public:
-# the guards that need those files print NOT RUN on every run. Exit 0 pass, 1 breach, 2 couldn't check.
+# Every guard runs: a guard whose local files are missing can't check, and that is exit 2, never a pass
+# (only CI runs with --public). Exit 0 pass, 1 breach, 2 couldn't check.
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-args=(--build)
-if [ "$(git -C "$REPO_DIR" config --get hops.guards.public 2>/dev/null)" = "true" ]; then
-  args+=(--public)
-fi
-exec "$REPO_DIR/scripts/check-tenets.sh" "${args[@]}" "$@"
+exec "$REPO_DIR/scripts/check-tenets.sh" --build "$@"

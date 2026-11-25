@@ -216,10 +216,10 @@ throwaway Linux computer, a throwaway Windows computer and a throwaway Mac
 
 ### Git hooks
 
-Set them up once per clone:
+Maintainers set them up once per clone:
 
 ```bash
-scripts/install-hooks.sh --public
+scripts/install-hooks.sh
 ```
 
 That points git at `scripts/hooks`:
@@ -228,11 +228,16 @@ That points git at `scripts/hooks`:
   each tenet and Ruling in [TENETS.md](TENETS.md). It rebuilds the web UI
   first when its build is missing or older than the source (about 10
   seconds), so the built-UI check reads the current code. A red guard stops
-  the commit; fix what it says. Don't bypass it with `--no-verify`.
-- **commit-msg** refuses a robot or "Generated with …" attribution line.
-- **pre-push** checks the commits being pushed, the version numbers, the Go
-  build and the CSS lint (`npm install` in the repo root first: a missing
-  stylelint stops the push instead of skipping the lint).
+  the commit; fix what it says. Don't bypass it with `--no-verify`. The
+  guards read the working tree, so commit whole files (`git commit --
+  <paths>`), not part-staged ones.
+- **commit-msg** refuses a robot or "Generated with …" attribution line, and a
+  waiver added or widened without the owner's approval (RULES-FOR-AGENTS.md
+  §9).
+- **pre-push** runs every guard again, checks the commits being pushed, the
+  version numbers, the Go build and the CSS lint (`npm install` in the repo
+  root first: a missing stylelint stops the push instead of skipping the
+  lint), and refuses `main` or a tag while any waiver is still open.
 
 Every guard first proves it can still fail on planted breaches, prints how
 much it read, and exits with 2 when it couldn't check, which is never a pass.
@@ -240,11 +245,12 @@ A breach that a later, named piece of work owns is listed in
 `scripts/guard-waivers.txt` and printed on every run; a waiver that no longer
 matches exactly fails, so none can go stale.
 
-`--public` is for a clone without the maintainers' local files (the shared
-family guard runner kept next to the repo, and a list of private names). The
-two guards that need them print **NOT RUN** on every commit; CI runs the same
-way. Run `./scripts/check-tenets.sh --list` to see every guard and what it
-reads.
+Two guards need files the maintainers keep next to the repo (the family's
+shared guard runner, and a list of private names), so the hooks are for
+maintainers' clones. A contribution from elsewhere is checked by CI, which runs
+`./scripts/check-tenets.sh --public`: the two guards that need those files
+print **NOT RUN** there. `--public` is refused in a clone that has them. Run
+`./scripts/check-tenets.sh --list` to see every guard and what it reads.
 
 ## Code Style
 

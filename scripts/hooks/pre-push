@@ -9,22 +9,32 @@ set -euo pipefail
 REPO_DIR="$(git rev-parse --show-toplevel)"
 cd "$REPO_DIR"
 
-# Nothing private in the commits being pushed (messages and changes), and no robot attribution line.
-# git gives one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
-public=()
-[ "$(git config --get hops.guards.public 2>/dev/null)" = "true" ] && public=(--public)
+# Every guard again, on the tip being pushed: a commit made with --no-verify (or with hooks off) is
+# caught here, not only in CI at release.
+refs=$(cat)                                      # git's ref lines, read before anything else can take stdin
+echo "[pre-push] every guard..."
+scripts/run-guards.sh </dev/null
+
+# The commits being pushed: private names, attribution lines, and a waiver added or widened without the
+# owner's approval trailer. git gives one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
+# To main or a tag (a release), no waiver may still be open (RULES-FOR-AGENTS §4).
 zero=0000000000000000000000000000000000000000
-while read -r _lref lsha _rref rsha; do
+while read -r _lref lsha rref rsha; do
+    [ -n "$lsha" ] || continue
     [ "$lsha" = "$zero" ] && continue            # deleting a branch pushes no commits
     if [ "$rsha" = "$zero" ]; then
         range="$lsha --not --remotes"             # a new branch: every commit not on the remote yet
     else
         range="$rsha..$lsha"
     fi
-    echo "[pre-push] private names and attribution in $range..."
-    # shellcheck disable=SC2086
-    python3 scripts/lib/tenet_guards.py ${public[@]+"${public[@]}"} --history "$range"
-done
+    echo "[pre-push] the commits in $range..."
+    python3 scripts/lib/tenet_guards.py --history "$range"
+    case "$rref" in
+        refs/heads/main|refs/tags/*)
+            echo "[pre-push] release gate for $rref..."
+            python3 scripts/lib/tenet_guards.py --release-gate ;;
+    esac
+done <<< "$refs"
 
 echo "[pre-push] version-source check..."
 scripts/check-versions.sh

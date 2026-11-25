@@ -1,47 +1,35 @@
 #!/usr/bin/env bash
 # Sets up this clone's git hooks (scripts/hooks): every guard before each commit, the commit-message
-# check, and the pre-push gate. Run once per clone, from anywhere inside it:
+# check (attribution, and waivers only with the owner's approval), and the pre-push gate (every guard
+# again, the pushed commits, and no open waiver on main or a tag). Run once per clone:
 #
-#   scripts/install-hooks.sh            # a maintainer's clone: every guard runs
-#   scripts/install-hooks.sh --public   # a clone without the maintainers' local files (see below)
+#   scripts/install-hooks.sh
 #
 # Two guards need files that are never in the public repo: the family's shared guard runner (next to
-# this repo, ../family-guards/run.py) and the maintainers' list of private names
-# (.superpowers/private-patterns.txt). Without them, install with --public: those two guards then print
-# NOT RUN on every commit, which is said, never a pass. Exit 2 if the setup can't be done.
+# this repo, ../family-guards/run.py) and the maintainers' list of private names. Without them the
+# hooks can't check everything, and a hook that can't check stops the commit (exit 2): it is never a
+# pass. So a clone without them isn't set up; CI checks such a contribution instead.
 set -uo pipefail
 REPO_DIR="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "✗ run this inside the HOPS clone" >&2; exit 2; }
 cd "$REPO_DIR" || exit 2
-
-public=0
-case "${1:-}" in
-  "") ;;
-  --public) public=1 ;;
-  *) echo "✗ unknown option: $1 (use --public, or nothing)" >&2; exit 2 ;;
-esac
+[ $# -eq 0 ] || { echo "✗ unknown option: $1 (it takes none)" >&2; exit 2; }
 
 missing=()
 command -v python3 >/dev/null 2>&1 || { echo "✗ python3 is needed by the guards: install it first." >&2; exit 2; }
 fg="$(git config --get hops.familyGuards 2>/dev/null || true)"
 [ -n "$fg" ] || fg="$REPO_DIR/../family-guards/run.py"
 [ -f "$fg" ] || missing+=("the family's shared guard runner ($fg)")
-[ -f "$REPO_DIR/.superpowers/private-patterns.txt" ] || missing+=("the private-name list (.superpowers/private-patterns.txt)")
+[ -f "$REPO_DIR/.superpowers/private-patterns.txt" ] || missing+=("the maintainers' private-name list")
 
-if [ ${#missing[@]} -gt 0 ] && [ $public -eq 0 ]; then
+if [ ${#missing[@]} -gt 0 ]; then
   echo "✗ Not set up: this clone has no:" >&2
   printf '    - %s\n' "${missing[@]}" >&2
-  echo "  A maintainer: put them back, then run this again. Anyone else: run 'scripts/install-hooks.sh --public'." >&2
+  echo "  A maintainer: put them back, then run this again. A contributor: CI runs the guards on your pull request." >&2
   exit 2
 fi
 
 chmod +x scripts/hooks/pre-commit scripts/hooks/commit-msg scripts/hooks/pre-push scripts/check-tenets.sh scripts/run-guards.sh
 git config core.hooksPath scripts/hooks || exit 2
-if [ $public -eq 1 ]; then
-  git config hops.guards.public true
-  echo "✓ hooks set up (--public): every guard runs before each commit, except:"
-  printf '    - %s: NOT RUN, and said so on every commit\n' "${missing[@]:-none}"
-else
-  git config --unset hops.guards.public 2>/dev/null || true
-  echo "✓ hooks set up: every guard runs before each commit (scripts/run-guards.sh), the commit message is"
-  echo "  checked, and a push checks the commits it sends."
-fi
+git config --unset hops.guards.public 2>/dev/null || true
+echo "✓ hooks set up: every guard runs before each commit and again before each push; the commit message is"
+echo "  checked; a push checks the commits it sends, and refuses main or a tag while a waiver is open."

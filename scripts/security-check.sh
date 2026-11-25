@@ -20,9 +20,21 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-# Scan output goes to a fresh temp dir OUTSIDE the repo (or --out DIR, wiped first).
-if [ -n "$OUT_ARG" ]; then OUT="$OUT_ARG"; rm -rf "$OUT"; mkdir -p "$OUT"
-else OUT="$(mktemp -d "${TMPDIR:-/var/tmp}/hops-security-check.XXXXXX")" || { echo "cannot create output dir" >&2; exit 2; }; fi  # config-guard: allow TMPDIR is the system's temp folder, not a setting
+# Scan output goes to a fresh temp dir OUTSIDE the repo (or --out DIR, wiped first). --out is refused for
+# /, your home folder, the repo or any folder holding it, and a folder with files in it that this script
+# didn't make (it leaves a .hops-security-check mark), so a slip can never wipe something else.
+if [ -n "$OUT_ARG" ]; then
+  OUT="$(realpath -m -- "$OUT_ARG")" || { echo "--out: can't read that path" >&2; exit 2; }
+  refuse() { echo "✗ --out $OUT_ARG refused: $1. Name an empty folder, or one an earlier run made." >&2; exit 2; }
+  case "$OUT" in /|"$HOME"|"$ROOT") refuse "it is /, your home folder or the repo" ;; esac
+  case "$ROOT/" in "$OUT"/*) refuse "it holds the repo" ;; esac
+  case "$HOME/" in "$OUT"/*) refuse "it holds your home folder" ;; esac
+  if [ -e "$OUT" ]; then
+    [ -d "$OUT" ] || refuse "it isn't a folder"
+    if [ -n "$(ls -A "$OUT")" ] && [ ! -f "$OUT/.hops-security-check" ]; then refuse "it has files this script didn't make"; fi
+  fi
+  rm -rf "$OUT"; mkdir -p "$OUT"; : > "$OUT/.hops-security-check"
+else OUT="$(mktemp -d "${TMPDIR:-/var/tmp}/hops-security-check.XXXXXX")" || { echo "cannot create output dir" >&2; exit 2; }; fi  # config-guard: allow TMPDIR is the system's own temp folder, not a setting.
 NAMES=(); RESULTS=(); COUNTS=(); NOTES=()
 record() { NAMES+=("$1"); RESULTS+=("$2"); COUNTS+=("$3"); NOTES+=("${4:-}"); }
 need() { # tool, install hint, check name

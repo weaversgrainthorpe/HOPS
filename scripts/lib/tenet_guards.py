@@ -258,13 +258,14 @@ def scan_no_cgo(root: Path, opts) -> Outcome:
 # Guard: no-telemetry (tenet 10)
 # ---------------------------------------------------------------------------------------------
 
+# Case-insensitive, and the bare names too, as the old CI grep was: an SDK is caught by its call
+# (Mixpanel.init, PostHog.init, amplitude.getInstance, Sentry.init) as well as by its host.
 TELEMETRY = re.compile(
-    r"sentry\.io|@sentry/|\bposthog\b|google-analytics\.com|googletagmanager\.com|\bgtag\(|mixpanel\.com|"
-    r"\bmixpanel\b|amplitude\.com|@amplitude/|plausible\.io|umami\.is|api\.segment\.io|cdn\.segment\.com|"
-    r"datadoghq\.com|@datadog/|newrelic\.com|nr-data\.net|@newrelic/|bugsnag\.com|@bugsnag/|rollbar\.com|"
-    r"\bRollbar\b|hotjar\.com|matomo\.(js|php)|clarity\.ms|logrocket\.com|fullstory\.com|heapanalytics\.com|"
-    r"honeybadger\.io|appsignal\.com|statsig\.com|launchdarkly\.com|openreplay\.com|smartlook\.com|"
-    r"mouseflow\.com|mc\.yandex\.ru")
+    r"sentry\.io|@sentry/|\bsentry\.init\b|\bposthog\b|google-analytics|googletagmanager|\bgtag\(|\bmixpanel\b|"
+    r"\bamplitude\b|plausible\.io|umami\.is|api\.segment\.io|cdn\.segment\.com|datadoghq\.com|@datadog/|"
+    r"newrelic\.com|nr-data\.net|@newrelic/|\bbugsnag\b|\brollbar\b|\bhotjar\b|matomo\.(js|php)|clarity\.ms|"
+    r"\blogrocket\b|\bfullstory\b|heapanalytics\.com|honeybadger\.io|appsignal\.com|\bstatsig\b|"
+    r"\blaunchdarkly\b|\bopenreplay\b|\bsmartlook\b|\bmouseflow\b|mc\.yandex\.ru", re.I)
 GITHUB_API = re.compile(r"api\.github\.com/repos")
 # Generated icon-name lists hold icon NAMES ("mdi:google-analytics"), not hosts.
 ICON_NAME_LISTS = re.compile(r"^frontend/src/lib/icons/(icon-names\.ts|set-categories-[a-z-]+\.ts)$")
@@ -291,7 +292,7 @@ def scan_no_telemetry(root: Path, opts) -> Outcome:
 
 # Anything the browser would FETCH to draw: a picture, a font, a script, a style, a request.
 PICTURE_CTX = re.compile(
-    r"""\b(src|srcset|poster|href)\s*=\s*\{?\s*["'`]https?://|url\(\s*["']?https?://|@import\s+(url\()?\s*["']?https?://|"""
+    r"""\b(src|srcset|poster|href)\s*=\s*\{?\s*["'`](https?:)?//|url\(\s*["']?(https?:)?//|@import\s+(url\()?\s*["']?(https?:)?//|"""
     r"""\bfetch\(\s*["'`]https?://|new\s+(Image|EventSource|WebSocket|Worker)\([^)]*["'`]https?://|"""
     r"""<(link|script|img|source|video|audio)\b[^>]*\b(href|src)\s*=\s*["']https?://""", re.I)
 # Icon APIs, CDNs and font hosts: never named in code at all, not even in a comment.
@@ -301,13 +302,25 @@ CDN_HOST = re.compile(r"api\.iconify\.design|api\.simplesvg\.com|api\.unisvg\.co
 URL_HOST = re.compile(r"https?://([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+|localhost)\b")
 # Addresses that are never drawn: links that leave HOPS for its own project pages and licences, the
 # SVG/XML namespace, and documentation/example addresses (RFC 2606/6761/5737, made-up .lan names).
-LEAVING_HOPS = {"github.com", "fontawesome.com", "simpleicons.org", "svelte.dev", "www.w3.org"}
+LEAVING_HOPS = {"github.com", "fontawesome.com", "simpleicons.org", "svelte.dev"}
+# A leaving-HOPS address is let through only where it IS a destination: an <a href>, a safeOpenUrl
+# call, a .startsWith check of an answer, or a page-address constant (FOO_URL = '...') that names no
+# picture, font, script or style. Anywhere else it may be drawn, so it is flagged.
+LEAVING_CTX = re.compile(r"<a\b[^>]*\bhref\s*=|\bsafeOpenUrl\(|\.startsWith\(|\b[A-Z][A-Z0-9_]*_URL\s*=", re.I)
+ASSET_URL = re.compile(r"https?://\S+?\.(png|jpe?g|gif|svg|webp|ico|avif|bmp|woff2?|ttf|otf|css|m?js)\b", re.I)
+# The XML namespace is a name, never fetched: only beside xmlns / namespaceURI.
+NAMESPACE_CTX = re.compile(r"xmlns|namespaceURI|createElementNS")
+# Documentation and made-up addresses only: RFC 2606/6761 names, made-up .lan names, 192.168.1.x,
+# RFC 5737, and the "your tailnet" placeholder (never a real tailnet host).
 EXAMPLE_HOST = re.compile(r"^(localhost|127\.0\.0\.1|(.+\.)?example(\.(com|org|net|lan))?|.+\.(lan|invalid|test|"
-                          r"localhost|ts\.net)|192\.168\.\d+\.\d+|192\.0\.2\.\d+|198\.51\.100\.\d+|203\.0\.113\.\d+|"
-                          r"10\.0\.0\.\d+)$", re.I)
+                          r"localhost)|(.+\.)?(your-)?tailnet\.ts\.net|192\.168\.1\.\d+|192\.0\.2\.\d+|"
+                          r"198\.51\.100\.\d+|203\.0\.113\.\d+)$", re.I)
+PROTO_RELATIVE = re.compile(r"""\b(src|srcset|poster|href)\s*=\s*\{?\s*["'`]//[A-Za-z0-9]|url\(\s*["']?//[A-Za-z0-9]|@import\s+(url\()?\s*["']?//""", re.I)
 
 
-def outside_findings(rel: str, lines: list[str], is_code: Callable[[str], bool]) -> list[Finding]:
+def outside_findings(rel: str, lines: list[str], is_code: Callable[[str], bool], built: bool = False) -> list[Finding]:
+    """built: minified output, where the code around an address is gone: a project or namespace address is
+    let through there unless it names a picture, font, script or style (the source guard is the strict one)."""
     out = []
     for n, line in enumerate(lines, 1):
         line = line.replace("\n", " ")
@@ -316,6 +329,9 @@ def outside_findings(rel: str, lines: list[str], is_code: Callable[[str], bool])
             out.append(Finding(rel, n, "cdn" if hit.startswith("cdn.") else hit, line.strip()[:140]))
             continue
         if not is_code(line):
+            continue
+        if PROTO_RELATIVE.search(line):
+            out.append(Finding(rel, n, "outside-picture", line.strip()[:140]))
             continue
         if PICTURE_CTX.search(line):
             hosts = [h for h in URL_HOST.findall(line) if not EXAMPLE_HOST.match(h)]
@@ -327,9 +343,16 @@ def outside_findings(rel: str, lines: list[str], is_code: Callable[[str], bool])
                 out.append(Finding(rel, n, "outside-picture", line.strip()[:140]))
                 continue
         for h in URL_HOST.findall(line):
-            if h.lower() not in LEAVING_HOPS and not EXAMPLE_HOST.match(h):
-                out.append(Finding(rel, n, "unlisted-outside-host", f"{h}: {line.strip()[:110]}"))
-                break
+            hl = h.lower()
+            if EXAMPLE_HOST.match(h):
+                continue
+            if hl == "www.w3.org" and (built or NAMESPACE_CTX.search(line)):
+                continue
+            if hl in LEAVING_HOPS and (built or LEAVING_CTX.search(line)) and not ASSET_URL.search(line):
+                continue
+            out.append(Finding(rel, n, "unlisted-outside-host" if hl not in LEAVING_HOPS else "outside-host-not-a-link",
+                               f"{h}: {line.strip()[:110]}"))
+            break
     return out
 
 
@@ -417,7 +440,7 @@ def scan_outside_build(root: Path, opts) -> Outcome:
         text = data.decode("utf-8", errors="replace")
         # Built files are one long line: split on statement ends so findings stay readable.
         f += outside_findings(rel, re.split(r"(?<=[;}])", text) if len(text) > 2000 else text.split("\n"),
-                              lambda l: True)
+                              lambda l: True, built=True)
     return Outcome(f, f"{len(files)} built files (frontend/build, .gz read unpacked)")
 
 
@@ -479,8 +502,10 @@ HOME_NET = re.compile(r"(^|[^0-9])10\\?\.10\\?\.[0-9]{1,3}\\?\.[0-9]{1,3}")
 
 
 def private_patterns(opts) -> tuple[list, str]:
+    """[(category, pattern)]. The category names the pattern's LINE in the local list, never its value,
+    so a finding can be found again without printing what is private."""
     if opts.canary:
-        return [("private-name", re.compile(r"zz-private-canary-host"))], ""
+        return [("private-name (canary pattern)", re.compile(r"zz-private-canary-host"))], ""
     if not PRIVATE_PATTERNS_FILE.is_file():
         return [], (f"the local private-name list ({os.path.relpath(PRIVATE_PATTERNS_FILE, REPO)}) is missing, so "
                     f"private names can't be checked")
@@ -488,11 +513,20 @@ def private_patterns(opts) -> tuple[list, str]:
     for n, line in enumerate(PRIVATE_PATTERNS_FILE.read_text().splitlines(), 1):
         if line.strip() and not line.lstrip().startswith("#"):
             try:
-                pats.append(("private-name", re.compile(line.strip(), re.I)))
+                pats.append((f"private-name (pattern line {n})", re.compile(line.strip(), re.I)))
             except re.error as ex:
                 return [], f"private-name list line {n} is not a valid pattern: {ex}"
     if not pats:
         return [], "the local private-name list has no patterns"
+    # G1 for the list itself: its own "#must-match: <sample>" lines (kept in the local file, as the
+    # samples are private too) must each be caught, or the list is broken.
+    musts = [l.split(":", 1)[1].strip() for l in PRIVATE_PATTERNS_FILE.read_text().splitlines()
+             if l.startswith("#must-match:")]
+    if not musts:
+        return [], "the local private-name list has no #must-match canaries, so it can't prove it catches anything"
+    missed = [i for i, m in enumerate(musts, 1) if not any(p.search(m) for _, p in pats)]
+    if missed:
+        return [], f"GUARD BROKEN: the private-name list misses its own canary #{', #'.join(map(str, missed))}"
     return pats, ""
 
 
@@ -526,36 +560,55 @@ def scan_nothing_private(root: Path, opts) -> Outcome:
 
 
 def scan_history(rng: str, opts) -> Outcome:
+    """The commits about to be pushed: their messages and changes (merges included, against each
+    parent), for private names, the home-network range and attribution lines; and each commit that
+    adds or widens a waiver must carry the owner-approval trailer (I2/I3)."""
     if opts.public:
         pats, err = [], ""
-        print("    ! the private-name patterns are NOT RUN: --public (no local list in this clone). This is not a pass.")
+        print("    ! the private-name patterns are NOT RUN: --public. This is not a pass.")
     else:
         pats, err = private_patterns(opts)
     if err:
         return Outcome(couldnt=err)
-    r = subprocess.run(["git", "-C", str(REPO), "log", "-p", "--no-color", *rng.split()], capture_output=True,
+    r = subprocess.run(["git", "-C", str(REPO), "log", "-p", "-m", "--no-color", *rng.split()], capture_output=True,
                        text=True, errors="replace")
     if r.returncode != 0:
         return Outcome(couldnt=f"git log {rng} failed: {r.stderr.strip()}")
     rules = [("home-network-address", HOME_NET)] + pats + ATTRIBUTION
-    # G1: the same parser, over a planted log, must catch both kinds before it judges the real one.
-    canary = ("commit 1234567890abcdef\n    a message\n+on 10." + "10.3.3\n\ncommit abcdef1234567890\n"
-              "    🤖 Generated with Claude Code\n")
-    if {x.cat for x in history_findings(canary, rules)} != {"home-network-address", "attribution-line"}:
+    # G1: the same parser, over a planted log, must catch both kinds, and name the file, first.
+    canary = ("commit 1234567890abcdef\n    a message\ndiff --git a/README.md b/README.md\n+++ b/README.md\n+on 10."
+              + "10.3.3\n\ncommit abcdef1234567890\n    🤖 Generated with Claude Code\n")
+    got = history_findings(canary, rules)
+    if {x.cat for x in got} != {"home-network-address", "attribution-line"} or \
+            not any("README.md" in x.file for x in got):
         return Outcome(couldnt="GUARD BROKEN: the history scan missed a planted breach")
     f = history_findings(r.stdout, rules)
-    n = len(re.findall(r"^commit ", r.stdout, re.M))
-    return Outcome(f, f"{n} commits in {rng} (messages and changes; canary caught)")
+    rv = subprocess.run(["git", "-C", str(REPO), "rev-list", *rng.split()], capture_output=True, text=True)
+    if rv.returncode != 0:
+        return Outcome(couldnt=f"git rev-list {rng} failed: {rv.stderr.strip()}")
+    commits = [c for c in rv.stdout.split() if c]
+    for c in commits:
+        f += [Finding(f"commit {c[:10]}", 0, x.cat, x.text) for x in commit_waiver_findings(c)]
+    return Outcome(f, f"{len(commits)} commits in {rng} (messages and changes, merges included; canary caught)")
 
 
 def history_findings(text: str, rules) -> list[Finding]:
-    f, commit = [], "?"
+    f, commit, cur = [], "?", ""
     for line in text.split("\n"):
         if line.startswith("commit "):
-            commit = line.split()[1][:10]
+            commit, cur = line.split()[1][:10], "(message)"
+            continue
+        m = re.match(r"^\+\+\+ b/(.+)$", line) or re.match(r"^diff --git a/\S+ b/(.+)$", line)
+        if m:
+            cur = m.group(1)
+            continue
         for cat, pat in rules:
+            # An attribution line is a rule about commit MESSAGES; a change may quote one (this guard does).
+            if cat == "attribution-line" and cur != "(message)":
+                continue
             if pat.search(line):
-                f.append(Finding(f"commit {commit}", 0, cat, "(not shown: it is private)" if cat != "attribution-line"
+                where = f"commit {commit} {cur or '(message)'}"
+                f.append(Finding(where, 0, cat, "(not shown: it is private)" if cat != "attribution-line"
                                  else line.strip()[:100]))
                 break
     return f
@@ -595,7 +648,7 @@ DEV_BUILDS = {
 NOT_A_BUILD = re.compile(r"(^scripts/lib/tenet_guards\.py$|^scripts/check-tenets\.sh$|\.md$|_test\.go$|"
                          r"\.test\.ts$|^backend/internal/web/web\.go$|^scripts/build-helper-bundle\.sh$)")
 GO_BUILD = re.compile(r"\bgo\s+build\b")
-TAGS = re.compile(r"(^|\s)-tags(\s|=)|GOFLAGS\s*[:=]")
+TAGS = re.compile(r"-tags\b|GOFLAGS\s*[:=]")
 
 
 def scan_no_dev_code(root: Path, opts) -> Outcome:
@@ -605,8 +658,10 @@ def scan_no_dev_code(root: Path, opts) -> Outcome:
             continue
         try:
             text = (root / rel).read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
+        except UnicodeDecodeError:
+            continue                    # a binary file: it runs nothing
+        except OSError as ex:
+            return Outcome(couldnt=f"{rel} can't be read, so its builds can't be checked: {ex}")
         if not GO_BUILD.search(text):
             continue
         # Join continued lines, drop comments.
@@ -621,8 +676,21 @@ def scan_no_dev_code(root: Path, opts) -> Outcome:
                 if TAGS.search(l):
                     f.append(Finding(rel, n, "shipped-build-sets-tags", l.strip()[:140]))
             for n, l in enumerate(joined.split("\n"), 1):
-                if re.search(r"\bGOFLAGS\b", l) and not COMMENT_LINE.match(l):
+                if COMMENT_LINE.match(l):
+                    continue
+                if re.search(r"\bGOFLAGS\b", l):
                     f.append(Finding(rel, n, "shipped-build-sets-goflags", l.strip()[:140]))
+                elif re.search(r"\b[A-Za-z_]\w*=[\"']?[^\n]*-tags\b", l) and not GO_BUILD.search(l):
+                    f.append(Finding(rel, n, "shipped-build-tags-in-a-variable", l.strip()[:140]))
+            for n, l in cmds:
+                # A variable spliced into a shipped `go build` as its own argument could carry tags:
+                # only values inside quotes (-ldflags "…", -o "…") and KEY=$v prefixes are read as safe.
+                after = GO_BUILD.split(l, 1)[1]
+                after = re.sub(r"\"[^\"]*\"|'[^']*'", "", after)
+                after = re.sub(r"-(o|ldflags)(=|\s+)\S+", "", after)
+                after = re.sub(r"\$\{\{[^}]*\}\}", "", after)          # a GitHub expression (matrix values)
+                if re.search(r"\$\{?[A-Za-z_]", after):
+                    f.append(Finding(rel, n, "variable-on-a-shipped-build", l.strip()[:140]))
         elif rel not in DEV_BUILDS:
             f.append(Finding(rel, cmds[0][0], "unclassified-build",
                              "runs `go build` but is in neither the shipped nor the dev list"))
@@ -762,11 +830,16 @@ def scan_local_only(root: Path, opts) -> Outcome:
 
 WEAKENED = [
     ("focused-test", re.compile(r"\b(it|test|describe)\.only\(|\bfit\(|\bfdescribe\(")),
-    ("skipped-test", re.compile(r"\b(it|test|describe)\.(skip|fixme|todo)\(|\bxit\(|\bt\.Skip(f|Now)?\(")),
+    ("skipped-test", re.compile(r"\b(it|test|describe)\.(skip|fixme|todo|skipIf|runIf)\(|\bxit\(|\bt\.Skip(f|Now)?\(")),
+    ("soft-assertion", re.compile(r"\bexpect\.soft\(")),
     ("forced-click", re.compile(r"\bforce:\s*true")),
     ("sleep", re.compile(r"\bwaitForTimeout\(|\btime\.Sleep\(|\bsetTimeout\([^,]*,\s*\d{3,}\)\s*\)?;?\s*$")),
 ]
 WEAKENED_ALLOW = re.compile(r"weakened-test:\s*allow\s+\w")
+# The consistency guards' own checks: a line that records a breach or asserts.
+GUARD_TEST = re.compile(r"^frontend/src/lib/(.*/)?\w*(Guard|Consistency|Vocabulary|Way|Retired|Look|Twin|Marks|settingsPages)"
+                        r"\.test\.ts$")
+ASSERTION_LINE = re.compile(r"\bexpect\(|\b(bad|hits|out|found|marked|missing)\.push\(")
 
 
 def diff_text(root: Path, opts) -> tuple[str, str]:
@@ -785,10 +858,18 @@ def scan_weakened_tests(root: Path, opts) -> Outcome:
     except RuntimeError as ex:
         return Outcome(couldnt=str(ex))
     f, cur, n, added, tests = [], "", 0, 0, set()
+    checks_net: dict = {}       # guard test file -> assertion lines added minus removed
+    allowed_files: set = set()
     for line in text.split("\n"):
         if line.startswith("+++ "):
             cur = line[6:] if line.startswith("+++ b/") else ""
             continue
+        if line.startswith("--- "):
+            continue
+        if cur and GUARD_TEST.search(cur) and line[:1] in "+-" and ASSERTION_LINE.search(line):
+            checks_net[cur] = checks_net.get(cur, 0) + (1 if line[0] == "+" else -1)
+        if cur and line.startswith("+") and WEAKENED_ALLOW.search(line):
+            allowed_files.add(cur)
         m = re.match(r"^@@ -\d+(?:,\d+)? \+(\d+)", line)
         if m:
             n = int(m.group(1)) - 1
@@ -805,6 +886,10 @@ def scan_weakened_tests(root: Path, opts) -> Outcome:
                 if pat.search(line):
                     f.append(Finding(cur, n, cat, line[1:].strip()[:140]))
                     break
+    for path, net in sorted(checks_net.items()):
+        if net < 0 and path not in allowed_files:
+            f.append(Finding(path, 0, "guard-check-removed",
+                             f"{-net} check line(s) (expect / .push) taken out of a guard test with nothing put back"))
     return Outcome(f, f"{added} added test lines in {len(tests)} test files ({what})")
 
 
@@ -815,7 +900,7 @@ def scan_npm_only(root: Path, opts) -> Outcome:
     return Outcome([Finding(p, 0, "not-npm", "HOPS uses npm only") for p in bad], cover(files))
 
 
-ATTRIBUTION = [("attribution-line", re.compile(r"🤖|Generated with \[?Claude Code|generated by claude", re.I))]
+ATTRIBUTION = [("attribution-line", re.compile(r"🤖|:robot:|Generated (with|by) .{0,20}Claude", re.I))]
 
 
 def scan_commit_msg_text(text: str, where: str) -> list[Finding]:
@@ -925,7 +1010,25 @@ VITEST_CANARIES = [
     ("tickInsetTwin", "--tick-room is TICK_ROOM_PX", ("replace", "src/app.css", r"--tick-room:\s*\d+px;", "--tick-room: 999px;")),
     ("wordingThemeGuard", "never \"Disabled\"", ("append", "src/lib/components/admin/BlockedStatusChecks.svelte", "\n<p>These checks are Disabled</p>\n")),
     ("settings/settingsPages", "no page sets its own <title>", ("append", "src/routes/settings/global/+page.svelte", "\n<svelte:head><title>x</title></svelte:head>\n")),
+    # Every test in a guard file must assert (guardCoverage registers expect.hasAssertions): a test
+    # emptied of its checks fails instead of passing.
+    ("newTabGuard", "zz asserts nothing", ("append", "src/lib/newTabGuard.test.ts", "\nit('zz asserts nothing', () => {});\n")),
 ]
+
+# A guard file may not switch any of its tests off, and must import the shared helper that makes every
+# test in it assert something (M3).
+GUARD_SWITCHED_OFF = re.compile(r"\b(it|test|describe)\.(skip|only|todo|skipIf|runIf|fails)\b|\b(xit|xdescribe|fit|fdescribe)\(")
+
+
+def guard_file_problems(rel: str, text: str) -> list[Finding]:
+    out = []
+    if "test-support/guardCoverage" not in text:
+        out.append(Finding(rel, 0, "guard-without-assertion-check",
+                           "doesn't import test-support/guardCoverage, so a test that asserts nothing would pass"))
+    for n, line in enumerate(text.split("\n"), 1):
+        if GUARD_SWITCHED_OFF.search(line) and not COMMENT_LINE.match(line):
+            out.append(Finding(rel, n, "guard-test-switched-off", line.strip()[:120]))
+    return out
 
 
 def vitest_run(frontend: Path, files: list[str], out_json: Path) -> tuple[int, str]:
@@ -987,6 +1090,12 @@ def scan_vitest_guards(root: Path, opts) -> Outcome:
     missing = [f for f in files if not (fe / f).is_file()]
     if missing:
         return Outcome([Finding("frontend/" + m, 0, "guard-missing", "a consistency guard was deleted") for m in missing])
+    if not guard_file_problems("canary", "import { x } from '../../test-support/guardCoverage';\nit.only('a', () => {});") or \
+            not guard_file_problems("canary", "it('a', () => { expect(1).toBe(1); });") or \
+            guard_file_problems("canary", "import { x } from '../../test-support/guardCoverage';\nit('a', () => { expect(1).toBe(1); });"):
+        return Outcome(couldnt="GUARD BROKEN: the guard-file check missed its canary")
+    meta = [p for g, rel in ((g, f"src/lib/{g}.test.ts") for g in VITEST_GUARDS)
+            for p in guard_file_problems("frontend/" + rel, (fe / rel).read_text())]
     covered = {c[0] for c in VITEST_CANARIES}
     no_canary = [g for g in VITEST_GUARDS if g not in covered]
     if no_canary:
@@ -1020,8 +1129,8 @@ def scan_vitest_guards(root: Path, opts) -> Outcome:
         res = vitest_results(td / "real.json")
     cov = dict(re.findall(r"^\[guard\] ([\w/]+): (\d+) files scanned", out, re.M))
     nocov = [g for g in VITEST_GUARDS if g.split("/")[-1] not in cov]
-    f = [Finding("frontend/" + fn.split("/frontend/")[-1], 0, "guard-test-failed", t)
-         for (fn, t), s in res.items() if s == "failed"]
+    f = meta + [Finding("frontend/" + fn.split("/frontend/")[-1], 0, "guard-test-failed", t)
+                for (fn, t), s in res.items() if s == "failed"]
     if nocov and not f:
         return Outcome(couldnt=f"guards that didn't say what they scanned (G2): {', '.join(nocov)}")
     total = len(res)
@@ -1039,23 +1148,67 @@ def family_runner() -> Path | None:
     return p if p.is_file() else None
 
 
+def family_expected(root: Path) -> int:
+    """How many shared checks family-guards.toml enables: the runner must report running every one."""
+    import tomllib
+    try:
+        cfg = tomllib.loads((root / "family-guards.toml").read_text())
+    except (OSError, tomllib.TOMLDecodeError):
+        return -1
+    return sum(1 for v in cfg.get("checks", {}).values() if v.get("enabled", True))
+
+
+def judge_family(rc: int, out: str, expected: int) -> Outcome:
+    """The family runner's answer, read strictly (I1, GUARDS G3): a PASS only when it exited 0 AND said
+    it ran every enabled check, each PASS. A crash, any other exit code, or fewer checks than enabled is
+    "couldn't check"."""
+    lines = [l for l in out.splitlines() if l.strip()]
+    passes = [l.strip() for l in lines if re.match(r"^\s+[\w-]+: PASS \(", l)]
+    fails = [l.strip() for l in lines if re.match(r"^\s+[\w-]+: FAIL", l)]
+    head = next((l for l in lines if re.match(r"^family-guards: \S+ — \d+ of \d+ shared check", l)), "")
+    ran = int(re.search(r"— (\d+) of", head).group(1)) if head else -1
+    if expected < 1:
+        return Outcome(couldnt="family-guards.toml is missing, unreadable, or enables no shared check")
+    if rc == 1 and fails and ran == expected and len(passes) + len(fails) == expected:
+        return Outcome([Finding("family-guards.toml", 0, "shared-rule", l) for l in fails],
+                       f"{expected} shared checks ({len(fails)} failed; findings above)")
+    if rc == 0 and ran == expected and len(passes) == expected and not fails:
+        return Outcome([], f"{expected} of {expected} shared checks passed (coverage above)")
+    why = (f"exit {rc}" + ("" if head else ", no 'N of M shared checks' line") +
+           (f", it ran {ran} checks, not the {expected} enabled" if head and ran != expected else "") +
+           (f", {len(passes)} PASS and {len(fails)} FAIL lines" if head else ""))
+    return Outcome(couldnt=f"the family runner's answer isn't a whole check ({why}), so the shared rules "
+                           f"weren't proven")
+
+
+FAMILY_CANARIES = [  # (rc, output, expected), each must NOT read as a pass
+    (1, "Traceback (most recent call last):\n  File run.py\nKeyError: 'x'\n", 6),
+    (3, "family-guards: hops — 6 of 6 shared check(s)\n", 6),
+    (0, "", 6),
+    (0, "family-guards: hops — 2 of 6 shared check(s)\n  config-env: PASS (1 canaries, 1 files, 1 lines)\n"
+        "  no-silent-failures: PASS (1 canaries, 1 files, 1 lines)\n", 6),
+]
+
+
 def scan_family(root: Path, opts) -> Outcome:
+    for rc, out, exp in FAMILY_CANARIES:
+        o = judge_family(rc, out, exp)
+        if not o.couldnt:
+            return Outcome(couldnt=f"GUARD BROKEN: a fake runner (exit {rc}) read as a result")
+    ok = judge_family(0, "family-guards: hops — 1 of 1 shared check(s)\n  config-env: PASS (21 canaries, 3 files, 9 lines)\n", 1)
+    if ok.couldnt or ok.findings:
+        return Outcome(couldnt="GUARD BROKEN: a whole, passing fake run didn't read as a pass")
     runner = family_runner()
     if runner is None:
         return Outcome(couldnt="the family's shared guard runner isn't next to this repo (../family-guards/run.py, "
                                "or `git config hops.familyGuards <path>`), so the shared rules weren't checked")
     r = subprocess.run([sys.executable, str(runner), str(REPO)], capture_output=True, text=True)
-    lines = [l for l in r.stdout.splitlines() if l.strip()]
-    for l in lines:
-        print("      " + l)
-    if r.returncode == 2:
-        return Outcome(couldnt="the family runner couldn't check (see above)")
-    passes = [l.strip() for l in lines if ": PASS (" in l]
-    fails = [l.strip() for l in lines if ": FAIL" in l]
-    if r.returncode == 1:
-        return Outcome([Finding("family-guards.toml", 0, "shared-rule", l) for l in fails],
-                       f"{len(passes) + len(fails)} shared checks (findings above)")
-    return Outcome([], f"{len(passes)} shared checks passed (coverage above)")
+    for l in (r.stdout + r.stderr).splitlines():
+        if l.strip():
+            print("      " + l)
+    o = judge_family(r.returncode, r.stdout, family_expected(REPO))
+    o.notes.append(f"{len(FAMILY_CANARIES)} fake runners refused, 1 accepted")
+    return o
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1087,6 +1240,10 @@ GUARDS: list[Guard] = [
     Guard("no-telemetry", "tenet 10", "backend/, helper/, frontend/src", "a host built from parts at run time",
           scan_no_telemetry,
           [("sentry", {"frontend/src/x.ts": "init({ dsn: 'https://k@o1.ingest.sentry.io/1' });\n"}, None),
+           ("Sentry.init", {"frontend/src/x.ts": "Sentry.init({ dsn });\n"}, None),
+           ("Mixpanel.init", {"frontend/src/x.ts": "Mixpanel.init(TOKEN);\n"}, None),
+           ("PostHog.init", {"frontend/src/x.ts": "PostHog.init(KEY);\n"}, None),
+           ("amplitude.getInstance", {"frontend/src/x.ts": "amplitude.getInstance().logEvent('x');\n"}, None),
            ("a tracker's SDK", {"frontend/src/x.ts": "import posthog from 'posthog-js';\n"}, None),
            ("plausible", {"frontend/src/x.ts": "s.src = 'https://plausible.io/js/script.js';\n"}, None),
            ("the GitHub API elsewhere", {"backend/x.go": GO_FILE + 'const u = "https://api.github.com/repos/a/b"\n'}, None)],
@@ -1103,10 +1260,19 @@ GUARDS: list[Guard] = [
            ("an outside CSS url()", {"frontend/src/a.css": ".x { background: url(https://img.othersite.org/b.jpg); }\n"}, None),
            ("a font CDN", {"frontend/src/a.css": "@import url('https://fonts.googleapis.com/css2?family=Inter');\n"}, None),
            ("the icon API named", {"frontend/src/a.ts": "// falls back to api.iconify.design\n"}, None),
-           ("an unlisted outside host", {"frontend/src/a.ts": "export const u = 'https://tracker.othersite.org/x';\n"}, None)],
+           ("an unlisted outside host", {"frontend/src/a.ts": "export const u = 'https://tracker.othersite.org/x';\n"}, None),
+           ("a protocol-relative picture", {"frontend/src/A.svelte": '<img src="//picsum.photos/200" alt="" />\n'}, None),
+           ("a protocol-relative CSS url()", {"frontend/src/a.css": ".x { background: url(//img.othersite.org/b.jpg); }\n"}, None),
+           ("a project host holding a picture", {"frontend/src/a.ts": "const AV = 'https://github.com/x.png';\n"}, None),
+           ("a project host outside a link", {"frontend/src/a.ts": "const s = 'https://simpleicons.org/icons/x';\n"}, None),
+           ("a real tailnet host", {"frontend/src/A.svelte": '<img src="https://pics.foo.ts.net/a.png" alt="" />\n'}, None),
+           ("a home address that isn't the example range", {"frontend/src/a.ts": "const u = 'https://192.168.7.20/x';\n"}, None)],
           [("a link to the project", {"frontend/src/A.svelte": '<a href="https://github.com/weaversgrainthorpe/HOPS/issues">x</a>\n'}, None),
            ("an example address", {"frontend/src/a.ts": "const hint = 'https://nas.example.lan:5001';\n"}, None),
-           ("the SVG namespace", {"frontend/src/a.ts": "const x = '<svg xmlns=\"http://www.w3.org/2000/svg\">';\n"}, None)],
+           ("the SVG namespace", {"frontend/src/a.ts": "const x = '<svg xmlns=\"http://www.w3.org/2000/svg\">';\n"}, None),
+           ("a page-address constant", {"frontend/src/a.ts": "export const HTTPS_GUIDE_URL = 'https://github.com/o/r/blob/main/DEPLOY.md#https';\n"}, None),
+           ("a check of an answer's address", {"frontend/src/a.ts": "if (u.startsWith('https://github.com/o/r/')) ok();\n"}, None),
+           ("the tailnet placeholder", {"frontend/src/a.ts": "const hint = 'https://nas.your-tailnet.ts.net';\n"}, None)],
           "Everything HOPS draws is HOPS's own copy (Ruling R1)."),
     Guard("no-outside-assets-build", "Ruling R1; tenets 3 and 10", "the built UI (frontend/build, .gz unpacked)",
           "what the page fetches at run time from an address it builds (the CSP and the e2e cover that)",
@@ -1150,8 +1316,11 @@ GUARDS: list[Guard] = [
           [("a shipped build with -tags dev", {"scripts/build.sh": "go build -tags dev ./cmd/hops\n"}, None),
            ("GOFLAGS in a shipped build", {"scripts/build-rc.sh": "GOFLAGS=-tags=dev go build ./cmd/hops\n"}, None),
            ("a new build script nobody listed", {"scripts/new-build.sh": "go build -o x ./cmd/hops\n"}, None),
-           ("a continued line", {"Dockerfile": "RUN go build \\\n  -tags partycycle ./cmd/hops\n"}, None)],
-          [("the dev script", {"scripts/dev.sh": "go build -tags dev -o hops ./cmd/hops\n"}, None)],
+           ("a continued line", {"Dockerfile": "RUN go build \\\n  -tags partycycle ./cmd/hops\n"}, None),
+           ("quoted tags in a variable", {"scripts/build.sh": 'TAGFLAG="-tags=dev"; go build $TAGFLAG ./cmd/hops\n'}, None),
+           ("a variable spliced in", {"scripts/build-rc.sh": 'go build $EXTRA -o hops ./cmd/hops\n'}, None)],
+          [("the dev script", {"scripts/dev.sh": "go build -tags dev -o hops ./cmd/hops\n"}, None),
+           ("quoted ldflags and an env prefix", {"scripts/build-rc.sh": 'GOOS=$goos go build -trimpath -ldflags "$ldflags" -o "$bin" ./cmd/hops\n'}, None)],
           "Shipped builds set no tags (TENETS.md tenet 2)."),
     Guard("release-matrix", "tenet 4", "the release workflow's targets", "the helper's own targets", scan_release_matrix,
           [("a target dropped", {".github/workflows/release.yml":
@@ -1202,7 +1371,11 @@ GUARDS: list[Guard] = [
           "a raised timeout; a weakened assertion", scan_weakened_tests,
           [("a focused test", {"canary.diff": "+++ b/frontend/src/a.test.ts\n@@ -1,0 +2,1 @@\n+it.only('x', () => {});\n"}, None),
            ("a forced click", {"canary.diff": "+++ b/tests/prerelease/e2e/a.spec.ts\n@@ -1,0 +2,1 @@\n+await b.click({ force: true });\n"}, None),
-           ("a sleep", {"canary.diff": "+++ b/backend/x_test.go\n@@ -1,0 +2,1 @@\n+\ttime.Sleep(2 * time.Second)\n"}, None)],
+           ("a sleep", {"canary.diff": "+++ b/backend/x_test.go\n@@ -1,0 +2,1 @@\n+\ttime.Sleep(2 * time.Second)\n"}, None),
+           ("a conditional skip", {"canary.diff": "+++ b/frontend/src/a.test.ts\n@@ -1,0 +2,1 @@\n+it.skipIf(ci)('x', () => {});\n"}, None),
+           ("a soft assertion", {"canary.diff": "+++ b/frontend/src/a.test.ts\n@@ -1,0 +2,1 @@\n+expect.soft(x).toBe(1);\n"}, None),
+           ("a guard's check removed", {"canary.diff": "--- a/frontend/src/lib/newTabGuard.test.ts\n+++ b/frontend/src/lib/newTabGuard.test.ts\n"
+                                        "@@ -40,1 +40,1 @@\n-        bad.push(`${rel(f)}: <a href=${href} target=…>`);\n+        void href;\n"}, None)],
           [("product code", {"canary.diff": "+++ b/frontend/src/a.ts\n@@ -1,0 +2,1 @@\n+setTimeout(go, 1500);\n"}, None),
            ("allowed with a reason", {"canary.diff": "+++ b/backend/x_test.go\n@@ -1,0 +2,1 @@\n+\tt.Skip(\"windows\") // weakened-test: allow no symlinks on Windows\n"}, None)],
           "Find the real cause; never weaken a test. A genuine exception says why: `weakened-test: allow <reason>`."),
@@ -1211,7 +1384,9 @@ GUARDS: list[Guard] = [
           [("npm's lock", {"frontend/package-lock.json": "{}\n"}, None)], "Use npm."),
     Guard("commit-message", "Ruling D6 (RULES-FOR-AGENTS §6)", "the commit message (commit-msg hook) and pushed commits",
           "pull-request text written outside the repo", scan_commit_message,
-          [("the robot line", {"COMMIT_MSG": "fix: x\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"}, None)],
+          [("the robot line", {"COMMIT_MSG": "fix: x\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"}, None),
+           ("the robot shortcode", {"COMMIT_MSG": "fix: x\n\n:robot: Generated with Claude\n"}, None),
+           ("generated by", {"COMMIT_MSG": "fix: x\n\nGenerated by the Claude agent\n"}, None)],
           [("the trailer", {"COMMIT_MSG": "fix: x\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n"}, None)],
           "The Co-Authored-By trailer only: no 🤖 or 'Generated with Claude Code' line."),
     Guard("rulebook-guards-exist", "RULES-FOR-AGENTS §9", "every `Enforced by:` in TENETS.md and RULES-FOR-AGENTS.md",
@@ -1219,6 +1394,14 @@ GUARDS: list[Guard] = [
           [("a guard that doesn't exist", {"TENETS.md": "- *Enforced by:* `no-such-guard` | review checklist\n"}, None)],
           [("a real one", {"TENETS.md": "- *Enforced by:* `plainWordsGuard` | review checklist\n"}, None)],
           "Name a guard that exists, or build it."),
+    Guard("inline-waiver-reasons", "RULES-FOR-AGENTS §9 (waivers)", "every inline nsf/config-guard/weakened-test allow",
+          "whether the reason is TRUE (review); new ones need the owner's approval trailer (commit-msg hook)",
+          lambda root, opts: scan_inline_reasons(root, opts),
+          [("a one-word reason", {"backend/x.go": GO_FILE + "\treturn nil // nsf: allow ok\n"}, None),
+           ("a one-letter reason", {"backend/x.go": GO_FILE + 'x := os.Getenv("A") // config-guard: allow x\n'}, None),
+           ("two words in a block comment", {"frontend/src/a.ts": "try { go(); } catch { /* nsf: allow not JSON */ }\n"}, None)],
+          [("a real reason", {"frontend/src/a.ts": "try { go(); } catch { /* nsf: allow per-browser memory only; HOPS works without it */ }\n"}, None)],
+          "Say why in at least three words: what happens instead, and why that is safe."),
     Guard("consistency-guards", "tenet 12; Rulings R4, R6-R8, R10, R18, R24-R26",
           "the vitest guards under frontend/src/lib, each proving it fails on a planted breach",
           "the census and the e2e specs (run separately)", scan_vitest_guards, [], [],
@@ -1261,6 +1444,10 @@ def load_waivers() -> tuple[list[Waiver], list[str]]:
         if parts[0] not in {g.name for g in GUARDS}:
             errs.append(f"waiver line {n} names no guard that exists: {parts[0]}")
             continue
+        if re.search(r"[*?\[]", parts[1]) and parts[1] not in WAIVER_GLOBS_ALLOWED:
+            errs.append(f"waiver line {n} names more than one file ({parts[1]}): a waiver names its one file "
+                        f"(only {', '.join(sorted(WAIVER_GLOBS_ALLOWED))} may be a pattern, as built names change)")
+            continue
         out.append(Waiver(n, parts[0], parts[1], parts[2], int(parts[3]), parts[4], parts[5]))
     return out, errs
 
@@ -1284,6 +1471,163 @@ def apply_waivers(g: Guard, o: Outcome, waivers: list[Waiver]) -> list[Finding]:
 # ---------------------------------------------------------------------------------------------
 # Running
 # ---------------------------------------------------------------------------------------------
+
+WAIVER_GLOBS_ALLOWED = {"frontend/build/*"}
+
+# ---------------------------------------------------------------------------------------------
+# Waivers can only shrink without the owner (I2, I3, I4)
+# ---------------------------------------------------------------------------------------------
+# A commit that adds a waiver line, raises a count, widens a file, or adds an inline
+# `nsf: allow` / `config-guard: allow` / `weakened-test: allow`, must carry the trailer
+#     Waiver-Approved: <YYYY-MM-DD> <the owner's ruling, or the task id he approved it for>
+# Only the controller writes that trailer, and only after the owner has approved the waiver
+# (RULES-FOR-AGENTS §9). Removing or narrowing a waiver never needs it. The commit-msg hook checks
+# the commit being made; the pre-push hook checks every commit being pushed.
+
+APPROVAL = re.compile(r"^Waiver-Approved:\s+\d{4}-\d{2}-\d{2}\s+\S.{2,}$", re.M)
+INLINE_WAIVER = re.compile(r"\b(nsf|config-guard|weakened-test):\s*allow\b(.*)$")
+WAIVERS_REL = "scripts/guard-waivers.txt"
+
+
+def parse_waiver_text(text: str) -> dict:
+    out = {}
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        p = [x.strip() for x in line.split("|")]
+        if len(p) == 6 and p[3].isdigit():
+            out[(p[0], p[1], p[2])] = out.get((p[0], p[1], p[2]), 0) + int(p[3])
+    return out
+
+
+def waiver_growth(old_text: str, new_text: str) -> list[str]:
+    old, new = parse_waiver_text(old_text), parse_waiver_text(new_text)
+    out = []
+    for key, cnt in sorted(new.items()):
+        g, fglob, breach = key
+        if key in old:
+            if cnt > old[key]:
+                out.append(f"raises {g} {fglob} [{breach}] from ×{old[key]} to ×{cnt}")
+            continue
+        narrower = any(og == g and ob == breach and fnmatch.fnmatch(fglob, of) and fglob != of and cnt <= oc
+                       for (og, of, ob), oc in old.items())
+        if not narrower:
+            out.append(f"adds {g} {fglob} [{breach}] ×{cnt}")
+    return out
+
+
+def inline_reason_words(line: str) -> int:
+    m = INLINE_WAIVER.search(line)
+    if not m:
+        return -1
+    reason = re.sub(r"\*/.*$|-->.*$|\}\s*$", "", m.group(2))
+    return len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'’-]*", reason))
+
+
+def added_inline_waivers(diff: str) -> list[str]:
+    """Per file, the inline waivers a diff adds beyond those it takes out (a reworded one is not new)."""
+    per: dict = {}
+    cur = ""
+    for line in diff.split("\n"):
+        if line.startswith("+++ "):
+            cur = line[6:] if line.startswith("+++ b/") else ""
+            continue
+        if line.startswith("--- ") or not cur or cur in (WAIVERS_REL, "scripts/lib/tenet_guards.py") or cur.endswith(".md"):
+            continue
+        if line[:1] in "+-" and INLINE_WAIVER.search(line):
+            per.setdefault(cur, []).append((line[0], line[1:].strip()))
+    out = []
+    for path, items in sorted(per.items()):
+        net = sum(1 if k == "+" else -1 for k, _ in items)
+        if net > 0:
+            out += [f"{path}: {t[:100]}" for k, t in items if k == "+"][:net]
+    return out
+
+
+def approval_findings(msg: str, old_waivers: str, new_waivers: str, diff: str, where: str) -> list[Finding]:
+    grew = waiver_growth(old_waivers, new_waivers) + [f"adds an inline waiver: {x}" for x in added_inline_waivers(diff)]
+    if not grew or APPROVAL.search(msg):
+        return []
+    return [Finding(where, 0, "waiver-not-approved",
+                    f"{x} — a new or wider waiver needs the owner's approval, recorded by the controller as a "
+                    f"'Waiver-Approved: <date> <ruling or task>' trailer") for x in grew]
+
+
+def git_text(*args: str) -> str:
+    r = subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, errors="replace")
+    return r.stdout if r.returncode == 0 else ""
+
+
+def commit_waiver_findings(c: str) -> list[Finding]:
+    parent = git_text("rev-parse", "--verify", "-q", f"{c}^1").strip()
+    msg = git_text("log", "-1", "--format=%B", c)
+    old = git_text("show", f"{parent}:{WAIVERS_REL}") if parent else ""
+    new = git_text("show", f"{c}:{WAIVERS_REL}")
+    diff = git_text("diff", "--no-color", "-U0", parent, c) if parent else git_text("show", "--format=", "-U0", c)
+    return approval_findings(msg, old, new, diff, f"commit {c[:10]}")
+
+
+APPROVAL_CANARIES = [  # (why, msg, old waivers, new waivers, diff, must flag)
+    ("a new waiver line", "x", "", "one-time-zone | a.go | sqlite-unmarked-now | 1 | Task 170 | 2026-11-25\n", "", True),
+    ("a raised count", "x", "g | a.go | b | 1 | Task 1 | 2026-11-25\n", "g | a.go | b | 2 | Task 1 | 2026-11-25\n", "", True),
+    ("a wider file", "x", "g | a/b.go | c | 1 | Task 1 | 2026-11-25\n", "g | a/* | c | 1 | Task 1 | 2026-11-25\n", "", True),
+    ("a new inline waiver", "x", "", "", "+++ b/a.go\n@@ -1,0 +1,1 @@\n+\treturn nil // nsf: allow it is fine here\n", True),
+    ("approved", "x\n\nWaiver-Approved: 2026-11-25 owner ruling D3\n", "", "g | a.go | b | 1 | Task 1 | 2026-11-25\n", "", False),
+    ("a waiver removed", "x", "g | a.go | b | 1 | Task 1 | 2026-11-25\n", "", "", False),
+    ("a count lowered", "x", "g | a.go | b | 3 | Task 1 | 2026-11-25\n", "g | a.go | b | 2 | Task 1 | 2026-11-25\n", "", False),
+    ("a glob narrowed to one file", "x", "g | a/* | c | 2 | Task 1 | 2026-11-25\n", "g | a/b.go | c | 1 | Task 1 | 2026-11-25\n", "", False),
+    ("an inline waiver reworded", "x", "", "", "+++ b/a.go\n@@ -1,1 +1,1 @@\n-\treturn nil // nsf: allow it is ok\n+\treturn nil // nsf: allow the file is optional here\n", False),
+]
+
+
+def approval_canaries() -> list[str]:
+    broken = []
+    for why, msg, old, new, diff, must in APPROVAL_CANARIES:
+        got = bool(approval_findings(msg, old, new, diff, "canary"))
+        if got != must:
+            broken.append(f"waiver approval: {'MISSED' if must else 'FLAGGED'} '{why}'")
+    return broken
+
+
+def scan_commit_approval(opts) -> Outcome:
+    """commit-msg: the commit being made, from the index."""
+    broken = approval_canaries()
+    if broken:
+        return Outcome(couldnt="GUARD BROKEN: " + "; ".join(broken))
+    msg = Path(opts.commit_msg).read_text()
+    head = git_text("rev-parse", "--verify", "-q", "HEAD").strip()
+    old = git_text("show", f"HEAD:{WAIVERS_REL}") if head else ""
+    new = git_text("show", f":{WAIVERS_REL}")
+    diff = git_text("diff", "--cached", "--no-color", "-U0")
+    return Outcome(approval_findings(msg, old, new, diff, "this commit"), "the staged change")
+
+
+INLINE_SCAN_EXCLUDE = re.compile(r"(\.md$|^scripts/lib/tenet_guards\.py$|^scripts/guard-waivers\.txt$)")
+
+
+def scan_inline_reasons(root: Path, opts) -> Outcome:
+    files = [p for p in repo_files(root) if not INLINE_SCAN_EXCLUDE.search(p) and not p.startswith(("design/", ".superpowers/"))
+             and p.endswith(GO + WEB + (".css", ".sh", ".py", ".yml", ".toml", ".cjs"))]
+    f, seen = [], 0
+    for rel in files:
+        try:
+            lines = read(root, rel)
+        except OSError as ex:
+            return Outcome(couldnt=f"{rel} can't be read: {ex}")
+        for n, line in enumerate(lines, 1):
+            w = inline_reason_words(line)
+            if w < 0:
+                continue
+            seen += 1
+            if w < 3:
+                f.append(Finding(rel, n, "terse-waiver-reason", line.strip()[:120]))
+    return Outcome(f, f"{seen} inline waivers in {len(files)} files")
+
+
+def release_gate_findings(text: str) -> list[Finding]:
+    return [Finding(WAIVERS_REL, n, "open-waiver", line.strip()[:120]) for n, line in enumerate(text.splitlines(), 1)
+            if line.strip() and not line.lstrip().startswith("#")]
+
 
 class Opts:
     def __init__(self, **kw):
@@ -1334,7 +1678,9 @@ def main(argv=None) -> int:
     ap.add_argument("--staged", action="store_true", help="no-weakened-tests reads the staged change (pre-commit)")
     ap.add_argument("--build", action="store_true", help="rebuild the UI first when the build is missing or stale")
     ap.add_argument("--public", action="store_true",
-                    help="a clone without the local private files: the guards that need them are NOT RUN, said loudly")
+                    help="CI only: the guards that need the maintainers' local files are NOT RUN, said loudly")
+    ap.add_argument("--release-gate", action="store_true",
+                    help="pre-push to main or a tag: fails while scripts/guard-waivers.txt has any waiver")
     ap.add_argument("--only", default="", help="comma-separated guard names")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--history", default="", help="scan these commits (e.g. origin/main..HEAD) for private names")
@@ -1354,6 +1700,33 @@ def main(argv=None) -> int:
         return 2
 
     opts = Opts(staged=a.staged, build=a.build, public=a.public, commit_msg=a.commit_msg)
+    local_only = [g.name for g in GUARDS if g.local_only] + ["nothing-private's private-name list"]
+    if a.public:
+        # --public is for CI (and a public clone), where the maintainers' local files don't exist. A
+        # maintainer's clone has them, and there --public would quietly switch checks off that can run,
+        # so it is refused. (No environment variable is read to decide this: the files are the fact.)
+        present = [p for p in [PRIVATE_PATTERNS_FILE, family_runner()] if p is not None and Path(p).is_file()]
+        if present:
+            print(f"✗ PUBLIC MODE refused: this clone has the maintainers' local files "
+                  f"({', '.join(os.path.relpath(str(p), REPO) for p in present)}), so --public would leave "
+                  f"{len(local_only)} checks NOT RUN that can run here ({', '.join(local_only)}). Run without --public.")
+            return 2
+        print(f"!!! PUBLIC MODE: {len(local_only)} checks NOT RUN: {', '.join(local_only)}. This is not a pass for them.")
+
+    if a.release_gate:
+        if release_gate_findings("one-time-zone | a.go | b | 1 | Task 1 | 2026-11-25\n") == [] or \
+                release_gate_findings("# only a comment\n\n") != []:
+            print("✗ GUARD BROKEN: the release-gate check missed its canary")
+            return 2
+        left = release_gate_findings(WAIVERS_FILE.read_text())
+        if left:
+            print(f"✗ RELEASE GATE: {WAIVERS_REL} still has {len(left)} open waiver(s). Nothing goes to main or a tag "
+                  f"until every waiver's task is done and its line removed (RULES-FOR-AGENTS §4):")
+            for x in left:
+                print(f"    line {x.line}: {x.text}")
+            return 1
+        print(f"✓ release gate: {WAIVERS_REL} has no open waiver")
+        return 0
 
     if a.commit_msg:
         g = next(x for x in GUARDS if x.name == "commit-message")
@@ -1362,23 +1735,33 @@ def main(argv=None) -> int:
             print("✗ GUARD BROKEN: " + "; ".join(broken))
             return 2
         o = g.scan(REPO, opts)
-        if o.couldnt:
-            print(f"✗ commit-message: couldn't check: {o.couldnt}")
+        ap_o = scan_commit_approval(opts)
+        if o.couldnt or ap_o.couldnt:
+            print(f"✗ commit-msg: couldn't check: {o.couldnt or ap_o.couldnt}")
             return 2
         for f in o.findings:
             print(f"✗ commit message line {f.line}: {f.text}\n  → {g.remedy}")
-        return 1 if o.findings else 0
+        for f in ap_o.findings:
+            print(f"✗ {f.file}: {f.text}")
+        if ap_o.findings:
+            print("  → Agents never add that trailer: ask the controller, who adds it only after the owner approves "
+                  "(RULES-FOR-AGENTS §9). Removing or narrowing a waiver needs nothing.")
+        return 1 if (o.findings or ap_o.findings) else 0
 
     if a.history:
+        broken = approval_canaries()
+        if broken:
+            print("✗ GUARD BROKEN: " + "; ".join(broken))
+            return 2
         o = scan_history(a.history, opts)
-        print(f"▸ nothing-private over the commits being pushed: {o.coverage or ''}")
+        print(f"▸ the commits being pushed (private names, attribution, unapproved waivers): {o.coverage or ''}")
         if o.couldnt:
             print(f"    ✗ COULDN'T CHECK: {o.couldnt}")
             return 2
         for f in o.findings:
             print(f"    ✗ {f.file} [{f.cat}] {f.text}")
         if o.findings:
-            print("    → Nothing private goes public, history included: rewrite those commits before pushing.")
+            print("    → Nothing private goes public, history included; no waiver grows without the owner: rewrite or fix those commits before pushing.")
             return 1
         print("    ✓ PASS")
         return 0
@@ -1400,7 +1783,7 @@ def main(argv=None) -> int:
     worst, summary = 0, []
     for g in run:
         print(f"▸ {g.name} ({g.rules}) — {g.scans}")
-        if g.local_only and a.public:
+        if g.local_only and a.public:  # CI only (checked above)
             print("    ! NOT RUN: --public (this clone has no local private files / family runner). This is not a pass.")
             summary.append((g.name, "NOT RUN"))
             continue
@@ -1441,8 +1824,8 @@ def main(argv=None) -> int:
 
     # A waiver must match exactly: fewer means the breach shrank or moved (update or remove it); more
     # can't happen (extras are findings).
-    stale = [w for w in waivers if any(g.name == w.guard for g in run) and w.matched != w.count
-             and not (a.public and next(g for g in GUARDS if g.name == w.guard).local_only)]
+    judged = {n for n, st in summary if st in ("PASS", "FAIL")}
+    stale = [w for w in waivers if w.guard in judged and w.matched != w.count]
     if stale:
         print("\n✗ STALE WAIVER(S) — a waiver that no longer matches exactly hides nothing and must go or be corrected:")
         for w in stale:
@@ -1451,7 +1834,11 @@ def main(argv=None) -> int:
         worst = max(worst, 1)
 
     print("\nSummary: " + ", ".join(f"{n} {s}" for n, s in summary))
-    if worst == 0:
+    not_run = [n for n, st in summary if st == "NOT RUN"]
+    if worst == 0 and not_run:
+        print(f"✓ every guard that ran passed; {len(not_run)} guard(s) NOT RUN ({', '.join(not_run)}), CI only"
+              + (f" ({len(waivers)} waivers, listed at the top)" if waivers else ""))
+    elif worst == 0:
         print("✓ every guard passed" + (f" ({len(waivers)} waivers, listed at the top)" if waivers else ""))
     elif worst == 1:
         print("✗ a guard found a breach of TENETS.md or RULES-FOR-AGENTS.md. Fix it; if the rule itself is being\n"
