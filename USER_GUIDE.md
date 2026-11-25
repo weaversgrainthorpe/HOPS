@@ -3552,8 +3552,15 @@ a notice. **Create backup** and the safety backup taken when you click
 **Restore** or **Factory reset** are still made: they are protected, so they
 never count towards the ceiling. Such a backup says, on its row (and Create
 backup in its message), that it was made while HOPS couldn't check its
-database, so it may hold the same damage. If there are ever more automatic
-backups than the ceiling (a delete that failed, say), a notice says so. Once a check runs
+database, so it may hold the same damage; a download keeps that note, an
+upload brings it back, and **Restore** asks with it said (HOPS checks a
+backup before restoring it and refuses one that is damaged). If there are
+ever more automatic backups than the ceiling (a delete that failed, say), a
+notice says so, until there are no more than that.
+
+A save never waits long for a backup: if another backup is still running
+after about 10 seconds, the save goes ahead without its own backup, and its
+message and a notice say so. The next save makes one. Once a check runs
 cleanly, backups and clean-up carry on.
 
 ---

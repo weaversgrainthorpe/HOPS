@@ -77,6 +77,9 @@ type ArchiveManifest struct {
 	// Ambiguous: images the backup had no record of, with several versions
 	// to choose from; none was included.
 	Ambiguous []string `json:"ambiguous,omitempty"`
+	// MadeWithoutCheck: the backup was made while HOPS couldn't check its
+	// database file (Task 169); an upload brings the mark back.
+	MadeWithoutCheck bool `json:"madeWithoutCheck,omitempty"`
 }
 
 // ArchiveName is a backup's download name: "…hops-backup-<ts>_<reason>.zip".
@@ -184,6 +187,7 @@ func (bm *BackupManager) BuildBackupArchive(backup string) (*os.File, ArchiveMan
 		Format: ArchiveFormat, FormatVersion: ArchiveFormatVersion, HOPSVersion: version.String(),
 		CreatedAt: time.Now().UTC(), Backup: backup, BackupCreatedAt: fi.ModTime().UTC(),
 		Files: []ArchiveFile{}, Missing: planned.Missing, Ambiguous: planned.Ambiguous,
+		MadeWithoutCheck: isRegular(bm.uncheckedMarkPath(backup)),
 	}
 	zw := zip.NewWriter(tmp)
 	add := func(name, src, want string) error {
@@ -590,6 +594,9 @@ func (bm *BackupManager) storeArchive(zipPath string, caps UploadCaps) (UploadRe
 		if err != nil {
 			return undo(err)
 		}
+	}
+	if man.MadeWithoutCheck {
+		bm.writeUncheckedMark(name)
 	}
 	missing := man.Missing
 	if missing == nil {

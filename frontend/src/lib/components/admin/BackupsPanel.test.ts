@@ -498,3 +498,19 @@ describe('BackupsPanel: a backup made without a check', () => {
     expect(await screen.findByText(/but HOPS couldn't check its database first, so this backup may hold the same damage/)).toBeTruthy();
   });
 });
+
+// Task 169 T4: the Restore question warns when the backup was made without a check.
+describe('BackupsPanel: restoring a backup made without a check', () => {
+  it('the Restore question says so', async () => {
+    const made = { ...backup, unchecked: true };
+    vi.mocked(listBackups).mockResolvedValue({ backups: [made], problems: [] });
+    const { confirmWithAlsoAffected } = await import('$lib/settings/alsoAffected');
+    const spy = vi.spyOn(await import('$lib/settings/alsoAffected'), 'confirmWithAlsoAffected').mockResolvedValue(false);
+    render(BackupsPanel);
+    await fireEvent.click(await screen.findByRole('button', { name: `Restore ${made.name}` }));
+    await vi.waitFor(() => expect(spy).toHaveBeenCalled());
+    expect(spy.mock.calls[0][0].message).toContain("made while HOPS couldn't check its database, so it may hold the same damage; HOPS checks it before restoring and refuses it if it is damaged");
+    void confirmWithAlsoAffected;
+    spy.mockRestore();
+  });
+});

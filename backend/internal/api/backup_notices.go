@@ -209,6 +209,11 @@ func backupProblemWords(p database.BackupProblem) notice {
 			Sticky: true,
 			Link:   backupsPageLink,
 		}
+	case database.ProblemBackupSkippedBusy:
+		text = fmt.Sprintf("HOPS didn't make a backup before a save (%s): %s, so the save went ahead without one. The next save makes one.", at, p.Reason)
+		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: text, Level: "warning", Sticky: true, Link: backupsPageLink}
+	case database.ProblemMarkUnwritten:
+		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: fmt.Sprintf("%s (%s).", p.Reason, at), Level: "warning", Link: backupsPageLink}
 	case database.ProblemOverCeiling:
 		text = fmt.Sprintf("%s (%s).", p.Reason, at)
 		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: text, Level: "warning", Sticky: true, Link: backupsPageLink}
@@ -306,7 +311,7 @@ func isBackupNoticeID(id string) bool { return strings.HasPrefix(id, noticeBacku
 func dismissibleBackupNotice(id string) (string, bool) {
 	for _, kind := range []string{database.ProblemCeilingDeleted, database.ProblemRestoreFailed,
 		database.ProblemRestoreRecovered, database.ProblemNoticesUnreadable, database.ProblemRestoreImages,
-		database.ProblemAtticIndexRebuilt, database.ProblemDamagedCopyKept} {
+		database.ProblemAtticIndexRebuilt, database.ProblemDamagedCopyKept, database.ProblemMarkUnwritten} {
 		if strings.HasPrefix(id, noticeBackupPrefix+kind+"-") {
 			return kind, true
 		}

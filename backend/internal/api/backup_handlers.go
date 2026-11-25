@@ -81,7 +81,8 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 
-		backupPath, err := r.backupManager.CreateBackupWithDB(r.db, reason)
+		made, err := r.backupManager.CreateBackupResult(r.db, reason)
+		backupPath := made.Path
 		var damaged *database.DamagedError
 		if errors.As(err, &damaged) {
 			// Refused on purpose (Task 169): the reason, and what to do, in the dialog.
@@ -100,7 +101,7 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 			"message": "Backup created successfully",
 		}
 		// Made while the file couldn't be checked (owner, S2): the answer says so.
-		if r.backupManager.MadeWithoutCheck(backupPath) {
+		if made.Unchecked {
 			resp["unchecked"] = true
 		}
 		writeJSON(w, resp)

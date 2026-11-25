@@ -47,6 +47,7 @@ var startCheckWait = 2 * time.Second
 func (r *Router) startDatabaseCheck() {
 	// Damage only the full check finds is on record: the start runs the full
 	// check, or a quick one would pass and say nothing (Task 169 Q3).
+	r.backupManager.NoteOverCeiling() // at start too: the count is said, never stale (T1)
 	_, done := r.backupManager.StartCheck(r.db, r.backupManager.StartNeedsFullCheck(), database.CheckAtStart)
 	select {
 	case <-done:

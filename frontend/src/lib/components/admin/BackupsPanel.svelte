@@ -181,7 +181,12 @@
     if (restoreRefused()) return;
     const confirmed = await confirmWithAlsoAffected({
       title: `Restore "${backup.name}"?`,
-      message: 'Every dashboard and setting goes back to how it was in this backup. HOPS takes a safety backup first, then restarts. Everyone is signed out.',
+      message:
+        'Every dashboard and setting goes back to how it was in this backup. HOPS takes a safety backup first, then restarts. Everyone is signed out.' +
+        // Made while HOPS couldn't check its database (Task 169, T4): said before it is restored.
+        (backup.unchecked
+          ? " This backup was made while HOPS couldn't check its database, so it may hold the same damage; HOPS checks it before restoring and refuses it if it is damaged."
+          : ''),
       confirmText: 'Restore',
       confirmStyle: 'warning',
     });
@@ -507,7 +512,8 @@
     if (p.kind === 'database-problems') return `HOPS found ${p.reason} in its saved data when it checked its database (${at}). They are listed under Check database below. Nothing was changed, and backups are still made.`;
     if (p.kind === 'database-unchecked') return `HOPS couldn't check its database ${p.trigger === 'backup' ? 'before a backup' : p.trigger === 'button' ? 'with Check database' : p.trigger === 'save' ? 'after a save' : 'when it started'} (${at}): ${p.reason}. So it doesn't know whether it is sound.${p.trigger === 'backup' ? ' HOPS made the backup anyway.' : ''}${p.fileUnchecked ? ' Until a check of the file runs cleanly, HOPS deletes no older backup (not after a backup, nor by the daily clean-up or Clean up now), in case one of them is the good copy.' : ' The database file itself was checked and is sound, so backups and their clean-up go on as usual.'} Click Check database below to try again.`;
     if (p.kind === 'damaged-copy-kept') return `${p.reason} (${at})`;
-    if (p.kind === 'over-ceiling') return `${p.reason} (${at}).`;
+    if (p.kind === 'over-ceiling' || p.kind === 'mark-unwritten') return `${p.reason} (${at}).`;
+    if (p.kind === 'backup-skipped-busy') return `HOPS didn't make a backup before a save (${at}): ${p.reason}, so the save went ahead without one. The next save makes one.`;
     if (p.kind === 'backup-skipped-ceiling') {
       const which = p.trigger === 'startup' ? "HOPS didn't make its start-up backup" : p.trigger === 'pre-config-update' ? "HOPS didn't make a backup before a save (the save went ahead)" : "HOPS didn't make a backup";
       return p.count

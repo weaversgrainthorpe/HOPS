@@ -78,8 +78,14 @@ const (
 	// ProblemBackupSkippedCeiling: a backup not made because the file couldn't
 	// be checked and the automatic backups are at the ceiling (Count).
 	ProblemBackupSkippedCeiling = "backup-skipped-ceiling"
-	// ProblemOverCeiling: more automatic backups than the ceiling (Count).
+	// ProblemOverCeiling: more automatic backups than the ceiling (Count), or
+	// they couldn't be counted.
 	ProblemOverCeiling = "over-ceiling"
+	// ProblemMarkUnwritten: a "made without a check" mark couldn't be written. Dismissible.
+	ProblemMarkUnwritten = "mark-unwritten"
+	// ProblemBackupSkippedBusy: the backup before a save wasn't made because
+	// another backup was still running after SaveBackupWait.
+	ProblemBackupSkippedBusy = "backup-skipped-busy"
 )
 
 // maxKeptFindings bounds the findings a result keeps (the rest are counted):

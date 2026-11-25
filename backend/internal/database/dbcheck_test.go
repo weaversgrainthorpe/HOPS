@@ -790,3 +790,141 @@ func TestCreateBackup_TwoAtOnceNeverPassTheCeiling(t *testing.T) {
 		t.Fatalf("want 5 backups and one skipped, got %d and %d skipped", len(list), skipped)
 	}
 }
+
+// Re-review T1: the over-the-ceiling notice is never stale: a Delete that brings the count
+// within the limit clears it; while damaged it never suggests Clean up now; a listing that
+// fails says it couldn't count.
+func TestOverCeiling_ClearsAfterDeleteAndWordsByReason(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	db := openDB(t, dbPath)
+	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{KeepCount: 3, MaxCount: 5} })
+	writeOldBackups(t, bm, 5)
+	bm.SetFailureHooks(FailureHooks{AfterGate: func(string) {
+		bm.RecordCheck(CheckResult{Outcome: CheckDamaged, Physical: "damaged", Full: true, DamagedReason: "x", CheckedAt: time.Now().UTC(),
+			Findings: []CheckFinding{{Kind: FindingDamaged, Text: "X."}}, Count: 1})
+	}})
+	if _, err := bm.CreateBackupWithDB(db, "startup"); err != nil {
+		t.Fatal(err)
+	}
+	over := func() *BackupProblem {
+		for _, p := range bm.Problems() {
+			if p.Kind == ProblemOverCeiling {
+				p := p
+				return &p
+			}
+		}
+		return nil
+	}
+	p := over()
+	if p == nil || strings.Contains(p.Reason, "Clean up now or Delete") || !strings.Contains(p.Reason, "restore a recent backup") {
+		t.Fatalf("while damaged the advice is Delete or restore, never Clean up now: %+v", p)
+	}
+	list, _ := bm.ListBackups()
+	if err := bm.DeleteBackup(list[len(list)-1].Name); err != nil {
+		t.Fatal(err)
+	}
+	if p := over(); p != nil {
+		t.Fatalf("a Delete that brings the count within the limit must clear the notice: %+v", p)
+	}
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(bm.backupDir, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		bm.NoteOverCeiling()
+		os.Chmod(bm.backupDir, 0o755)
+		if p := over(); p == nil || !strings.Contains(p.Reason, "couldn't count its backups") {
+			t.Fatalf("a listing that fails must say it couldn't count: %+v", p)
+		}
+	}
+}
+
+// Re-review T2: "made without a check" comes from the backup's own check; a mark that can't
+// be written is a notice, and the answer still says it.
+func TestCreateBackup_UncheckedFromItsOwnCheck_MarkFailureSaid(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	db := openDB(t, dbPath)
+	old, oldMark := BackupCheckTimeout, writeMark
+	BackupCheckTimeout = time.Nanosecond
+	writeMark = func(string) error { return os.ErrPermission }
+	t.Cleanup(func() { BackupCheckTimeout, writeMark = old, oldMark })
+	res, err := bm.CreateBackupResult(db, "manual")
+	if err != nil || !res.Unchecked {
+		t.Fatalf("the answer must say made without a check, from its own check: %+v %v", res, err)
+	}
+	found := false
+	for _, p := range bm.Problems() {
+		found = found || (p.Kind == ProblemMarkUnwritten && strings.Contains(p.Reason, "may hold the same damage"))
+	}
+	if !found {
+		t.Fatalf("a mark that can't be written must be a notice: %+v", bm.Problems())
+	}
+}
+
+// Re-review T3: the backup before a save waits at most SaveBackupWait for another backup;
+// past it, it is skipped (the save goes ahead) and said.
+func TestCreateBackup_SaveBackupDoesNotWaitForever(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	db := openDB(t, dbPath)
+	old := SaveBackupWait
+	SaveBackupWait = 50 * time.Millisecond
+	t.Cleanup(func() { SaveBackupWait = old })
+	bm.createMu.Lock() // another backup is running
+	_, err := bm.CreateBackupWithDB(db, "pre-config-update")
+	bm.createMu.Unlock()
+	var be *BackupBusyError
+	if !errors.As(err, &be) {
+		t.Fatalf("want skipped as busy: %v", err)
+	}
+	found := false
+	for _, p := range bm.Problems() {
+		found = found || (p.Kind == ProblemBackupSkippedBusy && p.Trigger == "pre-config-update")
+	}
+	if !found {
+		t.Fatalf("the skipped backup must be a notice: %+v", bm.Problems())
+	}
+}
+
+// Re-review T4: the mark travels in the download archive and comes back with an upload; a
+// mark whose backup is gone is swept at start.
+func TestUncheckedMark_TravelsAndOrphansAreSwept(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	db := openDB(t, dbPath)
+	old := BackupCheckTimeout
+	BackupCheckTimeout = time.Nanosecond
+	res, err := bm.CreateBackupResult(db, "manual")
+	BackupCheckTimeout = old
+	if err != nil || !bm.MadeWithoutCheck(res.Path) {
+		t.Fatalf("setup: %v", err)
+	}
+	f, man, cleanup, err := bm.BuildBackupArchive(filepath.Base(res.Path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	if !man.MadeWithoutCheck {
+		t.Fatal("the archive's manifest must carry the mark")
+	}
+	if _, err := f.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	up, err := bm.StoreUpload(f, UploadCaps{Total: 64 << 20, PerImage: 1 << 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !isRegular(bm.uncheckedMarkPath(up.Name)) {
+		t.Fatal("an upload must bring the mark back")
+	}
+	// A mark left by a backup file deleted by hand is swept at start.
+	if err := os.Remove(filepath.Join(bm.backupDir, up.Name)); err != nil {
+		t.Fatal(err)
+	}
+	if err := SweepStaleTempFiles(dbPath); err != nil {
+		t.Fatal(err)
+	}
+	if isRegular(bm.uncheckedMarkPath(up.Name)) {
+		t.Fatal("the orphaned mark must be swept")
+	}
+	if !isRegular(bm.uncheckedMarkPath(filepath.Base(res.Path))) {
+		t.Fatal("a mark whose backup is there must be kept")
+	}
+}

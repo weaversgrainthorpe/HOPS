@@ -578,6 +578,10 @@ func (r *Router) preUpdateBackup() string {
 			return "Saved, but no backup was made first: HOPS's database is damaged (" + damaged.Reason + "). " +
 				"Restore a recent backup in Settings › Backups (the red notice there says which)."
 		}
+		var busy *database.BackupBusyError
+		if errors.As(err, &busy) {
+			return "Saved, but HOPS didn't make a backup before this save: " + busy.Error() + ", so the save went ahead without one. The next save makes one."
+		}
 		var ceiling *database.CeilingHeldError
 		if errors.As(err, &ceiling) {
 			return "Saved, but HOPS didn't make a backup before this save: " + ceilingHeldWords(ceiling)
