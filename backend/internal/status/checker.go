@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
@@ -949,7 +950,7 @@ func (c *Checker) saveBatch(results []statusCheckResult, now time.Time) error {
 	}
 	stmt, err := tx.Prepare(`
 		INSERT OR REPLACE INTO status_cache (entry_id, status, response_time, last_checked, detail)
-		VALUES (?, ?, ?, datetime('now'), ?)
+		VALUES (?, ?, ?, ` + hopstime.SQLNow + `, ?)
 	`)
 	if err != nil {
 		tx.Rollback() // #nosec G104 -- Rollback on an error path; the original error is returned

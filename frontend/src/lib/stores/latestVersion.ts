@@ -10,7 +10,7 @@
 import { writable } from 'svelte/store';
 import { getLatestVersion, checkLatestVersionNow, type LatestVersion } from '$lib/utils/api';
 import { NO_REASON } from '$lib/utils/errors';
-import { formatDate, formatTimeOrDateTime, type DateStyle } from '$lib/utils/dateTime';
+import { formatDate, formatTimeOrDateTime, type DateStyle, hopsNow } from '$lib/utils/dateTime';
 
 export type LatestView =
 	| { kind: 'loading' }
@@ -83,9 +83,9 @@ export const ABOUT_LABEL_NEWER = 'About HOPS — a newer version is available';
 
 /**
  * The time today ("10:42"), the date and time another day ("12 Nov 2026, 10:42"; always with
- * `dated`): the one date module, in this browser's time.
+ * `dated`): the one date module, in the HOPS time zone, "today" by HOPS's clock.
  */
-export function whenChecked(iso: string | undefined, now: Date = new Date(), dated = false, style?: DateStyle): string {
+export function whenChecked(iso: string | undefined, now: Date = new Date(hopsNow()), dated = false, style?: DateStyle): string {
 	if (!iso) return '';
 	return dated ? formatDate(iso, 'dateTime', style) : formatTimeOrDateTime(iso, now, style);
 }
@@ -106,7 +106,7 @@ export interface LatestLine {
 export const NEVER_CHECKED =
 	"HOPS doesn't check by itself. Check now asks GitHub for the latest version; it sends nothing about you, and GitHub sees this server's IP address.";
 
-export function latestLine(view: LatestView, now: Date = new Date(), style?: DateStyle): LatestLine {
+export function latestLine(view: LatestView, now: Date = new Date(hopsNow()), style?: DateStyle): LatestLine {
 	if (view.kind === 'loading') return { tone: 'normal', text: 'Loading what HOPS last found…' };
 	if (view.kind === 'unreachable') return { tone: 'error', text: `Couldn't ask HOPS about newer versions: ${view.message}` };
 	const a = view.answer;

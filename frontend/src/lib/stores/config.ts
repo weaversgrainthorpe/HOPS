@@ -32,7 +32,7 @@ import { refreshStatusBase, refreshAllStatusBases } from './statusCheckBase';
 import { refreshAllStatuses } from './status';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { withLook, settingsChanges, type DashboardLook } from '$lib/editor/dashboardLook';
-import { dateStyle, dateStyleValue } from '$lib/utils/dateTime';
+import { dateStyle, dateStyleValue, setHopsTimeZone, zoneProblem } from '$lib/utils/dateTime';
 
 /**
  * This build writes the layout form of LAYOUT_VERSION, so it never saves into a document
@@ -86,6 +86,23 @@ config.subscribe((c) => {
   servedDateStyle = c.dateStyle;
   const style = dateStyleValue(c.dateStyle);
   if (style) dateStyle.set(style);
+});
+
+// The HOPS time zone (tenet 13) reaches every page the same way, public dashboards too: every time
+// shown follows it (lib/utils/dateTime.ts), and a running page follows a change on its next read.
+let servedTimeZone: unknown;
+config.subscribe((c) => {
+  if (!c || c.timeZone === undefined || c.timeZone === servedTimeZone) return;
+  servedTimeZone = c.timeZone;
+  setHopsTimeZone(c.timeZone);
+});
+
+// A zone this browser can't show: the times are in UTC, said once per page (never silently).
+let saidZoneProblem: string | null = null;
+zoneProblem.subscribe((why) => {
+  if (!why || why === saidZoneProblem) return;
+  saidZoneProblem = why;
+  toast.warning(why, 0);
 });
 
 /**
@@ -719,6 +736,7 @@ export function applySavedLayout(fresh: FreshLayout | undefined): void {
       ...(layout.layoutVersion !== undefined ? { layoutVersion: layout.layoutVersion } : {}),
       ...(layout.signedOutButtons !== undefined ? { signedOutButtons: layout.signedOutButtons } : {}),
       ...(layout.dateStyle !== undefined ? { dateStyle: layout.dateStyle } : {}),
+      ...(layout.timeZone !== undefined ? { timeZone: layout.timeZone } : {}),
       dashboards: layout.dashboards,
       ...(notices ? { migrationNotices: notices } : {}),
       ...(serverNotices ? { notices: serverNotices } : {}),
@@ -901,7 +919,7 @@ async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = 
     const freshDisplay = new Map((fresh.dashboards ?? []).filter((d) => !light || d.display !== undefined).map((d) => [d.id, d.display] as const));
     config.update((c) => {
       if (!c) return c;
-      const { notices: _old, noticesUnreadable: _u, signedOutButtons: _b, dateStyle: _ds, ...rest } = c;
+      const { notices: _old, noticesUnreadable: _u, signedOutButtons: _b, dateStyle: _ds, timeZone: _tz, ...rest } = c;
       const kept = (fresh.notices ?? []).filter((n) => !dismissedNotices.has(n.id));
       const dashboards = c.dashboards.map((d) => {
         if (!freshDisplay.has(d.id)) return d;
@@ -914,6 +932,7 @@ async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = 
         dashboards,
         ...(fresh.signedOutButtons !== undefined ? { signedOutButtons: fresh.signedOutButtons } : {}),
         ...(fresh.dateStyle !== undefined ? { dateStyle: fresh.dateStyle } : {}),
+        ...(fresh.timeZone !== undefined ? { timeZone: fresh.timeZone } : {}),
         ...(kept.length > 0 ? { notices: kept } : {}),
         ...(fresh.noticesUnreadable ? { noticesUnreadable: fresh.noticesUnreadable } : {})
       };

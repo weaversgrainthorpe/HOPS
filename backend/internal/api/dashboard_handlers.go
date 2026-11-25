@@ -14,6 +14,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -349,6 +350,8 @@ func (r *Router) publicDoc(stored configdoc.Obj, signedIn bool) map[string]inter
 		"signedOutButtons": r.settings.GetBool(settings.KeyDisplaySignedOutButtons),
 		// The global "Date and time style"; the browser formats every date by it.
 		"dateStyle": r.settings.Get(settings.KeyDisplayDateStyle),
+		// The HOPS time zone (tenet 13): the browser shows every time in it, for every viewer.
+		"timeZone": hopstime.Current().Name,
 	}
 	// Only the owner's internal builds (partycycle_on.go) say so: the party themes then come in order.
 	// A release build has no such key at all.

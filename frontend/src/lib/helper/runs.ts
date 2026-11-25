@@ -14,7 +14,7 @@
 //
 // Nothing here is a scheduler: HOPS only runs the script and shows what it prints.
 
-import { formatDuration, formatMinutes } from '$lib/utils/dateTime';
+import { formatDuration, formatMinutes, hopsNow } from '$lib/utils/dateTime';
 import { writable, get, type Readable } from 'svelte/store';
 import type { Entry } from '$lib/types';
 import { RunError, runApi, type EndInfo, type RunEvent, type RunInfo } from './runApi';
@@ -948,7 +948,7 @@ export function scriptRuns(): Runs {
 			activeRuns: (d) => api.activeRuns(d),
 			confirm,
 			toast,
-			now: () => Date.now(),
+			now: () => hopsNow(), // HOPS's clock: a run's start is HOPS's moment (tenet 13)
 			signedIn: () => get(isAuthenticated),
 			visible: () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
 			storage: () => (typeof sessionStorage === 'undefined' ? undefined : sessionStorage)

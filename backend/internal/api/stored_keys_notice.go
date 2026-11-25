@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // Task 166 fix round (owner, 2026-11-25): addresses an import brought in before HOPS stripped keys may
@@ -96,7 +97,7 @@ func (r *Router) storedKeysOnce() {
 			return
 		}
 	}
-	if _, err := r.db.Exec("INSERT OR REPLACE INTO once_markers (name, state, updated_at) VALUES (?, 'done', CURRENT_TIMESTAMP)", storedKeysMarker); err != nil {
+	if _, err := r.db.Exec("INSERT OR REPLACE INTO once_markers (name, state, updated_at) VALUES (?, 'done', "+hopstime.SQLNow+")", storedKeysMarker); err != nil {
 		slog.Error("stored address keys: couldn't record that the check ran; it runs again at the next start", "component", "import", "error", err)
 	}
 }

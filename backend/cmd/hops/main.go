@@ -21,6 +21,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
@@ -275,6 +276,13 @@ func run() bool {
 		slog.Error("failed to initialize settings", "error", err)
 		os.Exit(1)
 	}
+
+	// The HOPS time zone (tenet 13): the saved one, else the computer's; a change applies at once.
+	hopstime.Apply(settingsSvc.Get(settings.KeyTimeZone))
+	settingsSvc.Subscribe(settings.KeyTimeZone, func(value string) {
+		st := hopstime.Apply(value)
+		slog.Info("time zone updated", "component", "settings", "zone", st.Name)
+	})
 
 	// Apply the persisted log level and subscribe to live changes.
 	setLogLevel(settingsSvc.Get(settings.KeyLogLevel))

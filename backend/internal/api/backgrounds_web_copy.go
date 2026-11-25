@@ -19,6 +19,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
@@ -442,7 +443,7 @@ func saveCopyRecord(e configdoc.Execer, marker string, rec bgCopyRecord) error {
 	if err != nil {
 		return err
 	}
-	_, err = e.Exec("INSERT OR REPLACE INTO once_markers (name, state, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)", marker, string(b))
+	_, err = e.Exec("INSERT OR REPLACE INTO once_markers (name, state, updated_at) VALUES (?, ?, "+hopstime.SQLNow+")", marker, string(b))
 	return err
 }
 

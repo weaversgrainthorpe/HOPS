@@ -13,6 +13,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 
 	_ "modernc.org/sqlite"
 )
@@ -136,7 +137,7 @@ func runMigrations(db *sql.DB) error {
 			username TEXT UNIQUE NOT NULL,
 			password_hash TEXT NOT NULL,
 			must_change_password INTEGER NOT NULL DEFAULT 0,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+			created_at DATETIME DEFAULT ` + hopstime.SQLNowDefault + `
 		)`,
 
 		// Sessions table for authentication
@@ -144,7 +145,7 @@ func runMigrations(db *sql.DB) error {
 			id TEXT PRIMARY KEY,
 			user_id INTEGER NOT NULL,
 			expires_at DATETIME NOT NULL,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			created_at DATETIME DEFAULT ` + hopstime.SQLNowDefault + `,
 			token_hashed INTEGER NOT NULL DEFAULT 0,
 			FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 		)`,
@@ -153,7 +154,7 @@ func runMigrations(db *sql.DB) error {
 		`CREATE TABLE IF NOT EXISTS config (
 			id INTEGER PRIMARY KEY CHECK (id = 1),
 			data TEXT NOT NULL,
-			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+			updated_at DATETIME DEFAULT ` + hopstime.SQLNowDefault + `
 		)`,
 
 		// Archive of config documents replaced by a schema migration.
@@ -162,7 +163,7 @@ func runMigrations(db *sql.DB) error {
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			schema INTEGER NOT NULL,
 			data TEXT NOT NULL,
-			archived_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			archived_at DATETIME DEFAULT ` + hopstime.SQLNowDefault + `,
 			notes TEXT
 		)`,
 
@@ -171,7 +172,7 @@ func runMigrations(db *sql.DB) error {
 			entry_id TEXT PRIMARY KEY,
 			status TEXT NOT NULL,
 			response_time INTEGER,
-			last_checked DATETIME DEFAULT CURRENT_TIMESTAMP
+			last_checked DATETIME DEFAULT ` + hopstime.SQLNowDefault + `
 		)`,
 
 		// When each checked tile started failing (dead-link report). Kept in
@@ -188,7 +189,7 @@ func runMigrations(db *sql.DB) error {
 			id INTEGER PRIMARY KEY CHECK (id = 1),
 			started_at TEXT NOT NULL
 		)`,
-		`INSERT OR IGNORE INTO status_history (id, started_at) VALUES (1, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`,
+		`INSERT OR IGNORE INTO status_history (id, started_at) VALUES (1, ` + hopstime.SQLNow + `)`,
 
 		// Icon categories table
 		`CREATE TABLE IF NOT EXISTS icon_categories (
@@ -197,7 +198,7 @@ func runMigrations(db *sql.DB) error {
 			icon TEXT NOT NULL,
 			order_num INTEGER NOT NULL,
 			is_preset BOOLEAN NOT NULL DEFAULT 0,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+			created_at DATETIME DEFAULT ` + hopstime.SQLNowDefault + `
 		)`,
 
 		// Icons table
@@ -209,7 +210,7 @@ func runMigrations(db *sql.DB) error {
 			color TEXT,
 			image_url TEXT,
 			is_preset BOOLEAN NOT NULL DEFAULT 0,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			created_at DATETIME DEFAULT ` + hopstime.SQLNowDefault + `,
 			FOREIGN KEY (category_id) REFERENCES icon_categories(id) ON DELETE CASCADE
 		)`,
 
@@ -220,7 +221,7 @@ func runMigrations(db *sql.DB) error {
 		`CREATE TABLE IF NOT EXISTS app_settings (
 			key TEXT PRIMARY KEY,
 			value TEXT NOT NULL,
-			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+			updated_at DATETIME DEFAULT ` + hopstime.SQLNowDefault + `
 		)`,
 
 		// Network discovery — admin-initiated LAN scans for homelab apps.
@@ -229,7 +230,7 @@ func runMigrations(db *sql.DB) error {
 		// persist between sessions; deleting a scan cascades to its results.
 		`CREATE TABLE IF NOT EXISTS scans (
 			id              TEXT PRIMARY KEY,
-			created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			created_at      DATETIME NOT NULL DEFAULT ` + hopstime.SQLNowDefault + `,
 			created_by      INTEGER,
 			cidr            TEXT NOT NULL,
 			intensity       TEXT NOT NULL,
@@ -261,7 +262,7 @@ func runMigrations(db *sql.DB) error {
 			raw_fingerprint  TEXT NOT NULL DEFAULT '{}',
 			curate_state     TEXT NOT NULL DEFAULT 'pending',
 			curate_overrides TEXT NOT NULL DEFAULT '{}',
-			created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			created_at       DATETIME NOT NULL DEFAULT ` + hopstime.SQLNowDefault + `,
 			domain_check     TEXT NOT NULL DEFAULT '',
 			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
 		)`,
@@ -277,7 +278,7 @@ func runMigrations(db *sql.DB) error {
 			by_id      TEXT NOT NULL DEFAULT '',
 			by_name    TEXT NOT NULL DEFAULT '',
 			by_url     TEXT NOT NULL DEFAULT '',
-			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			created_at DATETIME NOT NULL DEFAULT ` + hopstime.SQLNowDefault + `,
 			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
 		)`,
 
@@ -301,8 +302,8 @@ func runMigrations(db *sql.DB) error {
 			favicon_hashes  TEXT NOT NULL DEFAULT '[]',
 			confidence      TEXT NOT NULL DEFAULT 'medium',
 			enabled         INTEGER NOT NULL DEFAULT 1,
-			created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			created_at      DATETIME NOT NULL DEFAULT ` + hopstime.SQLNowDefault + `,
+			updated_at      DATETIME NOT NULL DEFAULT ` + hopstime.SQLNowDefault + `,
 			created_by      INTEGER,
 			FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 		)`,
@@ -311,7 +312,7 @@ func runMigrations(db *sql.DB) error {
 		// dismissed; a dismissed notice is never shown again.
 		`CREATE TABLE IF NOT EXISTS dismissed_notices (
 			id           TEXT PRIMARY KEY,
-			dismissed_at DATETIME DEFAULT CURRENT_TIMESTAMP
+			dismissed_at DATETIME DEFAULT ` + hopstime.SQLNowDefault + `
 		)`,
 
 		// One-time notices that report something that happened once (tile
@@ -321,7 +322,7 @@ func runMigrations(db *sql.DB) error {
 		`CREATE TABLE IF NOT EXISTS armed_notices (
 			id         TEXT PRIMARY KEY,
 			text       TEXT NOT NULL,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+			created_at DATETIME DEFAULT ` + hopstime.SQLNowDefault + `
 		)`,
 
 		// Server-side secrets generated once per install, never set by env
@@ -330,7 +331,7 @@ func runMigrations(db *sql.DB) error {
 		`CREATE TABLE IF NOT EXISTS server_secrets (
 			name       TEXT PRIMARY KEY,
 			value      BLOB NOT NULL,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+			created_at DATETIME DEFAULT ` + hopstime.SQLNowDefault + `
 		)`,
 
 		// One-time markers (signout.go): e.g. that the sign-in dialog must
@@ -338,7 +339,7 @@ func runMigrations(db *sql.DB) error {
 		`CREATE TABLE IF NOT EXISTS once_markers (
 			name       TEXT PRIMARY KEY,
 			state      TEXT NOT NULL,
-			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+			updated_at DATETIME DEFAULT ` + hopstime.SQLNowDefault + `
 		)`,
 
 		// Indexes for faster lookups
@@ -395,7 +396,7 @@ func runMigrations(db *sql.DB) error {
 			slug       TEXT PRIMARY KEY,
 			name       TEXT NOT NULL,
 			icon       TEXT NOT NULL DEFAULT '',
-			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+			created_at DATETIME NOT NULL DEFAULT ` + hopstime.SQLNowDefault + `
 		)`,
 		// 3.2 (Task 114): addresses a scan or a file check found answering
 		// but didn't list, because the answer isn't a web page a person can
@@ -410,7 +411,7 @@ func runMigrations(db *sql.DB) error {
 			port       INTEGER NOT NULL,
 			url        TEXT NOT NULL DEFAULT '',
 			reason     TEXT NOT NULL,
-			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			created_at DATETIME NOT NULL DEFAULT ` + hopstime.SQLNowDefault + `,
 			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_scan_left_out_scan_id ON scan_left_out(scan_id)`,

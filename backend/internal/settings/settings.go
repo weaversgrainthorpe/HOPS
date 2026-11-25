@@ -23,6 +23,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
 )
 
@@ -75,7 +76,7 @@ const (
 
 // The values of the "Date and time style" setting (display.date_style): how
 // every date and time in HOPS looks. The browser formats them
-// (frontend/src/lib/utils/dateTime.ts), in the viewer's own time zone.
+// (frontend/src/lib/utils/dateTime.ts), in the HOPS time zone (tenet 13).
 const (
 	DateStyleNamed   = "named"   // 18 Nov 2026, 14:02
 	DateStyleNumeric = "numeric" // 18/11/2026 14:02
@@ -132,6 +133,7 @@ const (
 	KeyDisplaySignedOutButtons      = "display.signed_out_buttons"
 	KeyDisplayStickyBars            = "display.sticky_bars"
 	KeyDisplayDateStyle             = "display.date_style"
+	KeyTimeZone                     = "time.zone"
 	KeyBackupCount                  = "backup.count"
 	KeySyslogEnabled                = "syslog.enabled"
 	KeySyslogServer                 = "syslog.server"
@@ -362,7 +364,17 @@ var Definitions = []Definition{
 	{
 		Key: KeyDisplayDateStyle, Type: "enum", Default: DateStyleNamed,
 		Enum:        []string{DateStyleNamed, DateStyleNumeric, DateStyleISO, DateStyleUS},
-		Description: "How every date and time in HOPS looks, for everyone, each shown in the viewer's own time zone.",
+		Description: "How every date and time in HOPS looks, for everyone, in the HOPS time zone (Time zone, below).",
+	},
+	// The HOPS time zone (tenet 13): every date and time HOPS shows is in it, for every viewer. Stored
+	// empty until the admin saves one; meanwhile HOPS uses the zone of the computer it runs on
+	// (hopstime.Apply). Read live by every page, through the top-level timeZone of every public config
+	// read, so a viewer with no session follows it too.
+	{
+		Key: KeyTimeZone, Type: "time_zone", Default: "",
+		Description: "Every date and time HOPS shows is in this time zone, for everyone who opens it, wherever their " +
+			"browser is. HOPS fills it in from the computer it runs on; choose yours if that is wrong. Type part of a " +
+			"place's name, e.g. London, and pick it from the list.",
 	},
 	// Send logs to a syslog server (Task 128): off by default; HOPS sends only
 	// to the server typed here (internal/syslogsend). Every change applies at
@@ -371,7 +383,7 @@ var Definitions = []Definition{
 		Key: KeySyslogEnabled, Type: "bool", Default: "false",
 		Description: "On: HOPS also sends each log line to your own syslog server (Server, below), as well as keeping it in " +
 			"Settings › Logs. Off: HOPS sends its log nowhere. Passwords and other secrets are never sent. Settings › Logs " +
-			"shows whether sending works.",
+			"shows whether sending works. Each line's time is sent in UTC, as syslog servers expect, not in the HOPS time zone.",
 	},
 	{
 		Key: KeySyslogServer, Type: "host", Default: "",
@@ -495,7 +507,7 @@ func (s *Service) seedAndLoad() error {
 	// false → off). Idempotent, so it runs on every start.
 	for from, to := range map[string]string{"true": AnimationsOn, "false": AnimationsOff} {
 		if _, err := s.db.Exec(
-			`UPDATE app_settings SET value = ?, updated_at = datetime('now') WHERE key = ? AND value = ?`,
+			`UPDATE app_settings SET value = ?, updated_at = `+hopstime.SQLNow+` WHERE key = ? AND value = ?`,
 			to, KeyDisplayAnimations, from,
 		); err != nil {
 			return fmt.Errorf("migrate %q: %w", KeyDisplayAnimations, err)
@@ -544,7 +556,7 @@ func (s *Service) moveOldDefaults() error {
 	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS settings_once (
 		id         TEXT PRIMARY KEY,
 		detail     TEXT NOT NULL DEFAULT '[]',
-		applied_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		applied_at DATETIME DEFAULT ` + hopstime.SQLNowDefault + `
 	)`); err != nil {
 		return err
 	}
@@ -566,7 +578,7 @@ func (s *Service) moveOldDefaults() error {
 			return fmt.Errorf("default of %q: %w", p.Key, err)
 		}
 		res, err := tx.Exec(
-			`UPDATE app_settings SET value = ?, updated_at = datetime('now') WHERE key = ? AND value = ?`,
+			`UPDATE app_settings SET value = ?, updated_at = `+hopstime.SQLNow+` WHERE key = ? AND value = ?`,
 			strconv.Itoa(to), p.Key, strconv.Itoa(p.From))
 		if err != nil {
 			return fmt.Errorf("move %q: %w", p.Key, err)
@@ -673,6 +685,10 @@ func unreadableStored(def Definition, value string) bool {
 	case "bool":
 		_, err := strconv.ParseBool(value)
 		return err != nil
+	case "time_zone":
+		// Empty: nothing saved yet (the computer's zone is used). A name this HOPS doesn't know is
+		// reported like any unreadable value, and hopstime.Apply says it on every page (a notice).
+		return value != "" && !hopstime.Valid(value)
 	case "cidr_list":
 		if value == "" {
 			return false
@@ -748,7 +764,7 @@ func (s *Service) Set(key, value string) error {
 
 	s.mu.Lock()
 	if _, err := s.db.Exec(
-		"INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now')) "+
+		"INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, "+hopstime.SQLNow+") "+
 			"ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
 		key, value,
 	); err != nil {
@@ -883,6 +899,11 @@ func validate(def Definition, value string) error {
 	case "domain":
 		if err := CheckDomain(value); err != nil {
 			return err
+		}
+	case "time_zone":
+		// Empty: nothing chosen, so HOPS uses the zone of the computer it runs on (its default).
+		if value != "" && !hopstime.Valid(value) {
+			return errors.New("Choose a time zone from the list, such as Europe/London: type part of a place's name to find it.")
 		}
 	case "cidr_list":
 		var list []string

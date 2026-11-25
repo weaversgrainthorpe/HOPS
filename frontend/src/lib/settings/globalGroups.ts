@@ -39,6 +39,8 @@ export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
 		label: 'Look & motion',
 		keys: ['display.animations', 'folders.animated_backgrounds', 'display.signed_out_buttons', 'display.sticky_bars', 'display.date_style']
 	},
+	// Tenet 13 (Task 170): the one HOPS time zone every date and time is shown in.
+	{ id: 'time-zone', label: 'Time zone', keys: ['time.zone'] },
 	{ id: 'uploads', label: 'Uploads', keys: ['upload.max_bytes_background', 'upload.max_bytes_icon', 'upload.max_bytes_import', 'upload.max_bytes_backup'] },
 	{ id: 'editing', label: 'Editing', keys: ['editmode.idle_timeout_minutes'] },
 	{
@@ -104,6 +106,7 @@ export const SETTING_LABELS: Readonly<Record<string, string>> = {
 	'editmode.idle_timeout_minutes': 'Leave edit mode after',
 	'display.animations': 'Animations',
 	'display.date_style': 'Date and time style',
+	'time.zone': 'Time zone',
 	'display.signed_out_buttons': 'Show the edit and Settings buttons to visitors',
 	'display.sticky_bars': 'Keep the tabs and Recently used at the top while scrolling',
 	'folders.animated_backgrounds': 'Moving folder backgrounds',

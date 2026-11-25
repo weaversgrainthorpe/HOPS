@@ -92,7 +92,7 @@ test.describe('Settings › Logs', () => {
 		await openLogs(page);
 		await expect(logList(page).locator('li').first()).toBeVisible();
 		const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download text' }).click()]);
-		expect(dl.suggestedFilename()).toMatch(/^hops-log-\d{4}-\d{2}-\d{2}-\d{6}\.txt$/);
+		expect(dl.suggestedFilename()).toMatch(/^hops-log-\d{4}-\d{2}-\d{2}-\d{6}Z\.txt$/); // the time in a name: UTC, with a Z (tenet 13)
 		const file = await dl.path();
 		const text = fs.readFileSync(file!, 'utf8');
 		expect(text).toMatch(/^# HOPS log — Showing lines since HOPS started at /);

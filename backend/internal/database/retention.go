@@ -39,8 +39,9 @@ var automaticReasons = map[string]bool{
 }
 
 // backupReasonPattern takes the reason out of
-// "hops-backup-YYYY-MM-DD_HH-MM-SS[-n]_<reason>.db".
-var backupReasonPattern = regexp.MustCompile(`^hops-backup-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:-\d+)?_(.+)\.db$`)
+// "hops-backup-YYYY-MM-DD_HH-MM-SS[Z][-n]_<reason>.db": with the Z (UTC, since
+// 3.2) or without it (older names, in the server's own clock).
+var backupReasonPattern = regexp.MustCompile(`^hops-backup-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z?(?:-\d+)?_(.+)\.db$`)
 
 // BackupReason is the reason part of a backup's name ("" if unrecognised).
 func BackupReason(name string) string {

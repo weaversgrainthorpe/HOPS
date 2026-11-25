@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"io"
 	"io/fs"
@@ -590,12 +591,15 @@ func (bm *BackupManager) remove(path string) error {
 	return os.Remove(path)
 }
 
-// newBackupPath names a new backup "hops-backup-<timestamp>[-n]_<reason>.db".
-// Timestamps have one-second resolution, so a second backup within the same
+// newBackupPath names a new backup "hops-backup-<timestamp>[-n]_<reason>.db",
+// the timestamp in UTC marked with a Z ("2026-11-25_04-20-57Z", tenet 13).
+// Names from before 3.2 have no Z: they were in the server's own clock, and
+// are still read (BackupReason); a backup's age comes from its file, never its
+// name, so nothing about them changes. Timestamps have one-second resolution, so a second backup within the same
 // second gets a "-2", "-3"... suffix instead of clashing with (or, on the
 // file-copy path, overwriting) the first.
 func (bm *BackupManager) newBackupPath(reason string) (string, string) {
-	timestamp := time.Now().Format("2006-01-02_15-04-05")
+	timestamp := hopstime.FileStamp(time.Now())
 	safeReason := strings.ReplaceAll(reason, " ", "-")
 	safeReason = strings.ReplaceAll(safeReason, "/", "-")
 	stamp := timestamp

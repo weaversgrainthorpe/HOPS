@@ -36,6 +36,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/converters"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	statuspkg "github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
@@ -243,6 +244,9 @@ func (r *Router) attachNotices(w http.ResponseWriter, stored configdoc.Obj, view
 		adminNotices = append(adminNotices, n)
 	}
 	if n, ok := r.iconAdoptNotice(); ok {
+		adminNotices = append(adminNotices, n)
+	}
+	if n, ok := r.timeZoneNotice(); ok {
 		adminNotices = append(adminNotices, n)
 	}
 	adminNotices = append(adminNotices, r.statusNotices(time.Now())...)
@@ -785,7 +789,7 @@ func (r *Router) statusOf(doc configdoc.Obj, entryID string, admin bool) (map[st
 
 	result := map[string]interface{}{
 		"status":          status,
-		"lastChecked":     utcTimeText(lastChecked), // SQLite's zone-less UTC, sent as "…Z" (I5)
+		"lastChecked":     hopstime.SentText(lastChecked), // either stored form, sent as UTC "…Z" (I5; tenet 13)
 		"intervalMinutes": eff.StatusCheckIntervalMinutes,
 		"source":          string(source),
 		"sourceId":        sourceID,
@@ -1307,7 +1311,7 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 	envelope := map[string]interface{}{
 		"format":        "hops-export",
 		"schemaVersion": configdoc.SchemaVersion,
-		"exportedAt":    time.Now().Format(time.RFC3339),
+		"exportedAt":    hopstime.Stamp(time.Now()), // UTC with a Z (tenet 13)
 		"exportType":    exportType,
 		"config":        cfg,
 	}
@@ -2704,7 +2708,7 @@ func (r *Router) handleGetIconCategories(w http.ResponseWriter, req *http.Reques
 			"icon":      icon,
 			"order":     orderNum,
 			"isPreset":  isPreset,
-			"createdAt": utcTimeText(createdAt),
+			"createdAt": hopstime.SentText(createdAt),
 		})
 	}
 
@@ -2763,7 +2767,7 @@ func (r *Router) handleGetIcons(w http.ResponseWriter, req *http.Request) {
 			"icon":       icon,
 			"categoryId": categoryID,
 			"isPreset":   isPreset,
-			"createdAt":  utcTimeText(createdAt),
+			"createdAt":  hopstime.SentText(createdAt),
 		}
 
 		if color.Valid {

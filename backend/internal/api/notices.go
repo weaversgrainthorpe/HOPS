@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
@@ -33,16 +34,16 @@ type notice struct {
 	Link *noticeLink `json:"link,omitempty"`
 	// Links: when a notice points at several pages (Link is the first of them).
 	Links []noticeLink `json:"links,omitempty"`
-	// At is the moment the text names (RFC 3339) and AtText how the text
-	// says it in the server's clock: the page puts that moment in the
-	// viewer's own time zone and date style in place of AtText.
+	// At is the moment the text names (RFC 3339, UTC) and AtText how the
+	// text says it in the HOPS time zone (hopstime.Clock, hopstime.Words): the
+	// page puts that moment in the Date and time style in place of AtText.
 	At     string `json:"at,omitempty"`
 	AtText string `json:"atText,omitempty"`
 }
 
 // withMoment marks the moment the notice's text names as atText.
 func (n notice) withMoment(at time.Time, atText string) notice {
-	n.At = at.UTC().Format(time.RFC3339)
+	n.At = hopstime.Stamp(at)
 	n.AtText = atText
 	return n
 }

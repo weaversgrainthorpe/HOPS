@@ -36,12 +36,11 @@
   /** The start-up backup is still being made: the empty list says so, never "no backups". */
   let startupPending = $state(false);
   let startupPendingSince = $state('');
-  /** How long the start-up backup may take before the page says since when, and where to look. */
-  const STARTUP_BACKUP_SLOW_MS = 5 * 60 * 1000;
+  /** HOPS says the start-up backup is taking too long (by its own clock, never this browser's: tenet 13). */
+  let startupPendingLate = $state(false);
   /** The empty list while the start-up backup runs: now, or (past a few minutes) since when. */
   function startupBackupText(): string {
-    const began = Date.parse(startupPendingSince);
-    if (Number.isFinite(began) && Date.now() - began > STARTUP_BACKUP_SLOW_MS) {
+    if (startupPendingLate) {
       return `HOPS has been making a backup (the one it takes at start-up) since ${when(startupPendingSince)}. If it doesn't finish, see Settings › Logs.`;
     }
     return 'HOPS is making a backup now (the one it takes at start-up)… Reload this page in a moment to see it.';
@@ -121,6 +120,7 @@
       pendingRestore = result.pendingRestore === true;
       startupPending = result.startupPending === true;
       startupPendingSince = result.startupPendingSince ?? '';
+      startupPendingLate = result.startupPendingLate === true;
       attic = result.attic ?? null;
       atticError = result.atticError ?? '';
       atticUnknown = result.atticUnknown ?? 0;

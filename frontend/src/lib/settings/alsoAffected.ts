@@ -9,7 +9,7 @@
  */
 import { getAlsoAffected, type AlsoAffected } from '$lib/utils/api';
 import { confirm, confirmModalState, type ConfirmOptions } from '$lib/stores/confirmModal';
-import { agoText } from '$lib/utils/dateTime';
+import { agoText, hopsNow } from '$lib/utils/dateTime';
 
 export const VIEWERS_TEXT = 'Anyone viewing a dashboard will see it reload.';
 export const UNKNOWN_TEXT = "HOPS couldn't tell who else is signed in.";
@@ -24,7 +24,7 @@ const quoted = (names: string[]) =>
   names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 /** The line, in words, for what the server said (null: it couldn't say). `now` in ms. */
-export function alsoAffectedText(a: AlsoAffected | null, now: number = Date.now()): string {
+export function alsoAffectedText(a: AlsoAffected | null, now: number = hopsNow()): string {
   if (!a) return `Also affected: ${UNKNOWN_TEXT} ${VIEWERS_TEXT}`;
   const others = a.otherSignIns ?? [];
   const n = others.length;

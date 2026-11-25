@@ -21,6 +21,7 @@ import (
 	"unicode"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/helperbundle"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
@@ -153,7 +154,7 @@ func (r *Router) helperAddress() (string, error) {
 }
 
 func (r *Router) setHelperAddress(v string) error {
-	_, err := r.db.Exec(`INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
+	_, err := r.db.Exec(`INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, `+hopstime.SQLNow+`)
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`, helperAddressKey, v)
 	if err != nil {
 		return fmt.Errorf("saving the HOPS address for helpers: %w", err)

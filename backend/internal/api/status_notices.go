@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
 )
 
@@ -23,9 +24,9 @@ func (r *Router) statusNotices(now time.Time) []notice {
 	h := r.statusHealth()
 	var out []notice
 	if h.SaveError != "" {
-		// The text says the time in the server's clock; the notice carries the moment too,
-		// so the page shows it in the viewer's own time and date style.
-		since := h.SaveErrorAt.Local().Format("15:04")
+		// The text says the time in the HOPS time zone; the notice carries the moment too,
+		// so the page shows it in the Date and time style.
+		since := hopstime.Clock(h.SaveErrorAt)
 		out = append(out, notice{
 			ID: "status-save-failed",
 			Text: fmt.Sprintf("HOPS couldn't save status check results (since %s: %s). Status badges may be out of date; "+
@@ -37,7 +38,7 @@ func (r *Router) statusNotices(now time.Time) []notice {
 	// While the startup migration has failed the admin already sees that (and why); the paused
 	// checks follow from it, so this notice stays away (owner ruling, Task 162 Q3).
 	if h.LoadError != "" && !r.migration.Failed {
-		since := h.LoadErrorAt.Local().Format("15:04")
+		since := hopstime.Clock(h.LoadErrorAt)
 		out = append(out, notice{
 			ID: "status-checks-paused",
 			Text: fmt.Sprintf("Status checks are paused: HOPS couldn't read your dashboards (since %s: %s). "+

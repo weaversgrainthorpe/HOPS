@@ -12,10 +12,20 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // handleBackups serves GET /api/backups (the list, plus any backup problem
 // the admin must see) and POST /api/backups (a manual backup).
+
+// startupBackupSlow is how long the start-up backup may take before the Backups page says since when
+// it has been running, and where to look.
+const startupBackupSlow = 5 * time.Minute
+
+// startupBackupLate: the start-up backup began at since and, at now (both HOPS's own clock), has taken
+// longer than startupBackupSlow.
+func startupBackupLate(since, now time.Time) bool { return now.Sub(since) > startupBackupSlow }
+
 func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 	switch req.Method {
 	case http.MethodGet:
@@ -43,7 +53,12 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 			"runtime": restartRuntime(),
 		}
 		if pending {
-			resp["startupPendingSince"] = pendingSince.UTC().Format(time.RFC3339)
+			resp["startupPendingSince"] = hopstime.Stamp(pendingSince)
+			// Late is the server's to say: its own start and its own now, never the browser's
+			// clock against the server's (tenet 13).
+			if startupBackupLate(pendingSince, time.Now()) {
+				resp["startupPendingLate"] = true
+			}
 		}
 		// Damaged copies kept aside before a restore (Task 169): never hidden,
 		// and a folder that can't be read is said, never shown as none.

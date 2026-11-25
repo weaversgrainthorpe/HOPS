@@ -36,6 +36,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 )
 
@@ -405,7 +406,7 @@ func transportError(err error) string {
 const schema = `CREATE TABLE IF NOT EXISTS version_check (
 	id         INTEGER PRIMARY KEY CHECK (id = 1),
 	data       TEXT NOT NULL,
-	updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	updated_at DATETIME DEFAULT ` + hopstime.SQLNowDefault + `
 )`
 
 func (c *Checker) load() {
@@ -444,7 +445,7 @@ func (c *Checker) save(rec record) {
 	}
 	data, err := json.Marshal(rec)
 	if err == nil {
-		_, err = c.db.Exec(`INSERT INTO version_check (id, data, updated_at) VALUES (1, ?, CURRENT_TIMESTAMP)
+		_, err = c.db.Exec(`INSERT INTO version_check (id, data, updated_at) VALUES (1, ?, `+hopstime.SQLNow+`)
 			ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`, string(data))
 	}
 	if err != nil {

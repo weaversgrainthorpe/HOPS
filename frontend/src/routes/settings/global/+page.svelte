@@ -2,7 +2,7 @@
   import AmountField from '$lib/components/shared/AmountField.svelte';
   import SettingRow from '$lib/components/shared/SettingRow.svelte';
   import { globalAnimations, animationsValue } from '$lib/settings/globalAnimations';
-  import { dateStyle, dateStyleValue } from '$lib/utils/dateTime';
+  import { dateStyle, dateStyleValue, setHopsTimeZone } from '$lib/utils/dateTime';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReason, errorReasonInline } from '$lib/utils/errors';
   import { onMount, onDestroy, untrack } from 'svelte';
@@ -77,6 +77,11 @@
   let savedDateStyle = $derived(dateStyleValue(settings.find((s) => s.key === 'display.date_style')?.value));
   $effect(() => {
     if (savedDateStyle) dateStyle.set(savedDateStyle);
+  });
+  // The time zone in use shows at once on every page too (tenet 13).
+  let savedTimeZone = $derived(settings.find((s) => s.type === 'time_zone')?.value);
+  $effect(() => {
+    if (savedTimeZone) setHopsTimeZone(savedTimeZone);
   });
 
   // Once the groups are drawn: a deep link (#uploads) moves to its group, and the group in view is
@@ -271,6 +276,8 @@
   // The notice for a value clamped on load (the stored value was outside the new bounds).
   function adjustmentNotice(s: SettingDef): string {
     if (s.adjustedFrom === undefined) return '';
+    // A saved time zone this HOPS doesn't know: the computer's (or UTC) is in use (tenet 13).
+    if (s.type === 'time_zone') return `The saved time zone "${s.adjustedFrom}" isn't one this HOPS knows, so it uses ${s.value}.`;
     // A stored choice this HOPS doesn't offer (saved by another version): the default is in use.
     if (s.enum)
       return s.adjustedFrom === ''
@@ -333,9 +340,10 @@
   let listenMoves = $derived(pendingRestart.some((s) => s.key === 'server.listen'));
 
   function isDirty(s: SettingDef): boolean {
-    // A clamped value is saved to acknowledge it, so its Save stays available.
+    // A clamped value is saved to acknowledge it, so its Save stays available; so is UTC that nobody
+    // chose (the time-zone notice asks the admin to choose or confirm it).
     if (compareAsNumber(s)) return draftNum(s) !== Number(s.value) || s.adjustedFrom !== undefined;
-    return String(drafts[s.key]) !== shown(s, s.value) || s.adjustedFrom !== undefined;
+    return String(drafts[s.key]) !== shown(s, s.value) || s.adjustedFrom !== undefined || s.confirmZone === true;
   }
 
   /**
@@ -387,6 +395,14 @@
     }
     // A number input binds a number: compare and store the text, or the row stays "unsaved".
     let value = String(raw);
+    if (s.type === 'time_zone') {
+      // One of the list's zones (or the one in use); the server checks again.
+      value = value.trim();
+      if (!(s.zones ?? []).includes(value) && value !== s.value) {
+        perKeyError[s.key] = ZONE_PROBLEM;
+        return;
+      }
+    }
     if (s.type === 'bytes') {
       // Refused here, not sent: below 1 MB, empty or not a number (the server checks too).
       const parsed = parseMBInput(value, { min: s.min, max: s.max });
@@ -419,7 +435,9 @@
       // Also re-reads what depends on the global values (status-check levels, notices, badges).
       await saveGlobalSetting(s.key, value);
       // Update the in-memory record so the dirty indicator clears.
-      settings = settings.map((x) => (x.key === s.key ? { ...x, value, adjustedFrom: undefined } : x));
+      settings = settings.map((x) =>
+        x.key === s.key ? { ...x, value, adjustedFrom: undefined, ...(x.type === 'time_zone' ? { fromComputer: false, confirmZone: false } : {}) } : x
+      );
       setShown(s, value);
       // What waits for a restart is the server's to say (it survives a reload).
       if (s.restartRequired) await refreshServerState();
@@ -437,8 +455,21 @@
   // The plain number input: every type without its own control (below).
   function usesNumberInput(s: SettingDef): boolean {
     if ((s.type === 'log_level' || s.type === 'enum') && s.enum) return false;
+    if (s.type === 'time_zone') return false;
     return s.type !== 'bool' && s.type !== 'cidr_list' && s.type !== 'bytes' && !isText(s);
   }
+  // --- the time zone (tenet 13): a text box that suggests the zones as you type ---
+  const ZONE_PROBLEM = "Choose a time zone from the list, such as Europe/London: type part of a place's name to find it.";
+  /** Where the zone in use came from, under the row's name; '' once the admin has saved one. */
+  function zoneNote(s: SettingDef): string {
+    if (s.type !== 'time_zone' || !s.fromComputer) return '';
+    if (s.computerUnread)
+      return "HOPS couldn't read the time zone of the computer it runs on, so it uses UTC. Choose yours, or Save to keep UTC.";
+    return s.confirmZone
+      ? 'Taken from the computer HOPS runs on, which is set to UTC. Choose yours, or Save to keep UTC.'
+      : 'Taken from the computer HOPS runs on.';
+  }
+
   /** A setting typed as text: a server name (host) or pasted certificates (pem). Empty means none. */
   const isText = (s: SettingDef) => s.type === 'host' || s.type === 'pem';
 
@@ -833,6 +864,11 @@
                   <Icon icon="mdi:information-outline" width="16" /> {REDUCED_MOTION_NOTE}
                 </p>
               {/if}
+              {#if zoneNote(s)}
+                <p class="setting-note" role="note" data-testid="time-zone-from-computer">
+                  <Icon icon="mdi:information-outline" width="16" /> {zoneNote(s)}
+                </p>
+              {/if}
               {#if tlsPortNote(s)}
                 <p class="setting-note" role="status" data-testid="syslog-tls-port-note">
                   <Icon icon="mdi:information-outline" width="16" /> {tlsPortNote(s)}
@@ -855,6 +891,8 @@
                   <span class="meta-defaults">Default <code>{optionLabel(s, s.default)}</code></span>
                 {:else if s.type === 'bool'}
                   <span class="meta-defaults">Default <code>{boolWord(s.default === 'true')}</code></span>
+                {:else if s.type === 'time_zone'}
+                  <span class="meta-defaults">Default <code>{s.default}</code> {s.computerUnread ? "(HOPS couldn't read the computer's time zone)" : '(the time zone of the computer HOPS runs on)'}</span>
                 {:else if s.type === 'cidr_list' || isText(s)}
                   <span class="meta-defaults">Default <code>none</code></span>
                 {:else}
@@ -951,6 +989,22 @@
                     <p class="field-error" role="alert">{cidrInputErrors[s.key]}</p>
                   {/if}
                 </div>
+              {:else if s.type === 'time_zone'}
+                <input
+                  id={`setting-${s.key}`}
+                  class="text-setting"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="e.g. Europe/London"
+                  list={`setting-${s.key}-zones`}
+                  bind:value={drafts[s.key]}
+                />
+                <datalist id={`setting-${s.key}-zones`}>
+                  {#each s.zones ?? [] as z (z)}
+                    <option value={z}></option>
+                  {/each}
+                </datalist>
               {:else if s.type === 'host'}
                 <input
                   id={`setting-${s.key}`}

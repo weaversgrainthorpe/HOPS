@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ICON_TOTAL_ABOUT } from '$lib/icons/iconCountWords';
-  import { dateStyle } from '$lib/utils/dateTime';
+  import { dateStyle, hopsNow } from '$lib/utils/dateTime';
   import { isServerDown } from '$lib/stores/backendStatus';
   import Icon from '@iconify/svelte';
   import { onMount } from 'svelte';
@@ -42,7 +42,7 @@
   onMount(() => {
     void refreshLatestVersion();
   });
-  let latest = $derived(latestLine($latestVersion, new Date(), $dateStyle));
+  let latest = $derived(latestLine($latestVersion, new Date(hopsNow()), $dateStyle));
   let offline = $derived(offlineCopyLine($offlineCopy, $isAuthenticated));
   /** A version split after each dot and dash: it breaks only there, and only when it can't fit one line. */
   const versionParts = (v: string) => (v.match(/[^.-]+[.-]?|[.-]/g) ?? [v]);

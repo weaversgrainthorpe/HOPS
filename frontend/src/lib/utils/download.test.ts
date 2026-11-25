@@ -21,10 +21,10 @@ describe('downloadBlob (rulebook 57, audit D12)', () => {
   });
 
   it('names files hops-<what>-<date>.<ext>, with the time where asked', () => {
-    const now = new Date(2026, 10, 18, 14, 3, 5);
+    const now = new Date('2026-11-18T14:03:05Z');
     expect(downloadName('discovery results', 'csv', { now })).toBe('hops-discovery-results-2026-11-18.csv');
     expect(downloadName('QR Home!', 'svg', { now })).toBe('hops-qr-home-2026-11-18.svg');
-    expect(downloadName('log', 'txt', { now, time: true })).toBe('hops-log-2026-11-18-140305.txt');
+    expect(downloadName('log', 'txt', { now, time: true })).toBe('hops-log-2026-11-18-140305Z.txt'); // a time in a name: UTC, with a Z (tenet 13)
     expect(downloadName('Дом', 'json', { now, fallback: 'dashboard' })).toBe('hops-dashboard-2026-11-18.json');
   });
 

@@ -59,10 +59,11 @@ describe('parseLogsResponse', () => {
 
 describe('a log line\'s time on screen', () => {
 	it('is the time with seconds today, with the date another day', () => {
-		const now = new Date(2026, 10, 18, 20, 0);
-		expect(formatTime(new Date(2026, 10, 18, 14, 2, 33).toISOString(), 'named', now)).toBe('14:02:33');
-		expect(formatTime(new Date(2026, 10, 17, 14, 2, 33).toISOString(), 'named', now)).toBe('17 Nov 2026, 14:02:33');
-		expect(formatTime(new Date(2026, 10, 17, 14, 2, 33).toISOString(), 'us', now)).toBe('Nov 17, 2026, 2:02:33 PM');
+		// In the HOPS time zone (UTC until HOPS sends another), whatever this browser's own (tenet 13).
+		const now = new Date('2026-11-18T20:00:00Z');
+		expect(formatTime('2026-11-18T14:02:33Z', 'named', now)).toBe('14:02:33');
+		expect(formatTime('2026-11-17T14:02:33Z', 'named', now)).toBe('17 Nov 2026, 14:02:33');
+		expect(formatTime('2026-11-17T14:02:33Z', 'us', now)).toBe('Nov 17, 2026, 2:02:33 PM');
 	});
 });
 
@@ -136,7 +137,7 @@ describe('logText (Copy / Download)', () => {
 		expect(t.endsWith('\n')).toBe(true);
 	});
 	it('the filename is dated', () => {
-		expect(downloadFilename(new Date(2026, 9, 25, 14, 3, 5))).toBe('hops-log-2026-10-25-140305.txt');
+		expect(downloadFilename(new Date('2026-10-25T14:03:05Z'))).toBe('hops-log-2026-10-25-140305Z.txt'); // UTC, with a Z (tenet 13)
 	});
 });
 
@@ -181,7 +182,7 @@ describe('JSON Lines (Download JSON Lines)', () => {
 		expect(o).toEqual({ time: isoStamp('2026-10-25T09:00:01Z'), level: 'warn', message: 'm', constructor: 'c', toString: 's', 'attr.message': 'inner', 'attr.time': 't', k: '1', 'k#2': '2', 'k#3': '3' });
 	});
 	it('the file name says what it is', () => {
-		expect(jsonlFilename(new Date(2026, 10, 22, 5, 44, 0))).toBe('hops-log-2026-11-22-054400.jsonl');
+		expect(jsonlFilename(new Date('2026-11-22T05:44:00Z'))).toBe('hops-log-2026-11-22-054400Z.jsonl');
 	});
 });
 

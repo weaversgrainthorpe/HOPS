@@ -11,6 +11,7 @@
 //   again at once (the answer for the other side is dropped first).
 
 import { writable, get, type Readable } from 'svelte/store';
+import { hopsNow } from '$lib/utils/dateTime';
 import { RunError, runApi, type ComputerState } from './runApi';
 import { isAuthenticated } from '$lib/stores/auth';
 
@@ -55,7 +56,7 @@ export function createComputerDots(deps: ComputerDotsDeps): ComputerDots {
 	const dots = writable<Record<string, DashboardComputers>>({});
 	const pollMs = deps.pollMs ?? COMPUTER_POLL_MS;
 	const timeoutMs = deps.timeoutMs ?? COMPUTER_ASK_TIMEOUT_MS;
-	const now = deps.now ?? (() => Date.now());
+	const now = deps.now ?? (() => hopsNow()); // HOPS's clock: "last seen" is HOPS's moment (tenet 13)
 	const watched = new Map<string, { refs: number; timer: ReturnType<typeof setInterval> }>();
 	/**
 	 * Each dashboard's ask counter, never reset (a dashboard let go and watched again keeps counting): an

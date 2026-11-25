@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { dateStyle } from '$lib/utils/dateTime';
+  import { dateStyle, hopsNow } from '$lib/utils/dateTime';
   import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import { errorReason, errorReasonInline, NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
@@ -91,7 +91,7 @@
       const next = await getLinkCheck(c.id);
       if (destroyed || mine !== gen || check?.id !== c.id) return;
       check = next;
-      if (next.state !== 'running') now = new Date();
+      if (next.state !== 'running') now = new Date(hopsNow());
       pollFailures = 0;
       pollError = '';
     } catch (e) {
@@ -121,7 +121,7 @@
   let lastState = $state<'loading' | 'loaded' | 'none' | 'failed'>('loading');
   let lastError = $state('');
   /** The clock the "12 minutes ago" is measured against, moved on every 30 s. */
-  let now = $state(new Date());
+  let now = $state(new Date(hopsNow()));
   async function loadLast() {
     const mine = gen;
     lastState = 'loading';
@@ -129,7 +129,7 @@
     try {
       const last = await getLastLinkCheck();
       if (destroyed || mine !== gen || check) return; // a check started meanwhile wins
-      now = new Date();
+      now = new Date(hopsNow());
       if (!last) {
         lastState = 'none';
         return;
@@ -148,7 +148,7 @@
   onMount(() => {
     document.addEventListener('visibilitychange', onVisible);
     void loadLast();
-    const clock = setInterval(() => (now = new Date()), 30000);
+    const clock = setInterval(() => (now = new Date(hopsNow())), 30000);
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
       clearInterval(clock);
@@ -172,7 +172,7 @@
     try {
       check = await startLinkCheck();
       startedHere = true;
-      now = new Date();
+      now = new Date(hopsNow());
       if (check.state === 'running') schedule();
     } catch (e) {
       check = null;
@@ -190,7 +190,7 @@
     stopPolling();
     try {
       check = await cancelLinkCheck(c.id);
-      now = new Date();
+      now = new Date(hopsNow());
     } catch (e) {
       pollError = errorReason(e, NO_REASON_SHORT);
       toast.error(`Couldn't cancel the check: ${errorReasonInline(e)}.`);

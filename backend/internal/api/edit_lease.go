@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // Edit leases: HOPS's own record of which dashboards are open in an edit
@@ -263,10 +264,10 @@ func leaseTokenOf(req *http.Request) leaseWriter {
 	return leaseWriter{token: strings.TrimSpace(req.Header.Get(editLeaseHeader)), session: extractSessionID(req)}
 }
 
-// leaseClock is how "since" reads in a refusal: the server's local time,
-// hours and minutes. The body also carries `since` (RFC 3339) and this text
-// (`sinceText`), so the page can show it in the browser's own time instead.
-func leaseClock(t time.Time) string { return t.Local().Format("15:04") }
+// leaseClock is how "since" reads in a refusal: hours and minutes in the HOPS
+// time zone (tenet 13). The body also carries `since` (RFC 3339) and this text
+// (`sinceText`), so the page can show it in the Date and time style instead.
+func leaseClock(t time.Time) string { return hopstime.Clock(t) }
 
 // beingEditedText is the refusal, in words.
 func beingEditedText(name string, l editLease) string {
@@ -281,7 +282,7 @@ func leaseError(id, name, text string, l editLease) *apiError {
 	e.body["dashboardId"] = id
 	e.body["dashboardName"] = name
 	e.body["holderLabel"] = l.holder
-	e.body["since"] = l.since.UTC().Format(time.RFC3339)
+	e.body["since"] = hopstime.Stamp(l.since)
 	e.body["sinceText"] = leaseClock(l.since)
 	return e
 }

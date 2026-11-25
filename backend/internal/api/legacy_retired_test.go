@@ -18,7 +18,7 @@ import (
 // reads and writes the v3 document.
 
 // GET /api/config is the v3 document: exactly schemaVersion and dashboards, plus
-// the viewer's signedOutButtons and dateStyle (and migrationNotices / notices when there are any), with no groups/entries anywhere
+// the viewer's signedOutButtons, dateStyle and timeZone (and migrationNotices / notices when there are any), with no groups/entries anywhere
 // and none of the retired view-only keys.
 func TestGetConfig_IsTheV3Document(t *testing.T) {
 	router, db := setupTestRouter(t)
@@ -27,7 +27,7 @@ func TestGetConfig_IsTheV3Document(t *testing.T) {
 	addShowcase(t, db)
 	v := getView(t, c)
 	for k := range v {
-		if k != "schemaVersion" && k != "dashboards" && k != "signedOutButtons" && k != "dateStyle" && k != "restartPortWaiting" && k != configdoc.LayoutVersionKey && !(k == "partyCycle" && partyCycle) { // the layout-form marker is served; partyCycle only in the owner's internal builds
+		if k != "schemaVersion" && k != "dashboards" && k != "signedOutButtons" && k != "dateStyle" && k != "timeZone" && k != "restartPortWaiting" && k != configdoc.LayoutVersionKey && !(k == "partyCycle" && partyCycle) { // the layout-form marker is served; partyCycle only in the owner's internal builds
 			t.Errorf("unexpected top-level key %q in GET /api/config", k)
 		}
 	}

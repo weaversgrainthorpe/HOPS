@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"modernc.org/sqlite"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // The database check (Task 169). HOPS checks its own live database in three
@@ -873,7 +875,7 @@ func IsDamagedCopy(path string) bool { return strings.Contains(filepath.Base(pat
 // never lost, and says so in a notice kept until dismissed. It is not a
 // backup: it isn't listed, downloaded or deleted by HOPS.
 func (bm *BackupManager) setAsideDamaged(reason string) (string, error) {
-	base := bm.dbPath + DamagedCopyPrefix + time.Now().UTC().Format("2006-01-02_15-04-05")
+	base := bm.dbPath + DamagedCopyPrefix + hopstime.FileStamp(time.Now())
 	dst := base
 	for n := 2; ; n++ {
 		if _, err := os.Lstat(dst); os.IsNotExist(err) {
@@ -990,7 +992,7 @@ var ErrDamagedCopyNotFound = errors.New("damaged copy not found")
 
 // damagedCopyPattern is a damaged copy's name for the database file base.
 func (bm *BackupManager) damagedCopyPattern() *regexp.Regexp {
-	return regexp.MustCompile(`^` + regexp.QuoteMeta(filepath.Base(bm.dbPath)+DamagedCopyPrefix) + `\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-\d+)?$`)
+	return regexp.MustCompile(`^` + regexp.QuoteMeta(filepath.Base(bm.dbPath)+DamagedCopyPrefix) + `\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z?(-\d+)?$`)
 }
 
 // ListDamagedCopies lists the damaged copies kept aside, newest first. They

@@ -18,6 +18,29 @@ import (
 // MaxSize is the cap the helper uses.
 const MaxSize = 1 << 20
 
+// Stamp is the time at the start of each log line: UTC, marked with a Z
+// ("2026-11-25T04:20:57Z"), so a line reads the same whichever computer's
+// clock or zone it is read against (HOPS's one-time-zone rule, tenet 13).
+func Stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05Z") }
+
+// Stamped writes each write (one log line, as the log package makes them)
+// to w with Stamp in front. Loggers writing through it use no flags of their
+// own (log.New(Stamped(w), "", 0)), so no line carries the computer's own zone.
+func Stamped(w io.Writer) io.Writer { return stamped{w} }
+
+type stamped struct{ w io.Writer }
+
+func (s stamped) Write(p []byte) (int, error) {
+	line := make([]byte, 0, 21+len(p))
+	line = append(line, Stamp(time.Now())...)
+	line = append(line, ' ')
+	line = append(line, p...)
+	if _, err := s.w.Write(line); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
 // Log is a size-capped log file. It is safe for concurrent use.
 type Log struct {
 	mu   sync.Mutex
@@ -94,7 +117,7 @@ func (l *Log) Write(p []byte) (int, error) {
 // fails while any other program has the file open.)
 func (l *Log) rotationFailed(err error) {
 	note := fmt.Sprintf("%s logfile: couldn't start a new helper.log (%v); carrying on in this one\n",
-		time.Now().Format("2006/01/02 15:04:05"), err)
+		Stamp(time.Now()), err)
 	n, _ := l.f.WriteString(note)
 	l.size += int64(n)
 	l.limit = l.size + l.max
@@ -111,7 +134,7 @@ func AppendLine(path, msg string) error {
 	if err != nil {
 		return err
 	}
-	_, werr := fmt.Fprintf(f, "%s %s\n", time.Now().Format("2006/01/02 15:04:05"), msg)
+	_, werr := fmt.Fprintf(f, "%s %s\n", Stamp(time.Now()), msg)
 	return errors.Join(werr, f.Close())
 }
 

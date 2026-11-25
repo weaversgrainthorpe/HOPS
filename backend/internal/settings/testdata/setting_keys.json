@@ -30,6 +30,7 @@
     "display.signed_out_buttons",
     "display.sticky_bars",
     "display.date_style",
+    "time.zone",
     "syslog.enabled",
     "syslog.server",
     "syslog.port",

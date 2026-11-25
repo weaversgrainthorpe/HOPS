@@ -1,0 +1,158 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+)
+
+// Tenet 13: one HOPS time zone. Run with TZ=Australia/Sydney: the HOPS zone used here
+// (America/New_York) differs from both the process's zone and UTC, so it must win.
+
+// applyZone sets the HOPS time zone as HOPS does at start (main.go), with the computer's zone given.
+func applyZone(t *testing.T, saved, computer string) hopstime.State {
+	t.Helper()
+	prev := hopstime.Current()
+	t.Cleanup(func() { hopstime.Restore(prev) })
+	return hopstime.ApplyWith(saved, computer, "/etc/localtime")
+}
+
+func timeZoneNotices(t *testing.T, v map[string]interface{}) []map[string]interface{} {
+	t.Helper()
+	var out []map[string]interface{}
+	for _, n := range noticesOf(t, v) {
+		if id, _ := n["id"].(string); strings.HasPrefix(id, "time-zone-") {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func TestTimeZone_ReachesSignedOutViewers(t *testing.T) {
+	router, _ := setupTestRouter(t)
+	applyZone(t, "America/New_York", "Australia/Sydney")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest("GET", "/api/config", nil))
+	var v map[string]interface{}
+	if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if v["timeZone"] != "America/New_York" {
+		t.Fatalf("signed-out config timeZone = %v, want America/New_York", v["timeZone"])
+	}
+}
+
+func TestTimeZone_UTCNoticeUntilSaved(t *testing.T) {
+	router, _ := setupTestRouter(t)
+	c := newClient(t, router)
+
+	applyZone(t, "", "Etc/UTC")
+	ns := timeZoneNotices(t, getView(t, c))
+	if len(ns) != 1 || ns[0]["id"] != "time-zone-utc" || ns[0]["sticky"] != true ||
+		!strings.HasPrefix(ns[0]["text"].(string), "HOPS is using UTC for dates and times. If you aren't in UTC, choose your time zone: Settings › Global settings › Time zone.") {
+		t.Fatalf("computer in UTC: notices %v", ns)
+	}
+
+	applyZone(t, "", "")
+	ns = timeZoneNotices(t, getView(t, c))
+	if len(ns) != 1 || !strings.Contains(ns[0]["text"].(string), "couldn't read the time zone of the computer") {
+		t.Fatalf("computer zone unreadable: notices %v", ns)
+	}
+
+	// A real zone from the computer: nothing to ask.
+	applyZone(t, "", "Europe/London")
+	if ns := timeZoneNotices(t, getView(t, c)); len(ns) != 0 {
+		t.Fatalf("computer in Europe/London: notices %v", ns)
+	}
+
+	// Saved (even UTC itself): never asked again.
+	applyZone(t, "UTC", "Etc/UTC")
+	if ns := timeZoneNotices(t, getView(t, c)); len(ns) != 0 {
+		t.Fatalf("UTC saved: notices %v", ns)
+	}
+
+	// A signed-out viewer never gets the admin's notice.
+	applyZone(t, "", "Etc/UTC")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest("GET", "/api/config", nil))
+	if strings.Contains(w.Body.String(), "time-zone-utc") {
+		t.Fatal("a signed-out viewer got the time-zone notice")
+	}
+}
+
+func TestTimeZone_UnknownSavedZoneIsSaid(t *testing.T) {
+	router, _ := setupTestRouterWithSettingsRows(t, "", nil, map[string]string{settings.KeyTimeZone: "Mars/Olympus_Mons"})
+	c := newClient(t, router)
+	applyZone(t, "", "Europe/London") // the load used "" (nothing usable saved), as main.go does
+	ns := timeZoneNotices(t, getView(t, c))
+	if len(ns) != 1 || ns[0]["id"] != "time-zone-unknown" || ns[0]["level"] != "warning" ||
+		!strings.Contains(ns[0]["text"].(string), `"Mars/Olympus_Mons" isn't one this HOPS knows, so HOPS is showing dates and times in Europe/London`) {
+		t.Fatalf("notices %v", ns)
+	}
+	code, resp := c.do("GET", "/api/settings", nil)
+	if code != 200 {
+		t.Fatalf("%d %v", code, resp)
+	}
+	row := settingRow(t, resp, settings.KeyTimeZone)
+	if row["adjustedFrom"] != "Mars/Olympus_Mons" || row["value"] != "Europe/London" {
+		t.Fatalf("time zone row: %v", row)
+	}
+}
+
+func settingRow(t *testing.T, resp map[string]interface{}, key string) map[string]interface{} {
+	t.Helper()
+	for _, s := range resp["settings"].([]interface{}) {
+		if m := s.(map[string]interface{}); m["key"] == key {
+			return m
+		}
+	}
+	t.Fatalf("no %s row", key)
+	return nil
+}
+
+func TestTimeZone_SettingsRowAndSave(t *testing.T) {
+	router, _ := setupTestRouter(t)
+	c := newClient(t, router)
+	applyZone(t, "", "Australia/Sydney")
+
+	_, resp := c.do("GET", "/api/settings", nil)
+	row := settingRow(t, resp, settings.KeyTimeZone)
+	zones, _ := row["zones"].([]interface{})
+	if row["type"] != "time_zone" || row["value"] != "Australia/Sydney" || row["default"] != "Australia/Sydney" ||
+		row["fromComputer"] != true || row["computerUnread"] != nil || len(zones) < 300 {
+		t.Fatalf("time zone row before a save: %v (zones %d)", row, len(zones))
+	}
+
+	if code, resp := c.do("PUT", "/api/settings/"+settings.KeyTimeZone, map[string]string{"value": "Mars/Olympus_Mons"}); code != 400 ||
+		resp["error"] != "Choose a time zone from the list, such as Europe/London: type part of a place's name to find it." {
+		t.Fatalf("an unknown zone: %d %v", code, resp)
+	}
+	if code, resp := c.do("PUT", "/api/settings/"+settings.KeyTimeZone, map[string]string{"value": "America/New_York"}); code != 200 {
+		t.Fatalf("save: %d %v", code, resp)
+	}
+	applyZone(t, "America/New_York", "Australia/Sydney") // main.go's subscription
+	_, resp = c.do("GET", "/api/settings", nil)
+	row = settingRow(t, resp, settings.KeyTimeZone)
+	if row["value"] != "America/New_York" || row["fromComputer"] != nil {
+		t.Fatalf("time zone row after a save: %v", row)
+	}
+}
+
+// A notice that names a moment says it in the HOPS time zone (not the server's, not UTC), and carries
+// the moment itself as UTC with a Z.
+func TestTimeZone_NoticeMomentsInHOPSZone(t *testing.T) {
+	applyZone(t, "America/New_York", "Australia/Sydney")
+	at := time.Date(2026, 11, 25, 4, 20, 57, 0, time.UTC)
+	n := notice{ID: "x", Text: "since " + hopstime.Clock(at)}.withMoment(at, hopstime.Clock(at))
+	if n.At != "2026-11-25T04:20:57Z" || n.AtText != "23:20" || n.Text != "since 23:20" {
+		t.Fatalf("notice moment: %+v", n)
+	}
+	if got := leaseClock(at); got != "23:20" {
+		t.Fatalf("leaseClock = %q, want the HOPS zone's 23:20", got)
+	}
+}

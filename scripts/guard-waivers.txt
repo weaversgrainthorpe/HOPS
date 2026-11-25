@@ -8,23 +8,3 @@
 #   the breach removes its lines here.
 # - Nothing else goes here. A finding with no owning task is fixed, not waived.
 
-# Task 170 (one HOPS time zone, tenet 13): times stored unmarked (SQLite's UTC with no Z), formatted in the
-# server's zone, or shown in the browser's zone.
-one-time-zone | backend/internal/api/backgrounds_web_copy.go | sqlite-unmarked-now | 1 | Task 170 | 2026-11-25
-one-time-zone | backend/internal/api/edit_lease.go | server-local-zone | 1 | Task 170 | 2026-11-25
-one-time-zone | backend/internal/api/handlers.go | server-local-format | 1 | Task 170 | 2026-11-25
-one-time-zone | backend/internal/api/helper_install.go | sqlite-unmarked-now | 1 | Task 170 | 2026-11-25
-one-time-zone | backend/internal/api/status_notices.go | server-local-zone | 2 | Task 170 | 2026-11-25
-one-time-zone | backend/internal/api/stored_keys_notice.go | sqlite-unmarked-now | 1 | Task 170 | 2026-11-25
-one-time-zone | backend/internal/api/syslog.go | server-local-zone | 1 | Task 170 | 2026-11-25
-one-time-zone | backend/internal/configdoc/store.go | sqlite-unmarked-now | 1 | Task 170 | 2026-11-25
-one-time-zone | backend/internal/database/backup.go | server-local-format | 1 | Task 170 | 2026-11-25
-one-time-zone | backend/internal/database/database.go | sqlite-unmarked-now | 19 | Task 170 | 2026-11-25
-one-time-zone | backend/internal/database/sample_add.go | sqlite-unmarked-now | 2 | Task 170 | 2026-11-25
-one-time-zone | backend/internal/database/signout.go | sqlite-unmarked-now | 2 | Task 170 | 2026-11-25
-one-time-zone | backend/internal/settings/settings.go | sqlite-unmarked-now | 4 | Task 170 | 2026-11-25
-one-time-zone | backend/internal/status/checker.go | sqlite-unmarked-now | 1 | Task 170 | 2026-11-25
-one-time-zone | backend/internal/updatecheck/updatecheck.go | sqlite-unmarked-now | 2 | Task 170 | 2026-11-25
-one-time-zone | frontend/src/lib/utils/dateTime.ts | browser-zone | 13 | Task 170 | 2026-11-25
-one-time-zone | helper/cmd/hops-helper/main.go | server-local-format | 1 | Task 170 | 2026-11-25
-one-time-zone | helper/internal/logfile/logfile.go | server-local-format | 2 | Task 170 | 2026-11-25

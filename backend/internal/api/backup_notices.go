@@ -9,6 +9,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // Backup problems (database.BackupManager.Problems) reach the admin as
@@ -20,9 +21,6 @@ import (
 
 // noticeBackupPrefix starts the id of every backup notice.
 const noticeBackupPrefix = "backup-"
-
-// backupNoticeTime is how a notice shows when the problem happened.
-const backupNoticeTime = "2 Jan 2006 15:04:05 MST"
 
 // backupFailedWhat says which backup failed, and what that meant.
 func backupFailedWhat(trigger string) string {
@@ -74,16 +72,16 @@ func backupRefusedWhat(trigger string) string {
 }
 
 // backupProblemNotice renders one problem as a warning notice. Its text names
-// when it happened in the server's clock; the notice also carries that moment
-// (RFC 3339), so the page shows it in the viewer's own time and date style.
+// when it happened in the HOPS time zone; the notice also carries that moment
+// (RFC 3339), so the page shows it in the Date and time style.
 func backupProblemNotice(p database.BackupProblem) notice {
 	n := backupProblemWords(p)
-	return n.withMoment(p.At, p.At.Format(backupNoticeTime))
+	return n.withMoment(p.At, hopstime.Words(p.At))
 }
 
-// backupProblemWords is the notice for one problem, in the server's clock.
+// backupProblemWords is the notice for one problem, its moment in the HOPS time zone.
 func backupProblemWords(p database.BackupProblem) notice {
-	at := p.At.Format(backupNoticeTime)
+	at := hopstime.Words(p.At)
 	var text string
 	switch p.Kind {
 	case database.ProblemBackupFailed:

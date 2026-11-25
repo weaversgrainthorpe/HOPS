@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -46,6 +47,30 @@ type settingDTO struct {
 	// restart" banner comes from these, so it survives a reload.
 	InUse          *string `json:"inUse,omitempty"`
 	PendingRestart bool    `json:"pendingRestart,omitempty"`
+	// The time zone (type time_zone, tenet 13): Zones is every zone it may be set to; Value is the
+	// zone in use and Default the computer's (UTC when it can't be read). FromComputer: nothing is
+	// saved, so the zone in use was taken from the computer; ComputerUnread: the computer's zone
+	// couldn't be read; ConfirmZone: HOPS uses UTC without anyone having chosen it, so the admin is
+	// asked to choose one (the time-zone notice), and Save stays available to confirm UTC itself.
+	Zones          []string `json:"zones,omitempty"`
+	FromComputer   bool     `json:"fromComputer,omitempty"`
+	ComputerUnread bool     `json:"computerUnread,omitempty"`
+	ConfirmZone    bool     `json:"confirmZone,omitempty"`
+}
+
+// timeZoneDTO fills in the time zone's row: the zone in use rather than the stored "" (nothing saved),
+// and the computer's zone as its default.
+func timeZoneDTO(d *settingDTO) {
+	st := hopstime.Current()
+	d.Zones = hopstime.Zones()
+	d.Value = st.Name
+	d.FromComputer = !st.Saved
+	d.ComputerUnread = st.Computer == ""
+	d.ConfirmZone = st.UsesUTCByDefault()
+	d.Default = st.Computer
+	if d.Default == "" {
+		d.Default = "UTC"
+	}
 }
 
 // handleSettingsList returns every setting's definition + current value.
@@ -82,6 +107,9 @@ func (r *Router) handleSettingsList(w http.ResponseWriter, req *http.Request) {
 			InUse:           inUse,
 			PendingRestart:  pending,
 		})
+		if d.Type == "time_zone" {
+			timeZoneDTO(&out[len(out)-1])
+		}
 	}
 	serving := r.servingNow()
 	runtime := restartRuntime()

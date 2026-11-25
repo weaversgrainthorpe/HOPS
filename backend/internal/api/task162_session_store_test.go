@@ -11,6 +11,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // Task 162, H2: when HOPS can't read its sign-ins, every caller says so (503, plain words), never
@@ -247,6 +248,14 @@ func TestStartupBackupPendingIsListed(t *testing.T) {
 	if out["startupPending"] != true || strings.Contains(fmt.Sprint(out["problems"]), "There are no backups") {
 		t.Fatalf("pending: %v", out)
 	}
+	// Task 170: whether it is late is the server's to say (its own start, its own now).
+	if _, late := out["startupPendingLate"]; late {
+		t.Fatalf("a start-up backup that has just begun is said to be late: %v", out)
+	}
+	at := time.Date(2026, 11, 25, 4, 20, 0, 0, time.UTC)
+	if startupBackupLate(at, at.Add(5*time.Minute)) || !startupBackupLate(at, at.Add(5*time.Minute+time.Second)) {
+		t.Fatal("late is after five minutes, by HOPS's own clock")
+	}
 	if _, err := r.backupManager.CreateBackupWithDB(r.db, "startup"); err != nil {
 		t.Fatal(err)
 	}
@@ -366,8 +375,8 @@ func TestStatusLastCheckedIsUTCWithZone(t *testing.T) {
 		"2026-11-25T15:20:57+11:00": "2026-11-25T04:20:57Z",
 		"not a time":                "not a time",
 	} {
-		if got := utcTimeText(in); got != want {
-			t.Errorf("utcTimeText(%q) = %q, want %q", in, got, want)
+		if got := hopstime.SentText(in); got != want {
+			t.Errorf("hopstime.SentText(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

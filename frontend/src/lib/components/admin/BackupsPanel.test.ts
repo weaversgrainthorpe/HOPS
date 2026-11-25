@@ -127,10 +127,18 @@ describe('BackupsPanel', () => {
 
   it('Task 162 follow-up: a start-up backup still running after a few minutes says since when, and where to look', async () => {
     const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-    vi.mocked(listBackups).mockResolvedValue({ backups: [], problems: [], startupPending: true, startupPendingSince: since });
+    vi.mocked(listBackups).mockResolvedValue({ backups: [], problems: [], startupPending: true, startupPendingSince: since, startupPendingLate: true });
     render(BackupsPanel);
     const text = await screen.findByText(/^HOPS has been making a backup \(the one it takes at start-up\) since .+\. If it doesn't finish, see Settings › Logs\.$/);
     expect(text).toBeTruthy();
+  });
+
+  it("Task 170: whether it is late is HOPS's to say, never this browser's clock against HOPS's", async () => {
+    // This browser's clock is an hour ahead of HOPS's: the start looks an hour old here, but HOPS says it isn't late.
+    const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    vi.mocked(listBackups).mockResolvedValue({ backups: [], problems: [], startupPending: true, startupPendingSince: since });
+    render(BackupsPanel);
+    expect(await screen.findByText('HOPS is making a backup now (the one it takes at start-up)… Reload this page in a moment to see it.')).toBeTruthy();
   });
 
   it('says how many backups are kept, with a link to the setting, and labels protected ones', async () => {

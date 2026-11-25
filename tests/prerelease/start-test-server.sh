@@ -109,6 +109,8 @@ fi
 
 # Pre-seed app_settings.server.port so hops binds the port Playwright expects, and turn off the
 # GitHub version check (Settings › Global settings › Server) so no test run ever asks GitHub.
+# The HOPS time zone is set too (tenet 13), so a run on a computer set to UTC (CI) gets the same pages
+# as one elsewhere, without the "choose your time zone" notice; date-style.spec.ts sets its own.
 # The schema match must stay in sync with database.go.
 log "Pre-seeding port=$PORT"
 python3 - <<EOF
@@ -117,9 +119,10 @@ conn = sqlite3.connect("$DB")
 conn.execute("""CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    updated_at DATETIME DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 )""")
 conn.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', '$PORT')")
+conn.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('time.zone', 'Europe/London')")
 conn.commit()
 conn.close()
 EOF
@@ -143,12 +146,12 @@ conn = sqlite3.connect(sys.argv[1])
 conn.execute("""CREATE TABLE IF NOT EXISTS config (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     data TEXT NOT NULL,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    updated_at DATETIME DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 )""")
 conn.execute("""CREATE TABLE IF NOT EXISTS once_markers (
     name       TEXT PRIMARY KEY,
     state      TEXT NOT NULL,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    updated_at DATETIME DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 )""")
 conn.execute("INSERT OR REPLACE INTO config (id, data) VALUES (1, ?)", (json.dumps(doc),))
 conn.execute("INSERT OR REPLACE INTO once_markers (name, state) VALUES ('sample-3.2-added', 'done')")

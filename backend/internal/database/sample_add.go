@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // The 3.2 sample dashboards (owner, 2026-11-20): a fresh install starts with them, and the first
@@ -88,7 +89,7 @@ func addSampleOnceTx(db *sql.DB) (SampleAdd, error) {
 	if err := configdoc.Save(tx, doc); err != nil {
 		return SampleAdd{}, fmt.Errorf("couldn't save the dashboards: %w", err)
 	}
-	if _, err := tx.Exec("INSERT OR REPLACE INTO once_markers (name, state, updated_at) VALUES (?, 'done', CURRENT_TIMESTAMP)", sampleAddedMarker); err != nil {
+	if _, err := tx.Exec("INSERT OR REPLACE INTO once_markers (name, state, updated_at) VALUES (?, 'done', "+hopstime.SQLNow+")", sampleAddedMarker); err != nil {
 		return SampleAdd{}, fmt.Errorf("couldn't record that it was added: %w", err)
 	}
 	if _, err := tx.Exec("INSERT OR REPLACE INTO armed_notices (id, text) VALUES (?, ?)", SampleAddedNoticeID, sampleAddedText(names[0])); err != nil {
@@ -102,7 +103,7 @@ func addSampleOnceTx(db *sql.DB) (SampleAdd, error) {
 
 // markSampleAdded records, in a fresh install's seeding or a factory reset, that the sample is there.
 func markSampleAdded(e configdoc.Execer) error {
-	_, err := e.Exec("INSERT OR REPLACE INTO once_markers (name, state, updated_at) VALUES (?, 'done', CURRENT_TIMESTAMP)", sampleAddedMarker)
+	_, err := e.Exec("INSERT OR REPLACE INTO once_markers (name, state, updated_at) VALUES (?, 'done', "+hopstime.SQLNow+")", sampleAddedMarker)
 	return err
 }
 

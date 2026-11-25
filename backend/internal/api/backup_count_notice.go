@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -53,7 +54,7 @@ func (r *Router) backupCountMovedNotice() (notice, bool) {
 	case err != nil:
 		text += " HOPS couldn't count its backups just now, so it can't say whether the first clean-up will delete any; see Settings › Backups."
 	case len(plan) > 0 && !wait.IsZero():
-		at := wait.Format(backupNoticeTime)
+		at := hopstime.Words(wait)
 		text += fmt.Sprintf(" With this number, the first clean-up will delete your %s; each backup HOPS makes before then adds one more. "+
 			"HOPS waits until %s before it: to keep them, raise Number of backups kept, or download them in Settings › Backups first.", oldestAutomatic(len(plan)), at)
 		out = out.withMoment(wait, at)

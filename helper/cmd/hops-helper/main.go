@@ -53,7 +53,12 @@ const notLinkedText = "This HOPS helper isn't linked to a HOPS yet. Run the inst
 // devInstallText: a development build never installs itself.
 const devInstallText = "This is a development build of the HOPS helper, so it doesn't install itself. Use a release download, or run this build with its test flags."
 
-func main() { os.Exit(run(os.Args[1:])) }
+func main() {
+	// Every log line's time is UTC with a Z (logfile.Stamp), never this computer's own zone.
+	log.SetFlags(0)
+	log.SetOutput(logfile.Stamped(os.Stderr))
+	os.Exit(run(os.Args[1:]))
+}
 
 // fileLog is the helper's own log, helper.log, once it is open.
 var fileLog *log.Logger
@@ -230,13 +235,15 @@ func serve(args []string) int {
 		fmt.Fprintf(os.Stderr, "The HOPS helper can't write its log %s: %v\n", logPath, err)
 	} else {
 		defer lf.Close()
-		fileLog = log.New(lf, "", log.LstdFlags)
+		// Every line's time is UTC with a Z (logfile.Stamp), never this computer's own zone.
+		fileLog = log.New(logfile.Stamped(lf), "", 0)
 		if ownStderr {
-			log.SetOutput(lf)
+			log.SetOutput(logfile.Stamped(lf))
 		} else {
-			log.SetOutput(logfile.Tee(lf, os.Stderr))
+			log.SetOutput(logfile.Stamped(logfile.Tee(lf, os.Stderr)))
 		}
-		defer func() { fileLog = nil; log.SetOutput(os.Stderr) }()
+		log.SetFlags(0)
+		defer func() { fileLog = nil; log.SetOutput(logfile.Stamped(os.Stderr)) }()
 	}
 
 	// macOS: what a helper killed outright left running is stopped first,
@@ -340,7 +347,7 @@ func serviceStderr(path string) bool {
 	if es.Size() > stderrCap {
 		os.Stderr.Truncate(0)
 		os.Stderr.Seek(0, io.SeekStart)
-		fmt.Fprintf(os.Stderr, "%s: emptied at %d KB\n", time.Now().Format(time.RFC3339), es.Size()>>10)
+		fmt.Fprintf(os.Stderr, "%s: emptied at %d KB\n", logfile.Stamp(time.Now()), es.Size()>>10)
 	}
 	return true
 }

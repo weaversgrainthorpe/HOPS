@@ -195,6 +195,12 @@ export interface LayoutDoc {
    */
   dateStyle?: DateStyle;
   /**
+   * The HOPS time zone (Settings › Global settings › Time zone; an IANA name such as "Europe/London"),
+   * computed per read and never stored. Absent (an older server): UTC. lib/utils/dateTime.ts shows
+   * every time in it (tenet 13).
+   */
+  timeZone?: string;
+  /**
    * Only the owner's internal builds send it (true): the party themes (the edit-mode logo easter egg)
    * then come in order, one per party. Absent in every release build: a random theme.
    */

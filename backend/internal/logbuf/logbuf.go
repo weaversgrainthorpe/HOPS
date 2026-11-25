@@ -118,7 +118,7 @@ func New(capacity int, startedAt time.Time) *Buffer {
 	if capacity < 1 {
 		capacity = 1
 	}
-	return &Buffer{capacity: capacity, startedAt: startedAt}
+	return &Buffer{capacity: capacity, startedAt: startedAt.UTC()} // sent as UTC with a Z (tenet 13)
 }
 
 // add buffers r and hands it to the sink, both under the buffer's lock, so
@@ -439,6 +439,7 @@ func (h *handler) Handle(ctx context.Context, r slog.Record) error {
 	if t.IsZero() {
 		t = time.Now()
 	}
+	t = t.UTC() // kept and sent as UTC with a Z; Settings › Logs shows it in the HOPS time zone (tenet 13)
 	msg := capValue(message)
 	rec := Record{Time: t, Level: LevelName(r.Level), Message: msg, Attrs: capRecord(msg, attrs), level: r.Level, local: isLocalOnly(ctx)}
 	h.buf.add(rec)

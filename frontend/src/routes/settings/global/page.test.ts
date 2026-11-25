@@ -860,3 +860,59 @@ describe('/settings/global Date and time style', () => {
 		expect(banner.textContent).toMatch(/Date and time style: The saved choice "klingon" isn't one this HOPS offers, so it uses \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}\./);
 	});
 });
+
+// Tenet 13 (Task 170): one HOPS time zone, set here, filled in from the computer HOPS runs on.
+describe('/settings/global: Time zone', () => {
+	const ZONES = ['America/New_York', 'Australia/Sydney', 'Europe/London', 'UTC'];
+	const TZ = {
+		key: 'time.zone', type: 'time_zone', value: 'Australia/Sydney', default: 'Australia/Sydney', description: 'Time zone',
+		restartRequired: false, zones: ZONES, fromComputer: true
+	};
+	const saveOf = (input: HTMLElement) =>
+		Array.from((input.closest('.row') as HTMLElement).querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save') as HTMLButtonElement;
+
+	it('a text box that suggests every zone, and says where the zone came from until one is saved', async () => {
+		listSettings.mockResolvedValue({ settings: [TZ] });
+		render(Page);
+		const input = (await screen.findByLabelText('Time zone', { selector: 'input' })) as HTMLInputElement;
+		expect(input.value).toBe('Australia/Sydney');
+		const list = document.getElementById(input.getAttribute('list')!) as HTMLDataListElement;
+		expect(Array.from(list.options).map((o) => o.value)).toEqual(ZONES);
+		expect(screen.getByTestId('time-zone-from-computer').textContent).toContain('Taken from the computer HOPS runs on.');
+		// A real zone from the computer: nothing to confirm, so nothing to save until it changes.
+		expect(saveOf(input).disabled).toBe(true);
+	});
+
+	it('a zone not in the list is refused on the row and never sent; one from the list is saved', async () => {
+		listSettings.mockResolvedValue({ settings: [TZ] });
+		render(Page);
+		const input = (await screen.findByLabelText('Time zone', { selector: 'input' })) as HTMLInputElement;
+		await fireEvent.input(input, { target: { value: 'London' } });
+		await fireEvent.click(saveOf(input));
+		await waitFor(() => expect(input.closest('.row')!.textContent).toContain("Choose a time zone from the list, such as Europe/London: type part of a place's name to find it."));
+		expect(save).not.toHaveBeenCalled();
+		await fireEvent.input(input, { target: { value: 'America/New_York' } });
+		await fireEvent.click(saveOf(input));
+		await waitFor(() => expect(save).toHaveBeenCalledWith('time.zone', 'America/New_York'));
+		await waitFor(() => expect(screen.queryByTestId('time-zone-from-computer')).toBeNull());
+	});
+
+	it('UTC nobody chose (the computer is in UTC, or unreadable): says so, and Save is there to keep it', async () => {
+		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'UTC', default: 'UTC', computerUnread: true, confirmZone: true }] });
+		render(Page);
+		const input = (await screen.findByLabelText('Time zone', { selector: 'input' })) as HTMLInputElement;
+		expect(screen.getByTestId('time-zone-from-computer').textContent).toContain(
+			"HOPS couldn't read the time zone of the computer it runs on, so it uses UTC. Choose yours, or Save to keep UTC."
+		);
+		expect(saveOf(input).disabled).toBe(false);
+		await fireEvent.click(saveOf(input));
+		await waitFor(() => expect(save).toHaveBeenCalledWith('time.zone', 'UTC'));
+	});
+
+	it('a saved zone this HOPS does not know is said, with the zone in use', async () => {
+		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'Europe/London', default: 'Europe/London', adjustedFrom: 'Mars/Olympus_Mons' }] });
+		render(Page);
+		await screen.findByLabelText('Time zone', { selector: 'input' });
+		expect(document.body.textContent).toContain('Time zone: The saved time zone "Mars/Olympus_Mons" isn\'t one this HOPS knows, so it uses Europe/London.');
+	});
+});

@@ -14,6 +14,7 @@ describe('global settings grouping table', () => {
 			['syslog', 'Send logs to a syslog server'],
 			['sign-in-security', 'Sign-in & security'],
 			['look-motion', 'Look & motion'],
+			['time-zone', 'Time zone'],
 			['uploads', 'Uploads'],
 			['editing', 'Editing'],
 			['status-checks', 'Status checks'],

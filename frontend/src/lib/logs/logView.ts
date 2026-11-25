@@ -3,7 +3,7 @@
  * missing from them (lines from before this start, lines dropped when the buffer filled, levels
  * the configured log level never records, lines the filter or the line count hides).
  */
-import { formatDate, formatTimeOrDateTime, isoStamp, type DateStyle } from '$lib/utils/dateTime';
+import { formatDate, formatTimeOrDateTime, isoStamp, hopsNow, type DateStyle } from '$lib/utils/dateTime';
 import { downloadName } from '$lib/utils/download';
 import { formatCount } from '$lib/utils/formatCount';
 import { NO_REASON_SHORT } from '$lib/utils/errors';
@@ -121,10 +121,10 @@ function parseSyslog(raw: unknown): SyslogStatus {
 }
 
 /**
- * A log line's time on screen (the one date module, in this browser's time and the Date and time
+ * A log line's time on screen (the one date module, in the HOPS time zone and the Date and time
  * style): the time with seconds today ("14:03:05"), with its date another day ("17 Nov 2026, 14:03:05").
  */
-export function formatTime(iso: string, style?: DateStyle, now: Date = new Date()): string {
+export function formatTime(iso: string, style?: DateStyle, now: Date = new Date(hopsNow())): string {
 	return formatTimeOrDateTime(iso, now, style, true);
 }
 

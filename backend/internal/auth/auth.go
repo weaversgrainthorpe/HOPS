@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"time"
 	"unicode/utf8"
@@ -163,7 +164,7 @@ func insertSession(tx *sql.Tx, userID, lifetimeHours int, now time.Time) (string
 	expiresAt := now.Add(time.Duration(lifetimeHours) * time.Hour)
 	if _, err := tx.Exec(
 		"INSERT INTO sessions (id, user_id, expires_at, last_used_at, token_hashed) VALUES (?, ?, ?, ?, 1)",
-		HashSessionToken(sessionID), userID, expiresAt, now,
+		HashSessionToken(sessionID), userID, dbTime(expiresAt), dbTime(now),
 	); err != nil {
 		return "", fmt.Errorf("failed to create session: %w", err)
 	}
@@ -247,7 +248,7 @@ func (s *Service) validate(sessionID string, activity bool) (int, error) {
 	// A row from before last_used_at existed counts from its first use; an
 	// activity request refreshes the time at most once a minute.
 	if !lastUsed.Valid || (activity && now.Sub(lastUsed.Time) >= touchEvery) {
-		if _, err := s.db.Exec("UPDATE sessions SET last_used_at = ? WHERE id = ?", now, stored); err != nil {
+		if _, err := s.db.Exec("UPDATE sessions SET last_used_at = ? WHERE id = ?", dbTime(now), stored); err != nil {
 			// The request itself is fine; the cost is an earlier idle sign-out.
 			slog.Warn("failed to record session use", "component", "auth", "error", err)
 		}
@@ -414,16 +415,50 @@ func generateSessionID() (string, error) {
 	return hex.EncodeToString(bytes), nil
 }
 
-// CleanupExpiredSessions removes all expired sessions
+// dbTime is a session time as it is stored: UTC, RFC 3339 with a Z (tenet 13).
+func dbTime(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
+
+// CleanupExpiredSessions removes all expired sessions: past their lifetime, or unused for longer than
+// the idle limit. The times are compared as moments, never as text: rows from older HOPS versions
+// are in another form (the server's own clock, with its offset), which a text comparison would misread.
+// A row whose times can't be read is left for validate, which ends it (and says so) on its next use.
 func (s *Service) CleanupExpiredSessions() error {
-	_, err := s.db.Exec("DELETE FROM sessions WHERE expires_at < ?", s.now())
+	rows, err := s.db.Query("SELECT id, expires_at, last_used_at FROM sessions")
 	if err != nil {
 		return err
 	}
-	if idle := s.idleLimit(); idle > 0 {
-		_, err = s.db.Exec("DELETE FROM sessions WHERE last_used_at IS NOT NULL AND last_used_at < ?", s.now().Add(-idle))
+	now, idle := s.now(), s.idleLimit()
+	var gone []string
+	for rows.Next() {
+		var id string
+		var rawExpires, rawLastUsed any
+		if err := rows.Scan(&id, &rawExpires, &rawLastUsed); err != nil {
+			rows.Close()
+			return err
+		}
+		expires, eok := sessionTime(rawExpires)
+		if eok && now.After(expires) {
+			gone = append(gone, id)
+			continue
+		}
+		if idle > 0 && rawLastUsed != nil {
+			if used, ok := sessionTime(rawLastUsed); ok && now.Sub(used) > idle {
+				gone = append(gone, id)
+			}
+		}
 	}
-	return err
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range gone {
+		if _, err := s.db.Exec("DELETE FROM sessions WHERE id = ?", id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // StartCleanupRoutine starts a background goroutine that periodically cleans up expired sessions
@@ -549,10 +584,8 @@ func ResetPassword(db *sql.DB) (username, temp string, users int, err error) {
 // limit is not counted (it is signed out on its next request).
 func (s *Service) OtherSignIns(sessionID string) ([]time.Time, error) {
 	now := s.now()
-	rows, err := s.db.Query(
-		"SELECT last_used_at FROM sessions WHERE id <> ? AND expires_at > ? ORDER BY last_used_at DESC",
-		HashSessionToken(sessionID), now,
-	)
+	// Compared as moments in Go, never as text (rows from older versions are in another form).
+	rows, err := s.db.Query("SELECT expires_at, last_used_at FROM sessions WHERE id <> ?", HashSessionToken(sessionID))
 	if err != nil {
 		return nil, err
 	}
@@ -560,17 +593,28 @@ func (s *Service) OtherSignIns(sessionID string) ([]time.Time, error) {
 	idle := s.idleLimit()
 	out := []time.Time{}
 	for rows.Next() {
-		var used sql.NullTime
-		if err := rows.Scan(&used); err != nil {
+		var rawExpires, rawLastUsed any
+		if err := rows.Scan(&rawExpires, &rawLastUsed); err != nil {
 			return nil, err
 		}
-		if !used.Valid {
+		if expires, ok := sessionTime(rawExpires); !ok || !now.Before(expires) {
+			continue // past its lifetime, or unreadable: ended on its next request
+		}
+		if rawLastUsed == nil {
 			continue // never used since last_used_at existed: nothing to say about it
 		}
-		if idle > 0 && now.Sub(used.Time) > idle {
+		used, ok := sessionTime(rawLastUsed)
+		if !ok {
 			continue
 		}
-		out = append(out, used.Time)
+		if idle > 0 && now.Sub(used) > idle {
+			continue
+		}
+		out = append(out, used.UTC())
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	slices.SortFunc(out, func(a, b time.Time) int { return b.Compare(a) })
+	return out, nil
 }

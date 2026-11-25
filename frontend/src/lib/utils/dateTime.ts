@@ -1,6 +1,7 @@
 /**
- * THE one way HOPS shows a date or a time (UI rulebook 54, TENETS.md tenet 12 "Dates, times and
- * numbers"). No other file formats a date by hand: dateTimeGuard.test.ts fails if one does.
+ * THE one way HOPS shows a date or a time (UI rulebook 54, TENETS.md tenets 12 "Dates, times and
+ * numbers" and 13 "One time zone"). No other file formats a date by hand: dateTimeGuard.test.ts fails
+ * if one does, and the one-time-zone guard fails if this module reads the browser's own zone.
  *
  * Shapes (what is shown):
  *   date             18 Nov 2026
@@ -17,11 +18,14 @@
  *   iso      2026-11-18 14:02
  *   us       Nov 18, 2026, 2:02 PM
  *
- * Every time is shown in the viewer's own time zone: the server sends instants (RFC 3339) and this
- * module turns them into the browser's local clock. Month names are written here (not by the
- * browser's language), so the same HOPS never shows 18/11 to one viewer and 11/18 to another.
+ * Every time is shown in the HOPS time zone (Settings › Global settings › Time zone), for every viewer,
+ * never the browser's own: the server sends instants (RFC 3339, UTC with a Z) and the zone with every
+ * config read, and this module turns an instant into that zone's clock with the browser's own zone
+ * data (Intl, which works offline). Month names are written here (not by the browser's language), so
+ * the same HOPS never shows 18/11 to one viewer and 11/18 to another.
  */
 import { writable, get } from 'svelte/store';
+import { createSubscriber } from 'svelte/reactivity';
 
 export type DateStyle = 'named' | 'numeric' | 'iso' | 'us';
 export type DateShape = 'date' | 'dateTime' | 'time' | 'timeSeconds' | 'dateTimeSeconds';
@@ -41,11 +45,102 @@ export function dateStyleValue(v: unknown): DateStyle | null {
  */
 export const dateStyle = writable<DateStyle>(DEFAULT_DATE_STYLE);
 
+/**
+ * The HOPS time zone (an IANA name, "Europe/London"): from every config read (public dashboards too)
+ * and from Global settings as it loads and saves (setHopsTimeZone). Until HOPS has sent it: UTC.
+ */
+export const hopsTimeZone = writable<string>('UTC');
+
+/**
+ * Set when this browser has no data for the HOPS time zone (a very old browser): times are then shown
+ * in UTC, and this says so (the page shows it once, never silently). null when the zone is in use.
+ */
+export const zoneProblem = writable<string | null>(null);
+
+// One formatter per zone, made once (a Pi Zero's browser never builds one per date shown). null: this
+// browser doesn't know the zone.
+const formatters = new Map<string, Intl.DateTimeFormat | null>();
+function formatterFor(zone: string): Intl.DateTimeFormat | null {
+	if (!formatters.has(zone)) {
+		let f: Intl.DateTimeFormat | null = null;
+		try {
+			f = new Intl.DateTimeFormat('en-GB', {
+				timeZone: zone,
+				numberingSystem: 'latn',
+				hourCycle: 'h23',
+				year: 'numeric',
+				month: 'numeric',
+				day: 'numeric',
+				hour: 'numeric',
+				minute: 'numeric',
+				second: 'numeric'
+			});
+		} catch {
+			f = null;
+		}
+		formatters.set(zone, f);
+	}
+	return formatters.get(zone) ?? null;
+}
+
+/**
+ * Use `zone` (what HOPS sent) as the HOPS time zone. A zone this browser can't show is never used
+ * quietly: times are shown in UTC and zoneProblem says so. Anything that isn't a zone name is
+ * ignored (the zone in use stays) and logged: a page from another version.
+ */
+export function setHopsTimeZone(zone: unknown): void {
+	if (typeof zone !== 'string' || zone === '') {
+		if (zone !== undefined) console.error('HOPS sent a time zone this page can\'t read', zone);
+		return;
+	}
+	if (formatterFor(zone)) {
+		zoneProblem.set(null);
+		hopsTimeZone.set(zone);
+		return;
+	}
+	zoneProblem.set(
+		`This browser can't show times in HOPS's time zone, ${zone}, so it shows them in UTC. Update the browser to see them in ${zone}.`
+	);
+	hopsTimeZone.set('UTC');
+}
+
+// Every shown date re-renders when the zone changes (a running page's next config read): formatDate
+// and its sisters call this, which makes the template or $derived that called them depend on the zone.
+const trackZone = createSubscriber((update) => hopsTimeZone.subscribe(() => update()));
+
+/** A moment's calendar and clock in the HOPS time zone. */
+interface Parts {
+	year: number;
+	month: number; // 1–12
+	day: number;
+	hour: number; // 0–23
+	minute: number;
+	second: number;
+}
+
+function partsOf(d: Date): Parts {
+	trackZone();
+	const f = formatterFor(get(hopsTimeZone)) ?? formatterFor('UTC')!;
+	const out: Record<string, number> = {};
+	for (const p of f.formatToParts(d)) if (p.type !== 'literal') out[p.type] = Number(p.value);
+	// An old engine may say 24 for midnight even with h23.
+	return { year: out.year, month: out.month, day: out.day, hour: out.hour % 24, minute: out.minute, second: out.second };
+}
+
+/** The moment's day in the HOPS time zone as a whole number of days (for counting days between two). */
+function dayNumber(d: Date): number {
+	const p = partsOf(d);
+	return Math.round(Date.UTC(p.year, p.month - 1, p.day) / 86400000);
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 
 /** How a missing, unreadable or zero time reads, everywhere ("Failing since an unknown time"). */
 export const UNKNOWN_TIME = 'an unknown time';
+
+/** A date and time with no zone: SQLite's own way of writing UTC. */
+const UNMARKED = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
 
 /**
  * A moment as a Date, or null when there is none, it can't be read, or it is a zero value (a Go zero
@@ -53,6 +148,9 @@ export const UNKNOWN_TIME = 'an unknown time';
  */
 function toDate(when: string | number | Date | null | undefined): Date | null {
 	if (when === null || when === undefined || when === '') return null;
+	// SQLite's own form ("2026-11-25 04:20:57", from a row an older HOPS wrote) has no zone, and a browser
+	// would read it as its own local time: it is UTC, so it is read as UTC.
+	if (typeof when === 'string' && UNMARKED.test(when)) when = `${when.replace(' ', 'T')}Z`;
 	const d = when instanceof Date ? when : new Date(when);
 	const t = d.getTime();
 	return Number.isNaN(t) || t <= 0 || d.getUTCFullYear() < 2000 ? null : d;
@@ -63,42 +161,41 @@ export function isKnownTime(when: string | number | Date | null | undefined): bo
 	return toDate(when) !== null;
 }
 
-function datePart(d: Date, style: DateStyle): string {
-	const day = d.getDate();
-	const month = d.getMonth();
-	const year = d.getFullYear();
+function datePart(p: Parts, style: DateStyle): string {
+	const { day, month, year } = p;
 	switch (style) {
 		case 'numeric':
-			return `${pad(day)}/${pad(month + 1)}/${year}`;
+			return `${pad(day)}/${pad(month)}/${year}`;
 		case 'iso':
-			return `${year}-${pad(month + 1)}-${pad(day)}`;
+			return `${year}-${pad(month)}-${pad(day)}`;
 		case 'us':
-			return `${MONTHS[month]} ${day}, ${year}`;
+			return `${MONTHS[month - 1]} ${day}, ${year}`;
 		default:
-			return `${day} ${MONTHS[month]} ${year}`;
+			return `${day} ${MONTHS[month - 1]} ${year}`;
 	}
 }
 
-function timePart(d: Date, style: DateStyle, seconds: boolean): string {
-	const s = seconds ? `:${pad(d.getSeconds())}` : '';
+function timePart(p: Parts, style: DateStyle, seconds: boolean): string {
+	const s = seconds ? `:${pad(p.second)}` : '';
 	if (style === 'us') {
-		const h = d.getHours();
-		return `${h % 12 === 0 ? 12 : h % 12}:${pad(d.getMinutes())}${s} ${h < 12 ? 'AM' : 'PM'}`;
+		const h = p.hour;
+		return `${h % 12 === 0 ? 12 : h % 12}:${pad(p.minute)}${s} ${h < 12 ? 'AM' : 'PM'}`;
 	}
-	return `${pad(d.getHours())}:${pad(d.getMinutes())}${s}`;
+	return `${pad(p.hour)}:${pad(p.minute)}${s}`;
 }
 
 /** Between the date and the time: "18 Nov 2026, 14:02", "18/11/2026 14:02". */
 const joiner = (style: DateStyle) => (style === 'named' || style === 'us' ? ', ' : ' ');
 
 /**
- * A moment in one of the shapes, in the given style (the setting's when left out), in this
- * browser's time zone. A missing, unreadable or zero time reads as UNKNOWN_TIME, never as raw text,
- * "Invalid Date" or 1970.
+ * A moment in one of the shapes, in the given style (the setting's when left out), in the HOPS time
+ * zone. A missing, unreadable or zero time reads as UNKNOWN_TIME, never as raw text, "Invalid Date" or
+ * 1970.
  */
 export function formatDate(when: string | number | Date | null | undefined, shape: DateShape, style: DateStyle = get(dateStyle)): string {
-	const d = toDate(when);
-	if (!d) return UNKNOWN_TIME;
+	const t = toDate(when);
+	if (!t) return UNKNOWN_TIME;
+	const d = partsOf(t);
 	switch (shape) {
 		case 'date':
 			return datePart(d, style);
@@ -120,7 +217,7 @@ export function formatDate(when: string | number | Date | null | undefined, shap
  */
 export function formatTimeOrDateTime(
 	when: string | number | Date | null | undefined,
-	now: Date = new Date(),
+	now: Date = new Date(hopsNow()),
 	style: DateStyle = get(dateStyle),
 	seconds = false
 ): string {
@@ -131,17 +228,44 @@ export function formatTimeOrDateTime(
 }
 
 /**
- * A full, fixed instant for files (the downloaded log): local date and time to the millisecond with
- * the zone's offset, "2026-11-18T14:02:33.123+00:00", whatever the Date and time style. Unreadable:
- * UNKNOWN_TIME.
+ * A full, fixed instant for files (the downloaded log): the date and time in the HOPS time zone to the
+ * millisecond, with that zone's offset, "2026-11-18T14:02:33.123+00:00", whatever the Date and time
+ * style. Unreadable: UNKNOWN_TIME.
  */
 export function isoStamp(when: string | number | Date | null | undefined): string {
 	const d = toDate(when);
 	if (!d) return UNKNOWN_TIME;
-	const off = -d.getTimezoneOffset();
+	const p = partsOf(d);
+	const ms = ((d.getTime() % 1000) + 1000) % 1000;
+	// The zone's offset at that moment: its clock, read as if it were UTC, less the moment itself.
+	const off = Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second, ms) - d.getTime()) / 60000);
 	const sign = off < 0 ? '-' : '+';
 	const zone = `${sign}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`;
-	return `${fileDateStamp(d).slice(0, 10)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}${zone}`;
+	return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}.${pad(ms, 3)}${zone}`;
+}
+
+// HOPS's own clock, as this page last heard it: how far it is ahead of this browser's (ms). Every
+// answer from HOPS says its time (the HTTP Date header, noteServerClock), so a gap between a moment
+// HOPS sent and "now" is worked out on HOPS's clock, never this browser's against HOPS's (tenet 13).
+let serverAhead = 0;
+
+/** HOPS's clock said `serverMs` when this browser's said `browserMs` (an answer's Date header). */
+export function noteServerClock(serverMs: number, browserMs: number = Date.now()): void {
+	if (Number.isFinite(serverMs) && serverMs > 0) serverAhead = serverMs - browserMs;
+}
+
+/** A Date header's moment, read into noteServerClock; anything else is ignored. */
+export function noteServerDateHeader(header: string | null | undefined): void {
+	if (header) noteServerClock(Date.parse(header));
+}
+
+/**
+ * "Now" on HOPS's clock (ms): for any gap from a moment HOPS sent ("checked 3 minutes ago", "failing for
+ * 2 days", "last seen", a run's time so far). The browser's own Date.now() is only for moments the page
+ * made itself.
+ */
+export function hopsNow(): number {
+	return Date.now() + serverAhead;
 }
 
 /** Now as an RFC 3339 instant, for data kept or sent (never shown): "2026-11-18T14:02:33.123Z". */
@@ -149,21 +273,20 @@ export function nowStamp(): string {
 	return new Date().toISOString();
 }
 
-/** Whether two moments fall on the same day in this browser's time zone. */
+/** Whether two moments fall on the same day in the HOPS time zone. */
 export function sameDay(a: Date, b: Date): boolean {
-	return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+	return dayNumber(a) === dayNumber(b);
 }
 
-/** Whole days from a's day to b's day (local calendar days): 0 today, 1 yesterday. */
+/** Whole days from a's day to b's day (calendar days in the HOPS time zone): 0 today, 1 yesterday. */
 export function daysBetween(a: Date, b: Date): number {
-	const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-	return Math.round((day(b) - day(a)) / 86400000);
+	return dayNumber(b) - dayNumber(a);
 }
 
 /**
- * A server message that names a moment in the server's own clock (`atText`, e.g. "14:02") with the
- * moment itself (`at`, RFC 3339): the message with that moment in this browser's time and the
- * setting's style instead. Unreadable or missing parts: the message as it came.
+ * A server message that names a moment in words (`atText`, e.g. "14:02", in the HOPS time zone) with
+ * the moment itself (`at`, RFC 3339): the message with that moment in the setting's style instead.
+ * Unreadable or missing parts: the message as it came.
  */
 export function withLocalTime(text: string, at: unknown, atText: unknown, shape: DateShape = 'dateTime', style?: DateStyle): string {
 	if (typeof atText !== 'string' || !atText) return text;
@@ -203,7 +326,7 @@ export function formatMinutes(minutes: number): string {
 }
 
 /** How long since `since` ("for 9 days 2 hours"); UNKNOWN_TIME when it can't be read. */
-export function durationSince(since: string | number | Date | null | undefined, now: Date = new Date()): string {
+export function durationSince(since: string | number | Date | null | undefined, now: Date = new Date(hopsNow())): string {
 	const d = toDate(since);
 	return d ? formatDuration(now.getTime() - d.getTime()) : UNKNOWN_TIME;
 }
@@ -225,10 +348,15 @@ export function formatElapsed(ms: number): string {
 }
 
 /**
- * The date in a downloaded file's name: a fixed, sortable form whatever the setting
- * ("2026-11-18", with "-140305" after it when `time`), in this browser's time.
+ * The date in a downloaded file's name: a fixed, sortable form whatever the setting ("2026-11-18", the
+ * day in the HOPS time zone). With `time` (several a day, a log) the name carries the time too, and
+ * then says its zone: UTC, marked with a Z ("2026-11-18-140305Z"), like a backup's name (tenet 13).
  */
 export function fileDateStamp(now: Date, time = false): string {
-	const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-	return time ? `${day}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}` : day;
+	if (time) {
+		const iso = now.toISOString(); // 2026-11-18T14:03:05.123Z: always UTC
+		return `${iso.slice(0, 10)}-${iso.slice(11, 13)}${iso.slice(14, 16)}${iso.slice(17, 19)}Z`;
+	}
+	const p = partsOf(now);
+	return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
 }

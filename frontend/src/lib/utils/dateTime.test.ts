@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import { get } from 'svelte/store';
 import {
 	formatDate,
@@ -21,21 +21,29 @@ import {
 	fileDateStamp,
 	sameDay,
 	daysBetween,
+	hopsTimeZone,
+	setHopsTimeZone,
+	zoneProblem,
 	type DateShape,
 	type DateStyle
 } from './dateTime';
 
-// A fixed clock in a fixed time zone: 18 Nov 2026, 14:02:33 in London (GMT in November).
-const ZONE = 'Europe/London';
+// Tenet 13: every time is shown in the HOPS time zone, never the browser's. The browser here is in
+// Sydney (the process's zone); the HOPS zone is London (GMT in November), so a time shown in the
+// browser's zone, or in UTC in summer, fails. 18 Nov 2026, 14:02:33 in London.
+const BROWSER_ZONE = 'Australia/Sydney';
+const HOPS_ZONE = 'Europe/London';
 let oldTZ: string | undefined;
 beforeAll(() => {
 	oldTZ = process.env.TZ;
-	process.env.TZ = ZONE;
+	process.env.TZ = BROWSER_ZONE;
 });
 afterAll(() => {
 	if (oldTZ === undefined) delete process.env.TZ;
 	else process.env.TZ = oldTZ;
+	setHopsTimeZone('UTC');
 });
+beforeEach(() => setHopsTimeZone(HOPS_ZONE));
 afterEach(() => dateStyle.set(DEFAULT_DATE_STYLE));
 
 const AT = '2026-11-18T14:02:33Z';
@@ -96,10 +104,36 @@ describe('the one date module: every shape in every style', () => {
 		expect(formatDate(d.getTime(), 'dateTime', 'named')).toBe('18 Nov 2026, 14:02');
 	});
 
-	it("shows the moment in the viewer's own time zone", () => {
+	it("shows the moment in the HOPS time zone, never the browser's", () => {
 		// 14:02 UTC is 15:02 in Paris (CET in November); the same instant with an offset reads the same.
 		expect(formatDate('2026-11-18T15:02:33+01:00', 'time', 'named')).toBe('14:02');
 		expect(formatDate('2026-07-18T14:02:33Z', 'time', 'named')).toBe('15:02'); // London in summer (BST)
+		// The browser is in Sydney (01:02 on the 19th there); New York as the HOPS zone wins over both.
+		setHopsTimeZone('America/New_York');
+		expect(get(hopsTimeZone)).toBe('America/New_York');
+		expect(formatDate(AT, 'dateTime', 'named')).toBe('18 Nov 2026, 09:02');
+		expect(formatDate('2026-11-19T03:30:00Z', 'dateTime', 'named')).toBe('18 Nov 2026, 22:30');
+	});
+
+	it("reads SQLite's unmarked form (an older HOPS's rows) as UTC, never as the browser's time", () => {
+		expect(formatDate('2026-11-18 14:02:33', 'timeSeconds', 'named')).toBe('14:02:33');
+		expect(formatDate('2026-11-18T14:02:33', 'time', 'named')).toBe('14:02');
+		setHopsTimeZone('America/New_York');
+		expect(formatDate('2026-11-18 14:02:33', 'time', 'named')).toBe('09:02');
+	});
+
+	it("a zone this browser can't show: UTC, and it says so", () => {
+		setHopsTimeZone('Mars/Olympus_Mons');
+		expect(get(hopsTimeZone)).toBe('UTC');
+		expect(get(zoneProblem)).toBe(
+			"This browser can't show times in HOPS's time zone, Mars/Olympus_Mons, so it shows them in UTC. Update the browser to see them in Mars/Olympus_Mons."
+		);
+		expect(formatDate('2026-07-18T14:02:33Z', 'time', 'named')).toBe('14:02');
+		setHopsTimeZone(HOPS_ZONE);
+		expect(get(zoneProblem)).toBeNull();
+		// Not a zone at all (a page from another version): the zone in use stays.
+		setHopsTimeZone(42);
+		expect(get(hopsTimeZone)).toBe(HOPS_ZONE);
 	});
 
 	it('noon and midnight in the 12-hour clock', () => {
@@ -140,12 +174,20 @@ describe('the one date module: every shape in every style', () => {
 		expect(formatTimeOrDateTime('2026-11-17T14:02:33Z', now, 'named', true)).toBe('17 Nov 2026, 14:02:33');
 		expect(formatTimeOrDateTime('2026-11-17T14:02:33Z', now, 'us', true)).toBe('Nov 17, 2026, 2:02:33 PM');
 		expect(formatTimeOrDateTime(AT, now, 'us', true)).toBe('2:02:33 PM');
+		// "Today" is the HOPS zone's day: at 22:00 in New York (03:00 the next day in UTC and Sydney).
+		setHopsTimeZone('America/New_York');
+		expect(formatTimeOrDateTime(AT, new Date('2026-11-19T03:00:00Z'), 'named')).toBe('09:02');
+		expect(formatTimeOrDateTime(AT, new Date('2026-11-19T06:00:00Z'), 'named')).toBe('18 Nov 2026, 09:02');
 	});
 
 	it('a file gets the full instant with milliseconds and the offset, whatever the style', () => {
 		dateStyle.set('us');
 		expect(isoStamp('2026-11-18T14:02:33.123Z')).toBe('2026-11-18T14:02:33.123+00:00');
 		expect(isoStamp('2026-07-18T14:02:33.004Z')).toBe('2026-07-18T15:02:33.004+01:00');
+		setHopsTimeZone('America/New_York');
+		expect(isoStamp('2026-11-18T14:02:33.123Z')).toBe('2026-11-18T09:02:33.123-05:00');
+		setHopsTimeZone('Asia/Kolkata');
+		expect(isoStamp('2026-11-18T14:02:33.999Z')).toBe('2026-11-18T19:32:33.999+05:30');
 		expect(nowStamp()).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
 	});
 });
@@ -162,7 +204,7 @@ describe('the Date and time style setting', () => {
 });
 
 describe('server text with a moment in it', () => {
-	it("puts the moment in the viewer's time and style in place of the server's words", () => {
+	it("puts the moment in the HOPS time zone and style in place of the server's words", () => {
 		const text = "HOPS couldn't save status check results (since 09:02: database is locked).";
 		expect(withLocalTime(text, AT, '09:02', 'dateTime', 'named')).toBe(
 			"HOPS couldn't save status check results (since 18 Nov 2026, 14:02: database is locked)."
@@ -216,17 +258,25 @@ describe('relative times, durations and file names', () => {
 		expect(formatElapsed(723_000)).toBe('12:03');
 		expect(formatElapsed(3_723_000)).toBe('1:02:03');
 	});
-	it('a downloaded file name has a fixed, sortable date whatever the setting', () => {
+	it('a downloaded file name has a fixed, sortable date whatever the setting; a time in it is UTC with a Z', () => {
 		dateStyle.set('us');
-		const d = new Date(2026, 2, 5, 9, 4, 7);
+		const d = new Date('2026-03-05T09:04:07Z');
 		expect(fileDateStamp(d)).toBe('2026-03-05');
-		expect(fileDateStamp(d, true)).toBe('2026-03-05-090407');
+		expect(fileDateStamp(d, true)).toBe('2026-03-05-090407Z');
+		// The date is the HOPS zone's day: 04:30 UTC on the 6th is still the 5th in New York.
+		setHopsTimeZone('America/New_York');
+		expect(fileDateStamp(new Date('2026-03-06T04:30:00Z'))).toBe('2026-03-05');
+		expect(fileDateStamp(new Date('2026-03-06T04:30:00Z'), true)).toBe('2026-03-06-043000Z');
 	});
-	it('same day and days between, by the local calendar', () => {
-		const a = new Date(2026, 10, 18, 0, 5);
-		const b = new Date(2026, 10, 18, 23, 55);
+	it('same day and days between, by the HOPS time zone\'s calendar', () => {
+		const a = new Date('2026-11-18T00:05:00Z');
+		const b = new Date('2026-11-18T23:55:00Z');
 		expect(sameDay(a, b)).toBe(true);
 		expect(daysBetween(a, b)).toBe(0);
-		expect(daysBetween(new Date(2026, 10, 17, 23, 59), a)).toBe(1);
+		expect(daysBetween(new Date('2026-11-17T23:59:00Z'), a)).toBe(1);
+		// In New York, 00:05 UTC is still the 17th: one day before 23:55 UTC on the 18th.
+		setHopsTimeZone('America/New_York');
+		expect(sameDay(a, b)).toBe(false);
+		expect(daysBetween(a, b)).toBe(1);
 	});
 });

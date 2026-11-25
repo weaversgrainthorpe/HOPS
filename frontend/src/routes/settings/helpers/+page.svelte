@@ -11,7 +11,7 @@
   import { loadGlobalAnimations } from '$lib/settings/globalAnimations';
   import Button from '$lib/components/shared/Button.svelte';
   import { toast } from '$lib/stores/toast';
-  import { formatDate, dateStyle, timeLeftText } from '$lib/utils/dateTime';
+  import { formatDate, dateStyle, timeLeftText, hopsNow } from '$lib/utils/dateTime';
   import { rememberComputerNames } from '$lib/helper/runs';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import { type Place } from '$lib/components/shared/PlacesList.svelte';
@@ -66,7 +66,7 @@
   let listError = $state<string | null>(null);
   let info = $state<InstallInfo | null>(null);
   let infoError = $state<string | null>(null);
-  let now = $state(Date.now());
+  let now = $state(hopsNow());
 
   // Removed on this page: kept in view with the uninstall command until dismissed.
   let removed = $state<Record<string, true>>({});
@@ -315,11 +315,11 @@
     void loadComputers();
     void loadInfo();
     void loadGlobalAnimations();
-    const id = setInterval(() => (now = Date.now()), 15_000);
+    const id = setInterval(() => (now = hopsNow()), 15_000);
     const poll = setInterval(() => void autoRefresh(), REFRESH_MS);
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
-        now = Date.now();
+        now = hopsNow();
         void autoRefresh();
       }
     };
@@ -431,7 +431,7 @@
         knownAtCode = null;
         baselinePending = true;
       }
-      now = Date.now();
+      now = hopsNow();
     } catch (e) {
       code = null;
       codeError = errText(e);
@@ -456,7 +456,7 @@
       }
       moveCodes = { ...moveCodes, [c.id]: await mintHelperCode() };
       if (first) moveSavedFirst = { ...moveSavedFirst, [c.id]: first };
-      now = Date.now();
+      now = hopsNow();
     } catch (e) {
       moveError = { ...moveError, [c.id]: errText(e) };
     }

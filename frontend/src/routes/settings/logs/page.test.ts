@@ -169,7 +169,7 @@ describe('/settings/logs', () => {
 		await fireEvent.click(screen.getByRole('button', { name: /Download JSON Lines/ }));
 		const blob = (create.mock.calls[0] as unknown as [Blob])[0];
 		expect(blob.type).toContain('application/jsonl');
-		expect(name).toMatch(/^hops-log-\d{4}-\d\d-\d\d-\d{6}\.jsonl$/);
+		expect(name).toMatch(/^hops-log-\d{4}-\d\d-\d\d-\d{6}Z\.jsonl$/);
 		const objs = (await blob.text()).trimEnd().split('\n').map((l) => JSON.parse(l));
 		const recs = objs.filter((o) => !o.hops_note);
 		expect(recs.map((o) => [o.level, o.message])).toEqual([

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
@@ -104,7 +105,7 @@ func (r *Router) syslogNotice(now time.Time) (notice, bool) {
 	if !st.Failing() || now.Sub(st.FailingSince) < syslogNoticeGrace {
 		return notice{}, false
 	}
-	since := st.FailingSince.Local().Format("15:04")
+	since := hopstime.Clock(st.FailingSince)
 	text := fmt.Sprintf("HOPS can't send its log to your syslog server %s (since %s: %s). %s",
 		st.Target, since, st.Reason, waitingText(st))
 	if st.MaybeLost > 0 {

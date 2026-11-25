@@ -623,7 +623,7 @@ func (r *Runner) Runs() []RunInfo {
 	r.pruneLocked()
 	out := make([]RunInfo, 0, len(r.runs))
 	for _, ru := range r.runs {
-		ri := RunInfo{RunID: ru.id, TileKey: ru.tileKey, Action: ru.action, StartedAt: ru.started, State: StateRunning}
+		ri := RunInfo{RunID: ru.id, TileKey: ru.tileKey, Action: ru.action, StartedAt: ru.started.UTC(), State: StateRunning}
 		if ru.end != nil {
 			ri.State = ru.end.Status
 			e := *ru.end

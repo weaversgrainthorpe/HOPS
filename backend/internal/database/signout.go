@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // The 3.2 upgrade signs everyone out once (owner decision, 2026-11-17).
@@ -52,7 +54,7 @@ func signOutRawSessions(db *sql.DB) error {
 			return fmt.Errorf("failed to renew the server secrets: %w", err)
 		}
 		secrets, _ = res.RowsAffected()
-		if _, err := tx.Exec("INSERT OR REPLACE INTO once_markers (name, state, updated_at) VALUES (?, 'pending', CURRENT_TIMESTAMP)", signInNoticeMarker); err != nil {
+		if _, err := tx.Exec("INSERT OR REPLACE INTO once_markers (name, state, updated_at) VALUES (?, 'pending', "+hopstime.SQLNow+")", signInNoticeMarker); err != nil {
 			return fmt.Errorf("failed to record the sign-in notice: %w", err)
 		}
 	}
@@ -90,7 +92,7 @@ func SignInNoticePending(db *sql.DB) (bool, error) {
 // ClearSignInNotice records that someone has signed in since the upgrade, so
 // the notice is never shown again.
 func ClearSignInNotice(db *sql.DB) error {
-	_, err := db.Exec("UPDATE once_markers SET state = 'done', updated_at = CURRENT_TIMESTAMP WHERE name = ? AND state = 'pending'", signInNoticeMarker)
+	_, err := db.Exec("UPDATE once_markers SET state = 'done', updated_at = "+hopstime.SQLNow+" WHERE name = ? AND state = 'pending'", signInNoticeMarker)
 	return err
 }
 

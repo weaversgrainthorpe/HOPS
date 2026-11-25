@@ -7,7 +7,7 @@
   import Icon from '@iconify/svelte';
   import Modal from './shared/Modal.svelte';
   import { scriptRuns, runStatus, type Runs } from '$lib/helper/runs';
-  import { formatElapsed } from '$lib/utils/dateTime';
+  import { formatElapsed, hopsNow } from '$lib/utils/dateTime';
   import { formatCount } from '$lib/utils/formatCount';
 
   interface Props {
@@ -16,7 +16,7 @@
     now?: () => number;
   }
 
-  let { runs = scriptRuns(), now = () => Date.now() }: Props = $props();
+  let { runs = scriptRuns(), now = () => hopsNow() }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const popupStore = runs.popup;

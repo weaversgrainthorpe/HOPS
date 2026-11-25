@@ -12,6 +12,7 @@ const GROUPS = [
   { id: 'syslog', label: 'Send logs to a syslog server' },
   { id: 'sign-in-security', label: 'Sign-in & security' },
   { id: 'look-motion', label: 'Look & motion' },
+  { id: 'time-zone', label: 'Time zone' },
   { id: 'uploads', label: 'Uploads' },
   { id: 'editing', label: 'Editing' },
   { id: 'status-checks', label: 'Status checks' },
@@ -225,6 +226,10 @@ test.describe('every global setting still saves', () => {
       if (s.type === 'host') {
         want = s.value === '192.168.1.5' ? '192.168.1.6' : '192.168.1.5';
         await input.fill(want);
+      } else if (s.type === 'time_zone') {
+        // A zone from its list (tenet 13); put back as "nothing saved" (the computer's) afterwards.
+        want = s.value === 'Europe/London' ? 'America/New_York' : 'Europe/London';
+        await input.fill(want);
       } else if (s.type === 'bool') {
         want = s.value === 'true' ? 'false' : 'true';
         await input.click();
@@ -261,7 +266,8 @@ test.describe('every global setting still saves', () => {
         if (s.key === 'server.port') want = String(Number(s.value) === 18999 ? 18998 : 18999);
         await input.fill(want);
       }
-      restore.push([s.key, s.value]);
+      // A time zone nobody saved goes back to "nothing saved" (the computer's), not to the computer's name.
+      restore.push([s.key, s.type === 'time_zone' && (s as Def & { fromComputer?: boolean }).fromComputer ? '' : s.value]);
       await row.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(row.getByRole('button', { name: 'Save', exact: true }), s.key).toBeDisabled();
       const after: Def[] = (await (await page.request.get('/api/settings')).json()).settings;

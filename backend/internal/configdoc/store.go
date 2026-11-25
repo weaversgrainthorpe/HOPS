@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // Querier is satisfied by *sql.DB and *sql.Tx.
@@ -41,7 +43,7 @@ func Save(e Execer, doc Obj) error {
 		return fmt.Errorf("configdoc: marshal config: %w", err)
 	}
 	if _, err := e.Exec(
-		"INSERT OR REPLACE INTO config (id, data, updated_at) VALUES (1, ?, CURRENT_TIMESTAMP)",
+		"INSERT OR REPLACE INTO config (id, data, updated_at) VALUES (1, ?, "+hopstime.SQLNow+")",
 		string(b),
 	); err != nil {
 		return fmt.Errorf("configdoc: write config row: %w", err)

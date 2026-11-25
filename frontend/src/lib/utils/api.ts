@@ -15,7 +15,7 @@ import { KEPT_HEADER, isKept, noteKept } from './swCache';
 import { isBackendDownStatus } from './errors';
 import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAsset } from './exportResult';
 import { leaseRefusalText } from './editLeaseText';
-import { dateStyleValue, formatTimeOrDateTime, isKnownTime } from './dateTime';
+import { dateStyleValue, formatTimeOrDateTime, isKnownTime, noteServerDateHeader } from './dateTime';
 
 const API_BASE = '/api';
 
@@ -273,6 +273,8 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
     headers,
     credentials: 'same-origin',
   });
+  // HOPS's clock, from a live answer (never a kept copy): gaps from its moments use it (tenet 13).
+  if (!response.headers?.get?.(KEPT_HEADER)) noteServerDateHeader(response.headers?.get?.('Date'));
 
   if (!response.ok) {
     // Every failure thrown here came from an HTTP answer: it carries the status (httpStatusOf), so a
@@ -620,6 +622,9 @@ function readConfigDocument(resp: any, what: string): Config {
   // HOPS sends only the choices it offers (a stored value it doesn't offer is replaced by the default
   // and shown on Global settings), so another value means a page from another version: logged.
   else if (resp.dateStyle !== undefined) console.error(`${what}: unknown dateStyle`, resp.dateStyle);
+  // The HOPS time zone, as sent: lib/utils/dateTime.ts checks this browser can show it (setHopsTimeZone).
+  if (typeof resp.timeZone === 'string' && resp.timeZone) out.timeZone = resp.timeZone;
+  else if (resp.timeZone !== undefined) console.error(`${what}: unknown timeZone`, resp.timeZone);
   if (resp.signedOutView === true) out.signedOutView = true;
   if (resp.allAdminOnly === true) out.allAdminOnly = true;
   // Only the owner's internal builds send it: the party themes then come in order (stores/easterEggs.ts).
@@ -1484,6 +1489,7 @@ export async function getLogs(opts: { limit: LineLimit; level: LogLevel }): Prom
 async function fetchHelpersAPI(endpoint: string, options: RequestInit = {}): Promise<unknown> {
   const headers = withCSRFHeader({ 'Content-Type': 'application/json' }, options.method);
   const response = await fetch(`${API_BASE}${endpoint}`, { ...options, headers, credentials: 'same-origin' });
+  noteServerDateHeader(response.headers?.get?.('Date')); // HOPS's clock: "last seen" is worked out on it (tenet 13)
   if (response.status === 401) {
     noteSessionExpired();
     throw new Error('SESSION_EXPIRED');
@@ -1640,6 +1646,8 @@ export interface BackupList {
   startupPending?: boolean;
   /** When that backup began (RFC 3339), so one that never finishes is said with its start. */
   startupPendingSince?: string;
+  /** It has taken longer than it should (HOPS says so, by its own clock: tenet 13). */
+  startupPendingLate?: boolean;
   /** How HOPS runs (container, systemd service), for the ways to restart it by hand. */
   runtime?: { container?: boolean; os?: string; systemdUnit?: string; systemdUser?: boolean };
   attic?: AtticUsage;
@@ -1701,6 +1709,7 @@ export async function listBackups(): Promise<BackupList> {
     ...(resp.pendingRestore === true ? { pendingRestore: true } : {}),
     ...(resp.startupPending === true ? { startupPending: true } : {}),
     ...(typeof resp.startupPendingSince === 'string' && resp.startupPendingSince ? { startupPendingSince: resp.startupPendingSince } : {}),
+    ...(resp.startupPendingLate === true ? { startupPendingLate: true } : {}),
     ...(resp.runtime && typeof resp.runtime === 'object'
       ? {
           runtime: {
@@ -1871,6 +1880,14 @@ export interface SettingDef {
   inUse?: string;
   /** The saved value differs from the one in use: it applies when HOPS restarts. From the server, so it survives a reload. */
   pendingRestart?: boolean;
+  /** The time zone (type time_zone): every zone it may be set to. */
+  zones?: string[];
+  /** The time zone: nothing is saved, so the zone in use (value) was taken from the computer HOPS runs on. */
+  fromComputer?: boolean;
+  /** The time zone: the computer's zone couldn't be read (value and default are then UTC). */
+  computerUnread?: boolean;
+  /** The time zone: HOPS uses UTC without anyone having chosen it; Save confirms it. */
+  confirmZone?: boolean;
 }
 
 /** What the running server actually uses, beside the settings. */

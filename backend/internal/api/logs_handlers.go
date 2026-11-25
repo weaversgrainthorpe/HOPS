@@ -60,7 +60,7 @@ func (r *Router) handleLogs(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	resp := map[string]interface{}{
 		"startedAt": snap.StartedAt,
-		"fetchedAt": time.Now(),
+		"fetchedAt": time.Now().UTC(),
 		"capacity":  snap.Capacity,
 		"dropped":   snap.Dropped,
 		"buffered":  len(snap.Records),

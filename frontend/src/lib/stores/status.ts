@@ -1,7 +1,7 @@
 import { writable, readable, get } from 'svelte/store';
 import { STATUS_BATCH_MAX, getStatus as apiGetStatus, getStatuses as apiGetStatuses } from '$lib/utils/api';
 import { logError, errorReason } from '$lib/utils/errors';
-import { formatTimeOrDateTime } from '$lib/utils/dateTime';
+import { formatTimeOrDateTime, hopsNow } from '$lib/utils/dateTime';
 
 export interface StatusInfo {
   status: 'up' | 'down' | 'error' | 'unknown' | 'loading' | 'disabled';
@@ -21,12 +21,14 @@ export interface StatusInfo {
 
 /**
  * Shared wall clock, ticking every 30s while anything subscribes, so
- * staleness is re-evaluated even when polling has stopped or failed.
+ * staleness is re-evaluated even when polling has stopped or failed. It is
+ * HOPS's clock (hopsNow), since it is compared with the times HOPS sends
+ * (tenet 13: never this browser's clock against HOPS's).
  */
 export const NOW_TICK_MS = 30_000;
-export const now = readable(Date.now(), (set) => {
-  set(Date.now());
-  const id = setInterval(() => set(Date.now()), NOW_TICK_MS);
+export const now = readable(hopsNow(), (set) => {
+  set(hopsNow());
+  const id = setInterval(() => set(hopsNow()), NOW_TICK_MS);
   return () => clearInterval(id);
 });
 
@@ -55,7 +57,7 @@ export function parseServerTime(s: string | undefined): number {
  * longest back-off (max(interval, 1 hour)), so a red dot can't stand for hours after checks stopped
  * being saved; or the server's lastChecked can't be read at all (never treated as fresh).
  */
-export function isStatusStale(info: StatusInfo, now: number = Date.now()): boolean {
+export function isStatusStale(info: StatusInfo, now: number = hopsNow()): boolean {
   if (info.fetchError) return true;
   if (!info.lastChecked) return false;
   if (info.status !== 'up' && info.status !== 'down' && info.status !== 'error') return false;
