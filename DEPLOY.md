@@ -448,8 +448,7 @@ The groups are:
   scan**.
 - **Uploads:** **Largest background**, **Largest icon**,
   **Largest import file**, **Largest backup you can upload**.
-- **Backups:** **Always keep the newest**, **Also keep every backup newer
-  than**, **Never keep more than** (see [Backup & restore](#backup--restore)).
+- **Backups:** **Number of backups kept** (see [Backup & restore](#backup--restore)).
 - **Server:** **Port HOPS answers on** and **Listen on** (both apply after
   restart; checked before saving, and read-only in a container), **How much
   HOPS writes to its log**.
@@ -793,26 +792,31 @@ A backup that fails is never silent: Settings shows a warning (with the
 time and the reason) until a backup succeeds. A restore or factory reset
 whose safety backup fails is refused, and nothing is changed.
 
-**Retention** is set in **Settings › Global settings › Backups** (the
-**Change** link on the Backups page goes there). HOPS keeps the newest N
-automatic backups, plus every one newer than the days you ticked, but never
-more than the ceiling in all:
+**Retention** is one number, **Number of backups kept** (default 100, from 3
+to 1000), in **Settings › Global settings › Backups** (the **Change** link on
+the Backups page goes there). It counts every backup: automatic ones, the ones
+you create or upload, and the safety backups before an upgrade, a restore or a
+factory reset. A new backup is always made; then, while there are more
+backups than the number, the oldest automatic one is deleted.
 
-- **Always keep the newest** (default 10 backups): the newest automatic
-  backups are never deleted, however old.
-- **Also keep every backup newer than** (a tick box, then days; off by
-  default).
-- **Never keep more than** (default 100 backups): a ceiling that protects the disk. If
-  there are still more automatic backups than this, the oldest are deleted
-  even if they are within the days above (never the newest ones), and
-  Settings says so.
-
-Cleanup runs after every backup, once a day, and from **Clean up now** on
+Clean-up runs after every backup, once a day, and from **Clean up now** on
 the Backups page, which first lists exactly what it would delete, and why.
 
-Backups you **create** or **upload**, and the **pre-v3-migration** backup,
-are never deleted automatically and don't count toward these numbers. The
-Backups page marks them *kept until you delete it*.
+Backups you **create** or **upload**, the safety backups before a restore or a
+factory reset, and the ones taken before an upgrade (**pre-v3-migration**,
+**pre-3.2-upgrade**) are never deleted automatically; they still count
+towards the number. The Backups page marks them *kept until you delete it*.
+If they alone fill the number, new backups are still made and a notice says
+so until you delete some.
+
+Upgrading from 3.0 or 3.1, which had three backup settings: a changed
+*Never keep more than* becomes the number, and anything else becomes 100, so
+nothing is lost on the old defaults. A one-time notice says so, with how many
+backups the first clean-up would delete, and that clean-up waits a day after
+the upgrade.
+
+HOPS checks its database before every backup and never backs up a damaged
+one; **Settings › Database** shows the last check and has **Check database**.
 
 ### The Backups page
 

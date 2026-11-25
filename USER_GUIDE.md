@@ -3452,12 +3452,13 @@ backup fails, nothing is changed.
   for your install. Icons you uploaded after that backup was
   taken are kept: they stay in **Settings › Icons** under **Uploads**,
   named after their file, so delete them there if you don't want them.
-- **Clean up now**: deletes automatic backups the retention rules no longer
-  keep. It shows exactly what it would delete, and why, first. (Cleanup
-  also runs by itself after every backup and once a day.) While HOPS's
-  database is damaged, or its last check couldn't check the file, nothing is cleaned up
-  and **Clean up now** says why (see [Checking the
-  database](#checking-the-database)).
+- **Clean up now**: deletes the automatic backups over **Number of backups
+  kept** (see [Retention](#retention)). It shows exactly what it would delete,
+  and why, first. (Clean-up also runs by itself after every backup and once a
+  day.) While HOPS's database is damaged, nothing is cleaned up and **Clean up
+  now** says why (see [Checking the database](#checking-the-database)).
+- A line under the list says HOPS checks its database before each backup, with
+  a link to **Settings › Database**, where the check is.
 
 When you delete an icon or a background, HOPS keeps the file for as long as
 an older backup still uses it, so restoring that backup brings the picture
@@ -3473,8 +3474,9 @@ succeeds.
 HOPS checks its own database when it starts and before every backup, in
 three ways: that the file itself can be read, that its records still point
 at each other, and that your saved dashboards pass the same checks a save
-does. **Check database** (on **Settings › Backups**, beside the line that
-says when it last checked) runs the full check now, which reads every page
+does. The check has its own page, **Settings › Database** (in the Settings
+menu, under **Backups**). **Check database** there, beside the line that
+says when it last checked, runs the full check now, which reads every page
 of the file. The line beside it says when the last check ran and which
 kind it was (when HOPS started, before a backup, after a save, or Check
 database), and when the last full check ran. After a save that fixes a
@@ -3491,9 +3493,10 @@ What you may see:
   Settings says how many there are. Backups are still made: a backup of
   slightly wrong data is better than none.
 - **A red notice: HOPS's database is damaged.** HOPS keeps running, but it
-  makes no new backups and deletes no old ones, so a good one is always
-  there. Restore a recent backup: on **Settings › Backups**, pick one from
-  before the time the notice gives, and click **Restore**. In place of the
+  makes no new backups and deletes no old ones, so a damaged copy never
+  pushes out a sound one. Restore a recent backup: on **Settings › Backups**,
+  pick one from before the time the notice gives, and click **Restore**. The
+  notice links to **Settings › Backups** and **Settings › Database**. In place of the
   safety backup, HOPS keeps a copy of the damaged database in its data
   folder. It is listed on **Settings › Backups** as *Damaged copy kept from*
   the time it was made, with **Download** and **Delete** (which asks first).
@@ -3508,59 +3511,65 @@ What you may see:
   own report.
 - **HOPS couldn't check its database**, with why (for example it was busy,
   or the check took too long). That is never "no problems": click **Check
-  database** to try again. When it was the file itself that couldn't be
-  checked, HOPS still makes backups but deletes no older one until a check of
-  the file runs cleanly: not after a backup, nor by the daily clean-up or
-  **Clean up now**; and once there are as many automatic backups as
-  **Never keep more than** allows, it makes no new one (see
-  [Retention](#retention)). When only part of your saved data couldn't be checked,
-  the file was checked and is sound, so backups and their clean-up go on as
-  usual.
+  database** to try again. Backups and their clean-up go on as always. When
+  it was the file itself that couldn't be checked, each backup made meanwhile
+  says, on its row in **Settings › Backups** (and **Create backup** in its
+  message), that it was made while HOPS couldn't check its database, so it
+  may hold the same damage; a download keeps that note, an upload brings it
+  back, and **Restore** asks with it said (HOPS checks a backup before
+  restoring it and refuses one that is damaged). When only part of your
+  saved data couldn't be checked, the file was checked and is sound.
 
 While a check runs, **Check database** shows that it is busy; clicking it
 again starts no second check.
 
 ### Retention
 
-Click **Change** on the Backups page, or go to **Settings › Global
-settings › Backups**:
+HOPS keeps one number, **Number of backups kept**, in **Settings › Global
+settings › Backups** (the Backups page links to it):
 
 | Setting | Default | Range | What it does |
 |---------|---------|-------|--------------|
-| **Always keep the newest** | 10 backups | 3–100 | The newest this-many automatic backups are always kept, however old. |
-| **Also keep every backup newer than** | Off | A tick box, then 1–3650 days | Tick it, then every automatic backup newer than that many days is kept as well. Untick it to keep only the newest ones above. |
-| **Never keep more than** | 100 backups | 3–1000 | Protects the disk: the oldest go, even if newer than the days above. Never below **Always keep the newest**. |
+| **Number of backups kept** | 100 backups | 3–1000 | How many backups HOPS keeps, of every kind together. |
 
-In one sentence (the Backups page says it with your numbers): HOPS keeps
-the newest N automatic backups, plus every one newer than the days you
-ticked, but never more than the ceiling in all; older ones are deleted at
-its next clean-up (once a day, and after each new backup), or when you
-click **Clean up now**.
+- It counts **every** backup: the automatic ones (when HOPS starts and
+  before each save), the ones you create or upload, and the safety backups
+  taken before an upgrade, a restore or a factory reset.
+- A new backup is always made: the number never stops one.
+- After each backup (and in the daily clean-up, and when you click **Clean
+  up now**), while there are more backups than the number, HOPS deletes the
+  **oldest automatic** one.
+- Backups marked **kept until you delete it** (the ones you create or
+  upload, and the safety backups before an upgrade, a restore or a factory
+  reset) are never deleted by HOPS. If they alone fill the number, the new
+  backup is still made, there are more backups than the number, and a notice
+  says: "You have more kept-until-deleted backups than Number of backups
+  kept. Delete some on Settings › Backups." It goes once there are no more
+  than the number.
 
-Backups you create or upload, the safety backup taken when you click
-**Restore** or **Factory reset**, and the one taken before an upgrade, are
-**protected**: they are never deleted automatically and don't count
-towards these numbers.
+The Backups page says it in one sentence with your number, for example:
+"HOPS keeps your newest 100 backups (all kinds together). When a new one is
+made, the oldest goes, but never one marked "kept until you delete it"."
 
-While HOPS can't check its database file (see [Checking the
-database](#checking-the-database)), it deletes no automatic backup, in case
-one of them is the good copy, but the ceiling still holds: once there are
-**Never keep more than** automatic backups, HOPS makes no new one (not at
-start, not before a save; the save itself still goes ahead) and says so in
-a notice. **Create backup** and the safety backup taken when you click
-**Restore** or **Factory reset** are still made: they are protected, so they
-never count towards the ceiling. Such a backup says, on its row (and Create
-backup in its message), that it was made while HOPS couldn't check its
-database, so it may hold the same damage; a download keeps that note, an
-upload brings it back, and **Restore** asks with it said (HOPS checks a
-backup before restoring it and refuses one that is damaged). If there are
-ever more automatic backups than the ceiling (a delete that failed, say), a
-notice says so, until there are no more than that.
+If HOPS can't read the number, it uses 100, and both the Backups page and a
+notice say so ("Couldn't read Number of backups kept, so HOPS uses 100.").
+Save it again in **Settings › Global settings › Backups**.
+
+**Upgrading from HOPS 3.0 or 3.1.** Those had three backup settings
+(*Always keep the newest*, *Also keep every backup newer than* and *Never
+keep more than*), which only counted automatic backups. HOPS now uses your
+*Never keep more than* as **Number of backups kept** if you had changed it,
+and 100 otherwise, so on the old defaults nothing is lost. A one-time notice
+says so; if your backups of every kind are more than the number, it also
+says how many of the oldest automatic ones the first clean-up will delete.
+That first clean-up waits a day after the upgrade, so you can raise the
+number, or download those backups, first. **Clean up now** works at any
+time. If HOPS couldn't read your old setting, it uses 100 and the notice
+says so.
 
 A save never waits long for a backup: if another backup is still running
 after about 10 seconds, the save goes ahead without its own backup, and its
-message and a notice say so. The next save makes one. Once a check runs
-cleanly, backups and clean-up carry on.
+message and a notice say so. The next save makes one.
 
 ---
 
@@ -3581,6 +3590,7 @@ at least 720 px wide.*, and on a phone *Settings needs a bigger screen* (see
 | **Discovery** (with **Discovery**, **Sites from a file**, **Detectors**, **Diagnostics**) | `/settings/discovery` |
 | **HOPS helpers** | `/settings/helpers` |
 | **Backups** | `/settings/backups` |
+| **Database** | `/settings/database` |
 | **Logs** | `/settings/logs` |
 | **Password** | `/settings/password` |
 | **Factory reset** | `/settings/reset` |
@@ -3667,7 +3677,7 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | **Discovery** | **Devices scanned at once** | 128 devices | 64–256 suits most home networks. |
 | | **Time per port** | 1 second | How long a scan waits for each service on each device. |
 | | **Longest scan** | 30 minutes | |
-| **Backups** | **Always keep the newest**, **Also keep every backup newer than**, **Never keep more than** | 10 backups, Off, 100 backups | See [Retention](#retention). |
+| **Backups** | **Number of backups kept** | 100 backups | See [Retention](#retention). |
 | **Advanced** (collapsed: click **Show the 4 advanced settings**) | **Wait for a browser to start sending** | 10 seconds | **Applies after restart.** You shouldn't need to change these four. |
 | | **Longest time for a browser to send** | 1 minute | **Applies after restart.** Uploads of backups, imports, icons and backgrounds get the time their size needs instead. |
 | | **Longest time to send a reply** | 2 minutes | **Applies after restart.** Backup downloads and exports get the time their size needs instead. |
@@ -3675,8 +3685,7 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 
 A setting with a fixed unit shows it after the box (for example **Check
 every** `5` minutes). A setting that can be turned off (**Sign out when
-unused for**, **Leave edit mode after**, **Also keep every backup newer
-than**) is a tick box: tick it to turn it on, and the amount appears;
+unused for**, **Leave edit mode after**) is a tick box: tick it to turn it on, and the amount appears;
 untick it to turn it off. The amount has to be more than 0.
 
 If the data folder is on a network share that can't keep HOPS's database

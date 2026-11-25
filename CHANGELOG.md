@@ -26,6 +26,12 @@ background picker and message in HOPS look and read the same.
   HOPS).
 - The upgrade clears a few settings left over from HOPS 2 that nothing uses
   any more, so edit mode no longer lists them as unrecognised.
+- **Backups keep one number.** The three backup settings become one,
+  **Number of backups kept**: your *Never keep more than* if you had changed
+  it, otherwise 100, so nothing is lost on the old defaults. A one-time
+  notice says so, with how many old automatic backups the first clean-up
+  would delete; that clean-up waits a day, so you can change the number
+  first.
 
 ### Highlights
 
@@ -489,8 +495,8 @@ background picker and message in HOPS look and read the same.
 - **Global settings, regrouped:** Server, Sign-in & security, Look &
   motion, Uploads, Editing, Status checks, Discovery, Backups and Advanced.
   A setting that can be turned off (**Sign out when unused for**, **Leave
-  edit mode after**, **Also keep every backup newer than**) is a tick box;
-  your settings don't change. Units sit after the number.
+  edit mode after**) is a tick box; your settings don't change. Units sit
+  after the number.
 - **Settings are picked up when you come back to a tab.** A setting saved in
   another tab or browser shows when you return, with no reload. If HOPS
   can't be asked at that moment, a note says the page may be out of date.
@@ -506,14 +512,18 @@ background picker and message in HOPS look and read the same.
   restore that is still waiting has **Restart HOPS now** beside **Cancel the
   restore**.
 - **HOPS checks its own database** when it starts and before every backup,
-  and **Check database** in Settings › Backups runs the full check. A damaged
-  database is never backed up, and no older backup is deleted while it is
-  damaged, so a good backup is always there to restore; a red notice says so
-  and which backup to pick. Problems in your saved dashboards are listed with
-  where each one is, and nothing is ever changed by itself.
-- **The safety backup taken when you click Restore or Factory reset is kept
-  until you delete it,** like a backup you make yourself; it no longer counts
-  towards the backups HOPS keeps.
+  and **Check database**, on its own page, **Settings › Database**, runs the
+  full check. A damaged database is never backed up, and no older backup is
+  deleted while it is damaged, so a good backup is always there to restore; a
+  red notice says so and which backup to pick. Problems in your saved
+  dashboards are listed with where each one is, and nothing is ever changed
+  by itself.
+- **One simple number for backups.** **Number of backups kept** (100 by
+  default) counts every backup you have, of every kind. A new backup is
+  always made, and then the oldest automatic one goes; backups kept until
+  you delete them (the ones you make or upload, and the safety backups
+  before an upgrade, a restore or a factory reset) are never deleted by
+  HOPS. If those alone fill the number, a notice says so.
 - **A new Sample:** the **Sample** dashboard has five tabs (Home, Homelab,
   Tiles, Folders and Look), and a small **Admin tools** dashboard beside it
   is marked Admin only. An upgrade adds both once, beside your own (as
