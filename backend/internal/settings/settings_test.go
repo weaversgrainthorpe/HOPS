@@ -995,3 +995,29 @@ func TestSyslogSettings(t *testing.T) {
 		t.Fatalf("server cleared while off: %v", err)
 	}
 }
+
+// Task 162, L3: a stored number, on/off or list that can't be read at all is used as the default
+// openly, reported through Adjustments like a clamped limit (the Settings page says so), never
+// quietly read as the default by GetInt/GetBool/GetStringList.
+func TestUnreadableStoredValueUsesDefaultAndIsReported(t *testing.T) {
+	for key, bad := range map[string]string{
+		KeyStatusCheckIntervalMinutes: "five",
+		KeyUploadMaxBytesImport:       "lots",
+		KeyStatusChecksEnabled:        "yes please",
+		KeyProxyTrustedCIDRs:          "10.0.0.0/8",
+	} {
+		s, _ := newServiceWithRows(t, map[string]string{key: bad})
+		def, _ := s.Definition(key)
+		if got := s.Get(key); got != def.Default {
+			t.Errorf("%s: in use %q, want the default %q", key, got, def.Default)
+		}
+		if got, ok := s.Adjustments()[key]; !ok || got != bad {
+			t.Errorf("%s: adjustment = %q (%v), want %q reported", key, got, ok, bad)
+		}
+	}
+	// Readable values are not reported.
+	s, _ := newServiceWithRows(t, map[string]string{KeyStatusCheckIntervalMinutes: "7", KeyProxyTrustedCIDRs: `["192.0.2.0/24"]`})
+	if len(s.Adjustments()) != 0 {
+		t.Errorf("readable values reported: %v", s.Adjustments())
+	}
+}

@@ -627,6 +627,15 @@ func (s *Service) clampOnLoad(key, value string) string {
 			"component", "settings", "key", key, "stored", value, "using", def.Default)
 		return def.Default
 	}
+	// A stored value that can't be read at all (a hand-edited database, an old backup) would make
+	// GetInt/GetBool/GetStringList quietly use the default: use it openly and report it the same way
+	// (Task 162, L3).
+	if unreadableStored(def, value) {
+		s.adjusted[key] = value
+		slog.Warn("stored setting can't be read; using the default until it is saved",
+			"component", "settings", "key", key, "stored", value, "using", def.Default)
+		return def.Default
+	}
 	if def.Type != "bytes" {
 		return value
 	}
@@ -647,6 +656,27 @@ func (s *Service) clampOnLoad(key, value string) string {
 	slog.Warn("stored setting outside its bounds; using the nearest allowed value until it is saved",
 		"component", "settings", "key", key, "stored", v, "using", clamped)
 	return strconv.Itoa(clamped)
+}
+
+// unreadableStored reports whether a stored value can't be parsed as its type
+// at all (not merely out of range): a number that isn't one, a bool that isn't
+// true/false, a list that isn't a JSON list of strings.
+func unreadableStored(def Definition, value string) bool {
+	switch def.Type {
+	case "int", "duration_seconds", "duration_minutes", "duration_hours", "bytes":
+		_, err := strconv.Atoi(value)
+		return err != nil
+	case "bool":
+		_, err := strconv.ParseBool(value)
+		return err != nil
+	case "cidr_list":
+		if value == "" {
+			return false
+		}
+		var out []string
+		return json.Unmarshal([]byte(value), &out) != nil
+	}
+	return false
 }
 
 // Adjustments returns, for each setting clamped on load, the out-of-range

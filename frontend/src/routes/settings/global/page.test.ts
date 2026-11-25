@@ -851,6 +851,14 @@ describe('/settings/global Date and time style', () => {
 		expect(labels[3]).toMatch(/^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M$/);
 	});
 
+	it('Task 162 L3: says when a saved number could not be read and the default is in use', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, adjustedFrom: 'eighty' }] });
+		render(Page);
+		await waitFor(() => expect(document.querySelector('.adjusted-banner')).toBeTruthy());
+		const banner = document.querySelector('.adjusted-banner') as HTMLElement;
+		expect(banner.textContent).toContain('The saved value "eighty" couldn\'t be read, so it uses the default, 8080.');
+	});
+
 	it('says when a saved style this HOPS doesn\'t offer was replaced by the default', async () => {
 		listSettings.mockResolvedValue({ settings: [{ ...STYLE, adjustedFrom: 'klingon' }] });
 		render(Page);

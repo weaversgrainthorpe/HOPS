@@ -278,12 +278,23 @@
         : `The saved choice "${s.adjustedFrom}" isn't one this HOPS offers, so it uses ${optionLabel(s, s.value)}.`;
     const from = Number(s.adjustedFrom);
     const to = Number(s.value);
+    // A stored value that couldn't be read at all (Task 162, L3): the default is in use.
+    if (s.type !== 'bytes' || s.adjustedFrom.trim() === '' || !Number.isFinite(from)) {
+      return `The saved value "${s.adjustedFrom}" couldn't be read, so it uses the default, ${defaultWords(s)}.`;
+    }
     return from > to
       ? `Lowered from ${formatMB(from)} to the new maximum ${formatMB(to)}.`
       : `Raised from ${formatMB(from)} to the new minimum ${formatMB(to)}.`;
   }
 
   const optionLabel = (s: SettingDef, v: string) => OPTION_LABELS[s.key]?.[v] ?? v;
+  /** The value in use after an unreadable stored one, in the row's own words. */
+  function defaultWords(s: SettingDef): string {
+    if (s.type === 'bool') return boolWord(s.value === 'true');
+    if (s.type === 'cidr_list') return s.value === '[]' || s.value === '' ? 'none' : s.value;
+    if (s.type === 'bytes') return formatMB(Number(s.value));
+    return s.value;
+  }
   // A bool's words beside its checkbox.
   const boolWord = (on: boolean) => (on ? 'On' : 'Off');
   const COMPOSE_STEP =
