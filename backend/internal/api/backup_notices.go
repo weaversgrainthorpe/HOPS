@@ -158,21 +158,13 @@ func (r *Router) adminState(req *http.Request) (bool, error) {
 // is on the computer HOPS runs on.
 func sessionStoreText() string {
 	return "HOPS couldn't check your sign-in because it couldn't read its database, so nothing was shown or changed. " +
-		"You may still be signed in. Reload the page in a minute; if this keeps happening, " + restartByHand() + "."
+		"You may still be signed in. Reload the page in a minute; if this keeps happening, " + restartByHand + "."
 }
 
-// restartByHand says how to restart HOPS without its pages: on the computer
-// it runs on, naming the systemd service when HOPS is one.
-func restartByHand() string {
-	u := systemdUnit()
-	switch {
-	case u.Name != "" && u.User:
-		return "restart HOPS on the computer it runs on (there, run: systemctl --user restart " + u.Name + ")"
-	case u.Name != "":
-		return "restart HOPS on the computer it runs on (there, run: sudo systemctl restart " + u.Name + ")"
-	}
-	return "restart HOPS on the computer it runs on"
-}
+// restartByHand says how to restart HOPS without its pages. One fixed
+// sentence, true on every install, with nothing read from the machine
+// (owner ruling, Task 162 Q1); the page's top-bar dot says the same.
+const restartByHand = "restart HOPS on the computer it runs on (if it was installed as a service: sudo systemctl restart hops)"
 
 // writeSessionStoreError logs err and answers 503 with sessionStoreText.
 func writeSessionStoreError(w http.ResponseWriter, err error) {

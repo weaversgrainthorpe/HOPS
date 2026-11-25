@@ -26,7 +26,7 @@ export function isServerDown(e: unknown): boolean {
 
 /** The dot's words when HOPS answers but can't read its database (Task 162, M2). */
 export const DATABASE_UNREADABLE =
-  "HOPS is running but can't read its database, so dashboards may not load and changes may not save. Press Retry in a minute; if this keeps happening, restart HOPS on the computer it runs on.";
+  "HOPS is running but can't read its database, so dashboards may not load and changes may not save. Press Retry in a minute; if this keeps happening, restart HOPS on the computer it runs on (if it was installed as a service: sudo systemctl restart hops).";
 
 const initialState: BackendState = {
   status: 'checking',
