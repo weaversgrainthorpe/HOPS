@@ -3563,14 +3563,13 @@ Save it again in **Settings › Global settings › Backups**.
 keep more than*), which only counted automatic backups. HOPS now uses your
 *Never keep more than* as **Number of backups kept** if you had changed it,
 and 100 otherwise, so on the old defaults nothing is lost unless you keep
-more than 90 backups of your own; the notice says how many, if any. A
+more than 90 backups of your own. A
 one-time notice says what changed; if your backups of every kind are more
 than the number, it also says how many of the oldest automatic ones the first
 clean-up will delete, and that each backup made before then adds one more.
-Until then the Backups page says the first clean-up is waiting, and until
-when.
 That first clean-up waits a day after the upgrade, so you can raise the
-number, or download those backups, first. **Clean up now** works at any
+number, or download those backups, first. Until then the Backups page says
+the first clean-up is waiting, and until when. **Clean up now** works at any
 time. If HOPS couldn't read your old setting, it uses 100 and the notice
 says so.
 
