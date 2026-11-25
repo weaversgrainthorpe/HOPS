@@ -552,12 +552,19 @@
     let seenAtNew = false;
     let doneHere = false;
     const probe = newAddress ? watchProbeBlocked(originAt(location, savedPort)) : null;
-    const [outcome] = await Promise.all([
-      waitForRestart(bootId, { stopped: () => seenAtNew }).then((o) => ((doneHere = o.ok), o)),
-      newAddress
-        ? waitForAddress(originAt(location, savedPort), bootId, { stopped: () => doneHere }).then((ok) => (seenAtNew = ok))
-        : Promise.resolve(false)
-    ]);
+    const here = waitForRestart(bootId, { stopped: () => seenAtNew }).then((o) => ((doneHere = o.ok), o));
+    if (newAddress) {
+      await waitForAddress(originAt(location, savedPort), bootId, { stopped: () => doneHere || probe!.blocked() }).then((ok) => (seenAtNew = ok));
+    }
+    if (newAddress && probe?.blocked() && !seenAtNew && !doneHere) {
+      // The browser refused the check: said at once (never a minute of waiting, never "not seen"). HOPS
+      // answering again here (back at its old port) still replaces this.
+      probe.stop();
+      restart = { phase: 'started', href: newAddress, oldHref: `${location.origin}/settings/global`, port: savedPort };
+      if ((await here).ok) await afterRestartHere();
+      return;
+    }
+    const outcome = await here;
     probe?.stop();
     if (seenAtNew && !outcome.ok) {
       restart = { phase: 'moved', href: newAddress };
@@ -565,7 +572,7 @@
     } else if (outcome.ok) {
       await afterRestartHere();
     } else if (newAddress && probe?.blocked()) {
-      // The browser refused the check: it couldn't run, so it is never said as "not seen".
+      // Refused after HOPS answered here or there: the check couldn't run, so never "not seen".
       restart = { phase: 'started', href: newAddress, oldHref: `${location.origin}/settings/global`, port: savedPort };
     } else if (newAddress) {
       // Not seen anywhere: this browser may not reach the new port (a proxy in between), or HOPS didn't start.

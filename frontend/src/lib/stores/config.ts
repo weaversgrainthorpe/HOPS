@@ -1,4 +1,5 @@
 import { isKept, dropKeptConfigReads } from '$lib/utils/swCache';
+import { notePortAtLoad } from '$lib/settings/restartHops';
 import { writable, derived, get, type Readable } from 'svelte/store';
 import type { Config, DashboardSettings } from '$lib/types';
 import type { LayoutDoc, LayoutDashboard } from '$lib/types/layout';
@@ -479,6 +480,8 @@ export function configReadRunning(): boolean {
 function adoptLoaded(data: Config): void {
   for (const d of data.dashboards ?? []) if (d.partial !== true) mismatchReloaded.delete(d.id);
   config.set(withoutDismissed(data));
+  // The app's page loaded with this port waiting (the first fresh admin read notes it; later ones don't).
+  if (!isKept(data) && typeof data.restartPortWaiting === 'number') notePortAtLoad(data.restartPortWaiting > 0 ? data.restartPortWaiting : null);
   showingKept.set(isKept(data));
   if (!isKept(data)) rememberButtons(data);
   keptFailure.set(isKept(data) ? KEPT_READ_FAILED : null);

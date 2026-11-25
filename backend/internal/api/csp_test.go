@@ -236,3 +236,25 @@ func TestAppCSPImgSrcPortsFromSettings(t *testing.T) {
 		t.Errorf("a port change waiting: %q", got)
 	}
 }
+
+// S1: a signed-in admin's config read says which port a saved change waits for (0: none), so the page
+// notes it when the app loads; a signed-out read never carries it.
+func TestConfigSaysRestartPortWaiting(t *testing.T) {
+	r, h, _ := setupTestRouterInDir(t, t.TempDir())
+	r.SetServing(Serving{Port: 8080})
+	c := newClient(t, h)
+	if _, cfg := c.do("GET", "/api/config", nil); cfg["restartPortWaiting"] != float64(0) {
+		t.Errorf("nothing waiting: %v", cfg["restartPortWaiting"])
+	}
+	if err := r.settings.Set(settings.KeyServerPort, "9090"); err != nil {
+		t.Fatal(err)
+	}
+	if _, cfg := c.do("GET", "/api/config", nil); cfg["restartPortWaiting"] != float64(9090) {
+		t.Errorf("a change waiting: %v", cfg["restartPortWaiting"])
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/api/config", nil))
+	if strings.Contains(w.Body.String(), "restartPortWaiting") {
+		t.Error("a signed-out read carries the port")
+	}
+}

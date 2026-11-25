@@ -188,6 +188,9 @@ func (r *Router) attachNotices(w http.ResponseWriter, req *http.Request, stored 
 	if !r.isAdminRequest(req) {
 		return
 	}
+	// The port a saved change waits to move to (0: none), read when the app's page loads: the only new
+	// port that page's picture rule lets Restart HOPS check (csp.go img-src; restartHops.ts).
+	view["restartPortWaiting"] = r.restartPortWaiting()
 	if len(r.migration.Renames) > 0 {
 		view["migrationNotices"] = migrationNotices(r.migration.Renames, stored)
 	}

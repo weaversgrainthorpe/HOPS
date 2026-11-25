@@ -144,6 +144,8 @@ export interface StatusCheck {
 export interface Config extends LayoutDoc {
   /** Ids the startup v2→v3 migration renamed (from GET only; never stored). */
   migrationNotices?: string[];
+  /** Signed-in admin only: the port a saved change waits to move to (0: none), as of this read. */
+  restartPortWaiting?: number;
   /** One-time notices the server computes per GET; dismissed via POST. Never stored. */
   notices?: ServerNotice[];
   /** How many notices the server sent that this build could not read (shown, never dropped silently). */

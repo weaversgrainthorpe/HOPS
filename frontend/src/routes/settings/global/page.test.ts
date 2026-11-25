@@ -749,10 +749,11 @@ describe('/settings/global restart, badges and Advanced', () => {
 		expect(sessionStorage.length).toBe(0);
 	});
 
-	it('a check the browser refused is never said as "not seen"', async () => {
+	it('a check the browser refused is said at once, never as "not seen"', async () => {
 		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, value: '9090', inUse: '8080', pendingRestart: true }] });
 		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });
-		vi.mocked(waitForRestart).mockResolvedValue({ ok: false, reason: 'timeout' });
+		// S1: the wait here is still going (never answers in this test): the message must not wait for it.
+		vi.mocked(waitForRestart).mockImplementation(() => new Promise(() => {}));
 		vi.mocked(waitForAddress).mockImplementation(async (origin) => {
 			document.dispatchEvent(Object.assign(new Event('securitypolicyviolation'), { blockedURI: `${origin}/api/restart-probe.png?not=old` }));
 			return false;

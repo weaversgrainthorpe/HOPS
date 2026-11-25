@@ -150,6 +150,18 @@ func (r *Router) imgSrcPorts() []int {
 	return append(ports, saved)
 }
 
+// restartPortWaiting is the saved port when it differs from the one in use (a change waiting for its
+// restart), else 0.
+func (r *Router) restartPortWaiting() int {
+	saved := r.settings.GetInt(settings.KeyServerPort)
+	if v, ok := r.inUseValue(settings.KeyServerPort); ok {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n != saved {
+			return saved
+		}
+	}
+	return 0
+}
+
 // imgSrcDirective is csp's img-src directive ("" when it has none).
 func imgSrcDirective(csp string) string {
 	for _, d := range strings.Split(csp, ";") {

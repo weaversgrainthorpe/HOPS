@@ -480,3 +480,17 @@ func TestIsSensitiveParamTable(t *testing.T) {
 		}
 	}
 }
+
+// Task 166 re-review S2: a removed parameter is named only when its name can't hold a key.
+func TestIsPlainParamName(t *testing.T) {
+	for name, want := range map[string]bool{
+		"X-Plex-Token": true, "apikey": true, "api_key": true, "access_token": true, "sortKey": true,
+		"passwd": true, "jwt": true, "client_secret": true, "pageToken": true, "sig": true,
+		"apikeyAB12CD34EF56": false, "token_9f8e7d6c5b4a": false, "token_abcdefgh": false, "apikeyabcdef": false,
+		"tokenXyzzyPlugh": false, "": false, "key%3D": false, "a b": false, strings.Repeat("token", 10): false,
+	} {
+		if got := IsPlainParamName(name); got != want {
+			t.Errorf("IsPlainParamName(%q) = %v, want %v", name, got, want)
+		}
+	}
+}

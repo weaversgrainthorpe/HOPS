@@ -536,3 +536,23 @@ describe('saveDashboardDetails applies the dialog as the draft does (withLook)',
     );
   });
 });
+
+// Task 166 re-review S1: the port waiting when the app's page loads is noted at the first fresh admin read
+// of the config (not when Settings › Global first opens); a later read never changes it.
+import { forgetPortAtLoad, policyCoversPort } from '$lib/settings/restartHops';
+describe('the port waiting when the app loads', () => {
+  it('is noted from the first read, and kept', async () => {
+    forgetPortAtLoad();
+    vi.mocked(api.getConfig).mockResolvedValue({ ...makeConfig(dash('a', 4)), restartPortWaiting: 9090 });
+    await loadConfig();
+    expect(policyCoversPort(9090)).toBe(true);
+    vi.mocked(api.getConfig).mockResolvedValue({ ...makeConfig(dash('a', 4)), restartPortWaiting: 9191 });
+    await loadConfig();
+    expect(policyCoversPort(9191)).toBe(false);
+    forgetPortAtLoad();
+    vi.mocked(api.getConfig).mockResolvedValue({ ...makeConfig(dash('a', 4)), restartPortWaiting: 0 });
+    await loadConfig();
+    expect(policyCoversPort(9090)).toBe(false);
+    forgetPortAtLoad();
+  });
+});

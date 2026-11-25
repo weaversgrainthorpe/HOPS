@@ -46,12 +46,15 @@ func TestStripURLSecretsNamed(t *testing.T) {
 		"https://admin:SECRET@plex.example.com/web?X-Plex-Token=SECRET&sortKey=SECRET2&page=1#/p?jwt=SECRET": {LoginPart, "X-Plex-Token", "sortKey", "jwt"},
 		"https://example.com/?%61pikey=SECRET&apikey=SECRET":                                                 {"apikey"},
 		"https://example.com/?page=1":                                                                        nil,
+		// S2: a key glued onto its name (no "=") is never quoted through the name.
+		"https://example.com/?apikeyAB12CD34EF56&page=1":              {UnnamedKey},
+		"https://example.com/?token_9f8e7d6c5b4a&X-Plex-Token=SECRET": {UnnamedKey, "X-Plex-Token"},
 	} {
 		got, names := StripURLSecretsNamed(in)
 		if fmt.Sprint(names) != fmt.Sprint(want) {
 			t.Errorf("StripURLSecretsNamed(%q) names %v, want %v", in, names, want)
 		}
-		if strings.Contains(got+fmt.Sprint(names), "SECRET") {
+		if strings.Contains(got+fmt.Sprint(names), "SECRET") || strings.Contains(fmt.Sprint(names), "AB12") || strings.Contains(fmt.Sprint(names), "9f8e") {
 			t.Errorf("a value is left: %q %v", got, names)
 		}
 	}

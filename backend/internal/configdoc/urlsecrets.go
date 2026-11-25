@@ -43,6 +43,10 @@ func stripSecretParams(q string) (string, []string) {
 			if n, err := url.QueryUnescape(name); err == nil {
 				name = n
 			}
+			// Only a short plain name is shown; one that could hold a key glued onto it is "a key" (S2).
+			if !logbuf.IsPlainParamName(name) {
+				name = UnnamedKey
+			}
 			dropped = append(dropped, name)
 			continue
 		}
@@ -53,6 +57,9 @@ func stripSecretParams(q string) (string, []string) {
 
 // LoginPart is how a removed `user:password@` is named (StripURLSecretsNamed).
 const LoginPart = "the login part"
+
+// UnnamedKey is how a removed parameter whose name isn't plain is named (it could hold the key itself).
+const UnnamedKey = "a key"
 
 // StripURLSecrets returns raw without a `user:password@` (a user name alone, such as ssh://admin@host,
 // is kept: it is no secret) and without the query parameters that carry a key, token or password. It

@@ -518,3 +518,40 @@ func Install(w io.Writer, level slog.Level) {
 		slog.SetDefault(slog.New(NewHandler(inner, shared, sharedLevel)))
 	})
 }
+
+// plainNameWords are the words a parameter's name may be made of to be shown by name when an import
+// takes it out (Task 166 re-review S2): the rule's own words and the usual parts of such names.
+var plainNameWords = map[string]bool{
+	"password": true, "passwd": true, "passphrase": true, "secret": true, "token": true, "cookie": true,
+	"authorization": true, "csrf": true, "apikey": true, "apitoken": true, "credential": true, "credentials": true,
+	"privatekey": true, "bearer": true, "jwt": true, "session": true, "sessionid": true, "sessionkey": true,
+	"pass": true, "pwd": true, "key": true, "auth": true, "sig": true, "signature": true, "api": true,
+	"access": true, "private": true, "client": true, "refresh": true, "id": true, "user": true, "db": true,
+	"app": true, "x": true, "plex": true, "personal": true, "login": true, "admin": true, "oauth": true,
+	"hmac": true, "license": true, "sort": true, "page": true, "next": true, "continuation": true,
+	"primary": true, "group": true, "long": true, "lived": true, "ha": true, "secure": true, "shared": true,
+}
+
+// IsPlainParamName reports whether a parameter's name can be shown as it is (short, and made only of
+// the usual words of such names). A name with anything else in it (a key glued onto it, as in
+// "apikeyAB12…" or "token_<value>" with no "=") is never shown: say "a key" instead.
+func IsPlainParamName(name string) bool {
+	if name == "" || len(name) > 40 {
+		return false
+	}
+	for _, c := range name {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '-' || c == '_' || c == '.') {
+			return false
+		}
+	}
+	words := keyWords(name)
+	if len(words) == 0 {
+		return false
+	}
+	for _, w := range words {
+		if !plainNameWords[w] {
+			return false
+		}
+	}
+	return true
+}

@@ -112,6 +112,7 @@ var transientDashboardKeys = map[string]bool{
 	"dateStyle":               true,
 	"partyCycle":              true,
 	"allAdminOnly":            true,
+	"restartPortWaiting":      true, // admin-only config read (Task 166, csp.go)
 	"dashboard" + "Revisions": true, "v3" + "OnlyDashboards": true,
 }
 

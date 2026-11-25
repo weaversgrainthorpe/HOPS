@@ -9,6 +9,7 @@ import (
 func sameAsStored(t *testing.T, what string, resp map[string]interface{}, c *apiClient) {
 	t.Helper()
 	view := getView(t, c)
+	delete(view, "restartPortWaiting") // what an admin's read says about Restart HOPS (csp.go), not the layout
 	b1, _ := json.Marshal(resp["layout"])
 	b2, _ := json.Marshal(view)
 	var a, b interface{}
