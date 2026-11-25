@@ -120,6 +120,14 @@ describe('checkAuth', () => {
 		answer(status, {});
 		expect(await checkAuth()).toEqual({ authenticated: false, mustChangePassword: false, unknown: true });
 	});
+	it("Task 162 H2: HOPS's own 503 (its database didn't answer): its words, never unreachable or signed out", async () => {
+		const words = "HOPS couldn't check your sign-in because it couldn't read its database, so nothing was shown or changed.";
+		const expired = vi.fn();
+		setSessionExpiredHandler(expired);
+		answer(503, { error: words, status: 503 });
+		expect(await checkAuth()).toEqual({ authenticated: false, mustChangePassword: false, failure: words });
+		expect(expired).not.toHaveBeenCalled();
+	});
 	it('passes on the one-time sign-in notice, and leaves it out when there is none', async () => {
 		answer(200, { authenticated: false, mustChangePassword: false, signInNotice: "HOPS 3.2 signed everyone out once, so sign-ins kept in older backups can't be used. Sign in again." });
 		expect(await checkAuth()).toEqual({ authenticated: false, mustChangePassword: false, signInNotice: "HOPS 3.2 signed everyone out once, so sign-ins kept in older backups can't be used. Sign in again." });

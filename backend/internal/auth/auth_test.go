@@ -113,6 +113,35 @@ func TestValidateInvalidSession(t *testing.T) {
 	}
 }
 
+// Task 162, H2: a database that doesn't answer is ErrSessionStore, never the same error as a bad
+// session, so callers can tell "couldn't check" from "signed out".
+func TestValidateSessionStoreErrorIsDistinct(t *testing.T) {
+	db := setupTestDB(t)
+	svc := NewService(db)
+	result, _ := svc.Login("admin", "testpass", 24)
+
+	if _, err := svc.ValidateSession("nonexistent"); errors.Is(err, ErrSessionStore) {
+		t.Fatalf("an unknown session must not read as a database failure: %v", err)
+	}
+	if _, err := svc.MustChangePassword(99); err == nil || errors.Is(err, ErrSessionStore) {
+		t.Fatalf("a missing user must not read as a database failure: %v", err)
+	}
+	if _, err := db.Exec("DROP TABLE users"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.MustChangePassword(1); !errors.Is(err, ErrSessionStore) {
+		t.Fatalf("an unreadable users table: want ErrSessionStore, got %v", err)
+	}
+	if _, err := db.Exec("DROP TABLE sessions"); err != nil {
+		t.Fatal(err)
+	}
+	for _, validate := range []func(string) (int, error){svc.ValidateSession, svc.ValidateSessionActivity} {
+		if _, err := validate(result.SessionID); !errors.Is(err, ErrSessionStore) {
+			t.Fatalf("an unreadable sessions table: want ErrSessionStore, got %v", err)
+		}
+	}
+}
+
 func TestValidateExpiredSession(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)

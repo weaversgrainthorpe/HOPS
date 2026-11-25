@@ -1,0 +1,64 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// Task 162, H2: when HOPS can't read its sign-ins, every caller says so (503, plain words), never
+// "signed out" (401, authenticated:false) and never a quietly reduced signed-out view.
+func TestSessionStoreFailureIsNeverSignedOut(t *testing.T) {
+	router, db := setupTestRouter(t)
+	token := loginTestUser(t, router)
+	if _, err := db.Exec("ALTER TABLE sessions RENAME TO sessions_gone"); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range []string{"/api/auth/check", "/api/config", "/api/settings", "/api/status/some-tile", "/api/status?id=some-tile"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s: want 503, got %d: %s", path, w.Code, w.Body.String())
+		}
+		var body struct {
+			Error string `json:"error"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("%s: not HOPS's error body: %s", path, w.Body.String())
+		}
+		if !strings.HasPrefix(body.Error, "HOPS couldn't check your sign-in because it couldn't read its database") ||
+			!strings.Contains(body.Error, "Reload the page") {
+			t.Fatalf("%s: wrong words: %q", path, body.Error)
+		}
+	}
+
+	// Signed out (no session at all): still the public view, as before.
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/config", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("a signed-out read needs no sign-in check: want 200, got %d", w.Code)
+	}
+}
+
+// A users table that can't be read while checking a forced password change: not "owes none".
+func TestAuthCheckMustChangeReadFailure(t *testing.T) {
+	router, db := setupTestRouter(t)
+	token := loginTestUser(t, router)
+	if _, err := db.Exec("ALTER TABLE users RENAME TO users_gone"); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/auth/check", "/api/settings", "/api/config"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s: want 503, got %d: %s", path, w.Code, w.Body.String())
+		}
+	}
+}

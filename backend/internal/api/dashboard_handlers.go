@@ -99,7 +99,12 @@ func (r *Router) migrationGuard(w http.ResponseWriter, req *http.Request) bool {
 		return true
 	}
 	detail := migrationViewerText
-	if r.isAdminRequest(req) {
+	admin, err := r.adminState(req)
+	if err != nil {
+		writeSessionStoreError(w, err)
+		return false
+	}
+	if admin {
 		detail = r.migration.Detail
 	}
 	writeAPIError(w, &apiError{status: http.StatusServiceUnavailable, body: map[string]interface{}{

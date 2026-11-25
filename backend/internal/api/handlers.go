@@ -134,11 +134,11 @@ func (r *Router) handleConfig(w http.ResponseWriter, req *http.Request) {
 // client saves against it, so an unreadable one is a visible 500, never a
 // silent 0.
 func (r *Router) handleGetConfig(w http.ResponseWriter, req *http.Request) {
-	stored, view, ok := r.loadPublicView(w, req)
+	stored, view, signedIn, ok := r.loadPublicView(w, req)
 	if !ok {
 		return
 	}
-	r.attachNotices(w, req, stored, view)
+	r.attachNotices(w, stored, view, signedIn)
 	if q, has := req.URL.Query()["dashboard"]; has {
 		shapeIndexPlusOne(view, q[0])
 	}
@@ -151,20 +151,26 @@ func (r *Router) handleGetConfig(w http.ResponseWriter, req *http.Request) {
 // dashboard, and publicDoc's public shape (the signed-out view unless the
 // caller is fully signed in). Every answer varies by session (Vary: Cookie);
 // an admin's is private. On failure it has already written the error
-// (without internal text for a signed-out caller) and returns ok=false.
-func (r *Router) loadPublicView(w http.ResponseWriter, req *http.Request) (stored configdoc.Obj, view map[string]interface{}, ok bool) {
-	signedIn := r.isAdminRequest(req)
+// (without internal text for a signed-out caller) and returns ok=false. A
+// sign-in that couldn't be checked is that failure (503), never the
+// signed-out view (Task 162, H2).
+func (r *Router) loadPublicView(w http.ResponseWriter, req *http.Request) (stored configdoc.Obj, view map[string]interface{}, signedIn bool, ok bool) {
 	w.Header().Add("Vary", "Cookie")
+	signedIn, err := r.adminState(req)
+	if err != nil {
+		writeSessionStoreError(w, err)
+		return nil, nil, false, false
+	}
 	if signedIn {
 		w.Header().Set("Cache-Control", "private")
 	}
 	if !r.migrationGuard(w, req) {
-		return nil, nil, false
+		return nil, nil, false, false
 	}
-	stored, err := configdoc.Load(r.db)
+	stored, err = configdoc.Load(r.db)
 	if err != nil {
 		writeAPIError(w, publicLoadErr(err, signedIn))
-		return nil, nil, false
+		return nil, nil, false, false
 	}
 	// A viewer's read checks only the dashboards it is sent (visibleDoc), and its failure names none:
 	// an Admin only dashboard's id never reaches it, not even in an error (Task 93).
@@ -174,18 +180,18 @@ func (r *Router) loadPublicView(w http.ResponseWriter, req *http.Request) (store
 				rerr = publicLoadErr(errors.New(rerr.Error()), false)
 			}
 			writeAPIError(w, rerr)
-			return nil, nil, false
+			return nil, nil, false, false
 		}
 	}
-	return stored, r.publicDoc(stored, signedIn), true
+	return stored, r.publicDoc(stored, signedIn), signedIn, true
 }
 
 // attachNotices adds migrationNotices and notices to a config view, for a
 // signed-in admin only (a signed-out caller, or a session that still owes a
 // password change, gets none), and marks the response no-store when it
 // carries admin-only notices.
-func (r *Router) attachNotices(w http.ResponseWriter, req *http.Request, stored configdoc.Obj, view map[string]interface{}) {
-	if !r.isAdminRequest(req) {
+func (r *Router) attachNotices(w http.ResponseWriter, stored configdoc.Obj, view map[string]interface{}, signedIn bool) {
+	if !signedIn {
 		return
 	}
 	// The port a saved change waits to move to (0: none), read when the app's page loads: the only new
@@ -196,7 +202,7 @@ func (r *Router) attachNotices(w http.ResponseWriter, req *http.Request, stored 
 	}
 	// One-time notices (notices.go), like migrationNotices only when any;
 	// backup problems first, and only for a signed-in admin (backup_notices.go).
-	adminNotices := r.backupNotices(req)
+	adminNotices := r.backupNotices(signedIn)
 	if n, ok := r.iconLeftoverNotice(); ok {
 		adminNotices = append(adminNotices, n)
 	}
@@ -227,7 +233,7 @@ func (r *Router) handleConfigDashboard(w http.ResponseWriter, req *http.Request)
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, view, ok := r.loadPublicView(w, req)
+	_, view, _, ok := r.loadPublicView(w, req)
 	if !ok {
 		return
 	}
@@ -461,11 +467,22 @@ func (r *Router) handleAuthCheck(w http.ResponseWriter, req *http.Request) {
 	authenticated := false
 	mustChangePassword := false
 	if sessionID != "" {
-		if userID, err := r.authService.ValidateSession(sessionID); err == nil {
+		userID, err := r.authService.ValidateSession(sessionID)
+		if errors.Is(err, auth.ErrSessionStore) {
+			// Couldn't check: neither signed in nor signed out (Task 162, H2).
+			writeSessionStoreError(w, err)
+			return
+		}
+		if err == nil {
 			authenticated = true
-			if mustChange, err := r.authService.MustChangePassword(userID); err == nil {
-				mustChangePassword = mustChange
+			mustChange, err := r.authService.MustChangePassword(userID)
+			if err != nil {
+				// Never "no password change owed" on a failed read: every
+				// protected route would then refuse with no reason.
+				writeSessionStoreError(w, err)
+				return
 			}
+			mustChangePassword = mustChange
 
 			// Ensure the authenticated client holds this session's CSRF
 			// token. If the cookie is missing or is not the token bound to
@@ -524,6 +541,10 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 	// Get userID from session (simplified - would normally come from context)
 	sessionID := extractSessionID(req)
 	userID, err := r.authService.ValidateSession(sessionID)
+	if errors.Is(err, auth.ErrSessionStore) {
+		writeSessionStoreError(w, err)
+		return
+	}
 	if err != nil {
 		writeJSONError(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -582,7 +603,11 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, plainFailureNext("HOPS can't read its dashboards right now", err, "See Settings › Logs."), http.StatusServiceUnavailable)
 		return
 	}
-	admin := r.isAdminRequest(req)
+	admin, err := r.adminState(req)
+	if err != nil {
+		writeSessionStoreError(w, err)
+		return
+	}
 	// An admin-only dashboard's tiles are unknown to a viewer (admin_only.go).
 	result, err := r.statusOf(visibleDoc(doc, admin), entryID, admin)
 	if err != nil {
@@ -647,7 +672,11 @@ func (r *Router) handleGetStatusBatch(w http.ResponseWriter, req *http.Request) 
 		writeJSONError(w, plainFailureNext("HOPS can't read its dashboards right now", err, "See Settings › Logs."), http.StatusServiceUnavailable)
 		return
 	}
-	admin := r.isAdminRequest(req)
+	admin, err := r.adminState(req)
+	if err != nil {
+		writeSessionStoreError(w, err)
+		return
+	}
 	// An admin-only dashboard's tiles are unknown to a viewer (admin_only.go).
 	doc = visibleDoc(doc, admin)
 	out := make(map[string]map[string]interface{}, len(ids))

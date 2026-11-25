@@ -9,7 +9,7 @@ import (
 
 // "Admin only" dashboards (Task 93). A dashboard marked adminOnly is for a signed-in admin only:
 // a request without a full sign-in (no session, a bad or expired one, or one that still owes a
-// password change: isAdminRequest) is never sent it, its tiles, its name, id or path, nor anything
+// password change: adminState) is never sent it, its tiles, its name, id or path, nor anything
 // about its tiles (status, script runs and their computers). To such a caller it is exactly as if
 // it did not exist: every answer is the one an unknown id gets.
 //

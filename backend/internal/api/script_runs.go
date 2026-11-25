@@ -145,7 +145,12 @@ func writeRunError(w http.ResponseWriter, err error, signedIn bool) {
 // its POSTs must carry the CSRF token; every POST must be JSON. On a
 // refusal it has answered.
 func (r *Router) runCaller(w http.ResponseWriter, req *http.Request) (helpers.Caller, bool) {
-	signedIn := r.isAdminRequest(req)
+	signedIn, err := r.adminState(req)
+	if err != nil {
+		slog.Error("couldn't check a sign-in: the database didn't answer", "component", "auth", "error", err)
+		writeCode(w, http.StatusServiceUnavailable, "sign-in-unreadable", sessionStoreText())
+		return helpers.Caller{}, false
+	}
 	if req.Method == http.MethodPost {
 		if mt, _, _ := mime.ParseMediaType(req.Header.Get("Content-Type")); mt != "application/json" {
 			writeCode(w, http.StatusUnsupportedMediaType, "json-only", "Send this as application/json.")

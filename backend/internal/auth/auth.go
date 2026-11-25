@@ -43,6 +43,10 @@ const touchEvery = time.Minute
 // ErrSessionIdle: the session was not used for longer than the idle limit.
 var ErrSessionIdle = errors.New("session idle too long")
 
+// ErrSessionStore: HOPS couldn't read its sign-ins (the sessions or users table didn't answer). It says
+// nothing about the session itself, so a caller must never treat it as "not signed in" (Task 162, H2).
+var ErrSessionStore = errors.New("couldn't read the sign-ins from the database")
+
 // LoginResult holds the result of a successful login
 type LoginResult struct {
 	SessionID          string
@@ -170,8 +174,11 @@ func (s *Service) MustChangePassword(userID int) (bool, error) {
 		"SELECT must_change_password FROM users WHERE id = ?",
 		userID,
 	).Scan(&mustChange)
+	if err == sql.ErrNoRows {
+		return false, fmt.Errorf("user %d not found", userID)
+	}
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("%w: %w", ErrSessionStore, err)
 	}
 	return mustChange == 1, nil
 }
@@ -206,7 +213,7 @@ func (s *Service) validate(sessionID string, activity bool) (int, error) {
 		return 0, fmt.Errorf("invalid session")
 	}
 	if err != nil {
-		return 0, fmt.Errorf("database error: %w", err)
+		return 0, fmt.Errorf("%w: %w", ErrSessionStore, err)
 	}
 
 	now := s.now()

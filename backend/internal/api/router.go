@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -1072,6 +1073,11 @@ func (r *Router) authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 			validate = r.authService.ValidateSessionActivity
 		}
 		userID, err := validate(sessionID)
+		if errors.Is(err, auth.ErrSessionStore) {
+			// Couldn't check, which is not "signed out" (Task 162, H2).
+			writeSessionStoreError(w, err)
+			return
+		}
 		if err != nil {
 			writeJSONError(w, "Unauthorized", http.StatusUnauthorized)
 			return
@@ -1083,6 +1089,10 @@ func (r *Router) authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 		// the frontend redirect alone is not a security control.
 		if !passwordChangeExemptPath(req.URL.Path) {
 			mustChange, err := r.authService.MustChangePassword(userID)
+			if errors.Is(err, auth.ErrSessionStore) {
+				writeSessionStoreError(w, err)
+				return
+			}
 			if err != nil {
 				writeJSONError(w, "Unauthorized", http.StatusUnauthorized)
 				return

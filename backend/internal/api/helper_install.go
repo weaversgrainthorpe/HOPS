@@ -401,7 +401,13 @@ func (r *Router) handleHelperDownload(w http.ResponseWriter, req *http.Request) 
 		plainText(w, http.StatusTooManyRequests, "Too many HOPS helper downloads from here in the last minute. Wait a minute, then run the line again.\n")
 		return
 	}
-	if !r.hasAdminSession(req) {
+	admin, err := r.adminState(req)
+	if err != nil {
+		slog.Error("couldn't check a sign-in: the database didn't answer", "component", "auth", "error", err)
+		plainText(w, http.StatusServiceUnavailable, sessionStoreText()+"\n")
+		return
+	}
+	if !admin {
 		q := req.URL.Query()
 		a := lineAuth{code: strings.TrimSpace(q.Get("code")), key: strings.TrimSpace(q.Get("key"))}
 		if a.code == "" && a.key == "" {
@@ -448,21 +454,6 @@ func (r *Router) handleHelperDownload(w http.ResponseWriter, req *http.Request) 
 	} else if n != f.Size {
 		slog.Error("a HOPS helper download wasn't the size its manifest says", "component", "helpers", "file", f.Name, "sent", n, "want", f.Size)
 	}
-}
-
-// hasAdminSession: the request carries a valid session that isn't held back
-// by a forced password change (the same test authMiddleware makes).
-func (r *Router) hasAdminSession(req *http.Request) bool {
-	sid := extractSessionID(req)
-	if sid == "" {
-		return false
-	}
-	userID, err := r.authService.ValidateSession(sid)
-	if err != nil {
-		return false
-	}
-	mustChange, err := r.authService.MustChangePassword(userID)
-	return err == nil && !mustChange
 }
 
 // ---- Settings › HOPS helpers (admin) ----

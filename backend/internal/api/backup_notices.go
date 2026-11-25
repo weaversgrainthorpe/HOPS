@@ -1,10 +1,13 @@
 package api
 
 import (
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
@@ -111,8 +114,8 @@ func backupProblemWords(p database.BackupProblem) notice {
 
 // backupNotices are the backup notices for this request: none unless it
 // comes from a signed-in admin.
-func (r *Router) backupNotices(req *http.Request) []notice {
-	if r.backupManager == nil || !r.isAdminRequest(req) {
+func (r *Router) backupNotices(signedIn bool) []notice {
+	if r.backupManager == nil || !signedIn {
 		return nil
 	}
 	var out []notice
@@ -122,19 +125,59 @@ func (r *Router) backupNotices(req *http.Request) []notice {
 	return out
 }
 
-// isAdminRequest reports whether req carries a valid session that owes no
-// password change (the same bar as the protected routes).
-func (r *Router) isAdminRequest(req *http.Request) bool {
+// adminState reports whether req carries a valid session that owes no
+// password change (the same bar as the protected routes). err is set only
+// when HOPS couldn't read its sign-ins (auth.ErrSessionStore): that says
+// nothing about the session, so the caller answers writeSessionStoreError,
+// never the signed-out view (Task 162, H2).
+func (r *Router) adminState(req *http.Request) (bool, error) {
 	sid := extractSessionID(req)
 	if sid == "" {
-		return false
+		return false, nil
 	}
 	uid, err := r.authService.ValidateSession(sid)
 	if err != nil {
-		return false
+		if errors.Is(err, auth.ErrSessionStore) {
+			return false, err
+		}
+		return false, nil
 	}
 	must, err := r.authService.MustChangePassword(uid)
-	return err == nil && !must
+	if err != nil {
+		if errors.Is(err, auth.ErrSessionStore) {
+			return false, err
+		}
+		return false, nil
+	}
+	return !must, nil
+}
+
+// sessionStoreText is what a caller is told when HOPS couldn't read its
+// sign-ins: not "signed out" (it may well be signed in) and not a quietly
+// reduced view. Settings can't help (it needs the same check), so the way out
+// is on the computer HOPS runs on.
+func sessionStoreText() string {
+	return "HOPS couldn't check your sign-in because it couldn't read its database, so nothing was shown or changed. " +
+		"You may still be signed in. Reload the page in a minute; if this keeps happening, " + restartByHand() + "."
+}
+
+// restartByHand says how to restart HOPS without its pages: on the computer
+// it runs on, naming the systemd service when HOPS is one.
+func restartByHand() string {
+	u := systemdUnit()
+	switch {
+	case u.Name != "" && u.User:
+		return "restart HOPS on the computer it runs on (there, run: systemctl --user restart " + u.Name + ")"
+	case u.Name != "":
+		return "restart HOPS on the computer it runs on (there, run: sudo systemctl restart " + u.Name + ")"
+	}
+	return "restart HOPS on the computer it runs on"
+}
+
+// writeSessionStoreError logs err and answers 503 with sessionStoreText.
+func writeSessionStoreError(w http.ResponseWriter, err error) {
+	slog.Error("couldn't check a sign-in: the database didn't answer", "component", "auth", "error", err)
+	writeJSONError(w, sessionStoreText(), http.StatusServiceUnavailable)
 }
 
 // isBackupNoticeID reports whether id names a backup notice.

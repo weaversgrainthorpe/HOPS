@@ -717,8 +717,6 @@ async function readAuthCheck(signal: AbortSignal): Promise<AuthStatus> {
     noteSessionExpired();
     return none;
   }
-  if (!response.ok && isBackendDownStatus(response.status)) return { ...none, unknown: true };
-
   let text = '';
   try {
     text = await response.text();
@@ -730,6 +728,11 @@ async function readAuthCheck(signal: AbortSignal): Promise<AuthStatus> {
     body = JSON.parse(text);
   } catch { /* not JSON: a proxy's page, handled below */ }
   const fields = (body && typeof body === 'object' ? body : {}) as { authenticated?: unknown; mustChangePassword?: unknown; error?: unknown; signInNotice?: unknown };
+  // A proxy's 502/503/504 page: HOPS can't be reached. HOPS's own 503 (it couldn't read its database
+  // to check the sign-in, Task 162 H2) carries its words, and is a failure with them, not "can't reach".
+  if (!response.ok && isBackendDownStatus(response.status) && !(typeof fields.error === 'string' && fields.error)) {
+    return { ...none, unknown: true };
+  }
   if (!response.ok) {
     return { ...none, failure: typeof fields.error === 'string' && fields.error ? fields.error : `HOPS didn't answer the sign-in check properly (error ${response.status}).` };
   }
