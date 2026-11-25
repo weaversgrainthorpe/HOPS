@@ -17,13 +17,13 @@ zero=0000000000000000000000000000000000000000
 # The guards judge the working tree, so the tree must BE the commit being pushed: a clean checkout at it.
 # (A tag on another commit: check that commit out first.) Waivers are read from each pushed commit.
 head=$(git rev-parse HEAD)
-dirty=$(git status --porcelain --untracked-files=no)
+dirty=$(git status --porcelain --untracked-files=all)   # untracked files too: the guards read them
 while read -r _lref lsha rref rsha; do
     [ -n "$lsha" ] || continue
     [ "$lsha" = "$zero" ] && continue
     tip=$(git rev-parse "$lsha^{commit}")
     if [ "$tip" != "$head" ] || [ -n "$dirty" ]; then
-        echo "[pre-push] ✗ Not pushed: $rref is commit ${tip:0:10}, but this tree is at ${head:0:10}$([ -n "$dirty" ] && echo ' with uncommitted changes')."
+        echo "[pre-push] ✗ Not pushed: $rref is commit ${tip:0:10}, but this tree is at ${head:0:10}$([ -n "$dirty" ] && echo ' with uncommitted or untracked files')."
         echo "  The guards must check the commit being pushed: check it out in a clean tree (git switch --detach ${tip:0:10}), then push."
         exit 1
     fi

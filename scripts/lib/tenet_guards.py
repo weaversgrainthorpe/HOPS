@@ -626,9 +626,29 @@ def scan_sample(root: Path, opts) -> Outcome:
     t = root / "backend/internal/database/sample_test.go"
     text = t.read_text() if t.is_file() else ""
     for fn in ["TestSample_AddressesAreMadeUpOrWellKnown", "TestSample_NoPrivateTextAnywhere"]:
-        if f"func {fn}(" not in text:
+        body = go_func_body(text, fn)
+        if body is None:
             f.append(Finding("backend/internal/database/sample_test.go", 0, "address-test-missing", fn))
-    return Outcome(f, "sample.json and its two address tests")
+        elif not re.search(r"\bt\.(Error|Errorf|Fatal|Fatalf)\(", body) or re.search(r"^\s*(return|t\.Skip\w*\()", body.split("\n", 2)[1] if body.count("\n") > 1 else ""):
+            f.append(Finding("backend/internal/database/sample_test.go", 0, "address-test-asserts-nothing",
+                             f"{fn} has no t.Error/t.Fatal, or returns or skips first"))
+    return Outcome(f, "sample.json and its two address tests (each must assert)")
+
+
+def go_func_body(text: str, name: str) -> str | None:
+    """The source of `func name(...) {...}`, by brace count (gofmt'd code), or None."""
+    m = re.search(r"^func " + re.escape(name) + r"\(.*\{\s*$", text, re.M)
+    if not m:
+        return None
+    depth, i = 0, m.end() - 1
+    for j in range(i, len(text)):
+        if text[j] == "{":
+            depth += 1
+        elif text[j] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[i:j + 1]
+    return None
 
 
 # ---------------------------------------------------------------------------------------------
@@ -887,10 +907,14 @@ def scan_weakened_tests(root: Path, opts) -> Outcome:
             tests.add(cur)
             if WEAKENED_ALLOW.search(line):
                 continue
-            for cat, pat in WEAKENED:
-                if pat.search(line):
-                    f.append(Finding(cur, n, cat, line[1:].strip()[:140]))
-                    break
+            hit = next((cat for cat, pat in WEAKENED if pat.search(line)), None)
+            if not hit and GUARD_TEST.search(cur):
+                if re.match(r"^\+\s*return\s*;?\s*(//.*)?$", line):
+                    hit = "guard-test-returns-early"
+                elif re.search(r"\bexpect\(\s*(true|false|1|0|null|undefined|'[^']*'|\"[^\"]*\")\s*\)", line):
+                    hit = "guard-test-asserts-a-literal"
+            if hit:
+                f.append(Finding(cur, n, hit, line[1:].strip()[:140]))
     for (path, kind), net in sorted(checks_net.items()):
         if net < 0 and path not in allowed_files:
             f.append(Finding(path, 0, "guard-check-removed",
@@ -1306,6 +1330,8 @@ def scan_family(root: Path, opts) -> Outcome:
 # ---------------------------------------------------------------------------------------------
 
 GO_FILE = "package x\n\n"
+SAMPLE_TESTS_OK = ("func TestSample_AddressesAreMadeUpOrWellKnown(t *testing.T) {\n\tif bad {\n\t\tt.Errorf(\"x\")\n\t}\n}\n"
+                   "func TestSample_NoPrivateTextAnywhere(t *testing.T) {\n\tif bad {\n\t\tt.Fatalf(\"x\")\n\t}\n}\n")
 GUARDS: list[Guard] = [
     Guard("no-config-files", "tenet 1", "Go in backend/ and helper/; the user docs",
           "env-var reads (the shared config-env checks do those); whether a new setting is in the GUI",
@@ -1395,11 +1421,12 @@ GUARDS: list[Guard] = [
     Guard("sample-no-private", "Ruling W4", "the shipped Sample dashboard", "the Sample's text (its Go tests cover that)",
           scan_sample,
           [("a numeric address", {SAMPLE: '{"url": "http://192.168.1.5:8080"}\n',
-                                  "backend/internal/database/sample_test.go":
-                                  "func TestSample_AddressesAreMadeUpOrWellKnown(\nfunc TestSample_NoPrivateTextAnywhere(\n"}, None),
-           ("its tests gone", {SAMPLE: '{"url": "http://nas.lan"}\n'}, None)],
-          [("made-up names", {SAMPLE: '{"url": "http://nas.lan"}\n', "backend/internal/database/sample_test.go":
-                              "func TestSample_AddressesAreMadeUpOrWellKnown(\nfunc TestSample_NoPrivateTextAnywhere(\n"}, None)],
+                                  "backend/internal/database/sample_test.go": SAMPLE_TESTS_OK}, None),
+           ("its tests gone", {SAMPLE: '{"url": "http://nas.lan"}\n'}, None),
+           ("its tests emptied", {SAMPLE: '{"url": "http://nas.lan"}\n', "backend/internal/database/sample_test.go":
+                                  "func TestSample_AddressesAreMadeUpOrWellKnown(t *testing.T) {\n}\n"
+                                  "func TestSample_NoPrivateTextAnywhere(t *testing.T) {\n\treturn\n\tt.Errorf(\"x\")\n}\n"}, None)],
+          [("made-up names", {SAMPLE: '{"url": "http://nas.lan"}\n', "backend/internal/database/sample_test.go": SAMPLE_TESTS_OK}, None)],
           "The Sample uses made-up .lan names."),
     Guard("no-dev-code", "tenet 2", "every file that runs `go build`", "a tag set through a variable defined elsewhere",
           scan_no_dev_code,
@@ -1464,6 +1491,8 @@ GUARDS: list[Guard] = [
            ("a sleep", {"canary.diff": "+++ b/backend/x_test.go\n@@ -1,0 +2,1 @@\n+\ttime.Sleep(2 * time.Second)\n"}, None),
            ("a conditional skip", {"canary.diff": "+++ b/frontend/src/a.test.ts\n@@ -1,0 +2,1 @@\n+it.skipIf(ci)('x', () => {});\n"}, None),
            ("a soft assertion", {"canary.diff": "+++ b/frontend/src/a.test.ts\n@@ -1,0 +2,1 @@\n+expect.soft(x).toBe(1);\n"}, None),
+           ("an early return in a guard test", {"canary.diff": "+++ b/frontend/src/lib/newTabGuard.test.ts\n@@ -40,0 +41,1 @@\n+    return;\n"}, None),
+           ("a literal asserted in a guard test", {"canary.diff": "+++ b/frontend/src/lib/newTabGuard.test.ts\n@@ -40,0 +41,1 @@\n+    expect(true).toBe(true);\n"}, None),
            ("a breach record swapped for a trivial expect", {"canary.diff": "--- a/frontend/src/lib/newTabGuard.test.ts\n+++ b/frontend/src/lib/newTabGuard.test.ts\n"
                                         "@@ -40,1 +40,1 @@\n-        bad.push(`${rel(f)}: x`);\n+        void href; expect(true).toBe(true);\n"}, None),
            ("a guard's check removed", {"canary.diff": "--- a/frontend/src/lib/newTabGuard.test.ts\n+++ b/frontend/src/lib/newTabGuard.test.ts\n"
@@ -1595,17 +1624,26 @@ def parse_waiver_text(text: str) -> dict:
 def waiver_growth(old_text: str, new_text: str) -> list[str]:
     old, new = parse_waiver_text(old_text), parse_waiver_text(new_text)
     out = []
+    budget: dict = {}
     for key, cnt in sorted(new.items()):
         g, fglob, breach = key
         if key in old:
             if cnt > old[key]:
                 out.append(f"raises {g} {fglob} [{breach}] from ×{old[key]} to ×{cnt}")
             continue
-        # Narrower only when the wider line it narrows gives up at least as much in the same change
-        # (removed, or lowered): a narrow line added beside an unchanged wide one is a new waiver.
-        narrower = any(og == g and ob == breach and fnmatch.fnmatch(fglob, of) and fglob != of
-                       and oc - new.get((og, of, ob), 0) >= cnt for (og, of, ob), oc in old.items())
-        if not narrower:
+        # A new narrow line is paid for only by what an old, wider line under which it falls gives up in
+        # the same change (removed, or lowered). All the narrow lines under one old glob together may
+        # take no more than that glob gave up: two narrow lines splitting a ×1 glob would be ×2.
+        paid = False
+        for okey, oc in sorted(old.items()):
+            og, of, ob = okey
+            if og == g and ob == breach and of != fglob and fnmatch.fnmatch(fglob, of):
+                left = budget.setdefault(okey, oc - new.get(okey, 0))
+                if left >= cnt:
+                    budget[okey] = left - cnt
+                    paid = True
+                    break
+        if not paid:
             out.append(f"adds {g} {fglob} [{breach}] ×{cnt}")
     return out
 
@@ -1638,27 +1676,94 @@ def added_inline_waivers(diff: str) -> list[str]:
     return out
 
 
+# The guards themselves: a change to any of them is a change to the rules' enforcement, so it is the
+# owner's, like a waiver (G3). Deleting waiver lines or lowering counts (what Tasks 170 and 171 do) needs
+# nothing.
+GUARD_FILES = re.compile(r"^(scripts/lib/tenet_guards\.py|scripts/run-guards\.sh|scripts/check-tenets\.sh|"
+                         r"scripts/check-versions\.sh|\.github/workflows/ci\.yml|backend/internal/database/sample_test\.go|"
+                         r"scripts/install-hooks\.sh|scripts/hooks/[^/]+|family-guards\.toml|"
+                         r"backend/internal/api/csp_guard_test\.go|frontend/test-support/guardCoverage\.ts|"
+                         r"frontend/src/lib/(.*/)?\w*(Guard|Consistency|Vocabulary|Way|Retired|Look|Twin|Marks|settingsPages)\.test\.ts)$")
+
+
+def changed_guard_files(diff: str, old_waivers: str) -> list[str]:
+    old = parse_waiver_text(old_waivers)
+    out, cur = [], ""
+    for line in diff.split("\n"):
+        if line.startswith("+++ ") or line.startswith("--- "):
+            path = line[6:] if line[4:6] in ("a/", "b/") else ""
+            if line.startswith("+++ ") or path:
+                cur = path or cur
+            continue
+        if line.startswith("diff --git "):
+            m = re.match(r"^diff --git a/(\S+) b/(\S+)$", line)
+            cur = m.group(2) if m else ""
+            continue
+        if not cur or line[:1] not in "+-" or cur in out:
+            continue
+        if GUARD_FILES.match(cur):
+            out.append(cur)
+        elif cur == WAIVERS_REL and line.startswith("+"):
+            nk = parse_waiver_text(line[1:])
+            # Only a lowered count may be added back: anything else (a comment, a new rule) is a change.
+            if not nk or any(k not in old or c >= old[k] for k, c in nk.items()):
+                out.append(cur)
+    return out
+
+
 def approval_findings(msg: str, old_waivers: str, new_waivers: str, diff: str, where: str) -> list[Finding]:
     grew = waiver_growth(old_waivers, new_waivers) + [f"adds an inline waiver: {x}" for x in added_inline_waivers(diff)]
+    grew += [f"changes a guard: {p}" for p in changed_guard_files(diff, old_waivers)]
     if not grew or APPROVAL.search(msg):
         return []
     return [Finding(where, 0, "waiver-not-approved",
-                    f"{x} — a new or wider waiver needs the owner's approval, recorded by the controller as a "
-                    f"'Waiver-Approved: <date> <ruling or task>' trailer") for x in grew]
+                    f"{x} — a new or wider waiver, or a change to a guard, needs the owner's approval, recorded "
+                    f"by the controller as a 'Waiver-Approved: <date> <ruling or task>' trailer") for x in grew]
 
 
-def git_text(*args: str) -> str:
-    r = subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, errors="replace")
+def git_text(*args: str, repo: Path | None = None) -> str:
+    r = subprocess.run(["git", "-C", str(repo or REPO), *args], capture_output=True, text=True, errors="replace")
     return r.stdout if r.returncode == 0 else ""
 
 
-def commit_waiver_findings(c: str) -> list[Finding]:
-    parent = git_text("rev-parse", "--verify", "-q", f"{c}^1").strip()
-    msg = git_text("log", "-1", "--format=%B", c)
-    old = git_text("show", f"{parent}:{WAIVERS_REL}") if parent else ""
-    new = git_text("show", f"{c}:{WAIVERS_REL}")
-    diff = git_text("diff", "--no-color", "-U0", parent, c) if parent else git_text("show", "--format=", "-U0", c)
+def commit_waiver_findings(c: str, repo: Path | None = None) -> list[Finding]:
+    # The rule binds from the first commit of the guard regime (the one that added family-guards.toml,
+    # Task 0, 2026-11-25): older commits changed guard tests in the ordinary way, before there was a rule.
+    # A commit is under it when IT OR ANY OF ITS PARENTS has the file, so deleting the file can't take a
+    # commit out of the rule (H1).
+    parents = git_text("rev-list", "--parents", "-n", "1", c, repo=repo).split()[1:]
+    if not any(git_text("ls-tree", "--name-only", x, "family-guards.toml", repo=repo).strip() for x in [c, *parents]):
+        return []
+    parent = parents[0] if parents else ""
+    msg = git_text("log", "-1", "--format=%B", c, repo=repo)
+    old = git_text("show", f"{parent}:{WAIVERS_REL}", repo=repo) if parent else ""
+    new = git_text("show", f"{c}:{WAIVERS_REL}", repo=repo)
+    diff = (git_text("diff", "--no-color", "-U0", parent, c, repo=repo) if parent
+            else git_text("show", "--format=", "-U0", c, repo=repo))
     return approval_findings(msg, old, new, diff, f"commit {c[:10]}")
+
+
+def regime_canary() -> str:
+    """H1's canary: in a throwaway repo, a commit that deletes family-guards.toml AND edits the guard
+    must be flagged for both. Returns what broke ("" when it held)."""
+    with tempfile.TemporaryDirectory(prefix="hops-guard-") as td:
+        r = Path(td)
+        g = lambda *a: subprocess.run(["git", "-C", td, "-c", "user.email=c@example.invalid", "-c", "user.name=c",
+                                       "-c", "core.hooksPath=/dev/null", *a], capture_output=True, text=True)
+        g("init", "-q")
+        (r / "scripts" / "lib").mkdir(parents=True)
+        (r / "family-guards.toml").write_text("[repo]\n")
+        (r / "scripts/lib/tenet_guards.py").write_text("a = 1\n")
+        g("add", "-A"); g("commit", "-qm", "base")
+        (r / "family-guards.toml").unlink()
+        (r / "scripts/lib/tenet_guards.py").write_text("a = 2\n")
+        g("add", "-A"); g("commit", "-qm", "drop the rule")
+        c = g("rev-parse", "HEAD").stdout.strip()
+        if not c:
+            return "the throwaway repo couldn't be made"
+        got = " ".join(x.text for x in commit_waiver_findings(c, repo=r))
+        missing = [p for p in ("family-guards.toml", "scripts/lib/tenet_guards.py") if p not in got]
+        return f"a commit deleting family-guards.toml wasn't flagged for {', '.join(missing)}" if missing else ""
 
 
 APPROVAL_CANARIES = [  # (why, msg, old waivers, new waivers, diff, must flag)
@@ -1672,12 +1777,26 @@ APPROVAL_CANARIES = [  # (why, msg, old waivers, new waivers, diff, must flag)
     ("a glob narrowed to one file", "x", "g | a/* | c | 2 | Task 1 | 2026-11-25\n", "g | a/b.go | c | 1 | Task 1 | 2026-11-25\n", "", False),
     ("a narrow line added beside the unchanged wide one", "x", "g | a/* | c | 1 | Task 1 | 2026-11-25\n",
      "g | a/b.go | c | 1 | Task 1 | 2026-11-25\ng | a/* | c | 1 | Task 1 | 2026-11-25\n", "", True),
+    ("a ×1 glob split into two ×1 lines", "x", "g | a/* | c | 1 | Task 1 | 2026-11-25\n",
+     "g | a/b.go | c | 1 | Task 1 | 2026-11-25\ng | a/d.go | c | 1 | Task 1 | 2026-11-25\n", "", True),
+    ("a ×2 glob split into two ×1 lines", "x", "g | a/* | c | 2 | Task 1 | 2026-11-25\n",
+     "g | a/b.go | c | 1 | Task 1 | 2026-11-25\ng | a/d.go | c | 1 | Task 1 | 2026-11-25\n", "", False),
+    ("a guard file changed", "x", "", "", "+++ b/scripts/lib/tenet_guards.py\n@@ -1,1 +1,1 @@\n-a\n+b\n", True),
+    ("a vitest guard changed", "x", "", "", "+++ b/frontend/src/lib/newTabGuard.test.ts\n@@ -1,1 +1,1 @@\n-a\n+b\n", True),
+    ("a waiver line deleted", "x", "g | a.go | b | 1 | Task 1 | 2026-11-25\n", "",
+     "+++ b/scripts/guard-waivers.txt\n@@ -1,1 +0,0 @@\n-g | a.go | b | 1 | Task 1 | 2026-11-25\n", False),
+    ("a waiver count lowered", "x", "g | a.go | b | 2 | Task 1 | 2026-11-25\n", "g | a.go | b | 1 | Task 1 | 2026-11-25\n",
+     "+++ b/scripts/guard-waivers.txt\n@@ -1,1 +1,1 @@\n-g | a.go | b | 2 | Task 1 | 2026-11-25\n+g | a.go | b | 1 | Task 1 | 2026-11-25\n", False),
+    ("the waivers file's text changed", "x", "", "", "+++ b/scripts/guard-waivers.txt\n@@ -1,0 +1,1 @@\n+# a new rule\n", True),
     ("an inline waiver reworded", "x", "", "", "+++ b/a.go\n@@ -1,1 +1,1 @@\n-\treturn nil // nsf: allow it is ok\n+\treturn nil // nsf: allow the file is optional here\n", False),
 ]
 
 
 def approval_canaries() -> list[str]:
     broken = []
+    why = regime_canary()
+    if why:
+        broken.append("guard regime: " + why)
     for why, msg, old, new, diff, must in APPROVAL_CANARIES:
         got = bool(approval_findings(msg, old, new, diff, "canary"))
         if got != must:
@@ -1737,25 +1856,94 @@ def approved_commits(rng: str) -> list[tuple[str, str, list[str]]]:
     return out
 
 
-def confirmed_by_file(path: Path, hashes: list[str]) -> bool:
+def confirmed_by_text(text: str, hashes: list[str]) -> bool:
     """The per-push confirmation file names every approved commit being pushed (full or 10-character hashes)."""
-    try:
-        listed = {w.strip() for w in path.read_text().split() if w.strip()}
-    except OSError:
-        return False
+    listed = {w.strip() for w in text.split() if w.strip()}
     return all(h in listed or h[:10] in listed for h in hashes)
 
 
+HASHES_FILE_REL = "hops-guard-hashes.json"      # inside .git: the outside guard files as last confirmed
+
+
+def outside_guard_hashes() -> dict:
+    """sha256 of each guard file that lives OUTSIDE the repo (the family checks, the private-name list),
+    so a push shows when one changed since the last confirmed push."""
+    import hashlib
+    out = {}
+    runner = family_runner()
+    files = sorted((runner.parent / "checks").glob("*.py")) + [runner] if runner else []
+    files.append(PRIVATE_PATTERNS_FILE)
+    for p in files:
+        try:
+            out[str(p)] = hashlib.sha256(p.read_bytes()).hexdigest()
+        except OSError:
+            out[str(p)] = "(missing)"
+    return out
+
+
+def show_outside_hashes(gitdir: Path) -> dict:
+    now = outside_guard_hashes()
+    try:
+        last = json.loads((gitdir / HASHES_FILE_REL).read_text())
+    except (OSError, ValueError):
+        last = None
+    changed = [] if last is None else sorted(k for k in set(now) | set(last) if now.get(k) != last.get(k))
+    print("[pre-push] guard files outside the repo (sha256):")
+    for k, v in sorted(now.items()):
+        print(f"    {v[:16]}  {k}" + ("   <-- CHANGED since the last confirmed push" if k in changed else ""))
+    if last is None:
+        print("    (no earlier confirmed push to compare with: these are recorded now)")
+    elif changed:
+        print(f"!!! {len(changed)} guard file(s) outside the repo CHANGED since the last confirmed push (marked above). "
+              f"The owner should know why before this push.")
+    else:
+        print("    none changed since the last confirmed push")
+    return now
+
+
+def record_outside_hashes(gitdir: Path, now: dict) -> None:
+    (gitdir / HASHES_FILE_REL).write_text(json.dumps(now, indent=1, sort_keys=True))
+
+
+def take_confirm_file(p: Path) -> str | None:
+    """Read the per-push confirmation file and delete it at once: its text, or None when there was none."""
+    try:
+        text = p.read_text()
+    except FileNotFoundError:
+        return None
+    except OSError:
+        text = None
+    p.unlink(missing_ok=True)
+    if p.exists():
+        raise OSError("still there after delete")
+    return text
+
+
 def confirm_approvals(rng: str) -> int:
+    t = "abcdef1234 0123456789abcdef\n"
+    if not confirmed_by_text(t, ["abcdef1234ffff", "0123456789abcdef"]) or confirmed_by_text(t, ["fedcba9876"]):
+        print("✗ GUARD BROKEN: the approval confirmation check missed its canary")
+        return 2
+    # The per-push confirmation file is read, then DELETED, at the start of every run, whatever happens
+    # next: a "no", a push with no approvals, or an error never leaves it to be honoured later (G2).
     with tempfile.TemporaryDirectory(prefix="hops-guard-") as td:
-        p = Path(td) / "c"
-        p.write_text("abcdef1234 0123456789abcdef\n")
-        if not confirmed_by_file(p, ["abcdef1234ffff", "0123456789abcdef"]) or confirmed_by_file(p, ["fedcba9876"]):
-            print("✗ GUARD BROKEN: the approval confirmation check missed its canary")
+        p = Path(td) / CONFIRM_FILE_REL
+        p.write_text("abcdef1234\n")
+        if take_confirm_file(p) != "abcdef1234\n" or p.exists() or take_confirm_file(p) is not None:
+            print("✗ GUARD BROKEN: the confirmation file wasn't read and deleted as it must be")
             return 2
+    gitdir = Path(git_text("rev-parse", "--absolute-git-dir").strip() or (REPO / ".git"))
+    cfile = gitdir / CONFIRM_FILE_REL
+    try:
+        confirmed_text = take_confirm_file(cfile)
+    except OSError as ex:
+        print(f"✗ GUARD BROKEN: {cfile} couldn't be deleted, so it could be honoured twice: {ex}")
+        return 2
+    hashes = show_outside_hashes(gitdir)
     found = approved_commits(rng)
     if not found:
         print("[pre-push] no commit being pushed carries a waiver approval")
+        record_outside_hashes(gitdir, hashes)
         return 0
     print(f"!!! {len(found)} commit(s) being pushed carry a waiver approval. Each must be one the owner gave:")
     for c, subject, lines in found:
@@ -1765,15 +1953,13 @@ def confirm_approvals(rng: str) -> int:
         for x in approval_findings("", git_text("show", f"{c}^1:{WAIVERS_REL}"), git_text("show", f"{c}:{WAIVERS_REL}"),
                                    git_text("diff", "--no-color", "-U0", f"{c}^1", c), c[:10]):
             print(f"!!!       {x.text.split(' — ')[0]}")
-    gitdir = Path(git_text("rev-parse", "--absolute-git-dir").strip() or (REPO / ".git"))
-    cfile = gitdir / CONFIRM_FILE_REL
     try:
         with open("/dev/tty", "r+") as tty:
             tty.write("Type yes to push these approvals: ")
             tty.flush()
             ok = tty.readline().strip() == "yes"
     except OSError:
-        ok = confirmed_by_file(cfile, [c for c, _, _ in found])
+        ok = confirmed_text is not None and confirmed_by_text(confirmed_text, [c for c, _, _ in found])
         if not ok:
             print(f"✗ Not pushed: no terminal to ask on. To confirm these approvals for this one push, write their "
                   f"hashes into {cfile} (it is deleted once used), then push again.")
@@ -1781,7 +1967,7 @@ def confirm_approvals(rng: str) -> int:
     if not ok:
         print("✗ Not pushed: the approvals weren't confirmed.")
         return 1
-    cfile.unlink(missing_ok=True)                 # per push: used once
+    record_outside_hashes(gitdir, hashes)
     print("✓ approvals confirmed for this push")
     return 0
 

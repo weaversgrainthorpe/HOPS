@@ -636,7 +636,7 @@ func TestUnknownFieldNamesCutAndCapped(t *testing.T) {
 	}
 	b.WriteString("]")
 	data := b.Bytes()
-	growthCheck(t, 60<<20, func() {
+	growthCheck(t, 40<<20, func() {
 		_, notes, err := ConvertFromHeimdall(data)
 		if err != nil {
 			t.Fatal(err)
@@ -682,7 +682,7 @@ func TestYAMLAliasExpansionTiedToFileSize(t *testing.T) {
 		fmt.Fprintf(&y, "                - id: e%d\n                  name: E%d\n                  url: https://a.example\n                  description: *s\n", i, i)
 	}
 	data := []byte(y.String())
-	growthCheck(t, 60<<20, func() {
+	growthCheck(t, 40<<20, func() {
 		err := CheckImportLimits(data)
 		if !errors.Is(err, ErrImportTooLarge) || !strings.Contains(err.Error(), "aliases") {
 			t.Errorf("want refused from its aliases, got %v", err)
