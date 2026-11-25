@@ -509,7 +509,7 @@ export function createRunApi(deps: RunApiDeps): RunApi {
  * Resolves true when it was, false when the body ran out first. If no bytes arrive for idleMs,
  * onIdle is called (which aborts the fetch) and the read is ended.
  */
-async function readEvents(res: Response, on: (e: RunEvent) => boolean, idleMs: number, onIdle: () => void): Promise<boolean> {
+export async function readEvents(res: Response, on: (e: RunEvent) => boolean, idleMs: number, onIdle: () => void): Promise<boolean> {
 	if (!res.body) return false;
 	const reader = res.body.getReader();
 	const decoder = new TextDecoder();
@@ -520,11 +520,33 @@ async function readEvents(res: Response, on: (e: RunEvent) => boolean, idleMs: n
 		timer = setTimeout(() => {
 			onIdle();
 			// Also end the read itself: an aborted fetch doesn't always end a body already being read.
-			reader.cancel().catch(() => {}); // nsf: allow ends a read that is already over; onIdle says what happened
+			reader.cancel().catch(() => {}); // nsf: allow This ends a read that is already over, and onIdle says what happened.
 		}, idleMs);
 	};
+	let over: boolean;
 	try {
 		arm();
+		over = await readUntilOver();
+	} catch (e) {
+		if (timer !== undefined) clearTimeout(timer);
+		// The read's own failure is what the caller shows ("The output stream dropped (…)"). A cancel
+		// failing as well is kept with it, as its cause, never dropped.
+		const cancelFailure = await reader.cancel().then(
+			() => undefined,
+			(c: unknown) => c
+		);
+		if (cancelFailure !== undefined && e instanceof Error && e.cause === undefined) {
+			(e as Error & { cause?: unknown }).cause = cancelFailure;
+		}
+		throw e;
+	}
+	if (timer !== undefined) clearTimeout(timer);
+	// After a clean end: a cancel that fails means the stream broke, so it goes to the caller's
+	// failure path (shown, and reconnected while the run isn't over), never dropped here.
+	await reader.cancel();
+	return over;
+
+	async function readUntilOver(): Promise<boolean> {
 		for (;;) {
 			const { done, value } = await reader.read();
 			if (done) return false;
@@ -534,11 +556,6 @@ async function readEvents(res: Response, on: (e: RunEvent) => boolean, idleMs: n
 				if (ev && on(ev)) return true;
 			}
 		}
-	} finally {
-		if (timer !== undefined) clearTimeout(timer);
-		reader.cancel().catch(() => {
-			// Already closed or errored: nothing more to read either way.
-		});
 	}
 }
 

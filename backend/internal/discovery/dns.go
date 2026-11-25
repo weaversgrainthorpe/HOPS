@@ -259,8 +259,12 @@ func attemptAXFR(ctx context.Context, resolverIP, zone string, allow hostAllowli
 		// we just consume A records.
 		for records < axfrMaxRecords {
 			hdr, err := p.AnswerHeader()
+			if errors.Is(err, dnsmessage.ErrSectionDone) {
+				break // the end of this message's answers: the transfer goes on in the next one
+			}
 			if err != nil {
-				break // nsf: allow the parser's end-of-section answer is the normal end of the transfer
+				// A malformed or cut-off answer: what was read is only part of the zone.
+				return fmt.Errorf("the transfer stopped partway: a malformed answer: %w", err)
 			}
 			records++
 			switch hdr.Type {

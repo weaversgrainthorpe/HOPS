@@ -41,7 +41,10 @@ func nssmServices() ([]serviceCommand, []string, error) {
 	for _, name := range names {
 		k, err := registry.OpenKey(root, name+`\Parameters`, registry.QUERY_VALUE)
 		if err != nil {
-			continue // nsf: allow a service with no Parameters key isn't one HOPS installed
+			if p := serviceKeyProblem(name, err, registry.ErrNotExist); p != "" {
+				problems = append(problems, p)
+			}
+			continue
 		}
 		app, err := regString(k, "Application")
 		if err != nil || !isHOPSProgram(app) || !strings.HasSuffix(strings.ToLower(app), ".exe") {

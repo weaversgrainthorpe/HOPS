@@ -20,6 +20,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Settings › Icons: managing the uploaded icons and the user's icon
@@ -835,6 +836,23 @@ func writeJSONBody(w http.ResponseWriter, v any) {
 type leftoverState struct {
 	mu    sync.Mutex
 	files map[string]string
+	// dirErr: the icons folder itself couldn't be read, so leftovers in it couldn't even be looked for.
+	dirErr string
+}
+
+func (s *leftoverState) setDirErr(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dirErr = ""
+	if err != nil {
+		s.dirErr = plainerr.Reason(err)
+	}
+}
+
+func (s *leftoverState) dirProblem() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.dirErr
 }
 
 func (s *leftoverState) add(path string, err error) {
@@ -868,9 +886,24 @@ func (s *leftoverState) retry() []string {
 // delete left in <data>/icons; any it can't remove become an admin notice.
 func (r *Router) sweepIconLeftovers() {
 	dir := filepath.Join(r.config.DataDir, "icons")
-	matches, err := filepath.Glob(filepath.Join(dir, "*.deleting"))
+	// os.ReadDir, not filepath.Glob: a data folder whose name holds [, * or ? would make the pattern
+	// fail or match the wrong files, and the sweep would quietly do nothing.
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		r.iconLeftovers.setDirErr(nil)
+		return // no icons folder yet: nothing was ever deleted from it
+	}
 	if err != nil {
-		return // nsf: allow Glob fails only on a malformed pattern, and this one is fixed
+		slog.Warn("icons: could not look for leftovers from an interrupted delete", "component", "icons", "path", dir, "error", err)
+		r.iconLeftovers.setDirErr(err)
+		return
+	}
+	r.iconLeftovers.setDirErr(nil)
+	var matches []string
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".deleting") {
+			matches = append(matches, filepath.Join(dir, e.Name()))
+		}
 	}
 	for _, m := range matches {
 		if err := os.Remove(m); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -885,6 +918,15 @@ func (r *Router) sweepIconLeftovers() {
 // iconLeftoverNotice is the sticky admin notice for icon files that couldn't
 // be removed, if any remain.
 func (r *Router) iconLeftoverNotice() (notice, bool) {
+	if why := r.iconLeftovers.dirProblem(); why != "" {
+		return notice{
+			ID: "icon-leftover-files",
+			Text: fmt.Sprintf("HOPS couldn't look in %s for icon files left by an interrupted delete (%s), so any there stay. "+
+				"Check that HOPS can read that folder; HOPS looks again at its next start.", filepath.Join(r.config.DataDir, "icons"), why),
+			Level:  "warning",
+			Sticky: true,
+		}, true
+	}
 	left := r.iconLeftovers.retry()
 	if len(left) == 0 {
 		return notice{}, false

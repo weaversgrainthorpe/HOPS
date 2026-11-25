@@ -85,6 +85,7 @@ type Router struct {
 	appCSP           string        // CSP for app pages and API responses, with the SPA's inline-script hashes (csp.go)
 	mu               sync.RWMutex  // guards trustedProxies (rebuilt on settings change requires restart, but the slice itself is accessed concurrently)
 	trustedProxies   []*net.IPNet  // parsed at construction from settings.proxy.trusted_cidrs
+	trustedListBad   bool          // the saved trusted proxy list couldn't be read: none is trusted (trustedListNotice)
 	notices          noticeState   // dismissed one-time notices (notices.go)
 	sampleProblem    string        // why the built-in Sample fails the save checks, or "" (sample_check.go)
 	sampleAddProblem string        // why the one-time add of the 3.2 sample failed at start, or "" (sample_check.go)
@@ -348,6 +349,12 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		rateLimit = 20
 	}
 
+	// The trusted proxy list. One that can't be read trusts no proxy, and an admin notice says so.
+	trustedList, trustedListErr := settingsSvc.GetStringList(settings.KeyProxyTrustedCIDRs)
+	if trustedListErr != nil {
+		slog.Error("the saved trusted proxy list can't be read; trusting no proxy", "component", "settings", "error", trustedListErr)
+	}
+
 	// The backup manager is shared with main.go (startup backup, restore at
 	// start), so the failures it records reach the UI.
 	dbPath := filepath.Join(cfg.DataDir, "hops.db")
@@ -386,7 +393,8 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		discoveryOrch:    discoveryOrch,
 		shutdownReq:      make(chan struct{}),
 		cleanupStop:      make(chan struct{}),
-		trustedProxies:   parseTrustedProxyCIDRs(settingsSvc.GetStringList(settings.KeyProxyTrustedCIDRs)),
+		trustedProxies:   parseTrustedProxyCIDRs(trustedList),
+		trustedListBad:   trustedListErr != nil || settingsSvc.Adjustments()[settings.KeyProxyTrustedCIDRs] != "",
 		runLimiter:       NewRateLimiter(runsPerMinute, time.Minute),
 		tileCheckLimiter: NewRateLimiter(tileChecksPerMinute, time.Minute),
 		statusLimiter:    NewRateLimiter(statusBatchesPerMinute, time.Minute),

@@ -841,17 +841,19 @@ func (s *Service) GetBool(key string) bool {
 	return false
 }
 
-// GetStringList parses a JSON string array setting (e.g. trusted CIDRs).
-func (s *Service) GetStringList(key string) []string {
+// GetStringList parses a JSON string array setting (e.g. trusted CIDRs). A value that isn't a JSON
+// list of strings is an error, never a quiet empty list: the caller says so (R2). (A damaged stored
+// value is normally already used as the default at load and reported through Adjustments.)
+func (s *Service) GetStringList(key string) ([]string, error) {
 	raw := s.Get(key)
 	if raw == "" {
-		return nil
+		return nil, nil
 	}
 	var out []string
 	if err := json.Unmarshal([]byte(raw), &out); err != nil {
-		return nil // nsf: allow values are saved as validated JSON lists; a damaged one reads as the safe empty list
+		return nil, fmt.Errorf("the saved %s isn't a list HOPS can read: %w", key, err)
 	}
-	return out
+	return out, nil
 }
 
 // --- validation ---

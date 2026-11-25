@@ -196,6 +196,18 @@ func TestAttemptAXFR_RefusalVsCutOff(t *testing.T) {
 	if err := attemptAXFR(context.Background(), "127.0.0.1", "lan", newHostAllowlist(nil), newPassiveHints()); err == nil {
 		t.Error("cut off mid-message: nil, want an error")
 	}
+	// A whole message whose header promises an answer that isn't there: a transfer that stopped
+	// partway, never "the end of the zone".
+	serve(func(c net.Conn) {
+		buf := make([]byte, 512)
+		_, _ = c.Read(buf)
+		msg := []byte{0, 0, 0x84, 0, 0, 0, 0, 1, 0, 0, 0, 0} // QR AA, RCODE 0, QD 0, AN 1
+		_, _ = c.Write(append([]byte{0, byte(len(msg))}, msg...))
+		c.Close()
+	})
+	if err := attemptAXFR(context.Background(), "127.0.0.1", "lan", newHostAllowlist(nil), newPassiveHints()); err == nil || !strings.Contains(err.Error(), "stopped partway") {
+		t.Errorf("a malformed answer: %v, want the transfer said to have stopped partway", err)
+	}
 }
 
 func TestAXFRWarning(t *testing.T) {

@@ -296,9 +296,9 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
             const parsed = JSON.parse(text);
             if (parsed && typeof parsed === 'object') parsedBody = parsed;
             if (parsed && typeof parsed.error === 'string') serverMsg = parsed.error;
-          } catch { /* nsf: allow not JSON — leave serverMsg empty */ }
+          } catch { /* nsf: allow An answer that isn't JSON leaves serverMsg empty, and the status's own sentence is shown. */ }
         }
-      } catch { /* nsf: allow body unreadable */ }
+      } catch { /* nsf: allow A body that can't be read leaves serverMsg empty, and the status's own sentence below is shown instead. */ }
       // HOPS writes its failures as {"error": "..."}; a proxy's error page is not that.
       hopsBody = typeof parsedBody?.error === 'string';
       if (response.status === 409 && parsedBody?.error === 'conflict') {
@@ -729,7 +729,7 @@ async function readAuthCheck(signal: AbortSignal): Promise<AuthStatus> {
   let body: unknown = null;
   try {
     body = JSON.parse(text);
-  } catch { /* nsf: allow not JSON: a proxy's page, handled below */ }
+  } catch { /* nsf: allow An answer that isn't JSON is a proxy's page, which is handled below. */ }
   const fields = (body && typeof body === 'object' ? body : {}) as { authenticated?: unknown; mustChangePassword?: unknown; error?: unknown; signInNotice?: unknown };
   // A proxy's 502/503/504 page: HOPS can't be reached. HOPS's own 503 (it couldn't read its database
   // to check the sign-in, Task 162 H2) carries its words, and is a failure with them, not "can't reach".
@@ -1055,7 +1055,7 @@ export async function releaseEditLease(id: string, token: string): Promise<boole
     body: JSON.stringify({ token }),
   });
   if (!response.ok) throw withHttpStatus(new Error("HOPS couldn't note that you stopped editing; another browser may have to wait a few minutes before it can edit."), response.status);
-  const body = await response.json().catch(() => null); // nsf: allow an answer that isn't JSON reads as not released (false), which the caller handles
+  const body = await response.json().catch(() => null); // nsf: allow An answer that isn't JSON reads as not released (false), which the caller handles.
   return body?.released === true;
 }
 
@@ -1215,7 +1215,7 @@ async function postImport(file: File, fields: Record<string, string>): Promise<u
   if (!response.ok) {
     // Being edited in another browser (Replace): the same error, and Take over offered, as fetchAPI.
     if (response.status === 409) {
-      const body = await response.clone().json().catch(() => null); // nsf: allow a 409 whose body isn't JSON is the plain refusal handled below
+      const body = await response.clone().json().catch(() => null); // nsf: allow A 409 whose body isn't JSON is the plain refusal, handled below.
       if (body?.editLease === true) {
         const lease = editLeaseErrorOf(body);
         editLeaseRefused?.(lease);
@@ -1488,7 +1488,14 @@ async function fetchHelpersAPI(endpoint: string, options: RequestInit = {}): Pro
     noteSessionExpired();
     throw new Error('SESSION_EXPIRED');
   }
-  const text = await response.text().catch(() => '');
+  let text = '';
+  try {
+    text = await response.text();
+  } catch {
+    // A body cut off on its way: never a quiet empty answer (R2). On a refusal, the status's own
+    // sentence below says what happened instead.
+    if (response.ok) throw new Error("HOPS's answer was cut off before it all arrived. Try again.");
+  }
   let body: unknown = null;
   try {
     body = text ? JSON.parse(text) : null;
@@ -1868,7 +1875,7 @@ export interface SettingsRuntime {
   /** The saved port couldn't be used at start: HOPS went back to the last one that worked (said in fallbackText). */
   fallback?: { wantedPort: number; wantedListen: string; usingPort: number; usingListen: string; reason: string };
   fallbackText?: string;
-  /** The systemd service HOPS runs as ("hops-staging"): the restart commands name it. Absent when it isn't one. */
+  /** The systemd service HOPS runs as ("hops-test"): the restart commands name it. Absent when it isn't one. */
   systemdUnit?: string;
   /** systemdUnit is a per-user service (systemctl --user). */
   systemdUser?: boolean;

@@ -958,8 +958,12 @@ func (bm *BackupManager) keepSetLocked() (keepSet, []string) {
 		stagedRecorded = true
 	}
 	for _, p := range []string{PendingRestorePath(bm.dbPath), PendingRestorePath(bm.dbPath) + ".tmp"} {
-		if _, err := os.Lstat(p); err != nil {
-			continue // nsf: allow no staged restore file at this name: nothing to record
+		if _, err := lstatFile(p); err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				// It may be there and unreadable: its images can't be known, so none may be removed.
+				unreadable = append(unreadable, filepath.Base(p)+": "+err.Error())
+			}
+			continue
 		}
 		if !stagedRecorded {
 			keep.unknownBlockers = append(keep.unknownBlockers, "a restore is being staged or waiting to be applied without a record of its images")

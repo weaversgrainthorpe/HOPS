@@ -239,6 +239,9 @@ func (r *Router) attachNotices(w http.ResponseWriter, stored configdoc.Obj, view
 	if n, ok := r.iconLeftoverNotice(); ok {
 		adminNotices = append(adminNotices, n)
 	}
+	if n, ok := r.trustedListNotice(); ok {
+		adminNotices = append(adminNotices, n)
+	}
 	if n, ok := r.iconAdoptNotice(); ok {
 		adminNotices = append(adminNotices, n)
 	}

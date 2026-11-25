@@ -289,7 +289,7 @@ func TestGetIntReturnsParsed(t *testing.T) {
 
 func TestGetStringListEmpty(t *testing.T) {
 	s := newTestService(t)
-	if got := s.GetStringList(KeyProxyTrustedCIDRs); len(got) != 0 {
+	if got, err := s.GetStringList(KeyProxyTrustedCIDRs); err != nil || len(got) != 0 {
 		t.Errorf("default trusted_cidrs should be empty, got %v", got)
 	}
 }
@@ -299,7 +299,10 @@ func TestGetStringListPopulated(t *testing.T) {
 	if err := s.Set(KeyProxyTrustedCIDRs, `["10.0.0.0/8","192.168.1.5/32"]`); err != nil {
 		t.Fatal(err)
 	}
-	got := s.GetStringList(KeyProxyTrustedCIDRs)
+	got, err := s.GetStringList(KeyProxyTrustedCIDRs)
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := []string{"10.0.0.0/8", "192.168.1.5/32"}
 	if len(got) != len(want) {
 		t.Fatalf("expected %d entries, got %d (%v)", len(want), len(got), got)
@@ -1019,5 +1022,18 @@ func TestUnreadableStoredValueUsesDefaultAndIsReported(t *testing.T) {
 	s, _ := newServiceWithRows(t, map[string]string{KeyStatusCheckIntervalMinutes: "7", KeyProxyTrustedCIDRs: `["192.0.2.0/24"]`})
 	if len(s.Adjustments()) != 0 {
 		t.Errorf("readable values reported: %v", s.Adjustments())
+	}
+}
+
+// A list that can't be read is an error, never a quiet empty list (R2). Load normally catches a
+// damaged stored list first (TestUnreadableStoredValueUsesDefaultAndIsReported); this is the
+// reader's own refusal, for any value that still reaches it.
+func TestGetStringListUnreadableIsAnError(t *testing.T) {
+	s := newTestService(t)
+	s.mu.Lock()
+	s.cache[KeyProxyTrustedCIDRs] = "10.0.0.0/8"
+	s.mu.Unlock()
+	if got, err := s.GetStringList(KeyProxyTrustedCIDRs); err == nil || got != nil {
+		t.Fatalf("GetStringList of a damaged value = %v, %v; want nil and an error", got, err)
 	}
 }

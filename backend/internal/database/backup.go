@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -1402,6 +1403,10 @@ func removeJournal(dbPath string) error {
 // removeFile is os.Remove; tests inject failures.
 var removeFile = os.Remove
 
+// lstatFile is os.Lstat, a test seam (nil-free: tests swap it for a failing one) so the "can't look"
+// errors, as opposed to "isn't there", can be proven to reach the caller.
+var lstatFile = os.Lstat
+
 // ClearLeftoverJournal removes a journal left by a completed restore (state
 // "applied", nothing moved aside, nothing staged). RestoreBackup calls it
 // before staging; a journal it can't remove refuses the new restore.
@@ -1455,8 +1460,11 @@ func moveAsideBack(dbPath string) error {
 	var errs []string
 	for _, suf := range dbFileSuffixes {
 		from := dbPath + preApplySuffix + suf
-		if _, err := os.Lstat(from); err != nil {
-			continue // nsf: allow nothing was moved aside under this name, so there is nothing to move back
+		if _, err := lstatFile(from); err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				errs = append(errs, fmt.Sprintf("can't check %s: %v", from, err))
+			}
+			continue
 		}
 		if _, err := os.Lstat(dbPath + suf); err == nil {
 			errs = append(errs, fmt.Sprintf("%s already exists", dbPath+suf))

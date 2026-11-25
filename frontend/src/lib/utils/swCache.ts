@@ -127,11 +127,11 @@ export async function networkOrKept(
     const first = await Promise.race([network, slow]);
     if (first) return first;
     // The server may still answer: a copy that can't be read is no reason to stop waiting for it.
-    const kept = await keptCopy().catch(() => undefined); // nsf: allow a copy that can't be read is the same as none
+    const kept = await keptCopy().catch(() => undefined); // nsf: allow A kept copy that can't be read is the same as none.
     return kept ? markKept(kept) : await network;
   } catch {
     // A copy that can't be read is the same as none: the app's offline answer, never a rejection.
-    const kept = await keptCopy().catch(() => undefined); // nsf: allow a copy that can't be read is the same as none
+    const kept = await keptCopy().catch(() => undefined); // nsf: allow A kept copy that can't be read is the same as none.
     if (kept) return markKept(kept);
     return new Response(JSON.stringify({ error: 'offline' }), {
       status: 503,
@@ -172,8 +172,14 @@ export async function dropGoneDashboardCopies(cache: KeepCache, fresh: Set<strin
       const id = decodeURIComponent(path.slice('/api/config/dashboard/'.length));
       if (!fresh.has(id)) await cache.delete(req);
     } else if (path === '/api/config') {
-      const ids = await (await cache.match(req))?.json().then(dashboardIdsIn, () => null);
-      if (ids === undefined) continue;
+      const kept = await cache.match(req);
+      if (!kept) continue;
+      let ids: Set<string> | null;
+      try {
+        ids = dashboardIdsIn(await kept.json());
+      } catch {
+        ids = null; // a kept copy that can't be read is stale: deleted just below
+      }
       if (ids === null || [...ids].some((id) => !fresh.has(id))) await cache.delete(req);
     }
   }
