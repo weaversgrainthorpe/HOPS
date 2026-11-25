@@ -881,7 +881,7 @@ func (r *Router) pictureCopyNotice(stored configdoc.Obj) (notice, bool) {
 				}
 			}
 		}
-		return r.pictureNotice(noticePictureCopy, true, strings.Join(problems, " ")+" Until then each icon among them shows HOPS's generic icon and each background shows no picture: HOPS never loads a picture from another site.", links), true
+		return r.pictureNotice(noticePictureCopy, true, strings.Join(problems, " ")+" Until then an icon shows HOPS's generic icon and a background shows only the colour behind it: HOPS never loads a picture from another site.", links), true
 	}
 	if failed > 0 {
 		detail := "(" + strings.Join(failedParts, "; ") + ")"

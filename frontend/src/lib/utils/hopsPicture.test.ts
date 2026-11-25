@@ -11,7 +11,7 @@ describe('isHopsPicture', () => {
 		}
 	});
 	it('is never another site', () => {
-		for (const u of ['https://example.com/a.png', 'http://192.0.2.1/a.png', '//example.com/a.png', '/\\example.com/a.png', 'data:text/html,x', 'javascript:x', 'icons/a.png', '', null, undefined, 3]) {
+		for (const u of ['https://example.com/a.png', 'http://192.0.2.1/a.png', '//example.com/a.png', '/\\example.com/a.png', '/\t/evil.example/x.png', '/\n/evil.example/x.png', '\r//evil.example/x.png', 'data:text/html,x', 'javascript:x', 'icons/a.png', '', null, undefined, 3]) {
 			expect(isHopsPicture(u)).toBe(false);
 		}
 		expect(isWebPictureAddress(' HTTPS://example.com/a.png')).toBe(true);

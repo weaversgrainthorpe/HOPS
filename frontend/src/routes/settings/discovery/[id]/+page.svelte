@@ -21,6 +21,7 @@
   import { page } from '$app/state';
   import Icon from '@iconify/svelte';
   import { drawnIconName } from '$lib/icons/iconSets';
+  import OneIcon from '$lib/components/shared/OneIcon.svelte';
   import { hoverCard } from '$lib/utils/hoverCard';
   import Button from '$lib/components/shared/Button.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
@@ -1046,7 +1047,7 @@
                 {#if isPromoted}
                   {@const catShown = categoryShown($discoveryCategories.list, r.category)}
                   <span class="cat-static">
-                    {#if catShown.icon.startsWith('/')}<img use:chosenIconOnError={catShown.icon} src={iconSrc(catShown.icon, $themeBackdrop)} alt="" width="14" height="14" />{:else if catShown.icon}<Icon icon={catShown.icon} width="14" />{/if}
+                    <OneIcon icon={catShown.icon} size={14} />
                     {catShown.name}
                   </span>
                 {:else if catsReady && !$discoveryCategories.error}

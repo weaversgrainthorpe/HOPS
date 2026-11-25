@@ -125,6 +125,25 @@ describe('IconEditModal: only the icon sets HOPS includes', () => {
 		expect(document.body.innerHTML).not.toContain('iconify.design');
 		expect(document.body.textContent).toContain('click Browse to pick one of the icons that come with HOPS');
 	});
+	it('a name from another set already in this browser\'s icon memory is still never handed on (review N2)', async () => {
+		const { addIcon } = await import('@iconify/svelte');
+		addIcon('logos:docker', { body: '<path d="M0 0h1v1H0z"/>', width: 24, height: 24 });
+		const p = open();
+		p.onIconChange.mockClear();
+		await fireEvent.input(screen.getByRole('combobox'), { target: { value: 'logos:docker' } });
+		await waitFor(() => expect(document.getElementById('icon-preview-status')?.textContent).toContain('"logos:docker" can\'t be used.'));
+		expect(p.onIconChange).not.toHaveBeenCalledWith('logos:docker');
+		expect(document.querySelector('.icon-preview')).toBeNull();
+	});
+	it('a web address typed as a name says how to use a picture from one (review N3)', async () => {
+		open();
+		const input = screen.getByRole('combobox');
+		await fireEvent.input(input, { target: { value: 'https://cdn.example.com/a.png' } });
+		await fireEvent.blur(input);
+		expect(document.getElementById('icon-preview-status')?.textContent).toContain(
+			'To use a picture from a web address, click Upload, or use From address on Settings › Icons.'
+		);
+	});
 	it('with no picture, Save is refused for another set\'s name', async () => {
 		const props = { iconUrl: '', icon: '', onIconChange: vi.fn(), onIconUrlChange: vi.fn(), onIconBgColorChange: vi.fn(), onSave: vi.fn(), onClose: vi.fn() };
 		render(IconEditModal, { props });

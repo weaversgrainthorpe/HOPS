@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isHopsPicture } from '$lib/utils/hopsPicture';
   import { formatCount } from '$lib/utils/formatCount';
   import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import { onMount, tick } from 'svelte';
@@ -162,7 +163,8 @@
 
   function faviconURL(r: DiscoveryResult): string {
     const fp = (r.rawFingerprint ?? {}) as Record<string, unknown>;
-    return typeof fp.favicon_data_url === 'string' ? fp.favicon_data_url : '';
+    // Only a picture inside the page (the server fetched it), never an address: the same guard as every <img> (Task 166).
+    return isHopsPicture(fp.favicon_data_url) ? fp.favicon_data_url : '';
   }
 
   function serverHeader(r: DiscoveryResult): string {

@@ -219,6 +219,15 @@
       untrack(() => pushIcon(''));
       return;
     }
+    // A set HOPS doesn't include is never handed on, even one still in this browser's icon memory from
+    // before (Task 166): said once typing pauses.
+    if (!iconSetIncluded(name)) {
+      previewState = 'waiting';
+      previewTimer = setTimeout(() => {
+        if (token === previewToken) previewState = 'notIncluded';
+      }, PREVIEW_PAUSE_MS);
+      return;
+    }
     if (iconLoaded(name)) {
       previewName = name;
       previewState = 'ready';
@@ -228,8 +237,6 @@
     previewState = 'waiting';
     previewTimer = setTimeout(async () => {
       if (token !== previewToken) return;
-      // A set HOPS doesn't include is never fetched (Task 166): said, and never handed on.
-      if (!iconSetIncluded(name)) { previewState = 'notIncluded'; return; }
       if (ns === 'loading') return; // the effect runs again when the list arrives
       if (ns === 'failed' || !names) { previewState = 'nolist'; return; }
       if (!names.has(name)) {
@@ -255,10 +262,18 @@
     previewState === 'offline' ? 'Preview unavailable (offline).'
     : previewState === 'unknown' ? 'No preview: not a known icon name.'
     : previewState === 'nolist' ? "No preview: the list of icon names couldn't be loaded. Reload the page."
-    : previewState === 'notIncluded' ? `"${iconSearch.trim()}" can't be used. ${ICON_SETS_WORDS} Click Browse to pick one.`
+    : previewState === 'notIncluded' ? notIncludedWords(iconSearch.trim())
     : previewState === 'loading' ? 'Loading preview…'
     : ''
   );
+
+  /** Why a typed name can't be used: which sets can, and, for a web address, how to use a picture from one. */
+  function notIncludedWords(name: string): string {
+    const web = /^https?:\/\//i.test(name)
+      ? ' To use a picture from a web address, click Upload, or use From address on Settings › Icons.'
+      : '';
+    return `"${name}" can't be used. ${ICON_SETS_WORDS} Click Browse to pick one.${web}`;
+  }
 
   /** On leaving the field or closing the dialog, the parent gets whatever was typed. A name in
    *  a fully listed set (mdi, simple-icons) that is not in the list is marked missing first, so

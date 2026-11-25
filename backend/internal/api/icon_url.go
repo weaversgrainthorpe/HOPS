@@ -12,10 +12,11 @@ import (
 )
 
 // An item's iconUrl is shown as <img src>. HOPS itself writes an uploaded
-// icon (/icons/<file>), a packaged icon (/api/icons/dashboard/<file>), and
-// keeps http(s) image addresses (the editor, the add page, the converters);
+// icon (/icons/<file>) and a packaged icon (/api/icons/dashboard/<file>);
 // a data:image, a preset (/presets/<file>) and an uploaded background
-// (/backgrounds/<file>) are accepted too. Anything else
+// (/backgrounds/<file>) are accepted too. An http(s) address is only ever one
+// an import couldn't copy yet (kept for Retry, never drawn: Task 166); a save
+// never adds one (newWebPictureError, below). Anything else
 // (a path outside those, a ".." step, another scheme) is refused on import and
 // save, so an imported file can't point a viewer's browser elsewhere.
 

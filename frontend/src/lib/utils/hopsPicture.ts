@@ -13,7 +13,8 @@
  */
 export function isHopsPicture(url: unknown): url is string {
 	if (typeof url !== 'string') return false;
-	const s = url.trim();
+	// The browser's address parser drops tabs and line breaks ("/\t/host" is "//host"): so does this.
+	const s = url.replace(/[\t\n\r]/g, '').trim();
 	if (s.startsWith('/')) return !s.startsWith('//') && !s.startsWith('/\\');
 	return /^data:image\//i.test(s);
 }
