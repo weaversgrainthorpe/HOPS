@@ -709,12 +709,32 @@ func (bm *BackupManager) createBackup(reason string, db *sql.DB) (string, error)
 
 // ListBackups returns a list of available backups sorted by date (newest first)
 func (bm *BackupManager) ListBackups() ([]BackupInfo, error) {
+	list, _, err := bm.ListBackupsChecked()
+	return list, err
+}
+
+// BackupListing is what ListBackupsChecked found besides the list: what the
+// Backups page must say rather than show a short or empty list as complete
+// (Task 162, L1/L2).
+type BackupListing struct {
+	// Unreadable names the backup files whose details couldn't be read, so
+	// they aren't in the list.
+	Unreadable []string
+	// FolderMissing: the backups folder isn't there at all.
+	FolderMissing bool
+}
+
+// ListBackupsChecked is ListBackups that also says which backup files it
+// left out because they couldn't be read, and whether the folder is missing.
+func (bm *BackupManager) ListBackupsChecked() ([]BackupInfo, BackupListing, error) {
+	var listing BackupListing
 	entries, err := os.ReadDir(bm.backupDir)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return []BackupInfo{}, nil
+			listing.FolderMissing = true
+			return []BackupInfo{}, listing, nil
 		}
-		return nil, fmt.Errorf("failed to read backup directory: %w", err)
+		return nil, listing, fmt.Errorf("failed to read backup directory: %w", err)
 	}
 
 	backups := []BackupInfo{}
@@ -729,6 +749,8 @@ func (bm *BackupManager) ListBackups() ([]BackupInfo, error) {
 
 		info, err := entry.Info()
 		if err != nil {
+			slog.Warn("a backup file couldn't be read, so it isn't listed", "component", "backup", "name", name, "error", err)
+			listing.Unreadable = append(listing.Unreadable, name)
 			continue
 		}
 
@@ -746,7 +768,7 @@ func (bm *BackupManager) ListBackups() ([]BackupInfo, error) {
 		return backups[i].CreatedAt.After(backups[j].CreatedAt)
 	})
 
-	return backups, nil
+	return backups, listing, nil
 }
 
 // backupFile validates name and returns the path of that backup, which must

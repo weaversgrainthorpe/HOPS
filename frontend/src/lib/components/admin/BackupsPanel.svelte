@@ -403,6 +403,8 @@
     if (p.kind === 'attic-blocked') return `Deleted pictures couldn't be cleaned up, so none were deleted (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; delete or replace the unreadable backup below.`;
     if (p.kind === 'attic-delete-failed') return `Deleted pictures couldn't be cleaned up (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, shows where it is).`;
     if (p.kind === 'attic-large' || p.kind === 'attic-index-rebuilt') return `${p.reason} (${at}).`;
+    // What the listing found (Task 162, L1/L2): whole sentences, with what to do; no moment (it is now).
+    if (p.kind === 'backups-unreadable' || p.kind === 'no-backups') return p.reason;
     if (p.kind === 'restore-recovered' || p.kind === 'notices-unreadable' || p.kind === 'notices-unsaved' || p.kind === 'restore-journal-left') return `${p.reason} (${at}).`;
     const what =
       p.trigger === 'startup' ? 'its start-up backup' :

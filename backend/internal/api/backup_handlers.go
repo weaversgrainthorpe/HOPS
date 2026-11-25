@@ -19,7 +19,7 @@ import (
 func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 	switch req.Method {
 	case http.MethodGet:
-		backups, err := r.backupManager.ListBackups()
+		backups, listing, err := r.backupManager.ListBackupsChecked()
 		if err != nil {
 			slog.Error("failed to list backups", "component", "backup", "error", err)
 			writeJSONError(w, plainFailure("Couldn't list the backups", err), http.StatusInternalServerError)
@@ -29,6 +29,7 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 		if problems == nil {
 			problems = []database.BackupProblem{}
 		}
+		problems = append(problems, listingProblems(backups, listing, problems, time.Now())...)
 		resp := map[string]interface{}{
 			"backups":   backups,
 			"problems":  problems,
@@ -404,4 +405,41 @@ func (r *Router) handleAtticUnknown(w http.ResponseWriter, req *http.Request) {
 	default:
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// Problems the listing itself shows (Task 162, L1/L2): backup files left out
+// because they couldn't be read, and an empty list, which is suspect because
+// HOPS takes a backup at every start and before every save. Not stored: they
+// are read again with every listing.
+const (
+	problemBackupsUnreadable = "backups-unreadable"
+	problemNoBackups         = "no-backups"
+)
+
+// dataFolderHow says where the data folder is shown, for every "check the folder" message.
+const dataFolderHow = "About HOPS (the ⓘ in the top bar) shows where the data folder is"
+
+func listingProblems(backups []database.BackupInfo, listing database.BackupListing, known []database.BackupProblem, now time.Time) []database.BackupProblem {
+	var out []database.BackupProblem
+	if n := len(listing.Unreadable); n > 0 {
+		what := "1 backup file couldn't be read, so it isn't listed: "
+		if n > 1 {
+			what = fmt.Sprintf("%d backup files couldn't be read, so they aren't listed: ", n)
+		}
+		out = append(out, database.BackupProblem{Kind: problemBackupsUnreadable, At: now,
+			Reason: what + strings.Join(listing.Unreadable, ", ") + ". Check that HOPS can read its backups folder, in its data folder (" + dataFolderHow + ")."})
+	}
+	if len(backups) == 0 && len(listing.Unreadable) == 0 {
+		for _, p := range known {
+			if p.Kind == database.ProblemBackupFailed {
+				return out // a failed backup is already said, with its reason
+			}
+		}
+		reason := "There are no backups, though HOPS takes one every time it starts and before every save. If you didn't delete them all, check that its backups folder is still in its data folder (" + dataFolderHow + "). Create backup, above, makes one now."
+		if listing.FolderMissing {
+			reason = "HOPS's backups folder is missing from its data folder, so there are no backups (" + dataFolderHow + "). Create backup, above, makes the folder again with a new backup."
+		}
+		out = append(out, database.BackupProblem{Kind: problemNoBackups, At: now, Reason: reason})
+	}
+	return out
 }

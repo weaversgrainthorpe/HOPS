@@ -6,6 +6,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
 // Task 162, H2: when HOPS can't read its sign-ins, every caller says so (503, plain words), never
@@ -144,5 +147,39 @@ func TestDashboardOverrideNoLongerAllowedIsNoticed(t *testing.T) {
 		`To fix it: in Settings › Dashboards, click Edit dashboard beside "Home", open its Settings tab and save a new value.`
 	if found != want {
 		t.Fatalf("notice:\n got %q\nwant %q", found, want)
+	}
+}
+
+// Task 162, L1/L2: backup files left out of the list are named; an empty list is said to be suspect,
+// unless a failed backup already explains it.
+func TestListingProblems(t *testing.T) {
+	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+	one := []database.BackupInfo{{Name: "hops-backup-a.db"}}
+	if got := listingProblems(one, database.BackupListing{}, nil, now); len(got) != 0 {
+		t.Fatalf("a normal list: %+v", got)
+	}
+	got := listingProblems(one, database.BackupListing{Unreadable: []string{"hops-backup-b.db", "hops-backup-c.db"}}, nil, now)
+	if len(got) != 1 || got[0].Kind != problemBackupsUnreadable || !strings.HasPrefix(got[0].Reason, "2 backup files couldn't be read, so they aren't listed: hops-backup-b.db, hops-backup-c.db.") {
+		t.Fatalf("unreadable files: %+v", got)
+	}
+	got = listingProblems(nil, database.BackupListing{}, nil, now)
+	if len(got) != 1 || got[0].Kind != problemNoBackups || !strings.HasPrefix(got[0].Reason, "There are no backups, though HOPS takes one every time it starts") {
+		t.Fatalf("an empty list: %+v", got)
+	}
+	got = listingProblems(nil, database.BackupListing{FolderMissing: true}, nil, now)
+	if len(got) != 1 || !strings.HasPrefix(got[0].Reason, "HOPS's backups folder is missing from its data folder") {
+		t.Fatalf("a missing folder: %+v", got)
+	}
+	failed := []database.BackupProblem{{Kind: database.ProblemBackupFailed}}
+	if got := listingProblems(nil, database.BackupListing{}, failed, now); len(got) != 0 {
+		t.Fatalf("a failed backup already explains an empty list: %+v", got)
+	}
+}
+
+func TestListBackupsCheckedFolderMissing(t *testing.T) {
+	bm := database.NewBackupManager(t.TempDir() + "/hops.db") // no backups folder beside it
+	list, listing, err := bm.ListBackupsChecked()
+	if err != nil || len(list) != 0 || !listing.FolderMissing {
+		t.Fatalf("got %v %+v %v", list, listing, err)
 	}
 }
