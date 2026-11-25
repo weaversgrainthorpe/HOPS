@@ -14,7 +14,8 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 
 import * as api from '$lib/utils/api';
-import { refreshTimeoutFromSettings, getIdleTimeoutMs, initEditModeIdleWatcher } from './editModeIdleWatcher';
+import { refreshTimeoutFromSettings, getIdleTimeoutMs, initEditModeIdleWatcher, idleTimeoutWords } from './editModeIdleWatcher';
+import { toast } from './toast';
 import { editMode } from './editMode';
 import { get } from 'svelte/store';
 
@@ -75,9 +76,31 @@ describe('refreshTimeoutFromSettings', () => {
 		vi.mocked(api.listSettings).mockResolvedValue({
 			settings: [{ key: 'editmode.idle_timeout_minutes', value: '9' }]
 		} as never);
+		const shown = vi.spyOn(toast, 'warning');
 		await refreshTimeoutFromSettings();
 		expect(warn).toHaveBeenCalled();
 		expect(getIdleTimeoutMs()).toBe(9 * 60 * 1000);
+		// Task 162 L6: said on screen, with the timer in use.
+		expect(shown).toHaveBeenCalledWith(
+			"Couldn't read this dashboard's edit-mode timeout (down), so editing ends after 9 minutes without activity, as the global setting says."
+		);
+	});
+
+	it('Task 162 L6: neither timeout readable: says which timer is in use', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		vi.mocked(api.listSettings).mockResolvedValue({ settings: [{ key: 'editmode.idle_timeout_minutes', value: '15' }] } as never);
+		await refreshTimeoutFromSettings();
+		const shown = vi.spyOn(toast, 'warning');
+		vi.mocked(api.listSettings).mockRejectedValue(new Error("Can't reach HOPS"));
+		await refreshTimeoutFromSettings();
+		expect(shown).toHaveBeenCalledWith("Couldn't read the edit-mode timeout (Can't reach HOPS), so editing ends after 15 minutes without activity.");
+		expect(idleTimeoutWords(0)).toBe("editing doesn't end on its own");
+	});
+
+	it('a timeout read as set says nothing', async () => {
+		const shown = vi.spyOn(toast, 'warning');
+		await refreshTimeoutFromSettings();
+		expect(shown).not.toHaveBeenCalled();
 	});
 });
 

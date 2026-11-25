@@ -4,6 +4,8 @@ import { editMode, disableEditMode, routeDashboardId } from './editMode';
 import { dirty } from './editSession';
 import { listSettings, getDashboardSettings } from '$lib/utils/api';
 import { currentRoute } from './config';
+import { errorReasonInline } from '$lib/utils/errors';
+import { formatMinutes } from '$lib/utils/dateTime';
 
 // Edit-mode idle timeout.
 //
@@ -83,33 +85,42 @@ export function getIdleTimeoutMs(): number {
   return idleTimeoutMs;
 }
 
-async function refreshFromGlobalSetting(): Promise<void> {
+/** What the timer in use means, in words: "editing ends after 15 minutes without activity". */
+export function idleTimeoutWords(ms: number): string {
+  if (ms <= 0) return "editing doesn't end on its own";
+  return `editing ends after ${formatMinutes(Math.round(ms / 60000))} without activity`;
+}
+
+/** Reads the global setting into idleTimeoutMs. Returns why it couldn't ('' when it did). */
+async function refreshFromGlobalSetting(): Promise<string> {
   try {
     const { settings: list } = await listSettings();
     const def = list.find((s) => s.key === 'editmode.idle_timeout_minutes');
     if (!def) {
       console.warn('Global edit-mode idle timeout setting is missing; keeping the previous timeout');
-      return;
+      return "HOPS didn't send it";
     }
     const minutes = Number(def.value);
     if (!Number.isFinite(minutes) || minutes < 0) {
       console.warn('Global edit-mode idle timeout is not a valid number; keeping the previous timeout');
-      return;
+      return "HOPS's answer isn't a number of minutes";
     }
     idleTimeoutMs = minutes * 60 * 1000;
+    return '';
   } catch (e) {
-    // Settings unreachable — keep whatever value we last had (default is a
-    // sane 15 min), but say so.
     console.warn('Could not load the global edit-mode idle timeout; keeping the previous timeout', e);
+    return errorReasonInline(e);
   }
 }
 
 // The timeout is per dashboard (effective = override or inherited global),
 // for the route's dashboard. With no current dashboard, or if
-// the per-dashboard lookup fails, fall back to the global setting; a failure
-// is warned about, not silently swallowed.
+// the per-dashboard lookup fails, fall back to the global setting. A failure
+// is said on screen (Task 162, L6): which timer is in use instead, so edit
+// mode never ends at a time the admin didn't set without a word.
 export async function refreshTimeoutFromSettings(): Promise<void> {
   const id = routeDashboardId();
+  let dashboardWhy = '';
   if (id) {
     try {
       const resp = await getDashboardSettings(id);
@@ -119,11 +130,20 @@ export async function refreshTimeoutFromSettings(): Promise<void> {
         return;
       }
       console.warn('Dashboard idle timeout was not a valid number; using the global setting');
+      dashboardWhy = "HOPS's answer isn't a number of minutes";
     } catch (e) {
       console.warn('Could not load dashboard settings for the edit-mode idle timeout; using the global setting', e);
+      dashboardWhy = errorReasonInline(e);
     }
   }
-  await refreshFromGlobalSetting();
+  const globalWhy = await refreshFromGlobalSetting();
+  if (globalWhy) {
+    toast.warning(`Couldn't read the edit-mode timeout (${globalWhy}), so ${idleTimeoutWords(idleTimeoutMs)}.`);
+  } else if (dashboardWhy) {
+    toast.warning(
+      `Couldn't read this dashboard's edit-mode timeout (${dashboardWhy}), so ${idleTimeoutWords(idleTimeoutMs)}, as the global setting says.`
+    );
+  }
 }
 
 /**
