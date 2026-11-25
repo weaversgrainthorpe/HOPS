@@ -508,11 +508,26 @@ describe('BackupsPanel: the database check lives on Settings › Database', () =
 // Owner (Task 172, "Make it, go over, say so"): more kept-until-deleted backups than the number.
 describe('BackupsPanel: kept-until-deleted backups over the number', () => {
   it('shows the owner\'s notice', async () => {
-    const reason = 'You have more kept-until-deleted backups than Number of backups kept (4 of your 5 backups are kept until you delete them, and the number is 3). Delete some on Settings › Backups';
-    vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [{ kind: 'over-number', at: '2026-11-25T05:00:00Z', reason, count: 5 }] });
+    const reason = "Your kept-until-deleted backups alone fill Number of backups kept (3 of them, and the number is 3), so HOPS can't make room. Delete some on Settings › Backups.";
+    vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [{ kind: 'over-number', at: '2026-11-25T05:00:00Z', reason, count: 3 }] });
     render(BackupsPanel);
-    const p = await screen.findByText(/^You have more kept-until-deleted backups than Number of backups kept/);
-    expect(p.textContent).toContain('Delete some on Settings › Backups');
+    // Exactly the owner's words (Task 172 Q3), with no moment added.
+    expect((await screen.findByText(/^Your kept-until-deleted backups alone fill/)).textContent).toBe(reason);
+  });
+
+  it('during the day after the upgrade, the sentence says the clean-ups wait (review #7)', async () => {
+    vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], retention: { count: 20, cleanupWaitUntil: '2026-11-26T09:00:00Z' } });
+    render(BackupsPanel);
+    expect(await screen.findByTestId('backup-retention')).toHaveTextContent(/The first clean-up after the upgrade waits until .*2026/);
+  });
+
+  it('a 3.1 "deleted for the ceiling" report carried across is said as from the old settings (review #5)', async () => {
+    vi.mocked(listBackups).mockResolvedValue({
+      backups: [backup],
+      problems: [{ kind: 'ceiling-deleted', at: '2026-10-30T09:00:00Z', reason: 'HOPS deleted 3 automatic backups newer than 30 days, so that it keeps no more than 5' }]
+    });
+    render(BackupsPanel);
+    expect((await screen.findByText(/^HOPS deleted 3 automatic backups/)).textContent).toContain('under the old backup settings');
   });
 
   it('a number that couldn\'t be read is said on the page', async () => {

@@ -510,7 +510,11 @@
     if (p.kind === 'database-problems') return `HOPS found ${p.reason} in its saved data when it checked its database (${at}). Settings › Database lists them. Nothing was changed, and backups are still made.`;
     if (p.kind === 'database-unchecked') return `HOPS couldn't check its database ${p.trigger === 'backup' ? 'before a backup' : p.trigger === 'button' ? 'with Check database' : p.trigger === 'save' ? 'after a save' : 'when it started'} (${at}): ${p.reason}. So it doesn't know whether it is sound.${p.trigger === 'backup' ? " HOPS made the backup anyway, and marked it in the list below as made while it couldn't check." : ''}${p.fileUnchecked ? '' : ' The database file itself was checked and is sound.'} To check again, click Check database on Settings › Database.`;
     if (p.kind === 'damaged-copy-kept') return `${p.reason} (${at})`;
-    if (p.kind === 'over-number' || p.kind === 'mark-unwritten') return `${p.reason} (${at}).`;
+    // A state now, in the owner's exact words (Task 172 Q3): no moment.
+    if (p.kind === 'over-number') return p.reason;
+    if (p.kind === 'mark-unwritten') return `${p.reason} (${at}).`;
+    // A 3.0/3.1 report carried across the upgrade (Task 172 review #5).
+    if (p.kind === 'ceiling-deleted') return `${p.reason} (${at}). That was under the old backup settings, before HOPS kept one number, Number of backups kept.`;
     if (p.kind === 'backup-skipped-busy') return `HOPS didn't make a backup before a save (${at}): ${p.reason}, so the save went ahead without one. The next save makes one.`;
     if (p.kind === 'backup-refused-damaged') {
       const which = p.trigger === 'startup' ? 'The backup HOPS takes when it starts' : p.trigger === 'pre-config-update' ? 'The backup HOPS takes before each save (the change was saved)' : p.trigger === 'manual' ? 'The backup you asked for' : 'A backup';
@@ -630,7 +634,7 @@
 
     {#if retention}
       <p class="retention" data-testid="backup-retention">
-        {retentionSentence(retention)}
+        {retentionSentence(retention, when)}
         <a class="settings-link" href="/settings/global#backups">Change in {globalSettingsPath('backups')}</a>.
       </p>
     {/if}

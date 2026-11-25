@@ -100,6 +100,14 @@ func backupProblemWords(p database.BackupProblem) notice {
 				"the data it had before the restore. You can try the restore again from Settings › Backups.", at, p.Reason),
 			Level: "warning",
 		}
+	case database.ProblemCeilingDeleted:
+		// A 3.0/3.1 report carried across the upgrade (Task 172 review #5): dismissible.
+		return notice{
+			ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			Text: fmt.Sprintf("%s (%s). That was under the old backup settings, before HOPS kept one number, Number of backups kept.",
+				capitalize(p.Reason), at),
+			Level: "warning",
+		}
 	case database.ProblemRestoreRecovered, database.ProblemNoticesUnreadable:
 		// Reports of what happened: dismissible.
 		return notice{
@@ -176,7 +184,8 @@ func backupProblemWords(p database.BackupProblem) notice {
 	case database.ProblemMarkUnwritten:
 		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: fmt.Sprintf("%s (%s).", p.Reason, at), Level: "warning", Link: backupsPageLink}
 	case database.ProblemOverNumber:
-		text = fmt.Sprintf("%s (%s).", p.Reason, at)
+		// A state now (not a moment): the owner's words exactly (Task 172 Q3).
+		text = p.Reason
 		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: text, Level: "warning", Sticky: true, Link: backupsPageLink}
 	case database.ProblemDamagedCopyKept:
 		// A report of what was done: dismissible (the copy itself stays listed on the page).
@@ -280,7 +289,7 @@ func isBackupNoticeID(id string) bool { return strings.HasPrefix(id, noticeBacku
 // notice (a restore that couldn't be applied, and the other reports of what
 // happened), and its kind.
 func dismissibleBackupNotice(id string) (string, bool) {
-	for _, kind := range []string{database.ProblemRestoreFailed,
+	for _, kind := range []string{database.ProblemCeilingDeleted, database.ProblemRestoreFailed,
 		database.ProblemRestoreRecovered, database.ProblemNoticesUnreadable, database.ProblemRestoreImages,
 		database.ProblemAtticIndexRebuilt, database.ProblemDamagedCopyKept, database.ProblemMarkUnwritten} {
 		if strings.HasPrefix(id, noticeBackupPrefix+kind+"-") {

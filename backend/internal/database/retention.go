@@ -65,6 +65,10 @@ type RetentionPolicy struct {
 	// Unreadable: the saved number couldn't be read, so Count is the default
 	// (said on Settings › Backups and as a notice, never silently).
 	Unreadable bool `json:"unreadable,omitempty"`
+	// CleanupWaitUntil: the automatic clean-ups wait until this moment (UTC,
+	// RFC 3339 with Z; the day after the upgrade to one number), so the
+	// Backups page says so (Task 172 review #7). "" when they don't wait.
+	CleanupWaitUntil string `json:"cleanupWaitUntil,omitempty"`
 }
 
 // DefaultRetention is the setting's default.
@@ -133,18 +137,6 @@ func PlanRetention(backups []BackupInfo, policy RetentionPolicy) []RetentionDele
 			Reason: fmt.Sprintf("one of the oldest automatic backups; HOPS keeps %d backups in all", p.Count)})
 	}
 	return out
-}
-
-// KeptOverNumber reports how many backups there would still be after the
-// plan, when that is more than Count: only kept-until-deleted ones (and the
-// newest automatic one) are left over the number. 0 when within it.
-func KeptOverNumber(backups []BackupInfo, policy RetentionPolicy) int {
-	p := policy.Normalized()
-	left := len(backups) - len(PlanRetention(backups, p))
-	if left > p.Count {
-		return left
-	}
-	return 0
 }
 
 func sortNewestFirst(b []BackupInfo) {

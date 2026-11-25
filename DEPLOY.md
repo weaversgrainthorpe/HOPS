@@ -811,9 +811,9 @@ so until you delete some.
 
 Upgrading from 3.0 or 3.1, which had three backup settings: a changed
 *Never keep more than* becomes the number, and anything else becomes 100, so
-nothing is lost on the old defaults. A one-time notice says so, with how many
-backups the first clean-up would delete, and that clean-up waits a day after
-the upgrade.
+on the old defaults nothing is lost unless you keep more than 90 backups of
+your own; the notice says how many, if any. That first clean-up waits a day
+after the upgrade.
 
 HOPS checks its database before every backup and never backs up a damaged
 one; **Settings › Database** shows the last check and has **Check database**.

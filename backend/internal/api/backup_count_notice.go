@@ -54,8 +54,8 @@ func (r *Router) backupCountMovedNotice() (notice, bool) {
 		text += " HOPS couldn't count its backups just now, so it can't say whether the first clean-up will delete any; see Settings › Backups."
 	case len(plan) > 0 && !wait.IsZero():
 		at := wait.Format(backupNoticeTime)
-		text += fmt.Sprintf(" With this number, the first clean-up will delete your %s. HOPS waits until %s before it: to keep them, "+
-			"raise Number of backups kept, or download them in Settings › Backups first.", oldestAutomatic(len(plan)), at)
+		text += fmt.Sprintf(" With this number, the first clean-up will delete your %s; each backup HOPS makes before then adds one more. "+
+			"HOPS waits until %s before it: to keep them, raise Number of backups kept, or download them in Settings › Backups first.", oldestAutomatic(len(plan)), at)
 		out = out.withMoment(wait, at)
 	case len(plan) > 0:
 		text += fmt.Sprintf(" The next clean-up will delete your %s; Settings › Backups › Clean up now shows which.", oldestAutomatic(len(plan)))

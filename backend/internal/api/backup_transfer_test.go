@@ -276,25 +276,26 @@ func TestKeptOverNumberNotice(t *testing.T) {
 			t.Fatalf("%d %v", code, r)
 		}
 	}
-	if n := backupNotice(t, c); n != nil {
-		t.Fatalf("3 backups, the number 3: no notice yet: %v", n)
-	}
-	if code, r := c.do("POST", "/api/backups", map[string]string{"reason": "manual"}); code != 200 {
-		t.Fatalf("a new backup is never blocked by the number: %d %v", code, r)
-	}
-	if backupCount(t, c) != 4 {
-		t.Fatalf("kept-until-deleted backups are never deleted: %d", backupCount(t, c))
-	}
+	// Kept = number (Task 172 Q3): the owner's words, exactly, sticky.
 	n := backupNotice(t, c)
-	if n == nil || !strings.HasPrefix(n["text"].(string), "You have more kept-until-deleted backups than Number of backups kept") ||
-		!strings.Contains(n["text"].(string), "Delete some on Settings › Backups") || n["sticky"] != true {
-		t.Fatalf("want the owner's notice, sticky: %v", n)
+	if n == nil || n["text"] != "Your kept-until-deleted backups alone fill Number of backups kept (3 of them, and the number is 3), so HOPS can't make room. Delete some on Settings › Backups." ||
+		n["sticky"] != true {
+		t.Fatalf("want the owner's notice, sticky, with kept = number: %v", n)
 	}
-	if code, r := c.do("DELETE", "/api/backups/"+first, nil); code != 200 {
-		t.Fatalf("delete: %d %v", code, r)
+	_, _, second := backupsOf(t, c)
+	if backupCount(t, c) != 4 {
+		t.Fatalf("a new backup is never blocked, and kept-until-deleted ones are never deleted: %d", backupCount(t, c))
+	}
+	if n := backupNotice(t, c); n == nil || !strings.Contains(n["text"].(string), "(4 of them, and the number is 3)") {
+		t.Fatalf("kept over the number: %v", n)
+	}
+	for _, name := range []string{first, second} {
+		if code, r := c.do("DELETE", "/api/backups/"+name, nil); code != 200 {
+			t.Fatalf("delete: %d %v", code, r)
+		}
 	}
 	if n := backupNotice(t, c); n != nil {
-		t.Fatalf("back within the number: the notice goes: %v", n)
+		t.Fatalf("kept below the number: the notice goes: %v", n)
 	}
 }
 

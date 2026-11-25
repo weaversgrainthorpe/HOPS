@@ -722,16 +722,28 @@ func TestCreateBackup_KeptOverNumberIsSaid(t *testing.T) {
 		}
 		return nil
 	}
-	p := over()
-	if p == nil || !strings.HasPrefix(p.Reason, "You have more kept-until-deleted backups than Number of backups kept") ||
-		!strings.Contains(p.Reason, "Delete some on Settings › Backups") || !strings.Contains(p.Reason, "3 of your 4 backups") {
-		t.Fatalf("want the owner's notice: %+v", p)
+	// Kept = number (3 = 3): the owner's words, exactly (Task 172 Q3).
+	want := "Your kept-until-deleted backups alone fill Number of backups kept (3 of them, and the number is 3), so HOPS can't make room. Delete some on Settings › Backups."
+	if p := over(); p == nil || p.Reason != want {
+		t.Fatalf("want the owner's notice with kept = number:\n got %+v\nwant %q", p, want)
+	}
+	// Kept over the number (4 > 3): the same words, with the count.
+	extra := BackupPrefix + "2026-01-01_00-01-09_uploaded" + BackupSuffix
+	if err := os.WriteFile(filepath.Join(bm.backupDir, extra), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bm.NoteOverNumber()
+	if p := over(); p == nil || p.Reason != "Your kept-until-deleted backups alone fill Number of backups kept (4 of them, and the number is 3), so HOPS can't make room. Delete some on Settings › Backups." {
+		t.Fatalf("kept over the number: %+v", p)
+	}
+	if err := bm.DeleteBackup(extra); err != nil {
+		t.Fatal(err)
 	}
 	if err := bm.DeleteBackup(kept[0]); err != nil {
 		t.Fatal(err)
 	}
 	if p := over(); p != nil {
-		t.Fatalf("back within the number: the notice goes: %+v", p)
+		t.Fatalf("kept below the number (2 < 3): the notice goes: %+v", p)
 	}
 	if os.Geteuid() != 0 {
 		if err := os.Chmod(bm.backupDir, 0o000); err != nil {

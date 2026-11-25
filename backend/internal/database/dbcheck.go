@@ -21,7 +21,7 @@ import (
 // ways, always through CheckDatabase:
 //
 //  1. the file itself: SQLite's quick_check (or the full integrity_check for
-//     Check database on Settings › Backups), plus the tables every HOPS
+//     Check database on Settings › Database), plus the tables every HOPS
 //     database has (the same check as a backup about to be restored:
 //     ValidateHOPSDatabase);
 //  2. the links between records: foreign_key_check;

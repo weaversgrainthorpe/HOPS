@@ -280,3 +280,35 @@ func TestSweepStaleTempFiles(t *testing.T) {
 		t.Fatal("a real backup was swept")
 	}
 }
+
+// Task 172 review #5: a 3.1 "deleted for the ceiling" report not yet dismissed is
+// carried across the upgrade, shown until dismissed, and gone after that.
+func TestOldCeilingNoticeCarriedAcrossUntilDismissed(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	if err := os.MkdirAll(bm.backupDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := `{"ceiling":{"kind":"ceiling-deleted","at":"2026-10-30T09:00:00Z","reason":"HOPS deleted 3 automatic backups newer than 30 days, so that it keeps no more than 5"}}`
+	if err := os.WriteFile(filepath.Join(bm.backupDir, noticesFile), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	again := NewBackupManager(dbPath)
+	var found *BackupProblem
+	for _, p := range again.Problems() {
+		if p.Kind == ProblemCeilingDeleted {
+			p := p
+			found = &p
+		}
+	}
+	if found == nil || !strings.Contains(found.Reason, "HOPS deleted 3 automatic backups") {
+		t.Fatalf("the 3.1 report must be carried across: %+v", again.Problems())
+	}
+	if !again.DismissProblem(ProblemCeilingDeleted) {
+		t.Fatal("it must be dismissible")
+	}
+	for _, p := range NewBackupManager(dbPath).Problems() {
+		if p.Kind == ProblemCeilingDeleted {
+			t.Fatal("a dismissal must be kept across a restart")
+		}
+	}
+}

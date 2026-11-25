@@ -82,6 +82,11 @@ const (
 	ProblemBackupFailed   = "backup-failed"
 	ProblemRotationFailed = "rotation-failed"
 	ProblemRestoreFailed  = "restore-failed"
+	// ProblemCeilingDeleted: a 3.0/3.1 report, kept from before the upgrade
+	// (Task 172 review #5): "HOPS deleted N automatic backups newer than D
+	// days …" under the old settings, not yet dismissed. HOPS no longer makes
+	// it; it is carried across as a dismissible report until dismissed.
+	ProblemCeilingDeleted = "ceiling-deleted"
 	// ProblemRestoreRecovered reports what startup did with an interrupted
 	// restore (undone, or completed). Dismissible.
 	ProblemRestoreRecovered = "restore-recovered"
@@ -181,6 +186,7 @@ type BackupManager struct {
 	rotateErr           *BackupProblem // the latest cleanup that could not delete, until one works
 	restore             *BackupProblem // a staged restore that could not be applied at startup
 	recovered           *BackupProblem // an interrupted restore was undone / completed at startup, until dismissed
+	oldCeiling          *BackupProblem // a 3.0/3.1 "deleted for the ceiling" report, carried across until dismissed
 	// The notices file itself: unreadable/damaged at load (dismissible;
 	// also cleared by the next successful save), and a save that failed
 	// (not dismissible; cleared by the next successful save).
@@ -234,9 +240,10 @@ func NewBackupManager(dbPath string) *BackupManager {
 // persistedNotices is backups/.notices.json: the dismissible notices
 // (restore-failed and the others below), kept until the admin dismisses them.
 // An older file's "ceiling" notice (backups deleted for "Never keep more
-// than", before Task 172) is no longer read: that setting is gone.
+// than", 3.0/3.1) is still read and kept until dismissed (Task 172 review #5).
 type persistedNotices struct {
 	Restore   *BackupProblem `json:"restore,omitempty"`
+	Ceiling   *BackupProblem `json:"ceiling,omitempty"`
 	Recovered *BackupProblem `json:"recovered,omitempty"`
 	Images    *BackupProblem `json:"images,omitempty"`
 	Index     *BackupProblem `json:"index,omitempty"`
@@ -275,6 +282,11 @@ func (bm *BackupManager) loadNotices() {
 		return
 	}
 	bm.restore, bm.recovered, bm.restoreImages, bm.indexRebuilt = pn.Restore, pn.Recovered, pn.Images, pn.Index
+	if pn.Ceiling != nil {
+		c := *pn.Ceiling
+		c.Kind = ProblemCeilingDeleted
+		bm.oldCeiling = &c
+	}
 	bm.dbDamaged = pn.Damaged
 	bm.damagedKept = pn.DamagedKept
 	bm.markErr = pn.MarkUnwritten
@@ -290,14 +302,14 @@ func (bm *BackupManager) loadNotices() {
 func (bm *BackupManager) saveNoticesLocked() {
 	path := filepath.Join(bm.backupDir, noticesFile)
 	err := func() error {
-		if bm.restore == nil && bm.recovered == nil && bm.restoreImages == nil && bm.indexRebuilt == nil && bm.dbDamaged == nil && bm.damagedKept == nil && bm.markErr == nil &&
+		if bm.restore == nil && bm.oldCeiling == nil && bm.recovered == nil && bm.restoreImages == nil && bm.indexRebuilt == nil && bm.dbDamaged == nil && bm.damagedKept == nil && bm.markErr == nil &&
 			bm.chk.lastFullAt.IsZero() {
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 				return err
 			}
 			return nil
 		}
-		pn := persistedNotices{Restore: bm.restore, Recovered: bm.recovered, Images: bm.restoreImages, Index: bm.indexRebuilt,
+		pn := persistedNotices{Restore: bm.restore, Ceiling: bm.oldCeiling, Recovered: bm.recovered, Images: bm.restoreImages, Index: bm.indexRebuilt,
 			Damaged: bm.dbDamaged, DamagedByFull: bm.dbDamaged != nil && bm.chk.damagedByFull, DamagedKept: bm.damagedKept, MarkUnwritten: bm.markErr}
 		if !bm.chk.lastFullAt.IsZero() {
 			t := bm.chk.lastFullAt
@@ -369,6 +381,9 @@ func (bm *BackupManager) Retention() RetentionPolicy {
 	if fn != nil {
 		p = fn()
 	}
+	if w := bm.CleanupWait(); !w.IsZero() {
+		p.CleanupWaitUntil = w.UTC().Format(time.RFC3339)
+	}
 	return p.Normalized()
 }
 
@@ -377,7 +392,7 @@ func (bm *BackupManager) Problems() []BackupProblem {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
 	var out []BackupProblem
-	for _, p := range []*BackupProblem{bm.restore, bm.backupErr, bm.rotateErr, bm.recovered, bm.noticesLoadErr, bm.noticesSaveErr, bm.journalErr, bm.journalMode, bm.appIcons,
+	for _, p := range []*BackupProblem{bm.restore, bm.backupErr, bm.rotateErr, bm.oldCeiling, bm.recovered, bm.noticesLoadErr, bm.noticesSaveErr, bm.journalErr, bm.journalMode, bm.appIcons,
 		bm.atticBlocked, bm.atticFailed, bm.atticLargeP, bm.restoreImages, bm.indexRebuilt, bm.dbDamaged, bm.dbProblems, bm.dbUnchecked, bm.damagedKept, bm.overNumber, bm.markErr} {
 		if p != nil {
 			out = append(out, *p)
@@ -395,6 +410,8 @@ func (bm *BackupManager) DismissProblem(kind string) bool {
 	defer bm.mu.Unlock()
 	var had bool
 	switch kind {
+	case ProblemCeilingDeleted:
+		had, bm.oldCeiling = bm.oldCeiling != nil, nil
 	case ProblemRestoreFailed:
 		had, bm.restore = bm.restore != nil, nil
 	case ProblemRestoreRecovered:
@@ -911,10 +928,9 @@ func (bm *BackupManager) writeUncheckedMark(name string) {
 	}
 }
 
-// NoteOverNumber counts every backup against "Number of backups kept" and
-// says it when, after what a clean-up deletes, there are still more: only
-// kept-until-deleted ones are left over the number (owner, Task 172: "Make
-// it, go over, say so"). It goes once they are back within it. It runs after
+// NoteOverNumber says when the kept-until-deleted backups alone fill
+// "Number of backups kept" (owner, Task 172: "Make it, go over, say so"; Q3:
+// kept >= the number). It goes once they are fewer than the number. It runs after
 // every backup, Delete, clean-up, a change of the number and at start, so it
 // is never stale. A listing that fails is said too: nothing is deleted then.
 func (bm *BackupManager) NoteOverNumber() { bm.noteOverNumber() }
@@ -926,12 +942,7 @@ func (bm *BackupManager) noteOverNumber() {
 	defer bm.mu.Unlock()
 	if err != nil {
 		bm.overNumber = &BackupProblem{Kind: ProblemOverNumber, At: time.Now().UTC(), Reason: "HOPS couldn't count its backups (" + plainerr.Reason(err) +
-			"), so it deleted none and can't tell whether there are more than Number of backups kept. Reload Settings › Backups; if this stays, see Settings › Logs"}
-		return
-	}
-	left := KeptOverNumber(list, p)
-	if left == 0 {
-		bm.overNumber = nil
+			"), so it deleted none and can't tell whether there are more than Number of backups kept. Reload Settings › Backups; if this stays, see Settings › Logs."}
 		return
 	}
 	kept := 0
@@ -940,10 +951,16 @@ func (bm *BackupManager) noteOverNumber() {
 			kept++
 		}
 	}
-	slog.Warn("more backups than Number of backups kept: the rest are kept until the admin deletes them", "component", "backup", "count", left, "number", p.Count, "kept", kept)
-	bm.overNumber = &BackupProblem{Kind: ProblemOverNumber, At: time.Now().UTC(), Count: left,
-		Reason: fmt.Sprintf("You have more kept-until-deleted backups than Number of backups kept (%d of your %d backups are kept until you delete them, "+
-			"and the number is %d). Delete some on Settings › Backups", kept, left, p.Count)}
+	// Owner (Task 172 Q3): said when the kept-until-deleted backups alone
+	// fill the number (kept >= number), in exactly these words.
+	if kept < p.Count {
+		bm.overNumber = nil
+		return
+	}
+	slog.Warn("the kept-until-deleted backups alone fill Number of backups kept", "component", "backup", "kept", kept, "number", p.Count, "count", len(list))
+	bm.overNumber = &BackupProblem{Kind: ProblemOverNumber, At: time.Now().UTC(), Count: kept,
+		Reason: fmt.Sprintf("Your kept-until-deleted backups alone fill Number of backups kept (%d of them, and the number is %d), so HOPS can't make room. "+
+			"Delete some on Settings › Backups.", kept, p.Count)}
 }
 
 // ListBackups returns a list of available backups sorted by date (newest first)

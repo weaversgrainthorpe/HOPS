@@ -1585,6 +1585,8 @@ export interface BackupRetention {
   count: number;
   /** The saved number couldn't be read, so `count` is the default (said on the page). */
   unreadable?: boolean;
+  /** The automatic clean-ups wait until this moment (UTC, the day after the upgrade to one number). */
+  cleanupWaitUntil?: string;
 }
 
 /** The database check (Task 169): the last one, and the one running now (GET /api/backups/check). */
@@ -1688,7 +1690,13 @@ export async function listBackups(): Promise<BackupList> {
     backups: resp.backups,
     problems: Array.isArray(resp.problems) ? resp.problems : [],
     ...(resp.retention && typeof resp.retention.count === 'number'
-      ? { retention: { count: resp.retention.count, ...(resp.retention.unreadable === true ? { unreadable: true } : {}) } }
+      ? {
+          retention: {
+            count: resp.retention.count,
+            ...(resp.retention.unreadable === true ? { unreadable: true } : {}),
+            ...(typeof resp.retention.cleanupWaitUntil === 'string' && resp.retention.cleanupWaitUntil ? { cleanupWaitUntil: resp.retention.cleanupWaitUntil } : {})
+          }
+        }
       : {}),
     ...(resp.pendingRestore === true ? { pendingRestore: true } : {}),
     ...(resp.startupPending === true ? { startupPending: true } : {}),

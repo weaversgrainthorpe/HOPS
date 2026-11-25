@@ -55,11 +55,15 @@ func TestBackupCountMove_NoticeSaysWhatGoesAndTheFirstCleanupWaits(t *testing.T)
 	if d := time.Until(wait); d < 23*time.Hour || d > 25*time.Hour {
 		t.Fatalf("the first automatic clean-up waits a day after the move: %v", wait)
 	}
+	// The Backups page is told the clean-ups wait, and until when (review #7).
+	if got := r.backupManager.Retention().CleanupWaitUntil; got != wait.UTC().Format(time.RFC3339) || !strings.HasSuffix(got, "Z") {
+		t.Fatalf("retention's cleanupWaitUntil = %q, want %s", got, wait.UTC().Format(time.RFC3339))
+	}
 	n := noticeByID(r.backupNotices(true), noticeBackupCountMoved)
 	if n == nil || n.Sticky || n.Level != "warning" ||
 		!strings.Contains(n.Text, "Backups: HOPS now keeps one number, Number of backups kept (5)") ||
 		!strings.Contains(n.Text, "Change it in Settings › Global settings › Backups.") ||
-		!strings.Contains(n.Text, "the first clean-up will delete your 3 oldest automatic backups") ||
+		!strings.Contains(n.Text, "the first clean-up will delete your 3 oldest automatic backups; each backup HOPS makes before then adds one more.") ||
 		n.At == "" || !strings.Contains(n.Text, n.AtText) || n.Link == nil || n.Link.Href != "/settings/global#backups" {
 		t.Fatalf("the move notice: %+v", n)
 	}
@@ -117,7 +121,7 @@ func TestBackupCountMove_NewInstallHasNoNoticeAndNoWait(t *testing.T) {
 	if n := noticeByID(r.backupNotices(true), noticeBackupCountMoved); n != nil {
 		t.Fatalf("a new install has no move notice: %+v", n)
 	}
-	if !r.backupManager.CleanupWait().IsZero() {
+	if !r.backupManager.CleanupWait().IsZero() || r.backupManager.Retention().CleanupWaitUntil != "" {
 		t.Fatal("a new install's clean-ups don't wait")
 	}
 }

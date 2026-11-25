@@ -28,10 +28,9 @@ background picker and message in HOPS look and read the same.
   any more, so edit mode no longer lists them as unrecognised.
 - **Backups keep one number.** The three backup settings become one,
   **Number of backups kept**: your *Never keep more than* if you had changed
-  it, otherwise 100, so nothing is lost on the old defaults. A one-time
-  notice says so, with how many old automatic backups the first clean-up
-  would delete; that clean-up waits a day, so you can change the number
-  first.
+  it, otherwise 100, so on the old defaults nothing is lost unless you keep
+  more than 90 backups of your own; the notice says how many, if any. That
+  first clean-up waits a day, so you can change the number first.
 
 ### Highlights
 

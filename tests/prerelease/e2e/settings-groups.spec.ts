@@ -20,6 +20,13 @@ const GROUPS = [
   { id: 'advanced', label: 'Advanced' },
 ];
 
+// Registry keys that are set somewhere other than Global settings, with that place: the same list as
+// SET_ELSEWHERE in frontend/src/lib/settings/globalGroups.ts (Task 140: Your domain is typed for each scan
+// on Settings › Discovery › New scan). Each is checked: absent here, present there.
+const SET_ELSEWHERE: Record<string, { path: string; label: string }> = {
+  'discovery.domain': { path: '/settings/discovery/new', label: 'Your domain (optional)' },
+};
+
 const subList = (p: Page) => p.getByRole('list', { name: 'Global settings groups' });
 const chips = (p: Page) => p.getByRole('navigation', { name: 'Setting groups' });
 const heading = (p: Page, label: string) => p.getByRole('heading', { name: label, level: 3, exact: true });
@@ -182,9 +189,16 @@ test.describe('every global setting still saves', () => {
     // Advanced is collapsed until opened.
     await page.getByRole('button', { name: 'Show the 4 advanced settings' }).click();
     const MB = 1048576;
+    const elsewhere: string[] = [];
     for (const s of list) {
       const input = page.locator(`[id="setting-${s.key}"]`);
       const row = page.locator('.row', { has: input });
+      if (SET_ELSEWHERE[s.key]) {
+        // Not on Global settings at all; checked at its own place below.
+        await expect(input, s.key).toHaveCount(0);
+        elsewhere.push(s.key);
+        continue;
+      }
       await input.scrollIntoViewIfNeeded();
       let want: string;
       if (s.key === 'server.listen') {
@@ -252,6 +266,12 @@ test.describe('every global setting still saves', () => {
       await expect(row.getByRole('button', { name: 'Save', exact: true }), s.key).toBeDisabled();
       const after: Def[] = (await (await page.request.get('/api/settings')).json()).settings;
       expect(after.find((x) => x.key === s.key)!.value, s.key).toBe(want);
+    }
+    // Each setting set elsewhere is there, at its own place.
+    expect(elsewhere).toEqual(Object.keys(SET_ELSEWHERE));
+    for (const key of elsewhere) {
+      await page.goto(SET_ELSEWHERE[key].path);
+      await expect(page.getByLabel(SET_ELSEWHERE[key].label, { exact: true }), key).toBeVisible();
     }
   });
 });

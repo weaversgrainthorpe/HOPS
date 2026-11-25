@@ -3541,11 +3541,14 @@ settings › Backups** (the Backups page links to it):
   **oldest automatic** one.
 - Backups marked **kept until you delete it** (the ones you create or
   upload, and the safety backups before an upgrade, a restore or a factory
-  reset) are never deleted by HOPS. If they alone fill the number, the new
-  backup is still made, there are more backups than the number, and a notice
-  says: "You have more kept-until-deleted backups than Number of backups
-  kept. Delete some on Settings › Backups." It goes once there are no more
-  than the number.
+  reset) are never deleted by HOPS. If they alone fill the number, new
+  backups are still made, there are more backups than the number, and a
+  notice says: "Your kept-until-deleted backups alone fill Number of backups
+  kept (P of them, and the number is N), so HOPS can't make room. Delete some
+  on Settings › Backups." It goes once there are fewer of them than the
+  number.
+- While HOPS's database is damaged, no backup is deleted at all (see
+  [Checking the database](#checking-the-database)).
 
 The Backups page says it in one sentence with your number, for example:
 "HOPS keeps your newest 100 backups (all kinds together). When a new one is
@@ -3559,9 +3562,13 @@ Save it again in **Settings › Global settings › Backups**.
 (*Always keep the newest*, *Also keep every backup newer than* and *Never
 keep more than*), which only counted automatic backups. HOPS now uses your
 *Never keep more than* as **Number of backups kept** if you had changed it,
-and 100 otherwise, so on the old defaults nothing is lost. A one-time notice
-says so; if your backups of every kind are more than the number, it also
-says how many of the oldest automatic ones the first clean-up will delete.
+and 100 otherwise, so on the old defaults nothing is lost unless you keep
+more than 90 backups of your own; the notice says how many, if any. A
+one-time notice says what changed; if your backups of every kind are more
+than the number, it also says how many of the oldest automatic ones the first
+clean-up will delete, and that each backup made before then adds one more.
+Until then the Backups page says the first clean-up is waiting, and until
+when.
 That first clean-up waits a day after the upgrade, so you can raise the
 number, or download those backups, first. **Clean up now** works at any
 time. If HOPS couldn't read your old setting, it uses 100 and the notice

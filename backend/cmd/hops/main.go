@@ -151,12 +151,7 @@ func run() bool {
 	// database is opened (never under an open WAL connection). A failure
 	// leaves the current data in place and is shown to the admin as a notice.
 	dbPath := filepath.Join(cfg.DataDir, "hops.db")
-	backupManager := database.SharedBackupManager(dbPath)
-	// No backup is deleted by a clean-up until the settings have been read
-	// (Number of backups kept, and the day's wait after the move to it, Task
-	// 172): the backups taken before an upgrade's conversion below come first.
-	// api.NewRouter sets the real wait.
-	backupManager.SetCleanupWait(time.Now().AddDate(100, 0, 0))
+	backupManager := openBackupManager(dbPath)
 	if err := database.SweepStaleTempFiles(dbPath); err != nil {
 		slog.Warn("startup sweep", "component", "backup", "error", err)
 	}
@@ -238,18 +233,7 @@ func run() bool {
 	// either (see DEPLOY.md). If that backup fails nothing is converted. A
 	// bad document is NOT fatal: the failure is logged at ERROR and handed to
 	// the router so the UI can say so, and the next start tries again.
-	preMigrationBackup := func(reason string) error {
-		path, existing, err := backupManager.CreateBackupUnlessCurrent(db, reason)
-		if err != nil {
-			return err
-		}
-		if existing {
-			slog.Info("backup before converting the stored config already exists and holds the same data; not taking another", "component", "backup", "reason", reason, "path", path)
-			return nil
-		}
-		slog.Info("backup before converting the stored config created (kept by rotation)", "component", "backup", "reason", reason, "path", path)
-		return nil
-	}
+	preMigrationBackup := preMigrationBackupFunc(backupManager, db)
 	migration, backedUp, err := configdoc.MigrateWithBackup(db, preMigrationBackup)
 	if err != nil {
 		slog.Error("config migration could not run", "error", err)

@@ -111,16 +111,6 @@ func TestPlanRetention_OwnersExample(t *testing.T) {
 	}
 }
 
-func TestKeptOverNumber(t *testing.T) {
-	a2, k4 := mixed(2, 4)
-	if n := KeptOverNumber(append(append([]BackupInfo{}, a2...), k4...), RetentionPolicy{Count: 3}); n != 5 {
-		t.Fatalf("4 kept + the newest automatic over 3: got %d left over, want 5", n)
-	}
-	if n := KeptOverNumber(series(20, 0, 1), RetentionPolicy{Count: 3}); n != 0 {
-		t.Fatalf("automatic backups only: the clean-up brings them within the number, got %d", n)
-	}
-}
-
 func TestPlanRetentionNeverDeletesProtected(t *testing.T) {
 	var all []BackupInfo
 	for i, r := range []string{PreV3MigrationReason, "manual", UploadedReason, "my-custom-reason", "something-unknown", "pre-restore", "pre-factory-reset"} {
