@@ -5,6 +5,7 @@ import { PHONE_QUERY, EDIT_QUERY } from '$lib/stores/phoneScreen';
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { guardCoverage } from '../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');
 const files = (dir: string): string[] =>
@@ -187,4 +188,8 @@ describe('one monospace', () => {
     }
     expect(bad).toEqual([]);
   });
+});
+
+describe('coverage (GUARDS G2)', () => {
+  it('says how many files it scanned, and fails over none', () => guardCoverage('textLookGuard', files(SRC), 100));
 });

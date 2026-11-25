@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { guardCoverage } from '../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');
 
@@ -159,4 +160,8 @@ describe('one progress', () => {
       .map(rel);
     expect(bad).toEqual([]);
   });
+});
+
+describe('coverage (GUARDS G2)', () => {
+  it('says how many files it scanned, and fails over none', () => guardCoverage('formControlConsistency', shippedFiles(SRC, /\.(svelte|ts)$/), 300));
 });

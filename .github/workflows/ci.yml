@@ -146,8 +146,10 @@ jobs:
           mkdir -p backend/internal/web/build
           cp -r frontend/build/. backend/internal/web/build/
 
-      - name: Static tenet guards
-        run: ./scripts/check-tenets.sh
+      - name: Tenet and Ruling guards (each proves it can fail first)
+        # --public: CI has neither the maintainers' private-name list nor the family's shared runner, so
+        # those two guards print NOT RUN; the maintainers' pre-commit hook runs them.
+        run: ./scripts/check-tenets.sh --public
 
       - name: Release build has no dev-only disk UI server
         # --frontend is compiled in only with -tags dev; a release build

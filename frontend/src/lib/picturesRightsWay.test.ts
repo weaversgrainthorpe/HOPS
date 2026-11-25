@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { PICTURE_RIGHTS_HINT } from '$lib/icons/iconManage';
+import { guardCoverage } from '../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');
 const files = (dir: string): string[] =>
@@ -44,4 +45,8 @@ describe('the right-to-use line (Task 152)', () => {
 			expect(line).not.toMatch(/role=|warn|error/);
 		}
 	});
+});
+
+describe('coverage (GUARDS G2)', () => {
+  it('says how many files it scanned, and fails over none', () => guardCoverage('picturesRightsWay', files(SRC), 100));
 });

@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { guardCoverage } from '../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');
 const files = (dir: string): string[] =>
@@ -122,4 +123,8 @@ describe('linkGuard: one link look (rulebook 1)', () => {
     expect(app).toMatch(/\[data-theme="light"\] a:not\(\.btn\):hover \{/);
     expect(readFileSync(join(SRC, 'lib/components/shared/Button.svelte'), 'utf8')).toMatch(/class="btn btn-\{variant\}/);
   });
+});
+
+describe('coverage (GUARDS G2)', () => {
+  it('says how many files it scanned, and fails over none', () => guardCoverage('linkGuard', files(SRC), 100));
 });

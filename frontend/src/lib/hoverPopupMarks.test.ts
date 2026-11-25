@@ -17,6 +17,7 @@ vi.mock('$lib/utils/api', async () => ({
 
 import BackendStatus from './components/BackendStatus.svelte';
 import PreviewThumb from './components/shared/PreviewThumb.svelte';
+import { guardCoverage } from '../../test-support/guardCoverage';
 
 const SRC = resolve(__dirname, '..');
 function svelteFiles(dir: string): string[] {
@@ -53,4 +54,8 @@ describe('hand-written data-hover-popup marks', () => {
     await fireEvent.focus(marked[0]);
     expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('Plex');
   });
+});
+
+describe('coverage (GUARDS G2)', () => {
+  it('says how many files it scanned, and fails over none', () => guardCoverage('hoverPopupMarks', svelteFiles(SRC), 100));
 });

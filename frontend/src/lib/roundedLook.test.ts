@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { guardCoverage } from '../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');
 const REPO = resolve(process.cwd(), '..');
@@ -60,4 +61,8 @@ describe('the Rounded look (Task 134)', () => {
     }
     expect(hits).toEqual([]);
   });
+});
+
+describe('coverage (GUARDS G2)', () => {
+  it('says how many files it scanned, and fails over none', () => guardCoverage('roundedLook', shippedFiles(SRC), 300));
 });

@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { guardCoverage } from '../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');
 
@@ -173,4 +174,8 @@ describe('dialog sizes', () => {
     const modal = svelte.find((f) => f.path === 'lib/components/shared/Modal.svelte')!.text;
     expect(modal).toMatch(/small: '420px', medium: '560px', large: '760px', xlarge: '1000px'/);
   });
+});
+
+describe('coverage (GUARDS G2)', () => {
+  it('says how many files it scanned, and fails over none', () => guardCoverage('dialogConsistency', shippedFiles(SRC), 100));
 });

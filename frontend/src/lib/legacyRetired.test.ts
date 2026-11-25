@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { guardCoverage } from '../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');
 const BANNED = [
@@ -45,4 +46,8 @@ describe('the legacy editor and view are retired', () => {
     expect({ ...pkg.dependencies, ...pkg.devDependencies }).not.toHaveProperty('svelte-dnd-action');
     expect(readFileSync(resolve(process.cwd(), 'package-lock.json'), 'utf8')).not.toContain('node_modules/svelte-dnd-action');
   });
+});
+
+describe('coverage (GUARDS G2)', () => {
+  it('says how many files it scanned, and fails over none', () => guardCoverage('legacyRetired', shippedFiles(SRC), 300));
 });

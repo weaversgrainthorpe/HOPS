@@ -8,6 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { guardCoverage } from '../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');
 const DATE_MODULE = join('lib', 'utils', 'dateTime.ts');
@@ -85,4 +86,8 @@ describe('numbers: one formatCount', () => {
 		const bad = offenders(/\.toLocaleString\s*\(|Intl\s*\.\s*NumberFormat\b/, [COUNT_MODULE]);
 		expect(bad, `use formatCount from $lib/utils/formatCount (a count) or formatDate from $lib/utils/dateTime (a date) instead:\n${bad.join('\n')}`).toEqual([]);
 	});
+});
+
+describe('coverage (GUARDS G2)', () => {
+  it('says how many files it scanned, and fails over none', () => guardCoverage('dateTimeGuard', shippedFiles(SRC), 300));
 });

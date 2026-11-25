@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { guardCoverage } from '../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');
 const read = (rel: string) => readFileSync(join(SRC, rel), 'utf8');
@@ -155,4 +156,8 @@ describe('restart, errors and notices (batch K)', () => {
     expect(read('lib/components/admin/DetectorEditModal.svelte')).toMatch(/<DiscoveryCategoryField[^>]*\bmanageLink\b/);
     expect(read('lib/components/admin/BackgroundSection.svelte')).not.toMatch(/createBackgroundCategory|Add category/);
   });
+});
+
+describe('coverage (GUARDS G2)', () => {
+  it('says how many files it scanned, and fails over none', () => guardCoverage('wordingThemeGuard', shippedFiles(SRC), 300));
 });

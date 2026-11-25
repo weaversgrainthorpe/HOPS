@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { guardCoverage } from '../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');
 
@@ -82,4 +83,8 @@ describe('Discovery names a tile field as the tile dialog labels it (fix round 1
       .map((rel) => readFileSync(join(SRC, rel), 'utf8')).join('\n');
     for (const l of labels) expect(dialog, l).toContain(l);
   });
+});
+
+describe('coverage (GUARDS G2)', () => {
+  it('says how many files it scanned, and fails over none', () => guardCoverage('plainWordsGuard', shippedFiles(SRC), 300));
 });

@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { guardCoverage } from '../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');
 
@@ -106,4 +107,8 @@ describe('one way to add a category', () => {
 		// The shared icon list only passes Settings › Icons' Delete category on to the shared dialogs.
 		expect(read('lib/components/admin/IconList.svelte')).not.toMatch(/<CategoryEditDialog\b/);
 	});
+});
+
+describe('coverage (GUARDS G2)', () => {
+  it('says how many files it scanned, and fails over none', () => guardCoverage('oneIconWay', files(SRC, /\.(svelte|ts)$/), 300));
 });

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { tickInset, TICK_ROOM_PX, TICK_BADGE_PX } from '$lib/editor/handleFit';
 import { tickInsetPx } from '../../../tests/prerelease/tickInset';
+import { guardCoverage } from '../../test-support/guardCoverage';
 
 describe('tick box twins', () => {
   it('the e2e specs\' tickInsetPx is handleFit.tickInset at every size (corners of 12 px or less)', () => {
@@ -64,4 +65,9 @@ describe('a tab\'s tick box (Task 137)', () => {
     expect(1 + TICK_ROOM_PX).toBeGreaterThanOrEqual(inset + TICK_BADGE_PX + 2);
     expect(2 + TICK_ROOM_PX).toBeGreaterThanOrEqual(inset + 1 + TICK_BADGE_PX + 2);
   });
+});
+
+describe('coverage (GUARDS G2)', () => {
+  it('says which files it compares', () =>
+    guardCoverage('tickInsetTwin', ['src/app.css', 'src/lib/components/Dashboard.svelte', 'src/lib/editor/handleFit.ts', '../tests/prerelease/tickInset.ts'], 4));
 });

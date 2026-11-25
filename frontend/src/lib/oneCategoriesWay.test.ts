@@ -13,6 +13,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { guardCoverage } from '../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');
 const files = (dir: string): string[] =>
@@ -132,4 +133,8 @@ describe('one way to manage categories', () => {
 		expect(dialog).toMatch(/<Modal\b/);
 		expect(dialog).toMatch(/action="cancel"[\s\S]*action="save"/);
 	});
+});
+
+describe('coverage (GUARDS G2)', () => {
+  it('says how many files it scanned, and fails over none', () => guardCoverage('oneCategoriesWay', files(SRC), 100));
 });

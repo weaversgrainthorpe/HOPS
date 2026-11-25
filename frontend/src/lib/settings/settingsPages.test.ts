@@ -13,6 +13,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { resolve, join, relative } from 'node:path';
 import { SECTIONS, DISCOVERY_PAGES, DASHBOARD_PAGES, settingsPageTitle, settingsDocumentTitle } from './settingsPages';
+import { guardCoverage } from '../../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');
 
@@ -140,4 +141,9 @@ describe('sub-list naming rule', () => {
       for (const p of pages.slice(1)) expect(p.label.toLowerCase(), p.label).not.toContain(stem);
     });
   }
+});
+
+describe('coverage (GUARDS G2)', () => {
+  it('says how many pages it checked, and fails over none', () =>
+    guardCoverage('settingsPages', [...LISTED.map((p) => p.href), ...UNLISTED.map((u) => u.dir)], 15));
 });
