@@ -12,6 +12,7 @@ import {
 	needsUpdate,
 	parseComputers,
 	parseInstallInfo,
+	lastSeenTitle,
 	pillText,
 	platformOf,
 	psQuote,
@@ -276,6 +277,18 @@ describe('a computer', () => {
 			{ id: 'p2', createdAt: '2026-11-01T10:00:00Z' }
 		]);
 		expect([a.pairedAt, b.pairedAt]).toEqual(['2026-11-13T09:00:00Z', '2026-11-01T10:00:00Z']);
+	});
+	it('Task 162 L9: a last-seen time HOPS could not save is said in the pill\'s hover words', () => {
+		const [saved, unsaved] = parseComputers([
+			{ id: 's1', lastSeen: '2026-11-25T08:00:00Z' },
+			{ id: 's2', lastSeen: '2026-11-25T10:00:00Z', lastSeenUnsaved: true }
+		]);
+		const when = (iso: string) => iso;
+		expect(lastSeenTitle(saved, when)).toBe('Last seen 2026-11-25T08:00:00Z');
+		expect(lastSeenTitle(unsaved, when)).toBe(
+			"Last seen 2026-11-25T10:00:00Z (HOPS couldn't save this time, so it is forgotten if HOPS restarts)"
+		);
+		expect(lastSeenTitle({ lastSeen: null }, when)).toBeUndefined();
 	});
 	it('a list that is not a list is an error, never empty', () => {
 		expect(() => parseComputers({ error: 'x' })).toThrow();

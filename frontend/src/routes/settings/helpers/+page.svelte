@@ -49,6 +49,7 @@
     updateNote,
     whereToRun,
     takeOffText,
+    lastSeenTitle,
     type ActionsView,
     type Computer,
     type InstallInfo,
@@ -770,7 +771,7 @@
                   {/if}
                 </form>
               {/if}
-              <span class="pill pill-{state}" title={c.lastSeen ? `Last seen ${when(c.lastSeen)}` : undefined}>{pillText(c, state, now)}</span>
+              <span class="pill pill-{state}" title={lastSeenTitle(c, when)}>{pillText(c, state, now)}</span>
             </div>
             {#if state !== 'removed'}
               <div class="manage" data-manage onfocusout={(e) => {

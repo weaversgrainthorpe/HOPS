@@ -107,6 +107,7 @@ type Router struct {
 	csrfKey           []byte               // the HMAC key binding CSRF tokens to sessions, loaded once (csrf.go)
 	helperStore       *helpers.Store       // computers paired with the HOPS helper (helpers_link.go)
 	helperReg         *helpers.Registry    // their live links
+	helperSeen        unsavedSeen          // "last seen" moments that couldn't be saved (helpers_link.go)
 	helperRuns        *helpers.Runs        // SSH script runs, by tile, in memory (script_runs.go)
 	helperBundle      *helperbundle.Bundle // the HOPS helper downloads built into this binary (helper_install.go)
 	helperKeyMu       sync.Mutex           // guards helperKey

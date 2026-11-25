@@ -756,3 +756,41 @@ func TestHelperRemoveInUseIsRefusedUnlessForced(t *testing.T) {
 		t.Fatalf("force: %d %s", w.Code, w.Body)
 	}
 }
+
+// Task 162, L9: a "last seen" HOPS couldn't save is kept in memory and the list says so, never an
+// older saved time shown as the latest; once a save works the saved time is shown again.
+func TestHelperLastSeenUnsavedIsKeptAndSaid(t *testing.T) {
+	g := newHelperRig(t)
+	f := g.newHelper()
+	saved := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	g.rt.noteHelperSeen(f.id, saved)
+	if _, err := g.db.Exec(`CREATE TRIGGER no_seen BEFORE UPDATE OF last_seen ON helpers BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	later := saved.Add(2 * time.Hour)
+	g.rt.noteHelperSeen(f.id, later)
+	var list []struct {
+		ID              string    `json:"id"`
+		LastSeen        time.Time `json:"lastSeen"`
+		LastSeenUnsaved bool      `json:"lastSeenUnsaved"`
+	}
+	read := func() {
+		list = nil
+		w := g.admin("GET", "/api/helpers", "")
+		if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil || len(list) != 1 {
+			t.Fatalf("list: %s", w.Body)
+		}
+	}
+	read()
+	if !list[0].LastSeen.Equal(later) || !list[0].LastSeenUnsaved {
+		t.Fatalf("unsaved: %+v, want %v and lastSeenUnsaved", list[0], later)
+	}
+	if _, err := g.db.Exec(`DROP TRIGGER no_seen`); err != nil {
+		t.Fatal(err)
+	}
+	g.rt.noteHelperSeen(f.id, later.Add(time.Minute))
+	read()
+	if !list[0].LastSeen.Equal(later.Add(time.Minute)) || list[0].LastSeenUnsaved {
+		t.Fatalf("saved again: %+v", list[0])
+	}
+}

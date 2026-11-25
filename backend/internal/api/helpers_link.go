@@ -175,14 +175,10 @@ func (r *Router) handleHelperLink(w http.ResponseWriter, req *http.Request) {
 	conn := r.helperReg.Connect(h.ID)
 	defer func() {
 		r.helperReg.Disconnect(conn)
-		if err := r.helperStore.Seen(h.ID, time.Now()); err != nil && !errors.Is(err, helpers.ErrNotFound) {
-			slog.Warn("couldn't record when a helper was last seen", "component", "helpers", "helper", h.ID, "error", err)
-		}
+		r.noteHelperSeen(h.ID, time.Now())
 		slog.Info("helper link closed", "component", "helpers", "helper", h.ID, "name", h.Name)
 	}()
-	if err := r.helperStore.Seen(h.ID, time.Now()); err != nil {
-		slog.Warn("couldn't record when a helper was last seen", "component", "helpers", "helper", h.ID, "error", err)
-	}
+	r.noteHelperSeen(h.ID, time.Now())
 	slog.Info("helper linked", "component", "helpers", "helper", h.ID, "name", h.Name)
 
 	rc := http.NewResponseController(w)
@@ -322,6 +318,46 @@ func (r *Router) handleHelperReport(w http.ResponseWriter, req *http.Request) {
 type helperView struct {
 	helpers.Helper
 	Online bool `json:"online"`
+	// LastSeenUnsaved: LastSeen is a later moment HOPS couldn't save, so it
+	// is kept only until HOPS restarts (Task 162, L9).
+	LastSeenUnsaved bool `json:"lastSeenUnsaved,omitempty"`
+}
+
+// unsavedSeen keeps, per helper, a "last seen" moment HOPS couldn't save,
+// so the list never shows an older saved time as the latest.
+type unsavedSeen struct {
+	mu sync.Mutex
+	at map[string]time.Time
+}
+
+// noteHelperSeen saves when a helper was last seen; when that fails the
+// moment is kept in memory and the list says it couldn't be saved.
+func (r *Router) noteHelperSeen(id string, now time.Time) {
+	err := r.helperStore.Seen(id, now)
+	r.helperSeen.mu.Lock()
+	defer r.helperSeen.mu.Unlock()
+	if err == nil || errors.Is(err, helpers.ErrNotFound) {
+		delete(r.helperSeen.at, id)
+		return
+	}
+	slog.Warn("couldn't record when a helper was last seen", "component", "helpers", "helper", id, "error", err)
+	if r.helperSeen.at == nil {
+		r.helperSeen.at = map[string]time.Time{}
+	}
+	r.helperSeen.at[id] = now
+}
+
+// helperListView is h as the list shows it, with a later unsaved "last seen".
+func (r *Router) helperListView(h helpers.Helper) helperView {
+	v := helperView{Helper: h, Online: r.helperReg.Online(h.ID)}
+	r.helperSeen.mu.Lock()
+	t, ok := r.helperSeen.at[h.ID]
+	r.helperSeen.mu.Unlock()
+	if ok && (h.LastSeen == nil || t.After(*h.LastSeen)) {
+		v.LastSeen = &t
+		v.LastSeenUnsaved = true
+	}
+	return v
 }
 
 // handleHelpersList: GET /api/helpers.
@@ -338,7 +374,7 @@ func (r *Router) handleHelpersList(w http.ResponseWriter, req *http.Request) {
 	}
 	out := make([]helperView, 0, len(list))
 	for _, h := range list {
-		out = append(out, helperView{Helper: h, Online: r.helperReg.Online(h.ID)})
+		out = append(out, r.helperListView(h))
 	}
 	writeJSON(w, out)
 }

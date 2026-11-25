@@ -32,6 +32,8 @@ export interface Computer {
 	/** The link protocol its last hello named; 0 before its first hello. */
 	link: number;
 	lastSeen: string | null;
+	/** lastSeen is a later time HOPS couldn't save (kept only until HOPS restarts). */
+	lastSeenUnsaved?: boolean;
 	actionsAt: string | null;
 	createdAt: string;
 	/** When a pairing code was last used for it: when it was added, and again when it pairs again under the same id. */
@@ -85,11 +87,19 @@ export function parseComputers(v: unknown): Computer[] {
 		folder: str(r.folder),
 		link: typeof r.link === 'number' ? r.link : 0,
 		lastSeen: strOrNull(r.lastSeen),
+		lastSeenUnsaved: r.lastSeenUnsaved === true,
 		actionsAt: strOrNull(r.actionsAt),
 		createdAt: str(r.createdAt),
 		pairedAt: str(r.pairedAt) || str(r.createdAt),
 		online: r.online === true
 	}));
+}
+
+/** The status pill's hover words: when it was last seen, and if HOPS couldn't save that time, says so (Task 162, L9). */
+export function lastSeenTitle(c: Pick<Computer, 'lastSeen' | 'lastSeenUnsaved'>, when: (iso: string) => string): string | undefined {
+	if (!c.lastSeen) return undefined;
+	const base = `Last seen ${when(c.lastSeen)}`;
+	return c.lastSeenUnsaved ? `${base} (HOPS couldn't save this time, so it is forgotten if HOPS restarts)` : base;
 }
 
 export function parseInstallInfo(v: unknown): InstallInfo {
