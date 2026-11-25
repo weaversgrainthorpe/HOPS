@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -318,16 +319,27 @@ func TestHeimdallTagFolderOrder(t *testing.T) {
 	}
 }
 
-// growthCheck runs f and fails when the Go heap in use grows by more than limit while f runs, or f
-// takes over 3 s (scaled under the race detector, which slows it, never the memory limit).
+// growthCheck runs f and fails when f's LIVE heap grows by more than limit while it runs, or f takes
+// over 3 s (scaled under the race detector, which slows it, never the memory limit).
 //
-// It measures this test's own heap (runtime.ReadMemStats, sampled while f runs, with a GC forced
-// before and after), not the process's peak resident memory: peak RSS moved with how much CPU the
-// collector got while other packages' tests ran at the same time (a 61 MB "peak" against 60 MB in a
-// full run, passing alone), while the heap is what this code allocates. The limit is not raised. A
-// sampler that never ran can't vouch for anything, so it FAILS (review N3).
+// For the measured run the collector's target is set to 5% (debug.SetGCPercent), and put back after.
+// With so small a target the runtime makes the allocating code itself help collect (mutator assists)
+// before the heap can pass its live size by more than that, so the peak heap in use is the peak LIVE
+// memory, whatever number of CPUs the collector gets. The default target (100%) let the same run
+// read 50 MB with 8 CPUs and 68-75 MB with one, and peak resident memory moved the same way; total
+// bytes allocated (209 MB here) measures churn, not what is held, so none of those could be the
+// check. The heap is sampled every 250 µs; a sampler that never ran fails (review N3).
 func growthCheck(t *testing.T, limit int64, f func()) {
 	t.Helper()
+	old := debug.SetGCPercent(5)
+	defer debug.SetGCPercent(old)
+	// The sampler needs a CPU of its own, or with one (-cpu 1, a busy Pi) it waits while f runs and
+	// can miss the peak; the measured number doesn't depend on it, since the 5% target holds the heap
+	// to its live size however many CPUs there are.
+	if procs := runtime.GOMAXPROCS(0); procs < 2 {
+		runtime.GOMAXPROCS(2)
+		defer runtime.GOMAXPROCS(procs)
+	}
 	runtime.GC()
 	var base runtime.MemStats
 	runtime.ReadMemStats(&base)
@@ -337,7 +349,7 @@ func growthCheck(t *testing.T, limit int64, f func()) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		tick := time.NewTicker(2 * time.Millisecond)
+		tick := time.NewTicker(250 * time.Microsecond)
 		defer tick.Stop()
 		var m runtime.MemStats
 		for {
@@ -358,7 +370,6 @@ func growthCheck(t *testing.T, limit int64, f func()) {
 	d := time.Since(start)
 	close(stop)
 	<-done
-	runtime.GC()
 	if d > 3*time.Second*raceSlowdown {
 		t.Errorf("took %v", d)
 	}
@@ -366,7 +377,7 @@ func growthCheck(t *testing.T, limit int64, f func()) {
 		t.Fatal("the heap was never sampled, so its growth can't be measured")
 	}
 	if peak > base.HeapInuse && int64(peak-base.HeapInuse) > limit {
-		t.Errorf("heap in use grew by %d MB (limit %d MB)", int64(peak-base.HeapInuse)>>20, limit>>20)
+		t.Errorf("live heap grew by %d MB (limit %d MB)", int64(peak-base.HeapInuse)>>20, limit>>20)
 	}
 }
 
