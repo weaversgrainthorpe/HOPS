@@ -239,7 +239,7 @@
   // Add writes into any dashboard: opened from a dashboard page that holds only the index of the
   // others, the whole config is loaded first (the form waits; a failure shows with Retry).
   // A failure (the signed-out view included) is shown by OtherDashboardsStatus, with Retry.
-  const loadAll = () => ensureFullConfig().catch(() => undefined); // nsf: allow a failure is shown by OtherDashboardsStatus, with Retry
+  const loadAll = () => ensureFullConfig().catch(() => undefined); // nsf: allow A failure is shown by OtherDashboardsStatus, with Retry.
   // Not the whole config yet: index entries, or the signed-out view (it lacks some tile settings).
   let partialHeld = $derived(needsWholeConfig($config));
   // Once anything is held (and before the form can start a session): every dashboard, for good.

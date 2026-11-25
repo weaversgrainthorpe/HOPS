@@ -22,6 +22,6 @@ export function setAway(away: boolean): void {
 	try {
 		localStorage.setItem(KEY, away ? 'away' : 'home');
 	} catch {
-		// nsf: allow Not remembered in this browser; the choice still applies until reload.
+		// nsf: allow The choice isn't remembered in this browser, but it still applies until reload.
 	}
 }

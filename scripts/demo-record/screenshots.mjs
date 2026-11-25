@@ -85,7 +85,7 @@ try {
     await page.getByRole('button', { name: 'Add tile' }).click();
     const dlg = page.getByRole('dialog');
     await dlg.locator('input#name').fill('NAS');
-    await dlg.locator('input#description').fill('Files and photos').catch(() => {}); // nsf: allow demo recorder: the description box is optional in this shot
+    await dlg.locator('input#description').fill('Files and photos').catch(() => {}); // nsf: allow In the demo recorder, the description box is optional in this shot.
     await dlg.locator('input#away-url').fill('https://nas.away.invalid');
     // Filled last and left focused, so no lookup starts (one would be answered in the browser by
     // noOutsideLookups anyway): reserved .invalid names, and nothing leaves this machine.

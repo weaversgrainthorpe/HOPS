@@ -448,7 +448,7 @@ func (p *Probe) pageIcon(ctx context.Context, port int) string {
 	fetch := func(u *url.URL) *HTTPSnapshot {
 		s, err := p.iconHTTP(ctx, port, u.RequestURI())
 		if err != nil {
-			return nil // nsf: allow owner ruling (Task 114): a site whose icon can't be read has no picture, and its row says so
+			return nil // nsf: allow By the owner's ruling (Task 114), a site whose icon can't be read has no picture, and its row says so.
 		}
 		return s
 	}

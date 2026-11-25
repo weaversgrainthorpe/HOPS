@@ -8,7 +8,7 @@ if [ "$EUID" -ne 0 ]; then
   exit 1
 fi
 
-USER="${SUDO_USER:-$USER}"  # config-guard: allow who ran sudo: process environment, not a setting
+USER="${SUDO_USER:-$USER}"  # config-guard: allow This names who ran sudo; it is process environment, not a setting.
 HOPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 echo "Installing HOPS systemd service..."

@@ -33,7 +33,7 @@ export function writePageSize(listKey: string, size: number): void {
 	try {
 		localStorage.setItem(KEY_PREFIX + listKey, String(size));
 	} catch {
-		// nsf: allow No storage here: the choice lasts until the page is left.
+		// nsf: allow With no storage here, the choice lasts until the page is left.
 	}
 }
 

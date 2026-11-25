@@ -24,7 +24,7 @@ export async function loadGlobalAnimations(): Promise<void> {
 		const v = animationsValue(settings.find((s) => s.key === 'display.animations')?.value);
 		if (v) globalAnimations.set(v);
 	} catch {
-		// nsf: allow Not known: nothing outside a dashboard moves (decoration only; the page shows the same).
+		// nsf: allow When the setting isn't known, nothing outside a dashboard moves; it is decoration only, and the page shows the same.
 	}
 }
 

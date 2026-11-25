@@ -146,7 +146,7 @@ function run(dashboardId: string, parts: Part[], ghosts: HTMLElement[] = [], onE
         a.oncancel = null;
         a.cancel();
       } catch {
-        /* nsf: allow already gone with its element */
+        /* nsf: allow The animation is already gone with its element. */
       }
     }
     for (const m of marked) if (m.el.getAttribute('data-flourish') === m.kind) m.el.removeAttribute('data-flourish');
@@ -1228,7 +1228,7 @@ export function playSoftPulse(scope: string | undefined, el: HTMLElement | null)
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
     el.style.color = getComputedStyle(el).backgroundColor || '';
   } catch {
-    /* nsf: allow rings may land elsewhere: the dot's own pulse still shows */
+    /* nsf: allow The rings may land elsewhere, but the dot's own pulse still shows. */
   }
   const rings = [pulseRing(el), pulseRing(el)];
   const ring = (g: HTMLElement, delay: number): Part => ({

@@ -206,7 +206,7 @@
     // Leaving the page stops the check now. Should this request fail, the server stops it anyway
     // once nothing asks for its progress.
     const c = check;
-    if (c?.state === 'running' && startedHere) void Promise.resolve().then(() => cancelLinkCheck(c.id)).catch(() => undefined); // nsf: allow should this fail, the server stops the check once nothing asks for its progress
+    if (c?.state === 'running' && startedHere) void Promise.resolve().then(() => cancelLinkCheck(c.id)).catch(() => undefined); // nsf: allow Should this fail, the server stops the check once nothing asks for its progress.
   });
 
   // ---- the list's filters and sort: this browser's convenience, remembered when it can be.
@@ -225,7 +225,7 @@
     try {
       localStorage.setItem(VIEW_KEY, v);
     } catch {
-      // nsf: allow No storage (private window, blocked): the filters still work, just aren't remembered.
+      // nsf: allow With no storage (a private window, or blocked), the filters still work but aren't remembered.
     }
   });
   const rows = $derived(check?.failed ?? []);

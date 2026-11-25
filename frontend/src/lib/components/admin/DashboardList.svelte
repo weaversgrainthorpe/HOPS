@@ -177,7 +177,7 @@
     try {
       await loadConfig({ quiet: true, background: true });
     } catch {
-      /* nsf: allow said below: nothing new arrived */
+      /* nsf: allow The refusal is said below, since nothing new arrived. */
     }
     await tick();
     if (get(config) === before) {
@@ -293,7 +293,7 @@
     try {
       await deleteDashboard(dashboard.id);
     } catch {
-      // nsf: allow not deleted; the store already raised a toast/banner.
+      // nsf: allow Nothing was deleted, and the store has already shown a toast or banner.
     }
   }
 

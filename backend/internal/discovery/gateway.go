@@ -427,7 +427,7 @@ func targetsExclude(input, ip string) bool {
 		}
 		hosts, err := expandOneTarget(rest)
 		if err != nil {
-			continue // nsf: allow expandTargets already refused this input with a message if an exclusion is malformed
+			continue // nsf: allow expandTargets has already refused this input, with a message, if an exclusion is malformed.
 		}
 		for _, h := range hosts {
 			if h == ip {

@@ -108,7 +108,7 @@ export function safetyNet(anims: readonly Animation[], ms: number, margin: numbe
         const end = Number(a.effect?.getComputedTiming().endTime ?? Number.NaN);
         if (a.playState === 'running' && Number.isFinite(t) && Number.isFinite(end) && t < end) left = Math.max(left, end - t);
       } catch {
-        /* nsf: allow can't tell: not playing */
+        /* nsf: allow An animation whose timing can't be read is treated as not playing. */
       }
     }
     if (left >= 0) {
@@ -215,7 +215,7 @@ export function claimFlourish(ids: Iterable<string | undefined>): void {
       if (mine === claimClear) claims.clear();
     }));
   } catch {
-    /* nsf: allow no frames: the claims stay until the next glide reads them, which is harmless */
+    /* nsf: allow With no frames, the claims stay until the next glide reads them, which is harmless. */
   }
 }
 /** The ids claimed for the edit being drawn (read by the glide). */
@@ -560,14 +560,14 @@ export function playDropAnimation(dashboardId: string, a: DropAnimation): boolea
         an.oncancel = null;
         an.cancel();
       } catch {
-        /* nsf: allow already gone with its element */
+        /* nsf: allow The animation is already gone with its element. */
       }
     }
     cleanups.forEach((f) => {
       try {
         f();
       } catch {
-        /* nsf: allow the element is already gone */
+        /* nsf: allow The element is already gone, so there is nothing to clean up. */
       }
     });
     try {

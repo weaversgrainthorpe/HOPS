@@ -422,7 +422,7 @@ export function createRuns(deps: RunsDeps): Runs {
 			if (ids.size === 0) s.removeItem(WATCH_KEY);
 			else s.setItem(WATCH_KEY, JSON.stringify([...ids].slice(-50)));
 		} catch {
-			// nsf: allow Storage blocked: an end during a reload then isn't said again; the run itself is unaffected.
+			// nsf: allow With storage blocked, an end during a reload isn't said again; the run itself is unaffected.
 		}
 	}
 	function follow(runId: string) {

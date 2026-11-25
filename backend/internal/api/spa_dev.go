@@ -78,7 +78,7 @@ func serveSPADisk(w http.ResponseWriter, req *http.Request) {
 func setDiskIndexCSP(w http.ResponseWriter, indexPath string) {
 	b, err := os.ReadFile(indexPath)
 	if err != nil {
-		return // nsf: allow dev build only; ServeFile answers the missing file itself
+		return // nsf: allow This is the dev build only, and ServeFile answers the missing file itself.
 	}
 	csp := appContentSecurityPolicy(b)
 	// The img-src the middleware worked out (this HOPS's host and ports, csp.go) is kept.

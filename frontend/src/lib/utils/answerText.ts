@@ -42,7 +42,7 @@ export async function failedAnswerText(response: Response): Promise<string> {
   let text = '';
   try {
     text = await response.text();
-  } catch { /* nsf: allow body unreadable */ }
+  } catch { /* nsf: allow A body that can't be read leaves the text empty, and the status's own sentence below is shown instead. */ }
   if (text) {
     try {
       const b = JSON.parse(text) as { error?: unknown; message?: unknown; code?: unknown } | null;
@@ -51,7 +51,7 @@ export async function failedAnswerText(response: Response): Promise<string> {
       if (refused) return refused;
       if (b && typeof b.message === 'string' && b.message) return b.message;
       if (b && typeof b.error === 'string' && b.error) return b.error;
-    } catch { /* nsf: allow not JSON: a proxy's page */ }
+    } catch { /* nsf: allow An answer that isn't JSON is a proxy's page, and the status's own sentence below is shown. */ }
   }
   return statusFallbackText(response.status);
 }

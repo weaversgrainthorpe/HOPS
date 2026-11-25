@@ -91,7 +91,7 @@ export async function uploadErrorMessage(response: Response, fallback: string): 
 			if (refused) return refused;
 			if (parsed && typeof parsed.error === 'string' && parsed.error) return parsed.error;
 		} catch {
-			/* nsf: allow not JSON: fall through */
+			/* nsf: allow An answer that isn't JSON falls through to the status's own sentence. */
 		}
 	}
 	if (response.status === 413) return 'That file is bigger than the upload limit.';

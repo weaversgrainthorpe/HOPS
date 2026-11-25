@@ -117,7 +117,7 @@ export function rowLinks(r: RowForLinks, shown?: string): RowLink[] {
 			try {
 				path = new URL(p).pathname;
 			} catch {
-				/* nsf: allow shown as written */
+				/* nsf: allow An address that isn't a full URL is shown to the user as written. */
 			}
 			out.push({ url: p, path, by: 'path' });
 		}

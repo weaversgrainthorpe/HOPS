@@ -51,7 +51,7 @@ function isSecretParam(raw: string): boolean {
 	try {
 		name = decodeURIComponent(raw.replace(/\+/g, ' '));
 	} catch {
-		/* nsf: allow shown as written */
+		/* nsf: allow A name that can't be decoded is shown to the user as written. */
 	}
 	return isSensitiveParam(name.trim());
 }

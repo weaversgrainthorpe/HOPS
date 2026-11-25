@@ -113,7 +113,7 @@ function writeAll(s: Stored): void {
 	try {
 		localStorage.setItem(DATA_KEY, JSON.stringify({ v: 1, d: s }));
 	} catch {
-		// nsf: allow Not remembered in this browser.
+		// nsf: allow The list isn't remembered in this browser, and HOPS works without it.
 	}
 }
 
@@ -136,7 +136,7 @@ export function setRecentOn(on: boolean): void {
 	try {
 		localStorage.setItem(ON_KEY, on ? 'on' : 'off');
 	} catch {
-		// nsf: allow Not remembered in this browser; the choice still applies until reload.
+		// nsf: allow The choice isn't remembered in this browser, but it still applies until reload.
 	}
 }
 
@@ -162,7 +162,7 @@ export function clearRecent(): void {
 	try {
 		localStorage.removeItem(DATA_KEY);
 	} catch {
-		// nsf: allow Nothing stored, or storage blocked: nothing to clear.
+		// nsf: allow Nothing was stored, or storage is blocked, so there is nothing to clear.
 	}
 	recentVersion.update((n) => n + 1);
 }

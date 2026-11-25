@@ -52,7 +52,7 @@
     try {
       localStorage.setItem(SCOPE_KEY, next);
     } catch {
-      // nsf: allow Not remembered in this browser; the choice still applies to this search.
+      // nsf: allow The choice isn't remembered in this browser, but it still applies to this search.
     }
     scope = next;
     selectedIndex = 0;

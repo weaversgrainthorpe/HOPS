@@ -32,14 +32,14 @@ function nextInOrder(): number {
     const raw = sessionStorage.getItem(PARTY_CYCLE_KEY);
     if (raw !== null && /^\d+$/.test(raw)) last = Number(raw);
   } catch {
-    /* nsf: allow no sessionStorage (private window, blocked): the in-memory place serves */
+    /* nsf: allow With no sessionStorage (a private window, or blocked), the in-memory place serves. */
   }
   const next = (last + 1) % PARTY_THEMES.length;
   cycleFallback = next;
   try {
     sessionStorage.setItem(PARTY_CYCLE_KEY, String(next));
   } catch {
-    /* nsf: allow no sessionStorage (private window, blocked): the in-memory place serves */
+    /* nsf: allow With no sessionStorage (a private window, or blocked), the in-memory place serves. */
   }
   return next;
 }
@@ -71,6 +71,6 @@ export function resetPartyCycleForTests() {
   try {
     sessionStorage.removeItem(PARTY_CYCLE_KEY);
   } catch {
-    /* nsf: allow no sessionStorage (private window, blocked): the in-memory place serves */
+    /* nsf: allow With no sessionStorage (a private window, or blocked), the in-memory place serves. */
   }
 }

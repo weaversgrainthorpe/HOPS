@@ -53,7 +53,7 @@ async function probeServer(): Promise<boolean> {
         const data = await resp.json();
         if (typeof data?.version === 'string') serverVersion.set(data.version);
       } catch {
-        // nsf: allow Reachable but unparsable — reachability is what we report here.
+        // nsf: allow HOPS was reached but its answer couldn't be read; reachability is what this reports.
       }
     }
     return resp.ok;

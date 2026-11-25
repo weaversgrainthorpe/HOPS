@@ -227,7 +227,7 @@ function rememberButtons(c: Config): void {
     if (c.signedOutButtons === false) localStorage.setItem(BUTTONS_HINT_KEY, '1');
     else localStorage.removeItem(BUTTONS_HINT_KEY);
   } catch {
-    // nsf: allow Not remembered in this browser: the next page load may show them until its read lands.
+    // nsf: allow This isn't remembered in this browser, so the next page load may show the buttons until its read lands.
   }
 }
 
@@ -429,7 +429,7 @@ async function runLoad(seq: number, light: boolean, opts: LoadOptions) {
       }
       adoptLoaded(answer.config);
       heldConfigRevision = answer.configRevision;
-      if (hasPartialDashboards(answer.config)) void startRest(seq, opts.afterMismatch === true).catch(() => undefined); // nsf: allow the outcome shows through otherDashboards ({error}), set by loadRest
+      if (hasPartialDashboards(answer.config)) void startRest(seq, opts.afterMismatch === true).catch(() => undefined); // nsf: allow The outcome shows through otherDashboards ({error}), which loadRest sets.
       else otherDashboards.set('ready');
     } else {
       // Bounded even with nothing partial held: retries wait for a running load, so a stuck one
@@ -553,7 +553,7 @@ export async function retryOtherDashboards(): Promise<void> {
   try {
     await startRest(loadSeq);
   } catch {
-    // nsf: allow Shown through otherDashboards ({error}) by loadRest.
+    // nsf: allow The outcome is shown through otherDashboards ({error}), which loadRest sets.
   }
 }
 
@@ -956,7 +956,7 @@ let saveQueue: Promise<unknown> = Promise.resolve();
 function enqueueSave<T>(task: () => Promise<T>): Promise<T> {
   const next = saveQueue.then(task, task); // run on success or failure of prev
   // Don't poison the chain: future tasks should run even if this one rejected.
-  saveQueue = next.catch(() => undefined); // nsf: allow keeps the queue running; the failure itself reaches the caller through next
+  saveQueue = next.catch(() => undefined); // nsf: allow This keeps the queue running, and the failure itself reaches the caller through next.
   return next;
 }
 
@@ -1166,7 +1166,7 @@ export function dashboardHref(path: string): string {
   try {
     if (new URL(href, origin).origin === origin) return href;
   } catch {
-    // nsf: allow fall through to the single-segment form
+    // nsf: allow An address that isn't a URL falls through to the single-segment form.
   }
   return '/' + encodeURIComponent(bare);
 }

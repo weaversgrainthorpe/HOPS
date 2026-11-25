@@ -17,11 +17,11 @@ const maxPatternProgSize = 1000
 func checkPatternCost(expr string) error {
 	re, err := syntax.Parse("(?i)"+expr, syntax.Perl)
 	if err != nil {
-		return nil // nsf: allow a syntax error is reported by the caller's own regexp.Compile
+		return nil // nsf: allow The caller's own regexp.Compile reports the syntax error to the user.
 	}
 	prog, err := syntax.Compile(re.Simplify())
 	if err != nil {
-		return nil // nsf: allow a pattern that doesn't compile is reported by the caller's own regexp.Compile
+		return nil // nsf: allow The caller's own regexp.Compile reports a pattern that doesn't compile.
 	}
 	if len(prog.Inst) > maxPatternProgSize {
 		return fmt.Errorf("pattern %q is too complex", expr)

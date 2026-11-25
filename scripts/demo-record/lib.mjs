@@ -51,7 +51,7 @@ async function signInWith(page, dlg, password, must = false) {
 export async function noOutsideLookups(context) {
   await context.route('**/api/lookup', async (route) => {
     let host = '';
-    try { host = new URL(JSON.parse(route.request().postData() || '{}').url).hostname; } catch { /* nsf: allow not an address: the host is left empty */ }
+    try { host = new URL(JSON.parse(route.request().postData() || '{}').url).hostname; } catch { /* nsf: allow A body that isn't an address leaves the host empty in the demo. */ }
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ host, reached: false }) });
   });
 }
