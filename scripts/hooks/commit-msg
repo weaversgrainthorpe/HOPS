@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Commit message: the Co-Authored-By trailer only, never a robot line or "Generated with Claude Code"
+# (owner, 2026-11-25; RULES-FOR-AGENTS.md §6). Set up by scripts/install-hooks.sh.
+set -uo pipefail
+REPO_DIR="$(git rev-parse --show-toplevel)"
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "[commit-msg] ✗ COULDN'T CHECK: python3 is not installed (exit 2, never a pass)." >&2
+  exit 2
+fi
+exec python3 "$REPO_DIR/scripts/lib/tenet_guards.py" --commit-msg "$1"

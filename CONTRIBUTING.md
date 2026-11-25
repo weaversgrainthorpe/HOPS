@@ -112,7 +112,7 @@ hops/
 
 1. **One concern per PR.** Keep changes focused. A bug fix and a new feature should be separate PRs.
 2. **Test your changes.** Run the tests below, and try the change in a running HOPS.
-3. **Check the [tenets](TENETS.md).** `./scripts/check-tenets.sh` runs the mechanical checks; the rest is judgement.
+3. **Check the [tenets](TENETS.md) and their Rulings.** `./scripts/check-tenets.sh` runs the mechanical checks (the git hooks below run them before every commit); the rest is judgement. Agents also follow [RULES-FOR-AGENTS.md](RULES-FOR-AGENTS.md).
 4. **Follow existing patterns.** Match the code style and conventions already in the project.
 5. **Update documentation.** If your change affects user-facing behaviour, update the relevant docs (README, QUICKSTART, USER_GUIDE, DEPLOY, etc.).
 6. **Write clear commit messages.** Describe *what* changed and *why*.
@@ -216,8 +216,35 @@ throwaway Linux computer, a throwaway Windows computer and a throwaway Mac
 
 ### Git hooks
 
-`git config core.hooksPath scripts/hooks` enables a pre-push check (version
-numbers agree, the Go build works, CSS lint).
+Set them up once per clone:
+
+```bash
+scripts/install-hooks.sh --public
+```
+
+That points git at `scripts/hooks`:
+
+- **pre-commit** runs every guard (`scripts/run-guards.sh`): the checks behind
+  each tenet and Ruling in [TENETS.md](TENETS.md). It rebuilds the web UI
+  first when its build is missing or older than the source (about 10
+  seconds), so the built-UI check reads the current code. A red guard stops
+  the commit; fix what it says. Don't bypass it with `--no-verify`.
+- **commit-msg** refuses a robot or "Generated with …" attribution line.
+- **pre-push** checks the commits being pushed, the version numbers, the Go
+  build and the CSS lint (`npm install` in the repo root first: a missing
+  stylelint stops the push instead of skipping the lint).
+
+Every guard first proves it can still fail on planted breaches, prints how
+much it read, and exits with 2 when it couldn't check, which is never a pass.
+A breach that a later, named piece of work owns is listed in
+`scripts/guard-waivers.txt` and printed on every run; a waiver that no longer
+matches exactly fails, so none can go stale.
+
+`--public` is for a clone without the maintainers' local files (the shared
+family guard runner kept next to the repo, and a list of private names). The
+two guards that need them print **NOT RUN** on every commit; CI runs the same
+way. Run `./scripts/check-tenets.sh --list` to see every guard and what it
+reads.
 
 ## Code Style
 

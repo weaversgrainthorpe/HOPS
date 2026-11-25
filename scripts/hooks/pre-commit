@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Pre-commit: every guard (scripts/run-guards.sh), with the test-weakening check reading the staged change.
+# A red guard stops the commit: fix the finding. Never bypass it with --no-verify. "Couldn't check"
+# (exit 2) stops it too: it is never a pass. Set up by scripts/install-hooks.sh.
+set -uo pipefail
+REPO_DIR="$(git rev-parse --show-toplevel)"
+"$REPO_DIR/scripts/run-guards.sh" --staged
+rc=$?
+if [ $rc -ne 0 ]; then
+  echo
+  echo "[pre-commit] ✗ not committed: a guard is red (exit $rc). Fix what it says above, then commit again."
+fi
+exit $rc

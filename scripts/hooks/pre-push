@@ -3,11 +3,28 @@
 # the push (and well before the tag-driven release workflow runs the full
 # scripts/test-prerelease.sh suite).
 #
-# Enable once per clone:  git config core.hooksPath scripts/hooks
+# Set up once per clone:  scripts/install-hooks.sh
 set -euo pipefail
 
 REPO_DIR="$(git rev-parse --show-toplevel)"
 cd "$REPO_DIR"
+
+# Nothing private in the commits being pushed (messages and changes), and no robot attribution line.
+# git gives one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
+public=()
+[ "$(git config --get hops.guards.public 2>/dev/null)" = "true" ] && public=(--public)
+zero=0000000000000000000000000000000000000000
+while read -r _lref lsha _rref rsha; do
+    [ "$lsha" = "$zero" ] && continue            # deleting a branch pushes no commits
+    if [ "$rsha" = "$zero" ]; then
+        range="$lsha --not --remotes"             # a new branch: every commit not on the remote yet
+    else
+        range="$rsha..$lsha"
+    fi
+    echo "[pre-push] private names and attribution in $range..."
+    # shellcheck disable=SC2086
+    python3 scripts/lib/tenet_guards.py ${public[@]+"${public[@]}"} --history "$range"
+done
 
 echo "[pre-push] version-source check..."
 scripts/check-versions.sh
@@ -16,12 +33,13 @@ echo "[pre-push] go build..."
 ( cd backend && go build -o /dev/null ./cmd/hops )
 
 # CSS lint guardrail (stylelint). Error-severity rules block the push; warnings
-# are informational. No-build frontend: skips if the dev tooling isn't installed.
-if [ -x "$REPO_DIR/node_modules/.bin/stylelint" ]; then
-    echo "[pre-push] css lint..."
-    node_modules/.bin/stylelint "frontend/src/**/*.css"
-else
-    echo "[pre-push] css lint skipped (run 'npm install' to enable)"
+# are informational. Missing stylelint is a FAILED check, never a skip: a lint
+# that didn't run is not a pass (exit 2).
+if [ ! -x "$REPO_DIR/node_modules/.bin/stylelint" ]; then
+    echo "[pre-push] ✗ COULDN'T CHECK the CSS: stylelint isn't installed. Run 'npm install' in the repo root, then push again." >&2
+    exit 2
 fi
+echo "[pre-push] css lint..."
+node_modules/.bin/stylelint "frontend/src/**/*.css"
 
 echo "[pre-push] OK"
