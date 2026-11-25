@@ -155,8 +155,8 @@ export interface Config extends LayoutDoc {
 export interface ServerNotice {
   id: string;
   text: string;
-  /** 'warning' for a problem (e.g. a failed backup); absent = information. */
-  level?: 'warning';
+  /** 'warning' for a problem (e.g. a failed backup), 'error' for a failure (a damaged database: red); absent = information. */
+  level?: 'warning' | 'error';
   /** Cannot be dismissed: it goes when its cause is fixed (e.g. the next backup that works). */
   sticky?: boolean;
   /** An in-app page the notice can be acted on from; the banner only renders hrefs under /settings/. */

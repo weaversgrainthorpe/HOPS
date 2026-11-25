@@ -8,6 +8,7 @@ import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } f
 import { parseUsageResponse, type IconUsage, type IconUse } from '$lib/icons/iconManage';
 import { isUse, parseBackgroundUsage, type BackgroundUsage, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
 import { parsePackagedResponse, type PackagedInfo } from '$lib/icons/packagedIcons';
+import { parseCheckStatus, type CheckStatus } from './databaseCheck';
 import type { DomainCheck } from '$lib/settings/domainLinks';
 import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView } from '$lib/helper/computers';
 import { KEPT_HEADER, isKept, noteKept } from './swCache';
@@ -1568,6 +1569,21 @@ export interface BackupRetention {
   keepCount: number;
   keepDays: number;
   maxCount: number;
+}
+
+/** The database check (Task 169): the last one, and the one running now (GET /api/backups/check). */
+export async function getDatabaseCheck(): Promise<CheckStatus> {
+  return parseCheckStatus(await fetchAPI('/backups/check'));
+}
+
+/**
+ * Check database (the full check). `started` is false when a check is already running: no second one is
+ * started, and the status says since when.
+ */
+export async function startDatabaseCheck(): Promise<{ started: boolean; status: CheckStatus }> {
+  const resp = await fetchAPI('/backups/check', { method: 'POST' });
+  if (!resp || typeof resp.started !== 'boolean') throw new Error("HOPS didn't say whether the check started. Reload the page.");
+  return { started: resp.started, status: parseCheckStatus(resp.status) };
 }
 
 /** One backup "Clean up now" would delete, and why. */

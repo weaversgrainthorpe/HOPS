@@ -35,15 +35,16 @@
 </script>
 
 {#each serverNotices as notice (notice.id)}
-  <!-- A warning (e.g. a failed backup) is an alert; a sticky one has no Dismiss: it goes when its
-       cause is fixed. -->
+  <!-- A warning (e.g. a failed backup) is an alert, and so is an error (a damaged database: red); a sticky
+       one has no Dismiss: it goes when its cause is fixed. -->
   <div
     class="migration-notices server-notice status-banner boxed"
-    class:tone-info={notice.level !== 'warning'}
-    role={notice.level === 'warning' ? 'alert' : 'status'}
+    class:tone-info={notice.level !== 'warning' && notice.level !== 'error'}
+    class:tone-error={notice.level === 'error'}
+    role={notice.level === 'warning' || notice.level === 'error' ? 'alert' : 'status'}
     data-notice-id={notice.id}
   >
-    <Icon icon={notice.level === 'warning' ? 'mdi:alert-outline' : 'mdi:information-outline'} width="20" />
+    <Icon icon={notice.level === 'error' ? 'mdi:alert-circle-outline' : notice.level === 'warning' ? 'mdi:alert-outline' : 'mdi:information-outline'} width="20" />
     <!-- Rendered as text: the server's notice text is never markup. -->
     <div class="text">
       <!-- A moment the server names in its own clock is shown in this browser's time and style. -->

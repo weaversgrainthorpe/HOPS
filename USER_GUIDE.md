@@ -3455,7 +3455,9 @@ backup fails, nothing is changed.
   named after their file, so delete them there if you don't want them.
 - **Clean up now**: deletes automatic backups the retention rules no longer
   keep. It shows exactly what it would delete, and why, first. (Cleanup
-  also runs by itself after every backup and once a day.)
+  also runs by itself after every backup and once a day.) While HOPS's
+  database is damaged, nothing is cleaned up (see [Checking the
+  database](#checking-the-database)).
 
 When you delete an icon or a background, HOPS keeps the file for as long as
 an older backup still uses it, so restoring that backup brings the picture
@@ -3465,6 +3467,41 @@ take. Pictures in HOPS's folder that no dashboard or backup uses are listed with
 
 If a backup ever fails, HOPS shows a warning in Settings until one
 succeeds.
+
+### Checking the database
+
+HOPS checks its own database when it starts and before every backup, in
+three ways: that the file itself can be read, that its records still point
+at each other, and that your saved dashboards pass the same checks a save
+does. **Check database** (on **Settings › Backups**, beside the line that
+says when it last checked) runs the full check now, which reads every page
+of the file. A check never changes anything.
+
+What you may see:
+
+- **No problems found**, with the date and time of the check.
+- **A list of problems** in your saved dashboards, each with where it is
+  (dashboard › tab › folder › tile, by name): for example two items with
+  the same internal name, an icon or background picture that is no longer
+  in HOPS, or a link tile with no address. A tile has **Locate** and
+  **Edit…**; a dashboard, tab or folder has **Locate**. An amber notice in
+  Settings says how many there are. Backups are still made: a backup of
+  slightly wrong data is better than none.
+- **A red notice: HOPS's database is damaged.** HOPS keeps running, but it
+  makes no new backups and deletes no old ones, so a good one is always
+  there. Restore a recent backup: on **Settings › Backups**, pick one from
+  before the time the notice gives, and click **Restore**. HOPS keeps a copy
+  of the damaged database in its data folder (named `hops.db.damaged-` and
+  the time) in place of the safety backup, and says so; delete it yourself
+  once you no longer need it. **Details** under the result shows SQLite's
+  own report.
+- **HOPS couldn't check its database**, with why (for example it was busy,
+  or the check took too long). That is never "no problems": click **Check
+  database** to try again. A backup made after such a check deletes no older
+  backup.
+
+While a check runs, **Check database** shows that it is busy; clicking it
+again starts no second check.
 
 ### Retention
 

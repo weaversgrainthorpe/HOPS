@@ -164,6 +164,17 @@ c.commit()
 		await expect(page.locator('.server-notice[role="alert"]')).toHaveCount(0);
 	});
 
+	// Task 169: Check database runs the full check in the real server, and says the result with when.
+	test('Check database runs the full check and says No problems found, with when it checked', async () => {
+		await page.goto('/settings/backups');
+		const modal = page.locator('#backups');
+		await expect(modal.getByTestId('database-check-last')).toContainText('Database last checked', { timeout: 10_000 });
+		await modal.getByRole('button', { name: 'Check database' }).click();
+		await expect(modal.getByTestId('database-check-ok')).toContainText('No problems found', { timeout: 15_000 });
+		await expect(modal.getByTestId('database-check-last')).toContainText('with Check database (the full check)');
+		await expect(modal.getByTestId('database-check-couldnt')).toHaveCount(0);
+	});
+
 	test('a working restore takes its safety backup, restarts, and is applied on the next start', async () => {
 		// The dashboard made above exists now; the backup just created holds it. Delete it, then
 		// restore that backup: the dashboard comes back.

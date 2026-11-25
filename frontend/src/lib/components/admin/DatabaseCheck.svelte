@@ -1,0 +1,270 @@
+<script lang="ts">
+  /**
+   * Check database on Settings › Backups (Task 169): the row with the last check and its button, laid out
+   * like the page's leftover-pictures row, and the result under it:
+   *   - no problems: said with the date and time it was checked;
+   *   - problems: each one in plain words, with where it is as THE "used by" rows (UsagePlaces: Locate,
+   *     and Edit… on a tile);
+   *   - damaged: the shared .alert-error, with SQLite's own report under "Details";
+   *   - couldn't check: said as such, never as "no problems".
+   * One check at a time: while one runs the button is busy, and a click that finds one running says so.
+   */
+  import { onMount } from 'svelte';
+  import Icon from '@iconify/svelte';
+  import Button from '$lib/components/shared/Button.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
+  import UsagePlaces from '$lib/components/shared/UsagePlaces.svelte';
+  import { iconPlace } from '$lib/usage/places';
+  import { formatDate, dateStyle } from '$lib/utils/dateTime';
+  import { errorReason } from '$lib/utils/errors';
+  import { getDatabaseCheck, startDatabaseCheck } from '$lib/utils/api';
+  import { checkView, problemsWords, triggerWords, type CheckStatus } from '$lib/utils/databaseCheck';
+
+  interface Props {
+    /** A check finished: the page reads its notices and backups again. */
+    onfinished?: () => void;
+  }
+  let { onfinished }: Props = $props();
+
+  /** How often the page asks whether a running check has finished. */
+  const POLL_MS = 1000;
+
+  let status = $state<CheckStatus | null>(null);
+  let loadError = $state('');
+  let starting = $state(false);
+  let startError = $state('');
+  /** A click found a check already running: said, and no second one was started. */
+  let alreadyRunning = $state(false);
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let stopped = false;
+
+  const when = (iso: string) => formatDate(iso, 'dateTime', $dateStyle);
+  let running = $derived(status?.running === true);
+  let last = $derived(status?.last ?? null);
+  let view = $derived(last ? checkView(last) : null);
+  let damage = $derived(last?.findings.filter((f) => f.kind === 'damaged') ?? []);
+  let others = $derived(last?.findings.filter((f) => f.kind !== 'damaged') ?? []);
+  let notListed = $derived(last ? Math.max(0, last.count - last.findings.length) : 0);
+
+  onMount(() => {
+    void load();
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    };
+  });
+
+  /** Read the check's state; while one runs, read it again until it has finished. */
+  async function load() {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    const wasRunning = running;
+    try {
+      status = await getDatabaseCheck();
+      loadError = '';
+    } catch (e) {
+      loadError = errorReason(e);
+      return;
+    }
+    if (status.running && !stopped) {
+      timer = setTimeout(() => void load(), POLL_MS);
+    } else if (wasRunning) {
+      alreadyRunning = false;
+      onfinished?.();
+    }
+  }
+
+  async function start() {
+    if (running || starting) return;
+    starting = true;
+    startError = '';
+    alreadyRunning = false;
+    try {
+      const r = await startDatabaseCheck();
+      status = r.status;
+      alreadyRunning = !r.started;
+      if (status.running && !stopped) {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => void load(), POLL_MS);
+      } else {
+        onfinished?.();
+      }
+    } catch (e) {
+      startError = `Couldn't start the check: ${errorReason(e)}`;
+    } finally {
+      starting = false;
+    }
+  }
+
+  function runningText(s: CheckStatus): string {
+    const since = s.runningSince ? ` (since ${when(s.runningSince)})` : '';
+    if (s.runningTrigger === 'start') return `HOPS is checking its database, as it does at every start${since}…`;
+    return `Checking the database${since}… The result shows here when it is done; you can leave this page meanwhile.`;
+  }
+</script>
+
+<div class="db-check" data-testid="database-check">
+  <div class="retention check-row">
+    <span data-testid="database-check-last">
+      {#if running && status}
+        {runningText(status)}
+      {:else if last}
+        Database last checked {when(last.checkedAt)}, {triggerWords(last.trigger)}{last.full ? ' (the full check)' : ''}.
+      {:else if !loadError}
+        HOPS hasn't checked its database since it started.
+      {/if}
+      HOPS checks it when it starts and before every backup; Check database also reads every page of the file.
+    </span>
+    <Button variant="secondary" icon="mdi:database-check-outline" loading={running || starting} onclick={start}
+      >Check database</Button
+    >
+  </div>
+
+  {#if alreadyRunning && running}
+    <p class="status-banner boxed tone-info check-status" role="status" data-testid="database-check-already">
+      <Icon icon="mdi:information-outline" width="18" />
+      <span>A check is already running, so no second one was started. Its result shows here when it is done.</span>
+    </p>
+  {/if}
+
+  {#if startError}
+    <div class="alert-error" role="alert" data-testid="database-check-start-error">{startError}</div>
+  {/if}
+
+  {#if loadError}
+    <LoadError what="the database check" error={loadError} retryLabel="Retry the database check" onretry={load} />
+  {:else if last && view && !running}
+    {#if view === 'damaged'}
+      <div class="alert-error" role="alert" data-testid="database-check-damaged">
+        <p>
+          HOPS's database is damaged ({last.damagedReason ?? 'part of the file can\'t be read'}). Restore a recent backup: in the
+          list below, pick one made before the time the red notice at the top of the page gives, and click Restore. Until then
+          HOPS keeps running, makes no new backups and deletes no old ones. Nothing was changed.
+        </p>
+        {#each damage.filter((f) => f.detail) as f, i (i)}
+          <details class="problem-details"><summary>Details</summary><pre>{f.detail}</pre></details>
+        {/each}
+      </div>
+    {:else if view === 'couldnt'}
+      <div class="status-banner boxed check-status" role="alert" data-testid="database-check-couldnt">
+        <Icon icon="mdi:alert-outline" width="18" />
+        <span>
+          HOPS couldn't finish checking its database ({when(last.checkedAt)}), so this is not "no problems":
+          {(last.unchecked ?? []).join('; ') || 'a part of the check didn\'t run'}. Click Check database to try again; if this
+          keeps happening, see Settings › Logs.
+        </span>
+      </div>
+    {:else if view === 'ok'}
+      <p class="status-banner boxed tone-info check-status" role="status" data-testid="database-check-ok">
+        <Icon icon="mdi:check-circle-outline" width="18" />
+        <span>No problems found ({when(last.checkedAt)}).</span>
+      </p>
+    {/if}
+
+    {#if others.length > 0}
+      <div class="check-problems" data-testid="database-check-problems">
+        <p>
+          <strong>HOPS found {problemsWords(last.count - damage.length)} in its saved data.</strong> Nothing was changed, and
+          backups are still made: a backup of slightly wrong data is better than none.
+        </p>
+        <ul class="findings">
+          {#each others as f, i (i)}
+            <li data-finding-kind={f.kind}>
+              <span class="finding-text">{f.text}</span>
+              {#if f.place}
+                <UsagePlaces indent={false} places={[iconPlace(f.place, i)]} placesLabel={`Where problem ${i + 1} is`} onplacechanged={load} />
+              {/if}
+            </li>
+          {/each}
+        </ul>
+        {#if notListed > 0}
+          <p class="more">
+            {notListed === 1 ? '1 more problem isn\'t' : `${notListed} more problems aren't`} listed. Fix these, then click Check
+            database again to see the rest.
+          </p>
+        {/if}
+      </div>
+    {/if}
+  {/if}
+</div>
+
+<style>
+  /* The row is the page's leftover-pictures row (BackupsPanel .retention.unknown-row); warnings are app.css
+     .status-banner and failures .alert-error: only the layout is here. */
+  .db-check {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .check-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: var(--font-tiny);
+    color: var(--text-secondary);
+    line-height: 1.4;
+  }
+
+  .check-row span {
+    flex: 1;
+    min-width: 12rem;
+  }
+
+  .check-status {
+    align-items: flex-start;
+    margin: 0;
+    padding: 0.75rem 1rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .alert-error {
+    overflow-wrap: anywhere;
+  }
+
+  .alert-error p {
+    margin: 0;
+  }
+
+  .problem-details {
+    margin-top: 0.5rem;
+  }
+
+  .problem-details pre {
+    margin: 0.25rem 0 0;
+    white-space: pre-wrap;
+    font-size: var(--font-tiny);
+  }
+
+  .check-problems {
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--bg-tertiary);
+    font-size: var(--font-tiny);
+  }
+
+  .check-problems p {
+    margin: 0 0 0.5rem;
+  }
+
+  .findings {
+    margin: 0;
+    padding-left: 1.1rem;
+    max-height: 24rem;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+
+  .findings li + li {
+    margin-top: 0.5rem;
+  }
+
+  .more {
+    color: var(--text-secondary);
+  }
+</style>

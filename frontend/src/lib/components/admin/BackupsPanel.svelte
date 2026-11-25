@@ -22,6 +22,7 @@
   import Button from '$lib/components/shared/Button.svelte';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
+  import DatabaseCheck from './DatabaseCheck.svelte';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, type RestartRuntime } from '$lib/settings/restartHops';
 
@@ -421,6 +422,14 @@
     // What the listing found (Task 162, L1/L2): whole sentences, with what to do; no moment (it is now).
     if (p.kind === 'backups-unreadable' || p.kind === 'no-backups') return p.reason;
     if (p.kind === 'restore-recovered' || p.kind === 'notices-unreadable' || p.kind === 'notices-unsaved' || p.kind === 'restore-journal-left') return `${p.reason} (${at}).`;
+    // The database check (Task 169): the same words as the notices.
+    if (p.kind === 'database-damaged') return `HOPS's database is damaged (${p.reason}). Restore a recent backup: pick one from before ${at} in the list below and click Restore. Until then HOPS keeps running, makes no new backups and deletes no old ones.`;
+    if (p.kind === 'database-problems') return `HOPS found ${p.reason} in its saved data when it checked its database (${at}). They are listed under Check database below. Nothing was changed, and backups are still made.`;
+    if (p.kind === 'database-unchecked') return `HOPS couldn't check its database ${p.trigger === 'backup' ? 'before a backup' : p.trigger === 'button' ? 'with Check database' : 'when it started'} (${at}): ${p.reason}. So it doesn't know whether it is sound.${p.trigger === 'backup' ? ' The backup was made, but no older backup was deleted.' : ''} Click Check database below to try again.`;
+    if (p.kind === 'backup-refused-damaged') {
+      const which = p.trigger === 'startup' ? 'The backup HOPS takes when it starts' : p.trigger === 'pre-config-update' ? 'The backup HOPS takes before each save (the change was saved)' : p.trigger === 'manual' ? 'The backup you asked for' : 'A backup';
+      return `${which} wasn't made (${at}), because HOPS's database is damaged (${p.reason}). HOPS kept every older backup.`;
+    }
     const what =
       p.trigger === 'startup' ? 'its start-up backup' :
       p.trigger === 'pre-config-update' ? 'the safety backup before a save' :
@@ -463,7 +472,8 @@
   A backup holds your dashboards, settings, a scrambled copy of the password, and Discovery scans and detectors. It never
   holds a sign-in. It isn't encrypted: keep a downloaded backup somewhere private.
   HOPS backs up automatically: when it starts, before every save, before a restore or a factory reset, and before an
-  upgrade. You can also create one yourself. Restoring takes a safety backup first, then restarts HOPS to apply it.
+  upgrade. You can also create one yourself. Before every backup HOPS checks its database, and it never backs up a
+  damaged one or deletes an older backup for it. Restoring takes a safety backup first, then restarts HOPS to apply it.
   Download gives a file that also holds the icons and backgrounds the backup uses: keep it somewhere other than the
   HOPS computer.
 </p>
@@ -471,10 +481,15 @@
 <div class="backup-content">
     <!-- Warnings: app.css .status-banner (boxed, warning), the theme's colours. -->
     {#each problems as p (p.kind + p.at)}
-      <div class="problem status-banner boxed" role="alert">
-        <Icon icon="mdi:alert-outline" width="18" />
-        <span>{problemText(p)}</span>
-      </div>
+      {#if p.kind === 'database-damaged' || p.kind === 'backup-refused-damaged'}
+        <!-- A damaged database is a failure, not a warning: the shared .alert-error. -->
+        <div class="alert-error action-error" role="alert" data-problem-kind={p.kind}>{problemText(p)}</div>
+      {:else}
+        <div class="problem status-banner boxed" role="alert" data-problem-kind={p.kind}>
+          <Icon icon="mdi:alert-outline" width="18" />
+          <span>{problemText(p)}</span>
+        </div>
+      {/if}
     {/each}
 
     {#if restart.phase === 'restoring'}
@@ -521,6 +536,8 @@
         <span>{actionWarning}</span>
       </div>
     {/if}
+
+    <DatabaseCheck onfinished={() => void loadBackups({ quiet: true })} />
 
     {#if retention}
       <p class="retention" data-testid="backup-retention">

@@ -501,6 +501,12 @@ background picker and message in HOPS look and read the same.
 - **After a restore, Settings › Backups shows what really happened,** and a
   restore that is still waiting has **Restart HOPS now** beside **Cancel the
   restore**.
+- **HOPS checks its own database** when it starts and before every backup,
+  and **Check database** in Settings › Backups runs the full check. A damaged
+  database is never backed up, and no older backup is deleted while it is
+  damaged, so a good backup is always there to restore; a red notice says so
+  and which backup to pick. Problems in your saved dashboards are listed with
+  where each one is, and nothing is ever changed by itself.
 - **A new Sample:** the **Sample** dashboard has five tabs (Home, Homelab,
   Tiles, Folders and Look), and a small **Admin tools** dashboard beside it
   is marked Admin only. An upgrade adds both once, beside your own (as

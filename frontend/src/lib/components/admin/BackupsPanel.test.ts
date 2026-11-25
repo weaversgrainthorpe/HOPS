@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('$lib/utils/api', () => ({
+vi.mock('$lib/utils/api', async (orig) => ({
+  ...(await orig<typeof import('$lib/utils/api')>()),
   EditLeaseError: class EditLeaseError extends Error {},
   listBackups: vi.fn(),
   createBackup: vi.fn(),
@@ -16,7 +17,10 @@ vi.mock('$lib/utils/api', () => ({
   previewUnknownCleanup: vi.fn(),
   confirmUnknownCleanup: vi.fn(),
   restartHops: vi.fn(async () => ({ restarting: true, bootId: 'b2', message: '' })),
-  getAlsoAffected: vi.fn(async () => ({ otherSignIns: [], editing: [] }))
+  getAlsoAffected: vi.fn(async () => ({ otherSignIns: [], editing: [] })),
+  // Check database (DatabaseCheck.test.ts covers it).
+  getDatabaseCheck: vi.fn(async () => ({ running: false, last: null })),
+  startDatabaseCheck: vi.fn()
 }));
 // The Restart HOPS flow (restartHops.ts) is shared with Settings › Global settings: the waits are
 // stubbed here, otherList (the wording) is the real one.
@@ -32,8 +36,8 @@ vi.mock('$lib/stores/confirmModal', async () => {
   const { writable } = await import('svelte/store');
   return { confirm: vi.fn(async () => true), confirmModalState: writable({ isOpen: false, options: null, resolve: null }) };
 });
-vi.mock('$lib/stores/config', () => ({ refreshServerNotices: vi.fn(async () => {}) }));
-vi.mock('$lib/stores/editSession', () => ({ anyBeingEditedRefusal: vi.fn(() => '') }));
+vi.mock('$lib/stores/config', async (orig) => ({ ...(await orig<typeof import('$lib/stores/config')>()), refreshServerNotices: vi.fn(async () => {}) }));
+vi.mock('$lib/stores/editSession', async (orig) => ({ ...(await orig<typeof import('$lib/stores/editSession')>()), anyBeingEditedRefusal: vi.fn(() => '') }));
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { waitForRestart, restartAndWait, openAfterRestart, waitWithoutBootId, currentBootId, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
 import BackupsPanel from './BackupsPanel.svelte';

@@ -135,7 +135,8 @@ export function isUploadedIcon(icon: Pick<Icon, 'imageUrl' | 'isPreset'>): boole
 	return !!icon.imageUrl && !icon.isPreset;
 }
 
-function isUse(u: unknown): u is IconUse {
+/** Checks one place's shape as the server sends it (an icon's usage, a database check's finding). */
+export function isIconUse(u: unknown): u is IconUse {
 	if (!u || typeof u !== 'object') return false;
 	const o = u as Record<string, unknown>;
 	const optStr = (v: unknown) => v === undefined || typeof v === 'string';
@@ -173,7 +174,7 @@ function useMap(raw: unknown): Record<string, IconUse[]> {
 	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('the server sent an unreadable answer');
 	const out: Record<string, IconUse[]> = {};
 	for (const [k, list] of Object.entries(raw as Record<string, unknown>)) {
-		if (!Array.isArray(list) || !list.every(isUse)) throw new Error('the server sent an unreadable answer');
+		if (!Array.isArray(list) || !list.every(isIconUse)) throw new Error('the server sent an unreadable answer');
 		out[k] = list;
 	}
 	return out;
