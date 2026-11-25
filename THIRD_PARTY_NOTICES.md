@@ -7,14 +7,20 @@ third-party icon sets and data, each under its own licence.
 
 | Set | Where it is used | Licence | Source |
 |-----|------------------|---------|--------|
-| **Material Design Icons** (Pictogrammers) | HOPS's own symbols, and icons you choose by name (`mdi:…`) | Apache License 2.0 | <https://github.com/Templarian/MaterialDesign> (via the `@iconify-json/mdi` package) |
-| **Simple Icons** (Simple Icons Collaborators) | Brand icons you choose by name (`simple-icons:…`) | CC0 1.0 Universal | <https://github.com/simple-icons/simple-icons> (via `@iconify-json/simple-icons`) |
+| **Material Design Icons** (Pictogrammers) | HOPS's own symbols, and icons you choose by name (`mdi:…`); the whole set (7,447 icons) is built into HOPS | Apache License 2.0 | <https://github.com/Templarian/MaterialDesign> (via the `@iconify-json/mdi` package, 1.2.3) |
+| **Simple Icons** (Simple Icons Collaborators) | Brand icons you choose by name (`simple-icons:…`); the whole set (3,467 icons, Simple Icons 16.36.0) is built into HOPS | CC0 1.0 Universal | <https://github.com/simple-icons/simple-icons> (via `@iconify-json/simple-icons`, 1.2.101) |
 | **Dashboard Icons** (homarr-labs) | App and service icons (`/api/icons/dashboard/…`) | Apache License 2.0 | <https://github.com/homarr-labs/dashboard-icons> |
 | **Font Awesome Free 6** (Fonticons, Inc.) | Icons you choose by name (`fa6-solid:…`, `fa6-regular:…`, `fa6-brands:…`), and the icons imports from Homer, Dashy and Heimdall bring in | Icons: CC BY 4.0 | <https://fontawesome.com/license/free> (via `@iconify-json/fa6-solid`, `fa6-regular` and `fa6-brands`) |
 
 Font Awesome Free credit, as CC BY 4.0 asks: *Icons from Font Awesome Free
 by Fonticons, Inc., CC BY 4.0* (<https://creativecommons.org/licenses/by/4.0/>).
 HOPS shows the same line in **About**. The icons are used unchanged.
+
+Simple Icons' brand logos: the icons themselves are CC0, but each logo is a
+trademark of its owner. HOPS shows a logo only to name the service a tile
+opens; that doesn't mean the owner endorses HOPS or you. Before using a logo
+anywhere else, check that brand's own guidelines (Simple Icons' disclaimer:
+<https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md>).
 
 ## Data
 

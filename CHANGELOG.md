@@ -43,6 +43,10 @@ background picker and message in HOPS look and read the same.
   adds them once, beside your own dashboards.
 - **One way to choose an icon or a background.** One icon editor, one list for icons and
   one for backgrounds, **From address** for both, and your own categories.
+- **All 15,000+ built-in icons now work with no internet.** Every Material
+  Design and Simple Icons icon is now built into HOPS, like the Dashboard
+  Icons and Font Awesome, so every icon shows on a network with no internet
+  and HOPS never fetches an icon from anywhere else.
 - **Discovery recognises more,** by patterns and certificate names, can
   check the sites listed in a file (your bookmarks, for example), and you
   can edit a result before adding it.
@@ -249,8 +253,8 @@ background picker and message in HOPS look and read the same.
 - **One icon editor.** Every icon (tiles, folders, tabs and detectors) is
   chosen in the same editor. Its **Browse** list is
   **Settings › Icons** itself, so the same search finds the same icons,
-  Material Design and Simple Icons included; one that needs the internet
-  is marked **Online only**.
+  Material Design, Simple Icons and Font Awesome included, and every one of
+  them works with no internet.
 - **From address** adds an icon or a background by its web address. HOPS
   keeps its own copy, so it still shows if the website changes or goes
   away. A background that arrives as a web address on another site (an

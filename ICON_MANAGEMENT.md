@@ -1,11 +1,9 @@
 # Icons in HOPS (v3.2.0)
 
 Every tile, folder and tab can have an icon. About 15,440 icons are built
-into HOPS. About 4,800 of them work with no internet connection: 2,297 app
-and service icons, 2,060 Font Awesome Free icons and 468 bundled everyday
-symbols. The other 10,600 or
-so are marked **Online only**: each is fetched the first time you type or
-pick it. You can add your own too.
+into HOPS, and all of them work with no internet connection: 2,297 app and
+service icons, about 7,450 Material Design icons, about 3,470 Simple Icons and
+2,060 Font Awesome Free icons. You can add your own too.
 
 ![The icon picker](docs/screenshots/icon-picker.png)
 
@@ -14,18 +12,18 @@ pick it. You can add your own too.
 | Source | What it is | Needs the internet? |
 |--------|------------|---------------------|
 | **Dashboard Icons** | 2,297 app and service logos (Plex, Proxmox, Home Assistant, …), some with light and dark versions, from the [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) collection. Built into HOPS and served by your HOPS server. | No |
-| **Icon library** | Generic icons in the built-in categories (Containers, Media & Streaming, Networking, …). | No, for the ones in the offline bundle (below) |
+| **Icon library** | Generic icons in the built-in categories (Containers, Media & Streaming, Networking, …). | No |
 | **Font Awesome** | All 2,060 Font Awesome Free 6 icons: 1,402 solid, 163 regular and 495 brands (names such as `fa6-solid:gauge-high`, `fa6-regular:file-lines`, `fa6-brands:github`). Built into HOPS and served by your HOPS server; imports from Homer, Dashy and Heimdall use them. Icons by [Font Awesome Free](https://fontawesome.com/license/free) (Fonticons, Inc.), CC BY 4.0. | No |
-| **Offline bundle** | 468 Material Design and Simple Icons icons that HOPS uses itself and suggests, built into the web interface. | No |
-| **Online only** | About 10,600 more Material Design and Simple Icons, listed under **Built-in icons**. | Yes: fetched from the Iconify service the first time you type or pick one |
+| **Material Design** | All of [Material Design Icons](https://pictogrammers.com/library/mdi/) (about 7,450 everyday symbols, names such as `mdi:server`). Built into HOPS and served by your HOPS server. Icons by Pictogrammers, Apache License 2.0. | No |
+| **Simple Icons** | All of [Simple Icons](https://simpleicons.org/) (about 3,470 brand logos, names such as `simple-icons:github`). Built into HOPS and served by your HOPS server. CC0 1.0; the logos are their owners' trademarks. | No |
 | **Your uploads** | PNG, JPG, GIF, WebP or SVG images you upload. Stored on your HOPS server. | No |
 
-HOPS never needs the internet to run. The only time it reaches out for an
-icon is when you type or pick one that isn't in its offline set (one marked
-**Online only**). A name from an icon set that isn't listed above can't be
-used: the icon editor says so, and HOPS never fetches it. If you want a fully offline HOPS, stick to Dashboard Icons, Font Awesome, the offline bundle and your
-own uploads. **Settings › Icons › Offline** (at the bottom of the page)
-shows exactly how many icons of each kind your HOPS has.
+HOPS never needs the internet for an icon: every built-in icon is kept in
+HOPS and sent by your HOPS server, so they all show on a network with no
+internet. A name from an icon set that isn't listed above can't be used: the
+icon editor says so, and HOPS never fetches it. **Settings › Icons › Working
+with no internet** (at the bottom of the page) shows exactly how many icons of
+each kind your HOPS has.
 
 ## Choosing an icon
 
@@ -36,9 +34,9 @@ dialog has:
 - **The name field.** Type part of a name (`plex`, `router`, `mdi:server`)
   for suggestions. Use ↑ and ↓ to move and Tab or Enter to accept. The
   suggestions cover Dashboard Icons, your uploads, and every name in the
-  Material Design and Simple Icons sets. Each suggestion shows a preview; one
-  that can't be shown (for example because you're offline and it isn't
-  built in) says *Preview unavailable* rather than showing a blank.
+  Material Design, Simple Icons and Font Awesome sets. Each suggestion shows a
+  preview, with or without the internet; one HOPS couldn't send says
+  *Preview unavailable* rather than showing a blank.
 - **Browse**, which opens the icon library (see below).
 - **Upload**, to use an image of your own. It is stored in HOPS straight
   away and goes into **Your icons › Uploads**, as the line under **Upload**
@@ -67,9 +65,7 @@ separate from the tile's background and text.
 - **Search** looks through **Your icons** and every built-in icon at once:
   Dashboard Icons, the Icon library, Material Design, Simple Icons and Font
   Awesome. The same search finds the same icons as on **Settings › Icons**.
-- An icon marked **Online only** isn't in HOPS's offline set: it is shown
-  from the internet the first time, and won't show on a network with no
-  internet. You can still choose it.
+- Every built-in icon works with no internet, so any of them can be chosen.
 - **Upload icons** and **From address** add your own. They always go into
   **Your icons › Uploads**, here and on **Settings › Icons**, as the line
   under **Upload** says. To move an icon to another category, click its
@@ -167,12 +163,12 @@ changed or deleted, but your own icons can go in them.
 
 Everything built into HOPS: Dashboard Icons, the Icon library, Material
 Design, Simple Icons and Font Awesome. The **Source** buttons narrow it to one; **Copy
-name** copies an icon's name to paste into **Edit icon**. An icon marked
-**Online only** is shown from the internet.
+name** copies an icon's name to paste into **Edit icon**. Every one of them
+works with no internet.
 
-### Offline
+### Working with no internet
 
-How many icons of each kind are built in, and which of them work offline.
+How many icons of each kind are built in; all of them work with no internet.
 The upload size limit is shown under **Upload**.
 
 ## Uploads

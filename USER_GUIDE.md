@@ -659,7 +659,7 @@ address and suggests a **Name** and an **Icon**:
 - an app it recognises (the same way [Network
   Discovery](#network-discovery) does) gets the app's name and icon;
 - a public site it doesn't recognise as an app, such as `google.com` or
-  `youtube.com`, gets the site's icon from HOPS's offline set when it has
+  `youtube.com`, gets the site's icon from HOPS's built-in icons when it has
   one (an address on your own network never gets a guessed icon);
 - otherwise the page's own icon is offered (it is added to **Settings ›
   Icons › Discovered** only when you make the tile with it), and the page's
@@ -835,11 +835,11 @@ yet) opens the icon editor:
 - **Browse** opens **Choose an icon**: the same list as **Settings › Icons**,
   with the same **Search**, **Category** and **Sort by**. A search looks
   through **Your icons** and every built-in icon at once (Dashboard Icons,
-  the Icon library, Material Design and Simple Icons), so the picker finds
-  exactly what **Settings › Icons** finds. Click **Choose** on an icon to
-  use it; the **×** at the top right closes the picker without choosing.
-  An icon marked **Online only** is not kept in HOPS: it is shown from the
-  internet the first time, and won't show on a network with no internet.
+  the Icon library, Material Design, Simple Icons and Font Awesome), so the
+  picker finds exactly what **Settings › Icons** finds. Click **Choose** on an
+  icon to use it; the **×** at the top right closes the picker without
+  choosing. Every built-in icon is kept in HOPS, so all of them show on a
+  network with no internet.
   You can manage your own icons right there, the same way as in **Settings ›
   Icons**: **Edit…** renames an icon or changes its category, and
   **Delete** deletes it (if it is used somewhere, every place is listed
@@ -887,14 +887,13 @@ icons are never changed. The pickers still list every version.
 
 ![The icon picker](docs/screenshots/icon-picker.png)
 
-**Offline icons.** About 15,440 icons are built into HOPS. About 4,800 of
-them work with no internet connection: 2,297 app and service icons (the
-Dashboard Icons set: logos for homelab apps, some with light and dark
-versions), all 2,060 Font Awesome Free icons (solid, regular and brands),
-and an offline bundle of 468 Material Design and Simple Icons symbols. The other 10,600 or so are listed under **Built-in icons**, marked
-**Online only**: each is fetched the first time you type or pick it. Uploaded icons are stored on your HOPS server. Names from
-other icon sets can't be used.
-**Online only** is only ever a built-in icon set chosen by its name; a
+**Offline icons.** About 15,440 icons are built into HOPS, and all of them
+work with no internet connection: 2,297 app and service icons (the Dashboard
+Icons set: logos for homelab apps, some with light and dark versions), about
+7,450 Material Design icons, about 3,470 Simple Icons (brand logos) and all
+2,060 Font Awesome Free icons (solid, regular and brands). HOPS keeps every
+one of them and never fetches an icon from the internet. Uploaded icons are
+stored on your HOPS server. Names from other icon sets can't be used. A
 picture you add is always kept in HOPS. Upload one and it is uploaded and
 used. Add one **From address** and HOPS fetches it once and keeps its own
 copy. When an icon arrives as a web address on another site (an imported
@@ -4254,11 +4253,13 @@ The edit toolbar says when one can't be loaded. Choose another under
 › Backgrounds**): HOPS keeps its own copy, so uploaded, From-address and
 built-in backgrounds all show with no internet.
 
-**An icon is missing without internet.**
-Only the Dashboard Icons, the offline bundle and your uploads work offline.
-A Material Design or Simple Icons name marked **Online only** is fetched
-from the internet the first time. Pick one from **Browse** that works
-offline, or upload your own.
+**An icon shows HOPS's generic icon.**
+Every built-in icon works with no internet, so a missing one is never about
+the internet. HOPS shows its generic icon when the name isn't one of the sets
+that come with HOPS (the icon editor says which sets can be used), or when
+HOPS couldn't send the icon (reload the page; if it stays, see **Settings ›
+Logs**). Click **Edit…** on the tile and pick another icon from **Browse**, or
+upload your own.
 
 **An import failed.**
 Check the file is one of the [formats HOPS reads](#import). The message
