@@ -3456,7 +3456,8 @@ backup fails, nothing is changed.
 - **Clean up now**: deletes automatic backups the retention rules no longer
   keep. It shows exactly what it would delete, and why, first. (Cleanup
   also runs by itself after every backup and once a day.) While HOPS's
-  database is damaged, nothing is cleaned up (see [Checking the
+  database is damaged, or its last check couldn't run, nothing is cleaned up
+  and **Clean up now** says why (see [Checking the
   database](#checking-the-database)).
 
 When you delete an icon or a background, HOPS keeps the file for as long as
@@ -3476,8 +3477,9 @@ at each other, and that your saved dashboards pass the same checks a save
 does. **Check database** (on **Settings › Backups**, beside the line that
 says when it last checked) runs the full check now, which reads every page
 of the file. The line beside it says when the last check ran and which
-kind it was (when HOPS started, before a backup, or Check database), and when
-the last full check ran. A check never changes anything.
+kind it was (when HOPS started, before a backup, after a save, or Check
+database), and when the last full check ran. After a save that fixes a
+problem, HOPS checks again at once, so its notice goes. A check never changes anything.
 
 What you may see:
 
@@ -3496,12 +3498,19 @@ What you may see:
   safety backup, HOPS keeps a copy of the damaged database in its data
   folder. It is listed on **Settings › Backups** as *Damaged copy kept from*
   the time it was made, with **Download** and **Delete** (which asks first).
-  HOPS never deletes it by itself. **Details** under the result shows SQLite's
+  HOPS never deletes it by itself. **Download** leaves out its sign-in
+  records and secret keys, as every backup does, when the damage allows; when
+  it doesn't, HOPS says so first, because that copy still holds them: keep it
+  to yourself. After a factory reset over a damaged database, HOPS also makes
+  new secret keys and signs everyone out, so the ones in the copy no longer
+  work; a HOPS helper's update line copied before then must be copied again
+  from **Settings › HOPS helpers** (paired helpers keep working). **Details** under the result shows SQLite's
   own report.
 - **HOPS couldn't check its database**, with why (for example it was busy,
   or the check took too long). That is never "no problems": click **Check
-  database** to try again. A backup made after such a check deletes no older
-  backup.
+  database** to try again. Until a check runs cleanly, HOPS still makes
+  backups but deletes no older one: not after a backup, nor by the daily
+  clean-up or **Clean up now**.
 
 While a check runs, **Check database** shows that it is busy; clicking it
 again starts no second check.

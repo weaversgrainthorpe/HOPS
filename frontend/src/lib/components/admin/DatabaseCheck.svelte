@@ -41,7 +41,9 @@
   const when = (iso: string) => formatDate(iso, 'dateTime', $dateStyle);
   let running = $derived(status?.running === true);
   let last = $derived(status?.last ?? null);
-  let view = $derived(last ? checkView(last) : null);
+  /** The damage HOPS has on record, whatever the latest check said (review I3). */
+  let damaged = $derived(status?.damaged ?? null);
+  let view = $derived(last ? checkView(last, damaged ?? undefined) : damaged ? 'damaged' : null);
   let damage = $derived(last?.findings.filter((f) => f.kind === 'damaged') ?? []);
   let others = $derived(last?.findings.filter((f) => f.kind !== 'damaged') ?? []);
   let notListed = $derived(last ? Math.max(0, last.count - last.findings.length) : 0);
@@ -114,7 +116,7 @@
         HOPS hasn't checked its database since it started.
       {/if}
       {#if status?.lastFullAt}
-        <span class="last-full" data-testid="database-check-last-full">Last full check (Check database): {when(status.lastFullAt)}.</span>
+        <span class="last-full" data-testid="database-check-last-full">Last full check: {when(status.lastFullAt)}.</span>
       {/if}
       HOPS checks its database when it starts and before every backup; Check database also reads every page of the file.
     </span>
@@ -136,35 +138,42 @@
 
   {#if loadError}
     <LoadError what="the database check" error={loadError} retryLabel="Retry the database check" onretry={load} />
-  {:else if last && view && !running}
+  {:else if view && !running}
     {#if view === 'damaged'}
       <div class="alert-error" role="alert" data-testid="database-check-damaged">
         <p>
-          HOPS's database is damaged ({last.damagedReason ?? 'part of the file can\'t be read'}). Restore a recent backup: in the
-          list below, pick one made before the time the red notice at the top of the page gives, and click Restore. Until then
-          HOPS keeps running, makes no new backups and deletes no old ones. Nothing was changed.
+          HOPS's database is damaged ({damaged?.reason ?? last?.damagedReason ?? 'part of the file can\'t be read'}). Restore a recent
+          backup: in the list below, pick one made before {damaged ? when(damaged.since) : 'the damage was found'}, and click Restore.
+          Until then HOPS keeps running, makes no new backups and deletes no old ones. Nothing was changed.
+          {#if damaged?.byFull && last && last.physical === 'sound'}
+            The last check was a quicker one, which can't see this damage; only Check database (the full check) can clear it.
+          {/if}
+          {#if (last?.skipped?.length ?? 0) > 0}
+            Not checked, because the file is damaged: {last?.skipped?.join(' and ')}.
+          {/if}
         </p>
         {#each damage.filter((f) => f.detail) as f, i (i)}
           <details class="problem-details"><summary>Details</summary><pre>{f.detail}</pre></details>
         {/each}
       </div>
-    {:else if view === 'couldnt'}
+    {:else if view === 'couldnt' && last}
       <div class="status-banner boxed check-status" role="alert" data-testid="database-check-couldnt">
         <Icon icon="mdi:alert-outline" width="18" />
         <span>
           HOPS couldn't finish checking its database ({when(last.checkedAt)}), so this is not "no problems":
-          {(last.unchecked ?? []).join('; ') || 'a part of the check didn\'t run'}. Click Check database to try again; if this
-          keeps happening, see Settings › Logs.
+          {(last.unchecked ?? []).join('; ') || (last.dataChecked ? 'a part of the check didn\'t run' : "HOPS's own data wasn't checked (HOPS was still starting)")}.
+          Until a check runs cleanly, HOPS deletes no older backup. Click Check database to try again; if this keeps happening, see
+          Settings › Logs.
         </span>
       </div>
-    {:else if view === 'ok'}
+    {:else if view === 'ok' && last}
       <p class="status-banner boxed tone-info check-status" role="status" data-testid="database-check-ok">
         <Icon icon="mdi:check-circle-outline" width="18" />
         <span>No problems found ({when(last.checkedAt)}).</span>
       </p>
     {/if}
 
-    {#if others.length > 0}
+    {#if last && others.length > 0}
       <div class="check-problems" data-testid="database-check-problems">
         <p>
           <strong>HOPS found {problemsWords(last.count - damage.length)} in its saved data.</strong> Nothing was changed, and

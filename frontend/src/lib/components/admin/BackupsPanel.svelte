@@ -11,7 +11,7 @@
   import {
     EditLeaseError, listBackups, createBackup, restoreBackup, deleteBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup,
     backupDownloadUrl, backupArchiveName, checkBackupImages, discardPendingRestore, restartHops,
-    previewUnknownCleanup, confirmUnknownCleanup, type UnknownImage, damagedCopyDownloadUrl, deleteDamagedCopy, type DamagedCopy,
+    previewUnknownCleanup, confirmUnknownCleanup, type UnknownImage, probeDamagedCopy, downloadDamagedCopy, deleteDamagedCopy, type DamagedCopy,
     type AtticUsage, type BackupInfo, type BackupProblem, type BackupRetention, type CleanupDeletion
   } from '$lib/utils/api';
   import { refreshServerNotices } from '$lib/stores/config';
@@ -23,6 +23,7 @@
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import DatabaseCheck from './DatabaseCheck.svelte';
+  import { downloadBlob } from '$lib/utils/download';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, type RestartRuntime } from '$lib/settings/restartHops';
 
@@ -291,6 +292,37 @@
     await loadBackups();
   }
 
+  /**
+   * Download a damaged copy: without its sign-in records and secret keys when the damage allows (the
+   * scrub every backup gets); when it doesn't, only after saying plainly what it holds (review M2).
+   */
+  async function handleDownloadDamaged(c: DamagedCopy) {
+    const label = `Damaged copy kept from ${when(c.createdAt)}`;
+    actionError = '';
+    actionInProgress = c.name;
+    actionType = null;
+    try {
+      const { scrubbed } = await probeDamagedCopy(c.name);
+      if (!scrubbed) {
+        const ok = await confirm({
+          title: `Download "${label}" as it is?`,
+          message:
+            "The damage stops HOPS from taking HOPS's sign-in records and its secret keys out of this copy, as it does for every backup. " +
+            "So this download still holds them: keep it to yourself, and don't send it to anyone.",
+          confirmText: 'Download as it is',
+          confirmStyle: 'warning',
+        });
+        if (!ok) return;
+      }
+      downloadBlob(await downloadDamagedCopy(c.name, !scrubbed), `${c.name}${scrubbed ? '' : '-as-it-is'}.zip`);
+    } catch (err) {
+      actionError = led("Couldn't download the damaged copy", err);
+      toast.error(actionError);
+    } finally {
+      actionInProgress = null;
+    }
+  }
+
   /** Delete a damaged copy: asked first, as a backup's Delete is. */
   async function handleDeleteDamaged(c: DamagedCopy) {
     const label = `Damaged copy kept from ${when(c.createdAt)}`;
@@ -456,7 +488,8 @@
     // The database check (Task 169): the same words as the notices.
     if (p.kind === 'database-damaged') return `HOPS's database is damaged (${p.reason}). Restore a recent backup: pick one from before ${at} in the list below and click Restore. Until then HOPS keeps running, makes no new backups and deletes no old ones.`;
     if (p.kind === 'database-problems') return `HOPS found ${p.reason} in its saved data when it checked its database (${at}). They are listed under Check database below. Nothing was changed, and backups are still made.`;
-    if (p.kind === 'database-unchecked') return `HOPS couldn't check its database ${p.trigger === 'backup' ? 'before a backup' : p.trigger === 'button' ? 'with Check database' : 'when it started'} (${at}): ${p.reason}. So it doesn't know whether it is sound.${p.trigger === 'backup' ? ' HOPS made the backup anyway, and deleted no older backup, in case one of them is the good copy.' : ''} Click Check database below to try again.`;
+    if (p.kind === 'database-unchecked') return `HOPS couldn't check its database ${p.trigger === 'backup' ? 'before a backup' : p.trigger === 'button' ? 'with Check database' : p.trigger === 'save' ? 'after a save' : 'when it started'} (${at}): ${p.reason}. So it doesn't know whether it is sound.${p.trigger === 'backup' ? ' HOPS made the backup anyway.' : ''} Until a check runs cleanly, HOPS deletes no older backup (not after a backup, nor by the daily clean-up or Clean up now), in case one of them is the good copy. Click Check database below to try again.`;
+    if (p.kind === 'damaged-copy-kept') return `${p.reason} (${at})`;
     if (p.kind === 'backup-refused-damaged') {
       const which = p.trigger === 'startup' ? 'The backup HOPS takes when it starts' : p.trigger === 'pre-config-update' ? 'The backup HOPS takes before each save (the change was saved)' : p.trigger === 'manual' ? 'The backup you asked for' : 'A backup';
       return `${which} wasn't made (${at}), because HOPS's database is damaged (${p.reason}). HOPS kept every older backup.`;
@@ -671,13 +704,13 @@
             <div class="backup-info">
               <span class="backup-name" title={c.name}>{label}</span>
               <span class="backup-meta">
-                {formatSize(c.size)} &middot; {c.name} &middot; <span class="kept">kept until you delete it; not a backup HOPS can restore</span>
+                {formatSize(c.size)} &middot; <span class="kept">kept until you delete it; not a backup HOPS can restore</span>
               </span>
             </div>
             <div class="backup-actions">
-              <a class="btn btn-secondary btn-icon" title="Download" aria-label={`Download ${label}`} href={damagedCopyDownloadUrl(c.name)} download={`${c.name}.zip`}>
-                <Icon icon="mdi:download" width="18" />
-              </a>
+              <!-- A button, not the backups' <a download>: it first asks whether the copy can be scrubbed (review M2). -->
+              <Button variant="secondary" class="btn-icon" icon="mdi:download" title="Download" ariaLabel={`Download ${label}`}
+                loading={busy && actionType === null} disabled={!!actionInProgress} onclick={() => handleDownloadDamaged(c)} />
               <ActionButton action="delete" iconOnly ariaLabel={`Delete ${label}`} busy={busy && actionType === 'delete'} disabled={!!actionInProgress} onclick={() => handleDeleteDamaged(c)} />
             </div>
           </div>

@@ -397,7 +397,7 @@
               <Icon icon="mdi:backup-restore" width="24" />
               <div>
                 <strong>Automatic backups</strong>
-                <p>HOPS backs up your dashboards and settings when it starts and before every change. Restore, download or upload backups in Settings › Backups. A backup isn't encrypted, so keep a downloaded one somewhere private.</p>
+                <p>HOPS backs up your dashboards and settings when it starts and before every change. Restore, download or upload backups in Settings › Backups. A backup isn't encrypted, so keep a downloaded one somewhere private. Before every backup HOPS checks its database, and it never backs up a damaged one; Check database, in Settings › Backups, runs the full check.</p>
               </div>
             </div>
             <div class="feature">

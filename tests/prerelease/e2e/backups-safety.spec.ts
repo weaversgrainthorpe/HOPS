@@ -184,7 +184,12 @@ c.commit()
 		const modal = page.locator('#backups');
 		const row = modal.locator(`[data-damaged-copy="${name}"]`);
 		await expect(row).toContainText('Damaged copy kept from', { timeout: 10_000 });
-		await expect(row.getByRole('link', { name: /^Download Damaged copy kept from/ })).toHaveAttribute('href', `/api/backups/damaged-copy?name=${name}`);
+		await expect(row).not.toContainText(name); // its time, never the UTC file name
+		// Junk can't be scrubbed: Download says first that it holds sign-in records and secret keys.
+		await row.getByRole('button', { name: /^Download Damaged copy kept from/ }).click();
+		const ask = page.locator('[aria-labelledby="confirm-title"]');
+		await expect(ask).toContainText("don't send it to anyone");
+		await ask.getByRole('button', { name: 'Cancel' }).click();
 		await row.getByRole('button', { name: /^Delete Damaged copy kept from/ }).click();
 		await page.locator('[aria-labelledby="confirm-title"]').getByRole('button', { name: 'Delete', exact: true }).click();
 		await expect(row).toHaveCount(0);

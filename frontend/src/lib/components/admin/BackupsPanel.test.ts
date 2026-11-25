@@ -20,8 +20,12 @@ vi.mock('$lib/utils/api', async (orig) => ({
   getAlsoAffected: vi.fn(async () => ({ otherSignIns: [], editing: [] })),
   // Check database (DatabaseCheck.test.ts covers it).
   getDatabaseCheck: vi.fn(async () => ({ running: false, last: null })),
-  startDatabaseCheck: vi.fn()
+  startDatabaseCheck: vi.fn(),
+  probeDamagedCopy: vi.fn(),
+  downloadDamagedCopy: vi.fn(async () => new Blob(['zip'])),
+  deleteDamagedCopy: vi.fn(async () => {})
 }));
+vi.mock('$lib/utils/download', async (orig) => ({ ...(await orig<typeof import('$lib/utils/download')>()), downloadBlob: vi.fn() }));
 // The Restart HOPS flow (restartHops.ts) is shared with Settings › Global settings: the waits are
 // stubbed here, otherList (the wording) is the real one.
 vi.mock('$lib/settings/restartHops', async (orig) => ({
@@ -45,6 +49,8 @@ import { getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup,
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { anyBeingEditedRefusal } from '$lib/stores/editSession';
+import { probeDamagedCopy, downloadDamagedCopy } from '$lib/utils/api';
+import { downloadBlob } from '$lib/utils/download';
 
 const backup = { name: 'hops-backup-2026-10-25_10-00-00_manual.db', path: '/x', size: 2048, createdAt: '2026-10-25T10:00:00Z' };
 
@@ -421,3 +427,42 @@ describe('BackupsPanel', () => {
   });
 });
 
+
+// Task 169 review M2: a damaged copy downloads scrubbed when the damage allows; otherwise only
+// after a plain warning that it holds sign-in records and secret keys.
+describe('BackupsPanel: damaged copies', () => {
+  const copy = { name: 'hops.db.damaged-2026-11-25_05-00-00', size: 4096, createdAt: '2026-11-25T05:00:00Z' };
+  beforeEach(() => {
+    vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], damagedCopies: [copy] });
+    vi.mocked(confirm).mockClear();
+    vi.mocked(downloadDamagedCopy).mockClear();
+    vi.mocked(downloadBlob).mockClear();
+  });
+
+  it('is listed as "Damaged copy kept from …", without its file name', async () => {
+    render(BackupsPanel);
+    const row = await screen.findByText(/^Damaged copy kept from /);
+    expect(row.closest('[data-damaged-copy]')?.textContent).not.toContain(copy.name);
+  });
+
+  it('scrubbable: downloads the scrubbed copy, no warning', async () => {
+    vi.mocked(probeDamagedCopy).mockResolvedValue({ scrubbed: true });
+    render(BackupsPanel);
+    await fireEvent.click(await screen.findByRole('button', { name: /^Download Damaged copy kept from/ }));
+    await vi.waitFor(() => expect(downloadBlob).toHaveBeenCalled());
+    expect(downloadDamagedCopy).toHaveBeenCalledWith(copy.name, false);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('not scrubbable: says plainly what it holds first, then downloads it as it is', async () => {
+    vi.mocked(probeDamagedCopy).mockResolvedValue({ scrubbed: false });
+    render(BackupsPanel);
+    await fireEvent.click(await screen.findByRole('button', { name: /^Download Damaged copy kept from/ }));
+    await vi.waitFor(() => expect(downloadBlob).toHaveBeenCalled());
+    const asked = vi.mocked(confirm).mock.calls[0][0];
+    expect(asked.message).toContain('sign-in records');
+    expect(asked.message).toContain('secret keys');
+    expect(asked.message).toContain("don't send it to anyone");
+    expect(downloadDamagedCopy).toHaveBeenCalledWith(copy.name, true);
+  });
+});

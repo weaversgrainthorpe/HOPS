@@ -638,7 +638,8 @@ function readConfigDocument(resp: any, what: string): Config {
       return {
         id: n.id,
         text: n.text,
-        ...(raw.level === 'warning' ? { level: 'warning' as const } : {}),
+        // 'error' is a failure shown red (a damaged database, Task 169); any other level is information.
+        ...(raw.level === 'warning' || raw.level === 'error' ? { level: raw.level } : {}),
         ...(raw.sticky === true ? { sticky: true } : {}),
         ...(typeof raw.at === 'string' && typeof raw.atText === 'string' ? { at: raw.at, atText: raw.atText } : {}),
         // The settings page the notice can be acted on from (the banner draws only /settings/ links).
@@ -1641,9 +1642,25 @@ export interface DamagedCopy {
   createdAt: string;
 }
 
-/** Where a damaged copy downloads from (a .zip with the file, and its WAL when there is one). */
-export function damagedCopyDownloadUrl(name: string): string {
-  return `/api/backups/damaged-copy?name=${encodeURIComponent(name)}`;
+/**
+ * Whether a damaged copy's download can leave out its sign-in records and secret keys (the scrub every
+ * backup gets): when it can't, the page warns before it downloads the copy as it is.
+ */
+export async function probeDamagedCopy(name: string): Promise<{ scrubbed: boolean }> {
+  const resp = await fetchAPI(`/backups/damaged-copy?name=${encodeURIComponent(name)}&probe=1`);
+  if (!resp || typeof resp.scrubbed !== 'boolean') throw new Error("HOPS didn't say whether the copy can be downloaded safely. Reload the page.");
+  return { scrubbed: resp.scrubbed };
+}
+
+/** A damaged copy's download (.zip): scrubbed, or `raw` (as it is, after the page's warning). */
+export async function downloadDamagedCopy(name: string, raw: boolean): Promise<Blob> {
+  const response = await fetch(`${API_BASE}/backups/damaged-copy?name=${encodeURIComponent(name)}${raw ? '&raw=1' : ''}`, { credentials: 'same-origin' });
+  if (response.status === 401) {
+    noteSessionExpired();
+    throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
+  }
+  if (!response.ok) throw withHttpStatus(new Error(await failedAnswerText(response)), response.status);
+  return response.blob();
 }
 
 /** Delete a damaged copy (the page asks first). */

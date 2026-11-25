@@ -51,7 +51,7 @@ describe('DatabaseCheck', () => {
     render(DatabaseCheck);
     const line = await screen.findByTestId('database-check-last');
     expect(line.textContent).toMatch(/Last checked .*2026.* \(before a backup\)/);
-    expect(screen.getByTestId('database-check-last-full').textContent).toMatch(/Last full check \(Check database\): .*2026/);
+    expect(screen.getByTestId('database-check-last-full').textContent).toMatch(/Last full check: .*2026/);
   });
 
   it('problems: each one in plain words, with where it is (Locate)', async () => {
@@ -98,6 +98,26 @@ describe('DatabaseCheck', () => {
     expect(box.textContent).toMatch(/^\s*HOPS's database is damaged/);
     expect(box.querySelector('details summary')?.textContent).toBe('Details');
     expect(box.querySelector('details pre')?.textContent).toContain('btreeInitPage');
+  });
+
+  it('damage on record shows as damaged even when the latest (quick) check passed (review I3)', async () => {
+    vi.mocked(getDatabaseCheck).mockResolvedValue({
+      running: false,
+      last: result({ trigger: 'backup', full: false }),
+      damaged: { reason: "part of the database file can't be read correctly", since: '2026-11-24T08:00:00Z', byFull: true }
+    });
+    render(DatabaseCheck);
+    const box = await screen.findByTestId('database-check-damaged');
+    expect(box.textContent).toMatch(/pick one made before .*2026/);
+    expect(box.textContent).toContain('only Check database (the full check) can clear it');
+    expect(screen.queryByTestId('database-check-ok')).toBeNull();
+  });
+
+  it("a check that didn't reach HOPS's own data is never No problems found (review N2)", async () => {
+    vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ trigger: 'backup', full: false, dataChecked: false })));
+    render(DatabaseCheck);
+    expect((await screen.findByTestId('database-check-couldnt')).textContent).toContain("HOPS's own data wasn't checked");
+    expect(screen.queryByTestId('database-check-ok')).toBeNull();
   });
 
   it("couldn't check: said as such, never as No problems found", async () => {

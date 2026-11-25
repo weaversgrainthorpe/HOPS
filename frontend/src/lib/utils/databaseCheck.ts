@@ -27,7 +27,17 @@ export interface CheckResult {
 	count: number;
 	findings: CheckFinding[];
 	unchecked?: string[];
+	/** Parts not run because the file is damaged: that is "damaged", never "couldn't check". */
+	skipped?: string[];
 	dataChecked: boolean;
+}
+
+/** The damage HOPS has on record, whatever the latest check said (a quick check can't see all of it). */
+export interface DamageOnRecord {
+	reason: string;
+	/** When it was first found (UTC). */
+	since: string;
+	byFull?: boolean;
 }
 
 export interface CheckStatus {
@@ -38,6 +48,9 @@ export interface CheckStatus {
 	runningTrigger?: string;
 	runningFull?: boolean;
 	last: CheckResult | null;
+	damaged?: DamageOnRecord;
+	/** No older backup is deleted until a check runs cleanly. */
+	cleanupHeld?: boolean;
 }
 
 const UNREADABLE = "HOPS sent a database check this page can't read. Reload the page.";
@@ -79,6 +92,7 @@ function parseResult(raw: unknown): CheckResult {
 		count: o.count,
 		findings: o.findings.map(parseFinding),
 		...(Array.isArray(o.unchecked) ? { unchecked: o.unchecked.filter((u): u is string => typeof u === 'string') } : {}),
+		...(Array.isArray(o.skipped) ? { skipped: o.skipped.filter((u): u is string => typeof u === 'string') } : {}),
 		dataChecked: o.dataChecked === true
 	};
 }
@@ -94,8 +108,17 @@ export function parseCheckStatus(raw: unknown): CheckStatus {
 		...(typeof o.runningSince === 'string' && o.runningSince ? { runningSince: o.runningSince } : {}),
 		...(typeof o.runningTrigger === 'string' && o.runningTrigger ? { runningTrigger: o.runningTrigger } : {}),
 		...(o.runningFull === true ? { runningFull: true } : {}),
-		last: o.last === null || o.last === undefined ? null : parseResult(o.last)
+		last: o.last === null || o.last === undefined ? null : parseResult(o.last),
+		...parseDamage(o.damaged),
+		...(o.cleanupHeld === true ? { cleanupHeld: true } : {})
 	};
+}
+
+function parseDamage(raw: unknown): { damaged?: DamageOnRecord } {
+	if (raw === undefined || raw === null) return {};
+	const d = raw as Record<string, unknown>;
+	if (typeof d !== 'object' || typeof d.reason !== 'string' || typeof d.since !== 'string') throw new Error(UNREADABLE);
+	return { damaged: { reason: d.reason, since: d.since, ...(d.byFull === true ? { byFull: true } : {}) } };
 }
 
 /** When a check ran, in words. */
@@ -103,6 +126,7 @@ export function triggerWords(trigger: string): string {
 	if (trigger === 'start') return 'when HOPS started';
 	if (trigger === 'backup') return 'before a backup';
 	if (trigger === 'button') return 'with Check database';
+	if (trigger === 'save') return 'after a save';
 	return '';
 }
 
@@ -118,12 +142,16 @@ export function problemsWords(n: number): string {
 	return n === 1 ? '1 problem' : `${n} problems`;
 }
 
-/** The result's state: what the page shows first. "Couldn't check" wins over "no problems", always. */
+/**
+ * The result's state: what the page shows first. Damage on record wins over any later check (a quick
+ * check can pass while damage only the full check sees is on record); "couldn't check" wins over "no
+ * problems", always.
+ */
 export type CheckView = 'damaged' | 'couldnt' | 'problems' | 'ok';
 
-export function checkView(r: CheckResult): CheckView {
-	if (r.outcome === 'damaged' || r.physical === 'damaged') return 'damaged';
-	if (r.outcome === 'busy' || r.outcome === 'failed' || (r.unchecked?.length ?? 0) > 0 || r.physical !== 'sound') return 'couldnt';
+export function checkView(r: CheckResult, damaged?: DamageOnRecord): CheckView {
+	if (damaged || r.outcome === 'damaged' || r.physical === 'damaged') return 'damaged';
+	if (r.outcome === 'busy' || r.outcome === 'failed' || (r.unchecked?.length ?? 0) > 0 || r.physical !== 'sound' || !r.dataChecked) return 'couldnt';
 	if (r.count > 0 || r.findings.length > 0) return 'problems';
 	return 'ok';
 }
