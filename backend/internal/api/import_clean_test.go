@@ -1,12 +1,14 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"image/color"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -23,13 +25,17 @@ func TestImport_NeverKeepsAPasswordOrKey(t *testing.T) {
 		tiles []string // the tiles whose address lost a secret, as the result names them
 	}{
 		{"homer-secrets.yml", []string{`tile "Sonarr"`, `tile "Pi-hole"`}},
-		{"dashy-secrets.yml", []string{`tile "Radarr"`, `tile "Home Assistant"`}},
+		{"dashy-secrets.yml", []string{`tile "Radarr"`, `tile "Home Assistant"`, `tile "Plex"`}},
 		{"heimdall-secrets.json", []string{`tile "Sonarr"`}},
+		{"heimdall-secrets.sql", []string{`tile "Sonarr"`}},
 	} {
 		t.Run(tc.file, func(t *testing.T) {
 			b, err := os.ReadFile("../converters/testdata/" + tc.file)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if strings.HasSuffix(tc.file, ".sql") {
+				b = heimdallDatabase(t, string(b))
 			}
 			if !strings.Contains(string(b), "SECRET") {
 				t.Fatal("the fixture has no dummy secret")
@@ -199,5 +205,50 @@ func TestIconNameFromAnotherSet(t *testing.T) {
 	folder["name"] = "Renamed again"
 	if code, out := v3Put(c, "d1", d, 2); code != 200 {
 		t.Fatalf("save keeping a stored icon: %d %v", code, out)
+	}
+}
+
+// heimdallDatabase builds a Heimdall app.sqlite from a fixture's SQL.
+func heimdallDatabase(t *testing.T, schema string) []byte {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "app.sqlite")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(schema); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// I2: a header link with no name is named from its address without the key, and a refused link is
+// quoted without its password (Homer links, Dashy navLinks).
+func TestImport_HeaderLinksNeverKeepAKey(t *testing.T) {
+	for _, f := range []string{"homer-secrets.yml", "dashy-secrets.yml"} {
+		t.Run(f, func(t *testing.T) {
+			b, err := os.ReadFile("../converters/testdata/" + f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			router, db := setupTestRouter(t)
+			code, resp := newClient(t, router).importFile(b)
+			if code != 200 {
+				t.Fatalf("import: %d %v", code, resp)
+			}
+			stored, _ := json.Marshal(storedDoc(t, db))
+			if !strings.Contains(string(stored), `"name":"https://links.example.com/"`) {
+				t.Errorf("the nameless link isn't named from its masked address: %s", stored)
+			}
+			notes := fmt.Sprint(resp["notCarried"])
+			if !strings.Contains(notes, "NAS (ftp://nas.example.com/)") {
+				t.Errorf("the refused link isn't quoted masked: %s", notes)
+			}
+		})
 	}
 }

@@ -116,14 +116,16 @@ func linksFolder(links []headerLink, icons *iconTally, budget *importBudget, ope
 	for i, l := range links {
 		name := strings.TrimSpace(l.name)
 		if name == "" {
-			name = strings.TrimSpace(l.url)
+			// Named from its address without a password or key (Task 166 review, I2): the name is shown
+			// to every viewer and never stripped later.
+			name = configdoc.MaskURLSecrets(strings.TrimSpace(l.url))
 		}
 		if why := linkProblem(l.url); why != "" {
 			label := name
 			if label == "" {
 				label = "(no name)"
 			}
-			if u := strings.TrimSpace(l.url); u != "" && u != label {
+			if u := configdoc.MaskURLSecrets(strings.TrimSpace(l.url)); u != "" && u != label {
 				label = fmt.Sprintf("%s (%s)", label, u)
 			}
 			left = append(left, fmt.Sprintf("%s: %s", label, why))

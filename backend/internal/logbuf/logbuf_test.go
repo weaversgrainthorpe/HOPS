@@ -3,9 +3,13 @@ package logbuf
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"reflect"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -436,6 +440,43 @@ func TestScrubsAnyValueWrittenAsText(t *testing.T) {
 	for _, secret := range []string{"pw1234", "SECRETVAL"} {
 		if strings.Contains(v, secret) || strings.Contains(out.String(), secret) {
 			t.Fatalf("kept %q: %s / %s", secret, v, out.String())
+		}
+	}
+}
+
+// Task 166: THE parameter rule, against the table the page's copy is tested with too.
+func TestIsSensitiveParamTable(t *testing.T) {
+	b, err := os.ReadFile("testdata/sensitive_params.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table struct {
+		Parts     []string        `json:"parts"`
+		Suffixes  []string        `json:"suffixes"`
+		Words     []string        `json:"words"`
+		Params    []string        `json:"params"`
+		LastWords []string        `json:"lastWords"`
+		Cases     map[string]bool `json:"cases"`
+	}
+	if err := json.Unmarshal(b, &table); err != nil {
+		t.Fatal(err)
+	}
+	params := make([]string, 0, len(sensitiveParams))
+	for p := range sensitiveParams {
+		params = append(params, p)
+	}
+	sort.Strings(params)
+	for what, pair := range map[string][2][]string{
+		"parts": {table.Parts, sensitiveParts}, "suffixes": {table.Suffixes, sensitiveSuffixes},
+		"words": {table.Words, sensitiveWords}, "params": {table.Params, params}, "lastWords": {table.LastWords, sensitiveLastWords},
+	} {
+		if !reflect.DeepEqual(pair[0], pair[1]) {
+			t.Errorf("%s: testdata %v, logbuf %v", what, pair[0], pair[1])
+		}
+	}
+	for name, want := range table.Cases {
+		if got := IsSensitiveParam(name); got != want {
+			t.Errorf("IsSensitiveParam(%q) = %v, want %v", name, got, want)
 		}
 	}
 }

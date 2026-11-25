@@ -3374,6 +3374,13 @@ Good to know:
   - Dashy pages kept in other files must be imported one by one;
   - Heimdall "enhanced app" settings (which can hold API keys) are never
     imported;
+  - a password or key in a tile's or picture's address. HOPS takes out the
+    login part (`name:password@`) and any setting after "?" that holds a
+    key, token or password (such as `?apikey=` or `?X-Plex-Token=`), and
+    keeps the rest of the address. The result names each tile, so you can
+    put the key back by hand if an app needs it. HOPS can't spot a key
+    written into the address's path itself (such as
+    `/api/webhook/<key>`): check those addresses yourself;
   - HOPS 2 settings with no HOPS 3 equivalent (see [What
     changes](#what-changes)).
 - If only part of a file could be imported, HOPS says *Imported, but not

@@ -19,7 +19,10 @@ func TestStripURLSecrets(t *testing.T) {
 		{"https://example.com/logo.png?token=tok", "https://example.com/logo.png", true},
 		// Nothing secret: returned exactly as written.
 		{"ssh://admin@192.0.2.9", "ssh://admin@192.0.2.9", false},
-		{"https://example.com/a?keyboard=1&monkey=2&tokens=3#section", "https://example.com/a?keyboard=1&monkey=2&tokens=3#section", false},
+		{"https://example.com/a?keyboard=1&monkey=2&page=3#section", "https://example.com/a?keyboard=1&monkey=2&page=3#section", false},
+		// The names the review found (I1): THE rule, logbuf.IsSensitiveParam.
+		{"https://plex.example.com/web?X-Plex-Token=SECRET&page=1", "https://plex.example.com/web?page=1", true},
+		{"https://example.com/a?api_token=1&auth_token=2&private_token=3&apitoken=4&passwd=5&jwt=6&access_key=7&credential=8&refresh_token=9&license_key=10&accessKey=11&view=list", "https://example.com/a?view=list", true},
 		{"mailto:someone@example.com?subject=Hi", "mailto:someone@example.com?subject=Hi", false},
 		{"https://example.com/p%20q?x=%2F", "https://example.com/p%20q?x=%2F", false},
 		{"", "", false},

@@ -3,30 +3,28 @@ package configdoc
 import (
 	"net/url"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
 )
 
 // Task 166 (owner's ruling, 2026-11-24): an import never keeps an API key or a password. Every address
 // an import brings in (a tile's address and away address, an icon's or a background's picture
 // address; from Homer, Dashy, Heimdall and HOPS files alike) goes through StripURLSecrets: it loses a
-// `user:password@` and each query parameter (also one in a `#…?` or `#a=b&…` fragment) named for a
-// key, token or password. Everything else in the address is kept exactly as written. A key inside the
-// path itself (/api/webhook/<token>) can't be told from a page name and is kept (a known limit).
+// `user:password@` and each query parameter (also one in a `#…?` or `#a=b&…` fragment) that
+// logbuf.IsSensitiveParam names (a key, token or password: apikey, X-Plex-Token, api_token, passwd,
+// jwt, access_key, …). Everything else in the address is kept exactly as written. Known limits (owner,
+// 2026-11-25, said in USER_GUIDE): a key inside the path itself (/api/webhook/<token>) can't be told
+// from a page name and is kept; so is a user name with no password (https://TOKEN@host), as the ruling
+// is about `user:password@` and ssh://admin@host must keep its user.
 
-// secretParams are the query parameter names that carry a key, token or password, compared in lower
-// case with "-" and "_" left out (so api_key, api-key and apikey are one).
-var secretParams = map[string]bool{
-	"apikey": true, "key": true, "token": true, "accesstoken": true, "auth": true,
-	"password": true, "pass": true, "secret": true, "sig": true, "signature": true,
-}
-
-// isSecretParam reports whether a query parameter's name (as written, maybe %-encoded) carries a secret.
+// isSecretParam reports whether a query parameter's name (as written, maybe %-encoded) carries a
+// secret: logbuf.IsSensitiveParam, THE rule the log scrubber uses too (tenet 12).
 func isSecretParam(raw string) bool {
 	name, err := url.QueryUnescape(raw)
 	if err != nil {
 		name = raw
 	}
-	name = strings.NewReplacer("-", "", "_", "").Replace(strings.ToLower(strings.TrimSpace(name)))
-	return secretParams[name]
+	return logbuf.IsSensitiveParam(strings.TrimSpace(name))
 }
 
 // stripSecretParams drops the secret parameters from a query string ("a=1&token=x"), keeping the

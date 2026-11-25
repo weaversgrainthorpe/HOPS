@@ -1,0 +1,19 @@
+{
+  "_comment": "THE rule for a web address parameter that carries a secret (logbuf.IsSensitiveParam, Task 166). The page's copy (frontend/src/lib/utils/urlSecrets.ts) must have the same lists and give the same answer for every case; both sides test against this file.",
+  "parts": ["password", "passwd", "passphrase", "secret", "token", "cookie", "authorization", "csrf", "apikey", "credential", "privatekey", "bearer", "jwt"],
+  "suffixes": ["session", "sessionid", "sessionkey"],
+  "words": ["pass", "pwd"],
+  "params": ["access_key", "auth", "key", "sig", "signature"],
+  "lastWords": ["key", "auth", "sig"],
+  "cases": {
+    "apikey": true, "api_key": true, "API-Key": true, "key": true, "token": true, "access_token": true,
+    "auth": true, "password": true, "pass": true, "secret": true, "sig": true, "signature": true,
+    "X-Plex-Token": true, "api_token": true, "apitoken": true, "auth_token": true, "private_token": true,
+    "passwd": true, "jwt": true, "access_key": true, "credential": true, "refresh_token": true,
+    "client_secret": true, "license_key": true, "accessKey": true, "x-auth": true, "db_pass": true,
+    "session_id": true, "tokens": true,
+    "page": false, "x": false, "view": false, "size": false, "keyboard": false, "monkey": false,
+    "subject": false, "state": false, "passive": false, "bypass": false, "author": false, "q": false,
+    "lang": false, "theme": false, "keys": false, "signal": false
+  }
+}

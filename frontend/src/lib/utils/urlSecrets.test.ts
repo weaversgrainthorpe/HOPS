@@ -18,3 +18,24 @@ describe('maskUrlSecrets', () => {
 		}
 	});
 });
+
+// The page's copy of THE rule is the server's (logbuf.IsSensitiveParam): the same lists, and the same
+// answer for every case in the shared table.
+import table from '../../../../backend/internal/logbuf/testdata/sensitive_params.json';
+import { isSensitiveParam, SENSITIVE_LAST_WORDS, SENSITIVE_PARAMS, SENSITIVE_PARTS, SENSITIVE_SUFFIXES, SENSITIVE_WORDS } from './urlSecrets';
+
+describe('isSensitiveParam is the server rule', () => {
+	it('has the same lists', () => {
+		expect(SENSITIVE_PARTS).toEqual(table.parts);
+		expect(SENSITIVE_SUFFIXES).toEqual(table.suffixes);
+		expect(SENSITIVE_WORDS).toEqual(table.words);
+		expect([...SENSITIVE_PARAMS].sort()).toEqual(table.params);
+		expect(SENSITIVE_LAST_WORDS).toEqual(table.lastWords);
+	});
+	it.each(Object.entries(table.cases))('%s → %s', (name, want) => {
+		expect(isSensitiveParam(name)).toBe(want);
+	});
+	it('masks the names the review found', () => {
+		expect(maskUrlSecrets('https://plex.example.com/web?X-Plex-Token=S&page=1&api_token=S&passwd=S&jwt=S')).toBe('https://plex.example.com/web?page=1');
+	});
+});

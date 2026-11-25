@@ -305,6 +305,32 @@ var (
 // IsSensitiveKey (written for log attribute keys) doesn't name.
 var sensitiveParams = map[string]bool{"key": true, "auth": true, "sig": true, "signature": true, "access_key": true}
 
+// sensitiveLastWords: a parameter whose last word is one of these carries a
+// secret (api_key, accessKey, x-auth; never "monkey" or "keyboard").
+var sensitiveLastWords = []string{"key", "auth", "sig"}
+
+// IsSensitiveParam is THE rule for a web address's parameter that carries a
+// secret (Task 166, tenet 12): the log scrubber, an import's strip, every
+// masked address and the stored-keys notice all use it, and the page's copy
+// (frontend/src/lib/utils/urlSecrets.ts) is kept in step by
+// testdata/sensitive_params.json. It is IsSensitiveKey (any name holding
+// token, password, passwd, secret, apikey, jwt, credential, …; the words pass
+// and pwd), the names in sensitiveParams, or a name ending in the word key,
+// auth or sig. Matching ignores case and punctuation.
+func IsSensitiveParam(name string) bool {
+	if IsSensitiveKey(name) || sensitiveParams[strings.ToLower(name)] {
+		return true
+	}
+	if w := keyWords(name); len(w) > 0 {
+		for _, lw := range sensitiveLastWords {
+			if w[len(w)-1] == lw {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // mayHoldSecret is a cheap test before the regular expressions run.
 func mayHoldSecret(s string) bool {
 	l := strings.ToLower(s)
@@ -322,7 +348,7 @@ func ScrubText(s string) string {
 	s = queryRe.ReplaceAllStringFunc(s, func(m string) string {
 		sub := queryRe.FindStringSubmatch(m)
 		name := sub[2]
-		if sub[3] == "" || sub[3] == Redacted || !(IsSensitiveKey(name) || sensitiveParams[strings.ToLower(name)]) {
+		if sub[3] == "" || sub[3] == Redacted || !IsSensitiveParam(name) {
 			return m
 		}
 		return sub[1] + name + "=" + Redacted
