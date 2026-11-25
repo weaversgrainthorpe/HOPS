@@ -248,3 +248,46 @@ export function otherRestartWays(rt: RestartRuntime = {}): RestartWay[] {
 	// The server didn't say: every kind of install.
 	return [...linux.slice(0, 2), ...docker, windows[0], mac[0], byHand];
 }
+
+/**
+ * The page may load the restart probe only from a port that was waiting when it was loaded (csp.go:
+ * img-src is read with the page). Restart HOPS for a port saved since then loads the page again first
+ * and carries the confirmed restart over (Task 166 fix round). The key in this browser's tab storage.
+ */
+export const RESTART_AFTER_RELOAD = 'hops-restart-after-reload';
+
+type TabStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/** Remember the restart for `port`, then reload: true; false when this browser can't remember it (the
+ *  restart then goes on without a reload, and the page may not see the new port: it says so, with the link). */
+export function reloadThenRestart(port: number, store: TabStore | null = safeSessionStorage(), reload: () => void = () => location.reload()): boolean {
+	if (!store) return false;
+	try {
+		store.setItem(RESTART_AFTER_RELOAD, String(port));
+		if (store.getItem(RESTART_AFTER_RELOAD) !== String(port)) return false;
+	} catch {
+		return false;
+	}
+	reload();
+	return true;
+}
+
+/** Whether this load was asked to carry on with a restart for `port` (read once, then forgotten). */
+export function takeCarriedRestart(port: number, store: TabStore | null = safeSessionStorage()): boolean {
+	if (!store) return false;
+	try {
+		const v = store.getItem(RESTART_AFTER_RELOAD);
+		store.removeItem(RESTART_AFTER_RELOAD);
+		return v !== null && v === String(port);
+	} catch {
+		return false;
+	}
+}
+
+function safeSessionStorage(): TabStore | null {
+	try {
+		return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+	} catch {
+		return null;
+	}
+}

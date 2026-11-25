@@ -373,6 +373,9 @@ func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 	if n, ok := r.pictureCopyNotice(stored); ok {
 		out = append(out, n)
 	}
+	if n, ok := r.storedKeysProblemNotice(); ok {
+		out = append(out, n)
+	}
 	if n, ok := r.listenFallbackNotice(); ok {
 		out = append(out, n)
 	}
@@ -386,6 +389,9 @@ func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 		out = append(out, n)
 	}
 	if n, ok := r.grownNotes.notice(); ok {
+		out = append(out, n)
+	}
+	if n, ok := r.keyNotes.notice(); ok { // only when it couldn't be saved (armList keeps it in memory)
 		out = append(out, n)
 	}
 	out = append(out, r.armedNotices()...)
@@ -436,7 +442,7 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	armed := r.isArmed(id)
-	if !knownNotices[id] && !r.sizeNotes.isCurrent(id) && !r.v2Notes.isCurrent(id) && !r.grownNotes.isCurrent(id) && !armed {
+	if !knownNotices[id] && !r.sizeNotes.isCurrent(id) && !r.v2Notes.isCurrent(id) && !r.grownNotes.isCurrent(id) && !r.keyNotes.isCurrent(id) && !armed {
 		writeJSONError(w, noticeGoneText, http.StatusNotFound)
 		return
 	}
@@ -455,5 +461,6 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 	r.sizeNotes.clearIf(id)
 	r.v2Notes.clearIf(id)
 	r.grownNotes.clearIf(id)
+	r.keyNotes.clearIf(id)
 	writeJSONSuccess(w)
 }

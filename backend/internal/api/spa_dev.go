@@ -66,7 +66,7 @@ func serveSPADisk(w http.ResponseWriter, req *http.Request) {
 		name = "index.html" // a SPA route
 	}
 	if path.Base(name) == "index.html" {
-		setDiskIndexCSP(w, req, filepath.Join(devFrontendDir, filepath.FromSlash(name)))
+		setDiskIndexCSP(w, filepath.Join(devFrontendDir, filepath.FromSlash(name)))
 	}
 	if err := fsys.Serve(w, req, name); err != nil {
 		http.NotFound(w, req)
@@ -75,10 +75,15 @@ func serveSPADisk(w http.ResponseWriter, req *http.Request) {
 
 // setDiskIndexCSP recomputes the CSP for an index.html served from disk, so
 // rebuilding the UI while the server runs keeps the inline-script hash in step.
-func setDiskIndexCSP(w http.ResponseWriter, req *http.Request, indexPath string) {
+func setDiskIndexCSP(w http.ResponseWriter, indexPath string) {
 	b, err := os.ReadFile(indexPath)
 	if err != nil {
 		return // ServeFile will answer the missing file itself
 	}
-	w.Header().Set("Content-Security-Policy", withOwnHostImages(appContentSecurityPolicy(b), req))
+	csp := appContentSecurityPolicy(b)
+	// The img-src the middleware worked out (this HOPS's host and ports, csp.go) is kept.
+	if img := imgSrcDirective(w.Header().Get("Content-Security-Policy")); img != "" {
+		csp = strings.Replace(csp, cspImgSrc, img, 1)
+	}
+	w.Header().Set("Content-Security-Policy", csp)
 }

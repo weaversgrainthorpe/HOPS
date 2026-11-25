@@ -3,12 +3,16 @@ package api
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // Browser security headers.
@@ -33,12 +37,15 @@ import (
 //     previews are data: pictures the HOPS server fetched, and Iconify icons
 //     load through connect-src, so neither needs an outside image source. No
 //     blob: (the app never renders blob images; blobs are only downloaded).
-//     The one other source is the host the page was opened at, on any port
-//     (http://host:* and https://host:*): after a port change, Settings ›
-//     Global's Restart HOPS waits for the new start's restart probe picture at
-//     the new port (restartHops.ts waitForAddress). That is this HOPS's own
-//     machine, never another site; an IPv6 or unusual host gets no such source
-//     (the page then says it hasn't seen HOPS answer, with the new link).
+//     The one other source (owner, 2026-11-25): the host the page was opened
+//     at, on HOPS's port in use and, only while a port change waits for its
+//     restart, the saved new port (http and https), never any other port:
+//     Settings › Global's Restart HOPS waits for the new start's restart probe
+//     picture at the new port (restartHops.ts waitForAddress). That is this
+//     HOPS's own machine. A port saved after the page loaded isn't in that
+//     page's policy, so Restart HOPS loads the page again first. An IPv6 or
+//     unusual host gets no such source (the page then says it hasn't seen HOPS
+//     answer, with the new link).
 //   - connect-src 'self' + the Iconify API and its two fallback hosts (the
 //     online icon fallback in @iconify/svelte). SSH script tiles go through
 //     HOPS itself ('self'), never to the viewer's own computer, so nothing on
@@ -104,10 +111,10 @@ func appContentSecurityPolicy(indexHTML []byte) string {
 // cspHostRe is a host name or IPv4 address that may be written into a CSP source as it is.
 var cspHostRe = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62})(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}))*$`)
 
-// withOwnHostImages adds, to csp's img-src, the host the request was made to on any port (http and
-// https): Restart HOPS's probe of the new port (see the img-src note above). A host that isn't a plain
-// name or IPv4 address (IPv6, anything odd) adds nothing.
-func withOwnHostImages(csp string, req *http.Request) string {
+// withOwnHostImages adds, to csp's img-src, the host the request was made to on each of ports (http
+// and https; see the img-src note above). A host that isn't a plain name or IPv4 address (IPv6,
+// anything odd), or a port that isn't 1–65535, adds nothing.
+func withOwnHostImages(csp string, req *http.Request, ports []int) string {
 	host := req.Host
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
@@ -115,7 +122,42 @@ func withOwnHostImages(csp string, req *http.Request) string {
 	if len(host) > 253 || !cspHostRe.MatchString(host) {
 		return csp
 	}
-	return strings.Replace(csp, cspImgSrc, cspImgSrc+" http://"+host+":* https://"+host+":*", 1)
+	var add []string
+	seen := map[int]bool{}
+	for _, p := range ports {
+		if p < 1 || p > 65535 || seen[p] {
+			continue
+		}
+		seen[p] = true
+		add = append(add, fmt.Sprintf("http://%s:%d https://%s:%d", host, p, host, p))
+	}
+	if len(add) == 0 {
+		return csp
+	}
+	return strings.Replace(csp, cspImgSrc, cspImgSrc+" "+strings.Join(add, " "), 1)
+}
+
+// imgSrcPorts are the ports withOwnHostImages allows: the one HOPS listens on now and, while a saved
+// port change waits for its restart, the saved one.
+func (r *Router) imgSrcPorts() []int {
+	saved := r.settings.GetInt(settings.KeyServerPort)
+	ports := []int{}
+	if v, ok := r.inUseValue(settings.KeyServerPort); ok {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+			ports = append(ports, n)
+		}
+	}
+	return append(ports, saved)
+}
+
+// imgSrcDirective is csp's img-src directive ("" when it has none).
+func imgSrcDirective(csp string) string {
+	for _, d := range strings.Split(csp, ";") {
+		if f := strings.Fields(d); len(f) > 0 && f[0] == "img-src" {
+			return strings.TrimSpace(d)
+		}
+	}
+	return ""
 }
 
 // setSecurityHeaders sets every browser security header on a response.

@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // Browser security headers.
@@ -56,7 +58,7 @@ func checkAppCSP(t *testing.T, label, csp string) {
 		t.Errorf("%s: img-src %q must start 'self' data:", label, dirs["img-src"])
 	}
 	for _, src := range img[min(2, len(img)):] {
-		if !regexp.MustCompile(`^https?://[A-Za-z0-9.-]+:\*$`).MatchString(src) {
+		if !regexp.MustCompile(`^https?://[A-Za-z0-9.-]+:[0-9]+$`).MatchString(src) {
 			t.Errorf("%s: img-src has %q: only this HOPS's own host may be added (full: %s)", label, src, csp)
 		}
 	}
@@ -172,37 +174,65 @@ func TestNoInlineProtectedGates(t *testing.T) {
 }
 
 // Task 166: a picture at another site never loads (the CSP backstop of iconSrc / cssUrl): img-src is
-// 'self' data: plus only the host the page was opened at (any port, for Restart HOPS's probe); an
-// odd or IPv6 host adds nothing, and nothing in a Host header can add another directive.
+// 'self' data: plus only the host the page was opened at, on HOPS's port and (while a port change
+// waits for its restart) the saved one: never ":*". An odd or IPv6 host adds nothing, and nothing in a
+// Host header can add another directive.
 func TestAppCSPImgSrcIsOwnPicturesOnly(t *testing.T) {
 	base := appContentSecurityPolicy([]byte("<html></html>"))
 	imgSrc := func(csp string) string {
-		for _, d := range strings.Split(csp, ";") {
-			if f := strings.Fields(d); len(f) > 0 && f[0] == "img-src" {
-				return strings.Join(f[1:], " ")
-			}
-		}
-		return ""
+		return strings.TrimSpace(strings.TrimPrefix(imgSrcDirective(csp), "img-src"))
 	}
 	if got := imgSrc(base); got != "'self' data:" {
 		t.Fatalf("img-src = %q, want 'self' data:", got)
 	}
-	for host, want := range map[string]string{
-		"hops.example.com:8080":   "'self' data: http://hops.example.com:* https://hops.example.com:*",
-		"192.0.2.10":              "'self' data: http://192.0.2.10:* https://192.0.2.10:*",
-		"[2001:db8::1]:3000":      "'self' data:",
-		"evil.example; img-src *": "'self' data:",
-		"a b":                     "'self' data:",
-		"":                        "'self' data:",
+	for _, tc := range []struct {
+		host  string
+		ports []int
+		want  string
+	}{
+		{"hops.example.com:8080", []int{8080}, "'self' data: http://hops.example.com:8080 https://hops.example.com:8080"},
+		{"hops.example.com:8080", []int{8080, 9090}, "'self' data: http://hops.example.com:8080 https://hops.example.com:8080 http://hops.example.com:9090 https://hops.example.com:9090"},
+		{"hops.example.com", []int{8080, 8080}, "'self' data: http://hops.example.com:8080 https://hops.example.com:8080"},
+		{"localhost:8080", []int{8080}, "'self' data: http://localhost:8080 https://localhost:8080"},
+		{"127.0.0.1:8080", []int{8080, 9090}, "'self' data: http://127.0.0.1:8080 https://127.0.0.1:8080 http://127.0.0.1:9090 https://127.0.0.1:9090"},
+		{"192.0.2.10", []int{8080}, "'self' data: http://192.0.2.10:8080 https://192.0.2.10:8080"},
+		{"hops.example.com", []int{0, 70000}, "'self' data:"},
+		{"[2001:db8::1]:3000", []int{3000}, "'self' data:"},
+		{"evil.example; img-src *", []int{8080}, "'self' data:"},
+		{"a b", []int{8080}, "'self' data:"},
+		{"", []int{8080}, "'self' data:"},
 	} {
 		req := httptest.NewRequest("GET", "/", nil)
-		req.Host = host
-		csp := withOwnHostImages(base, req)
-		if got := imgSrc(csp); got != want {
-			t.Errorf("Host %q: img-src = %q, want %q", host, got, want)
+		req.Host = tc.host
+		csp := withOwnHostImages(base, req, tc.ports)
+		if got := imgSrc(csp); got != tc.want {
+			t.Errorf("Host %q ports %v: img-src = %q, want %q", tc.host, tc.ports, got, tc.want)
 		}
-		if strings.Count(csp, "img-src") != 1 {
-			t.Errorf("Host %q: more than one img-src: %s", host, csp)
+		if strings.Count(csp, "img-src") != 1 || strings.Contains(csp, ":*") {
+			t.Errorf("Host %q: %s", tc.host, csp)
 		}
+	}
+}
+
+// The router's pages carry HOPS's port in use and, only while a saved port change waits for its
+// restart, the saved one.
+func TestAppCSPImgSrcPortsFromSettings(t *testing.T) {
+	r, h, _ := setupTestRouterInDir(t, t.TempDir())
+	get := func() string {
+		req := httptest.NewRequest("GET", "/", nil)
+		req.Host = "localhost:8080"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return imgSrcDirective(w.Header().Get("Content-Security-Policy"))
+	}
+	r.SetServing(Serving{Port: 8080})
+	if got := get(); got != "img-src 'self' data: http://localhost:8080 https://localhost:8080" {
+		t.Errorf("no change waiting: %q", got)
+	}
+	if err := r.settings.Set(settings.KeyServerPort, "9090"); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(); got != "img-src 'self' data: http://localhost:8080 https://localhost:8080 http://localhost:9090 https://localhost:9090" {
+		t.Errorf("a port change waiting: %q", got)
 	}
 }

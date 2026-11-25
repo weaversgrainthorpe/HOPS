@@ -723,6 +723,21 @@ describe('/settings/global restart, badges and Advanced', () => {
 		expect(screen.getByTestId('restart-status').querySelector('a')!.getAttribute('href')).toBe('http://localhost:9090/settings/global');
 	});
 
+	// Task 166 fix round: loaded again by Restart HOPS for a port saved after the page loaded, the restart
+	// goes on by itself (already confirmed), and the new port is checked.
+	it('a restart carried over a reload goes on without asking again', async () => {
+		sessionStorage.setItem('hops-restart-after-reload', '9090');
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, value: '9090', inUse: '8080', pendingRestart: true }] });
+		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });
+		vi.mocked(waitForRestart).mockResolvedValue({ ok: false, reason: 'timeout' });
+		vi.mocked(waitForAddress).mockResolvedValue(true);
+		render(Page);
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toContain('HOPS restarted and now answers at its new address'));
+		expect(get(confirmModalState).isOpen).toBe(false);
+		expect(vi.mocked(waitForAddress).mock.calls[0][0]).toBe('http://localhost:9090');
+		expect(sessionStorage.getItem('hops-restart-after-reload')).toBeNull();
+	});
+
 	it('a new port never seen answering: says it should, with the exact steps (never "answers")', async () => {
 		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, value: '9090', inUse: '8080', pendingRestart: true }] });
 		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });

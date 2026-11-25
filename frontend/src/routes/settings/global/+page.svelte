@@ -5,7 +5,7 @@
   import { dateStyle, dateStyleValue } from '$lib/utils/dateTime';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReason, errorReasonInline } from '$lib/utils/errors';
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, untrack } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import { pageUnsaved, setPageSave } from '$lib/stores/editSession';
@@ -27,7 +27,7 @@
   } from '$lib/settings/globalGroups';
   import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount, amountProblem, numberWidth } from '$lib/settings/units';
   import { globalNav, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
-  import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
+  import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, NOT_ANSWERED_TEXT, reloadThenRestart, takeCarriedRestart } from '$lib/settings/restartHops';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
 
@@ -517,6 +517,27 @@
       confirmStyle: 'warning'
     });
     if (!ok) return;
+    // The page may check the new port only if it was waiting when this page was loaded (csp.go: img-src
+    // allows this HOPS's host on its port and the waiting one, read when the page loads). A port saved
+    // since: the page is loaded again first and carries on with the restart by itself (Task 166).
+    if (newAddress && portInPolicy !== savedPort && reloadThenRestart(savedPort)) return;
+    await runRestart(newAddress);
+  }
+
+  /** The port waiting for a restart when this page was loaded (NaN: none). */
+  let portInPolicy = NaN;
+  let policyRead = false;
+  $effect(() => {
+    if (policyRead || loading || loadError || settings.length === 0) return;
+    policyRead = true;
+    const port = untrack(() => savedPort);
+    const moves = untrack(() => portMoves);
+    portInPolicy = moves ? port : NaN;
+    // Loaded again by Restart HOPS for a port saved before it: the restart goes on, already confirmed.
+    if (takeCarriedRestart(port) && moves) void runRestart(addressAfterRestart(location, port));
+  });
+
+  async function runRestart(newAddress: string) {
     restart = { phase: 'restarting' };
     const asked = await requestRestart(restartHops);
     if (!asked.ok) {
