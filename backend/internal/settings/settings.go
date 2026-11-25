@@ -692,9 +692,13 @@ func (s *Service) All() map[string]string {
 	return out
 }
 
+// ErrPersist: a valid value that couldn't be written to the database. Not the
+// user's mistake, so it is never shown as a refused value (Task 162, M1).
+var ErrPersist = errors.New("couldn't write the setting to the database")
+
 // Set validates, persists, and caches a new value for a key, then notifies
 // any subscribers. Returns an error if the key is unknown or the value fails
-// validation.
+// validation, or one wrapping ErrPersist if the database write failed.
 func (s *Service) Set(key, value string) error {
 	def, ok := defByKey[key]
 	if !ok {
@@ -715,7 +719,7 @@ func (s *Service) Set(key, value string) error {
 		key, value,
 	); err != nil {
 		s.mu.Unlock()
-		return fmt.Errorf("persist %q: %w", key, err)
+		return fmt.Errorf("%w %q: %w", ErrPersist, key, err)
 	}
 	s.cache[key] = value
 	delete(s.adjusted, key)

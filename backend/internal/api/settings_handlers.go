@@ -2,11 +2,13 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // inContainer reports whether HOPS runs in a Docker or Podman container, where the port is set
@@ -132,6 +134,12 @@ func (r *Router) handleSettingUpdate(w http.ResponseWriter, req *http.Request) {
 	}
 
 	if err := r.settings.Set(key, body.Value); err != nil {
+		if errors.Is(err, settings.ErrPersist) {
+			// Not the value's fault: logged, and said as HOPS's own failure (Task 162, M1).
+			logRaw("setting not saved: the database write failed", err, "key", key)
+			writeJSONError(w, "HOPS couldn't write the setting to its database. Try again; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
+			return
+		}
 		// Validation failures from settings.Set are safe to surface — they
 		// describe why the value was rejected (range, format, enum).
 		writeJSONError(w, err.Error(), http.StatusBadRequest)
