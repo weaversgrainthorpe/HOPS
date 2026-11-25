@@ -362,6 +362,11 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 
 	// The attic sweep reads what the running app references.
 	backupManager.SetLiveDB(db)
+	// A change to the retention settings counts the backups again at once, so
+	// the over-the-ceiling notice appears or goes with it (Task 169, U1).
+	for _, key := range []string{settings.KeyBackupKeepCount, settings.KeyBackupKeepDays, settings.KeyBackupMaxCount} {
+		settingsSvc.Subscribe(key, func(string) { backupManager.NoteOverCeiling() })
+	}
 
 	r := &Router{
 		db:               db,

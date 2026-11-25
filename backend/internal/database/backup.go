@@ -253,6 +253,9 @@ type persistedNotices struct {
 	LastFullCheck *time.Time `json:"lastFullCheck,omitempty"`
 	// DamagedKept: a damaged database was kept aside (dismissible).
 	DamagedKept *BackupProblem `json:"damagedKept,omitempty"`
+	// MarkUnwritten: a "made without a check" mark couldn't be written
+	// (dismissible; kept, as the row stays unmarked).
+	MarkUnwritten *BackupProblem `json:"markUnwritten,omitempty"`
 }
 
 // loadNotices reads the persisted notices. An unreadable file is itself
@@ -277,6 +280,7 @@ func (bm *BackupManager) loadNotices() {
 	bm.restore, bm.ceiling, bm.recovered, bm.restoreImages, bm.indexRebuilt = pn.Restore, pn.Ceiling, pn.Recovered, pn.Images, pn.Index
 	bm.dbDamaged = pn.Damaged
 	bm.damagedKept = pn.DamagedKept
+	bm.markErr = pn.MarkUnwritten
 	bm.chk.damagedByFull = pn.Damaged != nil && pn.DamagedByFull
 	if pn.LastFullCheck != nil {
 		bm.chk.lastFullAt = pn.LastFullCheck.UTC()
@@ -289,7 +293,7 @@ func (bm *BackupManager) loadNotices() {
 func (bm *BackupManager) saveNoticesLocked() {
 	path := filepath.Join(bm.backupDir, noticesFile)
 	err := func() error {
-		if bm.restore == nil && bm.ceiling == nil && bm.recovered == nil && bm.restoreImages == nil && bm.indexRebuilt == nil && bm.dbDamaged == nil && bm.damagedKept == nil &&
+		if bm.restore == nil && bm.ceiling == nil && bm.recovered == nil && bm.restoreImages == nil && bm.indexRebuilt == nil && bm.dbDamaged == nil && bm.damagedKept == nil && bm.markErr == nil &&
 			bm.chk.lastFullAt.IsZero() {
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 				return err
@@ -297,7 +301,7 @@ func (bm *BackupManager) saveNoticesLocked() {
 			return nil
 		}
 		pn := persistedNotices{Restore: bm.restore, Ceiling: bm.ceiling, Recovered: bm.recovered, Images: bm.restoreImages, Index: bm.indexRebuilt,
-			Damaged: bm.dbDamaged, DamagedByFull: bm.dbDamaged != nil && bm.chk.damagedByFull, DamagedKept: bm.damagedKept}
+			Damaged: bm.dbDamaged, DamagedByFull: bm.dbDamaged != nil && bm.chk.damagedByFull, DamagedKept: bm.damagedKept, MarkUnwritten: bm.markErr}
 		if !bm.chk.lastFullAt.IsZero() {
 			t := bm.chk.lastFullAt
 			pn.LastFullCheck = &t
@@ -408,7 +412,6 @@ func (bm *BackupManager) DismissProblem(kind string) bool {
 		had, bm.damagedKept = bm.damagedKept != nil, nil
 	case ProblemMarkUnwritten:
 		had, bm.markErr = bm.markErr != nil, nil
-		return had // never saved to the notices file
 	case ProblemNoticesUnreadable:
 		had, bm.noticesLoadErr = bm.noticesLoadErr != nil, nil
 		return had // nothing in the file changes
@@ -919,6 +922,7 @@ func (bm *BackupManager) writeUncheckedMark(name string) {
 		bm.markErr = &BackupProblem{Kind: ProblemMarkUnwritten, At: time.Now().UTC(), Reason: fmt.Sprintf(
 			"HOPS couldn't mark the backup %s as made while it couldn't check its database (%s), so its row in Settings › Backups doesn't say that it "+
 				"may hold the same damage. Keep that in mind if you restore it", name, plainerr.Reason(err))}
+		bm.saveNoticesLocked() // kept across restarts: the row stays unmarked
 		bm.mu.Unlock()
 	}
 }

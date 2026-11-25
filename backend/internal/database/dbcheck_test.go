@@ -858,6 +858,23 @@ func TestCreateBackup_UncheckedFromItsOwnCheck_MarkFailureSaid(t *testing.T) {
 	if !found {
 		t.Fatalf("a mark that can't be written must be a notice: %+v", bm.Problems())
 	}
+	// Kept across a restart (the row stays unmarked), and dismissible.
+	again := NewBackupManager(dbPath)
+	kept := false
+	for _, p := range again.Problems() {
+		kept = kept || p.Kind == ProblemMarkUnwritten
+	}
+	if !kept {
+		t.Fatal("the mark notice must survive a restart")
+	}
+	if !again.DismissProblem(ProblemMarkUnwritten) {
+		t.Fatal("it must be dismissible")
+	}
+	for _, p := range NewBackupManager(dbPath).Problems() {
+		if p.Kind == ProblemMarkUnwritten {
+			t.Fatal("a dismissal must be kept across a restart")
+		}
+	}
 }
 
 // Re-review T3: the backup before a save waits at most SaveBackupWait for another backup;

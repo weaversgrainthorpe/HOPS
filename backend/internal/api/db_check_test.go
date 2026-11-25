@@ -17,6 +17,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // Task 169: HOPS's own data, checked from the stored document: a duplicated
@@ -552,5 +553,46 @@ func TestDatabaseCheck_CeilingWhileHeld_ManualMadeAndMarked(t *testing.T) {
 	h.ServeHTTP(w, authedRequest("PUT", "/api/dashboards/"+d["id"].(string), strings.NewReader(string(body)), session, csrf))
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "HOPS didn't make a backup before this save") {
 		t.Fatalf("the save goes ahead and its warning says the backup was skipped: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// Re-review 4, U1: a change to the retention settings counts the backups again at once:
+// lowering "Never keep more than" below the count while held shows the notice; raising it
+// past the count clears it.
+func TestRetentionChange_CountsAgain(t *testing.T) {
+	dir := t.TempDir()
+	r, _, _ := setupTestRouterInDir(t, dir)
+	if err := os.MkdirAll(filepath.Join(dir, "backups"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		if err := os.WriteFile(filepath.Join(dir, "backups", fmt.Sprintf("hops-backup-2026-01-01_00-00-0%d_startup.db", i)), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Held: the file couldn't be checked, so nothing is cleaned up.
+	r.backupManager.RecordCheck(database.CheckResult{Outcome: database.CheckBusy, Physical: "unchecked", Unchecked: []string{"the database file: busy"}, CheckedAt: time.Now().UTC()})
+	over := func() *database.BackupProblem {
+		for _, p := range r.backupManager.Problems() {
+			if p.Kind == database.ProblemOverCeiling {
+				p := p
+				return &p
+			}
+		}
+		return nil
+	}
+	for _, kv := range [][2]string{{settings.KeyBackupKeepCount, "3"}, {settings.KeyBackupMaxCount, "3"}} {
+		if err := r.settings.Set(kv[0], kv[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p := over(); p == nil || p.Count != 4 || !strings.Contains(p.Reason, "more than the 3") {
+		t.Fatalf("lowering the ceiling below the count while held must show the notice at once: %+v", p)
+	}
+	if err := r.settings.Set(settings.KeyBackupMaxCount, "10"); err != nil {
+		t.Fatal(err)
+	}
+	if p := over(); p != nil {
+		t.Fatalf("raising the ceiling past the count must clear the notice at once: %+v", p)
 	}
 }
