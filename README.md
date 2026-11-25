@@ -396,8 +396,9 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 - **Animations** (tiles flying into folders, spinners, pages gliding): On,
   Always or Off for everyone, in **Settings › Global settings › Look &
   motion**
-- **Date and time style**: one of four, for everyone, each shown in the
-  viewer's own time zone
+- **Date and time style**: one of four, for everyone, all in one HOPS time
+  zone (taken from the computer HOPS runs on; change it in Settings ›
+  Global settings › Time zone)
 - An optional **Recently used** row, and tabs that stay at the top while you
   scroll
 - Header with your own text and title

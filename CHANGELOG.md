@@ -31,6 +31,9 @@ background picker and message in HOPS look and read the same.
   it, otherwise 100, so on the old defaults nothing is lost unless you keep
   more than 90 backups of your own; the notice says how many, if any. That
   first clean-up waits a day, so you can change the number first.
+- **Backup names now carry UTC,** marked with a *Z*
+  (`hops-backup-2026-11-25_04-20-57Z_startup.db`). Older backups keep their
+  names, in the old server's clock, and work as before: nothing is lost.
 
 ### Highlights
 
@@ -64,6 +67,11 @@ background picker and message in HOPS look and read the same.
 - **Search every dashboard**, and every list says *Found n of m*.
 - **A newer HOPS, when you ask.** About HOPS › **Check now** asks GitHub
   only when you click it. HOPS never checks by itself.
+- **One time zone for everyone.** Every date and time HOPS shows is in one
+  HOPS time zone, whichever phone or computer you look on, so a wall display,
+  your phone and your laptop all show the same clock. HOPS takes it from the
+  computer it runs on, and asks you to choose one if that computer is set to
+  UTC or HOPS can't read it: **Settings › Global settings › Time zone**.
 
 ### SSH script tiles
 
