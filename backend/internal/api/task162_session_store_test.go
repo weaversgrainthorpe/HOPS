@@ -241,6 +241,9 @@ func TestStartupBackupPendingIsListed(t *testing.T) {
 		return out
 	}
 	out := read()
+	if since, _ := out["startupPendingSince"].(string); !strings.HasSuffix(since, "Z") {
+		t.Fatalf("pending: want since when, in UTC: %v", out["startupPendingSince"])
+	}
 	if out["startupPending"] != true || strings.Contains(fmt.Sprint(out["problems"]), "There are no backups") {
 		t.Fatalf("pending: %v", out)
 	}

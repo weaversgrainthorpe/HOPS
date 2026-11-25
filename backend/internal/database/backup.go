@@ -173,11 +173,12 @@ type BackupManager struct {
 	// startupPending: the start-up backup has been started (asynchronously)
 	// and hasn't finished yet, so an empty list means "the first backup is
 	// being made", not "there are no backups" (Task 162, Q2). Guarded by mu.
-	startupPending bool
-	rotateErr *BackupProblem // the latest cleanup that could not delete, until one works
-	restore   *BackupProblem // a staged restore that could not be applied at startup
-	ceiling   *BackupProblem // backups within keep_days deleted for max_count, until dismissed
-	recovered *BackupProblem // an interrupted restore was undone / completed at startup, until dismissed
+	startupPending      bool
+	startupPendingSince time.Time
+	rotateErr           *BackupProblem // the latest cleanup that could not delete, until one works
+	restore             *BackupProblem // a staged restore that could not be applied at startup
+	ceiling             *BackupProblem // backups within keep_days deleted for max_count, until dismissed
+	recovered           *BackupProblem // an interrupted restore was undone / completed at startup, until dismissed
 	// The notices file itself: unreadable/damaged at load (dismissible;
 	// also cleared by the next successful save), and a save that failed
 	// (not dismissible; cleared by the next successful save).
@@ -468,13 +469,15 @@ func (bm *BackupManager) MarkStartupBackupPending() {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
 	bm.startupPending = true
+	bm.startupPendingSince = time.Now()
 }
 
-// StartupBackupPending reports whether the start-up backup is still being made.
-func (bm *BackupManager) StartupBackupPending() bool {
+// StartupBackupPending reports whether the start-up backup is still being
+// made, and since when (so a backup that never finishes is said, with its start).
+func (bm *BackupManager) StartupBackupPending() (bool, time.Time) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
-	return bm.startupPending
+	return bm.startupPending, bm.startupPendingSince
 }
 
 func (bm *BackupManager) noteBackup(reason string, err error) {

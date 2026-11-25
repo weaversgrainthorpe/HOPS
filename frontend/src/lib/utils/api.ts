@@ -1601,6 +1601,8 @@ export interface BackupList {
   pendingRestore?: boolean;
   /** The start-up backup is still being made (an empty list is not "no backups"). */
   startupPending?: boolean;
+  /** When that backup began (RFC 3339), so one that never finishes is said with its start. */
+  startupPendingSince?: string;
   /** How HOPS runs (container, systemd service), for the ways to restart it by hand. */
   runtime?: { container?: boolean; os?: string; systemdUnit?: string; systemdUser?: boolean };
   attic?: AtticUsage;
@@ -1623,6 +1625,7 @@ export async function listBackups(): Promise<BackupList> {
     ...(resp.retention && typeof resp.retention.keepCount === 'number' ? { retention: resp.retention } : {}),
     ...(resp.pendingRestore === true ? { pendingRestore: true } : {}),
     ...(resp.startupPending === true ? { startupPending: true } : {}),
+    ...(typeof resp.startupPendingSince === 'string' && resp.startupPendingSince ? { startupPendingSince: resp.startupPendingSince } : {}),
     ...(resp.runtime && typeof resp.runtime === 'object'
       ? {
           runtime: {

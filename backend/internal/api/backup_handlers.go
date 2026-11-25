@@ -29,7 +29,7 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 		if problems == nil {
 			problems = []database.BackupProblem{}
 		}
-		pending := r.backupManager.StartupBackupPending()
+		pending, pendingSince := r.backupManager.StartupBackupPending()
 		problems = append(problems, listingProblems(backups, listing, problems, pending, time.Now())...)
 		resp := map[string]interface{}{
 			"backups":   backups,
@@ -41,6 +41,9 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 			"startupPending": pending,
 			// How this HOPS runs, so the page names the real way to restart it by hand.
 			"runtime": restartRuntime(),
+		}
+		if pending {
+			resp["startupPendingSince"] = pendingSince.UTC().Format(time.RFC3339)
 		}
 		// Deleted images kept for older backups; an unreadable attic
 		// is said, never shown as empty.

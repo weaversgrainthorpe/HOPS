@@ -34,6 +34,17 @@
   let pendingRestore = $state(false);
   /** The start-up backup is still being made: the empty list says so, never "no backups". */
   let startupPending = $state(false);
+  let startupPendingSince = $state('');
+  /** How long the start-up backup may take before the page says since when, and where to look. */
+  const STARTUP_BACKUP_SLOW_MS = 5 * 60 * 1000;
+  /** The empty list while the start-up backup runs: now, or (past a few minutes) since when. */
+  function startupBackupText(): string {
+    const began = Date.parse(startupPendingSince);
+    if (Number.isFinite(began) && Date.now() - began > STARTUP_BACKUP_SLOW_MS) {
+      return `HOPS has been making a backup (the one it takes at start-up) since ${when(startupPendingSince)}. If it doesn't finish, see Settings › Logs.`;
+    }
+    return 'HOPS is making a backup now (the one it takes at start-up)… Reload this page in a moment to see it.';
+  }
   // How HOPS runs (container, systemd service), so the ways to restart it by hand name the real service.
   let runtime = $state<RestartRuntime>({});
   // A restore's restart (or Restart HOPS) and the wait for the new start. While it runs, the list's
@@ -105,6 +116,7 @@
       retention = result.retention ?? null;
       pendingRestore = result.pendingRestore === true;
       startupPending = result.startupPending === true;
+      startupPendingSince = result.startupPendingSince ?? '';
       attic = result.attic ?? null;
       atticError = result.atticError ?? '';
       atticUnknown = result.atticUnknown ?? 0;
@@ -602,7 +614,7 @@
     {:else if error}
       <LoadError what="the backups" {error} onretry={loadBackups} />
     {:else if backups.length === 0 && startupPending}
-      <EmptyState icon="mdi:database-clock-outline" text="HOPS is making its first backup… Reload this page in a moment to see it." />
+      <EmptyState icon="mdi:database-clock-outline" text={startupBackupText()} />
     {:else if backups.length === 0}
       <EmptyState icon="mdi:database-off-outline" text="No backups yet. HOPS takes one when it starts and before every save; use the buttons above to make or upload one now." />
     {:else}
