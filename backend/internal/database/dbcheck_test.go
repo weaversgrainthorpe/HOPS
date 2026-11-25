@@ -663,7 +663,7 @@ func TestCheck_HeldNeverPassesTheCeiling(t *testing.T) {
 		t.Fatalf("want 5 automatic backups, got %d", auto())
 	}
 	// Held, at the ceiling: skipped, none deleted, never past it.
-	for _, reason := range []string{"pre-config-update", "startup", "manual"} {
+	for _, reason := range []string{"pre-config-update", "startup"} {
 		_, err := bm.CreateBackupWithDB(db, reason)
 		var ce *CeilingHeldError
 		if !errors.As(err, &ce) || ce.Max != 5 {
@@ -683,6 +683,20 @@ func TestCheck_HeldNeverPassesTheCeiling(t *testing.T) {
 	if !found {
 		t.Fatalf("the skipped backup must be a notice: %+v", bm.Problems())
 	}
+	// A manual Create is protected (never counts), so it is made even at the ceiling, and marked
+	// as made without a check (owner, S2).
+	man, err := bm.CreateBackupWithDB(db, "manual")
+	if err != nil || !IsProtectedBackup(filepath.Base(man)) || !bm.MadeWithoutCheck(man) || auto() != 5 {
+		t.Fatalf("manual at the ceiling while held: %s %v (%d automatic)", man, err, auto())
+	}
+	list, _ := bm.ListBackups()
+	marked := false
+	for _, b := range list {
+		marked = marked || (b.Name == filepath.Base(man) && b.Unchecked)
+	}
+	if !marked {
+		t.Fatal("its row must say it was made without a check")
+	}
 	// The safety backup before a restore or a factory reset is protected (your own action): it is
 	// made at the ceiling as a normal, scrubbed, listed backup, and never counts towards it.
 	for _, reason := range []string{"pre-restore", "pre-factory-reset"} {
@@ -696,5 +710,83 @@ func TestCheck_HeldNeverPassesTheCeiling(t *testing.T) {
 	}
 	if copies, _ := bm.ListDamagedCopies(); len(copies) != 0 {
 		t.Fatalf("no raw copy kept aside for a file that isn't damaged: %+v", copies)
+	}
+}
+
+// Re-review S1: the clean-up follows this backup's own check, even when another check records
+// "couldn't check" between the check and the clean-up.
+func TestCreateBackup_CleanupUsesItsOwnCheck(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	db := openDB(t, dbPath)
+	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{KeepCount: 3, MaxCount: 5} })
+	writeOldBackups(t, bm, 5)
+	bm.SetFailureHooks(FailureHooks{AfterGate: func(string) {
+		bm.RecordCheck(CheckResult{Outcome: CheckBusy, Physical: "unchecked", Unchecked: []string{"the database file: busy"}, CheckedAt: time.Now().UTC(), Findings: []CheckFinding{}})
+	}})
+	if _, err := bm.CreateBackupWithDB(db, "startup"); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := bm.ListBackups(); len(list) > 5 {
+		t.Fatalf("the count passed the ceiling: %d", len(list))
+	}
+	for _, p := range bm.Problems() {
+		if p.Kind == ProblemOverCeiling {
+			t.Fatalf("not over the ceiling: %+v", p)
+		}
+	}
+}
+
+// Re-review S1: when the clean-up is held for damage found meanwhile, the count over the
+// ceiling is a notice, never only a log line.
+func TestCreateBackup_OverCeilingIsSaid(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	db := openDB(t, dbPath)
+	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{KeepCount: 3, MaxCount: 5} })
+	writeOldBackups(t, bm, 5)
+	bm.SetFailureHooks(FailureHooks{AfterGate: func(string) {
+		bm.RecordCheck(CheckResult{Outcome: CheckDamaged, Physical: "damaged", Full: true, DamagedReason: "x", CheckedAt: time.Now().UTC(),
+			Findings: []CheckFinding{{Kind: FindingDamaged, Text: "X."}}, Count: 1})
+	}})
+	if _, err := bm.CreateBackupWithDB(db, "startup"); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, p := range bm.Problems() {
+		found = found || (p.Kind == ProblemOverCeiling && p.Count == 6 && strings.Contains(p.Reason, "more than the 5"))
+	}
+	if !found {
+		t.Fatalf("over the ceiling must be a notice: %+v", bm.Problems())
+	}
+}
+
+// Re-review S1: two backups at once while the file can't be checked, with one free slot
+// under the ceiling: one is made, the other skipped; the count never passes the ceiling.
+func TestCreateBackup_TwoAtOnceNeverPassTheCeiling(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	db := openDB(t, dbPath)
+	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{KeepCount: 3, MaxCount: 5} })
+	writeOldBackups(t, bm, 4)
+	old := BackupCheckTimeout
+	BackupCheckTimeout = time.Nanosecond
+	t.Cleanup(func() { BackupCheckTimeout = old })
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			_, err := bm.CreateBackupWithDB(db, "pre-config-update")
+			errs <- err
+		}()
+	}
+	var skipped int
+	for i := 0; i < 2; i++ {
+		var ce *CeilingHeldError
+		if err := <-errs; errors.As(err, &ce) {
+			skipped++
+		} else if err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, _ := bm.ListBackups()
+	if len(list) != 5 || skipped != 1 {
+		t.Fatalf("want 5 backups and one skipped, got %d and %d skipped", len(list), skipped)
 	}
 }

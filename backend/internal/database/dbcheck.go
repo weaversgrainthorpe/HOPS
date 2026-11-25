@@ -78,6 +78,8 @@ const (
 	// ProblemBackupSkippedCeiling: a backup not made because the file couldn't
 	// be checked and the automatic backups are at the ceiling (Count).
 	ProblemBackupSkippedCeiling = "backup-skipped-ceiling"
+	// ProblemOverCeiling: more automatic backups than the ceiling (Count).
+	ProblemOverCeiling = "over-ceiling"
 )
 
 // maxKeptFindings bounds the findings a result keeps (the rest are counted):
@@ -889,12 +891,11 @@ func (bm *BackupManager) backupGate(db *sql.DB, reason string) (gate, error) {
 	if !res.Sound() {
 		// Nothing older is deleted, so the ceiling must stop new ones instead:
 		// the automatic backups never pass "Never keep more than".
-		// The safety backup before a restore or a factory reset is protected (it
-		// never counts towards the ceiling), so it is always made: refusing it
-		// would stop the restore. A manual Create backup at the ceiling is
-		// refused with the reason, as the owner ruled.
+		// A protected backup (a manual Create, the safety backup before a
+		// restore or a factory reset) never counts towards the ceiling, so it
+		// is always made, and marked as made without a check (owner, S2).
 		full, max, cerr := bm.atCeiling()
-		if full && reason != "pre-restore" && reason != "pre-factory-reset" {
+		if full && automaticReasons[reason] {
 			slog.Warn("database check couldn't check the file and the backups are at the ceiling; no backup made, none deleted", "component", "backup", "trigger", reason, "max", max, "count_error", cerr)
 			return gateRefuse, &CeilingHeldError{Max: max, CountErr: cerr}
 		}

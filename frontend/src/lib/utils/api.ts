@@ -1568,6 +1568,8 @@ export interface BackupInfo {
   createdAt: string;
   /** Never deleted automatically (before an upgrade, manual, uploaded, the safety backup before a restore or factory reset): "kept until you delete it". */
   protected?: boolean;
+  /** Made while HOPS couldn't check its database file, so it may hold the same damage (Task 169). */
+  unchecked?: boolean;
 }
 
 /** The retention settings as the server applies them. */
@@ -1809,7 +1811,7 @@ export async function uploadBackup(file: File): Promise<{ name: string; message:
   };
 }
 
-export async function createBackup(reason?: string): Promise<{ success: boolean; path: string; message: string }> {
+export async function createBackup(reason?: string): Promise<{ success: boolean; path: string; message: string; unchecked?: boolean }> {
   return fetchAPI('/backups', {
     method: 'POST',
     body: JSON.stringify({ reason: reason || 'manual' }),

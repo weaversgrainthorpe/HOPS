@@ -4,7 +4,7 @@ import { retentionSentence } from './backupRetention';
 describe('retentionSentence', () => {
 	it('without days: the newest N', () => {
 		expect(retentionSentence({ keepCount: 10, keepDays: 0, maxCount: 100 })).toBe(
-			"HOPS keeps the newest 10 automatic backups; older ones are deleted at its next clean-up. If HOPS can't check its database file, it deletes none until a check runs cleanly, and makes no new automatic backup once there are 100. Backups you make or upload yourself, the safety backup taken when you click Restore or Factory reset, and the one made before an upgrade, are kept until you delete them."
+			"HOPS keeps the newest 10 automatic backups, never more than 100 in all; older ones are deleted at its next clean-up. If HOPS can't check its database file, it deletes none until a check runs cleanly, and makes no new automatic backup once there are 100. Backups you make or upload yourself, the safety backup taken when you click Restore or Factory reset, and the one made before an upgrade, are kept until you delete them."
 		);
 	});
 	it('with days: the newest N, plus every one newer than D days, never more than the ceiling', () => {

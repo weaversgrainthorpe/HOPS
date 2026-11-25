@@ -201,8 +201,6 @@ func backupProblemWords(p database.BackupProblem) notice {
 			what = "HOPS didn't make its start-up backup"
 		case "pre-config-update":
 			what = "HOPS didn't make a backup before a save (the save went ahead)"
-		case "manual":
-			what = "HOPS didn't make the backup you asked for"
 		}
 		return notice{
 			ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
@@ -211,6 +209,9 @@ func backupProblemWords(p database.BackupProblem) notice {
 			Sticky: true,
 			Link:   backupsPageLink,
 		}
+	case database.ProblemOverCeiling:
+		text = fmt.Sprintf("%s (%s).", p.Reason, at)
+		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: text, Level: "warning", Sticky: true, Link: backupsPageLink}
 	case database.ProblemDamagedCopyKept:
 		// A report of what was done: dismissible (the copy itself stays listed on the page).
 		return notice{

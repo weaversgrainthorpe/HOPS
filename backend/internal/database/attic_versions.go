@@ -518,6 +518,9 @@ func (bm *BackupManager) removeBackupExtras(name string) {
 	if err := os.Remove(bm.recordPath(name)); err != nil && !os.IsNotExist(err) {
 		slog.Warn("could not remove a deleted backup's image record; retried by the next sweep", "component", "backup", "name", name, "error", err)
 	}
+	if err := os.Remove(bm.uncheckedMarkPath(name)); err != nil && !os.IsNotExist(err) {
+		slog.Warn("could not remove a deleted backup's made-without-a-check mark", "component", "backup", "name", name, "error", err)
+	}
 	if err := bm.moveStagedToAtticLocked(name); err != nil {
 		slog.Warn("could not move a deleted backup's images to the attic; retried by the next sweep", "component", "backup", "name", name, "error", err)
 	}

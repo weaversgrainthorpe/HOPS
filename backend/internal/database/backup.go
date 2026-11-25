@@ -164,6 +164,8 @@ var ErrInvalidBackupName = errors.New("invalid backup name")
 type FailureHooks struct {
 	Create func(reason string) error
 	Remove func(path string) error
+	// AfterGate runs between a backup's check and its copy (tests).
+	AfterGate func(reason string)
 }
 
 // BackupManager handles database backup operations
@@ -203,6 +205,8 @@ type BackupManager struct {
 	dbProblems  *BackupProblem
 	dbUnchecked *BackupProblem
 	damagedKept *BackupProblem // a damaged database kept aside (dismissible, kept across restarts)
+	overCeiling *BackupProblem // more automatic backups than the ceiling, said until they are back within it
+	createMu    sync.Mutex     // one backup at a time, check to clean-up (lock order: before mu and atticMu)
 	chk         checkState
 
 	// Uploaded images: the attic sweep's notices, and the restore's
@@ -372,7 +376,7 @@ func (bm *BackupManager) Problems() []BackupProblem {
 	defer bm.mu.Unlock()
 	var out []BackupProblem
 	for _, p := range []*BackupProblem{bm.restore, bm.backupErr, bm.rotateErr, bm.ceiling, bm.recovered, bm.noticesLoadErr, bm.noticesSaveErr, bm.journalErr, bm.journalMode, bm.appIcons,
-		bm.atticBlocked, bm.atticFailed, bm.atticLargeP, bm.restoreImages, bm.indexRebuilt, bm.dbDamaged, bm.dbProblems, bm.dbUnchecked, bm.damagedKept} {
+		bm.atticBlocked, bm.atticFailed, bm.atticLargeP, bm.restoreImages, bm.indexRebuilt, bm.dbDamaged, bm.dbProblems, bm.dbUnchecked, bm.damagedKept, bm.overCeiling} {
 		if p != nil {
 			out = append(out, *p)
 		}
@@ -734,6 +738,12 @@ func (bm *BackupManager) createBackup(reason string, db *sql.DB) (string, error)
 	if err := bm.createHook(reason); err != nil {
 		return "", err
 	}
+	// One backup at a time, from its check to its clean-up (re-review S1): two
+	// at once could each see one free slot under the ceiling. Lock order: the
+	// callers hold no transaction (and bgMu or iconFilesMu, if ever, before
+	// this); bm.mu and atticMu are only taken inside it.
+	bm.createMu.Lock()
+	defer bm.createMu.Unlock()
 	// The database check first (Task 169): a damaged file is never backed up
 	// (and nothing older is deleted), so good backups are never rotated away
 	// for damaged ones; a check that couldn't run keeps every older backup too.
@@ -744,6 +754,7 @@ func (bm *BackupManager) createBackup(reason string, db *sql.DB) (string, error)
 	if g == gateSetAside {
 		return bm.setAsideDamaged(reason)
 	}
+	bm.afterGateHook(reason)
 	keepOld := g == gateKeepOld
 	if err := os.MkdirAll(bm.backupDir, 0700); err != nil {
 		return "", fmt.Errorf("failed to create backup directory: %w", err)
@@ -795,14 +806,72 @@ func (bm *BackupManager) createBackup(reason string, db *sql.DB) (string, error)
 	slog.Info("created backup", "component", "backup", "name", backupName)
 
 	if keepOld {
+		// Made while the file couldn't be checked: said on its row (and by a
+		// manual backup's answer), as it may hold the same damage.
+		if err := os.WriteFile(bm.uncheckedMarkPath(backupName), nil, 0o600); err != nil {
+			slog.Error("couldn't mark a backup as made without a check", "component", "backup", "name", backupName, "error", err)
+		}
 		slog.Warn("no older backup deleted after this backup: the database check didn't find the database sound", "component", "backup", "name", backupName)
-		return backupPath, nil
-	}
-	if err := bm.CleanupOldBackups(); err != nil {
+	} else if err := bm.cleanupOldBackups(true); err != nil {
+		// This run's own check found the file sound: its clean-up runs even if
+		// another check has meanwhile recorded a hold (re-review S1).
 		slog.Warn("failed to cleanup old backups", "component", "backup", "error", err)
 	}
-
+	bm.noteOverCeiling()
 	return backupPath, nil
+}
+
+// uncheckedMarkPath marks a backup made while the file couldn't be checked.
+func (bm *BackupManager) uncheckedMarkPath(name string) string {
+	return filepath.Join(bm.backupDir, name+uncheckedMarkSuffix)
+}
+
+// MadeWithoutCheck reports whether the backup at path was made while the
+// file couldn't be checked.
+func (bm *BackupManager) MadeWithoutCheck(path string) bool {
+	return isRegular(bm.uncheckedMarkPath(filepath.Base(path)))
+}
+
+// uncheckedMarkSuffix names that mark beside the backup.
+const uncheckedMarkSuffix = ".unchecked"
+
+// afterGateHook runs the test hook between a backup's check and its copy.
+func (bm *BackupManager) afterGateHook(reason string) {
+	bm.mu.Lock()
+	h := bm.hooks.AfterGate
+	bm.mu.Unlock()
+	if h != nil {
+		h(reason)
+	}
+}
+
+// noteOverCeiling checks, after a backup, that the automatic backups are not
+// over "Never keep more than"; if they are, for any reason (a delete that
+// failed, a clean-up held), it is a notice, never only a log line. It goes
+// once they are back within it.
+func (bm *BackupManager) noteOverCeiling() {
+	max := bm.Retention().MaxCount
+	list, err := bm.ListBackups()
+	if err != nil {
+		return // a listing that fails is said by the Backups page and the clean-up
+	}
+	n := 0
+	for _, b := range list {
+		if !IsProtectedBackup(b.Name) {
+			n++
+		}
+	}
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	if n <= max {
+		bm.overCeiling = nil
+		return
+	}
+	slog.Error("more automatic backups than the ceiling allows", "component", "backup", "count", n, "max", max)
+	bm.overCeiling = &BackupProblem{Kind: ProblemOverCeiling, At: time.Now().UTC(), Count: n,
+		Reason: fmt.Sprintf("There are %d automatic backups, more than the %d that \"Never keep more than\" allows (Settings › Global settings › Backups). "+
+			"HOPS couldn't bring them down to that number this time; it tries again at its next clean-up, once a check of the database runs cleanly. "+
+			"To delete some now, use Clean up now or Delete in Settings › Backups", n, max)}
 }
 
 // ListBackups returns a list of available backups sorted by date (newest first)
@@ -858,6 +927,7 @@ func (bm *BackupManager) ListBackupsChecked() ([]BackupInfo, BackupListing, erro
 			Size:      info.Size(),
 			CreatedAt: info.ModTime(),
 			Protected: IsProtectedBackup(name),
+			Unchecked: isRegular(bm.uncheckedMarkPath(name)),
 		})
 	}
 
@@ -1573,10 +1643,17 @@ func (bm *BackupManager) DeleteBackup(backupName string) error {
 // A backup it cannot delete is recorded (Problems) until a later cleanup
 // works, and returned as an error; deletions within keep_days (for the
 // ceiling) are recorded as a notice too.
-func (bm *BackupManager) CleanupOldBackups() error {
+func (bm *BackupManager) CleanupOldBackups() error { return bm.cleanupOldBackups(false) }
+
+// cleanupOldBackups is CleanupOldBackups; ownCheck: the backup just made had
+// its own check find the file sound, so that result decides, not a hold
+// another check recorded meanwhile (re-review S1).
+func (bm *BackupManager) cleanupOldBackups(ownCheck bool) error {
 	// While the database is damaged no backup is deleted by itself: the older
 	// ones may be the only good copies (the damage notice says so).
-	if err := bm.CleanupHeld(); err != nil {
+	// A hold for damage always wins; a hold for "couldn't check" doesn't
+	// over a backup whose own check found the file sound.
+	if err := bm.CleanupHeld(); err != nil && !(ownCheck && errors.Is(err, ErrCleanupWhileUnchecked)) {
 		slog.Warn("old backups not cleaned up: every older backup is kept", "component", "backup", "why", err)
 		return nil
 	}
@@ -1688,6 +1765,9 @@ type BackupInfo struct {
 	// Protected backups are never deleted automatically (pre-v3-migration,
 	// pre-3.2-upgrade, manual, uploaded): "kept until you delete it".
 	Protected bool `json:"protected"`
+	// Unchecked: made while HOPS couldn't check its database file, so it may
+	// hold the same damage (Task 169).
+	Unchecked bool `json:"unchecked,omitempty"`
 }
 
 // copyFile copies a file from src to dst

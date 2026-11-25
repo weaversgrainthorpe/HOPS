@@ -3548,9 +3548,12 @@ database](#checking-the-database)), it deletes no automatic backup, in case
 one of them is the good copy, but the ceiling still holds: once there are
 **Never keep more than** automatic backups, HOPS makes no new one (not at
 start, not before a save; the save itself still goes ahead) and says so in
-a notice. **Create backup** then says the same and makes none. The safety
-backup taken when you click **Restore** or **Factory reset** is still made:
-it is protected, so it never counts towards the ceiling. Once a check runs
+a notice. **Create backup** and the safety backup taken when you click
+**Restore** or **Factory reset** are still made: they are protected, so they
+never count towards the ceiling. Such a backup says, on its row (and Create
+backup in its message), that it was made while HOPS couldn't check its
+database, so it may hold the same damage. If there are ever more automatic
+backups than the ceiling (a delete that failed, say), a notice says so. Once a check runs
 cleanly, backups and clean-up carry on.
 
 ---

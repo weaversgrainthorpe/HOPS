@@ -88,22 +88,22 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 			writeJSONError(w, damagedBackupText(damaged), http.StatusConflict)
 			return
 		}
-		var ceiling *database.CeilingHeldError
-		if errors.As(err, &ceiling) {
-			writeJSONError(w, "No backup was made: "+ceilingHeldWords(ceiling), http.StatusConflict)
-			return
-		}
 		if err != nil {
 			slog.Error("failed to create backup", "component", "backup", "error", err)
 			writeJSONError(w, plainFailure("Couldn't create the backup", err), http.StatusInternalServerError)
 			return
 		}
 
-		writeJSON(w, map[string]interface{}{
+		resp := map[string]interface{}{
 			"success": true,
 			"path":    backupPath,
 			"message": "Backup created successfully",
-		})
+		}
+		// Made while the file couldn't be checked (owner, S2): the answer says so.
+		if r.backupManager.MadeWithoutCheck(backupPath) {
+			resp["unchecked"] = true
+		}
+		writeJSON(w, resp)
 
 	default:
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)

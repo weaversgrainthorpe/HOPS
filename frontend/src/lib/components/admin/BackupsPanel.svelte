@@ -151,7 +151,13 @@
     try {
       const made = await createBackup('manual');
       const madeName = made.path?.split(/[\\/]/).pop();
-      toast.success(madeName ? `Created "${madeName}"` : 'Created the backup');
+      if (made.unchecked === true) {
+        // Made while HOPS couldn't check its database file (Task 169, S2): said plainly, kept on screen.
+        actionWarning = `${madeName ? `Created "${madeName}"` : 'Created the backup'}, but HOPS couldn't check its database first, so this backup may hold the same damage. Click Check database below.`;
+        toast.warning(actionWarning);
+      } else {
+        toast.success(madeName ? `Created "${madeName}"` : 'Created the backup');
+      }
     } catch (err) {
       actionError = led("Couldn't create the backup", err);
       toast.error(actionError);
@@ -501,8 +507,9 @@
     if (p.kind === 'database-problems') return `HOPS found ${p.reason} in its saved data when it checked its database (${at}). They are listed under Check database below. Nothing was changed, and backups are still made.`;
     if (p.kind === 'database-unchecked') return `HOPS couldn't check its database ${p.trigger === 'backup' ? 'before a backup' : p.trigger === 'button' ? 'with Check database' : p.trigger === 'save' ? 'after a save' : 'when it started'} (${at}): ${p.reason}. So it doesn't know whether it is sound.${p.trigger === 'backup' ? ' HOPS made the backup anyway.' : ''}${p.fileUnchecked ? ' Until a check of the file runs cleanly, HOPS deletes no older backup (not after a backup, nor by the daily clean-up or Clean up now), in case one of them is the good copy.' : ' The database file itself was checked and is sound, so backups and their clean-up go on as usual.'} Click Check database below to try again.`;
     if (p.kind === 'damaged-copy-kept') return `${p.reason} (${at})`;
+    if (p.kind === 'over-ceiling') return `${p.reason} (${at}).`;
     if (p.kind === 'backup-skipped-ceiling') {
-      const which = p.trigger === 'startup' ? "HOPS didn't make its start-up backup" : p.trigger === 'pre-config-update' ? "HOPS didn't make a backup before a save (the save went ahead)" : p.trigger === 'manual' ? "HOPS didn't make the backup you asked for" : "HOPS didn't make a backup";
+      const which = p.trigger === 'startup' ? "HOPS didn't make its start-up backup" : p.trigger === 'pre-config-update' ? "HOPS didn't make a backup before a save (the save went ahead)" : "HOPS didn't make a backup";
       return p.count
         ? `${which} (${at}): it couldn't check its database, and you already have the most automatic backups your settings allow (${p.count}). It keeps the older ones in case one of them is the good copy. Click Check database below; once a check runs cleanly, backups and clean-up carry on.`
         : `${which} (${at}): HOPS couldn't check its database, and it couldn't count its backups either, so it kept every older one and made no new one. Click Check database below; once a check runs cleanly, backups and clean-up carry on.`;
@@ -753,6 +760,7 @@
               <span class="backup-meta">
                 {formatSize(backup.size)} &middot; {when(backup.createdAt)}
                 {#if backup.protected}&middot; <span class="kept">kept until you delete it</span>{/if}
+                {#if backup.unchecked}&middot; <span class="unchecked-note" data-testid="backup-unchecked">made while HOPS couldn't check its database, so it may hold the same damage</span>{/if}
               </span>
             </div>
             <div class="backup-actions">
@@ -866,6 +874,10 @@
 
   .kept {
     font-style: italic;
+  }
+
+  .unchecked-note {
+    color: var(--color-warning-text);
   }
 
   .backup-list {

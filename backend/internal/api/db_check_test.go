@@ -513,11 +513,12 @@ func TestFactoryResetOverDamaged_RefusedChangesNothing(t *testing.T) {
 	}
 }
 
-// Owner (Task 169): at the ceiling while the file can't be checked, a manual backup is refused
-// in the dialog with the reason, and the notice says the backup wasn't made.
-func TestDatabaseCheck_CeilingWhileHeld_ManualRefusedAndSaid(t *testing.T) {
+// Owner (Task 169, S2): at the ceiling while the file can't be checked, a manual Create (protected,
+// never counted) is still made, and its answer and row say it was made without a check; the
+// backup before a save is skipped, and the save's warning says so.
+func TestDatabaseCheck_CeilingWhileHeld_ManualMadeAndMarked(t *testing.T) {
 	dir := t.TempDir()
-	r, h, _ := setupTestRouterInDir(t, dir)
+	r, h, db := setupTestRouterInDir(t, dir)
 	r.backupManager.SetRetention(func() database.RetentionPolicy { return database.RetentionPolicy{KeepCount: 3, MaxCount: 3} })
 	if err := os.MkdirAll(filepath.Join(dir, "backups"), 0o700); err != nil {
 		t.Fatal(err)
@@ -533,13 +534,23 @@ func TestDatabaseCheck_CeilingWhileHeld_ManualRefusedAndSaid(t *testing.T) {
 	session, csrf := loginTestUserWithCSRF(t, h)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, authedRequest("POST", "/api/backups", strings.NewReader(`{"reason":"manual"}`), session, csrf))
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "you already have the most automatic backups your settings allow (3)") {
-		t.Fatalf("manual at the ceiling while held: %d %s", w.Code, w.Body.String())
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"unchecked":true`) {
+		t.Fatalf("manual at the ceiling while held must be made, and say so: %d %s", w.Code, w.Body.String())
 	}
-	database.BackupCheckTimeout = old
 	w = httptest.NewRecorder()
-	h.ServeHTTP(w, authedRequest("GET", "/api/config", nil, session, ""))
-	if !strings.Contains(w.Body.String(), "HOPS didn't make the backup you asked for") {
-		t.Fatalf("the notice must say it: %s", w.Body.String())
+	h.ServeHTTP(w, authedRequest("GET", "/api/backups", nil, session, ""))
+	if !strings.Contains(w.Body.String(), `"unchecked":true`) {
+		t.Fatalf("its row must say it: %s", w.Body.String())
+	}
+	doc, err := configdoc.Load(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := doc["dashboards"].([]any)[0].(configdoc.Obj)
+	body, _ := json.Marshal(map[string]any{"schema": 3, "dashboard": d, "revision": d["revision"], "layoutVersion": configdoc.LayoutVersion})
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest("PUT", "/api/dashboards/"+d["id"].(string), strings.NewReader(string(body)), session, csrf))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "HOPS didn't make a backup before this save") {
+		t.Fatalf("the save goes ahead and its warning says the backup was skipped: %d %s", w.Code, w.Body.String())
 	}
 }

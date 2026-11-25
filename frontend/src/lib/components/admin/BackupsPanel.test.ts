@@ -483,3 +483,18 @@ describe('BackupsPanel: a backup skipped at the ceiling', () => {
     expect(p.textContent).toContain('once a check runs cleanly, backups and clean-up carry on');
   });
 });
+
+// Task 169 S2: a manual backup made while HOPS couldn't check its database says so, in the
+// answer's message and on its row.
+describe('BackupsPanel: a backup made without a check', () => {
+  it('the row and the message say it may hold the same damage', async () => {
+    const made = { ...backup, name: 'hops-backup-2026-11-25_06-00-00_manual.db', protected: true, unchecked: true };
+    vi.mocked(listBackups).mockResolvedValue({ backups: [made], problems: [] });
+    const { createBackup } = await import('$lib/utils/api');
+    vi.mocked(createBackup).mockResolvedValue({ success: true, path: `/x/${made.name}`, message: '', unchecked: true });
+    render(BackupsPanel);
+    expect((await screen.findByTestId('backup-unchecked')).textContent).toContain("made while HOPS couldn't check its database, so it may hold the same damage");
+    await fireEvent.click(screen.getByRole('button', { name: /Create backup/ }));
+    expect(await screen.findByText(/but HOPS couldn't check its database first, so this backup may hold the same damage/)).toBeTruthy();
+  });
+});
