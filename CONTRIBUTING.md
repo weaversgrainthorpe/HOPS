@@ -77,6 +77,22 @@ If you add an icon to the UI, regenerate the offline icon bundle with
 `npm run icons:bundle` in `frontend/` (the build does this too) and commit
 the result. `npm run icons:check` fails if the bundle is out of date.
 
+### Trying a release candidate on other machines
+
+To install a candidate on test machines on your own network before a release,
+build it and then serve it from the build machine:
+
+```bash
+./scripts/build-rc.sh rc1      # every release target, into dist/rc1/
+./scripts/serve-rc.sh rc1      # serves dist/rc1/ on port 8099 (or: ./scripts/serve-rc.sh rc1 <port>)
+```
+
+`serve-rc.sh` first checks the files against `dist/rc1/SHA256SUMS`, then prints
+the address it serves on and the one-line `install.sh` command to paste on a
+test machine. It runs until you press Ctrl+C, and only reads files. It uses
+plain http, which proves nothing about who served the files, so use it only on
+a network you trust.
+
 ### Project Structure
 
 ```

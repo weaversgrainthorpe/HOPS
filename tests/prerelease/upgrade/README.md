@@ -36,7 +36,11 @@ binary runs.
   stops.
 - For each source X (2.2.1, 3.0.1, 3.1.0), the spec seeds a data folder: a fresh install of X
   (the Sample for 3.x) plus a synthetic fixture (`fixtures/v3-layouts.json` for 3.x,
-  `fixtures/v2-layouts.json` for 2.2.1). It then copies that folder twice:
+  `fixtures/v2-layouts.json` for 2.2.1). Those two files are made by `fixtures/generate.py`:
+  change the fixtures there, then run `python3 tests/prerelease/upgrade/fixtures/generate.py
+  tests/prerelease/upgrade/fixtures` from the repository root (it prints `ok`) and commit all three
+  files. Run unchanged, it writes both files exactly as they are committed (`fixtures/below-one-item.json`
+  is written by hand). The spec then copies the seeded data folder twice:
   - **In place:** 3.1.0 starts on copy A (the baseline) and the candidate on copy B.
   - The candidate must show exactly one protected `pre-3.2-upgrade` backup (3.x) or
     `pre-v3-migration` backup (2.2.1).
