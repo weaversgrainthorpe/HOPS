@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { swMayCache, isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, precacheList, shellRequest, isAppShell, SHELL_PATH, KEPT_HEADER, KEPT_WAIT_MS, networkOrKept, markKept, noteKept, isKept, fetchAndKeep, dropKeptConfigReads, keepIconFamily } from './swCache';
+import { ZONE_MAP_FILES } from '$lib/settings/zoneMap';
+import { swMayCache, isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, precacheList, isOnOpenOnly, shellRequest, isAppShell, SHELL_PATH, KEPT_HEADER, KEPT_WAIT_MS, networkOrKept, markKept, noteKept, isKept, fetchAndKeep, dropKeptConfigReads, keepIconFamily } from './swCache';
 
 const res = (ok: boolean, cc?: string) => ({ ok, headers: new Headers(cc ? { 'Cache-Control': cc } : {}) });
 
@@ -70,6 +71,29 @@ describe('precacheList', () => {
   });
   it("leaves the party's pictures until a party starts", () => {
     expect(precacheList(['/_app/a.js'], ['/favicon.svg', '/party/disco/bunny.webp', '/party/space/hop-still.webp', '/party/underwater/backdrop.webp'])).toEqual(['/_app/a.js', '/favicon.svg']);
+  });
+  it("leaves the time zone map's two files until the map opens; every other part of the build is kept", () => {
+    const build = [
+      '/_app/immutable/entry/start.Ab1.js',
+      '/_app/immutable/chunks/DbTo-YdS.js',
+      '/_app/immutable/assets/zone-shapes.C3x9kQ.json',
+      '/_app/immutable/assets/zone-cities.Zz-12_.json',
+      '/_app/immutable/assets/0.Q1.css',
+      '/_app/immutable/assets/not-zone-shapes.Q2.json',
+      '/_app/immutable/nodes/zone-shapes.Q3.js'
+    ];
+    expect(precacheList(build, ['/favicon.svg'])).toEqual([
+      '/_app/immutable/entry/start.Ab1.js',
+      '/_app/immutable/chunks/DbTo-YdS.js',
+      '/_app/immutable/assets/0.Q1.css',
+      '/_app/immutable/assets/not-zone-shapes.Q2.json',
+      '/_app/immutable/nodes/zone-shapes.Q3.js',
+      '/favicon.svg'
+    ]);
+  });
+  it("the map's files are named as precacheList expects (the loader imports them as files, ?url)", () => {
+    expect(isOnOpenOnly(ZONE_MAP_FILES[0].replace(/^.*\//, '/_app/immutable/assets/').replace(/\.json.*$/, '.H4sh.json'))).toBe(true);
+    expect(ZONE_MAP_FILES.map((u) => u.replace(/\?.*$/, '').replace(/^.*\//, ''))).toEqual(['zone-shapes.json', 'zone-cities.json']);
   });
 });
 

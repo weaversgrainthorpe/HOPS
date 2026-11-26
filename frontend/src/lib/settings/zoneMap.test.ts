@@ -7,6 +7,8 @@ import { gzipSync, deflateRawSync } from 'node:zlib';
 import {
 	readZoneMap,
 	loadZoneMap,
+	fetchMapFile,
+	ZONE_MAP_FILES,
 	nearestCity,
 	cityStep,
 	cityFor,
@@ -22,6 +24,7 @@ import {
 } from './zoneMap';
 // Plain node build scripts (their types are inferred from the JavaScript).
 import * as gen from '../../../scripts/generate-zone-map.mjs';
+import { readMapFileFromDisk } from '../../test/zoneMapFiles';
 import * as refresh from '../../../scripts/zone-map/refresh-zone-shapes.mjs';
 
 // Tasks 175 and 176: the Time zone map's data (built in: every zone's area from timezone-boundary-builder,
@@ -49,9 +52,38 @@ function pointInside(map: ZoneMapData, zone: string, pick: (box: number[]) => bo
 	throw new Error(`no point inside ${zone}`);
 }
 
+describe("fetching the map's two files", () => {
+	it('fetches both from HOPS when the map is loaded, and reads them', async () => {
+		const asked: string[] = [];
+		const fetchSpy = vi.fn(async (url: string) => {
+			asked.push(url);
+			return new Response(JSON.stringify(await readMapFileFromDisk(url)), { status: 200 });
+		});
+		vi.stubGlobal('fetch', fetchSpy);
+		try {
+			const map = await loadZoneMap();
+			expect(asked).toEqual([...ZONE_MAP_FILES]);
+			expect(map.cities).toHaveLength(312);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+	it("an answer that isn't the file, or isn't readable, is said, never read as an empty map", async () => {
+		vi.stubGlobal('fetch', vi.fn(async () => new Response('Offline', { status: 503 })));
+		try {
+			await expect(fetchMapFile(ZONE_MAP_FILES[0])).rejects.toThrow("HOPS didn't send the map's data");
+			await expect(loadZoneMap()).rejects.toThrow("HOPS didn't send the map's data");
+			vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>sign in</html>', { status: 200 })));
+			await expect(fetchMapFile(ZONE_MAP_FILES[1])).rejects.toThrow("the map's data is damaged");
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+});
+
 describe('the built-in map data', () => {
 	it('loads: every zone1970.tab zone (312 in tzdata 2026f) as a city, and every one with its own area', async () => {
-		const map = await loadZoneMap();
+		const map = await loadZoneMap(readMapFileFromDisk);
 		expect(map.cities).toHaveLength(312);
 		expect(map.shapes).toHaveLength(312);
 		expect(map.width).toBe(3600);
@@ -71,7 +103,7 @@ describe('the built-in map data', () => {
 	});
 
 	it('ships the zones tzdata links to one it lists, each to the zone whose area it is drawn in (Europe/Amsterdam → Europe/Brussels)', async () => {
-		const map = await loadZoneMap();
+		const map = await loadZoneMap(readMapFileFromDisk);
 		expect(map.links['Europe/Amsterdam']).toBe('Europe/Brussels');
 		expect(map.links['Europe/Kiev']).toBe('Europe/Kyiv');
 		const cities = new Set(map.cities.map((c) => c.zone));
@@ -85,7 +117,7 @@ describe('the built-in map data', () => {
 	});
 
 	it("every time zone HOPS's server offers has its own area or city on the map, or a link to one; only UTC has neither", async () => {
-		const map = await loadZoneMap();
+		const map = await loadZoneMap(readMapFileFromDisk);
 		const go = readFileSync(resolve(FRONTEND, '../backend/internal/hopstime/zones_gen.go'), 'utf8');
 		const offered = [...go.matchAll(/^\t"([^"]+)",$/gm)].map((m) => m[1]);
 		expect(offered.length).toBeGreaterThan(400);
@@ -139,7 +171,7 @@ describe('the built-in map data', () => {
 	const ON_DOT = 6 * 5;
 
 	it("each city is inside its own zone's area, but for the few on a border (listed)", async () => {
-		const map = await loadZoneMap();
+		const map = await loadZoneMap(readMapFileFromDisk);
 		for (const c of map.cities) {
 			if (c.zone in CITY_OVER_ITS_BORDER) {
 				expect(zoneAt(map.shapes, c.x, c.y)?.zone ?? null, c.zone).toBe(CITY_OVER_ITS_BORDER[c.zone]);
@@ -152,7 +184,7 @@ describe('the built-in map data', () => {
 	});
 
 	it('a click on Detroit\'s dot picks America/Detroit, though the dot sits over the river in Toronto\'s area; off the dot, the area', async () => {
-		const map = await loadZoneMap();
+		const map = await loadZoneMap(readMapFileFromDisk);
 		const detroit = map.cities.find((c) => c.zone === 'America/Detroit')!;
 		expect(zoneAt(map.shapes, detroit.x, detroit.y)?.zone).toBe('America/Toronto');
 		expect(hitAt(map, detroit.x + 3, detroit.y - 3, NEAR, ON_DOT)?.city?.zone).toBe('America/Detroit');
@@ -163,7 +195,7 @@ describe('the built-in map data', () => {
 	});
 
 	it('Nicosia and Famagusta, whose dots each sit in the other\'s area: a click on each dot picks its own zone', async () => {
-		const map = await loadZoneMap();
+		const map = await loadZoneMap(readMapFileFromDisk);
 		for (const zone of ['Asia/Nicosia', 'Asia/Famagusta']) {
 			const c = map.cities.find((x) => x.zone === zone)!;
 			expect(zoneAt(map.shapes, c.x, c.y)?.zone).not.toBe(zone);
@@ -172,7 +204,7 @@ describe('the built-in map data', () => {
 	});
 
 	it('the sector of Antarctica no time zone covers is drawn as land, and a click there is said as that', async () => {
-		const map = await loadZoneMap();
+		const map = await loadZoneMap(readMapFileFromDisk);
 		expect(map.unzoned).not.toBeNull();
 		// 11°W 79°S, inside the sector (17°W to 5.5°W).
 		expect(hitAt(map, 1690, 1620, 30 * 5, 6 * 5)).toEqual({ city: null, by: 'unzoned' });
@@ -180,7 +212,7 @@ describe('the built-in map data', () => {
 	});
 
 	it("Marie Byrd Land (no zone; its land from Natural Earth) gives the Antarctica message; the Ross Sea is still open sea", async () => {
-		const map = await loadZoneMap();
+		const map = await loadZoneMap(readMapFileFromDisk);
 		// 120°W 78°S and 110°W 79°S: land no zone covers.
 		expect(hitAt(map, 600, 1620, 30 * 5, 6 * 5)).toEqual({ city: null, by: 'unzoned' });
 		expect(hitAt(map, 700, 1630, 30 * 5, 6 * 5)).toEqual({ city: null, by: 'unzoned' });
@@ -190,7 +222,7 @@ describe('the built-in map data', () => {
 	});
 
 	it('a click inside Ireland, away from Dublin, picks Europe/Dublin; inside Great Britain, Europe/London', async () => {
-		const map = await loadZoneMap();
+		const map = await loadZoneMap(readMapFileFromDisk);
 		// 8.5°W 52.7°N, County Limerick.
 		expect(hitAt(map, 1715, 313, 1)?.city?.zone).toBe('Europe/Dublin');
 		// 1.5°W 53°N, the English Midlands.
@@ -202,7 +234,7 @@ describe('the built-in map data', () => {
 	});
 
 	it('the 180° line: Fiji is drawn and picked on both sides of it, and no edge runs across the map', async () => {
-		const map = await loadZoneMap();
+		const map = await loadZoneMap(readMapFileFromDisk);
 		const west = pointInside(map, 'Pacific/Fiji', (b) => b[2] > 3500); // just west of 180°
 		const east = pointInside(map, 'Pacific/Fiji', (b) => b[0] < 100); // just east of it
 		expect(hitAt(map, west[0], west[1], 1)?.city?.zone).toBe('Pacific/Fiji');

@@ -2,13 +2,16 @@
  * The world map of Settings › Global settings › Time zone (Tasks 175, 176 and 182): the row's one way to choose
  * a time zone. Every time zone's area and main city are HOPS's own (written by
  * scripts/generate-zone-map.mjs from timezone-boundary-builder's zone shapes, © OpenStreetMap
- * contributors, ODbL, and tzdata's zone1970.tab), loaded only when Settings › Global settings is opened, so no
- * dashboard ever carries them (tenet 4).
+ * contributors, ODbL, and tzdata's zone1970.tab), fetched only when Settings › Global settings shows the map,
+ * so no dashboard ever carries them (tenet 4): they are built as two files of their own, which the service
+ * worker leaves until the map is opened (swCache.precacheList).
  *
  * Everything here works in the map's own units (tenths of a degree); the component turns a pointer's
  * place into them.
  */
 import { readable, type Readable } from 'svelte/store';
+import shapesUrl from './zoneMap/zone-shapes.json?url&no-inline';
+import citiesUrl from './zoneMap/zone-cities.json?url&no-inline';
 import { formatDateIn, hopsNow } from '$lib/utils/dateTime';
 
 /** One time zone's main city: its zone name and its place on the map. */
@@ -140,11 +143,25 @@ export function readZoneMap(shapes: Raw, zones: Raw): ZoneMapData {
 	return { width: shapes.width, height: shapes.height, shapes: out, unzoned, cities, links };
 }
 
-/** Loads the map's two files (each its own chunk, fetched from HOPS only when Settings › Global settings shows the
- *  Time zone row, never on a dashboard). */
-export async function loadZoneMap(): Promise<ZoneMapData> {
-	const [shapes, zones] = await Promise.all([import('./zoneMap/zone-shapes.json'), import('./zoneMap/zone-cities.json')]);
-	return readZoneMap(shapes.default as Raw, zones.default as Raw);
+/** The addresses of the map's two built files: its zone areas, then its cities. */
+export const ZONE_MAP_FILES: readonly [string, string] = [shapesUrl, citiesUrl];
+
+/** One of the map's files, from HOPS. An answer that isn't the file, or isn't readable, is a failure, said. */
+export async function fetchMapFile(url: string): Promise<unknown> {
+	const res = await fetch(url);
+	if (!res.ok) throw new Error("HOPS didn't send the map's data");
+	try {
+		return await res.json();
+	} catch {
+		throw new Error("the map's data is damaged");
+	}
+}
+
+/** Loads the map's two files (fetched from HOPS only when Settings › Global settings shows the Time zone row,
+ *  never on a dashboard). `read` fetches one file (tests read them from disk). */
+export async function loadZoneMap(read: (url: string) => Promise<unknown> = fetchMapFile): Promise<ZoneMapData> {
+	const [shapes, zones] = await Promise.all(ZONE_MAP_FILES.map((u) => read(u)));
+	return readZoneMap(shapes as Raw, zones as Raw);
 }
 
 /** Whether (x, y) is inside the rings, by the even-odd rule (a ring inside another is a hole). */

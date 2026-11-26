@@ -18,7 +18,8 @@ vi.mock('$lib/settings/restartHops', async () => ({
 // The Time zone map's data: HOPS's real built-in map, unless a test makes it fail.
 vi.mock('$lib/settings/zoneMap', async () => {
 	const actual = await vi.importActual<typeof import('$lib/settings/zoneMap')>('$lib/settings/zoneMap');
-	return { ...actual, loadZoneMap: vi.fn(actual.loadZoneMap) };
+	const { readMapFileFromDisk } = await import('../../../test/zoneMapFiles');
+	return { ...actual, loadZoneMap: vi.fn(() => actual.loadZoneMap(readMapFileFromDisk)) };
 });
 vi.mock('$lib/stores/config', async () => ({
 	...(await vi.importActual<object>('$lib/stores/config')),
