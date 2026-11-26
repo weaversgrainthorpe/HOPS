@@ -3,6 +3,7 @@
   // exports what is SAVED: with unsaved changes in the edit session it says so, and offers Save. The
   // export itself is the one Settings › Dashboards uses (exportDashboards).
   import Icon from '@iconify/svelte';
+  import { countWords } from '$lib/utils/formatCount';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
@@ -72,7 +73,7 @@
   <div class="export-section">
     <h3>Export all</h3>
     <p class="section-description">Saves every dashboard in one file. It is not a backup of the app.</p>
-    <Button icon="mdi:export" loading={exporting} onclick={() => run('all')}>{exporting ? 'Exporting…' : `Export all (${allDashboards.length} dashboards)`}</Button>
+    <Button icon="mdi:export" loading={exporting} onclick={() => run('all')}>{exporting ? 'Exporting…' : `Export all (${countWords(allDashboards.length, 'dashboard')})`}</Button>
   </div>
 
   {#if allDashboards.length > 0}

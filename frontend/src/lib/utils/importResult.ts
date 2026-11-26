@@ -194,14 +194,14 @@ export function importProblems(r: ImportResult): string[] {
   const out: string[] = [];
   const failed = r.assetsFailed ?? [];
   if (failed.length > 0) {
-    out.push(`${failed.length === 1 ? '1 picture' : `${failed.length} pictures`} from the file couldn't be added: ${failed.join('; ')}`);
+    out.push(`${countWords(failed.length, 'picture')} from the file couldn't be added: ${failed.join('; ')}`);
   }
   if (r.iconMatchError) {
     out.push(`HOPS didn't match icons to the new tiles: ${r.iconMatchError}`);
   }
   const skipped = r.skipped ?? [];
   if (skipped.length > 0) {
-    out.push(`Left out ${skipped.length === 1 ? '1 thing' : `${skipped.length} things`} from the file: ${skipped.join('; ')}`);
+    out.push(`Left out ${countWords(skipped.length, 'thing')} from the file: ${skipped.join('; ')}`);
   }
   // Changed from the file, so shown (never a self-closing success).
   for (const line of r.foldersEnlarged ?? []) out.push(line);

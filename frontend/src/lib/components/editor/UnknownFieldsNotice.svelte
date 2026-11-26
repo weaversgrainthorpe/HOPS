@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from '$lib/components/shared/Button.svelte';
+  import { countWords } from '$lib/utils/formatCount';
   // Edit mode: says once when the dashboard stores settings HOPS doesn't recognise (kept from an
   // older import) and offers to remove them in one save. A failed check or removal is shown with
   // its reason, never swallowed.
@@ -90,7 +91,7 @@
 {:else if fields.length > 0 && !dismissed}
   <div class="alert-warning unknown-notice" role="status">
     <span>
-      This dashboard has {fields.length} {fields.length === 1 ? 'setting' : 'settings'} HOPS doesn't recognise (kept from an older import).
+      This dashboard has {countWords(fields.length, 'setting')} HOPS doesn't recognise (kept from an older import).
     </span>
     <span class="actions">
       <Button variant="secondary" size="small" onclick={remove} disabled={removing || $dirty}>Remove them</Button>

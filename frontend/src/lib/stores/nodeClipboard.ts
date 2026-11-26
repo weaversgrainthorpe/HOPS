@@ -14,6 +14,7 @@ import {
 } from '$lib/editor/editorActions';
 import type { LayoutDashboard, Placement } from '$lib/types/layout';
 import { NOT_EDITING } from '$lib/editor/editWords';
+import { formatCount } from '$lib/utils/formatCount';
 
 // Edit-mode clipboard for tiles and folders (Ctrl+C / Ctrl+X / Ctrl+V and the
 // item menu). Held in memory only. Copy keeps a snapshot of the nodes; the
@@ -178,7 +179,7 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
     let newIds: string[] = [];
     let grown: GrownCopy[] = [];
     const before = s.draft;
-    const ok = apply(ids.length === 1 ? 'Paste' : `Paste ${ids.length} tiles and folders`, (d) => {
+    const ok = apply(ids.length === 1 ? 'Paste' : `Paste ${formatCount(ids.length)} tiles and folders`, (d) => {
       const where: Where = to.folderId !== undefined ? folderIndex(d, to, after, ids) : tabPlaces(d, to, clip.nodes, cell, after);
       const r = pasteSnapshot(d, clip.nodes, to, where, documentIds());
       newIds = r.newIds;

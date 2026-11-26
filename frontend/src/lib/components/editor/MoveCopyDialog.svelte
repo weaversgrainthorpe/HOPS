@@ -224,7 +224,7 @@
       <p class="hint">Move or copy {count} to another dashboard (at the end of its tabs), or copy {tabs.length === 1 ? 'it' : 'them'} on this one.</p>
       {#if allTabsTicked}
         <p class="why" role="status" data-testid="move-all-tabs-off">
-          Move isn't available: a dashboard needs at least one tab, and {tabs.length === 1 ? 'this is its only one' : `these are all ${tabs.length} of its tabs`}.
+          Move isn't available: a dashboard needs at least one tab, and {tabs.length === 1 ? 'this is its only one' : `these are all ${formatCount(tabs.length)} of its tabs`}.
           {tabs.length === 1 ? 'Use Copy.' : 'Untick one tab to move the rest, or use Copy.'}
         </p>
       {/if}

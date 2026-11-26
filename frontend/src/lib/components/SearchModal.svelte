@@ -1,5 +1,6 @@
 <script lang="ts">
   import CloseButton from '$lib/components/shared/CloseButton.svelte';
+  import { countWords, formatCount } from '$lib/utils/formatCount';
   import { onMount, tick } from 'svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
@@ -81,7 +82,7 @@
     inputEl?.focus();
   }
   const KIND_ICON: Record<SearchKind, string> = { tab: 'mdi:tab', folder: 'mdi:folder-outline', tile: 'mdi:application-outline' };
-  const matchLabel = (n: number) => `${n} match${n === 1 ? '' : 'es'}`;
+  const matchLabel = (n: number) => countWords(n, 'match', 'matches');
   // Indexed per open, and again when the document changes (the other dashboards arriving): tiles
   // AND folders at any depth, and the tabs; each keystroke only filters it. Index entries are never searched.
   let index = $derived(buildSearchIndex($layoutDoc, scoped ? scopedId : undefined));
@@ -234,7 +235,7 @@
       <div class="kind-chips filter-toggles" role="group" aria-label="What to show">
         <button type="button" aria-pressed={allOn(kinds)} onclick={chipAll} data-chip="all">
           <span>All</span>
-          {#if counting}<span class="count" aria-label={matchLabel(allCount)}>{allCount}</span>{/if}
+          {#if counting}<span class="count" aria-label={matchLabel(allCount)}>{formatCount(allCount)}</span>{/if}
         </button>
         {#each SEARCH_KINDS as k (k)}
           {@const on = kinds.has(k)}
@@ -339,7 +340,7 @@
         {/each}
       </ul>
       {#if ranked.total > results.length}
-        <div class="search-capped" role="status">Showing the first {results.length} of {ranked.total} matches — type more to narrow them down.</div>
+        <div class="search-capped" role="status">Showing the first {formatCount(results.length)} of {formatCount(ranked.total)} matches — type more to narrow them down.</div>
       {/if}
     {/if}
     {/if}

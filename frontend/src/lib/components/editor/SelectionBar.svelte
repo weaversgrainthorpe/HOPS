@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
+  import { formatCount } from '$lib/utils/formatCount';
   import { tick, untrack } from 'svelte';
   import { refusedWhileBusy, session } from '$lib/stores/editSession';
   import { clearSelection, clearTabSelection, liveSelection, liveTabSelection, selectionNotice, tabTicking, ticking } from '$lib/stores/nodeSelection';
@@ -47,7 +48,7 @@
    * The count: the total first, equal to the ticks you can see, then what they are ("3 ticked: 2 tiles and Services
    * (and the 2 tiles in it)"). The total always shows in full; what follows may be cut with … (said in full on hover).
    */
-  const itemCountParts = $derived($session ? tickedParts($session.draft, $liveSelection) : { total: `${targets.length} ticked`, what: '' });
+  const itemCountParts = $derived($session ? tickedParts($session.draft, $liveSelection) : { total: `${formatCount(targets.length)} ticked`, what: '' });
   const words = (c: { total: string; what: string }) => (c.what ? `${c.total}: ${c.what}` : c.total);
   const tabCountText = $derived(words(tabCountParts));
   const itemCountText = $derived(words(itemCountParts));

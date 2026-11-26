@@ -1,5 +1,6 @@
 <script lang="ts">
   import { errorReason } from '$lib/utils/errors';
+  import { formatCount } from '$lib/utils/formatCount';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   // Settings › Dashboards › Blocked status checks: every tile whose own status check is On but
   // which is not checked because a dashboard, tab or folder above it is Disabled (or holds a
@@ -47,7 +48,7 @@
   function blockedByText(r: BlockedRow): string {
     const b = r.blockedBy;
     const what = b.source === 'invalid' ? `invalid setting on ${b.name}` : `${b.source} ${b.name}`;
-    return b.more ? `${what} +${b.more} more` : what;
+    return b.more ? `${what} +${formatCount(b.more)} more` : what;
   }
 
   const reportTile = (d: LayoutDashboard, r: BlockedRow): ReportTile => ({

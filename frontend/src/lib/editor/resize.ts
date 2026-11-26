@@ -28,6 +28,7 @@ import type { LayoutDashboard } from '$lib/types/layout';
 import { apply } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import { NOT_EDITING } from '$lib/editor/editWords';
+import { countWords } from '$lib/utils/formatCount';
 
 export type ResizeEdge = 'corner' | 'right' | 'bottom';
 
@@ -398,7 +399,7 @@ export function fitToContents(ids: string[]): boolean {
   const fitted: string[] = [];
   const skipped: string[] = [];
   const name = (id: string) => `"${findIn(d, id)?.name || 'Untitled'}"`;
-  const label = folders.length === 1 ? `Fit ${name(folders[0])} to its contents` : `Fit ${folders.length} folders to their contents`;
+  const label = folders.length === 1 ? `Fit ${name(folders[0])} to its contents` : `Fit ${countWords(folders.length, 'folder')} to their contents`;
   const ok = apply(label, (dd) => {
     let cur = dd;
     for (const id of folders) {

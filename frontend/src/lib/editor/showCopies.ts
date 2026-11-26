@@ -18,6 +18,7 @@ import { toast, type Toast } from '$lib/stores/toast';
 import { showTabRequest } from './editorUi';
 import { logError } from '$lib/utils/errors';
 import type { ShowTarget } from '$lib/utils/showIt';
+import { formatCount } from '$lib/utils/formatCount';
 
 /** Where a new copy can be seen. `targetId` is the copy itself, or the first closed folder holding it. */
 export interface CopyPlace {
@@ -87,7 +88,7 @@ function tabName(d: LayoutDashboard, tabId: string): string {
  * Show the new copies `ids` on the dashboard being edited (`d`, the draft as it is now), as above.
  * `what` names them for the message when they are on another tab ("the copy", "2 copies").
  */
-export function showNewCopies(d: LayoutDashboard, ids: string[], what = ids.length === 1 ? 'The copy' : `The ${ids.length} copies`): void {
+export function showNewCopies(d: LayoutDashboard, ids: string[], what = ids.length === 1 ? 'The copy' : `The ${formatCount(ids.length)} copies`): void {
   const places = ids.map((id) => copyPlace(d, id)).filter((p): p is CopyPlace => !!p);
   if (places.length === 0 || !editingCanvas()) return;
   const tabId = places[0].tabId;

@@ -401,6 +401,6 @@ export function notCopiedText(reason?: string | null): string {
  * screen.
  */
 export function notTriedWords(left: number, noun: 'background' | 'icon', button: 'Retry' | 'Retry all'): string {
-	const count = left === 1 ? `1 ${noun} was` : `${left} ${noun}s were`;
+	const count = left === 1 ? `1 ${noun} was` : `${formatCount(left)} ${noun}s were`;
 	return `This browser has reached HOPS's limit of fetches from other sites a minute (Retry, From address and address lookups count together), so ${count} not tried yet. Wait a minute, then click ${button}.`;
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { iconSrc, showChosenIcon } from '$lib/utils/packagedIcon';
+  import { countWords, formatCount } from '$lib/utils/formatCount';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import { onMount, tick } from 'svelte';
   import { markRow, pageHolding } from '$lib/utils/revealRow';
@@ -278,7 +279,7 @@
   async function handleResetAll() {
     if (overrideCount === 0) return;
     const ok = await confirm({
-      title: `Reset all ${overrideCount} customised detector${overrideCount === 1 ? '' : 's'} to built-in?`,
+      title: `Reset all ${countWords(overrideCount, 'customised detector')} to built-in?`,
       message: 'Every built-in detector you have customised goes back to its built-in version. Your own detectors are untouched.',
       confirmText: 'Reset all to built-in',
       confirmStyle: 'warning',
@@ -288,7 +289,7 @@
     try {
       const { resetCount } = await resetAllOverrides();
       await refresh();
-      toast.success(`Reset ${resetCount} detector${resetCount === 1 ? '' : 's'} to built-in`);
+      toast.success(`Reset ${countWords(resetCount, 'detector')} to built-in`);
     } catch (e) {
       actionError = `Couldn't reset the detectors to built-in: ${errorReason(e)}`;
     }
@@ -453,7 +454,7 @@
 
   {#if problems.length > 0}
     <div class="alert-error notice problems" role="alert">
-      <b>{problems.length === 1 ? '1 saved detector' : `${problems.length} saved detectors`} can't be read</b>
+      <b>{problems.length === 1 ? '1 saved detector' : `${formatCount(problems.length)} saved detectors`} can't be read</b>
       and {problems.length === 1 ? 'is' : 'are'} skipped by scans. Delete {problems.length === 1 ? 'it' : 'them'} to clear this message.
       <ul>
         {#each problems as p, i (p.id)}

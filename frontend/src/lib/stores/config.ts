@@ -33,6 +33,7 @@ import { refreshAllStatuses } from './status';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { withLook, settingsChanges, type DashboardLook } from '$lib/editor/dashboardLook';
 import { dateStyle, dateStyleValue, setHopsTimeZone, zoneProblem } from '$lib/utils/dateTime';
+import { countWords, formatCount } from '$lib/utils/formatCount';
 
 /**
  * This build writes the layout form of LAYOUT_VERSION, so it never saves into a document
@@ -1105,12 +1106,12 @@ export async function deleteDashboards(ids: string[]): Promise<void> {
     try {
       const resp = await apiDeleteDashboards(held.map((d) => ({ id: d.id, revision: d.revision })));
       applySavedLayout(resp);
-      toast.success(`Deleted ${held.length} dashboards`);
+      toast.success(`Deleted ${countWords(held.length, 'dashboard')}`);
       if (resp.warning) showSaveWarning(resp.warning);
     } catch (error) {
       logError('Dashboards delete', error);
       noteSaveFailure(error);
-      if (saidDeleteUnknown(error, `the ${held.length} dashboards were`)) {
+      if (saidDeleteUnknown(error, `the ${formatCount(held.length)} dashboards were`)) {
         // Said, and the list is being read again: never "none were deleted" when that isn't known.
       } else if (error instanceof Error && !(error instanceof EditLeaseError) && /^Nothing was deleted/.test(error.message)) {
         // The server's own refusals already say "Nothing was deleted".

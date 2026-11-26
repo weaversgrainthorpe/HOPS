@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import { uploadingText } from '$lib/utils/uploadResults';
+  import { formatCount } from '$lib/utils/formatCount';
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import type { BackgroundImage } from '$lib/utils/api';
   /** A picture in the list: one of yours, or a built-in one (which can be in two categories). */
@@ -519,7 +520,7 @@
   {#if belowToolbar}{@render belowToolbar()}{/if}
 
   <section class="block" aria-labelledby={ids.mine}>
-    <h3 id={ids.mine} class="sub-title">Your backgrounds{#if loaded}{' '}<span class="heading-count">({mine.length})</span>{/if}</h3>
+    <h3 id={ids.mine} class="sub-title">Your backgrounds{#if loaded}{' '}<span class="heading-count">({formatCount(mine.length)})</span>{/if}</h3>
     <p class="muted small hint">Backgrounds you uploaded or added From address, for your dashboards, tabs and folders. HOPS keeps them, so they show with no internet.</p>
     {#if !actionsInTitleRow}
       <div class="toolbar" role="group" aria-label="Background actions">
@@ -574,7 +575,7 @@
   </section>
 
   <section class="block" aria-labelledby={ids.builtIn}>
-    <h3 id={ids.builtIn} class="sub-title">Built-in backgrounds <span class="heading-count">({presets.length})</span></h3>
+    <h3 id={ids.builtIn} class="sub-title">Built-in backgrounds <span class="heading-count">({formatCount(presets.length)})</span></h3>
     <p class="muted small hint">
       Backgrounds that come with HOPS. They can't be changed or deleted here. The search above matches their names,
       categories and the places that use them.

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatDate, dateStyle, isKnownTime } from '$lib/utils/dateTime';
+  import { formatCount } from '$lib/utils/formatCount';
   import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
   import InputWithIcon from '$lib/components/shared/InputWithIcon.svelte';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
@@ -1327,7 +1328,7 @@
       <p class="status-banner boxed tone-info left-out-note" role="status" data-testid="left-out-note">
         <Icon icon="mdi:information-outline" width="20" />
         <span>
-          {leftOutCount} other answer{leftOutCount === 1 ? " wasn't a web page, so it isn't" : "s weren't web pages, so they aren't"} listed.
+          {formatCount(leftOutCount)} other answer{leftOutCount === 1 ? " wasn't a web page, so it isn't" : "s weren't web pages, so they aren't"} listed.
           See {leftOutCount === 1 ? 'it' : 'them'} in <a href={`/settings/discovery/diagnostics?scan=${encodeURIComponent(scan.id)}#not-listed`}>Discovery › Diagnostics</a>.
         </span>
       </p>
@@ -1347,7 +1348,7 @@
             </div>
             <div class="diff-filter filter-toggles" role="group" aria-label="Show">
               <button type="button" aria-pressed={diffFilter === 'new'} onclick={() => (diffFilter = 'new')}>New or changed <span class="count" aria-label={`${diff.counts.new + diff.counts.changed} in all`}>{diff.counts.new + diff.counts.changed}</span></button>
-              <button type="button" aria-pressed={diffFilter === 'all'} onclick={() => (diffFilter = 'all')}>All <span class="count" aria-label={`${results.length} in all`}>{results.length}</span></button>
+              <button type="button" aria-pressed={diffFilter === 'all'} onclick={() => (diffFilter = 'all')}>All <span class="count" aria-label={`${formatCount(results.length)} in all`}>{formatCount(results.length)}</span></button>
               <button type="button" aria-pressed={diffFilter === 'gone'} onclick={() => (diffFilter = 'gone')}>Gone <span class="count" aria-label={`${diff.counts.gone} in all`}>{diff.counts.gone}</span></button>
             </div>
 

@@ -39,6 +39,7 @@ import { sayGrownCopies } from './grownCopies';
 import type { GrownCopy } from './treeOps';
 import { showElsewhereAction, showNewCopies, showSafely } from './showCopies';
 import { NOT_EDITING } from '$lib/editor/editWords';
+import { formatCount } from '$lib/utils/formatCount';
 
 export type Cell = { x: number; y: number };
 
@@ -1064,7 +1065,7 @@ function transferDone(
     const m: CrossMove = tabs
       ? {
         // Whole tabs (Task 18): "the tab "Media"" / "the 3 tabs", gone to the end of the other dashboard's tabs.
-        label: tabs.length === 1 ? `the tab "${tabs[0].name || 'Untitled'}"` : `the ${tabs.length} tabs`,
+        label: tabs.length === 1 ? `the tab "${tabs[0].name || 'Untitled'}"` : `the ${formatCount(tabs.length)} tabs`,
         where: `"${targetBefore.name || 'Untitled dashboard'}"`,
         nodeIds: [],
         tabIds: tabs.map((t) => t.id),

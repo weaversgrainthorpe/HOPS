@@ -1,5 +1,6 @@
 <script lang="ts">
   import OneIcon from '$lib/components/shared/OneIcon.svelte';
+  import { countWords, formatCount } from '$lib/utils/formatCount';
   import { suggestDashboardPath, dashboardPathProblem } from '$lib/utils/dashboardPath';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   // Discovery "Promote to tiles": where the new tiles land. Pick a
@@ -56,7 +57,7 @@
     if (r.kind === 'dashboard') r.selectable = false;
   }
 
-  const tiles = $derived(count === 1 ? '1 tile' : `${count} tiles`);
+  const tiles = $derived(countWords(count, 'tile'));
   const tabDash = $derived(tabDashRow?.dashboardId ?? '');
 
   const target = $derived.by((): PromoteTarget | null => {
@@ -178,7 +179,7 @@
         <p>Each category becomes a folder in the tab (a top-level folder with that name is reused):</p>
         <div class="chips">
           {#each categories as c (c.slug)}
-            <span class="chip"><OneIcon icon={c.icon} size={16} /><span>{c.label}</span><span class="n">{c.count}</span></span>
+            <span class="chip"><OneIcon icon={c.icon} size={16} /><span>{c.label}</span><span class="n">{formatCount(c.count)}</span></span>
           {/each}
         </div>
       {/if}

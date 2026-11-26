@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
+  import { countWords } from '$lib/utils/formatCount';
   import Icon from '@iconify/svelte';
   import type { MenuRequest } from '$lib/editor/editorUi';
   import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
@@ -391,7 +392,7 @@
         ? `Folder actions: ${insideFolder.name || 'Untitled'}`
         : 'Container actions'
       : request.target.kind === 'tab'
-        ? besideTabTicks ? `Actions: "${tab?.name || 'Untitled'}", and ${theTickedTabs($liveTabSelection.length)}` : onTabSelection ? `Tab actions: ${$liveTabSelection.length} tabs` : `Tab actions: ${tab?.name || 'Untitled'}`
+        ? besideTabTicks ? `Actions: "${tab?.name || 'Untitled'}", and ${theTickedTabs($liveTabSelection.length)}` : onTabSelection ? `Tab actions: ${countWords($liveTabSelection.length, 'tab')}` : `Tab actions: ${tab?.name || 'Untitled'}`
         : node
         ? tickedNow ? `Actions: "${node.name || 'Untitled'}", and ${tickedNow.short}` : `${node.kind === 'folder' ? 'Folder' : 'Tile'} actions: ${node.name || 'Untitled'}`
         : 'Actions'

@@ -35,7 +35,7 @@
     DEFAULT_VIEW, viewFrom, validView, filtering, filterRows, sortRows, dashboardOptions, tabOptions, folderOptions,
     reasonOptions, hiddenTickedText, type ResultView
   } from '$lib/utils/linkCheck';
-  import { countWords as count } from '$lib/utils/formatCount';
+  import { countWords, countWords as count } from '$lib/utils/formatCount';
   import { toast } from '$lib/stores/toast';
   import { tileSetting } from '$lib/editor/statusChecks';
   import { deleteReportTiles, whereIsTile, reportPath } from '$lib/editor/reportActions';
@@ -586,7 +586,7 @@
           </Button>
           <ActionButton
             action="delete"
-            label={tickedRows.length > 1 ? `Delete ${tickedRows.length} tiles` : 'Delete'}
+            label={tickedRows.length > 1 ? `Delete ${countWords(tickedRows.length, 'tile')}` : 'Delete'}
             ariaLabel={tickedRows.length > 1 ? undefined : tickedRows.length ? 'Delete the ticked tile' : 'Delete the ticked tiles'}
             busy={deleteSent}
             disabled={watching || deleting || tickedRows.length === 0}

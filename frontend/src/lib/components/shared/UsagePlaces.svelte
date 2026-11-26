@@ -10,6 +10,7 @@
    * UsageGroup lists its places with it, and so do the "Not copied into HOPS yet" lists (Task 158).
    */
   import Button from '$lib/components/shared/Button.svelte';
+  import { formatCount } from '$lib/utils/formatCount';
   import ActionButton from './ActionButton.svelte';
   import ReportRow from './ReportRow.svelte';
   import type { RowChange } from '$lib/components/admin/ReportRowActions.svelte';
@@ -85,7 +86,7 @@
 </ul>
 {#if places.length > PLACES_SHOWN}
   <Button variant="secondary" class="usage-more" aria-expanded={showAll} onclick={() => (showAll = !showAll)}
-    >{showAll ? 'Show fewer' : `Show all ${places.length}`}</Button>
+    >{showAll ? 'Show fewer' : `Show all ${formatCount(places.length)}`}</Button>
 {/if}
 
 <style>

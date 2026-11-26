@@ -1,5 +1,6 @@
 <script lang="ts">
   import { errorReasonInline } from '$lib/utils/errors';
+  import { countWords } from '$lib/utils/formatCount';
   // THE Tab order dialog (Task 147): a list for big reorders of one dashboard's tabs (moving one tab
   // a long way, or rearranging many), in THE order list (OrderList, with its own Undo, Discard and
   // Save). It looks and works the same from both places it opens; only Save differs:
@@ -191,7 +192,7 @@
       <p class="lede">This dashboard has only one tab, so there is nothing to reorder.</p>
     {:else}
       <p class="lede">
-        {order.length} tabs. Drag a row by its handle, use the arrow buttons, or type a position. Tick several rows to move them together.
+        {countWords(order.length, 'tab')}. Drag a row by its handle, use the arrow buttons, or type a position. Tick several rows to move them together.
         {#if inEditor}
           Save puts the tabs in this order on the dashboard you are editing, as one change you can undo with Undo in the bottom toolbar. Nothing is stored until you click Save in the bottom toolbar.
         {:else}

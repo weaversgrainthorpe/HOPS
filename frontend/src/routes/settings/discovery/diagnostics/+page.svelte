@@ -1,6 +1,6 @@
 <script lang="ts">
   import { isHopsPicture } from '$lib/utils/hopsPicture';
-  import { formatCount } from '$lib/utils/formatCount';
+  import { countWords, formatCount } from '$lib/utils/formatCount';
   import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import { onMount, tick } from 'svelte';
   import { page } from '$app/state';
@@ -261,7 +261,7 @@
           recognise yet, it is listed here, where you can turn it into a new detector.
         </EmptyState>
       {:else}
-        <p class="count">{unidentified.length} unidentified service{unidentified.length === 1 ? '' : 's'} across all scans.</p>
+        <p class="count">{countWords(unidentified.length, 'unidentified service')} across all scans.</p>
         <div class="table-scroll"><table class="data-table diag">
       <thead>
         <tr>
@@ -377,7 +377,7 @@
           <p class="count">
             From the {leftOutScan.intensity === 'file' ? 'check of your file' : 'scan'} of {fmtTime(leftOutScan.createdAt)}{leftOutScan.intensity === 'file' ? '' : ` (${leftOutScan.label || leftOutScan.cidr})`}.
             {#if leftOut.length > 0}
-              {leftOut.length} address{leftOut.length === 1 ? '' : 'es'} answered, but not with a web page you
+              {countWords(leftOut.length, 'address', 'addresses')} answered, but not with a web page you
               can open, so Discovery didn't list {leftOut.length === 1 ? 'it' : 'them'}.
             {/if}
           </p>

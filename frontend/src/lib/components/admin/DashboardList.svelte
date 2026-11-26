@@ -1,5 +1,6 @@
 <script lang="ts">
   import { errorReasonInline } from '$lib/utils/errors';
+  import { countWords } from '$lib/utils/formatCount';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
@@ -460,7 +461,7 @@
             <!-- Admin only (Task 93): the small mark beside the name. -->
             <span class="row-title">{dashboard.name}{#if dashboard.adminOnly === true}{' '}<span class="badge badge--neutral" data-admin-only>Admin only</span>{/if}</span>
             <p class="path">{dashboard.path}</p>
-            <p class="meta">{dashboard.tabs.length} {dashboard.tabs.length === 1 ? 'tab' : 'tabs'}</p>
+            <p class="meta">{countWords(dashboard.tabs.length, 'tab')}</p>
           </button>
         {/if}
       {/snippet}

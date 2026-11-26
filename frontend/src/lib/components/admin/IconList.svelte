@@ -11,6 +11,7 @@
 
 <script lang="ts">
   import { uploadingText } from '$lib/utils/uploadResults';
+  import { formatCount } from '$lib/utils/formatCount';
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import { errorReason } from '$lib/utils/errors';
   import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
@@ -361,7 +362,7 @@
 {#if belowToolbar}{@render belowToolbar()}{/if}
 
 <section class="block" aria-labelledby={choosing ? 'picker-uploads-heading' : 'uploads-heading'}>
-  <h3 id={choosing ? 'picker-uploads-heading' : 'uploads-heading'} class="sub-title">{YOUR_ICONS.name}{#if loaded}{' '}<span class="heading-count">({uploads.length})</span>{/if}</h3>
+  <h3 id={choosing ? 'picker-uploads-heading' : 'uploads-heading'} class="sub-title">{YOUR_ICONS.name}{#if loaded}{' '}<span class="heading-count">({formatCount(uploads.length)})</span>{/if}</h3>
   <p class="muted small hint">{YOUR_ICONS.hint}.</p>
   {#if !actionsInTitleRow}
     <div class="toolbar" role="group" aria-label="Icon actions">

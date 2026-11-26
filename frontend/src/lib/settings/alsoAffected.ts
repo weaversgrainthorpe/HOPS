@@ -10,6 +10,7 @@
 import { getAlsoAffected, type AlsoAffected } from '$lib/utils/api';
 import { confirm, confirmModalState, type ConfirmOptions } from '$lib/stores/confirmModal';
 import { agoText, hopsNow } from '$lib/utils/dateTime';
+import { countWords } from '$lib/utils/formatCount';
 
 export const VIEWERS_TEXT = 'Anyone viewing a dashboard will see it reload.';
 export const UNKNOWN_TEXT = "HOPS couldn't tell who else is signed in.";
@@ -32,7 +33,7 @@ export function alsoAffectedText(a: AlsoAffected | null, now: number = hopsNow()
   if (n > 0) {
     const ms = now - Date.parse(others[0].lastActive);
     const when = Number.isFinite(ms) ? ` (${n === 1 ? 'active' : 'one active'} ${agoText(ms)})` : '';
-    clauses.push(`the admin is signed in on ${n === 1 ? '1 other browser' : `${n} other browsers`}${when}`);
+    clauses.push(`the admin is signed in on ${countWords(n, 'other browser')}${when}`);
   }
   const elsewhere = (a.editing ?? []).filter((e) => !e.here).map((e) => named(e.dashboardName));
   const here = (a.editing ?? []).filter((e) => e.here).map((e) => named(e.dashboardName));

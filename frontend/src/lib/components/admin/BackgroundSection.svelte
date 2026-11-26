@@ -9,6 +9,7 @@
 
 <script lang="ts">
   import { maskUrlSecrets } from '$lib/utils/urlSecrets';
+  import { countWords, formatCount } from '$lib/utils/formatCount';
   /**
    * The background picker's form: inherit, type, fit, opacity, overlay, slideshow and
    * the image gallery. Hosted by BackgroundConfigModal (tab and folder levels) and by the dashboard
@@ -371,7 +372,7 @@
       if (slideshowImages.length === 0) return { problem: 'A slideshow needs at least one image.' };
       if (slideshowImages.length > MAX_IMAGES) return { problem: `A slideshow can have at most ${MAX_IMAGES} images.` };
       if (unsafeImages.length > 0) {
-        return { problem: `${unsafeImages.length} saved slideshow ${unsafeImages.length === 1 ? 'image' : 'images'} can't be used (marked below); remove ${unsafeImages.length === 1 ? 'it' : 'them'} to save.` };
+        return { problem: `${countWords(unsafeImages.length, 'saved slideshow image')} can't be used (marked below); remove ${unsafeImages.length === 1 ? 'it' : 'them'} to save.` };
       }
       const imagesChanged =
         slideshowImages.length !== initial.images.length || slideshowImages.some((u, i) => u !== initial.images[i]);
@@ -907,7 +908,7 @@
 
   <div class="form-group">
     <!-- svelte-ignore a11y_label_has_associated_control -->
-    <label id="selected-images-label">Selected images ({slideshowImages.length})</label>
+    <label id="selected-images-label">Selected images ({formatCount(slideshowImages.length)})</label>
     {#if slideshowImages.length > 0}
       <div class="selected-images" aria-labelledby="selected-images-label">
         {#each slideshowImages as imageUrl, index}
@@ -935,13 +936,13 @@
     {/if}
     {#if unsafeImages.length > 0}
       <p class="field-error" role="alert">
-        {unsafeImages.length === 1 ? 'This saved image' : `${unsafeImages.length} saved images`} can't be used as a background
+        {unsafeImages.length === 1 ? 'This saved image' : `${formatCount(unsafeImages.length)} saved images`} can't be used as a background
         (not http(s), /backgrounds/… or /presets/…): {unsafeImages.slice(0, 3).join(', ')}{unsafeImages.length > 3 ? ', …' : ''}. Remove {unsafeImages.length === 1 ? 'it' : 'them'} to save.
       </p>
     {/if}
     {#if outsideSlides.length > 0}
       <div class="muted small online-tip" data-not-copied>
-        <p>HOPS couldn't copy {outsideSlides.length === 1 ? 'one background' : `${outsideSlides.length} backgrounds`} in this slideshow into HOPS yet, so the slideshow skips {outsideSlides.length === 1 ? 'it' : 'them'} until a copy works (HOPS never loads a background from another site). Click Retry to try again:</p>
+        <p>HOPS couldn't copy {outsideSlides.length === 1 ? 'one background' : `${formatCount(outsideSlides.length)} backgrounds`} in this slideshow into HOPS yet, so the slideshow skips {outsideSlides.length === 1 ? 'it' : 'them'} until a copy works (HOPS never loads a background from another site). Click Retry to try again:</p>
         <ul>
           {#each outsideSlides as u (u)}<li>{maskUrlSecrets(u)}: {notCopiedWhy[u] ? notCopiedWhy[u].replace(/[.\s]*$/, '.') : "HOPS hasn't tried to copy it yet."}</li>{/each}
         </ul>

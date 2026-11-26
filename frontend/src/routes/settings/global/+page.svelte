@@ -1,5 +1,6 @@
 <script lang="ts">
   import AmountField from '$lib/components/shared/AmountField.svelte';
+  import { formatCount } from '$lib/utils/formatCount';
   import SettingRow from '$lib/components/shared/SettingRow.svelte';
   import { globalAnimations, animationsValue } from '$lib/settings/globalAnimations';
   import { dateStyle, dateStyleValue, setHopsTimeZone } from '$lib/utils/dateTime';
@@ -881,7 +882,7 @@
           onclick={() => (opened[g.id] = !isOpen(g))}
         >
           <Icon icon={isOpen(g) ? 'mdi:chevron-up' : 'mdi:chevron-down'} width="18" />
-          {isOpen(g) ? `Hide the ${g.items.length} advanced settings` : `Show the ${g.items.length} advanced settings`}
+          {isOpen(g) ? `Hide the ${formatCount(g.items.length)} advanced settings` : `Show the ${formatCount(g.items.length)} advanced settings`}
         </button>
         {#if !isOpen(g)}
           <p class="muted collapsed-note">How long HOPS waits for browsers and keeps connections open. You shouldn't need to change these.</p>

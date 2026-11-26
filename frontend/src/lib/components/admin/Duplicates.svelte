@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from '$lib/components/shared/Button.svelte';
+  import { countWords } from '$lib/utils/formatCount';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   // Settings › Dashboards: tiles that point at the same address (imports, Discovery or copies),
@@ -59,7 +60,7 @@
   let busy = $state(false);
   let refusal = $state('');
 
-  const tileCount = (n: number) => `${n} tile${n === 1 ? '' : 's'}`;
+  const tileCount = (n: number) => countWords(n, 'tile');
   const tilePath = (t: DupTile) => reportPath([...t.path, t.name]);
 
   /** What differs between the copies, so the user can choose which to keep. */

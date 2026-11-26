@@ -1,5 +1,6 @@
 <script lang="ts">
   import { dateStyle } from '$lib/utils/dateTime';
+  import { countWords } from '$lib/utils/formatCount';
   import Icon from '@iconify/svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
@@ -157,7 +158,7 @@
       text={() => (data ? logText(data, dataLevel) : '')}
       what="log"
       failExtra="Or use Download."
-      copiedText={() => { const n = data?.records.length ?? 0; return `Copied ${n} log line${n === 1 ? '' : 's'}`; }}
+      copiedText={() => { const n = data?.records.length ?? 0; return `Copied ${countWords(n, 'log line')}`; }}
       disabled={!data}
     />
     <!-- Two clear buttons, one per format (no download elsewhere offers a format choice to copy). -->

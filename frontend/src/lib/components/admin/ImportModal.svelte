@@ -1,5 +1,6 @@
 <script lang="ts">
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
+  import { countWords } from '$lib/utils/formatCount';
   import { errorReason } from '$lib/utils/errors';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
@@ -270,7 +271,7 @@
       </div>
 
       <p class="description">
-        {preview.dashboards.length} {preview.dashboards.length === 1 ? 'dashboard' : 'dashboards'} in this file.
+        {countWords(preview.dashboards.length, 'dashboard')} in this file.
         {#if clashes > 0}
           {clashes === 1 ? 'One has' : `${clashes} have`} the same name as a dashboard you already have. Choose what to do with {clashes === 1 ? 'it' : 'each'}.
         {/if}

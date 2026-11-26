@@ -16,6 +16,7 @@ import { isBackendDownStatus } from './errors';
 import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAsset } from './exportResult';
 import { leaseRefusalText } from './editLeaseText';
 import { dateStyleValue, formatTimeOrDateTime, isKnownTime, noteServerDateHeader } from './dateTime';
+import { formatCount } from '$lib/utils/formatCount';
 
 const API_BASE = '/api';
 
@@ -1773,7 +1774,7 @@ export async function previewUnknownCleanup(): Promise<{ items: UnknownImage[]; 
 export async function confirmUnknownCleanup(ids: string[]): Promise<string[]> {
   const resp = await fetchAPI('/backups/attic-unknown', { method: 'POST', body: JSON.stringify({ ids }) });
   if (!resp || !Array.isArray(resp.deleted)) throw new Error("HOPS didn't confirm what was deleted. Reload the page to check.");
-  if (typeof resp.error === 'string' && resp.error) throw new Error(`${resp.error} (${resp.deleted.length} deleted)`);
+  if (typeof resp.error === 'string' && resp.error) throw new Error(`${resp.error} (${formatCount(resp.deleted.length)} deleted)`);
   return resp.deleted;
 }
 
@@ -1811,7 +1812,7 @@ export async function confirmBackupCleanup(names: string[]): Promise<string[]> {
   const resp = await fetchAPI('/backups/cleanup', { method: 'POST', body: JSON.stringify({ names }) });
   if (!resp || !Array.isArray(resp.deleted)) throw new Error("HOPS didn't confirm what was deleted. Reload the page to check.");
   if (typeof resp.error === 'string' && resp.error) {
-    throw new Error(`${resp.error} (${resp.deleted.length} deleted)`);
+    throw new Error(`${resp.error} (${formatCount(resp.deleted.length)} deleted)`);
   }
   return resp.deleted;
 }

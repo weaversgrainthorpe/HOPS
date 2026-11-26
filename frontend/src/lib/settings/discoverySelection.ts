@@ -1,3 +1,4 @@
+import { formatCount } from '$lib/utils/formatCount';
 // Which discovery results a selection action applies to. Only rows the admin
 // can see count: a tick on a row hidden by the filter is kept (switching to
 // "All" shows it still ticked) but is never counted or promoted while hidden.
@@ -34,7 +35,7 @@ export function hiddenTickedMessage(n: number): string {
   if (n <= 0) return '';
   return n === 1
     ? "1 ticked result is hidden by the search or filter and won't be added."
-    : `${n} ticked results are hidden by the search or filter and won't be added.`;
+    : `${formatCount(n)} ticked results are hidden by the search or filter and won't be added.`;
 }
 
 /**
