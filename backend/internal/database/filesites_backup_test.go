@@ -2,9 +2,7 @@ package database
 
 import (
 	"bytes"
-	"database/sql"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -51,35 +49,6 @@ func TestBackupHoldsNoPrivateFileNames(t *testing.T) {
 	var n int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM scan_file_entries`).Scan(&n); err != nil || n != 5 {
 		t.Errorf("live entries = %d (%v), want 5", n, err)
-	}
-}
-
-// Task 142: the remembered addresses from files (file_sites,
-// file_site_upload) are dropped when a database from before it is opened.
-func TestOldFileSitesTablesDropped(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "hops.db")
-	old, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, stmt := range []string{
-		`CREATE TABLE file_sites (scheme TEXT, host TEXT, port INTEGER, path TEXT, state TEXT)`,
-		`INSERT INTO file_sites VALUES ('https', 'mybank.example.com', 0, '', 'pending')`,
-		`CREATE TABLE file_site_upload (id INTEGER PRIMARY KEY)`,
-	} {
-		if _, err := old.Exec(stmt); err != nil {
-			t.Fatal(err)
-		}
-	}
-	old.Close()
-	db, err := Initialize(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	var n int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name IN ('file_sites', 'file_site_upload')`).Scan(&n); err != nil || n != 0 {
-		t.Errorf("%d old tables left (%v)", n, err)
 	}
 }
 

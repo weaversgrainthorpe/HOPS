@@ -116,20 +116,6 @@ func RunMigrations(db *sql.DB) error { return runMigrations(db) }
 
 // runMigrations executes database migrations
 func runMigrations(db *sql.DB) error {
-	// Pre-release 3.2 commits left armed_notices (id, armed_at) in some
-	// databases. CREATE IF NOT EXISTS below would keep that shape, so every
-	// notice save and read would fail. Its rows are ids of a retired notice:
-	// drop it, and the CREATE below makes the (id, text, created_at) table.
-	if err := dropOldArmedNotices(db); err != nil {
-		return fmt.Errorf("failed to replace the old armed_notices table: %w", err)
-	}
-	// 3.2 development (Task 142): the remembered addresses from files
-	// (file_sites, file_site_upload) are gone; each check looks only at the
-	// file given. Dropped with their bytes overwritten.
-	if err := dropFileSites(db); err != nil {
-		return fmt.Errorf("failed to drop the remembered addresses from files: %w", err)
-	}
-
 	migrations := []string{
 		// Users table for admin accounts
 		`CREATE TABLE IF NOT EXISTS users (
@@ -495,13 +481,6 @@ func runMigrations(db *sql.DB) error {
 			return fmt.Errorf("failed to create helper tables: %w", err)
 		}
 	}
-	// helpers.paired_at (3.2, added during 3.2 development): when a code was
-	// last used for the computer. Nullable: a row without it reads as paired
-	// when it was added.
-	if err := addColumnIfMissing(db, "helpers", "paired_at", "DATETIME"); err != nil {
-		return fmt.Errorf("failed to add helpers.paired_at column: %w", err)
-	}
-
 	// Add must_change_password column to existing users tables (idempotent upgrade)
 	if err := addColumnIfMissing(db, "users", "must_change_password", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return fmt.Errorf("failed to add must_change_password column: %w", err)
@@ -653,43 +632,6 @@ func resetConfigFrom(db *sql.DB, raw string) error {
 		return fmt.Errorf("couldn't record that the sample is there: %w", err)
 	}
 	return tx.Commit()
-}
-
-// dropFileSites drops the tables of addresses remembered from files (3.2
-// development, before Task 142). secure_delete is on from Initialize, so
-// their rows are deleted first to overwrite their bytes; it changes nothing
-// when they aren't there.
-func dropFileSites(db *sql.DB) error {
-	for _, table := range []string{"file_sites", "file_site_upload"} {
-		exists, err := tableExists(db, table)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			continue
-		}
-		if _, err := db.Exec(`DELETE FROM ` + table); err != nil { // #nosec G202 -- a fixed list
-			return err
-		}
-		if _, err := db.Exec(`DROP TABLE ` + table); err != nil { // #nosec G202 -- a fixed list
-			return err
-		}
-	}
-	return nil
-}
-
-// dropOldArmedNotices drops armed_notices when it exists without a text
-// column (the pre-release shape); otherwise it changes nothing.
-func dropOldArmedNotices(db *sql.DB) error {
-	cols, err := tableColumns(db, "armed_notices")
-	if err != nil {
-		return err
-	}
-	if len(cols) == 0 || cols["text"] {
-		return nil // absent (created below) or already the current shape
-	}
-	_, err = db.Exec(`DROP TABLE armed_notices`)
-	return err
 }
 
 // tableColumns returns the column names of table (empty when it does not

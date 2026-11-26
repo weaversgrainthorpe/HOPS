@@ -10,7 +10,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
@@ -84,46 +83,10 @@ func restartRouterWith(t *testing.T, db *sql.DB, migration configdoc.MigrationRe
 	return h
 }
 
-// A database from the pre-release commits b2cbe73/c4e8ef1 has armed_notices (id, armed_at). The real migrations
-// replace it with the (id, text, created_at) table (its rows were ids of a retired notice), so the notices are
-// saved, shown across restarts and dismissable — no "could not read its saved notices" banner (fix round 4).
-func TestArmedNoticesOldSchemaReplaced(t *testing.T) {
+// A start-up notice is saved, shown across restarts and dismissable: no
+// "could not read its saved notices" banner (fix round 4).
+func TestArmedNoticesKeptAcrossRestarts(t *testing.T) {
 	_, db := setupTestRouter(t)
-	for _, s := range []string{
-		`DROP TABLE armed_notices`,
-		`CREATE TABLE armed_notices (id TEXT PRIMARY KEY, armed_at DATETIME)`,
-		`INSERT INTO armed_notices (id, armed_at) VALUES ('retired-notice', CURRENT_TIMESTAMP)`,
-	} {
-		if _, err := db.Exec(s); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := database.RunMigrations(db); err != nil {
-		t.Fatalf("migrations on the old schema: %v", err)
-	}
-	cols := map[string]bool{}
-	rows, err := db.Query(`PRAGMA table_info(armed_notices)`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for rows.Next() {
-		var (
-			cid, notNull, pk int
-			name, ctype      string
-			dflt             sql.NullString
-		)
-		if err := rows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk); err != nil {
-			t.Fatal(err)
-		}
-		cols[name] = true
-	}
-	rows.Close()
-	if !cols["id"] || !cols["text"] || !cols["created_at"] || cols["armed_at"] {
-		t.Fatalf("armed_notices columns after migrations: %v", cols)
-	}
-	if err := database.RunMigrations(db); err != nil { // a second run changes nothing
-		t.Fatalf("re-run: %v", err)
-	}
 	// A start-up that arms a notice, then restarts.
 	restartRouterWith(t, db, configdoc.MigrationResult{
 		LayoutUpgraded: true,

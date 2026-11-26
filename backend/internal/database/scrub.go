@@ -100,24 +100,9 @@ func scrubSignInsFile(path string) error {
 // (filesites_backup_test.go checks they match).
 const privateFileEntriesWhere = `grp IN ('behind', 'public', 'lookup', 'not-read')`
 
-// oldFileTables held addresses remembered from files (3.2 development,
-// before Task 142); a copy of an older database never holds their rows.
-var oldFileTables = []string{"file_sites", "file_site_upload"}
-
 // dropUncheckedFileNames deletes from a copy every file address it never
-// holds (an older database without these tables holds none).
+// holds (an older database without that table holds none).
 func dropUncheckedFileNames(db *sql.DB) error {
-	for _, table := range oldFileTables {
-		exists, err := tableExists(db, table)
-		if err != nil {
-			return err
-		}
-		if exists {
-			if _, err := db.Exec("DELETE FROM " + table); err != nil { // #nosec G202 -- a fixed list
-				return fmt.Errorf("could not delete the addresses remembered from a file: %w", err)
-			}
-		}
-	}
 	exists, err := tableExists(db, "scan_file_entries")
 	if err != nil || !exists {
 		return err
@@ -129,29 +114,15 @@ func dropUncheckedFileNames(db *sql.DB) error {
 }
 
 func countUncheckedFileNames(db *sql.DB) (int, error) {
-	total := 0
-	for _, table := range oldFileTables {
-		exists, err := tableExists(db, table)
-		if err != nil {
-			return 0, err
-		}
-		if exists {
-			var n int
-			if err := db.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&n); err != nil { // #nosec G202 -- a fixed list
-				return 0, fmt.Errorf("could not count the addresses from a file: %w", err)
-			}
-			total += n
-		}
-	}
 	exists, err := tableExists(db, "scan_file_entries")
 	if err != nil || !exists {
-		return total, err
+		return 0, err
 	}
 	var n int
 	if err := db.QueryRow("SELECT COUNT(*) FROM scan_file_entries WHERE " + privateFileEntriesWhere).Scan(&n); err != nil { // #nosec G202 -- a fixed list
 		return 0, fmt.Errorf("could not count the addresses from a file: %w", err)
 	}
-	return total + n, nil
+	return n, nil
 }
 
 // countSignIns is how many rows the sign-in tables of db hold (a missing
