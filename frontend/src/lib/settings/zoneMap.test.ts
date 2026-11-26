@@ -322,7 +322,8 @@ describe('inside an area', () => {
 			height: 1640,
 			shapes: [{ zone: 'Europe/Paris', d: sq, ...readPath(sq) }],
 			unzoned: { d: ice, ...readPath(ice) },
-			cities: CITIES
+			cities: CITIES,
+			links: {} // a click is decided by the dots and areas; the links only name where a zone is drawn
 		};
 		// On London's dot, inside Paris's area: London.
 		expect(hitAt(map, 1798, 326, 30, 5)).toEqual({ city: LONDON, by: 'dot' });

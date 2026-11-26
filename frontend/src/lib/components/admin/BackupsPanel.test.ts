@@ -1,3 +1,4 @@
+import { sizeText } from '$lib/backgrounds/backgroundManage';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('$lib/utils/api', async (orig) => ({
@@ -425,7 +426,7 @@ describe('BackupsPanel', () => {
   });
 
   it('shows the warning for a legacy upload with no images', async () => {
-    vi.mocked(uploadBackup).mockResolvedValue({ name: 'hops-backup-x_uploaded.db', message: 'ok', warning: 'This backup has no images; missing images will show as broken' });
+    vi.mocked(uploadBackup).mockResolvedValue({ name: 'hops-backup-x_uploaded.db', message: 'ok', count: null, warning: 'This backup has no images; missing images will show as broken' });
     render(BackupsPanel);
     const input = (await screen.findByLabelText('Backup file to upload')) as HTMLInputElement;
     expect(input.accept).toContain('.zip');
@@ -433,6 +434,22 @@ describe('BackupsPanel', () => {
     await fireEvent.change(input);
     const warn = await screen.findByText(/This backup has no images; missing images will show as broken/, { selector: 'span' });
     expect(warn.closest('[role="alert"]')).toBeTruthy();
+  });
+
+  it('sizes read as on every other screen (the shared sizeText): bytes, whole KB, MB to one place', async () => {
+    vi.mocked(listBackups).mockResolvedValue({
+      backups: [
+        { ...backup, name: 'hops-backup-2026-10-25_10-00-00_manual.db', size: 500 },
+        { ...backup, name: 'hops-backup-2026-10-26_10-00-00_manual.db', size: 1536 },
+        { ...backup, name: 'hops-backup-2026-10-27_10-00-00_manual.db', size: 5 * 1024 * 1024 + 300 * 1024 }
+      ],
+      problems: []
+    });
+    render(BackupsPanel);
+    await screen.findByRole('link', { name: 'Download hops-backup-2026-10-27_10-00-00_manual.db' });
+    const text = document.body.textContent ?? '';
+    for (const words of [sizeText(500), sizeText(1536), sizeText(5 * 1024 * 1024 + 300 * 1024)]) expect(text).toContain(`${words} ·`);
+    expect([sizeText(500), sizeText(1536)]).toEqual(['500 bytes', '2 KB']);
   });
 
   it('shows the attic size, an unreadable attic, and image problems', async () => {
@@ -475,7 +492,7 @@ describe('BackupsPanel', () => {
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: 'Delete leftover pictures' }));
     const region = await screen.findByRole('region', { name: 'Leftover pictures preview' });
-    expect(region.textContent).toContain('An icon, 2.0 KB');
+    expect(region.textContent).toContain('An icon, 2 KB');
     expect(region.textContent).toContain('restoring one may need them');
     expect(region.textContent).not.toContain('a'.repeat(64)); // readable, no raw hashes
     expect(confirmUnknownCleanup).not.toHaveBeenCalled();

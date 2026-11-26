@@ -216,6 +216,7 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby="search-title"
+    tabindex="-1"
     onclick={(e) => e.stopPropagation()}
     onkeydown={(e) => dialogContentKeydown(e, onClose)}
   >

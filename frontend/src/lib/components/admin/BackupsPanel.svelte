@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatDate, dateStyle } from '$lib/utils/dateTime';
+  import { sizeText } from '$lib/backgrounds/backgroundManage';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
   import { retentionSentence, addedBackupMessage } from '$lib/utils/backupRetention';
@@ -533,12 +534,6 @@
     return `HOPS couldn't make ${what} (${at}): ${p.reason}`;
   }
 
-  function formatSize(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  }
-
   const when = (dateStr: string) => formatDate(dateStr, 'dateTime', $dateStyle);
 </script>
 
@@ -658,7 +653,7 @@
           A download holds the icons and backgrounds its backup uses.
         {:else}
           A download holds the icons and backgrounds its backup uses. HOPS also keeps
-          {attic.files === 1 ? '1 picture' : `${attic.files} pictures`} you deleted ({formatSize(attic.bytes)}), because older
+          {attic.files === 1 ? '1 picture' : `${attic.files} pictures`} you deleted ({sizeText(attic.bytes)}), because older
           backups still use {attic.files === 1 ? 'it' : 'them'}; {attic.files === 1 ? 'it goes' : 'they go'} once no backup does.
         {/if}
       </p>
@@ -688,7 +683,7 @@
           <p><strong>These {unknownPreview.items.length} leftover picture{unknownPreview.items.length === 1 ? '' : 's'} would be deleted for good:</strong></p>
           <ul>
             {#each unknownPreview.items as it (it.id)}
-              <li>{it.kind === 'icons' ? 'An icon' : 'A background'}, {formatSize(it.size)}, deleted {when(it.modifiedAt)}</li>
+              <li>{it.kind === 'icons' ? 'An icon' : 'A background'}, {sizeText(it.size)}, deleted {when(it.modifiedAt)}</li>
             {/each}
           </ul>
           {#if unknownPreview.warnings.length > 0}
@@ -743,7 +738,7 @@
             <div class="backup-info">
               <span class="backup-name" title={c.name}>{label}</span>
               <span class="backup-meta">
-                {formatSize(c.size)} &middot; <span class="kept">kept until you delete it; not a backup HOPS can restore</span>
+                {sizeText(c.size)} &middot; <span class="kept">kept until you delete it; not a backup HOPS can restore</span>
               </span>
             </div>
             <div class="backup-actions">
@@ -773,7 +768,7 @@
             <div class="backup-info">
               <span class="backup-name" title={backup.name}>{backup.name}</span>
               <span class="backup-meta">
-                {formatSize(backup.size)} &middot; {when(backup.createdAt)}
+                {sizeText(backup.size)} &middot; {when(backup.createdAt)}
                 {#if backup.protected}&middot; <span class="kept">kept until you delete it</span>{/if}
                 {#if backup.unchecked}&middot; <span class="unchecked-note" data-testid="backup-unchecked">made while HOPS couldn't check its database, so it may hold the same damage</span>{/if}
               </span>
