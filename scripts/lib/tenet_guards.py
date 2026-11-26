@@ -474,17 +474,73 @@ def scan_csp(root: Path, opts) -> Outcome:
 # ---------------------------------------------------------------------------------------------
 
 TZ_GO = [
-    ("sqlite-unmarked-now", re.compile(r"datetime\('now'|CURRENT_TIMESTAMP")),
+    # SQLite's own clock words: unmarked UTC (CURRENT_*), or the server's zone ('localtime').
+    ("sqlite-unmarked-now", re.compile(r"datetime\('now'|\bCURRENT_(TIMESTAMP|DATE|TIME)\b|'localtime'", re.I)),
+    # Every other SQL "now" goes through the one helper (hopstime.SQLNow: UTC with a Z).
+    ("sql-now-outside-helper", re.compile(r"\b(date|time|julianday|strftime|unixepoch)\s*\([^)]*'now'", re.I)),
     ("server-local-format", re.compile(r"\btime\.Now\(\)\.Format\(")),
     ("server-local-zone", re.compile(r"\.Local\(\)|\btime\.Local\b")),
+    # Every moment is written by the one helper (hopstime.Stamp, Clock, Words, FileStamp…): a time
+    # formatted anywhere else, for a person or for storing, is refused.
+    ("format-outside-helper", re.compile(r"\.Format\(\s*(time\.[A-Z]\w*|\"[^\"]*(2006|Jan|Mon|MST|Kitchen|15:04|03:04|3:04|:04:05)[^\"]*\")")),
+    # AppendFormat takes the layout second: AppendFormat(dst, layout).
+    ("format-outside-helper", re.compile(r"\.AppendFormat\([^,()]*(\([^()]*\))?[^,()]*,\s*(time\.[A-Z]\w*|\"[^\"]*(2006|Jan|Mon|MST|Kitchen|15:04|03:04|3:04|:04:05)[^\"]*\")")),
+    # A time layout kept in a string (const layout = "15:04", then t.Format(layout)), anywhere outside
+    # the helpers: the layout itself is the breach, whoever formats with it.
+    ("time-layout-outside-helper", re.compile(r"\"[^\"]*(2006-01-02|01/02/2006|02/01/2006|15:04|03:04 ?PM|3:04 ?PM|Jan _?2|Mon Jan|Monday, )[^\"]*\"")),
+    # Reading a stored moment goes through the one reader (hopstime.Parse), which knows every form.
+    ("parse-outside-helper", re.compile(r"\btime\.Parse(InLocation)?\(")),
+    # A Go time's own text: "2026-11-25 04:20:57.1 +0000 UTC m=+0.1".
+    ("time-text-outside-helper", re.compile(r"\btime\.Now\(\)(\.(UTC|Add|Truncate|Round)\([^()]*\))*\.String\(\)|\bfmt\.\w+\([^\n]*%[vsq][^\n]*,\s*time\.Now\(\)(\.(UTC|Add|Truncate|Round)\([^()]*\))*\s*[,)]")),
 ]
-TZ_WEB = [("browser-zone", re.compile(r"\.get(Hours|Minutes|Seconds|Date|Day|Month|FullYear|TimezoneOffset)\(\)"))]
+
+# A Go name that holds a time.Time, in the file that declares it: a variable or parameter typed
+# time.Time (or *time.Time), a field of that type, or a variable set from time.Now(). Its own text
+# (.String(), %v / %s in fmt) is refused like any other formatting outside the helper.
+GO_TIME_DECL = re.compile(r"\b([A-Za-z_]\w*)\s+\*?time\.Time\b|\b([A-Za-z_]\w*)\s*:?=\s*time\.Now\(\)")
+
+
+def go_time_text(root: Path, files: list[str]) -> list[Finding]:
+    out = []
+    for rel in files:
+        lines = read(root, rel)
+        names = set()
+        for line in lines:
+            if COMMENT_LINE.match(line):
+                continue
+            for m in GO_TIME_DECL.finditer(line):
+                n = m.group(1) or m.group(2)
+                if n and n not in ("var", "func", "return", "type", "const"):
+                    names.add(n)
+        if not names:
+            continue
+        alt = "|".join(sorted(re.escape(n) for n in names))
+        own_text = re.compile(r"(?<![\w.])(?:\w+\.)*(" + alt + r")\.String\(\)")
+        in_fmt = re.compile(r"\bfmt\.\w+\(\s*(\"[^\"]*%[vsq][^\"]*\")([^\n]*)")
+        for n, line in enumerate(lines, 1):
+            if COMMENT_LINE.match(line):
+                continue
+            hit = own_text.search(line)
+            if not hit:
+                m = in_fmt.search(line)
+                # The time itself as an argument (", at," or ", r.StartedAt)"), not inside another call.
+                if m and re.search(r",\s*(?:\w+\.)*(" + alt + r")\s*[,)]", m.group(2)):
+                    hit = m
+            if hit:
+                out.append(Finding(rel, n, "time-text-outside-helper", line.strip()[:140]))
+    return out
+TZ_WEB = [("browser-zone", re.compile(r"\.get(Hours|Minutes|Seconds|Date|Day|Month|FullYear|TimezoneOffset)\(\)"
+                                      r"|\.toLocale(Date|Time)?String\(|\bnew Date\([^()]*,|\.to(Date|Time)?String\(\)"))]
 DATE_MODULE = "frontend/src/lib/utils/dateTime.ts"
+# The one shared Go helper: it alone sets Go's clock to UTC, holds the SQL "now" and formats moments
+# (tenet 13). The helper program has its own copy of the rule (it can't import HOPS's internal code).
+TZ_HELPER = re.compile(r"^(backend/internal/hopstime|helper/internal/utcstamp)/")
 
 
 def scan_one_time_zone(root: Path, opts) -> Outcome:
-    go = pick(root, ["backend", "helper"], GO, TEST_FILE)
+    go = [p for p in pick(root, ["backend", "helper"], GO, TEST_FILE) if not TZ_HELPER.match(p)]
     f = grep(root, go, TZ_GO)
+    f += go_time_text(root, go)
     # Outside the one date module, dateTimeGuard (vitest) refuses a Date's parts; inside it, the
     # browser's own-zone getters are what tenet 13 replaces with the HOPS time zone.
     web = [p for p in [DATE_MODULE] if (root / p).is_file()]
@@ -1020,6 +1076,9 @@ VITEST_CANARIES = [
     ("buttonVocabulary", 'busy and loading words end with', ("write", Z + "C1.svelte", "<p>Saving...</p>\n")),
     ("clipboardGuard", "navigator.clipboard appears only", ("write", Z + "c2.ts", "export const c = () => navigator.clipboard.writeText('x');\n")),
     ("dateTimeGuard", "formatted by the browser's locale", ("write", Z + "c3.ts", "export const s = new Date().toLocaleDateString();\n")),
+    ("dateTimeGuard", "a Date's own text", ("write", Z + "c20.ts", "export const s = new Date(0).toString();\n")),
+    ("dateTimeGuard", "no Date variable's own text", ("write", Z + "c21.ts", "export const f = (d: Date) => `at ${d}`;\n")),
+    ("dateTimeGuard", "no Date variable's own text", ("write", Z + "c22.ts", "export const g = () => { const at = new Date(); return at.toString(); };\n")),
     ("dialogConsistency", "builds its own dialog", ("write", Z + "C4.svelte", '<div role="dialog">x</div>\n')),
     ("errorLookGuard", "never \"Failed to\"", ("write", Z + "c5.ts", "export const m = 'Failed to load the list';\n")),
     ("formControlConsistency", "no toggle switch", ("write", Z + "C6.svelte", '<div role="switch" aria-checked="true"></div>\n')),
@@ -1402,14 +1461,43 @@ GUARDS: list[Guard] = [
     Guard("csp-no-outside-hosts", "Ruling R1; tenets 3 and 10", "the page security policy HOPS sends (built by the Go code)",
           "frame-src (an outside page a tile opens is the user's destination: D8)", scan_csp, [], [],
           "Remove the outside source from csp.go.", delegated=True),
-    Guard("one-time-zone", "tenet 13", "Go in backend/ and helper/; the one date module",
-          "frontend formatting outside dateTime.ts (dateTimeGuard refuses it); times built from parts in SQL",
+    Guard("one-time-zone", "tenet 13", "Go in backend/ and helper/ (but the one helper, internal/hopstime, and the helper program's internal/utcstamp); the one date module",
+          "frontend formatting outside dateTime.ts (dateTimeGuard refuses it); times built from parts in SQL; "
+          "a Go time's own text (.String(), %v/%s) when the time comes through a name the file doesn't declare as "
+          "a time.Time (a function's result, a map value, an interface); a browser Date's own text (d.toString(), `${d}`) "
+          "when the file doesn't declare that name as a Date (dateTimeGuard sees only declared names); a layout built at run time, not written "
+          "as a string; slog/log attributes holding a time (printed by the handler, in UTC since Go's clock is UTC)",
           scan_one_time_zone,
           [("SQLite now", {"backend/x.go": GO_FILE + "const q = `UPDATE t SET at = datetime('now')`\n"}, None),
            ("a column default", {"backend/x.go": GO_FILE + "const q = `at DATETIME DEFAULT CURRENT_TIMESTAMP`\n"}, None),
            ("the server's zone", {"helper/x.go": GO_FILE + 'var s = t.Local().Format("15:04")\n'}, None),
-           ("the browser's zone", {DATE_MODULE: "export const h = (d: Date) => d.getHours();\n"}, None)],
-          [("UTC, marked", {"backend/x.go": GO_FILE + "var s = time.Now().UTC().Format(time.RFC3339)\n"}, None)],
+           ("the browser's zone", {DATE_MODULE: "export const h = (d: Date) => d.getHours();\n"}, None),
+           ("a SQL now outside the helper", {"backend/x.go": GO_FILE + "const q = `UPDATE t SET at = strftime('%s', 'now')`\n"}, None),
+           ("the server's zone outside the helper", {"backend/x.go": GO_FILE + "func init() { time.Local = time.UTC }\n"}, None),
+           ("the browser's locale", {DATE_MODULE: "export const s = (d: Date) => d.toLocaleTimeString();\n"}, None),
+           ("a local-time Date", {DATE_MODULE: "export const d = (y: number) => new Date(y, 0, 1);\n"}, None),
+           ("a time in words outside the helper", {"backend/x.go": GO_FILE + 'var s = t.Format("15:04")\n'}, None),
+           ("RFC 3339 outside the helper", {"helper/x.go": GO_FILE + "var s = t.UTC().Format(time.RFC3339)\n"}, None),
+           ("SQLite's CURRENT_DATE", {"backend/x.go": GO_FILE + "const q = `SELECT CURRENT_DATE`\n"}, None),
+           ("SQLite's 'localtime'", {"backend/x.go": GO_FILE + "const q = `SELECT datetime(at, 'localtime') FROM t`\n"}, None),
+           ("a Date's own text", {DATE_MODULE: "export const s = (d: Date) => d.toString();\n"}, None),
+           ("AppendFormat's layout (its 2nd argument)", {"backend/x.go": GO_FILE + 'var b = t.AppendFormat(nil, "Mon 15:04")\n'}, None),
+           ("AppendFormat with time's own layout", {"backend/x.go": GO_FILE + "var b = t.AppendFormat(buf[:0], time.RFC3339)\n"}, None),
+           ("a layout kept in a constant", {"backend/x.go": GO_FILE + 'const layout = "15:04"\nvar s = t.Format(layout)\n'}, None),
+           ("time.Parse outside the one reader", {"backend/x.go": GO_FILE + "var t, _ = time.Parse(time.RFC3339, s)\n"}, None),
+           ("a time's own text", {"backend/x.go": GO_FILE + "func f(at time.Time) string { return at.String() }\n"}, None),
+           ("a field's own text", {"helper/x.go": GO_FILE + "type R struct{ StartedAt time.Time }\nfunc f(r R) string { return r.StartedAt.String() }\n"}, None),
+           ("a time in %v", {"backend/x.go": GO_FILE + 'func f() string { now := time.Now(); return fmt.Sprintf("at %v", now) }\n'}, None),
+           ("time.Now() in %s", {"backend/x.go": GO_FILE + 'var s = fmt.Sprintf("at %s", time.Now())\n'}, None),
+           ("time.Now().String()", {"backend/x.go": GO_FILE + "var s = time.Now().UTC().String()\n"}, None)],
+          [("UTC, marked, by the helper", {"backend/x.go": GO_FILE + "var s = hopstime.Stamp(time.Now())\n"}, None),
+           ("the helper program's own stamp", {"helper/internal/utcstamp/x.go": GO_FILE + 'func Line(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05Z") }\n'}, None),
+           ("a number's Format, not a time", {"backend/x.go": GO_FILE + "var s = strconv.FormatInt(n, 10)\n"}, None),
+           ("a time's method in fmt, not its text", {"backend/x.go": GO_FILE + 'func f(at time.Time) string { return fmt.Sprintf("%s for %d s", name, at.Unix()) }\n'}, None),
+           ("a duration's text", {"backend/x.go": GO_FILE + "func f(d time.Duration) string { return d.String() }\n"}, None),
+           ("the one helper", {"backend/internal/hopstime/x.go": GO_FILE + "func init() { time.Local = time.UTC }\n"
+                               "const SQLNow = \"strftime('%Y-%m-%dT%H:%M:%SZ','now')\"\n"}, None),
+           ("a moment's own Date", {DATE_MODULE: "export const d = (s: string) => new Date(s);\n"}, None)],
           "Store and send UTC marked with Z; show in the HOPS time zone (tenet 13)."),
     Guard("nothing-private", "Ruling W4 (RULES-FOR-AGENTS §8)", "every tracked file outside design/ and .superpowers/",
           "a private value that matches no pattern (keep the local list current); binary files",

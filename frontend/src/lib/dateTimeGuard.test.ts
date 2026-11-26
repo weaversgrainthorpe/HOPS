@@ -1,10 +1,11 @@
 // Dates, times and numbers guard (TENETS.md tenet 12 "Dates, times and numbers"; UI rulebook 54 and
 // 55; Task 71). Every visible date or time goes through the one date module, lib/utils/dateTime.ts,
-// which follows the Date and time style setting and the viewer's time zone; every count goes through
+// which follows the Date and time style setting and the HOPS time zone (tenet 13); every count goes through
 // formatCount (lib/utils/formatCount.ts). No other file formats a date, a time or a number by hand:
 // not with the browser's locale (toLocaleString / toLocaleDateString / toLocaleTimeString /
 // Intl.DateTimeFormat / Intl.NumberFormat), not with a Date's parts (getHours, getMonth, … with
-// padStart), and not with its own "N minutes ago".
+// padStart) or the browser's own zone (getTimezoneOffset, a Date built from parts in local time), and
+// not with its own "N minutes ago".
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -49,8 +50,43 @@ describe('dates and times: one module', () => {
 	});
 
 	it("no date or time is built from a Date's parts outside lib/utils/dateTime.ts", () => {
-		const bad = offenders(/\.(getHours|getMinutes|getSeconds|getMilliseconds|getMonth|getDate|getFullYear|getDay|getUTC[A-Za-z]+)\s*\(/, [DATE_MODULE]);
+		const bad = offenders(/\.(getHours|getMinutes|getSeconds|getMilliseconds|getMonth|getDate|getFullYear|getDay|getTimezoneOffset|getUTC[A-Za-z]+)\s*\(/, [DATE_MODULE]);
 		expect(bad, `use formatDate (or fileDateStamp for a file name) from $lib/utils/dateTime instead:\n${bad.join('\n')}`).toEqual([]);
+	});
+
+	it("no Date built from parts in the browser's own zone (new Date(y, m, d…)) outside lib/utils/dateTime.ts", () => {
+		const bad = offenders(/\bnew Date\(\s*[^()'"`\s][^()]*,/, [DATE_MODULE]);
+		expect(bad, `a moment comes from HOPS (RFC 3339) or Date.now(); a day is worked out by sameDay/daysBetween:\n${bad.join('\n')}`).toEqual([]);
+	});
+
+	it("no Date's own text (toString, String(date), a date in a template) outside lib/utils/dateTime.ts: it is in the browser's zone", () => {
+		const bad = offenders(/\bnew Date\([^()]*\)\s*\.toString\s*\(|\bString\(\s*new Date\(|\$\{\s*new Date\(|['"`]\s*\+\s*new Date\(/, [DATE_MODULE]);
+		expect(bad, `use formatDate (shown) or nowStamp (kept) from $lib/utils/dateTime instead:\n${bad.join('\n')}`).toEqual([]);
+	});
+
+	it("no Date variable's own text (d.toString(), `${d}`, String(d), '' + d) outside lib/utils/dateTime.ts", () => {
+		// A name the file itself declares as a Date (`: Date`, or set from `new Date(…)`); a Date that comes
+		// through a name the file doesn't declare (a function's result, an untyped value) can't be told apart
+		// from a string here, and is what the review checklist catches.
+		const bad: string[] = [];
+		for (const f of shippedFiles(SRC)) {
+			const rel = f.slice(SRC.length + 1);
+			if (rel === DATE_MODULE) continue;
+			const lines = readFileSync(f, 'utf8').split('\n');
+			const names = new Set<string>();
+			for (const line of lines) {
+				if (/^\s*(\/\/|\*|\/\*|<!--)/.test(line)) continue;
+				for (const m of line.matchAll(/\b([A-Za-z_$][\w$]*)\??\s*:\s*Date\b(?!\s*\()|\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*new Date\(/g)) names.add(m[1] ?? m[2]);
+			}
+			if (!names.size) continue;
+			const alt = [...names].map((n) => n.replace(/\$/g, '\\$')).join('|');
+			const own = new RegExp(`(?<![\\w$.])(${alt})\\s*\\.\\s*to(Date|Time)?String\\s*\\(|\\$\\{\\s*(${alt})\\s*\\}|\\bString\\(\\s*(${alt})\\s*\\)|['"\`]\\s*\\+\\s*(${alt})\\b(?!\\s*[.(\\[])`);
+			lines.forEach((line, i) => {
+				if (/^\s*(\/\/|\*|\/\*|<!--)/.test(line)) return;
+				if (own.test(line)) bad.push(`${rel}:${i + 1}: ${line.trim()}`);
+			});
+		}
+		expect(bad, `use formatDate (shown) or nowStamp (kept) from $lib/utils/dateTime instead:\n${bad.join('\n')}`).toEqual([]);
 	});
 
 	it('no "N minutes ago" of its own outside lib/utils/dateTime.ts', () => {
