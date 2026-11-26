@@ -192,6 +192,21 @@ describe('damaged map data is said, never drawn as an empty map', () => {
 		expect(() => readZoneMap({ ...shapes(), zones: [['Etc/Z0', 7], ...shapes().zones] }, cities)).toThrow(damaged);
 		expect(() => readZoneMap({ ...shapes(), zones: [['Mars/Olympus_Mons', SQUARE], ...shapes().zones] }, cities)).toThrow(damaged);
 	});
+	it('a long ring with one stray character near its end is refused as damaged, at once (never a hang)', () => {
+		const steps = Array.from({ length: 400 }, (_, i) => (i % 2 ? '-12 34' : ' 56 -78')).join('');
+		const good = `M100 200l${steps}z`;
+		expect(readPath(good).rings[0]).toHaveLength(2 + 800);
+		const bad = `M100 200l${steps.slice(0, -6)}x${steps.slice(-6)}z`;
+		const started = performance.now();
+		expect(() => readPath(bad)).toThrow("the map's time zone shapes are damaged");
+		expect(() => readPath(`M100 200l${steps}1.5z`)).toThrow("the map's time zone shapes are damaged");
+		expect(performance.now() - started, 'refused quickly').toBeLessThan(200);
+		// Its file is said as damaged, not drawn.
+		expect(() => readZoneMap({ ...shapes(), zones: [['Etc/Z0', bad], ...shapes().zones.slice(1)] }, cities)).toThrow("the map's time zone shapes are damaged");
+	});
+	it('the same zone twice is a damaged file, never drawn', () => {
+		expect(() => readZoneMap({ ...shapes(), zones: [...shapes().zones, ['Etc/Z0', SQUARE]] }, cities)).toThrow("the map's time zone shapes are damaged");
+	});
 	it('far fewer shapes than normal, or none: refused, with the count', () => {
 		expect(() => readZoneMap(shapes(0), cities)).toThrow("the map has only 0 time zone shapes, not the 300 or so it should have");
 		expect(() => readZoneMap(shapes(249), cities)).toThrow("the map has only 249 time zone shapes, not the 300 or so it should have");

@@ -56,16 +56,25 @@ export function readPath(d: string): { rings: number[][]; box: [number, number, 
 	const parts = d.split('z');
 	if (parts.pop() !== '') throw new Error(SHAPES_DAMAGED);
 	for (const part of parts) {
-		const m = /^M(-?\d+) (-?\d+)l((?:\s?-?\d+)*)$/.exec(part);
-		if (!m) throw new Error(SHAPES_DAMAGED);
-		let x = Number(m[1]);
-		let y = Number(m[2]);
-		const steps = m[3].match(/-?\d+/g) ?? [];
-		if (steps.length < 4 || steps.length % 2) throw new Error(SHAPES_DAMAGED);
+		// Read token by token (each step is an optional space, then a whole number), never by one big pattern: a
+		// damaged ring is refused at its first bad character, in one pass, however long it is.
+		const head = /^M(-?\d+) (-?\d+)l/.exec(part);
+		if (!head) throw new Error(SHAPES_DAMAGED);
+		let x = Number(head[1]);
+		let y = Number(head[2]);
 		const ring = [x, y];
-		for (let i = 0; i < steps.length; i += 2) {
-			x += Number(steps[i]);
-			y += Number(steps[i + 1]);
+		const step = / ?(-?\d+)/y;
+		step.lastIndex = head[0].length;
+		const nums: number[] = [];
+		while (step.lastIndex < part.length) {
+			const m = step.exec(part);
+			if (!m) throw new Error(SHAPES_DAMAGED);
+			nums.push(Number(m[1]));
+		}
+		if (nums.length < 4 || nums.length % 2) throw new Error(SHAPES_DAMAGED);
+		for (let i = 0; i < nums.length; i += 2) {
+			x += nums[i];
+			y += nums[i + 1];
 			ring.push(x, y);
 		}
 		for (let i = 0; i < ring.length; i += 2) {
@@ -101,6 +110,8 @@ export function readZoneMap(shapes: Raw, zones: Raw): ZoneMapData {
 		if (!Array.isArray(z) || typeof z[0] !== 'string' || typeof z[1] !== 'string') throw new Error(SHAPES_DAMAGED);
 		out.push({ zone: z[0], d: z[1], ...readPath(z[1]) });
 	}
+	// Each zone has one area: a name twice is a damaged file (the generator never writes one).
+	if (new Set(out.map((z) => z.zone)).size !== out.length) throw new Error(SHAPES_DAMAGED);
 	if (out.length < FEWEST_SHAPES) throw new Error(`the map has only ${out.length} time zone shapes, not the 300 or so it should have`);
 	// Every area is a zone with a city on the map (the generator refuses any other).
 	const named = new Set(cities.map((c) => c.zone));
