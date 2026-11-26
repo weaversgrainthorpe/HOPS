@@ -5,6 +5,7 @@
 // changes in this browser can't be deleted) turns the button off with its reason.
 import { NAMES_SHOWN } from '$lib/editor/selectionActions';
 import { beingEditedMessage } from '$lib/stores/editSession';
+import { countWords, formatCount } from '$lib/utils/formatCount';
 
 export interface NamedDashboard {
   id: string;
@@ -15,7 +16,7 @@ const nameOf = (d: NamedDashboard) => d.name || 'Untitled';
 
 /** The button's label: "Delete" for one ticked dashboard, else "Delete 3 dashboards". */
 export function deleteDashboardsLabel(n: number): string {
-  return n <= 1 ? 'Delete' : `Delete ${n} dashboards`;
+  return n <= 1 ? 'Delete' : `Delete ${countWords(n, 'dashboard')}`;
 }
 
 /**
@@ -58,10 +59,10 @@ export function describeDashboardsDelete(
   }
   const names = ticked.slice(0, NAMES_SHOWN).map((d) => `"${nameOf(d)}"`);
   const more = n - names.length;
-  const hiddenNote = hidden ? ` ${hidden === n ? (n === 2 ? 'Neither is' : 'None of them is') : `Including ${hidden}`} ${hidden === n ? 'shown' : 'not shown'} by your search.` : '';
+  const hiddenNote = hidden ? ` ${hidden === n ? (n === 2 ? 'Neither is' : 'None of them is') : `Including ${formatCount(hidden)}`} ${hidden === n ? 'shown' : 'not shown'} by your search.` : '';
   return {
-    title: `Delete these ${n} dashboards?`,
-    message: `${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}.${hiddenNote} All their tabs, folders and tiles go with them. This can't be undone.${every}`,
-    confirmText: `Delete ${n} dashboards`
+    title: `Delete these ${countWords(n, 'dashboard')}?`,
+    message: `${names.join(', ')}${more > 0 ? ` and ${formatCount(more)} more` : ''}.${hiddenNote} All their tabs, folders and tiles go with them. This can't be undone.${every}`,
+    confirmText: `Delete ${countWords(n, 'dashboard')}`
   };
 }

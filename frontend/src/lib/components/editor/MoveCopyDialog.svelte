@@ -25,6 +25,7 @@
   import { beingEditedMessage, dashboardsBeingEdited, session, dirty, save } from '$lib/stores/editSession';
   import { dashboards as allDashboards, findLayoutDashboard, layoutDoc } from '$lib/stores/config';
   import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+  import { countWords, formatCount } from '$lib/utils/formatCount';
 
   interface Props {
     ids: string[];
@@ -129,8 +130,8 @@
   let saving = $state(false);
   const count = $derived(
     tabMode
-      ? tabs.length === 1 ? 'this tab' : `these ${tabs.length} tabs`
-      : targets.length === 1 ? (current && findIn(current, targets[0])?.kind === 'folder' ? 'this folder' : 'this tile') : `these ${current ? countedIds(current, targets) : `${targets.length} tiles and folders`}`
+      ? tabs.length === 1 ? 'this tab' : `these ${countWords(tabs.length, 'tab')}`
+      : targets.length === 1 ? (current && findIn(current, targets[0])?.kind === 'folder' ? 'this folder' : 'this tile') : `these ${current ? countedIds(current, targets) : `${formatCount(targets.length)} tiles and folders`}`
   );
 
   const destRef = (r: TreeRow): ContainerRef => (r.folderId ? { tabId: r.tabId!, folderId: r.folderId } : { tabId: r.tabId! });

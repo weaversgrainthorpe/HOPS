@@ -21,6 +21,7 @@
   import { goto } from '$app/navigation';
   import { toast } from '$lib/stores/toast';
   import { dashboardHref } from '$lib/stores/config';
+  import { countWords } from '$lib/utils/formatCount';
   import type { UsagePlace } from '$lib/usage/places';
 
   interface Props {
@@ -74,7 +75,7 @@
 
 <Modal {id} {title} titleIcon="mdi:alert-circle-outline" onClose={oncancel} size="medium" {zIndex}>
   <div class="dialog-form">
-    <p>{#if note}{note}{' '}{/if}It is used by {places.length === 1 ? 'this place' : `these ${places.length} places`}:</p>
+    <p>{#if note}{note}{' '}{/if}It is used by {places.length === 1 ? 'this place' : `these ${countWords(places.length, 'place')}`}:</p>
     <PlacesList label="Where it is used" places={shown} onlocate={oncancel} />
     <p>If you {verb} it: {afterText}</p>
     {#if error}<p class="field-error" role="alert">{error}</p>{/if}

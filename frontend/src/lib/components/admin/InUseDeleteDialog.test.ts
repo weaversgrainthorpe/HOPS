@@ -42,6 +42,20 @@ beforeEach(() => {
 	show.showOnDashboard.mockReset();
 });
 
+// Review round 3 of Task 179: a count over 999 is in the one number style (formatCount).
+describe('InUseDeleteDialog: how many places', () => {
+	it('"It is used by these 1,500 places"', () => {
+		render(InUseDeleteDialog, {
+			props: {
+				id: 'in-use', title: 'Delete "Pic"?',
+				places: Array.from({ length: 1500 }, (_, i) => ({ label: `Tab "T${i}" on Home`, usage: place({ key: `tab:t${i}` }) })),
+				afterText: 'they show no icon.', oncancel: vi.fn(), ondelete: vi.fn()
+			}
+		});
+		expect(screen.getByText(/It is used by these 1,500 places:/)).toBeTruthy();
+	});
+});
+
 describe('InUseDeleteDialog: Locate closes the question after revealing the place', () => {
 	it('a Settings place (the same page: an icon category on Settings › Icons): opens its Manage categories dialog, then closes', async () => {
 		const { oncancel, ondelete, locate } = open();

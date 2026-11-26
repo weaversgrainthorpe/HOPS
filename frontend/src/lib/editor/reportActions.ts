@@ -19,6 +19,7 @@ import { saveDashboardV3, ConflictError, EditLeaseError } from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
 import { removeTiles } from '$lib/utils/duplicates';
 import { formatDate } from '$lib/utils/dateTime';
+import { countWords, formatCount } from '$lib/utils/formatCount';
 import { findIn, withNodeEdit, backgroundOf, withOwnerBackground, type TileSize, type BackgroundOwner } from './editorActions';
 import { contextForNode } from './statusChecks';
 import { locate } from './treeOps';
@@ -232,7 +233,7 @@ const DELETE_WORDS = (n: number, conflictTail?: string): ChangeWords => ({
   conflictTail
 });
 
-const tiles = (n: number) => `${n} tile${n === 1 ? '' : 's'}`;
+const tiles = (n: number) => countWords(n, 'tile');
 const NAMES_SHOWN = 5;
 
 export type DeleteOutcome =
@@ -271,7 +272,7 @@ export async function deleteReportTiles(targets: ReportTile[], opts: { hidden?: 
   const n = found.length;
   const lines = found.slice(0, NAMES_SHOWN).map((x) => `"${named(x.t.name)}" — ${x.where}`);
   const more = n - lines.length;
-  if (more > 0) lines.push(`and ${more} more`);
+  if (more > 0) lines.push(`and ${formatCount(more)} more`);
   const goneNote = gone.length ? ` Left out, as ${gone.length === 1 ? "it isn't" : "they aren't"} where the list says any more: ${goneNames}.` : '';
   // Ticked rows the filters hide are deleted too: said, so none goes unseen inside "and N more".
   const hidden = Math.min(opts.hidden ?? 0, n);
@@ -282,7 +283,7 @@ export async function deleteReportTiles(targets: ReportTile[], opts: { hidden?: 
       ? "It isn't shown by your filters."
       : hidden === n
         ? `${n === 2 ? 'Neither is' : 'None of them is'} shown by your filters.`
-        : `Including ${hidden} not shown by your filters.`;
+        : `Including ${formatCount(hidden)} not shown by your filters.`;
   const ok = await confirm({
     title: n === 1 ? `Delete "${named(found[0].t.name)}"?` : `Delete these ${tiles(n)}?`,
     message: n === 1 ? found[0].where : '',

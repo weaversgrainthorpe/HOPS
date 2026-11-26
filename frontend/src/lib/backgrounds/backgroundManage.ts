@@ -6,6 +6,7 @@
 import type { ShowTarget } from '$lib/utils/showIt';
 import { BACKGROUND_CATEGORIES } from '$lib/constants/backgrounds';
 import { sortedCategories } from '$lib/utils/categoryOrder';
+import { formatCount } from '$lib/utils/formatCount';
 
 /** One dashboard, tab or folder whose background shows a picture, as the server reports it. */
 export interface BackgroundUse {
@@ -374,7 +375,7 @@ export function notCopiedHint(noun: 'background' | 'icon'): string {
  * kept only so Retry can copy it.
  */
 export function notCopiedLede(noun: 'background' | 'icon', n: number): string {
-	const these = n === 1 ? 'this one' : `these ${n}`;
+	const these = n === 1 ? 'this one' : `these ${formatCount(n)}`;
 	const own = noun === 'icon' ? 'icon you add' : 'background';
 	const instead =
 		noun === 'icon'
