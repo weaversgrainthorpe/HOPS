@@ -15,7 +15,7 @@ const box = (x: number, y: number, w: number, h: number) => `M${x} ${y}l${w} 0 0
 const AREAS: Record<string, string> = {
 	'Europe/London': box(1700, 250, 110, 90),
 	'Europe/Paris': box(1820, 350, 80, 70),
-	// Berlin keeps Paris's time all year: one time zone with it, its border with Paris not drawn.
+	// Berlin keeps Paris's time all year (the same hour and the same summer time).
 	'Europe/Berlin': box(1900, 350, 60, 70),
 	'Africa/Lagos': box(1820, 800, 80, 80),
 	'Asia/Kolkata': box(2700, 600, 100, 100),
@@ -23,7 +23,6 @@ const AREAS: Record<string, string> = {
 	// A zone this browser doesn't know (as on a very old browser, for a newer zone).
 	'Mars/Olympus_Mons': box(2000, 1300, 100, 100)
 };
-const ICE = box(2400, 1500, 100, 100);
 const summer = (std: number, offset: number, starts: string, ends: string): ZoneHours => ({ std, summer: { offset, starts, ends } });
 const HOURS = new Map<string, ZoneHours>([
 	['Europe/London', summer(0, 60, '03-28', '10-31')],
@@ -41,13 +40,10 @@ const LISTED = ['Europe/London', 'Africa/Lagos', 'Europe/Paris', 'Europe/Berlin'
 const MAP: ZoneMapData = {
 	width: 3600,
 	height: 1640,
-	// Land no time zone covers: a box far from every area, 2400–2500 across, 1500–1600 down.
-	unzoned: { d: ICE, ...readPath(ICE) },
 	shapes: LISTED.map((zone) => ({ zone, d: AREAS[zone], ...readPath(AREAS[zone]) })),
 	zones: LISTED,
 	hours: HOURS,
 	bands: hourBands(LISTED, HOURS),
-	year: 2027,
 	land: box(1000, 200, 2000, 1000),
 	// A zone drawn as part of another's area (tzdata links it there).
 	links: { 'Europe/Jersey': 'Europe/London' }
@@ -199,13 +195,6 @@ describe('the Time zone map', () => {
 		await rerender({ value: 'Hops/Unknown' });
 		expect(chosen()).toEqual([]);
 		expect(screen.queryAllByTestId('zone-map-chosen-strip')).toHaveLength(0);
-	});
-
-	it('a click on land no time zone covers (part of Antarctica) picks nothing and says so', async () => {
-		const { onpick } = show('Europe/London');
-		await fireEvent.click(await frame(), { clientX: 2450, clientY: 1550 });
-		expect(onpick).not.toHaveBeenCalled();
-		expect(problem()).toBe('No time zone covers that part of Antarctica, so nothing was chosen. Click somewhere else.');
 	});
 
 	it("a place whose zone this browser can't show can't be picked, and says so without naming it", async () => {

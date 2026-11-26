@@ -2120,8 +2120,8 @@ clock for summer time.*). With the keyboard, Tab to the map and use **Left** and
 **Right** to choose the next hour west or east; Tab on to the tick box.
 Then click **Save** on the row; **Discard** goes back to the saved zone,
 and **Reset to default** goes back to the time zone of the computer HOPS
-runs on. At the bottom is the credit for the time zone borders
-(© OpenStreetMap contributors, under the ODbL). If the map can't load, it says so in its place, with **Retry**,
+runs on. At the very bottom is the map's credit (*Map: © OpenStreetMap
+contributors (ODbL)*). If the map can't load, it says so in its place, with **Retry**,
 and the time zone stays as saved. If the
 computer is set to UTC, or HOPS can't read its time zone (some
 containers), HOPS uses UTC, the row's note says which, and HOPS shows a

@@ -222,7 +222,7 @@ export function browserKnowsZone(zone: string): boolean {
 /**
  * How far ahead of UTC `zone` is at a moment, in minutes (-300 for New York in winter), as this browser knows it; null
  * when it doesn't know the zone. Only for the Time zone row's words about a zone the map's own data doesn't list
- * (zoneMap.ts zoneHoursOf): the map's colours and words come from HOPS's data, never from this.
+ * (zoneMap.ts zoneHoursOf): the map's shading and words come from HOPS's data, never from this.
  */
 export function zoneOffsetAt(when: number, zone: string): number | null {
 	const f = formatterFor(zone);
@@ -247,24 +247,6 @@ export function zoneOffsetsInYear(zone: string, now: number): number[] | null {
 		}
 	}
 	return [...seen].sort((a, b) => a - b);
-}
-
-/**
- * A moment in ANOTHER time zone than HOPS's, in one of the shapes and the style in use: only where a
- * screen compares time zones (tenet 13's one exception), which says so beside it. The Time zone map
- * (Settings › Global settings › Time zone) shows the time now in the zone it marks, before it is chosen.
- * null when this browser doesn't know `zone`; UNKNOWN_TIME for a missing or unreadable moment.
- */
-export function formatDateIn(
-	when: string | number | Date | null | undefined,
-	shape: DateShape,
-	zone: string,
-	style: DateStyle = get(dateStyle)
-): string | null {
-	const f = formatterFor(zone);
-	if (!f) return null;
-	const t = toMoment(when);
-	return t ? formatParts(partsWith(f, t), shape, style) : UNKNOWN_TIME;
 }
 
 /** A moment's parts (worked out once) in one of the shapes and styles. */

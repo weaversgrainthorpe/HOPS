@@ -128,12 +128,11 @@
     return { hit: hitAt(map, x, y), x };
   }
 
-  /** The hour a place on the map is in: its land's; on the sea, the strip's; null on land no zone covers or off it. */
+  /** The hour a place on the map is in: its land's; on the sea, the strip's; null off the map. */
   function hourUnder(e: MouseEvent): number | null {
     const u = under(e);
     if (!u || !map) return null;
     if (u.hit?.zone) return bandOf.get(u.hit.zone) ?? null;
-    if (u.hit?.by === 'unzoned') return null;
     const b = bandAtX(map, u.x);
     return b < 0 ? null : b;
   }
@@ -161,10 +160,6 @@
     if (u.hit?.zone) {
       // On land: that place's own zone, so its summer-time rules are the row's to start with.
       pick(u.hit.zone);
-      return;
-    }
-    if (u.hit?.by === 'unzoned') {
-      problem = 'No time zone covers that part of Antarctica, so nothing was chosen. Click somewhere else.';
       return;
     }
     // On the sea: the hour of the strip it is in.

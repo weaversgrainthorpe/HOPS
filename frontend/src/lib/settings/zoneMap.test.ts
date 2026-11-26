@@ -10,24 +10,17 @@ import {
 	fetchMapFile,
 	ZONE_MAP_FILES,
 	FEWEST_LINKS,
-	minuteNow,
-	zoneLabel,
 	zoneHoursOf,
 	zoneHoursWords,
+	zoneHourLabel,
 	readPath,
 	insideRings,
 	zoneAt,
 	hitAt,
 	hourBands,
 	hoursIn,
-	drawnZone,
-	groupOf,
 	offsetText,
-	stripText,
-	hoursPointed,
 	hoursLabel,
-	roughDay,
-	groupText,
 	bandAtX,
 	bandStrips,
 	bandDefaultZone,
@@ -223,7 +216,6 @@ describe('the built-in map data', () => {
 
 	it('no Antarctica (owner, 2026-11-26): the map stops at 58°S, so its land and its seven zones have no area on it', async () => {
 		const map = await loadZoneMap(readMapFileFromDisk);
-		expect(map.unzoned).toBeNull();
 		expect(map.shapes.some((z) => z.zone.startsWith('Antarctica/') && z.zone !== 'Antarctica/Macquarie')).toBe(false);
 		// Macquarie Island, at 54.5°S, is on it.
 		expect(map.shapes.some((z) => z.zone === 'Antarctica/Macquarie')).toBe(true);
@@ -317,12 +309,6 @@ describe('damaged map data is said, never drawn as an empty map', () => {
 		// Its file is said as damaged, not drawn.
 		expect(() => readZoneMap({ ...shapes(), zones: [['Etc/Z0', bad], ...shapes().zones.slice(1)] }, hours)).toThrow("the map's time zone shapes are damaged");
 	});
-	it('land with no time zone, when the file has it, must be a readable outline', () => {
-		expect(readZoneMap({ ...shapes(), unzoned: SQUARE }, hours).unzoned?.box).toEqual([0, 0, 10, 10]);
-		expect(readZoneMap({ ...shapes(), unzoned: '' }, hours).unzoned).toBeNull();
-		expect(() => readZoneMap({ ...shapes(), unzoned: 'M0 0 x' }, hours)).toThrow("the map's time zone shapes are damaged");
-		expect(() => readZoneMap({ ...shapes(), unzoned: 7 }, hours)).toThrow("the map's time zone shapes are damaged");
-	});
 	it('the land drawn, missing or not a readable outline: "the map\'s time zone shapes are damaged", never a map with no land', () => {
 		const damaged = "the map's time zone shapes are damaged";
 		expect(readZoneMap(shapes(), hours).land).toBe(SQUARE);
@@ -382,24 +368,19 @@ describe('inside an area', () => {
 		expect(zoneAt([outer, inner], 5, 5)?.zone).toBe('A/Inner');
 		expect(zoneAt([outer, inner], 50, 50)).toBeNull();
 	});
-	it('what a click picks: inside an area, that zone; else land no time zone covers; else nothing (the sea)', () => {
+	it('what a click picks: inside an area, that zone; else nothing (the sea)', () => {
 		const sq = 'M1700 300l100 0 0 100-100 0z';
-		const ice = 'M2000 1500l100 0 0 100-100 0z';
 		const map: ZoneMapData = {
 			width: 3600,
 			height: 1640,
 			shapes: [{ zone: 'Europe/Paris', d: sq, ...readPath(sq) }],
-			unzoned: { d: ice, ...readPath(ice) },
 			zones: ['Europe/Paris'],
 			hours: new Map([['Europe/Paris', PARIS_HOURS]]),
 			bands: [],
-			year: 2027,
 			land: sq,
 			links: {}
 		};
 		expect(hitAt(map, 1790, 320)).toEqual({ zone: 'Europe/Paris', by: 'area' });
-		// Land no time zone covers: said as that, never as sea.
-		expect(hitAt(map, 2050, 1550)).toEqual({ zone: null, by: 'unzoned' });
 		// The sea, however near an area.
 		expect(hitAt(map, 1695, 320)).toBeNull();
 		expect(hitAt(map, 2600, 1200)).toBeNull();
@@ -426,37 +407,8 @@ describe('the hour bands and their words', () => {
 		expect(offsetText(60)).toBe('UTC+1');
 		expect(offsetText(-210)).toBe('UTC-3:30');
 		expect(offsetText(345)).toBe('UTC+5:45');
-		expect(stripText(0)).toBe('UTC');
-		expect(stripText(-660)).toBe('-11');
-		expect(stripText(840)).toBe('+14');
-		expect(stripText(-570)).toBe('-9:30');
-		expect(hoursPointed(PARIS_HOURS)).toBe('UTC+1 (UTC+2 in summer)');
-		expect(hoursPointed(h(330))).toBe('UTC+5:30, no summer time');
 		expect(hoursLabel(PARIS_HOURS)).toBe('UTC+1, with summer time');
 		expect(hoursLabel(h(0))).toBe('UTC, no summer time');
-	});
-	it('the summer dates to a third of a month: early (1–10), mid (11–20), late (21 on); summer across the new year reads from its start', () => {
-		expect(roughDay('03-28')).toBe('late March');
-		expect(roughDay('11-07')).toBe('early November');
-		expect(roughDay('03-14')).toBe('mid March');
-		expect(roughDay('04-10')).toBe('early April');
-		expect(roughDay('04-11')).toBe('mid April');
-		expect(roughDay('04-21')).toBe('late April');
-		expect(groupText(PARIS_HOURS)).toBe('UTC+1, with summer time (late March to late October)');
-		expect(groupText(h(60))).toBe('UTC+1, no summer time');
-		expect(groupText(h(600, [660, '10-03', '04-04']))).toBe('UTC+10, with summer time (early October to early April)');
-	});
-	it("where a zone is: itself, the area it is linked to, or nowhere; and its keyboard group", async () => {
-		const map = await loadZoneMap(readMapFileFromDisk);
-		expect(drawnZone(map, 'Europe/Paris')).toBe('Europe/Paris');
-		expect(drawnZone(map, 'Europe/Amsterdam')).toBe('Europe/Brussels');
-		expect(drawnZone(map, 'UTC')).toBe('');
-		expect(drawnZone(map, '')).toBe('');
-		const g = groupOf(map, hoursIn(map, 'Europe/Paris'))!;
-		expect(map.bands[g.band].std).toBe(60);
-		expect(map.bands[g.band].groups[g.group].zones).toContain('Europe/Paris');
-		expect(groupOf(map, null)).toBeNull();
-		expect(groupOf(map, { std: 61, summer: null })).toBeNull();
 	});
 });
 
@@ -511,46 +463,29 @@ describe('choosing an hour, and its summer time', () => {
 	});
 });
 
-// Task 185: the Time zone row's label says the zone's hours and the time there now, never its name.
+// Task 185: the Time zone row's label is just the hour ("UTC+1"); what a screen reader is told says its summer time too.
+// Never a zone's name.
 describe("the Time zone row's label", () => {
 	const AT = Date.parse('2026-11-26T14:02:00Z');
-	it('the hours from the map\'s data and the time there now: "UTC+1, with summer time (15:02 there now)"', async () => {
+	it("the hour from the map's data; read out with its summer time", async () => {
 		const map = await loadZoneMap(readMapFileFromDisk);
-		expect(zoneLabel('Europe/Paris', AT, map)).toBe('UTC+1, with summer time (15:02 there now)');
-		expect(zoneLabel('Africa/Lagos', AT, map)).toBe('UTC+1, no summer time (15:02 there now)');
-		expect(zoneLabel('Asia/Kolkata', AT, map)).toBe('UTC+5:30, no summer time (19:32 there now)');
-		expect(zoneLabel('UTC', AT, map)).toBe('UTC, no summer time (14:02 there now)');
-		expect(zoneLabel('Etc/GMT+5', AT, map)).toBe('UTC-5, no summer time (09:02 there now)');
-		// A zone drawn as part of another's area: that area's hours.
-		expect(zoneLabel('Europe/Amsterdam', AT, map)).toBe('UTC+1, with summer time (15:02 there now)');
+		expect(zoneHourLabel('Europe/Paris', map)).toBe('UTC+1');
+		expect(zoneHourLabel('Asia/Kolkata', map)).toBe('UTC+5:30');
+		expect(zoneHourLabel('UTC', map)).toBe('UTC');
+		expect(zoneHourLabel('Etc/GMT+5', map)).toBe('UTC-5');
+		// A zone drawn as part of another's area: that area's hour.
+		expect(zoneHourLabel('Europe/Amsterdam', map)).toBe('UTC+1');
+		expect(zoneHoursWords('Europe/Paris', map)).toBe('UTC+1, with summer time');
+		expect(zoneHoursWords('Africa/Lagos', map)).toBe('UTC+1, no summer time');
 	});
 	it("before the map's data has loaded (or when it couldn't): the hours as this browser knows the zone", () => {
-		expect(zoneLabel('Europe/London', AT)).toBe('UTC, with summer time (14:02 there now)');
-		expect(zoneLabel('Asia/Tokyo', AT)).toBe('UTC+9, no summer time (23:02 there now)');
+		expect(zoneHourLabel('Asia/Tokyo', null, AT)).toBe('UTC+9');
+		expect(zoneHoursWords('Europe/London', null, AT)).toBe('UTC, with summer time');
 		expect(zoneHoursOf('Australia/Sydney', null, AT)).toEqual({ std: 600, summer: { offset: 660, starts: '', ends: '' } });
 	});
-	it("a zone nobody here knows: said, never a name, never a wrong time", () => {
-		expect(zoneLabel('Mars/Olympus_Mons', AT)).toBe("A time zone this browser can't show times for");
-		expect(zoneHoursWords('Mars/Olympus_Mons')).toBe("a time zone this browser can't show times for");
-	});
-});
-
-describe('the time now, a minute at a time', () => {
-	it("moves on at each minute's turn while something shows it, and stops when nothing does", async () => {
-		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-		try {
-			vi.setSystemTime(new Date('2026-11-26T12:00:50Z'));
-			const seen: number[] = [];
-			const stop = minuteNow.subscribe((t) => seen.push(t));
-			expect(seen).toEqual([Date.parse('2026-11-26T12:00:50Z')]);
-			await vi.advanceTimersByTimeAsync(11_000);
-			expect(seen).toHaveLength(2);
-			expect(new Date(seen[1]).toISOString().slice(11, 16)).toBe('12:01');
-			stop();
-			expect(vi.getTimerCount()).toBe(0);
-		} finally {
-			vi.useRealTimers();
-		}
+	it('a zone nobody here knows: said, never a name', () => {
+		expect(zoneHourLabel('Mars/Olympus_Mons', null, AT)).toBe("A time zone this browser can't show times for");
+		expect(zoneHoursWords('Mars/Olympus_Mons', null, AT)).toBe("a time zone this browser can't show times for");
 	});
 });
 
@@ -567,14 +502,7 @@ function topo(zones: string[]) {
 describe('the generator', () => {
 	const TAB = readFileSync(gen.ZONES_SRC, 'utf8');
 	const BACKWARD = readFileSync(refresh.BACKWARD_SRC, 'utf8');
-	const tabZones = gen.zoneCities(TAB).map((c: unknown[]) => String(c[0]));
-	it('reads ISO 6709 places, with or without seconds', () => {
-		const [lat, lon] = gen.parseCoords('+513030-0000731');
-		expect(lat).toBeCloseTo(51.5083, 3);
-		expect(lon).toBeCloseTo(-0.1253, 3);
-		expect(gen.parseCoords('-3352+15113')).toEqual([-(33 + 52 / 60), 151 + 13 / 60]);
-		expect(() => gen.parseCoords('51N')).toThrow('unreadable coordinates');
-	});
+	const tabZones: string[] = gen.listedZones(TAB);
 	it("projects as Mercator's map from 80°N to 58°S: tenths of a degree across, the same scale at the equator down", () => {
 		expect(gen.project(-180, 80)).toEqual([0, 0]);
 		expect(gen.project(180, -58)).toEqual([3600, gen.HEIGHT]);
@@ -586,30 +514,28 @@ describe('the generator', () => {
 		expect(gen.project(0, 89)).toEqual([1800, 0]);
 	});
 	it('refuses a zone listed twice, a damaged line, and a short list', () => {
-		expect(() => gen.zoneCities('AD\t+4230+00131\tEurope/Andorra\nAD\t+4230+00131\tEurope/Andorra\n')).toThrow('listed twice');
-		expect(() => gen.zoneCities('AD\t+4230+00131\n')).toThrow('has 2 columns');
+		expect(() => gen.listedZones('AD\t+4230+00131\tEurope/Andorra\nAD\t+4230+00131\tEurope/Andorra\n')).toThrow('listed twice');
+		expect(() => gen.listedZones('AD\t+4230+00131\n')).toThrow('has 2 columns');
 		expect(() => gen.build(topo(tabZones), 'AD\t+4230+00131\tEurope/Andorra\n')).toThrow('only 1 zones read from zone1970.tab: refusing to write a short list');
 	});
-	it('writes every zone as a path, and says which have a dot only', () => {
+	it('writes every zone as a path, and says which have none on the map', () => {
 		const built = gen.build(topo(tabZones.slice(0, 300)), TAB);
 		expect(built.shapes).toBe(300);
-		expect(built.dotOnly).toEqual(tabZones.slice(300));
+		expect(built.noShape).toEqual(tabZones.slice(300));
 		const out = JSON.parse(built['zone-shapes.json']);
 		// A 5° square from 180°W, 10°N to 15°N.
 		const [, y10] = P(-180, 10);
 		const [, y15] = P(-180, 15);
 		expect(out.zones[0]).toEqual([tabZones[0], `M0 ${y10}l50 0 0${y15 - y10}-50 0z`]);
 		expect(out.source).toContain('OpenStreetMap');
-		expect(out.unzoned).toBe('');
-		expect(built.unzoned).toBe(false);
+		// No city places, no land with no time zone (Antarctica is off the map): areas and the land drawn only.
+		expect(Object.keys(out).sort()).toEqual(['height', 'land', 'source', 'width', 'zones']);
 	});
-	it('land with no time zone is written as its own outline, never as a zone', () => {
+	it('land with no time zone (a sector of Antarctica) is off the map, and never written as a zone', () => {
 		const built = gen.build(topo([...tabZones, gen.NO_ZONE]), TAB);
-		expect(built.shapes).toBe(312);
-		expect(built.unzoned).toBe(true);
 		const out = JSON.parse(built['zone-shapes.json']);
-		expect(out.unzoned).toMatch(/^M\d+ \d+l/);
 		expect(out.zones.map((z: string[]) => z[0])).not.toContain(gen.NO_ZONE);
+		expect(out.unzoned).toBeUndefined();
 		expect(gen.NO_ZONE).toBe(refresh.NO_ZONE);
 	});
 	it("writes the zones tzdata's backward links to a listed zone, by the refresh's own renaming (links to links followed)", () => {
@@ -649,7 +575,7 @@ describe('the generator', () => {
 		expect(out.zones).toContainEqual(['Asia/Kolkata', 330]);
 		expect(out.others).toContainEqual(['UTC', 0]);
 		expect(out.others).toContainEqual(['Etc/GMT+5', -300]);
-		// No city places any more (Task 185): the zones are names and hours only.
+		// No city places (Task 185): the zones are names and hours only.
 		expect(out.cities).toBeUndefined();
 		expect(out.source).toContain('tzdata 2026f');
 	});

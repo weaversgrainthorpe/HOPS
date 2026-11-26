@@ -25,7 +25,8 @@ import {
 	setHopsTimeZone,
 	zoneProblem,
 	toMoment,
-	formatDateIn,
+	zoneOffsetAt,
+	zoneOffsetsInYear,
 	browserKnowsZone,
 	type DateShape,
 	type DateStyle
@@ -291,23 +292,19 @@ describe('relative times, durations and file names', () => {
 	});
 });
 
-// Task 175: the Time zone map shows the time now in the city it marks, before that zone is chosen: the
-// one place a time is shown in a zone other than HOPS's (tenet 13's exception), through the same helper.
-describe('a time in another zone (the Time zone map)', () => {
-	it("is that zone's time, in the style in use, whatever the HOPS zone", () => {
-		expect(formatDateIn(AT, 'time', 'Asia/Tokyo')).toBe('23:02');
-		dateStyle.set('us');
-		expect(formatDateIn(AT, 'time', 'America/New_York')).toBe('9:02 AM');
-		// The HOPS zone is untouched, and HOPS's own times still show in it.
-		expect(get(hopsTimeZone)).toBe(HOPS_ZONE);
-		expect(formatDate(AT, 'time')).toBe('2:02 PM');
+// Task 185: the Time zone map's offsets, as this browser knows a zone (the row's words before the map's data has
+// loaded), and whether it can show times there at all.
+describe("a zone's offsets (the Time zone map)", () => {
+	it('the offset at a moment, and every offset in the year, as this browser knows the zone', () => {
+		expect(zoneOffsetAt(Date.parse('2026-01-15T12:00:00Z'), 'Europe/London')).toBe(0);
+		expect(zoneOffsetAt(Date.parse('2026-07-15T12:00:00Z'), 'Europe/London')).toBe(60);
+		expect(zoneOffsetsInYear('Asia/Kolkata', Date.parse(AT))).toEqual([330]);
+		expect(zoneOffsetsInYear('Australia/Sydney', Date.parse(AT))).toEqual([600, 660]);
 	});
-	it('a zone this browser does not know gives null (said by the map), never a time in another zone', () => {
-		expect(formatDateIn(AT, 'time', 'Mars/Olympus_Mons')).toBeNull();
+	it('a zone this browser does not know gives null, never an offset of another zone', () => {
+		expect(zoneOffsetAt(Date.parse(AT), 'Mars/Olympus_Mons')).toBeNull();
+		expect(zoneOffsetsInYear('Mars/Olympus_Mons', Date.parse(AT))).toBeNull();
 		expect(browserKnowsZone('Mars/Olympus_Mons')).toBe(false);
 		expect(browserKnowsZone('Europe/London')).toBe(true);
-	});
-	it('a missing moment reads as an unknown time', () => {
-		expect(formatDateIn(null, 'time', 'Asia/Tokyo')).toBe(UNKNOWN_TIME);
 	});
 });
