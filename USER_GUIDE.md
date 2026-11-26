@@ -2102,8 +2102,9 @@ computer they are looking on. HOPS fills it in from the computer it runs
 on (the zone its TZ variable names, as Docker and systemd set it; else the
 computer's own setting, Windows included). To check or change it, open **Settings › Global settings**, go to
 **Time zone**. The row shows the zone in use and the time there now (for
-example *Europe/London (14:02 there now)*), and under the row is a world
-map with every time zone drawn as its own area, and a dot for each one's
+example *Europe/London (14:02 there now)*). Until you save one, a note on
+the row says where it came from: *Taken from the computer HOPS runs on*.
+Under the row is a world map with every time zone drawn as its own area, and a dot for each one's
 main city. Click where you are and that place's zone becomes the row's, and
 the row shows it is not saved yet (an edge in the accent colour down its
 left side): anywhere inside an area picks its zone,
@@ -2123,9 +2124,11 @@ example): a click there picks the neighbour's zone, which shows the same
 time. Under the map is the credit for the time zone borders
 (© OpenStreetMap contributors, from timezone-boundary-builder, under the
 ODbL). If the map can't load, it says so in its place, with **Retry**,
-and the time zone stays as saved. Until you save one, the row says *Taken from
-the computer HOPS runs on*. If that computer is set to UTC, or HOPS can't
-read its time zone (some containers), HOPS uses UTC and shows a
+and the time zone stays as saved. If a zone is drawn as part of a
+neighbour's area (Europe/Amsterdam is in Europe/Brussels's), the row keeps
+its name and the map marks the neighbour's area, and says so. If the
+computer is set to UTC, or HOPS can't read its time zone (some
+containers), HOPS uses UTC, the row's note says which, and HOPS shows a
 notice at the top of every page you see while signed in, asking you to
 choose: choose yours, or click **Save** to keep UTC, and the notice goes.
 A change shows on every page that is opened or reloaded after it, and on
