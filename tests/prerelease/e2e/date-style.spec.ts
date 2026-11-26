@@ -215,9 +215,10 @@ test.describe('Time zone map', () => {
 		await row.getByRole('button', { name: 'Discard' }).click();
 		await expect(label).toHaveText(chosenLabel('Europe/London'));
 
-		// Reset to default: the computer HOPS runs on's own zone, said on the label; Save stores nothing chosen.
+		// Reset to default: the computer HOPS runs on's own zone on the label (the one form); Save stores nothing chosen,
+		// and the row's note then says where it came from.
 		await row.getByRole('button', { name: 'Reset to default' }).click();
-		await expect(label).toHaveText(/^\S+ \(the time zone of the computer HOPS runs on, \d{2}:\d{2} there now\)$|^UTC \(HOPS couldn't read the time zone of the computer it runs on, \d{2}:\d{2} there now\)$/);
+		await expect(label).toHaveText(/^\S+ \(\d{2}:\d{2} there now\)$/);
 		await row.getByRole('button', { name: 'Save' }).click();
 		// Saved as nothing chosen: HOPS reports the computer's zone in use, taken from the computer.
 		await expect.poll(async () => (await tzRow()).fromComputer).toBe(true);
@@ -273,6 +274,28 @@ test.describe('Time zone map', () => {
 			await row.scrollIntoViewIfNeeded();
 			await page.screenshot({ path: testInfo.outputPath(`zone-map-row-${theme}.png`) });
 			await row.getByRole('button', { name: 'Discard' }).click();
+		});
+	}
+
+	// Task 182 review: the row as an admin who never chose a zone sees it (following the computer HOPS runs on), at a
+	// wide window, in the light and the dark theme: the label beside the three buttons, the note under the name.
+	for (const theme of ['light', 'dark'] as const) {
+		test(`${theme}: the row following the computer HOPS runs on, at a wide window`, async ({ page }, testInfo) => {
+			await setSetting(page, TZ_KEY, '');
+			await page.setViewportSize({ width: 1280, height: 800 });
+			await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
+			await page.goto('/settings/global#time-zone');
+			await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+			const label = page.getByTestId('time-zone-label');
+			await expect(label).toHaveText(/^\S+ \(\d{2}:\d{2} there now\)$/);
+			await expect(page.getByTestId('time-zone-from-computer')).toBeVisible();
+			await expect(page.getByTestId('zone-map-frame')).toBeVisible();
+			const row = page.locator('.row', { has: label });
+			// The label on one line, beside the buttons (its line is no taller than one line of text).
+			const box = (await label.boundingBox())!;
+			expect(box.height).toBeLessThan(40);
+			await row.scrollIntoViewIfNeeded();
+			await page.screenshot({ path: testInfo.outputPath(`zone-map-default-${theme}.png`) });
 		});
 	}
 
