@@ -446,13 +446,14 @@
   .zone.pointed {
     pointer-events: none;
     fill: var(--btn-secondary-hover);
-    stroke: none;
+    /* Edged in its own fill, so its areas meet with no seam. */
+    stroke: var(--btn-secondary-hover);
   }
   /* The row's time zone: in the accent colour. */
   .zone.chosen {
     pointer-events: none;
     fill: var(--accent-solid);
-    stroke: none;
+    stroke: var(--accent-solid);
   }
   /* Each area and each hour on the strip in its hour's colour (app.css --map-hour-1 … 6, taken in turn). */
   .zone[data-hour='0'], .cell[data-hour='0'] { fill: var(--map-hour-1); stroke: var(--map-hour-1); background: var(--map-hour-1); }
