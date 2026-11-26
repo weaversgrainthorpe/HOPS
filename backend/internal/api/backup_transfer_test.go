@@ -478,6 +478,13 @@ func TestUploadBackupSaysTheCount(t *testing.T) {
 	if cnt["keptUntilDeleted"] != float64(backupCount(t, c)-4) {
 		t.Fatalf("kept-until-deleted count: %v", cnt)
 	}
+	// The notice's own sentence is sent for the page to show as is (review finding 2).
+	if a, _ := cnt["aloneFill"].(string); a == "" || a != database.AloneFillSentence(int(cnt["keptUntilDeleted"].(float64)), 3) {
+		t.Fatalf("aloneFill: %v", cnt)
+	}
+	if again, _ := add()["count"].(map[string]interface{}); again["aloneFill"] != database.AloneFillSentence(int(again["keptUntilDeleted"].(float64)), 3) {
+		t.Fatalf("aloneFill after a second add: %v", again)
+	}
 	// The kept-until-deleted ones alone fill the number: the notice is worked out again after the add.
 	if nt := backupNotice(t, c); nt == nil || !strings.Contains(nt["text"].(string), "alone fill Number of backups kept") {
 		t.Fatalf("the alone-fill notice after an add: %v", nt)

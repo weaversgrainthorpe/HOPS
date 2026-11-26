@@ -222,7 +222,7 @@ describe('BackupsPanel', () => {
     });
 
     it('over the number with only kept-until-deleted backups left: the alone-fill wording', async () => {
-      vi.mocked(uploadBackup).mockResolvedValue({ name: added, message: '', count: { total: 4, number: 3, keptUntilDeleted: 3, nextCleanupDeletes: 0 } });
+      vi.mocked(uploadBackup).mockResolvedValue({ name: added, message: '', count: { total: 4, number: 3, keptUntilDeleted: 3, nextCleanupDeletes: 0, aloneFill: "Your kept-until-deleted backups alone fill Number of backups kept (3 of them, and the number is 3), so HOPS can't make room. Delete some on Settings › Backups." } });
       render(BackupsPanel);
       await choose();
       const w = await screen.findByText(/Your kept-until-deleted backups alone fill Number of backups kept \(3 of them, and the number is 3\), so HOPS can't make room\. Delete some on Settings › Backups\.$/);

@@ -1612,6 +1612,8 @@ export interface BackupCount {
   held?: boolean;
   /** The first clean-up after the upgrade waits until this moment (UTC, with a Z). */
   firstCleanupFrom?: string;
+  /** HOPS's own sentence when the kept-until-deleted backups alone fill the number (the notice's): shown as sent. */
+  aloneFill?: string;
 }
 
 /** The count in an add's answer, or null when HOPS couldn't count (or sent one this page can't read). */
@@ -1626,7 +1628,8 @@ function parseBackupCount(c: unknown): BackupCount | null {
     keptUntilDeleted: o.keptUntilDeleted as number,
     nextCleanupDeletes: o.nextCleanupDeletes as number,
     ...(o.held === true ? { held: true } : {}),
-    ...(typeof o.firstCleanupFrom === 'string' && o.firstCleanupFrom ? { firstCleanupFrom: o.firstCleanupFrom } : {})
+    ...(typeof o.firstCleanupFrom === 'string' && o.firstCleanupFrom ? { firstCleanupFrom: o.firstCleanupFrom } : {}),
+    ...(typeof o.aloneFill === 'string' && o.aloneFill ? { aloneFill: o.aloneFill } : {})
   };
 }
 

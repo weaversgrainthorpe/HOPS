@@ -28,7 +28,8 @@ function oldestAutomatic(n: number): string {
  * until it is deleted and counts towards the number, and what that means for the next clean-up. Built
  * from HOPS's own count after the add (`count`, the planner Clean up now uses); null when HOPS
  * couldn't count, which is said, never guessed. `warn`: anything past "within the number" is shown
- * as a lasting warning, not only a toast. The alone-fill sentence is the notice's (Task 172 Q3).
+ * as a lasting warning, not only a toast. The alone-fill sentence is HOPS's (`aloneFill`, the notice's own
+ * words, Task 172 Q3), never written here.
  */
 export function addedBackupMessage(name: string, count: BackupCount | null, when: (iso: string) => string): { text: string; warn: boolean } {
 	const added = `Added "${name}".`;
@@ -48,8 +49,7 @@ export function addedBackupMessage(name: string, count: BackupCount | null, when
 	} else {
 		text += '.';
 	}
-	if (count.keptUntilDeleted >= count.number) {
-		text += ` Your kept-until-deleted backups alone fill ${BACKUP_COUNT_LABEL} (${formatCount(count.keptUntilDeleted)} of them, and the number is ${formatCount(count.number)}), so HOPS can't make room. Delete some on Settings › Backups.`;
-	}
+	// HOPS's own alone-fill sentence (the notice's, one source in Go), shown as sent.
+	if (count.aloneFill) text += ` ${count.aloneFill}`;
 	return { text, warn: true };
 }

@@ -965,8 +965,7 @@ func (bm *BackupManager) noteOverNumber() {
 	}
 	slog.Warn("the kept-until-deleted backups alone fill Number of backups kept", "component", "backup", "kept", kept, "number", p.Count, "count", len(list))
 	bm.overNumber = &BackupProblem{Kind: ProblemOverNumber, At: time.Now().UTC(), Count: kept,
-		Reason: fmt.Sprintf("Your kept-until-deleted backups alone fill Number of backups kept (%d of them, and the number is %d), so HOPS can't make room. "+
-			"Delete some on Settings › Backups.", kept, p.Count)}
+		Reason: AloneFillSentence(kept, p.Count)}
 }
 
 // ListBackups returns a list of available backups sorted by date (newest first)
@@ -1831,6 +1830,9 @@ type BackupCount struct {
 	// FirstCleanupFrom: the automatic clean-ups wait until this moment (UTC,
 	// with a Z; the day after the upgrade to one number, Task 172).
 	FirstCleanupFrom string `json:"firstCleanupFrom,omitempty"`
+	// AloneFill is the notice's own sentence (AloneFillSentence) when the
+	// kept-until-deleted backups alone fill the number; the page shows it as sent.
+	AloneFill string `json:"aloneFill,omitempty"`
 }
 
 // CountAgainstNumber counts the backups against Number of backups kept, with
@@ -1854,7 +1856,7 @@ func (bm *BackupManager) CountAgainstNumber() (BackupCount, error) {
 		return BackupCount{}, errors.New("the backups folder isn't there")
 	}
 	if n := len(listing.Unreadable); n > 0 {
-		return BackupCount{}, fmt.Errorf("the details of %d backup files couldn't be read", n)
+		return BackupCount{}, unreadableBackupsErr(n)
 	}
 	p := bm.Retention()
 	out := BackupCount{Total: len(list), Number: p.Count, FirstCleanupFrom: p.CleanupWaitUntil}
@@ -1863,9 +1865,21 @@ func (bm *BackupManager) CountAgainstNumber() (BackupCount, error) {
 			out.KeptUntilDeleted++
 		}
 	}
+	if out.KeptUntilDeleted >= out.Number {
+		out.AloneFill = AloneFillSentence(out.KeptUntilDeleted, out.Number)
+	}
 	out.NextCleanupDeletes = len(PlanRetention(list, p))
 	out.Held = bm.CleanupHeld() != nil
 	return out, nil
+}
+
+// unreadableBackupsErr is why a count was refused: n backup files whose
+// details couldn't be read ("a backup file" for one).
+func unreadableBackupsErr(n int) error {
+	if n == 1 {
+		return errors.New("the details of a backup file couldn't be read")
+	}
+	return fmt.Errorf("the details of %s backup files couldn't be read", groupedCount(n))
 }
 
 // CleanupConfirmed deletes those of names that the policy still deletes now

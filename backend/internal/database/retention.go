@@ -3,6 +3,7 @@ package database
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"time"
 )
 
@@ -155,4 +156,27 @@ func newer(a, b BackupInfo) bool {
 		return a.CreatedAt.After(b.CreatedAt)
 	}
 	return a.Name > b.Name
+}
+
+// AloneFillSentence is THE sentence for kept-until-deleted backups alone
+// filling Number of backups kept (owner, Task 172 Q3): the notice says it,
+// and the answer to "Add a backup from a file" sends it for the page to show
+// as is (Task 174), so the two never differ.
+func AloneFillSentence(kept, number int) string {
+	return fmt.Sprintf("Your kept-until-deleted backups alone fill Number of backups kept (%s of them, and the number is %s), so HOPS can't make room. "+
+		"Delete some on Settings › Backups.", groupedCount(kept), groupedCount(number))
+}
+
+// groupedCount writes a count with thousands separators ("1,000"), the one
+// number style the page's formatCount uses (UI rulebook 55).
+func groupedCount(n int) string {
+	s := strconv.Itoa(n)
+	neg := ""
+	if n < 0 {
+		neg, s = "-", s[1:]
+	}
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return neg + s
 }

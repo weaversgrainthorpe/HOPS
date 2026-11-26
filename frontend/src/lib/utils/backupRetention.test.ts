@@ -29,6 +29,9 @@ describe('retentionSentence', () => {
 
 // Task 174 (owner, NF8): after "Add a backup from a file", what it means for Number of backups kept,
 // from HOPS's own count after the add.
+// HOPS's sentence as the server sends it (AloneFillSentence in Go); the page never builds it.
+const ALONE = (k: number, n: number) => `Your kept-until-deleted backups alone fill Number of backups kept (${k} of them, and the number is ${n}), so HOPS can't make room. Delete some on Settings › Backups.`;
+
 describe('addedBackupMessage', () => {
 	const name = 'hops-backup-2026-11-25_10-00-00Z_uploaded.db';
 	const base = { total: 42, number: 100, keptUntilDeleted: 3, nextCleanupDeletes: 0 };
@@ -57,14 +60,14 @@ describe('addedBackupMessage', () => {
 	});
 
 	it('over the number with only kept-until-deleted backups left: the alone-fill wording (Task 172)', () => {
-		expect(addedBackupMessage(name, { total: 102, number: 100, keptUntilDeleted: 101, nextCleanupDeletes: 0 }, when)).toEqual({
+		expect(addedBackupMessage(name, { total: 102, number: 100, keptUntilDeleted: 101, nextCleanupDeletes: 0, aloneFill: ALONE(101, 100) }, when)).toEqual({
 			text: `Added "${name}". It's kept until you delete it, and counts towards Number of backups kept: you now have 102 of 100. Your kept-until-deleted backups alone fill Number of backups kept (101 of them, and the number is 100), so HOPS can't make room. Delete some on Settings › Backups.`,
 			warn: true
 		});
 	});
 
 	it('over the number, some automatic ones go, but the kept ones alone still fill it: both are said', () => {
-		const t = addedBackupMessage(name, { total: 6, number: 3, keptUntilDeleted: 4, nextCleanupDeletes: 1 }, when).text;
+		const t = addedBackupMessage(name, { total: 6, number: 3, keptUntilDeleted: 4, nextCleanupDeletes: 1, aloneFill: ALONE(4, 3) }, when).text;
 		expect(t).toBe(
 			`Added "${name}". It's kept until you delete it, and counts towards Number of backups kept: you now have 6 of 3, so the next clean-up deletes the oldest automatic backup. Your kept-until-deleted backups alone fill Number of backups kept (4 of them, and the number is 3), so HOPS can't make room. Delete some on Settings › Backups.`
 		);
@@ -83,6 +86,14 @@ describe('addedBackupMessage', () => {
 			text: `Added "${name}". HOPS couldn't count your backups just now, so it can't say what the next clean-up will do. See the list below.`,
 			warn: true
 		});
+	});
+
+	it("the alone-fill sentence is HOPS's, shown exactly as sent (review finding 2: one source)", () => {
+		const sent = 'Your kept-until-deleted backups alone fill Number of backups kept (1,001 of them, and the number is 1,000), so HOPS can\'t make room. Delete some on Settings › Backups.';
+		const t = addedBackupMessage(name, { total: 1002, number: 1000, keptUntilDeleted: 1001, nextCleanupDeletes: 0, aloneFill: sent }, when).text;
+		expect(t.endsWith(` ${sent}`)).toBe(true);
+		// Never written by the page itself: no sentence when HOPS didn't send one.
+		expect(addedBackupMessage(name, { total: 1002, number: 1000, keptUntilDeleted: 1001, nextCleanupDeletes: 0 }, when).text).not.toContain('alone fill');
 	});
 
 	it('counts use the one number style', () => {
