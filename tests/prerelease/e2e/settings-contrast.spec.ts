@@ -161,7 +161,8 @@ async function audit(page: Page, scope: string): Promise<Finding[]> {
 /**
  * The Time zone map's drawing: dots and rings against the sea (the frame) and the land, 3:1 or more; and
  * (Task 176) the edge of the zone under the pointer and of the marked zone against the land round them
- * and the sea, 3:1 or more: their outline is what sets them apart from their neighbours.
+ * and the sea, 3:1 or more: their outline is what sets them apart from their neighbours. A ring or dot that
+ * sits on the marked zone's accent fill is measured against that fill instead.
  */
 async function mapContrast(page: Page): Promise<Finding[]> {
   return page.evaluate(() => {
@@ -186,24 +187,27 @@ async function mapContrast(page: Page): Promise<Finding[]> {
     const map = document.querySelector('[data-testid="zone-map"]')!;
     const sea = rgb(getComputedStyle(map.querySelector('[data-testid="zone-map-frame"]')!).backgroundColor);
     const land = rgb(getComputedStyle(map.querySelector('path.zone[data-zone-area]')!).fill);
-    // The marked city's ring is measured against the sea and the land only when it sits on them; on its
-    // zone's accent fill (Task 176) it is measured against that fill, below.
+    // The marked city's ring and the pointer's ring are measured against the sea and the land only when they
+    // sit on them; on the marked zone's accent fill (Task 176) they are measured against that fill, below.
     const marks: [string, string][] = [
       ['a city dot', getComputedStyle(map.querySelector('circle.dot')!).fill],
       ...(map.querySelector('[data-marked].on-fill')
         ? []
         : [["the marked city's ring", getComputedStyle(map.querySelector('[data-marked]')!).stroke] as [string, string]]),
-      ["the pointer's ring", getComputedStyle(map.querySelector('[data-near]')!).stroke]
+      ...(map.querySelector('[data-near].on-fill')
+        ? []
+        : [["the pointer's ring", getComputedStyle(map.querySelector('[data-near]')!).stroke] as [string, string]])
     ];
     const out: { ratio: number; min: number; what: string }[] = [];
     for (const [what, css] of marks) {
       out.push({ ratio: ratio(rgb(css), sea), min: 3, what: `${what} ${css} on the sea` });
       out.push({ ratio: ratio(rgb(css), land), min: 3, what: `${what} ${css} on the land` });
     }
-    const pointed = getComputedStyle(map.querySelector('[data-pointed-area]')!);
+    // The pointed zone is drawn only when the pointer is outside the marked one.
+    const pointedEl = map.querySelector('[data-pointed-area]');
     const chosen = getComputedStyle(map.querySelector('[data-chosen-area]')!);
     const edges: [string, CSSStyleDeclaration][] = [
-      ["the pointed zone's edge", pointed],
+      ...(pointedEl ? [["the pointed zone's edge", getComputedStyle(pointedEl)] as [string, CSSStyleDeclaration]] : []),
       ["the marked zone's edge", chosen]
     ];
     for (const [what, st] of edges) {
@@ -218,6 +222,12 @@ async function mapContrast(page: Page): Promise<Finding[]> {
     if (markedOnFill) {
       const edge = getComputedStyle(markedOnFill).stroke;
       out.push({ ratio: ratio(rgb(edge), rgb(chosen.fill)), min: 3, what: `the marked city's edge ${edge} on its zone's fill ${chosen.fill}` });
+    }
+    // The pointer's ring inside the marked zone, on its accent fill.
+    const ringOnFill = map.querySelector('[data-near].on-fill');
+    if (ringOnFill) {
+      const ring = getComputedStyle(ringOnFill).stroke;
+      out.push({ ratio: ratio(rgb(ring), rgb(chosen.fill)), min: 3, what: `the pointer's ring ${ring} on the marked zone's fill ${chosen.fill}` });
     }
     return out;
   });
@@ -342,27 +352,7 @@ test('every Settings page and dialog is readable on every preset × mode; hover 
   for (const mode of MODES) {
     for (const preset of PRESETS) {
       await applyTheme(page, mode, tokens[preset][mode]);
-      const f = await page.evaluate(() => {
-        const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
-        const rgb = (css: string): number[] => {
-          probe.clearRect(0, 0, 1, 1);
-          probe.fillStyle = css;
-          probe.fillRect(0, 0, 1, 1);
-          return Array.from(probe.getImageData(0, 0, 1, 1).data).slice(0, 3);
-        };
-        const lum = (c: number[]) => {
-          const [r, g, b] = c.map((x) => {
-            const v = x / 255;
-            return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-          });
-          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        };
-        const ring = getComputedStyle(document.querySelector('[data-testid="zone-map"] [data-near]')!).stroke;
-        const fill = getComputedStyle(document.querySelector('[data-testid="zone-map"] [data-chosen-area]')!).fill;
-        const x = lum(rgb(ring)), y = lum(rgb(fill));
-        return { ratio: (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05), min: 3, what: `the pointer's ring ${ring} on the marked zone's fill ${fill}` };
-      });
-      findings.push({ ...f, what: `Time zone map ${mode}/${preset}: ${f.what}` });
+      for (const f of await mapContrast(page)) findings.push({ ...f, what: `Time zone map ${mode}/${preset}: ${f.what}` });
     }
   }
   await page.mouse.move(1, 1);
