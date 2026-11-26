@@ -23,14 +23,14 @@ test('UI icons render with every address outside HOPS refused (no internet)', as
   const side = page.getByRole('navigation', { name: 'Settings sections' });
   // The section items only (sub-lists under Global settings / Discovery have no icons and
   // are .sub-item, not .side-item).
-  // Ten sections (Dashboards, Icons, Backgrounds, Global settings, Discovery, HOPS helpers,
-  // Backups, Logs, Password, Factory reset) and Sign out.
+  // Eleven sections (Dashboards, Icons, Backgrounds, Global settings, Discovery, HOPS helpers,
+  // Backups, Database (its own page since Task 172), Logs, Password, Factory reset) and Sign out.
   const items = side.locator('.side-item');
-  await expect(items).toHaveCount(11);
-  for (let i = 0; i < 11; i++) {
+  await expect(items).toHaveCount(12);
+  for (let i = 0; i < 12; i++) {
     await expect(items.nth(i).locator('svg')).toBeVisible();
   }
-  for (const [item, button] of [['Icons', 'Upload icons'], ['Backups', 'Create backup'], ['Logs', 'Refresh'], ['Password', 'Change password'], ['Factory reset', 'Factory reset']]) {
+  for (const [item, button] of [['Icons', 'Upload icons'], ['Backups', 'Create backup'], ['Database', 'Check database'], ['Logs', 'Refresh'], ['Password', 'Change password'], ['Factory reset', 'Factory reset']]) {
     await side.getByRole('link', { name: item, exact: true }).click();
     await expect(page.getByRole('button', { name: button }).locator('svg')).toBeVisible();
   }
