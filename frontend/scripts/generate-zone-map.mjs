@@ -26,7 +26,8 @@
 // drawn along the bottom edge. The source is cut at ±180° (Fiji, Chukotka, Kiribati and New Zealand's
 // zones are each two or more pieces, one either side), so every piece is drawn, and picked, where it is.
 //
-// Writes src/lib/settings/zoneMap/zone-shapes.json and zone-hours.json. Commit both:
+// Writes src/lib/settings/zoneMap/zone-shapes.json, zone-hours.json and zone-borders.json (the lines drawn between
+// time zones, Task 185). Commit all three:
 //   npm run zonemap          # (re)write them
 //   npm run zonemap:check    # fail if out of date (CI runs it, and so does vitest: zoneMap.test.ts)
 // --check exits 1 when a file is out of date, and 2 when it couldn't check (an input is missing).
@@ -110,12 +111,12 @@ export function zoneRings(topo) {
 }
 
 /**
- * Rings as one SVG path: each an absolute start, then relative steps, with repeated points left out.
- * A ring too small to see once projected (under 3 points), or lying along the bottom edge alone (a
- * sliver of Antarctica cut by it), is left out; '' when none is left.
+ * Rings projected onto the map: each a list of whole points, with repeated points left out and the closing point
+ * dropped. A ring too small to see once projected (under 3 points), or lying along the bottom edge alone (a sliver of
+ * Antarctica cut by it), is left out.
  */
-export function ringsPath(rings) {
-	let d = '';
+export function projectRings(rings) {
+	const out = [];
 	for (const ring of rings) {
 		const pts = [];
 		for (const [lon, lat] of ring) {
@@ -126,16 +127,80 @@ export function ringsPath(rings) {
 		// The ring closes itself (z): its repeated last point goes.
 		if (pts.length > 1 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop();
 		if (pts.length < 3 || pts.every((q) => q[1] === HEIGHT)) continue;
-		d += `M${pts[0][0]} ${pts[0][1]}l`;
-		let steps = '';
-		for (let i = 1; i < pts.length; i++) {
-			const dx = pts[i][0] - pts[i - 1][0];
-			const dy = pts[i][1] - pts[i - 1][1];
-			// SVG reads "-" as the start of a new number, so no space is needed before one.
-			steps += `${i === 1 || dx < 0 ? '' : ' '}${dx}${dy < 0 ? '' : ' '}${dy}`;
-		}
-		d += `${steps}z`;
+		out.push(pts);
 	}
+	return out;
+}
+
+/** Steps from a point list as SVG's relative "l" numbers (no space needed before a "-"). */
+function steps(pts) {
+	let out = '';
+	for (let i = 1; i < pts.length; i++) {
+		const dx = pts[i][0] - pts[i - 1][0];
+		const dy = pts[i][1] - pts[i - 1][1];
+		out += `${i === 1 || dx < 0 ? '' : ' '}${dx}${dy < 0 ? '' : ' '}${dy}`;
+	}
+	return out;
+}
+
+/** Projected rings as one SVG path: each an absolute start, then relative steps, closed; '' when none. */
+export function pointsPath(rings) {
+	return rings.map((pts) => `M${pts[0][0]} ${pts[0][1]}l${steps(pts)}z`).join('');
+}
+
+/**
+ * Rings as one SVG path: each an absolute start, then relative steps, with repeated points left out.
+ * A ring too small to see once projected (under 3 points), or lying along the bottom edge alone (a sliver of
+ * Antarctica cut by it), is left out; '' when none is left.
+ */
+export function ringsPath(rings) {
+	return pointsPath(projectRings(rings));
+}
+
+/**
+ * The lines the map draws between areas (Task 185, owner 2026-11-26: "highlight a timezone"): only where the time zone
+ * changes, never between two areas that keep the same time all year (the same hours: `groupOf` gives the same key),
+ * and the coast. Two areas share a border where their outlines share a step (the source's shapes share their borders,
+ * so both sides are projected the same). A step along the map's left or right edge (the cut at 180°) or its bottom edge
+ * is no border and is left out. `areas` is [group key, projected rings][], in order. Written as open lines
+ * ("M x y l dx dy …", no z), each step once.
+ */
+export function borderPath(areas) {
+	const key = (p, q) => (p[0] < q[0] || (p[0] === q[0] && p[1] < q[1]) ? `${p[0]},${p[1]},${q[0]},${q[1]}` : `${q[0]},${q[1]},${p[0]},${p[1]}`);
+	const sides = new Map();
+	for (const [group, rings] of areas)
+		for (const pts of rings)
+			for (let i = 0; i < pts.length; i++) {
+				const k = key(pts[i], pts[(i + 1) % pts.length]);
+				if (!sides.has(k)) sides.set(k, []);
+				sides.get(k).push(group);
+			}
+	const edge = (p, q) => (p[0] === q[0] && (p[0] === 0 || p[0] === WIDTH)) || (p[1] === HEIGHT && q[1] === HEIGHT);
+	const drawn = new Set();
+	let d = '';
+	for (const [, rings] of areas)
+		for (const pts of rings) {
+			let run = [];
+			const flush = () => {
+				if (run.length > 1) d += `M${run[0][0]} ${run[0][1]}l${steps(run)}`;
+				run = [];
+			};
+			for (let i = 0; i < pts.length; i++) {
+				const p = pts[i];
+				const q = pts[(i + 1) % pts.length];
+				const k = key(p, q);
+				const s = sides.get(k);
+				const border = !edge(p, q) && !drawn.has(k) && (s.length === 1 || s.some((g) => g !== s[0]));
+				if (!border) {
+					flush();
+					continue;
+				}
+				drawn.add(k);
+				if (!run.length) run.push(p);
+				run.push(q);
+			}
+			flush();
+		}
 	return d;
 }
 
@@ -173,18 +238,23 @@ export function zoneCities(text) {
 export function zoneShapes(topo, cities) {
 	const rings = zoneRings(topo);
 	// Land with no time zone (a sector of Antarctica): drawn as land, picked as nothing.
-	const unzoned = rings.has(NO_ZONE) ? ringsPath(rings.get(NO_ZONE)) : '';
+	const unzonedPoints = rings.has(NO_ZONE) ? projectRings(rings.get(NO_ZONE)) : [];
+	const unzoned = pointsPath(unzonedPoints);
 	rings.delete(NO_ZONE);
 	const listed = new Set(cities.map((c) => c[0]));
 	for (const zone of rings.keys()) if (!listed.has(zone)) throw new Error(`unrecognised zone "${zone}" in the zone shapes: zone1970.tab has no such zone`);
 	const shapes = [];
+	const points = new Map();
 	const dotOnly = [];
 	for (const [zone] of cities) {
-		const d = rings.has(zone) ? ringsPath(rings.get(zone)) : '';
-		if (d) shapes.push([zone, d]);
-		else dotOnly.push(zone);
+		const pts = rings.has(zone) ? projectRings(rings.get(zone)) : [];
+		const d = pointsPath(pts);
+		if (d) {
+			shapes.push([zone, d]);
+			points.set(zone, pts);
+		} else dotOnly.push(zone);
 	}
-	return { shapes, dotOnly, unzoned };
+	return { shapes, dotOnly, unzoned, points, unzonedPoints };
 }
 
 export { BACKWARD_SRC };
@@ -218,14 +288,10 @@ export function build(
 	} catch {
 		throw new Error('the zone shapes file is damaged (not JSON)');
 	}
-	const { shapes, dotOnly, unzoned } = zoneShapes(topo, cities);
+	const { shapes, dotOnly, unzoned, points, unzonedPoints } = zoneShapes(topo, cities);
 	if (shapes.length < FEWEST_SHAPES)
 		throw new Error(`only ${shapes.length} zones have a shape, not the ${FEWEST_SHAPES} or more there should be: refusing to write them`);
 	const source = `timezone-boundary-builder ${TZDATA_VERSION}, © OpenStreetMap contributors, ODbL 1.0; Antarctica's land with no time zone: Natural Earth 1:50m (public domain)`;
-	// One zone a line: a change to one zone reads as a change to its line.
-	const shapesJson = `{"source":${JSON.stringify(source)},"width":${WIDTH},"height":${HEIGHT},"unzoned":${JSON.stringify(unzoned)},"zones":[\n${shapes
-		.map((z) => JSON.stringify(z))
-		.join(',\n')}\n]}\n`;
 	const { links, notPlaces } = zoneLinks(backwardText, cities);
 	const linkCount = Object.keys(links).length;
 	if (linkCount < FEWEST_LINKS) throw new Error(`only ${linkCount} zone links read from backward: refusing to write a short list`);
@@ -250,10 +316,20 @@ export function build(
 		.join(',\n')}\n],"others":[\n${others.map(line).join(',\n')}\n],"links":{\n${Object.entries(links)
 		.map(([from, to]) => `${JSON.stringify(from)}:${JSON.stringify(to)}`)
 		.join(',\n')}\n}}\n`;
+	// The borders (Task 185): drawn only where the time zone changes (the same hours all year: one time zone), and the coast.
+	const groupOf = new Map(hours.map((h) => [h[0], JSON.stringify(h.slice(1))]));
+	const borders = borderPath([...shapes.map(([zone]) => [groupOf.get(zone), points.get(zone)]), ['no zone', unzonedPoints]]);
+	// One zone a line: a change to one zone reads as a change to its line.
+	const shapesJson = `{"source":${JSON.stringify(source)},"width":${WIDTH},"height":${HEIGHT},"unzoned":${JSON.stringify(unzoned)},"zones":[\n${shapes
+		.map((z) => JSON.stringify(z))
+		.join(',\n')}\n]}\n`;
+	// A file of its own, so each stays within its size limit (zoneMap.test.ts).
+	const bordersJson = `{"source":${JSON.stringify(source)},"width":${WIDTH},"height":${HEIGHT},"borders":${JSON.stringify(borders)}}\n`;
 	const summer = hours.filter((h) => h.length > 2).length;
 	return {
 		'zone-shapes.json': shapesJson,
 		'zone-hours.json': zonesJson,
+		'zone-borders.json': bordersJson,
 		count: cities.length,
 		summer,
 		bands: new Set(hours.map((h) => h[1])).size,
@@ -282,7 +358,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 	}
 	const dotOnly = built.dotOnly.length ? ` (${built.dotOnly.join(', ')})` : '';
 	const summary = `${built.count} zones, ${built.summer} with summer time, in ${built.bands} hours (as in ${RULES_YEAR}); ${built.shapes} with a shape, ${built.dotOnly.length} without${dotOnly}${built.unzoned ? '; and land with no time zone' : ''}; ${built.links} zone names linked to one of them; ${built.notPlaces.length} that are no place (${built.notPlaces.join(', ')})`;
-	const files = ['zone-shapes.json', 'zone-hours.json'];
+	const files = ['zone-shapes.json', 'zone-hours.json', 'zone-borders.json'];
 	if (check) {
 		const stale = files.filter((f) => !existsSync(join(OUT_DIR, f)) || readFileSync(join(OUT_DIR, f), 'utf8') !== built[f]);
 		if (stale.length) {

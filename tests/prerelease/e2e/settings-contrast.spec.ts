@@ -193,10 +193,11 @@ async function mapContrast(page: Page): Promise<Finding[]> {
       if (!hourFills.has(h)) hourFills.set(h, getComputedStyle(p).fill);
     }
     const out: { ratio: number; min: number; what: string }[] = [];
-    const pointedEl = map.querySelector('[data-pointed-area]');
+    // Task 185: the edge round the lit and the chosen time zone (drawn under their areas' fill).
+    const litEdge = map.querySelector('path.edge.lit-edge');
     const edges: [string, CSSStyleDeclaration][] = [
-      ...(pointedEl ? [["a lit area's edge", getComputedStyle(pointedEl)] as [string, CSSStyleDeclaration]] : []),
-      ["the marked zone's edge", getComputedStyle(map.querySelector('[data-chosen-area]')!)]
+      ...(litEdge ? [["the lit time zone's edge", getComputedStyle(litEdge)] as [string, CSSStyleDeclaration]] : []),
+      ["the chosen time zone's edge", getComputedStyle(map.querySelector('path.edge.chosen-edge')!)]
     ];
     for (const [what, st] of edges) {
       out.push({ ratio: ratio(rgb(st.stroke), sea), min: 3, what: `${what} ${st.stroke} on the sea` });
@@ -310,7 +311,7 @@ test('every Settings page and dialog is readable on every preset × mode; hover 
   // 3:1 or more, in every preset and mode.
   const zoneFrame = page.getByTestId('zone-map-frame');
   await expect(zoneFrame).toBeVisible();
-  await expect(page.getByTestId('zone-map').locator('[data-chosen-area]')).toHaveCount(1);
+  await expect(page.getByTestId('zone-map').locator('[data-chosen-area]').first()).toBeAttached();
   await zoneFrame.scrollIntoViewIfNeeded();
   // Pointing at the "+1" hour on the strip: every UTC+1 area lit up, edged, with the marked zone elsewhere.
   await page.getByTestId('zone-map').locator('.cell[data-std="60"]').hover();

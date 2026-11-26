@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import ZoneMap from './ZoneMap.svelte';
 import { hourBands, loadedZoneMap, loadZoneMap, readPath, readZoneMap, type ZoneHours, type ZoneMapData } from '$lib/settings/zoneMap';
@@ -14,6 +14,8 @@ const box = (x: number, y: number, w: number, h: number) => `M${x} ${y}l${w} 0 0
 const AREAS: Record<string, string> = {
 	'Europe/London': box(1700, 250, 110, 90),
 	'Europe/Paris': box(1820, 350, 80, 70),
+	// Berlin keeps Paris's time all year: one time zone with it, its border with Paris not drawn.
+	'Europe/Berlin': box(1900, 350, 60, 70),
 	'Africa/Lagos': box(1820, 800, 80, 80),
 	'Asia/Kolkata': box(2700, 600, 100, 100),
 	'America/New_York': box(1000, 400, 100, 80),
@@ -26,6 +28,7 @@ const HOURS = new Map<string, ZoneHours>([
 	['Europe/London', summer(0, 60, '03-28', '10-31')],
 	['Africa/Lagos', { std: 60, summer: null }],
 	['Europe/Paris', summer(60, 120, '03-28', '10-31')],
+	['Europe/Berlin', summer(60, 120, '03-28', '10-31')],
 	['Asia/Kolkata', { std: 330, summer: null }],
 	['America/New_York', summer(-300, -240, '03-14', '11-07')],
 	['Mars/Olympus_Mons', { std: 120, summer: null }],
@@ -33,12 +36,13 @@ const HOURS = new Map<string, ZoneHours>([
 	['Etc/GMT+5', { std: -300, summer: null }]
 ]);
 // tzdata's order: Lagos is listed before Paris, so it stands for UTC+1 with no summer time.
-const LISTED = ['Europe/London', 'Africa/Lagos', 'Europe/Paris', 'Asia/Kolkata', 'America/New_York', 'Mars/Olympus_Mons'];
+const LISTED = ['Europe/London', 'Africa/Lagos', 'Europe/Paris', 'Europe/Berlin', 'Asia/Kolkata', 'America/New_York', 'Mars/Olympus_Mons'];
 const MAP: ZoneMapData = {
 	width: 3600,
 	height: 1640,
 	// Land no time zone covers: a box far from every area, 2400–2500 across, 1500–1600 down.
 	unzoned: { d: ICE, ...readPath(ICE) },
+	borders: 'M1700 250l110 0',
 	shapes: LISTED.map((zone) => ({ zone, d: AREAS[zone], ...readPath(AREAS[zone]) })),
 	zones: LISTED,
 	hours: HOURS,
@@ -81,11 +85,14 @@ describe('the Time zone map', () => {
 			['Europe/London', '1'],
 			['Africa/Lagos', '2'],
 			['Europe/Paris', '2'],
+			['Europe/Berlin', '2'],
 			['Asia/Kolkata', '4'],
 			['America/New_York', '0'],
 			['Mars/Olympus_Mons', '3']
 		]);
 		expect(document.querySelectorAll('circle')).toHaveLength(0);
+		// The lines between time zones are drawn once, from the data, on top of the areas.
+		expect(screen.getByTestId('zone-map-borders').getAttribute('d')).toBe('M1700 250l110 0');
 		// One cell an hour, in its colour, each whole hour with its words ("UTC" for 0); the half hour says its own when
 		// pointed at.
 		const cells = [...document.querySelectorAll('[data-testid="zone-map-strip"] .cell')];
@@ -124,11 +131,15 @@ describe('the Time zone map', () => {
 		show();
 		const f = await frame();
 		await fireEvent.pointerMove(f, { clientX: 1850, clientY: 380 });
-		expect(lit()).toEqual(['Europe/Paris']);
+		// The whole time zone lights up (owner, 2026-11-26: "highlight a timezone"), never France alone; edged as one.
+		expect(lit()).toEqual(['Europe/Paris', 'Europe/Berlin']);
+		expect(document.querySelectorAll('[data-testid="zone-map-lit"] path.edge')).toHaveLength(2);
 		expect(status()).toBe('UTC+1 (UTC+2 in summer). Click to choose it.');
 		// Its hour is marked on the strip too.
 		expect(cell(60).classList.contains('on')).toBe(true);
 		await fireEvent.pointerMove(f, { clientX: 1850, clientY: 850 });
+		// Nigeria: UTC+1 too, but another time zone (no summer time): it alone.
+		expect(lit()).toEqual(['Africa/Lagos']);
 		expect(status()).toBe('UTC+1, no summer time. Click to choose it.');
 		await fireEvent.pointerMove(f, { clientX: 2750, clientY: 650 });
 		expect(status()).toBe('UTC+5:30, no summer time. Click to choose it.');
@@ -143,7 +154,7 @@ describe('the Time zone map', () => {
 		const { onpick } = show();
 		await frame();
 		await fireEvent.pointerMove(cell(60), { clientX: 10, clientY: 10 });
-		expect(lit()).toEqual(['Africa/Lagos', 'Europe/Paris']);
+		expect(lit()).toEqual(['Africa/Lagos', 'Europe/Paris', 'Europe/Berlin']);
 		expect(status()).toBe('Areas on UTC+1 are lit up. Click one to choose it.');
 		expect(cell(60).classList.contains('on')).toBe(true);
 		await fireEvent.pointerMove(cell(330), { clientX: 10, clientY: 10 });
@@ -157,8 +168,14 @@ describe('the Time zone map', () => {
 	it('the chosen zone is filled; pointing at it says it is the time zone chosen', async () => {
 		const { rerender } = show('Europe/Paris');
 		const f = await frame();
-		expect(document.querySelector('[data-chosen-area]')?.getAttribute('data-chosen-area')).toBe('Europe/Paris');
+		// The chosen time zone is filled, all of it, edged as one.
+		const chosen = () => [...document.querySelectorAll('[data-chosen-area]')].map((p) => p.getAttribute('data-chosen-area'));
+		expect(chosen()).toEqual(['Europe/Paris', 'Europe/Berlin']);
+		expect(document.querySelectorAll('[data-testid="zone-map-chosen"] path.edge')).toHaveLength(2);
 		await fireEvent.pointerMove(f, { clientX: 1850, clientY: 380 });
+		expect(status()).toBe('UTC+1 (UTC+2 in summer): the time zone chosen.');
+		// Berlin is in it too.
+		await fireEvent.pointerMove(f, { clientX: 1930, clientY: 380 });
 		expect(status()).toBe('UTC+1 (UTC+2 in summer): the time zone chosen.');
 		// The chosen area is drawn on its own, never twice.
 		expect(lit()).toEqual([]);
@@ -381,7 +398,7 @@ describe('the Time zone map', () => {
 		});
 	}
 
-	it("the map's data reached but damaged, or its hours missing: said as Couldn't load the map, with Retry", async () => {
+	it("the map's data reached but damaged, its hours missing, or its borders damaged: said as Couldn't load the map, with Retry", async () => {
 		const names = Array.from({ length: 300 }, (_, i) => `Etc/Z${i}`);
 		const shapes = { width: 3600, height: 1640, zones: names.map((z) => [z, 'M0 0l10 0 0 10-10 0z']) };
 		const hours = {
@@ -391,17 +408,21 @@ describe('the Time zone map', () => {
 			others: [['UTC', 0], ...Array.from({ length: 39 }, (_, i) => [`Etc/O${i}`, 0])],
 			links: Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`Etc/Old${i}`, `Etc/Z${i}`]))
 		};
-		const first = show('', { load: async () => readZoneMap({ ...shapes, zones: [['Etc/Z0', 'not a path']] }, hours) });
+		const borders = { width: 3600, height: 1640, borders: 'M0 0l1 1' };
+		const first = show('', { load: async () => readZoneMap({ ...shapes, zones: [['Etc/Z0', 'not a path']] }, hours, borders) });
 		expect((await screen.findByRole('alert')).textContent).toContain(
 			"Couldn't load the map: the map's time zone shapes are damaged. Until it loads, the time zone stays as saved."
 		);
 		expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
 		expect(screen.queryByTestId('zone-map-frame')).toBeNull();
 		first.unmount();
-		show('', { load: async () => readZoneMap(shapes, { ...hours, zones: names.map((z) => [z]) }) });
+		show('', { load: async () => readZoneMap(shapes, { ...hours, zones: names.map((z) => [z]) }, borders) });
 		expect((await screen.findByRole('alert')).textContent).toContain(
 			"Couldn't load the map: the map's time zone hours are damaged. Until it loads, the time zone stays as saved."
 		);
+		cleanup();
+		show('', { load: async () => readZoneMap(shapes, hours, { ...borders, borders: '' }) });
+		expect((await screen.findByRole('alert')).textContent).toContain("Couldn't load the map: the map's time zone borders are damaged.");
 	});
 
 	it('is always shown: no × and no Hide', async () => {

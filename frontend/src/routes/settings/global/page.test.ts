@@ -895,7 +895,8 @@ describe('/settings/global: Time zone', () => {
 	const SYDNEY = new RegExp(`^UTC\\+10, with summer time \\(${TIME} there now\\)$`);
 	const LONDON = new RegExp(`^UTC, with summer time \\(${TIME} there now\\)$`);
 	const NEW_YORK = new RegExp(`^UTC-5, with summer time \\(${TIME} there now\\)$`);
-	const chosenArea = () => document.querySelector('[data-chosen-area]')?.getAttribute('data-chosen-area');
+	/** The chosen time zone's areas (Task 185: the whole time zone is marked, not one area). */
+	const chosenAreas = () => [...document.querySelectorAll('[data-chosen-area]')].map((p) => p.getAttribute('data-chosen-area'));
 
 	it('the zone is a label in the row (its hours, never its name), the map is always shown under it; no box, no list, no Pick on the map', async () => {
 		listSettings.mockResolvedValue({ settings: [TZ] });
@@ -939,10 +940,12 @@ describe('/settings/global: Time zone', () => {
 		render(Page);
 		const l = await label();
 		const frame = await screen.findByTestId('zone-map-frame');
-		expect(chosenArea()).toBe('Australia/Sydney');
+		expect(chosenAreas()).toContain('Australia/Sydney');
+		expect(chosenAreas()).toContain('Australia/Melbourne');
 		await fireEvent.click(frame, { clientX: 1795, clientY: 330 });
 		expect(l.textContent?.trim()).toMatch(LONDON);
-		expect(chosenArea()).toBe('Europe/London');
+		expect(chosenAreas()).toContain('Europe/London');
+		expect(chosenAreas()).toContain('Europe/Dublin');
 		expect(rowOf(l).classList.contains('dirty')).toBe(true);
 		expect(screen.getByTestId('time-zone-said').textContent).toMatch(new RegExp(`^Time zone: UTC, with summer time \\(${TIME} there now\\)$`));
 		expect(save).not.toHaveBeenCalled();
@@ -962,7 +965,7 @@ describe('/settings/global: Time zone', () => {
 		await fireEvent.click(button(rowOf(l), 'Discard')!);
 		expect(l.textContent?.trim()).toMatch(NEW_YORK);
 		expect(screen.getByTestId('time-zone-said').textContent).toMatch(new RegExp(`^Time zone: UTC-5, with summer time \\(${TIME} there now\\)$`));
-		expect(chosenArea()).toBe('America/New_York');
+		expect(chosenAreas()).toContain('America/New_York');
 		expect(rowOf(l).classList.contains('dirty')).toBe(false);
 	});
 
@@ -987,7 +990,7 @@ describe('/settings/global: Time zone', () => {
 		expect(screen.getByTestId('time-zone-from-computer').textContent).toContain('which is set to UTC. Choose yours, or Save to keep UTC.');
 		// UTC has no area on the map: said under it, nothing marked.
 		await screen.findByTestId('zone-map-frame');
-		expect(chosenArea()).toBeUndefined();
+		expect(chosenAreas()).toEqual([]);
 		expect(screen.getByTestId('zone-map-status').textContent).toBe(
 			"UTC isn't an area on the map, so nothing is marked. Click an area to choose a time zone."
 		);
@@ -1018,7 +1021,7 @@ describe('/settings/global: Time zone', () => {
 		const l = await label();
 		await screen.findByTestId('zone-map-frame');
 		expect(l.textContent?.trim()).toMatch(new RegExp(`^UTC\\+1, with summer time \\(${TIME} there now\\)$`));
-		expect(chosenArea()).toBe('Europe/Brussels');
+		expect(chosenAreas()).toContain('Europe/Brussels');
 		expect(screen.getByTestId('zone-map-status').textContent).toBe(
 			'Each colour is an hour from UTC, as the strip under the map shows. Click an area to choose its time zone.'
 		);

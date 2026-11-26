@@ -18,6 +18,7 @@
     drawnZone,
     groupOf,
     groupText,
+    groupZones,
     hitAt,
     hoursIn,
     hoursPointed,
@@ -109,8 +110,9 @@
 
   /** The zone on the map the row's zone is drawn as: itself, the area tzdata links it to, or '' (UTC: no place). */
   const drawn = $derived(map ? drawnZone(map, value) : '');
-  /** Its area, filled in the accent colour. */
-  const chosenArea = $derived(drawn ? (areaOf.get(drawn) ?? null) : null);
+  /** Its time zone (Task 185: every area with the same hours all year), filled in the accent colour. */
+  const chosenZones = $derived(map && drawn ? groupZones(map, drawn) : []);
+  const chosenAreas = $derived(chosenZones.flatMap((z) => areaOf.get(z) ?? []));
   /** The keyboard group the row's zone is in (where the keyboard starts). */
   const chosenGroup = $derived(map ? groupOf(map, hoursIn(map, value)) : null);
 
@@ -125,15 +127,17 @@
   /** A click on an area that can't be picked: said, nothing picked. */
   let problem = $state('');
 
-  /** The zones lit up (drawn again, edged): every area in the hour pointed at on the strip, or in the keyboard's
-   *  group, or the one area pointed at. The chosen area is drawn on its own, on top. */
+  /** The areas lit up (drawn again, edged as one): every area in the hour pointed at on the strip, or the keyboard's
+   *  time zone, or the time zone of the area pointed at (owner, 2026-11-26: "highlight a timezone", never one
+   *  country). The chosen time zone is drawn on its own, on top. */
   const lit = $derived.by(() => {
     if (!map) return [];
     let names: string[] = [];
     if (stripBand !== null) names = map.bands[stripBand]?.groups.flatMap((g) => g.zones) ?? [];
     else if (kb) names = map.bands[kb.band]?.groups[kb.group]?.zones ?? [];
-    else if (pointed) names = [pointed];
-    return names.filter((z) => z !== drawn).flatMap((z) => areaOf.get(z) ?? []);
+    else if (pointed) names = groupZones(map, pointed);
+    const chosen = new Set(chosenZones);
+    return names.filter((z) => !chosen.has(z)).flatMap((z) => areaOf.get(z) ?? []);
   });
   /** The hour on the strip that goes with what is pointed at (or the keyboard's), marked there too. */
   const stripOn = $derived(stripBand ?? kb?.band ?? (pointed ? (bandOf.get(pointed) ?? null) : null));
@@ -157,7 +161,7 @@
     if (pointed) {
       const h = hoursIn(map, pointed);
       if (!h) return HOW;
-      return pointed === drawn ? `${hoursPointed(h)}: the time zone chosen.` : `${hoursPointed(h)}. Click to choose it.`;
+      return chosenZones.includes(pointed) ? `${hoursPointed(h)}: the time zone chosen.` : `${hoursPointed(h)}. Click to choose it.`;
     }
     if (nothingHere === 'sea') return "That's sea, so nothing was chosen. Click on land.";
     if (nothingHere === 'unzoned') return 'No time zone covers that part of Antarctica, so nothing was chosen. Click on another area.';
@@ -326,15 +330,26 @@
           <!-- Land no time zone covers (a sector of Antarctica): drawn as land with no hour; a click there says so. -->
           <path class="zone" d={map.unzoned.d} data-unzoned="" />
         {/if}
-        <!-- The areas lit up, then the marked zone, drawn again over their neighbours so their whole edge shows. -->
+        <!-- The lines between time zones, and the coast: none between areas that keep the same time all year. -->
+        <path class="borders" d={map.borders} data-testid="zone-map-borders" />
+        <!-- The time zone lit up, then the chosen one, drawn again over their neighbours: each area first with a wide
+             edge, then filled over it, so only the edge round the whole time zone shows, never one between its areas. -->
         <g data-testid="zone-map-lit">
+          {#each lit as z (z.zone)}
+            <path class="edge lit-edge" d={z.d} />
+          {/each}
           {#each lit as z (z.zone)}
             <path class="zone pointed" d={z.d} data-pointed-area={z.zone} />
           {/each}
         </g>
-        {#if chosenArea}
-          <path class="zone chosen" d={chosenArea.d} data-chosen-area={chosenArea.zone} />
-        {/if}
+        <g data-testid="zone-map-chosen">
+          {#each chosenAreas as z (z.zone)}
+            <path class="edge chosen-edge" d={z.d} />
+          {/each}
+          {#each chosenAreas as z (z.zone)}
+            <path class="zone chosen" d={z.d} data-chosen-area={z.zone} />
+          {/each}
+        </g>
       </svg>
       <!-- The hours, west to east: a key to the colours (pointing at one lights up its areas), never a way to choose. -->
       <div class="strip" aria-hidden="true" data-testid="zone-map-strip">
@@ -397,44 +412,55 @@
   .credit {
     margin: 0.5rem 0 0;
   }
-  /* Every zone's area: the land a step lighter than the sea, each zone edged in a line a step stronger than
-     the theme's border colour. */
+  /* Every zone's area, in its hour's colour (below), edged in the same colour so two areas of one time zone meet with
+     no seam; the lines between time zones are drawn once, on top (.borders). */
   .zone {
     fill: var(--bg-tertiary);
     fill-rule: evenodd;
-    /* The thin zone borders BORROW --scrollbar-thumb (a token named for the scrollbar; HOPS has no map-border
-       token, and the owner asked for an existing one, 2026-11-26): it is a step stronger than --border in every
-       preset, so the borders show in the dark theme too, without outweighing the 2 px edges below. If a preset
-       changes its scrollbar colour, these lines change with it.
-       They are decoration (owner, 2026-11-26: "Fine as they are … Treat them as background detail: you always
-       see the strong edge and the zone's name for what a click picks"), so they are not held to 3:1: about
-       1.75:1 on the land in dark default and 2.8:1 in light. The pointed and chosen zones' 2 px edges carry
-       the meaning, at 3.5:1 or more everywhere. */
-    stroke: var(--scrollbar-thumb);
+    stroke: var(--bg-tertiary);
     stroke-width: 0.5px;
     vector-effect: non-scaling-stroke;
   }
-  /* The zone a click (or Enter) would choose: a step stronger, edged like the ring round its city. */
+  /* Where the time changes, and the coast. They BORROW --scrollbar-thumb (HOPS has no map-border token; the owner asked
+     for an existing one, 2026-11-26): decoration, not held to 3:1. The lit and chosen time zones' edges carry the
+     meaning. */
+  .borders {
+    fill: none;
+    stroke: var(--scrollbar-thumb);
+    stroke-width: 0.5px;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+  }
+  /* The edge round a lit or chosen time zone: in the theme's text colour (3:1 or more on every hour's colour in every
+     preset, settings-contrast.spec.ts), drawn 4 px wide under the areas' fill, so 2 px shows outside the time zone. */
+  .edge {
+    fill: none;
+    stroke: var(--text-primary);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+  }
+  /* The time zone a click (or Enter) would choose: a step stronger. */
   .zone.pointed {
     pointer-events: none;
     fill: var(--btn-secondary-hover);
-    stroke: var(--accent-text);
-    stroke-width: 2px;
+    stroke: none;
   }
-  /* The row's zone: in the accent colour, edged in the text colour, as its city's mark is. */
+  /* The row's time zone: in the accent colour. */
   .zone.chosen {
     pointer-events: none;
     fill: var(--accent-solid);
-    stroke: var(--text-primary);
-    stroke-width: 2px;
+    stroke: none;
   }
   /* Each area and each hour on the strip in its hour's colour (app.css --map-hour-1 … 6, taken in turn). */
-  .zone[data-hour='0'], .cell[data-hour='0'] { fill: var(--map-hour-1); background: var(--map-hour-1); }
-  .zone[data-hour='1'], .cell[data-hour='1'] { fill: var(--map-hour-2); background: var(--map-hour-2); }
-  .zone[data-hour='2'], .cell[data-hour='2'] { fill: var(--map-hour-3); background: var(--map-hour-3); }
-  .zone[data-hour='3'], .cell[data-hour='3'] { fill: var(--map-hour-4); background: var(--map-hour-4); }
-  .zone[data-hour='4'], .cell[data-hour='4'] { fill: var(--map-hour-5); background: var(--map-hour-5); }
-  .zone[data-hour='5'], .cell[data-hour='5'] { fill: var(--map-hour-6); background: var(--map-hour-6); }
+  .zone[data-hour='0'], .cell[data-hour='0'] { fill: var(--map-hour-1); stroke: var(--map-hour-1); background: var(--map-hour-1); }
+  .zone[data-hour='1'], .cell[data-hour='1'] { fill: var(--map-hour-2); stroke: var(--map-hour-2); background: var(--map-hour-2); }
+  .zone[data-hour='2'], .cell[data-hour='2'] { fill: var(--map-hour-3); stroke: var(--map-hour-3); background: var(--map-hour-3); }
+  .zone[data-hour='3'], .cell[data-hour='3'] { fill: var(--map-hour-4); stroke: var(--map-hour-4); background: var(--map-hour-4); }
+  .zone[data-hour='4'], .cell[data-hour='4'] { fill: var(--map-hour-5); stroke: var(--map-hour-5); background: var(--map-hour-5); }
+  .zone[data-hour='5'], .cell[data-hour='5'] { fill: var(--map-hour-6); stroke: var(--map-hour-6); background: var(--map-hour-6); }
   /* The hours under the map: one cell an hour (a half or quarter hour narrower), its words under it. */
   .strip {
     border-top: 1px solid var(--border);
@@ -463,9 +489,9 @@
   .cell:first-child {
     border-left-width: 1px;
   }
-  /* The hour pointed at (on the strip or the map), or the keyboard's: edged as the lit areas are. */
+  /* The hour pointed at (on the strip or the map), or the keyboard's: edged as the lit time zone is. */
   .cell.on {
-    outline: 2px solid var(--accent-text);
+    outline: 2px solid var(--text-primary);
     outline-offset: -1px;
     position: relative;
   }

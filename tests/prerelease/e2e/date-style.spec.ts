@@ -176,7 +176,9 @@ test.describe('Time zone map', () => {
 		const map = page.getByTestId('zone-map');
 		const status = page.getByTestId('zone-map-status');
 		await expect(page.getByTestId('zone-map-frame')).toBeVisible();
-		await expect(map.locator('[data-chosen-area]')).toHaveAttribute('data-chosen-area', ZONE);
+		// The chosen time zone is marked whole (Task 185): New York's and every area keeping its time all year.
+		await expect(map.locator(`[data-chosen-area="${ZONE}"]`)).toHaveCount(1);
+		await expect(map.locator('[data-chosen-area="America/Toronto"]')).toHaveCount(1);
 		// Every zone in tzdata's zone1970.tab as its area, each with its hour's colour; no dots; 37 hours on the strip.
 		await expect(map.locator('path[data-zone-area]')).toHaveCount(312);
 		await expect(map.locator('path[data-zone-area]:not([data-hour])')).toHaveCount(0);
@@ -188,11 +190,17 @@ test.describe('Time zone map', () => {
 		// France (2.5°E 46.5°N), Nigeria (8°E 9°N), India (78°E 22°N).
 		const france = await at(page, 1825, 375);
 		await page.mouse.move(france.x, france.y);
-		await expect(map.locator('[data-pointed-area]')).toHaveAttribute('data-pointed-area', 'Europe/Paris');
+		// Pointing at France lights up its whole time zone (owner, 2026-11-26: "highlight a timezone"): Germany too,
+		// never Nigeria (UTC+1 with no summer time).
+		await expect(map.locator('[data-pointed-area="Europe/Paris"]')).toHaveCount(1);
+		await expect(map.locator('[data-pointed-area="Europe/Berlin"]')).toHaveCount(1);
+		await expect(map.locator('[data-pointed-area="Africa/Lagos"]')).toHaveCount(0);
 		await expect(status).toHaveText('UTC+1 (UTC+2 in summer). Click to choose it.');
 		const nigeria = await at(page, 1880, 750);
 		await page.mouse.move(nigeria.x, nigeria.y);
 		await expect(status).toHaveText('UTC+1, no summer time. Click to choose it.');
+		await expect(map.locator('[data-pointed-area="Africa/Lagos"]')).toHaveCount(1);
+		await expect(map.locator('[data-pointed-area="Europe/Paris"]')).toHaveCount(0);
 		const india = await at(page, 2580, 620);
 		await page.mouse.move(india.x, india.y);
 		await expect(status).toHaveText('UTC+5:30, no summer time. Click to choose it.');
@@ -266,13 +274,14 @@ test.describe('Time zone map', () => {
 			// 8.5°W 52.7°N, County Limerick: 2° west of Dublin's dot, well inside Ireland.
 			const limerick = await at(page, 1715, 313);
 			await page.mouse.move(limerick.x, limerick.y);
-			await expect(map.locator('[data-pointed-area]')).toHaveAttribute('data-pointed-area', 'Europe/Dublin');
+			await expect(map.locator('[data-pointed-area="Europe/Dublin"]')).toHaveCount(1);
+			await expect(map.locator('[data-pointed-area="Europe/London"]')).toHaveCount(1);
 			await expect(page.getByTestId('zone-map-status')).toHaveText('UTC (UTC+1 in summer). Click to choose it.');
 			await page.screenshot({ path: testInfo.outputPath(`zone-map-ireland-${theme}.png`) });
 			await page.mouse.click(limerick.x, limerick.y);
 			await expect(label).toHaveText(hoursLabel('UTC, with summer time'));
 			const tzValue = async () => (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === TZ_KEY).value;
-			await expect(map.locator('[data-chosen-area]')).toHaveAttribute('data-chosen-area', 'Europe/Dublin');
+			await expect(map.locator('[data-chosen-area="Europe/Dublin"]')).toHaveCount(1);
 
 			// Fiji: Vanua Levu's east end at 179.9°E 16.6°S (west of 180°), and Lakeba at 178.8°W 18.2°S (east of it,
 			// at the map's other edge).
@@ -283,11 +292,11 @@ test.describe('Time zone map', () => {
 				const p = await at(page, x, y);
 				await page.mouse.move(p.x, p.y);
 				// Inside Fiji's own area (not only near its dot: the east piece is the whole map away from it).
-				await expect(map.locator('[data-pointed-area]')).toHaveAttribute('data-pointed-area', 'Pacific/Fiji');
+				await expect(map.locator('[data-pointed-area="Pacific/Fiji"]')).toHaveCount(1);
 				await expect(page.getByTestId('zone-map-status')).toHaveText('UTC+12, no summer time. Click to choose it.');
 				await page.mouse.click(p.x, p.y);
 				await expect(label).toHaveText(hoursLabel('UTC+12, no summer time'));
-				await expect(map.locator('[data-chosen-area]')).toHaveAttribute('data-chosen-area', 'Pacific/Fiji');
+				await expect(map.locator('[data-chosen-area="Pacific/Fiji"]')).toHaveCount(1);
 				// Back to the saved zone, so Fiji is a new pick again.
 				await row.getByRole('button', { name: 'Discard' }).click();
 				await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
