@@ -140,9 +140,9 @@ jobs:
         working-directory: frontend
         run: npm run icons:check
 
-      - name: Time zone map data is current (Task 175)
-        # The Time zone map's land outline and cities are built in (from the pinned
-        # world-atlas package and HOPS's own copy of zone1970.tab) and committed.
+      - name: Time zone map data is current (Tasks 175 and 176)
+        # The Time zone map's zone areas and cities are built in (from HOPS's own
+        # committed copies of the zone shapes and zone1970.tab) and committed.
         working-directory: frontend
         run: npm run zonemap:check
 
