@@ -7,6 +7,9 @@
    *     and Edit… on a tile);
    *   - damaged: the shared .alert-error, with SQLite's own report under "Details";
    *   - couldn't check: said as such, never as "no problems".
+   * Under the result, always, "What was checked" (Task 178): one line per part (the file, HOPS's tables, the links
+   * between records, the saved data) with its own result and counts. While a check runs, THE ProgressBar (as
+   * Check all links) says which part it is on, and the last result is not shown as the current one.
    * One check at a time: while one runs the button is busy, and a click that finds one running says so.
    */
   import { onMount } from 'svelte';
@@ -14,11 +17,21 @@
   import Button from '$lib/components/shared/Button.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import UsagePlaces from '$lib/components/shared/UsagePlaces.svelte';
+  import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
   import { iconPlace } from '$lib/usage/places';
-  import { formatDate, dateStyle } from '$lib/utils/dateTime';
+  import { formatDate, formatDuration, dateStyle } from '$lib/utils/dateTime';
   import { errorReason } from '$lib/utils/errors';
   import { getDatabaseCheck, startDatabaseCheck } from '$lib/utils/api';
-  import { checkView, checkKindWords, problemsWords, type CheckStatus } from '$lib/utils/databaseCheck';
+  import {
+    checkView,
+    checkKindWords,
+    problemsWords,
+    runningPartText,
+    checkedHeadingWords,
+    checkedLines,
+    type CheckStatus,
+    type LineTone
+  } from '$lib/utils/databaseCheck';
 
   interface Props {
     /** A check finished: the page reads its notices and backups again. */
@@ -47,6 +60,14 @@
   let damage = $derived(last?.findings.filter((f) => f.kind === 'damaged') ?? []);
   let others = $derived(last?.findings.filter((f) => f.kind !== 'damaged') ?? []);
   let notListed = $derived(last ? Math.max(0, last.count - last.findings.length) : 0);
+  let progressText = $derived(running && status ? runningPartText(status) : null);
+  let lines = $derived(last ? checkedLines(last) : []);
+  /** Each line's icon by its meaning (UI rulebook 58); the words always say the state too. */
+  const LINE_ICON: Record<LineTone, string> = {
+    ok: 'mdi:check-circle-outline',
+    warning: 'mdi:alert-outline',
+    damaged: 'mdi:alert-circle-outline'
+  };
 
   onMount(() => {
     void load();
@@ -125,6 +146,10 @@
     >
   </div>
 
+  {#if running && status && progressText}
+    <ProgressBar value={(status.runningPart ?? 1) - 1} max={status.runningParts ?? 1} label="Progress of the database check" text={progressText} />
+  {/if}
+
   {#if alreadyRunning && running}
     <p class="status-banner boxed tone-info check-status" role="status" data-testid="database-check-already">
       <Icon icon="mdi:information-outline" width="18" />
@@ -173,8 +198,22 @@
       </p>
     {/if}
 
+    {#if last}
+      <div class="check-box" data-testid="database-check-checked" data-checked-at={last.checkedAt}>
+        <p><strong>What was checked</strong> ({checkedHeadingWords(last, when(last.checkedAt), formatDuration)})</p>
+        <ul class="checked">
+          {#each lines as l (l.part)}
+            <li data-part={l.part} data-part-state={l.state} data-tone={l.tone}>
+              <span class="line-icon tone-{l.tone}" aria-hidden="true"><Icon icon={LINE_ICON[l.tone]} width="16" /></span>
+              <span>{l.name}: {l.text}</span>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+
     {#if last && others.length > 0}
-      <div class="check-problems" data-testid="database-check-problems">
+      <div class="check-box check-problems" data-testid="database-check-problems">
         <p>
           <strong>HOPS found {problemsWords(last.count - damage.length)} in its saved data.</strong> Nothing was changed, and
           backups are still made: a backup of slightly wrong data is better than none.
@@ -252,7 +291,8 @@
     font-size: var(--font-tiny);
   }
 
-  .check-problems {
+  /* The problems box; What was checked uses the same box. */
+  .check-box {
     padding: 0.75rem 1rem;
     border: 1px solid var(--border);
     border-radius: 0.5rem;
@@ -260,8 +300,45 @@
     font-size: var(--font-tiny);
   }
 
-  .check-problems p {
+  .check-box p {
     margin: 0 0 0.5rem;
+  }
+
+  .checked {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-wrap: anywhere;
+  }
+
+  .checked li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+
+  .checked li + li {
+    margin-top: 0.25rem;
+  }
+
+  .line-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    margin-top: 0.05rem;
+  }
+
+  /* Colours by meaning (UI rulebook 2): healthy, a warning, damage. The text tokens, as the .alert-* icons
+     take them, so each icon keeps 3:1 or more in every theme (R10). */
+  .tone-ok {
+    color: var(--color-success-text);
+  }
+
+  .tone-warning {
+    color: var(--color-warning-text);
+  }
+
+  .tone-damaged {
+    color: var(--color-error-text);
   }
 
   .findings {

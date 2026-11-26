@@ -1,0 +1,228 @@
+package database
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Task 178: each check says what it checked, part by part: the database file
+// (its size, and whether the whole file was read), HOPS's tables, the links
+// between records and the saved data (its counts), each with its own result.
+// A part that didn't run is "couldn't check" with its reason, never "ok" and
+// never left out.
+
+func partOf(t *testing.T, res CheckResult, name string) CheckPart {
+	t.Helper()
+	for _, p := range res.Parts {
+		if p.Part == name {
+			return p
+		}
+	}
+	t.Fatalf("no %q part in %+v", name, res.Parts)
+	return CheckPart{}
+}
+
+// countingChecker is a data checker that reports the counts it was given.
+func countingChecker(c DataCounts, err error) DataChecker {
+	return func(_ context.Context, _ CheckQuerier, _ func(CheckFinding), counts *DataCounts) error {
+		*counts = c
+		return err
+	}
+}
+
+func TestCheckParts_SoundFullCheckSaysEveryPartWithItsCounts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hops.db")
+	db := openDB(t, path)
+	bm := NewBackupManager(path)
+	bm.SetDataChecker(countingChecker(DataCounts{Read: true, DashboardsTotal: 3, Dashboards: 3, Tabs: 14, Folders: 38, Tiles: 412, Notes: 6}, nil))
+	res := bm.CheckDatabase(context.Background(), db, true, CheckByButton)
+	if res.Outcome != CheckOK {
+		t.Fatalf("want ok: %+v", res)
+	}
+	var order []string
+	for _, p := range res.Parts {
+		order = append(order, p.Part)
+	}
+	if strings.Join(order, ",") != "file,tables,links,data" {
+		t.Fatalf("the four parts, in the order they run: %v", order)
+	}
+	for _, p := range res.Parts {
+		if p.State != PartOK || p.Problems != 0 || p.Reason != "" {
+			t.Errorf("%s: want ok with no reason: %+v", p.Part, p)
+		}
+	}
+	file := partOf(t, res, PartFile)
+	if file.SizeBytes == nil || *file.SizeBytes <= 0 {
+		t.Errorf("the file's size: %+v", file)
+	}
+	tables := partOf(t, res, PartTables)
+	if tables.Required == nil || *tables.Required != len(requiredTables) || tables.RequiredFound == nil || *tables.RequiredFound != len(requiredTables) ||
+		tables.InFile == nil || *tables.InFile < len(requiredTables) {
+		t.Errorf("tables: %+v", tables)
+	}
+	links := partOf(t, res, PartLinks)
+	if links.LinkKinds == nil || *links.LinkKinds < 1 {
+		t.Errorf("links: the kinds of link checked must be counted (icons → icon categories is one): %+v", links)
+	}
+	data := partOf(t, res, PartData)
+	if data.Counts == nil || data.Counts.Dashboards != 3 || data.Counts.Tabs != 14 || data.Counts.Folders != 38 || data.Counts.Tiles != 412 || data.Counts.Notes != 6 {
+		t.Errorf("data counts: %+v", data.Counts)
+	}
+}
+
+func TestCheckParts_BrokenLinkIsThatPartsProblem(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hops.db")
+	db := openDB(t, path)
+	if _, err := db.Exec(`PRAGMA foreign_keys=OFF`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO icons (id, name, icon, category_id) VALUES ('t178', 'Lost', 'mdi:help', 'no-such-category')`); err != nil {
+		t.Fatal(err)
+	}
+	bm := NewBackupManager(path)
+	bm.SetDataChecker(countingChecker(DataCounts{Read: true, DashboardsTotal: 1, Dashboards: 1}, nil))
+	res := bm.CheckDatabase(context.Background(), db, false, CheckAtStart)
+	if l := partOf(t, res, PartLinks); l.State != PartProblems || l.Problems != 1 {
+		t.Fatalf("links: %+v", l)
+	}
+	for _, name := range []string{PartFile, PartTables, PartData} {
+		if p := partOf(t, res, name); p.State != PartOK {
+			t.Errorf("%s: %+v", name, p)
+		}
+	}
+}
+
+func TestCheckParts_DamagedFileSkipsTheRestOrRunsThemInFull(t *testing.T) {
+	dir := t.TempDir()
+	path := damagedCopy(t, dir)
+	db := openPlain(t, path)
+	bm := NewBackupManager(path)
+	bm.SetDataChecker(countingChecker(DataCounts{Read: true}, nil))
+	quick := bm.CheckDatabase(context.Background(), db, false, CheckAtStart)
+	if f := partOf(t, quick, PartFile); f.State != PartProblems || !f.Damaged || f.Problems != 1 {
+		t.Fatalf("file: %+v", f)
+	}
+	for _, name := range []string{PartTables, PartLinks, PartData} {
+		if p := partOf(t, quick, name); p.State != PartSkipped {
+			t.Errorf("quick, %s: not checked because the file is damaged: %+v", name, p)
+		}
+	}
+	full := bm.CheckDatabase(context.Background(), db, true, CheckByButton)
+	if f := partOf(t, full, PartFile); f.State != PartProblems || !f.Damaged {
+		t.Fatalf("full, file: %+v", f)
+	}
+	if p := partOf(t, full, PartTables); p.State != PartSkipped {
+		t.Errorf("full, tables: not checked because the file is damaged: %+v", p)
+	}
+	for _, name := range []string{PartLinks, PartData} {
+		if p := partOf(t, full, name); p.State == PartSkipped || p.State == "" {
+			t.Errorf("full, %s: the full check runs it: %+v", name, p)
+		}
+	}
+}
+
+func TestCheckParts_TimeoutIsCouldntCheckWithItsReason(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hops.db")
+	db := openDB(t, path)
+	bm := NewBackupManager(path)
+	bm.SetDataChecker(countingChecker(DataCounts{Read: true}, nil))
+	old := BackupCheckTimeout
+	BackupCheckTimeout = time.Nanosecond
+	t.Cleanup(func() { BackupCheckTimeout = old })
+	res := bm.CheckDatabase(context.Background(), db, false, CheckBeforeBackup)
+	if f := partOf(t, res, PartFile); f.State != PartCouldnt || !strings.Contains(f.Reason, "didn't finish within") {
+		t.Fatalf("file: %+v", f)
+	}
+	for _, p := range res.Parts {
+		if p.State == PartOK {
+			t.Errorf("%s: never ok when it didn't run: %+v", p.Part, p)
+		}
+		if p.State == PartCouldnt && p.Reason == "" {
+			t.Errorf("%s: couldn't check always says why: %+v", p.Part, p)
+		}
+	}
+}
+
+func TestCheckParts_DataStoppedPartwaySaysHowFarItGot(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hops.db")
+	db := openDB(t, path)
+	bm := NewBackupManager(path)
+	bm.SetDataChecker(countingChecker(DataCounts{Read: true, DashboardsTotal: 3, Dashboards: 2, Tabs: 5},
+		&PlainCheckError{Words: "HOPS couldn't read its list of backgrounds"}))
+	res := bm.CheckDatabase(context.Background(), db, false, CheckAtStart)
+	d := partOf(t, res, PartData)
+	if d.State != PartCouldnt || d.Reason != "HOPS couldn't read its list of backgrounds" || d.Counts == nil || d.Counts.Dashboards != 2 || d.Counts.DashboardsTotal != 3 {
+		t.Fatalf("data: %+v %+v", d, d.Counts)
+	}
+	if f := partOf(t, res, PartFile); f.State != PartOK {
+		t.Errorf("the other parts as they were: %+v", f)
+	}
+}
+
+func TestCheckParts_NoDataCheckerIsCouldntCheckNeverLeftOut(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hops.db")
+	db := openDB(t, path)
+	bm := NewBackupManager(path)
+	res := bm.CheckDatabase(context.Background(), db, false, CheckBeforeBackup)
+	d := partOf(t, res, PartData)
+	if d.State != PartCouldnt || d.Reason != "HOPS was still starting" {
+		t.Fatalf("data: %+v", d)
+	}
+}
+
+func TestCheckParts_UnreadDocumentHasNoCounts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hops.db")
+	db := openDB(t, path)
+	bm := NewBackupManager(path)
+	bm.SetDataChecker(func(_ context.Context, _ CheckQuerier, emit func(CheckFinding), _ *DataCounts) error {
+		emit(CheckFinding{Kind: FindingData, Text: "HOPS's saved dashboards can't be read."})
+		return nil
+	})
+	res := bm.CheckDatabase(context.Background(), db, false, CheckAtStart)
+	d := partOf(t, res, PartData)
+	if d.State != PartProblems || d.Problems != 1 || d.Counts != nil {
+		t.Fatalf("data: counts only when the document was read: %+v", d)
+	}
+}
+
+// While Check database runs, its status says which part it is on, and of how many.
+func TestCheckStatus_RunningSaysThePart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hops.db")
+	db := openDB(t, path)
+	bm := NewBackupManager(path)
+	reached, release := make(chan struct{}), make(chan struct{})
+	bm.SetDataChecker(func(_ context.Context, _ CheckQuerier, _ func(CheckFinding), counts *DataCounts) error {
+		close(reached)
+		<-release
+		counts.Read = true
+		return nil
+	})
+	started, done := bm.StartCheck(db, true, CheckByButton)
+	if !started {
+		t.Fatal("not started")
+	}
+	<-reached
+	st := bm.CheckStatus()
+	if !st.Running || st.RunningPart != 4 || st.RunningParts != 4 || st.RunningPartName != PartData {
+		t.Fatalf("while on the data: %+v", st)
+	}
+	close(release)
+	<-done
+	st = bm.CheckStatus()
+	if st.Running || st.RunningPart != 0 || st.RunningPartName != "" {
+		t.Fatalf("after: no part: %+v", st)
+	}
+	bm.StopChecks()
+
+	// Without the data part, there are three.
+	bm2 := NewBackupManager(path)
+	_, done2 := bm2.StartCheck(db, false, CheckAtStart)
+	if st := bm2.CheckStatus(); st.Running && (st.RunningParts != 3 || st.RunningPart < 1) {
+		t.Fatalf("three parts without the data checker: %+v", st)
+	}
+	<-done2
+	bm2.StopChecks()
+}

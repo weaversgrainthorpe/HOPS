@@ -9,7 +9,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import DatabaseCheck from './DatabaseCheck.svelte';
 import { getDatabaseCheck, startDatabaseCheck } from '$lib/utils/api';
-import type { CheckResult, CheckStatus } from '$lib/utils/databaseCheck';
+import type { CheckPart, CheckResult, CheckStatus } from '$lib/utils/databaseCheck';
 
 // Task 169: Check database (on Settings › Database since Task 172). Each state is said in plain words; "couldn't check"
 // is never shown as "No problems found"; one check at a time.
@@ -174,5 +174,194 @@ describe('DatabaseCheck', () => {
     expect((await screen.findByTestId('database-check-already')).textContent).toContain('no second one was started');
     expect(screen.getByTestId('database-check-last').textContent).toContain('as it does at every start');
     expect(startDatabaseCheck).toHaveBeenCalledTimes(1);
+  });
+
+  // Task 178: "What was checked", under the result, always: one line per part with its own result.
+  describe('What was checked', () => {
+    const MB = Math.round(4.8 * 1024 * 1024);
+    const parts = (over: Partial<Record<string, Partial<CheckPart>>> = {}): CheckPart[] => [
+      { part: 'file', state: 'ok', problems: 0, sizeBytes: MB, ...over.file },
+      { part: 'tables', state: 'ok', problems: 0, required: 3, requiredFound: 3, inFile: 21, ...over.tables },
+      { part: 'links', state: 'ok', problems: 0, linkKinds: 9, ...over.links },
+      {
+        part: 'data',
+        state: 'ok',
+        problems: 0,
+        counts: { dashboardsTotal: 3, dashboards: 3, tabs: 14, folders: 38, tiles: 412, notes: 6 },
+        ...over.data
+      }
+    ];
+    const line = (part: string) => screen.getByTestId('database-check-checked').querySelector(`[data-part="${part}"]`) as HTMLElement;
+
+    it('no problems: the heading says which check, when and how long, and each part is fine with its counts', async () => {
+      vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ tookMs: 1400, parts: parts() })));
+      render(DatabaseCheck);
+      const box = await screen.findByTestId('database-check-checked');
+      expect(screen.getByTestId('database-check-ok')).toBeTruthy();
+      expect(box.querySelector('p')?.textContent).toMatch(/^What was checked \(full check, .*2026.*, took 1 second\)$/);
+      expect(box.getAttribute('data-checked-at')).toBe('2026-11-25T10:00:01Z');
+      expect(line('file').textContent).toContain('The database file: the whole file read (4.8 MB), no damage');
+      expect(line('tables').textContent).toContain("HOPS's tables: 21 tables in all, including the 3 HOPS can't work without");
+      expect(line('links').textContent).toContain('Links between records: 9 kinds of link, none broken');
+      expect(line('data').textContent).toContain('Your saved data: 3 dashboards, 14 tabs, 38 folders, 412 tiles, 6 notes, no problems');
+      for (const p of ['file', 'tables', 'links', 'data']) expect(line(p).dataset.tone).toBe('ok');
+      // Problems box comes after it, and there is none here.
+      expect(screen.queryByTestId('database-check-problems')).toBeNull();
+    });
+
+    it('the quick check says so; one of a kind is singular; a quick check says less than a second', async () => {
+      const one = parts({
+        links: { linkKinds: 1 },
+        data: { counts: { dashboardsTotal: 1, dashboards: 1, tabs: 1, folders: 1, tiles: 1, notes: 1 } }
+      });
+      vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ trigger: 'start', full: false, tookMs: 12, parts: one })));
+      render(DatabaseCheck);
+      const box = await screen.findByTestId('database-check-checked');
+      expect(box.querySelector('p')?.textContent).toMatch(/\(quick check, .*, took less than a second\)/);
+      expect(line('file').textContent).toContain('a quick check of the file (4.8 MB), no damage');
+      expect(line('links').textContent).toContain('1 kind of link, none broken');
+      expect(line('data').textContent).toContain('1 dashboard, 1 tab, 1 folder, 1 tile, 1 note, no problems');
+    });
+
+    it('a part with problems says how many, listed below, with the problems list after it', async () => {
+      vi.mocked(getDatabaseCheck).mockResolvedValue(
+        idle(
+          result({
+            outcome: 'problems',
+            count: 2,
+            findings: [
+              { kind: 'link', text: '1 icon in Settings › Icons is in a category that no longer exists. Nothing was changed.' },
+              { kind: 'link', text: '2 sign-ins belong to a user that no longer exists. Nothing was changed.' }
+            ],
+            parts: parts({ links: { state: 'problems', problems: 2 } })
+          })
+        )
+      );
+      render(DatabaseCheck);
+      await screen.findByTestId('database-check-checked');
+      expect(line('links').textContent).toContain('9 kinds of link, 2 problems (listed below)');
+      expect(line('links').dataset.tone).toBe('warning');
+      const checked = screen.getByTestId('database-check-checked');
+      const problems = screen.getByTestId('database-check-problems');
+      expect(checked.compareDocumentPosition(problems) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("a part that couldn't run says why, never fine; the others are as they were", async () => {
+      vi.mocked(getDatabaseCheck).mockResolvedValue(
+        idle(
+          result({
+            outcome: 'busy',
+            dataChecked: false,
+            unchecked: ["HOPS's own data: HOPS's database was busy"],
+            parts: parts({ data: { state: 'couldnt', reason: "HOPS's database was busy", counts: undefined } })
+          })
+        )
+      );
+      render(DatabaseCheck);
+      await screen.findByTestId('database-check-couldnt');
+      expect(line('data').textContent).toContain("Your saved data: couldn't check: HOPS's database was busy");
+      expect(line('data').dataset.tone).toBe('warning');
+      expect(line('file').dataset.tone).toBe('ok');
+    });
+
+    it('partly worked: says how far the saved-data part got', async () => {
+      vi.mocked(getDatabaseCheck).mockResolvedValue(
+        idle(
+          result({
+            outcome: 'busy',
+            dataChecked: false,
+            parts: parts({
+              data: {
+                state: 'couldnt',
+                reason: "it didn't finish within 10 minutes (HOPS's database may be busy, or very large)",
+                counts: { dashboardsTotal: 3, dashboards: 2, tabs: 9, folders: 4, tiles: 50, notes: 1 }
+              }
+            })
+          })
+        )
+      );
+      render(DatabaseCheck);
+      await screen.findByTestId('database-check-checked');
+      expect(line('data').textContent).toContain("couldn't check: it didn't finish within 10 minutes");
+      expect(line('data').textContent).toContain('(checked 2 of 3 dashboards)');
+    });
+
+    it('a damaged file: its line says damaged, and the parts not run say why', async () => {
+      vi.mocked(getDatabaseCheck).mockResolvedValue(
+        idle(
+          result({
+            outcome: 'damaged',
+            physical: 'damaged',
+            full: false,
+            count: 1,
+            findings: [{ kind: 'damaged', text: "Part of the database file can't be read correctly." }],
+            parts: parts({
+              file: { state: 'problems', problems: 1, damaged: true },
+              tables: { state: 'skipped', required: undefined, requiredFound: undefined, inFile: undefined },
+              links: { state: 'skipped', linkKinds: undefined },
+              data: { state: 'skipped', counts: undefined }
+            })
+          })
+        )
+      );
+      render(DatabaseCheck);
+      await screen.findByTestId('database-check-damaged');
+      expect(line('file').textContent).toContain('a quick check of the file (4.8 MB), damaged, as said above');
+      expect(line('file').dataset.tone).toBe('damaged');
+      for (const p of ['tables', 'links', 'data']) {
+        expect(line(p).textContent).toContain('not checked, because the file is damaged');
+        expect(line(p).dataset.tone).not.toBe('ok');
+      }
+    });
+
+    it('zero dashboards is said as unusual, never a plain "no problems"', async () => {
+      vi.mocked(getDatabaseCheck).mockResolvedValue(
+        idle(result({ parts: parts({ data: { counts: { dashboardsTotal: 0, dashboards: 0, tabs: 0, folders: 0, tiles: 0, notes: 0 } } }) }))
+      );
+      render(DatabaseCheck);
+      await screen.findByTestId('database-check-checked');
+      expect(line('data').textContent).toContain('0 dashboards. HOPS always has at least one, so this is unusual: see Settings › Logs');
+      expect(line('data').textContent).not.toContain('no problems');
+      expect(line('data').dataset.tone).toBe('warning');
+    });
+
+    it('a part this page can\'t read, or one missing, is said as such, never fine', async () => {
+      const list = parts({ links: { state: 'mystery' } }).filter((p) => p.part !== 'tables');
+      vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ parts: list })));
+      render(DatabaseCheck);
+      await screen.findByTestId('database-check-checked');
+      for (const p of ['tables', 'links']) {
+        expect(line(p).textContent).toContain("couldn't read this part's result");
+        expect(line(p).dataset.tone).not.toBe('ok');
+      }
+    });
+
+    it('a result from before the parts were recorded: the lines without counts, said', async () => {
+      vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result()));
+      render(DatabaseCheck);
+      await screen.findByTestId('database-check-checked');
+      expect(line('file').textContent).toContain('the whole file read, no damage (counts not recorded for this check)');
+      expect(line('tables').textContent).toContain('all there (counts not recorded for this check)');
+      expect(line('links').textContent).toContain('none broken (counts not recorded for this check)');
+      expect(line('data').textContent).toContain('no problems (counts not recorded for this check)');
+    });
+
+    it('while a check runs: the bar says which part, and the last result is not shown as the current one', async () => {
+      vi.mocked(getDatabaseCheck).mockResolvedValue({
+        running: true,
+        runningSince: '2026-11-25T10:59:59Z',
+        runningTrigger: 'button',
+        runningFull: true,
+        runningPart: 4,
+        runningParts: 4,
+        runningPartName: 'data',
+        last: result({ parts: parts() })
+      });
+      render(DatabaseCheck);
+      const bar = (await screen.findByText('Checking your saved data (part 4 of 4)…')).closest('[data-progress-bar]');
+      expect(bar?.querySelector('progress')?.getAttribute('aria-label')).toBe('Progress of the database check');
+      expect(screen.queryByTestId('database-check-checked')).toBeNull();
+      expect(screen.queryByTestId('database-check-ok')).toBeNull();
+    });
   });
 });

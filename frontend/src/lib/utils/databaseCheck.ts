@@ -5,6 +5,9 @@
  * Times come from HOPS in UTC (ending Z) and are shown only through the shared dateTime formatter.
  */
 import { isIconUse, type IconUse } from '$lib/icons/iconManage';
+import { sizeText } from '$lib/backgrounds/backgroundManage';
+import { formatCount } from './formatCount';
+import { NO_REASON_SHORT } from './errors';
 
 export interface CheckFinding {
 	kind: 'damaged' | 'link' | 'data' | string;
@@ -30,6 +33,43 @@ export interface CheckResult {
 	/** Parts not run because the file is damaged: that is "damaged", never "couldn't check". */
 	skipped?: string[];
 	dataChecked: boolean;
+	/**
+	 * What was checked, part by part (Task 178), as HOPS sent it. Absent: a result from before HOPS recorded its
+	 * parts (the page then says the counts weren't recorded).
+	 */
+	parts?: CheckPart[];
+}
+
+/** The four parts, in the order they run. */
+export const PART_NAMES = ['file', 'tables', 'links', 'data'] as const;
+export type PartName = (typeof PART_NAMES)[number];
+
+/** What the saved-data part walked: filled in as it goes, so a check stopped partway says how far it got. */
+export interface DataCounts {
+	dashboardsTotal: number;
+	dashboards: number;
+	tabs: number;
+	folders: number;
+	/** The tiles that aren't notes. */
+	tiles: number;
+	notes: number;
+}
+
+/** One part of a check. A count that wasn't taken is absent, never 0. */
+export interface CheckPart {
+	part: string;
+	/** ok, problems, couldnt, skipped; anything else this page can't read (said, never ✓). */
+	state: string;
+	reason?: string;
+	problems: number;
+	/** What it found is damage to the file. */
+	damaged?: boolean;
+	sizeBytes?: number;
+	required?: number;
+	requiredFound?: number;
+	inFile?: number;
+	linkKinds?: number;
+	counts?: DataCounts;
 }
 
 /** The damage HOPS has on record, whatever the latest check said (a quick check can't see all of it). */
@@ -47,6 +87,10 @@ export interface CheckStatus {
 	runningSince?: string;
 	runningTrigger?: string;
 	runningFull?: boolean;
+	/** The part the running check is on (1-based), of how many, and its name (Task 178). */
+	runningPart?: number;
+	runningParts?: number;
+	runningPartName?: string;
 	last: CheckResult | null;
 	damaged?: DamageOnRecord;
 	/** The database is damaged, so no older backup is deleted (Task 172: the only hold). */
@@ -66,6 +110,33 @@ function parseFinding(raw: unknown): CheckFinding {
 		// A place this page can't read is left out (the text still says what is wrong), never guessed.
 		...(isIconUse(o.place) ? { place: o.place } : {})
 	};
+}
+
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
+
+function parseCounts(raw: unknown): DataCounts | undefined {
+	if (!raw || typeof raw !== 'object') return undefined;
+	const o = raw as Record<string, unknown>;
+	const keys = ['dashboardsTotal', 'dashboards', 'tabs', 'folders', 'tiles', 'notes'] as const;
+	if (keys.some((k) => num(o[k]) === undefined)) return undefined; // counts it can't read are left out, never guessed
+	return Object.fromEntries(keys.map((k) => [k, o[k]])) as unknown as DataCounts;
+}
+
+/** One part; a part this page can't read keeps an unreadable state, so it is said as such, never as fine. */
+function parsePart(raw: unknown): CheckPart | null {
+	if (!raw || typeof raw !== 'object') return null;
+	const o = raw as Record<string, unknown>;
+	if (typeof o.part !== 'string') return null;
+	const p: CheckPart = { part: o.part, state: typeof o.state === 'string' ? o.state : '', problems: num(o.problems) ?? 0 };
+	if (typeof o.reason === 'string' && o.reason) p.reason = o.reason;
+	if (o.damaged === true) p.damaged = true;
+	for (const k of ['sizeBytes', 'required', 'requiredFound', 'inFile', 'linkKinds'] as const) {
+		const v = num(o[k]);
+		if (v !== undefined) p[k] = v;
+	}
+	const counts = parseCounts(o.counts);
+	if (counts) p.counts = counts;
+	return p;
 }
 
 function parseResult(raw: unknown): CheckResult {
@@ -93,7 +164,8 @@ function parseResult(raw: unknown): CheckResult {
 		findings: o.findings.map(parseFinding),
 		...(Array.isArray(o.unchecked) ? { unchecked: o.unchecked.filter((u): u is string => typeof u === 'string') } : {}),
 		...(Array.isArray(o.skipped) ? { skipped: o.skipped.filter((u): u is string => typeof u === 'string') } : {}),
-		dataChecked: o.dataChecked === true
+		dataChecked: o.dataChecked === true,
+		...(Array.isArray(o.parts) ? { parts: o.parts.map(parsePart).filter((p): p is CheckPart => p !== null) } : {})
 	};
 }
 
@@ -108,6 +180,8 @@ export function parseCheckStatus(raw: unknown): CheckStatus {
 		...(typeof o.runningSince === 'string' && o.runningSince ? { runningSince: o.runningSince } : {}),
 		...(typeof o.runningTrigger === 'string' && o.runningTrigger ? { runningTrigger: o.runningTrigger } : {}),
 		...(o.runningFull === true ? { runningFull: true } : {}),
+		...(num(o.runningPart) && num(o.runningParts) ? { runningPart: o.runningPart as number, runningParts: o.runningParts as number } : {}),
+		...(typeof o.runningPartName === 'string' && o.runningPartName ? { runningPartName: o.runningPartName } : {}),
 		last: o.last === null || o.last === undefined ? null : parseResult(o.last),
 		...parseDamage(o.damaged),
 		...(o.cleanupHeld === true ? { cleanupHeld: true } : {})
@@ -139,7 +213,7 @@ export function checkKindWords(r: Pick<CheckResult, 'trigger' | 'full'>): string
 
 /** How many problems, in words ("1 problem", "3 problems"). */
 export function problemsWords(n: number): string {
-	return n === 1 ? '1 problem' : `${n} problems`;
+	return n === 1 ? '1 problem' : `${formatCount(n)} problems`;
 }
 
 /**
@@ -154,4 +228,156 @@ export function checkView(r: CheckResult, damaged?: DamageOnRecord): CheckView {
 	if (r.outcome === 'busy' || r.outcome === 'failed' || (r.unchecked?.length ?? 0) > 0 || r.physical !== 'sound' || !r.dataChecked) return 'couldnt';
 	if (r.count > 0 || r.findings.length > 0) return 'problems';
 	return 'ok';
+}
+
+const count = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`;
+
+/** What each part is called while it runs: "Checking the database file (part 1 of 4)…". */
+const RUNNING_WORDS: Record<PartName, string> = {
+	file: 'the database file',
+	tables: "HOPS's tables",
+	links: 'the links between records',
+	data: 'your saved data'
+};
+
+/** The running check's progress in words, or null when HOPS didn't say which part it is on. */
+export function runningPartText(s: Pick<CheckStatus, 'runningPart' | 'runningParts' | 'runningPartName'>): string | null {
+	const name = s.runningPartName as PartName | undefined;
+	if (!s.runningPart || !s.runningParts || !name || !(name in RUNNING_WORDS)) return null;
+	return `Checking ${RUNNING_WORDS[name]} (part ${s.runningPart} of ${s.runningParts})…`;
+}
+
+/** The "What was checked" heading's brackets: "full check, 26 Nov 2026, 06:52, took 1 second". */
+export function checkedHeadingWords(r: Pick<CheckResult, 'full' | 'tookMs'>, when: string, took: (ms: number) => string): string {
+	const length = r.tookMs < 1000 ? 'less than a second' : took(r.tookMs);
+	return `${r.full ? 'full check' : 'quick check'}, ${when}, took ${length}`;
+}
+
+/** How a line looks: fine, a warning (problems, couldn't check, not checked) or damage. */
+export type LineTone = 'ok' | 'warning' | 'damaged';
+
+export interface CheckedLine {
+	part: PartName;
+	/** The part's state as sent ('' or 'unknown' when it can't be read). */
+	state: string;
+	tone: LineTone;
+	/** "The database file". */
+	name: string;
+	/** "the whole file read (4.8 MB), no damage". */
+	text: string;
+}
+
+const LINE_NAMES: Record<PartName, string> = {
+	file: 'The database file',
+	tables: "HOPS's tables",
+	links: 'Links between records',
+	data: 'Your saved data'
+};
+
+const UNREADABLE_PART = "couldn't read this part's result";
+const NOT_RECORDED = ' (counts not recorded for this check)';
+const ZERO_DASHBOARDS = 'HOPS always has at least one, so this is unusual: see Settings › Logs';
+
+const problemsBelow = (n: number) => `${problemsWords(n)} (listed below)`;
+
+function dataCountsText(c: DataCounts): string {
+	return [count(c.dashboards, 'dashboard'), count(c.tabs, 'tab'), count(c.folders, 'folder'), count(c.tiles, 'tile'), count(c.notes, 'note')].join(', ');
+}
+
+function couldntText(p: CheckPart): string {
+	return `couldn't check: ${p.reason || NO_REASON_SHORT}`;
+}
+
+/** One part's line from what HOPS sent (recorded false: a result from before HOPS kept counts). */
+function partLine(name: PartName, p: CheckPart | undefined, full: boolean, recorded = true): CheckedLine {
+	const line = (state: string, tone: LineTone, text: string): CheckedLine => ({ part: name, state, tone, name: LINE_NAMES[name], text });
+	if (!p) return line('unknown', 'warning', UNREADABLE_PART);
+	const states = ['ok', 'problems', 'couldnt', 'skipped'];
+	if (!states.includes(p.state)) return line('unknown', 'warning', UNREADABLE_PART);
+	if (p.state === 'couldnt') {
+		let text = couldntText(p);
+		if (name === 'data' && p.counts && p.counts.dashboards < p.counts.dashboardsTotal) {
+			text += ` (checked ${formatCount(p.counts.dashboards)} of ${count(p.counts.dashboardsTotal, 'dashboard')})`;
+		}
+		return line(p.state, 'warning', text);
+	}
+	if (p.state === 'skipped') return line(p.state, 'warning', 'not checked, because the file is damaged');
+	const damagedAbove = 'the database is damaged, as said above';
+	if (p.damaged && p.state === 'problems' && name !== 'file' && name !== 'tables') return line(p.state, 'damaged', damagedAbove);
+	switch (name) {
+		case 'file': {
+			const how = full ? 'the whole file read' : 'a quick check of the file';
+			const size = p.sizeBytes !== undefined ? ` (${sizeText(p.sizeBytes)})` : recorded ? ' (size unknown)' : '';
+			return p.state === 'ok' ? line(p.state, 'ok', `${how}${size}, no damage`) : line(p.state, 'damaged', `${how}${size}, damaged, as said above`);
+		}
+		case 'tables': {
+			const req = p.required;
+			if (p.state === 'problems') {
+				const missing = req !== undefined && p.requiredFound !== undefined ? req - p.requiredFound : p.problems;
+				return line(p.state, 'damaged', `${formatCount(missing)} of the ${formatCount(req ?? missing)} HOPS can't work without ${missing === 1 ? 'is' : 'are'} missing, so ${damagedAbove}`);
+			}
+			if (!recorded) return line(p.state, 'ok', 'all there');
+			if (req === undefined) return line(p.state, 'ok', "the ones HOPS can't work without are there");
+			if (p.inFile === undefined) return line(p.state, 'ok', `the ${formatCount(req)} HOPS can't work without are there`);
+			return line(p.state, 'ok', `${count(p.inFile, 'table')} in all, including the ${formatCount(req)} HOPS can't work without`);
+		}
+		case 'links': {
+			const kinds = p.linkKinds !== undefined ? `${count(p.linkKinds, 'kind')} of link, ` : '';
+			const notCounted = p.linkKinds === undefined && recorded ? " (the kinds of link couldn't be counted)" : '';
+			return p.state === 'ok' ? line(p.state, 'ok', `${kinds}none broken${notCounted}`) : line(p.state, 'warning', `${kinds}${problemsBelow(p.problems)}${notCounted}`);
+		}
+		case 'data': {
+			const c = p.counts;
+			const found = p.state === 'ok' ? 'no problems' : problemsBelow(p.problems);
+			if (!c) return line(p.state, p.state === 'ok' ? 'ok' : 'warning', found);
+			if (c.dashboardsTotal === 0) {
+				// Normally never empty: said, never a plain "no problems".
+				const extra = p.state === 'ok' ? '' : `, ${found}`;
+				return line(p.state, 'warning', `0 dashboards${extra}. ${ZERO_DASHBOARDS}`);
+			}
+			return line(p.state, p.state === 'ok' ? 'ok' : 'warning', `${dataCountsText(c)}, ${found}`);
+		}
+	}
+}
+
+/**
+ * The parts of a result from before HOPS recorded them: worked out from what it did record, with
+ * "(counts not recorded for this check)"; a part it can't tell is said as such, never as fine.
+ */
+function legacyLines(r: CheckResult): CheckedLine[] {
+	const unchecked = (prefix: string) => (r.unchecked ?? []).find((u) => u.startsWith(prefix + ': '))?.slice(prefix.length + 2);
+	const skipped = (words: string) => (r.skipped ?? []).includes(words);
+	const found = (kind: string) => r.findings.filter((f) => f.kind === kind).length;
+	const fromState = (name: PartName, part: Partial<CheckPart> & { state: string }) => partLine(name, { part: name, problems: 0, ...part }, r.full, false);
+	const fileReason = unchecked('the database file');
+	const lines: CheckedLine[] = [
+		r.physical === 'sound'
+			? fromState('file', { state: 'ok' })
+			: r.physical === 'damaged'
+				? fromState('file', { state: 'problems', damaged: true, problems: 1 })
+				: fileReason
+					? fromState('file', { state: 'couldnt', reason: fileReason })
+					: partLine('file', undefined, r.full),
+		r.physical === 'sound' ? fromState('tables', { state: 'ok' }) : partLine('tables', undefined, r.full),
+		skipped('the links between records')
+			? fromState('links', { state: 'skipped' })
+			: unchecked('the links between records') !== undefined
+				? fromState('links', { state: 'couldnt', reason: unchecked('the links between records') })
+				: fromState('links', { state: found('link') > 0 ? 'problems' : 'ok', problems: found('link') }),
+		skipped("HOPS's own data")
+			? fromState('data', { state: 'skipped' })
+			: unchecked("HOPS's own data") !== undefined
+				? fromState('data', { state: 'couldnt', reason: unchecked("HOPS's own data") })
+				: !r.dataChecked
+					? fromState('data', { state: 'couldnt', reason: 'HOPS was still starting' })
+					: fromState('data', { state: found('data') > 0 ? 'problems' : 'ok', problems: found('data') })
+	];
+	// Each line that would carry counts says they weren't recorded.
+	return lines.map((l) => (l.state === 'unknown' || l.state === 'skipped' || l.state === 'couldnt' ? l : { ...l, text: l.text + NOT_RECORDED }));
+}
+
+/** The "What was checked" lines, one per part, always all four: a part that didn't run says why. */
+export function checkedLines(r: CheckResult): CheckedLine[] {
+	if (!r.parts) return legacyLines(r);
+	return PART_NAMES.map((name) => partLine(name, r.parts?.find((p) => p.part === name), r.full));
 }

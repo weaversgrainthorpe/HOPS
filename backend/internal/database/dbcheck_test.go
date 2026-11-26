@@ -581,7 +581,7 @@ func TestCheckErrWords_Plain(t *testing.T) {
 func TestCheck_DataSideCouldntCheckDoesNotHoldCleanups(t *testing.T) {
 	bm, dbPath := setupBackupTest(t)
 	db := openDB(t, dbPath)
-	bm.SetDataChecker(func(context.Context, CheckQuerier, func(CheckFinding)) error {
+	bm.SetDataChecker(func(context.Context, CheckQuerier, func(CheckFinding), *DataCounts) error {
 		return &PlainCheckError{Words: "HOPS couldn't read its list of backgrounds"}
 	})
 	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{Count: 10} })

@@ -83,10 +83,14 @@ func (r *Router) recheckAfterSave() {
 }
 
 // checkStoredData is the database.DataChecker the router installs.
-func (r *Router) checkStoredData(ctx context.Context, q database.CheckQuerier, emit func(database.CheckFinding)) error {
+// It counts what it walks in counts as it goes (Task 178): the dashboards,
+// tabs, folders, tiles and notes, from the walk the checks already do.
+func (r *Router) checkStoredData(ctx context.Context, q database.CheckQuerier, emit func(database.CheckFinding), counts *database.DataCounts) error {
 	var raw string
 	if err := q.QueryRowContext(ctx, "SELECT data FROM config WHERE id = 1").Scan(&raw); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
+			counts.Read = true // read: there are none
+			slog.Warn("database check: HOPS has no saved dashboards at all", "component", "backup")
 			emit(dataFinding("HOPS has no saved dashboards at all: its saved layout is missing. Restore a recent backup (Settings › Backups).", nil))
 			return nil
 		}
@@ -109,7 +113,7 @@ func (r *Router) checkStoredData(ctx context.Context, q database.CheckQuerier, e
 		slog.Warn("database check: can't read the backgrounds list", "component", "backup", "error", bgErr)
 		bg = nil
 	}
-	ck := &docCheck{r: r, emit: emit, dataDir: r.config.DataDir, pictures: map[string]string{}}
+	ck := &docCheck{r: r, emit: emit, dataDir: r.config.DataDir, pictures: map[string]string{}, counts: counts}
 	if err := ck.run(ctx, doc, bg); err != nil {
 		return err
 	}
@@ -192,6 +196,8 @@ type docCheck struct {
 	// statErr: a picture that couldn't be looked up (not "missing"): the
 	// check couldn't finish, said as such.
 	statErr error
+	// counts is what has been walked so far (never nil).
+	counts *database.DataCounts
 }
 
 func (ck *docCheck) run(ctx context.Context, doc configdoc.Obj, bg *BackgroundData) error {
@@ -200,6 +206,18 @@ func (ck *docCheck) run(ctx context.Context, doc configdoc.Obj, bg *BackgroundDa
 	}
 	ck.duplicates(doc)
 	list, _ := doc["dashboards"].([]any)
+	if ck.counts == nil {
+		ck.counts = &database.DataCounts{}
+	}
+	ck.counts.Read = true
+	for _, x := range list {
+		if _, ok := x.(configdoc.Obj); ok {
+			ck.counts.DashboardsTotal++
+		}
+	}
+	if ck.counts.DashboardsTotal == 0 {
+		slog.Warn("database check: HOPS's saved data has no dashboards", "component", "backup")
+	}
 	for i, x := range list {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -210,6 +228,7 @@ func (ck *docCheck) run(ctx context.Context, doc configdoc.Obj, bg *BackgroundDa
 			continue
 		}
 		ck.dashboard(doc, d)
+		ck.counts.Dashboards++
 	}
 	if bg != nil {
 		ck.backgroundCategories(bg)
@@ -247,17 +266,33 @@ func (ck *docCheck) dashboard(doc, d configdoc.Obj) {
 		if tab == nil {
 			continue
 		}
+		ck.counts.Tabs++
 		tp := tabIconUse(d, tab)
 		ck.pictureFields(tab, &tp)
 	}
 	configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(dash, tab configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
 		np := nodeIconUse(dash, tab, path, n)
+		ck.count(n)
 		ck.pictureFields(n, &np)
 		if n["kind"] == "tile" && needsAddress(n) {
 			ck.emit(dataFinding("This tile has no address, so clicking it opens nothing, and its Edit… dialog won't save it without one. Give it an address (Edit…), or delete it.", &np))
 		}
 		return true
 	})
+}
+
+// count counts node n: a folder, a note or another tile.
+func (ck *docCheck) count(n configdoc.Obj) {
+	switch n["kind"] {
+	case "folder":
+		ck.counts.Folders++
+	case "tile":
+		if t, _ := n["type"].(string); t == "note" {
+			ck.counts.Notes++
+		} else {
+			ck.counts.Tiles++
+		}
+	}
 }
 
 // needsAddress: a link tile (not a note or a script tile) with no address.

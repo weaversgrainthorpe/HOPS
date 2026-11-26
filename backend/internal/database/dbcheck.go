@@ -31,6 +31,12 @@ import (
 //     uses, and what a save can't see across the whole document (the api
 //     package installs that part: SetDataChecker).
 //
+// Each result says what it checked, part by part (Task 178): the file (its
+// size, and whether the whole file was read), the tables every HOPS database
+// has, the links between records, and the saved data (its dashboards, tabs,
+// folders, tiles and notes), each with its own state. The counts come from the
+// reads the check already does: there is no second pass over the data.
+//
 // It runs at every start, before every backup, and from Check database. It
 // only reads and never fixes anything. A check that couldn't run (the
 // database was busy, it took too long, a read failed) says so: it is never
@@ -142,14 +148,75 @@ type CheckResult struct {
 	// DataChecked: HOPS's own data was checked (it isn't before the data
 	// checker is installed, e.g. the backup taken before a start-up conversion).
 	DataChecked bool `json:"dataChecked"`
+	// Parts is what was checked, part by part, in the order they run: always
+	// all four (file, tables, links, data), each with its own state (Task 178).
+	Parts []CheckPart `json:"parts"`
+}
+
+// The check's parts (Task 178), as CheckPart.Part names them.
+const (
+	PartFile   = "file"   // quick_check, or integrity_check for the full check
+	PartTables = "tables" // the tables every HOPS database has
+	PartLinks  = "links"  // foreign_key_check
+	PartData   = "data"   // HOPS's own data (the data checker)
+)
+
+// A part's state.
+const (
+	PartOK       = "ok"       // it ran and found nothing
+	PartProblems = "problems" // it ran and found Problems
+	PartCouldnt  = "couldnt"  // it couldn't run (Reason says why)
+	PartSkipped  = "skipped"  // not run, because the file is damaged
+)
+
+// CheckPart is one part of a check: its state and what it counted. A count
+// that wasn't taken is absent, never 0.
+type CheckPart struct {
+	Part  string `json:"part"`
+	State string `json:"state"`
+	// Reason is why it couldn't run, in plain words (couldnt only).
+	Reason string `json:"reason,omitempty"`
+	// Problems is how many problems it found (each one is a finding).
+	Problems int `json:"problems"`
+	// Damaged: what it found is damage to the file (said in the damage box).
+	Damaged bool `json:"damaged,omitempty"`
+	// SizeBytes is the database's size (file).
+	SizeBytes *int64 `json:"sizeBytes,omitempty"`
+	// Required is how many tables every HOPS database must have, RequiredFound
+	// how many of them are there, InFile how many tables the file holds (tables).
+	Required      *int `json:"required,omitempty"`
+	RequiredFound *int `json:"requiredFound,omitempty"`
+	InFile        *int `json:"inFile,omitempty"`
+	// LinkKinds is how many kinds of link (one list's records pointing at
+	// another's) were checked (links).
+	LinkKinds *int `json:"linkKinds,omitempty"`
+	// Counts is what the data checker walked (data), when it read the document.
+	Counts *DataCounts `json:"counts,omitempty"`
+}
+
+// DataCounts is what the data checker walked: filled in as it goes, so a check
+// stopped partway says how far it got.
+type DataCounts struct {
+	// Read: the saved document was read, so the counts mean something.
+	Read bool `json:"-"`
+	// DashboardsTotal is how many dashboards there are; Dashboards how many
+	// were checked.
+	DashboardsTotal int `json:"dashboardsTotal"`
+	Dashboards      int `json:"dashboards"`
+	Tabs            int `json:"tabs"`
+	Folders         int `json:"folders"`
+	// Tiles are the tiles that aren't notes; Notes the note tiles.
+	Tiles int `json:"tiles"`
+	Notes int `json:"notes"`
 }
 
 // Sound reports whether the file was checked and found sound.
 func (r CheckResult) Sound() bool { return r.Physical == "sound" }
 
 // DataChecker checks HOPS's own data through q, calling emit for each
-// problem. An error means it couldn't finish (never "no problems").
-type DataChecker func(ctx context.Context, q CheckQuerier, emit func(CheckFinding)) error
+// problem, and counts what it walks in counts as it goes (Read once the saved
+// document is read). An error means it couldn't finish (never "no problems").
+type DataChecker func(ctx context.Context, q CheckQuerier, emit func(CheckFinding), counts *DataCounts) error
 
 // CheckQuerier is what the check reads through (*sql.DB).
 type CheckQuerier interface {
@@ -165,10 +232,13 @@ type checkState struct {
 	runningSince   time.Time
 	runningTrigger string
 	runningFull    bool
-	done           chan struct{}
-	cancel         context.CancelFunc
-	wg             sync.WaitGroup
-	last           *CheckResult
+	// The part the running check is on (1-based), of how many, and its name.
+	runningPart, runningParts int
+	runningPartName           string
+	done                      chan struct{}
+	cancel                    context.CancelFunc
+	wg                        sync.WaitGroup
+	last                      *CheckResult
 	// damagedByFull: the damage on record was found by integrity_check, which
 	// a later quick_check that passes can't clear (it checks less); the next
 	// start then runs the full check (kept across restarts).
@@ -187,11 +257,16 @@ func (bm *BackupManager) SetDataChecker(fn DataChecker) {
 // CheckStatus is what Settings › Backups shows: the last check, and the one
 // running now.
 type CheckStatus struct {
-	Running        bool         `json:"running"`
-	RunningSince   string       `json:"runningSince,omitempty"`
-	RunningTrigger string       `json:"runningTrigger,omitempty"`
-	RunningFull    bool         `json:"runningFull,omitempty"`
-	Last           *CheckResult `json:"last"`
+	Running        bool   `json:"running"`
+	RunningSince   string `json:"runningSince,omitempty"`
+	RunningTrigger string `json:"runningTrigger,omitempty"`
+	RunningFull    bool   `json:"runningFull,omitempty"`
+	// RunningPart is the part the running check is on (1-based) of
+	// RunningParts (4, or 3 without the data part), named RunningPartName.
+	RunningPart     int          `json:"runningPart,omitempty"`
+	RunningParts    int          `json:"runningParts,omitempty"`
+	RunningPartName string       `json:"runningPartName,omitempty"`
+	Last            *CheckResult `json:"last"`
 	// LastFullAt is when the full check last ran, UTC (none: "").
 	LastFullAt string `json:"lastFullAt,omitempty"`
 	// Damaged is the damage on record, whatever the latest check said (a
@@ -229,6 +304,7 @@ func (bm *BackupManager) CheckStatus() CheckStatus {
 		s.RunningSince = hopstime.Stamp(bm.chk.runningSince)
 		s.RunningTrigger = bm.chk.runningTrigger
 		s.RunningFull = bm.chk.runningFull
+		s.RunningPart, s.RunningParts, s.RunningPartName = bm.chk.runningPart, bm.chk.runningParts, bm.chk.runningPartName
 	}
 	return s
 }
@@ -246,16 +322,23 @@ func (bm *BackupManager) StartCheck(db *sql.DB, full bool, trigger string) (bool
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	bm.chk.running, bm.chk.runningSince, bm.chk.runningTrigger, bm.chk.runningFull = true, time.Now(), trigger, full
+	bm.chk.runningPart, bm.chk.runningParts, bm.chk.runningPartName = 1, partsToRun(bm.chk.data), PartFile
 	bm.chk.done, bm.chk.cancel = done, cancel
 	bm.chk.wg.Add(1)
 	bm.mu.Unlock()
+	onPart := func(n, of int, name string) {
+		bm.mu.Lock()
+		bm.chk.runningPart, bm.chk.runningParts, bm.chk.runningPartName = n, of, name
+		bm.mu.Unlock()
+	}
 	go func() {
 		defer bm.chk.wg.Done()
 		defer close(done)
 		defer cancel()
-		res := bm.CheckDatabase(ctx, db, full, trigger)
+		res := bm.checkDatabase(ctx, db, full, trigger, onPart)
 		bm.mu.Lock()
 		bm.chk.running, bm.chk.done, bm.chk.cancel = false, nil, nil
+		bm.chk.runningPart, bm.chk.runningParts, bm.chk.runningPartName = 0, 0, ""
 		bm.mu.Unlock()
 		bm.RecordCheck(res)
 	}()
@@ -402,12 +485,29 @@ const (
 	partData  = "HOPS's own data"
 )
 
-// CheckDatabase runs the three checks on db (the live database) and returns
-// the result; RecordCheck keeps it. It reads only. With a file behind db, it
+// CheckDatabase runs the checks on db (the live database) and returns the
+// result; RecordCheck keeps it. It reads only. With a file behind db, it
 // reads through a connection of its own (read-only), so a long check never
 // holds the one connection HOPS serves pages with; an in-memory database is
 // read through db itself.
-func (bm *BackupManager) CheckDatabase(parent context.Context, db *sql.DB, full bool, trigger string) (res CheckResult) {
+func (bm *BackupManager) CheckDatabase(parent context.Context, db *sql.DB, full bool, trigger string) CheckResult {
+	return bm.checkDatabase(parent, db, full, trigger, nil)
+}
+
+// partsToRun is how many parts a check runs: 4, or 3 without the data part.
+func partsToRun(data DataChecker) int {
+	if data == nil {
+		return 3
+	}
+	return 4
+}
+
+// notTried is a part's reason when an earlier part's failure stopped it.
+const notTried = "not tried, because the database file couldn't be checked"
+
+// checkDatabase is CheckDatabase, saying each part as it starts (onPart: the
+// part's number, of how many, and its name; nil: not said).
+func (bm *BackupManager) checkDatabase(parent context.Context, db *sql.DB, full bool, trigger string, onPart func(n, of int, name string)) (res CheckResult) {
 	start := time.Now()
 	res = CheckResult{Full: full, Trigger: trigger, StartedAt: start.UTC(), Physical: "unchecked", Findings: []CheckFinding{}}
 	timeout := QuickCheckTimeout
@@ -420,23 +520,53 @@ func (bm *BackupManager) CheckDatabase(parent context.Context, db *sql.DB, full 
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	c := &checkRun{ctx: ctx, timeout: timeout, res: &res}
+	bm.mu.Lock()
+	data := bm.chk.data
+	bm.mu.Unlock()
+	of := partsToRun(data)
+	// The four parts, always all said: one that doesn't run says why.
+	file := &CheckPart{Part: PartFile, State: PartOK}
+	tables := &CheckPart{Part: PartTables, State: PartOK}
+	links := &CheckPart{Part: PartLinks, State: PartOK}
+	dataPart := &CheckPart{Part: PartData, State: PartOK}
+	begin := func(n int, name string) {
+		if onPart != nil {
+			onPart(n, of, name)
+		}
+	}
 	defer func() {
+		res.Parts = []CheckPart{*file, *tables, *links, *dataPart}
 		res.CheckedAt = time.Now().UTC()
 		res.TookMs = time.Since(start).Milliseconds()
 		res.Outcome = outcomeOf(c)
 		slog.Info("database check", "component", "backup", "trigger", trigger, "full", full, "outcome", res.Outcome,
 			"problems", res.Count, "took_ms", res.TookMs)
 	}()
+	// skipRest marks the parts after a damaged file as not run.
+	skipRest := func(parts ...*CheckPart) {
+		for _, p := range parts {
+			p.State = PartSkipped
+		}
+	}
 
+	begin(1, PartFile)
 	q, closeQ, err := bm.checkConn(ctx, db)
 	if err != nil {
-		c.couldnt(partFile, err)
+		c.partFailed(file, partFile, err)
 		c.res.Unchecked = append(c.res.Unchecked, partLinks+": not checked", partData+": not checked")
+		if res.Physical == "damaged" {
+			skipRest(tables, links, dataPart)
+		} else {
+			for _, p := range []*CheckPart{tables, links, dataPart} {
+				p.State, p.Reason = PartCouldnt, notTried
+			}
+		}
 		return res
 	}
 	defer closeQ()
 
-	// 1. The file itself.
+	// 1. The file itself (and its size: the header's page count, no extra pass).
+	file.SizeBytes = databaseSize(ctx, q)
 	var detail []string
 	sound, err := physicalCheck(ctx, q, full, func(row string) {
 		if len(detail) < maxDetailRows {
@@ -445,42 +575,128 @@ func (bm *BackupManager) CheckDatabase(parent context.Context, db *sql.DB, full 
 	})
 	switch {
 	case err != nil:
-		c.couldnt(partFile, err)
+		c.partFailed(file, partFile, err)
+		if res.Physical == "damaged" {
+			skipRest(tables)
+		} else {
+			tables.State, tables.Reason = PartCouldnt, notTried
+		}
 	case !sound:
 		c.damaged("part of the database file can't be read correctly", strings.Join(detail, "\n"))
+		file.State, file.Damaged, file.Problems = PartProblems, true, 1
+		skipRest(tables)
 	default:
+		// 2. The tables every HOPS database has.
+		begin(2, PartTables)
+		required := len(requiredTables)
+		tables.Required = &required
 		if missing, err := missingTables(ctx, q); err != nil {
-			c.couldnt(partFile, err)
-		} else if len(missing) > 0 {
-			c.damaged("part of what HOPS keeps in its database is missing", "missing tables: "+strings.Join(missing, ", "))
+			c.partFailed(tables, partFile, err)
 		} else {
-			res.Physical = "sound"
+			found := required - len(missing)
+			tables.RequiredFound = &found
+			tables.InFile = tablesInFile(ctx, q)
+			if len(missing) > 0 {
+				c.damaged("part of what HOPS keeps in its database is missing", "missing tables: "+strings.Join(missing, ", "))
+				tables.State, tables.Damaged, tables.Problems = PartProblems, true, len(missing)
+			} else {
+				res.Physical = "sound"
+			}
 		}
 	}
 	// A damaged file: the rest still runs for Check database (the whole
 	// list), not before a backup (which is refused anyway).
 	if res.Physical == "damaged" && !full {
 		c.res.Skipped = append(c.res.Skipped, partLinks, partData)
+		skipRest(links, dataPart)
 		return res
 	}
 
-	// 2. The links between records.
-	if err := foreignKeyCheck(ctx, q, c.emit); err != nil {
-		c.couldnt(partLinks, err)
+	// 3. The links between records.
+	begin(3, PartLinks)
+	links.LinkKinds = linkKinds(ctx, q)
+	if err := foreignKeyCheck(ctx, q, c.emitFor(links)); err != nil {
+		c.partFailed(links, partLinks, err)
 	}
 
-	// 3. HOPS's own data.
-	bm.mu.Lock()
-	data := bm.chk.data
-	bm.mu.Unlock()
-	if data != nil {
-		res.DataChecked = true
-		if err := data(ctx, q, c.emit); err != nil {
-			res.DataChecked = false
-			c.couldnt(partData, err)
-		}
+	// 4. HOPS's own data.
+	if data == nil {
+		// Not installed yet (the backup taken before a start-up conversion).
+		dataPart.State, dataPart.Reason = PartCouldnt, "HOPS was still starting"
+		return res
+	}
+	begin(4, PartData)
+	res.DataChecked = true
+	counts := &DataCounts{}
+	err = data(ctx, q, c.emitFor(dataPart), counts)
+	if counts.Read {
+		dataPart.Counts = counts
+	}
+	if err != nil {
+		res.DataChecked = false
+		c.partFailed(dataPart, partData, err)
 	}
 	return res
+}
+
+// emitFor is emit, counting each problem as p's.
+func (c *checkRun) emitFor(p *CheckPart) func(CheckFinding) {
+	return func(f CheckFinding) {
+		p.Problems++
+		if p.State == PartOK {
+			p.State = PartProblems
+		}
+		c.emit(f)
+	}
+}
+
+// partFailed records that part p couldn't run (words: its name in the
+// Unchecked list), or, when SQLite calls the error damage, that it found the
+// file damaged.
+func (c *checkRun) partFailed(p *CheckPart, words string, err error) {
+	n, wasDamaged := len(c.res.Unchecked), c.res.Physical == "damaged"
+	c.couldnt(words, err)
+	if len(c.res.Unchecked) > n {
+		p.State, p.Reason = PartCouldnt, strings.TrimPrefix(c.res.Unchecked[n], words+": ")
+		return
+	}
+	p.State, p.Damaged = PartProblems, true
+	if !wasDamaged {
+		p.Problems++
+	}
+}
+
+// databaseSize is the database's size in bytes, from its header (nil: it
+// couldn't be read, which the page says; logged).
+func databaseSize(ctx context.Context, q CheckQuerier) *int64 {
+	var size int64
+	if err := q.QueryRowContext(ctx, "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()").Scan(&size); err != nil {
+		slog.Warn("database check: couldn't read the database's size", "component", "backup", "error", err)
+		return nil
+	}
+	return &size
+}
+
+// tablesInFile is how many tables the file holds (nil: not counted; logged).
+func tablesInFile(ctx context.Context, q CheckQuerier) *int {
+	var n int
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\_%' ESCAPE '\'`).Scan(&n); err != nil {
+		slog.Warn("database check: couldn't count the tables", "component", "backup", "error", err)
+		return nil
+	}
+	return &n
+}
+
+// linkKinds is how many kinds of link foreign_key_check checks: each pair of
+// a list and the list its records point at, as its findings are grouped (nil:
+// not counted; logged). It reads only the schema.
+func linkKinds(ctx context.Context, q CheckQuerier) *int {
+	var n int
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM (SELECT DISTINCT m.name, f."table" FROM sqlite_master m, pragma_foreign_key_list(m.name) f WHERE m.type = 'table')`).Scan(&n); err != nil {
+		slog.Warn("database check: couldn't count the kinds of link", "component", "backup", "error", err)
+		return nil
+	}
+	return &n
 }
 
 func outcomeOf(c *checkRun) string {

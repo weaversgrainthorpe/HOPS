@@ -3570,8 +3570,17 @@ What you may see:
   restoring it and refuses one that is damaged). When only part of your
   saved data couldn't be checked, the file was checked and is sound.
 
-While a check runs, **Check database** shows that it is busy; clicking it
-again starts no second check.
+Under the result, always, **What was checked** says which check it was
+(full or quick), when it ran and how long it took, then one line for each
+part, with its own result: the database file (its size, and whether the
+whole file was read or only a quick check of it), HOPS's tables, the links
+between records, and your saved data (how many dashboards, tabs, folders,
+tiles and notes it checked). A part that couldn't run says why, and one
+that wasn't run because the file is damaged says so.
+
+While a check runs, a bar shows which part it is on (for example
+*Checking your saved data (part 4 of 4)…*), and **Check database** shows
+that it is busy; clicking it again starts no second check.
 
 ### Retention
 
