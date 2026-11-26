@@ -13,6 +13,7 @@ import { readable, type Readable } from 'svelte/store';
 import shapesUrl from './zoneMap/zone-shapes.json?url&no-inline';
 import citiesUrl from './zoneMap/zone-cities.json?url&no-inline';
 import { formatDateIn, hopsNow } from '$lib/utils/dateTime';
+import { isBackendDownStatus } from '$lib/utils/errors';
 
 /** One time zone's main city: its zone name and its place on the map. */
 export interface ZoneCity {
@@ -146,9 +147,19 @@ export function readZoneMap(shapes: Raw, zones: Raw): ZoneMapData {
 /** The addresses of the map's two built files: its zone areas, then its cities. */
 export const ZONE_MAP_FILES: readonly [string, string] = [shapesUrl, citiesUrl];
 
-/** One of the map's files, from HOPS. An answer that isn't the file, or isn't readable, is a failure, said. */
+/** HOPS out of reach: no answer at all, or the service worker's (or a proxy's) 502/503/504 standing in for it. */
+const UNREACHABLE = "HOPS couldn't be reached";
+
+/** One of the map's files, from HOPS. HOPS out of reach, an answer that isn't the file, and one that isn't
+ *  readable are each a failure, said in its own words. */
 export async function fetchMapFile(url: string): Promise<unknown> {
-	const res = await fetch(url);
+	let res: Response;
+	try {
+		res = await fetch(url);
+	} catch {
+		throw new Error(UNREACHABLE);
+	}
+	if (isBackendDownStatus(res.status)) throw new Error(UNREACHABLE);
 	if (!res.ok) throw new Error("HOPS didn't send the map's data");
 	try {
 		return await res.json();

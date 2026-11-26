@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import ZoneMap from './ZoneMap.svelte';
 import { formatDateIn, hopsNow } from '$lib/utils/dateTime';
-import { readPath, readZoneMap, type ZoneMapData } from '$lib/settings/zoneMap';
+import { loadZoneMap, readPath, readZoneMap, type ZoneMapData } from '$lib/settings/zoneMap';
 
 // Tasks 175, 176 and 182: the world map under Settings › Global settings › Time zone, the row's one way in. A
 // click inside a zone's area picks that zone; off every area, the nearest city's dot within reach; else it is
@@ -292,6 +292,27 @@ describe('the Time zone map', () => {
 		await waitFor(() => expect(screen.getByTestId('zone-map-frame')).toBeTruthy());
 		expect(load).toHaveBeenCalledTimes(2);
 	});
+
+	// Review 1 of Task 179, finding 4: HOPS out of reach (no answer at all, or the service worker's 503 "Offline" for
+	// a file it hasn't kept) is said as that, never as a raw browser error or as "HOPS didn't send" it.
+	for (const [what, fails] of [
+		['no answer (the browser\'s own fetch error)', () => Promise.reject(new TypeError('Failed to fetch'))],
+		["the service worker's 503 while HOPS is out of reach", () => Promise.resolve(new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } }))]
+	] as const) {
+		it(`HOPS can't be reached (${what}): "Couldn't load the map: HOPS couldn't be reached.", with Retry`, async () => {
+			const real = globalThis.fetch;
+			globalThis.fetch = vi.fn(fails) as unknown as typeof fetch;
+			try {
+				show('', { load: () => loadZoneMap() });
+				const alert = await screen.findByRole('alert');
+				expect(alert.textContent).toContain("Couldn't load the map: HOPS couldn't be reached.");
+				expect(alert.textContent).not.toMatch(/Failed to fetch|didn't send/);
+				expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+			} finally {
+				globalThis.fetch = real;
+			}
+		});
+	}
 
 	it("the map's data reached but damaged, or far short: said as Couldn't load the map, with Retry", async () => {
 		const cities = { width: 3600, height: 1640, cities: Array.from({ length: 300 }, (_, i) => [`Etc/Z${i}`, i, i]), links: Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`Etc/Old${i}`, `Etc/Z${i}`])) };

@@ -71,8 +71,14 @@ describe("fetching the map's two files", () => {
 	it("an answer that isn't the file, or isn't readable, is said, never read as an empty map", async () => {
 		vi.stubGlobal('fetch', vi.fn(async () => new Response('Offline', { status: 503 })));
 		try {
+			// The service worker's 503 "Offline" (or a proxy's 502/503/504): HOPS is out of reach.
+			await expect(fetchMapFile(ZONE_MAP_FILES[0])).rejects.toThrow("HOPS couldn't be reached");
+			await expect(loadZoneMap()).rejects.toThrow("HOPS couldn't be reached");
+			vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
+			await expect(fetchMapFile(ZONE_MAP_FILES[0])).rejects.toThrow("HOPS couldn't be reached");
+			// HOPS answered, but not with the file.
+			vi.stubGlobal('fetch', vi.fn(async () => new Response('not here', { status: 404 })));
 			await expect(fetchMapFile(ZONE_MAP_FILES[0])).rejects.toThrow("HOPS didn't send the map's data");
-			await expect(loadZoneMap()).rejects.toThrow("HOPS didn't send the map's data");
 			vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>sign in</html>', { status: 200 })));
 			await expect(fetchMapFile(ZONE_MAP_FILES[1])).rejects.toThrow("the map's data is damaged");
 		} finally {
