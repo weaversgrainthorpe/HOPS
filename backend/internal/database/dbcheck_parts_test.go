@@ -265,25 +265,32 @@ func TestCheckParts_FileReadStoppedByDamageSaysSo(t *testing.T) {
 	}
 }
 
-// Review 1, finding 4: the status never says a check has finished while still holding the previous
-// result: the result is kept and "running" cleared in one step.
+// Review 1, finding 4 (made deterministic in re-review finding 9): the status never says a check has
+// finished while it still holds the previous result. checkFinishedHook runs the moment the running
+// check's status says it has finished; the status read there must already hold this check's result.
 func TestCheckStatus_FinishedNeverShowsThePreviousResult(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hops.db")
 	db := openDB(t, path)
 	bm := NewBackupManager(path)
-	for i := 0; i < 300; i++ {
-		before := bm.CheckStatus().Last
-		_, done := bm.StartCheck(db, false, CheckByButton)
-		for {
-			st := bm.CheckStatus()
-			if !st.Running {
-				if st.Last == nil || st.Last == before {
-					t.Fatalf("run %d: finished, but the status still holds the previous result", i)
-				}
-				break
-			}
-		}
-		<-done
+	bm.RecordCheck(CheckResult{Outcome: CheckOK, Physical: "sound", Trigger: CheckAtStart, CheckedAt: time.Now().UTC()})
+	previous := bm.CheckStatus().Last
+	var seen CheckStatus
+	calls := 0
+	checkFinishedHook = func() {
+		calls++
+		seen = bm.CheckStatus()
+	}
+	t.Cleanup(func() { checkFinishedHook = nil })
+	_, done := bm.StartCheck(db, false, CheckByButton)
+	<-done
+	if calls != 1 {
+		t.Fatalf("the hook runs once, as the check finishes: %d", calls)
+	}
+	if seen.Running {
+		t.Fatalf("the hook runs once the status says finished: %+v", seen)
+	}
+	if seen.Last == nil || seen.Last == previous || seen.Last.Trigger != CheckByButton {
+		t.Fatalf("finished, but the status still holds the previous result: %+v", seen.Last)
 	}
 	bm.StopChecks()
 }

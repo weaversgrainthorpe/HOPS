@@ -317,6 +317,11 @@ func (bm *BackupManager) CheckStatus() CheckStatus {
 	return s
 }
 
+// checkFinishedHook, when set (tests only; nil in the product, so it does
+// nothing), runs the moment a check StartCheck began says it has finished: the
+// status read from inside it must already hold that check's result.
+var checkFinishedHook func()
+
 // StartCheck starts the start check or Check database in the background on
 // db (the live database), unless one is already running. It returns whether
 // this call started it, and a channel closed when the running one ends.
@@ -352,6 +357,9 @@ func (bm *BackupManager) StartCheck(db *sql.DB, full bool, trigger string) (bool
 		bm.chk.running, bm.chk.done, bm.chk.cancel = false, nil, nil
 		bm.chk.runningPart, bm.chk.runningParts, bm.chk.runningPartName = 0, 0, ""
 		bm.mu.Unlock()
+		if checkFinishedHook != nil {
+			checkFinishedHook()
+		}
 	}()
 	return true, done
 }
