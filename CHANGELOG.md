@@ -659,6 +659,9 @@ background picker and message in HOPS look and read the same.
   added an icon from a JSON description (`POST /api/icons`) is gone. Add
   icons on Settings › Icons (upload one, or add one from an address), or
   with `POST /api/icons/upload`.
+- For scripts that call HOPS's server addresses directly: the address that
+  read one detector (`GET /api/discovery/detectors/{id}`) is gone. Use the
+  list instead (`GET /api/discovery/detectors`), which has every detector.
 
 ### Security
 
