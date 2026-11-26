@@ -36,6 +36,7 @@ import * as gen from '../../../scripts/generate-zone-map.mjs';
 import { readMapFileFromDisk } from '../../test/zoneMapFiles';
 import * as refresh from '../../../scripts/zone-map/refresh-zone-shapes.mjs';
 import * as hoursGen from '../../../scripts/zone-map/zone-hours.mjs';
+import * as tzRefresh from '../../../scripts/zone-map/refresh-tzdata.mjs';
 
 // Tasks 175, 176 and 185: the Time zone map's data (built in: every zone's area from timezone-boundary-builder,
 // © OpenStreetMap contributors, ODbL; every zone's hours from tzdata's zone1970.tab and zic input) and the pick
@@ -110,8 +111,8 @@ describe('the built-in map data', () => {
 		const map = await loadZoneMap(readMapFileFromDisk);
 		expect(map.hours.get('Europe/Paris')).toEqual(PARIS_HOURS);
 		expect(map.hours.get('Europe/London')).toEqual({ std: 0, summer: { offset: 60, starts: '03-28', ends: '10-31' } });
-		// Ireland's summer time is its standard time in tzdata's main form: HOPS's copy is the rearguard form, so
-		// winter is the standard one, as for everyone else.
+		// Ireland's summer time is its standard time in tzdata's main form (winter is a negative save): the smaller
+		// offset is taken as the standard one, so winter is, as for everyone else.
 		expect(map.hours.get('Europe/Dublin')).toEqual(map.hours.get('Europe/London'));
 		expect(map.hours.get('Africa/Lagos')).toEqual({ std: 60, summer: null });
 		expect(map.hours.get('Asia/Kolkata')).toEqual({ std: 330, summer: null });
@@ -583,6 +584,30 @@ describe('the generator', () => {
 		// No city places any more (Task 185): the zones are names and hours only.
 		expect(out.cities).toBeUndefined();
 		expect(out.source).toContain('tzdata 2026f');
+	});
+	it("HOPS's tzdata.zi is the one the refresh built from the official tarball (its checksum recorded), main form", () => {
+		const zi = readFileSync(gen.TZDATA_SRC);
+		expect(refresh.sha256(zi)).toBe(tzRefresh.TZDATA_ZI_SHA256);
+		expect(tzRefresh.TZDATA_OUT).toBe(gen.TZDATA_SRC);
+		// Main form: no "# dataform" line (zishrink.awk writes one only for the other forms).
+		expect(zi.toString('utf8')).not.toContain('# dataform');
+		expect(tzRefresh.TARBALL_URL).toBe('https://data.iana.org/time-zones/releases/tzdata2026f.tar.gz');
+	});
+	it("the refresh runs the Makefile's two awk steps for tzdata.zi, with its values; and refuses a result of another version or far short", () => {
+		const [guard, shrink] = tzRefresh.zicSteps('2026f');
+		expect(guard).toEqual({
+			args: ['-v', 'DATAFORM=main', '-v', 'PACKRATDATA=', '-v', 'PACKRATLIST=', '-f', 'ziguard.awk', 'africa', 'antarctica', 'asia', 'australasia', 'europe', 'northamerica', 'southamerica', 'etcetera', 'factory', 'backward'],
+			out: 'main.zi'
+		});
+		expect(shrink.args).toEqual([
+			'-v', 'dataform=main',
+			'-v', 'deps=ziguard.awk africa antarctica asia australasia europe northamerica southamerica etcetera factory backward zishrink.awk',
+			'-v', 'redo=posix_only', '-v', 'version=2026f', '-f', 'zishrink.awk', 'main.zi'
+		]);
+		expect(shrink.out).toBe('tzdata.zi');
+		expect(() => tzRefresh.checkZi(`# version 2026e\n${'x'.repeat(60_000)}`)).toThrow("doesn't start \"# version 2026f\"");
+		expect(() => tzRefresh.checkZi('# version 2026f\nR x\n')).toThrow('is only 20 bytes');
+		expect(() => tzRefresh.checkZi(readFileSync(gen.TZDATA_SRC, 'utf8'))).not.toThrow();
 	});
 	it('a zone with no hours fails the build, naming it; so does tzdata.zi of another version', () => {
 		const TZ = readFileSync(gen.TZDATA_SRC, 'utf8');

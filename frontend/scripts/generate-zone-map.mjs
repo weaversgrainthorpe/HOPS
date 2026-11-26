@@ -12,7 +12,8 @@
 //     tzdata TZDATA_VERSION below, in its order (the keyboard's groups stand for the first zone listed). Its
 //     cities' places are no longer used (Task 185: no city dots). Update the copies and the version together;
 //   - the hours (Task 185): HOPS's own copy of tzdata's zic input in one file, scripts/zone-map/tzdata.zi (public
-//     domain; its first line says its version, which must be TZDATA_VERSION), read by zone-map/zone-hours.mjs:
+//     domain; built from the official tarball's main form by zone-map/refresh-tzdata.mjs, run by hand; its first
+//     line says its version, which must be TZDATA_VERSION), read by zone-map/zone-hours.mjs:
 //     each zone's offsets in RULES_YEAR;
 //   - the linked zones (Task 182): HOPS's own copy of tzdata's `backward` (public domain),
 //     scripts/zone-map/backward: each old or merged zone name (Europe/Amsterdam) with the listed zone whose
