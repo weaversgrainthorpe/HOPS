@@ -15,7 +15,7 @@
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReasonInline } from '$lib/utils/errors';
   import { browserKnowsZone, formatDateIn, hopsNow } from '$lib/utils/dateTime';
-  import { cityFor, cityStep, hitAt, insideRings, loadZoneMap, nearestCity, type Direction, type ZoneCity, type ZoneMapData, type ZoneShape } from '$lib/settings/zoneMap';
+  import { cityFor, cityStep, hitAt, insideRings, loadZoneMap, nearestCity, type Direction, type Hit, type ZoneCity, type ZoneMapData, type ZoneShape } from '$lib/settings/zoneMap';
 
   interface Props {
     /** What the Time zone box holds now (typed or picked). */
@@ -62,10 +62,18 @@
   }
   onMount(() => void fetchMap());
 
-  // The time shown beside a city is the time now: it moves on while the map is open.
+  // The time shown beside a city is the time now: it moves on at each minute's turn (by HOPS's clock) while
+  // the map is open, so it never shows a minute that has passed; one wake-up a minute on a Pi Zero.
   let now = $state(hopsNow());
-  const tick = setInterval(() => (now = hopsNow()), 15_000);
-  onDestroy(() => clearInterval(tick));
+  /** How long until the next minute's turn, by HOPS's clock (a few ms past it, so the new minute shows). */
+  const toNextMinute = () => 60_000 - (hopsNow() % 60_000) + 5;
+  let tick: ReturnType<typeof setTimeout> | undefined;
+  function nextMinute() {
+    now = hopsNow();
+    tick = setTimeout(nextMinute, toNextMinute());
+  }
+  tick = setTimeout(nextMinute, toNextMinute());
+  onDestroy(() => clearTimeout(tick));
 
   /** The map's width on screen: dots are a fixed size on screen, whatever the map's. */
   let shownWidth = $state(0);
@@ -115,8 +123,11 @@
   /** The city the pointer is near, or the keyboard is on (ringed). */
   let cursor = $state<ZoneCity | null>(null);
   let byKeyboard = $state(false);
-  /** A click on open sea: said, nothing picked. */
-  let seaClick = $state(false);
+  /** Whether the pointer's ring sits on that fill (pointing inside the chosen zone): then it is drawn in the
+   *  colour for things on the accent, as the marked dot is. */
+  const ringOnFill = $derived(!!(cursor && chosenArea && insideRings(chosenArea.rings, cursor.x, cursor.y)));
+  /** A click that picked nothing, said: on open sea, or on land no time zone covers. */
+  let nothingHere = $state<'' | 'sea' | 'unzoned'>('');
   /** A click on a city that can't be picked: said, nothing picked. */
   let problem = $state('');
 
@@ -131,7 +142,9 @@
       const at = t ? `, ${t} there now` : '';
       return byKeyboard ? `${cursor.zone}${at}. Press Enter to choose it.` : `${cursor.zone}${at}. Click to choose it.`;
     }
-    if (seaClick) return "That's open sea, so nothing was chosen. Click on land or on a city's dot.";
+    if (nothingHere === 'sea') return "That's open sea, so nothing was chosen. Click on land or on a city's dot.";
+    if (nothingHere === 'unzoned')
+      return "No time zone covers that part of Antarctica, so nothing was chosen. Click on another area or a city's dot.";
     const v = value.trim();
     if (typed) {
       const t = timeIn(typed.city.zone);
@@ -145,21 +158,21 @@
   });
 
   let svgEl = $state<SVGSVGElement | null>(null);
-  /** The city of the zone under the pointer (by the hit rule in zoneMap.ts's hitAt), or null on open sea. */
-  function under(e: MouseEvent | PointerEvent): ZoneCity | null {
+  /** What the pointer is on, by the hit rule in zoneMap.ts's hitAt (null: open sea). */
+  function under(e: MouseEvent | PointerEvent): Hit {
     if (!map || !svgEl) return null;
     const r = svgEl.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return null;
     const x = ((e.clientX - r.left) * map.width) / r.width;
     const y = ((e.clientY - r.top) * map.height) / r.height;
     const perPx = map.width / r.width;
-    return hitAt(map, x, y, NEAR_PX * perPx, ON_DOT_PX * perPx)?.city ?? null;
+    return hitAt(map, x, y, NEAR_PX * perPx, ON_DOT_PX * perPx);
   }
 
   function onmove(e: PointerEvent) {
     byKeyboard = false;
-    cursor = under(e);
-    if (cursor) seaClick = false;
+    cursor = under(e)?.city ?? null;
+    if (cursor) nothingHere = '';
   }
 
   function onleave() {
@@ -169,19 +182,19 @@
   function pick(city: ZoneCity) {
     const why = whyNot(city.zone);
     problem = why;
-    seaClick = false;
+    nothingHere = '';
     if (!why) onpick(city.zone);
   }
 
   function onclick(e: MouseEvent) {
-    const city = under(e);
-    if (!city) {
+    const hit = under(e);
+    if (!hit?.city) {
       problem = '';
       cursor = null;
-      seaClick = true;
+      nothingHere = hit?.by === 'unzoned' ? 'unzoned' : 'sea';
       return;
     }
-    pick(city);
+    pick(hit.city);
   }
 
   const KEYS: Record<string, Direction> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
@@ -191,7 +204,7 @@
     if (dir) {
       e.preventDefault();
       byKeyboard = true;
-      seaClick = false;
+      nothingHere = '';
       const from = cursor ?? typed?.city ?? nearestCity(map.cities, map.width / 2, map.height / 2)?.city ?? null;
       if (!from) return;
       // The first arrow starts from the marked city (or the middle of the map); each next one moves on.
@@ -247,6 +260,10 @@
         {#each map.shapes as z (z.zone)}
           <path class="zone" d={z.d} data-zone-area={z.zone} />
         {/each}
+        {#if map.unzoned}
+          <!-- Land no time zone covers (a sector of Antarctica): drawn like other land; a click there says so. -->
+          <path class="zone" d={map.unzoned.d} data-unzoned="" />
+        {/if}
         <!-- The marked zone and the pointed one, drawn again over their neighbours so their whole edge shows. -->
         {#if chosenArea}
           <path class="zone chosen" d={chosenArea.d} data-chosen-area={chosenArea.zone} />
@@ -280,7 +297,7 @@
           />
         {/if}
         {#if cursor}
-          <circle class="ring" cx={cursor.x} cy={cursor.y} r={units(RING_PX)} data-near={cursor.zone} />
+          <circle class="ring" class:on-fill={ringOnFill} cx={cursor.x} cy={cursor.y} r={units(RING_PX)} data-near={cursor.zone} />
         {/if}
       </svg>
     </div>
@@ -309,7 +326,7 @@
     min-height: 1.5em;
   }
 
-  /* The sea is the page's own background; the land a step lighter, edged in the theme's border colour. */
+  /* The sea is the page's own background; the frame round it is edged in the theme's border colour. */
   .frame {
     clear: both;
     border: 1px solid var(--border);
@@ -333,12 +350,19 @@
   .credit {
     margin: 0.5rem 0 0;
   }
-  /* Every zone's area: the land a step lighter than the sea, each zone edged a step stronger than the border colour. */
+  /* Every zone's area: the land a step lighter than the sea, each zone edged in a line a step stronger than
+     the theme's border colour. */
   .zone {
     fill: var(--bg-tertiary);
     fill-rule: evenodd;
-    /* A step stronger than --border, so the borders show in the dark theme too, without outweighing the
-       2 px edges of the pointed and chosen zones. */
+    /* The thin zone borders BORROW --scrollbar-thumb (a token named for the scrollbar; HOPS has no map-border
+       token, and the owner asked for an existing one, 2026-11-26): it is a step stronger than --border in every
+       preset, so the borders show in the dark theme too, without outweighing the 2 px edges below. If a preset
+       changes its scrollbar colour, these lines change with it.
+       They are decoration (owner, 2026-11-26: "Fine as they are … Treat them as background detail: you always
+       see the strong edge and the zone's name for what a click picks"), so they are not held to 3:1: about
+       1.75:1 on the land in dark default and 2.8:1 in light. The pointed and chosen zones' 2 px edges carry
+       the meaning, at 3.5:1 or more everywhere. */
     stroke: var(--scrollbar-thumb);
     stroke-width: 0.5px;
     vector-effect: non-scaling-stroke;
@@ -385,5 +409,9 @@
     stroke-width: 2.5px;
     vector-effect: non-scaling-stroke;
     pointer-events: none;
+  }
+  /* The ring inside the chosen zone, on its accent fill. */
+  .ring.on-fill {
+    stroke: var(--on-accent);
   }
 </style>

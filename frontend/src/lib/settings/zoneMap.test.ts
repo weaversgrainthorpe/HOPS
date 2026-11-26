@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { gzipSync, deflateRawSync } from 'node:zlib';
@@ -125,7 +125,7 @@ describe('the built-in map data', () => {
 		const map = await loadZoneMap();
 		const detroit = map.cities.find((c) => c.zone === 'America/Detroit')!;
 		expect(zoneAt(map.shapes, detroit.x, detroit.y)?.zone).toBe('America/Toronto');
-		expect(hitAt(map, detroit.x + 3, detroit.y - 3, NEAR, ON_DOT)?.city.zone).toBe('America/Detroit');
+		expect(hitAt(map, detroit.x + 3, detroit.y - 3, NEAR, ON_DOT)?.city?.zone).toBe('America/Detroit');
 		// 84°W 47°N, northern Ontario, far from any dot: the area.
 		expect(hitAt(map, 960, 370, NEAR, ON_DOT)).toMatchObject({ city: { zone: 'America/Toronto' }, by: 'area' });
 		// 84.5°W 45.5°N, the top of Michigan's lower peninsula, away from every dot: Detroit by its area.
@@ -141,24 +141,32 @@ describe('the built-in map data', () => {
 		}
 	});
 
+	it('the sector of Antarctica no time zone covers is drawn as land, and a click there is said as that', async () => {
+		const map = await loadZoneMap();
+		expect(map.unzoned).not.toBeNull();
+		// 11°W 79°S, inside the sector (17°W to 5.5°W).
+		expect(hitAt(map, 1690, 1620, 30 * 5, 6 * 5)).toEqual({ city: null, by: 'unzoned' });
+		expect(zoneAt(map.shapes, 1690, 1620)).toBeNull();
+	});
+
 	it('a click inside Ireland, away from Dublin, picks Europe/Dublin; inside Great Britain, Europe/London', async () => {
 		const map = await loadZoneMap();
 		// 8.5°W 52.7°N, County Limerick.
-		expect(hitAt(map, 1715, 313, 1)?.city.zone).toBe('Europe/Dublin');
+		expect(hitAt(map, 1715, 313, 1)?.city?.zone).toBe('Europe/Dublin');
 		// 1.5°W 53°N, the English Midlands.
-		expect(hitAt(map, 1785, 310, 1)?.city.zone).toBe('Europe/London');
+		expect(hitAt(map, 1785, 310, 1)?.city?.zone).toBe('Europe/London');
 		// Kenya, Bolivia and Thailand have their own zones too.
-		expect(hitAt(map, 2180, 840, 1)?.city.zone).toBe('Africa/Nairobi'); // 38°E 0°
-		expect(hitAt(map, 1150, 1010, 1)?.city.zone).toBe('America/La_Paz'); // 65°W 17°S
-		expect(hitAt(map, 2810, 680, 1)?.city.zone).toBe('Asia/Bangkok'); // 101°E 16°N
+		expect(hitAt(map, 2180, 840, 1)?.city?.zone).toBe('Africa/Nairobi'); // 38°E 0°
+		expect(hitAt(map, 1150, 1010, 1)?.city?.zone).toBe('America/La_Paz'); // 65°W 17°S
+		expect(hitAt(map, 2810, 680, 1)?.city?.zone).toBe('Asia/Bangkok'); // 101°E 16°N
 	});
 
 	it('the 180° line: Fiji is drawn and picked on both sides of it, and no edge runs across the map', async () => {
 		const map = await loadZoneMap();
 		const west = pointInside(map, 'Pacific/Fiji', (b) => b[2] > 3500); // just west of 180°
 		const east = pointInside(map, 'Pacific/Fiji', (b) => b[0] < 100); // just east of it
-		expect(hitAt(map, west[0], west[1], 1)?.city.zone).toBe('Pacific/Fiji');
-		expect(hitAt(map, east[0], east[1], 1)?.city.zone).toBe('Pacific/Fiji');
+		expect(hitAt(map, west[0], west[1], 1)?.city?.zone).toBe('Pacific/Fiji');
+		expect(hitAt(map, east[0], east[1], 1)?.city?.zone).toBe('Pacific/Fiji');
 		// So are Chukotka, Kiribati and New Zealand.
 		for (const zone of ['Asia/Anadyr', 'Pacific/Tarawa', 'Pacific/Auckland']) {
 			const s = map.shapes.find((z) => z.zone === zone)!;
@@ -204,6 +212,12 @@ describe('damaged map data is said, never drawn as an empty map', () => {
 		// Its file is said as damaged, not drawn.
 		expect(() => readZoneMap({ ...shapes(), zones: [['Etc/Z0', bad], ...shapes().zones.slice(1)] }, cities)).toThrow("the map's time zone shapes are damaged");
 	});
+	it('land with no time zone, when the file has it, must be a readable outline', () => {
+		expect(readZoneMap({ ...shapes(), unzoned: SQUARE }, cities).unzoned?.box).toEqual([0, 0, 10, 10]);
+		expect(readZoneMap({ ...shapes(), unzoned: '' }, cities).unzoned).toBeNull();
+		expect(() => readZoneMap({ ...shapes(), unzoned: 'M0 0 x' }, cities)).toThrow("the map's time zone shapes are damaged");
+		expect(() => readZoneMap({ ...shapes(), unzoned: 7 }, cities)).toThrow("the map's time zone shapes are damaged");
+	});
 	it('the same zone twice is a damaged file, never drawn', () => {
 		expect(() => readZoneMap({ ...shapes(), zones: [...shapes().zones, ['Etc/Z0', SQUARE]] }, cities)).toThrow("the map's time zone shapes are damaged");
 	});
@@ -248,13 +262,22 @@ describe('inside an area', () => {
 	});
 	it('what a click picks: on a dot, its city; else inside an area, that zone; else the nearest dot within reach; else nothing', () => {
 		const sq = 'M1700 300l100 0 0 100-100 0z';
-		const map: ZoneMapData = { width: 3600, height: 1640, shapes: [{ zone: 'Europe/Paris', d: sq, ...readPath(sq) }], cities: CITIES };
+		const ice = 'M2000 1500l100 0 0 100-100 0z';
+		const map: ZoneMapData = {
+			width: 3600,
+			height: 1640,
+			shapes: [{ zone: 'Europe/Paris', d: sq, ...readPath(sq) }],
+			unzoned: { d: ice, ...readPath(ice) },
+			cities: CITIES
+		};
 		// On London's dot, inside Paris's area: London.
 		expect(hitAt(map, 1798, 326, 30, 5)).toEqual({ city: LONDON, by: 'dot' });
 		// Inside Paris's area, off London's dot though nearer it than Paris's.
 		expect(hitAt(map, 1790, 320, 30, 5)).toEqual({ city: PARIS, by: 'area' });
 		// Off every area (Tokyo has a dot only here): the nearest dot within reach.
 		expect(hitAt(map, 3180, 470, 30, 5)).toEqual({ city: TOKYO, by: 'near' });
+		// Land no time zone covers: said as that, never as sea.
+		expect(hitAt(map, 2050, 1550, 30, 5)).toEqual({ city: null, by: 'unzoned' });
 		// Open sea.
 		expect(hitAt(map, 2600, 1200, 30, 5)).toBeNull();
 	});
@@ -344,6 +367,17 @@ describe('the generator', () => {
 		const out = JSON.parse(built['zone-shapes.json']);
 		expect(out.zones[0]).toEqual([tabZones[0], 'M0 740l50 0 0-50-50 0z']);
 		expect(out.source).toContain('OpenStreetMap');
+		expect(out.unzoned).toBe('');
+		expect(built.unzoned).toBe(false);
+	});
+	it('land with no time zone is written as its own outline, never as a zone', () => {
+		const built = gen.build(topo([...tabZones, gen.NO_ZONE]), TAB);
+		expect(built.shapes).toBe(312);
+		expect(built.unzoned).toBe(true);
+		const out = JSON.parse(built['zone-shapes.json']);
+		expect(out.unzoned).toMatch(/^M\d+ \d+l/);
+		expect(out.zones.map((z: string[]) => z[0])).not.toContain(gen.NO_ZONE);
+		expect(gen.NO_ZONE).toBe(refresh.NO_ZONE);
 	});
 	it('a shape whose zone isn\'t in zone1970.tab fails the build, naming it', () => {
 		expect(() => gen.build(topo([...tabZones, 'Europe/Amsterdam']), TAB)).toThrow('unrecognised zone "Europe/Amsterdam" in the zone shapes: zone1970.tab has no such zone');
@@ -352,6 +386,29 @@ describe('the generator', () => {
 		expect(() => gen.build(topo(tabZones.slice(0, 279)), TAB)).toThrow('only 279 zones have a shape, not the 280 or more there should be: refusing to write them');
 		expect(() => gen.build(topo([]), TAB)).toThrow('only 0 zones have a shape');
 		expect(() => gen.build('{"not":', TAB)).toThrow('the zone shapes file is damaged');
+	});
+	it('--check with an output out of date: exit 1, "out of date — run: npm run zonemap"', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'hops-zonemap-'));
+		try {
+			mkdirSync(join(dir, 'scripts', 'zone-map'), { recursive: true });
+			mkdirSync(join(dir, 'src', 'lib', 'settings', 'zoneMap'), { recursive: true });
+			copyFileSync(resolve(FRONTEND, 'scripts/generate-zone-map.mjs'), join(dir, 'scripts', 'generate-zone-map.mjs'));
+			copyFileSync(gen.ZONES_SRC, join(dir, 'scripts', 'zone-map', 'zone1970.tab'));
+			copyFileSync(gen.SHAPES_SRC, join(dir, 'scripts', 'zone-map', 'zone-shapes-2026f.json'));
+			const outDir = join(dir, 'src', 'lib', 'settings', 'zoneMap');
+			copyFileSync(resolve(FRONTEND, 'src/lib/settings/zoneMap/zone-cities.json'), join(outDir, 'zone-cities.json'));
+			// The built shapes, changed by one character.
+			const shapesOut = readFileSync(resolve(FRONTEND, 'src/lib/settings/zoneMap/zone-shapes.json'), 'utf8');
+			writeFileSync(join(outDir, 'zone-shapes.json'), shapesOut.replace('"Europe/Andorra","M', '"Europe/Andorra","M1'));
+			const r = spawnSync(process.execPath, [join(dir, 'scripts', 'generate-zone-map.mjs'), '--check'], { encoding: 'utf8' });
+			expect(r.status).toBe(1);
+			expect(r.stderr).toContain('src/lib/settings/zoneMap/zone-shapes.json out of date — run: npm run zonemap');
+			// Put right, it passes.
+			writeFileSync(join(outDir, 'zone-shapes.json'), shapesOut);
+			expect(spawnSync(process.execPath, [join(dir, 'scripts', 'generate-zone-map.mjs'), '--check'], { encoding: 'utf8' }).status).toBe(0);
+		} finally {
+			rmSync(dir, { recursive: true });
+		}
 	});
 	it("--check with an input missing: exit 2, \"couldn't check the time zone map: … is missing\"", () => {
 		const dir = mkdtempSync(join(tmpdir(), 'hops-zonemap-'));
@@ -417,6 +474,19 @@ describe('the refresh (run by hand; tested here with small made-up files, no net
 		expect(names.get('Asia/Brunei')?.zone).toBe('Asia/Kuching');
 		expect(unrecognised).toEqual([]);
 		expect(left).toEqual(['Etc/UTC']);
+		expect(refresh.NO_ZONE_LAND['Etc/UTC']).toContain('17°W to 5.5°W');
+	});
+	it("mapshaper not installed: \"couldn't run: mapshaper isn't installed; run npm ci in frontend/scripts/zone-map\"", async () => {
+		await expect(refresh.loadMapshaper(() => Promise.reject(new Error("Cannot find package 'mapshaper'")))).rejects.toThrow(
+			"couldn't run: mapshaper isn't installed; run npm ci in frontend/scripts/zone-map"
+		);
+		await expect(refresh.loadMapshaper(async () => ({ default: {} }))).rejects.toThrow("mapshaper isn't installed");
+		// Its own install, in its own folder: the frontend's package list doesn't have it.
+		const pkg = JSON.parse(readFileSync(resolve(FRONTEND, 'scripts/zone-map/package.json'), 'utf8'));
+		expect(pkg.devDependencies).toEqual({ mapshaper: '0.7.101' });
+		const front = JSON.parse(readFileSync(resolve(FRONTEND, 'package.json'), 'utf8'));
+		expect({ ...front.dependencies, ...front.devDependencies }).not.toHaveProperty('mapshaper');
+		expect(readFileSync(resolve(FRONTEND, 'package-lock.json'), 'utf8')).not.toContain('node_modules/mapshaper');
 	});
 	it('follows a chain of links, and refuses a name that leads nowhere, by name', () => {
 		const chain = new Map([['Old/Name', 'Mid/Name'], ['Mid/Name', 'Europe/London']]);

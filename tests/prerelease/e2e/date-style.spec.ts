@@ -183,8 +183,7 @@ test.describe('Time zone map', () => {
 		await page.mouse.move(1, 1);
 		await map.scrollIntoViewIfNeeded();
 		await page.screenshot({ path: testInfo.outputPath('zone-map-wide.png') });
-		// The map's clock moves on every 15 s, so near a minute's turn it can still show the minute before.
-		const minutes = [-16_000, 0, 60_000].map((ms) => londonNow.format(new Date(Date.now() + ms)));
+		const minutes = [0, 60_000].map((ms) => londonNow.format(new Date(Date.now() + ms)));
 		await expect(page.getByTestId('zone-map-status')).toHaveText(new RegExp(`^Marked: Europe/London, (${minutes.join('|')}) there now\\.$`));
 		await row.getByRole('button', { name: 'Save' }).click();
 		await expect(row.getByRole('button', { name: 'Save' })).toBeDisabled();

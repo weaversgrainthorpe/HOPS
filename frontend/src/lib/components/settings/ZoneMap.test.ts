@@ -13,9 +13,12 @@ import { readPath, readZoneMap, type ZoneMapData } from '$lib/settings/zoneMap';
 const LONDON_AREA = 'M1700 250l110 0 0 90-110 0z';
 /** America/New_York's: a box round New York, 1000–1100 across, 400–480 down. */
 const NEW_YORK_AREA = 'M1000 400l100 0 0 80-100 0z';
+const ICE = 'M2400 1500l100 0 0 100-100 0z';
 const MAP: ZoneMapData = {
 	width: 3600,
 	height: 1640,
+	// Land no time zone covers: a box far from every dot, 2400–2500 across, 1500–1600 down.
+	unzoned: { d: ICE, ...readPath(ICE) },
 	// Paris, Tokyo and Mars have a dot only here (as a small island has).
 	shapes: [
 		{ zone: 'Europe/London', d: LONDON_AREA, ...readPath(LONDON_AREA) },
@@ -155,6 +158,45 @@ describe('the Time zone map', () => {
 		expect(status()).toBe('"Europe/Amsterdam" has no city of its own on the map, so none is marked.');
 		await rerender({ value: '' });
 		expect(status()).toBe("Click where you are, or type a place's name in the box.");
+	});
+
+	it('a click on land no time zone covers (part of Antarctica) picks nothing and says so', async () => {
+		const { onpick } = show('Europe/London');
+		await frame();
+		expect(document.querySelector('path[data-unzoned]')?.getAttribute('d')).toBe(ICE);
+		await fireEvent.click(await frame(), { clientX: 2450, clientY: 1550 });
+		expect(onpick).not.toHaveBeenCalled();
+		expect(status()).toBe("No time zone covers that part of Antarctica, so nothing was chosen. Click on another area or a city's dot.");
+		// The open sea is still said as sea.
+		await fireEvent.click(await frame(), { clientX: 2600, clientY: 1200 });
+		expect(status()).toBe("That's open sea, so nothing was chosen. Click on land or on a city's dot.");
+	});
+
+	it("pointing inside the chosen zone, the ring is drawn in the colour for things on the accent fill", async () => {
+		show('Europe/London');
+		await fireEvent.pointerMove(await frame(), { clientX: 1720, clientY: 270 });
+		const ring = document.querySelector('[data-near]')!;
+		expect(ring.getAttribute('data-near')).toBe('Europe/London');
+		expect(ring.classList.contains('on-fill')).toBe(true);
+		// Outside it (New York's area), the ring as before.
+		await fireEvent.pointerMove(await frame(), { clientX: 1090, clientY: 470 });
+		expect(document.querySelector('[data-near]')?.classList.contains('on-fill')).toBe(false);
+	});
+
+	it("the time there now moves on at each minute's turn, never showing a minute that has passed", async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'Date'] });
+		try {
+			vi.setSystemTime(new Date('2026-11-26T12:00:50Z'));
+			show('Europe/London');
+			await vi.waitFor(() => expect(screen.getByTestId('zone-map-status')).toBeTruthy());
+			expect(status()).toBe(`Marked: Europe/London, ${timeIn('Europe/London')} there now.`);
+			expect(status()).toContain('12:00');
+			// 11 s on, the minute has turned: the line says 12:01 at once (not up to 15 s later).
+			await vi.advanceTimersByTimeAsync(11_000);
+			expect(status()).toContain('12:01');
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('a click on open sea, off every area and far from any dot, picks nothing and says so', async () => {

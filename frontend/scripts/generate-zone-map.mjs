@@ -34,6 +34,8 @@ export const TOP_LAT = 84;
 export const BOTTOM_LAT = -80;
 export const WIDTH = 3600;
 export const HEIGHT = (TOP_LAT - BOTTOM_LAT) * 10;
+/** The name HOPS's copy gives land with no time zone (refresh-zone-shapes.mjs's NO_ZONE). */
+export const NO_ZONE = 'no zone';
 /** Fewer zone shapes than this is a broken input, never written (the full set is 300 or so). */
 export const FEWEST_SHAPES = 280;
 
@@ -153,6 +155,9 @@ export function zoneCities(text) {
  */
 export function zoneShapes(topo, cities) {
 	const rings = zoneRings(topo);
+	// Land with no time zone (a sector of Antarctica): drawn as land, picked as nothing.
+	const unzoned = rings.has(NO_ZONE) ? ringsPath(rings.get(NO_ZONE)) : '';
+	rings.delete(NO_ZONE);
 	const listed = new Set(cities.map((c) => c[0]));
 	for (const zone of rings.keys()) if (!listed.has(zone)) throw new Error(`unrecognised zone "${zone}" in the zone shapes: zone1970.tab has no such zone`);
 	const shapes = [];
@@ -162,7 +167,7 @@ export function zoneShapes(topo, cities) {
 		if (d) shapes.push([zone, d]);
 		else dotOnly.push(zone);
 	}
-	return { shapes, dotOnly };
+	return { shapes, dotOnly, unzoned };
 }
 
 /** Both files' text, from the inputs. */
@@ -176,19 +181,19 @@ export function build(shapesText = readFileSync(SHAPES_SRC, 'utf8'), zonesText =
 	} catch {
 		throw new Error('the zone shapes file is damaged (not JSON)');
 	}
-	const { shapes, dotOnly } = zoneShapes(topo, cities);
+	const { shapes, dotOnly, unzoned } = zoneShapes(topo, cities);
 	if (shapes.length < FEWEST_SHAPES)
 		throw new Error(`only ${shapes.length} zones have a shape, not the ${FEWEST_SHAPES} or more there should be: refusing to write them`);
 	const source = `timezone-boundary-builder ${TZDATA_VERSION}, © OpenStreetMap contributors, ODbL 1.0`;
 	// One zone a line: a change to one zone reads as a change to its line.
-	const shapesJson = `{"source":${JSON.stringify(source)},"width":${WIDTH},"height":${HEIGHT},"zones":[\n${shapes
+	const shapesJson = `{"source":${JSON.stringify(source)},"width":${WIDTH},"height":${HEIGHT},"unzoned":${JSON.stringify(unzoned)},"zones":[\n${shapes
 		.map((z) => JSON.stringify(z))
 		.join(',\n')}\n]}\n`;
 	const zones = { source: `tzdata ${TZDATA_VERSION} zone1970.tab (public domain)` };
 	const zonesJson = `{"source":${JSON.stringify(zones.source)},"width":${WIDTH},"height":${HEIGHT},"cities":[\n${cities
 		.map((c) => JSON.stringify(c))
 		.join(',\n')}\n]}\n`;
-	return { 'zone-shapes.json': shapesJson, 'zone-cities.json': zonesJson, count: cities.length, shapes: shapes.length, dotOnly };
+	return { 'zone-shapes.json': shapesJson, 'zone-cities.json': zonesJson, count: cities.length, shapes: shapes.length, dotOnly, unzoned: unzoned !== '' };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -206,7 +211,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 		console.error(`✗ couldn't build the time zone map: ${e instanceof Error ? e.message : e}`);
 		process.exit(check ? 2 : 1);
 	}
-	const summary = `${built.count} cities; ${built.shapes} zones with a shape, ${built.dotOnly.length} with a dot only (${built.dotOnly.join(', ')})`;
+	const dotOnly = built.dotOnly.length ? ` (${built.dotOnly.join(', ')})` : '';
+	const summary = `${built.count} cities; ${built.shapes} zones with a shape, ${built.dotOnly.length} with a dot only${dotOnly}${built.unzoned ? '; and land with no time zone' : ''}`;
 	const files = ['zone-shapes.json', 'zone-cities.json'];
 	if (check) {
 		const stale = files.filter((f) => !existsSync(join(OUT_DIR, f)) || readFileSync(join(OUT_DIR, f), 'utf8') !== built[f]);

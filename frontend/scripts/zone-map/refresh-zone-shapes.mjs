@@ -2,7 +2,11 @@
 // The one-off refresh of the Time zone map's zone shapes (Task 176). Run BY HAND, never by CI or a
 // normal build: it is the only step that downloads anything.
 //
-//   node scripts/zone-map/refresh-zone-shapes.mjs     (from frontend/)
+//   cd frontend/scripts/zone-map && npm ci      # once: installs the pinned mapshaper, here only
+//   node refresh-zone-shapes.mjs
+//
+// mapshaper (0.7.101, exact) has its own package.json and lock in this folder, so normal HOPS builds
+// (npm ci in frontend/) never install it or its packages; only someone refreshing the map does.
 //
 // What it does, in order (each failure is said, exits non-zero and writes nothing):
 //   1. Removes HOPS's old copy (zone-shapes-<release>.json) first, so a refresh that fails leaves no
@@ -14,8 +18,9 @@
 //   3. Names each shape by the zone HOPS lists (tzdata's zone1970.tab): a zone in the list keeps its name;
 //      any other follows tzdata's own links in `backward` (Europe/Amsterdam → Europe/Brussels) until it
 //      reaches one. A shape whose name reaches no listed zone is refused, by name ("unrecognised"),
-//      except the ones in LEFT_OUT, each with its reason.
-//   4. Runs the pinned mapshaper (a devDependency): merges shapes that now share a name (-dissolve),
+//      except the ones in NO_ZONE_LAND, each with its reason: their land is kept and drawn as land with
+//      no time zone (named NO_ZONE).
+//   4. Runs the pinned mapshaper: merges shapes that now share a name (-dissolve),
 //      thins the borders with neighbouring zones still touching (mapshaper works on shared borders, so
 //      no gaps and no overlaps), drops slivers too small to see at the map's size, and quantises.
 //   5. Refuses a result with fewer than FEWEST_ZONES zones, then writes the committed copy
@@ -44,12 +49,15 @@ export const OUT = join(here, `zone-shapes-${RELEASE}.json`);
 export const FEWEST_ZONES = 280;
 
 /**
- * Shapes the source has that are no zone in zone1970.tab and no link to one, left out on purpose. Their
- * land has no zone shape on the map: a click there picks the nearest dot, as on the sea.
+ * Shapes the source has that are no zone in zone1970.tab and no link to one. Their land is kept, merged
+ * into one shape named NO_ZONE, and drawn as land with no time zone: a click there says no time zone
+ * covers it (owner, 2026-11-26).
  */
-export const LEFT_OUT = {
-	'Etc/UTC': 'the part of Antarctica no country claims (Marie Byrd Land); it keeps UTC, which is no place in zone1970.tab'
+export const NO_ZONE_LAND = {
+	'Etc/UTC': 'a sector of Antarctica, from 17°W to 5.5°W, that the source gives UTC; UTC is no place in zone1970.tab'
 };
+/** The name the land with no time zone carries through mapshaper and into HOPS's copy (no zone has it). */
+export const NO_ZONE = 'no zone';
 
 /**
  * mapshaper's steps, after the shapes are renamed. The map is 3600 × 1640 (tenths of a degree), so
@@ -92,9 +100,9 @@ export function backwardLinks(text) {
 /**
  * The name HOPS gives each source shape: its own when zone1970.tab lists it, else the zone its tzdata
  * links lead to. `how` says which rule gave it ("listed", "linked: a → b → c", or "left out: why").
- * Names that reach no listed zone and aren't in LEFT_OUT are `unrecognised`.
+ * Names that reach no listed zone and aren't in NO_ZONE_LAND are `unrecognised`; those in it are `left`.
  */
-export function renameZones(sourceNames, tab, links, leftOut = LEFT_OUT) {
+export function renameZones(sourceNames, tab, links, leftOut = NO_ZONE_LAND) {
 	const names = new Map();
 	const unrecognised = [];
 	const left = [];
@@ -160,9 +168,23 @@ export function checkDownload(buf, want = SOURCE_SHA256) {
 /** Refuses a result with too few zones (a run that went wrong partway), saying the count. */
 export function checkZoneCount(topo, fewest = FEWEST_ZONES) {
 	const geoms = Object.values(topo?.objects ?? {})[0]?.geometries ?? [];
-	const named = geoms.filter((g) => g.type && g.type !== null && g.properties?.tzid);
+	const named = geoms.filter((g) => g.type && g.properties?.tzid && g.properties.tzid !== NO_ZONE);
 	if (named.length < fewest) throw new Error(`only ${named.length} zones came out, not the ${fewest} or more there should be: refusing to write them`);
 	return named.length;
+}
+
+export const MAPSHAPER_MISSING = "couldn't run: mapshaper isn't installed; run npm ci in frontend/scripts/zone-map";
+
+/** The pinned mapshaper, from this folder's own install; a plain "how to install it" when it isn't there. */
+export async function loadMapshaper(load = () => import('mapshaper')) {
+	try {
+		const m = await load();
+		const ms = m?.default ?? m;
+		if (typeof ms?.applyCommands !== 'function') throw new Error('not mapshaper');
+		return ms;
+	} catch {
+		throw new Error(MAPSHAPER_MISSING);
+	}
 }
 
 async function download() {
@@ -193,6 +215,10 @@ async function download() {
 }
 
 async function main() {
+	// Checked first, before anything is removed or downloaded.
+	const mapshaper = await loadMapshaper();
+	// A half-written copy left by a refresh that crashed goes too.
+	if (existsSync(`${OUT}.part`)) rmSync(`${OUT}.part`);
 	if (existsSync(OUT)) {
 		rmSync(OUT);
 		console.log(`  removed the old copy first: ${OUT} (git checkout brings it back if this refresh fails)`);
@@ -212,22 +238,21 @@ async function main() {
 		links
 	);
 	if (unrecognised.length) throw new Error(`unrecognised zones in the source (in neither zone1970.tab nor linked to it by backward): ${unrecognised.join(', ')}`);
-	for (const z of left) console.log(`  left out ${z}: ${LEFT_OUT[z]}`);
-	geo.features = geo.features.filter((f) => names.has(f.properties.tzid));
+	for (const z of left) console.log(`  land with no time zone, from ${z}: ${NO_ZONE_LAND[z]}`);
+	const unzoned = new Set(left);
+	geo.features = geo.features.filter((f) => names.has(f.properties.tzid) || unzoned.has(f.properties.tzid));
 	let renamed = 0;
 	for (const f of geo.features) {
 		const n = names.get(f.properties.tzid);
+		if (!n) {
+			f.properties = { tzid: NO_ZONE };
+			continue;
+		}
 		if (n.zone !== f.properties.tzid) renamed++;
 		f.properties = { tzid: n.zone };
 	}
 	console.log(`  ${geo.features.length} source shapes; ${renamed} renamed by tzdata's links`);
 
-	let mapshaper;
-	try {
-		mapshaper = (await import('mapshaper')).default;
-	} catch (e) {
-		throw new Error(`couldn't load mapshaper (run npm ci in frontend/): ${e instanceof Error ? e.message : e}`);
-	}
 	let out;
 	try {
 		out = await mapshaper.applyCommands(`-i zones.json ${MAPSHAPER_STEPS.join(' ')} -o zones.topojson format=topojson quantization=100000`, {
@@ -243,7 +268,8 @@ async function main() {
 	const tmp = `${OUT}.part`;
 	writeFileSync(tmp, `${JSON.stringify(topo)}\n`);
 	renameSync(tmp, OUT);
-	console.log(`✓ wrote ${OUT}: ${count} zones. Now run: npm run zonemap`);
+	const land = topo.objects?.zones?.geometries?.some((g) => g.properties?.tzid === NO_ZONE) ? ', and the land with no time zone' : '';
+	console.log(`✓ wrote ${OUT}: ${count} zones${land}. Now run: npm run zonemap`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

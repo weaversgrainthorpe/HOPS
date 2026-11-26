@@ -334,6 +334,37 @@ test('every Settings page and dialog is readable on every preset × mode; hover 
       for (const f of await mapContrast(page)) findings.push({ ...f, what: `Time zone map ${mode}/${preset}: ${f.what}` });
     }
   }
+  // Pointing inside the marked zone (London's, at London's dot): the pointer's ring sits on the accent fill,
+  // and is drawn in the colour for things on it, 3:1 or more there in every preset and mode (Task 176).
+  const londonDot = await page.getByTestId('zone-map').locator('circle[data-zone="Europe/London"]').boundingBox();
+  await page.mouse.move(londonDot!.x + londonDot!.width / 2, londonDot!.y + londonDot!.height / 2);
+  await expect(page.getByTestId('zone-map').locator('[data-near].on-fill')).toHaveCount(1);
+  for (const mode of MODES) {
+    for (const preset of PRESETS) {
+      await applyTheme(page, mode, tokens[preset][mode]);
+      const f = await page.evaluate(() => {
+        const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+        const rgb = (css: string): number[] => {
+          probe.clearRect(0, 0, 1, 1);
+          probe.fillStyle = css;
+          probe.fillRect(0, 0, 1, 1);
+          return Array.from(probe.getImageData(0, 0, 1, 1).data).slice(0, 3);
+        };
+        const lum = (c: number[]) => {
+          const [r, g, b] = c.map((x) => {
+            const v = x / 255;
+            return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const ring = getComputedStyle(document.querySelector('[data-testid="zone-map"] [data-near]')!).stroke;
+        const fill = getComputedStyle(document.querySelector('[data-testid="zone-map"] [data-chosen-area]')!).fill;
+        const x = lum(rgb(ring)), y = lum(rgb(fill));
+        return { ratio: (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05), min: 3, what: `the pointer's ring ${ring} on the marked zone's fill ${fill}` };
+      });
+      findings.push({ ...f, what: `Time zone map ${mode}/${preset}: ${f.what}` });
+    }
+  }
   await page.mouse.move(1, 1);
   await sweep('Time zone map', '[data-testid="zone-map"]');
   await visit('/settings/discovery', /Discovery/);

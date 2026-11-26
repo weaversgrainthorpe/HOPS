@@ -31,10 +31,12 @@ export interface ZoneMapData {
 	height: number;
 	/** Every zone with an area big enough to see; a zone without one (a small island) has its dot only. */
 	shapes: ZoneShape[];
+	/** Land no time zone covers (a sector of Antarctica): drawn as land, picked as nothing. */
+	unzoned: { d: string; rings: number[][]; box: [number, number, number, number] } | null;
 	cities: ZoneCity[];
 }
 
-type Raw = { width?: unknown; height?: unknown; zones?: unknown; cities?: unknown };
+type Raw = { width?: unknown; height?: unknown; zones?: unknown; cities?: unknown; unzoned?: unknown };
 
 /** Fewer cities than this means the file is broken: tzdata has 300+ (a normally full list never passes short). */
 const FEWEST_CITIES = 250;
@@ -116,7 +118,9 @@ export function readZoneMap(shapes: Raw, zones: Raw): ZoneMapData {
 	// Every area is a zone with a city on the map (the generator refuses any other).
 	const named = new Set(cities.map((c) => c.zone));
 	if (out.some((z) => !named.has(z.zone))) throw new Error(SHAPES_DAMAGED);
-	return { width: shapes.width, height: shapes.height, shapes: out, cities };
+	if (shapes.unzoned !== undefined && typeof shapes.unzoned !== 'string') throw new Error(SHAPES_DAMAGED);
+	const unzoned = shapes.unzoned ? { d: shapes.unzoned, ...readPath(shapes.unzoned) } : null;
+	return { width: shapes.width, height: shapes.height, shapes: out, unzoned, cities };
 }
 
 /** Loads the map's two files (each its own chunk, fetched from HOPS only when the map is opened). */
@@ -149,19 +153,16 @@ export function zoneAt(shapes: readonly ZoneShape[], x: number, y: number): Zone
 	return null;
 }
 
+/** What a click picks: a city (and by which rule), land no time zone covers, or nothing (open sea). */
+export type Hit = { city: ZoneCity; by: 'dot' | 'area' | 'near' } | { city: null; by: 'unzoned' } | null;
+
 /**
  * What the pointer at (x, y) is on, in this order: (1) on a city's dot (within `onDot` map units of it):
  * that city, whatever area its dot sits in (a city on a border, such as Detroit, can sit just over it);
- * (2) inside a zone's area: that zone's city; (3) else (the sea) the nearest city within `near` map
- * units; (4) else nothing (open sea). `by` says which.
+ * (2) inside a zone's area: that zone's city; (3) on land no time zone covers: that, so it is said;
+ * (4) else (the sea) the nearest city within `near` map units; (5) else nothing (open sea).
  */
-export function hitAt(
-	map: ZoneMapData,
-	x: number,
-	y: number,
-	near: number,
-	onDot = 0
-): { city: ZoneCity; by: 'dot' | 'area' | 'near' } | null {
+export function hitAt(map: ZoneMapData, x: number, y: number, near: number, onDot = 0): Hit {
 	const n = nearestCity(map.cities, x, y);
 	if (n && onDot > 0 && n.distance <= onDot) return { city: n.city, by: 'dot' };
 	const shape = zoneAt(map.shapes, x, y);
@@ -169,8 +170,11 @@ export function hitAt(
 		const city = map.cities.find((c) => c.zone === shape.zone);
 		if (city) return { city, by: 'area' };
 	}
+	if (map.unzoned && insideBox(map.unzoned.box, x, y) && insideRings(map.unzoned.rings, x, y)) return { city: null, by: 'unzoned' };
 	return n && n.distance <= near ? { city: n.city, by: 'near' } : null;
 }
+
+const insideBox = ([l, t, r, b]: readonly number[], x: number, y: number) => x >= l && x <= r && y >= t && y <= b;
 
 /** The city nearest to (x, y), and how far away it is, in map units; null when there are no cities. */
 export function nearestCity(cities: readonly ZoneCity[], x: number, y: number): { city: ZoneCity; distance: number } | null {
