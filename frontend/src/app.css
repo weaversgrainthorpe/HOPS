@@ -157,10 +157,31 @@
 
   /* Icon-size token: empty-state graphics. */
   --icon-empty: 48px;
+  /* The Time zone map's hour colours (Task 185, shown to the owner before the rulebook has them): six hues taken in
+     turn west to east, each mixed into the land colour, so every preset recolours them. Hues after Okabe and Ito
+     (told apart with most colour blindness). Dark: 42% hue. The lit and chosen areas' edges stay 3:1 or more on
+     each (settings-contrast.spec.ts). */
+  --map-hour-hue-1: #56b4e9;
+  --map-hour-hue-2: #e69f00;
+  --map-hour-hue-3: #009e73;
+  --map-hour-hue-4: #cc79a7;
+  --map-hour-hue-5: #a89f2a;
+  --map-hour-hue-6: #d55e00;
+  --map-hour-mix: 42%;
+  --map-hour-1: color-mix(in oklab, var(--bg-tertiary), var(--map-hour-hue-1) var(--map-hour-mix));
+  --map-hour-2: color-mix(in oklab, var(--bg-tertiary), var(--map-hour-hue-2) var(--map-hour-mix));
+  --map-hour-3: color-mix(in oklab, var(--bg-tertiary), var(--map-hour-hue-3) var(--map-hour-mix));
+  --map-hour-4: color-mix(in oklab, var(--bg-tertiary), var(--map-hour-hue-4) var(--map-hour-mix));
+  --map-hour-5: color-mix(in oklab, var(--bg-tertiary), var(--map-hour-hue-5) var(--map-hour-mix));
+  --map-hour-6: color-mix(in oklab, var(--bg-tertiary), var(--map-hour-hue-6) var(--map-hour-mix));
 }
 
 [data-theme="light"] {
   --disabled-opacity: 0.5; /* the default preset's (theme.ts disabledOpacity) */
+  /* The Time zone map's hour hues in the light theme (Task 185): 40% hue into the land colour. */
+  --map-hour-hue-1: #0072b2;
+  --map-hour-hue-5: #f0e442;
+  --map-hour-mix: 40%;
   --scrollbar-thumb: #838a97; /* the default preset's (theme.ts scrollbarThumb) */
   --bg-primary: #f8fafc;
   --bg-secondary: #f1f5f9;

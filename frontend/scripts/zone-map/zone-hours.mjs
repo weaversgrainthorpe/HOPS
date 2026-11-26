@@ -17,6 +17,9 @@
 // Anything else (three offsets in the year, or summer time starting twice) is refused, naming the zone: the map's
 // words can't describe it.
 
+// As the data says, accepted (2026-11-26): in tzdata 2026f Cuba (America/Havana) stays on summer time from March 2026
+// to early November 2027, so in 2027 its summer time runs from the year's start: the map's words say "UTC-5, with
+// summer time (early January to early November)". British Columbia (America/Vancouver) is on UTC-7 all year.
 export const RULES_YEAR = 2027;
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];

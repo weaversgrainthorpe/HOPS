@@ -428,6 +428,13 @@
     stroke: var(--text-primary);
     stroke-width: 2px;
   }
+  /* Each area and each hour on the strip in its hour's colour (app.css --map-hour-1 … 6, taken in turn). */
+  .zone[data-hour='0'], .cell[data-hour='0'] { fill: var(--map-hour-1); background: var(--map-hour-1); }
+  .zone[data-hour='1'], .cell[data-hour='1'] { fill: var(--map-hour-2); background: var(--map-hour-2); }
+  .zone[data-hour='2'], .cell[data-hour='2'] { fill: var(--map-hour-3); background: var(--map-hour-3); }
+  .zone[data-hour='3'], .cell[data-hour='3'] { fill: var(--map-hour-4); background: var(--map-hour-4); }
+  .zone[data-hour='4'], .cell[data-hour='4'] { fill: var(--map-hour-5); background: var(--map-hour-5); }
+  .zone[data-hour='5'], .cell[data-hour='5'] { fill: var(--map-hour-6); background: var(--map-hour-6); }
   /* The hours under the map: one cell an hour (a half or quarter hour narrower), its words under it. */
   .strip {
     border-top: 1px solid var(--border);
