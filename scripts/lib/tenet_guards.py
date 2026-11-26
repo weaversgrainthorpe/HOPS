@@ -36,6 +36,7 @@ import gzip
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -97,6 +98,41 @@ def is_git(root: Path) -> bool:
     return (root / ".git").exists()
 
 
+# The variables that tell git WHICH repository it is in. A hook runs with them set to the repo being
+# committed to, and they beat `git -C <path>`: a guard that runs git in a scratch repo with them still
+# set re-initialises the REAL repo and commits to it (Task 177: a canary run from a linked worktree set
+# core.bare=true on the main repo and put two commits on the worktree's branch). This is git's own list
+# (`git rev-parse --local-env-vars`, git 2.43), with the few git reads that it leaves out; git's list
+# from the installed git is added to it when it can be read.
+REPO_ENV_VARS = {"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
+                 "GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE",
+                 "GIT_INDEX_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX",
+                 "GIT_SHALLOW_FILE", "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES",
+                 "GIT_DISCOVERY_ACROSS_FILESYSTEM"}
+_scratch_vars: set | None = None
+
+
+def scratch_git_env() -> dict:
+    """The environment for running git against a path that is NOT the repo being checked (a scratch,
+    planted or temporary repo): this process's environment with every repo-locating variable removed,
+    so `git -C <path>` really means <path>. Git against the repo being checked keeps the hook's
+    environment instead (the staged index is in it)."""
+    global _scratch_vars
+    if _scratch_vars is None:
+        r = subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True,
+                           env={k: v for k, v in os.environ.items() if k not in REPO_ENV_VARS})
+        _scratch_vars = REPO_ENV_VARS | ({l.strip() for l in r.stdout.splitlines() if l.strip()}
+                                         if r.returncode == 0 else set())
+    return {k: v for k, v in os.environ.items() if k not in _scratch_vars and not k.startswith("GIT_CONFIG_KEY_")
+            and not k.startswith("GIT_CONFIG_VALUE_")}
+
+
+def git_env(root: Path | None) -> dict | None:
+    """The environment for `git -C root`: the hook's own (None) for the repo being checked, the scratch
+    one for any other path."""
+    return None if root is None or Path(root).resolve() == REPO else scratch_git_env()
+
+
 _ls_cache: dict = {}
 
 
@@ -106,7 +142,7 @@ def repo_files(root: Path) -> list[str]:
         return _ls_cache[root]
     if is_git(root):
         r = subprocess.run(["git", "-C", str(root), "ls-files", "-co", "--exclude-standard", "-z"],
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, env=git_env(root))
         if r.returncode != 0:
             raise RuntimeError(f"git ls-files failed: {r.stderr.strip()}")
         out = sorted({p for p in r.stdout.split("\0") if p and (root / p).is_file()})
@@ -889,12 +925,12 @@ def scan_local_only(root: Path, opts) -> Outcome:
     tracked = []
     if is_git(root):
         r = subprocess.run(["git", "-C", str(root), "ls-files", "--", "design", ".superpowers"],
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, env=git_env(root))
         if r.returncode != 0:
             return Outcome(couldnt=f"git ls-files failed: {r.stderr.strip()}")
         tracked = [p for p in r.stdout.split("\n") if p]
         r = subprocess.run(["git", "-C", str(root), "diff", "--cached", "--name-only", "--", "design", ".superpowers"],
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, env=git_env(root))
         tracked += [p for p in r.stdout.split("\n") if p and p not in tracked]
     f = [Finding(p, 0, "local-file-tracked", "design/ and .superpowers/ never go in the repo") for p in tracked]
     gi = (root / ".gitignore").read_text() if (root / ".gitignore").is_file() else ""
@@ -924,7 +960,7 @@ def diff_text(root: Path, opts) -> tuple[str, str]:
     if opts.canary:
         return (root / "canary.diff").read_text(), "the canary diff"
     args = ["git", "-C", str(root), "diff", "--no-color", "-U0"] + (["--cached"] if opts.staged else ["HEAD"])
-    r = subprocess.run(args, capture_output=True, text=True, errors="replace")
+    r = subprocess.run(args, capture_output=True, text=True, errors="replace", env=git_env(root))
     if r.returncode != 0:
         raise RuntimeError(f"git diff failed: {r.stderr.strip()}")
     return r.stdout, ("the staged change" if opts.staged else "the change since the last commit")
@@ -1810,7 +1846,8 @@ def approval_findings(msg: str, old_waivers: str, new_waivers: str, diff: str, w
 
 
 def git_text(*args: str, repo: Path | None = None) -> str:
-    r = subprocess.run(["git", "-C", str(repo or REPO), *args], capture_output=True, text=True, errors="replace")
+    r = subprocess.run(["git", "-C", str(repo or REPO), *args], capture_output=True, text=True, errors="replace",
+                       env=git_env(repo))
     return r.stdout if r.returncode == 0 else ""
 
 
@@ -1837,7 +1874,8 @@ def regime_canary() -> str:
     with tempfile.TemporaryDirectory(prefix="hops-guard-") as td:
         r = Path(td)
         g = lambda *a: subprocess.run(["git", "-C", td, "-c", "user.email=c@example.invalid", "-c", "user.name=c",
-                                       "-c", "core.hooksPath=/dev/null", *a], capture_output=True, text=True)
+                                       "-c", "core.hooksPath=/dev/null", *a], capture_output=True, text=True,
+                                      env=scratch_git_env())
         g("init", "-q")
         (r / "scripts" / "lib").mkdir(parents=True)
         (r / "family-guards.toml").write_text("[repo]\n")
@@ -1852,6 +1890,67 @@ def regime_canary() -> str:
         got = " ".join(x.text for x in commit_waiver_findings(c, repo=r))
         missing = [p for p in ("family-guards.toml", "scripts/lib/tenet_guards.py") if p not in got]
         return f"a commit deleting family-guards.toml wasn't flagged for {', '.join(missing)}" if missing else ""
+
+
+# What the pre-commit hook in the worktree runs: the regime canary as it is, then with its guard broken.
+ISOLATION_HOOK = """import json, sys
+sys.path.insert(0, sys.argv[1])
+import tenet_guards as t
+good = t.regime_canary()
+real = t.commit_waiver_findings
+t.commit_waiver_findings = lambda c, repo=None: []
+broken = t.regime_canary()
+t.commit_waiver_findings = real
+with open(sys.argv[2], "w") as f:
+    json.dump({"good": good, "broken": broken}, f)
+sys.exit(1)
+"""
+
+
+def isolation_canary(lib: Path | None = None) -> str:
+    """Task 177's test: a scratch repo stays scratch. Under a temp folder, a main repo and a linked
+    worktree; a real `git commit` in the worktree runs a pre-commit hook (so git sets GIT_DIR and
+    GIT_INDEX_FILE, as it does for ours), and the hook runs the regime canary. The main repo's core.bare,
+    every branch and the worktree's staged files must be unchanged, and the canary must pass, and must
+    fail with its guard broken.
+    `lib` is the folder holding the tenet_guards.py to test (this one by default). Returns what broke
+    ("" when it held)."""
+    lib = lib or Path(__file__).resolve().parent
+    with tempfile.TemporaryDirectory(prefix="hops-guard-") as td:
+        t = Path(td)
+        main, wt, hooks, out = t / "main", t / "wt", t / "hooks", t / "out.json"
+        env = scratch_git_env()
+        g = lambda cwd, *a: subprocess.run(["git", "-C", str(cwd), "-c", "user.email=c@example.invalid",
+                                            "-c", "user.name=c", *a], capture_output=True, text=True, env=env)
+        quiet = ("-c", "core.hooksPath=/dev/null")
+        if (g(t, "init", "-q", "main").returncode or g(main, *quiet, "commit", "-q", "--allow-empty", "-m", "base").returncode
+                or g(main, *quiet, "worktree", "add", "-q", "-b", "side", str(wt)).returncode):
+            return "the throwaway main repo and its worktree couldn't be made"
+        hooks.mkdir()
+        (hooks / "pre-commit").write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} -c {shlex.quote(ISOLATION_HOOK)} "
+                                          f"{shlex.quote(str(lib))} {shlex.quote(str(out))}\n")
+        (hooks / "pre-commit").chmod(0o755)
+        refs, staged = g(main, "for-each-ref").stdout, g(wt, "ls-files", "-s").stdout
+        c = g(wt, "-c", f"core.hooksPath={hooks}", "commit", "-q", "--allow-empty", "-m", "the hook stops this")
+        if c.returncode == 0:
+            return "the worktree's commit went through: its pre-commit hook didn't run"
+        try:
+            got = json.loads(out.read_text())
+        except (OSError, ValueError) as ex:
+            return f"the canary in the worktree's hook didn't report ({ex}): {c.stderr.strip()[-300:]}"
+        broke = []
+        bare = g(main, "config", "--get", "core.bare").stdout.strip()
+        if bare != "false":
+            broke.append(f"the main repo's core.bare became {bare or '(unset)'}")
+        if g(main, "for-each-ref").stdout != refs:
+            broke.append("a commit landed on a branch of the main repo")
+        if g(wt, "ls-files", "-s").stdout != staged:
+            broke.append("the worktree's staged files changed")
+        if got.get("good"):
+            broke.append(f"the canary failed from the worktree: {got['good']}")
+        if not got.get("broken"):
+            broke.append("the canary passed from the worktree with its guard broken")
+        return "; ".join(broke)
 
 
 APPROVAL_CANARIES = [  # (why, msg, old waivers, new waivers, diff, must flag)
@@ -1885,6 +1984,9 @@ def approval_canaries() -> list[str]:
     why = regime_canary()
     if why:
         broken.append("guard regime: " + why)
+    why = isolation_canary()
+    if why:
+        broken.append("scratch repo from a worktree: " + why)
     for why, msg, old, new, diff, must in APPROVAL_CANARIES:
         got = bool(approval_findings(msg, old, new, diff, "canary"))
         if got != must:
