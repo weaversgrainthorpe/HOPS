@@ -70,27 +70,84 @@ binary runs.
     logged in the summary. This only waits for the page to settle.
   - Shots compared with 3.1.0 must be byte-identical, or identical in decoded RGBA. When they
     are not, the spec writes `baseline-3.1.0`, `candidate` and `diff` PNGs (red marks the pixels
-    that differ) to `<run>/diffs/`. Nothing is masked.
+    that differ) to `<run>/diffs/`. Nothing is masked but what an accepted rule below names (B3, B5,
+    B6, B8, B12), and each mask is exactly the named items, in both captures alike.
   - **Accepted differences** (`ACCEPTED_RULES` in the spec, each with its reason and decision):
     a shot that differs passes only if it is fully explained by one of these rules.
     - The spec walks the candidate's stored config and lists every item a rule changes, using the
       app's own rule (`frontend/src/lib/utils/colorContrast.ts`) against 3.1.0's, which is frozen
       in `rule-3.1.ts`.
-    - It then captures the candidate again with a stylesheet that forces 3.1.0's text colour and
-      fill on exactly those items (selected by node or tab id). That capture must be
-      pixel-identical to 3.1.0. So a difference can only be the text colour or fill of a listed
-      item; anything else fails the test as "NOT EXPLAINED".
+    - It then captures the candidate again with a stylesheet that puts 3.1.0's look back on
+      exactly those items (selected by node or tab id): the text colour and fill (B1, B2), the
+      note text size (B10), the folder bar's spacer and left tab padding (B11), the note corner
+      (B13) and a small note's More… (B14). That capture, with the masks below, must be pixel-identical to 3.1.0. So a difference
+      can only be one a rule names on a listed item; anything else fails the test as
+      "NOT EXPLAINED".
     - A differing shot must also be on a tab where an item is listed. The summary lists every
       differing shot and every accepted item.
-    - Current rules: B1 (Auto text on a folder with no colour is the theme text, not inherited)
-      and B2 (Auto picks white or black by APCA; the drawn colour moves so that text reaches
-      4.5:1). Both are from 3.2 checkpoint A, batch B (2026-11-05).
-    - B4 (a folder is drawn at its saved size, where 3.1 drew it taller on a narrower screen) is
-      judged by `b4.ts`: pure code, fed the drawn rectangles, the two captures' pixels and the
+    - Current rules (`ACCEPTED_RULES` in the spec has each one's full wording, ruling and proof).
+      Each accepts one named change and nothing more:
+      - **B1** (3.2 checkpoint A, batch B, 2026-11-05): Auto text on a folder with no colour of its
+        own is the theme text, not inherited from a coloured folder around it. Proved by forcing 3.1's
+        inherited colour back on exactly those folders.
+      - **B2** (batch B, 2026-11-05): Auto picks white or black text by APCA, and the drawn colour
+        moves only as far as that text needs to reach 4.5:1. Proved by forcing 3.1's text colour and
+        fill back on exactly the listed tiles, tabs and folders (a folder's tab and minimised tab
+        too: since f09878c3 a tab sets its own text colour).
+      - **B3** (ruling E, fix round 1): a tab-level folder holding a folder, below the 3.2 minimum,
+        is made bigger once at upgrade, and what it then covers is pushed down. Proved by serving the
+        candidate 3.1's placements of exactly those items; in that pass only, what is below a grown
+        folder is masked and must still show the same content in both builds.
+      - **B4** (owner, 2026-11-15, Task 38): a folder is drawn at its saved size, where 3.1 drew it
+        taller on a narrower screen, and what is below it moves up by as much. Judged by `b4.ts`
+        (below) on the captures after every restore and mask above, so the title-bar strip it
+        compares has B11's, B12's and B13's changes put back too.
+      - **B5** (2026-11-07): a paging folder's page bar is the « ‹ … › » navigator. Only those page
+        bars are masked, with a 2-level anti-aliasing allowance on such a tab.
+      - **B6** (R5, batch D2): a box stored below one item shows no red "Too small" note. Only those
+        boxes are masked; the tiles under them may differ by anti-aliasing only.
+      - **B7** (Task 38, 2026-11-15): the page always keeps its scrollbar's room. 3.1 is drawn with
+        that one declaration added.
+      - **B8** (Task 107): a closed folder's preview draws its items as mini tiles. Only the previews
+        are masked.
+      - **B9** (Task 107): preset pictures are WebP, not JPEG. On a tab showing one, a pixel may
+        differ by 4 levels, and at most 1% of them by up to 16.
+      - **B10** (Task 107): a note's text is 0.875rem, where 3.1 drew 0.9rem. Proved by forcing 0.9rem
+        back on exactly the listed notes.
+      - **B11** (Task 134 part C, 162215bb; R9; owner 2026-11-26 "all 5"): an open folder's name and
+        icon start 13 px further right, clear of the tick box, in view mode too (a long name is cut
+        sooner), and a tab at the folder's left starts its name clear of it. Proved by hiding that
+        spacer on exactly the listed tab-level open folders and putting 3.1's 0.6rem left padding
+        back on exactly the listed left tabs.
+      - **B12** (Task 145, b4eb0bd0; owner 2026-11-26 "all 5"): a folder's tab, and a minimised
+        folder's small tab, is as wide as its name, so it can be a few px wider or narrower. The
+        tab's width and slanted sides come from the shape's geometry, not CSS, so they can't be put
+        back: only each such tab (its label box and its outline, the union of both builds' plus 1 px)
+        is masked, both builds must draw the same tabs with the same names, and every other pixel is
+        compared.
+      - **B13** (Task 134 part A, c789a7bc; owner 2026-11-22 and 2026-11-26 "all 5"): a Rounded note
+        has the same 8 px corner as a Rounded folder, where 3.1 drew 0.75rem. Proved by forcing
+        0.75rem back on exactly the listed notes.
+      - **B14** (Task 108 fix round 1, 0a001232; owner 2026-11-26 "Accept (Recommended)": the
+        no-silent-failures rule applied to notes, hidden text is said, never dropped quietly): a
+        square note whose body a small tile drops now says so with "More…", where 3.1 left the text
+        out without a word. Each listed note (square, no icon, with body text) must first be seen
+        showing More… in the candidate; then the restored pass hides More… on exactly those notes,
+        and they must draw as 3.1.
+      - Kinds under B12's mask: B11's left-tab padding and B2's tab text colour both lie inside a
+        folder tab, which B12 masks, so their restores can't change a compared pixel. They stay (they
+        put 3.1's look back where it was), and B12's own proof covers that area: with B12 off, the
+        proof fails on those tabs. B11 is proved through the open folders' bars (with it off, the
+        proof fails there).
+    - Not a picture: a v2 group with a hex text colour is refused by 3.1.0 and the candidate alike,
+      for the same reason. Only the lead words ("Not imported: …", 7b7fb770) and the candidate's
+      ending ". Nothing was imported." (63ba5b2e, Task 151; owner 2026-11-26 "yes") are 3.2's own:
+      the ending is required of the candidate and taken off before the reasons are compared.
+    - B4 is judged by `b4.ts`: pure code, fed the drawn rectangles, the two captures' pixels and the
       folders as the page was **served** them (`applyServed`, the same function the route that
       serves the page uses). Its unit test is `frontend/src/lib/layout/upgradeB4.test.ts`
       (`npx vitest run src/lib/layout/upgradeB4.test.ts` in `frontend/`), which runs without any
-      old binary. `ACCEPTED_RULES` in the spec has every rule's full wording (B1–B6).
+      old binary.
 - **Identity:** before a process starts, nothing may already answer on the port. Once it is up,
   it must still be alive and must own the listening socket.
   - Old builds must report their exact version.

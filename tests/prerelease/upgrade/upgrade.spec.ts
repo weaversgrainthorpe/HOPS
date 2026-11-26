@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { drawnFill } from '../../../frontend/src/lib/utils/colorContrast';
 import { deriveFolderColours } from '../../../frontend/src/lib/layout/folderColours';
 import { parseHex as parseHex31, textOn31, folderColours31 } from './rule-3.1';
+// Which folders draw a tab (B11, B12), which notes are Rounded (B13) and which are square (B14): the app's own rules.
+import { hasTab, isWideNote, noteShapeOf, tabPositionOf } from '../../../frontend/src/lib/layout/geometry';
 // B4's judgment and the served layout it is judged against: pure code, unit-tested (frontend upgradeB4.test.ts).
 import { applyServed, servedFolders, judgeB4, type B4Box, type Pixels, type ServedFolder, type ServedSizes } from './b4';
 
@@ -242,7 +244,7 @@ interface Shot { key: string; png: Buffer; rects?: Record<string, ItemBox>; /** 
 /** A tab-level item as drawn (canvas px); a folder also has the height of its bottom chrome (from the bottom
  *  of its body's content — the top of its page bar if it has one — to its bottom edge) and the ids drawn
  *  on its page, in order. */
-type ItemBox = B4Box & { /** What it draws, position aside: its text, its icons' paths and its pictures (B3's masked items). */ content?: string; /** B8: each closed folder's preview in it (relative to the item; it and everything in it that paints). */ previews?: { x: number; y: number; w: number; h: number }[]; chrome?: number; bar?: { x: number; y: number; w: number; h: number }; /** B6: the item and everything in it that paints. */ drawn?: { x: number; y: number; w: number; h: number } };
+type ItemBox = B4Box & { /** What it draws, position aside: its text, its icons' paths and its pictures (B3's masked items). */ content?: string; /** B8: each closed folder's preview in it (relative to the item; it and everything in it that paints). */ previews?: { x: number; y: number; w: number; h: number }[]; /** B12: each folder tab in it (an open folder's, a minimised folder's), its drawn outline included (relative to the item), and its name. */ tabs?: { x: number; y: number; w: number; h: number; text: string }[]; chrome?: number; bar?: { x: number; y: number; w: number; h: number }; /** B6: the item and everything in it that paints. */ drawn?: { x: number; y: number; w: number; h: number } };
 
 /**
  * The sample dashboards 3.2 adds (or a fresh 3.2 install seeds): Sample and Admin tools, by their ids (with
@@ -425,7 +427,7 @@ async function shootAll(
 				const rects = await canvas.evaluate((el) => {
 					const c = el.getBoundingClientRect();
 					type Box = { x: number; y: number; w: number; h: number };
-					const out: Record<string, Box & { content?: string; previews?: Box[]; chrome?: number; kids?: string[]; bar?: Box; barBox?: Box; drawn?: Box; head?: number; inside?: Record<string, Box & { open?: boolean; paged?: boolean }>; notes?: string; marker?: Box; name?: Box }> = {};
+					const out: Record<string, Box & { content?: string; previews?: Box[]; tabs?: (Box & { text: string })[]; chrome?: number; kids?: string[]; bar?: Box; barBox?: Box; drawn?: Box; head?: number; inside?: Record<string, Box & { open?: boolean; paged?: boolean }>; notes?: string; marker?: Box; name?: Box }> = {};
 					for (const n of el.querySelectorAll('[data-node-id]')) {
 						const up = n.parentElement?.closest('[data-node-id]');
 						if (up && el.contains(up)) continue;
@@ -441,6 +443,20 @@ async function shootAll(
 							const l = Math.min(...rs.map((q) => q.left)), t = Math.min(...rs.map((q) => q.top));
 							return { x: l - r.left, y: t - r.top, w: Math.max(...rs.map((q) => q.right)) - l, h: Math.max(...rs.map((q) => q.bottom)) - t };
 						});
+						// B12: every folder tab in this item (an open folder's tab, a minimised folder's small tab; never a
+						// tab of a folder open in place), as drawn: its label box (.shape-tab), widened each side by its
+						// outline's slanted side (folderShapePaths silhouettePath: clamp(0.75 x its height, 3, 14) px) and
+						// down by half its shape's stroke (the outline's line along the body's top), relative to the item.
+						const tb = [...n.querySelectorAll('.shape-tab:not(.nested-tab)')].map((t) => {
+							const q = t.getBoundingClientRect();
+							const host = t.parentElement?.classList.contains('folder-header') ? t.parentElement.parentElement : t.parentElement;
+							const shape = host?.querySelector(':scope > .folder-shape');
+							const strokes = [...(shape?.querySelectorAll('.shape-svg path[stroke-width]') ?? [])].map((p) => Number(p.getAttribute('stroke-width')) || 0)
+								.concat(shape?.querySelector('.edge-svg path') ? [1] : []);
+							const slant = Math.min(14, Math.max(3, 0.75 * q.height));
+							return { x: q.left - slant - r.left, y: q.top - r.top, w: q.width + 2 * slant, h: q.height + Math.max(0, ...strokes) / 2, text: (t as HTMLElement).innerText.replace(/\s+/g, ' ').trim() };
+						}).filter((t) => t.w > 0 && t.h > 0);
+						if (tb.length) box.tabs = tb;
 						const body = n.querySelector(':scope > .folder-body') as HTMLElement | null;
 						if (body) {
 							const bar = body.querySelector('.page-bar');
@@ -634,6 +650,9 @@ async function compare(name: string, base: { shots: Shot[]; layout: string }, ca
 	const dir = path.join(RUN, 'diffs', name);
 	// B8: closed folders' previews (and only those) are masked in both captures, from the captures as taken.
 	if (b5) for (let i = 0; i < base.shots.length; i++) await maskB8(name, base.shots[i], cand.shots[i], b5);
+	// B12: folder tabs (and only those) are masked in both captures, each tab's name the same in both builds.
+	const b12Bad: string[] = [];
+	if (b5) for (let i = 0; i < base.shots.length; i++) await maskB12(name, base.shots[i], cand.shots[i], b5, b12Bad);
 	// B3, the restored pass only: what is below a grown B3 folder in its columns is masked (its content compared).
 	const b3Bad: string[] = [];
 	for (let i = 0; i < base.shots.length; i++) {
@@ -697,6 +716,7 @@ async function compare(name: string, base: { shots: Shot[]; layout: string }, ca
 	}
 	console.log(`[upgrade] ${name}: ${base.shots.length} screenshots compared, ${bad.length} differ`);
 	expect(b3Bad, `${name}: what is below a grown B3 folder is drawn by both builds with the same content`).toEqual([]);
+	expect(b12Bad, `${name}: every masked folder tab is drawn by both builds with the same name`).toEqual([]);
 	return bad;
 }
 
@@ -946,11 +966,70 @@ async function maskB8(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise
 	result(`B8 ${name} ${a.key}: closed folder previews masked in ${ids.length} item(s) (${ids.join(', ')}); every other pixel compared`);
 }
 
+/**
+ * B12: a folder's tab (and a minimised folder's small tab) is as wide as its name, measured (b4eb0bd0, Task 145),
+ * where 3.1 estimated 8 px a letter: a tab may be wider or narrower, and its slanted sides move with it. In every
+ * item holding folder tabs, each tab (its label box and its drawn outline: ItemBox.tabs) — and nothing else — is
+ * painted one solid colour in both captures: the union of the tab as both builds draw it, relative to its item,
+ * 1 px more each side for its edges' anti-aliasing, at the item's own place in each capture, within the item. Only
+ * where both builds draw the same number of tabs in that item (else nothing is masked and it fails), and each tab
+ * must carry the same name in both builds (else `bad`: the test fails). The rest of each folder — its body, its
+ * other edges, its fill — is compared as before.
+ */
+async function maskB12(name: string, a: Shot, b: Shot, sink: Accepted[], bad: string[]): Promise<void> {
+	if (!a.rects || !b.rects) return;
+	const ids = Object.keys(a.rects).filter((id) => a.rects![id].tabs?.length && a.rects![id].tabs!.length === b.rects![id]?.tabs?.length);
+	if (!ids.length) return;
+	for (const id of ids) a.rects[id].tabs!.forEach((t, i) => {
+		const u = b.rects![id].tabs![i];
+		if (t.text !== u.text) bad.push(`${a.key}: B12: tab ${i + 1} in ${id} is named ${JSON.stringify(t.text)} by 3.1, ${JSON.stringify(u.text)} by the candidate`);
+	});
+	const rel = (id: string) => a.rects![id].tabs!.map((p, i) => {
+		const q = b.rects![id].tabs![i];
+		const x = Math.min(p.x, q.x), y = Math.min(p.y, q.y);
+		return { x, y, w: Math.max(p.x + p.w, q.x + q.w) - x, h: Math.max(p.y + p.h, q.y + q.h) - y };
+	});
+	const place = (s: Shot) => ids.flatMap((id) => {
+		const it = s.rects![id];
+		return rel(id).map((r) => {
+			const x0 = Math.max(it.x, it.x + r.x - 1), y0 = Math.max(it.y, it.y + r.y - 1);
+			const x1 = Math.min(it.x + it.w, it.x + r.x + r.w + 1), y1 = Math.min(it.y + it.h, it.y + r.y + r.h + 1);
+			return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+		}).filter((r) => r.w > 0 && r.h > 0);
+	});
+	const paint = async (png: Buffer, rects: Rect[]) => Buffer.from(await diffPage!.evaluate(async ([s, rects]) => {
+		const img = new Image();
+		img.src = 'data:image/png;base64,' + s;
+		await img.decode();
+		const cv = document.createElement('canvas');
+		cv.width = img.width; cv.height = img.height;
+		const cx = cv.getContext('2d', { colorSpace: 'srgb' })!;
+		cx.drawImage(img, 0, 0);
+		cx.fillStyle = '#ff8000';
+		for (const r of rects) {
+			const x0 = Math.floor(r.x), y0 = Math.floor(r.y);
+			cx.fillRect(x0, y0, Math.ceil(r.x + r.w) - x0, Math.ceil(r.y + r.h) - y0);
+		}
+		return cv.toDataURL('image/png').split(',')[1];
+	}, [png.toString('base64'), rects] as const), 'base64');
+	a.png = await paint(a.png, place(a));
+	b.png = await paint(b.png, place(b));
+	// B3, B6 and B5 start from this.
+	a.raw = a.png;
+	b.raw = b.png;
+	const where = a.key.slice(0, a.key.lastIndexOf('|'));
+	for (const id of ids) {
+		const item = `folder tab(s) in ${id} masked (${a.rects[id].tabs!.map((t) => JSON.stringify(t.text)).join(', ')}; 3.2 sizes each tab to its name, measured)`;
+		if (!sink.some((x) => x.where === where && x.item === item)) sink.push({ where, rule: 'B12', item, expect: { kind: 'placed', id } });
+	}
+	result(`B12 ${name} ${a.key}: folder tabs masked in ${ids.length} item(s) (${ids.join(', ')}), each named alike; every other pixel compared`);
+}
+
 // ---------------------------------------------------------------- accepted differences
 
 /**
  * ACCEPTED, EXPLAINED differences from 3.1.0 (3.2 checkpoint A, batch B, 2026-11-05; Jonathan's rulings).
- * Nothing is masked but B5's page-bar rectangles (maskB5), B6's boxes below one item (maskB6) and B8's closed-folder previews (maskB8). Each rule below names exactly which items it changes; the proof then
+ * Nothing is masked but B5's page-bar rectangles (maskB5), B6's boxes below one item (maskB6), B8's closed-folder previews (maskB8), B12's folder tabs (maskB12) and, in the restored pass only, what is below a grown B3 folder (maskB3Below). Each rule below names exactly which items it changes; the proof then
  *  (1) lists every such item (in the summary), and
  *  (1b) checks, on the candidate before anything is forced, that each listed item draws the NEW
  *      colours (its computed text colour and fill), and
@@ -970,7 +1049,11 @@ const ACCEPTED_RULES = {
 	B8: 'A closed folder\'s preview draws its items as mini tiles (0118fe75 "a closed folder\'s preview draws its items as mini tiles", 4f24e2e5 "mini folders edged"; coordinator ruling, Task 107 Q1), where 3.1 drew bare icons. Proved per shot (maskB8): ONLY each closed folder\'s preview (.preview-wrap and everything in it that paints, the union of how both builds draw it, 1 px more each side for its edges\' anti-aliasing, within its item) is masked in both captures, and only where both builds draw the same number of previews in that item; every other pixel of that folder and the tab must be identical (or explained by B1-B7).',
 	B9: 'Preset pictures are stored as WebP q80 (f815b799, Task 32 item 1, "presets as WebP q80, each picture stored once"; coordinator ruling, Task 107 Q3), where 3.1 served the JPEG: the same picture, re-encoded, about 1 level per channel different (e.g. (33,28,61) vs (32,27,60)), and it shows through every see-through tile and folder. Proved per shot: on a tab where BOTH builds draw a preset picture (/presets/…: a page, tab or folder background, as drawn in the page), every pixel may differ by at most 4 levels per channel, and at most 1% of the tab\'s pixels (per shot) by up to 16 (coordinator ruling, option b: WebP against JPEG on a star field reaches 14 on about 0.2%; a changed picture differs far more and fails); both counted and printed; any pixel off by more fails. On every other tab nothing changes.',
 	B10: 'A note tile\'s text is the small-text token --font-small, 0.875rem, where 3.1 drew it at 0.9rem (Task 74, 496b41ec "two small-text tokens": the small text sizes merged into two; coordinator ruling, Task 107). Proved like B1-B2: the restored pass forces 0.9rem on exactly the listed note tiles\' text (.note-body), and then they must draw as 3.1.',
-	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved; and a folder whose explicit Light / Dark is not Auto\'s pick keeps its stored colour with its panels shaded keeping THAT text readable (fix round 1, I1), where 3.1 shaded them for its own Auto text.'
+	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved (on its folder tab, too: since f09878c3 the tab sets its own text colour, so the restored pass forces 3.1\'s on the tab and the minimised tab as well); and a folder whose explicit Light / Dark is not Auto\'s pick keeps its stored colour with its panels shaded keeping THAT text readable (fix round 1, I1), where 3.1 shaded them for its own Auto text.',
+	B11: 'An open folder\'s title bar keeps the tick box\'s room in view mode too (Task 134 part C, 162215bb, 2026-11-22; TENETS R9, owner 2026-11-25: "the room for it is reserved"; owner 2026-11-26 "all 5"): an unseen spacer (--tick-room − 1px − 1rem − 0.5rem, 5 px) and its 0.5rem gap come before the bar\'s icon and name, so they start 13 px further right and a long name is cut with … 13 px sooner; and a tab-shaped folder\'s tab at the folder\'s left starts its name at --tick-room from the folder\'s edge (padding-left max(0.6rem, --tick-room − the tab\'s left)). Proved like B1-B2 and B10: the restored pass hides the spacer (.folder-header.flat::before{display:none}, and --tick-spacer:0, 3.1\'s name widths) on exactly the listed tab-level open folders, and puts 3.1\'s 0.6rem back as the left padding of exactly the listed left tabs; then they must draw as 3.1 (the left tab\'s width is B12\'s).',
+	B12: 'A folder\'s tab (and a minimised folder\'s small tab) is as wide as its name, measured, where 3.1 estimated 8 px a letter (Task 145, b4eb0bd0, 2026-11-23; owner 2026-11-26 "all 5"): a tab may be a few px wider or narrower, and its slanted sides move with it. Its width and outline come from the shape\'s geometry, not CSS, so no stylesheet can put 3.1\'s back. Proved per shot (maskB12, like B8): ONLY each folder tab (its label box, .shape-tab, widened each side by its slanted side and down by half its shape\'s stroke: the union of how both builds draw it, 1 px more each side, within its item) is masked in both captures, only where both builds draw the same number of tabs in that item, and each tab must carry the same name in both builds; every other pixel of that folder and the tab must be identical (or explained by B1-B11, B13, B14). A tab of a folder open in place is not masked.',
+	B13: 'A Rounded note (stored plain) is drawn exactly as a Rounded folder (Task 134 part A, c789a7bc; owner 2026-11-22: "The default \'Plain\' should have rounded corners like the folder\'s Rounded … Let\'s call them both Rounded."; owner 2026-11-26 "all 5"): its corner is --rounded-radius (8 px), where 3.1 drew the tile\'s 0.75rem. Proved like B10: the restored pass forces border-radius 0.75rem on exactly the listed notes (.entry-note:not(.shaped-note)), and then they must draw as 3.1.',
+	B14: 'A square note whose body a small tile drops says so with More… (Task 108 fix round 1, 0a001232, 2026-11-20: "a note\'s text is never cut unseen"; owner 2026-11-26 "Accept (Recommended)": the no-silent-failures rule applied to notes, hidden text is said, never dropped quietly), where 3.1 left the text out without a word. Lists the square notes (not wide, no icon) with body text; each must be seen drawing More… in the candidate (checked before anything is forced). Proved like B10: the restored pass hides More… (.note-more) on exactly the listed notes, and then they must draw as 3.1 (a note whose text is faded, not dropped, still differs and fails).'
 } as const;
 type AcceptedRule = keyof typeof ACCEPTED_RULES;
 /** B7: the one declaration added to the older build's captures (see ACCEPTED_RULES.B7). */
@@ -980,7 +1063,15 @@ type Expect =
 	| { kind: 'tab' | 'tile'; id: string; text: string; fill: string }
 	| { kind: 'folder'; id: string; text: string; fill: string; back: string; base: string }
 	| { kind: 'themeText'; id: string }
-	| { kind: 'placed'; id: string };
+	| { kind: 'placed'; id: string }
+	/** B11: an open folder's bar with the tick box's spacer before its icon and name. */
+	| { kind: 'flatBar'; id: string }
+	/** B11: a left tab whose name starts past 3.1's 0.6rem (the tick box's room). */
+	| { kind: 'leftTab'; id: string }
+	/** B13: a Rounded note drawn with the --rounded-radius corner. */
+	| { kind: 'note'; id: string }
+	/** B14: a square note drawing More… (found only where it does: each must be seen doing so at some width). */
+	| { kind: 'noteMore'; id: string };
 interface Accepted { where: string; rule: AcceptedRule; item: string; expect: Expect }
 
 /** Runs in the page: does each listed item draw what it should? (found: it is drawn on this tab at all.) */
@@ -1012,6 +1103,33 @@ function checkDrawn(list: Expect[]): { found: boolean; ok: boolean; detail: stri
 			const got = fill ? getComputedStyle(fill).backgroundColor : 'no .entry-bg';
 			if (got !== bg(e.fill)) bad.push(`fill ${got}, want ${bg(e.fill)}`);
 			return { found: true, ok: !bad.length, detail: bad.join('; ') };
+		}
+		if (e.kind === 'flatBar') {
+			const h = document.querySelector(`.tab-canvas .folder.open[data-node-id=${sel(e.id)}] > .folder-header.flat`);
+			if (!h) return { found: false, ok: false, detail: '' };
+			const c = getComputedStyle(h, '::before').content;
+			return { found: true, ok: c !== 'none' && c !== 'normal', detail: `no spacer before its name (::before content ${c})` };
+		}
+		if (e.kind === 'leftTab') {
+			const t = document.querySelector<HTMLElement>(`.tab-canvas .folder.open[data-node-id=${sel(e.id)}] > .folder-header > .shape-tab:not(.mini-tab)`);
+			if (!t) return { found: false, ok: false, detail: '' };
+			probe.style.paddingLeft = '0.6rem';
+			const pad = parseFloat(getComputedStyle(t).paddingLeft), old = parseFloat(getComputedStyle(probe).paddingLeft);
+			probe.style.paddingLeft = '';
+			return { found: true, ok: pad > old + 0.5, detail: `its name starts ${pad} px in, not past 3.1's ${old} px` };
+		}
+		if (e.kind === 'note') {
+			const el = document.querySelector<HTMLElement>(`.tab-canvas [data-node-id=${sel(e.id)}] .entry-note:not(.shaped-note)`);
+			if (!el) return { found: false, ok: false, detail: '' };
+			probe.style.borderTopLeftRadius = 'var(--rounded-radius)';
+			const want = getComputedStyle(probe).borderTopLeftRadius;
+			probe.style.borderTopLeftRadius = '';
+			const got = getComputedStyle(el).borderTopLeftRadius;
+			return { found: true, ok: got === want, detail: `corner ${got}, want --rounded-radius ${want}` };
+		}
+		if (e.kind === 'noteMore') {
+			const m = document.querySelector(`.tab-canvas [data-node-id=${sel(e.id)}] [data-testid="note-more"]`);
+			return { found: !!m, ok: true, detail: '' };
 		}
 		if (e.kind === 'placed') {
 			// B3: the item is drawn (its new box is what the restored pass undoes).
@@ -1369,9 +1487,19 @@ async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
 				for (const t2 of tabs) items.push({ where: `${d.path}|${t2.name}`, rule: 'B2', item: `tab "${t.name}" (${t.id}) ${tc.stored}: text ${tc.oldText} -> ${tc.newText}, fill ${tc.stored} -> ${tc.fill}`, expect: { kind: 'tab', id: t.id, text: tc.newText, fill: tc.fill } });
 				css.push(`[data-tab-button=${q(t.id)}]{--tab-bg:${tc.stored} !important;--tab-text:${tc.oldText} !important}`);
 			}
-			const walk = (nodes: any[], textSetAbove: boolean) => {
+			// `top`: tab-level (B11's bars); `shut`: inside a minimised folder (drawn only in its preview: B8).
+			const walk = (nodes: any[], textSetAbove: boolean, top: boolean, shut: boolean) => {
 				for (const n of nodes ?? []) {
 					if (n?.kind === 'folder') {
+						const open = n.display !== 'collapsed';
+						if (top && open && !hasTab(n.shape)) {
+							items.push({ where, rule: 'B11', item: `folder "${n.name}" (${n.id}): its bar keeps the tick box's room (13 px) before its icon and name`, expect: { kind: 'flatBar', id: n.id } });
+							const bar = `.folder.open[data-node-id=${q(n.id)}]>.folder-header.flat`;
+							css.push(`${bar}{--tick-spacer:0px !important}`, `${bar}::before{display:none !important}`);
+						} else if (top && open && tabPositionOf(n.tabPosition) === 'left') {
+							items.push({ where, rule: 'B11', item: `folder "${n.name}" (${n.id}): its left tab starts its name clear of the tick box`, expect: { kind: 'leftTab', id: n.id } });
+							css.push(`.folder.open[data-node-id=${q(n.id)}]>.folder-header>.shape-tab{padding-left:0.6rem !important}`);
+						}
 						const outline = n.shape === 'folder-outline';
 						const own = [`.folder.open[data-node-id=${q(n.id)}]`, `.folder-slot[data-node-id=${q(n.id)}]>.folder-collapsed-tile`, `[data-nested-folder=${q(n.id)}]`];
 						const rgb = parseHex31(n.color);
@@ -1396,14 +1524,26 @@ async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
 									`${s} stop:first-of-type{stop-color:${o.gradient.from} !important}`,
 									`${s} stop:last-of-type{stop-color:${o.gradient.to} !important}`);
 							}
+							// Its tab's text, and its minimised tab's (f09878c3: each tab sets its own colour, so the colour
+							// forced on the folder above no longer reaches it).
+							css.push(`.folder.open[data-node-id=${q(n.id)}]>.folder-header>.shape-tab{color:${o.text} !important}`,
+								`.folder-slot[data-node-id=${q(n.id)}]>.folder-collapsed-tile>.shape-tab.mini-tab{color:${o.text} !important}`);
 						} else if (!rgb && !outline && n.textColor !== 'light' && n.textColor !== 'dark' && textSetAbove) {
 							items.push({ where, rule: 'B1', item: `folder "${n.name}" (${n.id}), no colour, Auto, inside a folder that sets its text: text inherited -> var(--text-primary)`, expect: { kind: 'themeText', id: n.id } });
 							for (const e of own) css.push(`${e}{color:inherit !important}`);
 						}
 						// Does this folder set the text its contents sit in (3.1: a colour, or an explicit choice)?
 						const sets = textSetAbove || (!outline && !!rgb) || n.textColor === 'light' || n.textColor === 'dark';
-						walk(n.content?.children, sets);
+						walk(n.content?.children, sets, false, shut || !open);
 					} else if (n?.kind === 'tile') {
+						if (n.type === 'note' && noteShapeOf(n.shape) === 'plain' && !shut) {
+							items.push({ where, rule: 'B13', item: `note tile "${n.name}" (${n.id}): Rounded, its corner --rounded-radius (8 px), 3.1's 0.75rem`, expect: { kind: 'note', id: n.id } });
+							css.push(`[data-node-id=${q(n.id)}] .entry-note:not(.shaped-note){border-radius:0.75rem !important}`);
+						}
+						if (n.type === 'note' && typeof n.description === 'string' && n.description.trim() && !n.icon && !n.iconUrl && !isWideNote(n) && !shut) {
+							items.push({ where, rule: 'B14', item: `note tile "${n.name}" (${n.id}): square, with body text: More… where a small tile drops its body (3.1 said nothing)`, expect: { kind: 'noteMore', id: n.id } });
+							css.push(`[data-node-id=${q(n.id)}] .note-more{display:none !important}`);
+						}
 						if (n.type === 'note' && typeof n.description === 'string' && n.description.trim()) {
 							items.push({ where, rule: 'B10', item: `note tile "${n.name}" (${n.id}): its text at --font-small (0.875rem), 3.1's 0.9rem`, expect: { kind: 'placed', id: n.id } });
 							css.push(`[data-node-id=${q(n.id)}] .note-body{font-size:0.9rem !important}`);
@@ -1417,7 +1557,7 @@ async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
 					}
 				}
 			};
-			walk(t.root?.children, false);
+			walk(t.root?.children, false, true, false);
 		}
 	}
 	return { css: css.join('\n'), items };
@@ -1827,13 +1967,17 @@ test('a hex group textColor in v2 data is refused by 3.1.0 and the candidate ali
 		await stop();
 	}
 	expect(errors.new).toContain('#fde68a');
-	// The same refusal, naming the same group and reason; only the lead words are 3.2's plain wording
+	// The same refusal, naming the same group and reason; only the lead words and the ending are 3.2's plain wording
 	// ("Not imported: …" for every import refusal: 7b7fb770, the plain-words audit).
 	const lead31 = /^Import refused — dashboard "V2 home" did not convert cleanly: /;
 	const leadNew = /^Not imported: the dashboard "V2 home" didn't come through unchanged: /;
 	expect(errors['3.1.0'], '3.1.0 refuses in its own words').toMatch(lead31);
 	expect(errors.new, 'the candidate refuses in 3.2\'s words').toMatch(leadNew);
-	expect(errors.new.replace(leadNew, ''), 'the same reason').toBe(errors['3.1.0'].replace(lead31, ''));
+	// 3.2 also ends every import refusal with ". Nothing was imported." (63ba5b2e, Task 151; owner 2026-11-26 "yes"):
+	// that one ending is required of the candidate and taken off its reason only; the rest is compared word for word.
+	const endNew = /\. Nothing was imported\.$/;
+	expect(errors.new, 'the candidate ends its refusal as every 3.2 import refusal does').toMatch(endNew);
+	expect(errors.new.replace(leadNew, '').replace(endNew, ''), 'the same reason').toBe(errors['3.1.0'].replace(lead31, ''));
 	result(`hex group textColor: both refuse with 400 "${errors.new}"`);
 });
 
