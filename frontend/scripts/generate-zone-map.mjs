@@ -9,7 +9,12 @@
 //     by hand by scripts/zone-map/refresh-zone-shapes.mjs from timezone-boundary-builder 2026f
 //     (© OpenStreetMap contributors, ODbL 1.0) with each zone named as zone1970.tab names it;
 //   - the cities: HOPS's own copy of tzdata's zone1970.tab (public domain), scripts/zone-map/zone1970.tab,
-//     tzdata TZDATA_VERSION below. Update the copies and the version together.
+//     tzdata TZDATA_VERSION below. Update the copies and the version together;
+//   - the linked zones (Task 182): HOPS's own copy of tzdata's `backward` (public domain),
+//     scripts/zone-map/backward: each old or merged zone name (Europe/Amsterdam) with the listed zone whose
+//     area it is drawn in (Europe/Brussels), by the refresh's own renaming rule (renameZones), so a saved
+//     zone of that name marks that area. Names that reach no listed zone (UTC, Zulu, …) are no place, and
+//     are said in the summary.
 //
 // The map is plate carrée (longitude and latitude drawn straight), in tenths of a degree: x = 0 at
 // 180°W to 3600 at 180°E, y = 0 at TOP_LAT down to HEIGHT at BOTTOM_LAT. Land south of BOTTOM_LAT is
@@ -23,6 +28,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BACKWARD_SRC, backwardLinks, renameZones } from './zone-map/refresh-zone-shapes.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const TZDATA_VERSION = '2026f';
@@ -170,8 +176,27 @@ export function zoneShapes(topo, cities) {
 	return { shapes, dotOnly, unzoned };
 }
 
+export { BACKWARD_SRC };
+
+/**
+ * Every name tzdata's backward links to a listed zone, with that zone (the one whose area it is drawn in), sorted;
+ * and the names that reach none (`notPlaces`: UTC and its other names).
+ */
+export function zoneLinks(backwardText, cities) {
+	const tab = new Set(cities.map((c) => c[0]));
+	const links = backwardLinks(backwardText);
+	const { names, unrecognised } = renameZones([...links.keys()].filter((n) => !tab.has(n)), tab, links, {});
+	const out = {};
+	for (const name of [...names.keys()].sort()) out[name] = names.get(name).zone;
+	return { links: out, notPlaces: unrecognised.sort() };
+}
+
 /** Both files' text, from the inputs. */
-export function build(shapesText = readFileSync(SHAPES_SRC, 'utf8'), zonesText = readFileSync(ZONES_SRC, 'utf8')) {
+export function build(
+	shapesText = readFileSync(SHAPES_SRC, 'utf8'),
+	zonesText = readFileSync(ZONES_SRC, 'utf8'),
+	backwardText = readFileSync(BACKWARD_SRC, 'utf8')
+) {
 	const cities = zoneCities(zonesText);
 	// A normally full list that comes out short is refused, never written (tzdata has 300+ zones).
 	if (cities.length < 250) throw new Error(`only ${cities.length} zones read from zone1970.tab: refusing to write a short list`);
@@ -189,16 +214,28 @@ export function build(shapesText = readFileSync(SHAPES_SRC, 'utf8'), zonesText =
 	const shapesJson = `{"source":${JSON.stringify(source)},"width":${WIDTH},"height":${HEIGHT},"unzoned":${JSON.stringify(unzoned)},"zones":[\n${shapes
 		.map((z) => JSON.stringify(z))
 		.join(',\n')}\n]}\n`;
-	const zones = { source: `tzdata ${TZDATA_VERSION} zone1970.tab (public domain)` };
+	const { links, notPlaces } = zoneLinks(backwardText, cities);
+	const zones = { source: `tzdata ${TZDATA_VERSION} zone1970.tab and backward (public domain)` };
 	const zonesJson = `{"source":${JSON.stringify(zones.source)},"width":${WIDTH},"height":${HEIGHT},"cities":[\n${cities
 		.map((c) => JSON.stringify(c))
-		.join(',\n')}\n]}\n`;
-	return { 'zone-shapes.json': shapesJson, 'zone-cities.json': zonesJson, count: cities.length, shapes: shapes.length, dotOnly, unzoned: unzoned !== '' };
+		.join(',\n')}\n],"links":{\n${Object.entries(links)
+		.map(([from, to]) => `${JSON.stringify(from)}:${JSON.stringify(to)}`)
+		.join(',\n')}\n}}\n`;
+	return {
+		'zone-shapes.json': shapesJson,
+		'zone-cities.json': zonesJson,
+		count: cities.length,
+		shapes: shapes.length,
+		dotOnly,
+		unzoned: unzoned !== '',
+		links: Object.keys(links).length,
+		notPlaces
+	};
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 	const check = process.argv.includes('--check');
-	for (const src of [SHAPES_SRC, ZONES_SRC]) {
+	for (const src of [SHAPES_SRC, ZONES_SRC, BACKWARD_SRC]) {
 		if (!existsSync(src)) {
 			console.error(`✗ couldn't check the time zone map: ${src} is missing (git checkout restores HOPS's copy)`);
 			process.exit(2);
@@ -212,7 +249,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 		process.exit(check ? 2 : 1);
 	}
 	const dotOnly = built.dotOnly.length ? ` (${built.dotOnly.join(', ')})` : '';
-	const summary = `${built.count} cities; ${built.shapes} zones with a shape, ${built.dotOnly.length} with a dot only${dotOnly}${built.unzoned ? '; and land with no time zone' : ''}`;
+	const summary = `${built.count} cities; ${built.shapes} zones with a shape, ${built.dotOnly.length} with a dot only${dotOnly}${built.unzoned ? '; and land with no time zone' : ''}; ${built.links} zone names linked to one of them; ${built.notPlaces.length} that are no place (${built.notPlaces.join(', ')})`;
 	const files = ['zone-shapes.json', 'zone-cities.json'];
 	if (check) {
 		const stale = files.filter((f) => !existsSync(join(OUT_DIR, f)) || readFileSync(join(OUT_DIR, f), 'utf8') !== built[f]);

@@ -69,6 +69,30 @@ describe('the built-in map data', () => {
 		}
 	});
 
+	it('ships the zones tzdata links to one it lists, each to the zone whose area it is drawn in (Europe/Amsterdam → Europe/Brussels)', async () => {
+		const map = await loadZoneMap();
+		expect(map.links['Europe/Amsterdam']).toBe('Europe/Brussels');
+		expect(map.links['Europe/Kiev']).toBe('Europe/Kyiv');
+		const cities = new Set(map.cities.map((c) => c.zone));
+		for (const [from, to] of Object.entries(map.links)) {
+			expect(cities.has(to), `${from} → ${to}`).toBe(true);
+			expect(cities.has(from), from).toBe(false);
+		}
+		// UTC and its other names are no place: not linked to one.
+		expect(map.links.UTC).toBeUndefined();
+		expect(map.links['Etc/UTC']).toBeUndefined();
+	});
+
+	it("every time zone HOPS's server offers has its own area or city on the map, or a link to one; only UTC has neither", async () => {
+		const map = await loadZoneMap();
+		const go = readFileSync(resolve(FRONTEND, '../backend/internal/hopstime/zones_gen.go'), 'utf8');
+		const offered = [...go.matchAll(/^\t"([^"]+)",$/gm)].map((m) => m[1]);
+		expect(offered.length).toBeGreaterThan(400);
+		const cities = new Set(map.cities.map((c) => c.zone));
+		const neither = offered.filter((z) => !cities.has(z) && !(z in map.links));
+		expect(neither).toEqual(['UTC']);
+	});
+
 	it('is current: node scripts/generate-zone-map.mjs --check passes (regenerate and commit it if not)', () => {
 		const out = execFileSync(process.execPath, ['scripts/generate-zone-map.mjs', '--check'], { cwd: FRONTEND, encoding: 'utf8' });
 		expect(out).toContain('up to date');
@@ -88,6 +112,10 @@ describe('the built-in map data', () => {
 		expect(gzipSync(text, { level: 9 }).length).toBeLessThanOrEqual(130 * 1024);
 		// Not so coarse that the borders can't be picked by (below about 120 KB they are).
 		expect(text.length).toBeGreaterThan(120 * 1024);
+		// The cities, with the zones linked to them (Task 182): small beside the shapes.
+		const cities = readFileSync(resolve(FRONTEND, 'src/lib/settings/zoneMap/zone-cities.json'));
+		expect(cities.length).toBeLessThanOrEqual(30 * 1024);
+		expect(gzipSync(cities, { level: 9 }).length).toBeLessThanOrEqual(10 * 1024);
 	});
 
 	// A city on a border, once thinned and rounded to a tenth of a degree, can land just over it, in its
@@ -196,7 +224,15 @@ describe('damaged map data is said, never drawn as an empty map', () => {
 	const SQUARE = 'M0 0l10 0 0 10-10 0z';
 	const many = Array.from({ length: 300 }, (_, i) => [`Etc/Z${i}`, i, i]);
 	const shapes = (n = 300) => ({ width: 3600, height: 1640, zones: many.slice(0, n).map(([z]) => [z, SQUARE]) });
-	const cities = { width: 3600, height: 1640, cities: many };
+	const cities = { width: 3600, height: 1640, cities: many, links: { 'Etc/Old0': 'Etc/Z0' } };
+	it("the linked zones: read; missing, damaged, or linked to no city on the map: \"the map's list of cities is damaged\"", () => {
+		expect(readZoneMap(shapes(), cities).links).toEqual({ 'Etc/Old0': 'Etc/Z0' });
+		const damaged = "the map's list of cities is damaged";
+		expect(() => readZoneMap(shapes(), { ...cities, links: undefined })).toThrow(damaged);
+		expect(() => readZoneMap(shapes(), { ...cities, links: ['x'] })).toThrow(damaged);
+		expect(() => readZoneMap(shapes(), { ...cities, links: { 'Etc/Old0': 7 } })).toThrow(damaged);
+		expect(() => readZoneMap(shapes(), { ...cities, links: { 'Etc/Old0': 'Mars/Olympus_Mons' } })).toThrow(damaged);
+	});
 	it('a full set is read', () => {
 		const map = readZoneMap(shapes(), cities);
 		expect(map.cities).toHaveLength(300);
@@ -333,19 +369,13 @@ describe("the row's zone marks its city", () => {
 // the computer HOPS runs on's own.
 describe("the Time zone row's label", () => {
 	const AT = Date.parse('2026-11-26T14:02:00Z');
-	it('a chosen zone: its name and the time there now', () => {
-		expect(zoneLabel('Europe/London', AT, 'chosen')).toBe('Europe/London (14:02 there now)');
-		expect(zoneLabel('Asia/Tokyo', AT, 'chosen')).toBe('Asia/Tokyo (23:02 there now)');
-	});
-	it("following the computer HOPS runs on: says so", () => {
-		expect(zoneLabel('Europe/London', AT, 'computer')).toBe('Europe/London (the time zone of the computer HOPS runs on, 14:02 there now)');
-	});
-	it("the computer's zone couldn't be read: UTC, and says why", () => {
-		expect(zoneLabel('UTC', AT, 'unread')).toBe("UTC (HOPS couldn't read the time zone of the computer it runs on, 14:02 there now)");
+	it('always the zone and the time there now, wherever the zone came from (the row\'s note says that)', () => {
+		expect(zoneLabel('Europe/London', AT)).toBe('Europe/London (14:02 there now)');
+		expect(zoneLabel('Asia/Tokyo', AT)).toBe('Asia/Tokyo (23:02 there now)');
+		expect(zoneLabel('UTC', AT)).toBe('UTC (14:02 there now)');
 	});
 	it("a zone this browser can't show times in: the name alone, never a wrong time", () => {
-		expect(zoneLabel('Mars/Olympus_Mons', AT, 'chosen')).toBe('Mars/Olympus_Mons');
-		expect(zoneLabel('Mars/Olympus_Mons', AT, 'computer')).toBe('Mars/Olympus_Mons (the time zone of the computer HOPS runs on)');
+		expect(zoneLabel('Mars/Olympus_Mons', AT)).toBe('Mars/Olympus_Mons');
 	});
 });
 
@@ -380,6 +410,7 @@ function topo(zones: string[]) {
 
 describe('the generator', () => {
 	const TAB = readFileSync(gen.ZONES_SRC, 'utf8');
+	const BACKWARD = readFileSync(refresh.BACKWARD_SRC, 'utf8');
 	const tabZones = gen.zoneCities(TAB).map((c: unknown[]) => String(c[0]));
 	it('reads ISO 6709 places, with or without seconds', () => {
 		const [lat, lon] = gen.parseCoords('+513030-0000731');
@@ -418,6 +449,17 @@ describe('the generator', () => {
 		expect(out.zones.map((z: string[]) => z[0])).not.toContain(gen.NO_ZONE);
 		expect(gen.NO_ZONE).toBe(refresh.NO_ZONE);
 	});
+	it("writes the zones tzdata's backward links to a listed zone, by the refresh's own renaming (links to links followed)", () => {
+		const built = gen.build(topo(tabZones), TAB, BACKWARD);
+		const out = JSON.parse(built['zone-cities.json']);
+		expect(out.links['Europe/Amsterdam']).toBe('Europe/Brussels');
+		// Australia/ACT links to Australia/Sydney.
+		expect(out.links['Australia/ACT']).toBe('Australia/Sydney');
+		// A made-up chain: Etc/Two → Etc/One → Europe/London.
+		const chain = gen.build(topo(tabZones), TAB, 'Link\tEurope/London\tEtc/One\nLink\tEtc/One\tEtc/Two\nLink\tEtc/UTC\tZulu\n');
+		expect(JSON.parse(chain['zone-cities.json']).links).toEqual({ 'Etc/One': 'Europe/London', 'Etc/Two': 'Europe/London' });
+		expect(chain.notPlaces).toEqual(['Zulu']);
+	});
 	it('a shape whose zone isn\'t in zone1970.tab fails the build, naming it', () => {
 		expect(() => gen.build(topo([...tabZones, 'Europe/Amsterdam']), TAB)).toThrow('unrecognised zone "Europe/Amsterdam" in the zone shapes: zone1970.tab has no such zone');
 	});
@@ -434,6 +476,8 @@ describe('the generator', () => {
 			copyFileSync(resolve(FRONTEND, 'scripts/generate-zone-map.mjs'), join(dir, 'scripts', 'generate-zone-map.mjs'));
 			copyFileSync(gen.ZONES_SRC, join(dir, 'scripts', 'zone-map', 'zone1970.tab'));
 			copyFileSync(gen.SHAPES_SRC, join(dir, 'scripts', 'zone-map', 'zone-shapes-2026f.json'));
+			copyFileSync(refresh.BACKWARD_SRC, join(dir, 'scripts', 'zone-map', 'backward'));
+			copyFileSync(resolve(FRONTEND, 'scripts/zone-map/refresh-zone-shapes.mjs'), join(dir, 'scripts', 'zone-map', 'refresh-zone-shapes.mjs'));
 			const outDir = join(dir, 'src', 'lib', 'settings', 'zoneMap');
 			copyFileSync(resolve(FRONTEND, 'src/lib/settings/zoneMap/zone-cities.json'), join(outDir, 'zone-cities.json'));
 			// The built shapes, changed by one character.
@@ -442,8 +486,15 @@ describe('the generator', () => {
 			const r = spawnSync(process.execPath, [join(dir, 'scripts', 'generate-zone-map.mjs'), '--check'], { encoding: 'utf8' });
 			expect(r.status).toBe(1);
 			expect(r.stderr).toContain('src/lib/settings/zoneMap/zone-shapes.json out of date — run: npm run zonemap');
-			// Put right, it passes.
+			// Put right, it passes; then the cities' links changed by one character fail it too.
 			writeFileSync(join(outDir, 'zone-shapes.json'), shapesOut);
+			const citiesOut = readFileSync(resolve(FRONTEND, 'src/lib/settings/zoneMap/zone-cities.json'), 'utf8');
+			expect(citiesOut).toContain('"Europe/Amsterdam":"Europe/Brussels"');
+			writeFileSync(join(outDir, 'zone-cities.json'), citiesOut.replace('"Europe/Amsterdam":"Europe/Brussels"', '"Europe/Amsterdam":"Europe/Paris"'));
+			const c = spawnSync(process.execPath, [join(dir, 'scripts', 'generate-zone-map.mjs'), '--check'], { encoding: 'utf8' });
+			expect(c.status).toBe(1);
+			expect(c.stderr).toContain('src/lib/settings/zoneMap/zone-cities.json out of date — run: npm run zonemap');
+			writeFileSync(join(outDir, 'zone-cities.json'), citiesOut);
 			expect(spawnSync(process.execPath, [join(dir, 'scripts', 'generate-zone-map.mjs'), '--check'], { encoding: 'utf8' }).status).toBe(0);
 		} finally {
 			rmSync(dir, { recursive: true });
@@ -455,10 +506,17 @@ describe('the generator', () => {
 			mkdirSync(join(dir, 'scripts', 'zone-map'), { recursive: true });
 			copyFileSync(resolve(FRONTEND, 'scripts/generate-zone-map.mjs'), join(dir, 'scripts', 'generate-zone-map.mjs'));
 			copyFileSync(gen.ZONES_SRC, join(dir, 'scripts', 'zone-map', 'zone1970.tab'));
+			// The generator reads backward with the refresh's own reader (renameZones), so that script is there too.
+			copyFileSync(resolve(FRONTEND, 'scripts/zone-map/refresh-zone-shapes.mjs'), join(dir, 'scripts', 'zone-map', 'refresh-zone-shapes.mjs'));
 			const r = spawnSync(process.execPath, [join(dir, 'scripts', 'generate-zone-map.mjs'), '--check'], { encoding: 'utf8' });
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain("couldn't check the time zone map:");
 			expect(r.stderr).toContain('zone-shapes-2026f.json is missing');
+			// The shapes there, but not tzdata's backward links: couldn't check either.
+			copyFileSync(gen.SHAPES_SRC, join(dir, 'scripts', 'zone-map', 'zone-shapes-2026f.json'));
+			const b = spawnSync(process.execPath, [join(dir, 'scripts', 'generate-zone-map.mjs'), '--check'], { encoding: 'utf8' });
+			expect(b.status).toBe(2);
+			expect(b.stderr).toContain('backward is missing');
 		} finally {
 			rmSync(dir, { recursive: true });
 		}

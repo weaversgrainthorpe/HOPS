@@ -478,12 +478,10 @@
   function sayZone(s: SettingDef) {
     if (s.type === 'time_zone') zoneSaid[s.key] = `Time zone: ${zoneLabelOf(s, get(minuteNow))}`;
   }
-  /** The row's label: its zone now (the unsaved pick, else the saved one) and the time there now, and whether it is
-   *  the computer HOPS runs on's own (saved as nothing chosen, or Reset to default clicked). */
+  /** The row's label: its zone now (the unsaved pick, else the saved one) and the time there now. Where it came from
+   *  is the row's note ("Taken from the computer HOPS runs on."), never the label (owner, 2026-11-26: "Short label"). */
   function zoneLabelOf(s: SettingDef, now: number): string {
-    const zone = String(drafts[s.key] ?? '');
-    const computers = followsAgain(s) || (!!s.fromComputer && zone === s.value);
-    return zoneLabel(zone, now, computers ? (s.computerUnread ? 'unread' : 'computer') : 'chosen');
+    return zoneLabel(String(drafts[s.key] ?? ''), now);
   }
   /** Where the zone in use came from, under the row's name; '' once the admin has saved one. */
   function zoneNote(s: SettingDef): string {

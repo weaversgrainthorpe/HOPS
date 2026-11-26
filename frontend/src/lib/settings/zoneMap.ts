@@ -36,9 +36,12 @@ export interface ZoneMapData {
 	/** Land no time zone covers (a sector of Antarctica): drawn as land, picked as nothing. */
 	unzoned: { d: string; rings: number[][]; box: [number, number, number, number] } | null;
 	cities: ZoneCity[];
+	/** Zone names drawn as part of another zone's area (tzdata's links: Europe/Amsterdam → Europe/Brussels), each
+	 *  with the zone whose city and area it is drawn in. */
+	links: Record<string, string>;
 }
 
-type Raw = { width?: unknown; height?: unknown; zones?: unknown; cities?: unknown; unzoned?: unknown };
+type Raw = { width?: unknown; height?: unknown; zones?: unknown; cities?: unknown; unzoned?: unknown; links?: unknown };
 
 /** Fewer cities than this means the file is broken: tzdata has 300+ (a normally full list never passes short). */
 const FEWEST_CITIES = 250;
@@ -109,6 +112,14 @@ export function readZoneMap(shapes: Raw, zones: Raw): ZoneMapData {
 		cities.push({ zone: c[0], x: c[1], y: c[2] });
 	}
 	if (cities.length < FEWEST_CITIES) throw new Error(`the map has only ${cities.length} cities, not the 300 or so it should have`);
+	// The linked zones: each to a city on the map (the generator writes only those).
+	const named = new Set(cities.map((c) => c.zone));
+	if (!zones.links || typeof zones.links !== 'object' || Array.isArray(zones.links)) throw new Error("the map's list of cities is damaged");
+	const links: Record<string, string> = {};
+	for (const [from, to] of Object.entries(zones.links as Record<string, unknown>)) {
+		if (typeof to !== 'string' || !named.has(to)) throw new Error("the map's list of cities is damaged");
+		links[from] = to;
+	}
 	const out: ZoneShape[] = [];
 	for (const z of shapes.zones) {
 		if (!Array.isArray(z) || typeof z[0] !== 'string' || typeof z[1] !== 'string') throw new Error(SHAPES_DAMAGED);
@@ -118,11 +129,10 @@ export function readZoneMap(shapes: Raw, zones: Raw): ZoneMapData {
 	if (new Set(out.map((z) => z.zone)).size !== out.length) throw new Error(SHAPES_DAMAGED);
 	if (out.length < FEWEST_SHAPES) throw new Error(`the map has only ${out.length} time zone shapes, not the 300 or so it should have`);
 	// Every area is a zone with a city on the map (the generator refuses any other).
-	const named = new Set(cities.map((c) => c.zone));
 	if (out.some((z) => !named.has(z.zone))) throw new Error(SHAPES_DAMAGED);
 	if (shapes.unzoned !== undefined && typeof shapes.unzoned !== 'string') throw new Error(SHAPES_DAMAGED);
 	const unzoned = shapes.unzoned ? { d: shapes.unzoned, ...readPath(shapes.unzoned) } : null;
-	return { width: shapes.width, height: shapes.height, shapes: out, unzoned, cities };
+	return { width: shapes.width, height: shapes.height, shapes: out, unzoned, cities, links };
 }
 
 /** Loads the map's two files (each its own chunk, fetched from HOPS only when Settings › Global settings shows the
@@ -223,26 +233,15 @@ export function cityFor(cities: readonly ZoneCity[], zone: string): ZoneCity | n
 	return zone ? (cities.find((c) => c.zone === zone) ?? null) : null;
 }
 
-/** Where the Time zone row's zone comes from: chosen by the admin, or the computer HOPS runs on's own (read, or
- *  not readable, so UTC). */
-export type ZoneSource = 'chosen' | 'computer' | 'unread';
-
 /**
- * The Time zone row's label (Task 182): the zone and the time there now ("Europe/London (14:02 there now)"), and
- * whether it is the computer HOPS runs on's own. The time is in that zone, not HOPS's: the row compares zones
- * (tenet 13's one exception). A zone this browser can't show times in has its name alone, never a wrong time.
+ * The Time zone row's label (Task 182): the zone and the time there now, "Europe/London (14:02 there now)", whatever
+ * the zone came from (owner, 2026-11-26: "Short label": the row's note says where it came from). The time is in that
+ * zone, not HOPS's: the row compares zones (tenet 13's one exception). A zone this browser can't show times in has
+ * its name alone, never a wrong time.
  */
-export function zoneLabel(zone: string, now: number, from: ZoneSource): string {
+export function zoneLabel(zone: string, now: number): string {
 	const t = formatDateIn(now, 'time', zone);
-	const why =
-		from === 'unread'
-			? "HOPS couldn't read the time zone of the computer it runs on"
-			: from === 'computer'
-				? 'the time zone of the computer HOPS runs on'
-				: '';
-	const at = t ? `${t} there now` : '';
-	const said = [why, at].filter(Boolean).join(', ');
-	return said ? `${zone} (${said})` : zone;
+	return t ? `${zone} (${t} there now)` : zone;
 }
 
 /**

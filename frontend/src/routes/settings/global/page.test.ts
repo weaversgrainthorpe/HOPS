@@ -894,7 +894,7 @@ describe('/settings/global: Time zone', () => {
 		listSettings.mockResolvedValue({ settings: [TZ] });
 		render(Page);
 		const l = await label();
-		expect(l.textContent?.trim()).toMatch(new RegExp(`^Australia/Sydney \\(the time zone of the computer HOPS runs on, ${TIME} there now\\)$`));
+		expect(l.textContent?.trim()).toMatch(new RegExp(`^Australia/Sydney \\(${TIME} there now\\)$`));
 		// The row's value, where every row shows it. Read out when it changes, not at each minute's turn.
 		expect(l.closest('.row-control')).toBeTruthy();
 		expect(l.getAttribute('aria-live')).toBeNull();
@@ -911,7 +911,11 @@ describe('/settings/global: Time zone', () => {
 		expect(row.nextElementSibling).toBe(map);
 		expect(rowOf(l).querySelector('input, datalist')).toBeNull();
 		expect(screen.queryByRole('button', { name: /Pick on the map|Hide the map|Close the map/ })).toBeNull();
+		// Where it came from is the row's note, not the label (owner, 2026-11-26: "Short label").
 		expect(screen.getByTestId('time-zone-from-computer').textContent).toContain('Taken from the computer HOPS runs on.');
+		// The map's data is asked for once, as the row shows.
+		await screen.findByTestId('zone-map-frame');
+		expect(loadMap).toHaveBeenCalledTimes(1);
 		// A real zone from the computer: nothing to confirm, so nothing to save until it changes.
 		expect(button(rowOf(l), 'Save')!.disabled).toBe(true);
 		expect(button(rowOf(l), 'Discard')!.disabled).toBe(true);
@@ -949,11 +953,11 @@ describe('/settings/global: Time zone', () => {
 		expect(rowOf(l).classList.contains('dirty')).toBe(false);
 	});
 
-	it('UTC nobody chose (the computer is in UTC, or unreadable): the label and the notice say so, and Save is there to keep it', async () => {
+	it("UTC nobody chose (the computer's zone unreadable): the label shows UTC, the notice says HOPS couldn't read it, and Save is there to keep it", async () => {
 		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'UTC', default: 'UTC', computerUnread: true, confirmZone: true }] });
 		render(Page);
 		const l = await label();
-		expect(l.textContent?.trim()).toMatch(new RegExp(`^UTC \\(HOPS couldn't read the time zone of the computer it runs on, ${TIME} there now\\)$`));
+		expect(l.textContent?.trim()).toMatch(new RegExp(`^UTC \\(${TIME} there now\\)$`));
 		expect(screen.getByTestId('time-zone-from-computer').textContent).toContain(
 			"HOPS couldn't read the time zone of the computer it runs on, so it uses UTC. Choose yours, or Save to keep UTC."
 		);
@@ -962,21 +966,21 @@ describe('/settings/global: Time zone', () => {
 		await waitFor(() => expect(save).toHaveBeenCalledWith('time.zone', 'UTC'));
 	});
 
-	it("the computer set to UTC: the label says it is the computer's, and the notice asks to confirm", async () => {
+	it("the computer set to UTC: the label shows UTC, and the notice asks to confirm", async () => {
 		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'UTC', default: 'UTC', confirmZone: true }] });
 		render(Page);
 		const l = await label();
-		expect(l.textContent?.trim()).toMatch(new RegExp(`^UTC \\(the time zone of the computer HOPS runs on, ${TIME} there now\\)$`));
+		expect(l.textContent?.trim()).toMatch(new RegExp(`^UTC \\(${TIME} there now\\)$`));
 		expect(screen.getByTestId('time-zone-from-computer').textContent).toContain('which is set to UTC. Choose yours, or Save to keep UTC.');
 		// UTC has no area on the map: said under it, nothing marked.
 		await screen.findByTestId('zone-map-frame');
 		expect(document.querySelector('[data-marked]')).toBeNull();
 		expect(screen.getByTestId('zone-map-status').textContent).toBe(
-			'"UTC" has no area on the map, so nothing is marked. Click an area or a city\'s dot to choose another time zone.'
+			'"UTC" isn\'t a place on the map, so nothing is marked. Click an area or a city\'s dot to choose a time zone.'
 		);
 	});
 
-	it("Reset to default follows the computer again: the label says so, Save saves nothing chosen, and \"Taken from the computer\" comes back", async () => {
+	it("Reset to default follows the computer again: the label shows its zone, Save saves nothing chosen, and \"Taken from the computer\" comes back", async () => {
 		const saved = { ...TZ, value: 'America/New_York', fromComputer: undefined };
 		listSettings.mockResolvedValueOnce({ settings: [saved] });
 		listSettings.mockResolvedValueOnce({ settings: [TZ] }); // HOPS's answer after the save
@@ -985,14 +989,27 @@ describe('/settings/global: Time zone', () => {
 		expect(screen.queryByTestId('time-zone-from-computer')).toBeNull();
 		const row = rowOf(l);
 		await fireEvent.click(button(row, 'Reset to default')!);
-		expect(l.textContent?.trim()).toMatch(new RegExp(`^Australia/Sydney \\(the time zone of the computer HOPS runs on, ${TIME} there now\\)$`));
+		expect(l.textContent?.trim()).toMatch(new RegExp(`^Australia/Sydney \\(${TIME} there now\\)$`));
 		expect(row.classList.contains('dirty')).toBe(true);
 		await fireEvent.click(button(row, 'Save')!);
 		await waitFor(() => expect(save).toHaveBeenCalledWith('time.zone', ''));
 		expect(await screen.findByTestId('time-zone-from-computer')).toHaveTextContent('Taken from the computer HOPS runs on.');
-		expect(l.textContent).toContain('Australia/Sydney (the time zone of the computer HOPS runs on,');
+		expect(l.textContent?.trim()).toMatch(new RegExp(`^Australia/Sydney \\(${TIME} there now\\)$`));
 		// Nothing saved, the computer's zone in use: no Reset to default left to offer.
 		expect(button(row, 'Reset to default')).toBeUndefined();
+	});
+
+	it("a saved zone drawn as part of another's area (Europe/Amsterdam): the label keeps its name, the map marks the area it is drawn in and says why", async () => {
+		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'Europe/Amsterdam', fromComputer: undefined, zones: [...ZONES, 'Europe/Amsterdam', 'Europe/Brussels'] }] });
+		render(Page);
+		const l = await label();
+		expect(l.textContent?.trim()).toMatch(new RegExp(`^Europe/Amsterdam \\(${TIME} there now\\)$`));
+		await screen.findByTestId('zone-map-frame');
+		expect(document.querySelector('[data-chosen-area]')?.getAttribute('data-chosen-area')).toBe('Europe/Brussels');
+		expect(screen.getByTestId('zone-map-status').textContent).toBe(
+			"Europe/Amsterdam keeps the same time as Europe/Brussels, so Europe/Brussels's area is marked."
+		);
+		expect(button(rowOf(l), 'Save')!.disabled).toBe(true);
 	});
 
 	it('a saved zone this HOPS does not know is said, with the zone in use on the label', async () => {
@@ -1016,7 +1033,7 @@ describe('/settings/global: Time zone', () => {
 		await screen.findByTestId('zone-map-frame');
 	});
 
-	it("the map loads only on this page's Time zone row: its data is asked for once the row shows", async () => {
+	it("the map loads only on this page's Time zone row: no row, no map data (the first test checks it loads once with the row)", async () => {
 		listSettings.mockResolvedValue({ settings: [LOG] });
 		render(Page);
 		await screen.findByLabelText(/How much HOPS writes to its log/);

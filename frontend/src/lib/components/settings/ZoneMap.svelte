@@ -95,7 +95,9 @@
   }
 
   /** The row's zone's city (marked on the map). */
-  const chosen = $derived(map ? cityFor(map.cities, value) : null);
+  /** The zone the row's zone is drawn in: itself, or the one tzdata links it to (Europe/Amsterdam → Europe/Brussels). */
+  const drawnAs = $derived(map && value && !cityFor(map.cities, value) ? (map.links[value] ?? '') : '');
+  const chosen = $derived(map ? cityFor(map.cities, drawnAs || value) : null);
   /** Its zone's area, filled in the accent colour (none for a zone with a dot only). */
   const chosenArea = $derived(chosen ? (areaOf.get(chosen.zone) ?? null) : null);
   /** Whether the marked city's dot sits on that fill (not just over its border): then it is edged in the
@@ -121,20 +123,23 @@
   const timeIn = (zone: string) => formatDateIn($minuteNow, 'time', zone);
 
   const HOW = "Click an area or a city's dot to choose that time zone.";
-  /** The one line under the map: what a click (or Enter) would choose; else how to choose (the row's label
-   *  says what is chosen). */
+  /** The one line under the map: what a click (or Enter) would choose; else what is marked when the row's zone is
+   *  drawn in another's area, or isn't a place; else how to choose (the row's label says what is chosen). */
   const status = $derived.by(() => {
     if (!map) return '';
-    // The pointer on the city already chosen: nothing new to choose there.
-    if (cursor && chosen !== cursor) {
+    if (cursor) {
       const t = timeIn(cursor.zone);
       const at = t ? `, ${t} there now` : '';
+      // The pointer or the keyboard on the zone already chosen: said as chosen, not as one to click.
+      if (cursor.zone === value) return `${cursor.zone}${at}: the time zone chosen.${byKeyboard ? ' Arrow keys move to another city.' : ''}`;
       return byKeyboard ? `${cursor.zone}${at}. Press Enter to choose it.` : `${cursor.zone}${at}. Click to choose it.`;
     }
     if (nothingHere === 'sea') return "That's open sea, so nothing was chosen. Click on land or on a city's dot.";
     if (nothingHere === 'unzoned')
       return "No time zone covers that part of Antarctica, so nothing was chosen. Click on another area or a city's dot.";
-    if (value && !chosen) return `"${value}" has no area on the map, so nothing is marked. Click an area or a city's dot to choose another time zone.`;
+    if (drawnAs && chosen)
+      return `${value} keeps the same time as ${drawnAs}, so ${drawnAs}'s ${chosenArea ? 'area' : 'dot'} is marked.`;
+    if (value && !chosen) return `"${value}" isn't a place on the map, so nothing is marked. Click an area or a city's dot to choose a time zone.`;
     return HOW;
   });
 

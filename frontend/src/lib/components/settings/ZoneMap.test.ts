@@ -31,7 +31,9 @@ const MAP: ZoneMapData = {
 		{ zone: 'America/New_York', x: 1060, y: 433 },
 		// A zone this browser doesn't know (as on a very old browser, for a newer zone).
 		{ zone: 'Mars/Olympus_Mons', x: 2000, y: 1500 }
-	]
+	],
+	// A zone drawn as part of another's area (tzdata links it there).
+	links: { 'Europe/Jersey': 'Europe/London', Japan: 'Asia/Tokyo' }
 };
 const ZONES = ['Europe/London', 'Europe/Paris', 'Asia/Tokyo', 'America/New_York', 'Mars/Olympus_Mons'];
 
@@ -144,20 +146,48 @@ describe('the Time zone map', () => {
 		await fireEvent.pointerLeave(await frame());
 		await rerender({ value: 'Asia/Tokyo' });
 		expect(document.querySelector('[data-marked]')?.getAttribute('data-marked')).toBe('Asia/Tokyo');
-		// The row's label says what is chosen; the line under the map says how to choose.
+		// Not pointing: the row's label says what is chosen; the line under the map says how to choose.
 		expect(status()).toBe("Click an area or a city's dot to choose that time zone.");
 	});
 
-	it("the row's zone is marked; a zone with no area or city on the map is said, with nothing marked", async () => {
+	it('the pointer on the city already chosen: the line says it is the time zone chosen', async () => {
+		show('Asia/Tokyo');
+		await fireEvent.pointerMove(await frame(), { clientX: 3190, clientY: 480 });
+		expect(document.querySelector('[data-near]')?.getAttribute('data-near')).toBe('Asia/Tokyo');
+		expect(status()).toBe(`Asia/Tokyo, ${timeIn('Asia/Tokyo')} there now: the time zone chosen.`);
+	});
+
+	it('the keyboard on the city already chosen (where it starts): says so, and how to move on; after Enter too', async () => {
+		show('Europe/London');
+		const f = await frame();
+		await fireEvent.focus(f);
+		expect(document.querySelector('[data-near]')?.getAttribute('data-near')).toBe('Europe/London');
+		expect(status()).toBe(`Europe/London, ${timeIn('Europe/London')} there now: the time zone chosen. Arrow keys move to another city.`);
+		await fireEvent.keyDown(f, { key: 'Enter' });
+		expect(status()).toBe(`Europe/London, ${timeIn('Europe/London')} there now: the time zone chosen. Arrow keys move to another city.`);
+	});
+
+	it("the row's zone is marked; a zone drawn in another's area marks that area; a zone that is no place is said", async () => {
 		const { rerender } = show('Europe/London');
 		await frame();
 		expect(document.querySelector('[data-marked]')?.getAttribute('data-marked')).toBe('Europe/London');
 		await rerender({ value: 'Asia/Tokyo' });
 		expect(document.querySelector('[data-marked]')?.getAttribute('data-marked')).toBe('Asia/Tokyo');
-		await rerender({ value: 'Europe/Amsterdam' });
+		// A zone drawn as part of another's area: that area is marked, and the line says why.
+		await rerender({ value: 'Europe/Jersey' });
+		expect(document.querySelector('[data-marked]')?.getAttribute('data-marked')).toBe('Europe/London');
+		expect(document.querySelector('[data-chosen-area]')?.getAttribute('data-chosen-area')).toBe('Europe/London');
+		expect(status()).toBe("Europe/Jersey keeps the same time as Europe/London, so Europe/London's area is marked.");
+		// Linked to a zone with a dot only: its dot.
+		await rerender({ value: 'Japan' });
+		expect(document.querySelector('[data-marked]')?.getAttribute('data-marked')).toBe('Asia/Tokyo');
+		expect(document.querySelector('[data-chosen-area]')).toBeNull();
+		expect(status()).toBe("Japan keeps the same time as Asia/Tokyo, so Asia/Tokyo's dot is marked.");
+		// A zone that is no place (UTC): nothing marked, and said.
+		await rerender({ value: 'UTC' });
 		expect(document.querySelector('[data-marked]')).toBeNull();
 		expect(document.querySelector('[data-chosen-area]')).toBeNull();
-		expect(status()).toBe('"Europe/Amsterdam" has no area on the map, so nothing is marked. Click an area or a city\'s dot to choose another time zone.');
+		expect(status()).toBe('"UTC" isn\'t a place on the map, so nothing is marked. Click an area or a city\'s dot to choose a time zone.');
 		await rerender({ value: '' });
 		expect(status()).toBe("Click an area or a city's dot to choose that time zone.");
 	});
@@ -264,7 +294,7 @@ describe('the Time zone map', () => {
 	});
 
 	it("the map's data reached but damaged, or far short: said as Couldn't load the map, with Retry", async () => {
-		const cities = { width: 3600, height: 1640, cities: Array.from({ length: 300 }, (_, i) => [`Etc/Z${i}`, i, i]) };
+		const cities = { width: 3600, height: 1640, cities: Array.from({ length: 300 }, (_, i) => [`Etc/Z${i}`, i, i]), links: {} };
 		show('', { load: async () => readZoneMap({ width: 3600, height: 1640, zones: [['Etc/Z0', 'not a path']] }, cities) });
 		expect((await screen.findByRole('alert')).textContent).toContain(
 			"Couldn't load the map: the map's time zone shapes are damaged. Until it loads, the time zone stays as saved."
