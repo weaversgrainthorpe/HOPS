@@ -35,8 +35,9 @@
 // The shapes are © OpenStreetMap contributors, under the ODbL 1.0 (THIRD_PARTY_NOTICES.md).
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, renameSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -240,8 +241,18 @@ export async function unzonedAntarctica(mapshaper, zoneFeatures, landText) {
 	return rest.map((geometry) => ({ type: 'Feature', properties: { tzid: NO_ZONE }, geometry }));
 }
 
+/**
+ * A package from this folder's own install, found by name only when the refresh runs. The name is never
+ * written as a quoted import: vitest resolves those when it loads the map's tests, and normal builds and CI
+ * never install this folder (owner, 2026-11-26), so the tests must load without it.
+ */
+export async function importInstalled(name, from = here) {
+	const path = createRequire(join(from, 'package.json')).resolve(name);
+	return import(pathToFileURL(path).href);
+}
+
 /** The pinned mapshaper, from this folder's own install; a plain "how to install it" when it isn't there. */
-export async function loadMapshaper(load = () => import('mapshaper')) {
+export async function loadMapshaper(load = () => importInstalled('mapshaper')) {
 	try {
 		const m = await load();
 		const ms = m?.default ?? m;

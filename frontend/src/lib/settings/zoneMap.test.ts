@@ -500,6 +500,20 @@ describe('the refresh (run by hand; tested here with small made-up files, no net
 			expect(readFileSync(resolve(FRONTEND, 'package-lock.json'), 'utf8')).not.toContain(`node_modules/${tool}`);
 		}
 	});
+	it("the map's tests load without the refresh's own install: mapshaper and world-atlas are found only when the refresh runs", async () => {
+		// Normal HOPS builds and CI never install them (owner, 2026-11-26), and vitest resolves every import
+		// written as a quoted name (even inside import()) when it loads this file, so the script names neither.
+		const src = readFileSync(resolve(FRONTEND, 'scripts/zone-map/refresh-zone-shapes.mjs'), 'utf8');
+		expect(src).not.toMatch(/(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"`](?:mapshaper|world-atlas)\b/);
+		// The real loader, looking in a folder with no install, says how to install it.
+		const empty = mkdtempSync(join(tmpdir(), 'hops-zonemap-'));
+		try {
+			await expect(refresh.importInstalled('mapshaper', empty)).rejects.toThrow();
+			await expect(refresh.loadMapshaper(() => refresh.importInstalled('mapshaper', empty))).rejects.toThrow(refresh.MAPSHAPER_MISSING);
+		} finally {
+			rmSync(empty, { recursive: true });
+		}
+	});
 	it("Natural Earth's land not installed: \"couldn't run: world-atlas (Natural Earth's land) isn't installed; run npm ci in frontend/scripts/zone-map\"", () => {
 		const missing = () => {
 			throw new Error('ENOENT');
