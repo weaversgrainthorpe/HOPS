@@ -233,9 +233,10 @@ func (s *Store) MintCode(now time.Time) (code string, exp time.Time, err error) 
 	return code, exp, nil
 }
 
-// CodeValid reports whether code is unused and unexpired, without using it
-// (the install script and the download check it before pairing). A failed
-// check reads as not valid; CodeCheck tells the two apart.
+// CodeValid reports whether code is unused and unexpired, without using it.
+// A failed check reads as not valid, so only tests use it; the install
+// script and the download check a code with CodeCheck, which tells the two
+// apart.
 func (s *Store) CodeValid(code string, now time.Time) bool {
 	ok, err := s.CodeCheck(code, now)
 	return err == nil && ok

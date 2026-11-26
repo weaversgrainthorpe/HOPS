@@ -38,8 +38,10 @@ backend/internal/web/build/*
 backend/internal/helperbundle/bundle/*
 !backend/internal/helperbundle/bundle/.gitkeep
 
-# Data directory
-data/
+# Data directory (HOPS's --data folder at the top of the tree, as CONTRIBUTING.md runs it, or in
+# backend/). Anchored, so a package folder named data (discovery's embedded detectors) is not ignored.
+/data/
+/backend/data/
 *.db
 *.db-shm
 *.db-wal

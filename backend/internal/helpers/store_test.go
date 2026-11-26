@@ -51,8 +51,9 @@ func TestPairCodeSingleUse(t *testing.T) {
 	if !exp.Equal(t0.Add(time.Hour)) {
 		t.Errorf("expires %v", exp)
 	}
-	if !s.CodeValid(code, t0) || !s.CodeValid(code, t0) {
-		t.Fatal("a fresh code isn't valid (or checking it used it)")
+	// Checked twice: the second check proves the first one didn't use the code.
+	if first, second := s.CodeValid(code, t0), s.CodeValid(code, t0); !first || !second {
+		t.Fatalf("a fresh code: first check %v, second %v; want both valid (checking must not use it)", first, second)
 	}
 	id, secret, err := s.Redeem(code, pgdev(), t0)
 	if err != nil || id == "" || secret == "" {
