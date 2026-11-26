@@ -727,7 +727,7 @@ export const STATES: CensusState[] = [
     setup: async (p) => {
       await onSample(p);
       await expect(p.getByRole('button', { name: 'Enter edit mode' })).toHaveCount(0);
-      await expect(p.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0);
+      await expect(p.getByRole('link', { name: /^Settings( \(you're signed in\))?$/ })).toHaveCount(0);
       if ((p.viewportSize()?.width ?? 0) <= PHONE.width) {
         // A phone shows dashboards only: no pencil, no note, no gear; ☰ holds the rest (Task 92).
         await expect(p.getByTestId('edit-too-narrow')).toHaveCount(0);

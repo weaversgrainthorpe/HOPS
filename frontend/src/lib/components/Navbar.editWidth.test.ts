@@ -108,7 +108,7 @@ describe('600 px, signed in', () => {
 		isAuthenticated.set(true);
 		render(Navbar, {});
 		expect(within(bar()).queryByRole('button', { name: 'Enter edit mode' })).toBeNull();
-		expect(within(bar()).queryByRole('link', { name: 'Settings' })).toBeNull();
+		expect(within(bar()).queryByRole('link', { name: /^Settings( \(you're signed in\))?$/ })).toBeNull();
 		const n = within(bar()).getByRole('button', { name: TEXT });
 		expect(n).toBe(note());
 		expect(n.getAttribute('title')).toBe(TEXT);
@@ -174,7 +174,7 @@ describe('800 px: as before', () => {
 		isAuthenticated.set(true);
 		render(Navbar, {});
 		expect(within(bar()).getByRole('button', { name: 'Enter edit mode' })).toBeTruthy();
-		expect(within(bar()).getByRole('link', { name: 'Settings' })).toBeTruthy();
+		expect(within(bar()).getByRole('link', { name: "Settings (you're signed in)" })).toBeTruthy();
 		expect(note()).toBeNull();
 	});
 
@@ -200,7 +200,7 @@ describe('400 px: unchanged from Task 92', () => {
 		render(Navbar, {});
 		expect(within(bar()).getByRole('button', { name: 'Menu' })).toBeTruthy();
 		expect(within(bar()).queryByRole('button', { name: 'Enter edit mode' })).toBeNull();
-		expect(within(bar()).queryByRole('link', { name: 'Settings' })).toBeNull();
+		expect(within(bar()).queryByRole('link', { name: /^Settings( \(you're signed in\))?$/ })).toBeNull();
 		expect(note()).toBeNull();
 	});
 });

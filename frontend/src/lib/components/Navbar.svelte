@@ -112,6 +112,9 @@
   // the way out of edit mode.
   let buttonsHidden = $derived($signedOutButtonsHidden && !$isAuthenticated && !$sessionUnsettled);
   let showPencil = $derived(isDashboardPage && (!buttonsHidden || $editMode) && !(tooNarrow && $isAuthenticated));
+  // The gear's hover and screen-reader name: signed in, it says so, as its green dot does (Task 181).
+  let gearName = $derived($isAuthenticated ? "Settings (you're signed in)" : 'Settings');
+
   // Signed in on a dashboard in a window too narrow to edit: the note, in the pencil's place. (Settings and
   // Add to HOPS show the same words as their page, NeedsBiggerScreen; there is no note there.)
   let showTooNarrowNote = $derived(isDashboardPage && tooNarrow && $isAuthenticated);
@@ -811,9 +814,11 @@
 
       {/if}
 
-      <!-- Settings is the admin home; logged out, it asks for the password in place. -->
+      <!-- Settings is the admin home; logged out, it asks for the password in place. Signed in, the green dot
+           says so, and so do its hover and screen-reader name (Task 181): the state isn't shown by colour only.
+           Not known (the check couldn't say) is not signed in here, so it never claims to be. -->
       {#if showGear && !phone}
-        <a href="/settings" class="admin-link" title="Settings" aria-label="Settings">
+        <a href="/settings" class="admin-link" title={gearName} aria-label={gearName}>
           <Icon icon="mdi:cog" width="32" height="32" />
           {#if $isAuthenticated}
             <span class="admin-badge"></span>

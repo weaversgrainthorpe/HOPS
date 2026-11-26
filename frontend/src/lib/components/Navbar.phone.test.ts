@@ -134,7 +134,7 @@ describe('Navbar on a phone: one ☰ menu', () => {
 		const bar = document.querySelector('.nav-right') as HTMLElement;
 		expect(within(bar).getByRole('button', { name: 'Search' })).toBeTruthy();
 		expect(within(bar).getByRole('button', { name: 'Menu' })).toBeTruthy();
-		expect(within(bar).queryByRole('link', { name: 'Settings' })).toBeNull();
+		expect(within(bar).queryByRole('link', { name: /^Settings( \(you're signed in\))?$/ })).toBeNull();
 		for (const name of ['Decrease text size', 'Increase text size', 'Theme settings', 'Enter edit mode', 'Exit edit mode', 'Help', 'About HOPS', 'Sign out', 'Export dashboards']) {
 			expect(within(bar).queryByRole('button', { name }), name).toBeNull();
 		}
@@ -437,7 +437,7 @@ describe('the sign-in dialog never opens on a phone', () => {
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		// And no way to open it there.
 		expect(screen.queryByRole('button', { name: 'Enter edit mode' })).toBeNull();
-		expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
+		expect(screen.queryByRole('link', { name: /^Settings( \(you're signed in\))?$/ })).toBeNull();
 		// Widening again doesn't bring it back.
 		phoneWidth(false);
 		await tick();

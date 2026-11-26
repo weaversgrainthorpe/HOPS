@@ -43,7 +43,7 @@ test('600 px, signed in: the note in the pencil\'s place, Settings and /admin sa
 	await expect(note).toHaveAccessibleName(TEXT);
 	await expect(note).toHaveAttribute('title', TEXT);
 	await expect(bar.getByRole('button', { name: 'Enter edit mode' })).toHaveCount(0);
-	await expect(bar.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0);
+	await expect(bar.getByRole('link', { name: /^Settings( \(you're signed in\))?$/ })).toHaveCount(0);
 	// Still signed in (never signed out at this width), and nothing pops up.
 	await expect(bar.getByRole('button', { name: 'Sign out' })).toBeVisible();
 	// (aria-disabled: Playwright won't press a control it reads as disabled unless forced, as a person can.)
@@ -70,7 +70,7 @@ test('600 px, signed in: the note in the pencil\'s place, Settings and /admin sa
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.goto(path);
 	await expect(bar.getByTestId('edit-too-narrow')).toHaveCount(0);
-	await expect(bar.getByRole('link', { name: 'Settings', exact: true })).toBeVisible();
+	await expect(bar.getByRole('link', { name: "Settings (you're signed in)", exact: true })).toBeVisible();
 	await bar.getByRole('button', { name: 'Enter edit mode' }).click();
 	await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
 	await bar.getByRole('button', { name: 'Exit edit mode' }).click();

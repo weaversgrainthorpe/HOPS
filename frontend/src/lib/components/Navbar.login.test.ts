@@ -246,7 +246,45 @@ describe('Navbar gear and Sign out', () => {
 		unmount();
 		isAuthenticated.set(true);
 		render(Navbar, {});
-		expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/settings');
+		expect(screen.getByRole('link', { name: "Settings (you're signed in)" }).getAttribute('href')).toBe('/settings');
+	});
+
+	// Task 181 (owner, 2026-11-26): the green dot on the gear says what it means, for hover and screen readers.
+	const gearLink = () => document.querySelector('a.admin-link') as HTMLAnchorElement;
+	const dot = () => gearLink().querySelector('.admin-badge');
+
+	it('signed in: the gear is "Settings (you\'re signed in)" for hover and screen readers, with the dot', () => {
+		isAuthenticated.set(true);
+		authUnknown.set(false);
+		render(Navbar, {});
+		expect(screen.getByRole('link', { name: "Settings (you're signed in)" })).toBe(gearLink());
+		expect(gearLink().getAttribute('title')).toBe("Settings (you're signed in)");
+		expect(gearLink().getAttribute('aria-label')).toBe("Settings (you're signed in)");
+		expect(dot()).not.toBeNull();
+	});
+
+	it('signed out: the gear is "Settings", with no dot', () => {
+		isAuthenticated.set(false);
+		authUnknown.set(false);
+		render(Navbar, {});
+		expect(screen.getByRole('link', { name: 'Settings' })).toBe(gearLink());
+		expect(gearLink().getAttribute('title')).toBe('Settings');
+		expect(gearLink().getAttribute('aria-label')).toBe('Settings');
+		expect(dot()).toBeNull();
+		expect(screen.queryByRole('link', { name: "Settings (you're signed in)" })).toBeNull();
+	});
+
+	it('when HOPS couldn\'t check the sign-in: the gear is "Settings", with no claim of being signed in', () => {
+		isAuthenticated.set(false);
+		authUnknown.set(true);
+		try {
+			render(Navbar, {});
+			expect(gearLink().getAttribute('title')).toBe('Settings');
+			expect(gearLink().getAttribute('aria-label')).toBe('Settings');
+			expect(dot()).toBeNull();
+		} finally {
+			authUnknown.set(false);
+		}
 	});
 
 	it('Sign out shows only when logged in', () => {
@@ -271,7 +309,8 @@ describe('Navbar gear and Sign out', () => {
 // "Show the edit and Settings buttons when signed out" switched off.
 describe('Navbar with the signed-out buttons off', () => {
 	const pencil = () => screen.queryByRole('button', { name: 'Enter edit mode' });
-	const gear = () => screen.queryByRole('link', { name: 'Settings' });
+	// Either name: signed in, the gear says so (Task 181).
+	const gear = () => screen.queryByRole('link', { name: /^Settings( \(you're signed in\))?$/ });
 
 	beforeEach(() => {
 		config.set(null); // nothing held while signing out (that would drop it and read it again)

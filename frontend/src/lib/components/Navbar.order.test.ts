@@ -98,19 +98,19 @@ describe('top bar order (Task 125)', () => {
 		render(Navbar, {});
 		const n = names();
 		expect(after(n, 'Decrease text size')).toEqual([
-			'Decrease text size', 'Increase text size', 'Theme settings', 'Export dashboards', 'Help', 'About HOPS', 'Exit edit mode', 'Settings', 'Sign out'
+			'Decrease text size', 'Increase text size', 'Theme settings', 'Export dashboards', 'Help', 'About HOPS', 'Exit edit mode', "Settings (you're signed in)", 'Sign out'
 		]);
 	});
 
 	it('signed in on a dashboard, not editing: the pencil sits between About and Settings', () => {
 		render(Navbar, {});
-		expect(after(names(), 'Theme settings')).toEqual(['Theme settings', 'Help', 'About HOPS', 'Enter edit mode', 'Settings', 'Sign out']);
+		expect(after(names(), 'Theme settings')).toEqual(['Theme settings', 'Help', 'About HOPS', 'Enter edit mode', "Settings (you're signed in)", 'Sign out']);
 	});
 
 	it('on a Settings page: no pencil; Help, About, Settings, Sign out in order', () => {
 		(page as any).set({ ...dashPage, url: new URL('http://localhost/settings'), params: {}, route: { id: '/settings' } });
 		render(Navbar, {});
-		expect(after(names(), 'Theme settings')).toEqual(['Theme settings', 'Help', 'About HOPS', 'Settings', 'Sign out']);
+		expect(after(names(), 'Theme settings')).toEqual(['Theme settings', 'Help', 'About HOPS', "Settings (you're signed in)", 'Sign out']);
 	});
 
 	it('view-only width (600 px): the dimmed pencil also follows About, before Sign out', () => {

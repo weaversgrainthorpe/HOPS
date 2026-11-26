@@ -34,7 +34,7 @@ test('UI icons render with every address outside HOPS refused (no internet)', as
     await side.getByRole('link', { name: item, exact: true }).click();
     await expect(page.getByRole('button', { name: button }).locator('svg')).toBeVisible();
   }
-  await expect(page.getByRole('link', { name: 'Settings', exact: true }).locator('svg')).toBeVisible();
+  await expect(page.getByRole('link', { name: "Settings (you're signed in)", exact: true }).locator('svg')).toBeVisible();
 
   expect(outside, `requests left HOPS: ${outside.join(', ')}`).toEqual([]);
 });
