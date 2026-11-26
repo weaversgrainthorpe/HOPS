@@ -1343,13 +1343,13 @@
         <div class="diff-bar" data-testid="diff-bar">
           {#if diff.comparable && diff.baseline}
             <div class="diff-summary" data-testid="diff-summary">
-              <strong>{diff.counts.new} new, {diff.counts.gone} gone</strong>{#if diff.counts.changed > 0}, {diff.counts.changed} changed{/if}
+              <strong>{formatCount(diff.counts.new)} new, {formatCount(diff.counts.gone)} gone</strong>{#if diff.counts.changed > 0}, {formatCount(diff.counts.changed)} changed{/if}
               since {scanOf(diff.baseline.createdAt)}{#if diff.baseline.label && !fromFile}{' '}({diff.baseline.label}){/if}
             </div>
             <div class="diff-filter filter-toggles" role="group" aria-label="Show">
-              <button type="button" aria-pressed={diffFilter === 'new'} onclick={() => (diffFilter = 'new')}>New or changed <span class="count" aria-label={`${diff.counts.new + diff.counts.changed} in all`}>{diff.counts.new + diff.counts.changed}</span></button>
+              <button type="button" aria-pressed={diffFilter === 'new'} onclick={() => (diffFilter = 'new')}>New or changed <span class="count" aria-label={`${formatCount(diff.counts.new + diff.counts.changed)} in all`}>{formatCount(diff.counts.new + diff.counts.changed)}</span></button>
               <button type="button" aria-pressed={diffFilter === 'all'} onclick={() => (diffFilter = 'all')}>All <span class="count" aria-label={`${formatCount(results.length)} in all`}>{formatCount(results.length)}</span></button>
-              <button type="button" aria-pressed={diffFilter === 'gone'} onclick={() => (diffFilter = 'gone')}>Gone <span class="count" aria-label={`${diff.counts.gone} in all`}>{diff.counts.gone}</span></button>
+              <button type="button" aria-pressed={diffFilter === 'gone'} onclick={() => (diffFilter = 'gone')}>Gone <span class="count" aria-label={`${formatCount(diff.counts.gone)} in all`}>{formatCount(diff.counts.gone)}</span></button>
             </div>
 
           {:else}
@@ -1450,7 +1450,7 @@
             disabled={selectedCount === 0}
             onclick={openPromote}
           >
-            Add {selectedCount} to dashboard
+            Add {formatCount(selectedCount)} to dashboard
           </Button>
         </div>
       </div>

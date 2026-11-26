@@ -249,7 +249,7 @@
           >
             <Icon icon={KIND_ICON[k]} width="18" />
             <span>{KIND_LABEL[k]}</span>
-            {#if counting}<span class="count" aria-label={matchLabel(ranked.counts[k])}>{ranked.counts[k]}</span>{/if}
+            {#if counting}<span class="count" aria-label={matchLabel(ranked.counts[k])}>{formatCount(ranked.counts[k])}</span>{/if}
           </button>
         {/each}
       </div>

@@ -851,6 +851,20 @@ describe('already on your dashboards', () => {
     await expectUnchangedUnticked(container);
   });
 
+  it('over 999 new, changed or gone: the summary and every chip use the one number style', async () => {
+    m.getScanDiff.mockResolvedValue({ ...compared, counts: { new: 1200, changed: 1300, unchanged: 1, gone: 1100 } });
+    render(Page);
+    const summary = await screen.findByTestId('diff-summary');
+    expect(summary.querySelector('strong')?.textContent).toBe('1,200 new, 1,100 gone');
+    expect(summary.textContent).toContain('1,200 new, 1,100 gone, 1,300 changed');
+    const chip = (name: RegExp) => screen.getByRole('button', { name }).querySelector('.count')!;
+    expect(chip(/^New or changed/).textContent).toBe('2,500');
+    expect(chip(/^New or changed/)).toHaveAttribute('aria-label', '2,500 in all');
+    expect(chip(/^Gone/).textContent).toBe('1,100');
+    expect(chip(/^Gone/)).toHaveAttribute('aria-label', '1,100 in all');
+    expect(chip(/^All/).textContent).toBe('4');
+  });
+
   it('r1: a failed read of the dashboards is said even while an earlier copy is used', async () => {
     configError.set('HOPS is busy');
     render(Page);

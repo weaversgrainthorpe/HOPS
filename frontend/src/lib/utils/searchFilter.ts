@@ -1,4 +1,5 @@
 import { SEARCH_KINDS, type KindCounts, type SearchKind } from './searchIndex';
+import { countWords } from './formatCount';
 
 /**
  * The search dialog's type filter (Task 44): chips for Tabs, Folders and Tiles, each on or off, and
@@ -79,7 +80,7 @@ export function noMatchParts(on: ReadonlySet<SearchKind>, counts: KindCounts): {
   const what = orList(SEARCH_KINDS.filter((k) => on.has(k)).map((k) => PLURAL[k]));
   const off = SEARCH_KINDS.filter((k) => !on.has(k) && counts[k] > 0);
   if (off.length === 0) return { what, hidden: '' };
-  const parts = off.map((k) => `${counts[k]} ${counts[k] === 1 ? SINGULAR[k] : PLURAL[k]}`);
+  const parts = off.map((k) => countWords(counts[k], SINGULAR[k], PLURAL[k]));
   const verb = off.length === 1 && counts[off[0]] === 1 ? 'matches' : 'match';
   const offNames = andList(off.map((k) => KIND_LABEL[k]));
   return { what, hidden: `${andList(parts)} ${verb} (${offNames} ${off.length === 1 ? 'is' : 'are'} off)` };

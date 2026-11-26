@@ -48,6 +48,19 @@ beforeEach(() => {
 });
 
 describe('ImportModal', () => {
+  it('over 999 dashboards and clashes: every count in the description and the rows uses the one number style', async () => {
+    const dashboards = Array.from({ length: 1500 }, (_, i) => ({
+      index: i, name: `D${i}`, path: `/d${i}`, tabs: i === 0 ? 1200 : 1, clash: i < 1200 ? { id: `x${i}`, name: `D${i}`, path: `/d${i}` } : null
+    }));
+    vi.mocked(api.previewImport).mockResolvedValue({ ...preview, dashboards });
+    render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
+    await pickFile();
+    await screen.findByTestId('import-rows');
+    const text = [...document.querySelectorAll('p.description')].at(-1)!.textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('1,500 dashboards in this file. 1,200 have the same name as a dashboard you already have.');
+    expect(screen.getAllByTestId('import-row')[0].querySelector('.row-meta')).toHaveTextContent('/d0 · 1,200 tabs');
+  });
+
   it('lists the dashboards, and imports only once every clash has a choice', async () => {
     vi.mocked(api.importConfig).mockResolvedValue({
       success: true,

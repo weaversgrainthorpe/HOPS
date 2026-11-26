@@ -1,6 +1,6 @@
 <script lang="ts">
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
-  import { countWords } from '$lib/utils/formatCount';
+  import { countWords, formatCount } from '$lib/utils/formatCount';
   import { errorReason } from '$lib/utils/errors';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
@@ -273,7 +273,7 @@
       <p class="description">
         {countWords(preview.dashboards.length, 'dashboard')} in this file.
         {#if clashes > 0}
-          {clashes === 1 ? 'One has' : `${clashes} have`} the same name as a dashboard you already have. Choose what to do with {clashes === 1 ? 'it' : 'each'}.
+          {clashes === 1 ? 'One has' : `${formatCount(clashes)} have`} the same name as a dashboard you already have. Choose what to do with {clashes === 1 ? 'it' : 'each'}.
         {/if}
         Choose Skip for any you don't want. Nothing changes until you click Import.
       </p>
@@ -282,7 +282,7 @@
           <li class="import-row" data-testid="import-row" data-name={row.name}>
             <div class="row-head">
               <span class="row-name">{row.name}</span>
-              <span class="row-meta">{row.path} · {row.tabs} {row.tabs === 1 ? 'tab' : 'tabs'}</span>
+              <span class="row-meta">{row.path} · {countWords(row.tabs, 'tab')}</span>
             </div>
             {#if row.unknownFields}
               <p class="row-unknown" data-testid="import-row-unknown">{row.unknownFields}</p>

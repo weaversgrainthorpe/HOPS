@@ -724,6 +724,23 @@ describe('SearchModal title and scope switch', () => {
       await type('nothing at all');
       expect(document.querySelector('.search-no-results')).toHaveTextContent(/^No tiles match nothing at all$/);
     });
+
+    it('over 999 matches: every chip shows its count in the one number style, not just All', async () => {
+      const many = Array.from({ length: 1500 }, (_, i) => tile(`m${i}`, `Many ${i}`));
+      const folders1200 = Array.from({ length: 1200 }, (_, i) => folder(`f${i}`, `Many folder ${i}`, 'collapsed', []));
+      config.set({ schemaVersion: 3, dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', root: { columns: 24, children: [...many, ...folders1200] } }] }] } as Config);
+      setPage({ dashboard: 'home' });
+      render(SearchModal, { onClose: () => {} });
+      await tick();
+      await type('many');
+      const count = (k: string) => document.querySelector(`[data-chip="${k}"] .count`)?.textContent;
+      expect(count('all')).toBe('2,700');
+      expect(count('tile')).toBe('1,500');
+      expect(count('folder')).toBe('1,200');
+      expect(count('tab')).toBe('0');
+      expect(tiles()).toHaveAccessibleName('Tiles 1,500 matches');
+      expect(folders()).toHaveAccessibleName('Folders 1,200 matches');
+    });
   });
 
   describe('partial load, All dashboards chosen on a dashboard', () => {

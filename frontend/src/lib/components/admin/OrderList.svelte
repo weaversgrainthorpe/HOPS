@@ -272,8 +272,8 @@
     const total = order.length;
     const first = order.findIndex((x) => ids.has(x)) + 1;
     say(ids.size === 1
-      ? `${nameOf([...ids][0])} moved to position ${first} of ${total}.`
-      : `${formatCount(ids.size)} ${nouns} moved to position ${first} of ${total}.`);
+      ? `${nameOf([...ids][0])} moved to position ${formatCount(first)} of ${formatCount(total)}.`
+      : `${formatCount(ids.size)} ${nouns} moved to position ${formatCount(first)} of ${formatCount(total)}.`);
   }
 
   // Drag and drop. Dragging a ticked row moves every ticked row.
@@ -316,7 +316,7 @@
   <div class="bar">
     <SearchField class="find" bind:value={filter} placeholder="{noun[0].toUpperCase() + noun.slice(1)} name…" found={shown.length} total={order.length} />
     <TickAll checked={allShownTicked} some={someShownTicked} filtered={shown.length < order.length} disabled={!shown.length} onchange={tickShown} />
-    <span class="muted">{ticked.size} ticked{hiddenTicked ? ` (${hiddenTicked} hidden by the search)` : ''}</span>
+    <span class="muted">{formatCount(ticked.size)} ticked{hiddenTicked ? ` (${formatCount(hiddenTicked)} hidden by the search)` : ''}</span>
     <Button variant="secondary" disabled={!ticked.size} onclick={() => moveTicked(0)}>Move ticked to top</Button>
     <Button variant="secondary" disabled={!ticked.size} onclick={() => moveTicked(order.length)}>Move ticked to bottom</Button>
     <label class="pos" for="{noun}-order-position">Move ticked to position</label>
@@ -365,7 +365,7 @@
           <!-- Only the handle starts a drag, so a row's text can be selected and its links dragged as links. -->
           <span class="grip" aria-hidden="true" title="Drag" draggable="true"><Icon icon="mdi:drag" width="20" /></span>
           <input type="checkbox" aria-label={r.name} checked={ticked.has(r.id)} onchange={(e) => toggle(r.id, e.currentTarget.checked)} />
-          <span class="num">{r.pos}</span>
+          <span class="num">{formatCount(r.pos)}</span>
         {/if}
         {#if main}
           <div class="name main">{@render main(r.id)}</div>

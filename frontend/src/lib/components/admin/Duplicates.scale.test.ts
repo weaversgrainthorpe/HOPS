@@ -49,4 +49,11 @@ describe('Duplicates report at scale', () => {
     expect(groups()).toHaveLength(120);
     expect(document.querySelector('[data-dup-more]')).toBeNull();
   });
+
+  it('over 999 groups: the count and Show more use the one number style', async () => {
+    withGroups(1200);
+    render(Duplicates);
+    expect(await screen.findByText('1,200 groups across all dashboards')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Show 50 more (1,150 not shown yet)' })).toBeTruthy();
+  });
 });

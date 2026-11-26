@@ -1,6 +1,6 @@
 <script lang="ts">
   import Button from '$lib/components/shared/Button.svelte';
-  import { countWords } from '$lib/utils/formatCount';
+  import { countWords, formatCount } from '$lib/utils/formatCount';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   // Settings › Dashboards: tiles that point at the same address (imports, Discovery or copies),
@@ -154,7 +154,7 @@
     {:else if shown.length === 0}
       <EmptyState data-state="none" text={scope === 'all' ? `No duplicate addresses across ${tileCount(report.totalTiles)}.` : `No duplicates ${scopeInfo.within}.`} />
     {:else}
-      <p class="muted" role="status" data-dup-count>{shown.length} group{shown.length === 1 ? '' : 's'} {scopeInfo.within}</p>
+      <p class="muted" role="status" data-dup-count>{countWords(shown.length, 'group')} {scopeInfo.within}</p>
       {#each visible as g (g.key)}
         <div class="report-group" data-dup-group={g.address}>
           <div class="addr"><code>{g.address}</code> <span class="muted">{tileCount(g.tiles.length)}</span></div>
@@ -209,7 +209,7 @@
       {/each}
       {#if shown.length > visible.length}
         <p class="more" data-dup-more>
-          <Button variant="secondary" onclick={() => (limit += PAGE)}>Show {Math.min(PAGE, shown.length - visible.length)} more ({shown.length - visible.length} not shown yet)</Button>
+          <Button variant="secondary" onclick={() => (limit += PAGE)}>Show {formatCount(Math.min(PAGE, shown.length - visible.length))} more ({formatCount(shown.length - visible.length)} not shown yet)</Button>
         </p>
       {/if}
     {/if}

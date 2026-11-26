@@ -46,6 +46,9 @@ describe('search type filter', () => {
     });
     expect(noMatchParts(set('tab'), counts(0, 0, 0))).toEqual({ what: 'tabs', hidden: '' });
   });
+  it('the no-results counts use the one number style, as the chips beside them do', () => {
+    expect(noMatchParts(set('tile'), counts(1200, 1500, 0)).hidden).toBe('1,200 tabs and 1,500 folders match (Tabs and Folders are off)');
+  });
 });
 
 describe('kindFilterNote', () => {
