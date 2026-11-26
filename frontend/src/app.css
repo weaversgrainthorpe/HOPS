@@ -163,9 +163,10 @@
      sea and land in every preset (settings-contrast.spec.ts). */
   --map-coast: color-mix(in oklab, var(--bg-tertiary), var(--bg-primary) 60%);
   --map-halo: color-mix(in oklab, var(--bg-primary), var(--text-primary) 18%);
-  /* The pointed hour (quieter than the chosen): a neutral grey column, and its land a darker shade. */
+  /* The pointed hour (quieter than the chosen): a neutral grey column, and its land a shade of the land colour (a step
+     lighter in the dark theme, where a darker one would meet the sea; a step darker in the light theme). */
   --map-lit-sea: color-mix(in oklab, var(--bg-primary), var(--text-secondary) 22%);
-  --map-lit-land: color-mix(in oklab, var(--bg-tertiary), var(--bg-primary) 55%);
+  --map-lit-land: color-mix(in oklab, var(--bg-tertiary), var(--text-primary) 22%);
   --map-band-sea: color-mix(in oklab, var(--bg-primary), var(--accent-solid) 85%);
   --map-band-land: color-mix(in oklab, var(--accent-solid), var(--accent-text) 55%);
 }

@@ -361,10 +361,12 @@
   .hour.on,
   .above.on {
     background: var(--map-lit-sea);
+    color: var(--text-primary);
   }
+  /* The chosen hour's cell: the accent, with the words in the colour for things on it (4.5:1 in every preset). */
   .hour.chosen,
   .above.chosen {
-    background: var(--map-band-sea);
+    background: var(--accent-solid);
     color: var(--on-accent);
   }
   /* +13 and +14, above -11 and -10 (their longitudes are the same). */
@@ -411,8 +413,8 @@
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
   }
-  /* The chosen hour: its strip of the sea, and its land in a lighter land colour (app.css --map-band-sea,
-     --map-band-land), edged in its own colour so its areas meet with no seam. */
+  /* The chosen hour: its column, and its land in a lighter tint (app.css --map-band-sea, --map-band-land), edged 5 px in
+     its own colour so its areas meet with no seam and it reaches the simpler coast drawn (kept to the land by its clip). */
   .band-sea {
     fill: var(--map-band-sea);
   }
@@ -425,14 +427,14 @@
     fill: var(--map-lit-land);
     fill-rule: evenodd;
     stroke: var(--map-lit-land);
-    stroke-width: 2px;
+    stroke-width: 5px;
     vector-effect: non-scaling-stroke;
   }
   .band-land {
     fill: var(--map-band-land);
     fill-rule: evenodd;
     stroke: var(--map-band-land);
-    stroke-width: 2px;
+    stroke-width: 5px;
     vector-effect: non-scaling-stroke;
   }
 </style>

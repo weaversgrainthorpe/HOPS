@@ -185,6 +185,32 @@ function ringArea(pts) {
 }
 
 /**
+ * A ring of land that crosses 180° (Natural Earth's 1:110m isn't cut there: Chukotka, Fiji, Antarctica): its longitudes
+ * made continuous, then drawn once where it is and once a whole turn round, so each side shows at its own edge of the
+ * map (the map clips the rest) and no line runs across the map. A ring that doesn't cross is returned as it is.
+ */
+export function acrossTheLine(ring) {
+	const out = [];
+	let shift = 0;
+	let crosses = false;
+	for (let i = 0; i < ring.length; i++) {
+		if (i > 0) {
+			const jump = ring[i][0] + shift - out[i - 1][0];
+			if (jump > 180) shift -= 360;
+			else if (jump < -180) shift += 360;
+			if (shift !== 0) crosses = true;
+		}
+		out.push([ring[i][0] + shift, ring[i][1]]);
+	}
+	if (!crosses) return [ring];
+	const lons = out.map((p) => p[0]);
+	const copies = [out];
+	if (Math.max(...lons) > 180) copies.push(out.map(([lon, lat]) => [lon - 360, lat]));
+	if (Math.min(...lons) < -180) copies.push(out.map(([lon, lat]) => [lon + 360, lat]));
+	return copies;
+}
+
+/**
  * The land as one path: Natural Earth's 1:110m land (TopoJSON), projected like the zones, with every piece (or lake)
  * smaller than SMALLEST_LAND left out. Throws on a file that isn't that land.
  */
@@ -201,7 +227,7 @@ export function landPath(text) {
 	const rings = [];
 	for (const g of layer.geometries) {
 		const polys = g.type === 'Polygon' ? [g.arcs] : g.type === 'MultiPolygon' ? g.arcs : [];
-		for (const poly of polys) for (const ring of poly) rings.push(ringPoints(arcs, ring));
+		for (const poly of polys) for (const ring of poly) rings.push(...acrossTheLine(ringPoints(arcs, ring)));
 	}
 	const kept = projectRings(rings).filter((pts) => ringArea(pts) >= SMALLEST_LAND);
 	if (kept.length < 50) throw new Error(`only ${kept.length} pieces of land read from the land file: refusing to write a short map`);

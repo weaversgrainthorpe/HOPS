@@ -663,6 +663,19 @@ describe('the generator', () => {
 		expect(() => gen.landPath('{"not":')).toThrow('the land file is damaged (not JSON)');
 		expect(() => gen.landPath('{"type":"Topology","transform":{"scale":[1,1],"translate":[0,0]},"arcs":[],"objects":{}}')).toThrow('the land file has no land in it');
 	});
+	it('land crossing 180° is drawn at both edges, never as a line across the map', async () => {
+		// A ring from 179°E across to 179°W: made continuous, and drawn once a turn round too.
+		const ring = [[179, 10], [-179, 10], [-179, 12], [179, 12], [179, 10]];
+		const copies = gen.acrossTheLine(ring);
+		expect(copies).toHaveLength(2);
+		expect(copies[0].map((p: number[]) => p[0])).toEqual([179, 181, 181, 179, 179]);
+		expect(copies[1].map((p: number[]) => p[0])).toEqual([-181, -179, -179, -181, -181]);
+		expect(gen.acrossTheLine([[0, 0], [1, 0], [1, 1]])).toHaveLength(1);
+		// In the built land, no step is more than a quarter of the map wide.
+		const map = await loadZoneMap(readMapFileFromDisk);
+		for (const r of readPath(map.land).rings)
+			for (let i = 2; i < r.length; i += 2) expect(Math.abs(r[i] - r[i - 2])).toBeLessThan(900);
+	});
 	it("HOPS's tzdata.zi is the one the refresh built from the official tarball (its checksum recorded), main form", () => {
 		const zi = readFileSync(gen.TZDATA_SRC);
 		expect(refresh.sha256(zi)).toBe(tzRefresh.TZDATA_ZI_SHA256);
