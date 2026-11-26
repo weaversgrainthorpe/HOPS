@@ -186,7 +186,7 @@ c.commit()
 		await expect(checked.locator('[data-part="file"]')).toContainText(/The database file: the whole file read \(\d[\d.]* (KB|MB)\), no damage/);
 		await expect(checked.locator('[data-part="tables"]')).toContainText(/HOPS's tables: \d+ tables in all, including the 3 HOPS can't work without/);
 		await expect(checked.locator('[data-part="links"]')).toContainText(/Links between records: \d+ kinds? of link, none broken/);
-		await expect(checked.locator('[data-part="data"]')).toContainText(/Your saved data: [1-9]\d* dashboards?, \d+ tabs?, \d+ folders?, \d+ tiles?, \d+ notes?, no problems/);
+		await expect(checked.locator('[data-part="data"]')).toContainText(/Your saved data: [1-9]\d* dashboards?, \d+ tabs?, \d+ folders?, \d+ tiles?(, \d+ of them (a note|notes))?, [1-9][\d,]* (icon or picture|icons and pictures) in use, no problems/);
 		for (const part of ['file', 'tables', 'links', 'data']) await expect(checked.locator(`[data-part="${part}"]`)).toHaveAttribute('data-tone', 'ok');
 		await checked.scrollIntoViewIfNeeded();
 		await page.screenshot({ path: testInfo.outputPath('database-what-was-checked.png') });

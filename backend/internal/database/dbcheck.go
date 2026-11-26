@@ -205,9 +205,14 @@ type DataCounts struct {
 	Dashboards      int `json:"dashboards"`
 	Tabs            int `json:"tabs"`
 	Folders         int `json:"folders"`
-	// Tiles are the tiles that aren't notes; Notes the note tiles.
+	// Tiles is every tile, notes included, and Notes the note tiles: the
+	// same way Import counts them.
 	Tiles int `json:"tiles"`
 	Notes int `json:"notes"`
+	// Pictures is how many different icons and background pictures the
+	// dashboards, tabs, folders and tiles show (each once, however many
+	// places show it).
+	Pictures int `json:"pictures"`
 }
 
 // Sound reports whether the file was checked and found sound.

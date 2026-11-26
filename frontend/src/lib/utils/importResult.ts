@@ -93,6 +93,15 @@ export interface ImportPreview {
 
 const count = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`;
 
+/**
+ * How many tiles, and how many of them are notes: "8 tiles, 1 of them a note" (THE one wording: Import's
+ * preview and Check database's What was checked both use it). tiles counts every tile, notes included.
+ */
+export function tilesWords(tiles: number, notes: number): string {
+  const ofThem = notes ? (notes === 1 ? ', 1 of them a note' : `, ${formatCount(notes)} of them notes`) : '';
+  return `${count(tiles, 'tile')}${ofThem}`;
+}
+
 /** The preview as the Import dialog says it: what kind of file, what comes in, its icons, what is left out. */
 export interface PreviewReading {
   kind: string;
@@ -127,8 +136,7 @@ export function previewReading(p: ImportPreview, autoMatchIcons = false): Previe
   bringIn.push(`${count(names.length, 'dashboard')}: ${names.join(', ')}`);
   const c = p.counts;
   if (c) {
-    const notes = c.notes ? (c.notes === 1 ? ', 1 of them a note' : `, ${c.notes} of them notes`) : '';
-    bringIn.push(`${count(c.tabs, 'tab')}, ${count(c.folders, 'folder')} and ${count(c.tiles, 'tile')}${notes}`);
+    bringIn.push(`${count(c.tabs, 'tab')}, ${count(c.folders, 'folder')} and ${tilesWords(c.tiles, c.notes)}`);
     if (c.links) bringIn.push(`${count(c.links, 'link')} from the page's header, as tiles in a Links folder`);
     if (c.fontAwesome) icons.push(`${count(c.fontAwesome, 'icon')} from Font Awesome, which is built into HOPS (they show with no internet)`);
     if (c.otherIcons) icons.push(`${count(c.otherIcons, 'icon')} brought in as they are`);

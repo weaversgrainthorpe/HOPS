@@ -187,7 +187,7 @@ describe('DatabaseCheck', () => {
         part: 'data',
         state: 'ok',
         problems: 0,
-        counts: { dashboardsTotal: 3, dashboards: 3, tabs: 14, folders: 38, tiles: 412, notes: 6 },
+        counts: { dashboardsTotal: 3, dashboards: 3, tabs: 14, folders: 38, tiles: 412, notes: 6, pictures: 240 },
         ...over.data
       }
     ];
@@ -203,7 +203,7 @@ describe('DatabaseCheck', () => {
       expect(line('file').textContent).toContain('The database file: the whole file read (4.8 MB), no damage');
       expect(line('tables').textContent).toContain("HOPS's tables: 21 tables in all, including the 3 HOPS can't work without");
       expect(line('links').textContent).toContain('Links between records: 9 kinds of link, none broken');
-      expect(line('data').textContent).toContain('Your saved data: 3 dashboards, 14 tabs, 38 folders, 412 tiles, 6 notes, no problems');
+      expect(line('data').textContent).toContain('Your saved data: 3 dashboards, 14 tabs, 38 folders, 412 tiles, 6 of them notes, 240 icons and pictures in use, no problems');
       for (const p of ['file', 'tables', 'links', 'data']) expect(line(p).dataset.tone).toBe('ok');
       // Problems box comes after it, and there is none here.
       expect(screen.queryByTestId('database-check-problems')).toBeNull();
@@ -212,7 +212,7 @@ describe('DatabaseCheck', () => {
     it('the quick check says so; one of a kind is singular; a quick check says less than a second', async () => {
       const one = parts({
         links: { linkKinds: 1 },
-        data: { counts: { dashboardsTotal: 1, dashboards: 1, tabs: 1, folders: 1, tiles: 1, notes: 1 } }
+        data: { counts: { dashboardsTotal: 1, dashboards: 1, tabs: 1, folders: 1, tiles: 1, notes: 1, pictures: 1 } }
       });
       vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ trigger: 'start', full: false, tookMs: 12, parts: one })));
       render(DatabaseCheck);
@@ -220,7 +220,7 @@ describe('DatabaseCheck', () => {
       expect(box.querySelector('p')?.textContent).toMatch(/\(quick check, .*, took less than a second\)/);
       expect(line('file').textContent).toContain('a quick check of the file (4.8 MB), no damage');
       expect(line('links').textContent).toContain('1 kind of link, none broken');
-      expect(line('data').textContent).toContain('1 dashboard, 1 tab, 1 folder, 1 tile, 1 note, no problems');
+      expect(line('data').textContent).toContain('1 dashboard, 1 tab, 1 folder, 1 tile, 1 of them a note, 1 icon or picture in use, no problems');
     });
 
     it('a part with problems says how many, listed below, with the problems list after it', async () => {
@@ -274,7 +274,7 @@ describe('DatabaseCheck', () => {
               data: {
                 state: 'couldnt',
                 reason: "it didn't finish within 10 minutes (HOPS's database may be busy, or very large)",
-                counts: { dashboardsTotal: 3, dashboards: 2, tabs: 9, folders: 4, tiles: 50, notes: 1 }
+                counts: { dashboardsTotal: 3, dashboards: 2, tabs: 9, folders: 4, tiles: 50, notes: 1, pictures: 20 }
               }
             })
           })
@@ -316,7 +316,7 @@ describe('DatabaseCheck', () => {
 
     it('zero dashboards is said as unusual, never a plain "no problems"', async () => {
       vi.mocked(getDatabaseCheck).mockResolvedValue(
-        idle(result({ parts: parts({ data: { counts: { dashboardsTotal: 0, dashboards: 0, tabs: 0, folders: 0, tiles: 0, notes: 0 } } }) }))
+        idle(result({ parts: parts({ data: { counts: { dashboardsTotal: 0, dashboards: 0, tabs: 0, folders: 0, tiles: 0, notes: 0, pictures: 0 } } }) }))
       );
       render(DatabaseCheck);
       await screen.findByTestId('database-check-checked');

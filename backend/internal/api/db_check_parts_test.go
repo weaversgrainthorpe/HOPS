@@ -38,6 +38,7 @@ func countDoc(doc configdoc.Obj) database.DataCounts {
 		case n["kind"] == "folder":
 			c.Folders++
 		case n["kind"] == "tile" && n["type"] == "note":
+			c.Tiles++ // every tile, notes included (as Import counts them)
 			c.Notes++
 		case n["kind"] == "tile":
 			c.Tiles++
@@ -127,5 +128,57 @@ func TestDatabaseCheck_DataStoppedPartwayKeepsHowFarItGot(t *testing.T) {
 	n := len(doc["dashboards"].([]any))
 	if !counts.Read || counts.DashboardsTotal != n || counts.Dashboards != 0 {
 		t.Fatalf("how far it got: %+v (of %d)", counts, n)
+	}
+}
+
+// clearPictures takes every icon and background off o.
+func clearPictures(o configdoc.Obj) {
+	delete(o, "icon")
+	delete(o, "iconUrl")
+	delete(o, "background")
+}
+
+// The icons and pictures in use are counted once each, however many places show them: a built-in
+// icon, an uploaded icon and a background picture; a note's icon isn't shown, so it isn't counted.
+func TestDatabaseCheck_DataPartCountsIconsAndPicturesInUseOnce(t *testing.T) {
+	r, _, db := setupTestRouterInDir(t, t.TempDir())
+	doc, err := configdoc.Load(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tiles []configdoc.Obj
+	for _, x := range doc["dashboards"].([]any) {
+		d := x.(configdoc.Obj)
+		clearPictures(d)
+		for _, tb := range d["tabs"].([]any) {
+			clearPictures(tb.(configdoc.Obj))
+		}
+	}
+	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
+		clearPictures(n)
+		if n["kind"] == "tile" {
+			tiles = append(tiles, n)
+		}
+		return true
+	})
+	if len(tiles) < 4 {
+		t.Fatalf("the test document needs 4 tiles: %d", len(tiles))
+	}
+	for _, n := range tiles {
+		n["icon"] = "mdi:server" // the same built-in icon on every tile: 1
+	}
+	tiles[0]["iconUrl"] = "/icons/mine.png" // shown in place of its built-in icon: 1 more
+	tiles[1]["iconUrl"] = "/icons/mine.png" // the same picture again: no more
+	tiles[2]["type"] = "note"
+	tiles[2]["icon"] = "mdi:note-only" // a note shows no icon: none
+	tab := doc["dashboards"].([]any)[0].(configdoc.Obj)["tabs"].([]any)[0].(configdoc.Obj)
+	tab["background"] = configdoc.Obj{"type": "slideshow", "images": []any{"/backgrounds/a.png", "/backgrounds/b.png"}} // 2 more
+	raw, _ := json.Marshal(doc)
+	if _, err := db.Exec("UPDATE config SET data = ? WHERE id = 1", string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	res := r.backupManager.CheckDatabase(context.Background(), db, false, database.CheckByButton)
+	if c := dataPart(t, res).Counts; c == nil || c.Pictures != 4 {
+		t.Fatalf("want 4 icons and pictures in use (mdi:server, mine.png, a.png, b.png): %+v", c)
 	}
 }

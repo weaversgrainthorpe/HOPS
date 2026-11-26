@@ -28,13 +28,14 @@ describe('databaseCheck parts', () => {
       last: last({
         parts: [
           { part: 'file', state: 'ok', problems: 0, sizeBytes: 2048 },
-          { part: 'data', state: 'ok', problems: 0, counts: { dashboardsTotal: 1, dashboards: 1, tabs: 2, folders: 0, tiles: 5, notes: 0 } }
+          { part: 'data', state: 'ok', problems: 0, counts: { dashboardsTotal: 1, dashboards: 1, tabs: 2, folders: 0, tiles: 5, notes: 0, pictures: 3 } }
         ]
       })
     });
     expect(runningPartText(s)).toBe("Checking HOPS's tables (part 2 of 4)…");
     expect(s.last?.parts?.[0].sizeBytes).toBe(2048);
     expect(s.last?.parts?.[1].counts?.tiles).toBe(5);
+    expect(s.last?.parts?.[1].counts?.pictures).toBe(3);
   });
 
   it('a running check without a part it knows has no progress words', () => {
@@ -57,12 +58,24 @@ describe('databaseCheck parts', () => {
   it('counts use the one number style', () => {
     const s = parseCheckStatus({
       running: false,
-      last: last({ parts: [{ part: 'data', state: 'ok', problems: 0, counts: { dashboardsTotal: 2, dashboards: 2, tabs: 3, folders: 1200, tiles: 12345, notes: 0 } }] })
+      last: last({ parts: [{ part: 'data', state: 'ok', problems: 0, counts: { dashboardsTotal: 2, dashboards: 2, tabs: 3, folders: 1200, tiles: 12345, notes: 0, pictures: 1500 } }] })
     });
-    expect(checkedLines(s.last!).find((l) => l.part === 'data')?.text).toBe('2 dashboards, 3 tabs, 1,200 folders, 12,345 tiles, 0 notes, no problems');
+    expect(checkedLines(s.last!).find((l) => l.part === 'data')?.text).toBe('2 dashboards, 3 tabs, 1,200 folders, 12,345 tiles, 1,500 icons and pictures in use, no problems');
   });
 
   it('took: from the server, in the one duration shape', () => {
     expect(checkedHeadingWords({ full: true, tookMs: 65_000 }, 'WHEN', () => '1 minute 5 seconds')).toBe('full check, WHEN, took 1 minute 5 seconds');
+  });
+
+  it('tiles and notes are said the same way as Import says them, through the same helper', async () => {
+    const { tilesWords } = await import('./importResult');
+    const s = parseCheckStatus({
+      running: false,
+      last: last({ parts: [{ part: 'data', state: 'ok', problems: 0, counts: { dashboardsTotal: 3, dashboards: 3, tabs: 7, folders: 33, tiles: 139, notes: 11, pictures: 240 } }] })
+    });
+    expect(tilesWords(139, 11)).toBe('139 tiles, 11 of them notes');
+    expect(checkedLines(s.last!).find((l) => l.part === 'data')?.text).toBe(
+      '3 dashboards, 7 tabs, 33 folders, 139 tiles, 11 of them notes, 240 icons and pictures in use, no problems'
+    );
   });
 });

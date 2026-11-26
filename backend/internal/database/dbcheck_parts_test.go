@@ -37,7 +37,7 @@ func TestCheckParts_SoundFullCheckSaysEveryPartWithItsCounts(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hops.db")
 	db := openDB(t, path)
 	bm := NewBackupManager(path)
-	bm.SetDataChecker(countingChecker(DataCounts{Read: true, DashboardsTotal: 3, Dashboards: 3, Tabs: 14, Folders: 38, Tiles: 412, Notes: 6}, nil))
+	bm.SetDataChecker(countingChecker(DataCounts{Read: true, DashboardsTotal: 3, Dashboards: 3, Tabs: 14, Folders: 38, Tiles: 139, Notes: 11, Pictures: 240}, nil))
 	res := bm.CheckDatabase(context.Background(), db, true, CheckByButton)
 	if res.Outcome != CheckOK {
 		t.Fatalf("want ok: %+v", res)
@@ -68,7 +68,7 @@ func TestCheckParts_SoundFullCheckSaysEveryPartWithItsCounts(t *testing.T) {
 		t.Errorf("links: the kinds of link checked must be counted (icons → icon categories is one): %+v", links)
 	}
 	data := partOf(t, res, PartData)
-	if data.Counts == nil || data.Counts.Dashboards != 3 || data.Counts.Tabs != 14 || data.Counts.Folders != 38 || data.Counts.Tiles != 412 || data.Counts.Notes != 6 {
+	if data.Counts == nil || data.Counts.Dashboards != 3 || data.Counts.Tabs != 14 || data.Counts.Folders != 38 || data.Counts.Tiles != 139 || data.Counts.Notes != 11 || data.Counts.Pictures != 240 {
 		t.Errorf("data counts: %+v", data.Counts)
 	}
 }

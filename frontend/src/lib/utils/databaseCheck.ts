@@ -8,6 +8,7 @@ import { isIconUse, type IconUse } from '$lib/icons/iconManage';
 import { sizeText } from '$lib/backgrounds/backgroundManage';
 import { formatCount } from './formatCount';
 import { NO_REASON_SHORT } from './errors';
+import { tilesWords } from './importResult';
 
 export interface CheckFinding {
 	kind: 'damaged' | 'link' | 'data' | string;
@@ -50,9 +51,11 @@ export interface DataCounts {
 	dashboards: number;
 	tabs: number;
 	folders: number;
-	/** The tiles that aren't notes. */
+	/** Every tile, notes included (as Import counts them). */
 	tiles: number;
 	notes: number;
+	/** The different icons and background pictures the dashboards, tabs, folders and tiles show. */
+	pictures: number;
 }
 
 /** One part of a check. A count that wasn't taken is absent, never 0. */
@@ -117,7 +120,7 @@ const num = (v: unknown): number | undefined => (typeof v === 'number' && Number
 function parseCounts(raw: unknown): DataCounts | undefined {
 	if (!raw || typeof raw !== 'object') return undefined;
 	const o = raw as Record<string, unknown>;
-	const keys = ['dashboardsTotal', 'dashboards', 'tabs', 'folders', 'tiles', 'notes'] as const;
+	const keys = ['dashboardsTotal', 'dashboards', 'tabs', 'folders', 'tiles', 'notes', 'pictures'] as const;
 	if (keys.some((k) => num(o[k]) === undefined)) return undefined; // counts it can't read are left out, never guessed
 	return Object.fromEntries(keys.map((k) => [k, o[k]])) as unknown as DataCounts;
 }
@@ -281,7 +284,13 @@ const ZERO_DASHBOARDS = 'HOPS always has at least one, so this is unusual: see S
 const problemsBelow = (n: number) => `${problemsWords(n)} (listed below)`;
 
 function dataCountsText(c: DataCounts): string {
-	return [count(c.dashboards, 'dashboard'), count(c.tabs, 'tab'), count(c.folders, 'folder'), count(c.tiles, 'tile'), count(c.notes, 'note')].join(', ');
+	return [
+		count(c.dashboards, 'dashboard'),
+		count(c.tabs, 'tab'),
+		count(c.folders, 'folder'),
+		tilesWords(c.tiles, c.notes),
+		`${count(c.pictures, 'icon or picture', 'icons and pictures')} in use`
+	].join(', ');
 }
 
 function couldntText(p: CheckPart): string {

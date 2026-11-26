@@ -3574,8 +3574,9 @@ Under the result, always, **What was checked** says which check it was
 (full or quick), when it ran and how long it took, then one line for each
 part, with its own result: the database file (its size, and whether the
 whole file was read or only a quick check of it), HOPS's tables, the links
-between records, and your saved data (how many dashboards, tabs, folders,
-tiles and notes it checked). A part that couldn't run says why, and one
+between records, and your saved data (how many dashboards, tabs, folders
+and tiles it checked, how many of the tiles are notes, and how many
+different icons and pictures they show). A part that couldn't run says why, and one
 that wasn't run because the file is damaged says so.
 
 While a check runs, a bar shows which part it is on (for example

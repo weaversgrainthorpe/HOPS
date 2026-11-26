@@ -198,6 +198,8 @@ type docCheck struct {
 	statErr error
 	// counts is what has been walked so far (never nil).
 	counts *database.DataCounts
+	// inUse is each icon and picture shown so far (counts.Pictures is its size).
+	inUse map[string]bool
 }
 
 func (ck *docCheck) run(ctx context.Context, doc configdoc.Obj, bg *BackgroundData) error {
@@ -243,6 +245,7 @@ func (ck *docCheck) run(ctx context.Context, doc configdoc.Obj, bg *BackgroundDa
 // addresses of everything on it.
 func (ck *docCheck) dashboard(doc, d configdoc.Obj) {
 	place := dashboardIconUse(d)
+	ck.usePictures(d)
 	id, _ := d["id"].(string)
 	if _, _, err := prepareDashboardWrite(doc, id, d, d["revision"]); err != nil {
 		if words := saveRefusalWords(err); words != "" {
@@ -267,6 +270,7 @@ func (ck *docCheck) dashboard(doc, d configdoc.Obj) {
 			continue
 		}
 		ck.counts.Tabs++
+		ck.usePictures(tab)
 		tp := tabIconUse(d, tab)
 		ck.pictureFields(tab, &tp)
 	}
@@ -281,17 +285,44 @@ func (ck *docCheck) dashboard(doc, d configdoc.Obj) {
 	})
 }
 
-// count counts node n: a folder, a note or another tile.
+// count counts node n: a folder or a tile (every tile, notes included, as
+// Import counts them), and the icons and pictures it shows.
 func (ck *docCheck) count(n configdoc.Obj) {
 	switch n["kind"] {
 	case "folder":
 		ck.counts.Folders++
 	case "tile":
+		ck.counts.Tiles++
 		if t, _ := n["type"].(string); t == "note" {
 			ck.counts.Notes++
-		} else {
-			ck.counts.Tiles++
 		}
+	}
+	ck.usePictures(n)
+}
+
+// usePictures notes the icon o shows (its picture, else its built-in icon;
+// a note shows none) and every picture of its background (one kept while
+// switched off too, as Settings › Backgrounds lists it), each once.
+func (ck *docCheck) usePictures(o configdoc.Obj) {
+	if ck.inUse == nil {
+		ck.inUse = map[string]bool{}
+	}
+	add := func(s string) {
+		if s = strings.TrimSpace(s); s != "" && !ck.inUse[s] {
+			ck.inUse[s] = true
+			ck.counts.Pictures++
+		}
+	}
+	if t, _ := o["type"].(string); t != "note" {
+		if u := useStr(o, "iconUrl"); strings.TrimSpace(u) != "" {
+			add(u)
+		} else {
+			add(useStr(o, "icon"))
+		}
+	}
+	urls, _ := backgroundURLs(o["background"])
+	for _, u := range urls {
+		add(u)
 	}
 }
 
