@@ -4,7 +4,7 @@
  * (the ticked tiles' own status check turned On). Pure, so both are unit-tested.
  */
 import { formatDate, daysBetween, agoText, hopsNow, toMoment, type DateStyle } from './dateTime';
-import { countWords } from './formatCount';
+import { countWords, formatCount } from './formatCount';
 import type { LinkCheck, LinkCheckFailure, LinkCheckNotChecked } from './api';
 import type { Container, LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
@@ -34,8 +34,8 @@ export function notCheckedText(c: LinkCheck): string {
 /** A finished check's result: how many didn't answer, or that all answered. */
 const answered = (c: LinkCheck) => {
   const f = c.failed.length;
-  if (f > 0) return `${f} didn't answer`;
-  return c.checked === 1 ? 'it answered' : c.checked === 2 ? 'both answered' : `all ${c.checked} answered`;
+  if (f > 0) return `${formatCount(f)} didn't answer`;
+  return c.checked === 1 ? 'it answered' : c.checked === 2 ? 'both answered' : `all ${formatCount(c.checked)} answered`;
 };
 
 /**
@@ -45,13 +45,13 @@ const answered = (c: LinkCheck) => {
 const answeredSoFar = (c: LinkCheck) => {
   if (c.checked === 0) return 'nothing was checked before it stopped';
   const f = c.failed.length;
-  if (f > 0) return `${f} didn't answer so far`;
-  return c.checked === 1 ? 'the 1 checked answered' : `all ${c.checked} checked answered`;
+  if (f > 0) return `${formatCount(f)} didn't answer so far`;
+  return c.checked === 1 ? 'the 1 checked answered' : `all ${formatCount(c.checked)} checked answered`;
 };
 
 /** " (4 of them SSH, tested by connecting to their port)" or ''. */
 const sshNote = (c: LinkCheck) =>
-  c.sshTotal > 0 ? ` (${c.sshTotal === c.total ? (c.total === 1 ? 'an SSH tile' : 'all SSH tiles') : `${c.sshTotal} of them SSH`}, tested by connecting to ${c.sshTotal === 1 ? 'its' : 'their'} port)` : '';
+  c.sshTotal > 0 ? ` (${c.sshTotal === c.total ? (c.total === 1 ? 'an SSH tile' : 'all SSH tiles') : `${formatCount(c.sshTotal)} of them SSH`}, tested by connecting to ${c.sshTotal === 1 ? 'its' : 'their'} port)` : '';
 
 /** Link tiles that have an address but weren't tested (not notes or SSH script tiles). */
 const untestedLinks = (c: LinkCheck) => c.notChecked.noAddress + c.notChecked.notWeb + c.notChecked.blocked > 0;
@@ -65,16 +65,16 @@ export function summaryText(c: LinkCheck): string {
   }
   switch (c.state) {
     case 'running':
-      return `Checked ${c.checked} of ${count(c.total, 'tile')}…${c.failed.length ? ` ${c.failed.length} didn't answer so far.` : ''}`;
+      return `Checked ${formatCount(c.checked)} of ${count(c.total, 'tile')}…${c.failed.length ? ` ${formatCount(c.failed.length)} didn't answer so far.` : ''}`;
     case 'done':
       return `Checked ${count(c.checked, 'tile')}${sshNote(c)}: ${answered(c)}.`;
     case 'cancelled':
-      return `Cancelled after checking ${c.checked} of ${count(c.total, 'tile')}: ${answeredSoFar(c)}.`;
+      return `Cancelled after checking ${formatCount(c.checked)} of ${count(c.total, 'tile')}: ${answeredSoFar(c)}.`;
     case 'abandoned':
     case 'stopped':
-      return `Stopped after checking ${c.checked} of ${count(c.total, 'tile')}${c.stopReason ? ` (${c.stopReason})` : ''}: ${answeredSoFar(c)}.`;
+      return `Stopped after checking ${formatCount(c.checked)} of ${count(c.total, 'tile')}${c.stopReason ? ` (${c.stopReason})` : ''}: ${answeredSoFar(c)}.`;
   }
-  return `Checked ${c.checked} of ${count(c.total, 'tile')}.`;
+  return `Checked ${formatCount(c.checked)} of ${count(c.total, 'tile')}.`;
 }
 
 /**

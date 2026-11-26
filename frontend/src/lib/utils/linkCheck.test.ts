@@ -17,6 +17,21 @@ const check = (over: Partial<LinkCheck>): LinkCheck => ({
 });
 
 describe('summaryText', () => {
+  it('every number in a sentence takes the one number style (Task 178 re-review, finding 10)', () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => fail(`f${i}`));
+    expect(summaryText(check({ state: 'running', total: 1500, checked: 1200, failed: many(1100) }))).toBe(
+      "Checked 1,200 of 1,500 tiles… 1,100 didn't answer so far."
+    );
+    expect(summaryText(check({ state: 'cancelled', total: 1500, checked: 1200 }))).toBe(
+      'Cancelled after checking 1,200 of 1,500 tiles: all 1,200 checked answered.'
+    );
+    expect(summaryText(check({ state: 'stopped', total: 1500, checked: 1200, failed: many(1001) }))).toBe(
+      "Stopped after checking 1,200 of 1,500 tiles: 1,001 didn't answer so far."
+    );
+    expect(summaryText(check({ total: 1500, checked: 1500, sshTotal: 1200 }))).toBe(
+      'Checked 1,500 tiles (1,200 of them SSH, tested by connecting to their port): all 1,500 answered.'
+    );
+  });
   it('says what was checked and how many did not answer, plural-correct', () => {
     expect(summaryText(check({ total: 118, checked: 118, failed: Array.from({ length: 6 }, (_, i) => fail(`f${i}`)) })))
       .toBe("Checked 118 tiles: 6 didn't answer.");
