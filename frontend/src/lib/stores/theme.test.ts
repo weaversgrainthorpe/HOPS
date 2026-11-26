@@ -105,14 +105,18 @@ describe('theme tokens: every preset × light/dark', () => {
 
 describe('solid status fills carry white text at >= 4.5:1', () => {
   const app = readFileSync(join(resolve(process.cwd(), 'src'), 'app.css'), 'utf8');
-  for (const k of ['success', 'warning', 'danger', 'info']) {
-    for (const v of ['', '-hover']) {
-      it(`--${k}-solid${v}`, () => {
-        const m = app.match(new RegExp(`--${k}-solid${v}:\\s*(#[0-9a-f]{6})`, 'i'));
-        expect(m, `--${k}-solid${v} defined in app.css`).toBeTruthy();
-        expect(ratio('#ffffff', m![1])).toBeGreaterThanOrEqual(4.5);
-      });
+  // Every solid fill app.css defines is checked (a new one included); the ones the buttons use must be there.
+  const fills = new Map([...app.matchAll(/(--[a-z]+-solid(?:-hover)?):\s*([^;]+);/gi)].map((m) => [m[1], m[2].trim()]));
+  it('the solid fills the buttons use are defined', () => {
+    for (const k of ['--success-solid', '--warning-solid', '--warning-solid-hover', '--danger-solid', '--danger-solid-hover']) {
+      expect(fills.has(k), `${k} defined in app.css`).toBe(true);
     }
+  });
+  for (const [k, v] of fills) {
+    it(k, () => {
+      expect(v, `${k} is a #rrggbb colour`).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(ratio('#ffffff', v)).toBeGreaterThanOrEqual(4.5);
+    });
   }
 });
 
