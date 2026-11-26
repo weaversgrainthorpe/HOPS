@@ -171,6 +171,32 @@ describe('BackupsPanel', () => {
     expect(confirmBackupCleanup).toHaveBeenCalledWith(['hops-backup-2026-01-01_00-00-00_startup.db']);
   });
 
+  // Review 2 of Task 179: one item is "This backup", never "These 1 backup"; more are "These 1,234 backups".
+  for (const [n, words] of [[1, 'This backup would be deleted:'], [1234, 'These 1,234 backups would be deleted:']] as const) {
+    it(`Clean up now's preview of ${n}: "${words}"`, async () => {
+      vi.mocked(previewBackupCleanup).mockResolvedValue(
+        Array.from({ length: n }, (_, i) => ({ name: `hops-backup-2026-01-01_00-00-${String(i % 60).padStart(2, '0')}_startup${i}.db`, createdAt: '', size: 1, reason: 'not among the newest 10' }))
+      );
+      render(BackupsPanel);
+      await fireEvent.click(await screen.findByRole('button', { name: /Clean up now/ }));
+      const region = await screen.findByRole('region', { name: 'Clean up preview' });
+      expect(region.querySelector('strong')?.textContent).toBe(words);
+    });
+  }
+  for (const [n, words] of [[1, 'This leftover picture would be deleted for good:'], [1234, 'These 1,234 leftover pictures would be deleted for good:']] as const) {
+    it(`the leftover pictures' preview of ${n}: "${words}"`, async () => {
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], attic: { files: 1, bytes: 2048 }, atticUnknown: n });
+      vi.mocked(previewUnknownCleanup).mockResolvedValue({
+        items: Array.from({ length: n }, (_, i) => ({ id: `icons/${String(i).padStart(64, 'a')}`, kind: 'icons' as const, size: 2048, modifiedAt: '2026-10-25T10:00:00Z' })),
+        warnings: []
+      });
+      render(BackupsPanel);
+      await fireEvent.click(await screen.findByRole('button', { name: 'Delete leftover pictures' }));
+      const region = await screen.findByRole('region', { name: 'Leftover pictures preview' });
+      expect(region.querySelector('strong')?.textContent).toBe(words);
+    });
+  }
+
   it('shows why an upload was refused', async () => {
     vi.mocked(uploadBackup).mockRejectedValue(new Error("This file can't be used as a backup: this file is not a HOPS backup. Nothing was stored."));
     render(BackupsPanel);

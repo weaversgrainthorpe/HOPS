@@ -681,7 +681,7 @@
           <PanelClose onclick={() => (unknownPreview = null)} />
           <p>Nothing to delete: no leftover pictures.</p>
         {:else}
-          <p><strong>These {countWords(unknownPreview.items.length, 'leftover picture')} would be deleted for good:</strong></p>
+          <p><strong>{unknownPreview.items.length === 1 ? 'This leftover picture' : `These ${countWords(unknownPreview.items.length, 'leftover picture')}`} would be deleted for good:</strong></p>
           <ul>
             {#each unknownPreview.items as it (it.id)}
               <li>{it.kind === 'icons' ? 'An icon' : 'A background'}, {sizeText(it.size)}, deleted {when(it.modifiedAt)}</li>
@@ -710,7 +710,7 @@
           <PanelClose onclick={() => (cleanupPreview = null)} />
           <p>Nothing to delete: every backup is within the number HOPS keeps.</p>
         {:else}
-          <p><strong>These {countWords(cleanupPreview.length, 'backup')} would be deleted:</strong></p>
+          <p><strong>{cleanupPreview.length === 1 ? 'This backup' : `These ${countWords(cleanupPreview.length, 'backup')}`} would be deleted:</strong></p>
           <ul>
             {#each cleanupPreview as d (d.name)}
               <li><span class="backup-name">{d.name}</span> <span class="why">— {d.reason}</span></li>
