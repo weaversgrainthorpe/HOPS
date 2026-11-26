@@ -1,4 +1,4 @@
-import { formatCount } from './formatCount';
+import { formatCount, countWords } from './formatCount';
 /** Response of POST /api/config/import. */
 export interface ImportResult {
   success: boolean;
@@ -91,7 +91,7 @@ export interface ImportPreview {
   copyIn?: { backgrounds?: number; icons?: number } | null;
 }
 
-const count = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`;
+const count = countWords;
 
 /**
  * How many tiles, and how many of them are notes: "8 tiles, 1 of them a note" (THE one wording: Import's

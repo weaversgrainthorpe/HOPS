@@ -6,7 +6,7 @@
  */
 import { isIconUse, type IconUse } from '$lib/icons/iconManage';
 import { sizeText } from '$lib/backgrounds/backgroundManage';
-import { formatCount } from './formatCount';
+import { formatCount, countWords } from './formatCount';
 import { NO_REASON_SHORT } from './errors';
 import { tilesWords } from './importResult';
 
@@ -233,7 +233,7 @@ export function checkView(r: CheckResult, damaged?: DamageOnRecord): CheckView {
 	return 'ok';
 }
 
-const count = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`;
+const count = countWords;
 
 /** What each part is called while it runs: "Checking the database file (part 1 of 4)…". */
 const RUNNING_WORDS: Record<PartName, string> = {

@@ -4,11 +4,12 @@
  * (the ticked tiles' own status check turned On). Pure, so both are unit-tested.
  */
 import { formatDate, daysBetween, agoText, hopsNow, toMoment, type DateStyle } from './dateTime';
+import { countWords } from './formatCount';
 import type { LinkCheck, LinkCheckFailure, LinkCheckNotChecked } from './api';
 import type { Container, LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
-/** "1 tile", "3 tiles". */
-export const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+/** "1 tile", "3 tiles": THE counted noun (formatCount.ts). */
+const count = countWords;
 
 /** The not-checked counts in words, largest groups first in a fixed order; [] when none. */
 export function notCheckedParts(nc: LinkCheckNotChecked): string[] {

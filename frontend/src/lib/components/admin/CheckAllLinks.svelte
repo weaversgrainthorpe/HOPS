@@ -31,10 +31,11 @@
   import { config, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, ensureFullConfig } from '$lib/stores/config';
   import { dashboardsBeingEdited, beingEditedMessage } from '$lib/stores/editSession';
   import {
-    summaryText, notCheckedText, watchTiles, count, watchable, provenanceText, reasonGroup, REASON_GROUPS, RESULT_SORTS,
+    summaryText, notCheckedText, watchTiles, watchable, provenanceText, reasonGroup, REASON_GROUPS, RESULT_SORTS,
     DEFAULT_VIEW, viewFrom, validView, filtering, filterRows, sortRows, dashboardOptions, tabOptions, folderOptions,
     reasonOptions, hiddenTickedText, type ResultView
   } from '$lib/utils/linkCheck';
+  import { countWords as count } from '$lib/utils/formatCount';
   import { toast } from '$lib/stores/toast';
   import { tileSetting } from '$lib/editor/statusChecks';
   import { deleteReportTiles, whereIsTile, reportPath } from '$lib/editor/reportActions';
