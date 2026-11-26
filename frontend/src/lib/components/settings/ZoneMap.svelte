@@ -231,29 +231,33 @@
       data-testid="zone-map-frame"
     >
       <svg bind:this={svgEl} viewBox={`0 0 ${map.width} ${map.height}`} aria-hidden="true" focusable="false">
-        <!-- The chosen hour's column, full height, under everything else. -->
+        <defs>
+          <!-- The tinted land is kept to the land drawn, its thin outline included, so a tinted hour has no edge at all:
+               no outline, no halo, no seam (owner, 2026-11-26). -->
+          <mask id={`${id}-land-mask`} maskUnits="userSpaceOnUse" x="0" y="0" width={map.width} height={map.height}>
+            <path class="mask-land" d={map.land} />
+          </mask>
+        </defs>
+        <!-- The soft halo round the land, under everything, so a shaded column covers it. -->
+        <path class="halo" d={map.land} />
+        <!-- The chosen hour's column, and the pointed hour's in grey, full height. -->
         {#each chosenStrips as [l, r], i (i)}
           <rect class="band-sea" x={l} y="0" width={r - l} height={map.height} data-testid="zone-map-chosen-strip" />
         {/each}
-        <!-- The pointed hour's column, grey, under the land. -->
         {#each litStrips as [l, r], i (i)}
           <rect class="lit-sea" x={l} y="0" width={r - l} height={map.height} data-testid="zone-map-lit-strip" />
         {/each}
         <!-- A thin line down the sea at each hour's edge. -->
         <path class="hour-lines" d={EDGES.map((lon) => `M${((lon + 180) * map!.width) / 360} 0V${map!.height}`).join('')} data-testid="zone-map-hour-lines" />
-        <!-- The land: one flat colour, a soft halo round it, then a thin outline. -->
-        <path class="halo" d={map.land} />
+        <!-- The land: one flat colour, with a thin outline. -->
         <path class="land" d={map.land} data-testid="zone-map-land" />
-        <!-- The chosen hour's land, in a lighter tint, kept to the land drawn. -->
-        <defs>
-          <clipPath id={`${id}-land-clip`}><path d={map.land} /></clipPath>
-        </defs>
-        <g clip-path={`url(#${id}-land-clip)`} data-testid="zone-map-lit">
+        <!-- The pointed hour's land, then the chosen hour's: one tint each, over the land and its outline. -->
+        <g mask={`url(#${id}-land-mask)`} data-testid="zone-map-lit">
           {#each litAreas as z (z.zone)}
             <path class="lit-land" d={z.d} data-pointed-area={z.zone} />
           {/each}
         </g>
-        <g clip-path={`url(#${id}-land-clip)`} data-testid="zone-map-chosen">
+        <g mask={`url(#${id}-land-mask)`} data-testid="zone-map-chosen">
           {#each chosenAreas as z (z.zone)}
             <path class="band-land" d={z.d} data-chosen-area={z.zone} />
           {/each}
@@ -292,19 +296,6 @@
             }}>+{h + 24}</span
           >{/if}{hourWord(h)}</span>
       {/each}
-      <!-- +12's other half, at the map's left edge. -->
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <span
-        class="hour"
-        class:chosen={chosenStd === 720}
-        class:on={pointedStd === 720 && chosenStd !== 720}
-        style:left="0%"
-        style:width={span(-180, -172.5)}
-        data-std="720"
-        onclick={() => chooseHour(720)}
-        onpointerenter={() => pointHour(720)}
-        onpointerleave={() => pointHour(null)}
-      ></span>
     </div>
     {#if problem}
       <p class="field-error" role="alert" data-testid="zone-map-problem">{problem}</p>
@@ -397,6 +388,14 @@
     vector-effect: non-scaling-stroke;
   }
   /* A soft halo round the land (app.css --map-halo), under it. */
+  /* The tinted land's mask: the land and its outline (a little wider than the outline drawn). */
+  .mask-land {
+    fill: white;
+    stroke: white;
+    stroke-width: 2px;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
   .halo {
     fill: none;
     stroke: var(--map-halo);

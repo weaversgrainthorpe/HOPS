@@ -87,9 +87,9 @@ describe('the Time zone map', () => {
 		const lines = screen.getByTestId('zone-map-hour-lines').getAttribute('d')!;
 		expect(lines.split('M')).toHaveLength(25);
 		expect(lines.startsWith('M75 0V1640M225 0V1640')).toBe(true);
-		// The hours along the bottom: -11 … +12 (and +12's other half at the left edge), with +13 and +14 above -11 and -10.
+		// The hours along the bottom: -11 … +12, with +13 and +14 above -11 and -10.
 		const cells = [...screen.getByTestId('zone-map-hours').querySelectorAll(':scope > .hour')];
-		expect(cells.map((c) => c.getAttribute('data-std'))).toEqual([...Array.from({ length: 24 }, (_, i) => String((i - 11) * 60)), '720']);
+		expect(cells.map((c) => c.getAttribute('data-std'))).toEqual(Array.from({ length: 24 }, (_, i) => String((i - 11) * 60)));
 		expect(cells[0].textContent).toBe('+13-11');
 		expect(cells[11].textContent).toBe('UTC');
 		expect(cells[23].textContent).toBe('+12');
@@ -166,7 +166,19 @@ describe('the Time zone map', () => {
 		const strip = screen.getByTestId('zone-map-chosen-strip');
 		expect([strip.getAttribute('x'), strip.getAttribute('width')]).toEqual(['1875', '150']);
 		// Kept to the land drawn.
-		expect(screen.getByTestId('zone-map-chosen').getAttribute('clip-path')).toBe('url(#tz-map-land-clip)');
+		// One tint, kept to the land drawn (its outline included), with no edge: no halo, outline or stroke over it.
+		expect(screen.getByTestId('zone-map-chosen').getAttribute('mask')).toBe('url(#tz-map-land-mask)');
+		const kids = [...document.querySelector('svg')!.children];
+		const at = (test: (e: Element) => boolean) => {
+			const i = kids.findIndex(test);
+			expect(i).toBeGreaterThanOrEqual(0);
+			return i;
+		};
+		// The halo under the column, the land under the tint.
+		expect(at((e) => e.classList.contains('halo'))).toBeLessThan(at((e) => e.classList.contains('band-sea')));
+		expect(at((e) => e.classList.contains('land'))).toBeLessThan(at((e) => e.getAttribute('data-testid') === 'zone-map-chosen'));
+		// No stroke on the tint but its own colour (its areas meet with no seam).
+		expect(document.querySelector('path.band-land')?.getAttribute('stroke')).toBeNull();
 		// A click on the chosen hour's sea keeps the row's zone.
 		await fireEvent.click(f, { clientX: 1950, clientY: 200 });
 		expect(onpick).not.toHaveBeenCalled();

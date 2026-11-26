@@ -186,7 +186,7 @@ test.describe('Time zone map', () => {
 		await expect(map.locator('.hour[data-std="-300"]')).toHaveClass(/\bchosen\b/);
 		// Nothing else: the land one path, the hour lines, the hours along the bottom; no words under the map, no dots.
 		await expect(map.getByTestId('zone-map-land')).toHaveCount(1);
-		await expect(map.locator('[data-testid="zone-map-hours"] > .hour')).toHaveCount(25);
+		await expect(map.locator('[data-testid="zone-map-hours"] > .hour')).toHaveCount(24);
 		await expect(map.getByTestId('zone-map-status')).toHaveCount(0);
 		await expect(map.locator('circle')).toHaveCount(0);
 		await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
