@@ -417,7 +417,7 @@ export function fitToContents(ids: string[]): boolean {
     return cur;
   });
   if (ok && skipped.length > 0) {
-    toast.info(`Fitted ${fitted.length} ${fitted.length === 1 ? 'folder' : 'folders'}; left as they were: ${skipped.join(', ')}.`);
+    toast.info(`Fitted ${countWords(fitted.length, 'folder')}; left as they were: ${skipped.join(', ')}.`);
   }
   return ok && fitted.length > 0;
 }

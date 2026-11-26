@@ -35,7 +35,7 @@
     DEFAULT_VIEW, viewFrom, validView, filtering, filterRows, sortRows, dashboardOptions, tabOptions, folderOptions,
     reasonOptions, hiddenTickedText, type ResultView
   } from '$lib/utils/linkCheck';
-  import { countWords, countWords as count } from '$lib/utils/formatCount';
+  import { countWords as count, formatCount } from '$lib/utils/formatCount';
   import { toast } from '$lib/stores/toast';
   import { tileSetting } from '$lib/editor/statusChecks';
   import { deleteReportTiles, whereIsTile, reportPath } from '$lib/editor/reportActions';
@@ -534,21 +534,21 @@
           <span>Dashboard</span>
           <select aria-label="Dashboard" value={view.dashboard} onchange={(e) => setView({ dashboard: e.currentTarget.value, tab: '', folder: '' })}>
             <option value="">All dashboards</option>
-            {#each dashOpts as o (o.value)}<option value={o.value}>{o.label} ({o.count})</option>{/each}
+            {#each dashOpts as o (o.value)}<option value={o.value}>{o.label} ({formatCount(o.count)})</option>{/each}
           </select>
         </label>
         <label>
           <span>Tab</span>
           <select aria-label="Tab" value={view.tab} disabled={!view.dashboard} onchange={(e) => setView({ tab: e.currentTarget.value, folder: '' })}>
             <option value="">{view.dashboard ? 'All tabs' : 'Pick a dashboard first'}</option>
-            {#each tabOpts as o (o.value)}<option value={o.value}>{o.label} ({o.count})</option>{/each}
+            {#each tabOpts as o (o.value)}<option value={o.value}>{o.label} ({formatCount(o.count)})</option>{/each}
           </select>
         </label>
         <label>
           <span>Folder</span>
           <select aria-label="Folder" value={view.folder} disabled={!view.tab || folderOpts.length === 0} onchange={(e) => setView({ folder: e.currentTarget.value })}>
             <option value="">{!view.tab ? 'Pick a tab first' : folderOpts.length ? 'All folders' : 'No folders'}</option>
-            {#each folderOpts as o (o.value)}<option value={o.value}>{o.label} ({o.count})</option>{/each}
+            {#each folderOpts as o (o.value)}<option value={o.value}>{o.label} ({formatCount(o.count)})</option>{/each}
           </select>
         </label>
         <label>
@@ -582,11 +582,11 @@
         {#if tickable.length > 0}
           <TickAll checked={allTicked} some={shownTickable.some((f) => ticked[f.id])} filtered={filtering(view)} disabled={watching || shownTickable.length === 0} onchange={tickAll} />
           <Button variant="primary" onclick={watchThese} disabled={watching || deleting || tickedRows.length === 0} data-watch-these>
-            {watching ? 'Saving…' : tickedRows.length ? `Turn on status checks (${tickedRows.length}${hiddenTicked ? `, ${hiddenTicked} hidden` : ''})` : 'Turn on status checks'}
+            {watching ? 'Saving…' : tickedRows.length ? `Turn on status checks (${formatCount(tickedRows.length)}${hiddenTicked ? `, ${formatCount(hiddenTicked)} hidden` : ''})` : 'Turn on status checks'}
           </Button>
           <ActionButton
             action="delete"
-            label={tickedRows.length > 1 ? `Delete ${countWords(tickedRows.length, 'tile')}` : 'Delete'}
+            label={tickedRows.length > 1 ? `Delete ${count(tickedRows.length, 'tile')}` : 'Delete'}
             ariaLabel={tickedRows.length > 1 ? undefined : tickedRows.length ? 'Delete the ticked tile' : 'Delete the ticked tiles'}
             busy={deleteSent}
             disabled={watching || deleting || tickedRows.length === 0}

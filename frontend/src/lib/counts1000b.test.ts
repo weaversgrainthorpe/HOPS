@@ -7,6 +7,8 @@ import { importProblems } from '$lib/utils/importResult';
 import type { BackupRetention } from '$lib/utils/api';
 import type { ImportResult } from '$lib/utils/importResult';
 import type { AlsoAffected } from '$lib/utils/api';
+import { domainSummary } from '$lib/settings/domainLinks';
+import { missingAssetsWarning } from '$lib/utils/exportResult';
 
 // Task 179 review round 3, the sweep: counts in these messages over 999 are in the one number style (formatCount).
 describe('more counts over 999', () => {
@@ -28,5 +30,14 @@ describe('more counts over 999', () => {
     const out = importProblems(r);
     expect(out.some((l) => l.startsWith('1,500 pictures from the file'))).toBe(true);
     expect(out.some((l) => l.startsWith('Left out 1,200 things from the file'))).toBe(true);
+  });
+  it('Discovery\'s Your domain line: "1,500 rows have a machine name"', () => {
+    const rows = Array.from({ length: 1500 }, () => ({ domainCheck: { outcome: 'zz-unknown' } })) as never;
+    expect(domainSummary(rows, 'example.lan', 'complete')).toMatch(/^Your domain: 1,500 rows have a machine name\. HOPS can't say what happened for 1,500\./);
+  });
+  it('the export warning: "1,500 pictures couldn\'t be read", "and 1,495 more"', () => {
+    const w = missingAssetsWarning(Array.from({ length: 1500 }, (_, i) => ({ path: `/icons/p${i}.png`, reason: 'gone' })) as never)!;
+    expect(w).toMatch(/^Exported, but 1,500 pictures couldn't be read/);
+    expect(w).toContain('; and 1,495 more.');
   });
 });

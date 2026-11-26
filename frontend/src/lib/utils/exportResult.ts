@@ -1,3 +1,4 @@
+import { formatCount } from '$lib/utils/formatCount';
 // What an export left out. The server lists any uploaded picture it couldn't read in the file
 // (config.missingAssets) and in the X-HOPS-Missing-Assets response header, which the page reads
 // because a download can't show a warning of its own.
@@ -34,8 +35,8 @@ export function missingAssetsWarning(missing: MissingAsset[]): string | null {
   if (missing.length === 0) return null;
   const n = missing.length;
   const names = missing.slice(0, 5).map((m) => `${m.path} (${m.reason})`).join('; ');
-  const more = n > 5 ? `; and ${n - 5} more` : '';
-  return `Exported, but ${n} ${n === 1 ? "picture couldn't be read and is" : "pictures couldn't be read and are"} not in the file: ${names}${more}.`;
+  const more = n > 5 ? `; and ${formatCount(n - 5)} more` : '';
+  return `Exported, but ${formatCount(n)} ${n === 1 ? "picture couldn't be read and is" : "pictures couldn't be read and are"} not in the file: ${names}${more}.`;
 }
 
 export const IMPORT_WARNING_HEADER = 'X-HOPS-Import-Warning';

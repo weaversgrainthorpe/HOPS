@@ -414,7 +414,7 @@
     <div class="section-actions">
       {#if overrideCount > 0}
         <Button variant="secondary" icon="mdi:restart" onclick={handleResetAll}>
-          Reset all to built-in ({overrideCount})
+          Reset all to built-in ({formatCount(overrideCount)})
         </Button>
       {/if}
       <ManageCategoriesButton onclick={() => (managing = { reveal: '' })} />

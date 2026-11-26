@@ -157,7 +157,7 @@
       <p class="muted" role="status" data-dup-count>{shown.length} group{shown.length === 1 ? '' : 's'} {scopeInfo.within}</p>
       {#each visible as g (g.key)}
         <div class="report-group" data-dup-group={g.address}>
-          <div class="addr"><code>{g.address}</code> <span class="muted">{g.tiles.length} tiles</span></div>
+          <div class="addr"><code>{g.address}</code> <span class="muted">{tileCount(g.tiles.length)}</span></div>
           <ul class="report-rows">
             {#each g.tiles as t (t.id)}
               {@const diffs = differences(g, t)}

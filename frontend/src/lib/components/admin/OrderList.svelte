@@ -24,6 +24,7 @@
   // (`main`) and add its own buttons after the reorder ones (`actions`), and give the ticked rows a
   // Delete (`deleting`: Settings › Dashboards, Task 129).
   import SearchField from '$lib/components/shared/SearchField.svelte';
+  import { formatCount } from '$lib/utils/formatCount';
   import { tick, onDestroy, type Snippet } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import Icon from '@iconify/svelte';
@@ -272,7 +273,7 @@
     const first = order.findIndex((x) => ids.has(x)) + 1;
     say(ids.size === 1
       ? `${nameOf([...ids][0])} moved to position ${first} of ${total}.`
-      : `${ids.size} ${nouns} moved to position ${first} of ${total}.`);
+      : `${formatCount(ids.size)} ${nouns} moved to position ${first} of ${total}.`);
   }
 
   // Drag and drop. Dragging a ticked row moves every ticked row.

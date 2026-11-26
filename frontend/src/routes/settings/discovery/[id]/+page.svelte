@@ -1441,9 +1441,9 @@
         {/if}
         <div class="bulk">
           {#if promotedCount > 0}
-            <span class="muted">{promotedCount} already added ·</span>
+            <span class="muted">{formatCount(promotedCount)} already added ·</span>
           {/if}
-          <span class="muted">{selectedCount} ticked</span>
+          <span class="muted">{formatCount(selectedCount)} ticked</span>
           <Button
             variant="primary"
             icon="mdi:check-bold"

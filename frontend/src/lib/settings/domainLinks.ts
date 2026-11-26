@@ -1,3 +1,4 @@
+import { formatCount } from '$lib/utils/formatCount';
 /**
  * Your domain (Tasks 138 and 140): the words of the New scan page's Your domain box and of what a network scan
  * found when it tried each named machine's link on it (the results page's note under a row's link, and the summary).
@@ -133,10 +134,10 @@ export function domainSummary(rows: readonly { domainCheck?: DomainCheck }[], sc
   const parts: string[] = [];
   for (const [k, one, many] of PARTS) {
     const c = counts.get(k) ?? 0;
-    if (c > 0) parts.push(`${c} ${c === 1 ? one : many}`);
+    if (c > 0) parts.push(`${formatCount(c)} ${c === 1 ? one : many}`);
     counts.delete(k);
   }
   const other = [...counts.values()].reduce((a, b) => a + b, 0);
-  if (other > 0) parts.push(`HOPS can't say what happened for ${other}`);
-  return `Your domain: ${total} ${total === 1 ? 'row has a machine name' : 'rows have a machine name'}. ${parts.join(', ')}. Each row says what happened under its link.`;
+  if (other > 0) parts.push(`HOPS can't say what happened for ${formatCount(other)}`);
+  return `Your domain: ${formatCount(total)} ${total === 1 ? 'row has a machine name' : 'rows have a machine name'}. ${parts.join(', ')}. Each row says what happened under its link.`;
 }
