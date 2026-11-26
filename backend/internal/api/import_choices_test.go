@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math"
 	"mime/multipart"
 	"os"
 	"reflect"
@@ -807,10 +808,14 @@ func TestDecodeEnvelopeConfigYAMLAsRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := env["config"].(map[string]any)
-	cfg["extra"] = map[string]any{"text": "a <b> & c \u2028 é 😀", "n": []any{0, -3, 1 << 53, 1<<63 - 1, 2.5, -0.0, 1e300}, "t": "2026-11-23T10:00:00Z", "b": true, "z": nil}
+	cfg["extra"] = map[string]any{"text": "a <b> & c \u2028 é 😀", "n": []any{0, -3, 1 << 53, 1<<63 - 1, 2.5, math.Copysign(0, -1), 1e300}, "t": "2026-11-23T10:00:00Z", "b": true, "z": nil}
 	good, err := yaml.Marshal(env)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// The list really holds a negative zero (Go's -0.0 constant is plain 0), and YAML writes it as -0.
+	if !strings.Contains(string(good), "- -0\n") {
+		t.Fatalf("the export's YAML has no -0: %s", good)
 	}
 	files := map[string]string{
 		"real export":        string(good),
@@ -839,5 +844,16 @@ func TestDecodeEnvelopeConfigYAMLAsRoundTrip(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: config\n%#v\nthe round trip's\n%#v", name, got, want)
 		}
+	}
+	// reflect.DeepEqual takes -0 for 0, so the negative zero's sign is compared on its own: the decode reads it
+	// as the round trip did (YAML's -0 is the integer 0, so both give +0).
+	want, _ := roundTrip([]byte(files["real export"]))
+	got, err := decodeEnvelopeConfig([]byte(files["real export"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zero := func(c configdoc.Obj) float64 { return c["extra"].(map[string]any)["n"].([]any)[5].(float64) }
+	if g, w := zero(got), zero(want); g != 0 || math.Signbit(g) != math.Signbit(w) {
+		t.Errorf("the negative zero decoded as %v (sign %v), the round trip's %v (sign %v)", g, math.Signbit(g), w, math.Signbit(w))
 	}
 }
