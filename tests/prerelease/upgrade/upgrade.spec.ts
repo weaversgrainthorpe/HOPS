@@ -1105,10 +1105,13 @@ function checkDrawn(list: Expect[]): { found: boolean; ok: boolean; detail: stri
 			return { found: true, ok: !bad.length, detail: bad.join('; ') };
 		}
 		if (e.kind === 'flatBar') {
+			// Found only where the bar draws its spacer (a bar too narrow for it hides it: nothing to restore there);
+			// each listed bar must be seen drawing it at some width, or "every listed item was found" fails.
 			const h = document.querySelector(`.tab-canvas .folder.open[data-node-id=${sel(e.id)}] > .folder-header.flat`);
 			if (!h) return { found: false, ok: false, detail: '' };
-			const c = getComputedStyle(h, '::before').content;
-			return { found: true, ok: c !== 'none' && c !== 'normal', detail: `no spacer before its name (::before content ${c})` };
+			const b = getComputedStyle(h, '::before');
+			const drawn = b.display !== 'none' && b.content !== 'none' && b.content !== 'normal' && parseFloat(b.width) > 0;
+			return { found: drawn, ok: true, detail: '' };
 		}
 		if (e.kind === 'leftTab') {
 			const t = document.querySelector<HTMLElement>(`.tab-canvas .folder.open[data-node-id=${sel(e.id)}] > .folder-header > .shape-tab:not(.mini-tab)`);

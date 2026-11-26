@@ -80,9 +80,9 @@ binary runs.
     - It then captures the candidate again with a stylesheet that puts 3.1.0's look back on
       exactly those items (selected by node or tab id): the text colour and fill (B1, B2), the
       note text size (B10), the folder bar's spacer and left tab padding (B11), the note corner
-      (B13) and a small note's More… (B14). That capture, with the masks below, must be pixel-identical to 3.1.0. So a difference
-      can only be one a rule names on a listed item; anything else fails the test as
-      "NOT EXPLAINED".
+      (B13) and a small note's More… (B14). That capture, with the masks below, must be
+      pixel-identical to 3.1.0. So a difference can only be one a rule names on a listed item;
+      anything else fails the test as "NOT EXPLAINED".
     - A differing shot must also be on a tab where an item is listed. The summary lists every
       differing shot and every accepted item.
     - Current rules (`ACCEPTED_RULES` in the spec has each one's full wording, ruling and proof).
