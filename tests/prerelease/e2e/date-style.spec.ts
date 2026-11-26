@@ -140,10 +140,11 @@ test.describe('Date and time style', () => {
 	});
 });
 
-// Tasks 175 and 182: Settings › Global settings › Time zone. The map under the row is always shown and is the one
-// way to choose: a click near a city makes its zone the row's (its label says it, with the time there now, in
-// the zone picked, not this browser's Auckland nor HOPS's zone), and Save, Discard and Reset to default work as
-// on every row. At the 720 px editing minimum it fits the settings column.
+// Tasks 175, 176 and 182: Settings › Global settings › Time zone. The map under the row is always shown and is the
+// one way to choose: a click on a city's dot picks that city, else inside a zone's area that zone, else (at sea)
+// the nearest dot within reach, else nothing; the zone picked becomes the row's (its label says it, with the time
+// there now, in the zone picked, not this browser's Auckland nor HOPS's zone), and Save, Discard and Reset to
+// default work as on every row. At the 720 px editing minimum it fits the settings column.
 test.describe('Time zone map', () => {
 	let zoneBefore = '';
 	test.beforeEach(async ({ page }) => {
@@ -177,7 +178,8 @@ test.describe('Time zone map', () => {
 		await expect(map.locator('path[data-zone-area]')).toHaveCount(312);
 		await expect(page.getByTestId('zone-map-status')).toHaveText("Click an area or a city's dot to choose that time zone.");
 
-		// Europe/London is at (1799, 325): a click a few pixels off it still picks it, the nearest.
+		// Europe/London's dot is at (1799, 325): a click a few pixels off its centre, still on the dot (or inside
+		// London's area), picks it.
 		const london = await at(page, 1799, 325);
 		await page.mouse.move(london.x + 2, london.y + 2);
 		await expect(map.locator('[data-near]')).toHaveAttribute('data-near', 'Europe/London');

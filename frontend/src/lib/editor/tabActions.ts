@@ -17,11 +17,11 @@ import { counted } from './selection';
 import { boundsProblem } from './bounds';
 import { currentDraft, documentIds, transferAndRebase } from './editorActions';
 import { NOT_EDITING } from '$lib/editor/editWords';
+import { countWords } from '$lib/utils/formatCount';
 
 /** How many names a confirm lists before "and N more" (as for items). */
 const NAMES_SHOWN = 5;
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const kids = (c: Container | undefined): LayoutNode[] => (Array.isArray(c?.children) ? c!.children : []);
 const tabName = (t: { name?: string } | undefined) => t?.name || 'Untitled';
 
@@ -81,7 +81,7 @@ export function describeTabDelete(d: LayoutDashboard, ids: string[]): { title: s
   // One tab: "Main" holds 3 tiles. Several: "Main", "Two": 2 tabs, with 6 tiles and 2 folders.
   const what = n === 1
     ? `It ${inside ? `holds ${inside}` : 'is empty'}`
-    : `${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}: ${plural(n, 'tab')}, ${inside ? `with ${inside}` : 'all empty'}`;
+    : `${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}: ${countWords(n, 'tab')}, ${inside ? `with ${inside}` : 'all empty'}`;
   return {
     title: n === 1 ? `Delete ${names[0]}?` : `Delete these ${n} tabs?`,
     message: `${what}. You can undo this (Ctrl+Z) until you save.`,
@@ -132,7 +132,7 @@ export async function deleteTabs(ids: string[], opts: { keepTicks?: boolean } = 
   // keepTicks: an unticked tab deleted from its own section of the menu beside the ticked tabs (Task 130): they stay.
   if (!opts.keepTicks) clearTabSelection();
   if (before && currentDraft() !== before) {
-    undoToast(tabs.length === 1 ? `Deleted ${theseTabs(tabs)}.` : `Deleted ${plural(tabs.length, 'tab')}.`, before);
+    undoToast(tabs.length === 1 ? `Deleted ${theseTabs(tabs)}.` : `Deleted ${countWords(tabs.length, 'tab')}.`, before);
   }
   return true;
 }
@@ -182,7 +182,7 @@ export function duplicateTabs(ids: string[]): string[] {
   undoToast(
     tabs.length === 1
       ? `Duplicated ${theseTabs(tabs)}: the copy is at the end of the tab strip.`
-      : `Duplicated ${plural(tabs.length, 'tab')}: the copies are at the end of the tab strip.`,
+      : `Duplicated ${countWords(tabs.length, 'tab')}: the copies are at the end of the tab strip.`,
     before
   );
   return copies;

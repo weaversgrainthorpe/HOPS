@@ -77,6 +77,17 @@ function section(kind: CategoryKind, newId = 'bare', reload = vi.fn().mockResolv
 	return { create, save, reload, ondelete, onclose, onretry };
 }
 
+// A category's count is THE counted noun (countWords), digits grouped over 999 (Task 179).
+describe('a category row counts what is in it in the one number style', () => {
+	it('"1,234 things", "1 thing", "0 things"', () => {
+		section('icon', 'bare', vi.fn().mockResolvedValue(undefined), { counts: new Map([['pets', 1234], ['pics', 1]]) });
+		const text = document.body.textContent ?? '';
+		expect(text).toContain('1,234 things');
+		expect(text).toContain('1 thing');
+		expect(text).toContain('0 things');
+	});
+});
+
 async function chooseInEditor(dialogName: string, value: string) {
 	const dlg = await screen.findByRole('dialog', { name: dialogName });
 	await fireEvent.input(within(dlg).getByRole('combobox'), { target: { value } });

@@ -79,7 +79,7 @@ test.describe('Settings › Logs', () => {
 			await route.fulfill({ response: resp, json: { ...body, dropped: 150 } });
 		});
 		await openLogs(page);
-		await expect(page.getByText('150 older lines were dropped to stay within the last 2000.')).toBeVisible();
+		await expect(page.getByText('150 older lines were dropped to stay within the last 2,000.')).toBeVisible();
 	});
 
 	test('a failed fetch is a visible error, not an empty list', async ({ page }) => {

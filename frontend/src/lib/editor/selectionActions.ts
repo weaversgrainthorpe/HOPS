@@ -31,11 +31,11 @@ import { findBlocked } from './blockedStatusChecks';
 import { counted, countedIds, heldBy, inReadingOrder, selectionTargets, theseItems, tilesReached } from './selection';
 import { allTabsReason, deleteTabs, deleteTabsLabel, duplicateTabs, tabsOf } from './tabActions';
 import { NOT_EDITING } from '$lib/editor/editWords';
+import { countWords } from '$lib/utils/formatCount';
 
 /** How many names a confirm lists before "and N more". */
 export const NAMES_SHOWN = 5;
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export { counted };
 
@@ -250,21 +250,21 @@ export function setSizeForSelection(ids: string[], size: ItemSize): boolean {
     return false;
   }
   const oneSize = r.skippedOneSize > 0
-    ? `${plural(r.skippedOneSize, 'tile')} ${r.skippedOneSize === 1 ? 'is in a folder that uses' : 'are in folders that use'} one size for all, so ${r.skippedOneSize === 1 ? 'it stays as it is' : 'they stay as they are'}`
+    ? `${countWords(r.skippedOneSize, 'tile')} ${r.skippedOneSize === 1 ? 'is in a folder that uses' : 'are in folders that use'} one size for all, so ${r.skippedOneSize === 1 ? 'it stays as it is' : 'they stay as they are'}`
     : '';
   if (r.sized === 0) {
     const f = r.skippedFolders;
     const why = r.noTiles
-      ? `Only tiles have a size, and ${f === 1 ? 'the selection has a folder with no tiles in it' : `the selection has ${plural(f, 'folder')} with no tiles in them`}`
+      ? `Only tiles have a size, and ${f === 1 ? 'the selection has a folder with no tiles in it' : `the selection has ${countWords(f, 'folder')} with no tiles in them`}`
       : oneSize;
     toast.error(`${why}: nothing was changed.`);
     return false;
   }
   if (!apply('Set size', () => r.dashboard)) return false;
-  const left = r.skippedFolders > 0 ? `; ${plural(r.skippedFolders, 'folder')} ${r.skippedFolders === 1 ? 'keeps its' : 'keep their'} own size` : '';
+  const left = r.skippedFolders > 0 ? `; ${countWords(r.skippedFolders, 'folder')} ${r.skippedFolders === 1 ? 'keeps its' : 'keep their'} own size` : '';
   const tail = oneSize ? ` ${oneSize[0].toUpperCase()}${oneSize.slice(1)}.` : '';
   if (currentDraft() === d) toast.info(`${r.sized === 1 ? 'That tile is' : `All ${r.sized} tiles are`} already ${SIZE_LABELS[size]}${left}.${tail}`);
-  else undoToast(`Size set for ${plural(r.sized, 'tile')}${left}.${tail}`, d);
+  else undoToast(`Size set for ${countWords(r.sized, 'tile')}${left}.${tail}`, d);
   return true;
 }
 
@@ -305,8 +305,8 @@ export function statusAll(
 /** "1 empty folder and 2 tiles without a link" (nothing skipped: ""). */
 function skippedText(s: { folders: number; notLink: number }): string {
   const parts: string[] = [];
-  if (s.folders > 0) parts.push(plural(s.folders, 'empty folder'));
-  if (s.notLink > 0) parts.push(`${plural(s.notLink, 'tile')} without a link`);
+  if (s.folders > 0) parts.push(countWords(s.folders, 'empty folder'));
+  if (s.notLink > 0) parts.push(`${countWords(s.notLink, 'tile')} without a link`);
   return parts.join(' and ');
 }
 
@@ -338,7 +338,7 @@ export async function setStatusChecksForSelection(ids: string[], on: boolean, gl
   }
   if (!apply(on ? 'Status checks on' : 'Status checks off', () => r.dashboard)) return false;
   const changed = currentDraft() !== d;
-  const parts = [`Status checks ${changed ? '' : 'were already '}${on ? 'on' : 'off'} for ${plural(r.set, 'tile')}`];
+  const parts = [`Status checks ${changed ? '' : 'were already '}${on ? 'on' : 'off'} for ${countWords(r.set, 'tile')}`];
   if (skipped) parts[0] += `; skipped ${skipped}`;
   const base = on ? await settledStatusBase(d.id, globalWaitMs) : undefined;
   const globalOff = base !== undefined && base !== 'timeout' && base.state === 'ok' && !base.base.global;

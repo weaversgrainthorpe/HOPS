@@ -93,8 +93,11 @@ describe('honesty notices', () => {
 	});
 	it('dropped lines', () => {
 		const n = logNotices(resp({ dropped: 37 }), 'debug');
-		expect(n.map((x) => x.text)).toContain('37 older lines were dropped to stay within the last 2000.');
-		expect(logNotices(resp({ dropped: 1 }), 'debug')[0].text).toBe('1 older line was dropped to stay within the last 2000.');
+		expect(n.map((x) => x.text)).toContain('37 older lines were dropped to stay within the last 2,000.');
+		expect(logNotices(resp({ dropped: 1 }), 'debug')[0].text).toBe('1 older line was dropped to stay within the last 2,000.');
+	});
+	it('counts over 999 are grouped, as every count in HOPS (formatCount)', () => {
+		expect(logNotices(resp({ dropped: 12345 }), 'debug')[0].text).toBe('12,345 older lines were dropped to stay within the last 2,000.');
 	});
 	it('the configured log level, with a link to change it', () => {
 		const warn = logNotices(resp({ level: 'warn' }), 'debug');
@@ -131,7 +134,7 @@ describe('logText (Copy / Download)', () => {
 		const t = logText(resp({ dropped: 3, level: 'warn' }), 'debug');
 		const lines = t.split('\n');
 		expect(lines[0]).toMatch(/^# HOPS log — Showing lines since HOPS started at /);
-		expect(t).toContain('# 3 older lines were dropped to stay within the last 2000.');
+		expect(t).toContain('# 3 older lines were dropped to stay within the last 2,000.');
 		expect(t).toContain("# Log level is Warn, so info/debug lines aren't recorded");
 		expect(lines.filter((l) => !l.startsWith('#') && l)).toHaveLength(2);
 		expect(t.endsWith('\n')).toBe(true);
@@ -160,7 +163,7 @@ describe('JSON Lines (Download JSON Lines)', () => {
 		const notes = out.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((o) => o.hops_note);
 		expect(notes.map((n) => n.message)).toEqual(
 			expect.arrayContaining([
-				'3 older lines were dropped to stay within the last 2000.',
+				'3 older lines were dropped to stay within the last 2,000.',
 				expect.stringMatching(/^Log level is Warn, so info\/debug lines aren't recorded — change it in Settings › Global settings › Server\.$/),
 				'The level filter (Warnings and errors) hides 3 lower-level lines.'
 			])

@@ -1,6 +1,7 @@
 import type { Container, LayoutDashboard, LayoutNode } from '$lib/types/layout';
 import { readingOrder } from '$lib/layout/geometry';
 import { locate } from './treeOps';
+import { countWords, formatCount } from '$lib/utils/formatCount';
 
 // Pure helpers every multi-select action shares: the order a group is acted on in (reading order),
 // and the items it acts on (a ticked folder carries its contents, so an item inside it counts once).
@@ -99,7 +100,6 @@ function findNode(d: LayoutDashboard, id: string): LayoutNode | undefined {
   return hit;
 }
 
-const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 /** Every tile and folder inside these folders, at any depth (pure). */
 export function heldBy(folders: LayoutNode[]): { tiles: number; folders: number } {
@@ -121,8 +121,8 @@ export function heldBy(folders: LayoutNode[]): { tiles: number; folders: number 
 /** "3 tiles and 1 folder", "4 tiles", "1 folder" (nothing counted: ""). */
 export function counted(tiles: number, folders: number): string {
   const parts: string[] = [];
-  if (tiles > 0) parts.push(plural(tiles, 'tile'));
-  if (folders > 0) parts.push(plural(folders, 'folder'));
+  if (tiles > 0) parts.push(countWords(tiles, 'tile'));
+  if (folders > 0) parts.push(countWords(folders, 'folder'));
   return parts.join(' and ');
 }
 
@@ -143,7 +143,7 @@ export function theseItems(nodes: LayoutNode[]): string {
  */
 export function countedIds(d: LayoutDashboard | null | undefined, ids: string[]): string {
   const nodes = d ? ids.map((id) => findNode(d, id)).filter((n): n is LayoutNode => !!n) : [];
-  if (nodes.length !== ids.length || nodes.length === 0) return `${ids.length} tiles and folders`;
+  if (nodes.length !== ids.length || nodes.length === 0) return `${formatCount(ids.length)} tiles and folders`;
   const folders = nodes.filter((n) => n.kind === 'folder').length;
   return counted(nodes.length - folders, folders);
 }
@@ -157,7 +157,7 @@ export function countedIds(d: LayoutDashboard | null | undefined, ids: string[])
  */
 export function tickedParts(d: LayoutDashboard, ids: string[]): { total: string; what: string } {
   const top = selectionTargets(d, ids);
-  const total = `${top.length} ticked`;
+  const total = `${formatCount(top.length)} ticked`;
   const nodes = top.map((id) => findNode(d, id)).filter((n): n is LayoutNode => !!n);
   if (nodes.length !== top.length || nodes.length === 0) return { total, what: '' };
   const folders = nodes.filter((n) => n.kind === 'folder');
@@ -167,17 +167,17 @@ export function tickedParts(d: LayoutDashboard, ids: string[]): { total: string;
   const many = folders.length > 1;
   const inside = held.folders > 0 || (many && held.tiles > 0)
     ? ` (and what's in ${many ? 'them' : 'it'})`
-    : held.tiles > 0 ? ` (and the ${plural(held.tiles, 'tile')} in it)` : '';
-  const folderWords = many ? plural(folders.length, 'folder') : folders[0].name?.trim() || 'Untitled';
+    : held.tiles > 0 ? ` (and the ${countWords(held.tiles, 'tile')} in it)` : '';
+  const folderWords = many ? countWords(folders.length, 'folder') : folders[0].name?.trim() || 'Untitled';
   return { total, what: `${tiles > 0 ? `${counted(tiles, 0)} and ` : ''}${folderWords}${inside}` };
 }
 
 /** Ticked tabs, as the ticked row says it: "1 ticked: 1 tab", "2 ticked: 2 tabs". */
 export function tabsTickedParts(n: number): { total: string; what: string } {
-  return { total: `${n} ticked`, what: plural(n, 'tab') };
+  return { total: `${formatCount(n)} ticked`, what: countWords(n, 'tab') };
 }
 
-/** The ticked tabs, as a menu names them: "the 1 ticked tab", "the 2 ticked tabs" (the same noun rule as plural). */
+/** The ticked tabs, as a menu names them: "the 1 ticked tab", "the 2 ticked tabs" (the same noun rule as countWords). */
 export function theTickedTabs(n: number): string {
   return `the ${n} ticked ${n === 1 ? 'tab' : 'tabs'}`;
 }

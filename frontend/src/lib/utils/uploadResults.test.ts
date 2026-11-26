@@ -13,3 +13,15 @@ describe('uploadSummary', () => {
 		expect(uploadSummary([{ file: 'a', ok: false, message: 'x' }, { file: 'b', ok: false, message: 'x' }], icons)).toBe('All 2 uploads failed.');
 	});
 });
+
+describe('uploadSummary over 999 files', () => {
+	it('groups the digits, as every count in HOPS (formatCount)', () => {
+		const many = (ok: number, bad: number) => [
+			...Array.from({ length: ok }, (_, i) => ({ file: `ok${i}`, ok: true, message: '' })),
+			...Array.from({ length: bad }, (_, i) => ({ file: `bad${i}`, ok: false, message: 'x' }))
+		];
+		expect(uploadSummary(many(1200, 0), icons)).toBe('Uploaded 1,200 icons.');
+		expect(uploadSummary(many(1500, 1001), icons)).toBe('Uploaded 1,500 icons; 1,001 failed.');
+		expect(uploadSummary(many(0, 1001), backgrounds)).toBe('All 1,001 uploads failed.');
+	});
+});

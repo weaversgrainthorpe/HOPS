@@ -149,8 +149,8 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
   await page.goto('/settings/backgrounds');
   await expect(page.getByRole('heading', { name: 'Backgrounds', level: 2 })).toBeVisible();
   await page.waitForLoadState('networkidle');
-  // Settings › Global settings › Time zone, the map always under the row (Tasks 175 and 182): the land and the
-  // cities are HOPS's own.
+  // Settings › Global settings › Time zone, the map always under the row (Tasks 175, 176 and 182): every zone's
+  // area and every city's dot are HOPS's own.
   await page.goto('/settings/global#time-zone');
   await expect(page.getByTestId('zone-map-frame')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId('zone-map').locator('circle.dot')).toHaveCount(312);

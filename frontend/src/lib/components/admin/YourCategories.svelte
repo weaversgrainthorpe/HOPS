@@ -24,6 +24,7 @@
   import { splitOneIcon } from '$lib/icons/oneIcon';
   import { markRow } from '$lib/utils/revealRow';
   import type { CategoryKind } from '$lib/icons/categoryIcon';
+  import { countWords } from '$lib/utils/formatCount';
 
   type Category = { id: string; name: string; icon?: string };
 
@@ -77,7 +78,7 @@
     else addedMissing = `"${c.name}" was added, but it isn't in the list below, so its icon can't be chosen yet. Reload the page, then use Edit… on it.`;
   }
 
-  const count = (n: number) => `${n} ${n === 1 ? noun.one : noun.many}`;
+  const count = (n: number) => countWords(n, noun.one, noun.many);
   const countOf = (c: Category) => (countText ? countText(c) : count(counts.get(c.id) ?? 0));
   // The category the address names is marked when the list first shows it (THE row mark, revealRow), and
   // again whenever the address names another one while the dialog is open.

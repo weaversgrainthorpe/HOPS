@@ -21,6 +21,7 @@
     discoveryCategories, loadDiscoveryCategories, categoryOptions, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
   } from '$lib/settings/discoveryCategories';
   import { sortedCategories } from '$lib/utils/categoryOrder';
+  import { countWords } from '$lib/utils/formatCount';
 
   interface Props {
     /** After a category is added, renamed, re-iconned or deleted (the page re-reads what shows it). */
@@ -48,25 +49,24 @@
   // Everything a delete would have to move (results in every scan).
   const totals = $derived(new Map(cats.list.map((c) => [c.slug, c.uses.detectors + c.uses.results])));
 
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   function countText(c: { id: string }): string {
     if (cats.usesError) return 'uses unknown';
     const u = bySlug.get(c.id)?.uses;
     if (!u) return 'uses unknown';
     // The scan results a delete would move (every scan's), and how many are in the latest scan when
     // that differs, so the row never says less than the delete then asks about.
-    const results = plural(u.results, 'scan result', 'scan results') + (u.results !== u.latestResults ? ` (${u.latestResults} in the latest scan)` : '');
-    return `${plural(u.detectors, 'detector', 'detectors')} · ${results}`;
+    const results = countWords(u.results, 'scan result', 'scan results') + (u.results !== u.latestResults ? ` (${u.latestResults} in the latest scan)` : '');
+    return `${countWords(u.detectors, 'detector', 'detectors')} · ${results}`;
   }
 
   function describeUses(c: { id: string; name: string }, count: number): string {
     const u = bySlug.get(c.id)?.uses;
     const parts: string[] = [];
     if (u && u.detectors + u.results === count) {
-      if (u.detectors) parts.push(plural(u.detectors, 'detector', 'detectors'));
-      if (u.results) parts.push(plural(u.results, 'scan result', 'scan results') + ' (from every scan)');
+      if (u.detectors) parts.push(countWords(u.detectors, 'detector', 'detectors'));
+      if (u.results) parts.push(countWords(u.results, 'scan result', 'scan results') + ' (from every scan)');
     }
-    const what = parts.length ? parts.join(', ').replace(/, ([^,]*)$/, ' and $1') : plural(count, 'detector or scan result', 'detectors and scan results');
+    const what = parts.length ? parts.join(', ').replace(/, ([^,]*)$/, ' and $1') : countWords(count, 'detector or scan result', 'detectors and scan results');
     return `"${c.name}" is used by ${what}. They are never deleted with their category: choose where they go.`;
   }
 

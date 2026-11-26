@@ -5,7 +5,7 @@
  */
 import { formatDate, formatTimeOrDateTime, isoStamp, hopsNow, type DateStyle } from '$lib/utils/dateTime';
 import { downloadName } from '$lib/utils/download';
-import { formatCount } from '$lib/utils/formatCount';
+import { formatCount, countWords } from '$lib/utils/formatCount';
 import { NO_REASON_SHORT } from '$lib/utils/errors';
 
 export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
@@ -153,7 +153,6 @@ export function formatLine(r: LogRecord): string {
 }
 
 const cap = (l: LogLevel) => l.charAt(0).toUpperCase() + l.slice(1);
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function sinceLine(r: LogsResponse, when: When = formatWhen): string {
 	return `Showing lines since HOPS started at ${when(r.startedAt)}.`;
@@ -170,7 +169,7 @@ export const LEVEL_SETTING_LINK = { href: '/settings/global#server', label: 'Set
 export function logNotices(r: LogsResponse, filter: LogLevel): LogNotice[] {
 	const out: LogNotice[] = [];
 	if (r.dropped > 0) {
-		out.push({ text: `${plural(r.dropped, 'older line was', 'older lines were')} dropped to stay within the last ${r.capacity}.` });
+		out.push({ text: `${countWords(r.dropped, 'older line was', 'older lines were')} dropped to stay within the last ${formatCount(r.capacity)}.` });
 	}
 	const below = ORDER.slice(0, ORDER.indexOf(r.level)).reverse();
 	if (below.length) {
@@ -182,10 +181,10 @@ export function logNotices(r: LogsResponse, filter: LogLevel): LogNotice[] {
 	const hiddenByFilter = r.buffered - r.matching;
 	if (filter !== 'debug' && hiddenByFilter > 0) {
 		const which = LEVEL_OPTIONS.find((o) => o.value === filter)?.label ?? filter;
-		out.push({ text: `The level filter (${which}) hides ${plural(hiddenByFilter, 'lower-level line', 'lower-level lines')}.` });
+		out.push({ text: `The level filter (${which}) hides ${countWords(hiddenByFilter, 'lower-level line', 'lower-level lines')}.` });
 	}
 	if (r.matching > r.records.length && r.records.length > 0) {
-		out.push({ text: `Showing the newest ${r.records.length} of ${r.matching} matching lines.` });
+		out.push({ text: `Showing the newest ${formatCount(r.records.length)} of ${formatCount(r.matching)} matching lines.` });
 	}
 	return out;
 }
@@ -195,7 +194,7 @@ export function emptyMessage(r: LogsResponse, filter: LogLevel, when: When = for
 	if (r.records.length > 0) return null;
 	if (r.buffered === 0) return `No log lines recorded yet since ${when(r.startedAt)}.`;
 	const which = LEVEL_OPTIONS.find((o) => o.value === filter)?.label ?? filter;
-	return `No lines since ${when(r.startedAt)} — the level filter (${which}) hides ${plural(r.buffered, 'line', 'lines')}.`;
+	return `No lines since ${when(r.startedAt)} — the level filter (${which}) hides ${countWords(r.buffered, 'line', 'lines')}.`;
 }
 
 /**
@@ -273,7 +272,7 @@ export interface SyslogLine {
 }
 
 const protoName = (p: string) => p.toUpperCase();
-const linesWord = (n: number) => `${formatCount(n)} ${n === 1 ? 'line' : 'lines'}`;
+const linesWord = (n: number) => countWords(n, 'line');
 
 /**
  * The sender's state on Settings › Logs: "Sending to 192.168.1.5:514 (TLS). Last sent 05:52:24." or

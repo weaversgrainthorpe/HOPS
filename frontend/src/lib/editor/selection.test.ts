@@ -59,6 +59,13 @@ describe('selection helpers', () => {
 
 // Task 130 part B (format ruled 2026-11-22): the TOTAL first, equal to the ticks you can see, then what they are; one
 // ticked folder is named with what it holds; what is inside a ticked folder is never counted on its own.
+describe('counts over 999 (formatCount, the one number style)', () => {
+  it('counted, the ticked tabs and the ticked total group their digits', () => {
+    expect(counted(1234, 1001)).toBe('1,234 tiles and 1,001 folders');
+    expect(tabsTickedWords(1000)).toBe('1,000 ticked: 1,000 tabs');
+  });
+});
+
 describe('tickedWords: what the ticked row says', () => {
   // Tab 3: a tile T, folder E (empty), folder P (two tiles), folder Q (a tile and a folder).
   const d3: LayoutDashboard = {

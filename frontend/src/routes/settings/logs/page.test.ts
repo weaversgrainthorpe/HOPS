@@ -120,7 +120,7 @@ describe('/settings/logs', () => {
 	it('the dropped notice', async () => {
 		getLogs.mockResolvedValue({ ...structuredClone(base), dropped: 12 });
 		render(Page);
-		expect(await screen.findByText('12 older lines were dropped to stay within the last 2000.')).toBeTruthy();
+		expect(await screen.findByText('12 older lines were dropped to stay within the last 2,000.')).toBeTruthy();
 	});
 
 	it('auto-refresh polls every 5 s while on, and stops when the page is hidden', async () => {
