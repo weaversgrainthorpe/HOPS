@@ -2,6 +2,8 @@ package discovery
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -110,7 +112,7 @@ func reasonIn(t *testing.T, store *Store, scanID, group, address string) (string
 // (its not-page group), by host:port.
 func leftOutOf(t *testing.T, store *Store) map[string]string {
 	t.Helper()
-	id, err := store.LastFileScanID()
+	id, err := lastFileScanID(store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -909,4 +911,14 @@ func TestFileCheckEntriesUnsavedKept(t *testing.T) {
 	if s := notesOf(t, store, sc.ID).Summary; s.EntriesUnsaved {
 		t.Errorf("summary = %+v, lists saved but said unsaved", s)
 	}
+}
+
+// lastFileScanID is the newest file check's scan id, or "".
+func lastFileScanID(s *Store) (string, error) {
+	var id string
+	err := s.db.QueryRow(`SELECT id FROM scans WHERE cidr = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`, FileScanCIDR).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
 }

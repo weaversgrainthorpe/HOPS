@@ -176,7 +176,9 @@ func runMigrations(db *sql.DB) error {
 		)`,
 
 		// When each checked tile started failing (dead-link report). Kept in
-		// the DB so a restart doesn't reset it; mirrors status.FailingSchema.
+		// the DB, not memory, so a restart doesn't silently reset the clock. A
+		// row exists only while the tile's checks keep failing: the first
+		// success deletes it. Times are UTC, marked with a Z (status.Checker).
 		`CREATE TABLE IF NOT EXISTS status_failing (
 			entry_id TEXT PRIMARY KEY,
 			since TEXT NOT NULL,
@@ -184,7 +186,8 @@ func runMigrations(db *sql.DB) error {
 			last_checked TEXT NOT NULL
 		)`,
 
-		// When failure tracking began (one row; mirrors status.HistorySchema).
+		// When failure tracking began (one row), so the dead-link report can
+		// say that older failures may be longer than shown.
 		`CREATE TABLE IF NOT EXISTS status_history (
 			id INTEGER PRIMARY KEY CHECK (id = 1),
 			started_at TEXT NOT NULL

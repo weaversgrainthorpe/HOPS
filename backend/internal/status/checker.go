@@ -333,24 +333,6 @@ type statusCheckResult struct {
 	blocked bool
 }
 
-// FailingSchema holds when each checked tile started failing (dead-link
-// report). It is in the DB, not memory, so a restart doesn't silently reset
-// the clock. A row exists only while the tile's checks keep failing: the
-// first success deletes it. Times are RFC 3339 UTC.
-const FailingSchema = `CREATE TABLE IF NOT EXISTS status_failing (
-	entry_id TEXT PRIMARY KEY,
-	since TEXT NOT NULL,
-	last_error TEXT NOT NULL DEFAULT '',
-	last_checked TEXT NOT NULL
-)`
-
-// HistorySchema records when failure tracking began (one row), so the report
-// can say that older failures may be longer than shown.
-const HistorySchema = `CREATE TABLE IF NOT EXISTS status_history (
-	id INTEGER PRIMARY KEY CHECK (id = 1),
-	started_at TEXT NOT NULL
-)`
-
 // isFailure: down and error start (or continue) the failing clock; "up"
 // clears it; anything else (unknown, checking) leaves it alone.
 func isFailure(status string) bool { return status == "down" || status == "error" }

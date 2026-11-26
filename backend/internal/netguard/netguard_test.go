@@ -70,7 +70,7 @@ func TestBlockedPolicy(t *testing.T) {
 			t.Errorf("%s: want allowed (parsed %v,%v)", s, a, ok)
 		}
 	}
-	if !Blocked(netip.Addr{}) || !BlockedIP(nil) {
+	if !Blocked(netip.Addr{}) {
 		t.Error("invalid address must be blocked")
 	}
 	if err := Control("tcp", "[::ffff:169.254.169.254]:80", nil); !errors.Is(err, ErrBlocked) {

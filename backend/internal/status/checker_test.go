@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	_ "modernc.org/sqlite"
 )
@@ -54,18 +55,12 @@ func newTestCheckerRaw(t *testing.T, configJSON string) (*Checker, *sql.DB, *set
 	}
 	db.SetMaxOpenConns(1) // keep the single in-memory DB shared
 	t.Cleanup(func() { db.Close() })
-	for _, stmt := range []string{
-		`CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`,
-		`CREATE TABLE config (id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`,
-		`CREATE TABLE status_cache (entry_id TEXT PRIMARY KEY, status TEXT NOT NULL, response_time INTEGER, last_checked DATETIME DEFAULT CURRENT_TIMESTAMP, detail TEXT NOT NULL DEFAULT '')`,
-		FailingSchema,
-		HistorySchema,
-	} {
-		if _, err := db.Exec(stmt); err != nil {
-			t.Fatalf("schema: %v", err)
-		}
+	// The tables as HOPS makes them (status_cache, status_failing,
+	// status_history, config, app_settings), not a copy that could drift.
+	if err := database.RunMigrations(db); err != nil {
+		t.Fatalf("database.RunMigrations: %v", err)
 	}
-	if _, err := db.Exec("INSERT INTO config (id, data) VALUES (1, ?)", configJSON); err != nil {
+	if _, err := db.Exec("INSERT OR REPLACE INTO config (id, data) VALUES (1, ?)", configJSON); err != nil {
 		t.Fatalf("insert config: %v", err)
 	}
 	svc, err := settings.New(db)

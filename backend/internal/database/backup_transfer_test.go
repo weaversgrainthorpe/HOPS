@@ -27,14 +27,15 @@ func TestOpenBackupForDownloadRefusesSymlink(t *testing.T) {
 	}
 }
 
-func TestStoreUploadedBackup(t *testing.T) {
+func TestStoreUpload_StoresAndRefuses(t *testing.T) {
 	bm, dbPath := setupBackupTest(t)
 	f, err := os.Open(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	name, err := bm.StoreUploadedBackup(f)
+	r, err := bm.StoreUpload(f, UploadCaps{Total: 1 << 40, PerImage: 1 << 30})
+	name := r.Name
 	if err != nil {
 		t.Fatalf("store: %v", err)
 	}
@@ -47,7 +48,7 @@ func TestStoreUploadedBackup(t *testing.T) {
 	}
 	// An invalid upload leaves nothing behind (no temp file, no backup).
 	before, _ := os.ReadDir(bm.backupDir)
-	if _, err := bm.StoreUploadedBackup(strings.NewReader("garbage garbage garbage garbage")); err == nil {
+	if _, err := bm.StoreUpload(strings.NewReader("garbage garbage garbage garbage"), UploadCaps{Total: 1 << 40, PerImage: 1 << 30}); err == nil {
 		t.Fatal("garbage stored")
 	}
 	after, _ := os.ReadDir(bm.backupDir)

@@ -558,3 +558,17 @@ func TestProbeHTTPCacheKeepsFailure(t *testing.T) {
 		t.Fatalf("a new probe should not see the old probe's failure: %v", cf.calls)
 	}
 }
+
+// cachedProbeHTTP wraps a single-host fetch so each (port, scheme, path)
+// is requested at most once per host probe. The cache lives in the
+// returned closure, so it is scoped to one Probe and discarded with it.
+// A failed fetch is cached as that same failure (error, nil snapshot) —
+// never as an empty success — so every detector asking for the path
+// sees the failure, and nothing outlives the probe. A fetch that failed
+// because the caller's context ended is not kept.
+func cachedProbeHTTP(fetch func(ctx context.Context, port int, path string, tlsOn bool) (*HTTPSnapshot, error), tlsFor func(port int) bool) func(ctx context.Context, port int, path string) (*HTTPSnapshot, error) {
+	c := newProbeCache(fetch, tlsFor)
+	return func(ctx context.Context, port int, path string) (*HTTPSnapshot, error) {
+		return c.get(ctx, port, path, true)
+	}
+}

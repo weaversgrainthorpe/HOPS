@@ -164,7 +164,7 @@ func TestCheck_TimeoutIsCouldntCheck_SameRuleAlways(t *testing.T) {
 	if len(list) != 10 {
 		t.Fatalf("the oldest backup over the number goes, as always: %d backups", len(list))
 	}
-	if !bm.MadeWithoutCheck(made) {
+	if !madeWithoutCheck(bm, made) {
 		t.Fatal("the backup must be marked as made while HOPS couldn't check")
 	}
 	if bm.CleanupHeld() != nil || bm.CheckStatus().CleanupHeld {
@@ -237,7 +237,7 @@ func TestCheck_DamagedRefusesBackupAndKeepsOlder(t *testing.T) {
 	if p, ok := kinds[ProblemBackupRefused]; !ok || p.Trigger != "manual" {
 		t.Fatalf("want the refused backup said, with which one: %+v", bm.Problems())
 	}
-	if !bm.DatabaseDamaged() || bm.DamagedSince().IsZero() {
+	if !damagedOnRecord(bm) || damagedSince(bm) == "" {
 		t.Fatal("damage on record")
 	}
 	// Damaged is said as damaged, never also as "couldn't check" (review I2), and the status carries it.
@@ -249,10 +249,10 @@ func TestCheck_DamagedRefusesBackupAndKeepsOlder(t *testing.T) {
 	}
 
 	// The damage is kept across a restart (backups/.notices.json), with when it was first found.
-	since := bm.DamagedSince()
+	since := damagedSince(bm)
 	again := NewBackupManager(path)
-	if !again.DatabaseDamaged() || !again.DamagedSince().Equal(since) {
-		t.Fatalf("damage not kept across a restart: %v vs %v", again.DamagedSince(), since)
+	if !damagedOnRecord(again) || damagedSince(again) != since {
+		t.Fatalf("damage not kept across a restart: %v vs %v", damagedSince(again), since)
 	}
 }
 
@@ -347,17 +347,17 @@ func TestRecordCheck_QuickPassDoesNotClearFullDamage(t *testing.T) {
 	bm.RecordCheck(CheckResult{Outcome: CheckDamaged, Physical: "damaged", Full: true, DamagedReason: "x", CheckedAt: now,
 		Count: 1, Findings: []CheckFinding{{Kind: FindingDamaged, Text: "X."}}})
 	bm.RecordCheck(CheckResult{Outcome: CheckOK, Physical: "sound", CheckedAt: now.Add(time.Second), Findings: []CheckFinding{}})
-	if !bm.DatabaseDamaged() {
+	if !damagedOnRecord(bm) {
 		t.Fatal("a quick check cleared what the full check found")
 	}
 	bm.RecordCheck(CheckResult{Outcome: CheckOK, Physical: "sound", Full: true, CheckedAt: now.Add(2 * time.Second), Findings: []CheckFinding{}})
-	if bm.DatabaseDamaged() {
+	if damagedOnRecord(bm) {
 		t.Fatal("a full check that passes clears it")
 	}
 	// A check whose file part couldn't run leaves the damage on record.
 	bm.RecordCheck(CheckResult{Outcome: CheckDamaged, Physical: "damaged", DamagedReason: "y", CheckedAt: now, Findings: []CheckFinding{}})
 	bm.RecordCheck(CheckResult{Outcome: CheckBusy, Physical: "unchecked", Unchecked: []string{"the database file: busy"}, CheckedAt: now, Findings: []CheckFinding{}})
-	if !bm.DatabaseDamaged() {
+	if !damagedOnRecord(bm) {
 		t.Fatal("couldn't check cleared the damage")
 	}
 }
@@ -510,11 +510,11 @@ func TestAfterRestore_ClearsDamageOnRecord(t *testing.T) {
 	bm.RecordCheck(CheckResult{Outcome: CheckDamaged, Physical: "damaged", Full: true, DamagedReason: "x", CheckedAt: time.Now().UTC(),
 		Findings: []CheckFinding{{Kind: FindingDamaged, Text: "X."}}, Count: 1})
 	again := NewBackupManager(dbPath)
-	if !again.DatabaseDamaged() {
+	if !damagedOnRecord(again) {
 		t.Fatal("setup: damage on record")
 	}
 	again.AfterRestore(true)
-	if again.DatabaseDamaged() || again.StartNeedsFullCheck() || NewBackupManager(dbPath).DatabaseDamaged() {
+	if damagedOnRecord(again) || again.StartNeedsFullCheck() || damagedOnRecord(NewBackupManager(dbPath)) {
 		t.Fatal("a restore applied must clear the damage on record")
 	}
 }
@@ -662,7 +662,7 @@ func TestCheck_CouldntCheckAlwaysBacksUp(t *testing.T) {
 		if err != nil || !strings.HasSuffix(filepath.Base(got), "_"+reason+BackupSuffix) {
 			t.Fatalf("%s must be made while HOPS can't check: %s %v", reason, got, err)
 		}
-		if !bm.MadeWithoutCheck(got) {
+		if !madeWithoutCheck(bm, got) {
 			t.Fatalf("%s must be marked as made without a check", reason)
 		}
 		if _, err := os.Stat(got); err != nil {
@@ -887,7 +887,7 @@ func TestUncheckedMark_TravelsAndOrphansAreSwept(t *testing.T) {
 	BackupCheckTimeout = time.Nanosecond
 	res, err := bm.CreateBackupResult(db, "manual")
 	BackupCheckTimeout = old
-	if err != nil || !bm.MadeWithoutCheck(res.Path) {
+	if err != nil || !madeWithoutCheck(bm, res.Path) {
 		t.Fatalf("setup: %v", err)
 	}
 	f, man, cleanup, err := bm.BuildBackupArchive(filepath.Base(res.Path))
@@ -921,4 +921,23 @@ func TestUncheckedMark_TravelsAndOrphansAreSwept(t *testing.T) {
 	if !isRegular(bm.uncheckedMarkPath(filepath.Base(res.Path))) {
 		t.Fatal("a mark whose backup is there must be kept")
 	}
+}
+
+// damagedOnRecord is whether bm has damage on record, read as the Database
+// check screen reads it (CheckStatus).
+func damagedOnRecord(bm *BackupManager) bool { return bm.CheckStatus().Damaged != nil }
+
+// damagedSince is when the damage on record was first found, as CheckStatus
+// sends it ("" with none).
+func damagedSince(bm *BackupManager) string {
+	if d := bm.CheckStatus().Damaged; d != nil {
+		return d.Since
+	}
+	return ""
+}
+
+// madeWithoutCheck is whether the backup at path carries the mark of one made
+// while the file couldn't be checked (the mark archive.go reads).
+func madeWithoutCheck(bm *BackupManager, path string) bool {
+	return isRegular(bm.uncheckedMarkPath(filepath.Base(path)))
 }

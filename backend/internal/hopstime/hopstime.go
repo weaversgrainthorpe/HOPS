@@ -41,9 +41,6 @@ const SQLNow = "strftime('%Y-%m-%dT%H:%M:%SZ','now')"
 // SQLNowDefault is SQLNow as a column's DEFAULT (an expression must be in brackets there).
 const SQLNowDefault = "(" + SQLNow + ")"
 
-// Now is the current moment, in UTC.
-func Now() time.Time { return time.Now().UTC() }
-
 // Stamp is a moment as HOPS stores and sends it: RFC 3339 in UTC, ending in Z. A zero moment is "".
 func Stamp(t time.Time) string {
 	if t.IsZero() {
@@ -117,9 +114,6 @@ func SentText(s string) string {
 
 // FileStamp is the time in a file name: UTC, marked with a Z, "2026-11-25_04-20-57Z".
 func FileStamp(t time.Time) string { return t.UTC().Format(FileStampLayout) }
-
-// CompactStamp is a time in a file name's suffix: UTC, marked with a Z, "20261125T042057Z".
-func CompactStamp(t time.Time) string { return t.UTC().Format("20060102T150405Z") }
 
 // FileStampLayout is FileStamp's layout (for reading a name back).
 const FileStampLayout = "2006-01-02_15-04-05Z"

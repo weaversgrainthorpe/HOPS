@@ -317,16 +317,6 @@ func (s *Store) fileGroups(scanID string) (map[string]*FileGroupList, error) {
 	return out, rows.Err()
 }
 
-// LastFileScanID is the newest file check's scan id, or "".
-func (s *Store) LastFileScanID() (string, error) {
-	var id string
-	err := s.db.QueryRow(`SELECT id FROM scans WHERE cidr = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`, FileScanCIDR).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	return id, err
-}
-
 // FileCheckRunning says whether a file check is pending or running.
 func (s *Store) FileCheckRunning() (bool, error) {
 	var n int

@@ -5,7 +5,7 @@ import {
   LAYOUT_VERSION, sizeSpan, folderPage, minimisedPlacement, planCanvas, isRenderable, isPlaced,
   containerMetrics, previewChildren, ROOT_COLUMNS, nodeBox, FOLDER_CHROME, openFolderContentBox, folderPaging,
   folderFlowMetrics, PAGE_BAR_PX, phoneColumns, phoneMetrics,
-  minOpenFolderCells, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, REFERENCE_CELL_PX, largestContentSize, folderMinCells, defaultFolderBox, tabSpan,
+  minOpenFolderCells, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, REFERENCE_CELL_PX, folderMinCells, defaultFolderBox, tabSpan,
   NESTED_CHROME, NESTED_BAR_MIN_CELLS, FOLDER_SHAPES
 } from './geometry';
 import type { FolderNode, LayoutNode, LayoutTab } from '../types/layout';
@@ -285,12 +285,7 @@ describe('minOpenFolderCells: the smallest open folder', () => {
 describe('the smallest open folder fits its largest contents size', () => {
   const f = (id: string, contentSize: string, children: unknown[] = []) =>
     ({ kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize, content: { children } }) as unknown as FolderNode;
-  it('is the largest of the folder and every sub-folder, however deep', () => {
-    expect(largestContentSize(f('a', 'small'))).toBe('small');
-    expect(largestContentSize(f('a', 'small', [tile('t'), f('b', 'medium', [f('c', 'large')])]))).toBe('large');
-    expect(largestContentSize(f('a', 'medium', [f('b', 'small')]))).toBe('medium');
-  });
-  it('folderMinCells uses it', () => {
+  it('folderMinCells counts the sub-folders', () => {
     // A sub-folder counts open: its contents size plus one cell of its chrome each way (ruling E), and
     // never narrower than its title bar (NESTED_BAR_MIN_CELLS, batch D2) and the padding.
     const l = minOpenFolderCells('large');

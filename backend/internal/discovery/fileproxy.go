@@ -475,11 +475,6 @@ type proxyRead struct {
 	fix func([]FileAddress) []FileAddress
 }
 
-// proxyPairs finds the name → forwarded-to address pairs in text.
-func proxyPairs(text string) []ProxyPair {
-	return readProxies(text, readJSONDoc(text).v).pairs
-}
-
 // readProxies runs every proxy reader on text. doc: the text decoded as
 // JSON (readJSONDoc), shared so a JSON file is decoded once; nil otherwise.
 func readProxies(text string, doc any) proxyRead {

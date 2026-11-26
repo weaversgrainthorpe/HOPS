@@ -193,19 +193,6 @@ func withAdvice(lines []string, advice string) []string {
 	return out
 }
 
-// namesIn lists the field field of each map in a list (a list of header links' names).
-func namesIn(field string) func(v any) []string {
-	return func(v any) []string {
-		var out []string
-		for _, x := range asList(v) {
-			if s := asString(asMap(x)[field]); s != "" {
-				out = append(out, s)
-			}
-		}
-		return out
-	}
-}
-
 // keysOf lists the field names of a map value.
 func keysOf(v any) []string { return sortedKeys(asMap(v)) }
 
@@ -223,9 +210,6 @@ func truthy(v any) bool {
 	}
 	return v != nil
 }
-
-// notPinned is true for Heimdall's pinned: 0 (an app kept off its dashboard).
-func notPinned(v any) bool { return !truthy(v) }
 
 func asMap(v any) map[string]any {
 	switch m := v.(type) {

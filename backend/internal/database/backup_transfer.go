@@ -13,13 +13,6 @@ import (
 // scrubbed copy: there is deliberately no way to hand out a backup's raw
 // file, which could hold sign-ins if it was made before 3.2.
 
-// StoreUploadedBackup stores an uploaded backup (an archive or a legacy
-// database) with generous fixed caps; see StoreUpload.
-func (bm *BackupManager) StoreUploadedBackup(src io.Reader) (string, error) {
-	r, err := bm.StoreUpload(src, UploadCaps{Total: 1 << 40, PerImage: 1 << 30})
-	return r.Name, err
-}
-
 // linkFile is os.Link; tests simulate a filesystem without hard links.
 var linkFile = os.Link
 

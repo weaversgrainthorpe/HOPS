@@ -15,7 +15,7 @@ import (
 
 // Hostile favicons (the review's crafted inputs, Task 28): the decoder reads
 // untrusted network bytes, so every cap is pinned by a test. Run the fuzzer
-// with: go test -run '^$' -fuzz FuzzDecode ./internal/icodecode
+// with: go test -run '^$' -fuzz FuzzDecodeICO ./internal/icodecode
 
 // icoWrap is a one-picture ICO holding pic, its directory saying w×h.
 func icoWrap(pic []byte, w, h byte) []byte {
@@ -73,7 +73,7 @@ func seeds() [][]byte {
 		out = append(out, b)
 	}
 	out = append(out, manyEntries())
-	out = append(out, icoWrap(hugePNG(), 0, 0), hugePNG())
+	out = append(out, icoWrap(hugePNG(), 0, 0))
 	for _, bpp := range []uint16{1, 4, 8, 24, 32, 16, 0} {
 		out = append(out, icoWrap(dib(16, 32, bpp, 40, 0, 2000), 16, 16))
 		out = append(out, icoWrap(dib(256, 512, bpp, 40, 1<<31, 10), 0, 0))
@@ -91,7 +91,7 @@ func TestCraftedInputs(t *testing.T) {
 			if n > len(s) {
 				continue
 			}
-			img, err := Decode(s[:n])
+			img, err := DecodeICO(s[:n])
 			if err == nil {
 				b := img.Bounds()
 				if b.Dx() > MaxSide || b.Dy() > MaxSide {
@@ -101,27 +101,25 @@ func TestCraftedInputs(t *testing.T) {
 		}
 	}
 	// A picture claiming 65535×65535 is refused from its header, before any decode.
-	for name, data := range map[string][]byte{"PNG": hugePNG(), "PNG in an ICO": icoWrap(hugePNG(), 0, 0)} {
-		if _, err := Decode(data); err == nil || !strings.Contains(err.Error(), "65535×65535") {
-			t.Errorf("%s claiming 65535×65535: %v, want refused by size", name, err)
-		}
+	if _, err := DecodeICO(icoWrap(hugePNG(), 0, 0)); err == nil || !strings.Contains(err.Error(), "65535×65535") {
+		t.Errorf("a PNG in an ICO claiming 65535×65535: %v, want refused by size", err)
 	}
 	// 65535 directory entries and no pictures: refused.
-	if _, err := Decode(manyEntries()); err == nil {
+	if _, err := DecodeICO(manyEntries()); err == nil {
 		t.Error("an ICO of 65535 empty entries decoded")
 	}
 }
 
-// FuzzDecode: whatever the bytes, Decode never panics and never returns a
-// picture larger than MaxSide.
-func FuzzDecode(f *testing.F) {
+// FuzzDecodeICO: whatever the bytes, DecodeICO never panics and never returns
+// a picture larger than MaxSide.
+func FuzzDecodeICO(f *testing.F) {
 	for _, s := range seeds() {
 		if len(s) < 200000 {
 			f.Add(s)
 		}
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
-		img, err := Decode(data)
+		img, err := DecodeICO(data)
 		if err != nil {
 			return
 		}

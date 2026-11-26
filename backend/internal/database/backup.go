@@ -897,12 +897,6 @@ func (bm *BackupManager) uncheckedMarkPath(name string) string {
 	return filepath.Join(bm.backupDir, name+uncheckedMarkSuffix)
 }
 
-// MadeWithoutCheck reports whether the backup at path was made while the
-// file couldn't be checked.
-func (bm *BackupManager) MadeWithoutCheck(path string) bool {
-	return isRegular(bm.uncheckedMarkPath(filepath.Base(path)))
-}
-
 // uncheckedMarkSuffix names that mark beside the backup.
 const uncheckedMarkSuffix = ".unchecked"
 

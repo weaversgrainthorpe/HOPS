@@ -55,8 +55,8 @@ func TestFolderMin_Table48(t *testing.T) {
 	// The shared JSON is run by TestFolderMinCells_SharedCases; this pins the
 	// five values from the spec so a wrong JSON cannot hide a wrong formula.
 	for size, want := range map[string][2]int{"small": {4, 6}, "smallplus": {5, 7}, "medium": {6, 8}, "mediumplus": {8, 10}, "large": {10, 12}} {
-		if w, h := FolderMinCells(size); w != want[0] || h != want[1] {
-			t.Errorf("FolderMinCells(%s) = %dx%d, want %dx%d", size, w, h, want[0], want[1])
+		if w, h := emptyFolderMinCells(size); w != want[0] || h != want[1] {
+			t.Errorf("emptyFolderMinCells(%s) = %dx%d, want %dx%d", size, w, h, want[0], want[1])
 		}
 	}
 	TestFolderMinCells_SharedCases(t)
@@ -74,7 +74,7 @@ func TestFolderMin_DoubledV31BoxesStillValid(t *testing.T) {
 			t.Errorf("contentSize %s box %dx%d: %v", cs, w, h, err)
 		}
 		// 3.1's minimum widths (2, 3, 5) doubled are exactly the new minimum widths.
-		if mw, _ := FolderMinCells(cs); mw != map[string]int{"small": 4, "medium": 6, "large": 10}[cs] {
+		if mw, _ := emptyFolderMinCells(cs); mw != map[string]int{"small": 4, "medium": 6, "large": 10}[cs] {
 			t.Errorf("min width for %s = %d", cs, mw)
 		}
 	}

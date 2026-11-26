@@ -81,9 +81,6 @@ func Open(path string) (*Store, error) {
 	return st, nil
 }
 
-// Path is where the settings live.
-func (st *Store) Path() string { return st.path }
-
 // Problem is a message for the user if the settings had to be reset at
 // start-up, else "".
 func (st *Store) Problem() string {

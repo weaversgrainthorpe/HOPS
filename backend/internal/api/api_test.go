@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
-	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -108,9 +107,6 @@ func setupTestRouterCore(t *testing.T, storedConfig string, override *configdoc.
 			last_checked DATETIME DEFAULT CURRENT_TIMESTAMP,
 			detail TEXT NOT NULL DEFAULT ''
 		)`,
-		status.FailingSchema,
-		status.HistorySchema,
-		`INSERT INTO status_history (id, started_at) VALUES (1, '2026-09-01T00:00:00Z')`,
 		`CREATE TABLE icon_categories (
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
@@ -156,6 +152,12 @@ func setupTestRouterCore(t *testing.T, storedConfig string, override *configdoc.
 	// don't have to go through the password-change flow first.
 	if err := database.RunMigrations(db); err != nil {
 		t.Fatalf("database.RunMigrations: %v", err)
+	}
+	// The migrations made status_failing and status_history; pin when
+	// failure tracking began, so the dead-link report's note is the same on
+	// every run.
+	if _, err := db.Exec(`UPDATE status_history SET started_at = '2026-09-01T00:00:00Z' WHERE id = 1`); err != nil {
+		t.Fatalf("pin status_history: %v", err)
 	}
 
 	// Replace the migration-seeded admin's bcrypt hash with one we

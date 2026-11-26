@@ -7,12 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	_ "image/gif"  // favicons may be GIF
-	_ "image/jpeg" // ... or JPEG
 	"image/png"
-
-	_ "golang.org/x/image/bmp"
-	_ "golang.org/x/image/webp"
 )
 
 // MaxSide is the largest picture side decoded. Favicons are at most 512
@@ -21,46 +16,12 @@ import (
 // decode under about 1 MB on a Pi Zero.
 const MaxSide = 512
 
-// ErrUnsupported is a picture HOPS doesn't compare (an SVG, or a type it
-// can't read). It is not a failure: there is simply no appearance match.
+// ErrUnsupported is an ICO picture of a kind HOPS doesn't read (a compressed
+// bitmap, or an unusual number of bits a pixel).
 var ErrUnsupported = errors.New("not a picture HOPS can compare")
-
-// Decode reads a favicon's bytes: an ICO (its largest picture), PNG, GIF,
-// JPEG, WebP or BMP. SVG is not decoded (no rasteriser at run time): it gives
-// ErrUnsupported.
-func Decode(data []byte) (image.Image, error) {
-	switch {
-	case len(data) == 0:
-		return nil, errors.New("the picture is empty")
-	case isICO(data):
-		return decodeICO(data)
-	case looksLikeSVG(data):
-		return nil, fmt.Errorf("%w: it is an SVG", ErrUnsupported)
-	}
-	return decodeBounded(data)
-}
-
-// decodeBounded decodes a picture with Go's registered decoders after its
-// header says it is at most MaxSide on each side.
-func decodeBounded(data []byte) (image.Image, error) {
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrUnsupported, err)
-	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > MaxSide || cfg.Height > MaxSide {
-		return nil, fmt.Errorf("the picture is %d×%d, outside 1–%d pixels", cfg.Width, cfg.Height, MaxSide)
-	}
-	img, _, err := image.Decode(bytes.NewReader(data))
-	return img, err
-}
 
 func isICO(b []byte) bool {
 	return len(b) >= 6 && b[0] == 0 && b[1] == 0 && b[2] == 1 && b[3] == 0
-}
-
-func looksLikeSVG(b []byte) bool {
-	head := bytes.TrimLeft(b[:min(len(b), 512)], " \t\r\n\xef\xbb\xbf")
-	return bytes.HasPrefix(head, []byte("<?xml")) || bytes.HasPrefix(head, []byte("<svg")) || bytes.Contains(head, []byte("<svg"))
 }
 
 // DecodeICO is an ICO file's largest picture (that is all there). A PNG picture is decoded as it

@@ -291,7 +291,7 @@ export const MIN_HEIGHT_CHROME_CELLS = 4;
  * Small+ 5×7, Medium 6×8, Medium+ 8×10, Large 10×12. On a narrower grid a box at its minimum may be too
  * short for its items at their size: it is still drawn at its stored size, in view and edit mode alike (Task 38);
  * what does not fit pages, and an item that can't be drawn at its size is drawn smaller and named.
- * Twin of configdoc.FolderMinCells.
+ * Twin of configdoc.FolderMinCellsOf for an empty folder.
  */
 export function minOpenFolderCells(contentSize: unknown): { w: number; h: number } {
   const span = sizeSpan(contentSize);
@@ -313,27 +313,6 @@ export function levelItemSize(f: FolderNode): ItemSize {
     const s = sizeOf((k as { size?: unknown } | null)?.size);
     if (sizeSpan(s) > sizeSpan(best)) best = s;
   }
-  return best;
-}
-
-/**
- * The largest item size any level of `folder` shows (levelItemSize), over it and every folder inside
- * it, however deep. A sub-folder opened in place is drawn inside the same open box at ITS item sizes,
- * so the box must fit one of the largest. (A one-size folder's tiles do not count; an own-size
- * folder's do.)
- */
-export function largestContentSize(folder: FolderNode): ItemSize {
-  let best = levelItemSize(folder);
-  const walk = (f: FolderNode) => {
-    for (const k of Array.isArray(f.content?.children) ? f.content.children : []) {
-      if (!k || (k as { kind?: unknown }).kind !== 'folder') continue;
-      const sub = k as FolderNode;
-      const s = levelItemSize(sub);
-      if (sizeSpan(s) > sizeSpan(best)) best = s;
-      walk(sub);
-    }
-  };
-  walk(folder);
   return best;
 }
 

@@ -326,21 +326,11 @@ func fetchRoot(tlsExpected bool, get func(tlsOn bool) (*HTTPSnapshot, error)) (s
 	return p, true, nil
 }
 
-// cachedProbeHTTP wraps a single-host fetch so each (port, scheme, path)
-// is requested at most once per host probe. The cache lives in the
-// returned closure, so it is scoped to one Probe and discarded with it.
-// A failed fetch is cached as that same failure (error, nil snapshot) —
-// never as an empty success — so every detector asking for the path
-// sees the failure, and nothing outlives the probe. A fetch that failed
-// because the caller's context ended is not kept.
-func cachedProbeHTTP(fetch func(ctx context.Context, port int, path string, tlsOn bool) (*HTTPSnapshot, error), tlsFor func(port int) bool) func(ctx context.Context, port int, path string) (*HTTPSnapshot, error) {
-	c := newProbeCache(fetch, tlsFor)
-	return func(ctx context.Context, port int, path string) (*HTTPSnapshot, error) {
-		return c.get(ctx, port, path, true)
-	}
-}
-
-// probeCache is cachedProbeHTTP's cache. Detectors run side by side
+// probeCache is the HTTP cache of one host probe: each (port, scheme, path) is
+// requested at most once, and the cache is discarded with the probe. A failed
+// fetch is cached as that same failure (error, nil snapshot), never as an
+// empty success, so every detector asking for the path sees the failure; a
+// fetch that failed because the caller's context ended is not kept. Detectors run side by side
 // (detectorConcurrency), so it is safe for concurrent use, and a request in
 // flight is shared: a second detector asking for the same port and path
 // waits for the first one's answer rather than asking again.

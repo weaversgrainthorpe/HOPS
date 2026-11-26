@@ -49,10 +49,6 @@ const (
 	classHelper
 )
 
-func (c routeClass) String() string {
-	return [...]string{"public", "protected", "csrf-exempt", "helper"}[c]
-}
-
 type routeRule struct {
 	class  routeClass
 	reason string

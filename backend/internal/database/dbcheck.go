@@ -1037,23 +1037,6 @@ func (bm *BackupManager) HasDataProblems() bool {
 	return bm.dbProblems != nil
 }
 
-// DatabaseDamaged reports whether the file is known to be damaged.
-func (bm *BackupManager) DatabaseDamaged() bool {
-	bm.mu.Lock()
-	defer bm.mu.Unlock()
-	return bm.dbDamaged != nil
-}
-
-// DamagedSince is when the damage on record was first found (zero if none).
-func (bm *BackupManager) DamagedSince() time.Time {
-	bm.mu.Lock()
-	defer bm.mu.Unlock()
-	if bm.dbDamaged == nil {
-		return time.Time{}
-	}
-	return bm.dbDamaged.At
-}
-
 // DamagedError refuses a backup (or a cleanup) while the file is damaged.
 type DamagedError struct {
 	Reason string

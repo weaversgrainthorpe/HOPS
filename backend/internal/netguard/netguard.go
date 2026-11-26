@@ -93,15 +93,6 @@ func Blocked(a netip.Addr) bool {
 	return false
 }
 
-// BlockedIP is Blocked for a net.IP (nil or malformed is blocked).
-func BlockedIP(ip net.IP) bool {
-	a, ok := netip.AddrFromSlice(ip)
-	if !ok {
-		return true
-	}
-	return Blocked(a)
-}
-
 // ParseIP parses an IP literal the way a permissive system resolver would:
 // standard IPv4/IPv6 (with optional zone and surrounding brackets) plus the
 // legacy inet_aton IPv4 spellings. ok is false for anything that is not an

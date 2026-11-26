@@ -436,3 +436,9 @@ func TestFileCheckProxyOwnMachineGroupsAddUp(t *testing.T) {
 	}
 	addsUp(t, n.Summary)
 }
+
+// proxyPairs finds the name → forwarded-to address pairs in text, as the file
+// check reads them (readProxies over the text and its JSON).
+func proxyPairs(text string) []ProxyPair {
+	return readProxies(text, readJSONDoc(text).v).pairs
+}

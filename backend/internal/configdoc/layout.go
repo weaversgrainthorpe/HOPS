@@ -107,63 +107,6 @@ const folderChromeYPx = FolderTitlePx + FolderTabPx + FolderPadPx
 // MIN_HEIGHT_CHROME_CELLS.
 const minHeightChromeCells = 4
 
-// FolderMinCells is THE smallest open folder box on a tab, in cells, for
-// items of contentSize: its bar, the tab allowance, border and padding
-// (minHeightChromeCells), ONE item and the page bar; its width holds one item
-// and the padding at the narrowest cell. Small 4×6, Small+ 5×7, Medium 6×8,
-// Medium+ 8×10, Large 10×12, for every shape. Twin of geometry.ts
-// minOpenFolderCells.
-func FolderMinCells(contentSize any) (w, h int) {
-	span := sizeSpans[sizeOf(contentSize)]
-	return span + minWidthPadCells, span + minHeightChromeCells
-}
-
-// levelItemSize is the largest item one level of folder f shows (its page
-// holds at least one of it): a one-size folder (itemSizing absent or "one")
-// its contentSize; an own-size folder its largest item's own size, or its
-// contentSize when it is empty. Twin of geometry.ts levelItemSize.
-func levelItemSize(f Obj) string {
-	content, _ := f["content"].(Obj)
-	kids, _ := content["children"].([]any)
-	if f["itemSizing"] != "own" || len(kids) == 0 {
-		return sizeOf(f["contentSize"])
-	}
-	best := "small"
-	for _, k := range kids {
-		km, _ := k.(Obj)
-		if s := sizeOf(km["size"]); sizeSpans[s] > sizeSpans[best] {
-			best = s
-		}
-	}
-	return best
-}
-
-// LargestContentSize is the largest item size any level of folder shows
-// (levelItemSize), over it and every folder inside it, however deep (a
-// drilled-into sub-folder is drawn in the same open box). A one-size folder's
-// tiles do not count; an own-size folder's do. Twin of geometry.ts
-// largestContentSize.
-func LargestContentSize(folder Obj) string {
-	best := levelItemSize(folder)
-	var walk func(f Obj)
-	walk = func(f Obj) {
-		content, _ := f["content"].(Obj)
-		kids, _ := content["children"].([]any)
-		for _, k := range kids {
-			sub, _ := k.(Obj)
-			if sub == nil || sub["kind"] != "folder" {
-				continue
-			}
-			if s := levelItemSize(sub); sizeSpans[s] > sizeSpans[best] {
-				best = s
-			}
-			walk(sub)
-		}
-	}
-	walk(folder)
-	return best
-}
-
 // innerChromeCells is a folder open in place inside a folder: ONE cell
 // across (its border and side padding) and ONE cell down (its bar, border
 // and padding) around its items, at every screen width — its chrome scales
@@ -214,23 +157,14 @@ func itemsMinCells(f Obj, depth int) (w, h int) {
 	return w, h
 }
 
-// HoldsFolder reports whether folder f has a folder directly inside it.
-func HoldsFolder(f Obj) bool {
-	content, _ := f["content"].(Obj)
-	kids, _ := content["children"].([]any)
-	for _, k := range kids {
-		if km, _ := k.(Obj); km != nil && km["kind"] == "folder" {
-			return true
-		}
-	}
-	return false
-}
-
 // FolderMinCellsOf is the smallest open box of folder on a tab: its bar, tab
-// allowance, border, padding and page bar (FolderMinCells' chrome) around the
-// room its items need (itemsMinCells: one of its largest, and a folder inside
-// open with one row of its tiles, at every depth — ruling E). Twin of
-// geometry.ts folderMinCells.
+// allowance, border, padding and page bar (minWidthPadCells across,
+// minHeightChromeCells down) around the room its items need (itemsMinCells:
+// one of its largest, and a folder inside open with one row of its tiles, at
+// every depth — ruling E). An empty folder's is one item of its contents size:
+// Small 4×6, Small+ 5×7, Medium 6×8, Medium+ 8×10, Large 10×12, for every
+// shape. Twin of geometry.ts folderMinCells (and, for an empty folder,
+// minOpenFolderCells).
 func FolderMinCellsOf(folder Obj) (w, h int) {
 	iw, ih := itemsMinCells(folder, 0)
 	return iw + minWidthPadCells, ih + minHeightChromeCells
@@ -367,24 +301,6 @@ func CheckLayoutVersion(doc Obj) error {
 		return fmt.Errorf("it is at layout version %s; this HOPS reads layout version %d", trunc(show(raw)), LayoutVersion)
 	}
 	return nil
-}
-
-// SizeLabel is the name a size key goes by in the editor ("mediumplus" is
-// "Medium+"). Twin of SIZE_LABELS in the client; an unknown key is returned as is.
-func SizeLabel(size string) string {
-	switch size {
-	case "small":
-		return "Small"
-	case "smallplus":
-		return "Small+"
-	case "medium":
-		return "Medium"
-	case "mediumplus":
-		return "Medium+"
-	case "large":
-		return "Large"
-	}
-	return size
 }
 
 // NewItemSize is the dashboard's "New item size": the size of tiles and folders added from now on

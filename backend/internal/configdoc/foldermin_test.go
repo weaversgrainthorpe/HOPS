@@ -16,11 +16,16 @@ type folderMinCases struct {
 		Want        map[string]int `json:"want"`
 	} `json:"minOpen"`
 	Folders []struct {
-		Name    string         `json:"name"`
-		Folder  Obj            `json:"folder"`
-		Largest string         `json:"largest"`
-		Min     map[string]int `json:"min"`
+		Name   string         `json:"name"`
+		Folder Obj            `json:"folder"`
+		Min    map[string]int `json:"min"`
 	} `json:"folders"`
+}
+
+// emptyFolderMinCells is the smallest open box of an empty folder of
+// contentSize: one item at that size inside the chrome (the minOpen table).
+func emptyFolderMinCells(contentSize any) (w, h int) {
+	return FolderMinCellsOf(Obj{"kind": "folder", "contentSize": contentSize})
 }
 
 func TestFolderMinCells_SharedCases(t *testing.T) {
@@ -36,15 +41,12 @@ func TestFolderMinCells_SharedCases(t *testing.T) {
 		t.Fatal("folder_min_cases.json has no cases")
 	}
 	for _, tc := range c.MinOpen {
-		w, h := FolderMinCells(tc.ContentSize)
+		w, h := emptyFolderMinCells(tc.ContentSize)
 		if w != tc.Want["w"] || h != tc.Want["h"] {
-			t.Errorf("FolderMinCells(%v) = %dx%d, want %dx%d", tc.ContentSize, w, h, tc.Want["w"], tc.Want["h"])
+			t.Errorf("empty folder of %v: FolderMinCellsOf = %dx%d, want %dx%d", tc.ContentSize, w, h, tc.Want["w"], tc.Want["h"])
 		}
 	}
 	for _, tc := range c.Folders {
-		if got := LargestContentSize(tc.Folder); got != tc.Largest {
-			t.Errorf("%s: LargestContentSize = %q, want %q", tc.Name, got, tc.Largest)
-		}
 		w, h := FolderMinCellsOf(tc.Folder)
 		if w != tc.Min["w"] || h != tc.Min["h"] {
 			t.Errorf("%s: FolderMinCellsOf = %dx%d, want %dx%d", tc.Name, w, h, tc.Min["w"], tc.Min["h"])
