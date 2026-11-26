@@ -637,8 +637,6 @@ func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {
 		r.handleDeleteDashboard(w, req, id)
 	case sub == "settings" && req.Method == http.MethodGet:
 		r.handleGetDashboardSettings(w, id)
-	case sub == "settings" && req.Method == http.MethodPut:
-		r.handlePutDashboardSettings(w, req, id)
 	case sub == "unknown-fields" && req.Method == http.MethodGet:
 		r.handleGetUnknownFields(w, id)
 	case sub == "unknown-fields/remove" && req.Method == http.MethodPost:
@@ -812,41 +810,6 @@ func (r *Router) handleGetDashboardSettings(w http.ResponseWriter, id string) {
 			"animatedFolderBackgrounds":  inh.AnimatedFolderBackgrounds,
 		},
 		"revision": rev,
-	})
-}
-
-func (r *Router) handlePutDashboardSettings(w http.ResponseWriter, req *http.Request, id string) {
-	var body struct {
-		Overrides configdoc.Obj `json:"overrides"`
-		Revision  any           `json:"revision"`
-	}
-	if ae := decodeBody(w, req, maxSmallBodyBytes, &body); ae != nil {
-		writeAPIError(w, ae)
-		return
-	}
-	if body.Overrides == nil {
-		writeDevRefusal(w, "Invalid JSON: expected {\"overrides\": {...}, \"revision\": n}", http.StatusBadRequest)
-		return
-	}
-	if err := configdoc.ValidateOverrides(r.settings, body.Overrides); err != nil {
-		writeJSONError(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	r.updateDoc(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
-		d, ok := storedDashboards(stored)[id]
-		if !ok {
-			return nil, nil, newAPIError(http.StatusNotFound, dashboardGoneText)
-		}
-		if le := r.editLeaseRefusal(id, d, leaseTokenOf(req)); le != nil {
-			return nil, nil, le
-		}
-		if ce := checkRevision(id, d, body.Revision); ce != nil {
-			return nil, nil, ce
-		}
-		d["settings"] = mergedSettings(d, body.Overrides)
-		cur, _ := intRevision(d["revision"]) // validated by checkRevision above
-		d["revision"] = cur + 1
-		return stored, map[string]interface{}{"revision": cur + 1}, nil
 	})
 }
 

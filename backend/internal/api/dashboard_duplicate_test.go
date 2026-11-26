@@ -64,8 +64,7 @@ func TestDuplicateDashboard_DeepCopyFreshIDsNameAndPathAfterOriginal(t *testing.
 	seed(t, db)
 	addD2(t, db)
 	// d1 gets its own settings too, so there is more to copy.
-	if code, r := c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"statusChecksEnabled": false}, "revision": 1}); code != 200 {
+	if code, r := putSettings(t, c, "d1", map[string]interface{}{"statusChecksEnabled": false}, 1); code != 200 {
 		t.Fatalf("settings: %d %v", code, r)
 	}
 	n := backupCount(t, c)

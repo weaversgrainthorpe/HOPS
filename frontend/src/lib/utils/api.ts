@@ -1120,25 +1120,6 @@ export async function getDashboardSettings(id: string): Promise<DashboardSetting
 }
 
 /**
- * PUT /api/dashboards/{id}/settings. Merge semantics: absent key = unchanged,
- * explicit null = reset to inherit.
- */
-export async function saveDashboardSettings(
-  id: string,
-  overrides: Partial<Record<keyof DashboardSettings, string | number | boolean | null>>,
-  revision: number
-): Promise<{ revision: number } & FreshLayout> {
-  const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}/settings`, {
-    method: 'PUT',
-    body: JSON.stringify({ overrides, revision }),
-  });
-  if (!resp || typeof resp.revision !== 'number') {
-    throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
-  }
-  return { revision: resp.revision, ...freshOf(resp) };
-}
-
-/**
  * GET /api/config/export as a file, with the uploaded pictures the server couldn't read and so
  * left out (missingAssetsWarning says so to the user), and why HOPS couldn't import the file back
  * as it is, if it couldn't (too big).
@@ -1263,13 +1244,6 @@ export async function getIconCategories(): Promise<IconCategory[]> {
 export async function getIcons(categoryId?: string): Promise<Icon[]> {
   const query = categoryId ? `?category=${categoryId}` : '';
   return fetchAPI(`/icons${query}`);
-}
-
-export async function createIcon(icon: Omit<Icon, 'isPreset' | 'createdAt'>): Promise<void> {
-  await fetchAPI('/icons', {
-    method: 'POST',
-    body: JSON.stringify(icon),
-  });
 }
 
 export async function updateIcon(id: string, icon: Partial<Omit<Icon, 'id' | 'isPreset' | 'createdAt'>>): Promise<void> {

@@ -32,59 +32,23 @@ func TestUploadsCategoryIsSeededBuiltIn(t *testing.T) {
 	}
 }
 
-func TestCreateIconIsValidated(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seedIconRows(t, db)
-	ok := map[string]any{"id": "new-icon", "name": "New", "icon": "", "categoryId": "mine", "imageUrl": "/icons/ok-1.png"}
-	with := func(k string, v any) map[string]any {
-		m := map[string]any{}
-		for kk, vv := range ok {
-			m[kk] = vv
-		}
-		m[k] = v
-		return m
-	}
-	for _, tc := range []struct {
-		name string
-		body map[string]any
-		want int
-	}{
-		{"empty name", with("name", "  "), 400},
-		{"long name", with("name", strings.Repeat("n", 101)), 400},
-		{"unknown category", with("categoryId", "nope"), 400},
-		{"traversal url", with("imageUrl", "/icons/../hops.db"), 400},
-		{"nested url", with("imageUrl", "/icons/a/b.png"), 400},
-		{"external url", with("imageUrl", "https://evil.example/x.png"), 400},
-		{"script url", with("imageUrl", "javascript:alert(1)"), 400},
-		{"hidden file", with("imageUrl", "/icons/.x.png"), 400},
-		{"bad icon name", map[string]any{"id": "x2", "name": "X", "icon": "<b>x</b>", "categoryId": "mine"}, 400},
-		{"bad colour", map[string]any{"id": "x3", "name": "X", "icon": "mdi:home", "categoryId": "mine", "color": "red;background:url(x)"}, 400},
-		{"id with slash", with("id", "a/b"), 400},
-		{"reserved id", with("id", "usage"), 400},
+// The checks the icon edit and delete still use (they were also run by the
+// removed POST /api/icons): an uploaded icon's address is one plain file
+// under /icons/, and an icon name and colour are well formed.
+func TestIconFieldChecks(t *testing.T) {
+	for u, want := range map[string]bool{
+		"/icons/ok-1.png": true, "/icons/../hops.db": false, "/icons/a/b.png": false,
+		"https://evil.example/x.png": false, "javascript:alert(1)": false, "/icons/.x.png": false,
 	} {
-		if code, b := c.do("POST", "/api/icons", tc.body); code != tc.want {
-			t.Errorf("%s: %d %v, want %d", tc.name, code, b, tc.want)
+		if got := validIconImageURL(u); got != want {
+			t.Errorf("validIconImageURL(%q) = %v, want %v", u, got, want)
 		}
 	}
-	var n int
-	db.QueryRow(`SELECT COUNT(*) FROM icons WHERE is_preset = 0`).Scan(&n)
-	if n != 3 {
-		t.Fatalf("refused creates stored rows: %d", n)
+	if checkIconFields("mdi:home", "#FF5733") != nil || checkIconFields("", "") != nil {
+		t.Error("a good icon name and colour refused")
 	}
-	if code, b := c.do("POST", "/api/icons", ok); code != 200 {
-		t.Fatalf("valid create: %d %v", code, b)
-	}
-	if code, b := c.do("POST", "/api/icons", map[string]any{"id": "iconify", "name": "Iconify", "icon": "simple-icons:proxmox", "categoryId": "mine", "color": "#FF5733"}); code != 200 {
-		t.Fatalf("valid iconify create: %d %v", code, b)
-	}
-	if code, _ := c.do("POST", "/api/icons", ok); code != http.StatusConflict {
-		t.Errorf("duplicate id: %d, want 409", code)
-	}
-	var name string
-	db.QueryRow(`SELECT name FROM icons WHERE id = 'new-icon'`).Scan(&name)
-	if name != "New" {
-		t.Errorf("stored name %q", name)
+	if checkIconFields("<b>x</b>", "") == nil || checkIconFields("mdi:home", "red;background:url(x)") == nil {
+		t.Error("a bad icon name or colour accepted")
 	}
 }
 

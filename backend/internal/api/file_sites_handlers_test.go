@@ -234,11 +234,6 @@ func TestUploadChecksOnlyThisFile(t *testing.T) {
 	if n := countRows(t, db, `SELECT COUNT(*) FROM scan_file_entries WHERE address LIKE '%private-bookmark%' OR reason LIKE '%private-bookmark%'`); n != 0 {
 		t.Errorf("a public site's full link was kept")
 	}
-	for _, table := range []string{"file_sites", "file_site_upload"} {
-		if n := countRows(t, db, `SELECT COUNT(*) FROM sqlite_master WHERE name = ?`, table); n != 0 {
-			t.Errorf("%s still exists", table)
-		}
-	}
 	// The results page gets the groups on a full read, not on a delta.
 	w := c.do(http.MethodGet, "/api/discovery/scans/"+first, nil)
 	if !strings.Contains(w.Body.String(), `"groups"`) || !strings.Contains(w.Body.String(), `"no-answer"`) {
@@ -247,17 +242,6 @@ func TestUploadChecksOnlyThisFile(t *testing.T) {
 	w = c.do(http.MethodGet, "/api/discovery/scans/"+first+"?resultsSince="+url.QueryEscape("2000-01-01T00:00:00Z"), nil)
 	if strings.Contains(w.Body.String(), `"groups"`) {
 		t.Errorf("a delta read holds the groups")
-	}
-}
-
-// The remembered list's routes are gone: said in plain words (410).
-func TestFileSitesOldRoutesGone(t *testing.T) {
-	c, _, _ := newFileSitesClient(t)
-	for _, rt := range [][2]string{{"GET", "/api/discovery/file-sites"}, {"DELETE", "/api/discovery/file-sites"}, {"POST", "/api/discovery/file-sites/check"}} {
-		w := c.do(rt[0], rt[1], nil)
-		if w.Code != http.StatusGone || !strings.Contains(w.Body.String(), "give it the file again") {
-			t.Errorf("%s %s: %d %s", rt[0], rt[1], w.Code, w.Body.String())
-		}
 	}
 }
 
@@ -383,7 +367,7 @@ func TestFileSitesRoutesProtected(t *testing.T) {
 	h, _ := setupTestRouter(t)
 	for _, rt := range [][2]string{
 		{"GET", "/api/discovery/file-sites"}, {"POST", "/api/discovery/file-sites"},
-		{"DELETE", "/api/discovery/file-sites"}, {"POST", "/api/discovery/file-sites/check"},
+		{"DELETE", "/api/discovery/file-sites"},
 	} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(rt[0], rt[1], strings.NewReader("http://127.0.0.1:9/")))

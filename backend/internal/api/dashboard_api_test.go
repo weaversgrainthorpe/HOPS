@@ -120,7 +120,7 @@ func TestGetConfig_MigrationFailed503(t *testing.T) {
 	c := newClient(t, router)
 	for _, tc := range []struct{ m, p string }{
 		{"GET", "/api/config"}, {"POST", "/api/dashboards"}, {"PUT", "/api/dashboards/order"},
-		{"GET", "/api/dashboards/d1/settings"}, {"PUT", "/api/dashboards/d1/settings"}, {"PUT", "/api/dashboards/d1"},
+		{"GET", "/api/dashboards/d1/settings"}, {"PUT", "/api/dashboards/d1"},
 	} {
 		code, resp := c.do(tc.m, tc.p, map[string]interface{}{"dashboards": []interface{}{}})
 		if code != 503 || resp["error"] != "migration_failed" || resp["detail"] != "boom" ||
@@ -228,8 +228,7 @@ func TestDashboardSettings_RoundTripAndValidation(t *testing.T) {
 		t.Fatalf("effective not camelCase numbers: %v", eff)
 	}
 
-	code, resp = c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"statusCheckIntervalMinutes": 9}, "revision": 1})
+	code, resp = putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, 1)
 	if code != 200 || resp["revision"] != float64(2) {
 		t.Fatalf("valid save: %d %v", code, resp)
 	}
@@ -240,13 +239,11 @@ func TestDashboardSettings_RoundTripAndValidation(t *testing.T) {
 
 	var before string
 	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&before)
-	code, resp = c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"statusCheckIntervalMinutes": 0}, "revision": 2})
+	code, resp = putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 0}, 2)
 	if code != 400 || resp["error"] == nil {
 		t.Fatalf("interval 0: %d %v", code, resp)
 	}
-	code, resp = c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"statusCheckIntervalMinutes": 5}, "revision": 1})
+	code, resp = putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 5}, 1)
 	if code != 409 || resp["currentRevision"] != float64(2) {
 		t.Fatalf("stale: %d %v", code, resp)
 	}
@@ -307,10 +304,8 @@ func TestDashboardSettings_MergeAndNullReset(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	seed(t, db)
-	c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"statusCheckIntervalMinutes": 7, "statusCheckTimeoutSeconds": 3}, "revision": 1})
-	code, resp := c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"statusCheckIntervalMinutes": 8}, "revision": 2})
+	putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 7, "statusCheckTimeoutSeconds": 3}, 1)
+	code, resp := putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 8}, 2)
 	if code != 200 {
 		t.Fatalf("%d %v", code, resp)
 	}
@@ -319,8 +314,7 @@ func TestDashboardSettings_MergeAndNullReset(t *testing.T) {
 	if ov["statusCheckIntervalMinutes"] != float64(8) || ov["statusCheckTimeoutSeconds"] != float64(3) {
 		t.Fatalf("partial body reset others: %v", ov)
 	}
-	c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"statusCheckTimeoutSeconds": nil}, "revision": 3})
+	putSettings(t, c, "d1", map[string]interface{}{"statusCheckTimeoutSeconds": nil}, 3)
 	_, resp = c.do("GET", "/api/dashboards/d1/settings", nil)
 	ov = resp["overrides"].(map[string]interface{})
 	if ov["statusCheckTimeoutSeconds"] != nil || ov["statusCheckIntervalMinutes"] != float64(8) {
@@ -334,8 +328,7 @@ func TestStoredRevisionUnreadableIs500(t *testing.T) {
 	seed(t, db)
 	db.Exec(`UPDATE config SET data = json_remove(data, '$.dashboards[0].revision') WHERE id = 1`)
 	for _, tc := range []struct{ m, p string }{
-		{"GET", "/api/config"}, {"GET", "/api/dashboards/d1/settings"},
-		{"PUT", "/api/dashboards/d1/settings"}, {"PUT", "/api/dashboards/d1"},
+		{"GET", "/api/config"}, {"GET", "/api/dashboards/d1/settings"}, {"PUT", "/api/dashboards/d1"},
 	} {
 		body := map[string]interface{}{"overrides": map[string]interface{}{}, "revision": 1, "schema": 3, "layoutVersion": configdoc.LayoutVersion,
 			"dashboard": map[string]interface{}{"id": "d1", "name": "X", "path": "/d1", "tabs": []interface{}{}}}
@@ -358,8 +351,7 @@ func TestGetStatus_DisabledPerDashboard(t *testing.T) {
 	if code != 200 || resp["status"] != "up" || resp["lastChecked"] == nil {
 		t.Fatalf("enabled: %d %v", code, resp)
 	}
-	if code, resp = c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"statusChecksEnabled": false}, "revision": 1}); code != 200 {
+	if code, resp = putSettings(t, c, "d1", map[string]interface{}{"statusChecksEnabled": false}, 1); code != 200 {
 		t.Fatalf("%d %v", code, resp)
 	}
 	code, resp = c.do("GET", "/api/status/e1", nil)

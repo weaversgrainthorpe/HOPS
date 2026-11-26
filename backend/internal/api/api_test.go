@@ -878,7 +878,7 @@ func TestDeleteIconCategoryRequiresAuth(t *testing.T) {
 
 // --- Icon CRUD Tests ---
 
-func TestCreateAndGetIcon(t *testing.T) {
+func TestListIcons(t *testing.T) {
 	router, db := setupTestRouter(t)
 	token, csrf := loginTestUserWithCSRF(t, router)
 
@@ -886,26 +886,17 @@ func TestCreateAndGetIcon(t *testing.T) {
 	db.Exec("INSERT INTO icon_categories (id, name, icon, order_num) VALUES (?, ?, ?, ?)",
 		"icons-cat", "Icons", "mdi:icon", 0)
 
-	// Create icon
-	body, _ := json.Marshal(map[string]interface{}{
-		"id":         "test-icon",
-		"name":       "Test Icon",
-		"icon":       "mdi:test",
-		"categoryId": "icons-cat",
-	})
-	req := authedRequest("POST", "/api/icons", bytes.NewReader(body), token, csrf)
-	req.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("create icon: expected 200, got %d: %s", w.Code, w.Body.String())
+	// An icon in the library (added by upload, from an address or from
+	// what Discovery found; the old JSON create address is gone).
+	if _, err := db.Exec("INSERT INTO icons (id, name, icon, category_id, is_preset) VALUES (?, ?, ?, ?, 0)",
+		"test-icon", "Test Icon", "mdi:test", "icons-cat"); err != nil {
+		t.Fatal(err)
 	}
 
 	// List icons
 	// Admin-only since Task 93 (an icon's name can be a tile's).
-	req = authedRequest("GET", "/api/icons", nil, token, csrf)
-	w = httptest.NewRecorder()
+	req := authedRequest("GET", "/api/icons", nil, token, csrf)
+	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
@@ -913,9 +904,15 @@ func TestCreateAndGetIcon(t *testing.T) {
 	}
 
 	var icons []map[string]interface{}
-	json.Unmarshal(w.Body.Bytes(), &icons)
-	if len(icons) == 0 {
-		t.Fatal("expected at least one icon")
+	if err := json.Unmarshal(w.Body.Bytes(), &icons); err != nil {
+		t.Fatalf("list icons: %v", err)
+	}
+	found := false
+	for _, ic := range icons {
+		found = found || ic["id"] == "test-icon"
+	}
+	if !found {
+		t.Fatalf("test-icon is not in the list of %d icons", len(icons))
 	}
 }
 

@@ -122,18 +122,6 @@ func TestOwnBodyCapListMatchesRoutes(t *testing.T) {
 	}
 }
 
-func TestDashboardSettingsPutCapped(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	pad := strings.Repeat("x", 2<<20)
-	b, _ := json.Marshal(map[string]interface{}{"overrides": map[string]interface{}{"pad": pad}, "revision": 1})
-	code, body := c.raw("PUT", "/api/dashboards/d1/settings", b, "application/json")
-	if code != http.StatusRequestEntityTooLarge {
-		t.Errorf("2 MiB settings PUT: %d %s, want 413", code, body)
-	}
-}
-
 func TestChangePasswordBodyCapped(t *testing.T) {
 	_, h, _ := setupTestRouterInDir(t, t.TempDir())
 	session, csrf := loginTestUserWithCSRF(t, h)

@@ -95,54 +95,53 @@ var routeClasses = map[string]routeRule{
 	"/api/helpers/unpair": {class: classHelper, reason: "a paired helper removes itself (a failed first install); its credential only, and only the helper it names"},
 
 	// ---- protected ----
-	"/api/dashboards":                 {class: classProtected, reason: "dashboard create/list (admin)"},
-	"/api/dashboards/":                {class: classProtected, reason: "dashboard read/save/delete and tile operations (admin)"},
-	"/api/auth/logout":                {class: classProtected, reason: "ends the admin session"},
-	"/api/auth/change-password":       {class: classProtected, reason: "changes the admin password"},
-	"/api/config/export":              {class: classProtected, reason: "exports the full config (admin)"},
-	"/api/config/import":              {class: classProtected, reason: "replaces the config (admin)"},
-	"/api/config/reset":               {class: classProtected, reason: "wipes the config (admin)"},
-	"/api/notices/":                   {class: classProtected, reason: "dismisses one-time admin notices"},
-	"/api/backups":                    {class: classProtected, reason: "list/create backups (admin)"},
-	"/api/backups/":                   {class: classProtected, reason: "download/restore/delete/upload/cleanup backups (admin)"},
-	"/api/settings":                   {class: classProtected, reason: "lists app settings (admin)"},
-	"/api/about":                      {class: classProtected, reason: "data folder for the About window (admin)"},
-	"/api/upload-limits":              {class: classProtected, reason: "upload size limits for the admin UI"},
-	"/api/settings/":                  {class: classProtected, reason: "updates one app setting (admin)"},
-	"/api/restart-probe.png":          {class: classPublic, reason: "a 1×1 picture only when HOPS started under another boot id than ?not= (the boot id /api/health already shows): proves a new start answers on a new port; read-only, nothing secret"},
-	"/api/also-affected":              {class: classProtected, reason: "who else a restart, restore or factory reset reaches (other sign-ins, edits in progress), admin"},
-	"/api/restart":                    {class: classProtected, reason: "restarts HOPS to apply the settings marked Applies after restart (admin)"},
-	"/api/logs":                       {class: classProtected, reason: "recent server log lines (admin; may hold internal addresses)"},
-	"/api/syslog/test":                {class: classProtected, reason: "sends one test line to the saved syslog server (admin)"},
-	"/api/dead-links":                 {class: classProtected, reason: "dead-link report: tile names, paths and addresses that keep failing (admin)"},
-	"/api/dead-links/check-all":       {class: classProtected, reason: "one-off probe of every link tile's address: starts outbound requests and lists tile names, paths and addresses (admin)"},
-	"/api/discovery/scans":            {class: classProtected, reason: "network discovery scans: list/start (admin)"},
-	"/api/discovery/scans/":           {class: classProtected, reason: "network discovery scan results/cancel/diff (admin)"},
-	"/api/discovery/detectors":        {class: classProtected, reason: "discovery detectors: list/create (admin)"},
-	"/api/discovery/detectors/":       {class: classProtected, reason: "discovery detector read/update/delete/reset (admin)"},
-	"/api/discovery/categories":       {class: classProtected, reason: "discovery categories: list/add (admin)"},
-	"/api/discovery/categories/":      {class: classProtected, reason: "discovery category rename/icon/delete (admin)"},
-	"/api/discovery/diagnostics":      {class: classProtected, reason: "discovery diagnostics (admin)"},
-	"/api/discovery/suggest-cidr":     {class: classProtected, reason: "reveals the server's network layout (admin)"},
-	"/api/discovery/file-sites":       {class: classProtected, reason: "sites from a file: upload (admin; the check fetches home addresses); GET and DELETE answer 410"},
-	"/api/discovery/file-sites/check": {class: classProtected, reason: "sites from a file: the old Check again, answers 410 (admin)"},
-	"/api/lookup":                     {class: classProtected, reason: "fetches an admin-typed address from the server (outbound request; SSRF policy in discovery.LookupURL) (admin)"},
-	"/api/icon-categories/":           {class: classProtected, reason: "icon category writes (admin)"},
-	"/api/icons/upload":               {class: classProtected, reason: "uploads an icon (admin)"},
-	"/api/icons/found":                {class: classProtected, reason: "saves a page's own icon to the icon library (admin)"},
-	"/api/icons/web-addresses":        {class: classProtected, reason: "icons still at another site's address, and Retry copying them into HOPS (admin)"},
-	"/api/icons/from-address":         {class: classProtected, reason: "fetches a picture from a pasted address and adds it to the icon library (admin)"},
-	"/api/icons/usage":                {class: classProtected, reason: "where each icon is used (admin)"},
-	"/api/icons/packaged":             {class: classProtected, reason: "packaged icon counts (admin)"},
-	"/api/icons/":                     {class: classProtected, reason: "icon update/delete (admin)"},
-	"/api/backgrounds/usage":          {class: classProtected, reason: "where each background picture is used, and upload sizes (admin)"},
-	"/api/backgrounds/from-address":   {class: classProtected, reason: "fetches a picture from a pasted address and adds it to Your backgrounds (admin)"},
-	"/api/backgrounds/web-addresses":  {class: classProtected, reason: "backgrounds still at another site's address, and Retry copying them into HOPS (admin)"},
-	"/api/backgrounds/categories":     {class: classProtected, reason: "background categories (admin)"},
-	"/api/backgrounds/categories/":    {class: classProtected, reason: "background category writes (admin)"},
-	"/api/backgrounds/":               {class: classProtected, reason: "background update/delete (admin)"},
-	"/api/helpers":                    {class: classProtected, reason: "the computers paired with the HOPS helper (admin)"},
-	"/api/helpers/":                   {class: classProtected, reason: "rename/remove a computer, its actions, pairing codes (admin)"},
+	"/api/dashboards":                {class: classProtected, reason: "dashboard create/list (admin)"},
+	"/api/dashboards/":               {class: classProtected, reason: "dashboard read/save/delete and tile operations (admin)"},
+	"/api/auth/logout":               {class: classProtected, reason: "ends the admin session"},
+	"/api/auth/change-password":      {class: classProtected, reason: "changes the admin password"},
+	"/api/config/export":             {class: classProtected, reason: "exports the full config (admin)"},
+	"/api/config/import":             {class: classProtected, reason: "replaces the config (admin)"},
+	"/api/config/reset":              {class: classProtected, reason: "wipes the config (admin)"},
+	"/api/notices/":                  {class: classProtected, reason: "dismisses one-time admin notices"},
+	"/api/backups":                   {class: classProtected, reason: "list/create backups (admin)"},
+	"/api/backups/":                  {class: classProtected, reason: "download/restore/delete/upload/cleanup backups (admin)"},
+	"/api/settings":                  {class: classProtected, reason: "lists app settings (admin)"},
+	"/api/about":                     {class: classProtected, reason: "data folder for the About window (admin)"},
+	"/api/upload-limits":             {class: classProtected, reason: "upload size limits for the admin UI"},
+	"/api/settings/":                 {class: classProtected, reason: "updates one app setting (admin)"},
+	"/api/restart-probe.png":         {class: classPublic, reason: "a 1×1 picture only when HOPS started under another boot id than ?not= (the boot id /api/health already shows): proves a new start answers on a new port; read-only, nothing secret"},
+	"/api/also-affected":             {class: classProtected, reason: "who else a restart, restore or factory reset reaches (other sign-ins, edits in progress), admin"},
+	"/api/restart":                   {class: classProtected, reason: "restarts HOPS to apply the settings marked Applies after restart (admin)"},
+	"/api/logs":                      {class: classProtected, reason: "recent server log lines (admin; may hold internal addresses)"},
+	"/api/syslog/test":               {class: classProtected, reason: "sends one test line to the saved syslog server (admin)"},
+	"/api/dead-links":                {class: classProtected, reason: "dead-link report: tile names, paths and addresses that keep failing (admin)"},
+	"/api/dead-links/check-all":      {class: classProtected, reason: "one-off probe of every link tile's address: starts outbound requests and lists tile names, paths and addresses (admin)"},
+	"/api/discovery/scans":           {class: classProtected, reason: "network discovery scans: list/start (admin)"},
+	"/api/discovery/scans/":          {class: classProtected, reason: "network discovery scan results/cancel/diff (admin)"},
+	"/api/discovery/detectors":       {class: classProtected, reason: "discovery detectors: list/create (admin)"},
+	"/api/discovery/detectors/":      {class: classProtected, reason: "discovery detector update/delete/keep/reset (admin)"},
+	"/api/discovery/categories":      {class: classProtected, reason: "discovery categories: list/add (admin)"},
+	"/api/discovery/categories/":     {class: classProtected, reason: "discovery category rename/icon/delete (admin)"},
+	"/api/discovery/diagnostics":     {class: classProtected, reason: "discovery diagnostics (admin)"},
+	"/api/discovery/suggest-cidr":    {class: classProtected, reason: "reveals the server's network layout (admin)"},
+	"/api/discovery/file-sites":      {class: classProtected, reason: "sites from a file: upload (admin; the check fetches home addresses)"},
+	"/api/lookup":                    {class: classProtected, reason: "fetches an admin-typed address from the server (outbound request; SSRF policy in discovery.LookupURL) (admin)"},
+	"/api/icon-categories/":          {class: classProtected, reason: "icon category writes (admin)"},
+	"/api/icons/upload":              {class: classProtected, reason: "uploads an icon (admin)"},
+	"/api/icons/found":               {class: classProtected, reason: "saves a page's own icon to the icon library (admin)"},
+	"/api/icons/web-addresses":       {class: classProtected, reason: "icons still at another site's address, and Retry copying them into HOPS (admin)"},
+	"/api/icons/from-address":        {class: classProtected, reason: "fetches a picture from a pasted address and adds it to the icon library (admin)"},
+	"/api/icons/usage":               {class: classProtected, reason: "where each icon is used (admin)"},
+	"/api/icons/packaged":            {class: classProtected, reason: "packaged icon counts (admin)"},
+	"/api/icons/":                    {class: classProtected, reason: "icon update/delete (admin)"},
+	"/api/backgrounds/usage":         {class: classProtected, reason: "where each background picture is used, and upload sizes (admin)"},
+	"/api/backgrounds/from-address":  {class: classProtected, reason: "fetches a picture from a pasted address and adds it to Your backgrounds (admin)"},
+	"/api/backgrounds/web-addresses": {class: classProtected, reason: "backgrounds still at another site's address, and Retry copying them into HOPS (admin)"},
+	"/api/backgrounds/categories":    {class: classProtected, reason: "background categories (admin)"},
+	"/api/backgrounds/categories/":   {class: classProtected, reason: "background category writes (admin)"},
+	"/api/backgrounds/":              {class: classProtected, reason: "background update/delete (admin)"},
+	"/api/helpers":                   {class: classProtected, reason: "the computers paired with the HOPS helper (admin)"},
+	"/api/helpers/":                  {class: classProtected, reason: "rename/remove a computer, its actions, pairing codes (admin)"},
 }
 
 // sentinelProbes are concrete sub-paths (sentinels and item routes) that must
@@ -172,8 +171,6 @@ var sentinelProbes = [][2]string{
 	{"GET", "/api/discovery/detectors"},
 	{"GET", "/api/discovery/diagnostics"},
 	{"POST", "/api/discovery/file-sites"},
-	{"DELETE", "/api/discovery/file-sites"},
-	{"POST", "/api/discovery/file-sites/check"},
 	{"GET", "/api/discovery/categories"},
 	{"DELETE", "/api/discovery/categories/some-category"},
 	{"GET", "/api/notices/layered-status-checks-v4/dismiss"},
@@ -427,6 +424,41 @@ func TestRemovedIconRecognitionRoutes(t *testing.T) {
 		h.ServeHTTP(w, req)
 		if w.Code != http.StatusNotFound {
 			t.Errorf("%s %s: %d %s, want 404", c.method, c.path, w.Code, w.Body.String())
+		}
+	}
+}
+
+// Addresses removed in 3.2 (Task 179) answer as any address HOPS doesn't
+// have: the old Check again for sites from a file is not registered, and no
+// detector is read on its own (404); on addresses that still answer
+// something else, the removed method is refused as every other wrong method
+// is (405). No stub says "gone".
+func TestRemovedOldAddresses(t *testing.T) {
+	rt, h, _ := setupTestRouterInDir(t, t.TempDir())
+	session, csrf := loginTestUserWithCSRF(t, h)
+	for _, p := range rt.routes {
+		if p == "/api/discovery/file-sites/check" {
+			t.Errorf("removed route %q is still registered", p)
+		}
+	}
+	for _, c := range []struct {
+		method, path string
+		want         int
+	}{
+		{"POST", "/api/discovery/file-sites/check", http.StatusNotFound},
+		{"GET", "/api/discovery/file-sites", http.StatusMethodNotAllowed},
+		{"DELETE", "/api/discovery/file-sites", http.StatusMethodNotAllowed},
+		{"GET", "/api/discovery/detectors/core/plex", http.StatusNotFound},
+		{"PUT", "/api/dashboards/d1/settings", http.StatusMethodNotAllowed},
+		{"POST", "/api/icons", http.StatusMethodNotAllowed},
+	} {
+		req := httptest.NewRequest(c.method, c.path, strings.NewReader(`{"overrides":{},"revision":1,"id":"x","name":"X","icon":"mdi:home","categoryId":"mine"}`))
+		req.Header.Set("Cookie", "hops_session="+session+"; hops_csrf="+csrf)
+		req.Header.Set("X-CSRF-Token", csrf)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != c.want || !strings.Contains(w.Body.String(), `"error"`) {
+			t.Errorf("%s %s: %d %s, want %d", c.method, c.path, w.Code, w.Body.String(), c.want)
 		}
 	}
 }

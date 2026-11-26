@@ -10,10 +10,6 @@ package api
 // addresses are held in memory for the check only; what the check finds is
 // kept with it, like any scan. HOPS keeps no list of addresses between
 // checks: to check again, give it the file again.
-//
-// GET and DELETE /api/discovery/file-sites and POST
-// /api/discovery/file-sites/check (the remembered list, Check again and
-// Forget these, before Task 142) answer 410 Gone in plain words.
 
 import (
 	"errors"
@@ -38,8 +34,6 @@ const (
 	fileSitesUploadBusy    = "HOPS is already reading another file. Try again in a moment."
 	// fileUploadNotesNotKept: what the upload read couldn't be kept with its check.
 	fileUploadNotesNotKept = "HOPS couldn't save what it read from your file (how many addresses it found), so this page can't say it. Details are in Settings › Logs."
-	// fileSitesGoneText: the remembered list's old routes.
-	fileSitesGoneText = "HOPS no longer remembers addresses from your files: each check looks only at the file you give it. To check a file again, give it the file again on Settings › Discovery › Sites from a file."
 )
 
 // fileSitesTooBigText: the limit is said from fileSitesMaxBytes, never written twice.
@@ -49,17 +43,9 @@ func (r *Router) handleFileSites(w http.ResponseWriter, req *http.Request) {
 	switch req.Method {
 	case http.MethodPost:
 		r.handleUploadFileSites(w, req)
-	case http.MethodGet, http.MethodDelete:
-		writeJSONError(w, fileSitesGoneText, http.StatusGone)
 	default:
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	}
-}
-
-// handleCheckFileSites: POST /api/discovery/file-sites/check, Check again
-// before Task 142: gone, said in plain words.
-func (r *Router) handleCheckFileSites(w http.ResponseWriter, _ *http.Request) {
-	writeJSONError(w, fileSitesGoneText, http.StatusGone)
 }
 
 // fileUploadAnswer is POST /api/discovery/file-sites's answer.

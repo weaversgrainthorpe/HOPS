@@ -17,7 +17,6 @@ import (
 //
 //   GET    /api/discovery/detectors                  list all detectors (bundled + user)
 //   POST   /api/discovery/detectors                  create a new user detector
-//   GET    /api/discovery/detectors/{id}             read one detector
 //   PATCH  /api/discovery/detectors/{id}             update one user detector
 //   DELETE /api/discovery/detectors/{id}             delete one user detector
 //   POST   /api/discovery/detectors/{id}/keep        keep my customised copy of a changed built-in
@@ -119,11 +118,13 @@ func (r *Router) handleDiscoveryDetectorsItem(w http.ResponseWriter, req *http.R
 	}
 
 	// The bundled core/foo and user/bar IDs both have one slash. The
-	// trailing-slash route /api/discovery/detectors/ catches them all.
+	// trailing-slash route /api/discovery/detectors/ catches them all. No
+	// address under it is read on its own (the list is read whole), so a GET
+	// is the same 404 as any address HOPS doesn't have.
 	id := rest
 	switch req.Method {
 	case http.MethodGet:
-		r.handleGetDetector(w, req, id)
+		writeJSONError(w, "That's no longer on HOPS. Reload the page.", http.StatusNotFound)
 	case http.MethodPatch:
 		r.handleUpdateDetector(w, req, id)
 	case http.MethodDelete:
@@ -212,35 +213,6 @@ func (r *Router) handleListDetectors(w http.ResponseWriter, _ *http.Request) {
 		_, out[i].CategoryNote = discovery.ResolveCategory(out[i].Category, cats)
 	}
 	writeJSON(w, map[string]interface{}{"detectors": out, "problems": problems})
-}
-
-// handleGetDetector: GET /api/discovery/detectors/{id}
-func (r *Router) handleGetDetector(w http.ResponseWriter, _ *http.Request, id string) {
-	if strings.HasPrefix(id, "user/") {
-		u, err := r.discoveryStore.GetDetector(id)
-		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				writeJSONError(w, "That detector is no longer there. Reload the page.", http.StatusNotFound)
-				return
-			}
-			slog.Error("discovery: failed to get user detector",
-				"component", "discovery", "id", id, "error", err)
-			writeJSONError(w, plainFailure("Couldn't load the detector", err), http.StatusInternalServerError)
-			return
-		}
-		writeJSON(w, wireFromUser(u))
-		return
-	}
-	// Bundled lookup.
-	for _, d := range r.discoveryOrch.Registry().BundledSpecific() {
-		if d.ID() == id {
-			if dw := wireFromBundled(d); dw != nil {
-				writeJSON(w, *dw)
-				return
-			}
-		}
-	}
-	writeJSONError(w, "That detector is no longer there. Reload the page.", http.StatusNotFound)
 }
 
 // detectorIconProblem: why a detector can't have this icon, or "" when it

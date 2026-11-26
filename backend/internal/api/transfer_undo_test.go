@@ -214,8 +214,7 @@ func TestUndoTransfer_KeepsSettings(t *testing.T) {
 	c := newClient(t, router)
 	seed(t, db)
 	addD2(t, db)
-	if code, r := c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"statusChecksEnabled": false}, "revision": 1}); code != 200 {
+	if code, r := putSettings(t, c, "d1", map[string]interface{}{"statusChecksEnabled": false}, 1); code != 200 {
 		t.Fatalf("settings: %d %v", code, r)
 	}
 	src, dst := v3Body(t, c, "d1"), v3Body(t, c, "d2")

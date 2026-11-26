@@ -10,7 +10,6 @@ vi.mock('$lib/utils/api', async () => {
 		EditLeaseError: actual.EditLeaseError,
 		MigrationFailedError: actual.MigrationFailedError,
 		getDashboardSettings: vi.fn(),
-		saveDashboardSettings: vi.fn(),
 		saveDashboardV3: vi.fn(),
 		listSettings: vi.fn(),
 		getBackgrounds: vi.fn(() => Promise.resolve({ categories: [], images: [] })),
@@ -130,7 +129,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await waitFor(() => expect((draft().header as { centerTitle?: string }).centerTitle).toBe('New title'));
 		expect(draft().background).toEqual({ type: 'color', value: '#3b82f6' });
 		expect(undoDepth()).toBe(before + 1);
-		expect(api.saveDashboardSettings).not.toHaveBeenCalled(); // settings unchanged: not saved
+		expect(api.saveDashboardV3).not.toHaveBeenCalled(); // nothing is sent until the toolbar's Save
 		undo();
 		expect(draft().header).toEqual(HEADER);
 		expect(draft().background).toEqual(BACKGROUND);
@@ -148,7 +147,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 		expect(undoDepth()).toBe(0);
 		expect(get(dirty)).toBe(false);
-		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 	});
 
 	it('settings go into the draft with the header as ONE undo step; nothing is sent until the toolbar\'s Save, which sends them in the same write', async () => {
@@ -161,7 +160,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '30' } });
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
-		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect((draft().header as { centerTitle?: string }).centerTitle).toBe('Both');
 		expect((draft().settings as Record<string, unknown>).editIdleTimeoutMinutes).toBe(30);
@@ -170,7 +169,6 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		expect(await saveDraft()).toBe('saved');
 		expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
 		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'D' }), 4, { settings: { editIdleTimeoutMinutes: 30 } });
-		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
 	});
 
 	it('the editor moved to a newer version while the dialog was open: refused with the reason, nothing applied', async () => {
@@ -200,13 +198,12 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 		expect(onClose).toHaveBeenCalled();
-		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect(draft()).toBe(before);
 		expect(undoDepth()).toBe(0);
 	});
 
 	it('a background that cannot be saved stops the Save before anything is written', async () => {
-		vi.mocked(api.saveDashboardSettings).mockResolvedValue(saved(5));
 		const onClose = vi.fn();
 		open(onClose);
 		await screen.findByText('Wait for an answer for');
@@ -218,7 +215,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent(/Choose a background/);
 		expect(screen.getByRole('tab', { name: 'Background' })).toHaveAttribute('aria-selected', 'true');
-		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect(onClose).not.toHaveBeenCalled();
 		expect(undoDepth()).toBe(0);
 	});
@@ -251,7 +248,6 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 			expect(api.saveDashboardV3).toHaveBeenCalledWith(
 				'd1', expect.objectContaining({ header: expect.objectContaining({ centerTitle: 'During' }) }), 4, { settings: { editIdleTimeoutMinutes: 15 } }
 			);
-			expect(api.saveDashboardSettings).not.toHaveBeenCalled();
 		} finally {
 			finish?.(done); // never leave the save queue blocked
 		}
@@ -303,7 +299,7 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 		await fireEvent.click(within(group).getByRole('radio', { name: 'Off' }));
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
-		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect(settingsOfDraft().statusChecksEnabled).toBe(false);
 		expect(get(dirty)).toBe(true);
 		undo();
@@ -331,7 +327,7 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 		expect(await discard({ confirm: false })).toBe(true);
 		expect(settingsOfDraft()).toMatchObject({ statusCheckIntervalMinutes: null, animatedFolderBackgrounds: null });
 		expect(get(dirty)).toBe(false);
-		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 	});
 
@@ -679,7 +675,7 @@ describe('DashboardEditModal Name section', () => {
 		expect(screen.getByRole('tab', { name: /Name/ })).toHaveAttribute('aria-selected', 'true');
 		expect(onClose).not.toHaveBeenCalled();
 		expect(draft()).toBe(before);
-		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 	});
 
 	it('an unchanged stored name or address is never refused (only a change is checked, as the server does)', async () => {
@@ -768,7 +764,6 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '30' } });
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
-		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
 		expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
 		expect(api.saveDashboardV3).toHaveBeenCalledWith(
 			'd1',
@@ -814,7 +809,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: "D" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then save the dashboard.');
-		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect(onClose).not.toHaveBeenCalled();
 	});
@@ -845,7 +840,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		expect(await screen.findByRole('alert')).toHaveTextContent(
 			'Not saved: this dashboard was changed somewhere else. Close this dialog and open it again to see the latest version.'
 		);
-		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect(onClose).not.toHaveBeenCalled();
 		expect((get(config)!.dashboards[0] as { header?: unknown }).header).toEqual({ centerTitle: 'Theirs' });
@@ -863,7 +858,6 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: /den is already the address of "Den". Choose another.');
 		expect(screen.getByRole('alert').textContent).not.toMatch(/settings changes are saved/);
-		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
 		expect(onClose).not.toHaveBeenCalled();
 		vi.mocked(api.saveDashboardV3).mockResolvedValueOnce({
 			revision: 5,
@@ -894,7 +888,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
-		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 	});
 });
 

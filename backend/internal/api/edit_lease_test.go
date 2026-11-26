@@ -190,8 +190,7 @@ func TestEditLease_Expiry(t *testing.T) {
 	}
 
 	// The dashboard's edit idle timeout: renewals without changes don't keep it.
-	if code, resp := b.do("PUT", "/api/dashboards/d2/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"editIdleTimeoutMinutes": 1}, "revision": 1}); code != 200 {
+	if code, resp := putSettings(t, b, "d2", map[string]interface{}{"editIdleTimeoutMinutes": 1}, 1); code != 200 {
 		t.Fatalf("idle setting: %d %v", code, resp)
 	}
 	a.lease = ""
@@ -239,9 +238,8 @@ func leaseWrites() []leaseWrite {
 		{"DELETE", func(t *testing.T, c *apiClient) (int, map[string]interface{}) {
 			return c.do("DELETE", fmt.Sprintf("/api/dashboards/d1?revision=%d", currentRev(t, c, "d1")), nil)
 		}},
-		{"settings PUT", func(t *testing.T, c *apiClient) (int, map[string]interface{}) {
-			return c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
-				"overrides": map[string]interface{}{"statusCheckIntervalMinutes": 9}, "revision": currentRev(t, c, "d1")})
+		{"dashboard PUT with its settings", func(t *testing.T, c *apiClient) (int, map[string]interface{}) {
+			return putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, currentRev(t, c, "d1"))
 		}},
 		{"import Replace", func(t *testing.T, c *apiClient) (int, map[string]interface{}) {
 			file := c.export("?scope=dashboards") // First (d1), Second (d2)
@@ -401,8 +399,7 @@ func TestEditLease_SameSignInIsNotRefused(t *testing.T) {
 // so an idle editor stops blocking others; a change brings it back.
 func TestEditLease_IdleLapseIsNotRevivedByTimerRenewals(t *testing.T) {
 	_, _, a, b, clk := leaseSetup(t)
-	if code, resp := b.do("PUT", "/api/dashboards/d2/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"editIdleTimeoutMinutes": 1}, "revision": 1}); code != 200 {
+	if code, resp := putSettings(t, b, "d2", map[string]interface{}{"editIdleTimeoutMinutes": 1}, 1); code != 200 {
 		t.Fatalf("idle setting: %d %v", code, resp)
 	}
 	take(t, a, "d2", true)
@@ -417,8 +414,7 @@ func TestEditLease_IdleLapseIsNotRevivedByTimerRenewals(t *testing.T) {
 		}
 	}
 	// Idle for 200 s with renewals all along: B is not refused.
-	if code, resp := b.do("PUT", "/api/dashboards/d2/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"statusCheckIntervalMinutes": 9}, "revision": currentRev(t, b, "d2")}); code != 200 {
+	if code, resp := putSettings(t, b, "d2", map[string]interface{}{"statusCheckIntervalMinutes": 9}, currentRev(t, b, "d2")); code != 200 {
 		t.Fatalf("an idle lease refused a write: %d %v", code, resp)
 	}
 	// A change on A brings it back (nobody took it meanwhile).
@@ -434,8 +430,7 @@ func TestEditLease_IdleLapseIsNotRevivedByTimerRenewals(t *testing.T) {
 // With the idle timeout at 0 (none), a lease still lapses after an hour without a change.
 func TestEditLease_NoIdleTimeoutStillLapsesAfterAnHour(t *testing.T) {
 	_, _, a, b, clk := leaseSetup(t)
-	if code, resp := b.do("PUT", "/api/dashboards/d2/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"editIdleTimeoutMinutes": 0}, "revision": 1}); code != 200 {
+	if code, resp := putSettings(t, b, "d2", map[string]interface{}{"editIdleTimeoutMinutes": 0}, 1); code != 200 {
 		t.Fatalf("idle setting: %d %v", code, resp)
 	}
 	take(t, a, "d2", true)

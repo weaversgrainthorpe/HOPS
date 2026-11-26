@@ -662,7 +662,6 @@ func (r *Router) setupRoutes() {
 	// Sites from a file (file_sites_handlers.go): the upload reads a raw
 	// text body of up to 5 MiB (its own limit, bodycap.go).
 	r.handle("/api/discovery/file-sites", r.protected(r.handleFileSites))
-	r.handle("/api/discovery/file-sites/check", r.protected(r.handleCheckFileSites))
 
 	// The tile dialog's address lookup (admin-only, POST only): fetches one
 	// admin-typed address and suggests a name and icon (lookup_handlers.go).
@@ -709,9 +708,7 @@ func (r *Router) setupRoutes() {
 		http.MethodPost: r.handleCreateIconCategory,
 	}))
 	r.handle("/api/icon-categories/", r.protected(r.handleIconCategoryActions))
-	r.handle("/api/icons", r.adminRead(r.handleGetIcons, map[string]http.HandlerFunc{
-		http.MethodPost: r.handleCreateIcon,
-	}))
+	r.handle("/api/icons", r.adminRead(r.handleGetIcons, nil))
 	r.handle("/api/icons/upload", r.protected(r.handleUploadIcon))
 	// A page's own icon (the lookup's candidate) saved to the icon library when a tile is made with it.
 	r.handle("/api/icons/found", r.protected(r.handleFoundIcon))

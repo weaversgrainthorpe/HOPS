@@ -11,7 +11,6 @@ vi.mock('$lib/utils/api', async () => {
     MigrationFailedError: actual.MigrationFailedError,
     getConfig: vi.fn(),
     saveDashboardV3: vi.fn(),
-    saveDashboardSettings: vi.fn(),
     deleteDashboard: vi.fn(),
     createDashboard: vi.fn(),
     reorderDashboards: vi.fn(),

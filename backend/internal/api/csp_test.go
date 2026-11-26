@@ -73,8 +73,8 @@ func TestSecurityHeadersOnRepresentativeRoutes(t *testing.T) {
 	for _, tc := range []struct{ method, path string }{
 		{"GET", "/api/health"},           // public API
 		{"GET", "/api/config"},           // public API, dashboard content
-		{"GET", "/api/icons"},            // public read of a split route
-		{"POST", "/api/icons"},           // its guarded write (401)
+		{"GET", "/api/icon-categories"},  // admin read of a split route (401)
+		{"POST", "/api/icon-categories"}, // its guarded write (401)
 		{"GET", "/api/settings"},         // protected (401)
 		{"GET", "/"},                     // SPA page
 		{"GET", "/some/dashboard/route"}, // SPA fallback

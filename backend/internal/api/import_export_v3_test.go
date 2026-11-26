@@ -230,8 +230,7 @@ func TestImport_V3RoundTrip(t *testing.T) {
 			c := newClient(t, router)
 			seed(t, db)
 			// Give d1 non-default settings and a bumped revision.
-			code, resp := c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
-				"overrides": map[string]interface{}{"statusChecksEnabled": false}, "revision": 1})
+			code, resp := putSettings(t, c, "d1", map[string]interface{}{"statusChecksEnabled": false}, 1)
 			if code != 200 {
 				t.Fatalf("settings: %d %v", code, resp)
 			}

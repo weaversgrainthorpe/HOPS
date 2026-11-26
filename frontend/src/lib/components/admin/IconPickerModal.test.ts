@@ -16,7 +16,6 @@ const api = vi.hoisted(() => ({
 	uploadIcon: vi.fn(),
 	updateIcon: vi.fn(),
 	deleteIcon: vi.fn(),
-	createIcon: vi.fn(),
 	createIconCategory: vi.fn(),
 	updateIconCategory: vi.fn(),
 	deleteIconCategory: vi.fn(),

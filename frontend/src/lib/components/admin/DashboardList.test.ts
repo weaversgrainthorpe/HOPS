@@ -15,7 +15,6 @@ vi.mock('$lib/utils/api', async () => {
     reorderDashboards: vi.fn(),
     duplicateDashboard: vi.fn(),
     getDashboardSettings: vi.fn(),
-    saveDashboardSettings: vi.fn(),
     listSettings: vi.fn(),
     getBackgrounds: vi.fn(() => Promise.resolve({ categories: [], images: [] }))
   };

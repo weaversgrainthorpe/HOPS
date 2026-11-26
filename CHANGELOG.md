@@ -647,6 +647,15 @@ background picker and message in HOPS look and read the same.
 - Scans no longer guess app names under your home domain: it made scans
   much slower and added almost nothing an address scan doesn't find. If your
   apps sit behind a reverse proxy, use Sites from a file.
+- For scripts that call HOPS's server addresses directly: the address that
+  saved one dashboard's own settings (`PUT /api/dashboards/{id}/settings`)
+  is gone. Send the setting changes with the dashboard instead, as `settings`
+  in `PUT /api/dashboards/{id}` (backend/README.md shows how). Reading them
+  (`GET`) still works.
+- For scripts that call HOPS's server addresses directly: the address that
+  added an icon from a JSON description (`POST /api/icons`) is gone. Add
+  icons on Settings › Icons (upload one, or add one from an address), or
+  with `POST /api/icons/upload`.
 
 ### Security
 

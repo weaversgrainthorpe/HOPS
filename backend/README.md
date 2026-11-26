@@ -140,10 +140,10 @@ Mutation methods (POST/PUT/PATCH/DELETE) on protected routes require both:
 | `POST` | `/api/auth/change-password` | Change admin password; clears the `must_change_password` flag |
 | `POST` | `/api/dashboards` | Create a dashboard `{name, path}` |
 | `PUT` | `/api/dashboards/order` | Reorder dashboards `{order: [ids]}` |
-| `PUT` | `/api/dashboards/{id}` | Save one dashboard `{schema: 3, dashboard, revision}` (409 when changed elsewhere) |
+| `PUT` | `/api/dashboards/{id}` | Save one dashboard `{schema: 3, dashboard, revision, settings?}` (409 when changed elsewhere); `settings` holds changes to its own setting overrides (null resets one) |
 | `DELETE` | `/api/dashboards/{id}?revision=n` | Delete one dashboard |
 | `POST` | `/api/dashboards/delete` | Delete several dashboards at once, all or none `{dashboards: [{id, revision}]}` |
-| `GET`/`PUT` | `/api/dashboards/{id}/settings` | Per-dashboard setting overrides |
+| `GET` | `/api/dashboards/{id}/settings` | Per-dashboard setting overrides |
 | `POST` | `/api/dashboards/transfer` | Move/copy tiles and folders to another dashboard |
 | `GET` | `/api/config/export` | Export configuration (with embedded assets as base64) |
 | `POST` | `/api/config/import` | Import configuration (HOPS JSON, Homer YAML, Dashy YAML, Heimdall JSON) |
@@ -153,7 +153,6 @@ Mutation methods (POST/PUT/PATCH/DELETE) on protected routes require both:
 | `POST` | `/api/backups/{name}` | Restore a backup |
 | `DELETE` | `/api/backups/{name}` | Delete a backup |
 | `POST` | `/api/icons/upload` | Upload a custom icon (multipart, ≤5MB) |
-| `POST` | `/api/icons` | Create icon metadata |
 | `PUT` | `/api/icons/{id}` | Update icon metadata |
 | `DELETE` | `/api/icons/{id}` | Delete a user icon (presets are protected) |
 | `POST` | `/api/icon-categories` | Create an icon category |

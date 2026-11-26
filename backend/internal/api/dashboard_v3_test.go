@@ -33,6 +33,15 @@ func v3Put(c *apiClient, id string, d map[string]interface{}, rev interface{}) (
 	return c.do("PUT", "/api/dashboards/"+id, map[string]interface{}{"schema": 3, "dashboard": d, "revision": rev, "layoutVersion": configdoc.LayoutVersion})
 }
 
+// putSettings saves a dashboard's own settings the way the editor's Save
+// does: PUT /api/dashboards/{id} with the dashboard as it is and the setting
+// changes beside it (an absent key is unchanged, null resets it to inherit).
+func putSettings(t *testing.T, c *apiClient, id string, overrides map[string]interface{}, rev interface{}) (int, map[string]interface{}) {
+	t.Helper()
+	return c.do("PUT", "/api/dashboards/"+id, map[string]interface{}{"schema": 3, "dashboard": v3Body(t, c, id), "revision": rev,
+		"layoutVersion": configdoc.LayoutVersion, "settings": overrides})
+}
+
 // inFolder strips n's placement: folder contents are an ordered list.
 func inFolder(n map[string]interface{}) map[string]interface{} {
 	delete(n, "placement")
@@ -55,8 +64,7 @@ func TestV3Put_RoundTripKeepsSettingsAndBumpsRevision(t *testing.T) {
 	c := newClient(t, router)
 	seed(t, db)
 	// Give d1 a stored setting via the settings endpoint.
-	if code, r := c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"statusChecksEnabled": false}, "revision": 1}); code != 200 {
+	if code, r := putSettings(t, c, "d1", map[string]interface{}{"statusChecksEnabled": false}, 1); code != 200 {
 		t.Fatalf("settings: %d %v", code, r)
 	}
 	d := v3Body(t, c, "d1")
@@ -93,8 +101,7 @@ func TestV3Put_SettingsChangesSavedInTheSameWrite(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	seed(t, db)
-	if code, r := c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"statusCheckIntervalMinutes": 7}, "revision": 1}); code != 200 {
+	if code, r := putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 7}, 1); code != 200 {
 		t.Fatalf("settings: %d %v", code, r)
 	}
 	d := v3Body(t, c, "d1")

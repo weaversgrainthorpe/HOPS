@@ -41,9 +41,23 @@ func TestCreateDetectorWithPatterns(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create: %d %v", code, out)
 	}
-	code, got := c.do("GET", "/api/discovery/detectors/"+out["id"].(string), nil)
+	// Read back through the list the Discovery settings page reads.
+	code, list := c.do("GET", "/api/discovery/detectors", nil)
 	if code != http.StatusOK {
-		t.Fatalf("get: %d", code)
+		t.Fatalf("list: %d", code)
+	}
+	var got map[string]interface{}
+	for _, d := range list["detectors"].([]interface{}) {
+		if m := d.(map[string]interface{}); m["id"] == out["id"] {
+			got = m
+		}
+	}
+	if got == nil {
+		t.Fatalf("created detector %v is not in the list", out["id"])
+	}
+	// One detector is never read on its own: a GET of its address is a 404.
+	if code, _ := c.do("GET", "/api/discovery/detectors/"+out["id"].(string), nil); code != http.StatusNotFound {
+		t.Errorf("GET one detector: %d, want 404", code)
 	}
 	for k, want := range map[string]string{
 		"bodyPatterns": `hello\s+world`, "titlePatterns": `^my app`,

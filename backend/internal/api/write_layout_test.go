@@ -53,13 +53,12 @@ func TestWriteResponsesCarryFreshLayout(t *testing.T) {
 		t.Fatalf("response layout is stale: %v", layoutDashName(resp, "d1"))
 	}
 
-	// PUT settings
-	code, resp = c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"statusChecksEnabled": false}, "revision": 2})
+	// PUT the dashboard with a settings change
+	code, resp = putSettings(t, c, "d1", map[string]interface{}{"statusChecksEnabled": false}, 2)
 	if code != 200 || resp["revision"] != float64(3) {
 		t.Fatalf("settings: %d %v", code, resp)
 	}
-	sameAsStored(t, "PUT settings", resp, c)
+	sameAsStored(t, "PUT with settings", resp, c)
 
 	// Import
 	code, resp = c.importFile(c.export(""))

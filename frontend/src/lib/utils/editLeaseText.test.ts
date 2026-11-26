@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { leaseRefusalText } from './editLeaseText';
 import {
-	EditLeaseError, saveDashboardV3, deleteDashboard, saveDashboardSettings, promoteScan, transferNodes, undoTransfer,
+	EditLeaseError, saveDashboardV3, deleteDashboard, promoteScan, transferNodes, undoTransfer,
 	removeUnknownFields, restoreBackup, resetConfig, importConfig, EDIT_LEASE_HEADER
 } from './api';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
@@ -59,7 +59,7 @@ describe('a 409 edit-lease refusal from each write path', () => {
 	const writes: [string, () => Promise<unknown>][] = [
 		['the dashboard PUT (Edit dashboard dialog, Tab order, Duplicates, Check all links, Add to HOPS)', () => saveDashboardV3('lab', d, 3)],
 		['Delete', () => deleteDashboard('lab', 3)],
-		['the settings PUT', () => saveDashboardSettings('lab', { statusChecksEnabled: false }, 3)],
+		['the dashboard PUT with its settings (Edit dashboard dialog › Settings)', () => saveDashboardV3('lab', d, 3, { settings: { statusChecksEnabled: false } })],
 		['discovery Promote', () => promoteScan('s1', { dashboardId: 'lab', tabId: 't' }, ['r1'])],
 		['a move to another dashboard', () => transferNodes({ mode: 'move', sourceId: 'a', sourceRevision: 1, nodeIds: ['n'], targetId: 'lab', targetRevision: 3, target: { tabId: 't' } })],
 		['a move\'s Undo', () => undoTransfer({ source: { id: 'a', revision: 2, dashboard: d }, target: { id: 'lab', revision: 4, dashboard: d } })],

@@ -125,8 +125,7 @@ func TestGetStatus_ReportsResolvedInterval(t *testing.T) {
 	if code != 200 || resp["intervalMinutes"] != float64(5) {
 		t.Fatalf("global interval: %d %v", code, resp)
 	}
-	if code, resp = c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"statusCheckIntervalMinutes": 60}, "revision": 1}); code != 200 {
+	if code, resp = putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 60}, 1); code != 200 {
 		t.Fatalf("%d %v", code, resp)
 	}
 	code, resp = c.do("GET", "/api/status/e1", nil)
@@ -169,7 +168,7 @@ func TestWriters_RefuseDuplicateOrMissingIDs(t *testing.T) {
 		t.Fatal("a rejected write changed the stored doc")
 	}
 
-	// A stored doc that already holds a duplicate: the settings PUT and
+	// A stored doc that already holds a duplicate: a settings save and
 	// promote refuse to write it back.
 	doc, err := configdoc.Load(db)
 	if err != nil {
@@ -181,8 +180,7 @@ func TestWriters_RefuseDuplicateOrMissingIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	before = storedRaw(db)
-	code, resp = c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
-		"overrides": map[string]interface{}{"statusCheckIntervalMinutes": 9}, "revision": 1})
+	code, resp = putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, 1)
 	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "t1") {
 		t.Fatalf("settings over dup doc: %d %v", code, resp)
 	}
