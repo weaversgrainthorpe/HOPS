@@ -111,6 +111,17 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+  proxmox:
+    name: Proxmox install script
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test hops-proxmox.sh with stand-in Proxmox commands
+        # packaging/proxmox/test/run-tests.sh puts stub pct, pveam, pvesm, pvesh,
+        # pveversion, curl, id, ip and sleep first on PATH, so nothing is installed
+        # and nothing is contacted; it fails if any of its cases fails.
+        run: packaging/proxmox/test/run-tests.sh
+
   tenets:
     name: Tenet guards
     runs-on: ubuntu-latest
@@ -140,9 +151,9 @@ jobs:
         working-directory: frontend
         run: npm run icons:check
 
-      - name: Time zone map data is current (Tasks 175 and 176)
+      - name: Time zone map data is current (Tasks 175, 176 and 182)
         # The Time zone map's zone areas and cities are built in (from HOPS's own
-        # committed copies of the zone shapes and zone1970.tab) and committed.
+        # committed copies of the zone shapes, zone1970.tab and backward) and committed.
         working-directory: frontend
         run: npm run zonemap:check
 
