@@ -166,7 +166,7 @@ c.commit()
 
 	// Task 169: Check database runs the full check in the real server, and says the result with when.
 	// Task 172: it is on Settings › Database; Settings › Backups keeps one line pointing there.
-	test('Check database is on Settings › Database, runs the full check and says No problems found, with when', async () => {
+	test('Check database is on Settings › Database, runs the full check and says No problems found, with when', async ({}, testInfo) => {
 		await page.goto('/settings/backups');
 		const backups = page.locator('#backups');
 		await expect(backups.getByTestId('backup-database-line')).toContainText('HOPS checks its database before each backup. See Settings › Database.');
@@ -180,6 +180,16 @@ c.commit()
 		await expect(modal.getByTestId('database-check-ok')).toContainText('No problems found', { timeout: 15_000 });
 		await expect(modal.getByTestId('database-check-last')).toContainText('(Check database, the full check)');
 		await expect(modal.getByTestId('database-check-couldnt')).toHaveCount(0);
+		// Task 178: under the result, what was checked, one line per part, each fine, with the real counts.
+		const checked = modal.getByTestId('database-check-checked');
+		await expect(checked).toContainText(/What was checked \(full check, .*2\d{3}.*, took /);
+		await expect(checked.locator('[data-part="file"]')).toContainText(/The database file: the whole file read \(\d[\d.]* (KB|MB)\), no damage/);
+		await expect(checked.locator('[data-part="tables"]')).toContainText(/HOPS's tables: \d+ tables in all, including the 3 HOPS can't work without/);
+		await expect(checked.locator('[data-part="links"]')).toContainText(/Links between records: \d+ kinds? of link, none broken/);
+		await expect(checked.locator('[data-part="data"]')).toContainText(/Your saved data: [1-9]\d* dashboards?, \d+ tabs?, \d+ folders?, \d+ tiles?, \d+ notes?, no problems/);
+		for (const part of ['file', 'tables', 'links', 'data']) await expect(checked.locator(`[data-part="${part}"]`)).toHaveAttribute('data-tone', 'ok');
+		await checked.scrollIntoViewIfNeeded();
+		await page.screenshot({ path: testInfo.outputPath('database-what-was-checked.png') });
 	});
 
 	// Task 169 Q1: a copy of a damaged database kept aside is never hidden: listed with Download and
