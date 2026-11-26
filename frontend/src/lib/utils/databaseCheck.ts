@@ -333,7 +333,7 @@ function partLine(name: PartName, p: CheckPart | undefined, full: boolean): Chec
 			}
 			if (req === undefined) return line(p.state, 'ok', "the ones HOPS can't work without are there (the other tables couldn't be counted)");
 			if (p.inFile === undefined) return line(p.state, 'ok', `the ${formatCount(req)} HOPS can't work without are there (the other tables couldn't be counted)`);
-			return line(p.state, 'ok', `${count(p.inFile, 'table')} in all, including the ${formatCount(req)} HOPS can't work without`);
+			return line(p.state, 'ok', `${count(p.inFile, 'table')} in all`);
 		}
 		case 'links': {
 			const kinds = p.linkKinds !== undefined ? `${count(p.linkKinds, 'kind')} of link, ` : '';

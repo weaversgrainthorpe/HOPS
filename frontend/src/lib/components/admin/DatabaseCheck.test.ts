@@ -201,7 +201,8 @@ describe('DatabaseCheck', () => {
       expect(box.querySelector('p')?.textContent).toMatch(/^What was checked \(full check, .*2026.*, took 1 second\)$/);
       expect(box.getAttribute('data-checked-at')).toBe('2026-11-25T10:00:01Z');
       expect(line('file').textContent).toContain('The database file: the whole file read (4.8 MB), no damage');
-      expect(line('tables').textContent).toContain("HOPS's tables: 21 tables in all, including the 3 HOPS can't work without");
+      // Owner, 2026-11-26: "i would just say \"HOPS's tables: 33 tables in all\"".
+      expect(line('tables').textContent?.trim()).toBe("HOPS's tables: 21 tables in all");
       expect(line('links').textContent).toContain('Links between records: 9 kinds of link, none broken');
       expect(line('data').textContent).toContain('Your saved data: 3 dashboards, 14 tabs, 38 folders, 412 tiles, 6 of them notes, 240 icons and pictures in use, no problems');
       for (const p of ['file', 'tables', 'links', 'data']) expect(line(p).dataset.tone).toBe('ok');
@@ -368,6 +369,22 @@ describe('DatabaseCheck', () => {
       expect(line('file').textContent?.trim()).toBe('The database file: reading the file stopped where it is damaged, as said above');
       expect(line('tables').textContent?.trim()).toBe("HOPS's tables: the database is damaged, as said above");
       expect(line('tables').textContent).not.toMatch(/missing/);
+    });
+
+    it('the fine tables line counts the tables, one as "1 table"; a missing required table never reads as fine', async () => {
+      vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ parts: parts({ tables: { inFile: 1 } }) })));
+      const one = render(DatabaseCheck);
+      await screen.findByTestId('database-check-checked');
+      expect(line('tables').textContent?.trim()).toBe("HOPS's tables: 1 table in all");
+      one.unmount();
+      vi.mocked(getDatabaseCheck).mockResolvedValue(
+        idle(result({ parts: parts({ tables: { state: 'problems', problems: 1, requiredFound: 2, inFile: 33 } }) }))
+      );
+      render(DatabaseCheck);
+      await screen.findByTestId('database-check-checked');
+      expect(line('tables').textContent).toContain("1 of the 3 HOPS can't work without is missing");
+      expect(line('tables').textContent).not.toMatch(/in all/);
+      expect(line('tables').dataset.tone).not.toBe('ok');
     });
 
     it('counts not taken are said, never dropped quietly (review 1, finding 3)', async () => {
