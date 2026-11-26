@@ -2,16 +2,25 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import ZoneMap from './ZoneMap.svelte';
 import { formatDateIn, hopsNow } from '$lib/utils/dateTime';
-import type { ZoneMapData } from '$lib/settings/zoneMap';
+import { readPath, readZoneMap, type ZoneMapData } from '$lib/settings/zoneMap';
 
-// Task 175: the world map under Settings › Global settings › Time zone. A click picks the NEAREST city's
-// zone; the line under the map says what is marked or pointed at, with its time now; what is typed in
-// the box marks its city; and every way it can fail is said.
+// Tasks 175 and 176: the world map under Settings › Global settings › Time zone. A click inside a zone's
+// area picks that zone; off every area, the nearest city's dot within reach; else it is open sea, and
+// said. The line under the map says what is marked or pointed at, with its time now; what is typed in
+// the box marks its zone; and every way it can fail is said.
 
+/** Europe/London's made-up area: a box round Great Britain, from 1700 to 1810 across and 250 to 340 down. */
+const LONDON_AREA = 'M1700 250l110 0 0 90-110 0z';
+/** America/New_York's: a box round New York, 1000–1100 across, 400–480 down. */
+const NEW_YORK_AREA = 'M1000 400l100 0 0 80-100 0z';
 const MAP: ZoneMapData = {
 	width: 3600,
 	height: 1640,
-	land: 'M0 0l10 0 0 10z',
+	// Paris, Tokyo and Mars have a dot only here (as a small island has).
+	shapes: [
+		{ zone: 'Europe/London', d: LONDON_AREA, ...readPath(LONDON_AREA) },
+		{ zone: 'America/New_York', d: NEW_YORK_AREA, ...readPath(NEW_YORK_AREA) }
+	],
 	cities: [
 		{ zone: 'Europe/London', x: 1799, y: 325 },
 		{ zone: 'Europe/Paris', x: 1823, y: 351 },
@@ -43,13 +52,84 @@ const status = () => screen.getByTestId('zone-map-status').textContent;
 const timeIn = (zone: string) => formatDateIn(hopsNow(), 'time', zone)!;
 
 describe('the Time zone map', () => {
-	it('a click picks the NEAREST city: near London is Europe/London', async () => {
+	it("draws every zone's area, with the dots on top, and the borders' credit under it", async () => {
+		show();
+		await frame();
+		const areas = [...document.querySelectorAll('path.zone[data-zone-area]')].map((p) => p.getAttribute('data-zone-area'));
+		expect(areas).toEqual(['Europe/London', 'America/New_York']);
+		expect(document.querySelectorAll('circle.dot')).toHaveLength(5);
+		// The dots come after (on top of) the areas.
+		const svg = document.querySelector('svg')!;
+		const kids = [...svg.children];
+		expect(kids.findIndex((k) => k.matches('circle.dot'))).toBeGreaterThan(kids.findIndex((k) => k.matches('path.zone')));
+		expect(screen.getByTestId('zone-map-credit').textContent).toBe(
+			'Time zone borders: © OpenStreetMap contributors, from timezone-boundary-builder (ODbL).'
+		);
+		// The credit is plain text: no link (HOPS never opens a new tab).
+		expect(screen.getByTestId('zone-map-credit').querySelector('a')).toBeNull();
+		expect(screen.getByText("Click where you are: that place's time zone goes in the box above. Then click Save on the row.")).toBeTruthy();
+	});
+
+	it("a click anywhere inside a zone's area picks that zone, however far from its city", async () => {
 		const { onpick } = show();
-		await fireEvent.click(await frame(), { clientX: 1790, clientY: 330 });
+		// The far corner of Great Britain's box, 90 px from London's dot (a dot alone needs 30 px).
+		await fireEvent.click(await frame(), { clientX: 1710, clientY: 260 });
 		expect(onpick).toHaveBeenCalledWith('Europe/London');
-		// Nearer Paris than London: Paris.
+		// Inside New York's area.
+		await fireEvent.click(await frame(), { clientX: 1090, clientY: 470 });
+		expect(onpick).toHaveBeenLastCalledWith('America/New_York');
+	});
+
+	it('off every area (a small island, the sea near it), the nearest dot within reach picks: near Paris is Europe/Paris', async () => {
+		const { onpick } = show();
 		await fireEvent.click(await frame(), { clientX: 1818, clientY: 346 });
+		expect(onpick).toHaveBeenCalledWith('Europe/Paris');
+		// Inside London's area, though Paris's dot is as near: the area wins.
+		await fireEvent.click(await frame(), { clientX: 1808, clientY: 338 });
+		expect(onpick).toHaveBeenLastCalledWith('Europe/London');
+	});
+
+	it("a click on a dot picks that dot's zone, even when the dot sits in a neighbour's area (as Detroit's does)", async () => {
+		// London's area here reaches over Paris's dot.
+		const wide = 'M1700 250l150 0 0 150-150 0z';
+		const { onpick } = show('', { load: async () => ({ ...MAP, shapes: [{ zone: 'Europe/London', d: wide, ...readPath(wide) }] }) });
+		// 1 px off Paris's dot: Paris.
+		await fireEvent.click(await frame(), { clientX: 1824, clientY: 352 });
 		expect(onpick).toHaveBeenLastCalledWith('Europe/Paris');
+		// 7 px off it, still in London's area: London.
+		await fireEvent.click(await frame(), { clientX: 1823, clientY: 358 });
+		expect(onpick).toHaveBeenLastCalledWith('Europe/London');
+	});
+
+	it("the chosen zone's dots are drawn again in the colour for things on the accent, and its marked dot edged in it", async () => {
+		const { rerender } = show('Europe/London');
+		await frame();
+		const copy = screen.getByTestId('zone-map-chosen-dots');
+		// Clipped to London's area, so only dots on its fill show in that colour.
+		expect(copy.getAttribute('clip-path')).toBe('url(#tz-map-chosen-clip)');
+		expect(document.querySelector('#tz-map-chosen-clip path')?.getAttribute('d')).toBe(LONDON_AREA);
+		expect([...copy.querySelectorAll('circle.dot-on-accent')].map((c) => [c.getAttribute('cx'), c.getAttribute('cy')])).toEqual([['1799', '325']]);
+		expect(document.querySelector('[data-marked]')?.classList.contains('on-fill')).toBe(true);
+		// A zone with a dot only: no fill, no copy, the marked dot as before.
+		await rerender({ value: 'Asia/Tokyo' });
+		expect(screen.queryByTestId('zone-map-chosen-dots')).toBeNull();
+		expect(document.querySelector('[data-marked]')?.classList.contains('on-fill')).toBe(false);
+	});
+
+	it('pointing inside an area lights it up (over its neighbours) and rings its city; the chosen zone is filled', async () => {
+		const { rerender } = show();
+		await fireEvent.pointerMove(await frame(), { clientX: 1720, clientY: 270 });
+		expect(document.querySelector('[data-pointed-area]')?.getAttribute('data-pointed-area')).toBe('Europe/London');
+		expect(document.querySelector('[data-near]')?.getAttribute('data-near')).toBe('Europe/London');
+		expect(status()).toBe(`Europe/London, ${timeIn('Europe/London')} there now. Click to choose it.`);
+		await fireEvent.pointerLeave(await frame());
+		expect(document.querySelector('[data-pointed-area]')).toBeNull();
+		await rerender({ value: 'Europe/London' });
+		expect(document.querySelector('[data-chosen-area]')?.getAttribute('data-chosen-area')).toBe('Europe/London');
+		// A zone with a dot only is marked by its dot, with no area to fill.
+		await rerender({ value: 'Asia/Tokyo' });
+		expect(document.querySelector('[data-chosen-area]')).toBeNull();
+		expect(document.querySelector('[data-marked]')?.getAttribute('data-marked')).toBe('Asia/Tokyo');
 	});
 
 	it('pointing near a city rings it and says its zone and its time now; the chosen one is marked', async () => {
@@ -74,17 +154,20 @@ describe('the Time zone map', () => {
 		expect(document.querySelector('[data-marked]')).toBeNull();
 		expect(status()).toBe('"Europe/Amsterdam" has no city of its own on the map, so none is marked.');
 		await rerender({ value: '' });
-		expect(status()).toBe("Click the city nearest you, or type a place's name in the box.");
+		expect(status()).toBe("Click where you are, or type a place's name in the box.");
 	});
 
-	it('a click on open sea, far from any city, picks nothing and says to click nearer a city', async () => {
+	it('a click on open sea, off every area and far from any dot, picks nothing and says so', async () => {
 		const { onpick } = show('Europe/London');
 		await fireEvent.click(await frame(), { clientX: 2600, clientY: 1200 });
 		expect(onpick).not.toHaveBeenCalled();
-		expect(status()).toBe("No city near there, so nothing was chosen. Click nearer a city's dot.");
-		// Pointing near a city again: the hint goes.
-		await fireEvent.pointerMove(await frame(), { clientX: 1799, clientY: 325 });
-		expect(status()).not.toContain('No city near there');
+		expect(status()).toBe("That's open sea, so nothing was chosen. Click on land or on a city's dot.");
+		// Just outside London's area, but more than 30 px from any dot: open sea too.
+		await fireEvent.click(await frame(), { clientX: 1700, clientY: 380 });
+		expect(onpick).not.toHaveBeenCalled();
+		// Pointing at land again: the hint goes.
+		await fireEvent.pointerMove(await frame(), { clientX: 1720, clientY: 270 });
+		expect(status()).not.toContain('open sea');
 	});
 
 	it("a city whose zone this browser doesn't know can't be picked, and says so", async () => {
@@ -133,6 +216,16 @@ describe('the Time zone map', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 		await waitFor(() => expect(screen.getByTestId('zone-map-frame')).toBeTruthy());
 		expect(load).toHaveBeenCalledTimes(2);
+	});
+
+	it("the map's data reached but damaged, or far short: said as Couldn't load the map, with Retry", async () => {
+		const cities = { width: 3600, height: 1640, cities: Array.from({ length: 300 }, (_, i) => [`Etc/Z${i}`, i, i]) };
+		show('', { load: async () => readZoneMap({ width: 3600, height: 1640, zones: [['Etc/Z0', 'not a path']] }, cities) });
+		expect((await screen.findByRole('alert')).textContent).toContain(
+			"Couldn't load the map: the map's time zone shapes are damaged. Type your time zone in the box instead."
+		);
+		expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+		expect(screen.queryByTestId('zone-map-frame')).toBeNull();
 	});
 
 	it('its × closes it', async () => {

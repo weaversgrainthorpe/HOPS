@@ -76,8 +76,10 @@ background picker and message in HOPS look and read the same.
   computer it runs on, and asks you to choose one if that computer is set to
   UTC or HOPS can't read it: **Settings › Global settings › Time zone**.
 - **Pick your time zone on a world map,** as many computers do when they are
-  set up: **Pick on the map** under the Time zone box, then click the city
-  nearest you. The map is built into HOPS and works with no internet.
+  set up: **Pick on the map** under the Time zone box, then click where you
+  are. Every time zone is drawn as its own area, so a click anywhere in
+  Ireland picks Europe/Dublin; a small island has its main city's dot to
+  click. The map is built into HOPS and works with no internet.
 
 ### SSH script tiles
 

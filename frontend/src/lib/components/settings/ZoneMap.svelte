@@ -1,10 +1,12 @@
 <script lang="ts">
   /**
-   * The world map under Settings › Global settings › Time zone (Task 175): click the city nearest you and
-   * its time zone goes into the box, as if typed; Save and Reset to default on the row work as they always
-   * have. The box stays the main way in (and the only one for a screen reader); the map follows it: what
-   * is typed marks its city. Every zone's main city is a dot (tzdata's zone1970.tab); a click picks the
-   * NEAREST one, and the line under the map always says which city that is and its time now.
+   * The world map under Settings › Global settings › Time zone (Tasks 175 and 176): click where you are and
+   * that place's time zone goes into the box, as if typed; Save and Reset to default on the row work as they
+   * always have. The box stays the main way in (and the only one for a screen reader); the map follows it:
+   * what is typed marks its zone. Every zone is drawn as its area, with its main city as a dot on top
+   * (tzdata's zone1970.tab). A click on a dot (within ON_DOT_PX) picks that dot's zone; else a click inside
+   * an area picks that zone; else (the sea) the nearest dot within NEAR_PX; else it is open sea, and said.
+   * The line under the map always says which zone a click would pick and the time there now.
    *
    * The map's data is loaded when the map is opened (never on a dashboard), from HOPS itself.
    */
@@ -13,7 +15,7 @@
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReasonInline } from '$lib/utils/errors';
   import { browserKnowsZone, formatDateIn, hopsNow } from '$lib/utils/dateTime';
-  import { cityFor, cityStep, loadZoneMap, nearestCity, type Direction, type ZoneCity, type ZoneMapData } from '$lib/settings/zoneMap';
+  import { cityFor, cityStep, hitAt, insideRings, loadZoneMap, nearestCity, type Direction, type ZoneCity, type ZoneMapData, type ZoneShape } from '$lib/settings/zoneMap';
 
   interface Props {
     /** What the Time zone box holds now (typed or picked). */
@@ -32,12 +34,15 @@
 
   let { value, zones, onpick, onclose, id, load = loadZoneMap }: Props = $props();
 
-  /** How near (in screen pixels) a click must be to a city's dot to pick it. */
+  /** How near (in screen pixels) a click off every zone's area must be to a city's dot to pick it. */
   const NEAR_PX = 30;
   /** Dot sizes on screen, in pixels (radius): a city, the marked one, the ring round the one the pointer is near. */
   const DOT_PX = 3;
   const MARKED_PX = 5.5;
   const RING_PX = 8;
+  /** A click this near a dot (in screen pixels) is on the dot: it picks that city, even when the dot sits
+   *  just over its border, in a neighbour's area (Detroit, Nicosia). */
+  const ON_DOT_PX = DOT_PX + 3;
 
   let map = $state<ZoneMapData | null>(null);
   let loadError = $state('');
@@ -83,6 +88,8 @@
   const units = (px: number) => px / scale;
 
   const known = $derived(new Set(zones));
+  /** Each zone's area (its outline), by zone name; a zone with a dot only has none. */
+  const areaOf = $derived(new Map(map ? map.shapes.map((z) => [z.zone, z]) : []));
   /** Why a city can't be picked here, or '' when it can (asked on a click only: a Pi Zero's browser never checks
    *  all 300 zones up front). */
   function whyNot(zone: string): string {
@@ -94,6 +101,17 @@
 
   /** The city that what is typed in the box names (marked on the map). */
   const typed = $derived(map ? cityFor(map.cities, value) : null);
+  /** Its zone's area, filled in the accent colour (none for a zone with a dot only). */
+  const chosenArea = $derived(typed ? (areaOf.get(typed.city.zone) ?? null) : null);
+  /** Whether the marked city's dot sits on that fill (not just over its border): then it is edged in the
+   *  colour for things on the accent. */
+  const markedOnFill = $derived(!!(typed && chosenArea && insideRings(chosenArea.rings, typed.city.x, typed.city.y)));
+  /** The cities whose dot is inside an area's box (the few the clipped copy draws). */
+  function dotsIn(area: ZoneShape): ZoneCity[] {
+    const [l, t, r, b] = area.box;
+    const pad = units(DOT_PX);
+    return map ? map.cities.filter((c) => c.x >= l - pad && c.x <= r + pad && c.y >= t - pad && c.y <= b + pad) : [];
+  }
   /** The city the pointer is near, or the keyboard is on (ringed). */
   let cursor = $state<ZoneCity | null>(null);
   let byKeyboard = $state(false);
@@ -113,7 +131,7 @@
       const at = t ? `, ${t} there now` : '';
       return byKeyboard ? `${cursor.zone}${at}. Press Enter to choose it.` : `${cursor.zone}${at}. Click to choose it.`;
     }
-    if (seaClick) return "No city near there, so nothing was chosen. Click nearer a city's dot.";
+    if (seaClick) return "That's open sea, so nothing was chosen. Click on land or on a city's dot.";
     const v = value.trim();
     if (typed) {
       const t = timeIn(typed.city.zone);
@@ -123,25 +141,24 @@
         : `Marked: ${typed.city.zone}${at}. Click its dot, or choose it from the list in the box, to use it.`;
     }
     if (v) return `"${v}" has no city of its own on the map, so none is marked.`;
-    return "Click the city nearest you, or type a place's name in the box.";
+    return "Click where you are, or type a place's name in the box.";
   });
 
   let svgEl = $state<SVGSVGElement | null>(null);
-  /** A pointer's place as map units, and the nearest city with its distance in screen pixels. */
-  function near(e: MouseEvent | PointerEvent): { city: ZoneCity; px: number } | null {
+  /** The city of the zone under the pointer (by the hit rule in zoneMap.ts's hitAt), or null on open sea. */
+  function under(e: MouseEvent | PointerEvent): ZoneCity | null {
     if (!map || !svgEl) return null;
     const r = svgEl.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return null;
     const x = ((e.clientX - r.left) * map.width) / r.width;
     const y = ((e.clientY - r.top) * map.height) / r.height;
-    const n = nearestCity(map.cities, x, y);
-    return n ? { city: n.city, px: (n.distance * r.width) / map.width } : null;
+    const perPx = map.width / r.width;
+    return hitAt(map, x, y, NEAR_PX * perPx, ON_DOT_PX * perPx)?.city ?? null;
   }
 
   function onmove(e: PointerEvent) {
-    const n = near(e);
     byKeyboard = false;
-    cursor = n && n.px <= NEAR_PX ? n.city : null;
+    cursor = under(e);
     if (cursor) seaClick = false;
   }
 
@@ -157,14 +174,14 @@
   }
 
   function onclick(e: MouseEvent) {
-    const n = near(e);
-    if (!n || n.px > NEAR_PX) {
+    const city = under(e);
+    if (!city) {
       problem = '';
       cursor = null;
       seaClick = true;
       return;
     }
-    pick(n.city);
+    pick(city);
   }
 
   const KEYS: Record<string, Direction> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
@@ -207,10 +224,7 @@
   {:else if loadError || !map}
     <LoadError what="the map" error={loadError} note="Type your time zone in the box instead." onretry={fetchMap} />
   {:else}
-    <p class="hint intro">
-      Click the city nearest you: its time zone goes in the box above. Each dot is one time zone's main city. Then click Save
-      on the row.
-    </p>
+    <p class="hint intro">Click where you are: that place's time zone goes in the box above. Then click Save on the row.</p>
     <!-- The map takes clicks and arrow keys; a screen reader is told what is under the cursor in the line below it.
          role="application" is an interactive widget that handles its own keys; Svelte's a11y list doesn't know it. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -230,12 +244,40 @@
       data-testid="zone-map-frame"
     >
       <svg bind:this={svgEl} viewBox={`0 0 ${map.width} ${map.height}`} aria-hidden="true" focusable="false">
-        <path class="land" d={map.land} />
+        {#each map.shapes as z (z.zone)}
+          <path class="zone" d={z.d} data-zone-area={z.zone} />
+        {/each}
+        <!-- The marked zone and the pointed one, drawn again over their neighbours so their whole edge shows. -->
+        {#if chosenArea}
+          <path class="zone chosen" d={chosenArea.d} data-chosen-area={chosenArea.zone} />
+        {/if}
+        {#if cursor && areaOf.get(cursor.zone) && cursor.zone !== typed?.city.zone}
+          <path class="zone pointed" d={areaOf.get(cursor.zone)?.d} data-pointed-area={cursor.zone} />
+        {/if}
         {#each map.cities as c (c.zone)}
           <circle class="dot" cx={c.x} cy={c.y} r={units(DOT_PX)} data-zone={c.zone} />
         {/each}
+        {#if chosenArea}
+          <!-- The dots on the chosen zone's accent fill, again, in the colour for things on the accent
+               (clipped to the zone, so a dot half over its border is drawn half in each colour). -->
+          <defs>
+            <clipPath id={`${id}-chosen-clip`}><path d={chosenArea.d} /></clipPath>
+          </defs>
+          <g clip-path={`url(#${id}-chosen-clip)`} data-testid="zone-map-chosen-dots">
+            {#each dotsIn(chosenArea) as c (c.zone)}
+              <circle class="dot-on-accent" cx={c.x} cy={c.y} r={units(DOT_PX)} />
+            {/each}
+          </g>
+        {/if}
         {#if typed}
-          <circle class="marked" cx={typed.city.x} cy={typed.city.y} r={units(MARKED_PX)} data-marked={typed.city.zone} />
+          <circle
+            class="marked"
+            class:on-fill={markedOnFill}
+            cx={typed.city.x}
+            cy={typed.city.y}
+            r={units(MARKED_PX)}
+            data-marked={typed.city.zone}
+          />
         {/if}
         {#if cursor}
           <circle class="ring" cx={cursor.x} cy={cursor.y} r={units(RING_PX)} data-near={cursor.zone} />
@@ -246,6 +288,7 @@
     {#if problem}
       <p class="field-error" role="alert" data-testid="zone-map-problem">{problem}</p>
     {/if}
+    <p class="hint credit" data-testid="zone-map-credit">Time zone borders: © OpenStreetMap contributors, from timezone-boundary-builder (ODbL).</p>
   {/if}
 </div>
 
@@ -287,15 +330,40 @@
     width: 100%;
     height: auto;
   }
-  .land {
+  .credit {
+    margin: 0.5rem 0 0;
+  }
+  /* Every zone's area: the land a step lighter than the sea, each zone edged a step stronger than the border colour. */
+  .zone {
     fill: var(--bg-tertiary);
     fill-rule: evenodd;
-    stroke: var(--border);
-    stroke-width: 1px;
+    /* A step stronger than --border, so the borders show in the dark theme too, without outweighing the
+       2 px edges of the pointed and chosen zones. */
+    stroke: var(--scrollbar-thumb);
+    stroke-width: 0.5px;
     vector-effect: non-scaling-stroke;
+  }
+  /* The zone a click (or Enter) would choose: a step stronger, edged like the ring round its city. */
+  .zone.pointed {
+    pointer-events: none;
+    fill: var(--btn-secondary-hover);
+    stroke: var(--accent-text);
+    stroke-width: 2px;
+  }
+  /* The zone the box names: in the accent colour, edged in the text colour, as its city's mark is. */
+  .zone.chosen {
+    pointer-events: none;
+    fill: var(--accent-solid);
+    stroke: var(--text-primary);
+    stroke-width: 2px;
   }
   .dot {
     fill: var(--text-secondary);
+  }
+  /* A dot on the chosen zone's accent fill. */
+  .dot-on-accent {
+    fill: var(--on-accent);
+    pointer-events: none;
   }
   /* The city the box names: bigger, in the accent colour, ringed in the text colour. */
   .marked {
@@ -304,6 +372,10 @@
     stroke-width: 2px;
     vector-effect: non-scaling-stroke;
     pointer-events: none;
+  }
+  /* The marked city on its zone's accent fill: edged in the colour for things on the accent. */
+  .marked.on-fill {
+    stroke: var(--on-accent);
   }
   /* The city a click (or Enter) would choose: a ring round it, in the accent's text colour (it stands out at
      3:1 or more on the sea and the land in every preset; --accent itself doesn't). */

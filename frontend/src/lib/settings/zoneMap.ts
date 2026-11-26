@@ -1,8 +1,9 @@
 /**
- * The world map of Settings › Global settings › Time zone (Task 175): a shortcut to the text box, never
- * the only way in. The land outline and the cities are HOPS's own (written by
- * scripts/generate-zone-map.mjs from Natural Earth 1:110m and tzdata's zone1970.tab), loaded only when
- * the map is opened, so no dashboard ever carries them (tenet 4).
+ * The world map of Settings › Global settings › Time zone (Tasks 175 and 176): a shortcut to the text box,
+ * never the only way in. Every time zone's area and main city are HOPS's own (written by
+ * scripts/generate-zone-map.mjs from timezone-boundary-builder's zone shapes, © OpenStreetMap
+ * contributors, ODbL, and tzdata's zone1970.tab), loaded only when the map is opened, so no dashboard
+ * ever carries them (tenet 4).
  *
  * Everything here works in the map's own units (tenths of a degree); the component turns a pointer's
  * place into them.
@@ -15,27 +16,78 @@ export interface ZoneCity {
 	y: number;
 }
 
+/** One time zone's area: its outline as an SVG path, and the same outline read for the inside test. */
+export interface ZoneShape {
+	zone: string;
+	d: string;
+	/** Each ring's points, as x0, y0, x1, y1, … */
+	rings: number[][];
+	/** The smallest box round every ring: [left, top, right, bottom]. */
+	box: [number, number, number, number];
+}
+
 export interface ZoneMapData {
 	width: number;
 	height: number;
-	/** The land, as one SVG path. */
-	land: string;
+	/** Every zone with an area big enough to see; a zone without one (a small island) has its dot only. */
+	shapes: ZoneShape[];
 	cities: ZoneCity[];
 }
 
-type Raw = { width?: unknown; height?: unknown; d?: unknown; cities?: unknown };
+type Raw = { width?: unknown; height?: unknown; zones?: unknown; cities?: unknown };
 
 /** Fewer cities than this means the file is broken: tzdata has 300+ (a normally full list never passes short). */
 const FEWEST_CITIES = 250;
+/** Fewer zone shapes than this means the file is broken: the built-in map has 300 or so. */
+const FEWEST_SHAPES = 250;
+
+const SHAPES_DAMAGED = "the map's time zone shapes are damaged";
+
+/**
+ * An outline as the generator writes it ("M x y l dx dy dx dy …z", one M…z for each ring) read into its
+ * rings' points and the box round them. Throws on anything else: a path that can't be read is damaged.
+ */
+export function readPath(d: string): { rings: number[][]; box: [number, number, number, number] } {
+	const rings: number[][] = [];
+	let left = Infinity;
+	let top = Infinity;
+	let right = -Infinity;
+	let bottom = -Infinity;
+	const parts = d.split('z');
+	if (parts.pop() !== '') throw new Error(SHAPES_DAMAGED);
+	for (const part of parts) {
+		const m = /^M(-?\d+) (-?\d+)l((?:\s?-?\d+)*)$/.exec(part);
+		if (!m) throw new Error(SHAPES_DAMAGED);
+		let x = Number(m[1]);
+		let y = Number(m[2]);
+		const steps = m[3].match(/-?\d+/g) ?? [];
+		if (steps.length < 4 || steps.length % 2) throw new Error(SHAPES_DAMAGED);
+		const ring = [x, y];
+		for (let i = 0; i < steps.length; i += 2) {
+			x += Number(steps[i]);
+			y += Number(steps[i + 1]);
+			ring.push(x, y);
+		}
+		for (let i = 0; i < ring.length; i += 2) {
+			if (ring[i] < left) left = ring[i];
+			if (ring[i] > right) right = ring[i];
+			if (ring[i + 1] < top) top = ring[i + 1];
+			if (ring[i + 1] > bottom) bottom = ring[i + 1];
+		}
+		rings.push(ring);
+	}
+	if (!rings.length) throw new Error(SHAPES_DAMAGED);
+	return { rings, box: [left, top, right, bottom] };
+}
 
 /**
  * Checks the two files and puts them together. Throws a plain reason when they can't be used: a list that
- * is empty or short is a broken file, never "no cities".
+ * is empty or short is a broken file, never "no zones" or "no cities".
  */
-export function readZoneMap(land: Raw, zones: Raw): ZoneMapData {
-	if (typeof land.d !== 'string' || land.d === '' || typeof land.width !== 'number' || typeof land.height !== 'number')
-		throw new Error('the map outline is damaged');
-	if (zones.width !== land.width || zones.height !== land.height) throw new Error("the map's cities don't fit its outline");
+export function readZoneMap(shapes: Raw, zones: Raw): ZoneMapData {
+	if (!Array.isArray(shapes.zones) || typeof shapes.width !== 'number' || typeof shapes.height !== 'number')
+		throw new Error(SHAPES_DAMAGED);
+	if (zones.width !== shapes.width || zones.height !== shapes.height) throw new Error("the map's cities don't fit its time zone shapes");
 	if (!Array.isArray(zones.cities)) throw new Error("the map's list of cities is damaged");
 	const cities: ZoneCity[] = [];
 	for (const c of zones.cities) {
@@ -44,13 +96,69 @@ export function readZoneMap(land: Raw, zones: Raw): ZoneMapData {
 		cities.push({ zone: c[0], x: c[1], y: c[2] });
 	}
 	if (cities.length < FEWEST_CITIES) throw new Error(`the map has only ${cities.length} cities, not the 300 or so it should have`);
-	return { width: land.width, height: land.height, land: land.d, cities };
+	const out: ZoneShape[] = [];
+	for (const z of shapes.zones) {
+		if (!Array.isArray(z) || typeof z[0] !== 'string' || typeof z[1] !== 'string') throw new Error(SHAPES_DAMAGED);
+		out.push({ zone: z[0], d: z[1], ...readPath(z[1]) });
+	}
+	if (out.length < FEWEST_SHAPES) throw new Error(`the map has only ${out.length} time zone shapes, not the 300 or so it should have`);
+	// Every area is a zone with a city on the map (the generator refuses any other).
+	const named = new Set(cities.map((c) => c.zone));
+	if (out.some((z) => !named.has(z.zone))) throw new Error(SHAPES_DAMAGED);
+	return { width: shapes.width, height: shapes.height, shapes: out, cities };
 }
 
 /** Loads the map's two files (each its own chunk, fetched from HOPS only when the map is opened). */
 export async function loadZoneMap(): Promise<ZoneMapData> {
-	const [land, zones] = await Promise.all([import('./zoneMap/world-land.json'), import('./zoneMap/zone-cities.json')]);
-	return readZoneMap(land.default as Raw, zones.default as Raw);
+	const [shapes, zones] = await Promise.all([import('./zoneMap/zone-shapes.json'), import('./zoneMap/zone-cities.json')]);
+	return readZoneMap(shapes.default as Raw, zones.default as Raw);
+}
+
+/** Whether (x, y) is inside the rings, by the even-odd rule (a ring inside another is a hole). */
+export function insideRings(rings: readonly number[][], x: number, y: number): boolean {
+	let inside = false;
+	for (const r of rings) {
+		for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+			const yi = r[i + 1];
+			const yj = r[j + 1];
+			if (yi > y !== yj > y && x < ((r[j] - r[i]) * (y - yi)) / (yj - yi) + r[i]) inside = !inside;
+		}
+	}
+	return inside;
+}
+
+/** The zone whose area (x, y) is in, or null (the sea, or a small island with a dot only). Each zone's box
+ *  is checked first, so only the few zones round the pointer are tested point by point. */
+export function zoneAt(shapes: readonly ZoneShape[], x: number, y: number): ZoneShape | null {
+	for (const s of shapes) {
+		const [l, t, r, b] = s.box;
+		if (x < l || x > r || y < t || y > b) continue;
+		if (insideRings(s.rings, x, y)) return s;
+	}
+	return null;
+}
+
+/**
+ * What the pointer at (x, y) is on, in this order: (1) on a city's dot (within `onDot` map units of it):
+ * that city, whatever area its dot sits in (a city on a border, such as Detroit, can sit just over it);
+ * (2) inside a zone's area: that zone's city; (3) else (the sea) the nearest city within `near` map
+ * units; (4) else nothing (open sea). `by` says which.
+ */
+export function hitAt(
+	map: ZoneMapData,
+	x: number,
+	y: number,
+	near: number,
+	onDot = 0
+): { city: ZoneCity; by: 'dot' | 'area' | 'near' } | null {
+	const n = nearestCity(map.cities, x, y);
+	if (n && onDot > 0 && n.distance <= onDot) return { city: n.city, by: 'dot' };
+	const shape = zoneAt(map.shapes, x, y);
+	if (shape) {
+		const city = map.cities.find((c) => c.zone === shape.zone);
+		if (city) return { city, by: 'area' };
+	}
+	return n && n.distance <= near ? { city: n.city, by: 'near' } : null;
 }
 
 /** The city nearest to (x, y), and how far away it is, in map units; null when there are no cities. */

@@ -2102,16 +2102,23 @@ computer's own setting, Windows included). To check or change it, open **Setting
 **Time zone**, start typing a place's name in the box (for example
 `London`), pick your zone from the list (for example *Europe/London*), and
 click **Save** on its row. Or click **Pick on the map** under the box: a
-world map opens under the row with a dot for each time zone's main city.
-Click the city nearest you and its zone goes in the box, as if you had typed
-it; the line under the map says which city a click would choose and the time
-there now, so in a crowded part of the map (Europe, the eastern USA) move
-the pointer until it names the city you want. With the keyboard, Tab to the
-map, use the arrow keys to move between cities and press Enter to choose
-one. Then click **Save** on the row. What you type in the box is marked on
-the map too. A few places share their main city with a neighbour that keeps
-the same time (Amsterdam with Brussels, for example), so the map marks no
-dot for them: type them in the box. Until you save one, the row says *Taken from
+world map opens under the row with every time zone drawn as its own area,
+and a dot for each one's main city. Click where you are and that place's
+zone goes in the box, as if you had typed it: anywhere inside an area picks
+its zone, and a click on a city's dot picks that city's zone (a city on a
+border, such as Detroit, sits right by its neighbour's area). On the sea, a
+small island's dot (Tahiti, for example) picks its zone when you click near
+it. The area under the pointer lights up and the
+line under the map says which zone a click would choose and the time there
+now. A click on open sea, away from any dot, chooses nothing and says so.
+With the keyboard, Tab to the map, use the arrow keys to move between
+cities and press Enter to choose one. Then click **Save** on the row. What
+you type in the box is marked on the map too, its area filled in. Some
+places keep the same time as a neighbour and share its zone (Amsterdam
+with Brussels, for example): a click there picks the neighbour's zone, which
+shows the same time. Under the map is the credit for the time zone borders
+(© OpenStreetMap contributors, from timezone-boundary-builder, under the
+ODbL). Until you save one, the row says *Taken from
 the computer HOPS runs on*. If that computer is set to UTC, or HOPS can't
 read its time zone (some containers), HOPS uses UTC and shows a
 notice at the top of every page you see while signed in, asking you to
@@ -3711,7 +3718,7 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | | **Show the edit and Settings buttons to visitors** | On | Off hides the pencil and the gear from people who aren't signed in. See [Hiding the buttons from visitors](#addresses-and-signing-in). |
 | | **Keep the tabs and Recently used at the top while scrolling** | On | On a short screen (a phone, or a window under about 700 px tall) only the tabs stay; Recently used scrolls away to leave room for your tiles. Off: both scroll away with the page. See [Tabs](#tabs). |
 | | **Date and time style** | 18 Nov 2026, 14:02 | Or 18/11/2026 14:02, 2026-11-18 14:02, or Nov 18, 2026, 2:02 PM (each choice shows the time now). Every date and time in HOPS follows it, for everyone, in the HOPS time zone. See [Dates and times](#dates-and-times). |
-| **Time zone** | **Time zone** | The time zone of the computer HOPS runs on (UTC if it can't be read) | Type part of a place's name (e.g. `London`) and pick it from the list, or click **Pick on the map** and click the city nearest you. Every date and time HOPS shows is in it, for everyone. See [Dates and times](#dates-and-times). |
+| **Time zone** | **Time zone** | The time zone of the computer HOPS runs on (UTC if it can't be read) | Type part of a place's name (e.g. `London`) and pick it from the list, or click **Pick on the map** and click where you are. Every date and time HOPS shows is in it, for everyone. See [Dates and times](#dates-and-times). |
 | **Uploads** | **Largest background** | 25 MB | Up to 100 MB. Backgrounds inside an import or a backup aren't limited by this. |
 | | **Largest icon** | 2 MB | Up to 10 MB. Icons inside an import or a backup aren't limited by this. |
 | | **Largest import file** | 50 MB | Up to 200 MB. |

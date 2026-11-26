@@ -169,8 +169,9 @@ test.describe('Time zone map', () => {
 		const map = page.getByTestId('zone-map');
 		await expect(page.getByTestId('zone-map-frame')).toBeVisible();
 		await expect(map.locator('[data-marked]')).toHaveAttribute('data-marked', ZONE);
-		// 312 city dots: every zone in tzdata's zone1970.tab.
+		// 312 city dots: every zone in tzdata's zone1970.tab; and every one's area (Task 176).
 		await expect(map.locator('circle.dot')).toHaveCount(312);
+		await expect(map.locator('path[data-zone-area]')).toHaveCount(312);
 
 		// Europe/London is at (1799, 325): a click a few pixels off it still picks it, the nearest.
 		const london = await at(page, 1799, 325);
@@ -182,7 +183,9 @@ test.describe('Time zone map', () => {
 		await page.mouse.move(1, 1);
 		await map.scrollIntoViewIfNeeded();
 		await page.screenshot({ path: testInfo.outputPath('zone-map-wide.png') });
-		await expect(page.getByTestId('zone-map-status')).toHaveText(new RegExp(`^Marked: Europe/London, (${londonNow.format(new Date())}|${londonNow.format(new Date(Date.now() + 60_000))}) there now\\.$`));
+		// The map's clock moves on every 15 s, so near a minute's turn it can still show the minute before.
+		const minutes = [-16_000, 0, 60_000].map((ms) => londonNow.format(new Date(Date.now() + ms)));
+		await expect(page.getByTestId('zone-map-status')).toHaveText(new RegExp(`^Marked: Europe/London, (${minutes.join('|')}) there now\\.$`));
 		await row.getByRole('button', { name: 'Save' }).click();
 		await expect(row.getByRole('button', { name: 'Save' })).toBeDisabled();
 		const stored = (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === TZ_KEY).value;
@@ -200,7 +203,7 @@ test.describe('Time zone map', () => {
 		const sea = await at(page, 1600, 1140); // the South Atlantic, 20°W 30°S
 		await page.mouse.click(sea.x, sea.y);
 		await expect(input).toHaveValue('America/New_York');
-		await expect(page.getByTestId('zone-map-status')).toHaveText("No city near there, so nothing was chosen. Click nearer a city's dot.");
+		await expect(page.getByTestId('zone-map-status')).toHaveText("That's open sea, so nothing was chosen. Click on land or on a city's dot.");
 
 		// The keyboard: Tab to the map, arrows, Enter.
 		await page.getByTestId('zone-map-frame').focus();
@@ -211,6 +214,54 @@ test.describe('Time zone map', () => {
 		await expect(input).toHaveValue(next!);
 		await row.getByRole('button', { name: 'Discard' }).click();
 	});
+
+	// Task 176: every zone is drawn as its area. A click anywhere inside Ireland picks Europe/Dublin (not
+	// London, nor the nearest dot); Fiji is picked on both sides of the 180° line; and the area lights up
+	// under the pointer. Looked at in the light and the dark theme.
+	for (const theme of ['light', 'dark'] as const) {
+		test(`${theme}: a click inside Ireland picks Europe/Dublin; Fiji either side of 180° picks Pacific/Fiji`, async ({ page }, testInfo) => {
+			await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
+			await page.goto('/settings/global#time-zone');
+			await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+			const input = page.locator(`[id="setting-${TZ_KEY}"]`);
+			const row = page.locator('.row', { has: input });
+			await row.getByRole('button', { name: 'Pick on the map' }).click();
+			const map = page.getByTestId('zone-map');
+			await expect(page.getByTestId('zone-map-frame')).toBeVisible();
+			await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
+			await expect(page.getByTestId('zone-map-credit')).toHaveText('Time zone borders: © OpenStreetMap contributors, from timezone-boundary-builder (ODbL).');
+
+			// 8.5°W 52.7°N, County Limerick: 2° west of Dublin's dot, well inside Ireland.
+			const limerick = await at(page, 1715, 313);
+			await page.mouse.move(limerick.x, limerick.y);
+			await expect(map.locator('[data-pointed-area]')).toHaveAttribute('data-pointed-area', 'Europe/Dublin');
+			await expect(page.getByTestId('zone-map-status')).toHaveText(/^Europe\/Dublin, \d{2}:\d{2} there now\. Click to choose it\.$/);
+			await page.screenshot({ path: testInfo.outputPath(`zone-map-ireland-${theme}.png`) });
+			await page.mouse.click(limerick.x, limerick.y);
+			await expect(input).toHaveValue('Europe/Dublin');
+			await expect(map.locator('[data-chosen-area]')).toHaveAttribute('data-chosen-area', 'Europe/Dublin');
+
+			// Fiji: Vanua Levu's east end at 179.9°E 16.6°S (west of 180°), and Lakeba at 178.8°W 18.2°S (east of it,
+			// at the map's other edge).
+			for (const [x, y] of [
+				[3599, 1006],
+				[12, 1022]
+			]) {
+				const p = await at(page, x, y);
+				await page.mouse.move(p.x, p.y);
+				// Inside Fiji's own area (not only near its dot: the east piece is the whole map away from it).
+				await expect(map.locator('[data-pointed-area]')).toHaveAttribute('data-pointed-area', 'Pacific/Fiji');
+				await page.mouse.click(p.x, p.y);
+				await expect(input).toHaveValue('Pacific/Fiji');
+				await input.fill('Europe/Dublin');
+				await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
+			}
+			await page.mouse.move(1, 1);
+			await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
+			await page.screenshot({ path: testInfo.outputPath(`zone-map-chosen-${theme}.png`) });
+			await row.getByRole('button', { name: 'Discard' }).click();
+		});
+	}
 
 	test('at the 720 px editing minimum the map fits the settings column, with nothing to scroll sideways', async ({ page }, testInfo) => {
 		await page.setViewportSize({ width: 720, height: 900 });

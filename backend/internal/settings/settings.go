@@ -374,7 +374,7 @@ var Definitions = []Definition{
 		Key: KeyTimeZone, Type: "time_zone", Default: "",
 		Description: "Every date and time HOPS shows is in this time zone, for everyone who opens it, wherever their " +
 			"browser is. HOPS fills it in from the computer it runs on; choose yours if that is wrong. Type part of a " +
-			"place's name, e.g. London, and pick it from the list, or click Pick on the map and click the city nearest you.",
+			"place's name, e.g. London, and pick it from the list, or click Pick on the map and click where you are.",
 	},
 	// Send logs to a syslog server (Task 128): off by default; HOPS sends only
 	// to the server typed here (internal/syslogsend). Every change applies at

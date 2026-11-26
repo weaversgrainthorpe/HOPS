@@ -21,3 +21,6 @@ Thumbs.db
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# The time zone map's one-off download (scripts/zone-map/refresh-zone-shapes.mjs)
+/.zone-shapes-download

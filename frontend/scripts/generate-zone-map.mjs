@@ -1,20 +1,22 @@
 // @ts-nocheck: a plain build script (node), type-checked by its tests, not by svelte-check.
-// Builds the world map of Settings › Global settings › Time zone (Task 175): the land as ONE compact SVG
-// path, and every time zone's main city with its place on that map. Both are built here, at build
-// time, from copies already inside HOPS's tree; the page only draws them, and nothing is fetched from
-// outside HOPS, ever.
+// Builds the world map of Settings › Global settings › Time zone (Tasks 175 and 176): every time zone's
+// area as one compact SVG path, and every time zone's main city with its place on that map. Both are
+// built here, at build time, from copies already inside HOPS's tree; the page only draws them, and
+// nothing is fetched from outside HOPS, ever.
 //
-// Inputs:
-//   - the land: Natural Earth 1:110m (public domain), as the `land-110m.json` of the world-atlas
-//     package (ISC), pinned in package.json (a devDependency: the built page never touches it);
+// Inputs (both committed, so this never needs the internet):
+//   - the zone shapes: HOPS's own copy, scripts/zone-map/zone-shapes-2026f.json (TopoJSON), made once
+//     by hand by scripts/zone-map/refresh-zone-shapes.mjs from timezone-boundary-builder 2026f
+//     (© OpenStreetMap contributors, ODbL 1.0) with each zone named as zone1970.tab names it;
 //   - the cities: HOPS's own copy of tzdata's zone1970.tab (public domain), scripts/zone-map/zone1970.tab,
-//     tzdata TZDATA_VERSION below. Update the copy and the version together.
+//     tzdata TZDATA_VERSION below. Update the copies and the version together.
 //
 // The map is plate carrée (longitude and latitude drawn straight), in tenths of a degree: x = 0 at
 // 180°W to 3600 at 180°E, y = 0 at TOP_LAT down to HEIGHT at BOTTOM_LAT. Land south of BOTTOM_LAT is
-// drawn along the bottom edge.
+// drawn along the bottom edge. The source is cut at ±180° (Fiji, Chukotka, Kiribati and New Zealand's
+// zones are each two or more pieces, one either side), so every piece is drawn, and picked, where it is.
 //
-// Writes src/lib/settings/zoneMap/world-land.json and zone-cities.json. Commit both:
+// Writes src/lib/settings/zoneMap/zone-shapes.json and zone-cities.json. Commit both:
 //   npm run zonemap          # (re)write them
 //   npm run zonemap:check    # fail if out of date (CI runs it, and so does vitest: zoneMap.test.ts)
 // --check exits 1 when a file is out of date, and 2 when it couldn't check (an input is missing).
@@ -23,16 +25,17 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const LAND_SRC = join(here, '..', 'node_modules', 'world-atlas', 'land-110m.json');
+export const TZDATA_VERSION = '2026f';
+export const SHAPES_SRC = join(here, 'zone-map', `zone-shapes-${TZDATA_VERSION}.json`);
 export const ZONES_SRC = join(here, 'zone-map', 'zone1970.tab');
 const OUT_DIR = join(here, '..', 'src', 'lib', 'settings', 'zoneMap');
-export const TZDATA_VERSION = '2026f';
-export const WORLD_ATLAS_VERSION = '2.0.2';
 
 export const TOP_LAT = 84;
 export const BOTTOM_LAT = -80;
 export const WIDTH = 3600;
 export const HEIGHT = (TOP_LAT - BOTTOM_LAT) * 10;
+/** Fewer zone shapes than this is a broken input, never written (the full set is 300 or so). */
+export const FEWEST_SHAPES = 280;
 
 /** A longitude and latitude in degrees, as a point on the map (whole tenths of a degree). */
 export function project(lon, lat) {
@@ -43,7 +46,7 @@ export function project(lon, lat) {
 /** TopoJSON's arcs, decoded: each a list of [lon, lat]. */
 export function decodeArcs(topo) {
 	const t = topo.transform;
-	if (!t || !Array.isArray(topo.arcs)) throw new Error('the land file is not quantised TopoJSON');
+	if (!t || !Array.isArray(topo.arcs)) throw new Error('the zone shapes file is not quantised TopoJSON');
 	const [sx, sy] = t.scale;
 	const [tx, ty] = t.translate;
 	return topo.arcs.map((arc) => {
@@ -68,50 +71,33 @@ function ringPoints(arcs, indexes) {
 	return pts;
 }
 
-/** Every ring of the land (outer edges and lakes alike: drawn with the even-odd rule). */
-export function landRings(topo) {
+/** Every zone's rings (outer edges and holes alike: drawn and picked with the even-odd rule), by name. */
+export function zoneRings(topo) {
 	const arcs = decodeArcs(topo);
-	const land = topo.objects?.land;
-	if (!land) throw new Error('the land file has no "land" object');
-	const geoms = land.type === 'GeometryCollection' ? land.geometries : [land];
-	const rings = [];
-	for (const g of geoms) {
+	const layer = Object.values(topo.objects ?? {})[0];
+	if (!layer || !Array.isArray(layer.geometries)) throw new Error('the zone shapes file has no shapes in it');
+	const out = new Map();
+	for (const g of layer.geometries) {
+		if (!g.type) continue;
+		const zone = g.properties?.tzid;
+		if (typeof zone !== 'string') throw new Error('a zone shape has no zone name');
+		if (out.has(zone)) throw new Error(`${zone} has two shapes`);
 		const polys = g.type === 'Polygon' ? [g.arcs] : g.type === 'MultiPolygon' ? g.arcs : [];
+		const rings = [];
 		for (const poly of polys) for (const ring of poly) rings.push(ringPoints(arcs, ring));
+		out.set(zone, rings);
 	}
-	return rings;
+	return out;
 }
 
 /**
- * A ring that crosses the 180° line (eastern Russia, Fiji) jumps from +180 to -180 in the data. Its
- * longitudes are unwrapped so it is drawn in one piece, past the map's edge, and drawn a second time a
- * whole turn over, so the part past one edge shows at the other (the map clips both). A ring that goes
- * all the way round (Antarctica, closed along the pole) is drawn as it is.
+ * Rings as one SVG path: each an absolute start, then relative steps, with repeated points left out.
+ * A ring too small to see once projected (under 3 points), or lying along the bottom edge alone (a
+ * sliver of Antarctica cut by it), is left out; '' when none is left.
  */
-export function unwrapRing(ring) {
-	const out = [];
-	let shift = 0;
-	for (let i = 0; i < ring.length; i++) {
-		const [lon, lat] = ring[i];
-		if (i > 0) {
-			const prev = ring[i - 1][0];
-			if (lon - prev > 180) shift -= 360;
-			else if (prev - lon > 180) shift += 360;
-		}
-		out.push([lon + shift, lat]);
-	}
-	if (shift !== 0) return [ring];
-	const lons = out.map((p) => p[0]);
-	const copies = [out];
-	if (Math.max(...lons) > 180) copies.push(out.map(([lon, lat]) => [lon - 360, lat]));
-	if (Math.min(...lons) < -180) copies.push(out.map(([lon, lat]) => [lon + 360, lat]));
-	return copies;
-}
-
-/** The rings as one SVG path: an absolute start, then relative steps, with repeated points left out. */
-export function landPath(rings) {
+export function ringsPath(rings) {
 	let d = '';
-	for (const ring of rings.flatMap(unwrapRing)) {
+	for (const ring of rings) {
 		const pts = [];
 		for (const [lon, lat] of ring) {
 			const p = project(lon, lat);
@@ -120,7 +106,6 @@ export function landPath(rings) {
 		}
 		// The ring closes itself (z): its repeated last point goes.
 		if (pts.length > 1 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop();
-		// A ring with no area once projected (a sliver of Antarctica cut by the bottom edge) is left out.
 		if (pts.length < 3 || pts.every((q) => q[1] === HEIGHT)) continue;
 		d += `M${pts[0][0]} ${pts[0][1]}l`;
 		let steps = '';
@@ -162,32 +147,55 @@ export function zoneCities(text) {
 	return out;
 }
 
+/**
+ * Every zone's outline as a path, in zone1970.tab's order. A shape whose zone isn't in zone1970.tab is
+ * refused, by name; a zone with no shape (an island too small to see) keeps its dot only.
+ */
+export function zoneShapes(topo, cities) {
+	const rings = zoneRings(topo);
+	const listed = new Set(cities.map((c) => c[0]));
+	for (const zone of rings.keys()) if (!listed.has(zone)) throw new Error(`unrecognised zone "${zone}" in the zone shapes: zone1970.tab has no such zone`);
+	const shapes = [];
+	const dotOnly = [];
+	for (const [zone] of cities) {
+		const d = rings.has(zone) ? ringsPath(rings.get(zone)) : '';
+		if (d) shapes.push([zone, d]);
+		else dotOnly.push(zone);
+	}
+	return { shapes, dotOnly };
+}
+
 /** Both files' text, from the inputs. */
-export function build(landText = readFileSync(LAND_SRC, 'utf8'), zonesText = readFileSync(ZONES_SRC, 'utf8')) {
-	const d = landPath(landRings(JSON.parse(landText)));
+export function build(shapesText = readFileSync(SHAPES_SRC, 'utf8'), zonesText = readFileSync(ZONES_SRC, 'utf8')) {
 	const cities = zoneCities(zonesText);
 	// A normally full list that comes out short is refused, never written (tzdata has 300+ zones).
 	if (cities.length < 250) throw new Error(`only ${cities.length} zones read from zone1970.tab: refusing to write a short list`);
-	if (d.length < 10000) throw new Error(`the land outline came out at only ${d.length} characters: refusing to write it`);
-	const land = {
-		source: `Natural Earth 1:110m land (public domain), from world-atlas ${WORLD_ATLAS_VERSION} land-110m.json (ISC)`,
-		width: WIDTH,
-		height: HEIGHT,
-		d
-	};
-	const zones = { source: `tzdata ${TZDATA_VERSION} zone1970.tab (public domain)`, width: WIDTH, height: HEIGHT, cities };
-	// One city a line: a change to the zone list reads as a change to those lines.
+	let topo;
+	try {
+		topo = JSON.parse(shapesText);
+	} catch {
+		throw new Error('the zone shapes file is damaged (not JSON)');
+	}
+	const { shapes, dotOnly } = zoneShapes(topo, cities);
+	if (shapes.length < FEWEST_SHAPES)
+		throw new Error(`only ${shapes.length} zones have a shape, not the ${FEWEST_SHAPES} or more there should be: refusing to write them`);
+	const source = `timezone-boundary-builder ${TZDATA_VERSION}, © OpenStreetMap contributors, ODbL 1.0`;
+	// One zone a line: a change to one zone reads as a change to its line.
+	const shapesJson = `{"source":${JSON.stringify(source)},"width":${WIDTH},"height":${HEIGHT},"zones":[\n${shapes
+		.map((z) => JSON.stringify(z))
+		.join(',\n')}\n]}\n`;
+	const zones = { source: `tzdata ${TZDATA_VERSION} zone1970.tab (public domain)` };
 	const zonesJson = `{"source":${JSON.stringify(zones.source)},"width":${WIDTH},"height":${HEIGHT},"cities":[\n${cities
 		.map((c) => JSON.stringify(c))
 		.join(',\n')}\n]}\n`;
-	return { 'world-land.json': `${JSON.stringify(land)}\n`, 'zone-cities.json': zonesJson, count: cities.length, pathChars: d.length };
+	return { 'zone-shapes.json': shapesJson, 'zone-cities.json': zonesJson, count: cities.length, shapes: shapes.length, dotOnly };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 	const check = process.argv.includes('--check');
-	for (const src of [LAND_SRC, ZONES_SRC]) {
+	for (const src of [SHAPES_SRC, ZONES_SRC]) {
 		if (!existsSync(src)) {
-			console.error(`✗ couldn't check the time zone map: ${src} is missing (run npm ci in frontend/)`);
+			console.error(`✗ couldn't check the time zone map: ${src} is missing (git checkout restores HOPS's copy)`);
 			process.exit(2);
 		}
 	}
@@ -198,8 +206,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 		console.error(`✗ couldn't build the time zone map: ${e instanceof Error ? e.message : e}`);
 		process.exit(check ? 2 : 1);
 	}
-	const summary = `${built.count} cities, a ${built.pathChars}-character land outline`;
-	const files = ['world-land.json', 'zone-cities.json'];
+	const summary = `${built.count} cities; ${built.shapes} zones with a shape, ${built.dotOnly.length} with a dot only (${built.dotOnly.join(', ')})`;
+	const files = ['zone-shapes.json', 'zone-cities.json'];
 	if (check) {
 		const stale = files.filter((f) => !existsSync(join(OUT_DIR, f)) || readFileSync(join(OUT_DIR, f), 'utf8') !== built[f]);
 		if (stale.length) {
