@@ -533,7 +533,11 @@ background picker and message in HOPS look and read the same.
   deleted while it is damaged, so a good backup is always there to restore; a
   red notice says so and which backup to pick. Problems in your saved
   dashboards are listed with where each one is, and nothing is ever changed
-  by itself.
+  by itself. While **Check database** runs, a bar shows which part it is on,
+  and under every result **What was checked** lists each part (the database
+  file, HOPS's tables, the links between records and your saved data) with
+  its own result and counts, such as how many dashboards, tabs, folders and
+  tiles were checked.
 - **One simple number for backups.** **Number of backups kept** (100 by
   default) counts every backup you have, of every kind. A new backup is
   always made, and then the oldest automatic one goes; backups kept until
