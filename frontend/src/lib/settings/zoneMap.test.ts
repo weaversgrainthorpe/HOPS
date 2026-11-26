@@ -149,6 +149,16 @@ describe('the built-in map data', () => {
 		expect(zoneAt(map.shapes, 1690, 1620)).toBeNull();
 	});
 
+	it("Marie Byrd Land (no zone; its land from Natural Earth) gives the Antarctica message; the Ross Sea is still open sea", async () => {
+		const map = await loadZoneMap();
+		// 120°W 78°S and 110°W 79°S: land no zone covers.
+		expect(hitAt(map, 600, 1620, 30 * 5, 6 * 5)).toEqual({ city: null, by: 'unzoned' });
+		expect(hitAt(map, 700, 1630, 30 * 5, 6 * 5)).toEqual({ city: null, by: 'unzoned' });
+		// 175°W 72°S, the Ross Sea, far from every dot: sea in Natural Earth and in every zone.
+		expect(zoneAt(map.shapes, 50, 1560)).toBeNull();
+		expect(hitAt(map, 50, 1560, 30 * 5, 6 * 5)).toBeNull();
+	});
+
 	it('a click inside Ireland, away from Dublin, picks Europe/Dublin; inside Great Britain, Europe/London', async () => {
 		const map = await loadZoneMap();
 		// 8.5°W 52.7°N, County Limerick.
@@ -483,10 +493,40 @@ describe('the refresh (run by hand; tested here with small made-up files, no net
 		await expect(refresh.loadMapshaper(async () => ({ default: {} }))).rejects.toThrow("mapshaper isn't installed");
 		// Its own install, in its own folder: the frontend's package list doesn't have it.
 		const pkg = JSON.parse(readFileSync(resolve(FRONTEND, 'scripts/zone-map/package.json'), 'utf8'));
-		expect(pkg.devDependencies).toEqual({ mapshaper: '0.7.101' });
+		expect(pkg.devDependencies).toEqual({ mapshaper: '0.7.101', 'world-atlas': '2.0.2' });
 		const front = JSON.parse(readFileSync(resolve(FRONTEND, 'package.json'), 'utf8'));
-		expect({ ...front.dependencies, ...front.devDependencies }).not.toHaveProperty('mapshaper');
-		expect(readFileSync(resolve(FRONTEND, 'package-lock.json'), 'utf8')).not.toContain('node_modules/mapshaper');
+		for (const tool of ['mapshaper', 'world-atlas']) {
+			expect({ ...front.dependencies, ...front.devDependencies }).not.toHaveProperty(tool);
+			expect(readFileSync(resolve(FRONTEND, 'package-lock.json'), 'utf8')).not.toContain(`node_modules/${tool}`);
+		}
+	});
+	it("Natural Earth's land not installed: \"couldn't run: world-atlas (Natural Earth's land) isn't installed; run npm ci in frontend/scripts/zone-map\"", () => {
+		const missing = () => {
+			throw new Error('ENOENT');
+		};
+		expect(() => refresh.readLand(missing)).toThrow("couldn't run: world-atlas (Natural Earth's land) isn't installed; run npm ci in frontend/scripts/zone-map");
+		expect(refresh.LAND_SRC).toBe(resolve(FRONTEND, 'scripts/zone-map/node_modules/world-atlas/land-50m.json'));
+	});
+	it("Antarctica's land outside every zone: only zones reaching south of 60°S are cut away; each piece is land with no zone; none is refused", async () => {
+		const zone = (tzid: string, lat: number) => ({ type: 'Feature', properties: { tzid }, geometry: { type: 'Polygon', coordinates: [[[0, lat], [1, lat], [1, lat + 1], [0, lat]]] } });
+		let given: { features: { properties: { tzid: string } }[] } | null = null;
+		let command = '';
+		const fake = (rest: object) => ({
+			applyCommands: async (cmd: string, files: Record<string, unknown>) => {
+				command = cmd;
+				given = files['zones.json'] as typeof given;
+				return { 'rest.json': JSON.stringify(rest) };
+			}
+		});
+		const piece = { type: 'Polygon', coordinates: [[[-120, -78], [-119, -78], [-119, -77], [-120, -78]]] };
+		const got = await refresh.unzonedAntarctica(fake({ type: 'GeometryCollection', geometries: [piece] }), [zone('Antarctica/Casey', -70), zone('Europe/London', 51)], '{}');
+		expect(got).toEqual([{ type: 'Feature', properties: { tzid: refresh.NO_ZONE }, geometry: piece }]);
+		expect(given!.features.map((f) => f.properties.tzid)).toEqual(['Antarctica/Casey']);
+		expect(command).toContain('-clip bbox=-180,-90,180,-60 -erase zones.json');
+		expect(command).toContain(`this.area > ${refresh.UNZONED_MIN_KM2 * 1e6}`);
+		await expect(refresh.unzonedAntarctica(fake({ type: 'GeometryCollection', geometries: [] }), [], '{}')).rejects.toThrow(
+			'no land of Antarctica came out outside every zone (Marie Byrd Land should): refusing to write'
+		);
 	});
 	it('follows a chain of links, and refuses a name that leads nowhere, by name', () => {
 		const chain = new Map([['Old/Name', 'Mid/Name'], ['Mid/Name', 'Europe/London']]);

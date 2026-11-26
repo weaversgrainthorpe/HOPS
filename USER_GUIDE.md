@@ -2111,7 +2111,7 @@ area). On the sea, a small island's dot (Tahiti, for example) picks its zone
 when you click near it. The area under the pointer lights up and the
 line under the map says which zone a click would choose and the time there
 now. A click on open sea, away from any dot, chooses nothing and says so;
-so does a click on the part of Antarctica drawn with no time zone.
+so does a click on land in Antarctica that no time zone covers.
 With the keyboard, Tab to the map, use the arrow keys to move between
 cities and press Enter to choose one. Then click **Save** on the row. What
 you type in the box is marked on the map too, its area filled in. Some

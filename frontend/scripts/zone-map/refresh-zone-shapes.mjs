@@ -2,11 +2,14 @@
 // The one-off refresh of the Time zone map's zone shapes (Task 176). Run BY HAND, never by CI or a
 // normal build: it is the only step that downloads anything.
 //
-//   cd frontend/scripts/zone-map && npm ci      # once: installs the pinned mapshaper, here only
+//   cd frontend/scripts/zone-map && npm ci      # once: installs the pinned tools, here only
 //   node refresh-zone-shapes.mjs
 //
-// mapshaper (0.7.101, exact) has its own package.json and lock in this folder, so normal HOPS builds
-// (npm ci in frontend/) never install it or its packages; only someone refreshing the map does.
+// Its two tools have their own package.json and lock in this folder, so normal HOPS builds (npm ci in
+// frontend/) never install them or their packages; only someone refreshing the map does:
+//   - mapshaper 0.7.101 (exact), which merges, thins and cuts the shapes;
+//   - world-atlas 2.0.2 (exact), for Natural Earth 1:50m land (public domain): Antarctica's land that no
+//     zone covers (Marie Byrd Land) is taken from it, as the zone source has no shape there.
 //
 // What it does, in order (each failure is said, exits non-zero and writes nothing):
 //   1. Removes HOPS's old copy (zone-shapes-<release>.json) first, so a refresh that fails leaves no
@@ -20,10 +23,13 @@
 //      reaches one. A shape whose name reaches no listed zone is refused, by name ("unrecognised"),
 //      except the ones in NO_ZONE_LAND, each with its reason: their land is kept and drawn as land with
 //      no time zone (named NO_ZONE).
-//   4. Runs the pinned mapshaper: merges shapes that now share a name (-dissolve),
+//   4. Takes Natural Earth's land south of 60°S, cuts away every zone's area, and keeps what is left
+//      (bigger than UNZONED_MIN_KM2) as land with no time zone, with NO_ZONE_LAND's shapes (owner,
+//      2026-11-26: "All of Antarctica's land is drawn, and every unclaimed part gives the true message").
+//   5. Runs the pinned mapshaper: merges shapes that now share a name (-dissolve),
 //      thins the borders with neighbouring zones still touching (mapshaper works on shared borders, so
 //      no gaps and no overlaps), drops slivers too small to see at the map's size, and quantises.
-//   5. Refuses a result with fewer than FEWEST_ZONES zones, then writes the committed copy
+//   6. Refuses a result with fewer than FEWEST_ZONES zones, then writes the committed copy
 //      scripts/zone-map/zone-shapes-<release>.json (TopoJSON). Then run: npm run zonemap
 //
 // The shapes are © OpenStreetMap contributors, under the ODbL 1.0 (THIRD_PARTY_NOTICES.md).
@@ -174,6 +180,65 @@ export function checkZoneCount(topo, fewest = FEWEST_ZONES) {
 }
 
 export const MAPSHAPER_MISSING = "couldn't run: mapshaper isn't installed; run npm ci in frontend/scripts/zone-map";
+export const LAND_MISSING = "couldn't run: world-atlas (Natural Earth's land) isn't installed; run npm ci in frontend/scripts/zone-map";
+/** Natural Earth's land, at 1:50m: its coast is drawn to about a tenth of a degree, as the map and the thinned
+ *  zone borders are (1:110m is drawn to about half a degree, coarser than the map, so it would leave or cover
+ *  more of the zones' own coast). */
+export const LAND_SRC = join(here, 'node_modules', 'world-atlas', 'land-50m.json');
+export const WORLD_ATLAS_VERSION = '2.0.2';
+/** Land left over smaller than this (km²) is a sliver along a zone's coast, not an island: about one tenth of a
+ *  degree square at 75°S, too small to see on the map. */
+export const UNZONED_MIN_KM2 = 30;
+
+/** Natural Earth's land (TopoJSON text), from this folder's own install; a plain "how to install it" when missing. */
+export function readLand(read = () => readFileSync(LAND_SRC, 'utf8')) {
+	let text;
+	try {
+		text = read();
+	} catch {
+		throw new Error(LAND_MISSING);
+	}
+	if (!text) throw new Error(LAND_MISSING);
+	return text;
+}
+
+/** The smallest box round a GeoJSON geometry: [west, south, east, north]. */
+export function geoBox(geometry) {
+	let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+	const walk = (c) => {
+		if (typeof c[0] === 'number') {
+			if (c[0] < w) w = c[0];
+			if (c[0] > e) e = c[0];
+			if (c[1] < s) s = c[1];
+			if (c[1] > n) n = c[1];
+		} else for (const x of c) walk(x);
+	};
+	walk(geometry?.coordinates ?? []);
+	return [w, s, e, n];
+}
+
+/**
+ * Antarctica's land that no zone covers: Natural Earth's land south of 60°S with every zone's area that
+ * reaches there cut away, pieces smaller than UNZONED_MIN_KM2 dropped, each named NO_ZONE. Refuses when
+ * nothing is left (Marie Byrd Land is always there: none means a step went wrong).
+ */
+export async function unzonedAntarctica(mapshaper, zoneFeatures, landText) {
+	const south = zoneFeatures.filter((f) => geoBox(f.geometry)[1] < -60);
+	let out;
+	try {
+		out = await mapshaper.applyCommands(
+			`-i land.json -clip bbox=-180,-90,180,-60 -erase zones.json -explode -filter 'this.area > ${UNZONED_MIN_KM2 * 1e6}' -o rest.json format=geojson`,
+			{ 'land.json': landText, 'zones.json': { type: 'FeatureCollection', features: south } }
+		);
+	} catch (e) {
+		throw new Error(`mapshaper failed cutting the zones out of Antarctica's land: ${e instanceof Error ? e.message : e}`);
+	}
+	// Land has no properties, so mapshaper writes the pieces as a GeometryCollection (else as features).
+	const parsed = JSON.parse(String(out['rest.json']));
+	const rest = parsed.features ? parsed.features.map((f) => f.geometry) : (parsed.geometries ?? []);
+	if (!rest.length) throw new Error("no land of Antarctica came out outside every zone (Marie Byrd Land should): refusing to write");
+	return rest.map((geometry) => ({ type: 'Feature', properties: { tzid: NO_ZONE }, geometry }));
+}
 
 /** The pinned mapshaper, from this folder's own install; a plain "how to install it" when it isn't there. */
 export async function loadMapshaper(load = () => import('mapshaper')) {
@@ -217,6 +282,7 @@ async function download() {
 async function main() {
 	// Checked first, before anything is removed or downloaded.
 	const mapshaper = await loadMapshaper();
+	const landText = readLand();
 	// A half-written copy left by a refresh that crashed goes too.
 	if (existsSync(`${OUT}.part`)) rmSync(`${OUT}.part`);
 	if (existsSync(OUT)) {
@@ -252,6 +318,9 @@ async function main() {
 		f.properties = { tzid: n.zone };
 	}
 	console.log(`  ${geo.features.length} source shapes; ${renamed} renamed by tzdata's links`);
+	const ice = await unzonedAntarctica(mapshaper, geo.features.filter((f) => f.properties.tzid !== NO_ZONE), landText);
+	console.log(`  ${ice.length} pieces of Antarctica's land outside every zone, from Natural Earth 1:50m (world-atlas ${WORLD_ATLAS_VERSION})`);
+	geo.features.push(...ice);
 
 	let out;
 	try {
@@ -264,7 +333,7 @@ async function main() {
 	const text = out['zones.topojson'];
 	const topo = JSON.parse(typeof text === 'string' ? text : Buffer.from(text).toString('utf8'));
 	const count = checkZoneCount(topo);
-	topo.source = `timezone-boundary-builder ${RELEASE} timezones.geojson.zip (SHA-256 ${SOURCE_SHA256}), © OpenStreetMap contributors, ODbL 1.0; renamed to tzdata ${RELEASE} zone1970.tab by its backward links`;
+	topo.source = `timezone-boundary-builder ${RELEASE} timezones.geojson.zip (SHA-256 ${SOURCE_SHA256}), © OpenStreetMap contributors, ODbL 1.0; renamed to tzdata ${RELEASE} zone1970.tab by its backward links; Antarctica's land with no time zone: Natural Earth 1:50m land (public domain), from world-atlas ${WORLD_ATLAS_VERSION}`;
 	const tmp = `${OUT}.part`;
 	writeFileSync(tmp, `${JSON.stringify(topo)}\n`);
 	renameSync(tmp, OUT);

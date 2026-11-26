@@ -1,9 +1,10 @@
 {
 	"name": "hops-zone-map-refresh",
 	"private": true,
-	"description": "The one tool the by-hand refresh of the Time zone map's zone shapes needs (refresh-zone-shapes.mjs). Installed only when refreshing the map (npm ci here); normal HOPS builds never install it.",
+	"description": "The two tools the by-hand refresh of the Time zone map's zone shapes needs (refresh-zone-shapes.mjs): mapshaper, and world-atlas for Natural Earth's land. Installed only when refreshing the map (npm ci here); normal HOPS builds never install them.",
 	"type": "module",
 	"devDependencies": {
-		"mapshaper": "0.7.101"
+		"mapshaper": "0.7.101",
+		"world-atlas": "2.0.2"
 	}
 }

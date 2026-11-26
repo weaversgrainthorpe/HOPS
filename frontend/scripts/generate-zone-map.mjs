@@ -184,7 +184,7 @@ export function build(shapesText = readFileSync(SHAPES_SRC, 'utf8'), zonesText =
 	const { shapes, dotOnly, unzoned } = zoneShapes(topo, cities);
 	if (shapes.length < FEWEST_SHAPES)
 		throw new Error(`only ${shapes.length} zones have a shape, not the ${FEWEST_SHAPES} or more there should be: refusing to write them`);
-	const source = `timezone-boundary-builder ${TZDATA_VERSION}, © OpenStreetMap contributors, ODbL 1.0`;
+	const source = `timezone-boundary-builder ${TZDATA_VERSION}, © OpenStreetMap contributors, ODbL 1.0; Antarctica's land with no time zone: Natural Earth 1:50m (public domain)`;
 	// One zone a line: a change to one zone reads as a change to its line.
 	const shapesJson = `{"source":${JSON.stringify(source)},"width":${WIDTH},"height":${HEIGHT},"unzoned":${JSON.stringify(unzoned)},"zones":[\n${shapes
 		.map((z) => JSON.stringify(z))
