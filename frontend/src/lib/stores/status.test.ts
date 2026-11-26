@@ -9,21 +9,31 @@ vi.mock('$lib/utils/api', () => {
 vi.mock('$lib/utils/errors', async (orig) => ({ ...(await orig<typeof import('$lib/utils/errors')>()), logError: vi.fn() }));
 
 import { getStatus as apiGetStatus } from '$lib/utils/api';
-import { fetchStatus, isStatusStale, staleReason, parseServerTime } from './status';
+import { fetchStatuses, statusStore, isStatusStale, staleReason, parseServerTime, type StatusInfo } from './status';
 
 beforeEach(() => vi.clearAllMocks());
 
-describe('fetchStatus', () => {
+// One tile's read, as the batch read gives it; `previous` is what the tile showed before.
+async function fetchOne(id: string, previous?: StatusInfo): Promise<StatusInfo> {
+  statusStore.set(new Map(previous ? [[id, previous]] : []));
+  try {
+    return (await fetchStatuses([id])).get(id)!;
+  } finally {
+    statusStore.set(new Map());
+  }
+}
+
+describe('reading a tile\'s status (fetchStatuses)', () => {
   it('returns fresh data on success', async () => {
     vi.mocked(apiGetStatus).mockResolvedValue({ status: 'up', responseTime: 5, lastChecked: 'x' });
-    const r = await fetchStatus('e1');
+    const r = await fetchOne('e1');
     expect(r.status).toBe('up');
     expect(r.fetchError).toBeUndefined();
   });
 
   it('marks the previous value with fetchError when the fetch fails (503)', async () => {
     vi.mocked(apiGetStatus).mockRejectedValue(new Error('Config unavailable'));
-    const r = await fetchStatus('e1', { status: 'up', lastChecked: 'old' });
+    const r = await fetchOne('e1', { status: 'up', lastChecked: 'old' });
     expect(r.status).toBe('up');
     expect(r.fetchError).toBe('Config unavailable');
     expect(isStatusStale(r)).toBe(true);
@@ -31,7 +41,7 @@ describe('fetchStatus', () => {
 
   it('keeps the server-reported check interval so a 60-minute dashboard is not falsely stale', async () => {
     vi.mocked(apiGetStatus).mockResolvedValue({ status: 'up', lastChecked: '2026-10-19T11:00:00Z', intervalMinutes: 60 });
-    const r = await fetchStatus('e1');
+    const r = await fetchOne('e1');
     expect(r.intervalMinutes).toBe(60);
     // 40 minutes old: stale against the 5-minute default, fresh against 60.
     expect(isStatusStale(r, Date.parse('2026-10-19T11:40:00Z'))).toBe(false);
@@ -41,13 +51,13 @@ describe('fetchStatus', () => {
   it('ignores a missing or nonsensical interval and falls back to the default', async () => {
     for (const bad of [undefined, 0, -3, 'x']) {
       vi.mocked(apiGetStatus).mockResolvedValue({ status: 'up', lastChecked: 'x', intervalMinutes: bad });
-      expect((await fetchStatus('e1')).intervalMinutes).toBeUndefined();
+      expect((await fetchOne('e1')).intervalMinutes).toBeUndefined();
     }
   });
 
   it('a failed first fetch yields unknown + fetchError, not loading', async () => {
     vi.mocked(apiGetStatus).mockRejectedValue(new Error('nope'));
-    const r = await fetchStatus('e1', { status: 'loading' });
+    const r = await fetchOne('e1', { status: 'loading' });
     expect(r).toEqual({ status: 'unknown', fetchError: 'nope' });
   });
 });

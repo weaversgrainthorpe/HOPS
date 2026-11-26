@@ -19,7 +19,6 @@ vi.mock('$lib/editor/treeOps', async () => {
     pasteSnapshot: spy('pasteSnapshot'),
     moveNodes: spy('moveNodes'),
     moveBetween: spy('moveBetween'),
-    setZ: spy('setZ'),
     setFolderDisplay: spy('setFolderDisplay'),
     insertNode: spy('insertNode')
   };

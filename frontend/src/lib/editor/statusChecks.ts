@@ -1,7 +1,8 @@
 /**
- * Status checks: the TypeScript twin of the backend's configdoc.EffectiveStatusChecks, so the
- * dialogs can say what a setting does while it is still a draft. Both resolvers run every case of
- * the shared fixture backend/internal/configdoc/testdata/status_checks_cases.json.
+ * Status checks: the gates of the backend's configdoc.EffectiveStatusChecks, so the dialogs can say
+ * what a setting does while it is still a draft. Which tiles are checked is decided by the server
+ * (its resolver runs every case of backend/internal/configdoc/testdata/status_checks_cases.json);
+ * the dialogs show its answers.
  *
  * Only tiles are checked. A tile is On (statusCheck.enabled true) or Off (false, null or absent).
  * Everything above a tile is a gate, Enabled or Disabled: the global setting, the dashboard, the
@@ -110,26 +111,6 @@ export function gatesAbove(
     if (gateSetting(f.statusChecksEnabled) === 'disabled') closed.push({ source: 'folder', sourceId: idOf(f) });
   }
   return closed.length ? { ...closed[0], more: closed.length - 1 } : null;
-}
-
-/**
- * Resolve one tile. A wrong-typed value anywhere on the path decides first; then the outermost
- * Disabled gate (even over a tile that is Off); then the tile's own On / Off. Returns null when the
- * answer depends on the top gates and `base` is not known yet — never a guess.
- */
-export function resolveStatusChecks(
-  base: DashboardBase | null,
-  tab: Level | null,
-  folders: Level[],
-  tile: Level | null
-): Resolution | null {
-  if (tile && tileSetting(tile) === 'invalid') return { on: false, source: 'invalid', sourceId: idOf(tile) };
-  const inv = invalidGate(tab, folders);
-  if (inv) return inv;
-  const g = gatesAbove(base, tab, folders);
-  if (g === undefined) return null;
-  if (g) return { on: false, source: g.source, sourceId: g.sourceId };
-  return { on: !!tile && tileSetting(tile) === 'on', source: 'tile', sourceId: idOf(tile) };
 }
 
 /**

@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { FOLDER_CHROME, FOLDER_SHAPES, TAB_EDGE_PX, TAB_MAX_SHARE, TAB_POSITIONS, folderTabRect, shapeInset } from './geometry';
-import { shapeParts, miniTabPx, miniTabLabel, tabIconPx, tabStartPadPx, tabWantPx, MINI_NAME_FLOOR_PX, MINI_TAB_NAME_MIN_PX, TAB_FONT_PX, TAB_ICON_ROOM_PX, TAB_PAD_PX, type ShapeState } from './folderShapePaths';
+import { shapeParts, miniTabPx, miniTabLabel, tabIconPx, tabStartPadPx, tabWantPx, MINI_TAB_NAME_MIN_PX, TAB_FONT_PX, TAB_ICON_ROOM_PX, TAB_PAD_PX, type ShapeState } from './folderShapePaths';
 import type { TextMeasure } from './textMeasure';
 import { TICK_ROOM_PX } from '$lib/editor/handleFit';
 import type { FolderShape } from '$lib/types/layout';
@@ -157,9 +157,6 @@ describe('tab label width', () => {
   it('without a canvas (null), an estimate of about 8 px a letter at 14 px', () => {
     const none: TextMeasure = () => null;
     expect(tabWantPx('Music', false, { measure: none })).toBe(Math.ceil(5 * 8 + 2 * TAB_PAD_PX));
-  });
-  it('the minimised name floor is 12 px', () => {
-    expect(MINI_NAME_FLOOR_PX).toBe(12);
   });
 });
 

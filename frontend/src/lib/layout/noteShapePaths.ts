@@ -114,12 +114,6 @@ const E = 0.5;
 export const NOTE_PAPER_RADIUS_PX = 8;
 const PAPER_LINE_R = NOTE_PAPER_RADIUS_PX - E;
 
-/** Whether a note in `shape` is paper, drawn with the Rounded corner (NOTE_PAPER_RADIUS_PX). */
-export function notePaperRounded(shape: unknown): boolean {
-  const s = noteShapeOf(shape);
-  return s === 'sticky' || s === 'pinned' || s === 'taped' || s === 'index-card';
-}
-
 /**
  * A note's look beyond its shape: where a Taped note's tape goes and a Pinned note's pin (Task 111), and the room
  * free above the note (Task 132, px; missing: NOTE_OVERHANG_PX). The pin or tape reaches above the note by up to

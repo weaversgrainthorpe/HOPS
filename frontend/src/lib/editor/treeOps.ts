@@ -382,20 +382,6 @@ export function moveNodes(
   return moveBetween(d, ids, to, to.folderId !== undefined ? END : at, push);
 }
 
-/** Reorder one direct child of a folder to `toIndex` (among the others). Same place → same dashboard. */
-export function reorderInFolder(d: LayoutDashboard, folderId: string, nodeId: string, toIndex: number): LayoutDashboard {
-  checkIndex(toIndex);
-  const loc = locate(d, folderId);
-  if (!loc) throw new TreeOpError('That folder no longer exists.');
-  const f = findNode(d, folderId);
-  if (f.kind !== 'folder') throw new TreeOpError('Only a folder keeps what is inside it in order.');
-  const list = kids(f.content);
-  const from = list.findIndex((n) => n.id === nodeId);
-  if (from === -1) throw new TreeOpError('That tile or folder is not in this folder.');
-  if (Math.min(Math.max(0, toIndex), list.length - 1) === from) return d;
-  return moveBetween(d, [nodeId], { tabId: loc.tabId, folderId }, toIndex);
-}
-
 /** Deep-copy a node with fresh ids (nodes and every descendant) drawn from `used`. */
 function cloneWithNewIds(node: LayoutNode, used: Set<string>): LayoutNode {
   const copy = structuredClone(node) as LayoutNode;
@@ -505,15 +491,6 @@ export function insertNode(
   walk(node);
   const { add, index } = shapeFor(d, to, [node], typeof where === 'number' ? where : [where], [false]);
   return commit(d, to, add, index, push);
-}
-
-/** Insert a NEW node into folder `folderId` at `index` (past the end appends). */
-export function insertIntoFolder(d: LayoutDashboard, folderId: string, node: LayoutNode, index: number): LayoutDashboard {
-  checkIndex(index);
-  const loc = locate(d, folderId);
-  if (!loc) throw new TreeOpError('That folder no longer exists.');
-  if (findNode(d, folderId).kind !== 'folder') throw new TreeOpError('Only a folder keeps what is inside it in order.');
-  return insertNode(d, node, { tabId: loc.tabId, folderId }, index);
 }
 
 /**
@@ -870,41 +847,6 @@ export function placeNode(
     assertGridNoOverlap(next, changed);
     return next;
   });
-}
-
-const Z_LIMIT = 1000;
-/** A node's z as stored, read the way the renderer reads it: finite, truncated, within ±1000. */
-function zOf(n: LayoutNode | undefined): number {
-  const z = n?.placement?.z;
-  return typeof z === 'number' && Number.isFinite(z) ? Math.min(Z_LIMIT, Math.max(-Z_LIMIT, Math.trunc(z))) : 0;
-}
-
-/**
- * Bring forward (above every sibling) / send back (below every sibling) on a tab. Unchanged → the
- * same dashboard. At the ±1000 limit the siblings are first renumbered 0..n-1 in their current
- * stacking order (z, then document order, as rendered), so a tie at the limit still moves past.
- */
-export function setZ(d: LayoutDashboard, id: string, dir: 'forward' | 'back'): LayoutDashboard {
-  const { node, ref, r } = onTab(d, id, 'brought forward or sent back');
-  const list = kids(r.container);
-  const others = list.filter((n) => n.id !== id).map(zOf);
-  const cur = zOf(node);
-  if (others.length === 0) return d;
-  const top = Math.max(...others);
-  const bottom = Math.min(...others);
-  if (dir === 'forward' ? top < cur : bottom > cur) return d; // already in front / behind
-  const want = dir === 'forward' ? top + 1 : bottom - 1;
-  if (want <= Z_LIMIT && want >= -Z_LIMIT) {
-    return mapTabs(d, (n) => (n.id === id ? ({ ...n, placement: { ...n.placement, z: want } } as LayoutNode) : n));
-  }
-  // At the limit: renumber in stacking order, then put this one past the end.
-  const stack = list.map((n, i) => ({ n, i })).filter((e) => e.n.id !== id).sort((a, b) => zOf(a.n) - zOf(b.n) || a.i - b.i);
-  const z = new Map<string, number>(stack.map((e, k) => [e.n.id, k]));
-  z.set(id, dir === 'forward' ? stack.length : -1);
-  return editContainer(d, ref, (c) => ({
-    ...c,
-    children: kids(c).map((n) => (z.has(n.id) && n.placement ? ({ ...n, placement: { ...n.placement, z: z.get(n.id) } } as LayoutNode) : n))
-  }));
 }
 
 // ---------------------------------------------------------------- tabs

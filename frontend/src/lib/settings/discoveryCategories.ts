@@ -7,7 +7,7 @@
  * A stored category that is not in the list (deleted, or from an old file) shows as Other with a
  * note on its row (`categoryShown`); the stored value is never changed until someone chooses.
  */
-import { writable, get } from 'svelte/store';
+import { writable } from 'svelte/store';
 import { getDiscoveryCategories, type DiscoveryCategoryInfo } from '$lib/utils/api';
 import { errorReason } from '$lib/utils/errors';
 
@@ -75,10 +75,3 @@ export function categoryShown(list: readonly DiscoveryCategoryInfo[], slug: stri
   return { slug: other.slug, name: other.name, icon: other.icon, note: goneCategoryNote() };
 }
 
-/** The value a Category drop-down starts on: the stored one when it exists, else Other. */
-export function pickableCategory(list: readonly DiscoveryCategoryInfo[], slug: string | undefined | null): string {
-  return categoryShown(list, slug).slug;
-}
-
-/** The current list, outside a component. */
-export const currentDiscoveryCategories = () => get(discoveryCategories).list;

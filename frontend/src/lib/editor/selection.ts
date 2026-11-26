@@ -172,19 +172,9 @@ export function tickedParts(d: LayoutDashboard, ids: string[]): { total: string;
   return { total, what: `${tiles > 0 ? `${counted(tiles, 0)} and ` : ''}${folderWords}${inside}` };
 }
 
-/** The ticked row's whole count as one line ("3 ticked: 2 tiles and Services (and the 2 tiles in it)"). */
-export function tickedWords(d: LayoutDashboard, ids: string[]): string {
-  const { total, what } = tickedParts(d, ids);
-  return what ? `${total}: ${what}` : total;
-}
-
 /** Ticked tabs, as the ticked row says it: "1 ticked: 1 tab", "2 ticked: 2 tabs". */
 export function tabsTickedParts(n: number): { total: string; what: string } {
   return { total: `${n} ticked`, what: plural(n, 'tab') };
-}
-export function tabsTickedWords(n: number): string {
-  const { total, what } = tabsTickedParts(n);
-  return `${total}: ${what}`;
 }
 
 /** The ticked tabs, as a menu names them: "the 1 ticked tab", "the 2 ticked tabs" (the same noun rule as plural). */

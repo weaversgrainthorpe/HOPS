@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 import {
-  documentIds, setFolderBackground, setLook, addNode, blankTile, blankFolder, placementsFor,
+  documentIds, setLook, addNode, blankTile, blankFolder, placementsFor,
   moveOrCopyTo, tileProblem, editNode, duplicate, editTab, editFolder
 } from './editorActions';
 import { dirty, session, undo, redo } from '$lib/stores/editSession';
@@ -174,32 +174,6 @@ describe('editorActions', () => {
     expect(t.root.columns).toBe(48);
     expect(nodeIn(draft(), 'b')!.placement).toEqual(p(2, 0));
     expect(get(session)!.undo).toHaveLength(1);
-  });
-
-  it('setFolderBackground is one undoable draft edit; undefined clears it', () => {
-    const bg = { inherit: true, type: 'image' as const, value: '/backgrounds/a.jpg', opacity: 0.5 };
-    expect(setFolderBackground('f1', bg)).toBe(true);
-    expect((nodeIn(draft(), 'f1') as FolderNode).background).toEqual(bg);
-    expect(get(session)!.undo).toHaveLength(1);
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(setFolderBackground('f1', undefined)).toBe(true);
-    expect(nodeIn(draft(), 'f1')).not.toHaveProperty('background');
-    expect(get(session)!.undo).toHaveLength(2);
-    undo();
-    expect((nodeIn(draft(), 'f1') as FolderNode).background).toEqual(bg);
-    undo();
-    expect((nodeIn(draft(), 'f1') as FolderNode).background).toBeUndefined();
-    expect(get(dirty)).toBe(false);
-  });
-
-  it('setFolderBackground refuses a tile or a missing id visibly, leaving the draft alone', () => {
-    const err = vi.spyOn(toast, 'error');
-    err.mockClear();
-    const before = draft();
-    expect(setFolderBackground('a', { type: 'color', value: '#000000' })).toBe(false);
-    expect(setFolderBackground('nope', { type: 'color', value: '#000000' })).toBe(false);
-    expect(draft()).toBe(before);
-    expect(err).toHaveBeenCalledTimes(2);
   });
 
   it('editTab with a background is ONE undo step; null removes it; undefined leaves it', () => {

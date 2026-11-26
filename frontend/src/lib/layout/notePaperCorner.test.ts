@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { NOTE_PAPER_RADIUS_PX, noteShapeParts, notePaperRounded, noteRules } from './noteShapePaths';
+import { NOTE_PAPER_RADIUS_PX, noteShapeParts, noteRules } from './noteShapePaths';
 
 const src = (p: string) => readFileSync(resolve(process.cwd(), 'src', p), 'utf8');
 const LINE_R = NOTE_PAPER_RADIUS_PX - 0.5;
@@ -31,11 +31,6 @@ describe('the paper corner (Task 137)', () => {
     const m = src('app.css').match(/--rounded-radius:\s*([^;]+);/);
     expect(m, '--rounded-radius').not.toBeNull();
     expect(m![1].trim()).toBe(`${NOTE_PAPER_RADIUS_PX}px`);
-  });
-
-  it('the paper shapes are paper; the bubbles and Rounded are not', () => {
-    expect(['sticky', 'pinned', 'taped', 'index-card'].map(notePaperRounded)).toEqual([true, true, true, true]);
-    expect(['speech', 'thought', 'plain'].map(notePaperRounded)).toEqual([false, false, false]);
   });
 
   const boxes = [{ widthPx: 60, heightPx: 60 }, { widthPx: 160, heightPx: 120 }, { widthPx: 600, heightPx: 140 }, { widthPx: 300, heightPx: 300 }];

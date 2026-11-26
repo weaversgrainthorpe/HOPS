@@ -17,8 +17,6 @@ import { TICK_ROOM_PX } from '$lib/editor/handleFit';
 
 export type ShapeState = 'minimised' | 'open' | 'nested';
 
-/** A minimised folder's name is hidden below this font size; its accessible name stays. */
-export const MINI_NAME_FLOOR_PX = 12;
 /** The smallest tile whose Small name can take two lines of 12 px and leave room for an icon (TileContent's container query). */
 export const SMALL_TWO_LINES_MIN_PX = 50;
 

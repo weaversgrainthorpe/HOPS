@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { orderCategories, sortedCategories, BRANDS_CATEGORY, BRANDS_LABEL, BUILT_IN_GROUPS, brandsLabel, builtInGroupOptions, categoryPhrase, filterCategoryName, isBuiltInGroup, NO_CATEGORY, SYMBOLS_CATEGORY } from './categoryOrder';
+import { orderCategories, sortedCategories, BRANDS_CATEGORY, BRANDS_LABEL, BUILT_IN_GROUPS, builtInGroupOptions, categoryPhrase, filterCategoryName, isBuiltInGroup, NO_CATEGORY, SYMBOLS_CATEGORY } from './categoryOrder';
 
 const c = (id: string, name: string) => ({ id, name });
 
@@ -27,8 +27,8 @@ describe('orderCategories', () => {
 
 describe('Brands and the filter names (Task 150)', () => {
 	it('"Brands (built-in)" only when one of yours is called Brands too (any case)', () => {
-		expect(brandsLabel([{ name: 'Media' }])).toBe(BRANDS_LABEL);
-		expect(brandsLabel([{ name: ' brands ' }])).toBe('Brands (built-in)');
+		expect(filterCategoryName(BRANDS_CATEGORY, [{ id: 'm', name: 'Media' }])).toBe(BRANDS_LABEL);
+		expect(filterCategoryName(BRANDS_CATEGORY, [{ id: 'b', name: ' brands ' }])).toBe('Brands (built-in)');
 	});
 	it('names the reserved values in words', () => {
 		const cats = [{ id: 'm', name: 'Media' }];

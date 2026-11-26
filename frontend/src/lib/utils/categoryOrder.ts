@@ -103,11 +103,6 @@ export function builtInGroupOptions(categories: readonly { name: string }[]): { 
 	return BUILT_IN_GROUPS.map((g) => ({ id: g.id, name: builtInGroupLabel(g.id, categories) }));
 }
 
-/** What the built-in Brands is called in a list that also holds `categories`. */
-export function brandsLabel(categories: readonly { name: string }[]): string {
-	return builtInGroupLabel(BRANDS_CATEGORY, categories);
-}
-
 /** A Category list value's name (a real category, No category, Brands or Symbols), for "Nothing matches … in X". */
 export function filterCategoryName(id: string, categories: readonly { id: string; name: string }[]): string {
 	if (id === NO_CATEGORY) return NO_CATEGORY_LABEL;

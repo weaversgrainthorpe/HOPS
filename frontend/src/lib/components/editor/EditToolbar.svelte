@@ -5,7 +5,6 @@
   import { clearAllSelection, liveTabSelection, selectionInDraft } from '$lib/stores/nodeSelection';
   import { cancelCut, copySelection, cutSelection, pasteInto } from '$lib/stores/nodeClipboard';
   import { openDialog, currentContainer, canvasStacked } from '$lib/editor/editorUi';
-  import { zOrderSelection } from '$lib/editor/editorActions';
   import { deleteSelection } from '$lib/editor/selectionActions';
   import { deleteTabs, TABS_NO_CLIPBOARD } from '$lib/editor/tabActions';
   import { selectionTargets } from '$lib/editor/selection';
@@ -142,16 +141,6 @@
       if ((k === 'z' && e.shiftKey) || (k === 'y' && !e.shiftKey)) { e.preventDefault(); redo(); return; }
       if (k === 's' && !e.shiftKey) { e.preventDefault(); void doSave(); return; }
       if (e.shiftKey) return;
-      // Ctrl+] / Ctrl+[: bring forward / send back (items never overlap, so it says so).
-      // By the character typed (e.key), never e.code: on other layouts that key is e.g. "+" (zoom).
-      const z = k === ']' ? 'forward' : k === '[' ? 'back' : null;
-      if (z) {
-        const ids = targetsNow();
-        if (ids.length === 0) return;
-        e.preventDefault();
-        zOrderSelection(ids, z);
-        return;
-      }
       // Copy/cut only when no text is selected on the page (then the browser copies the text).
       const textSelected = (window.getSelection()?.toString().length ?? 0) > 0;
       // Ticked tabs: Cut and Copy are for tiles and folders (never a silent no-op).

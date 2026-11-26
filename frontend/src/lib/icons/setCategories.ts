@@ -19,7 +19,6 @@ import { SOURCE_LABEL, type PackagedIcon, type PackagedSource } from './packaged
 
 /** The Sources that have categories of their own (Dashboard Icons since Task 150). Simple Icons has none. */
 export type SetSource = 'mdi' | 'font-awesome' | 'dashboard';
-export const SET_SOURCES: readonly SetSource[] = ['mdi', 'font-awesome', 'dashboard'];
 
 export function isSetSource(s: PackagedSource | ''): s is SetSource {
 	return s === 'mdi' || s === 'font-awesome' || s === 'dashboard';

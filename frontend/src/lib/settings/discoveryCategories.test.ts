@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
-import { categoryShown, pickableCategory } from './discoveryCategories';
+import { categoryShown } from './discoveryCategories';
 import { categoryList, BUILTIN_DISCOVERY_CATEGORIES } from '../../test/discoveryCategoryFixture';
 
 describe('categoryShown', () => {
@@ -15,7 +15,6 @@ describe('categoryShown', () => {
     const s = categoryShown(list, 'old-lab');
     expect(s.slug).toBe('other');
     expect(s.note).toContain('Its category no longer exists');
-    expect(pickableCategory(list, 'old-lab')).toBe('other');
   });
   it('before the list is read, shows the stored name, never a guess', () => {
     expect(categoryShown([], 'lab')).toMatchObject({ name: 'lab', note: '' });

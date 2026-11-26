@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 // layout that way), so each case also checks that a converted layout edits exactly as it did.
 import {
   TreeOpError, newNodeId, locate, isDescendant, moveNodes, copyNodes, mergeIntoNewFolder, insertNode,
-  updateNode, deleteNodes, duplicateNode, resizeNode, setZ, reorderTabs, addTab, updateTab, deleteTab,
+  updateNode, deleteNodes, duplicateNode, resizeNode, reorderTabs, addTab, updateTab, deleteTab,
   firstFreeCell, pushAside, assertGridNoOverlap, setFolderDisplay, duplicateTab
 } from './treeOps';
 import type { Container, FolderNode, LayoutDashboard, LayoutNode, Placement } from '../types/layout';
@@ -338,53 +338,6 @@ describe('resizeNode', () => {
   });
 });
 
-describe('setZ', () => {
-  it('forward goes above siblings, back below', () => {
-    const d = dash();
-    const f = setZ(d, 'a', 'forward');
-    expect(byId(rootOf(f), 'a').placement!.z).toBe(1);
-    const f2 = setZ(f, 'b', 'forward');
-    expect(byId(rootOf(f2), 'b').placement!.z).toBe(2);
-    expect(setZ(f2, 'b', 'forward')).toEqual(f2);
-    const b = setZ(d, 'c', 'back');
-    expect(byId(rootOf(b), 'c').placement!.z).toBe(-1);
-    expect(() => setZ(d, 'nope', 'back')).toThrow(TreeOpError);
-    expect(() => setZ(d, 'x', 'back')).toThrow(TreeOpError); // inside a folder: an order, no stacking
-  });
-
-  const zDash = (zs: Record<string, number>): LayoutDashboard =>
-    deepFreeze({
-      id: 'd', name: 'D', path: '/d', revision: 1,
-      tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: Object.entries(zs).map(([id, z], i) => tile(id, p(2 * i, 0, 2, 2, z))) } }]
-    } as LayoutDashboard);
-  const zOf = (d: LayoutDashboard, id: string) => byId(rootOf(d), id).placement!.z!;
-
-  it('reads stored z clamped to ±1000 (an out-of-range z does not block forward / back)', () => {
-    const d = zDash({ a: 0, b: 5000 });
-    const f = setZ(d, 'a', 'forward');
-    expect(zOf(f, 'a')).toBeGreaterThan(Math.min(1000, zOf(f, 'b')));
-    expect(zOf(f, 'a')).toBeLessThanOrEqual(1000);
-  });
-
-  it('at the +1000 limit with a tie, siblings are renumbered (stacking kept) so forward really moves past', () => {
-    const d = zDash({ a: 1000, b: 1000, c: 3 });
-    const f = setZ(d, 'a', 'forward'); // a ties b at the limit, below it in DOM order
-    expect(f).not.toBe(d);
-    expect(zOf(f, 'a')).toBeGreaterThan(zOf(f, 'b'));
-    expect(zOf(f, 'b')).toBeGreaterThan(zOf(f, 'c')); // the others keep their stacking
-    expect(zOf(f, 'a')).toBeLessThanOrEqual(1000);
-  });
-
-  it('at the -1000 limit with a tie, back renumbers and moves below', () => {
-    const d = zDash({ a: -1000, b: -1000, c: 7 });
-    const f = setZ(d, 'b', 'back');
-    expect(f).not.toBe(d);
-    expect(zOf(f, 'b')).toBeLessThan(zOf(f, 'a'));
-    expect(zOf(f, 'a')).toBeLessThan(zOf(f, 'c'));
-    expect(zOf(f, 'b')).toBeGreaterThanOrEqual(-1000);
-  });
-});
-
 describe('tabs', () => {
   it('reorderTabs / addTab / updateTab / deleteTab', () => {
     const d = dash();
@@ -598,7 +551,6 @@ describe('purity', () => {
     deleteNodes(d, ['f1']);
     duplicateNode(d, 'f1', all);
     resizeNode(d, 'f1', 6, 8);
-    setZ(d, 'a', 'forward');
     reorderTabs(d, ['t2', 't1']);
     addTab(d, 'n');
     updateTab(d, 't1', { name: 'n' });

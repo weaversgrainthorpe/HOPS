@@ -13,12 +13,11 @@ import TabCanvas from '$lib/components/layout/TabCanvas.svelte';
 import EditToolbar from './EditToolbar.svelte';
 import DragLayer from '$lib/editor/drag/DragLayer.svelte';
 import { drag, setDragEnv, resetDragForTests, setActiveTab } from '$lib/editor/drag/dragController';
-import { session, undo } from '$lib/stores/editSession';
+import { session, undo, apply } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import { toggleNode, clearSelection } from '$lib/stores/nodeSelection';
-import { zOrder } from '$lib/editor/editorActions';
 import { setLayout, resetEditor, startSession, draft, nodeIn } from './editorTestKit';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
 let width = 1440;
 class RO {
@@ -261,41 +260,38 @@ describe('keyboard resize and z-order', () => {
     expect(draft()).toBe(before);
   });
 
-  it('a stored z still renders (setZ on a tab item)', async () => {
+  it('a stored z still renders on a tab item', async () => {
     width = 1280;
     const { container, refresh } = canvas('t2');
     await tick();
     const z = (id: string) => Number((container.querySelector(`[data-node-id="${id}"]`) as HTMLElement).style.zIndex);
-    expect(zOrder('fa', 'forward')).toBe(true);
+    // A z stored before free layout went (no screen sets one now).
+    const withZ = (d: LayoutDashboard): LayoutDashboard => ({
+      ...d,
+      tabs: d.tabs.map((t) => ({
+        ...t,
+        root: { ...t.root, children: t.root.children.map((n) => (n.id === 'fa' ? ({ ...n, placement: { ...n.placement!, z: 1 } } as LayoutNode) : n)) }
+      }))
+    });
+    expect(apply('z', withZ)).toBe(true);
     await refresh();
     expect(nodeIn(draft(), 'fa')!.placement!.z).toBe(1);
     expect(z('fa')).toBeGreaterThan(z('fb'));
   });
 
-  it('Ctrl with a key that is not ] / [ (another layout\'s BracketRight key, e.g. "+") is left alone', async () => {
-    render(EditToolbar, { tabId: 't2', onAddTab: () => {} });
-    toggleNode('fa', false);
-    const before = draft();
-    const ev = new KeyboardEvent('keydown', { key: '+', code: 'BracketRight', ctrlKey: true, bubbles: true, cancelable: true });
-    window.dispatchEvent(ev);
-    expect(draft()).toBe(before);
-    expect(ev.defaultPrevented).toBe(false);
-  });
-
-  it('Ctrl+] / Ctrl+[ change nothing and say why (items never overlap; there is no free layout); ignored while typing', async () => {
+  it('Ctrl+] and Ctrl+[ are retired (tiles and folders never overlap): the editor leaves them to the page', async () => {
     render(EditToolbar, { tabId: 't1', onAddTab: () => {} });
-    const spy = vi.spyOn(toast, 'info');
+    const info = vi.spyOn(toast, 'info');
     toggleNode('a', false);
+    info.mockClear();
     const before: LayoutDashboard = draft();
-    await fireEvent.keyDown(window, { key: ']', ctrlKey: true });
-    await fireEvent.keyDown(window, { key: '[', ctrlKey: true });
+    for (const key of [']', '[']) {
+      const ev = new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true });
+      window.dispatchEvent(ev);
+      expect(ev.defaultPrevented).toBe(false);
+    }
     expect(draft()).toBe(before);
-    expect(spy).toHaveBeenLastCalledWith(expect.stringMatching(/never overlap/i));
-    spy.mockClear();
-    const input = document.createElement('input');
-    document.body.appendChild(input);
-    await fireEvent.keyDown(input, { key: ']', ctrlKey: true });
-    expect(spy).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 });
 

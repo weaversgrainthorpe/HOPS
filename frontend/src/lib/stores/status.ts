@@ -115,20 +115,6 @@ function failed(previous: StatusInfo | undefined, message: string): StatusInfo {
 }
 
 /**
- * Fetch one entry's status. A failed fetch is NEVER hidden: it returns the
- * previous value (if any) marked with `fetchError`, so tiles can show a
- * degraded "unavailable/stale" state instead of last status posing as current.
- */
-export async function fetchStatus(entryId: string, previous?: StatusInfo): Promise<StatusInfo> {
-  try {
-    return toInfo(await apiGetStatus(entryId));
-  } catch (error) {
-    logError('Status fetch', error);
-    return failed(previous, errorReason(error));
-  }
-}
-
-/**
  * The most bytes one batch read's query may take (fix round 2, I-B): a proxy in front of HOPS refuses a
  * long request line (nginx's default buffer is 8 KB), so a request stays well under that — about 80 tile
  * ids of today's length.

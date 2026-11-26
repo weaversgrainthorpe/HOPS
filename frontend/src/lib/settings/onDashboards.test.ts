@@ -1,8 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { sameLink, linkKey, tilePlaces, rowPlaces, alreadyPlaces, alreadyMark, alreadyCountText, ALREADY_RULE } from './onDashboards';
+import { linkKey, tilePlaces, rowPlaces, alreadyPlaces, alreadyMark, alreadyCountText, ALREADY_RULE } from './onDashboards';
 import type { LayoutDoc } from '$lib/types/layout';
 
-describe('sameLink: normalised links (Task 142)', () => {
+// Two links are the same site when their linkKeys match (and they are web addresses).
+const sameLink = (a: string, b: string) => {
+	const ka = linkKey(a);
+	return ka !== null && ka === linkKey(b);
+};
+
+describe('linkKey: normalised links (Task 142)', () => {
 	it('scheme and host in any case, the usual port, a final slash: the same link', () => {
 		expect(sameLink('HTTPS://Jellyfin.Example.com:443/', 'https://jellyfin.example.com')).toBe(true);
 		expect(sameLink('http://nas.lan:80/app/', 'http://nas.lan/app')).toBe(true);

@@ -37,12 +37,6 @@ export function linkKey(raw: string | null | undefined): string | null {
 	return `${scheme}//${host}${port}${path}`;
 }
 
-/** True when two links are the same site (linkKey). */
-export function sameLink(a: string | null | undefined, b: string | null | undefined): boolean {
-	const ka = linkKey(a);
-	return ka !== null && ka === linkKey(b);
-}
-
 /** Which of the row's links matched a tile: its Tile address, or another of its paths. */
 export type MatchBy = 'address' | 'path';
 

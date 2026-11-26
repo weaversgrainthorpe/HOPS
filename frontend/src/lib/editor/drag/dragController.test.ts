@@ -19,7 +19,7 @@ import { tick } from 'svelte';
 import TabCanvas from '$lib/components/layout/TabCanvas.svelte';
 import DragLayer from './DragLayer.svelte';
 import {
-  drag, dragSource, resizeSource, tabSource, resolveDrop, setDragEnv, resetDragForTests, setActiveTab, setTabSwitcher, switchTabWithinDrag, railEdgeStep, OPEN_DWELL_MS,
+  drag, dragSource, resizeSource, tabSource, resolveDrop, setDragEnv, resetDragForTests, setActiveTab, setTabSwitcher, crumbAction, railEdgeStep, OPEN_DWELL_MS,
   type DragState
 } from './dragController';
 import * as api from '$lib/utils/api';
@@ -493,7 +493,8 @@ describe('touch handling', () => {
     setActiveTab('t1');
     startMouseDrag(el, 50, 50);
     flush();
-    switchTabWithinDrag(() => setActiveTab('t2'));
+    setTabSwitcher((id) => { setActiveTab(id); return true; });
+    crumbAction('tab:t2')!(); // the drag's own switch, as its tab dwell or a crumb makes it
     expect(get(drag)).not.toBeNull();
   });
 

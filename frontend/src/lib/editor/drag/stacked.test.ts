@@ -14,7 +14,7 @@ import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 import type { ContainerRef } from '../treeOps';
 import { hitTest, registerContainer, unregisterContainer, type HitResult } from './hitTest';
 import {
-  drag, dragSource, setDragEnv, resetDragForTests, setActiveTab, switchTabWithinDrag, MERGE_DWELL_MS
+  drag, dragSource, setDragEnv, resetDragForTests, setActiveTab, setTabSwitcher, crumbAction, MERGE_DWELL_MS
 } from './dragController';
 import TabCanvas from '$lib/components/layout/TabCanvas.svelte';
 import EditToolbar from '$lib/components/editor/EditToolbar.svelte';
@@ -274,7 +274,8 @@ describe('stacked (phone) drag: folders, merge and other tabs', () => {
       { id: 'z', box: { left: 0, top: 0, width: 120, height: 120 } },
       { id: 'a', box: { left: 120, top: 0, width: 120, height: 120 } }
     ];
-    switchTabWithinDrag(() => setActiveTab('t2')); // as the drag's tab dwell does
+    setTabSwitcher((id) => { setActiveTab(id); return true; });
+    crumbAction('tab:t2')!(); // the drag's own switch, as its tab dwell or a crumb makes it
     expect(get(drag)).not.toBeNull();
     document.body.dispatchEvent(pe('pointermove', 5, 60));
     flush();
@@ -295,7 +296,8 @@ describe('switching tab clears the selection (M1): actions only act on what you 
     toggleNode('a', true);
     toggleNode('b', true);
     dragTo('a', [60, 60], [60, 60]);
-    switchTabWithinDrag(() => setActiveTab('t2'));
+    setTabSwitcher((id) => { setActiveTab(id); return true; });
+    crumbAction('tab:t2')!(); // the drag's own switch, as its tab dwell or a crumb makes it
     expect(get(drag)).not.toBeNull();
     expect([...get(selectedNodes)]).toEqual(['a', 'b']);
   });

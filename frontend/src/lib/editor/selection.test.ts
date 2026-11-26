@@ -1,6 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { inReadingOrder, topLevel, selectionTargets, tickedWords, tickedParts, tabsTickedWords, counted } from './selection';
+import { inReadingOrder, topLevel, selectionTargets, tickedParts, tabsTickedParts, counted } from './selection';
 import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+
+// The ticked row's whole count as one line, as the row shows its two parts.
+const tickedWords = (dd: LayoutDashboard, ids: string[]) => {
+  const { total, what } = tickedParts(dd, ids);
+  return what ? `${total}: ${what}` : total;
+};
+const tabsTickedWords = (n: number) => {
+  const { total, what } = tabsTickedParts(n);
+  return `${total}: ${what}`;
+};
 
 const tile = (id: string, x?: number, y?: number): LayoutNode =>
   ({ kind: 'tile', id, name: id, url: 'http://x', ...(x !== undefined ? { placement: { x, y, w: 4, h: 4 } } : {}) }) as unknown as LayoutNode;

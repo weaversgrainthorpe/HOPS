@@ -1,78 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import fixture from '../../../../backend/internal/configdoc/testdata/status_checks_cases.json';
 import {
-  dashboardBase, isCheckableTile, resolveStatusChecks, tileSetting, gateSetting, gatesAbove, gatePlace, levelNameIn,
+  dashboardBase, isCheckableTile, tileSetting, gateSetting, gatesAbove, gatePlace, levelNameIn,
   disabledTooltip, tileMayBeChecked
 } from './statusChecks';
 import type { LayoutDashboard } from '$lib/types/layout';
-
-// The resolver matrix shared with the Go test: every case must pass here too, so the
-// dialogs' "effect" text can never drift from what the checker does.
-// Conventions: backend/internal/configdoc/testdata/status_checks_cases.README.md.
-interface Case {
-  name: string;
-  global: boolean;
-  dashboardOverride: boolean | null;
-  tab: boolean | null | 'invalid';
-  folders: (boolean | null | 'invalid')[];
-  tile: boolean | null | 'absent' | 'noEnabled' | 'invalid';
-  want: { on: boolean; source: string; sourceIdx?: number; sourceId?: string };
-}
-
-const cases = fixture as unknown as Case[];
-const on = { id: 'x', statusCheck: { type: 'http', enabled: true } };
-
-function level(o: Record<string, unknown>, v: boolean | null | 'invalid') {
-  if (v === 'invalid') o.statusChecksEnabled = 'yes';
-  else if (v !== null) o.statusChecksEnabled = v;
-  return o;
-}
-
-function tileOf(v: Case['tile']): Record<string, unknown> {
-  const t: Record<string, unknown> = { id: 'x', kind: 'tile' };
-  if (v === 'absent') return t;
-  if (v === 'noEnabled') t.statusCheck = { type: 'http' };
-  else if (v === 'invalid') t.statusCheck = { type: 'http', enabled: 'yes' };
-  else t.statusCheck = { type: 'http', enabled: v };
-  return t;
-}
-
-describe('resolveStatusChecks: the shared fixture (same cases as the Go resolver)', () => {
-  it('has cases', () => {
-    expect(cases.length).toBeGreaterThan(10);
-  });
-  for (const c of cases) {
-    it(c.name, () => {
-      const base = dashboardBase('d', c.dashboardOverride, c.global);
-      const tab = level({ id: 't' }, c.tab);
-      const folders = c.folders.map((f, i) => level({ id: `f${i}`, kind: 'folder' }, f));
-      const got = resolveStatusChecks(base, tab, folders, tileOf(c.tile));
-      let wantId = ({ global: '', dashboard: 'd', tab: 't', tile: 'x' } as Record<string, string>)[c.want.source];
-      if (c.want.source === 'folder') wantId = `f${c.want.sourceIdx}`;
-      if (c.want.sourceId !== undefined) wantId = c.want.sourceId;
-      expect(got).toEqual({ on: c.want.on, source: c.want.source, sourceId: wantId });
-    });
-  }
-});
-
-describe('resolveStatusChecks without the top gates', () => {
-  it('even a tile that is Off waits for the base (a Disabled gate above would be named instead)', () => {
-    expect(resolveStatusChecks(null, { id: 't' }, [], { id: 'x', statusCheck: { enabled: false } })).toBeNull();
-  });
-  it('answers an invalid level before the base is needed', () => {
-    expect(resolveStatusChecks(null, { id: 't' }, [{ id: 'f0', statusChecksEnabled: 1 }], on)).toEqual({
-      on: false, source: 'invalid', sourceId: 'f0'
-    });
-  });
-  it('returns null (unknown — never a guess) for an On tile until the base is known', () => {
-    expect(resolveStatusChecks(null, { id: 't', statusChecksEnabled: false }, [{ id: 'f0' }], on)).toBeNull();
-  });
-  it('a wrong-typed dashboard override is ignored (as Resolve does): the dashboard stays Enabled', () => {
-    expect(dashboardBase('d', 'yes', true)).toEqual({ dashboardId: 'd', global: true, dashboard: true });
-    expect(dashboardBase('d', true, false)).toEqual({ dashboardId: 'd', global: false, dashboard: true });
-    expect(dashboardBase('d', false, true)).toEqual({ dashboardId: 'd', global: true, dashboard: false });
-  });
-});
 
 describe('gatesAbove', () => {
   const base = (global: boolean, dashboard: boolean) => ({ dashboardId: 'd', global, dashboard });

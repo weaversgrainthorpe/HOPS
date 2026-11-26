@@ -2497,11 +2497,6 @@ export async function getIconWebAddresses(): Promise<{ addresses: IconWebAddress
   return fetchAPI('/icons/web-addresses');
 }
 
-/** Retry for several icon addresses (copyEachIntoHops). */
-export function copyIconsIntoHops(urls: string[]): Promise<CopyManyResult> {
-  return copyEachIntoHops(urls, copyIconIntoHops);
-}
-
 /** Retry for one icon address: fetched now into Your icons and put in place (one per request). */
 export async function copyIconIntoHops(url: string): Promise<{ copied: Record<string, string>; failed: Record<string, string> }> {
   return fetchAPI('/icons/web-addresses', { method: 'POST', body: JSON.stringify({ url }) });

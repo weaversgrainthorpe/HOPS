@@ -36,7 +36,7 @@ import {
 import { selectedNodes } from './nodeSelection';
 import {
 	TreeOpError, moveNodes, updateNode, resizeNode, addTab, reorderTabs, deleteNodes, insertNode,
-	setZ, updateTab, mergeIntoNewFolder
+	updateTab, mergeIntoNewFolder
 } from '$lib/editor/treeOps';
 import ConflictBanner from '$lib/components/ConflictBanner.svelte';
 import ParkedDraftBanner from '$lib/components/ParkedDraftBanner.svelte';
@@ -153,7 +153,6 @@ describe('apply / undo / redo', () => {
 		apply('into folder', (d) => moveNodes(d, ['a'], { tabId: 't1', folderId: 'f1' }, []));
 		apply('merge', (d) => mergeIntoNewFolder(d, ['z'], 'c', allIds).dashboard);
 		apply('paste', (d) => insertNode(d, tile('new', p(0, 0)), { tabId: 't2' }, p(0, 0)));
-		apply('z', (d) => setZ(d, 'b', 'forward'));
 		apply('tab name', (d) => updateTab(d, 't2', { name: 'Renamed' }));
 		apply('delete', (d) => deleteNodes(d, ['x']));
 		expect(get(dirty)).toBe(true);

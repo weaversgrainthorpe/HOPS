@@ -647,6 +647,9 @@ background picker and message in HOPS look and read the same.
 - Scans no longer guess app names under your home domain: it made scans
   much slower and added almost nothing an address scan doesn't find. If your
   apps sit behind a reverse proxy, use Sites from a file.
+- **Ctrl+]** and **Ctrl+[** (bring forward, send back) in edit mode. Tiles
+  and folders never overlap, so there is nothing to bring forward or send
+  back; the keys now do nothing in HOPS.
 - For scripts that call HOPS's server addresses directly: the address that
   saved one dashboard's own settings (`PUT /api/dashboards/{id}/settings`)
   is gone. Send the setting changes with the dashboard instead, as `settings`

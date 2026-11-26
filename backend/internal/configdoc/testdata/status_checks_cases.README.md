@@ -1,7 +1,7 @@
 # status_checks_cases.json
 
-The status-check gate matrix, shared by the Go test
-(`configdoc/statuschecks_test.go`) and the frontend resolver test.
+The status-check gate matrix, run by the Go test
+(`configdoc/statuschecks_test.go`).
 
 A tile is checked only when the tile is On and every gate on its path is
 Enabled (global, dashboard, tab, folders outermost first).

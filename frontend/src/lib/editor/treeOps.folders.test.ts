@@ -3,7 +3,7 @@
 // 24-column cells and doubled by `p`, as 3.2 converts every 3.1 layout.
 import { describe, it, expect } from 'vitest';
 import {
-  TreeOpError, insertIntoFolder, groupIntoNewFolder, assertGridNoOverlap, reorderInFolder, moveBetween, moveNodes, copyNodes, mergeIntoNewFolder,
+  TreeOpError, groupIntoNewFolder, assertGridNoOverlap, moveBetween, moveNodes, copyNodes, mergeIntoNewFolder,
   duplicateNode, pasteSnapshot, insertNode, extractFolder, resolveContainer, resizedPlacement, firstFreeCell, fitFolderMinimum
 } from './treeOps';
 import * as treeOps from './treeOps';
@@ -66,46 +66,9 @@ const node = (list: LayoutNode[], id: string) => list.find((n) => n.id === id)!;
 
 describe('the removed free-mode code', () => {
   it('has no conversion path any more', () => {
-    for (const gone of ['convertNode', 'adaptNode', 'originOf', 'freeSide', 'setTabLayout', 'setFolderLayout']) {
+    for (const gone of ['convertNode', 'adaptNode', 'originOf', 'freeSide', 'setTabLayout', 'setFolderLayout', 'setZ']) {
       expect((treeOps as Record<string, unknown>)[gone]).toBeUndefined();
     }
-  });
-});
-
-describe('insertIntoFolder', () => {
-  it('inserts a new node at an index, with no placement', () => {
-    const d = insertIntoFolder(dash(), 'f1', tile('n', p(3, 3)), 1);
-    expect(order(d, 'f1')).toEqual(['x', 'n', 'y', 'f2']);
-    expect('placement' in node(folderIn(d, 'f1').content.children, 'n')).toBe(false);
-  });
-  it('an index past the end appends; a negative one inserts first', () => {
-    expect(order(insertIntoFolder(dash(), 'f1', tile('n'), 99), 'f1')).toEqual(['x', 'y', 'f2', 'n']);
-    expect(order(insertIntoFolder(dash(), 'f1', tile('n'), -1), 'f1')).toEqual(['n', 'x', 'y', 'f2']);
-  });
-  it('works at depth', () => {
-    expect(order(insertIntoFolder(dash(), 'f2', tile('n'), 0), 'f2')).toEqual(['n', 'z']);
-  });
-  it('refuses a bad index, a used id, a tile as the folder and an unknown folder', () => {
-    expect(() => insertIntoFolder(dash(), 'f1', tile('n'), NaN)).toThrow(TreeOpError);
-    expect(() => insertIntoFolder(dash(), 'f1', tile('n'), 1.5)).toThrow(TreeOpError);
-    expect(() => insertIntoFolder(dash(), 'f1', tile('a'), 0)).toThrow(/already on this dashboard/);
-    expect(() => insertIntoFolder(dash(), 'a', tile('n'), 0)).toThrow(TreeOpError);
-    expect(() => insertIntoFolder(dash(), 'nope', tile('n'), 0)).toThrow(/no longer exists/);
-  });
-});
-
-describe('reorderInFolder', () => {
-  it('moves a child to a new index in the same folder', () => {
-    expect(order(reorderInFolder(dash(), 'f1', 'x', 2), 'f1')).toEqual(['y', 'f2', 'x']);
-    expect(order(reorderInFolder(dash(), 'f1', 'f2', 0), 'f1')).toEqual(['f2', 'x', 'y']);
-  });
-  it('the same index changes nothing (the same dashboard: no undo step)', () => {
-    const d = dash();
-    expect(reorderInFolder(d, 'f1', 'y', 1)).toBe(d);
-  });
-  it('refuses a node that is not a direct child', () => {
-    expect(() => reorderInFolder(dash(), 'f1', 'z', 0)).toThrow(TreeOpError);
-    expect(() => reorderInFolder(dash(), 'f1', 'a', 0)).toThrow(TreeOpError);
   });
 });
 

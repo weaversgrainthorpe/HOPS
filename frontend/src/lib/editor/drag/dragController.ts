@@ -2125,7 +2125,6 @@ export function tabSource(el: HTMLElement, params: TabSourceParams) {
 // ---- the active tab: a drag is resolved against the tab it is shown on
 
 let activeTab: string | null = null;
-let deliberateSwitch = false;
 /** The tab the drag itself asked to switch to (the switch reaches setActiveTab after a render). */
 let allowedTab: string | null = null;
 let tabSwitcher: ((tabId: string) => boolean | void) | null = null;
@@ -2140,7 +2139,7 @@ export function setActiveTab(tabId: string | null): void {
   const prev = activeTab;
   activeTab = tabId;
   if (prev === tabId) return;
-  const dragSwitch = !!current && (deliberateSwitch || (allowedTab !== null && tabId === allowedTab));
+  const dragSwitch = !!current && allowedTab !== null && tabId === allowedTab;
   // Clears the selection unless the drag made the switch, or it was asked to keep it (nodeSelection).
   viewedTabChanged(tabId, { keep: dragSwitch });
   if (current && dragSwitch) {
@@ -2174,16 +2173,6 @@ function switchDragTab(tabId: string): void {
   }
   // A switch that did not happen must not leave a later, unrelated tab change pre-approved.
   if (ok === false && activeTab !== tabId) allowedTab = null;
-}
-
-/** For a tab switch the drag itself asks for (the tab dwell): the drag continues. */
-export function switchTabWithinDrag(fn: () => void): void {
-  deliberateSwitch = true;
-  try {
-    fn();
-  } finally {
-    deliberateSwitch = false;
-  }
 }
 
 // A drag never survives a change to the draft it was resolved against (an undo, a save
@@ -2229,7 +2218,6 @@ export function resetDragForTests(): void {
   env = domEnv;
   activeTab = null;
   resetViewedTabForTests();
-  deliberateSwitch = false;
   allowedTab = null;
   tabSwitcher = null;
 }

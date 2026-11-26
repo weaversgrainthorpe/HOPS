@@ -10,7 +10,7 @@ import type {
 } from './treeOps';
 import {
   TreeOpError, cellIsFree, copyNodes, deleteNodes, extractFolder, duplicateNode, firstFreeCell,
-  insertNode, locate, moveNodes, newNodeId, resolveContainer, setFolderDisplay, setZ,
+  insertNode, locate, moveNodes, newNodeId, resolveContainer, setFolderDisplay,
   addTab, assertFolderLook, fitFolderMinimum, placeNode, pushAside, resizedPlacement,
   updateNode, updateTab
 } from './treeOps';
@@ -663,31 +663,6 @@ export function makeFolderBigEnough(id: string): boolean {
   return apply('Make folder big enough', (dd) => fitFolderMinimum(dd, id));
 }
 
-/** Bring forward / Send back (menu and Ctrl+] / Ctrl+[): one undo step, or a toast when already there. */
-export function zOrder(id: string, dir: 'forward' | 'back'): boolean {
-  const before = currentDraft();
-  const ok = apply(dir === 'forward' ? 'Bring forward' : 'Send back', (dd) => setZ(dd, id, dir));
-  if (ok && before && currentDraft() === before) {
-    toast.info(dir === 'forward' ? 'It is already in front of everything here.' : 'It is already behind everything here.');
-  }
-  return ok;
-}
-
-/**
- * Ctrl+] / Ctrl+[ on the selection. Every tab is a grid (free layout is removed), where items
- * never overlap, so this changes nothing and says why — never a silent no-op.
- */
-export function zOrderSelection(ids: string[], _dir: 'forward' | 'back'): boolean {
-  const d = currentDraft();
-  if (!d || ids.length === 0) return false;
-  if (!containerOfNode(d, ids[0])) {
-    toast.error('That tile or folder is no longer on this dashboard.');
-    return false;
-  }
-  toast.info('Tiles and folders never overlap, so there is nothing to bring forward or send back.');
-  return false;
-}
-
 /** Move or copy items to another container on THIS dashboard (a tab's end, below everything; a folder's end). */
 export function moveOrCopyTo(ids: string[], to: ContainerRef, mode: 'move' | 'copy'): boolean {
   const d = currentDraft();
@@ -816,15 +791,6 @@ export function addTabWith(f: TabFields): string | null {
 
 export function editTab(tabId: string, f: TabFields): boolean {
   return apply('Edit tab', (dd) => applyTabFields(dd, tabId, f));
-}
-
-/**
- * A folder's background: one undoable draft edit. `undefined` removes the
- * key (no background of its own); the inherit form keeps its stored picture.
- * A missing id or a non-folder is refused (apply toasts the TreeOpError).
- */
-export function setFolderBackground(folderId: string, background: Background | undefined): boolean {
-  return apply('Folder background', (dd) => folderWithBackground(dd, folderId, background));
 }
 
 /** The draft with one folder's background set (undefined removes the key). Throws for a non-folder. */
