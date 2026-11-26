@@ -1,26 +1,23 @@
 /**
- * The world map of Settings › Global settings › Time zone (Tasks 175, 176 and 182): the row's one way to choose
- * a time zone. Every time zone's area and main city are HOPS's own (written by
- * scripts/generate-zone-map.mjs from timezone-boundary-builder's zone shapes, © OpenStreetMap
- * contributors, ODbL, and tzdata's zone1970.tab), fetched only when Settings › Global settings shows the map,
- * so no dashboard ever carries them (tenet 4): they are built as two files of their own, which the service
- * worker leaves until the map is opened (swCache.precacheList).
+ * The world map of Settings › Global settings › Time zone (Tasks 175, 176, 182 and 185): the row's one way to choose
+ * a time zone. Every time zone's area and hours are HOPS's own (written by scripts/generate-zone-map.mjs from
+ * timezone-boundary-builder's zone shapes, © OpenStreetMap contributors, ODbL, and tzdata's zone1970.tab, backward
+ * and zic input), fetched only when Settings › Global settings shows the map, so no dashboard ever carries them
+ * (tenet 4): they are built as two files of their own, which the service worker leaves until the map is opened
+ * (swCache.precacheList).
+ *
+ * The map is coloured by hour (Task 185, owner 2026-11-26: "Hour bands, place behind it"): each area by its standard
+ * (winter) offset from UTC, so it never changes with the seasons. A click still picks that area's own zone, so HOPS
+ * keeps the place's summer-time rules (tenet 13); nothing visible names a city or a zone, only hours.
  *
  * Everything here works in the map's own units (tenths of a degree); the component turns a pointer's
  * place into them.
  */
-import { readable, type Readable } from 'svelte/store';
+import { readable, writable, type Readable } from 'svelte/store';
 import shapesUrl from './zoneMap/zone-shapes.json?url&no-inline';
-import citiesUrl from './zoneMap/zone-cities.json?url&no-inline';
-import { formatDateIn, hopsNow } from '$lib/utils/dateTime';
+import hoursUrl from './zoneMap/zone-hours.json?url&no-inline';
+import { formatDateIn, hopsNow, zoneOffsetsInYear } from '$lib/utils/dateTime';
 import { isBackendDownStatus } from '$lib/utils/errors';
-
-/** One time zone's main city: its zone name and its place on the map. */
-export interface ZoneCity {
-	zone: string;
-	x: number;
-	y: number;
-}
 
 /** One time zone's area: its outline as an SVG path, and the same outline read for the inside test. */
 export interface ZoneShape {
@@ -32,23 +29,52 @@ export interface ZoneShape {
 	box: [number, number, number, number];
 }
 
+/** A time zone's hours: its standard (winter) offset from UTC in minutes, and its summer time, if it has one. */
+export interface ZoneHours {
+	std: number;
+	/** The summer offset and the days ("MM-DD", in the data's year) summer time starts and ends ('' when not known: the
+	 *  browser's answer, zoneHoursOf); null: no summer time. */
+	summer: { offset: number; starts: string; ends: string } | null;
+}
+
+/** One group inside an hour band: the zones with the same hours (the same summer time on the same dates). */
+export interface HourGroup {
+	hours: ZoneHours;
+	/** The zones in it, in zone1970.tab's order; the first stands for the group (Enter chooses it). */
+	zones: string[];
+}
+
+/** One hour band: every zone with that standard offset, in groups. */
+export interface HourBand {
+	std: number;
+	/** No summer time first, then by the day summer time starts. */
+	groups: HourGroup[];
+}
+
 export interface ZoneMapData {
 	width: number;
 	height: number;
-	/** Every zone with an area big enough to see; a zone without one (a small island) has its dot only. */
+	/** Every zone with an area big enough to see. */
 	shapes: ZoneShape[];
 	/** Land no time zone covers (a sector of Antarctica): drawn as land, picked as nothing. */
 	unzoned: { d: string; rings: number[][]; box: [number, number, number, number] } | null;
-	cities: ZoneCity[];
+	/** Every zone on the map (tzdata's zone1970.tab, in its order) with its hours. */
+	zones: string[];
+	/** The hours of every zone on the map, and of the names that are no place (UTC, Etc/GMT+5, …). */
+	hours: Map<string, ZoneHours>;
+	/** The hour bands, west to east (standard offsets in use, smallest first). */
+	bands: HourBand[];
 	/** Zone names drawn as part of another zone's area (tzdata's links: Europe/Amsterdam → Europe/Brussels), each
-	 *  with the zone whose city and area it is drawn in. */
+	 *  with the zone whose area it is drawn in. */
 	links: Record<string, string>;
 }
 
-type Raw = { width?: unknown; height?: unknown; zones?: unknown; cities?: unknown; unzoned?: unknown; links?: unknown };
+type Raw = { width?: unknown; height?: unknown; zones?: unknown; others?: unknown; unzoned?: unknown; links?: unknown };
 
-/** Fewer cities than this means the file is broken: tzdata has 300+ (a normally full list never passes short). */
-const FEWEST_CITIES = 250;
+/** Fewer zones than this means the file is broken: tzdata has 300+ (a normally full list never passes short). */
+const FEWEST_ZONES = 250;
+/** Fewer names that are no place (UTC, Etc/GMT+5, …) than this means the file is broken: tzdata 2026f has 43. */
+const FEWEST_OTHERS = 30;
 /** Fewer zone shapes than this means the file is broken: the built-in map has 300 or so. */
 const FEWEST_SHAPES = 250;
 /** Fewer linked zone names than this means the file is broken: tzdata 2026f links 237 to a zone on the map. The
@@ -104,31 +130,74 @@ export function readPath(d: string): { rings: number[][]; box: [number, number, 
 	return { rings, box: [left, top, right, bottom] };
 }
 
+const HOURS_DAMAGED = "the map's time zone hours are damaged";
+const LINKS_DAMAGED = "the map's list of linked time zones is damaged";
+const MMDD = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+/** One zone's hours as the generator writes them: [name, standard] or [name, standard, summer, "MM-DD", "MM-DD"]. */
+function readHours(row: unknown): [string, ZoneHours] {
+	const ok = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= -720 && n <= 840;
+	if (!Array.isArray(row) || typeof row[0] !== 'string' || !ok(row[1])) throw new Error(HOURS_DAMAGED);
+	if (row.length === 2) return [row[0], { std: row[1], summer: null }];
+	if (row.length !== 5 || !ok(row[2]) || row[2] <= row[1] || typeof row[3] !== 'string' || typeof row[4] !== 'string' || !MMDD.test(row[3]) || !MMDD.test(row[4]))
+		throw new Error(HOURS_DAMAGED);
+	return [row[0], { std: row[1], summer: { offset: row[2], starts: row[3], ends: row[4] } }];
+}
+
+const sameHours = (a: ZoneHours, b: ZoneHours) =>
+	a.std === b.std && a.summer?.offset === b.summer?.offset && a.summer?.starts === b.summer?.starts && a.summer?.ends === b.summer?.ends;
+
+/** The hour bands of the zones on the map: by standard offset, each in groups of the same hours (tzdata's order). */
+export function hourBands(zones: readonly string[], hours: ReadonlyMap<string, ZoneHours>): HourBand[] {
+	const bands = new Map<number, HourGroup[]>();
+	for (const zone of zones) {
+		const h = hours.get(zone);
+		if (!h) continue;
+		if (!bands.has(h.std)) bands.set(h.std, []);
+		const groups = bands.get(h.std)!;
+		const g = groups.find((x) => sameHours(x.hours, h));
+		if (g) g.zones.push(zone);
+		else groups.push({ hours: h, zones: [zone] });
+	}
+	const order = (g: HourGroup) => (g.hours.summer ? g.hours.summer.starts : '');
+	return [...bands.entries()]
+		.sort((a, b) => a[0] - b[0])
+		.map(([std, groups]) => ({ std, groups: groups.sort((a, b) => order(a).localeCompare(order(b))) }));
+}
+
 /**
  * Checks the two files and puts them together. Throws a plain reason when they can't be used: a list that
- * is empty or short is a broken file, never "no zones" or "no cities".
+ * is empty or short is a broken file, never "no zones" or "no hours".
  */
-export function readZoneMap(shapes: Raw, zones: Raw): ZoneMapData {
+export function readZoneMap(shapes: Raw, hoursFile: Raw): ZoneMapData {
 	if (!Array.isArray(shapes.zones) || typeof shapes.width !== 'number' || typeof shapes.height !== 'number')
 		throw new Error(SHAPES_DAMAGED);
-	if (zones.width !== shapes.width || zones.height !== shapes.height) throw new Error("the map's cities don't fit its time zone shapes");
-	if (!Array.isArray(zones.cities)) throw new Error("the map's list of cities is damaged");
-	const cities: ZoneCity[] = [];
-	for (const c of zones.cities) {
-		if (!Array.isArray(c) || typeof c[0] !== 'string' || typeof c[1] !== 'number' || typeof c[2] !== 'number')
-			throw new Error("the map's list of cities is damaged");
-		cities.push({ zone: c[0], x: c[1], y: c[2] });
+	if (hoursFile.width !== shapes.width || hoursFile.height !== shapes.height) throw new Error("the map's time zone hours don't fit its time zone shapes");
+	if (!Array.isArray(hoursFile.zones) || !Array.isArray(hoursFile.others)) throw new Error(HOURS_DAMAGED);
+	const hours = new Map<string, ZoneHours>();
+	const zones: string[] = [];
+	for (const row of hoursFile.zones) {
+		const [zone, h] = readHours(row);
+		if (hours.has(zone)) throw new Error(HOURS_DAMAGED);
+		hours.set(zone, h);
+		zones.push(zone);
 	}
-	if (cities.length < FEWEST_CITIES) throw new Error(`the map has only ${cities.length} cities, not the 300 or so it should have`);
-	// The linked zones: each to a city on the map (the generator writes only those).
-	const named = new Set(cities.map((c) => c.zone));
-	if (!zones.links || typeof zones.links !== 'object' || Array.isArray(zones.links)) throw new Error("the map's list of cities is damaged");
+	if (zones.length < FEWEST_ZONES) throw new Error(`the map has the hours of only ${zones.length} time zones, not the 300 or so it should have`);
+	for (const row of hoursFile.others) {
+		const [zone, h] = readHours(row);
+		if (hours.has(zone)) throw new Error(HOURS_DAMAGED);
+		hours.set(zone, h);
+	}
+	if (hoursFile.others.length < FEWEST_OTHERS || !hours.has('UTC')) throw new Error(HOURS_DAMAGED);
+	// The linked zones: each to a zone on the map (the generator writes only those).
+	const named = new Set(zones);
+	if (!hoursFile.links || typeof hoursFile.links !== 'object' || Array.isArray(hoursFile.links)) throw new Error(LINKS_DAMAGED);
 	const links: Record<string, string> = {};
-	for (const [from, to] of Object.entries(zones.links as Record<string, unknown>)) {
-		if (typeof to !== 'string' || !named.has(to)) throw new Error("the map's list of cities is damaged");
+	for (const [from, to] of Object.entries(hoursFile.links as Record<string, unknown>)) {
+		if (typeof to !== 'string' || !named.has(to)) throw new Error(LINKS_DAMAGED);
 		links[from] = to;
 	}
-	if (Object.keys(links).length < FEWEST_LINKS) throw new Error("the map's list of cities is damaged");
+	if (Object.keys(links).length < FEWEST_LINKS) throw new Error(LINKS_DAMAGED);
 	const out: ZoneShape[] = [];
 	for (const z of shapes.zones) {
 		if (!Array.isArray(z) || typeof z[0] !== 'string' || typeof z[1] !== 'string') throw new Error(SHAPES_DAMAGED);
@@ -137,15 +206,15 @@ export function readZoneMap(shapes: Raw, zones: Raw): ZoneMapData {
 	// Each zone has one area: a name twice is a damaged file (the generator never writes one).
 	if (new Set(out.map((z) => z.zone)).size !== out.length) throw new Error(SHAPES_DAMAGED);
 	if (out.length < FEWEST_SHAPES) throw new Error(`the map has only ${out.length} time zone shapes, not the 300 or so it should have`);
-	// Every area is a zone with a city on the map (the generator refuses any other).
-	if (out.some((z) => !named.has(z.zone))) throw new Error(SHAPES_DAMAGED);
+	// Every area is a zone with its hours (the generator refuses any other): an area with none is damaged hours.
+	if (out.some((z) => !named.has(z.zone))) throw new Error(HOURS_DAMAGED);
 	if (shapes.unzoned !== undefined && typeof shapes.unzoned !== 'string') throw new Error(SHAPES_DAMAGED);
 	const unzoned = shapes.unzoned ? { d: shapes.unzoned, ...readPath(shapes.unzoned) } : null;
-	return { width: shapes.width, height: shapes.height, shapes: out, unzoned, cities, links };
+	return { width: shapes.width, height: shapes.height, shapes: out, unzoned, zones, hours, bands: hourBands(zones, hours), links };
 }
 
-/** The addresses of the map's two built files: its zone areas, then its cities. */
-export const ZONE_MAP_FILES: readonly [string, string] = [shapesUrl, citiesUrl];
+/** The addresses of the map's two built files: its zone areas, then its zones' hours. */
+export const ZONE_MAP_FILES: readonly [string, string] = [shapesUrl, hoursUrl];
 
 /** HOPS out of reach: no answer at all, or the service worker's (or a proxy's) 502/503/504 standing in for it. */
 const UNREACHABLE = "HOPS couldn't be reached";
@@ -171,9 +240,16 @@ export async function fetchMapFile(url: string): Promise<unknown> {
 /** Loads the map's two files (fetched from HOPS only when Settings › Global settings shows the Time zone row,
  *  never on a dashboard). `read` fetches one file (tests read them from disk). */
 export async function loadZoneMap(read: (url: string) => Promise<unknown> = fetchMapFile): Promise<ZoneMapData> {
-	const [shapes, zones] = await Promise.all(ZONE_MAP_FILES.map((u) => read(u)));
-	return readZoneMap(shapes as Raw, zones as Raw);
+	const [shapes, hours] = await Promise.all(ZONE_MAP_FILES.map((u) => read(u)));
+	return readZoneMap(shapes as Raw, hours as Raw);
 }
+
+/**
+ * The map's data once it has loaded, so the Time zone row's label says a zone's hours from the same data the map is
+ * coloured by; null while it loads or when it couldn't load (then the row uses zoneHoursOf's other source). Set by
+ * the map (ZoneMap.svelte) after each load, and cleared before each one (an old copy never stands in for a failed one).
+ */
+export const loadedZoneMap = writable<ZoneMapData | null>(null);
 
 /** Whether (x, y) is inside the rings, by the even-odd rule (a ring inside another is a hole). */
 export function insideRings(rings: readonly number[][], x: number, y: number): boolean {
@@ -188,8 +264,8 @@ export function insideRings(rings: readonly number[][], x: number, y: number): b
 	return inside;
 }
 
-/** The zone whose area (x, y) is in, or null (the sea, or a small island with a dot only). Each zone's box
- *  is checked first, so only the few zones round the pointer are tested point by point. */
+/** The zone whose area (x, y) is in, or null (the sea). Each zone's box is checked first, so only the few zones
+ *  round the pointer are tested point by point. */
 export function zoneAt(shapes: readonly ZoneShape[], x: number, y: number): ZoneShape | null {
 	for (const s of shapes) {
 		const [l, t, r, b] = s.box;
@@ -199,82 +275,110 @@ export function zoneAt(shapes: readonly ZoneShape[], x: number, y: number): Zone
 	return null;
 }
 
-/** What a click picks: a city (and by which rule), land no time zone covers, or nothing (open sea). */
-export type Hit = { city: ZoneCity; by: 'dot' | 'area' | 'near' } | { city: null; by: 'unzoned' } | null;
+/** What a click picks: an area's zone, land no time zone covers, or nothing (the sea). */
+export type Hit = { zone: string; by: 'area' } | { zone: null; by: 'unzoned' } | null;
 
-/**
- * What the pointer at (x, y) is on, in this order: (1) on a city's dot (within `onDot` map units of it):
- * that city, whatever area its dot sits in (a city on a border, such as Detroit, can sit just over it);
- * (2) inside a zone's area: that zone's city; (3) on land no time zone covers: that, so it is said;
- * (4) else (the sea) the nearest city within `near` map units; (5) else nothing (open sea).
- */
-export function hitAt(map: ZoneMapData, x: number, y: number, near: number, onDot = 0): Hit {
-	const n = nearestCity(map.cities, x, y);
-	if (n && onDot > 0 && n.distance <= onDot) return { city: n.city, by: 'dot' };
+/** What the pointer at (x, y) is on: inside a zone's area, that zone; on land no time zone covers, that (so it is
+ *  said); else (the sea) nothing. Task 185: no city dots, so no dot comes first and no near dot is picked on the sea. */
+export function hitAt(map: ZoneMapData, x: number, y: number): Hit {
 	const shape = zoneAt(map.shapes, x, y);
-	if (shape) {
-		const city = map.cities.find((c) => c.zone === shape.zone);
-		if (city) return { city, by: 'area' };
-	}
-	if (map.unzoned && insideBox(map.unzoned.box, x, y) && insideRings(map.unzoned.rings, x, y)) return { city: null, by: 'unzoned' };
-	return n && n.distance <= near ? { city: n.city, by: 'near' } : null;
+	if (shape) return { zone: shape.zone, by: 'area' };
+	if (map.unzoned && insideBox(map.unzoned.box, x, y) && insideRings(map.unzoned.rings, x, y)) return { zone: null, by: 'unzoned' };
+	return null;
 }
 
 const insideBox = ([l, t, r, b]: readonly number[], x: number, y: number) => x >= l && x <= r && y >= t && y <= b;
 
-/** The city nearest to (x, y), and how far away it is, in map units; null when there are no cities. */
-export function nearestCity(cities: readonly ZoneCity[], x: number, y: number): { city: ZoneCity; distance: number } | null {
-	let best: ZoneCity | null = null;
-	let bestD = Infinity;
-	for (const c of cities) {
-		const d = (c.x - x) ** 2 + (c.y - y) ** 2;
-		if (d < bestD) {
-			bestD = d;
-			best = c;
-		}
-	}
-	return best ? { city: best, distance: Math.sqrt(bestD) } : null;
+/** The zone on the map a zone is drawn as: itself, the one tzdata links it to (Europe/Amsterdam → Europe/Brussels), or
+ *  '' when it is no place on the map (UTC, Etc/GMT+5). */
+export function drawnZone(map: ZoneMapData, zone: string): string {
+	if (!zone) return '';
+	if (map.zones.includes(zone)) return zone;
+	return map.links[zone] ?? '';
 }
 
-export type Direction = 'left' | 'right' | 'up' | 'down';
+/** A zone's hours from the map's data (itself, or the zone it is drawn as), or null when the data doesn't have them. */
+export function hoursIn(map: ZoneMapData, zone: string): ZoneHours | null {
+	return map.hours.get(zone) ?? map.hours.get(map.links[zone] ?? '') ?? null;
+}
+
+/** Where a zone's hours are among the bands: its band and its group, or null when no group has them. */
+export function groupOf(map: ZoneMapData, hours: ZoneHours | null): { band: number; group: number } | null {
+	if (!hours) return null;
+	const band = map.bands.findIndex((b) => b.std === hours.std);
+	if (band < 0) return null;
+	const group = map.bands[band].groups.findIndex((g) => sameHours(g.hours, hours));
+	return group < 0 ? null : { band, group };
+}
+
+/** An offset from UTC in words: "UTC", "UTC+1", "UTC-3:30", "UTC+5:45". */
+export function offsetText(minutes: number): string {
+	return minutes === 0 ? 'UTC' : `UTC${stripText(minutes)}`;
+}
+
+/** An hour on the strip under the map: "UTC" for 0, else "+1", "-9:30", "+5:45". */
+export function stripText(minutes: number): string {
+	if (minutes === 0) return 'UTC';
+	const a = Math.abs(minutes);
+	const m = a % 60;
+	return `${minutes < 0 ? '-' : '+'}${Math.floor(a / 60)}${m ? `:${String(m).padStart(2, '0')}` : ''}`;
+}
+
+/** What pointing at an area says of its hours: "UTC+1 (UTC+2 in summer)" / "UTC+5:30, no summer time". */
+export function hoursPointed(h: ZoneHours): string {
+	return h.summer ? `${offsetText(h.std)} (${offsetText(h.summer.offset)} in summer)` : `${offsetText(h.std)}, no summer time`;
+}
+
+/** The row's words for a zone's hours: "UTC+1, with summer time" / "UTC+5:30, no summer time". */
+export function hoursLabel(h: ZoneHours): string {
+	return `${offsetText(h.std)}, ${h.summer ? 'with' : 'no'} summer time`;
+}
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** A day ("MM-DD") in words to a third of a month: days 1–10 "early", 11–20 "mid", 21 on "late": "late March". */
+export function roughDay(mmdd: string): string {
+	const [m, d] = mmdd.split('-').map(Number);
+	return `${d <= 10 ? 'early' : d <= 20 ? 'mid' : 'late'} ${MONTH_NAMES[m - 1]}`;
+}
+
+/** A keyboard group in words, never a city: "UTC+1, with summer time (late March to late October)" / "UTC+1, no
+ *  summer time". Summer time on the other side of the year still reads from its start: "(early October to early April)". */
+export function groupText(h: ZoneHours): string {
+	return h.summer ? `${hoursLabel(h)} (${roughDay(h.summer.starts)} to ${roughDay(h.summer.ends)})` : hoursLabel(h);
+}
 
 /**
- * The city to move to with an arrow key: the nearest one in that direction (up to about 60° either side
- * of it, the sideways distance counting double), or null at the map's edge.
+ * A zone's hours for the row's label: from the map's data when it is loaded and has them (the one answer the map is
+ * coloured by); else as this browser knows the zone (while the map loads, when it couldn't load, or for a name the
+ * data doesn't list): its offsets on the 1st and 15th of each month of this year (by HOPS's clock), the smallest the
+ * standard one. null when neither knows the zone.
  */
-export function cityStep(cities: readonly ZoneCity[], from: ZoneCity, dir: Direction): ZoneCity | null {
-	let best: ZoneCity | null = null;
-	let bestScore = Infinity;
-	for (const c of cities) {
-		if (c === from) continue;
-		const dx = c.x - from.x;
-		const dy = c.y - from.y;
-		const along = dir === 'right' ? dx : dir === 'left' ? -dx : dir === 'down' ? dy : -dy;
-		const across = Math.abs(dir === 'left' || dir === 'right' ? dy : dx);
-		if (along <= 0 || across > 2 * along) continue;
-		const score = along + 2 * across;
-		if (score < bestScore) {
-			bestScore = score;
-			best = c;
-		}
-	}
-	return best;
+export function zoneHoursOf(zone: string, map: ZoneMapData | null, now: number = hopsNow()): ZoneHours | null {
+	const fromMap = map ? hoursIn(map, zone) : null;
+	if (fromMap) return fromMap;
+	const offsets = zoneOffsetsInYear(zone, now);
+	if (!offsets) return null;
+	// The dates aren't worked out here (''): the label says only whether there is summer time.
+	return { std: offsets[0], summer: offsets.length > 1 ? { offset: offsets[offsets.length - 1], starts: '', ends: '' } : null };
 }
 
-/** The map's city for a zone (the row's), or null when that zone has no city of its own on the map. */
-export function cityFor(cities: readonly ZoneCity[], zone: string): ZoneCity | null {
-	return zone ? (cities.find((c) => c.zone === zone) ?? null) : null;
+/** A zone's hours in the row's words, "UTC+1, with summer time", never its name; for a zone nobody here knows, that. */
+export function zoneHoursWords(zone: string, map: ZoneMapData | null = null, now: number = hopsNow()): string {
+	const h = zoneHoursOf(zone, map, now);
+	return h ? hoursLabel(h) : "a time zone this browser can't show times for";
 }
 
 /**
- * The Time zone row's label (Task 182): the zone and the time there now, "Europe/London (14:02 there now)", whatever
- * the zone came from (owner, 2026-11-26: "Short label": the row's note says where it came from). The time is in that
- * zone, not HOPS's: the row compares zones (tenet 13's one exception). A zone this browser can't show times in has
- * its name alone, never a wrong time.
+ * The Time zone row's label (Task 185): the zone's hours and the time there now, "UTC+1, with summer time (14:02 there
+ * now)", never a city or a zone name. The time is in that zone, not HOPS's: the row compares zones (tenet 13's one
+ * exception). A zone this browser can't show times in has its hours alone (or says nobody here knows it), never a
+ * wrong time.
  */
-export function zoneLabel(zone: string, now: number): string {
+export function zoneLabel(zone: string, now: number, map: ZoneMapData | null = null): string {
+	const words = zoneHoursWords(zone, map, now);
 	const t = formatDateIn(now, 'time', zone);
-	return t ? `${zone} (${t} there now)` : zone;
+	return t ? `${words} (${t} there now)` : words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /**

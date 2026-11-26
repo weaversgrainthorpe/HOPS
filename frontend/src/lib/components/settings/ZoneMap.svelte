@@ -1,12 +1,11 @@
 <script lang="ts">
   /**
-   * The world map under Settings › Global settings › Time zone (Tasks 175, 176 and 182), always shown: the row's
-   * one way to choose a time zone. A click (or the arrow keys and Enter) puts that place's time zone in the row,
-   * whose label says it; Save, Discard and Reset to default on the row work as they always have. The row's zone
-   * is marked on the map. Every zone is drawn as its area, with its main city as a dot on top
-   * (tzdata's zone1970.tab). A click on a dot (within ON_DOT_PX) picks that dot's zone; else a click inside
-   * an area picks that zone; else (the sea) the nearest dot within NEAR_PX; else it is open sea, and said.
-   * The line under the map always says which zone a click would pick and the time there now.
+   * The world map under Settings › Global settings › Time zone (Tasks 175, 176, 182 and 185), always shown: the row's
+   * one way to choose a time zone. Each area is coloured by its hour (its standard, winter, offset from UTC), with the
+   * hours along the bottom as a key (owner, 2026-11-26: "Hour bands, place behind it"). A click inside an area (or the
+   * arrow keys and Enter) puts that area's own time zone in the row, so HOPS keeps the place's summer-time rules
+   * (tenet 13); the row's label says its hours. Save, Discard and Reset to default on the row work as they always
+   * have. The row's zone is marked on the map. Nothing on it names a city or a zone: only hours.
    *
    * The map's data is loaded when Settings › Global settings shows the row (never on a dashboard), from HOPS
    * itself.
@@ -14,13 +13,26 @@
   import { onMount } from 'svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReasonInline } from '$lib/utils/errors';
-  import { browserKnowsZone, formatDateIn } from '$lib/utils/dateTime';
-  import { cityFor, cityStep, hitAt, insideRings, loadZoneMap, minuteNow, nearestCity, type Direction, type Hit, type ZoneCity, type ZoneMapData, type ZoneShape } from '$lib/settings/zoneMap';
+  import { browserKnowsZone } from '$lib/utils/dateTime';
+  import {
+    drawnZone,
+    groupOf,
+    groupText,
+    hitAt,
+    hoursIn,
+    hoursPointed,
+    loadedZoneMap,
+    loadZoneMap,
+    offsetText,
+    stripText,
+    type Hit,
+    type ZoneMapData
+  } from '$lib/settings/zoneMap';
 
   interface Props {
     /** The row's zone now: its unsaved pick, else the saved one (marked on the map). */
     value: string;
-    /** Every zone HOPS accepts (the row's list): a city whose zone isn't in it can't be picked. */
+    /** Every zone HOPS accepts (the row's list): an area whose zone isn't in it can't be picked. */
     zones: readonly string[];
     /** A zone was picked: it becomes the row's (unsaved until Save). */
     onpick: (zone: string) => void;
@@ -32,15 +44,8 @@
 
   let { value, zones, onpick, id, load = loadZoneMap }: Props = $props();
 
-  /** How near (in screen pixels) a click off every zone's area must be to a city's dot to pick it. */
-  const NEAR_PX = 30;
-  /** Dot sizes on screen, in pixels (radius): a city, the marked one, the ring round the one the pointer is near. */
-  const DOT_PX = 3;
-  const MARKED_PX = 5.5;
-  const RING_PX = 8;
-  /** A click this near a dot (in screen pixels) is on the dot: it picks that city, even when the dot sits
-   *  just over its border, in a neighbour's area (Detroit, Nicosia). */
-  const ON_DOT_PX = DOT_PX + 3;
+  /** How many colours the hours take in turn along the strip, so neighbouring hours always differ. */
+  const HOUR_COLOURS = 6;
 
   let map = $state<ZoneMapData | null>(null);
   let loadError = $state('');
@@ -49,8 +54,12 @@
   async function fetchMap() {
     loading = true;
     loadError = '';
+    // The row's label reads the map's data too: cleared first, so an old copy never stands in for a failed load.
+    loadedZoneMap.set(null);
     try {
-      map = await load();
+      const loaded = await load();
+      map = loaded;
+      loadedZoneMap.set(loaded);
     } catch (e) {
       map = null;
       loadError = errorReasonInline(e);
@@ -58,12 +67,12 @@
       loading = false;
     }
   }
-  onMount(() => void fetchMap());
+  onMount(() => {
+    void fetchMap();
+    return () => loadedZoneMap.set(null);
+  });
 
-  // The time shown beside a city is the time now: it moves on at each minute's turn (by HOPS's clock), so it
-  // never shows a minute that has passed (minuteNow: one wake-up a minute, shared with the row's label).
-
-  /** The map's width on screen: dots are a fixed size on screen, whatever the map's. */
+  /** The map's width on screen: how many of the strip's hours have room for their words. */
   let shownWidth = $state(0);
   let frameEl = $state<HTMLElement | null>(null);
   $effect(() => {
@@ -80,139 +89,199 @@
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   });
-  const scale = $derived(map && shownWidth > 0 ? shownWidth / map.width : 1);
-  const units = (px: number) => px / scale;
 
   const known = $derived(new Set(zones));
-  /** Each zone's area (its outline), by zone name; a zone with a dot only has none. */
+  /** Each zone's area (its outline), by zone name. */
   const areaOf = $derived(new Map(map ? map.shapes.map((z) => [z.zone, z]) : []));
-  /** Why a city can't be picked here, or '' when it can (asked on a click only: a Pi Zero's browser never checks
-   *  all 300 zones up front). */
+  /** Each zone's hour band (its place along the strip), by zone name: worked out once a load, never per pointer move. */
+  const bandOf = $derived.by(() => {
+    const out = new Map<string, number>();
+    map?.bands.forEach((b, i) => b.groups.forEach((g) => g.zones.forEach((z) => out.set(z, i))));
+    return out;
+  });
+  /** Why a zone can't be picked here, or '' when it can (asked on a click only: a Pi Zero's browser never checks all
+   *  300 zones up front). Never names the zone (Task 185: only hours are shown). */
   function whyNot(zone: string): string {
-    if (!known.has(zone)) return `Couldn't choose "${zone}": this HOPS doesn't know that time zone. Choose another area or city.`;
-    if (!browserKnowsZone(zone)) return `Couldn't choose "${zone}": this browser can't show times there. Choose another area or city.`;
+    if (!known.has(zone)) return "Couldn't choose that time zone: this HOPS doesn't know it. Choose another area.";
+    if (!browserKnowsZone(zone)) return "Couldn't choose that time zone: this browser can't show times there. Choose another area.";
     return '';
   }
 
-  /** The row's zone's city (marked on the map). */
-  /** The zone the row's zone is drawn in: itself, or the one tzdata links it to (Europe/Amsterdam → Europe/Brussels). */
-  const drawnAs = $derived(map && value && !cityFor(map.cities, value) ? (map.links[value] ?? '') : '');
-  const chosen = $derived(map ? cityFor(map.cities, drawnAs || value) : null);
-  /** Its zone's area, filled in the accent colour (none for a zone with a dot only). */
-  const chosenArea = $derived(chosen ? (areaOf.get(chosen.zone) ?? null) : null);
-  /** Whether the marked city's dot sits on that fill (not just over its border): then it is edged in the
-   *  colour for things on the accent. */
-  const markedOnFill = $derived(!!(chosen && chosenArea && insideRings(chosenArea.rings, chosen.x, chosen.y)));
-  /** The cities whose dot is inside an area's box (the few the clipped copy draws). */
-  function dotsIn(area: ZoneShape): ZoneCity[] {
-    const [l, t, r, b] = area.box;
-    const pad = units(DOT_PX);
-    return map ? map.cities.filter((c) => c.x >= l - pad && c.x <= r + pad && c.y >= t - pad && c.y <= b + pad) : [];
-  }
-  /** The city the pointer is near, or the keyboard is on (ringed). */
-  let cursor = $state<ZoneCity | null>(null);
-  let byKeyboard = $state(false);
-  /** Whether the pointer's ring sits on that fill (pointing inside the chosen zone): then it is drawn in the
-   *  colour for things on the accent, as the marked dot is. */
-  const ringOnFill = $derived(!!(cursor && chosenArea && insideRings(chosenArea.rings, cursor.x, cursor.y)));
-  /** A click that picked nothing, said: on open sea, or on land no time zone covers. */
-  let nothingHere = $state<'' | 'sea' | 'unzoned'>('');
-  /** A click on a city that can't be picked: said, nothing picked. */
+  /** The zone on the map the row's zone is drawn as: itself, the area tzdata links it to, or '' (UTC: no place). */
+  const drawn = $derived(map ? drawnZone(map, value) : '');
+  /** Its area, filled in the accent colour. */
+  const chosenArea = $derived(drawn ? (areaOf.get(drawn) ?? null) : null);
+  /** The keyboard group the row's zone is in (where the keyboard starts). */
+  const chosenGroup = $derived(map ? groupOf(map, hoursIn(map, value)) : null);
+
+  /** The zone the pointer is inside. */
+  let pointed = $state<string | null>(null);
+  /** The hour on the strip the pointer is on (its band's place along the strip). */
+  let stripBand = $state<number | null>(null);
+  /** The keyboard's place: an hour band and a group inside it. */
+  let kb = $state<{ band: number; group: number } | null>(null);
+  /** A click that picked nothing, said: on the sea, on land no time zone covers, or on the strip (a key). */
+  let nothingHere = $state<'' | 'sea' | 'unzoned' | 'strip'>('');
+  /** A click on an area that can't be picked: said, nothing picked. */
   let problem = $state('');
 
-  const timeIn = (zone: string) => formatDateIn($minuteNow, 'time', zone);
+  /** The zones lit up (drawn again, edged): every area in the hour pointed at on the strip, or in the keyboard's
+   *  group, or the one area pointed at. The chosen area is drawn on its own, on top. */
+  const lit = $derived.by(() => {
+    if (!map) return [];
+    let names: string[] = [];
+    if (stripBand !== null) names = map.bands[stripBand]?.groups.flatMap((g) => g.zones) ?? [];
+    else if (kb) names = map.bands[kb.band]?.groups[kb.group]?.zones ?? [];
+    else if (pointed) names = [pointed];
+    return names.filter((z) => z !== drawn).flatMap((z) => areaOf.get(z) ?? []);
+  });
+  /** The hour on the strip that goes with what is pointed at (or the keyboard's), marked there too. */
+  const stripOn = $derived(stripBand ?? kb?.band ?? (pointed ? (bandOf.get(pointed) ?? null) : null));
 
-  const HOW = "Click an area or a city's dot to choose that time zone.";
-  /** The one line under the map: what a click (or Enter) would choose; else what is marked when the row's zone is
-   *  drawn in another's area, or isn't a place; else how to choose (the row's label says what is chosen). */
+  const HOW = 'Each colour is an hour from UTC, as the strip under the map shows. Click an area to choose its time zone.';
+  /** The one line under the map: what a click (or Enter) would choose; else why a click chose nothing; else what is
+   *  marked when the row's zone isn't an area; else how to choose (the row's label says what is chosen). */
   const status = $derived.by(() => {
     if (!map) return '';
-    if (cursor) {
-      const t = timeIn(cursor.zone);
-      const at = t ? `, ${t} there now` : '';
-      // The pointer or the keyboard on the zone already chosen: said as chosen, not as one to click.
-      if (cursor.zone === value) return `${cursor.zone}${at}: the time zone chosen.${byKeyboard ? ' Arrow keys move to another city.' : ''}`;
-      return byKeyboard ? `${cursor.zone}${at}. Press Enter to choose it.` : `${cursor.zone}${at}. Click to choose it.`;
+    if (stripBand !== null) {
+      const b = map.bands[stripBand];
+      return b ? `Areas on ${offsetText(b.std)} are lit up. Click one to choose it.` : HOW;
     }
-    if (nothingHere === 'sea') return "That's open sea, so nothing was chosen. Click on land or on a city's dot.";
-    if (nothingHere === 'unzoned')
-      return "No time zone covers that part of Antarctica, so nothing was chosen. Click on another area or a city's dot.";
-    if (drawnAs && chosen)
-      return `${value} keeps the same time as ${drawnAs}, so ${drawnAs}'s ${chosenArea ? 'area' : 'dot'} is marked.`;
-    if (value && !chosen) return `"${value}" isn't a place on the map, so nothing is marked. Click an area or a city's dot to choose a time zone.`;
+    if (kb) {
+      const g = map.bands[kb.band]?.groups[kb.group];
+      if (!g) return HOW;
+      if (chosenGroup && chosenGroup.band === kb.band && chosenGroup.group === kb.group)
+        return `${groupText(g.hours)}: the time zone chosen. Arrow keys move to another.`;
+      return `${groupText(g.hours)}. Press Enter to choose it.`;
+    }
+    if (pointed) {
+      const h = hoursIn(map, pointed);
+      if (!h) return HOW;
+      return pointed === drawn ? `${hoursPointed(h)}: the time zone chosen.` : `${hoursPointed(h)}. Click to choose it.`;
+    }
+    if (nothingHere === 'sea') return "That's sea, so nothing was chosen. Click on land.";
+    if (nothingHere === 'unzoned') return 'No time zone covers that part of Antarctica, so nothing was chosen. Click on another area.';
+    if (nothingHere === 'strip') return 'The hours under the map are a key, so nothing was chosen. Click an area on the map.';
+    if (value && !drawn) {
+      const h = hoursIn(map, value);
+      const what = h ? offsetText(h.std) : 'The time zone chosen';
+      return `${what} isn't an area on the map, so nothing is marked. Click an area to choose a time zone.`;
+    }
     return HOW;
   });
 
+  /** The strip's words: every whole hour where there is room; else every second or third (and UTC); the half and
+   *  quarter hours say theirs when pointed at. */
+  const labelStep = $derived.by(() => {
+    if (!map || shownWidth <= 0) return 1;
+    const whole = map.bands.filter((b) => b.std % 60 === 0).length;
+    const perHour = (2 * shownWidth) / (2 * whole + (map.bands.length - whole));
+    return perHour >= 34 ? 1 : perHour >= 17 ? 2 : 3;
+  });
+  const showsLabel = (std: number) => std % 60 === 0 && (std / 60) % labelStep === 0;
+
   let svgEl = $state<SVGSVGElement | null>(null);
-  /** What the pointer is on, by the hit rule in zoneMap.ts's hitAt (null: open sea). */
+  /** What the pointer is on, by the hit rule in zoneMap.ts's hitAt (null: the sea). */
   function under(e: MouseEvent | PointerEvent): Hit {
     if (!map || !svgEl) return null;
     const r = svgEl.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return null;
     const x = ((e.clientX - r.left) * map.width) / r.width;
     const y = ((e.clientY - r.top) * map.height) / r.height;
-    const perPx = map.width / r.width;
-    return hitAt(map, x, y, NEAR_PX * perPx, ON_DOT_PX * perPx);
+    if (x < 0 || y < 0 || x > map.width || y > map.height) return null;
+    return hitAt(map, x, y);
+  }
+  /** The strip's hour under the pointer, or null when it isn't on the strip. */
+  function stripUnder(e: Event): number | null {
+    const cell = e.target instanceof Element ? e.target.closest('[data-band]') : null;
+    return cell ? Number(cell.getAttribute('data-band')) : null;
   }
 
   function onmove(e: PointerEvent) {
-    byKeyboard = false;
-    cursor = under(e)?.city ?? null;
-    if (cursor) nothingHere = '';
+    kb = null;
+    stripBand = stripUnder(e);
+    pointed = stripBand === null ? (under(e)?.zone ?? null) : null;
+    if (pointed || stripBand !== null) nothingHere = '';
   }
 
   function onleave() {
-    if (!byKeyboard) cursor = null;
+    pointed = null;
+    stripBand = null;
   }
 
-  function pick(city: ZoneCity) {
-    const why = whyNot(city.zone);
+  function pick(zone: string) {
+    const why = whyNot(zone);
     problem = why;
     nothingHere = '';
-    if (!why) onpick(city.zone);
+    if (!why) onpick(zone);
   }
 
   function onclick(e: MouseEvent) {
-    const hit = under(e);
-    if (!hit?.city) {
+    if (stripUnder(e) !== null || (e.target instanceof Element && e.target.closest('.strip'))) {
       problem = '';
-      cursor = null;
+      stripBand = null;
+      nothingHere = 'strip';
+      return;
+    }
+    const hit = under(e);
+    if (!hit?.zone) {
+      problem = '';
+      pointed = null;
       nothingHere = hit?.by === 'unzoned' ? 'unzoned' : 'sea';
       return;
     }
-    pick(hit.city);
+    pick(hit.zone);
   }
 
-  const KEYS: Record<string, Direction> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+  /** Where the keyboard starts: the row's zone's group, else UTC's (the first group of the hour nearest UTC). */
+  function kbStart(m: ZoneMapData): { band: number; group: number } {
+    if (chosenGroup) return chosenGroup;
+    let best = 0;
+    m.bands.forEach((b, i) => {
+      if (Math.abs(b.std) < Math.abs(m.bands[best].std)) best = i;
+    });
+    return { band: best, group: 0 };
+  }
+
   function onkeydown(e: KeyboardEvent) {
     if (!map) return;
-    const dir = KEYS[e.key];
-    if (dir) {
+    const m = map;
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (step) {
       e.preventDefault();
-      byKeyboard = true;
       nothingHere = '';
-      const from = cursor ?? chosen ?? nearestCity(map.cities, map.width / 2, map.height / 2)?.city ?? null;
-      if (!from) return;
-      // The first arrow starts from the marked city (or the middle of the map); each next one moves on.
-      cursor = cursor ? (cityStep(map.cities, from, dir) ?? from) : from;
+      pointed = null;
+      stripBand = null;
+      // The first arrow starts on the row's zone's group (or UTC's); each next one moves on, and stays at the edge.
+      if (!kb) {
+        kb = kbStart(m);
+        return;
+      }
+      if (step[0]) {
+        const band = Math.min(m.bands.length - 1, Math.max(0, kb.band + step[0]));
+        kb = band === kb.band ? kb : { band, group: 0 };
+      } else {
+        const groups = m.bands[kb.band].groups.length;
+        kb = { band: kb.band, group: Math.min(groups - 1, Math.max(0, kb.group + step[1])) };
+      }
       return;
     }
-    if ((e.key === 'Enter' || e.key === ' ') && cursor) {
+    if ((e.key === 'Enter' || e.key === ' ') && kb) {
       e.preventDefault();
-      pick(cursor);
+      const g = m.bands[kb.band]?.groups[kb.group];
+      if (!g) return;
+      // The row's own group keeps the row's zone; any other is stood for by its first zone in tzdata's list.
+      const own = chosenGroup && chosenGroup.band === kb.band && chosenGroup.group === kb.group;
+      pick(own ? value : g.zones[0]);
     }
   }
 
   function onfocus() {
-    // The keyboard starts on the marked city.
-    if (map && !cursor && chosen) {
-      byKeyboard = true;
-      cursor = chosen;
-    }
+    // The keyboard starts on the row's zone's group.
+    if (map && !kb && chosenGroup) kb = chosenGroup;
   }
   function onblur() {
-    if (byKeyboard) cursor = null;
-    byKeyboard = false;
+    kb = null;
   }
 </script>
 
@@ -229,7 +298,7 @@
       class="frame"
       role="application"
       tabindex="0"
-      aria-label="World map of time zones. Arrow keys move between cities; Enter chooses one."
+      aria-label="World map of time zones, coloured by hour. Left and Right arrow keys move between hours, Up and Down between their summer-time rules; Enter chooses."
       aria-describedby={`${id}-status`}
       bind:this={frameEl}
       onpointermove={onmove}
@@ -242,48 +311,42 @@
     >
       <svg bind:this={svgEl} viewBox={`0 0 ${map.width} ${map.height}`} aria-hidden="true" focusable="false">
         {#each map.shapes as z (z.zone)}
-          <path class="zone" d={z.d} data-zone-area={z.zone} />
+          <path class="zone" d={z.d} data-zone-area={z.zone} data-hour={(bandOf.get(z.zone) ?? 0) % HOUR_COLOURS} />
         {/each}
         {#if map.unzoned}
-          <!-- Land no time zone covers (a sector of Antarctica): drawn like other land; a click there says so. -->
+          <!-- Land no time zone covers (a sector of Antarctica): drawn as land with no hour; a click there says so. -->
           <path class="zone" d={map.unzoned.d} data-unzoned="" />
         {/if}
-        <!-- The marked zone and the pointed one, drawn again over their neighbours so their whole edge shows. -->
+        <!-- The areas lit up, then the marked zone, drawn again over their neighbours so their whole edge shows. -->
+        <g data-testid="zone-map-lit">
+          {#each lit as z (z.zone)}
+            <path class="zone pointed" d={z.d} data-pointed-area={z.zone} />
+          {/each}
+        </g>
         {#if chosenArea}
           <path class="zone chosen" d={chosenArea.d} data-chosen-area={chosenArea.zone} />
         {/if}
-        {#if cursor && areaOf.get(cursor.zone) && cursor.zone !== chosen?.zone}
-          <path class="zone pointed" d={areaOf.get(cursor.zone)?.d} data-pointed-area={cursor.zone} />
-        {/if}
-        {#each map.cities as c (c.zone)}
-          <circle class="dot" cx={c.x} cy={c.y} r={units(DOT_PX)} data-zone={c.zone} />
-        {/each}
-        {#if chosenArea}
-          <!-- The dots on the chosen zone's accent fill, again, in the colour for things on the accent
-               (clipped to the zone, so a dot half over its border is drawn half in each colour). -->
-          <defs>
-            <clipPath id={`${id}-chosen-clip`}><path d={chosenArea.d} /></clipPath>
-          </defs>
-          <g clip-path={`url(#${id}-chosen-clip)`} data-testid="zone-map-chosen-dots">
-            {#each dotsIn(chosenArea) as c (c.zone)}
-              <circle class="dot-on-accent" cx={c.x} cy={c.y} r={units(DOT_PX)} />
-            {/each}
-          </g>
-        {/if}
-        {#if chosen}
-          <circle
-            class="marked"
-            class:on-fill={markedOnFill}
-            cx={chosen.x}
-            cy={chosen.y}
-            r={units(MARKED_PX)}
-            data-marked={chosen.zone}
-          />
-        {/if}
-        {#if cursor}
-          <circle class="ring" class:on-fill={ringOnFill} cx={cursor.x} cy={cursor.y} r={units(RING_PX)} data-near={cursor.zone} />
-        {/if}
       </svg>
+      <!-- The hours, west to east: a key to the colours (pointing at one lights up its areas), never a way to choose. -->
+      <div class="strip" aria-hidden="true" data-testid="zone-map-strip">
+        <div class="cells">
+          {#each map.bands as b, i (b.std)}
+            <span
+              class="cell"
+              class:fraction={b.std % 60 !== 0}
+              class:on={stripOn === i}
+              data-band={i}
+              data-hour={i % HOUR_COLOURS}
+              data-std={b.std}
+            ></span>
+          {/each}
+        </div>
+        <div class="words">
+          {#each map.bands as b, i (b.std)}
+            <span class="word" class:fraction={b.std % 60 !== 0} data-band={i}>{showsLabel(b.std) ? stripText(b.std) : ''}</span>
+          {/each}
+        </div>
+      </div>
     </div>
     <p class="hint status" id={`${id}-status`} aria-live="polite" data-testid="zone-map-status">{status}</p>
     {#if problem}
@@ -356,37 +419,47 @@
     stroke: var(--text-primary);
     stroke-width: 2px;
   }
-  .dot {
-    fill: var(--text-secondary);
+  /* The hours under the map: one cell an hour (a half or quarter hour narrower), its words under it. */
+  .strip {
+    border-top: 1px solid var(--border);
+    padding: 0.25rem 0 0.125rem;
+    line-height: normal;
   }
-  /* A dot on the chosen zone's accent fill. */
-  .dot-on-accent {
-    fill: var(--on-accent);
-    pointer-events: none;
+  .cells,
+  .words {
+    display: flex;
   }
-  /* The row's city: bigger, in the accent colour, ringed in the text colour. */
-  .marked {
-    fill: var(--accent-solid);
-    stroke: var(--text-primary);
-    stroke-width: 2px;
-    vector-effect: non-scaling-stroke;
-    pointer-events: none;
+  .cell,
+  .word {
+    flex: 2 1 0;
+    min-width: 0;
   }
-  /* The marked city on its zone's accent fill: edged in the colour for things on the accent. */
-  .marked.on-fill {
-    stroke: var(--on-accent);
+  .cell.fraction,
+  .word.fraction {
+    flex-grow: 1;
   }
-  /* The city a click (or Enter) would choose: a ring round it, in the accent's text colour (it stands out at
-     3:1 or more on the sea and the land in every preset; --accent itself doesn't). */
-  .ring {
-    fill: none;
-    stroke: var(--accent-text);
-    stroke-width: 2.5px;
-    vector-effect: non-scaling-stroke;
-    pointer-events: none;
+  .cell {
+    height: 0.75rem;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--scrollbar-thumb);
+    border-left-width: 0;
   }
-  /* The ring inside the chosen zone, on its accent fill. */
-  .ring.on-fill {
-    stroke: var(--on-accent);
+  .cell:first-child {
+    border-left-width: 1px;
+  }
+  /* The hour pointed at (on the strip or the map), or the keyboard's: edged as the lit areas are. */
+  .cell.on {
+    outline: 2px solid var(--accent-text);
+    outline-offset: -1px;
+    position: relative;
+  }
+  .word {
+    font-size: var(--font-tiny);
+    color: var(--text-secondary);
+    text-align: center;
+    white-space: nowrap;
+    overflow: visible;
+    display: flex;
+    justify-content: center;
   }
 </style>

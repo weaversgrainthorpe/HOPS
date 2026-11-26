@@ -77,7 +77,7 @@ describe('precacheList', () => {
       '/_app/immutable/entry/start.Ab1.js',
       '/_app/immutable/chunks/DbTo-YdS.js',
       '/_app/immutable/assets/zone-shapes.C3x9kQ.json',
-      '/_app/immutable/assets/zone-cities.Zz-12_.json',
+      '/_app/immutable/assets/zone-hours.Zz-12_.json',
       '/_app/immutable/assets/0.Q1.css',
       '/_app/immutable/assets/not-zone-shapes.Q2.json',
       '/_app/immutable/nodes/zone-shapes.Q3.js'
@@ -93,7 +93,7 @@ describe('precacheList', () => {
   });
   it("the map's files are named as precacheList expects (the loader imports them as files, ?url)", () => {
     expect(isOnOpenOnly(ZONE_MAP_FILES[0].replace(/^.*\//, '/_app/immutable/assets/').replace(/\.json.*$/, '.H4sh.json'))).toBe(true);
-    expect(ZONE_MAP_FILES.map((u) => u.replace(/\?.*$/, '').replace(/^.*\//, ''))).toEqual(['zone-shapes.json', 'zone-cities.json']);
+    expect(ZONE_MAP_FILES.map((u) => u.replace(/\?.*$/, '').replace(/^.*\//, ''))).toEqual(['zone-shapes.json', 'zone-hours.json']);
   });
 });
 

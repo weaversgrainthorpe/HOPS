@@ -220,6 +220,36 @@ export function browserKnowsZone(zone: string): boolean {
 }
 
 /**
+ * How far ahead of UTC `zone` is at a moment, in minutes (-300 for New York in winter), as this browser knows it; null
+ * when it doesn't know the zone. Only for the Time zone row's words about a zone the map's own data doesn't list
+ * (zoneMap.ts zoneHoursOf): the map's colours and words come from HOPS's data, never from this.
+ */
+export function zoneOffsetAt(when: number, zone: string): number | null {
+	const f = formatterFor(zone);
+	if (!f) return null;
+	const t = Math.floor(when / 1000) * 1000;
+	const p = partsWith(f, new Date(t));
+	return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - t) / 60000);
+}
+
+/**
+ * Every offset from UTC (minutes, smallest first) `zone` has in the year of `now` (UTC's year), as this browser knows
+ * it: read at noon UTC on the 1st and 15th of each month. null when it doesn't know the zone. Same use as zoneOffsetAt.
+ */
+export function zoneOffsetsInYear(zone: string, now: number): number[] | null {
+	const year = new Date(now).getUTCFullYear();
+	const seen = new Set<number>();
+	for (let m = 0; m < 12; m++) {
+		for (const d of [1, 15]) {
+			const o = zoneOffsetAt(Date.UTC(year, m, d, 12), zone);
+			if (o === null) return null;
+			seen.add(o);
+		}
+	}
+	return [...seen].sort((a, b) => a - b);
+}
+
+/**
  * A moment in ANOTHER time zone than HOPS's, in one of the shapes and the style in use: only where a
  * screen compares time zones (tenet 13's one exception), which says so beside it. The Time zone map
  * (Settings › Global settings › Time zone) shows the time now in the zone it marks, before it is chosen.

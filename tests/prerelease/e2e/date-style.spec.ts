@@ -140,11 +140,11 @@ test.describe('Date and time style', () => {
 	});
 });
 
-// Tasks 175, 176 and 182: Settings › Global settings › Time zone. The map under the row is always shown and is the
-// one way to choose: a click on a city's dot picks that city, else inside a zone's area that zone, else (at sea)
-// the nearest dot within reach, else nothing; the zone picked becomes the row's (its label says it, with the time
-// there now, in the zone picked, not this browser's Auckland nor HOPS's zone), and Save, Discard and Reset to
-// default work as on every row. At the 720 px editing minimum it fits the settings column.
+// Tasks 175, 176, 182 and 185: Settings › Global settings › Time zone. The map under the row is always shown and is
+// the one way to choose. It is coloured by hour, with the hours along the bottom; a click inside an area picks that
+// area's own zone, the sea picks nothing; the row's label says the zone's hours and the time there now (in the zone
+// picked, not this browser's Auckland nor HOPS's zone), never a city or a zone's name; and Save, Discard and Reset
+// to default work as on every row. At the 720 px editing minimum it fits the settings column.
 test.describe('Time zone map', () => {
 	let zoneBefore = '';
 	test.beforeEach(async ({ page }) => {
@@ -159,77 +159,97 @@ test.describe('Time zone map', () => {
 		const box = (await page.getByTestId('zone-map-frame').locator('svg').boundingBox())!;
 		return { x: box.x + (x / 3600) * box.width, y: box.y + (y / 1640) * box.height };
 	}
-	/** The row's label for a zone the admin chose: "Europe/London (14:02 there now)". */
-	const chosenLabel = (zone: string) => new RegExp(`^${zone.replace('/', '\\/')} \\(\\d{2}:\\d{2} there now\\)$`);
+	/** The row's label for a zone's hours: "UTC+1, with summer time (14:02 there now)". */
+	const hoursLabel = (hours: string) => new RegExp(`^${hours.replace('+', '\\+')} \\(\\d{2}:\\d{2} there now\\)$`);
+	const NEW_YORK = 'UTC-5, with summer time';
+	const FRANCE = 'UTC+1, with summer time';
 
-	test('the map is there at once; click near London: Europe/London is the row\'s, with its time; Save; Discard; Reset to default', async ({ page }, testInfo) => {
+	test("the map is there at once, coloured by hour; point at France, Nigeria, India; click France; Save; Discard; Reset to default", async ({ page }) => {
 		await page.goto('/settings/global#time-zone');
 		const label = page.getByTestId('time-zone-label');
-		await expect(label).toHaveText(chosenLabel(ZONE));
+		await expect(label).toHaveText(hoursLabel(NEW_YORK));
 		const row = page.locator('.row', { has: label });
 		// No box, no list, no Pick on the map, no ×: the map is the way in.
 		await expect(row.locator('input, datalist')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: /Pick on the map|Hide the map|Close the map/ })).toHaveCount(0);
 		const map = page.getByTestId('zone-map');
+		const status = page.getByTestId('zone-map-status');
 		await expect(page.getByTestId('zone-map-frame')).toBeVisible();
-		await expect(map.locator('[data-marked]')).toHaveAttribute('data-marked', ZONE);
-		// 312 city dots: every zone in tzdata's zone1970.tab; and every one's area (Task 176).
-		await expect(map.locator('circle.dot')).toHaveCount(312);
+		await expect(map.locator('[data-chosen-area]')).toHaveAttribute('data-chosen-area', ZONE);
+		// Every zone in tzdata's zone1970.tab as its area, each with its hour's colour; no dots; 37 hours on the strip.
 		await expect(map.locator('path[data-zone-area]')).toHaveCount(312);
-		await expect(page.getByTestId('zone-map-status')).toHaveText("Click an area or a city's dot to choose that time zone.");
+		await expect(map.locator('path[data-zone-area]:not([data-hour])')).toHaveCount(0);
+		await expect(map.locator('circle')).toHaveCount(0);
+		await expect(map.locator('[data-testid="zone-map-strip"] .cell')).toHaveCount(37);
+		await expect(status).toHaveText('Each colour is an hour from UTC, as the strip under the map shows. Click an area to choose its time zone.');
+		await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
 
-		// Europe/London's dot is at (1799, 325): a click a few pixels off its centre, still on the dot (or inside
-		// London's area), picks it.
-		const london = await at(page, 1799, 325);
-		await page.mouse.move(london.x + 2, london.y + 2);
-		await expect(map.locator('[data-near]')).toHaveAttribute('data-near', 'Europe/London');
-		await page.mouse.click(london.x + 2, london.y + 2);
-		const londonNow = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-		const minutes = [0, 60_000].map((ms) => londonNow.format(new Date(Date.now() + ms)));
-		await expect(label).toHaveText(new RegExp(`^Europe/London \\((${minutes.join('|')}) there now\\)$`));
+		// France (2.5°E 46.5°N), Nigeria (8°E 9°N), India (78°E 22°N).
+		const france = await at(page, 1825, 375);
+		await page.mouse.move(france.x, france.y);
+		await expect(map.locator('[data-pointed-area]')).toHaveAttribute('data-pointed-area', 'Europe/Paris');
+		await expect(status).toHaveText('UTC+1 (UTC+2 in summer). Click to choose it.');
+		const nigeria = await at(page, 1880, 750);
+		await page.mouse.move(nigeria.x, nigeria.y);
+		await expect(status).toHaveText('UTC+1, no summer time. Click to choose it.');
+		const india = await at(page, 2580, 620);
+		await page.mouse.move(india.x, india.y);
+		await expect(status).toHaveText('UTC+5:30, no summer time. Click to choose it.');
+		// The "+1" hour on the strip lights up every UTC+1 area (France's and Nigeria's among them).
+		await map.locator('.cell[data-std="60"]').hover();
+		await expect(status).toHaveText('Areas on UTC+1 are lit up. Click one to choose it.');
+		await expect(map.locator('[data-pointed-area="Europe/Paris"]')).toHaveCount(1);
+		await expect(map.locator('[data-pointed-area="Africa/Lagos"]')).toHaveCount(1);
+
+		await page.mouse.move(france.x, france.y);
+		await page.mouse.click(france.x, france.y);
+		await expect(label).toHaveText(hoursLabel(FRANCE));
+		await expect(status).toHaveText('UTC+1 (UTC+2 in summer): the time zone chosen.');
 		// Unsaved: the row's accent edge, as on every row.
 		await expect(row).toHaveClass(/\bdirty\b/);
-		await page.mouse.move(1, 1);
-		await map.scrollIntoViewIfNeeded();
-		await page.screenshot({ path: testInfo.outputPath('zone-map-wide.png') });
 		await row.getByRole('button', { name: 'Save' }).click();
 		await expect(row.getByRole('button', { name: 'Save' })).toBeDisabled();
 		const tzRow = async () => (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === TZ_KEY);
-		expect((await tzRow()).value).toBe('Europe/London');
+		// The place's own zone is kept behind the hours, so its summer time is right (tenet 13).
+		expect((await tzRow()).value).toBe('Europe/Paris');
+		// The time there now is France's.
+		const parisNow = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+		const minutes = [0, 60_000].map((ms) => parisNow.format(new Date(Date.now() + ms)));
+		await expect(label).toHaveText(new RegExp(`^UTC\\+1, with summer time \\((${minutes.join('|')}) there now\\)$`));
 
-		// Open sea, far from any city: nothing chosen, and said.
+		// The sea: nothing chosen, and said.
 		await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
 		const sea = await at(page, 1600, 1140); // the South Atlantic, 20°W 30°S
 		await page.mouse.click(sea.x, sea.y);
-		await expect(label).toHaveText(chosenLabel('Europe/London'));
-		await expect(page.getByTestId('zone-map-status')).toHaveText("That's open sea, so nothing was chosen. Click on land or on a city's dot.");
+		await expect(label).toHaveText(hoursLabel(FRANCE));
+		await expect(status).toHaveText("That's sea, so nothing was chosen. Click on land.");
 
-		// The keyboard: Tab to the map (it starts on the marked city), arrows, Enter; then Discard goes back to the
-		// saved zone. The sea click above left the map focused: away and back, as a Tab in would be.
+		// The keyboard: Tab to the map (it starts on the chosen zone's group), Up to UTC+1 with no summer time, Enter;
+		// then Discard goes back to the saved zone. The sea click above left the map focused: away and back, as a Tab in
+		// would be.
 		await page.getByTestId('zone-map-frame').blur();
 		await page.getByTestId('zone-map-frame').focus();
-		await expect(map.locator('[data-near]')).toHaveAttribute('data-near', 'Europe/London');
-		await page.keyboard.press('ArrowRight');
-		await expect(map.locator('[data-near]')).toHaveCount(1);
-		const next = await map.locator('[data-near]').getAttribute('data-near');
+		await expect(status).toHaveText('UTC+1, with summer time (late March to late October): the time zone chosen. Arrow keys move to another.');
+		await page.keyboard.press('ArrowUp');
+		await expect(status).toHaveText('UTC+1, no summer time. Press Enter to choose it.');
 		await page.keyboard.press('Enter');
-		await expect(label).toHaveText(chosenLabel(next!));
+		await expect(label).toHaveText(hoursLabel('UTC+1, no summer time'));
 		await row.getByRole('button', { name: 'Discard' }).click();
-		await expect(label).toHaveText(chosenLabel('Europe/London'));
+		await expect(label).toHaveText(hoursLabel(FRANCE));
 
-		// Reset to default: the computer HOPS runs on's own zone on the label (the one form); Save stores nothing chosen,
-		// and the row's note then says where it came from.
+		// Reset to default: the computer HOPS runs on's own zone's hours on the label; Save stores nothing chosen, and the
+		// row's note then says where it came from.
 		await row.getByRole('button', { name: 'Reset to default' }).click();
-		await expect(label).toHaveText(/^\S+ \(\d{2}:\d{2} there now\)$/);
+		await expect(label).toHaveText(/^UTC\S*, (with|no) summer time \(\d{2}:\d{2} there now\)$/);
 		await row.getByRole('button', { name: 'Save' }).click();
 		// Saved as nothing chosen: HOPS reports the computer's zone in use, taken from the computer.
 		await expect.poll(async () => (await tzRow()).fromComputer).toBe(true);
 		await expect(page.getByTestId('time-zone-from-computer')).toBeVisible();
 	});
 
-	// Task 176: every zone is drawn as its area. A click anywhere inside Ireland picks Europe/Dublin (not
-	// London, nor the nearest dot); Fiji is picked on both sides of the 180° line; and the area lights up
-	// under the pointer. Looked at in the light and the dark theme.
+	// Task 176: every zone is drawn as its area. A click anywhere inside Ireland picks Europe/Dublin (not London);
+	// Fiji is picked on both sides of the 180° line; and the area lights up under the pointer. Looked at in the light
+	// and the dark theme, wide.
 	for (const theme of ['light', 'dark'] as const) {
 		test(`${theme}: a click inside Ireland picks Europe/Dublin; Fiji either side of 180° picks Pacific/Fiji`, async ({ page }, testInfo) => {
 			await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
@@ -246,10 +266,11 @@ test.describe('Time zone map', () => {
 			const limerick = await at(page, 1715, 313);
 			await page.mouse.move(limerick.x, limerick.y);
 			await expect(map.locator('[data-pointed-area]')).toHaveAttribute('data-pointed-area', 'Europe/Dublin');
-			await expect(page.getByTestId('zone-map-status')).toHaveText(/^Europe\/Dublin, \d{2}:\d{2} there now\. Click to choose it\.$/);
+			await expect(page.getByTestId('zone-map-status')).toHaveText('UTC (UTC+1 in summer). Click to choose it.');
 			await page.screenshot({ path: testInfo.outputPath(`zone-map-ireland-${theme}.png`) });
 			await page.mouse.click(limerick.x, limerick.y);
-			await expect(label).toHaveText(chosenLabel('Europe/Dublin'));
+			await expect(label).toHaveText(hoursLabel('UTC, with summer time'));
+			const tzValue = async () => (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === TZ_KEY).value;
 			await expect(map.locator('[data-chosen-area]')).toHaveAttribute('data-chosen-area', 'Europe/Dublin');
 
 			// Fiji: Vanua Levu's east end at 179.9°E 16.6°S (west of 180°), and Lakeba at 178.8°W 18.2°S (east of it,
@@ -262,13 +283,16 @@ test.describe('Time zone map', () => {
 				await page.mouse.move(p.x, p.y);
 				// Inside Fiji's own area (not only near its dot: the east piece is the whole map away from it).
 				await expect(map.locator('[data-pointed-area]')).toHaveAttribute('data-pointed-area', 'Pacific/Fiji');
+				await expect(page.getByTestId('zone-map-status')).toHaveText('UTC+12, no summer time. Click to choose it.');
 				await page.mouse.click(p.x, p.y);
-				await expect(label).toHaveText(chosenLabel('Pacific/Fiji'));
+				await expect(label).toHaveText(hoursLabel('UTC+12, no summer time'));
+				await expect(map.locator('[data-chosen-area]')).toHaveAttribute('data-chosen-area', 'Pacific/Fiji');
 				// Back to the saved zone, so Fiji is a new pick again.
 				await row.getByRole('button', { name: 'Discard' }).click();
 				await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
 			}
 			await page.mouse.click(limerick.x, limerick.y);
+			expect(await tzValue(), 'nothing is saved before Save').toBe(ZONE);
 			await page.mouse.move(1, 1);
 			await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
 			await page.screenshot({ path: testInfo.outputPath(`zone-map-chosen-${theme}.png`) });
@@ -289,7 +313,7 @@ test.describe('Time zone map', () => {
 			await page.goto('/settings/global#time-zone');
 			await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 			const label = page.getByTestId('time-zone-label');
-			await expect(label).toHaveText(/^\S+ \(\d{2}:\d{2} there now\)$/);
+			await expect(label).toHaveText(/^UTC\S*, (with|no) summer time \(\d{2}:\d{2} there now\)$/);
 			await expect(page.getByTestId('time-zone-from-computer')).toBeVisible();
 			await expect(page.getByTestId('zone-map-frame')).toBeVisible();
 			const row = page.locator('.row', { has: label });
@@ -312,9 +336,10 @@ test.describe('Time zone map', () => {
 		expect(f.x + f.width).toBeLessThanOrEqual(rows.x + rows.width + 0.5);
 		expect(f.width, 'the map is wide enough to click').toBeGreaterThan(300);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-		// A dot is at least 6 px across, on screen.
-		const dot = (await page.getByTestId('zone-map').locator('circle.dot').first().boundingBox())!;
-		expect(dot.width).toBeGreaterThanOrEqual(5.9);
+		// The hour strip fits the map's width, with every third hour written (and UTC), none cut off.
+		const strip = (await page.getByTestId('zone-map-strip').boundingBox())!;
+		expect(strip.x + strip.width).toBeLessThanOrEqual(f.x + f.width + 0.5);
+		await expect(page.getByTestId('zone-map-strip').locator('.word:not(:empty)')).toHaveText(['-9', '-6', '-3', 'UTC', '+3', '+6', '+9', '+12']);
 		await page.getByTestId('time-zone-label').scrollIntoViewIfNeeded();
 		await page.screenshot({ path: testInfo.outputPath('zone-map-720.png'), fullPage: false });
 	});

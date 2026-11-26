@@ -32,7 +32,7 @@
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import ZoneMap from '$lib/components/settings/ZoneMap.svelte';
-  import { minuteNow, zoneLabel } from '$lib/settings/zoneMap';
+  import { loadedZoneMap, minuteNow, zoneHoursWords, zoneLabel, type ZoneMapData } from '$lib/settings/zoneMap';
   import { get } from 'svelte/store';
 
   // Settings › Global settings. The settings shell shows this page only once signed in
@@ -281,7 +281,8 @@
   function adjustmentNotice(s: SettingDef): string {
     if (s.adjustedFrom === undefined) return '';
     // A saved time zone this HOPS doesn't know: the computer's (or UTC) is in use (tenet 13).
-    if (s.type === 'time_zone') return `The saved time zone "${s.adjustedFrom}" isn't one this HOPS knows, so it uses ${s.value}.`;
+    // Said in hours, never by name (Task 185).
+    if (s.type === 'time_zone') return `The saved time zone isn't one this HOPS knows, so it uses ${zoneHoursWords(s.value, $loadedZoneMap)}.`;
     // A stored choice this HOPS doesn't offer (saved by another version): the default is in use.
     if (s.enum)
       return s.adjustedFrom === ''
@@ -477,12 +478,13 @@
    *  reads then. Said once per change, not at each minute's turn as the label's time moves on. */
   let zoneSaid = $state<Record<string, string>>({});
   function sayZone(s: SettingDef) {
-    if (s.type === 'time_zone') zoneSaid[s.key] = `Time zone: ${zoneLabelOf(s, get(minuteNow))}`;
+    if (s.type === 'time_zone') zoneSaid[s.key] = `Time zone: ${zoneLabelOf(s, get(minuteNow), get(loadedZoneMap))}`;
   }
-  /** The row's label: its zone now (the unsaved pick, else the saved one) and the time there now. Where it came from
-   *  is the row's note ("Taken from the computer HOPS runs on."), never the label (owner, 2026-11-26: "Short label"). */
-  function zoneLabelOf(s: SettingDef, now: number): string {
-    return zoneLabel(String(drafts[s.key] ?? ''), now);
+  /** The row's label: its zone's hours now (the unsaved pick, else the saved one) and the time there now, from the map's
+   *  data once it has loaded (Task 185: never the zone's name). Where it came from is the row's note ("Taken from the
+   *  computer HOPS runs on."), never the label (owner, 2026-11-26: "Short label"). */
+  function zoneLabelOf(s: SettingDef, now: number, map: ZoneMapData | null): string {
+    return zoneLabel(String(drafts[s.key] ?? ''), now, map);
   }
   /** Where the zone in use came from, under the row's name; '' once the admin has saved one. */
   function zoneNote(s: SettingDef): string {
@@ -950,7 +952,7 @@
                 {:else if s.type === 'bool'}
                   <span class="meta-defaults">Default <code>{boolWord(s.default === 'true')}</code></span>
                 {:else if s.type === 'time_zone'}
-                  <span class="meta-defaults">Default <code>{s.default}</code> {s.computerUnread ? "(HOPS couldn't read the computer's time zone)" : '(the time zone of the computer HOPS runs on)'}</span>
+                  <span class="meta-defaults">Default <code>{zoneHoursWords(s.default, $loadedZoneMap)}</code> {s.computerUnread ? "(HOPS couldn't read the computer's time zone)" : '(the time zone of the computer HOPS runs on)'}</span>
                 {:else if s.type === 'cidr_list' || isText(s)}
                   <span class="meta-defaults">Default <code>none</code></span>
                 {:else}
@@ -1049,7 +1051,7 @@
                 </div>
               {:else if s.type === 'time_zone'}
                 <!-- The row's value, where every row shows it (Task 182); the map under the row chooses it. -->
-                <p class="zone-label" id={`setting-${s.key}`} data-testid="time-zone-label">{zoneLabelOf(s, $minuteNow)}</p>
+                <p class="zone-label" id={`setting-${s.key}`} data-testid="time-zone-label">{zoneLabelOf(s, $minuteNow, $loadedZoneMap)}</p>
                 <!-- Read out when the zone changes, not each minute as the time moves on. -->
                 <span class="sr-only" aria-live="polite" data-testid="time-zone-said">{zoneSaid[s.key] ?? ''}</span>
               {:else if s.type === 'host'}

@@ -2101,32 +2101,36 @@ zone, for everyone who opens it, whatever the time zone of the phone or
 computer they are looking on. HOPS fills it in from the computer it runs
 on (the zone its TZ variable names, as Docker and systemd set it; else the
 computer's own setting, Windows included). To check or change it, open **Settings › Global settings**, go to
-**Time zone**. The row shows the zone in use and the time there now (for
-example *Europe/London (14:02 there now)*). Until you save one, a note on
-the row says where it came from: *Taken from the computer HOPS runs on*.
-Under the row is a world map with every time zone drawn as its own area, and a dot for each one's
-main city. Click where you are and that place's zone becomes the row's, and
-the row shows it is not saved yet (an edge in the accent colour down its
-left side): anywhere inside an area picks its zone,
-and a click on a city's dot picks that city's zone, even where the dot sits
-just over a border (Detroit's dot is over the river, in Toronto's area). On
-the sea, a small island's dot (Tahiti, for example) picks its zone when you
-click near it. The area under the pointer lights up and the line under the
-map says which zone a click would choose and the time there now; the zone
-in use is filled in. A click on open sea, away from any dot, chooses
-nothing and says so; so does a click on land in Antarctica that no time
-zone covers. With the keyboard, Tab to the map, use the arrow keys to move
-between cities and press Enter to choose one. Then click **Save** on the
-row; **Discard** goes back to the saved zone, and **Reset to default** goes
-back to the time zone of the computer HOPS runs on. Some places keep the
-same time as a neighbour and share its zone (Amsterdam with Brussels, for
-example): a click there picks the neighbour's zone, which shows the same
-time. Under the map is the credit for the time zone borders
+**Time zone**. The row shows the hours of the time zone in use and the time
+there now, never a place's name (for example *UTC+1, with summer time (14:02
+there now)*, or *UTC+5:30, no summer time (18:32 there now)*). Until you save
+one, a note on the row says where it came from: *Taken from the computer HOPS
+runs on*. Under the row is a world map coloured by hour: each area takes the
+colour of its standard (winter) time, so the map looks the same all year, and
+the strip along the bottom of the map is the key (*-11* … *UTC* … *+14*; where
+the map is narrow, every second or third hour is written). Point at an hour on
+the strip and every area on it lights up. Point at an area and the line under
+the map says its hours, for example *UTC+1 (UTC+2 in summer). Click to choose
+it.* Click your area and it becomes the row's, and the row shows it is not
+saved yet (an edge in the accent colour down its left side). HOPS keeps that
+area's own rules, so its summer time is always right: France and Nigeria are
+both UTC+1, but only France changes its clocks in summer, and the row says
+*UTC+1, with summer time* or *UTC+1, no summer time*. The area in use is
+filled in. A click on the sea chooses nothing and says so; so does a click on
+land in Antarctica that no time zone covers, and a click on the strip (it is
+a key, not a way to choose). Small islands too small to click are reached
+with the keyboard: Tab to the map, use **Left** and **Right** to move from
+hour to hour and **Up** and **Down** between the summer-time rules within
+one hour (the line under the map says them, for example *UTC+1, with summer
+time (late March to late October)*), and press **Enter** to choose one.
+Then click **Save** on the row; **Discard** goes back to the saved zone,
+and **Reset to default** goes back to the time zone of the computer HOPS
+runs on. Under the map is the credit for the time zone borders
 (© OpenStreetMap contributors, from timezone-boundary-builder, under the
 ODbL). If the map can't load, it says so in its place, with **Retry**,
-and the time zone stays as saved. If a zone is drawn as part of a
-neighbour's area (Europe/Amsterdam is in Europe/Brussels's), the row keeps
-its name and the map marks the neighbour's area, and says so. If the
+and the time zone stays as saved. If the zone in use isn't an area on the
+map (UTC, for example), the line under the map says so and nothing is
+marked. If the
 computer is set to UTC, or HOPS can't read its time zone (some
 containers), HOPS uses UTC, the row's note says which, and HOPS shows a
 notice at the top of every page you see while signed in, asking you to
@@ -3736,7 +3740,7 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | | **Show the edit and Settings buttons to visitors** | On | Off hides the pencil and the gear from people who aren't signed in. See [Hiding the buttons from visitors](#addresses-and-signing-in). |
 | | **Keep the tabs and Recently used at the top while scrolling** | On | On a short screen (a phone, or a window under about 700 px tall) only the tabs stay; Recently used scrolls away to leave room for your tiles. Off: both scroll away with the page. See [Tabs](#tabs). |
 | | **Date and time style** | 18 Nov 2026, 14:02 | Or 18/11/2026 14:02, 2026-11-18 14:02, or Nov 18, 2026, 2:02 PM (each choice shows the time now). Every date and time in HOPS follows it, for everyone, in the HOPS time zone. See [Dates and times](#dates-and-times). |
-| **Time zone** | **Time zone** | The time zone of the computer HOPS runs on (UTC if it can't be read) | Click where you are on the map under the row, then click **Save**. Every date and time HOPS shows is in it, for everyone. See [Dates and times](#dates-and-times). |
+| **Time zone** | **Time zone** | The time zone of the computer HOPS runs on (UTC if it can't be read) | Click your area on the map under the row (it is coloured by hour), then click **Save**. Every date and time HOPS shows is in it, for everyone. See [Dates and times](#dates-and-times). |
 | **Uploads** | **Largest background** | 25 MB | Up to 100 MB. Backgrounds inside an import or a backup aren't limited by this. |
 | | **Largest icon** | 2 MB | Up to 10 MB. Icons inside an import or a backup aren't limited by this. |
 | | **Largest import file** | 50 MB | Up to 200 MB. |

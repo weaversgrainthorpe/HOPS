@@ -9,34 +9,39 @@ import {
 	loadZoneMap,
 	fetchMapFile,
 	ZONE_MAP_FILES,
-	nearestCity,
-	cityStep,
-	cityFor,
 	FEWEST_LINKS,
 	minuteNow,
 	zoneLabel,
+	zoneHoursOf,
+	zoneHoursWords,
 	readPath,
 	insideRings,
 	zoneAt,
 	hitAt,
-	type ZoneCity,
+	hourBands,
+	hoursIn,
+	drawnZone,
+	groupOf,
+	offsetText,
+	stripText,
+	hoursPointed,
+	hoursLabel,
+	roughDay,
+	groupText,
+	type ZoneHours,
 	type ZoneMapData
 } from './zoneMap';
 // Plain node build scripts (their types are inferred from the JavaScript).
 import * as gen from '../../../scripts/generate-zone-map.mjs';
 import { readMapFileFromDisk } from '../../test/zoneMapFiles';
 import * as refresh from '../../../scripts/zone-map/refresh-zone-shapes.mjs';
+import * as hoursGen from '../../../scripts/zone-map/zone-hours.mjs';
 
-// Tasks 175 and 176: the Time zone map's data (built in: every zone's area from timezone-boundary-builder,
-// © OpenStreetMap contributors, ODbL; the cities from tzdata's zone1970.tab) and the pick logic: inside
-// an area, else the nearest dot, else open sea; arrow-key moves; and what the box names.
+// Tasks 175, 176 and 185: the Time zone map's data (built in: every zone's area from timezone-boundary-builder,
+// © OpenStreetMap contributors, ODbL; every zone's hours from tzdata's zone1970.tab and zic input) and the pick
+// logic: inside an area, its zone; else land no zone covers, or the sea; the hour bands and their words.
 
-const city = (zone: string, x: number, y: number): ZoneCity => ({ zone, x, y });
-const LONDON = city('Europe/London', 1799, 325);
-const PARIS = city('Europe/Paris', 1823, 351);
-const TOKYO = city('Asia/Tokyo', 3197, 483);
-const NEW_YORK = city('America/New_York', 1060, 433);
-const CITIES = [LONDON, PARIS, TOKYO, NEW_YORK];
+const PARIS_HOURS: ZoneHours = { std: 60, summer: { offset: 120, starts: '03-28', ends: '10-31' } };
 const FRONTEND = resolve(process.cwd());
 
 /** A point inside `zone`'s area near (x, y)'s box, found by walking the box (for a test only). */
@@ -63,7 +68,7 @@ describe("fetching the map's two files", () => {
 		try {
 			const map = await loadZoneMap();
 			expect(asked).toEqual([...ZONE_MAP_FILES]);
-			expect(map.cities).toHaveLength(312);
+			expect(map.zones).toHaveLength(312);
 		} finally {
 			vi.unstubAllGlobals();
 		}
@@ -88,58 +93,97 @@ describe("fetching the map's two files", () => {
 });
 
 describe('the built-in map data', () => {
-	it('loads: every zone1970.tab zone (312 in tzdata 2026f) as a city, and every one with its own area', async () => {
+	it('loads: every zone1970.tab zone (312 in tzdata 2026f) with its hours, and every one with its own area', async () => {
 		const map = await loadZoneMap(readMapFileFromDisk);
-		expect(map.cities).toHaveLength(312);
+		expect(map.zones).toHaveLength(312);
 		expect(map.shapes).toHaveLength(312);
 		expect(map.width).toBe(3600);
 		expect(map.height).toBe(1640);
-		expect(map.cities.find((c) => c.zone === 'Europe/London')).toEqual(LONDON);
-		// Every city and every area is on the map (inside its edges).
-		for (const c of map.cities) {
-			expect(c.x, c.zone).toBeGreaterThanOrEqual(0);
-			expect(c.x, c.zone).toBeLessThanOrEqual(3600);
-			expect(c.y, c.zone).toBeGreaterThanOrEqual(0);
-			expect(c.y, c.zone).toBeLessThanOrEqual(1640);
-		}
+		for (const z of map.zones) expect(map.hours.get(z), z).toBeTruthy();
 		for (const s of map.shapes) {
 			expect(s.box[0], s.zone).toBeGreaterThanOrEqual(0);
 			expect(s.box[2], s.zone).toBeLessThanOrEqual(3600);
 		}
 	});
 
+	it("knows each zone's hours as tzdata 2026f gives them for 2027: standard offset, and summer time with its dates", async () => {
+		const map = await loadZoneMap(readMapFileFromDisk);
+		expect(map.hours.get('Europe/Paris')).toEqual(PARIS_HOURS);
+		expect(map.hours.get('Europe/London')).toEqual({ std: 0, summer: { offset: 60, starts: '03-28', ends: '10-31' } });
+		// Ireland's summer time is its standard time in tzdata's main form: HOPS's copy is the rearguard form, so
+		// winter is the standard one, as for everyone else.
+		expect(map.hours.get('Europe/Dublin')).toEqual(map.hours.get('Europe/London'));
+		expect(map.hours.get('Africa/Lagos')).toEqual({ std: 60, summer: null });
+		expect(map.hours.get('Asia/Kolkata')).toEqual({ std: 330, summer: null });
+		expect(map.hours.get('Asia/Kathmandu')).toEqual({ std: 345, summer: null });
+		expect(map.hours.get('America/New_York')).toEqual({ std: -300, summer: { offset: -240, starts: '03-14', ends: '11-07' } });
+		// Summer in the other half of the year: starts in October, ends in April.
+		expect(map.hours.get('Australia/Sydney')).toEqual({ std: 600, summer: { offset: 660, starts: '10-03', ends: '04-04' } });
+		// Half an hour of summer time.
+		expect(map.hours.get('Australia/Lord_Howe')).toEqual({ std: 630, summer: { offset: 660, starts: '10-03', ends: '04-04' } });
+		// The names that are no place keep their hours, for the row's label.
+		expect(map.hours.get('UTC')).toEqual({ std: 0, summer: null });
+		expect(map.hours.get('Etc/GMT+5')).toEqual({ std: -300, summer: null });
+		expect(map.hours.get('Etc/GMT-14')).toEqual({ std: 840, summer: null });
+	});
+
+	it('the hour bands: 37 standard offsets in use, west to east, the half and quarter hours each their own', async () => {
+		const map = await loadZoneMap(readMapFileFromDisk);
+		expect(map.bands.map((b) => b.std)).toEqual([
+			-660, -600, -570, -540, -480, -420, -360, -300, -240, -210, -180, -120, -60, 0, 60, 120, 180, 210, 240, 270, 300, 330, 345, 360,
+			390, 420, 480, 525, 540, 570, 600, 630, 660, 720, 765, 780, 840
+		]);
+		// Every zone is in exactly one group of one band.
+		const all = map.bands.flatMap((b) => b.groups.flatMap((g) => g.zones));
+		expect(all.sort()).toEqual([...map.zones].sort());
+		// UTC+1: no summer time first (stood for by the first listed, Africa/Algiers), then late March to late October.
+		const plusOne = map.bands.find((b) => b.std === 60)!;
+		expect(plusOne.groups.map((g) => [g.zones[0], g.hours.summer?.starts ?? ''])).toEqual([
+			['Africa/Algiers', ''],
+			['Europe/Andorra', '03-28']
+		]);
+		expect(plusOne.groups[0].zones).toContain('Africa/Lagos');
+		expect(plusOne.groups[1].zones).toContain('Europe/Paris');
+	});
+
 	it('ships the zones tzdata links to one it lists, each to the zone whose area it is drawn in (Europe/Amsterdam → Europe/Brussels)', async () => {
 		const map = await loadZoneMap(readMapFileFromDisk);
 		expect(map.links['Europe/Amsterdam']).toBe('Europe/Brussels');
 		expect(map.links['Europe/Kiev']).toBe('Europe/Kyiv');
-		const cities = new Set(map.cities.map((c) => c.zone));
+		const listed = new Set(map.zones);
 		for (const [from, to] of Object.entries(map.links)) {
-			expect(cities.has(to), `${from} → ${to}`).toBe(true);
-			expect(cities.has(from), from).toBe(false);
+			expect(listed.has(to), `${from} → ${to}`).toBe(true);
+			expect(listed.has(from), from).toBe(false);
 		}
+		// A linked zone has the hours of the area it is drawn in.
+		expect(hoursIn(map, 'Europe/Amsterdam')).toEqual(map.hours.get('Europe/Brussels'));
 		// UTC and its other names are no place: not linked to one.
 		expect(map.links.UTC).toBeUndefined();
 		expect(map.links['Etc/UTC']).toBeUndefined();
 	});
 
-	it("every time zone HOPS's server offers has its own area or city on the map, or a link to one; only UTC has neither", async () => {
+	it("every time zone HOPS's server offers has its own area on the map, or a link to one (only UTC has neither); every one has its hours", async () => {
 		const map = await loadZoneMap(readMapFileFromDisk);
 		const go = readFileSync(resolve(FRONTEND, '../backend/internal/hopstime/zones_gen.go'), 'utf8');
 		const offered = [...go.matchAll(/^\t"([^"]+)",$/gm)].map((m) => m[1]);
 		expect(offered.length).toBeGreaterThan(400);
-		const cities = new Set(map.cities.map((c) => c.zone));
-		const neither = offered.filter((z) => !cities.has(z) && !(z in map.links));
+		const listed = new Set(map.zones);
+		const neither = offered.filter((z) => !listed.has(z) && !(z in map.links));
 		expect(neither).toEqual(['UTC']);
+		expect(offered.filter((z) => !hoursIn(map, z))).toEqual([]);
 	});
 
 	it('is current: node scripts/generate-zone-map.mjs --check passes (regenerate and commit it if not)', () => {
 		const out = execFileSync(process.execPath, ['scripts/generate-zone-map.mjs', '--check'], { cwd: FRONTEND, encoding: 'utf8' });
 		expect(out).toContain('up to date');
-		expect(out).toContain('312 zones with a shape, 0 with a dot only');
+		expect(out).toContain('312 zones, 101 with summer time, in 37 hours (as in 2027); 312 with a shape, 0 without');
 	}, 60_000);
 
-	it("the generator reads HOPS's own copies (the zone shapes and zone1970.tab), not the computer's", () => {
+	it("the generator reads HOPS's own copies (the zone shapes, zone1970.tab and tzdata.zi), not the computer's", () => {
 		expect(gen.ZONES_SRC).toBe(resolve(FRONTEND, 'scripts/zone-map/zone1970.tab'));
+		expect(gen.TZDATA_SRC).toBe(resolve(FRONTEND, 'scripts/zone-map/tzdata.zi'));
+		expect(readFileSync(gen.TZDATA_SRC, 'utf8').split('\n')[0]).toBe('# version 2026f');
+		expect(gen.RULES_YEAR).toBe(2027);
 		expect(gen.SHAPES_SRC).toBe(resolve(FRONTEND, 'scripts/zone-map/zone-shapes-2026f.json'));
 		expect(gen.TZDATA_VERSION).toBe('2026f');
 		expect(refresh.RELEASE).toBe(gen.TZDATA_VERSION);
@@ -151,100 +195,58 @@ describe('the built-in map data', () => {
 		expect(gzipSync(text, { level: 9 }).length).toBeLessThanOrEqual(130 * 1024);
 		// Not so coarse that the borders can't be picked by (below about 120 KB they are).
 		expect(text.length).toBeGreaterThan(120 * 1024);
-		// The cities, with the zones linked to them (Task 182): small beside the shapes.
-		const cities = readFileSync(resolve(FRONTEND, 'src/lib/settings/zoneMap/zone-cities.json'));
-		expect(cities.length).toBeLessThanOrEqual(30 * 1024);
-		expect(gzipSync(cities, { level: 9 }).length).toBeLessThanOrEqual(10 * 1024);
+		// The zones' hours, with the zones linked to them: small beside the shapes.
+		const hours = readFileSync(resolve(FRONTEND, 'src/lib/settings/zoneMap/zone-hours.json'));
+		expect(hours.length).toBeLessThanOrEqual(30 * 1024);
+		expect(gzipSync(hours, { level: 9 }).length).toBeLessThanOrEqual(10 * 1024);
 	});
 
-	// A city on a border, once thinned and rounded to a tenth of a degree, can land just over it, in its
-	// neighbour (or, for Gibraltar, just off its own small area). Each zone here still has its own area
-	// to click in, and a click on the dot itself picks the dot's own zone (the dot comes first).
-	const CITY_OVER_ITS_BORDER: Record<string, string | null> = {
-		'Asia/Nicosia': 'Asia/Famagusta', // both on the line through Nicosia
-		'Asia/Famagusta': 'Asia/Nicosia',
-		'Europe/Gibraltar': null, // off its tiny area, in the sea: the dot picks it
-		'America/Ojinaga': 'America/Chicago', // on the Rio Grande, the border with Texas
-		'America/Bahia_Banderas': 'America/Mexico_City',
-		'America/Detroit': 'America/Toronto', // on the Detroit river, the border with Canada
-		'America/Indiana/Marengo': 'America/Kentucky/Louisville',
-		'America/Indiana/Vevay': 'America/New_York', // on the Ohio river
-		'America/Menominee': 'America/Chicago' // on the river that is the border with Wisconsin
-	};
-
-	// On a 720 px wide map, one screen pixel is 5 map units: 30 px to reach a dot from the sea, 6 px to be on it.
-	const NEAR = 30 * 5;
-	const ON_DOT = 6 * 5;
-
-	it("each city is inside its own zone's area, but for the few on a border (listed)", async () => {
+	it("no city dots (Task 185): where Detroit's dot sat, over the river, a click picks the area it is in; the sea near a coast is sea", async () => {
 		const map = await loadZoneMap(readMapFileFromDisk);
-		for (const c of map.cities) {
-			if (c.zone in CITY_OVER_ITS_BORDER) {
-				expect(zoneAt(map.shapes, c.x, c.y)?.zone ?? null, c.zone).toBe(CITY_OVER_ITS_BORDER[c.zone]);
-			} else {
-				expect(hitAt(map, c.x, c.y, NEAR), c.zone).toEqual({ city: c, by: 'area' });
-			}
-			// A click on any city's dot picks that city, wherever the dot sits.
-			expect(hitAt(map, c.x, c.y, NEAR, ON_DOT), c.zone).toEqual({ city: c, by: 'dot' });
-		}
-	});
-
-	it('a click on Detroit\'s dot picks America/Detroit, though the dot sits over the river in Toronto\'s area; off the dot, the area', async () => {
-		const map = await loadZoneMap(readMapFileFromDisk);
-		const detroit = map.cities.find((c) => c.zone === 'America/Detroit')!;
-		expect(zoneAt(map.shapes, detroit.x, detroit.y)?.zone).toBe('America/Toronto');
-		expect(hitAt(map, detroit.x + 3, detroit.y - 3, NEAR, ON_DOT)?.city?.zone).toBe('America/Detroit');
-		// 84°W 47°N, northern Ontario, far from any dot: the area.
-		expect(hitAt(map, 960, 370, NEAR, ON_DOT)).toMatchObject({ city: { zone: 'America/Toronto' }, by: 'area' });
-		// 84.5°W 45.5°N, the top of Michigan's lower peninsula, away from every dot: Detroit by its area.
-		expect(hitAt(map, 955, 385, NEAR, ON_DOT)).toMatchObject({ city: { zone: 'America/Detroit' }, by: 'area' });
-	});
-
-	it('Nicosia and Famagusta, whose dots each sit in the other\'s area: a click on each dot picks its own zone', async () => {
-		const map = await loadZoneMap(readMapFileFromDisk);
-		for (const zone of ['Asia/Nicosia', 'Asia/Famagusta']) {
-			const c = map.cities.find((x) => x.zone === zone)!;
-			expect(zoneAt(map.shapes, c.x, c.y)?.zone).not.toBe(zone);
-			expect(hitAt(map, c.x, c.y, NEAR, ON_DOT)).toEqual({ city: c, by: 'dot' });
-		}
+		// 83.04°W 42.33°N, Detroit's old dot: in Toronto's area as drawn.
+		expect(hitAt(map, 970, 417)).toEqual({ zone: 'America/Toronto', by: 'area' });
+		// 84.5°W 45.5°N, the top of Michigan's lower peninsula: Detroit's own area.
+		expect(hitAt(map, 955, 385)).toEqual({ zone: 'America/Detroit', by: 'area' });
+		// 3°W 47°N, the Bay of Biscay just off France: sea, never the nearest zone.
+		expect(hitAt(map, 1770, 370)).toBeNull();
 	});
 
 	it('the sector of Antarctica no time zone covers is drawn as land, and a click there is said as that', async () => {
 		const map = await loadZoneMap(readMapFileFromDisk);
 		expect(map.unzoned).not.toBeNull();
 		// 11°W 79°S, inside the sector (17°W to 5.5°W).
-		expect(hitAt(map, 1690, 1620, 30 * 5, 6 * 5)).toEqual({ city: null, by: 'unzoned' });
+		expect(hitAt(map, 1690, 1620)).toEqual({ zone: null, by: 'unzoned' });
 		expect(zoneAt(map.shapes, 1690, 1620)).toBeNull();
 	});
 
-	it("Marie Byrd Land (no zone; its land from Natural Earth) gives the Antarctica message; the Ross Sea is still open sea", async () => {
+	it("Marie Byrd Land (no zone; its land from Natural Earth) gives the Antarctica message; the Ross Sea is still sea", async () => {
 		const map = await loadZoneMap(readMapFileFromDisk);
 		// 120°W 78°S and 110°W 79°S: land no zone covers.
-		expect(hitAt(map, 600, 1620, 30 * 5, 6 * 5)).toEqual({ city: null, by: 'unzoned' });
-		expect(hitAt(map, 700, 1630, 30 * 5, 6 * 5)).toEqual({ city: null, by: 'unzoned' });
-		// 175°W 72°S, the Ross Sea, far from every dot: sea in Natural Earth and in every zone.
+		expect(hitAt(map, 600, 1620)).toEqual({ zone: null, by: 'unzoned' });
+		expect(hitAt(map, 700, 1630)).toEqual({ zone: null, by: 'unzoned' });
+		// 175°W 72°S, the Ross Sea: sea in Natural Earth and in every zone.
 		expect(zoneAt(map.shapes, 50, 1560)).toBeNull();
-		expect(hitAt(map, 50, 1560, 30 * 5, 6 * 5)).toBeNull();
+		expect(hitAt(map, 50, 1560)).toBeNull();
 	});
 
-	it('a click inside Ireland, away from Dublin, picks Europe/Dublin; inside Great Britain, Europe/London', async () => {
+	it('a click inside Ireland picks Europe/Dublin; inside Great Britain, Europe/London', async () => {
 		const map = await loadZoneMap(readMapFileFromDisk);
 		// 8.5°W 52.7°N, County Limerick.
-		expect(hitAt(map, 1715, 313, 1)?.city?.zone).toBe('Europe/Dublin');
+		expect(hitAt(map, 1715, 313)?.zone).toBe('Europe/Dublin');
 		// 1.5°W 53°N, the English Midlands.
-		expect(hitAt(map, 1785, 310, 1)?.city?.zone).toBe('Europe/London');
+		expect(hitAt(map, 1785, 310)?.zone).toBe('Europe/London');
 		// Kenya, Bolivia and Thailand have their own zones too.
-		expect(hitAt(map, 2180, 840, 1)?.city?.zone).toBe('Africa/Nairobi'); // 38°E 0°
-		expect(hitAt(map, 1150, 1010, 1)?.city?.zone).toBe('America/La_Paz'); // 65°W 17°S
-		expect(hitAt(map, 2810, 680, 1)?.city?.zone).toBe('Asia/Bangkok'); // 101°E 16°N
+		expect(hitAt(map, 2180, 840)?.zone).toBe('Africa/Nairobi'); // 38°E 0°
+		expect(hitAt(map, 1150, 1010)?.zone).toBe('America/La_Paz'); // 65°W 17°S
+		expect(hitAt(map, 2810, 680)?.zone).toBe('Asia/Bangkok'); // 101°E 16°N
 	});
 
 	it('the 180° line: Fiji is drawn and picked on both sides of it, and no edge runs across the map', async () => {
 		const map = await loadZoneMap(readMapFileFromDisk);
 		const west = pointInside(map, 'Pacific/Fiji', (b) => b[2] > 3500); // just west of 180°
 		const east = pointInside(map, 'Pacific/Fiji', (b) => b[0] < 100); // just east of it
-		expect(hitAt(map, west[0], west[1], 1)?.city?.zone).toBe('Pacific/Fiji');
-		expect(hitAt(map, east[0], east[1], 1)?.city?.zone).toBe('Pacific/Fiji');
+		expect(hitAt(map, west[0], west[1])?.zone).toBe('Pacific/Fiji');
+		expect(hitAt(map, east[0], east[1])?.zone).toBe('Pacific/Fiji');
 		// So are Chukotka, Kiribati and New Zealand.
 		for (const zone of ['Asia/Anadyr', 'Pacific/Tarawa', 'Pacific/Auckland']) {
 			const s = map.shapes.find((z) => z.zone === zone)!;
@@ -261,36 +263,46 @@ describe('the built-in map data', () => {
 
 describe('damaged map data is said, never drawn as an empty map', () => {
 	const SQUARE = 'M0 0l10 0 0 10-10 0z';
-	const many = Array.from({ length: 300 }, (_, i) => [`Etc/Z${i}`, i, i]);
-	const shapes = (n = 300) => ({ width: 3600, height: 1640, zones: many.slice(0, n).map(([z]) => [z, SQUARE]) });
+	const names = Array.from({ length: 300 }, (_, i) => `Etc/Z${i}`);
+	const shapes = (n = 300) => ({ width: 3600, height: 1640, zones: names.slice(0, n).map((z) => [z, SQUARE]) });
 	// A full set of links (the built-in map has 237): Etc/Old<i> → Etc/Z<i>.
 	const fullLinks = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`Etc/Old${i}`, `Etc/Z${i}`]));
-	const cities = { width: 3600, height: 1640, cities: many, links: fullLinks };
-	it("the linked zones: read; missing, damaged, or linked to no city on the map: \"the map's list of cities is damaged\"", () => {
-		expect(readZoneMap(shapes(), cities).links).toEqual(fullLinks);
-		const damaged = "the map's list of cities is damaged";
+	// The names that are no place: UTC and 39 more (the built-in map has 43).
+	const others = [['UTC', 0], ...Array.from({ length: 39 }, (_, i) => [`Etc/Other${i}`, 60])];
+	const hours = { width: 3600, height: 1640, zones: names.map((z, i) => (i % 2 ? [z, 60, 120, '03-28', '10-31'] : [z, 0])), others, links: fullLinks };
+	const HOURS_DAMAGED = "the map's time zone hours are damaged";
+	it("the linked zones: read; missing, damaged, or linked to no zone on the map: \"the map's list of linked time zones is damaged\"", () => {
+		expect(readZoneMap(shapes(), hours).links).toEqual(fullLinks);
+		const damaged = "the map's list of linked time zones is damaged";
 		// None, or far fewer than normal: a damaged file, never "no zone is linked".
-		expect(() => readZoneMap(shapes(), { ...cities, links: {} })).toThrow(damaged);
+		expect(() => readZoneMap(shapes(), { ...hours, links: {} })).toThrow(damaged);
 		const short = Object.fromEntries(Object.entries(fullLinks).slice(0, 199));
-		expect(() => readZoneMap(shapes(), { ...cities, links: short })).toThrow(damaged);
-		expect(() => readZoneMap(shapes(), { ...cities, links: undefined })).toThrow(damaged);
-		expect(() => readZoneMap(shapes(), { ...cities, links: ['x'] })).toThrow(damaged);
-		expect(() => readZoneMap(shapes(), { ...cities, links: { ...fullLinks, 'Etc/Old0': 7 } })).toThrow(damaged);
-		expect(() => readZoneMap(shapes(), { ...cities, links: { ...fullLinks, 'Etc/Old0': 'Mars/Olympus_Mons' } })).toThrow(damaged);
+		expect(() => readZoneMap(shapes(), { ...hours, links: short })).toThrow(damaged);
+		expect(() => readZoneMap(shapes(), { ...hours, links: undefined })).toThrow(damaged);
+		expect(() => readZoneMap(shapes(), { ...hours, links: ['x'] })).toThrow(damaged);
+		expect(() => readZoneMap(shapes(), { ...hours, links: { ...fullLinks, 'Etc/Old0': 7 } })).toThrow(damaged);
+		expect(() => readZoneMap(shapes(), { ...hours, links: { ...fullLinks, 'Etc/Old0': 'Mars/Olympus_Mons' } })).toThrow(damaged);
 	});
-	it('a full set is read', () => {
-		const map = readZoneMap(shapes(), cities);
-		expect(map.cities).toHaveLength(300);
+	it('a full set is read, with its hours and its bands', () => {
+		const map = readZoneMap(shapes(), hours);
+		expect(map.zones).toHaveLength(300);
 		expect(map.shapes).toHaveLength(300);
 		expect(map.shapes[0].box).toEqual([0, 0, 10, 10]);
+		expect(map.hours.get('Etc/Z1')).toEqual(PARIS_HOURS);
+		expect(map.hours.get('Etc/Z0')).toEqual({ std: 0, summer: null });
+		expect(map.hours.get('UTC')).toEqual({ std: 0, summer: null });
+		expect(map.bands.map((b) => [b.std, b.groups.length])).toEqual([
+			[0, 1],
+			[60, 1]
+		]);
 	});
-	it('no shapes, damaged shapes, or a shape for a zone with no city: "the map\'s time zone shapes are damaged"', () => {
+	it('no shapes, damaged shapes: "the map\'s time zone shapes are damaged"; a shape with no hours: the hours are damaged', () => {
 		const damaged = "the map's time zone shapes are damaged";
-		expect(() => readZoneMap({ width: 3600, height: 1640 }, cities)).toThrow(damaged);
-		expect(() => readZoneMap({ ...shapes(), zones: 'x' }, cities)).toThrow(damaged);
-		expect(() => readZoneMap({ ...shapes(), zones: [['Etc/Z0', 'M0 0 L5 5'], ...shapes().zones] }, cities)).toThrow(damaged);
-		expect(() => readZoneMap({ ...shapes(), zones: [['Etc/Z0', 7], ...shapes().zones] }, cities)).toThrow(damaged);
-		expect(() => readZoneMap({ ...shapes(), zones: [['Mars/Olympus_Mons', SQUARE], ...shapes().zones] }, cities)).toThrow(damaged);
+		expect(() => readZoneMap({ width: 3600, height: 1640 }, hours)).toThrow(damaged);
+		expect(() => readZoneMap({ ...shapes(), zones: 'x' }, hours)).toThrow(damaged);
+		expect(() => readZoneMap({ ...shapes(), zones: [['Etc/Z0', 'M0 0 L5 5'], ...shapes().zones] }, hours)).toThrow(damaged);
+		expect(() => readZoneMap({ ...shapes(), zones: [['Etc/Z0', 7], ...shapes().zones] }, hours)).toThrow(damaged);
+		expect(() => readZoneMap({ ...shapes(), zones: [['Mars/Olympus_Mons', SQUARE], ...shapes().zones] }, hours)).toThrow(HOURS_DAMAGED);
 	});
 	it('a long ring with one stray character near its end is refused as damaged, at once (never a hang)', () => {
 		const steps = Array.from({ length: 400 }, (_, i) => (i % 2 ? '-12 34' : ' 56 -78')).join('');
@@ -302,28 +314,37 @@ describe('damaged map data is said, never drawn as an empty map', () => {
 		expect(() => readPath(`M100 200l${steps}1.5z`)).toThrow("the map's time zone shapes are damaged");
 		expect(performance.now() - started, 'refused quickly').toBeLessThan(200);
 		// Its file is said as damaged, not drawn.
-		expect(() => readZoneMap({ ...shapes(), zones: [['Etc/Z0', bad], ...shapes().zones.slice(1)] }, cities)).toThrow("the map's time zone shapes are damaged");
+		expect(() => readZoneMap({ ...shapes(), zones: [['Etc/Z0', bad], ...shapes().zones.slice(1)] }, hours)).toThrow("the map's time zone shapes are damaged");
 	});
 	it('land with no time zone, when the file has it, must be a readable outline', () => {
-		expect(readZoneMap({ ...shapes(), unzoned: SQUARE }, cities).unzoned?.box).toEqual([0, 0, 10, 10]);
-		expect(readZoneMap({ ...shapes(), unzoned: '' }, cities).unzoned).toBeNull();
-		expect(() => readZoneMap({ ...shapes(), unzoned: 'M0 0 x' }, cities)).toThrow("the map's time zone shapes are damaged");
-		expect(() => readZoneMap({ ...shapes(), unzoned: 7 }, cities)).toThrow("the map's time zone shapes are damaged");
+		expect(readZoneMap({ ...shapes(), unzoned: SQUARE }, hours).unzoned?.box).toEqual([0, 0, 10, 10]);
+		expect(readZoneMap({ ...shapes(), unzoned: '' }, hours).unzoned).toBeNull();
+		expect(() => readZoneMap({ ...shapes(), unzoned: 'M0 0 x' }, hours)).toThrow("the map's time zone shapes are damaged");
+		expect(() => readZoneMap({ ...shapes(), unzoned: 7 }, hours)).toThrow("the map's time zone shapes are damaged");
 	});
 	it('the same zone twice is a damaged file, never drawn', () => {
-		expect(() => readZoneMap({ ...shapes(), zones: [...shapes().zones, ['Etc/Z0', SQUARE]] }, cities)).toThrow("the map's time zone shapes are damaged");
+		expect(() => readZoneMap({ ...shapes(), zones: [...shapes().zones, ['Etc/Z0', SQUARE]] }, hours)).toThrow("the map's time zone shapes are damaged");
+		expect(() => readZoneMap(shapes(), { ...hours, zones: [...hours.zones, ['Etc/Z0', 0]] })).toThrow(HOURS_DAMAGED);
 	});
 	it('far fewer shapes than normal, or none: refused, with the count', () => {
-		expect(() => readZoneMap(shapes(0), cities)).toThrow("the map has only 0 time zone shapes, not the 300 or so it should have");
-		expect(() => readZoneMap(shapes(249), cities)).toThrow("the map has only 249 time zone shapes, not the 300 or so it should have");
-		expect(readZoneMap(shapes(250), cities).shapes).toHaveLength(250);
+		expect(() => readZoneMap(shapes(0), hours)).toThrow("the map has only 0 time zone shapes, not the 300 or so it should have");
+		expect(() => readZoneMap(shapes(249), hours)).toThrow("the map has only 249 time zone shapes, not the 300 or so it should have");
+		expect(readZoneMap(shapes(250), hours).shapes).toHaveLength(250);
 	});
-	it('a damaged city list, a short or empty one, or one for another map are refused', () => {
-		expect(() => readZoneMap(shapes(), { ...cities, cities: 'x' })).toThrow("the map's list of cities is damaged");
-		expect(() => readZoneMap(shapes(), { ...cities, cities: [['a', 'b', 1], ...many] })).toThrow("the map's list of cities is damaged");
-		expect(() => readZoneMap(shapes(), { ...cities, cities: [] })).toThrow('the map has only 0 cities, not the 300 or so it should have');
-		expect(() => readZoneMap(shapes(), { ...cities, cities: many.slice(0, 10) })).toThrow('only 10 cities');
-		expect(() => readZoneMap(shapes(), { ...cities, width: 1800 })).toThrow("the map's cities don't fit its time zone shapes");
+	it("hours missing, short, damaged, or for another map: \"the map's time zone hours are damaged\" (or the count), never a map with no colours", () => {
+		expect(() => readZoneMap(shapes(), { ...hours, zones: 'x' })).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneMap(shapes(), { ...hours, zones: undefined })).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneMap(shapes(), { ...hours, zones: [] })).toThrow('the map has the hours of only 0 time zones, not the 300 or so it should have');
+		expect(() => readZoneMap(shapes(), { ...hours, zones: hours.zones.slice(0, 10) })).toThrow('the hours of only 10 time zones');
+		// A zone with no offset, an offset that isn't whole minutes or is off the clock, a summer that isn't later,
+		// or summer dates that can't be read.
+		for (const bad of [['Etc/Z0'], ['Etc/Z0', '60'], ['Etc/Z0', 1.5], ['Etc/Z0', 900], ['Etc/Z0', 60, 60, '03-28', '10-31'], ['Etc/Z0', 60, 120, '3-28', '10-31'], ['Etc/Z0', 60, 120, '03-28'], [7, 60]])
+			expect(() => readZoneMap(shapes(), { ...hours, zones: [bad, ...hours.zones.slice(1)] }), JSON.stringify(bad)).toThrow(HOURS_DAMAGED);
+		// The names that are no place: missing, far short, or without UTC.
+		expect(() => readZoneMap(shapes(), { ...hours, others: undefined })).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneMap(shapes(), { ...hours, others: others.slice(0, 5) })).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneMap(shapes(), { ...hours, others: others.slice(1) })).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneMap(shapes(), { ...hours, width: 1800 })).toThrow("the map's time zone hours don't fit its time zone shapes");
 	});
 });
 
@@ -352,7 +373,7 @@ describe('inside an area', () => {
 		expect(zoneAt([outer, inner], 5, 5)?.zone).toBe('A/Inner');
 		expect(zoneAt([outer, inner], 50, 50)).toBeNull();
 	});
-	it('what a click picks: on a dot, its city; else inside an area, that zone; else the nearest dot within reach; else nothing', () => {
+	it('what a click picks: inside an area, that zone; else land no time zone covers; else nothing (the sea)', () => {
 		const sq = 'M1700 300l100 0 0 100-100 0z';
 		const ice = 'M2000 1500l100 0 0 100-100 0z';
 		const map: ZoneMapData = {
@@ -360,68 +381,95 @@ describe('inside an area', () => {
 			height: 1640,
 			shapes: [{ zone: 'Europe/Paris', d: sq, ...readPath(sq) }],
 			unzoned: { d: ice, ...readPath(ice) },
-			cities: CITIES,
-			links: {} // a click is decided by the dots and areas; the links only name where a zone is drawn
+			zones: ['Europe/Paris'],
+			hours: new Map([['Europe/Paris', PARIS_HOURS]]),
+			bands: [],
+			links: {}
 		};
-		// On London's dot, inside Paris's area: London.
-		expect(hitAt(map, 1798, 326, 30, 5)).toEqual({ city: LONDON, by: 'dot' });
-		// Inside Paris's area, off London's dot though nearer it than Paris's.
-		expect(hitAt(map, 1790, 320, 30, 5)).toEqual({ city: PARIS, by: 'area' });
-		// Off every area (Tokyo has a dot only here): the nearest dot within reach.
-		expect(hitAt(map, 3180, 470, 30, 5)).toEqual({ city: TOKYO, by: 'near' });
+		expect(hitAt(map, 1790, 320)).toEqual({ zone: 'Europe/Paris', by: 'area' });
 		// Land no time zone covers: said as that, never as sea.
-		expect(hitAt(map, 2050, 1550, 30, 5)).toEqual({ city: null, by: 'unzoned' });
-		// Open sea.
-		expect(hitAt(map, 2600, 1200, 30, 5)).toBeNull();
+		expect(hitAt(map, 2050, 1550)).toEqual({ zone: null, by: 'unzoned' });
+		// The sea, however near an area.
+		expect(hitAt(map, 1695, 320)).toBeNull();
+		expect(hitAt(map, 2600, 1200)).toBeNull();
 	});
 });
 
-describe('the nearest city', () => {
-	it('a click picks the nearest city, with how far it is', () => {
-		expect(nearestCity(CITIES, 1795, 330)).toEqual({ city: LONDON, distance: Math.hypot(4, 5) });
-		expect(nearestCity(CITIES, 1820, 349)?.city).toBe(PARIS);
-		expect(nearestCity(CITIES, 3000, 900)?.city).toBe(TOKYO);
+describe('the hour bands and their words', () => {
+	const h = (std: number, summer?: [number, string, string]): ZoneHours => ({ std, summer: summer ? { offset: summer[0], starts: summer[1], ends: summer[2] } : null });
+	it('groups the zones by standard offset, then by the same summer time on the same dates; no summer time first, the first listed standing for each', () => {
+		const hours = new Map<string, ZoneHours>([
+			['A/Paris', h(60, [120, '03-28', '10-31'])],
+			['A/Lagos', h(60)],
+			['A/Berlin', h(60, [120, '03-28', '10-31'])],
+			['A/Odd', h(60, [120, '03-01', '10-31'])],
+			['A/Kolkata', h(330)],
+			['A/Honolulu', h(-600)]
+		]);
+		const bands = hourBands(['A/Paris', 'A/Lagos', 'A/Berlin', 'A/Odd', 'A/Kolkata', 'A/Honolulu', 'A/NoHours'], hours);
+		expect(bands.map((b) => b.std)).toEqual([-600, 60, 330]);
+		expect(bands[1].groups.map((g) => g.zones)).toEqual([['A/Lagos'], ['A/Odd'], ['A/Paris', 'A/Berlin']]);
 	});
-	it('no cities: nothing', () => {
-		expect(nearestCity([], 1, 1)).toBeNull();
+	it("the hours in words: never a city, never a zone's name", () => {
+		expect(offsetText(0)).toBe('UTC');
+		expect(offsetText(60)).toBe('UTC+1');
+		expect(offsetText(-210)).toBe('UTC-3:30');
+		expect(offsetText(345)).toBe('UTC+5:45');
+		expect(stripText(0)).toBe('UTC');
+		expect(stripText(-660)).toBe('-11');
+		expect(stripText(840)).toBe('+14');
+		expect(stripText(-570)).toBe('-9:30');
+		expect(hoursPointed(PARIS_HOURS)).toBe('UTC+1 (UTC+2 in summer)');
+		expect(hoursPointed(h(330))).toBe('UTC+5:30, no summer time');
+		expect(hoursLabel(PARIS_HOURS)).toBe('UTC+1, with summer time');
+		expect(hoursLabel(h(0))).toBe('UTC, no summer time');
+	});
+	it('the summer dates to a third of a month: early (1–10), mid (11–20), late (21 on); summer across the new year reads from its start', () => {
+		expect(roughDay('03-28')).toBe('late March');
+		expect(roughDay('11-07')).toBe('early November');
+		expect(roughDay('03-14')).toBe('mid March');
+		expect(roughDay('04-10')).toBe('early April');
+		expect(roughDay('04-11')).toBe('mid April');
+		expect(roughDay('04-21')).toBe('late April');
+		expect(groupText(PARIS_HOURS)).toBe('UTC+1, with summer time (late March to late October)');
+		expect(groupText(h(60))).toBe('UTC+1, no summer time');
+		expect(groupText(h(600, [660, '10-03', '04-04']))).toBe('UTC+10, with summer time (early October to early April)');
+	});
+	it("where a zone is: itself, the area it is linked to, or nowhere; and its keyboard group", async () => {
+		const map = await loadZoneMap(readMapFileFromDisk);
+		expect(drawnZone(map, 'Europe/Paris')).toBe('Europe/Paris');
+		expect(drawnZone(map, 'Europe/Amsterdam')).toBe('Europe/Brussels');
+		expect(drawnZone(map, 'UTC')).toBe('');
+		expect(drawnZone(map, '')).toBe('');
+		const g = groupOf(map, hoursIn(map, 'Europe/Paris'))!;
+		expect(map.bands[g.band].std).toBe(60);
+		expect(map.bands[g.band].groups[g.group].zones).toContain('Europe/Paris');
+		expect(groupOf(map, null)).toBeNull();
+		expect(groupOf(map, { std: 61, summer: null })).toBeNull();
 	});
 });
 
-describe('arrow keys', () => {
-	it('move to the nearest city in that direction, and stay at the edge', () => {
-		expect(cityStep(CITIES, LONDON, 'right')).toBe(PARIS);
-		expect(cityStep(CITIES, PARIS, 'right')).toBe(TOKYO);
-		expect(cityStep(CITIES, TOKYO, 'right')).toBeNull();
-		expect(cityStep(CITIES, LONDON, 'left')).toBe(NEW_YORK);
-		expect(cityStep(CITIES, LONDON, 'down')).toBe(PARIS);
-		expect(cityStep(CITIES, PARIS, 'up')).toBe(LONDON);
-	});
-});
-
-describe("the row's zone marks its city", () => {
-	it('the zone itself marks its city', () => {
-		expect(cityFor(CITIES, 'Asia/Tokyo')).toBe(TOKYO);
-		expect(cityFor(CITIES, 'America/New_York')).toBe(NEW_YORK);
-	});
-	it('nothing, a place name alone (nothing is typed any more), or a zone with no city of its own on the map: none', () => {
-		expect(cityFor(CITIES, '')).toBeNull();
-		expect(cityFor(CITIES, 'Tokyo')).toBeNull();
-		expect(cityFor(CITIES, 'Europe/Amsterdam')).toBeNull();
-		expect(cityFor(CITIES, 'UTC')).toBeNull();
-	});
-});
-
-// Task 182: the Time zone row shows its zone as a label (no box): the zone and its time now, and whether it is
-// the computer HOPS runs on's own.
+// Task 185: the Time zone row's label says the zone's hours and the time there now, never its name.
 describe("the Time zone row's label", () => {
 	const AT = Date.parse('2026-11-26T14:02:00Z');
-	it('always the zone and the time there now, wherever the zone came from (the row\'s note says that)', () => {
-		expect(zoneLabel('Europe/London', AT)).toBe('Europe/London (14:02 there now)');
-		expect(zoneLabel('Asia/Tokyo', AT)).toBe('Asia/Tokyo (23:02 there now)');
-		expect(zoneLabel('UTC', AT)).toBe('UTC (14:02 there now)');
+	it('the hours from the map\'s data and the time there now: "UTC+1, with summer time (15:02 there now)"', async () => {
+		const map = await loadZoneMap(readMapFileFromDisk);
+		expect(zoneLabel('Europe/Paris', AT, map)).toBe('UTC+1, with summer time (15:02 there now)');
+		expect(zoneLabel('Africa/Lagos', AT, map)).toBe('UTC+1, no summer time (15:02 there now)');
+		expect(zoneLabel('Asia/Kolkata', AT, map)).toBe('UTC+5:30, no summer time (19:32 there now)');
+		expect(zoneLabel('UTC', AT, map)).toBe('UTC, no summer time (14:02 there now)');
+		expect(zoneLabel('Etc/GMT+5', AT, map)).toBe('UTC-5, no summer time (09:02 there now)');
+		// A zone drawn as part of another's area: that area's hours.
+		expect(zoneLabel('Europe/Amsterdam', AT, map)).toBe('UTC+1, with summer time (15:02 there now)');
 	});
-	it("a zone this browser can't show times in: the name alone, never a wrong time", () => {
-		expect(zoneLabel('Mars/Olympus_Mons', AT)).toBe('Mars/Olympus_Mons');
+	it("before the map's data has loaded (or when it couldn't): the hours as this browser knows the zone", () => {
+		expect(zoneLabel('Europe/London', AT)).toBe('UTC, with summer time (14:02 there now)');
+		expect(zoneLabel('Asia/Tokyo', AT)).toBe('UTC+9, no summer time (23:02 there now)');
+		expect(zoneHoursOf('Australia/Sydney', null, AT)).toEqual({ std: 600, summer: { offset: 660, starts: '', ends: '' } });
+	});
+	it("a zone nobody here knows: said, never a name, never a wrong time", () => {
+		expect(zoneLabel('Mars/Olympus_Mons', AT)).toBe("A time zone this browser can't show times for");
+		expect(zoneHoursWords('Mars/Olympus_Mons')).toBe("a time zone this browser can't show times for");
 	});
 });
 
@@ -497,13 +545,13 @@ describe('the generator', () => {
 	});
 	it("writes the zones tzdata's backward links to a listed zone, by the refresh's own renaming (links to links followed)", () => {
 		const built = gen.build(topo(tabZones), TAB, BACKWARD);
-		const out = JSON.parse(built['zone-cities.json']);
+		const out = JSON.parse(built['zone-hours.json']);
 		expect(out.links['Europe/Amsterdam']).toBe('Europe/Brussels');
 		// Australia/ACT links to Australia/Sydney.
 		expect(out.links['Australia/ACT']).toBe('Australia/Sydney');
 		// A made-up chain: Etc/Two → Etc/One → Europe/London.
 		const chain = gen.build(topo(tabZones), TAB, `${BACKWARD}\nLink\tEurope/London\tEtc/One\nLink\tEtc/One\tEtc/Two\nLink\tEtc/UTC\tHops/Nowhere\n`);
-		const linked = JSON.parse(chain['zone-cities.json']).links;
+		const linked = JSON.parse(chain['zone-hours.json']).links;
 		expect([linked['Etc/One'], linked['Etc/Two']]).toEqual(['Europe/London', 'Europe/London']);
 		expect(chain.notPlaces).toContain('Hops/Nowhere');
 		expect(linked['Hops/Nowhere']).toBeUndefined();
@@ -524,6 +572,54 @@ describe('the generator', () => {
 		expect(() => gen.build(topo([]), TAB)).toThrow('only 0 zones have a shape');
 		expect(() => gen.build('{"not":', TAB)).toThrow('the zone shapes file is damaged');
 	});
+	it("writes every zone's hours in zone1970.tab's order, and the hours of the names that are no place", () => {
+		const out = JSON.parse(gen.build(topo(tabZones), TAB, BACKWARD)['zone-hours.json']);
+		expect(out.year).toBe(2027);
+		expect(out.zones.map((z: unknown[]) => z[0])).toEqual(tabZones);
+		expect(out.zones).toContainEqual(['Europe/Paris', 60, 120, '03-28', '10-31']);
+		expect(out.zones).toContainEqual(['Asia/Kolkata', 330]);
+		expect(out.others).toContainEqual(['UTC', 0]);
+		expect(out.others).toContainEqual(['Etc/GMT+5', -300]);
+		// No city places any more (Task 185): the zones are names and hours only.
+		expect(out.cities).toBeUndefined();
+		expect(out.source).toContain('tzdata 2026f');
+	});
+	it('a zone with no hours fails the build, naming it; so does tzdata.zi of another version', () => {
+		const TZ = readFileSync(gen.TZDATA_SRC, 'utf8');
+		// Europe/Andorra's rules taken out.
+		const lines = TZ.split('\n');
+		const at = lines.findIndex((l) => l.startsWith('Z Europe/Andorra '));
+		let end = at + 1;
+		while (end < lines.length && /^-?\d/.test(lines[end])) end++;
+		const without = [...lines.slice(0, at), ...lines.slice(end)].join('\n');
+		expect(() => gen.build(topo(tabZones), TAB, BACKWARD, without)).toThrow('Europe/Andorra has no hours: tzdata.zi has no rules for it');
+		expect(() => gen.build(topo(tabZones), TAB, BACKWARD, TZ.replace('# version 2026f', '# version 2026e'))).toThrow(
+			'tzdata.zi is version 2026e, not 2026f: update the copies and TZDATA_VERSION together'
+		);
+		expect(() => gen.build(topo(tabZones), TAB, BACKWARD, `${TZ}\nX something odd\n`)).toThrow('unrecognised line "X something odd"');
+	});
+	it("reads zic's days and times: lastSu, Su>=8, Sa<=7, a plain day; 2s, 1u, 24", () => {
+		expect(hoursGen.dayOn('lastSu', 2027, 2)).toBe(28); // the last Sunday of March 2027
+		expect(hoursGen.dayOn('Su>=8', 2027, 2)).toBe(14); // the second Sunday of March 2027
+		expect(hoursGen.dayOn('Sa<=7', 2027, 2)).toBe(6);
+		expect(hoursGen.dayOn('21', 2027, 2)).toBe(21);
+		expect(() => hoursGen.dayOn('Xx>=1', 2027, 2)).toThrow('unreadable weekday "Xx"');
+		expect(hoursGen.month('Mar')).toBe(2);
+		expect(() => hoursGen.month('Ju')).toThrow('unreadable month "Ju"');
+		expect(hoursGen.duration('-0:25:21')).toBe(-(25 * 60 + 21));
+		expect(hoursGen.duration('5:45')).toBe(5 * 3600 + 45 * 60);
+	});
+	it("a zone the map's words can't describe (three offsets in the year, or summer time twice) is refused, naming it", () => {
+		const three = hoursGen.parseTzdata('# version x\nR T 2027 o - Mar 1 0 1 -\nR T 2027 o - Jun 1 0 2 -\nR T 2027 o - S 1 0 0 -\nZ Hops/Three 1 T X\n');
+		expect(() => hoursGen.zoneHours(three, 'Hops/Three', 2027)).toThrow('Hops/Three has 3 different offsets from UTC in 2027');
+		const twice = hoursGen.parseTzdata(
+			'# version x\nR T 2027 o - Mar 1 0 1 -\nR T 2027 o - May 1 0 0 -\nR T 2027 o - Jul 1 0 1 -\nR T 2027 o - S 1 0 0 -\nZ Hops/Twice 1 T X\n'
+		);
+		expect(() => hoursGen.zoneHours(twice, 'Hops/Twice', 2027)).toThrow('Hops/Twice starts summer time 2 times in 2027');
+		const plain = hoursGen.parseTzdata('# version x\nZ Hops/Plain 5:30 - X\n');
+		expect(hoursGen.zoneHours(plain, 'Hops/Plain', 2027)).toEqual([330]);
+		expect(() => hoursGen.zoneHours(plain, 'Hops/Missing', 2027)).toThrow('Hops/Missing has no rules in tzdata.zi');
+	});
 	it('--check with an output out of date: exit 1, "out of date — run: npm run zonemap"', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'hops-zonemap-'));
 		try {
@@ -533,24 +629,32 @@ describe('the generator', () => {
 			copyFileSync(gen.ZONES_SRC, join(dir, 'scripts', 'zone-map', 'zone1970.tab'));
 			copyFileSync(gen.SHAPES_SRC, join(dir, 'scripts', 'zone-map', 'zone-shapes-2026f.json'));
 			copyFileSync(refresh.BACKWARD_SRC, join(dir, 'scripts', 'zone-map', 'backward'));
+			copyFileSync(gen.TZDATA_SRC, join(dir, 'scripts', 'zone-map', 'tzdata.zi'));
 			copyFileSync(resolve(FRONTEND, 'scripts/zone-map/refresh-zone-shapes.mjs'), join(dir, 'scripts', 'zone-map', 'refresh-zone-shapes.mjs'));
+			copyFileSync(resolve(FRONTEND, 'scripts/zone-map/zone-hours.mjs'), join(dir, 'scripts', 'zone-map', 'zone-hours.mjs'));
 			const outDir = join(dir, 'src', 'lib', 'settings', 'zoneMap');
-			copyFileSync(resolve(FRONTEND, 'src/lib/settings/zoneMap/zone-cities.json'), join(outDir, 'zone-cities.json'));
+			copyFileSync(resolve(FRONTEND, 'src/lib/settings/zoneMap/zone-hours.json'), join(outDir, 'zone-hours.json'));
 			// The built shapes, changed by one character.
 			const shapesOut = readFileSync(resolve(FRONTEND, 'src/lib/settings/zoneMap/zone-shapes.json'), 'utf8');
 			writeFileSync(join(outDir, 'zone-shapes.json'), shapesOut.replace('"Europe/Andorra","M', '"Europe/Andorra","M1'));
 			const r = spawnSync(process.execPath, [join(dir, 'scripts', 'generate-zone-map.mjs'), '--check'], { encoding: 'utf8' });
 			expect(r.status).toBe(1);
 			expect(r.stderr).toContain('src/lib/settings/zoneMap/zone-shapes.json out of date — run: npm run zonemap');
-			// Put right, it passes; then the cities' links changed by one character fail it too.
+			// Put right, it passes; then the links, or one zone's hours, changed by one character fail it too.
 			writeFileSync(join(outDir, 'zone-shapes.json'), shapesOut);
-			const citiesOut = readFileSync(resolve(FRONTEND, 'src/lib/settings/zoneMap/zone-cities.json'), 'utf8');
-			expect(citiesOut).toContain('"Europe/Amsterdam":"Europe/Brussels"');
-			writeFileSync(join(outDir, 'zone-cities.json'), citiesOut.replace('"Europe/Amsterdam":"Europe/Brussels"', '"Europe/Amsterdam":"Europe/Paris"'));
-			const c = spawnSync(process.execPath, [join(dir, 'scripts', 'generate-zone-map.mjs'), '--check'], { encoding: 'utf8' });
-			expect(c.status).toBe(1);
-			expect(c.stderr).toContain('src/lib/settings/zoneMap/zone-cities.json out of date — run: npm run zonemap');
-			writeFileSync(join(outDir, 'zone-cities.json'), citiesOut);
+			const hoursOut = readFileSync(resolve(FRONTEND, 'src/lib/settings/zoneMap/zone-hours.json'), 'utf8');
+			expect(hoursOut).toContain('"Europe/Amsterdam":"Europe/Brussels"');
+			expect(hoursOut).toContain('["Asia/Kolkata",330]');
+			for (const [from, to] of [
+				['"Europe/Amsterdam":"Europe/Brussels"', '"Europe/Amsterdam":"Europe/Paris"'],
+				['["Asia/Kolkata",330]', '["Asia/Kolkata",331]']
+			]) {
+				writeFileSync(join(outDir, 'zone-hours.json'), hoursOut.replace(from, to));
+				const c = spawnSync(process.execPath, [join(dir, 'scripts', 'generate-zone-map.mjs'), '--check'], { encoding: 'utf8' });
+				expect(c.status, to).toBe(1);
+				expect(c.stderr).toContain('src/lib/settings/zoneMap/zone-hours.json out of date — run: npm run zonemap');
+			}
+			writeFileSync(join(outDir, 'zone-hours.json'), hoursOut);
 			expect(spawnSync(process.execPath, [join(dir, 'scripts', 'generate-zone-map.mjs'), '--check'], { encoding: 'utf8' }).status).toBe(0);
 		} finally {
 			rmSync(dir, { recursive: true });
@@ -562,8 +666,10 @@ describe('the generator', () => {
 			mkdirSync(join(dir, 'scripts', 'zone-map'), { recursive: true });
 			copyFileSync(resolve(FRONTEND, 'scripts/generate-zone-map.mjs'), join(dir, 'scripts', 'generate-zone-map.mjs'));
 			copyFileSync(gen.ZONES_SRC, join(dir, 'scripts', 'zone-map', 'zone1970.tab'));
-			// The generator reads backward with the refresh's own reader (renameZones), so that script is there too.
+			// The generator reads backward with the refresh's own reader (renameZones), and the hours with zone-hours.mjs,
+			// so those scripts are there too.
 			copyFileSync(resolve(FRONTEND, 'scripts/zone-map/refresh-zone-shapes.mjs'), join(dir, 'scripts', 'zone-map', 'refresh-zone-shapes.mjs'));
+			copyFileSync(resolve(FRONTEND, 'scripts/zone-map/zone-hours.mjs'), join(dir, 'scripts', 'zone-map', 'zone-hours.mjs'));
 			const r = spawnSync(process.execPath, [join(dir, 'scripts', 'generate-zone-map.mjs'), '--check'], { encoding: 'utf8' });
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain("couldn't check the time zone map:");
@@ -573,6 +679,11 @@ describe('the generator', () => {
 			const b = spawnSync(process.execPath, [join(dir, 'scripts', 'generate-zone-map.mjs'), '--check'], { encoding: 'utf8' });
 			expect(b.status).toBe(2);
 			expect(b.stderr).toContain('backward is missing');
+			// The links there, but not tzdata's zic input (the hours): couldn't check either.
+			copyFileSync(refresh.BACKWARD_SRC, join(dir, 'scripts', 'zone-map', 'backward'));
+			const t = spawnSync(process.execPath, [join(dir, 'scripts', 'generate-zone-map.mjs'), '--check'], { encoding: 'utf8' });
+			expect(t.status).toBe(2);
+			expect(t.stderr).toContain('tzdata.zi is missing');
 		} finally {
 			rmSync(dir, { recursive: true });
 		}

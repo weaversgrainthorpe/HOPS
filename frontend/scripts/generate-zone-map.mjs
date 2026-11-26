@@ -1,27 +1,31 @@
 // @ts-nocheck: a plain build script (node), type-checked by its tests, not by svelte-check.
-// Builds the world map of Settings › Global settings › Time zone (Tasks 175 and 176): every time zone's
-// area as one compact SVG path, and every time zone's main city with its place on that map. Both are
-// built here, at build time, from copies already inside HOPS's tree; the page only draws them, and
-// nothing is fetched from outside HOPS, ever.
+// Builds the world map of Settings › Global settings › Time zone (Tasks 175, 176 and 185): every time zone's
+// area as one compact SVG path, and every time zone's hours (its standard offset from UTC, and its summer time if
+// it has one), by which the map is coloured. Both are built here, at build time, from copies already inside HOPS's
+// tree; the page only draws them, and nothing is fetched from outside HOPS, ever.
 //
 // Inputs (both committed, so this never needs the internet):
 //   - the zone shapes: HOPS's own copy, scripts/zone-map/zone-shapes-2026f.json (TopoJSON), made once
 //     by hand by scripts/zone-map/refresh-zone-shapes.mjs from timezone-boundary-builder 2026f
 //     (© OpenStreetMap contributors, ODbL 1.0) with each zone named as zone1970.tab names it;
-//   - the cities: HOPS's own copy of tzdata's zone1970.tab (public domain), scripts/zone-map/zone1970.tab,
-//     tzdata TZDATA_VERSION below. Update the copies and the version together;
+//   - the list of zones: HOPS's own copy of tzdata's zone1970.tab (public domain), scripts/zone-map/zone1970.tab,
+//     tzdata TZDATA_VERSION below, in its order (the keyboard's groups stand for the first zone listed). Its
+//     cities' places are no longer used (Task 185: no city dots). Update the copies and the version together;
+//   - the hours (Task 185): HOPS's own copy of tzdata's zic input in one file, scripts/zone-map/tzdata.zi (public
+//     domain; its first line says its version, which must be TZDATA_VERSION), read by zone-map/zone-hours.mjs:
+//     each zone's offsets in RULES_YEAR;
 //   - the linked zones (Task 182): HOPS's own copy of tzdata's `backward` (public domain),
 //     scripts/zone-map/backward: each old or merged zone name (Europe/Amsterdam) with the listed zone whose
 //     area it is drawn in (Europe/Brussels), by the refresh's own renaming rule (renameZones), so a saved
 //     zone of that name marks that area. Names that reach no listed zone (UTC, Zulu, …) are no place, and
-//     are said in the summary.
+//     are said in the summary; their hours are kept (with every Etc/ zone's) so the row can say them.
 //
 // The map is plate carrée (longitude and latitude drawn straight), in tenths of a degree: x = 0 at
 // 180°W to 3600 at 180°E, y = 0 at TOP_LAT down to HEIGHT at BOTTOM_LAT. Land south of BOTTOM_LAT is
 // drawn along the bottom edge. The source is cut at ±180° (Fiji, Chukotka, Kiribati and New Zealand's
 // zones are each two or more pieces, one either side), so every piece is drawn, and picked, where it is.
 //
-// Writes src/lib/settings/zoneMap/zone-shapes.json and zone-cities.json. Commit both:
+// Writes src/lib/settings/zoneMap/zone-shapes.json and zone-hours.json. Commit both:
 //   npm run zonemap          # (re)write them
 //   npm run zonemap:check    # fail if out of date (CI runs it, and so does vitest: zoneMap.test.ts)
 // --check exits 1 when a file is out of date, and 2 when it couldn't check (an input is missing).
@@ -29,11 +33,14 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BACKWARD_SRC, backwardLinks, renameZones } from './zone-map/refresh-zone-shapes.mjs';
+import { RULES_YEAR, parseTzdata, zoneHours } from './zone-map/zone-hours.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const TZDATA_VERSION = '2026f';
 export const SHAPES_SRC = join(here, 'zone-map', `zone-shapes-${TZDATA_VERSION}.json`);
 export const ZONES_SRC = join(here, 'zone-map', 'zone1970.tab');
+export const TZDATA_SRC = join(here, 'zone-map', 'tzdata.zi');
+export { RULES_YEAR };
 const OUT_DIR = join(here, '..', 'src', 'lib', 'settings', 'zoneMap');
 
 export const TOP_LAT = 84;
@@ -198,7 +205,8 @@ export function zoneLinks(backwardText, cities) {
 export function build(
 	shapesText = readFileSync(SHAPES_SRC, 'utf8'),
 	zonesText = readFileSync(ZONES_SRC, 'utf8'),
-	backwardText = readFileSync(BACKWARD_SRC, 'utf8')
+	backwardText = readFileSync(BACKWARD_SRC, 'utf8'),
+	tzdataText = readFileSync(TZDATA_SRC, 'utf8')
 ) {
 	const cities = zoneCities(zonesText);
 	// A normally full list that comes out short is refused, never written (tzdata has 300+ zones).
@@ -220,16 +228,34 @@ export function build(
 	const { links, notPlaces } = zoneLinks(backwardText, cities);
 	const linkCount = Object.keys(links).length;
 	if (linkCount < FEWEST_LINKS) throw new Error(`only ${linkCount} zone links read from backward: refusing to write a short list`);
-	const zones = { source: `tzdata ${TZDATA_VERSION} zone1970.tab and backward (public domain)` };
-	const zonesJson = `{"source":${JSON.stringify(zones.source)},"width":${WIDTH},"height":${HEIGHT},"cities":[\n${cities
-		.map((c) => JSON.stringify(c))
-		.join(',\n')}\n],"links":{\n${Object.entries(links)
+	const tz = parseTzdata(tzdataText);
+	if (tz.version !== TZDATA_VERSION) throw new Error(`tzdata.zi is version ${tz.version || '(none given)'}, not ${TZDATA_VERSION}: update the copies and TZDATA_VERSION together`);
+	/** A name's hours, following tzdata.zi's own links (or backward's) to its zone. Throws, naming it, when it has none. */
+	const backward = backwardLinks(backwardText);
+	const hoursOf = (name) => {
+		let zone = name;
+		for (let i = 0; i < 10 && !tz.zones.has(zone) && (tz.links.has(zone) || backward.has(zone)); i++) zone = tz.links.get(zone) ?? backward.get(zone);
+		if (!tz.zones.has(zone)) throw new Error(`${name} has no hours: tzdata.zi has no rules for it`);
+		return zoneHours(tz, zone, RULES_YEAR);
+	};
+	const hours = cities.map((c) => [c[0], ...hoursOf(c[0])]);
+	// The names that are no place (UTC, Zulu, …) and every Etc/ zone: kept so the row can say their hours.
+	const otherNames = [...new Set([...notPlaces, ...[...tz.zones.keys(), ...tz.links.keys()].filter((n) => n.startsWith('Etc/'))])].sort();
+	const others = otherNames.map((n) => [n, ...hoursOf(n)]);
+	const hoursSource = `tzdata ${TZDATA_VERSION} zone1970.tab, backward and tzdata.zi (public domain); each zone's hours as in ${RULES_YEAR}`;
+	const line = (h) => JSON.stringify(h);
+	const zonesJson = `{"source":${JSON.stringify(hoursSource)},"year":${RULES_YEAR},"width":${WIDTH},"height":${HEIGHT},"zones":[\n${hours
+		.map(line)
+		.join(',\n')}\n],"others":[\n${others.map(line).join(',\n')}\n],"links":{\n${Object.entries(links)
 		.map(([from, to]) => `${JSON.stringify(from)}:${JSON.stringify(to)}`)
 		.join(',\n')}\n}}\n`;
+	const summer = hours.filter((h) => h.length > 2).length;
 	return {
 		'zone-shapes.json': shapesJson,
-		'zone-cities.json': zonesJson,
+		'zone-hours.json': zonesJson,
 		count: cities.length,
+		summer,
+		bands: new Set(hours.map((h) => h[1])).size,
 		shapes: shapes.length,
 		dotOnly,
 		unzoned: unzoned !== '',
@@ -240,7 +266,7 @@ export function build(
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 	const check = process.argv.includes('--check');
-	for (const src of [SHAPES_SRC, ZONES_SRC, BACKWARD_SRC]) {
+	for (const src of [SHAPES_SRC, ZONES_SRC, BACKWARD_SRC, TZDATA_SRC]) {
 		if (!existsSync(src)) {
 			console.error(`✗ couldn't check the time zone map: ${src} is missing (git checkout restores HOPS's copy)`);
 			process.exit(2);
@@ -254,8 +280,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 		process.exit(check ? 2 : 1);
 	}
 	const dotOnly = built.dotOnly.length ? ` (${built.dotOnly.join(', ')})` : '';
-	const summary = `${built.count} cities; ${built.shapes} zones with a shape, ${built.dotOnly.length} with a dot only${dotOnly}${built.unzoned ? '; and land with no time zone' : ''}; ${built.links} zone names linked to one of them; ${built.notPlaces.length} that are no place (${built.notPlaces.join(', ')})`;
-	const files = ['zone-shapes.json', 'zone-cities.json'];
+	const summary = `${built.count} zones, ${built.summer} with summer time, in ${built.bands} hours (as in ${RULES_YEAR}); ${built.shapes} with a shape, ${built.dotOnly.length} without${dotOnly}${built.unzoned ? '; and land with no time zone' : ''}; ${built.links} zone names linked to one of them; ${built.notPlaces.length} that are no place (${built.notPlaces.join(', ')})`;
+	const files = ['zone-shapes.json', 'zone-hours.json'];
 	if (check) {
 		const stale = files.filter((f) => !existsSync(join(OUT_DIR, f)) || readFileSync(join(OUT_DIR, f), 'utf8') !== built[f]);
 		if (stale.length) {

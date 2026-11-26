@@ -159,10 +159,10 @@ async function audit(page: Page, scope: string): Promise<Finding[]> {
 }
 
 /**
- * The Time zone map's drawing: dots and rings against the sea (the frame) and the land, 3:1 or more; and
- * (Task 176) the edge of the zone under the pointer and of the marked zone against the land round them
- * and the sea, 3:1 or more: their outline is what sets them apart from their neighbours. A ring or dot that
- * sits on the marked zone's accent fill is measured against that fill instead.
+ * The Time zone map's drawing (Task 185: coloured by hour, no dots): the edge of every area lit up and of the marked
+ * zone, 3:1 or more against the sea and against every hour's colour round them (their outline is what sets them apart
+ * from their neighbours); and the strip's mark for the hour pointed at, 3:1 or more against the page and against that
+ * hour's colour.
  */
 async function mapContrast(page: Page): Promise<Finding[]> {
   return page.evaluate(() => {
@@ -186,48 +186,30 @@ async function mapContrast(page: Page): Promise<Finding[]> {
     };
     const map = document.querySelector('[data-testid="zone-map"]')!;
     const sea = rgb(getComputedStyle(map.querySelector('[data-testid="zone-map-frame"]')!).backgroundColor);
-    const land = rgb(getComputedStyle(map.querySelector('path.zone[data-zone-area]')!).fill);
-    // The marked city's ring and the pointer's ring are measured against the sea and the land only when they
-    // sit on them; on the marked zone's accent fill (Task 176) they are measured against that fill, below.
-    const marks: [string, string][] = [
-      ['a city dot', getComputedStyle(map.querySelector('circle.dot')!).fill],
-      ...(map.querySelector('[data-marked].on-fill')
-        ? []
-        : [["the marked city's ring", getComputedStyle(map.querySelector('[data-marked]')!).stroke] as [string, string]]),
-      ...(map.querySelector('[data-near].on-fill')
-        ? []
-        : [["the pointer's ring", getComputedStyle(map.querySelector('[data-near]')!).stroke] as [string, string]])
-    ];
-    const out: { ratio: number; min: number; what: string }[] = [];
-    for (const [what, css] of marks) {
-      out.push({ ratio: ratio(rgb(css), sea), min: 3, what: `${what} ${css} on the sea` });
-      out.push({ ratio: ratio(rgb(css), land), min: 3, what: `${what} ${css} on the land` });
+    // One area of each hour's colour: the land round a lit or marked area can be any of them.
+    const hourFills = new Map<string, string>();
+    for (const p of map.querySelectorAll('path.zone[data-zone-area][data-hour]')) {
+      const h = p.getAttribute('data-hour')!;
+      if (!hourFills.has(h)) hourFills.set(h, getComputedStyle(p).fill);
     }
-    // The pointed zone is drawn only when the pointer is outside the marked one.
+    const out: { ratio: number; min: number; what: string }[] = [];
     const pointedEl = map.querySelector('[data-pointed-area]');
-    const chosen = getComputedStyle(map.querySelector('[data-chosen-area]')!);
     const edges: [string, CSSStyleDeclaration][] = [
-      ...(pointedEl ? [["the pointed zone's edge", getComputedStyle(pointedEl)] as [string, CSSStyleDeclaration]] : []),
-      ["the marked zone's edge", chosen]
+      ...(pointedEl ? [["a lit area's edge", getComputedStyle(pointedEl)] as [string, CSSStyleDeclaration]] : []),
+      ["the marked zone's edge", getComputedStyle(map.querySelector('[data-chosen-area]')!)]
     ];
     for (const [what, st] of edges) {
       out.push({ ratio: ratio(rgb(st.stroke), sea), min: 3, what: `${what} ${st.stroke} on the sea` });
-      out.push({ ratio: ratio(rgb(st.stroke), land), min: 3, what: `${what} ${st.stroke} against the land round it` });
+      for (const [h, fill] of hourFills)
+        out.push({ ratio: ratio(rgb(st.stroke), rgb(fill)), min: 3, what: `${what} ${st.stroke} against hour colour ${h} (${fill})` });
     }
-    // The dots on the marked zone's accent fill (drawn in the colour for things on the accent), and the
-    // marked city's own dot, edged in it there.
-    const onAccent = getComputedStyle(map.querySelector('[data-testid="zone-map-chosen-dots"] circle.dot-on-accent')!).fill;
-    out.push({ ratio: ratio(rgb(onAccent), rgb(chosen.fill)), min: 3, what: `a city dot ${onAccent} on the marked zone's fill ${chosen.fill}` });
-    const markedOnFill = map.querySelector('[data-marked].on-fill');
-    if (markedOnFill) {
-      const edge = getComputedStyle(markedOnFill).stroke;
-      out.push({ ratio: ratio(rgb(edge), rgb(chosen.fill)), min: 3, what: `the marked city's edge ${edge} on its zone's fill ${chosen.fill}` });
-    }
-    // The pointer's ring inside the marked zone, on its accent fill.
-    const ringOnFill = map.querySelector('[data-near].on-fill');
-    if (ringOnFill) {
-      const ring = getComputedStyle(ringOnFill).stroke;
-      out.push({ ratio: ratio(rgb(ring), rgb(chosen.fill)), min: 3, what: `the pointer's ring ${ring} on the marked zone's fill ${chosen.fill}` });
+    // The strip's mark for the hour pointed at: against the strip's own background and that hour's colour.
+    const on = map.querySelector('.cell.on');
+    if (on) {
+      const st = getComputedStyle(on);
+      const page = rgb(getComputedStyle(map.querySelector('[data-testid="zone-map-strip"]')!.closest('.frame')!).backgroundColor);
+      out.push({ ratio: ratio(rgb(st.outlineColor), page), min: 3, what: `the strip's mark ${st.outlineColor} on the page` });
+      out.push({ ratio: ratio(rgb(st.outlineColor), rgb(st.backgroundColor)), min: 3, what: `the strip's mark ${st.outlineColor} on its hour (${st.backgroundColor})` });
     }
     return out;
   });
@@ -323,31 +305,17 @@ test('every Settings page and dialog is readable on every preset × mode; hover 
   await visit('/settings/global', 'Global settings');
   await expect(page.locator('section.group').first()).toBeVisible();
   await sweep('Global settings');
-  // The Time zone map (Tasks 175 and 182, always shown under its row): its text in the sweep, and its drawing
-  // measured on its own (the sweep leaves out svg): each city's dot, the marked city's ring and the pointer's
-  // ring stand out at 3:1 or more against the sea and the land, in every preset and mode.
+  // The Time zone map (Tasks 175, 182 and 185, always shown under its row): its text in the sweep, and its drawing
+  // measured on its own (the sweep leaves out svg): the lit and marked areas' edges and the strip's mark stand out at
+  // 3:1 or more, in every preset and mode.
   const zoneFrame = page.getByTestId('zone-map-frame');
   await expect(zoneFrame).toBeVisible();
-  await expect(page.getByTestId('zone-map').locator('[data-marked]')).toHaveCount(1);
-  await zoneFrame.scrollIntoViewIfNeeded();
-  // Pointing at Paris (inside France's area), with the marked zone elsewhere: both zones' edges are drawn.
-  const paris = await page.getByTestId('zone-map').locator('circle[data-zone="Europe/Paris"]').boundingBox();
-  await page.mouse.move(paris!.x + paris!.width / 2, paris!.y + paris!.height / 2);
-  await expect(page.getByTestId('zone-map').locator('[data-near]')).toHaveCount(1);
-  await expect(page.getByTestId('zone-map').locator('[data-pointed-area]')).toHaveCount(1);
   await expect(page.getByTestId('zone-map').locator('[data-chosen-area]')).toHaveCount(1);
-  await expect(page.getByTestId('zone-map').locator('[data-marked].on-fill')).toHaveCount(1);
-  for (const mode of MODES) {
-    for (const preset of PRESETS) {
-      await applyTheme(page, mode, tokens[preset][mode]);
-      for (const f of await mapContrast(page)) findings.push({ ...f, what: `Time zone map ${mode}/${preset}: ${f.what}` });
-    }
-  }
-  // Pointing inside the marked zone (London's, at London's dot): the pointer's ring sits on the accent fill,
-  // and is drawn in the colour for things on it, 3:1 or more there in every preset and mode (Task 176).
-  const londonDot = await page.getByTestId('zone-map').locator('circle[data-zone="Europe/London"]').boundingBox();
-  await page.mouse.move(londonDot!.x + londonDot!.width / 2, londonDot!.y + londonDot!.height / 2);
-  await expect(page.getByTestId('zone-map').locator('[data-near].on-fill')).toHaveCount(1);
+  await zoneFrame.scrollIntoViewIfNeeded();
+  // Pointing at the "+1" hour on the strip: every UTC+1 area lit up, edged, with the marked zone elsewhere.
+  await page.getByTestId('zone-map').locator('.cell[data-std="60"]').hover();
+  await expect(page.getByTestId('zone-map').locator('[data-pointed-area]').first()).toBeVisible();
+  await expect(page.getByTestId('zone-map').locator('.cell.on')).toHaveCount(1);
   for (const mode of MODES) {
     for (const preset of PRESETS) {
       await applyTheme(page, mode, tokens[preset][mode]);

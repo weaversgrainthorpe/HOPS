@@ -1110,7 +1110,8 @@ func TestTimeZone_WordsNameTheMap(t *testing.T) {
 		t.Fatal("an unknown time zone was accepted")
 	}
 	for what, text := range map[string]string{"explanation": def.Description, "refusal": err.Error()} {
-		for _, gone := range []string{"Type part", "type part", "from the list", "Pick on the map", " box"} {
+		// Task 185: the map has no city dots any more, and no city is named.
+		for _, gone := range []string{"Type part", "type part", "from the list", "Pick on the map", " box", "city", "dot"} {
 			if strings.Contains(text, gone) {
 				t.Errorf("the %s still says %q: %s", what, gone, text)
 			}
