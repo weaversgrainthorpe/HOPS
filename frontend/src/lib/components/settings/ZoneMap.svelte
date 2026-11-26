@@ -88,7 +88,7 @@
   function whyNot(zone: string): string {
     if (!known.has(zone)) return `Couldn't choose "${zone}": this HOPS doesn't know that time zone. Choose a city nearby, or type your time zone in the box.`;
     if (!browserKnowsZone(zone))
-      return `Couldn't choose "${zone}": this browser can't show times there. Choose a city nearby, or type the time zone in the box.`;
+      return `Couldn't choose "${zone}": this browser can't show times there. Choose a city nearby, or type your time zone in the box.`;
     return '';
   }
 

@@ -92,7 +92,7 @@ describe('the Time zone map', () => {
 		await fireEvent.click(await frame(), { clientX: 2000, clientY: 1500 });
 		expect(onpick).not.toHaveBeenCalled();
 		expect(screen.getByTestId('zone-map-problem').textContent).toBe(
-			`Couldn't choose "Mars/Olympus_Mons": this browser can't show times there. Choose a city nearby, or type the time zone in the box.`
+			`Couldn't choose "Mars/Olympus_Mons": this browser can't show times there. Choose a city nearby, or type your time zone in the box.`
 		);
 		// Pointing at it says no time rather than a wrong one.
 		await fireEvent.pointerMove(await frame(), { clientX: 2000, clientY: 1500 });
