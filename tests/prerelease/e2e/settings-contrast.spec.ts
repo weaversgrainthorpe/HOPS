@@ -159,10 +159,9 @@ async function audit(page: Page, scope: string): Promise<Finding[]> {
 }
 
 /**
- * The Time zone map's drawing (Task 185: coloured by hour, no dots): the edge of every area lit up and of the marked
- * zone, 3:1 or more against the sea and against every hour's colour round them (their outline is what sets them apart
- * from their neighbours); and the strip's mark for the hour pointed at, 3:1 or more against the page and against that
- * hour's colour.
+ * The Time zone map's drawing (Task 185: a plain map, the chosen and the pointed hour shaded as bands): the edge round
+ * each shaded hour's land, 3:1 or more against the sea, the land, both strips of the sea and both hours' land; and the
+ * strip's mark for the hour pointed at, 3:1 or more against the page and against its cell.
  */
 async function mapContrast(page: Page): Promise<Finding[]> {
   return page.evaluate(() => {
@@ -186,23 +185,29 @@ async function mapContrast(page: Page): Promise<Finding[]> {
     };
     const map = document.querySelector('[data-testid="zone-map"]')!;
     const sea = rgb(getComputedStyle(map.querySelector('[data-testid="zone-map-frame"]')!).backgroundColor);
-    // One area of each hour's colour: the land round a lit or marked area can be any of them.
-    const hourFills = new Map<string, string>();
-    for (const p of map.querySelectorAll('path.zone[data-zone-area][data-hour]')) {
-      const h = p.getAttribute('data-hour')!;
-      if (!hourFills.has(h)) hourFills.set(h, getComputedStyle(p).fill);
-    }
+    // Task 185 (a plain map, the hour shaded as a band): the edge round the lit and the chosen hour's land is measured
+    // against everything it can sit on: the land, the sea, both hours' strips of the sea and both hours' land.
+    const fillOf = (sel: string) => {
+      const el = map.querySelector(sel);
+      return el ? getComputedStyle(el).fill : null;
+    };
+    const grounds: [string, string | null][] = [
+      ['the land', fillOf('path.zone[data-zone-area]')],
+      ['the chosen strip of the sea', fillOf('[data-testid="zone-map-chosen-strip"]')],
+      ['the lit strip of the sea', fillOf('[data-testid="zone-map-lit-strip"]')],
+      ["the chosen hour's land", fillOf('path.zone.chosen')],
+      ["the lit hour's land", fillOf('path.zone.pointed')]
+    ];
     const out: { ratio: number; min: number; what: string }[] = [];
-    // Task 185: the edge round the lit and the chosen time zone (drawn under their areas' fill).
     const litEdge = map.querySelector('path.edge.lit-edge');
     const edges: [string, CSSStyleDeclaration][] = [
-      ...(litEdge ? [["the lit time zone's edge", getComputedStyle(litEdge)] as [string, CSSStyleDeclaration]] : []),
-      ["the chosen time zone's edge", getComputedStyle(map.querySelector('path.edge.chosen-edge')!)]
+      ...(litEdge ? [["the lit hour's edge", getComputedStyle(litEdge)] as [string, CSSStyleDeclaration]] : []),
+      ["the chosen hour's edge", getComputedStyle(map.querySelector('path.edge.chosen-edge')!)]
     ];
     for (const [what, st] of edges) {
       out.push({ ratio: ratio(rgb(st.stroke), sea), min: 3, what: `${what} ${st.stroke} on the sea` });
-      for (const [h, fill] of hourFills)
-        out.push({ ratio: ratio(rgb(st.stroke), rgb(fill)), min: 3, what: `${what} ${st.stroke} against hour colour ${h} (${fill})` });
+      for (const [ground, fill] of grounds)
+        if (fill) out.push({ ratio: ratio(rgb(st.stroke), rgb(fill)), min: 3, what: `${what} ${st.stroke} against ${ground} (${fill})` });
     }
     // The strip's mark for the hour pointed at: against the strip's own background and that hour's colour.
     const on = map.querySelector('.cell.on');

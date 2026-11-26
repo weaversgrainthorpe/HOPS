@@ -923,7 +923,8 @@ describe('/settings/global: Time zone', () => {
 		// Under the row, in the same panel of settings, with nothing to open or close.
 		expect(map.parentElement?.classList.contains('setting-rows')).toBe(true);
 		expect(row.nextElementSibling).toBe(map);
-		expect(rowOf(l).querySelector('input, datalist')).toBeNull();
+		// No box and no list: the one input is the summer-time tick box (Task 185).
+		expect(rowOf(l).querySelector('input:not([type="checkbox"]), datalist')).toBeNull();
 		expect(screen.queryByRole('button', { name: /Pick on the map|Hide the map|Close the map/ })).toBeNull();
 		// Where it came from is the row's note, not the label (owner, 2026-11-26: "Short label").
 		expect(screen.getByTestId('time-zone-from-computer').textContent).toContain('Taken from the computer HOPS runs on.');
@@ -954,6 +955,36 @@ describe('/settings/global: Time zone', () => {
 		await waitFor(() => expect(screen.queryByTestId('time-zone-from-computer')).toBeNull());
 		await waitFor(() => expect(rowOf(l).classList.contains('dirty')).toBe(false));
 		expect(l.textContent?.trim()).toMatch(LONDON);
+	});
+
+	it('the summer-time tick box: ticked from the zone; unticked, the row takes that hour with no summer time; ticked again, back', async () => {
+		listSettings.mockResolvedValue({ settings: [{ ...TZ, zones: [...ZONES, 'Australia/Brisbane'] }] });
+		render(Page);
+		const l = await label();
+		await screen.findByTestId('zone-map-frame');
+		const box = await screen.findByRole('checkbox', { name: 'Change the clock for summer time' });
+		expect((box as HTMLInputElement).checked).toBe(true);
+		expect((box as HTMLInputElement).disabled).toBe(false);
+		await fireEvent.click(box);
+		expect(l.textContent?.trim()).toMatch(new RegExp(`^UTC\\+10, no summer time \\(${TIME} there now\\)$`));
+		expect(rowOf(l).classList.contains('dirty')).toBe(true);
+		await fireEvent.click(box);
+		expect(l.textContent?.trim()).toMatch(SYDNEY);
+		await fireEvent.click(box);
+		await fireEvent.click(button(rowOf(l), 'Save')!);
+		// The real zone for that hour with no summer time (tenet 13), never a bare offset.
+		await waitFor(() => expect(save).toHaveBeenCalledWith('time.zone', 'Australia/Brisbane'));
+	});
+
+	it('an hour where every place is of one kind: the tick box shows it, dimmed, with why', async () => {
+		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'Asia/Kolkata', fromComputer: undefined, zones: [...ZONES, 'Asia/Kolkata'] }] });
+		render(Page);
+		await screen.findByTestId('zone-map-frame');
+		const box = (await screen.findByRole('checkbox', { name: 'Change the clock for summer time' })) as HTMLInputElement;
+		expect(box.checked).toBe(false);
+		expect(box.disabled).toBe(true);
+		expect(screen.getByTestId('time-zone-summer-why').textContent).toBe('No place on UTC+5:30 changes the clock for summer time.');
+		expect(box.getAttribute('aria-describedby')).toBe('setting-time.zone-summer-why');
 	});
 
 	it('Discard after a pick goes back to the saved zone', async () => {
@@ -988,12 +1019,11 @@ describe('/settings/global: Time zone', () => {
 		const l = await label();
 		expect(l.textContent?.trim()).toMatch(new RegExp(`^UTC, no summer time \\(${TIME} there now\\)$`));
 		expect(screen.getByTestId('time-zone-from-computer').textContent).toContain('which is set to UTC. Choose yours, or Save to keep UTC.');
-		// UTC has no area on the map: said under it, nothing marked.
+		// UTC is no place, but it is an hour: the UTC hour is marked (Task 185, the time zone is the hour).
 		await screen.findByTestId('zone-map-frame');
-		expect(chosenAreas()).toEqual([]);
-		expect(screen.getByTestId('zone-map-status').textContent).toBe(
-			"UTC isn't an area on the map, so nothing is marked. Click an area to choose a time zone."
-		);
+		expect(chosenAreas()).toContain('Africa/Abidjan');
+		expect(chosenAreas()).toContain('Europe/London');
+		expect(screen.getByTestId('zone-map-status').textContent).toBe('Click anywhere on the map, or an hour under it, to choose that time zone.');
 	});
 
 	it("Reset to default follows the computer again: the label shows its zone, Save saves nothing chosen, and \"Taken from the computer\" comes back", async () => {
@@ -1022,9 +1052,7 @@ describe('/settings/global: Time zone', () => {
 		await screen.findByTestId('zone-map-frame');
 		expect(l.textContent?.trim()).toMatch(new RegExp(`^UTC\\+1, with summer time \\(${TIME} there now\\)$`));
 		expect(chosenAreas()).toContain('Europe/Brussels');
-		expect(screen.getByTestId('zone-map-status').textContent).toBe(
-			'Each colour is an hour from UTC, as the strip under the map shows. Click an area to choose its time zone.'
-		);
+		expect(screen.getByTestId('zone-map-status').textContent).toBe('Click anywhere on the map, or an hour under it, to choose that time zone.');
 		expect(button(rowOf(l), 'Save')!.disabled).toBe(true);
 	});
 

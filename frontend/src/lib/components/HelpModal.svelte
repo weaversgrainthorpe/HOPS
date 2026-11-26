@@ -483,7 +483,7 @@
               <div>
                 <strong>Dates and times</strong>
                 <p>Every date and time in HOPS looks the same way, in one HOPS time zone for everyone, whatever the time zone of the device they are looking on. Choose how in Settings › Global settings › Look & motion › Date and time style: 18 Nov 2026, 14:02 (the default), 18/11/2026 14:02, 2026-11-18 14:02 or Nov 18, 2026, 2:02 PM.</p>
-                <p>HOPS takes its time zone from the computer it runs on. To change it, open Settings › Global settings › Time zone, click your area on the map under the row (each colour is an hour from UTC; the strip under the map says which), then click Save on the row. The row then says your area's hours, for example "UTC+1, with summer time", and HOPS follows that area's own summer time.</p>
+                <p>HOPS takes its time zone from the computer it runs on. To change it, open Settings › Global settings › Time zone, click your time zone on the map under the row (anywhere in its band, or its hour under the map), then click Save on the row. The row then says its hours, for example "UTC+1, with summer time"; if places on that hour differ, tick or untick Change the clock for summer time under it. A click on your own area keeps its own summer time.</p>
               </div>
             </div>
           </div>

@@ -75,12 +75,13 @@ background picker and message in HOPS look and read the same.
   your phone and your laptop all show the same clock. HOPS takes it from the
   computer it runs on, and asks you to choose one if that computer is set to
   UTC or HOPS can't read it: **Settings › Global settings › Time zone**.
-- **Pick your time zone on a world map coloured by hour:** in **Settings ›
-  Global settings › Time zone**, click your area on the map, then click
-  Save. The hours run along the bottom of the map, and the row says
-  your area's hours (*UTC+1, with summer time*) rather than a city's name;
-  HOPS keeps your area's own summer-time rules, so its clocks are always
-  right. The map is built into HOPS and works with no internet.
+- **Pick your time zone on a world map:** in **Settings › Global settings ›
+  Time zone**, click your time zone's band on the map (or its hour under
+  the map), tick **Change the clock for summer time** if your clocks
+  change, then click Save. The row says the hours (*UTC+1, with summer
+  time*) rather than a city's name, and HOPS keeps real summer-time rules
+  behind it, so its clocks are always right. The map is built into HOPS
+  and works with no internet.
 
 ### SSH script tiles
 

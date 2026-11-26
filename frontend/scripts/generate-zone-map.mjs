@@ -26,8 +26,8 @@
 // drawn along the bottom edge. The source is cut at ±180° (Fiji, Chukotka, Kiribati and New Zealand's
 // zones are each two or more pieces, one either side), so every piece is drawn, and picked, where it is.
 //
-// Writes src/lib/settings/zoneMap/zone-shapes.json, zone-hours.json and zone-borders.json (the lines drawn between
-// time zones, Task 185). Commit all three:
+// Writes src/lib/settings/zoneMap/zone-shapes.json, zone-hours.json and zone-borders.json (the coastline the map
+// draws, Task 185). Commit all three:
 //   npm run zonemap          # (re)write them
 //   npm run zonemap:check    # fail if out of date (CI runs it, and so does vitest: zoneMap.test.ts)
 // --check exits 1 when a file is out of date, and 2 when it couldn't check (an input is missing).
@@ -159,8 +159,7 @@ export function ringsPath(rings) {
 
 /**
  * The lines the map draws between areas (Task 185, owner 2026-11-26: "highlight a timezone"): only where the time zone
- * changes, never between two areas that keep the same time all year (the same hours: `groupOf` gives the same key),
- * and the coast. Two areas share a border where their outlines share a step (the source's shapes share their borders,
+ * (the hour: each area's group key) changes, never between two areas of the same hour, and the coast. Two areas share a border where their outlines share a step (the source's shapes share their borders,
  * so both sides are projected the same). A step along the map's left or right edge (the cut at 180°) or its bottom edge
  * is no border and is left out. `areas` is [group key, projected rings][], in order. Written as open lines
  * ("M x y l dx dy …", no z), each step once.
@@ -316,9 +315,9 @@ export function build(
 		.join(',\n')}\n],"others":[\n${others.map(line).join(',\n')}\n],"links":{\n${Object.entries(links)
 		.map(([from, to]) => `${JSON.stringify(from)}:${JSON.stringify(to)}`)
 		.join(',\n')}\n}}\n`;
-	// The borders (Task 185): drawn only where the time zone changes (the same hours all year: one time zone), and the coast.
-	const groupOf = new Map(hours.map((h) => [h[0], JSON.stringify(h.slice(1))]));
-	const borders = borderPath([...shapes.map(([zone]) => [groupOf.get(zone), points.get(zone)]), ['no zone', unzonedPoints]]);
+	// The coast (Task 185, owner 2026-11-26: a plain map, "shading of timezone, not countries"): every area is one land,
+	// so no line is drawn between any two of them.
+	const borders = borderPath([...shapes.map(([zone]) => ['land', points.get(zone)]), ['land', unzonedPoints]]);
 	// One zone a line: a change to one zone reads as a change to its line.
 	const shapesJson = `{"source":${JSON.stringify(source)},"width":${WIDTH},"height":${HEIGHT},"unzoned":${JSON.stringify(unzoned)},"zones":[\n${shapes
 		.map((z) => JSON.stringify(z))

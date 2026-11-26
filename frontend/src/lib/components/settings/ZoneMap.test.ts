@@ -5,10 +5,11 @@ import ZoneMap from './ZoneMap.svelte';
 import { hourBands, loadedZoneMap, loadZoneMap, readPath, readZoneMap, type ZoneHours, type ZoneMapData } from '$lib/settings/zoneMap';
 import { readMapFileFromDisk } from '../../../test/zoneMapFiles';
 
-// Tasks 175, 176, 182 and 185: the world map under Settings › Global settings › Time zone, the row's one way in. Each
-// area is coloured by its hour, with the hours along the bottom as a key; a click inside an area picks that area's own
-// zone; the sea, and land no zone covers, pick nothing and say so. The line under the map says the hours a click would
-// pick, never a city or a zone's name; the row's zone is marked; and every way it can fail is said.
+// Tasks 175, 176, 182 and 185: the world map under Settings › Global settings › Time zone, the row's one way in. A plain
+// map (owner, 2026-11-26: "shading of timezone, not countries"): the chosen hour is shaded as a band (its strip of the
+// sea and every area on it), and the hour under the pointer more lightly. A click on land picks that place's own zone;
+// on the sea, or on an hour under the map, that hour's most common rules. Land no zone covers picks nothing and says
+// so. The line under the map says the hour, never a city or a zone's name; and every way it can fail is said.
 
 const box = (x: number, y: number, w: number, h: number) => `M${x} ${y}l${w} 0 0 ${h}-${w} 0z`;
 const AREAS: Record<string, string> = {
@@ -47,11 +48,12 @@ const MAP: ZoneMapData = {
 	zones: LISTED,
 	hours: HOURS,
 	bands: hourBands(LISTED, HOURS),
+	year: 2027,
 	// A zone drawn as part of another's area (tzdata links it there).
 	links: { 'Europe/Jersey': 'Europe/London' }
 };
 const ZONES = [...LISTED, 'Europe/Jersey'];
-const HOW = 'Each colour is an hour from UTC, as the strip under the map shows. Click an area to choose its time zone.';
+const HOW = 'Click anywhere on the map, or an hour under it, to choose that time zone.';
 
 // The map is drawn at its own size (1 screen pixel = 1 map unit), so a click's place is the map's.
 let rect: ReturnType<typeof vi.spyOn>;
@@ -76,144 +78,122 @@ const allWords = () =>
 	[document.body.textContent ?? '', ...[...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label') ?? '')].join(' ');
 
 describe('the Time zone map', () => {
-	it("draws every zone's area coloured by its hour, no dots, the hours along the bottom, and the borders' credit", async () => {
+	it('draws a plain map: every area in one land colour, the coast, the hours along the bottom, and the credit', async () => {
 		show();
 		await frame();
-		const areas = [...document.querySelectorAll('path.zone[data-zone-area]')].map((p) => [p.getAttribute('data-zone-area'), p.getAttribute('data-hour')]);
-		// The bands west to east: UTC-5 (0), UTC (1), UTC+1 (2), UTC+2 (3), UTC+5:30 (4).
-		expect(areas).toEqual([
-			['Europe/London', '1'],
-			['Africa/Lagos', '2'],
-			['Europe/Paris', '2'],
-			['Europe/Berlin', '2'],
-			['Asia/Kolkata', '4'],
-			['America/New_York', '0'],
-			['Mars/Olympus_Mons', '3']
-		]);
-		expect(document.querySelectorAll('circle')).toHaveLength(0);
-		// The lines between time zones are drawn once, from the data, on top of the areas.
+		expect([...document.querySelectorAll('path.zone[data-zone-area]')].map((p) => p.getAttribute('data-zone-area'))).toEqual(LISTED);
+		// No colour by hour, no lines between countries: the land is one, edged by the coast.
+		expect(document.querySelectorAll('[data-hour]')).toHaveLength(0);
 		expect(screen.getByTestId('zone-map-borders').getAttribute('d')).toBe('M1700 250l110 0');
-		// One cell an hour, in its colour, each whole hour with its words ("UTC" for 0); the half hour says its own when
-		// pointed at.
+		expect(document.querySelectorAll('circle')).toHaveLength(0);
+		// Nothing chosen: nothing shaded.
+		expect(screen.queryAllByTestId('zone-map-chosen-strip')).toHaveLength(0);
 		const cells = [...document.querySelectorAll('[data-testid="zone-map-strip"] .cell')];
-		expect(cells.map((c) => [c.getAttribute('data-std'), c.getAttribute('data-hour'), c.classList.contains('fraction')])).toEqual([
-			['-300', '0', false],
-			['0', '1', false],
-			['60', '2', false],
-			['120', '3', false],
-			['330', '4', true]
+		expect(cells.map((c) => [c.getAttribute('data-std'), c.classList.contains('fraction')])).toEqual([
+			['-300', false],
+			['0', false],
+			['60', false],
+			['120', false],
+			['330', true]
 		]);
 		expect([...document.querySelectorAll('[data-testid="zone-map-strip"] .word')].map((l) => l.textContent)).toEqual(['-5', 'UTC', '+1', '+2', '']);
-		// The strip is a key for the eye; the line under the map says the same in words.
 		expect(screen.getByTestId('zone-map-strip').getAttribute('aria-hidden')).toBe('true');
 		expect(screen.getByTestId('zone-map-credit').textContent).toBe(
 			'Time zone borders: © OpenStreetMap contributors, from timezone-boundary-builder (ODbL).'
 		);
-		// The credit is plain text: no link (HOPS never opens a new tab).
 		expect(screen.getByTestId('zone-map-credit').querySelector('a')).toBeNull();
 		expect(status()).toBe(HOW);
 	});
 
-	it('a click anywhere inside an area picks that area\'s own zone', async () => {
+	it("a click on land picks that place's own zone (so its own summer time)", async () => {
 		const { onpick } = show();
 		await fireEvent.click(await frame(), { clientX: 1710, clientY: 260 });
 		expect(onpick).toHaveBeenCalledWith('Europe/London');
-		await fireEvent.click(await frame(), { clientX: 1090, clientY: 470 });
-		expect(onpick).toHaveBeenLastCalledWith('America/New_York');
-		// Two areas in the same hour each keep their own zone (and so their own summer time).
 		await fireEvent.click(await frame(), { clientX: 1850, clientY: 380 });
 		expect(onpick).toHaveBeenLastCalledWith('Europe/Paris');
 		await fireEvent.click(await frame(), { clientX: 1850, clientY: 850 });
 		expect(onpick).toHaveBeenLastCalledWith('Africa/Lagos');
 	});
 
-	it("pointing at an area lights it up and says its hours: France \"UTC+1 (UTC+2 in summer)\", Nigeria \"UTC+1, no summer time\", India \"UTC+5:30\"", async () => {
+	it('pointing anywhere on an hour shades that whole hour (all its land, and its strip of the sea): "UTC+1. Click to choose it."', async () => {
 		show();
 		const f = await frame();
+		// France: every UTC+1 area lights up, Nigeria's too (owner, 2026-11-26: the time zone, never a country).
 		await fireEvent.pointerMove(f, { clientX: 1850, clientY: 380 });
-		// The whole time zone lights up (owner, 2026-11-26: "highlight a timezone"), never France alone; edged as one.
-		expect(lit()).toEqual(['Europe/Paris', 'Europe/Berlin']);
-		expect(document.querySelectorAll('[data-testid="zone-map-lit"] path.edge')).toHaveLength(2);
-		expect(status()).toBe('UTC+1 (UTC+2 in summer). Click to choose it.');
-		// Its hour is marked on the strip too.
+		expect(lit()).toEqual(['Africa/Lagos', 'Europe/Paris', 'Europe/Berlin']);
+		expect(document.querySelectorAll('[data-testid="zone-map-lit"] path.edge')).toHaveLength(3);
+		const strip = screen.getByTestId('zone-map-lit-strip');
+		// 7.5°E to 22.5°E.
+		expect([strip.getAttribute('x'), strip.getAttribute('width')]).toEqual(['1875', '150']);
+		expect(status()).toBe('UTC+1. Click to choose it.');
 		expect(cell(60).classList.contains('on')).toBe(true);
-		await fireEvent.pointerMove(f, { clientX: 1850, clientY: 850 });
-		// Nigeria: UTC+1 too, but another time zone (no summer time): it alone.
-		expect(lit()).toEqual(['Africa/Lagos']);
-		expect(status()).toBe('UTC+1, no summer time. Click to choose it.');
+		// The sea in UTC+1's strip (15°E): the same hour.
+		await fireEvent.pointerMove(f, { clientX: 1950, clientY: 200 });
+		expect(status()).toBe('UTC+1. Click to choose it.');
+		// India: the half hour, its own narrower strip (78.75°E to 86.25°E).
 		await fireEvent.pointerMove(f, { clientX: 2750, clientY: 650 });
-		expect(status()).toBe('UTC+5:30, no summer time. Click to choose it.');
-		expect(cell(330).classList.contains('on')).toBe(true);
-		expect(cell(60).classList.contains('on')).toBe(false);
+		expect(status()).toBe('UTC+5:30. Click to choose it.');
+		const half = screen.getByTestId('zone-map-lit-strip');
+		expect([half.getAttribute('x'), half.getAttribute('width')]).toEqual(['2587.5', '75']);
 		await fireEvent.pointerLeave(f);
 		expect(lit()).toEqual([]);
+		expect(screen.queryAllByTestId('zone-map-lit-strip')).toHaveLength(0);
 		expect(status()).toBe(HOW);
 	});
 
-	it('pointing at an hour on the strip lights up every area in that hour, and says so; a click there picks nothing', async () => {
+	it("a click on the sea, or on an hour under the map, chooses that hour, starting on its most common rules", async () => {
 		const { onpick } = show();
-		await frame();
+		const f = await frame();
+		// UTC+1's strip of the sea: its most common rules are summer time (Paris and Berlin, two, against Lagos's one).
+		await fireEvent.click(f, { clientX: 1950, clientY: 200 });
+		expect(onpick).toHaveBeenLastCalledWith('Europe/Paris');
+		await fireEvent.click(cell(-300));
+		expect(onpick).toHaveBeenLastCalledWith('America/New_York');
 		await fireEvent.pointerMove(cell(60), { clientX: 10, clientY: 10 });
 		expect(lit()).toEqual(['Africa/Lagos', 'Europe/Paris', 'Europe/Berlin']);
-		expect(status()).toBe('Areas on UTC+1 are lit up. Click one to choose it.');
-		expect(cell(60).classList.contains('on')).toBe(true);
-		await fireEvent.pointerMove(cell(330), { clientX: 10, clientY: 10 });
-		expect(lit()).toEqual(['Asia/Kolkata']);
-		expect(status()).toBe('Areas on UTC+5:30 are lit up. Click one to choose it.');
-		await fireEvent.click(cell(330));
+		expect(status()).toBe('UTC+1. Click to choose it.');
+		// The sea in a strip no hour on this map uses (UTC+6 here): nothing, and said.
+		onpick.mockClear();
+		await fireEvent.pointerMove(f, { clientX: 2750, clientY: 200 });
+		expect(status()).toBe(HOW);
+		await fireEvent.click(f, { clientX: 2750, clientY: 200 });
 		expect(onpick).not.toHaveBeenCalled();
-		expect(status()).toBe('The hours under the map are a key, so nothing was chosen. Click an area on the map.');
+		expect(status()).toBe('No time zone covers that part of the sea, so nothing was chosen. Click somewhere else.');
 	});
 
-	it('the chosen zone is filled; pointing at it says it is the time zone chosen', async () => {
-		const { rerender } = show('Europe/Paris');
+	it('the chosen hour is shaded whole (its land brighter, its strip of the sea); pointing at it says it is chosen', async () => {
+		const { onpick, rerender } = show('Europe/Paris');
 		const f = await frame();
-		// The chosen time zone is filled, all of it, edged as one.
 		const chosen = () => [...document.querySelectorAll('[data-chosen-area]')].map((p) => p.getAttribute('data-chosen-area'));
-		expect(chosen()).toEqual(['Europe/Paris', 'Europe/Berlin']);
-		expect(document.querySelectorAll('[data-testid="zone-map-chosen"] path.edge')).toHaveLength(2);
-		await fireEvent.pointerMove(f, { clientX: 1850, clientY: 380 });
-		expect(status()).toBe('UTC+1 (UTC+2 in summer): the time zone chosen.');
-		// Berlin is in it too.
-		await fireEvent.pointerMove(f, { clientX: 1930, clientY: 380 });
-		expect(status()).toBe('UTC+1 (UTC+2 in summer): the time zone chosen.');
-		// The chosen area is drawn on its own, never twice.
+		expect(chosen()).toEqual(['Africa/Lagos', 'Europe/Paris', 'Europe/Berlin']);
+		expect(document.querySelectorAll('[data-testid="zone-map-chosen"] path.edge')).toHaveLength(3);
+		expect(screen.getByTestId('zone-map-chosen-strip').getAttribute('x')).toBe('1875');
+		expect(cell(60).classList.contains('chosen')).toBe(true);
+		await fireEvent.pointerMove(f, { clientX: 1850, clientY: 850 });
+		expect(status()).toBe('UTC+1: the time zone chosen.');
 		expect(lit()).toEqual([]);
-		await fireEvent.pointerMove(cell(60), { clientX: 10, clientY: 10 });
-		expect(lit()).toEqual(['Africa/Lagos']);
+		// A click on the chosen hour's strip of the sea or its hour under the map keeps the row's zone.
+		await fireEvent.click(f, { clientX: 1950, clientY: 200 });
+		await fireEvent.click(cell(60));
+		expect(onpick).not.toHaveBeenCalled();
 		await rerender({ value: 'Asia/Kolkata' });
-		expect(document.querySelector('[data-chosen-area]')?.getAttribute('data-chosen-area')).toBe('Asia/Kolkata');
+		expect(chosen()).toEqual(['Asia/Kolkata']);
 	});
 
-	it("a zone drawn in another's area marks that area; a zone that is no place is said in hours", async () => {
+	it("a zone drawn in another's area, or no area at all (UTC, Etc/GMT+5), marks its hour; one nobody knows is said", async () => {
 		const { rerender } = show('Europe/Jersey');
 		await frame();
 		expect(document.querySelector('[data-chosen-area]')?.getAttribute('data-chosen-area')).toBe('Europe/London');
 		expect(status()).toBe(HOW);
 		await rerender({ value: 'UTC' });
-		expect(document.querySelector('[data-chosen-area]')).toBeNull();
-		expect(status()).toBe("UTC isn't an area on the map, so nothing is marked. Click an area to choose a time zone.");
+		expect(document.querySelector('[data-chosen-area]')?.getAttribute('data-chosen-area')).toBe('Europe/London');
 		await rerender({ value: 'Etc/GMT+5' });
-		expect(status()).toBe("UTC-5 isn't an area on the map, so nothing is marked. Click an area to choose a time zone.");
-		// A zone whose hours aren't known at all: still no name.
+		expect(document.querySelector('[data-chosen-area]')?.getAttribute('data-chosen-area')).toBe('America/New_York');
 		await rerender({ value: 'Hops/Unknown' });
-		expect(status()).toBe("The time zone chosen isn't an area on the map, so nothing is marked. Click an area to choose a time zone.");
+		expect(document.querySelector('[data-chosen-area]')).toBeNull();
+		expect(status()).toBe("The time zone chosen isn't one on the map, so nothing is marked. Click the map to choose a time zone.");
 		await rerender({ value: '' });
 		expect(status()).toBe(HOW);
-	});
-
-	it('a click on the sea picks nothing and says so, however near an area (no nearest place is picked)', async () => {
-		const { onpick } = show('Europe/London');
-		const f = await frame();
-		await fireEvent.click(f, { clientX: 2600, clientY: 1200 });
-		expect(onpick).not.toHaveBeenCalled();
-		expect(status()).toBe("That's sea, so nothing was chosen. Click on land.");
-		// One map unit outside London's area.
-		await fireEvent.click(f, { clientX: 1699, clientY: 300 });
-		expect(onpick).not.toHaveBeenCalled();
-		// Pointing at land again: the hint goes.
-		await fireEvent.pointerMove(f, { clientX: 1720, clientY: 270 });
-		expect(status()).not.toContain('sea');
 	});
 
 	it('a click on land no time zone covers (part of Antarctica) picks nothing and says so', async () => {
@@ -225,80 +205,71 @@ describe('the Time zone map', () => {
 		expect(status()).toBe('No time zone covers that part of Antarctica, so nothing was chosen. Click on another area.');
 	});
 
-	it("an area whose zone this browser can't show can't be picked, and says so without naming it", async () => {
+	it("a place whose zone this browser can't show can't be picked, and says so without naming it", async () => {
 		const { onpick } = show();
 		const f = await frame();
 		await fireEvent.pointerMove(f, { clientX: 2050, clientY: 1350 });
-		expect(status()).toBe('UTC+2, no summer time. Click to choose it.');
+		expect(status()).toBe('UTC+2. Click to choose it.');
 		await fireEvent.click(f, { clientX: 2050, clientY: 1350 });
 		expect(onpick).not.toHaveBeenCalled();
 		expect(screen.getByTestId('zone-map-problem').textContent).toBe(
 			"Couldn't choose that time zone: this browser can't show times there. Choose another area."
 		);
-		// The next click that works clears it.
 		await fireEvent.click(f, { clientX: 1720, clientY: 270 });
 		expect(screen.queryByTestId('zone-map-problem')).toBeNull();
 	});
 
-	it("an area whose zone this HOPS doesn't offer can't be picked, and says so without naming it", async () => {
+	it("a place whose zone this HOPS doesn't offer can't be picked, and says so without naming it", async () => {
 		const { onpick } = show('', { zones: ['Europe/London'] });
 		await fireEvent.click(await frame(), { clientX: 1850, clientY: 380 });
 		expect(onpick).not.toHaveBeenCalled();
 		expect(screen.getByTestId('zone-map-problem').textContent).toBe("Couldn't choose that time zone: this HOPS doesn't know it. Choose another area.");
 	});
 
-	it('the keyboard: Left and Right move between hours, Up and Down between their summer-time rules, Enter chooses', async () => {
+	it('the keyboard: Left and Right move between hours, Enter chooses one', async () => {
 		const { onpick } = show('Europe/Paris');
 		const f = await frame();
 		expect(f.getAttribute('tabindex')).toBe('0');
 		expect(f.getAttribute('role')).toBe('application');
-		expect(f.getAttribute('aria-label')).toBe(
-			'World map of time zones, coloured by hour. Left and Right arrow keys move between hours, Up and Down between their summer-time rules; Enter chooses.'
-		);
-		// It starts on the row's zone's group, lit up and said in words, never a city.
+		expect(f.getAttribute('aria-label')).toBe('World map of time zones, coloured by hour. Left and Right arrow keys move between hours; Enter chooses one.');
 		await fireEvent.focus(f);
-		expect(lit()).toEqual([]);
-		expect(status()).toBe('UTC+1, with summer time (late March to late October): the time zone chosen. Arrow keys move to another.');
-		await fireEvent.keyDown(f, { key: 'ArrowUp' });
-		expect(lit()).toEqual(['Africa/Lagos']);
-		expect(status()).toBe('UTC+1, no summer time. Press Enter to choose it.');
-		// At the end of the band, it stays.
-		await fireEvent.keyDown(f, { key: 'ArrowUp' });
-		expect(status()).toBe('UTC+1, no summer time. Press Enter to choose it.');
-		await fireEvent.keyDown(f, { key: 'Enter' });
-		expect(onpick).toHaveBeenLastCalledWith('Africa/Lagos');
+		expect(status()).toBe('UTC+1: the time zone chosen. Arrow keys move to another.');
 		await fireEvent.keyDown(f, { key: 'ArrowLeft' });
-		expect(status()).toBe('UTC, with summer time (late March to late October). Press Enter to choose it.');
+		expect(lit()).toEqual(['Europe/London']);
+		expect(status()).toBe('UTC. Press Enter to choose it.');
 		expect(cell(0).classList.contains('on')).toBe(true);
+		await fireEvent.keyDown(f, { key: 'Enter' });
+		expect(onpick).toHaveBeenLastCalledWith('Europe/London');
 		await fireEvent.keyDown(f, { key: 'ArrowLeft' });
-		expect(status()).toBe('UTC-5, with summer time (mid March to early November). Press Enter to choose it.');
 		await fireEvent.keyDown(f, { key: 'ArrowLeft' });
-		expect(status()).toBe('UTC-5, with summer time (mid March to early November). Press Enter to choose it.');
+		expect(status()).toBe('UTC-5. Press Enter to choose it.');
+		// Up and Down do nothing now: the summer time is the row's tick box.
+		await fireEvent.keyDown(f, { key: 'ArrowUp' });
+		expect(status()).toBe('UTC-5. Press Enter to choose it.');
 		await fireEvent.keyDown(f, { key: ' ' });
 		expect(onpick).toHaveBeenLastCalledWith('America/New_York');
 		await fireEvent.blur(f);
 		expect(lit()).toEqual([]);
 	});
 
-	it('a click gives the map focus without starting the keyboard: the line says what was clicked', async () => {
+	it('a click gives the map focus without starting the keyboard: the line says what is pointed at', async () => {
 		show('America/New_York');
 		const f = await frame();
 		await fireEvent.pointerMove(f, { clientX: 1850, clientY: 380 });
 		await fireEvent.pointerDown(f, { clientX: 1850, clientY: 380 });
 		await fireEvent.focus(f);
 		await fireEvent.click(f, { clientX: 1850, clientY: 380 });
-		expect(status()).toBe('UTC+1 (UTC+2 in summer). Click to choose it.');
-		// Tabbed to afterwards: the keyboard starts.
+		expect(status()).toBe('UTC+1. Click to choose it.');
 		await fireEvent.blur(f);
 		await fireEvent.focus(f);
-		expect(status()).toBe('UTC-5, with summer time (mid March to early November): the time zone chosen. Arrow keys move to another.');
+		expect(status()).toBe('UTC-5: the time zone chosen. Arrow keys move to another.');
 	});
 
-	it("Enter on the row's own group keeps the row's zone (a linked one too); with no zone, the keyboard starts at UTC", async () => {
+	it("Enter on the chosen hour keeps the row's zone (a linked one too); with no zone, the keyboard starts at UTC", async () => {
 		const { onpick } = show('Europe/Jersey');
 		const f = await frame();
 		await fireEvent.focus(f);
-		expect(status()).toBe('UTC, with summer time (late March to late October): the time zone chosen. Arrow keys move to another.');
+		expect(status()).toBe('UTC: the time zone chosen. Arrow keys move to another.');
 		await fireEvent.keyDown(f, { key: 'Enter' });
 		expect(onpick).toHaveBeenLastCalledWith('Europe/Jersey');
 	});
@@ -309,7 +280,7 @@ describe('the Time zone map', () => {
 		await fireEvent.focus(f);
 		expect(status()).toBe(HOW);
 		await fireEvent.keyDown(f, { key: 'ArrowRight' });
-		expect(status()).toBe('UTC, with summer time (late March to late October). Press Enter to choose it.');
+		expect(status()).toBe('UTC. Press Enter to choose it.');
 	});
 
 	it('no city or zone name in any word on show or given to a screen reader, whatever is pointed at or chosen', async () => {
@@ -319,7 +290,7 @@ describe('the Time zone map', () => {
 		expect(allWords()).not.toMatch(NAMES);
 		await fireEvent.pointerMove(f, { clientX: 1850, clientY: 380 });
 		expect(allWords()).not.toMatch(NAMES);
-		await fireEvent.click(f, { clientX: 1850, clientY: 850 }); // not offered: the problem line
+		await fireEvent.click(f, { clientX: 1850, clientY: 850 });
 		expect(allWords()).not.toMatch(NAMES);
 		await fireEvent.focus(f);
 		await fireEvent.keyDown(f, { key: 'ArrowLeft' });
@@ -404,6 +375,7 @@ describe('the Time zone map', () => {
 		const hours = {
 			width: 3600,
 			height: 1640,
+			year: 2027,
 			zones: names.map((z) => [z, 0]),
 			others: [['UTC', 0], ...Array.from({ length: 39 }, (_, i) => [`Etc/O${i}`, 0])],
 			links: Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`Etc/Old${i}`, `Etc/Z${i}`]))

@@ -32,7 +32,8 @@
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import ZoneMap from '$lib/components/settings/ZoneMap.svelte';
-  import { loadedZoneMap, minuteNow, zoneHoursWords, zoneLabel, zoneLabelParts, type ZoneMapData } from '$lib/settings/zoneMap';
+  import { loadedZoneMap, minuteNow, offsetText, summerTick, summerZone, zoneHoursWords, zoneLabel, zoneLabelParts, type ZoneMapData } from '$lib/settings/zoneMap';
+  import { browserKnowsZone } from '$lib/utils/dateTime';
   import { get } from 'svelte/store';
 
   // Settings › Global settings. The settings shell shows this page only once signed in
@@ -468,7 +469,10 @@
   // --- the time zone (tenet 13, Task 182): the row's label says the zone; the map under the row chooses it ---
   // A click on the map (or Enter) makes its zone the row's, unsaved until Save (the map checks it is one of the
   // row's zones; the server checks again).
+  /** The place last clicked on the map, by row: the summer-time tick box goes back to it when it is of the kind ticked. */
+  let zoneClicked = $state<Record<string, string>>({});
   function pickZone(s: SettingDef, zone: string) {
+    zoneClicked[s.key] = zone;
     drafts[s.key] = zone;
     zoneFollow[s.key] = false;
     perKeyError[s.key] = '';
@@ -485,6 +489,34 @@
    *  computer HOPS runs on."), never the label (owner, 2026-11-26: "Short label"). */
   function zoneLabelOf(s: SettingDef, now: number, map: ZoneMapData | null): string {
     return zoneLabel(String(drafts[s.key] ?? ''), now, map);
+  }
+  /** The summer-time tick box (Task 185): ticked or not, the row's zone becomes that hour's zone of that kind (the place
+   *  clicked when it is of that kind, else the hour's most common rules of that kind), so summer time is right. */
+  function setSummer(s: SettingDef, on: boolean) {
+    const map = get(loadedZoneMap);
+    if (!map) return;
+    // The zone in the row before the first change is the place to go back to, as a click on it would be.
+    if (!zoneClicked[s.key]) zoneClicked[s.key] = String(drafts[s.key] ?? '');
+    const zone = summerZone(map, String(drafts[s.key] ?? ''), on, zoneClicked[s.key]);
+    if (!zone) return;
+    if (!(s.zones ?? []).includes(zone) || !browserKnowsZone(zone)) {
+      perKeyError[s.key] = "Couldn't change the summer time: this browser or this HOPS doesn't know that time zone. Choose another place on the map.";
+      return;
+    }
+    drafts[s.key] = zone;
+    zoneFollow[s.key] = false;
+    perKeyError[s.key] = '';
+    sayZone(s);
+  }
+  /** The tick box for the row's zone, once the map's data has loaded (its hours come from it). */
+  function summerFor(s: SettingDef, map: ZoneMapData | null) {
+    return map ? summerTick(map, String(drafts[s.key] ?? '')) : null;
+  }
+  /** Why the summer-time tick box can't be changed: every place on that hour is of one kind. */
+  function summerReason(std: number, on: boolean): string {
+    return on
+      ? `Every place on ${offsetText(std)} changes the clock for summer time.`
+      : `No place on ${offsetText(std)} changes the clock for summer time.`;
   }
   /** Where the zone in use came from, under the row's name; '' once the admin has saved one. */
   function zoneNote(s: SettingDef): string {
@@ -1056,6 +1088,24 @@
                 <p class="zone-label" id={`setting-${s.key}`} data-testid="time-zone-label"><span class="zone-part">{zl.hours}</span>{#if zl.time}{' '}<span class="zone-part">{zl.time}</span>{/if}</p>
                 <!-- Read out when the zone changes, not each minute as the time moves on. -->
                 <span class="sr-only" aria-live="polite" data-testid="time-zone-said">{zoneSaid[s.key] ?? ''}</span>
+                <!-- Summer time for the chosen hour (owner, 2026-11-26): a tick box, as on every row; dimmed, with why, when
+                     every place on that hour is of one kind. -->
+                {#if summerFor(s, $loadedZoneMap)}
+                  {@const tick = summerFor(s, $loadedZoneMap)!}
+                  <label class="bool-toggle" data-testid="time-zone-summer">
+                    <input
+                      type="checkbox"
+                      checked={tick.on}
+                      disabled={!tick.canChange}
+                      aria-describedby={tick.canChange ? undefined : `setting-${s.key}-summer-why`}
+                      onchange={(e) => setSummer(s, (e.currentTarget as HTMLInputElement).checked)}
+                    />
+                    Change the clock for summer time
+                  </label>
+                  {#if !tick.canChange}
+                    <p class="hint" id={`setting-${s.key}-summer-why`} data-testid="time-zone-summer-why">{summerReason(tick.std, tick.on)}</p>
+                  {/if}
+                {/if}
               {:else if s.type === 'host'}
                 <input
                   id={`setting-${s.key}`}

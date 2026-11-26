@@ -6,9 +6,10 @@
  * (tenet 4): they are built as three files of their own, which the service worker leaves until the map is opened
  * (swCache.precacheList).
  *
- * The map is coloured by hour (Task 185, owner 2026-11-26: "Hour bands, place behind it"): each area by its standard
- * (winter) offset from UTC, so it never changes with the seasons. A click still picks that area's own zone, so HOPS
- * keeps the place's summer-time rules (tenet 13); nothing visible names a city or a zone, only hours.
+ * The time zone is the hour (Task 185, owner 2026-11-26: "shading of timezone, not countries"): a plain map, the chosen
+ * hour shaded as a band (its strip of the sea, offset × 15°, and all the land on that standard hour). A click on land
+ * still picks that place's own zone, so HOPS keeps the place's summer-time rules (tenet 13); the row's tick box changes
+ * summer time within the hour. Nothing visible names a city or a zone, only hours.
  *
  * Everything here works in the map's own units (tenths of a degree); the component turns a pointer's
  * place into them.
@@ -67,12 +68,14 @@ export interface ZoneMapData {
 	hours: Map<string, ZoneHours>;
 	/** The hour bands, west to east (standard offsets in use, smallest first). */
 	bands: HourBand[];
+	/** The year the hours are for (the summer-time dates are that year's). */
+	year: number;
 	/** Zone names drawn as part of another zone's area (tzdata's links: Europe/Amsterdam → Europe/Brussels), each
 	 *  with the zone whose area it is drawn in. */
 	links: Record<string, string>;
 }
 
-type Raw = { width?: unknown; height?: unknown; zones?: unknown; others?: unknown; unzoned?: unknown; links?: unknown; borders?: unknown };
+type Raw = { width?: unknown; height?: unknown; zones?: unknown; others?: unknown; unzoned?: unknown; links?: unknown; borders?: unknown; year?: unknown };
 
 /** Fewer zones than this means the file is broken: tzdata has 300+ (a normally full list never passes short). */
 const FEWEST_ZONES = 250;
@@ -177,6 +180,8 @@ export function readZoneMap(shapes: Raw, hoursFile: Raw, bordersFile: Raw): Zone
 		throw new Error(SHAPES_DAMAGED);
 	if (hoursFile.width !== shapes.width || hoursFile.height !== shapes.height) throw new Error("the map's time zone hours don't fit its time zone shapes");
 	if (!Array.isArray(hoursFile.zones) || !Array.isArray(hoursFile.others)) throw new Error(HOURS_DAMAGED);
+	const year = hoursFile.year;
+	if (typeof year !== 'number' || !Number.isInteger(year) || year < 2000 || year > 2200) throw new Error(HOURS_DAMAGED);
 	const hours = new Map<string, ZoneHours>();
 	const zones: string[] = [];
 	for (const row of hoursFile.zones) {
@@ -217,7 +222,7 @@ export function readZoneMap(shapes: Raw, hoursFile: Raw, bordersFile: Raw): Zone
 	const borders = bordersFile.borders;
 	if (bordersFile.width !== shapes.width || bordersFile.height !== shapes.height || typeof borders !== 'string' || !/^M-?\d+ -?\d+l[-\d ]/.test(borders) || /[^-\d Ml]/.test(borders))
 		throw new Error("the map's time zone borders are damaged");
-	return { width: shapes.width, height: shapes.height, shapes: out, unzoned, borders, zones, hours, bands: hourBands(zones, hours), links };
+	return { width: shapes.width, height: shapes.height, shapes: out, unzoned, borders, zones, hours, bands: hourBands(zones, hours), year, links };
 }
 
 /** The addresses of the map's three built files: its zone areas, its zones' hours, and the borders it draws. */
@@ -309,10 +314,89 @@ export function hoursIn(map: ZoneMapData, zone: string): ZoneHours | null {
 	return map.hours.get(zone) ?? map.hours.get(map.links[zone] ?? '') ?? null;
 }
 
-/** The time zone an area is in (Task 185: what is lit up and marked): every zone with the same hours all year, '' none. */
+/** The zones keeping the same hours all year as a zone (its summer-time group), or none. */
 export function groupZones(map: ZoneMapData, zone: string): string[] {
 	const g = groupOf(map, map.hours.get(zone) ?? null);
 	return g ? map.bands[g.band].groups[g.group].zones : [];
+}
+
+/** The hour band a zone (or the zone it is drawn as) is in, as its place among the bands, or -1. */
+export function bandIndexOf(map: ZoneMapData, zone: string): number {
+	const h = hoursIn(map, zone);
+	return h ? map.bands.findIndex((b) => b.std === h.std) : -1;
+}
+
+/** Every zone in an hour band (owner, 2026-11-26: the time zone is the hour: it is what is lit up and chosen). */
+export function bandZones(map: ZoneMapData, band: number): string[] {
+	return map.bands[band]?.groups.flatMap((g) => g.zones) ?? [];
+}
+
+/** The zone choosing an hour from the strip or the keyboard stands for: the first listed of the group with the most
+ *  zones in that hour (the first such group on a tie), so the summer-time choice starts on the most common rules. */
+export function bandDefaultZone(map: ZoneMapData, band: number): string {
+	const groups = map.bands[band]?.groups ?? [];
+	let best = groups[0];
+	for (const g of groups) if (g.zones.length > best.zones.length) best = g;
+	return best?.zones[0] ?? '';
+}
+
+/** The hour band whose plain 15° strip (offset × 15°, ± 7.5°) a point of the sea is in (owner, 2026-11-26: a click
+ *  anywhere in the strip, sea too, chooses that hour): by longitude alone, -11 … +12 (the strip astride 180° is +12's);
+ *  -1 when no zone uses that hour. */
+export function bandAtX(map: ZoneMapData, x: number): number {
+	const lon = (x * 360) / map.width - 180;
+	let hour = Math.round(lon / 15);
+	if (hour === -12) hour = 12;
+	return map.bands.findIndex((b) => b.std === hour * 60);
+}
+
+/** An hour's strip on the map, as [left, right] ranges in map units: offset × 15°, ± 7.5° (a half or quarter hour ±
+ *  3.75°, at its own longitude); a strip that runs off one side carries on at the other (+12 astride 180°, +13 and +14
+ *  over the Pacific's east). */
+export function bandStrips(map: ZoneMapData, std: number): [number, number][] {
+	const half = std % 60 === 0 ? 7.5 : 3.75;
+	let centre = std / 4;
+	if (centre > 180) centre -= 360;
+	const toX = (lon: number) => ((lon + 180) * map.width) / 360;
+	const [l, r] = [centre - half, centre + half];
+	if (l < -180) return [[0, toX(r)], [toX(l + 360), map.width]];
+	if (r > 180) return [[toX(l), map.width], [0, toX(r - 360)]];
+	return [[toX(l), toX(r)]];
+}
+
+/** The summer-time tick box under the row's label (Task 185, owner 2026-11-26), for the row's zone's hour. */
+export interface SummerTick {
+	/** The hour. */
+	std: number;
+	/** Whether the row's zone changes the clock for summer time (the box is ticked). */
+	on: boolean;
+	/** Whether the hour has both kinds of places, so the box can be changed; else it shows the one kind, dimmed. */
+	canChange: boolean;
+}
+
+const hasSummer = (map: ZoneMapData, zone: string) => !!map.hours.get(zone)?.summer;
+
+/** The tick box for a zone's hour, or null when the zone has no hour on the map. */
+export function summerTick(map: ZoneMapData, zone: string): SummerTick | null {
+	const band = bandIndexOf(map, zone);
+	const h = hoursIn(map, zone);
+	if (band < 0 || !h) return null;
+	const groups = map.bands[band].groups;
+	return { std: h.std, on: !!h.summer, canChange: groups.some((g) => g.hours.summer) && groups.some((g) => !g.hours.summer) };
+}
+
+/**
+ * The zone the tick box changes the row to: the place clicked, when it is in that hour and of that kind (so a place
+ * keeps its own summer dates); else the first listed of that hour's most common rules of that kind (the most zones).
+ * '' when the hour has no place of that kind.
+ */
+export function summerZone(map: ZoneMapData, zone: string, on: boolean, clicked = ''): string {
+	const band = bandIndexOf(map, zone);
+	if (band < 0) return '';
+	if (clicked && bandIndexOf(map, clicked) === band && hasSummer(map, clicked) === on) return clicked;
+	let best: HourGroup | null = null;
+	for (const g of map.bands[band].groups) if (!!g.hours.summer === on && (!best || g.zones.length > best.zones.length)) best = g;
+	return best?.zones[0] ?? '';
 }
 
 /** Where a zone's hours are among the bands: its band and its group, or null when no group has them. */

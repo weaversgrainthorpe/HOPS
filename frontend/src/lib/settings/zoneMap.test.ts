@@ -28,6 +28,12 @@ import {
 	hoursLabel,
 	roughDay,
 	groupText,
+	bandAtX,
+	bandStrips,
+	bandDefaultZone,
+	bandIndexOf,
+	summerTick,
+	summerZone,
 	type ZoneHours,
 	type ZoneMapData
 } from './zoneMap';
@@ -274,7 +280,7 @@ describe('damaged map data is said, never drawn as an empty map', () => {
 	const fullLinks = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`Etc/Old${i}`, `Etc/Z${i}`]));
 	// The names that are no place: UTC and 39 more (the built-in map has 43).
 	const others = [['UTC', 0], ...Array.from({ length: 39 }, (_, i) => [`Etc/Other${i}`, 60])];
-	const hours = { width: 3600, height: 1640, zones: names.map((z, i) => (i % 2 ? [z, 60, 120, '03-28', '10-31'] : [z, 0])), others, links: fullLinks };
+	const hours = { width: 3600, height: 1640, year: 2027, zones: names.map((z, i) => (i % 2 ? [z, 60, 120, '03-28', '10-31'] : [z, 0])), others, links: fullLinks };
 	const HOURS_DAMAGED = "the map's time zone hours are damaged";
 	const BORDERS = { width: 3600, height: 1640, borders: 'M0 0l10 0 0 10' };
 	it("the linked zones: read; missing, damaged, or linked to no zone on the map: \"the map's list of linked time zones is damaged\"", () => {
@@ -357,6 +363,9 @@ describe('damaged map data is said, never drawn as an empty map', () => {
 		expect(() => readZoneMap(shapes(), { ...hours, others: others.slice(0, 5) }, BORDERS)).toThrow(HOURS_DAMAGED);
 		expect(() => readZoneMap(shapes(), { ...hours, others: others.slice(1) }, BORDERS)).toThrow(HOURS_DAMAGED);
 		expect(() => readZoneMap(shapes(), { ...hours, width: 1800 }, BORDERS)).toThrow("the map's time zone hours don't fit its time zone shapes");
+		// The year the summer dates are for: missing or unreadable.
+		expect(() => readZoneMap(shapes(), { ...hours, year: undefined }, BORDERS)).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneMap(shapes(), { ...hours, year: '2027' }, BORDERS)).toThrow(HOURS_DAMAGED);
 	});
 });
 
@@ -397,6 +406,7 @@ describe('inside an area', () => {
 			zones: ['Europe/Paris'],
 			hours: new Map([['Europe/Paris', PARIS_HOURS]]),
 			bands: [],
+			year: 2027,
 			links: {}
 		};
 		expect(hitAt(map, 1790, 320)).toEqual({ zone: 'Europe/Paris', by: 'area' });
@@ -459,6 +469,57 @@ describe('the hour bands and their words', () => {
 		expect(map.bands[g.band].groups[g.group].zones).toContain('Europe/Paris');
 		expect(groupOf(map, null)).toBeNull();
 		expect(groupOf(map, { std: 61, summer: null })).toBeNull();
+	});
+});
+
+// Task 185 (owner, 2026-11-26: "shading of timezone, not countries"): the time zone is the hour. A click on the sea
+// chooses the hour of its strip; the row's tick box says summer time, and changes the zone to that hour's of that kind.
+describe('choosing an hour, and its summer time', () => {
+	const lonX = (lon: number) => (lon + 180) * 10;
+	it("the sea's strips: offset × 15° ± 7.5° (a half or quarter hour ± 3.75°), wrapping at 180°", async () => {
+		const map = await loadZoneMap(readMapFileFromDisk);
+		const std = (x: number) => map.bands[bandAtX(map, x)]?.std;
+		expect(std(lonX(5))).toBe(0);
+		expect(std(lonX(15))).toBe(60);
+		expect(std(lonX(-80))).toBe(-300);
+		// Astride 180°: +12 both sides.
+		expect(std(lonX(178))).toBe(720);
+		expect(std(lonX(-178))).toBe(720);
+		expect(bandStrips(map, 60)).toEqual([[1875, 2025]]);
+		expect(bandStrips(map, 330)).toEqual([[2587.5, 2662.5]]);
+		expect(bandStrips(map, 720)).toEqual([[3525, 3600], [0, 75]]);
+		expect(bandStrips(map, 840)).toEqual([[225, 375]]);
+	});
+	it('an hour chosen from the sea, the strip or the keyboard starts on its most common rules (the most zones)', async () => {
+		const map = await loadZoneMap(readMapFileFromDisk);
+		const at = (std: number) => bandDefaultZone(map, map.bands.findIndex((b) => b.std === std));
+		expect(at(60)).toBe('Europe/Andorra'); // 16 with summer time, against 4 without
+		expect(at(120)).toBe('Europe/Sofia');
+		expect(at(-360)).toBe('America/Belize'); // 16 without, against 11 with
+		expect(at(330)).toBe('Asia/Kolkata');
+	});
+	it("the tick box: ticked for summer time; dimmed where every place on the hour is of one kind", async () => {
+		const map = await loadZoneMap(readMapFileFromDisk);
+		expect(summerTick(map, 'Europe/Paris')).toEqual({ std: 60, on: true, canChange: true });
+		expect(summerTick(map, 'Africa/Lagos')).toEqual({ std: 60, on: false, canChange: true });
+		expect(summerTick(map, 'Asia/Kolkata')).toEqual({ std: 330, on: false, canChange: false });
+		expect(summerTick(map, 'America/St_Johns')).toEqual({ std: -210, on: true, canChange: false });
+		expect(summerTick(map, 'UTC')).toEqual({ std: 0, on: false, canChange: true });
+		expect(summerTick(map, 'Hops/Unknown')).toBeNull();
+		expect(bandIndexOf(map, 'Europe/Amsterdam')).toBe(bandIndexOf(map, 'Europe/Brussels'));
+	});
+	it("changing it: the place clicked when it is of that kind and on that hour, else the hour's most common of that kind", async () => {
+		const map = await loadZoneMap(readMapFileFromDisk);
+		expect(summerZone(map, 'Europe/Paris', false)).toBe('Africa/Algiers');
+		expect(summerZone(map, 'Africa/Lagos', true)).toBe('Europe/Andorra');
+		expect(summerZone(map, 'Europe/Paris', false, 'Africa/Lagos')).toBe('Africa/Lagos');
+		expect(summerZone(map, 'Africa/Algiers', true, 'Europe/Paris')).toBe('Europe/Paris');
+		// A place clicked on another hour isn't used.
+		expect(summerZone(map, 'Europe/Paris', true, 'Asia/Jerusalem')).toBe('Europe/Andorra');
+		// UTC+2: a click in Israel keeps Israel's own summer dates; without it, the most common (Europe's).
+		expect(summerZone(map, 'Africa/Tripoli', true, 'Asia/Jerusalem')).toBe('Asia/Jerusalem');
+		expect(summerZone(map, 'Africa/Tripoli', true)).toBe('Europe/Sofia');
+		expect(summerZone(map, 'Asia/Kolkata', true)).toBe('');
 	});
 });
 
