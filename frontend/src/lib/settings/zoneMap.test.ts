@@ -202,10 +202,6 @@ describe('the built-in map data', () => {
 		expect(gzipSync(text, { level: 9 }).length).toBeLessThanOrEqual(130 * 1024);
 		// Not so coarse that the borders can't be picked by (below about 120 KB they are).
 		expect(text.length).toBeGreaterThan(120 * 1024);
-		// The lines between time zones (Task 185): a file of their own, drawn only.
-		const borders = readFileSync(resolve(FRONTEND, 'src/lib/settings/zoneMap/zone-borders.json'));
-		expect(borders.length).toBeLessThanOrEqual(160 * 1024);
-		expect(gzipSync(borders, { level: 9 }).length).toBeLessThanOrEqual(40 * 1024);
 		// The zones' hours, with the zones linked to them: small beside the shapes.
 		const hours = readFileSync(resolve(FRONTEND, 'src/lib/settings/zoneMap/zone-hours.json'));
 		expect(hours.length).toBeLessThanOrEqual(30 * 1024);
@@ -282,21 +278,20 @@ describe('damaged map data is said, never drawn as an empty map', () => {
 	const others = [['UTC', 0], ...Array.from({ length: 39 }, (_, i) => [`Etc/Other${i}`, 60])];
 	const hours = { width: 3600, height: 1640, year: 2027, zones: names.map((z, i) => (i % 2 ? [z, 60, 120, '03-28', '10-31'] : [z, 0])), others, links: fullLinks };
 	const HOURS_DAMAGED = "the map's time zone hours are damaged";
-	const BORDERS = { width: 3600, height: 1640, borders: 'M0 0l10 0 0 10' };
 	it("the linked zones: read; missing, damaged, or linked to no zone on the map: \"the map's list of linked time zones is damaged\"", () => {
-		expect(readZoneMap(shapes(), hours, BORDERS).links).toEqual(fullLinks);
+		expect(readZoneMap(shapes(), hours).links).toEqual(fullLinks);
 		const damaged = "the map's list of linked time zones is damaged";
 		// None, or far fewer than normal: a damaged file, never "no zone is linked".
-		expect(() => readZoneMap(shapes(), { ...hours, links: {} }, BORDERS)).toThrow(damaged);
+		expect(() => readZoneMap(shapes(), { ...hours, links: {} })).toThrow(damaged);
 		const short = Object.fromEntries(Object.entries(fullLinks).slice(0, 199));
-		expect(() => readZoneMap(shapes(), { ...hours, links: short }, BORDERS)).toThrow(damaged);
-		expect(() => readZoneMap(shapes(), { ...hours, links: undefined }, BORDERS)).toThrow(damaged);
-		expect(() => readZoneMap(shapes(), { ...hours, links: ['x'] }, BORDERS)).toThrow(damaged);
-		expect(() => readZoneMap(shapes(), { ...hours, links: { ...fullLinks, 'Etc/Old0': 7 } }, BORDERS)).toThrow(damaged);
-		expect(() => readZoneMap(shapes(), { ...hours, links: { ...fullLinks, 'Etc/Old0': 'Mars/Olympus_Mons' } }, BORDERS)).toThrow(damaged);
+		expect(() => readZoneMap(shapes(), { ...hours, links: short })).toThrow(damaged);
+		expect(() => readZoneMap(shapes(), { ...hours, links: undefined })).toThrow(damaged);
+		expect(() => readZoneMap(shapes(), { ...hours, links: ['x'] })).toThrow(damaged);
+		expect(() => readZoneMap(shapes(), { ...hours, links: { ...fullLinks, 'Etc/Old0': 7 } })).toThrow(damaged);
+		expect(() => readZoneMap(shapes(), { ...hours, links: { ...fullLinks, 'Etc/Old0': 'Mars/Olympus_Mons' } })).toThrow(damaged);
 	});
 	it('a full set is read, with its hours and its bands', () => {
-		const map = readZoneMap(shapes(), hours, BORDERS);
+		const map = readZoneMap(shapes(), hours);
 		expect(map.zones).toHaveLength(300);
 		expect(map.shapes).toHaveLength(300);
 		expect(map.shapes[0].box).toEqual([0, 0, 10, 10]);
@@ -310,11 +305,11 @@ describe('damaged map data is said, never drawn as an empty map', () => {
 	});
 	it('no shapes, damaged shapes: "the map\'s time zone shapes are damaged"; a shape with no hours: the hours are damaged', () => {
 		const damaged = "the map's time zone shapes are damaged";
-		expect(() => readZoneMap({ width: 3600, height: 1640 }, hours, BORDERS)).toThrow(damaged);
-		expect(() => readZoneMap({ ...shapes(), zones: 'x' }, hours, BORDERS)).toThrow(damaged);
-		expect(() => readZoneMap({ ...shapes(), zones: [['Etc/Z0', 'M0 0 L5 5'], ...shapes().zones] }, hours, BORDERS)).toThrow(damaged);
-		expect(() => readZoneMap({ ...shapes(), zones: [['Etc/Z0', 7], ...shapes().zones] }, hours, BORDERS)).toThrow(damaged);
-		expect(() => readZoneMap({ ...shapes(), zones: [['Mars/Olympus_Mons', SQUARE], ...shapes().zones] }, hours, BORDERS)).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneMap({ width: 3600, height: 1640 }, hours)).toThrow(damaged);
+		expect(() => readZoneMap({ ...shapes(), zones: 'x' }, hours)).toThrow(damaged);
+		expect(() => readZoneMap({ ...shapes(), zones: [['Etc/Z0', 'M0 0 L5 5'], ...shapes().zones] }, hours)).toThrow(damaged);
+		expect(() => readZoneMap({ ...shapes(), zones: [['Etc/Z0', 7], ...shapes().zones] }, hours)).toThrow(damaged);
+		expect(() => readZoneMap({ ...shapes(), zones: [['Mars/Olympus_Mons', SQUARE], ...shapes().zones] }, hours)).toThrow(HOURS_DAMAGED);
 	});
 	it('a long ring with one stray character near its end is refused as damaged, at once (never a hang)', () => {
 		const steps = Array.from({ length: 400 }, (_, i) => (i % 2 ? '-12 34' : ' 56 -78')).join('');
@@ -326,46 +321,40 @@ describe('damaged map data is said, never drawn as an empty map', () => {
 		expect(() => readPath(`M100 200l${steps}1.5z`)).toThrow("the map's time zone shapes are damaged");
 		expect(performance.now() - started, 'refused quickly').toBeLessThan(200);
 		// Its file is said as damaged, not drawn.
-		expect(() => readZoneMap({ ...shapes(), zones: [['Etc/Z0', bad], ...shapes().zones.slice(1)] }, hours, BORDERS)).toThrow("the map's time zone shapes are damaged");
+		expect(() => readZoneMap({ ...shapes(), zones: [['Etc/Z0', bad], ...shapes().zones.slice(1)] }, hours)).toThrow("the map's time zone shapes are damaged");
 	});
 	it('land with no time zone, when the file has it, must be a readable outline', () => {
-		expect(readZoneMap({ ...shapes(), unzoned: SQUARE }, hours, BORDERS).unzoned?.box).toEqual([0, 0, 10, 10]);
-		expect(readZoneMap({ ...shapes(), unzoned: '' }, hours, BORDERS).unzoned).toBeNull();
-		expect(() => readZoneMap({ ...shapes(), unzoned: 'M0 0 x' }, hours, BORDERS)).toThrow("the map's time zone shapes are damaged");
-		expect(() => readZoneMap({ ...shapes(), unzoned: 7 }, hours, BORDERS)).toThrow("the map's time zone shapes are damaged");
+		expect(readZoneMap({ ...shapes(), unzoned: SQUARE }, hours).unzoned?.box).toEqual([0, 0, 10, 10]);
+		expect(readZoneMap({ ...shapes(), unzoned: '' }, hours).unzoned).toBeNull();
+		expect(() => readZoneMap({ ...shapes(), unzoned: 'M0 0 x' }, hours)).toThrow("the map's time zone shapes are damaged");
+		expect(() => readZoneMap({ ...shapes(), unzoned: 7 }, hours)).toThrow("the map's time zone shapes are damaged");
 	});
 	it('the same zone twice is a damaged file, never drawn', () => {
-		expect(() => readZoneMap({ ...shapes(), zones: [...shapes().zones, ['Etc/Z0', SQUARE]] }, hours, BORDERS)).toThrow("the map's time zone shapes are damaged");
-		expect(() => readZoneMap(shapes(), { ...hours, zones: [...hours.zones, ['Etc/Z0', 0]] }, BORDERS)).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneMap({ ...shapes(), zones: [...shapes().zones, ['Etc/Z0', SQUARE]] }, hours)).toThrow("the map's time zone shapes are damaged");
+		expect(() => readZoneMap(shapes(), { ...hours, zones: [...hours.zones, ['Etc/Z0', 0]] })).toThrow(HOURS_DAMAGED);
 	});
 	it('far fewer shapes than normal, or none: refused, with the count', () => {
-		expect(() => readZoneMap(shapes(0), hours, BORDERS)).toThrow("the map has only 0 time zone shapes, not the 300 or so it should have");
-		expect(() => readZoneMap(shapes(249), hours, BORDERS)).toThrow("the map has only 249 time zone shapes, not the 300 or so it should have");
-		expect(readZoneMap(shapes(250), hours, BORDERS).shapes).toHaveLength(250);
-	});
-	it("the borders file missing, damaged, or for another map: \"the map's time zone borders are damaged\"", () => {
-		const damaged = "the map's time zone borders are damaged";
-		expect(readZoneMap(shapes(), hours, BORDERS).borders).toBe('M0 0l10 0 0 10');
-		for (const bad of [{}, { ...BORDERS, borders: '' }, { ...BORDERS, borders: 7 }, { ...BORDERS, borders: 'M0 0l1 1<script>' }, { ...BORDERS, width: 1800 }])
-			expect(() => readZoneMap(shapes(), hours, bad), JSON.stringify(bad)).toThrow(damaged);
+		expect(() => readZoneMap(shapes(0), hours)).toThrow("the map has only 0 time zone shapes, not the 300 or so it should have");
+		expect(() => readZoneMap(shapes(249), hours)).toThrow("the map has only 249 time zone shapes, not the 300 or so it should have");
+		expect(readZoneMap(shapes(250), hours).shapes).toHaveLength(250);
 	});
 	it("hours missing, short, damaged, or for another map: \"the map's time zone hours are damaged\" (or the count), never a map with no colours", () => {
-		expect(() => readZoneMap(shapes(), { ...hours, zones: 'x' }, BORDERS)).toThrow(HOURS_DAMAGED);
-		expect(() => readZoneMap(shapes(), { ...hours, zones: undefined }, BORDERS)).toThrow(HOURS_DAMAGED);
-		expect(() => readZoneMap(shapes(), { ...hours, zones: [] }, BORDERS)).toThrow('the map has the hours of only 0 time zones, not the 300 or so it should have');
-		expect(() => readZoneMap(shapes(), { ...hours, zones: hours.zones.slice(0, 10) }, BORDERS)).toThrow('the hours of only 10 time zones');
+		expect(() => readZoneMap(shapes(), { ...hours, zones: 'x' })).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneMap(shapes(), { ...hours, zones: undefined })).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneMap(shapes(), { ...hours, zones: [] })).toThrow('the map has the hours of only 0 time zones, not the 300 or so it should have');
+		expect(() => readZoneMap(shapes(), { ...hours, zones: hours.zones.slice(0, 10) })).toThrow('the hours of only 10 time zones');
 		// A zone with no offset, an offset that isn't whole minutes or is off the clock, a summer that isn't later,
 		// or summer dates that can't be read.
 		for (const bad of [['Etc/Z0'], ['Etc/Z0', '60'], ['Etc/Z0', 1.5], ['Etc/Z0', 900], ['Etc/Z0', 60, 60, '03-28', '10-31'], ['Etc/Z0', 60, 120, '3-28', '10-31'], ['Etc/Z0', 60, 120, '03-28'], [7, 60]])
-			expect(() => readZoneMap(shapes(), { ...hours, zones: [bad, ...hours.zones.slice(1)] }, BORDERS), JSON.stringify(bad)).toThrow(HOURS_DAMAGED);
+			expect(() => readZoneMap(shapes(), { ...hours, zones: [bad, ...hours.zones.slice(1)] }), JSON.stringify(bad)).toThrow(HOURS_DAMAGED);
 		// The names that are no place: missing, far short, or without UTC.
-		expect(() => readZoneMap(shapes(), { ...hours, others: undefined }, BORDERS)).toThrow(HOURS_DAMAGED);
-		expect(() => readZoneMap(shapes(), { ...hours, others: others.slice(0, 5) }, BORDERS)).toThrow(HOURS_DAMAGED);
-		expect(() => readZoneMap(shapes(), { ...hours, others: others.slice(1) }, BORDERS)).toThrow(HOURS_DAMAGED);
-		expect(() => readZoneMap(shapes(), { ...hours, width: 1800 }, BORDERS)).toThrow("the map's time zone hours don't fit its time zone shapes");
+		expect(() => readZoneMap(shapes(), { ...hours, others: undefined })).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneMap(shapes(), { ...hours, others: others.slice(0, 5) })).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneMap(shapes(), { ...hours, others: others.slice(1) })).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneMap(shapes(), { ...hours, width: 1800 })).toThrow("the map's time zone hours don't fit its time zone shapes");
 		// The year the summer dates are for: missing or unreadable.
-		expect(() => readZoneMap(shapes(), { ...hours, year: undefined }, BORDERS)).toThrow(HOURS_DAMAGED);
-		expect(() => readZoneMap(shapes(), { ...hours, year: '2027' }, BORDERS)).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneMap(shapes(), { ...hours, year: undefined })).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneMap(shapes(), { ...hours, year: '2027' })).toThrow(HOURS_DAMAGED);
 	});
 });
 
@@ -402,7 +391,6 @@ describe('inside an area', () => {
 			height: 1640,
 			shapes: [{ zone: 'Europe/Paris', d: sq, ...readPath(sq) }],
 			unzoned: { d: ice, ...readPath(ice) },
-			borders: '',
 			zones: ['Europe/Paris'],
 			hours: new Map([['Europe/Paris', PARIS_HOURS]]),
 			bands: [],
@@ -658,34 +646,6 @@ describe('the generator', () => {
 		expect(out.cities).toBeUndefined();
 		expect(out.source).toContain('tzdata 2026f');
 	});
-	it('draws borders only where the time zone changes, and the coast; never along the map\'s cut edges', () => {
-		// Three squares in a row: A and B one time zone, C another. A–B share an edge (not drawn); B–C (drawn).
-		const sq = (x: number) => [[x, 100], [x + 10, 100], [x + 10, 110], [x, 110]];
-		const d = gen.borderPath([
-			['one', [sq(0)]],
-			['one', [sq(10)]],
-			['two', [sq(20)]]
-		]);
-		const segs = new Set<string>();
-		for (const run of d.split('M').filter(Boolean)) {
-			const nums = run.replace('l', ' ').trim().split(/ |(?=-)/).map(Number);
-			let [x, y] = nums;
-			for (let i = 2; i < nums.length; i += 2) {
-				const [nx, ny] = [x + nums[i], y + nums[i + 1]];
-				segs.add([[x, y], [nx, ny]].sort((a, b) => a[0] - b[0] || a[1] - b[1]).join(';'));
-				[x, y] = [nx, ny];
-			}
-		}
-		// A's left edge sits on the map's left edge (x = 0): the cut at 180°, not a border.
-		expect(segs.has('0,100;0,110')).toBe(false);
-		expect(segs.has('10,100;10,110')).toBe(false); // A–B: one time zone
-		expect(segs.has('20,100;20,110')).toBe(true); // B–C: the time changes
-		expect(segs.has('0,100;10,100')).toBe(true); // the coast
-		// Each step once.
-		expect(d.split('M').length - 1).toBeGreaterThan(0);
-		const real = JSON.parse(gen.build(topo(tabZones), TAB, BACKWARD)['zone-borders.json']);
-		expect(real.borders).toMatch(/^M\d+ \d+l/);
-	});
 	it("HOPS's tzdata.zi is the one the refresh built from the official tarball (its checksum recorded), main form", () => {
 		const zi = readFileSync(gen.TZDATA_SRC);
 		expect(refresh.sha256(zi)).toBe(tzRefresh.TZDATA_ZI_SHA256);
@@ -760,7 +720,6 @@ describe('the generator', () => {
 			copyFileSync(resolve(FRONTEND, 'scripts/zone-map/zone-hours.mjs'), join(dir, 'scripts', 'zone-map', 'zone-hours.mjs'));
 			const outDir = join(dir, 'src', 'lib', 'settings', 'zoneMap');
 			copyFileSync(resolve(FRONTEND, 'src/lib/settings/zoneMap/zone-hours.json'), join(outDir, 'zone-hours.json'));
-			copyFileSync(resolve(FRONTEND, 'src/lib/settings/zoneMap/zone-borders.json'), join(outDir, 'zone-borders.json'));
 			// The built shapes, changed by one character.
 			const shapesOut = readFileSync(resolve(FRONTEND, 'src/lib/settings/zoneMap/zone-shapes.json'), 'utf8');
 			writeFileSync(join(outDir, 'zone-shapes.json'), shapesOut.replace('"Europe/Andorra","M', '"Europe/Andorra","M1'));

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import ZoneMap from './ZoneMap.svelte';
 import { hourBands, loadedZoneMap, loadZoneMap, readPath, readZoneMap, type ZoneHours, type ZoneMapData } from '$lib/settings/zoneMap';
@@ -43,7 +43,6 @@ const MAP: ZoneMapData = {
 	height: 1640,
 	// Land no time zone covers: a box far from every area, 2400–2500 across, 1500–1600 down.
 	unzoned: { d: ICE, ...readPath(ICE) },
-	borders: 'M1700 250l110 0',
 	shapes: LISTED.map((zone) => ({ zone, d: AREAS[zone], ...readPath(AREAS[zone]) })),
 	zones: LISTED,
 	hours: HOURS,
@@ -81,10 +80,16 @@ describe('the Time zone map', () => {
 	it('draws a plain map: every area in one land colour, the coast, the hours along the bottom, and the credit', async () => {
 		show();
 		await frame();
-		expect([...document.querySelectorAll('path.zone[data-zone-area]')].map((p) => p.getAttribute('data-zone-area'))).toEqual(LISTED);
-		// No colour by hour, no lines between countries: the land is one, edged by the coast.
+		expect([...document.querySelectorAll('path.area[data-zone-area]')].map((p) => p.getAttribute('data-zone-area'))).toEqual(LISTED);
+		// No colour by hour, no line between countries (owner, 2026-11-26): the areas are drawn as one land, twice from
+		// one copy, edged in the coast colour and then filled over it, so only the coast shows.
 		expect(document.querySelectorAll('[data-hour]')).toHaveLength(0);
-		expect(screen.getByTestId('zone-map-borders').getAttribute('d')).toBe('M1700 250l110 0');
+		const uses = [...document.querySelectorAll('svg use')];
+		expect(uses.map((u) => [u.getAttribute('href'), u.classList.contains('coast') ? 'coast' : u.classList.contains('land') ? 'land' : ''])).toEqual([
+			['#tz-map-land', 'coast'],
+			['#tz-map-land', 'land']
+		]);
+		expect(document.querySelector('#tz-map-land')?.closest('defs')).toBeTruthy();
 		expect(document.querySelectorAll('circle')).toHaveLength(0);
 		// Nothing chosen: nothing shaded.
 		expect(screen.queryAllByTestId('zone-map-chosen-strip')).toHaveLength(0);
@@ -121,7 +126,8 @@ describe('the Time zone map', () => {
 		// France: every UTC+1 area lights up, Nigeria's too (owner, 2026-11-26: the time zone, never a country).
 		await fireEvent.pointerMove(f, { clientX: 1850, clientY: 380 });
 		expect(lit()).toEqual(['Africa/Lagos', 'Europe/Paris', 'Europe/Berlin']);
-		expect(document.querySelectorAll('[data-testid="zone-map-lit"] path.edge')).toHaveLength(3);
+		// A tint, never an outline.
+		expect(document.querySelectorAll('.edge')).toHaveLength(0);
 		const strip = screen.getByTestId('zone-map-lit-strip');
 		// 7.5°E to 22.5°E.
 		expect([strip.getAttribute('x'), strip.getAttribute('width')]).toEqual(['1875', '150']);
@@ -166,7 +172,7 @@ describe('the Time zone map', () => {
 		const f = await frame();
 		const chosen = () => [...document.querySelectorAll('[data-chosen-area]')].map((p) => p.getAttribute('data-chosen-area'));
 		expect(chosen()).toEqual(['Africa/Lagos', 'Europe/Paris', 'Europe/Berlin']);
-		expect(document.querySelectorAll('[data-testid="zone-map-chosen"] path.edge')).toHaveLength(3);
+		expect(document.querySelectorAll('.edge')).toHaveLength(0);
 		expect(screen.getByTestId('zone-map-chosen-strip').getAttribute('x')).toBe('1875');
 		expect(cell(60).classList.contains('chosen')).toBe(true);
 		await fireEvent.pointerMove(f, { clientX: 1850, clientY: 850 });
@@ -369,7 +375,7 @@ describe('the Time zone map', () => {
 		});
 	}
 
-	it("the map's data reached but damaged, its hours missing, or its borders damaged: said as Couldn't load the map, with Retry", async () => {
+	it("the map's data reached but damaged, or its hours missing: said as Couldn't load the map, with Retry", async () => {
 		const names = Array.from({ length: 300 }, (_, i) => `Etc/Z${i}`);
 		const shapes = { width: 3600, height: 1640, zones: names.map((z) => [z, 'M0 0l10 0 0 10-10 0z']) };
 		const hours = {
@@ -380,21 +386,18 @@ describe('the Time zone map', () => {
 			others: [['UTC', 0], ...Array.from({ length: 39 }, (_, i) => [`Etc/O${i}`, 0])],
 			links: Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`Etc/Old${i}`, `Etc/Z${i}`]))
 		};
-		const borders = { width: 3600, height: 1640, borders: 'M0 0l1 1' };
-		const first = show('', { load: async () => readZoneMap({ ...shapes, zones: [['Etc/Z0', 'not a path']] }, hours, borders) });
+		const first = show('', { load: async () => readZoneMap({ ...shapes, zones: [['Etc/Z0', 'not a path']] }, hours) });
 		expect((await screen.findByRole('alert')).textContent).toContain(
 			"Couldn't load the map: the map's time zone shapes are damaged. Until it loads, the time zone stays as saved."
 		);
 		expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
 		expect(screen.queryByTestId('zone-map-frame')).toBeNull();
 		first.unmount();
-		show('', { load: async () => readZoneMap(shapes, { ...hours, zones: names.map((z) => [z]) }, borders) });
+		show('', { load: async () => readZoneMap(shapes, { ...hours, zones: names.map((z) => [z]) }) });
 		expect((await screen.findByRole('alert')).textContent).toContain(
 			"Couldn't load the map: the map's time zone hours are damaged. Until it loads, the time zone stays as saved."
 		);
-		cleanup();
-		show('', { load: async () => readZoneMap(shapes, hours, { ...borders, borders: '' }) });
-		expect((await screen.findByRole('alert')).textContent).toContain("Couldn't load the map: the map's time zone borders are damaged.");
+
 	});
 
 	it('is always shown: no × and no Hide', async () => {

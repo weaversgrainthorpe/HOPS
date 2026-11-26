@@ -3,7 +3,7 @@
  * a time zone. Every time zone's area and hours are HOPS's own (written by scripts/generate-zone-map.mjs from
  * timezone-boundary-builder's zone shapes, © OpenStreetMap contributors, ODbL, and tzdata's zone1970.tab, backward
  * and zic input), fetched only when Settings › Global settings shows the map, so no dashboard ever carries them
- * (tenet 4): they are built as three files of their own, which the service worker leaves until the map is opened
+ * (tenet 4): they are built as two files of their own, which the service worker leaves until the map is opened
  * (swCache.precacheList).
  *
  * The time zone is the hour (Task 185, owner 2026-11-26: "shading of timezone, not countries"): a plain map, the chosen
@@ -17,7 +17,6 @@
 import { readable, writable, type Readable } from 'svelte/store';
 import shapesUrl from './zoneMap/zone-shapes.json?url&no-inline';
 import hoursUrl from './zoneMap/zone-hours.json?url&no-inline';
-import bordersUrl from './zoneMap/zone-borders.json?url&no-inline';
 import { formatDateIn, hopsNow, zoneOffsetsInYear } from '$lib/utils/dateTime';
 import { isBackendDownStatus } from '$lib/utils/errors';
 
@@ -60,8 +59,6 @@ export interface ZoneMapData {
 	shapes: ZoneShape[];
 	/** Land no time zone covers (a sector of Antarctica): drawn as land, picked as nothing. */
 	unzoned: { d: string; rings: number[][]; box: [number, number, number, number] } | null;
-	/** The lines drawn between time zones (only where the time changes, and the coast), as one SVG path: drawn only. */
-	borders: string;
 	/** Every zone on the map (tzdata's zone1970.tab, in its order) with its hours. */
 	zones: string[];
 	/** The hours of every zone on the map, and of the names that are no place (UTC, Etc/GMT+5, …). */
@@ -75,7 +72,7 @@ export interface ZoneMapData {
 	links: Record<string, string>;
 }
 
-type Raw = { width?: unknown; height?: unknown; zones?: unknown; others?: unknown; unzoned?: unknown; links?: unknown; borders?: unknown; year?: unknown };
+type Raw = { width?: unknown; height?: unknown; zones?: unknown; others?: unknown; unzoned?: unknown; links?: unknown; year?: unknown };
 
 /** Fewer zones than this means the file is broken: tzdata has 300+ (a normally full list never passes short). */
 const FEWEST_ZONES = 250;
@@ -175,7 +172,7 @@ export function hourBands(zones: readonly string[], hours: ReadonlyMap<string, Z
  * Checks the two files and puts them together. Throws a plain reason when they can't be used: a list that
  * is empty or short is a broken file, never "no zones" or "no hours".
  */
-export function readZoneMap(shapes: Raw, hoursFile: Raw, bordersFile: Raw): ZoneMapData {
+export function readZoneMap(shapes: Raw, hoursFile: Raw): ZoneMapData {
 	if (!Array.isArray(shapes.zones) || typeof shapes.width !== 'number' || typeof shapes.height !== 'number')
 		throw new Error(SHAPES_DAMAGED);
 	if (hoursFile.width !== shapes.width || hoursFile.height !== shapes.height) throw new Error("the map's time zone hours don't fit its time zone shapes");
@@ -218,15 +215,11 @@ export function readZoneMap(shapes: Raw, hoursFile: Raw, bordersFile: Raw): Zone
 	if (out.some((z) => !named.has(z.zone))) throw new Error(HOURS_DAMAGED);
 	if (shapes.unzoned !== undefined && typeof shapes.unzoned !== 'string') throw new Error(SHAPES_DAMAGED);
 	const unzoned = shapes.unzoned ? { d: shapes.unzoned, ...readPath(shapes.unzoned) } : null;
-	// The borders are only drawn: a path of open lines, checked for its shape only (never read point by point).
-	const borders = bordersFile.borders;
-	if (bordersFile.width !== shapes.width || bordersFile.height !== shapes.height || typeof borders !== 'string' || !/^M-?\d+ -?\d+l[-\d ]/.test(borders) || /[^-\d Ml]/.test(borders))
-		throw new Error("the map's time zone borders are damaged");
-	return { width: shapes.width, height: shapes.height, shapes: out, unzoned, borders, zones, hours, bands: hourBands(zones, hours), year, links };
+	return { width: shapes.width, height: shapes.height, shapes: out, unzoned, zones, hours, bands: hourBands(zones, hours), year, links };
 }
 
-/** The addresses of the map's three built files: its zone areas, its zones' hours, and the borders it draws. */
-export const ZONE_MAP_FILES: readonly [string, string, string] = [shapesUrl, hoursUrl, bordersUrl];
+/** The addresses of the map's two built files: its zone areas, then its zones' hours. */
+export const ZONE_MAP_FILES: readonly [string, string] = [shapesUrl, hoursUrl];
 
 /** HOPS out of reach: no answer at all, or the service worker's (or a proxy's) 502/503/504 standing in for it. */
 const UNREACHABLE = "HOPS couldn't be reached";
@@ -252,8 +245,8 @@ export async function fetchMapFile(url: string): Promise<unknown> {
 /** Loads the map's two files (fetched from HOPS only when Settings › Global settings shows the Time zone row,
  *  never on a dashboard). `read` fetches one file (tests read them from disk). */
 export async function loadZoneMap(read: (url: string) => Promise<unknown> = fetchMapFile): Promise<ZoneMapData> {
-	const [shapes, hours, borders] = await Promise.all(ZONE_MAP_FILES.map((u) => read(u)));
-	return readZoneMap(shapes as Raw, hours as Raw, borders as Raw);
+	const [shapes, hours] = await Promise.all(ZONE_MAP_FILES.map((u) => read(u)));
+	return readZoneMap(shapes as Raw, hours as Raw);
 }
 
 /**

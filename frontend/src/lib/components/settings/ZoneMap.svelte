@@ -321,32 +321,32 @@
         {#each litStrips as [l, r], i (i)}
           <rect class="lit-sea" x={l} y="0" width={r - l} height={map.height} data-testid="zone-map-lit-strip" />
         {/each}
-        <!-- The land, all one colour: no borders between countries or time zones. -->
-        {#each map.shapes as z (z.zone)}
-          <path class="zone" d={z.d} data-zone-area={z.zone} />
-        {/each}
-        {#if map.unzoned}
-          <!-- Land no time zone covers (a sector of Antarctica): drawn as land; a click there says so. -->
-          <path class="zone" d={map.unzoned.d} data-unzoned="" />
-        {/if}
-        <!-- The coast. -->
-        <path class="borders" d={map.borders} data-testid="zone-map-borders" />
-        <!-- The pointed hour's land, then the chosen hour's, drawn again over the rest: each area first with a wide
-             edge, then filled over it, so only the edge round the hour's land shows, never one between its areas. -->
+        <!-- The land, one shape (owner, 2026-11-26: no country drawn, edged or filled): every area once, kept here; drawn
+             twice below, first edged in the coast colour, then filled over that edge, so only the coast shows and no line
+             between two areas ever does. -->
+        <defs>
+          <g id={`${id}-land`}>
+            {#each map.shapes as z (z.zone)}
+              <path class="area" d={z.d} data-zone-area={z.zone} />
+            {/each}
+            {#if map.unzoned}
+              <!-- Land no time zone covers (a sector of Antarctica): land like the rest; a click there says so. -->
+              <path class="area" d={map.unzoned.d} data-unzoned="" />
+            {/if}
+          </g>
+        </defs>
+        <use href={`#${id}-land`} class="coast" />
+        <use href={`#${id}-land`} class="land" data-testid="zone-map-land" />
+        <!-- The pointed hour's land, then the chosen hour's: a tint, no outline, so with its strip of the sea it reads as
+             one band. -->
         <g data-testid="zone-map-lit">
           {#each lit as z (z.zone)}
-            <path class="edge lit-edge" d={z.d} />
-          {/each}
-          {#each lit as z (z.zone)}
-            <path class="zone pointed" d={z.d} data-pointed-area={z.zone} />
+            <path class="tint pointed" d={z.d} data-pointed-area={z.zone} />
           {/each}
         </g>
         <g data-testid="zone-map-chosen">
           {#each chosenAreas as z (z.zone)}
-            <path class="edge chosen-edge" d={z.d} />
-          {/each}
-          {#each chosenAreas as z (z.zone)}
-            <path class="zone chosen" d={z.d} data-chosen-area={z.zone} />
+            <path class="tint chosen" d={z.d} data-chosen-area={z.zone} />
           {/each}
         </g>
       </svg>
@@ -411,21 +411,24 @@
   .credit {
     margin: 0.5rem 0 0;
   }
-  /* The land, all one colour (Task 185: a plain map), each area edged in it so two areas meet with no seam. */
-  .zone {
-    fill: var(--bg-tertiary);
+  /* The land, one shape (Task 185: a plain map). First pass: each area edged in the coast colour (it BORROWS
+     --scrollbar-thumb: HOPS has no map-coast token; decoration, not held to 3:1). Second pass: filled over it, edged in
+     the land's own colour, so the coast shows only where land meets sea, and no seam or line between two areas. */
+  svg :global(.area) {
     fill-rule: evenodd;
-    stroke: var(--bg-tertiary);
-    stroke-width: 0.5px;
-    vector-effect: non-scaling-stroke;
   }
-  /* The coast. It BORROWS --scrollbar-thumb (HOPS has no map-border token; the owner asked for an existing one,
-     2026-11-26): decoration, not held to 3:1. The shaded hour's edge carries the meaning. */
-  .borders {
-    fill: none;
+  .coast {
+    fill: var(--bg-tertiary);
     stroke: var(--scrollbar-thumb);
-    stroke-width: 0.5px;
+    stroke-width: 1px;
     stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+  }
+  .land {
+    fill: var(--bg-tertiary);
+    stroke: var(--bg-tertiary);
+    stroke-width: 0.6px;
     vector-effect: non-scaling-stroke;
     pointer-events: none;
   }
@@ -438,25 +441,18 @@
     fill: var(--map-lit-sea);
     pointer-events: none;
   }
-  /* The edge round the shaded hour's land: in the theme's text colour (3:1 or more on the land, the sea and both shades
-     in every preset, settings-contrast.spec.ts), drawn 4 px wide under the land's fill, so 2 px shows outside it. */
-  .edge {
-    fill: none;
-    stroke: var(--text-primary);
-    stroke-width: 4px;
-    stroke-linejoin: round;
+  /* The hour's land: its tint, edged in the same tint so its areas meet with no seam; no outline. */
+  .tint {
+    fill-rule: evenodd;
+    stroke-width: 0.6px;
     vector-effect: non-scaling-stroke;
     pointer-events: none;
   }
-  /* The hour a click (or Enter) would choose: its land a lighter shade. */
-  .zone.pointed {
-    pointer-events: none;
+  .tint.pointed {
     fill: var(--map-lit-land);
     stroke: var(--map-lit-land);
   }
-  /* The chosen hour: its land in the brighter shade. */
-  .zone.chosen {
-    pointer-events: none;
+  .tint.chosen {
     fill: var(--map-band-land);
     stroke: var(--map-band-land);
   }

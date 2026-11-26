@@ -158,20 +158,21 @@
   /* Icon-size token: empty-state graphics. */
   --icon-empty: 48px;
   /* The Time zone map's shaded hour (Task 185, owner 2026-11-26: "shading of timezone, not countries"; shown to the
-     owner before the rulebook has them): the accent mixed into the sea (the hour's strip) and into the land (the hour's
-     land, brighter), and a lighter pair for the hour under the pointer. Every preset recolours them. */
-  --map-band-sea: color-mix(in oklab, var(--bg-primary), var(--accent-solid) 30%);
-  /* Dark: the accent into the sea colour, so the text-colour edge keeps 3:1 on it in every preset (forest's and ocean's
-     accents are pale); light: into the land colour (below). */
-  --map-band-land: color-mix(in oklab, var(--bg-primary), var(--accent-solid) 55%);
-  --map-lit-sea: color-mix(in oklab, var(--bg-primary), var(--accent-solid) 14%);
-  --map-lit-land: color-mix(in oklab, var(--bg-tertiary), var(--accent-solid) 35%);
+     owner before the rulebook has them): one tint over the hour's strip of the sea and, a step stronger, over its land,
+     with no outline, so it reads as one band. The chosen hour's tints stand 3:1 or more from the plain sea and land in
+     every preset (settings-contrast.spec.ts); the pointed hour's are lighter. Dark: the land's tint is lighter. */
+  --map-band-sea: color-mix(in oklab, var(--bg-primary), var(--accent-solid) 85%);
+  --map-band-land: color-mix(in oklab, var(--accent-solid), var(--accent-text) 55%);
+  --map-lit-sea: color-mix(in oklab, var(--bg-primary), var(--accent-solid) 40%);
+  --map-lit-land: color-mix(in oklab, var(--bg-tertiary), var(--accent-text) 40%);
 }
 
 [data-theme="light"] {
   --disabled-opacity: 0.5; /* the default preset's (theme.ts disabledOpacity) */
-  /* The Time zone map's chosen hour's land in the light theme (Task 185). */
-  --map-band-land: color-mix(in oklab, var(--bg-tertiary), var(--accent-solid) 65%);
+  /* The Time zone map's hour tints in the light theme (Task 185): the land's a step darker than the sea's. */
+  --map-band-land: color-mix(in oklab, var(--bg-tertiary), var(--accent-solid-hover) 90%);
+  --map-lit-sea: color-mix(in oklab, var(--bg-primary), var(--accent-solid) 35%);
+  --map-lit-land: color-mix(in oklab, var(--bg-tertiary), var(--accent-solid) 45%);
   --scrollbar-thumb: #838a97; /* the default preset's (theme.ts scrollbarThumb) */
   --bg-primary: #f8fafc;
   --bg-secondary: #f1f5f9;
