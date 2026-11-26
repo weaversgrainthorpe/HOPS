@@ -2,7 +2,7 @@
   /**
    * THE upload button, everywhere HOPS takes a file: Settings › Icons and Settings › Backgrounds
    * ("Upload icons", "Upload backgrounds"), the icon and background pickers, the icon editor and
-   * Backups ("Upload a backup"): one component, so every upload has the same icon, style, spinner and
+   * Backups ("Add a backup from a file", Task 174): one component, so every upload has the same icon, style, spinner and
    * label pattern. It opens the file chooser (several files at a time unless `multiple` is false) and
    * hands the chosen files to `onfiles`; the input is cleared, so choosing the same file again
    * uploads it again.
@@ -29,9 +29,11 @@
     icon?: 'mdi:upload' | 'mdi:import' | 'mdi:folder-open-outline';
     /** A test hook on the file input (data-testid). */
     testid?: string;
+    /** The id of the hint under the button (UI rulebook 4: linked with aria-describedby). */
+    describedby?: string;
   }
 
-  let { what, label, multiple = true, variant = 'primary', inputLabel, accept, uploading = false, disabled = false, onfiles, icon = 'mdi:upload', testid }: Props = $props();
+  let { what, label, multiple = true, variant = 'primary', inputLabel, accept, uploading = false, disabled = false, onfiles, icon = 'mdi:upload', testid, describedby }: Props = $props();
 
   let input = $state<HTMLInputElement | null>(null);
 
@@ -43,7 +45,7 @@
   }
 </script>
 
-<Button {variant} {icon} class="upload-button" onclick={() => input?.click()} loading={uploading} disabled={uploading || disabled}>{label ?? `Upload ${what}`}</Button>
+<Button {variant} {icon} class="upload-button" onclick={() => input?.click()} loading={uploading} disabled={uploading || disabled} aria-describedby={describedby}>{label ?? `Upload ${what}`}</Button>
 <input bind:this={input} class="file-input" type="file" {multiple} accept={accept.join(',')} onchange={changed} aria-label={inputLabel} data-testid={testid} />
 
 <style>

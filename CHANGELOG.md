@@ -535,6 +535,11 @@ background picker and message in HOPS look and read the same.
   you delete them (the ones you make or upload, and the safety backups
   before an upgrade, a restore or a factory reset) are never deleted by
   HOPS. If those alone fill the number, a notice says so.
+- **Add a backup from a file** (on **Settings › Backups**, where *Upload a
+  backup* was) says plainly that it only adds the backup to the list:
+  nothing is restored until you click **Restore** on it. Afterwards it says
+  that the added backup is kept until you delete it, how many of **Number of
+  backups kept** you now have, and what the next clean-up will delete.
 - **A new Sample:** the **Sample** dashboard has five tabs (Home, Homelab,
   Tiles, Folders and Look), and a small **Admin tools** dashboard beside it
   is marked Admin only. An upgrade adds both once, beside your own (as

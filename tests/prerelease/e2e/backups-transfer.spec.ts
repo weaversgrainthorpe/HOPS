@@ -144,8 +144,15 @@ print(json.dumps({"counts": counts, "users": users, "token": tok in raw, "hash":
 			const good = path.join(dir, 'my-hops.zip');
 			fs.writeFileSync(good, bytes);
 			const n = (await list(page)).backups.length;
+			const { count } = (await list(page)).retention;
+			// Task 174: the button says it only adds, with the hint under it.
+			await expect(dlg.getByRole('button', { name: 'Add a backup from a file' })).toBeVisible();
+			await expect(dlg.getByTestId('backup-add-hint')).toHaveText("It's added to the list below; nothing is restored until you click Restore on it.");
 			await dlg.getByLabel('Backup file to upload').setInputFiles(good);
-			await expect(page.locator('.toast', { hasText: /Uploaded as hops-backup-.*_uploaded\.db/ })).toBeVisible();
+			// What it means for the number, from HOPS's own count after the add (within it here).
+			expect(n + 1, 'this test adds within Number of backups kept').toBeLessThanOrEqual(count);
+			await expect(page.locator('.toast', { hasText: /Added "hops-backup-.*_uploaded\.db"\. It's kept until you delete it, and counts towards Number of backups kept \(you now have \d+ of \d+\)\./ })).toBeVisible();
+			await expect(page.locator('.toast', { hasText: `(you now have ${n + 1} of ${count}).` })).toBeVisible();
 			const uploaded = dlg.locator('.backup-item[data-backup-name$="_uploaded.db"]').first();
 			await expect(uploaded).toBeVisible();
 			await expect(uploaded).toContainText('kept until you delete it');

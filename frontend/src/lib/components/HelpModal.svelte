@@ -398,7 +398,7 @@
               <Icon icon="mdi:backup-restore" width="24" />
               <div>
                 <strong>Automatic backups</strong>
-                <p>HOPS backs up your dashboards and settings when it starts and before every change. Restore, download or upload backups in Settings › Backups. A backup isn't encrypted, so keep a downloaded one somewhere private. HOPS keeps as many backups, of every kind together, as Number of backups kept says (100 unless you change it in Settings › Global settings › Backups): when a new one is made, the oldest automatic one goes, but never one kept until you delete it. Before every backup HOPS checks its database, and it never backs up a damaged one; Check database, in Settings › Database, runs the full check.</p>
+                <p>HOPS backs up your dashboards and settings when it starts and before every change. Restore or download backups, or add one from a file, in Settings › Backups. A backup isn't encrypted, so keep a downloaded one somewhere private. HOPS keeps as many backups, of every kind together, as Number of backups kept says (100 unless you change it in Settings › Global settings › Backups): when a new one is made, the oldest automatic one goes, but never one kept until you delete it. Before every backup HOPS checks its database, and it never backs up a damaged one; Check database, in Settings › Database, runs the full check.</p>
               </div>
             </div>
             <div class="feature">

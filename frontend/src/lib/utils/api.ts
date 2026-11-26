@@ -1595,6 +1595,41 @@ export interface BackupRetention {
   cleanupWaitUntil?: string;
 }
 
+/**
+ * How the backups stand against Number of backups kept after "Add a backup from a file" (Task 174):
+ * HOPS's own count after the add, with the planner Clean up now uses.
+ */
+export interface BackupCount {
+  /** Every backup, of every kind. */
+  total: number;
+  /** Number of backups kept. */
+  number: number;
+  /** How many of them HOPS never deletes by itself. */
+  keptUntilDeleted: number;
+  /** How many of the oldest automatic backups the next clean-up deletes. */
+  nextCleanupDeletes: number;
+  /** HOPS's database is damaged, so no clean-up deletes anything. */
+  held?: boolean;
+  /** The first clean-up after the upgrade waits until this moment (UTC, with a Z). */
+  firstCleanupFrom?: string;
+}
+
+/** The count in an add's answer, or null when HOPS couldn't count (or sent one this page can't read). */
+function parseBackupCount(c: unknown): BackupCount | null {
+  if (!c || typeof c !== 'object') return null;
+  const o = c as Record<string, unknown>;
+  const n = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+  if (!n(o.total) || !n(o.number) || !n(o.keptUntilDeleted) || !n(o.nextCleanupDeletes)) return null;
+  return {
+    total: o.total as number,
+    number: o.number as number,
+    keptUntilDeleted: o.keptUntilDeleted as number,
+    nextCleanupDeletes: o.nextCleanupDeletes as number,
+    ...(o.held === true ? { held: true } : {}),
+    ...(typeof o.firstCleanupFrom === 'string' && o.firstCleanupFrom ? { firstCleanupFrom: o.firstCleanupFrom } : {})
+  };
+}
+
 /** The database check (Task 169): the last one, and the one running now (GET /api/backups/check). */
 export async function getDatabaseCheck(): Promise<CheckStatus> {
   return parseCheckStatus(await fetchAPI('/backups/check'));
@@ -1810,11 +1845,12 @@ export function backupArchiveName(name: string): string {
 }
 
 /**
- * Upload a backup file: a HOPS backup archive (.zip) or a legacy plain database (.db, with a
- * `warning` that it has no images). Stored as a new "…_uploaded" backup, never restored
- * automatically. It shares the import size limit, refused before sending when over it.
+ * Add a backup from a file (Settings › Backups): a HOPS backup archive (.zip) or a legacy plain
+ * database (.db, with a `warning` that it has no images). Stored as a new "…_uploaded" backup, never
+ * restored automatically. Refused before sending when over its size limit. `count` is HOPS's count
+ * after the add (null: it couldn't count, Task 174).
  */
-export async function uploadBackup(file: File): Promise<{ name: string; message: string; warning?: string }> {
+export async function uploadBackup(file: File): Promise<{ name: string; message: string; warning?: string; count: BackupCount | null }> {
   const refusal = await checkUploadSize('backup', file);
   if (refusal) throw new Error(refusal);
   const formData = new FormData();
@@ -1833,7 +1869,8 @@ export async function uploadBackup(file: File): Promise<{ name: string; message:
   return {
     name: resp.name,
     message: typeof resp.message === 'string' ? resp.message : 'Backup uploaded',
-    ...(typeof resp.warning === 'string' && resp.warning ? { warning: resp.warning } : {})
+    ...(typeof resp.warning === 'string' && resp.warning ? { warning: resp.warning } : {}),
+    count: parseBackupCount(resp.count)
   };
 }
 

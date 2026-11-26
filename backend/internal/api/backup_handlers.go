@@ -368,6 +368,15 @@ func (r *Router) handleUploadBackup(w http.ResponseWriter, req *http.Request) {
 		"skipped": res.Skipped,
 		"message": "Backup uploaded. It is listed with the others; restore it from there when you want to.",
 	}
+	// How the backups now stand against Number of backups kept (Task 174):
+	// HOPS's own count after the add, with the planner Clean up now uses. One
+	// that can't be made is said (countError), never guessed.
+	if cnt, cerr := r.backupManager.CountAgainstNumber(); cerr != nil {
+		logRaw("backups: couldn't count the backups after an add", cerr)
+		out["countError"] = plainFailure("Couldn't count the backups", cerr)
+	} else {
+		out["count"] = cnt
+	}
 	var warnings []string
 	switch {
 	case res.Legacy:

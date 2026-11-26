@@ -3448,10 +3448,15 @@ backup fails, nothing is changed.
 - **Download** gives a file that includes the images (icons and
   backgrounds) the backup uses. Keep a copy somewhere other than the HOPS
   machine.
-- **Upload a backup**: a `.zip` downloaded from HOPS (or an older plain
-  `.db` file, accepted with a warning). It is checked and added to the
-  list; nothing is restored until you click **Restore**. Files bigger than
-  **Largest backup you can upload** (500 MB by default) are refused.
+- **Add a backup from a file**: a `.zip` downloaded from HOPS (or an older
+  plain `.db` file, accepted with a warning). It is checked and added to the
+  list; nothing is restored until you click **Restore** on it. Files bigger
+  than **Largest backup you can upload** (500 MB by default) are refused.
+  An added backup is kept until you delete it, and it counts towards
+  **Number of backups kept**: the message after adding it says how many of
+  the number you now have and, when that is more than the number, how many
+  of the oldest automatic backups the next clean-up will delete (or that
+  your kept-until-deleted backups alone fill the number).
 - **Restore**: asks first (its *Also affected* line says who else is signed
   in and what is being edited). HOPS takes a safety backup of the current data
   (if that fails, nothing is restored), then restarts to apply the restore.

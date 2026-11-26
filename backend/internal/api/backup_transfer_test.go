@@ -433,3 +433,67 @@ func TestJournalLeftNotice(t *testing.T) {
 		t.Fatalf("journal-left notice: %v", n)
 	}
 }
+
+// Task 174: the answer to "Add a backup from a file" carries HOPS's own count
+// against Number of backups kept, from the planner Clean up now uses; a count
+// that can't be made is said, never guessed.
+func TestUploadBackupSaysTheCount(t *testing.T) {
+	router, db := setupTestRouter(t)
+	seed(t, db)
+	c := newClient(t, router)
+	dir, bm, name := backupsOf(t, c)
+	good := c.rawReq("GET", "/api/backups/"+name, nil, "").Body.Bytes()
+	add := func() map[string]interface{} {
+		t.Helper()
+		body, ct := backupMultipart(t, "mine.zip", good)
+		w := c.rawReq("POST", "/api/backups/upload", body, ct)
+		if w.Code != 200 {
+			t.Fatalf("add: %d %s", w.Code, w.Body.String())
+		}
+		var resp map[string]interface{}
+		json.Unmarshal(w.Body.Bytes(), &resp)
+		return resp
+	}
+
+	// Within the number (100).
+	n := backupCount(t, c)
+	resp := add()
+	cnt, _ := resp["count"].(map[string]interface{})
+	if cnt == nil || cnt["total"] != float64(n+1) || cnt["number"] != float64(100) || cnt["nextCleanupDeletes"] != float64(0) {
+		t.Fatalf("within the number: %v", resp)
+	}
+
+	// Over the number with automatic backups that can go: exactly what Clean up now would list.
+	if code, r := c.do("PUT", "/api/settings/backup.count", map[string]string{"value": "3"}); code != 200 {
+		t.Fatalf("backup.count: %d %v", code, r)
+	}
+	writeStartupBackups(t, dir, 4, time.Hour)
+	resp = add()
+	cnt, _ = resp["count"].(map[string]interface{})
+	_, prev := c.do("GET", "/api/backups/cleanup", nil)
+	dels, _ := prev["deletions"].([]interface{})
+	if cnt == nil || cnt["total"] != float64(backupCount(t, c)) || cnt["number"] != float64(3) || cnt["nextCleanupDeletes"] != float64(len(dels)) || len(dels) == 0 {
+		t.Fatalf("over the number: %v (Clean up now lists %d)", resp, len(dels))
+	}
+	if cnt["keptUntilDeleted"] != float64(backupCount(t, c)-4) {
+		t.Fatalf("kept-until-deleted count: %v", cnt)
+	}
+	// The kept-until-deleted ones alone fill the number: the notice is worked out again after the add.
+	if nt := backupNotice(t, c); nt == nil || !strings.Contains(nt["text"].(string), "alone fill Number of backups kept") {
+		t.Fatalf("the alone-fill notice after an add: %v", nt)
+	}
+
+	// The count can't be made: said, and the add still stands.
+	bm.SetFailureHooks(database.FailureHooks{Count: func() error { return errors.New("disk said no") }})
+	before := backupCount(t, c)
+	resp = add()
+	if resp["count"] != nil {
+		t.Fatalf("a count that failed was sent as a count: %v", resp)
+	}
+	if e, _ := resp["countError"].(string); !strings.HasPrefix(e, "Couldn't count the backups") {
+		t.Fatalf("want the count's failure said: %v", resp)
+	}
+	if backupCount(t, c) != before+1 {
+		t.Fatal("the add itself was lost when the count failed")
+	}
+}

@@ -256,7 +256,7 @@ var Definitions = []Definition{
 	// int (Pi Zero builds).
 	{
 		Key: KeyUploadMaxBytesBackup, Type: "bytes", Default: strconv.Itoa(500 * MB),
-		Description: "Backup files bigger than this are refused in Settings › Backups › Upload. A backup with its icons and backgrounds is often " +
+		Description: "Backup files bigger than this are refused by Add a backup from a file, in Settings › Backups. A backup with its icons and backgrounds is often " +
 			"over 50 MB. The file is saved to disk as it arrives, so this doesn't use memory, and HOPS waits as long as a big file needs.",
 		Min: 1 * MB, Max: 1024 * MB,
 	},

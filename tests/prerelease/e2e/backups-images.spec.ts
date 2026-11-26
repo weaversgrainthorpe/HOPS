@@ -261,7 +261,7 @@ c.commit()
 		// Upload the archive through the dialog.
 		await openBackups(false);
 		await backupsDialog().getByLabel('Backup file to upload').setInputFiles(archivePath);
-		await expect(page.locator('.toast', { hasText: /Uploaded as hops-backup-.*_uploaded\.db/ })).toBeVisible();
+		await expect(page.locator('.toast', { hasText: /Added "hops-backup-.*_uploaded\.db"\. It's kept until you delete it/ })).toBeVisible();
 		await expect(backupsDialog().locator('.action-warning')).toHaveCount(0);
 		const uploaded = (await list()).backups.find((b) => b.name.endsWith('_uploaded.db'))!.name;
 		expect(fs.existsSync(liveFile()), 'not installed until it is restored').toBe(false);

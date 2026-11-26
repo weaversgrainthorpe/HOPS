@@ -181,6 +181,66 @@ describe('BackupsPanel', () => {
     expect(await screen.findByText("This file can't be used as a backup: this file is not a HOPS backup. Nothing was stored.")).toBeTruthy();
   });
 
+  // Task 174 (owner, NF8): the button says it only adds, with the hint under it, and what the add
+  // means for Number of backups kept, from HOPS's own count.
+  describe('Add a backup from a file', () => {
+    const added = 'hops-backup-2026-11-25_10-00-00Z_uploaded.db';
+    const choose = async () => {
+      const input = (await screen.findByLabelText('Backup file to upload')) as HTMLInputElement;
+      Object.defineProperty(input, 'files', { value: [new File(['x'], 'mine.zip')] });
+      await fireEvent.change(input);
+    };
+
+    it('the button reads "Add a backup from a file", with the hint under it linked to it', async () => {
+      render(BackupsPanel);
+      const b = await screen.findByRole('button', { name: 'Add a backup from a file' });
+      const hint = screen.getByTestId('backup-add-hint');
+      expect(hint.textContent).toBe("It's added to the list below; nothing is restored until you click Restore on it.");
+      expect(hint.classList.contains('hint')).toBe(true);
+      expect(b.getAttribute('aria-describedby')).toBe(hint.id);
+      expect(screen.queryByRole('button', { name: /Upload a backup/ })).toBeNull();
+    });
+
+    it('within the number: a toast says it is kept and how many of the number you now have', async () => {
+      const ok = vi.spyOn(toast, 'success');
+      vi.mocked(uploadBackup).mockResolvedValue({ name: added, message: '', count: { total: 42, number: 100, keptUntilDeleted: 2, nextCleanupDeletes: 0 } });
+      render(BackupsPanel);
+      await choose();
+      await vi.waitFor(() =>
+        expect(ok).toHaveBeenCalledWith(`Added "${added}". It's kept until you delete it, and counts towards Number of backups kept (you now have 42 of 100).`)
+      );
+      expect(document.querySelector('.action-warning')).toBeNull();
+      ok.mockRestore();
+    });
+
+    it('over the number: what the next clean-up deletes stays on the page', async () => {
+      vi.mocked(uploadBackup).mockResolvedValue({ name: added, message: '', count: { total: 102, number: 100, keptUntilDeleted: 2, nextCleanupDeletes: 2 } });
+      render(BackupsPanel);
+      await choose();
+      const w = await screen.findByText(/you now have 102 of 100, so the next clean-up deletes the 2 oldest automatic backups\.$/);
+      expect(w.closest('.action-warning')).toBeTruthy();
+    });
+
+    it('over the number with only kept-until-deleted backups left: the alone-fill wording', async () => {
+      vi.mocked(uploadBackup).mockResolvedValue({ name: added, message: '', count: { total: 4, number: 3, keptUntilDeleted: 3, nextCleanupDeletes: 0 } });
+      render(BackupsPanel);
+      await choose();
+      const w = await screen.findByText(/Your kept-until-deleted backups alone fill Number of backups kept \(3 of them, and the number is 3\), so HOPS can't make room\. Delete some on Settings › Backups\.$/);
+      expect(w.textContent).toContain('you now have 4 of 3.');
+      expect(w.closest('.action-warning')).toBeTruthy();
+    });
+
+    it("the count unavailable: says HOPS couldn't count, never a guess, with any upload warning too", async () => {
+      vi.mocked(uploadBackup).mockResolvedValue({ name: added, message: '', count: null, warning: 'This backup has no images; missing images will show as broken' });
+      render(BackupsPanel);
+      await choose();
+      const w = await screen.findByText(
+        `Added "${added}". HOPS couldn't count your backups just now, so it can't say what the next clean-up will do. See the list below. ${added}: This backup has no images; missing images will show as broken.`
+      );
+      expect(w.closest('.action-warning')).toBeTruthy();
+    });
+  });
+
   it('the restore question is short: what goes back, the safety backup and the restart (Task 72)', async () => {
     vi.mocked(restoreBackup).mockResolvedValue({ success: true, message: 'ok', restarting: true });
     render(BackupsPanel);

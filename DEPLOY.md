@@ -826,9 +826,10 @@ On **Settings › Backups** you can:
 - **Download** a backup: a `.zip` holding the database, the uploaded
   images it uses, and a manifest with each file's SHA-256. Keep a copy
   somewhere other than the HOPS machine.
-- **Upload a backup**: a HOPS backup `.zip` (or an older plain `.db`,
-  accepted with a warning). It is checked and listed as `…_uploaded`; it is
-  not restored until you restore it.
+- **Add a backup from a file**: a HOPS backup `.zip` (or an older plain
+  `.db`, accepted with a warning). It is checked and listed as `…_uploaded`;
+  it is not restored until you click **Restore** on it. It is kept until you
+  delete it and counts towards **Number of backups kept**.
 - **Restore** a backup. HOPS takes a safety backup of the current data
   first, then restarts and applies the restore before it opens the
   database. Changes made in the few seconds before the restart are not

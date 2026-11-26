@@ -64,9 +64,9 @@ describe('UploadButton', () => {
 	});
 
 	it('takes one file when `multiple` is false, and draws secondary when asked, with its own label', () => {
-		render(UploadButton, { what: 'a backup', label: 'Upload a backup', multiple: false, variant: 'secondary', inputLabel: 'Backup file', accept: ['.zip'], onfiles: () => {} });
+		render(UploadButton, { what: 'a backup', label: 'Add a backup from a file', multiple: false, variant: 'secondary', inputLabel: 'Backup file', accept: ['.zip'], onfiles: () => {} });
 		expect((screen.getByLabelText('Backup file') as HTMLInputElement).multiple).toBe(false);
-		const b = screen.getByRole('button', { name: 'Upload a backup' });
+		const b = screen.getByRole('button', { name: 'Add a backup from a file' });
 		expect(b.className).toContain('btn-secondary');
 	});
 });

@@ -2,7 +2,7 @@
   import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
-  import { retentionSentence } from '$lib/utils/backupRetention';
+  import { retentionSentence, addedBackupMessage } from '$lib/utils/backupRetention';
   import { globalSettingsPath } from '$lib/settings/globalGroups';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PanelClose from '$lib/components/shared/PanelClose.svelte';
@@ -26,7 +26,7 @@
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, type RestartRuntime } from '$lib/settings/restartHops';
 
-  /** What Upload a backup takes: a HOPS backup (.zip) or an older database file (.db). */
+  /** What Add a backup from a file takes: a HOPS backup (.zip) or an older database file (.db). */
   const BACKUP_UPLOAD_TYPES = ['.zip', '.db', 'application/zip', 'application/vnd.sqlite3', 'application/x-sqlite3'] as const;
 
   let backups = $state<BackupInfo[]>([]);
@@ -450,9 +450,13 @@
     actionWarning = '';
     try {
       const r = await uploadBackup(file);
-      toast.success(`Uploaded as ${r.name}. Restore it from the list when you want to.`);
-      if (r.warning) {
-        actionWarning = `${r.name}: ${r.warning}.`;
+      // What the add means for Number of backups kept (Task 174), from HOPS's own count after it.
+      // Within the number it is a toast; past it (or uncounted) it stays on the page too, as a warning.
+      const added = addedBackupMessage(r.name, r.count, when);
+      const warnings = [added.warn ? added.text : '', r.warning ? `${r.name}: ${r.warning}.` : ''].filter(Boolean);
+      if (!added.warn) toast.success(added.text);
+      if (warnings.length > 0) {
+        actionWarning = warnings.join(' ');
         toast.warning(actionWarning);
       }
     } catch (err) {
@@ -546,6 +550,8 @@
     <Button variant="secondary" icon="mdi:broom" loading={cleaning} disabled={loading} onclick={handleCleanupPreview}>Clean up now</Button>
     <UploadButton
       what="a backup"
+      label="Add a backup from a file"
+      describedby="backup-add-hint"
       multiple={false}
       variant="secondary"
       inputLabel="Backup file to upload"
@@ -569,6 +575,9 @@
 </p>
 
 <div class="backup-content">
+    <!-- The hint for Add a backup from a file (Task 174): first under the title row and its intro, before
+         anything else; it only adds, and nothing is restored until Restore. -->
+    <p class="hint add-hint" id="backup-add-hint" data-testid="backup-add-hint">It's added to the list below; nothing is restored until you click Restore on it.</p>
     <!-- Warnings: app.css .status-banner (boxed, warning), the theme's colours. -->
     {#each problems as p (p.kind + p.at)}
       {#if p.kind === 'database-damaged' || p.kind === 'backup-refused-damaged'}
@@ -755,7 +764,7 @@
     {:else if backups.length === 0 && startupPending}
       <EmptyState icon="mdi:database-clock-outline" text={startupBackupText()} />
     {:else if backups.length === 0}
-      <EmptyState icon="mdi:database-off-outline" text="No backups yet. HOPS takes one when it starts and before every save; use the buttons above to make or upload one now." />
+      <EmptyState icon="mdi:database-off-outline" text="No backups yet. HOPS takes one when it starts and before every save; use the buttons above to create one, or to add one from a file, now." />
     {:else}
       <div class="backup-list">
         {#each backups as backup (backup.name)}
@@ -842,6 +851,11 @@
     font-size: var(--font-tiny);
     color: var(--text-secondary);
     line-height: 1.4;
+  }
+
+  /* The page's one hint (app.css .hint): only its margin is set here, as for the lines under it. */
+  .add-hint {
+    margin: 0;
   }
 
   .retention a {

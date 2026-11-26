@@ -31,6 +31,6 @@ describe('HelpModal', () => {
     const { container } = render(HelpModal, { onClose: () => {} });
     await fireEvent.click(screen.getByRole('button', { name: /Features/ }));
     const text = (container.ownerDocument.body.textContent ?? '').replace(/\s+/g, ' ');
-    expect(text).toContain("HOPS backs up your dashboards and settings when it starts and before every change. Restore, download or upload backups in Settings › Backups. A backup isn't encrypted, so keep a downloaded one somewhere private.");
+    expect(text).toContain("HOPS backs up your dashboards and settings when it starts and before every change. Restore or download backups, or add one from a file, in Settings › Backups. A backup isn't encrypted, so keep a downloaded one somewhere private.");
   });
 });

@@ -164,6 +164,8 @@ type FailureHooks struct {
 	Remove func(path string) error
 	// AfterGate runs between a backup's check and its copy (tests).
 	AfterGate func(reason string)
+	// Count fails CountAgainstNumber (tests: the count after an add can't be made).
+	Count func() error
 }
 
 // BackupManager handles database backup operations
@@ -1809,6 +1811,61 @@ func (bm *BackupManager) PlanCleanup() ([]RetentionDeletion, error) {
 		return nil, err
 	}
 	return PlanRetention(all, bm.Retention()), nil
+}
+
+// BackupCount is how the backups stand against "Number of backups kept"
+// now (Task 174): what the Backups page says after "Add a backup from a
+// file". Every number is HOPS's own count, never a guess.
+type BackupCount struct {
+	// Total is every backup listed, of every kind.
+	Total int `json:"total"`
+	// Number is Number of backups kept.
+	Number int `json:"number"`
+	// KeptUntilDeleted is how many of them HOPS never deletes by itself.
+	KeptUntilDeleted int `json:"keptUntilDeleted"`
+	// NextCleanupDeletes is how many of the oldest automatic backups the next
+	// clean-up deletes: PlanCleanup, exactly what Clean up now would list.
+	NextCleanupDeletes int `json:"nextCleanupDeletes"`
+	// Held: HOPS's database is damaged, so no clean-up deletes anything.
+	Held bool `json:"held,omitempty"`
+	// FirstCleanupFrom: the automatic clean-ups wait until this moment (UTC,
+	// with a Z; the day after the upgrade to one number, Task 172).
+	FirstCleanupFrom string `json:"firstCleanupFrom,omitempty"`
+}
+
+// CountAgainstNumber counts the backups against Number of backups kept, with
+// the planner every clean-up uses. A list that couldn't be read whole (a
+// file whose details couldn't be read, the folder missing) is an error, never
+// a smaller count.
+func (bm *BackupManager) CountAgainstNumber() (BackupCount, error) {
+	bm.mu.Lock()
+	hook := bm.hooks.Count
+	bm.mu.Unlock()
+	if hook != nil {
+		if err := hook(); err != nil {
+			return BackupCount{}, err
+		}
+	}
+	list, listing, err := bm.ListBackupsChecked()
+	if err != nil {
+		return BackupCount{}, err
+	}
+	if listing.FolderMissing {
+		return BackupCount{}, errors.New("the backups folder isn't there")
+	}
+	if n := len(listing.Unreadable); n > 0 {
+		return BackupCount{}, fmt.Errorf("the details of %d backup files couldn't be read", n)
+	}
+	p := bm.Retention()
+	out := BackupCount{Total: len(list), Number: p.Count, FirstCleanupFrom: p.CleanupWaitUntil}
+	for _, b := range list {
+		if IsProtectedBackup(b.Name) {
+			out.KeptUntilDeleted++
+		}
+	}
+	out.NextCleanupDeletes = len(PlanRetention(list, p))
+	out.Held = bm.CleanupHeld() != nil
+	return out, nil
 }
 
 // CleanupConfirmed deletes those of names that the policy still deletes now

@@ -280,8 +280,19 @@ var zipMagic = []byte("PK\x03\x04")
 // StoreUpload stores an uploaded backup: a HOPS backup archive (.zip), or a
 // legacy plain database (.db, accepted with a warning). Every check refuses
 // the upload with an *InvalidBackupError naming the reason, and on any
-// failure nothing is left behind. It is never restored here.
+// failure nothing is left behind. It is never restored here. An added
+// backup is kept until the admin deletes it and counts towards the number,
+// so the "kept-until-deleted backups alone fill the number" notice is
+// worked out again after it (Task 174), as after every backup.
 func (bm *BackupManager) StoreUpload(src io.Reader, caps UploadCaps) (UploadResult, error) {
+	res, err := bm.storeUpload(src, caps)
+	if err == nil {
+		bm.noteOverNumber()
+	}
+	return res, err
+}
+
+func (bm *BackupManager) storeUpload(src io.Reader, caps UploadCaps) (UploadResult, error) {
 	if err := os.MkdirAll(bm.backupDir, 0o700); err != nil {
 		return UploadResult{}, fmt.Errorf("failed to create backup directory: %w", err)
 	}
