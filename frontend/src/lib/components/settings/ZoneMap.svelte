@@ -321,22 +321,26 @@
         {#each litStrips as [l, r], i (i)}
           <rect class="lit-sea" x={l} y="0" width={r - l} height={map.height} data-testid="zone-map-lit-strip" />
         {/each}
-        <!-- The land, one shape (owner, 2026-11-26: no country drawn, edged or filled): every area once, kept here; drawn
-             twice below, first edged in the coast colour, then filled over that edge, so only the coast shows and no line
-             between two areas ever does. -->
-        <defs>
-          <g id={`${id}-land`}>
-            {#each map.shapes as z (z.zone)}
-              <path class="area" d={z.d} data-zone-area={z.zone} />
-            {/each}
-            {#if map.unzoned}
-              <!-- Land no time zone covers (a sector of Antarctica): land like the rest; a click there says so. -->
-              <path class="area" d={map.unzoned.d} data-unzoned="" />
-            {/if}
-          </g>
-        </defs>
-        <use href={`#${id}-land`} class="coast" />
-        <use href={`#${id}-land`} class="land" data-testid="zone-map-land" />
+        <!-- The land, one shape (owner, 2026-11-26: no country drawn, edged or filled): every area drawn twice, first
+             edged in the coast colour, then filled over that edge, so only the coast shows and no line between two areas
+             ever does. -->
+        <g data-testid="zone-map-coast">
+          {#each map.shapes as z (z.zone)}
+            <path class="coast" d={z.d} />
+          {/each}
+          {#if map.unzoned}
+            <path class="coast" d={map.unzoned.d} />
+          {/if}
+        </g>
+        <g data-testid="zone-map-land">
+          {#each map.shapes as z (z.zone)}
+            <path class="land" d={z.d} data-zone-area={z.zone} />
+          {/each}
+          {#if map.unzoned}
+            <!-- Land no time zone covers (a sector of Antarctica): land like the rest; a click there says so. -->
+            <path class="land" d={map.unzoned.d} data-unzoned="" />
+          {/if}
+        </g>
         <!-- The pointed hour's land, then the chosen hour's: a tint, no outline, so with its strip of the sea it reads as
              one band. -->
         <g data-testid="zone-map-lit">
@@ -414,21 +418,20 @@
   /* The land, one shape (Task 185: a plain map). First pass: each area edged in the coast colour (it BORROWS
      --scrollbar-thumb: HOPS has no map-coast token; decoration, not held to 3:1). Second pass: filled over it, edged in
      the land's own colour, so the coast shows only where land meets sea, and no seam or line between two areas. */
-  svg :global(.area) {
-    fill-rule: evenodd;
-  }
   .coast {
+    fill-rule: evenodd;
     fill: var(--bg-tertiary);
     stroke: var(--scrollbar-thumb);
-    stroke-width: 1px;
+    stroke-width: 3.5px;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
     pointer-events: none;
   }
   .land {
+    fill-rule: evenodd;
     fill: var(--bg-tertiary);
     stroke: var(--bg-tertiary);
-    stroke-width: 0.6px;
+    stroke-width: 2px;
     vector-effect: non-scaling-stroke;
     pointer-events: none;
   }
@@ -441,10 +444,10 @@
     fill: var(--map-lit-sea);
     pointer-events: none;
   }
-  /* The hour's land: its tint, edged in the same tint so its areas meet with no seam; no outline. */
+  /* The hour's land: its tint, edged in the same tint (2 px, as the land) so its areas meet with no seam; no outline. */
   .tint {
     fill-rule: evenodd;
-    stroke-width: 0.6px;
+    stroke-width: 2px;
     vector-effect: non-scaling-stroke;
     pointer-events: none;
   }

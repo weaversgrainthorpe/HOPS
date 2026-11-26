@@ -80,16 +80,12 @@ describe('the Time zone map', () => {
 	it('draws a plain map: every area in one land colour, the coast, the hours along the bottom, and the credit', async () => {
 		show();
 		await frame();
-		expect([...document.querySelectorAll('path.area[data-zone-area]')].map((p) => p.getAttribute('data-zone-area'))).toEqual(LISTED);
+		expect([...document.querySelectorAll('path.land[data-zone-area]')].map((p) => p.getAttribute('data-zone-area'))).toEqual(LISTED);
 		// No colour by hour, no line between countries (owner, 2026-11-26): the areas are drawn as one land, twice from
 		// one copy, edged in the coast colour and then filled over it, so only the coast shows.
 		expect(document.querySelectorAll('[data-hour]')).toHaveLength(0);
-		const uses = [...document.querySelectorAll('svg use')];
-		expect(uses.map((u) => [u.getAttribute('href'), u.classList.contains('coast') ? 'coast' : u.classList.contains('land') ? 'land' : ''])).toEqual([
-			['#tz-map-land', 'coast'],
-			['#tz-map-land', 'land']
-		]);
-		expect(document.querySelector('#tz-map-land')?.closest('defs')).toBeTruthy();
+		expect(screen.getByTestId('zone-map-coast').querySelectorAll('path.coast')).toHaveLength(LISTED.length + 1);
+		expect(screen.getByTestId('zone-map-land').querySelectorAll('path.land')).toHaveLength(LISTED.length + 1);
 		expect(document.querySelectorAll('circle')).toHaveLength(0);
 		// Nothing chosen: nothing shaded.
 		expect(screen.queryAllByTestId('zone-map-chosen-strip')).toHaveLength(0);

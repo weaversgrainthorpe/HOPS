@@ -193,7 +193,7 @@ async function mapContrast(page: Page): Promise<Finding[]> {
       const el = map.querySelector(sel);
       return el ? rgb(getComputedStyle(el).fill) : null;
     };
-    const land = fillOf('use.land')!;
+    const land = fillOf('path.land[data-zone-area]')!;
     const out: { ratio: number; min: number; what: string }[] = [];
     for (const [what, sel, ground, min] of [
       ["the chosen hour's land", 'path.tint.chosen', land, 3],
