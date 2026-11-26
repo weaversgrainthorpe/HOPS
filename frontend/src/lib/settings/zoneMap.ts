@@ -376,9 +376,16 @@ export function zoneHoursWords(zone: string, map: ZoneMapData | null = null, now
  * wrong time.
  */
 export function zoneLabel(zone: string, now: number, map: ZoneMapData | null = null): string {
+	const { hours, time } = zoneLabelParts(zone, now, map);
+	return time ? `${hours} ${time}` : hours;
+}
+
+/** The label in its two parts, so the row can let it break between them and never inside one: the hours ("UTC+1, with
+ *  summer time"), and the time there now ("(14:02 there now)", '' when this browser can't show times there). */
+export function zoneLabelParts(zone: string, now: number, map: ZoneMapData | null = null): { hours: string; time: string } {
 	const words = zoneHoursWords(zone, map, now);
 	const t = formatDateIn(now, 'time', zone);
-	return t ? `${words} (${t} there now)` : words.charAt(0).toUpperCase() + words.slice(1);
+	return t ? { hours: words, time: `(${t} there now)` } : { hours: words.charAt(0).toUpperCase() + words.slice(1), time: '' };
 }
 
 /**

@@ -217,6 +217,7 @@
   }
 
   function onclick(e: MouseEvent) {
+    pressed = false;
     if (stripUnder(e) !== null || (e.target instanceof Element && e.target.closest('.strip'))) {
       problem = '';
       stripBand = null;
@@ -276,9 +277,16 @@
     }
   }
 
+  /** The map took focus from a press of the pointer (a click), not from the keyboard: the keyboard doesn't start. */
+  let pressed = false;
+  function onpointerdown() {
+    pressed = true;
+  }
   function onfocus() {
-    // The keyboard starts on the row's zone's group.
-    if (map && !kb && chosenGroup) kb = chosenGroup;
+    const byPointer = pressed;
+    pressed = false;
+    // Tabbed to: the keyboard starts on the row's zone's group.
+    if (map && !kb && chosenGroup && !byPointer) kb = chosenGroup;
   }
   function onblur() {
     kb = null;
@@ -303,6 +311,7 @@
       bind:this={frameEl}
       onpointermove={onmove}
       onpointerleave={onleave}
+      {onpointerdown}
       {onclick}
       {onkeydown}
       {onfocus}

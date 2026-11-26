@@ -263,6 +263,20 @@ describe('the Time zone map', () => {
 		expect(lit()).toEqual([]);
 	});
 
+	it('a click gives the map focus without starting the keyboard: the line says what was clicked', async () => {
+		show('America/New_York');
+		const f = await frame();
+		await fireEvent.pointerMove(f, { clientX: 1850, clientY: 380 });
+		await fireEvent.pointerDown(f, { clientX: 1850, clientY: 380 });
+		await fireEvent.focus(f);
+		await fireEvent.click(f, { clientX: 1850, clientY: 380 });
+		expect(status()).toBe('UTC+1 (UTC+2 in summer). Click to choose it.');
+		// Tabbed to afterwards: the keyboard starts.
+		await fireEvent.blur(f);
+		await fireEvent.focus(f);
+		expect(status()).toBe('UTC-5, with summer time (mid March to early November): the time zone chosen. Arrow keys move to another.');
+	});
+
 	it("Enter on the row's own group keeps the row's zone (a linked one too); with no zone, the keyboard starts at UTC", async () => {
 		const { onpick } = show('Europe/Jersey');
 		const f = await frame();

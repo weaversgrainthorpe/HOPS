@@ -135,7 +135,8 @@ test.describe('Date and time style', () => {
 		await expect(meta).not.toContainText(named(b.createdAt));
 
 		await page.goto('/settings/global#time-zone');
-		await expect(page.getByTestId('time-zone-label')).toHaveText(/^Asia\/Tokyo \(\d{2}:\d{2} there now\)$/);
+		// Task 185: the row says the zone's hours, never its name.
+		await expect(page.getByTestId('time-zone-label')).toHaveText(/^UTC\+9, no summer time \(\d{2}:\d{2} there now\)$/);
 		await expect(page.getByTestId('time-zone-from-computer')).toHaveCount(0);
 	});
 });
@@ -317,9 +318,12 @@ test.describe('Time zone map', () => {
 			await expect(page.getByTestId('time-zone-from-computer')).toBeVisible();
 			await expect(page.getByTestId('zone-map-frame')).toBeVisible();
 			const row = page.locator('.row', { has: label });
-			// The label on one line, beside the buttons (its line is no taller than one line of text).
-			const box = (await label.boundingBox())!;
-			expect(box.height).toBeLessThan(40);
+			// The label beside the buttons. Task 185: its hours and its time there now are each on one line, and it breaks
+			// only between them where the column is too narrow for both (two lines at most).
+			const parts = label.locator('.zone-part');
+			await expect(parts).toHaveCount(2);
+			for (const part of await parts.all()) expect((await part.boundingBox())!.height).toBeLessThan(40);
+			expect((await label.boundingBox())!.height).toBeLessThan(65);
 			await row.scrollIntoViewIfNeeded();
 			await page.screenshot({ path: testInfo.outputPath(`zone-map-default-${theme}.png`) });
 		});

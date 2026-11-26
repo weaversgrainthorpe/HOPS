@@ -32,7 +32,7 @@
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import ZoneMap from '$lib/components/settings/ZoneMap.svelte';
-  import { loadedZoneMap, minuteNow, zoneHoursWords, zoneLabel, type ZoneMapData } from '$lib/settings/zoneMap';
+  import { loadedZoneMap, minuteNow, zoneHoursWords, zoneLabel, zoneLabelParts, type ZoneMapData } from '$lib/settings/zoneMap';
   import { get } from 'svelte/store';
 
   // Settings › Global settings. The settings shell shows this page only once signed in
@@ -1051,7 +1051,9 @@
                 </div>
               {:else if s.type === 'time_zone'}
                 <!-- The row's value, where every row shows it (Task 182); the map under the row chooses it. -->
-                <p class="zone-label" id={`setting-${s.key}`} data-testid="time-zone-label">{zoneLabelOf(s, $minuteNow, $loadedZoneMap)}</p>
+                {@const zl = zoneLabelParts(String(drafts[s.key] ?? ''), $minuteNow, $loadedZoneMap)}
+                <!-- Its hours, then the time there now: it breaks between the two when the column is narrow, not inside one. -->
+                <p class="zone-label" id={`setting-${s.key}`} data-testid="time-zone-label"><span class="zone-part">{zl.hours}</span>{#if zl.time}{' '}<span class="zone-part">{zl.time}</span>{/if}</p>
                 <!-- Read out when the zone changes, not each minute as the time moves on. -->
                 <span class="sr-only" aria-live="polite" data-testid="time-zone-said">{zoneSaid[s.key] ?? ''}</span>
               {:else if s.type === 'host'}
@@ -1257,6 +1259,10 @@
   .zone-label {
     margin: 0;
     overflow-wrap: anywhere;
+  }
+  /* Each part keeps to one line while it fits the column alone. */
+  .zone-part {
+    display: inline-block;
   }
 
   /* Send a test line: under the group's rows. */
