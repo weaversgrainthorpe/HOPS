@@ -1,38 +1,36 @@
 <script lang="ts">
   /**
-   * The world map under Settings › Global settings › Time zone (Tasks 175 and 176): click where you are and
-   * that place's time zone goes into the box, as if typed; Save and Reset to default on the row work as they
-   * always have. The box stays the main way in (and the only one for a screen reader); the map follows it:
-   * what is typed marks its zone. Every zone is drawn as its area, with its main city as a dot on top
+   * The world map under Settings › Global settings › Time zone (Tasks 175, 176 and 182), always shown: the row's
+   * one way to choose a time zone. A click (or the arrow keys and Enter) puts that place's time zone in the row,
+   * whose label says it; Save, Discard and Reset to default on the row work as they always have. The row's zone
+   * is marked on the map. Every zone is drawn as its area, with its main city as a dot on top
    * (tzdata's zone1970.tab). A click on a dot (within ON_DOT_PX) picks that dot's zone; else a click inside
    * an area picks that zone; else (the sea) the nearest dot within NEAR_PX; else it is open sea, and said.
    * The line under the map always says which zone a click would pick and the time there now.
    *
-   * The map's data is loaded when the map is opened (never on a dashboard), from HOPS itself.
+   * The map's data is loaded when Settings › Global settings shows the row (never on a dashboard), from HOPS
+   * itself.
    */
-  import { onDestroy, onMount } from 'svelte';
-  import PanelClose from '$lib/components/shared/PanelClose.svelte';
+  import { onMount } from 'svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReasonInline } from '$lib/utils/errors';
-  import { browserKnowsZone, formatDateIn, hopsNow } from '$lib/utils/dateTime';
-  import { cityFor, cityStep, hitAt, insideRings, loadZoneMap, nearestCity, type Direction, type Hit, type ZoneCity, type ZoneMapData, type ZoneShape } from '$lib/settings/zoneMap';
+  import { browserKnowsZone, formatDateIn } from '$lib/utils/dateTime';
+  import { cityFor, cityStep, hitAt, insideRings, loadZoneMap, minuteNow, nearestCity, type Direction, type Hit, type ZoneCity, type ZoneMapData, type ZoneShape } from '$lib/settings/zoneMap';
 
   interface Props {
-    /** What the Time zone box holds now (typed or picked). */
+    /** The row's zone now: its unsaved pick, else the saved one (marked on the map). */
     value: string;
     /** Every zone HOPS accepts (the row's list): a city whose zone isn't in it can't be picked. */
     zones: readonly string[];
-    /** A city was picked: put its zone in the box. */
+    /** A zone was picked: it becomes the row's (unsaved until Save). */
     onpick: (zone: string) => void;
-    /** The map's ×. */
-    onclose: () => void;
-    /** The map's own id (the Pick on the map button controls it). */
+    /** The map's own id. */
     id: string;
     /** Loads the map's data (tests pass their own). */
     load?: () => Promise<ZoneMapData>;
   }
 
-  let { value, zones, onpick, onclose, id, load = loadZoneMap }: Props = $props();
+  let { value, zones, onpick, id, load = loadZoneMap }: Props = $props();
 
   /** How near (in screen pixels) a click off every zone's area must be to a city's dot to pick it. */
   const NEAR_PX = 30;
@@ -62,18 +60,8 @@
   }
   onMount(() => void fetchMap());
 
-  // The time shown beside a city is the time now: it moves on at each minute's turn (by HOPS's clock) while
-  // the map is open, so it never shows a minute that has passed; one wake-up a minute on a Pi Zero.
-  let now = $state(hopsNow());
-  /** How long until the next minute's turn, by HOPS's clock (a few ms past it, so the new minute shows). */
-  const toNextMinute = () => 60_000 - (hopsNow() % 60_000) + 5;
-  let tick: ReturnType<typeof setTimeout> | undefined;
-  function nextMinute() {
-    now = hopsNow();
-    tick = setTimeout(nextMinute, toNextMinute());
-  }
-  tick = setTimeout(nextMinute, toNextMinute());
-  onDestroy(() => clearTimeout(tick));
+  // The time shown beside a city is the time now: it moves on at each minute's turn (by HOPS's clock), so it
+  // never shows a minute that has passed (minuteNow: one wake-up a minute, shared with the row's label).
 
   /** The map's width on screen: dots are a fixed size on screen, whatever the map's. */
   let shownWidth = $state(0);
@@ -101,19 +89,18 @@
   /** Why a city can't be picked here, or '' when it can (asked on a click only: a Pi Zero's browser never checks
    *  all 300 zones up front). */
   function whyNot(zone: string): string {
-    if (!known.has(zone)) return `Couldn't choose "${zone}": this HOPS doesn't know that time zone. Choose a city nearby, or type your time zone in the box.`;
-    if (!browserKnowsZone(zone))
-      return `Couldn't choose "${zone}": this browser can't show times there. Choose a city nearby, or type your time zone in the box.`;
+    if (!known.has(zone)) return `Couldn't choose "${zone}": this HOPS doesn't know that time zone. Choose another area or city.`;
+    if (!browserKnowsZone(zone)) return `Couldn't choose "${zone}": this browser can't show times there. Choose another area or city.`;
     return '';
   }
 
-  /** The city that what is typed in the box names (marked on the map). */
-  const typed = $derived(map ? cityFor(map.cities, value) : null);
+  /** The row's zone's city (marked on the map). */
+  const chosen = $derived(map ? cityFor(map.cities, value) : null);
   /** Its zone's area, filled in the accent colour (none for a zone with a dot only). */
-  const chosenArea = $derived(typed ? (areaOf.get(typed.city.zone) ?? null) : null);
+  const chosenArea = $derived(chosen ? (areaOf.get(chosen.zone) ?? null) : null);
   /** Whether the marked city's dot sits on that fill (not just over its border): then it is edged in the
    *  colour for things on the accent. */
-  const markedOnFill = $derived(!!(typed && chosenArea && insideRings(chosenArea.rings, typed.city.x, typed.city.y)));
+  const markedOnFill = $derived(!!(chosen && chosenArea && insideRings(chosenArea.rings, chosen.x, chosen.y)));
   /** The cities whose dot is inside an area's box (the few the clipped copy draws). */
   function dotsIn(area: ZoneShape): ZoneCity[] {
     const [l, t, r, b] = area.box;
@@ -131,13 +118,15 @@
   /** A click on a city that can't be picked: said, nothing picked. */
   let problem = $state('');
 
-  const timeIn = (zone: string) => formatDateIn(now, 'time', zone);
+  const timeIn = (zone: string) => formatDateIn($minuteNow, 'time', zone);
 
-  /** The one line under the map: what the pointer or keyboard is on, else what is marked. */
+  const HOW = "Click an area or a city's dot to choose that time zone.";
+  /** The one line under the map: what a click (or Enter) would choose; else how to choose (the row's label
+   *  says what is chosen). */
   const status = $derived.by(() => {
     if (!map) return '';
-    // The pointer on the city already chosen: said as chosen, not as one to click.
-    if (cursor && !(typed?.exact && typed.city === cursor)) {
+    // The pointer on the city already chosen: nothing new to choose there.
+    if (cursor && chosen !== cursor) {
       const t = timeIn(cursor.zone);
       const at = t ? `, ${t} there now` : '';
       return byKeyboard ? `${cursor.zone}${at}. Press Enter to choose it.` : `${cursor.zone}${at}. Click to choose it.`;
@@ -145,16 +134,8 @@
     if (nothingHere === 'sea') return "That's open sea, so nothing was chosen. Click on land or on a city's dot.";
     if (nothingHere === 'unzoned')
       return "No time zone covers that part of Antarctica, so nothing was chosen. Click on another area or a city's dot.";
-    const v = value.trim();
-    if (typed) {
-      const t = timeIn(typed.city.zone);
-      const at = t ? `, ${t} there now` : '';
-      return typed.exact
-        ? `Marked: ${typed.city.zone}${at}.`
-        : `Marked: ${typed.city.zone}${at}. Click its dot, or choose it from the list in the box, to use it.`;
-    }
-    if (v) return `"${v}" has no city of its own on the map, so none is marked.`;
-    return "Click where you are, or type a place's name in the box.";
+    if (value && !chosen) return `"${value}" has no area on the map, so nothing is marked. Click an area or a city's dot to choose another time zone.`;
+    return HOW;
   });
 
   let svgEl = $state<SVGSVGElement | null>(null);
@@ -205,7 +186,7 @@
       e.preventDefault();
       byKeyboard = true;
       nothingHere = '';
-      const from = cursor ?? typed?.city ?? nearestCity(map.cities, map.width / 2, map.height / 2)?.city ?? null;
+      const from = cursor ?? chosen ?? nearestCity(map.cities, map.width / 2, map.height / 2)?.city ?? null;
       if (!from) return;
       // The first arrow starts from the marked city (or the middle of the map); each next one moves on.
       cursor = cursor ? (cityStep(map.cities, from, dir) ?? from) : from;
@@ -219,9 +200,9 @@
 
   function onfocus() {
     // The keyboard starts on the marked city.
-    if (map && !cursor && typed) {
+    if (map && !cursor && chosen) {
       byKeyboard = true;
-      cursor = typed.city;
+      cursor = chosen;
     }
   }
   function onblur() {
@@ -231,13 +212,11 @@
 </script>
 
 <div class="zone-map" {id} data-testid="zone-map">
-  <PanelClose onclick={onclose} label="Close the map" />
   {#if loading}
     <p class="muted">Loading…</p>
   {:else if loadError || !map}
-    <LoadError what="the map" error={loadError} note="Type your time zone in the box instead." onretry={fetchMap} />
+    <LoadError what="the map" error={loadError} note="Until it loads, the time zone stays as saved." onretry={fetchMap} />
   {:else}
-    <p class="hint intro">Click where you are: that place's time zone goes in the box above. Then click Save on the row.</p>
     <!-- The map takes clicks and arrow keys; a screen reader is told what is under the cursor in the line below it.
          role="application" is an interactive widget that handles its own keys; Svelte's a11y list doesn't know it. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -268,7 +247,7 @@
         {#if chosenArea}
           <path class="zone chosen" d={chosenArea.d} data-chosen-area={chosenArea.zone} />
         {/if}
-        {#if cursor && areaOf.get(cursor.zone) && cursor.zone !== typed?.city.zone}
+        {#if cursor && areaOf.get(cursor.zone) && cursor.zone !== chosen?.zone}
           <path class="zone pointed" d={areaOf.get(cursor.zone)?.d} data-pointed-area={cursor.zone} />
         {/if}
         {#each map.cities as c (c.zone)}
@@ -286,14 +265,14 @@
             {/each}
           </g>
         {/if}
-        {#if typed}
+        {#if chosen}
           <circle
             class="marked"
             class:on-fill={markedOnFill}
-            cx={typed.city.x}
-            cy={typed.city.y}
+            cx={chosen.x}
+            cy={chosen.y}
             r={units(MARKED_PX)}
-            data-marked={typed.city.zone}
+            data-marked={chosen.zone}
           />
         {/if}
         {#if cursor}
@@ -313,14 +292,6 @@
   .zone-map {
     padding: 0.5rem 1rem 0.75rem;
   }
-  .zone-map::after {
-    content: '';
-    display: block;
-    clear: both;
-  }
-  .intro {
-    margin: 0 0 0.5rem;
-  }
   .status {
     margin: 0.5rem 0 0;
     min-height: 1.5em;
@@ -328,7 +299,6 @@
 
   /* The sea is the page's own background; the frame round it is edged in the theme's border colour. */
   .frame {
-    clear: both;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     background: var(--bg-primary);
@@ -374,7 +344,7 @@
     stroke: var(--accent-text);
     stroke-width: 2px;
   }
-  /* The zone the box names: in the accent colour, edged in the text colour, as its city's mark is. */
+  /* The row's zone: in the accent colour, edged in the text colour, as its city's mark is. */
   .zone.chosen {
     pointer-events: none;
     fill: var(--accent-solid);
@@ -389,7 +359,7 @@
     fill: var(--on-accent);
     pointer-events: none;
   }
-  /* The city the box names: bigger, in the accent colour, ringed in the text colour. */
+  /* The row's city: bigger, in the accent colour, ringed in the text colour. */
   .marked {
     fill: var(--accent-solid);
     stroke: var(--text-primary);

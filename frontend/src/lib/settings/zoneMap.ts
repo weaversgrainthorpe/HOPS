@@ -1,13 +1,15 @@
 /**
- * The world map of Settings › Global settings › Time zone (Tasks 175 and 176): a shortcut to the text box,
- * never the only way in. Every time zone's area and main city are HOPS's own (written by
+ * The world map of Settings › Global settings › Time zone (Tasks 175, 176 and 182): the row's one way to choose
+ * a time zone. Every time zone's area and main city are HOPS's own (written by
  * scripts/generate-zone-map.mjs from timezone-boundary-builder's zone shapes, © OpenStreetMap
- * contributors, ODbL, and tzdata's zone1970.tab), loaded only when the map is opened, so no dashboard
- * ever carries them (tenet 4).
+ * contributors, ODbL, and tzdata's zone1970.tab), loaded only when Settings › Global settings is opened, so no
+ * dashboard ever carries them (tenet 4).
  *
  * Everything here works in the map's own units (tenths of a degree); the component turns a pointer's
  * place into them.
  */
+import { readable, type Readable } from 'svelte/store';
+import { formatDateIn, hopsNow } from '$lib/utils/dateTime';
 
 /** One time zone's main city: its zone name and its place on the map. */
 export interface ZoneCity {
@@ -123,7 +125,8 @@ export function readZoneMap(shapes: Raw, zones: Raw): ZoneMapData {
 	return { width: shapes.width, height: shapes.height, shapes: out, unzoned, cities };
 }
 
-/** Loads the map's two files (each its own chunk, fetched from HOPS only when the map is opened). */
+/** Loads the map's two files (each its own chunk, fetched from HOPS only when Settings › Global settings shows the
+ *  Time zone row, never on a dashboard). */
 export async function loadZoneMap(): Promise<ZoneMapData> {
 	const [shapes, zones] = await Promise.all([import('./zoneMap/zone-shapes.json'), import('./zoneMap/zone-cities.json')]);
 	return readZoneMap(shapes.default as Raw, zones.default as Raw);
@@ -215,21 +218,46 @@ export function cityStep(cities: readonly ZoneCity[], from: ZoneCity, dir: Direc
 	return best;
 }
 
-/**
- * The map's city for what is typed in the box: the zone itself ("Europe/London", any case, spaces read as
- * _), `exact`; or else the one city whose place name it is ("tokyo" → Asia/Tokyo), not exact (the box
- * still needs the whole zone name to save). null when it names no city on the map.
- */
-export function cityFor(cities: readonly ZoneCity[], typed: string): { city: ZoneCity; exact: boolean } | null {
-	const want = typed.trim().replace(/ +/g, '_').toLowerCase();
-	if (!want) return null;
-	const zone = cities.find((c) => c.zone.toLowerCase() === want);
-	if (zone) return { city: zone, exact: true };
-	const places = cities.filter((c) => placeName(c.zone).replace(/ /g, '_').toLowerCase() === want);
-	return places.length === 1 ? { city: places[0], exact: false } : null;
+/** The map's city for a zone (the row's), or null when that zone has no city of its own on the map. */
+export function cityFor(cities: readonly ZoneCity[], zone: string): ZoneCity | null {
+	return zone ? (cities.find((c) => c.zone === zone) ?? null) : null;
 }
 
-/** A zone's place name, as people say it: "America/Argentina/Buenos_Aires" → "Buenos Aires". */
-export function placeName(zone: string): string {
-	return zone.slice(zone.lastIndexOf('/') + 1).replace(/_/g, ' ');
+/** Where the Time zone row's zone comes from: chosen by the admin, or the computer HOPS runs on's own (read, or
+ *  not readable, so UTC). */
+export type ZoneSource = 'chosen' | 'computer' | 'unread';
+
+/**
+ * The Time zone row's label (Task 182): the zone and the time there now ("Europe/London (14:02 there now)"), and
+ * whether it is the computer HOPS runs on's own. The time is in that zone, not HOPS's: the row compares zones
+ * (tenet 13's one exception). A zone this browser can't show times in has its name alone, never a wrong time.
+ */
+export function zoneLabel(zone: string, now: number, from: ZoneSource): string {
+	const t = formatDateIn(now, 'time', zone);
+	const why =
+		from === 'unread'
+			? "HOPS couldn't read the time zone of the computer it runs on"
+			: from === 'computer'
+				? 'the time zone of the computer HOPS runs on'
+				: '';
+	const at = t ? `${t} there now` : '';
+	const said = [why, at].filter(Boolean).join(', ');
+	return said ? `${zone} (${said})` : zone;
 }
+
+/**
+ * The time now (by HOPS's clock), moved on at each minute's turn while something shows it, so a time "there now"
+ * never shows a minute that has passed: one wake-up a minute on a Pi Zero, and none once nothing shows it.
+ */
+export const minuteNow: Readable<number> = readable(hopsNow(), (set) => {
+	let tick: ReturnType<typeof setTimeout> | undefined;
+	/** How long until the next minute's turn, by HOPS's clock (a few ms past it, so the new minute shows). */
+	const toNextMinute = () => 60_000 - (hopsNow() % 60_000) + 5;
+	const next = () => {
+		set(hopsNow());
+		tick = setTimeout(next, toNextMinute());
+	};
+	set(hopsNow());
+	tick = setTimeout(next, toNextMinute());
+	return () => clearTimeout(tick);
+});

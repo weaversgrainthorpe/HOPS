@@ -483,7 +483,7 @@
               <div>
                 <strong>Dates and times</strong>
                 <p>Every date and time in HOPS looks the same way, in one HOPS time zone for everyone, whatever the time zone of the device they are looking on. Choose how in Settings › Global settings › Look & motion › Date and time style: 18 Nov 2026, 14:02 (the default), 18/11/2026 14:02, 2026-11-18 14:02 or Nov 18, 2026, 2:02 PM.</p>
-                <p>HOPS takes its time zone from the computer it runs on. To change it, open Settings › Global settings › Time zone, type part of a place's name (e.g. London), pick your zone from the list and click Save on its row. Or click Pick on the map under the box, click where you are on the map, then click Save.</p>
+                <p>HOPS takes its time zone from the computer it runs on. To change it, open Settings › Global settings › Time zone, click where you are on the map under the row, then click Save on the row.</p>
               </div>
             </div>
           </div>

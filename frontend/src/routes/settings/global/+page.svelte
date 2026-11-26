@@ -31,6 +31,7 @@
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import ZoneMap from '$lib/components/settings/ZoneMap.svelte';
+  import { minuteNow, zoneLabel } from '$lib/settings/zoneMap';
 
   // Settings › Global settings. The settings shell shows this page only once signed in
   // with no pending password change (the server refuses the rest until then), so it loads the
@@ -400,14 +401,6 @@
     // again (and asks again if the computer is in UTC or unreadable).
     const follow = followsAgain(s);
     if (follow) value = '';
-    else if (s.type === 'time_zone') {
-      // One of the list's zones (or the one in use); the server checks again.
-      value = value.trim();
-      if (!(s.zones ?? []).includes(value) && value !== s.value) {
-        perKeyError[s.key] = ZONE_PROBLEM;
-        return;
-      }
-    }
     if (s.type === 'bytes') {
       // Refused here, not sent: below 1 MB, empty or not a number (the server checks too).
       const parsed = parseMBInput(value, { min: s.min, max: s.max });
@@ -469,18 +462,20 @@
     if (s.type === 'time_zone') return false;
     return s.type !== 'bool' && s.type !== 'cidr_list' && s.type !== 'bytes' && !isText(s);
   }
-  // --- the time zone (tenet 13): a text box that suggests the zones as you type ---
-  const ZONE_PROBLEM = "Choose a time zone from the list, such as Europe/London: type part of a place's name to find it.";
-  // The world map under the row (Task 175): a click puts its city's zone in the box, as if typed.
-  let mapOpen = $state<Record<string, boolean>>({});
+  // --- the time zone (tenet 13, Task 182): the row's label says the zone; the map under the row chooses it ---
+  // A click on the map (or Enter) makes its zone the row's, unsaved until Save (the map checks it is one of the
+  // row's zones; the server checks again).
   function pickZone(s: SettingDef, zone: string) {
     drafts[s.key] = zone;
+    zoneFollow[s.key] = false;
     perKeyError[s.key] = '';
   }
-  function closeZoneMap(key: string) {
-    mapOpen[key] = false;
-    // Focus goes back to the button that opened it, never lost to the page.
-    document.querySelector<HTMLElement>(`[aria-controls="setting-${CSS.escape(key)}-map"]`)?.focus();
+  /** The row's label: its zone now (the unsaved pick, else the saved one) and the time there now, and whether it is
+   *  the computer HOPS runs on's own (saved as nothing chosen, or Reset to default clicked). */
+  function zoneLabelOf(s: SettingDef, now: number): string {
+    const zone = String(drafts[s.key] ?? '');
+    const computers = followsAgain(s) || (!!s.fromComputer && zone === s.value);
+    return zoneLabel(zone, now, computers ? (s.computerUnread ? 'unread' : 'computer') : 'chosen');
   }
   /** Where the zone in use came from, under the row's name; '' once the admin has saved one. */
   function zoneNote(s: SettingDef): string {
@@ -888,10 +883,15 @@
       <div class="rows setting-rows" id={`group-${g.id}-rows`}>
         {#each g.items as s (s.key)}
           <!-- The one layout of a setting (SettingRow, rulebook "One setting's layout"). -->
-          <SettingRow dirty={isDirty(s)} setting={s.key}>
+          <!-- The time zone's value is a label, not a box (Task 182): the row is the group its name names. -->
+          <SettingRow dirty={isDirty(s)} setting={s.key} groupLabelledby={s.type === 'time_zone' ? `setting-${s.key}-name` : undefined}>
             {#snippet name()}
                 <!-- The badges sit beside the label, not in it: the control's name is the label alone. -->
-                <label for={`setting-${s.key}`}>{labelFor(s.key)}</label>
+                {#if s.type === 'time_zone'}
+                  <span id={`setting-${s.key}-name`}>{labelFor(s.key)}</span>
+                {:else}
+                  <label for={`setting-${s.key}`}>{labelFor(s.key)}</label>
+                {/if}
                 {#if s.restartRequired}
                   <span class="badge badge--warning badge--pill" title={RESTART_TOOLTIP}>
                     <Icon icon="mdi:restart" width="12" /> {RESTART_BADGE}
@@ -1039,30 +1039,9 @@
                   {/if}
                 </div>
               {:else if s.type === 'time_zone'}
-                <input
-                  id={`setting-${s.key}`}
-                  class="text-setting"
-                  type="text"
-                  autocomplete="off"
-                  spellcheck="false"
-                  placeholder="e.g. Europe/London"
-                  list={`setting-${s.key}-zones`}
-                  bind:value={drafts[s.key]}
-                />
-                <datalist id={`setting-${s.key}-zones`}>
-                  {#each s.zones ?? [] as z (z)}
-                    <option value={z}></option>
-                  {/each}
-                </datalist>
-                <!-- A shortcut to the box (Task 175): the map opens under this row; the box stays the way in. -->
-                <Button
-                  variant="secondary"
-                  size="small"
-                  icon="mdi:map-marker-outline"
-                  aria-expanded={!!mapOpen[s.key]}
-                  aria-controls={`setting-${s.key}-map`}
-                  onclick={() => (mapOpen[s.key] = !mapOpen[s.key])}
-                >{mapOpen[s.key] ? 'Hide the map' : 'Pick on the map'}</Button>
+                <!-- The row's value, where every row shows it (Task 182); the map under the row chooses it. Read out
+                     when a pick changes it. -->
+                <p class="zone-label" id={`setting-${s.key}`} aria-live="polite" data-testid="time-zone-label">{zoneLabelOf(s, $minuteNow)}</p>
               {:else if s.type === 'host'}
                 <input
                   id={`setting-${s.key}`}
@@ -1117,13 +1096,13 @@
                 {/if}
             {/snippet}
           </SettingRow>
-          {#if s.type === 'time_zone' && mapOpen[s.key]}
+          {#if s.type === 'time_zone'}
+            <!-- The one way to choose the time zone (Task 182): always shown, straight under its row, full width. -->
             <ZoneMap
               id={`setting-${s.key}-map`}
               value={String(drafts[s.key] ?? '')}
               zones={s.zones ?? []}
               onpick={(zone) => pickZone(s, zone)}
-              onclose={() => closeZoneMap(s.key)}
             />
           {/if}
         {/each}
@@ -1260,6 +1239,12 @@
   .pem-setting {
     resize: vertical;
     line-height: 1.4;
+  }
+
+  /* The time zone's value (Task 182): plain text in the control column, wrapping there. */
+  .zone-label {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
 
   /* Send a test line: under the group's rows. */

@@ -4,10 +4,10 @@ import ZoneMap from './ZoneMap.svelte';
 import { formatDateIn, hopsNow } from '$lib/utils/dateTime';
 import { readPath, readZoneMap, type ZoneMapData } from '$lib/settings/zoneMap';
 
-// Tasks 175 and 176: the world map under Settings › Global settings › Time zone. A click inside a zone's
-// area picks that zone; off every area, the nearest city's dot within reach; else it is open sea, and
-// said. The line under the map says what is marked or pointed at, with its time now; what is typed in
-// the box marks its zone; and every way it can fail is said.
+// Tasks 175, 176 and 182: the world map under Settings › Global settings › Time zone, the row's one way in. A
+// click inside a zone's area picks that zone; off every area, the nearest city's dot within reach; else it is
+// open sea, and said. The line under the map says what a click would pick, with its time now; the row's zone
+// is marked; and every way it can fail is said.
 
 /** Europe/London's made-up area: a box round Great Britain, from 1700 to 1810 across and 250 to 340 down. */
 const LONDON_AREA = 'M1700 250l110 0 0 90-110 0z';
@@ -46,9 +46,8 @@ afterEach(() => rect.mockRestore());
 
 function show(value = '', more: Partial<{ zones: string[]; load: () => Promise<ZoneMapData> }> = {}) {
 	const onpick = vi.fn();
-	const onclose = vi.fn();
-	const r = render(ZoneMap, { props: { id: 'tz-map', value, zones: more.zones ?? ZONES, onpick, onclose, load: more.load ?? (async () => MAP) } });
-	return { ...r, onpick, onclose };
+	const r = render(ZoneMap, { props: { id: 'tz-map', value, zones: more.zones ?? ZONES, onpick, load: more.load ?? (async () => MAP) } });
+	return { ...r, onpick };
 }
 const frame = () => screen.findByTestId('zone-map-frame');
 const status = () => screen.getByTestId('zone-map-status').textContent;
@@ -70,7 +69,9 @@ describe('the Time zone map', () => {
 		);
 		// The credit is plain text: no link (HOPS never opens a new tab).
 		expect(screen.getByTestId('zone-map-credit').querySelector('a')).toBeNull();
-		expect(screen.getByText("Click where you are: that place's time zone goes in the box above. Then click Save on the row.")).toBeTruthy();
+		// Task 182: nothing about a box; the line under the map says how to choose.
+		expect(document.body.textContent).not.toMatch(/\bbox\b/);
+		expect(status()).toBe("Click an area or a city's dot to choose that time zone.");
 	});
 
 	it("a click anywhere inside a zone's area picks that zone, however far from its city", async () => {
@@ -143,21 +144,22 @@ describe('the Time zone map', () => {
 		await fireEvent.pointerLeave(await frame());
 		await rerender({ value: 'Asia/Tokyo' });
 		expect(document.querySelector('[data-marked]')?.getAttribute('data-marked')).toBe('Asia/Tokyo');
-		expect(status()).toBe(`Marked: Asia/Tokyo, ${timeIn('Asia/Tokyo')} there now.`);
+		// The row's label says what is chosen; the line under the map says how to choose.
+		expect(status()).toBe("Click an area or a city's dot to choose that time zone.");
 	});
 
-	it('typing in the box moves the mark: a whole zone, or a place name (which still needs choosing)', async () => {
+	it("the row's zone is marked; a zone with no area or city on the map is said, with nothing marked", async () => {
 		const { rerender } = show('Europe/London');
 		await frame();
 		expect(document.querySelector('[data-marked]')?.getAttribute('data-marked')).toBe('Europe/London');
-		await rerender({ value: 'Tokyo' });
+		await rerender({ value: 'Asia/Tokyo' });
 		expect(document.querySelector('[data-marked]')?.getAttribute('data-marked')).toBe('Asia/Tokyo');
-		expect(status()).toBe(`Marked: Asia/Tokyo, ${timeIn('Asia/Tokyo')} there now. Click its dot, or choose it from the list in the box, to use it.`);
 		await rerender({ value: 'Europe/Amsterdam' });
 		expect(document.querySelector('[data-marked]')).toBeNull();
-		expect(status()).toBe('"Europe/Amsterdam" has no city of its own on the map, so none is marked.');
+		expect(document.querySelector('[data-chosen-area]')).toBeNull();
+		expect(status()).toBe('"Europe/Amsterdam" has no area on the map, so nothing is marked. Click an area or a city\'s dot to choose another time zone.');
 		await rerender({ value: '' });
-		expect(status()).toBe("Click where you are, or type a place's name in the box.");
+		expect(status()).toBe("Click an area or a city's dot to choose that time zone.");
 	});
 
 	it('a click on land no time zone covers (part of Antarctica) picks nothing and says so', async () => {
@@ -189,11 +191,12 @@ describe('the Time zone map', () => {
 			vi.setSystemTime(new Date('2026-11-26T12:00:50Z'));
 			show('Europe/London');
 			await vi.waitFor(() => expect(screen.getByTestId('zone-map-status')).toBeTruthy());
-			expect(status()).toBe(`Marked: Europe/London, ${timeIn('Europe/London')} there now.`);
-			expect(status()).toContain('12:00');
+			await fireEvent.pointerMove(screen.getByTestId('zone-map-frame'), { clientX: 3190, clientY: 480 });
+			expect(status()).toBe(`Asia/Tokyo, ${timeIn('Asia/Tokyo')} there now. Click to choose it.`);
+			expect(status()).toContain('21:00');
 			// 11 s on, the minute has turned: the line says 12:01 at once (not up to 15 s later).
 			await vi.advanceTimersByTimeAsync(11_000);
-			expect(status()).toContain('12:01');
+			expect(status()).toContain('21:01');
 		} finally {
 			vi.useRealTimers();
 		}
@@ -217,7 +220,7 @@ describe('the Time zone map', () => {
 		await fireEvent.click(await frame(), { clientX: 2000, clientY: 1500 });
 		expect(onpick).not.toHaveBeenCalled();
 		expect(screen.getByTestId('zone-map-problem').textContent).toBe(
-			`Couldn't choose "Mars/Olympus_Mons": this browser can't show times there. Choose a city nearby, or type your time zone in the box.`
+			`Couldn't choose "Mars/Olympus_Mons": this browser can't show times there. Choose another area or city.`
 		);
 		// Pointing at it says no time rather than a wrong one.
 		await fireEvent.pointerMove(await frame(), { clientX: 2000, clientY: 1500 });
@@ -232,7 +235,7 @@ describe('the Time zone map', () => {
 		await fireEvent.click(await frame(), { clientX: 3197, clientY: 483 });
 		expect(onpick).not.toHaveBeenCalled();
 		expect(screen.getByTestId('zone-map-problem').textContent).toBe(
-			`Couldn't choose "Asia/Tokyo": this HOPS doesn't know that time zone. Choose a city nearby, or type your time zone in the box.`
+			`Couldn't choose "Asia/Tokyo": this HOPS doesn't know that time zone. Choose another area or city.`
 		);
 	});
 
@@ -249,11 +252,11 @@ describe('the Time zone map', () => {
 		expect(onpick).toHaveBeenCalledWith('Europe/Paris');
 	});
 
-	it("the map's data can't load: said with Retry, and the box still works", async () => {
+	it("the map's data can't load: said with Retry, and the time zone stays as saved", async () => {
 		const load = vi.fn().mockRejectedValueOnce(new Error('HOPS stopped answering')).mockResolvedValueOnce(MAP);
 		show('', { load });
 		const alert = await screen.findByRole('alert');
-		expect(alert.textContent).toContain("Couldn't load the map: HOPS stopped answering. Type your time zone in the box instead.");
+		expect(alert.textContent).toContain("Couldn't load the map: HOPS stopped answering. Until it loads, the time zone stays as saved.");
 		expect(screen.queryByTestId('zone-map-frame')).toBeNull();
 		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 		await waitFor(() => expect(screen.getByTestId('zone-map-frame')).toBeTruthy());
@@ -264,16 +267,16 @@ describe('the Time zone map', () => {
 		const cities = { width: 3600, height: 1640, cities: Array.from({ length: 300 }, (_, i) => [`Etc/Z${i}`, i, i]) };
 		show('', { load: async () => readZoneMap({ width: 3600, height: 1640, zones: [['Etc/Z0', 'not a path']] }, cities) });
 		expect((await screen.findByRole('alert')).textContent).toContain(
-			"Couldn't load the map: the map's time zone shapes are damaged. Type your time zone in the box instead."
+			"Couldn't load the map: the map's time zone shapes are damaged. Until it loads, the time zone stays as saved."
 		);
 		expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
 		expect(screen.queryByTestId('zone-map-frame')).toBeNull();
 	});
 
-	it('its × closes it', async () => {
-		const { onclose } = show();
+	it('is always shown: no × and no Hide', async () => {
+		show();
 		await frame();
-		await fireEvent.click(screen.getByRole('button', { name: 'Close the map' }));
-		expect(onclose).toHaveBeenCalled();
+		expect(screen.queryByRole('button', { name: 'Close the map' })).toBeNull();
+		expect(screen.queryAllByRole('button')).toHaveLength(0);
 	});
 });

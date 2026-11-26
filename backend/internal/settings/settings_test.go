@@ -1096,3 +1096,30 @@ func TestGetStringListUnreadableIsAnError(t *testing.T) {
 		t.Fatalf("GetStringList of a damaged value = %v, %v; want nil and an error", got, err)
 	}
 }
+
+// Task 182: the Time zone row has no box and no list: the map under it is the one way to choose. Its explanation
+// and its refusal say so, and never name a box, a list or a Pick on the map button that isn't there.
+func TestTimeZone_WordsNameTheMap(t *testing.T) {
+	s := newTestService(t)
+	def, ok := s.Definition(KeyTimeZone)
+	if !ok {
+		t.Fatal("no Time zone setting")
+	}
+	err := s.Validate(KeyTimeZone, "Mars/Olympus_Mons")
+	if err == nil {
+		t.Fatal("an unknown time zone was accepted")
+	}
+	for what, text := range map[string]string{"explanation": def.Description, "refusal": err.Error()} {
+		for _, gone := range []string{"Type part", "type part", "from the list", "Pick on the map", " box"} {
+			if strings.Contains(text, gone) {
+				t.Errorf("the %s still says %q: %s", what, gone, text)
+			}
+		}
+		if !strings.Contains(text, "on the map") {
+			t.Errorf("the %s doesn't say to choose on the map: %s", what, text)
+		}
+	}
+	if err := s.Validate(KeyTimeZone, "Europe/London"); err != nil {
+		t.Errorf("Europe/London refused: %v", err)
+	}
+}

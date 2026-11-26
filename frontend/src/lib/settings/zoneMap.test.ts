@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,7 +10,8 @@ import {
 	nearestCity,
 	cityStep,
 	cityFor,
-	placeName,
+	minuteNow,
+	zoneLabel,
 	readPath,
 	insideRings,
 	zoneAt,
@@ -315,27 +316,55 @@ describe('arrow keys', () => {
 	});
 });
 
-describe('what is typed in the box marks its city', () => {
-	it('a whole zone name, any case: exact', () => {
-		expect(cityFor(CITIES, 'Asia/Tokyo')).toEqual({ city: TOKYO, exact: true });
-		expect(cityFor(CITIES, ' asia/tokyo ')).toEqual({ city: TOKYO, exact: true });
-		expect(cityFor(CITIES, 'America/New York')).toEqual({ city: NEW_YORK, exact: true });
+describe("the row's zone marks its city", () => {
+	it('the zone itself marks its city', () => {
+		expect(cityFor(CITIES, 'Asia/Tokyo')).toBe(TOKYO);
+		expect(cityFor(CITIES, 'America/New_York')).toBe(NEW_YORK);
 	});
-	it('a place name alone marks its city, but is not the zone (the box still needs the whole name)', () => {
-		expect(cityFor(CITIES, 'Tokyo')).toEqual({ city: TOKYO, exact: false });
-		expect(cityFor(CITIES, 'new york')).toEqual({ city: NEW_YORK, exact: false });
-	});
-	it('nothing, or a zone with no city of its own on the map: none', () => {
+	it('nothing, a place name alone (nothing is typed any more), or a zone with no city of its own on the map: none', () => {
 		expect(cityFor(CITIES, '')).toBeNull();
+		expect(cityFor(CITIES, 'Tokyo')).toBeNull();
 		expect(cityFor(CITIES, 'Europe/Amsterdam')).toBeNull();
 		expect(cityFor(CITIES, 'UTC')).toBeNull();
 	});
-	it('a place name that two zones share marks neither', () => {
-		expect(cityFor([...CITIES, city('Etc/Tokyo', 1, 1)], 'Tokyo')).toBeNull();
+});
+
+// Task 182: the Time zone row shows its zone as a label (no box): the zone and its time now, and whether it is
+// the computer HOPS runs on's own.
+describe("the Time zone row's label", () => {
+	const AT = Date.parse('2026-11-26T14:02:00Z');
+	it('a chosen zone: its name and the time there now', () => {
+		expect(zoneLabel('Europe/London', AT, 'chosen')).toBe('Europe/London (14:02 there now)');
+		expect(zoneLabel('Asia/Tokyo', AT, 'chosen')).toBe('Asia/Tokyo (23:02 there now)');
 	});
-	it('place names read as people say them', () => {
-		expect(placeName('America/Argentina/Buenos_Aires')).toBe('Buenos Aires');
-		expect(placeName('Europe/London')).toBe('London');
+	it("following the computer HOPS runs on: says so", () => {
+		expect(zoneLabel('Europe/London', AT, 'computer')).toBe('Europe/London (the time zone of the computer HOPS runs on, 14:02 there now)');
+	});
+	it("the computer's zone couldn't be read: UTC, and says why", () => {
+		expect(zoneLabel('UTC', AT, 'unread')).toBe("UTC (HOPS couldn't read the time zone of the computer it runs on, 14:02 there now)");
+	});
+	it("a zone this browser can't show times in: the name alone, never a wrong time", () => {
+		expect(zoneLabel('Mars/Olympus_Mons', AT, 'chosen')).toBe('Mars/Olympus_Mons');
+		expect(zoneLabel('Mars/Olympus_Mons', AT, 'computer')).toBe('Mars/Olympus_Mons (the time zone of the computer HOPS runs on)');
+	});
+});
+
+describe('the time now, a minute at a time', () => {
+	it("moves on at each minute's turn while something shows it, and stops when nothing does", async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+		try {
+			vi.setSystemTime(new Date('2026-11-26T12:00:50Z'));
+			const seen: number[] = [];
+			const stop = minuteNow.subscribe((t) => seen.push(t));
+			expect(seen).toEqual([Date.parse('2026-11-26T12:00:50Z')]);
+			await vi.advanceTimersByTimeAsync(11_000);
+			expect(seen).toHaveLength(2);
+			expect(new Date(seen[1]).toISOString().slice(11, 16)).toBe('12:01');
+			stop();
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 

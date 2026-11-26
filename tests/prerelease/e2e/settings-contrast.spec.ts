@@ -323,10 +323,9 @@ test('every Settings page and dialog is readable on every preset × mode; hover 
   await visit('/settings/global', 'Global settings');
   await expect(page.locator('section.group').first()).toBeVisible();
   await sweep('Global settings');
-  // The Time zone map (Task 175): its text in the sweep, and its drawing measured on its own (the sweep
-  // leaves out svg): each city's dot, the marked city's ring and the pointer's ring stand out at 3:1 or
-  // more against the sea and the land, in every preset and mode.
-  await page.getByRole('button', { name: 'Pick on the map' }).click();
+  // The Time zone map (Tasks 175 and 182, always shown under its row): its text in the sweep, and its drawing
+  // measured on its own (the sweep leaves out svg): each city's dot, the marked city's ring and the pointer's
+  // ring stand out at 3:1 or more against the sea and the land, in every preset and mode.
   const zoneFrame = page.getByTestId('zone-map-frame');
   await expect(zoneFrame).toBeVisible();
   await expect(page.getByTestId('zone-map').locator('[data-marked]')).toHaveCount(1);

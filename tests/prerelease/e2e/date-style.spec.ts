@@ -135,16 +135,15 @@ test.describe('Date and time style', () => {
 		await expect(meta).not.toContainText(named(b.createdAt));
 
 		await page.goto('/settings/global#time-zone');
-		const input = page.locator(`[id="setting-${TZ_KEY}"]`);
-		await expect(input).toHaveValue('Asia/Tokyo');
+		await expect(page.getByTestId('time-zone-label')).toHaveText(/^Asia\/Tokyo \(\d{2}:\d{2} there now\)$/);
 		await expect(page.getByTestId('time-zone-from-computer')).toHaveCount(0);
 	});
 });
 
-// Task 175: Settings › Global settings › Time zone › Pick on the map. A click near a city puts its zone in
-// the box (Save works as for a typed one), the line under the map shows the time there now (in the zone
-// picked, not this browser's Auckland nor HOPS's zone), and typing in the box moves the mark. At the
-// 720 px editing minimum it fits the settings column.
+// Tasks 175 and 182: Settings › Global settings › Time zone. The map under the row is always shown and is the one
+// way to choose: a click near a city makes its zone the row's (its label says it, with the time there now, in
+// the zone picked, not this browser's Auckland nor HOPS's zone), and Save, Discard and Reset to default work as
+// on every row. At the 720 px editing minimum it fits the settings column.
 test.describe('Time zone map', () => {
 	let zoneBefore = '';
 	test.beforeEach(async ({ page }) => {
@@ -159,59 +158,65 @@ test.describe('Time zone map', () => {
 		const box = (await page.getByTestId('zone-map-frame').locator('svg').boundingBox())!;
 		return { x: box.x + (x / 3600) * box.width, y: box.y + (y / 1640) * box.height };
 	}
+	/** The row's label for a zone the admin chose: "Europe/London (14:02 there now)". */
+	const chosenLabel = (zone: string) => new RegExp(`^${zone.replace('/', '\\/')} \\(\\d{2}:\\d{2} there now\\)$`);
 
-	test('click near London: Europe/London is chosen with its time; Save; typing Tokyo moves the mark', async ({ page }, testInfo) => {
+	test('the map is there at once; click near London: Europe/London is the row\'s, with its time; Save; Discard; Reset to default', async ({ page }, testInfo) => {
 		await page.goto('/settings/global#time-zone');
-		const input = page.locator(`[id="setting-${TZ_KEY}"]`);
-		await expect(input).toHaveValue(ZONE);
-		const row = page.locator('.row', { has: input });
-		await row.getByRole('button', { name: 'Pick on the map' }).click();
+		const label = page.getByTestId('time-zone-label');
+		await expect(label).toHaveText(chosenLabel(ZONE));
+		const row = page.locator('.row', { has: label });
+		// No box, no list, no Pick on the map, no ×: the map is the way in.
+		await expect(row.locator('input, datalist')).toHaveCount(0);
+		await expect(page.getByRole('button', { name: /Pick on the map|Hide the map|Close the map/ })).toHaveCount(0);
 		const map = page.getByTestId('zone-map');
 		await expect(page.getByTestId('zone-map-frame')).toBeVisible();
 		await expect(map.locator('[data-marked]')).toHaveAttribute('data-marked', ZONE);
 		// 312 city dots: every zone in tzdata's zone1970.tab; and every one's area (Task 176).
 		await expect(map.locator('circle.dot')).toHaveCount(312);
 		await expect(map.locator('path[data-zone-area]')).toHaveCount(312);
+		await expect(page.getByTestId('zone-map-status')).toHaveText("Click an area or a city's dot to choose that time zone.");
 
 		// Europe/London is at (1799, 325): a click a few pixels off it still picks it, the nearest.
 		const london = await at(page, 1799, 325);
 		await page.mouse.move(london.x + 2, london.y + 2);
 		await expect(map.locator('[data-near]')).toHaveAttribute('data-near', 'Europe/London');
 		await page.mouse.click(london.x + 2, london.y + 2);
-		await expect(input).toHaveValue('Europe/London');
 		const londonNow = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+		const minutes = [0, 60_000].map((ms) => londonNow.format(new Date(Date.now() + ms)));
+		await expect(label).toHaveText(new RegExp(`^Europe/London \\((${minutes.join('|')}) there now\\)$`));
+		// Unsaved: the row's accent edge, as on every row.
+		await expect(row).toHaveClass(/\bdirty\b/);
 		await page.mouse.move(1, 1);
 		await map.scrollIntoViewIfNeeded();
 		await page.screenshot({ path: testInfo.outputPath('zone-map-wide.png') });
-		const minutes = [0, 60_000].map((ms) => londonNow.format(new Date(Date.now() + ms)));
-		await expect(page.getByTestId('zone-map-status')).toHaveText(new RegExp(`^Marked: Europe/London, (${minutes.join('|')}) there now\\.$`));
 		await row.getByRole('button', { name: 'Save' }).click();
 		await expect(row.getByRole('button', { name: 'Save' })).toBeDisabled();
-		const stored = (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === TZ_KEY).value;
-		expect(stored).toBe('Europe/London');
-
-		// Typing moves the mark: the whole zone, or the place's name alone.
-		await input.fill('Tokyo');
-		await expect(map.locator('[data-marked]')).toHaveAttribute('data-marked', 'Asia/Tokyo');
-		await input.fill('America/New_York');
-		await expect(map.locator('[data-marked]')).toHaveAttribute('data-marked', 'America/New_York');
+		const stored = async () => (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === TZ_KEY).value;
+		expect(await stored()).toBe('Europe/London');
 
 		// Open sea, far from any city: nothing chosen, and said.
-		// Typing scrolled the box into view: the map back in view before clicking on it.
 		await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
 		const sea = await at(page, 1600, 1140); // the South Atlantic, 20°W 30°S
 		await page.mouse.click(sea.x, sea.y);
-		await expect(input).toHaveValue('America/New_York');
+		await expect(label).toHaveText(chosenLabel('Europe/London'));
 		await expect(page.getByTestId('zone-map-status')).toHaveText("That's open sea, so nothing was chosen. Click on land or on a city's dot.");
 
-		// The keyboard: Tab to the map, arrows, Enter.
+		// The keyboard: Tab to the map, arrows, Enter; then Discard goes back to the saved zone.
 		await page.getByTestId('zone-map-frame').focus();
 		await page.keyboard.press('ArrowRight');
 		await expect(map.locator('[data-near]')).toHaveCount(1);
 		const next = await map.locator('[data-near]').getAttribute('data-near');
 		await page.keyboard.press('Enter');
-		await expect(input).toHaveValue(next!);
+		await expect(label).toHaveText(chosenLabel(next!));
 		await row.getByRole('button', { name: 'Discard' }).click();
+		await expect(label).toHaveText(chosenLabel('Europe/London'));
+
+		// Reset to default: the computer HOPS runs on's own zone, said on the label; Save stores nothing chosen.
+		await row.getByRole('button', { name: 'Reset to default' }).click();
+		await expect(label).toHaveText(/^\S+ \(the time zone of the computer HOPS runs on, \d{2}:\d{2} there now\)$|^UTC \(HOPS couldn't read the time zone of the computer it runs on, \d{2}:\d{2} there now\)$/);
+		await row.getByRole('button', { name: 'Save' }).click();
+		await expect.poll(stored).toBe('');
 	});
 
 	// Task 176: every zone is drawn as its area. A click anywhere inside Ireland picks Europe/Dublin (not
@@ -222,9 +227,8 @@ test.describe('Time zone map', () => {
 			await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
 			await page.goto('/settings/global#time-zone');
 			await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-			const input = page.locator(`[id="setting-${TZ_KEY}"]`);
-			const row = page.locator('.row', { has: input });
-			await row.getByRole('button', { name: 'Pick on the map' }).click();
+			const label = page.getByTestId('time-zone-label');
+			const row = page.locator('.row', { has: label });
 			const map = page.getByTestId('zone-map');
 			await expect(page.getByTestId('zone-map-frame')).toBeVisible();
 			await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
@@ -237,7 +241,7 @@ test.describe('Time zone map', () => {
 			await expect(page.getByTestId('zone-map-status')).toHaveText(/^Europe\/Dublin, \d{2}:\d{2} there now\. Click to choose it\.$/);
 			await page.screenshot({ path: testInfo.outputPath(`zone-map-ireland-${theme}.png`) });
 			await page.mouse.click(limerick.x, limerick.y);
-			await expect(input).toHaveValue('Europe/Dublin');
+			await expect(label).toHaveText(chosenLabel('Europe/Dublin'));
 			await expect(map.locator('[data-chosen-area]')).toHaveAttribute('data-chosen-area', 'Europe/Dublin');
 
 			// Fiji: Vanua Levu's east end at 179.9°E 16.6°S (west of 180°), and Lakeba at 178.8°W 18.2°S (east of it,
@@ -251,13 +255,18 @@ test.describe('Time zone map', () => {
 				// Inside Fiji's own area (not only near its dot: the east piece is the whole map away from it).
 				await expect(map.locator('[data-pointed-area]')).toHaveAttribute('data-pointed-area', 'Pacific/Fiji');
 				await page.mouse.click(p.x, p.y);
-				await expect(input).toHaveValue('Pacific/Fiji');
-				await input.fill('Europe/Dublin');
+				await expect(label).toHaveText(chosenLabel('Pacific/Fiji'));
+				// Back to the saved zone, so Fiji is a new pick again.
+				await row.getByRole('button', { name: 'Discard' }).click();
 				await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
 			}
+			await page.mouse.click(limerick.x, limerick.y);
 			await page.mouse.move(1, 1);
 			await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
 			await page.screenshot({ path: testInfo.outputPath(`zone-map-chosen-${theme}.png`) });
+			// The row with its label, above the map, as the admin sees it.
+			await row.scrollIntoViewIfNeeded();
+			await page.screenshot({ path: testInfo.outputPath(`zone-map-row-${theme}.png`) });
 			await row.getByRole('button', { name: 'Discard' }).click();
 		});
 	}
@@ -265,9 +274,6 @@ test.describe('Time zone map', () => {
 	test('at the 720 px editing minimum the map fits the settings column, with nothing to scroll sideways', async ({ page }, testInfo) => {
 		await page.setViewportSize({ width: 720, height: 900 });
 		await page.goto('/settings/global#time-zone');
-		const input = page.locator(`[id="setting-${TZ_KEY}"]`);
-		const row = page.locator('.row', { has: input });
-		await row.getByRole('button', { name: 'Pick on the map' }).click();
 		const frame = page.getByTestId('zone-map-frame');
 		await expect(frame).toBeVisible();
 		const rows = (await page.locator('.setting-rows', { has: frame }).boundingBox())!;
@@ -279,7 +285,7 @@ test.describe('Time zone map', () => {
 		// A dot is at least 6 px across, on screen.
 		const dot = (await page.getByTestId('zone-map').locator('circle.dot').first().boundingBox())!;
 		expect(dot.width).toBeGreaterThanOrEqual(5.9);
-		await page.getByTestId('zone-map').scrollIntoViewIfNeeded();
+		await page.getByTestId('time-zone-label').scrollIntoViewIfNeeded();
 		await page.screenshot({ path: testInfo.outputPath('zone-map-720.png'), fullPage: false });
 	});
 });
