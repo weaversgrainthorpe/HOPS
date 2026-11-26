@@ -320,7 +320,9 @@ describe('DatabaseCheck', () => {
       );
       render(DatabaseCheck);
       await screen.findByTestId('database-check-checked');
-      expect(line('data').textContent).toContain('0 dashboards. HOPS always has at least one, so this is unusual: see Settings › Logs');
+      expect(line('data').textContent).toContain(
+        '0 dashboards. HOPS always has at least one, so this is unusual: if your dashboards are missing, restore a recent backup on Settings › Backups.'
+      );
       expect(line('data').textContent).not.toContain('no problems');
       expect(line('data').dataset.tone).toBe('warning');
     });
@@ -336,14 +338,46 @@ describe('DatabaseCheck', () => {
       }
     });
 
-    it('a result from before the parts were recorded: the lines without counts, said', async () => {
+    it('a result without its parts: each line says it couldn\'t be read, never fine (review 1, finding 5)', async () => {
       vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result()));
       render(DatabaseCheck);
       await screen.findByTestId('database-check-checked');
-      expect(line('file').textContent).toContain('the whole file read, no damage (counts not recorded for this check)');
-      expect(line('tables').textContent).toContain('all there (counts not recorded for this check)');
-      expect(line('links').textContent).toContain('none broken (counts not recorded for this check)');
-      expect(line('data').textContent).toContain('no problems (counts not recorded for this check)');
+      for (const p of ['file', 'tables', 'links', 'data']) {
+        expect(line(p).textContent).toContain("couldn't read this part's result");
+        expect(line(p).dataset.tone).toBe('warning');
+      }
+    });
+
+    it('damage that stopped a read: no missing count made up, and the file not called read in full (review 1, findings 1 and 2)', async () => {
+      vi.mocked(getDatabaseCheck).mockResolvedValue(
+        idle(
+          result({
+            outcome: 'damaged',
+            physical: 'damaged',
+            count: 1,
+            findings: [{ kind: 'damaged', text: "Part of the database file can't be read." }],
+            parts: parts({
+              file: { state: 'problems', problems: 1, damaged: true, stopped: true, sizeBytes: undefined },
+              tables: { state: 'problems', problems: 0, damaged: true, stopped: true, requiredFound: undefined, inFile: undefined }
+            })
+          })
+        )
+      );
+      render(DatabaseCheck);
+      await screen.findByTestId('database-check-damaged');
+      expect(line('file').textContent?.trim()).toBe('The database file: reading the file stopped where it is damaged, as said above');
+      expect(line('tables').textContent?.trim()).toBe("HOPS's tables: the database is damaged, as said above");
+      expect(line('tables').textContent).not.toMatch(/missing/);
+    });
+
+    it('counts not taken are said, never dropped quietly (review 1, finding 3)', async () => {
+      vi.mocked(getDatabaseCheck).mockResolvedValue(
+        idle(result({ parts: parts({ tables: { inFile: undefined }, data: { counts: undefined } }) }))
+      );
+      render(DatabaseCheck);
+      await screen.findByTestId('database-check-checked');
+      expect(line('tables').textContent?.trim()).toBe("HOPS's tables: the 3 HOPS can't work without are there (the other tables couldn't be counted)");
+      expect(line('data').textContent?.trim()).toBe("Your saved data: no problems (its counts couldn't be read)");
     });
 
     it('while a check runs: the bar says which part, and the last result is not shown as the current one', async () => {

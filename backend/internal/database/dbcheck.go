@@ -180,6 +180,9 @@ type CheckPart struct {
 	Problems int `json:"problems"`
 	// Damaged: what it found is damage to the file (said in the damage box).
 	Damaged bool `json:"damaged,omitempty"`
+	// Stopped: the damage came as an error that stopped the part's read, so
+	// it didn't read to the end (and counted nothing).
+	Stopped bool `json:"stopped,omitempty"`
 	// SizeBytes is the database's size (file).
 	SizeBytes *int64 `json:"sizeBytes,omitempty"`
 	// Required is how many tables every HOPS database must have, RequiredFound
@@ -341,11 +344,14 @@ func (bm *BackupManager) StartCheck(db *sql.DB, full bool, trigger string) (bool
 		defer close(done)
 		defer cancel()
 		res := bm.checkDatabase(ctx, db, full, trigger, onPart)
+		// The result is kept and "running" cleared in one step, so the status
+		// never says the check has finished while it still holds the previous
+		// result (Task 178 review: old data never passes as new).
 		bm.mu.Lock()
+		bm.recordCheckLocked(res)
 		bm.chk.running, bm.chk.done, bm.chk.cancel = false, nil, nil
 		bm.chk.runningPart, bm.chk.runningParts, bm.chk.runningPartName = 0, 0, ""
 		bm.mu.Unlock()
-		bm.RecordCheck(res)
 	}()
 	return true, done
 }
@@ -665,7 +671,7 @@ func (c *checkRun) partFailed(p *CheckPart, words string, err error) {
 		p.State, p.Reason = PartCouldnt, strings.TrimPrefix(c.res.Unchecked[n], words+": ")
 		return
 	}
-	p.State, p.Damaged = PartProblems, true
+	p.State, p.Damaged, p.Stopped = PartProblems, true, true
 	if !wasDamaged {
 		p.Problems++
 	}
@@ -928,6 +934,11 @@ func durationWords(d time.Duration) string {
 func (bm *BackupManager) RecordCheck(res CheckResult) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
+	bm.recordCheckLocked(res)
+}
+
+// recordCheckLocked is RecordCheck with bm.mu held.
+func (bm *BackupManager) recordCheckLocked(res CheckResult) {
 	r := res
 	bm.chk.last = &r
 	at := res.CheckedAt

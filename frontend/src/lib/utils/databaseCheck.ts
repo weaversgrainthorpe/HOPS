@@ -34,10 +34,7 @@ export interface CheckResult {
 	/** Parts not run because the file is damaged: that is "damaged", never "couldn't check". */
 	skipped?: string[];
 	dataChecked: boolean;
-	/**
-	 * What was checked, part by part (Task 178), as HOPS sent it. Absent: a result from before HOPS recorded its
-	 * parts (the page then says the counts weren't recorded).
-	 */
+	/** What was checked, part by part (Task 178), as HOPS sent it. A part missing is said as unreadable. */
 	parts?: CheckPart[];
 }
 
@@ -67,6 +64,8 @@ export interface CheckPart {
 	problems: number;
 	/** What it found is damage to the file. */
 	damaged?: boolean;
+	/** The damage came as an error that stopped the part's read (it didn't read to the end). */
+	stopped?: boolean;
 	sizeBytes?: number;
 	required?: number;
 	requiredFound?: number;
@@ -133,6 +132,7 @@ function parsePart(raw: unknown): CheckPart | null {
 	const p: CheckPart = { part: o.part, state: typeof o.state === 'string' ? o.state : '', problems: num(o.problems) ?? 0 };
 	if (typeof o.reason === 'string' && o.reason) p.reason = o.reason;
 	if (o.damaged === true) p.damaged = true;
+	if (o.stopped === true) p.stopped = true;
 	for (const k of ['sizeBytes', 'required', 'requiredFound', 'inFile', 'linkKinds'] as const) {
 		const v = num(o[k]);
 		if (v !== undefined) p[k] = v;
@@ -278,8 +278,8 @@ const LINE_NAMES: Record<PartName, string> = {
 };
 
 const UNREADABLE_PART = "couldn't read this part's result";
-const NOT_RECORDED = ' (counts not recorded for this check)';
-const ZERO_DASHBOARDS = 'HOPS always has at least one, so this is unusual: see Settings › Logs';
+const ZERO_DASHBOARDS =
+	'HOPS always has at least one, so this is unusual: if your dashboards are missing, restore a recent backup on Settings › Backups.';
 
 const problemsBelow = (n: number) => `${problemsWords(n)} (listed below)`;
 
@@ -297,8 +297,8 @@ function couldntText(p: CheckPart): string {
 	return `couldn't check: ${p.reason || NO_REASON_SHORT}`;
 }
 
-/** One part's line from what HOPS sent (recorded false: a result from before HOPS kept counts). */
-function partLine(name: PartName, p: CheckPart | undefined, full: boolean, recorded = true): CheckedLine {
+/** One part's line from what HOPS sent. */
+function partLine(name: PartName, p: CheckPart | undefined, full: boolean): CheckedLine {
 	const line = (state: string, tone: LineTone, text: string): CheckedLine => ({ part: name, state, tone, name: LINE_NAMES[name], text });
 	if (!p) return line('unknown', 'warning', UNREADABLE_PART);
 	const states = ['ok', 'problems', 'couldnt', 'skipped'];
@@ -315,30 +315,35 @@ function partLine(name: PartName, p: CheckPart | undefined, full: boolean, recor
 	if (p.damaged && p.state === 'problems' && name !== 'file' && name !== 'tables') return line(p.state, 'damaged', damagedAbove);
 	switch (name) {
 		case 'file': {
+			// Damage that stopped the read: the file wasn't read to the end, so it is never "the whole file read".
+			if (p.state === 'problems' && p.stopped) return line(p.state, 'damaged', 'reading the file stopped where it is damaged, as said above');
 			const how = full ? 'the whole file read' : 'a quick check of the file';
-			const size = p.sizeBytes !== undefined ? ` (${sizeText(p.sizeBytes)})` : recorded ? ' (size unknown)' : '';
+			const size = p.sizeBytes !== undefined ? ` (${sizeText(p.sizeBytes)})` : ' (size unknown)';
 			return p.state === 'ok' ? line(p.state, 'ok', `${how}${size}, no damage`) : line(p.state, 'damaged', `${how}${size}, damaged, as said above`);
 		}
 		case 'tables': {
 			const req = p.required;
+			if (p.state === 'problems' && (p.stopped || p.requiredFound === undefined)) {
+				// Damage found by an error reading the table list: no table is known to be missing.
+				return line(p.state, 'damaged', damagedAbove);
+			}
 			if (p.state === 'problems') {
 				const missing = req !== undefined && p.requiredFound !== undefined ? req - p.requiredFound : p.problems;
 				return line(p.state, 'damaged', `${formatCount(missing)} of the ${formatCount(req ?? missing)} HOPS can't work without ${missing === 1 ? 'is' : 'are'} missing, so ${damagedAbove}`);
 			}
-			if (!recorded) return line(p.state, 'ok', 'all there');
-			if (req === undefined) return line(p.state, 'ok', "the ones HOPS can't work without are there");
-			if (p.inFile === undefined) return line(p.state, 'ok', `the ${formatCount(req)} HOPS can't work without are there`);
+			if (req === undefined) return line(p.state, 'ok', "the ones HOPS can't work without are there (the other tables couldn't be counted)");
+			if (p.inFile === undefined) return line(p.state, 'ok', `the ${formatCount(req)} HOPS can't work without are there (the other tables couldn't be counted)`);
 			return line(p.state, 'ok', `${count(p.inFile, 'table')} in all, including the ${formatCount(req)} HOPS can't work without`);
 		}
 		case 'links': {
 			const kinds = p.linkKinds !== undefined ? `${count(p.linkKinds, 'kind')} of link, ` : '';
-			const notCounted = p.linkKinds === undefined && recorded ? " (the kinds of link couldn't be counted)" : '';
+			const notCounted = p.linkKinds === undefined ? " (the kinds of link couldn't be counted)" : '';
 			return p.state === 'ok' ? line(p.state, 'ok', `${kinds}none broken${notCounted}`) : line(p.state, 'warning', `${kinds}${problemsBelow(p.problems)}${notCounted}`);
 		}
 		case 'data': {
 			const c = p.counts;
 			const found = p.state === 'ok' ? 'no problems' : problemsBelow(p.problems);
-			if (!c) return line(p.state, p.state === 'ok' ? 'ok' : 'warning', found);
+			if (!c) return line(p.state, p.state === 'ok' ? 'ok' : 'warning', `${found} (its counts couldn't be read)`);
 			if (c.dashboardsTotal === 0) {
 				// Normally never empty: said, never a plain "no problems".
 				const extra = p.state === 'ok' ? '' : `, ${found}`;
@@ -349,44 +354,7 @@ function partLine(name: PartName, p: CheckPart | undefined, full: boolean, recor
 	}
 }
 
-/**
- * The parts of a result from before HOPS recorded them: worked out from what it did record, with
- * "(counts not recorded for this check)"; a part it can't tell is said as such, never as fine.
- */
-function legacyLines(r: CheckResult): CheckedLine[] {
-	const unchecked = (prefix: string) => (r.unchecked ?? []).find((u) => u.startsWith(prefix + ': '))?.slice(prefix.length + 2);
-	const skipped = (words: string) => (r.skipped ?? []).includes(words);
-	const found = (kind: string) => r.findings.filter((f) => f.kind === kind).length;
-	const fromState = (name: PartName, part: Partial<CheckPart> & { state: string }) => partLine(name, { part: name, problems: 0, ...part }, r.full, false);
-	const fileReason = unchecked('the database file');
-	const lines: CheckedLine[] = [
-		r.physical === 'sound'
-			? fromState('file', { state: 'ok' })
-			: r.physical === 'damaged'
-				? fromState('file', { state: 'problems', damaged: true, problems: 1 })
-				: fileReason
-					? fromState('file', { state: 'couldnt', reason: fileReason })
-					: partLine('file', undefined, r.full),
-		r.physical === 'sound' ? fromState('tables', { state: 'ok' }) : partLine('tables', undefined, r.full),
-		skipped('the links between records')
-			? fromState('links', { state: 'skipped' })
-			: unchecked('the links between records') !== undefined
-				? fromState('links', { state: 'couldnt', reason: unchecked('the links between records') })
-				: fromState('links', { state: found('link') > 0 ? 'problems' : 'ok', problems: found('link') }),
-		skipped("HOPS's own data")
-			? fromState('data', { state: 'skipped' })
-			: unchecked("HOPS's own data") !== undefined
-				? fromState('data', { state: 'couldnt', reason: unchecked("HOPS's own data") })
-				: !r.dataChecked
-					? fromState('data', { state: 'couldnt', reason: 'HOPS was still starting' })
-					: fromState('data', { state: found('data') > 0 ? 'problems' : 'ok', problems: found('data') })
-	];
-	// Each line that would carry counts says they weren't recorded.
-	return lines.map((l) => (l.state === 'unknown' || l.state === 'skipped' || l.state === 'couldnt' ? l : { ...l, text: l.text + NOT_RECORDED }));
-}
-
 /** The "What was checked" lines, one per part, always all four: a part that didn't run says why. */
 export function checkedLines(r: CheckResult): CheckedLine[] {
-	if (!r.parts) return legacyLines(r);
 	return PART_NAMES.map((name) => partLine(name, r.parts?.find((p) => p.part === name), r.full));
 }

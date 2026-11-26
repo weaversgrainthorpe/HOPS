@@ -53,6 +53,7 @@ describe('databaseCheck parts', () => {
     expect(lines.find((l) => l.part === 'file')?.text).toBe("the whole file read (size unknown), no damage");
     expect(lines.map((l) => l.part)).toEqual(['file', 'tables', 'links', 'data']);
     expect(lines.find((l) => l.part === 'tables')?.tone).toBe('warning');
+    expect(lines.find((l) => l.part === 'data')?.text).toBe("no problems (its counts couldn't be read)");
   });
 
   it('counts use the one number style', () => {

@@ -2,6 +2,8 @@ package database
 
 import (
 	"context"
+	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -225,4 +227,63 @@ func TestCheckStatus_RunningSaysThePart(t *testing.T) {
 	}
 	<-done2
 	bm2.StopChecks()
+}
+
+// Review 1, finding 1: a read of the table list that fails with an error SQLite calls damage is damage
+// found by an error: no count of missing tables is made up.
+func TestCheckParts_TablesDamageByErrorHasNoMissingCount(t *testing.T) {
+	var res CheckResult
+	c := &checkRun{ctx: context.Background(), res: &res}
+	tables := &CheckPart{Part: PartTables, State: PartOK}
+	c.partFailed(tables, partFile, errors.New("database disk image is malformed"))
+	if tables.State != PartProblems || !tables.Damaged || !tables.Stopped || tables.RequiredFound != nil {
+		t.Fatalf("damage by an error, with no missing count: %+v", tables)
+	}
+}
+
+// Review 1, finding 2: a file that SQLite stops reading (it isn't a database at all) is not "the whole
+// file read": the file part says the read stopped.
+func TestCheckParts_FileReadStoppedByDamageSaysSo(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hops.db")
+	if err := os.WriteFile(path, []byte(strings.Repeat("not a database ", 400)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db := openPlain(t, path)
+	bm := NewBackupManager(path)
+	res := bm.CheckDatabase(context.Background(), db, true, CheckByButton)
+	f := partOf(t, res, PartFile)
+	if res.Physical != "damaged" || f.State != PartProblems || !f.Damaged || !f.Stopped {
+		t.Fatalf("the read stopped at the damage: %+v (physical %q)", f, res.Physical)
+	}
+	// A page of junk over a table: SQLite stops there too, with the quick check and the full one.
+	dpath := damagedCopy(t, t.TempDir())
+	for _, full := range []bool{false, true} {
+		dres := bm.CheckDatabase(context.Background(), openPlain(t, dpath), full, CheckByButton)
+		if df := partOf(t, dres, PartFile); !df.Damaged || !df.Stopped {
+			t.Fatalf("full=%v: the read stopped at the damage: %+v", full, df)
+		}
+	}
+}
+
+// Review 1, finding 4: the status never says a check has finished while still holding the previous
+// result: the result is kept and "running" cleared in one step.
+func TestCheckStatus_FinishedNeverShowsThePreviousResult(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hops.db")
+	db := openDB(t, path)
+	bm := NewBackupManager(path)
+	for i := 0; i < 300; i++ {
+		before := bm.CheckStatus().Last
+		_, done := bm.StartCheck(db, false, CheckByButton)
+		for {
+			st := bm.CheckStatus()
+			if !st.Running {
+				if st.Last == nil || st.Last == before {
+					t.Fatalf("run %d: finished, but the status still holds the previous result", i)
+				}
+				break
+			}
+		}
+		<-done
+	}
+	bm.StopChecks()
 }
