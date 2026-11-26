@@ -179,5 +179,5 @@ export function tabsTickedParts(n: number): { total: string; what: string } {
 
 /** The ticked tabs, as a menu names them: "the 1 ticked tab", "the 2 ticked tabs" (the same noun rule as countWords). */
 export function theTickedTabs(n: number): string {
-  return `the ${n} ticked ${n === 1 ? 'tab' : 'tabs'}`;
+  return `the ${formatCount(n)} ticked ${n === 1 ? 'tab' : 'tabs'}`;
 }

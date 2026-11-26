@@ -17,7 +17,7 @@ import { counted } from './selection';
 import { boundsProblem } from './bounds';
 import { currentDraft, documentIds, transferAndRebase } from './editorActions';
 import { NOT_EDITING } from '$lib/editor/editWords';
-import { countWords } from '$lib/utils/formatCount';
+import { countWords, formatCount } from '$lib/utils/formatCount';
 
 /** How many names a confirm lists before "and N more" (as for items). */
 const NAMES_SHOWN = 5;
@@ -34,7 +34,7 @@ export function tabsOf(d: LayoutDashboard, ids: string[]): LayoutTab[] {
 /** "the tab "Main"", "the 3 tabs" (the messages' words for what moved). */
 export function theseTabs(tabs: { name?: string }[]): string {
   if (tabs.length === 1) return `the tab "${tabName(tabs[0])}"`;
-  return tabs.length === 0 ? 'the tabs' : `the ${tabs.length} tabs`;
+  return tabs.length === 0 ? 'the tabs' : `the ${formatCount(tabs.length)} tabs`;
 }
 
 /** Every tile and folder on these tabs, at any depth. */
@@ -58,12 +58,12 @@ export function heldOnTabs(tabs: LayoutTab[]): { tiles: number; folders: number 
 export function allTabsReason(total: number): string {
   return total === 1
     ? 'A dashboard needs at least one tab, and this is its only one.'
-    : `A dashboard needs at least one tab: these are all ${total} of its tabs. Untick one to keep it.`;
+    : `A dashboard needs at least one tab: these are all ${formatCount(total)} of its tabs. Untick one to keep it.`;
 }
 
 /** Delete's label for ticked tabs: "Delete" for one, "Delete 3 tabs" for several (as for items). */
 export function deleteTabsLabel(n: number): string {
-  return n <= 1 ? 'Delete' : `Delete ${n} tabs`;
+  return n <= 1 ? 'Delete' : `Delete ${countWords(n, 'tab')}`;
 }
 
 /**
@@ -81,11 +81,11 @@ export function describeTabDelete(d: LayoutDashboard, ids: string[]): { title: s
   // One tab: "Main" holds 3 tiles. Several: "Main", "Two": 2 tabs, with 6 tiles and 2 folders.
   const what = n === 1
     ? `It ${inside ? `holds ${inside}` : 'is empty'}`
-    : `${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}: ${countWords(n, 'tab')}, ${inside ? `with ${inside}` : 'all empty'}`;
+    : `${names.join(', ')}${more > 0 ? ` and ${formatCount(more)} more` : ''}: ${countWords(n, 'tab')}, ${inside ? `with ${inside}` : 'all empty'}`;
   return {
-    title: n === 1 ? `Delete ${names[0]}?` : `Delete these ${n} tabs?`,
+    title: n === 1 ? `Delete ${names[0]}?` : `Delete these ${countWords(n, 'tab')}?`,
     message: `${what}. You can undo this (Ctrl+Z) until you save.`,
-    confirmText: n === 1 ? 'Delete' : `Delete ${n} tabs`
+    confirmText: n === 1 ? 'Delete' : `Delete ${countWords(n, 'tab')}`
   };
 }
 
@@ -122,7 +122,7 @@ export async function deleteTabs(ids: string[], opts: { keepTicks?: boolean } = 
   const gone = new Set(tabs.map((t) => t.id));
   const wereTicked = allTicked([...gone]);
   const before = currentDraft();
-  const done = apply(tabs.length === 1 ? 'Delete tab' : `Delete ${tabs.length} tabs`, (dd) => {
+  const done = apply(tabs.length === 1 ? 'Delete tab' : `Delete ${countWords(tabs.length, 'tab')}`, (dd) => {
     const left = dd.tabs.filter((t) => !gone.has(t.id));
     if (left.length === dd.tabs.length) throw new TreeOpError('Those tabs no longer exist.');
     if (left.length === 0) throw new TreeOpError(`Not deleted: ${allTabsReason(dd.tabs.length)}`);
@@ -160,7 +160,7 @@ export function duplicateTabs(ids: string[]): string[] {
   const tickCopies = allTicked(tabs.map((t) => t.id));
   const before = d;
   // A refusal (too many tabs or items for one dashboard) is said by apply with its reason.
-  const done = apply(tabs.length === 1 ? 'Duplicate tab' : `Duplicate ${tabs.length} tabs`, (dd) => {
+  const done = apply(tabs.length === 1 ? 'Duplicate tab' : `Duplicate ${countWords(tabs.length, 'tab')}`, (dd) => {
     copies.length = 0;
     grown = [];
     const used = documentIds();

@@ -10,6 +10,7 @@
 import { writable } from 'svelte/store';
 import { getDiscoveryCategories, type DiscoveryCategoryInfo } from '$lib/utils/api';
 import { errorReason } from '$lib/utils/errors';
+import { countWords, formatCount } from '$lib/utils/formatCount';
 
 /** Other comes first in every discovery Category drop-down, then a separator, then A–Z. */
 export const OTHER_CATEGORY = 'other';
@@ -75,3 +76,13 @@ export function categoryShown(list: readonly DiscoveryCategoryInfo[], slug: stri
   return { slug: other.slug, name: other.name, icon: other.icon, note: goneCategoryNote() };
 }
 
+/**
+ * A category row's uses (Settings › Discovery › Detectors): its detectors and the scan results a delete
+ * would move (every scan's), with how many are in the latest scan when that differs, so the row never
+ * says less than the delete then asks about. Uses not known (undefined): said so.
+ */
+export function categoryUsesText(u: DiscoveryCategoryInfo['uses'] | undefined): string {
+  if (!u) return 'uses unknown';
+  const results = countWords(u.results, 'scan result') + (u.results !== u.latestResults ? ` (${formatCount(u.latestResults)} in the latest scan)` : '');
+  return `${countWords(u.detectors, 'detector')} · ${results}`;
+}

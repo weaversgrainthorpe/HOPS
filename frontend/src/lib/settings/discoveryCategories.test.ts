@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
-import { categoryShown } from './discoveryCategories';
+import { categoryShown, categoryUsesText } from './discoveryCategories';
 import { categoryList, BUILTIN_DISCOVERY_CATEGORIES } from '../../test/discoveryCategoryFixture';
 
 describe('categoryShown', () => {
@@ -18,6 +18,15 @@ describe('categoryShown', () => {
   });
   it('before the list is read, shows the stored name, never a guess', () => {
     expect(categoryShown([], 'lab')).toMatchObject({ name: 'lab', note: '' });
+  });
+});
+
+// A category row's uses, in the one number style over 999 (review 1 of Task 179, finding 2).
+describe('categoryUsesText', () => {
+  it('detectors and scan results, with the latest scan when it differs; unknown said so', () => {
+    expect(categoryUsesText({ detectors: 1, results: 1234, latestResults: 1500 })).toBe('1 detector · 1,234 scan results (1,500 in the latest scan)');
+    expect(categoryUsesText({ detectors: 2, results: 1, latestResults: 1 })).toBe('2 detectors · 1 scan result');
+    expect(categoryUsesText(undefined)).toBe('uses unknown');
   });
 });
 

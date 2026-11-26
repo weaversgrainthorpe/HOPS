@@ -904,3 +904,36 @@ describe('selectAllIn', () => {
     expect(bar.querySelector('[data-ticked-count]')!.textContent!.replace(/\s+/g, ' ')).toBe('3 ticked: 2 tiles and G (and the 1 tile in it)');
   });
 });
+
+// Review 1 of Task 179, finding 2: every count in these messages is in the one number style (formatCount).
+describe('selection messages over 999 items', () => {
+  const many = (n: number): LayoutDashboard => ({
+    id: 'd1', name: 'Home', path: '/home', revision: 5,
+    tabs: [{ id: 'tab', name: 'Main', root: { columns: 48, children: Array.from({ length: n }, (_, i) =>
+      tile(`m${i}`, { x: (i % 24) * 2, y: Math.floor(i / 24) * 2, w: 2, h: 2 }, { size: 'small' })) } }]
+  });
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `m${i}`);
+  it('the delete question: the total and "and 1,495 more"', () => {
+    const r = describeDelete(many(1500), ids(1500));
+    expect(r.title).toBe('Delete these 1,500 tiles?');
+    expect(r.message).toContain('M4 and 1,495 more.');
+  });
+  it('"All 1,000 tiles are already Small"', () => {
+    // In one own-size folder (its tiles have no grid places to check, so this stays quick).
+    const inFolder: LayoutDashboard = {
+      id: 'd1', name: 'Home', path: '/home', revision: 5,
+      tabs: [{ id: 'tab', name: 'Main', root: { columns: 48, children: [
+        folder('BIG', p(0, 0, 8, 6), Array.from({ length: 1000 }, (_, i) => tile(`m${i}`, undefined, { size: 'small' })), { itemSizing: 'own' })
+      ] } }]
+    };
+    resetEditor();
+    setLayout([inFolder]);
+    startSession();
+    const info = vi.spyOn(toast, 'info');
+    info.mockClear();
+    const err = vi.spyOn(toast, 'error');
+    err.mockClear();
+    expect(setSizeForSelection(ids(1000), 'small'), JSON.stringify(err.mock.calls)).toBe(true);
+    expect(info).toHaveBeenLastCalledWith(expect.stringMatching(/^All 1,000 tiles are already Small/));
+  });
+});

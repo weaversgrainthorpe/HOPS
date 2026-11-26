@@ -28,5 +28,5 @@ export function uploadSummary(results: readonly UploadOutcome[], noun: UploadNou
 
 /** The upload's progress line, the same in every upload place: "Uploading 2 of 5…", or "Uploading…" for one. */
 export function uploadingText(index: number, count: number): string {
-  return count > 1 ? `Uploading ${index + 1} of ${count}…` : 'Uploading…';
+  return count > 1 ? `Uploading ${formatCount(index + 1)} of ${formatCount(count)}…` : 'Uploading…';
 }

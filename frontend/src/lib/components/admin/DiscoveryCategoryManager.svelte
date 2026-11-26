@@ -18,7 +18,7 @@
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { createDiscoveryCategory, updateDiscoveryCategory, deleteDiscoveryCategory, type DiscoveryCategoryInfo } from '$lib/utils/api';
   import {
-    discoveryCategories, loadDiscoveryCategories, categoryOptions, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
+    discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryUsesText, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
   } from '$lib/settings/discoveryCategories';
   import { sortedCategories } from '$lib/utils/categoryOrder';
   import { countWords } from '$lib/utils/formatCount';
@@ -50,13 +50,7 @@
   const totals = $derived(new Map(cats.list.map((c) => [c.slug, c.uses.detectors + c.uses.results])));
 
   function countText(c: { id: string }): string {
-    if (cats.usesError) return 'uses unknown';
-    const u = bySlug.get(c.id)?.uses;
-    if (!u) return 'uses unknown';
-    // The scan results a delete would move (every scan's), and how many are in the latest scan when
-    // that differs, so the row never says less than the delete then asks about.
-    const results = countWords(u.results, 'scan result', 'scan results') + (u.results !== u.latestResults ? ` (${u.latestResults} in the latest scan)` : '');
-    return `${countWords(u.detectors, 'detector', 'detectors')} · ${results}`;
+    return categoryUsesText(cats.usesError ? undefined : bySlug.get(c.id)?.uses);
   }
 
   function describeUses(c: { id: string; name: string }, count: number): string {

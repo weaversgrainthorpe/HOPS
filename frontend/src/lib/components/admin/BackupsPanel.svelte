@@ -1,6 +1,7 @@
 <script lang="ts">
   import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import { sizeText } from '$lib/backgrounds/backgroundManage';
+  import { countWords, formatCount } from '$lib/utils/formatCount';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
   import { retentionSentence, addedBackupMessage } from '$lib/utils/backupRetention';
@@ -432,7 +433,7 @@
     actionError = '';
     try {
       const deleted = await confirmUnknownCleanup(unknownPreview.items.map((i) => i.id));
-      toast.success(deleted.length === 1 ? 'Deleted 1 leftover picture' : `Deleted ${deleted.length} leftover pictures`);
+      toast.success(`Deleted ${countWords(deleted.length, 'leftover picture')}`);
     } catch (err) {
       actionError = led("Clean up didn't finish", err);
       toast.error(actionError);
@@ -487,7 +488,7 @@
     actionError = '';
     try {
       const deleted = await confirmBackupCleanup(cleanupPreview.map((d) => d.name));
-      toast.success(deleted.length === 1 ? 'Deleted 1 backup' : `Deleted ${deleted.length} backups`);
+      toast.success(`Deleted ${countWords(deleted.length, 'backup')}`);
       cleanupPreview = null;
     } catch (err) {
       actionError = led("Clean up didn't finish", err);
@@ -653,7 +654,7 @@
           A download holds the icons and backgrounds its backup uses.
         {:else}
           A download holds the icons and backgrounds its backup uses. HOPS also keeps
-          {attic.files === 1 ? '1 picture' : `${attic.files} pictures`} you deleted ({sizeText(attic.bytes)}), because older
+          {countWords(attic.files, 'picture')} you deleted ({sizeText(attic.bytes)}), because older
           backups still use {attic.files === 1 ? 'it' : 'them'}; {attic.files === 1 ? 'it goes' : 'they go'} once no backup does.
         {/if}
       </p>
@@ -667,7 +668,7 @@
     {#if atticUnknown > 0 && !unknownPreview}
       <div class="retention unknown-row">
         <span>
-          {atticUnknown === 1 ? '1 leftover picture' : `${atticUnknown} leftover pictures`}: pictures in HOPS's folder that no dashboard or backup uses.
+          {countWords(atticUnknown, 'leftover picture')}: pictures in HOPS's folder that no dashboard or backup uses.
           HOPS keeps them until you delete them.
         </span>
         <Button variant="secondary" loading={unknownBusy} onclick={handleUnknownPreview}>Delete leftover pictures</Button>
@@ -680,7 +681,7 @@
           <PanelClose onclick={() => (unknownPreview = null)} />
           <p>Nothing to delete: no leftover pictures.</p>
         {:else}
-          <p><strong>These {unknownPreview.items.length} leftover picture{unknownPreview.items.length === 1 ? '' : 's'} would be deleted for good:</strong></p>
+          <p><strong>These {countWords(unknownPreview.items.length, 'leftover picture')} would be deleted for good:</strong></p>
           <ul>
             {#each unknownPreview.items as it (it.id)}
               <li>{it.kind === 'icons' ? 'An icon' : 'A background'}, {sizeText(it.size)}, deleted {when(it.modifiedAt)}</li>
@@ -696,7 +697,7 @@
           {/if}
           <div class="preview-actions">
             <ActionButton action="cancel" onclick={() => (unknownPreview = null)} disabled={unknownBusy} />
-            <ActionButton action="delete" label={`Delete ${unknownPreview.items.length === 1 ? 'it' : `these ${unknownPreview.items.length}`}`}
+            <ActionButton action="delete" label={`Delete ${unknownPreview.items.length === 1 ? 'it' : `these ${formatCount(unknownPreview.items.length)}`}`}
               onclick={handleUnknownConfirm} disabled={unknownBusy} />
           </div>
         {/if}
@@ -709,7 +710,7 @@
           <PanelClose onclick={() => (cleanupPreview = null)} />
           <p>Nothing to delete: every backup is within the number HOPS keeps.</p>
         {:else}
-          <p><strong>These {cleanupPreview.length} backups would be deleted:</strong></p>
+          <p><strong>These {countWords(cleanupPreview.length, 'backup')} would be deleted:</strong></p>
           <ul>
             {#each cleanupPreview as d (d.name)}
               <li><span class="backup-name">{d.name}</span> <span class="why">— {d.reason}</span></li>
@@ -717,7 +718,7 @@
           </ul>
           <div class="preview-actions">
             <ActionButton action="cancel" onclick={() => (cleanupPreview = null)} disabled={cleaning} />
-            <ActionButton action="delete" label={`Delete ${cleanupPreview.length === 1 ? 'it' : `these ${cleanupPreview.length}`}`}
+            <ActionButton action="delete" label={`Delete ${cleanupPreview.length === 1 ? 'it' : `these ${formatCount(cleanupPreview.length)}`}`}
               onclick={handleCleanupConfirm} disabled={cleaning} />
           </div>
         {/if}

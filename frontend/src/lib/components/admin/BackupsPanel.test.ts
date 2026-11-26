@@ -452,6 +452,13 @@ describe('BackupsPanel', () => {
     expect([sizeText(500), sizeText(1536)]).toEqual(['500 bytes', '2 KB']);
   });
 
+  it('counts over 999 are grouped (review 1 of Task 179, finding 2): pictures kept and leftover pictures', async () => {
+    vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], attic: { files: 1500, bytes: 3 * 1024 * 1024 }, atticUnknown: 1234 });
+    render(BackupsPanel);
+    expect((await screen.findByTestId('backup-attic')).textContent).toMatch(/HOPS also keeps\s+1,500 pictures you deleted/);
+    expect(document.body.textContent).toContain('1,234 leftover pictures:');
+  });
+
   it('shows the attic size, an unreadable attic, and image problems', async () => {
     vi.mocked(listBackups).mockResolvedValue({
       backups: [backup],

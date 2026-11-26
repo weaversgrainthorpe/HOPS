@@ -31,7 +31,7 @@ import { findBlocked } from './blockedStatusChecks';
 import { counted, countedIds, heldBy, inReadingOrder, selectionTargets, theseItems, tilesReached } from './selection';
 import { allTabsReason, deleteTabs, deleteTabsLabel, duplicateTabs, tabsOf } from './tabActions';
 import { NOT_EDITING } from '$lib/editor/editWords';
-import { countWords } from '$lib/utils/formatCount';
+import { countWords, formatCount } from '$lib/utils/formatCount';
 
 /** How many names a confirm lists before "and N more". */
 export const NAMES_SHOWN = 5;
@@ -63,7 +63,7 @@ export function describeDelete(d: LayoutDashboard, ids: string[], tickedInside =
 
   const names = nodes.slice(0, NAMES_SHOWN).map((n) => n.name || 'Untitled');
   const more = nodes.length - names.length;
-  const parts = nodes.length === 1 ? [] : [names.join(', ') + (more > 0 ? ` and ${more} more` : '') + '.'];
+  const parts = nodes.length === 1 ? [] : [names.join(', ') + (more > 0 ? ` and ${formatCount(more)} more` : '') + '.'];
   if (folders.length > 0) {
     const held = heldBy(folders);
     const one = folders.length === 1;
@@ -118,7 +118,7 @@ export async function deleteSelection(ids: string[], opts: { onDeleted?: () => v
   const before = currentDraft();
   // A refused delete (an item gone while the confirm was open) is toasted by apply.
   // A group's Undo brings them back ticked, as a move's Undo does.
-  const done = apply(n === 1 ? (folders ? 'Delete folder' : 'Delete tile') : `Delete ${counted(nodes.length - folders, folders) || `${n} tiles and folders`}`, (dd) => deleteNodes(dd, targets), n > 1 ? { retickOnUndo: targets } : {});
+  const done = apply(n === 1 ? (folders ? 'Delete folder' : 'Delete tile') : `Delete ${counted(nodes.length - folders, folders) || `${formatCount(n)} tiles and folders`}`, (dd) => deleteNodes(dd, targets), n > 1 ? { retickOnUndo: targets } : {});
   if (done) {
     // keepTicks: an item deleted from its own section of the menu beside the ticks (Task 130): the ticks stay.
     if (!opts.keepTicks) clearSelection();
@@ -263,7 +263,7 @@ export function setSizeForSelection(ids: string[], size: ItemSize): boolean {
   if (!apply('Set size', () => r.dashboard)) return false;
   const left = r.skippedFolders > 0 ? `; ${countWords(r.skippedFolders, 'folder')} ${r.skippedFolders === 1 ? 'keeps its' : 'keep their'} own size` : '';
   const tail = oneSize ? ` ${oneSize[0].toUpperCase()}${oneSize.slice(1)}.` : '';
-  if (currentDraft() === d) toast.info(`${r.sized === 1 ? 'That tile is' : `All ${r.sized} tiles are`} already ${SIZE_LABELS[size]}${left}.${tail}`);
+  if (currentDraft() === d) toast.info(`${r.sized === 1 ? 'That tile is' : `All ${formatCount(r.sized)} tiles are`} already ${SIZE_LABELS[size]}${left}.${tail}`);
   else undoToast(`Size set for ${countWords(r.sized, 'tile')}${left}.${tail}`, d);
   return true;
 }
@@ -406,7 +406,7 @@ export function selectAllIn(ref: ContainerRef): number {
   if (unseen) {
     const n = ordered.length;
     const k = unseen.count;
-    const which = k === n ? (n === 1 ? "it isn't" : "they aren't") : `${k} of them ${k === 1 ? "isn't" : "aren't"}`;
+    const which = k === n ? (n === 1 ? "it isn't" : "they aren't") : `${formatCount(k)} of them ${k === 1 ? "isn't" : "aren't"}`;
     const note = `Ticked ${countedIds(d, ordered)} in "${name}"; ${which} shown (${unseen.why}).`;
     selectionNotice.set(note);
     toast.info(note);
@@ -838,7 +838,7 @@ export function deleteLabel(ids: string[]): string {
   if (ids.length <= 1) return 'Delete';
   const d = currentDraft();
   const nodes = d ? ids.map((id) => findIn(d, id)).filter((n): n is LayoutNode => !!n) : [];
-  if (nodes.length !== ids.length) return `Delete ${ids.length} tiles and folders`;
+  if (nodes.length !== ids.length) return `Delete ${formatCount(ids.length)} tiles and folders`;
   const folders = nodes.filter((n) => n.kind === 'folder').length;
   return `Delete ${counted(nodes.length - folders, folders)}`;
 }
