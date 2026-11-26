@@ -75,6 +75,9 @@ background picker and message in HOPS look and read the same.
   your phone and your laptop all show the same clock. HOPS takes it from the
   computer it runs on, and asks you to choose one if that computer is set to
   UTC or HOPS can't read it: **Settings › Global settings › Time zone**.
+- **Pick your time zone on a world map,** as many computers do when they are
+  set up: **Pick on the map** under the Time zone box, then click the city
+  nearest you. The map is built into HOPS and works with no internet.
 
 ### SSH script tiles
 

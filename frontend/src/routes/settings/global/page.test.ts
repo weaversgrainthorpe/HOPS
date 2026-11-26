@@ -933,4 +933,61 @@ describe('/settings/global: Time zone', () => {
 		await screen.findByLabelText('Time zone', { selector: 'input' });
 		expect(document.body.textContent).toContain('Time zone: The saved time zone "Mars/Olympus_Mons" isn\'t one this HOPS knows, so it uses Europe/London.');
 	});
+
+	// Task 175: Pick on the map, a shortcut to the box (with HOPS's real built-in map data).
+	describe('Pick on the map', () => {
+		const MAP_ZONES = ['America/New_York', 'Asia/Tokyo', 'Australia/Sydney', 'Europe/London', 'Europe/Paris', 'UTC'];
+		let rect: ReturnType<typeof vi.spyOn>;
+		beforeEach(() => {
+			// The map drawn at its own size: a click at (x, y) is the map's (x, y).
+			rect = vi.spyOn(SVGElement.prototype, 'getBoundingClientRect').mockReturnValue({
+				left: 0, top: 0, width: 3600, height: 1640, right: 3600, bottom: 1640, x: 0, y: 0, toJSON: () => ({})
+			} as DOMRect);
+		});
+		afterEach(() => rect.mockRestore());
+
+		it('opens under the row; a click near London puts Europe/London in the box, and Save saves it as typed would', async () => {
+			listSettings.mockResolvedValue({ settings: [{ ...TZ, zones: MAP_ZONES }] });
+			render(Page);
+			const input = (await screen.findByLabelText('Time zone', { selector: 'input' })) as HTMLInputElement;
+			const open = screen.getByRole('button', { name: 'Pick on the map' });
+			expect(open.getAttribute('aria-expanded')).toBe('false');
+			// The button sits with the box, in the row's control column.
+			expect(open.closest('.row-control')).toBe(input.closest('.row-control'));
+			await fireEvent.click(open);
+			expect(open.getAttribute('aria-expanded')).toBe('true');
+			expect(open.textContent?.trim()).toBe('Hide the map');
+			const map = await screen.findByTestId('zone-map');
+			// Under the row, in the same panel of settings.
+			expect(map.parentElement?.classList.contains('setting-rows')).toBe(true);
+			expect(map.id).toBe(open.getAttribute('aria-controls'));
+			const frame = await screen.findByTestId('zone-map-frame');
+			// Sydney, from the box, is marked.
+			expect(map.querySelector('[data-marked]')?.getAttribute('data-marked')).toBe('Australia/Sydney');
+			await fireEvent.click(frame, { clientX: 1795, clientY: 330 });
+			expect(input.value).toBe('Europe/London');
+			expect(map.querySelector('[data-marked]')?.getAttribute('data-marked')).toBe('Europe/London');
+			expect(screen.getByTestId('zone-map-status').textContent).toMatch(/^Marked: Europe\/London, \d{2}:\d{2} there now\.$/);
+			await fireEvent.click(saveOf(input));
+			await waitFor(() => expect(save).toHaveBeenCalledWith('time.zone', 'Europe/London'));
+		});
+
+		it('typing in the box moves the mark; the × closes the map and gives focus back to the button', async () => {
+			listSettings.mockResolvedValue({ settings: [{ ...TZ, zones: MAP_ZONES }] });
+			render(Page);
+			const input = (await screen.findByLabelText('Time zone', { selector: 'input' })) as HTMLInputElement;
+			const open = screen.getByRole('button', { name: 'Pick on the map' });
+			await fireEvent.click(open);
+			const map = await screen.findByTestId('zone-map');
+			await screen.findByTestId('zone-map-frame');
+			await fireEvent.input(input, { target: { value: 'Asia/Tokyo' } });
+			expect(map.querySelector('[data-marked]')?.getAttribute('data-marked')).toBe('Asia/Tokyo');
+			await fireEvent.click(screen.getByRole('button', { name: 'Close the map' }));
+			expect(screen.queryByTestId('zone-map')).toBeNull();
+			expect(document.activeElement).toBe(open);
+			expect(open.getAttribute('aria-expanded')).toBe('false');
+			// The box kept what was typed.
+			expect(input.value).toBe('Asia/Tokyo');
+		});
+	});
 });

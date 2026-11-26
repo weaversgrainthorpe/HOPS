@@ -30,6 +30,7 @@
   import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, NOT_ANSWERED_TEXT, notePortAtLoad, policyCoversPort, watchProbeBlocked } from '$lib/settings/restartHops';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
+  import ZoneMap from '$lib/components/settings/ZoneMap.svelte';
 
   // Settings › Global settings. The settings shell shows this page only once signed in
   // with no pending password change (the server refuses the rest until then), so it loads the
@@ -470,6 +471,17 @@
   }
   // --- the time zone (tenet 13): a text box that suggests the zones as you type ---
   const ZONE_PROBLEM = "Choose a time zone from the list, such as Europe/London: type part of a place's name to find it.";
+  // The world map under the row (Task 175): a click puts its city's zone in the box, as if typed.
+  let mapOpen = $state<Record<string, boolean>>({});
+  function pickZone(s: SettingDef, zone: string) {
+    drafts[s.key] = zone;
+    perKeyError[s.key] = '';
+  }
+  function closeZoneMap(key: string) {
+    mapOpen[key] = false;
+    // Focus goes back to the button that opened it, never lost to the page.
+    document.querySelector<HTMLElement>(`[aria-controls="setting-${CSS.escape(key)}-map"]`)?.focus();
+  }
   /** Where the zone in use came from, under the row's name; '' once the admin has saved one. */
   function zoneNote(s: SettingDef): string {
     if (s.type !== 'time_zone' || !s.fromComputer) return '';
@@ -1042,6 +1054,15 @@
                     <option value={z}></option>
                   {/each}
                 </datalist>
+                <!-- A shortcut to the box (Task 175): the map opens under this row; the box stays the way in. -->
+                <Button
+                  variant="secondary"
+                  size="small"
+                  icon="mdi:map-marker-outline"
+                  aria-expanded={!!mapOpen[s.key]}
+                  aria-controls={`setting-${s.key}-map`}
+                  onclick={() => (mapOpen[s.key] = !mapOpen[s.key])}
+                >{mapOpen[s.key] ? 'Hide the map' : 'Pick on the map'}</Button>
               {:else if s.type === 'host'}
                 <input
                   id={`setting-${s.key}`}
@@ -1096,6 +1117,15 @@
                 {/if}
             {/snippet}
           </SettingRow>
+          {#if s.type === 'time_zone' && mapOpen[s.key]}
+            <ZoneMap
+              id={`setting-${s.key}-map`}
+              value={String(drafts[s.key] ?? '')}
+              zones={s.zones ?? []}
+              onpick={(zone) => pickZone(s, zone)}
+              onclose={() => closeZoneMap(s.key)}
+            />
+          {/if}
         {/each}
       </div>
       {#if g.id === SYSLOG_GROUP}

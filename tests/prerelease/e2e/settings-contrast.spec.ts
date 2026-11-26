@@ -158,6 +158,44 @@ async function audit(page: Page, scope: string): Promise<Finding[]> {
   }, scope);
 }
 
+/** The Time zone map's drawing: dots and rings against the sea (the frame) and the land, 3:1 or more. */
+async function mapContrast(page: Page): Promise<Finding[]> {
+  return page.evaluate(() => {
+    const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const rgb = (css: string): number[] => {
+      probe.clearRect(0, 0, 1, 1);
+      probe.fillStyle = css;
+      probe.fillRect(0, 0, 1, 1);
+      return Array.from(probe.getImageData(0, 0, 1, 1).data).slice(0, 3);
+    };
+    const lum = (c: number[]) => {
+      const [r, g, b] = c.map((x) => {
+        const v = x / 255;
+        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a: number[], b: number[]) => {
+      const x = lum(a), y = lum(b);
+      return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+    };
+    const map = document.querySelector('[data-testid="zone-map"]')!;
+    const sea = rgb(getComputedStyle(map.querySelector('[data-testid="zone-map-frame"]')!).backgroundColor);
+    const land = rgb(getComputedStyle(map.querySelector('path.land')!).fill);
+    const marks: [string, string][] = [
+      ['a city dot', getComputedStyle(map.querySelector('circle.dot')!).fill],
+      ["the marked city's ring", getComputedStyle(map.querySelector('[data-marked]')!).stroke],
+      ["the pointer's ring", getComputedStyle(map.querySelector('[data-near]')!).stroke]
+    ];
+    const out: { ratio: number; min: number; what: string }[] = [];
+    for (const [what, css] of marks) {
+      out.push({ ratio: ratio(rgb(css), sea), min: 3, what: `${what} ${css} on the sea` });
+      out.push({ ratio: ratio(rgb(css), land), min: 3, what: `${what} ${css} on the land` });
+    }
+    return out;
+  });
+}
+
 const LOOK = ['color', 'backgroundColor', 'borderTopColor', 'opacity', 'boxShadow', 'filter', 'outlineColor'] as const;
 
 /** Hovers each disabled button (up to 4) in `scope`; nothing it or its row's key chips show may change. */
@@ -248,6 +286,25 @@ test('every Settings page and dialog is readable on every preset × mode; hover 
   await visit('/settings/global', 'Global settings');
   await expect(page.locator('section.group').first()).toBeVisible();
   await sweep('Global settings');
+  // The Time zone map (Task 175): its text in the sweep, and its drawing measured on its own (the sweep
+  // leaves out svg): each city's dot, the marked city's ring and the pointer's ring stand out at 3:1 or
+  // more against the sea and the land, in every preset and mode.
+  await page.getByRole('button', { name: 'Pick on the map' }).click();
+  const zoneFrame = page.getByTestId('zone-map-frame');
+  await expect(zoneFrame).toBeVisible();
+  await expect(page.getByTestId('zone-map').locator('[data-marked]')).toHaveCount(1);
+  await zoneFrame.scrollIntoViewIfNeeded();
+  const london = await page.getByTestId('zone-map').locator('circle[data-zone="Europe/London"]').boundingBox();
+  await page.mouse.move(london!.x + london!.width / 2, london!.y + london!.height / 2);
+  await expect(page.getByTestId('zone-map').locator('[data-near]')).toHaveCount(1);
+  for (const mode of MODES) {
+    for (const preset of PRESETS) {
+      await applyTheme(page, mode, tokens[preset][mode]);
+      for (const f of await mapContrast(page)) findings.push({ ...f, what: `Time zone map ${mode}/${preset}: ${f.what}` });
+    }
+  }
+  await page.mouse.move(1, 1);
+  await sweep('Time zone map', '[data-testid="zone-map"]');
   await visit('/settings/discovery', /Discovery/);
   await sweep('Discovery scan');
   await visit('/settings/discovery/new', /Discovery/i);

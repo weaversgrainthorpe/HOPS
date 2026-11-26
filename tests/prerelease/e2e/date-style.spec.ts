@@ -140,3 +140,96 @@ test.describe('Date and time style', () => {
 		await expect(page.getByTestId('time-zone-from-computer')).toHaveCount(0);
 	});
 });
+
+// Task 175: Settings › Global settings › Time zone › Pick on the map. A click near a city puts its zone in
+// the box (Save works as for a typed one), the line under the map shows the time there now (in the zone
+// picked, not this browser's Auckland nor HOPS's zone), and typing in the box moves the mark. At the
+// 720 px editing minimum it fits the settings column.
+test.describe('Time zone map', () => {
+	let zoneBefore = '';
+	test.beforeEach(async ({ page }) => {
+		zoneBefore = await setSetting(page, TZ_KEY, ZONE);
+	});
+	test.afterEach(async ({ page }) => {
+		await setSetting(page, TZ_KEY, zoneBefore);
+	});
+
+	/** The page point of a map place (tenths of a degree, as the built-in data has them). */
+	async function at(page: Page, x: number, y: number) {
+		const box = (await page.getByTestId('zone-map-frame').locator('svg').boundingBox())!;
+		return { x: box.x + (x / 3600) * box.width, y: box.y + (y / 1640) * box.height };
+	}
+
+	test('click near London: Europe/London is chosen with its time; Save; typing Tokyo moves the mark', async ({ page }, testInfo) => {
+		await page.goto('/settings/global#time-zone');
+		const input = page.locator(`[id="setting-${TZ_KEY}"]`);
+		await expect(input).toHaveValue(ZONE);
+		const row = page.locator('.row', { has: input });
+		await row.getByRole('button', { name: 'Pick on the map' }).click();
+		const map = page.getByTestId('zone-map');
+		await expect(page.getByTestId('zone-map-frame')).toBeVisible();
+		await expect(map.locator('[data-marked]')).toHaveAttribute('data-marked', ZONE);
+		// 312 city dots: every zone in tzdata's zone1970.tab.
+		await expect(map.locator('circle.dot')).toHaveCount(312);
+
+		// Europe/London is at (1799, 325): a click a few pixels off it still picks it, the nearest.
+		const london = await at(page, 1799, 325);
+		await page.mouse.move(london.x + 2, london.y + 2);
+		await expect(map.locator('[data-near]')).toHaveAttribute('data-near', 'Europe/London');
+		await page.mouse.click(london.x + 2, london.y + 2);
+		await expect(input).toHaveValue('Europe/London');
+		const londonNow = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+		await page.mouse.move(1, 1);
+		await map.scrollIntoViewIfNeeded();
+		await page.screenshot({ path: testInfo.outputPath('zone-map-wide.png') });
+		await expect(page.getByTestId('zone-map-status')).toHaveText(new RegExp(`^Marked: Europe/London, (${londonNow.format(new Date())}|${londonNow.format(new Date(Date.now() + 60_000))}) there now\\.$`));
+		await row.getByRole('button', { name: 'Save' }).click();
+		await expect(row.getByRole('button', { name: 'Save' })).toBeDisabled();
+		const stored = (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === TZ_KEY).value;
+		expect(stored).toBe('Europe/London');
+
+		// Typing moves the mark: the whole zone, or the place's name alone.
+		await input.fill('Tokyo');
+		await expect(map.locator('[data-marked]')).toHaveAttribute('data-marked', 'Asia/Tokyo');
+		await input.fill('America/New_York');
+		await expect(map.locator('[data-marked]')).toHaveAttribute('data-marked', 'America/New_York');
+
+		// Open sea, far from any city: nothing chosen, and said.
+		// Typing scrolled the box into view: the map back in view before clicking on it.
+		await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
+		const sea = await at(page, 1600, 1140); // the South Atlantic, 20°W 30°S
+		await page.mouse.click(sea.x, sea.y);
+		await expect(input).toHaveValue('America/New_York');
+		await expect(page.getByTestId('zone-map-status')).toHaveText("No city near there, so nothing was chosen. Click nearer a city's dot.");
+
+		// The keyboard: Tab to the map, arrows, Enter.
+		await page.getByTestId('zone-map-frame').focus();
+		await page.keyboard.press('ArrowRight');
+		await expect(map.locator('[data-near]')).toHaveCount(1);
+		const next = await map.locator('[data-near]').getAttribute('data-near');
+		await page.keyboard.press('Enter');
+		await expect(input).toHaveValue(next!);
+		await row.getByRole('button', { name: 'Discard' }).click();
+	});
+
+	test('at the 720 px editing minimum the map fits the settings column, with nothing to scroll sideways', async ({ page }, testInfo) => {
+		await page.setViewportSize({ width: 720, height: 900 });
+		await page.goto('/settings/global#time-zone');
+		const input = page.locator(`[id="setting-${TZ_KEY}"]`);
+		const row = page.locator('.row', { has: input });
+		await row.getByRole('button', { name: 'Pick on the map' }).click();
+		const frame = page.getByTestId('zone-map-frame');
+		await expect(frame).toBeVisible();
+		const rows = (await page.locator('.setting-rows', { has: frame }).boundingBox())!;
+		const f = (await frame.boundingBox())!;
+		expect(f.x).toBeGreaterThanOrEqual(rows.x);
+		expect(f.x + f.width).toBeLessThanOrEqual(rows.x + rows.width + 0.5);
+		expect(f.width, 'the map is wide enough to click').toBeGreaterThan(300);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+		// A dot is at least 6 px across, on screen.
+		const dot = (await page.getByTestId('zone-map').locator('circle.dot').first().boundingBox())!;
+		expect(dot.width).toBeGreaterThanOrEqual(5.9);
+		await page.getByTestId('zone-map').scrollIntoViewIfNeeded();
+		await page.screenshot({ path: testInfo.outputPath('zone-map-720.png'), fullPage: false });
+	});
+});

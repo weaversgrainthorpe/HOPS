@@ -25,6 +25,8 @@ import {
 	setHopsTimeZone,
 	zoneProblem,
 	toMoment,
+	formatDateIn,
+	browserKnowsZone,
 	type DateShape,
 	type DateStyle
 } from './dateTime';
@@ -286,5 +288,26 @@ describe('relative times, durations and file names', () => {
 		setHopsTimeZone('America/New_York');
 		expect(sameDay(a, b)).toBe(false);
 		expect(daysBetween(a, b)).toBe(1);
+	});
+});
+
+// Task 175: the Time zone map shows the time now in the city it marks, before that zone is chosen: the
+// one place a time is shown in a zone other than HOPS's (tenet 13's exception), through the same helper.
+describe('a time in another zone (the Time zone map)', () => {
+	it("is that zone's time, in the style in use, whatever the HOPS zone", () => {
+		expect(formatDateIn(AT, 'time', 'Asia/Tokyo')).toBe('23:02');
+		dateStyle.set('us');
+		expect(formatDateIn(AT, 'time', 'America/New_York')).toBe('9:02 AM');
+		// The HOPS zone is untouched, and HOPS's own times still show in it.
+		expect(get(hopsTimeZone)).toBe(HOPS_ZONE);
+		expect(formatDate(AT, 'time')).toBe('2:02 PM');
+	});
+	it('a zone this browser does not know gives null (said by the map), never a time in another zone', () => {
+		expect(formatDateIn(AT, 'time', 'Mars/Olympus_Mons')).toBeNull();
+		expect(browserKnowsZone('Mars/Olympus_Mons')).toBe(false);
+		expect(browserKnowsZone('Europe/London')).toBe(true);
+	});
+	it('a missing moment reads as an unknown time', () => {
+		expect(formatDateIn(null, 'time', 'Asia/Tokyo')).toBe(UNKNOWN_TIME);
 	});
 });

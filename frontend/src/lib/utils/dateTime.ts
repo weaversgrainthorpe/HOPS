@@ -120,7 +120,11 @@ interface Parts {
 
 function partsOf(d: Date): Parts {
 	trackZone();
-	const f = formatterFor(get(hopsTimeZone)) ?? formatterFor('UTC')!;
+	return partsWith(formatterFor(get(hopsTimeZone)) ?? formatterFor('UTC')!, d);
+}
+
+/** A moment's calendar and clock through one zone's formatter. */
+function partsWith(f: Intl.DateTimeFormat, d: Date): Parts {
 	const out: Record<string, number> = {};
 	for (const p of f.formatToParts(d)) if (p.type !== 'literal') out[p.type] = Number(p.value);
 	// An old engine may say 24 for midnight even with h23.
@@ -208,6 +212,29 @@ const joiner = (style: DateStyle) => (style === 'named' || style === 'us' ? ', '
 export function formatDate(when: string | number | Date | null | undefined, shape: DateShape, style: DateStyle = get(dateStyle)): string {
 	const t = toMoment(when);
 	return t ? formatParts(partsOf(t), shape, style) : UNKNOWN_TIME;
+}
+
+/** Whether this browser can show times in `zone` (a very old browser may not know a newer zone). */
+export function browserKnowsZone(zone: string): boolean {
+	return formatterFor(zone) !== null;
+}
+
+/**
+ * A moment in ANOTHER time zone than HOPS's, in one of the shapes and the style in use: only where a
+ * screen compares time zones (tenet 13's one exception), which says so beside it. The Time zone map
+ * (Settings › Global settings › Time zone) shows the time now in the zone it marks, before it is chosen.
+ * null when this browser doesn't know `zone`; UNKNOWN_TIME for a missing or unreadable moment.
+ */
+export function formatDateIn(
+	when: string | number | Date | null | undefined,
+	shape: DateShape,
+	zone: string,
+	style: DateStyle = get(dateStyle)
+): string | null {
+	const f = formatterFor(zone);
+	if (!f) return null;
+	const t = toMoment(when);
+	return t ? formatParts(partsWith(f, t), shape, style) : UNKNOWN_TIME;
 }
 
 /** A moment's parts (worked out once) in one of the shapes and styles. */

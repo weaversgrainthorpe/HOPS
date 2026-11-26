@@ -10,7 +10,7 @@ import { refuseOutsideHops, watchPolicyRefusals } from './outsideHops';
 //
 // What it walks: a dashboard with icons from every built-in set, a background, and a note holding a
 // picture link (shown as text, never loaded); the icon picker with each Source; Settings › Icons;
-// Settings › Backgrounds; a Discovery scan's results and Diagnostics; Help and About. Also an old
+// Settings › Backgrounds; the Time zone map (Settings › Global settings); a Discovery scan's results and Diagnostics; Help and About. Also an old
 // tile whose icon is a web address and a dashboard background that is one (both never loaded).
 //
 // Not walked here: the service worker (the suite blocks it, playwright.config.ts). It passes every
@@ -74,7 +74,7 @@ async function picturesSettled(scope: ReturnType<Page['locator']>) {
   await expect(scope.locator('[data-preview="loading"]')).toHaveCount(0, { timeout: 15_000 });
 }
 
-test('no request leaves HOPS: a dashboard with every icon set, a background and a picture link in a note, the icon picker, Settings › Icons and Backgrounds, Discovery, Help and About', async ({ page, context }, testInfo) => {
+test('no request leaves HOPS: a dashboard with every icon set, a background and a picture link in a note, the icon picker, Settings › Icons and Backgrounds, the Time zone map, Discovery, Help and About', async ({ page, context }, testInfo) => {
   test.setTimeout(150_000);
   const outside = await refuseOutsideHops(context, String(testInfo.project.use.baseURL));
   const refused = await watchPolicyRefusals(context);
@@ -148,6 +148,12 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
   await expect(page.locator('body')).not.toContainText('Online only');
   await page.goto('/settings/backgrounds');
   await expect(page.getByRole('heading', { name: 'Backgrounds', level: 2 })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  // Settings › Global settings › Time zone › Pick on the map (Task 175): the land and the cities are HOPS's own.
+  await page.goto('/settings/global#time-zone');
+  await page.getByRole('button', { name: 'Pick on the map' }).click();
+  await expect(page.getByTestId('zone-map-frame')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('zone-map').locator('circle.dot')).toHaveCount(312);
   await page.waitForLoadState('networkidle');
 
   // 5. Discovery: a loopback scan's results and its Diagnostics (favicons are pictures HOPS fetched).
