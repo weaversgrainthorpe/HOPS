@@ -895,9 +895,12 @@ describe('/settings/global: Time zone', () => {
 		render(Page);
 		const l = await label();
 		expect(l.textContent?.trim()).toMatch(new RegExp(`^Australia/Sydney \\(the time zone of the computer HOPS runs on, ${TIME} there now\\)$`));
-		// The row's value, where every row shows it, read out when it changes.
+		// The row's value, where every row shows it. Read out when it changes, not at each minute's turn.
 		expect(l.closest('.row-control')).toBeTruthy();
-		expect(l.getAttribute('aria-live')).toBe('polite');
+		expect(l.getAttribute('aria-live')).toBeNull();
+		const said = screen.getByTestId('time-zone-said');
+		expect(said.getAttribute('aria-live')).toBe('polite');
+		expect(said.textContent).toBe('');
 		// The row is named Time zone.
 		const row = l.closest('[data-setting-row]') as HTMLElement;
 		expect(row.getAttribute('role')).toBe('group');
@@ -924,6 +927,7 @@ describe('/settings/global: Time zone', () => {
 		expect(l.textContent?.trim()).toMatch(new RegExp(`^Europe/London \\(${TIME} there now\\)$`));
 		expect(document.querySelector('[data-marked]')?.getAttribute('data-marked')).toBe('Europe/London');
 		expect(rowOf(l).classList.contains('dirty')).toBe(true);
+		expect(screen.getByTestId('time-zone-said').textContent).toMatch(new RegExp(`^Time zone: Europe/London \\(${TIME} there now\\)$`));
 		expect(save).not.toHaveBeenCalled();
 		await fireEvent.click(button(rowOf(l), 'Save')!);
 		await waitFor(() => expect(save).toHaveBeenCalledWith('time.zone', 'Europe/London'));
@@ -940,6 +944,7 @@ describe('/settings/global: Time zone', () => {
 		expect(l.textContent).toContain('Europe/London');
 		await fireEvent.click(button(rowOf(l), 'Discard')!);
 		expect(l.textContent?.trim()).toMatch(new RegExp(`^America/New_York \\(${TIME} there now\\)$`));
+		expect(screen.getByTestId('time-zone-said').textContent).toMatch(new RegExp(`^Time zone: America/New_York \\(${TIME} there now\\)$`));
 		expect(document.querySelector('[data-marked]')?.getAttribute('data-marked')).toBe('America/New_York');
 		expect(rowOf(l).classList.contains('dirty')).toBe(false);
 	});

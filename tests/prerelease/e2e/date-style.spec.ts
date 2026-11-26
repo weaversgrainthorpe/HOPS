@@ -192,8 +192,8 @@ test.describe('Time zone map', () => {
 		await page.screenshot({ path: testInfo.outputPath('zone-map-wide.png') });
 		await row.getByRole('button', { name: 'Save' }).click();
 		await expect(row.getByRole('button', { name: 'Save' })).toBeDisabled();
-		const stored = async () => (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === TZ_KEY).value;
-		expect(await stored()).toBe('Europe/London');
+		const tzRow = async () => (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === TZ_KEY);
+		expect((await tzRow()).value).toBe('Europe/London');
 
 		// Open sea, far from any city: nothing chosen, and said.
 		await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
@@ -202,8 +202,11 @@ test.describe('Time zone map', () => {
 		await expect(label).toHaveText(chosenLabel('Europe/London'));
 		await expect(page.getByTestId('zone-map-status')).toHaveText("That's open sea, so nothing was chosen. Click on land or on a city's dot.");
 
-		// The keyboard: Tab to the map, arrows, Enter; then Discard goes back to the saved zone.
+		// The keyboard: Tab to the map (it starts on the marked city), arrows, Enter; then Discard goes back to the
+		// saved zone. The sea click above left the map focused: away and back, as a Tab in would be.
+		await page.getByTestId('zone-map-frame').blur();
 		await page.getByTestId('zone-map-frame').focus();
+		await expect(map.locator('[data-near]')).toHaveAttribute('data-near', 'Europe/London');
 		await page.keyboard.press('ArrowRight');
 		await expect(map.locator('[data-near]')).toHaveCount(1);
 		const next = await map.locator('[data-near]').getAttribute('data-near');
@@ -216,7 +219,9 @@ test.describe('Time zone map', () => {
 		await row.getByRole('button', { name: 'Reset to default' }).click();
 		await expect(label).toHaveText(/^\S+ \(the time zone of the computer HOPS runs on, \d{2}:\d{2} there now\)$|^UTC \(HOPS couldn't read the time zone of the computer it runs on, \d{2}:\d{2} there now\)$/);
 		await row.getByRole('button', { name: 'Save' }).click();
-		await expect.poll(stored).toBe('');
+		// Saved as nothing chosen: HOPS reports the computer's zone in use, taken from the computer.
+		await expect.poll(async () => (await tzRow()).fromComputer).toBe(true);
+		await expect(page.getByTestId('time-zone-from-computer')).toBeVisible();
 	});
 
 	// Task 176: every zone is drawn as its area. A click anywhere inside Ireland picks Europe/Dublin (not

@@ -32,6 +32,7 @@
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import ZoneMap from '$lib/components/settings/ZoneMap.svelte';
   import { minuteNow, zoneLabel } from '$lib/settings/zoneMap';
+  import { get } from 'svelte/store';
 
   // Settings › Global settings. The settings shell shows this page only once signed in
   // with no pending password change (the server refuses the rest until then), so it loads the
@@ -469,6 +470,13 @@
     drafts[s.key] = zone;
     zoneFollow[s.key] = false;
     perKeyError[s.key] = '';
+    sayZone(s);
+  }
+  /** What a screen reader is told when the row's zone changes (a pick, Discard, Reset to default): the label as it
+   *  reads then. Said once per change, not at each minute's turn as the label's time moves on. */
+  let zoneSaid = $state<Record<string, string>>({});
+  function sayZone(s: SettingDef) {
+    if (s.type === 'time_zone') zoneSaid[s.key] = `Time zone: ${zoneLabelOf(s, get(minuteNow))}`;
   }
   /** The row's label: its zone now (the unsaved pick, else the saved one) and the time there now, and whether it is
    *  the computer HOPS runs on's own (saved as nothing chosen, or Reset to default clicked). */
@@ -539,6 +547,7 @@
     setShown(s, s.value);
     zoneFollow[s.key] = false;
     perKeyError[s.key] = '';
+    sayZone(s);
   }
 
   function resetToDefault(s: SettingDef) {
@@ -546,6 +555,7 @@
     // The time zone's default is "follow the computer HOPS runs on", not that zone's name.
     if (s.type === 'time_zone') zoneFollow[s.key] = true;
     perKeyError[s.key] = '';
+    sayZone(s);
   }
 
   // --- the time zone's Reset to default: follow the computer again ---
@@ -1039,9 +1049,10 @@
                   {/if}
                 </div>
               {:else if s.type === 'time_zone'}
-                <!-- The row's value, where every row shows it (Task 182); the map under the row chooses it. Read out
-                     when a pick changes it. -->
-                <p class="zone-label" id={`setting-${s.key}`} aria-live="polite" data-testid="time-zone-label">{zoneLabelOf(s, $minuteNow)}</p>
+                <!-- The row's value, where every row shows it (Task 182); the map under the row chooses it. -->
+                <p class="zone-label" id={`setting-${s.key}`} data-testid="time-zone-label">{zoneLabelOf(s, $minuteNow)}</p>
+                <!-- Read out when the zone changes, not each minute as the time moves on. -->
+                <span class="sr-only" aria-live="polite" data-testid="time-zone-said">{zoneSaid[s.key] ?? ''}</span>
               {:else if s.type === 'host'}
                 <input
                   id={`setting-${s.key}`}
