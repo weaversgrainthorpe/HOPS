@@ -47,6 +47,10 @@ type Raw = { width?: unknown; height?: unknown; zones?: unknown; cities?: unknow
 const FEWEST_CITIES = 250;
 /** Fewer zone shapes than this means the file is broken: the built-in map has 300 or so. */
 const FEWEST_SHAPES = 250;
+/** Fewer linked zone names than this means the file is broken: tzdata 2026f links 237 to a zone on the map. The
+ *  generator refuses to write under the same number (scripts/generate-zone-map.mjs FEWEST_LINKS; a test checks
+ *  they agree). */
+export const FEWEST_LINKS = 200;
 
 const SHAPES_DAMAGED = "the map's time zone shapes are damaged";
 
@@ -120,6 +124,7 @@ export function readZoneMap(shapes: Raw, zones: Raw): ZoneMapData {
 		if (typeof to !== 'string' || !named.has(to)) throw new Error("the map's list of cities is damaged");
 		links[from] = to;
 	}
+	if (Object.keys(links).length < FEWEST_LINKS) throw new Error("the map's list of cities is damaged");
 	const out: ZoneShape[] = [];
 	for (const z of shapes.zones) {
 		if (!Array.isArray(z) || typeof z[0] !== 'string' || typeof z[1] !== 'string') throw new Error(SHAPES_DAMAGED);

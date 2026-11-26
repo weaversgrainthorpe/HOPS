@@ -294,7 +294,7 @@ describe('the Time zone map', () => {
 	});
 
 	it("the map's data reached but damaged, or far short: said as Couldn't load the map, with Retry", async () => {
-		const cities = { width: 3600, height: 1640, cities: Array.from({ length: 300 }, (_, i) => [`Etc/Z${i}`, i, i]), links: {} };
+		const cities = { width: 3600, height: 1640, cities: Array.from({ length: 300 }, (_, i) => [`Etc/Z${i}`, i, i]), links: Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`Etc/Old${i}`, `Etc/Z${i}`])) };
 		show('', { load: async () => readZoneMap({ width: 3600, height: 1640, zones: [['Etc/Z0', 'not a path']] }, cities) });
 		expect((await screen.findByRole('alert')).textContent).toContain(
 			"Couldn't load the map: the map's time zone shapes are damaged. Until it loads, the time zone stays as saved."

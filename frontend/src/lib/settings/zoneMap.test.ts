@@ -10,6 +10,7 @@ import {
 	nearestCity,
 	cityStep,
 	cityFor,
+	FEWEST_LINKS,
 	minuteNow,
 	zoneLabel,
 	readPath,
@@ -224,14 +225,20 @@ describe('damaged map data is said, never drawn as an empty map', () => {
 	const SQUARE = 'M0 0l10 0 0 10-10 0z';
 	const many = Array.from({ length: 300 }, (_, i) => [`Etc/Z${i}`, i, i]);
 	const shapes = (n = 300) => ({ width: 3600, height: 1640, zones: many.slice(0, n).map(([z]) => [z, SQUARE]) });
-	const cities = { width: 3600, height: 1640, cities: many, links: { 'Etc/Old0': 'Etc/Z0' } };
+	// A full set of links (the built-in map has 237): Etc/Old<i> → Etc/Z<i>.
+	const fullLinks = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`Etc/Old${i}`, `Etc/Z${i}`]));
+	const cities = { width: 3600, height: 1640, cities: many, links: fullLinks };
 	it("the linked zones: read; missing, damaged, or linked to no city on the map: \"the map's list of cities is damaged\"", () => {
-		expect(readZoneMap(shapes(), cities).links).toEqual({ 'Etc/Old0': 'Etc/Z0' });
+		expect(readZoneMap(shapes(), cities).links).toEqual(fullLinks);
 		const damaged = "the map's list of cities is damaged";
+		// None, or far fewer than normal: a damaged file, never "no zone is linked".
+		expect(() => readZoneMap(shapes(), { ...cities, links: {} })).toThrow(damaged);
+		const short = Object.fromEntries(Object.entries(fullLinks).slice(0, 199));
+		expect(() => readZoneMap(shapes(), { ...cities, links: short })).toThrow(damaged);
 		expect(() => readZoneMap(shapes(), { ...cities, links: undefined })).toThrow(damaged);
 		expect(() => readZoneMap(shapes(), { ...cities, links: ['x'] })).toThrow(damaged);
-		expect(() => readZoneMap(shapes(), { ...cities, links: { 'Etc/Old0': 7 } })).toThrow(damaged);
-		expect(() => readZoneMap(shapes(), { ...cities, links: { 'Etc/Old0': 'Mars/Olympus_Mons' } })).toThrow(damaged);
+		expect(() => readZoneMap(shapes(), { ...cities, links: { ...fullLinks, 'Etc/Old0': 7 } })).toThrow(damaged);
+		expect(() => readZoneMap(shapes(), { ...cities, links: { ...fullLinks, 'Etc/Old0': 'Mars/Olympus_Mons' } })).toThrow(damaged);
 	});
 	it('a full set is read', () => {
 		const map = readZoneMap(shapes(), cities);
@@ -456,9 +463,19 @@ describe('the generator', () => {
 		// Australia/ACT links to Australia/Sydney.
 		expect(out.links['Australia/ACT']).toBe('Australia/Sydney');
 		// A made-up chain: Etc/Two → Etc/One → Europe/London.
-		const chain = gen.build(topo(tabZones), TAB, 'Link\tEurope/London\tEtc/One\nLink\tEtc/One\tEtc/Two\nLink\tEtc/UTC\tZulu\n');
-		expect(JSON.parse(chain['zone-cities.json']).links).toEqual({ 'Etc/One': 'Europe/London', 'Etc/Two': 'Europe/London' });
-		expect(chain.notPlaces).toEqual(['Zulu']);
+		const chain = gen.build(topo(tabZones), TAB, `${BACKWARD}\nLink\tEurope/London\tEtc/One\nLink\tEtc/One\tEtc/Two\nLink\tEtc/UTC\tHops/Nowhere\n`);
+		const linked = JSON.parse(chain['zone-cities.json']).links;
+		expect([linked['Etc/One'], linked['Etc/Two']]).toEqual(['Europe/London', 'Europe/London']);
+		expect(chain.notPlaces).toContain('Hops/Nowhere');
+		expect(linked['Hops/Nowhere']).toBeUndefined();
+	});
+	it('an empty, unreadable or far short backward is refused with the count, never written as "no zone is linked"', () => {
+		expect(() => gen.build(topo(tabZones), TAB, '')).toThrow('only 0 zone links read from backward: refusing to write a short list');
+		expect(() => gen.build(topo(tabZones), TAB, '\u0000garbage\nnot a link file\n')).toThrow('only 0 zone links read from backward');
+		const short = BACKWARD.split('\n').filter((l) => l.startsWith('Link')).slice(0, 150).join('\n');
+		expect(() => gen.build(topo(tabZones), TAB, short)).toThrow(/only \d+ zone links read from backward: refusing to write a short list/);
+		// The floor is the same on both sides: what the generator writes, the page reads.
+		expect(gen.FEWEST_LINKS).toBe(FEWEST_LINKS);
 	});
 	it('a shape whose zone isn\'t in zone1970.tab fails the build, naming it', () => {
 		expect(() => gen.build(topo([...tabZones, 'Europe/Amsterdam']), TAB)).toThrow('unrecognised zone "Europe/Amsterdam" in the zone shapes: zone1970.tab has no such zone');

@@ -44,6 +44,9 @@ export const HEIGHT = (TOP_LAT - BOTTOM_LAT) * 10;
 export const NO_ZONE = 'no zone';
 /** Fewer zone shapes than this is a broken input, never written (the full set is 300 or so). */
 export const FEWEST_SHAPES = 280;
+/** Fewer zone links than this is a broken `backward` (empty, unreadable or cut short), never written: tzdata 2026f
+ *  links 237 names to a listed zone. The page refuses under the same number (zoneMap.ts FEWEST_LINKS). */
+export const FEWEST_LINKS = 200;
 
 /** A longitude and latitude in degrees, as a point on the map (whole tenths of a degree). */
 export function project(lon, lat) {
@@ -215,6 +218,8 @@ export function build(
 		.map((z) => JSON.stringify(z))
 		.join(',\n')}\n]}\n`;
 	const { links, notPlaces } = zoneLinks(backwardText, cities);
+	const linkCount = Object.keys(links).length;
+	if (linkCount < FEWEST_LINKS) throw new Error(`only ${linkCount} zone links read from backward: refusing to write a short list`);
 	const zones = { source: `tzdata ${TZDATA_VERSION} zone1970.tab and backward (public domain)` };
 	const zonesJson = `{"source":${JSON.stringify(zones.source)},"width":${WIDTH},"height":${HEIGHT},"cities":[\n${cities
 		.map((c) => JSON.stringify(c))
