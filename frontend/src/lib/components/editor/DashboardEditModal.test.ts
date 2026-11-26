@@ -161,7 +161,6 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect((draft().header as { centerTitle?: string }).centerTitle).toBe('Both');
 		expect((draft().settings as Record<string, unknown>).editIdleTimeoutMinutes).toBe(30);
 		expect(undoDepth()).toBe(1);
@@ -327,7 +326,6 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 		expect(await discard({ confirm: false })).toBe(true);
 		expect(settingsOfDraft()).toMatchObject({ statusCheckIntervalMinutes: null, animatedFolderBackgrounds: null });
 		expect(get(dirty)).toBe(false);
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 	});
 
@@ -810,7 +808,6 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: "D" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then save the dashboard.');
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect(onClose).not.toHaveBeenCalled();
 	});
 
@@ -840,7 +837,6 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		expect(await screen.findByRole('alert')).toHaveTextContent(
 			'Not saved: this dashboard was changed somewhere else. Close this dialog and open it again to see the latest version.'
 		);
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect(onClose).not.toHaveBeenCalled();
 		expect((get(config)!.dashboards[0] as { header?: unknown }).header).toEqual({ centerTitle: 'Theirs' });
@@ -887,7 +883,6 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await screen.findByText('Wait for an answer for');
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 	});
 });
