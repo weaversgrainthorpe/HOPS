@@ -56,6 +56,13 @@ jobs:
       - name: Check VERSION / version.go / package.json / docs agree
         run: ./scripts/check-versions.sh
 
+      - name: Test hops-proxmox.sh with stand-in Proxmox commands
+        # The script ships as a release asset, so it is tested here too, as ci.yml does:
+        # packaging/proxmox/test/run-tests.sh puts stub pct, pveam, pvesm, pvesh,
+        # pveversion, curl, id, ip and sleep first on PATH, so nothing is installed
+        # and nothing is contacted; it fails if any of its cases fails.
+        run: packaging/proxmox/test/run-tests.sh
+
       - uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
@@ -88,6 +95,13 @@ jobs:
       - name: Frontend install
         working-directory: frontend
         run: npm ci
+
+      - name: Time zone map data is current (Tasks 175, 176 and 182)
+        # As ci.yml: the Time zone map's zone areas and cities are built in (from HOPS's
+        # own committed copies of the zone shapes, zone1970.tab and backward) and committed.
+        # Run before the build.
+        working-directory: frontend
+        run: npm run zonemap:check
 
       - name: Frontend tests
         working-directory: frontend
