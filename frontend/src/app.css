@@ -157,22 +157,28 @@
 
   /* Icon-size token: empty-state graphics. */
   --icon-empty: 48px;
-  /* The Time zone map's shaded hour (Task 185, owner 2026-11-26: "shading of timezone, not countries"; shown to the
-     owner before the rulebook has them): one tint over the hour's strip of the sea and, a step stronger, over its land,
-     with no outline, so it reads as one band. The chosen hour's tints stand 3:1 or more from the plain sea and land in
-     every preset (settings-contrast.spec.ts); the pointed hour's are lighter. Dark: the land's tint is lighter. */
+  /* The Time zone map (Task 185, owner 2026-11-26: "the CLEAN simple lines of the windows date/time picture"; shown to
+     the owner before the rulebook has them): the land's thin outline, a shade darker than the land; and the chosen
+     hour's one band: a tint over its strip of the sea, and its land a lighter shade, each 3:1 or more from the plain
+     sea and land in every preset (settings-contrast.spec.ts). */
+  --map-coast: color-mix(in oklab, var(--bg-tertiary), var(--bg-primary) 60%);
+  --map-halo: color-mix(in oklab, var(--bg-primary), var(--text-primary) 18%);
+  /* The pointed hour (quieter than the chosen): a neutral grey column, and its land a darker shade. */
+  --map-lit-sea: color-mix(in oklab, var(--bg-primary), var(--text-secondary) 22%);
+  --map-lit-land: color-mix(in oklab, var(--bg-tertiary), var(--bg-primary) 55%);
   --map-band-sea: color-mix(in oklab, var(--bg-primary), var(--accent-solid) 85%);
   --map-band-land: color-mix(in oklab, var(--accent-solid), var(--accent-text) 55%);
-  --map-lit-sea: color-mix(in oklab, var(--bg-primary), var(--accent-solid) 40%);
-  --map-lit-land: color-mix(in oklab, var(--bg-tertiary), var(--accent-text) 40%);
 }
 
 [data-theme="light"] {
   --disabled-opacity: 0.5; /* the default preset's (theme.ts disabledOpacity) */
-  /* The Time zone map's hour tints in the light theme (Task 185): the land's a step darker than the sea's. */
+  /* The Time zone map in the light theme (Task 185): the outline darker than the land, the band's land a step darker
+     than its sea (a lighter one can't stand 3:1 from a light land). */
+  --map-coast: color-mix(in oklab, var(--bg-tertiary), var(--text-primary) 30%);
+  --map-halo: var(--bg-primary);
+  --map-lit-sea: color-mix(in oklab, var(--bg-primary), var(--text-secondary) 25%);
+  --map-lit-land: color-mix(in oklab, var(--bg-tertiary), var(--text-primary) 25%);
   --map-band-land: color-mix(in oklab, var(--bg-tertiary), var(--accent-solid-hover) 90%);
-  --map-lit-sea: color-mix(in oklab, var(--bg-primary), var(--accent-solid) 35%);
-  --map-lit-land: color-mix(in oklab, var(--bg-tertiary), var(--accent-solid) 45%);
   --scrollbar-thumb: #838a97; /* the default preset's (theme.ts scrollbarThumb) */
   --bg-primary: #f8fafc;
   --bg-secondary: #f1f5f9;

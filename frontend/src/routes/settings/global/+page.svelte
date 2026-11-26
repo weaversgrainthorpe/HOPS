@@ -32,7 +32,7 @@
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import ZoneMap from '$lib/components/settings/ZoneMap.svelte';
-  import { loadedZoneMap, minuteNow, offsetText, summerTick, summerZone, zoneHoursWords, zoneLabel, zoneLabelParts, type ZoneMapData } from '$lib/settings/zoneMap';
+  import { loadedZoneMap, offsetText, summerTick, summerZone, zoneHourLabel, zoneHoursWords, type ZoneMapData } from '$lib/settings/zoneMap';
   import { browserKnowsZone } from '$lib/utils/dateTime';
   import { get } from 'svelte/store';
 
@@ -478,17 +478,11 @@
     perKeyError[s.key] = '';
     sayZone(s);
   }
-  /** What a screen reader is told when the row's zone changes (a pick, Discard, Reset to default): the label as it
-   *  reads then. Said once per change, not at each minute's turn as the label's time moves on. */
+  /** What a screen reader is told when the row's zone changes (a pick, a key, the tick box, Discard, Reset to default):
+   *  its hour and its summer time, "Time zone: UTC+1, with summer time". Said once per change. */
   let zoneSaid = $state<Record<string, string>>({});
   function sayZone(s: SettingDef) {
-    if (s.type === 'time_zone') zoneSaid[s.key] = `Time zone: ${zoneLabelOf(s, get(minuteNow), get(loadedZoneMap))}`;
-  }
-  /** The row's label: its zone's hours now (the unsaved pick, else the saved one) and the time there now, from the map's
-   *  data once it has loaded (Task 185: never the zone's name). Where it came from is the row's note ("Taken from the
-   *  computer HOPS runs on."), never the label (owner, 2026-11-26: "Short label"). */
-  function zoneLabelOf(s: SettingDef, now: number, map: ZoneMapData | null): string {
-    return zoneLabel(String(drafts[s.key] ?? ''), now, map);
+    if (s.type === 'time_zone') zoneSaid[s.key] = `Time zone: ${zoneHoursWords(String(drafts[s.key] ?? ''), get(loadedZoneMap))}`;
   }
   /** The summer-time tick box (Task 185): ticked or not, the row's zone becomes that hour's zone of that kind (the place
    *  clicked when it is of that kind, else the hour's most common rules of that kind), so summer time is right. */
@@ -1082,30 +1076,11 @@
                   {/if}
                 </div>
               {:else if s.type === 'time_zone'}
-                <!-- The row's value, where every row shows it (Task 182); the map under the row chooses it. -->
-                {@const zl = zoneLabelParts(String(drafts[s.key] ?? ''), $minuteNow, $loadedZoneMap)}
-                <!-- Its hours, then the time there now: it breaks between the two when the column is narrow, not inside one. -->
-                <p class="zone-label" id={`setting-${s.key}`} data-testid="time-zone-label"><span class="zone-part">{zl.hours}</span>{#if zl.time}{' '}<span class="zone-part">{zl.time}</span>{/if}</p>
-                <!-- Read out when the zone changes, not each minute as the time moves on. -->
+                <!-- The row's value, where every row shows it (Task 182): one short line, the hour (owner, 2026-11-26); the
+                     tick box under the map says the summer time. -->
+                <p class="zone-label" id={`setting-${s.key}`} data-testid="time-zone-label">{zoneHourLabel(String(drafts[s.key] ?? ''), $loadedZoneMap)}</p>
+                <!-- Read out when the zone changes: the hour and its summer time. -->
                 <span class="sr-only" aria-live="polite" data-testid="time-zone-said">{zoneSaid[s.key] ?? ''}</span>
-                <!-- Summer time for the chosen hour (owner, 2026-11-26): a tick box, as on every row; dimmed, with why, when
-                     every place on that hour is of one kind. -->
-                {#if summerFor(s, $loadedZoneMap)}
-                  {@const tick = summerFor(s, $loadedZoneMap)!}
-                  <label class="bool-toggle" data-testid="time-zone-summer">
-                    <input
-                      type="checkbox"
-                      checked={tick.on}
-                      disabled={!tick.canChange}
-                      aria-describedby={tick.canChange ? undefined : `setting-${s.key}-summer-why`}
-                      onchange={(e) => setSummer(s, (e.currentTarget as HTMLInputElement).checked)}
-                    />
-                    Change the clock for summer time
-                  </label>
-                  {#if !tick.canChange}
-                    <p class="hint" id={`setting-${s.key}-summer-why`} data-testid="time-zone-summer-why">{summerReason(tick.std, tick.on)}</p>
-                  {/if}
-                {/if}
               {:else if s.type === 'host'}
                 <input
                   id={`setting-${s.key}`}
@@ -1167,7 +1142,31 @@
               value={String(drafts[s.key] ?? '')}
               zones={s.zones ?? []}
               onpick={(zone) => pickZone(s, zone)}
-            />
+            >
+              {#snippet below()}
+                <!-- Summer time for the chosen hour, under the map (owner, 2026-11-26, as the old computers had it): a tick
+                     box; dimmed, with why, when every place on that hour is of one kind. -->
+                {#if summerFor(s, $loadedZoneMap)}
+                  {@const tick = summerFor(s, $loadedZoneMap)!}
+                  <label class="summer-tick" data-testid="time-zone-summer">
+                    <input
+                      type="checkbox"
+                      checked={tick.on}
+                      disabled={!tick.canChange}
+                      aria-describedby={tick.canChange ? undefined : `setting-${s.key}-summer-why`}
+                      onchange={(e) => setSummer(s, (e.currentTarget as HTMLInputElement).checked)}
+                    />
+                    Change the clock for summer time
+                  </label>
+                  {#if !tick.canChange}
+                    <p class="hint summer-why" id={`setting-${s.key}-summer-why`} data-testid="time-zone-summer-why">{summerReason(tick.std, tick.on)}</p>
+                  {/if}
+                  {#if perKeyError[s.key]}
+                    <p class="field-error" role="alert">{perKeyError[s.key]}</p>
+                  {/if}
+                {/if}
+              {/snippet}
+            </ZoneMap>
           {/if}
         {/each}
       </div>
@@ -1310,9 +1309,24 @@
     margin: 0;
     overflow-wrap: anywhere;
   }
-  /* Each part keeps to one line while it fits the column alone. */
-  .zone-part {
-    display: inline-block;
+  /* The summer-time tick box under the map: a tick box with what it does beside it, as on every row (SettingRow's
+     .bool-toggle look, which only reaches inside a row). */
+  .summer-tick {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.5rem 0 0;
+    font-weight: 400;
+    cursor: pointer;
+  }
+  .summer-tick input {
+    width: 1.1rem;
+    height: 1.1rem;
+    padding: 0;
+    margin: 0;
+  }
+  .summer-why {
+    margin: 0.25rem 0 0;
   }
 
   /* Send a test line: under the group's rows. */

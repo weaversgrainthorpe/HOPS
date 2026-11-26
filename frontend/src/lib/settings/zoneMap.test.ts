@@ -50,6 +50,8 @@ import * as tzRefresh from '../../../scripts/zone-map/refresh-tzdata.mjs';
 
 const PARIS_HOURS: ZoneHours = { std: 60, summer: { offset: 120, starts: '03-28', ends: '10-31' } };
 const FRONTEND = resolve(process.cwd());
+/** A place on the map (Mercator's, from 80°N to 58°S), as the generator projects it. */
+const P = (lon: number, lat: number): [number, number] => gen.project(lon, lat) as [number, number];
 
 /** A point inside `zone`'s area near (x, y)'s box, found by walking the box (for a test only). */
 function pointInside(map: ZoneMapData, zone: string, pick: (box: number[]) => boolean): [number, number] {
@@ -103,9 +105,10 @@ describe('the built-in map data', () => {
 	it('loads: every zone1970.tab zone (312 in tzdata 2026f) with its hours, and every one with its own area', async () => {
 		const map = await loadZoneMap(readMapFileFromDisk);
 		expect(map.zones).toHaveLength(312);
-		expect(map.shapes).toHaveLength(312);
+		// Every zone has its area but the seven on Antarctica, which the map doesn't reach (owner, 2026-11-26).
+		expect(map.shapes).toHaveLength(305);
 		expect(map.width).toBe(3600);
-		expect(map.height).toBe(1640);
+		expect(map.height).toBe(gen.HEIGHT);
 		for (const z of map.zones) expect(map.hours.get(z), z).toBeTruthy();
 		for (const s of map.shapes) {
 			expect(s.box[0], s.zone).toBeGreaterThanOrEqual(0);
@@ -183,7 +186,7 @@ describe('the built-in map data', () => {
 	it('is current: node scripts/generate-zone-map.mjs --check passes (regenerate and commit it if not)', () => {
 		const out = execFileSync(process.execPath, ['scripts/generate-zone-map.mjs', '--check'], { cwd: FRONTEND, encoding: 'utf8' });
 		expect(out).toContain('up to date');
-		expect(out).toContain('312 zones, 101 with summer time, in 37 hours (as in 2027); 312 with a shape, 0 without');
+		expect(out).toContain('312 zones, 101 with summer time, in 37 hours (as in 2027); 305 with a shape, 7 without (Antarctica/Casey, Antarctica/Davis, Antarctica/Mawson, Antarctica/Palmer, Antarctica/Rothera, Antarctica/Troll, Antarctica/Vostok)');
 	}, 60_000);
 
 	it("the generator reads HOPS's own copies (the zone shapes, zone1970.tab and tzdata.zi), not the computer's", () => {
@@ -211,41 +214,32 @@ describe('the built-in map data', () => {
 	it("no city dots (Task 185): where Detroit's dot sat, over the river, a click picks the area it is in; the sea near a coast is sea", async () => {
 		const map = await loadZoneMap(readMapFileFromDisk);
 		// 83.04°W 42.33°N, Detroit's old dot: in Toronto's area as drawn.
-		expect(hitAt(map, 970, 417)).toEqual({ zone: 'America/Toronto', by: 'area' });
+		expect(hitAt(map, ...P(-83.04, 42.33))).toEqual({ zone: 'America/Toronto', by: 'area' });
 		// 84.5°W 45.5°N, the top of Michigan's lower peninsula: Detroit's own area.
-		expect(hitAt(map, 955, 385)).toEqual({ zone: 'America/Detroit', by: 'area' });
+		expect(hitAt(map, ...P(-84.5, 45.5))).toEqual({ zone: 'America/Detroit', by: 'area' });
 		// 3°W 47°N, the Bay of Biscay just off France: sea, never the nearest zone.
-		expect(hitAt(map, 1770, 370)).toBeNull();
+		expect(hitAt(map, ...P(-3, 47))).toBeNull();
 	});
 
-	it('the sector of Antarctica no time zone covers is drawn as land, and a click there is said as that', async () => {
+	it('no Antarctica (owner, 2026-11-26): the map stops at 58°S, so its land and its seven zones have no area on it', async () => {
 		const map = await loadZoneMap(readMapFileFromDisk);
-		expect(map.unzoned).not.toBeNull();
-		// 11°W 79°S, inside the sector (17°W to 5.5°W).
-		expect(hitAt(map, 1690, 1620)).toEqual({ zone: null, by: 'unzoned' });
-		expect(zoneAt(map.shapes, 1690, 1620)).toBeNull();
-	});
-
-	it("Marie Byrd Land (no zone; its land from Natural Earth) gives the Antarctica message; the Ross Sea is still sea", async () => {
-		const map = await loadZoneMap(readMapFileFromDisk);
-		// 120°W 78°S and 110°W 79°S: land no zone covers.
-		expect(hitAt(map, 600, 1620)).toEqual({ zone: null, by: 'unzoned' });
-		expect(hitAt(map, 700, 1630)).toEqual({ zone: null, by: 'unzoned' });
-		// 175°W 72°S, the Ross Sea: sea in Natural Earth and in every zone.
-		expect(zoneAt(map.shapes, 50, 1560)).toBeNull();
-		expect(hitAt(map, 50, 1560)).toBeNull();
+		expect(map.unzoned).toBeNull();
+		expect(map.shapes.some((z) => z.zone.startsWith('Antarctica/') && z.zone !== 'Antarctica/Macquarie')).toBe(false);
+		// Macquarie Island, at 54.5°S, is on it.
+		expect(map.shapes.some((z) => z.zone === 'Antarctica/Macquarie')).toBe(true);
+		expect(gen.project(0, -90)[1]).toBe(gen.HEIGHT);
 	});
 
 	it('a click inside Ireland picks Europe/Dublin; inside Great Britain, Europe/London', async () => {
 		const map = await loadZoneMap(readMapFileFromDisk);
 		// 8.5°W 52.7°N, County Limerick.
-		expect(hitAt(map, 1715, 313)?.zone).toBe('Europe/Dublin');
+		expect(hitAt(map, ...P(-8.5, 52.7))?.zone).toBe('Europe/Dublin');
 		// 1.5°W 53°N, the English Midlands.
-		expect(hitAt(map, 1785, 310)?.zone).toBe('Europe/London');
+		expect(hitAt(map, ...P(-1.5, 53))?.zone).toBe('Europe/London');
 		// Kenya, Bolivia and Thailand have their own zones too.
-		expect(hitAt(map, 2180, 840)?.zone).toBe('Africa/Nairobi'); // 38°E 0°
-		expect(hitAt(map, 1150, 1010)?.zone).toBe('America/La_Paz'); // 65°W 17°S
-		expect(hitAt(map, 2810, 680)?.zone).toBe('Asia/Bangkok'); // 101°E 16°N
+		expect(hitAt(map, ...P(38, 0))?.zone).toBe('Africa/Nairobi');
+		expect(hitAt(map, ...P(-65, -17))?.zone).toBe('America/La_Paz');
+		expect(hitAt(map, ...P(101, 16))?.zone).toBe('Asia/Bangkok');
 	});
 
 	it('the 180° line: Fiji is drawn and picked on both sides of it, and no edge runs across the map', async () => {
@@ -264,14 +258,14 @@ describe('the built-in map data', () => {
 		for (const s of map.shapes)
 			for (const r of s.rings)
 				for (let i = 2; i < r.length; i += 2)
-					if (Math.abs(r[i] - r[i - 2]) >= 1800) expect([r[i + 1], r[i - 1]], s.zone).toEqual([1640, 1640]);
+					if (Math.abs(r[i] - r[i - 2]) >= 1800) expect([r[i + 1], r[i - 1]], s.zone).toEqual([gen.HEIGHT, gen.HEIGHT]);
 	});
 });
 
 describe('damaged map data is said, never drawn as an empty map', () => {
 	const SQUARE = 'M0 0l10 0 0 10-10 0z';
 	const names = Array.from({ length: 300 }, (_, i) => `Etc/Z${i}`);
-	const shapes = (n = 300) => ({ width: 3600, height: 1640, zones: names.slice(0, n).map((z) => [z, SQUARE]) });
+	const shapes = (n = 300) => ({ width: 3600, height: 1640, zones: names.slice(0, n).map((z) => [z, SQUARE]), land: SQUARE });
 	// A full set of links (the built-in map has 237): Etc/Old<i> → Etc/Z<i>.
 	const fullLinks = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`Etc/Old${i}`, `Etc/Z${i}`]));
 	// The names that are no place: UTC and 39 more (the built-in map has 43).
@@ -328,6 +322,11 @@ describe('damaged map data is said, never drawn as an empty map', () => {
 		expect(readZoneMap({ ...shapes(), unzoned: '' }, hours).unzoned).toBeNull();
 		expect(() => readZoneMap({ ...shapes(), unzoned: 'M0 0 x' }, hours)).toThrow("the map's time zone shapes are damaged");
 		expect(() => readZoneMap({ ...shapes(), unzoned: 7 }, hours)).toThrow("the map's time zone shapes are damaged");
+	});
+	it('the land drawn, missing or not a readable outline: "the map\'s time zone shapes are damaged", never a map with no land', () => {
+		const damaged = "the map's time zone shapes are damaged";
+		expect(readZoneMap(shapes(), hours).land).toBe(SQUARE);
+		for (const land of [undefined, '', 7, 'M0 0 x']) expect(() => readZoneMap({ ...shapes(), land }, hours), String(land)).toThrow(damaged);
 	});
 	it('the same zone twice is a damaged file, never drawn', () => {
 		expect(() => readZoneMap({ ...shapes(), zones: [...shapes().zones, ['Etc/Z0', SQUARE]] }, hours)).toThrow("the map's time zone shapes are damaged");
@@ -395,6 +394,7 @@ describe('inside an area', () => {
 			hours: new Map([['Europe/Paris', PARIS_HOURS]]),
 			bands: [],
 			year: 2027,
+			land: sq,
 			links: {}
 		};
 		expect(hitAt(map, 1790, 320)).toEqual({ zone: 'Europe/Paris', by: 'area' });
@@ -575,11 +575,15 @@ describe('the generator', () => {
 		expect(gen.parseCoords('-3352+15113')).toEqual([-(33 + 52 / 60), 151 + 13 / 60]);
 		expect(() => gen.parseCoords('51N')).toThrow('unreadable coordinates');
 	});
-	it('places a city in tenths of a degree from 180°W and from the top edge', () => {
-		expect(gen.project(-180, 84)).toEqual([0, 0]);
-		expect(gen.project(180, -80)).toEqual([3600, 1640]);
-		// South of the bottom edge: drawn on it.
-		expect(gen.project(0, -90)).toEqual([1800, 1640]);
+	it("projects as Mercator's map from 80°N to 58°S: tenths of a degree across, the same scale at the equator down", () => {
+		expect(gen.project(-180, 80)).toEqual([0, 0]);
+		expect(gen.project(180, -58)).toEqual([3600, gen.HEIGHT]);
+		expect(gen.HEIGHT).toBe(2112);
+		// The equator: Mercator's y for 80°N (in tenths of a degree at the equator) below the top.
+		expect(gen.project(0, 0)).toEqual([1800, Math.round((1800 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + (80 * Math.PI) / 360)))]);
+		// Beyond the edges: drawn on them.
+		expect(gen.project(0, -90)).toEqual([1800, gen.HEIGHT]);
+		expect(gen.project(0, 89)).toEqual([1800, 0]);
 	});
 	it('refuses a zone listed twice, a damaged line, and a short list', () => {
 		expect(() => gen.zoneCities('AD\t+4230+00131\tEurope/Andorra\nAD\t+4230+00131\tEurope/Andorra\n')).toThrow('listed twice');
@@ -591,7 +595,10 @@ describe('the generator', () => {
 		expect(built.shapes).toBe(300);
 		expect(built.dotOnly).toEqual(tabZones.slice(300));
 		const out = JSON.parse(built['zone-shapes.json']);
-		expect(out.zones[0]).toEqual([tabZones[0], 'M0 740l50 0 0-50-50 0z']);
+		// A 5° square from 180°W, 10°N to 15°N.
+		const [, y10] = P(-180, 10);
+		const [, y15] = P(-180, 15);
+		expect(out.zones[0]).toEqual([tabZones[0], `M0 ${y10}l50 0 0${y15 - y10}-50 0z`]);
 		expect(out.source).toContain('OpenStreetMap');
 		expect(out.unzoned).toBe('');
 		expect(built.unzoned).toBe(false);
@@ -645,6 +652,16 @@ describe('the generator', () => {
 		// No city places any more (Task 185): the zones are names and hours only.
 		expect(out.cities).toBeUndefined();
 		expect(out.source).toContain('tzdata 2026f');
+	});
+	it("the land drawn is HOPS's copy of Natural Earth 1:110m (its checksum recorded), one path, small pieces left out", async () => {
+		expect(refresh.sha256(readFileSync(gen.LAND_SRC))).toBe(gen.LAND_SHA256);
+		const map = await loadZoneMap(readMapFileFromDisk);
+		const rings = map.land.split('M').length - 1;
+		expect(rings).toBeGreaterThan(50);
+		expect(rings).toBeLessThan(150);
+		expect(map.land.length).toBeLessThan(30 * 1024);
+		expect(() => gen.landPath('{"not":')).toThrow('the land file is damaged (not JSON)');
+		expect(() => gen.landPath('{"type":"Topology","transform":{"scale":[1,1],"translate":[0,0]},"arcs":[],"objects":{}}')).toThrow('the land file has no land in it');
 	});
 	it("HOPS's tzdata.zi is the one the refresh built from the official tarball (its checksum recorded), main form", () => {
 		const zi = readFileSync(gen.TZDATA_SRC);
@@ -716,6 +733,7 @@ describe('the generator', () => {
 			copyFileSync(gen.SHAPES_SRC, join(dir, 'scripts', 'zone-map', 'zone-shapes-2026f.json'));
 			copyFileSync(refresh.BACKWARD_SRC, join(dir, 'scripts', 'zone-map', 'backward'));
 			copyFileSync(gen.TZDATA_SRC, join(dir, 'scripts', 'zone-map', 'tzdata.zi'));
+			copyFileSync(gen.LAND_SRC, join(dir, 'scripts', 'zone-map', 'land-110m.json'));
 			copyFileSync(resolve(FRONTEND, 'scripts/zone-map/refresh-zone-shapes.mjs'), join(dir, 'scripts', 'zone-map', 'refresh-zone-shapes.mjs'));
 			copyFileSync(resolve(FRONTEND, 'scripts/zone-map/zone-hours.mjs'), join(dir, 'scripts', 'zone-map', 'zone-hours.mjs'));
 			const outDir = join(dir, 'src', 'lib', 'settings', 'zoneMap');

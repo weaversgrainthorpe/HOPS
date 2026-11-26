@@ -76,12 +76,11 @@ background picker and message in HOPS look and read the same.
   computer it runs on, and asks you to choose one if that computer is set to
   UTC or HOPS can't read it: **Settings › Global settings › Time zone**.
 - **Pick your time zone on a world map:** in **Settings › Global settings ›
-  Time zone**, click your time zone's band on the map (or its hour under
-  the map), tick **Change the clock for summer time** if your clocks
-  change, then click Save. The row says the hours (*UTC+1, with summer
-  time*) rather than a city's name, and HOPS keeps real summer-time rules
-  behind it, so its clocks are always right. The map is built into HOPS
-  and works with no internet.
+  Time zone**, click your time zone on the map (or its hour along the
+  bottom), tick **Change the clock for summer time** under it if your clocks
+  change, then click Save. The row says the hour (*UTC+1*) rather than a
+  city's name, and HOPS keeps real summer-time rules behind it, so its clocks
+  are always right. The map is built into HOPS and works with no internet.
 
 ### SSH script tiles
 

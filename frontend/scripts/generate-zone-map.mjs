@@ -21,9 +21,9 @@
 //     zone of that name marks that area. Names that reach no listed zone (UTC, Zulu, …) are no place, and
 //     are said in the summary; their hours are kept (with every Etc/ zone's) so the row can say them.
 //
-// The map is plate carrée (longitude and latitude drawn straight), in tenths of a degree: x = 0 at
-// 180°W to 3600 at 180°E, y = 0 at TOP_LAT down to HEIGHT at BOTTOM_LAT. Land south of BOTTOM_LAT is
-// drawn along the bottom edge. The source is cut at ±180° (Fiji, Chukotka, Kiribati and New Zealand's
+// The map is Mercator's (Task 185), in tenths of a degree across: x = 0 at 180°W to 3600 at 180°E, y = 0 at TOP_LAT
+// down to HEIGHT at BOTTOM_LAT, on the same scale at the equator. Land beyond TOP_LAT or BOTTOM_LAT is flattened onto
+// that edge (and left out where nothing else is left). The source is cut at ±180° (Fiji, Chukotka, Kiribati and New Zealand's
 // zones are each two or more pieces, one either side), so every piece is drawn, and picked, where it is.
 //
 // Writes src/lib/settings/zoneMap/zone-shapes.json and zone-hours.json. Commit both:
@@ -41,13 +41,29 @@ export const TZDATA_VERSION = '2026f';
 export const SHAPES_SRC = join(here, 'zone-map', `zone-shapes-${TZDATA_VERSION}.json`);
 export const ZONES_SRC = join(here, 'zone-map', 'zone1970.tab');
 export const TZDATA_SRC = join(here, 'zone-map', 'tzdata.zi');
+/**
+ * The land the map draws (Task 185, owner 2026-11-26: "the CLEAN simple lines of the windows date/time picture"):
+ * HOPS's copy of Natural Earth's 1:110m land (public domain), exactly world-atlas 2.0.2's land-110m.json (installed by
+ * `npm ci` in scripts/zone-map, as the refresh's tools are). Drawn only; every click is still decided by the zone
+ * shapes. Update it by copying that file again and recording its SHA-256 here (a test checks it).
+ */
+export const LAND_SRC = join(here, 'zone-map', 'land-110m.json');
+export const LAND_SHA256 = 'ead5f68119c49a9250902e7da303bcb209341bbb8fefe7369a439b48b704658a';
+/** Land smaller than this (map units², tenths of a degree squared: about 1° by 1°) is too small to see and isn't drawn. */
+export const SMALLEST_LAND = 100;
 export { RULES_YEAR };
 const OUT_DIR = join(here, '..', 'src', 'lib', 'settings', 'zoneMap');
 
-export const TOP_LAT = 84;
-export const BOTTOM_LAT = -80;
+/** The map runs from 80°N to 58°S (Task 185, owner 2026-11-26: the familiar world, no Antarctica), in Mercator's
+ *  projection, so lands keep their shapes (Greenland big, Europe not squashed). */
+export const TOP_LAT = 80;
+export const BOTTOM_LAT = -58;
+/** Map units per radian along the equator: x is in tenths of a degree, and y uses the same scale. */
+const PER_RADIAN = 1800 / Math.PI;
+/** Mercator's y for a latitude, in map units, up from the equator. */
+const mercator = (lat) => PER_RADIAN * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
 export const WIDTH = 3600;
-export const HEIGHT = (TOP_LAT - BOTTOM_LAT) * 10;
+export const HEIGHT = Math.round(mercator(TOP_LAT) - mercator(BOTTOM_LAT));
 /** The name HOPS's copy gives land with no time zone (refresh-zone-shapes.mjs's NO_ZONE). */
 export const NO_ZONE = 'no zone';
 /** Fewer zone shapes than this is a broken input, never written (the full set is 300 or so). */
@@ -59,7 +75,7 @@ export const FEWEST_LINKS = 200;
 /** A longitude and latitude in degrees, as a point on the map (whole tenths of a degree). */
 export function project(lon, lat) {
 	const clamped = Math.min(TOP_LAT, Math.max(BOTTOM_LAT, lat));
-	return [Math.round((lon + 180) * 10), Math.round((TOP_LAT - clamped) * 10)];
+	return [Math.round((lon + 180) * 10), Math.round(mercator(TOP_LAT) - mercator(clamped))];
 }
 
 /** TopoJSON's arcs, decoded: each a list of [lon, lat]. */
@@ -125,7 +141,8 @@ export function projectRings(rings) {
 		}
 		// The ring closes itself (z): its repeated last point goes.
 		if (pts.length > 1 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop();
-		if (pts.length < 3 || pts.every((q) => q[1] === HEIGHT)) continue;
+		// Nothing left but a line along the top or bottom edge (land beyond the map, flattened onto it): left out.
+		if (pts.length < 3 || pts.every((q) => q[1] === HEIGHT) || pts.every((q) => q[1] === 0)) continue;
 		out.push(pts);
 	}
 	return out;
@@ -154,6 +171,41 @@ export function pointsPath(rings) {
  */
 export function ringsPath(rings) {
 	return pointsPath(projectRings(rings));
+}
+
+/** A ring's area in map units² (the shoelace rule). */
+function ringArea(pts) {
+	let a = 0;
+	for (let i = 0; i < pts.length; i++) {
+		const [x1, y1] = pts[i];
+		const [x2, y2] = pts[(i + 1) % pts.length];
+		a += x1 * y2 - x2 * y1;
+	}
+	return Math.abs(a) / 2;
+}
+
+/**
+ * The land as one path: Natural Earth's 1:110m land (TopoJSON), projected like the zones, with every piece (or lake)
+ * smaller than SMALLEST_LAND left out. Throws on a file that isn't that land.
+ */
+export function landPath(text) {
+	let topo;
+	try {
+		topo = JSON.parse(text);
+	} catch {
+		throw new Error('the land file is damaged (not JSON)');
+	}
+	const arcs = decodeArcs(topo);
+	const layer = topo.objects?.land;
+	if (!layer || !Array.isArray(layer.geometries)) throw new Error('the land file has no land in it');
+	const rings = [];
+	for (const g of layer.geometries) {
+		const polys = g.type === 'Polygon' ? [g.arcs] : g.type === 'MultiPolygon' ? g.arcs : [];
+		for (const poly of polys) for (const ring of poly) rings.push(ringPoints(arcs, ring));
+	}
+	const kept = projectRings(rings).filter((pts) => ringArea(pts) >= SMALLEST_LAND);
+	if (kept.length < 50) throw new Error(`only ${kept.length} pieces of land read from the land file: refusing to write a short map`);
+	return pointsPath(kept);
 }
 
 /** ISO 6709 ±DDMM[SS]±DDDMM[SS] as [lat, lon] in degrees. */
@@ -229,7 +281,8 @@ export function build(
 	shapesText = readFileSync(SHAPES_SRC, 'utf8'),
 	zonesText = readFileSync(ZONES_SRC, 'utf8'),
 	backwardText = readFileSync(BACKWARD_SRC, 'utf8'),
-	tzdataText = readFileSync(TZDATA_SRC, 'utf8')
+	tzdataText = readFileSync(TZDATA_SRC, 'utf8'),
+	landText = readFileSync(LAND_SRC, 'utf8')
 ) {
 	const cities = zoneCities(zonesText);
 	// A normally full list that comes out short is refused, never written (tzdata has 300+ zones).
@@ -269,9 +322,11 @@ export function build(
 		.map(([from, to]) => `${JSON.stringify(from)}:${JSON.stringify(to)}`)
 		.join(',\n')}\n}}\n`;
 	// One zone a line: a change to one zone reads as a change to its line.
-	const shapesJson = `{"source":${JSON.stringify(source)},"width":${WIDTH},"height":${HEIGHT},"unzoned":${JSON.stringify(unzoned)},"zones":[\n${shapes
+	// The land the map draws (Natural Earth 1:110m), on a line of its own at the end.
+	const land = landPath(landText);
+	const shapesJson = `{"source":${JSON.stringify(`${source}; the land drawn: Natural Earth 1:110m land (public domain)`)},"width":${WIDTH},"height":${HEIGHT},"unzoned":${JSON.stringify(unzoned)},"zones":[\n${shapes
 		.map((z) => JSON.stringify(z))
-		.join(',\n')}\n]}\n`;
+		.join(',\n')}\n],\n"land":${JSON.stringify(land)}}\n`;
 	const summer = hours.filter((h) => h.length > 2).length;
 	return {
 		'zone-shapes.json': shapesJson,
@@ -289,7 +344,7 @@ export function build(
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 	const check = process.argv.includes('--check');
-	for (const src of [SHAPES_SRC, ZONES_SRC, BACKWARD_SRC, TZDATA_SRC]) {
+	for (const src of [SHAPES_SRC, ZONES_SRC, BACKWARD_SRC, TZDATA_SRC, LAND_SRC]) {
 		if (!existsSync(src)) {
 			console.error(`✗ couldn't check the time zone map: ${src} is missing (git checkout restores HOPS's copy)`);
 			process.exit(2);

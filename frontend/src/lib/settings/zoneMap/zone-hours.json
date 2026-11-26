@@ -1,4 +1,4 @@
-{"source":"tzdata 2026f zone1970.tab, backward and tzdata.zi (public domain); each zone's hours as in 2027","year":2027,"width":3600,"height":1640,"zones":[
+{"source":"tzdata 2026f zone1970.tab, backward and tzdata.zi (public domain); each zone's hours as in 2027","year":2027,"width":3600,"height":2112,"zones":[
 ["Europe/Andorra",60,120,"03-28","10-31"],
 ["Asia/Dubai",240],
 ["Asia/Kabul",270],

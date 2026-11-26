@@ -37,6 +37,8 @@ import { waitForRestart, waitForAddress, forgetPortAtLoad } from '$lib/settings/
 import { guardNavigation, guardUnload, pageUnsaved, resetEditSessionForTests } from '$lib/stores/editSession';
 import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
 import { loadZoneMap } from '$lib/settings/zoneMap';
+// The map's own projection (a plain node build script), so a click lands where the map draws a place.
+import { HEIGHT, project } from '../../../../scripts/generate-zone-map.mjs';
 
 const listSettings = api.listSettings as unknown as ReturnType<typeof vi.fn>;
 const save = saveGlobalSetting as unknown as ReturnType<typeof vi.fn>;
@@ -871,7 +873,8 @@ describe('/settings/global Date and time style', () => {
 
 // Tenet 13 (Task 170): one HOPS time zone, set here, filled in from the computer HOPS runs on. Task 182: the row
 // shows its zone as a label, and the map under it (always shown) is the one way to choose. Task 185: the label says the
-// zone's hours, never its name ("UTC+10, with summer time (… there now)").
+// zone's hour, never its name: one short line, "UTC+10" (owner, 2026-11-26); the tick box under the map says the summer
+// time.
 describe('/settings/global: Time zone', () => {
 	const ZONES = ['America/New_York', 'Asia/Tokyo', 'Australia/Sydney', 'Europe/London', 'Europe/Paris', 'UTC'];
 	const TZ = {
@@ -882,19 +885,20 @@ describe('/settings/global: Time zone', () => {
 	const rowOf = (el: HTMLElement) => el.closest('.row') as HTMLElement;
 	const button = (row: HTMLElement, name: string) =>
 		Array.from(row.querySelectorAll('button')).find((b) => b.textContent?.trim() === name) as HTMLButtonElement | undefined;
-	const TIME = String.raw`\d{2}:\d{2}`;
 	let rect: ReturnType<typeof vi.spyOn>;
 	beforeEach(() => {
 		// The map drawn at its own size: a click at (x, y) is the map's (x, y).
 		rect = vi.spyOn(SVGElement.prototype, 'getBoundingClientRect').mockReturnValue({
-			left: 0, top: 0, width: 3600, height: 1640, right: 3600, bottom: 1640, x: 0, y: 0, toJSON: () => ({})
+			left: 0, top: 0, width: 3600, height: HEIGHT, right: 3600, bottom: HEIGHT, x: 0, y: 0, toJSON: () => ({})
 		} as DOMRect);
 	});
 	afterEach(() => rect.mockRestore());
 
-	const SYDNEY = new RegExp(`^UTC\\+10, with summer time \\(${TIME} there now\\)$`);
-	const LONDON = new RegExp(`^UTC, with summer time \\(${TIME} there now\\)$`);
-	const NEW_YORK = new RegExp(`^UTC-5, with summer time \\(${TIME} there now\\)$`);
+	const SYDNEY = /^UTC\+10$/;
+	const LONDON = /^UTC$/;
+	const NEW_YORK = /^UTC-5$/;
+	// The English Midlands (1.5°W 53°N), where the map draws it (Mercator's, as the generator projects it).
+	const [MX, MY] = project(-1.5, 53) as [number, number];
 	/** The chosen time zone's areas (Task 185: the whole time zone is marked, not one area). */
 	const chosenAreas = () => [...document.querySelectorAll('[data-chosen-area]')].map((p) => p.getAttribute('data-chosen-area'));
 
@@ -943,12 +947,12 @@ describe('/settings/global: Time zone', () => {
 		const frame = await screen.findByTestId('zone-map-frame');
 		expect(chosenAreas()).toContain('Australia/Sydney');
 		expect(chosenAreas()).toContain('Australia/Melbourne');
-		await fireEvent.click(frame, { clientX: 1795, clientY: 330 });
+		await fireEvent.click(frame, { clientX: MX, clientY: MY });
 		expect(l.textContent?.trim()).toMatch(LONDON);
 		expect(chosenAreas()).toContain('Europe/London');
 		expect(chosenAreas()).toContain('Europe/Dublin');
 		expect(rowOf(l).classList.contains('dirty')).toBe(true);
-		expect(screen.getByTestId('time-zone-said').textContent).toMatch(new RegExp(`^Time zone: UTC, with summer time \\(${TIME} there now\\)$`));
+		expect(screen.getByTestId('time-zone-said').textContent).toBe('Time zone: UTC, with summer time');
 		expect(save).not.toHaveBeenCalled();
 		await fireEvent.click(button(rowOf(l), 'Save')!);
 		await waitFor(() => expect(save).toHaveBeenCalledWith('time.zone', 'Europe/London'));
@@ -966,7 +970,10 @@ describe('/settings/global: Time zone', () => {
 		expect((box as HTMLInputElement).checked).toBe(true);
 		expect((box as HTMLInputElement).disabled).toBe(false);
 		await fireEvent.click(box);
-		expect(l.textContent?.trim()).toMatch(new RegExp(`^UTC\\+10, no summer time \\(${TIME} there now\\)$`));
+		// The label stays the hour; the read-out says the summer time.
+		expect(l.textContent?.trim()).toMatch(SYDNEY);
+		expect(screen.getByTestId('time-zone-said').textContent).toBe('Time zone: UTC+10, no summer time');
+		expect((box as HTMLInputElement).checked).toBe(false);
 		expect(rowOf(l).classList.contains('dirty')).toBe(true);
 		await fireEvent.click(box);
 		expect(l.textContent?.trim()).toMatch(SYDNEY);
@@ -991,11 +998,11 @@ describe('/settings/global: Time zone', () => {
 		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'America/New_York', fromComputer: undefined }] });
 		render(Page);
 		const l = await label();
-		await fireEvent.click(await screen.findByTestId('zone-map-frame'), { clientX: 1795, clientY: 330 });
+		await fireEvent.click(await screen.findByTestId('zone-map-frame'), { clientX: MX, clientY: MY });
 		expect(l.textContent?.trim()).toMatch(LONDON);
 		await fireEvent.click(button(rowOf(l), 'Discard')!);
 		expect(l.textContent?.trim()).toMatch(NEW_YORK);
-		expect(screen.getByTestId('time-zone-said').textContent).toMatch(new RegExp(`^Time zone: UTC-5, with summer time \\(${TIME} there now\\)$`));
+		expect(screen.getByTestId('time-zone-said').textContent).toBe('Time zone: UTC-5, with summer time');
 		expect(chosenAreas()).toContain('America/New_York');
 		expect(rowOf(l).classList.contains('dirty')).toBe(false);
 	});
@@ -1004,7 +1011,7 @@ describe('/settings/global: Time zone', () => {
 		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'UTC', default: 'UTC', computerUnread: true, confirmZone: true }] });
 		render(Page);
 		const l = await label();
-		expect(l.textContent?.trim()).toMatch(new RegExp(`^UTC, no summer time \\(${TIME} there now\\)$`));
+		expect(l.textContent?.trim()).toBe('UTC');
 		expect(screen.getByTestId('time-zone-from-computer').textContent).toContain(
 			"HOPS couldn't read the time zone of the computer it runs on, so it uses UTC. Choose yours, or Save to keep UTC."
 		);
@@ -1017,13 +1024,14 @@ describe('/settings/global: Time zone', () => {
 		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'UTC', default: 'UTC', confirmZone: true }] });
 		render(Page);
 		const l = await label();
-		expect(l.textContent?.trim()).toMatch(new RegExp(`^UTC, no summer time \\(${TIME} there now\\)$`));
+		expect(l.textContent?.trim()).toBe('UTC');
 		expect(screen.getByTestId('time-zone-from-computer').textContent).toContain('which is set to UTC. Choose yours, or Save to keep UTC.');
 		// UTC is no place, but it is an hour: the UTC hour is marked (Task 185, the time zone is the hour).
 		await screen.findByTestId('zone-map-frame');
 		expect(chosenAreas()).toContain('Africa/Abidjan');
 		expect(chosenAreas()).toContain('Europe/London');
-		expect(screen.getByTestId('zone-map-status').textContent).toBe('Click anywhere on the map, or an hour under it, to choose that time zone.');
+		// No line of words under the map (owner, 2026-11-26): the label says the hour.
+		expect(screen.queryByTestId('zone-map-status')).toBeNull();
 	});
 
 	it("Reset to default follows the computer again: the label shows its zone, Save saves nothing chosen, and \"Taken from the computer\" comes back", async () => {
@@ -1050,9 +1058,10 @@ describe('/settings/global: Time zone', () => {
 		render(Page);
 		const l = await label();
 		await screen.findByTestId('zone-map-frame');
-		expect(l.textContent?.trim()).toMatch(new RegExp(`^UTC\\+1, with summer time \\(${TIME} there now\\)$`));
+		expect(l.textContent?.trim()).toBe('UTC+1');
 		expect(chosenAreas()).toContain('Europe/Brussels');
-		expect(screen.getByTestId('zone-map-status').textContent).toBe('Click anywhere on the map, or an hour under it, to choose that time zone.');
+		// No line of words under the map (owner, 2026-11-26): the label says the hour.
+		expect(screen.queryByTestId('zone-map-status')).toBeNull();
 		expect(button(rowOf(l), 'Save')!.disabled).toBe(true);
 	});
 

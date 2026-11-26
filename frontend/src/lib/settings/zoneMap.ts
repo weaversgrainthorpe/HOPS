@@ -57,8 +57,10 @@ export interface ZoneMapData {
 	height: number;
 	/** Every zone with an area big enough to see. */
 	shapes: ZoneShape[];
-	/** Land no time zone covers (a sector of Antarctica): drawn as land, picked as nothing. */
+	/** Land no time zone covers (a sector of Antarctica): picked as nothing. */
 	unzoned: { d: string; rings: number[][]; box: [number, number, number, number] } | null;
+	/** The land the map draws (Natural Earth 1:110m, one path): drawn only, never used to decide a click. */
+	land: string;
 	/** Every zone on the map (tzdata's zone1970.tab, in its order) with its hours. */
 	zones: string[];
 	/** The hours of every zone on the map, and of the names that are no place (UTC, Etc/GMT+5, …). */
@@ -72,7 +74,7 @@ export interface ZoneMapData {
 	links: Record<string, string>;
 }
 
-type Raw = { width?: unknown; height?: unknown; zones?: unknown; others?: unknown; unzoned?: unknown; links?: unknown; year?: unknown };
+type Raw = { width?: unknown; height?: unknown; zones?: unknown; others?: unknown; unzoned?: unknown; links?: unknown; year?: unknown; land?: unknown };
 
 /** Fewer zones than this means the file is broken: tzdata has 300+ (a normally full list never passes short). */
 const FEWEST_ZONES = 250;
@@ -215,7 +217,11 @@ export function readZoneMap(shapes: Raw, hoursFile: Raw): ZoneMapData {
 	if (out.some((z) => !named.has(z.zone))) throw new Error(HOURS_DAMAGED);
 	if (shapes.unzoned !== undefined && typeof shapes.unzoned !== 'string') throw new Error(SHAPES_DAMAGED);
 	const unzoned = shapes.unzoned ? { d: shapes.unzoned, ...readPath(shapes.unzoned) } : null;
-	return { width: shapes.width, height: shapes.height, shapes: out, unzoned, zones, hours, bands: hourBands(zones, hours), year, links };
+	// The land drawn: a readable outline, or the file is damaged (never a map with no land).
+	if (typeof shapes.land !== 'string' || !shapes.land) throw new Error(SHAPES_DAMAGED);
+	readPath(shapes.land);
+	const land = shapes.land;
+	return { width: shapes.width, height: shapes.height, shapes: out, unzoned, land, zones, hours, bands: hourBands(zones, hours), year, links };
 }
 
 /** The addresses of the map's two built files: its zone areas, then its zones' hours. */
@@ -459,8 +465,15 @@ export function zoneHoursWords(zone: string, map: ZoneMapData | null = null, now
 	return h ? hoursLabel(h) : "a time zone this browser can't show times for";
 }
 
+/** The Time zone row's label (owner, 2026-11-26: one short line, "UTC+1"; the tick box under the map says the summer
+ *  time): the zone's hour, never its name; for a zone nobody here knows, that. */
+export function zoneHourLabel(zone: string, map: ZoneMapData | null = null, now: number = hopsNow()): string {
+	const h = zoneHoursOf(zone, map, now);
+	return h ? offsetText(h.std) : "A time zone this browser can't show times for";
+}
+
 /**
- * The Time zone row's label (Task 185): the zone's hours and the time there now, "UTC+1, with summer time (14:02 there
+ * The Time zone row's longer words (Task 185), read out when the zone changes: the zone's hours and the time there now, "UTC+1, with summer time (14:02 there
  * now)", never a city or a zone name. The time is in that zone, not HOPS's: the row compares zones (tenet 13's one
  * exception). A zone this browser can't show times in has its hours alone (or says nobody here knows it), never a
  * wrong time.

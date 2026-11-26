@@ -159,9 +159,9 @@ async function audit(page: Page, scope: string): Promise<Finding[]> {
 }
 
 /**
- * The Time zone map's drawing (Task 185: a plain map, the chosen and the pointed hour a tint with no outline): the
- * chosen hour's land and sea strip against the plain land and sea, 3:1 or more; the pointed hour's, lighter, 1.5:1 or
- * more; and the strip's mark for the hour pointed at, 3:1 or more against the page and against its cell.
+ * The Time zone map's drawing (Task 185: a clean map, the chosen and the pointed hour shaded with no outline): the
+ * chosen hour's land and column against the plain land and sea, 3:1 or more; the pointed hour's grey, 1.3:1 or more;
+ * and the hours' words along the bottom on their shading, 4.5:1 or more.
  */
 async function mapContrast(page: Page): Promise<Finding[]> {
   return page.evaluate(() => {
@@ -185,32 +185,31 @@ async function mapContrast(page: Page): Promise<Finding[]> {
     };
     const map = document.querySelector('[data-testid="zone-map"]')!;
     const sea = rgb(getComputedStyle(map.querySelector('[data-testid="zone-map-frame"]')!).backgroundColor);
-    // Task 185 (owner, 2026-11-26: a plain map, the hour a tint with no outline): with no edge, the tint itself must set
-    // the hour apart: the chosen hour's land against the plain land, and its strip of the sea against the plain sea,
-    // 3:1 or more. The pointed hour's lighter tints are measured as well, at the 1.5:1 a hover shade is held to here
-    // (the line under the map says the hour in words, so the tint is never the only sign).
+    // Task 185 (owner, 2026-11-26: clean and simple): no outline on anything, so the tints themselves set the hour
+    // apart: the chosen hour's land against the plain land, and its column against the plain sea, 3:1 or more. The
+    // pointed hour's quieter grey is measured too, at 1.3:1 (the owner asked for it "clearly visible but quieter";
+    // nothing depends on it alone: the row's label says the hour chosen).
     const fillOf = (sel: string) => {
       const el = map.querySelector(sel);
       return el ? rgb(getComputedStyle(el).fill) : null;
     };
-    const land = fillOf('path.land[data-zone-area]')!;
+    const land = fillOf('[data-testid="zone-map-land"]')!;
     const out: { ratio: number; min: number; what: string }[] = [];
     for (const [what, sel, ground, min] of [
-      ["the chosen hour's land", 'path.tint.chosen', land, 3],
-      ["the chosen hour's strip of the sea", '[data-testid="zone-map-chosen-strip"]', sea, 3],
-      ["the pointed hour's land", 'path.tint.pointed', land, 1.5],
-      ["the pointed hour's strip of the sea", '[data-testid="zone-map-lit-strip"]', sea, 1.5]
+      ["the chosen hour's land", 'path.band-land', land, 3],
+      ["the chosen hour's column", '[data-testid="zone-map-chosen-strip"]', sea, 3],
+      ["the pointed hour's land", 'path.lit-land', land, 1.3],
+      ["the pointed hour's column", '[data-testid="zone-map-lit-strip"]', sea, 1.3]
     ] as [string, string, number[], number][]) {
       const fill = fillOf(sel);
       if (fill) out.push({ ratio: ratio(fill, ground), min, what: `${what} rgb(${fill.join(', ')}) against the plain ${ground === sea ? 'sea' : 'land'}` });
     }
-    // The strip's mark for the hour pointed at: against the strip's own background and that hour's colour.
-    const on = map.querySelector('.cell.on');
-    if (on) {
-      const st = getComputedStyle(on);
-      const page = rgb(getComputedStyle(map.querySelector('[data-testid="zone-map-strip"]')!.closest('.frame')!).backgroundColor);
-      out.push({ ratio: ratio(rgb(st.outlineColor), page), min: 3, what: `the strip's mark ${st.outlineColor} on the page` });
-      out.push({ ratio: ratio(rgb(st.outlineColor), rgb(st.backgroundColor)), min: 3, what: `the strip's mark ${st.outlineColor} on its hour (${st.backgroundColor})` });
+    // The hours along the bottom: the pointed and the chosen one's words on their shading, 4.5:1 or more.
+    for (const sel of ['.hour.on', '.hour.chosen']) {
+      const el = map.querySelector(sel);
+      if (!el) continue;
+      const st = getComputedStyle(el);
+      out.push({ ratio: ratio(rgb(st.color), rgb(st.backgroundColor)), min: 4.5, what: `the hour's words ${st.color} on its shading ${st.backgroundColor} (${sel})` });
     }
     return out;
   });
@@ -307,16 +306,16 @@ test('every Settings page and dialog is readable on every preset × mode; hover 
   await expect(page.locator('section.group').first()).toBeVisible();
   await sweep('Global settings');
   // The Time zone map (Tasks 175, 182 and 185, always shown under its row): its text in the sweep, and its drawing
-  // measured on its own (the sweep leaves out svg): the lit and marked areas' edges and the strip's mark stand out at
-  // 3:1 or more, in every preset and mode.
+  // measured on its own (the sweep leaves out svg): the chosen and the pointed hour's shading against the plain land
+  // and sea, and the hours' words on their shading, in every preset and mode.
   const zoneFrame = page.getByTestId('zone-map-frame');
   await expect(zoneFrame).toBeVisible();
   await expect(page.getByTestId('zone-map').locator('[data-chosen-area]').first()).toBeAttached();
   await zoneFrame.scrollIntoViewIfNeeded();
-  // Pointing at the "+1" hour on the strip: every UTC+1 area lit up, edged, with the marked zone elsewhere.
-  await page.getByTestId('zone-map').locator('.cell[data-std="60"]').hover();
+  // Pointing at the "+1" hour along the bottom: UTC+1 shaded grey, with the chosen hour elsewhere.
+  await page.getByTestId('zone-map').locator('.hour[data-std="60"]').hover();
   await expect(page.getByTestId('zone-map').locator('[data-pointed-area]').first()).toBeVisible();
-  await expect(page.getByTestId('zone-map').locator('.cell.on')).toHaveCount(1);
+  await expect(page.getByTestId('zone-map').locator('.hour.on')).toHaveCount(1);
   for (const mode of MODES) {
     for (const preset of PRESETS) {
       await applyTheme(page, mode, tokens[preset][mode]);
