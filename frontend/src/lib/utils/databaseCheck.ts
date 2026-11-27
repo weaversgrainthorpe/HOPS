@@ -9,6 +9,8 @@ import { sizeText } from '$lib/backgrounds/backgroundManage';
 import { formatCount, countWords } from './formatCount';
 import { NO_REASON_SHORT } from './errors';
 import { tilesWords } from './importResult';
+import { formatDate, type DateStyle } from './dateTime';
+import { backupKindWords } from './backupRetention';
 
 export interface CheckFinding {
 	kind: 'damaged' | 'link' | 'data' | string;
@@ -76,6 +78,18 @@ export interface CheckPart {
 	counts?: DataCounts;
 	/** How many backup files were checked (the backups part, Task 187); `problems` is how many are damaged. */
 	backupsChecked?: number;
+	/** The backup files the backups part couldn't check, each with why (Task 187 review 2): named here by their date. */
+	uncheckedBackups?: UncheckedBackup[];
+}
+
+/** One backup file Check database couldn't check, as HOPS sent it. */
+export interface UncheckedBackup {
+	/** When it was made, UTC with a Z; absent when its details couldn't be read. */
+	createdAt?: string;
+	kind?: string;
+	/** Stands for the backups the check didn't reach (it was stopped). */
+	rest?: boolean;
+	why: string;
 }
 
 /** The damage HOPS has on record, whatever the latest check said (a quick check can't see all of it). */
@@ -143,7 +157,36 @@ function parsePart(raw: unknown): CheckPart | null {
 	}
 	const counts = parseCounts(o.counts);
 	if (counts) p.counts = counts;
+	if (Array.isArray(o.uncheckedBackups)) {
+		// One this page can't read is left out of the names (the reason's count still says how many).
+		p.uncheckedBackups = o.uncheckedBackups.flatMap((u): UncheckedBackup[] => {
+			if (!u || typeof u !== 'object') return [];
+			const x = u as Record<string, unknown>;
+			if (typeof x.why !== 'string') return [];
+			return [{ why: x.why, ...(typeof x.createdAt === 'string' && x.createdAt ? { createdAt: x.createdAt } : {}), ...(typeof x.kind === 'string' ? { kind: x.kind } : {}), ...(x.rest === true ? { rest: true } : {}) }];
+		});
+	}
 	return p;
+}
+
+/**
+ * The backups Check database couldn't check, in words (review 2, R2-1): "the backup from <date>" with THE date
+ * formatter in the page's Date and time style, as the backup rows name them; two in one minute add what made them,
+ * and the same kind too adds the seconds.
+ */
+function uncheckedWords(list: UncheckedBackup[], style?: DateStyle): string {
+	const minute = (u: UncheckedBackup) => (u.createdAt ? formatDate(u.createdAt, 'dateTime', style) : '');
+	const words = list.map((u) => {
+		if (u.rest) return `the rest (${u.why})`;
+		if (!u.createdAt) return `a backup file (${u.why})`;
+		const at = minute(u);
+		const same = list.filter((o) => o.createdAt && minute(o) === at);
+		const sameKind = same.filter((o) => (o.kind ?? '') === (u.kind ?? '')).length;
+		const when = sameKind > 1 ? formatDate(u.createdAt, 'dateTimeSeconds', style) : at;
+		return `the backup from ${when}${same.length > 1 ? ` (${backupKindWords(u.kind)})` : ''} (${u.why})`;
+	});
+	if (words.length <= 1) return words.join('');
+	return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
 }
 
 function parseResult(raw: unknown): CheckResult {
@@ -239,10 +282,13 @@ export function backupsPart(r: CheckResult): CheckPart | undefined {
  * What the check couldn't check, in words: HOPS's own list, plus the backups part when it couldn't check some
  * backups (Task 187), so that is "couldn't check", never "No problems found".
  */
-export function uncheckedList(r: CheckResult): string[] {
+export function uncheckedList(r: CheckResult, style?: DateStyle): string[] {
 	const out = [...(r.unchecked ?? [])];
 	const b = backupsPart(r);
-	if (b && b.state === 'couldnt') out.push(b.reason || "HOPS couldn't check the backups");
+	if (b && b.state === 'couldnt') {
+		const names = b.uncheckedBackups?.length ? `: ${uncheckedWords(b.uncheckedBackups, style)}` : '';
+		out.push((b.reason || "HOPS couldn't check the backups") + names);
+	}
 	return out;
 }
 
@@ -327,13 +373,14 @@ function couldntText(p: CheckPart): string {
 }
 
 /** One part's line from what HOPS sent. */
-function partLine(name: PartName, p: CheckPart | undefined, full: boolean): CheckedLine {
+function partLine(name: PartName, p: CheckPart | undefined, full: boolean, style?: DateStyle): CheckedLine {
 	const line = (state: string, tone: LineTone, text: string): CheckedLine => ({ part: name, state, tone, name: LINE_NAMES[name], text });
 	if (!p) return line('unknown', 'warning', UNREADABLE_PART);
 	const states = ['ok', 'problems', 'couldnt', 'skipped'];
 	if (!states.includes(p.state)) return line('unknown', 'warning', UNREADABLE_PART);
 	if (p.state === 'couldnt') {
 		let text = couldntText(p);
+		if (name === BACKUPS_PART && p.uncheckedBackups?.length) text += `: ${uncheckedWords(p.uncheckedBackups, style)}`;
 		// Backups HOPS couldn't all check: the damaged ones it found among the others are still said (review F11).
 		if (name === BACKUPS_PART && p.problems > 0 && p.backupsChecked !== undefined) {
 			text += `. Of the ${formatCount(p.backupsChecked)} checked, ${formatCount(p.problems)} ${p.problems === 1 ? 'is damaged: it is' : 'are damaged: they are'} marked in the list on Settings › Backups`;
@@ -401,7 +448,7 @@ function partLine(name: PartName, p: CheckPart | undefined, full: boolean): Chec
  * The "What was checked" lines, one per part, always all four: a part that didn't run says why. Check
  * database adds a fifth, the backups (Task 187).
  */
-export function checkedLines(r: CheckResult): CheckedLine[] {
+export function checkedLines(r: CheckResult, style?: DateStyle): CheckedLine[] {
 	const names: PartName[] = r.trigger === 'button' ? [...PART_NAMES, BACKUPS_PART] : [...PART_NAMES];
-	return names.map((name) => partLine(name, r.parts?.find((p) => p.part === name), r.full));
+	return names.map((name) => partLine(name, r.parts?.find((p) => p.part === name), r.full, style));
 }

@@ -198,6 +198,22 @@ type CheckPart struct {
 	// BackupsChecked is how many backup files were checked (backups, Task 187);
 	// Problems is how many of them are damaged.
 	BackupsChecked *int `json:"backupsChecked,omitempty"`
+	// UncheckedBackups are the backup files the backups part couldn't check,
+	// each with why (Task 187 review 2): the page names them by their date.
+	UncheckedBackups []UncheckedBackup `json:"uncheckedBackups,omitempty"`
+}
+
+// UncheckedBackup is one backup file Check database couldn't check.
+type UncheckedBackup struct {
+	// CreatedAt is when it was made, UTC with a Z; "" when its details
+	// couldn't be read (then it has no date to name it by).
+	CreatedAt string `json:"createdAt,omitempty"`
+	// Kind is what made it (BackupInfo.Kind).
+	Kind string `json:"kind,omitempty"`
+	// Rest: the check was stopped, and this stands for the backups not reached.
+	Rest bool `json:"rest,omitempty"`
+	// Why it couldn't be checked, in plain words.
+	Why string `json:"why"`
 }
 
 // DataCounts is what the data checker walked: filled in as it goes, so a check

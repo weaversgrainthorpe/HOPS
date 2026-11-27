@@ -129,8 +129,18 @@ func TestCheckSaysCouldntCheckApartFromDamaged(t *testing.T) {
 	if p.State != PartCouldnt || p.Problems != 1 {
 		t.Fatalf("backups part: %+v; want couldn't check with 1 damaged", p)
 	}
-	if strings.Contains(p.Reason, "hops-backup-") || !strings.Contains(p.Reason, "the backup from ") {
-		t.Fatalf("reason names the file, not the date: %q", p.Reason)
+	// Review 2 (R2-1): the backups it couldn't check are sent as data (when, in
+	// UTC with a Z, what made it, and why), for the page to word with its one
+	// date formatter; the reason itself holds no date and no file name.
+	if strings.Contains(p.Reason, "hops-backup-") || strings.Contains(p.Reason, "2026") || strings.Contains(p.Reason, "the backup from") {
+		t.Fatalf("reason holds a file name or a date: %q", p.Reason)
+	}
+	if len(p.UncheckedBackups) != 1 {
+		t.Fatalf("unchecked backups: %+v", p.UncheckedBackups)
+	}
+	u := p.UncheckedBackups[0]
+	if !strings.HasSuffix(u.CreatedAt, "Z") || u.Kind != "manual" || u.Why == "" {
+		t.Fatalf("unchecked backup: %+v", u)
 	}
 	if listed(t, bm)[filepath.Base(unreadable)].Damaged {
 		t.Fatal("a backup that couldn't be read was marked damaged")

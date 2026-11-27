@@ -65,7 +65,8 @@
   let others = $derived(last?.findings.filter((f) => f.kind !== 'damaged') ?? []);
   let notListed = $derived(last ? Math.max(0, last.count - last.findings.length) : 0);
   let progressText = $derived(running && status ? runningPartText(status) : null);
-  let lines = $derived(last ? checkedLines(last) : []);
+  // The lines follow the Date and time style (a backup it couldn't check is named by its date, Task 187).
+  let lines = $derived(last ? checkedLines(last, $dateStyle) : []);
   /** Each line's icon by its meaning (UI rulebook 58); the words always say the state too. */
   const LINE_ICON: Record<LineTone, string> = {
     ok: 'mdi:check-circle-outline',
@@ -190,7 +191,7 @@
         <Icon icon="mdi:alert-outline" width="18" />
         <span>
           HOPS couldn't finish checking its database ({when(last.checkedAt)}), so this is not "no problems":
-          {uncheckedList(last).join('; ') || (last.dataChecked ? 'a part of the check didn\'t run' : "HOPS's own data wasn't checked (HOPS was still starting)")}.
+          {uncheckedList(last, $dateStyle).join('; ') || (last.dataChecked ? 'a part of the check didn\'t run' : "HOPS's own data wasn't checked (HOPS was still starting)")}.
           {#if last.physical === 'unchecked'}HOPS still makes its backups, and marks each one on Settings › Backups as made while it couldn't check.{:else}The database file itself was checked and is sound.{/if}
           Click Check database to try again; if this keeps happening, see Settings › Logs.
         </span>

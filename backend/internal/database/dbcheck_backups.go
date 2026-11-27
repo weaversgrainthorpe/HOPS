@@ -34,14 +34,14 @@ func (bm *BackupManager) checkBackupFiles(ctx context.Context) CheckPart {
 		return part
 	}
 	checked, damaged := 0, 0
-	var couldnt []string
+	var couldnt []UncheckedBackup
 	// One whose details couldn't be read has no date to name it by.
 	for range listing.Unreadable {
-		couldnt = append(couldnt, "a backup file (its details couldn't be read)")
+		couldnt = append(couldnt, UncheckedBackup{Why: "its details couldn't be read"})
 	}
 	for _, b := range list {
 		if ctx.Err() != nil {
-			couldnt = append(couldnt, "the rest (the check was stopped)")
+			couldnt = append(couldnt, UncheckedBackup{Rest: true, Why: "the check was stopped"})
 			break
 		}
 		bad, err := bm.checkOneBackup(b.Path)
@@ -49,12 +49,12 @@ func (bm *BackupManager) checkBackupFiles(ctx context.Context) CheckPart {
 			continue // deleted meanwhile
 		}
 		if err != nil {
-			couldnt = append(couldnt, backupWords(b)+" ("+plainerr.Reason(err)+")")
+			couldnt = append(couldnt, uncheckedOf(b, plainerr.Reason(err)))
 			continue
 		}
 		checked++
 		if err := bm.markDamaged(b.Name, bad); err != nil {
-			couldnt = append(couldnt, backupWords(b)+" (its mark couldn't be saved: "+plainerr.Reason(err)+")")
+			couldnt = append(couldnt, uncheckedOf(b, "its mark couldn't be saved: "+plainerr.Reason(err)))
 		}
 		if bad {
 			damaged++
@@ -68,7 +68,8 @@ func (bm *BackupManager) checkBackupFiles(ctx context.Context) CheckPart {
 	}
 	if len(couldnt) > 0 {
 		part.State = PartCouldnt
-		part.Reason = fmt.Sprintf("HOPS couldn't check %d of the backups: %s", len(couldnt), joinWords(couldnt))
+		part.Reason = fmt.Sprintf("HOPS couldn't check %d of the backups", len(couldnt))
+		part.UncheckedBackups = couldnt
 	}
 	return part
 }
@@ -108,9 +109,12 @@ func (bm *BackupManager) checkOneBackup(path string) (damaged bool, err error) {
 // unreadable).
 var checkBackupPlain = checkBackupFile
 
-// backupWords names a backup in a check's words: "the backup from <when>" in
-// the HOPS time zone, never its file name (review F11).
-func backupWords(b BackupInfo) string { return "the backup from " + hopstime.Words(b.CreatedAt) }
+// uncheckedOf is a backup the check couldn't check, as data: when it was made
+// (UTC, with a Z), what made it, and why. The page words it with its one date
+// formatter, as the rows do (review 2, R2-1), never a date the server wrote.
+func uncheckedOf(b BackupInfo, why string) UncheckedBackup {
+	return UncheckedBackup{CreatedAt: hopstime.Stamp(b.CreatedAt), Kind: b.Kind, Why: why}
+}
 
 // markDamaged writes or removes the damaged mark beside the backup name.
 func (bm *BackupManager) markDamaged(name string, damaged bool) error {
@@ -122,19 +126,4 @@ func (bm *BackupManager) markDamaged(name string, damaged bool) error {
 		return err
 	}
 	return nil
-}
-
-// joinWords lists items as "a", "a and b", "a, b and c".
-func joinWords(items []string) string {
-	switch len(items) {
-	case 0:
-		return ""
-	case 1:
-		return items[0]
-	}
-	out := items[0]
-	for _, it := range items[1 : len(items)-1] {
-		out += ", " + it
-	}
-	return out + " and " + items[len(items)-1]
 }
