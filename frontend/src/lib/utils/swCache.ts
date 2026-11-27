@@ -75,8 +75,9 @@ export const ON_DEMAND_PREFIX = '/party/';
 
 /**
  * Built files kept only once used, never at install: the time zone map's two files (its zone areas, about
- * about 295 KB with the land it draws, and its zones' hours), which only Settings › Global settings › Time zone draws. They are built as files
- * named after their source (lib/settings/zoneMap.ts imports them with ?url), so they are known by name.
+ * 295 KB with the land it draws, and its zones' hours), which only Settings › Global settings › Time zone
+ * draws. They are built as files named after their source (lib/settings/zoneMap.ts imports them with ?url),
+ * so they are known by name.
  */
 const ON_OPEN_ONLY = /\/_app\/immutable\/assets\/zone-(shapes|hours)\.[^/.]+\.json$/;
 

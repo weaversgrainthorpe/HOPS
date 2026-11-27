@@ -247,9 +247,11 @@ That points git at `scripts/hooks`:
   the commit; fix what it says. Don't bypass it with `--no-verify`. The
   guards read the working tree, so commit whole files (`git commit --
   <paths>`), not part-staged ones.
-- **commit-msg** refuses a robot or "Generated with …" attribution line, and a
+- **commit-msg** refuses a robot or "Generated with …" attribution line, a
   waiver added or widened without the owner's approval (RULES-FOR-AGENTS.md
-  §9).
+  §9), and a private name or home-network address. That last check needs the
+  maintainers' own list of private names, which isn't in the repository:
+  without it, the hook can't check, and stops the commit as "couldn't check".
 - **pre-push** needs a clean checkout of the commit being pushed. It runs
   every guard again, checks the commits being pushed (and shows any waiver
   approval in them for confirmation), the version numbers, the Go build and
