@@ -19,6 +19,12 @@ const VOCAB: Record<string, string> = {
   // The pencil is Edit… alone; Rename has its own (shared/actions.ts, B2).
   rename: 'mdi:form-textbox'
 };
+// R24, one icon one meaning (owner-approved 2026-11-27, Task 187): the pin means "kept until you
+// delete it" and nothing else. mdi:pin (pinned) and mdi:pin-outline (not pinned) are drawn only by the
+// backup rows' pin button, so no other screen borrows the glyph for another meaning.
+const PIN_ICONS = ['mdi:pin', 'mdi:pin-outline'];
+const PIN_OWNERS = new Set(['lib/components/admin/BackupsPanel.svelte']);
+
 // Retired for the actions above (and for Select file, which is mdi:folder-open-outline), plus the
 // names the audit moved off: airplay and home-export-outline (now export), landscape (now
 // image-filter-hdr). mdi:workflow is not here: it is a stored-value alias, kept in icon-keep.txt.
@@ -64,6 +70,20 @@ describe('icon vocabulary', () => {
       });
     }
     expect(bad).toEqual([]);
+  });
+
+  it('the pin (kept until you delete it) is drawn only by the backup rows\' pin button', () => {
+    const hits: string[] = [];
+    for (const { rel, lines } of files) {
+      if (PIN_OWNERS.has(rel)) continue;
+      lines.forEach((line, i) => {
+        for (const m of line.match(ICON_RE) ?? []) if (PIN_ICONS.includes(m)) hits.push(`${rel}:${i + 1} ${m}`);
+      });
+    }
+    expect(hits).toEqual([]);
+    // And the owner does draw it, so the check above never passes over nothing.
+    const owner = files.find((f) => PIN_OWNERS.has(f.rel));
+    expect(owner?.lines.join('\n')).toMatch(/mdi:pin-outline/);
   });
 
   it('the retired upload/download/tray glyphs are gone from shipped source', () => {
