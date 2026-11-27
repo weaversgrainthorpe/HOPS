@@ -387,6 +387,7 @@ test.describe('Time zone map', () => {
 
 	// Owner, 2026-11-27 (review 3, finding 7): "Map from about 1000 px … 1024 px laptops see the map. Labels still never overlap."
 	test('a 1024 px window at the usual text size shows the map, its hour words readable', async ({ page }) => {
+		await page.addInitScript(() => localStorage.setItem('hops_theme', 'light'));
 		await page.setViewportSize({ width: 1024, height: 900 });
 		await page.goto('/settings/global#time-zone');
 		await expect(page.getByTestId('zone-map-frame')).toBeVisible();
@@ -398,13 +399,15 @@ test.describe('Time zone map', () => {
 
 	// Review 3, finding 6: at the switch point, just wide enough shows the map (readable), just too narrow the drop-down.
 	test('the switch: a window just wide enough for the hour words shows the map; just narrower, the drop-down', async ({ page }) => {
-		await page.setViewportSize({ width: 1280, height: 900 });
+		// Measured at 1000 px: under 1024 px the settings page lays out narrower margins, so the map's share of the
+		// window differs above and below that width.
+		await page.setViewportSize({ width: 1000, height: 900 });
 		await page.goto('/settings/global#time-zone');
 		const frame = page.getByTestId('zone-map-frame');
 		await expect(frame).toBeVisible();
 		const need = Number(await page.getByTestId('zone-map').getAttribute('data-cell-need'));
 		expect(need).toBeGreaterThanOrEqual(24);
-		const offset = 1280 - (await frame.boundingBox())!.width;
+		const offset = 1000 - (await frame.boundingBox())!.width;
 		const at = Math.ceil(need * 24 + offset) + 2;
 		await page.setViewportSize({ width: at, height: 900 });
 		await expect(frame).toBeVisible();
