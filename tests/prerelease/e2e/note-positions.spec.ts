@@ -284,6 +284,9 @@ test('the dialog sets each choice, only for its shape, and saves it', async ({ p
   await expect(dlg).toHaveCount(0);
   // On the chosen side, and drooping already while editing (Task 194: the same in both modes).
   await expect(node(page, f.id('dialog')).locator('.note-shape')).toHaveAttribute('data-note-pin-at', 'right');
+  // Measured once the dialog has gone and the note has been measured in its new shape (a read in the same frame as
+  // the shape change can see the note's first, unmeasured box).
+  await flourishesDone(page);
   const tfEdit = await node(page, f.id('dialog')).locator('.entry-container').evaluate((el) => getComputedStyle(el).transform);
   expect(tfEdit).not.toBe('none');
   await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: 'Save' }).click();
