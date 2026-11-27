@@ -6,6 +6,14 @@ import ZoneMap from './ZoneMap.svelte';
 import { hourBands, loadedZoneMap, loadZoneMap, readPath, readZoneMap, type ZoneHours, type ZoneMapData } from '$lib/settings/zoneMap';
 import { readMapFileFromDisk } from '../../../test/zoneMapFiles';
 
+// jsdom has no canvas: ZoneMap measures its hour words without one (its own fallback), so getContext answers null
+// here rather than printing jsdom's "Not implemented" line for every map drawn (branch review W4).
+let noCanvas: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+	noCanvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => null);
+});
+afterEach(() => noCanvas.mockRestore());
+
 // Tasks 175, 176, 182 and 185: the world map under Settings › Global settings › Time zone, the row's one way in. A plain
 // map (owner, 2026-11-26: "shading of timezone, not countries"): the chosen hour is shaded as a band (its strip of the
 // sea and every area on it), and the hour under the pointer more lightly. A click on land picks that place's own zone;

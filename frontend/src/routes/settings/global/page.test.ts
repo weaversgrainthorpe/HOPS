@@ -58,6 +58,14 @@ beforeEach(() => {
 	listSettings.mockResolvedValue({ settings: [LOG, PORT] });
 });
 
+// jsdom has no canvas: ZoneMap measures its hour words without one (its own fallback), so getContext answers null
+// here rather than printing jsdom's "Not implemented" line for every map drawn (branch review W4).
+let noCanvas: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+	noCanvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => null);
+});
+afterEach(() => noCanvas.mockRestore());
+
 describe('/settings/global: a setting changed in another tab (AU7)', () => {
 	it('on a return with nothing typed, the fresh values replace the shown ones', async () => {
 		render(Page);
