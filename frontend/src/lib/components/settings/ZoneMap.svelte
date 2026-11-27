@@ -23,6 +23,8 @@
   import {
     bandAtX,
     bandDefaultZone,
+    offsetText,
+    zoneHoursOf,
     bandIndexOf,
     bandStrips,
     bandZones,
@@ -113,6 +115,14 @@
   const litStrips = $derived(map && litBand !== null ? bandStrips(map, map.bands[litBand].std) : []);
   const pointedStd = $derived(map && pointed !== null ? (map.bands[pointed]?.std ?? null) : null);
 
+  /** The row's zone shades nothing (review 1, finding 9): its hour has no place on the map (UTC-12), or nobody here
+   *  knows it; said under the map, never left blank. */
+  const unshaded = $derived.by(() => {
+    if (!map || !value || chosenBand >= 0) return '';
+    const h = zoneHoursOf(value, map);
+    return h ? `${offsetText(h.std)} isn't an hour on the map, so nothing is shaded.` : "The time zone in use isn't one on the map, so nothing is shaded.";
+  });
+
   /** A click that picked nothing or can't be picked, said. */
   let problem = $state('');
 
@@ -148,6 +158,18 @@
     if (pointed === -1) pointed = null;
   }
 
+  /** Choose an hour (from the sea, the hours along the bottom or the keyboard): its most common rules, through a place
+   *  on the map that may stand for it; said, and nothing chosen, when no place on the map keeps that hour. */
+  function pickHour(band: number) {
+    if (!map) return;
+    const zone = bandDefaultZone(map, band);
+    if (!zone) {
+      problem = `Couldn't choose ${offsetText(map.bands[band].std)}: no place on the map keeps that hour. Choose another hour.`;
+      return;
+    }
+    pick(zone);
+  }
+
   function pick(zone: string) {
     const why = whyNot(zone);
     problem = why;
@@ -169,7 +191,7 @@
       return;
     }
     problem = '';
-    if (band !== chosenBand) pick(bandDefaultZone(map, band));
+    if (band !== chosenBand) pickHour(band);
   }
 
   /** A click on an hour along the bottom (or on +13 or +14 above): that hour, with its most common rules. */
@@ -177,7 +199,7 @@
     if (!map) return;
     const band = map.bands.findIndex((b) => b.std === std);
     if (band < 0 || band === chosenBand) return;
-    pick(bandDefaultZone(map, band));
+    pickHour(band);
   }
   const chosenStd = $derived(map && chosenBand >= 0 ? map.bands[chosenBand].std : null);
   /** Whether an hour is in use (some zone keeps it) and so can be chosen. */
@@ -196,11 +218,11 @@
       map.bands.forEach((b, i) => {
         if (Math.abs(b.std) < Math.abs(map!.bands[from].std)) from = i;
       });
-      pick(bandDefaultZone(map, from));
+      pickHour(from);
       return;
     }
     const to = Math.min(map.bands.length - 1, Math.max(0, from + step));
-    if (to !== from) pick(bandDefaultZone(map, to));
+    if (to !== from) pickHour(to);
   }
 </script>
 
@@ -292,6 +314,9 @@
           >{/if}{hourWord(h)}</span>
       {/each}
     </div>
+    {#if unshaded}
+      <p class="hint unshaded" data-testid="zone-map-unshaded">{unshaded}</p>
+    {/if}
     {#if problem}
       <p class="field-error" role="alert" data-testid="zone-map-problem">{problem}</p>
     {/if}
@@ -363,6 +388,9 @@
     right: 0;
     text-align: center;
     cursor: pointer;
+  }
+  .unshaded {
+    margin: 0.5rem 0 0;
   }
   /* The licence's credit: one short line, small and grey, at the very bottom. */
   .credit {

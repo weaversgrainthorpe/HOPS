@@ -2116,7 +2116,11 @@ sets the tick box as that place does (and keeps that place's own summer dates);
 a click on the sea or on an hour starts from the rules most places on that hour
 use, and you can tick or untick it. Where every place on an hour does the same,
 the tick box shows that, dimmed, and says why (*No place on UTC+5:30 changes the
-clock for summer time.*). With the keyboard, Tab to the map and use **Left** and
+clock for summer time.*). Where places on one hour change their clocks on
+different dates (UTC+2, for example: Europe, Egypt and Israel), the tick box
+gives the dates most of them use, and a line under it says *Places on this
+hour change their clocks on different dates. If yours is wrong, click your own
+area on the map.* With the keyboard, Tab to the map and use **Left** and
 **Right** to choose the next hour west or east; Tab on to the tick box.
 Then click **Save** on the row; **Discard** goes back to the saved zone,
 and **Reset to default** goes back to the time zone of the computer HOPS

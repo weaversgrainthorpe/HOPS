@@ -983,6 +983,56 @@ describe('/settings/global: Time zone', () => {
 		await waitFor(() => expect(save).toHaveBeenCalledWith('time.zone', 'Australia/Brisbane'));
 	});
 
+	it('review 1, finding 1: a saved link zone with summer time (Europe/Amsterdam) unticks to that hour with none, and ticks back', async () => {
+		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'Europe/Amsterdam', fromComputer: undefined, zones: [...ZONES, 'Europe/Amsterdam', 'Africa/Algiers'] }] });
+		render(Page);
+		const l = await label();
+		await screen.findByTestId('zone-map-frame');
+		const box = (await screen.findByRole('checkbox', { name: 'Change the clock for summer time' })) as HTMLInputElement;
+		expect(box.checked).toBe(true);
+		await fireEvent.click(box);
+		expect(box.checked).toBe(false);
+		expect(screen.getByTestId('time-zone-said').textContent).toBe('Time zone: UTC+1, no summer time');
+		expect(button(rowOf(l), 'Save')!.disabled).toBe(false);
+		await fireEvent.click(box);
+		expect(screen.getByTestId('time-zone-said').textContent).toBe('Time zone: UTC+1, with summer time');
+		expect(button(rowOf(l), 'Save')!.disabled).toBe(true);
+	});
+
+	it('review 1, finding 3: Discard forgets the place clicked, so ticking again never brings back a discarded place', async () => {
+		listSettings.mockResolvedValue({
+			settings: [{ ...TZ, value: 'America/Halifax', fromComputer: undefined, zones: [...ZONES, 'America/Halifax', 'America/Santiago', 'America/Barbados'] }]
+		});
+		render(Page);
+		const l = await label();
+		const frame = await screen.findByTestId('zone-map-frame');
+		const [cx, cy] = project(-70.6, -33.4) as [number, number]; // Santiago, Chile: UTC-4 with its own summer dates
+		await fireEvent.click(frame, { clientX: cx, clientY: cy });
+		await fireEvent.click(button(rowOf(l), 'Discard')!);
+		const box = (await screen.findByRole('checkbox', { name: 'Change the clock for summer time' })) as HTMLInputElement;
+		await fireEvent.click(box); // untick: UTC-4 with no summer time
+		await fireEvent.click(box); // tick again: back to the saved zone, never Chile's
+		// Nothing is left to save: the row is the saved zone again.
+		expect(button(rowOf(l), 'Save')!.disabled).toBe(true);
+	});
+
+	it('owner, 2026-11-27 (finding 4): under the tick box, on an hour whose places change on different dates, one line says so', async () => {
+		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'Africa/Cairo', fromComputer: undefined, zones: [...ZONES, 'Africa/Cairo'] }] });
+		render(Page);
+		await screen.findByTestId('zone-map-frame');
+		expect((await screen.findByTestId('time-zone-mixed-dates')).textContent).toBe(
+			'Places on this hour change their clocks on different dates. If yours is wrong, click your own area on the map.'
+		);
+	});
+
+	it('owner, 2026-11-27 (finding 4): on an hour with one set of summer dates, no such line', async () => {
+		listSettings.mockResolvedValue({ settings: [TZ] });
+		render(Page);
+		await screen.findByTestId('zone-map-frame');
+		await screen.findByRole('checkbox', { name: 'Change the clock for summer time' });
+		expect(screen.queryByTestId('time-zone-mixed-dates')).toBeNull();
+	});
+
 	it('an hour where every place is of one kind: the tick box shows it, dimmed, with why', async () => {
 		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'Asia/Kolkata', fromComputer: undefined, zones: [...ZONES, 'Asia/Kolkata'] }] });
 		render(Page);

@@ -246,6 +246,34 @@ describe('the Time zone map', () => {
 		expect(screen.getByTestId('zone-map-frame').compareDocumentPosition(under) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 
+	it('review 1, finding 9: a saved zone whose hour has no place on the map says so under the map; one nobody knows too', async () => {
+		const { rerender } = show('Hops/Unknown');
+		await frame();
+		expect(screen.getByTestId('zone-map-unshaded').textContent).toBe("The time zone in use isn't one on the map, so nothing is shaded.");
+		await rerender({ value: 'Etc/GMT+12' });
+		expect(screen.getByTestId('zone-map-unshaded').textContent).toBe("UTC-12 isn't an hour on the map, so nothing is shaded.");
+		await rerender({ value: 'Europe/Paris' });
+		expect(screen.queryByTestId('zone-map-unshaded')).toBeNull();
+	});
+
+	it('review 1, finding 2: an hour with no place to stand for it is said, and nothing is chosen', async () => {
+		const casey: ZoneMapData = { ...MAP, zones: [...MAP.zones, 'Antarctica/Casey'], hours: new Map([...HOURS, ['Antarctica/Casey', { std: 480, summer: null }]]) };
+		casey.bands = hourBands(casey.zones, casey.hours);
+		const { onpick } = show('', { load: async () => casey });
+		await frame();
+		await fireEvent.click(document.querySelector('.hour[data-std="480"]')!);
+		expect(onpick).not.toHaveBeenCalled();
+		expect(problem()).toBe("Couldn't choose UTC+8: no place on the map keeps that hour. Choose another hour.");
+	});
+
+	it('owner, 2026-11-27 (finding 13): a half hour chosen tints its own narrow column and its land; no cell is filled', async () => {
+		show('Asia/Kolkata');
+		await frame();
+		expect(chosen()).toEqual(['Asia/Kolkata']);
+		expect(screen.getByTestId('zone-map-chosen-strip').getAttribute('width')).toBe('75');
+		expect(document.querySelectorAll('.hour.chosen, .above.chosen')).toHaveLength(0);
+	});
+
 	it('no city or zone name in any word on show or given to a screen reader, whatever is chosen', async () => {
 		const { rerender } = show('Europe/Paris', { zones: ['Europe/London'] });
 		const f = await frame();

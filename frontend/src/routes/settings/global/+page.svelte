@@ -32,7 +32,7 @@
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import ZoneMap from '$lib/components/settings/ZoneMap.svelte';
-  import { loadedZoneMap, offsetText, summerTick, summerZone, zoneHourLabel, zoneHoursWords, type ZoneMapData } from '$lib/settings/zoneMap';
+  import { loadedZoneMap, mixedDates, offsetText, summerTick, summerZone, zoneHourLabel, zoneHoursWords, type ZoneMapData } from '$lib/settings/zoneMap';
   import { browserKnowsZone } from '$lib/utils/dateTime';
   import { get } from 'svelte/store';
 
@@ -436,6 +436,8 @@
     try {
       // Also re-reads what depends on the global values (status-check levels, notices, badges).
       await saveGlobalSetting(s.key, value);
+      // The place last clicked belonged to the pick now saved; the tick box starts again from the saved zone.
+      delete zoneClicked[s.key];
       // Update the in-memory record so the dirty indicator clears.
       if (follow) {
         // What "the computer's zone" now means (and whether HOPS asks again) is the server's to say.
@@ -492,7 +494,10 @@
     // The zone in the row before the first change is the place to go back to, as a click on it would be.
     if (!zoneClicked[s.key]) zoneClicked[s.key] = String(drafts[s.key] ?? '');
     const zone = summerZone(map, String(drafts[s.key] ?? ''), on, zoneClicked[s.key]);
-    if (!zone) return;
+    if (!zone) {
+      perKeyError[s.key] = `Couldn't change the summer time: no place on the map on this hour ${on ? 'changes' : 'keeps'} its clock${on ? ' for summer time' : ' all year'}. Choose another hour.`;
+      return;
+    }
     if (!(s.zones ?? []).includes(zone) || !browserKnowsZone(zone)) {
       perKeyError[s.key] = "Couldn't change the summer time: this browser or this HOPS doesn't know that time zone. Choose another place on the map.";
       return;
@@ -573,6 +578,8 @@
   function reset(s: SettingDef) {
     setShown(s, s.value);
     zoneFollow[s.key] = false;
+    // The place last clicked goes with what was discarded (review 1 of Task 185, finding 3).
+    delete zoneClicked[s.key];
     perKeyError[s.key] = '';
     sayZone(s);
   }
@@ -581,6 +588,7 @@
     setShown(s, s.default);
     // The time zone's default is "follow the computer HOPS runs on", not that zone's name.
     if (s.type === 'time_zone') zoneFollow[s.key] = true;
+    delete zoneClicked[s.key];
     perKeyError[s.key] = '';
     sayZone(s);
   }
@@ -1160,6 +1168,10 @@
                   </label>
                   {#if !tick.canChange}
                     <p class="hint summer-why" id={`setting-${s.key}-summer-why`} data-testid="time-zone-summer-why">{summerReason(tick.std, tick.on)}</p>
+                  {/if}
+                  {#if $loadedZoneMap && mixedDates($loadedZoneMap, String(drafts[s.key] ?? ''))}
+                    <!-- Owner, 2026-11-27: only on an hour whose places change their clocks on different dates. -->
+                    <p class="hint summer-why" data-testid="time-zone-mixed-dates">Places on this hour change their clocks on different dates. If yours is wrong, click your own area on the map.</p>
                   {/if}
                   {#if perKeyError[s.key]}
                     <p class="field-error" role="alert">{perKeyError[s.key]}</p>

@@ -27,6 +27,7 @@ import {
 	bandIndexOf,
 	summerTick,
 	summerZone,
+	mixedDates,
 	type ZoneHours,
 	type ZoneMapData
 } from './zoneMap';
@@ -460,6 +461,50 @@ describe('choosing an hour, and its summer time', () => {
 		expect(summerZone(map, 'Africa/Tripoli', true, 'Asia/Jerusalem')).toBe('Asia/Jerusalem');
 		expect(summerZone(map, 'Africa/Tripoli', true)).toBe('Europe/Sofia');
 		expect(summerZone(map, 'Asia/Kolkata', true)).toBe('');
+	});
+});
+
+// Review 1 of Task 185.
+describe('review 1: the tick box and the stand-ins', () => {
+	it('finding 1: a saved zone that is a link (Europe/Amsterdam) unticks to that hour with no summer time, and ticks back', async () => {
+		const map = await loadZoneMap(readMapFileFromDisk);
+		expect(summerTick(map, 'Europe/Amsterdam')).toEqual({ std: 60, on: true, canChange: true });
+		expect(summerZone(map, 'Europe/Amsterdam', false, 'Europe/Amsterdam')).toBe('Africa/Algiers');
+		expect(summerZone(map, 'Africa/Algiers', true, 'Europe/Amsterdam')).toBe('Europe/Amsterdam');
+	});
+	it('finding 2: no zone without an area on the map, and no Antarctica/* zone, ever stands for an hour', async () => {
+		const map = await loadZoneMap(readMapFileFromDisk);
+		const drawn = new Set(map.shapes.map((z) => z.zone));
+		for (let band = 0; band < map.bands.length; band++) {
+			const zone = bandDefaultZone(map, band);
+			expect(zone.startsWith('Antarctica/'), `${map.bands[band].std}: ${zone}`).toBe(false);
+			expect(drawn.has(zone), `${map.bands[band].std}: ${zone}`).toBe(true);
+			for (const on of [true, false]) {
+				const z = summerZone(map, zone, on);
+				if (z) expect(drawn.has(z) && !z.startsWith('Antarctica/'), `${map.bands[band].std} ${on}: ${z}`).toBe(true);
+			}
+		}
+		const at = (std: number) => bandDefaultZone(map, map.bands.findIndex((b) => b.std === std));
+		expect(at(480)).not.toBe('Antarctica/Casey');
+		expect(at(-180)).not.toBe('Antarctica/Palmer');
+	});
+	it('finding 2: an hour whose only places have no area on the map has no stand-in', () => {
+		const sq = 'M0 0l10 0 0 10-10 0z';
+		const hours = new Map<string, ZoneHours>([
+			['Europe/Paris', PARIS_HOURS],
+			['Antarctica/Casey', { std: 480, summer: null }]
+		]);
+		const zones = ['Europe/Paris', 'Antarctica/Casey'];
+		const map: ZoneMapData = { width: 3600, height: 2112, shapes: [{ zone: 'Europe/Paris', d: sq, ...readPath(sq) }], land: sq, zones, hours, bands: hourBands(zones, hours), links: {} };
+		expect(bandDefaultZone(map, map.bands.findIndex((b) => b.std === 480))).toBe('');
+		expect(summerTick(map, 'Antarctica/Casey')).toEqual({ std: 480, on: false, canChange: false });
+	});
+	it('finding 4: an hour whose places change their clocks on different dates is said to be one', async () => {
+		const map = await loadZoneMap(readMapFileFromDisk);
+		expect(mixedDates(map, 'Africa/Cairo')).toBe(true); // UTC+2: Europe's, Egypt's, Israel's, Gaza's
+		expect(mixedDates(map, 'America/Santiago')).toBe(true); // UTC-4: Bermuda's and Chile's
+		expect(mixedDates(map, 'Europe/Paris')).toBe(false); // UTC+1: one kind of summer time
+		expect(mixedDates(map, 'Asia/Kolkata')).toBe(false);
 	});
 });
 

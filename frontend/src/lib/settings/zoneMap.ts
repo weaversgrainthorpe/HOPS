@@ -306,13 +306,36 @@ export function bandZones(map: ZoneMapData, band: number): string[] {
 	return map.bands[band]?.groups.flatMap((g) => g.zones) ?? [];
 }
 
-/** The zone choosing an hour from the strip or the keyboard stands for: the first listed of the group with the most
- *  zones in that hour (the first such group on a tie), so the summer-time choice starts on the most common rules. */
+/** The zones that may stand for an hour or a kind of summer time (review 1 of Task 185, finding 2): each has an area on
+ *  the map, and none is in Antarctica (research stations, whose rules tzdata changes again and again). Worked out once a
+ *  map. */
+const standIns = new WeakMap<ZoneMapData, Set<string>>();
+function mayStandFor(map: ZoneMapData, zone: string): boolean {
+	let set = standIns.get(map);
+	if (!set) {
+		set = new Set(map.shapes.map((z) => z.zone).filter((z) => !z.startsWith('Antarctica/')));
+		standIns.set(map, set);
+	}
+	return set.has(zone);
+}
+
+/** The group of an hour (of one kind of summer time, or either) with the most zones that may stand for it (the first
+ *  such group on a tie), and its first listed such zone; null when none may. */
+function commonest(map: ZoneMapData, band: number, summer?: boolean): { group: HourGroup; zone: string } | null {
+	let best: { group: HourGroup; zone: string; count: number } | null = null;
+	for (const g of map.bands[band]?.groups ?? []) {
+		if (summer !== undefined && !!g.hours.summer !== summer) continue;
+		const ok = g.zones.filter((z) => mayStandFor(map, z));
+		if (ok.length && (!best || ok.length > best.count)) best = { group: g, zone: ok[0], count: ok.length };
+	}
+	return best;
+}
+
+/** The zone choosing an hour from the strip, the sea or the keyboard stands for: the first listed (with an area on the
+ *  map, never in Antarctica) of the group with the most such zones in that hour, so the summer-time choice starts on the
+ *  most common rules. '' when no place on the map keeps that hour. */
 export function bandDefaultZone(map: ZoneMapData, band: number): string {
-	const groups = map.bands[band]?.groups ?? [];
-	let best = groups[0];
-	for (const g of groups) if (g.zones.length > best.zones.length) best = g;
-	return best?.zones[0] ?? '';
+	return commonest(map, band)?.zone ?? '';
 }
 
 /** The hour band whose plain 15° strip (offset × 15°, ± 7.5°) a point of the sea is in (owner, 2026-11-26: a click
@@ -349,29 +372,36 @@ export interface SummerTick {
 	canChange: boolean;
 }
 
-const hasSummer = (map: ZoneMapData, zone: string) => !!map.hours.get(zone)?.summer;
+/** Whether a zone has summer time: its own hours, or (a link, Europe/Amsterdam) its area's (review 1, finding 1). */
+const hasSummer = (map: ZoneMapData, zone: string) => !!hoursIn(map, zone)?.summer;
 
-/** The tick box for a zone's hour, or null when the zone has no hour on the map. */
+/** The tick box for a zone's hour, or null when the zone has no hour on the map. It can be changed only when the hour
+ *  has a place of each kind that may stand for it. */
 export function summerTick(map: ZoneMapData, zone: string): SummerTick | null {
 	const band = bandIndexOf(map, zone);
 	const h = hoursIn(map, zone);
 	if (band < 0 || !h) return null;
-	const groups = map.bands[band].groups;
-	return { std: h.std, on: !!h.summer, canChange: groups.some((g) => g.hours.summer) && groups.some((g) => !g.hours.summer) };
+	return { std: h.std, on: !!h.summer, canChange: !!commonest(map, band, true) && !!commonest(map, band, false) };
+}
+
+/** Whether the places on a zone's hour change their clocks on different dates (more than one set of summer dates that
+ *  places on the map keep), so the tick box's choice may not be theirs (owner, 2026-11-27: one line says so). */
+export function mixedDates(map: ZoneMapData, zone: string): boolean {
+	const band = bandIndexOf(map, zone);
+	if (band < 0) return false;
+	return map.bands[band].groups.filter((g) => g.hours.summer && g.zones.some((z) => mayStandFor(map, z))).length > 1;
 }
 
 /**
- * The zone the tick box changes the row to: the place clicked, when it is in that hour and of that kind (so a place
- * keeps its own summer dates); else the first listed of that hour's most common rules of that kind (the most zones).
- * '' when the hour has no place of that kind.
+ * The zone the tick box changes the row to: the place clicked (or the zone in the row before the first change), when
+ * it is in that hour and of that kind (so a place keeps its own summer dates); else the first listed (with an area on
+ * the map, never in Antarctica) of that hour's most common rules of that kind. '' when the hour has no such place.
  */
 export function summerZone(map: ZoneMapData, zone: string, on: boolean, clicked = ''): string {
 	const band = bandIndexOf(map, zone);
 	if (band < 0) return '';
 	if (clicked && bandIndexOf(map, clicked) === band && hasSummer(map, clicked) === on) return clicked;
-	let best: HourGroup | null = null;
-	for (const g of map.bands[band].groups) if (!!g.hours.summer === on && (!best || g.zones.length > best.zones.length)) best = g;
-	return best?.zones[0] ?? '';
+	return commonest(map, band, on)?.zone ?? '';
 }
 
 /** An offset from UTC in words: "UTC", "UTC+1", "UTC-3:30", "UTC+5:45". */
