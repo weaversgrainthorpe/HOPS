@@ -90,7 +90,7 @@ export interface Entry {
   /**
    * Task 139 (notes only; each kept whatever the shape, as `pin` is; missing = the default, today's look): where a
    * Speech bubble's tail or a Thought bubble's bubbles sit (missing = left), where a Pinned note's pin goes (missing =
-   * centre), whether a Pinned note with its pin at the left or right droops in view mode (missing = no), and which
+   * centre), whether a Pinned note with its pin at the left or right droops (missing = no), and which
    * bottom corner of a Sticky note is folded (missing = right).
    */
   noteTail?: NoteTail;

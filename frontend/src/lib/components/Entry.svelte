@@ -158,11 +158,12 @@
   const noteLook = $derived({ tape: entry.tape, pin: entry.pin, tail: entry.noteTail, pinAt: entry.notePinAt, fold: entry.noteFold });
   const shapeInset = $derived(shaped ? noteShapeParts(noteShape, shapeBox, noteLook).inset : null);
   /**
-   * A drooping Pinned note (Task 139): in view mode only, the whole note (its paper, pin, text and More…) turns a little
-   * about its pin. In the editor it is drawn straight, so ticks, drag, resize and the handles work as ever. Static: no
-   * transition, so nothing moves when editing starts or stops.
+   * A drooping Pinned note (Task 139): the whole note (its paper, pin, text and More…) turns a little about its pin, the
+   * same in view and edit mode (Task 194, owner 2026-11-27: "Droop in both modes"), so nothing moves when editing starts
+   * or stops (R9). The editor's marks (tick box, pencil, width handle, selection ring) are the tile's own, outside this
+   * turned part (ContainerView), so they stay on the tile's box. Static: no transition.
    */
-  const droop = $derived(isNote ? noteDroop(noteShape, shapeBox, { ...noteLook, droop: entry.noteDroop }, inEditor) : null);
+  const droop = $derived(isNote ? noteDroop(noteShape, shapeBox, { ...noteLook, droop: entry.noteDroop }) : null);
   /** The note's own padding inside its shape's room: fixed on a wide note, 5% of its shorter side on a square one. */
   const notePad = $derived.by(() => {
     if (wideNote) return NOTE_WIDE_PAD;
@@ -653,11 +654,18 @@
     width: 100%;
     height: 100%;
   }
-  /* A drooping Pinned note (Task 139): turned about its pin by its inline transform, from its top-left corner. Never
-     animated (nothing moves when editing starts or stops, with or without reduced motion). */
+  /* A drooping Pinned note (Task 139): turned about its pin by its inline transform, from its top-left corner, the same
+     in view and edit mode (Task 194). Never animated (nothing moves when editing starts or stops, with or without
+     reduced motion). */
   .entry-container.drooping {
     transform-origin: 0 0;
     transition: none;
+  }
+  /* Task 194: a ticked drooping note shows its selection only by the cell's ring on the tile's own box (ContainerView
+     .cell.selected::after), never by a second, turned edge on the note. */
+  .entry-container.drooping .entry.selected {
+    border-color: transparent;
+    box-shadow: none;
   }
 
   .entry {

@@ -494,17 +494,22 @@ describe('a link tile with No icon', () => {
   });
 });
 
-// Task 139: a drooping Pinned note turns in view mode only; in the editor it is drawn straight.
+// Task 139: a drooping Pinned note turns about its pin. Task 194 (owner, 2026-11-27: "Droop in both modes"): it turns
+// the same way in the editor, so nothing moves when editing starts or stops (R9).
 describe('Entry: a drooping Pinned note', () => {
   const pinned: EntryType = { ...entry, type: 'note', url: '', shape: 'pinned', notePinAt: 'left', noteDroop: true };
   const box = (c: HTMLElement) => c.querySelector('.entry-container') as HTMLElement;
-  it('turns about its pin in view mode, and is straight in the editor', async () => {
+  it('turns about its pin in view mode, and exactly the same in the editor', async () => {
     const { container, rerender } = render(Entry, { entry: pinned, fit: 'fill', boxPx: { widthPx: 154, heightPx: 154 } });
     await tick();
     expect(box(container).style.transform).toMatch(/rotate\(3deg\)/);
     expect(box(container).classList.contains('drooping')).toBe(true);
-    await rerender({ entry: pinned, fit: 'fill', boxPx: { widthPx: 154, heightPx: 154 }, editorSelected: false });
-    expect(box(container).style.transform).toBe('');
+    const inView = box(container).style.transform;
+    for (const editorSelected of [false, true]) {
+      await rerender({ entry: pinned, fit: 'fill', boxPx: { widthPx: 154, heightPx: 154 }, editorSelected });
+      expect(box(container).style.transform, `editorSelected ${editorSelected}`).toBe(inView);
+      expect(box(container).classList.contains('drooping')).toBe(true);
+    }
     await rerender({ entry: { ...pinned, notePinAt: 'right' }, fit: 'fill', boxPx: { widthPx: 154, heightPx: 154 }, editorSelected: undefined });
     expect(box(container).style.transform).toMatch(/rotate\(-3deg\)/);
   });

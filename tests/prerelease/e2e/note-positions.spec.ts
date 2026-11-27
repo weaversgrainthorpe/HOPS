@@ -5,9 +5,9 @@ import { getCsrfToken, flourishesDone } from '../helpers';
 // real browser, light and dark:
 // - a Speech bubble's tail, a Thought bubble's bubbles and a Sticky note's fold sit on the chosen side;
 // - a Pinned note's pin sits on the chosen side, and in edit mode it is clear of the tick box and the pencil;
-// - a drooping note's computed transform is a turn of about 3 degrees in view mode (clockwise for a Left pin,
-//   anticlockwise for a Right one) and none in edit mode; its paper is never cut by the tab, a folder or the window;
-//   More… on it still opens, and a click lands on it;
+// - a drooping note's computed transform is a turn of about 3 degrees (clockwise for a Left pin, anticlockwise for a
+//   Right one), the same in edit mode as in view mode (Task 194, owner 2026-11-27: "Droop in both modes"); its paper is
+//   never cut by the tab, a folder or the window; More… on it still opens, and a click lands on it;
 // - the choices are set in the note's dialog and saved.
 // Screenshots of every option, view and edit mode, light and dark, go to the task's shots folder.
 
@@ -157,7 +157,7 @@ async function droopClipping(page: Page, prefix: string) {
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`${theme}: tail, bubbles, fold and pin on the chosen side; a drooping note turns in view mode only`, async ({ page, context }) => {
+  test(`${theme}: tail, bubbles, fold and pin on the chosen side; a drooping note turns the same in both modes`, async ({ page, context }) => {
     test.setTimeout(120_000);
     await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
     await page.setViewportSize({ width: 1280, height: 1400 });
@@ -211,12 +211,16 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('note-full-text')).toHaveCount(0);
     await page.screenshot({ path: `${OUT_DIR}/view-${theme}.png`, fullPage: true });
 
-    // Edit mode: drawn straight; each pin clear of its tick box and its pencil.
+    // Edit mode: every note turned exactly as in view mode (Task 194); each pin clear of its tick box and its pencil,
+    // which stay on the tile's own box, never inside the turned note.
     await page.locator('[aria-label="Enter edit mode"]').click();
     await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
     await flourishesDone(page);
     const e = await where(page, prefix);
-    for (const k of Object.keys(e)) expect(e[k].transform, `${k} in edit mode`).toBe('none');
+    for (const k of Object.keys(v)) expect(e[k]?.transform, `${k} in edit mode`).toBe(v[k].transform);
+    const clipEdit = await droopClipping(page, prefix);
+    expect(clipEdit.n).toBe(6);
+    expect(clipEdit.problems).toEqual([]);
     expect(e['pin-left'].pin).toBeCloseTo(v['pin-left'].pin!, 3);
     // Tick one note: every tick box shows.
     await node(page, f.id('speech-left')).hover();
@@ -225,7 +229,8 @@ for (const theme of ['light', 'dark'] as const) {
     for (const k of ['pin-left', 'pin-centre', 'pin-right', 'droop-left', 'droop-right', 'droop-small', 'droop-wide', 'fo-droop-left', 'fo-droop-right']) {
       const n = node(page, f.id(k));
       await n.locator('.entry').hover({ position: { x: 30, y: 60 } });
-      await expect(n.locator(':scope > [data-edit-handle], :scope > .entry-container > [data-edit-handle]').first()).toHaveCSS('opacity', '1');
+      await expect(n.locator(':scope > [data-edit-handle]')).toHaveCSS('opacity', '1');
+      await expect(n.locator('.entry-container [data-edit-handle], .entry-container [data-tick-box]')).toHaveCount(0);
       const overlap = await n.evaluate((host) => {
         const pin = [...host.querySelectorAll<SVGGeometryElement>('.note-pin path:not(.pin-shine)')].flatMap((el) => {
           const m = el.getScreenCTM()!;
@@ -277,17 +282,19 @@ test('the dialog sets each choice, only for its shape, and saves it', async ({ p
   await dlg.locator('[data-droop-choice]').screenshot({ path: `${OUT_DIR}/dialog-droop.png` });
   await dlg.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dlg).toHaveCount(0);
-  // Drawn straight while editing, on the chosen side.
+  // On the chosen side, and drooping already while editing (Task 194: the same in both modes).
   await expect(node(page, f.id('dialog')).locator('.note-shape')).toHaveAttribute('data-note-pin-at', 'right');
-  await expect(node(page, f.id('dialog')).locator('.entry-container')).toHaveCSS('transform', 'none');
+  const tfEdit = await node(page, f.id('dialog')).locator('.entry-container').evaluate((el) => getComputedStyle(el).transform);
+  expect(tfEdit).not.toBe('none');
   await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: 'Save' }).click();
   await page.locator('[aria-label="Exit edit mode"]').click();
   await expect(page.locator('[aria-label="Enter edit mode"]')).toBeVisible();
   const cfg = await (await page.request.get('/api/config')).json();
   const tile = cfg.dashboards.find((d: { id: string }) => d.id === f.dashId).tabs[0].root.children.find((c: { id: string }) => c.id === f.id('dialog'));
   expect(tile).toMatchObject({ shape: 'pinned', noteTail: 'right', noteFold: 'left', notePinAt: 'right', noteDroop: true });
-  // In view mode, it droops (a Right pin: anticlockwise).
+  // In view mode, it droops (a Right pin: anticlockwise), exactly as it did while editing.
   const tf = await node(page, f.id('dialog')).locator('.entry-container').evaluate((el) => getComputedStyle(el).transform);
+  expect(tf).toBe(tfEdit);
   const m = tf.match(/matrix\(([^)]+)\)/)!;
   const [a, b] = m[1].split(',').map(Number);
   expect((Math.atan2(b, a) * 180) / Math.PI).toBeCloseTo(-3, 1);

@@ -206,22 +206,20 @@ describe('Task 139: a Pinned note\'s pin position', () => {
 
 describe('Task 139: a drooping Pinned note', () => {
   const box = { widthPx: 154, heightPx: 154 };
-  it('droops only in view mode, only when Pinned with the pin at the Left or Right and Droop on', () => {
+  it('droops only when Pinned with the pin at the Left or Right and Droop on', () => {
     for (const shape of NOTE_SHAPES) {
       for (const pinAt of NOTE_PIN_ATS) {
         for (const droop of [true, false, undefined, 'true', 1]) {
-          for (const editing of [false, true]) {
-            const d = noteDroop(shape, box, { pinAt, droop }, editing);
-            const want = shape === 'pinned' && pinAt !== 'centre' && droop === true && !editing;
-            expect(d !== null, `${shape} ${pinAt} ${String(droop)} ${editing}`).toBe(want);
-          }
+          const d = noteDroop(shape, box, { pinAt, droop });
+          const want = shape === 'pinned' && pinAt !== 'centre' && droop === true;
+          expect(d !== null, `${shape} ${pinAt} ${String(droop)}`).toBe(want);
         }
       }
     }
   });
   it('a Left pin turns it clockwise about the pin, a Right pin anticlockwise, about 3 degrees', () => {
-    const l = noteDroop('pinned', box, { pinAt: 'left', droop: true }, false)!;
-    const r = noteDroop('pinned', box, { pinAt: 'right', droop: true }, false)!;
+    const l = noteDroop('pinned', box, { pinAt: 'left', droop: true })!;
+    const r = noteDroop('pinned', box, { pinAt: 'right', droop: true })!;
     expect(l.angle).toBe(NOTE_DROOP_DEG);
     expect(r.angle).toBe(-NOTE_DROOP_DEG);
     expect(l.transform).toMatch(/rotate\(3deg\)/);
@@ -238,7 +236,7 @@ describe('Task 139: a drooping Pinned note', () => {
   it('its corners stay within its sides and top and reach at most a few px below it; a wide note turns less', () => {
     for (const b of BOXES) {
       for (const pinAt of ['left', 'right']) {
-        const d = noteDroop('pinned', b, { pinAt, droop: true }, false)!;
+        const d = noteDroop('pinned', b, { pinAt, droop: true })!;
         expect(d.scale).toBeGreaterThanOrEqual(NOTE_DROOP_MIN_SCALE - 0.001);
         expect(Math.abs(d.angle)).toBeGreaterThan(0);
         expect(Math.abs(d.angle)).toBeLessThanOrEqual(NOTE_DROOP_DEG);
@@ -255,6 +253,6 @@ describe('Task 139: a drooping Pinned note', () => {
         else expect(tl[1]).toBeGreaterThan(tr[1]);
       }
     }
-    expect(Math.abs(noteDroop('pinned', { widthPx: 1824, heightPx: 114 }, { pinAt: 'left', droop: true }, false)!.angle)).toBeLessThan(NOTE_DROOP_DEG);
+    expect(Math.abs(noteDroop('pinned', { widthPx: 1824, heightPx: 114 }, { pinAt: 'left', droop: true })!.angle)).toBeLessThan(NOTE_DROOP_DEG);
   });
 });

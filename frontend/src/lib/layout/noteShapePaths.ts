@@ -437,14 +437,15 @@ export interface NoteDroop {
 }
 
 /**
- * A Pinned note's droop (Task 139): with its pin at the Left or Right and Droop on, in VIEW mode only, the whole note
+ * A Pinned note's droop (Task 139): with its pin at the Left or Right and Droop on, the whole note
  * turns about its pin's point by about NOTE_DROOP_DEG, falling away from the pin (a Left pin turns it clockwise, a
  * Right pin anticlockwise), scaled a little and moved so its corners stay within its box's sides and top and reach at
  * most NOTE_DROOP_OVERHANG_PX below it. A wide note turns less, so it never shrinks below
- * NOTE_DROOP_MIN_SCALE. In edit mode (`editing`), or with any other shape, pin position or no Droop: null (drawn straight).
+ * NOTE_DROOP_MIN_SCALE. The same in view and edit mode (Task 194, owner 2026-11-27: "Droop in both modes"), so nothing
+ * moves when editing starts or stops (R9). With any other shape, pin position or no Droop: null (drawn straight).
  */
-export function noteDroop(shape: unknown, box: NoteBox, look: NoteLookOptions & { droop?: unknown }, editing: boolean): NoteDroop | null {
-  if (editing || look.droop !== true || noteShapeOf(shape) !== 'pinned') return null;
+export function noteDroop(shape: unknown, box: NoteBox, look: NoteLookOptions & { droop?: unknown }): NoteDroop | null {
+  if (look.droop !== true || noteShapeOf(shape) !== 'pinned') return null;
   const at = notePinAtOf(look.pinAt);
   if (at === 'centre') return null;
   const W = fin(box.widthPx), H = fin(box.heightPx);

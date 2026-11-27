@@ -784,8 +784,8 @@ shapes:
   tick box and pencil while you edit.
 - **Droop** (Pinned note, with the pin at the Left or Right): **Droops**
   tilts the whole note a little, hanging from its pin as paper does.
-  **Straight** (the default) keeps it level. While you edit, the note is
-  shown level so it is easy to move and resize.
+  **Straight** (the default) keeps it level. It hangs the same way while
+  you edit, so nothing moves.
 - **Fold** (Sticky note): the folded corner at the bottom **Right** (the
   default) or **Left**.
 

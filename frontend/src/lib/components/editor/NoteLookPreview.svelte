@@ -21,7 +21,7 @@
     pinColor?: string;
     pinMetal?: PinMetal;
     tape?: NoteTape;
-    /** Task 139: the tail (or bubbles), pin position, fold and droop pickers show each choice; a droop as in view mode. */
+    /** Task 139: the tail (or bubbles), pin position, fold and droop pickers show each choice; a droop as on the note. */
     tail?: NoteTail;
     pinAt?: NotePinAt;
     fold?: NoteFold;
@@ -40,7 +40,7 @@
   const paper = $derived(text.themed ? undefined : (text.fill ?? undefined));
   // The folder's Rounded preview rule: an edge only when the colour is too close to the card (a themed one always).
   const edged = $derived(shape === 'plain' && previewNeedsEdge(color, textColor));
-  const turned = $derived(noteDroop(shape, { widthPx: W, heightPx: H }, { pin, pinAt, droop, clearOfHandles: false }, false));
+  const turned = $derived(noteDroop(shape, { widthPx: W, heightPx: H }, { pin, pinAt, droop, clearOfHandles: false }));
 </script>
 
 <span class="look-card" data-note-preview={shape} style:background-color={PREVIEW_CARD} aria-hidden="true">

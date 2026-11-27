@@ -104,3 +104,28 @@ describe('one tick spot for everything you can tick', () => {
     expect(host(container, 'fo').querySelectorAll('.folder-header [data-tick-box]')).toHaveLength(0);
   });
 });
+
+// Task 194 (owner, 2026-11-27: "Droop in both modes (Recommended)" — "The note hangs the same way while editing, so
+// nothing moves and R9 holds with no exception. Its tick box and handles stay where edit mode puts them today (on the
+// tile, not the turned note)."): a drooping note is turned in edit mode exactly as in view mode, and its tick box,
+// pencil and width handle stay the tile's own children, never inside the turned part.
+describe('a drooping note in edit mode', () => {
+  const kids = [
+    note('dl', 'pinned', { x: 0, y: 0, w: 8, h: 8 }, { notePinAt: 'left', noteDroop: true }),
+    note('dr', 'pinned', { x: 10, y: 0, w: 8, h: 8 }, { notePinAt: 'right', noteDroop: true })
+  ];
+  it('is turned as in view mode; its marks are on the tile, not turned', async () => {
+    const { container } = await editing(kids);
+    for (const [id, deg] of [['dl', '3deg'], ['dr', '-3deg']] as const) {
+      const h = host(container, id);
+      const turned = h.querySelector(':scope > .entry-container') as HTMLElement;
+      expect(turned.classList.contains('drooping'), id).toBe(true);
+      expect(turned.style.transform, id).toContain(`rotate(${deg})`);
+      for (const sel of ['[data-tick-box]', '[data-edit-handle]', '[data-resize]']) {
+        const marks = h.querySelectorAll(sel);
+        expect(marks.length, `${id} ${sel}`).toBeGreaterThan(0);
+        for (const m of marks) expect(m.closest('.entry-container'), `${id} ${sel} is not turned`).toBeNull();
+      }
+    }
+  });
+});
