@@ -199,34 +199,30 @@ func run() bool {
 	// the restore's marker. Before the database is opened (read-only here).
 	backupManager.AfterRestore(res.Outcome == database.OutcomeApplied || res.Outcome == database.OutcomeRecoveredApplied)
 
-	// Initialize database
-	db, err := database.Initialize(dbPath)
+	// Open the database, changing none of its data yet.
+	db, err := database.Open(dbPath)
 	if err != nil {
 		slog.Error("failed to initialize database", "error", err)
 		os.Exit(1)
 	}
 	defer db.Close()
 	backupManager.SetLiveDB(db)
-	// After a restore: no sign-in or server secret may come back with it. A
-	// restore staged by this HOPS was scrubbed when it was staged; one staged
-	// by an older HOPS wasn't, so the live database is scrubbed here too.
+
+	// The first start of a newer HOPS takes a pinned safety backup before
+	// anything is migrated or converted (Task 199, tenet 9). If it can't be
+	// made, a notice says so for this whole run, the conversions that need it
+	// are refused (below), and the next start tries again.
+	upgrade := takeUpgradeBackup(backupManager, db, version.String())
+
+	// Bring the tables up to this HOPS's (additive: HOPS can't run without them).
+	if err := database.Migrate(db, dbPath); err != nil {
+		slog.Error("failed to initialize database", "error", err)
+		os.Exit(1)
+	}
+	// After a restore: no sign-in comes back with it, the restored data goes through the one-time copy
+	// of outside pictures, and the backup's backgrounds list goes back.
 	if res.Outcome == database.OutcomeApplied || res.Outcome == database.OutcomeRecoveredApplied {
-		if err := database.ScrubLiveSignIns(db); err != nil {
-			slog.Error("restore: could not remove the sign-ins that came with the restored data", "component", "backup", "error", err)
-			backupManager.RecordSignInScrubFailure(err)
-		}
-		// The restored data goes through the one-time copy of outside pictures
-		// (Task 195), whatever its own marker says. Should this write fail, the
-		// router still runs the pass at this start (RestoreAppliedThisStart);
-		// only a stop before then would leave it undone, which is logged.
-		if err := database.MarkOutsidePicturesAfterRestore(db); err != nil {
-			slog.Error("restore: could not mark the restored data for the one-time copy of outside pictures; it runs at this start only", "component", "backup", "error", err)
-		}
-		// The backup's backgrounds list goes back (Task 187); an older backup
-		// without one leaves the current list, and a notice says so.
-		if _, err := backupManager.ApplyRestoredBackgrounds(db); err != nil {
-			slog.Error("restore: the backgrounds list wasn't put back", "component", "backup", "error", err)
-		}
+		backupManager.FinishRestoreAtStart(db)
 	}
 
 	// Create automatic backup on startup. Run async (once the router is up,
@@ -245,18 +241,22 @@ func run() bool {
 
 	// Bring the stored config to this build's form (archived + verified,
 	// all-or-nothing). Before anything is converted a protected backup is
-	// taken synchronously, so it holds the data as it was: "pre-v3-migration"
-	// for HOPS 2 data (the rollback path to v2.2.1), "pre-3.2-upgrade" for a
-	// 3.0/3.1 layout (the rollback path to 3.1.0); rotation never deletes
-	// either (see DEPLOY.md). If that backup fails nothing is converted. A
-	// bad document is NOT fatal: the failure is logged at ERROR and handed to
-	// the router so the UI can say so, and the next start tries again.
-	preMigrationBackup := preMigrationBackupFunc(backupManager, db)
+	// taken, so it holds the data as it was: "pre-v3-migration" for HOPS 2
+	// data (the rollback path to v2.2.1), "pre-3.2-upgrade" for a 3.0/3.1
+	// layout (the rollback path to 3.1.0); rotation never deletes either (see
+	// DEPLOY.md). At an upgrade it is the safety backup taken above, before
+	// the tables changed. If that backup fails nothing is converted. A bad
+	// document is NOT fatal: the failure is logged at ERROR and handed to the
+	// router so the UI can say so, and the next start tries again.
+	preMigrationBackup := preMigrationBackupFunc(backupManager, db, upgrade)
 	migration, backedUp, err := configdoc.MigrateWithBackup(db, preMigrationBackup)
 	if err != nil {
 		slog.Error("config migration could not run", "error", err)
 		os.Exit(1)
 	}
+	// This HOPS has now run on the data (not after a failed safety backup:
+	// the next start tries again).
+	recordVersionRan(backupManager, db, upgrade, version.String())
 
 	// After a restore: raise the restored dashboards' revisions past the
 	// highest one before it, so an editor left open elsewhere can't save over
@@ -388,7 +388,9 @@ func run() bool {
 			slog.Info("restarted from Settings (Restart HOPS): no start-up backup, nothing changed", "component", "backup")
 		}
 	}
-	if !backedUp && !fromSettings {
+	// The safety backup before an upgrade (or a conversion) is this start's
+	// backup: one upgrade makes one.
+	if !backedUp && !upgrade.Taken && !fromSettings {
 		backupManager.MarkStartupBackupPending() // the Backups page says a backup is being made now
 		go func() {
 			if err := startupBackup(); err != nil {

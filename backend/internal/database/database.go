@@ -20,6 +20,22 @@ import (
 
 // Initialize creates and initializes the SQLite database
 func Initialize(dbPath string) (*sql.DB, error) {
+	db, err := Open(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	if err := Migrate(db, dbPath); err != nil {
+		db.Close() // #nosec G104 -- Close on an error path; the primary error is returned
+		return nil, err
+	}
+	return db, nil
+}
+
+// Open opens the database at dbPath and sets up the connection, changing
+// none of its data (Task 199): the safety backup before an upgrade is taken
+// between Open and Migrate, so it holds the data as the older HOPS left it.
+// A file that isn't there is created empty (HasData says so).
+func Open(dbPath string) (*sql.DB, error) {
 	// A path is opened as an escaped file: URI, so a ? or # in a folder name
 	// is part of the path, not the start of a query or fragment.
 	dsn := dbPath
@@ -86,26 +102,30 @@ func Initialize(dbPath string) (*sql.DB, error) {
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 
-	// Run migrations
+	return db, nil
+}
+
+// Migrate brings the database opened by Open to this HOPS's tables and seeds
+// what every HOPS database holds (the admin, the built-in icons).
+func Migrate(db *sql.DB, dbPath string) error {
 	if err := runMigrations(db); err != nil {
-		return nil, fmt.Errorf("failed to run migrations: %w", err)
+		return fmt.Errorf("failed to run migrations: %w", err)
 	}
 
 	// Import dashboard icons from the embedded filesystem
 	iconsFS, err := fs.Sub(assets.DashboardIcons, "dashboard-icons")
 	if err != nil {
-		return nil, fmt.Errorf("failed to scope dashboard icons filesystem: %w", err)
+		return fmt.Errorf("failed to scope dashboard icons filesystem: %w", err)
 	}
 	notice, err := ImportDashboardIcons(db, iconsFS)
 	if err != nil {
-		return nil, fmt.Errorf("failed to import dashboard icons: %w", err)
+		return fmt.Errorf("failed to import dashboard icons: %w", err)
 	}
 	// A re-sort that failed, or Other apps that can't be used, never stops HOPS: the admin is told.
 	if notice != "" && dbPath != ":memory:" && !strings.HasPrefix(dbPath, "file:") {
 		SharedBackupManager(dbPath).RecordAppIcons(notice)
 	}
-
-	return db, nil
+	return nil
 }
 
 // RunMigrations is the exported entry point so test scaffolding can
@@ -344,6 +364,14 @@ func runMigrations(db *sql.DB) error {
 			removed            INTEGER NOT NULL DEFAULT 0,
 			rows               TEXT NOT NULL DEFAULT '[]',
 			notes              TEXT NOT NULL DEFAULT '[]'
+		)`,
+
+		// Which HOPS last ran on this data (Task 199): one row, one value. A start
+		// of a newer HOPS takes the safety backup before the upgrade first
+		// (cmd/hops takeUpgradeBackup), then records itself here.
+		`CREATE TABLE IF NOT EXISTS last_run_version (
+			id      INTEGER PRIMARY KEY CHECK (id = 1),
+			version TEXT NOT NULL CHECK (version <> '')
 		)`,
 
 		// Indexes for faster lookups

@@ -555,3 +555,21 @@ func TestCreateBackupUnlessCurrent_UnreadableCopyTakesNewCopyAndWarns(t *testing
 		t.Errorf("no WARN naming the unreadable copy; log:\n%s", buf.String())
 	}
 }
+
+// Task 199: the safety backups before an upgrade ("pre-upgrade-to-3.2.1") are
+// HOPS's own: a manual backup can't take a name that would pass for one, and
+// they start pinned.
+func TestSanitizeManualReason_RefusesUpgradeNames(t *testing.T) {
+	for _, in := range []string{"pre-upgrade-to-3.2.1", "pre-upgrade-to-3-2-1", "Pre-Upgrade-To-anything"} {
+		if got, err := SanitizeManualReason(in); err == nil {
+			t.Errorf("%q: reserved reason accepted as %q", in, got)
+		}
+	}
+	name := BackupPrefix + "2026-11-27_09-00-00Z_" + UpgradeReason("3.2.1") + CompressedSuffix
+	if BackupReason(name) != "pre-upgrade-to-3.2.1" {
+		t.Fatalf("its reason reads as %q", BackupReason(name))
+	}
+	if !IsProtectedBackup(name) {
+		t.Error("the safety backup before an upgrade doesn't start pinned")
+	}
+}

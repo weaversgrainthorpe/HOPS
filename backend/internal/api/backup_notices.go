@@ -43,6 +43,9 @@ func backupFailedWhat(trigger string) string {
 	case database.PreLayoutUpgradeReason:
 		return "The safety backup before the 3.2 upgrade failed, so nothing was upgraded"
 	default:
+		if v, ok := strings.CutPrefix(trigger, database.UpgradeReasonPrefix); ok && v != "" {
+			return "The safety backup before the upgrade to " + v + " failed"
+		}
 		return "A backup failed"
 	}
 }
@@ -80,6 +83,13 @@ func backupRefusedWhat(trigger string) string {
 		return "The safety backup before a restore"
 	case "pre-factory-reset":
 		return "The safety backup before a factory reset"
+	case database.PreV3MigrationReason:
+		return "The safety backup before the move from HOPS 2"
+	case database.PreLayoutUpgradeReason:
+		return "The safety backup before the 3.2 upgrade"
+	}
+	if v, ok := strings.CutPrefix(trigger, database.UpgradeReasonPrefix); ok && v != "" {
+		return "The safety backup before the upgrade to " + v
 	}
 	return "A backup"
 }
@@ -98,6 +108,13 @@ func backupProblemWords(p database.BackupProblem) notice {
 	var text string
 	switch p.Kind {
 	case database.ProblemBackupFailed:
+		if database.IsUpgradeReason(p.Trigger) {
+			// The start's safety backup before an upgrade (Task 199): a backup made
+			// later doesn't stand for it; the next start takes it.
+			text = fmt.Sprintf("%s (%s): %s. HOPS tries again each time it starts. Check the free disk space and that HOPS can write "+
+				"to its backups folder, then restart HOPS (Settings › Global settings › Restart HOPS).", backupFailedWhat(p.Trigger), at, p.Reason)
+			break
+		}
 		text = fmt.Sprintf("%s at %s: %s. There is no fresh backup until one succeeds. Check the free disk space and that HOPS "+
 			"can write to its backups folder, then take one with Create Backup in Settings › Backups.", backupFailedWhat(p.Trigger), at, p.Reason)
 	case database.ProblemRotationFailed:
@@ -118,6 +135,14 @@ func backupProblemWords(p database.BackupProblem) notice {
 			Text: fmt.Sprintf("%s (%s). That was under the old backup settings, before HOPS kept one number, Number of backups kept.",
 				capitalize(p.Reason), at),
 			Level: "warning",
+		}
+	case database.ProblemVersionNote:
+		// What HOPS couldn't read or record about the HOPS that last ran (Task 199): dismissible.
+		return notice{
+			ID:    fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
+			Text:  fmt.Sprintf("%s (%s).", p.Reason, at),
+			Level: "warning",
+			Link:  backupsPageLink,
 		}
 	case database.ProblemRestoreRecovered, database.ProblemNoticesUnreadable:
 		// Reports of what happened: dismissible.
@@ -302,7 +327,7 @@ func isBackupNoticeID(id string) bool { return strings.HasPrefix(id, noticeBacku
 func dismissibleBackupNotice(id string) (string, bool) {
 	for _, kind := range []string{database.ProblemCeilingDeleted, database.ProblemRestoreFailed,
 		database.ProblemRestoreRecovered, database.ProblemNoticesUnreadable, database.ProblemRestoreImages, database.ProblemRestoreBackgrounds,
-		database.ProblemAtticIndexRebuilt, database.ProblemDamagedCopyKept, database.ProblemMarkUnwritten} {
+		database.ProblemAtticIndexRebuilt, database.ProblemDamagedCopyKept, database.ProblemMarkUnwritten, database.ProblemVersionNote} {
 		if strings.HasPrefix(id, noticeBackupPrefix+kind+"-") {
 			return kind, true
 		}

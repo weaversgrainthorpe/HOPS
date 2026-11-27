@@ -39,6 +39,12 @@ const (
 	// the one-way 3.0/3.1 → 3.2 layout upgrade (layoutVersion 2 → 3). It is
 	// the rollback path to 3.1.0, so rotation never deletes it either.
 	PreLayoutUpgradeReason = configdoc.BackupReasonPreLayoutUpgrade
+	// UpgradeReasonPrefix starts the name of the safety backup taken at the
+	// first start of a newer HOPS, before anything is migrated (Task 199):
+	// "pre-upgrade-to-3.2.1". When the data also needs a conversion, that
+	// backup takes the conversion's name instead (PreV3MigrationReason,
+	// PreLayoutUpgradeReason), so one upgrade never makes two.
+	UpgradeReasonPrefix = "pre-upgrade-to-"
 	// UploadedReason names a backup the admin uploaded (never restored
 	// automatically; it is restored like any other backup).
 	UploadedReason = "uploaded"
@@ -57,6 +63,15 @@ const (
 	// maxBackupNameLen bounds a backup name taken from a request.
 	maxBackupNameLen = 200
 )
+
+// UpgradeReason is the safety backup's reason before the upgrade to version.
+func UpgradeReason(version string) string { return UpgradeReasonPrefix + version }
+
+// IsUpgradeReason reports whether reason names a safety backup taken before an
+// upgrade (the move from HOPS 2, the 3.2 upgrade, or any later one).
+func IsUpgradeReason(reason string) bool {
+	return reason == PreV3MigrationReason || reason == PreLayoutUpgradeReason || strings.HasPrefix(reason, UpgradeReasonPrefix)
+}
 
 // requiredTables are the tables every HOPS database has had since the
 // oldest schema HOPS still migrates (see migration_safety_test.go). A file
@@ -106,6 +121,11 @@ const (
 	// ProblemAppIcons: the app icons couldn't be re-sorted, or the built-in Other apps category can't
 	// be used (Task 154). Not dismissible; it is checked at every start.
 	ProblemAppIcons = "app-icons"
+	// ProblemVersionNote (Task 199): HOPS couldn't read which HOPS last ran on
+	// the data (so it took the upgrade's safety backup to be safe), or couldn't
+	// record itself (so the next start takes another). Dismissible; not kept
+	// across restarts (each start says it again if it is still so).
+	ProblemVersionNote = "version-note"
 )
 
 // BackupProblem is a backup failure the admin must see: what failed, when,
@@ -191,6 +211,11 @@ type BackupManager struct {
 	retention func() RetentionPolicy
 	hooks     FailureHooks
 	backupErr *BackupProblem // the latest failed backup, until one succeeds
+	// upgradeErr: the safety backup before this start's upgrade failed (Task
+	// 199). Kept for the whole run (a later backup doesn't make up for it); the
+	// next start tries again.
+	upgradeErr  *BackupProblem
+	versionNote *BackupProblem // ProblemVersionNote, until dismissed
 	// startupPending: the start-up backup has been started (asynchronously)
 	// and hasn't finished yet, so an empty list means "the first backup is
 	// being made", not "there are no backups" (Task 162, Q2). Guarded by mu.
@@ -412,7 +437,7 @@ func (bm *BackupManager) Problems() []BackupProblem {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
 	var out []BackupProblem
-	for _, p := range []*BackupProblem{bm.restore, bm.backupErr, bm.rotateErr, bm.oldCeiling, bm.recovered, bm.noticesLoadErr, bm.noticesSaveErr, bm.journalErr, bm.journalMode, bm.appIcons,
+	for _, p := range []*BackupProblem{bm.restore, bm.upgradeErr, bm.versionNote, bm.backupErr, bm.rotateErr, bm.oldCeiling, bm.recovered, bm.noticesLoadErr, bm.noticesSaveErr, bm.journalErr, bm.journalMode, bm.appIcons,
 		bm.atticBlocked, bm.atticFailed, bm.atticLargeP, bm.restoreImages, bm.restoreBackgrounds, bm.tempLeft, bm.indexRebuilt, bm.dbDamaged, bm.dbProblems, bm.dbUnchecked, bm.damagedKept, bm.overNumber, bm.markErr} {
 		if p != nil {
 			out = append(out, *p)
@@ -446,6 +471,9 @@ func (bm *BackupManager) DismissProblem(kind string) bool {
 		had, bm.damagedKept = bm.damagedKept != nil, nil
 	case ProblemMarkUnwritten:
 		had, bm.markErr = bm.markErr != nil, nil
+	case ProblemVersionNote:
+		had, bm.versionNote = bm.versionNote != nil, nil
+		return had // not kept in the notices file
 	case ProblemNoticesUnreadable:
 		had, bm.noticesLoadErr = bm.noticesLoadErr != nil, nil
 		return had // nothing in the file changes
@@ -456,6 +484,14 @@ func (bm *BackupManager) DismissProblem(kind string) bool {
 		bm.saveNoticesLocked()
 	}
 	return had
+}
+
+// RecordVersionNote says what HOPS couldn't read or record about which HOPS
+// last ran on the data (reason: whole sentences, plain words).
+func (bm *BackupManager) RecordVersionNote(reason string) {
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	bm.versionNote = &BackupProblem{Kind: ProblemVersionNote, At: time.Now().UTC(), Reason: reason}
 }
 
 // RecordJournalMode records that SQLite is not in WAL mode.
@@ -573,23 +609,29 @@ func (bm *BackupManager) noteBackup(reason string, err error) {
 	if reason == "startup" {
 		bm.startupPending = false // finished: a failure is said by backupErr below
 	}
+	// The safety backup before an upgrade has its own place (Task 199): a later
+	// backup at this start doesn't make up for it, so it isn't cleared by one.
+	slot := &bm.backupErr
+	if IsUpgradeReason(reason) {
+		slot = &bm.upgradeErr
+	}
 	var be *BackupBusyError
 	if errors.As(err, &be) {
-		bm.backupErr = &BackupProblem{Kind: ProblemBackupSkippedBusy, Trigger: reason, At: time.Now().UTC(), Reason: be.Error()}
+		*slot = &BackupProblem{Kind: ProblemBackupSkippedBusy, Trigger: reason, At: time.Now().UTC(), Reason: be.Error()}
 		return
 	}
 	var de *DamagedError
 	if errors.As(err, &de) {
 		// Not made on purpose (the database check): its own words, not "check the disk space".
-		bm.backupErr = &BackupProblem{Kind: ProblemBackupRefused, Trigger: reason, At: time.Now().UTC(), Reason: de.Reason}
+		*slot = &BackupProblem{Kind: ProblemBackupRefused, Trigger: reason, At: time.Now().UTC(), Reason: de.Reason}
 		return
 	}
 	if err != nil {
 		slog.Error("backup failed", "component", "backup", "trigger", reason, "error", err)
-		bm.backupErr = &BackupProblem{Kind: ProblemBackupFailed, Trigger: reason, At: time.Now(), Reason: plainerr.Reason(err)}
+		*slot = &BackupProblem{Kind: ProblemBackupFailed, Trigger: reason, At: time.Now(), Reason: plainerr.Reason(err)}
 		return
 	}
-	bm.backupErr = nil
+	*slot = nil
 }
 
 func (bm *BackupManager) createHook(reason string) error {
@@ -659,6 +701,10 @@ func SanitizeManualReason(reason string) (string, error) {
 		if r == reserved || r == manualReasonPattern.ReplaceAllString(reserved, "-") {
 			return "", fmt.Errorf("%q is reserved for backups HOPS takes itself", r)
 		}
+	}
+	// The safety backups before an upgrade (Task 199): "pre-upgrade-to-…".
+	if strings.HasPrefix(r, UpgradeReasonPrefix) {
+		return "", fmt.Errorf("%q is reserved for backups HOPS takes itself", r)
 	}
 	return r, nil
 }

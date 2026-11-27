@@ -41,4 +41,10 @@ describe('backupKindWords', () => {
 			'Before the move from HOPS 2', 'Before the 3.2 upgrade', 'You made it', 'Other', 'Other'
 		]);
 	});
+	// Task 199: the safety backup at every upgrade names the version it came before.
+	it('names the upgrade a safety backup came before', () => {
+		expect(backupKindWords('pre-upgrade-to-3.2.1')).toBe('Before the upgrade to 3.2.1');
+		expect(backupKindWords('pre-upgrade-to-3.2.0-dev.12.0a1b2c3d')).toBe('Before the upgrade to 3.2.0-dev.12.0a1b2c3d');
+		expect(backupKindWords('pre-upgrade-to-')).toBe('Other');
+	});
 });

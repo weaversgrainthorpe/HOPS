@@ -601,3 +601,23 @@ func TestMigrateWithBackup_UpgradeVerifyRejectsNothingWritten(t *testing.T) {
 		t.Errorf("archive rows = %d, want 0", n)
 	}
 }
+
+// Task 199: the safety backup at an upgrade takes the name of the conversion
+// the data will need (one upgrade, one backup), read before anything changes.
+func TestConversionBackupReason(t *testing.T) {
+	db := newStoreDB(t)
+	if got := ConversionBackupReason(db); got != "" {
+		t.Fatalf("no config row: %q, want none", got)
+	}
+	for data, want := range map[string]string{
+		`{"dashboards":[]}`: BackupReasonPreV3Migration,
+		`{"schemaVersion":3,"layoutVersion":2,"dashboards":[]}`:                           BackupReasonPreLayoutUpgrade,
+		`{"schemaVersion":3,"layoutVersion":` + itoa(LayoutVersion) + `,"dashboards":[]}`: "",
+		`not json`: "",
+	} {
+		seed(t, db, data)
+		if got := ConversionBackupReason(db); got != want {
+			t.Errorf("%s: %q, want %q", data, got, want)
+		}
+	}
+}

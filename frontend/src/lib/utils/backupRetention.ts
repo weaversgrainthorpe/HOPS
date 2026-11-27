@@ -26,6 +26,9 @@ export function addedBackupMessage(fileName: string): string {
 	return `Added "${fileName}". It's pinned, so HOPS keeps it until you delete it.`;
 }
 
+/** What starts the kind of the safety backup taken before an upgrade (the server's UpgradeReasonPrefix). */
+export const UPGRADE_KIND_PREFIX = 'pre-upgrade-to-';
+
 /**
  * What made a backup, in plain words (Task 187, the owner-approved page): one for every kind HOPS makes,
  * and "Other" for a name HOPS doesn't recognise (never the raw reason).
@@ -50,6 +53,11 @@ export function backupKindWords(kind: string | undefined): string {
 		case undefined:
 			return 'Other';
 		default:
+			// The safety backup at the first start of a newer HOPS (Task 199): "pre-upgrade-to-3.2.1".
+			if (kind.startsWith(UPGRADE_KIND_PREFIX)) {
+				const version = kind.slice(UPGRADE_KIND_PREFIX.length);
+				return version ? `Before the upgrade to ${version}` : 'Other';
+			}
 			// "manual", or a reason typed when the backup was asked for: either way, you made it.
 			return 'You made it';
 	}
