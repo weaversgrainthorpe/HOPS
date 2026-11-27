@@ -151,3 +151,31 @@ func TestCleanupKeepsPinnedPlusNewestN(t *testing.T) {
 		t.Error("the unpinned backup you made (older than the others) wasn't deleted in turn")
 	}
 }
+
+// Clean up now's preview names the deleted pictures that go with the backups
+// it deletes: those no other backup (nor the dashboards) uses (Task 187).
+func TestPicturesFreedByTheCleanup(t *testing.T) {
+	bm, dbPath := setupBackupTest(t)
+	db := openDB(t, dbPath)
+	bm.SetLiveDB(db)
+	writeFile(t, bm.liveImagePath("icons", "kept.png"), "KEPT")
+	setConfig(t, db, "/icons/kept.png")
+	p, err := bm.CreateBackupWithDB(db, "startup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	setConfig(t, db, "/icons/live.png")
+	toAttic(t, bm, "icons", "kept.png", "KEPT")
+	toAttic(t, bm, "icons", "live.png", "LIVE")
+	none, err := bm.PicturesFreedBy(nil)
+	if err != nil || len(none) != 0 {
+		t.Fatalf("with nothing deleted, nothing goes: %+v %v", none, err)
+	}
+	got, err := bm.PicturesFreedBy([]string{filepath.Base(p)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Kind != "icons" || len(got[0].Names) != 1 || got[0].Names[0] != "kept.png" || got[0].Size != 4 {
+		t.Fatalf("freed %+v, want only kept.png", got)
+	}
+}

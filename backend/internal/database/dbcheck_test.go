@@ -665,7 +665,7 @@ func TestCheck_CouldntCheckAlwaysBacksUp(t *testing.T) {
 	}
 	for _, reason := range []string{"startup", "pre-config-update", "startup", "manual", "pre-restore", "pre-factory-reset"} {
 		got, err := bm.CreateBackupWithDB(db, reason)
-		if err != nil || !strings.HasSuffix(filepath.Base(got), "_"+reason+BackupSuffix) {
+		if err != nil || !strings.HasSuffix(filepath.Base(got), "_"+reason+CompressedSuffix) {
 			t.Fatalf("%s must be made while HOPS can't check: %s %v", reason, got, err)
 		}
 		if !madeWithoutCheck(bm, got) {

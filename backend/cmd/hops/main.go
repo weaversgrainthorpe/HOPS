@@ -210,6 +210,11 @@ func run() bool {
 			slog.Error("restore: could not remove the sign-ins that came with the restored data", "component", "backup", "error", err)
 			backupManager.RecordSignInScrubFailure(err)
 		}
+		// The backup's backgrounds list goes back (Task 187); an older backup
+		// without one leaves the current list, and a notice says so.
+		if _, err := backupManager.ApplyRestoredBackgrounds(db); err != nil {
+			slog.Error("restore: the backgrounds list wasn't put back", "component", "backup", "error", err)
+		}
 	}
 
 	// Create automatic backup on startup. Run async (once the router is up,

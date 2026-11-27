@@ -33,7 +33,7 @@ func TestBackupHoldsNoPrivateFileNames(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateBackupWithDB: %v", err)
 	}
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(unpacked(t, path))
 	if err != nil {
 		t.Fatal(err)
 	}

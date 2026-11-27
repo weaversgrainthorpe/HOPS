@@ -20,9 +20,9 @@ func TestBackupNamesCarryUTCAndOldNamesStillRead(t *testing.T) {
 		t.Fatalf("CreateBackupWithDB: %v", err)
 	}
 	name := filepath.Base(path)
-	m := regexp.MustCompile(`^hops-backup-(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z)_manual\.db$`).FindStringSubmatch(name)
+	m := regexp.MustCompile(`^hops-backup-(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z)_manual\.db\.gz$`).FindStringSubmatch(name)
 	if m == nil {
-		t.Fatalf("new backup name %q: want hops-backup-<UTC>Z_manual.db", name)
+		t.Fatalf("new backup name %q: want hops-backup-<UTC>Z_manual.db.gz", name)
 	}
 	at, err := time.Parse("2006-01-02_15-04-05Z", m[1])
 	if err != nil || at.Before(before) || at.After(time.Now().UTC().Add(time.Second)) {

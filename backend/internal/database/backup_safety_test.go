@@ -117,7 +117,7 @@ func TestRestoreStagesAndAppliesOnNextStart(t *testing.T) {
 	list, _ := bm.ListBackups()
 	found := false
 	for _, b := range list {
-		if strings.HasSuffix(b.Name, "_pre-restore.db") {
+		if strings.Contains(b.Name, "_pre-restore.db") {
 			found = true
 		}
 	}
@@ -449,7 +449,9 @@ func TestRestoreRefusesPartialDashboard_LiveUntouched(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	storeDoc(t, filepath.Join(bm.backupDir, name), `{"schemaVersion":3,"dashboards":[{"id":"a","path":"/a","partial":true}]}`)
+	editBackup(t, filepath.Join(bm.backupDir, name), func(plain string) {
+		storeDoc(t, plain, `{"schemaVersion":3,"dashboards":[{"id":"a","path":"/a","partial":true}]}`)
+	})
 	before, err := os.ReadFile(dbPath)
 	if err != nil {
 		t.Fatal(err)

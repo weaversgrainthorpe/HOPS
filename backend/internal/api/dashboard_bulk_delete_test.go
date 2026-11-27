@@ -222,7 +222,7 @@ func TestBulkDelete_RefusalTakesNoBackup(t *testing.T) {
 		}
 		n := 0
 		for _, e := range es {
-			if strings.HasSuffix(e.Name(), ".db") {
+			if strings.HasSuffix(e.Name(), ".db") || strings.HasSuffix(e.Name(), ".db.gz") {
 				n++
 			}
 		}

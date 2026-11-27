@@ -740,7 +740,12 @@ func (bm *BackupManager) backupRefs(b BackupInfo) (map[string]bool, error) {
 	if ok && c.size == b.Size && c.mtime.Equal(b.CreatedAt) {
 		return c.refs, nil
 	}
-	refs, err := ReadFileImageRefs(b.Path, RefsAll)
+	plain, done, err := bm.openBackupPlain(b.Path)
+	if err != nil {
+		return nil, err
+	}
+	refs, err := ReadFileImageRefs(plain, RefsAll)
+	done()
 	if err != nil {
 		return nil, err
 	}
@@ -900,7 +905,11 @@ func pluralThings(n int) string {
 // keepSetLocked collects what must be kept, and what couldn't be read.
 // The live DB is read before AND after the backups (a reference added
 // meanwhile is kept); the union is used.
-func (bm *BackupManager) keepSetLocked() (keepSet, []string) {
+func (bm *BackupManager) keepSetLocked() (keepSet, []string) { return bm.keepSetWithoutLocked(nil) }
+
+// keepSetWithoutLocked is keepSetLocked as if the backups named in gone were
+// already deleted (Clean up now's preview of the pictures that go with them).
+func (bm *BackupManager) keepSetWithoutLocked(gone map[string]bool) (keepSet, []string) {
 	keep := keepSet{hashes: map[string]bool{}, names: map[string]bool{}, recorded: map[string]bool{}}
 	var unreadable []string
 	var recordless []string
@@ -933,6 +942,9 @@ func (bm *BackupManager) keepSetLocked() (keepSet, []string) {
 		unreadable = append(unreadable, "the backups folder: "+err.Error())
 	}
 	for _, b := range backups {
+		if gone[b.Name] {
+			continue // as if already deleted
+		}
 		rec, err := bm.readRecord(b.Name)
 		if err != nil {
 			unreadable = append(unreadable, b.Name+": "+err.Error())
@@ -1032,9 +1044,12 @@ func (bm *BackupManager) keepSetLocked() (keepSet, []string) {
 // whose backup is gone. It returns what couldn't be removed.
 func (bm *BackupManager) removeOrphanExtrasLocked() []string {
 	var failed []string
-	if m, err := filepath.Glob(filepath.Join(bm.backupDir, BackupPrefix+"*"+BackupSuffix+imageRecordSuffix)); err == nil {
+	if m, err := filepath.Glob(filepath.Join(bm.backupDir, BackupPrefix+"*"+imageRecordSuffix)); err == nil {
 		for _, p := range m {
 			backup := strings.TrimSuffix(filepath.Base(p), imageRecordSuffix)
+			if !isBackupFileName(backup) {
+				continue
+			}
 			if _, err := os.Lstat(filepath.Join(bm.backupDir, backup)); err == nil || !os.IsNotExist(err) {
 				continue
 			}
@@ -1480,4 +1495,62 @@ func pictures(n int) string {
 		return "1 picture"
 	}
 	return fmt.Sprintf("%d pictures", n)
+}
+
+// FreedPicture is a picture you deleted that HOPS kept for a backup, and that
+// goes once the backups being cleaned up are gone (Task 187).
+type FreedPicture struct {
+	// Kind is "icons" or "backgrounds".
+	Kind string `json:"kind"`
+	// Names are the names it had (one, usually; none if HOPS can't tell).
+	Names []string `json:"names"`
+	Size  int64    `json:"size"`
+}
+
+// PicturesFreedBy is what the attic sweep would delete once the backups named
+// in gone are deleted: the deleted pictures no other backup (nor the
+// dashboards, nor a waiting restore) uses. Anything that decides it that can't
+// be read is an error, never "none".
+func (bm *BackupManager) PicturesFreedBy(gone []string) ([]FreedPicture, error) {
+	bm.atticMu.Lock()
+	defer bm.atticMu.Unlock()
+	files, err := bm.listAttic()
+	if err != nil {
+		return nil, fmt.Errorf("the folder of deleted pictures can't be read: %w", err)
+	}
+	out := []FreedPicture{}
+	if len(files) == 0 {
+		return out, nil
+	}
+	set := map[string]bool{}
+	for _, n := range gone {
+		set[n] = true
+	}
+	keep, unreadable := bm.keepSetWithoutLocked(set)
+	if len(unreadable) > 0 {
+		return nil, fmt.Errorf("%s couldn't be read: %s", pluralThings(len(unreadable)), strings.Join(unreadable, "; "))
+	}
+	idx, err := bm.loadIndexLocked()
+	if err != nil {
+		return nil, err
+	}
+	names := map[string][]string{} // "<kind>|<version>" -> names
+	for key, hs := range idx.Names {
+		kind, name := splitImageKey(key)
+		for _, h := range hs {
+			names[kind+"|"+h] = append(names[kind+"|"+h], name)
+		}
+	}
+	for _, f := range files {
+		if keep.hashes[f.sum] { // the sweep's own test (SweepAttic)
+			continue
+		}
+		n := names[f.kind+"|"+f.sum]
+		sort.Strings(n)
+		if n == nil {
+			n = []string{}
+		}
+		out = append(out, FreedPicture{Kind: f.kind, Names: n, Size: f.size})
+	}
+	return out, nil
 }

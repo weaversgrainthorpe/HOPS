@@ -195,6 +195,9 @@ type CheckPart struct {
 	LinkKinds *int `json:"linkKinds,omitempty"`
 	// Counts is what the data checker walked (data), when it read the document.
 	Counts *DataCounts `json:"counts,omitempty"`
+	// BackupsChecked is how many backup files were checked (backups, Task 187);
+	// Problems is how many of them are damaged.
+	BackupsChecked *int `json:"backupsChecked,omitempty"`
 }
 
 // DataCounts is what the data checker walked: filled in as it goes, so a check
@@ -335,13 +338,18 @@ func (bm *BackupManager) StartCheck(db *sql.DB, full bool, trigger string) (bool
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	bm.chk.running, bm.chk.runningSince, bm.chk.runningTrigger, bm.chk.runningFull = true, time.Now(), trigger, full
-	bm.chk.runningPart, bm.chk.runningParts, bm.chk.runningPartName = 1, partsToRun(bm.chk.data), PartFile
+	// Check database also checks every backup file: one part more (Task 187).
+	extra := 0
+	if trigger == CheckByButton {
+		extra = 1
+	}
+	bm.chk.runningPart, bm.chk.runningParts, bm.chk.runningPartName = 1, partsToRun(bm.chk.data)+extra, PartFile
 	bm.chk.done, bm.chk.cancel = done, cancel
 	bm.chk.wg.Add(1)
 	bm.mu.Unlock()
 	onPart := func(n, of int, name string) {
 		bm.mu.Lock()
-		bm.chk.runningPart, bm.chk.runningParts, bm.chk.runningPartName = n, of, name
+		bm.chk.runningPart, bm.chk.runningParts, bm.chk.runningPartName = n, of+extra, name
 		bm.mu.Unlock()
 	}
 	go func() {
@@ -349,6 +357,11 @@ func (bm *BackupManager) StartCheck(db *sql.DB, full bool, trigger string) (bool
 		defer close(done)
 		defer cancel()
 		res := bm.checkDatabase(ctx, db, full, trigger, onPart)
+		if extra == 1 {
+			n := len(res.Parts) + 1
+			onPart(n, n-extra, PartBackups)
+			res.Parts = append(res.Parts, bm.checkBackupFiles(ctx))
+		}
 		// The result is kept and "running" cleared in one step, so the status
 		// never says the check has finished while it still holds the previous
 		// result (Task 178 review: old data never passes as new).
@@ -1096,7 +1109,8 @@ func IsDamagedCopy(path string) bool { return strings.Contains(filepath.Base(pat
 // setAsideDamaged copies the damaged database file (and its WAL) as it is to
 // hops.db.damaged-<time> in the data folder, so the data being replaced is
 // never lost, and says so in a notice kept until dismissed. It is not a
-// backup: it isn't listed, downloaded or deleted by HOPS.
+// backup HOPS can restore: Settings › Backups lists it on its own, with
+// Download and Delete (ListDamagedCopies), and HOPS never deletes it by itself.
 func (bm *BackupManager) setAsideDamaged(reason string) (string, error) {
 	base := bm.dbPath + DamagedCopyPrefix + hopstime.FileStamp(time.Now())
 	dst := base

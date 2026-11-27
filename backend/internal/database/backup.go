@@ -64,9 +64,9 @@ const (
 var requiredTables = []string{"users", "config", "app_settings"}
 
 // backupNamePattern is the strict shape of a backup name: our prefix, then
-// only letters, digits, '.', '_' and '-', then ".db". No separators, so a
-// name can never leave the backups directory.
-var backupNamePattern = regexp.MustCompile(`^` + regexp.QuoteMeta(BackupPrefix) + `[A-Za-z0-9._-]+` + regexp.QuoteMeta(BackupSuffix) + `$`)
+// only letters, digits, '.', '_' and '-', then ".db" or ".db.gz" (compressed,
+// Task 187). No separators, so a name can never leave the backups directory.
+var backupNamePattern = regexp.MustCompile(`^` + regexp.QuoteMeta(BackupPrefix) + `[A-Za-z0-9._-]+(?:` + regexp.QuoteMeta(CompressedSuffix) + `|` + regexp.QuoteMeta(BackupSuffix) + `)$`)
 
 // ValidateBackupName refuses anything that is not a plain backup file name
 // (used for every name taken from a request: restore, delete, download).
@@ -225,6 +225,8 @@ type BackupManager struct {
 	atticFailed   *BackupProblem
 	atticLargeP   *BackupProblem
 	restoreImages *BackupProblem
+	// restoreBackgrounds: a restore didn't put the backgrounds list back (Task 187).
+	restoreBackgrounds *BackupProblem
 	liveDB        *sql.DB
 	refCache      map[string]cachedRefs
 	indexRebuilt  *BackupProblem       // the attic index was rebuilt (dismissible, kept across restarts)
@@ -253,6 +255,8 @@ type persistedNotices struct {
 	Ceiling   *BackupProblem `json:"ceiling,omitempty"`
 	Recovered *BackupProblem `json:"recovered,omitempty"`
 	Images    *BackupProblem `json:"images,omitempty"`
+	// Backgrounds: a restore didn't put the backgrounds list back (Task 187).
+	Backgrounds *BackupProblem `json:"backgrounds,omitempty"`
 	Index     *BackupProblem `json:"index,omitempty"`
 	// Damaged: the database check found the file damaged (Task 169), kept so a
 	// restart that can't check still says so, with when it was first found.
@@ -289,6 +293,7 @@ func (bm *BackupManager) loadNotices() {
 		return
 	}
 	bm.restore, bm.recovered, bm.restoreImages, bm.indexRebuilt = pn.Restore, pn.Recovered, pn.Images, pn.Index
+	bm.restoreBackgrounds = pn.Backgrounds
 	if pn.Ceiling != nil {
 		c := *pn.Ceiling
 		c.Kind = ProblemCeilingDeleted
@@ -309,14 +314,14 @@ func (bm *BackupManager) loadNotices() {
 func (bm *BackupManager) saveNoticesLocked() {
 	path := filepath.Join(bm.backupDir, noticesFile)
 	err := func() error {
-		if bm.restore == nil && bm.oldCeiling == nil && bm.recovered == nil && bm.restoreImages == nil && bm.indexRebuilt == nil && bm.dbDamaged == nil && bm.damagedKept == nil && bm.markErr == nil &&
+		if bm.restore == nil && bm.oldCeiling == nil && bm.recovered == nil && bm.restoreImages == nil && bm.restoreBackgrounds == nil && bm.indexRebuilt == nil && bm.dbDamaged == nil && bm.damagedKept == nil && bm.markErr == nil &&
 			bm.chk.lastFullAt.IsZero() {
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 				return err
 			}
 			return nil
 		}
-		pn := persistedNotices{Restore: bm.restore, Ceiling: bm.oldCeiling, Recovered: bm.recovered, Images: bm.restoreImages, Index: bm.indexRebuilt,
+		pn := persistedNotices{Restore: bm.restore, Ceiling: bm.oldCeiling, Recovered: bm.recovered, Images: bm.restoreImages, Backgrounds: bm.restoreBackgrounds, Index: bm.indexRebuilt,
 			Damaged: bm.dbDamaged, DamagedByFull: bm.dbDamaged != nil && bm.chk.damagedByFull, DamagedKept: bm.damagedKept, MarkUnwritten: bm.markErr}
 		if !bm.chk.lastFullAt.IsZero() {
 			t := bm.chk.lastFullAt
@@ -400,7 +405,7 @@ func (bm *BackupManager) Problems() []BackupProblem {
 	defer bm.mu.Unlock()
 	var out []BackupProblem
 	for _, p := range []*BackupProblem{bm.restore, bm.backupErr, bm.rotateErr, bm.oldCeiling, bm.recovered, bm.noticesLoadErr, bm.noticesSaveErr, bm.journalErr, bm.journalMode, bm.appIcons,
-		bm.atticBlocked, bm.atticFailed, bm.atticLargeP, bm.restoreImages, bm.indexRebuilt, bm.dbDamaged, bm.dbProblems, bm.dbUnchecked, bm.damagedKept, bm.overNumber, bm.markErr} {
+		bm.atticBlocked, bm.atticFailed, bm.atticLargeP, bm.restoreImages, bm.restoreBackgrounds, bm.indexRebuilt, bm.dbDamaged, bm.dbProblems, bm.dbUnchecked, bm.damagedKept, bm.overNumber, bm.markErr} {
 		if p != nil {
 			out = append(out, *p)
 		}
@@ -425,6 +430,8 @@ func (bm *BackupManager) DismissProblem(kind string) bool {
 		had, bm.recovered = bm.recovered != nil, nil
 	case ProblemRestoreImages:
 		had, bm.restoreImages = bm.restoreImages != nil, nil
+	case ProblemRestoreBackgrounds:
+		had, bm.restoreBackgrounds = bm.restoreBackgrounds != nil, nil
 	case ProblemAtticIndexRebuilt:
 		had, bm.indexRebuilt = bm.indexRebuilt != nil, nil
 	case ProblemDamagedCopyKept:
@@ -597,7 +604,8 @@ func (bm *BackupManager) remove(path string) error {
 	return os.Remove(path)
 }
 
-// newBackupPath names a new backup "hops-backup-<timestamp>[-n]_<reason>.db",
+// newBackupPath names a new backup "hops-backup-<timestamp>[-n]_<reason>.db.gz"
+// (stored compressed since Task 187),
 // the timestamp in UTC marked with a Z ("2026-11-25_04-20-57Z", tenet 13).
 // Names from before 3.2 have no Z: they were in the server's own clock, and
 // are still read (BackupReason); a backup's age comes from its file, never its
@@ -610,9 +618,12 @@ func (bm *BackupManager) newBackupPath(reason string) (string, string) {
 	safeReason = strings.ReplaceAll(safeReason, "/", "-")
 	stamp := timestamp
 	for n := 2; ; n++ {
-		name := fmt.Sprintf("%s%s_%s%s", BackupPrefix, stamp, safeReason, BackupSuffix)
+		stem := fmt.Sprintf("%s%s_%s", BackupPrefix, stamp, safeReason)
+		name := stem + CompressedSuffix
 		path := filepath.Join(bm.backupDir, name)
-		if _, err := os.Lstat(path); os.IsNotExist(err) {
+		_, errGz := os.Lstat(path)
+		_, errDB := os.Lstat(filepath.Join(bm.backupDir, stem+BackupSuffix))
+		if os.IsNotExist(errGz) && os.IsNotExist(errDB) {
 			return name, path
 		}
 		stamp = fmt.Sprintf("%s-%d", timestamp, n)
@@ -731,17 +742,17 @@ func (bm *BackupManager) newestHoldingCurrentData(db *sql.DB, reason string) str
 		slog.Warn("cannot list backups to look for a current protected copy; taking a new one", "component", "backup", "reason", reason, "error", err)
 		return ""
 	}
-	suffix := "_" + strings.NewReplacer(" ", "-", "/", "-").Replace(reason) + BackupSuffix
+	suffix := "_" + strings.NewReplacer(" ", "-", "/", "-").Replace(reason)
 	live, err := reuseSnapshot(db)
 	if err != nil {
 		slog.Warn("cannot read the live data to compare with the protected copy; taking a new one", "component", "backup", "reason", reason, "error", err)
 		return ""
 	}
 	for _, b := range list { // newest first
-		if !strings.HasSuffix(b.Name, suffix) {
+		if !strings.HasSuffix(backupStem(b.Name), suffix) {
 			continue
 		}
-		got, err := readReuseSnapshot(b.Path)
+		got, err := bm.readBackupReuseSnapshot(b.Path)
 		if err != nil {
 			slog.Warn("cannot read the existing protected copy; taking a new one", "component", "backup", "name", b.Name, "error", err)
 			return ""
@@ -752,6 +763,17 @@ func (bm *BackupManager) newestHoldingCurrentData(db *sql.DB, reason string) str
 		return "" // only the newest copy of this reason counts
 	}
 	return ""
+}
+
+// readBackupReuseSnapshot is readReuseSnapshot of a backup, unpacked first
+// when it is compressed.
+func (bm *BackupManager) readBackupReuseSnapshot(path string) (string, error) {
+	plain, done, err := bm.openBackupPlain(path)
+	if err != nil {
+		return "", err
+	}
+	defer done()
+	return readReuseSnapshot(plain)
 }
 
 // readReuseSnapshot is reuseSnapshot of the backup file at path, opened
@@ -871,20 +893,42 @@ func (bm *BackupManager) createBackupLocked(reason string, db *sql.DB) (string, 
 		dropTmp()
 		return "", false, fmt.Errorf("failed to copy database: %w", err)
 	}
+	// The backgrounds list, kept beside the database, goes in too (Task 187).
+	if err := bm.addBackgroundsToCopy(tmpPath); err != nil {
+		dropTmp()
+		return "", false, fmt.Errorf("%w, so no backup was kept", err)
+	}
 	if err := scrubSignIns(tmpPath); err != nil {
 		dropTmp()
 		return "", false, fmt.Errorf("failed to remove the sign-ins from the backup, so no backup was kept: %w", err)
 	}
-	if err := os.Rename(tmpPath, backupPath); err != nil {
+	// Checked before it is kept (Task 187): a copy that isn't a sound HOPS
+	// database is a failed backup, never a damaged one in the list.
+	if err := checkBackupFile(tmpPath); err != nil {
 		dropTmp()
-		return "", false, fmt.Errorf("failed to write backup: %w", err)
+		return "", false, fmt.Errorf("the new backup failed its check, so no backup was kept: %w", err)
 	}
 
-	// Which version of each image it uses: part of the backup.
-	if err := bm.recordBackup(backupName, backupPath); err != nil {
-		os.Remove(backupPath)                // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
+	// Which version of each image it uses: part of the backup (read from the
+	// plain copy, before it is compressed).
+	if err := bm.recordBackup(backupName, tmpPath); err != nil {
+		dropTmp()
 		os.Remove(bm.recordPath(backupName)) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
 		return "", false, fmt.Errorf("failed to record the backup's images: %w", err)
+	}
+	// Stored compressed (Task 187), under a temporary name until it is whole.
+	gzTmp := tmpPath + ".gz"
+	if err := gzipFile(tmpPath, gzTmp); err != nil {
+		dropTmp()
+		os.Remove(gzTmp)                     // #nosec G104 -- best-effort cleanup on an error path; a leftover temp is swept at start
+		os.Remove(bm.recordPath(backupName)) // #nosec G104 -- best-effort cleanup on an error path
+		return "", false, fmt.Errorf("failed to compress the backup, so no backup was kept: %w", err)
+	}
+	dropTmp()
+	if err := os.Rename(gzTmp, backupPath); err != nil {
+		os.Remove(gzTmp)                     // #nosec G104 -- best-effort cleanup on an error path; a leftover temp is swept at start
+		os.Remove(bm.recordPath(backupName)) // #nosec G104 -- best-effort cleanup on an error path
+		return "", false, fmt.Errorf("failed to write backup: %w", err)
 	}
 
 	slog.Info("created backup", "component", "backup", "name", backupName)
@@ -1046,7 +1090,7 @@ func (bm *BackupManager) ListBackupsChecked() ([]BackupInfo, BackupListing, erro
 			continue
 		}
 		name := entry.Name()
-		if !strings.HasPrefix(name, BackupPrefix) || !strings.HasSuffix(name, BackupSuffix) {
+		if !strings.HasPrefix(name, BackupPrefix) || !isBackupFileName(name) {
 			continue
 		}
 
@@ -1139,7 +1183,7 @@ func (bm *BackupManager) RestoreBackup(db *sql.DB, backupName, adminHash string)
 	bm.mu.Unlock()
 	pending := PendingRestorePath(bm.dbPath)
 	tmp := pending + ".tmp"
-	if err := copyFile(backupPath, tmp); err != nil {
+	if err := unpackBackupTo(backupPath, tmp); err != nil {
 		os.Remove(tmp) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
 		return fmt.Errorf("failed to stage the restore: %w", err)
 	}
@@ -1751,7 +1795,14 @@ var sqliteMagic = []byte("SQLite format 3\x00")
 // ValidateHOPSDatabase checks that path is a SQLite database with HOPS's
 // tables, opening it read-only (immutable: nothing is written, not even a
 // journal). The error says why it is refused, for the user.
-func ValidateHOPSDatabase(path string) error {
+func ValidateHOPSDatabase(path string) error { return validateHOPSFile(path, true) }
+
+// checkBackupFile is the check every backup file gets (Task 187): right after
+// it is made, and from Check database: it opens, passes SQLite's quick check,
+// and has HOPS's required tables. (A restore checks its dashboards too.)
+func checkBackupFile(path string) error { return validateHOPSFile(path, false) }
+
+func validateHOPSFile(path string, dashboards bool) error {
 	f, err := os.Open(path) // #nosec G304 -- path is built from a validated name under the data dir or a server-chosen temp/backup path, never raw user input
 	if err != nil {
 		return &InvalidBackupError{Reason: "this file can't be read", Err: err}
@@ -1794,6 +1845,9 @@ func ValidateHOPSDatabase(path string) error {
 	}
 	if len(missing) > 0 {
 		return &InvalidBackupError{Reason: "this file is not a HOPS backup", Err: errors.New("no " + strings.Join(missing, ", ") + " table")}
+	}
+	if !dashboards {
+		return nil
 	}
 	return checkWholeDashboards(db)
 }

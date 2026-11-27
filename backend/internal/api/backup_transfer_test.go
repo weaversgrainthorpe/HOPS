@@ -103,7 +103,7 @@ func TestUploadBackup(t *testing.T) {
 	var resp map[string]interface{}
 	json.Unmarshal(w.Body.Bytes(), &resp)
 	up, _ := resp["name"].(string)
-	if !strings.HasSuffix(up, "_uploaded.db") {
+	if !strings.HasSuffix(up, "_uploaded.db.gz") {
 		t.Fatalf("stored as %q", up)
 	}
 	if backupCount(t, c) != n+1 {

@@ -1,0 +1,101 @@
+package database
+
+import (
+	"database/sql"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// Task 187: Check database checks every backup file as a fifth part, marks a
+// damaged one in the list, and never deletes it.
+
+func runButtonCheck(t *testing.T, bm *BackupManager, db *sql.DB) CheckResult {
+	t.Helper()
+	started, done := bm.StartCheck(db, true, CheckByButton)
+	if !started {
+		t.Fatal("not started")
+	}
+	<-done
+	return *bm.CheckStatus().Last
+}
+
+func backupsPart(t *testing.T, res CheckResult) CheckPart {
+	t.Helper()
+	for _, p := range res.Parts {
+		if p.Part == PartBackups {
+			return p
+		}
+	}
+	t.Fatalf("no backups part in %+v", res.Parts)
+	return CheckPart{}
+}
+
+func TestCheckDatabaseChecksEveryBackup(t *testing.T) {
+	dbPath, db := initDB(t)
+	bm := NewBackupManager(dbPath)
+	good, err := bm.CreateBackupWithDB(db, "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad, err := bm.CreateBackupWithDB(db, "startup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plainName := BackupPrefix + "2026-01-01_00-00-00_manual" + BackupSuffix
+	seedSignIns(t, db)
+	writeOldBackup(t, bm, db, plainName) // an old, plain one: checked too
+	raw, _ := os.ReadFile(bad)
+	if err := os.WriteFile(bad, raw[:len(raw)/3], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res := runButtonCheck(t, bm, db)
+	p := backupsPart(t, res)
+	if p.State != PartProblems || p.BackupsChecked == nil || *p.BackupsChecked != 3 || p.Problems != 1 {
+		t.Fatalf("backups part: %+v (checked %v)", p, p.BackupsChecked)
+	}
+	l := listed(t, bm)
+	if !l[filepath.Base(bad)].Damaged || l[filepath.Base(good)].Damaged || l[plainName].Damaged {
+		t.Fatalf("damaged marks: bad %v good %v plain %v", l[filepath.Base(bad)].Damaged, l[filepath.Base(good)].Damaged, l[plainName].Damaged)
+	}
+	// A damaged backup doesn't make the live database's check fail.
+	if res.Outcome == CheckDamaged || res.Physical != "sound" {
+		t.Fatalf("the live database's outcome changed: %s %s", res.Outcome, res.Physical)
+	}
+	// Never deleted by HOPS, even by Clean up now.
+	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{Count: 3} })
+	plan, _ := bm.PlanCleanup()
+	for _, d := range plan {
+		if d.Name == filepath.Base(bad) {
+			t.Fatal("a damaged backup is planned for deletion")
+		}
+	}
+	// Mended (replaced by a sound file): the next check clears the mark.
+	if err := os.WriteFile(bad, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res = runButtonCheck(t, bm, db)
+	if p := backupsPart(t, res); p.State != PartOK || p.Problems != 0 {
+		t.Fatalf("after mending: %+v", p)
+	}
+	if listed(t, bm)[filepath.Base(bad)].Damaged {
+		t.Fatal("the mark outlived the damage")
+	}
+	left, _ := filepath.Glob(filepath.Join(bm.backupDir, scrubTempPrefix+"*"))
+	if len(left) != 0 {
+		t.Fatalf("temporary files left: %v", left)
+	}
+}
+
+// The start check doesn't check the backups (it would slow every start).
+func TestStartCheckLeavesTheBackupsAlone(t *testing.T) {
+	dbPath, db := initDB(t)
+	bm := NewBackupManager(dbPath)
+	_, done := bm.StartCheck(db, false, CheckAtStart)
+	<-done
+	for _, p := range bm.CheckStatus().Last.Parts {
+		if p.Part == PartBackups {
+			t.Fatal("the start check checked the backups")
+		}
+	}
+}

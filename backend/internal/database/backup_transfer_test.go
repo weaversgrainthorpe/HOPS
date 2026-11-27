@@ -39,7 +39,7 @@ func TestStoreUpload_StoresAndRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store: %v", err)
 	}
-	if !strings.HasSuffix(name, "_uploaded.db") || ValidateBackupName(name) != nil {
+	if !strings.HasSuffix(name, "_uploaded"+CompressedSuffix) || ValidateBackupName(name) != nil {
 		t.Fatalf("bad name %q", name)
 	}
 	// Not restored: the live DB file is untouched and nothing is pending.

@@ -475,7 +475,20 @@ func (r *Router) handleBackupCleanup(w http.ResponseWriter, req *http.Request) {
 		if plan == nil {
 			plan = []database.RetentionDeletion{}
 		}
-		writeJSON(w, map[string]interface{}{"deletions": plan, "retention": r.backupManager.Retention()})
+		out := map[string]interface{}{"deletions": plan, "retention": r.backupManager.Retention()}
+		// The deleted pictures that go with them (Task 187); one that can't be
+		// worked out is said, never shown as none.
+		names := make([]string, 0, len(plan))
+		for _, d := range plan {
+			names = append(names, d.Name)
+		}
+		if freed, ferr := r.backupManager.PicturesFreedBy(names); ferr != nil {
+			logRaw("backups: couldn't work out which deleted pictures go with the clean-up", ferr)
+			out["picturesError"] = plainFailure("Couldn't work out which pictures you deleted go with these backups", ferr)
+		} else {
+			out["pictures"] = freed
+		}
+		writeJSON(w, out)
 	case http.MethodPost:
 		var body struct {
 			Names []string `json:"names"`

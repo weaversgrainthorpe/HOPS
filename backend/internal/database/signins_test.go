@@ -45,6 +45,7 @@ func seedSignIns(t *testing.T, db *sql.DB) string {
 // anywhere in its bytes.
 func assertNoSignIns(t *testing.T, path string, tokens ...string) {
 	t.Helper()
+	path = unpacked(t, path)
 	db, err := openReadOnly(path)
 	if err != nil {
 		t.Fatal(err)
@@ -260,7 +261,7 @@ func TestBackupHoldsNoSignIns(t *testing.T) {
 		t.Fatalf("CreateBackupWithDB: %v", err)
 	}
 	assertNoSignIns(t, path, token, rawToken)
-	if err := ValidateHOPSDatabase(path); err != nil {
+	if err := ValidateHOPSDatabase(unpacked(t, path)); err != nil {
 		t.Fatalf("the scrubbed backup is not a valid HOPS database: %v", err)
 	}
 

@@ -835,7 +835,7 @@ func TestLegacyDBUploadIsAcceptedWithAWarning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.Legacy || !strings.HasSuffix(res.Name, "_uploaded.db") {
+	if !res.Legacy || !strings.HasSuffix(res.Name, "_uploaded"+CompressedSuffix) {
 		t.Fatalf("result %+v", res)
 	}
 	if !strings.Contains(LegacyUploadWarning, "no images") {

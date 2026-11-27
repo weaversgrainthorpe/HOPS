@@ -50,3 +50,32 @@ func TestPinAndUnpinABackup(t *testing.T) {
 		t.Fatalf("missing backup: %d", code)
 	}
 }
+
+// Clean up now's preview carries the pictures that go with it (an empty list
+// when none do, never missing).
+func TestCleanupPreviewSaysWhichPicturesGo(t *testing.T) {
+	router, db := setupTestRouter(t)
+	seed(t, db)
+	c := newClient(t, router)
+	backupsOf(t, c)
+	code, prev := c.do("GET", "/api/backups/cleanup", nil)
+	if code != 200 {
+		t.Fatalf("%d %v", code, prev)
+	}
+	if p, ok := prev["pictures"].([]interface{}); !ok || len(p) != 0 {
+		t.Fatalf("pictures: %#v", prev["pictures"])
+	}
+}
+
+// Every kind of backup has its own words when it fails; a raw reason is never quoted (Task 187).
+func TestBackupFailedWordsForEveryKind(t *testing.T) {
+	for _, k := range []string{"startup", "pre-config-update", "pre-restore", "pre-factory-reset", "manual", "uploaded", "pre-v3-migration", "pre-3.2-upgrade", "my-reason"} {
+		w := backupFailedWhat(k)
+		if strings.Contains(w, `"`) || strings.Contains(w, k) && k != "manual" {
+			t.Errorf("%s: %q quotes the raw reason", k, w)
+		}
+		if !strings.Contains(w, "failed") {
+			t.Errorf("%s: %q", k, w)
+		}
+	}
+}

@@ -48,7 +48,7 @@ func TestCreateBackup(t *testing.T) {
 	if !strings.HasPrefix(name, BackupPrefix) {
 		t.Errorf("backup name missing prefix: %s", name)
 	}
-	if !strings.HasSuffix(name, BackupSuffix) {
+	if !strings.HasSuffix(name, CompressedSuffix) {
 		t.Errorf("backup name missing suffix: %s", name)
 	}
 	if !strings.Contains(name, "manual") {
@@ -93,7 +93,7 @@ func TestCreateBackupWithDB(t *testing.T) {
 	}
 
 	// Verify the backup is itself a valid SQLite database
-	backupDB, err := Initialize(path)
+	backupDB, err := Initialize(unpacked(t, path))
 	if err != nil {
 		t.Fatalf("backup file is not a valid SQLite database: %v", err)
 	}

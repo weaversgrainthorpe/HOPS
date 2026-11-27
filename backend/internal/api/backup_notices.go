@@ -22,7 +22,8 @@ import (
 // noticeBackupPrefix starts the id of every backup notice.
 const noticeBackupPrefix = "backup-"
 
-// backupFailedWhat says which backup failed, and what that meant.
+// backupFailedWhat says which backup failed, and what that meant: words for
+// every kind HOPS makes (Task 187), and plain words for any other.
 func backupFailedWhat(trigger string) string {
 	switch trigger {
 	case "startup":
@@ -33,8 +34,16 @@ func backupFailedWhat(trigger string) string {
 		return "The safety backup before a restore failed, so nothing was restored"
 	case "pre-factory-reset":
 		return "The safety backup before a factory reset failed, so nothing was reset"
+	case "manual":
+		return "The backup you asked for (Create backup) failed"
+	case database.UploadedReason:
+		return "Adding a backup from a file failed"
+	case database.PreV3MigrationReason:
+		return "The safety backup before the move from HOPS 2 failed, so nothing was moved"
+	case database.PreLayoutUpgradeReason:
+		return "The safety backup before the 3.2 upgrade failed, so nothing was upgraded"
 	default:
-		return fmt.Sprintf("A backup (%q) failed", trigger)
+		return "A backup failed"
 	}
 }
 
@@ -67,8 +76,12 @@ func backupRefusedWhat(trigger string) string {
 		return "The backup HOPS takes before each save (the change was saved)"
 	case "manual":
 		return "The backup you asked for"
+	case "pre-restore":
+		return "The safety backup before a restore"
+	case "pre-factory-reset":
+		return "The safety backup before a factory reset"
 	}
-	return fmt.Sprintf("A backup (%q)", trigger)
+	return "A backup"
 }
 
 // backupProblemNotice renders one problem as a warning notice. Its text names
@@ -113,7 +126,7 @@ func backupProblemWords(p database.BackupProblem) notice {
 			Text:  fmt.Sprintf("%s (%s).", capitalize(p.Reason), at),
 			Level: "warning",
 		}
-	case database.ProblemRestoreImages, database.ProblemAtticIndexRebuilt:
+	case database.ProblemRestoreImages, database.ProblemAtticIndexRebuilt, database.ProblemRestoreBackgrounds:
 		// A report of what a restore found: dismissible.
 		return notice{
 			ID:    fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
@@ -288,7 +301,7 @@ func isBackupNoticeID(id string) bool { return strings.HasPrefix(id, noticeBacku
 // happened), and its kind.
 func dismissibleBackupNotice(id string) (string, bool) {
 	for _, kind := range []string{database.ProblemCeilingDeleted, database.ProblemRestoreFailed,
-		database.ProblemRestoreRecovered, database.ProblemNoticesUnreadable, database.ProblemRestoreImages,
+		database.ProblemRestoreRecovered, database.ProblemNoticesUnreadable, database.ProblemRestoreImages, database.ProblemRestoreBackgrounds,
 		database.ProblemAtticIndexRebuilt, database.ProblemDamagedCopyKept, database.ProblemMarkUnwritten} {
 		if strings.HasPrefix(id, noticeBackupPrefix+kind+"-") {
 			return kind, true

@@ -1,9 +1,12 @@
 package api
 
 import (
+	"bytes"
+	"compress/gzip"
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -300,7 +303,7 @@ func TestManualBackupReasonSanitisedAndReservedRefused(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("%d %v", code, resp)
 	}
-	if p, _ := resp["path"].(string); !strings.HasSuffix(p, "_------x-y.db") {
+	if p, _ := resp["path"].(string); !strings.HasSuffix(p, "_------x-y.db.gz") {
 		t.Fatalf("reason not sanitised: %q", p)
 	}
 }
@@ -312,10 +315,7 @@ func TestRestoreRefusesPartialDashboard(t *testing.T) {
 	seed(t, db)
 	c := newClient(t, router)
 	dir, _, name := backupsOf(t, c)
-	raw, err := os.ReadFile(filepath.Join(dir, name))
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw := plainBackupBytes(t, filepath.Join(dir, name))
 	crafted := "hops-backup-2026-01-01_00-00-00_manual.db"
 	if err := os.WriteFile(filepath.Join(dir, crafted), raw, 0o600); err != nil {
 		t.Fatal(err)
@@ -342,6 +342,28 @@ func TestRestoreRefusesPartialDashboard(t *testing.T) {
 	if _, after := anonJSON(t, router, "/api/config"); !reflect.DeepEqual(before, after) {
 		t.Fatal("the live config changed")
 	}
+}
+
+// plainBackupBytes is the backup at path as a plain database's bytes: unpacked
+// when it is stored compressed (Task 187).
+func plainBackupBytes(t *testing.T, path string) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(path, ".gz") {
+		return raw
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 // restoreBody is a restore's request: the new admin password (Task 187).

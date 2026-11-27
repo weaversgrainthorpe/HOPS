@@ -84,7 +84,7 @@ type ArchiveManifest struct {
 
 // ArchiveName is a backup's download name: "…hops-backup-<ts>_<reason>.zip".
 func ArchiveName(backup string) string {
-	return strings.TrimSuffix(backup, BackupSuffix) + ArchiveSuffix
+	return backupStem(backup) + ArchiveSuffix
 }
 
 // BackupImages is which images a backup's archive would hold, which
@@ -105,7 +105,12 @@ func (bm *BackupManager) PlanBackupImages(backup string) (BackupImages, error) {
 	if err != nil {
 		return BackupImages{}, err
 	}
-	out, _, err := bm.planImages(backup, p)
+	plain, done, err := bm.openBackupPlain(p)
+	if err != nil {
+		return BackupImages{}, err
+	}
+	defer done()
+	out, _, err := bm.planImages(backup, plain)
 	return out, err
 }
 
@@ -154,10 +159,15 @@ func (bm *BackupManager) planImages(backup, dbFile string) (BackupImages, []plan
 // file; an image that changes or vanishes while it is built fails it too
 // (never a quietly incomplete archive).
 func (bm *BackupManager) BuildBackupArchive(backup string) (*os.File, ArchiveManifest, func(), error) {
-	dbFile, fi, err := bm.backupFile(backup)
+	stored, fi, err := bm.backupFile(backup)
 	if err != nil {
 		return nil, ArchiveManifest{}, nil, err
 	}
+	dbFile, unpacked, err := bm.openBackupPlain(stored)
+	if err != nil {
+		return nil, ArchiveManifest{}, nil, fmt.Errorf("cannot build the archive: %w", err)
+	}
+	defer unpacked()
 	planned, plan, err := bm.planImages(backup, dbFile)
 	if err != nil {
 		return nil, ArchiveManifest{}, nil, err
@@ -352,9 +362,16 @@ func (bm *BackupManager) storeUploadedDB(dbFile string) (string, error) {
 	if err := scrubSignIns(dbFile); err != nil {
 		return "", fmt.Errorf("cannot store the upload: could not remove the sign-ins from it: %w", err)
 	}
+	// Stored compressed, like every new backup (Task 187).
+	gz := dbFile + ".gz"
+	if err := gzipFile(dbFile, gz); err != nil {
+		os.Remove(gz) // #nosec G104 -- best-effort cleanup on an error path; a leftover temp is swept at start
+		return "", fmt.Errorf("cannot store the upload: could not compress it: %w", err)
+	}
+	defer os.Remove(gz) // #nosec G104 -- placed or failed, the temporary copy goes; a leftover one is swept at start
 	for attempt := 0; ; attempt++ {
 		n, p := bm.newBackupPath(UploadedReason)
-		err := placeExclusive(dbFile, p)
+		err := placeExclusive(gz, p)
 		if err == nil {
 			slog.Info("stored uploaded backup", "component", "backup", "name", n)
 			return n, nil

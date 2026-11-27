@@ -44,6 +44,7 @@ func liveHash(t *testing.T, db *sql.DB) string {
 // are nowhere in the file.
 func assertNoPassword(t *testing.T, path, hash string) {
 	t.Helper()
+	path = unpacked(t, path)
 	db, err := openReadOnly(path)
 	if err != nil {
 		t.Fatal(err)
