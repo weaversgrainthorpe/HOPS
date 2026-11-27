@@ -397,6 +397,26 @@ test.describe('Time zone map', () => {
 		await page.screenshot({ path: test.info().outputPath('zone-map-1024-light.png') });
 	});
 
+	// Branch review W7: the switch point measures the hour words in the font they are drawn in (the hour cells'), not a
+	// copy of its size: with the hour words' size token made bigger, the width each cell needs follows the words drawn.
+	test('the switch point measures the hour words in their own font: a bigger --font-tiny, a bigger need', async ({ page }) => {
+		await page.setViewportSize({ width: 1920, height: 900 });
+		await page.goto('/settings/global#time-zone');
+		await expect(page.getByTestId('zone-map-frame')).toBeVisible();
+		await page.evaluate(() => document.documentElement.style.setProperty('--font-tiny', '1.25rem'));
+		// A new width makes the map measure again (it measures when its box changes size).
+		await page.setViewportSize({ width: 1900, height: 900 });
+		await expect(page.getByTestId('zone-map-frame')).toBeVisible();
+		const boxes = await hourBoxes(page);
+		const widest = Math.max(...boxes.map((b) => b.right - b.left));
+		// The words drawn are the bigger size (so the test changed what it means to change).
+		expect(widest, 'the widest hour word drawn, px').toBeGreaterThan(35);
+		const need = Number(await page.getByTestId('zone-map').getAttribute('data-cell-need'));
+		// The need is the widest word plus 1 px, rounded up (measured by canvas there, by the page here: within 1 px).
+		expect(Math.abs(need - Math.ceil(widest + 1)), `need ${need} px for words up to ${widest} px wide`).toBeLessThanOrEqual(1);
+		await expectReadableRow(page);
+	});
+
 	// Review 3, finding 6: at the switch point, just wide enough shows the map (readable), just too narrow the drop-down.
 	test('the switch: a window just wide enough for the hour words shows the map; just narrower, the drop-down', async ({ page }) => {
 		// Measured at 1000 px: under 1024 px the settings page lays out narrower margins, so the map's share of the

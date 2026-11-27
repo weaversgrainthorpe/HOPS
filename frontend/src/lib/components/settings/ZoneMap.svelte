@@ -83,23 +83,26 @@
   /** The px each whole hour's cell needs, measured once the box is measured (and again when the text size changes). */
   let cellNeed = $state(24);
   const WORDS = ['UTC', '+13', '+14', ...Array.from({ length: 23 }, (_, i) => (i - 11 === 0 ? 'UTC' : i - 11 > 0 ? `+${i - 11}` : String(i - 11)))];
-  function measureNeed(el: HTMLElement): number {
+  /** An unseen hour cell, always there (the row itself isn't, in drop-down mode): the hour words' own font is read from
+   *  it, so the need follows the cells' style, never a copy of its size (branch review W7). */
+  let hourProbe = $state<HTMLElement | null>(null);
+  function measureNeed(): number {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     const ctx = document.createElement('canvas').getContext?.('2d');
-    let widest = 1.67 * rem; // "UTC" at --font-tiny where the browser can't measure (tests)
-    if (ctx) {
-      const f = getComputedStyle(el);
-      ctx.font = `${f.fontWeight} ${0.8125 * rem}px ${f.fontFamily}`;
+    let widest = 1.67 * rem; // "UTC" at the usual text size where the browser can't measure (tests)
+    if (ctx && hourProbe) {
+      const f = getComputedStyle(hourProbe);
+      ctx.font = `${f.fontStyle} ${f.fontWeight} ${f.fontSize} ${f.fontFamily}`;
       widest = Math.max(...WORDS.map((w) => ctx.measureText(w).width));
     }
     return Math.max(24, Math.ceil(widest + 1));
   }
   $effect(() => {
     const el = rootEl;
-    if (!el) return;
+    if (!el || !hourProbe) return;
     const measure = () => {
       width = el.clientWidth;
-      cellNeed = measureNeed(el);
+      cellNeed = measureNeed();
     };
     measure();
     if (typeof ResizeObserver !== 'undefined') {
@@ -294,6 +297,8 @@
 </script>
 
 <div class="zone-map" {id} data-testid="zone-map" data-cell-need={cellNeed} bind:this={rootEl}>
+  <!-- The unseen hour cell measureNeed reads the hour words' font from: no size, no text, never seen or read out. -->
+  <div class="hour-probe" aria-hidden="true"><span class="hour" bind:this={hourProbe}></span></div>
   {#if loading}
     <p class="muted">Loading…</p>
   {:else if loadError || !map}
@@ -419,6 +424,13 @@
 <style>
   .zone-map {
     padding: 0.5rem 1rem 0.25rem;
+  }
+  .hour-probe {
+    position: relative;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
   }
 
   /* The sea is the page's own background; the frame round it is edged in the theme's border colour. */
