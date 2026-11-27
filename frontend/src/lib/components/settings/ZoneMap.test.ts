@@ -44,6 +44,8 @@ const MAP: ZoneMapData = {
 	zones: LISTED,
 	hours: HOURS,
 	bands: hourBands(LISTED, HOURS),
+	drawn: true,
+	noArea: new Set<string>(),
 	land: box(1000, 200, 2000, 1000),
 	// A zone drawn as part of another's area (tzdata links it there).
 	links: { 'Europe/Jersey': 'Europe/London' }
@@ -274,6 +276,60 @@ describe('the Time zone map', () => {
 		expect(document.querySelectorAll('.hour.chosen, .above.chosen')).toHaveLength(0);
 	});
 
+	// Owner, 2026-11-27 (review 2): "on narrow screens display a drop down picker of timezones rather than the image".
+	describe('too narrow for a readable hour row: a drop-down of the hours instead of the map', () => {
+		let width: ReturnType<typeof vi.spyOn>;
+		beforeEach(() => {
+			width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(455); // the map at 720 px
+		});
+		afterEach(() => width.mockRestore());
+		const hoursOnly = async () => ({ ...MAP, shapes: [], land: '', drawn: false });
+
+		it('shows the hours, west to east, worded as the label, and no map, no hour row and no credit; only the hours load', async () => {
+			const load = vi.fn(async () => MAP);
+			const loadHours = vi.fn(hoursOnly);
+			render(ZoneMap, { props: { id: 'tz-map', value: 'Europe/Paris', zones: ZONES, onpick: vi.fn(), load, loadHours } });
+			const select = (await screen.findByTestId('zone-map-select')) as HTMLSelectElement;
+			expect([...select.options].map((o) => o.textContent)).toEqual(['UTC-5', 'UTC', 'UTC+1', 'UTC+2', 'UTC+5:30']);
+			expect(select.selectedOptions[0].textContent).toBe('UTC+1');
+			expect(screen.queryByTestId('zone-map-frame')).toBeNull();
+			expect(screen.queryByTestId('zone-map-hours')).toBeNull();
+			expect(screen.queryByTestId('zone-map-credit')).toBeNull();
+			expect(loadHours).toHaveBeenCalledTimes(1);
+			expect(load).not.toHaveBeenCalled();
+		});
+
+		it('choosing an hour does what a click on its cell does: its most common rules, through a place on the map', async () => {
+			const onpick = vi.fn();
+			render(ZoneMap, { props: { id: 'tz-map', value: '', zones: ZONES, onpick, loadHours: hoursOnly } });
+			const select = (await screen.findByTestId('zone-map-select')) as HTMLSelectElement;
+			// Nothing chosen yet: a first line asks for one.
+			expect(select.selectedOptions[0].textContent).toBe('Choose your time zone');
+			await fireEvent.change(select, { target: { value: String(MAP.bands.findIndex((b) => b.std === 60)) } });
+			expect(onpick).toHaveBeenLastCalledWith('Europe/Paris');
+		});
+
+		it('an hour with no place to stand for it is said, and nothing is chosen, as on the map', async () => {
+			const onpick = vi.fn();
+			const casey: ZoneMapData = { ...MAP, shapes: [], land: '', drawn: false, zones: [...MAP.zones, 'Antarctica/Casey'], hours: new Map([...HOURS, ['Antarctica/Casey', { std: 480, summer: null }]]) };
+			casey.bands = hourBands(casey.zones, casey.hours);
+			render(ZoneMap, { props: { id: 'tz-map', value: '', zones: ZONES, onpick, loadHours: async () => casey } });
+			const select = (await screen.findByTestId('zone-map-select')) as HTMLSelectElement;
+			await fireEvent.change(select, { target: { value: String(casey.bands.findIndex((b) => b.std === 480)) } });
+			expect(onpick).not.toHaveBeenCalled();
+			expect(problem()).toBe("Couldn't choose UTC+8: no place on the map keeps that hour. Choose another hour.");
+		});
+
+		it('wide enough: the map, its hour row and its credit, and no drop-down', async () => {
+			width.mockReturnValue(1200);
+			show('Europe/Paris');
+			await frame();
+			expect(screen.queryByTestId('zone-map-select')).toBeNull();
+			expect(screen.getByTestId('zone-map-hours')).toBeTruthy();
+			expect(screen.getByTestId('zone-map-credit')).toBeTruthy();
+		});
+	});
+
 	it('no city or zone name in any word on show or given to a screen reader, whatever is chosen', async () => {
 		const { rerender } = show('Europe/Paris', { zones: ['Europe/London'] });
 		const f = await frame();
@@ -336,6 +392,7 @@ describe('the Time zone map', () => {
 			width: 3600,
 			height: 1640,
 			year: 2027,
+			noArea: [],
 			zones: names.map((z) => [z, 0]),
 			others: [['UTC', 0], ...Array.from({ length: 39 }, (_, i) => [`Etc/O${i}`, 0])],
 			links: Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`Etc/Old${i}`, `Etc/Z${i}`]))

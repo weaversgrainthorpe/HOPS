@@ -313,25 +313,50 @@ test.describe('Time zone map', () => {
 		});
 	}
 
-	test('at the 720 px editing minimum the map and its hours fit the settings column, with nothing to scroll sideways', async ({ page }, testInfo) => {
-		await page.setViewportSize({ width: 720, height: 900 });
+	// Owner, 2026-11-27 (review 2): "on narrow screens display a drop down picker of timezones rather than the image".
+	for (const theme of ['light', 'dark'] as const) {
+		test(`${theme}: at the 720 px editing minimum, a drop-down of the hours instead of the map; choosing one works`, async ({ page }, testInfo) => {
+			await page.setViewportSize({ width: 720, height: 900 });
+			await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
+			await page.goto('/settings/global#time-zone');
+			const label = page.getByTestId('time-zone-label');
+			const select = page.getByTestId('zone-map-select');
+			await expect(select).toBeVisible();
+			// No map, no hour row (so no hour words to overlap), no credit; nothing to scroll sideways.
+			await expect(page.getByTestId('zone-map-frame')).toHaveCount(0);
+			await expect(page.getByTestId('zone-map-hours')).toHaveCount(0);
+			await expect(page.getByTestId('zone-map-credit')).toHaveCount(0);
+			expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+			await expect(select.locator('option:checked')).toHaveText('UTC-5');
+			await select.selectOption({ label: 'UTC+1' });
+			await expect(label).toHaveText('UTC+1');
+			await expect(page.getByRole('checkbox', { name: 'Change the clock for summer time' })).toBeChecked();
+			await label.scrollIntoViewIfNeeded();
+			await page.screenshot({ path: testInfo.outputPath(`zone-picker-720-${theme}.png`) });
+			await page.getByTestId('time-zone-label').locator('xpath=ancestor::*[contains(@class,"row")][1]').getByRole('button', { name: 'Discard' }).click();
+		});
+	}
+
+	test('wide (1280 px): the map, and every hour word along the bottom readable on its own, each whole cell at least 24 px wide', async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 900 });
 		await page.goto('/settings/global#time-zone');
-		const frame = page.getByTestId('zone-map-frame');
-		await expect(frame).toBeVisible();
-		const rows = (await page.locator('.setting-rows', { has: frame }).boundingBox())!;
-		const f = (await frame.boundingBox())!;
-		expect(f.x).toBeGreaterThanOrEqual(rows.x);
-		expect(f.x + f.width).toBeLessThanOrEqual(rows.x + rows.width + 0.5);
-		expect(f.width, 'the map is wide enough to click').toBeGreaterThan(300);
-		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-		const hours = (await page.getByTestId('zone-map-hours').boundingBox())!;
-		expect(hours.x + hours.width).toBeLessThanOrEqual(f.x + f.width + 0.5);
-		// Review 1, finding 5: each hour's cell, and +13 and +14 above, is at least 24 px tall (R10's targets).
-		for (const sel of ['.hour[data-std="0"]', '.above[data-std="780"]', '.above[data-std="840"]']) {
-			const b = (await page.getByTestId('zone-map-hours').locator(sel).boundingBox())!;
-			expect(b.height, sel).toBeGreaterThanOrEqual(24);
-		}
-		await page.getByTestId('time-zone-label').scrollIntoViewIfNeeded();
-		await page.screenshot({ path: testInfo.outputPath('zone-map-720.png'), fullPage: false });
+		await expect(page.getByTestId('zone-map-frame')).toBeVisible();
+		await expect(page.getByTestId('zone-map-select')).toHaveCount(0);
+		const boxes = await page.getByTestId('zone-map-hours').evaluate((row) => {
+			const out: { std: string; left: number; right: number; width: number; whole: boolean }[] = [];
+			for (const cell of row.querySelectorAll(':scope > .hour')) {
+				const text = [...cell.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
+				if (!text) continue;
+				const range = document.createRange();
+				range.selectNodeContents(text);
+				const r = range.getBoundingClientRect();
+				const c = cell.getBoundingClientRect();
+				out.push({ std: cell.getAttribute('data-std')!, left: r.left, right: r.right, width: c.width, whole: Number(cell.getAttribute('data-std')) !== 720 });
+			}
+			return out;
+		});
+		expect(boxes).toHaveLength(24);
+		for (let i = 1; i < boxes.length; i++) expect(boxes[i].left, `${boxes[i - 1].std} and ${boxes[i].std} overlap`).toBeGreaterThanOrEqual(boxes[i - 1].right);
+		for (const b of boxes.filter((x) => x.whole)) expect(b.width, b.std).toBeGreaterThanOrEqual(24);
 	});
 });

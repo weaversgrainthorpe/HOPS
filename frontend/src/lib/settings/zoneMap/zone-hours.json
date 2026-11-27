@@ -355,7 +355,7 @@
 ["UTC",0],
 ["Universal",0],
 ["Zulu",0]
-],"links":{
+],"noArea":["Antarctica/Casey","Antarctica/Davis","Antarctica/Mawson","Antarctica/Palmer","Antarctica/Rothera","Antarctica/Troll","Antarctica/Vostok"],"links":{
 "Africa/Accra":"Africa/Abidjan",
 "Africa/Addis_Ababa":"Africa/Nairobi",
 "Africa/Asmara":"Africa/Nairobi",

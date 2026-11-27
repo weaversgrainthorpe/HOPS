@@ -28,6 +28,8 @@ import {
 	summerTick,
 	summerZone,
 	mixedDates,
+	readZoneHours,
+	loadZoneHours,
 	type ZoneHours,
 	type ZoneMapData
 } from './zoneMap';
@@ -263,7 +265,7 @@ describe('damaged map data is said, never drawn as an empty map', () => {
 	const fullLinks = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`Etc/Old${i}`, `Etc/Z${i}`]));
 	// The names that are no place: UTC and 39 more (the built-in map has 43).
 	const others = [['UTC', 0], ...Array.from({ length: 39 }, (_, i) => [`Etc/Other${i}`, 60])];
-	const hours = { width: 3600, height: 1640, year: 2027, zones: names.map((z, i) => (i % 2 ? [z, 60, 120, '03-28', '10-31'] : [z, 0])), others, links: fullLinks };
+	const hours = { width: 3600, height: 1640, year: 2027, noArea: [] as string[], zones: names.map((z, i) => (i % 2 ? [z, 60, 120, '03-28', '10-31'] : [z, 0])), others, links: fullLinks };
 	const HOURS_DAMAGED = "the map's time zone hours are damaged";
 	it("the linked zones: read; missing, damaged, or linked to no zone on the map: \"the map's list of linked time zones is damaged\"", () => {
 		expect(readZoneMap(shapes(), hours).links).toEqual(fullLinks);
@@ -338,6 +340,12 @@ describe('damaged map data is said, never drawn as an empty map', () => {
 		expect(() => readZoneMap(shapes(), { ...hours, others: others.slice(0, 5) })).toThrow(HOURS_DAMAGED);
 		expect(() => readZoneMap(shapes(), { ...hours, others: others.slice(1) })).toThrow(HOURS_DAMAGED);
 		expect(() => readZoneMap(shapes(), { ...hours, width: 1800 })).toThrow("the map's time zone hours don't fit its time zone shapes");
+		// Which zones have no area on the map: missing, not a list, or naming a zone not listed (review 2).
+		expect(() => readZoneMap(shapes(), { ...hours, noArea: undefined })).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneMap(shapes(), { ...hours, noArea: 'Etc/Z0' as unknown as string[] })).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneMap(shapes(), { ...hours, noArea: ['Mars/Olympus_Mons'] })).toThrow(HOURS_DAMAGED);
+		// A zone with an area can't also be one with none.
+		expect(() => readZoneMap(shapes(), { ...hours, noArea: ['Etc/Z0'] })).toThrow(HOURS_DAMAGED);
 		// The year the summer dates are for: missing or unreadable.
 		expect(() => readZoneMap(shapes(), { ...hours, year: undefined })).toThrow(HOURS_DAMAGED);
 		expect(() => readZoneMap(shapes(), { ...hours, year: '2027' })).toThrow(HOURS_DAMAGED);
@@ -379,6 +387,8 @@ describe('inside an area', () => {
 			hours: new Map([['Europe/Paris', PARIS_HOURS]]),
 			bands: [],
 			land: sq,
+			drawn: true,
+			noArea: new Set<string>(),
 			links: {}
 		};
 		expect(hitAt(map, 1790, 320)).toEqual({ zone: 'Europe/Paris', by: 'area' });
@@ -465,6 +475,32 @@ describe('choosing an hour, and its summer time', () => {
 });
 
 // Review 1 of Task 185.
+describe('review 2: the hours alone (the narrow drop-down)', () => {
+	it('the hours file alone gives every hour, its rules, its links, and which zones have no area on the map', async () => {
+		const hours = await readMapFileFromDisk(ZONE_MAP_FILES[1]);
+		const data = readZoneHours(hours as Parameters<typeof readZoneHours>[0]);
+		expect(data.drawn).toBe(false);
+		expect(data.shapes).toEqual([]);
+		expect(data.bands).toHaveLength(37);
+		expect((hours as { noArea: string[] }).noArea).toEqual([
+			'Antarctica/Casey', 'Antarctica/Davis', 'Antarctica/Mawson', 'Antarctica/Palmer', 'Antarctica/Rothera', 'Antarctica/Troll', 'Antarctica/Vostok'
+		]);
+		// The same stand-ins as with the map: never Antarctica, never a zone with no area.
+		const full = await loadZoneMap(readMapFileFromDisk);
+		for (let band = 0; band < full.bands.length; band++) expect(bandDefaultZone(data, band)).toBe(bandDefaultZone(full, band));
+		expect(summerTick(data, 'Europe/Paris')).toEqual(summerTick(full, 'Europe/Paris'));
+		expect(mixedDates(data, 'Africa/Cairo')).toBe(true);
+	});
+	it('the hours file loads alone when only the hours are needed (the map is not)', async () => {
+		const asked: string[] = [];
+		await loadZoneHours(async (url) => {
+			asked.push(url);
+			return readMapFileFromDisk(url);
+		});
+		expect(asked).toEqual([ZONE_MAP_FILES[1]]);
+	});
+});
+
 describe('review 1: the tick box and the stand-ins', () => {
 	it('finding 1: a saved zone that is a link (Europe/Amsterdam) unticks to that hour with no summer time, and ticks back', async () => {
 		const map = await loadZoneMap(readMapFileFromDisk);
@@ -495,7 +531,7 @@ describe('review 1: the tick box and the stand-ins', () => {
 			['Antarctica/Casey', { std: 480, summer: null }]
 		]);
 		const zones = ['Europe/Paris', 'Antarctica/Casey'];
-		const map: ZoneMapData = { width: 3600, height: 2112, shapes: [{ zone: 'Europe/Paris', d: sq, ...readPath(sq) }], land: sq, zones, hours, bands: hourBands(zones, hours), links: {} };
+		const map: ZoneMapData = { width: 3600, height: 2112, drawn: true, noArea: new Set(['Antarctica/Casey']), shapes: [{ zone: 'Europe/Paris', d: sq, ...readPath(sq) }], land: sq, zones, hours, bands: hourBands(zones, hours), links: {} };
 		expect(bandDefaultZone(map, map.bands.findIndex((b) => b.std === 480))).toBe('');
 		expect(summerTick(map, 'Antarctica/Casey')).toEqual({ std: 480, on: false, canChange: false });
 	});

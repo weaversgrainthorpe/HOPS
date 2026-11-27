@@ -55,10 +55,15 @@ export interface HourBand {
 export interface ZoneMapData {
 	width: number;
 	height: number;
-	/** Every zone with an area big enough to see. */
+	/** Whether the map itself (its areas and land) is here, or only the hours (the narrow drop-down: review 2). */
+	drawn: boolean;
+	/** Every zone with an area big enough to see; none when only the hours are here. */
 	shapes: ZoneShape[];
-	/** The land the map draws (Natural Earth 1:110m, one path): drawn only, never used to decide a click. */
+	/** The land the map draws (Natural Earth 1:110m, one path): drawn only, never used to decide a click; '' when only
+	 *  the hours are here. */
 	land: string;
+	/** The zones with no area on the map (the generator says which: those south of 58°S). */
+	noArea: Set<string>;
 	/** Every zone on the map (tzdata's zone1970.tab, in its order) with its hours. */
 	zones: string[];
 	/** The hours of every zone on the map, and of the names that are no place (UTC, Etc/GMT+5, …). */
@@ -70,7 +75,7 @@ export interface ZoneMapData {
 	links: Record<string, string>;
 }
 
-type Raw = { width?: unknown; height?: unknown; zones?: unknown; others?: unknown; links?: unknown; year?: unknown; land?: unknown };
+type Raw = { width?: unknown; height?: unknown; zones?: unknown; others?: unknown; links?: unknown; year?: unknown; land?: unknown; noArea?: unknown };
 
 /** Fewer zones than this means the file is broken: tzdata has 300+ (a normally full list never passes short). */
 const FEWEST_ZONES = 250;
@@ -167,13 +172,12 @@ export function hourBands(zones: readonly string[], hours: ReadonlyMap<string, Z
 }
 
 /**
- * Checks the two files and puts them together. Throws a plain reason when they can't be used: a list that
- * is empty or short is a broken file, never "no zones" or "no hours".
+ * Checks the hours file and reads it: every zone's hours, the hour bands, the links and which zones have no area on the
+ * map. Enough for the narrow drop-down (review 2), with no map drawn. Throws a plain reason when it can't be used: a
+ * list that is empty or short is a broken file, never "no zones" or "no hours".
  */
-export function readZoneMap(shapes: Raw, hoursFile: Raw): ZoneMapData {
-	if (!Array.isArray(shapes.zones) || typeof shapes.width !== 'number' || typeof shapes.height !== 'number')
-		throw new Error(SHAPES_DAMAGED);
-	if (hoursFile.width !== shapes.width || hoursFile.height !== shapes.height) throw new Error("the map's time zone hours don't fit its time zone shapes");
+export function readZoneHours(hoursFile: Raw): ZoneMapData {
+	if (typeof hoursFile.width !== 'number' || typeof hoursFile.height !== 'number') throw new Error(HOURS_DAMAGED);
 	if (!Array.isArray(hoursFile.zones) || !Array.isArray(hoursFile.others)) throw new Error(HOURS_DAMAGED);
 	// The year the summer-time dates are for: a file without one is damaged.
 	const year = hoursFile.year;
@@ -193,8 +197,11 @@ export function readZoneMap(shapes: Raw, hoursFile: Raw): ZoneMapData {
 		hours.set(zone, h);
 	}
 	if (hoursFile.others.length < FEWEST_OTHERS || !hours.has('UTC')) throw new Error(HOURS_DAMAGED);
-	// The linked zones: each to a zone on the map (the generator writes only those).
 	const named = new Set(zones);
+	// The zones with no area on the map: listed zones, a short list (it is damaged if it names another).
+	if (!Array.isArray(hoursFile.noArea) || hoursFile.noArea.some((z) => typeof z !== 'string' || !named.has(z))) throw new Error(HOURS_DAMAGED);
+	const noArea = new Set(hoursFile.noArea as string[]);
+	// The linked zones: each to a zone on the map (the generator writes only those).
 	if (!hoursFile.links || typeof hoursFile.links !== 'object' || Array.isArray(hoursFile.links)) throw new Error(LINKS_DAMAGED);
 	const links: Record<string, string> = {};
 	for (const [from, to] of Object.entries(hoursFile.links as Record<string, unknown>)) {
@@ -202,6 +209,19 @@ export function readZoneMap(shapes: Raw, hoursFile: Raw): ZoneMapData {
 		links[from] = to;
 	}
 	if (Object.keys(links).length < FEWEST_LINKS) throw new Error(LINKS_DAMAGED);
+	return { width: hoursFile.width, height: hoursFile.height, drawn: false, shapes: [], land: '', noArea, zones, hours, bands: hourBands(zones, hours), links };
+}
+
+/**
+ * Checks the two files and puts them together: the hours (readZoneHours) and the map drawn. Throws a plain reason when
+ * they can't be used.
+ */
+export function readZoneMap(shapes: Raw, hoursFile: Raw): ZoneMapData {
+	if (!Array.isArray(shapes.zones) || typeof shapes.width !== 'number' || typeof shapes.height !== 'number')
+		throw new Error(SHAPES_DAMAGED);
+	if (hoursFile.width !== shapes.width || hoursFile.height !== shapes.height) throw new Error("the map's time zone hours don't fit its time zone shapes");
+	const data = readZoneHours(hoursFile);
+	const named = new Set(data.zones);
 	const out: ZoneShape[] = [];
 	for (const z of shapes.zones) {
 		if (!Array.isArray(z) || typeof z[0] !== 'string' || typeof z[1] !== 'string') throw new Error(SHAPES_DAMAGED);
@@ -210,13 +230,12 @@ export function readZoneMap(shapes: Raw, hoursFile: Raw): ZoneMapData {
 	// Each zone has one area: a name twice is a damaged file (the generator never writes one).
 	if (new Set(out.map((z) => z.zone)).size !== out.length) throw new Error(SHAPES_DAMAGED);
 	if (out.length < FEWEST_SHAPES) throw new Error(`the map has only ${out.length} time zone shapes, not the 300 or so it should have`);
-	// Every area is a zone with its hours (the generator refuses any other): an area with none is damaged hours.
-	if (out.some((z) => !named.has(z.zone))) throw new Error(HOURS_DAMAGED);
+	// Every area is a zone with its hours (the generator refuses any other), and never one said to have no area.
+	if (out.some((z) => !named.has(z.zone) || data.noArea.has(z.zone))) throw new Error(HOURS_DAMAGED);
 	// The land drawn: a readable outline, or the file is damaged (never a map with no land).
 	if (typeof shapes.land !== 'string' || !shapes.land) throw new Error(SHAPES_DAMAGED);
 	readPath(shapes.land);
-	const land = shapes.land;
-	return { width: shapes.width, height: shapes.height, shapes: out, land, zones, hours, bands: hourBands(zones, hours), links };
+	return { ...data, drawn: true, shapes: out, land: shapes.land };
 }
 
 /** The addresses of the map's two built files: its zone areas, then its zones' hours. */
@@ -243,11 +262,16 @@ export async function fetchMapFile(url: string): Promise<unknown> {
 	}
 }
 
-/** Loads the map's two files (fetched from HOPS only when Settings › Global settings shows the Time zone row,
- *  never on a dashboard). `read` fetches one file (tests read them from disk). */
+/** Loads the map's two files (fetched from HOPS only when Settings › Global settings shows the map, never on a
+ *  dashboard). `read` fetches one file (tests read them from disk). */
 export async function loadZoneMap(read: (url: string) => Promise<unknown> = fetchMapFile): Promise<ZoneMapData> {
 	const [shapes, hours] = await Promise.all(ZONE_MAP_FILES.map((u) => read(u)));
 	return readZoneMap(shapes as Raw, hours as Raw);
+}
+
+/** Loads the hours file alone, for the narrow drop-down (review 2): the map's shapes and land aren't fetched. */
+export async function loadZoneHours(read: (url: string) => Promise<unknown> = fetchMapFile): Promise<ZoneMapData> {
+	return readZoneHours((await read(ZONE_MAP_FILES[1])) as Raw);
 }
 
 /**
@@ -306,17 +330,11 @@ export function bandZones(map: ZoneMapData, band: number): string[] {
 	return map.bands[band]?.groups.flatMap((g) => g.zones) ?? [];
 }
 
-/** The zones that may stand for an hour or a kind of summer time (review 1 of Task 185, finding 2): each has an area on
- *  the map, and none is in Antarctica (research stations, whose rules tzdata changes again and again). Worked out once a
- *  map. */
-const standIns = new WeakMap<ZoneMapData, Set<string>>();
+/** Whether a zone may stand for an hour or a kind of summer time (review 1 of Task 185, finding 2): it has an area on
+ *  the map (the hours file says which don't), and it isn't in Antarctica (research stations, whose rules tzdata changes
+ *  again and again). Known from the hours alone, so the narrow drop-down chooses exactly as the map does. */
 function mayStandFor(map: ZoneMapData, zone: string): boolean {
-	let set = standIns.get(map);
-	if (!set) {
-		set = new Set(map.shapes.map((z) => z.zone).filter((z) => !z.startsWith('Antarctica/')));
-		standIns.set(map, set);
-	}
-	return set.has(zone);
+	return !map.noArea.has(zone) && !zone.startsWith('Antarctica/');
 }
 
 /** The group of an hour (of one kind of summer time, or either) with the most zones that may stand for it (the first

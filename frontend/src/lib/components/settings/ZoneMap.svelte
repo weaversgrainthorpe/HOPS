@@ -31,6 +31,7 @@
     hitAt,
     loadedZoneMap,
     loadZoneMap,
+    loadZoneHours,
     type ZoneMapData
   } from '$lib/settings/zoneMap';
 
@@ -45,11 +46,13 @@
     id: string;
     /** Loads the map's data (tests pass their own). */
     load?: () => Promise<ZoneMapData>;
+    /** Loads the hours alone, for the narrow drop-down (tests pass their own). */
+    loadHours?: () => Promise<ZoneMapData>;
     /** What goes under the map, above its credit: the row's summer-time tick box. */
     below?: Snippet;
   }
 
-  let { value, zones, onpick, id, load = loadZoneMap, below }: Props = $props();
+  let { value, zones, onpick, id, load = loadZoneMap, loadHours = loadZoneHours, below }: Props = $props();
 
   /** The hours with a cell along the bottom, west to east: -11 … +12, each under its own column (+12's cell is the half
    *  at the right edge; the half of its column at the left edge has no cell); +13 and +14 are written above -11 and -10,
@@ -65,13 +68,45 @@
   let loadError = $state('');
   let loading = $state(true);
 
-  async function fetchMap() {
+  /**
+   * Narrow (owner, 2026-11-27: "on narrow screens display a drop down picker of timezones rather than the image"): the
+   * map is drawn only where every whole hour's cell along the bottom is at least 2rem wide (32 px at the usual text
+   * size, measured: the widest hour words, "UTC" and "+13", need about 26 px at --font-tiny, and a cell must be 24 px:
+   * R10), so the map itself is at least 48rem (768 px) wide; narrower, a drop-down of the hours stands in its place.
+   * Decided on the map's own measured width (not a screen-width query: R11 keeps one edit width), and following the
+   * text size.
+   */
+  const CELL_REM = 2;
+  let rootEl = $state<HTMLElement | null>(null);
+  let width = $state(0);
+  $effect(() => {
+    const el = rootEl;
+    if (!el) return;
+    const measure = () => (width = el.clientWidth);
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  });
+  const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  /** The map's own width: the box's, less its 1rem padding each side. 0 while unmeasured (then the map is drawn). */
+  const narrow = $derived(width > 0 && (width - 2 * rem()) / 24 < CELL_REM * rem());
+
+  /** What is asked for: the whole map, or (narrow) the hours alone; the map's shapes and land load only when it is
+   *  drawn (tenet 4). */
+  let asked: 'map' | 'hours' | null = null;
+  async function fetchData(want: 'map' | 'hours') {
+    asked = want;
     loading = true;
     loadError = '';
     // The row reads the map's data too: cleared first, so an old copy never stands in for a failed load.
     loadedZoneMap.set(null);
     try {
-      const loaded = await load();
+      const loaded = await (want === 'map' ? load() : loadHours());
       map = loaded;
       loadedZoneMap.set(loaded);
     } catch (e) {
@@ -81,10 +116,15 @@
       loading = false;
     }
   }
-  onMount(() => {
-    void fetchMap();
-    return () => loadedZoneMap.set(null);
+  $effect(() => {
+    if (!rootEl) return;
+    const want = narrow ? 'hours' : 'map';
+    // Already here: the hours (narrow) come with the map too; the map needs its own load.
+    if (want === 'hours' ? asked !== null : asked === 'map') return;
+    void fetchData(want);
   });
+  const retry = () => fetchData(narrow ? 'hours' : 'map');
+  onMount(() => () => loadedZoneMap.set(null));
 
   const known = $derived(new Set(zones));
   /** Each zone's area (its outline), by zone name. */
@@ -227,11 +267,39 @@
   }
 </script>
 
-<div class="zone-map" {id} data-testid="zone-map">
+<div class="zone-map" {id} data-testid="zone-map" bind:this={rootEl}>
   {#if loading}
     <p class="muted">Loading…</p>
   {:else if loadError || !map}
-    <LoadError what="the map" error={loadError} note="Until it loads, the time zone stays as saved." onretry={fetchMap} />
+    <LoadError what={narrow ? 'the list of time zones' : 'the map'} error={loadError} note="Until it loads, the time zone stays as saved." onretry={retry} />
+  {:else if narrow || !map.drawn}
+    <!-- Narrow (owner, 2026-11-27): the hours in a drop-down, HOPS's plain select (rulebook entry 22), worded as the
+         row's label; choosing one does what a click on its cell does. No map data is drawn, so no credit. -->
+    <select
+      id={`${id}-select`}
+      class="zone-select"
+      aria-label="Time zone"
+      value={chosenBand >= 0 ? String(chosenBand) : ''}
+      onchange={(e) => {
+        const band = Number((e.currentTarget as HTMLSelectElement).value);
+        if (Number.isInteger(band) && band !== chosenBand) pickHour(band);
+      }}
+      data-testid="zone-map-select"
+    >
+      {#if chosenBand < 0}
+        <option value="" disabled>Choose your time zone</option>
+      {/if}
+      {#each map.bands as b, i (b.std)}
+        <option value={String(i)}>{offsetText(b.std)}</option>
+      {/each}
+    </select>
+    {#if unshaded}
+      <p class="hint unshaded" data-testid="zone-map-unshaded">{unshaded}</p>
+    {/if}
+    {#if problem}
+      <p class="field-error" role="alert" data-testid="zone-map-problem">{problem}</p>
+    {/if}
+    {@render below?.()}
   {:else}
     <!-- The map takes clicks and the Left and Right keys; the row's label says the hour chosen, and is read out when it
          changes. role="application" is an interactive widget that handles its own keys; Svelte's a11y list doesn't
@@ -396,6 +464,9 @@
   }
   .unshaded {
     margin: 0.5rem 0 0;
+  }
+  .zone-select {
+    max-width: 100%;
   }
   /* The licence's credit: one short line, small and grey, at the very bottom. */
   .credit {

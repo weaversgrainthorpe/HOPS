@@ -330,7 +330,7 @@ export function build(
 	const line = (h) => JSON.stringify(h);
 	const zonesJson = `{"source":${JSON.stringify(hoursSource)},"year":${RULES_YEAR},"width":${WIDTH},"height":${HEIGHT},"zones":[\n${hours
 		.map(line)
-		.join(',\n')}\n],"others":[\n${others.map(line).join(',\n')}\n],"links":{\n${Object.entries(links)
+		.join(',\n')}\n],"others":[\n${others.map(line).join(',\n')}\n],"noArea":${JSON.stringify(noShape)},"links":{\n${Object.entries(links)
 		.map(([from, to]) => `${JSON.stringify(from)}:${JSON.stringify(to)}`)
 		.join(',\n')}\n}}\n`;
 	// One zone a line: a change to one zone reads as a change to its line.

@@ -19,7 +19,11 @@ vi.mock('$lib/settings/restartHops', async () => ({
 vi.mock('$lib/settings/zoneMap', async () => {
 	const actual = await vi.importActual<typeof import('$lib/settings/zoneMap')>('$lib/settings/zoneMap');
 	const { readMapFileFromDisk } = await import('../../../test/zoneMapFiles');
-	return { ...actual, loadZoneMap: vi.fn(() => actual.loadZoneMap(readMapFileFromDisk)) };
+	return {
+		...actual,
+		loadZoneMap: vi.fn(() => actual.loadZoneMap(readMapFileFromDisk)),
+		loadZoneHours: vi.fn(() => actual.loadZoneHours(readMapFileFromDisk))
+	};
 });
 vi.mock('$lib/stores/config', async () => ({
 	...(await vi.importActual<object>('$lib/stores/config')),
@@ -1031,6 +1035,24 @@ describe('/settings/global: Time zone', () => {
 		await screen.findByTestId('zone-map-frame');
 		await screen.findByRole('checkbox', { name: 'Change the clock for summer time' });
 		expect(screen.queryByTestId('time-zone-mixed-dates')).toBeNull();
+	});
+
+	it('owner, 2026-11-27 (review 2): narrow, a drop-down of the hours stands in for the map; the tick box stays under it', async () => {
+		const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(455);
+		try {
+			listSettings.mockResolvedValue({ settings: [{ ...TZ, zones: [...ZONES, 'Europe/Andorra'] }] });
+			render(Page);
+			const l = await label();
+			const select = (await screen.findByTestId('zone-map-select')) as HTMLSelectElement;
+			expect(screen.queryByTestId('zone-map-frame')).toBeNull();
+			expect(await screen.findByRole('checkbox', { name: 'Change the clock for summer time' })).toBeTruthy();
+			const plusOne = [...select.options].find((o) => o.textContent === 'UTC+1')!;
+			await fireEvent.change(select, { target: { value: plusOne.value } });
+			expect(l.textContent?.trim()).toBe('UTC+1');
+			expect(rowOf(l).classList.contains('dirty')).toBe(true);
+		} finally {
+			width.mockRestore();
+		}
 	});
 
 	it('an hour where every place is of one kind: the tick box shows it, dimmed, with why', async () => {
