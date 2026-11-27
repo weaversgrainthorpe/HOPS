@@ -130,8 +130,11 @@ What protects the network HOPS sits on:
   in the file are counted and forgotten. See
   [Sites from a file](USER_GUIDE.md#sites-from-a-file).
 - **No telemetry.** HOPS never contacts its author or any other service on
-  its own (the one exception you trigger yourself: **Check now** in About
-  HOPS asks GitHub for the latest version). See [TENETS.md](TENETS.md#10-no-telemetry-fully-offline-capable).
+  its own, with one exception: when old data arrives (the first start after an
+  upgrade or a restore, or an import), it tries once to copy in each icon or
+  background held at a web address on another site, and removes and lists any
+  it can't. It never tries again by itself. (**Check now** in About HOPS, which
+  you trigger yourself, asks GitHub for the latest version.) See [TENETS.md](TENETS.md#10-no-telemetry-fully-offline-capable).
 
 Other protections: backup names from requests are checked strictly (no path
 separators, no links), uploads have size limits (**Settings › Global
