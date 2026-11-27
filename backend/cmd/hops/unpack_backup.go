@@ -14,7 +14,8 @@ import (
 // with nothing else to install.
 const unpackBackupCommand = "unpack-backup"
 
-// runUnpackBackup unpacks the one backup named in args beside it. It returns
+// runUnpackBackup unpacks the one backup named in args beside it, as
+// "unpacked-<its name>.db" (a name the backups list ignores). It returns
 // the process exit code.
 func runUnpackBackup(args []string, stdout, stderr io.Writer) int {
 	if len(args) != 1 {
@@ -31,7 +32,7 @@ func runUnpackBackup(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "Couldn't unpack %s: %v\n", args[0], err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "Unpacked it to %s.\nIt holds no admin password: after putting it in place as hops.db, run `hops %s` to get a temporary one.\n", out, resetPasswordCommand)
+	fmt.Fprintf(stdout, "Unpacked it to %s.\nTo use it, stop HOPS and move it into the data folder as hops.db. It holds no admin password: then run `hops %s` to get a temporary one.\n", out, resetPasswordCommand)
 	return 0
 }
 
