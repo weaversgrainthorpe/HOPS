@@ -825,8 +825,8 @@ the Backups page (shown only when it would delete something), which first
 lists exactly what it would delete.
 
 Backups you **create** or **upload**, the safety backups before a restore or a
-factory reset, and the ones taken before an upgrade (**pre-v3-migration**,
-**pre-3.2-upgrade**) start pinned: never deleted automatically, and not
+factory reset, and the ones taken before the move from HOPS 2
+(**pre-v3-migration**) or the 3.2 upgrade (**pre-3.2-upgrade**) start pinned: never deleted automatically, and not
 counted. The pin on the right of each row changes it, either way.
 
 Upgrading from 3.0 or 3.1, which had three backup settings: a changed

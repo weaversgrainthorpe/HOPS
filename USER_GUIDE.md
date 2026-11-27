@@ -3506,15 +3506,17 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
 - **The pin**: a pinned backup (the filled pin) is kept until you delete it,
   and doesn't count towards **Number of backups kept**. Click the pin to pin
   or unpin a backup. Backups you make or add from a file, and the safety
-  backups before a restore, a factory reset or an upgrade, start pinned; the
+  backups before a restore, a factory reset, the move from HOPS 2 or the 3.2
+  upgrade, start pinned; the
   automatic ones (when HOPS starts, before a change) start unpinned. An
   unpinned backup of any kind takes its turn with the others (see
   [Retention](#retention)).
-- **Add a backup from a file**: a `.zip` downloaded from HOPS (or an older
-  plain `.db` file, accepted with a warning). It is checked and added to the
-  list, pinned; nothing is restored until you click **Restore** on it. Files
-  bigger than **Largest backup you can upload** (500 MB by default) are
-  refused. A backup with a password in it (from HOPS 3.1 or older) is
+- **Add a backup from a file**: a `.zip` downloaded from HOPS, or a backup
+  file from HOPS's `backups` folder (`.db.gz`, or an older plain `.db`; both
+  accepted with a warning that they hold no pictures). It is checked and
+  added to the list, pinned; nothing is restored until you click **Restore**
+  on it. Files bigger than **Largest backup you can upload** (500 MB by
+  default) are refused, and so is a `.db.gz` that unpacks to more than that. A backup with a password in it (from HOPS 3.1 or older) is
   accepted, and its password is dropped.
 - **Restore** opens a dialog. A backup never holds the admin password, so it
   asks for the password to sign in with afterwards, twice (8 to 72

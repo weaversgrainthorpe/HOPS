@@ -29,7 +29,8 @@ background picker and message in HOPS look and read the same.
 - **Backups keep one number.** The three backup settings become one,
   **Number of backups kept**: your *Never keep more than* if you had changed
   it, otherwise 100. Backups you made, added or that HOPS took before a
-  restore, a factory reset or an upgrade start pinned and don't count; the
+  restore, a factory reset, the move from HOPS 2 or the 3.2 upgrade start
+  pinned and don't count; the
   notice says how many automatic ones the first clean-up deletes, if any.
   That first clean-up waits a day, so you can change the number first.
 - **Older backups still work.** Backups made by 3.1 and older (plain `.db`
@@ -571,8 +572,8 @@ background picker and message in HOPS look and read the same.
   newest N others", where N is **Number of backups kept** (100 by default).
   The pin on the right of each row keeps a backup until you delete it, and a
   pinned one doesn't count towards the number. Backups you make or add, and
-  the safety backups before a restore, a factory reset or an upgrade, start
-  pinned. A new backup is always made; **Clean up now** shows only when it
+  the safety backups before a restore, a factory reset, the move from HOPS 2
+  or the 3.2 upgrade, start pinned. A new backup is always made; **Clean up now** shows only when it
   would delete something, and says which deleted pictures go with it.
 - **A backup never holds the admin password.** **Restore** asks for a new
   one, twice, and the restored HOPS has it from its first moment. A backup
