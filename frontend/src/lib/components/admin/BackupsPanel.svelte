@@ -277,13 +277,18 @@
   }
 
   /**
-   * A backup as the page names it (Task 187): "the backup from 26 Nov 2026, 18:40", in the HOPS time zone; with what
-   * made it when another backup shares that minute.
+   * A backup as the page names it (Task 187): "the backup from 26 Nov 2026, 18:40", in the HOPS time zone (the one
+   * formatter), with seconds when another backup shares that minute.
    */
   function backupLabel(b: BackupInfo): string {
+    return `the backup from ${backupWhen(b)}`;
+  }
+
+  /** When a backup was made: to the minute, or with seconds when another backup shares that minute (rulebook 54). */
+  function backupWhen(b: BackupInfo): string {
     const at = when(b.createdAt);
     const twin = backups.some((o) => o.name !== b.name && when(o.createdAt) === at);
-    return twin ? `the backup from ${at} (${backupKindWords(b.kind)})` : `the backup from ${at}`;
+    return twin ? formatDate(b.createdAt, 'dateTimeSeconds', $dateStyle) : at;
   }
 
   /** Pin or unpin (Task 187): pinned ones are kept until you delete them and don't count towards the number. */
@@ -736,7 +741,7 @@
           <ul>
             {#each dels as d (d.name)}
               {@const b = backups.find((x) => x.name === d.name)}
-              <li><span class="backup-name">{when(d.createdAt)} · {backupKindWords(b?.kind)} · {sizeText(d.size)}</span></li>
+              <li><span class="backup-name">{b ? backupWhen(b) : when(d.createdAt)} · {backupKindWords(b?.kind)} · {sizeText(d.size)}</span></li>
             {/each}
           </ul>
           {#if pics === null}
@@ -805,7 +810,7 @@
           {@const label = backupLabel(backup)}
           <div class="backup-item" class:busy data-backup-name={backup.name} data-pinned={backup.pinned ? 'true' : 'false'}>
             <div class="backup-info">
-              <span class="backup-when" title={backup.name}>{when(backup.createdAt)}</span>
+              <span class="backup-when" title={backup.name}>{backupWhen(backup)}</span>
               <span class="backup-meta">{backupKindWords(backup.kind)} &middot; {sizeText(backup.size)}</span>
               {#if backup.damaged}
                 <span class="backup-problem" data-testid="backup-damaged"><Icon icon="mdi:alert-circle-outline" width="16" /> This backup is damaged and can't be restored.</span>

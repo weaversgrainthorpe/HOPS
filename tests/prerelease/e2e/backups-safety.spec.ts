@@ -60,8 +60,8 @@ test.describe('backups never fail silently', () => {
 	const restoreFromRow = async (name: string, password: string) => {
 		await page.locator(`#backups [data-backup-name="${name}"]`).getByRole('button', { name: /^Restore the backup from / }).click();
 		const dlg = page.getByRole('dialog', { name: /^Restore the backup from / });
-		await dlg.getByLabel('New admin password').fill(password);
-		await dlg.getByLabel('Confirm new admin password').fill(password);
+		await dlg.getByLabel('New admin password', { exact: true }).fill(password);
+		await dlg.getByLabel('Confirm new admin password', { exact: true }).fill(password);
 		await dlg.getByRole('button', { name: 'Restore', exact: true }).click();
 	};
 

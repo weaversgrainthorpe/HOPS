@@ -94,8 +94,8 @@ test.describe('backups keep their images', () => {
 		await backupsDialog().locator(`[data-backup-name="${name}"]`).getByRole('button', { name: /^Restore the backup from / }).click();
 		// Task 187: the Restore dialog asks for the new admin password (the same one, so signing in again works).
 		const dlg = page.getByRole('dialog', { name: /^Restore the backup from / });
-		await dlg.getByLabel('New admin password').fill(ADMIN_TEST_PASSWORD);
-		await dlg.getByLabel('Confirm new admin password').fill(ADMIN_TEST_PASSWORD);
+		await dlg.getByLabel('New admin password', { exact: true }).fill(ADMIN_TEST_PASSWORD);
+		await dlg.getByLabel('Confirm new admin password', { exact: true }).fill(ADMIN_TEST_PASSWORD);
 		await dlg.getByRole('button', { name: 'Restore', exact: true }).click();
 		// The page waits for the new start (Task 62): its status line says so (as backups-safety).
 		await expect(backupsDialog().getByTestId('restore-status')).toContainText('HOPS is restarting to apply the backup');
