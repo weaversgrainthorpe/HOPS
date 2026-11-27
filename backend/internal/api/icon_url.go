@@ -160,14 +160,16 @@ func outsidePictureError(d configdoc.Obj) *apiError {
 		use := f.Icons[u][0]
 		return newAPIError(http.StatusBadRequest, fmt.Sprintf(
 			"The icon of %s %q is a picture at a web address on another site, and HOPS only shows its own copy of a picture. "+
-				"To use that picture, open Settings › Icons, click From address and paste the address, then choose the copy as the icon. Nothing was saved.",
+				"To use that picture, open Settings › Icons, click From address and paste the address, then choose the copy as the icon. "+
+				"Or choose another icon there, or remove it: Settings › Database, click Check database, then Remove them. Nothing was saved.",
 			use.Kind, use.Name))
 	}
 	for _, u := range sortedAddrs(f.Backgrounds) {
 		use := f.Backgrounds[u][0]
 		return newAPIError(http.StatusBadRequest, fmt.Sprintf(
 			"The background of %s %q is a picture at a web address on another site, and HOPS only shows its own copy of a picture. "+
-				"To use that picture, open Settings › Backgrounds, click From address and paste the address, then choose the copy as the background. Nothing was saved.",
+				"To use that picture, open Settings › Backgrounds, click From address and paste the address, then choose the copy as the background. "+
+				"Or choose another background there, or remove it: Settings › Database, click Check database, then Remove them. Nothing was saved.",
 			use.Kind, use.Name))
 	}
 	return nil

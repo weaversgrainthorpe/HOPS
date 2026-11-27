@@ -145,7 +145,7 @@ func (r *Router) removedNotices() []notice {
 		slog.Error("removed pictures: couldn't read the list for the notice", "component", "pictures", "error", err)
 		l := noticeLink{Href: removedListHref, Label: removedListPlace}
 		return append(out, notice{ID: noticeRemovedPrefix + "unreadable", Level: "warning", Sticky: true,
-			Text: plainFailure("HOPS couldn't read its list of pictures it removed because it couldn't copy them in", err) + ". Open " + removedListPlace + " to try again; see Settings › Logs.",
+			Text: plainFailureNext("HOPS couldn't read its list of pictures it removed because it couldn't copy them in", err, "Open "+removedListPlace+" to try again; see Settings › Logs."),
 			Link: &l, Links: []noticeLink{l}})
 	}
 	for i := len(recs) - 1; i >= 0; i-- { // oldest first, as they happened
@@ -336,14 +336,18 @@ func (r *Router) handleRemoveOutside(w http.ResponseWriter, req *http.Request) {
 	res, err := r.runStoredPass(eventCheck, false, only, 0)
 	if err != nil {
 		slog.Error("remove outside pictures: couldn't finish; nothing was changed", "component", "pictures", "error", err)
-		writeJSONError(w, plainFailure("Couldn't remove the pictures, so nothing was changed", err)+". Try again; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("Couldn't remove the pictures, so nothing was changed", err, "Try again; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
 		return
 	}
 	// After a start's pass gave up (F1), the admin's Remove them finishes the job: done, and the notice goes.
+	// A mark that can't be written is said on screen (the start's notice; W2): the next start finds none
+	// left and notes it then.
 	if state, serr := outsidePassState(r.db); serr == nil && strings.HasPrefix(state, "tried-") && res.Found > 0 {
 		if _, after, ferr := r.findOutsideCount(); ferr == nil && after == 0 {
 			if err := markOutsideDone(r.db); err != nil {
 				slog.Error("remove outside pictures: couldn't mark the one-time copy done", "component", "pictures", "error", err)
+				r.outsideProblem = plainFailureNext("The pictures from other sites were removed, but HOPS couldn't note that its one-time copy is finished", err,
+					"It notes it when HOPS next starts; see Settings › Logs.")
 			} else {
 				r.outsideProblem = ""
 			}

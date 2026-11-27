@@ -23,10 +23,10 @@ import (
 // pictures) says what was removed, why and where. HOPS never tries again by itself.
 //
 // All or nothing: the dashboards, the database's icons, the record and the marker are written in one
-// transaction; backgrounds.json (written before it, by the lock order bgMu → iconFilesMu → a
-// transaction) is put back and the copies just made are removed again if it fails. Then nothing was
-// changed, a notice says so, and the pass runs at the next start: the one re-run, since nothing fetched
-// was kept.
+// transaction, and the copies just made are removed again if it fails. Then nothing was changed, a notice
+// says so, and the pass runs at the next start: the one re-run, since nothing fetched was kept. Your
+// backgrounds list and background categories (backgrounds.json) are changed only after that commit
+// (changeBackgroundsAfter): if that write fails, the record and a notice name the entries left.
 
 // The pass's time allowed (as Tasks 155–156 set it, and bounded for a Pi Zero): backgrounds first, then
 // icons, each its own budget, 4 pictures at a time (bgCopyWorkers). Variables only so tests can shorten them.
@@ -477,8 +477,8 @@ func (r *Router) changeBackgroundsAfter(c pictureChange, recordID int64) {
 	if len(left) > 0 {
 		what = strings.Join(left, ", ")
 	}
-	note := plainFailure("HOPS couldn't change Your backgrounds", err) + ", so these stayed as they were: " + what +
-		". Settings › Database › Check database finds them, and Remove them removes them."
+	note := plainFailureNext("HOPS couldn't change Your backgrounds", err, "So these stayed as they were: "+what+
+		". Settings › Database › Check database finds them, and Remove them removes them; see Settings › Logs.")
 	if recordID > 0 {
 		b, _ := json.Marshal([]string{note})
 		if _, uerr := r.db.Exec(`UPDATE removed_pictures SET notes = ? WHERE id = ?`, string(b), recordID); uerr != nil {
@@ -537,8 +537,8 @@ func (r *Router) outsidePicturesAtStart() {
 	state, err := outsidePassState(r.db)
 	if err != nil {
 		slog.Error("outside pictures: couldn't read whether the one-time copy has run", "component", "pictures", "error", err)
-		r.outsideProblem = plainFailure("HOPS couldn't read whether it has already copied in the pictures from other sites that its data may hold", err) +
-			". So it didn't try, and nothing was changed. It looks again when HOPS next starts."
+		r.outsideProblem = plainFailureNext("HOPS couldn't read whether it has already copied in the pictures from other sites that its data may hold", err,
+			"So it didn't try, and nothing was changed. It looks again when HOPS next starts; see Settings › Logs.")
 		return
 	}
 	event, attempt := "", 1
@@ -554,7 +554,7 @@ func (r *Router) outsidePicturesAtStart() {
 	case strings.HasPrefix(state, triedOnce):
 		event, attempt = strings.TrimPrefix(state, triedOnce), 2
 	case strings.HasPrefix(state, triedTwice):
-		r.outsideProblem = "HOPS couldn't finish copying in the pictures from other sites that its data holds, twice, so they are still stored as they were." + outsideGivesUp
+		r.outsideGivenUp()
 		return
 	default:
 		return // done: never again by itself
@@ -566,11 +566,11 @@ func (r *Router) outsidePicturesAtStart() {
 	slog.Error("outside pictures: the one-time copy couldn't finish", "component", "pictures", "event", event, "attempt", attempt, "error", err)
 	var nr errTryNotRecorded
 	if errors.As(err, &nr) {
-		lead := plainFailure("When HOPS started it couldn't get ready to copy in the pictures from other sites that its data holds", nr.err) +
-			" So it didn't try, and nothing was changed."
-		// A restore whose own mark couldn't be written either: the restored data's marker may say done, so
-		// the next start may not try (review 2, N1 b).
-		if event == eventRestore && state != database.OutsidePicturesRestore && !strings.HasPrefix(state, "tried-") {
+		lead := plainFailureNext("When HOPS started it couldn't get ready to copy in the pictures from other sites that its data holds", nr.err,
+			"So it didn't try, and nothing was changed.")
+		// A restore whose own mark couldn't be written either: the restored data's marker may say done (or
+		// that HOPS gave up), so the next start may not try (review 2, N1 b). Only a first try owes a re-run.
+		if event == eventRestore && state != database.OutsidePicturesRestore && !strings.HasPrefix(state, triedOnce) {
 			r.outsideProblem = lead + " As this was a restore, HOPS may not try again by itself. To remove those pictures without fetching anything: on Settings › Database, click Check database, then Remove them."
 			return
 		}
@@ -582,12 +582,37 @@ func (r *Router) outsidePicturesAtStart() {
 	if errors.As(err, &we) {
 		undo = we.undo
 	}
-	lead := plainFailure("When HOPS started it couldn't finish copying in the pictures from other sites that its data holds", err) + ". " + whatChanged(undo)
+	lead := plainFailureNext("When HOPS started it couldn't finish copying in the pictures from other sites that its data holds", err, whatChanged(undo))
 	if attempt > 1 {
 		r.outsideProblem = lead + " This was its second try." + outsideGivesUp
 		return
 	}
 	r.outsideProblem = lead + outsideTriesOnceMore
+}
+
+// outsideGivenUp is the start after the second try that couldn't finish (F1): HOPS never fetches again by
+// itself, but it looks (without fetching) at what is still stored. None left (changed by hand, or Remove
+// them whose mark failed): done, and nothing to say, unless that can't be noted. Some left: counted.
+func (r *Router) outsideGivenUp() {
+	_, n, err := r.findOutsideCount()
+	switch {
+	case err != nil:
+		slog.Error("outside pictures: couldn't count the pictures from other sites still stored", "component", "pictures", "error", err)
+		r.outsideProblem = plainFailureNext("HOPS couldn't finish copying in the pictures from other sites that its data holds, twice, and now couldn't count how many are still stored", err,
+			strings.TrimSpace(outsideGivesUp))
+	case n == 0:
+		if err := markOutsideDone(r.db); err != nil {
+			slog.Error("outside pictures: none left, but couldn't mark the one-time copy done", "component", "pictures", "error", err)
+			r.outsideProblem = plainFailureNext("No pictures from other sites are stored any more, but HOPS couldn't note that its one-time copy is finished", err,
+				"It looks again when HOPS next starts; see Settings › Logs.")
+		}
+	default:
+		still := "1 picture is still stored as it was."
+		if n > 1 {
+			still = fmt.Sprintf("%d pictures are still stored as they were.", n)
+		}
+		r.outsideProblem = "HOPS couldn't finish copying in the pictures from other sites that its data holds, twice, so " + still + outsideGivesUp
+	}
 }
 
 // importPictures is what an import's pass did, for its result and its record.
