@@ -20,7 +20,7 @@
 	import { guardNavigation, guardUnload } from '$lib/stores/editSession';
 	import { revealNavigation } from '$lib/stores/reveal';
 	import { page } from '$app/stores';
-	import { initAuth, isAuthenticated, mustChangePassword, pageHasOutageNotice, sessionUnsettled } from '$lib/stores/auth';
+	import { authChecked, initAuth, isAuthenticated, mustChangePassword, pageHasOutageNotice, sessionUnsettled } from '$lib/stores/auth';
 	import { tellRemovedPictures } from '$lib/pictures/removedNoticeToast';
 	import { isBackendOffline } from '$lib/stores/backendStatus';
 	import { initEditModeIdleWatcher } from '$lib/stores/editModeIdleWatcher';
@@ -176,8 +176,9 @@
 	$effect(() => {
 		const notices = $config?.notices ?? [];
 		const signedIn = $isAuthenticated;
+		const checked = $authChecked;
 		const path = $page.url.pathname;
-		untrack(() => tellRemovedPictures(notices, signedIn, path, (href) => goto(href)));
+		untrack(() => tellRemovedPictures(notices, signedIn, checked, path, (href) => goto(href)));
 	});
 </script>
 

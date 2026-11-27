@@ -258,6 +258,11 @@ type passResult struct {
 // Discovery's saved result icons, your background categories and backgrounds list).
 func (r *Router) findStoredOutside() (outsideFound, error) {
 	f := newOutsideFound()
+	if outsideFindHook != nil {
+		if err := outsideFindHook(); err != nil {
+			return f, err
+		}
+	}
 	r.bgMu.Lock()
 	bg, err := r.loadBackgroundData()
 	r.bgMu.Unlock()
@@ -284,6 +289,13 @@ const (
 	triedTwice = "tried-2:"
 )
 
+// outsideFindHook and restoreAppliedOverride are test seams (nil in the product): a failure to read what
+// to copy, and a restore applied at this start whose own marker write failed.
+var (
+	outsideFindHook        func() error
+	restoreAppliedOverride func() bool
+)
+
 // outsideMarkHook is a test seam: when set, its error stands for a marker write that fails. Nil in the product.
 var outsideMarkHook func(state string) error
 
@@ -299,7 +311,8 @@ func setOutsideState(e configdoc.Execer, state string) error {
 	return err
 }
 
-// errTryNotRecorded: HOPS couldn't record that it was about to fetch, so it didn't (F1).
+// errTryNotRecorded: a start's pass stopped before its try was recorded (it couldn't read what to copy, or
+// couldn't record the try), so it fetched nothing (F1; review 2, N1).
 type errTryNotRecorded struct{ err error }
 
 func (e errTryNotRecorded) Error() string { return e.err.Error() }
@@ -312,6 +325,9 @@ func (r *Router) runStoredPass(event string, fetch bool, only map[string]bool, a
 	var res passResult
 	f, err := r.findStoredOutside()
 	if err != nil {
+		if attempt > 0 {
+			return res, errTryNotRecorded{err} // nothing tried, nothing fetched (review 2, N1)
+		}
 		return res, err
 	}
 	if only != nil {
@@ -526,8 +542,12 @@ func (r *Router) outsidePicturesAtStart() {
 		return
 	}
 	event, attempt := "", 1
+	restored := r.backupManager != nil && r.backupManager.RestoreAppliedThisStart()
+	if restoreAppliedOverride != nil {
+		restored = restoreAppliedOverride()
+	}
 	switch {
-	case (r.backupManager != nil && r.backupManager.RestoreAppliedThisStart()) || state == database.OutsidePicturesRestore:
+	case restored || state == database.OutsidePicturesRestore:
 		event = eventRestore
 	case state == "":
 		event = eventUpgrade
@@ -546,8 +566,15 @@ func (r *Router) outsidePicturesAtStart() {
 	slog.Error("outside pictures: the one-time copy couldn't finish", "component", "pictures", "event", event, "attempt", attempt, "error", err)
 	var nr errTryNotRecorded
 	if errors.As(err, &nr) {
-		r.outsideProblem = plainFailure("HOPS couldn't record that it was about to copy in the pictures from other sites that its data holds", nr.err) +
-			", so it didn't try, and nothing was changed. It tries when HOPS next starts; see Settings › Logs."
+		lead := plainFailure("When HOPS started it couldn't get ready to copy in the pictures from other sites that its data holds", nr.err) +
+			" So it didn't try, and nothing was changed."
+		// A restore whose own mark couldn't be written either: the restored data's marker may say done, so
+		// the next start may not try (review 2, N1 b).
+		if event == eventRestore && state != database.OutsidePicturesRestore && !strings.HasPrefix(state, "tried-") {
+			r.outsideProblem = lead + " As this was a restore, HOPS may not try again by itself. To remove those pictures without fetching anything: on Settings › Database, click Check database, then Remove them."
+			return
+		}
+		r.outsideProblem = lead + " It tries when HOPS next starts; see Settings › Logs."
 		return
 	}
 	undo := ""

@@ -45,30 +45,50 @@ function save(): void {
 export const REMOVED_TOAST_TEXT =
 	"HOPS removed pictures from other sites that it couldn't copy in. See which, where they were used and why on Settings › Database › Removed pictures.";
 
+/** Whether this page last saw the admin signed in (a real sign-out is signed in → signed out, once checked). */
+let wasSignedIn = false;
+
 /**
- * Says it once for each new list while the admin is signed in (anywhere but that page). `go` opens a page
- * in this tab.
+ * Says it once for each new list while the admin is signed in, outside Settings (inside it the notice says
+ * it; review 2, N2). Nothing is decided until HOPS has said whether this browser is signed in (`checked`):
+ * every page load starts "signed out, not checked yet", which is never a sign-out. Only a real sign-out
+ * forgets what was told. `go` opens a page in this tab.
  */
-export function tellRemovedPictures(notices: readonly { id?: unknown; level?: unknown }[], signedIn: boolean, path: string, go: (href: string) => unknown): void {
+export function tellRemovedPictures(
+	notices: readonly { id?: unknown; level?: unknown }[],
+	signedIn: boolean,
+	checked: boolean,
+	path: string,
+	go: (href: string) => unknown
+): void {
+	if (!checked) return;
 	load();
 	if (!signedIn) {
-		if (told.size) {
+		if (wasSignedIn && told.size) {
 			told = new Set();
 			save();
 		}
+		wasSignedIn = false;
 		return;
 	}
+	wasSignedIn = true;
+	if (path === '/settings' || path.startsWith('/settings/')) return; // the notice is there; nothing is used up
 	const fresh = notices.filter((n) => isRemovedNotice(n) && !told.has(n.id as string));
 	if (fresh.length === 0) return;
 	for (const n of fresh) told.add(n.id as string);
 	save();
-	if (path === REMOVED_PICTURES_HREF) return;
 	toast.add({ type: 'warning', message: REMOVED_TOAST_TEXT, duration: 10000, action: { label: 'Open the list', onClick: () => void go(REMOVED_PICTURES_HREF) } });
 }
 
-/** For tests: forget what was told. */
-export function resetRemovedToast(): void {
+/** For tests: a reload (the page starts again; this browser's session storage remembers). */
+export function forgetPageState(): void {
 	told = new Set();
 	loaded = false;
+	wasSignedIn = false;
+}
+
+/** For tests: forget everything. */
+export function resetRemovedToast(): void {
+	forgetPageState();
 	stored = true;
 }

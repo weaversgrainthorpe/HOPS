@@ -41,7 +41,7 @@ export type BackgroundLevel = 'dashboard' | 'tab' | 'folder';
 
 /** Where to choose another background, by level: the exact clicks (R5; Task 195 review F7). */
 const CHOOSE_ANOTHER: Record<BackgroundLevel, string> = {
-  dashboard: 'To choose another, click Edit dashboard in the editing bar, then Background',
+  dashboard: 'To choose another, click Dashboard (the pencil) in the editing bar, then Background',
   tab: 'To choose another, right-click the tab, choose its Edit…, then click Background…',
   folder: 'To choose another, right-click the folder, choose its Edit…, then click Background…'
 };

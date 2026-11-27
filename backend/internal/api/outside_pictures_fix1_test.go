@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -68,7 +69,7 @@ func TestOutsideFix_NoFetchWhenTheTryCantBeRecorded(t *testing.T) {
 	if site.hits.Load() != 0 {
 		t.Fatalf("fetched without recording the try: %d", site.hits.Load())
 	}
-	if n := outsideNotice(t, newClient(t, h), noticeOutsideFailed); n == nil || !strings.Contains(fmt.Sprint(n["text"]), "so it didn't try") {
+	if n := outsideNotice(t, newClient(t, h), noticeOutsideFailed); n == nil || !strings.Contains(fmt.Sprint(n["text"]), "So it didn't try") {
 		t.Errorf("notice: %v", n)
 	}
 }
@@ -400,5 +401,65 @@ func TestOutsideFix_DiscoveryResultIcon(t *testing.T) {
 	row := rowFor(t, rec, site.url("/gone.png"))
 	if uses, _ := row["iconUses"].([]any); len(uses) != 1 || uses[0].(map[string]any)["kind"] != useDiscoveryResult {
 		t.Errorf("row: %v", row)
+	}
+}
+
+// Review 2, N1 (a): attempt 2 that fails before its try is recorded (it can't read what to copy) says
+// it didn't try and tries at the next start, never "its second try … won't try again"; nothing is fetched.
+func TestOutsideFix2_FailureBeforeTheTryIsRecordedSaysItDidntTry(t *testing.T) {
+	site := newPicSite(t)
+	_, _, db := setupTestRouterCore(t, outsideDoc(t, outsidePlaces{dashBg: site.url("/sky.png")}), nil, nil, t.TempDir())
+	putBackOutside(t, db, site.url("/moon.png"))
+	if err := setOutsideState(db, triedOnce+eventUpgrade); err != nil {
+		t.Fatal(err)
+	}
+	hits := site.hits.Load()
+	outsideFindHook = func() error { return errors.New("database is locked") }
+	t.Cleanup(func() { outsideFindHook = nil })
+	h := restartRouter(t, db)
+	outsideFindHook = nil
+	txt := fmt.Sprint(outsideNotice(t, newClient(t, h), noticeOutsideFailed)["text"])
+	if strings.Contains(txt, "second try") || strings.Contains(txt, "won't try again") || !strings.Contains(txt, "didn't try") || !strings.Contains(txt, "next starts") {
+		t.Errorf("notice: %q", txt)
+	}
+	if s, _ := outsidePassState(db); s != triedOnce+eventUpgrade {
+		t.Errorf("marker %q: want still tried-1 (the re-run is still owed)", s)
+	}
+	if site.hits.Load() != hits {
+		t.Error("fetched")
+	}
+}
+
+// Review 2, N1 (b): a restore whose try can't be recorded may never be tried again (the restored data's
+// own marker may say done): the notice says so, and points to Check database › Remove them.
+func TestOutsideFix2_RestoreTryNotRecordedSaysHowToRemove(t *testing.T) {
+	site := newPicSite(t)
+	_, _, db := setupTestRouterCore(t, outsideDoc(t, outsidePlaces{dashBg: site.url("/sky.png")}), nil, nil, t.TempDir())
+	putBackOutside(t, db, site.url("/moon.png"))
+	// A restore applied at this start whose own marker write failed: the restored data says "done".
+	restoreAppliedOverride = func() bool { return true }
+	t.Cleanup(func() { restoreAppliedOverride = nil })
+	outsideMarkHook = func(state string) error {
+		if strings.HasPrefix(state, "tried-") {
+			return errors.New("read-only database")
+		}
+		return nil
+	}
+	t.Cleanup(func() { outsideMarkHook = nil })
+	h := restartRouter(t, db)
+	outsideMarkHook, restoreAppliedOverride = nil, nil
+	txt := fmt.Sprint(outsideNotice(t, newClient(t, h), noticeOutsideFailed)["text"])
+	if !strings.Contains(txt, "may not try again by itself") || !strings.Contains(txt, "Check database") || !strings.Contains(txt, "Remove them") {
+		t.Errorf("notice: %q", txt)
+	}
+}
+
+// putBackOutside stores an outside background on the first dashboard by hand (after the first start's pass).
+func putBackOutside(t *testing.T, db *sql.DB, addr string) {
+	t.Helper()
+	doc := storedDoc(t, db)
+	firstDash(doc)["background"] = configdoc.Obj{"type": "image", "value": addr}
+	if err := configdoc.Save(db, doc); err != nil {
+		t.Fatal(err)
 	}
 }

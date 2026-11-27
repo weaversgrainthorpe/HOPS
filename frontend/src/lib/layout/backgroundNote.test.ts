@@ -12,7 +12,7 @@ describe('backgroundNote', () => {
       "Background is at a web address on another site, so it isn't shown (this tab). To choose another, right-click the tab, choose its Edit…, then click Background…"
     );
     expect(backgroundNote(web, 'dashboard', '(dashboard)')).toBe(
-      "Background is at a web address on another site, so it isn't shown (dashboard). To choose another, click Edit dashboard in the editing bar, then Background"
+      "Background is at a web address on another site, so it isn't shown (dashboard). To choose another, click Dashboard (the pencil) in the editing bar, then Background"
     );
   });
   it('a picture that failed to load says so, as before', () => {
