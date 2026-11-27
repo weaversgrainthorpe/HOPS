@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Task 187: PATCH /api/backups/{name} {"pinned": bool} pins or unpins a backup,
@@ -77,5 +78,25 @@ func TestBackupFailedWordsForEveryKind(t *testing.T) {
 		if !strings.Contains(w, "failed") {
 			t.Errorf("%s: %q", k, w)
 		}
+	}
+}
+
+// The list says how many backups Clean up now would delete, so the button shows only then (Task 187).
+func TestListSaysWhatCleanUpNowWouldDelete(t *testing.T) {
+	router, db := setupTestRouter(t)
+	seed(t, db)
+	c := newClient(t, router)
+	dir, _, _ := backupsOf(t, c)
+	_, list := c.do("GET", "/api/backups", nil)
+	if list["cleanupDeletes"] != float64(0) {
+		t.Fatalf("nothing to delete: %v", list["cleanupDeletes"])
+	}
+	if code, r := c.do("PUT", "/api/settings/backup.count", map[string]string{"value": "3"}); code != 200 {
+		t.Fatalf("backup.count: %d %v", code, r)
+	}
+	writeStartupBackups(t, dir, 5, time.Hour)
+	_, list = c.do("GET", "/api/backups", nil)
+	if n, _ := list["cleanupDeletes"].(float64); n < 2 {
+		t.Fatalf("over the number: %v", list["cleanupDeletes"])
 	}
 }

@@ -4,18 +4,19 @@
   import { countWords, formatCount } from '$lib/utils/formatCount';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
-  import { retentionSentence, addedBackupMessage } from '$lib/utils/backupRetention';
+  import { retentionSentence, addedBackupMessage, backupKindWords } from '$lib/utils/backupRetention';
   import { globalSettingsPath } from '$lib/settings/globalGroups';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PanelClose from '$lib/components/shared/PanelClose.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import Icon from '@iconify/svelte';
   import {
-    EditLeaseError, listBackups, createBackup, restoreBackup, deleteBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup,
+    EditLeaseError, listBackups, createBackup, restoreBackup, deleteBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, pinBackup,
     backupDownloadUrl, backupArchiveName, checkBackupImages, discardPendingRestore, restartHops,
     previewUnknownCleanup, confirmUnknownCleanup, type UnknownImage, downloadDamagedCopy, deleteDamagedCopy, httpStatusOf, type DamagedCopy,
-    type AtticUsage, type BackupInfo, type BackupProblem, type BackupRetention, type CleanupDeletion
+    type BackupInfo, type BackupProblem, type BackupRetention, type CleanupPreview
   } from '$lib/utils/api';
+  import RestoreBackupDialog from './RestoreBackupDialog.svelte';
   import { refreshServerNotices } from '$lib/stores/config';
   import { confirm } from '$lib/stores/confirmModal';
   import { toast } from '$lib/stores/toast';
@@ -62,7 +63,6 @@
   let restartBusy = $derived(restart.phase === 'restoring' || restart.phase === 'restarting');
   // The waiting restore's Restart HOPS panel: not while a restore's own restart is being waited for.
   let waitingShown = $derived(pendingRestore && restart.phase !== 'restoring');
-  let attic = $state<AtticUsage | null>(null);
   let atticError = $state('');
   let atticUnknownError = $state('');
   let atticUnknown = $state(0);
@@ -76,7 +76,11 @@
   let actionWarning = $state('');
   let uploading = $state(false);
   // "Clean up now": the preview (exactly what would be deleted, and why) shown before anything is deleted.
-  let cleanupPreview = $state<CleanupDeletion[] | null>(null);
+  let cleanupPreview = $state<CleanupPreview | null>(null);
+  // How many backups Clean up now would delete (Task 187: the button shows only then); null: HOPS couldn't tell.
+  let cleanupDeletes = $state<number | null>(null);
+  // The backup the Restore dialog is open for (Task 187: it asks for the new admin password).
+  let restoreTarget = $state<BackupInfo | null>(null);
   let cleaning = $state(false);
   let loading = $state(true);
   let error = $state('');
@@ -123,7 +127,7 @@
       startupPending = result.startupPending === true;
       startupPendingSince = result.startupPendingSince ?? '';
       startupPendingLate = result.startupPendingLate === true;
-      attic = result.attic ?? null;
+      cleanupDeletes = typeof result.cleanupDeletes === 'number' ? result.cleanupDeletes : null;
       atticError = result.atticError ?? '';
       atticUnknown = result.atticUnknown ?? 0;
       atticUnknownError = result.atticUnknownError ?? '';
@@ -178,21 +182,15 @@
     return !!refusal;
   }
 
-  async function handleRestore(backup: BackupInfo) {
+  /** Restore: the dialog asks for the new admin password first (Task 187); refused while a dashboard is being edited. */
+  function handleRestore(backup: BackupInfo) {
     if (restoreRefused()) return;
-    const confirmed = await confirmWithAlsoAffected({
-      title: `Restore "${backup.name}"?`,
-      message:
-        'Every dashboard and setting goes back to how it was in this backup. HOPS takes a safety backup first, then restarts. Everyone is signed out.' +
-        // Made while HOPS couldn't check its database (Task 169, T4): said before it is restored.
-        (backup.unchecked
-          ? " This backup was made while HOPS couldn't check its database, so it may hold the same damage; HOPS checks it before restoring and refuses it if it is damaged."
-          : ''),
-      confirmText: 'Restore',
-      confirmStyle: 'warning',
-    });
+    restoreTarget = backup;
+  }
 
-    if (!confirmed || restoreRefused()) return;
+  async function runRestore(backup: BackupInfo, password: string) {
+    restoreTarget = null;
+    if (restoreRefused()) return;
 
     actionInProgress = backup.name;
     actionType = 'restore';
@@ -202,7 +200,7 @@
     const before = await currentBootId();
     let bootId = '';
     try {
-      const result = await restoreBackup(backup.name);
+      const result = await restoreBackup(backup.name, password);
       bootId = result.bootId || before;
     } catch (err) {
       // The server's own sentence, e.g. "Couldn't take a safety backup first, so nothing was restored: …".
@@ -278,9 +276,44 @@
     await loadBackups({ quiet: true });
   }
 
+  /**
+   * A backup as the page names it (Task 187): "the backup from 26 Nov 2026, 18:40", in the HOPS time zone; with what
+   * made it when another backup shares that minute.
+   */
+  function backupLabel(b: BackupInfo): string {
+    const at = when(b.createdAt);
+    const twin = backups.some((o) => o.name !== b.name && when(o.createdAt) === at);
+    return twin ? `the backup from ${at} (${backupKindWords(b.kind)})` : `the backup from ${at}`;
+  }
+
+  /** Pin or unpin (Task 187): pinned ones are kept until you delete them and don't count towards the number. */
+  async function handlePin(backup: BackupInfo) {
+    const label = backupLabel(backup);
+    const pin = !backup.pinned;
+    actionError = '';
+    actionInProgress = backup.name;
+    actionType = null;
+    try {
+      await pinBackup(backup.name, pin);
+      const n = retention ? formatCount(retention.count) : '';
+      toast.success(
+        pin
+          ? `Pinned ${label}. HOPS keeps it until you delete it.`
+          : `Unpinned ${label}. It now counts with the others, and HOPS deletes it in turn once it is older than your newest ${n}.`
+      );
+    } catch (err) {
+      actionError = led(pin ? "Couldn't pin the backup" : "Couldn't unpin the backup", err);
+      toast.error(actionError);
+    } finally {
+      actionInProgress = null;
+    }
+    await loadBackups({ quiet: true });
+  }
+
   async function handleDelete(backup: BackupInfo) {
+    const label = backupLabel(backup);
     const confirmed = await confirm({
-      title: `Delete "${backup.name}"?`,
+      title: `Delete ${label}?`,
       message: "This backup file is removed from HOPS. This can't be undone.",
       confirmText: 'Delete',
       confirmStyle: 'danger',
@@ -293,7 +326,7 @@
     actionError = '';
     try {
       await deleteBackup(backup.name);
-      toast.success(`Deleted "${backup.name}"`);
+      toast.success(`Deleted ${label}`);
     } catch (err) {
       actionError = led("Couldn't delete the backup", err);
       toast.error(actionError);
@@ -452,13 +485,10 @@
     actionWarning = '';
     try {
       const r = await uploadBackup(file);
-      // What the add means for Number of backups kept (Task 174), from HOPS's own count after it.
-      // Within the number it is a toast; past it (or uncounted) it stays on the page too, as a warning.
-      const added = addedBackupMessage(r.name, r.count, when);
-      const warnings = [added.warn ? added.text : '', r.warning ? `${r.name}: ${r.warning}.` : ''].filter(Boolean);
-      if (!added.warn) toast.success(added.text);
-      if (warnings.length > 0) {
-        actionWarning = warnings.join(' ');
+      // An added backup starts pinned (Task 187): kept until you delete it, and not counted.
+      toast.success(addedBackupMessage(file.name));
+      if (r.warning) {
+        actionWarning = `${file.name}: ${r.warning}.`;
         toast.warning(actionWarning);
       }
     } catch (err) {
@@ -487,7 +517,7 @@
     cleaning = true;
     actionError = '';
     try {
-      const deleted = await confirmBackupCleanup(cleanupPreview.map((d) => d.name));
+      const deleted = await confirmBackupCleanup(cleanupPreview.deletions.map((d) => d.name));
       toast.success(`Deleted ${countWords(deleted.length, 'backup')}`);
       cleanupPreview = null;
     } catch (err) {
@@ -504,7 +534,7 @@
     const at = when(p.at);
     if (p.kind === 'rotation-failed') return `Old backups couldn't be deleted (${at}): ${p.reason}`;
     if (p.kind === 'restore-failed') return `A restore couldn't be applied when HOPS restarted (${at}): ${p.reason}`;
-    if (p.kind === 'restore-images') return `${p.reason} (${at}).`;
+    if (p.kind === 'restore-images' || p.kind === 'restore-backgrounds') return `${p.reason} (${at}).`;
     if (p.kind === 'attic-blocked') return `Deleted pictures couldn't be cleaned up, so none were deleted (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; delete or replace the unreadable backup below.`;
     if (p.kind === 'attic-delete-failed') return `Deleted pictures couldn't be cleaned up (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, shows where it is).`;
     if (p.kind === 'attic-large' || p.kind === 'attic-index-rebuilt') return `${p.reason} (${at}).`;
@@ -543,7 +573,10 @@
 <header class="section-header">
   <h2 class="section-title">Backups</h2>
   <div class="section-actions">
-    <Button variant="secondary" icon="mdi:broom" loading={cleaning} disabled={loading} onclick={handleCleanupPreview}>Clean up now</Button>
+    <!-- Shown only when it would delete something (Task 187); when HOPS couldn't tell, shown (its preview says why). -->
+    {#if cleanupDeletes !== 0 || cleanupPreview}
+      <Button variant="secondary" icon="mdi:broom" loading={cleaning} disabled={loading} onclick={handleCleanupPreview}>Clean up now</Button>
+    {/if}
     <UploadButton
       what="a backup"
       label="Add a backup from a file"
@@ -559,21 +592,30 @@
     <ActionButton action="create" label="Create backup" busy={creating} disabled={loading} onclick={handleCreate} />
   </div>
 </header>
-<!-- The page's one explanation: what a backup holds, when HOPS makes one, and what to do with one. -->
-<p class="lede">
-  A backup holds your dashboards, settings, a scrambled copy of the password, and Discovery scans and detectors. It never
-  holds a sign-in. It isn't encrypted: keep a downloaded backup somewhere private.
-  HOPS backs up automatically: when it starts, before every save, before a restore or a factory reset, and before an
-  upgrade. You can also create one yourself. HOPS never backs up a damaged database. Restoring takes a safety backup
-  first, then restarts HOPS to apply it.
-  Download gives a file that also holds the icons and backgrounds the backup uses: keep it somewhere other than the
-  HOPS computer.
-</p>
+<!-- The page's explanation (Task 187, owner-approved words): one short line each, all in the lede's one look. -->
+<div class="lede">
+  <p>
+    A backup holds your dashboards, tabs, folders and tiles, your icons and backgrounds and their categories, Discovery and its
+    categories, and every Global setting. It never holds the admin password, who is signed in, or the theme (each browser keeps its own).
+  </p>
+  <p>HOPS takes a backup when it starts, before each change is saved, and before a restore or a factory reset.</p>
+  <p>
+    Download gives one file with the backup and the icons and backgrounds you added that it uses. It holds any password or key you
+    typed into a tile's address, and isn't encrypted: keep it somewhere private, away from the HOPS computer.
+  </p>
+  {#if retention}
+    <p data-testid="backup-retention">
+      {retentionSentence(retention, when)} Change {formatCount(retention.count)} in
+      <a class="settings-link" href="/settings/global#backups">{globalSettingsPath('backups')}</a>.
+    </p>
+  {/if}
+  <!-- Add a backup from a file's own line (Task 174's hint, now tied to the button by its name and describedby). -->
+  <p id="backup-add-hint" data-testid="backup-add-hint">
+    Add a backup from a file puts a backup you downloaded earlier into the list. Nothing is restored until you click Restore on it.
+  </p>
+</div>
 
 <div class="backup-content">
-    <!-- The hint for Add a backup from a file (Task 174): first under the title row and its intro, before
-         anything else; it only adds, and nothing is restored until Restore. -->
-    <p class="hint add-hint" id="backup-add-hint" data-testid="backup-add-hint">It's added to the list below; nothing is restored until you click Restore on it.</p>
     <!-- Warnings: app.css .status-banner (boxed, warning), the theme's colours. -->
     {#each problems as p (p.kind + p.at)}
       {#if p.kind === 'database-damaged' || p.kind === 'backup-refused-damaged'}
@@ -632,32 +674,10 @@
       </div>
     {/if}
 
-    <!-- The database check has its own page (Task 172): one line here points to it. -->
-    <p class="retention" data-testid="backup-database-line">
-      HOPS checks its database before each backup. See <a class="settings-link" href="/settings/database">Settings › Database</a>.
-    </p>
-
-    {#if retention}
-      <p class="retention" data-testid="backup-retention">
-        {retentionSentence(retention, when)}
-        <a class="settings-link" href="/settings/global#backups">Change in {globalSettingsPath('backups')}</a>.
-      </p>
-    {/if}
-
     {#if atticError}
       <div data-testid="backup-attic">
         <LoadError what="the deleted pictures kept for older backups" error={atticError} whole retryLabel="Retry the deleted pictures" onretry={() => loadBackups({ quiet: true })} />
       </div>
-    {:else if attic}
-      <p class="retention" data-testid="backup-attic">
-        {#if attic.files === 0}
-          A download holds the icons and backgrounds its backup uses.
-        {:else}
-          A download holds the icons and backgrounds its backup uses. HOPS also keeps
-          {countWords(attic.files, 'picture')} you deleted ({sizeText(attic.bytes)}), because older
-          backups still use {attic.files === 1 ? 'it' : 'them'}; {attic.files === 1 ? 'it goes' : 'they go'} once no backup does.
-        {/if}
-      </p>
     {/if}
 
     {#if atticUnknownError}
@@ -666,7 +686,7 @@
       </div>
     {/if}
     {#if atticUnknown > 0 && !unknownPreview}
-      <div class="retention unknown-row">
+      <div class="intro-line unknown-row">
         <span>
           {countWords(atticUnknown, 'leftover picture')}: pictures in HOPS's folder that no dashboard or backup uses.
           HOPS keeps them until you delete them.
@@ -705,20 +725,37 @@
     {/if}
 
     {#if cleanupPreview}
+      {@const dels = cleanupPreview.deletions}
+      {@const pics = cleanupPreview.pictures}
       <div class="cleanup-preview" role="region" aria-label="Clean up preview">
-        {#if cleanupPreview.length === 0}
+        {#if dels.length === 0}
           <PanelClose onclick={() => (cleanupPreview = null)} />
-          <p>Nothing to delete: every backup is within the number HOPS keeps.</p>
+          <p>Nothing to delete: HOPS keeps every backup you pin, plus your newest {retention ? formatCount(retention.count) : ''} others, and there are no more than that.</p>
         {:else}
-          <p><strong>{cleanupPreview.length === 1 ? 'This backup' : `These ${countWords(cleanupPreview.length, 'backup')}`} would be deleted:</strong></p>
+          <p><strong>{dels.length === 1 ? 'This automatic backup would be deleted' : `These ${countWords(dels.length, 'automatic backup')} would be deleted`}, because HOPS keeps your newest {retention ? formatCount(retention.count) : ''}:</strong></p>
           <ul>
-            {#each cleanupPreview as d (d.name)}
-              <li><span class="backup-name">{d.name}</span> <span class="why">— {d.reason}</span></li>
+            {#each dels as d (d.name)}
+              {@const b = backups.find((x) => x.name === d.name)}
+              <li><span class="backup-name">{when(d.createdAt)} · {backupKindWords(b?.kind)} · {sizeText(d.size)}</span></li>
             {/each}
           </ul>
+          {#if pics === null}
+            <p class="freed-unknown" role="alert">{cleanupPreview.picturesError}. Some pictures you deleted may go with {dels.length === 1 ? 'it' : 'them'}.</p>
+          {:else if pics.length > 0}
+            <p>{pics.length === 1 ? 'This picture' : 'These pictures'} you deleted would go with {dels.length === 1 ? 'it' : 'them'}, because no other backup uses {pics.length === 1 ? 'it' : 'them'}:</p>
+            <ul>
+              {#each pics as pic, i (i)}
+                <li>{pic.kind === 'icons' ? 'The icon' : 'The background'} {pic.names.length ? pic.names.map((n) => `"${n}"`).join(' or ') : '(its name is unknown)'} ({sizeText(pic.size)})</li>
+              {/each}
+            </ul>
+          {/if}
+          <p class="why">
+            When you delete an icon or a background that a backup uses, HOPS keeps a copy, so restoring that backup brings it back. Pinned
+            backups are never deleted.
+          </p>
           <div class="preview-actions">
             <ActionButton action="cancel" onclick={() => (cleanupPreview = null)} disabled={cleaning} />
-            <ActionButton action="delete" label={`Delete ${cleanupPreview.length === 1 ? 'it' : `these ${formatCount(cleanupPreview.length)}`}`}
+            <ActionButton action="delete" label={`Delete ${dels.length === 1 ? 'it' : `these ${formatCount(dels.length)}`}`}
               onclick={handleCleanupConfirm} disabled={cleaning} />
           </div>
         {/if}
@@ -765,41 +802,61 @@
       <div class="backup-list">
         {#each backups as backup (backup.name)}
           {@const busy = actionInProgress === backup.name}
-          <div class="backup-item" class:busy data-backup-name={backup.name}>
+          {@const label = backupLabel(backup)}
+          <div class="backup-item" class:busy data-backup-name={backup.name} data-pinned={backup.pinned ? 'true' : 'false'}>
             <div class="backup-info">
-              <span class="backup-name" title={backup.name}>{backup.name}</span>
-              <span class="backup-meta">
-                {sizeText(backup.size)} &middot; {when(backup.createdAt)}
-                {#if backup.protected}&middot; <span class="kept">kept until you delete it</span>{/if}
-                {#if backup.unchecked}&middot; <span class="unchecked-note" data-testid="backup-unchecked">made while HOPS couldn't check its database, so it may hold the same damage</span>{/if}
-              </span>
+              <span class="backup-when" title={backup.name}>{when(backup.createdAt)}</span>
+              <span class="backup-meta">{backupKindWords(backup.kind)} &middot; {sizeText(backup.size)}</span>
+              {#if backup.damaged}
+                <span class="backup-problem" data-testid="backup-damaged"><Icon icon="mdi:alert-circle-outline" width="16" /> This backup is damaged and can't be restored.</span>
+              {/if}
+              {#if backup.unchecked}
+                <span class="unchecked-note" data-testid="backup-unchecked">Made while HOPS couldn't check its database, so it may hold the same damage.</span>
+              {/if}
             </div>
             <div class="backup-actions">
-              <a
-                class="btn btn-secondary btn-icon"
-                title="Download"
-                aria-label={`Download ${backup.name}`}
-                href={backupDownloadUrl(backup.name)}
-                download={backupArchiveName(backup.name)}
-                onclick={() => void handleDownload(backup)}
-              >
-                <Icon icon="mdi:download" width="18" />
-              </a>
+              {#if backup.damaged}
+                <Button variant="secondary" class="btn-icon" icon="mdi:download" disabled title="This backup is damaged, so it can't be downloaded." ariaLabel={`Download ${label}`} />
+              {:else}
+                <a
+                  class="btn btn-secondary btn-icon"
+                  title="Download, with the icons and backgrounds you added that it uses"
+                  aria-label={`Download ${label}`}
+                  href={backupDownloadUrl(backup.name)}
+                  download={backupArchiveName(backup.name)}
+                  onclick={() => void handleDownload(backup)}
+                >
+                  <Icon icon="mdi:download" width="18" />
+                </a>
+              {/if}
               <ActionButton
                 action="restore"
                 iconOnly
-                ariaLabel={`Restore ${backup.name}`}
+                ariaLabel={`Restore ${label}`}
+                title={backup.damaged ? "This backup is damaged and can't be restored." : undefined}
                 busy={busy && actionType === 'restore'}
-                disabled={!!actionInProgress}
+                disabled={!!actionInProgress || !!backup.damaged}
                 onclick={() => handleRestore(backup)}
               />
               <ActionButton
                 action="delete"
                 iconOnly
-                ariaLabel={`Delete ${backup.name}`}
+                ariaLabel={`Delete ${label}`}
                 busy={busy && actionType === 'delete'}
                 disabled={!!actionInProgress}
                 onclick={() => handleDelete(backup)}
+              />
+              <!-- The pin (Task 187): filled and in the accent colour when pinned, an outline when not (shape and colour, R10). -->
+              <Button
+                variant="secondary"
+                class="btn-icon pin"
+                icon={backup.pinned ? 'mdi:pin' : 'mdi:pin-outline'}
+                aria-pressed={backup.pinned ? 'true' : 'false'}
+                title={backup.pinned ? 'Kept until you delete it. Click to unpin.' : 'Pin to keep it until you delete it.'}
+                ariaLabel={backup.pinned ? `Kept until you delete it: ${label}. Click to unpin.` : `Pin ${label} to keep it until you delete it`}
+                loading={busy && actionType === null}
+                disabled={!!actionInProgress}
+                onclick={() => handlePin(backup)}
               />
             </div>
           </div>
@@ -808,6 +865,16 @@
     {/if}
 </div>
 </div>
+
+{#if restoreTarget}
+  {@const target = restoreTarget}
+  <RestoreBackupDialog
+    title={`Restore ${backupLabel(target)}?`}
+    unchecked={!!target.unchecked}
+    onrestore={(password) => void runRestore(target, password)}
+    oncancel={() => (restoreTarget = null)}
+  />
+{/if}
 
 <style>
   .backup-content {
@@ -842,20 +909,19 @@
     overflow-wrap: anywhere;
   }
 
-  .retention {
+  /* The page's explanation (Task 187): the lede's one look (rulebook 12) for every line, one small gap between. */
+  .lede {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0 0 1rem;
+  }
+
+  .lede p,
+  .intro-line {
     margin: 0;
-    font-size: var(--font-tiny);
     color: var(--text-secondary);
-    line-height: 1.4;
-  }
-
-  /* The page's one hint (app.css .hint): only its margin is set here, as for the lines under it. */
-  .add-hint {
-    margin: 0;
-  }
-
-  .retention a {
-    margin-left: 0.25rem;
+    line-height: 1.55;
   }
 
   .cleanup-preview {
@@ -863,7 +929,7 @@
     border: 1px solid var(--border);
     border-radius: 0.5rem;
     background: var(--bg-tertiary);
-    font-size: var(--font-tiny);
+    font-size: var(--font-small);
   }
 
   .cleanup-preview p {
@@ -890,6 +956,22 @@
 
   .kept {
     font-style: italic;
+  }
+
+  .backup-problem {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--color-error-text);
+  }
+
+  .freed-unknown {
+    color: var(--color-error-text);
+  }
+
+  /* The pin: in the accent colour when pinned (its filled shape says it too). */
+  .backup-actions :global(.pin[aria-pressed='true']) {
+    color: var(--accent-text);
   }
 
   .unchecked-note {
@@ -936,8 +1018,16 @@
     text-overflow: ellipsis;
   }
 
+  .backup-info {
+    font-size: var(--font-small);
+  }
+
+  .backup-when {
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
   .backup-meta {
-    font-size: var(--font-tiny);
     color: var(--text-secondary);
   }
 

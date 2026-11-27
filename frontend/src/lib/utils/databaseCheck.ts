@@ -38,9 +38,11 @@ export interface CheckResult {
 	parts?: CheckPart[];
 }
 
-/** The four parts, in the order they run. */
+/** The four parts every check runs, in the order they run. */
 export const PART_NAMES = ['file', 'tables', 'links', 'data'] as const;
-export type PartName = (typeof PART_NAMES)[number];
+/** Check database runs a fifth: every backup file (Task 187). */
+export const BACKUPS_PART = 'backups' as const;
+export type PartName = (typeof PART_NAMES)[number] | typeof BACKUPS_PART;
 
 /** What the saved-data part walked: filled in as it goes, so a check stopped partway says how far it got. */
 export interface DataCounts {
@@ -72,6 +74,8 @@ export interface CheckPart {
 	inFile?: number;
 	linkKinds?: number;
 	counts?: DataCounts;
+	/** How many backup files were checked (the backups part, Task 187); `problems` is how many are damaged. */
+	backupsChecked?: number;
 }
 
 /** The damage HOPS has on record, whatever the latest check said (a quick check can't see all of it). */
@@ -133,7 +137,7 @@ function parsePart(raw: unknown): CheckPart | null {
 	if (typeof o.reason === 'string' && o.reason) p.reason = o.reason;
 	if (o.damaged === true) p.damaged = true;
 	if (o.stopped === true) p.stopped = true;
-	for (const k of ['sizeBytes', 'required', 'requiredFound', 'inFile', 'linkKinds'] as const) {
+	for (const k of ['sizeBytes', 'required', 'requiredFound', 'inFile', 'linkKinds', 'backupsChecked'] as const) {
 		const v = num(o[k]);
 		if (v !== undefined) p[k] = v;
 	}
@@ -240,7 +244,8 @@ const RUNNING_WORDS: Record<PartName, string> = {
 	file: 'the database file',
 	tables: "HOPS's tables",
 	links: 'the links between records',
-	data: 'your saved data'
+	data: 'your saved data',
+	backups: 'the backups'
 };
 
 /** The running check's progress in words, or null when HOPS didn't say which part it is on. */
@@ -274,7 +279,8 @@ const LINE_NAMES: Record<PartName, string> = {
 	file: 'The database file',
 	tables: "HOPS's tables",
 	links: 'Links between records',
-	data: 'Your saved data'
+	data: 'Your saved data',
+	backups: 'Backups'
 };
 
 const UNREADABLE_PART = "couldn't read this part's result";
@@ -351,10 +357,24 @@ function partLine(name: PartName, p: CheckPart | undefined, full: boolean): Chec
 			}
 			return line(p.state, p.state === 'ok' ? 'ok' : 'warning', `${dataCountsText(c)}, ${found}`);
 		}
+		case 'backups': {
+			const n = p.backupsChecked;
+			if (n === undefined) return line('unknown', 'warning', UNREADABLE_PART);
+			if (p.state === 'problems') {
+				return line(p.state, 'warning', `${formatCount(n)} checked, ${formatCount(p.problems)} damaged: ${p.problems === 1 ? 'it is' : 'they are'} marked in the list on Settings › Backups`);
+			}
+			// Normally never empty (HOPS takes one every time it starts): said, never a plain "none damaged".
+			if (n === 0) return line(p.state, 'warning', '0 checked. HOPS takes a backup every time it starts, so this is unusual: see Settings › Backups.');
+			return line(p.state, 'ok', `${formatCount(n)} checked, none damaged`);
+		}
 	}
 }
 
-/** The "What was checked" lines, one per part, always all four: a part that didn't run says why. */
+/**
+ * The "What was checked" lines, one per part, always all four: a part that didn't run says why. Check
+ * database adds a fifth, the backups (Task 187).
+ */
 export function checkedLines(r: CheckResult): CheckedLine[] {
-	return PART_NAMES.map((name) => partLine(name, r.parts?.find((p) => p.part === name), r.full));
+	const names: PartName[] = r.trigger === 'button' ? [...PART_NAMES, BACKUPS_PART] : [...PART_NAMES];
+	return names.map((name) => partLine(name, r.parts?.find((p) => p.part === name), r.full));
 }

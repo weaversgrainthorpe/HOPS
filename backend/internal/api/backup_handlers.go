@@ -61,6 +61,16 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 				resp["startupPendingLate"] = true
 			}
 		}
+		// Clean up now shows only when it would delete something (Task 187):
+		// how many backups it would delete now. One that can't be worked out
+		// isn't sent, and the page shows the button (its preview says why).
+		if r.backupManager.CleanupHeld() != nil {
+			resp["cleanupDeletes"] = 0 // damaged: no clean-up deletes anything (the damage notice says so)
+		} else if plan, perr := r.backupManager.PlanCleanup(); perr == nil {
+			resp["cleanupDeletes"] = len(plan)
+		} else {
+			logRaw("backups: couldn't work out what Clean up now would delete", perr)
+		}
 		// Damaged copies kept aside before a restore (Task 169): never hidden,
 		// and a folder that can't be read is said, never shown as none.
 		if dc, err := r.backupManager.ListDamagedCopies(); err != nil {

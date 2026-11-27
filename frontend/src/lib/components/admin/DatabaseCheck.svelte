@@ -139,7 +139,7 @@
       {#if status?.lastFullAt}
         <span class="last-full" data-testid="database-check-last-full">Last full check: {when(status.lastFullAt)}.</span>
       {/if}
-      HOPS checks its database when it starts and before every backup; Check database also reads every page of the file.
+      HOPS checks its database when it starts and before every backup; Check database also reads every page of the file, and checks every backup.
     </span>
     <Button variant="secondary" icon="mdi:database-check-outline" loading={running || starting} onclick={start}
       >Check database</Button

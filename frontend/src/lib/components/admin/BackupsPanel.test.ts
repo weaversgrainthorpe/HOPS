@@ -11,6 +11,7 @@ vi.mock('$lib/utils/api', async (orig) => ({
   uploadBackup: vi.fn(),
   previewBackupCleanup: vi.fn(),
   confirmBackupCleanup: vi.fn(),
+  pinBackup: vi.fn(async () => {}),
   discardPendingRestore: vi.fn(async () => {}),
   backupDownloadUrl: (n: string) => `/api/backups/${encodeURIComponent(n)}`,
   backupArchiveName: (n: string) => n.replace(/\.db$/, '.zip'),
@@ -42,7 +43,7 @@ vi.mock('$lib/stores/confirmModal', async () => {
 });
 vi.mock('$lib/stores/config', async (orig) => ({ ...(await orig<typeof import('$lib/stores/config')>()), refreshServerNotices: vi.fn(async () => {}) }));
 vi.mock('$lib/stores/editSession', async (orig) => ({ ...(await orig<typeof import('$lib/stores/editSession')>()), anyBeingEditedRefusal: vi.fn(() => '') }));
-import { render, screen, fireEvent } from '@testing-library/svelte';
+import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { waitForRestart, restartAndWait, openAfterRestart, waitWithoutBootId, currentBootId, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
 import BackupsPanel from './BackupsPanel.svelte';
 import { getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, previewUnknownCleanup, confirmUnknownCleanup } from '$lib/utils/api';
@@ -54,6 +55,18 @@ import { downloadBlob } from '$lib/utils/download';
 
 const backup = { name: 'hops-backup-2026-10-25_10-00-00_manual.db', path: '/x', size: 2048, createdAt: '2026-10-25T10:00:00Z' };
 
+// A row's Restore, by the page's name for a backup (Task 187: its date and time).
+const ROW_RESTORE = /^Restore the backup from /;
+
+/** Restore from the row: the dialog asks for the new admin password twice (Task 187), then Restore. */
+async function chooseRestore(password = 'restored-pass', row: RegExp = ROW_RESTORE) {
+  await fireEvent.click(await screen.findByRole('button', { name: row }));
+  const dialog = await screen.findByRole('dialog');
+  await fireEvent.input(within(dialog).getByLabelText('New admin password'), { target: { value: password } });
+  await fireEvent.input(within(dialog).getByLabelText('Confirm new admin password'), { target: { value: password } });
+  await fireEvent.click(within(dialog).getByRole('button', { name: 'Restore' }));
+}
+
 describe('BackupsPanel', () => {
   beforeEach(() => {
     vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
@@ -62,7 +75,7 @@ describe('BackupsPanel', () => {
   it('shows the server\'s reason in the dialog when a restore is refused', async () => {
     vi.mocked(restoreBackup).mockRejectedValue(new Error("Couldn't take a safety backup first, so nothing was restored: disk full"));
     render(BackupsPanel);
-    await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
+    await chooseRestore();
     const alert = await screen.findByText("Couldn't take a safety backup first, so nothing was restored: disk full", { selector: '.alert-error' });
     expect(alert.closest('[role="alert"]')).toBeTruthy();
   });
@@ -73,9 +86,10 @@ describe('BackupsPanel', () => {
     vi.mocked(anyBeingEditedRefusal).mockReturnValue(why);
     try {
       render(BackupsPanel);
-      await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
+      await fireEvent.click(await screen.findByRole('button', { name: ROW_RESTORE }));
       const alert = await screen.findByText(why, { selector: '.alert-error' });
       expect(alert.closest('[role="alert"]')).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
       expect(restoreBackup).not.toHaveBeenCalled();
       expect(anyBeingEditedRefusal).toHaveBeenCalledWith('Not restored', 'restore the backup');
     } finally {
@@ -83,15 +97,48 @@ describe('BackupsPanel', () => {
     }
   });
 
-  it('the Restore question opens at once with its "Also affected" line being checked (owner: "Also affected")', async () => {
-    vi.mocked(restoreBackup).mockRejectedValueOnce(new Error('stop here'));
-    // The server never answers: the question still opens at once (the line is filled in later, alsoAffected.test.ts).
+  it('the Restore dialog opens at once with its "Also affected" line being checked (owner: "Also affected")', async () => {
+    // The server never answers: the dialog still opens at once, the line saying it is checking.
     vi.mocked(getAlsoAffected).mockImplementationOnce(() => new Promise(() => {}));
     render(BackupsPanel);
-    await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
-    await vi.waitFor(() => expect(confirm).toHaveBeenCalled());
-    expect(vi.mocked(confirm).mock.calls.at(-1)![0].notes).toEqual(['Checking who else is affected…']);
+    await fireEvent.click(await screen.findByRole('button', { name: ROW_RESTORE }));
+    expect(await screen.findByTestId('restore-also-affected')).toHaveTextContent('Checking who else is affected…');
     expect(getAlsoAffected).toHaveBeenCalled();
+  });
+
+  // Task 187 (owner, 2026-11-27): a backup never holds the password; the Restore dialog asks for a new one.
+  it('the Restore dialog asks for the new admin password twice, and sends it with the restore', async () => {
+    vi.mocked(restoreBackup).mockClear();
+    vi.mocked(restoreBackup).mockRejectedValueOnce(new Error('stop here'));
+    render(BackupsPanel);
+    await fireEvent.click(await screen.findByRole('button', { name: ROW_RESTORE }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(/^Restore the backup from .+\?/);
+    expect(dialog).toHaveTextContent('Every dashboard and setting goes back to how it was in this backup. HOPS first makes a safety backup of how things are now, then restarts. Everyone is signed out.');
+    expect(dialog).toHaveTextContent('A backup never holds the admin password, so choose the password to sign in with afterwards.');
+    const restore = within(dialog).getByRole('button', { name: 'Restore' });
+    // Dimmed until both boxes are filled and match, with the shared password rules.
+    expect(restore).toBeDisabled();
+    await fireEvent.input(within(dialog).getByLabelText('New admin password'), { target: { value: 'short' } });
+    expect(dialog).toHaveTextContent(/at least 8 characters/);
+    await fireEvent.input(within(dialog).getByLabelText('New admin password'), { target: { value: 'restored-pass' } });
+    await fireEvent.input(within(dialog).getByLabelText('Confirm new admin password'), { target: { value: 'restored-pasX' } });
+    expect(dialog).toHaveTextContent('The passwords do not match');
+    expect(restore).toBeDisabled();
+    await fireEvent.input(within(dialog).getByLabelText('Confirm new admin password'), { target: { value: 'restored-pass' } });
+    expect(restore).not.toBeDisabled();
+    await fireEvent.click(restore);
+    await vi.waitFor(() => expect(restoreBackup).toHaveBeenCalledWith(backup.name, 'restored-pass'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('Cancel in the Restore dialog restores nothing', async () => {
+    vi.mocked(restoreBackup).mockClear();
+    render(BackupsPanel);
+    await fireEvent.click(await screen.findByRole('button', { name: ROW_RESTORE }));
+    await fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(restoreBackup).not.toHaveBeenCalled();
   });
 
   it('shows a backup problem from the list as an alert', async () => {
@@ -142,45 +189,137 @@ describe('BackupsPanel', () => {
     expect(await screen.findByText('HOPS is making a backup now (the one it takes at start-up)… Reload this page in a moment to see it.')).toBeTruthy();
   });
 
-  it('says how many backups are kept, with a link to the setting, and labels protected ones', async () => {
+  // Task 187: the owner-approved page top, every line in one look, and a pin on every row.
+  it('the page top says what a backup holds, when HOPS takes one, Download, the keep rule and Add a backup from a file', async () => {
+    vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], retention: { count: 7 } });
+    render(BackupsPanel);
+    const line = await screen.findByTestId('backup-retention');
+    expect(line).toHaveTextContent('HOPS keeps every backup you pin, plus your newest 7 others. Change 7 in Settings › Global settings › Backups.');
+    expect(screen.getByRole('link', { name: 'Settings › Global settings › Backups' })).toHaveAttribute('href', '/settings/global#backups');
+    const intro = line.closest('.lede')!;
+    expect(intro).toHaveTextContent(
+      'A backup holds your dashboards, tabs, folders and tiles, your icons and backgrounds and their categories, Discovery and its categories, and every Global setting. It never holds the admin password, who is signed in, or the theme (each browser keeps its own).'
+    );
+    expect(intro).toHaveTextContent('HOPS takes a backup when it starts, before each change is saved, and before a restore or a factory reset.');
+    expect(intro).toHaveTextContent(
+      "Download gives one file with the backup and the icons and backgrounds you added that it uses. It holds any password or key you typed into a tile's address, and isn't encrypted: keep it somewhere private, away from the HOPS computer."
+    );
+    // What went (Task 187): none of the old, confusing words.
+    expect(document.body.textContent).not.toMatch(/scrambled|never holds a sign-in|before an upgrade|kept until you delete it"|alone fill|pictures you deleted \(/);
+    expect(screen.getByRole('link', { name: /^Download the backup from / })).toHaveAttribute('href', `/api/backups/${backup.name}`);
+  });
+
+  it('each row: its date, what made it, its size, and a pin that says what it does', async () => {
     vi.mocked(listBackups).mockResolvedValue({
-      backups: [backup, { ...backup, name: 'hops-backup-2026-10-25_09-00-00_startup.db', protected: false }].map((b, i) => (i === 0 ? { ...b, protected: true } : b)),
+      backups: [
+        { ...backup, kind: 'manual', pinned: true },
+        { ...backup, name: 'hops-backup-2026-10-24_09-00-00Z_startup.db.gz', createdAt: '2026-10-24T09:00:00Z', kind: 'startup', pinned: false, size: 1536 }
+      ],
       problems: [],
       retention: { count: 7 }
     });
     render(BackupsPanel);
-    const line = await screen.findByTestId('backup-retention');
-    // The one retention sentence (backupRetention.ts), from the one number (Task 172).
-    expect(line).toHaveTextContent('HOPS keeps your newest 7 backups (all kinds together). When a new one is made, the oldest goes, but never one marked "kept until you delete it".');
-    expect(screen.getByRole('link', { name: 'Change in Settings › Global settings › Backups' })).toHaveAttribute('href', '/settings/global#backups');
-    expect(screen.getAllByText('kept until you delete it')).toHaveLength(1);
-    expect(screen.getByRole('link', { name: `Download ${backup.name}` })).toHaveAttribute('href', `/api/backups/${backup.name}`);
+    const pinned = await screen.findByRole('button', { name: /^Kept until you delete it: the backup from .+\. Click to unpin\.$/ });
+    expect(pinned).toHaveAttribute('aria-pressed', 'true');
+    expect(pinned).toHaveAttribute('title', 'Kept until you delete it. Click to unpin.');
+    const unpinned = screen.getByRole('button', { name: /^Pin the backup from .+ to keep it until you delete it$/ });
+    expect(unpinned).toHaveAttribute('aria-pressed', 'false');
+    expect(unpinned).toHaveAttribute('title', 'Pin to keep it until you delete it.');
+    expect(document.body.textContent).toContain('You made it · 2 KB');
+    expect(document.body.textContent).toContain('When HOPS started · 2 KB');
+    expect(document.body.textContent).not.toContain('hops-backup-2026-10-24'); // the file name is only the hover text
   });
 
-  it('Clean up now previews what would be deleted and why, and deletes only after confirming', async () => {
-    vi.mocked(previewBackupCleanup).mockResolvedValue([
-      { name: 'hops-backup-2026-01-01_00-00-00_startup.db', createdAt: '', size: 1, reason: 'not among the newest 10' }
-    ]);
+  it('pinning and unpinning say what it means, and the list is read again', async () => {
+    const { pinBackup } = await import('$lib/utils/api');
+    const ok = vi.spyOn(toast, 'success');
+    vi.mocked(listBackups).mockResolvedValue({ backups: [{ ...backup, kind: 'startup', pinned: false }], problems: [], retention: { count: 7 } });
+    render(BackupsPanel);
+    await fireEvent.click(await screen.findByRole('button', { name: /^Pin the backup from / }));
+    await vi.waitFor(() => expect(pinBackup).toHaveBeenCalledWith(backup.name, true));
+    await vi.waitFor(() => expect(ok).toHaveBeenCalledWith(expect.stringMatching(/^Pinned the backup from .+\. HOPS keeps it until you delete it\.$/)));
+    vi.mocked(listBackups).mockResolvedValue({ backups: [{ ...backup, kind: 'manual', pinned: true }], problems: [], retention: { count: 7 } });
+    await fireEvent.click(await screen.findByRole('button', { name: /^Pin the backup from / }));
+    vi.mocked(listBackups).mockResolvedValue({ backups: [{ ...backup, kind: 'manual', pinned: true }], problems: [], retention: { count: 7 } });
+    ok.mockRestore();
+  });
+
+  it('a pin that fails says so, never shown as done', async () => {
+    const { pinBackup } = await import('$lib/utils/api');
+    vi.mocked(pinBackup).mockRejectedValueOnce(new Error('the disk is full'));
+    vi.mocked(listBackups).mockResolvedValue({ backups: [{ ...backup, kind: 'startup', pinned: false }], problems: [] });
+    render(BackupsPanel);
+    await fireEvent.click(await screen.findByRole('button', { name: /^Pin the backup from / }));
+    expect(await screen.findByText("Couldn't pin the backup: the disk is full", { selector: '.alert-error' })).toBeTruthy();
+  });
+
+  it('a damaged backup says so on its row; Restore and Download are dimmed, Delete still works', async () => {
+    vi.mocked(listBackups).mockResolvedValue({ backups: [{ ...backup, kind: 'startup', damaged: true }], problems: [] });
+    render(BackupsPanel);
+    expect((await screen.findByTestId('backup-damaged')).textContent).toContain("This backup is damaged and can't be restored.");
+    expect(screen.getByRole('button', { name: ROW_RESTORE })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Download the backup from / })).toBeDisabled();
+    expect(screen.queryByRole('link', { name: /^Download/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Delete the backup from / })).not.toBeDisabled();
+  });
+
+  it('Clean up now shows only when it would delete something (or HOPS couldn\'t tell)', async () => {
+    for (const [cleanupDeletes, shown] of [[0, false], [2, true], [undefined, true]] as const) {
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], ...(cleanupDeletes === undefined ? {} : { cleanupDeletes }) });
+      const { unmount } = render(BackupsPanel);
+      await screen.findByRole('button', { name: ROW_RESTORE });
+      expect(!!screen.queryByRole('button', { name: /Clean up now/ })).toBe(shown);
+      unmount();
+    }
+  });
+
+  it('Clean up now previews what would be deleted, the pictures that go with it, and deletes only after confirming', async () => {
+    vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], retention: { count: 3 }, cleanupDeletes: 1 });
+    vi.mocked(previewBackupCleanup).mockResolvedValue({
+      deletions: [{ name: 'hops-backup-2026-01-01_00-00-00_startup.db', createdAt: '2026-01-01T00:00:00Z', size: 1, reason: 'older' }],
+      pictures: [{ kind: 'backgrounds', names: ['lake.jpg'], size: 1782579 }, { kind: 'icons', names: [], size: 2048 }]
+    });
     vi.mocked(confirmBackupCleanup).mockResolvedValue(['hops-backup-2026-01-01_00-00-00_startup.db']);
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: /Clean up now/ }));
     const region = await screen.findByRole('region', { name: 'Clean up preview' });
-    expect(region).toHaveTextContent('hops-backup-2026-01-01_00-00-00_startup.db — not among the newest 10');
+    expect(region.querySelector('strong')?.textContent).toBe('This automatic backup would be deleted, because HOPS keeps your newest 3:');
+    expect(region).toHaveTextContent(/· Other · 1 bytes/);
+    expect(region).toHaveTextContent('These pictures you deleted would go with it, because no other backup uses them:');
+    expect(region).toHaveTextContent('The background "lake.jpg" (1.7 MB)');
+    expect(region).toHaveTextContent('The icon (its name is unknown) (2 KB)');
+    expect(region).toHaveTextContent('When you delete an icon or a background that a backup uses, HOPS keeps a copy, so restoring that backup brings it back. Pinned backups are never deleted.');
     expect(confirmBackupCleanup).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByRole('button', { name: 'Delete it' }));
     expect(confirmBackupCleanup).toHaveBeenCalledWith(['hops-backup-2026-01-01_00-00-00_startup.db']);
   });
 
-  // Review 2 of Task 179: one item is "This backup", never "These 1 backup"; more are "These 1,234 backups".
-  for (const [n, words] of [[1, 'This backup would be deleted:'], [1234, 'These 1,234 backups would be deleted:']] as const) {
+  it("Clean up now's preview says when HOPS couldn't tell which pictures go, never shown as none", async () => {
+    vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], retention: { count: 3 }, cleanupDeletes: 1 });
+    vi.mocked(previewBackupCleanup).mockResolvedValue({
+      deletions: [{ name: 'hops-backup-2026-01-01_00-00-00_startup.db', createdAt: '2026-01-01T00:00:00Z', size: 1, reason: 'older' }],
+      pictures: null,
+      picturesError: "Couldn't work out which pictures you deleted go with these backups: 1 source couldn't be read"
+    });
+    render(BackupsPanel);
+    await fireEvent.click(await screen.findByRole('button', { name: /Clean up now/ }));
+    const region = await screen.findByRole('region', { name: 'Clean up preview' });
+    expect(within(region).getByRole('alert')).toHaveTextContent("1 source couldn't be read. Some pictures you deleted may go with it.");
+  });
+
+  // Review 2 of Task 179: one item is "This …", never "These 1 …"; more are "These 1,234 …".
+  for (const [n, words] of [[1, 'This automatic backup would be deleted, because HOPS keeps your newest 3:'], [1234, 'These 1,234 automatic backups would be deleted, because HOPS keeps your newest 3:']] as const) {
     it(`Clean up now's preview of ${n}: "${words}"`, async () => {
-      vi.mocked(previewBackupCleanup).mockResolvedValue(
-        Array.from({ length: n }, (_, i) => ({ name: `hops-backup-2026-01-01_00-00-${String(i % 60).padStart(2, '0')}_startup${i}.db`, createdAt: '', size: 1, reason: 'not among the newest 10' }))
-      );
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], retention: { count: 3 } });
+      vi.mocked(previewBackupCleanup).mockResolvedValue({
+        deletions: Array.from({ length: n }, (_, i) => ({ name: `hops-backup-2026-01-01_00-00-${String(i % 60).padStart(2, '0')}_startup${i}.db`, createdAt: '2026-01-01T00:00:00Z', size: 1, reason: 'older' })),
+        pictures: []
+      });
       render(BackupsPanel);
       await fireEvent.click(await screen.findByRole('button', { name: /Clean up now/ }));
       const region = await screen.findByRole('region', { name: 'Clean up preview' });
       expect(region.querySelector('strong')?.textContent).toBe(words);
+      expect(region.textContent).not.toContain('pictures you deleted would go');
     });
   }
   for (const [n, words] of [[1, 'This leftover picture would be deleted for good:'], [1234, 'These 1,234 leftover pictures would be deleted for good:']] as const) {
@@ -208,81 +347,49 @@ describe('BackupsPanel', () => {
     expect(await screen.findByText("This file can't be used as a backup: this file is not a HOPS backup. Nothing was stored.")).toBeTruthy();
   });
 
-  // Task 174 (owner, NF8): the button says it only adds, with the hint under it, and what the add
-  // means for Number of backups kept, from HOPS's own count.
+  // Task 174, then Task 187: the button's own line names it; an added backup starts pinned.
   describe('Add a backup from a file', () => {
-    const added = 'hops-backup-2026-11-25_10-00-00Z_uploaded.db';
+    const added = 'hops-backup-2026-11-25_10-00-00Z_uploaded.db.gz';
     const choose = async () => {
       const input = (await screen.findByLabelText('Backup file to upload')) as HTMLInputElement;
       Object.defineProperty(input, 'files', { value: [new File(['x'], 'mine.zip')] });
       await fireEvent.change(input);
     };
 
-    it('the button reads "Add a backup from a file", with the hint under it linked to it', async () => {
+    it('the button reads "Add a backup from a file", with its own line, in the page\'s one look, linked to it', async () => {
       render(BackupsPanel);
       const b = await screen.findByRole('button', { name: 'Add a backup from a file' });
-      const hint = screen.getByTestId('backup-add-hint');
-      expect(hint.textContent).toBe("It's added to the list below; nothing is restored until you click Restore on it.");
-      expect(hint.classList.contains('hint')).toBe(true);
-      expect(b.getAttribute('aria-describedby')).toBe(hint.id);
-      expect(screen.queryByRole('button', { name: /Upload a backup/ })).toBeNull();
+      const line = screen.getByTestId('backup-add-hint');
+      expect(line.textContent?.trim().replace(/\s+/g, ' ')).toBe('Add a backup from a file puts a backup you downloaded earlier into the list. Nothing is restored until you click Restore on it.');
+      expect(line.closest('.lede')).toBeTruthy();
+      expect(b.getAttribute('aria-describedby')).toBe(line.id);
     });
 
-    it('within the number: a toast says it is kept and how many of the number you now have', async () => {
+    it('a toast says it is pinned, so kept until you delete it', async () => {
       const ok = vi.spyOn(toast, 'success');
-      vi.mocked(uploadBackup).mockResolvedValue({ name: added, message: '', count: { total: 42, number: 100, keptUntilDeleted: 2, nextCleanupDeletes: 0 } });
+      vi.mocked(uploadBackup).mockResolvedValue({ name: added, message: '', count: null });
       render(BackupsPanel);
       await choose();
-      await vi.waitFor(() =>
-        expect(ok).toHaveBeenCalledWith(`Added "${added}". It's kept until you delete it, and counts towards Number of backups kept (you now have 42 of 100).`)
-      );
+      await vi.waitFor(() => expect(ok).toHaveBeenCalledWith('Added "mine.zip". It\'s pinned, so HOPS keeps it until you delete it.'));
       expect(document.querySelector('.action-warning')).toBeNull();
       ok.mockRestore();
     });
 
-    it('over the number: what the next clean-up deletes stays on the page', async () => {
-      vi.mocked(uploadBackup).mockResolvedValue({ name: added, message: '', count: { total: 102, number: 100, keptUntilDeleted: 2, nextCleanupDeletes: 2 } });
-      render(BackupsPanel);
-      await choose();
-      const w = await screen.findByText(/you now have 102 of 100, so the next clean-up deletes the 2 oldest automatic backups\.$/);
-      expect(w.closest('.action-warning')).toBeTruthy();
-    });
-
-    it('over the number with only kept-until-deleted backups left: the alone-fill wording', async () => {
-      vi.mocked(uploadBackup).mockResolvedValue({ name: added, message: '', count: { total: 4, number: 3, keptUntilDeleted: 3, nextCleanupDeletes: 0, aloneFill: "Your kept-until-deleted backups alone fill Number of backups kept (3 of them, and the number is 3), so HOPS can't make room. Delete some on Settings › Backups." } });
-      render(BackupsPanel);
-      await choose();
-      const w = await screen.findByText(/Your kept-until-deleted backups alone fill Number of backups kept \(3 of them, and the number is 3\), so HOPS can't make room\. Delete some on Settings › Backups\.$/);
-      expect(w.textContent).toContain('you now have 4 of 3.');
-      expect(w.closest('.action-warning')).toBeTruthy();
-    });
-
-    it("the count unavailable: says HOPS couldn't count, never a guess, with any upload warning too", async () => {
+    it('an upload warning stays on the page', async () => {
       vi.mocked(uploadBackup).mockResolvedValue({ name: added, message: '', count: null, warning: 'This backup has no images; missing images will show as broken' });
       render(BackupsPanel);
       await choose();
-      const w = await screen.findByText(
-        `Added "${added}". HOPS couldn't count your backups just now, so it can't say what the next clean-up will do. See the list below. ${added}: This backup has no images; missing images will show as broken.`
-      );
+      const w = await screen.findByText('mine.zip: This backup has no images; missing images will show as broken.');
       expect(w.closest('.action-warning')).toBeTruthy();
     });
   });
 
-  it('the restore question is short: what goes back, the safety backup and the restart (Task 72)', async () => {
-    vi.mocked(restoreBackup).mockResolvedValue({ success: true, message: 'ok', restarting: true });
-    render(BackupsPanel);
-    await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
-    expect(vi.mocked(confirm).mock.calls.at(-1)![0].message).toContain('HOPS takes a safety backup first, then restarts.');
-  });
-
-  it('says a restore signs everyone out, in the question and the message after it', async () => {
+  it('says a restore signs everyone out, in the dialog and the message after it', async () => {
     vi.mocked(restoreBackup).mockResolvedValue({ success: true, message: '', restarting: true, bootId: 'b1' });
-    vi.mocked(confirm).mockResolvedValue(true);
     let finish!: (o: { ok: true }) => void;
     vi.mocked(waitForRestart).mockReturnValueOnce(new Promise((r) => (finish = r)));
     render(BackupsPanel);
-    await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
-    expect(vi.mocked(confirm).mock.calls.at(-1)![0].message).toBe('Every dashboard and setting goes back to how it was in this backup. HOPS takes a safety backup first, then restarts. Everyone is signed out.');
+    await chooseRestore();
     expect(await screen.findByTestId('restore-status')).toHaveTextContent('Everyone is signed out: this page asks you to sign in again once HOPS is back.');
     finish({ ok: true });
   });
@@ -298,7 +405,7 @@ describe('BackupsPanel', () => {
       let finish!: (o: { ok: true }) => void;
       vi.mocked(waitForRestart).mockReturnValueOnce(new Promise((r) => (finish = r)));
       render(BackupsPanel);
-      await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
+      await chooseRestore();
       expect(await screen.findByTestId('restore-status')).toHaveTextContent('Restoring… HOPS is restarting to apply the backup.');
       expect(waitForRestart).toHaveBeenLastCalledWith('b1');
       // Read straight after the request, the list would still say "waiting": it isn't read, or shown.
@@ -319,9 +426,9 @@ describe('BackupsPanel', () => {
       vi.mocked(waitForRestart).mockResolvedValueOnce({ ok: false, reason: 'timeout' });
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
       render(BackupsPanel);
-      await screen.findByRole('button', { name: `Restore ${backup.name}` });
+      await screen.findByRole('button', { name: ROW_RESTORE });
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], pendingRestore: true, runtime: { container: false, systemdUnit: 'hops-test' } });
-      await fireEvent.click(screen.getByRole('button', { name: `Restore ${backup.name}` }));
+      await chooseRestore();
       await vi.waitFor(() => expect(screen.getByTestId('restore-status')).toHaveTextContent("HOPS didn't restart, so the restore is still waiting."));
       const banner = await screen.findByTestId('restore-waiting');
       expect(banner).toHaveTextContent('A restore is waiting for HOPS to restart.');
@@ -353,9 +460,9 @@ describe('BackupsPanel', () => {
       vi.mocked(waitForRestart).mockResolvedValueOnce({ ok: false, reason: 'timeout' });
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
       render(BackupsPanel);
-      await screen.findByRole('button', { name: `Restore ${backup.name}` });
+      await screen.findByRole('button', { name: ROW_RESTORE });
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], pendingRestore: true });
-      await fireEvent.click(screen.getByRole('button', { name: `Restore ${backup.name}` }));
+      await chooseRestore();
       await screen.findByTestId('restore-waiting');
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
       document.dispatchEvent(new Event('visibilitychange'));
@@ -368,9 +475,9 @@ describe('BackupsPanel', () => {
       vi.mocked(waitForRestart).mockResolvedValueOnce({ ok: false, reason: 'timeout' });
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
       render(BackupsPanel);
-      await screen.findByRole('button', { name: `Restore ${backup.name}` });
+      await screen.findByRole('button', { name: ROW_RESTORE });
       vi.mocked(listBackups).mockRejectedValue(new Error('Your session has ended'));
-      await fireEvent.click(screen.getByRole('button', { name: `Restore ${backup.name}` }));
+      await chooseRestore();
       await vi.waitFor(() =>
         expect(screen.getByTestId('restore-status')).toHaveTextContent("Couldn't check whether the restore is still waiting: Your session has ended")
       );
@@ -382,7 +489,7 @@ describe('BackupsPanel', () => {
       vi.mocked(restoreBackup).mockResolvedValue({ success: true, message: '', restarting: true });
       vi.mocked(waitForRestart).mockResolvedValueOnce({ ok: true });
       render(BackupsPanel);
-      await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
+      await chooseRestore();
       await vi.waitFor(() => expect(waitForRestart).toHaveBeenLastCalledWith('b0'));
 
       vi.mocked(currentBootId).mockResolvedValueOnce('');
@@ -390,7 +497,7 @@ describe('BackupsPanel', () => {
       vi.mocked(waitWithoutBootId).mockReturnValueOnce(new Promise<void>((r) => (done = r)));
       const reads = vi.mocked(listBackups).mock.calls.length;
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], pendingRestore: true });
-      await fireEvent.click(screen.getByRole('button', { name: `Restore ${backup.name}` }));
+      await chooseRestore();
       await vi.waitFor(() => expect(waitWithoutBootId).toHaveBeenCalled());
       expect(screen.getByTestId('restore-status')).toHaveTextContent('Restoring…');
       expect(vi.mocked(listBackups).mock.calls.length).toBe(reads);
@@ -443,7 +550,7 @@ describe('BackupsPanel', () => {
   it('downloads an archive and warns which images it is missing', async () => {
     vi.mocked(checkBackupImages).mockResolvedValue({ included: ['icons/a.png'], missing: ['icons/lost.png'], ambiguous: ['icons/x.png'] });
     render(BackupsPanel);
-    const link = await screen.findByRole('link', { name: `Download ${backup.name}` });
+    const link = await screen.findByRole('link', { name: /^Download the backup from / });
     expect(link.getAttribute('download')).toBe('hops-backup-2026-10-25_10-00-00_manual.zip');
     link.addEventListener('click', (e) => e.preventDefault()); // jsdom can't navigate
     await fireEvent.click(link);
@@ -472,28 +579,29 @@ describe('BackupsPanel', () => {
       problems: []
     });
     render(BackupsPanel);
-    await screen.findByRole('link', { name: 'Download hops-backup-2026-10-27_10-00-00_manual.db' });
+    await screen.findAllByRole('link', { name: /^Download the backup from / });
     const text = document.body.textContent ?? '';
-    for (const words of [sizeText(500), sizeText(1536), sizeText(5 * 1024 * 1024 + 300 * 1024)]) expect(text).toContain(`${words} ·`);
+    for (const words of [sizeText(500), sizeText(1536), sizeText(5 * 1024 * 1024 + 300 * 1024)]) expect(text).toContain(`· ${words}`);
     expect([sizeText(500), sizeText(1536)]).toEqual(['500 bytes', '2 KB']);
   });
 
-  it('counts over 999 are grouped (review 1 of Task 179, finding 2): pictures kept and leftover pictures', async () => {
-    vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], attic: { files: 1500, bytes: 3 * 1024 * 1024 }, atticUnknown: 1234 });
+  it('counts over 999 are grouped (review 1 of Task 179, finding 2): leftover pictures', async () => {
+    vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], atticUnknown: 1234 });
     render(BackupsPanel);
-    expect((await screen.findByTestId('backup-attic')).textContent).toMatch(/HOPS also keeps\s+1,500 pictures you deleted/);
+    await screen.findByRole('button', { name: ROW_RESTORE });
     expect(document.body.textContent).toContain('1,234 leftover pictures:');
   });
 
-  it('shows the attic size, an unreadable attic, and image problems', async () => {
+  it('an unreadable attic and image problems are said (the deleted-pictures line itself went, Task 187)', async () => {
     vi.mocked(listBackups).mockResolvedValue({
       backups: [backup],
       attic: { files: 2, bytes: 3 * 1024 * 1024 },
       problems: [{ kind: 'attic-blocked', at: '2026-10-25T10:00:00Z', reason: '1 backup couldn\'t be read, so no image in the attic was deleted' }]
     });
     const { unmount } = render(BackupsPanel);
-    expect((await screen.findByTestId('backup-attic')).textContent).toMatch(/HOPS also keeps\s+2 pictures you deleted \(3\.0 MB\)/);
     expect(await screen.findByText(/Deleted pictures couldn't be cleaned up, so none were deleted/)).toBeTruthy();
+    expect(screen.queryByTestId('backup-attic')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/HOPS also keeps/);
     unmount();
     vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], atticError: "Couldn't read the attic (/data/attic): permission denied" });
     render(BackupsPanel);
@@ -539,7 +647,7 @@ describe('BackupsPanel', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent("Couldn't load the backups: HOPS hit an error.");
     await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText(backup.name)).toBeTruthy();
+    expect(await screen.findByRole('button', { name: ROW_RESTORE })).toBeTruthy();
     expect(document.querySelector('[data-load-error]')).toBeNull();
   });
 });
@@ -591,14 +699,13 @@ describe('BackupsPanel: damaged copies', () => {
 // Task 172: Check database moved to Settings › Database; the Backups page keeps one line pointing
 // there, and the database notices point there too.
 describe('BackupsPanel: the database check lives on Settings › Database', () => {
-  it('shows no Check database, one line with the link, and asks for no check', async () => {
+  it('shows no Check database and asks for no check (the old one-line pointer went, Task 187)', async () => {
     const { getDatabaseCheck } = await import('$lib/utils/api');
     vi.mocked(getDatabaseCheck).mockClear();
     vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
     render(BackupsPanel);
-    const line = await screen.findByTestId('backup-database-line');
-    expect(line).toHaveTextContent('HOPS checks its database before each backup. See Settings › Database.');
-    expect(screen.getByRole('link', { name: 'Settings › Database' })).toHaveAttribute('href', '/settings/database');
+    await screen.findByRole('button', { name: ROW_RESTORE });
+    expect(screen.queryByTestId('backup-database-line')).toBeNull();
     expect(screen.queryByRole('button', { name: /Check database/ })).toBeNull();
     expect(screen.queryByTestId('database-check')).toBeNull();
     expect(getDatabaseCheck).not.toHaveBeenCalled();
@@ -623,16 +730,8 @@ describe('BackupsPanel: the database check lives on Settings › Database', () =
   });
 });
 
-// Owner (Task 172, "Make it, go over, say so"): more kept-until-deleted backups than the number.
-describe('BackupsPanel: kept-until-deleted backups over the number', () => {
-  it('shows the owner\'s notice', async () => {
-    const reason = "Your kept-until-deleted backups alone fill Number of backups kept (3 of them, and the number is 3), so HOPS can't make room. Delete some on Settings › Backups.";
-    vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [{ kind: 'over-number', at: '2026-11-25T05:00:00Z', reason, count: 3 }] });
-    render(BackupsPanel);
-    // Exactly the owner's words (Task 172 Q3), with no moment added.
-    expect((await screen.findByText(/^Your kept-until-deleted backups alone fill/)).textContent).toBe(reason);
-  });
-
+// Task 172, after Task 187: the keep line's extra words.
+describe('BackupsPanel: the keep line', () => {
   it('during the day after the upgrade, the sentence says the clean-ups wait (review #7)', async () => {
     vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], retention: { count: 20, cleanupWaitUntil: '2026-11-26T09:00:00Z' } });
     render(BackupsPanel);
@@ -659,12 +758,12 @@ describe('BackupsPanel: kept-until-deleted backups over the number', () => {
 // answer's message and on its row.
 describe('BackupsPanel: a backup made without a check', () => {
   it('the row and the message say it may hold the same damage', async () => {
-    const made = { ...backup, name: 'hops-backup-2026-11-25_06-00-00_manual.db', protected: true, unchecked: true };
+    const made = { ...backup, name: 'hops-backup-2026-11-25_06-00-00_manual.db', pinned: true, unchecked: true };
     vi.mocked(listBackups).mockResolvedValue({ backups: [made], problems: [] });
     const { createBackup } = await import('$lib/utils/api');
     vi.mocked(createBackup).mockResolvedValue({ success: true, path: `/x/${made.name}`, message: '', unchecked: true });
     render(BackupsPanel);
-    expect((await screen.findByTestId('backup-unchecked')).textContent).toContain("made while HOPS couldn't check its database, so it may hold the same damage");
+    expect((await screen.findByTestId('backup-unchecked')).textContent).toContain("Made while HOPS couldn't check its database, so it may hold the same damage.");
     await fireEvent.click(screen.getByRole('button', { name: /Create backup/ }));
     expect(await screen.findByText(/but HOPS couldn't check its database first, so this backup may hold the same damage/)).toBeTruthy();
   });
@@ -672,16 +771,13 @@ describe('BackupsPanel: a backup made without a check', () => {
 
 // Task 169 T4: the Restore question warns when the backup was made without a check.
 describe('BackupsPanel: restoring a backup made without a check', () => {
-  it('the Restore question says so', async () => {
+  it('the Restore dialog says so', async () => {
     const made = { ...backup, unchecked: true };
     vi.mocked(listBackups).mockResolvedValue({ backups: [made], problems: [] });
-    const { confirmWithAlsoAffected } = await import('$lib/settings/alsoAffected');
-    const spy = vi.spyOn(await import('$lib/settings/alsoAffected'), 'confirmWithAlsoAffected').mockResolvedValue(false);
     render(BackupsPanel);
-    await fireEvent.click(await screen.findByRole('button', { name: `Restore ${made.name}` }));
-    await vi.waitFor(() => expect(spy).toHaveBeenCalled());
-    expect(spy.mock.calls[0][0].message).toContain("made while HOPS couldn't check its database, so it may hold the same damage; HOPS checks it before restoring and refuses it if it is damaged");
-    void confirmWithAlsoAffected;
-    spy.mockRestore();
+    await fireEvent.click(await screen.findByRole('button', { name: ROW_RESTORE }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      "made while HOPS couldn't check its database, so it may hold the same damage; HOPS checks it before restoring and refuses it if it is damaged"
+    );
   });
 });

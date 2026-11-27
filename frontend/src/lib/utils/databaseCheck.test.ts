@@ -51,7 +51,7 @@ describe('databaseCheck parts', () => {
     const lines = checkedLines(s.last!);
     expect(s.last?.parts?.find((p) => p.part === 'data')?.counts).toBeUndefined();
     expect(lines.find((l) => l.part === 'file')?.text).toBe("the whole file read (size unknown), no damage");
-    expect(lines.map((l) => l.part)).toEqual(['file', 'tables', 'links', 'data']);
+    expect(lines.map((l) => l.part)).toEqual(['file', 'tables', 'links', 'data', 'backups']);
     expect(lines.find((l) => l.part === 'tables')?.tone).toBe('warning');
     expect(lines.find((l) => l.part === 'data')?.text).toBe("no problems (its counts couldn't be read)");
   });
@@ -78,5 +78,19 @@ describe('databaseCheck parts', () => {
     expect(checkedLines(s.last!).find((l) => l.part === 'data')?.text).toBe(
       '3 dashboards, 7 tabs, 33 folders, 139 tiles, 11 of them notes, 240 icons and pictures in use, no problems'
     );
+  });
+
+  it('Check database says the backups as a fifth part (Task 187); other checks have four', () => {
+    const at = (parts: unknown[], trigger = 'button') => checkedLines(parseCheckStatus({ running: false, last: last({ trigger, parts }) }).last!);
+    expect(at([{ part: 'backups', state: 'ok', problems: 0, backupsChecked: 1234 }]).find((l) => l.part === 'backups')).toMatchObject({ name: 'Backups', tone: 'ok', text: '1,234 checked, none damaged' });
+    expect(at([{ part: 'backups', state: 'problems', problems: 1, backupsChecked: 23 }]).find((l) => l.part === 'backups')).toMatchObject({ tone: 'warning', text: '23 checked, 1 damaged: it is marked in the list on Settings › Backups' });
+    expect(at([{ part: 'backups', state: 'ok', problems: 0, backupsChecked: 0 }]).find((l) => l.part === 'backups')?.tone).toBe('warning');
+    expect(at([{ part: 'backups', state: 'couldnt', problems: 0, reason: 'HOPS couldn\'t list its backups' }]).find((l) => l.part === 'backups')?.text).toBe("couldn't check: HOPS couldn't list its backups");
+    // Sent without its count: said as unreadable, never as fine.
+    expect(at([{ part: 'backups', state: 'ok', problems: 0 }]).find((l) => l.part === 'backups')?.tone).toBe('warning');
+    // Missing from a Check database result: said as unreadable.
+    expect(at([]).find((l) => l.part === 'backups')?.state).toBe('unknown');
+    expect(at([], 'start').map((l) => l.part)).toEqual(['file', 'tables', 'links', 'data']);
+    expect(runningPartText({ runningPart: 5, runningParts: 5, runningPartName: 'backups' })).toBe('Checking the backups (part 5 of 5)…');
   });
 });

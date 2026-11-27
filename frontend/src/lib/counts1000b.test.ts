@@ -15,8 +15,8 @@ describe('more counts over 999', () => {
   it('"1,500 backgrounds were not tried yet"', () => {
     expect(notTriedWords(1500, 'background', 'Retry all')).toContain('so 1,500 backgrounds were not tried yet');
   });
-  it('"HOPS keeps your newest 1,000 backups"', () => {
-    expect(retentionSentence({ count: 1000 } as BackupRetention, (s) => s)).toContain('HOPS keeps your newest 1,000 backups (all kinds together)');
+  it('"plus your newest 1,000 others"', () => {
+    expect(retentionSentence({ count: 1000 } as BackupRetention, (s) => s)).toContain('plus your newest 1,000 others');
   });
   it('"1,500 ticked results are hidden"', () => {
     expect(hiddenTickedMessage(1500)).toBe("1,500 ticked results are hidden by the search or filter and won't be added.");

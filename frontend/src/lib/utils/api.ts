@@ -1554,15 +1554,19 @@ export interface BackupInfo {
   path: string;
   size: number;
   createdAt: string;
-  /** Never deleted automatically (before an upgrade, manual, uploaded, the safety backup before a restore or factory reset): "kept until you delete it". */
-  protected?: boolean;
+  /** What made it: the reason in its name ("startup", "manual", "uploaded"…; "" when HOPS doesn't know). Words: backupKindWords. */
+  kind?: string;
+  /** Pinned (Task 187): kept until you delete it, and not counted towards Number of backups kept. */
+  pinned?: boolean;
+  /** Check database (or the check right after it was made) found it damaged: it can't be restored or downloaded. */
+  damaged?: boolean;
   /** Made while HOPS couldn't check its database file, so it may hold the same damage (Task 169). */
   unchecked?: boolean;
 }
 
 /** Number of backups kept (Settings › Global settings › Backups) as the server applies it (Task 172). */
 export interface BackupRetention {
-  /** Every backup counts, kept-until-deleted ones too. */
+  /** How many backups that aren't pinned HOPS keeps (pinned ones don't count, Task 187). */
   count: number;
   /** The saved number couldn't be read, so `count` is the default (said on the page). */
   unreadable?: boolean;
@@ -1579,7 +1583,7 @@ export interface BackupCount {
   total: number;
   /** Number of backups kept. */
   number: number;
-  /** How many of them HOPS never deletes by itself. */
+  /** How many of them are pinned (never deleted by HOPS, and not counted). */
   keptUntilDeleted: number;
   /** How many of the oldest automatic backups the next clean-up deletes. */
   nextCleanupDeletes: number;
@@ -1587,8 +1591,6 @@ export interface BackupCount {
   held?: boolean;
   /** The first clean-up after the upgrade waits until this moment (UTC, with a Z). */
   firstCleanupFrom?: string;
-  /** HOPS's own sentence when the kept-until-deleted backups alone fill the number (the notice's): shown as sent. */
-  aloneFill?: string;
 }
 
 /** The count in an add's answer, or null when HOPS couldn't count (or sent one this page can't read). */
@@ -1603,8 +1605,7 @@ function parseBackupCount(c: unknown): BackupCount | null {
     keptUntilDeleted: o.keptUntilDeleted as number,
     nextCleanupDeletes: o.nextCleanupDeletes as number,
     ...(o.held === true ? { held: true } : {}),
-    ...(typeof o.firstCleanupFrom === 'string' && o.firstCleanupFrom ? { firstCleanupFrom: o.firstCleanupFrom } : {}),
-    ...(typeof o.aloneFill === 'string' && o.aloneFill ? { aloneFill: o.aloneFill } : {})
+    ...(typeof o.firstCleanupFrom === 'string' && o.firstCleanupFrom ? { firstCleanupFrom: o.firstCleanupFrom } : {})
   };
 }
 
@@ -1674,6 +1675,8 @@ export interface BackupList {
   damagedCopies?: DamagedCopy[];
   /** They couldn't be looked for (never shown as none). */
   damagedCopiesError?: string;
+  /** How many backups Clean up now would delete now (Task 187); absent when HOPS couldn't tell. */
+  cleanupDeletes?: number;
 }
 
 /** A damaged database kept aside before a restore or a factory reset, in HOPS's data folder. */
@@ -1720,6 +1723,8 @@ export async function listBackups(): Promise<BackupList> {
         }
       : {}),
     ...(resp.pendingRestore === true ? { pendingRestore: true } : {}),
+    // How many backups Clean up now would delete (Task 187): absent when HOPS couldn't tell (the button then shows).
+    ...(typeof resp.cleanupDeletes === 'number' ? { cleanupDeletes: resp.cleanupDeletes } : {}),
     ...(resp.startupPending === true ? { startupPending: true } : {}),
     ...(typeof resp.startupPendingSince === 'string' && resp.startupPendingSince ? { startupPendingSince: resp.startupPendingSince } : {}),
     ...(resp.startupPendingLate === true ? { startupPendingLate: true } : {}),
@@ -1798,10 +1803,33 @@ export function backupDownloadUrl(name: string): string {
 }
 
 /** What "Clean up now" would delete, and why (nothing is deleted). */
-export async function previewBackupCleanup(): Promise<CleanupDeletion[]> {
+/** A picture you deleted that HOPS kept for a backup, and that goes with the backups Clean up now deletes (Task 187). */
+export interface FreedPicture {
+  kind: 'icons' | 'backgrounds' | string;
+  /** The names it had (usually one; none when HOPS can't tell). */
+  names: string[];
+  size: number;
+}
+
+/** What Clean up now would delete: the backups, and the pictures you deleted that go with them. */
+export interface CleanupPreview {
+  deletions: CleanupDeletion[];
+  /** null when HOPS couldn't work them out (picturesError says why): never shown as none. */
+  pictures: FreedPicture[] | null;
+  picturesError?: string;
+}
+
+export async function previewBackupCleanup(): Promise<CleanupPreview> {
   const resp = await fetchAPI('/backups/cleanup');
   if (!resp || !Array.isArray(resp.deletions)) throw new Error("HOPS sent a cleanup preview this page can't read. Reload the page.");
-  return resp.deletions;
+  const pictures = Array.isArray(resp.pictures)
+    ? (resp.pictures as unknown[]).filter((p): p is FreedPicture => !!p && typeof p === 'object' && typeof (p as FreedPicture).kind === 'string' && Array.isArray((p as FreedPicture).names) && typeof (p as FreedPicture).size === 'number')
+    : null;
+  return {
+    deletions: resp.deletions,
+    pictures,
+    ...(pictures === null ? { picturesError: typeof resp.picturesError === 'string' && resp.picturesError ? resp.picturesError : "HOPS didn't say which pictures you deleted go with these backups" } : {})
+  };
 }
 
 /**
@@ -1817,9 +1845,9 @@ export async function confirmBackupCleanup(names: string[]): Promise<string[]> {
   return resp.deleted;
 }
 
-/** The archive name a backup downloads as ("…_manual.db" → "…_manual.zip"). */
+/** The archive name a backup downloads as ("…_manual.db" or "…_manual.db.gz" → "…_manual.zip"). */
 export function backupArchiveName(name: string): string {
-  return name.replace(/\.db$/, '.zip');
+  return name.replace(/\.db(\.gz)?$/, '.zip');
 }
 
 /**
@@ -1859,10 +1887,22 @@ export async function createBackup(reason?: string): Promise<{ success: boolean;
   });
 }
 
-/** Restore a backup: HOPS stages it and restarts to apply it. `bootId` is the start before that restart. */
-export async function restoreBackup(backupName: string): Promise<{ success: boolean; message: string; restarting?: boolean; bootId?: string }> {
+/**
+ * Restore a backup: HOPS stages it and restarts to apply it. `bootId` is the start before that restart.
+ * `password` is the new admin password (Task 187): a backup never holds one, so the restored HOPS takes it.
+ */
+export async function restoreBackup(backupName: string, password: string): Promise<{ success: boolean; message: string; restarting?: boolean; bootId?: string }> {
   return fetchAPI(`/backups/${encodeURIComponent(backupName)}`, {
     method: 'POST',
+    body: JSON.stringify({ password }),
+  });
+}
+
+/** Pin or unpin a backup (Task 187): a pinned one is kept until you delete it and doesn't count towards the number. */
+export async function pinBackup(backupName: string, pinned: boolean): Promise<void> {
+  await fetchAPI(`/backups/${encodeURIComponent(backupName)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ pinned }),
   });
 }
 

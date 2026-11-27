@@ -76,7 +76,7 @@ describe('a 409 edit-lease refusal from each write path', () => {
 
 	it('Restore backup and Factory reset', async () => {
 		lead = 'Nothing was restored: ';
-		await expect(restoreBackup('b.db')).rejects.toThrow(localWords('Nothing was restored: '));
+		await expect(restoreBackup('b.db', 'new-password')).rejects.toThrow(localWords('Nothing was restored: '));
 		lead = 'Nothing was reset: ';
 		await expect(resetConfig()).rejects.toThrow(localWords('Nothing was reset: '));
 	});

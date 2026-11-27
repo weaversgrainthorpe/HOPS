@@ -1,0 +1,107 @@
+<script lang="ts">
+  /**
+   * THE Restore question (Task 187, owner 2026-11-27: "I suggest a new password be asked for, and the password is
+   * never stored in the backup file"). The confirm question's look (UI rulebook 32: a small Modal, the warning
+   * icon, Cancel then Restore in the footer), with the new admin password asked for twice, as Change password asks
+   * it (the same rules and messages), so the restored HOPS has it from its first moment. The "Also affected" line
+   * reads as the other questions' does (readAlsoAffected). Restore stays dimmed until both boxes are filled and match.
+   */
+  import Modal from '$lib/components/shared/Modal.svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import PasswordField from '$lib/components/shared/PasswordField.svelte';
+  import { validatePassword, validateMatch } from '$lib/utils/validation';
+  import { readAlsoAffected, CHECKING_TEXT } from '$lib/settings/alsoAffected';
+  import { onMount } from 'svelte';
+
+  let {
+    title,
+    unchecked = false,
+    onrestore,
+    oncancel
+  }: {
+    /** "Restore the backup from 26 Nov 2026, 18:40?" */
+    title: string;
+    /** Made while HOPS couldn't check its database (Task 169): said before it is restored. */
+    unchecked?: boolean;
+    onrestore: (password: string) => void;
+    oncancel: () => void;
+  } = $props();
+
+  let password = $state('');
+  let confirmPassword = $state('');
+  let also = $state(CHECKING_TEXT);
+
+  // The same rules (and words) as Change password: 8 to 72 characters (bcrypt's 72-byte limit).
+  let passwordCheck = $derived.by(() => {
+    const v = validatePassword(password, { minLength: 8 });
+    if (v.valid && new TextEncoder().encode(password).length > 72) return { valid: false, message: 'Password must be at most 72 characters' };
+    return v;
+  });
+  let matchCheck = $derived(validateMatch(password, confirmPassword, 'passwords'));
+  let ready = $derived(!!password && !!confirmPassword && passwordCheck.valid && matchCheck.valid);
+
+  onMount(() => {
+    let open = true;
+    void readAlsoAffected().then((line) => {
+      if (open) also = line;
+    });
+    return () => {
+      open = false;
+    };
+  });
+
+  function submit(e: Event) {
+    e.preventDefault();
+    if (ready) onrestore(password);
+  }
+</script>
+
+<Modal id="restore-backup" {title} titleIcon="mdi:alert-outline" size="small" onClose={oncancel} contentClass="confirm-dialog confirm-warning" initialFocus="#restore-new-password">
+  <form id="restore-backup-form" class="dialog-form" onsubmit={submit}>
+    <p>
+      Every dashboard and setting goes back to how it was in this backup. HOPS first makes a safety backup of how things are now, then
+      restarts. Everyone is signed out.
+    </p>
+    {#if unchecked}
+      <p>
+        This backup was made while HOPS couldn't check its database, so it may hold the same damage; HOPS checks it before restoring and
+        refuses it if it is damaged.
+      </p>
+    {/if}
+    <p>A backup never holds the admin password, so choose the password to sign in with afterwards.</p>
+    <div class="form-group">
+      <label for="restore-new-password">New admin password</label>
+      <PasswordField
+        id="restore-new-password"
+        bind:value={password}
+        required
+        autocomplete="new-password"
+        describedby="restore-password-rules"
+        invalid={!!password && !passwordCheck.valid}
+      />
+      <span class="hint" id="restore-password-rules">8 to 72 characters.</span>
+      {#if password && !passwordCheck.valid}
+        <span class="field-error">{passwordCheck.message}</span>
+      {/if}
+    </div>
+    <div class="form-group">
+      <label for="restore-confirm-password">Confirm new admin password</label>
+      <PasswordField id="restore-confirm-password" bind:value={confirmPassword} required autocomplete="new-password" invalid={!!confirmPassword && !matchCheck.valid} />
+      {#if confirmPassword && !matchCheck.valid}
+        <span class="field-error">{matchCheck.message}</span>
+      {/if}
+    </div>
+    <p class="confirm-note" data-testid="restore-also-affected">{also}</p>
+  </form>
+
+  {#snippet footer()}
+    <ActionButton action="cancel" onclick={oncancel} />
+    <ActionButton action="restore" type="submit" form="restore-backup-form" disabled={!ready} title={ready ? undefined : 'Type the new admin password in both boxes first.'} />
+  {/snippet}
+</Modal>
+
+<style>
+  :global(.confirm-warning .modal-header h2 > svg) {
+    color: var(--color-warning-text);
+  }
+</style>
