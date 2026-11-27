@@ -151,9 +151,10 @@ jobs:
         working-directory: frontend
         run: npm run icons:check
 
-      - name: Time zone map data is current (Tasks 175, 176 and 182)
-        # The Time zone map's zone areas and cities are built in (from HOPS's own
-        # committed copies of the zone shapes, zone1970.tab and backward) and committed.
+      - name: Time zone map data is current (Tasks 175, 176, 182 and 185)
+        # The Time zone map's land, zone areas and hours are built in (from HOPS's own
+        # committed copies of Natural Earth's land, the zone shapes, zone1970.tab, backward
+        # and tzdata.zi) and committed.
         working-directory: frontend
         run: npm run zonemap:check
 
