@@ -1073,6 +1073,39 @@ button[aria-busy="true"]:disabled {
   font-size: var(--font-small);
 }
 
+/* The clean-up preview panel (rulebook 32): what an action would delete or remove, listed before it
+   runs, with its buttons at the bottom right. One look: Backups' Clean up now (and its leftover
+   pictures) and Check database's Remove them (Task 199, W4). */
+.cleanup-preview {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--bg-tertiary);
+  font-size: var(--font-small);
+}
+
+.cleanup-preview p {
+  margin: 0 0 0.5rem;
+}
+
+.cleanup-preview ul {
+  margin: 0 0 0.75rem;
+  padding-left: 1.1rem;
+  max-height: 12rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.cleanup-preview .why {
+  color: var(--text-secondary);
+}
+
+.preview-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
 /* Shown, but loaded earlier: the read since then failed (shared/LoadError.svelte says so above it).
    One look on every page: dimmed, still readable and usable. */
 .stale-data {

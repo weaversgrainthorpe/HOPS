@@ -481,30 +481,9 @@
   }
 
   /* Remove them's panel: Settings › Backups' Clean up now panel (rulebook 32). */
+  /* The panel's look is the shared one in app.css (Backups' Clean up now); here only its place. */
   .cleanup-preview {
     position: relative;
     margin-top: 0.5rem;
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-    background: var(--bg-secondary);
-  }
-
-  .cleanup-preview ul {
-    margin: 0 0 0.75rem;
-    padding-left: 1.1rem;
-    max-height: 12rem;
-    overflow-y: auto;
-    overflow-wrap: anywhere;
-  }
-
-  .cleanup-preview .why {
-    color: var(--text-secondary);
-  }
-
-  .preview-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
   }
 </style>

@@ -17,14 +17,14 @@ describe('/settings/backups', () => {
 		render(Page);
 		expect(screen.getByRole('heading', { name: 'Backups', level: 2 })).toBeTruthy();
 		// The explanation (Task 187, the owner-approved lines), in the lede's one look: what is in a backup,
-		// what never is, and every automatic trigger; nothing untrue ("before an upgrade", "scrambled").
+		// what never is, and every automatic trigger (an upgrade among them since Task 199); nothing untrue ("scrambled").
 		const lede = document.querySelector('.lede')!;
 		const text = lede.textContent!.replace(/\s+/g, ' ');
 		expect(text).toContain(
 			'A backup holds your dashboards, tabs, folders and tiles, your icons and backgrounds and their categories, Discovery and its categories, and every Global setting. It never holds the admin password, who is signed in, or the theme (each browser keeps its own).'
 		);
-		expect(text).toContain('HOPS takes a backup when it starts, before each change is saved, and before a restore or a factory reset.');
-		expect(text).not.toMatch(/scrambled|before an upgrade|never holds a sign-in/);
+		expect(text).toContain('HOPS takes a backup when it starts, before each change is saved, and before an upgrade, a restore or a factory reset.');
+		expect(text).not.toMatch(/scrambled|never holds a sign-in/);
 		expect(document.querySelectorAll('.info-box')).toHaveLength(0);
 		expect(screen.queryByRole('button', { name: /Open Backups/ })).toBeNull();
 		expect(screen.queryByRole('dialog')).toBeNull();

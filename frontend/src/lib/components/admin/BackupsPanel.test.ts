@@ -150,6 +150,24 @@ describe('BackupsPanel', () => {
     expect(await screen.findByText(/HOPS couldn't make its start-up backup .*permission denied/)).toBeTruthy();
   });
 
+  // Task 199: the safety backup before an upgrade that couldn't be made names the upgrade and says the next
+  // start tries again; what HOPS couldn't read or record about the version that ran is shown as HOPS words it.
+  it('says which upgrade the failed safety backup was for, and what HOPS noted about the version', async () => {
+    const note = "HOPS couldn't read which HOPS last used this data (the file is damaged), so it treated this start as an upgrade and made a safety backup first, pinned in Settings › Backups";
+    vi.mocked(listBackups).mockResolvedValue({
+      backups: [backup],
+      problems: [
+        { kind: 'backup-failed', trigger: 'pre-upgrade-to-3.2.1', at: '2026-11-27T09:00:00Z', reason: 'the disk is full' },
+        { kind: 'version-note', at: '2026-11-27T09:00:00Z', reason: note }
+      ]
+    });
+    render(BackupsPanel);
+    expect(
+      await screen.findByText(/HOPS couldn't make the safety backup before the upgrade to 3\.2\.1 \(.*\): the disk is full\. HOPS tries again each time it starts\./)
+    ).toBeTruthy();
+    expect(screen.getByText((t) => t.startsWith(`${note} (`) && t.endsWith(').'))).toBeTruthy();
+  });
+
   it("Task 162 L1/L2: the listing's own problems show as the server words them, as alerts", async () => {
     const none = "There are no backups, though HOPS takes one every time it starts and before every save. If you didn't delete them all, check that its backups folder is still in its data folder.";
     const unread = "1 backup file couldn't be read, so it isn't listed: hops-backup-x.db.";
@@ -200,12 +218,12 @@ describe('BackupsPanel', () => {
     expect(intro).toHaveTextContent(
       'A backup holds your dashboards, tabs, folders and tiles, your icons and backgrounds and their categories, Discovery and its categories, and every Global setting. It never holds the admin password, who is signed in, or the theme (each browser keeps its own).'
     );
-    expect(intro).toHaveTextContent('HOPS takes a backup when it starts, before each change is saved, and before a restore or a factory reset.');
+    expect(intro).toHaveTextContent('HOPS takes a backup when it starts, before each change is saved, and before an upgrade, a restore or a factory reset.');
     expect(intro).toHaveTextContent(
       "Download gives one file with the backup and the icons and backgrounds you added that it uses. It holds any password or key you typed into a tile's address, and isn't encrypted: keep it somewhere private, away from the HOPS computer."
     );
     // What went (Task 187): none of the old, confusing words.
-    expect(document.body.textContent).not.toMatch(/scrambled|never holds a sign-in|before an upgrade|kept until you delete it"|alone fill|pictures you deleted \(/);
+    expect(document.body.textContent).not.toMatch(/scrambled|never holds a sign-in|kept until you delete it"|alone fill|pictures you deleted \(/);
     expect(screen.getByRole('link', { name: /^Download the backup from / })).toHaveAttribute('href', `/api/backups/${backup.name}`);
   });
 

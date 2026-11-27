@@ -4,7 +4,7 @@
   import { countWords, formatCount } from '$lib/utils/formatCount';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
-  import { retentionSentence, addedBackupMessage, backupKindWords } from '$lib/utils/backupRetention';
+  import { retentionSentence, addedBackupMessage, backupKindWords, UPGRADE_KIND_PREFIX } from '$lib/utils/backupRetention';
   import { globalSettingsPath } from '$lib/settings/globalGroups';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PanelClose from '$lib/components/shared/PanelClose.svelte';
@@ -583,6 +583,13 @@
     await loadBackups();
   }
 
+  /** The safety backups before an upgrade: the move from HOPS 2, the 3.2 upgrade, and every later one. */
+  const isUpgradeKind = (t: string | undefined) => t === 'pre-v3-migration' || t === 'pre-3.2-upgrade' || (t?.startsWith(UPGRADE_KIND_PREFIX) ?? false);
+  const upgradeBackupWords = (t: string | undefined) =>
+    t === 'pre-v3-migration' ? 'the safety backup before the move from HOPS 2' :
+    t === 'pre-3.2-upgrade' ? 'the safety backup before the 3.2 upgrade' :
+    `the safety backup before the upgrade to ${t?.slice(UPGRADE_KIND_PREFIX.length)}`;
+
   function problemText(p: BackupProblem): string {
     const at = when(p.at);
     if (p.kind === 'rotation-failed') return `Old backups couldn't be deleted (${at}): ${p.reason}`;
@@ -593,6 +600,10 @@
     if (p.kind === 'attic-large' || p.kind === 'attic-index-rebuilt') return `${p.reason} (${at}).`;
     // What the listing found (Task 162, L1/L2): whole sentences, with what to do; no moment (it is now).
     if (p.kind === 'backups-unreadable' || p.kind === 'no-backups') return p.reason;
+    // What HOPS couldn't read or record about the HOPS that last ran (Task 199): HOPS's own sentence.
+    if (p.kind === 'version-note') return `${p.reason} (${at}).`;
+    // The safety backup before an upgrade (Task 199): the next start takes it, so no Create backup.
+    if (p.kind === 'backup-failed' && isUpgradeKind(p.trigger)) return `HOPS couldn't make ${upgradeBackupWords(p.trigger)} (${at}): ${p.reason}. HOPS tries again each time it starts. Check the free disk space and that HOPS can write to its backups folder, then restart HOPS (Settings › Global settings › Restart HOPS).`;
     if (p.kind === 'restore-recovered' || p.kind === 'notices-unreadable' || p.kind === 'notices-unsaved' || p.kind === 'restore-journal-left' || p.kind === 'temp-files-left') return `${p.reason} (${at}).`;
     // The database check (Task 169): the same words as the notices.
     if (p.kind === 'database-damaged') return `HOPS's database is damaged (${p.reason}). Restore a recent backup: pick one from before ${at} in the list below and click Restore. Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.`;
@@ -606,7 +617,7 @@
     if (p.kind === 'ceiling-deleted') return `${p.reason} (${at}). That was under the old backup settings, before HOPS kept one number, Number of backups kept.`;
     if (p.kind === 'backup-skipped-busy') return `HOPS didn't make a backup before a save (${at}): ${p.reason}, so the save went ahead without one. The next save makes one.`;
     if (p.kind === 'backup-refused-damaged') {
-      const which = p.trigger === 'startup' ? 'The backup HOPS takes when it starts' : p.trigger === 'pre-config-update' ? 'The backup HOPS takes before each save (the change was saved)' : p.trigger === 'manual' ? 'The backup you asked for' : 'A backup';
+      const which = p.trigger === 'startup' ? 'The backup HOPS takes when it starts' : p.trigger === 'pre-config-update' ? 'The backup HOPS takes before each save (the change was saved)' : p.trigger === 'manual' ? 'The backup you asked for' : isUpgradeKind(p.trigger) ? `T${upgradeBackupWords(p.trigger).slice(1)}` : 'A backup';
       return `${which} wasn't made (${at}), because HOPS's database is damaged (${p.reason}). HOPS kept every older backup.`;
     }
     const what =
@@ -651,7 +662,7 @@
     A backup holds your dashboards, tabs, folders and tiles, your icons and backgrounds and their categories, Discovery and its
     categories, and every Global setting. It never holds the admin password, who is signed in, or the theme (each browser keeps its own).
   </p>
-  <p>HOPS takes a backup when it starts, before each change is saved, and before a restore or a factory reset.</p>
+  <p>HOPS takes a backup when it starts, before each change is saved, and before an upgrade, a restore or a factory reset.</p>
   <p>
     Download gives one file with the backup and the icons and backgrounds you added that it uses. It holds any password or key you
     typed into a tile's address, and isn't encrypted: keep it somewhere private, away from the HOPS computer.
@@ -982,35 +993,7 @@
     line-height: 1.55;
   }
 
-  .cleanup-preview {
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-    background: var(--bg-tertiary);
-    font-size: var(--font-small);
-  }
-
-  .cleanup-preview p {
-    margin: 0 0 0.5rem;
-  }
-
-  .cleanup-preview ul {
-    margin: 0 0 0.75rem;
-    padding-left: 1.1rem;
-    max-height: 12rem;
-    overflow-y: auto;
-    word-break: break-word;
-  }
-
-  .cleanup-preview .why {
-    color: var(--text-secondary);
-  }
-
-  .preview-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
-  }
+  /* .cleanup-preview and .preview-actions: the shared panel in app.css (also Check database's Remove them). */
 
   .kept {
     font-style: italic;
