@@ -23,7 +23,7 @@ const resetPasswordCommand = "reset-password"
 // usage prints the command-line help, including the subcommand.
 func usage() {
 	out := flag.CommandLine.Output()
-	fmt.Fprintf(out, "Usage:\n  hops [options]                  start HOPS\n  hops %s [--data <folder>]   forgotten password: print a one-time temporary password\n\nOptions:\n", resetPasswordCommand)
+	fmt.Fprintf(out, "Usage:\n  hops [options]                  start HOPS\n  hops %s [--data <folder>]   forgotten password: print a one-time temporary password\n  hops %s <file.db.gz>        unpack a backup beside it, to put it back by hand\n\nOptions:\n", resetPasswordCommand, unpackBackupCommand)
 	flag.PrintDefaults()
 }
 

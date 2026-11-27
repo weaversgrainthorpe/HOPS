@@ -46,13 +46,24 @@ async function stopServer() {
 	await exited;
 }
 
-const backupFiles = () => (fs.existsSync(backupsDir) ? fs.readdirSync(backupsDir).filter((n) => n.startsWith('hops-backup-')) : []);
+// The backup files themselves (".db", or ".db.gz" since Task 187), never their marks or image records.
+const backupFiles = () => (fs.existsSync(backupsDir) ? fs.readdirSync(backupsDir).filter((n) => n.startsWith('hops-backup-') && /\.db(\.gz)?$/.test(n)) : []);
+// The new admin password a restore sets (Task 187): a backup never holds one.
+const RESTORED_PASSWORD = 'restored-pass-187';
 
 test.describe.configure({ mode: 'serial' });
 
 test.describe('backups never fail silently', () => {
 	let ctx: BrowserContext;
 	let page: Page;
+	/** Restore from the backup's row: the dialog asks for the new admin password twice (Task 187). */
+	const restoreFromRow = async (name: string, password: string) => {
+		await page.locator(`#backups [data-backup-name="${name}"]`).getByRole('button', { name: /^Restore the backup from / }).click();
+		const dlg = page.getByRole('dialog', { name: /^Restore the backup from / });
+		await dlg.getByLabel('New admin password').fill(password);
+		await dlg.getByLabel('Confirm new admin password').fill(password);
+		await dlg.getByRole('button', { name: 'Restore', exact: true }).click();
+	};
 
 	test.beforeAll(async ({ browser }) => {
 		test.skip(process.getuid?.() === 0, 'root ignores directory permissions');
@@ -141,9 +152,7 @@ c.commit()
 		await page.goto('/settings/backups');
 		const modal = page.locator('#backups');
 		const name = backupFiles()[0];
-		await modal.getByRole('button', { name: `Restore ${name}` }).click();
-		const confirmDlg = page.locator('[aria-labelledby="confirm-title"]');
-		await confirmDlg.getByRole('button', { name: 'Restore', exact: true }).click();
+		await restoreFromRow(name, ADMIN_TEST_PASSWORD);
 		const msg = modal.locator('.action-error');
 		await expect(msg).toBeVisible();
 		await expect(msg).toContainText("Couldn't take a safety backup first, so nothing was restored");
@@ -165,14 +174,11 @@ c.commit()
 	});
 
 	// Task 169: Check database runs the full check in the real server, and says the result with when.
-	// Task 172: it is on Settings › Database; Settings › Backups keeps one line pointing there.
-	test('Check database is on Settings › Database, runs the full check and says No problems found, with when', async ({}, testInfo) => {
+	// Task 172: it is on Settings › Database. Task 187: it checks every backup too, as a fifth part.
+	test('Check database is on Settings › Database, runs the full check, checks the backups and says No problems found, with when', async ({}, testInfo) => {
 		await page.goto('/settings/backups');
-		const backups = page.locator('#backups');
-		await expect(backups.getByTestId('backup-database-line')).toContainText('HOPS checks its database before each backup. See Settings › Database.');
-		await expect(backups.getByRole('button', { name: 'Check database' })).toHaveCount(0);
-		await backups.getByRole('link', { name: 'Settings › Database' }).click();
-		await expect(page).toHaveURL(/\/settings\/database$/);
+		await expect(page.locator('#backups').getByRole('button', { name: 'Check database' })).toHaveCount(0);
+		await page.goto('/settings/database');
 		await expect(page.getByRole('heading', { name: 'Database', level: 2 })).toBeVisible();
 		const modal = page.getByTestId('database-check');
 		await expect(modal.getByTestId('database-check-last')).toContainText('Last checked', { timeout: 10_000 });
@@ -187,7 +193,8 @@ c.commit()
 		await expect(checked.locator('[data-part="tables"]')).toHaveText(/^\s*HOPS's tables: \d[\d,]* tables in all\s*$/);
 		await expect(checked.locator('[data-part="links"]')).toContainText(/Links between records: \d+ kinds? of link, none broken/);
 		await expect(checked.locator('[data-part="data"]')).toContainText(/Your saved data: [1-9]\d* dashboards?, \d+ tabs?, \d+ folders?, \d+ tiles?(, \d+ of them (a note|notes))?, [1-9][\d,]* (icon or picture|icons and pictures) in use, no problems/);
-		for (const part of ['file', 'tables', 'links', 'data']) await expect(checked.locator(`[data-part="${part}"]`)).toHaveAttribute('data-tone', 'ok');
+		await expect(checked.locator('[data-part="backups"]')).toContainText(/Backups: [1-9][\d,]* checked, none damaged/);
+		for (const part of ['file', 'tables', 'links', 'data', 'backups']) await expect(checked.locator(`[data-part="${part}"]`)).toHaveAttribute('data-tone', 'ok');
 		await checked.scrollIntoViewIfNeeded();
 		await page.screenshot({ path: testInfo.outputPath('database-what-was-checked.png') });
 	});
@@ -222,13 +229,13 @@ c.commit()
 		const csrf = (await ctx.cookies()).find((c) => c.name === 'hops_csrf')?.value ?? '';
 		const del = await page.request.delete(`/api/dashboards/${dash.id}?revision=${dash.revision}`, { headers: { 'X-CSRF-Token': csrf } });
 		expect(del.ok()).toBe(true);
-		const manual = backupFiles().filter((n) => n.endsWith('_manual.db')).sort().pop()!;
+		const manual = backupFiles().filter((n) => n.endsWith('_manual.db.gz')).sort().pop()!;
 		const upBefore = (await (await page.request.get('/api/health')).json()).bootId as string;
 		expect(upBefore, 'the server says which start it is').toMatch(/^[0-9a-f]{16}$/);
 		await page.goto('/settings/backups');
 		const modal = page.locator('#backups');
-		await modal.getByRole('button', { name: `Restore ${manual}` }).click();
-		await page.locator('[aria-labelledby="confirm-title"]').getByRole('button', { name: 'Restore', exact: true }).click();
+		// Task 187: the Restore dialog asks for the new admin password, which the restored HOPS takes.
+		await restoreFromRow(manual, RESTORED_PASSWORD);
 		// The page waits for the new start (Task 62): "Restoring…", never a stale "a restore is waiting".
 		await expect(modal.getByTestId('restore-status')).toContainText('Restoring… HOPS is restarting to apply the backup.');
 		await expect(modal.getByTestId('restore-waiting')).toHaveCount(0);
@@ -244,7 +251,7 @@ c.commit()
 			}
 		}, { timeout: 20000 }).toBe(true);
 		expect(child!.exitCode, 'HOPS restarted in place, never exited').toBeNull();
-		expect(backupFiles().some((n) => n.endsWith('_pre-restore.db')), 'the safety backup was taken').toBe(true);
+		expect(backupFiles().some((n) => n.endsWith('_pre-restore.db.gz')), 'the safety backup was taken').toBe(true);
 		expect(fs.existsSync(path.join(dataDir, 'hops.db.restore-pending')), 'the staged restore was applied').toBe(false);
 		const after = await (await page.request.get('/api/config')).json();
 		expect(after.dashboards.some((d: { name: string }) => d.name === 'Backup safety'), 'the restored data is live').toBe(true);
@@ -254,11 +261,12 @@ c.commit()
 		const signIn = page.getByRole('dialog', { name: 'Sign in' });
 		await expect(signIn).toBeVisible({ timeout: 15_000 });
 		await signIn.getByLabel('Username').fill(ADMIN_USERNAME);
-		await signIn.getByLabel('Password', { exact: true }).fill(ADMIN_TEST_PASSWORD);
+		// The backup's own password is never used: the one given in the Restore dialog signs in.
+		await signIn.getByLabel('Password', { exact: true }).fill(RESTORED_PASSWORD);
 		await signIn.getByLabel('Password', { exact: true }).press('Enter');
 		await expect(signIn).toHaveCount(0, { timeout: 10_000 });
 		expect(new URL(page.url()).pathname).toBe('/settings/backups');
-		await expect(page.locator('#backups').getByRole('button', { name: `Restore ${manual}` })).toBeVisible();
+		await expect(page.locator(`#backups [data-backup-name="${manual}"]`).getByRole('button', { name: /^Restore the backup from / })).toBeVisible();
 		await expect(page.getByTestId('restore-waiting')).toHaveCount(0);
 		await expect(page.getByTestId('restore-status')).toHaveCount(0);
 	});

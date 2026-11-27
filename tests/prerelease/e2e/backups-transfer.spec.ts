@@ -21,7 +21,7 @@ async function openBackups(page: Page) {
 
 async function list(page: Page) {
 	return (await (await page.request.get('/api/backups')).json()) as {
-		backups: { name: string; protected: boolean }[];
+		backups: { name: string; pinned: boolean; damaged?: boolean }[];
 		retention: { count: number; unreadable?: boolean };
 	};
 }
@@ -64,26 +64,28 @@ test.describe('backups: retention, download, upload', () => {
 
 		await openBackups(page);
 		const dlg = backupsDialog(page);
-		await expect(dlg.getByTestId('backup-retention')).toContainText('HOPS keeps your newest 3 backups (all kinds together).');
-		await expect(dlg.getByRole('link', { name: 'Change in Settings › Global settings › Backups' })).toHaveAttribute('href', '/settings/global#backups');
+		// Task 187: "HOPS keeps every backup you pin, plus your newest N others."
+		await expect(dlg.getByTestId('backup-retention')).toContainText('HOPS keeps every backup you pin, plus your newest 3 others. Change 3 in Settings › Global settings › Backups.');
+		await expect(dlg.getByRole('link', { name: 'Settings › Global settings › Backups' })).toHaveAttribute('href', '/settings/global#backups');
 
 		await dlg.getByRole('button', { name: /Clean up now/ }).click();
 		const preview = dlg.getByRole('region', { name: 'Clean up preview' });
-		await expect(preview).toContainText('would be deleted');
-		await expect(preview).toContainText('HOPS keeps 3 backups in all');
+		await expect(preview).toContainText('would be deleted, because HOPS keeps your newest 3');
+		await expect(preview).toContainText('Pinned backups are never deleted.');
 		const before = await list(page);
-		const auto = before.backups.filter((b) => !b.protected);
+		const auto = before.backups.filter((b) => !b.pinned);
 		expect(auto.length).toBeGreaterThan(3);
 		// Nothing is deleted by the preview.
 		expect((await list(page)).backups.length).toBe(before.backups.length);
 		await preview.getByRole('button', { name: /^Delete/ }).click();
 		await expect(page.locator('.toast', { hasText: /Deleted \d+ backups?/ })).toBeVisible();
 		const after = await list(page);
-		// Every kind counts towards the 3; the newest automatic one always stays.
-		const kept = before.backups.filter((b) => b.protected).length;
-		expect(after.backups.filter((b) => !b.protected).length).toBe(Math.max(1, 3 - kept));
-		// Protected ones (manual, uploaded, before an upgrade) are untouched and labelled.
-		expect(after.backups.filter((b) => b.protected).length).toBe(before.backups.filter((b) => b.protected).length);
+		// The newest 3 that aren't pinned stay; pinned ones don't count and are untouched (Task 187).
+		expect(after.backups.filter((b) => !b.pinned && !b.damaged).length).toBe(3);
+		expect(after.backups.filter((b) => b.pinned).length).toBe(before.backups.filter((b) => b.pinned).length);
+		// With nothing left to delete, Clean up now goes from the page.
+		await openBackups(page);
+		await expect(dlg.getByRole('button', { name: /Clean up now/ })).toHaveCount(0);
 	});
 
 	test('a backup downloads as one archive (.zip)', async ({ page }) => {
@@ -91,9 +93,9 @@ test.describe('backups: retention, download, upload', () => {
 		const dlg = backupsDialog(page);
 		const name = (await dlg.locator('.backup-item').first().getAttribute('data-backup-name'))!;
 		const download = page.waitForEvent('download');
-		await dlg.getByRole('link', { name: `Download ${name}` }).click();
+		await dlg.locator(`[data-backup-name="${name}"]`).getByRole('link', { name: /^Download the backup from / }).click();
 		const d = await download;
-		expect(d.suggestedFilename()).toBe(name.replace(/\.db$/, '.zip'));
+		expect(d.suggestedFilename()).toBe(name.replace(/\.db(\.gz)?$/, '.zip'));
 		const file = await d.path();
 		expect(fs.readFileSync(file).subarray(0, 4).toString('latin1')).toBe('PK\u0003\u0004');
 	});
@@ -106,10 +108,10 @@ test.describe('backups: retention, download, upload', () => {
 		const dlg = backupsDialog(page);
 		await dlg.getByRole('button', { name: 'Create backup' }).click();
 		await expect(page.locator('.toast', { hasText: 'Created "' })).toBeVisible();
-		const name = (await list(page)).backups.find((b) => b.name.endsWith('_manual.db'))!.name;
+		const name = (await list(page)).backups.find((b) => b.name.endsWith('_manual.db.gz'))!.name;
 		await expect(dlg.locator(`.backup-item[data-backup-name="${name}"]`)).toBeVisible();
 		const download = page.waitForEvent('download');
-		await dlg.getByRole('link', { name: `Download ${name}` }).click();
+		await dlg.locator(`[data-backup-name="${name}"]`).getByRole('link', { name: /^Download the backup from / }).click();
 		const file = await (await download).path();
 		// Python (isolated mode) reads the archive's database: row counts, and the raw bytes for
 		// the cookie value and its SHA-256 (how the session is stored).
@@ -120,13 +122,15 @@ fd, p = tempfile.mkstemp(suffix=".db"); os.write(fd, raw); os.close(fd)
 c = sqlite3.connect(p)
 counts = {t: c.execute("SELECT COUNT(*) FROM " + t).fetchone()[0] for t in ("sessions", "server_secrets")}
 users = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+hashes = c.execute("SELECT COUNT(*) FROM users WHERE password_hash != ''").fetchone()[0]
 c.close(); os.remove(p)
 tok = sys.argv[2].encode()
-print(json.dumps({"counts": counts, "users": users, "token": tok in raw, "hash": hashlib.sha256(tok).hexdigest().encode() in raw}))
+print(json.dumps({"counts": counts, "users": users, "hashes": hashes, "token": tok in raw, "hash": hashlib.sha256(tok).hexdigest().encode() in raw}))
 `, file, session], { encoding: 'utf8' });
 		const r = JSON.parse(out);
 		expect(r.counts).toEqual({ sessions: 0, server_secrets: 0 });
-		expect(r.users, 'the scrambled password is kept').toBe(1);
+		expect(r.users, 'the admin user is kept').toBe(1);
+		expect(r.hashes, 'the admin password is never in a backup (Task 187)').toBe(0);
 		expect(r.token, 'the session cookie value is not in the file').toBe(false);
 		expect(r.hash, 'the stored form of the session is not in the file').toBe(false);
 		// This browser is still signed in: only the copy was scrubbed.
@@ -144,18 +148,16 @@ print(json.dumps({"counts": counts, "users": users, "token": tok in raw, "hash":
 			const good = path.join(dir, 'my-hops.zip');
 			fs.writeFileSync(good, bytes);
 			const n = (await list(page)).backups.length;
-			const { count } = (await list(page)).retention;
-			// Task 174: the button says it only adds, with the hint under it.
+			// Task 174, then 187: the button says it only adds, with its own line naming it.
 			await expect(dlg.getByRole('button', { name: 'Add a backup from a file' })).toBeVisible();
-			await expect(dlg.getByTestId('backup-add-hint')).toHaveText("It's added to the list below; nothing is restored until you click Restore on it.");
+			await expect(dlg.getByTestId('backup-add-hint')).toHaveText(/^\s*Add a backup from a file puts a backup you downloaded earlier into the list\. Nothing is restored until you click Restore on it\.\s*$/);
 			await dlg.getByLabel('Backup file to upload').setInputFiles(good);
-			// What it means for the number, from HOPS's own count after the add (within it here).
-			expect(n + 1, 'this test adds within Number of backups kept').toBeLessThanOrEqual(count);
-			await expect(page.locator('.toast', { hasText: /Added "hops-backup-.*_uploaded\.db"\. It's kept until you delete it, and counts towards Number of backups kept \(you now have \d+ of \d+\)\./ })).toBeVisible();
-			await expect(page.locator('.toast', { hasText: `(you now have ${n + 1} of ${count}).` })).toBeVisible();
-			const uploaded = dlg.locator('.backup-item[data-backup-name$="_uploaded.db"]').first();
+			// An added backup starts pinned (Task 187): kept until you delete it, and not counted.
+			await expect(page.locator('.toast', { hasText: `Added "my-hops.zip". It's pinned, so HOPS keeps it until you delete it.` })).toBeVisible();
+			const uploaded = dlg.locator('.backup-item[data-backup-name$="_uploaded.db.gz"]').first();
 			await expect(uploaded).toBeVisible();
-			await expect(uploaded).toContainText('kept until you delete it');
+			await expect(uploaded).toContainText('Added from a file');
+			await expect(uploaded).toHaveAttribute('data-pinned', 'true');
 			expect((await list(page)).backups.length).toBe(n + 1);
 
 			// Not a database at all.
@@ -172,7 +174,7 @@ print(json.dumps({"counts": counts, "users": users, "token": tok in raw, "hash":
 			expect((await list(page)).backups.length).toBe(n + 1);
 
 			// Clean up after ourselves: the uploaded backup is protected, so delete it here.
-			const up = (await list(page)).backups.find((b) => b.name.endsWith('_uploaded.db'))!;
+			const up = (await list(page)).backups.find((b) => b.name.endsWith('_uploaded.db.gz'))!;
 			const del = await page.request.delete(`/api/backups/${encodeURIComponent(up.name)}`, { headers: { 'X-CSRF-Token': await getCsrfToken(page.context()) } });
 			expect(del.status()).toBe(200);
 		} finally {

@@ -501,7 +501,7 @@ export const STATES: CensusState[] = [
   },
   {
     id: 'q-delete-backup', sizes: EDIT_SIZES, kind: 'question', title: 'Delete a backup?', path: '/settings/backups',
-    setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: /^Delete hops-backup/ }).first().click(); }
+    setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: /^Delete the backup from / }).first().click(); }
   },
   {
     id: 'q-factory-reset', sizes: EDIT_SIZES, kind: 'question', title: 'Factory reset?', path: '/settings/reset',

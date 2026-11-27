@@ -361,7 +361,7 @@
         const ok = await confirm({
           title: `Download "${label}" as it is?`,
           message:
-            "The damage stops HOPS from taking HOPS's sign-in records and its secret keys out of this copy, as it does for every backup. " +
+            "The damage stops HOPS from taking HOPS's sign-in records, its secret keys and the admin password (scrambled) out of this copy, as it does for every backup. " +
             "So this download still holds them: keep it to yourself, and don't send it to anyone.",
           confirmText: 'Download as it is',
           confirmStyle: 'warning',

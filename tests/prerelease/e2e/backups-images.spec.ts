@@ -91,8 +91,12 @@ test.describe('backups keep their images', () => {
 		const before = (await (await page.request.get('/api/health')).json()).bootId as string;
 		expect(before, 'the server says which start it is').toMatch(/^[0-9a-f]{16}$/);
 		await openBackups();
-		await backupsDialog().getByRole('button', { name: `Restore ${name}` }).click();
-		await page.locator('[aria-labelledby="confirm-title"]').getByRole('button', { name: 'Restore', exact: true }).click();
+		await backupsDialog().locator(`[data-backup-name="${name}"]`).getByRole('button', { name: /^Restore the backup from / }).click();
+		// Task 187: the Restore dialog asks for the new admin password (the same one, so signing in again works).
+		const dlg = page.getByRole('dialog', { name: /^Restore the backup from / });
+		await dlg.getByLabel('New admin password').fill(ADMIN_TEST_PASSWORD);
+		await dlg.getByLabel('Confirm new admin password').fill(ADMIN_TEST_PASSWORD);
+		await dlg.getByRole('button', { name: 'Restore', exact: true }).click();
 		// The page waits for the new start (Task 62): its status line says so (as backups-safety).
 		await expect(backupsDialog().getByTestId('restore-status')).toContainText('HOPS is restarting to apply the backup');
 		// Back by itself: a fresh start (a new boot id; comparing uptimes missed a restart that followed
@@ -198,7 +202,7 @@ c.commit()
 		await openBackups();
 		await backupsDialog().getByRole('button', { name: 'Create backup' }).click();
 		await expect(page.locator('.toast', { hasText: /Created ("|the backup)/ })).toBeVisible();
-		beforeDelete = (await list()).backups.find((b) => b.name.endsWith('_manual.db'))!.name;
+		beforeDelete = (await list()).backups.find((b) => b.name.endsWith('_manual.db.gz'))!.name;
 
 		// Delete the icon (confirmed although in use) and the dashboard that used it.
 		const icons = await (await page.request.get('/api/icons')).json();
@@ -263,7 +267,7 @@ c.commit()
 		await backupsDialog().getByLabel('Backup file to upload').setInputFiles(archivePath);
 		await expect(page.locator('.toast', { hasText: /Added "hops-backup-.*_uploaded\.db"\. It's kept until you delete it/ })).toBeVisible();
 		await expect(backupsDialog().locator('.action-warning')).toHaveCount(0);
-		const uploaded = (await list()).backups.find((b) => b.name.endsWith('_uploaded.db'))!.name;
+		const uploaded = (await list()).backups.find((b) => b.name.endsWith('_uploaded.db.gz'))!.name;
 		expect(fs.existsSync(liveFile()), 'not installed until it is restored').toBe(false);
 
 		await restoreViaUI(uploaded);

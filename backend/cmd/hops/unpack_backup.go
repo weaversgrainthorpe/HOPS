@@ -1,0 +1,39 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
+)
+
+// unpackBackupCommand is `hops unpack-backup <file.db.gz>` (Task 187): backups
+// are stored compressed, so putting one back by hand (when HOPS can't start,
+// or to go back to an older HOPS) needs it unpacked first, on any computer,
+// with nothing else to install.
+const unpackBackupCommand = "unpack-backup"
+
+// runUnpackBackup unpacks the one backup named in args beside it. It returns
+// the process exit code.
+func runUnpackBackup(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 {
+		fmt.Fprintf(stderr, "Usage: hops %s <backup file ending in .db.gz>\n", unpackBackupCommand)
+		return 2
+	}
+	out, err := database.UnpackBackupFile(args[0])
+	if err != nil {
+		var ue *database.UnpackError
+		if asUnpack(err, &ue) {
+			fmt.Fprintf(stderr, "Couldn't unpack %s: the file is damaged (%v). Nothing was changed; try another backup.\n", args[0], ue.Err)
+			return 1
+		}
+		fmt.Fprintf(stderr, "Couldn't unpack %s: %v\n", args[0], err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "Unpacked it to %s.\nIt holds no admin password: after putting it in place as hops.db, run `hops %s` to get a temporary one.\n", out, resetPasswordCommand)
+	return 0
+}
+
+// asUnpack is errors.As for a damaged compressed backup.
+func asUnpack(err error, target **database.UnpackError) bool { return errors.As(err, target) }

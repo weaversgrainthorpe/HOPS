@@ -28,14 +28,20 @@ background picker and message in HOPS look and read the same.
   any more, so edit mode no longer lists them as unrecognised.
 - **Backups keep one number.** The three backup settings become one,
   **Number of backups kept**: your *Never keep more than* if you had changed
-  it, otherwise 100, so on the old defaults nothing is lost unless you keep
-  more than 90 backups of your own; the notice says how many, if any. That
-  first clean-up waits a day, so you can change the number first.
+  it, otherwise 100. Backups you made, added or that HOPS took before a
+  restore, a factory reset or an upgrade start pinned and don't count; the
+  notice says how many automatic ones the first clean-up deletes, if any.
+  That first clean-up waits a day, so you can change the number first.
+- **Older backups still work.** Backups made by 3.1 and older (plain `.db`
+  files) are listed, restored, downloaded and checked as before. Restoring
+  one asks for a new admin password, as every restore does, and never uses
+  the password inside it. Such a backup doesn't hold the backgrounds list,
+  so restoring it leaves that list as it is, and a notice says so.
 - **Service logs carry UTC.** Lines in HOPS's own service log (journalctl,
   docker logs) and in the HOPS helper's helper.log carry UTC, marked with a
   *Z*, where they were in the computer's own time zone.
 - **Backup names now carry UTC,** marked with a *Z*
-  (`hops-backup-2026-11-25_04-20-57Z_startup.db`). Older backups keep their
+  (`hops-backup-2026-11-25_04-20-57Z_startup.db.gz`). Older backups keep their
   names, in the old server's clock, and work as before: nothing is lost.
 
 ### Highlights
@@ -550,17 +556,45 @@ background picker and message in HOPS look and read the same.
   file, HOPS's tables, the links between records and your saved data) with
   its own result and counts, such as how many dashboards, tabs, folders and
   tiles were checked.
-- **One simple number for backups.** **Number of backups kept** (100 by
-  default) counts every backup you have, of every kind. A new backup is
-  always made, and then the oldest automatic one goes; backups kept until
-  you delete them (the ones you make or upload, and the safety backups
-  before an upgrade, a restore or a factory reset) are never deleted by
-  HOPS. If those alone fill the number, a notice says so.
+- **Settings › Backups, made clear.** The page says in a few short lines
+  what a backup holds (your dashboards, tabs, folders and tiles, your icons
+  and backgrounds and their categories, Discovery and its categories, and
+  every Global setting) and what it never holds (the admin password, who is
+  signed in, or the theme, which each browser keeps), when HOPS takes one
+  (when it starts, before each change is saved, and before a restore or a
+  factory reset), and what **Download** gives. Each backup's row shows when
+  it was made, what made it in plain words (*When HOPS started*, *Before a
+  change*, *You made it*, *Added from a file*, *Before a restore*, *Before a
+  factory reset*, *Before the move from HOPS 2*, *Before the 3.2 upgrade*)
+  and its size.
+- **Pin a backup to keep it.** "HOPS keeps every backup you pin, plus your
+  newest N others", where N is **Number of backups kept** (100 by default).
+  The pin on the right of each row keeps a backup until you delete it, and a
+  pinned one doesn't count towards the number. Backups you make or add, and
+  the safety backups before a restore, a factory reset or an upgrade, start
+  pinned. A new backup is always made; **Clean up now** shows only when it
+  would delete something, and says which deleted pictures go with it.
+- **A backup never holds the admin password.** **Restore** asks for a new
+  one, twice, and the restored HOPS has it from its first moment. A backup
+  added from a file loses any password it held.
+- **Backups take about a sixth of the room:** new ones are stored
+  compressed. To put one back by hand when HOPS can't start,
+  `hops unpack-backup <file>` unpacks it beside itself (see the Installation
+  & Deployment Guide).
+- **Backups carry the backgrounds list** (your backgrounds and their
+  categories), and a restore puts it back.
+- **Every backup is checked:** right after it is made (one that fails its
+  check isn't kept, and the notice says so), and by **Check database**,
+  whose **What was checked** list now has a fifth line, **Backups**. A
+  damaged backup says so on its row, can't be restored or downloaded, and is
+  never deleted by HOPS.
+- **A download says what it holds:** the backup, and the icons and
+  backgrounds you added that it uses; it also holds any password or key
+  typed into a tile's address, so keep it private.
 - **Add a backup from a file** (on **Settings › Backups**, where *Upload a
   backup* was) says plainly that it only adds the backup to the list:
-  nothing is restored until you click **Restore** on it. Afterwards it says
-  that the added backup is kept until you delete it, how many of **Number of
-  backups kept** you now have, and what the next clean-up will delete.
+  nothing is restored until you click **Restore** on it. The backup it adds
+  is pinned.
 - **A new Sample:** the **Sample** dashboard has five tabs (Home, Homelab,
   Tiles, Folders and Look), and a small **Admin tools** dashboard beside it
   is marked Admin only. An upgrade adds both once, beside your own (as
@@ -614,6 +648,15 @@ background picker and message in HOPS look and read the same.
   An iPad mini held upright can still edit.
 
 ### Fixed
+
+- **What a backup holds is said truly.** 3.1's notes and its export dialog
+  said the theme is in a backup; it isn't: each browser keeps its own. And
+  HOPS takes a protected backup before an upgrade only when it converts your
+  data (from HOPS 2, or a 3.0 or 3.1 layout), not before every upgrade; an
+  ordinary upgrade gets the usual backup when HOPS starts.
+- **A backup that fails says which one,** in plain words, for every kind of
+  backup (before, one HOPS made by itself or added from a file could show its
+  file-name tag).
 
 - **Imports from Homer, Dashy and Heimdall list everything they leave
   out,** one line each, starting *Not brought in:*, with what to do where

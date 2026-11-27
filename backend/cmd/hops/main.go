@@ -94,6 +94,10 @@ func run() bool {
 	if flag.Arg(0) == resetPasswordCommand {
 		os.Exit(runResetPassword(*dataDir, flag.Args()[1:], os.Stdout, os.Stderr))
 	}
+	// `hops unpack-backup <file.db.gz>`: a compressed backup, unpacked beside it (Task 187).
+	if flag.Arg(0) == unpackBackupCommand {
+		os.Exit(runUnpackBackup(flag.Args()[1:], os.Stdout, os.Stderr))
+	}
 	// Anything else left over is a mistake (a mistyped command): say so
 	// rather than start a second server.
 	if flag.NArg() > 0 {

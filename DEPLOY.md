@@ -401,7 +401,9 @@ flags. Everything else, the port included, is set in HOPS under
 | `--data <folder>` | a `data` folder next to the HOPS program | The data folder: database, backups and uploads. |
 | `--host <address>` | _(not given)_ | Emergency override only: the address to listen on, in place of **Settings › Global settings › Server › Listen on** (use that setting instead). Kept so older service files with `--host 127.0.0.1` still work; while it is given, the Listen on row says so and can't be changed. Remove it from the service's command line to choose in Settings again. |
 
-`hops --help` lists them. Any other flag is an error and HOPS will not
+`hops --help` lists them, and the two commands: `reset-password` (below)
+and `unpack-backup <file.db.gz>`, which unpacks a backup beside it so it can
+be put back by hand (see [Database problems](#database-problems)). Any other flag is an error and HOPS will not
 start. (In particular, `--frontend` from HOPS 2.1 and earlier no longer
 exists; remove it from old service files.)
 
@@ -662,7 +664,7 @@ first brings your dashboards to a finer grid (see [Upgrading from 3.0 or
 
 **The upgrade is automatic.** Start 3.2 on your existing data folder. On the
 first start, just before it converts anything, HOPS takes a **protected
-backup** named `hops-backup-<date>_pre-3.2-upgrade.db` in `backups/`. Nothing
+backup** named `hops-backup-<date>_pre-3.2-upgrade.db.gz` in `backups/`. Nothing
 changes on screen: every box keeps its place and size.
 
 - If that backup can't be made, HOPS converts nothing and says so; the data
@@ -690,10 +692,18 @@ That advice is wrong for this case: your data is fine, and the fix is to
 restore the copy taken before the upgrade (step 3 below). To go back:
 
 1. Stop HOPS.
-2. In the data folder, move `hops.db` aside, along with `hops.db-wal` and
+2. Unpack the copy: with the 3.2 program still in place, run
+   `hops unpack-backup backups/hops-backup-<date>_pre-3.2-upgrade.db.gz` (on
+   Linux, for example, `sudo -u hops /opt/hops/hops unpack-backup
+   /var/lib/hops/backups/hops-backup-<date>_pre-3.2-upgrade.db.gz`). It writes
+   `hops-backup-<date>_pre-3.2-upgrade.db` beside it.
+3. In the data folder, move `hops.db` aside, along with `hops.db-wal` and
    `hops.db-shm` if they are there.
-3. Copy `backups/hops-backup-<date>_pre-3.2-upgrade.db` to `hops.db`.
-4. Put the 3.1.0 program in place of the 3.2 one and start it.
+4. Copy `backups/hops-backup-<date>_pre-3.2-upgrade.db` to `hops.db`.
+5. A 3.2 backup never holds the admin password, so give it one: still with
+   the 3.2 program, run `hops reset-password` (see [Command-line options](#command-line-options)) and note the temporary password it prints.
+6. Put the 3.1.0 program in place of the 3.2 one and start it. Sign in with
+   the temporary password; HOPS asks you to choose a new one.
 
 Changes made under 3.2 are not carried back. Don't restore this backup from
 the 3.2 Backups page: 3.2 would simply convert it again on its next start.
@@ -705,7 +715,7 @@ from a newer HOPS.
 **The upgrade is automatic.** Start HOPS 3 on your 2.x data folder and it
 converts your dashboards on its first start. Just before it does, it takes a
 **protected backup** of the whole 2.x database, named
-`hops-backup-<date>_pre-v3-migration.db`, in `backups/`. If that backup
+`hops-backup-<date>_pre-v3-migration.db.gz`, in `backups/`. If that backup
 can't be made, HOPS does not convert anything.
 
 - The conversion is all-or-nothing. If it can't convert or check the
@@ -770,10 +780,17 @@ HOPS 3 stores dashboards in a new format that 2.x cannot read (2.x would
 show empty or broken dashboards). To go back:
 
 1. Stop HOPS.
-2. In the data folder, move `hops.db` aside, along with `hops.db-wal` and
+2. If the copy ends in `.db.gz` (made by 3.2 or later), unpack it first with
+   the 3.x program still in place: `hops unpack-backup
+   backups/hops-backup-<date>_pre-v3-migration.db.gz`. It writes
+   `hops-backup-<date>_pre-v3-migration.db` beside it.
+3. In the data folder, move `hops.db` aside, along with `hops.db-wal` and
    `hops.db-shm` if they are there.
-3. Copy `backups/hops-backup-<date>_pre-v3-migration.db` to `hops.db`.
-4. Put the v2.2.1 program in place of the 3.x one and start it.
+4. Copy `backups/hops-backup-<date>_pre-v3-migration.db` to `hops.db`.
+5. A copy made by 3.2 or later holds no admin password: still with the 3.x
+   program, run `hops reset-password` (see [Command-line options](#command-line-options)) and note the temporary password it prints.
+6. Put the v2.2.1 program in place of the 3.x one and start it, and sign in
+   with that password.
 
 Changes made under 3.x are not carried back. Don't restore this backup from
 the 3.x Backups page: 3.x would simply convert it again on its next start.
@@ -786,34 +803,36 @@ the 3.x Backups page: 3.x would simply convert it again on its next start.
 
 HOPS backs up its database by itself: when it starts, before every save,
 before a restore or a factory reset, and just before it converts a 2.x
-configuration. Backups are in the data folder under `backups/`.
+configuration or a 3.0/3.1 layout. Backups are in the data folder under
+`backups/`, stored compressed (`….db.gz`; backups made by 3.1 and older are
+plain `….db`). A backup holds the backgrounds list too, but never the admin
+password or a sign-in. Each one is checked as soon as it is made, and
+**Check database** (Settings › Database) checks them all.
 
 A backup that fails is never silent: Settings shows a warning (with the
 time and the reason) until a backup succeeds. A restore or factory reset
 whose safety backup fails is refused, and nothing is changed.
 
 **Retention** is one number, **Number of backups kept** (default 100, from 3
-to 1000), in **Settings › Global settings › Backups** (the **Change** link on
-the Backups page goes there). It counts every backup: automatic ones, the ones
-you create or upload, and the safety backups before an upgrade, a restore or a
-factory reset. A new backup is always made; then, while there are more
-backups than the number, the oldest automatic one is deleted.
+to 1000), in **Settings › Global settings › Backups** (the link on the
+Backups page goes there). HOPS keeps every backup you pin, plus your newest
+that many others. A new backup is always made; then the unpinned backups
+older than the newest ones kept are deleted. A damaged backup never counts
+and is never deleted by HOPS.
 
 Clean-up runs after every backup, once a day, and from **Clean up now** on
-the Backups page, which first lists exactly what it would delete, and why.
+the Backups page (shown only when it would delete something), which first
+lists exactly what it would delete.
 
 Backups you **create** or **upload**, the safety backups before a restore or a
 factory reset, and the ones taken before an upgrade (**pre-v3-migration**,
-**pre-3.2-upgrade**) are never deleted automatically; they still count
-towards the number. The Backups page marks them *kept until you delete it*.
-If they alone fill the number, new backups are still made and a notice says
-so until you delete some.
+**pre-3.2-upgrade**) start pinned: never deleted automatically, and not
+counted. The pin on the right of each row changes it, either way.
 
 Upgrading from 3.0 or 3.1, which had three backup settings: a changed
-*Never keep more than* becomes the number, and anything else becomes 100, so
-on the old defaults nothing is lost unless you keep more than 90 backups of
-your own; the notice says how many, if any. That first clean-up waits a day
-after the upgrade.
+*Never keep more than* becomes the number, and anything else becomes 100.
+The notice says how many automatic backups the first clean-up deletes, if
+any. That first clean-up waits a day after the upgrade.
 
 HOPS checks its database before every backup and never backs up a damaged
 one; **Settings › Database** shows the last check and has **Check database**.
@@ -827,12 +846,13 @@ On **Settings › Backups** you can:
   images it uses, and a manifest with each file's SHA-256. Keep a copy
   somewhere other than the HOPS machine.
 - **Add a backup from a file**: a HOPS backup `.zip` (or an older plain
-  `.db`, accepted with a warning). It is checked and listed as `…_uploaded`;
-  it is not restored until you click **Restore** on it. It is kept until you
-  delete it and counts towards **Number of backups kept**.
-- **Restore** a backup. HOPS takes a safety backup of the current data
-  first, then restarts and applies the restore before it opens the
-  database. Changes made in the few seconds before the restart are not
+  `.db`, accepted with a warning). It is checked and listed as `…_uploaded`,
+  pinned; it is not restored until you click **Restore** on it. Any password
+  inside it is dropped.
+- **Restore** a backup. The Restore dialog asks for a new admin password
+  (twice): a backup never holds one, so the restored HOPS takes it. HOPS
+  takes a safety backup of the current data first, then restarts and
+  applies the restore before it opens the database. Changes made in the few seconds before the restart are not
   included. If the restore can't be applied, HOPS keeps running on its
   current data, keeps the staged file as `hops.db.restore-failed`, and says
   so in Settings. A restore that is waiting for a restart can be undone with
@@ -841,7 +861,8 @@ On **Settings › Backups** you can:
 
 Images: when you delete an uploaded icon or background, HOPS keeps the file
 as long as a backup still uses it, so restoring an older backup brings its
-pictures back. The Backups page shows how much space those kept images take.
+pictures back. **Clean up now** names those that go with the backups it
+deletes.
 
 If HOPS is stopped part-way through applying a restore, the next start
 finishes it or undoes it, and Settings says which. In the rare case where
@@ -953,10 +974,15 @@ empty: it shows a *HOPS can't start safely* page naming the `--data` to use.
 Restore a backup from **Settings › Backups**. If HOPS can't start at all:
 
 1. Stop HOPS.
-2. In the data folder, move `hops.db`, `hops.db-wal` and `hops.db-shm` (if
+2. Pick a backup in `backups/`. One ending in `.db.gz` must be unpacked
+   first: `hops unpack-backup backups/<its name>.db.gz` writes `<its
+   name>.db` beside it (a `.db` one, from 3.1 or older, is used as it is).
+3. In the data folder, move `hops.db`, `hops.db-wal` and `hops.db-shm` (if
    present) aside.
-3. Copy a backup from `backups/` (a `hops-backup-<date>_<reason>.db` file) to `hops.db`.
-4. Start HOPS.
+4. Copy that `.db` file to `hops.db`.
+5. Run `hops reset-password` (see [Command-line options](#command-line-options))
+   and note the temporary password: a backup holds no admin password.
+6. Start HOPS and sign in with it; HOPS asks you to choose a new one.
 
 With no `hops.db` at all, HOPS starts fresh with the Sample dashboard and
 `admin` / `admin`, so keep the files you moved aside until you're sure.

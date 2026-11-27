@@ -189,7 +189,7 @@ class Api {
 		fs.writeFileSync(to, text);
 		return JSON.parse(text);
 	}
-	async backups(): Promise<{ name: string; protected: boolean }[]> {
+	async backups(): Promise<{ name: string; pinned: boolean }[]> {
 		return (await this.ok('GET', '/api/backups')).backups;
 	}
 }
@@ -1762,7 +1762,7 @@ for (const src of SOURCES) {
 		const backups1 = await api.backups();
 		const upg = backups1.filter((x) => x.name.includes(src.upgradeBackup));
 		expect(upg.length, `the candidate took one ${src.upgradeBackup} backup (backups: ${backups1.map((x) => x.name).join(', ')})`).toBe(1);
-		expect(upg[0].protected, `${src.upgradeBackup} is protected`).toBe(true);
+		expect(upg[0].pinned, `${src.upgradeBackup} is pinned (kept until you delete it)`).toBe(true);
 		const accepted = await acceptedRestore();
 		const b3 = await b3Restore(places31);
 		expect(b3.problems, `in place ${src.name}: every placement change is B3`).toEqual([]);

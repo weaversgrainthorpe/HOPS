@@ -41,8 +41,8 @@ func (r *Router) backupCountMovedNotice() (notice, bool) {
 		return notice{}, false
 	}
 	n := r.backupManager.Retention().Count
-	text := fmt.Sprintf("Backups: HOPS now keeps one number, Number of backups kept (%d), instead of the three backup settings it had. "+
-		"It counts every backup, the ones kept until you delete them too. Change it in Settings › Global settings › Backups.", n)
+	text := fmt.Sprintf("Backups: HOPS now keeps one number, Number of backups kept (%d), instead of the three backup settings it had: "+
+		"it keeps every backup you pin, plus your newest %d others. Change it in Settings › Global settings › Backups.", n, n)
 	if m.Unmapped {
 		text += fmt.Sprintf(" HOPS couldn't read your old \"Never keep more than\", so it uses %d.", n)
 	}

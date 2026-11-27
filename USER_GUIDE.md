@@ -2760,10 +2760,11 @@ backup HOPS takes of all your dashboards just before every save:
 3. Restoring puts back **every** dashboard as it was then, so any other
    changes made since are lost too.
 
-HOPS keeps the newest 10 automatic backups unless you change it (**Settings ›
-Global settings › Backups**; the Delete question says
-how many yours keeps), so older ones are deleted as more changes are saved.
-Restore soon if you need to.
+HOPS keeps your newest 100 backups that aren't pinned unless you change it
+(**Settings › Global settings › Backups**; the Delete question says how many
+yours keeps), so older ones are deleted as more changes are saved. Restore
+soon if you need to, or pin that backup (its pin, on the right of its row, on
+**Settings › Backups**) so it is kept until you delete it.
 
 They are refused, with the reason on the row, while the dashboard is being
 edited ([While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
@@ -3314,7 +3315,8 @@ An export is a HOPS JSON file holding the dashboards with their tabs,
 folders and tiles, and the uploaded icons and backgrounds they
 use, so it can be imported into another HOPS. Settings, the theme and the
 icons library are not included: they are in a backup (**Settings ›
-Backups**). An export is not a backup.
+Backups**). The theme is in neither: each browser keeps its own. An export is
+not a backup.
 
 Exporting waits until every dashboard has loaded (see [Switching
 dashboards](#switching-dashboards)).
@@ -3456,85 +3458,118 @@ Import is **not** the way to upgrade from HOPS 2: see [Upgrading from HOPS
 
 ## Backups
 
-A backup holds your dashboards, settings, a scrambled copy of the password,
-Discovery scans and detectors, and (in a download) the
-icons and backgrounds it uses. It never holds a sign-in. It isn't
-encrypted: keep a downloaded backup somewhere private.
+A backup holds your dashboards, tabs, folders and tiles, your icons and
+backgrounds and their categories, Discovery and its categories, and every
+Global setting. It never holds the admin password, who is signed in, or the
+theme (each browser keeps its own).
 
 ![Settings](docs/screenshots/settings.png)
 
 ### When HOPS makes one
 
-Automatically:
+HOPS takes a backup:
 
 - when it starts (not after **Restart HOPS**, which changes no data);
-- before every save;
+- before each change is saved (a save, an import, a delete);
 - before a restore;
 - before a factory reset;
 - before it converts a HOPS 2 database (see [Upgrading from HOPS
-  2](#upgrading-from-hops-2)).
+  2](#upgrading-from-hops-2)), or a 3.0 or 3.1 layout to 3.2's;
+- and when you click **Create backup**.
 
 A save goes ahead even if its backup fails, and the warning says so. A
-restore, a factory reset and the HOPS 2 conversion **don't**: if their
-backup fails, nothing is changed.
+restore, a factory reset and the conversions **don't**: if their backup
+fails, nothing is changed.
+
+Each backup is checked as soon as it is made (that the file opens, passes
+SQLite's quick check, and has the tables HOPS needs). One that fails is not
+kept, and the usual backup-failed notice says so. Backups are stored
+compressed, so each takes about a sixth of the room. Backups made by HOPS
+3.1 and older are stored as they are, and HOPS lists, restores, downloads
+and checks them in the same way.
 
 ### Settings › Backups
 
+The page starts with what a backup holds, when HOPS takes one, what
+**Download** gives, the rule it keeps backups by, and what **Add a backup from
+a file** does. Then each backup has its own row: when it was made, what made
+it (*When HOPS started*, *Before a change*, *You made it*, *Added from a file*,
+*Before a restore*, *Before a factory reset*, *Before the move from HOPS 2*,
+*Before the 3.2 upgrade*, or *Other* for a file HOPS doesn't recognise), and
+its size. On the right are **Download**, **Restore**, **Delete** and the pin.
+
 - **Create backup**: make one now.
-- Each backup has **Download**, **Restore** and **Delete**.
-- **Download** gives a file that includes the images (icons and
-  backgrounds) the backup uses. Keep a copy somewhere other than the HOPS
-  machine.
+- **Download** gives one file with the backup and the icons and backgrounds
+  you added that it uses (the built-in ones are part of HOPS). It holds any
+  password or key you typed into a tile's address, and isn't encrypted: keep
+  it somewhere private, away from the HOPS computer.
+- **The pin**: a pinned backup (the filled pin) is kept until you delete it,
+  and doesn't count towards **Number of backups kept**. Click the pin to pin
+  or unpin a backup. Backups you make or add from a file, and the safety
+  backups before a restore, a factory reset or an upgrade, start pinned; the
+  automatic ones (when HOPS starts, before a change) start unpinned. An
+  unpinned backup of any kind takes its turn with the others (see
+  [Retention](#retention)).
 - **Add a backup from a file**: a `.zip` downloaded from HOPS (or an older
   plain `.db` file, accepted with a warning). It is checked and added to the
-  list; nothing is restored until you click **Restore** on it. Files bigger
-  than **Largest backup you can upload** (500 MB by default) are refused.
-  An added backup is kept until you delete it, and it counts towards
-  **Number of backups kept**: the message after adding it says how many of
-  the number you now have and, when that is more than the number, how many
-  of the oldest automatic backups the next clean-up will delete (or that
-  your kept-until-deleted backups alone fill the number).
-- **Restore**: asks first (its *Also affected* line says who else is signed
-  in and what is being edited). HOPS takes a safety backup of the current data
-  (if that fails, nothing is restored), then restarts to apply the restore.
-  While any dashboard is being edited, here or in another browser, Restore
-  refuses and says so (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
-  Changes made in the next few seconds won't be included. While HOPS
-  restarts, the page says **Restoring…**. Because a backup never holds a
-  sign-in, a restore signs everyone out: once HOPS is back, the page asks
-  you to sign in, then opens **Settings › Backups** again with the restored
-  backups. If HOPS doesn't restart within a minute, the page says
-  "HOPS didn't restart, so the restore is still waiting." and shows the
-  waiting restore in the **Restart HOPS** box, with **Restart HOPS** (which restarts HOPS and finishes
-  the restore; it isn't offered while a dashboard is being edited, and
-  changes made since you clicked Restore aren't included) and **Cancel the
-  restore**. Under them, **Other ways to restart HOPS** lists the commands
-  for your install. Icons you uploaded after that backup was
-  taken are kept: they stay in **Settings › Icons** under **Uploads**,
-  named after their file, so delete them there if you don't want them.
-- **Clean up now**: deletes the automatic backups over **Number of backups
-  kept** (see [Retention](#retention)). It shows exactly what it would delete,
-  and why, first. (Clean-up also runs by itself after every backup and once a
-  day.) While HOPS's database is damaged, nothing is cleaned up and **Clean up
-  now** says why (see [Checking the database](#checking-the-database)).
-- A line under the list says HOPS checks its database before each backup, with
-  a link to **Settings › Database**, where the check is.
+  list, pinned; nothing is restored until you click **Restore** on it. Files
+  bigger than **Largest backup you can upload** (500 MB by default) are
+  refused. A backup with a password in it (from HOPS 3.1 or older) is
+  accepted, and its password is dropped.
+- **Restore** opens a dialog. A backup never holds the admin password, so it
+  asks for the password to sign in with afterwards, twice (8 to 72
+  characters); **Restore** stays dimmed until both boxes match. Its *Also
+  affected* line says who else is signed in and what is being edited. HOPS
+  takes a safety backup of the current data (if that fails, nothing is
+  restored), then restarts to apply the restore, with the new password from
+  its first moment. Restoring a backup made by HOPS 3.1 or older works the
+  same way: the password it holds is never used. While any dashboard is being
+  edited, here or in another browser, Restore refuses and says so (see [While
+  a dashboard is being edited](#while-a-dashboard-is-being-edited)). Changes
+  made in the next few seconds won't be included. While HOPS restarts, the
+  page says **Restoring…**. A restore signs everyone out: once HOPS is back,
+  the page asks you to sign in (with the new password), then opens
+  **Settings › Backups** again with the restored backups. If HOPS doesn't
+  restart within a minute, the page says "HOPS didn't restart, so the restore
+  is still waiting." and shows the waiting restore in the **Restart HOPS**
+  box, with **Restart HOPS** (which restarts HOPS and finishes the restore; it
+  isn't offered while a dashboard is being edited, and changes made since you
+  clicked Restore aren't included) and **Cancel the restore**. Under them,
+  **Other ways to restart HOPS** lists the commands for your install. Icons
+  you uploaded after that backup was taken are kept: they stay in **Settings ›
+  Icons** under **Uploads**, named after their file, so delete them there if
+  you don't want them. The backgrounds list (your backgrounds and their
+  categories) goes back to the backup's. A backup made by HOPS 3.1 or older
+  doesn't hold that list, so it stays as it was, and a notice says so.
+- **Clean up now** shows only when it would delete something: the unpinned
+  backups older than your newest **Number of backups kept** (see
+  [Retention](#retention)), for example after you lower the number. It shows
+  exactly what it would delete first, with the pictures you deleted that go
+  with them. (Clean-up also runs by itself after every backup and once a
+  day.) While HOPS's database is damaged, nothing is cleaned up (see
+  [Checking the database](#checking-the-database)).
+- **A damaged backup** (found by **Check database**, see [Checking the
+  database](#checking-the-database)) says *This backup is damaged and can't
+  be restored.* on its row. Its **Restore** and **Download** are dimmed; HOPS
+  never deletes it by itself, and it doesn't count towards the number.
+  Delete it when you no longer want it.
 
-When you delete an icon or a background, HOPS keeps the file for as long as
-an older backup still uses it, so restoring that backup brings the picture
-back. The page says how many such files are kept and how much space they
-take. Pictures in HOPS's folder that no dashboard or backup uses are listed with
-**Delete leftover pictures**, which also shows what it would delete first.
+When you delete an icon or a background that a backup uses, HOPS keeps a
+copy, so restoring that backup brings it back. The copy goes once no backup
+uses it; **Clean up now** names those pictures when they go with the backups
+it deletes. Pictures in HOPS's folder that no dashboard or backup uses are
+listed with **Delete leftover pictures**, which also shows what it would
+delete first.
 
 If a backup ever fails, HOPS shows a warning in Settings until one
 succeeds.
 
 Each backup's file name carries the time it was made, in UTC, with a *Z*
-after it: `hops-backup-2026-11-25_04-20-57Z_startup.db`. Backups made by
+after it: `hops-backup-2026-11-25_04-20-57Z_startup.db.gz`. Backups made by
 HOPS 3.1 and older have names without the *Z*, in the clock of the
-computer HOPS ran on then. HOPS still lists, restores and cleans up those
-in the same way, and nothing in them is lost: the date the Backups list
-shows comes from the file itself, in the HOPS time zone.
+computer HOPS ran on then, and end in `.db`. HOPS still lists, restores and
+cleans up those in the same way, and nothing in them is lost: the date the
+Backups list shows comes from the file itself, in the HOPS time zone.
 
 ### Checking the database
 
@@ -3544,7 +3579,7 @@ at each other, and that your saved dashboards pass the same checks a save
 does. The check has its own page, **Settings › Database** (in the Settings
 menu, under **Backups**). **Check database** there, beside the line that
 says when it last checked, runs the full check now, which reads every page
-of the file. The line beside it says when the last check ran and which
+of the file and checks every backup file too. The line beside it says when the last check ran and which
 kind it was (when HOPS started, before a backup, after a save, or Check
 database), and when the last full check ran. After a save that fixes a
 problem, HOPS checks again at once, so its notice goes. A check never changes anything.
@@ -3593,43 +3628,40 @@ part, with its own result: the database file (its size, and whether the
 whole file was read or only a quick check of it), HOPS's tables, the links
 between records, and your saved data (how many dashboards, tabs, folders
 and tiles it checked, how many of the tiles are notes, and how many
-different icons and pictures they show). A part that couldn't run says why, and one
-that wasn't run because the file is damaged says so.
+different icons and pictures they show). After **Check database** a fifth
+line, **Backups**, says how many backup files it checked and how many are
+damaged (for example *23 checked, 1 damaged: it is marked in the list on
+Settings › Backups*). A part that couldn't run says why, and one that wasn't
+run because the file is damaged says so.
 
 While a check runs, a bar shows which part it is on (for example
-*Checking your saved data (part 4 of 4)…*), and **Check database** shows
+*Checking your saved data (part 4 of 5)…*), and **Check database** shows
 that it is busy; clicking it again starts no second check.
 
 ### Retention
 
-HOPS keeps one number, **Number of backups kept**, in **Settings › Global
-settings › Backups** (the Backups page links to it):
+HOPS keeps every backup you pin, plus your newest **Number of backups
+kept** others. The number is in **Settings › Global settings › Backups**
+(the Backups page links to it):
 
 | Setting | Default | Range | What it does |
 |---------|---------|-------|--------------|
-| **Number of backups kept** | 100 backups | 3–1000 | How many backups HOPS keeps, of every kind together. |
+| **Number of backups kept** | 100 backups | 3–1000 | How many backups that aren't pinned HOPS keeps. |
 
-- It counts **every** backup: the automatic ones (when HOPS starts and
-  before each save), the ones you create or upload, and the safety backups
-  taken before an upgrade, a restore or a factory reset.
+- A pinned backup is never deleted by HOPS and doesn't count towards the
+  number, however many you pin.
+- Every backup that isn't pinned counts, whatever made it: one you unpin
+  takes its turn with the automatic ones.
 - A new backup is always made: the number never stops one.
 - After each backup (and in the daily clean-up, and when you click **Clean
-  up now**), while there are more backups than the number, HOPS deletes the
-  **oldest automatic** one.
-- Backups marked **kept until you delete it** (the ones you create or
-  upload, and the safety backups before an upgrade, a restore or a factory
-  reset) are never deleted by HOPS. If they alone fill the number, new
-  backups are still made, there are more backups than the number, and a
-  notice says: "Your kept-until-deleted backups alone fill Number of backups
-  kept (P of them, and the number is N), so HOPS can't make room. Delete some
-  on Settings › Backups." It goes once there are fewer of them than the
-  number.
+  up now**), HOPS deletes the unpinned backups older than the newest ones it
+  keeps.
+- A damaged backup doesn't count and is never deleted by HOPS.
 - While HOPS's database is damaged, no backup is deleted at all (see
   [Checking the database](#checking-the-database)).
 
 The Backups page says it in one sentence with your number, for example:
-"HOPS keeps your newest 100 backups (all kinds together). When a new one is
-made, the oldest goes, but never one marked "kept until you delete it"."
+"HOPS keeps every backup you pin, plus your newest 100 others."
 
 If HOPS can't read the number, it uses 100, and both the Backups page and a
 notice say so ("Couldn't read Number of backups kept, so HOPS uses 100.").
@@ -3640,10 +3672,11 @@ Save it again in **Settings › Global settings › Backups**.
 keep more than*), which only counted automatic backups. HOPS now uses your
 *Never keep more than* as **Number of backups kept** if you had changed it,
 and 100 otherwise, so on the old defaults nothing is lost unless you keep
-more than 90 backups of your own. A
-one-time notice says what changed; if your backups of every kind are more
-than the number, it also says how many of the oldest automatic ones the first
-clean-up will delete, and that each backup made before then adds one more.
+more than 90 automatic backups. (Since 3.2, backups you pin don't count:
+see [Retention](#retention).) A one-time notice says what changed; if your
+unpinned backups are more than the number, it also says how many of the
+oldest automatic ones the first clean-up will delete, and that each backup
+made before then adds one more.
 That first clean-up waits a day after the upgrade, so you can raise the
 number, or download those backups, first. Until then the Backups page says
 the first clean-up is waiting, and until when. **Clean up now** works at any
@@ -4018,8 +4051,9 @@ in) shows the data folder of the HOPS you are using. The sign-in dialog's
 - Signing out while editing keeps your unsaved changes while the page stays
   open (see [Saving and drafts](#saving-and-drafts)).
 - HOPS stores each sign-in only in a scrambled form, and backups leave
-  sign-ins out, so a copy of HOPS's data can't be used to sign in. Restoring
-  a backup signs everyone out.
+  sign-ins and the admin password out, so a copy of HOPS's data can't be
+  used to sign in. Restoring a backup asks for a new admin password and
+  signs everyone out.
 - Upgrading to 3.2 signs everyone out once, so sign-ins kept in backups
   made by older versions can't be used. The sign-in dialog says so until
   you sign in again.
@@ -4696,11 +4730,13 @@ restore and before a factory reset.
 1. Go to **Settings › Backups**. The list shows the backups HOPS has made.
 2. Click **Create backup** to make one now.
 3. Click **Download** on it and keep the file somewhere other than the HOPS
-   machine. It includes your icons and backgrounds.
+   machine. It includes the icons and backgrounds you added that it uses.
+4. Click the pin on its right: a pinned backup is kept until you delete it.
 
 **Restore** puts a backup back, after taking a safety backup of what you
 have now. Unlike an export, a backup holds the whole app: dashboards,
-settings and a scrambled copy of your password, but never a sign-in.
+settings, your icons and backgrounds, and Discovery, but never the admin
+password (**Restore** asks for a new one) or a sign-in.
 More: [Backups](#backups).
 
 ### Tour 11: On your phone
