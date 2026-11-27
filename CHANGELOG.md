@@ -241,7 +241,10 @@ background picker and message in HOPS look and read the same.
   bubble*, *Sticky note*, *Pinned note*, *Taped note* or *Index card*.
   A pinned note can have a push pin, a round pin or a flat pin in any
   colour, or a brass or silver thumbtack; a taped note's tape can go across
-  the top, the top corners or all four corners.
+  the top, the top corners or all four corners. You can also choose which
+  side a bubble's tail or bubbles are on, where a pin goes (at the left or
+  right, the note can droop from it), and which corner of a sticky note is
+  folded.
   The Sample shows them on its Home and Look tabs.
 - **Take everything out, then delete folder** on a folder's right-click
   menu, in one **Undo** step.
