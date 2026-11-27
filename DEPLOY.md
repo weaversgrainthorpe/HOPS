@@ -402,7 +402,8 @@ flags. Everything else, the port included, is set in HOPS under
 | `--host <address>` | _(not given)_ | Emergency override only: the address to listen on, in place of **Settings › Global settings › Server › Listen on** (use that setting instead). Kept so older service files with `--host 127.0.0.1` still work; while it is given, the Listen on row says so and can't be changed. Remove it from the service's command line to choose in Settings again. |
 
 `hops --help` lists them, and the two commands: `reset-password` (below)
-and `unpack-backup <file.db.gz>`, which unpacks a backup beside it so it can
+and `unpack-backup <file.db.gz>`, which unpacks a backup beside it, as
+`unpacked-<its name>.db` (a name Settings › Backups doesn't list), so it can
 be put back by hand (see [Database problems](#database-problems)). Any other flag is an error and HOPS will not
 start. (In particular, `--frontend` from HOPS 2.1 and earlier no longer
 exists; remove it from old service files.)
@@ -645,8 +646,13 @@ yours once you sign out. **About HOPS** says which applies.
 
 ## Upgrading
 
-HOPS backs up its database every time it starts. Settings, dashboards and
-uploads are kept across upgrades.
+HOPS backs up its database every time it starts. The first time a newer
+HOPS starts on your data, it first makes a safety backup, before it changes
+anything: pinned, and named *Before the upgrade to* the new version on the
+Backups page (`hops-backup-<date>_pre-upgrade-to-<version>.db.gz`). If it
+can't be made, a notice says why, nothing is converted, and HOPS tries again
+each time it starts. Settings, dashboards and uploads are kept across
+upgrades.
 
 - **install.sh or Proxmox:** run the install.sh command again (for Proxmox,
   inside the container: `pct enter <ID>` first). It keeps the previous
@@ -663,8 +669,8 @@ first brings your dashboards to a finer grid (see [Upgrading from 3.0 or
 ### Upgrading from 3.0 or 3.1
 
 **The upgrade is automatic.** Start 3.2 on your existing data folder. On the
-first start, just before it converts anything, HOPS takes a **protected
-backup** named `hops-backup-<date>_pre-3.2-upgrade.db.gz` in `backups/`. Nothing
+first start, before it changes anything, HOPS takes a **protected
+backup** (its safety backup before the upgrade) named `hops-backup-<date>_pre-3.2-upgrade.db.gz` in `backups/`. Nothing
 changes on screen: every box keeps its place and size.
 
 - If that backup can't be made, HOPS converts nothing and says so; the data
@@ -696,10 +702,11 @@ restore the copy taken before the upgrade (step 3 below). To go back:
    `hops unpack-backup backups/hops-backup-<date>_pre-3.2-upgrade.db.gz` (on
    Linux, for example, `sudo -u hops /opt/hops/hops unpack-backup
    /var/lib/hops/backups/hops-backup-<date>_pre-3.2-upgrade.db.gz`). It writes
-   `hops-backup-<date>_pre-3.2-upgrade.db` beside it.
+   `unpacked-hops-backup-<date>_pre-3.2-upgrade.db` beside it.
 3. In the data folder, move `hops.db` aside, along with `hops.db-wal` and
    `hops.db-shm` if they are there.
-4. Copy `backups/hops-backup-<date>_pre-3.2-upgrade.db` to `hops.db`.
+4. Move `backups/unpacked-hops-backup-<date>_pre-3.2-upgrade.db` into the
+   data folder as `hops.db`.
 5. A 3.2 backup never holds the admin password, so give it one: still with
    the 3.2 program, run `hops reset-password` (see [Command-line options](#command-line-options)) and note the temporary password it prints.
 6. Put the 3.1.0 program in place of the 3.2 one and start it. Sign in with
@@ -783,10 +790,13 @@ show empty or broken dashboards). To go back:
 2. If the copy ends in `.db.gz` (made by 3.2 or later), unpack it first with
    the 3.x program still in place: `hops unpack-backup
    backups/hops-backup-<date>_pre-v3-migration.db.gz`. It writes
-   `hops-backup-<date>_pre-v3-migration.db` beside it.
+   `unpacked-hops-backup-<date>_pre-v3-migration.db` beside it.
 3. In the data folder, move `hops.db` aside, along with `hops.db-wal` and
    `hops.db-shm` if they are there.
-4. Copy `backups/hops-backup-<date>_pre-v3-migration.db` to `hops.db`.
+4. If you unpacked it in step 2, move
+   `backups/unpacked-hops-backup-<date>_pre-v3-migration.db` into the data
+   folder as `hops.db`; otherwise copy
+   `backups/hops-backup-<date>_pre-v3-migration.db` to `hops.db`.
 5. A copy made by 3.2 or later holds no admin password: still with the 3.x
    program, run `hops reset-password` (see [Command-line options](#command-line-options)) and note the temporary password it prints.
 6. Put the v2.2.1 program in place of the 3.x one and start it, and sign in
@@ -825,8 +835,9 @@ the Backups page (shown only when it would delete something), which first
 lists exactly what it would delete.
 
 Backups you **create** or **upload**, the safety backups before a restore or a
-factory reset, and the ones taken before the move from HOPS 2
-(**pre-v3-migration**) or the 3.2 upgrade (**pre-3.2-upgrade**) start pinned: never deleted automatically, and not
+factory reset, and the ones taken before an upgrade (**pre-upgrade-to-<version>**;
+for the move from HOPS 2 **pre-v3-migration**, for the 3.2 upgrade
+**pre-3.2-upgrade**) start pinned: never deleted automatically, and not
 counted. The pin on the right of each row changes it, either way.
 
 Upgrading from 3.0 or 3.1, which had three backup settings: a changed
@@ -975,11 +986,13 @@ Restore a backup from **Settings › Backups**. If HOPS can't start at all:
 
 1. Stop HOPS.
 2. Pick a backup in `backups/`. One ending in `.db.gz` must be unpacked
-   first: `hops unpack-backup backups/<its name>.db.gz` writes `<its
-   name>.db` beside it (a `.db` one, from 3.1 or older, is used as it is).
+   first: `hops unpack-backup backups/<its name>.db.gz` writes
+   `unpacked-<its name>.db` beside it (a `.db` one, from 3.1 or older, is
+   used as it is).
 3. In the data folder, move `hops.db`, `hops.db-wal` and `hops.db-shm` (if
    present) aside.
-4. Copy that `.db` file to `hops.db`.
+4. Move the unpacked file into the data folder as `hops.db` (copy a `.db`
+   one, so the backup stays in the list).
 5. Run `hops reset-password` (see [Command-line options](#command-line-options))
    and note the temporary password: a backup holds no admin password.
 6. Start HOPS and sign in with it; HOPS asks you to choose a new one.

@@ -570,26 +570,34 @@ background picker and message in HOPS look and read the same.
   and backgrounds and their categories, Discovery and its categories, and
   every Global setting) and what it never holds (the admin password, who is
   signed in, or the theme, which each browser keeps), when HOPS takes one
-  (when it starts, before each change is saved, and before a restore or a
-  factory reset), and what **Download** gives. Each backup's row shows when
-  it was made, what made it in plain words (*When HOPS started*, *Before a
-  change*, *You made it*, *Added from a file*, *Before a restore*, *Before a
-  factory reset*, *Before the move from HOPS 2*, *Before the 3.2 upgrade*)
-  and its size.
+  (when it starts, before each change is saved, and before an upgrade, a
+  restore or a factory reset), and what **Download** gives. Each backup's row
+  shows when it was made, what made it in plain words (*When HOPS started*,
+  *Before a change*, *You made it*, *Added from a file*, *Before a restore*,
+  *Before a factory reset*, *Before the move from HOPS 2*, *Before the 3.2
+  upgrade*, *Before the upgrade to 3.2.1* and so on) and its size.
+- **A safety backup before every upgrade.** The first time a newer HOPS
+  starts on your data, it backs the data up before it changes anything, and
+  pins that backup (*Before the upgrade to* the new version). One upgrade
+  makes one: when the data also needs converting (from HOPS 2, or a 3.0 or
+  3.1 layout), this is the backup before the conversion. If it can't be
+  made, a notice says why, nothing is converted, and HOPS tries again each
+  time it starts. Restarting the same version makes none.
 - **Pin a backup to keep it.** "HOPS keeps every backup you pin, plus your
   newest N others", where N is **Number of backups kept** (100 by default).
   The pin on the right of each row keeps a backup until you delete it, and a
   pinned one doesn't count towards the number. Backups you make or add, and
-  the safety backups before a restore, a factory reset, the move from HOPS 2
-  or the 3.2 upgrade, start pinned. A new backup is always made; **Clean up now** shows only when it
+  the safety backups before an upgrade, a restore or a factory reset, start
+  pinned. A new backup is always made; **Clean up now** shows only when it
   would delete something, and says which deleted pictures go with it.
 - **A backup never holds the admin password.** **Restore** asks for a new
   one, twice, and the restored HOPS has it from its first moment. A backup
   added from a file loses any password it held.
 - **Backups take about a sixth of the room:** new ones are stored
   compressed. To put one back by hand when HOPS can't start,
-  `hops unpack-backup <file>` unpacks it beside itself (see the Installation
-  & Deployment Guide).
+  `hops unpack-backup <file>` unpacks it beside itself, as
+  `unpacked-<its name>.db`, which the Backups page doesn't list (see the
+  Installation & Deployment Guide).
 - **Backups carry the backgrounds list** (your backgrounds and their
   categories), and a restore puts it back.
 - **Every backup is checked:** right after it is made (one that fails its
@@ -659,14 +667,10 @@ background picker and message in HOPS look and read the same.
 ### Fixed
 
 - **What a backup holds is said truly.** 3.1's notes and its export dialog
-  said the theme is in a backup; it isn't: each browser keeps its own. And
-  HOPS takes a protected backup before an upgrade only when it converts your
-  data (from HOPS 2, or a 3.0 or 3.1 layout), not before every upgrade; an
-  ordinary upgrade gets the usual backup when HOPS starts.
+  said the theme is in a backup; it isn't: each browser keeps its own.
 - **A backup that fails says which one,** in plain words, for every kind of
-  backup (before, one HOPS made by itself or added from a file could show its
-  file-name tag).
-
+  backup. Before, a backup HOPS made by itself, or one added from a file,
+  could show its file-name tag instead.
 - **Imports from Homer, Dashy and Heimdall list everything they leave
   out,** one line each, starting *Not brought in:*, with what to do where
   there is something to do. Before, tags, themes, header links, Dashy's

@@ -3492,7 +3492,8 @@ The page starts with what a backup holds, when HOPS takes one, what
 a file** does. Then each backup has its own row: when it was made, what made
 it (*When HOPS started*, *Before a change*, *You made it*, *Added from a file*,
 *Before a restore*, *Before a factory reset*, *Before the move from HOPS 2*,
-*Before the 3.2 upgrade*, or *Other* for a file HOPS doesn't recognise), and
+*Before the 3.2 upgrade*, *Before the upgrade to* a later version, or *Other*
+for a file HOPS doesn't recognise), and
 its size. On the right are **Download**, **Restore**, **Delete** and the pin.
 
 - **Create backup**: make one now.
@@ -3503,8 +3504,7 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
 - **The pin**: a pinned backup (the filled pin) is kept until you delete it,
   and doesn't count towards **Number of backups kept**. Click the pin to pin
   or unpin a backup. Backups you make or add from a file, and the safety
-  backups before a restore, a factory reset, the move from HOPS 2 or the 3.2
-  upgrade, start pinned; the
+  backups before an upgrade, a restore or a factory reset, start pinned; the
   automatic ones (when HOPS starts, before a change) start unpinned. An
   unpinned backup of any kind takes its turn with the others (see
   [Retention](#retention)).
