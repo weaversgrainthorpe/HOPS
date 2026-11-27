@@ -7,9 +7,7 @@ const api = vi.hoisted(() => ({
 	getIcons: vi.fn(),
 	getIconCategories: vi.fn(),
 	getIconUsage: vi.fn(),
-	deleteIcon: vi.fn(),
-	getIconWebAddresses: vi.fn(),
-	copyIconIntoHops: vi.fn()
+	deleteIcon: vi.fn()
 }));
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
@@ -34,7 +32,6 @@ beforeEach(() => {
 	api.getIcons.mockResolvedValue([]);
 	api.getIconCategories.mockResolvedValue([]);
 	api.getIconUsage.mockResolvedValue({ fetchedAt: 'now', icons: {} });
-	api.getIconWebAddresses.mockResolvedValue({ addresses: [], running: false, fetchedAt: 'now' });
 	names.load.mockReset();
 	names.load.mockResolvedValue({ suggest: [], known: new Set(['mdi:server']) });
 });
@@ -101,51 +98,18 @@ describe('TileIconField: a deleted picture is never kept (R2)', () => {
 	}
 });
 
-// Task 156: an icon still at another site's address (HOPS couldn't copy it in) is marked with why,
-// never offered as an "online" picture; Retry copies it (one request) and the field uses the copy.
-describe('TileIconField: an icon not copied into HOPS yet', () => {
+// Task 195: an icon at another site's address (put in by hand: HOPS copies them in or removes them only
+// when older data arrives) is never shown, says so, and has no Retry (HOPS never tries again by itself).
+describe('TileIconField: an icon at another site', () => {
 	const WEB = 'https://cdn.example.invalid/logo.png';
-
-	it('says why, and Retry copies it and uses the copy', async () => {
-		api.getIconWebAddresses.mockResolvedValue({ addresses: [{ url: WEB, reason: 'no answer within 5 seconds', uses: [] }], running: false, fetchedAt: 'now' });
-		api.copyIconIntoHops.mockResolvedValue({ copied: { [WEB]: '/icons/addr-1.png' }, failed: {} });
+	it('shows HOPS\'s generic icon and says what to do, with no Retry', async () => {
 		render(TileIconField, { props: { iconUrl: WEB } });
-		await waitFor(() =>
-			expect(document.querySelector('[data-not-copied]')?.textContent).toContain("Not copied into HOPS yet: no answer within 5 seconds. It shows HOPS's generic icon until a copy works. Click Retry to copy it into HOPS now.")
+		expect(screen.getByTestId('icon-outside-note').textContent).toContain(
+			"This icon is a picture at a web address on another site, so it shows HOPS's generic icon and can't be saved. Click Edit icon and pick another, or copy the picture in with From address there."
 		);
-		expect(screen.getByTestId('icon-summary-text').textContent).toContain('Not copied into HOPS yet (from cdn.example.invalid)');
-		// Task 166 (owner, NE17): never loaded from the other site: HOPS's generic icon is drawn instead.
 		expect(screen.getByTestId('icon-summary-image').getAttribute('src')).toBe(GENERIC_ICON_PICTURE);
 		expect(document.body.innerHTML).not.toContain('src="https://cdn.example.invalid');
-		expect(document.body.textContent).not.toMatch(/Online only|Web image/);
-		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-		await waitFor(() => expect(api.copyIconIntoHops).toHaveBeenCalledWith(WEB));
-		await waitFor(() => expect(document.querySelector('[data-not-copied]')).toBeNull());
-	});
-
-	it('a failed Retry is said, and the mark stays', async () => {
-		api.copyIconIntoHops.mockResolvedValue({ copied: {}, failed: { [WEB]: 'the site answered with an error (HTTP 404 Not Found)' } });
-		render(TileIconField, { props: { iconUrl: WEB } });
-		await fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
-		await waitFor(() =>
-			expect(screen.getByRole('alert').textContent).toBe(
-				`Couldn't copy "${WEB}" into HOPS: the site answered with an error (HTTP 404 Not Found). Check that the address opens in your browser, then click Retry.`
-			)
-		);
-		expect(document.querySelector('[data-not-copied]')?.textContent).toContain('Not copied into HOPS yet: the site answered with an error (HTTP 404 Not Found).');
-	});
-});
-
-// Follow-up (nit): when why can't be read, it is said in one plain clause (no two colons in a row).
-describe('TileIconField: why not known', () => {
-	it("says HOPS couldn't be asked why", async () => {
-		api.getIconWebAddresses.mockRejectedValue(new Error('HOPS is not answering'));
-		render(TileIconField, { props: { iconUrl: 'https://cdn.example.invalid/x.png' } });
-		await waitFor(() =>
-			expect(document.querySelector('[data-not-copied]')?.textContent).toContain(
-				"Not copied into HOPS yet: HOPS couldn't be asked why (HOPS is not answering). It shows HOPS's generic icon until a copy works. Click Retry to copy it into HOPS now."
-			)
-		);
-		expect(document.querySelector('[data-not-copied]')?.textContent).not.toMatch(/: [^:]*: /);
+		expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+		expect(document.body.textContent).not.toContain('Not copied into HOPS yet');
 	});
 });

@@ -22,20 +22,16 @@
   import BackgroundList, { type Picture } from './BackgroundList.svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import SourceTag from '$lib/components/shared/SourceTag.svelte';
-  import { isOutsideBackground, NOT_COPIED, notCopiedText, notTriedWords } from '$lib/backgrounds/backgroundManage';
+  import { isOutsidePicture } from '$lib/utils/hopsPicture';
   import Icon from '@iconify/svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { ACTIONS } from '../shared/actions';
   import { BACKGROUND_PRESETS } from '$lib/constants/backgrounds';
-  import { copyBackgroundsIntoHops, getBackgroundWebAddresses } from '$lib/utils/api';
   import ColorPicker from './ColorPicker.svelte';
   import OpacitySlider from './OpacitySlider.svelte';
   import { BACKGROUND_HINTS } from '$lib/components/background/backgroundCapabilities';
   import AmountField from '$lib/components/shared/AmountField.svelte';
   import { amountProblem, unitText } from '$lib/settings/units';
   import { untrack } from 'svelte';
-  import { errorReason } from '$lib/utils/errors';
   import { isSafeBackgroundUrl, cssUrl } from '$lib/components/background/backgroundUrl';
   import { isKnownTransition, isTransitionAlias, randomTransition, slideshowTransition, type TransitionName } from '$lib/components/background/backgroundTransitions';
   import { folderColourFromBackground } from '$lib/components/background/legacyFolderColour';
@@ -259,70 +255,11 @@
     }
   }
 
-  // ── Not copied into HOPS yet (Task 155): HOPS copies every background that arrives as a web
-  // address into HOPS by itself (on import, and once when it was updated). One it couldn't copy is
-  // still a web address here: it keeps the mark, with why (GET /api/backgrounds/web-addresses), and
-  // Retry copies it now (the From address fetcher) and uses the copy.
-  const outsideSlides = $derived(slideshowImages.filter((u) => isOutsideBackground(u)));
-  const outsideNow = $derived(
-    backgroundType === 'image' ? (isOutsideBackground(singleImageUrl) ? [singleImageUrl.trim()] : []) : backgroundType === 'slideshow' ? outsideSlides : []
-  );
-  let copying = $state(false);
-  let copyProblems = $state<string[]>([]);
-  /** Why each address couldn't be copied, as HOPS last tried (absent: not known). */
-  let notCopiedWhy = $state<Record<string, string>>({});
-  let whyLoaded = false;
-
-  $effect(() => {
-    if (outsideNow.length === 0 || whyLoaded) return;
-    whyLoaded = true;
-    untrack(() => {
-      getBackgroundWebAddresses()
-        .then((r) => {
-          const why: Record<string, string> = {};
-          for (const a of r.addresses) if (a.reason) why[a.url] = a.reason;
-          notCopiedWhy = why;
-        })
-        .catch((e) => {
-          copyProblems = [`Couldn't read why ${outsideNow.length === 1 ? 'this background is' : 'these backgrounds are'} not copied into HOPS yet: ${errorReason(e).replace(/[.\s]*$/, '.')} Retry still works.`];
-        });
-    });
-  });
-
-  /** The mark's words for one address. */
-  function markText(url: string): string {
-    return `${notCopiedText(notCopiedWhy[url.trim()])} Until a copy works, only the colour behind it shows. Click Retry to copy it into HOPS now.`;
-  }
-
-  /** Retry: copy every web address this background uses into HOPS now, and use the copies. */
-  async function tryAgainCopy() {
-    const urls = [...outsideNow];
-    if (urls.length === 0) return;
-    copying = true;
-    copyProblems = [];
-    let last = '';
-    try {
-      const res = await copyBackgroundsIntoHops(urls);
-      if (backgroundType === 'image') {
-        const got = res.copied[singleImageUrl.trim()];
-        if (got) singleImageUrl = last = got;
-      } else {
-        slideshowImages = slideshowImages.map((u) => {
-          const got = res.copied[u];
-          if (got) last = got;
-          return got ?? u;
-        });
-      }
-      notCopiedWhy = { ...notCopiedWhy, ...res.failed };
-      copyProblems = Object.entries(res.failed).map(([url, why]) => `Couldn't copy "${maskUrlSecrets(url)}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`);
-      if (res.notTried?.length) copyProblems = [...copyProblems, notTriedWords(res.notTried.length, 'background', 'Retry')];
-    } catch (e) {
-      copyProblems = [`Couldn't copy into HOPS: ${errorReason(e).replace(/[.\s]*$/, '.')} Click Retry.`];
-    } finally {
-      copying = false;
-    }
-    if (last) await pictureList?.added(last);
-  }
+  // A background at an outside address (put in the database by hand: HOPS copies them in or removes
+  // them only when old data arrives, Task 195): never shown, and a save refuses it, so it is said here.
+  const outsideSlides = $derived(slideshowImages.filter((u) => isOutsidePicture(u)));
+  const OUTSIDE_TEXT =
+    "This background is at a web address on another site, so only the colour behind it shows and it can't be saved. Choose another below, or copy it in with From address.";
 
   function handleToggleImage(image: Picture) {
     if (backgroundType === 'slideshow') {
@@ -673,23 +610,20 @@
       <p class="field-error" role="alert">{URL_RULE}</p>
     {:else}
       <div class="chosen">
-        {#if isOutsideBackground(singleImageUrl)}
+        {#if isOutsidePicture(singleImageUrl)}
           <!-- Never loaded from the other site (Task 166): the picture's place, with the mark beside it. -->
-          <span class="chosen-preview not-copied-preview" role="img" aria-label="Not copied into HOPS yet, so it isn't shown" title="Not copied into HOPS yet, so it isn't shown"><Icon icon="mdi:image-off-outline" width="32" /></span>
+          <span class="chosen-preview not-copied-preview" role="img" aria-label="A background on another site, so it isn't shown"><Icon icon="mdi:image-off-outline" width="32" /></span>
         {:else}
           <img class="chosen-preview" src={presetUrl(singleImageUrl)} alt={`Preview of ${pictureName(singleImageUrl)}`} />
         {/if}
         <div class="chosen-meta">
           <span class="chosen-name">{pictureName(singleImageUrl)}</span>
-          {#if isOutsideBackground(singleImageUrl)}
-            <span><SourceTag text={NOT_COPIED} /></span>
-            <p class="muted small online-tip" data-not-copied>{markText(singleImageUrl)}</p>
-            <div><ActionButton action="retry" small busy={copying} onclick={() => void tryAgainCopy()} /></div>
+          {#if isOutsidePicture(singleImageUrl)}
+            <p class="alert-warning field-note" role="status" data-outside-note>{OUTSIDE_TEXT}</p>
           {/if}
         </div>
       </div>
     {/if}
-    {#each copyProblems as p (p)}<p class="field-error" role="alert">{p}</p>{/each}
   </div>
 {/if}
 
@@ -914,10 +848,9 @@
         {#each slideshowImages as imageUrl, index}
           <div class="selected-image" class:unsafe={!isSafeBackgroundUrl(imageUrl)}>
             {#if isSafeBackgroundUrl(imageUrl)}
-              {#if isOutsideBackground(imageUrl)}
+              {#if isOutsidePicture(imageUrl)}
                 <!-- Never loaded from the other site (Task 166). -->
-                <span class="not-copied-preview" role="img" aria-label="Slide {index + 1}: not copied into HOPS yet, so it isn't shown"><Icon icon="mdi:image-off-outline" width="28" /></span>
-                <span class="slide-online" title={markText(imageUrl)}><SourceTag text={NOT_COPIED} /></span>
+                <span class="not-copied-preview" role="img" aria-label="Slide {index + 1}: a background on another site, so it isn't shown"><Icon icon="mdi:image-off-outline" width="28" /></span>
               {:else}
                 <img src={presetUrl(imageUrl)} alt="Slide {index + 1}" />
               {/if}
@@ -937,19 +870,14 @@
     {#if unsafeImages.length > 0}
       <p class="field-error" role="alert">
         {unsafeImages.length === 1 ? 'This saved image' : `${formatCount(unsafeImages.length)} saved images`} can't be used as a background
-        (not http(s), /backgrounds/… or /presets/…): {unsafeImages.slice(0, 3).join(', ')}{unsafeImages.length > 3 ? ', …' : ''}. Remove {unsafeImages.length === 1 ? 'it' : 'them'} to save.
+        (not one of HOPS's own backgrounds): {unsafeImages.map((u) => maskUrlSecrets(u)).slice(0, 3).join(', ')}{unsafeImages.length > 3 ? ', …' : ''}. Remove {unsafeImages.length === 1 ? 'it' : 'them'} to save.
       </p>
     {/if}
     {#if outsideSlides.length > 0}
-      <div class="muted small online-tip" data-not-copied>
-        <p>HOPS couldn't copy {outsideSlides.length === 1 ? 'one background' : `${formatCount(outsideSlides.length)} backgrounds`} in this slideshow into HOPS yet, so the slideshow skips {outsideSlides.length === 1 ? 'it' : 'them'} until a copy works (HOPS never loads a background from another site). Click Retry to try again:</p>
-        <ul>
-          {#each outsideSlides as u (u)}<li>{maskUrlSecrets(u)}: {notCopiedWhy[u] ? notCopiedWhy[u].replace(/[.\s]*$/, '.') : "HOPS hasn't tried to copy it yet."}</li>{/each}
-        </ul>
-      </div>
-      <div><ActionButton action="retry" small busy={copying} onclick={() => void tryAgainCopy()} /></div>
+      <p class="alert-warning field-note" role="status" data-outside-note>
+        {outsideSlides.length === 1 ? 'One background' : `${formatCount(outsideSlides.length)} backgrounds`} in this slideshow {outsideSlides.length === 1 ? 'is' : 'are'} at a web address on another site, so the slideshow skips {outsideSlides.length === 1 ? 'it' : 'them'} and can't be saved. Remove {outsideSlides.length === 1 ? 'it' : 'them'} with ×: {outsideSlides.map((u) => maskUrlSecrets(u)).join(', ')}.
+      </p>
     {/if}
-    {#each copyProblems as p (p)}<p class="field-error" role="alert">{p}</p>{/each}
   </div>
 {/if}
 
@@ -1241,7 +1169,7 @@
     border-top: 1px solid var(--border);
   }
 
-  /* The chosen picture (one picture): its preview, its name, and the Not copied into HOPS yet mark when it is still a web address. */
+  /* The chosen picture (one picture): its preview, its name, and a note when it is at a web address on another site (Task 195). */
   .label-text {
     display: block;
     margin-bottom: 0.5rem;
@@ -1276,8 +1204,7 @@
     overflow-wrap: anywhere;
   }
 
-  .chosen-none,
-  .online-tip {
+  .chosen-none {
     margin: 0;
   }
 
@@ -1287,12 +1214,6 @@
 
   .small {
     font-size: var(--font-small);
-  }
-
-  .slide-online {
-    position: absolute;
-    left: 0.25rem;
-    bottom: 0.25rem;
   }
 
   /* .btn-primary, .btn-secondary and .spin styles are defined globally in app.css */

@@ -77,8 +77,8 @@ describe('import choices', () => {
 // and the dialog says so while it imports.
 describe('pictures copied in from other sites', () => {
 	it('names each kind, and nothing when there are none', () => {
-		expect(copyInLine({ backgrounds: 3, icons: 5 })).toBe('3 backgrounds and 5 icons will be copied into HOPS from other sites');
-		expect(copyInLine({ backgrounds: 1 })).toBe('1 background will be copied into HOPS from other sites');
+		expect(copyInLine({ backgrounds: 3, icons: 5 })).toBe('3 backgrounds and 5 icons at web addresses on other sites: HOPS tries once to copy each into HOPS, and removes any it can\'t (listed on Settings › Database › Removed pictures)');
+		expect(copyInLine({ backgrounds: 1 })).toBe('1 background at a web address on another site: HOPS tries once to copy it into HOPS, and removes any it can\'t (listed on Settings › Database › Removed pictures)');
 		expect(copyInLine({ backgrounds: 0, icons: 0 })).toBeNull();
 		expect(copyInLine(undefined)).toBeNull();
 	});

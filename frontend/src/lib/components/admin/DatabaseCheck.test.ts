@@ -3,12 +3,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('$lib/utils/api', async (orig) => ({
   ...(await orig<typeof import('$lib/utils/api')>()),
   getDatabaseCheck: vi.fn(),
-  startDatabaseCheck: vi.fn()
+  startDatabaseCheck: vi.fn(),
+  removeOutsidePictures: vi.fn()
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import DatabaseCheck from './DatabaseCheck.svelte';
-import { getDatabaseCheck, startDatabaseCheck } from '$lib/utils/api';
+import { getDatabaseCheck, startDatabaseCheck, removeOutsidePictures } from '$lib/utils/api';
 import type { CheckPart, CheckResult, CheckStatus } from '$lib/utils/databaseCheck';
 
 // Task 169: Check database (on Settings › Database since Task 172). Each state is said in plain words; "couldn't check"
@@ -36,6 +37,44 @@ describe('DatabaseCheck', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  // Task 195: pictures at outside addresses left in HOPS's data (put in by hand) are listed with where
+  // they are used; Remove them first shows what would go, in place, with Cancel (rulebook 32), then
+  // removes exactly those (by key), says so, and checks again.
+  it('outside pictures: listed, then Remove them shows what would go, and removes exactly those', async () => {
+    const outside: CheckPart = {
+      part: 'outside',
+      state: 'problems',
+      problems: 1,
+      outside: [{ address: 'https://192.0.2.10/a.png', picture: 'icon', key: 'k1', iconUses: [{ kind: 'dashboard', id: 'd1', name: 'Home', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home' }] }]
+    };
+    vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ parts: [outside] })));
+    vi.mocked(startDatabaseCheck).mockResolvedValue({ started: true, status: idle(result({ parts: [{ part: 'outside', state: 'ok', problems: 0, outside: [] }] })) });
+    vi.mocked(removeOutsidePictures).mockResolvedValue({ removed: 1, builtIn: 0, gone: 0, recordId: 4 });
+    render(DatabaseCheck);
+    const box = await screen.findByTestId('database-check-outside');
+    expect(box.textContent?.replace(/\s+/g, ' ')).toContain('1 picture is at a web address on another site.');
+    expect(screen.getByTestId('database-check-outside-found').textContent?.replace(/\s+/g, ' ')).toContain("HOPS's database is sound, but 1 picture is at a web address on another site");
+    expect(screen.queryByTestId('database-check-ok')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Locate Home' })).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove them' }));
+    const panel = screen.getByRole('region', { name: 'Remove them preview' });
+    expect(panel.textContent?.replace(/\s+/g, ' ')).toContain('This picture would be removed from every place');
+    expect(panel.textContent).toContain('https://192.0.2.10/a.png');
+    expect(removeOutsidePictures).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove them' }));
+    expect(removeOutsidePictures).toHaveBeenCalledWith(['k1']);
+    const done = await screen.findByTestId('database-check-outside-removed');
+    expect(done.textContent?.replace(/\s+/g, ' ')).toContain('Removed 1 picture. They are listed on Settings › Database › Removed pictures.');
+    expect(screen.queryByTestId('database-check-outside')).toBeNull();
+  });
+
+  it("outside pictures it couldn't look for: couldn't check, never none found", async () => {
+    vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ parts: [{ part: 'outside', state: 'couldnt', problems: 0, reason: "HOPS couldn't look for them: the disk" }] })));
+    render(DatabaseCheck);
+    expect((await screen.findByTestId('database-check-couldnt')).textContent).toContain("the pictures at other sites' addresses: HOPS couldn't look for them: the disk");
+    expect(screen.queryByTestId('database-check-ok')).toBeNull();
   });
 
   it('no problems: says so, with when it was checked and how', async () => {

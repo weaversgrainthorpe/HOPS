@@ -899,20 +899,18 @@ stored on your HOPS server. Names from other icon sets can't be used. A
 picture you add is always kept in HOPS. Upload one and it is uploaded and
 used. Add one **From address** and HOPS fetches it once and keeps its own
 copy. When an icon arrives as a web address on another site (an imported
-Homer, Dashy, Heimdall or HOPS file, or a tile, folder, tab, detector or
-category icon saved by an older HOPS),
-HOPS copies it into **Your icons** (category **Uploads**) by itself and
-uses that copy: an import does it as the file comes in, and older data is
-done once, when HOPS is updated, before it starts showing pages. The same
-picture twice is one icon. If the address is one of the Dashboard
-Icons that come with HOPS, HOPS uses its own copy. One HOPS couldn't
-copy (the site didn't answer, it isn't a picture, it is too large, or it
-is an address HOPS doesn't fetch from) is never shown from that site:
-HOPS shows its generic icon there until a copy works. Its icon field says
-**Not copied into HOPS yet**, with why, and **Retry** copies it now. **Settings › Icons**
-lists every one, with why and where it is used; the import's result and a
-notice after an update say how many (one notice for backgrounds and icons).
-Each place there has **Locate** (and **Edit…** for a tile). Click **Retry** if the site was only down for a while, or if the row says HOPS has its own copy. If the site will never work, pick another icon: **Edit…** on a tile opens its editor; for a folder, tab or dashboard, **Locate** it, then change its icon there. The address leaves the list once nothing uses it.
+Homer, Dashy, Heimdall or HOPS file, a restored backup, or a tile, folder,
+tab, detector or category icon saved by an older HOPS), HOPS tries **once**
+to copy it into **Your icons** (category **Uploads**) and uses that copy: an
+import does it as the file comes in, and older data is done once, on the
+first start after HOPS is updated or a backup is restored, before it starts
+showing pages. The same picture twice is one icon. If the address is one of
+the Dashboard Icons that come with HOPS, HOPS uses its own copy. One HOPS
+couldn't copy (the site said it isn't there, HOPS couldn't reach the site,
+it isn't a picture, it is too large, or the time ran out) is **removed**:
+the place shows HOPS's generic icon. HOPS never tries again by itself. See
+[Pictures HOPS removed](#pictures-hops-removed). To use the picture again,
+copy it in with **From address**, then choose it.
 If HOPS couldn't reach the network at all when it was updated, it tries
 again at the next start: at up to three starts in all.
 **Settings › Icons › Offline** shows the counts. The largest icon file you
@@ -2224,20 +2222,16 @@ For backgrounds:
 - Every background is kept in HOPS. Upload one and it is uploaded and
   used. Add one **From address** and HOPS fetches it once and keeps its own
   copy. When a background arrives as a web address on another site (in an
-  imported file, or saved by an older HOPS), HOPS copies it into **Your
-  backgrounds** (category **Uploads**) by itself and uses that copy: an
-  import does it as the file comes in, and older data is done once, when
-  HOPS is updated, before it starts showing pages. The same address twice
-  is one copy.
-- A background HOPS couldn't copy (the site didn't answer, it isn't a
-  picture, it is too large, or it is an address HOPS doesn't fetch from)
-  is never shown from that site: that place shows only the colour behind
-  it until a copy works. It is marked **Not copied into HOPS yet**, with why, and
-  **Retry** copies it now. **Settings › Backgrounds** lists every
-  one, with why and where it is used; the import's result and a notice
-  after an update say how many. Each place there has **Locate** and
-  **Edit…**: if an address will never work, pick another background with
-  **Edit…**, and the address leaves the list once nothing uses it.
+  imported file, a restored backup, or saved by an older HOPS), HOPS tries
+  **once** to copy it into **Your backgrounds** (category **Uploads**) and
+  uses that copy: an import does it as the file comes in, and older data is
+  done once, on the first start after HOPS is updated or a backup is
+  restored, before it starts showing pages. The same address twice is one
+  copy.
+- A background HOPS couldn't copy is **removed**: a single background goes
+  back to what's behind it, and a slideshow keeps playing the rest of its
+  backgrounds (one left with none shows what's behind it). HOPS never tries
+  again by itself. See [Pictures HOPS removed](#pictures-hops-removed).
 - **Image fit**: *Cover* (fills the whole area, keeps the background's shape,
   so its edges may be cut off), *Contain* (shows the whole background, keeping
   its shape, with empty space at the sides or top) or *Fill* (stretches the
@@ -3439,6 +3433,11 @@ Good to know:
     `/api/webhook/<key>`): check those addresses yourself;
   - HOPS 2 settings with no HOPS 3 equivalent (see [What
     changes](#what-changes)).
+  - an icon or background at a web address on another site that HOPS
+    couldn't copy in. HOPS tries once to copy each one into HOPS as the
+    file comes in; one it can't is removed, said with why, and listed on
+    **Settings › Database › Removed pictures** (see [Pictures HOPS
+    removed](#pictures-hops-removed)).
 - If only part of a file could be imported, HOPS says *Imported, but not
   everything succeeded* and what was left out.
 - **Status checks.** Tiles imported from Homer, Dashy and Heimdall arrive
@@ -3542,7 +3541,11 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
   Icons** under **Uploads**, named after their file, so delete them there if
   you don't want them. The backgrounds list (your backgrounds and their
   categories) goes back to the backup's. A backup made by HOPS 3.1 or older
-  doesn't hold that list, so it stays as it was, and a notice says so.
+  doesn't hold that list, so it stays as it was, and a notice says so. On
+  its first start after a restore, HOPS tries once to copy into HOPS any
+  icon or background in the restored data that is at a web address on
+  another site, and removes the ones it can't (see [Pictures HOPS
+  removed](#pictures-hops-removed)).
 - **Clean up now** shows only when it would delete something: the unpinned
   backups older than your newest **Number of backups kept** (see
   [Retention](#retention)), for example after you lower the number. It shows
@@ -3584,7 +3587,8 @@ says when it last checked, runs the full check now, which reads every page
 of the file and checks every backup file too. The line beside it says when the last check ran and which
 kind it was (when HOPS started, before a backup, after a save, or Check
 database), and when the last full check ran. After a save that fixes a
-problem, HOPS checks again at once, so its notice goes. A check never changes anything.
+problem, HOPS checks again at once, so its notice goes. A check never changes anything; only
+**Remove them**, under **Outside pictures**, changes something.
 
 What you may see:
 
@@ -3631,14 +3635,57 @@ whole file was read or only a quick check of it), HOPS's tables, the links
 between records, and your saved data (how many dashboards, tabs, folders
 and tiles it checked, how many of the tiles are notes, and how many
 different icons and pictures they show). After **Check database** a fifth
-line, **Backups**, says how many backup files it checked and how many are
+line, **Outside pictures**, says whether any icon or background is still at a
+web address on another site (*none found*, or how many, listed below the
+result), and a sixth line, **Backups**, says how many backup files it checked and how many are
 damaged (for example *23 checked, 1 damaged: it is marked in the list on
 Settings › Backups*). A part that couldn't run says why, and one that wasn't
 run because the file is damaged says so.
 
+**Outside pictures.** HOPS copies pictures in from other sites only when
+older data arrives, so an icon or background still at a web address on
+another site was put in HOPS's database by hand, or by another program. It
+shows HOPS's generic icon, or what's behind it for a background, and a save
+that keeps it is refused. **Check database** lists each one with where it is
+used (each place with **Locate**, and **Edit…** for a tile). **Remove them**
+first shows, in place, exactly what would be removed, with **Cancel**; then
+**Remove them** takes them out of every place (nothing is fetched) and adds
+them to [Pictures HOPS removed](#pictures-hops-removed). One HOPS couldn't
+look for is said as *couldn't check*, never as *none found*.
+
 While a check runs, a bar shows which part it is on (for example
-*Checking your saved data (part 4 of 5)…*), and **Check database** shows
+*Checking your saved data (part 4 of 6)…*), and **Check database** shows
 that it is busy; clicking it again starts no second check.
+
+### Pictures HOPS removed
+
+HOPS shows only its own copy of a picture. When older data arrives (the
+first start after an update or a restore, or an import), HOPS tries once
+to copy each icon or background at a web address on another site into
+HOPS, and never again by itself. The ones it couldn't copy are removed and
+listed on **Settings › Database › Removed pictures** (in the Settings menu,
+under **Database**). The next time you open Settings, a notice says how many
+were copied in (and where they went) and how many were removed, with a link
+straight to that page; dismiss it once read. An import says the same in its
+result straight away.
+
+The page has one list for each time it happened, newest first: when, and
+what brought it (*When HOPS was updated*, *When a backup was restored*, *When
+"home.json" was imported*, or *With Remove them in Check database*). Each
+picture shows its old address (any password or key in it is left out), why
+it was removed, and where it was used (dashboard › tab › folder › tile, or
+a background), with **Locate** (and **Edit…** for a tile). The reasons are
+plain: *The site said this picture isn't there*, *Couldn't reach the site*,
+*That address isn't a picture*, *It is bigger than the largest … allowed*,
+or *Ran out of time*.
+
+- **Download text** and **Download CSV** save every list as a file
+  (`hops-removed-pictures-<date>.txt` or `.csv`), with each time in UTC.
+- **Delete** on a list asks first, then deletes that list (it changes
+  nothing else). HOPS never deletes one by itself, and a newer list never
+  replaces an older one.
+- To use a picture again, copy it in with **From address** on
+  **Settings › Icons** or **Settings › Backgrounds**, then choose it.
 
 ### Retention
 
@@ -4257,6 +4304,10 @@ they always showed as their folder tile anyway). A few things do change:
   sessions](#password-and-sessions)).
 - **The icon category *Found on your network* is now *Discovered*** (see
   [Icons](#icons)).
+- **Icons and backgrounds at web addresses on other sites** are copied into
+  HOPS once, on that first start, or removed if HOPS can't copy them; a
+  notice says how many and links to the list (see [Pictures HOPS
+  removed](#pictures-hops-removed)).
 
 Just before it converts anything, HOPS takes a **protected backup**, named
 `hops-backup-<date>_pre-3.2-upgrade.db`. It is never deleted

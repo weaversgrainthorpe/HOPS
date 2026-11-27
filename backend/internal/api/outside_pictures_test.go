@@ -377,7 +377,7 @@ func TestOutsidePass_UpgradeCopiesOrRemovesEverywhere(t *testing.T) {
 		t.Errorf("notice: %v", n[0])
 	}
 	txt := fmt.Sprint(n[0]["text"])
-	for _, w := range []string{"When HOPS was updated", "copied 3 pictures", "Your icons › Uploads", "Your backgrounds › Uploads", "removed 3 pictures", removedListPlace} {
+	for _, w := range []string{"When HOPS was updated", "copied 3 pictures", "Your icons › Uploads", "Your backgrounds › Uploads", "removed 3 pictures", "See which, where they were used and why:"} {
 		if !strings.Contains(txt, w) {
 			t.Errorf("notice text %q: want %q", txt, w)
 		}

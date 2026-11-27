@@ -7,7 +7,8 @@
    *     background picker for it (`oneditplace`, Settings › Backgrounds: PlaceBackgroundEditor);
    *   - a detector or category: Locate (its Settings page).
    * A place with nowhere to go has no buttons, never a dead one. More than PLACES_SHOWN: "Show all n".
-   * UsageGroup lists its places with it, and so do the "Not copied into HOPS yet" lists (Task 158).
+   * UsageGroup lists its places with it, and so do Removed pictures and Check database's outside
+   * pictures (Task 195).
    */
   import Button from '$lib/components/shared/Button.svelte';
   import { formatCount } from '$lib/utils/formatCount';
@@ -65,7 +66,7 @@
       tile={p.tile}
       icon={p.icon ?? ''}
       iconUrl={p.iconUrl ?? ''}
-      glyph={p.kind === 'dashboard' ? 'mdi:view-dashboard-outline' : p.kind === 'tab' ? 'mdi:tab' : p.kind === 'folder' || p.kind === 'detector-category' || p.kind === 'icon-category' || p.kind === 'background-category' ? 'mdi:folder-outline' : p.kind === 'detector' ? 'mdi:radar' : 'mdi:card-outline'}
+      glyph={p.kind === 'dashboard' ? 'mdi:view-dashboard-outline' : p.kind === 'tab' ? 'mdi:tab' : p.kind === 'folder' || p.kind === 'detector-category' || p.kind === 'icon-category' || p.kind === 'background-category' ? 'mdi:folder-outline' : p.kind === 'detector' ? 'mdi:radar' : p.kind === 'icon-library' || p.kind === 'background-list' ? 'mdi:image-outline' : 'mdi:card-outline'}
       deletable={false}
       label={p.name}
       onchanged={onplacechanged}

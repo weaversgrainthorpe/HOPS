@@ -18,7 +18,7 @@
   import NeedsBiggerScreen from '$lib/components/NeedsBiggerScreen.svelte';
   import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '$lib/stores/phoneScreen';
   import { globalNav, onGroupLinkClick } from '$lib/settings/globalNav';
-  import { SECTIONS, DISCOVERY_PAGES, DASHBOARD_PAGES, APP_TITLE, settingsDocumentTitle, pageTitleOverride } from '$lib/settings/settingsPages';
+  import { SECTIONS, DISCOVERY_PAGES, DASHBOARD_PAGES, DATABASE_PAGES, APP_TITLE, settingsDocumentTitle, pageTitleOverride } from '$lib/settings/settingsPages';
 
   // Settings is the one admin home, one page per section: this shell is shared
   // by all of them. It holds what every settings page needs: the sidebar, the MigrationFailed and
@@ -28,7 +28,7 @@
 
   let { children } = $props();
 
-  // The sections and the Discovery and Dashboards sub-lists: one list, whose labels are the pages'
+  // The sections and the Discovery, Dashboards and Database sub-lists: one list, whose labels are the pages'
   // titles (settingsPages.ts).
   const sections = SECTIONS;
 
@@ -51,6 +51,9 @@
     if (typeof document !== 'undefined' && document.title === documentTitle) document.title = APP_TITLE;
   });
   let dashboardsCurrent = $derived(currentOf(dashboardPages, pathname));
+  const databasePages = DATABASE_PAGES;
+  let onDatabase = $derived(isCurrent('/settings/database'));
+  let databaseCurrent = $derived(currentOf(databasePages, pathname));
 
   // The navbar's height: the phones' chip row sticks just under it (as on Global settings).
   let navbarH = $state(0);
@@ -218,6 +221,13 @@
                     dashboardPages.map((d) => ({ id: d.href, label: d.label, href: d.href })),
                     dashboardsCurrent
                   )}
+                {:else if sec.href === '/settings/database' && onDatabase}
+                  <!-- Database's pages, while on any of them (Task 195). -->
+                  {@render subList(
+                    'Database pages',
+                    databasePages.map((d) => ({ id: d.href, label: d.label, href: d.href })),
+                    databaseCurrent
+                  )}
                 {/if}
               </li>
             {/each}
@@ -282,6 +292,8 @@
           {@render chipRow('Discovery pages', discoveryPages, discoveryCurrent)}
         {:else if onDashboards}
           {@render chipRow('Dashboards pages', dashboardPages, dashboardsCurrent)}
+        {:else if onDatabase}
+          {@render chipRow('Database pages', databasePages, databaseCurrent)}
         {/if}
 
         {#if partialHeld}

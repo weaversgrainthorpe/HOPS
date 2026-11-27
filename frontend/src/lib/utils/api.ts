@@ -2459,92 +2459,51 @@ export async function addBackgroundFromAddress(dataUrl: string, name: string, ca
   return fetchAPI('/backgrounds/from-address', { method: 'POST', body: JSON.stringify({ dataUrl, name, category }) });
 }
 
-/** One background still at another site's address (Task 155): why HOPS couldn't copy it, and where it is used. */
-export interface BackgroundWebAddress {
-  url: string;
-  /** The address to show when it holds a password or key: masked, never quoted (Task 166). url stays for Retry. */
-  shown?: string;
-  /** Why the last copy failed; absent when HOPS hasn't tried yet. */
-  reason?: string;
-  at?: string;
-  uses: BackgroundUse[];
-}
-
-/** GET /api/backgrounds/web-addresses: every background in use that is still a web address. */
-export async function getBackgroundWebAddresses(): Promise<{ addresses: BackgroundWebAddress[]; running: boolean; problem?: string; fetchedAt: string }> {
-  return fetchAPI('/backgrounds/web-addresses');
-}
-
 /**
- * Retry (Task 155) for one address: HOPS fetches it now (the From address fetcher), keeps it as
- * one of Your backgrounds and puts the copy in place in every dashboard not open in edit mode.
- * One address per request, so each answer comes within the server's reply time.
+ * One picture HOPS removed because it couldn't copy it in (Task 195), or (Check database) one found at an
+ * outside address. `address` never holds a password or key; `key` (Check database only) names it for
+ * Remove them.
  */
-export async function copyBackgroundIntoHops(url: string): Promise<{ copied: Record<string, string>; failed: Record<string, string> }> {
-  return fetchAPI('/backgrounds/web-addresses', { method: 'POST', body: JSON.stringify({ url }) });
-}
-
-/** What Retry over several addresses did: `notTried` are those left when HOPS's limit was reached. */
-export interface CopyManyResult {
-  copied: Record<string, string>;
-  failed: Record<string, string>;
-  /** Not asked for: HOPS copies at most a set number of pictures a minute (HTTP 429). */
-  notTried: string[];
-  /** HOPS's words when it stopped them (the limit), or ''. */
-  limitWords: string;
-}
-
-/**
- * Retry for several addresses (Retry all, a slideshow): one request each, in turn, within HOPS's
- * limit of pictures copied a minute. At the limit (429) it stops: the rest are `notTried`, with
- * HOPS's words, and nothing is lost (Retry all again a minute later). Any other failed request says
- * why for its own address; the rest still run.
- */
-export async function copyEachIntoHops(urls: string[], one: (url: string) => Promise<{ copied: Record<string, string>; failed: Record<string, string> }>): Promise<CopyManyResult> {
-  const out: CopyManyResult = { copied: {}, failed: {}, notTried: [], limitWords: '' };
-  for (let i = 0; i < urls.length; i++) {
-    const url = urls[i];
-    try {
-      const r = await one(url);
-      Object.assign(out.copied, r.copied);
-      Object.assign(out.failed, r.failed);
-    } catch (e) {
-      if (httpStatusOf(e) === 429) {
-        out.notTried = urls.slice(i);
-        out.limitWords = e instanceof Error ? e.message : String(e);
-        break;
-      }
-      out.failed[url] = e instanceof Error ? e.message : String(e);
-    }
-  }
-  return out;
-}
-
-/** Retry for several background addresses (copyEachIntoHops). */
-export function copyBackgroundsIntoHops(urls: string[]): Promise<CopyManyResult> {
-  return copyEachIntoHops(urls, copyBackgroundIntoHops);
-}
-
-/** One icon still at another site's address (Task 156): why HOPS couldn't copy it, and where it is used. */
-export interface IconWebAddress {
-  url: string;
-  /** The address to show when it holds a password or key: masked, never quoted (Task 166). url stays for Retry. */
-  shown?: string;
+export interface RemovedPicture {
+  address: string;
+  /** Why it was removed, in plain words (absent for one Check database found). */
+  why?: string;
+  /** The kind of why: missing, site-error, not-picture, too-big, unreached, timeout, save, by-check, other. */
   reason?: string;
-  at?: string;
-  uses: IconUse[];
+  picture: 'icon' | 'background';
+  iconUses?: IconUse[];
+  backgroundUses?: BackgroundUse[];
+  key?: string;
 }
 
-/** GET /api/icons/web-addresses: every icon in use that is still a web address. */
-export async function getIconWebAddresses(): Promise<{ addresses: IconWebAddress[]; running: boolean; problem?: string; fetchedAt: string }> {
-  return fetchAPI('/icons/web-addresses');
+/** One pass's record: when, what brought it (upgrade, restore, import of `file`, check), what it did. */
+export interface RemovedRecord {
+  id: number;
+  /** UTC with a Z. */
+  at: string;
+  event: 'upgrade' | 'restore' | 'import' | 'check';
+  file?: string;
+  copiedIcons: number;
+  copiedBackgrounds: number;
+  /** Every one removed: `rows` may hold fewer (the list keeps at most 2,000 a pass). */
+  removed: number;
+  rows: RemovedPicture[];
 }
 
-/** Retry for one icon address: fetched now into Your icons and put in place (one per request). */
-export async function copyIconIntoHops(url: string): Promise<{ copied: Record<string, string>; failed: Record<string, string> }> {
-  return fetchAPI('/icons/web-addresses', { method: 'POST', body: JSON.stringify({ url }) });
+/** GET /api/pictures/removed: every record, newest first. */
+export async function getRemovedPictures(): Promise<{ records: RemovedRecord[]; fetchedAt: string }> {
+  return fetchAPI('/pictures/removed');
 }
 
+/** DELETE /api/pictures/removed/{id}: delete one record (the admin's choice). */
+export async function deleteRemovedPictures(id: number): Promise<void> {
+  await fetchAPI(`/pictures/removed/${id}`, { method: 'DELETE' });
+}
+
+/** POST /api/pictures/outside/remove: Check database's Remove them, for the pictures it listed (by key). */
+export async function removeOutsidePictures(keys: string[]): Promise<{ removed: number; builtIn: number; gone: number; recordId: number }> {
+  return fetchAPI('/pictures/outside/remove', { method: 'POST', body: JSON.stringify({ keys }) });
+}
 
 // ---- Phase 4: admin-defined detectors ----
 

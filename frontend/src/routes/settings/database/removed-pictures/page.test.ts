@@ -1,0 +1,80 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('$lib/utils/api', async (orig) => ({
+	...(await orig<typeof import('$lib/utils/api')>()),
+	getRemovedPictures: vi.fn(),
+	deleteRemovedPictures: vi.fn()
+}));
+vi.mock('$lib/stores/confirmModal', async (orig) => ({ ...(await orig<object>()), confirm: vi.fn(async () => true) }));
+vi.mock('$lib/utils/download', async (orig) => ({ ...(await orig<object>()), downloadBlob: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
+import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import Page from './+page.svelte';
+import { getRemovedPictures, deleteRemovedPictures, type RemovedRecord } from '$lib/utils/api';
+import { confirm } from '$lib/stores/confirmModal';
+import { downloadBlob } from '$lib/utils/download';
+
+// Task 195: Settings › Database › Removed pictures. Each pass's list: when and what brought it, each
+// picture with why and where it was used; Delete (the shared question); Download text and CSV; a list
+// that can't be read is said with Retry, never as empty.
+const rec: RemovedRecord = {
+	id: 7,
+	at: '2026-11-27T14:02:00Z',
+	event: 'upgrade',
+	copiedIcons: 1,
+	copiedBackgrounds: 0,
+	removed: 1,
+	rows: [
+		{
+			address: 'https://192.0.2.10/logo.png',
+			why: "The site said this picture isn't there",
+			reason: 'missing',
+			picture: 'icon',
+			iconUses: [{ kind: 'dashboard', id: 'd1', name: 'Home', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' }]
+		}
+	]
+};
+
+describe('Removed pictures', () => {
+	beforeEach(() => {
+		vi.mocked(getRemovedPictures).mockReset();
+		vi.mocked(deleteRemovedPictures).mockReset();
+		vi.mocked(downloadBlob).mockReset();
+	});
+
+	it('lists each pass with each picture, why and where; downloads text and CSV', async () => {
+		vi.mocked(getRemovedPictures).mockResolvedValue({ records: [rec], fetchedAt: '2026-11-27T15:00:00Z' });
+		render(Page);
+		const list = await screen.findByTestId('removed-pictures');
+		expect(list.querySelector('h3')?.textContent).toMatch(/^When HOPS was updated, .*2026/);
+		expect(list.textContent).toContain('Copied 1 picture into HOPS (in Your icons › Uploads). Removed 1 picture.');
+		expect(list.textContent).toContain('https://192.0.2.10/logo.png');
+		expect(list.textContent).toContain("Icon removed: The site said this picture isn't there. It shows HOPS's generic icon now.");
+		expect(screen.getByRole('button', { name: 'Locate Home' })).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Download text' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }));
+		const calls = vi.mocked(downloadBlob).mock.calls;
+		expect(calls.map((c) => c[1])).toEqual([expect.stringMatching(/^hops-removed-pictures-\d{4}-\d{2}-\d{2}\.txt$/), expect.stringMatching(/^hops-removed-pictures-\d{4}-\d{2}-\d{2}\.csv$/)]);
+		expect(await (calls[1][0] as Blob).text()).toContain('2026-11-27T14:02:00Z,When HOPS was updated,Icon,https://192.0.2.10/logo.png');
+	});
+
+	it('Delete asks the shared question, deletes and reads the list again', async () => {
+		vi.mocked(getRemovedPictures).mockResolvedValueOnce({ records: [rec], fetchedAt: 'x' }).mockResolvedValueOnce({ records: [], fetchedAt: 'y' });
+		vi.mocked(deleteRemovedPictures).mockResolvedValue();
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: /^Delete the list from / }));
+		expect(vi.mocked(confirm).mock.calls[0][0]).toMatchObject({ title: expect.stringMatching(/^Delete the list from .*2026.*\?$/), confirmText: 'Delete' });
+		expect(vi.mocked(confirm).mock.calls[0][0].message).toContain("This can't be undone.");
+		await waitFor(() => expect(deleteRemovedPictures).toHaveBeenCalledWith(7));
+		expect(await screen.findByText(/No removed pictures yet\./)).toBeTruthy();
+	});
+
+	it("a list that can't be read is said with Retry, never as empty", async () => {
+		vi.mocked(getRemovedPictures).mockRejectedValueOnce(new Error('HOPS is not answering')).mockResolvedValueOnce({ records: [rec], fetchedAt: 'x' });
+		render(Page);
+		expect((await screen.findByRole('alert')).textContent).toContain("Couldn't load the list of removed pictures: HOPS is not answering");
+		expect(screen.queryByText(/No removed pictures yet/)).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: /Retry/ }));
+		expect(await screen.findByTestId('removed-pictures')).toBeTruthy();
+	});
+});

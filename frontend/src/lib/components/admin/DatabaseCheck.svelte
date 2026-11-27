@@ -7,7 +7,11 @@
    *     and Edit… on a tile);
    *   - damaged: the shared .alert-error, with SQLite's own report under "Details";
    *   - couldn't check: said as such, never as "no problems" (backups it couldn't check included, Task 187);
-   *   - a damaged backup (Check database's fifth part, Task 187): a warning card naming where it is marked;
+   *   - a damaged backup (Check database's sixth part, Task 187): a warning card naming where it is marked;
+   *   - pictures at outside addresses (its fifth part, Task 195): listed with where they are used (THE places
+   *     list), and Remove them, which first shows what would go in place, with Cancel (rulebook 32: the
+   *     many-at-once delete is Backups' Clean up now pattern), then removes exactly those and lists them on
+   *     Settings › Database › Removed pictures;
    * Under the result, always, "What was checked" (Task 178): one line per part (the file, HOPS's tables, the links
    * between records, the saved data) with its own result and counts. While a check runs, THE ProgressBar (as
    * Check all links) says which part it is on, and the last result is not shown as the current one.
@@ -16,6 +20,10 @@
   import { onMount } from 'svelte';
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import PanelClose from '$lib/components/shared/PanelClose.svelte';
+  import { toast } from '$lib/stores/toast';
+  import { placesOf, REMOVED_PICTURES_HREF, REMOVED_PICTURES_PLACE } from '$lib/pictures/removedPictures';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import UsagePlaces from '$lib/components/shared/UsagePlaces.svelte';
   import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
@@ -23,11 +31,13 @@
   import { formatDate, formatDuration, dateStyle } from '$lib/utils/dateTime';
   import { errorReason } from '$lib/utils/errors';
   import { formatCount } from '$lib/utils/formatCount';
-  import { getDatabaseCheck, startDatabaseCheck } from '$lib/utils/api';
+  import { getDatabaseCheck, startDatabaseCheck, removeOutsidePictures } from '$lib/utils/api';
   import {
     checkView,
     uncheckedList,
     damagedBackups,
+    outsidePart,
+    outsideFound,
     checkKindWords,
     problemsWords,
     runningPartText,
@@ -65,6 +75,15 @@
   let others = $derived(last?.findings.filter((f) => f.kind !== 'damaged') ?? []);
   let notListed = $derived(last ? Math.max(0, last.count - last.findings.length) : 0);
   let progressText = $derived(running && status ? runningPartText(status) : null);
+  // Pictures at outside addresses (Task 195): what the check listed, and how many there are in all.
+  let outsideRows = $derived(last ? (outsidePart(last)?.outside ?? []) : []);
+  let outsideTotal = $derived(last ? outsideFound(last) : 0);
+  /** Remove them's panel is open (what would go is shown first, with Cancel). */
+  let removing = $state(false);
+  let removeBusy = $state(false);
+  let removeError = $state('');
+  /** What Remove them did, said in place until the next check. */
+  let removedNote = $state('');
   // The lines follow the Date and time style (a backup it couldn't check is named by its date, Task 187).
   let lines = $derived(last ? checkedLines(last, $dateStyle) : []);
   /** Each line's icon by its meaning (UI rulebook 58); the words always say the state too. */
@@ -121,6 +140,26 @@
       startError = `Couldn't start the check: ${errorReason(e)}`;
     } finally {
       starting = false;
+    }
+  }
+
+  /** Remove them: exactly the pictures listed (by key; HOPS checks each is still there), then check again. */
+  async function removeOutside() {
+    removeBusy = true;
+    removeError = '';
+    try {
+      const r = await removeOutsidePictures(outsideRows.map((o) => o.key));
+      const parts = [`Removed ${r.removed === 1 ? '1 picture' : `${formatCount(r.removed)} pictures`}`];
+      if (r.builtIn > 0) parts.push(`${formatCount(r.builtIn)} now use${r.builtIn === 1 ? 's' : ''} the copy of that icon that comes with HOPS`);
+      if (r.gone > 0) parts.push(`${formatCount(r.gone)} ${r.gone === 1 ? 'was' : 'were'} no longer there`);
+      removedNote = `${parts.join('; ')}. They are listed on ${REMOVED_PICTURES_PLACE}.`;
+      toast.success(`Removed ${r.removed === 1 ? '1 picture' : `${formatCount(r.removed)} pictures`}`);
+      removing = false;
+      await start();
+    } catch (e) {
+      removeError = `Couldn't remove them: ${errorReason(e)}`;
+    } finally {
+      removeBusy = false;
     }
   }
 
@@ -196,6 +235,14 @@
           Click Check database to try again; if this keeps happening, see Settings › Logs.
         </span>
       </div>
+    {:else if view === 'outside' && last}
+      <div class="status-banner boxed check-status" role="alert" data-testid="database-check-outside-found">
+        <Icon icon="mdi:alert-outline" width="18" />
+        <span>
+          HOPS's database is sound, but {outsideTotal === 1 ? '1 picture is' : `${formatCount(outsideTotal)} pictures are`} at a web address on another
+          site ({when(last.checkedAt)}). They are listed below, with Remove them.
+        </span>
+      </div>
     {:else if view === 'backups' && last}
       {@const n = damagedBackups(last)}
       <div class="status-banner boxed check-status" role="alert" data-testid="database-check-backups-damaged">
@@ -248,6 +295,67 @@
             {notListed === 1 ? '1 more problem isn\'t' : `${notListed} more problems aren't`} listed. Fix these, then click Check
             database again to see the rest.
           </p>
+        {/if}
+      </div>
+    {/if}
+
+    {#if removedNote}
+      <p class="status-banner boxed tone-info check-status" role="status" data-testid="database-check-outside-removed">
+        <Icon icon="mdi:check-circle-outline" width="18" />
+        <span>{removedNote} <a href={REMOVED_PICTURES_HREF}>Open the list</a>.</span>
+      </p>
+    {/if}
+
+    {#if last && outsideTotal > 0}
+      <div class="check-box" data-testid="database-check-outside">
+        <p>
+          <strong>{outsideTotal === 1 ? '1 picture is' : `${formatCount(outsideTotal)} pictures are`} at a web address on another site.</strong>
+          HOPS only shows its own copy of a picture, so {outsideTotal === 1 ? 'it shows' : 'they show'} HOPS's generic icon, or what's behind
+          {outsideTotal === 1 ? 'it' : 'them'} for a background, and a save that keeps {outsideTotal === 1 ? 'it' : 'them'} is refused.
+          {outsideTotal === 1 ? 'It was' : 'They were'} put in HOPS's database by hand or by another program: HOPS copies pictures in only when
+          older data arrives. Remove them takes {outsideTotal === 1 ? 'it' : 'them'} out of every place below; to use a picture again, copy it in with
+          From address on Settings › Icons or Settings › Backgrounds.
+        </p>
+        <ul class="findings">
+          {#each outsideRows as o (o.key)}
+            <li data-outside-row>
+              <span class="finding-text">{o.picture === 'background' ? 'Background' : 'Icon'}: {o.address}</span>
+              {#if placesOf(o).length}
+                <UsagePlaces indent={false} places={placesOf(o)} placesLabel={`Where ${o.address} is used`} onplacechanged={load} />
+              {/if}
+            </li>
+          {/each}
+        </ul>
+        {#if outsideTotal > outsideRows.length}
+          <p class="more">
+            {formatCount(outsideTotal - outsideRows.length)} more {outsideTotal - outsideRows.length === 1 ? "isn't" : "aren't"} listed. Remove
+            these, then click Check database again to see the rest.
+          </p>
+        {/if}
+        {#if removing}
+          <div class="cleanup-preview" role="region" aria-label="Remove them preview">
+            <PanelClose onclick={() => (removing = false)} />
+            <p>
+              <strong>{outsideRows.length === 1 ? 'This picture' : `These ${formatCount(outsideRows.length)} pictures`} would be removed from every place
+              listed above:</strong>
+            </p>
+            <ul>
+              {#each outsideRows as o (o.key)}<li>{o.address}</li>{/each}
+            </ul>
+            <p class="why">
+              An icon removed shows HOPS's generic icon; a background removed shows what's behind it. HOPS lists them on {REMOVED_PICTURES_PLACE}.
+              Nothing is fetched from the other sites.
+            </p>
+            {#if removeError}<div class="alert-error" role="alert" data-testid="database-check-remove-error">{removeError}</div>{/if}
+            <div class="preview-actions">
+              <ActionButton action="cancel" onclick={() => (removing = false)} disabled={removeBusy} />
+              <ActionButton action="delete" label="Remove them" busy={removeBusy} onclick={() => void removeOutside()} />
+            </div>
+          </div>
+        {:else}
+          <div class="preview-actions">
+            <Button variant="secondary" onclick={() => { removing = true; removeError = ''; }} disabled={running}>Remove them</Button>
+          </div>
         {/if}
       </div>
     {/if}
@@ -370,5 +478,33 @@
 
   .more {
     color: var(--text-secondary);
+  }
+
+  /* Remove them's panel: Settings › Backups' Clean up now panel (rulebook 32). */
+  .cleanup-preview {
+    position: relative;
+    margin-top: 0.5rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--bg-secondary);
+  }
+
+  .cleanup-preview ul {
+    margin: 0 0 0.75rem;
+    padding-left: 1.1rem;
+    max-height: 12rem;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+
+  .cleanup-preview .why {
+    color: var(--text-secondary);
+  }
+
+  .preview-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
   }
 </style>

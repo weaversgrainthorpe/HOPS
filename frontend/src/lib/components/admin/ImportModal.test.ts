@@ -337,7 +337,7 @@ describe('ImportModal preview', () => {
     } as never);
     render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess: vi.fn() } });
     await pickFile();
-    expect((await screen.findByTestId('import-copy-in')).textContent).toBe('3 backgrounds and 5 icons will be copied into HOPS from other sites');
+    expect((await screen.findByTestId('import-copy-in')).textContent).toBe('3 backgrounds and 5 icons at web addresses on other sites: HOPS tries once to copy each into HOPS, and removes any it can\'t (listed on Settings › Database › Removed pictures)');
     await fireEvent.click(screen.getByTestId('import-confirm'));
     expect((await screen.findByTestId('import-copying')).textContent).toBe('Importing and copying 8 pictures into HOPS…');
     finish({ success: true, message: 'ok', assetsFailed: [], summary: { added: ['Garage'], replaced: [], renamed: [], skipped: [] } });

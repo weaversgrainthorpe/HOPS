@@ -294,18 +294,22 @@ background picker and message in HOPS look and read the same.
   them works with no internet.
 - **From address** adds an icon or a background by its web address. HOPS
   keeps its own copy, so it still shows if the website changes or goes
-  away. A background that arrives as a web address on another site (an
-  import, or older data when HOPS is updated) is copied into HOPS by HOPS
-  itself; one it couldn't copy is never shown from the other site (only the
-  colour behind it shows until a copy works) and is marked **Not copied into
-  HOPS yet**, with why and **Retry**. Icons work the same way (one HOPS
-  couldn't copy shows HOPS's generic icon): an icon at a web
-  address (an imported Homer logo, a Dashy or Heimdall icon, an older
-  tile's) is copied into **Your icons**. If the address is one of the
-  Dashboard Icons that come with HOPS, HOPS uses its own copy. **Online
-  only** is now only the mark of a built-in icon set chosen by name, and an
-  icon name must come from a set HOPS includes (Material Design, Simple
-  Icons, Font Awesome).
+  away. An icon or background that arrives as a web address on another
+  site (an import, a restored backup, or older data when HOPS is updated)
+  is copied into HOPS **once**, as that data arrives (an imported Homer
+  logo, a Dashy or Heimdall icon, an older tile's icon go into **Your
+  icons**, backgrounds into **Your backgrounds**). If the address is one of
+  the Dashboard Icons that come with HOPS, HOPS uses its own copy. One HOPS
+  couldn't copy is removed (an icon shows HOPS's generic icon, a background
+  what's behind it), and HOPS never tries again by itself. A notice says how
+  many were copied and removed, with a link to the new **Settings ›
+  Database › Removed pictures**: each removed picture's old address, why,
+  and where it was used, with **Download text**, **Download CSV** and
+  **Delete**. **Check database** finds any picture still at another site's
+  address (put in by hand) and **Remove them** removes it the same way. A
+  save never keeps a picture at another site's address. An icon name must
+  come from a set HOPS includes (Material Design, Simple Icons, Font
+  Awesome).
 - **An import never keeps a password or key from an address.** A tile's
   address, or a picture's, from a Homer, Dashy, Heimdall or HOPS file loses
   any `user:password@` and any part that carries a key or token (such as

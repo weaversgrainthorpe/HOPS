@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { maskUrlSecrets } from '$lib/utils/urlSecrets';
   /**
    * THE icon field: a preview with the icon's name, which opens the one icon editor (IconEditModal:
    * the icon library, an Iconify name, an upload, From address, the icon background), and No icon
@@ -14,13 +13,10 @@
   import ColoredIcon from '../ColoredIcon.svelte';
   import IconEditModal from './IconEditModal.svelte';
   import NoIconButton from '../editor/NoIconButton.svelte';
-  import { iconLibrary, ensureIconLibrary, loadIconLibrary } from '$lib/icons/iconLibrary';
+  import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
   import { iconUrlSummary } from '$lib/icons/iconManage';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import { isOutsideBackground as isWebPicture, notCopiedText } from '$lib/backgrounds/backgroundManage';
+  import { isOutsidePicture } from '$lib/utils/hopsPicture';
   import { iconSetIncluded } from '$lib/icons/iconSets';
-  import { copyIconIntoHops, getIconWebAddresses } from '$lib/utils/api';
-  import { errorReason, NO_REASON_SHORT } from '$lib/utils/errors';
 
   interface Props {
     icon?: string;
@@ -101,48 +97,10 @@
     open = false;
   }
 
-  // ── Not copied into HOPS yet (Task 156): HOPS copies every icon that arrives as a web address into
-  // Your icons by itself (on import, and once when it was updated). One it couldn't copy is still a
-  // web address: the field says so, with why, and Retry copies it now and uses the copy.
-  const webIcon = $derived(!foundCandidate && !!iconUrl && isWebPicture(iconUrl));
-  let webWhy = $state<string | null>(null);
-  let webWhyFor = '';
-  let copyingIcon = $state(false);
-  let copyProblem = $state('');
-  $effect(() => {
-    const u = webIcon ? iconUrl!.trim() : '';
-    if (!u || u === webWhyFor) return;
-    webWhyFor = u;
-    webWhy = null;
-    getIconWebAddresses()
-      .then((r) => {
-        if (webWhyFor === u) webWhy = r.addresses.find((a) => a.url === u)?.reason ?? null;
-      })
-      .catch((e) => {
-        // Why isn't known: said so (never as if there were no reason); the mark and Retry stay.
-        if (webWhyFor === u) webWhy = `HOPS couldn't be asked why (${errorReason(e).replace(/[.\s]*$/, '')})`;
-      });
-  });
-
-  async function tryAgainIcon() {
-    const u = (iconUrl ?? '').trim();
-    copyingIcon = true;
-    copyProblem = '';
-    try {
-      const r = await copyIconIntoHops(u);
-      if (r.copied[u]) {
-        iconUrl = r.copied[u];
-        void loadIconLibrary();
-      } else {
-        webWhy = r.failed[u] ?? webWhy;
-        copyProblem = `Couldn't copy "${maskUrlSecrets(u)}" into HOPS: ${(r.failed[u] ?? NO_REASON_SHORT).replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`;
-      }
-    } catch (e) {
-      copyProblem = `Couldn't copy into HOPS: ${errorReason(e).replace(/[.\s]*$/, '.')} Click Retry.`;
-    } finally {
-      copyingIcon = false;
-    }
-  }
+  // An icon at an outside address (put in the database by hand: HOPS copies them in or removes them
+  // only when old data arrives, Task 195): it shows HOPS's generic icon, and a save refuses it, so the
+  // field says so before the admin tries.
+  const webIcon = $derived(!foundCandidate && !!iconUrl && isOutsidePicture(iconUrl));
 
   function chooseNoIcon() {
     icon = '';
@@ -202,11 +160,9 @@
 {/if}
 
 {#if webIcon && !deletedPicture && !textOnlyChosen}
-  <div class="field-note web-icon-note" data-not-copied>
-    <small>{notCopiedText(webWhy)} It shows HOPS's generic icon until a copy works. Click Retry to copy it into HOPS now.</small>
-    {#if !disabled}<ActionButton action="retry" small busy={copyingIcon} onclick={() => void tryAgainIcon()} />{/if}
-  </div>
-  {#if copyProblem}<p class="field-error" role="alert">{copyProblem}</p>{/if}
+  <p class="alert-warning field-note" role="status" data-testid="icon-outside-note">
+    This icon is a picture at a web address on another site, so it shows HOPS's generic icon and can't be saved. Click Edit icon and pick another, or copy the picture in with From address there.
+  </p>
 {/if}
 
 {#if icon && !iconUrl && !deletedPicture && !textOnlyChosen && !iconSetIncluded(icon)}
@@ -330,12 +286,5 @@
     color: var(--accent-text);
     font-size: var(--font-small);
     font-weight: 500;
-  }
-  .web-icon-note {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-top: 0.25rem;
   }
 </style>

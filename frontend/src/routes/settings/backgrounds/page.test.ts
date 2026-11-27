@@ -21,9 +21,7 @@ const api = vi.hoisted(() => ({
 	deleteBackgroundCategory: vi.fn(),
 	saveDashboardV3: vi.fn(),
 	previewBackgroundFromAddress: vi.fn(),
-	addBackgroundFromAddress: vi.fn(),
-	getBackgroundWebAddresses: vi.fn(),
-	copyBackgroundsIntoHops: vi.fn()
+	addBackgroundFromAddress: vi.fn()
 }));
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
@@ -104,72 +102,8 @@ beforeEach(() => {
 	vi.mocked(goto).mockClear();
 	api.getBackgrounds.mockResolvedValue(structuredClone(list));
 	api.getBackgroundUsage.mockResolvedValue(structuredClone(usage));
-	api.getBackgroundWebAddresses.mockResolvedValue({ addresses: [], running: false, fetchedAt: 'now' });
 });
 
-// Task 155: backgrounds HOPS couldn't copy into HOPS are listed (the notice after an update links
-// here), each with why and where it is used; Retry copies it and reads the lists again.
-describe('Settings › Backgrounds: not copied into HOPS yet', () => {
-	const GONE = 'https://img.example.invalid/gone.jpg';
-	const row = { url: GONE, reason: 'no answer within 5 seconds', uses: [{ ...base, kind: 'dashboard', id: 'd1', name: 'Home' }] };
-
-	it('nothing is shown when every background is in HOPS (the list loaded, the page drawn)', async () => {
-		await shown();
-		await waitFor(() => expect(api.getBackgroundWebAddresses).toHaveBeenCalledTimes(1));
-		await tick();
-		expect(screen.getByRole('heading', { name: 'Backgrounds' })).toBeTruthy();
-		expect(document.querySelector('[data-not-copied-list]')).toBeNull();
-		expect(document.querySelector('[data-web-problem]')).toBeNull();
-		expect(document.body.textContent).not.toContain('Not copied into HOPS yet');
-	});
-
-	it("says why the last pass couldn't run, and that a copy is running", async () => {
-		api.getBackgroundWebAddresses.mockResolvedValueOnce({
-			addresses: [{ url: 'https://img.example.invalid/x.jpg', uses: [] }],
-			running: true,
-			problem: "When HOPS was updated it couldn't copy backgrounds from other sites into HOPS: the dashboards couldn't be read",
-			fetchedAt: 'now'
-		});
-		render(Page);
-		await waitFor(() => expect(document.querySelector('[data-web-problem]')?.textContent).toContain("couldn't copy backgrounds from other sites"));
-		expect(document.querySelector('[data-web-running]')?.textContent).toBe('HOPS is copying backgrounds into HOPS now. Retry when it has finished.');
-		// Never tried: said plainly, never "it couldn't copy".
-		expect(document.querySelector('[data-not-copied-row]')?.textContent).toContain("Not copied into HOPS yet: HOPS hasn't tried to copy it yet.");
-	});
-
-	it('lists each with why and where, and Retry copies it then reads the lists again', async () => {
-		api.getBackgroundWebAddresses.mockResolvedValueOnce({ addresses: [row], running: false, fetchedAt: 'now' });
-		api.copyBackgroundsIntoHops.mockResolvedValue({ copied: { [GONE]: '/backgrounds/addr-1.jpg' }, failed: {}, notTried: [], limitWords: '' });
-		render(Page);
-		const listEl = await waitFor(() => {
-			const el = document.querySelector('[data-not-copied-list]');
-			expect(el).not.toBeNull();
-			return el as HTMLElement;
-		});
-		const r = listEl.querySelector('[data-not-copied-row]')!;
-		expect(r.textContent).toContain(GONE);
-		expect(r.textContent).toContain('Not copied into HOPS yet: no answer within 5 seconds.');
-		expect(r.querySelector('[data-not-copied-used]')?.textContent).toBe('Used by 1 dashboard:');
-		expect(placeRows(r as HTMLElement).map(placeText)).toEqual([['Home', 'Dashboard']]);
-		await fireEvent.click(within(listEl).getByRole('button', { name: 'Retry' }));
-		await waitFor(() => expect(api.copyBackgroundsIntoHops).toHaveBeenCalledWith([GONE]));
-		await waitFor(() => expect(document.querySelector('[data-not-copied-list]')).toBeNull());
-		expect(api.getBackgrounds.mock.calls.length).toBeGreaterThan(1);
-	});
-
-	it('a Retry that fails is said on the page', async () => {
-		api.getBackgroundWebAddresses.mockResolvedValue({ addresses: [row], running: false, fetchedAt: 'now' });
-		api.copyBackgroundsIntoHops.mockResolvedValue({ copied: {}, failed: { [GONE]: 'no answer within 5 seconds' }, notTried: [], limitWords: '' });
-		render(Page);
-		const btn = await screen.findByRole('button', { name: 'Retry' });
-		await fireEvent.click(btn);
-		await waitFor(() =>
-			expect(document.querySelector('[data-page-notice]')?.textContent).toContain(
-				`Couldn't copy "${GONE}" into HOPS: no answer within 5 seconds. Check that the address opens in your browser, then click Retry.`
-			)
-		);
-	});
-});
 
 async function shown() {
 	render(Page);
@@ -908,94 +842,6 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 	// Task 158: each place under a not-copied address has the buttons the places under each background
 	// have (THE places list, UsagePlaces): Locate and Edit… (its background picker) for a dashboard, tab
 	// and folder alike. After a save the list is read again: an address nothing uses goes.
-	describe('not copied into HOPS yet: Locate and Edit… (Task 158)', () => {
-		const GONE = 'https://img.example.invalid/gone.jpg';
-		const uses = [
-			{ kind: 'dashboard', id: 'd1', name: 'Home', ...base },
-			{ kind: 'tab', id: 't1', name: 'Media', tabId: 't1', tab: 'Media', ...base },
-			{ kind: 'folder', id: 'f1', name: 'Services', tabId: 't1', tab: 'Media', folderIds: ['f1'], folders: ['Services'], ...base }
-		];
-		const webRow = () => document.querySelector<HTMLElement>('[data-not-copied-row]')!;
-		const webPlace = (name: string) => placeRows(webRow()).find((li) => li.querySelector('.row-name')?.textContent === name)!;
-		async function shownWeb() {
-			await shown();
-			await waitFor(() => expect(webRow()).not.toBeNull());
-		}
-		/** Edit… on a place in the not-copied row: the picker, Dark server racks chosen, saved. */
-		async function editWeb(name: string, title: string) {
-			await fireEvent.click(within(webPlace(name)).getByRole('button', { name: `Edit ${name}` }));
-			const dlg = await screen.findByRole('dialog', { name: title });
-			await fireEvent.input(await within(dlg).findByRole('searchbox', { name: 'Search' }), { target: { value: 'Dark server racks' } });
-			await within(dlg).findByRole('button', { name: /^Choose Dark server racks/ });
-			await pick(dlg);
-			await fireEvent.click(saveBtn(dlg));
-		}
-
-		it('the hint says what to do with an address that never copies', async () => {
-			api.getBackgroundWebAddresses.mockResolvedValue({ addresses: [{ url: GONE, uses }], running: false, fetchedAt: 'now' });
-			await shownWeb();
-			expect(document.querySelector('[data-not-copied-hint]')?.textContent).toBe(
-				'Retry if the site was only down for a while. If it will never work, use Edit… to pick another background; the address goes from this list once nothing uses it.'
-			);
-		});
-
-		it('each dashboard, tab and folder has Locate then Edit…, as under each background; Locate goes where the list below goes', async () => {
-			api.getBackgroundWebAddresses.mockResolvedValue({ addresses: [{ url: GONE, uses }], running: false, fetchedAt: 'now' });
-			await shownWeb();
-			expect(webRow().querySelector('[data-not-copied-used]')?.textContent).toBe('Used by 1 dashboard, 1 tab and 1 folder:');
-			const rows = placeRows(webRow());
-			expect(rows.map(placeText)).toEqual([['Home', 'Dashboard'], ['Home › Media', 'Tab'], ['Home › Media › Services', 'Folder']]);
-			expect(rows.map((li) => within(li).getAllByRole('button').map((b) => b.textContent?.trim()))).toEqual([
-				['Locate', 'Edit…'], ['Locate', 'Edit…'], ['Locate', 'Edit…']
-			]);
-			await fireEvent.click(within(webPlace('Home › Media')).getByRole('button', { name: 'Locate Home › Media' }));
-			expect(showOnDashboard).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'tab', id: 't1', dashboardId: 'd1' }));
-			await fireEvent.click(within(webPlace('Home')).getByRole('button', { name: 'Locate Home' }));
-			expect(goto).toHaveBeenLastCalledWith('/home');
-		});
-
-		it('Edit… opens the same background picker; a save reads the list again and the address goes', async () => {
-			api.getBackgroundWebAddresses
-				.mockResolvedValueOnce({ addresses: [{ url: GONE, uses: [uses[1]] }], running: false, fetchedAt: 'now' })
-				.mockResolvedValue({ addresses: [], running: false, fetchedAt: 'now' });
-			config.set(doc(4, { tabBg: { type: 'image', value: GONE } }) as never);
-			await shownWeb();
-			savedOk(5);
-			const reads = api.getBackgroundUsage.mock.calls.length;
-			await editWeb('Home › Media', 'Tab background');
-			await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
-			expect(api.saveDashboardV3.mock.calls[0][1].tabs[0].background).toEqual({ type: 'image', value: GRID });
-			await waitFor(() => expect(document.querySelector('[data-not-copied-list]')).toBeNull());
-			// The "used by" lines below are read again with it.
-			expect(api.getBackgroundUsage.mock.calls.length).toBeGreaterThan(reads);
-		});
-
-		it('a row still used elsewhere shows only the places left; a failed re-read is said on the page', async () => {
-			// What the server says now (whoever reads it: the page, or a picker's own list).
-			let now: unknown = { addresses: [{ url: GONE, uses: [uses[0], uses[1]] }], running: false, fetchedAt: 'now' };
-			api.getBackgroundWebAddresses.mockImplementation(async () => {
-				if (now instanceof Error) throw now;
-				return structuredClone(now);
-			});
-			config.set(doc(4, { tabBg: { type: 'image', value: GONE }, dashBg: { type: 'image', value: GONE } }) as never);
-			await shownWeb();
-			savedOk(5);
-			api.saveDashboardV3.mockImplementationOnce(async (_id: string, d: unknown) => {
-				now = { addresses: [{ url: GONE, uses: [uses[0]] }], running: false, fetchedAt: 'now' };
-				return { revision: 5, layout: { layoutVersion: LAYOUT_VERSION, dashboards: [{ ...(d as object), revision: 5 }] } };
-			});
-			await editWeb('Home › Media', 'Tab background');
-			await waitFor(() => expect(placeRows(webRow()).map(placeText)).toEqual([['Home', 'Dashboard']]));
-			now = new Error('timed out');
-			expect(webRow().querySelector('[data-not-copied-used]')?.textContent).toBe('Used by 1 dashboard:');
-			// The next read fails: said on the page, and the old list is not left standing.
-			await editWeb('Home', 'Dashboard background');
-			await waitFor(() =>
-				expect(screen.getAllByRole('alert').map((a) => a.textContent).join(' ')).toContain("Couldn't read which backgrounds are not copied into HOPS yet: timed out.")
-			);
-			expect(document.querySelector('[data-not-copied-list]')).toBeNull();
-		});
-	});
 });
 
 // Task 60 and Task 96: Manage categories, the same dialog, Edit category dialog and delete flow as Settings › Icons.

@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { notTriedWords } from '$lib/backgrounds/backgroundManage';
 import { retentionSentence } from '$lib/utils/backupRetention';
 import { hiddenTickedMessage } from '$lib/settings/discoverySelection';
 import { alsoAffectedText } from '$lib/settings/alsoAffected';
@@ -12,9 +11,6 @@ import { missingAssetsWarning } from '$lib/utils/exportResult';
 
 // Task 179 review round 3, the sweep: counts in these messages over 999 are in the one number style (formatCount).
 describe('more counts over 999', () => {
-  it('"1,500 backgrounds were not tried yet"', () => {
-    expect(notTriedWords(1500, 'background', 'Retry all')).toContain('so 1,500 backgrounds were not tried yet');
-  });
   it('"plus your newest 1,000 others"', () => {
     expect(retentionSentence({ count: 1000 } as BackupRetention, (s) => s)).toContain('plus your newest 1,000 others');
   });

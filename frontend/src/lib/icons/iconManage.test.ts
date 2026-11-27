@@ -268,7 +268,7 @@ describe('iconUrlSummary (the tile editor names its image icon)', () => {
 		expect(iconUrlSummary('/presets/nas.png', lib('ok'))).toBe('Built-in background: nas.png');
 		expect(iconUrlSummary('/backgrounds/b.jpg', lib('ok'))).toBe('Uploaded background');
 		expect(iconUrlSummary('data:image/png;base64,AAAA', lib('ok'))).toBe('Image embedded in the tile');
-		expect(iconUrlSummary('https://cdn.example.com/x/logo.png', lib('ok'))).toBe('Not copied into HOPS yet (from cdn.example.com)');
+		expect(iconUrlSummary('https://cdn.example.com/x/logo.png', lib('ok'))).toBe('A picture on another site (cdn.example.com), not shown');
 		expect(iconUrlSummary('ftp://odd', lib('ok'))).toBe('Image: ftp://odd');
 	});
 });

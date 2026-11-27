@@ -17,8 +17,6 @@ vi.mock('$lib/utils/api', async (orig) => ({
   createBackgroundCategory: vi.fn(),
   previewBackgroundFromAddress: vi.fn(),
   addBackgroundFromAddress: vi.fn(),
-  getBackgroundWebAddresses: vi.fn().mockResolvedValue({ addresses: [], running: false, fetchedAt: '' }),
-  copyBackgroundsIntoHops: vi.fn(),
   BackgroundInUseError: class BackgroundInUseError extends Error {
     usage: unknown[];
     constructor(message: string, usage: unknown[]) {
@@ -364,53 +362,29 @@ describe('BackgroundConfigModal at every level', () => {
     expect((onSave.mock.calls[0][0] as Background).images).toEqual(['/presets/network-grid.jpg', '/backgrounds/u1.jpg', '/backgrounds/u2.jpg']);
   });
 
-  // Task 155: HOPS copies web-address backgrounds into HOPS by itself; one it couldn't copy keeps the
-  // "Not copied into HOPS yet" mark, with why, and Retry (never "Online only" / "Copy into HOPS").
-  it('a background HOPS couldn\'t copy is marked with why, and Retry copies it and uses the copy', async () => {
-    const api = await import('$lib/utils/api');
-    vi.mocked(api.getBackgroundWebAddresses).mockResolvedValue({
-      addresses: [{ url: 'https://img.example.invalid/photo.jpg', reason: 'no answer within 5 seconds', uses: [] }],
-      running: false,
-      fetchedAt: ''
-    });
-    vi.mocked(api.copyBackgroundsIntoHops).mockResolvedValue({ copied: { 'https://img.example.invalid/photo.jpg': '/backgrounds/addr-1.png' }, failed: {}, notTried: [], limitWords: '' });
-    const { onSave } = open('tab', { type: 'slideshow', images: ['https://img.example.invalid/photo.jpg', '/presets/network-grid.jpg'] });
+  // Task 195: HOPS copies outside pictures in, or removes them, once when older data arrives; one left
+  // (put in by hand) is said plainly, never shown, with no Retry (HOPS never tries again by itself).
+  it('a slideshow picture at another site is said, never shown, and there is no Retry', async () => {
+    open('tab', { type: 'slideshow', images: ['https://img.example.invalid/photo.jpg', '/presets/network-grid.jpg'] });
     await waitFor(() =>
-      expect(document.querySelector('[data-not-copied]')?.textContent).toContain('https://img.example.invalid/photo.jpg: no answer within 5 seconds.')
-    );
-    expect(document.querySelector('[data-not-copied]')?.textContent).toContain("HOPS couldn't copy one background in this slideshow into HOPS yet, so the slideshow skips it until a copy works (HOPS never loads a background from another site).");
-    // Task 166 (owner, NE17): never loaded from the other site, in the slide's preview or anywhere.
-    expect(document.body.innerHTML).not.toMatch(/src="https?:/);
-    expect(document.body.innerHTML).not.toMatch(/url\(&quot;https?:|url\("https?:/);
-    expect(document.body.textContent).not.toContain('Copy into HOPS');
-    expect(document.body.textContent).not.toContain('Online only');
-    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(api.copyBackgroundsIntoHops).toHaveBeenCalledWith(['https://img.example.invalid/photo.jpg']));
-    await waitFor(() => expect(document.querySelector('[data-not-copied]')).toBeNull());
-    await save();
-    expect((onSave.mock.calls[0][0] as Background).images).toEqual(['/backgrounds/addr-1.png', '/presets/network-grid.jpg']);
-  });
-
-  it('a single background still at another site says "Not copied into HOPS yet: <why>." and a failed Retry is said', async () => {
-    const api = await import('$lib/utils/api');
-    vi.mocked(api.getBackgroundWebAddresses).mockResolvedValue({
-      addresses: [{ url: 'https://img.example.invalid/gone.jpg', reason: 'the site answered with an error (HTTP 404 Not Found)', uses: [] }],
-      running: false,
-      fetchedAt: ''
-    });
-    vi.mocked(api.copyBackgroundsIntoHops).mockResolvedValue({ copied: {}, failed: { 'https://img.example.invalid/gone.jpg': 'the site answered with an error (HTTP 404 Not Found)' }, notTried: [], limitWords: '' });
-    const { onSave } = open('tab', { type: 'image', value: 'https://img.example.invalid/gone.jpg' });
-    await waitFor(() =>
-      expect(document.querySelector('[data-chosen-picture] [data-not-copied]')?.textContent).toBe(
-        'Not copied into HOPS yet: the site answered with an error (HTTP 404 Not Found). Until a copy works, only the colour behind it shows. Click Retry to copy it into HOPS now.'
+      expect(document.querySelector('[data-outside-note]')?.textContent).toContain(
+        "One background in this slideshow is at a web address on another site, so the slideshow skips it and can't be saved. Remove it with ×: https://img.example.invalid/photo.jpg."
       )
     );
-    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(document.body.innerHTML).not.toMatch(/src="https?:/);
+    expect(document.body.innerHTML).not.toMatch(/url\(&quot;https?:|url\("https?:/);
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(document.body.textContent).not.toContain('Not copied into HOPS yet');
+  });
+
+  it('a single background at another site says so, with what to do', async () => {
+    open('tab', { type: 'image', value: 'https://img.example.invalid/gone.jpg' });
     await waitFor(() =>
-      expect(screen.getAllByRole('alert').some((a) => (a.textContent ?? '').includes('Couldn\'t copy "https://img.example.invalid/gone.jpg" into HOPS: the site answered with an error (HTTP 404 Not Found). Check that the address opens in your browser, then click Retry.'))).toBe(true)
+      expect(document.querySelector('[data-chosen-picture] [data-outside-note]')?.textContent).toBe(
+        "This background is at a web address on another site, so only the colour behind it shows and it can't be saved. Choose another below, or copy it in with From address."
+      )
     );
-    await save();
-    expect(onSave.mock.calls[0][0]).toMatchObject({ type: 'image', value: 'https://img.example.invalid/gone.jpg' });
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   it("a stored single background that can't be used blocks Save with a visible error", async () => {

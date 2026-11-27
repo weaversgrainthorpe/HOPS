@@ -160,11 +160,12 @@ func (r *Router) removedNotices() []notice {
 			text = lead + " HOPS " + strings.Join(parts, ", and ") + "."
 		}
 		n := notice{ID: noticeRemovedPrefix + strconv.FormatInt(rec.ID, 10)}
+		// The link to the list follows the words (the notice's own link, shown after its text).
 		if rec.Removed > 0 {
 			n.Level = "warning"
-			text += " See which, where they were used and why: " + removedListPlace + "."
+			text += " See which, where they were used and why:"
 		} else {
-			text += " " + removedListPlace + " lists them."
+			text += " The list:"
 		}
 		n.Text = text
 		l := noticeLink{Href: removedListHref, Label: removedListPlace}

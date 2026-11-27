@@ -1,6 +1,6 @@
 // Task 166 (owner, NE17): every picture HOPS draws (an icon, a background) is HOPS's own copy. A
-// picture HOPS couldn't copy keeps its web address only as text, so Retry can try the copy again: the
-// address is NEVER put where the browser would load it (an <img src>, a CSS url(), a preload). In its
+// picture at an outside address is never kept by HOPS (Task 195: copied in or removed when old data
+// arrives); one put in by hand is NEVER put where the browser would load it (an <img src>, a CSS url(), a preload). In its
 // place an icon shows HOPS's generic icon and a background shows no picture. The one exception is an
 // address the admin gives to download FROM (From address): the HOPS server fetches that, and the page
 // only ever shows the copy it sent back (a data: picture).
@@ -19,9 +19,18 @@ export function isHopsPicture(url: unknown): url is string {
 	return /^data:image\//i.test(s);
 }
 
-/** Whether a stored picture is a web address on another site (one HOPS couldn't copy yet). */
-export function isWebPictureAddress(url: unknown): boolean {
-	return typeof url === 'string' && /^https?:\/\//i.test(url.trim());
+/**
+ * Whether a stored picture points outside HOPS (Task 195; the server's isOutsidePicture): written with a
+ * scheme other than a picture inside the page (http:, HTTPS:, https:host, javascript:, …), or starting
+ * like a host (//host, /\host). HOPS copies these in or removes them when old data arrives; one left was
+ * put in by hand, and a save refuses it.
+ */
+export function isOutsidePicture(url: unknown): boolean {
+	if (typeof url !== 'string') return false;
+	const s = url.replace(/[\t\n\r]/g, '').trim();
+	if (s === '') return false;
+	if (/^(\/\/|\/\\|\\\\|\\\/)/.test(s)) return true;
+	return /^[A-Za-z][A-Za-z0-9+.-]*:/.test(s) && !/^data:image\//i.test(s);
 }
 
 /**

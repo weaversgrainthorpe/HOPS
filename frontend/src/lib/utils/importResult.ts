@@ -108,7 +108,7 @@ export interface PreviewReading {
   bringIn: string[];
   icons: string[];
   leaveOut: string[];
-  /** "3 backgrounds and 5 icons will be copied into HOPS from other sites", or null. */
+  /** "3 backgrounds and 5 icons at web addresses on other sites: HOPS tries once…", or null (Task 195). */
   copyIn: string | null;
   /** How many pictures the import will copy in (for "Importing and copying n pictures into HOPS…"). */
   copyTotal: number;
@@ -120,7 +120,8 @@ export function copyInLine(c: ImportPreview['copyIn']): string | null {
   if (c?.backgrounds) parts.push(count(c.backgrounds, 'background'));
   if (c?.icons) parts.push(count(c.icons, 'icon'));
   if (!parts.length) return null;
-  return `${parts.join(' and ')} will be copied into HOPS from other sites`;
+  const one = (c?.backgrounds ?? 0) + (c?.icons ?? 0) === 1;
+  return `${parts.join(' and ')} ${one ? 'at a web address on another site' : 'at web addresses on other sites'}: HOPS tries once to copy ${one ? 'it' : 'each'} into HOPS, and removes any it can't (listed on Settings › Database › Removed pictures)`;
 }
 
 /** What the dialog says while it imports. */

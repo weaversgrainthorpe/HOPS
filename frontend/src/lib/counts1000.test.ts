@@ -8,7 +8,7 @@ import { config } from '$lib/stores/config';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { deleteReportTiles, type ReportTile } from '$lib/editor/reportActions';
 import { deleteDashboardsLabel, describeDashboardsDelete } from '$lib/settings/deleteDashboards';
-import { notCopiedLede } from '$lib/backgrounds/backgroundManage';
+import { summaryLine } from '$lib/pictures/removedPictures';
 import type { Config } from '$lib/types';
 
 describe('counts over 999', () => {
@@ -22,9 +22,10 @@ describe('counts over 999', () => {
     expect(deleteDashboardsLabel(1500)).toBe('Delete 1,500 dashboards');
   });
 
-  it('the "Not copied into HOPS yet" list: "these 1,500"', () => {
-    expect(notCopiedLede('icon', 1500)).toContain('these 1,500');
-    expect(notCopiedLede('background', 1500)).toContain('these 1,500');
+  it('the Removed pictures list: "Removed 1,500 pictures", "Copied 1,200 pictures"', () => {
+    const rec = { id: 1, at: '2026-11-27T10:00:00Z', event: 'upgrade' as const, copiedIcons: 1200, copiedBackgrounds: 0, removed: 1500, rows: [] };
+    expect(summaryLine(rec)).toContain('Copied 1,200 pictures');
+    expect(summaryLine(rec)).toContain('Removed 1,500 pictures.');
   });
 
   it('Dead links and Check all links: the delete question, its "and N more", its button and the hidden note', async () => {

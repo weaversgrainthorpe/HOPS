@@ -13,7 +13,8 @@ import { manageCategoriesHref } from '$lib/icons/categoryIcon';
 export interface UsagePlace {
 	/** Stable across a usage refresh (its kind and id), so a row's open dialog survives one. */
 	key: string;
-	kind: IconUse['kind'];
+	/** Plus a picture kept in a list (Task 195: one of Your icons or Your backgrounds, removed). */
+	kind: IconUse['kind'] | 'icon-library' | 'background-list';
 	/** In bold. */
 	name: string;
 	/** In small text under the name. */

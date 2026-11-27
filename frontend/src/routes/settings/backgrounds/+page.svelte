@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { maskUrlSecrets } from '$lib/utils/urlSecrets';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PlaceBackgroundEditor from '$lib/components/admin/PlaceBackgroundEditor.svelte';
   import BackgroundList, { type Picture } from '$lib/components/admin/BackgroundList.svelte';
@@ -14,13 +13,6 @@
   import { updateBackgroundCategory, deleteBackgroundCategory, type BackgroundCategory } from '$lib/utils/api';
   import { BACKGROUND_CATEGORIES } from '$lib/constants/backgrounds';
   import { addBackgroundCategory } from '$lib/backgrounds/backgroundCategories';
-  import { onMount } from 'svelte';
-  import { copyBackgroundsIntoHops, getBackgroundWebAddresses, type BackgroundWebAddress } from '$lib/utils/api';
-  import { NOT_COPIED, notCopiedText, notTriedWords, notCopiedHint, notCopiedLede, usedByLine } from '$lib/backgrounds/backgroundManage';
-  import UsagePlaces from '$lib/components/shared/UsagePlaces.svelte';
-  import { backgroundPlace } from '$lib/usage/places';
-  import { errorReason } from '$lib/utils/errors';
-  import { startOfLine } from '$lib/utils/startOfLine';
   import { sortedCategories } from '$lib/utils/categoryOrder';
   import {
     backgroundCategoryCounts,
@@ -87,61 +79,10 @@
 
   const deleteCategory = (id: string, moveTo: string) => deleteBackgroundCategory(id, moveTo ? { moveTo } : {});
 
-  // Not copied into HOPS yet (Task 155): HOPS copies every background that arrives as a web address
-  // into HOPS by itself (on import, and once when it was updated). Those it couldn't copy are listed
-  // here, each with why and where it is used, and Retry copies them now. The admin notice after
-  // an update links here.
-  let webAddresses = $state<BackgroundWebAddress[]>([]);
-  let webError = $state('');
-  /** From the server: why the last pass couldn't run, and whether a copy is running now. */
-  let webProblem = $state('');
-  let webRunning = $state(false);
-  let copyingWeb = $state<string | null>(null); // the address being copied, or '*' for all
-
-  /** Read the list; '' when read, else why not (also said on the page: webError). */
-  async function loadWebAddresses(): Promise<string> {
-    try {
-      const r = await getBackgroundWebAddresses();
-      webAddresses = r.addresses;
-      webProblem = r.problem ?? '';
-      webRunning = r.running;
-      webError = '';
-      return '';
-    } catch (e) {
-      webError = `Couldn't read which backgrounds are not copied into HOPS yet: ${errorReason(e).replace(/[.\s]*$/, '.')} Reload the page to try again.`;
-      return errorReason(e);
-    }
-  }
-
-  async function tryAgainWeb(urls: string[], which: string) {
-    copyingWeb = which;
-    try {
-      const res = await copyBackgroundsIntoHops(urls);
-      for (const [url, why] of Object.entries(res.failed)) {
-        notice(`Couldn't copy "${maskUrlSecrets(url)}" into HOPS: ${why.replace(/[.\s]*$/, '.')} Check that the address opens in your browser, then click Retry.`);
-      }
-      if (res.notTried?.length) notice(notTriedWords(res.notTried.length, 'background', 'Retry all'));
-    } catch (e) {
-      notice(`Couldn't copy into HOPS: ${errorReason(e).replace(/[.\s]*$/, '.')} Click Retry.`);
-    } finally {
-      copyingWeb = null;
-    }
-    await Promise.all([loadWebAddresses(), list?.reload()]);
-  }
-
-  /**
-   * A place's background Edit… saved: read where pictures are used again, and the not-copied list with
-   * it (Task 158), so an address nothing uses any more goes and a row shows only its remaining places.
-   * A failed read is said on the page (webError) and thrown, so the editor says so too.
-   */
+  /** A place's background Edit… saved: read where pictures are used again (a failed read is thrown, so the editor says so). */
   async function refreshAfterEdit() {
-    const [why] = await Promise.all([loadWebAddresses(), list?.refreshUsage()]);
-    if (why) throw new Error(why);
+    await list?.refreshUsage();
   }
-
-  onMount(() => {
-    void loadWebAddresses();
-  });
 </script>
 
 <!-- The page's actions sit in the title row, as on every Settings page (owner ruling, CA3-08). -->
@@ -164,47 +105,6 @@
     <ActionButton action="dismiss" small onclick={() => (notices = notices.filter((x) => x.id !== n.id))} />
   </div>
 {/each}
-
-{#if webError}
-  <div class="alert-error block page-notice" role="alert">{webError}</div>
-{/if}
-{#if webProblem}
-  <div class="alert-error block page-notice" role="alert" data-web-problem>{webProblem}.</div>
-{/if}
-{#if !webError && webAddresses.length > 0}
-  <section class="block not-copied" data-not-copied-list aria-labelledby="not-copied-title">
-    <h3 id="not-copied-title" class="sub-title">{NOT_COPIED}</h3>
-    <p class="muted">
-      {notCopiedLede('background', webAddresses.length)}
-      <span data-not-copied-hint>{notCopiedHint('background')}</span>
-    </p>
-    {#if webRunning}<p class="muted small" role="status" data-web-running>HOPS is copying backgrounds into HOPS now. Retry when it has finished.</p>{/if}
-    <ul class="not-copied-rows">
-      {#each webAddresses as a (a.url)}
-        <li data-not-copied-row>
-          <div class="not-copied-head">
-            <div class="not-copied-meta">
-              <span class="not-copied-url">{a.shown ?? a.url}</span>
-              <span class="muted small">{notCopiedText(a.reason ?? "HOPS hasn't tried to copy it yet")}</span>
-              {#if a.uses.length}<span class="muted small" data-not-copied-used>{startOfLine(usedByLine(a.uses))}:</span>{/if}
-            </div>
-            <ActionButton action="retry" small busy={copyingWeb === a.url} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb([a.url], a.url)} />
-          </div>
-          <!-- Each place with Locate and Edit… (its background picker), as under each background below (THE places list). -->
-          <UsagePlaces
-            indent={false}
-            places={a.uses.map(backgroundPlace)}
-            placesLabel={`Where ${a.shown ?? a.url} is used`}
-            oneditplace={(ref) => (editingPlace = { ref, seq: ++placeSeq })}
-          />
-        </li>
-      {/each}
-    </ul>
-    {#if webAddresses.length > 1}
-      <ActionButton action="retry" label="Retry all" small busy={copyingWeb === '*'} disabled={copyingWeb !== null} onclick={() => void tryAgainWeb(webAddresses.map((a) => a.url), '*')} />
-    {/if}
-  </section>
-{/if}
 
 <BackgroundList
   bind:this={list}
@@ -276,27 +176,5 @@
 <style>
   .block {
     margin-bottom: 1.75rem;
-  }
-  .not-copied-rows {
-    list-style: none;
-    margin: 0.75rem 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-  .not-copied-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-  }
-  .not-copied-meta {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .not-copied-url {
-    overflow-wrap: anywhere;
   }
 </style>
