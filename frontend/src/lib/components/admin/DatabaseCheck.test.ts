@@ -134,6 +134,30 @@ describe('DatabaseCheck', () => {
     expect(screen.queryByTestId('database-check-ok')).toBeNull();
   });
 
+  // Task 187: Check database also checks every backup file; a damaged one or one it couldn't check is never
+  // under a "No problems found".
+  it('a damaged backup is said above What was checked, never as No problems found', async () => {
+    vi.mocked(getDatabaseCheck).mockResolvedValue(
+      idle(result({ parts: [{ part: 'backups', state: 'problems', problems: 2, backupsChecked: 23 }] as CheckPart[] }))
+    );
+    render(DatabaseCheck);
+    const box = await screen.findByTestId('database-check-backups-damaged');
+    expect(box.textContent).toMatch(/HOPS's database is sound, but 2 backups are damaged and can't be restored/);
+    expect(box.textContent).toContain('Settings › Backups');
+    expect(box.textContent).toContain('HOPS never deletes a damaged backup by itself');
+    expect(screen.queryByTestId('database-check-ok')).toBeNull();
+  });
+
+  it("backups it couldn't check are couldn't check, with why, never No problems found", async () => {
+    vi.mocked(getDatabaseCheck).mockResolvedValue(
+      idle(result({ parts: [{ part: 'backups', state: 'couldnt', problems: 0, reason: "HOPS couldn't list its backups: the folder can't be read" }] as CheckPart[] }))
+    );
+    render(DatabaseCheck);
+    const box = await screen.findByTestId('database-check-couldnt');
+    expect(box.textContent).toContain("HOPS couldn't list its backups: the folder can't be read");
+    expect(screen.queryByTestId('database-check-ok')).toBeNull();
+  });
+
   it('the status can\'t be read: says so with Retry, never "No problems found"', async () => {
     vi.mocked(getDatabaseCheck).mockRejectedValue(new Error('HOPS is not answering'));
     render(DatabaseCheck);

@@ -6,7 +6,8 @@
    *   - problems: each one in plain words, with where it is as THE "used by" rows (UsagePlaces: Locate,
    *     and Edit… on a tile);
    *   - damaged: the shared .alert-error, with SQLite's own report under "Details";
-   *   - couldn't check: said as such, never as "no problems".
+   *   - couldn't check: said as such, never as "no problems" (backups it couldn't check included, Task 187);
+   *   - a damaged backup (Check database's fifth part, Task 187): a warning card naming where it is marked;
    * Under the result, always, "What was checked" (Task 178): one line per part (the file, HOPS's tables, the links
    * between records, the saved data) with its own result and counts. While a check runs, THE ProgressBar (as
    * Check all links) says which part it is on, and the last result is not shown as the current one.
@@ -21,9 +22,12 @@
   import { iconPlace } from '$lib/usage/places';
   import { formatDate, formatDuration, dateStyle } from '$lib/utils/dateTime';
   import { errorReason } from '$lib/utils/errors';
+  import { formatCount } from '$lib/utils/formatCount';
   import { getDatabaseCheck, startDatabaseCheck } from '$lib/utils/api';
   import {
     checkView,
+    uncheckedList,
+    damagedBackups,
     checkKindWords,
     problemsWords,
     runningPartText,
@@ -186,9 +190,19 @@
         <Icon icon="mdi:alert-outline" width="18" />
         <span>
           HOPS couldn't finish checking its database ({when(last.checkedAt)}), so this is not "no problems":
-          {(last.unchecked ?? []).join('; ') || (last.dataChecked ? 'a part of the check didn\'t run' : "HOPS's own data wasn't checked (HOPS was still starting)")}.
+          {uncheckedList(last).join('; ') || (last.dataChecked ? 'a part of the check didn\'t run' : "HOPS's own data wasn't checked (HOPS was still starting)")}.
           {#if last.physical === 'unchecked'}HOPS still makes its backups, and marks each one on Settings › Backups as made while it couldn't check.{:else}The database file itself was checked and is sound.{/if}
           Click Check database to try again; if this keeps happening, see Settings › Logs.
+        </span>
+      </div>
+    {:else if view === 'backups' && last}
+      {@const n = damagedBackups(last)}
+      <div class="status-banner boxed check-status" role="alert" data-testid="database-check-backups-damaged">
+        <Icon icon="mdi:alert-outline" width="18" />
+        <span>
+          HOPS's database is sound, but {n === 1 ? '1 backup is' : `${formatCount(n)} backups are`} damaged and can't be restored
+          ({when(last.checkedAt)}). {n === 1 ? 'It is' : 'They are'} marked in the list on <a href="/settings/backups">Settings › Backups</a>:
+          delete {n === 1 ? 'it' : 'them'} there. HOPS never deletes a damaged backup by itself.
         </span>
       </div>
     {:else if view === 'ok' && last}

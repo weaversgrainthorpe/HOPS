@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseCheckStatus, runningPartText, checkedLines, checkedHeadingWords } from './databaseCheck';
+import { parseCheckStatus, runningPartText, checkedLines, checkedHeadingWords, checkView } from './databaseCheck';
 
 // Task 178: what HOPS sends about each part of the database check, read strictly: anything this page
 // can't read is said as such, never shown as fine.
@@ -92,5 +92,19 @@ describe('databaseCheck parts', () => {
     expect(at([]).find((l) => l.part === 'backups')?.state).toBe('unknown');
     expect(at([], 'start').map((l) => l.part)).toEqual(['file', 'tables', 'links', 'data']);
     expect(runningPartText({ runningPart: 5, runningParts: 5, runningPartName: 'backups' })).toBe('Checking the backups (part 5 of 5)…');
+  });
+
+  it('a damaged backup or one HOPS couldn\'t check is never "ok" (Task 187); data problems still come first', () => {
+    const view = (parts: unknown[], over: Record<string, unknown> = {}) => checkView(parseCheckStatus({ running: false, last: last({ parts, ...over }) }).last!);
+    expect(view([{ part: 'backups', state: 'ok', problems: 0, backupsChecked: 3 }])).toBe('ok');
+    expect(view([{ part: 'backups', state: 'problems', problems: 1, backupsChecked: 3 }])).toBe('backups');
+    expect(view([{ part: 'backups', state: 'couldnt', problems: 0, reason: 'x' }])).toBe('couldnt');
+    expect(
+      view([{ part: 'backups', state: 'problems', problems: 1, backupsChecked: 3 }], {
+        outcome: 'problems',
+        count: 1,
+        findings: [{ kind: 'data', text: 'A tile has no name.' }]
+      })
+    ).toBe('problems');
   });
 });

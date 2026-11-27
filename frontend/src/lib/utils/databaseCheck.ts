@@ -228,12 +228,35 @@ export function problemsWords(n: number): string {
  * check can pass while damage only the full check sees is on record); "couldn't check" wins over "no
  * problems", always.
  */
-export type CheckView = 'damaged' | 'couldnt' | 'problems' | 'ok';
+export type CheckView = 'damaged' | 'couldnt' | 'problems' | 'backups' | 'ok';
+
+/** Check database's backups part (Task 187), when HOPS sent one. */
+export function backupsPart(r: CheckResult): CheckPart | undefined {
+	return r.parts?.find((p) => p.part === BACKUPS_PART);
+}
+
+/**
+ * What the check couldn't check, in words: HOPS's own list, plus the backups part when it couldn't check some
+ * backups (Task 187), so that is "couldn't check", never "No problems found".
+ */
+export function uncheckedList(r: CheckResult): string[] {
+	const out = [...(r.unchecked ?? [])];
+	const b = backupsPart(r);
+	if (b && b.state === 'couldnt') out.push(b.reason || "HOPS couldn't check the backups");
+	return out;
+}
+
+/** How many backup files Check database found damaged (Task 187); 0 when none or not checked. */
+export function damagedBackups(r: CheckResult): number {
+	const b = backupsPart(r);
+	return b && b.state === 'problems' ? b.problems : 0;
+}
 
 export function checkView(r: CheckResult, damaged?: DamageOnRecord): CheckView {
 	if (damaged || r.outcome === 'damaged' || r.physical === 'damaged') return 'damaged';
-	if (r.outcome === 'busy' || r.outcome === 'failed' || (r.unchecked?.length ?? 0) > 0 || r.physical !== 'sound' || !r.dataChecked) return 'couldnt';
+	if (r.outcome === 'busy' || r.outcome === 'failed' || uncheckedList(r).length > 0 || r.physical !== 'sound' || !r.dataChecked) return 'couldnt';
 	if (r.count > 0 || r.findings.length > 0) return 'problems';
+	if (damagedBackups(r) > 0) return 'backups';
 	return 'ok';
 }
 
