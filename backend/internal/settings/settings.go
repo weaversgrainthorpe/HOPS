@@ -372,8 +372,8 @@ var Definitions = []Definition{
 	// read, so a viewer with no session follows it too.
 	{
 		Key: KeyTimeZone, Type: "time_zone", Default: "",
-		Description: "The time zone HOPS shows every date and time in, for everyone. Click yours on the map under this row, " +
-			"then click Save.",
+		Description: "The time zone HOPS shows every date and time in, for everyone. Choose yours under this row: click it " +
+			"on the map, or choose it in the drop-down where the window is too narrow for the map; then click Save.",
 	},
 	// Send logs to a syslog server (Task 128): off by default; HOPS sends only
 	// to the server typed here (internal/syslogsend). Every change applies at
@@ -902,7 +902,7 @@ func validate(def Definition, value string) error {
 	case "time_zone":
 		// Empty: nothing chosen, so HOPS uses the zone of the computer it runs on (its default).
 		if value != "" && !hopstime.Valid(value) {
-			return errors.New("HOPS doesn't know that time zone. Choose yours on the map under the Time zone row: click your time zone.")
+			return errors.New("HOPS doesn't know that time zone. Choose yours under the Time zone row: click it on the map, or choose it in the drop-down.")
 		}
 	case "cidr_list":
 		var list []string

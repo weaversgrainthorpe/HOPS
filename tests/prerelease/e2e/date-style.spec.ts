@@ -333,7 +333,8 @@ test.describe('Time zone map', () => {
 			await expect(page.getByRole('checkbox', { name: 'Change the clock for summer time' })).toBeChecked();
 			await label.scrollIntoViewIfNeeded();
 			await page.screenshot({ path: testInfo.outputPath(`zone-picker-720-${theme}.png`) });
-			await page.getByTestId('time-zone-label').locator('xpath=ancestor::*[contains(@class,"row")][1]').getByRole('button', { name: 'Discard' }).click();
+			await page.locator('.row', { has: label }).getByRole('button', { name: 'Discard' }).click();
+			await expect(label).toHaveText('UTC-5');
 		});
 	}
 

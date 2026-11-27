@@ -129,7 +129,7 @@ func TestTimeZone_SettingsRowAndSave(t *testing.T) {
 	}
 
 	if code, resp := c.do("PUT", "/api/settings/"+settings.KeyTimeZone, map[string]string{"value": "Mars/Olympus_Mons"}); code != 400 ||
-		resp["error"] != "HOPS doesn't know that time zone. Choose yours on the map under the Time zone row: click your time zone." {
+		resp["error"] != "HOPS doesn't know that time zone. Choose yours under the Time zone row: click it on the map, or choose it in the drop-down." {
 		t.Fatalf("an unknown zone: %d %v", code, resp)
 	}
 	if code, resp := c.do("PUT", "/api/settings/"+settings.KeyTimeZone, map[string]string{"value": "America/New_York"}); code != 200 {
