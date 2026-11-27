@@ -2122,10 +2122,13 @@ gives the dates most of them use, and a line under it says *Places on this
 hour change their clocks on different dates. If yours is wrong, click your own
 area on the map.* With the keyboard, Tab to the map and use **Left** and
 **Right** to choose the next hour west or east; Tab on to the tick box. In a
-window too narrow for the hours along the map's bottom to be read, a drop-down
-of the hours (*UTC-11* … *UTC* … *UTC+5:30* … *UTC+14*) takes the map's place:
+window too narrow for the hours along the map's bottom to be read (under about
+1,000 px wide at the usual text size), the map isn't shown and the row's value
+is a drop-down of the hours (*UTC-11* … *UTC* … *UTC+5:30* … *UTC+14*):
 choosing one does what clicking that hour does, and the tick box stays under
-it.
+the row. Where places on that hour change their clocks on different dates, the
+line under it says to set it from a wider window, where you can click your own
+area on the map.
 Then click **Save** on the row; **Discard** goes back to the saved zone,
 and **Reset to default** goes back to the time zone of the computer HOPS
 runs on. At the very bottom is the map's credit (*Map: © OpenStreetMap

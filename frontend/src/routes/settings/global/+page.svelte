@@ -32,7 +32,7 @@
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import ZoneMap from '$lib/components/settings/ZoneMap.svelte';
-  import { loadedZoneMap, mixedDates, offsetText, summerTick, summerZone, zoneHourLabel, zoneHoursWords, type ZoneMapData } from '$lib/settings/zoneMap';
+  import { bandIndexOf, chooseHour, loadedZoneMap, mixedDates, offsetText, summerTick, summerZone, zoneHourLabel, zoneHoursWords, type ZoneMapData } from '$lib/settings/zoneMap';
   import { browserKnowsZone } from '$lib/utils/dateTime';
   import { get } from 'svelte/store';
 
@@ -494,18 +494,37 @@
     // The zone in the row before the first change is the place to go back to, as a click on it would be.
     if (!zoneClicked[s.key]) zoneClicked[s.key] = String(drafts[s.key] ?? '');
     const zone = summerZone(map, String(drafts[s.key] ?? ''), on, zoneClicked[s.key]);
+    // Worded for what is on screen: the map, or (narrow) the drop-down of the hours (review 3, finding 2).
+    const narrow = !!zoneNarrow[s.key];
     if (!zone) {
-      perKeyError[s.key] = `Couldn't change the summer time: no place on the map on this hour ${on ? 'changes' : 'keeps'} its clock${on ? ' for summer time' : ' all year'}. Choose another hour.`;
+      perKeyError[s.key] = `Couldn't change the summer time: no place${narrow ? '' : ' on the map'} on this hour ${on ? 'changes' : 'keeps'} its clock${on ? ' for summer time' : ' all year'}. Choose another hour.`;
       return;
     }
     if (!(s.zones ?? []).includes(zone) || !browserKnowsZone(zone)) {
-      perKeyError[s.key] = "Couldn't change the summer time: this browser or this HOPS doesn't know that time zone. Choose another place on the map.";
+      perKeyError[s.key] = `Couldn't change the summer time: this browser or this HOPS doesn't know that time zone. ${narrow ? 'Choose another hour.' : 'Choose another place on the map.'}`;
       return;
     }
     drafts[s.key] = zone;
     zoneFollow[s.key] = false;
     perKeyError[s.key] = '';
     sayZone(s);
+  }
+  /** Whether the row's map is too narrow to draw (it says so): then the row's value is a drop-down of the hours. */
+  let zoneNarrow = $state<Record<string, boolean>>({});
+  /** A choice in the narrow drop-down: what a click on that hour's cell does (zoneMap.ts chooseHour). A refused one is
+   *  said under the row, and the drop-down goes back to the row's hour (review 3, finding 5). */
+  function chooseZoneHour(s: SettingDef, select: HTMLSelectElement) {
+    const map = get(loadedZoneMap);
+    const band = Number(select.value);
+    if (!map || !Number.isInteger(band)) return;
+    const r = chooseHour(map, band, new Set(s.zones ?? []), true);
+    if ('problem' in r) {
+      perKeyError[s.key] = r.problem;
+      const now = bandIndexOf(map, String(drafts[s.key] ?? ''));
+      select.value = now >= 0 ? String(now) : '';
+      return;
+    }
+    pickZone(s, r.zone);
   }
   /** The tick box for the row's zone, once the map's data has loaded (its hours come from it). */
   function summerFor(s: SettingDef, map: ZoneMapData | null) {
@@ -1086,7 +1105,26 @@
               {:else if s.type === 'time_zone'}
                 <!-- The row's value, where every row shows it (Task 182): one short line, the hour (owner, 2026-11-26); the
                      tick box under the map says the summer time. -->
-                <p class="zone-label" id={`setting-${s.key}`} data-testid="time-zone-label">{zoneHourLabel(String(drafts[s.key] ?? ''), $loadedZoneMap)}</p>
+                {#if zoneNarrow[s.key] && $loadedZoneMap}
+                  <!-- Narrow (owner, 2026-11-27): the drop-down of the hours is the row's value, as on every choice row
+                       (review 3, finding 1); choosing one does what a click on its cell does. -->
+                  {@const band = bandIndexOf($loadedZoneMap, String(drafts[s.key] ?? ''))}
+                  <select
+                    id={`setting-${s.key}`}
+                    value={band >= 0 ? String(band) : ''}
+                    onchange={(e) => chooseZoneHour(s, e.currentTarget as HTMLSelectElement)}
+                    data-testid="zone-map-select"
+                  >
+                    {#if band < 0}
+                      <option value="" disabled>Choose your time zone</option>
+                    {/if}
+                    {#each $loadedZoneMap.bands as b, i (b.std)}
+                      <option value={String(i)}>{offsetText(b.std)}</option>
+                    {/each}
+                  </select>
+                {:else}
+                  <p class="zone-label" id={`setting-${s.key}`} data-testid="time-zone-label">{zoneHourLabel(String(drafts[s.key] ?? ''), $loadedZoneMap)}</p>
+                {/if}
                 <!-- Read out when the zone changes: the hour and its summer time. -->
                 <span class="sr-only" aria-live="polite" data-testid="time-zone-said">{zoneSaid[s.key] ?? ''}</span>
               {:else if s.type === 'host'}
@@ -1150,6 +1188,7 @@
               value={String(drafts[s.key] ?? '')}
               zones={s.zones ?? []}
               onpick={(zone) => pickZone(s, zone)}
+              onmode={(narrow) => (zoneNarrow[s.key] = narrow)}
             >
               {#snippet below()}
                 <!-- Summer time for the chosen hour, under the map (owner, 2026-11-26, as the old computers had it): a tick
@@ -1171,7 +1210,10 @@
                   {/if}
                   {#if $loadedZoneMap && mixedDates($loadedZoneMap, String(drafts[s.key] ?? ''))}
                     <!-- Owner, 2026-11-27: only on an hour whose places change their clocks on different dates. -->
-                    <p class="hint summer-why" data-testid="time-zone-mixed-dates">Places on this hour change their clocks on different dates. If yours is wrong, click your own area on the map.</p>
+                    <!-- Narrow (owner, 2026-11-27): "Point to a wider window". -->
+                    <p class="hint summer-why" data-testid="time-zone-mixed-dates">{zoneNarrow[s.key]
+                        ? 'Places on this hour change their clocks on different dates. If yours is wrong, set it from a wider window, where you can click your own area on the map.'
+                        : 'Places on this hour change their clocks on different dates. If yours is wrong, click your own area on the map.'}</p>
                   {/if}
                   {#if perKeyError[s.key]}
                     <p class="field-error" role="alert">{perKeyError[s.key]}</p>

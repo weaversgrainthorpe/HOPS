@@ -315,13 +315,15 @@ test.describe('Time zone map', () => {
 
 	// Owner, 2026-11-27 (review 2): "on narrow screens display a drop down picker of timezones rather than the image".
 	for (const theme of ['light', 'dark'] as const) {
-		test(`${theme}: at the 720 px editing minimum, a drop-down of the hours instead of the map; choosing one works`, async ({ page }, testInfo) => {
+		test(`${theme}: at the 720 px editing minimum, the row's value is a drop-down of the hours, in place of the map`, async ({ page }) => {
 			await page.setViewportSize({ width: 720, height: 900 });
 			await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
 			await page.goto('/settings/global#time-zone');
-			const label = page.getByTestId('time-zone-label');
 			const select = page.getByTestId('zone-map-select');
 			await expect(select).toBeVisible();
+			// The drop-down is the row's value (review 3, finding 1): no separate label saying the hour again.
+			await expect(page.getByTestId('time-zone-label')).toHaveCount(0);
+			const row = page.locator('.row', { has: select });
 			// No map, no hour row (so no hour words to overlap), no credit; nothing to scroll sideways.
 			await expect(page.getByTestId('zone-map-frame')).toHaveCount(0);
 			await expect(page.getByTestId('zone-map-hours')).toHaveCount(0);
@@ -329,35 +331,86 @@ test.describe('Time zone map', () => {
 			expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 			await expect(select.locator('option:checked')).toHaveText('UTC-5');
 			await select.selectOption({ label: 'UTC+1' });
-			await expect(label).toHaveText('UTC+1');
+			await expect(select.locator('option:checked')).toHaveText('UTC+1');
+			await expect(page.getByTestId('time-zone-said')).toHaveText('Time zone: UTC+1, with summer time');
 			await expect(page.getByRole('checkbox', { name: 'Change the clock for summer time' })).toBeChecked();
-			await label.scrollIntoViewIfNeeded();
-			await page.screenshot({ path: testInfo.outputPath(`zone-picker-720-${theme}.png`) });
-			await page.locator('.row', { has: label }).getByRole('button', { name: 'Discard' }).click();
-			await expect(label).toHaveText('UTC-5');
+			await row.scrollIntoViewIfNeeded();
+			await page.screenshot({ path: test.info().outputPath(`zone-picker-720-${theme}.png`) });
+			await row.getByRole('button', { name: 'Discard' }).click();
+			await expect(select.locator('option:checked')).toHaveText('UTC-5');
 		});
 	}
 
-	test('wide (1280 px): the map, and every hour word along the bottom readable on its own, each whole cell at least 24 px wide', async ({ page }) => {
-		await page.setViewportSize({ width: 1280, height: 900 });
-		await page.goto('/settings/global#time-zone');
-		await expect(page.getByTestId('zone-map-frame')).toBeVisible();
-		await expect(page.getByTestId('zone-map-select')).toHaveCount(0);
-		const boxes = await page.getByTestId('zone-map-hours').evaluate((row) => {
-			const out: { std: string; left: number; right: number; width: number; whole: boolean }[] = [];
+	/** The hour words along the bottom and their cells' boxes. */
+	async function hourBoxes(page: Page) {
+		return page.getByTestId('zone-map-hours').evaluate((row) => {
+			const out: { std: string; left: number; right: number; width: number; height: number; whole: boolean }[] = [];
 			for (const cell of row.querySelectorAll(':scope > .hour')) {
+				const c = cell.getBoundingClientRect();
 				const text = [...cell.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
 				if (!text) continue;
 				const range = document.createRange();
 				range.selectNodeContents(text);
 				const r = range.getBoundingClientRect();
-				const c = cell.getBoundingClientRect();
-				out.push({ std: cell.getAttribute('data-std')!, left: r.left, right: r.right, width: c.width, whole: Number(cell.getAttribute('data-std')) !== 720 });
+				out.push({ std: cell.getAttribute('data-std')!, left: r.left, right: r.right, width: c.width, height: c.height, whole: Number(cell.getAttribute('data-std')) !== 720 });
 			}
 			return out;
 		});
-		expect(boxes).toHaveLength(24);
+	}
+	/** Every hour word readable on its own (none overlaps the next), every whole cell at least 24 px wide and tall, and
+	 *  +12, +13 and +14 (written above the row) at least 24 px each way, +12's inside the row. */
+	async function expectReadableRow(page: Page) {
+		const boxes = await hourBoxes(page);
+		expect(boxes.length).toBeGreaterThanOrEqual(23);
 		for (let i = 1; i < boxes.length; i++) expect(boxes[i].left, `${boxes[i - 1].std} and ${boxes[i].std} overlap`).toBeGreaterThanOrEqual(boxes[i - 1].right);
-		for (const b of boxes.filter((x) => x.whole)) expect(b.width, b.std).toBeGreaterThanOrEqual(24);
+		for (const b of boxes.filter((x) => x.whole)) {
+			expect(b.width, `${b.std} wide`).toBeGreaterThanOrEqual(24);
+			expect(b.height, `${b.std} tall`).toBeGreaterThanOrEqual(24);
+		}
+		const row = (await page.getByTestId('zone-map-hours').boundingBox())!;
+		for (const std of ['780', '840', '720']) {
+			const b = (await page.getByTestId('zone-map-hours').locator(`.above[data-std="${std}"]`).boundingBox())!;
+			expect(b.width, `${std} wide`).toBeGreaterThanOrEqual(24);
+			expect(b.height, `${std} tall`).toBeGreaterThanOrEqual(24);
+			expect(b.x + b.width, `${std} inside the row`).toBeLessThanOrEqual(row.x + row.width + 0.5);
+			expect(b.x).toBeGreaterThanOrEqual(row.x - 0.5);
+		}
+	}
+
+	test('wide (1280 px): the map, its hour words readable, every cell and +12, +13, +14 at least 24 px', async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await page.goto('/settings/global#time-zone');
+		await expect(page.getByTestId('zone-map-frame')).toBeVisible();
+		await expect(page.getByTestId('zone-map-select')).toHaveCount(0);
+		await expectReadableRow(page);
+	});
+
+	// Owner, 2026-11-27 (review 3, finding 7): "Map from about 1000 px … 1024 px laptops see the map. Labels still never overlap."
+	test('a 1024 px window at the usual text size shows the map, its hour words readable', async ({ page }) => {
+		await page.setViewportSize({ width: 1024, height: 900 });
+		await page.goto('/settings/global#time-zone');
+		await expect(page.getByTestId('zone-map-frame')).toBeVisible();
+		await expect(page.getByTestId('zone-map-select')).toHaveCount(0);
+		await expectReadableRow(page);
+		await page.getByTestId('time-zone-label').scrollIntoViewIfNeeded();
+		await page.screenshot({ path: test.info().outputPath('zone-map-1024-light.png') });
+	});
+
+	// Review 3, finding 6: at the switch point, just wide enough shows the map (readable), just too narrow the drop-down.
+	test('the switch: a window just wide enough for the hour words shows the map; just narrower, the drop-down', async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await page.goto('/settings/global#time-zone');
+		const frame = page.getByTestId('zone-map-frame');
+		await expect(frame).toBeVisible();
+		const need = Number(await page.getByTestId('zone-map').getAttribute('data-cell-need'));
+		expect(need).toBeGreaterThanOrEqual(24);
+		const offset = 1280 - (await frame.boundingBox())!.width;
+		const at = Math.ceil(need * 24 + offset) + 2;
+		await page.setViewportSize({ width: at, height: 900 });
+		await expect(frame).toBeVisible();
+		await expectReadableRow(page);
+		await page.setViewportSize({ width: at - 6, height: 900 });
+		await expect(page.getByTestId('zone-map-select')).toBeVisible();
+		await expect(page.getByTestId('zone-map-frame')).toHaveCount(0);
 	});
 });

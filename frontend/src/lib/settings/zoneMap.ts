@@ -17,7 +17,7 @@
 import { writable } from 'svelte/store';
 import shapesUrl from './zoneMap/zone-shapes.json?url&no-inline';
 import hoursUrl from './zoneMap/zone-hours.json?url&no-inline';
-import { hopsNow, zoneOffsetsInYear } from '$lib/utils/dateTime';
+import { browserKnowsZone, hopsNow, zoneOffsetsInYear } from '$lib/utils/dateTime';
 import { isBackendDownStatus } from '$lib/utils/errors';
 
 /** One time zone's area: its outline as an SVG path, and the same outline read for the inside test. */
@@ -81,6 +81,9 @@ type Raw = { width?: unknown; height?: unknown; zones?: unknown; others?: unknow
 const FEWEST_ZONES = 250;
 /** Fewer names that are no place (UTC, Etc/GMT+5, …) than this means the file is broken: tzdata 2026f has 43. */
 const FEWEST_OTHERS = 30;
+/** Fewer zones with no area on the map than this means the hours file is broken: tzdata 2026f has 7, all south of
+ *  58°S (review 3, finding 8: an empty list would let them stand for an hour). */
+const FEWEST_NO_AREA = 5;
 /** Fewer zone shapes than this means the file is broken: the built-in map has 300 or so. */
 const FEWEST_SHAPES = 250;
 /** Fewer linked zone names than this means the file is broken: tzdata 2026f links 237 to a zone on the map. The
@@ -199,7 +202,8 @@ export function readZoneHours(hoursFile: Raw): ZoneMapData {
 	if (hoursFile.others.length < FEWEST_OTHERS || !hours.has('UTC')) throw new Error(HOURS_DAMAGED);
 	const named = new Set(zones);
 	// The zones with no area on the map: listed zones, a short list (it is damaged if it names another).
-	if (!Array.isArray(hoursFile.noArea) || hoursFile.noArea.some((z) => typeof z !== 'string' || !named.has(z))) throw new Error(HOURS_DAMAGED);
+	if (!Array.isArray(hoursFile.noArea) || hoursFile.noArea.length < FEWEST_NO_AREA || hoursFile.noArea.some((z) => typeof z !== 'string' || !named.has(z)))
+		throw new Error(HOURS_DAMAGED);
 	const noArea = new Set(hoursFile.noArea as string[]);
 	// The linked zones: each to a zone on the map (the generator writes only those).
 	if (!hoursFile.links || typeof hoursFile.links !== 'object' || Array.isArray(hoursFile.links)) throw new Error(LINKS_DAMAGED);
@@ -354,6 +358,32 @@ function commonest(map: ZoneMapData, band: number, summer?: boolean): { group: H
  *  most common rules. '' when no place on the map keeps that hour. */
 export function bandDefaultZone(map: ZoneMapData, band: number): string {
 	return commonest(map, band)?.zone ?? '';
+}
+
+/**
+ * Why a zone can't be chosen here, or '' when it can (asked on a choice only: a Pi Zero's browser never checks all 300
+ * zones up front). Never names the zone; worded for what is on screen: the map (choose another place) or the drop-down
+ * of the hours (choose another hour), review 3, finding 2.
+ */
+export function whyNotZone(zone: string, known: ReadonlySet<string>, narrow: boolean): string {
+	const another = narrow ? 'Choose another hour.' : 'Choose another place.';
+	if (!known.has(zone)) return `Couldn't choose that time zone: this HOPS doesn't know it. ${another}`;
+	if (!browserKnowsZone(zone)) return `Couldn't choose that time zone: this browser can't show times there. ${another}`;
+	return '';
+}
+
+/**
+ * What choosing an hour (from the sea, the hours along the bottom, the keyboard or the drop-down) gives: its most common
+ * rules, through a place that may stand for it; or why nothing is chosen, worded for what is on screen.
+ */
+export function chooseHour(map: ZoneMapData, band: number, known: ReadonlySet<string>, narrow: boolean): { zone: string } | { problem: string } {
+	const zone = bandDefaultZone(map, band);
+	if (!zone) {
+		const where = narrow ? 'no place keeps that hour' : 'no place on the map keeps that hour';
+		return { problem: `Couldn't choose ${offsetText(map.bands[band].std)}: ${where}. Choose another hour.` };
+	}
+	const why = whyNotZone(zone, known, narrow);
+	return why ? { problem: why } : { zone };
 }
 
 /** The hour band whose plain 15° strip (offset × 15°, ± 7.5°) a point of the sea is in (owner, 2026-11-26: a click

@@ -19,10 +19,10 @@
   import { onMount, type Snippet } from 'svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReasonInline } from '$lib/utils/errors';
-  import { browserKnowsZone } from '$lib/utils/dateTime';
   import {
     bandAtX,
-    bandDefaultZone,
+    chooseHour as chooseHourZone,
+    whyNotZone,
     offsetText,
     zoneHoursOf,
     bandIndexOf,
@@ -50,13 +50,15 @@
     loadHours?: () => Promise<ZoneMapData>;
     /** What goes under the map, above its credit: the row's summer-time tick box. */
     below?: Snippet;
+    /** Told whether the map is too narrow to draw (then the row shows a drop-down of the hours as its value). */
+    onmode?: (narrow: boolean) => void;
   }
 
-  let { value, zones, onpick, id, load = loadZoneMap, loadHours = loadZoneHours, below }: Props = $props();
+  let { value, zones, onpick, id, load = loadZoneMap, loadHours = loadZoneHours, below, onmode }: Props = $props();
 
   /** The hours with a cell along the bottom, west to east: -11 … +12, each under its own column (+12's cell is the half
-   *  at the right edge; the half of its column at the left edge has no cell); +13 and +14 are written above -11 and -10,
-   *  whose longitudes they share. */
+   *  at the right edge, with no word: its word sits above it, a whole cell wide; the half of its column at the left edge
+   *  has no cell); +13 and +14 are written above -11 and -10, whose longitudes they share. */
   const ROW = Array.from({ length: 24 }, (_, i) => i - 11);
   /** The lines down the sea at each hour's edge: 7.5° either side of each hour's middle (every 15°). */
   const EDGES = Array.from({ length: 24 }, (_, i) => -172.5 + i * 15);
@@ -70,19 +72,35 @@
 
   /**
    * Narrow (owner, 2026-11-27: "on narrow screens display a drop down picker of timezones rather than the image"): the
-   * map is drawn only where every whole hour's cell along the bottom is at least 2rem wide (32 px at the usual text
-   * size, measured: the widest hour words, "UTC" and "+13", need about 26 px at --font-tiny, and a cell must be 24 px:
-   * R10), so the map itself is at least 48rem (768 px) wide; narrower, a drop-down of the hours stands in its place.
-   * Decided on the map's own measured width (not a screen-width query: R11 keeps one edit width), and following the
-   * text size.
+   * map is drawn only where each whole hour's cell along its bottom is as wide as the widest hour word needs (measured
+   * in the hour words' own font, at the text size in use) plus 1 px, and never under 24 px (R10). Owner, 2026-11-27
+   * (review 3): "Map from about 1000 px … 1024 px laptops see the map. Labels still never overlap." At the usual text
+   * size the widest word, "UTC", measures 26.7 px, so the map needs 24 × 27.7 = 665 px: a window of about 1018 px.
+   * Decided on the map's own measured width (not a screen-width query: R11 keeps one edit width).
    */
-  const CELL_REM = 2;
   let rootEl = $state<HTMLElement | null>(null);
   let width = $state(0);
+  /** The px each whole hour's cell needs, measured once the box is measured (and again when the text size changes). */
+  let cellNeed = $state(24);
+  const WORDS = ['UTC', '+13', '+14', ...Array.from({ length: 23 }, (_, i) => (i - 11 === 0 ? 'UTC' : i - 11 > 0 ? `+${i - 11}` : String(i - 11)))];
+  function measureNeed(el: HTMLElement): number {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const ctx = document.createElement('canvas').getContext?.('2d');
+    let widest = 1.67 * rem; // "UTC" at --font-tiny where the browser can't measure (tests)
+    if (ctx) {
+      const f = getComputedStyle(el);
+      ctx.font = `${f.fontWeight} ${0.8125 * rem}px ${f.fontFamily}`;
+      widest = Math.max(...WORDS.map((w) => ctx.measureText(w).width));
+    }
+    return Math.max(24, Math.ceil(widest + 1));
+  }
   $effect(() => {
     const el = rootEl;
     if (!el) return;
-    const measure = () => (width = el.clientWidth);
+    const measure = () => {
+      width = el.clientWidth;
+      cellNeed = measureNeed(el);
+    };
     measure();
     if (typeof ResizeObserver !== 'undefined') {
       const ro = new ResizeObserver(measure);
@@ -94,7 +112,8 @@
   });
   const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   /** The map's own width: the box's, less its 1rem padding each side. 0 while unmeasured (then the map is drawn). */
-  const narrow = $derived(width > 0 && (width - 2 * rem()) / 24 < CELL_REM * rem());
+  const narrow = $derived(width > 0 && (width - 2 * rem()) / 24 < cellNeed);
+  $effect(() => onmode?.(narrow));
 
   /** What is asked for: the whole map, or (narrow) the hours alone; the map's shapes and land load only when it is
    *  drawn (tenet 4). */
@@ -136,11 +155,7 @@
     return out;
   });
   /** Why a zone can't be picked here, or '' when it can (asked on a click only). Never names the zone. */
-  function whyNot(zone: string): string {
-    if (!known.has(zone)) return "Couldn't choose that time zone: this HOPS doesn't know it. Choose another place.";
-    if (!browserKnowsZone(zone)) return "Couldn't choose that time zone: this browser can't show times there. Choose another place.";
-    return '';
-  }
+  const whyNot = (zone: string) => whyNotZone(zone, known, narrow);
 
   /** The chosen hour: the row's zone's (UTC is the UTC hour); -1 when it has none. */
   const chosenBand = $derived(map && value ? bandIndexOf(map, value) : -1);
@@ -161,6 +176,8 @@
   const unshaded = $derived.by(() => {
     if (!map || !value || chosenBand >= 0) return '';
     const h = zoneHoursOf(value, map);
+    if (narrow || !map.drawn)
+      return h ? `${offsetText(h.std)} isn't an hour in the list, so none is chosen.` : "The time zone in use isn't one in the list, so none is chosen.";
     return h ? `${offsetText(h.std)} isn't an hour on the map, so nothing is shaded.` : "The time zone in use isn't one on the map, so nothing is shaded.";
   });
 
@@ -203,12 +220,12 @@
    *  on the map that may stand for it; said, and nothing chosen, when no place on the map keeps that hour. */
   function pickHour(band: number) {
     if (!map) return;
-    const zone = bandDefaultZone(map, band);
-    if (!zone) {
-      problem = `Couldn't choose ${offsetText(map.bands[band].std)}: no place on the map keeps that hour. Choose another hour.`;
+    const r = chooseHourZone(map, band, known, narrow);
+    if ('problem' in r) {
+      problem = r.problem;
       return;
     }
-    pick(zone);
+    pick(r.zone);
   }
 
   function pick(zone: string) {
@@ -267,32 +284,14 @@
   }
 </script>
 
-<div class="zone-map" {id} data-testid="zone-map" bind:this={rootEl}>
+<div class="zone-map" {id} data-testid="zone-map" data-cell-need={cellNeed} bind:this={rootEl}>
   {#if loading}
     <p class="muted">Loading…</p>
   {:else if loadError || !map}
     <LoadError what={narrow ? 'the list of time zones' : 'the map'} error={loadError} note="Until it loads, the time zone stays as saved." onretry={retry} />
   {:else if narrow || !map.drawn}
-    <!-- Narrow (owner, 2026-11-27): the hours in a drop-down, HOPS's plain select (rulebook entry 22), worded as the
-         row's label; choosing one does what a click on its cell does. No map data is drawn, so no credit. -->
-    <select
-      id={`${id}-select`}
-      class="zone-select"
-      aria-label="Time zone"
-      value={chosenBand >= 0 ? String(chosenBand) : ''}
-      onchange={(e) => {
-        const band = Number((e.currentTarget as HTMLSelectElement).value);
-        if (Number.isInteger(band) && band !== chosenBand) pickHour(band);
-      }}
-      data-testid="zone-map-select"
-    >
-      {#if chosenBand < 0}
-        <option value="" disabled>Choose your time zone</option>
-      {/if}
-      {#each map.bands as b, i (b.std)}
-        <option value={String(i)}>{offsetText(b.std)}</option>
-      {/each}
-    </select>
+    <!-- Narrow (owner, 2026-11-27): no map; the row shows a drop-down of the hours as its value (the page draws it),
+         and the lines under it stay. No map data is drawn, so no credit. -->
     {#if unshaded}
       <p class="hint unshaded" data-testid="zone-map-unshaded">{unshaded}</p>
     {/if}
@@ -363,6 +362,7 @@
           class:chosen={chosenStd === std}
           class:on={pointedStd === std && chosenStd !== std}
           class:unused={!inUse(std)}
+          class:half={h === 12}
           style:left={pct(left)}
           style:width={span(left, right)}
           data-std={std}
@@ -380,8 +380,21 @@
               e.stopPropagation();
               chooseHour((h + 24) * 60);
             }}>+{h + 24}</span
-          >{/if}{hourWord(h)}</span>
+          >{/if}{h === 12 ? '' : hourWord(h)}</span>
       {/each}
+      <!-- +12's word, above its half cell at the right edge: a target as wide as a whole cell (at least 24 px), inside
+           the row (review 3, finding 3); the half cell under it is only its mark. -->
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <span
+        class="above twelve"
+        class:chosen={chosenStd === 720}
+        class:on={pointedStd === 720 && chosenStd !== 720}
+        style:width={`${cellNeed}px`}
+        data-std="720"
+        onpointerenter={() => pointHour(720)}
+        onpointerleave={() => pointHour(null)}
+        onclick={() => chooseHour(720)}>+12</span
+      >
     </div>
     {#if unshaded}
       <p class="hint unshaded" data-testid="zone-map-unshaded">{unshaded}</p>
@@ -462,11 +475,19 @@
     justify-content: center;
     cursor: pointer;
   }
+  /* +12's word: at the row's right edge, above its half cell (its width set in the markup: a whole cell's). */
+  .above.twelve {
+    left: auto;
+    right: 0;
+    font-size: var(--font-tiny);
+    color: var(--text-secondary);
+  }
+  /* +12's half cell: only its mark (filled or marked as +12's word is); the word above is the target. */
+  .hour.half {
+    pointer-events: none;
+  }
   .unshaded {
     margin: 0.5rem 0 0;
-  }
-  .zone-select {
-    max-width: 100%;
   }
   /* The licence's credit: one short line, small and grey, at the very bottom. */
   .credit {

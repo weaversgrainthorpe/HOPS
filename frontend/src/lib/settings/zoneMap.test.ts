@@ -260,12 +260,14 @@ describe('the built-in map data', () => {
 describe('damaged map data is said, never drawn as an empty map', () => {
 	const SQUARE = 'M0 0l10 0 0 10-10 0z';
 	const names = Array.from({ length: 300 }, (_, i) => `Etc/Z${i}`);
-	const shapes = (n = 300) => ({ width: 3600, height: 1640, zones: names.slice(0, n).map((z) => [z, SQUARE]), land: SQUARE });
+	// Five zones have no area on the map (the hours file says so, as it does for the zones south of 58°S).
+	const NO_AREA = ['Etc/Z295', 'Etc/Z296', 'Etc/Z297', 'Etc/Z298', 'Etc/Z299'];
+	const shapes = (n = 300) => ({ width: 3600, height: 1640, zones: names.slice(0, n).filter((z) => !NO_AREA.includes(z)).map((z) => [z, SQUARE]), land: SQUARE });
 	// A full set of links (the built-in map has 237): Etc/Old<i> → Etc/Z<i>.
 	const fullLinks = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`Etc/Old${i}`, `Etc/Z${i}`]));
 	// The names that are no place: UTC and 39 more (the built-in map has 43).
 	const others = [['UTC', 0], ...Array.from({ length: 39 }, (_, i) => [`Etc/Other${i}`, 60])];
-	const hours = { width: 3600, height: 1640, year: 2027, noArea: [] as string[], zones: names.map((z, i) => (i % 2 ? [z, 60, 120, '03-28', '10-31'] : [z, 0])), others, links: fullLinks };
+	const hours = { width: 3600, height: 1640, year: 2027, noArea: NO_AREA, zones: names.map((z, i) => (i % 2 ? [z, 60, 120, '03-28', '10-31'] : [z, 0])), others, links: fullLinks };
 	const HOURS_DAMAGED = "the map's time zone hours are damaged";
 	it("the linked zones: read; missing, damaged, or linked to no zone on the map: \"the map's list of linked time zones is damaged\"", () => {
 		expect(readZoneMap(shapes(), hours).links).toEqual(fullLinks);
@@ -282,7 +284,7 @@ describe('damaged map data is said, never drawn as an empty map', () => {
 	it('a full set is read, with its hours and its bands', () => {
 		const map = readZoneMap(shapes(), hours);
 		expect(map.zones).toHaveLength(300);
-		expect(map.shapes).toHaveLength(300);
+		expect(map.shapes).toHaveLength(295);
 		expect(map.shapes[0].box).toEqual([0, 0, 10, 10]);
 		expect(map.hours.get('Etc/Z1')).toEqual(PARIS_HOURS);
 		expect(map.hours.get('Etc/Z0')).toEqual({ std: 0, summer: null });
@@ -346,6 +348,9 @@ describe('damaged map data is said, never drawn as an empty map', () => {
 		expect(() => readZoneMap(shapes(), { ...hours, noArea: ['Mars/Olympus_Mons'] })).toThrow(HOURS_DAMAGED);
 		// A zone with an area can't also be one with none.
 		expect(() => readZoneMap(shapes(), { ...hours, noArea: ['Etc/Z0'] })).toThrow(HOURS_DAMAGED);
+		// Review 3, finding 8: an empty or short list is damaged too (the generator lists the 7 zones south of 58°S).
+		expect(() => readZoneHours({ ...hours, noArea: [] })).toThrow(HOURS_DAMAGED);
+		expect(() => readZoneHours({ ...hours, noArea: ['Etc/Z1', 'Etc/Z3'] })).toThrow(HOURS_DAMAGED);
 		// The year the summer dates are for: missing or unreadable.
 		expect(() => readZoneMap(shapes(), { ...hours, year: undefined })).toThrow(HOURS_DAMAGED);
 		expect(() => readZoneMap(shapes(), { ...hours, year: '2027' })).toThrow(HOURS_DAMAGED);

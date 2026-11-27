@@ -1037,22 +1037,52 @@ describe('/settings/global: Time zone', () => {
 		expect(screen.queryByTestId('time-zone-mixed-dates')).toBeNull();
 	});
 
-	it('owner, 2026-11-27 (review 2): narrow, a drop-down of the hours stands in for the map; the tick box stays under it', async () => {
-		const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(455);
-		try {
+	describe('narrow (owner, 2026-11-27): the drop-down of the hours is the row\'s value', () => {
+		let width: ReturnType<typeof vi.spyOn>;
+		beforeEach(() => {
+			width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(455);
+		});
+		afterEach(() => width.mockRestore());
+
+		it('review 3, finding 1: one "UTC+10" only, the drop-down in the label\'s place; choosing an hour works; the tick box stays', async () => {
 			listSettings.mockResolvedValue({ settings: [{ ...TZ, zones: [...ZONES, 'Europe/Andorra'] }] });
 			render(Page);
-			const l = await label();
 			const select = (await screen.findByTestId('zone-map-select')) as HTMLSelectElement;
+			expect(select.id).toBe('setting-time.zone');
+			expect(select.closest('.row-control')).toBeTruthy();
+			expect(screen.queryByTestId('time-zone-label')).toBeNull();
+			// The hour shows once: as the drop-down's choice, with no label beside it saying it again.
+			const row = select.closest('[data-setting-row]') as HTMLElement;
+			expect([...row.querySelectorAll('p, span')].filter((e) => e.textContent?.trim() === 'UTC+10')).toEqual([]);
+			expect(select.selectedOptions[0].textContent).toBe('UTC+10');
 			expect(screen.queryByTestId('zone-map-frame')).toBeNull();
 			expect(await screen.findByRole('checkbox', { name: 'Change the clock for summer time' })).toBeTruthy();
 			const plusOne = [...select.options].find((o) => o.textContent === 'UTC+1')!;
 			await fireEvent.change(select, { target: { value: plusOne.value } });
-			expect(l.textContent?.trim()).toBe('UTC+1');
-			expect(rowOf(l).classList.contains('dirty')).toBe(true);
-		} finally {
-			width.mockRestore();
-		}
+			expect(select.selectedOptions[0].textContent).toBe('UTC+1');
+			expect(screen.getByTestId('time-zone-said').textContent).toBe('Time zone: UTC+1, with summer time');
+			expect(rowOf(select).classList.contains('dirty')).toBe(true);
+		});
+
+		it('review 3, finding 5: a refused choice puts the drop-down back to the row\'s hour, and says why without naming a map', async () => {
+			// Only Australia/Sydney is a zone this HOPS offers here: UTC+1's stand-in isn't.
+			listSettings.mockResolvedValue({ settings: [{ ...TZ, zones: ['Australia/Sydney'] }] });
+			render(Page);
+			const select = (await screen.findByTestId('zone-map-select')) as HTMLSelectElement;
+			const plusOne = [...select.options].find((o) => o.textContent === 'UTC+1')!;
+			await fireEvent.change(select, { target: { value: plusOne.value } });
+			expect(select.selectedOptions[0].textContent).toBe('UTC+10');
+			expect(document.body.textContent).toContain("Couldn't choose that time zone: this HOPS doesn't know it. Choose another hour.");
+			expect(document.body.textContent).not.toContain('Choose another place');
+		});
+
+		it('review 3, finding 2: the mixed-dates line points to a wider window', async () => {
+			listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'Africa/Cairo', fromComputer: undefined, zones: [...ZONES, 'Africa/Cairo'] }] });
+			render(Page);
+			expect((await screen.findByTestId('time-zone-mixed-dates')).textContent).toBe(
+				'Places on this hour change their clocks on different dates. If yours is wrong, set it from a wider window, where you can click your own area on the map.'
+			);
+		});
 	});
 
 	it('an hour where every place is of one kind: the tick box shows it, dimmed, with why', async () => {

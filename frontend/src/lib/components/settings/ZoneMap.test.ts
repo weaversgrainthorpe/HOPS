@@ -90,7 +90,9 @@ describe('the Time zone map', () => {
 		expect(cells.map((c) => c.getAttribute('data-std'))).toEqual(Array.from({ length: 24 }, (_, i) => String((i - 11) * 60)));
 		expect(cells[0].textContent).toBe('+13-11');
 		expect(cells[11].textContent).toBe('UTC');
-		expect(cells[23].textContent).toBe('+12');
+		// +12's half cell has no word: its word sits above it, a whole cell wide (review 3, finding 3).
+		expect(cells[23].textContent).toBe('');
+		expect(document.querySelector('.above[data-std="720"]')?.textContent).toBe('+12');
 		// No line of words under the map, no dots, no lines between countries.
 		expect(screen.queryByTestId('zone-map-status')).toBeNull();
 		expect(document.querySelectorAll('circle')).toHaveLength(0);
@@ -276,8 +278,9 @@ describe('the Time zone map', () => {
 		expect(document.querySelectorAll('.hour.chosen, .above.chosen')).toHaveLength(0);
 	});
 
-	// Owner, 2026-11-27 (review 2): "on narrow screens display a drop down picker of timezones rather than the image".
-	describe('too narrow for a readable hour row: a drop-down of the hours instead of the map', () => {
+	// Owner, 2026-11-27 (review 2): "on narrow screens display a drop down picker of timezones rather than the image";
+	// review 3: the drop-down is the row's own value (the page draws it), so here only the lines under it remain.
+	describe('too narrow for a readable hour row: no map; the row shows a drop-down instead', () => {
 		let width: ReturnType<typeof vi.spyOn>;
 		beforeEach(() => {
 			width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(455); // the map at 720 px
@@ -285,49 +288,49 @@ describe('the Time zone map', () => {
 		afterEach(() => width.mockRestore());
 		const hoursOnly = async () => ({ ...MAP, shapes: [], land: '', drawn: false });
 
-		it('shows the hours, west to east, worded as the label, and no map, no hour row and no credit; only the hours load', async () => {
+		it('no map, no hour row, no credit and no drop-down of its own; it says the row is narrow; only the hours load', async () => {
 			const load = vi.fn(async () => MAP);
 			const loadHours = vi.fn(hoursOnly);
-			render(ZoneMap, { props: { id: 'tz-map', value: 'Europe/Paris', zones: ZONES, onpick: vi.fn(), load, loadHours } });
-			const select = (await screen.findByTestId('zone-map-select')) as HTMLSelectElement;
-			expect([...select.options].map((o) => o.textContent)).toEqual(['UTC-5', 'UTC', 'UTC+1', 'UTC+2', 'UTC+5:30']);
-			expect(select.selectedOptions[0].textContent).toBe('UTC+1');
+			const onmode = vi.fn();
+			render(ZoneMap, { props: { id: 'tz-map', value: 'Europe/Paris', zones: ZONES, onpick: vi.fn(), load, loadHours, onmode } });
+			await waitFor(() => expect(onmode).toHaveBeenLastCalledWith(true));
+			await waitFor(() => expect(loadHours).toHaveBeenCalledTimes(1));
 			expect(screen.queryByTestId('zone-map-frame')).toBeNull();
 			expect(screen.queryByTestId('zone-map-hours')).toBeNull();
 			expect(screen.queryByTestId('zone-map-credit')).toBeNull();
-			expect(loadHours).toHaveBeenCalledTimes(1);
+			expect(document.querySelector('select')).toBeNull();
 			expect(load).not.toHaveBeenCalled();
 		});
 
-		it('choosing an hour does what a click on its cell does: its most common rules, through a place on the map', async () => {
-			const onpick = vi.fn();
-			render(ZoneMap, { props: { id: 'tz-map', value: '', zones: ZONES, onpick, loadHours: hoursOnly } });
-			const select = (await screen.findByTestId('zone-map-select')) as HTMLSelectElement;
-			// Nothing chosen yet: a first line asks for one.
-			expect(select.selectedOptions[0].textContent).toBe('Choose your time zone');
-			await fireEvent.change(select, { target: { value: String(MAP.bands.findIndex((b) => b.std === 60)) } });
-			expect(onpick).toHaveBeenLastCalledWith('Europe/Paris');
+		it('review 3, finding 2: a saved zone with no hour is said without naming a map', async () => {
+			const { rerender } = render(ZoneMap, { props: { id: 'tz-map', value: 'Etc/GMT+12', zones: ZONES, onpick: vi.fn(), loadHours: hoursOnly } });
+			expect((await screen.findByTestId('zone-map-unshaded')).textContent).toBe("UTC-12 isn't an hour in the list, so none is chosen.");
+			await rerender({ value: 'Hops/Unknown' });
+			expect(screen.getByTestId('zone-map-unshaded').textContent).toBe("The time zone in use isn't one in the list, so none is chosen.");
 		});
 
-		it('an hour with no place to stand for it is said, and nothing is chosen, as on the map', async () => {
-			const onpick = vi.fn();
-			const casey: ZoneMapData = { ...MAP, shapes: [], land: '', drawn: false, zones: [...MAP.zones, 'Antarctica/Casey'], hours: new Map([...HOURS, ['Antarctica/Casey', { std: 480, summer: null }]]) };
-			casey.bands = hourBands(casey.zones, casey.hours);
-			render(ZoneMap, { props: { id: 'tz-map', value: '', zones: ZONES, onpick, loadHours: async () => casey } });
-			const select = (await screen.findByTestId('zone-map-select')) as HTMLSelectElement;
-			await fireEvent.change(select, { target: { value: String(casey.bands.findIndex((b) => b.std === 480)) } });
-			expect(onpick).not.toHaveBeenCalled();
-			expect(problem()).toBe("Couldn't choose UTC+8: no place on the map keeps that hour. Choose another hour.");
-		});
-
-		it('wide enough: the map, its hour row and its credit, and no drop-down', async () => {
+		it('wide enough: the map, its hour row and its credit; it says the row is wide', async () => {
 			width.mockReturnValue(1200);
-			show('Europe/Paris');
+			const onmode = vi.fn();
+			render(ZoneMap, { props: { id: 'tz-map', value: 'Europe/Paris', zones: ZONES, onpick: vi.fn(), load: async () => MAP, onmode } });
 			await frame();
-			expect(screen.queryByTestId('zone-map-select')).toBeNull();
+			expect(onmode).toHaveBeenLastCalledWith(false);
 			expect(screen.getByTestId('zone-map-hours')).toBeTruthy();
 			expect(screen.getByTestId('zone-map-credit')).toBeTruthy();
 		});
+	});
+
+	it('review 3, finding 3: +12 is chosen from its word above the row (a full-size target), not from the half cell under it', async () => {
+		const plusTwelve: ZoneMapData = { ...MAP, zones: [...MAP.zones, 'Pacific/Fiji'], hours: new Map([...HOURS, ['Pacific/Fiji', { std: 720, summer: null }]]), shapes: [...MAP.shapes, { zone: 'Pacific/Fiji', d: box(3500, 900, 50, 50), ...readPath(box(3500, 900, 50, 50)) }] };
+		plusTwelve.bands = hourBands(plusTwelve.zones, plusTwelve.hours);
+		const { onpick } = show('', { load: async () => plusTwelve, zones: [...ZONES, 'Pacific/Fiji'] });
+		await frame();
+		const word = document.querySelector('.above[data-std="720"]')!;
+		expect(word.textContent).toBe('+12');
+		await fireEvent.click(word);
+		expect(onpick).toHaveBeenLastCalledWith('Pacific/Fiji');
+		// The half cell under it has no word of its own.
+		expect(document.querySelector('.hour[data-std="720"]')?.textContent).toBe('');
 	});
 
 	it('no city or zone name in any word on show or given to a screen reader, whatever is chosen', async () => {
@@ -392,7 +395,7 @@ describe('the Time zone map', () => {
 			width: 3600,
 			height: 1640,
 			year: 2027,
-			noArea: [],
+			noArea: names.slice(295),
 			zones: names.map((z) => [z, 0]),
 			others: [['UTC', 0], ...Array.from({ length: 39 }, (_, i) => [`Etc/O${i}`, 0])],
 			links: Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`Etc/Old${i}`, `Etc/Z${i}`]))
