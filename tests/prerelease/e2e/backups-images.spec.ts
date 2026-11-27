@@ -219,8 +219,10 @@ c.commit()
 		expect(fs.existsSync(liveFile())).toBe(false);
 		expect(fs.existsSync(atticFile()), 'the deleted image is kept in the attic').toBe(true);
 		expect((await page.request.get(iconUrl)).status()).toBe(404);
+		// Task 187: the page no longer counts kept pictures on a line of its own (Clean up now names
+		// them when they go); nothing about the attic is shown while it reads fine.
 		await openBackups();
-		await expect(backupsDialog().getByTestId('backup-attic')).toContainText('HOPS also keeps 1 picture you deleted');
+		await expect(backupsDialog().getByTestId('backup-attic')).toHaveCount(0);
 
 		await restoreViaUI(beforeDelete);
 		expect(await dashboard(), 'the restored data is live').toBeTruthy();
@@ -231,9 +233,9 @@ c.commit()
 	test('a backup downloads as a .zip holding the image and a manifest', async () => {
 		await openBackups();
 		const download = page.waitForEvent('download');
-		await backupsDialog().getByRole('link', { name: `Download ${beforeDelete}` }).click();
+		await backupsDialog().locator(`[data-backup-name="${beforeDelete}"]`).getByRole('link', { name: /^Download the backup from / }).click();
 		const dl = await download;
-		expect(dl.suggestedFilename()).toBe(beforeDelete.replace(/\.db$/, '.zip'));
+		expect(dl.suggestedFilename()).toBe(beforeDelete.replace(/\.db(\.gz)?$/, '.zip'));
 		archivePath = path.join(workDir, dl.suggestedFilename());
 		await dl.saveAs(archivePath);
 		const names = zipNames(archivePath);
@@ -265,7 +267,8 @@ c.commit()
 		// Upload the archive through the dialog.
 		await openBackups(false);
 		await backupsDialog().getByLabel('Backup file to upload').setInputFiles(archivePath);
-		await expect(page.locator('.toast', { hasText: /Added "hops-backup-.*_uploaded\.db"\. It's kept until you delete it/ })).toBeVisible();
+		// Task 187: an added backup starts pinned; the toast names the file you chose.
+		await expect(page.locator('.toast', { hasText: `Added "${path.basename(archivePath)}". It's pinned, so HOPS keeps it until you delete it.` })).toBeVisible();
 		await expect(backupsDialog().locator('.action-warning')).toHaveCount(0);
 		const uploaded = (await list()).backups.find((b) => b.name.endsWith('_uploaded.db.gz'))!.name;
 		expect(fs.existsSync(liveFile()), 'not installed until it is restored').toBe(false);

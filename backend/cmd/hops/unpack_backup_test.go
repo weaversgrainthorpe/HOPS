@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
@@ -57,5 +58,55 @@ func TestUnpackBackupCommand(t *testing.T) {
 	left, _ := filepath.Glob(filepath.Join(dir, "hops-backup-2026-01-01*"))
 	if len(left) != 1 {
 		t.Fatalf("left behind: %v", left)
+	}
+}
+
+// Task 187: a backup holds no admin password, so the hand-restore steps
+// (unpack it, put it in place as hops.db) end with `hops reset-password`,
+// which must still give a working temporary password on that file.
+func TestResetPasswordWorksOnAnUnpackedBackup(t *testing.T) {
+	src := t.TempDir()
+	dbPath := filepath.Join(src, "hops.db")
+	db, err := database.Initialize(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := database.NewBackupManager(dbPath).CreateBackupWithDB(db, "manual")
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	if code := runUnpackBackup([]string{p}, &out, &errOut); code != 0 {
+		t.Fatalf("unpack: exit %d: %s", code, errOut.String())
+	}
+	dir := t.TempDir()
+	raw, err := os.ReadFile(strings.TrimSuffix(p, ".gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "hops.db"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check, err := sql.Open("sqlite", filepath.Join(dir, "hops.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer check.Close()
+	var hash string
+	if err := check.QueryRow("SELECT password_hash FROM users WHERE username = 'admin'").Scan(&hash); err != nil || hash != "" {
+		t.Fatalf("the backup holds a password hash (%q, %v)", hash, err)
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := runResetPassword(dir, nil, &out, &errOut); code != 0 {
+		t.Fatalf("reset-password: exit %d: %s", code, errOut.String())
+	}
+	var must int
+	if err := check.QueryRow("SELECT password_hash, must_change_password FROM users WHERE username = 'admin'").Scan(&hash, &must); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(hash, "$2") || must != 1 {
+		t.Fatalf("after reset-password: hash %q, must change %d", hash, must)
 	}
 }

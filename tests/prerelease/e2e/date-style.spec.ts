@@ -54,6 +54,10 @@ async function expectNow(text: () => Promise<string | null>, words: (ms: number)
 	const now = Date.now();
 	expect([words(now), words(now - 60_000)]).toContain(got);
 }
+const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A row's date (Task 187: `.backup-when`), which adds its seconds when another backup shares that minute. */
+const namedRe = (iso: string) => new RegExp(`^\\s*${esc(named(iso))}(:\\d{2})?\\s*$`);
+const usRe = (iso: string) => new RegExp(`^\\s*${esc(us(iso).replace(/ [AP]M$/, ''))}(:\\d{2})? ${us(iso).slice(-2)}\\s*$`);
 
 async function newestBackup(page: Page): Promise<{ name: string; createdAt: string }> {
 	const list = (await (await page.request.get('/api/backups')).json()) as { backups: { name: string; createdAt: string }[] };
@@ -86,11 +90,11 @@ test.describe('Date and time style', () => {
 	test('the choice changes the dates on Settings › Backups, in the HOPS time zone', async ({ page }) => {
 		await setSetting(page, KEY, 'named');
 		const b = await newestBackup(page);
-		const meta = page.locator(`[data-backup-name="${b.name}"] .backup-meta`);
+		const meta = page.locator(`[data-backup-name="${b.name}"] .backup-when`);
 
 		// The default: 18 Nov 2026, 14:02, in the HOPS zone (not this browser's).
 		await page.goto('/settings/backups');
-		await expect(meta).toContainText(named(b.createdAt));
+		await expect(meta).toHaveText(namedRe(b.createdAt));
 
 		// Settings › Global settings › Look & motion: four choices, each the time now in its style.
 		await page.goto('/settings/global#look-motion');
@@ -113,24 +117,24 @@ test.describe('Date and time style', () => {
 
 		// Settings › Backups now shows the US style, still in the HOPS zone.
 		await page.goto('/settings/backups');
-		await expect(meta).toContainText(us(b.createdAt));
-		await expect(meta).not.toContainText(named(b.createdAt));
+		await expect(meta).toHaveText(usRe(b.createdAt));
+		await expect(meta).not.toHaveText(namedRe(b.createdAt));
 
 		// A fresh page load reads the style from HOPS (not only from the page that saved it).
 		await page.reload();
-		await expect(meta).toContainText(us(b.createdAt));
+		await expect(meta).toHaveText(usRe(b.createdAt));
 	});
 
 	// AU7 (Task 80): a change made in another tab shows here when this tab is back, with no reload.
 	test('a style changed in another tab shows when this tab is back, on Backups and on Global settings', async ({ page }) => {
 		await setSetting(page, KEY, 'named');
 		const b = await newestBackup(page);
-		const meta = page.locator(`[data-backup-name="${b.name}"] .backup-meta`);
+		const meta = page.locator(`[data-backup-name="${b.name}"] .backup-when`);
 		await page.goto('/settings/backups');
-		await expect(meta).toContainText(named(b.createdAt));
+		await expect(meta).toHaveText(namedRe(b.createdAt));
 		await setSetting(page, KEY, 'us'); // "another tab"
 		await leaveAndComeBack(page);
-		await expect(meta).toContainText(us(b.createdAt));
+		await expect(meta).toHaveText(usRe(b.createdAt));
 
 		// Global settings with nothing typed: the field follows.
 		await page.goto('/settings/global#look-motion');
@@ -147,14 +151,14 @@ test.describe('Date and time style', () => {
 	test('a time zone changed elsewhere shows when this tab is back; the Time zone row says what is in use', async ({ page }) => {
 		await setSetting(page, KEY, 'named');
 		const b = await newestBackup(page);
-		const meta = page.locator(`[data-backup-name="${b.name}"] .backup-meta`);
+		const meta = page.locator(`[data-backup-name="${b.name}"] .backup-when`);
 		await page.goto('/settings/backups');
-		await expect(meta).toContainText(named(b.createdAt));
+		await expect(meta).toHaveText(namedRe(b.createdAt));
 		await setSetting(page, TZ_KEY, 'Asia/Tokyo'); // "another tab"
 		await leaveAndComeBack(page);
 		const tokyo = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(b.createdAt));
 		await expect(meta).toContainText(tokyo);
-		await expect(meta).not.toContainText(named(b.createdAt));
+		await expect(meta).not.toHaveText(namedRe(b.createdAt));
 
 		await page.goto('/settings/global#time-zone');
 		// Task 185: the row says the zone's hours, never its name.
