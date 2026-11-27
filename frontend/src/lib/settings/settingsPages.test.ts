@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { resolve, join, relative } from 'node:path';
-import { SECTIONS, DISCOVERY_PAGES, DASHBOARD_PAGES, settingsPageTitle, settingsDocumentTitle } from './settingsPages';
+import { SECTIONS, DISCOVERY_PAGES, DASHBOARD_PAGES, DATABASE_PAGES, settingsPageTitle, settingsDocumentTitle } from './settingsPages';
 import { guardCoverage } from '../../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');
@@ -31,7 +31,7 @@ function pageSource(routeDir: string): string {
 // The migration-failure branch repeats the title; the normal page is what the guard is about.
 const normalPart = (src: string) => src.replace(/\{#if \$migrationFailure\}[\s\S]*?\{:else\}/, '');
 
-const LISTED = [...SECTIONS, ...DASHBOARD_PAGES.slice(1), ...DISCOVERY_PAGES.slice(1)];
+const LISTED = [...SECTIONS, ...DASHBOARD_PAGES.slice(1), ...DISCOVERY_PAGES.slice(1), ...DATABASE_PAGES.slice(1)];
 const UNLISTED = [
   { dir: '/settings/discovery/new', title: 'New discovery scan', back: '/settings/discovery' },
   { dir: '/settings/discovery/[id]', title: 'Scan results', back: '/settings/discovery' }
@@ -133,7 +133,7 @@ describe('every settings route is checked', () => {
 });
 
 describe('sub-list naming rule', () => {
-  for (const [section, pages] of [['Dashboards', DASHBOARD_PAGES], ['Discovery', DISCOVERY_PAGES]] as const) {
+  for (const [section, pages] of [['Dashboards', DASHBOARD_PAGES], ['Discovery', DISCOVERY_PAGES], ['Database', DATABASE_PAGES]] as const) {
     it(`${section}: the first sub-item is the section's own page; the others don't repeat its name`, () => {
       expect(pages[0].label).toBe(section);
       expect(SECTIONS.find((s) => s.label === section)!.href).toBe(pages[0].href);
