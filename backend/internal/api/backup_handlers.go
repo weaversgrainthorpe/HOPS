@@ -341,10 +341,10 @@ func (r *Router) handleRestoreBackup(w http.ResponseWriter, req *http.Request, b
 		var ibe *database.InvalidBackupError
 		var dbe *database.DamagedBackupError
 		switch {
-		case errors.As(err, &dbe):
-			writeJSONError(w, damagedRefusal("restored", dbe), http.StatusUnprocessableEntity)
 		case errors.As(err, &sbe):
 			writeJSONError(w, plainFailure("Couldn't take a safety backup first, so nothing was restored", sbe.Err), http.StatusInternalServerError)
+		case errors.As(err, &dbe):
+			writeJSONError(w, damagedRefusal("restored", dbe), http.StatusUnprocessableEntity)
 		case errors.As(err, &ibe):
 			writeJSONError(w, "This backup can't be restored ("+ibe.Reason+"), so nothing was restored.", http.StatusUnprocessableEntity)
 		default:
