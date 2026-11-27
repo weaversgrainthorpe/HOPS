@@ -326,6 +326,11 @@ test.describe('Time zone map', () => {
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 		const hours = (await page.getByTestId('zone-map-hours').boundingBox())!;
 		expect(hours.x + hours.width).toBeLessThanOrEqual(f.x + f.width + 0.5);
+		// Review 1, finding 5: each hour's cell, and +13 and +14 above, is at least 24 px tall (R10's targets).
+		for (const sel of ['.hour[data-std="0"]', '.above[data-std="780"]', '.above[data-std="840"]']) {
+			const b = (await page.getByTestId('zone-map-hours').locator(sel).boundingBox())!;
+			expect(b.height, sel).toBeGreaterThanOrEqual(24);
+		}
 		await page.getByTestId('time-zone-label').scrollIntoViewIfNeeded();
 		await page.screenshot({ path: testInfo.outputPath('zone-map-720.png'), fullPage: false });
 	});

@@ -1156,7 +1156,7 @@
                      box; dimmed, with why, when every place on that hour is of one kind. -->
                 {#if summerFor(s, $loadedZoneMap)}
                   {@const tick = summerFor(s, $loadedZoneMap)!}
-                  <label class="summer-tick" data-testid="time-zone-summer">
+                  <label class="bool-toggle summer-tick" data-testid="time-zone-summer">
                     <input
                       type="checkbox"
                       checked={tick.on}
@@ -1321,21 +1321,9 @@
     margin: 0;
     overflow-wrap: anywhere;
   }
-  /* The summer-time tick box under the map: a tick box with what it does beside it, as on every row (SettingRow's
-     .bool-toggle look, which only reaches inside a row). */
+  /* The summer-time tick box under the map: app.css .bool-toggle, the one tick-box look; only its place here. */
   .summer-tick {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
     margin: 0.5rem 0 0;
-    font-weight: 400;
-    cursor: pointer;
-  }
-  .summer-tick input {
-    width: 1.1rem;
-    height: 1.1rem;
-    padding: 0;
-    margin: 0;
   }
   .summer-why {
     margin: 0.25rem 0 0;

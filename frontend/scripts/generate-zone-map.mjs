@@ -308,7 +308,7 @@ export function build(
 	const { shapes, noShape } = zoneShapes(topo, zones);
 	if (shapes.length < FEWEST_SHAPES)
 		throw new Error(`only ${shapes.length} zones have a shape, not the ${FEWEST_SHAPES} or more there should be: refusing to write them`);
-	const source = `timezone-boundary-builder ${TZDATA_VERSION}, © OpenStreetMap contributors, ODbL 1.0; Antarctica's land with no time zone: Natural Earth 1:50m (public domain)`;
+	const source = `timezone-boundary-builder ${TZDATA_VERSION}, © OpenStreetMap contributors, ODbL 1.0`;
 	const { links, notPlaces } = zoneLinks(backwardText, zones);
 	const linkCount = Object.keys(links).length;
 	if (linkCount < FEWEST_LINKS) throw new Error(`only ${linkCount} zone links read from backward: refusing to write a short list`);

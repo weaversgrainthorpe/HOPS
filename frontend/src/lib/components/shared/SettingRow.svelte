@@ -160,20 +160,8 @@
     resize: vertical;
   }
 
-  /* A tick box with On or Off (or what it does) beside it. */
-  .row-input :global(.bool-toggle) {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-weight: 400;
-    cursor: pointer;
-  }
-  .row-input :global(.bool-toggle input) {
-    width: 1.1rem;
-    height: 1.1rem;
-    padding: 0;
-    margin: 0;
-  }
+  /* A tick box with On or Off (or what it does) beside it: app.css .bool-toggle, the one look (also under the Time
+     zone map). */
   /* 0 means off: the tick box, then the amount beside it. */
   .row-input :global(.zero-off) {
     display: flex;

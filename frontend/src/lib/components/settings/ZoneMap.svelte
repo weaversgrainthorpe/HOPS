@@ -3,9 +3,9 @@
    * The world map under Settings › Global settings › Time zone (Tasks 175, 176, 182 and 185), always shown: the row's
    * one way to choose a time zone. Clean and simple (owner, 2026-11-26: "clean simple timezones, no fuss, no strange
    * shapes"; the old computers' picture): Mercator's map from 80°N to 58°S, the land one flat colour (Natural Earth
-   * 1:110m) with a thin outline and a soft halo, a thin line down the sea at each hour's edge, the hours along the
-   * bottom, and ONE shaded band for the chosen hour: its column, and all the land on that standard hour in a lighter
-   * tint. Pointing at an hour (on the map, land or sea, or its cell along the bottom) shades it the same way in a quieter
+   * 1:110m) with a thin outline (and a soft halo in the dark theme), a thin line down the sea at each hour's edge, the
+   * hours along the bottom, and ONE shaded band for the chosen hour: its column, and all the land on that standard hour
+   * in the accent's tint (lighter than the land in the dark theme, darker in the light). Pointing at an hour (on the map, land or sea, or its cell along the bottom) shades it the same way in a quieter
    * grey (owner, 2026-11-26: "there will be hover effects - like there are on that page"); a click chooses.
    *
    * A click on land picks that place's own zone (so its summer time); on the sea, the hour of the strip it is in, with
@@ -51,8 +51,9 @@
 
   let { value, zones, onpick, id, load = loadZoneMap, below }: Props = $props();
 
-  /** The hours with a cell along the bottom, west to east: -11 … +12 at their own longitude (+12 astride 180°, half
-   *  a cell at each edge); +13 and +14 are written above -11 and -10, whose longitudes they share. */
+  /** The hours with a cell along the bottom, west to east: -11 … +12, each under its own column (+12's cell is the half
+   *  at the right edge; the half of its column at the left edge has no cell); +13 and +14 are written above -11 and -10,
+   *  whose longitudes they share. */
   const ROW = Array.from({ length: 24 }, (_, i) => i - 11);
   /** The lines down the sea at each hour's edge: 7.5° either side of each hour's middle (every 15°). */
   const EDGES = Array.from({ length: 24 }, (_, i) => -172.5 + i * 15);
@@ -346,9 +347,10 @@
     outline-offset: 2px;
   }
   /* The hours along the bottom: one plain cell an hour, under its own column; the chosen one filled as its column is. */
+  /* Each cell, and +13 and +14 above, 1.5rem (24 px) tall: R10's targets (review 1, finding 5). */
   .hours {
     position: relative;
-    height: 2.6rem;
+    height: 3rem;
     margin-top: 0.25rem;
     line-height: normal;
     border-top: 1px solid var(--border);
@@ -356,7 +358,7 @@
   .hour {
     position: absolute;
     bottom: 0;
-    height: 1.3rem;
+    height: 1.5rem;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -383,10 +385,13 @@
   /* +13 and +14, above -11 and -10 (their longitudes are the same). */
   .above {
     position: absolute;
-    bottom: 1.3rem;
+    bottom: 1.5rem;
     left: 0;
     right: 0;
-    text-align: center;
+    height: 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     cursor: pointer;
   }
   .unshaded {
@@ -435,8 +440,7 @@
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
   }
-  /* The chosen hour: its column, and its land in a lighter tint (app.css --map-band-sea, --map-band-land), edged 5 px in
-     its own colour so its areas meet with no seam and it reaches the simpler coast drawn (kept to the land by its clip). */
+  /* The chosen hour's column (app.css --map-band-sea). */
   .band-sea {
     fill: var(--map-band-sea);
   }
@@ -452,6 +456,9 @@
     stroke-width: 5px;
     vector-effect: non-scaling-stroke;
   }
+  /* The chosen hour's land (app.css --map-band-land: lighter than the land in the dark theme, darker in the light),
+     edged 5 px in its own colour so its areas meet with no seam and it reaches the simpler coast drawn (kept to the land
+     by its mask). The pointed hour's land, above, is drawn the same way. */
   .band-land {
     fill: var(--map-band-land);
     fill-rule: evenodd;

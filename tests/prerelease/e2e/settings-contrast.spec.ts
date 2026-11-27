@@ -202,12 +202,17 @@ async function mapContrast(page: Page): Promise<Finding[]> {
       ["the pointed hour's column", '[data-testid="zone-map-lit-strip"]', sea, 1.3]
     ] as [string, string, number[], number][]) {
       const fill = fillOf(sel);
-      if (fill) out.push({ ratio: ratio(fill, ground), min, what: `${what} rgb(${fill.join(', ')}) against the plain ${ground === sea ? 'sea' : 'land'}` });
+      // Review 1, finding 8: a shading not found is a finding, never passed over.
+      if (!fill) out.push({ ratio: 0, min, what: `${what} wasn't found on the map (${sel}), so it couldn't be measured` });
+      else out.push({ ratio: ratio(fill, ground), min, what: `${what} rgb(${fill.join(', ')}) against the plain ${ground === sea ? 'sea' : 'land'}` });
     }
     // The hours along the bottom: the pointed and the chosen one's words on their shading, 4.5:1 or more.
     for (const sel of ['.hour.on', '.hour.chosen']) {
       const el = map.querySelector(sel);
-      if (!el) continue;
+      if (!el) {
+        out.push({ ratio: 0, min: 4.5, what: `the hour's cell (${sel}) wasn't found, so its words couldn't be measured` });
+        continue;
+      }
       const st = getComputedStyle(el);
       out.push({ ratio: ratio(rgb(st.color), rgb(st.backgroundColor)), min: 4.5, what: `the hour's words ${st.color} on its shading ${st.backgroundColor} (${sel})` });
     }

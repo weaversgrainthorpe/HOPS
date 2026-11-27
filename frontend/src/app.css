@@ -176,6 +176,7 @@
   /* The Time zone map in the light theme (Task 185): the outline darker than the land, the band's land a step darker
      than its sea (a lighter one can't stand 3:1 from a light land). */
   --map-coast: color-mix(in oklab, var(--bg-tertiary), var(--text-primary) 30%);
+  /* No halo in the light theme (owner, palette6, rulebook entry 66): the halo is the sea's own colour, so none shows. */
   --map-halo: var(--bg-primary);
   --map-lit-sea: color-mix(in oklab, var(--bg-primary), var(--text-secondary) 25%);
   --map-lit-land: color-mix(in oklab, var(--bg-tertiary), var(--text-primary) 25%);
@@ -1231,4 +1232,20 @@ tbody[data-copy-hit='pulse'] > tr > td {
   0% { background-color: color-mix(in srgb, var(--accent-solid) 14%, transparent); }
   50% { background-color: color-mix(in srgb, var(--accent-solid) 30%, transparent); }
   100% { background-color: color-mix(in srgb, var(--accent-solid) 14%, transparent); }
+}
+
+/* A tick box with On or Off (or what it does) beside it (rulebook entry 23): the one look, in a setting's row and under
+   the Time zone map (review 1 of Task 185, finding 7: no copy kept anywhere). */
+.bool-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+.bool-toggle input {
+  width: 1.1rem;
+  height: 1.1rem;
+  padding: 0;
+  margin: 0;
 }
