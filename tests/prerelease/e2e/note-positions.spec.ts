@@ -250,6 +250,15 @@ for (const theme of ['light', 'dark'] as const) {
       });
       expect.soft(overlap, `${k} in edit mode`).toEqual([]);
     }
+    // More… is there in edit mode too (Task 194 fix round 1): its click opens all of the note's text and neither ticks
+    // the note nor opens its dialog.
+    await dl.getByTestId('note-more').click();
+    await expect(page.getByTestId('note-full-text')).toContainText('A drooping note hangs from its pin.');
+    await expect(page.getByRole('dialog', { name: /^Edit note/ })).toHaveCount(0);
+    await page.getByRole('dialog').getByRole('button', { name: /close/i }).first().click();
+    await expect(page.getByTestId('note-full-text')).toHaveCount(0);
+    await expect(dl).not.toHaveClass(/\bselected\b/);
+    await expect(dl.locator(':scope > [data-tick-box]')).not.toBeChecked();
     await page.mouse.move(2, 2);
     await page.screenshot({ path: `${OUT_DIR}/edit-${theme}.png`, fullPage: true });
     expect(errors).toEqual([]);

@@ -47,8 +47,9 @@
   const ref = $derived<ContainerRef>(parent ? { tabId: tab.id, folderId: parent.id } : { tabId: tab.id });
   function onNodeClick(e: MouseEvent, id: string) {
     // The edit handle's own click edits; it must reach the handle (and not select).
-    // So does a tick box's: it ticks the item without clearing the rest.
-    if (e.target instanceof Element && e.target.closest('[data-edit-handle], [data-tick-box]')) return;
+    // So does a tick box's: it ticks the item without clearing the rest. And a note's More… (Task 194): it shows the
+    // note's whole text, as in view mode.
+    if (e.target instanceof Element && e.target.closest('[data-edit-handle], [data-tick-box], [data-note-more]')) return;
     // Capture phase: the tile never sees the click, so it does not open its link while editing.
     e.preventDefault();
     e.stopPropagation();

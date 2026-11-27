@@ -9,7 +9,7 @@ import TabCanvas from './TabCanvas.svelte';
 import { config } from '$lib/stores/config';
 import { editMode } from '$lib/stores/editMode';
 import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
-import { clearSelection } from '$lib/stores/nodeSelection';
+import { clearSelection, selectedNodes } from '$lib/stores/nodeSelection';
 import { NOTE_SHAPES } from '$lib/layout/geometry';
 import type { LayoutDashboard } from '$lib/types/layout';
 
@@ -226,10 +226,19 @@ describe('the safety net: a note whose text overflows says so (fix round 1)', ()
     expect(cell(container, 'sq').querySelector('.note-body')).toBeNull();
     expect(cell(container, 'sq').querySelector('[data-testid="note-more"]')).not.toBeNull();
   });
-  it('in edit mode it still fades (its dialog shows all the text); More… is for viewers', async () => {
-    const { container } = await editing([note('w', { x: 0, y: 0, w: 30, h: 2 })]);
+  // Task 194 fix round 1 (controller's ruling, R9): More… is drawn in both modes in the same place; in edit mode a
+  // click on it opens the note's full text as in view mode, without ticking or selecting the tile.
+  it('in edit mode it still fades, and More… is there and opens all of the text without ticking the note', async () => {
+    const { container, getByRole, findByTestId } = await editing([
+      note('w', { x: 0, y: 0, w: 30, h: 2 }, { description: 'Line one.\nLine two.\nLine three, the end.' })
+    ]);
     await settle();
     expect(cell(container, 'w').querySelector('[data-note-text]')!.classList.contains('overflowing')).toBe(true);
-    expect(container.querySelector('[data-testid="note-more"]')).toBeNull();
+    expect(cell(container, 'w').querySelector('[data-testid="note-more"]')).not.toBeNull();
+    getByRole('button', { name: 'More of "Note w": show all of its text' }).click();
+    await settle();
+    expect((await findByTestId('note-full-text')).textContent).toBe('Line one.\nLine two.\nLine three, the end.');
+    expect(get(selectedNodes).size).toBe(0);
+    expect(cell(container, 'w').classList.contains('selected')).toBe(false);
   });
 });

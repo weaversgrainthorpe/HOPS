@@ -222,6 +222,27 @@
     void tick().then(checkOverflow);
     return measureCtx?.observe(el, () => checkOverflow());
   });
+  /**
+   * More…'s own click (Task 194 fix round 1), as the edit pencil's (EditHandle ownEvents): a real listener that shows
+   * the note's whole text and keeps the click and double-click from reaching the item, so in edit mode it never ticks,
+   * selects or opens the tile's dialog, and in view mode nothing else hears it either. A press still drags the item.
+   */
+  function moreOwnEvents(el: HTMLElement) {
+    const click = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      showNoteText = true;
+    };
+    const stop = (e: Event) => e.stopPropagation();
+    el.addEventListener('click', click);
+    el.addEventListener('dblclick', stop);
+    return {
+      destroy() {
+        el.removeEventListener('click', click);
+        el.removeEventListener('dblclick', stop);
+      }
+    };
+  }
   /** More… sits in the note's bottom-right corner, inside its padding and its shape's room. */
   const moreInset = $derived({
     right: px((notePadding ? notePad.right + (shapeInset?.right ?? 0) : 0) + 2),
@@ -545,11 +566,12 @@
       {/if}
     {/if}
   </button>
-  {#if noteOverflow && !inEditor}
+  {#if noteOverflow}
     <!-- The safety net (Task 108 fix round 1): a note's text is never cut unseen. Its text fades out at the
-         bottom, and More… shows all of it (outside the tile's own button: a button can't hold another). -->
-    <span class="note-more" style:right={moreInset.right} style:bottom={moreInset.bottom}>
-      <Button variant="secondary" size="small" onclick={() => (showNoteText = true)}
+         bottom, and More… shows all of it (outside the tile's own button: a button can't hold another). In both
+         modes, in the same place (Task 194, R9); in edit mode its click only shows the text (moreOwnEvents). -->
+    <span class="note-more" data-note-more use:moreOwnEvents style:right={moreInset.right} style:bottom={moreInset.bottom}>
+      <Button variant="secondary" size="small"
         aria-label={`More of "${entry.name}": show all of its text`} data-testid="note-more">More…</Button>
     </span>
   {/if}

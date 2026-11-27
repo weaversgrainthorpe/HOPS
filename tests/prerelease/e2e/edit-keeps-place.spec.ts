@@ -695,6 +695,8 @@ async function insidePlaces(page: Page): Promise<Places> {
     // A note tile with no icon draws its text as its title and body (Entry.svelte), not as a tile name.
     each('.tab-canvas .note-title', 'note tile title', true);
     each('.tab-canvas .note-body', 'note tile text', true);
+    // A note's More… (Task 194 fix round 1): drawn in both modes, in the same place.
+    each('.tab-canvas [data-testid="note-more"]', 'note tile More', false);
     each('.tab-canvas [data-node-id]', 'tile or folder', false);
     each('.folder-collapsed-tile', 'minimised folder', false);
     each('.folder-collapsed-tile .collapsed-name', 'minimised folder name', true);
