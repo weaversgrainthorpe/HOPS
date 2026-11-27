@@ -3,6 +3,7 @@
   import { visibleDashboards } from '$lib/stores/viewerVisible';
   import { page } from '$app/stores';
   import { tick, untrack } from 'svelte';
+  import { visibleView } from '$lib/utils/hoverCard';
   import type { HeaderConfig } from '$lib/types';
   import { isAuthenticated, logout, sessionUnsettled, whenPasswordSettled } from '$lib/stores/auth';
   import { goto } from '$app/navigation';
@@ -181,14 +182,19 @@
   let switcherMenu = $state<HTMLElement | null>(null);
   /** Keeps the open menu on screen: px it is moved sideways from centred under the title. */
   let menuShift = $state(0);
+  /** The page's width when a menu opens (the switcher's or ☰'s): the window less the scrollbar's room the page always
+   *  keeps (visibleView; documentElement.clientWidth says the whole window then). Both menus are placed and capped by it,
+   *  so neither runs under that room (Task 191 review 2, finding 7). */
+  let menuPageWidth = $state(0);
   const switcherItems = () => Array.from(switcherMenu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
   async function openSwitcher(focus: 'current' | 'last') {
     menuShift = 0;
+    menuPageWidth = visibleView().width;
     switcherOpen = true;
     await tick();
     if (switcherMenu) {
       const r = switcherMenu.getBoundingClientRect();
-      const view = document.documentElement.clientWidth;
+      const view = menuPageWidth;
       const margin = 8;
       if (r.left < margin) menuShift = margin - r.left;
       else if (r.right > view - margin) menuShift = Math.max(margin - r.left, view - margin - r.right);
@@ -405,11 +411,12 @@
     Array.from(navMenuEl?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []);
   async function openNavMenu(focus: 'first' | 'last') {
     navMenuShift = 0;
+    menuPageWidth = visibleView().width;
     navMenuOpen = true;
     await tick();
     if (navMenuEl) {
       const r = navMenuEl.getBoundingClientRect();
-      const view = document.documentElement.clientWidth;
+      const view = menuPageWidth;
       const margin = 8;
       if (r.left < margin) navMenuShift = margin - r.left;
       else if (r.right > view - margin) navMenuShift = Math.max(margin - r.left, view - margin - r.right);
@@ -572,6 +579,7 @@
           role="menu"
           aria-label="Dashboards"
           style:--menu-shift="{menuShift}px"
+          style:--page-width={menuPageWidth ? `${menuPageWidth}px` : null}
           bind:this={switcherMenu}
           onkeydown={onSwitcherMenuKey}
         >
@@ -652,6 +660,7 @@
               role="menu"
               aria-label="Menu"
               style:--menu-shift="{navMenuShift}px"
+              style:--page-width={menuPageWidth ? `${menuPageWidth}px` : null}
               bind:this={navMenuEl}
               onkeydown={onNavMenuKey}
             >
@@ -978,7 +987,9 @@
     display: flex;
     flex-direction: column;
     min-width: 12rem;
-    max-width: min(20rem, calc(100vw - 1rem));
+    /* The page's width (set when it opens: the window less the scrollbar's room), never 100vw, which has that room; at
+       least 8 px clear each side (review 2, finding 7). */
+    max-width: min(20rem, calc(var(--page-width, 100vw) - max(1rem, 16px)));
     max-height: min(60vh, 24rem);
     overflow-y: auto;
     padding: 0.25rem;

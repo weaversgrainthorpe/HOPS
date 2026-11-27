@@ -9,7 +9,7 @@ import { test, expect, type Page, type BrowserContext, type Browser } from './fi
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getCsrfToken, closeContext, releaseEditLeases, setUsableWidth } from '../helpers';
+import { getCsrfToken, closeContext, releaseEditLeases, setUsableWidth, visibleWidth } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
@@ -627,4 +627,44 @@ test.describe('the title hidden — a compact "Dashboards ▾" switcher for an a
       await closeContext(ctx);
     }
   });
+});
+
+// Task 191 review 2, finding 7: the page always keeps room for its scrollbar at the right (app.css, scrollbar-gutter:
+// stable), so the page is narrower than the window. The dashboard switcher's menu and the phone's ☰ menu are placed
+// and capped by the page's width, never the window's: whole, 8 px inside the page, at a 375 px window with Extra large
+// text and a long dashboard name; and at 720 and 1280 px as before.
+test('the switcher menu and the ☰ menu: whole and 8 px inside the page at 375 px with Extra large text; 720 and 1280 as before', async ({ page, context }) => {
+  const d = await plainDash(page, context, 'A dashboard with a very long name for the menu');
+  try {
+    for (const [width, size] of [[375, 'xlarge'], [375, 'medium'], [720, 'xlarge'], [1280, 'medium']] as const) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(d.path);
+      await page.evaluate((k) => localStorage.setItem('hops_text_size', k), size);
+      await page.reload();
+      const visible = await visibleWidth(page);
+      expect(visible, 'this browser keeps room for the scrollbar (else the check proves nothing)').toBeLessThan(width);
+      const inside = async (what: string, loc: ReturnType<typeof menu>) => {
+        await expect(loc).toBeVisible();
+        await settle(page);
+        const b = (await loc.boundingBox())!;
+        expect(b.x, `${width} px, ${size}: ${what} starts 8 px inside the page`).toBeGreaterThanOrEqual(8 - 0.5);
+        expect(b.x + b.width, `${width} px, ${size}: ${what} ends 8 px inside the page (${visible} px wide)`).toBeLessThanOrEqual(visible - 8 + 0.5);
+      };
+      await switcher(page).click();
+      await inside('the switcher menu', menu(page));
+      if (width === 375 && size === 'xlarge') await page.screenshot({ path: test.info().outputPath('switcher-menu-375-xlarge.png') });
+      await page.keyboard.press('Escape');
+      await expect(menu(page)).toHaveCount(0);
+      if (width <= 480) {
+        const navMenu = page.locator('.navbar').getByRole('menu', { name: 'Menu', exact: true });
+        await page.locator('.navbar').getByRole('button', { name: 'Menu', exact: true }).click();
+        await inside('the ☰ menu', navMenu);
+        if (size === 'xlarge') await page.screenshot({ path: test.info().outputPath('nav-menu-375-xlarge.png') });
+        await page.keyboard.press('Escape');
+        await expect(navMenu).toHaveCount(0);
+      }
+    }
+  } finally {
+    await page.evaluate(() => localStorage.setItem('hops_text_size', 'medium')).catch(() => {});
+  }
 });

@@ -2,6 +2,7 @@
   import Icon from '@iconify/svelte';
   import { formatCount } from '$lib/utils/formatCount';
   import { tick, untrack } from 'svelte';
+  import { visibleView } from '$lib/utils/hoverCard';
   import { refusedWhileBusy, session } from '$lib/stores/editSession';
   import { clearSelection, clearTabSelection, liveSelection, liveTabSelection, selectionNotice, tabTicking, ticking } from '$lib/stores/nodeSelection';
   import { selectionTargets, tabsTickedParts, tickedParts } from '$lib/editor/selection';
@@ -231,7 +232,8 @@
     await tick();
     if (!menuEl) return;
     const m = menuEl.getBoundingClientRect();
-    const vw = window.innerWidth;
+    // The page's width, not the window's: never under the scrollbar's room the page keeps (Task 191 review 2, finding 7).
+    const vw = visibleView().width;
     const vh = window.innerHeight;
     if (vw && m.width) menuLeft = Math.max(8, Math.min(r.left, vw - m.width - 8));
     if (vh) {
@@ -605,7 +607,7 @@
     z-index: calc(var(--z-modal) - 10);
     box-sizing: border-box;
     min-width: 8rem;
-    max-width: calc(100vw - 16px);
+    max-width: calc(100% - 16px); /* 100% of a fixed box: the page, without the scrollbar's room */
     overflow-y: auto;
     padding: 0.25rem;
     background: var(--bg-primary);

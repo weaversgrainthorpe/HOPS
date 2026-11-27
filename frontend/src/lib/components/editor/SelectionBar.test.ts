@@ -729,6 +729,30 @@ describe('SelectionBar — Size and Status checks menus', () => {
     }
   });
 
+  // Task 191 review 2, finding 7: the page keeps room for its scrollbar at the right (scrollbar-gutter: stable), so the
+  // page (345 px) is narrower than the window (360 px): the menu is held 8 px inside the page, never under that room.
+  it("kept 8 px inside the page, not the window, when the page keeps room for its scrollbar", async () => {
+    const { size } = await ticked();
+    const w = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
+    const rect = (r: Partial<DOMRect>) => () => ({ x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}), ...r }) as DOMRect;
+    size.getBoundingClientRect = rect({ left: 330, right: 380, bottom: 40 });
+    const proto = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this === document.documentElement) return rect({ width: 345, height: 40 })();
+      return this.getAttribute('role') === 'menu' ? rect({ width: 140, height: 200 })() : proto.call(this);
+    };
+    try {
+      await fireEvent.click(size);
+      await tick();
+      await tick();
+      expect(menu()!.style.left).toBe(`${345 - 140 - 8}px`);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = proto;
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
+    }
+  });
+
   it('Task 130: opens upward from its button in the bar at the bottom of the screen', async () => {
     const { size } = await ticked();
     const h = window.innerHeight;

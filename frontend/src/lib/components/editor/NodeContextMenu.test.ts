@@ -1067,3 +1067,30 @@ describe('NodeContextMenu — Make this folder big enough (owner K2; Task 56 fix
     expect(screen.queryByRole('menuitem', { name: 'Make this folder big enough' })).toBeNull();
   });
 });
+
+// Task 191 review 2, finding 7: the page keeps room for its scrollbar at the right (scrollbar-gutter: stable), so the
+// page (1265 px) is narrower than the window (1280 px): a menu opened near the right edge is held 8 px inside the page.
+describe('kept inside the page', () => {
+  it('opened near the right edge: ends 8 px inside the page, not the window', async () => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
+    const rect = (r: Partial<DOMRect>) => ({ x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}), ...r }) as DOMRect;
+    const proto = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this === document.documentElement) return rect({ width: 1265, height: 40 });
+      return this.getAttribute('role') === 'menu' ? rect({ width: 200, height: 100 }) : proto.call(this);
+    };
+    try {
+      render(NodeContextMenu, { request: { x: 1250, y: 50, target: { kind: 'node', id: 'a' } }, onClose: vi.fn() });
+      await tick();
+      await tick();
+      expect(screen.getByRole('menu').style.left).toBe(`${1265 - 200 - 8}px`);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = proto;
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: h });
+    }
+  });
+});

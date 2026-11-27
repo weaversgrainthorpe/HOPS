@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
+  import { visibleView } from '$lib/utils/hoverCard';
   import { countWords } from '$lib/utils/formatCount';
   import Icon from '@iconify/svelte';
   import type { MenuRequest } from '$lib/editor/editorUi';
@@ -425,7 +426,8 @@
     void tick().then(() => {
       if (!menuEl) return;
       const r = menuEl.getBoundingClientRect();
-      const vw = window.innerWidth || 0;
+      // The page's width, not the window's: never under the scrollbar's room the page keeps (Task 191 review 2, finding 7).
+      const vw = visibleView().width || 0;
       const vh = window.innerHeight || 0;
       if (vw && r.width && left + r.width > vw - 8) left = Math.max(8, vw - r.width - 8);
       if (vh && r.height && top + r.height > vh - 8) top = Math.max(8, vh - r.height - 8);

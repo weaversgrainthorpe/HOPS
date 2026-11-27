@@ -273,3 +273,29 @@ test('a tile at the right edge: its popup is whole, inside the page, never under
   await onScreenBeside(page, a);
   await page.screenshot({ path: test.info().outputPath('tile-right-edge.png') });
 });
+
+// Task 191 review 2, finding 7: the editing right-click menu, opened at a tile at the right edge, is held 8 px inside the
+// page too, never under the scrollbar's room.
+test("edit mode: the right-click menu on a tile at the right edge is whole, inside the page", async ({ page, context }) => {
+  const f = await importDash(page, context, (id) => [
+    { id: id('edge'), kind: 'tile', type: 'link', name: 'Edge', url: 'https://edge.example.lan/', icon: 'mdi:lan', openMode: 'newtab',
+      size: 'medium', order: 0, placement: { x: 22, y: 0, w: 2, h: 2 } }
+  ]);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(f.path);
+  const edge = node(page, f.id('edge')).locator('button.entry');
+  await expect(edge).toBeVisible();
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+  const visible = await visibleWidth(page);
+  expect(visible, 'this browser keeps room for the scrollbar (else the check proves nothing)').toBeLessThan(1280);
+  const a = (await edge.boundingBox())!;
+  await page.mouse.click(a.x + a.width - 4, a.y + a.height / 2, { button: 'right' });
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  const b = (await menu.boundingBox())!;
+  expect(a.x + a.width - 4 + b.width, 'opened at the pointer it would run past the right edge').toBeGreaterThan(visible - 8);
+  expect(b.x + b.width, `ends 8 px inside the page (${visible} px wide)`).toBeLessThanOrEqual(visible - 8 + 0.5);
+  await page.screenshot({ path: test.info().outputPath('context-menu-right-edge.png') });
+  await page.keyboard.press('Escape');
+});
