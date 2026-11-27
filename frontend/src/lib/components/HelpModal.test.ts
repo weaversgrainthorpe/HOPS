@@ -26,11 +26,14 @@ describe('HelpModal', () => {
     expect(row).toHaveTextContent(/All, Tabs, Folders and Tiles/);
   });
 
-  it('says what a backup holds, where to manage backups, and that it is not encrypted', async () => {
+  it('says when HOPS takes a backup, where to manage backups, that it never holds the password, and that it is not encrypted', async () => {
     vi.stubGlobal('__APP_VERSION__', 'test');
     const { container } = render(HelpModal, { onClose: () => {} });
     await fireEvent.click(screen.getByRole('button', { name: /Features/ }));
     const text = (container.ownerDocument.body.textContent ?? '').replace(/\s+/g, ' ');
-    expect(text).toContain("HOPS backs up your dashboards and settings when it starts and before every change. Restore or download backups, or add one from a file, in Settings › Backups. A backup isn't encrypted, so keep a downloaded one somewhere private.");
+    expect(text).toContain(
+      "HOPS takes a backup when it starts, before each change is saved, and before a restore or a factory reset. Restore or download backups, or add one from a file, in Settings › Backups. A backup never holds the admin password: Restore asks for a new one. A downloaded backup isn't encrypted and holds any password typed into a tile's address, so keep it somewhere private. HOPS keeps every backup you pin (the pin on its row), plus your newest others"
+    );
+    expect(text).not.toMatch(/of every kind together|kept until you delete it\. Before/);
   });
 });
