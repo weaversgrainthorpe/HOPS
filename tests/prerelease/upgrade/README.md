@@ -46,6 +46,11 @@ binary runs.
     `pre-v3-migration` backup (2.2.1).
   - A second start of the candidate must leave the stored document unchanged and take no
     second upgrade backup.
+  - **Restoring a released backup** (3.1.0 only): 3.1.0 makes a backup of its data (a plain
+    `.db`), the candidate upgrades the data and a dashboard is deleted, then that backup is
+    restored through the Restore dialog with a new admin password. The new password signs in
+    and the old one doesn't, the dashboards come back exactly as the upgrade made them, and
+    the notice says the backup held no backgrounds list.
   - **By import:** X's export (full export for 3.x, the v2 export for 2.2.1) is imported into a
     fresh 3.1.0 and into a fresh candidate.
   - Also: the v2 fixture is imported directly. No 2.2.1 process is involved, so this test runs

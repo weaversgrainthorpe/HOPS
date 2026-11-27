@@ -1836,6 +1836,81 @@ for (const src of SOURCES) {
 	});
 }
 
+// Task 199, B3 (owner, 2026-11-27: "Yes, add it (Recommended)"): on 3.1.0 data, a backup 3.1.0 made itself (a
+// plain .db, holding its password and sign-ins) is restored by the candidate through the Restore dialog with a new
+// admin password; that password signs in, the old one doesn't, and the dashboards are the backup's (converted as
+// the in-place upgrade converts them). R22: restoring a released HOPS's backup works the same way.
+const RESTORE_PASSWORD = 'Restored31Backup!';
+test('a 3.1.0 backup restores in the candidate through the Restore dialog, with a new admin password', async ({ browser }) => {
+	const seed = await seedFor('3.1.0');
+	const dir = path.join(RUN, 'restore-3.1.0-backup');
+	copyDir(seed.dir, dir);
+	const backupsDir = path.join(dir, 'backups');
+	// 3.1.0 makes a backup of its data (the fixture and its Sample).
+	await start('3.1.0', dir, 'restore-3.1.0-backup-31');
+	let api = await Api.signIn();
+	await api.ok('POST', '/api/backups', JSON.stringify({ reason: 'proof-199' }), true);
+	await stop();
+	const made = fs.readdirSync(backupsDir).filter((n) => n.endsWith('_proof-199.db'));
+	expect(made, `3.1.0 made one plain .db backup (backups: ${fs.readdirSync(backupsDir).join(', ')})`).toHaveLength(1);
+	const name31 = made[0];
+
+	// The candidate upgrades the data; what it then holds is what the restored backup must come back as.
+	await start('new', dir, 'restore-3.1.0-backup-new');
+	api = await Api.signIn();
+	const upgraded = await comparedTrees();
+	expect(upgraded.length, 'the upgraded data holds the fixture').toBeGreaterThan(0);
+	// A change the restore must undo: a fixture dashboard deleted.
+	const gone = ((await (await api.call('GET', '/api/config')).json()) as any).dashboards.find((d: any) => d.id === upgraded[0].id);
+	await api.ok('DELETE', `/api/dashboards/${encodeURIComponent(gone.id)}?revision=${gone.revision}`);
+	expect((await comparedTrees()).map((d) => d.id), 'the dashboard was deleted').not.toContain(gone.id);
+	expect((await api.backups()).some((b) => b.name === name31), "3.1.0's backup is in the candidate's list").toBe(true);
+
+	// Restore it through the dialog, signed in as the admin in a browser.
+	const ctx = await browser.newContext();
+	try {
+		const page = await ctx.newPage();
+		const login = await page.request.post(`${BASE}/api/auth/login`, { data: { username: 'admin', password: PASSWORD } });
+		expect(login.ok(), await login.text()).toBe(true);
+		const bootBefore = (await (await fetch(`${BASE}/api/health`)).json()).bootId as string;
+		expect(bootBefore, 'the candidate says which start it is').toMatch(/^[0-9a-f]{16}$/);
+		await page.goto(`${BASE}/settings/backups`);
+		await page.locator(`#backups [data-backup-name="${name31}"]`).getByRole('button', { name: /^Restore the backup from / }).click();
+		const dlg = page.getByRole('dialog', { name: /^Restore the backup from / });
+		await dlg.getByLabel('New admin password', { exact: true }).fill(RESTORE_PASSWORD);
+		await dlg.getByLabel('Confirm new admin password', { exact: true }).fill(RESTORE_PASSWORD);
+		await dlg.getByRole('button', { name: 'Restore', exact: true }).click();
+		await expect(page.locator('#backups').getByTestId('restore-status')).toContainText('HOPS is restarting to apply the backup');
+		// HOPS starts itself again, in the same process.
+		await expect.poll(async () => {
+			try {
+				const id = (await (await fetch(`${BASE}/api/health`)).json()).bootId as string;
+				return typeof id === 'string' && id !== '' && id !== bootBefore;
+			} catch {
+				return false;
+			}
+		}, { message: 'the candidate started again after the restore', timeout: 30_000 }).toBe(true);
+		expect(running!.child.exitCode, 'HOPS restarted in place, never exited').toBeNull();
+	} finally {
+		await ctx.close();
+	}
+
+	// The new password signs in; the one before the restore, and the one in 3.1.0's backup, don't.
+	const old = await new Api().call('POST', '/api/auth/login', JSON.stringify({ username: 'admin', password: PASSWORD }), true);
+	expect(old.status, 'the password from before the restore no longer signs in').toBe(401);
+	api = new Api();
+	const res = await api.call('POST', '/api/auth/login', JSON.stringify({ username: 'admin', password: RESTORE_PASSWORD }), true);
+	expect(res.ok, `the new admin password signs in: ${res.status} ${await res.text()}`).toBe(true);
+	// The dashboards are the backup's: the deleted one is back, and all are as the upgrade made them.
+	expect(await comparedTrees(), "the restored dashboards are 3.1.0's backup, upgraded").toEqual(upgraded);
+	// The backup holds no backgrounds list (3.1.0 didn't keep one in backups): said, not silent.
+	const cfg = (await (await api.call('GET', '/api/config')).json()) as any;
+	expect((cfg.notices ?? []).some((n: { text: string }) => n.text.includes('made before backups held the backgrounds list')),
+		`the backgrounds-list notice shows (notices: ${(cfg.notices ?? []).map((n: { text: string }) => n.text).join(' | ')})`).toBe(true);
+	await stop();
+	result(`restore of 3.1.0's own backup ${name31}: restored through the dialog, new password signs in, ${upgraded.length} dashboards as upgraded`);
+});
+
 /** The compared dashboards with their whole trees, as stored, in listTabs' order (by path). */
 async function comparedTrees(): Promise<any[]> {
 	const cfg = (await (await new Api().call('GET', '/api/config')).json()) as any;
