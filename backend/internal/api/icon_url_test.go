@@ -157,7 +157,15 @@ func TestImport_UnsafeIconURLRefused(t *testing.T) {
 		d := v2Dash("a", "Alpha", "/alpha")
 		g := d["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})
 		g["entries"].([]interface{})[0].(map[string]interface{})["iconUrl"] = "//tracker.example/p.gif"
-		importRefusedWith(t, c, db, v2File(d), "Not imported", `"Alpha"`, `tile "Checked"`, "icon")
+		// Task 195 (controller ruling): an outside picture in any form is copied in once or removed and
+		// listed, never a refusal of the whole import.
+		code, resp := c.importFile(v2File(d))
+		if code != 200 || !strings.Contains(fmt.Sprint(resp["notCarried"]), "//tracker.example/p.gif") {
+			t.Fatalf("import: %d %v", code, resp["notCarried"])
+		}
+		if strings.Contains(storedDocJSON(t, db), "tracker.example") {
+			t.Error("the outside icon was stored")
+		}
 	})
 }
 
@@ -206,7 +214,8 @@ func TestSave_NewWebPictureRefused(t *testing.T) {
 		t.Fatal("a refused save stored the web address")
 	}
 
-	// Stored before (an import whose copy failed): kept while unchanged, so another edit still saves.
+	// Task 195: one already stored (put in by hand) is refused too: no "already stored" allowance, so
+	// it can't spread by a save, a move or a copy (Check database finds and removes it).
 	doc := storedDoc(t, db)
 	textNode(doc, 0, "tile")["iconUrl"] = "https://cdn.example.com/kept.png"
 	if err := configdoc.Save(db, doc); err != nil {
@@ -215,8 +224,8 @@ func TestSave_NewWebPictureRefused(t *testing.T) {
 	d = v3Body(t, c, "d1")
 	folder, _ = seededFolderAndTile(d)
 	folder["name"] = "Renamed"
-	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
-		t.Fatalf("save keeping a stored web-address icon: %d %v", code, resp)
+	if code, resp := v3Put(c, "d1", d, 1); code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "From address") {
+		t.Fatalf("save keeping a stored web-address icon: %d %v, want refused", code, resp)
 	}
 }
 

@@ -201,6 +201,9 @@ type CheckPart struct {
 	// UncheckedBackups are the backup files the backups part couldn't check,
 	// each with why (Task 187 review 2): the page names them by their date.
 	UncheckedBackups []UncheckedBackup `json:"uncheckedBackups,omitempty"`
+	// Outside lists the outside pictures found (outside, Task 195), at most MaxOutsideListed;
+	// Problems counts every one.
+	Outside []any `json:"outside,omitempty"`
 }
 
 // UncheckedBackup is one backup file Check database couldn't check.
@@ -254,6 +257,8 @@ type CheckQuerier interface {
 // checkState is the manager's record of checks (guarded by bm.mu).
 type checkState struct {
 	data DataChecker
+	// outside is Check database's outside-pictures part (Task 195), nil until the router installs it.
+	outside OutsideChecker
 	// The start check or Check database, while one runs (one at a time).
 	running        bool
 	runningSince   time.Time
@@ -357,7 +362,7 @@ func (bm *BackupManager) StartCheck(db *sql.DB, full bool, trigger string) (bool
 	// Check database also checks every backup file: one part more (Task 187).
 	extra := 0
 	if trigger == CheckByButton {
-		extra = 1
+		extra = 2 // the outside pictures (Task 195), then the backups
 	}
 	bm.chk.runningPart, bm.chk.runningParts, bm.chk.runningPartName = 1, partsToRun(bm.chk.data)+extra, PartFile
 	bm.chk.done, bm.chk.cancel = done, cancel
@@ -373,9 +378,11 @@ func (bm *BackupManager) StartCheck(db *sql.DB, full bool, trigger string) (bool
 		defer close(done)
 		defer cancel()
 		res := bm.checkDatabase(ctx, db, full, trigger, onPart)
-		if extra == 1 {
-			n := len(res.Parts) + 1
-			onPart(n, n-extra, PartBackups)
+		if extra > 0 {
+			of := len(res.Parts)
+			onPart(of+1, of, PartOutside)
+			res.Parts = append(res.Parts, checkOutsidePictures(ctx, bm.outsideChecker()))
+			onPart(of+2, of, PartBackups)
 			res.Parts = append(res.Parts, bm.checkBackupFiles(ctx))
 		}
 		// The result is kept and "running" cleared in one step, so the status

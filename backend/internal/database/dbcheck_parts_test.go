@@ -208,7 +208,7 @@ func TestCheckStatus_RunningSaysThePart(t *testing.T) {
 	}
 	<-reached
 	st := bm.CheckStatus()
-	if !st.Running || st.RunningPart != 4 || st.RunningParts != 5 || st.RunningPartName != PartData { // Check database checks the backups too: a fifth part (Task 187)
+	if !st.Running || st.RunningPart != 4 || st.RunningParts != 6 || st.RunningPartName != PartData { // Check database checks the outside pictures and the backups too: a fifth and sixth part (Tasks 195, 187)
 		t.Fatalf("while on the data: %+v", st)
 	}
 	close(release)

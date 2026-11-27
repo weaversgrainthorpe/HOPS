@@ -235,15 +235,15 @@ func prepareDashboardWriteWith(stored configdoc.Obj, id string, in configdoc.Obj
 	if de := descriptionBoundsError(nd, storedLongDescriptions(stored)); de != nil {
 		return nil, 0, de
 	}
+	// Outside pictures first: refused with what to do instead (Task 195), whatever form they take.
+	if we := outsidePictureError(nd); we != nil {
+		return nil, 0, we
+	}
 	if ie := iconURLBoundsError(nd, storedIconURLs(stored)); ie != nil {
 		return nil, 0, ie
 	}
 	if ne := iconNameBoundsError(nd, storedIconNames(stored)); ne != nil {
 		return nil, 0, ne
-	}
-	keptWebIcons, keptWebBgs := storedWebPictures(stored)
-	if we := newWebPictureError(nd, keptWebIcons, keptWebBgs); we != nil {
-		return nil, 0, we
 	}
 	// A stored tile address v3 refuses (a v2 rdp: tile, say) is kept while unchanged.
 	if err := configdoc.VerifyDashboardKeeping(nd, keepURLs); err != nil {

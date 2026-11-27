@@ -46,6 +46,10 @@ func rowTileProblem(tile configdoc.Obj) string {
 	if ae := descriptionBoundsError(d, nil); ae != nil {
 		return fmt.Sprintf("Description is longer than %d characters", maxDescriptionRunes)
 	}
+	// Task 195: the same rule as every save: never a picture at an outside address (Edit… and Add).
+	if outsidePictureError(d) != nil {
+		return "Icon: it is a picture at a web address on another site, and HOPS only shows its own copy of a picture (copy it in with From address on Settings › Icons, then choose the copy)"
+	}
 	if ie := iconURLBoundsError(d, nil); ie != nil {
 		u, _ := t["iconUrl"].(string)
 		return "Icon: its image address can't be used (" + iconURLProblem(u) + ")"

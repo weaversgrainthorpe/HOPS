@@ -50,6 +50,9 @@ func saveChecksProblem(svc *settings.Service, doc configdoc.Obj) error {
 		if ie := iconURLBoundsError(d, nil); ie != nil {
 			return fmt.Errorf("sample dashboard %q: %w", id, ie)
 		}
+		if we := outsidePictureError(d); we != nil { // Task 195: never an outside picture
+			return fmt.Errorf("sample dashboard %q: %w", id, we)
+		}
 		if err := configdoc.VerifyDashboard(d); err != nil {
 			return fmt.Errorf("sample dashboard %q: %w", id, err)
 		}

@@ -1831,11 +1831,19 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 
 	// Cap the upload at the upload.max_bytes_import admin setting; an
 	// oversize file is refused naming the limit and its size.
-	file, _, ok := r.readLimitedUpload(w, req, uploadImport)
+	file, fileHeader, ok := r.readLimitedUpload(w, req, uploadImport)
 	if !ok {
 		return
 	}
 	defer file.Close()
+	// The file's name, for the list of pictures an import removed (Task 195): its last part, bounded.
+	importFileName := ""
+	if fileHeader != nil {
+		importFileName = trunc(strings.TrimSpace(filepath.Base(strings.ReplaceAll(fileHeader.Filename, `\`, "/"))), 120)
+		if importFileName == "." || importFileName == "/" {
+			importFileName = ""
+		}
+	}
 
 	// Check if auto-match icons is requested
 	autoMatchIcons := req.FormValue("autoMatchIcons") == "true"
@@ -2142,7 +2150,15 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q: %s. Nothing was imported.", dashboardLabel(d), de.Error()), http.StatusBadRequest)
 			return
 		}
-		if ie := iconURLBoundsError(d, nil); ie != nil {
+		// An outside picture, in any form, is never a refusal here: the import copies it in once or
+		// removes and lists it (Task 195).
+		outside := newOutsideFound()
+		findOutsideInDoc(configdoc.Obj{"dashboards": []any{d}}, outside)
+		kept := map[string]bool{}
+		for u := range outside.Icons {
+			kept[u] = true
+		}
+		if ie := iconURLBoundsError(d, kept); ie != nil {
 			writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q: %s. Nothing was imported.", dashboardLabel(d), ie.Error()), http.StatusBadRequest)
 			return
 		}
@@ -2176,10 +2192,10 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		previewAddresses(cur, imported, rows)
 		// What the import will copy into HOPS from other sites (Task 155 fix round 1, I3): said now,
 		// so a slower import is expected.
-		copyBg, copyIcons := importCopyCounts(imported)
+		copyBg, copyIcons := importOutsideCounts(imported)
 		for i := range rows {
 			if i < len(imported) {
-				rows[i].CopyBackgrounds, rows[i].CopyIcons = importCopyCounts(imported[i : i+1])
+				rows[i].CopyBackgrounds, rows[i].CopyIcons = importOutsideCounts(imported[i : i+1])
 			}
 		}
 		// The dry run: the same reading, conversion and checks as the import above, and the same
@@ -2243,24 +2259,35 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 
 	warning := r.preUpdateBackup()
 
-	// Pictures that are web addresses on other sites are copied into HOPS now (Tasks 155 and 156),
-	// for the dashboards actually imported (never a skipped one), within one budget the reply allows
-	// (backgrounds first, then icons in what is left), and before iconFilesMu is taken below
-	// (fetching never holds it). Each that can't be is listed, and the import goes ahead; copies this
-	// import made are removed again if it isn't saved.
+	// Counted as the file brought them in (before matching by name), as the preview counts them;
+	// a skipped dashboard isn't imported, so it isn't counted.
+	var counted []configdoc.Obj
+	for i, d := range imported {
+		if choices == nil || choices[i] != importSkip {
+			counted = append(counted, d)
+		}
+	}
+	counts := countImport(counted)
+	var iconMatchCount, assetsRestored int
+	var iconErr error
+	// Icon matching only touches the imported dashboards: it runs first (it reads the icons table
+	// through r.db, holding no lock), so the pass below sees every icon a tile will have (Task 195, G2).
+	if autoMatchIcons {
+		iconMatchCount, iconErr = r.applyIconMatching(imported)
+		slog.Info("icon matching complete", "component", "import", "matched", iconMatchCount, "error", iconErr)
+	}
+	// Task 195: each picture at an outside address in the dashboards actually imported (never a skipped
+	// one's) is copied in ONCE or removed from them, before they are saved, within the time the reply
+	// allows, and before iconFilesMu is taken below (fetching never holds it). Each removed one is a line
+	// of the result and a row of the import's record; copies made are removed again if it isn't saved.
 	var toCopy []configdoc.Obj
 	for i, d := range imported {
 		if choices == nil || choices[i] != importSkip {
 			toCopy = append(toCopy, d)
 		}
 	}
-	copyDeadline := time.Now().Add(r.copyReplyBudget())
-	bgCopied := r.importedBackgroundCopies(req.Context(), toCopy, time.Until(copyDeadline))
-	notCarried = append(notCarried, bgCopied.lines...)
-	iconCopied := r.importedIconCopies(req.Context(), toCopy, time.Until(copyDeadline))
-	notCarried = append(notCarried, iconCopied.lines...)
-
-	var iconMatchCount, assetsRestored int
+	pics := r.importOutsidePictures(req.Context(), toCopy, r.copyReplyBudget())
+	notCarried = append(notCarried, pics.lines...)
 	var importResp map[string]interface{} // the answer, completed once the import has committed
 	// The files the import writes into the data folder, and whether it
 	// committed: a rolled-back import removes them again. iconFilesMu is held
@@ -2269,8 +2296,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	committed := false
 	defer func() {
 		if !committed {
-			r.removeCreatedBackgrounds(bgCopied.created)
-			r.removeCreatedIcons(iconCopied.created)
+			r.undoCopies(pics.copy)
 		}
 	}()
 	r.iconFilesMu.Lock()
@@ -2288,32 +2314,16 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 	}()
-	var iconErr error
 	var assetsFailed []string
 	var names []string
-	// Counted as the file brought them in (before matching by name), as the preview counts them;
-	// a skipped dashboard isn't imported, so it isn't counted.
-	var counted []configdoc.Obj
-	for i, d := range imported {
-		if choices == nil || choices[i] != importSkip {
-			counted = append(counted, d)
-		}
-	}
-	counts := countImport(counted)
-	// Icon matching only touches the imported dashboards, so it runs before the
-	// transaction opens (it reads the icons table through r.db).
-	if autoMatchIcons {
-		iconMatchCount, iconErr = r.applyIconMatching(imported)
-		slog.Info("icon matching complete", "component", "import", "matched", iconMatchCount, "error", iconErr)
-	}
 	// Icons that were Dashboard Icons web addresses now use HOPS's own copy (Task 157): matched too.
-	iconMatchCount += iconCopied.builtIn
+	iconMatchCount += pics.copy.builtIn
 
 	var sizeItems []string
 	var renames []string
 	var idRenames int
 	var summary importSummary
-	r.updateDocWithLoadErr(w, func(err error) *apiError {
+	r.updateDocTx(w, func(err error) *apiError {
 		renames = nil // the merge callback may run again; start clean
 		idRenames = 0
 		slog.Error("import: stored config unreadable", "component", "import", "error", err)
@@ -2586,9 +2596,17 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		}
 		importResp = resp
 		return stored, resp, nil
+	}, func(tx *sql.Tx) error {
+		// The import's record of the pictures it copied in and removed, in the same write (Task 195).
+		if len(pics.copy.rows) == 0 && pics.copy.copiedIcons+pics.copy.copiedBgs == 0 {
+			return nil
+		}
+		if _, err := insertRemovedRecord(tx, time.Now().UTC(), eventImport, importFileName, pics.copy); err != nil {
+			slog.Error("import: couldn't save the list of pictures it removed, so nothing was imported", "component", "import", "error", err)
+			return plainAPIError(http.StatusInternalServerError, "Not imported: HOPS couldn't save the list of pictures it removed", err)
+		}
+		return nil
 	}, func() {
-		r.recordImportedCopyFailures(bgCopied.failed)
-		r.recordImportedIconFailures(iconCopied.failed)
 		// Committed: the one-time notice lists these tiles until dismissed.
 		r.sizeNotes.add(sizeItems...)
 		r.armList(&r.sizeNotes) // kept until dismissed, across restarts

@@ -1331,6 +1331,9 @@ func (bm *BackupManager) AfterRestore(applied bool) RestoredImages {
 	if !applied {
 		return res
 	}
+	bm.mu.Lock()
+	bm.restoreApplied = true
+	bm.mu.Unlock()
 	// The file was replaced: the damage on record was the old one's (review
 	// M5). The start check checks the new file.
 	bm.mu.Lock()

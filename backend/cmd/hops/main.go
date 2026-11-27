@@ -215,6 +215,13 @@ func run() bool {
 			slog.Error("restore: could not remove the sign-ins that came with the restored data", "component", "backup", "error", err)
 			backupManager.RecordSignInScrubFailure(err)
 		}
+		// The restored data goes through the one-time copy of outside pictures
+		// (Task 195), whatever its own marker says. Should this write fail, the
+		// router still runs the pass at this start (RestoreAppliedThisStart);
+		// only a stop before then would leave it undone, which is logged.
+		if err := database.MarkOutsidePicturesAfterRestore(db); err != nil {
+			slog.Error("restore: could not mark the restored data for the one-time copy of outside pictures; it runs at this start only", "component", "backup", "error", err)
+		}
 		// The backup's backgrounds list goes back (Task 187); an older backup
 		// without one leaves the current list, and a notice says so.
 		if _, err := backupManager.ApplyRestoredBackgrounds(db); err != nil {

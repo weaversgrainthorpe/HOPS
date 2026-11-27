@@ -331,6 +331,20 @@ func runMigrations(db *sql.DB) error {
 			updated_at DATETIME DEFAULT ` + hopstime.SQLNowDefault + `
 		)`,
 
+		// The pictures HOPS removed because it couldn't copy them in (Task 195): one row per pass
+		// (when old data arrived, an import, or Check database's Remove them), kept until the admin
+		// deletes it on Settings › Database › Removed pictures. rows is JSON (bounded).
+		`CREATE TABLE IF NOT EXISTS removed_pictures (
+			id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+			at                 TEXT NOT NULL,
+			event              TEXT NOT NULL,
+			file               TEXT NOT NULL DEFAULT '',
+			copied_icons       INTEGER NOT NULL DEFAULT 0,
+			copied_backgrounds INTEGER NOT NULL DEFAULT 0,
+			removed            INTEGER NOT NULL DEFAULT 0,
+			rows               TEXT NOT NULL DEFAULT '[]'
+		)`,
+
 		// Indexes for faster lookups
 		`CREATE INDEX IF NOT EXISTS idx_icons_category ON icons(category_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_icons_preset ON icons(is_preset)`,

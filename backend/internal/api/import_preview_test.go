@@ -55,7 +55,7 @@ func TestImportPreviewIsADryRunWithTheImportsCounts(t *testing.T) {
 			if !reflect.DeepEqual(pc, res["counts"]) {
 				t.Errorf("preview counts %v != import counts %v", pc, res["counts"])
 			}
-			// The import also lists the pictures at other sites it couldn't copy in (Tasks 155/156:
+			// The import also lists the pictures at other sites it couldn't copy in and removed (Task 195:
 			// here every outside name "doesn't exist"); the preview fetches nothing, so it can't.
 			if !reflect.DeepEqual(prev["notCarried"], withoutCopyLines(res["notCarried"])) {
 				t.Errorf("preview notes != import notes")
@@ -69,8 +69,17 @@ func TestImportPreviewIsADryRunWithTheImportsCounts(t *testing.T) {
 			if err := json.Unmarshal(pj, &want); err != nil {
 				t.Fatal(err)
 			}
-			if got := countImport([]configdoc.Obj{stored}); got != want {
-				t.Errorf("stored counts %+v != preview counts %+v", got, want)
+			// A tile whose outside icon was removed (Task 195) now has HOPS's generic icon: counted
+			// there instead, never lost.
+			removed := len(withoutCopyLines(res["notCarried"]).([]any)) != len(res["notCarried"].([]any))
+			got := countImport([]configdoc.Obj{stored})
+			if removed {
+				moved := want.OtherIcons - got.OtherIcons
+				want.OtherIcons -= moved
+				want.Generic += moved
+			}
+			if got != want {
+				t.Errorf("stored counts %+v != preview counts %+v (removed icons counted as generic)", got, want)
 			}
 		})
 	}
@@ -125,7 +134,7 @@ func withoutCopyLines(v any) any {
 	out := []any{}
 	for _, x := range l {
 		s, _ := x.(string)
-		if (strings.HasPrefix(s, "Icon for ") || strings.HasPrefix(s, "Background for ") || strings.HasPrefix(s, "And ")) && strings.Contains(s, "copy") {
+		if (strings.HasPrefix(s, "The icon of ") || strings.HasPrefix(s, "The background of ") || strings.HasPrefix(s, "And ")) && strings.Contains(s, "removed") {
 			continue
 		}
 		out = append(out, x)

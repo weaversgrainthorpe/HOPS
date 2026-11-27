@@ -176,6 +176,9 @@ type FailureHooks struct {
 type BackupManager struct {
 	dbPath    string
 	backupDir string
+	// restoreApplied: a restore was applied at this start (AfterRestore), so the outside pictures'
+	// one-time pass runs (Task 195).
+	restoreApplied bool
 
 	mu sync.Mutex
 	// pinMu orders a pin change against the clean-up's delete (SetPinned,

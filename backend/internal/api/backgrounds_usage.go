@@ -85,10 +85,16 @@ func backgroundURLs(raw any) (urls []string, off bool) {
 // URL, the dashboards, tabs and folders whose background uses it, in
 // document order (each dashboard, then its tabs, then its folders).
 func backgroundUsageByURL(doc configdoc.Obj) map[string][]bgUse {
+	return backgroundUsageWith(doc, backgroundURLs)
+}
+
+// backgroundUsageWith is backgroundUsageByURL with the pictures each background holds read by urlsOf
+// (Task 195's outside pictures read every stored one, whatever the type draws).
+func backgroundUsageWith(doc configdoc.Obj, urlsOf func(any) ([]string, bool)) map[string][]bgUse {
 	out := map[string][]bgUse{}
 	str := func(o configdoc.Obj, k string) string { s, _ := o[k].(string); return s }
 	record := func(raw any, use bgUse) {
-		urls, off := backgroundURLs(raw)
+		urls, off := urlsOf(raw)
 		use.Off = off
 		if bg, ok := raw.(configdoc.Obj); ok {
 			use.Slideshow = bg["type"] == "slideshow"

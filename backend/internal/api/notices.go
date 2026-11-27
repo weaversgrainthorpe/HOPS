@@ -64,7 +64,6 @@ const noticeUploadDefaultsMoved = "upload-defaults-moved-v3"
 var knownNotices = map[string]bool{
 	noticeUploadDefaultsMoved: true,
 	noticeBackupCountMoved:    true, // the move to one backup number (backup_count_notice.go)
-	noticePictureCopyDone:     true, // what the upgrade copied in (backgrounds_web_copy.go); the warning is sticky
 }
 
 // uploadLimitLabels names each moved setting as the settings page does.
@@ -391,9 +390,7 @@ func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 	if n, ok := r.bgUploadsClashNotice(); ok {
 		out = append(out, n)
 	}
-	if n, ok := r.pictureCopyNotice(stored); ok {
-		out = append(out, n)
-	}
+	out = append(out, r.removedNotices()...) // Task 195: what the one-time copy of outside pictures did
 	if n, ok := r.storedKeysProblemNotice(); ok {
 		out = append(out, n)
 	}
@@ -472,7 +469,7 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "This notice stays until the backup problem is fixed: see Settings › Backups.", http.StatusConflict)
 		return
 	}
-	known := knownNotices[id] || r.sizeNotes.isCurrent(id) || r.v2Notes.isCurrent(id) || r.grownNotes.isCurrent(id) || r.keyNotes.isCurrent(id)
+	known := knownNotices[id] || r.isRemovedNotice(id) || r.sizeNotes.isCurrent(id) || r.v2Notes.isCurrent(id) || r.grownNotes.isCurrent(id) || r.keyNotes.isCurrent(id)
 	armed, armedErr := r.isArmed(id)
 	if armedErr != nil {
 		if !known {
