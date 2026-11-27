@@ -30,7 +30,7 @@ func TestRestore_StaleRevisionRefusedAfterRestore(t *testing.T) {
 			t.Fatalf("save %d: %d %v", rev, code, resp)
 		}
 	}
-	if code, resp := c.do("POST", "/api/backups/"+name, nil); code != 200 {
+	if code, resp := c.do("POST", "/api/backups/"+name, restoreBody); code != 200 {
 		t.Fatalf("restore: %d %v", code, resp)
 	}
 
@@ -74,7 +74,7 @@ func TestRestore_DiscardRemovesTheFloor(t *testing.T) {
 	c := newClient(t, router)
 	dir, _, name := backupsOf(t, c)
 	floor := filepath.Join(filepath.Dir(dir), "hops.db") + database.RevisionFloorSuffix
-	if code, resp := c.do("POST", "/api/backups/"+name, nil); code != 200 {
+	if code, resp := c.do("POST", "/api/backups/"+name, restoreBody); code != 200 {
 		t.Fatalf("restore: %d %v", code, resp)
 	}
 	if raw, err := os.ReadFile(floor); err != nil || string(raw) != "1" {
@@ -127,7 +127,7 @@ func TestRestore_FloorCoversWritesAfterStaging(t *testing.T) {
 	c := newClient(t, router)
 	dir, _, name := backupsOf(t, c)
 	dbPath := filepath.Join(filepath.Dir(dir), "hops.db")
-	if code, resp := c.do("POST", "/api/backups/"+name, nil); code != 200 {
+	if code, resp := c.do("POST", "/api/backups/"+name, restoreBody); code != 200 {
 		t.Fatalf("restore: %d %v", code, resp)
 	}
 	// The outgoing database, with d1 saved to revision 9 after staging.

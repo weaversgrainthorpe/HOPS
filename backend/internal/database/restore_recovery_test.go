@@ -335,11 +335,11 @@ func TestJournalLeftReportedAndRetriedBeforeNextRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := bm.RestoreBackup(nil, filepath.Base(p)); err == nil || !strings.Contains(err.Error(), "journal") {
+	if err := bm.RestoreBackup(nil, filepath.Base(p), testRestoreHash); err == nil || !strings.Contains(err.Error(), "journal") {
 		t.Fatalf("a restore was staged over a journal that can't be removed: %v", err)
 	}
 	removeFile = os.Remove
-	if err := bm.RestoreBackup(nil, filepath.Base(p)); err != nil {
+	if err := bm.RestoreBackup(nil, filepath.Base(p), testRestoreHash); err != nil {
 		t.Fatalf("restore after the journal can be removed: %v", err)
 	}
 	if _, err := os.Stat(dbPath + restoreJournalSuffix); !os.IsNotExist(err) {

@@ -193,7 +193,7 @@ func writeStartupBackups(t *testing.T, dir string, n int, start time.Duration) {
 	}
 }
 
-// Task 172: one number, Number of backups kept, which counts every backup.
+// Task 172, after Task 187: one number, Number of backups kept, the unpinned backups HOPS keeps.
 func TestRetentionSettingsAndCleanupPreview(t *testing.T) {
 	router, db := setupTestRouter(t)
 	seed(t, db)
@@ -226,9 +226,9 @@ func TestRetentionSettingsAndCleanupPreview(t *testing.T) {
 		t.Fatalf("preview: %d %v", code, prev)
 	}
 	dels, _ := prev["deletions"].([]interface{})
-	// 7 backups (6 automatic + the manual one) over 3: the 4 oldest automatic ones.
-	if len(dels) != 4 {
-		t.Fatalf("preview should list 4: %v", dels)
+	// 6 automatic over 3 (the pinned manual one doesn't count): the 3 oldest automatic ones.
+	if len(dels) != 3 {
+		t.Fatalf("preview should list 3: %v", dels)
 	}
 	var toDelete []string
 	for _, d := range dels {
@@ -244,58 +244,43 @@ func TestRetentionSettingsAndCleanupPreview(t *testing.T) {
 	}
 	// Confirm with one extra name that the rules don't delete (the manual backup): it stays.
 	code, done := c.do("POST", "/api/backups/cleanup", map[string]interface{}{"names": append(toDelete, manual)})
-	if code != 200 || len(done["deleted"].([]interface{})) != 4 {
+	if code != 200 || len(done["deleted"].([]interface{})) != 3 {
 		t.Fatalf("cleanup: %d %v", code, done)
 	}
 	if _, err := os.Stat(filepath.Join(dir, manual)); err != nil {
 		t.Fatal("a protected (manual) backup was deleted by Clean up now")
 	}
-	// Protected backups are flagged for the "kept until you delete it" label.
+	// Each row says whether it is pinned (its pin button).
 	_, list = c.do("GET", "/api/backups", nil)
 	for _, b := range list["backups"].([]interface{}) {
 		m := b.(map[string]interface{})
-		if m["protected"] != database.IsProtectedBackup(m["name"].(string)) {
-			t.Fatalf("protected flag wrong: %v", m)
+		if m["pinned"] != database.IsProtectedBackup(m["name"].(string)) {
+			t.Fatalf("pinned flag wrong: %v", m)
 		}
 	}
 }
 
-// Owner (Task 172, "Make it, go over, say so"): kept-until-deleted backups alone at the
-// number: a new backup is still made, and the owner's notice says so until the count is
-// back within the number.
-func TestKeptOverNumberNotice(t *testing.T) {
+// Task 187: pinned backups don't count, so however many there are, a new
+// backup is made, none is deleted, and no notice says the number is full.
+func TestPinnedNeverFillTheNumber(t *testing.T) {
 	router, db := setupTestRouter(t)
 	seed(t, db)
 	c := newClient(t, router)
-	_, _, first := backupsOf(t, c)
+	backupsOf(t, c)
 	if code, r := c.do("PUT", "/api/settings/backup.count", map[string]string{"value": "3"}); code != 200 {
 		t.Fatalf("backup.count: %d %v", code, r)
 	}
-	for i := 0; i < 2; i++ {
+	before := backupCount(t, c)
+	for i := 0; i < 4; i++ {
 		if code, r := c.do("POST", "/api/backups", map[string]string{"reason": "manual"}); code != 200 {
 			t.Fatalf("%d %v", code, r)
 		}
 	}
-	// Kept = number (Task 172 Q3): the owner's words, exactly, sticky.
-	n := backupNotice(t, c)
-	if n == nil || n["text"] != "Your kept-until-deleted backups alone fill Number of backups kept (3 of them, and the number is 3), so HOPS can't make room. Delete some on Settings › Backups." ||
-		n["sticky"] != true {
-		t.Fatalf("want the owner's notice, sticky, with kept = number: %v", n)
-	}
-	_, _, second := backupsOf(t, c)
-	if backupCount(t, c) != 4 {
-		t.Fatalf("a new backup is never blocked, and kept-until-deleted ones are never deleted: %d", backupCount(t, c))
-	}
-	if n := backupNotice(t, c); n == nil || !strings.Contains(n["text"].(string), "(4 of them, and the number is 3)") {
-		t.Fatalf("kept over the number: %v", n)
-	}
-	for _, name := range []string{first, second} {
-		if code, r := c.do("DELETE", "/api/backups/"+name, nil); code != 200 {
-			t.Fatalf("delete: %d %v", code, r)
-		}
+	if backupCount(t, c) != before+4 {
+		t.Fatalf("pinned backups are never deleted: %d, want %d", backupCount(t, c), before+4)
 	}
 	if n := backupNotice(t, c); n != nil {
-		t.Fatalf("kept below the number: the notice goes: %v", n)
+		t.Fatalf("no notice about the number: %v", n)
 	}
 }
 
@@ -375,7 +360,7 @@ func TestDiscardStagedRestoreAndDismissRestoreFailed(t *testing.T) {
 	if code, _ := c.do("DELETE", "/api/backups/pending-restore", nil); code != 404 {
 		t.Fatalf("discard with nothing staged: %d", code)
 	}
-	if code, r := c.do("POST", "/api/backups/"+name, nil); code != 200 {
+	if code, r := c.do("POST", "/api/backups/"+name, restoreBody); code != 200 {
 		t.Fatalf("restore: %d %v", code, r)
 	}
 	_, l := c.do("GET", "/api/backups", nil)
@@ -478,16 +463,9 @@ func TestUploadBackupSaysTheCount(t *testing.T) {
 	if cnt["keptUntilDeleted"] != float64(backupCount(t, c)-4) {
 		t.Fatalf("kept-until-deleted count: %v", cnt)
 	}
-	// The notice's own sentence is sent for the page to show as is (review finding 2).
-	if a, _ := cnt["aloneFill"].(string); a == "" || a != database.AloneFillSentence(int(cnt["keptUntilDeleted"].(float64)), 3) {
-		t.Fatalf("aloneFill: %v", cnt)
-	}
-	if again, _ := add()["count"].(map[string]interface{}); again["aloneFill"] != database.AloneFillSentence(int(again["keptUntilDeleted"].(float64)), 3) {
-		t.Fatalf("aloneFill after a second add: %v", again)
-	}
-	// The kept-until-deleted ones alone fill the number: the notice is worked out again after the add.
-	if nt := backupNotice(t, c); nt == nil || !strings.Contains(nt["text"].(string), "alone fill Number of backups kept") {
-		t.Fatalf("the alone-fill notice after an add: %v", nt)
+	// Pinned backups never fill the number (Task 187): no alone-fill notice.
+	if nt := backupNotice(t, c); nt != nil && strings.Contains(nt["text"].(string), "alone fill") {
+		t.Fatalf("an alone-fill notice after an add: %v", nt)
 	}
 
 	// The count can't be made: said, and the add still stands.

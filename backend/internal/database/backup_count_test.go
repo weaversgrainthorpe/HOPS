@@ -42,7 +42,7 @@ func TestCountAgainstNumber_Within(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Total != 5 || c.Number != 10 || c.KeptUntilDeleted != 1 || c.NextCleanupDeletes != 0 || c.Held || c.FirstCleanupFrom != "" || c.AloneFill != "" {
+	if c.Total != 5 || c.Number != 10 || c.KeptUntilDeleted != 1 || c.NextCleanupDeletes != 0 || c.Held || c.FirstCleanupFrom != "" {
 		t.Fatalf("within the number: %+v", c)
 	}
 }
@@ -56,8 +56,8 @@ func TestCountAgainstNumber_OverWithAutomatic(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan, _ := bm.PlanCleanup()
-	// 7 of 5: the 2 oldest automatic ones, exactly what Clean up now would list.
-	if c.Total != 7 || c.Number != 5 || c.NextCleanupDeletes != 2 || len(plan) != 2 || c.KeptUntilDeleted != 1 {
+	// 6 unpinned of 5 (the pinned one doesn't count): the oldest goes, exactly what Clean up now would list.
+	if c.Total != 7 || c.Number != 5 || c.NextCleanupDeletes != 1 || len(plan) != 1 || c.KeptUntilDeleted != 1 {
 		t.Fatalf("over the number: %+v (plan %d)", c, len(plan))
 	}
 }
@@ -70,12 +70,9 @@ func TestCountAgainstNumber_OnlyKeptLeft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 4 of 3, but only the newest automatic one besides kept ones: nothing goes.
+	// Pinned ones don't count (Task 187): 1 unpinned of 3, nothing goes.
 	if c.Total != 4 || c.NextCleanupDeletes != 0 || c.KeptUntilDeleted != 3 {
 		t.Fatalf("only kept-until-deleted left: %+v", c)
-	}
-	if c.AloneFill != AloneFillSentence(3, 3) || c.AloneFill == "" {
-		t.Fatalf("the notice's own sentence is sent: %q", c.AloneFill)
 	}
 }
 
@@ -140,12 +137,8 @@ func TestCountAgainstNumber_CantCount(t *testing.T) {
 	}
 }
 
-// Review finding 2: one sentence, with the one number style, at 1,000 or more.
-func TestAloneFillSentence(t *testing.T) {
-	want := "Your kept-until-deleted backups alone fill Number of backups kept (1,001 of them, and the number is 1,000), so HOPS can't make room. Delete some on Settings › Backups."
-	if got := AloneFillSentence(1001, 1000); got != want {
-		t.Fatalf("got  %q\nwant %q", got, want)
-	}
+// One number style, at 1,000 or more (review finding 2).
+func TestGroupedCount(t *testing.T) {
 	for n, w := range map[int]string{0: "0", 3: "3", 999: "999", 1000: "1,000", 12345: "12,345", 1234567: "1,234,567", -1000: "-1,000"} {
 		if g := groupedCount(n); g != w {
 			t.Errorf("groupedCount(%d) = %q, want %q", n, g, w)
@@ -153,23 +146,15 @@ func TestAloneFillSentence(t *testing.T) {
 	}
 }
 
-// The notice says the same sentence the add's answer sends, at 1,000 too.
-func TestAloneFillNoticeIsTheSentence(t *testing.T) {
-	bm := countManager(t, 1000)
-	writeKeptBackups(t, bm, 1000)
+// Pinned backups never fill the number (Task 187): no notice, however many.
+func TestNoAloneFillNotice(t *testing.T) {
+	bm := countManager(t, 3)
+	writeKeptBackups(t, bm, 5)
 	bm.NoteOverNumber()
-	c, err := bm.CountAgainstNumber()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var notice string
 	for _, p := range bm.Problems() {
 		if p.Kind == ProblemOverNumber {
-			notice = p.Reason
+			t.Fatalf("a notice about the number: %q", p.Reason)
 		}
-	}
-	if notice == "" || notice != c.AloneFill || !strings.Contains(notice, "(1,000 of them, and the number is 1,000)") {
-		t.Fatalf("notice %q, sent %q", notice, c.AloneFill)
 	}
 }
 

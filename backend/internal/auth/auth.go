@@ -89,6 +89,20 @@ func ValidateNewPassword(newPassword string) error {
 	return nil
 }
 
+// HashNewPassword applies the password policy to a new password and returns
+// its hash, as Change password stores it: for a restore's new admin password
+// (Task 187), set in the restored copy before it is put in place.
+func HashNewPassword(newPassword string) (string, error) {
+	if err := ValidateNewPassword(newPassword); err != nil {
+		return "", err
+	}
+	h, err := bcrypt.GenerateFromPassword([]byte(newPassword), passwordHashingCost)
+	if err != nil {
+		return "", fmt.Errorf("failed to hash password: %w", err)
+	}
+	return string(h), nil
+}
+
 // Login authenticates a user and creates a session. See LoginReplacing.
 func (s *Service) Login(username, password string, lifetimeHours int) (LoginResult, error) {
 	return s.LoginReplacing(username, password, lifetimeHours, "")

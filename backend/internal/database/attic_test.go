@@ -334,7 +334,7 @@ func TestLargeAtticIsANotice(t *testing.T) {
 // as the next start would, and runs AfterRestore.
 func restoreAndApply(t *testing.T, bm *BackupManager, db *sql.DB, dbPath, name string) RestoredImages {
 	t.Helper()
-	if err := bm.RestoreBackup(db, name); err != nil {
+	if err := bm.RestoreBackup(db, name, testRestoreHash); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -363,7 +363,7 @@ func TestRestoreBringsAtticImagesBackAndReportsMissing(t *testing.T) {
 	if _, err := bm.MoveToAttic("backgrounds", "b.jpg"); err != nil {
 		t.Fatal(err)
 	}
-	if err := bm.RestoreBackup(db, filepath.Base(p)); err != nil {
+	if err := bm.RestoreBackup(db, filepath.Base(p), testRestoreHash); err != nil {
 		t.Fatal(err)
 	}
 	// A sweep between staging and the restart keeps what the stage needs.
@@ -569,7 +569,7 @@ func TestDiscardedRestoreClearsItsMarker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := bm.RestoreBackup(db, filepath.Base(p)); err != nil {
+	if err := bm.RestoreBackup(db, filepath.Base(p), testRestoreHash); err != nil {
 		t.Fatal(err)
 	}
 	if !exists(restoreImagesMarkerPath(dbPath)) {
@@ -884,7 +884,7 @@ func TestUploadedArchiveImagesInstallOnRestoreWithoutOverwriting(t *testing.T) {
 	}
 	done()
 
-	if err := bm.RestoreBackup(db, res.Name); err != nil {
+	if err := bm.RestoreBackup(db, res.Name, testRestoreHash); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -1135,7 +1135,7 @@ func TestStagedImagesSurviveTheirBackup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := bm.RestoreBackup(db, res.Name); err != nil {
+	if err := bm.RestoreBackup(db, res.Name, testRestoreHash); err != nil {
 		t.Fatal(err)
 	}
 	if err := bm.DeleteBackup(res.Name); err != nil {

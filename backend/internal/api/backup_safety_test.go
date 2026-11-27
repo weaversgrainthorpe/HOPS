@@ -62,7 +62,7 @@ func TestRestoreRefusedWithoutSafetyBackup(t *testing.T) {
 	_, bm, name := backupsOf(t, c)
 	bm.SetFailureHooks(failReason("pre-restore"))
 
-	code, resp := c.do("POST", "/api/backups/"+name, nil)
+	code, resp := c.do("POST", "/api/backups/"+name, restoreBody)
 	if code != http.StatusInternalServerError {
 		t.Fatalf("want 500, got %d %v", code, resp)
 	}
@@ -102,7 +102,7 @@ func TestRestoreRefusedWithUnwritableBackupsDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(dir, 0o755) })
-	code, resp := c.do("POST", "/api/backups/"+name, nil)
+	code, resp := c.do("POST", "/api/backups/"+name, restoreBody)
 	msg, _ := resp["error"].(string)
 	if code != 500 || !strings.HasPrefix(msg, "Couldn't take a safety backup first, so nothing was restored") {
 		t.Fatalf("got %d %q", code, msg)
@@ -114,7 +114,7 @@ func TestRestoreStagesAndRequestsRestart(t *testing.T) {
 	seed(t, db)
 	c := newClient(t, router)
 	dir, _, name := backupsOf(t, c)
-	code, resp := c.do("POST", "/api/backups/"+name, nil)
+	code, resp := c.do("POST", "/api/backups/"+name, restoreBody)
 	if code != 200 || resp["restarting"] != true {
 		t.Fatalf("restore: %d %v", code, resp)
 	}
@@ -137,7 +137,7 @@ func TestRestoreRefusesNonHOPSBackup(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, bad), []byte("plain text, not sqlite"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	code, resp := c.do("POST", "/api/backups/"+bad, nil)
+	code, resp := c.do("POST", "/api/backups/"+bad, restoreBody)
 	msg, _ := resp["error"].(string)
 	if code != http.StatusUnprocessableEntity || !strings.Contains(msg, "not a HOPS backup") || !strings.Contains(msg, "nothing was restored") {
 		t.Fatalf("got %d %q", code, msg)
@@ -166,7 +166,7 @@ func TestBackupNamesValidatedOnRestoreAndDelete(t *testing.T) {
 			}
 		}
 	}
-	code, _ := c.do("POST", "/api/backups/hops-backup-2099-01-01_00-00-00_none.db", nil)
+	code, _ := c.do("POST", "/api/backups/hops-backup-2099-01-01_00-00-00_none.db", restoreBody)
 	if code != 404 {
 		t.Errorf("missing backup: %d", code)
 	}
@@ -331,7 +331,7 @@ func TestRestoreRefusesPartialDashboard(t *testing.T) {
 	cdb.Close()
 	_, before := anonJSON(t, router, "/api/config")
 
-	code, resp := c.do("POST", "/api/backups/"+crafted, nil)
+	code, resp := c.do("POST", "/api/backups/"+crafted, restoreBody)
 	msg, _ := resp["error"].(string)
 	if code != http.StatusUnprocessableEntity || !strings.Contains(msg, `dashboard "x"`) || !strings.Contains(msg, "nothing was restored") {
 		t.Fatalf("got %d %q", code, msg)
@@ -341,5 +341,26 @@ func TestRestoreRefusesPartialDashboard(t *testing.T) {
 	}
 	if _, after := anonJSON(t, router, "/api/config"); !reflect.DeepEqual(before, after) {
 		t.Fatal("the live config changed")
+	}
+}
+
+// restoreBody is a restore's request: the new admin password (Task 187).
+var restoreBody = map[string]interface{}{"password": "restored-pass"}
+
+// A restore without a usable new admin password is refused, saying why, and
+// nothing is staged (Task 187).
+func TestRestoreNeedsANewPassword(t *testing.T) {
+	router, db := setupTestRouter(t)
+	seed(t, db)
+	c := newClient(t, router)
+	_, bm, name := backupsOf(t, c)
+	for _, body := range []interface{}{nil, map[string]interface{}{"password": "short"}} {
+		code, resp := c.do("POST", "/api/backups/"+name, body)
+		if code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(resp["error"]), "new admin password") {
+			t.Errorf("body %v: %d %v; want 400 naming the new admin password", body, code, resp)
+		}
+		if bm.PendingRestore() {
+			t.Fatalf("body %v: a restore was staged", body)
+		}
 	}
 }

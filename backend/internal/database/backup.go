@@ -151,6 +151,10 @@ func (e *InvalidBackupError) Unwrap() error { return e.Err }
 // ErrCleanupWhileDamaged refuses Clean up now while the database is damaged.
 var ErrCleanupWhileDamaged = errors.New("HOPS's database is damaged, so it keeps every older backup until you restore one")
 
+// ErrRestoreNeedsPassword: a restore was asked for without a new admin
+// password (Task 187): nothing is restored.
+var ErrRestoreNeedsPassword = errors.New("a restore needs a new admin password")
+
 // ErrBackupNotFound is returned for a well-formed name with no such backup.
 var ErrBackupNotFound = errors.New("backup not found")
 
@@ -767,6 +771,11 @@ func readReuseSnapshot(path string) (string, error) {
 	if n > 0 {
 		return "", errors.New("it was made before backups left out sign-ins")
 	}
+	if n, err := countPasswords(bdb); err != nil {
+		return "", err
+	} else if n > 0 {
+		return "", errors.New("it was made before backups left out the password")
+	}
 	return reuseSnapshot(bdb)
 }
 
@@ -928,38 +937,77 @@ func (bm *BackupManager) writeUncheckedMark(name string) {
 	}
 }
 
-// NoteOverNumber says when the kept-until-deleted backups alone fill
-// "Number of backups kept" (owner, Task 172: "Make it, go over, say so"; Q3:
-// kept >= the number). It goes once they are fewer than the number. It runs after
-// every backup, Delete, clean-up, a change of the number and at start, so it
-// is never stale. A listing that fails is said too: nothing is deleted then.
+// NoteOverNumber says when HOPS couldn't count its backups (nothing is
+// deleted then). Pinned backups no longer count towards the number (Task
+// 187), so they can never fill it. It runs after every backup, Delete,
+// clean-up, a change of the number and at start, so it is never stale.
 func (bm *BackupManager) NoteOverNumber() { bm.noteOverNumber() }
 
 func (bm *BackupManager) noteOverNumber() {
-	p := bm.Retention()
-	list, err := bm.ListBackups()
+	_, err := bm.ListBackups()
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
 	if err != nil {
 		bm.overNumber = &BackupProblem{Kind: ProblemOverNumber, At: time.Now().UTC(), Reason: "HOPS couldn't count its backups (" + plainerr.Reason(err) +
-			"), so it deleted none and can't tell whether there are more than Number of backups kept. Reload Settings › Backups; if this stays, see Settings › Logs."}
+			"), so it deleted none. Reload Settings › Backups; if this stays, see Settings › Logs."}
 		return
 	}
-	kept := 0
-	for _, b := range list {
-		if IsProtectedBackup(b.Name) {
-			kept++
-		}
+	bm.overNumber = nil
+}
+
+// The marks beside a backup (Task 187): a pin the admin set, either way. With
+// neither, the backup is pinned as its kind says (IsProtectedBackup).
+const (
+	pinnedSuffix   = ".pinned"
+	unpinnedSuffix = ".unpinned"
+	// damagedMarkSuffix marks a backup file a check found damaged.
+	damagedMarkSuffix = ".damaged"
+)
+
+// backupMarkSuffixes are every mark that lives and goes with its backup.
+var backupMarkSuffixes = []string{uncheckedMarkSuffix, pinnedSuffix, unpinnedSuffix, damagedMarkSuffix}
+
+// isPinned is whether the backup name is pinned: its pin mark, else its
+// kind. A mark that can't be read reads as pinned (never deleted by mistake).
+func (bm *BackupManager) isPinned(name string) bool {
+	p := filepath.Join(bm.backupDir, name)
+	if isRegular(p + pinnedSuffix) {
+		return true
 	}
-	// Owner (Task 172 Q3): said when the kept-until-deleted backups alone
-	// fill the number (kept >= number), in exactly these words.
-	if kept < p.Count {
-		bm.overNumber = nil
-		return
+	if _, err := os.Lstat(p + unpinnedSuffix); err == nil {
+		return false
+	} else if !os.IsNotExist(err) {
+		slog.Warn("a backup's pin couldn't be read, so it is kept as pinned", "component", "backup", "name", name, "error", err)
+		return true
 	}
-	slog.Warn("the kept-until-deleted backups alone fill Number of backups kept", "component", "backup", "kept", kept, "number", p.Count, "count", len(list))
-	bm.overNumber = &BackupProblem{Kind: ProblemOverNumber, At: time.Now().UTC(), Count: kept,
-		Reason: AloneFillSentence(kept, p.Count)}
+	return IsProtectedBackup(name)
+}
+
+// writePinMark writes a pin mark (a variable so tests can make it fail).
+var writePinMark = func(path string) error { return os.WriteFile(path, nil, 0o600) }
+
+// SetPinned pins or unpins the backup name (Task 187). A pinned backup is
+// kept until the admin deletes it and doesn't count towards Number of
+// backups kept; an unpinned one takes its turn with the others. The new mark
+// is written before the old one is removed, so a failure part-way leaves the
+// backup pinned (never deleted by mistake), and is returned.
+func (bm *BackupManager) SetPinned(name string, pinned bool) error {
+	if _, _, err := bm.backupFile(name); err != nil {
+		return err
+	}
+	p := filepath.Join(bm.backupDir, name)
+	want, other := p+unpinnedSuffix, p+pinnedSuffix
+	if pinned {
+		want, other = p+pinnedSuffix, p+unpinnedSuffix
+	}
+	if err := writePinMark(want); err != nil {
+		return fmt.Errorf("couldn't save the pin: %w", err)
+	}
+	if err := os.Remove(other); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("couldn't save the pin: %w", err)
+	}
+	slog.Info("backup pin changed", "component", "backup", "name", name, "pinned", pinned)
+	return nil
 }
 
 // ListBackups returns a list of available backups sorted by date (newest first)
@@ -1014,7 +1062,9 @@ func (bm *BackupManager) ListBackupsChecked() ([]BackupInfo, BackupListing, erro
 			Path:      filepath.Join(bm.backupDir, name),
 			Size:      info.Size(),
 			CreatedAt: info.ModTime(),
-			Protected: IsProtectedBackup(name),
+			Kind:      BackupReason(name),
+			Pinned:    bm.isPinned(name),
+			Damaged:   isRegular(filepath.Join(bm.backupDir, name+damagedMarkSuffix)),
 			Unchecked: isRegular(bm.uncheckedMarkPath(name)),
 		})
 	}
@@ -1068,10 +1118,18 @@ func PendingRestorePath(dbPath string) string { return dbPath + PendingRestoreSu
 // caller restarts the process, and ApplyPendingRestore swaps the file in
 // before the database is opened. Writes made between the safety backup and
 // the restart are not in either copy (the confirmation says so).
-func (bm *BackupManager) RestoreBackup(db *sql.DB, backupName string) error {
+//
+// adminHash is the new admin password's bcrypt hash, from the Restore dialog
+// (Task 187): the stage takes it, so the restored HOPS has it from its first
+// moment, and the backup's own hash (an older backup can hold one) is never
+// used. Without one the restore is refused, with nothing changed.
+func (bm *BackupManager) RestoreBackup(db *sql.DB, backupName, adminHash string) error {
 	backupPath, _, err := bm.backupFile(backupName)
 	if err != nil {
 		return err
+	}
+	if !strings.HasPrefix(adminHash, "$2") {
+		return ErrRestoreNeedsPassword
 	}
 	if err := ClearLeftoverJournal(bm.dbPath); err != nil {
 		return err
@@ -1100,6 +1158,9 @@ func (bm *BackupManager) RestoreBackup(db *sql.DB, backupName string) error {
 	// restore; the server secrets are made afresh on first use.)
 	if err := scrubSignIns(tmp); err != nil {
 		return fmt.Errorf("failed to stage the restore: could not remove the sign-ins from the copy being restored: %w", err)
+	}
+	if err := setStagedPassword(tmp, adminHash); err != nil {
+		return fmt.Errorf("failed to stage the restore: could not set the new admin password in the copy being restored: %w", err)
 	}
 	// Its image record, read now: the safety backup's cleanup may delete the
 	// backup (and its record) before the restore is staged.
@@ -1138,6 +1199,38 @@ func (bm *BackupManager) RestoreBackup(db *sql.DB, backupName string) error {
 	staged = true
 	slog.Info("restore staged; applied on the next start", "component", "backup", "name", backupName)
 	return nil
+}
+
+// setStagedPassword gives the copy at path the new admin password's hash, with
+// must-change off: on the admin user (the one named "admin", else the oldest,
+// as `hops reset-password` picks), or on a new "admin" row when the copy has no
+// user at all. Every other user row keeps the scrub's empty hash.
+func setStagedPassword(path, hash string) error {
+	uri, err := sqliteFileURI(path, "")
+	if err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		return err
+	}
+	defer db.Close() // #nosec G104 -- the success path closes explicitly and checks the error
+	db.SetMaxOpenConns(1)
+	var id int64
+	err = db.QueryRow("SELECT id FROM users ORDER BY (username = 'admin') DESC, id LIMIT 1").Scan(&id)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		if _, err := db.Exec("INSERT INTO users (username, password_hash, must_change_password) VALUES ('admin', ?, 0)", hash); err != nil {
+			return err
+		}
+	case err != nil:
+		return err
+	default:
+		if _, err := db.Exec("UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?", hash, id); err != nil {
+			return err
+		}
+	}
+	return db.Close()
 }
 
 // PendingRestore reports whether a restore is staged (applied on the next start).
@@ -1619,10 +1712,12 @@ func SweepStaleTempFiles(dbPath string) error {
 	if m, err := filepath.Glob(filepath.Join(filepath.Dir(dbPath), "backups", ".upload-*.tmp")); err == nil {
 		stale = append(stale, m...)
 	}
-	// A "made without a check" mark whose backup is gone (deleted by hand).
-	if marks, err := filepath.Glob(filepath.Join(filepath.Dir(dbPath), "backups", BackupPrefix+"*"+BackupSuffix+uncheckedMarkSuffix)); err == nil {
+	// A mark ("made without a check", a pin, damaged) whose backup is gone
+	// (deleted by hand).
+	for _, suffix := range backupMarkSuffixes {
+		marks, _ := filepath.Glob(filepath.Join(filepath.Dir(dbPath), "backups", BackupPrefix+"*"+suffix)) // only a malformed pattern errors, and these are fixed
 		for _, m := range marks {
-			if _, err := os.Lstat(strings.TrimSuffix(m, uncheckedMarkSuffix)); os.IsNotExist(err) {
+			if _, err := os.Lstat(strings.TrimSuffix(m, suffix)); os.IsNotExist(err) {
 				stale = append(stale, m)
 			}
 		}
@@ -1814,7 +1909,8 @@ type BackupCount struct {
 	Total int `json:"total"`
 	// Number is Number of backups kept.
 	Number int `json:"number"`
-	// KeptUntilDeleted is how many of them HOPS never deletes by itself.
+	// KeptUntilDeleted is how many of them are pinned (never deleted by HOPS,
+	// and not counted towards Number).
 	KeptUntilDeleted int `json:"keptUntilDeleted"`
 	// NextCleanupDeletes is how many of the oldest automatic backups the next
 	// clean-up deletes: PlanCleanup, exactly what Clean up now would list.
@@ -1824,9 +1920,6 @@ type BackupCount struct {
 	// FirstCleanupFrom: the automatic clean-ups wait until this moment (UTC,
 	// with a Z; the day after the upgrade to one number, Task 172).
 	FirstCleanupFrom string `json:"firstCleanupFrom,omitempty"`
-	// AloneFill is the notice's own sentence (AloneFillSentence) when the
-	// kept-until-deleted backups alone fill the number; the page shows it as sent.
-	AloneFill string `json:"aloneFill,omitempty"`
 }
 
 // CountAgainstNumber counts the backups against Number of backups kept, with
@@ -1855,12 +1948,9 @@ func (bm *BackupManager) CountAgainstNumber() (BackupCount, error) {
 	p := bm.Retention()
 	out := BackupCount{Total: len(list), Number: p.Count, FirstCleanupFrom: p.CleanupWaitUntil}
 	for _, b := range list {
-		if IsProtectedBackup(b.Name) {
+		if b.Pinned {
 			out.KeptUntilDeleted++
 		}
-	}
-	if out.KeptUntilDeleted >= out.Number {
-		out.AloneFill = AloneFillSentence(out.KeptUntilDeleted, out.Number)
 	}
 	out.NextCleanupDeletes = len(PlanRetention(list, p))
 	out.Held = bm.CleanupHeld() != nil
@@ -1965,9 +2055,17 @@ type BackupInfo struct {
 	Path      string    `json:"path"`
 	Size      int64     `json:"size"`
 	CreatedAt time.Time `json:"createdAt"`
-	// Protected backups are never deleted automatically (pre-v3-migration,
-	// pre-3.2-upgrade, manual, uploaded): "kept until you delete it".
-	Protected bool `json:"protected"`
+	// Kind is what made it: the reason in its name ("startup", "manual",
+	// "uploaded" …; "" for a name HOPS doesn't recognise). The page words it.
+	Kind string `json:"kind"`
+	// Pinned: kept until the admin deletes it, and not counted towards Number
+	// of backups kept (Task 187). It starts as the kind says
+	// (IsProtectedBackup); the admin can change it (SetPinned).
+	Pinned bool `json:"pinned"`
+	// Damaged: Check database (or the check right after it was made) found
+	// this backup file damaged: it can't be restored or downloaded, never
+	// counts, and is never deleted by HOPS (Task 187).
+	Damaged bool `json:"damaged,omitempty"`
 	// Unchecked: made while HOPS couldn't check its database file, so it may
 	// hold the same damage (Task 169).
 	Unchecked bool `json:"unchecked,omitempty"`

@@ -418,7 +418,7 @@ func TestCheck_RestoreOverDamagedDatabase(t *testing.T) {
 	if err := copyFile(made, filepath.Join(bm.backupDir, name)); err != nil {
 		t.Fatal(err)
 	}
-	if err := bm.RestoreBackup(db, name); err != nil {
+	if err := bm.RestoreBackup(db, name, testRestoreHash); err != nil {
 		t.Fatalf("restoring a good backup over a damaged database must work: %v", err)
 	}
 	if !bm.PendingRestore() {
@@ -640,7 +640,7 @@ func TestSetAsideDamaged_NotHeldIsSaid(t *testing.T) {
 
 // Owner (Task 172): while the file couldn't be checked, every backup is still made (never
 // skipped), marked as made without a check, and the oldest automatic backup over the number
-// goes, as always. Kept-until-deleted backups count, and are never deleted.
+// goes, as always. Pinned backups don't count, and are never deleted (Task 187).
 func TestCheck_CouldntCheckAlwaysBacksUp(t *testing.T) {
 	bm, dbPath := setupBackupTest(t)
 	db := openDB(t, dbPath)
@@ -653,9 +653,15 @@ func TestCheck_CouldntCheckAlwaysBacksUp(t *testing.T) {
 	old := BackupCheckTimeout
 	BackupCheckTimeout = time.Nanosecond
 	t.Cleanup(func() { BackupCheckTimeout = old })
-	count := func() int {
+	count := func() int { // the unpinned ones: pinned ones don't count (Task 187)
 		list, _ := bm.ListBackups()
-		return len(list)
+		n := 0
+		for _, b := range list {
+			if !b.Pinned {
+				n++
+			}
+		}
+		return n
 	}
 	for _, reason := range []string{"startup", "pre-config-update", "startup", "manual", "pre-restore", "pre-factory-reset"} {
 		got, err := bm.CreateBackupWithDB(db, reason)
@@ -685,33 +691,25 @@ func TestCheck_CouldntCheckAlwaysBacksUp(t *testing.T) {
 	}
 }
 
-// Owner (Task 172, "Make it, go over, say so"): when the kept-until-deleted backups alone
-// reach the number, a new backup is still made, the count goes over, and the owner's notice
-// says so. It goes once the count is back within the number; a listing that fails says it
-// couldn't count.
-func TestCreateBackup_KeptOverNumberIsSaid(t *testing.T) {
+// Task 187: pinned backups don't count towards the number, so they never fill
+// it and no notice says they do. A listing that fails says it couldn't count.
+func TestCreateBackup_PinnedNeverFillTheNumber(t *testing.T) {
 	bm, dbPath := setupBackupTest(t)
 	db := openDB(t, dbPath)
 	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{Count: 3} })
 	writeOldBackups(t, bm, 1)
-	var kept []string
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 4; i++ {
 		name := BackupPrefix + "2026-01-01_00-01-0" + string(rune('0'+i)) + "_manual" + BackupSuffix
 		if err := os.WriteFile(filepath.Join(bm.backupDir, name), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		kept = append(kept, name)
 	}
-	made, err := bm.CreateBackupWithDB(db, "startup")
-	if err != nil {
+	if _, err := bm.CreateBackupWithDB(db, "startup"); err != nil {
 		t.Fatalf("a new backup is never blocked by the number: %v", err)
 	}
 	list, _ := bm.ListBackups()
-	if len(list) != 4 {
-		t.Fatalf("want 3 kept + the new one (the older automatic one goes): %d", len(list))
-	}
-	if _, err := os.Stat(made); err != nil {
-		t.Fatal("the new backup must stay")
+	if len(list) != 6 {
+		t.Fatalf("want 4 pinned + 2 others, nothing deleted: %d", len(list))
 	}
 	over := func() *BackupProblem {
 		for _, p := range bm.Problems() {
@@ -722,28 +720,8 @@ func TestCreateBackup_KeptOverNumberIsSaid(t *testing.T) {
 		}
 		return nil
 	}
-	// Kept = number (3 = 3): the owner's words, exactly (Task 172 Q3).
-	want := "Your kept-until-deleted backups alone fill Number of backups kept (3 of them, and the number is 3), so HOPS can't make room. Delete some on Settings › Backups."
-	if p := over(); p == nil || p.Reason != want {
-		t.Fatalf("want the owner's notice with kept = number:\n got %+v\nwant %q", p, want)
-	}
-	// Kept over the number (4 > 3): the same words, with the count.
-	extra := BackupPrefix + "2026-01-01_00-01-09_uploaded" + BackupSuffix
-	if err := os.WriteFile(filepath.Join(bm.backupDir, extra), []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	bm.NoteOverNumber()
-	if p := over(); p == nil || p.Reason != "Your kept-until-deleted backups alone fill Number of backups kept (4 of them, and the number is 3), so HOPS can't make room. Delete some on Settings › Backups." {
-		t.Fatalf("kept over the number: %+v", p)
-	}
-	if err := bm.DeleteBackup(extra); err != nil {
-		t.Fatal(err)
-	}
-	if err := bm.DeleteBackup(kept[0]); err != nil {
-		t.Fatal(err)
-	}
 	if p := over(); p != nil {
-		t.Fatalf("kept below the number (2 < 3): the notice goes: %+v", p)
+		t.Fatalf("no notice while pinned ones are over the number: %+v", p)
 	}
 	if os.Geteuid() != 0 {
 		if err := os.Chmod(bm.backupDir, 0o000); err != nil {

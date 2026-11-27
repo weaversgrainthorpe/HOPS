@@ -57,7 +57,7 @@ func TestRestoreRefusedWhenSafetyBackupFails(t *testing.T) {
 		}
 		return nil
 	}})
-	err = bm.RestoreBackup(nil, name)
+	err = bm.RestoreBackup(nil, name, testRestoreHash)
 	var sbe *SafetyBackupError
 	if !errors.As(err, &sbe) {
 		t.Fatalf("want a SafetyBackupError, got %v", err)
@@ -82,7 +82,7 @@ func TestRestoreRefusedWithUnwritableBackupsDir(t *testing.T) {
 	}
 	unwritableBackups(t, bm)
 	db := openDB(t, dbPath)
-	err = bm.RestoreBackup(db, filepath.Base(p))
+	err = bm.RestoreBackup(db, filepath.Base(p), testRestoreHash)
 	var sbe *SafetyBackupError
 	if !errors.As(err, &sbe) {
 		t.Fatalf("want a SafetyBackupError, got %v", err)
@@ -105,7 +105,7 @@ func TestRestoreStagesAndAppliesOnNextStart(t *testing.T) {
 	if _, err := db.Exec(`UPDATE config SET data = '{"v":"new"}' WHERE id = 1`); err != nil {
 		t.Fatal(err)
 	}
-	if err := bm.RestoreBackup(db, filepath.Base(p)); err != nil {
+	if err := bm.RestoreBackup(db, filepath.Base(p), testRestoreHash); err != nil {
 		t.Fatalf("restore: %v", err)
 	}
 	// Nothing is replaced under the open DB: the live data is unchanged until the restart.
@@ -156,7 +156,7 @@ func TestRestoreRefusesNonHOPSFile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bm.backupDir, name), []byte("not a database"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	err := bm.RestoreBackup(nil, name)
+	err := bm.RestoreBackup(nil, name, testRestoreHash)
 	var ie *InvalidBackupError
 	if !errors.As(err, &ie) {
 		t.Fatalf("want InvalidBackupError, got %v", err)
@@ -279,7 +279,7 @@ func TestRetentionNormalizedAndProtectedCounted(t *testing.T) {
 			t.Errorf("%+v: got %+v want %+v", tc.in, got, tc.want)
 		}
 	}
-	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{Count: 5} })
+	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{Count: 3} })
 	os.MkdirAll(bm.backupDir, 0o755)
 	old := time.Now().Add(-time.Hour)
 	for _, reason := range []string{PreV3MigrationReason, "manual", UploadedReason} {
@@ -297,12 +297,12 @@ func TestRetentionNormalizedAndProtectedCounted(t *testing.T) {
 		t.Fatal(err)
 	}
 	list, _ := bm.ListBackups()
-	if len(list) != 5 {
-		t.Fatalf("want 5 in all (3 protected + the 2 newest automatic), got %d", len(list))
+	if len(list) != 6 {
+		t.Fatalf("want 6 in all (3 pinned + the 3 newest automatic), got %d", len(list))
 	}
 	protected := 0
 	for _, b := range list {
-		if b.Protected {
+		if b.Pinned {
 			protected++
 		}
 	}
@@ -310,7 +310,7 @@ func TestRetentionNormalizedAndProtectedCounted(t *testing.T) {
 		t.Fatalf("a kept-until-deleted backup was deleted: %d left", protected)
 	}
 	for _, b := range list {
-		if b.Protected != IsProtectedBackup(b.Name) {
+		if b.Pinned != IsProtectedBackup(b.Name) {
 			t.Fatalf("%s protected flag wrong", b.Name)
 		}
 	}
@@ -456,7 +456,7 @@ func TestRestoreRefusesPartialDashboard_LiveUntouched(t *testing.T) {
 	}
 	backups, _ := bm.ListBackups()
 
-	err = bm.RestoreBackup(nil, name)
+	err = bm.RestoreBackup(nil, name, testRestoreHash)
 	var ibe *InvalidBackupError
 	if !errors.As(err, &ibe) {
 		t.Fatalf("got %v, want an InvalidBackupError", err)

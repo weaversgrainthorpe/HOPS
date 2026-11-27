@@ -182,7 +182,7 @@ func backupProblemWords(p database.BackupProblem) notice {
 	case database.ProblemMarkUnwritten:
 		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: fmt.Sprintf("%s (%s).", p.Reason, at), Level: "warning", Link: backupsPageLink}
 	case database.ProblemOverNumber:
-		// A state now (not a moment): the owner's words exactly (Task 172 Q3).
+		// A state now (not a moment): HOPS couldn't count its backups.
 		text = p.Reason
 		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()), Text: text, Level: "warning", Sticky: true, Link: backupsPageLink}
 	case database.ProblemDamagedCopyKept:

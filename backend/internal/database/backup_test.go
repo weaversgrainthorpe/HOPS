@@ -197,7 +197,7 @@ func TestRestoreBackup(t *testing.T) {
 	db.Close()
 
 	// Restore the backup (staged), then apply it as the next start does.
-	if err := bm.RestoreBackup(nil, backupName); err != nil {
+	if err := bm.RestoreBackup(nil, backupName, testRestoreHash); err != nil {
 		t.Fatalf("RestoreBackup failed: %v", err)
 	}
 	if applied, err := ApplyPendingRestore(dbPath); err != nil || !applied {
@@ -223,7 +223,7 @@ func TestRestoreBackup(t *testing.T) {
 func TestRestoreBackupNonexistent(t *testing.T) {
 	bm, _ := setupBackupTest(t)
 
-	err := bm.RestoreBackup(nil, "hops-backup-2099-01-01_00-00-00_nonexistent.db")
+	err := bm.RestoreBackup(nil, "hops-backup-2099-01-01_00-00-00_nonexistent.db", testRestoreHash)
 	if err == nil {
 		t.Error("expected RestoreBackup to fail for nonexistent backup")
 	}
@@ -235,7 +235,7 @@ func TestRestoreBackupPathTraversal(t *testing.T) {
 	// Try to restore with a path traversal attempt
 	// The fix uses filepath.Base() so traversal segments are stripped,
 	// resulting in a "not found" error instead of escaping the backup directory
-	err := bm.RestoreBackup(nil, "../../../etc/passwd")
+	err := bm.RestoreBackup(nil, "../../../etc/passwd", testRestoreHash)
 	if err == nil {
 		t.Error("expected RestoreBackup to fail for path traversal attempt")
 	}
@@ -414,9 +414,9 @@ func TestCleanupOldBackupsKeepsPreV3MigrationBackup(t *testing.T) {
 		t.Fatalf("pre-v3-migration backup was rotated away: %v", err)
 	}
 	backups, _ := bm.ListBackups()
-	// The pinned one counts towards the 10 (Task 172): 9 automatic + it.
-	if len(backups) != 10 {
-		t.Errorf("expected 9 rotated backups + the pinned one, got %d", len(backups))
+	// The pinned one doesn't count towards the 10 (Task 187): 10 automatic + it.
+	if len(backups) != 11 {
+		t.Errorf("expected 10 rotated backups + the pinned one, got %d", len(backups))
 	}
 }
 

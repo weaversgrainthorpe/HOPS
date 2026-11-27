@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
@@ -164,6 +165,7 @@ func writeBackupNameError(w http.ResponseWriter, err error, msg string, logged .
 //
 //	GET    → download the backup
 //	POST   → RESTORE it (see the note in setupRoutes)
+//	PATCH  → pin or unpin it ({"pinned": true|false}, Task 187)
 //	DELETE → delete it
 //
 // and two sentinels that are never valid backup names:
@@ -221,6 +223,9 @@ func (r *Router) handleBackupActions(w http.ResponseWriter, req *http.Request) {
 	case http.MethodPost:
 		r.handleRestoreBackup(w, req, backupName)
 
+	case http.MethodPatch:
+		r.handlePinBackup(w, req, backupName)
+
 	case http.MethodDelete:
 		if err := r.backupManager.DeleteBackup(backupName); err != nil {
 			slog.Error("failed to delete backup", "component", "backup", "name", backupName, "error", err)
@@ -237,6 +242,35 @@ func (r *Router) handleBackupActions(w http.ResponseWriter, req *http.Request) {
 	}
 }
 
+// handlePinBackup pins or unpins a backup (Task 187): a pinned backup is kept
+// until the admin deletes it and doesn't count towards Number of backups kept.
+func (r *Router) handlePinBackup(w http.ResponseWriter, req *http.Request, name string) {
+	var body struct {
+		Pinned *bool `json:"pinned"`
+	}
+	if ae := decodeBody(w, req, maxSmallBodyBytes, &body); ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
+	if body.Pinned == nil {
+		writeDevRefusal(w, "Say whether to pin the backup: {\"pinned\": true} or {\"pinned\": false}.", http.StatusBadRequest)
+		return
+	}
+	if err := r.backupManager.SetPinned(name, *body.Pinned); err != nil {
+		what := "Couldn't unpin the backup: "
+		if *body.Pinned {
+			what = "Couldn't pin the backup: "
+		}
+		writeBackupNameError(w, err, what)
+		return
+	}
+	writeJSON(w, map[string]interface{}{"success": true, "pinned": *body.Pinned})
+}
+
+// restorePasswordText is the refusal of a restore without a usable new admin
+// password (Task 187).
+const restorePasswordText = "Choose a new admin password of 8 to 72 characters in the Restore dialog. Nothing was restored."
+
 // handleRestoreBackup stages a restore (database.BackupManager.RestoreBackup)
 // and restarts the server so it is applied before the database is opened.
 // It is refused, with nothing changed, when the backup is not a HOPS
@@ -247,7 +281,35 @@ func (r *Router) handleRestoreBackup(w http.ResponseWriter, req *http.Request, b
 		writeAPIError(w, le)
 		return
 	}
-	err := r.backupManager.RestoreBackup(r.db, backupName)
+	// The new admin password (Task 187): a backup never holds one, so the
+	// restored HOPS takes the one given in the Restore dialog.
+	var body struct {
+		Password string `json:"password"`
+	}
+	if req.ContentLength != 0 {
+		if ae := decodeBody(w, req, maxSmallBodyBytes, &body); ae != nil {
+			writeAPIError(w, ae)
+			return
+		}
+	}
+	hash := ""
+	if body.Password != "" {
+		h, herr := auth.HashNewPassword(body.Password)
+		if errors.Is(herr, auth.ErrPasswordTooShort) || errors.Is(herr, auth.ErrPasswordTooLong) {
+			writeJSONError(w, restorePasswordText, http.StatusBadRequest)
+			return
+		}
+		if herr != nil {
+			writePlainError(w, http.StatusInternalServerError, "Couldn't set the new admin password, so nothing was restored", herr)
+			return
+		}
+		hash = h
+	}
+	err := r.backupManager.RestoreBackup(r.db, backupName, hash)
+	if errors.Is(err, database.ErrRestoreNeedsPassword) {
+		writeJSONError(w, restorePasswordText, http.StatusBadRequest)
+		return
+	}
 	if err != nil {
 		slog.Error("restore refused", "component", "backup", "name", backupName, "error", err)
 		var sbe *database.SafetyBackupError

@@ -46,8 +46,8 @@ func TestBackupNamesCarryUTCAndOldNamesStillRead(t *testing.T) {
 	for _, b := range list {
 		if b.Name == filepath.Base(old) {
 			found = true
-			if !b.CreatedAt.Equal(mtime) || b.Protected {
-				t.Fatalf("old backup: created %v protected %v, want %v and an automatic (startup) one", b.CreatedAt, b.Protected, mtime)
+			if !b.CreatedAt.Equal(mtime) || b.Pinned {
+				t.Fatalf("old backup: created %v protected %v, want %v and an automatic (startup) one", b.CreatedAt, b.Pinned, mtime)
 			}
 		}
 	}

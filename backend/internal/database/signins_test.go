@@ -382,7 +382,7 @@ func TestRestoreOldBackupScrubsSignIns(t *testing.T) {
 	name := BackupPrefix + "2026-01-01_00-00-00_manual" + BackupSuffix
 	writeOldBackup(t, bm, db, name)
 
-	if err := bm.RestoreBackup(db, name); err != nil {
+	if err := bm.RestoreBackup(db, name, testRestoreHash); err != nil {
 		t.Fatalf("RestoreBackup: %v", err)
 	}
 	assertNoSignIns(t, PendingRestorePath(dbPath), token, rawToken)

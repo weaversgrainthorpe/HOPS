@@ -7,14 +7,13 @@ import (
 	"time"
 )
 
-// Backup retention: ONE number, "Number of backups kept" (Task 172, owner
-// 2026-11-25). It counts every backup: automatic ones, the ones the admin
-// made or uploaded, and the safety backups before an upgrade, a restore or a
-// factory reset. A new backup is never blocked by it. After a backup is made
-// (and in the daily clean-up and Clean up now), while there are more backups
-// than the number, the OLDEST one that isn't kept-until-deleted is deleted.
-// If only kept-until-deleted ones are left over the number, nothing more is
-// deleted and a notice says so.
+// Backup retention (Task 187, owner 2026-11-27): "HOPS keeps every backup you
+// pin, plus your newest N others." N is "Number of backups kept". A pinned
+// backup never counts and is never deleted by HOPS; an unpinned one, of any
+// kind, takes its turn ("It joins the others"); a damaged one never counts and
+// is never deleted by HOPS either (the admin deletes it). A new backup is never
+// blocked. After a backup is made (and in the daily clean-up and Clean up now),
+// the unpinned backups older than the newest N are deleted.
 //
 // PlanRetention is the ONE function that decides what is deleted; every
 // clean-up (after a backup, daily, and "Clean up now") uses it.
@@ -28,21 +27,21 @@ const (
 	DefaultKeptBackups = 100
 )
 
-// automaticReasons are the backups HOPS takes by itself. Only these are ever
-// deleted automatically: anything else (the pre-v3-migration and
-// pre-3.2-upgrade backups, a manual "Create", an upload, the safety backups
-// taken when you click Restore or Factory reset, or a name HOPS doesn't
-// recognise) is kept until the admin deletes it. Every backup counts towards
-// the number, kept-until-deleted ones included (owner, Task 172).
+// automaticReasons are the backups HOPS takes by itself: they start unpinned.
+// Anything else (the pre-v3-migration and pre-3.2-upgrade backups, a manual
+// "Create", an upload, the safety backups taken when you click Restore or
+// Factory reset, or a name HOPS doesn't recognise) starts pinned. The admin
+// can pin or unpin any of them (SetPinned).
 var automaticReasons = map[string]bool{
 	"startup":           true,
 	"pre-config-update": true,
 }
 
 // backupReasonPattern takes the reason out of
-// "hops-backup-YYYY-MM-DD_HH-MM-SS[Z][-n]_<reason>.db": with the Z (UTC, since
-// 3.2) or without it (older names, in the server's own clock).
-var backupReasonPattern = regexp.MustCompile(`^hops-backup-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z?(?:-\d+)?_(.+)\.db$`)
+// "hops-backup-YYYY-MM-DD_HH-MM-SS[Z][-n]_<reason>.db[.gz]": with the Z (UTC,
+// since 3.2) or without it (older names, in the server's own clock), stored
+// as it is (".db") or compressed (".db.gz", since Task 187).
+var backupReasonPattern = regexp.MustCompile(`^hops-backup-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z?(?:-\d+)?_(.+?)\.db(?:\.gz)?$`)
 
 // BackupReason is the reason part of a backup's name ("" if unrecognised).
 func BackupReason(name string) string {
@@ -53,16 +52,16 @@ func BackupReason(name string) string {
 	return m[1]
 }
 
-// IsProtectedBackup reports whether a backup is kept until the admin deletes
-// it (never deleted automatically): every backup that is not one HOPS takes
-// by itself. It still counts towards the number.
+// IsProtectedBackup reports whether a backup starts pinned (kept until the
+// admin deletes it): every backup that is not one HOPS takes by itself. Its
+// pin is then the admin's to change (BackupInfo.Pinned is what counts).
 func IsProtectedBackup(name string) bool {
 	return !automaticReasons[BackupReason(name)]
 }
 
 // RetentionPolicy is the one retention setting.
 type RetentionPolicy struct {
-	// Count is "Number of backups kept": every backup counts.
+	// Count is "Number of backups kept": how many unpinned backups HOPS keeps.
 	Count int `json:"count"`
 	// Unreadable: the saved number couldn't be read, so Count is the default
 	// (said on Settings › Backups and as a notice, never silently).
@@ -107,36 +106,26 @@ type RetentionDeletion struct {
 // change mtimes in the data directory can already delete backups outright, so
 // this trusts them; a file with a future mtime simply counts as newest.
 //
-// PlanRetention returns the backups the policy deletes, newest first: while
-// there are more backups (of every kind) than Count, the oldest one that is
-// not kept-until-deleted. The newest automatic backup is never deleted, so
-// the backup just made always stays (a new backup is never undone by the
-// number). It is pure: the backups' order in the input doesn't matter, and
-// nothing is touched.
+// PlanRetention returns the backups the policy deletes, newest first: the
+// unpinned, sound backups older than the newest Count of them. Count is at
+// least 3, so the backup just made always stays. It is pure: the backups'
+// order in the input doesn't matter, and nothing is touched.
 func PlanRetention(backups []BackupInfo, policy RetentionPolicy) []RetentionDeletion {
 	p := policy.Normalized()
-	excess := len(backups) - p.Count
-	if excess <= 0 {
-		return nil
-	}
-	auto := make([]BackupInfo, 0, len(backups))
+	turn := make([]BackupInfo, 0, len(backups))
 	for _, b := range backups {
-		if !IsProtectedBackup(b.Name) {
-			auto = append(auto, b)
+		if !b.Pinned && !b.Damaged {
+			turn = append(turn, b)
 		}
 	}
-	sortNewestFirst(auto)
-	if len(auto) <= 1 {
-		return nil // only the newest automatic one (or none): it stays
+	if len(turn) <= p.Count {
+		return nil
 	}
-	deletable := auto[1:] // never the newest automatic backup
-	if excess > len(deletable) {
-		excess = len(deletable)
-	}
+	sortNewestFirst(turn)
 	var out []RetentionDeletion
-	for _, b := range deletable[len(deletable)-excess:] {
+	for _, b := range turn[p.Count:] {
 		out = append(out, RetentionDeletion{Name: b.Name, CreatedAt: b.CreatedAt, Size: b.Size,
-			Reason: fmt.Sprintf("one of the oldest automatic backups; HOPS keeps %d backups in all", p.Count)})
+			Reason: fmt.Sprintf("older than your newest %s backups that aren't pinned", groupedCount(p.Count))})
 	}
 	return out
 }
@@ -156,15 +145,6 @@ func newer(a, b BackupInfo) bool {
 		return a.CreatedAt.After(b.CreatedAt)
 	}
 	return a.Name > b.Name
-}
-
-// AloneFillSentence is THE sentence for kept-until-deleted backups alone
-// filling Number of backups kept (owner, Task 172 Q3): the notice says it,
-// and the answer to "Add a backup from a file" sends it for the page to show
-// as is (Task 174), so the two never differ.
-func AloneFillSentence(kept, number int) string {
-	return fmt.Sprintf("Your kept-until-deleted backups alone fill Number of backups kept (%s of them, and the number is %s), so HOPS can't make room. "+
-		"Delete some on Settings › Backups.", groupedCount(kept), groupedCount(number))
 }
 
 // groupedCount writes a count with thousands separators ("1,000"), the one

@@ -31,7 +31,7 @@ func TestRestoreOldestKeptBackupKeepsTarget(t *testing.T) {
 		names = append(names, filepath.Base(p))
 	}
 	oldest := names[0]
-	if err := bm.RestoreBackup(db, oldest); err != nil {
+	if err := bm.RestoreBackup(db, oldest, testRestoreHash); err != nil {
 		t.Fatalf("restore of the oldest kept backup: %v", err)
 	}
 	if _, err := os.Stat(PendingRestorePath(dbPath)); err != nil {
@@ -55,7 +55,7 @@ func TestRefusedRestoreLeavesNoStage(t *testing.T) {
 		}
 		return nil
 	}})
-	if err := bm.RestoreBackup(nil, filepath.Base(p)); err == nil {
+	if err := bm.RestoreBackup(nil, filepath.Base(p), testRestoreHash); err == nil {
 		t.Fatal("restore not refused")
 	}
 	for _, f := range []string{PendingRestorePath(dbPath), PendingRestorePath(dbPath) + ".tmp"} {
@@ -207,7 +207,7 @@ func TestDiscardPendingRestore(t *testing.T) {
 		t.Fatalf("discard with nothing staged: %v", err)
 	}
 	p, _ := bm.CreateBackup("manual")
-	if err := bm.RestoreBackup(nil, filepath.Base(p)); err != nil {
+	if err := bm.RestoreBackup(nil, filepath.Base(p), testRestoreHash); err != nil {
 		t.Fatal(err)
 	}
 	if !bm.PendingRestore() {

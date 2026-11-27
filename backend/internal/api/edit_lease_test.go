@@ -312,7 +312,7 @@ func TestEditLease_RestoreAndResetRefusedWhileAnyLeaseIsLive(t *testing.T) {
 	_, _, name := backupsOf(t, b)
 	take(t, a, "d1", true)
 
-	code, resp := b.do("POST", "/api/backups/"+name, nil)
+	code, resp := b.do("POST", "/api/backups/"+name, restoreBody)
 	assertLeaseRefusal(t, "restore", code, resp, "Nothing was restored: "+wantRefusal)
 	code, resp = b.do("POST", "/api/config/reset", nil)
 	assertLeaseRefusal(t, "reset", code, resp, "Nothing was reset: "+wantRefusal)
@@ -334,7 +334,7 @@ func TestEditLease_RestoreAndResetRefusedWhileAnyLeaseIsLive(t *testing.T) {
 	if code, resp := b.do("POST", "/api/config/reset", nil); code != 200 {
 		t.Fatalf("reset after release: %d %v", code, resp)
 	}
-	if code, resp := b.do("POST", "/api/backups/"+name, nil); code != 200 {
+	if code, resp := b.do("POST", "/api/backups/"+name, restoreBody); code != 200 {
 		t.Fatalf("restore after release: %d %v", code, resp)
 	}
 }
@@ -532,7 +532,7 @@ func TestEditLease_RestartRefusedWhileARestoreWaitsAndALeaseIsLive(t *testing.T)
 	}
 	release(t, a, "d1")
 	_, _, name := backupsOf(t, b)
-	if code, resp := b.do("POST", "/api/backups/"+name, nil); code != 200 {
+	if code, resp := b.do("POST", "/api/backups/"+name, restoreBody); code != 200 {
 		t.Fatalf("restore: %d %v", code, resp)
 	}
 	take(t, a, "d1", true)

@@ -5,7 +5,8 @@ import (
 	"fmt"
 )
 
-// Backups never hold anything that can be used to sign in (Task 61), nor a
+// Backups never hold anything that can be used to sign in (Task 61), nor the
+// admin password's hash (Task 187), nor a
 // name from a file that may be a public site (Tasks 113 and 142). Every
 // whole-database copy that HOPS keeps as a backup, gives out as a download,
 // takes in as an upload or stages for a restore goes through scrubSignIns
@@ -70,6 +71,9 @@ func scrubSignInsFile(path string) error {
 	if err := dropUncheckedFileNames(db); err != nil {
 		return err
 	}
+	if err := dropPasswords(db); err != nil {
+		return err
+	}
 	if _, err := db.Exec("VACUUM"); err != nil {
 		return fmt.Errorf("could not compact the copy after removing the sign-ins: %w", err)
 	}
@@ -85,10 +89,46 @@ func scrubSignInsFile(path string) error {
 	} else if n != 0 {
 		return fmt.Errorf("the copy still holds %d addresses from a file that were never checked", n)
 	}
+	if n, err := countPasswords(db); err != nil {
+		return err
+	} else if n != 0 {
+		return fmt.Errorf("the copy still holds %d passwords after removing them", n)
+	}
 	if err := db.Close(); err != nil {
 		return fmt.Errorf("could not finish writing the copy: %w", err)
 	}
 	return nil
+}
+
+// dropPasswords empties the admin password's hash (and the must-change flag)
+// in a copy (Task 187, owner 2026-11-27: "the psaasaword is never stored in
+// the backup file"). The user row and its name stay: a restore sets the new
+// password, given in the Restore dialog, on it (setStagedPassword). An empty
+// hash matches no password, so a copy restored by any other way signs no one
+// in until `hops reset-password` gives one.
+func dropPasswords(db *sql.DB) error {
+	exists, err := tableExists(db, "users")
+	if err != nil || !exists {
+		return err
+	}
+	if _, err := db.Exec("UPDATE users SET password_hash = '', must_change_password = 0"); err != nil {
+		return fmt.Errorf("could not remove the password: %w", err)
+	}
+	return nil
+}
+
+// countPasswords is how many user rows of db still hold a password hash or the
+// must-change flag (a missing table holds none).
+func countPasswords(db *sql.DB) (int, error) {
+	exists, err := tableExists(db, "users")
+	if err != nil || !exists {
+		return 0, err
+	}
+	var n int
+	if err := db.QueryRow("SELECT COUNT(*) FROM users WHERE password_hash != '' OR must_change_password != 0").Scan(&n); err != nil {
+		return 0, fmt.Errorf("could not count the passwords: %w", err)
+	}
+	return n, nil
 }
 
 // privateFileEntriesWhere picks the scan_file_entries rows a copy never

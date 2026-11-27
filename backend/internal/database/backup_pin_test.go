@@ -1,0 +1,153 @@
+package database
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// Task 187: any backup can be pinned or unpinned. The kinds HOPS kept until
+// you deleted them start pinned; the automatic ones start unpinned.
+
+func listed(t *testing.T, bm *BackupManager) map[string]BackupInfo {
+	t.Helper()
+	list, err := bm.ListBackups()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]BackupInfo{}
+	for _, b := range list {
+		out[b.Name] = b
+	}
+	return out
+}
+
+func TestPinnedStartsByKind(t *testing.T) {
+	bm := countManager(t, 3)
+	writeOldBackups(t, bm, 1)
+	writeKeptBackups(t, bm, 1)
+	for name, b := range listed(t, bm) {
+		if b.Pinned != IsProtectedBackup(name) {
+			t.Errorf("%s: pinned %v, want %v", name, b.Pinned, IsProtectedBackup(name))
+		}
+		if b.Kind == "" {
+			t.Errorf("%s: no kind", name)
+		}
+	}
+}
+
+func TestSetPinnedBothWays(t *testing.T) {
+	bm := countManager(t, 3)
+	writeOldBackups(t, bm, 1)
+	writeKeptBackups(t, bm, 1)
+	for name, b := range listed(t, bm) {
+		if err := bm.SetPinned(name, !b.Pinned); err != nil {
+			t.Fatalf("SetPinned(%s): %v", name, err)
+		}
+	}
+	for name, b := range listed(t, bm) {
+		if b.Pinned == IsProtectedBackup(name) {
+			t.Errorf("%s: pin not changed", name)
+		}
+	}
+	// And back again: only one mark is ever left beside a backup.
+	for name, b := range listed(t, bm) {
+		if err := bm.SetPinned(name, !b.Pinned); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(bm.backupDir, name)
+		if isRegular(p+pinnedSuffix) && isRegular(p+unpinnedSuffix) {
+			t.Errorf("%s has both marks", name)
+		}
+	}
+	for name, b := range listed(t, bm) {
+		if b.Pinned != IsProtectedBackup(name) {
+			t.Errorf("%s: pin not changed back", name)
+		}
+	}
+}
+
+func TestSetPinnedRefusesAMissingBackup(t *testing.T) {
+	bm := countManager(t, 3)
+	writeOldBackups(t, bm, 1)
+	if err := bm.SetPinned("hops-backup-2099-01-01_00-00-00Z_manual.db", true); !errors.Is(err, ErrBackupNotFound) {
+		t.Fatalf("err = %v, want ErrBackupNotFound", err)
+	}
+	if err := bm.SetPinned("../x.db", true); !errors.Is(err, ErrInvalidBackupName) {
+		t.Fatalf("err = %v, want ErrInvalidBackupName", err)
+	}
+}
+
+// Deleting a backup takes its pin mark with it; a mark left by a backup
+// deleted by hand is swept at the next start.
+func TestPinMarksGoWithTheBackup(t *testing.T) {
+	bm := countManager(t, 3)
+	writeOldBackups(t, bm, 2)
+	var names []string
+	for name := range listed(t, bm) {
+		names = append(names, name)
+		if err := bm.SetPinned(name, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := bm.DeleteBackup(names[0]); err != nil {
+		t.Fatal(err)
+	}
+	if isRegular(filepath.Join(bm.backupDir, names[0]+pinnedSuffix)) {
+		t.Error("the pin mark outlived its backup")
+	}
+	if err := os.Remove(filepath.Join(bm.backupDir, names[1])); err != nil {
+		t.Fatal(err)
+	}
+	if err := SweepStaleTempFiles(bm.dbPath); err != nil {
+		t.Fatal(err)
+	}
+	if isRegular(filepath.Join(bm.backupDir, names[1]+pinnedSuffix)) {
+		t.Error("an orphan pin mark wasn't swept")
+	}
+}
+
+// The clean-up after a backup keeps every pinned one and the newest N others:
+// an unpinned backup you made takes its turn.
+func TestCleanupKeepsPinnedPlusNewestN(t *testing.T) {
+	dbPath, db := initDB(t)
+	bm := NewBackupManager(dbPath)
+	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{Count: 3} })
+	writeOldBackups(t, bm, 4) // start-up backups, an hour old
+	writeKeptBackups(t, bm, 2)
+	kept := listed(t, bm)
+	var mine string
+	for name, b := range kept {
+		if b.Pinned {
+			mine = name
+			break
+		}
+	}
+	if err := bm.SetPinned(mine, false); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(filepath.Join(bm.backupDir, mine), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bm.CreateBackupWithDB(db, "startup"); err != nil {
+		t.Fatal(err)
+	}
+	after := listed(t, bm)
+	pinned, others := 0, 0
+	for _, b := range after {
+		if b.Pinned {
+			pinned++
+		} else {
+			others++
+		}
+	}
+	if pinned != 1 || others != 3 {
+		t.Fatalf("after the clean-up: %d pinned, %d others; want 1 and 3", pinned, others)
+	}
+	if _, ok := after[mine]; ok {
+		t.Error("the unpinned backup you made (older than the others) wasn't deleted in turn")
+	}
+}

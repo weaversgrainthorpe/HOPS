@@ -356,7 +356,7 @@ func TestNotices_NoneHasALink(t *testing.T) {
 	// A real sticky backup notice next to the upload one: a refused restore.
 	_, bm, name := backupsOf(t, c)
 	bm.SetFailureHooks(failReason("pre-restore"))
-	if code, resp := c.do("POST", "/api/backups/"+name, nil); code != http.StatusInternalServerError {
+	if code, resp := c.do("POST", "/api/backups/"+name, restoreBody); code != http.StatusInternalServerError {
 		t.Fatalf("restore: %d %v", code, resp)
 	}
 	ns := noticesOf(t, getView(t, c))

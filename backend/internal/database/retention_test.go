@@ -16,10 +16,8 @@ var now = time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
 // bk is an automatic backup made `days` days before now (i keeps names unique).
 func bk(reason string, days float64, i int) BackupInfo {
 	at := now.Add(-time.Duration(days * float64(24*time.Hour)))
-	return BackupInfo{
-		Name:      fmt.Sprintf("hops-backup-%s-%d_%s.db", at.Format("2006-01-02_15-04-05"), i, reason),
-		CreatedAt: at,
-	}
+	name := fmt.Sprintf("hops-backup-%s-%d_%s.db", at.Format("2006-01-02_15-04-05"), i, reason)
+	return BackupInfo{Name: name, CreatedAt: at, Pinned: IsProtectedBackup(name)}
 }
 
 // series is n startup backups, the newest `start` days old, one every `every` days.
@@ -60,15 +58,14 @@ func mixed(n, k int) ([]BackupInfo, []BackupInfo) {
 	return auto, kept
 }
 
-// Task 172: ONE number that counts every backup. While there are more, the
-// oldest automatic one goes; kept-until-deleted ones never; the newest
-// automatic one (the backup just made) always stays.
+// Task 187 (owner, 2026-11-27: "Automatic, pinned don't count"; "It joins the
+// others"): HOPS keeps every pinned backup, plus the newest N others. A pinned
+// backup never counts and is never deleted; an unpinned one of any kind takes
+// its turn; a damaged one never counts and is never deleted by HOPS.
 func TestPlanRetention(t *testing.T) {
 	s10 := series(10, 0, 1)
 	s20 := series(20, 0, 1)
 	a8, k5 := mixed(8, 5)
-	a3, k3 := mixed(3, 3)
-	a2, k4 := mixed(2, 4)
 	tests := []struct {
 		name        string
 		backups     []BackupInfo
@@ -79,10 +76,9 @@ func TestPlanRetention(t *testing.T) {
 		{"fewer than the number: nothing goes", series(4, 0, 1), 5, nil},
 		{"exactly the number: nothing goes", s10, 10, nil},
 		{"over the number: the oldest go", s20, 10, s20[10:]},
-		{"the owner's default, 100: 20 backups all stay", s20, 100, nil},
-		{"kept-until-deleted ones count too", append(append([]BackupInfo{}, a8...), k5...), 10, a8[5:]},
-		{"kept-until-deleted alone at the number: the newest automatic one stays", append(append([]BackupInfo{}, a3...), k3...), 3, a3[1:]},
-		{"kept-until-deleted alone over the number: only older automatic ones go", append(append([]BackupInfo{}, a2...), k4...), 3, a2[1:]},
+		{"the default, 100: 20 backups all stay", s20, 100, nil},
+		{"pinned ones don't count", append(append([]BackupInfo{}, a8...), k5...), 8, nil},
+		{"pinned ones don't count, over the number", append(append([]BackupInfo{}, a8...), k5...), 5, a8[5:]},
 		{"a number below 3 is read as 3", s10, 1, s10[3:]},
 	}
 	for _, tc := range tests {
@@ -100,18 +96,34 @@ func TestPlanRetention(t *testing.T) {
 	}
 }
 
-// The owner's example (NF8): number 5, a new backup over it: the oldest
-// automatic one goes; kept-until-deleted ones stay.
-func TestPlanRetention_OwnersExample(t *testing.T) {
-	auto := series(4, 0, 1) // the newest is the one just made
-	all := append(append([]BackupInfo{}, auto...), bk("manual", 2.5, 50), bk(UploadedReason, 10, 51))
-	got := PlanRetention(all, RetentionPolicy{Count: 5})
-	if len(got) != 1 || got[0].Name != auto[3].Name {
-		t.Fatalf("want only the oldest automatic backup deleted, got %v", names(got))
+// Unpinning joins the others: an unpinned backup you made takes its turn.
+func TestPlanRetentionUnpinnedTakesItsTurn(t *testing.T) {
+	auto := series(3, 0, 1)
+	mine := bk("manual", 10, 50)
+	mine.Pinned = false
+	got := PlanRetention(append(append([]BackupInfo{}, auto...), mine), RetentionPolicy{Count: 3})
+	if len(got) != 1 || got[0].Name != mine.Name {
+		t.Fatalf("want the unpinned manual backup (the oldest of 4 unpinned) deleted, got %v", names(got))
+	}
+	// Pinning a start-up backup keeps it, and it no longer counts.
+	pinned := series(4, 0, 1)
+	pinned[3].Pinned = true
+	if got := PlanRetention(pinned, RetentionPolicy{Count: 3}); len(got) != 0 {
+		t.Fatalf("a pinned start-up backup was planned for deletion: %v", names(got))
 	}
 }
 
-func TestPlanRetentionNeverDeletesProtected(t *testing.T) {
+// A damaged backup never counts and is never deleted by HOPS.
+func TestPlanRetentionNeverDeletesDamaged(t *testing.T) {
+	s := series(5, 0, 1)
+	s[4].Damaged = true
+	got := PlanRetention(s, RetentionPolicy{Count: 3})
+	if len(got) != 1 || got[0].Name != s[3].Name {
+		t.Fatalf("want only the oldest sound unpinned backup deleted, got %v", names(got))
+	}
+}
+
+func TestPlanRetentionNeverDeletesPinned(t *testing.T) {
 	var all []BackupInfo
 	for i, r := range []string{PreV3MigrationReason, "manual", UploadedReason, "my-custom-reason", "something-unknown", "pre-restore", "pre-factory-reset"} {
 		all = append(all, bk(r, 400+float64(i), 100+i)) // very old
@@ -120,29 +132,31 @@ func TestPlanRetentionNeverDeletesProtected(t *testing.T) {
 	got := PlanRetention(all, RetentionPolicy{Count: 3})
 	for _, d := range got {
 		if IsProtectedBackup(d.Name) {
-			t.Fatalf("protected backup deleted: %s", d.Name)
+			t.Fatalf("pinned backup deleted: %s", d.Name)
 		}
 	}
-	if len(got) != 7 {
-		t.Fatalf("%d deleted, want 7 (every automatic one but the newest)", len(got))
+	if len(got) != 5 {
+		t.Fatalf("%d deleted, want 5 (the automatic ones past the newest 3)", len(got))
 	}
-	// A name HOPS doesn't recognise is protected (the safe reading).
+	// A name HOPS doesn't recognise starts pinned (the safe reading).
 	if !IsProtectedBackup("hops-backup-weird.db") {
-		t.Fatal("unrecognised name not protected")
+		t.Fatal("unrecognised name not pinned")
 	}
 	for _, r := range []string{"startup", "pre-config-update"} {
 		if IsProtectedBackup(bk(r, 1, 1).Name) {
-			t.Errorf("%s should be auto-deletable", r)
+			t.Errorf("%s should start unpinned", r)
 		}
 	}
-	// The safety backups taken when you click Restore or Factory reset are your own action: kept (Task 169).
 	for _, r := range []string{"pre-restore", "pre-factory-reset"} {
 		if !IsProtectedBackup(bk(r, 1, 1).Name) {
-			t.Errorf("%s must be protected", r)
+			t.Errorf("%s must start pinned", r)
 		}
 	}
 	if IsProtectedBackup("hops-backup-2026-01-01_00-00-00-3_startup.db") {
 		t.Error("collision-suffixed startup backup not recognised")
+	}
+	if IsProtectedBackup("hops-backup-2026-01-01_00-00-00Z_startup.db.gz") {
+		t.Error("a compressed startup backup not recognised")
 	}
 }
 
@@ -165,7 +179,7 @@ func TestPlanRetentionOrderIndependentAndPure(t *testing.T) {
 func TestPlanRetentionReasons(t *testing.T) {
 	got := PlanRetention(series(20, 0, 1), RetentionPolicy{Count: 8})
 	for _, d := range got {
-		if d.Reason != "one of the oldest automatic backups; HOPS keeps 8 backups in all" {
+		if d.Reason != "older than your newest 8 backups that aren't pinned" {
 			t.Errorf("unexpected reason %q", d.Reason)
 		}
 	}

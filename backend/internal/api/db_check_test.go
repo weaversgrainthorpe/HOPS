@@ -560,14 +560,14 @@ func TestDatabaseCheck_CouldntCheck_BackupsMadeAndMarked(t *testing.T) {
 	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "didn't make a backup") {
 		t.Fatalf("the save goes ahead with its backup: %d %s", w.Code, w.Body.String())
 	}
-	if list, _ := r.backupManager.ListBackups(); len(list) != 3 {
+	// 3 unpinned kept (the oldest start-up one went), plus the pinned manual one (Task 187).
+	if list, _ := r.backupManager.ListBackups(); len(list) != 4 {
 		t.Fatalf("the oldest automatic backups over the number go, as always: %d", len(list))
 	}
 }
 
-// Re-review 4, U1: a change to Number of backups kept counts the backups again at once:
-// lowering it below the kept-until-deleted ones shows the owner's notice; raising it past the
-// count clears it.
+// Re-review 4, U1, after Task 187: a change to Number of backups kept counts the backups again
+// at once; pinned backups don't count, so lowering it below them shows no notice.
 func TestRetentionChange_CountsAgain(t *testing.T) {
 	dir := t.TempDir()
 	r, _, _ := setupTestRouterInDir(t, dir)
@@ -591,13 +591,13 @@ func TestRetentionChange_CountsAgain(t *testing.T) {
 	if err := r.settings.Set(settings.KeyBackupCount, "3"); err != nil {
 		t.Fatal(err)
 	}
-	if p := over(); p == nil || p.Count != 4 || !strings.Contains(p.Reason, "the number is 3") {
-		t.Fatalf("lowering the number below the kept-until-deleted backups must show the notice at once: %+v", p)
+	if p := over(); p != nil {
+		t.Fatalf("pinned backups never fill the number: %+v", p)
 	}
 	if err := r.settings.Set(settings.KeyBackupCount, "10"); err != nil {
 		t.Fatal(err)
 	}
 	if p := over(); p != nil {
-		t.Fatalf("raising the number past the count must clear the notice at once: %+v", p)
+		t.Fatalf("no notice after raising the number: %+v", p)
 	}
 }

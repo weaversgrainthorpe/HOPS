@@ -22,7 +22,7 @@ func TestOpenBackupForDownloadRefusesSymlink(t *testing.T) {
 		done()
 		t.Fatal("a symlinked backup was downloaded")
 	}
-	if err := bm.RestoreBackup(nil, name); err == nil {
+	if err := bm.RestoreBackup(nil, name, testRestoreHash); err == nil {
 		t.Fatal("a symlinked backup was restored")
 	}
 }
