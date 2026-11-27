@@ -72,6 +72,11 @@ type removedRecord struct {
 	CopiedBackgrounds int              `json:"copiedBackgrounds"`
 	Removed           int              `json:"removed"` // every one removed (Rows may hold fewer)
 	Rows              []removedPicture `json:"rows"`
+	// Notes: what the pass couldn't finish after its write (F4: entries of Your backgrounds it couldn't
+	// remove), in plain words.
+	Notes []string `json:"notes,omitempty"`
+	// Damaged: its stored rows can't be read (F8); the others are still listed, and it can be deleted.
+	Damaged bool `json:"damaged,omitempty"`
 }
 
 // copyResult is what trying to copy the found pictures in did: what to change, and the rows removed.
@@ -194,13 +199,34 @@ func (r *Router) copyOutside(parent context.Context, f outsideFound, m copyMode)
 	return res
 }
 
-// undoCopies removes the copies a pass made when its write failed (they were never used).
-func (r *Router) undoCopies(c copyResult) {
-	r.removeCreatedBackgrounds(c.createdBg)
-	r.removeCreatedIcons(c.createdIcon)
+// undoCopies removes the copies a pass made when its write didn't happen. It returns what stayed, in
+// words ("" when every one went): never only logged (F3).
+func (r *Router) undoCopies(c copyResult) string {
+	bgLeft := r.removeCreatedBackgrounds(c.createdBg)
+	iconLeft := r.removeCreatedIcons(c.createdIcon)
+	var parts []string
+	if n := len(bgLeft); n > 0 {
+		parts = append(parts, countOf(n, "copy", "copies")+" it had made stayed in Your backgrounds › Uploads")
+	}
+	if n := len(iconLeft); n > 0 {
+		parts = append(parts, countOf(n, "copy", "copies")+" it had made stayed in Your icons › Uploads")
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "Not everything could be undone: " + strings.Join(parts, ", and ") + " (delete them there if you don't want them)."
 }
 
-// insertRemovedRecord stores one pass's record (rows bounded by maxRemovedRows) and returns its id.
+// whatChanged is the sentence about what a failed write left: undo's words, or that nothing changed.
+func whatChanged(undo string) string {
+	if undo != "" {
+		return "No picture was removed. " + undo
+	}
+	return "Nothing was changed: no picture was copied in or removed."
+}
+
+// insertRemovedRecord stores one pass's record (rows bounded by maxRemovedRows) and returns its id. A
+// pass that only copied is stored too, for its notice, but isn't listed (removed 0).
 func insertRemovedRecord(tx *sql.Tx, at time.Time, event, file string, c copyResult) (int64, error) {
 	rows := c.rows
 	if len(rows) > maxRemovedRows {
@@ -221,15 +247,6 @@ func insertRemovedRecord(tx *sql.Tx, at time.Time, event, file string, c copyRes
 	return res.LastInsertId()
 }
 
-// cloneBackgroundData copies data, so a failed pass can put it back as it was.
-func cloneBackgroundData(d *BackgroundData) *BackgroundData {
-	out := &BackgroundData{
-		Categories: append([]BackgroundCategory(nil), d.Categories...),
-		Images:     append([]BackgroundImage(nil), d.Images...),
-	}
-	return out
-}
-
 // passResult is what a pass over the stored data did.
 type passResult struct {
 	Found    int
@@ -238,7 +255,7 @@ type passResult struct {
 }
 
 // findStoredOutside is every outside picture in the stored data (the dashboards, the database's icons,
-// your background categories and backgrounds list).
+// Discovery's saved result icons, your background categories and backgrounds list).
 func (r *Router) findStoredOutside() (outsideFound, error) {
 	f := newOutsideFound()
 	r.bgMu.Lock()
@@ -258,10 +275,40 @@ func (r *Router) findStoredOutside() (outsideFound, error) {
 	return f, nil
 }
 
+// The pass's states in once_markers (database.OutsidePicturesMarker), besides "" (data from before the
+// pass), "restore" and "done": "tried-1:<event>" is written before the one try fetches anything, and
+// "tried-2:<event>" before the one allowed re-run (a try whose write failed, or that HOPS stopped
+// during). At "tried-2" HOPS never fetches again by itself (tenet 10, F1).
+const (
+	triedOnce  = "tried-1:"
+	triedTwice = "tried-2:"
+)
+
+// outsideMarkHook is a test seam: when set, its error stands for a marker write that fails. Nil in the product.
+var outsideMarkHook func(state string) error
+
+// setOutsideState writes the marker's state.
+func setOutsideState(e configdoc.Execer, state string) error {
+	if outsideMarkHook != nil {
+		if err := outsideMarkHook(state); err != nil {
+			return err
+		}
+	}
+	_, err := e.Exec("INSERT OR REPLACE INTO once_markers (name, state, updated_at) VALUES (?, ?, "+hopstime.SQLNow+")",
+		database.OutsidePicturesMarker, state)
+	return err
+}
+
+// errTryNotRecorded: HOPS couldn't record that it was about to fetch, so it didn't (F1).
+type errTryNotRecorded struct{ err error }
+
+func (e errTryNotRecorded) Error() string { return e.err.Error() }
+
 // runStoredPass is one pass over the stored data for event: find, copy (unless fetch is false), then
 // change everything in one write. only (Remove them) limits it to the pictures with those keys. A
-// start's pass also marks the data done, in the same write.
-func (r *Router) runStoredPass(event string, fetch bool, only map[string]bool) (passResult, error) {
+// start's pass (attempt 1 or 2) first records the try (no fetch when that can't be recorded), and marks
+// the data done in its write.
+func (r *Router) runStoredPass(event string, fetch bool, only map[string]bool, attempt int) (passResult, error) {
 	var res passResult
 	f, err := r.findStoredOutside()
 	if err != nil {
@@ -279,7 +326,7 @@ func (r *Router) runStoredPass(event string, fetch bool, only map[string]bool) (
 			}
 		}
 	}
-	start := event == eventUpgrade || event == eventRestore
+	start := attempt > 0
 	res.Found = f.count()
 	if res.Found == 0 {
 		if start {
@@ -289,46 +336,52 @@ func (r *Router) runStoredPass(event string, fetch bool, only map[string]bool) (
 		}
 		return res, nil
 	}
+	if start {
+		state := triedOnce + event
+		if attempt > 1 {
+			state = triedTwice + event
+		}
+		if err := setOutsideState(r.db, state); err != nil {
+			return res, errTryNotRecorded{err}
+		}
+	}
 	res.Copy = r.copyOutside(context.Background(), f, copyMode{fetch: fetch, bgBudget: outsideBgBudget, iconBudget: outsideIconBudget})
-	id, err := r.writePass(event, res.Copy, start)
+	id, err := r.writePass(event, "", res.Copy, start)
 	if err != nil {
-		r.undoCopies(res.Copy)
-		return res, err
+		return res, passWriteError{err: err, undo: r.undoCopies(res.Copy)}
 	}
 	res.RecordID = id
 	slog.Info("outside pictures: done", "component", "pictures", "event", event, "copied_icons", res.Copy.copiedIcons,
 		"copied_backgrounds", res.Copy.copiedBgs, "used_builtin", res.Copy.builtIn, "removed", len(res.Copy.rows))
 	for _, row := range res.Copy.rows {
-		slog.Warn("outside pictures: removed a picture HOPS couldn't copy in", "picture", row.Picture, "component", "pictures", "address", row.Address, "why", row.Why)
+		slog.Warn("outside pictures: removed a picture HOPS couldn't copy in", "component", "pictures", "picture", row.Picture, "address", row.Address, "why", row.Why)
 	}
 	return res, nil
 }
 
-// writePass puts the copies in place and removes the rest, everywhere, in one write, with the record
-// (and the start's marker). backgrounds.json is put back if the transaction fails.
-func (r *Router) writePass(event string, c copyResult, markDone bool) (id int64, err error) {
-	r.bgMu.Lock()
-	defer r.bgMu.Unlock()
-	data, err := r.loadBackgroundData()
-	if err != nil {
-		return 0, fmt.Errorf("read the backgrounds list: %w", err)
-	}
-	before := cloneBackgroundData(data)
-	bgSaved := false
-	if changeBackgroundData(data, c.change) {
-		if err := r.saveBackgroundData(data); err != nil {
-			return 0, fmt.Errorf("change the backgrounds list: %w", err)
-		}
-		bgSaved = true
-	}
-	defer func() {
-		if err != nil && bgSaved {
-			if perr := r.saveBackgroundData(before); perr != nil {
-				slog.Error("outside pictures: couldn't put the backgrounds list back after a failed write", "component", "pictures", "error", perr)
-				err = fmt.Errorf("%w (and the backgrounds list couldn't be put back: %v)", err, perr)
-			}
-		}
-	}()
+// passWriteError is a pass whose write failed, with what its undo left (words, "" when nothing stayed).
+type passWriteError struct {
+	err  error
+	undo string
+}
+
+func (e passWriteError) Error() string { return e.err.Error() }
+func (e passWriteError) Unwrap() error { return e.err }
+
+// backgroundsSaveHook is a test seam: when set, its error stands for backgrounds.json that can't be
+// saved after a pass's commit. Nil in the product.
+var backgroundsSaveHook func() error
+
+// noticeBackgroundsListLeft + a number: the notice when the backgrounds list couldn't be changed after
+// a pass's write (F4).
+const noticeBackgroundsListLeft = "backgrounds-list-left-"
+
+// writePass puts the copies in place and removes the rest in one transaction: the dashboards, the
+// database's icons, Discovery's saved result icons, the record (when anything was copied or removed) and
+// the start's marker. Your backgrounds list and background categories (backgrounds.json) are changed
+// after the commit (F4: never before it): if that fails, the record says which entries are left and a
+// notice says so (Check database finds them).
+func (r *Router) writePass(event, file string, c copyResult, markDone bool) (int64, error) {
 	tx, err := r.db.Begin()
 	if err != nil {
 		return 0, err
@@ -356,8 +409,12 @@ func (r *Router) writePass(event string, c copyResult, markDone bool) (id int64,
 	if err := changeKeptIcons(tx, c.change); err != nil {
 		return 0, err
 	}
+	if err := changeDiscoveryResultIcons(tx, c.change); err != nil {
+		return 0, err
+	}
+	var id int64
 	if len(c.rows) > 0 || c.copiedIcons+c.copiedBgs > 0 {
-		if id, err = insertRemovedRecord(tx, time.Now().UTC(), event, "", c); err != nil {
+		if id, err = insertRemovedRecord(tx, time.Now().UTC(), event, file, c); err != nil {
 			return 0, err
 		}
 	}
@@ -374,21 +431,74 @@ func (r *Router) writePass(event string, c copyResult, markDone bool) (id int64,
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
+	r.changeBackgroundsAfter(c.change, id)
 	return id, nil
+}
+
+// changeBackgroundsAfter changes your backgrounds list and background categories after a pass's commit.
+// A failure is said: the record's notes (when there is one) and a notice name what is left.
+func (r *Router) changeBackgroundsAfter(c pictureChange, recordID int64) {
+	r.bgMu.Lock()
+	data, err := r.loadBackgroundData()
+	var left []string
+	if err == nil {
+		left = backgroundEntriesFor(data, c)
+		if changeBackgroundData(data, c) {
+			if backgroundsSaveHook != nil {
+				err = backgroundsSaveHook()
+			}
+			if err == nil {
+				err = r.saveBackgroundData(data)
+			}
+		}
+	}
+	r.bgMu.Unlock()
+	if err == nil {
+		return
+	}
+	slog.Error("outside pictures: couldn't change the backgrounds list after the pass; these entries are left", "component", "pictures", "left", strings.Join(left, ", "), "error", err)
+	what := "the backgrounds list"
+	if len(left) > 0 {
+		what = strings.Join(left, ", ")
+	}
+	note := plainFailure("HOPS couldn't change Your backgrounds", err) + ", so these stayed as they were: " + what +
+		". Settings › Database › Check database finds them, and Remove them removes them."
+	if recordID > 0 {
+		b, _ := json.Marshal([]string{note})
+		if _, uerr := r.db.Exec(`UPDATE removed_pictures SET notes = ? WHERE id = ?`, string(b), recordID); uerr != nil {
+			slog.Error("outside pictures: couldn't add a note to the list of pictures removed", "component", "pictures", "error", uerr)
+		}
+	}
+	r.addPictureNote(noticeBackgroundsListLeft, note)
+}
+
+// backgroundEntriesFor names the entries of Your backgrounds and the background categories c would change.
+func backgroundEntriesFor(data *BackgroundData, c pictureChange) []string {
+	var out []string
+	for _, im := range data.Images {
+		if _, ok := c.BgCopy[im.URL]; ok || c.BgGone[im.URL] {
+			out = append(out, fmt.Sprintf("the background %q", im.Name))
+		}
+	}
+	for _, cat := range data.Categories {
+		if _, ok := c.IconCopy[cat.Icon]; ok || c.IconGone[cat.Icon] {
+			out = append(out, fmt.Sprintf("the icon of the background category %q", cat.Name))
+		}
+	}
+	return out
 }
 
 // markOutsideDone marks the data as gone through the pass, and drops the earlier copy records
 // (Tasks 155–156: never released; nothing reads them any more).
 func markOutsideDone(e configdoc.Execer) error {
-	if _, err := e.Exec("INSERT OR REPLACE INTO once_markers (name, state, updated_at) VALUES (?, ?, "+hopstime.SQLNow+")",
-		database.OutsidePicturesMarker, database.OutsidePicturesDone); err != nil {
+	if err := setOutsideState(e, database.OutsidePicturesDone); err != nil {
 		return err
 	}
 	_, err := e.Exec("DELETE FROM once_markers WHERE name IN ('background-web-copy', 'icon-web-copy')")
 	return err
 }
 
-// outsidePassState reads the marker: "" (none: data from before the pass), done or restore.
+// outsidePassState reads the marker: "" (none: data from before the pass), done, restore or tried-N:<event>.
 func outsidePassState(q configdoc.Querier) (string, error) {
 	var state string
 	err := q.QueryRow("SELECT state FROM once_markers WHERE name = ?", database.OutsidePicturesMarker).Scan(&state)
@@ -398,10 +508,15 @@ func outsidePassState(q configdoc.Querier) (string, error) {
 	return state, err
 }
 
-// outsidePicturesAtStart runs the pass when old data has arrived (NewRouter, before HOPS serves a
-// page): a restore applied at this start, or a marker saying one was, or data without the marker (an
-// upgrade). Otherwise nothing is fetched: never again by itself. A failure is the start-up notice
-// (nothing was changed; the next start runs it again).
+// Words for the start's notice when the pass couldn't finish (F1: each true for its state).
+const (
+	outsideTriesOnceMore = " HOPS tries once more when it next starts (Settings › Global settings › Restart HOPS); see Settings › Logs."
+	outsideGivesUp       = " HOPS won't try again by itself. Fix what Settings › Logs names (for example, free up disk space), then remove these pictures without fetching anything: on Settings › Database, click Check database, then Remove them."
+)
+
+// outsidePicturesAtStart runs the pass when old data has arrived (NewRouter, before HOPS serves a page):
+// a restore applied at this start, or a marker saying one was, or data without the marker (an upgrade);
+// once more after a try that couldn't finish; never again after that. A failure is the start-up notice.
 func (r *Router) outsidePicturesAtStart() {
 	state, err := outsidePassState(r.db)
 	if err != nil {
@@ -410,20 +525,42 @@ func (r *Router) outsidePicturesAtStart() {
 			". So it didn't try, and nothing was changed. It looks again when HOPS next starts."
 		return
 	}
-	event := ""
+	event, attempt := "", 1
 	switch {
 	case (r.backupManager != nil && r.backupManager.RestoreAppliedThisStart()) || state == database.OutsidePicturesRestore:
 		event = eventRestore
 	case state == "":
 		event = eventUpgrade
+	case strings.HasPrefix(state, triedOnce):
+		event, attempt = strings.TrimPrefix(state, triedOnce), 2
+	case strings.HasPrefix(state, triedTwice):
+		r.outsideProblem = "HOPS couldn't finish copying in the pictures from other sites that its data holds, twice, so they are still stored as they were." + outsideGivesUp
+		return
 	default:
 		return // done: never again by itself
 	}
-	if _, err := r.runStoredPass(event, true, nil); err != nil {
-		slog.Error("outside pictures: the one-time copy couldn't finish; nothing was changed, and it runs again at the next start", "component", "pictures", "event", event, "error", err)
-		r.outsideProblem = plainFailure("When HOPS started it couldn't finish copying in the pictures from other sites that its data holds", err) +
-			". Nothing was changed: no picture was copied in or removed. HOPS tries once more when it next starts (Settings › Global settings › Restart HOPS); see Settings › Logs."
+	_, err = r.runStoredPass(event, true, nil, attempt)
+	if err == nil {
+		return
 	}
+	slog.Error("outside pictures: the one-time copy couldn't finish", "component", "pictures", "event", event, "attempt", attempt, "error", err)
+	var nr errTryNotRecorded
+	if errors.As(err, &nr) {
+		r.outsideProblem = plainFailure("HOPS couldn't record that it was about to copy in the pictures from other sites that its data holds", nr.err) +
+			", so it didn't try, and nothing was changed. It tries when HOPS next starts; see Settings › Logs."
+		return
+	}
+	undo := ""
+	var we passWriteError
+	if errors.As(err, &we) {
+		undo = we.undo
+	}
+	lead := plainFailure("When HOPS started it couldn't finish copying in the pictures from other sites that its data holds", err) + ". " + whatChanged(undo)
+	if attempt > 1 {
+		r.outsideProblem = lead + " This was its second try." + outsideGivesUp
+		return
+	}
+	r.outsideProblem = lead + outsideTriesOnceMore
 }
 
 // importPictures is what an import's pass did, for its result and its record.

@@ -2488,6 +2488,10 @@ export interface RemovedRecord {
   /** Every one removed: `rows` may hold fewer (the list keeps at most 2,000 a pass). */
   removed: number;
   rows: RemovedPicture[];
+  /** What the pass couldn't finish after its write, in plain words (entries of Your backgrounds left). */
+  notes?: string[];
+  /** Its stored rows can't be read: shown as damaged, still deletable (the others are read as usual). */
+  damaged?: boolean;
 }
 
 /** GET /api/pictures/removed: every record, newest first. */

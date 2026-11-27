@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -64,23 +63,28 @@ func lockWithin(ctx context.Context, mu *sync.Mutex) bool {
 	}
 }
 
-// removeCreatedIcons removes the icons a failed import made (row and file): only those it created.
-func (r *Router) removeCreatedIcons(urls []string) {
+// removeCreatedIcons removes the icons a pass or an import made when its write didn't happen (row and
+// file): only those it created. It returns the copies that stayed (Task 195 F3).
+func (r *Router) removeCreatedIcons(urls []string) (left []string) {
 	if len(urls) == 0 {
-		return
+		return nil
 	}
 	r.iconFilesMu.Lock()
 	defer r.iconFilesMu.Unlock()
 	for _, u := range urls {
 		if _, err := r.db.Exec("DELETE FROM icons WHERE image_url = ? AND is_preset = 0", u); err != nil {
-			slog.Warn("import: couldn't remove an icon it copied in (the import wasn't saved); it stays in Your icons › Uploads", "component", "import", "icon", u, "error", err)
+			slog.Error("pictures: couldn't remove an icon just copied in; it stays in Your icons › Uploads", "component", "pictures", "icon", u, "error", err)
+			left = append(left, u)
 			continue
 		}
 		p := filepath.Join(r.config.DataDir, "icons", filepath.Base(strings.TrimPrefix(u, "/icons/")))
-		if err := os.Remove(p); err != nil && !os.IsNotExist(err) { // #nosec G304 -- a name HOPS made (addr-<hash>.<ext>)
-			slog.Warn("import: couldn't remove an icon file it copied in", "component", "import", "path", p, "error", err)
+		if err := removeFile(p); err != nil {
+			// The file stays: HOPS adds it back to Your icons › Uploads at its next start (adoptOrphanIcons).
+			slog.Error("pictures: couldn't remove an icon file just copied in; it comes back in Your icons › Uploads", "component", "pictures", "path", p, "error", err)
+			left = append(left, u)
 		} else {
-			slog.Info("import: removed an icon it copied in (the import wasn't saved)", "component", "import", "path", p)
+			slog.Info("pictures: removed an icon just copied in (nothing was saved)", "component", "pictures", "path", p)
 		}
 	}
+	return left
 }

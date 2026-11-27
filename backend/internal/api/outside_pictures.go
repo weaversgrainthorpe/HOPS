@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -25,9 +26,12 @@ import (
 // one. outside_pass.go runs the one pass; outside_pictures_api.go is the list, the notice and the
 // Check database part.
 
-// cleanAddr is a stored address as a browser would read it: tabs and line breaks dropped, trimmed.
+// cleanAddr is a stored address as a browser reads it (the WHATWG URL rule): tabs and line breaks
+// dropped anywhere, and U+0000–U+0020 dropped at both ends. Nothing else is trimmed (U+FEFF and U+0085
+// are kept, as a browser keeps them). frontend/src/lib/utils/hopsPicture.ts does exactly the same.
 func cleanAddr(s string) string {
-	return strings.TrimSpace(strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(s))
+	s = strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(s)
+	return strings.TrimFunc(s, func(r rune) bool { return r <= 0x20 })
 }
 
 // isOutsidePicture reports whether a stored picture address (an iconUrl, a background picture, the icon
@@ -130,8 +134,9 @@ func outsideKey(picture, raw string) string {
 // Where an outside picture is kept outside the dashboards: these kinds are added to the usage kinds
 // (iconUse.Kind / bgUse.Kind) for the list's "where used".
 const (
-	useIconLibrary   = "icon-library"    // one of Your icons (the icon library)
-	useBackgroundLst = "background-list" // one of Your backgrounds (the backgrounds list)
+	useIconLibrary     = "icon-library"     // one of Your icons (the icon library)
+	useBackgroundLst   = "background-list"  // one of Your backgrounds (the backgrounds list)
+	useDiscoveryResult = "discovery-result" // a Discovery scan's result, its saved Edit… icon (its scan id is in DashboardID)
 )
 
 // outsideFound is every outside picture found, by its stored address, with the places that use it.
@@ -243,6 +248,9 @@ func findOutsideKept(q rowsQuerier, bg *BackgroundData, f outsideFound) error {
 		if err != nil {
 			return fmt.Errorf("read the %ss' icons: %w", strings.ReplaceAll(t.kind, "-", " "), err)
 		}
+	}
+	if err := findDiscoveryResultIcons(q, f); err != nil {
+		return err
 	}
 	if bg != nil {
 		for _, c := range bg.Categories {
@@ -448,4 +456,81 @@ func changeBackgroundData(data *BackgroundData, c pictureChange) bool {
 	}
 	data.Images = kept
 	return changed
+}
+
+// discoveryOverrides is a Discovery result's saved Edit… overrides with an icon in them (3.1 could store
+// an outside address there; F10). A database without Discovery's tables has none.
+type discoveryOverrides struct {
+	id, scan, name string
+	ov             map[string]any
+}
+
+func readDiscoveryOverrides(q rowsQuerier) ([]discoveryOverrides, error) {
+	rows, err := q.Query(`SELECT id, scan_id, suggested_name, curate_overrides FROM scan_results WHERE curate_overrides LIKE '%icon%'`)
+	if err != nil {
+		if strings.Contains(err.Error(), "no such table") {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("read Discovery's results: %w", err)
+	}
+	defer rows.Close()
+	var out []discoveryOverrides
+	for rows.Next() {
+		var d discoveryOverrides
+		var raw string
+		if err := rows.Scan(&d.id, &d.scan, &d.name, &raw); err != nil {
+			return nil, fmt.Errorf("read Discovery's results: %w", err)
+		}
+		if json.Unmarshal([]byte(raw), &d.ov) != nil || d.ov == nil {
+			continue // overrides it can't read are said by Discovery's own page (OverridesUnreadable)
+		}
+		if n, _ := d.ov["name"].(string); strings.TrimSpace(n) != "" {
+			d.name = n
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// findDiscoveryResultIcons adds the Discovery results whose saved icon is an outside picture.
+func findDiscoveryResultIcons(q rowsQuerier, f outsideFound) error {
+	list, err := readDiscoveryOverrides(q)
+	if err != nil {
+		return err
+	}
+	for _, d := range list {
+		use := iconUse{Kind: useDiscoveryResult, ID: d.id, Name: d.name, DashboardID: d.scan}
+		if u, _ := d.ov["iconUrl"].(string); isOutsidePicture(u) {
+			f.Icons[u] = append(f.Icons[u], use)
+		}
+		if u, _ := d.ov["icon"].(string); isOutsideIconName(u) {
+			f.Icons[u] = append(f.Icons[u], use)
+		}
+	}
+	return nil
+}
+
+// changeDiscoveryResultIcons applies c to Discovery's saved result icons, inside the pass's write: the
+// copy goes in iconUrl; a removed one drops iconUrl and any leftover icon name (as an item does, Q3).
+func changeDiscoveryResultIcons(tx *sql.Tx, c pictureChange) error {
+	if len(c.IconCopy)+len(c.IconGone) == 0 {
+		return nil
+	}
+	list, err := readDiscoveryOverrides(tx)
+	if err != nil {
+		return err
+	}
+	for _, d := range list {
+		if !changeItemIcon(configdoc.Obj(d.ov), c) {
+			continue
+		}
+		b, err := json.Marshal(d.ov)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE scan_results SET curate_overrides = ? WHERE id = ?`, string(b), d.id); err != nil {
+			return fmt.Errorf("change a Discovery result's icon: %w", err)
+		}
+	}
+	return nil
 }

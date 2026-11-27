@@ -467,7 +467,7 @@ func TestOutsidePass_ReasonsAreDistinct(t *testing.T) {
 	}{
 		{&discovery.ImageFetchError{Status: 404, Reason: "x"}, whyMissing, "The site said this picture isn't there"},
 		{&discovery.ImageFetchError{Status: 410, Reason: "x"}, whyMissing, "The site said this picture isn't there"},
-		{&discovery.ImageFetchError{Status: 500, Reason: "the site answered with an error (HTTP 500 Internal Server Error)"}, whySiteError, "The site answered with an error (HTTP 500 Internal Server Error)"},
+		{&discovery.ImageFetchError{Status: 500, Reason: "the site answered with an error (HTTP 500 Internal Server Error)"}, whySiteError, "The site answered with an error instead of the picture"},
 		{&discovery.ImageFetchError{NotPicture: true, Reason: "it is a web page, not a picture"}, whyNotPicture, "That address isn't a picture: it is a web page, not a picture"},
 		{&discovery.ImageFetchError{TooLarge: true}, whyTooBig, "It is bigger than the largest icon file allowed (1 MB)"},
 		{&discovery.ImageFetchError{Unreached: true, Reason: "the connection was refused"}, whyUnreached, "Couldn't reach the site: the connection was refused"},
@@ -554,8 +554,8 @@ func TestOutsidePass_FailedWriteChangesNothing(t *testing.T) {
 	if n == nil || !strings.Contains(fmt.Sprint(n["text"]), "Nothing was changed") || n["sticky"] != true {
 		t.Errorf("notice: %v", n)
 	}
-	if s, _ := outsidePassState(db); s != "" {
-		t.Errorf("marker %q: want not done", s)
+	if s, _ := outsidePassState(db); s != "tried-1:upgrade" {
+		t.Errorf("marker %q: want the first try recorded, not done", s)
 	}
 	restartRouter(t, db)
 	if v, _ := firstDash(storedDoc(t, db))["background"].(configdoc.Obj)["value"].(string); !strings.HasPrefix(v, "/backgrounds/") {

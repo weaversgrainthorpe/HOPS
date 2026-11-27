@@ -92,6 +92,7 @@ type Router struct {
 	iconSetsBad      iconSetProblems // which built-in icon sets couldn't be read, at start or since (icon_sets_check.go)
 	sampleAddProblem string          // why the one-time add of the 3.2 sample failed at start, or "" (sample_check.go)
 	outsideProblem   string          // why the one-time copy of outside pictures couldn't finish at start, or "" (outside_pass.go)
+	picNotes         pictureNotes    // the pass's leftover notices (outside_pictures_api.go)
 	bgRenameProblem  string          // why the Uploaded → Uploads background category rename failed, or "" (backgrounds_rename.go)
 	cleanupStop      chan struct{}   // stops the daily backup cleanup
 	sizeNotes        sizeNoteState   // tiles whose unknown size became Medium (notices.go)

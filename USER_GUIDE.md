@@ -911,8 +911,6 @@ it isn't a picture, it is too large, or the time ran out) is **removed**:
 the place shows HOPS's generic icon. HOPS never tries again by itself. See
 [Pictures HOPS removed](#pictures-hops-removed). To use the picture again,
 copy it in with **From address**, then choose it.
-If HOPS couldn't reach the network at all when it was updated, it tries
-again at the next start: at up to three starts in all.
 **Settings › Icons › Offline** shows the counts. The largest icon file you
 can upload is said under the **Upload** button.
 
@@ -3664,10 +3662,23 @@ first start after an update or a restore, or an import), HOPS tries once
 to copy each icon or background at a web address on another site into
 HOPS, and never again by itself. The ones it couldn't copy are removed and
 listed on **Settings › Database › Removed pictures** (in the Settings menu,
-under **Database**). The next time you open Settings, a notice says how many
+under **Database**). The next time you sign in, wherever you are, a short
+message says so, with **Open the list**. In Settings, a notice says how many
 were copied in (and where they went) and how many were removed, with a link
 straight to that page; dismiss it once read. An import says the same in its
-result straight away.
+result straight away. When HOPS only copied pictures in and removed none,
+the notice says so (with links to **Settings › Icons** or **Settings ›
+Backgrounds**, where the copies are) and nothing is added to the list.
+
+If HOPS can't finish (for example, the disk is full), it changes nothing and
+a notice says so, and what, if anything, it couldn't undo. It tries once
+more at the next start, and after that never again by itself: the notice
+then says to fix what **Settings › Logs** names, then remove the pictures on
+**Settings › Database** with **Check database** and **Remove them** (which
+fetches nothing). If Your backgrounds can't be changed after the rest was
+saved, the list and a notice name the entries left; **Check database** finds
+them. A list HOPS can't read is shown as damaged, with **Delete**; the others
+are shown as usual.
 
 The page has one list for each time it happened, newest first: when, and
 what brought it (*When HOPS was updated*, *When a backup was restored*, *When

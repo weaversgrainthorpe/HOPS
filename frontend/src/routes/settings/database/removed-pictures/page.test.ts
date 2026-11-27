@@ -69,6 +69,21 @@ describe('Removed pictures', () => {
 		expect(await screen.findByText(/No removed pictures yet\./)).toBeTruthy();
 	});
 
+	// Review F8: a damaged list is said as damaged, with its time through the formatter and Delete; the
+	// others are listed as usual; the downloads say it is damaged.
+	it('a damaged list is said, can be deleted, and hides nothing else', async () => {
+		const damaged: RemovedRecord = { id: 9, at: '2026-11-26T10:00:00Z', event: 'restore', copiedIcons: 0, copiedBackgrounds: 0, removed: 3, rows: [], damaged: true };
+		vi.mocked(getRemovedPictures).mockResolvedValue({ records: [damaged, rec], fetchedAt: 'x' });
+		render(Page);
+		const bad = await screen.findByText(/This list is damaged/);
+		expect(bad.closest('section')?.querySelector('h3')?.textContent).toMatch(/^When a backup was restored, .*2026/);
+		expect(bad.closest('section')?.textContent).not.toContain('2026-11-26T10:00:00Z');
+		expect(screen.getAllByRole('button', { name: /^Delete the list from / })).toHaveLength(2);
+		expect(screen.getByText('https://192.0.2.10/logo.png')).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Download text' }));
+		expect(await (vi.mocked(downloadBlob).mock.calls[0][0] as Blob).text()).toContain('This list is damaged');
+	});
+
 	it("a list that can't be read is said with Retry, never as empty", async () => {
 		vi.mocked(getRemovedPictures).mockRejectedValueOnce(new Error('HOPS is not answering')).mockResolvedValueOnce({ records: [rec], fetchedAt: 'x' });
 		render(Page);

@@ -342,7 +342,8 @@ func runMigrations(db *sql.DB) error {
 			copied_icons       INTEGER NOT NULL DEFAULT 0,
 			copied_backgrounds INTEGER NOT NULL DEFAULT 0,
 			removed            INTEGER NOT NULL DEFAULT 0,
-			rows               TEXT NOT NULL DEFAULT '[]'
+			rows               TEXT NOT NULL DEFAULT '[]',
+			notes              TEXT NOT NULL DEFAULT '[]'
 		)`,
 
 		// Indexes for faster lookups

@@ -2296,7 +2296,10 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	committed := false
 	defer func() {
 		if !committed {
-			r.undoCopies(pics.copy)
+			// The import wasn't saved: its copies go again; any that can't is said (F3), never only logged.
+			if left := r.undoCopies(pics.copy); left != "" {
+				r.addPictureNote("import-copies-left-", "An import wasn't saved, so HOPS removed the pictures it had copied in for it. "+left)
+			}
 		}
 	}()
 	r.iconFilesMu.Lock()

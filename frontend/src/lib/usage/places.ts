@@ -14,7 +14,7 @@ export interface UsagePlace {
 	/** Stable across a usage refresh (its kind and id), so a row's open dialog survives one. */
 	key: string;
 	/** Plus a picture kept in a list (Task 195: one of Your icons or Your backgrounds, removed). */
-	kind: IconUse['kind'] | 'icon-library' | 'background-list';
+	kind: IconUse['kind'] | 'icon-library' | 'background-list' | 'discovery-result';
 	/** In bold. */
 	name: string;
 	/** In small text under the name. */

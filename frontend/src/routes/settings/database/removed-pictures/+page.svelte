@@ -25,7 +25,7 @@
   import { downloadBlob } from '$lib/utils/download';
   import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import { paginate, readPageSize } from '$lib/utils/pager';
-  import { eventWords, summaryLine, nowShows, placesOf, removedText, removedCsv, removedFileName } from '$lib/pictures/removedPictures';
+  import { eventWords, summaryLine, nowShows, placesOf, removedText, removedCsv, removedFileName, DAMAGED_LIST } from '$lib/pictures/removedPictures';
 
   const LIST_KEY = 'settings-removed-pictures';
 
@@ -121,7 +121,14 @@
           <h3 id={`removed-${rec.id}`} class="sub-title">{eventWords(rec)}, {when(rec.at)}</h3>
           <ActionButton action="delete" small busy={deleting === rec.id} disabled={deleting !== null} ariaLabel={`Delete the list from ${when(rec.at)}`} onclick={() => void remove(rec)} />
         </div>
-        <p class="muted" data-summary>{summaryLine(rec)}</p>
+        {#if rec.damaged}
+          <p class="alert-error" role="alert" data-damaged>{DAMAGED_LIST}</p>
+        {:else}
+          <p class="muted" data-summary>{summaryLine(rec)}</p>
+        {/if}
+        {#each rec.notes ?? [] as note, i (i)}
+          <p class="status-banner boxed" role="alert" data-note>{note}</p>
+        {/each}
         {#if rec.rows.length > 0}
           <ul class="removed-rows" aria-label={`Pictures removed ${when(rec.at)}`}>
             {#each shown.items as row, i (`${rec.id}:${shown.start + i}`)}

@@ -42,6 +42,11 @@ describe('removed pictures', () => {
 		expect(summaryLine({ ...rec, copiedIcons: 0, removed: 2500 })).toBe('Removed 2,500 pictures. The first 2 are listed here; HOPS lists at most that many for one pass.');
 	});
 
+	it('a Discovery result\'s saved icon: Locate opens its scan', () => {
+		const p = placesOf({ address: 'x', picture: 'icon', iconUses: [{ kind: 'discovery-result' as never, id: 'r1', name: 'My PVE', dashboardId: 'scan-1', dashboard: '' }] });
+		expect(p[0]).toMatchObject({ kind: 'discovery-result', name: 'My PVE', settingsHref: '/settings/discovery/scan-1' });
+	});
+
 	it('places: the shared ones, and a removed library picture plainly', () => {
 		expect(placesOf(rec.rows[0]).map((p) => [p.name, p.path])).toEqual([['Plex', 'Home › Media']]);
 		const lib = placesOf({ address: 'x', picture: 'icon', iconUses: [{ kind: 'icon-library' as never, id: '7', name: 'Old', dashboardId: '', dashboard: '' }] });

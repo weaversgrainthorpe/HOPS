@@ -108,7 +108,9 @@ func fetchFailure(err error, largest string, limit int64) copyOutcome {
 		case fe.Status == http.StatusNotFound || fe.Status == http.StatusGone:
 			return copyOutcome{Kind: whyMissing, Reason: "The site said this picture isn't there"}
 		case fe.Status != 0:
-			return copyOutcome{Kind: whySiteError, Reason: capitalize(fe.Reason)}
+			// The code goes in the log only, never in the words (R4).
+			slog.Warn("picture copy: the site answered with an error instead of the picture", "component", "pictures", "status", fe.Status, "reason", fe.Reason)
+			return copyOutcome{Kind: whySiteError, Reason: "The site answered with an error instead of the picture"}
 		case fe.NotPicture:
 			return copyOutcome{Kind: whyNotPicture, Reason: "That address isn't a picture: " + fe.Reason}
 		case fe.Unreached:
@@ -243,18 +245,36 @@ func joinNames(n []string) string {
 	return strings.Join(n[:len(n)-1], ", ") + " and " + n[len(n)-1]
 }
 
-// removeCreatedBackgrounds removes the copies a failed import made (its record and its file). A copy
-// that was already one of Your backgrounds is never in the list (created is false for it).
-func (r *Router) removeCreatedBackgrounds(urls []string) {
+// undoCopyHook is a test seam: when set, its error stands for a copy's file that couldn't be removed.
+// Nil in the product.
+var undoCopyHook func(path string) error
+
+// removeFile removes a copy's file HOPS made (#nosec: a name HOPS made, addr-<hash>.<ext>).
+func removeFile(p string) error {
+	if undoCopyHook != nil {
+		if err := undoCopyHook(p); err != nil {
+			return err
+		}
+	}
+	if err := os.Remove(p); err != nil && !os.IsNotExist(err) { // #nosec G304 -- a name HOPS made (addr-<hash>.<ext>)
+		return err
+	}
+	return nil
+}
+
+// removeCreatedBackgrounds removes the copies a pass or an import made when its write didn't happen
+// (their record and their file). A copy that was already one of Your backgrounds is never in the list
+// (created is false for it). It returns the copies that stayed (Task 195 F3: said, never only logged).
+func (r *Router) removeCreatedBackgrounds(urls []string) (left []string) {
 	if len(urls) == 0 {
-		return
+		return nil
 	}
 	r.bgMu.Lock()
 	defer r.bgMu.Unlock()
 	data, err := r.loadBackgroundData()
 	if err != nil {
-		slog.Warn("import: couldn't remove the backgrounds it copied in (the import wasn't saved); they stay in Your backgrounds › Uploads", "component", "import", "error", err)
-		return
+		slog.Error("pictures: couldn't remove the backgrounds just copied in (nothing was saved); they stay in Your backgrounds › Uploads", "component", "pictures", "error", err)
+		return urls
 	}
 	gone := map[string]bool{}
 	for _, u := range urls {
@@ -269,16 +289,17 @@ func (r *Router) removeCreatedBackgrounds(urls []string) {
 	}
 	data.Images = kept
 	if err := r.saveBackgroundData(data); err != nil {
-		slog.Warn("import: couldn't remove the backgrounds it copied in (the import wasn't saved); they stay in Your backgrounds › Uploads", "component", "import", "error", err)
-		return
+		slog.Error("pictures: couldn't remove the backgrounds just copied in (nothing was saved); they stay in Your backgrounds › Uploads", "component", "pictures", "error", err)
+		return urls
 	}
-	for u := range gone {
-		name := strings.TrimPrefix(u, "/backgrounds/")
-		p := filepath.Join(r.config.DataDir, "backgrounds", filepath.Base(name))
-		if err := os.Remove(p); err != nil && !os.IsNotExist(err) { // #nosec G304 -- a name HOPS made (addr-<hash>.<ext>)
-			slog.Warn("import: couldn't remove a background file it copied in", "component", "import", "path", p, "error", err)
+	for _, u := range urls {
+		p := filepath.Join(r.config.DataDir, "backgrounds", filepath.Base(strings.TrimPrefix(u, "/backgrounds/")))
+		if err := removeFile(p); err != nil {
+			slog.Error("pictures: couldn't remove a background file just copied in; it stays in Your backgrounds", "component", "pictures", "path", p, "error", err)
+			left = append(left, u)
 		} else {
-			slog.Info("import: removed a background it copied in (the import wasn't saved)", "component", "import", "path", p)
+			slog.Info("pictures: removed a background just copied in (nothing was saved)", "component", "pictures", "path", p)
 		}
 	}
+	return left
 }

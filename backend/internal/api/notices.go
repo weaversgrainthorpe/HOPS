@@ -469,7 +469,7 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "This notice stays until the backup problem is fixed: see Settings › Backups.", http.StatusConflict)
 		return
 	}
-	known := knownNotices[id] || r.isRemovedNotice(id) || r.sizeNotes.isCurrent(id) || r.v2Notes.isCurrent(id) || r.grownNotes.isCurrent(id) || r.keyNotes.isCurrent(id)
+	known := knownNotices[id] || r.isRemovedNotice(id) || r.isPictureNote(id) || r.sizeNotes.isCurrent(id) || r.v2Notes.isCurrent(id) || r.grownNotes.isCurrent(id) || r.keyNotes.isCurrent(id)
 	armed, armedErr := r.isArmed(id)
 	if armedErr != nil {
 		if !known {
@@ -490,6 +490,7 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	r.notices.dismiss(id)
+	r.noticeDismissed(id) // Task 195: a copy-only pass's record goes with its notice
 	if armed {
 		if _, err := r.db.Exec(`DELETE FROM armed_notices WHERE id = ?`, id); err != nil {
 			// Dismissed (stored above), so it is not shown again; the row is only left behind.

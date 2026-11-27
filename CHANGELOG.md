@@ -301,9 +301,10 @@ background picker and message in HOPS look and read the same.
   icons**, backgrounds into **Your backgrounds**). If the address is one of
   the Dashboard Icons that come with HOPS, HOPS uses its own copy. One HOPS
   couldn't copy is removed (an icon shows HOPS's generic icon, a background
-  what's behind it), and HOPS never tries again by itself. A notice says how
-  many were copied and removed, with a link to the new **Settings ›
-  Database › Removed pictures**: each removed picture's old address, why,
+  what's behind it), and HOPS never tries again by itself. When the admin
+  next signs in, wherever that is, a short message says so with **Open the
+  list**, and a notice in Settings says how many were copied and removed,
+  with a link to the new **Settings › Database › Removed pictures**: each removed picture's old address, why,
   and where it was used, with **Download text**, **Download CSV** and
   **Delete**. **Check database** finds any picture still at another site's
   address (put in by hand) and **Remove them** removes it the same way. A

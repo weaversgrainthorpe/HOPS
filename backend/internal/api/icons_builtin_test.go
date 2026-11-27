@@ -189,9 +189,13 @@ func TestIconBuiltIn_OnePass(t *testing.T) {
 			t.Errorf("background category icon %q, want %q", c.Icon, jellyfinOwn)
 		}
 	}
-	recs := removedList(t, newClient(t, h))
-	if len(recs) != 1 || recs[0]["copiedIcons"] != float64(1) || recs[0]["removed"] != float64(0) {
-		t.Errorf("record: %v (want 1 copied: a built-in icon isn't a copy)", recs)
+	// Only copied: nothing listed on Removed pictures; the notice says 1 copied (a built-in icon isn't a copy).
+	c := newClient(t, h)
+	if recs := removedList(t, c); len(recs) != 0 {
+		t.Errorf("listed: %v", recs)
+	}
+	if n := noticesWithPrefix(t, c, noticeRemovedPrefix); len(n) != 1 || !strings.Contains(fmt.Sprint(n[0]["text"]), "copied 1 picture") {
+		t.Errorf("notice: %v", n)
 	}
 	if site.hits.Load() != 1 {
 		t.Errorf("fetches %d, want 1", site.hits.Load())

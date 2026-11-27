@@ -24,7 +24,7 @@
   let { background, editing, level, placement, label, reveal = false }: Props = $props();
   const failed = $derived(editing ? failedFor(background, $failedBackgroundUrls) : []);
   // A web address HOPS couldn't copy is never loaded (Task 166): it says so, and where Retry is.
-  const text = $derived(`${backgroundNote(failed)}${label ? ` ${label}` : ''}`);
+  const text = $derived(backgroundNote(failed, level, label ?? ''));
 </script>
 
 {#if failed.length > 0}

@@ -46,6 +46,9 @@ export function summaryLine(rec: RemovedRecord): string {
 	return parts.join(' ');
 }
 
+/** A list whose stored rows HOPS can't read (review F8). */
+export const DAMAGED_LIST = "This list is damaged, so HOPS can't show which pictures it holds. Delete it if you no longer need it.";
+
 /** What a removed picture shows now. */
 export function nowShows(row: RemovedPicture): string {
 	return row.picture === 'background' ? "It shows what's behind it now." : "It shows HOPS's generic icon now.";
@@ -56,7 +59,16 @@ export function placesOf(row: RemovedPicture): UsagePlace[] {
 	const out: UsagePlace[] = [];
 	(row.iconUses ?? []).forEach((u, i) => {
 		const kind = u.kind as string;
-		if (kind === 'icon-library') {
+		if (kind === 'discovery-result') {
+			// A Discovery scan's result: its scan id travels in dashboardId; Locate opens that scan's results.
+			out.push({
+				key: `discovery-result:${u.id ?? i}`,
+				kind: 'discovery-result',
+				name: u.name || '(no name)',
+				path: "Its icon in a Discovery scan's results (Edit… on that row)",
+				...(u.dashboardId ? { settingsHref: `/settings/discovery/${encodeURIComponent(u.dashboardId)}` } : {})
+			});
+		} else if (kind === 'icon-library') {
 			out.push({ key: `icon-library:${u.id ?? i}`, kind: 'icon-library', name: u.name || '(no name)', path: 'One of Your icons (removed from Settings › Icons)' });
 		} else {
 			out.push(iconPlace(u, i));
@@ -86,7 +98,11 @@ export function removedText(records: readonly RemovedRecord[], fetchedAt: string
 	const lines = [`HOPS: pictures removed because HOPS couldn't copy them in. Fetched at ${fetchedAt} (UTC).`, ''];
 	if (records.length === 0) lines.push('No removed pictures.', '');
 	for (const rec of records) {
-		lines.push(`${eventWords(rec)}, ${rec.at} (UTC)`, summaryLine(rec), '');
+		if (rec.damaged) {
+			lines.push(`${eventWords(rec)}, ${rec.at} (UTC)`, DAMAGED_LIST, '');
+			continue;
+		}
+		lines.push(`${eventWords(rec)}, ${rec.at} (UTC)`, summaryLine(rec), ...(rec.notes ?? []), '');
 		rec.rows.forEach((row, i) => {
 			lines.push(`${i + 1}. ${pictureWord(row)}: ${row.address}`);
 			lines.push(`   Why: ${row.why ?? ''}`);
@@ -109,6 +125,10 @@ function csvField(v: string): string {
 export function removedCsv(records: readonly RemovedRecord[]): string {
 	const rows = [['When (UTC)', 'What happened', 'Picture', 'Address', 'Why', 'Where it was used'].map(csvField).join(',')];
 	for (const rec of records) {
+		if (rec.damaged) {
+			rows.push([rec.at, eventWords(rec), '', '', DAMAGED_LIST, ''].map(csvField).join(','));
+			continue;
+		}
 		for (const row of rec.rows) {
 			rows.push(
 				[rec.at, eventWords(rec), pictureWord(row), row.address, row.why ?? '', placesOf(row).map(whereText).join('; ')].map(csvField).join(',')

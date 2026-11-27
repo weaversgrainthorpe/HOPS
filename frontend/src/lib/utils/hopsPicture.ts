@@ -6,6 +6,16 @@
 // only ever shows the copy it sent back (a data: picture).
 
 /**
+ * An address as a browser reads it (the WHATWG URL rule; the server's cleanAddr does exactly the same):
+ * tabs and line breaks dropped anywhere ("/\t/host" is "//host"), and U+0000–U+0020 dropped at both ends.
+ * Nothing else is trimmed: U+FEFF and U+0085 are kept, as a browser keeps them (never String.trim()).
+ */
+export function cleanAddress(url: string): string {
+	// eslint-disable-next-line no-control-regex
+	return url.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+}
+
+/**
  * Whether a stored picture is one HOPS serves itself, so it may be drawn: a path on HOPS
  * ("/icons/…", "/api/icons/dashboard/…", "/backgrounds/…", "/presets/…", never "//host"), or a picture
  * already inside the page (data:image/…, such as a From address preview or a discovered page icon).
@@ -13,8 +23,7 @@
  */
 export function isHopsPicture(url: unknown): url is string {
 	if (typeof url !== 'string') return false;
-	// The browser's address parser drops tabs and line breaks ("/\t/host" is "//host"): so does this.
-	const s = url.replace(/[\t\n\r]/g, '').trim();
+	const s = cleanAddress(url);
 	if (s.startsWith('/')) return !s.startsWith('//') && !s.startsWith('/\\');
 	return /^data:image\//i.test(s);
 }
@@ -27,7 +36,7 @@ export function isHopsPicture(url: unknown): url is string {
  */
 export function isOutsidePicture(url: unknown): boolean {
 	if (typeof url !== 'string') return false;
-	const s = url.replace(/[\t\n\r]/g, '').trim();
+	const s = cleanAddress(url);
 	if (s === '') return false;
 	if (/^(\/\/|\/\\|\\\\|\\\/)/.test(s)) return true;
 	return /^[A-Za-z][A-Za-z0-9+.-]*:/.test(s) && !/^data:image\//i.test(s);

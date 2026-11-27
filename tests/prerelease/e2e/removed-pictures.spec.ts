@@ -46,6 +46,14 @@ test('an import removes what it can\'t copy in; the notice links to the list; Do
 	expect(lines).toContain("was removed: The site said this picture isn't there");
 	expect(lines).toContain("was removed: Couldn't reach the site");
 
+	// Signed in on a dashboard (not Settings): a short message with a button straight to the list.
+	await page.goto('/');
+	const toastMsg = page.locator('.toast', { hasText: "HOPS removed pictures from other sites that it couldn't copy in" });
+	await expect(toastMsg).toBeVisible();
+	if (SHOTS) await toastMsg.screenshot({ path: path.join(SHOTS, 'task-195-signin-toast.png') });
+	await toastMsg.getByRole('button', { name: 'Open the list' }).click();
+	await expect(page).toHaveURL(/\/settings\/database\/removed-pictures$/);
+
 	for (const theme of ['light', 'dark'] as const) {
 		await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
 		await page.goto('/settings/backups');

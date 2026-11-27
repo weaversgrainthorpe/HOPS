@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
@@ -35,9 +36,15 @@ const noticeRemovedPrefix = "removed-pictures-"
 // noticeOutsideFailed is the sticky notice when the pass at start couldn't finish (nothing changed).
 const noticeOutsideFailed = "outside-pictures-failed"
 
-// loadRemovedRecords reads the records, newest first. withRows false leaves the rows out (the notice).
-func loadRemovedRecords(db *sql.DB, withRows bool) ([]removedRecord, error) {
-	rows, err := db.Query(`SELECT id, at, event, file, copied_icons, copied_backgrounds, removed, rows FROM removed_pictures ORDER BY id DESC`)
+// loadRemovedRecords reads the records, newest first. withRows false leaves the rows out (the notice);
+// listedOnly leaves out a pass that removed nothing (it has only its notice). A record whose rows can't
+// be read is returned as damaged (F8): the others are still read.
+func loadRemovedRecords(db *sql.DB, withRows, listedOnly bool) ([]removedRecord, error) {
+	q := `SELECT id, at, event, file, copied_icons, copied_backgrounds, removed, rows, notes FROM removed_pictures`
+	if listedOnly {
+		q += ` WHERE removed > 0`
+	}
+	rows, err := db.Query(q + ` ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -45,14 +52,18 @@ func loadRemovedRecords(db *sql.DB, withRows bool) ([]removedRecord, error) {
 	out := []removedRecord{}
 	for rows.Next() {
 		var rec removedRecord
-		var raw string
-		if err := rows.Scan(&rec.ID, &rec.At, &rec.Event, &rec.File, &rec.CopiedIcons, &rec.CopiedBackgrounds, &rec.Removed, &raw); err != nil {
+		var raw, notes string
+		if err := rows.Scan(&rec.ID, &rec.At, &rec.Event, &rec.File, &rec.CopiedIcons, &rec.CopiedBackgrounds, &rec.Removed, &raw, &notes); err != nil {
 			return nil, err
 		}
 		rec.Rows = []removedPicture{}
 		if withRows {
 			if err := json.Unmarshal([]byte(raw), &rec.Rows); err != nil {
-				return nil, fmt.Errorf("the list from %s is damaged: %w", rec.At, err)
+				slog.Error("removed pictures: a list's rows can't be read", "component", "pictures", "id", rec.ID, "error", err)
+				rec.Rows, rec.Damaged = []removedPicture{}, true
+			}
+			if notes != "" && notes != "[]" && json.Unmarshal([]byte(notes), &rec.Notes) != nil {
+				rec.Notes = []string{"HOPS couldn't read this list's notes."}
 			}
 		}
 		out = append(out, rec)
@@ -66,7 +77,7 @@ func (r *Router) handleRemovedPictures(w http.ResponseWriter, req *http.Request)
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	recs, err := loadRemovedRecords(r.db, true)
+	recs, err := loadRemovedRecords(r.db, true, true)
 	if err != nil {
 		slog.Error("removed pictures: couldn't read the list", "component", "pictures", "error", err)
 		writeJSONError(w, plainFailure("Couldn't read the list of pictures HOPS removed", err), http.StatusInternalServerError)
@@ -117,15 +128,19 @@ func eventWords(rec removedRecord) string {
 }
 
 // removedNotices is one admin notice per record not yet dismissed (Check database's own Remove them
-// isn't one: the admin did it and saw it). Each says what was copied in and where it went, how many
-// were removed, and links straight to the list. A list that can't be read is said, never left out.
+// isn't one: the admin did it and saw it), plus the pass's problems and leftovers. A pass that removed
+// pictures says what was copied (and where it went) and how many were removed, with a link straight
+// to the list; one that only copied says so, with links to where the copies are (it isn't listed).
+// A list that can't be read is said, never left out.
 func (r *Router) removedNotices() []notice {
 	var out []notice
 	if r.outsideProblem != "" {
+		l := noticeLink{Href: "/settings/database", Label: "Settings › Database"}
 		out = append(out, notice{ID: noticeOutsideFailed, Level: "warning", Sticky: true, Text: r.outsideProblem,
-			Link: &noticeLink{Href: "/settings/logs", Label: "Settings › Logs"}})
+			Link: &l, Links: []noticeLink{{Href: "/settings/logs", Label: "Settings › Logs"}, l}})
 	}
-	recs, err := loadRemovedRecords(r.db, false)
+	out = append(out, r.picNotes.all()...)
+	recs, err := loadRemovedRecords(r.db, false, false)
 	if err != nil {
 		slog.Error("removed pictures: couldn't read the list for the notice", "component", "pictures", "error", err)
 		l := noticeLink{Href: removedListHref, Label: removedListPlace}
@@ -140,8 +155,8 @@ func (r *Router) removedNotices() []notice {
 		}
 		at, _ := hopstime.Parse(rec.At)
 		words := hopstime.Words(at)
-		lead := eventWords(rec) + " (" + words + ")"
 		var parts []string
+		var links []noticeLink
 		if n := rec.CopiedIcons + rec.CopiedBackgrounds; n > 0 {
 			var where []string
 			if rec.CopiedIcons > 0 {
@@ -152,27 +167,97 @@ func (r *Router) removedNotices() []notice {
 			}
 			parts = append(parts, fmt.Sprintf("HOPS copied %s from other sites into HOPS (they are in %s)", countOf(n, "picture", "pictures"), strings.Join(where, " and ")))
 		}
-		if rec.Removed > 0 {
-			parts = append(parts, fmt.Sprintf("removed %s it couldn't copy in: an icon now shows HOPS's generic icon, and a background what's behind it", countOf(rec.Removed, "picture", "pictures")))
-		}
-		text := lead + " " + strings.Join(parts, ", and ") + "."
-		if strings.HasPrefix(parts[0], "removed") {
-			text = lead + " HOPS " + strings.Join(parts, ", and ") + "."
-		}
 		n := notice{ID: noticeRemovedPrefix + strconv.FormatInt(rec.ID, 10)}
-		// The link to the list follows the words (the notice's own link, shown after its text).
 		if rec.Removed > 0 {
+			removed := fmt.Sprintf("removed %s it couldn't copy in: an icon now shows HOPS's generic icon, and a background what's behind it", countOf(rec.Removed, "picture", "pictures"))
+			if len(parts) == 0 {
+				removed = "HOPS " + removed
+			}
+			parts = append(parts, removed)
 			n.Level = "warning"
-			text += " See which, where they were used and why:"
+			links = []noticeLink{{Href: removedListHref, Label: removedListPlace}}
+			n.Text = eventWords(rec) + " (" + words + "), " + strings.Join(parts, ", and ") + ". See which, where they were used and why:"
 		} else {
-			text += " The list:"
+			if rec.CopiedIcons > 0 {
+				links = append(links, noticeLink{Href: "/settings/icons", Label: "Settings › Icons"})
+			}
+			if rec.CopiedBackgrounds > 0 {
+				links = append(links, noticeLink{Href: "/settings/backgrounds", Label: "Settings › Backgrounds"})
+			}
+			n.Text = eventWords(rec) + " (" + words + "), " + strings.Join(parts, ", and ") + ", and now shows them with no internet:"
 		}
-		n.Text = text
-		l := noticeLink{Href: removedListHref, Label: removedListPlace}
-		n.Link, n.Links = &l, []noticeLink{l}
+		// The links follow the words (the notice's own links, shown after its text).
+		n.Link, n.Links = &links[0], links
 		out = append(out, n.withMoment(at, words))
 	}
 	return out
+}
+
+// noticeDismissed tidies after a dismissal: a pass that only copied has nothing left to show, so its
+// record goes with its notice (it was never listed).
+func (r *Router) noticeDismissed(id string) {
+	rest, ok := strings.CutPrefix(id, noticeRemovedPrefix)
+	if ok {
+		if n, err := strconv.ParseInt(rest, 10, 64); err == nil {
+			if _, err := r.db.Exec(`DELETE FROM removed_pictures WHERE id = ? AND removed = 0`, n); err != nil {
+				slog.Error("removed pictures: couldn't tidy a dismissed notice's record", "component", "pictures", "id", n, "error", err)
+			}
+		}
+	}
+	r.picNotes.drop(id)
+}
+
+// pictureNotes are the pass's notices kept in memory (F3, F4: what couldn't be undone or changed),
+// each dismissible, each with its own id.
+type pictureNotes struct {
+	mu    sync.Mutex
+	seq   int
+	items []notice
+}
+
+func (p *pictureNotes) add(prefix, text string, links ...noticeLink) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.seq++
+	n := notice{ID: fmt.Sprintf("%s%d-%d", prefix, time.Now().Unix(), p.seq), Level: "warning", Text: text}
+	if len(links) > 0 {
+		n.Link, n.Links = &links[0], links
+	}
+	p.items = append(p.items, n)
+}
+
+func (p *pictureNotes) all() []notice {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]notice(nil), p.items...)
+}
+
+func (p *pictureNotes) has(id string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, n := range p.items {
+		if n.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *pictureNotes) drop(id string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	kept := p.items[:0]
+	for _, n := range p.items {
+		if n.ID != id {
+			kept = append(kept, n)
+		}
+	}
+	p.items = kept
+}
+
+// addPictureNote adds one of the pass's notices, linking to Settings › Database.
+func (r *Router) addPictureNote(prefix, text string) {
+	r.picNotes.add(prefix, text, noticeLink{Href: "/settings/database", Label: "Settings › Database"})
 }
 
 // isRemovedNotice reports whether id is a record's notice that can be dismissed (its record is there).
@@ -188,6 +273,9 @@ func (r *Router) isRemovedNotice(id string) bool {
 	var one int
 	return r.db.QueryRow(`SELECT 1 FROM removed_pictures WHERE id = ?`, n).Scan(&one) == nil
 }
+
+// isPictureNote reports whether id is one of the pass's notices kept in memory.
+func (r *Router) isPictureNote(id string) bool { return r.picNotes.has(id) }
 
 // outsideFoundRows is Check database's list: each outside picture found, with its key and places.
 func outsideFoundRows(f outsideFound) []removedPicture {
@@ -245,11 +333,21 @@ func (r *Router) handleRemoveOutside(w http.ResponseWriter, req *http.Request) {
 	for _, k := range body.Keys {
 		only[k] = true
 	}
-	res, err := r.runStoredPass(eventCheck, false, only)
+	res, err := r.runStoredPass(eventCheck, false, only, 0)
 	if err != nil {
 		slog.Error("remove outside pictures: couldn't finish; nothing was changed", "component", "pictures", "error", err)
 		writeJSONError(w, plainFailure("Couldn't remove the pictures, so nothing was changed", err)+". Try again; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
+	}
+	// After a start's pass gave up (F1), the admin's Remove them finishes the job: done, and the notice goes.
+	if state, serr := outsidePassState(r.db); serr == nil && strings.HasPrefix(state, "tried-") && res.Found > 0 {
+		if _, after, ferr := r.findOutsideCount(); ferr == nil && after == 0 {
+			if err := markOutsideDone(r.db); err != nil {
+				slog.Error("remove outside pictures: couldn't mark the one-time copy done", "component", "pictures", "error", err)
+			} else {
+				r.outsideProblem = ""
+			}
+		}
 	}
 	writeJSON(w, map[string]any{
 		"removed":  len(res.Copy.rows),
@@ -257,4 +355,10 @@ func (r *Router) handleRemoveOutside(w http.ResponseWriter, req *http.Request) {
 		"gone":     max(0, len(only)-res.Found),
 		"recordId": res.RecordID,
 	})
+}
+
+// findOutsideCount is how many outside pictures are stored now.
+func (r *Router) findOutsideCount() (outsideFound, int, error) {
+	f, err := r.findStoredOutside()
+	return f, f.count(), err
 }

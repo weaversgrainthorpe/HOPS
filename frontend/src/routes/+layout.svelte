@@ -20,7 +20,8 @@
 	import { guardNavigation, guardUnload } from '$lib/stores/editSession';
 	import { revealNavigation } from '$lib/stores/reveal';
 	import { page } from '$app/stores';
-	import { initAuth, mustChangePassword, pageHasOutageNotice, sessionUnsettled } from '$lib/stores/auth';
+	import { initAuth, isAuthenticated, mustChangePassword, pageHasOutageNotice, sessionUnsettled } from '$lib/stores/auth';
+	import { tellRemovedPictures } from '$lib/pictures/removedNoticeToast';
 	import { isBackendOffline } from '$lib/stores/backendStatus';
 	import { initEditModeIdleWatcher } from '$lib/stores/editModeIdleWatcher';
 	import { initNarrowScreenWatcher } from '$lib/stores/narrowScreen';
@@ -169,6 +170,15 @@
 		// Edit-mode shortcuts (undo/redo/save, copy/cut/paste, delete) live in the
 		// editor toolbar (EditToolbar), which is mounted only while editing.
 	}
+
+	// Task 195: pictures HOPS removed are told to the signed-in admin wherever they are (a dashboard too),
+	// with a button straight to the list; inside Settings the admin notice says it too.
+	$effect(() => {
+		const notices = $config?.notices ?? [];
+		const signedIn = $isAuthenticated;
+		const path = $page.url.pathname;
+		untrack(() => tellRemovedPictures(notices, signedIn, path, (href) => goto(href)));
+	});
 </script>
 
 <svelte:head>

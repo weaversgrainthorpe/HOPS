@@ -385,7 +385,7 @@
   let bgFailedSaid = $state('');
   const bgFailedNow = $derived(editing && failedFor(folder.background, $failedBackgroundUrls).length > 0);
   $effect(() => {
-    bgFailedSaid = bgFailedNow ? `${backgroundNote(failedFor(folder.background, $failedBackgroundUrls))}: ${boxName}` : '';
+    bgFailedSaid = bgFailedNow ? `${backgroundNote(failedFor(folder.background, $failedBackgroundUrls), 'folder')}: ${boxName}` : '';
   });
   /**
    * Never silent: a tab-level folder STORED below its smallest open box (imported, converted, or saved
@@ -609,7 +609,7 @@
       t.push({ kind: 'colour', danger: false, text: NOTE_TEXT.unreadableColour, attrs: { 'data-colour-unreadable': folder.id } });
     const bgFailed = failedFor(folder.background, $failedBackgroundUrls);
     if (bgFailed.length)
-      t.push({ kind: 'bg', danger: true, text: backgroundNote(bgFailed), attrs: { 'data-bg-failed': 'folder' } });
+      t.push({ kind: 'bg', danger: true, text: backgroundNote(bgFailed, 'folder'), attrs: { 'data-bg-failed': 'folder' } });
     return t;
   });
   /**
