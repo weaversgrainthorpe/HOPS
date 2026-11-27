@@ -50,7 +50,7 @@
     loadHours?: () => Promise<ZoneMapData>;
     /** What goes under the map, above its credit: the row's summer-time tick box. */
     below?: Snippet;
-    /** Told whether the map is too narrow to draw (then the row shows a drop-down of the hours as its value). */
+    /** Told whether the row shows a drop-down of the hours as its value: the map too narrow to draw, or no map to draw. */
     onmode?: (narrow: boolean) => void;
   }
 
@@ -113,12 +113,19 @@
   const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   /** The map's own width: the box's, less its 1rem padding each side. 0 while unmeasured (then the map is drawn). */
   const narrow = $derived(width > 0 && (width - 2 * rem()) / 24 < cellNeed);
-  $effect(() => onmode?.(narrow));
+  /** The drop-down is shown, not the map: too narrow, or the data loaded has no map to draw (review 4, finding 2: the
+   *  page is told so, never left with neither map nor drop-down). */
+  const listed = $derived(narrow || (!!map && !map.drawn));
+  $effect(() => onmode?.(listed));
 
   /** What is asked for: the whole map, or (narrow) the hours alone; the map's shapes and land load only when it is
    *  drawn (tenet 4). */
   let asked: 'map' | 'hours' | null = null;
+  /** Each load's number: only the latest one's answer counts, so an older answer landing last (the hours alone, after
+   *  the window was widened) never stands in for the newer one (review 4, finding 2; R3). */
+  let latest = 0;
   async function fetchData(want: 'map' | 'hours') {
+    const mine = ++latest;
     asked = want;
     loading = true;
     loadError = '';
@@ -126,13 +133,15 @@
     loadedZoneMap.set(null);
     try {
       const loaded = await (want === 'map' ? load() : loadHours());
+      if (mine !== latest) return;
       map = loaded;
       loadedZoneMap.set(loaded);
     } catch (e) {
+      if (mine !== latest) return;
       map = null;
       loadError = errorReasonInline(e);
     } finally {
-      loading = false;
+      if (mine === latest) loading = false;
     }
   }
   $effect(() => {
@@ -155,7 +164,7 @@
     return out;
   });
   /** Why a zone can't be picked here, or '' when it can (asked on a click only). Never names the zone. */
-  const whyNot = (zone: string) => whyNotZone(zone, known, narrow);
+  const whyNot = (zone: string) => whyNotZone(zone, known, listed);
 
   /** The chosen hour: the row's zone's (UTC is the UTC hour); -1 when it has none. */
   const chosenBand = $derived(map && value ? bandIndexOf(map, value) : -1);
@@ -176,7 +185,7 @@
   const unshaded = $derived.by(() => {
     if (!map || !value || chosenBand >= 0) return '';
     const h = zoneHoursOf(value, map);
-    if (narrow || !map.drawn)
+    if (listed)
       return h ? `${offsetText(h.std)} isn't an hour in the list, so none is chosen.` : "The time zone in use isn't one in the list, so none is chosen.";
     return h ? `${offsetText(h.std)} isn't an hour on the map, so nothing is shaded.` : "The time zone in use isn't one on the map, so nothing is shaded.";
   });
@@ -220,7 +229,7 @@
    *  on the map that may stand for it; said, and nothing chosen, when no place on the map keeps that hour. */
   function pickHour(band: number) {
     if (!map) return;
-    const r = chooseHourZone(map, band, known, narrow);
+    const r = chooseHourZone(map, band, known, listed);
     if ('problem' in r) {
       problem = r.problem;
       return;
@@ -289,7 +298,7 @@
     <p class="muted">Loading…</p>
   {:else if loadError || !map}
     <LoadError what={narrow ? 'the list of time zones' : 'the map'} error={loadError} note="Until it loads, the time zone stays as saved." onretry={retry} />
-  {:else if narrow || !map.drawn}
+  {:else if listed}
     <!-- Narrow (owner, 2026-11-27): no map; the row shows a drop-down of the hours as its value (the page draws it),
          and the lines under it stay. No map data is drawn, so no credit. -->
     {#if unshaded}

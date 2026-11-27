@@ -951,7 +951,11 @@
           <SettingRow dirty={isDirty(s)} setting={s.key} groupLabelledby={s.type === 'time_zone' ? `setting-${s.key}-name` : undefined}>
             {#snippet name()}
                 <!-- The badges sit beside the label, not in it: the control's name is the label alone. -->
-                {#if s.type === 'time_zone'}
+                {#if s.type === 'time_zone' && zoneNarrow[s.key] && $loadedZoneMap}
+                  <!-- Narrow: the value is the drop-down, named by its label as every drop-down row is (review 4,
+                       finding 1); the row is still the group this name names. -->
+                  <label for={`setting-${s.key}`} id={`setting-${s.key}-name`}>{labelFor(s.key)}</label>
+                {:else if s.type === 'time_zone'}
                   <span id={`setting-${s.key}-name`}>{labelFor(s.key)}</span>
                 {:else}
                   <label for={`setting-${s.key}`}>{labelFor(s.key)}</label>

@@ -1064,6 +1064,17 @@ describe('/settings/global: Time zone', () => {
 			expect(rowOf(select).classList.contains('dirty')).toBe(true);
 		});
 
+		it('review 4, finding 1: the drop-down is named by the row\'s name, as every other drop-down row is (its label)', async () => {
+			listSettings.mockResolvedValue({ settings: [TZ] });
+			render(Page);
+			const select = await screen.findByRole('combobox', { name: 'Time zone' });
+			expect(select).toBe(screen.getByTestId('zone-map-select'));
+			const label = document.querySelector('label[for="setting-time.zone"]') as HTMLLabelElement;
+			expect(label.textContent).toBe('Time zone');
+			// The row is still the group its name names.
+			expect(screen.getByRole('group', { name: 'Time zone' })).toBeTruthy();
+		});
+
 		it('review 3, finding 5: a refused choice puts the drop-down back to the row\'s hour, and says why without naming a map', async () => {
 			// Only Australia/Sydney is a zone this HOPS offers here: UTC+1's stand-in isn't.
 			listSettings.mockResolvedValue({ settings: [{ ...TZ, zones: ['Australia/Sydney'] }] });

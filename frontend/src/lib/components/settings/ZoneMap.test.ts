@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
+import { tick } from 'svelte';
 import ZoneMap from './ZoneMap.svelte';
 import { hourBands, loadedZoneMap, loadZoneMap, readPath, readZoneMap, type ZoneHours, type ZoneMapData } from '$lib/settings/zoneMap';
 import { readMapFileFromDisk } from '../../../test/zoneMapFiles';
@@ -67,6 +68,12 @@ function show(value = '', more: Partial<{ zones: string[]; load: () => Promise<Z
 	return { ...r, onpick };
 }
 const frame = () => screen.findByTestId('zone-map-frame');
+/** Lets an answered load's own steps run, and the screen catch up. */
+const settle = async () => {
+	await Promise.resolve();
+	await Promise.resolve();
+	await tick();
+};
 const chosen = () => [...document.querySelectorAll('[data-chosen-area]')].map((p) => p.getAttribute('data-chosen-area'));
 const problem = () => screen.queryByTestId('zone-map-problem')?.textContent ?? null;
 /** Every word on show, and every word a screen reader is given. */
@@ -307,6 +314,58 @@ describe('the Time zone map', () => {
 			expect((await screen.findByTestId('zone-map-unshaded')).textContent).toBe("UTC-12 isn't an hour in the list, so none is chosen.");
 			await rerender({ value: 'Hops/Unknown' });
 			expect(screen.getByTestId('zone-map-unshaded').textContent).toBe("The time zone in use isn't one in the list, so none is chosen.");
+		});
+
+		// Review 4, finding 2 (R3): an older answer never stands in for a newer one.
+		it('two loads crossing (the window widened while the hours load): only the latest load counts, so the map is drawn', async () => {
+			let answerHours!: (d: ZoneMapData) => void;
+			let answerMap!: (d: ZoneMapData) => void;
+			const loadHours = vi.fn(() => new Promise<ZoneMapData>((r) => (answerHours = r)));
+			const load = vi.fn(() => new Promise<ZoneMapData>((r) => (answerMap = r)));
+			const onmode = vi.fn();
+			render(ZoneMap, { props: { id: 'tz-map', value: 'Europe/Paris', zones: ZONES, onpick: vi.fn(), load, loadHours, onmode } });
+			await waitFor(() => expect(loadHours).toHaveBeenCalledTimes(1));
+			width.mockReturnValue(1200);
+			window.dispatchEvent(new Event('resize'));
+			await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+			// The map answers first, the hours alone last.
+			answerMap(MAP);
+			await frame();
+			answerHours(await hoursOnly());
+			await settle();
+			expect(screen.getByTestId('zone-map-frame')).toBeTruthy();
+			expect(get(loadedZoneMap)?.drawn).toBe(true);
+			expect(onmode).toHaveBeenLastCalledWith(false);
+			expect(screen.queryByText('Loading…')).toBeNull();
+		});
+
+		it('two loads crossing, the earlier one still out when the latest answers: no "Loading…" stands in for the latest', async () => {
+			let answerHours!: (d: ZoneMapData) => void;
+			let answerMap!: (d: ZoneMapData) => void;
+			const loadHours = vi.fn(() => new Promise<ZoneMapData>((r) => (answerHours = r)));
+			const load = vi.fn(() => new Promise<ZoneMapData>((r) => (answerMap = r)));
+			render(ZoneMap, { props: { id: 'tz-map', value: 'Europe/Paris', zones: ZONES, onpick: vi.fn(), load, loadHours } });
+			await waitFor(() => expect(loadHours).toHaveBeenCalledTimes(1));
+			width.mockReturnValue(1200);
+			window.dispatchEvent(new Event('resize'));
+			await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+			// The hours alone answer first: not the latest, so they are not drawn and the map is still loading.
+			answerHours(await hoursOnly());
+			await settle();
+			expect(screen.getByText('Loading…')).toBeTruthy();
+			expect(get(loadedZoneMap)).toBeNull();
+			answerMap(MAP);
+			await frame();
+			expect(get(loadedZoneMap)?.drawn).toBe(true);
+		});
+
+		it('wide, but the map came with no shapes to draw: the page is told to show its drop-down', async () => {
+			width.mockReturnValue(1200);
+			const onmode = vi.fn();
+			render(ZoneMap, { props: { id: 'tz-map', value: 'Europe/Paris', zones: ZONES, onpick: vi.fn(), load: hoursOnly, onmode } });
+			await waitFor(() => expect(get(loadedZoneMap)).not.toBeNull());
+			await waitFor(() => expect(onmode).toHaveBeenLastCalledWith(true));
+			expect(screen.queryByTestId('zone-map-frame')).toBeNull();
 		});
 
 		it('wide enough: the map, its hour row and its credit; it says the row is wide', async () => {
