@@ -197,6 +197,22 @@ class Api {
 /** Every fixture must be free of status checks: assert it before any import. */
 // 2.2.1's own built-in Sample (a fresh 2.2.1 install has it, as 3.x has its Sample) links these
 // public sites; it travels in 2.2.1's export. Nothing contacts them: no status checks, no icon URLs.
+// Task 195 (owner, 2026-11-27: "Yes, add it"): each fixture holds one outside icon (on a tab, so no canvas
+// capture shows it) at an address nothing listens on: the candidate removes it and lists it, once.
+const OUTSIDE_ICON = 'http://127.0.0.1:1/upgrade-195.png';
+
+/** The candidate removed the fixture's outside icon on the upgrade: one list, with that address, and the notice. */
+async function expectOutsideIconRemoved(api: Api, label: string): Promise<void> {
+	const list = await api.ok('GET', '/api/pictures/removed');
+	const recs = (list.records as { id: number; event: string; rows: { address: string; reason: string }[] }[]).filter((r) => r.rows.some((x) => x.address === OUTSIDE_ICON));
+	expect(recs.map((r) => r.event), `${label}: one list of removed pictures holds the outside icon`).toEqual(['upgrade']);
+	expect(recs[0].rows.find((x) => x.address === OUTSIDE_ICON)!.reason, `${label}: removed because nothing answered`).toBe('unreached');
+	const cfg = await api.ok('GET', '/api/config');
+	const n = (cfg.notices ?? []).find((x: { id: string }) => x.id === `removed-pictures-${recs[0].id}`);
+	expect(n?.link?.href, `${label}: the notice links to the list`).toBe('/settings/database/removed-pictures');
+	result(`${label}: the outside icon ${OUTSIDE_ICON} was removed and listed once (Task 195)`);
+}
+
 const V2_SAMPLE_HOSTS = ['developer.mozilla.org', 'github.com', 'google.com', 'netflix.com', 'spotify.com', 'stackoverflow.com', 'youtube.com'];
 
 /** No status checks anywhere; hosts only .invalid / .example.lan (plus, in 2.2.1's export, its Sample's). */
@@ -214,9 +230,12 @@ function assertNoStatusChecks(file: string, allowHosts: string[] = []) {
 	};
 	walk(JSON.parse(fs.readFileSync(file, 'utf8')), path.basename(file));
 	expect(found, `${file} must carry no status checks`).toEqual([]);
-	const hosts = [...fs.readFileSync(file, 'utf8').matchAll(/https?:\/\/([^/"]+)/g)].map((m) => m[1]);
+	// Task 195: the one outside icon is at an address nothing answers on this computer (no network); every
+	// other address must be one nothing can fetch.
+	const text = fs.readFileSync(file, 'utf8').split(OUTSIDE_ICON).join('');
+	const hosts = [...text.matchAll(/https?:\/\/([^/"]+)/g)].map((m) => m[1]);
 	const bad = hosts.filter((h) => !h.endsWith('.invalid') && !h.endsWith('.example.lan') && !allowHosts.includes(h));
-	expect(fs.readFileSync(file, 'utf8'), `${file} has no icon URLs to fetch`).not.toMatch(/"iconUrl":\s*"https?:/);
+	expect(text, `${file} has no icon URLs to fetch`).not.toMatch(/"iconUrl":\s*"https?:/);
 	expect(bad, `${file} uses only .invalid / .example.lan hosts`).toEqual([]);
 }
 
@@ -1759,6 +1778,7 @@ for (const src of SOURCES) {
 		await start('new', b, `inplace-${src.name}-candidate`);
 		let api = await Api.signIn();
 		await expectSampleAddedOnce(api, `in place ${src.name}, first start`, true);
+		await expectOutsideIconRemoved(api, `in place ${src.name}`);
 		const backups1 = await api.backups();
 		const upg = backups1.filter((x) => x.name.includes(src.upgradeBackup));
 		expect(upg.length, `the candidate took one ${src.upgradeBackup} backup (backups: ${backups1.map((x) => x.name).join(', ')})`).toBe(1);
@@ -1779,6 +1799,8 @@ for (const src of SOURCES) {
 		await start('new', b, `inplace-${src.name}-candidate-2nd`);
 		api = await Api.signIn();
 		await expectSampleAddedOnce(api, `in place ${src.name}, second start`, false);
+		// Never again by itself: still the one list (Task 195).
+		await expectOutsideIconRemoved(api, `in place ${src.name}, second start`);
 		const doc2 = await api.exportFull(path.join(RUN, `inplace-${src.name}-candidate-export-2.json`));
 		delete doc1.exportedAt; delete doc2.exportedAt;
 		expect(doc2, 'a second start leaves the stored document as it was').toEqual(doc1);

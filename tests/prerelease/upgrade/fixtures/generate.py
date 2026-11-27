@@ -96,6 +96,9 @@ tab_mixed = order([
 # holding a folder, with neighbours, so the proof exercises B3. Kept as its JSON, so it is written as committed.
 tab_b3 = json.loads('{"id": "upg-t-b3", "name": "Nested minimum", "order": 3, "root": {"columns": 24, "children": [{"id": "b3-f", "kind": "folder", "name": "Tight", "display": "expanded", "shape": "rounded", "showTitle": true, "size": "medium", "contentSize": "medium", "content": {"children": [{"id": "b3-k1", "kind": "tile", "type": "link", "name": "Inside", "size": "medium", "order": 0, "url": "https://svc-91.upgrade.invalid/", "icon": "mdi:lan", "openMode": "newtab"}, {"id": "b3-sub", "kind": "folder", "name": "Sub", "display": "collapsed", "shape": "folder-flat", "showTitle": true, "size": "medium", "contentSize": "medium", "content": {"children": [{"id": "b3-k2", "kind": "tile", "type": "link", "name": "Deep", "size": "medium", "order": 0, "url": "https://svc-92.upgrade.invalid/", "icon": "mdi:lan", "openMode": "newtab"}]}}]}, "order": 0, "placement": {"x": 0, "y": 0, "w": 3, "h": 4}}, {"id": "b3-beside", "kind": "tile", "type": "link", "name": "Beside", "size": "medium", "order": 0, "url": "https://svc-93.upgrade.invalid/", "icon": "mdi:lan", "openMode": "newtab", "placement": {"x": 3, "y": 0, "w": 2, "h": 2}}, {"id": "b3-below", "kind": "tile", "type": "link", "name": "Below", "size": "medium", "order": 0, "url": "https://svc-94.upgrade.invalid/", "icon": "mdi:lan", "openMode": "newtab", "placement": {"x": 0, "y": 4, "w": 2, "h": 2}}]}}')
 
+# Task 195: an outside icon the upgrade can't copy in (nothing listens on port 1 of this computer).
+OUTSIDE_ICON = "http://127.0.0.1:1/upgrade-195.png"
+
 SETTINGS = {"statusChecksEnabled": False, "statusCheckIntervalMinutes": None, "statusCheckTimeoutSeconds": None, "editIdleTimeoutMinutes": None, "animatedFolderBackgrounds": None}
 
 v3 = {
@@ -109,7 +112,9 @@ v3 = {
             {"id": "upg-grid", "name": "Upgrade grid", "path": "/upgrade-grid", "order": 0, "revision": 1, "settings": SETTINGS,
              "background": {"type": "color", "value": "#1e293b"},
              "tabs": [
-                 {"id": "upg-t-grid", "name": "Offsets", "order": 0, "root": {"columns": 24, "children": tab_grid}},
+                 # Task 195 (owner, 2026-11-27: "Yes, add it"): one outside icon, at an address nothing answers
+                 # (no network): the upgrade removes it and lists it. On a tab, so no canvas capture shows it.
+                 {"id": "upg-t-grid", "name": "Offsets", "order": 0, "iconUrl": OUTSIDE_ICON, "root": {"columns": 24, "children": tab_grid}},
                  {"id": "upg-t-folders", "name": "Folders", "order": 1, "color": "#0e7490", "root": {"columns": 24, "children": tab_folders}},
                  {"id": "upg-t-mixed", "name": "Mixed", "order": 2, "background": {"type": "color", "value": "#3f3f46"}, "root": {"columns": 24, "children": tab_mixed}},
                  tab_b3,
@@ -154,7 +159,7 @@ v2 = {
         {"id": "v2-home", "name": "V2 home", "path": "/v2-home", "order": 0,
          "background": {"type": "color", "value": "#0f172a"},
          "tabs": [
-             {"id": "v2-t1", "name": "Widths", "order": 0, "groups": [
+             {"id": "v2-t1", "name": "Widths", "order": 0, "iconUrl": OUTSIDE_ICON, "groups": [
                  group("v2-g-full", "Full width", entries(7), 0),
                  group("v2-g-half-a", "Half A", entries(3, "small"), 1, width="half", color="#1d4ed8", textColor="dark"),
                  group("v2-g-half-b", "Half B", entries(2, "large"), 2, width="half"),

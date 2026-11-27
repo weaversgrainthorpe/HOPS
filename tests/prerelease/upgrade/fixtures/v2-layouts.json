@@ -14,6 +14,7 @@
      "id": "v2-t1",
      "name": "Widths",
      "order": 0,
+     "iconUrl": "http://127.0.0.1:1/upgrade-195.png",
      "groups": [
       {
        "id": "v2-g-full",
