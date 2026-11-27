@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 import {
 	formatDate,
@@ -28,6 +28,13 @@ import {
 	zoneOffsetAt,
 	zoneOffsetsInYear,
 	browserKnowsZone,
+	formatTimeInZone,
+	formatTimeAtOffset,
+	monthDayAtOffset,
+	hopsClockKnown,
+	hopsMinute,
+	noteServerClock,
+	forgetServerClock,
 	type DateShape,
 	type DateStyle
 } from './dateTime';
@@ -306,5 +313,63 @@ describe("a zone's offsets (the Time zone map)", () => {
 		expect(zoneOffsetsInYear('Mars/Olympus_Mons', Date.parse(AT))).toBeNull();
 		expect(browserKnowsZone('Mars/Olympus_Mons')).toBe(false);
 		expect(browserKnowsZone('Europe/London')).toBe(true);
+	});
+});
+
+// Task 191 (owner, 2026-11-27): the Time zone row says HOPS's time now in the chosen zone, and pointing at an hour on
+// the map says the time there. That screen compares time zones (tenet 13's one exception), so these two show a time in
+// a zone or at an offset other than the HOPS time zone; both use HOPS's clock and the Date and time style.
+describe("another zone's time (the Time zone row and its map)", () => {
+	afterEach(() => forgetServerClock());
+	it("a moment's time in a given zone, in the style; null where this browser can't show times", () => {
+		const at = Date.parse(AT);
+		expect(formatTimeInZone(at, 'Europe/Paris')).toBe('15:02');
+		expect(formatTimeInZone(at, 'Asia/Kolkata')).toBe('19:32');
+		expect(formatTimeInZone(at, 'America/New_York', 'us')).toBe('9:02 AM');
+		expect(formatTimeInZone(at, 'Mars/Olympus_Mons')).toBeNull();
+		// Never the HOPS time zone's (London) nor the browser's (Sydney).
+		expect(formatTimeInZone(Date.parse('2026-07-15T12:00:00Z'), 'Europe/Paris')).toBe('14:00');
+	});
+	it("a moment's time at an offset from UTC, in the style", () => {
+		const at = Date.parse(AT);
+		expect(formatTimeAtOffset(at, 60)).toBe('15:02');
+		expect(formatTimeAtOffset(at, 120)).toBe('16:02');
+		expect(formatTimeAtOffset(at, -210)).toBe('10:32');
+		expect(formatTimeAtOffset(at, 60, 'us')).toBe('3:02 PM');
+	});
+	it("a moment's day (MM-DD) at an offset from UTC: the map's summer-time dates' form", () => {
+		expect(monthDayAtOffset(Date.parse('2026-03-04T23:30:00Z'), 60)).toBe('03-05');
+		expect(monthDayAtOffset(Date.parse('2026-03-04T23:30:00Z'), -60)).toBe('03-04');
+	});
+	it("HOPS's clock is unknown until an answer from HOPS has said its time", () => {
+		forgetServerClock();
+		expect(hopsClockKnown()).toBe(false);
+		noteServerClock(Date.parse(AT), Date.parse(AT) - 5000);
+		expect(hopsClockKnown()).toBe(true);
+	});
+	describe("the minute's turn, by HOPS's clock", () => {
+		beforeEach(() => vi.useFakeTimers());
+		afterEach(() => vi.useRealTimers());
+		it('null while HOPS has not said its time; then its time, moving on at each turn of its minute, with one timer that stops when unused', () => {
+			// The browser's clock is 20 s behind HOPS's, at 14:02:33 on HOPS's clock.
+			vi.setSystemTime(Date.parse(AT) - 20_000);
+			forgetServerClock();
+			const seen: (number | null)[] = [];
+			const stop = hopsMinute.subscribe((v) => seen.push(v));
+			expect(seen).toEqual([null]);
+			noteServerClock(Date.parse(AT));
+			expect(seen.at(-1)).toBe(Date.parse(AT));
+			// 27 s later on HOPS's clock it is 14:03:00: the turn (the browser's own clock says 14:02:40 then).
+			vi.advanceTimersByTime(26_999);
+			expect(seen).toHaveLength(2);
+			vi.advanceTimersByTime(1);
+			expect(seen).toHaveLength(3);
+			expect(formatTimeAtOffset(seen.at(-1)!, 0)).toBe('14:03');
+			vi.advanceTimersByTime(60_000);
+			expect(formatTimeAtOffset(seen.at(-1)!, 0)).toBe('14:04');
+			expect(vi.getTimerCount()).toBe(1);
+			stop();
+			expect(vi.getTimerCount()).toBe(0);
+		});
 	});
 });

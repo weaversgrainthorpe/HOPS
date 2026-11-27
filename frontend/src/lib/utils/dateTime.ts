@@ -24,7 +24,7 @@
  * data (Intl, which works offline). Month names are written here (not by the browser's language), so
  * the same HOPS never shows 18/11 to one viewer and 11/18 to another.
  */
-import { writable, get } from 'svelte/store';
+import { writable, readable, get } from 'svelte/store';
 import { createSubscriber } from 'svelte/reactivity';
 
 export type DateStyle = 'named' | 'numeric' | 'iso' | 'us';
@@ -305,10 +305,30 @@ export function isoStamp(when: string | number | Date | null | undefined): strin
 // answer from HOPS says its time (the HTTP Date header, noteServerClock), so a gap between a moment
 // HOPS sent and "now" is worked out on HOPS's clock, never this browser's against HOPS's (tenet 13).
 let serverAhead = 0;
+/** Whether an answer from HOPS has said its time yet (until then hopsNow() is only this browser's clock). */
+let serverClockKnown = false;
 
 /** HOPS's clock said `serverMs` when this browser's said `browserMs` (an answer's Date header). */
 export function noteServerClock(serverMs: number, browserMs: number = Date.now()): void {
-	if (Number.isFinite(serverMs) && serverMs > 0) serverAhead = serverMs - browserMs;
+	if (!Number.isFinite(serverMs) || serverMs <= 0) return;
+	const ahead = serverMs - browserMs;
+	// The minute's turn is HOPS's: a newly heard clock (or one that moved) is said at once, and the turn re-timed.
+	const moved = !serverClockKnown || Math.abs(ahead - serverAhead) >= 1000;
+	serverAhead = ahead;
+	serverClockKnown = true;
+	if (moved) turnMinute();
+}
+
+/** Whether HOPS has said its time to this page yet: a "now" shown as HOPS's (the Time zone row) needs it. */
+export function hopsClockKnown(): boolean {
+	return serverClockKnown;
+}
+
+/** Test hook: forget HOPS's clock (as a page that has heard nothing from HOPS yet). */
+export function forgetServerClock(): void {
+	serverAhead = 0;
+	serverClockKnown = false;
+	turnMinute();
 }
 
 /** A Date header's moment, read into noteServerClock; anything else is ignored. */
@@ -323,6 +343,54 @@ export function noteServerDateHeader(header: string | null | undefined): void {
  */
 export function hopsNow(): number {
 	return Date.now() + serverAhead;
+}
+
+// The minute's turn on HOPS's clock: ONE timer for the whole page, running only while something shows a time that moves
+// on each minute (the Time zone row and its map), set for the next turn each time (never an animation loop: Pi Zero).
+let minuteSet: ((v: number | null) => void) | null = null;
+let minuteTimer: ReturnType<typeof setTimeout> | undefined;
+function turnMinute(): void {
+	if (minuteTimer !== undefined) clearTimeout(minuteTimer);
+	minuteTimer = undefined;
+	if (!minuteSet) return;
+	const now = hopsNow();
+	minuteSet(serverClockKnown ? now : null);
+	// A timer that fires a little early finds the old minute and is set again for the few ms left.
+	minuteTimer = setTimeout(turnMinute, 60_000 - (((now % 60_000) + 60_000) % 60_000));
+}
+
+/**
+ * "Now" on HOPS's clock (ms), moving on at each turn of HOPS's minute, for a time shown in hh:mm that stays right while
+ * the page is open; null while HOPS hasn't said its time (then no time is shown: never this browser's clock as HOPS's).
+ */
+export const hopsMinute = readable<number | null>(null, (set) => {
+	minuteSet = set;
+	turnMinute();
+	return () => {
+		minuteSet = null;
+		turnMinute();
+	};
+});
+
+/**
+ * A moment's time (hh:mm, in the Date and time style) in another zone than the HOPS time zone: only for the screen that
+ * compares time zones (tenet 13's one exception: Settings › Global settings › Time zone, choosing the zone). null when
+ * this browser can't show times in that zone.
+ */
+export function formatTimeInZone(when: number, zone: string, style: DateStyle = get(dateStyle)): string | null {
+	const f = formatterFor(zone);
+	return f ? timePart(partsWith(f, new Date(when)), style, false) : null;
+}
+
+/** A moment's time (hh:mm, in the style) at an offset from UTC, in minutes: the same screen's hours on its map. */
+export function formatTimeAtOffset(when: number, offset: number, style: DateStyle = get(dateStyle)): string {
+	return timePart(partsWith(formatterFor('UTC')!, new Date(when + offset * 60_000)), style, false);
+}
+
+/** A moment's day ("MM-DD") at an offset from UTC, in minutes: the form the time zone map's summer-time dates are in. */
+export function monthDayAtOffset(when: number, offset: number): string {
+	const p = partsWith(formatterFor('UTC')!, new Date(when + offset * 60_000));
+	return `${pad(p.month)}-${pad(p.day)}`;
 }
 
 /** Now as an RFC 3339 instant, for data kept or sent (never shown): "2026-11-18T14:02:33.123Z". */
