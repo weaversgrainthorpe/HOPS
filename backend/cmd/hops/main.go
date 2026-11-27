@@ -159,6 +159,7 @@ func run() bool {
 	backupManager := openBackupManager(dbPath)
 	if err := database.SweepStaleTempFiles(dbPath); err != nil {
 		slog.Warn("startup sweep", "component", "backup", "error", err)
+		backupManager.RecordTempFilesLeft(err) // said on Settings › Backups and as a notice, never only logged
 	}
 	// The restore's revision floor also covers writes made after it was
 	// staged: read from the outgoing database before it is replaced.

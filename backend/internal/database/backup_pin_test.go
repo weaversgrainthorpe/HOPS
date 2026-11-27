@@ -179,3 +179,52 @@ func TestPicturesFreedByTheCleanup(t *testing.T) {
 		t.Fatalf("freed %+v, want only kept.png", got)
 	}
 }
+
+// Review F9: a backup pinned after a clean-up planned to delete it, but
+// before the delete, is never deleted (the clean-up checks the pin again).
+func TestPinWhileACleanupRunsKeepsTheBackup(t *testing.T) {
+	dbPath, _ := initDB(t)
+	bm := NewBackupManager(dbPath)
+	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{Count: 3} })
+	writeOldBackups(t, bm, 5)
+	plan, err := bm.PlanCleanup()
+	if err != nil || len(plan) == 0 {
+		t.Fatalf("plan %v, %v", plan, err)
+	}
+	victim := plan[0].Name
+	if err := bm.SetPinned(victim, true); err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := bm.deletePlanned(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range deleted {
+		if d == victim {
+			t.Fatal("a backup pinned while the clean-up ran was deleted")
+		}
+	}
+	if _, ok := listed(t, bm)[victim]; !ok {
+		t.Fatal("the pinned backup is gone")
+	}
+}
+
+// Review F10: a pin mark HOPS can't read keeps the backup as pinned (never
+// deleted by HOPS), and the list says so (PinUnreadable), not only the log.
+func TestUnreadablePinIsSaid(t *testing.T) {
+	dbPath, _ := initDB(t)
+	bm := NewBackupManager(dbPath)
+	bm.SetRetention(func() RetentionPolicy { return RetentionPolicy{Count: 3} })
+	writeOldBackups(t, bm, 5)
+	old := lstatPinMark
+	lstatPinMark = func(string) (os.FileInfo, error) { return nil, os.ErrPermission }
+	t.Cleanup(func() { lstatPinMark = old })
+	for name, b := range listed(t, bm) {
+		if !b.Pinned || !b.PinUnreadable {
+			t.Fatalf("%s: pinned %v, unreadable %v; want both", name, b.Pinned, b.PinUnreadable)
+		}
+	}
+	if plan, _ := bm.PlanCleanup(); len(plan) != 0 {
+		t.Fatalf("a backup whose pin can't be read would be deleted: %v", plan)
+	}
+}

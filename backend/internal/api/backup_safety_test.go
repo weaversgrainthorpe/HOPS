@@ -159,8 +159,12 @@ func TestBackupNamesValidatedOnRestoreAndDelete(t *testing.T) {
 		"/api/backups/hops-backup-..%5C..%5Cx.db",
 		"/api/backups/.hops-backup-x.db",
 	} {
-		for _, m := range []string{"POST", "DELETE"} {
-			code, resp := c.do(m, p, nil)
+		for _, m := range []string{"POST", "PATCH", "DELETE"} {
+			var body interface{}
+			if m == "PATCH" {
+				body = map[string]bool{"pinned": true}
+			}
+			code, resp := c.do(m, p, body)
 			if code != 400 && code != 404 && code != 301 {
 				t.Errorf("%s %s: %d %v", m, p, code, resp)
 			}

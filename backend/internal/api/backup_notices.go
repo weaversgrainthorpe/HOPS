@@ -141,7 +141,7 @@ func backupProblemWords(p database.BackupProblem) notice {
 			"check that HOPS can use its data folder (About HOPS, the i in the top bar, shows where it is).", at, p.Reason)
 	case database.ProblemAtticLarge:
 		text = fmt.Sprintf("%s (%s).", capitalize(p.Reason), at)
-	case database.ProblemJournalLeft, database.ProblemJournalMode, database.ProblemAppIcons:
+	case database.ProblemJournalLeft, database.ProblemJournalMode, database.ProblemAppIcons, database.ProblemTempFilesLeft:
 		text = fmt.Sprintf("%s (%s).", capitalize(p.Reason), at)
 	case database.ProblemDatabaseDamaged:
 		// Red (Task 169): HOPS keeps running, so the admin can reach the restore.

@@ -366,6 +366,11 @@ func (r *Router) handleRestoreBackup(w http.ResponseWriter, req *http.Request, b
 func (r *Router) handleDownloadBackup(w http.ResponseWriter, req *http.Request, name string) {
 	if req.URL.Query().Get("images") == "1" {
 		plan, err := r.backupManager.PlanBackupImages(name)
+		var ibe *database.InvalidBackupError
+		if errors.As(err, &ibe) {
+			writeJSONError(w, "This backup can't be downloaded ("+ibe.Reason+"). It is marked in the list on Settings › Backups; delete it there.", http.StatusUnprocessableEntity)
+			return
+		}
 		if err != nil {
 			writeBackupNameError(w, err, "Couldn't check the backup's images: ")
 			return
@@ -377,6 +382,11 @@ func (r *Router) handleDownloadBackup(w http.ResponseWriter, req *http.Request, 
 	f, man, done, err := r.backupManager.BuildBackupArchive(name)
 	if err != nil {
 		slog.Error("backup download failed", "component", "backup", "name", name, "error", err)
+		var ibe *database.InvalidBackupError
+		if errors.As(err, &ibe) {
+			writeJSONError(w, "This backup can't be downloaded ("+ibe.Reason+"). It is marked in the list on Settings › Backups; delete it there.", http.StatusUnprocessableEntity)
+			return
+		}
 		writeBackupNameError(w, err, "Couldn't make the backup file to download: ")
 		return
 	}

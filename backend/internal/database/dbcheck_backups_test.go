@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -97,5 +98,44 @@ func TestStartCheckLeavesTheBackupsAlone(t *testing.T) {
 		if p.Part == PartBackups {
 			t.Fatal("the start check checked the backups")
 		}
+	}
+}
+
+// Review F11: a backup that can't be read is "couldn't check", never
+// "damaged" (no mark); the reason names it by its date, not its file name; and
+// the damaged count of the others is kept.
+func TestCheckSaysCouldntCheckApartFromDamaged(t *testing.T) {
+	dbPath, db := initDB(t)
+	bm := NewBackupManager(dbPath)
+	unreadable, err := bm.CreateBackupWithDB(db, "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad, err := bm.CreateBackupWithDB(db, "startup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(bad)
+	if err := os.WriteFile(bad, raw[:len(raw)/3], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := checkBackupPlain
+	checkBackupPlain = func(plain string) error {
+		return &InvalidBackupError{Reason: "this file can't be read", Err: os.ErrPermission}
+	}
+	t.Cleanup(func() { checkBackupPlain = old })
+	res := runButtonCheck(t, bm, db)
+	p := backupsPart(t, res)
+	if p.State != PartCouldnt || p.Problems != 1 {
+		t.Fatalf("backups part: %+v; want couldn't check with 1 damaged", p)
+	}
+	if strings.Contains(p.Reason, "hops-backup-") || !strings.Contains(p.Reason, "the backup from ") {
+		t.Fatalf("reason names the file, not the date: %q", p.Reason)
+	}
+	if listed(t, bm)[filepath.Base(unreadable)].Damaged {
+		t.Fatal("a backup that couldn't be read was marked damaged")
+	}
+	if !listed(t, bm)[filepath.Base(bad)].Damaged {
+		t.Fatal("the damaged backup lost its mark")
 	}
 }

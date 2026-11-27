@@ -39,7 +39,7 @@ func TestBackupCarriesTheBackgroundsList(t *testing.T) {
 	defer bdb.Close()
 	var present int
 	var data string
-	if err := bdb.QueryRow("SELECT present, data FROM " + backgroundsTable).Scan(&present, &data); err != nil {
+	if err := bdb.QueryRow("SELECT present, data FROM "+backgroundsTable).Scan(&present, &data); err != nil {
 		t.Fatalf("the backup has no backgrounds list: %v", err)
 	}
 	if present != 1 || data != bgList {

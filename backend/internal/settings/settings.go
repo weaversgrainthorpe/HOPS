@@ -260,15 +260,16 @@ var Definitions = []Definition{
 			"over 50 MB. The file is saved to disk as it arrives, so this doesn't use memory, and HOPS waits as long as a big file needs.",
 		Min: 1 * MB, Max: 1024 * MB,
 	},
-	// Backup retention: one number (Task 172). The bounds match
+	// Backup retention: one number (Task 172; since Task 187, how many
+	// backups that aren't pinned HOPS keeps). The bounds match
 	// database.MinKeptBackups/MaxKeptBackups (the old "Never keep more than"
 	// range); 3.0/3.1's three settings are moved to it once (moveRetention).
 	{
 		Key: KeyBackupCount, Type: "int", Default: "100",
-		Description: "How many backups HOPS keeps, of every kind together: the automatic ones, the ones you make or upload, and the safety " +
-			"backups made before an upgrade, a restore or a factory reset. A new backup is always made; then, while there are more than this, " +
-			"HOPS deletes the oldest automatic one. Backups marked \"kept until you delete it\" are never deleted by HOPS. Applies at the next " +
-			"clean-up (after each new backup, and once a day), or use Clean up now in Settings › Backups.",
+		Description: "HOPS keeps every backup you pin, plus your newest this many others. Pinned backups (the pin on each row in " +
+			"Settings › Backups) are kept until you delete them and don't count. A new backup is always made; then the backups that " +
+			"aren't pinned and are older than your newest this many are deleted. Applies at the next clean-up (after each new backup, " +
+			"and once a day), or use Clean up now in Settings › Backups.",
 		Min: 3, Max: 1000,
 	},
 	{

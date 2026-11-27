@@ -14,7 +14,8 @@ import (
 // One backup number (Task 172, owner 2026-11-25). 3.0 and 3.1 had three
 // retention settings ("Always keep the newest", "Also keep every backup newer
 // than", "Never keep more than"); 3.2 has one, "Number of backups kept"
-// (KeyBackupCount), which counts every backup. The move runs once per
+// (KeyBackupCount): since Task 187, how many backups that aren't pinned HOPS
+// keeps (pinned ones don't count). The move runs once per
 // database (settings_once), in one transaction with its record, so it is
 // never made without its notice nor recorded without being made. A restored
 // 3.0/3.1 backup moves again at its first start.

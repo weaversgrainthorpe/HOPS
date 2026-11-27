@@ -107,7 +107,7 @@ func (bm *BackupManager) PlanBackupImages(backup string) (BackupImages, error) {
 	}
 	plain, done, err := bm.openBackupPlain(p)
 	if err != nil {
-		return BackupImages{}, err
+		return BackupImages{}, bm.asDamaged(backup, err)
 	}
 	defer done()
 	out, _, err := bm.planImages(backup, plain)
@@ -165,6 +165,9 @@ func (bm *BackupManager) BuildBackupArchive(backup string) (*os.File, ArchiveMan
 	}
 	dbFile, unpacked, err := bm.openBackupPlain(stored)
 	if err != nil {
+		if derr := bm.asDamaged(backup, err); derr != err {
+			return nil, ArchiveManifest{}, nil, derr
+		}
 		return nil, ArchiveManifest{}, nil, fmt.Errorf("cannot build the archive: %w", err)
 	}
 	defer unpacked()
@@ -287,13 +290,13 @@ const LegacyUploadWarning = "This backup has no images; missing images will show
 
 var zipMagic = []byte("PK\x03\x04")
 
-// StoreUpload stores an uploaded backup: a HOPS backup archive (.zip), or a
-// legacy plain database (.db, accepted with a warning). Every check refuses
-// the upload with an *InvalidBackupError naming the reason, and on any
-// failure nothing is left behind. It is never restored here. An added
-// backup is kept until the admin deletes it and counts towards the number,
-// so the "kept-until-deleted backups alone fill the number" notice is
-// worked out again after it (Task 174), as after every backup.
+// StoreUpload stores an uploaded backup: a HOPS backup archive (.zip), a
+// plain database (.db, accepted with a warning), or a compressed backup HOPS
+// made (.db.gz, unpacked at most to the upload limit, Task 187). Every check
+// refuses the upload with an *InvalidBackupError naming the reason, and on
+// any failure nothing is left behind. It is never restored here. An added
+// backup starts pinned (kept until the admin deletes it, not counted), and
+// the count notice is worked out again after it, as after every backup.
 func (bm *BackupManager) StoreUpload(src io.Reader, caps UploadCaps) (UploadResult, error) {
 	res, err := bm.storeUpload(src, caps)
 	if err == nil {
@@ -340,6 +343,31 @@ func (bm *BackupManager) storeUpload(src io.Reader, caps UploadCaps) (UploadResu
 	switch {
 	case bytes.HasPrefix(head, zipMagic):
 		return bm.storeArchive(tmpPath, caps)
+	case bytes.HasPrefix(head, gzipMagic):
+		// A compressed backup HOPS made (".db.gz", Task 187 review F5): unpacked,
+		// at most to the upload limit, then taken like a plain database.
+		plain := tmpPath + ".db"
+		defer os.Remove(plain) // #nosec G104 -- placed or refused, the unpacked copy goes; a leftover one is swept at start
+		err := gunzipLimited(tmpPath, plain, caps.Total)
+		var ue *UnpackError
+		switch {
+		case errors.Is(err, errUnpacksTooBig):
+			return UploadResult{}, &InvalidBackupError{Reason: fmt.Sprintf("this file unpacks to more than %s, the most HOPS accepts "+
+				"(Largest backup you can upload, in Settings › Global settings › Uploads)", formatBytes(caps.Total))}
+		case errors.As(err, &ue):
+			return UploadResult{}, invalidErr(err, "this compressed file is damaged")
+		case err != nil:
+			return UploadResult{}, fmt.Errorf("cannot store the upload: could not unpack it: %w", err)
+		}
+		if !fileStartsWith(plain, sqliteMagic) {
+			return UploadResult{}, &InvalidBackupError{Reason: "this file is not a HOPS backup"}
+		}
+		name, err := bm.storeUploadedDB(plain)
+		if err != nil {
+			return UploadResult{}, err
+		}
+		slog.Warn("stored a compressed backup upload (a database, no images)", "component", "backup", "name", name)
+		return UploadResult{Name: name, Legacy: true, Missing: []string{}, Skipped: []string{}}, nil
 	case bytes.HasPrefix(head, sqliteMagic):
 		name, err := bm.storeUploadedDB(tmpPath)
 		if err != nil {
@@ -380,6 +408,22 @@ func (bm *BackupManager) storeUploadedDB(dbFile string) (string, error) {
 			return "", fmt.Errorf("cannot store the upload: %w", err)
 		}
 	}
+}
+
+// gzipMagic starts every gzip file (a compressed backup, ".db.gz").
+var gzipMagic = []byte{0x1f, 0x8b}
+
+// fileStartsWith reports whether the file at path starts with prefix (false
+// when it can't be read: the caller's refusal then says it isn't a backup).
+func fileStartsWith(path string, prefix []byte) bool {
+	f, err := os.Open(path) // #nosec G304 -- a server-chosen temp path in the backups folder
+	if err != nil {
+		return false
+	}
+	defer f.Close() // #nosec G104 -- read-only probe
+	head := make([]byte, len(prefix))
+	n, _ := io.ReadFull(f, head)
+	return bytes.Equal(head[:n], prefix)
 }
 
 func invalid(format string, a ...any) error {

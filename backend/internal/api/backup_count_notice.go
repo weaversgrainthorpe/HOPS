@@ -56,7 +56,7 @@ func (r *Router) backupCountMovedNotice() (notice, bool) {
 	case len(plan) > 0 && !wait.IsZero():
 		at := hopstime.Words(wait)
 		text += fmt.Sprintf(" With this number, the first clean-up will delete your %s; each backup HOPS makes before then adds one more. "+
-			"HOPS waits until %s before it: to keep them, raise Number of backups kept, or download them in Settings › Backups first.", oldestAutomatic(len(plan)), at)
+			"HOPS waits until %s before it: to keep them, pin them in Settings › Backups, raise Number of backups kept, or download them there first.", oldestAutomatic(len(plan)), at)
 		out = out.withMoment(wait, at)
 	case len(plan) > 0:
 		text += fmt.Sprintf(" The next clean-up will delete your %s; Settings › Backups › Clean up now shows which.", oldestAutomatic(len(plan)))

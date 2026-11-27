@@ -178,6 +178,9 @@ type BackupManager struct {
 	backupDir string
 
 	mu sync.Mutex
+	// pinMu orders a pin change against the clean-up's delete (SetPinned,
+	// deletePlanned): never held with mu.
+	pinMu sync.Mutex
 	// failedLogged is the leftover-files list last logged (failedProblem logs
 	// once per change; "" after a sweep with none). Guarded by mu.
 	failedLogged string
@@ -209,7 +212,7 @@ type BackupManager struct {
 	dbProblems  *BackupProblem
 	dbUnchecked *BackupProblem
 	damagedKept *BackupProblem // a damaged database kept aside (dismissible, kept across restarts)
-	overNumber  *BackupProblem // more backups than the number, only kept-until-deleted ones left over (or they couldn't be counted)
+	overNumber  *BackupProblem // the backups couldn't be counted, so the clean-up deleted none
 	// cleanupWait: the automatic clean-ups (after a backup, daily) delete
 	// nothing before this moment (the day after the upgrade to one number,
 	// Task 172; until the settings are read at start). Clean up now is the
@@ -227,10 +230,12 @@ type BackupManager struct {
 	restoreImages *BackupProblem
 	// restoreBackgrounds: a restore didn't put the backgrounds list back (Task 187).
 	restoreBackgrounds *BackupProblem
-	liveDB        *sql.DB
-	refCache      map[string]cachedRefs
-	indexRebuilt  *BackupProblem       // the attic index was rebuilt (dismissible, kept across restarts)
-	hashCache     map[string]hashEntry // image hashes by path, valid while the file's fingerprint matches
+	// tempLeft: the start sweep couldn't remove leftover temporary files (Task 187).
+	tempLeft     *BackupProblem
+	liveDB       *sql.DB
+	refCache     map[string]cachedRefs
+	indexRebuilt *BackupProblem       // the attic index was rebuilt (dismissible, kept across restarts)
+	hashCache    map[string]hashEntry // image hashes by path, valid while the file's fingerprint matches
 	// atticMu serialises moves into and out of the attic with its sweep.
 	atticMu sync.Mutex
 }
@@ -257,7 +262,7 @@ type persistedNotices struct {
 	Images    *BackupProblem `json:"images,omitempty"`
 	// Backgrounds: a restore didn't put the backgrounds list back (Task 187).
 	Backgrounds *BackupProblem `json:"backgrounds,omitempty"`
-	Index     *BackupProblem `json:"index,omitempty"`
+	Index       *BackupProblem `json:"index,omitempty"`
 	// Damaged: the database check found the file damaged (Task 169), kept so a
 	// restart that can't check still says so, with when it was first found.
 	Damaged *BackupProblem `json:"damaged,omitempty"`
@@ -405,7 +410,7 @@ func (bm *BackupManager) Problems() []BackupProblem {
 	defer bm.mu.Unlock()
 	var out []BackupProblem
 	for _, p := range []*BackupProblem{bm.restore, bm.backupErr, bm.rotateErr, bm.oldCeiling, bm.recovered, bm.noticesLoadErr, bm.noticesSaveErr, bm.journalErr, bm.journalMode, bm.appIcons,
-		bm.atticBlocked, bm.atticFailed, bm.atticLargeP, bm.restoreImages, bm.restoreBackgrounds, bm.indexRebuilt, bm.dbDamaged, bm.dbProblems, bm.dbUnchecked, bm.damagedKept, bm.overNumber, bm.markErr} {
+		bm.atticBlocked, bm.atticFailed, bm.atticLargeP, bm.restoreImages, bm.restoreBackgrounds, bm.tempLeft, bm.indexRebuilt, bm.dbDamaged, bm.dbProblems, bm.dbUnchecked, bm.damagedKept, bm.overNumber, bm.markErr} {
 		if p != nil {
 			out = append(out, *p)
 		}
@@ -1011,20 +1016,34 @@ const (
 // backupMarkSuffixes are every mark that lives and goes with its backup.
 var backupMarkSuffixes = []string{uncheckedMarkSuffix, pinnedSuffix, unpinnedSuffix, damagedMarkSuffix}
 
-// isPinned is whether the backup name is pinned: its pin mark, else its
-// kind. A mark that can't be read reads as pinned (never deleted by mistake).
+// lstatPinMark reads a pin mark (a variable so tests can make it unreadable).
+var lstatPinMark = os.Lstat
+
+// isPinned is whether the backup name is pinned (pinState).
 func (bm *BackupManager) isPinned(name string) bool {
+	pinned, _ := bm.pinState(name)
+	return pinned
+}
+
+// pinState is whether the backup name is pinned: its pin mark, else its kind.
+// A mark that can't be read reads as pinned (never deleted by mistake), and
+// unreadable says so, for the list to show (review F10), not only the log.
+func (bm *BackupManager) pinState(name string) (pinned, unreadable bool) {
 	p := filepath.Join(bm.backupDir, name)
-	if isRegular(p + pinnedSuffix) {
-		return true
+	for _, m := range []struct {
+		suffix string
+		pinned bool
+	}{{pinnedSuffix, true}, {unpinnedSuffix, false}} {
+		_, err := lstatPinMark(p + m.suffix)
+		if err == nil {
+			return m.pinned, false
+		}
+		if !os.IsNotExist(err) {
+			slog.Warn("a backup's pin couldn't be read, so it is kept as pinned", "component", "backup", "name", name, "error", err)
+			return true, true
+		}
 	}
-	if _, err := os.Lstat(p + unpinnedSuffix); err == nil {
-		return false
-	} else if !os.IsNotExist(err) {
-		slog.Warn("a backup's pin couldn't be read, so it is kept as pinned", "component", "backup", "name", name, "error", err)
-		return true
-	}
-	return IsProtectedBackup(name)
+	return IsProtectedBackup(name), false
 }
 
 // writePinMark writes a pin mark (a variable so tests can make it fail).
@@ -1036,6 +1055,10 @@ var writePinMark = func(path string) error { return os.WriteFile(path, nil, 0o60
 // is written before the old one is removed, so a failure part-way leaves the
 // backup pinned (never deleted by mistake), and is returned.
 func (bm *BackupManager) SetPinned(name string, pinned bool) error {
+	// The clean-up checks each pin again under this lock before it deletes
+	// (deletePlanned), so a pin never loses to a clean-up in flight (review F9).
+	bm.pinMu.Lock()
+	defer bm.pinMu.Unlock()
 	if _, _, err := bm.backupFile(name); err != nil {
 		return err
 	}
@@ -1101,15 +1124,17 @@ func (bm *BackupManager) ListBackupsChecked() ([]BackupInfo, BackupListing, erro
 			continue
 		}
 
+		pinned, pinUnreadable := bm.pinState(name)
 		backups = append(backups, BackupInfo{
-			Name:      name,
-			Path:      filepath.Join(bm.backupDir, name),
-			Size:      info.Size(),
-			CreatedAt: info.ModTime(),
-			Kind:      BackupReason(name),
-			Pinned:    bm.isPinned(name),
-			Damaged:   isRegular(filepath.Join(bm.backupDir, name+damagedMarkSuffix)),
-			Unchecked: isRegular(bm.uncheckedMarkPath(name)),
+			Name:          name,
+			Path:          filepath.Join(bm.backupDir, name),
+			Size:          info.Size(),
+			CreatedAt:     info.ModTime(),
+			Kind:          BackupReason(name),
+			Pinned:        pinned,
+			PinUnreadable: pinUnreadable,
+			Damaged:       isRegular(filepath.Join(bm.backupDir, name+damagedMarkSuffix)),
+			Unchecked:     isRegular(bm.uncheckedMarkPath(name)),
 		})
 	}
 
@@ -1185,6 +1210,9 @@ func (bm *BackupManager) RestoreBackup(db *sql.DB, backupName, adminHash string)
 	tmp := pending + ".tmp"
 	if err := unpackBackupTo(backupPath, tmp); err != nil {
 		os.Remove(tmp) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
+		if derr := bm.asDamaged(backupName, err); derr != err {
+			return derr
+		}
 		return fmt.Errorf("failed to stage the restore: %w", err)
 	}
 	staged := false
@@ -1751,9 +1779,11 @@ func fileSHA256(path string) (string, error) {
 // SweepStaleTempFiles removes temp files an interrupted stage or upload left
 // behind (hops.db.restore-pending.tmp, backups/.upload-*.tmp). Run at start.
 func SweepStaleTempFiles(dbPath string) error {
-	var errs []string
+	var errs []error
 	stale := []string{PendingRestorePath(dbPath) + ".tmp"}
-	if m, err := filepath.Glob(filepath.Join(filepath.Dir(dbPath), "backups", ".upload-*.tmp")); err == nil {
+	// ".upload-*.tmp" and what a compressed upload makes beside it (".tmp.db",
+	// ".tmp.gz", ".tmp.db.gz", Task 187).
+	if m, err := filepath.Glob(filepath.Join(filepath.Dir(dbPath), "backups", ".upload-*.tmp*")); err == nil {
 		stale = append(stale, m...)
 	}
 	// A mark ("made without a check", a pin, damaged) whose backup is gone
@@ -1780,14 +1810,32 @@ func SweepStaleTempFiles(dbPath string) error {
 	}
 	for _, f := range stale {
 		if err := os.RemoveAll(f); err != nil && !os.IsNotExist(err) {
-			errs = append(errs, err.Error())
+			errs = append(errs, err)
 		}
 	}
 	if len(errs) > 0 {
-		return fmt.Errorf("could not remove stale temporary files: %s", strings.Join(errs, "; "))
+		return fmt.Errorf("could not remove stale temporary files: %w", errors.Join(errs...))
 	}
 	return nil
 }
+
+// ProblemTempFilesLeft: the start sweep couldn't remove the temporary files
+// an interrupted backup, upload, download or restore left (Task 187 review F19).
+const ProblemTempFilesLeft = "temp-files-left"
+
+// RecordTempFilesLeft says that the start sweep (SweepStaleTempFiles) failed:
+// a notice, never only a log line. Gone at the next start that sweeps.
+func (bm *BackupManager) RecordTempFilesLeft(err error) {
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	bm.tempLeft = &BackupProblem{Kind: ProblemTempFilesLeft, At: time.Now().UTC(),
+		Reason: "HOPS couldn't remove the temporary files an interrupted backup, upload, download or restore left in its data folder (" + plainerr.Reason(err) +
+			"). They take room but change nothing; HOPS tries again when it next starts. If this stays, check that HOPS can use its data folder " +
+			"(About HOPS, the i in the top bar, shows where it is)"}
+}
+
+// unreadableReason: a backup file that can't be opened (as against damaged).
+const unreadableReason = "this file can't be read"
 
 // sqliteMagic starts every SQLite 3 database file.
 var sqliteMagic = []byte("SQLite format 3\x00")
@@ -1805,7 +1853,7 @@ func checkBackupFile(path string) error { return validateHOPSFile(path, false) }
 func validateHOPSFile(path string, dashboards bool) error {
 	f, err := os.Open(path) // #nosec G304 -- path is built from a validated name under the data dir or a server-chosen temp/backup path, never raw user input
 	if err != nil {
-		return &InvalidBackupError{Reason: "this file can't be read", Err: err}
+		return &InvalidBackupError{Reason: unreadableReason, Err: err}
 	}
 	head := make([]byte, len(sqliteMagic))
 	_, rerr := io.ReadFull(f, head)
@@ -2052,7 +2100,15 @@ func (bm *BackupManager) CleanupConfirmed(names []string) ([]string, error) {
 // named, with why, in the clean-up notice; the rest carry on.
 func (bm *BackupManager) deletePlanned(plan []RetentionDeletion) ([]string, error) {
 	var deleted, failed, words []string
+	// A pin set since the plan was made wins (review F9): each backup's pin
+	// is read again, under the lock SetPinned takes, just before it goes.
+	bm.pinMu.Lock()
+	defer bm.pinMu.Unlock()
 	for _, d := range plan {
+		if pinned, _ := bm.pinState(d.Name); pinned {
+			slog.Info("old backup kept: it was pinned after the clean-up was planned", "component", "backup", "name", d.Name)
+			continue
+		}
 		if err := bm.remove(filepath.Join(bm.backupDir, d.Name)); err != nil {
 			slog.Warn("failed to remove old backup", "component", "backup", "name", d.Name, "error", err)
 			failed = append(failed, d.Name+" ("+errText(err)+")")
@@ -2116,6 +2172,9 @@ type BackupInfo struct {
 	// of backups kept (Task 187). It starts as the kind says
 	// (IsProtectedBackup); the admin can change it (SetPinned).
 	Pinned bool `json:"pinned"`
+	// PinUnreadable: HOPS couldn't read its pin, so it keeps it as pinned
+	// (never deleted by HOPS) and the row says so (review F10).
+	PinUnreadable bool `json:"pinUnreadable,omitempty"`
 	// Damaged: Check database (or the check right after it was made) found
 	// this backup file damaged: it can't be restored or downloaded, never
 	// counts, and is never deleted by HOPS (Task 187).

@@ -64,6 +64,8 @@ func TestBackupCountMove_NoticeSaysWhatGoesAndTheFirstCleanupWaits(t *testing.T)
 		!strings.Contains(n.Text, "Backups: HOPS now keeps one number, Number of backups kept (5)") ||
 		!strings.Contains(n.Text, "Change it in Settings › Global settings › Backups.") ||
 		!strings.Contains(n.Text, "the first clean-up will delete your 3 oldest automatic backups; each backup HOPS makes before then adds one more.") ||
+		// Review F18: pinning is the direct way to keep them.
+		!strings.Contains(n.Text, "to keep them, pin them in Settings › Backups, raise Number of backups kept, or download them there first.") ||
 		n.At == "" || !strings.Contains(n.Text, n.AtText) || n.Link == nil || n.Link.Href != "/settings/global#backups" {
 		t.Fatalf("the move notice: %+v", n)
 	}

@@ -2,8 +2,10 @@ package database
 
 import (
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"strings"
 )
@@ -44,7 +46,7 @@ var gzipFile = func(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	defer in.Close() // #nosec G104 -- read-only handle; nothing to lose on close
+	defer in.Close()                                                       // #nosec G104 -- read-only handle; nothing to lose on close
 	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- a server-chosen path in the backups folder
 	if err != nil {
 		return err
@@ -76,7 +78,15 @@ func (e *UnpackError) Unwrap() error { return e.Err }
 // gunzipFile writes src, unpacked, to dst (created, owner-only). The gzip
 // checksum is checked at the end, so a damaged file is an *UnpackError, never
 // a short copy. On an error dst may be left: the caller removes it.
-func gunzipFile(src, dst string) error {
+func gunzipFile(src, dst string) error { return gunzipLimited(src, dst, 0) }
+
+// errUnpacksTooBig: a compressed upload unpacks to more than its limit.
+var errUnpacksTooBig = errors.New("it unpacks to more than the limit")
+
+// gunzipLimited is gunzipFile that stops with errUnpacksTooBig once more than
+// max bytes come out (max 0: no limit), so a small file that unpacks to a
+// huge one (a "zip bomb") never fills the disk.
+func gunzipLimited(src, dst string, max int64) error {
 	in, err := os.Open(src) // #nosec G304 -- a validated backup path in the backups folder
 	if err != nil {
 		return err
@@ -91,8 +101,14 @@ func gunzipFile(src, dst string) error {
 		return err
 	}
 	buf := make([]byte, 256<<10)
+	var total int64
 	for {
 		n, rerr := zr.Read(buf)
+		total += int64(n)
+		if max > 0 && total > max {
+			out.Close() // #nosec G104 -- error path; the refusal is returned
+			return errUnpacksTooBig
+		}
 		if n > 0 {
 			if _, werr := out.Write(buf[:n]); werr != nil {
 				out.Close() // #nosec G104 -- error path; the write's error is returned
@@ -120,6 +136,25 @@ func unpackBackupTo(path, dst string) error {
 		return fmt.Errorf("the backup file couldn't be unpacked: %w", err)
 	}
 	return nil
+}
+
+// damagedReason is the reason a backup whose own bytes are damaged gives on
+// Restore and Download (Task 187 review F4).
+const damagedReason = "this backup is damaged"
+
+// asDamaged turns a compressed backup's damaged bytes (an *UnpackError) into
+// the refusal every caller shows ("…(this backup is damaged)…"), and marks
+// the backup damaged in the list, as Check database would. Any other error is
+// returned as it is.
+func (bm *BackupManager) asDamaged(name string, err error) error {
+	var ue *UnpackError
+	if !errors.As(err, &ue) {
+		return err
+	}
+	if merr := bm.markDamaged(name, true); merr != nil {
+		slog.Error("a damaged backup couldn't be marked as damaged", "component", "backup", "name", name, "error", merr)
+	}
+	return &InvalidBackupError{Reason: damagedReason, Err: err}
 }
 
 // openBackupPlain gives the backup at path as a plain SQLite database that can

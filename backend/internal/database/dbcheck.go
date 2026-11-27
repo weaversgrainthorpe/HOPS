@@ -85,9 +85,9 @@ const (
 	// ProblemDamagedCopyKept: a damaged database was kept aside before a
 	// restore or a factory reset. Dismissible; kept across restarts.
 	ProblemDamagedCopyKept = "damaged-copy-kept"
-	// ProblemOverNumber: more backups than "Number of backups kept" with only
-	// kept-until-deleted ones left over (Count: how many there are), or the
-	// backups couldn't be counted (Task 172).
+	// ProblemOverNumber: the backups couldn't be counted, so the clean-up
+	// deleted none (Task 172; since Task 187 pinned backups don't count, so
+	// they can no longer fill the number).
 	ProblemOverNumber = "over-number"
 	// ProblemMarkUnwritten: a "made without a check" mark couldn't be written. Dismissible.
 	ProblemMarkUnwritten = "mark-unwritten"

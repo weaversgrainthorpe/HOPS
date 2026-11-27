@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
@@ -34,8 +35,9 @@ func (bm *BackupManager) checkBackupFiles(ctx context.Context) CheckPart {
 	}
 	checked, damaged := 0, 0
 	var couldnt []string
-	for _, n := range listing.Unreadable {
-		couldnt = append(couldnt, n+" (its details couldn't be read)")
+	// One whose details couldn't be read has no date to name it by.
+	for range listing.Unreadable {
+		couldnt = append(couldnt, "a backup file (its details couldn't be read)")
 	}
 	for _, b := range list {
 		if ctx.Err() != nil {
@@ -47,12 +49,12 @@ func (bm *BackupManager) checkBackupFiles(ctx context.Context) CheckPart {
 			continue // deleted meanwhile
 		}
 		if err != nil {
-			couldnt = append(couldnt, b.Name+" ("+plainerr.Reason(err)+")")
+			couldnt = append(couldnt, backupWords(b)+" ("+plainerr.Reason(err)+")")
 			continue
 		}
 		checked++
 		if err := bm.markDamaged(b.Name, bad); err != nil {
-			couldnt = append(couldnt, b.Name+" (its mark couldn't be saved: "+plainerr.Reason(err)+")")
+			couldnt = append(couldnt, backupWords(b)+" (its mark couldn't be saved: "+plainerr.Reason(err)+")")
 		}
 		if bad {
 			damaged++
@@ -89,8 +91,26 @@ func (bm *BackupManager) checkOneBackup(path string) (damaged bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	return checkBackupFile(plain) != nil, nil
+	cerr := checkBackupPlain(plain)
+	if cerr == nil {
+		return false, nil
+	}
+	// A file that can't be opened or read (or went meanwhile) couldn't be
+	// checked: that is never "damaged" (review F11).
+	var ibe *InvalidBackupError
+	if errors.Is(cerr, os.ErrNotExist) || errors.As(cerr, &ibe) && ibe.Reason == unreadableReason {
+		return false, cerr
+	}
+	return true, nil
 }
+
+// checkBackupPlain checks an unpacked backup (a variable so tests can make it
+// unreadable).
+var checkBackupPlain = checkBackupFile
+
+// backupWords names a backup in a check's words: "the backup from <when>" in
+// the HOPS time zone, never its file name (review F11).
+func backupWords(b BackupInfo) string { return "the backup from " + hopstime.Words(b.CreatedAt) }
 
 // markDamaged writes or removes the damaged mark beside the backup name.
 func (bm *BackupManager) markDamaged(name string, damaged bool) error {

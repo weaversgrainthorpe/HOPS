@@ -99,7 +99,7 @@ func (bm *BackupManager) ApplyRestoredBackgrounds(db *sql.DB) (RestoredBackgroun
 	}
 	var present int
 	var data string
-	if err := db.QueryRow("SELECT present, data FROM " + backgroundsTable + " WHERE id = 1").Scan(&present, &data); err != nil {
+	if err := db.QueryRow("SELECT present, data FROM "+backgroundsTable+" WHERE id = 1").Scan(&present, &data); err != nil {
 		bm.recordRestoreBackgrounds("After the restore, HOPS couldn't read the backgrounds list from the restored data (" + plainerr.Reason(err) +
 			"), so the list on Settings › Backgrounds stayed as it was")
 		return BackgroundsKept, err
