@@ -23,6 +23,8 @@
   /** Why the HOPS server's version couldn't be read (null: read, or still asking). */
   let versionError = $state<{ what: string; error: string } | null>(null);
   let dataDir = $state('...');
+  /** Why the data folder couldn't be read (null: read, or still asking). */
+  let dataDirError = $state<{ what: string; error: string } | null>(null);
   const frontendVersion = __APP_VERSION__;
 
   // Can't reach HOPS, or it answered with an error: the shared couldn't-load look, with Retry (tenet 12).
@@ -41,17 +43,21 @@
 
   // The data folder is the admin's (GET /api/about is admin-only): About is for everyone (owner, 2026-11-27),
   // but a visitor's never asks for it, and shows no Data folder line. Signing in while About is open asks then.
+  // Can't reach HOPS, or its reason: the same couldn't-load look as the version line, with Retry (tenet 12, Task 199).
+  async function loadDataDir() {
+    try {
+      dataDir = (await getAbout()).dataDir;
+      dataDirError = null;
+    } catch (e) {
+      dataDir = '...';
+      dataDirError = { what: 'the data folder', error: isServerDown(e) ? "the server can't be reached" : errorReason(e) };
+    }
+  }
   let askedDataDir = false;
   $effect(() => {
     if (!$isAuthenticated || askedDataDir) return;
     askedDataDir = true;
-    void (async () => {
-      try {
-        dataDir = (await getAbout()).dataDir;
-      } catch (e) {
-        dataDir = "Not known: HOPS didn't say. Reload the page.";
-      }
-    })();
+    void loadDataDir();
   });
 
   // The latest HOPS on GitHub, as the last Check now found it (this only reads HOPS's memory; HOPS asks GitHub only when Check now is pressed): one line in normal text.
@@ -156,7 +162,11 @@
       {offline.text}{#if offline.link}{' '}<a href={offline.link.href} target="_blank" rel="noopener noreferrer">{offline.link.label}</a>{/if}
     </p>
     {#if $isAuthenticated}
-      <p class="data-dir">Data folder: <code>{dataDir}</code></p>
+      {#if dataDirError}
+        <LoadError what={dataDirError.what} error={dataDirError.error} onretry={loadDataDir} />
+      {:else}
+        <p class="data-dir">Data folder: <code>{dataDir}</code></p>
+      {/if}
     {/if}
 
     <div class="features">

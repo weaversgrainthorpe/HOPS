@@ -18,6 +18,7 @@ import { offlineCopy } from '$lib/stores/offlineCopy';
 import { isAuthenticated } from '$lib/stores/auth';
 import { getAbout, getBackendVersion, getLatestVersion, checkLatestVersionNow, HttpStatusError } from '$lib/utils/api';
 import { fireEvent, waitFor } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { NO_REASON } from '$lib/utils/errors';
 
 const ABOUT_FEATURES = [
@@ -69,11 +70,30 @@ describe('AboutModal data folder', () => {
     isAuthenticated.set(false);
   });
 
-  it('says plainly when the data folder could not be fetched', async () => {
+  // Task 199 (B6): the data folder line has the same couldn't-load look as the version line (tenet 12): HOPS's
+  // reason, or that it can't be reached, and Retry, which asks again.
+  it("can't read the data folder: HOPS's reason and Retry, the shared look", async () => {
     isAuthenticated.set(true);
-    vi.mocked(getAbout).mockRejectedValueOnce(new Error('SESSION_EXPIRED'));
+    vi.mocked(getAbout).mockRejectedValueOnce(new HttpStatusError('HOPS could not read its database', 500));
     render(AboutModal, { onClose: () => {} });
-    expect(await screen.findByText("Not known: HOPS didn't say. Reload the page.")).toBeTruthy();
+    const alert = await screen.findByRole('alert');
+    expect(alert.hasAttribute('data-load-error')).toBe(true);
+    expect(alert.textContent).toContain("Couldn't load the data folder: HOPS could not read its database.");
+    expect(screen.queryByText(/Reload the page|HOPS didn't say/)).toBeNull();
+    vi.mocked(getAbout).mockResolvedValueOnce({ dataDir: '/var/lib/hops' });
+    await fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('/var/lib/hops')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    isAuthenticated.set(false);
+  });
+
+  it("can't reach HOPS for the data folder: says so, with Retry", async () => {
+    isAuthenticated.set(true);
+    vi.mocked(getAbout).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    render(AboutModal, { onClose: () => {} });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain("Couldn't load the data folder: the server can't be reached.");
+    expect(within(alert).getByRole('button', { name: 'Retry' })).toBeTruthy();
     isAuthenticated.set(false);
   });
 
@@ -262,8 +282,12 @@ describe('AboutModal latest version line', () => {
     isAuthenticated.set(false);
     vi.mocked(getLatestVersion).mockClear();
     render(AboutModal, { onClose: () => {} });
+    // Task 199 (B7): no sleep. Once the version request has finished, what would ask about newer versions has
+    // had its turn: it never asked, and nothing about newer versions is shown.
     await waitFor(() => expect(getBackendVersion).toHaveBeenCalled());
-    await new Promise((r) => setTimeout(r, 20));
+    await vi.mocked(getBackendVersion).mock.results.at(-1)?.value;
+    await tick();
+    expect(getLatestVersion).not.toHaveBeenCalled();
     expect(screen.queryByTestId('latest-version')).toBeNull();
     expect(screen.queryByText(/A newer HOPS is available|check by itself|You have the latest HOPS|Couldn't ask HOPS about newer/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull();
