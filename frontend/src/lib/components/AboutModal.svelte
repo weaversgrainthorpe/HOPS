@@ -10,6 +10,7 @@
   import { isAuthenticated } from '$lib/stores/auth';
   import Button from '$lib/components/shared/Button.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
+  import { errorReason } from '$lib/utils/errors';
   import { latestVersion, latestLine, refreshLatestVersion, checkLatestNow } from '$lib/stores/latestVersion';
 
   interface Props {
@@ -20,7 +21,7 @@
 
   let backendVersion = $state('...');
   /** Why the HOPS server's version couldn't be read (null: read, or still asking). */
-  let versionError = $state<{ what: string; error: string; whole: boolean } | null>(null);
+  let versionError = $state<{ what: string; error: string } | null>(null);
   let dataDir = $state('...');
   const frontendVersion = __APP_VERSION__;
 
@@ -32,9 +33,8 @@
       versionError = null;
     } catch (e) {
       backendVersion = '...';
-      versionError = isServerDown(e)
-        ? { what: "the HOPS server's version", error: "the server can't be reached", whole: false }
-        : { what: "the HOPS server's version", error: "Couldn't ask HOPS for its version", whole: true };
+      // Can't reach it, or HOPS's own reason (NO_REASON when it gave none): "Couldn't load … : why" (entry 39).
+      versionError = { what: "the HOPS server's version", error: isServerDown(e) ? "the server can't be reached" : errorReason(e) };
     }
   }
   onMount(() => void loadVersion());
@@ -120,7 +120,7 @@
     </div>
 
     {#if versionError}
-      <LoadError what={versionError.what} error={versionError.error} whole={versionError.whole} onretry={loadVersion} />
+      <LoadError what={versionError.what} error={versionError.error} onretry={loadVersion} />
     {/if}
 
     <!-- The newer-version line and Check now: the signed-in admin's only. -->

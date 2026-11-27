@@ -339,6 +339,17 @@
     if (!title) return { fits, centred: true, spills };
     const text = title.querySelector<HTMLElement>('.title-text');
     if (text && text.scrollWidth > text.clientWidth + 0.5) fits = false;
+    // To the sub-pixel too: scrollWidth and clientWidth are whole pixels, so a title cut by less than one
+    // (a 63.6 px box for 64.0 px of text, its ellipsis drawn) would pass as whole. A Range measures the whole
+    // text even where it is cut (Task 193 review F1).
+    if (fits && text && typeof document.createRange === 'function') {
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const tcs = getComputedStyle(text);
+      const box = text.getBoundingClientRect().width - (parseFloat(tcs.paddingLeft) || 0) - (parseFloat(tcs.paddingRight) || 0);
+      const whole = typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect().width : 0;
+      if (box > 0 && whole > box + 0.05) fits = false;
+    }
     const cs = getComputedStyle(bar);
     const b = bar.getBoundingClientRect();
     const t = title.getBoundingClientRect();
@@ -352,6 +363,10 @@
       return;
     }
     fitting = true;
+    // A wide ☰ open: the levels tried below draw Help and About as buttons, so its menu would be drawn again
+    // with focus lost to the page. Close it, and focus goes to ☰ once the bar is settled (review F3).
+    const menuHadFocus = !phone && navMenuOpen && !!navMenuEl?.contains(document.activeElement);
+    if (!phone && navMenuOpen) navMenuOpen = false;
     measuring = true;
     try {
       do {
@@ -378,6 +393,10 @@
     } finally {
       fitting = false;
       measuring = false;
+    }
+    if (menuHadFocus) {
+      await tick();
+      navMenuBtn?.focus();
     }
   }
   $effect(() => {
@@ -1493,7 +1512,9 @@
 
   /* Level 5 moves Help and About into ☰ (helpInMenu, Task 193): no CSS of its own. */
 
-  /* Smaller, never hidden: still a 28 px tap target each (wider screens; a phone keeps 40 px). */
+  /* Smaller, never hidden: still a 28 px tap target each (wider screens; a phone keeps 40 px). From level 6
+     a wider bar also takes the phone's room around the controls (the gaps and the title's own chrome, below;
+     never the side padding, Task 38), giving back what ☰ takes (Task 193 review F2). */
   @media (min-width: 481px) {
     .c6 .text-size-controls {
       gap: 0;
@@ -1504,6 +1525,28 @@
       width: 28px;
       height: 28px;
     }
+
+    .nav-content.c6 {
+      gap: 0.25rem;
+    }
+  }
+
+  .c6 .nav-left {
+    gap: 0;
+  }
+
+  .c6 .nav-right {
+    gap: 2px;
+  }
+
+  /* The title's own chrome: the switcher's padding and its chevron's gap. */
+  .c6 .switcher-btn {
+    gap: 0;
+    padding: 0.125rem 0 0.125rem 0.25rem;
+  }
+
+  .nav-content.c7 {
+    gap: 2px;
   }
 
   /* Phones: the controls never go under 40 px, so the last steps take the room from around them —
@@ -1512,24 +1555,6 @@
     .nav-content.c6 {
       gap: 0.25rem;
       padding: 0 0.25rem;
-    }
-
-    .c6 .nav-left {
-      gap: 0;
-    }
-
-    .c6 .nav-right {
-      gap: 2px;
-    }
-
-    /* The title's own chrome: the switcher's padding and its chevron's gap. */
-    .c6 .switcher-btn {
-      gap: 0;
-      padding: 0.125rem 0 0.125rem 0.25rem;
-    }
-
-    .nav-content.c7 {
-      gap: 2px;
     }
 
     .c7 .center-title {

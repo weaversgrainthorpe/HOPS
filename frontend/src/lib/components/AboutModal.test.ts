@@ -18,6 +18,7 @@ import { offlineCopy } from '$lib/stores/offlineCopy';
 import { isAuthenticated } from '$lib/stores/auth';
 import { getAbout, getBackendVersion, getLatestVersion, checkLatestVersionNow, HttpStatusError } from '$lib/utils/api';
 import { fireEvent, waitFor } from '@testing-library/svelte';
+import { NO_REASON } from '$lib/utils/errors';
 
 const ABOUT_FEATURES = [
   'Everything set in the browser: no config files',
@@ -124,13 +125,19 @@ describe('AboutModal backend version', () => {
     render(AboutModal, { onClose: () => {} });
     expect((await screen.findByRole('alert')).textContent).toContain(DOWN);
   });
-  it('a server that answers with an error stays an error, with Retry', async () => {
-    vi.mocked(getBackendVersion).mockRejectedValueOnce(new HttpStatusError('broken', 500));
+  it("a server that answers with an error stays an error, with HOPS's reason and Retry", async () => {
+    vi.mocked(getBackendVersion).mockRejectedValueOnce(new HttpStatusError('HOPS could not read its database', 500));
     render(AboutModal, { onClose: () => {} });
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain("Couldn't ask HOPS for its version.");
+    expect(alert.textContent).toContain("Couldn't load the HOPS server's version: HOPS could not read its database.");
     expect(within(alert).getByRole('button', { name: 'Retry' })).toBeTruthy();
     expect(screen.getByText('This page')).toBeTruthy();
+  });
+  it('an error with no reason says so (NO_REASON), never a bare stop', async () => {
+    vi.mocked(getBackendVersion).mockRejectedValueOnce(new HttpStatusError('', 500));
+    render(AboutModal, { onClose: () => {} });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(`Couldn't load the HOPS server's version: ${NO_REASON}`);
   });
   it('an rc server with the same version is one Version line, its label shown (fix round 1, I-5)', async () => {
     vi.mocked(getBackendVersion).mockResolvedValueOnce({ version: `${__APP_VERSION__}-rc1` } as never);

@@ -371,6 +371,18 @@ describe('Navbar wider than a phone, short of room: Help and About move into ☰
 		});
 	}
 
+	// Review F3: a refit steps through the levels where Help and About are buttons, so an open wide ☰ would be
+	// drawn again with focus lost to the page. A refit closes it, and focus is on ☰.
+	it('a refit with the wide ☰ open closes it, and focus is on ☰', async () => {
+		render(Navbar, {});
+		await waitFor(() => expect(menuBtn()).not.toBeNull());
+		const m = await openMenu();
+		within(m).getByRole('menuitem', { name: 'Help' }).focus();
+		textSize.set('large'); // what the bar holds changed: fitBar runs again
+		await waitFor(() => expect(menu()).toBeNull());
+		await waitFor(() => expect(document.activeElement).toBe(menuBtn()));
+	});
+
 	it('a newer HOPS, signed in: the dot on ☰ and in the About row, as on a phone', async () => {
 		latest.state = 'newer';
 		isAuthenticated.set(true);

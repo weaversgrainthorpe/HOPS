@@ -298,6 +298,22 @@ async function helpAndAboutReachable(page: Page, label: string) {
   }
 }
 
+/** The title's text against its box, to the sub-pixel (a Range measures the whole text even when it is cut),
+ *  and whether the version still shows. */
+async function titleFit(page: Page) {
+  return page.evaluate(() => {
+    const t = document.querySelector('.navbar .center-title .title-text') as HTMLElement | null;
+    const v = document.querySelector('.navbar .version') as HTMLElement | null;
+    if (!t) return { text: 0, box: 0, whole: false, version: false };
+    const r = document.createRange();
+    r.selectNodeContents(t);
+    const cs = getComputedStyle(t);
+    const text = r.getBoundingClientRect().width;
+    const box = t.getBoundingClientRect().width - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    return { text, box, whole: text <= box + 0.05, version: !!v && v.getBoundingClientRect().width > 0 };
+  });
+}
+
 /** Every dashboard, as the switcher lists them. */
 async function switcherNames(page: Page) {
   await page.locator('.navbar').getByRole('button', { name: /switch dashboard$/ }).click();
@@ -395,6 +411,9 @@ test.describe('Help and About are never lost when the bar runs out of room', () 
               return Math.max(document.documentElement.scrollWidth - document.documentElement.clientWidth, bar.scrollWidth - bar.clientWidth - 0.5);
             }), { message: `${label}: the bar never spills`, timeout: 2000 }).toBeLessThanOrEqual(0);
             await helpAndAboutReachable(p, label);
+            // The version goes before the title is cut (the last level hides it).
+            const f = await titleFit(p);
+            if (!f.whole) expect(f.version, `${label}: the title is cut (${f.text} > ${f.box}) only once the version is hidden`).toBe(false);
           }
         }
         await p.evaluate(() => localStorage.setItem('hops_text_size', 'medium'));
@@ -412,6 +431,47 @@ test.describe('Help and About are never lost when the bar runs out of room', () 
         await expect(d).toBeVisible();
         await d.locator('.modal-header').getByRole('button', { name: 'Close' }).click();
         await expect(d).toHaveCount(0);
+      }
+    } finally {
+      await visitorCtx.close();
+    }
+  });
+});
+
+// Task 193 review F1/F2: the ☰ must not cut a title that was whole before it (69fd596f), measured to the
+// sub-pixel, on a fresh load and after a resize.
+test.describe('the ☰ never cuts a title that fits', () => {
+  test('600 px signed in (Medium, Extra large) "Sample", and 1000 px signed out Extra large with a long name: whole', async ({ page, context, browser }) => {
+    test.setTimeout(90_000);
+    const name = 'The whole house and garden lab dashboard';
+    await plainDash(page, context, name);
+    const longPath = ((await (await page.request.get('/api/config')).json()).dashboards as { name: string; path: string }[])
+      .find((d) => d.name === name)!.path;
+    const visitorCtx = await browser.newContext({
+      baseURL: test.info().project.use.baseURL, serviceWorkers: 'block', storageState: { cookies: [], origins: [] }
+    });
+    try {
+      const visitor = await visitorCtx.newPage();
+      const cases = [
+        { who: 'signed in', p: page, path: '/', title: 'Sample', size: 'medium', width: 600 },
+        { who: 'signed in', p: page, path: '/', title: 'Sample', size: 'xlarge', width: 600 },
+        { who: 'signed out', p: visitor, path: longPath, title: name, size: 'xlarge', width: 1000 }
+      ];
+      for (const c of cases) {
+        for (const how of ['fresh load', 'after a resize']) {
+          const label = `${c.who}, ${c.size}, ${c.width} px, "${c.title}", ${how}`;
+          await c.p.setViewportSize({ width: how === 'fresh load' ? c.width : 1280, height: 900 });
+          await c.p.goto(c.path);
+          await c.p.evaluate((s) => localStorage.setItem('hops_text_size', s), c.size);
+          await c.p.reload();
+          await expect(c.p.locator('.navbar .center-title')).toContainText(c.title);
+          await expect(c.p.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
+          if (how === 'after a resize') await c.p.setViewportSize({ width: c.width, height: 900 });
+          await settle(c.p);
+          await expect.poll(async () => (await titleFit(c.p)).whole, { message: `${label}: the title is whole`, timeout: 3000 }).toBe(true);
+          await helpAndAboutReachable(c.p, label);
+        }
+        await c.p.evaluate(() => localStorage.setItem('hops_text_size', 'medium'));
       }
     } finally {
       await visitorCtx.close();
