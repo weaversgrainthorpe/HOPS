@@ -81,6 +81,8 @@ background picker and message in HOPS look and read the same.
   **Change the clock for summer time** under it if your clocks change, then
   click Save. The row says the hour (*UTC+1*) rather than a
   city's name, and HOPS keeps a real place's summer-time rules behind it.
+  The row also says HOPS's time now in that zone (*UTC+1 · 14:02 now*).
+  Point at an hour on the map to see the time there now.
   Where places on one hour change their clocks on different dates, a line
   under the tick box says so: click your own area on the map to get yours.
   The map is built into HOPS and works with no internet.
