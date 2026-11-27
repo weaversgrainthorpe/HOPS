@@ -470,7 +470,7 @@ func TestOutsidePass_ReasonsAreDistinct(t *testing.T) {
 		{&discovery.ImageFetchError{Status: 500, Reason: "the site answered with an error (HTTP 500 Internal Server Error)"}, whySiteError, "The site answered with an error (HTTP 500 Internal Server Error)"},
 		{&discovery.ImageFetchError{NotPicture: true, Reason: "it is a web page, not a picture"}, whyNotPicture, "That address isn't a picture: it is a web page, not a picture"},
 		{&discovery.ImageFetchError{TooLarge: true}, whyTooBig, "It is bigger than the largest icon file allowed (1 MB)"},
-		{&discovery.ImageFetchError{Unreached: true, Reason: "the connection was refused"}, whyUnreached, "Couldn't reach the site (the connection was refused)"},
+		{&discovery.ImageFetchError{Unreached: true, Reason: "the connection was refused"}, whyUnreached, "Couldn't reach the site: the connection was refused"},
 	}
 	for _, c := range cases {
 		o := fetchFailure(c.err, uploadIcon.largest, 1<<20)

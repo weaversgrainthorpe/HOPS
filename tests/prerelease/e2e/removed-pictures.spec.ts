@@ -97,6 +97,9 @@ test('Check database: Outside pictures says none found; found ones are listed wi
 		await page.getByRole('button', { name: 'Check database' }).click();
 		const line = page.locator('[data-part="outside"]');
 		await expect(line).toContainText('Outside pictures: none found', { timeout: 30_000 });
+		// The check has finished (the line says when it ran), so the result stays drawn.
+		await expect(page.getByTestId('database-check-last')).toContainText('Last checked');
+		await expect(page.getByTestId('database-check-ok')).toBeVisible();
 		if (SHOTS) await page.getByTestId('database-check-checked').screenshot({ path: path.join(SHOTS, `task-195-check-none-${theme}.png`) });
 	}
 	// What a found one looks like: the page drawn from a check result with one (mocked for the picture only).

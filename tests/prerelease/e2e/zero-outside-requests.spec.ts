@@ -11,7 +11,7 @@ import { refuseOutsideHops, watchPolicyRefusals } from './outsideHops';
 // What it walks: a dashboard with icons from every built-in set, a background, and a note holding a
 // picture link (shown as text, never loaded); the icon picker with each Source; Settings › Icons;
 // Settings › Backgrounds; the Time zone map (Settings › Global settings); a Discovery scan's results and Diagnostics; Help and About. Also an old
-// tile whose icon is a web address and a dashboard background that is one (both never loaded).
+// tile whose icon is a web address and a dashboard background that is one (removed at import, never loaded).
 //
 // Not walked here: the service worker (the suite blocks it, playwright.config.ts). It passes every
 // request to another origin straight through untouched (service-worker.ts: `url.origin !==
@@ -29,8 +29,8 @@ async function seed(page: Page): Promise<{ path: string; id: (s: string) => stri
     id: id(`t${i}`), kind: 'tile', type: 'link', name: `Tile ${i}`, url: `https://t${i}.example.lan/`, icon,
     openMode: 'newtab', size: 'medium', order: i, placement: { x: (i % 6) * 2, y: 0, w: 2, h: 2 },
   }));
-  // A tile whose icon is still a web address on another site (as an old export carries it, Task 166):
-  // drawn as HOPS's generic picture, never loaded.
+  // A tile whose icon is a web address on another site (as an old export carries it): the import tries
+  // once to copy it in and removes it when it can't (Task 195); it is never loaded by the page.
   tiles.push({
     id: id('webicon'), kind: 'tile', type: 'link', name: 'Web icon', url: 'https://webicon.example.lan/', icon: '',
     iconUrl: 'https://pics.example.invalid/x.png', openMode: 'newtab', size: 'medium', order: tiles.length,
@@ -108,8 +108,10 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
   await expect(note).toContainText('![logo](https://pics.example.com/logo.png)');
   await expect(note.locator('img')).toHaveCount(0);
   await expect(page.locator('img[src*="pics.example.com"]')).toHaveCount(0);
-  // The web-address icon is HOPS's generic picture, and no picture of the other site is anywhere.
-  await expect(page.locator(`[data-node-id="${id('webicon')}"] img`).first()).toHaveAttribute('src', /^data:image\/svg\+xml,/);
+  // The web-address icon couldn't be copied in when the file was imported (Task 195), so it was removed:
+  // the tile shows HOPS's generic icon (drawn by HOPS, no picture), and no picture of the other site is anywhere.
+  await expect(page.locator(`[data-node-id="${id('webicon')}"] img`)).toHaveCount(0);
+  await expect(page.locator(`[data-node-id="${id('webicon')}"] svg`).first()).toBeVisible();
   await expect(page.locator('img[src*="pics.example.invalid"]')).toHaveCount(0);
   expect(await page.evaluate(() => [...document.querySelectorAll('*')].some((e) => getComputedStyle(e).backgroundImage.includes('pics.example.invalid')))).toBe(false);
 

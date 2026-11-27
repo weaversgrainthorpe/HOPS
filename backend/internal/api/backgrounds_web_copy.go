@@ -112,7 +112,7 @@ func fetchFailure(err error, largest string, limit int64) copyOutcome {
 		case fe.NotPicture:
 			return copyOutcome{Kind: whyNotPicture, Reason: "That address isn't a picture: " + fe.Reason}
 		case fe.Unreached:
-			return copyOutcome{Kind: whyUnreached, Reason: "Couldn't reach the site (" + fe.Reason + ")"}
+			return copyOutcome{Kind: whyUnreached, Reason: "Couldn't reach the site: " + fe.Reason}
 		case fe.Reason != "":
 			return copyOutcome{Kind: whyOther, Reason: capitalize(fe.Reason)}
 		}

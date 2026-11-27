@@ -240,7 +240,7 @@
         <Icon icon="mdi:alert-outline" width="18" />
         <span>
           HOPS's database is sound, but {outsideTotal === 1 ? '1 picture is' : `${formatCount(outsideTotal)} pictures are`} at a web address on another
-          site ({when(last.checkedAt)}). They are listed below, with Remove them.
+          site ({when(last.checkedAt)}). {outsideTotal === 1 ? 'It is' : 'They are'} listed below, with Remove them.
         </span>
       </div>
     {:else if view === 'backups' && last}
