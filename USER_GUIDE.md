@@ -2388,8 +2388,8 @@ instead, and the rest aren't there; see
 | **Decrease text size** / **Increase text size** (the two **A** buttons) | always (in ☰ on a phone) | *Small*, *Medium*, *Large*, *Extra Large*. Dashboards and Settings both follow it. Kept in this browser. |
 | **Theme settings** | always (in ☰ on a phone) | **Brightness mode** (*Dark*, *Light*, *Auto*), **Theme preset** (Default, Metallic, Modern, Subtle, Cyberpunk, Sunset, Ocean, Forest), **Show recently used** and **Clear history**. The page shows each mode and preset as you click it; click **Save** to keep it, or **Cancel** to put back what you had. Dashboards and Settings pages, the Settings menu included, follow it. Kept in this browser. |
 | **Export dashboards** | while editing, in a window at least 720 px wide | Opens **Export dashboards**: every dashboard, or any one. See [Export](#export). |
-| **Help** | always (in ☰ on a phone) | Keyboard shortcuts and features. |
-| **About HOPS** | always (in ☰ on a phone) | The version, whether a [newer HOPS](#newer-versions) is out (signed in, a dot on the button when there is), the data folder (signed in), whether this browser has an [offline copy](#when-hops-cant-be-reached), and what HOPS can do. |
+| **Help** | always (in ☰ on a phone, or when the top bar runs out of room) | Keyboard shortcuts and features. |
+| **About HOPS** | always (in ☰ on a phone, or when the top bar runs out of room) | The version; signed in, also whether a [newer HOPS](#newer-versions) is out (a dot on the button when there is) and the data folder; whether this browser has an [offline copy](#when-hops-cant-be-reached), and what HOPS can do. |
 | **pencil** / **Editing** | on dashboards (signed out, unless hidden by the setting below), not on phones; signed in, only in a window at least 720 px wide (narrower, a greyed-out button in its place says so when you click, tap or point at it) | Sign in, or enter and leave edit mode. |
 | **Settings** (gear) | always, unless hidden while signed out by **Show the edit and Settings buttons to visitors** (an installed HOPS app always keeps it); only in a window at least 720 px wide | Settings (asks you to sign in). Signed in, it has a small green dot to show you're signed in. |
 | **Sign out** | signed in, not on phones | Signs this browser out. |
@@ -3920,8 +3920,8 @@ turns sending on again when HOPS restarts. Dashboard exports don't include them.
 
 ### Newer versions
 
-**About HOPS** (the ⓘ button in the top bar; **Check now** is there once
-you're signed in) says, under the version, whether a newer HOPS was out the
+Signed in, **About HOPS** (the ⓘ button in the top bar) says, under the
+version, whether a newer HOPS was out the
 last time you pressed **Check now**. HOPS never checks by itself, so until you press it About
 HOPS says: *HOPS doesn't check by itself. Check now asks GitHub for the
 latest version; it sends nothing about you, and GitHub sees this server's IP
@@ -3944,7 +3944,8 @@ address.* After a check it says what was found and when:
 **Check now** asks GitHub (at most once a minute). It is the only thing
 that does: HOPS never asks GitHub on its own, not at start-up, not on a
 timer, and not when someone who isn't signed in opens a page. The dot on
-the ⓘ button shows only while your last check found a newer version.
+the ⓘ button shows only while your last check found a newer version. People who aren't signed in see
+only which version this is: nothing about newer versions.
 
 **What is sent.** The number of HOPS's latest full release is requested
 (never a test version). The request names only the HOPS version

@@ -9,6 +9,7 @@
   import { offlineCopy, offlineCopyLine } from '$lib/stores/offlineCopy';
   import { isAuthenticated } from '$lib/stores/auth';
   import Button from '$lib/components/shared/Button.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
   import { latestVersion, latestLine, refreshLatestVersion, checkLatestNow } from '$lib/stores/latestVersion';
 
   interface Props {
@@ -18,17 +19,25 @@
   let { onClose }: Props = $props();
 
   let backendVersion = $state('...');
+  /** Why the HOPS server's version couldn't be read (null: read, or still asking). */
+  let versionError = $state<{ what: string; error: string; whole: boolean } | null>(null);
   let dataDir = $state('...');
   const frontendVersion = __APP_VERSION__;
 
-  onMount(async () => {
+  // Can't reach HOPS, or it answered with an error: the shared couldn't-load look, with Retry (tenet 12).
+  async function loadVersion() {
     try {
       const data = await getBackendVersion();
       backendVersion = data.version || 'Unknown (the server sent no version)';
+      versionError = null;
     } catch (e) {
-      backendVersion = isServerDown(e) ? "Can't reach the HOPS server" : "Couldn't ask HOPS for its version. Reload the page.";
+      backendVersion = '...';
+      versionError = isServerDown(e)
+        ? { what: "the HOPS server's version", error: "the server can't be reached", whole: false }
+        : { what: "the HOPS server's version", error: "Couldn't ask HOPS for its version", whole: true };
     }
-  });
+  }
+  onMount(() => void loadVersion());
 
   // The data folder is the admin's (GET /api/about is admin-only): About is for everyone (owner, 2026-11-27),
   // but a visitor's never asks for it, and shows no Data folder line. Signing in while About is open asks then.
@@ -46,7 +55,13 @@
   });
 
   // The latest HOPS on GitHub, as the last Check now found it (this only reads HOPS's memory; HOPS asks GitHub only when Check now is pressed): one line in normal text.
-  onMount(() => {
+  // A visitor's About says nothing about newer versions (owner, 2026-11-27: "A visitor's About shows which
+  // version this is, and nothing about checking for newer versions, which only the admin can do."), and
+  // never asks.
+  let askedLatest = false;
+  $effect(() => {
+    if (!$isAuthenticated || askedLatest) return;
+    askedLatest = true;
     void refreshLatestVersion();
   });
   let latest = $derived(latestLine($latestVersion, new Date(hopsNow()), $dateStyle));
@@ -82,7 +97,12 @@
     <div class="version-info">
       <!-- The same comparison as the mismatch banner (uiVersionMismatch): a pre-release label ("-rc1") is the
            server's only, so 3.2.0-rc1 and 3.2.0 are one version, shown with its label. -->
-      {#if backendVersion.split('-')[0] === frontendVersion || backendVersion === '...'}
+      {#if versionError}
+        <div class="version-item">
+          <span class="caption">This page</span>
+          <span class="value">{@render versionText(frontendVersion)}</span>
+        </div>
+      {:else if backendVersion.split('-')[0] === frontendVersion || backendVersion === '...'}
         <div class="version-item">
           <span class="caption">Version</span>
           <span class="value">{@render versionText(backendVersion === '...' ? frontendVersion : backendVersion)}</span>
@@ -99,30 +119,35 @@
       {/if}
     </div>
 
-    <div class="latest" class:error={latest.tone === 'error' && !checkingNow} data-testid="latest-version">
-      <p>
-        {#if checkingNow}
-          Checking GitHub…
-        {:else}
-          {#if latest.tone === 'error'}<Icon icon="mdi:alert-circle-outline" width="16" class="latest-icon" />{/if}
-          {latest.text}{#if latest.version}<strong>{latest.version}</strong>{'. '}{/if}{#if latest.link}<a
-              href={latest.link.href}
-              target={latest.link.newTab ? '_blank' : undefined}
-              rel={latest.link.newTab ? 'noopener noreferrer' : undefined}
-              onclick={latest.link.newTab ? undefined : onClose}>{latest.link.label}</a
-            >{/if}{#if latest.note}{' '}<span class="latest-note">{latest.note}</span>{/if}
+    {#if versionError}
+      <LoadError what={versionError.what} error={versionError.error} whole={versionError.whole} onretry={loadVersion} />
+    {/if}
+
+    <!-- The newer-version line and Check now: the signed-in admin's only. -->
+    {#if $isAuthenticated}
+      <div class="latest" class:error={latest.tone === 'error' && !checkingNow} data-testid="latest-version">
+        <p>
+          {#if checkingNow}
+            Checking GitHub…
+          {:else}
+            {#if latest.tone === 'error'}<Icon icon="mdi:alert-circle-outline" width="16" class="latest-icon" />{/if}
+            {latest.text}{#if latest.version}<strong>{latest.version}</strong>{'. '}{/if}{#if latest.link}<a
+                href={latest.link.href}
+                target={latest.link.newTab ? '_blank' : undefined}
+                rel={latest.link.newTab ? 'noopener noreferrer' : undefined}
+                onclick={latest.link.newTab ? undefined : onClose}>{latest.link.label}</a
+              >{/if}{#if latest.note}{' '}<span class="latest-note">{latest.note}</span>{/if}
+          {/if}
+        </p>
+        {#if latest.lastKnown && !checkingNow}
+          <p class="last-known">{latest.lastKnown}</p>
         {/if}
-      </p>
-      {#if latest.lastKnown && !checkingNow}
-        <p class="last-known">{latest.lastKnown}</p>
-      {/if}
-      {#if $isAuthenticated}
         <p class="check-now-row">
           <Button variant="secondary" size="small" icon="mdi:update" loading={checkingNow} onclick={checkNow}>Check now</Button>
           {#if checkNowRefused}<span class="check-now-refused" role="status">{checkNowRefused}</span>{/if}
         </p>
-      {/if}
-    </div>
+      </div>
+    {/if}
 
     <!-- What the offline copy is and its state, in the latest-version line's normal text, beside the data folder. -->
     <p class="offline-copy" class:error={offline.tone === 'error'} data-testid="offline-copy">

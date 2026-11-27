@@ -325,6 +325,71 @@ describe('Navbar on a phone: one ☰ menu', () => {
 	});
 });
 
+// Task 193 (owner 2026-11-27): "When the bar runs out of room, a ☰ button appears and Help and About move into
+// it, exactly as on phones." The bar measures as if it were short of room until Help and About have left it
+// (the squeeze level that used to hide them): then ☰ is there, holding Help and About only; text size and
+// theme stay in the bar.
+describe('Navbar wider than a phone, short of room: Help and About move into ☰', () => {
+	let restore: (() => void) | null = null;
+	beforeEach(() => {
+		phoneWidth(false);
+		const sw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+		const cw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+		Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return 600; } });
+		Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+			configurable: true,
+			get(this: HTMLElement) {
+				// Short of room while Help or About is still a button in the bar.
+				if (this.classList.contains('nav-content')) return this.querySelector('.help-btn, .about-btn') ? 700 : 600;
+				return 0;
+			}
+		});
+		restore = () => {
+			if (sw) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', sw);
+			else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth;
+			if (cw) Object.defineProperty(HTMLElement.prototype, 'clientWidth', cw);
+			else delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+		};
+	});
+	afterEach(() => restore?.());
+
+	for (const signedIn of [false, true]) {
+		it(`${signedIn ? 'signed in' : 'signed out'}: ☰ holds Help then About HOPS; text size and theme stay in the bar`, async () => {
+			isAuthenticated.set(signedIn);
+			render(Navbar, {});
+			await waitFor(() => expect(menuBtn()).not.toBeNull());
+			expect(document.querySelector('.help-btn')).toBeNull();
+			expect(document.querySelector('.about-btn')).toBeNull();
+			for (const name of ['Decrease text size', 'Increase text size', 'Theme settings']) {
+				expect(screen.getByRole('button', { name }), name).toBeTruthy();
+			}
+			const m = await openMenu();
+			expect(rows(m)).toEqual(['Help', 'About HOPS']);
+			await fireEvent.click(within(m).getByRole('menuitem', { name: 'Help' }));
+			await tick();
+			expect(screen.getByRole('dialog', { name: /Help|Keyboard/i })).toBeTruthy();
+		});
+	}
+
+	it('a newer HOPS, signed in: the dot on ☰ and in the About row, as on a phone', async () => {
+		latest.state = 'newer';
+		isAuthenticated.set(true);
+		render(Navbar, {});
+		await waitFor(() => expect(menuBtn()!.querySelector('[data-testid="menu-newer-dot"]')).not.toBeNull());
+		const m = await openMenu();
+		expect(within(m).getByRole('menuitem', { name: ABOUT_LABEL_NEWER }).querySelector('.menu-dot')).not.toBeNull();
+	});
+
+	it('a newer HOPS, signed out: no dot on ☰ or in the About row', async () => {
+		latest.state = 'newer';
+		render(Navbar, {});
+		await waitFor(() => expect(menuBtn()).not.toBeNull());
+		expect(menuBtn()!.querySelector('[data-testid="menu-newer-dot"]')).toBeNull();
+		const m = await openMenu();
+		expect(within(m).getByRole('menuitem', { name: ABOUT_LABEL }).querySelector('.menu-dot')).toBeNull();
+	});
+});
+
 describe('Navbar wider than a phone: unchanged', () => {
 	beforeEach(() => phoneWidth(false));
 

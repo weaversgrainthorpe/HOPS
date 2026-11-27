@@ -290,7 +290,7 @@ test.describe('the text-size buttons on phones', () => {
       }
     }
   });
-  test('☰ at 375 x 812 and at 320 with the largest text: its items in order, its keys, Escape back to ☰, a press outside closes it; wider than a phone there is no ☰', async ({ page, context }) => {
+  test('☰ at 375 x 812 and at 320 with the largest text: its items in order, its keys, Escape back to ☰, a press outside closes it; wider than a phone ☰ holds only Help and About', async ({ page, context }) => {
     const d = await phoneDash(page, context, 'Home');
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(d.path);
@@ -349,9 +349,16 @@ test.describe('the text-size buttons on phones', () => {
     await reveal(page, '320');
     while (await down(page).isEnabled()) await down(page).click();
     await closeMenu(page);
-    // Wider than a phone: no ☰; the bar's own buttons are back.
+    // Wider than a phone: the bar's own buttons are back. A ☰ shows there only when the bar is short of room,
+    // and then holds Help and About only (Task 193).
     await page.setViewportSize({ width: 800, height: 812 });
-    await expect(menuBtn(page)).toHaveCount(0);
+    await expect(page.locator('.navbar').getByRole('button', { name: 'Increase text size' })).toBeVisible();
+    if (await menuBtn(page).isVisible()) {
+      await menuBtn(page).click();
+      const wide = await navMenu(page).evaluate((m) => [...m.children].map((el) => (el.querySelector('.switcher-name')?.textContent ?? '').trim()));
+      expect(wide, 'wider than a phone, ☰ holds Help and About only').toEqual(['Help', 'About HOPS']);
+      await closeMenu(page);
+    }
     await expect(page.locator('.navbar').getByRole('button', { name: 'Increase text size' })).toBeVisible();
     await expect(page.locator('.navbar').getByRole('button', { name: 'Theme settings' })).toBeVisible();
     await expect(page.locator('.navbar').getByRole('button', { name: 'Enter edit mode' })).toBeVisible();

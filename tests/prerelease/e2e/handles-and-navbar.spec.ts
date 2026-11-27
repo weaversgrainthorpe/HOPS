@@ -244,8 +244,10 @@ async function barHolds(page: Page, width: number, editing: boolean, label: stri
       expect(ov, `${label}: ${a.n} / ${b.n} overlap`).toBe(false);
     }
   }
-  // Every control is still in the bar (compact, never moved into another menu), at a tappable size.
-  const names = ['Search', 'Decrease text size', 'Increase text size', 'Theme settings', editing ? 'Exit edit mode' : 'Enter edit mode', 'Help', 'About HOPS', 'Sign out'];
+  // Every control is still in the bar (compact), at a tappable size; only Help and About may move into ☰
+  // (Task 193), and then ☰ holds them.
+  await helpAndAboutReachable(page, label);
+  const names = ['Search', 'Decrease text size', 'Increase text size', 'Theme settings', editing ? 'Exit edit mode' : 'Enter edit mode', 'Sign out'];
   if (editing) names.push('Export dashboards');
   for (const name of names) {
     const b = page.locator('.navbar .nav-right').getByRole('button', { name, exact: true });
@@ -268,6 +270,32 @@ async function barHolds(page: Page, width: number, editing: boolean, label: stri
   expect(Math.abs(t.mid - t.barMid), `${label}: the title is centred`).toBeLessThanOrEqual(1);
   // No link row, no More.
   await expect(page.locator('.navbar .nav-link, .navbar .nav-links, .navbar .nav-more-btn'), `${label}: no link row`).toHaveCount(0);
+}
+
+/** Help and About are buttons in the bar, or rows of a ☰ menu that opens: never neither (Task 193). */
+async function helpAndAboutReachable(page: Page, label: string) {
+  const right = page.locator('.navbar .nav-right');
+  const help = right.getByRole('button', { name: 'Help', exact: true });
+  const about = right.getByRole('button', { name: /^About HOPS/ });
+  const menuBtn = right.getByRole('button', { name: 'Menu', exact: true });
+  if (await menuBtn.isVisible()) {
+    await expect(help, `${label}: Help is in ☰, not also in the bar`).toHaveCount(0);
+    await expect(about, `${label}: About is in ☰, not also in the bar`).toHaveCount(0);
+    const bb = (await menuBtn.boundingBox())!;
+    expect(Math.min(bb.width, bb.height), `${label}: ☰ stays tappable`).toBeGreaterThanOrEqual(24);
+    await menuBtn.click();
+    const m = page.getByRole('menu', { name: 'Menu' });
+    await expect(m.getByRole('menuitem', { name: 'Help', exact: true }), `${label}: Help in ☰`).toBeVisible();
+    await expect(m.getByRole('menuitem', { name: /^About HOPS/ }), `${label}: About in ☰`).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(m).toHaveCount(0);
+  } else {
+    for (const b of [help, about]) {
+      await b.click({ trial: true, timeout: 3000 });
+      const bb = (await b.boundingBox())!;
+      expect(Math.min(bb.width, bb.height), `${label}: Help/About stay tappable`).toBeGreaterThanOrEqual(24);
+    }
+  }
 }
 
 /** Every dashboard, as the switcher lists them. */
@@ -331,6 +359,63 @@ test.describe('with room short, the navbar controls go compact — as far as the
     await expect(page.locator('.navbar .wordmark')).toBeVisible();
     await expect(page.locator('.navbar .logout-label')).toBeVisible();
     await barHolds(page, 1920, false, 'view at 1920 again');
+  });
+});
+
+// Task 193 (owner 2026-11-27): "When the bar runs out of room, a ☰ button appears and Help and About move into
+// it, exactly as on phones. One click away, never lost". Signed in and out, Medium and Extra large text, a
+// long dashboard name: at every width Help and About are buttons in the bar or rows of ☰, and the bar never
+// spills.
+test.describe('Help and About are never lost when the bar runs out of room', () => {
+  test('signed in and out, Medium and Extra large, 481–1280 px, a long name: in the bar or in ☰; the bar never spills', async ({ page, context, browser }) => {
+    test.setTimeout(120_000);
+    const name = 'The whole house and garden lab dashboard';
+    await plainDash(page, context, name);
+    const dashPath = ((await (await page.request.get('/api/config')).json()).dashboards as { name: string; path: string }[])
+      .find((d) => d.name === name)!.path;
+    const visitorCtx = await browser.newContext({
+      baseURL: test.info().project.use.baseURL, serviceWorkers: 'block', storageState: { cookies: [], origins: [] }
+    });
+    try {
+      const visitor = await visitorCtx.newPage();
+      for (const [who, p] of [['signed in', page], ['signed out', visitor]] as const) {
+        for (const size of ['medium', 'xlarge']) {
+          await p.setViewportSize({ width: 1280, height: 900 });
+          await p.goto(dashPath);
+          await p.evaluate((s) => localStorage.setItem('hops_text_size', s), size);
+          await p.reload();
+          await expect(p.locator('.navbar .center-title')).toContainText(name);
+          await expect(p.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
+          for (const width of [481, 600, 719, 720, 800, 1000, 1280]) {
+            const label = `${who}, ${size}, ${width} px`;
+            await p.setViewportSize({ width, height: 900 });
+            await settle(p);
+            await expect.poll(() => p.evaluate(() => {
+              const bar = document.querySelector('.navbar .nav-content') as HTMLElement;
+              return Math.max(document.documentElement.scrollWidth - document.documentElement.clientWidth, bar.scrollWidth - bar.clientWidth - 0.5);
+            }), { message: `${label}: the bar never spills`, timeout: 2000 }).toBeLessThanOrEqual(0);
+            await helpAndAboutReachable(p, label);
+          }
+        }
+        await p.evaluate(() => localStorage.setItem('hops_text_size', 'medium'));
+      }
+      // From the wider ☰ each opens, signed out at 600 px.
+      await visitor.setViewportSize({ width: 600, height: 900 });
+      await visitor.goto(dashPath);
+      await expect(visitor.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
+      const menuBtn = visitor.locator('.navbar').getByRole('button', { name: 'Menu', exact: true });
+      await expect(menuBtn).toBeVisible();
+      for (const [item, dlg] of [['Help', 'Help'], ['About HOPS', 'HOPS']] as const) {
+        await menuBtn.click();
+        await visitor.getByRole('menu', { name: 'Menu' }).getByRole('menuitem', { name: item, exact: true }).click();
+        const d = visitor.getByRole('dialog', { name: dlg });
+        await expect(d).toBeVisible();
+        await d.locator('.modal-header').getByRole('button', { name: 'Close' }).click();
+        await expect(d).toHaveCount(0);
+      }
+    } finally {
+      await visitorCtx.close();
+    }
   });
 });
 

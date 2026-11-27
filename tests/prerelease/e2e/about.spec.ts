@@ -120,7 +120,7 @@ test('About: Offline copy is a plain line, not a version box; the dialog wraps a
 
 // Task 193 (owner 2026-11-27): "help and about should always be visible", signed in or not. A visitor has Help
 // and About in the top bar at 1280 px and in ☰ at 400 px, each opens, About has no Check now and no
-// data folder, and neither asks HOPS for anything only the admin may see (no refused request, no message).
+// data folder and nothing about newer versions, and neither asks HOPS for anything only the admin may see (no refused request, no message).
 test('signed out: Help and About are in the top bar (1280 px) and in ☰ (400 px), and each opens', async ({ browser }) => {
   const ctx = await browser.newContext({
     baseURL: test.info().project.use.baseURL, serviceWorkers: 'block', storageState: { cookies: [], origins: [] },
@@ -149,7 +149,9 @@ test('signed out: Help and About are in the top bar (1280 px) and in ☰ (400 px
       await open('About HOPS');
       const about = page.getByRole('dialog', { name: 'HOPS' });
       await expect(about).toBeVisible();
-      await expect(about.getByTestId('latest-version')).not.toContainText('Loading');
+      // Which version this is, and nothing about newer versions (owner, 2026-11-27).
+      await expect(about.locator('.version-item').first()).toBeVisible();
+      await expect(about.getByTestId('latest-version')).toHaveCount(0);
       await expect(about.getByRole('button', { name: 'Check now' })).toHaveCount(0);
       await expect(about.locator('.data-dir')).toHaveCount(0);
       await expect(about.locator('.features li')).toHaveCount(FEATURES.length);

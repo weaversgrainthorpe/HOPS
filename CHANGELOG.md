@@ -526,8 +526,11 @@ background picker and message in HOPS look and read the same.
   text size, theme, Help and About HOPS; Settings, editing and signing in need a
   tablet or computer, and a phone that was signed in is signed out.
 - **Help and About HOPS for everyone.** People who aren't signed in have
-  **Help** and **About HOPS** in the top bar too. **Check now**, the
-  newer-version dot and the data folder stay for the signed-in admin.
+  **Help** and **About HOPS** in the top bar too. When the top bar runs out
+  of room, a **☰** button holds Help and About, as on a phone, instead of
+  hiding them. Newer versions (the line, **Check now** and the dot) and the
+  data folder stay for the signed-in admin. If About can't reach HOPS, it
+  says so with **Retry**.
 - **Admin only dashboards.** Tick **Admin only** in Edit dashboard ›
   Settings, and HOPS never shows that dashboard, its tiles or its address
   to anyone who isn't signed in.

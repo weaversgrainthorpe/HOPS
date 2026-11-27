@@ -38,6 +38,9 @@ test('a signed-in admin sees the dot and the line; nothing in the bar moves', as
   const plain = page.getByRole('button', { name: 'About HOPS', exact: true });
   await expect(plain).toBeVisible();
   await expect(page.getByTestId('newer-dot')).toHaveCount(0);
+  // The bar is measured once the dashboard is in it (its Home/Away and pencil come with the dashboard).
+  await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
+  await expect(page.locator('.navbar .edit-toggle')).toBeVisible();
   const before = await barBoxes(page);
 
   await page.unroute('**/api/version/latest');
@@ -46,6 +49,8 @@ test('a signed-in admin sees the dot and the line; nothing in the bar moves', as
   const about = page.getByRole('button', { name: 'About HOPS — a newer version is available', exact: true });
   await expect(about).toBeVisible();
   await expect(about.getByTestId('newer-dot')).toBeVisible();
+  await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
+  await expect(page.locator('.navbar .edit-toggle')).toBeVisible();
   expect(await barBoxes(page), 'the dot is an overlay: the bar does not move').toEqual(before);
 
   await about.click();
@@ -70,7 +75,7 @@ test('before any check: HOPS says it does not check by itself, and there is no d
   await expect(line).toContainText("GitHub sees this server's IP address");
 });
 
-test("a viewer has About, but doesn't see the dot or the line until About opens, and has no Check now", async ({ browser }) => {
+test("a viewer has About, but never sees the dot, the newer-version line or Check now", async ({ browser }) => {
   const ctx = await browser.newContext({
     baseURL: test.info().project.use.baseURL, serviceWorkers: 'block', storageState: { cookies: [], origins: [] }
   });
@@ -86,5 +91,10 @@ test("a viewer has About, but doesn't see the dot or the line until About opens,
   const dlg = page.getByRole('dialog', { name: 'HOPS' });
   await expect(dlg).toBeVisible();
   await expect(dlg.getByRole('button', { name: 'Check now' })).toHaveCount(0);
+  // Owner 2026-11-27: "A visitor's About shows which version this is, and nothing about checking for newer
+  // versions, which only the admin can do."
+  await expect(dlg.locator('.version-item').first()).toBeVisible();
+  await expect(dlg.getByTestId('latest-version')).toHaveCount(0);
+  await expect(dlg).not.toContainText('3.2.1');
   await ctx.close();
 });

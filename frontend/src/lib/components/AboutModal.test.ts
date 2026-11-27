@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('$lib/utils/api', () => ({
   getBackendVersion: vi.fn(async () => ({ version: '3.0.0' })),
@@ -83,7 +83,7 @@ describe('AboutModal data folder', () => {
     isAuthenticated.set(false);
     vi.mocked(getAbout).mockClear();
     render(AboutModal, { onClose: () => {} });
-    await screen.findByText(/^You have the latest HOPS/);
+    await waitFor(() => expect(getBackendVersion).toHaveBeenCalled());
     expect(screen.queryByText(/Data folder:/)).toBeNull();
     expect(document.querySelector('.data-dir')).toBeNull();
     expect(getAbout).not.toHaveBeenCalled();
@@ -92,7 +92,7 @@ describe('AboutModal data folder', () => {
   it('signed out: no Check now button, and the version line and features are still there', async () => {
     isAuthenticated.set(false);
     render(AboutModal, { onClose: () => {} });
-    await screen.findByText(/^You have the latest HOPS/);
+    await waitFor(() => expect(getBackendVersion).toHaveBeenCalled());
     expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull();
     expect(document.querySelector('.version-info .version-item')).not.toBeNull();
     expect(screen.getByRole('heading', { name: 'Features' })).toBeTruthy();
@@ -100,22 +100,37 @@ describe('AboutModal data folder', () => {
 });
 
 describe('AboutModal backend version', () => {
-  it("says it can't reach the server, not a bare Error", async () => {
-    vi.mocked(getBackendVersion).mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    render(AboutModal, { onClose: () => {} });
-    expect(await screen.findByText("Can't reach the HOPS server")).toBeTruthy();
-  });
+  // Can't reach HOPS: the shared couldn't-load look, with Retry (tenet 12; Task 193), for everyone.
+  const DOWN = "Couldn't load the HOPS server's version: the server can't be reached.";
+  for (const signedIn of [false, true]) {
+    it(`says it can't reach the server, with Retry, not a bare Error (${signedIn ? 'signed in' : 'signed out'})`, async () => {
+      isAuthenticated.set(signedIn);
+      vi.mocked(getBackendVersion).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      render(AboutModal, { onClose: () => {} });
+      const alert = await screen.findByRole('alert');
+      expect(alert.hasAttribute('data-load-error')).toBe(true);
+      expect(alert.textContent).toContain(DOWN);
+      expect(screen.getByText('This page')).toBeTruthy();
+      // Retry asks again; the answer replaces the message.
+      vi.mocked(getBackendVersion).mockResolvedValueOnce({ version: __APP_VERSION__ } as never);
+      await fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+      expect(screen.getByText('Version')).toBeTruthy();
+      isAuthenticated.set(false);
+    });
+  }
   it('a proxy with the backend down is the same', async () => {
     vi.mocked(getBackendVersion).mockRejectedValueOnce(new HttpStatusError('down', 502));
     render(AboutModal, { onClose: () => {} });
-    expect(await screen.findByText("Can't reach the HOPS server")).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toContain(DOWN);
   });
-  it('a server that answers with an error stays an error', async () => {
+  it('a server that answers with an error stays an error, with Retry', async () => {
     vi.mocked(getBackendVersion).mockRejectedValueOnce(new HttpStatusError('broken', 500));
     render(AboutModal, { onClose: () => {} });
-    expect(await screen.findByText("Couldn't ask HOPS for its version. Reload the page.")).toBeTruthy();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain("Couldn't ask HOPS for its version.");
+    expect(within(alert).getByRole('button', { name: 'Retry' })).toBeTruthy();
     expect(screen.getByText('This page')).toBeTruthy();
-    expect(screen.getByText('HOPS server')).toBeTruthy();
   });
   it('an rc server with the same version is one Version line, its label shown (fix round 1, I-5)', async () => {
     vi.mocked(getBackendVersion).mockResolvedValueOnce({ version: `${__APP_VERSION__}-rc1` } as never);
@@ -198,6 +213,10 @@ describe('AboutModal is the shared dialog', () => {
 describe('AboutModal latest version line', () => {
   const line = () => screen.getByTestId('latest-version');
   const now = new Date().toISOString();
+  // The line is the admin's (owner 2026-11-27: "A visitor's About shows which version this is, and nothing
+  // about checking for newer versions, which only the admin can do."): these run signed in.
+  beforeEach(() => isAuthenticated.set(true));
+  afterEach(() => isAuthenticated.set(false));
 
   it('newer: the version and a link to its release page in a new tab, in normal text', async () => {
     isAuthenticated.set(true);
@@ -232,12 +251,16 @@ describe('AboutModal latest version line', () => {
     isAuthenticated.set(false);
   });
 
-  it('never: a viewer reads the same words and has no Check now button', async () => {
+  it('signed out: no newer-version line and no Check now, and HOPS is never asked about newer versions', async () => {
     isAuthenticated.set(false);
-    vi.mocked(getLatestVersion).mockResolvedValueOnce({ state: 'never', current: '3.0.0', stale: false });
+    vi.mocked(getLatestVersion).mockClear();
     render(AboutModal, { onClose: () => {} });
-    await waitFor(() => expect(line().textContent).toContain("HOPS doesn't check by itself."));
+    await waitFor(() => expect(getBackendVersion).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByTestId('latest-version')).toBeNull();
+    expect(screen.queryByText(/A newer HOPS is available|check by itself|You have the latest HOPS|Couldn't ask HOPS about newer/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull();
+    expect(getLatestVersion).not.toHaveBeenCalled();
   });
 
   it('checking', async () => {
@@ -269,7 +292,7 @@ describe('AboutModal latest version line', () => {
   it('Check now: admin only; a refusal is said', async () => {
     isAuthenticated.set(false);
     const { unmount } = render(AboutModal, { onClose: () => {} });
-    await screen.findByText(/^You have the latest HOPS/);
+    await screen.findByText('Features');
     expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull();
     unmount();
 

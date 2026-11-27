@@ -312,9 +312,14 @@
   // (text size always there, so a user who enlarged the text can always make it smaller); the levels then
   // only take the gaps, the version and the title's size.
   const MAX_COMPACT = 7;
+  /** The level at which Help and About leave the bar for a ☰ menu (Task 193; before, they were hidden here).
+   *  fitBar measures each level as drawn, so the ☰ button's own width is counted. */
+  const HELP_MENU_LEVEL = 5;
   let navContentEl = $state<HTMLElement | null>(null);
   let titleEl = $state<HTMLElement | null>(null);
   let compact = $state(0);
+  /** Wider than a phone and short of room: Help and About are in ☰ (a phone's ☰ always holds them). */
+  let helpInMenu = $derived(!phone && compact >= HELP_MENU_LEVEL);
   let fitting = false;
   let fitAgain = false;
   /** While fitBar measures, the controls' transitions are off: a button mid-animation (a padding or
@@ -481,13 +486,14 @@
       if (navMenuOpen && document.activeElement instanceof HTMLButtonElement && document.activeElement.disabled) navMenuItems()[0]?.focus();
     });
   }
-  // Going to another page, or a screen wider than a phone (no ☰), closes it.
+  // Going to another page, or no ☰ any more (wider than a phone with room for Help and About), closes it.
   $effect(() => {
     void currentPath;
     untrack(() => closeNavMenu());
   });
+  // (Not while fitBar tries each level in turn: only the level it settles on counts.)
   $effect(() => {
-    if (!phone) untrack(() => closeNavMenu());
+    if (!phone && !helpInMenu && !measuring) untrack(() => closeNavMenu());
   });
 
   // What the bar holds: edit mode, signed in or not, the page, the title, the text size.
@@ -496,6 +502,106 @@
     untrack(() => void fitBar());
   });
 </script>
+
+{#snippet navMenu(full: boolean)}
+  <!-- ☰ (Tasks 91 and 92, 193): on a phone it holds Text size, Theme, Help and About; on a wider screen whose bar
+       has run out of room, Help and About only (owner, 2026-11-27: "When the bar runs out of room, a ☰ button
+       appears and Help and About move into it, exactly as on phones."). Its look and keys are the dashboard
+       switcher's. -->
+  <div class="nav-menu">
+    <button
+      type="button"
+      class="nav-menu-btn"
+      bind:this={navMenuBtn}
+      aria-label="Menu"
+      title="Menu"
+      aria-haspopup="menu"
+      aria-expanded={navMenuOpen}
+      aria-controls={navMenuOpen ? 'nav-phone-menu' : undefined}
+      onclick={() => (navMenuOpen ? closeNavMenu() : void openNavMenu('first'))}
+      onkeydown={onNavMenuBtnKey}
+    >
+      <span class="icon-wrapper">
+        <Icon icon="mdi:menu" width="32" height="32" />
+      </span>
+      {#if newerDot}
+        <!-- About's dot, on ☰ too: a newer HOPS is out. -->
+        <span class="newer-dot" data-testid="menu-newer-dot" aria-hidden="true"></span>
+      {/if}
+    </button>
+    {#if navMenuOpen}
+      <!-- svelte-ignore a11y_interactive_supports_focus -->
+      <div
+        class="switcher-menu nav-menu-list"
+        id="nav-phone-menu"
+        role="menu"
+        aria-label="Menu"
+        style:--menu-shift="{navMenuShift}px"
+        style:--page-width={menuPageWidth ? `${menuPageWidth}px` : null}
+        bind:this={navMenuEl}
+        onkeydown={onNavMenuKey}
+      >
+        {#if full}
+          <div class="switcher-item nav-menu-row" role="group" aria-label="Text size: {textSizeConfigs[$textSize].label}">
+            <span class="switcher-mark" aria-hidden="true"><Icon icon="mdi:format-size" width="18" height="18" /></span>
+            <span class="switcher-name">Text size</span>
+            <span class="text-size-controls" title="Text size: {textSizeConfigs[$textSize].label}">
+              <button
+                type="button"
+                role="menuitem"
+                tabindex="-1"
+                onclick={() => textSizeFromMenu(decreaseTextSize)}
+                class="text-size-btn"
+                disabled={!canDecrease($textSize)}
+                aria-label="Decrease text size"
+                title="Decrease text size"
+              >
+                <span class="text-size-icon small">A</span>
+                <Icon icon="mdi:arrow-down" width="10" height="10" class="text-size-arrow" />
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                tabindex="-1"
+                onclick={() => textSizeFromMenu(increaseTextSize)}
+                class="text-size-btn"
+                disabled={!canIncrease($textSize)}
+                aria-label="Increase text size"
+                title="Increase text size"
+              >
+                <span class="text-size-icon large">A</span>
+                <Icon icon="mdi:arrow-up" width="10" height="10" class="text-size-arrow" />
+              </button>
+            </span>
+          </div>
+          <button type="button" role="menuitem" tabindex="-1" class="switcher-item nav-menu-item" onclick={fromMenu(() => (showThemePicker = true))}>
+            <span class="switcher-mark" aria-hidden="true"><Icon icon={themeIcon} width="18" height="18" /></span>
+            <span class="switcher-name">Theme</span>
+          </button>
+        {/if}
+        <!-- Help and About are for everyone, signed in or not (owner, 2026-11-27); only the newer-version
+             dot is the admin's. -->
+        <button type="button" role="menuitem" tabindex="-1" class="switcher-item nav-menu-item" onclick={fromMenu(() => (showHelp = true))}>
+          <span class="switcher-mark" aria-hidden="true"><Icon icon="mdi:help-circle-outline" width="18" height="18" /></span>
+          <span class="switcher-name">Help</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          tabindex="-1"
+          class="switcher-item nav-menu-item"
+          aria-label={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL}
+          title={newerDot ? ABOUT_LABEL_NEWER : undefined}
+          onclick={fromMenu(() => (showAbout = true))}
+        >
+          <span class="switcher-mark" aria-hidden="true"><Icon icon="mdi:information-outline" width="18" height="18" /></span>
+          <span class="switcher-name">{ABOUT_LABEL}</span>
+          {#if newerDot}<span class="menu-dot" aria-hidden="true"></span>{/if}
+        </button>
+      </div>
+    {/if}
+  </div>
+{/snippet}
 
 <svelte:window onpointerdown={onWindowPointerDown} />
 
@@ -629,99 +735,7 @@
       </button>
 
       {#if phone}
-        <!-- A phone: one ☰ menu for Text size, Theme, Help and About (Tasks 91 and 92). Its look and keys are
-             the dashboard switcher's. -->
-        <div class="nav-menu">
-          <button
-            type="button"
-            class="nav-menu-btn"
-            bind:this={navMenuBtn}
-            aria-label="Menu"
-            title="Menu"
-            aria-haspopup="menu"
-            aria-expanded={navMenuOpen}
-            aria-controls={navMenuOpen ? 'nav-phone-menu' : undefined}
-            onclick={() => (navMenuOpen ? closeNavMenu() : void openNavMenu('first'))}
-            onkeydown={onNavMenuBtnKey}
-          >
-            <span class="icon-wrapper">
-              <Icon icon="mdi:menu" width="32" height="32" />
-            </span>
-            {#if newerDot}
-              <!-- About's dot, on ☰ too: a newer HOPS is out. -->
-              <span class="newer-dot" data-testid="menu-newer-dot" aria-hidden="true"></span>
-            {/if}
-          </button>
-          {#if navMenuOpen}
-            <!-- svelte-ignore a11y_interactive_supports_focus -->
-            <div
-              class="switcher-menu nav-menu-list"
-              id="nav-phone-menu"
-              role="menu"
-              aria-label="Menu"
-              style:--menu-shift="{navMenuShift}px"
-              style:--page-width={menuPageWidth ? `${menuPageWidth}px` : null}
-              bind:this={navMenuEl}
-              onkeydown={onNavMenuKey}
-            >
-              <div class="switcher-item nav-menu-row" role="group" aria-label="Text size: {textSizeConfigs[$textSize].label}">
-                <span class="switcher-mark" aria-hidden="true"><Icon icon="mdi:format-size" width="18" height="18" /></span>
-                <span class="switcher-name">Text size</span>
-                <span class="text-size-controls" title="Text size: {textSizeConfigs[$textSize].label}">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    tabindex="-1"
-                    onclick={() => textSizeFromMenu(decreaseTextSize)}
-                    class="text-size-btn"
-                    disabled={!canDecrease($textSize)}
-                    aria-label="Decrease text size"
-                    title="Decrease text size"
-                  >
-                    <span class="text-size-icon small">A</span>
-                    <Icon icon="mdi:arrow-down" width="10" height="10" class="text-size-arrow" />
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    tabindex="-1"
-                    onclick={() => textSizeFromMenu(increaseTextSize)}
-                    class="text-size-btn"
-                    disabled={!canIncrease($textSize)}
-                    aria-label="Increase text size"
-                    title="Increase text size"
-                  >
-                    <span class="text-size-icon large">A</span>
-                    <Icon icon="mdi:arrow-up" width="10" height="10" class="text-size-arrow" />
-                  </button>
-                </span>
-              </div>
-              <button type="button" role="menuitem" tabindex="-1" class="switcher-item nav-menu-item" onclick={fromMenu(() => (showThemePicker = true))}>
-                <span class="switcher-mark" aria-hidden="true"><Icon icon={themeIcon} width="18" height="18" /></span>
-                <span class="switcher-name">Theme</span>
-              </button>
-              <!-- Help and About are for everyone, signed in or not (owner, 2026-11-27); only the newer-version
-                   dot is the admin's. -->
-              <button type="button" role="menuitem" tabindex="-1" class="switcher-item nav-menu-item" onclick={fromMenu(() => (showHelp = true))}>
-                <span class="switcher-mark" aria-hidden="true"><Icon icon="mdi:help-circle-outline" width="18" height="18" /></span>
-                <span class="switcher-name">Help</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                tabindex="-1"
-                class="switcher-item nav-menu-item"
-                aria-label={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL}
-                title={newerDot ? ABOUT_LABEL_NEWER : undefined}
-                onclick={fromMenu(() => (showAbout = true))}
-              >
-                <span class="switcher-mark" aria-hidden="true"><Icon icon="mdi:information-outline" width="18" height="18" /></span>
-                <span class="switcher-name">{ABOUT_LABEL}</span>
-                {#if newerDot}<span class="menu-dot" aria-hidden="true"></span>{/if}
-              </button>
-            </div>
-          {/if}
-        </div>
+        {@render navMenu(true)}
       {:else}
       <!-- Text size and theme: on every page the bar is on, Settings included (Task 40) — the same choice
            (this browser's) everywhere, so Settings follows them too. -->
@@ -763,22 +777,27 @@
         </button>
       {/if}
 
-      <!-- Help and About are for everyone, signed in or not (owner, 2026-11-27); only the newer-version dot
-           is the admin's. -->
-      <button onclick={() => showHelp = true} class="help-btn" title="Help" aria-label="Help">
-        <span class="icon-wrapper">
-          <Icon icon="mdi:help-circle-outline" width="32" height="32" />
-        </span>
-      </button>
+      {#if helpInMenu}
+        <!-- Short of room: Help and About move into ☰, as on a phone (owner, 2026-11-27). -->
+        {@render navMenu(false)}
+      {:else}
+        <!-- Help and About are for everyone, signed in or not (owner, 2026-11-27); only the newer-version dot
+             is the admin's. -->
+        <button onclick={() => showHelp = true} class="help-btn" title="Help" aria-label="Help">
+          <span class="icon-wrapper">
+            <Icon icon="mdi:help-circle-outline" width="32" height="32" />
+          </span>
+        </button>
 
-      <button onclick={() => showAbout = true} class="about-btn" title={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL} aria-label={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL}>
-        <span class="icon-wrapper">
-          <Icon icon="mdi:information-outline" width="32" height="32" />
-        </span>
-        {#if newerDot}
-          <span class="newer-dot" data-testid="newer-dot" aria-hidden="true"></span>
-        {/if}
-      </button>
+        <button onclick={() => showAbout = true} class="about-btn" title={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL} aria-label={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL}>
+          <span class="icon-wrapper">
+            <Icon icon="mdi:information-outline" width="32" height="32" />
+          </span>
+          {#if newerDot}
+            <span class="newer-dot" data-testid="newer-dot" aria-hidden="true"></span>
+          {/if}
+        </button>
+      {/if}
 
       {#if showPencil}
         <button
@@ -1398,8 +1417,8 @@
   }
   /* The bar never outgrows the screen (the page never scrolls sideways), at any width
      or text size: while it would, it steps down one level at a time (fitBar), least useful first —
-     tighter gaps, no wordmark, no "Editing" label, smaller buttons and Sign out as an icon, no
-     Help/About (still in Settings' reach for an admin), smaller text-size buttons (a phone keeps them
+     tighter gaps, no wordmark, no "Editing" label, smaller buttons and Sign out as an icon, Help
+     and About moved into a ☰ menu (Task 193: never hidden, signed in or not), smaller text-size buttons (a phone keeps them
      at 40 px and tightens the gaps, padding and the title's own chrome instead), and last the version
      (a phone: the title a touch smaller, a hidden title's "Dashboards" an icon). The text-size buttons
      are NEVER hidden, phones included (they are the only text-size control: a user who enlarged the
@@ -1472,10 +1491,7 @@
     transition: none !important;
   }
 
-  .c5 .help-btn,
-  .c5 .about-btn {
-    display: none;
-  }
+  /* Level 5 moves Help and About into ☰ (helpInMenu, Task 193): no CSS of its own. */
 
   /* Smaller, never hidden: still a 28 px tap target each (wider screens; a phone keeps 40 px). */
   @media (min-width: 481px) {
