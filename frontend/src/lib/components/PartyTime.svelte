@@ -54,6 +54,26 @@
     });
     return out.filter((w) => w.length > 0);
   });
+  // The words in groups that each stay on one row: a name in quote marks (a song's) is one group, so
+  // it is never torn across rows; every other word is a group of its own. A quote mark with no
+  // closing one leaves its words single, so they still wrap.
+  const phrases = $derived.by(() => {
+    const out: (typeof words)[] = [];
+    let open = false;
+    for (const word of words) {
+      const first = word[0].ch;
+      const last = word[word.length - 1].ch;
+      if (open) {
+        out[out.length - 1].push(word);
+        if (last === '"') open = false;
+      } else {
+        out.push([word]);
+        open = first === '"' && !(word.length > 1 && last === '"');
+      }
+    }
+    if (open) out.push(...out.pop()!.map((w) => [w]));
+    return out;
+  });
 
   // Status-light flicker (server room): every seventh letter (at most FLICKER_MAX_LETTERS), taking
   // turns, so now and then one letter dims. Letter place in the line -> its turn.
@@ -195,16 +215,20 @@
         <p class="tagline" data-testid="party-text" style="--shadow: {theme.text.shadow};">
           <span class="sr-only">{theme.tagline}</span>
           <span class="letters" aria-hidden="true">
-            {#each words as word, w (w)}
-              <span class="word">
-                {#each word as { ch, i } (i)}
-                  {#if motion}
-                    <span class="ch" class:flicker={flickerTurns.has(i)} style="--i: {i};{flickerTurns.has(i) ? ` --fd: ${flickerDelay(i)}s;` : ''}">
-                      {#each theme.text.colours as colour, k (k)}<span class="c" style="--k: {k}; color: {colour};">{ch}</span>{/each}
-                    </span>
-                  {:else}
-                    <span class="ch"><span class="c" style="color: {theme.text.colours[i % theme.text.colours.length]};">{ch}</span></span>
-                  {/if}
+            {#each phrases as phrase, p (p)}
+              <span class="phrase">
+                {#each phrase as word, w (w)}
+                  <span class="word">
+                    {#each word as { ch, i } (i)}
+                      {#if motion}
+                        <span class="ch" class:flicker={flickerTurns.has(i)} style="--i: {i};{flickerTurns.has(i) ? ` --fd: ${flickerDelay(i)}s;` : ''}">
+                          {#each theme.text.colours as colour, k (k)}<span class="c" style="--k: {k}; color: {colour};">{ch}</span>{/each}
+                        </span>
+                      {:else}
+                        <span class="ch"><span class="c" style="color: {theme.text.colours[i % theme.text.colours.length]};">{ch}</span></span>
+                      {/if}
+                    {/each}
+                  </span>
                 {/each}
               </span>
             {/each}
@@ -463,11 +487,17 @@
     letter-spacing: 0.03em;
   }
 
-  /* Rows break only between words; the gap is the space between them. */
+  /* Rows break only between words, never inside a quoted name; the gap is the space between them. */
   .letters {
     display: inline-flex;
     flex-wrap: wrap;
     justify-content: center;
+    column-gap: 0.4em;
+  }
+
+  .phrase {
+    display: inline-flex;
+    flex-wrap: nowrap;
     column-gap: 0.4em;
   }
 

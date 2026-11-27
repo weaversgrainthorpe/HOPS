@@ -97,14 +97,14 @@ test.describe('party time', () => {
 		}
 	});
 
-	test('the words are visibly apart, and on the narrowest window that edits (720 px) they wrap only between words', async ({ page }) => {
-		// The longest tagline (server room) where the build lets the test choose it.
+	test('the words are visibly apart, and on the narrowest window that edits (720 px) they wrap only between words, never inside a quoted name', async ({ page }) => {
+		// The longest tagline (disco) where the build lets the test choose it.
 		await page.goto('/');
-		if (!RELEASE) await page.evaluate((k) => sessionStorage.setItem(k, '2'), CYCLE_KEY);
+		if (!RELEASE) await page.evaluate((k) => sessionStorage.setItem(k, '4'), CYCLE_KEY);
 		// Entered at desktop width, then the screen narrows. The party runs only while editing, and a screen
 		// narrower than 720 px can't edit (Task 109), so 720 px is the narrowest it is seen at.
 		const theme = await trigger(page);
-		if (!RELEASE) expect(theme.id).toBe('server-room');
+		if (!RELEASE) expect(theme.id).toBe('disco');
 		const tagWords = theme.tagline.split(' ');
 		for (const width of [1280, 720]) {
 			await page.setViewportSize({ width, height: width === 720 ? 740 : 720 });
@@ -123,6 +123,12 @@ test.describe('party time', () => {
 			const letterGaps = first.slice(1).map((c, i) => c.l - first[i].r);
 			if (Math.abs(second[0].t - first[0].t) < 1) {
 				expect(second[0].l - first[first.length - 1].r, `width ${width}`).toBeGreaterThan(Math.max(0, ...letterGaps) + 4);
+			}
+			// A name in quote marks (the song) stays on one row.
+			const quoted = tagWords.flatMap((t, i) => (t.startsWith('"') ? [i] : []));
+			for (const start of quoted) {
+				const end = tagWords.findIndex((t, i) => i >= start && t.endsWith('"'));
+				for (let i = start + 1; i <= end; i++) expect(Math.abs(words[i][0].t - words[start][0].t), `width ${width}`).toBeLessThan(1);
 			}
 			// The hint sits under the tagline, on screen.
 			const hint = await page.getByTestId('party-hint').boundingBox();

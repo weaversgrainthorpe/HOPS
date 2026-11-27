@@ -51,11 +51,11 @@ const contrast = (a: string, b: string) => {
 describe('party themes (data)', () => {
 	it('five themes, in the owner order, with the owner taglines word for word', () => {
 		expect(PARTY_THEMES.map((t) => [t.id, t.tagline])).toEqual([
-			['disco', 'Party Time!'],
+			['disco', 'Party Time! They are playing our song: "At the HOP"'],
 			['space', 'In space, no one can hear you HOP.'],
-			['underwater', 'Hop in. The water’s lovely'],
-			['server-room', 'Have you tried hopping it off and on again?'],
-			['high-seas', 'All hops on deck!']
+			['underwater', 'HOP in. The water’s lovely'],
+			['server-room', 'Have you tried HOPping it off and on again?'],
+			['high-seas', 'All HOPS on deck!']
 		]);
 	});
 
@@ -366,7 +366,7 @@ describe('PartyTime', () => {
 	it('the tagline cycles every letter through its four colours, staggered, word by word', async () => {
 		const t = byId('space');
 		const { party } = await open({}, t);
-		const words = party!.querySelectorAll<HTMLElement>('.letters > .word');
+		const words = party!.querySelectorAll<HTMLElement>('.letters .word');
 		expect(Array.from(words, (w) => Array.from(w.querySelectorAll('.ch'), (c) => c.querySelector('.c')!.textContent).join(''))).toEqual(t.tagline.split(' '));
 		const letters = party!.querySelectorAll<HTMLElement>('.letters .ch');
 		expect(letters.length).toBe(t.tagline.replaceAll(' ', '').length);
@@ -374,6 +374,36 @@ describe('PartyTime', () => {
 		// The stagger counts places in the whole line: "space," starts at 3 ("In " is 0-2).
 		expect(words[1].querySelector<HTMLElement>('.ch')!.style.getPropertyValue('--i')).toBe('3');
 		expect(party!.querySelectorAll('.ch.flicker').length).toBe(0);
+	});
+
+	it('disco: the long line keeps its colon and quote marks with their words, every letter in the wave', async () => {
+		const t = byId('disco');
+		const { party } = await open({}, t);
+		const words = party!.querySelectorAll<HTMLElement>('.letters .word');
+		const drawn = Array.from(words, (w) => Array.from(w.querySelectorAll('.ch'), (c) => c.querySelector('.c')!.textContent).join(''));
+		expect(drawn).toEqual(['Party', 'Time!', 'They', 'are', 'playing', 'our', 'song:', '"At', 'the', 'HOP"']);
+		// The song's name, in its quote marks, is one group that never breaks across rows; every other
+		// word is a group of its own.
+		const groups = Array.from(party!.querySelectorAll<HTMLElement>('.letters > .phrase'), (g) => g.querySelectorAll('.word').length);
+		expect(groups).toEqual([1, 1, 1, 1, 1, 1, 1, 3]);
+		expect(party!.querySelectorAll('.letters .ch').length).toBe(t.tagline.replaceAll(' ', '').length);
+		// The stagger still counts places in the whole line: the opening quote mark starts at 39.
+		expect(words[7].querySelector<HTMLElement>('.ch')!.style.getPropertyValue('--i')).toBe(String(t.tagline.indexOf('"')));
+		expect(t.tagline.indexOf('"')).toBe(39);
+		// A screen reader hears the line once, whole.
+		expect(party!.querySelector('[data-testid="party-text"] .sr-only')!.textContent).toBe(t.tagline);
+	});
+
+	it('a one-word quote is a group of its own, and a quote mark never closed leaves its words free to wrap', async () => {
+		const groupsOf = async (tagline: string) => {
+			const { party, unmount } = await open({}, { ...byId('space'), tagline });
+			const got = Array.from(party!.querySelectorAll<HTMLElement>('.letters > .phrase'), (g) => g.querySelectorAll('.word').length);
+			unmount();
+			return got;
+		};
+		expect(await groupsOf('Say "hi" now')).toEqual([1, 1, 1]);
+		expect(await groupsOf('A "b c" d')).toEqual([1, 2, 1]);
+		expect(await groupsOf('A "b c d')).toEqual([1, 1, 1, 1]);
 	});
 
 	it('server room: now and then a letter flickers; never with reduced motion', async () => {

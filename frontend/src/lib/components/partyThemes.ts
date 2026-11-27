@@ -115,7 +115,7 @@ const pictures = (id: PartyTheme['id'], name: 'bunny' | 'hop' | 'extra') => ({
 export const PARTY_THEMES: readonly PartyTheme[] = [
   {
     id: 'disco',
-    tagline: 'Party Time!',
+    tagline: 'Party Time! They are playing our song: "At the HOP"',
     backdrop: `${dir('disco')}/backdrop.webp`,
     bunny: { ...pictures('disco', 'bunny'), move: 'none', alt: 'The HOPS bunny, dancing', dur: 0 },
     // The hop cones overhead in the top third, swinging either side of the mirror ball (the middle
@@ -170,7 +170,7 @@ export const PARTY_THEMES: readonly PartyTheme[] = [
   },
   {
     id: 'underwater',
-    tagline: 'Hop in. The water’s lovely',
+    tagline: 'HOP in. The water’s lovely',
     backdrop: `${dir('underwater')}/backdrop.webp`,
     // The diver paddles in place; hop fish swim across both ways at their own speeds and depths;
     // fronds wave along the sea floor.
@@ -210,7 +210,7 @@ export const PARTY_THEMES: readonly PartyTheme[] = [
   },
   {
     id: 'server-room',
-    tagline: 'Have you tried hopping it off and on again?',
+    tagline: 'Have you tried HOPping it off and on again?',
     backdrop: `${dir('server-room')}/backdrop.webp`,
     // The technician stands ready; a convoy of hop servers hops across the floor one after another,
     // and comes round again from the start after leaving.
@@ -236,7 +236,7 @@ export const PARTY_THEMES: readonly PartyTheme[] = [
   },
   {
     id: 'high-seas',
-    tagline: 'All hops on deck!',
+    tagline: 'All HOPS on deck!',
     backdrop: `${dir('high-seas')}/backdrop.webp`,
     // The pirate sways with the ship; hops in bottles drift across the sea, bobbing and tipping on
     // the waves: small and slow far out, just under the horizon, bigger and quicker close by.
