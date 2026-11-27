@@ -531,6 +531,21 @@ function groupOffsetNow(g: HourGroup, now: number): number {
 	return s.starts && s.ends && inSummer(day, s.starts, s.ends) ? s.offset : g.hours.std;
 }
 
+/** A pointed hour's time words now: the hour, its first time, and the rest (the other time, said as the label says it).
+ *  `first` is '' when HOPS's clock is unknown (`now` null); null for no hour. */
+function hourTimeParts(map: ZoneMapData, band: number, now: number | null, style: DateStyle): { hour: string; first: string; rest: string } | null {
+	const b = map.bands[band];
+	if (!b) return null;
+	const hour = offsetText(b.std);
+	if (now === null) return { hour, first: '', rest: '' };
+	const groups = b.groups.filter((g) => g.zones.some((z) => mayStandFor(map, z)));
+	const offsets = new Set((groups.length ? groups : b.groups).map((g) => groupOffsetNow(g, now)));
+	const summerTimes = [...offsets].filter((o) => o !== b.std).sort((x, y) => x - y).map((o) => formatTimeAtOffset(now, o, style));
+	if (!summerTimes.length) return { hour, first: formatTimeAtOffset(now, b.std, style), rest: '' };
+	if (!offsets.has(b.std)) return { hour, first: summerTimes.join(' or '), rest: ' (summer time is on)' };
+	return { hour, first: formatTimeAtOffset(now, b.std, style), rest: ` (${summerTimes.join(' or ')} where summer time is on)` };
+}
+
 /**
  * What pointing at an hour on the map says (Task 191, owner 2026-11-27, HOPS's usual hover label): the hour and its time
  * now, "UTC+1 · 14:02"; when some of its places are on summer time now and some aren't, both, "UTC+1 · 14:02 (15:02
@@ -538,14 +553,17 @@ function groupOffsetNow(g: HourGroup, now: number): number {
  * unknown (`now` null). Only places that may stand for the hour count (none in Antarctica), unless none may. '' for no hour.
  */
 export function hourTimeText(map: ZoneMapData, band: number, now: number | null, style: DateStyle = get(dateStyle)): string {
-	const b = map.bands[band];
-	if (!b) return '';
-	const hour = offsetText(b.std);
-	if (now === null) return hour;
-	const groups = b.groups.filter((g) => g.zones.some((z) => mayStandFor(map, z)));
-	const offsets = new Set((groups.length ? groups : b.groups).map((g) => groupOffsetNow(g, now)));
-	const summerTimes = [...offsets].filter((o) => o !== b.std).sort((x, y) => x - y).map((o) => formatTimeAtOffset(now, o, style));
-	if (!summerTimes.length) return `${hour} · ${formatTimeAtOffset(now, b.std, style)}`;
-	if (!offsets.has(b.std)) return `${hour} · ${summerTimes.join(' or ')} (summer time is on)`;
-	return `${hour} · ${formatTimeAtOffset(now, b.std, style)} (${summerTimes.join(' or ')} where summer time is on)`;
+	const p = hourTimeParts(map, band, now, style);
+	if (!p) return '';
+	return p.first ? `${p.hour} · ${p.first}${p.rest}` : p.hour;
+}
+
+/**
+ * The same time words for the keyboard's read-out, after "Time zone: UTC+1, with summer time." (review 1, finding 6): no
+ * hour again and no middle dot, "15:02 there now", or "15:02 there now (16:02 where summer time is on)". '' when HOPS's
+ * clock is unknown or for no hour: then the read-out says no time.
+ */
+export function hourTimeSaid(map: ZoneMapData, band: number, now: number | null, style: DateStyle = get(dateStyle)): string {
+	const p = hourTimeParts(map, band, now, style);
+	return p?.first ? `${p.first} there now${p.rest}` : '';
 }

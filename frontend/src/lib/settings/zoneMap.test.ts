@@ -31,6 +31,7 @@ import {
 	readZoneHours,
 	loadZoneHours,
 	hourTimeText,
+	hourTimeSaid,
 	zoneTimeNow,
 	zoneRowValue,
 	type ZoneHours,
@@ -611,6 +612,16 @@ describe("the time now in the row and on the map's hours", () => {
 		expect(hourTimeText(map, band(map, 60), null)).toBe('UTC+1');
 		expect(hourTimeText(map, -1, SUMMER)).toBe('');
 	});
+	// Review 1, finding 6: the keyboard's read-out says the hour once (in "Time zone: UTC+1, …"), then only the time words
+	// of the hover label, with no middle dot: "15:02 there now"; the other time after it, as the label has it.
+	it("the read-out's words: the hover label's time words, said as a sentence, with no hour and no dot; nothing with no clock", async () => {
+		const map = await loadZoneMap(readMapFileFromDisk);
+		expect(hourTimeSaid(map, band(map, 60), WINTER)).toBe('15:02 there now');
+		expect(hourTimeSaid(map, band(map, 60), SUMMER)).toBe('15:02 there now (16:02 where summer time is on)');
+		expect(hourTimeSaid(map, band(map, 60), SUMMER, 'us')).toBe('3:02 PM there now (4:02 PM where summer time is on)');
+		expect(hourTimeSaid(map, band(map, 60), null)).toBe('');
+		expect(hourTimeSaid(map, -1, SUMMER)).toBe('');
+	});
 	it("every place on the hour on summer time: that time, said; a place this browser doesn't know goes by the data's dates", () => {
 		const hours = new Map<string, ZoneHours>([
 			['Mars/North', { std: -210, summer: { offset: -150, starts: '03-08', ends: '11-01' } }],
@@ -623,6 +634,7 @@ describe("the time now in the row and on the map's hours", () => {
 		// The south: summer time from October to April.
 		expect(hourTimeText(map, band(map, 600), WINTER)).toBe('UTC+10 · 01:02 (summer time is on)');
 		expect(hourTimeText(map, band(map, 600), SUMMER)).toBe('UTC+10 · 00:02');
+		expect(hourTimeSaid(map, band(map, -210), SUMMER)).toBe('11:32 there now (summer time is on)');
 	});
 });
 

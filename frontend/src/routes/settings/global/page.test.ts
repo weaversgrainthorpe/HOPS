@@ -1083,8 +1083,18 @@ describe('/settings/global: Time zone', () => {
 			render(Page);
 			const frame = await screen.findByTestId('zone-map-frame');
 			await fireEvent.keyDown(frame, { key: 'ArrowRight' });
-			expect(screen.getByTestId('time-zone-said').textContent).toBe('Time zone: UTC+1, with summer time. UTC+1 · 15:02');
+			// The hour once, then the time (review 1, finding 6): no hour twice, no middle dot.
+			expect(screen.getByTestId('time-zone-said').textContent).toBe('Time zone: UTC+1, with summer time. 15:02 there now.');
 			expect((await label()).textContent?.trim()).toBe('UTC+1 · 15:02 now');
+		});
+
+		it("the arrow keys while HOPS's clock is unknown: the read-out says the hour and its summer time, and no time", async () => {
+			forgetServerClock();
+			listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'Europe/London', zones: [...ZONES, 'Europe/Andorra'] }] });
+			render(Page);
+			const frame = await screen.findByTestId('zone-map-frame');
+			await fireEvent.keyDown(frame, { key: 'ArrowRight' });
+			expect(screen.getByTestId('time-zone-said').textContent).toBe('Time zone: UTC+1, with summer time');
 		});
 
 		it("a zone this browser can't show times for: the row's usual words, no time", async () => {

@@ -543,6 +543,42 @@ describe('the Time zone map', () => {
 			expect(label()).toBeNull();
 		});
 
+		// Review 1, finding 2: put away by Escape or a click, the label stays away on that hour (pointer twitches, a new
+		// minute) until the pointer moves to another hour or leaves the map, as HOPS's hover label does on a tile.
+		it('Escape or a click puts it away until another hour or the pointer leaves', async () => {
+			show('Africa/Lagos');
+			const f = await frame();
+			const point = async (x: number, y: number) => {
+				await fireEvent.pointerMove(f, { clientX: x, clientY: y });
+				await tick();
+			};
+			await point(2750, 650);
+			vi.advanceTimersByTime(HOVER_DELAY_MS);
+			expect(label()).toBe('UTC+5:30 · 19:32');
+			await fireEvent.keyDown(document, { key: 'Escape' });
+			expect(label()).toBeNull();
+			await point(2751, 651);
+			vi.advanceTimersByTime(60_000);
+			await tick();
+			await point(2752, 652);
+			vi.advanceTimersByTime(HOVER_DELAY_MS * 3);
+			expect(label(), 'still away on the same hour, a minute on').toBeNull();
+			// Another hour: back.
+			await point(1850, 380);
+			vi.advanceTimersByTime(HOVER_DELAY_MS);
+			expect(label()).toBe('UTC+1 · 15:03 (16:03 where summer time is on)');
+			// A click (a press) puts it away too; leaving the map and coming back brings it back.
+			await fireEvent.pointerDown(f, { clientX: 1850, clientY: 380 });
+			expect(label()).toBeNull();
+			await point(1851, 381);
+			vi.advanceTimersByTime(HOVER_DELAY_MS * 3);
+			expect(label()).toBeNull();
+			await fireEvent.pointerLeave(f.closest('.pointing')!);
+			await point(1851, 381);
+			vi.advanceTimersByTime(HOVER_DELAY_MS);
+			expect(label()).toBe('UTC+1 · 15:03 (16:03 where summer time is on)');
+		});
+
 		it('it moves on at the turn of the minute, by HOPS\'s clock', async () => {
 			show('Africa/Lagos');
 			const f = await frame();
@@ -565,12 +601,12 @@ describe('the Time zone map', () => {
 			expect(label()).toBe('UTC+5:30');
 		});
 
-		it('the keyboard: the same words are given to the read-out when the arrow keys choose an hour; a click gives none', async () => {
+		it('the keyboard: the label\'s time words are given to the read-out (no hour, no dot) when the arrow keys choose an hour; a click gives none', async () => {
 			const { onpick, onsay } = show('Europe/Paris');
 			const f = await frame();
 			await fireEvent.keyDown(f, { key: 'ArrowLeft' });
 			expect(onpick).toHaveBeenLastCalledWith('Europe/London');
-			expect(onsay).toHaveBeenLastCalledWith('UTC · 15:02 (summer time is on)');
+			expect(onsay).toHaveBeenLastCalledWith('15:02 there now (summer time is on)');
 			onsay.mockClear();
 			await fireEvent.click(f, { clientX: 1850, clientY: 850 });
 			expect(onsay).not.toHaveBeenCalled();

@@ -486,9 +486,11 @@
   function sayZone(s: SettingDef) {
     if (s.type === 'time_zone') zoneSaid[s.key] = `Time zone: ${zoneHoursWords(String(drafts[s.key] ?? ''), get(loadedZoneMap))}`;
   }
-  /** An arrow key on the map chose an hour: the read-out also says what pointing at it says, its time now (Task 191). */
+  /** An arrow key on the map chose an hour: the read-out also says its time now, as pointing at it shows it (Task 191):
+   *  "Time zone: UTC+1, with summer time. 15:02 there now." (the hour once, no middle dot: review 1, finding 6); no time
+   *  while HOPS hasn't said its time. */
   function sayZoneTime(s: SettingDef, words: string) {
-    if (words && zoneSaid[s.key]) zoneSaid[s.key] = `${zoneSaid[s.key]}. ${words}`;
+    if (words && zoneSaid[s.key]) zoneSaid[s.key] = `${zoneSaid[s.key]}. ${words}.`;
   }
   /** The summer-time tick box (Task 185): ticked or not, the row's zone becomes that hour's zone of that kind (the place
    *  clicked when it is of that kind, else the hour's most common rules of that kind), so summer time is right. */

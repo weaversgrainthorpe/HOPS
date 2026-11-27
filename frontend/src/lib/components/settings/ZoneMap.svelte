@@ -26,6 +26,7 @@
     offsetText,
     zoneHoursOf,
     hourTimeText,
+    hourTimeSaid,
     bandIndexOf,
     bandStrips,
     bandZones,
@@ -55,7 +56,8 @@
     below?: Snippet;
     /** Told whether the row shows a drop-down of the hours as its value: the map too narrow to draw, or no map to draw. */
     onmode?: (narrow: boolean) => void;
-    /** An arrow key chose an hour: what pointing at it says ("UTC+1 · 14:02"), for the row's read-out (Task 191). */
+    /** An arrow key chose an hour: the time words pointing at it shows, without the hour ("14:02 there now"), for the row's
+     *  read-out (Task 191; '' while HOPS hasn't said its time). */
     onsay?: (words: string) => void;
   }
 
@@ -256,9 +258,10 @@
     if (!why) onpick(zone);
     return !why;
   }
-  /** An arrow key chose an hour: the row's read-out is given what pointing at it says (the time there now). */
+  /** An arrow key chose an hour: the row's read-out is given the time words pointing at it shows, "15:02 there now" (no
+   *  hour, no dot: the read-out has already said the hour; review 1, finding 6); '' while HOPS hasn't said its time. */
   function keyPick(band: number) {
-    if (pickHour(band) && map) onsay?.(hourTimeText(map, band, $hopsMinute, $dateStyle));
+    if (pickHour(band) && map) onsay?.(hourTimeSaid(map, band, $hopsMinute, $dateStyle));
   }
 
   function onclick(e: MouseEvent) {
@@ -333,8 +336,9 @@
          changes. role="application" is an interactive widget that handles its own keys; Svelte's a11y list doesn't
          know it. -->
     <!-- The map and its hours: pointing at an hour on either shows HOPS's hover label by the pointer, with the time there
-         (Task 191). -->
-    <div class="pointing" use:hoverCardAtPointer={pointedWords ? { name: pointedWords } : null}>
+         (Task 191). The hour is its place: put away (Escape, a click, a scroll), it stays away on that hour, even at a new
+         minute, until the pointer moves to another hour or leaves (review 1, finding 2). -->
+    <div class="pointing" use:hoverCardAtPointer={pointedWords ? { name: pointedWords, place: pointed ?? undefined } : null}>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
       class="frame"
