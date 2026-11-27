@@ -1219,9 +1219,8 @@
                         ? 'Places on this hour change their clocks on different dates. If yours is wrong, set it from a wider window, where you can click your own area on the map.'
                         : 'Places on this hour change their clocks on different dates. If yours is wrong, click your own area on the map.'}</p>
                   {/if}
-                  {#if perKeyError[s.key]}
-                    <p class="field-error" role="alert">{perKeyError[s.key]}</p>
-                  {/if}
+                  <!-- A refusal or a failed Save is said once, in the row's usual error place under its control, as on
+                       every Settings row (tenet 12; branch review W2): never again here. -->
                 {/if}
               {/snippet}
             </ZoneMap>

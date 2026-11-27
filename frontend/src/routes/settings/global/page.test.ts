@@ -1096,6 +1096,80 @@ describe('/settings/global: Time zone', () => {
 		});
 	});
 
+	describe('branch review W2: a refusal or a failed Save is said once, in the row, as on every Settings row', () => {
+		/** The alerts saying `text` (each one a screen reader reads out). */
+		const alertsSaying = (text: string) => [...document.querySelectorAll('[role="alert"]')].filter((e) => e.textContent?.includes(text));
+		const once = async (text: string) => {
+			await waitFor(() => expect(alertsSaying(text).length).toBeGreaterThan(0));
+			const shown = alertsSaying(text);
+			expect(shown.length, `alerts saying "${text}"`).toBe(1);
+			// In the row's usual error place: under its control, never under the map.
+			expect(shown[0].closest('.row-control')).toBeTruthy();
+			expect(shown[0].closest('[data-testid="zone-map"]')).toBeNull();
+		};
+		const SUMMER_REFUSED = "Couldn't change the summer time: this browser or this HOPS doesn't know that time zone.";
+
+		describe('wide (the map)', () => {
+			it('a refused tick box', async () => {
+				// Unticked, Sydney's hour with no summer time is Australia/Brisbane, which this HOPS doesn't offer here.
+				listSettings.mockResolvedValue({ settings: [TZ] });
+				render(Page);
+				await screen.findByTestId('zone-map-frame');
+				await fireEvent.click(await screen.findByRole('checkbox', { name: 'Change the clock for summer time' }));
+				await once(SUMMER_REFUSED);
+			});
+
+			it('a failed Save', async () => {
+				save.mockRejectedValueOnce(new Error('HOPS stopped answering'));
+				listSettings.mockResolvedValue({ settings: [TZ] });
+				render(Page);
+				const l = await label();
+				await fireEvent.click(await screen.findByTestId('zone-map-frame'), { clientX: MX, clientY: MY });
+				await screen.findByRole('checkbox', { name: 'Change the clock for summer time' });
+				await fireEvent.click(button(rowOf(l), 'Save')!);
+				await once('HOPS stopped answering');
+			});
+		});
+
+		describe('narrow (the drop-down)', () => {
+			let width: ReturnType<typeof vi.spyOn>;
+			beforeEach(() => {
+				width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(455);
+			});
+			afterEach(() => width.mockRestore());
+
+			it('a refused drop-down choice', async () => {
+				listSettings.mockResolvedValue({ settings: [{ ...TZ, zones: ['Australia/Sydney'] }] });
+				render(Page);
+				const select = (await screen.findByTestId('zone-map-select')) as HTMLSelectElement;
+				await screen.findByRole('checkbox', { name: 'Change the clock for summer time' });
+				const plusOne = [...select.options].find((o) => o.textContent === 'UTC+1')!;
+				await fireEvent.change(select, { target: { value: plusOne.value } });
+				await once("Couldn't choose that time zone: this HOPS doesn't know it. Choose another hour.");
+			});
+
+			it('a refused tick box', async () => {
+				listSettings.mockResolvedValue({ settings: [TZ] });
+				render(Page);
+				await screen.findByTestId('zone-map-select');
+				await fireEvent.click(await screen.findByRole('checkbox', { name: 'Change the clock for summer time' }));
+				await once(SUMMER_REFUSED);
+			});
+
+			it('a failed Save', async () => {
+				save.mockRejectedValueOnce(new Error('HOPS stopped answering'));
+				listSettings.mockResolvedValue({ settings: [{ ...TZ, zones: [...ZONES, 'Europe/Andorra'] }] });
+				render(Page);
+				const select = (await screen.findByTestId('zone-map-select')) as HTMLSelectElement;
+				await screen.findByRole('checkbox', { name: 'Change the clock for summer time' });
+				const plusOne = [...select.options].find((o) => o.textContent === 'UTC+1')!;
+				await fireEvent.change(select, { target: { value: plusOne.value } });
+				await fireEvent.click(button(rowOf(select), 'Save')!);
+				await once('HOPS stopped answering');
+			});
+		});
+	});
+
 	it('an hour where every place is of one kind: the tick box shows it, dimmed, with why', async () => {
 		listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'Asia/Kolkata', fromComputer: undefined, zones: [...ZONES, 'Asia/Kolkata'] }] });
 		render(Page);
