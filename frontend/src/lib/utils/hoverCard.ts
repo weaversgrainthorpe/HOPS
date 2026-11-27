@@ -30,6 +30,8 @@ export interface HoverCardState {
   byKeyboard: boolean;
   /** When it was shown (Date.now()). */
   shownAt: number;
+  /** Placed by the pointer, here (the window's px), not by its anchor: hoverCardAtPointer's. */
+  at?: { x: number; y: number };
 }
 
 export const HOVER_DELAY_MS = 500;
@@ -172,11 +174,77 @@ export function hoverCard(node: HTMLElement, content: HoverCardContent | null) {
   };
 }
 
+/**
+ * The same popup by the pointer (Task 191: the time zone map), for one element whose words depend on the place pointed
+ * at: `use:hoverCardAtPointer={content}` (null = nothing to say there; the element's owner passes the words for the
+ * place under the pointer as it moves). Shown, as every popup is, after HOVER_DELAY_MS (at once when moving straight on
+ * from another), then it follows the pointer and takes new words at once. Hides: pointer leave, a press, null words,
+ * Escape, scroll, resize. Never on touch. It never marks its element (HOVER_POPUP_ATTR): the words are about the place
+ * pointed at, not the element's name. Keyboard users get the same words some other way (the map: its live read-out).
+ */
+export function hoverCardAtPointer(node: HTMLElement, content: HoverCardContent | null) {
+  ensureGlobals();
+  let current = content ? clean(content) : null;
+  let at: { x: number; y: number } | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const active = () => get(state)?.anchor === node;
+  const cancel = () => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+  };
+  const show = () => {
+    cancel();
+    if (current && at && !suppressed && node.isConnected)
+      state.set({ anchor: node, content: current, byKeyboard: false, shownAt: get(state)?.shownAt ?? Date.now(), at });
+  };
+  const hide = () => {
+    cancel();
+    if (active()) hideHoverCard();
+  };
+  /** The pointer is here and there are words: shown (moved) now if shown, else after the delay. */
+  const want = () => {
+    if (!at || !current || suppressed) return hide();
+    if (active() || Date.now() - lastHidden < WARM_MS) show();
+    else if (timer === undefined) timer = setTimeout(show, HOVER_DELAY_MS);
+  };
+  const onMove = (e: PointerEvent) => {
+    if (e.pointerType === 'touch') return;
+    at = { x: e.clientX, y: e.clientY };
+    want();
+  };
+  const onLeave = () => {
+    at = null;
+    hide();
+  };
+  const onPress = () => hide();
+  node.addEventListener('pointermove', onMove);
+  node.addEventListener('pointerleave', onLeave);
+  node.addEventListener('pointerdown', onPress);
+  return {
+    update(next: HoverCardContent | null) {
+      current = next ? clean(next) : null;
+      if (at) want();
+    },
+    destroy() {
+      hide();
+      node.removeEventListener('pointermove', onMove);
+      node.removeEventListener('pointerleave', onLeave);
+      node.removeEventListener('pointerdown', onPress);
+    }
+  };
+}
+
 interface Box {
   left: number;
   top: number;
   right: number;
   bottom: number;
+}
+
+/** The small box round the pointer a popup by the pointer is placed against: so it sits just under the pointer's
+ *  arrow (or just above it, near the window's foot), never under it. */
+export function pointerAnchorBox(at: { x: number; y: number }): Box {
+  return { left: at.x, right: at.x, top: at.y - 8, bottom: at.y + 16 };
 }
 
 /**

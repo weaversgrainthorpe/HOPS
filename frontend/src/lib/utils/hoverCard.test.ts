@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 import {
   hoverCard,
+  hoverCardAtPointer,
+  pointerAnchorBox,
   hoverCardState,
   placeCard,
   tileHoverContent,
@@ -190,5 +192,76 @@ describe('hoverCard action', () => {
     el.blur();
     el.dispatchEvent(new FocusEvent('focusout'));
     expect(get(hoverCardState)).toBeNull();
+  });
+});
+
+// Task 191 (owner, 2026-11-27: "when hovering over zone in map what time it is in that zone"): the same hover label, by
+// the pointer, over something whose words change as the pointer moves across it (the time zone map's hours).
+describe('hoverCardAtPointer action', () => {
+  let el: HTMLDivElement;
+  let action: ReturnType<typeof hoverCardAtPointer>;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    resetHoverCard();
+    el = document.createElement('div');
+    document.body.appendChild(el);
+    action = hoverCardAtPointer(el, { name: 'UTC+1 · 14:02' });
+  });
+  afterEach(() => {
+    action.destroy();
+    el.remove();
+    vi.useRealTimers();
+  });
+  const move = (x: number, y: number, pointerType = 'mouse') => {
+    const e = new MouseEvent('pointermove', { clientX: x, clientY: y }) as MouseEvent & { pointerType: string };
+    Object.defineProperty(e, 'pointerType', { value: pointerType });
+    el.dispatchEvent(e);
+  };
+
+  it('shows after the hover delay, by the pointer; follows it and takes the new words at once; hides on leave', () => {
+    move(100, 50);
+    vi.advanceTimersByTime(HOVER_DELAY_MS - 1);
+    expect(get(hoverCardState)).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(get(hoverCardState)?.content.name).toBe('UTC+1 · 14:02');
+    expect(get(hoverCardState)?.at).toEqual({ x: 100, y: 50 });
+    move(300, 60);
+    action.update({ name: 'UTC+2 · 15:02' });
+    expect(get(hoverCardState)?.at).toEqual({ x: 300, y: 60 });
+    expect(get(hoverCardState)?.content.name).toBe('UTC+2 · 15:02');
+    el.dispatchEvent(new Event('pointerleave'));
+    expect(get(hoverCardState)).toBeNull();
+    // It never marks its element as having a hover name: the words are about the place pointed at.
+    expect(el.hasAttribute(HOVER_POPUP_ATTR)).toBe(false);
+  });
+  it('nothing to say there (null) hides it; words again start it', () => {
+    move(100, 50);
+    vi.advanceTimersByTime(HOVER_DELAY_MS);
+    action.update(null);
+    expect(get(hoverCardState)).toBeNull();
+    action.update({ name: 'UTC' });
+    vi.advanceTimersByTime(0);
+    expect(get(hoverCardState)?.content.name).toBe('UTC');
+  });
+  it('never on touch; a press hides it', () => {
+    move(100, 50, 'touch');
+    vi.advanceTimersByTime(HOVER_DELAY_MS * 2);
+    expect(get(hoverCardState)).toBeNull();
+    move(100, 50);
+    vi.advanceTimersByTime(HOVER_DELAY_MS);
+    el.dispatchEvent(new Event('pointerdown'));
+    expect(get(hoverCardState)).toBeNull();
+  });
+  it('unmounted while waiting: nothing shows', () => {
+    move(100, 50);
+    action.destroy();
+    vi.advanceTimersByTime(HOVER_DELAY_MS * 2);
+    expect(get(hoverCardState)).toBeNull();
+    action = hoverCardAtPointer(el, null); // for afterEach
+  });
+  it('placed as every hover label is (placeCard), round a small box at the pointer: below it, else above', () => {
+    const box = pointerAnchorBox({ x: 200, y: 100 });
+    expect(placeCard(box, { width: 100, height: 30 }, { width: 1000, height: 800 })).toEqual({ left: 150, top: 124, side: 'below' });
+    expect(placeCard(pointerAnchorBox({ x: 200, y: 780 }), { width: 100, height: 30 }, { width: 1000, height: 800 }).side).toBe('above');
   });
 });

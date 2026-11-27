@@ -1,8 +1,9 @@
 <script lang="ts">
-  // The one hover popup for tiles and folders (see $lib/utils/hoverCard): mounted once, in the root
+  // The one hover popup for tiles and folders, and by the pointer on the time zone map (see $lib/utils/hoverCard): mounted once, in the root
   // layout. Line 1 the name (larger, semibold), line 2 the description (smaller, muted), then any
   // notes. Hidden from screen readers: the item's own label and aria-describedby already say it.
-  import { hoverCardState, hideHoverCard, placeCard, setHoverCardSuppressed } from '$lib/utils/hoverCard';
+  import { hoverCardState, hideHoverCard, placeCard, pointerAnchorBox, setHoverCardSuppressed } from '$lib/utils/hoverCard';
+  import { tick } from 'svelte';
   import { drag } from '$lib/editor/drag/dragController';
 
   let el = $state<HTMLElement | undefined>();
@@ -14,7 +15,9 @@
     setHoverCardSuppressed(!!$drag);
   });
 
-  // Measured once drawn (hidden until placed, so it never flashes in the wrong spot).
+  // Measured once drawn (hidden until placed, so it never flashes in the wrong spot). Measured after tick(): words that
+  // change during the same update as the popup (the time zone map's, set as the pointer moves) are on the page by then,
+  // so it is never placed by the size of its old words (Task 191).
   $effect(() => {
     const c = card;
     pos = null;
@@ -23,12 +26,20 @@
       hideHoverCard();
       return;
     }
-    const r = el.getBoundingClientRect();
-    pos = placeCard(
-      c.anchor.getBoundingClientRect(),
-      { width: r.width, height: r.height },
-      { width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight }
-    );
+    let live = true;
+    void tick().then(() => {
+      if (!live || !el || card !== c) return;
+      const r = el.getBoundingClientRect();
+      // By the pointer (hoverCardAtPointer: the time zone map), else by its anchor.
+      pos = placeCard(
+        c.at ? pointerAnchorBox(c.at) : c.anchor.getBoundingClientRect(),
+        { width: r.width, height: r.height },
+        { width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight }
+      );
+    });
+    return () => {
+      live = false;
+    };
   });
 </script>
 
@@ -59,6 +70,9 @@
   .hover-card {
     position: fixed;
     z-index: var(--z-tooltip);
+    /* Its own width (capped), never the room left where it was last placed: it is measured there before it moves, so a
+       label moving with the pointer near the window's edge would otherwise squeeze itself into lines (Task 191). */
+    width: max-content;
     max-width: min(22rem, calc(100vw - 16px));
     /* Never taller than the screen: a long description is clamped (below). */
     max-height: calc(100vh - 16px);
