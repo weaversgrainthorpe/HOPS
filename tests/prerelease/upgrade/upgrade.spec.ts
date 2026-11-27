@@ -321,6 +321,8 @@ async function shootAll(
 	restorePlaces?: Places
 ): Promise<{ shots: Shot[]; layout: string }> {
 	const verified = new Set<string>();
+	/** B11: a listed bar where its spacer gave way (too narrow for it, by the app's own rule), per width. */
+	const gaveWay = new Map<string, string[]>();
 	const wrong: string[] = [];
 	const unstable: string[] = [];
 	let noPixels = 0;
@@ -543,6 +545,7 @@ async function shootAll(
 					const got = await page.evaluate(checkDrawn, here.map((a) => a.expect));
 					got.forEach((g, i) => {
 						const a = here[i];
+						if (g.gaveWay) (gaveWay.get(a.item) ?? gaveWay.set(a.item, []).get(a.item)!).push(`${vw}px: ${g.gaveWay}`);
 						if (!g.found) return;
 						verified.add(a.item);
 						if (!g.ok) wrong.push(`${a.where} at ${vw}px: ${a.item}: ${g.detail}`);
@@ -559,7 +562,11 @@ async function shootAll(
 	if (noPixels) result(`no pixels: ${label}: ${noPixels} empty-tab capture(s) compared by box (config says empty)`);
 	if (verify) {
 		expect(wrong, `${label}: every listed item draws the new colours`).toEqual([]);
-		const unseen = [...new Set(verify.map((a) => a.item))].filter((i) => !verified.has(i));
+		// A bar whose spacer gave way at every width it was drawn at (never drawn) is said, not counted as checked:
+		// it draws nothing to restore. Any other listed item never seen fails.
+		const listed = [...new Set(verify.map((a) => a.item))];
+		for (const i of listed) if (!verified.has(i) && gaveWay.has(i)) result(`${label}: B11 not checked: its spacer gave way wherever it was drawn: ${i}: ${gaveWay.get(i)!.join('; ')}`);
+		const unseen = listed.filter((i) => !verified.has(i) && !gaveWay.has(i));
 		expect(unseen, `${label}: every listed item was found drawn and checked`).toEqual([]);
 		result(`${label}: ${verified.size} listed item(s) checked: each draws the new text colour and fill`);
 	}
@@ -1075,7 +1082,7 @@ type Expect =
 interface Accepted { where: string; rule: AcceptedRule; item: string; expect: Expect }
 
 /** Runs in the page: does each listed item draw what it should? (found: it is drawn on this tab at all.) */
-function checkDrawn(list: Expect[]): { found: boolean; ok: boolean; detail: string }[] {
+function checkDrawn(list: Expect[]): { found: boolean; ok: boolean; detail: string; gaveWay?: string }[] {
 	const probe = document.createElement('div');
 	// HOPS's motion rule (Task 74, app.css) gives every element a 0.01 ms transition under reduced motion:
 	// without this, the probe's computed colour is the transition's start (its previous colour), not v.
@@ -1105,13 +1112,36 @@ function checkDrawn(list: Expect[]): { found: boolean; ok: boolean; detail: stri
 			return { found: true, ok: !bad.length, detail: bad.join('; ') };
 		}
 		if (e.kind === 'flatBar') {
-			// Found only where the bar draws its spacer (a bar too narrow for it hides it: nothing to restore there);
-			// each listed bar must be seen drawing it at some width, or "every listed item was found" fails.
-			const h = document.querySelector(`.tab-canvas .folder.open[data-node-id=${sel(e.id)}] > .folder-header.flat`);
+			// Found only where the bar draws its spacer; each listed bar must be seen drawing it at some width, or
+			// "every listed item was found" fails. A bar too narrow for it hides it by design (the app's own
+			// `@container bar (max-width: …)` rules that hide `.folder-header.flat…::before`, read from its
+			// stylesheets, against the bar's measured content width): that is "gave way", nothing to restore there,
+			// said per item and never counted as checked. A spacer hidden where no such rule hides it fails.
+			const h = document.querySelector<HTMLElement>(`.tab-canvas .folder.open[data-node-id=${sel(e.id)}] > .folder-header.flat`);
 			if (!h) return { found: false, ok: false, detail: '' };
 			const b = getComputedStyle(h, '::before');
 			const drawn = b.display !== 'none' && b.content !== 'none' && b.content !== 'normal' && parseFloat(b.width) > 0;
-			return { found: drawn, ok: true, detail: '' };
+			if (drawn) return { found: true, ok: true, detail: '' };
+			const hc = getComputedStyle(h);
+			const w = h.getBoundingClientRect().width - parseFloat(hc.paddingLeft) - parseFloat(hc.paddingRight) - parseFloat(hc.borderLeftWidth) - parseFloat(hc.borderRightWidth);
+			const why: string[] = [];
+			const walkRules = (rules: CSSRuleList, cap: number | null) => {
+				for (const r of [...rules]) {
+					if (r instanceof CSSContainerRule) {
+						const m = r.containerName === 'bar' ? /^\(max-width:\s*([\d.]+)px\)$/.exec(r.containerQuery.trim()) : null;
+						if (m) walkRules(r.cssRules, Number(m[1]));
+					} else if (r instanceof CSSStyleRule) {
+						if (cap === null || r.style.display !== 'none') continue;
+						for (const s of r.selectorText.split(',').map((x) => x.trim())) {
+							if (!s.endsWith('::before') || !s.includes('.folder-header.flat')) continue;
+							if (h.matches(s.slice(0, -'::before'.length)) && w <= cap) why.push(`${cap} px`);
+						}
+					} else if ('cssRules' in r && (r as CSSGroupingRule).cssRules) walkRules((r as CSSGroupingRule).cssRules, cap);
+				}
+			};
+			for (const ss of [...document.styleSheets]) walkRules(ss.cssRules, null);
+			if (why.length) return { found: false, ok: true, detail: '', gaveWay: `its bar is ${Math.round(w * 10) / 10} px wide, at most the ${why[0]} where the app's own rule hides the spacer` };
+			return { found: true, ok: false, detail: `its spacer is hidden in a bar ${Math.round(w * 10) / 10} px wide, where no rule of the app's hides it` };
 		}
 		if (e.kind === 'leftTab') {
 			const t = document.querySelector<HTMLElement>(`.tab-canvas .folder.open[data-node-id=${sel(e.id)}] > .folder-header > .shape-tab:not(.mini-tab)`);

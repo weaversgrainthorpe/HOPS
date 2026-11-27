@@ -118,7 +118,11 @@ binary runs.
         icon start 13 px further right, clear of the tick box, in view mode too (a long name is cut
         sooner), and a tab at the folder's left starts its name clear of it. Proved by hiding that
         spacer on exactly the listed tab-level open folders and putting 3.1's 0.6rem left padding
-        back on exactly the listed left tabs.
+        back on exactly the listed left tabs. Each listed bar must be seen drawing its spacer at
+        some width. A bar too narrow for it (the app's own rule hides it there, read from the
+        page's stylesheet against the bar's measured width) gave way by design: it has nothing to
+        restore, is named in the output as not checked, and is not counted as checked. A spacer
+        hidden where no such rule hides it fails.
       - **B12** (Task 145, b4eb0bd0; owner 2026-11-26 "all 5"): a folder's tab, and a minimised
         folder's small tab, is as wide as its name, so it can be a few px wider or narrower. The
         tab's width and slanted sides come from the shape's geometry, not CSS, so they can't be put
