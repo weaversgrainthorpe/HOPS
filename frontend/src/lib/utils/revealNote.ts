@@ -7,7 +7,7 @@
 // clips it; it appears and goes at once (no animation, whatever the Animations setting or reduced motion).
 // Its click, double-click and keys stop at the element, so a press never also selects the folder or opens
 // its dialog; its pointerdown is left alone, so a press on it still drags the folder.
-import { placeCard } from './hoverCard';
+import { placeCard, visibleView } from './hoverCard';
 
 export interface RevealNoteOptions {
   /** The full text shown. */
@@ -61,7 +61,7 @@ export function revealNote(node: HTMLElement, opts: RevealNoteOptions | null) {
     const p = placeCard(
       node.getBoundingClientRect(),
       { width: r.width, height: r.height },
-      { width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight },
+      visibleView(),
       4
     );
     pop.style.left = `${p.left}px`;

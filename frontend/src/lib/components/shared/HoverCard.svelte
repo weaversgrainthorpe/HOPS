@@ -2,7 +2,7 @@
   // The one hover popup for tiles and folders, and by the pointer on the time zone map (see $lib/utils/hoverCard): mounted once, in the root
   // layout. Line 1 the name (larger, semibold), line 2 the description (smaller, muted), then any
   // notes. Hidden from screen readers: the item's own label and aria-describedby already say it.
-  import { hoverCardState, hideHoverCard, placeCard, pointerAnchorBox, setHoverCardSuppressed } from '$lib/utils/hoverCard';
+  import { hoverCardState, hideHoverCard, placeCard, pointerAnchorBox, setHoverCardSuppressed, visibleView } from '$lib/utils/hoverCard';
   import { tick } from 'svelte';
   import { drag } from '$lib/editor/drag/dragController';
 
@@ -30,11 +30,12 @@
     void tick().then(() => {
       if (!live || !el || card !== c) return;
       const r = el.getBoundingClientRect();
-      // By the pointer (hoverCardAtPointer: the time zone map), else by its anchor.
+      // By the pointer (hoverCardAtPointer: the time zone map), else by its anchor; inside the part of the window the page
+      // is drawn in (never under the scrollbar's room: review 1, finding 1).
       pos = placeCard(
         c.at ? pointerAnchorBox(c.at) : c.anchor.getBoundingClientRect(),
         { width: r.width, height: r.height },
-        { width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight }
+        visibleView()
       );
     });
     return () => {
@@ -73,7 +74,9 @@
     /* Its own width (capped), never the room left where it was last placed: it is measured there before it moves, so a
        label moving with the pointer near the window's edge would otherwise squeeze itself into lines (Task 191). */
     width: max-content;
-    max-width: min(22rem, calc(100vw - 16px));
+    /* 100% of a fixed box is the part of the window the page is drawn in, without the scrollbar's room (100vw has it):
+       review 1, finding 1. */
+    max-width: min(22rem, calc(100% - 16px));
     /* Never taller than the screen: a long description is clamped (below). */
     max-height: calc(100vh - 16px);
     overflow: hidden;

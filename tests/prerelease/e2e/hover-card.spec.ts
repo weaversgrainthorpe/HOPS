@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, visibleWidth } from '../helpers';
 
 // One hover popup for tiles and folders (HOPS's own, not the browser's native title, so it can be
 // sized): line 1 the name (larger), line 2 the description when there is one. It shows after a short
@@ -65,13 +65,14 @@ test.afterEach(async ({ page, context }) => {
 const node = (page: Page, id: string) => page.locator(`.tab-canvas [data-node-id="${id}"]`);
 const card = (page: Page) => page.getByTestId('hover-card');
 
-/** The popup is wholly on screen and not on top of its anchor (it never takes the click). */
+/** The popup is wholly on screen (inside the part of the window the page is drawn in) and not on top of its anchor (it
+ *  never takes the click). */
 async function onScreenBeside(page: Page, anchor: { x: number; y: number; width: number; height: number }) {
   const b = (await card(page).boundingBox())!;
   const vp = page.viewportSize()!;
   expect(b.x).toBeGreaterThanOrEqual(0);
   expect(b.y).toBeGreaterThanOrEqual(0);
-  expect(b.x + b.width).toBeLessThanOrEqual(vp.width);
+  expect(b.x + b.width).toBeLessThanOrEqual(await visibleWidth(page));
   expect(b.y + b.height).toBeLessThanOrEqual(vp.height);
   expect(b.y >= anchor.y + anchor.height || b.y + b.height <= anchor.y, 'above or below its anchor').toBe(true);
 }
@@ -246,4 +247,29 @@ test('no popup at any time during an editor drag, even held over another tile', 
   await page.mouse.move(2, 400);
   await plain.hover();
   await expect(card(page).locator('.hc-name')).toHaveText('Plain');
+});
+
+// Task 191 review 1, finding 1: the page always keeps room for its scrollbar at the window's right (app.css,
+// `scrollbar-gutter: stable`). A popup for a tile at the right edge is placed inside the part of the window the page is
+// drawn in, with the usual 8 px to spare, so its right side is never cut off under the scrollbar's room.
+test('a tile at the right edge: its popup is whole, inside the page, never under the scrollbar\'s room', async ({ page, context }) => {
+  const f = await importDash(page, context, (id) => [
+    { id: id('edge'), kind: 'tile', type: 'link', name: 'Edge', url: 'https://edge.example.lan/', icon: 'mdi:lan', openMode: 'newtab',
+      size: 'medium', order: 0, placement: { x: 22, y: 0, w: 2, h: 2 },
+      description: 'A long description that is wider than the room left beside this tile, so the popup is held in at the right' }
+  ]);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(f.path);
+  const edge = node(page, f.id('edge')).locator('button.entry');
+  await expect(edge).toBeVisible();
+  const visible = await visibleWidth(page);
+  expect(visible, 'this browser keeps room for the scrollbar (else the check proves nothing)').toBeLessThan(1280);
+  await edge.hover();
+  await expect(card(page).locator('.hc-name')).toHaveText('Edge');
+  const a = (await edge.boundingBox())!;
+  const b = (await card(page).boundingBox())!;
+  expect(a.x + a.width / 2 + b.width / 2, 'centred on the tile it would run past the right edge').toBeGreaterThan(visible - 8);
+  expect(b.x + b.width, `ends 8 px inside the page (${visible} px wide)`).toBeLessThanOrEqual(visible - 8 + 0.5);
+  await onScreenBeside(page, a);
+  await page.screenshot({ path: test.info().outputPath('tile-right-edge.png') });
 });

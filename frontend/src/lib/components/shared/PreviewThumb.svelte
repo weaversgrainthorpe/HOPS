@@ -18,7 +18,7 @@
    */
   import type { Snippet } from 'svelte';
   import { onDestroy, untrack } from 'svelte';
-  import { FOCUS_SCROLL_MS, HOVER_DELAY_MS, placeCard } from '$lib/utils/hoverCard';
+  import { FOCUS_SCROLL_MS, HOVER_DELAY_MS, placeCard, visibleView } from '$lib/utils/hoverCard';
 
   interface Props {
     /** What the picture is: the button's name ("Preview Plex") and the popover's first line. */
@@ -107,7 +107,7 @@
     const p = placeCard(
       btn.getBoundingClientRect(),
       { width: pop.offsetWidth, height: pop.offsetHeight },
-      { width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight }
+      visibleView()
     );
     pos = { left: p.left, top: p.top };
   }
@@ -221,7 +221,7 @@
   .preview-pop {
     position: fixed;
     z-index: var(--z-tooltip);
-    max-width: calc(100vw - 16px);
+    max-width: calc(100% - 16px);
     box-sizing: border-box;
     padding: 0.6rem;
     border: 1px solid var(--border);

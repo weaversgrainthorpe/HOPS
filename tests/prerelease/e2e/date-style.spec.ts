@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { setSetting } from '../helpers';
+import { setSetting, visibleWidth } from '../helpers';
 
 // The "Date and time style" setting (Settings › Global settings › Look & motion, Task 71): every date
 // in HOPS follows it, in the HOPS time zone (Settings › Global settings › Time zone, tenet 13), never the
@@ -320,7 +320,7 @@ test.describe('Time zone map', () => {
 	// zone; pointing at an hour shows HOPS's usual hover label by the pointer with the time there (both times where only
 	// some of its places are on summer time); it goes when the pointer leaves the map. Light and dark, looked at.
 	for (const theme of ['light', 'dark'] as const) {
-		test(`${theme}: the row says HOPS's time now; pointing at UTC+1, UTC+2 and UTC+10 says the time there`, async ({ page }, testInfo) => {
+		test(`${theme}: the row says HOPS's time now; pointing at UTC+1, UTC+2, UTC+10 and UTC+12 says the time there`, async ({ page }, testInfo) => {
 			await setSetting(page, KEY, 'named');
 			await page.setViewportSize({ width: 1280, height: 900 });
 			await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
@@ -371,8 +371,21 @@ test.describe('Time zone map', () => {
 			const tenBox = (await card.boundingBox())!;
 			const cap = await page.evaluate(() => 22 * parseFloat(getComputedStyle(document.documentElement).fontSize));
 			expect(tenBox.height <= oneLine + 1 || tenBox.width >= cap - 1, `one line, or ${cap} px wide (got ${tenBox.width} x ${tenBox.height})`).toBe(true);
-			expect(tenBox.x + tenBox.width).toBeLessThanOrEqual(1280 - 8 + 1);
+			// Inside the part of the window the page is drawn in (the window less the scrollbar's room, which the page always
+			// keeps: review 1, finding 1), 8 px to spare, so nothing of it is cut off under that room.
+			const visible = await visibleWidth(page);
+			expect(visible, 'this browser keeps room for the scrollbar (else the check proves nothing)').toBeLessThan(1280);
+			expect(tenBox.x + tenBox.width, `inside the page (${visible} px wide)`).toBeLessThanOrEqual(visible - 8 + 0.5);
 			await page.screenshot({ path: testInfo.outputPath(`zone-time-hover-utc+10-${theme}.png`) });
+			// New Zealand: UTC+12, the hour at the map's right edge; its label held whole inside the page there too.
+			const nz = await at(page, 174, -41);
+			await page.mouse.move(nz.x, nz.y);
+			await expect(card).toContainText(/^UTC\+12 · /);
+			const twelveBox = (await card.boundingBox())!;
+			expect(nz.x + twelveBox.width / 2, 'centred on the pointer it would run past the right edge').toBeGreaterThan(visible - 8);
+			expect(twelveBox.height <= oneLine + 1 || twelveBox.width >= cap - 1, `one line, or ${cap} px wide (got ${twelveBox.width} x ${twelveBox.height})`).toBe(true);
+			expect(twelveBox.x + twelveBox.width, `inside the page (${visible} px wide)`).toBeLessThanOrEqual(visible - 8 + 0.5);
+			await page.screenshot({ path: testInfo.outputPath(`zone-time-hover-utc+12-${theme}.png`) });
 			// Off the map: gone.
 			await page.mouse.move(1, 1);
 			await expect(card).toHaveCount(0);

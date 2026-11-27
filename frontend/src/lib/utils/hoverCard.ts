@@ -174,19 +174,35 @@ export function hoverCard(node: HTMLElement, content: HoverCardContent | null) {
   };
 }
 
+/** What hoverCardAtPointer says, and the place pointed at it is about (the map: the hour). Put away (Escape, a press, a
+ *  scroll), it stays away until the pointer leaves or moves to another place; without a place, its words are the place. */
+export interface PointerCardContent extends HoverCardContent {
+  place?: string | number;
+}
+
 /**
  * The same popup by the pointer (Task 191: the time zone map), for one element whose words depend on the place pointed
  * at: `use:hoverCardAtPointer={content}` (null = nothing to say there; the element's owner passes the words for the
  * place under the pointer as it moves). Shown, as every popup is, after HOVER_DELAY_MS (at once when moving straight on
  * from another), then it follows the pointer and takes new words at once. Hides: pointer leave, a press, null words,
- * Escape, scroll, resize. Never on touch. It never marks its element (HOVER_POPUP_ATTR): the words are about the place
- * pointed at, not the element's name. Keyboard users get the same words some other way (the map: its live read-out).
+ * Escape, scroll, resize. Put away by a press, Escape, a scroll or a resize, it stays away (as the shared one does until
+ * the pointer leaves) until the pointer leaves or moves to another place: words that change on the same place (a new
+ * minute) don't bring it back (review 1, finding 2). Never on touch. It never marks its element (HOVER_POPUP_ATTR): the
+ * words are about the place pointed at, not the element's name. Keyboard users get the same words some other way (the
+ * map: its live read-out).
  */
-export function hoverCardAtPointer(node: HTMLElement, content: HoverCardContent | null) {
+export function hoverCardAtPointer(node: HTMLElement, content: PointerCardContent | null) {
   ensureGlobals();
   let current = content ? clean(content) : null;
+  const placeOf = (c: PointerCardContent | null) => (c ? String(c.place ?? c.name) : null);
+  let place = placeOf(content);
   let at: { x: number; y: number } | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The place it was put away on (null: not put away). */
+  let awayFrom: string | null = null;
+  /** This action is hiding it itself (pointer leave, null words): not a put-away. */
+  let selfHiding = false;
+  let wasShown = false;
   const active = () => get(state)?.anchor === node;
   const cancel = () => {
     if (timer !== undefined) clearTimeout(timer);
@@ -194,16 +210,36 @@ export function hoverCardAtPointer(node: HTMLElement, content: HoverCardContent 
   };
   const show = () => {
     cancel();
-    if (current && at && !suppressed && node.isConnected)
+    if (current && at && awayFrom === null && !suppressed && node.isConnected)
       state.set({ anchor: node, content: current, byKeyboard: false, shownAt: get(state)?.shownAt ?? Date.now(), at });
   };
   const hide = () => {
     cancel();
-    if (active()) hideHoverCard();
+    if (!active()) return;
+    selfHiding = true;
+    try {
+      hideHoverCard();
+    } finally {
+      selfHiding = false;
+    }
   };
-  /** The pointer is here and there are words: shown (moved) now if shown, else after the delay. */
+  // Hidden by anything but this action while the pointer is still here (Escape, a scroll, a resize, a drag): put away.
+  const unsubscribe = state.subscribe((s) => {
+    const shown = s?.anchor === node;
+    if (wasShown && !s && !selfHiding && at) {
+      cancel();
+      awayFrom = place;
+    }
+    wasShown = shown;
+  });
+  /** The pointer is here and there are words: shown (moved) now if shown, else after the delay; nothing while put away
+   *  on this place. */
   const want = () => {
     if (!at || !current || suppressed) return hide();
+    if (awayFrom !== null) {
+      if (place === awayFrom) return cancel();
+      awayFrom = null;
+    }
     if (active() || Date.now() - lastHidden < WARM_MS) show();
     else if (timer === undefined) timer = setTimeout(show, HOVER_DELAY_MS);
   };
@@ -214,19 +250,26 @@ export function hoverCardAtPointer(node: HTMLElement, content: HoverCardContent 
   };
   const onLeave = () => {
     at = null;
+    awayFrom = null;
     hide();
   };
-  const onPress = () => hide();
+  const onPress = () => {
+    cancel();
+    awayFrom = place;
+    hide();
+  };
   node.addEventListener('pointermove', onMove);
   node.addEventListener('pointerleave', onLeave);
   node.addEventListener('pointerdown', onPress);
   return {
-    update(next: HoverCardContent | null) {
+    update(next: PointerCardContent | null) {
       current = next ? clean(next) : null;
+      place = placeOf(next);
       if (at) want();
     },
     destroy() {
       hide();
+      unsubscribe();
       node.removeEventListener('pointermove', onMove);
       node.removeEventListener('pointerleave', onLeave);
       node.removeEventListener('pointerdown', onPress);
@@ -245,6 +288,18 @@ interface Box {
  *  arrow (or just above it, near the window's foot), never under it. */
 export function pointerAnchorBox(at: { x: number; y: number }): Box {
   return { left: at.x, right: at.x, top: at.y - 8, bottom: at.y + 16 };
+}
+
+/**
+ * The part of the window the page is drawn in, for placing a popup (review 1, finding 1): the page always keeps room for
+ * its scrollbar at the right (app.css, `scrollbar-gutter: stable`), and Chromium's documentElement.clientWidth still says
+ * the whole window then, so a popup placed by it ran under that room and lost its right side. The page's own box leaves
+ * that room out; the smaller of the two is used, and the window's width when neither can be measured.
+ */
+export function visibleView(): { width: number; height: number } {
+  const root = document.documentElement;
+  const widths = [root.getBoundingClientRect().width, root.clientWidth].filter((w) => w > 0);
+  return { width: widths.length ? Math.min(...widths) : window.innerWidth, height: window.innerHeight };
 }
 
 /**

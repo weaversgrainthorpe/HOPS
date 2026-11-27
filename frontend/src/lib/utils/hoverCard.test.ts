@@ -6,6 +6,7 @@ import {
   pointerAnchorBox,
   hoverCardState,
   placeCard,
+  visibleView,
   tileHoverContent,
   folderHoverContent,
   resetHoverCard,
@@ -259,9 +260,87 @@ describe('hoverCardAtPointer action', () => {
     expect(get(hoverCardState)).toBeNull();
     action = hoverCardAtPointer(el, null); // for afterEach
   });
+  // Review 1, finding 2: put away (Escape, a press, a scroll), it stays away while the pointer rests and twitches on the
+  // same place, as the shared hover card stays away until the pointer leaves; it comes back on another place (another
+  // hour on the map) or after the pointer has left and come back. A new minute's words on the same place don't bring it.
+  describe('put away by Escape, a press or a scroll', () => {
+    beforeEach(() => {
+      action.update({ name: 'UTC+1 · 14:02', place: 'utc+1' });
+      move(100, 50);
+      vi.advanceTimersByTime(HOVER_DELAY_MS);
+      expect(get(hoverCardState)?.content.name).toBe('UTC+1 · 14:02');
+    });
+    const putAways: [string, () => void][] = [
+      ['Escape', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))],
+      ['a press', () => el.dispatchEvent(new Event('pointerdown'))],
+      ['a scroll', () => document.dispatchEvent(new Event('scroll'))]
+    ];
+    for (const [what, putAway] of putAways) {
+      it(`${what}: stays away while the pointer moves on the same place, and at a new minute there`, () => {
+        putAway();
+        expect(get(hoverCardState)).toBeNull();
+        move(101, 51);
+        vi.advanceTimersByTime(HOVER_DELAY_MS * 3);
+        expect(get(hoverCardState)).toBeNull();
+        action.update({ name: 'UTC+1 · 14:03', place: 'utc+1' });
+        vi.advanceTimersByTime(HOVER_DELAY_MS * 3);
+        expect(get(hoverCardState)).toBeNull();
+      });
+      it(`${what}: comes back on another place`, () => {
+        putAway();
+        move(300, 50);
+        action.update({ name: 'UTC+2 · 15:02', place: 'utc+2' });
+        vi.advanceTimersByTime(HOVER_DELAY_MS);
+        expect(get(hoverCardState)?.content.name).toBe('UTC+2 · 15:02');
+      });
+      it(`${what}: comes back after the pointer leaves and comes back`, () => {
+        putAway();
+        el.dispatchEvent(new Event('pointerleave'));
+        move(101, 51);
+        vi.advanceTimersByTime(HOVER_DELAY_MS);
+        expect(get(hoverCardState)?.content.name).toBe('UTC+1 · 14:02');
+      });
+    }
+    it('without a place, its words are the place', () => {
+      action.update({ name: 'UTC+1' });
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      move(101, 51);
+      vi.advanceTimersByTime(HOVER_DELAY_MS * 3);
+      expect(get(hoverCardState)).toBeNull();
+      action.update({ name: 'UTC+2' });
+      vi.advanceTimersByTime(HOVER_DELAY_MS);
+      expect(get(hoverCardState)?.content.name).toBe('UTC+2');
+    });
+  });
   it('placed as every hover label is (placeCard), round a small box at the pointer: below it, else above', () => {
     const box = pointerAnchorBox({ x: 200, y: 100 });
     expect(placeCard(box, { width: 100, height: 30 }, { width: 1000, height: 800 })).toEqual({ left: 150, top: 124, side: 'below' });
     expect(placeCard(pointerAnchorBox({ x: 200, y: 780 }), { width: 100, height: 30 }, { width: 1000, height: 800 }).side).toBe('above');
+  });
+});
+
+// Review 1, finding 1: the page always keeps room for its scrollbar (app.css, `scrollbar-gutter: stable`), and Chromium's
+// documentElement.clientWidth still says the whole window then. Every popup is placed inside the part the page is drawn
+// in: the page's own box (which leaves that room out), never the whole window.
+describe('visibleView', () => {
+  afterEach(() => vi.restoreAllMocks());
+  it("the page's own width, without the scrollbar's room, though clientWidth says the whole window", () => {
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1280);
+    vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue({ width: 1265, height: 40 } as DOMRect);
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1280);
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(900);
+    expect(visibleView()).toEqual({ width: 1265, height: 900 });
+    // A card placed against it at the right edge ends 8 px inside the page.
+    const p = placeCard({ left: 1250, right: 1260, top: 100, bottom: 120 }, { width: 300, height: 40 }, visibleView());
+    expect(p.left + 300).toBe(1265 - 8);
+  });
+  it('the smaller of the two when the scrollbar itself shows; the window when nothing can be measured', () => {
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1265);
+    vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue({ width: 1280, height: 40 } as DOMRect);
+    expect(visibleView().width).toBe(1265);
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(0);
+    vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue({ width: 0, height: 0 } as DOMRect);
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1024);
+    expect(visibleView().width).toBe(1024);
   });
 });

@@ -497,3 +497,16 @@ export async function choosePicture(picker: Locator, name: string): Promise<void
   await picker.locator('[data-bg-list="choose"]').getByRole('searchbox', { name: 'Search' }).fill(name);
   await picker.getByRole('button', { name: new RegExp(`^(Choose ${name}|Add ${name} to the slideshow)$`) }).click();
 }
+
+/** The part of the window the page is drawn in: the window less the page scrollbar's room, which app.css always keeps
+ *  (`scrollbar-gutter: stable`), so a popup reaching into that room is cut off there (Task 191 review 1, finding 1). */
+export async function visibleWidth(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position: fixed; left: 0; top: 0; width: 100%; height: 1px; visibility: hidden; pointer-events: none';
+    document.body.appendChild(probe);
+    const w = probe.getBoundingClientRect().width;
+    probe.remove();
+    return w;
+  });
+}
