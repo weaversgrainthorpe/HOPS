@@ -26,11 +26,21 @@
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import { downloadBlob } from '$lib/utils/download';
+  import Pager from '$lib/components/shared/Pager.svelte';
+  import { paginate, readPageSize } from '$lib/utils/pager';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, type RestartRuntime } from '$lib/settings/restartHops';
 
-  /** What Add a backup from a file takes: a HOPS backup (.zip) or an older database file (.db). */
-  const BACKUP_UPLOAD_TYPES = ['.zip', '.db', 'application/zip', 'application/vnd.sqlite3', 'application/x-sqlite3'] as const;
+  /**
+   * What Add a backup from a file takes: a HOPS backup (.zip), an older database file (.db), or a compressed
+   * backup HOPS keeps in its backups folder (.db.gz, Task 187 review F5).
+   */
+  const BACKUP_UPLOAD_TYPES = ['.zip', '.db', '.gz', 'application/zip', 'application/vnd.sqlite3', 'application/x-sqlite3', 'application/gzip'] as const;
+
+  // The list pages with THE shared Pager (rulebook 47), as Settings › Backgrounds' "Your backgrounds" does.
+  const LIST_KEY = 'settings-backups';
+  let listPage = $state(1);
+  let listSize = $state(readPageSize(LIST_KEY));
 
   let backups = $state<BackupInfo[]>([]);
   let problems = $state<BackupProblem[]>([]);
@@ -153,23 +163,29 @@
   async function handleCreate() {
     creating = true;
     actionError = '';
+    let made: Awaited<ReturnType<typeof createBackup>>;
     try {
-      const made = await createBackup('manual');
-      const madeName = made.path?.split(/[\\/]/).pop();
-      if (made.unchecked === true) {
-        // Made while HOPS couldn't check its database file (Task 169, S2): said plainly, kept on screen.
-        actionWarning = `${madeName ? `Created "${madeName}"` : 'Created the backup'}, but HOPS couldn't check its database first, so this backup may hold the same damage. Click Check database below.`;
-        toast.warning(actionWarning);
-      } else {
-        toast.success(madeName ? `Created "${madeName}"` : 'Created the backup');
-      }
+      made = await createBackup('manual');
     } catch (err) {
       actionError = led("Couldn't create the backup", err);
       toast.error(actionError);
-    } finally {
       creating = false;
+      await loadBackups();
+      return;
     }
+    // Read the list first, so the new backup is named as its row names it: by its date (review F2).
     await loadBackups();
+    creating = false;
+    const madeName = made.path?.split(/[\\/]/).pop();
+    const row = backups.find((x) => x.name === madeName);
+    const done = row ? `Created ${backupLabel(row)}` : 'Created the backup';
+    if (made.unchecked === true) {
+      // Made while HOPS couldn't check its database file (Task 169, S2): said plainly, kept on screen.
+      actionWarning = `${done}, but HOPS couldn't check its database first, so this backup may hold the same damage. To check, click Settings › Database › Check database.`;
+      toast.warning(actionWarning);
+    } else {
+      toast.success(done);
+    }
   }
 
   /** Refused (before and after the question) while any dashboard has an open edit session or draft. */
@@ -281,14 +297,39 @@
    * formatter), with seconds when another backup shares that minute.
    */
   function backupLabel(b: BackupInfo): string {
-    return `the backup from ${backupWhen(b)}`;
+    const t = twins.get(when(b.createdAt));
+    return `the backup from ${backupWhen(b)}${t && t.total > 1 ? ` (${backupKindWords(b.kind)})` : ''}`;
   }
 
-  /** When a backup was made: to the minute, or with seconds when another backup shares that minute (rulebook 54). */
+  /**
+   * How many backups share each minute, and of which kind, worked out once per list (review F12). Two in one
+   * minute are told apart by what made them (approved design §4); only two of the same kind in one minute need
+   * the seconds as well (rulebook 54: seconds where they matter).
+   */
+  let twins = $derived.by(() => {
+    const m = new Map<string, { total: number; kinds: Map<string, number> }>();
+    for (const x of backups) {
+      const k = when(x.createdAt);
+      const e = m.get(k) ?? { total: 0, kinds: new Map<string, number>() };
+      e.total++;
+      e.kinds.set(x.kind ?? '', (e.kinds.get(x.kind ?? '') ?? 0) + 1);
+      m.set(k, e);
+    }
+    return m;
+  });
+
+  /** When a backup was made: to the minute, or with seconds when another backup of its kind shares that minute. */
   function backupWhen(b: BackupInfo): string {
     const at = when(b.createdAt);
-    const twin = backups.some((o) => o.name !== b.name && when(o.createdAt) === at);
-    return twin ? formatDate(b.createdAt, 'dateTimeSeconds', $dateStyle) : at;
+    const sameKind = twins.get(at)?.kinds.get(b.kind ?? '') ?? 0;
+    return sameKind > 1 ? formatDate(b.createdAt, 'dateTimeSeconds', $dateStyle) : at;
+  }
+
+  /** The approved keep rule (owner 2026-11-27), with the number when it is known (never "newest ." ). */
+  function keepRule(): string {
+    return retention
+      ? `HOPS keeps every backup you pin, plus your newest ${formatCount(retention.count)} others`
+      : 'HOPS keeps every backup you pin, plus as many of your newest others as Number of backups kept says';
   }
 
   /** Pin or unpin (Task 187): pinned ones are kept until you delete them and don't count towards the number. */
@@ -300,11 +341,11 @@
     actionType = null;
     try {
       await pinBackup(backup.name, pin);
-      const n = retention ? formatCount(retention.count) : '';
+      const newest = retention ? `your newest ${formatCount(retention.count)}` : 'the newest ones it keeps';
       toast.success(
         pin
           ? `Pinned ${label}. HOPS keeps it until you delete it.`
-          : `Unpinned ${label}. It now counts with the others, and HOPS deletes it in turn once it is older than your newest ${n}.`
+          : `Unpinned ${label}. It now counts with the others, and HOPS deletes it in turn once it is older than ${newest}.`
       );
     } catch (err) {
       actionError = led(pin ? "Couldn't pin the backup" : "Couldn't unpin the backup", err);
@@ -545,7 +586,7 @@
     if (p.kind === 'attic-large' || p.kind === 'attic-index-rebuilt') return `${p.reason} (${at}).`;
     // What the listing found (Task 162, L1/L2): whole sentences, with what to do; no moment (it is now).
     if (p.kind === 'backups-unreadable' || p.kind === 'no-backups') return p.reason;
-    if (p.kind === 'restore-recovered' || p.kind === 'notices-unreadable' || p.kind === 'notices-unsaved' || p.kind === 'restore-journal-left') return `${p.reason} (${at}).`;
+    if (p.kind === 'restore-recovered' || p.kind === 'notices-unreadable' || p.kind === 'notices-unsaved' || p.kind === 'restore-journal-left' || p.kind === 'temp-files-left') return `${p.reason} (${at}).`;
     // The database check (Task 169): the same words as the notices.
     if (p.kind === 'database-damaged') return `HOPS's database is damaged (${p.reason}). Restore a recent backup: pick one from before ${at} in the list below and click Restore. Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.`;
     if (p.kind === 'database-problems') return `HOPS found ${p.reason} in its saved data when it checked its database (${at}). Settings › Database lists them. Nothing was changed, and backups are still made.`;
@@ -735,9 +776,9 @@
       <div class="cleanup-preview" role="region" aria-label="Clean up preview">
         {#if dels.length === 0}
           <PanelClose onclick={() => (cleanupPreview = null)} />
-          <p>Nothing to delete: HOPS keeps every backup you pin, plus your newest {retention ? formatCount(retention.count) : ''} others, and there are no more than that.</p>
+          <p>Nothing to delete: {keepRule()}, and there are no more than that.</p>
         {:else}
-          <p><strong>{dels.length === 1 ? 'This automatic backup would be deleted' : `These ${countWords(dels.length, 'automatic backup')} would be deleted`}, because HOPS keeps your newest {retention ? formatCount(retention.count) : ''}:</strong></p>
+          <p><strong>{dels.length === 1 ? 'This backup would be deleted' : `These ${countWords(dels.length, 'backup')} would be deleted`}, because {keepRule()}:</strong></p>
           <ul>
             {#each dels as d (d.name)}
               {@const b = backups.find((x) => x.name === d.name)}
@@ -805,7 +846,7 @@
       <EmptyState icon="mdi:database-off-outline" text="No backups yet. HOPS takes one when it starts and before every save; use the buttons above to create one, or to add one from a file, now." />
     {:else}
       <div class="backup-list">
-        {#each backups as backup (backup.name)}
+        {#each paginate(backups, listPage, listSize).items as backup (backup.name)}
           {@const busy = actionInProgress === backup.name}
           {@const label = backupLabel(backup)}
           <div class="backup-item" class:busy data-backup-name={backup.name} data-pinned={backup.pinned ? 'true' : 'false'}>
@@ -817,6 +858,10 @@
               {/if}
               {#if backup.unchecked}
                 <span class="unchecked-note" data-testid="backup-unchecked">Made while HOPS couldn't check its database, so it may hold the same damage.</span>
+              {/if}
+              {#if backup.pinUnreadable}
+                <!-- Review F10: kept as pinned (never deleted by HOPS), and said, never only logged. -->
+                <span class="unchecked-note" data-testid="backup-pin-unreadable">HOPS couldn't read this backup's pin, so it keeps it as pinned and never deletes it. Click the pin to set it again.</span>
               {/if}
             </div>
             <div class="backup-actions">
@@ -858,7 +903,7 @@
                 icon={backup.pinned ? 'mdi:pin' : 'mdi:pin-outline'}
                 aria-pressed={backup.pinned ? 'true' : 'false'}
                 title={backup.pinned ? 'Kept until you delete it. Click to unpin.' : 'Pin to keep it until you delete it.'}
-                ariaLabel={backup.pinned ? `Kept until you delete it: ${label}. Click to unpin.` : `Pin ${label} to keep it until you delete it`}
+                ariaLabel={`Pin ${label}`}
                 loading={busy && actionType === null}
                 disabled={!!actionInProgress}
                 onclick={() => handlePin(backup)}
@@ -867,6 +912,7 @@
           </div>
         {/each}
       </div>
+      <Pager listKey={LIST_KEY} total={backups.length} bind:page={listPage} bind:size={listSize} name="Backups" />
     {/if}
 </div>
 </div>
@@ -987,8 +1033,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-    max-height: 400px;
-    overflow-y: auto;
   }
 
   .backup-item {

@@ -1560,6 +1560,8 @@ export interface BackupInfo {
   pinned?: boolean;
   /** Check database (or the check right after it was made) found it damaged: it can't be restored or downloaded. */
   damaged?: boolean;
+  /** HOPS couldn't read its pin, so it keeps it as pinned (never deleted by HOPS); the row says so (Task 187 review F10). */
+  pinUnreadable?: boolean;
   /** Made while HOPS couldn't check its database file, so it may hold the same damage (Task 169). */
   unchecked?: boolean;
 }

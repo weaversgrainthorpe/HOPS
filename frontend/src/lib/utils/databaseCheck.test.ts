@@ -94,6 +94,14 @@ describe('databaseCheck parts', () => {
     expect(runningPartText({ runningPart: 5, runningParts: 5, runningPartName: 'backups' })).toBe('Checking the backups (part 5 of 5)…');
   });
 
+  it('backups HOPS couldn\'t all check keep the damaged count found among the others (review F11)', () => {
+    const at = (parts: unknown[]) => checkedLines(parseCheckStatus({ running: false, last: last({ trigger: 'button', parts }) }).last!);
+    const l = at([{ part: 'backups', state: 'couldnt', problems: 2, backupsChecked: 5, reason: "HOPS couldn't check 1 of the backups: the backup from 1 Nov 2026 (the disk is full)" }]).find((x) => x.part === 'backups');
+    expect(l?.text).toBe("couldn't check: HOPS couldn't check 1 of the backups: the backup from 1 Nov 2026 (the disk is full). Of the 5 checked, 2 are damaged: they are marked in the list on Settings › Backups");
+    const none = at([{ part: 'backups', state: 'couldnt', problems: 0, backupsChecked: 5, reason: 'x' }]).find((x) => x.part === 'backups');
+    expect(none?.text).toBe("couldn't check: x");
+  });
+
   it('a damaged backup or one HOPS couldn\'t check is never "ok" (Task 187); data problems still come first', () => {
     const view = (parts: unknown[], over: Record<string, unknown> = {}) => checkView(parseCheckStatus({ running: false, last: last({ parts, ...over }) }).last!);
     expect(view([{ part: 'backups', state: 'ok', problems: 0, backupsChecked: 3 }])).toBe('ok');

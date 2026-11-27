@@ -32,7 +32,7 @@ describe('HelpModal', () => {
     await fireEvent.click(screen.getByRole('button', { name: /Features/ }));
     const text = (container.ownerDocument.body.textContent ?? '').replace(/\s+/g, ' ');
     expect(text).toContain(
-      "HOPS takes a backup when it starts, before each change is saved, and before a restore or a factory reset. Restore or download backups, or add one from a file, in Settings › Backups. A backup never holds the admin password: Restore asks for a new one. A downloaded backup isn't encrypted and holds any password typed into a tile's address, so keep it somewhere private. HOPS keeps every backup you pin (the pin on its row), plus your newest others"
+      "HOPS takes a backup when it starts, before each change is saved, and before a restore or a factory reset. Restore or download backups, or add one from a file, in Settings › Backups. A backup never holds the admin password: Restore asks for a new one. A downloaded backup isn't encrypted and holds any password typed into a tile's address, so keep it somewhere private. HOPS keeps every backup you pin, plus your newest N others. N is Number of backups kept: 100 unless you change it in Settings › Global settings › Backups. The pin is on each backup's row."
     );
     expect(text).not.toMatch(/of every kind together|kept until you delete it\. Before/);
   });

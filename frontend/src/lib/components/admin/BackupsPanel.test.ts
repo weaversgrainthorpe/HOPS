@@ -219,10 +219,11 @@ describe('BackupsPanel', () => {
       retention: { count: 7 }
     });
     render(BackupsPanel);
-    const pinned = await screen.findByRole('button', { name: /^Kept until you delete it: the backup from .+\. Click to unpin\.$/ });
+    // One name for the pin, its state in aria-pressed (review F13).
+    const pinned = await screen.findByRole('button', { name: /^Pin the backup from /, pressed: true });
     expect(pinned).toHaveAttribute('aria-pressed', 'true');
     expect(pinned).toHaveAttribute('title', 'Kept until you delete it. Click to unpin.');
-    const unpinned = screen.getByRole('button', { name: /^Pin the backup from .+ to keep it until you delete it$/ });
+    const unpinned = screen.getByRole('button', { name: /^Pin the backup from /, pressed: false });
     expect(unpinned).toHaveAttribute('aria-pressed', 'false');
     expect(unpinned).toHaveAttribute('title', 'Pin to keep it until you delete it.');
     expect(document.body.textContent).toContain('You made it · 2 KB');
@@ -283,7 +284,7 @@ describe('BackupsPanel', () => {
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: /Clean up now/ }));
     const region = await screen.findByRole('region', { name: 'Clean up preview' });
-    expect(region.querySelector('strong')?.textContent).toBe('This automatic backup would be deleted, because HOPS keeps your newest 3:');
+    expect(region.querySelector('strong')?.textContent).toBe('This backup would be deleted, because HOPS keeps every backup you pin, plus your newest 3 others:');
     expect(region).toHaveTextContent(/· Other · 1 bytes/);
     expect(region).toHaveTextContent('These pictures you deleted would go with it, because no other backup uses them:');
     expect(region).toHaveTextContent('The background "lake.jpg" (1.7 MB)');
@@ -308,7 +309,7 @@ describe('BackupsPanel', () => {
   });
 
   // Review 2 of Task 179: one item is "This …", never "These 1 …"; more are "These 1,234 …".
-  for (const [n, words] of [[1, 'This automatic backup would be deleted, because HOPS keeps your newest 3:'], [1234, 'These 1,234 automatic backups would be deleted, because HOPS keeps your newest 3:']] as const) {
+  for (const [n, words] of [[1, 'This backup would be deleted, because HOPS keeps every backup you pin, plus your newest 3 others:'], [1234, 'These 1,234 backups would be deleted, because HOPS keeps every backup you pin, plus your newest 3 others:']] as const) {
     it(`Clean up now's preview of ${n}: "${words}"`, async () => {
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], retention: { count: 3 } });
       vi.mocked(previewBackupCleanup).mockResolvedValue({

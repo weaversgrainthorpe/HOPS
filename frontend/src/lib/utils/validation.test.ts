@@ -85,3 +85,16 @@ describe('validateMatch', () => {
 		expect(validateMatch('Foo', 'foo').valid).toBe(false);
 	});
 });
+
+// Task 187 review F6: THE new-password rule (8 to 72 characters, bcrypt's 72-byte limit), shared by Change
+// password and the Restore dialog, as the server's auth.ValidateNewPassword.
+describe('validateNewPassword', () => {
+  it('8 to 72 characters, counted as the server counts them', async () => {
+    const { validateNewPassword } = await import('./validation');
+    expect(validateNewPassword('1234567').valid).toBe(false);
+    expect(validateNewPassword('12345678').valid).toBe(true);
+    expect(validateNewPassword('x'.repeat(72)).valid).toBe(true);
+    expect(validateNewPassword('x'.repeat(73))).toEqual({ valid: false, message: 'Password must be at most 72 characters' });
+    expect(validateNewPassword('é'.repeat(37)).valid).toBe(false); // 74 bytes
+  });
+});

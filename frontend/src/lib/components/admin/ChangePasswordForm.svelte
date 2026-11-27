@@ -4,7 +4,7 @@
   import Button from '$lib/components/shared/Button.svelte';
   import PasswordField from '$lib/components/shared/PasswordField.svelte';
   import { changePassword } from '$lib/utils/api';
-  import { validatePassword, validateMatch } from '$lib/utils/validation';
+  import { validateNewPassword, validateMatch } from '$lib/utils/validation';
   import { isBackendOffline } from '$lib/stores/backendStatus';
   import { clearMustChangePassword } from '$lib/stores/auth';
 
@@ -25,13 +25,8 @@
   let isSubmitting = $state(false);
 
   // Derived validation states
-  let newPasswordValidation = $derived.by(() => {
-    const v = validatePassword(newPassword, { minLength: 8 }); // matches the server (auth.MinPasswordLength)
-    if (v.valid && new TextEncoder().encode(newPassword).length > 72) {
-      return { valid: false, message: 'Password must be at most 72 characters' };
-    }
-    return v;
-  });
+  // THE new-password rule, shared with the Restore dialog (matches the server's auth.ValidateNewPassword).
+  let newPasswordValidation = $derived(validateNewPassword(newPassword));
   let confirmValidation = $derived(validateMatch(newPassword, confirmPassword, 'passwords'));
 
   async function handleSubmit(e: Event) {

@@ -9,7 +9,7 @@
   import Modal from '$lib/components/shared/Modal.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PasswordField from '$lib/components/shared/PasswordField.svelte';
-  import { validatePassword, validateMatch } from '$lib/utils/validation';
+  import { validateNewPassword, validateMatch } from '$lib/utils/validation';
   import { readAlsoAffected, CHECKING_TEXT } from '$lib/settings/alsoAffected';
   import { onMount } from 'svelte';
 
@@ -31,12 +31,8 @@
   let confirmPassword = $state('');
   let also = $state(CHECKING_TEXT);
 
-  // The same rules (and words) as Change password: 8 to 72 characters (bcrypt's 72-byte limit).
-  let passwordCheck = $derived.by(() => {
-    const v = validatePassword(password, { minLength: 8 });
-    if (v.valid && new TextEncoder().encode(password).length > 72) return { valid: false, message: 'Password must be at most 72 characters' };
-    return v;
-  });
+  // THE new-password rule, shared with Change password (8 to 72 characters, bcrypt's 72-byte limit).
+  let passwordCheck = $derived(validateNewPassword(password));
   let matchCheck = $derived(validateMatch(password, confirmPassword, 'passwords'));
   let ready = $derived(!!password && !!confirmPassword && passwordCheck.valid && matchCheck.valid);
 

@@ -59,3 +59,16 @@ export function validateMatch(value: string, matchValue: string, fieldName = 'va
   }
   return { valid: true };
 }
+
+/**
+ * THE rule for a new admin password (Task 187 review F6), the same as the server's auth.ValidateNewPassword:
+ * 8 to 72 characters, the maximum counted in bytes as bcrypt counts them. Change password and the Restore
+ * dialog both use it, with the same messages.
+ */
+export function validateNewPassword(password: string): ValidationResult {
+  const v = validatePassword(password, { minLength: 8 });
+  if (v.valid && new TextEncoder().encode(password).length > 72) {
+    return { valid: false, message: 'Password must be at most 72 characters' };
+  }
+  return v;
+}

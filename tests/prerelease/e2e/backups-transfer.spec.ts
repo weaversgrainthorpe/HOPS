@@ -70,7 +70,7 @@ test.describe('backups: retention, download, upload', () => {
 
 		await dlg.getByRole('button', { name: /Clean up now/ }).click();
 		const preview = dlg.getByRole('region', { name: 'Clean up preview' });
-		await expect(preview).toContainText('would be deleted, because HOPS keeps your newest 3');
+		await expect(preview).toContainText('would be deleted, because HOPS keeps every backup you pin, plus your newest 3 others');
 		await expect(preview).toContainText('Pinned backups are never deleted.');
 		const before = await list(page);
 		const auto = before.backups.filter((b) => !b.pinned);
@@ -107,7 +107,8 @@ test.describe('backups: retention, download, upload', () => {
 		await openBackups(page);
 		const dlg = backupsDialog(page);
 		await dlg.getByRole('button', { name: 'Create backup' }).click();
-		await expect(page.locator('.toast', { hasText: 'Created "' })).toBeVisible();
+		// The new backup is named by its date, as its row names it (Task 187 review F2).
+		await expect(page.locator('.toast', { hasText: /Created the backup from / })).toBeVisible();
 		const name = (await list(page)).backups.find((b) => b.name.endsWith('_manual.db.gz'))!.name;
 		await expect(dlg.locator(`.backup-item[data-backup-name="${name}"]`)).toBeVisible();
 		const download = page.waitForEvent('download');

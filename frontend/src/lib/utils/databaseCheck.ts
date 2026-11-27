@@ -334,6 +334,10 @@ function partLine(name: PartName, p: CheckPart | undefined, full: boolean): Chec
 	if (!states.includes(p.state)) return line('unknown', 'warning', UNREADABLE_PART);
 	if (p.state === 'couldnt') {
 		let text = couldntText(p);
+		// Backups HOPS couldn't all check: the damaged ones it found among the others are still said (review F11).
+		if (name === BACKUPS_PART && p.problems > 0 && p.backupsChecked !== undefined) {
+			text += `. Of the ${formatCount(p.backupsChecked)} checked, ${formatCount(p.problems)} ${p.problems === 1 ? 'is damaged: it is' : 'are damaged: they are'} marked in the list on Settings › Backups`;
+		}
 		if (name === 'data' && p.counts && p.counts.dashboards < p.counts.dashboardsTotal) {
 			text += ` (checked ${formatCount(p.counts.dashboards)} of ${count(p.counts.dashboardsTotal, 'dashboard')})`;
 		}
