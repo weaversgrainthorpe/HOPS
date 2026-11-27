@@ -33,6 +33,28 @@ const us = (iso: string) => {
 	return `${MONTHS[t.m - 1]} ${t.d}, ${t.y}, ${t.h % 12 === 0 ? 12 : t.h % 12}:${t.min} ${t.h < 12 ? 'AM' : 'PM'}`;
 };
 
+/** The Time zone row's value (Task 191): the hour, then HOPS's time now there, "UTC+1 · 14:02 now". */
+const rowValue = (hour: string) => new RegExp(`^${hour.replace(/[+]/g, '\\+')} · \\d{1,2}:\\d{2}( [AP]M)? now$`);
+const ANY_HOUR = /^UTC\S* · \d{1,2}:\d{2}( [AP]M)? now$/;
+/** hh:mm at an offset from UTC (minutes), at a moment: the test's own sum, not HOPS's code. */
+const hhmm = (ms: number, offset: number) => new Date(ms + offset * 60_000).toISOString().slice(11, 16);
+/** A zone's offset from UTC at a moment, as this test's own Intl knows it. */
+function offsetOf(zone: string, ms: number): number {
+	const p = Object.fromEntries(
+		new Intl.DateTimeFormat('en-GB', { timeZone: zone, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
+			.formatToParts(new Date(ms))
+			.map((x) => [x.type, Number(x.value)])
+	);
+	const t = Math.floor(ms / 60_000) * 60_000;
+	return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute) - t) / 60_000);
+}
+/** The words shown are what `words` gives for now, or for a minute ago (the minute may have turned since they were drawn). */
+async function expectNow(text: () => Promise<string | null>, words: (ms: number) => string) {
+	const got = ((await text()) ?? '').replace(/\s+/g, ' ').trim();
+	const now = Date.now();
+	expect([words(now), words(now - 60_000)]).toContain(got);
+}
+
 async function newestBackup(page: Page): Promise<{ name: string; createdAt: string }> {
 	const list = (await (await page.request.get('/api/backups')).json()) as { backups: { name: string; createdAt: string }[] };
 	expect(list.backups.length, 'HOPS keeps at least the backup it took when it started').toBeGreaterThan(0);
@@ -136,7 +158,7 @@ test.describe('Date and time style', () => {
 
 		await page.goto('/settings/global#time-zone');
 		// Task 185: the row says the zone's hours, never its name.
-		await expect(page.getByTestId('time-zone-label')).toHaveText('UTC+9');
+		await expect(page.getByTestId('time-zone-label')).toHaveText(rowValue('UTC+9'));
 		await expect(page.getByTestId('time-zone-from-computer')).toHaveCount(0);
 	});
 });
@@ -172,7 +194,7 @@ test.describe('Time zone map', () => {
 	test('a clean map; point at France, Nigeria; click France; summer time; the sea; the keyboard; Save, Discard, Reset to default', async ({ page }) => {
 		await page.goto('/settings/global#time-zone');
 		const label = page.getByTestId('time-zone-label');
-		await expect(label).toHaveText('UTC-5');
+		await expect(label).toHaveText(rowValue('UTC-5'));
 		const row = page.locator('.row', { has: label });
 		await expect(row.locator('input, datalist')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: /Pick on the map|Hide the map|Close the map/ })).toHaveCount(0);
@@ -203,7 +225,7 @@ test.describe('Time zone map', () => {
 
 		await page.mouse.move(france.x, france.y);
 		await page.mouse.click(france.x, france.y);
-		await expect(label).toHaveText('UTC+1');
+		await expect(label).toHaveText(rowValue('UTC+1'));
 		await expect(summer(page)).toBeChecked();
 		await expect(row).toHaveClass(/\bdirty\b/);
 		await row.getByRole('button', { name: 'Save' }).click();
@@ -221,23 +243,23 @@ test.describe('Time zone map', () => {
 		await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
 		const sea = await at(page, -20, -30);
 		await page.mouse.click(sea.x, sea.y);
-		await expect(label).toHaveText('UTC-1');
+		await expect(label).toHaveText(rowValue('UTC-1'));
 		await expect(summer(page)).not.toBeChecked();
 		// An hour along the bottom chooses it.
 		await map.locator('.hour[data-std="120"]').click();
-		await expect(label).toHaveText('UTC+2');
+		await expect(label).toHaveText(rowValue('UTC+2'));
 
 		// The keyboard: Right chooses the next hour east; then Discard goes back to the saved zone.
 		await page.getByTestId('zone-map-frame').focus();
 		await page.keyboard.press('ArrowRight');
-		await expect(label).toHaveText('UTC+3');
+		await expect(label).toHaveText(rowValue('UTC+3'));
 		await row.getByRole('button', { name: 'Discard' }).click();
-		await expect(label).toHaveText('UTC+1');
+		await expect(label).toHaveText(rowValue('UTC+1'));
 
 		// Reset to default: the computer HOPS runs on's own zone's hours on the label; Save stores nothing chosen, and the
 		// row's note then says where it came from.
 		await row.getByRole('button', { name: 'Reset to default' }).click();
-		await expect(label).toHaveText(/^UTC\S*$/);
+		await expect(label).toHaveText(ANY_HOUR);
 		await row.getByRole('button', { name: 'Save' }).click();
 		// Saved as nothing chosen: HOPS reports the computer's zone in use, taken from the computer.
 		await expect.poll(async () => (await tzRow()).fromComputer).toBe(true);
@@ -264,7 +286,7 @@ test.describe('Time zone map', () => {
 			await expect(map.locator('[data-pointed-area="Europe/Dublin"]')).toHaveCount(1);
 			await page.screenshot({ path: testInfo.outputPath(`zone-map-ireland-${theme}.png`) });
 			await page.mouse.click(limerick.x, limerick.y);
-			await expect(label).toHaveText('UTC');
+			await expect(label).toHaveText(rowValue('UTC'));
 			await expect(map.locator('[data-chosen-area="Europe/Dublin"]')).toHaveCount(1);
 			const tzValue = async () => (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === TZ_KEY).value;
 
@@ -277,7 +299,7 @@ test.describe('Time zone map', () => {
 				await page.mouse.move(p.x, p.y);
 				await expect(map.locator('[data-pointed-area="Pacific/Fiji"]')).toHaveCount(1);
 				await page.mouse.click(p.x, p.y);
-				await expect(label).toHaveText('UTC+12');
+				await expect(label).toHaveText(rowValue('UTC+12'));
 				await expect(map.locator('[data-chosen-area="Pacific/Fiji"]')).toHaveCount(1);
 				await row.getByRole('button', { name: 'Discard' }).click();
 				await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
@@ -293,6 +315,70 @@ test.describe('Time zone map', () => {
 		});
 	}
 
+	// Task 191 (owner, 2026-11-27): "a display off what hops server thinks is the current ime in the cucrrent timezone - and
+	// when hovering over zone in map what time it is in that zone". The row's value gives HOPS's time now in the chosen
+	// zone; pointing at an hour shows HOPS's usual hover label by the pointer with the time there (both times where only
+	// some of its places are on summer time); it goes when the pointer leaves the map. Light and dark, looked at.
+	for (const theme of ['light', 'dark'] as const) {
+		test(`${theme}: the row says HOPS's time now; pointing at UTC+1, UTC+2 and UTC+10 says the time there`, async ({ page }, testInfo) => {
+			await setSetting(page, KEY, 'named');
+			await page.setViewportSize({ width: 1280, height: 900 });
+			await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
+			await page.goto('/settings/global#time-zone');
+			await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+			const label = page.getByTestId('time-zone-label');
+			await expect(label).toHaveText(rowValue('UTC-5'));
+			// New York's own clock (summer time included), never the browser's (Auckland).
+			await expectNow(() => label.textContent(), (ms) => `UTC-5 · ${hhmm(ms, offsetOf(ZONE, ms))} now`);
+			const row = page.locator('.row', { has: label });
+			await row.scrollIntoViewIfNeeded();
+			await row.screenshot({ path: testInfo.outputPath(`zone-time-row-${theme}.png`) });
+
+			const card = page.getByTestId('hover-card');
+			await page.getByTestId('zone-map-frame').scrollIntoViewIfNeeded();
+			await expect(card).toHaveCount(0);
+			// France: UTC+1; Paris on summer time or not, Lagos never.
+			const france = await at(page, 2.5, 46.5);
+			await page.mouse.move(france.x, france.y);
+			await expect(card).toBeVisible();
+			const plusOne = (ms: number) =>
+				`UTC+1 · ${hhmm(ms, 60)}${offsetOf('Europe/Paris', ms) === 120 ? ` (${hhmm(ms, 120)} where summer time is on)` : ''}`;
+			await expectNow(() => card.textContent(), plusOne);
+			// The label is by the pointer: just under it (or just over it), never covering it.
+			const box = (await card.boundingBox())!;
+			expect(Math.abs(box.y - france.y), 'the label beside the pointer').toBeLessThan(box.height + 40);
+			expect(france.y < box.y || france.y > box.y + box.height, 'never over the pointer').toBe(true);
+			await page.screenshot({ path: testInfo.outputPath(`zone-time-hover-utc+1-${theme}.png`) });
+			// South Africa: UTC+2, at once (moving straight on), its time.
+			const africa = await at(page, 25, -29);
+			await page.mouse.move(africa.x, africa.y);
+			await expect(card).toContainText(/^UTC\+2 · /);
+			const got = ((await card.textContent()) ?? '').trim();
+			const now = Date.now();
+			expect([hhmm(now, 120), hhmm(now - 60_000, 120)]).toContain(got.slice('UTC+2 · '.length, 'UTC+2 · '.length + 5));
+			await page.screenshot({ path: testInfo.outputPath(`zone-time-hover-utc+2-${theme}.png`) });
+			const oneLine = (await card.boundingBox())!.height;
+			// Eastern Australia: UTC+10; Sydney on summer time from October to April, Brisbane never.
+			const australia = await at(page, 147, -30);
+			await page.mouse.move(australia.x, australia.y);
+			await expect(card).toContainText(/^UTC\+10 · /);
+			await expectNow(
+				() => card.textContent(),
+				(ms) => `UTC+10 · ${hhmm(ms, 600)}${offsetOf('Australia/Sydney', ms) === 660 ? ` (${hhmm(ms, 660)} where summer time is on)` : ''}`
+			);
+			// Near the window's right edge: inside the window, and never squeezed by where it was before: one line, or as
+			// wide as every hover label may be (22rem, rulebook 33) when its words need more.
+			const tenBox = (await card.boundingBox())!;
+			const cap = await page.evaluate(() => 22 * parseFloat(getComputedStyle(document.documentElement).fontSize));
+			expect(tenBox.height <= oneLine + 1 || tenBox.width >= cap - 1, `one line, or ${cap} px wide (got ${tenBox.width} x ${tenBox.height})`).toBe(true);
+			expect(tenBox.x + tenBox.width).toBeLessThanOrEqual(1280 - 8 + 1);
+			await page.screenshot({ path: testInfo.outputPath(`zone-time-hover-utc+10-${theme}.png`) });
+			// Off the map: gone.
+			await page.mouse.move(1, 1);
+			await expect(card).toHaveCount(0);
+		});
+	}
+
 	// Task 182 review: the row as an admin who never chose a zone sees it (following the computer HOPS runs on), at a
 	// wide window, in the light and the dark theme: the label (one short line) beside the buttons.
 	for (const theme of ['light', 'dark'] as const) {
@@ -303,7 +389,7 @@ test.describe('Time zone map', () => {
 			await page.goto('/settings/global#time-zone');
 			await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 			const label = page.getByTestId('time-zone-label');
-			await expect(label).toHaveText(/^UTC\S*$/);
+			await expect(label).toHaveText(ANY_HOUR);
 			await expect(page.getByTestId('time-zone-from-computer')).toBeVisible();
 			await expect(page.getByTestId('zone-map-frame')).toBeVisible();
 			const row = page.locator('.row', { has: label });
@@ -330,6 +416,13 @@ test.describe('Time zone map', () => {
 			await expect(page.getByTestId('zone-map-credit')).toHaveCount(0);
 			expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 			await expect(select.locator('option:checked')).toHaveText('UTC-5');
+			// Task 191: HOPS's time now in the chosen zone, right beside the drop-down, on its line.
+			const now = page.getByTestId('time-zone-now');
+			await expect(now).toHaveText(/^· \d{1,2}:\d{2}( [AP]M)? now$/);
+			const sb = (await select.boundingBox())!;
+			const nb = (await now.boundingBox())!;
+			expect(nb.x, 'after the drop-down').toBeGreaterThan(sb.x + sb.width);
+			expect(Math.abs(nb.y + nb.height / 2 - (sb.y + sb.height / 2)), 'on its line').toBeLessThan(4);
 			await select.selectOption({ label: 'UTC+1' });
 			await expect(select.locator('option:checked')).toHaveText('UTC+1');
 			await expect(page.getByTestId('time-zone-said')).toHaveText('Time zone: UTC+1, with summer time');

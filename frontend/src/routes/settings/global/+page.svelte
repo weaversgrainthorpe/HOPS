@@ -3,7 +3,7 @@
   import { formatCount } from '$lib/utils/formatCount';
   import SettingRow from '$lib/components/shared/SettingRow.svelte';
   import { globalAnimations, animationsValue } from '$lib/settings/globalAnimations';
-  import { dateStyle, dateStyleValue, setHopsTimeZone } from '$lib/utils/dateTime';
+  import { dateStyle, dateStyleValue, hopsMinute, setHopsTimeZone } from '$lib/utils/dateTime';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReason, errorReasonInline } from '$lib/utils/errors';
   import { onMount, onDestroy, untrack } from 'svelte';
@@ -32,7 +32,7 @@
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import ZoneMap from '$lib/components/settings/ZoneMap.svelte';
-  import { bandIndexOf, chooseHour, loadedZoneMap, mixedDates, offsetText, summerTick, summerZone, zoneHourLabel, zoneHoursWords, type ZoneMapData } from '$lib/settings/zoneMap';
+  import { bandIndexOf, chooseHour, loadedZoneMap, mixedDates, offsetText, summerTick, summerZone, zoneRowValue, zoneTimeNow, zoneHoursWords, type ZoneMapData } from '$lib/settings/zoneMap';
   import { browserKnowsZone } from '$lib/utils/dateTime';
   import { get } from 'svelte/store';
 
@@ -485,6 +485,10 @@
   let zoneSaid = $state<Record<string, string>>({});
   function sayZone(s: SettingDef) {
     if (s.type === 'time_zone') zoneSaid[s.key] = `Time zone: ${zoneHoursWords(String(drafts[s.key] ?? ''), get(loadedZoneMap))}`;
+  }
+  /** An arrow key on the map chose an hour: the read-out also says what pointing at it says, its time now (Task 191). */
+  function sayZoneTime(s: SettingDef, words: string) {
+    if (words && zoneSaid[s.key]) zoneSaid[s.key] = `${zoneSaid[s.key]}. ${words}`;
   }
   /** The summer-time tick box (Task 185): ticked or not, the row's zone becomes that hour's zone of that kind (the place
    *  clicked when it is of that kind, else the hour's most common rules of that kind), so summer time is right. */
@@ -1113,6 +1117,11 @@
                   <!-- Narrow (owner, 2026-11-27): the drop-down of the hours is the row's value, as on every choice row
                        (review 3, finding 1); choosing one does what a click on its cell does. -->
                   {@const band = bandIndexOf($loadedZoneMap, String(drafts[s.key] ?? ''))}
+                  {@const nowText = zoneTimeNow(String(drafts[s.key] ?? ''), $hopsMinute, $dateStyle)}
+                  <!-- The drop-down, then HOPS's time now in the chosen zone right beside it (Task 191), as a number box has
+                       its unit beside it (AmountField); none while HOPS hasn't said its time, or where this browser can't
+                       show times in that zone. -->
+                  <span class="zone-pick">
                   <select
                     id={`setting-${s.key}`}
                     value={band >= 0 ? String(band) : ''}
@@ -1126,8 +1135,14 @@
                       <option value={String(i)}>{offsetText(b.std)}</option>
                     {/each}
                   </select>
+                  {#if nowText}
+                    <span class="zone-now" data-testid="time-zone-now">· {nowText}</span>
+                  {/if}
+                  </span>
                 {:else}
-                  <p class="zone-label" id={`setting-${s.key}`} data-testid="time-zone-label">{zoneHourLabel(String(drafts[s.key] ?? ''), $loadedZoneMap)}</p>
+                  <!-- The hour, then HOPS's time now in that zone on HOPS's clock, "UTC+1 · 14:02 now" (Task 191, owner
+                       2026-11-27): moves on at each minute's turn; the hour alone while HOPS hasn't said its time. -->
+                  <p class="zone-label" id={`setting-${s.key}`} data-testid="time-zone-label">{zoneRowValue(String(drafts[s.key] ?? ''), $loadedZoneMap, $hopsMinute, $dateStyle)}</p>
                 {/if}
                 <!-- Read out when the zone changes: the hour and its summer time. -->
                 <span class="sr-only" aria-live="polite" data-testid="time-zone-said">{zoneSaid[s.key] ?? ''}</span>
@@ -1193,6 +1208,7 @@
               zones={s.zones ?? []}
               onpick={(zone) => pickZone(s, zone)}
               onmode={(narrow) => (zoneNarrow[s.key] = narrow)}
+              onsay={(words) => sayZoneTime(s, words)}
             >
               {#snippet below()}
                 <!-- Summer time for the chosen hour, under the map (owner, 2026-11-26, as the old computers had it): a tick
@@ -1365,6 +1381,18 @@
   .zone-label {
     margin: 0;
     overflow-wrap: anywhere;
+  }
+  /* Narrow: the drop-down with HOPS's time now just after it, on one line (Task 191), as AmountField sets a box and its
+     unit. */
+  .zone-pick {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    max-width: 100%;
+  }
+  .zone-now {
+    white-space: nowrap;
   }
   /* The summer-time tick box under the map: app.css .bool-toggle, the one tick-box look; only its place here. */
   .summer-tick {

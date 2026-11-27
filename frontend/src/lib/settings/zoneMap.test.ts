@@ -30,6 +30,9 @@ import {
 	mixedDates,
 	readZoneHours,
 	loadZoneHours,
+	hourTimeText,
+	zoneTimeNow,
+	zoneRowValue,
 	type ZoneHours,
 	type ZoneMapData
 } from './zoneMap';
@@ -572,6 +575,54 @@ describe("the Time zone row's label", () => {
 	it('a zone nobody here knows: said, never a name', () => {
 		expect(zoneHourLabel('Mars/Olympus_Mons', null, AT)).toBe("A time zone this browser can't show times for");
 		expect(zoneHoursWords('Mars/Olympus_Mons', null, AT)).toBe("a time zone this browser can't show times for");
+	});
+});
+
+// Task 191 (owner, 2026-11-27): "a display off what hops server thinks is the current ime in the cucrrent timezone - and
+// when hovering over zone in map what time it is in that zone". HOPS's clock (null: HOPS hasn't said its time), in the
+// Date and time style; the row's zone's own time, and each place's time on a pointed hour.
+describe("the time now in the row and on the map's hours", () => {
+	const WINTER = Date.parse('2026-11-26T14:02:00Z');
+	const SUMMER = Date.parse('2026-07-15T14:02:00Z');
+	const band = (map: ZoneMapData, std: number) => map.bands.findIndex((b) => b.std === std);
+	it("the row's value: the hour, then the zone's own time now; the hour alone when HOPS's clock is unknown", async () => {
+		const map = await loadZoneMap(readMapFileFromDisk);
+		expect(zoneRowValue('Europe/Paris', map, WINTER)).toBe('UTC+1 · 15:02 now');
+		// Paris on summer time: its own clock, 16:02, under its hour, UTC+1.
+		expect(zoneRowValue('Europe/Paris', map, SUMMER)).toBe('UTC+1 · 16:02 now');
+		expect(zoneRowValue('Asia/Kolkata', map, WINTER, 'us')).toBe('UTC+5:30 · 7:32 PM now');
+		expect(zoneRowValue('Europe/Paris', map, null)).toBe('UTC+1');
+		expect(zoneTimeNow('Europe/Paris', WINTER)).toBe('15:02 now');
+		expect(zoneTimeNow('Europe/Paris', null)).toBe('');
+	});
+	it("a zone this browser can't show times for: the row's usual words, no time", () => {
+		expect(zoneRowValue('Mars/Olympus_Mons', null, WINTER)).toBe("A time zone this browser can't show times for");
+		expect(zoneTimeNow('Mars/Olympus_Mons', WINTER)).toBe('');
+	});
+	it('a pointed hour: its time now; both times when some of its places are on summer time; the hour alone with no clock', async () => {
+		const map = await loadZoneMap(readMapFileFromDisk);
+		expect(hourTimeText(map, band(map, 60), WINTER)).toBe('UTC+1 · 15:02');
+		expect(hourTimeText(map, band(map, 60), SUMMER)).toBe('UTC+1 · 15:02 (16:02 where summer time is on)');
+		expect(hourTimeText(map, band(map, 120), SUMMER)).toBe('UTC+2 · 16:02 (17:02 where summer time is on)');
+		expect(hourTimeText(map, band(map, 330), SUMMER)).toBe('UTC+5:30 · 19:32');
+		// The south's summer is in November.
+		expect(hourTimeText(map, band(map, 600), WINTER)).toBe('UTC+10 · 00:02 (01:02 where summer time is on)');
+		expect(hourTimeText(map, band(map, 60), SUMMER, 'us')).toBe('UTC+1 · 3:02 PM (4:02 PM where summer time is on)');
+		expect(hourTimeText(map, band(map, 60), null)).toBe('UTC+1');
+		expect(hourTimeText(map, -1, SUMMER)).toBe('');
+	});
+	it("every place on the hour on summer time: that time, said; a place this browser doesn't know goes by the data's dates", () => {
+		const hours = new Map<string, ZoneHours>([
+			['Mars/North', { std: -210, summer: { offset: -150, starts: '03-08', ends: '11-01' } }],
+			['Mars/South', { std: 600, summer: { offset: 660, starts: '10-04', ends: '04-05' } }]
+		]);
+		const zones = [...hours.keys()];
+		const map: ZoneMapData = { width: 3600, height: 1640, drawn: true, shapes: [], land: '', noArea: new Set(), zones, hours, bands: hourBands(zones, hours), links: {} };
+		expect(hourTimeText(map, band(map, -210), SUMMER)).toBe('UTC-3:30 · 11:32 (summer time is on)');
+		expect(hourTimeText(map, band(map, -210), WINTER)).toBe('UTC-3:30 · 10:32');
+		// The south: summer time from October to April.
+		expect(hourTimeText(map, band(map, 600), WINTER)).toBe('UTC+10 · 01:02 (summer time is on)');
+		expect(hourTimeText(map, band(map, 600), SUMMER)).toBe('UTC+10 · 00:02');
 	});
 });
 

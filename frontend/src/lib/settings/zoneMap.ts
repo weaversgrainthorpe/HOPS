@@ -14,10 +14,10 @@
  * Everything here works in the map's own units (tenths of a degree); the component turns a pointer's
  * place into them.
  */
-import { writable } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 import shapesUrl from './zoneMap/zone-shapes.json?url&no-inline';
 import hoursUrl from './zoneMap/zone-hours.json?url&no-inline';
-import { browserKnowsZone, hopsNow, zoneOffsetsInYear } from '$lib/utils/dateTime';
+import { browserKnowsZone, dateStyle, formatTimeAtOffset, formatTimeInZone, hopsNow, monthDayAtOffset, zoneOffsetAt, zoneOffsetsInYear, type DateStyle } from '$lib/utils/dateTime';
 import { isBackendDownStatus } from '$lib/utils/errors';
 
 /** One time zone's area: its outline as an SVG path, and the same outline read for the inside test. */
@@ -494,3 +494,58 @@ export function zoneHourLabel(zone: string, map: ZoneMapData | null = null, now:
 }
 
 
+
+/**
+ * The time now in a zone, "14:02 now" (Task 191, owner 2026-11-27): HOPS's clock (`now`, from hopsMinute: null while HOPS
+ * hasn't said its time) in the zone's own clock, summer time included, in the Date and time style. '' when there is no
+ * clock or this browser can't show times in that zone: then no time is shown, never the browser's own.
+ */
+export function zoneTimeNow(zone: string, now: number | null, style: DateStyle = get(dateStyle)): string {
+	if (now === null) return '';
+	const t = formatTimeInZone(now, zone, style);
+	return t ? `${t} now` : '';
+}
+
+/** The Time zone row's value: its hour, then its time now, "UTC+1 · 14:02 now"; the hour alone without a time. */
+export function zoneRowValue(zone: string, map: ZoneMapData | null, now: number | null, style: DateStyle = get(dateStyle)): string {
+	const hour = zoneHourLabel(zone, map, now ?? hopsNow());
+	const t = zoneHoursOf(zone, map, now ?? hopsNow()) ? zoneTimeNow(zone, now, style) : '';
+	return t ? `${hour} · ${t}` : hour;
+}
+
+/** Whether a day ("MM-DD") is inside summer time from `starts` to `ends` (in the south it runs over the new year). */
+function inSummer(day: string, starts: string, ends: string): boolean {
+	return starts <= ends ? day >= starts && day < ends : day >= starts || day < ends;
+}
+
+/** A group's offset from UTC now: as this browser knows its first place (exact to the minute), else by the data's dates
+ *  (to the day). */
+function groupOffsetNow(g: HourGroup, now: number): number {
+	const s = g.hours.summer;
+	if (!s) return g.hours.std;
+	for (const zone of g.zones) {
+		const o = zoneOffsetAt(now, zone);
+		if (o === g.hours.std || o === s.offset) return o;
+	}
+	const day = monthDayAtOffset(now, g.hours.std);
+	return s.starts && s.ends && inSummer(day, s.starts, s.ends) ? s.offset : g.hours.std;
+}
+
+/**
+ * What pointing at an hour on the map says (Task 191, owner 2026-11-27, HOPS's usual hover label): the hour and its time
+ * now, "UTC+1 · 14:02"; when some of its places are on summer time now and some aren't, both, "UTC+1 · 14:02 (15:02
+ * where summer time is on)"; when all are, "UTC-3:30 · 11:32 (summer time is on)". The hour alone when HOPS's clock is
+ * unknown (`now` null). Only places that may stand for the hour count (none in Antarctica), unless none may. '' for no hour.
+ */
+export function hourTimeText(map: ZoneMapData, band: number, now: number | null, style: DateStyle = get(dateStyle)): string {
+	const b = map.bands[band];
+	if (!b) return '';
+	const hour = offsetText(b.std);
+	if (now === null) return hour;
+	const groups = b.groups.filter((g) => g.zones.some((z) => mayStandFor(map, z)));
+	const offsets = new Set((groups.length ? groups : b.groups).map((g) => groupOffsetNow(g, now)));
+	const summerTimes = [...offsets].filter((o) => o !== b.std).sort((x, y) => x - y).map((o) => formatTimeAtOffset(now, o, style));
+	if (!summerTimes.length) return `${hour} · ${formatTimeAtOffset(now, b.std, style)}`;
+	if (!offsets.has(b.std)) return `${hour} · ${summerTimes.join(' or ')} (summer time is on)`;
+	return `${hour} · ${formatTimeAtOffset(now, b.std, style)} (${summerTimes.join(' or ')} where summer time is on)`;
+}

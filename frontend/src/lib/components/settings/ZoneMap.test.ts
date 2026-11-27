@@ -5,6 +5,8 @@ import { tick } from 'svelte';
 import ZoneMap from './ZoneMap.svelte';
 import { hourBands, loadedZoneMap, loadZoneMap, readPath, readZoneMap, type ZoneHours, type ZoneMapData } from '$lib/settings/zoneMap';
 import { readMapFileFromDisk } from '../../../test/zoneMapFiles';
+import { hoverCardState, resetHoverCard, HOVER_DELAY_MS } from '$lib/utils/hoverCard';
+import { forgetServerClock, noteServerClock } from '$lib/utils/dateTime';
 
 // jsdom has no canvas: ZoneMap measures its hour words without one (its own fallback), so getContext answers null
 // here rather than printing jsdom's "Not implemented" line for every map drawn (branch review W4).
@@ -72,8 +74,9 @@ afterEach(() => rect.mockRestore());
 
 function show(value = '', more: Partial<{ zones: string[]; load: () => Promise<ZoneMapData> }> = {}) {
 	const onpick = vi.fn();
-	const r = render(ZoneMap, { props: { id: 'tz-map', value, zones: more.zones ?? ZONES, onpick, load: more.load ?? (async () => MAP) } });
-	return { ...r, onpick };
+	const onsay = vi.fn();
+	const r = render(ZoneMap, { props: { id: 'tz-map', value, zones: more.zones ?? ZONES, onpick, onsay, load: more.load ?? (async () => MAP) } });
+	return { ...r, onpick, onsay };
 }
 const frame = () => screen.findByTestId('zone-map-frame');
 /** Lets an answered load's own steps run, and the screen catch up. */
@@ -486,5 +489,102 @@ describe('the Time zone map', () => {
 		await frame();
 		expect(screen.queryByRole('button', { name: 'Close the map' })).toBeNull();
 		expect(screen.queryAllByRole('button')).toHaveLength(0);
+	});
+
+	// Task 191 (owner, 2026-11-27): "when hovering over zone in map what time it is in that zone". HOPS's usual hover
+	// label, by the pointer: the hour's time now on HOPS's clock, both times when some of its places are on summer time.
+	describe("pointing at an hour says the time there", () => {
+		// 15 July 2026, 14:02 UTC on HOPS's clock: Paris and Berlin on summer time, Lagos not; New York on summer time.
+		const NOW = Date.parse('2026-07-15T14:02:00Z');
+		beforeEach(() => {
+			resetHoverCard();
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+			vi.setSystemTime(NOW);
+			noteServerClock(NOW);
+		});
+		afterEach(() => {
+			vi.useRealTimers();
+			forgetServerClock();
+			resetHoverCard();
+		});
+		const label = () => get(hoverCardState)?.content.name ?? null;
+
+		it('on land, on the sea, or on its cell: after the hover delay, by the pointer; gone when the pointer leaves', async () => {
+			show('Africa/Lagos');
+			const f = await frame();
+			await fireEvent.pointerMove(f, { clientX: 1850, clientY: 380 });
+			await tick();
+			expect(label()).toBeNull();
+			vi.advanceTimersByTime(HOVER_DELAY_MS);
+			expect(label()).toBe('UTC+1 · 15:02 (16:02 where summer time is on)');
+			expect(get(hoverCardState)?.at).toEqual({ x: 1850, y: 380 });
+			// The sea in UTC-5's strip: every place there (New York) on summer time.
+			await fireEvent.pointerMove(f, { clientX: 1060, clientY: 200 });
+			await tick();
+			expect(label()).toBe('UTC-5 · 10:02 (summer time is on)');
+			// Asia/Kolkata: no summer time.
+			await fireEvent.pointerMove(f, { clientX: 2750, clientY: 650 });
+			await tick();
+			expect(label()).toBe('UTC+5:30 · 19:32');
+			await fireEvent.pointerLeave(f);
+			await fireEvent.pointerLeave(f.parentElement!);
+			await tick();
+			expect(label()).toBeNull();
+			// An hour's cell along the bottom.
+			const cell = document.querySelector('.hour[data-std="0"]')!;
+			await fireEvent.pointerEnter(cell);
+			await fireEvent.pointerMove(cell, { clientX: 1800, clientY: 1700 });
+			await tick();
+			vi.advanceTimersByTime(HOVER_DELAY_MS);
+			expect(label()).toBe('UTC · 15:02 (summer time is on)');
+			// An hour no place keeps: nothing to say, no label.
+			await fireEvent.pointerLeave(cell);
+			await tick();
+			expect(label()).toBeNull();
+		});
+
+		it('it moves on at the turn of the minute, by HOPS\'s clock', async () => {
+			show('Africa/Lagos');
+			const f = await frame();
+			await fireEvent.pointerMove(f, { clientX: 2750, clientY: 650 });
+			vi.advanceTimersByTime(HOVER_DELAY_MS);
+			await tick();
+			expect(label()).toBe('UTC+5:30 · 19:32');
+			vi.advanceTimersByTime(60_000 - HOVER_DELAY_MS);
+			await tick();
+			expect(label()).toBe('UTC+5:30 · 19:33');
+		});
+
+		it("HOPS's clock unknown: the hour alone, never this browser's time", async () => {
+			forgetServerClock();
+			show('Africa/Lagos');
+			const f = await frame();
+			await fireEvent.pointerMove(f, { clientX: 2750, clientY: 650 });
+			vi.advanceTimersByTime(HOVER_DELAY_MS);
+			await tick();
+			expect(label()).toBe('UTC+5:30');
+		});
+
+		it('the keyboard: the same words are given to the read-out when the arrow keys choose an hour; a click gives none', async () => {
+			const { onpick, onsay } = show('Europe/Paris');
+			const f = await frame();
+			await fireEvent.keyDown(f, { key: 'ArrowLeft' });
+			expect(onpick).toHaveBeenLastCalledWith('Europe/London');
+			expect(onsay).toHaveBeenLastCalledWith('UTC · 15:02 (summer time is on)');
+			onsay.mockClear();
+			await fireEvent.click(f, { clientX: 1850, clientY: 850 });
+			expect(onsay).not.toHaveBeenCalled();
+		});
+
+		it('no city or zone name in the label', async () => {
+			show('Africa/Lagos');
+			const f = await frame();
+			for (const [x, y] of [[1850, 380], [1720, 270], [1060, 200], [2750, 650]]) {
+				await fireEvent.pointerMove(f, { clientX: x, clientY: y });
+				vi.advanceTimersByTime(HOVER_DELAY_MS);
+				await tick();
+				expect(label()).not.toMatch(/[A-Z][a-z]+\/[A-Z]|London|Paris|Lagos|Kolkata|New York/);
+			}
+		});
 	});
 });

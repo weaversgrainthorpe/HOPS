@@ -2102,12 +2102,15 @@ computer they are looking on. HOPS fills it in from the computer it runs
 on (the zone its TZ variable names, as Docker and systemd set it; else the
 computer's own setting, Windows included). To check or change it, open **Settings › Global settings**, go to
 **Time zone**. The row shows the hour of the time zone in use, never a place's
-name (for example *UTC+1*). Until you save one, a note on the row says where it
+name, and HOPS's own time now there, moving on each minute (for example *UTC+1 ·
+14:02 now*). Until you save one, a note on the row says where it
 came from: *Taken from the computer HOPS runs on*. Under the row is a world map
 with a thin line down the sea at each hour's edge and the hours along the bottom
 (*-11* … *UTC* … *+12*, with *+13* and *+14* above *-11* and *-10*). The time
 zone in use is shaded: its column, and all the land on that hour. Point at the
-map or at an hour and that hour is shaded grey; click anywhere in it, on land
+map or at an hour and that hour is shaded grey, and a small label by the pointer
+says the time there now (*UTC+1 · 14:02*, or *UTC+1 · 14:02 (15:02 where summer
+time is on)* when only some of its places are on summer time); click anywhere in it, on land
 or sea, or click its hour along the bottom, to choose it. The row shows it is not
 saved yet (an edge in the accent colour down its left side). Under the map is a
 tick box, **Change the clock for summer time**: France and Nigeria are both
@@ -2121,10 +2124,12 @@ different dates (UTC+2, for example: Europe, Egypt and Israel), the tick box
 gives the dates most of them use, and a line under it says *Places on this
 hour change their clocks on different dates. If yours is wrong, click your own
 area on the map.* With the keyboard, Tab to the map and use **Left** and
-**Right** to choose the next hour west or east; Tab on to the tick box. In a
+**Right** to choose the next hour west or east (a screen reader says the hour and
+its time now); Tab on to the tick box. In a
 window too narrow for the hours along the map's bottom to be read (under about
 1,000 px wide at the usual text size), the map isn't shown and the row's value
-is a drop-down of the hours (*UTC-11* … *UTC* … *UTC+5:30* … *UTC+14*):
+is a drop-down of the hours (*UTC-11* … *UTC* … *UTC+5:30* … *UTC+14*), with
+HOPS's time now beside it (*· 14:02 now*):
 choosing one does what clicking that hour does, and the tick box stays under
 the row. Where places on that hour change their clocks on different dates, the
 line under it says to set it from a wider window, where you can click your own

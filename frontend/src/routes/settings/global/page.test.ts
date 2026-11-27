@@ -41,6 +41,7 @@ import { waitForRestart, waitForAddress, forgetPortAtLoad } from '$lib/settings/
 import { guardNavigation, guardUnload, pageUnsaved, resetEditSessionForTests } from '$lib/stores/editSession';
 import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
 import { loadZoneMap } from '$lib/settings/zoneMap';
+import { forgetServerClock, noteServerClock } from '$lib/utils/dateTime';
 // The map's own projection (a plain node build script), so a click lands where the map draws a place.
 import { HEIGHT, project } from '../../../../scripts/generate-zone-map.mjs';
 
@@ -1043,6 +1044,79 @@ describe('/settings/global: Time zone', () => {
 		await screen.findByTestId('zone-map-frame');
 		await screen.findByRole('checkbox', { name: 'Change the clock for summer time' });
 		expect(screen.queryByTestId('time-zone-mixed-dates')).toBeNull();
+	});
+
+	// Task 191 (owner, 2026-11-27): "a display off what hops server thinks is the current ime in the cucrrent timezone".
+	// The row's value says the chosen (unsaved too) zone's time now, on HOPS's clock, moving on at each minute's turn.
+	describe("HOPS's time now, in the row's value", () => {
+		// 26 Nov 2026, 14:02:10 UTC on HOPS's clock; this browser's clock is 3 minutes behind (never used for the time).
+		const NOW = Date.parse('2026-11-26T14:02:10Z');
+		beforeEach(() => {
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
+			vi.setSystemTime(NOW - 180_000);
+			noteServerClock(NOW);
+		});
+		afterEach(() => {
+			vi.useRealTimers();
+			forgetServerClock();
+		});
+
+		it('"UTC+10 · 01:02 now" (Sydney on summer time), moving on at the minute\'s turn, and following the zone chosen', async () => {
+			listSettings.mockResolvedValue({ settings: [TZ] });
+			render(Page);
+			const l = await label();
+			await screen.findByTestId('zone-map-frame');
+			expect(l.textContent?.trim()).toBe('UTC+10 · 01:02 now');
+			// 50 s later on HOPS's clock: 14:03 UTC.
+			await vi.advanceTimersByTimeAsync(50_000);
+			expect(l.textContent?.trim()).toBe('UTC+10 · 01:03 now');
+			// A click on the English Midlands: London's time (unsaved), at once.
+			await fireEvent.click(screen.getByTestId('zone-map-frame'), { clientX: MX, clientY: MY });
+			expect(l.textContent?.trim()).toBe('UTC · 14:03 now');
+			// Not read out at each minute's turn: only when the zone changes.
+			expect(l.getAttribute('aria-live')).toBeNull();
+		});
+
+		it('the arrow keys: the read-out says the hour chosen and its time now, as pointing at it does', async () => {
+			// UTC+1's most common rules stand in Andorra's zone (its first listed place).
+			listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'Europe/London', zones: [...ZONES, 'Europe/Andorra'] }] });
+			render(Page);
+			const frame = await screen.findByTestId('zone-map-frame');
+			await fireEvent.keyDown(frame, { key: 'ArrowRight' });
+			expect(screen.getByTestId('time-zone-said').textContent).toBe('Time zone: UTC+1, with summer time. UTC+1 · 15:02');
+			expect((await label()).textContent?.trim()).toBe('UTC+1 · 15:02 now');
+		});
+
+		it("a zone this browser can't show times for: the row's usual words, no time", async () => {
+			listSettings.mockResolvedValue({ settings: [{ ...TZ, value: 'Mars/Olympus_Mons', zones: [...ZONES, 'Mars/Olympus_Mons'] }] });
+			render(Page);
+			const l = await label();
+			await screen.findByTestId('zone-map-frame');
+			expect(l.textContent?.trim()).toBe("A time zone this browser can't show times for");
+		});
+
+		it('narrow: "· 01:02 now" right beside the drop-down', async () => {
+			const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(455);
+			try {
+				listSettings.mockResolvedValue({ settings: [TZ] });
+				render(Page);
+				const select = (await screen.findByTestId('zone-map-select')) as HTMLSelectElement;
+				const now = screen.getByTestId('time-zone-now');
+				expect(now.textContent).toBe('· 01:02 now');
+				expect(select.nextElementSibling).toBe(now);
+			} finally {
+				width.mockRestore();
+			}
+		});
+	});
+
+	it("HOPS's clock unknown (it hasn't said its time yet): the hour alone, never this browser's time", async () => {
+		forgetServerClock();
+		listSettings.mockResolvedValue({ settings: [TZ] });
+		render(Page);
+		const l = await label();
+		await screen.findByTestId('zone-map-frame');
+		expect(l.textContent?.trim()).toBe('UTC+10');
 	});
 
 	describe('narrow (owner, 2026-11-27): the drop-down of the hours is the row\'s value', () => {

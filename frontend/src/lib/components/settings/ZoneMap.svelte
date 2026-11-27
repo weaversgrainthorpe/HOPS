@@ -25,6 +25,7 @@
     whyNotZone,
     offsetText,
     zoneHoursOf,
+    hourTimeText,
     bandIndexOf,
     bandStrips,
     bandZones,
@@ -34,6 +35,8 @@
     loadZoneHours,
     type ZoneMapData
   } from '$lib/settings/zoneMap';
+  import { dateStyle, hopsMinute } from '$lib/utils/dateTime';
+  import { hoverCardAtPointer } from '$lib/utils/hoverCard';
 
   interface Props {
     /** The row's zone now: its unsaved pick, else the saved one (its hour is shaded on the map). */
@@ -52,9 +55,11 @@
     below?: Snippet;
     /** Told whether the row shows a drop-down of the hours as its value: the map too narrow to draw, or no map to draw. */
     onmode?: (narrow: boolean) => void;
+    /** An arrow key chose an hour: what pointing at it says ("UTC+1 · 14:02"), for the row's read-out (Task 191). */
+    onsay?: (words: string) => void;
   }
 
-  let { value, zones, onpick, id, load = loadZoneMap, loadHours = loadZoneHours, below, onmode }: Props = $props();
+  let { value, zones, onpick, id, load = loadZoneMap, loadHours = loadZoneHours, below, onmode, onsay }: Props = $props();
 
   /** The hours with a cell along the bottom, west to east: -11 … +12, each under its own column (+12's cell is the half
    *  at the right edge, with no word: its word sits above it, a whole cell wide; the half of its column at the left edge
@@ -182,6 +187,10 @@
   const litAreas = $derived(map && litBand !== null ? bandZones(map, litBand).flatMap((z) => areaOf.get(z) ?? []) : []);
   const litStrips = $derived(map && litBand !== null ? bandStrips(map, map.bands[litBand].std) : []);
   const pointedStd = $derived(map && pointed !== null ? (map.bands[pointed]?.std ?? null) : null);
+  /** What pointing at an hour says (Task 191, owner 2026-11-27): HOPS's usual hover label by the pointer, with the hour's
+   *  time now on HOPS's clock, moving on at each minute's turn ("UTC+1 · 14:02"; both times when some of its places are on
+   *  summer time); the hour alone while HOPS hasn't said its time. Nothing when no hour is pointed at. */
+  const pointedWords = $derived(map && pointed !== null ? hourTimeText(map, pointed, $hopsMinute, $dateStyle) : '');
 
   /** The row's zone shades nothing (review 1, finding 9): its hour has no place on the map (UTC-12), or nobody here
    *  knows it; said under the map, never left blank. */
@@ -230,20 +239,26 @@
 
   /** Choose an hour (from the sea, the hours along the bottom or the keyboard): its most common rules, through a place
    *  on the map that may stand for it; said, and nothing chosen, when no place on the map keeps that hour. */
-  function pickHour(band: number) {
-    if (!map) return;
+  function pickHour(band: number): boolean {
+    if (!map) return false;
     const r = chooseHourZone(map, band, known, listed);
     if ('problem' in r) {
       problem = r.problem;
-      return;
+      return false;
     }
-    pick(r.zone);
+    return pick(r.zone);
   }
 
-  function pick(zone: string) {
+  /** Picks a zone (true), or says why it can't be picked (false). */
+  function pick(zone: string): boolean {
     const why = whyNot(zone);
     problem = why;
     if (!why) onpick(zone);
+    return !why;
+  }
+  /** An arrow key chose an hour: the row's read-out is given what pointing at it says (the time there now). */
+  function keyPick(band: number) {
+    if (pickHour(band) && map) onsay?.(hourTimeText(map, band, $hopsMinute, $dateStyle));
   }
 
   function onclick(e: MouseEvent) {
@@ -288,11 +303,11 @@
       map.bands.forEach((b, i) => {
         if (Math.abs(b.std) < Math.abs(map!.bands[from].std)) from = i;
       });
-      pickHour(from);
+      keyPick(from);
       return;
     }
     const to = Math.min(map.bands.length - 1, Math.max(0, from + step));
-    if (to !== from) pickHour(to);
+    if (to !== from) keyPick(to);
   }
 </script>
 
@@ -317,6 +332,9 @@
     <!-- The map takes clicks and the Left and Right keys; the row's label says the hour chosen, and is read out when it
          changes. role="application" is an interactive widget that handles its own keys; Svelte's a11y list doesn't
          know it. -->
+    <!-- The map and its hours: pointing at an hour on either shows HOPS's hover label by the pointer, with the time there
+         (Task 191). -->
+    <div class="pointing" use:hoverCardAtPointer={pointedWords ? { name: pointedWords } : null}>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
       class="frame"
@@ -409,6 +427,7 @@
         onpointerleave={() => pointHour(null)}
         onclick={() => chooseHour(720)}>+12</span
       >
+    </div>
     </div>
     {#if unshaded}
       <p class="hint unshaded" data-testid="zone-map-unshaded">{unshaded}</p>
