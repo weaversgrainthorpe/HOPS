@@ -138,23 +138,34 @@ func unpackBackupTo(path, dst string) error {
 	return nil
 }
 
-// damagedReason is the reason a backup whose own bytes are damaged gives on
-// Restore and Download (Task 187 review F4).
-const damagedReason = "this backup is damaged"
+// DamagedBackupError: a backup's own bytes are damaged, so it can't be
+// restored or downloaded (Task 187 review F4). Marked says whether HOPS marked
+// it damaged in the list; when it couldn't, MarkErr says why (review 2, R2-2),
+// so the refusal never says "It is marked" when it isn't.
+type DamagedBackupError struct {
+	Marked  bool
+	MarkErr error
+	// Err is the technical cause, for the log only.
+	Err error
+}
+
+func (e *DamagedBackupError) Error() string { return "this backup is damaged: " + e.Err.Error() }
+func (e *DamagedBackupError) Unwrap() error { return e.Err }
 
 // asDamaged turns a compressed backup's damaged bytes (an *UnpackError) into
-// the refusal every caller shows ("…(this backup is damaged)…"), and marks
-// the backup damaged in the list, as Check database would. Any other error is
-// returned as it is.
+// a *DamagedBackupError, and marks the backup damaged in the list, as Check
+// database would. Any other error is returned as it is.
 func (bm *BackupManager) asDamaged(name string, err error) error {
 	var ue *UnpackError
 	if !errors.As(err, &ue) {
 		return err
 	}
+	out := &DamagedBackupError{Marked: true, Err: err}
 	if merr := bm.markDamaged(name, true); merr != nil {
 		slog.Error("a damaged backup couldn't be marked as damaged", "component", "backup", "name", name, "error", merr)
+		out.Marked, out.MarkErr = false, merr
 	}
-	return &InvalidBackupError{Reason: damagedReason, Err: err}
+	return out
 }
 
 // openBackupPlain gives the backup at path as a plain SQLite database that can

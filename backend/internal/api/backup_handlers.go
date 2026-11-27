@@ -14,6 +14,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // handleBackups serves GET /api/backups (the list, plus any backup problem
@@ -277,6 +278,20 @@ func (r *Router) handlePinBackup(w http.ResponseWriter, req *http.Request, name 
 	writeJSON(w, map[string]interface{}{"success": true, "pinned": *body.Pinned})
 }
 
+// damagedRefusal is THE refusal of a damaged backup ("restored" or
+// "downloaded"), in the row's own words, saying it is marked in the list only
+// when it was (review 2, R2-2, R2-3).
+func damagedRefusal(verb string, e *database.DamagedBackupError) string {
+	text := "This backup is damaged and can't be " + verb
+	if verb == "restored" {
+		text += ", so nothing was restored"
+	}
+	if e.Marked {
+		return text + ". It is marked in the list on Settings › Backups; delete it there."
+	}
+	return text + ". HOPS couldn't mark it in the list (" + plainerr.Reason(e.MarkErr) + "); delete it on Settings › Backups."
+}
+
 // restorePasswordText is the refusal of a restore without a usable new admin
 // password (Task 187).
 const restorePasswordText = "Choose a new admin password of 8 to 72 characters in the Restore dialog. Nothing was restored."
@@ -324,7 +339,10 @@ func (r *Router) handleRestoreBackup(w http.ResponseWriter, req *http.Request, b
 		slog.Error("restore refused", "component", "backup", "name", backupName, "error", err)
 		var sbe *database.SafetyBackupError
 		var ibe *database.InvalidBackupError
+		var dbe *database.DamagedBackupError
 		switch {
+		case errors.As(err, &dbe):
+			writeJSONError(w, damagedRefusal("restored", dbe), http.StatusUnprocessableEntity)
 		case errors.As(err, &sbe):
 			writeJSONError(w, plainFailure("Couldn't take a safety backup first, so nothing was restored", sbe.Err), http.StatusInternalServerError)
 		case errors.As(err, &ibe):
@@ -366,9 +384,9 @@ func (r *Router) handleRestoreBackup(w http.ResponseWriter, req *http.Request, b
 func (r *Router) handleDownloadBackup(w http.ResponseWriter, req *http.Request, name string) {
 	if req.URL.Query().Get("images") == "1" {
 		plan, err := r.backupManager.PlanBackupImages(name)
-		var ibe *database.InvalidBackupError
-		if errors.As(err, &ibe) {
-			writeJSONError(w, "This backup can't be downloaded ("+ibe.Reason+"). It is marked in the list on Settings › Backups; delete it there.", http.StatusUnprocessableEntity)
+		var dbe *database.DamagedBackupError
+		if errors.As(err, &dbe) {
+			writeJSONError(w, damagedRefusal("downloaded", dbe), http.StatusUnprocessableEntity)
 			return
 		}
 		if err != nil {
@@ -382,9 +400,9 @@ func (r *Router) handleDownloadBackup(w http.ResponseWriter, req *http.Request, 
 	f, man, done, err := r.backupManager.BuildBackupArchive(name)
 	if err != nil {
 		slog.Error("backup download failed", "component", "backup", "name", name, "error", err)
-		var ibe *database.InvalidBackupError
-		if errors.As(err, &ibe) {
-			writeJSONError(w, "This backup can't be downloaded ("+ibe.Reason+"). It is marked in the list on Settings › Backups; delete it there.", http.StatusUnprocessableEntity)
+		var dbe *database.DamagedBackupError
+		if errors.As(err, &dbe) {
+			writeJSONError(w, damagedRefusal("downloaded", dbe), http.StatusUnprocessableEntity)
 			return
 		}
 		writeBackupNameError(w, err, "Couldn't make the backup file to download: ")

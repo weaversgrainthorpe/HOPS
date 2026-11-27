@@ -22,7 +22,7 @@ vi.mock('$lib/stores/config', async (orig) => ({ ...(await orig<typeof import('$
 vi.mock('$lib/stores/editSession', async (orig) => ({ ...(await orig<typeof import('$lib/stores/editSession')>()), anyBeingEditedRefusal: vi.fn(() => '') }));
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import BackupsPanel from './BackupsPanel.svelte';
-import { listBackups, createBackup, previewBackupCleanup, pinBackup, type BackupInfo } from '$lib/utils/api';
+import { listBackups, createBackup, previewBackupCleanup, pinBackup, checkBackupImages, withHttpStatus, type BackupInfo } from '$lib/utils/api';
 import { toast } from '$lib/stores/toast';
 import { formatDate } from '$lib/utils/dateTime';
 
@@ -163,5 +163,20 @@ describe('BackupsPanel, review 1', () => {
     const p = await screen.findByText(/^HOPS couldn't remove the temporary files/);
     expect(p.textContent).toBe(`HOPS couldn't remove the temporary files (${at('2026-11-26T18:00:00Z')}).`);
     expect(within(p.closest('[role="alert"]') as HTMLElement).queryByText(/couldn't make/)).toBeNull();
+  });
+  it('R2-2: a Download refused as damaged says why, and the list is read again so the row shows it', async () => {
+    const one = b('2026-11-26T18:40:30Z', 'manual');
+    const why = "This backup is damaged and can't be downloaded. It is marked in the list on Settings › Backups; delete it there.";
+    vi.mocked(listBackups).mockResolvedValue({ backups: [one], problems: [] });
+    vi.mocked(checkBackupImages).mockRejectedValueOnce(withHttpStatus(new Error(why), 422));
+    render(BackupsPanel);
+    const link = await screen.findByRole('link', { name: /^Download the backup from / });
+    link.addEventListener('click', (e) => e.preventDefault()); // jsdom: no real download
+    const reads = vi.mocked(listBackups).mock.calls.length;
+    vi.mocked(listBackups).mockResolvedValue({ backups: [{ ...one, damaged: true }], problems: [] });
+    await fireEvent.click(link);
+    expect(await screen.findByText(why, { selector: '.alert-error' })).toBeTruthy();
+    await vi.waitFor(() => expect(vi.mocked(listBackups).mock.calls.length).toBeGreaterThan(reads));
+    expect(await screen.findByTestId('backup-damaged')).toBeTruthy();
   });
 });

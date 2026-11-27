@@ -1,12 +1,16 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
 // Task 187 review F4: a compressed backup whose bytes are damaged, not yet
@@ -47,4 +51,17 @@ func TestDamagedCompressedBackupSaysSoOnRestoreAndDownload(t *testing.T) {
 		}
 	}
 	t.Fatalf("%s isn't listed", name)
+}
+
+// Review 2 (R2-2, R2-3): the refusal says "damaged and can't be restored" (or
+// downloaded) once, and says it is marked only when it was.
+func TestDamagedRefusalWords(t *testing.T) {
+	marked := &database.DamagedBackupError{Marked: true, Err: errors.New("x")}
+	if got := damagedRefusal("restored", marked); got != "This backup is damaged and can't be restored, so nothing was restored. It is marked in the list on Settings › Backups; delete it there." {
+		t.Errorf("restore, marked: %q", got)
+	}
+	unmarked := &database.DamagedBackupError{MarkErr: syscall.ENOSPC, Err: errors.New("x")}
+	if got := damagedRefusal("downloaded", unmarked); got != "This backup is damaged and can't be downloaded. HOPS couldn't mark it in the list (the disk is full); delete it on Settings › Backups." {
+		t.Errorf("download, not marked: %q", got)
+	}
 }

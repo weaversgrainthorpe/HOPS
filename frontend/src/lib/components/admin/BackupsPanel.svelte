@@ -490,6 +490,13 @@
       await new Promise((r) => setTimeout(r, 1500));
       await check();
     } catch (err) {
+      if (httpStatusOf(err) === 422) {
+        // Refused as damaged (review 2, R2-2): HOPS's own words, and the list read again so the row shows it.
+        actionError = errorReason(err);
+        toast.error(actionError);
+        await loadBackups({ quiet: true });
+        return;
+      }
       actionWarning = led(`Couldn't check which pictures ${archive} includes`, err);
     }
   }

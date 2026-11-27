@@ -116,3 +116,29 @@ func TestSweepTakesCompressedUploadLeftovers(t *testing.T) {
 		t.Fatalf("not said: %+v", bm.Problems())
 	}
 }
+
+// Review 2 (R2-2): a damaged backup HOPS couldn't mark says so (Marked false,
+// with why), so the page never says "It is marked" when it isn't.
+func TestDamagedBackupSaysWhetherItWasMarked(t *testing.T) {
+	dbPath, db := initDB(t)
+	bm := NewBackupManager(dbPath)
+	p, err := bm.CreateBackupWithDB(db, "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(p)
+	os.WriteFile(p, raw[:len(raw)/2], 0o600)
+	old := writePinMark
+	writePinMark = func(string) error { return os.ErrPermission }
+	t.Cleanup(func() { writePinMark = old })
+	_, _, _, err = bm.BuildBackupArchive(filepath.Base(p))
+	var de *DamagedBackupError
+	if !errors.As(err, &de) || de.Marked || de.MarkErr == nil {
+		t.Fatalf("err = %#v; want a damaged backup that couldn't be marked", err)
+	}
+	writePinMark = old
+	err = bm.RestoreBackup(db, filepath.Base(p), "$2a$10$abcdefghijklmnopqrstuv")
+	if !errors.As(err, &de) || !de.Marked {
+		t.Fatalf("err = %#v; want a damaged backup, marked", err)
+	}
+}
