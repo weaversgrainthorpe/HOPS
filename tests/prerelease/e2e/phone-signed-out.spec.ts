@@ -32,7 +32,7 @@ test('a touch phone at 375 x 812 with a session: signed out with the message; /s
     await expect(page.getByText(SIGNED_OUT)).toHaveCount(1);
     await expect(page.locator('.toast').filter({ hasText: /signed out/i })).toHaveCount(1);
     await expect.poll(async () => (await (await ctx.request.get('/api/auth/check')).json()).authenticated, { message: 'HOPS ended the session' }).toBe(false);
-    // The bar: no gear, pencil or Sign out; ☰ holds Text size and Theme (Help and About are for a signed-in admin).
+    // The bar: no gear, pencil or Sign out; ☰ holds Text size, Theme, Help and About, as signed in (Task 193).
     const bar = page.locator('.navbar');
     await expect(bar.getByRole('link', { name: 'Settings' })).toHaveCount(0);
     await expect(bar.getByRole('button', { name: 'Enter edit mode' })).toHaveCount(0);
@@ -41,7 +41,7 @@ test('a touch phone at 375 x 812 with a session: signed out with the message; /s
     const rows = await bar.getByRole('menu', { name: 'Menu' }).evaluate((m) =>
       [...m.children].map((el) => (el.getAttribute('role') === 'group' ? 'Text size' : (el.querySelector('.switcher-name')?.textContent ?? '').trim()))
     );
-    expect(rows).toEqual(['Text size', 'Theme']);
+    expect(rows).toEqual(['Text size', 'Theme', 'Help', 'About HOPS']);
     // The title is the dashboard switcher, for everyone on a phone.
     await expect(bar.getByRole('button', { name: /switch dashboard$/ })).toBeVisible();
 

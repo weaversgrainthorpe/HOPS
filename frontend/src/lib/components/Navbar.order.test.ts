@@ -120,4 +120,37 @@ describe('top bar order (Task 125)', () => {
 		const tooNarrow = 'To edit or open Settings, make this window at least 720 px wide.';
 		expect(after(n, 'Theme settings')).toEqual(['Theme settings', 'Help', 'About HOPS', tooNarrow, 'Sign out']);
 	});
+
+	// Task 193 (owner 2026-11-27): "help and about should always be visible", signed in or not, in the same
+	// places as signed in: …Theme, Help, About, then the pencil (here the way to sign in).
+	it('signed out on a dashboard: Help and About follow Theme, before the pencil', () => {
+		isAuthenticated.set(false);
+		render(Navbar, {});
+		const n = after(names(), 'Theme settings');
+		expect(n.slice(0, 4)).toEqual(['Theme settings', 'Help', 'About HOPS', 'Enter edit mode']);
+	});
+
+	it('signed out at a view-only width (600 px): Help and About are in the bar, before Sign in', () => {
+		isAuthenticated.set(false);
+		setWidth(600);
+		render(Navbar, {});
+		const n = after(names(), 'Theme settings');
+		expect(n.slice(0, 4)).toEqual(['Theme settings', 'Help', 'About HOPS', 'Sign in']);
+	});
+
+	it('signed out on a Settings page (its sign-in): Help and About are there too', () => {
+		isAuthenticated.set(false);
+		(page as any).set({ ...dashPage, url: new URL('http://localhost/settings'), params: {}, route: { id: '/settings' } });
+		render(Navbar, {});
+		expect(after(names(), 'Theme settings').slice(0, 3)).toEqual(['Theme settings', 'Help', 'About HOPS']);
+	});
+
+	it('signed out with the edit and Settings buttons hidden for visitors: Help and About still show', () => {
+		isAuthenticated.set(false);
+		config.set({ ...doc(), signedOutButtons: false } as unknown as Config);
+		render(Navbar, {});
+		const n = names();
+		expect(n).toContain('Help');
+		expect(n).toContain('About HOPS');
+	});
 });

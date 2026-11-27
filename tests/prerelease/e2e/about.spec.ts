@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import { refuseOutsideHops } from './outsideHops';
+import { closeContext } from '../helpers';
 
 // The About dialog lists v3's features, each with its icon drawn from the offline bundle
 // (no request to the Iconify API), and says nothing about folder shapes or the v2 upgrade.
@@ -115,4 +116,66 @@ test('About: Offline copy is a plain line, not a version box; the dialog wraps a
   await expect(dlg.locator('.modal-footer')).toHaveCount(0);
   await dlg.locator('.modal-header').getByRole('button', { name: 'Close' }).click();
   await expect(dlg).toHaveCount(0);
+});
+
+// Task 193 (owner 2026-11-27): "help and about should always be visible", signed in or not. A visitor has Help
+// and About in the top bar at 1280 px and in ☰ at 400 px, each opens, About has no Check now and no
+// data folder, and neither asks HOPS for anything only the admin may see (no refused request, no message).
+test('signed out: Help and About are in the top bar (1280 px) and in ☰ (400 px), and each opens', async ({ browser }) => {
+  const ctx = await browser.newContext({
+    baseURL: test.info().project.use.baseURL, serviceWorkers: 'block', storageState: { cookies: [], origins: [] },
+    viewport: { width: 1280, height: 800 }
+  });
+  try {
+    const page = await ctx.newPage();
+    const refused: string[] = [];
+    page.on('response', (r) => {
+      if (r.status() === 401 || r.status() === 403) refused.push(`${r.status()} ${new URL(r.url()).pathname}`);
+    });
+    const asked: string[] = [];
+    page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/');
+    const bar = page.locator('.navbar');
+    await expect(bar.getByRole('button', { name: 'Enter edit mode' })).toBeVisible();
+
+    const openBoth = async (open: (name: string) => Promise<void>) => {
+      await open('Help');
+      const help = page.getByRole('dialog', { name: 'Help' });
+      await expect(help).toBeVisible();
+      await help.locator('.modal-header').getByRole('button', { name: 'Close' }).click();
+      await expect(help).toHaveCount(0);
+      await open('About HOPS');
+      const about = page.getByRole('dialog', { name: 'HOPS' });
+      await expect(about).toBeVisible();
+      await expect(about.getByTestId('latest-version')).not.toContainText('Loading');
+      await expect(about.getByRole('button', { name: 'Check now' })).toHaveCount(0);
+      await expect(about.locator('.data-dir')).toHaveCount(0);
+      await expect(about.locator('.features li')).toHaveCount(FEATURES.length);
+      await about.locator('.modal-header').getByRole('button', { name: 'Close' }).click();
+      await expect(about).toHaveCount(0);
+    };
+
+    for (const width of [1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const name of ['Help', 'About HOPS']) await expect(bar.getByRole('button', { name, exact: true }), `${name} at ${width} px`).toBeVisible();
+      await openBoth(async (name) => bar.getByRole('button', { name, exact: true }).click());
+    }
+
+    await page.setViewportSize({ width: 400, height: 800 });
+    const menuBtn = bar.getByRole('button', { name: 'Menu', exact: true });
+    await expect(menuBtn).toBeVisible();
+    await openBoth(async (name) => {
+      await menuBtn.click();
+      await bar.getByRole('menu', { name: 'Menu' }).getByRole('menuitem', { name, exact: true }).click();
+    });
+
+    expect(asked.filter((p) => p === '/api/about'), 'never asks for the data folder').toEqual([]);
+    expect(refused, 'nothing refused for a visitor').toEqual([]);
+    await expect(page.locator('.toast')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  } finally {
+    await closeContext(ctx);
+  }
 });

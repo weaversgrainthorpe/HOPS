@@ -700,25 +700,25 @@
                 <span class="switcher-mark" aria-hidden="true"><Icon icon={themeIcon} width="18" height="18" /></span>
                 <span class="switcher-name">Theme</span>
               </button>
-              {#if $isAuthenticated}
-                <button type="button" role="menuitem" tabindex="-1" class="switcher-item nav-menu-item" onclick={fromMenu(() => (showHelp = true))}>
-                  <span class="switcher-mark" aria-hidden="true"><Icon icon="mdi:help-circle-outline" width="18" height="18" /></span>
-                  <span class="switcher-name">Help</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  tabindex="-1"
-                  class="switcher-item nav-menu-item"
-                  aria-label={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL}
-                  title={newerDot ? ABOUT_LABEL_NEWER : undefined}
-                  onclick={fromMenu(() => (showAbout = true))}
-                >
-                  <span class="switcher-mark" aria-hidden="true"><Icon icon="mdi:information-outline" width="18" height="18" /></span>
-                  <span class="switcher-name">{ABOUT_LABEL}</span>
-                  {#if newerDot}<span class="menu-dot" aria-hidden="true"></span>{/if}
-                </button>
-              {/if}
+              <!-- Help and About are for everyone, signed in or not (owner, 2026-11-27); only the newer-version
+                   dot is the admin's. -->
+              <button type="button" role="menuitem" tabindex="-1" class="switcher-item nav-menu-item" onclick={fromMenu(() => (showHelp = true))}>
+                <span class="switcher-mark" aria-hidden="true"><Icon icon="mdi:help-circle-outline" width="18" height="18" /></span>
+                <span class="switcher-name">Help</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                tabindex="-1"
+                class="switcher-item nav-menu-item"
+                aria-label={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL}
+                title={newerDot ? ABOUT_LABEL_NEWER : undefined}
+                onclick={fromMenu(() => (showAbout = true))}
+              >
+                <span class="switcher-mark" aria-hidden="true"><Icon icon="mdi:information-outline" width="18" height="18" /></span>
+                <span class="switcher-name">{ABOUT_LABEL}</span>
+                {#if newerDot}<span class="menu-dot" aria-hidden="true"></span>{/if}
+              </button>
             </div>
           {/if}
         </div>
@@ -763,24 +763,22 @@
         </button>
       {/if}
 
-      {#if $isAuthenticated}
-        <button onclick={() => showHelp = true} class="help-btn" title="Help" aria-label="Help">
-          <span class="icon-wrapper">
-            <Icon icon="mdi:help-circle-outline" width="32" height="32" />
-          </span>
-        </button>
-      {/if}
+      <!-- Help and About are for everyone, signed in or not (owner, 2026-11-27); only the newer-version dot
+           is the admin's. -->
+      <button onclick={() => showHelp = true} class="help-btn" title="Help" aria-label="Help">
+        <span class="icon-wrapper">
+          <Icon icon="mdi:help-circle-outline" width="32" height="32" />
+        </span>
+      </button>
 
-      {#if $isAuthenticated}
-        <button onclick={() => showAbout = true} class="about-btn" title={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL} aria-label={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL}>
-          <span class="icon-wrapper">
-            <Icon icon="mdi:information-outline" width="32" height="32" />
-          </span>
-          {#if newerDot}
-            <span class="newer-dot" data-testid="newer-dot" aria-hidden="true"></span>
-          {/if}
-        </button>
-      {/if}
+      <button onclick={() => showAbout = true} class="about-btn" title={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL} aria-label={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL}>
+        <span class="icon-wrapper">
+          <Icon icon="mdi:information-outline" width="32" height="32" />
+        </span>
+        {#if newerDot}
+          <span class="newer-dot" data-testid="newer-dot" aria-hidden="true"></span>
+        {/if}
+      </button>
 
       {#if showPencil}
         <button

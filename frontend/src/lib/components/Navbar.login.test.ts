@@ -334,11 +334,11 @@ describe('Navbar with the signed-out buttons off', () => {
 		expect(screen.getByRole('button', { name: 'Theme settings' })).toBeTruthy();
 	});
 
-	it('Help (?) is for signed-in people only, as before 3.2, and holds no helper link', async () => {
+	// Task 193 (owner 2026-11-27): "help and about should always be visible", signed in or not, even with the
+	// signed-out edit and Settings buttons off.
+	it('Help (?) and About are there signed out too, and Help holds no helper link', async () => {
 		render(Navbar, {});
-		expect(screen.queryByRole('button', { name: 'Help' })).toBeNull();
-		isAuthenticated.set(true);
-		await tick();
+		expect(screen.getByRole('button', { name: 'About HOPS' })).toBeTruthy();
 		await fireEvent.click(screen.getByRole('button', { name: 'Help' }));
 		const dlg = await screen.findByRole('dialog', { name: 'Help' });
 		expect(within(dlg).queryByRole('link', { name: "This computer's helper" })).toBeNull();

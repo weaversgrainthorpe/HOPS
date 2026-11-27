@@ -112,7 +112,9 @@ describe('Navbar: the dot on ⓘ for a newer HOPS', () => {
 		const { container } = render(Navbar, { onSearch: () => {} });
 		await new Promise((r) => setTimeout(r, 20));
 		expect(container.querySelector('[data-testid="newer-dot"]')).toBeNull();
-		expect(screen.queryByRole('button', { name: /About HOPS/ })).toBeNull();
+		// About is for everyone (Task 193), with its plain name: the dot and "a newer version" are the admin's.
+		expect(screen.getByRole('button', { name: 'About HOPS' })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: /a newer version/ })).toBeNull();
 		const calls = vi.mocked(fetch).mock.calls.map((c) => String(c[0]));
 		expect(calls.some((u) => u.endsWith('/api/version/latest'))).toBe(false);
 	});

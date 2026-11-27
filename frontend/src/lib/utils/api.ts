@@ -478,7 +478,7 @@ export async function getBackendVersion(): Promise<{ version?: string; database?
   }
 }
 
-/** GET /api/about (signed in only): the server's data folder, for the About window. */
+/** GET /api/about (signed in only): the server's data folder, for the About window (never asked for signed out). */
 export async function getAbout(): Promise<{ dataDir: string }> {
   const resp = await fetchAPI('/about');
   if (!resp || typeof resp.dataDir !== 'string' || !resp.dataDir) {

@@ -1,7 +1,7 @@
 // Tasks 91 and 92: on a phone (480 px and narrower) the bar keeps the logo, status dot, title (the dashboard
 // switcher, for everyone), Home/Away, Search and ☰: no gear, no sign in or out, no Edit and no Export, whatever
-// the settings say. ☰ ("Menu") opens a menu with Text size, Theme, Help and About HOPS (Help and About only when
-// signed in, as in the wider bar). It copies the dashboard switcher's keys: Escape closes it and focus returns
+// the settings say. ☰ ("Menu") opens a menu with Text size, Theme, Help and About HOPS (signed in or not, as in
+// the wider bar: Task 193). It copies the dashboard switcher's keys: Escape closes it and focus returns
 // to ☰. Wider: no ☰, the bar is unchanged.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/svelte';
@@ -178,10 +178,11 @@ describe('Navbar on a phone: one ☰ menu', () => {
 		expect(document.activeElement).toBe(within(m).getByRole('menuitem', { name: 'Decrease text size' }));
 	});
 
-	it('signed out: only Text size and Theme (Help and About are for a signed-in admin, as in the wider bar)', async () => {
+	// Task 193 (owner 2026-11-27): "help and about should always be visible", signed in or not.
+	it('signed out: the same Text size, Theme, Help and About HOPS as signed in', async () => {
 		render(Navbar, {});
 		const m = await openMenu();
-		expect(rows(m)).toEqual(['Text size', 'Theme']);
+		expect(rows(m)).toEqual(['Text size', 'Theme', 'Help', 'About HOPS']);
 		expect(within(m).queryByRole('menuitem', { name: 'Sign out' })).toBeNull();
 		expect(within(m).queryByRole('menuitem', { name: /Edit dashboard/ })).toBeNull();
 	});
@@ -243,9 +244,14 @@ describe('Navbar on a phone: one ☰ menu', () => {
 		expect(document.activeElement).toBe(menuBtn());
 	});
 
-	for (const [item, dialogName] of [['Help', /Help|Keyboard/i], ['About HOPS', /HOPS/]] as const) {
-		it(`${item} from ☰: closing its dialog returns focus to ☰`, async () => {
-			isAuthenticated.set(true);
+	for (const [item, dialogName, signedIn] of [
+		['Help', /Help|Keyboard/i, true],
+		['About HOPS', /HOPS/, true],
+		['Help', /Help|Keyboard/i, false],
+		['About HOPS', /HOPS/, false]
+	] as const) {
+		it(`${item} from ☰ (${signedIn ? 'signed in' : 'signed out'}): closing its dialog returns focus to ☰`, async () => {
+			isAuthenticated.set(signedIn);
 			render(Navbar, {});
 			const m = await openMenu();
 			await fireEvent.click(within(m).getByRole('menuitem', { name: item }));
@@ -292,14 +298,18 @@ describe('Navbar on a phone: one ☰ menu', () => {
 		expect(about.textContent).toContain(ABOUT_LABEL);
 	});
 
-	it('a newer HOPS while signed out: no dot on ☰ (and no About row)', async () => {
+	it('a newer HOPS while signed out: no dot on ☰, and the About row has its plain name and no dot', async () => {
 		latest.state = 'newer';
+		vi.mocked(api.getLatestVersion).mockClear();
 		render(Navbar, {});
 		await tick();
 		await tick();
 		expect(menuBtn()!.querySelector('[data-testid="menu-newer-dot"]')).toBeNull();
 		const m = await openMenu();
-		expect(within(m).queryByRole('menuitem', { name: /About HOPS/ })).toBeNull();
+		const about = within(m).getByRole('menuitem', { name: ABOUT_LABEL });
+		expect(about.querySelector('.menu-dot')).toBeNull();
+		expect(within(m).queryByRole('menuitem', { name: ABOUT_LABEL_NEWER })).toBeNull();
+		expect(api.getLatestVersion).not.toHaveBeenCalled();
 	});
 
 	it('no newer HOPS: no dot on ☰ or in the About row', async () => {
@@ -317,6 +327,14 @@ describe('Navbar on a phone: one ☰ menu', () => {
 
 describe('Navbar wider than a phone: unchanged', () => {
 	beforeEach(() => phoneWidth(false));
+
+	it('signed out: no ☰; the text-size, theme, Help and About buttons are in the bar', () => {
+		render(Navbar, {});
+		expect(menuBtn()).toBeNull();
+		for (const name of ['Decrease text size', 'Increase text size', 'Theme settings', 'Help', 'About HOPS']) {
+			expect(screen.getByRole('button', { name }), name).toBeTruthy();
+		}
+	});
 
 	it('no ☰; the text-size, theme, pencil, Help, About and Sign out buttons are in the bar', () => {
 		isAuthenticated.set(true);

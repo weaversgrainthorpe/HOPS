@@ -30,12 +30,19 @@
     }
   });
 
-  onMount(async () => {
-    try {
-      dataDir = (await getAbout()).dataDir;
-    } catch (e) {
-      dataDir = "Not known: HOPS didn't say. Reload the page.";
-    }
+  // The data folder is the admin's (GET /api/about is admin-only): About is for everyone (owner, 2026-11-27),
+  // but a visitor's never asks for it, and shows no Data folder line. Signing in while About is open asks then.
+  let askedDataDir = false;
+  $effect(() => {
+    if (!$isAuthenticated || askedDataDir) return;
+    askedDataDir = true;
+    void (async () => {
+      try {
+        dataDir = (await getAbout()).dataDir;
+      } catch (e) {
+        dataDir = "Not known: HOPS didn't say. Reload the page.";
+      }
+    })();
   });
 
   // The latest HOPS on GitHub, as the last Check now found it (this only reads HOPS's memory; HOPS asks GitHub only when Check now is pressed): one line in normal text.
@@ -123,7 +130,9 @@
       <strong>Offline copy:</strong>
       {offline.text}{#if offline.link}{' '}<a href={offline.link.href} target="_blank" rel="noopener noreferrer">{offline.link.label}</a>{/if}
     </p>
-    <p class="data-dir">Data folder: <code>{dataDir}</code></p>
+    {#if $isAuthenticated}
+      <p class="data-dir">Data folder: <code>{dataDir}</code></p>
+    {/if}
 
     <div class="features">
       <h2>Features</h2>

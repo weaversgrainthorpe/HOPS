@@ -523,8 +523,11 @@ background picker and message in HOPS look and read the same.
   another tab or browser shows when you return, with no reload. If HOPS
   can't be asked at that moment, a note says the page may be out of date.
 - **Phones show your dashboards only.** The top bar has a **☰** menu for
-  text size and theme; Settings, editing and signing in need a
+  text size, theme, Help and About HOPS; Settings, editing and signing in need a
   tablet or computer, and a phone that was signed in is signed out.
+- **Help and About HOPS for everyone.** People who aren't signed in have
+  **Help** and **About HOPS** in the top bar too. **Check now**, the
+  newer-version dot and the data folder stay for the signed-in admin.
 - **Admin only dashboards.** Tick **Admin only** in Edit dashboard ›
   Settings, and HOPS never shows that dashboard, its tiles or its address
   to anyone who isn't signed in.

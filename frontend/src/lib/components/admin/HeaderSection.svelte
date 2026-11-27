@@ -91,7 +91,7 @@
   <Icon icon="mdi:information-outline" width="20" />
   <div>
     <strong>Right section (fixed)</strong>
-    <p>Search, text size and theme for everyone. A signed-in admin also has Edit, Help, About, Settings (gear) and Sign out. Visitors see Edit and Settings too when {globalSettingsPath('look-motion')} › {SETTING_LABELS['display.signed_out_buttons']} is on, and an installed HOPS app always shows Settings. On a phone: Search and the ☰ menu (text size and theme). There is no Edit, Settings or Sign out on a phone.</p>
+    <p>Search, text size, theme, Help and About for everyone. A signed-in admin also has Edit, Settings (gear) and Sign out. Visitors see Edit and Settings too when {globalSettingsPath('look-motion')} › {SETTING_LABELS['display.signed_out_buttons']} is on, and an installed HOPS app always shows Settings. On a phone: Search and the ☰ menu (text size, theme, Help and About). There is no Edit, Settings or Sign out on a phone.</p>
   </div>
 </div>
 

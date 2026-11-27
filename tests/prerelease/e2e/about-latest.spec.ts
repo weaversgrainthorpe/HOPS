@@ -70,7 +70,7 @@ test('before any check: HOPS says it does not check by itself, and there is no d
   await expect(line).toContainText("GitHub sees this server's IP address");
 });
 
-test("a viewer doesn't see the dot or the line", async ({ browser }) => {
+test("a viewer has About, but doesn't see the dot or the line until About opens, and has no Check now", async ({ browser }) => {
   const ctx = await browser.newContext({
     baseURL: test.info().project.use.baseURL, serviceWorkers: 'block', storageState: { cookies: [], origins: [] }
   });
@@ -79,7 +79,12 @@ test("a viewer doesn't see the dot or the line", async ({ browser }) => {
   await page.goto('/');
   await expect(page.getByRole('navigation').first()).toBeVisible();
   await expect(page.getByTestId('newer-dot')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /About HOPS/ })).toHaveCount(0);
+  // About is for everyone (Task 193), with its plain name: the dot and "a newer version" are the admin's.
+  await expect(page.getByRole('button', { name: 'About HOPS', exact: true })).toBeVisible();
   await expect(page.getByTestId('latest-version')).toHaveCount(0);
+  await page.getByRole('button', { name: 'About HOPS', exact: true }).click();
+  const dlg = page.getByRole('dialog', { name: 'HOPS' });
+  await expect(dlg).toBeVisible();
+  await expect(dlg.getByRole('button', { name: 'Check now' })).toHaveCount(0);
   await ctx.close();
 });

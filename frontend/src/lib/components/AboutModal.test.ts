@@ -61,15 +61,41 @@ describe('AboutModal features', () => {
 
 describe('AboutModal data folder', () => {
   it('shows the data folder the server reports', async () => {
+    isAuthenticated.set(true);
     render(AboutModal, { onClose: () => {} });
     expect(await screen.findByText('/var/lib/hops')).toBeTruthy();
     expect(screen.getByText(/Data folder:/)).toBeTruthy();
+    isAuthenticated.set(false);
   });
 
   it('says plainly when the data folder could not be fetched', async () => {
+    isAuthenticated.set(true);
     vi.mocked(getAbout).mockRejectedValueOnce(new Error('SESSION_EXPIRED'));
     render(AboutModal, { onClose: () => {} });
     expect(await screen.findByText("Not known: HOPS didn't say. Reload the page.")).toBeTruthy();
+    isAuthenticated.set(false);
+  });
+
+  // Task 193: About is for everyone (owner 2026-11-27). The data folder is the admin's (GET /api/about is
+  // admin-only: a folder path says something about the server), so a visitor's About never asks for it
+  // (a refused ask would end in the "signed out" handling) and has no Data folder line at all.
+  it('signed out: no Data folder line, and HOPS is never asked for it', async () => {
+    isAuthenticated.set(false);
+    vi.mocked(getAbout).mockClear();
+    render(AboutModal, { onClose: () => {} });
+    await screen.findByText(/^You have the latest HOPS/);
+    expect(screen.queryByText(/Data folder:/)).toBeNull();
+    expect(document.querySelector('.data-dir')).toBeNull();
+    expect(getAbout).not.toHaveBeenCalled();
+  });
+
+  it('signed out: no Check now button, and the version line and features are still there', async () => {
+    isAuthenticated.set(false);
+    render(AboutModal, { onClose: () => {} });
+    await screen.findByText(/^You have the latest HOPS/);
+    expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull();
+    expect(document.querySelector('.version-info .version-item')).not.toBeNull();
+    expect(screen.getByRole('heading', { name: 'Features' })).toBeTruthy();
   });
 });
 
@@ -119,8 +145,14 @@ describe('AboutModal offline copy', () => {
       'Offline copy: ready. If the HOPS server is down, this browser can still open your dashboards.'
     );
     expect(line().closest('.version-info')).toBeNull();
-    expect(line().nextElementSibling?.classList.contains('data-dir')).toBe(true);
     expect(line().classList.contains('error')).toBe(false);
+  });
+
+  it('signed in, the data folder line follows it', () => {
+    isAuthenticated.set(true);
+    render(AboutModal, { onClose: () => {} });
+    expect(line().nextElementSibling?.classList.contains('data-dir')).toBe(true);
+    isAuthenticated.set(false);
   });
 
   it("doesn't say ready while signed in: this browser keeps no copy then", () => {
