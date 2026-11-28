@@ -56,7 +56,7 @@ describe('sshScriptProblems: the same rules as the server (verify.go checkSshScr
   });
 
   it('Stop it after: a whole number of minutes from 1 to 10080 (a week)', () => {
-    const msg = 'The time limit must be a whole number from 1 to 10080 minutes (168 hours).';
+    const msg = 'The time limit must be a whole number from 1 to 10080 minutes (7 days).';
     for (const m of [0, -1, 1.5, 10081, Number.NaN]) expect(sshScriptProblems({ computer: 'h1', action: 'a', stopAfterMinutes: m }).stopAfter).toBe(msg);
   });
 

@@ -1,3 +1,4 @@
+import { formatDuration } from './dateTime';
 // A setting stored in hours but set in hours or days (status.dead_after_hours,
 // auth.session_idle_hours). How long a link has been failing is durationSince (lib/utils/dateTime.ts).
 // A setting where 0 means off is not handled here: the settings page shows it as a tick box and only
@@ -32,8 +33,12 @@ export function parseHoursDays(text: string | number | null | undefined, unit: H
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** 168 → "7 days", 30 → "30 hours"; 0 → "Off" (a setting that is switched off, as in "Default Off"). */
+/**
+ * 168 → "7 days", 30 → "1 day 6 hours" (THE words for lengths of time, formatDuration); 0 → "Off" (a setting
+ * that is switched off, as in "Default Off"). Less than nothing is said as stored, in hours.
+ */
 export function formatHours(hours: number): string {
   if (hours === 0) return 'Off';
-  return hours % 24 === 0 ? plural(hours / 24, 'day') : plural(hours, 'hour');
+  if (!Number.isFinite(hours) || hours < 0) return plural(hours, 'hour');
+  return formatDuration(hours * 3_600_000);
 }

@@ -498,7 +498,7 @@ func (c *checkRun) couldnt(part string, err error) {
 		c.res.Unchecked = append(c.res.Unchecked, part+": HOPS's database was busy")
 	case failTimeout:
 		c.busy = true
-		c.res.Unchecked = append(c.res.Unchecked, fmt.Sprintf("%s: it didn't finish within %s (HOPS's database may be busy, or very large)", part, durationWords(c.timeout)))
+		c.res.Unchecked = append(c.res.Unchecked, fmt.Sprintf("%s: it didn't finish within %s (HOPS's database may be busy, or very large)", part, hopstime.DurationWords(c.timeout)))
 	default:
 		if errors.Is(err, context.Canceled) {
 			err = errCheckStopped
@@ -952,21 +952,6 @@ func capitalizeFirst(s string) string {
 		return s
 	}
 	return string(s[0]-32) + s[1:]
-}
-
-// durationWords is d in plain words ("30 seconds", "2 minutes").
-func durationWords(d time.Duration) string {
-	if d >= time.Minute && d%time.Minute == 0 {
-		if d == time.Minute {
-			return "1 minute"
-		}
-		return fmt.Sprintf("%d minutes", int(d/time.Minute))
-	}
-	s := int(d.Round(time.Second) / time.Second)
-	if s == 1 {
-		return "1 second"
-	}
-	return fmt.Sprintf("%d seconds", s)
 }
 
 // RecordCheck keeps a check's result: the last check Settings › Backups

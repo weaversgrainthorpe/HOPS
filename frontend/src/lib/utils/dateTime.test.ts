@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import { get } from 'svelte/store';
+import durationCases from '../../../../backend/internal/hopstime/testdata/duration_cases.json';
+import { formatDuration as formatDurationShared } from './dateTime';
 import {
 	formatDate,
 	dateStyle,
@@ -371,5 +373,14 @@ describe("another zone's time (the Time zone row and its map)", () => {
 			stop();
 			expect(vi.getTimerCount()).toBe(0);
 		});
+	});
+});
+
+// THE words for a length of time, run by the server's tests too (decision 16):
+// backend/internal/hopstime/testdata/duration_cases.json.
+describe('formatDuration: the shared cases (duration_cases.json)', () => {
+	it("gives the server's words for every case", () => {
+		expect(durationCases.cases.length).toBeGreaterThan(0);
+		for (const c of durationCases.cases) expect(formatDurationShared(c.ms), String(c.ms)).toBe(c.words);
 	});
 });

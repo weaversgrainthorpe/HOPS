@@ -27,7 +27,8 @@ describe('hours/days conversion', () => {
     expect(formatHours(168)).toBe('7 days');
     expect(formatHours(24)).toBe('1 day');
     expect(formatHours(1)).toBe('1 hour');
-    expect(formatHours(30)).toBe('30 hours');
+    // A length of time in THE shared words (owner, 2026-11-28: largest units first).
+    expect(formatHours(30)).toBe('1 day 6 hours');
   });
 });
 

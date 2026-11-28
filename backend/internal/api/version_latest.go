@@ -2,10 +2,11 @@ package api
 
 import (
 	"errors"
-	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"math"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/updatecheck"
 )
@@ -42,7 +43,7 @@ func (r *Router) handleVersionCheckNow(w http.ResponseWriter, req *http.Request)
 	if errors.Is(err, updatecheck.ErrTooSoon) {
 		secs := int(math.Ceil(left.Seconds()))
 		w.Header().Set("Retry-After", strconv.Itoa(secs))
-		writeJSONError(w, fmt.Sprintf("HOPS asked GitHub less than a minute ago. Try again in %d seconds.", secs), http.StatusTooManyRequests)
+		writeJSONError(w, "HOPS asked GitHub less than a minute ago. Try again in "+hopstime.DurationWords(time.Duration(secs)*time.Second)+".", http.StatusTooManyRequests)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")

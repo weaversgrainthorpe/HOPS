@@ -51,10 +51,10 @@ func (r *Router) statusNotices(now time.Time) []notice {
 		var what string
 		if h.Running {
 			what = fmt.Sprintf("Checking %d tile%s has taken %s so far (%d done), longer than the check interval (%s). Tiles not checked yet show as unknown.",
-				h.Total, plural(h.Total), roughDuration(now.Sub(h.Started)), h.Done, roughDuration(h.Interval))
+				h.Total, plural(h.Total), hopstime.DurationWords(now.Sub(h.Started)), h.Done, hopstime.DurationWords(h.Interval))
 		} else {
 			what = fmt.Sprintf("The last round of status checks took %s for %d tile%s, longer than the check interval (%s), so badges update less often than set.",
-				roughDuration(h.Took), h.Total, plural(h.Total), roughDuration(h.Interval))
+				hopstime.DurationWords(h.Took), h.Total, plural(h.Total), hopstime.DurationWords(h.Interval))
 		}
 		out = append(out, notice{
 			ID: "status-checks-behind",
@@ -66,22 +66,4 @@ func (r *Router) statusNotices(now time.Time) []notice {
 		})
 	}
 	return out
-}
-
-// roughDuration says a duration the way a person would: "40 seconds",
-// "1 minute", "22 minutes", "1 hour 5 minutes".
-func roughDuration(d time.Duration) string {
-	if d < time.Minute {
-		s := int(d.Round(time.Second) / time.Second)
-		return fmt.Sprintf("%d second%s", s, plural(s))
-	}
-	m := int(d.Round(time.Minute) / time.Minute)
-	if m < 60 {
-		return fmt.Sprintf("%d minute%s", m, plural(m))
-	}
-	h, m := m/60, m%60
-	if m == 0 {
-		return fmt.Sprintf("%d hour%s", h, plural(h))
-	}
-	return fmt.Sprintf("%d hour%s %d minute%s", h, plural(h), m, plural(m))
 }

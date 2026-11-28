@@ -22,6 +22,9 @@ func TestStatusNotices(t *testing.T) {
 			[]string{"status-checks-behind", "Checking 1129 tiles has taken 12 minutes so far (412 done), longer than the check interval (5 minutes)"}},
 		{"the last pass was slow", status.Health{Took: 22 * time.Minute, Total: 1129, Done: 1129, Interval: five}, t0,
 			[]string{"status-checks-behind", "took 22 minutes for 1129 tiles"}},
+		// One shared wording for lengths of time (owner, 2026-11-28): largest units first, never rounded up.
+		{"a slow pass said in the shared words", status.Health{Took: 6*time.Minute + 30*time.Second, Total: 40, Done: 40, Interval: five}, t0,
+			[]string{"status-checks-behind", "took 6 minutes 30 seconds for 40 tiles"}},
 		{"saving failed", status.Health{SaveError: "database is locked", SaveErrorAt: t0, Took: time.Second, Interval: five}, t0,
 			[]string{"status-save-failed", "database is locked"}},
 		{"the dashboards couldn't be read (Task 162 M3)", status.Health{LoadError: "the database is locked", LoadErrorAt: t0, Took: time.Second, Interval: five}, t0,
@@ -61,17 +64,6 @@ func TestStatusNotices_PausedHiddenWhileMigrationFailed(t *testing.T) {
 	for _, n := range r.statusNotices(t0) {
 		if n.ID == "status-checks-paused" {
 			t.Fatalf("migration failed: the paused notice must stay away: %+v", n)
-		}
-	}
-}
-
-func TestRoughDuration(t *testing.T) {
-	for d, want := range map[time.Duration]string{
-		40 * time.Second: "40 seconds", time.Minute: "1 minute", 22 * time.Minute: "22 minutes",
-		time.Hour: "1 hour", 65 * time.Minute: "1 hour 5 minutes",
-	} {
-		if got := roughDuration(d); got != want {
-			t.Errorf("roughDuration(%v) = %q, want %q", d, got, want)
 		}
 	}
 }

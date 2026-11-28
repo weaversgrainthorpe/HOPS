@@ -199,7 +199,7 @@ describe('EntryEditModal: SSH script tiles', () => {
     await fireEvent.change(screen.getByRole('combobox', { name: 'Stop it after: unit' }), { target: { value: 'hours' } });
     await save();
     expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert').textContent).toBe('The time limit must be a whole number from 1 to 10080 minutes (168 hours).');
+    expect(screen.getByRole('alert').textContent).toBe('The time limit must be a whole number from 1 to 10080 minutes (7 days).');
     await fireEvent.input(amount, { target: { value: '5' } });
     await fireEvent.change(screen.getByRole('combobox', { name: 'Stop it after: unit' }), { target: { value: 'minutes' } });
     await save();

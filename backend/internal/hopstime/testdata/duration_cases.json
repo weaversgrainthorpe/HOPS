@@ -1,0 +1,27 @@
+{
+  "_comment": "THE words for a length of time (owner, 2026-11-28: \"One shared wording\"): largest units first, two units at most, whole units only (parts of a second are dropped; seconds are dropped above an hour, minutes above a day), e.g. \"1 minute 5 seconds\", \"2 hours 3 minutes\", \"9 days 2 hours\". The server's hopstime.DurationWords and the browser's formatDuration (frontend/src/lib/utils/dateTime.ts) are two copies of the rule (decision 16): both sides' tests run every case here. `ms` is the length in milliseconds.",
+  "cases": [
+    { "ms": 0, "words": "0 seconds" },
+    { "ms": -5000, "words": "0 seconds" },
+    { "ms": 999, "words": "0 seconds" },
+    { "ms": 1000, "words": "1 second" },
+    { "ms": 40000, "words": "40 seconds" },
+    { "ms": 59999, "words": "59 seconds" },
+    { "ms": 60000, "words": "1 minute" },
+    { "ms": 65000, "words": "1 minute 5 seconds" },
+    { "ms": 90000, "words": "1 minute 30 seconds" },
+    { "ms": 120000, "words": "2 minutes" },
+    { "ms": 3599000, "words": "59 minutes 59 seconds" },
+    { "ms": 3600000, "words": "1 hour" },
+    { "ms": 3601000, "words": "1 hour" },
+    { "ms": 3661000, "words": "1 hour 1 minute" },
+    { "ms": 7380000, "words": "2 hours 3 minutes" },
+    { "ms": 86399000, "words": "23 hours 59 minutes" },
+    { "ms": 86400000, "words": "1 day" },
+    { "ms": 90000000, "words": "1 day 1 hour" },
+    { "ms": 93600000, "words": "1 day 2 hours" },
+    { "ms": 788400000, "words": "9 days 3 hours" },
+    { "ms": 31536000000, "words": "365 days" },
+    { "ms": 129600000000, "words": "1500 days" }
+  ]
+}

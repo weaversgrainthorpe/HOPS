@@ -433,8 +433,10 @@ export function agoText(ms: number): string {
 }
 
 /**
- * THE length of time, in words, two units at most (the server's notices say lengths the same way):
- * "40 seconds", "1 minute 5 seconds", "22 minutes", "1 hour 5 minutes", "9 days 2 hours".
+ * THE length of time, in words, two units at most, largest first (owner, 2026-11-28: "One shared wording"):
+ * "40 seconds", "1 minute 5 seconds", "22 minutes", "1 hour 5 minutes", "9 days 2 hours". The server's
+ * messages say lengths with the same words. Twin of the server's hopstime.DurationWords; shared cases:
+ * backend/internal/hopstime/testdata/duration_cases.json.
  */
 export function formatDuration(ms: number): string {
 	const s = Math.max(0, Math.floor((Number.isFinite(ms) ? ms : 0) / 1000));

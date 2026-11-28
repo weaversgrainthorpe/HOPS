@@ -920,7 +920,7 @@ var SaveBackupWait = 10 * time.Second
 type BackupBusyError struct{ Waited time.Duration }
 
 func (e *BackupBusyError) Error() string {
-	return "another backup was still running after " + durationWords(e.Waited)
+	return "another backup was still running after " + hopstime.DurationWords(e.Waited)
 }
 
 // lockCreate takes createMu: at once for every backup except the one before a

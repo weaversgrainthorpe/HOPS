@@ -192,6 +192,12 @@ func TestInvalidOverrides(t *testing.T) {
 			t.Errorf("[%d] got %+v, want %+v", i, got[i], want[i])
 		}
 	}
+	// A length above the most allowed is said in the shared words for lengths of time (owner,
+	// 2026-11-28): 2,000 minutes is "1 day 9 hours".
+	if got := InvalidOverrides(svc, Obj{"id": "d1", "settings": Obj{"statusCheckIntervalMinutes": float64(2000)}}); len(got) != 1 ||
+		got[0].Stored != "1 day 9 hours" || got[0].Global != "5 minutes" {
+		t.Errorf("a length too long: got %+v", got)
+	}
 	if got := InvalidOverrides(svc, Obj{"id": "d1"}); got != nil {
 		t.Errorf("no overrides: got %+v", got)
 	}

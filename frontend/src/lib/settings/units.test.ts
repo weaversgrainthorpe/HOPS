@@ -32,7 +32,11 @@ describe('fixed units', () => {
 	it('big values are shown in the biggest whole unit', () => {
 		expect(bigAmount('second', 3600)).toBe('1 hour');
 		expect(bigAmount('second', 120)).toBe('2 minutes');
-		expect(bigAmount('second', 90)).toBe('90 seconds');
+		// A length of time in THE shared words (owner, 2026-11-28: largest units first).
+		expect(bigAmount('second', 90)).toBe('1 minute 30 seconds');
+		expect(bigAmount('minute', 90)).toBe('1 hour 30 minutes');
+		expect(bigAmount('second', 0)).toBe('0 seconds');
+		expect(bigAmount('minute', 0)).toBe('0 minutes');
 		expect(bigAmount('minute', 1440)).toBe('1 day');
 		expect(bigAmount('minute', 240)).toBe('4 hours');
 		expect(bigAmount('minute', 15)).toBe('15 minutes');

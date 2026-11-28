@@ -1,3 +1,5 @@
+import { formatDuration } from '$lib/utils/dateTime';
+
 /**
  * Fixed units of the global settings: the unit is shown as static text after the box (like the byte
  * settings' "MB"), not in the label. A setting with a changeable unit (hours or days) keeps its
@@ -34,11 +36,17 @@ export function withUnit(unit: UnitWord, n: number): string {
 /** Each time unit and how many of it make the next one up. */
 const BIGGER: Partial<Record<UnitWord, [UnitWord, number]>> = { second: ['minute', 60], minute: ['hour', 60], hour: ['day', 24] };
 
+/** Each time unit's length in milliseconds. */
+const UNIT_MS: Partial<Record<UnitWord, number>> = { second: 1000, minute: 60_000, hour: 3_600_000, day: 86_400_000 };
+
 /**
- * A number with its unit, in the biggest unit it is a whole number of: 3600 seconds → "1 hour",
- * 1440 minutes → "1 day", 240 minutes → "4 hours", 90 seconds → "90 seconds". Counts stay as they are.
+ * A number with its unit. A length of time is said in THE words for lengths (formatDuration, the same as
+ * the server's): 3600 seconds → "1 hour", 1440 minutes → "1 day", 90 seconds → "1 minute 30 seconds".
+ * Zero or less is said in its own unit ("0 minutes"); counts stay as they are ("100 backups").
  */
 export function bigAmount(unit: UnitWord, n: number): string {
+	const ms = UNIT_MS[unit];
+	if (ms !== undefined && Number.isFinite(n) && n > 0) return formatDuration(n * ms);
 	let u = unit;
 	let v = n;
 	for (let up = BIGGER[u]; up && v > 0 && v % up[1] === 0; up = BIGGER[u]) {

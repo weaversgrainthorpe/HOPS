@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	htmlpkg "html"
 	"io"
 	"log/slog"
@@ -534,7 +535,7 @@ func lookupErrorText(err error) string {
 	case errors.As(err, &said):
 		return string(said)
 	case errors.Is(err, context.DeadlineExceeded) || isTimeout(err):
-		return fmt.Sprintf("no answer within %d seconds", int(LookupTimeout/time.Second))
+		return "no answer within " + hopstime.DurationWords(LookupTimeout)
 	case errors.As(err, &dnsErr):
 		return "the name could not be found"
 	case errors.Is(err, netguard.ErrBlocked):

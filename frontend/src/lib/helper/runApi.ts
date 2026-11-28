@@ -15,6 +15,7 @@
 import { SSEParser, type SSEMessage } from './sse';
 import { withCSRFHeader } from '$lib/utils/api';
 import { REFUSED_AS_INVALID } from '$lib/utils/answerText';
+import { formatDuration } from '$lib/utils/dateTime';
 
 
 /**
@@ -438,7 +439,7 @@ export function createRunApi(deps: RunApiDeps): RunApi {
 				} catch (e) {
 					if (stopped) return;
 					lastProblem = idle
-						? `HOPS took the output stream but didn't answer for ${Math.round(streamIdle / 1000)} seconds.`
+						? `HOPS took the output stream but didn't answer for ${formatDuration(streamIdle)}.`
 						: `HOPS couldn't be reached (${errText(e)}).`;
 					res = undefined;
 				} finally {
@@ -485,12 +486,12 @@ export function createRunApi(deps: RunApiDeps): RunApi {
 						);
 						if (over || stopped) return;
 						lastProblem = idle
-							? `The output stream went quiet for ${Math.round(streamIdle / 1000)} seconds.`
+							? `The output stream went quiet for ${formatDuration(streamIdle)}.`
 							: 'The output stream ended before the run did.';
 					} catch (e) {
 						if (stopped) return;
 						lastProblem = idle
-							? `The output stream went quiet for ${Math.round(streamIdle / 1000)} seconds.`
+							? `The output stream went quiet for ${formatDuration(streamIdle)}.`
 							: `The output stream dropped (${errText(e)}).`;
 					}
 				}

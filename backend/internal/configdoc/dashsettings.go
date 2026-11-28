@@ -6,7 +6,9 @@ import (
 	"math"
 	"sort"
 	"strconv"
+	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -220,10 +222,11 @@ func InvalidOverrides(svc *settings.Service, dash Obj) []InvalidOverride {
 }
 
 // shownValue says a setting's value as a person reads it: "on"/"off", or a
-// number with its unit ("1 minute", "30 seconds"); anything else as it is.
+// length of time in the shared words ("1 minute", "1 hour 30 minutes"); a
+// wrong amount (0 or less) as stored, with its unit; anything else as it is.
 func shownValue(svc *settings.Service, globalKey, v string) string {
 	def, _ := svc.Definition(globalKey)
-	unit := ""
+	unit, per := "", time.Duration(0)
 	switch def.Type {
 	case "bool":
 		switch v {
@@ -234,18 +237,20 @@ func shownValue(svc *settings.Service, globalKey, v string) string {
 		}
 		return v
 	case "duration_seconds":
-		unit = "second"
+		unit, per = "second", time.Second
 	case "duration_minutes":
-		unit = "minute"
+		unit, per = "minute", time.Minute
 	case "duration_hours":
-		unit = "hour"
+		unit, per = "hour", time.Hour
 	}
 	n, err := strconv.Atoi(v)
 	if unit == "" || err != nil {
 		return v
 	}
-	if n == 1 {
-		return "1 " + unit
+	if n > 0 {
+		// A length of time in THE words every length is said in (hopstime.DurationWords).
+		return hopstime.DurationWords(time.Duration(n) * per)
 	}
+	// Zero or less is the wrong value being named: said as stored, in its unit.
 	return strconv.Itoa(n) + " " + unit + "s"
 }
