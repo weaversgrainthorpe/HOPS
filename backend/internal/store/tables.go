@@ -2,10 +2,9 @@ package store
 
 import "github.com/weaversgrainthorpe/HOPS/internal/settings"
 
-// Schema is every table of design §2 that phase 1.1 builds, in the order Create makes them.
-// Discovery's scan tables come in phase 1.7 (owner, 2026-11-28: "Discovery tables move to phase 1.7"),
-// and the detectors' three tables with them (owner, 2026-11-28, at the phase 1.1 review: "Yes, with
-// the scan tables in 1.7").
+// Schema is every table of design §2, in the order Create makes them. Discovery's scan tables and the
+// detectors' three tables came in phase 1.7 (owner, 2026-11-28: "Discovery tables move to phase 1.7";
+// "Yes, with the scan tables in 1.7"; discovery_tables.go).
 func Schema() ([]Table, error) {
 	st, err := settingsTable()
 	if err != nil {
@@ -26,7 +25,11 @@ func Schema() ([]Table, error) {
 		dataFactsTable(), adminTable(), sessionsTable(), serverSecretsTable(), versionCheckTable(),
 		helpersTable(), helperCodesTable(), helperMoveKeysTable(),
 		pictureRemovalsTable(), removedPicturesTable(), removedPictureUsesTable())
-	return tables, nil
+	disc, err := discoveryTables()
+	if err != nil {
+		return nil, err
+	}
+	return append(tables, disc...), nil
 }
 
 // iconRule: icon_id is filled exactly when the choice is "icon" (decision 3).

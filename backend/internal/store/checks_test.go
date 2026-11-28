@@ -58,6 +58,42 @@ var fixture = []string{
 	`INSERT INTO picture_removals VALUES (1, 1, 'import', 'old.json', 0, 0)`,
 	`INSERT INTO removed_pictures VALUES (1, 0, 'icon', 'https://example.com/a.png', 'missing', NULL)`,
 	`INSERT INTO removed_picture_uses VALUES (1, 0, 0, 'Home', 'tab "Main" › tile "Plex"')`,
+	// §2.11: a thin built-in, a changed built-in stored whole (decision 9) and one of yours.
+	`INSERT INTO detectors VALUES (1, 'core/plex', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 0, NULL, 1, 1),
+		(2, 'core/sonarr', 'Sonarr', 'TV', 'icon', 1, 1, '/web', 'high', 1, 1, '0123456789abcdef', 1, 2),
+		(3, NULL, 'My app', NULL, 'none', NULL, NULL, NULL, 'medium', 0, 1, NULL, 1, 1)`,
+	`INSERT INTO detector_ports VALUES (2, 8989), (3, 8080)`,
+	`INSERT INTO detector_rules VALUES (2, 'path', 0, '/api'), (3, 'body-contains', 0, 'My app')`,
+	`INSERT INTO scan VALUES (1, 'network', '192.168.1.0/24', 'light', 'example.lan', 'failed', 1, 2, 10, 5, 'time-limit',
+		NULL, 30, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
+	`INSERT INTO scan_hosts VALUES ('192.168.1.10', 'nas'), ('192.168.1.11', NULL)`,
+	`INSERT INTO scan_results VALUES (1, '192.168.1.10', 32400, 'http://192.168.1.10:32400/', 2, 'high', 1, 'Plex', 'Films',
+		'icon', 1, 'http://192.168.1.10:32400/favicon.ico', 200, 'nginx', 'title', 'http://nas.example.lan/', 'nas.example.lan', 0,
+		'ticked', 'My Plex', 'http://plex.example.lan/', 'Mine', 'icon', 1, '#abc', 0.5, 0.5, 0.5, 'light', '#123', 'newtab',
+		'medium', 'http://plex.example.com/', 1, 5, 'Plex',
+		'same', 'https://nas.example.lan/', 'http://192.168.1.10:32400/', NULL, NULL, NULL, NULL),
+		(2, '192.168.1.11', NULL, 'http://192.168.1.11', 1, 'medium', NULL, 'Printer', NULL, NULL, NULL, NULL, NULL, NULL,
+		NULL, NULL, NULL, 0, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+		NULL, NULL, 'used-by-port', 'https://printer.example.lan/', 'http://192.168.1.11', NULL, NULL, NULL, 80)`,
+	`INSERT INTO scan_result_paths VALUES (1, 0, 'http://192.168.1.10:32400/web', 1)`,
+	`INSERT INTO scan_result_behind VALUES (1, 0, '192.168.1.10:32400')`,
+	`INSERT INTO scan_result_up_codes VALUES (1, 200, 299)`,
+	`INSERT INTO scan_replaced VALUES ('Plex', 'http://192.168.1.10:32400/old', 1)`,
+	`INSERT INTO scan_left_out VALUES ('192.168.1.10', 8080, '/', 'status', 405, NULL, NULL, NULL),
+		('192.168.1.10', 80, '', 'redirect-same-host', NULL, 'https://192.168.1.10', 443, NULL),
+		('192.168.1.11', 9000, '', 'unfinished', NULL, NULL, NULL, 'too-long')`,
+	`INSERT INTO scan_gateway VALUES (1, '192.168.1.1', 'router.example.lan', 'router', 'checked', NULL, 1)`,
+	`INSERT INTO scan_gateway_ports VALUES (0, 80), (1, 443)`,
+	`INSERT INTO scan_slow_hosts VALUES ('192.168.1.10', 'checks'), ('192.168.1.11', NULL)`,
+	`INSERT INTO scan_slow_host_ports VALUES ('192.168.1.11', 9000)`,
+	`INSERT INTO scan_file_entries VALUES (0, 'not-page', 'http://192.0.2.5/', 'status', 404, NULL, NULL, NULL, NULL, NULL, NULL),
+		(1, 'behind', '192.168.1.10:80', NULL, NULL, NULL, NULL, NULL, 'nas.example.lan', NULL, NULL),
+		(2, 'no-answer', 'http://192.168.1.12/', NULL, NULL, NULL, NULL, 'refused', NULL, NULL, 'nas2.example.lan'),
+		(3, 'other-path', 'http://192.168.1.10/b', 'other-path', NULL, NULL, NULL, NULL, NULL, 'http://192.168.1.10/a', NULL),
+		(4, 'not-page', 'http://192.168.1.13/', 'redirect-no-answer', NULL, '192.168.1.14', NULL, 'timeout', NULL, NULL, NULL),
+		(5, 'not-page', 'http://192.168.1.15/', 'unfinished', NULL, NULL, 'closed', NULL, NULL, NULL, NULL),
+		(6, 'public', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
+	`INSERT INTO scan_warnings VALUES (0, 'names-missing', NULL, 3, 10, NULL)`,
 }
 
 func seeded(t *testing.T) *sql.DB {
@@ -189,6 +225,75 @@ var tableCases = []badCase{
 	{"helpers: last_hello_at and hello_protocol set together", "helpers", "", "hello_protocol = NULL"},
 	{"picture_removals: file_name set exactly for an import", "picture_removals", "", "event = 'upgrade'"},
 	{"picture_removals: file_name set exactly for an import", "picture_removals", "", "file_name = NULL"},
+	// §2.11
+	{"scan: a range and an intensity exactly for a network scan, and Your domain only on one", "scan", "", "intensity = NULL"},
+	{"scan: a range and an intensity exactly for a network scan, and Your domain only on one", "scan", "", "ranges = NULL"},
+	{"scan: the file's facts exactly for a check of a file", "scan", "", "file_found = 1"},
+	{"scan: the file's facts exactly for a check of a file", "scan", "", "file_proxy_patterns = 0"},
+	{"scan: finished_at set exactly when the scan isn't running", "scan", "", "state = 'running', failure = NULL, time_limit_minutes = NULL"},
+	{"scan: finished_at set exactly when the scan isn't running", "scan", "", "finished_at = NULL"},
+	{"scan: failure set exactly for a failed scan", "scan", "", "state = 'complete'"},
+	{"scan: failure set exactly for a failed scan", "scan", "", "failure = NULL, time_limit_minutes = NULL"},
+	{"scan: time_limit_minutes set exactly for a scan that reached its time limit", "scan", "", "failure = 'shutdown'"},
+	{"scan: failure_detail only with a failure", "scan", "", "state = 'complete', failure = NULL, time_limit_minutes = NULL, failure_detail = 'x'"},
+	{"scan: progress_done no more than progress_total", "scan", "", "progress_done = 11"},
+	{"scan_results: icon_id set exactly when icon_choice is icon", "scan_results", "id = 1", "icon_id = NULL"},
+	{"scan_results: edit_icon_id set exactly when edit_icon_choice is icon", "scan_results", "id = 1", "edit_icon_choice = 'none'"},
+	{"scan_results: edit_icon_id set exactly when edit_icon_choice is icon", "scan_results", "id = 2", "edit_icon_id = 1"},
+	{"scan_results: the tried link and the row's address link set exactly with a domain check", "scan_results", "id = 1", "domain_url = NULL"},
+	{"scan_results: the tried link and the row's address link set exactly with a domain check", "scan_results", "id = 2", "domain_address_url = NULL"},
+	{"scan_results: the tried link and the row's address link set exactly with a domain check", "scan_results", "id = 2", "domain_check = NULL, domain_port = NULL"},
+	{"scan_results: domain_app only on a different app", "scan_results", "id = 1", "domain_app = 'Grafana'"},
+	{"scan_results: domain_why only with no answer", "scan_results", "id = 1", "domain_why = 'timeout'"},
+	{"scan_results: domain_target only on a redirect", "scan_results", "id = 1", "domain_target = 'nas.example.lan'"},
+	{"scan_results: domain_port set exactly for a link another port uses", "scan_results", "id = 1", "domain_port = 80"},
+	{"scan_results: domain_port set exactly for a link another port uses", "scan_results", "id = 2", "domain_port = NULL"},
+	{"scan_result_up_codes: from_code no more than to_code", "scan_result_up_codes", "", "from_code = 300"},
+	{"scan_left_out: http_code set exactly for an answer that isn't a page", "scan_left_out", "port = 8080", "http_code = NULL"},
+	{"scan_left_out: http_code set exactly for an answer that isn't a page", "scan_left_out", "port = 80", "http_code = 301"},
+	{"scan_left_out: target set exactly for a redirect", "scan_left_out", "port = 80", "target = NULL"},
+	{"scan_left_out: target set exactly for a redirect", "scan_left_out", "port = 8080", "target = 'x'"},
+	{"scan_left_out: target_port set exactly for a redirect to the same machine", "scan_left_out", "port = 80", "target_port = NULL"},
+	{"scan_left_out: target_port set exactly for a redirect to the same machine", "scan_left_out", "port = 80", "reason = 'redirect'"},
+	{"scan_left_out: fetch_failure set exactly for a page that stopped or a redirect that didn't answer", "scan_left_out", "port = 9000", "fetch_failure = NULL"},
+	{"scan_left_out: fetch_failure set exactly for a page that stopped or a redirect that didn't answer", "scan_left_out", "port = 8080", "fetch_failure = 'tls'"},
+	{"scan_gateway: problem set exactly when the gateway wasn't found or wasn't checked", "scan_gateway", "", "problem = 'no-route'"},
+	{"scan_gateway: problem set exactly when the gateway wasn't found or wasn't checked", "scan_gateway", "", "state = 'skipped'"},
+	{"scan_gateway: an address wherever the state or the problem names one", "scan_gateway", "", "address = NULL"},
+	{"scan_gateway: an address wherever the state or the problem names one", "scan_gateway", "", "state = 'not-found', problem = 'not-home', address = NULL"},
+	{"scan_file_entries: a reason from its group's list, and none in a group without one", "scan_file_entries", "position = 0", "reason = 'too-many'"},
+	{"scan_file_entries: a reason from its group's list, and none in a group without one", "scan_file_entries", "position = 0", "reason = NULL, http_code = NULL"},
+	{"scan_file_entries: a reason from its group's list, and none in a group without one", "scan_file_entries", "position = 1", "reason = 'not-checked'"},
+	{"scan_file_entries: http_code set exactly for an answer that isn't a page", "scan_file_entries", "position = 0", "http_code = NULL"},
+	{"scan_file_entries: http_code set exactly for an answer that isn't a page", "scan_file_entries", "position = 5", "http_code = 500"},
+	{"scan_file_entries: target set exactly for a redirect", "scan_file_entries", "position = 4", "target = NULL"},
+	{"scan_file_entries: target set exactly for a redirect", "scan_file_entries", "position = 0", "target = 'x'"},
+	{"scan_file_entries: fetch_failure set exactly for a page that stopped loading", "scan_file_entries", "position = 5", "fetch_failure = NULL"},
+	{"scan_file_entries: fetch_failure set exactly for a page that stopped loading", "scan_file_entries", "position = 0", "fetch_failure = 'tls'"},
+	{"scan_file_entries: no_answer set exactly for an address, or a redirect's page, that gave no answer", "scan_file_entries", "position = 2", "no_answer = NULL"},
+	{"scan_file_entries: no_answer set exactly for an address, or a redirect's page, that gave no answer", "scan_file_entries", "position = 4", "no_answer = NULL"},
+	{"scan_file_entries: no_answer set exactly for an address, or a redirect's page, that gave no answer", "scan_file_entries", "position = 5", "no_answer = 'tls'"},
+	{"scan_file_entries: name set exactly for an address behind your proxy", "scan_file_entries", "position = 1", "name = NULL"},
+	{"scan_file_entries: name set exactly for an address behind your proxy", "scan_file_entries", "position = 2", "name = 'x'"},
+	{"scan_file_entries: link set exactly for another path of a row", "scan_file_entries", "position = 3", "link = NULL"},
+	{"scan_file_entries: link set exactly for another path of a row", "scan_file_entries", "position = 0", "link = 'x'"},
+	{"scan_file_entries: an address left out only in a group a backup doesn't keep", "scan_file_entries", "position = 0", "address = NULL"},
+	{"scan_warnings.kind: a kind HOPS's code names, starting with a lower-case letter", "scan_warnings", "", "kind = 'Names'"},
+	{"scan_warnings.kind: a kind HOPS's code names, starting with a lower-case letter", "scan_warnings", "", "kind = ''"},
+	{"detectors.builtin_key: a namespace and a name, e.g. core/plex", "detectors", "id = 1", "builtin_key = 'plex'"},
+	{"detectors.builtin_key: a namespace and a name, e.g. core/plex", "detectors", "id = 1", "builtin_key = 'core/'"},
+	{"detectors.based_on_fingerprint: 16 lower-case hex digits", "detectors", "id = 2", "based_on_fingerprint = 'abc'"},
+	{"detectors.based_on_fingerprint: 16 lower-case hex digits", "detectors", "id = 2", "based_on_fingerprint = '0123456789ABCDEF'"},
+	{"detectors: one of yours holds its own definition", "detectors", "id = 3", "changed = 0"},
+	{"detectors: one of yours holds its own definition", "detectors", "id = 3", "name = NULL"},
+	{"detectors: a changed built-in names the built-in's fingerprint it was changed from", "detectors", "id = 2", "based_on_fingerprint = NULL"},
+	{"detectors: a changed built-in names the built-in's fingerprint it was changed from", "detectors", "id = 1", "based_on_fingerprint = '0123456789abcdef'"},
+	{"detectors: a changed built-in names the built-in's fingerprint it was changed from", "detectors", "id = 3", "based_on_fingerprint = '0123456789abcdef'"},
+	{"detectors: a built-in's definition only when it is changed", "detectors", "id = 1", "name = 'Plex'"},
+	{"detectors: a built-in's definition only when it is changed", "detectors", "id = 1", "confidence = 'high'"},
+	{"detectors: a built-in's definition only when it is changed", "detectors", "id = 1", "enabled = 0"},
+	{"detectors: a definition has its confidence", "detectors", "id = 2", "confidence = NULL"},
+	{"detectors: icon_id set exactly when icon_choice is icon", "detectors", "id = 2", "icon_id = NULL"},
 }
 
 // columnCases makes the bad values for a column rule of a standard kind (a choice, yes/no, a
@@ -284,8 +389,8 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	}
 	// Every CHECK of design §2 for these tables. A rule dropped from the schema would take its own
 	// generated cases with it, so the number is pinned: a change here is a change to the design.
-	if len(names) != 219 {
-		t.Errorf("the schema has %d named rules, the design 219", len(names))
+	if len(names) != 362 {
+		t.Errorf("the schema has %d named rules, the design 362", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }
@@ -375,6 +480,26 @@ var fkCases = []fkCase{
 	{"helper_move_keys", "helper_id", "helpers", []string{`DELETE FROM items WHERE id = 's1'`}, `DELETE FROM helpers WHERE id = 'h1'`, false, `SELECT count(*) FROM helper_move_keys`},
 	{"removed_pictures", "removal_id", "picture_removals", nil, `DELETE FROM picture_removals WHERE id = 1`, false, `SELECT count(*) FROM removed_pictures`},
 	{"removed_picture_uses", "removal_id, position", "removed_pictures", nil, `DELETE FROM removed_pictures WHERE removal_id = 1`, false, `SELECT count(*) FROM removed_picture_uses`},
+	// §2.11
+	{"scan_results", "host", "scan_hosts", nil, `DELETE FROM scan_hosts WHERE address = '192.168.1.11'`, false, `SELECT count(*) FROM scan_results WHERE host = '192.168.1.11'`},
+	{"scan_results", "detector_id", "detectors", nil, `DELETE FROM detectors WHERE id = 2`, true, `SELECT count(*) FROM scan_results WHERE detector_id = 2`},
+	{"scan_results", "category_id", "discovery_categories", []string{`UPDATE detectors SET category_id = NULL`}, `DELETE FROM discovery_categories WHERE id = 1`, true, `SELECT count(*) FROM scan_results WHERE category_id = 1`},
+	{"scan_results", "icon_id", "icons", []string{`UPDATE tabs SET icon_choice = NULL, icon_id = NULL`, `UPDATE detectors SET icon_choice = NULL, icon_id = NULL`, `UPDATE scan_results SET edit_icon_choice = NULL, edit_icon_id = NULL`},
+		`DELETE FROM icons WHERE id = 1`, true, `SELECT count(*) FROM scan_results WHERE icon_id = 1`},
+	{"scan_results", "edit_icon_id", "icons", []string{`UPDATE tabs SET icon_choice = NULL, icon_id = NULL`, `UPDATE detectors SET icon_choice = NULL, icon_id = NULL`, `UPDATE scan_results SET icon_choice = NULL, icon_id = NULL`},
+		`DELETE FROM icons WHERE id = 1`, true, `SELECT count(*) FROM scan_results WHERE edit_icon_id = 1`},
+	{"scan_result_paths", "result_id", "scan_results", nil, `DELETE FROM scan_results WHERE id = 1`, false, `SELECT count(*) FROM scan_result_paths`},
+	{"scan_result_behind", "result_id", "scan_results", nil, `DELETE FROM scan_results WHERE id = 1`, false, `SELECT count(*) FROM scan_result_behind`},
+	{"scan_result_up_codes", "result_id", "scan_results", nil, `DELETE FROM scan_results WHERE id = 1`, false, `SELECT count(*) FROM scan_result_up_codes`},
+	{"scan_replaced", "by_result", "scan_results", nil, `DELETE FROM scan_results WHERE id = 1`, false, `SELECT count(*) FROM scan_replaced`},
+	{"scan_left_out", "host", "scan_hosts", nil, `DELETE FROM scan_hosts WHERE address = '192.168.1.11'`, false, `SELECT count(*) FROM scan_left_out WHERE host = '192.168.1.11'`},
+	{"scan_slow_hosts", "host", "scan_hosts", nil, `DELETE FROM scan_hosts WHERE address = '192.168.1.11'`, false, `SELECT count(*) FROM scan_slow_hosts WHERE host = '192.168.1.11'`},
+	{"scan_slow_host_ports", "host", "scan_slow_hosts", nil, `DELETE FROM scan_slow_hosts WHERE host = '192.168.1.11'`, false, `SELECT count(*) FROM scan_slow_host_ports`},
+	{"detectors", "icon_id", "icons", []string{`UPDATE tabs SET icon_choice = NULL, icon_id = NULL`, `UPDATE scan_results SET icon_choice = NULL, icon_id = NULL, edit_icon_choice = NULL, edit_icon_id = NULL`},
+		`DELETE FROM icons WHERE id = 1`, true, `SELECT count(*) FROM detectors WHERE icon_id = 1`},
+	{"detectors", "category_id", "discovery_categories", []string{`UPDATE scan_results SET category_id = NULL`}, `DELETE FROM discovery_categories WHERE id = 1`, true, `SELECT count(*) FROM detectors WHERE category_id = 1`},
+	{"detector_ports", "detector_id", "detectors", nil, `DELETE FROM detectors WHERE id = 3`, false, `SELECT count(*) FROM detector_ports WHERE detector_id = 3`},
+	{"detector_rules", "detector_id", "detectors", nil, `DELETE FROM detectors WHERE id = 3`, false, `SELECT count(*) FROM detector_rules WHERE detector_id = 3`},
 }
 
 func TestEveryForeignKeyDeletesAsDesigned(t *testing.T) {
@@ -460,8 +585,8 @@ func TestEveryForeignKeyDeletesAsDesigned(t *testing.T) {
 			t.Errorf("no case deletes the parent of %s → %s (ON DELETE %s)", id, k.parent, k.onDelete)
 		}
 	}
-	if len(have) != 31 {
-		t.Errorf("the design's foreign keys for phase 1.1 are 31; the schema has %d", len(have))
+	if len(have) != 47 {
+		t.Errorf("the design's foreign keys (phases 1.1 and 1.7) are 47; the schema has %d", len(have))
 	}
 }
 

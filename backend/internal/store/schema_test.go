@@ -36,8 +36,8 @@ func created(t *testing.T) *sql.DB {
 
 // wantTables is design §2 (rework-design-2026-11-28), typed out by hand from the design, not from
 // the code, so a column the code gets wrong (missing, extra, misnamed, wrong type or order) fails.
-// Discovery's scan tables move to phase 1.7 (owner, 2026-11-28: "Discovery tables move to phase 1.7"), and
-// the detectors with them (owner, 2026-11-28, at the phase 1.1 review: "Yes, with the scan tables in 1.7").
+// Discovery's scan tables and the detectors came in phase 1.7 (owner, 2026-11-28: "Discovery tables move to
+// phase 1.7"; "Yes, with the scan tables in 1.7").
 var wantTables = map[string]string{
 	// §2.1
 	"dashboards": "id TEXT, name TEXT, path TEXT, position INTEGER, revision INTEGER, admin_only INTEGER, " +
@@ -121,6 +121,41 @@ var wantTables = map[string]string{
 		"copied_backgrounds INTEGER",
 	"removed_pictures":     "removal_id INTEGER, position INTEGER, kind TEXT, address TEXT, reason TEXT, detail TEXT",
 	"removed_picture_uses": "removal_id INTEGER, position INTEGER, use_no INTEGER, dashboard TEXT, place TEXT",
+	// §2.11 (phase 1.7, with the controller's rulings of 2026-11-28: A–H)
+	"scan": "id INTEGER, source TEXT, ranges TEXT, intensity TEXT, domain_tried TEXT, state TEXT, started_at INTEGER, " +
+		"finished_at INTEGER, progress_total INTEGER, progress_done INTEGER, failure TEXT, failure_detail TEXT, " +
+		"time_limit_minutes INTEGER, warnings_lost INTEGER, file_found INTEGER, file_not_read INTEGER, " +
+		"file_nmap_other INTEGER, file_nmap_skipped INTEGER, file_nmap_unreadable INTEGER, file_caddy_unreadable INTEGER, " +
+		"file_json_unreadable INTEGER, file_npm_unreadable INTEGER, file_caddy_no_sites INTEGER, file_proxy_local INTEGER, " +
+		"file_proxy_not_paired INTEGER, file_proxy_no_address INTEGER, file_proxy_too_deep INTEGER, " +
+		"file_proxy_sites INTEGER, file_proxy_patterns INTEGER",
+	"scan_hosts": "address TEXT, name TEXT",
+	"scan_results": "id INTEGER, host TEXT, port INTEGER, url TEXT, detector_id INTEGER, confidence TEXT, " +
+		"category_id INTEGER, name TEXT, description TEXT, icon_choice TEXT, icon_id INTEGER, page_icon_url TEXT, " +
+		"http_status INTEGER, server TEXT, name_source TEXT, file_address TEXT, no_site_name TEXT, path_word INTEGER, " +
+		"choice TEXT, edit_name TEXT, edit_url TEXT, edit_description TEXT, edit_icon_choice TEXT, edit_icon_id INTEGER, " +
+		"edit_colour TEXT, edit_opacity REAL, edit_text_opacity REAL, edit_icon_opacity REAL, edit_text_colour TEXT, " +
+		"edit_icon_backing TEXT, edit_open_mode TEXT, edit_size TEXT, edit_away_url TEXT, edit_status_check INTEGER, " +
+		"edit_check_timeout_seconds INTEGER, edit_check_must_contain TEXT, domain_check TEXT, domain_url TEXT, " +
+		"domain_address_url TEXT, domain_app TEXT, domain_why TEXT, domain_target TEXT, domain_port INTEGER",
+	"scan_result_paths":    "result_id INTEGER, position INTEGER, url TEXT, checked INTEGER",
+	"scan_result_behind":   "result_id INTEGER, position INTEGER, address TEXT",
+	"scan_result_up_codes": "result_id INTEGER, from_code INTEGER, to_code INTEGER",
+	"scan_replaced":        "old_name TEXT, old_url TEXT, by_result INTEGER",
+	"scan_left_out": "host TEXT, port INTEGER, path TEXT, reason TEXT, http_code INTEGER, target TEXT, " +
+		"target_port INTEGER, fetch_failure TEXT",
+	"scan_gateway":         "id INTEGER, address TEXT, name TEXT, kind TEXT, state TEXT, problem TEXT, in_range INTEGER",
+	"scan_gateway_ports":   "position INTEGER, port INTEGER",
+	"scan_slow_hosts":      "host TEXT, stopped TEXT",
+	"scan_slow_host_ports": "host TEXT, port INTEGER",
+	"scan_file_entries": "position INTEGER, grp TEXT, address TEXT, reason TEXT, http_code INTEGER, target TEXT, " +
+		"fetch_failure TEXT, no_answer TEXT, name TEXT, link TEXT, no_site_name TEXT",
+	"scan_warnings": "position INTEGER, kind TEXT, subject TEXT, count INTEGER, total INTEGER, detail TEXT",
+	"detectors": "id INTEGER, builtin_key TEXT, name TEXT, description TEXT, icon_choice TEXT, icon_id INTEGER, " +
+		"category_id INTEGER, url_path TEXT, confidence TEXT, enabled INTEGER, changed INTEGER, " +
+		"based_on_fingerprint TEXT, created_at INTEGER, updated_at INTEGER",
+	"detector_ports": "detector_id INTEGER, port INTEGER",
+	"detector_rules": "detector_id INTEGER, kind TEXT, position INTEGER, value TEXT",
 }
 
 const categoryColumns = "id INTEGER, builtin_key TEXT, name TEXT, icon_choice TEXT, icon_id INTEGER, position INTEGER"
@@ -189,8 +224,8 @@ func TestFreshDatabaseHasExactlyTheDesignsTables(t *testing.T) {
 			t.Errorf("table %s columns:\n got: %s\nwant: %s", name, got, want)
 		}
 	}
-	if len(wantTables) != 37 {
-		t.Errorf("the design's tables for phase 1.1 are 37, the list here has %d", len(wantTables))
+	if len(wantTables) != 54 {
+		t.Errorf("the design's tables (phases 1.1 and 1.7) are 54, the list here has %d", len(wantTables))
 	}
 }
 

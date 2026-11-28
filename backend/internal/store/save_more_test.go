@@ -268,7 +268,8 @@ func TestSweepReferencesFromTheSchema(t *testing.T) {
 		sort.Strings(out)
 		return strings.Join(out, ", ")
 	}
-	if g := got("icons"); g != "background_categories.icon_id, discovery_categories.icon_id, icon_categories.icon_id, items.icon_id, tabs.icon_id" {
+	if g := got("icons"); g != "background_categories.icon_id, detectors.icon_id, discovery_categories.icon_id, icon_categories.icon_id, "+
+		"items.icon_id, scan_results.edit_icon_id, scan_results.icon_id, tabs.icon_id" {
 		t.Errorf("icons: %s", g)
 	}
 	if g := got("backgrounds"); g != "background_choices.picture_id, slideshow_pictures.picture_id" {

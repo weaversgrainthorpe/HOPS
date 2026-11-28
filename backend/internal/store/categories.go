@@ -283,7 +283,8 @@ func countUses(ctx context.Context, q querier, refs []reference, id any) (int, s
 
 // usedByWords names one row of a table that is in a category (a test checks every table that points at
 // a category has its word here).
-var usedByWords = map[string]string{"icons": "icon", "backgrounds": "background"}
+var usedByWords = map[string]string{"icons": "icon", "backgrounds": "background", "detectors": "detector",
+	"scan_results": "scan result"}
 
 // inTx runs fn in one transaction: all of it, or nothing.
 func inTx(ctx context.Context, db *sql.DB, fn func(q querier) error) error {

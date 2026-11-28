@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -114,4 +115,39 @@ func TestTheScrubWorksInAFolderWhoseNameLooksLikeAnAddress(t *testing.T) {
 	}
 	db := openFile(t, f.live, "")
 	wantRows(t, db, `SELECT count(*) FROM sessions`, "0")
+}
+
+// Task 142, in the new tables: a file check's entries that may name a public site keep their row (so the
+// group's count stays true) but lose their address, and the address's bytes aren't left in the file.
+func TestTheScrubRemovesAddressesThatMayBePublicSites(t *testing.T) {
+	f := newCarryFiles(t)
+	db := openFile(t, f.live, "_pragma=foreign_keys(1)")
+	mustExec(t, db, `
+INSERT INTO scan (id, source, state, started_at, finished_at, file_found, file_not_read, file_nmap_other, file_nmap_skipped,
+  file_nmap_unreadable, file_caddy_unreadable, file_json_unreadable, file_npm_unreadable, file_caddy_no_sites, file_proxy_local,
+  file_proxy_not_paired, file_proxy_no_address, file_proxy_too_deep, file_proxy_sites, file_proxy_patterns)
+  VALUES (1, 'file', 'complete', 1, 2, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+INSERT INTO scan_file_entries (position, grp, address, reason, name) VALUES
+  (0, 'public', 'bank-of-someone.example.com', NULL, NULL),
+  (1, 'behind', '192.168.1.10:80', NULL, 'films.example.org'),
+  (2, 'lookup', 'nowhere-site.example.net', 'lookup-failed', NULL),
+  (3, 'not-read', 'too-many.example.info', 'too-many', NULL),
+  (4, 'not-checked', 'http://192.168.1.20/', 'not-checked', NULL);`)
+	closeDB(t, db)
+	if err := Scrub(context.Background(), f.live); err != nil {
+		t.Fatal(err)
+	}
+	db = openFile(t, f.live, "")
+	wantRows(t, db, `SELECT position || ' ' || grp || ' ' || coalesce(address, '-') FROM scan_file_entries ORDER BY position`,
+		"0 public -", "1 behind -", "2 lookup -", "3 not-read -", "4 not-checked http://192.168.1.20/")
+	closeDB(t, db)
+	b, err := os.ReadFile(f.live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"bank-of-someone", "nowhere-site", "too-many.example"} {
+		if strings.Contains(string(b), s) {
+			t.Errorf("%q is still in the scrubbed file's bytes", s)
+		}
+	}
 }

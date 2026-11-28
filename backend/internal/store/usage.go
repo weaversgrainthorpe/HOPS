@@ -122,6 +122,24 @@ func categoryIconUses(list string) func(ctx context.Context, q querier, id any) 
 	}
 }
 
+// namedUses is the uses query gives (one name each, with ?1 = id), on no dashboard, worded by words.
+func namedUses(ctx context.Context, q querier, query string, id any, words func(name string) string) ([]use, error) {
+	rows, err := q.QueryContext(ctx, query, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []use
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		out = append(out, use{Use: Use{Place: words(name)}})
+	}
+	return out, rows.Err()
+}
+
 // useQueries: for each column that points at an icon or a background, where it is used, in words.
 var useQueries = map[string]func(ctx context.Context, q querier, id any) ([]use, error){
 	"tabs.icon_id": func(ctx context.Context, q querier, id any) ([]use, error) {
@@ -135,6 +153,15 @@ WHERE t.icon_id = ?1 ORDER BY d.position, t.position`, id, func(tab string) stri
 	"icon_categories.icon_id":       categoryIconUses(IconCategories),
 	"background_categories.icon_id": categoryIconUses(BackgroundCategories),
 	"discovery_categories.icon_id":  categoryIconUses(DiscoveryCategories),
+	"detectors.icon_id": func(ctx context.Context, q querier, id any) ([]use, error) {
+		return namedUses(ctx, q, `SELECT coalesce(name, builtin_key) FROM detectors WHERE icon_id = ?1 ORDER BY id`, id, detectorWords)
+	},
+	"scan_results.icon_id": func(ctx context.Context, q querier, id any) ([]use, error) {
+		return namedUses(ctx, q, `SELECT coalesce(edit_name, name) FROM scan_results WHERE icon_id = ?1 ORDER BY id`, id, resultWords)
+	},
+	"scan_results.edit_icon_id": func(ctx context.Context, q querier, id any) ([]use, error) {
+		return namedUses(ctx, q, `SELECT coalesce(edit_name, name) FROM scan_results WHERE edit_icon_id = ?1 ORDER BY id`, id, resultWords)
+	},
 	"background_choices.picture_id": func(ctx context.Context, q querier, id any) ([]use, error) {
 		return backgroundUses(ctx, q, `SELECT id FROM background_choices WHERE picture_id = ?1`, "background", id)
 	},
@@ -190,6 +217,12 @@ var clearers = map[string]func(ctx context.Context, q querier, id int64) error{
 	"icon_categories.icon_id":       clearIcon(IconCategories),
 	"background_categories.icon_id": clearIcon(BackgroundCategories),
 	"discovery_categories.icon_id":  clearIcon(DiscoveryCategories),
+	"detectors.icon_id":             clearIcon("detectors"),
+	"scan_results.icon_id":          clearIcon("scan_results"),
+	"scan_results.edit_icon_id": func(ctx context.Context, q querier, id int64) error {
+		_, err := q.ExecContext(ctx, `UPDATE scan_results SET edit_icon_choice = NULL, edit_icon_id = NULL WHERE edit_icon_id = ?`, id)
+		return err
+	},
 	"background_choices.picture_id": func(ctx context.Context, q querier, id int64) error {
 		_, err := q.ExecContext(ctx, `DELETE FROM background_choices WHERE picture_id = ?`, id)
 		return err

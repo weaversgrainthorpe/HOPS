@@ -105,6 +105,16 @@ func categoryWords(list, name string) string {
 	return fmt.Sprintf("the %s category %q", categoryListWords[list], nameOr(name))
 }
 
+// detectorWords names a detector where it is used, and where to find it.
+func detectorWords(name string) string {
+	return fmt.Sprintf("the detector %q on Settings › Discovery › Detectors", nameOr(name))
+}
+
+// resultWords names a result of the latest scan, and where to find it.
+func resultWords(name string) string {
+	return fmt.Sprintf("the result %q of the latest scan on Settings › Discovery", nameOr(name))
+}
+
 // The category refusals.
 const (
 	categoryNoName     = "it needs a name. Type one, then try again"
