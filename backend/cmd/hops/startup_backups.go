@@ -34,6 +34,9 @@ type upgradeBackup struct {
 	// Err: it was due and couldn't be made. Nothing is recorded, so the next
 	// start tries again, and the conversions that need it are refused.
 	Err error
+	// Made: a new backup was made at this start (not an existing copy reused),
+	// so it is this start's backup and the start-up backup is skipped.
+	Made bool
 }
 
 // takeUpgradeBackup takes the pinned safety backup before an upgrade (owner,
@@ -60,17 +63,19 @@ func takeUpgradeBackup(bm *database.BackupManager, db *sql.DB, running string) u
 	if !has {
 		return upgradeBackup{} // a fresh install: nothing to protect
 	}
-	unknown := ""
+	unknown := "" // what HOPS couldn't read or tell, as a clause (review 1, N2: it names which value)
 	last, found, err := database.ReadVersionRan(db)
 	switch {
+	case version.Release(running) == "":
+		unknown = fmt.Sprintf("couldn't tell whether this start is an upgrade: its own version, %q, isn't a HOPS version", running)
 	case err != nil:
-		unknown = plainerr.Reason(err)
+		unknown = "couldn't read which HOPS last used this data (" + plainerr.Reason(err) + ")"
 	case !found:
 		// Data from a HOPS before the record (3.2 and older): an upgrade.
 	default:
 		c, cerr := version.CompareRelease(running, last)
 		if cerr != nil {
-			unknown = fmt.Sprintf("it says %q, which isn't a HOPS version", last)
+			unknown = fmt.Sprintf("couldn't tell which HOPS last used this data: the version it recorded, %q, isn't a HOPS version", last)
 		} else if c <= 0 {
 			return upgradeBackup{} // the same release again (any build of it), or an older one
 		}
@@ -86,7 +91,7 @@ func takeUpgradeBackup(bm *database.BackupManager, db *sql.DB, running string) u
 		up.Taken = true
 		slog.Info("the safety backup before the upgrade is already there and holds the same data; not taking another", "component", "backup", "reason", reason, "path", path)
 	default:
-		up.Taken = true
+		up.Taken, up.Made = true, true
 		slog.Info("safety backup before the upgrade created (pinned)", "component", "backup", "reason", reason, "path", path, "from", last, "to", running)
 	}
 	if unknown != "" {
@@ -94,7 +99,7 @@ func takeUpgradeBackup(bm *database.BackupManager, db *sql.DB, running string) u
 		if up.Err != nil {
 			what = "tried to make a safety backup first, but couldn't: another notice says why"
 		}
-		bm.RecordVersionNote(fmt.Sprintf("HOPS couldn't read which HOPS last used this data (%s), so it treated this start as an upgrade and %s", unknown, what))
+		bm.RecordVersionNote(fmt.Sprintf("HOPS %s, so it treated this start as an upgrade and %s", unknown, what))
 	}
 	return up
 }

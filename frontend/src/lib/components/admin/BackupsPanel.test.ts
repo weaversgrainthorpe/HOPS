@@ -157,7 +157,7 @@ describe('BackupsPanel', () => {
     vi.mocked(listBackups).mockResolvedValue({
       backups: [backup],
       problems: [
-        { kind: 'backup-failed', trigger: 'pre-upgrade-to-3.2.1', at: '2026-11-27T09:00:00Z', reason: 'the disk is full' },
+        { kind: 'upgrade-backup-failed', trigger: 'pre-upgrade-to-3.2.1', at: '2026-11-27T09:00:00Z', reason: 'the disk is full' },
         { kind: 'version-note', at: '2026-11-27T09:00:00Z', reason: note }
       ]
     });

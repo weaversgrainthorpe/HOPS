@@ -275,7 +275,8 @@ func run() bool {
 	// build's form. A failure adds nothing; it is shown as a notice (below)
 	// and the next start tries again.
 	var sampleAddErr error
-	if !migration.Failed {
+	// Not after a failed safety backup before the upgrade either: that start changes no data (Task 199).
+	if !migration.Failed && upgrade.Err == nil {
 		added, err := database.AddSampleOnce(db)
 		switch {
 		case err != nil:
@@ -387,9 +388,10 @@ func run() bool {
 			slog.Info("restarted from Settings (Restart HOPS): no start-up backup, nothing changed", "component", "backup")
 		}
 	}
-	// The safety backup before an upgrade (or a conversion) is this start's
-	// backup: one upgrade makes one.
-	if !backedUp && !upgrade.Taken && !fromSettings {
+	// The safety backup before an upgrade (or a conversion) made at this start
+	// is this start's backup: one upgrade makes one. An existing copy reused
+	// isn't (review 1, M1): the start-up backup is still made.
+	if !(upgrade.Made || (backedUp && upgrade.Reason == "")) && !fromSettings {
 		backupManager.MarkStartupBackupPending() // the Backups page says a backup is being made now
 		go func() {
 			if err := startupBackup(); err != nil {

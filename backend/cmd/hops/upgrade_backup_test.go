@@ -197,7 +197,9 @@ func TestUpgradeBackup_UnknownVersionTakesOneAndSaysSo(t *testing.T) {
 					note = &p
 				}
 			}
-			if note == nil || !strings.Contains(note.Reason, "couldn't read which HOPS last used this data") || !strings.Contains(note.Reason, "made a safety backup") {
+			// N2 (review 1): it names what it couldn't read, and which value wasn't a version.
+			want := map[string]string{"not a version": `the version it recorded, "banana", isn't a HOPS version`, "unreadable": "couldn't read which HOPS last used this data"}[name]
+			if note == nil || !strings.Contains(note.Reason, want) || !strings.Contains(note.Reason, "made a safety backup") {
 				t.Fatalf("no notice saying why: %+v", bm.Problems())
 			}
 			if !bm.DismissProblem(database.ProblemVersionNote) {
@@ -239,7 +241,8 @@ func TestUpgradeBackup_FailureRefusesConversionsAndStays(t *testing.T) {
 	}
 	var failed *database.BackupProblem
 	for _, p := range bm.Problems() {
-		if p.Kind == database.ProblemBackupFailed && p.Trigger == "pre-upgrade-to-3.2.1" {
+		// I2 (review 1): its own kind, so its notice never shares an id with the start-up backup's.
+		if p.Kind == database.ProblemUpgradeBackupFailed && p.Trigger == "pre-upgrade-to-3.2.1" {
 			p := p
 			failed = &p
 		}
@@ -247,7 +250,7 @@ func TestUpgradeBackup_FailureRefusesConversionsAndStays(t *testing.T) {
 	if failed == nil || !strings.Contains(failed.Reason, "disk is full") {
 		t.Fatalf("the failed upgrade backup isn't said: %+v", bm.Problems())
 	}
-	if bm.DismissProblem(database.ProblemBackupFailed) {
+	if bm.DismissProblem(database.ProblemUpgradeBackupFailed) {
 		t.Fatal("the failure notice could be dismissed")
 	}
 	// The next start tries again.
@@ -346,5 +349,48 @@ func TestUpgradeBackup_ReleaseNumberChangesOnly(t *testing.T) {
 	}
 	if n := len(listed(t, bm)); n != 3 {
 		t.Fatalf("%d backups, want 3 (one per release)", n)
+	}
+}
+
+// Review 1, M1: an existing copy reused is not a backup made at this start, so the start-up backup isn't
+// skipped for it.
+func TestUpgradeBackup_ReusedCopyIsNotMade(t *testing.T) {
+	dbPath := olderData(t, "")
+	db, bm := openAsAtStart(t, dbPath)
+	first := takeUpgradeBackup(bm, db, "3.2.1")
+	if !first.Taken || !first.Made {
+		t.Fatalf("first: %+v, want made", first)
+	}
+	// The record wasn't written (say its write failed): the next start finds the same copy.
+	again := takeUpgradeBackup(bm, db, "3.2.1")
+	if !again.Taken || again.Made {
+		t.Fatalf("again: %+v, want taken (reused) but not made", again)
+	}
+	if n := len(listed(t, bm)); n != 1 {
+		t.Fatalf("%d backups, want the one reused", n)
+	}
+}
+
+// Review 1, N2: a running version HOPS can't read is named as such, never blamed on the record.
+func TestUpgradeBackup_UnreadableRunningVersionIsNamed(t *testing.T) {
+	dbPath := olderData(t, "")
+	db, bm := openAsAtStart(t, dbPath)
+	if err := database.Migrate(db, dbPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.RecordVersionRan(db, "3.2.0"); err != nil {
+		t.Fatal(err)
+	}
+	if up := takeUpgradeBackup(bm, db, "banana"); !up.Taken {
+		t.Fatalf("%+v, want a backup", up)
+	}
+	found := false
+	for _, p := range bm.Problems() {
+		if p.Kind == database.ProblemVersionNote {
+			found = strings.Contains(p.Reason, `its own version, "banana", isn't a HOPS version`) && !strings.Contains(p.Reason, `"3.2.0"`)
+		}
+	}
+	if !found {
+		t.Fatalf("notes: %+v", bm.Problems())
 	}
 }

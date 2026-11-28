@@ -108,14 +108,9 @@ func backupProblemWords(p database.BackupProblem) notice {
 	at := hopstime.Words(p.At)
 	var text string
 	switch p.Kind {
+	case database.ProblemUpgradeBackupFailed:
+		text = upgradeFailedText(p, at, false)
 	case database.ProblemBackupFailed:
-		if database.IsUpgradeReason(p.Trigger) {
-			// The start's safety backup before an upgrade (Task 199): a backup made
-			// later doesn't stand for it; the next start takes it.
-			text = fmt.Sprintf("%s (%s): %s. HOPS tries again each time it starts. Check the free disk space and that HOPS can write "+
-				"to its backups folder, then restart HOPS (Settings › Global settings › Restart HOPS).", backupFailedWhat(p.Trigger), at, p.Reason)
-			break
-		}
 		text = fmt.Sprintf("%s at %s: %s. There is no fresh backup until one succeeds. Check the free disk space and that HOPS "+
 			"can write to its backups folder, then take one with Create Backup in Settings › Backups.", backupFailedWhat(p.Trigger), at, p.Reason)
 	case database.ProblemRotationFailed:
@@ -249,6 +244,18 @@ func backupProblemWords(p database.BackupProblem) notice {
 	}
 }
 
+// upgradeFailedText is the notice for the start's safety backup before an upgrade that couldn't be made
+// (Task 199): a backup made later doesn't stand for it; the next start takes it. held: the start's data
+// changes waited for it (review 1, I1), and the notice says which.
+func upgradeFailedText(p database.BackupProblem, at string, held bool) string {
+	also := ""
+	if held {
+		also = ", so HOPS didn't copy in or remove pictures from other sites either; it does once a backup is made"
+	}
+	return fmt.Sprintf("%s (%s): %s%s. HOPS tries again each time it starts. Check the free disk space and that HOPS can write "+
+		"to its backups folder, then restart HOPS (Settings › Global settings › Restart HOPS).", backupFailedWhat(p.Trigger), at, p.Reason, also)
+}
+
 // backupNotices are the backup notices for this request: none unless it
 // comes from a signed-in admin.
 func (r *Router) backupNotices(signedIn bool) []notice {
@@ -257,7 +264,11 @@ func (r *Router) backupNotices(signedIn bool) []notice {
 	}
 	var out []notice
 	for _, p := range r.backupManager.Problems() {
-		out = append(out, backupProblemNotice(p))
+		n := backupProblemNotice(p)
+		if p.Kind == database.ProblemUpgradeBackupFailed && r.outsideHeld {
+			n.Text = upgradeFailedText(p, hopstime.Words(p.At), true)
+		}
+		out = append(out, n)
 	}
 	// One backup number (Task 172): the saved number can't be read (sticky),
 	// and the one-time notice of the move (dismissible).

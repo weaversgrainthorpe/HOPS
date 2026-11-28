@@ -546,6 +546,14 @@ func (r *Router) outsidePicturesAtStart() {
 	if restoreAppliedOverride != nil {
 		restored = restoreAppliedOverride()
 	}
+	// The upgrade's safety backup couldn't be made (Task 199 review 1, I1): this start changes no data.
+	// The marker stays as it is, so the first start whose backup is made runs the pass; the upgrade's
+	// notice says so.
+	if (restored || state != database.OutsidePicturesDone) && r.backupManager != nil && r.backupManager.UpgradeBackupFailed() {
+		slog.Warn("outside pictures: the one-time copy waits, as the safety backup before the upgrade couldn't be made", "component", "pictures")
+		r.outsideHeld = true
+		return
+	}
 	switch {
 	case restored || state == database.OutsidePicturesRestore:
 		event = eventRestore

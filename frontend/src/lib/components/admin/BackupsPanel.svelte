@@ -603,7 +603,7 @@
     // What HOPS couldn't read or record about the HOPS that last ran (Task 199): HOPS's own sentence.
     if (p.kind === 'version-note') return `${p.reason} (${at}).`;
     // The safety backup before an upgrade (Task 199): the next start takes it, so no Create backup.
-    if (p.kind === 'backup-failed' && isUpgradeKind(p.trigger)) return `HOPS couldn't make ${upgradeBackupWords(p.trigger)} (${at}): ${p.reason}. HOPS tries again each time it starts. Check the free disk space and that HOPS can write to its backups folder, then restart HOPS (Settings › Global settings › Restart HOPS).`;
+    if (p.kind === 'upgrade-backup-failed') return `HOPS couldn't make ${upgradeBackupWords(p.trigger)} (${at}): ${p.reason}. HOPS tries again each time it starts. Check the free disk space and that HOPS can write to its backups folder, then restart HOPS (Settings › Global settings › Restart HOPS).`;
     if (p.kind === 'restore-recovered' || p.kind === 'notices-unreadable' || p.kind === 'notices-unsaved' || p.kind === 'restore-journal-left' || p.kind === 'temp-files-left') return `${p.reason} (${at}).`;
     // The database check (Task 169): the same words as the notices.
     if (p.kind === 'database-damaged') return `HOPS's database is damaged (${p.reason}). Restore a recent backup: pick one from before ${at} in the list below and click Restore. Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.`;

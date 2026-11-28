@@ -126,6 +126,10 @@ const (
 	// record itself (so the next start takes another). Dismissible; not kept
 	// across restarts (each start says it again if it is still so).
 	ProblemVersionNote = "version-note"
+	// ProblemUpgradeBackupFailed (Task 199 review 1, I2): the safety backup before this start's upgrade
+	// couldn't be made. Its own kind, so its notice never shares an id with a failed start-up backup's.
+	// Not dismissible; kept for the whole run.
+	ProblemUpgradeBackupFailed = "upgrade-backup-failed"
 )
 
 // BackupProblem is a backup failure the admin must see: what failed, when,
@@ -486,6 +490,14 @@ func (bm *BackupManager) DismissProblem(kind string) bool {
 	return had
 }
 
+// UpgradeBackupFailed reports whether the safety backup before this start's
+// upgrade couldn't be made: the start then changes no data (review 1, I1).
+func (bm *BackupManager) UpgradeBackupFailed() bool {
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	return bm.upgradeErr != nil
+}
+
 // RecordVersionNote says what HOPS couldn't read or record about which HOPS
 // last ran on the data (reason: whole sentences, plain words).
 func (bm *BackupManager) RecordVersionNote(reason string) {
@@ -613,7 +625,18 @@ func (bm *BackupManager) noteBackup(reason string, err error) {
 	// backup at this start doesn't make up for it, so it isn't cleared by one.
 	slot := &bm.backupErr
 	if IsUpgradeReason(reason) {
-		slot = &bm.upgradeErr
+		// Its own kind (review 1, I2): its notice id never matches a failed start-up backup's.
+		bm.upgradeErr = nil
+		if err != nil {
+			why := plainerr.Reason(err)
+			var de *DamagedError
+			if errors.As(err, &de) {
+				why = "HOPS's database is damaged (" + de.Reason + ")"
+			}
+			slog.Error("the safety backup before the upgrade failed", "component", "backup", "trigger", reason, "error", err)
+			bm.upgradeErr = &BackupProblem{Kind: ProblemUpgradeBackupFailed, Trigger: reason, At: time.Now().UTC(), Reason: why}
+		}
+		return
 	}
 	var be *BackupBusyError
 	if errors.As(err, &be) {
