@@ -158,6 +158,13 @@ jobs:
         working-directory: frontend
         run: npm run zonemap:check
 
+      - name: Generated lists are current (Task R1.2)
+        # The browser's copies of the lists the server keeps (frontend/src/lib/generated,
+        # frontend/src/test/generated) are made from the Go lists by backend/cmd/twinsgen and
+        # committed; a Go list changed without `npm run twins` fails here, by name.
+        working-directory: frontend
+        run: npm run twins:check
+
       - name: Build frontend and stage for embedding
         run: |
           (cd frontend && npm run build)
