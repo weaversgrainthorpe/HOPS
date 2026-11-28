@@ -380,9 +380,10 @@ func TestRestoreNeedsANewPassword(t *testing.T) {
 	seed(t, db)
 	c := newClient(t, router)
 	_, bm, name := backupsOf(t, c)
-	for _, body := range []interface{}{nil, map[string]interface{}{"password": "short"}} {
+	for _, body := range []interface{}{nil, map[string]interface{}{"password": "short"}, map[string]interface{}{"password": strings.Repeat("😀", 19)}} {
 		code, resp := c.do("POST", "/api/backups/"+name, body)
-		if code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(resp["error"]), "new admin password") {
+		// The owner's words for the rule (2026-11-28): the 72 is bytes, so fewer fit with accents or emoji.
+		if code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(resp["error"]), "new admin password of 8 to 72 characters (fewer if it has accents or emoji)") {
 			t.Errorf("body %v: %d %v; want 400 naming the new admin password", body, code, resp)
 		}
 		if bm.PendingRestore() {

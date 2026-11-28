@@ -294,7 +294,8 @@ func damagedRefusal(verb string, e *database.DamagedBackupError) string {
 
 // restorePasswordText is the refusal of a restore without a usable new admin
 // password (Task 187).
-const restorePasswordText = "Choose a new admin password of 8 to 72 characters in the Restore dialog. Nothing was restored."
+var restorePasswordText = fmt.Sprintf("Choose a new admin password of %d to %d characters (fewer if it has accents or emoji) in the Restore dialog. Nothing was restored.",
+	auth.MinPasswordLength, auth.MaxPasswordBytes)
 
 // handleRestoreBackup stages a restore (database.BackupManager.RestoreBackup)
 // and restarts the server so it is applied before the database is opened.

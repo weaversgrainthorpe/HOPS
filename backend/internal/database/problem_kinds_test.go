@@ -56,3 +56,56 @@ func TestBackupProblemKinds_ListEveryProblemConstant(t *testing.T) {
 		t.Errorf("found %d Problem constants, BackupProblemKinds has %d", found, len(BackupProblemKinds))
 	}
 }
+
+// The database file's state is named only by the Physical* constants: a bare "damaged", "sound" or
+// "unchecked" set on, compared with, or switched on a Physical field is refused here, so the
+// browser's generated copy (PHYSICAL_STATES) can't drift from what the check really uses.
+func TestPhysicalStates_NoBareStrings(t *testing.T) {
+	pkgs, err := parser.ParseDir(token.NewFileSet(), ".", func(fi fs.FileInfo) bool {
+		return !strings.HasSuffix(fi.Name(), "_test.go")
+	}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	isPhysical := func(e ast.Expr) bool {
+		s, ok := e.(*ast.SelectorExpr)
+		return ok && s.Sel.Name == "Physical"
+	}
+	isString := func(e ast.Expr) bool {
+		l, ok := e.(*ast.BasicLit)
+		return ok && l.Kind == token.STRING
+	}
+	for name, p := range pkgs {
+		for fname, f := range p.Files {
+			ast.Inspect(f, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.BinaryExpr:
+					if (isPhysical(x.X) && isString(x.Y)) || (isPhysical(x.Y) && isString(x.X)) {
+						t.Errorf("%s/%s: a Physical compared with a bare string", name, fname)
+					}
+				case *ast.AssignStmt:
+					for i, l := range x.Lhs {
+						if isPhysical(l) && i < len(x.Rhs) && isString(x.Rhs[i]) {
+							t.Errorf("%s/%s: a Physical set to a bare string", name, fname)
+						}
+					}
+				case *ast.KeyValueExpr:
+					if k, ok := x.Key.(*ast.Ident); ok && k.Name == "Physical" && isString(x.Value) {
+						t.Errorf("%s/%s: Physical: a bare string", name, fname)
+					}
+				case *ast.SwitchStmt:
+					if x.Tag != nil && isPhysical(x.Tag) {
+						for _, s := range x.Body.List {
+							for _, e := range s.(*ast.CaseClause).List {
+								if isString(e) {
+									t.Errorf("%s/%s: a case on Physical with a bare string", name, fname)
+								}
+							}
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
+}

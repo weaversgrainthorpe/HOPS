@@ -36,7 +36,7 @@ sign in to change things.
    in**: type username `admin` and password `admin`.
 2. The first time, HOPS asks you to **Set a new password** straight away.
    Type `admin` as the current password, then your new one twice (8 to 72
-   characters), and click **Set password**. You land on **Settings ›
+   characters, fewer if it has accents or emoji), and click **Set password**. You land on **Settings ›
    Dashboards**.
 3. Click **New dashboard**. Type the **Name** `My start page`. The
    **Address** under it fills itself in (`/my-start-page`). Click

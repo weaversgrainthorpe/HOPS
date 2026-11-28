@@ -56,7 +56,7 @@ HOPS is a launcher for a home network. Its design assumes that:
 What protects the admin side:
 
 - **Password.** The first sign-in with `admin` / `admin` must set a new
-  password (8 to 72 characters) before anything else. Passwords are stored
+  password (8 to 72 characters, fewer if it has accents or emoji) before anything else. Passwords are stored
   only as bcrypt hashes.
 - **Session cookie.** Signing in sets an `HttpOnly` session cookie that page
   scripts can't read. It is marked `Secure` when HOPS is reached over HTTPS.

@@ -3522,7 +3522,7 @@ its size. On the right are **Download**, **Restore**, **Delete** and the pin.
   accepted, and its password is dropped.
 - **Restore** opens a dialog. A backup never holds the admin password, so it
   asks for the password to sign in with afterwards, twice (8 to 72
-  characters); **Restore** stays dimmed until both boxes match. Its *Also
+  characters, fewer if it has accents or emoji); **Restore** stays dimmed until both boxes match. Its *Also
   affected* line says who else is signed in and what is being edited. HOPS
   takes a safety backup of the current data (if that fails, nothing is
   restored), then restarts to apply the restore, with the new password from
@@ -4071,7 +4071,7 @@ password**, then your new one twice, and click **Set password**.
 
 **Changing the password.** **Settings › Password**: **Current password**,
 **New password** and **Confirm new password**, then **Change password**.
-The new one must be 8 to 72 characters and different from the current one.
+The new one must be 8 to 72 characters (fewer if it has accents or emoji) and different from the current one.
 Changing it signs out every other browser that was signed in.
 
 Every password box has an eye button that shows or hides what you typed, in

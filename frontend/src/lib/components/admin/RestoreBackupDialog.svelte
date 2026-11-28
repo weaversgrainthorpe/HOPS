@@ -31,7 +31,7 @@
   let confirmPassword = $state('');
   let also = $state(CHECKING_TEXT);
 
-  // THE new-password rule, shared with Change password (8 to 72 characters, bcrypt's 72-byte limit).
+  // THE new-password rule, shared with Change password (8 to 72 characters, fewer if it has accents or emoji: bcrypt's 72-byte limit).
   let passwordCheck = $derived(validateNewPassword(password));
   let matchCheck = $derived(validateMatch(password, confirmPassword, 'passwords'));
   let ready = $derived(!!password && !!confirmPassword && passwordCheck.valid && matchCheck.valid);

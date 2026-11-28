@@ -133,7 +133,7 @@ type CheckResult struct {
 	StartedAt time.Time `json:"startedAt"`
 	CheckedAt time.Time `json:"checkedAt"`
 	TookMs    int64     `json:"tookMs"`
-	// Physical is "sound", "damaged" or "unchecked".
+	// Physical is PhysicalSound, PhysicalDamaged or PhysicalUnchecked.
 	Physical string `json:"physical"`
 	// DamagedReason is the damage in plain words, for the notice.
 	DamagedReason string `json:"damagedReason,omitempty"`
@@ -476,7 +476,7 @@ func (c *checkRun) emit(f CheckFinding) {
 
 // damaged records the file as damaged, in plain words, with SQLite's report.
 func (c *checkRun) damaged(reason, detail string) {
-	if c.res.Physical == "damaged" {
+	if c.res.Physical == PhysicalDamaged {
 		return // said once: the first part that found it
 	}
 	c.res.Physical = PhysicalDamaged
@@ -609,7 +609,7 @@ func (bm *BackupManager) checkDatabase(parent context.Context, db *sql.DB, full 
 	if err != nil {
 		c.partFailed(file, partFile, err)
 		c.res.Unchecked = append(c.res.Unchecked, partLinks+": not checked", partData+": not checked")
-		if res.Physical == "damaged" {
+		if res.Physical == PhysicalDamaged {
 			skipRest(tables, links, dataPart)
 		} else {
 			for _, p := range []*CheckPart{tables, links, dataPart} {
@@ -631,7 +631,7 @@ func (bm *BackupManager) checkDatabase(parent context.Context, db *sql.DB, full 
 	switch {
 	case err != nil:
 		c.partFailed(file, partFile, err)
-		if res.Physical == "damaged" {
+		if res.Physical == PhysicalDamaged {
 			skipRest(tables)
 		} else {
 			tables.State, tables.Reason = PartCouldnt, notTried
@@ -661,7 +661,7 @@ func (bm *BackupManager) checkDatabase(parent context.Context, db *sql.DB, full 
 	}
 	// A damaged file: the rest still runs for Check database (the whole
 	// list), not before a backup (which is refused anyway).
-	if res.Physical == "damaged" && !full {
+	if res.Physical == PhysicalDamaged && !full {
 		c.res.Skipped = append(c.res.Skipped, partLinks, partData)
 		skipRest(links, dataPart)
 		return res
@@ -709,7 +709,7 @@ func (c *checkRun) emitFor(p *CheckPart) func(CheckFinding) {
 // Unchecked list), or, when SQLite calls the error damage, that it found the
 // file damaged.
 func (c *checkRun) partFailed(p *CheckPart, words string, err error) {
-	n, wasDamaged := len(c.res.Unchecked), c.res.Physical == "damaged"
+	n, wasDamaged := len(c.res.Unchecked), c.res.Physical == PhysicalDamaged
 	c.couldnt(words, err)
 	if len(c.res.Unchecked) > n {
 		p.State, p.Reason = PartCouldnt, strings.TrimPrefix(c.res.Unchecked[n], words+": ")
@@ -756,7 +756,7 @@ func linkKinds(ctx context.Context, q CheckQuerier) *int {
 
 func outcomeOf(c *checkRun) string {
 	switch {
-	case c.res.Physical == "damaged":
+	case c.res.Physical == PhysicalDamaged:
 		return CheckDamaged
 	case len(c.res.Unchecked) > 0 && c.busy:
 		return CheckBusy
@@ -980,7 +980,7 @@ func (bm *BackupManager) recordCheckLocked(res CheckResult) {
 		saveDamage = true
 	}
 	switch res.Physical {
-	case "damaged":
+	case PhysicalDamaged:
 		reason := res.DamagedReason
 		if bm.dbDamaged == nil {
 			bm.dbDamaged = &BackupProblem{Kind: ProblemDatabaseDamaged, At: at, Reason: reason}
@@ -993,7 +993,7 @@ func (bm *BackupManager) recordCheckLocked(res CheckResult) {
 			bm.chk.damagedByFull = true
 			saveDamage = true
 		}
-	case "sound":
+	case PhysicalSound:
 		if bm.dbDamaged != nil && !(bm.chk.damagedByFull && !res.Full) {
 			bm.dbDamaged = nil
 			bm.chk.damagedByFull = false
@@ -1022,7 +1022,7 @@ func (bm *BackupManager) recordCheckLocked(res CheckResult) {
 		bm.dbProblems = nil
 	}
 	switch {
-	case res.Physical == "damaged":
+	case res.Physical == PhysicalDamaged:
 		// Damaged is said as damaged, never also as "couldn't check" (I2).
 		bm.dbUnchecked = nil
 	case len(res.Unchecked) > 0:
@@ -1030,7 +1030,7 @@ func (bm *BackupManager) recordCheckLocked(res CheckResult) {
 		// damaged (it is marked). Only HOPS's data or the links not checked
 		// says nothing about the backups (re-review R1).
 		bm.dbUnchecked = &BackupProblem{Kind: ProblemDatabaseUnchecked, Trigger: res.Trigger, At: at, Reason: strings.Join(res.Unchecked, "; "),
-			FileUnchecked: res.Physical == "unchecked"}
+			FileUnchecked: res.Physical == PhysicalUnchecked}
 	default:
 		bm.dbUnchecked = nil
 	}
