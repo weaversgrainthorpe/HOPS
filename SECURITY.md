@@ -132,7 +132,8 @@ What protects the network HOPS sits on:
 - **No telemetry.** HOPS never contacts its author or any other service on
   its own, with one exception: when old data arrives (the first start after an
   upgrade or a restore, or an import), it tries once to copy in each icon or
-  background held at a web address on another site, and removes and lists any
+  background held at a web address on another site (and once more at the next
+  start only if that try's result couldn't be saved), and removes and lists any
   it can't. It never tries again by itself. (**Check now** in About HOPS, which
   you trigger yourself, asks GitHub for the latest version.) See [TENETS.md](TENETS.md#10-no-telemetry-fully-offline-capable).
 
