@@ -392,6 +392,9 @@ func TestAListWriteThatFailsPartwayChangesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	pems := testCerts(t, 2)
+	if err := SetSetting(bg, db, settings.KeySyslogServer, "192.0.2.5"); err != nil {
+		t.Fatal(err)
+	}
 	if err := SetSyslogCertificates(bg, db, pems[0]); err != nil {
 		t.Fatal(err)
 	}
@@ -427,6 +430,9 @@ func TestAListWriteThatFailsPartwayChangesNothing(t *testing.T) {
 func TestSyslogCertificatesOneRowEach(t *testing.T) {
 	db := created(t)
 	pems := testCerts(t, 2)
+	if err := SetSetting(bg, db, settings.KeySyslogServer, "192.0.2.5"); err != nil {
+		t.Fatal(err)
+	}
 	if err := SetSyslogCertificates(bg, db, "\n"+pems[0]+"\n"+pems[1]); err != nil {
 		t.Fatal(err)
 	}
@@ -553,5 +559,72 @@ func TestATypedReadOfAKeyWithNoColumnIsLoud(t *testing.T) {
 				read()
 			}()
 		}
+	}
+}
+
+// Owner, 2026-11-28: "Cleared with the server (Recommended)": "clearing the server clears the rest;
+// turning syslog on again starts from the defaults". And nothing of syslog's is set without a server.
+func TestClearingTheSyslogServerClearsTheRest(t *testing.T) {
+	for _, clear := range []struct {
+		name string
+		do   func(db *sql.DB) error
+	}{
+		{"set empty", func(db *sql.DB) error { return SetSetting(bg, db, settings.KeySyslogServer, "") }},
+		{"Reset", func(db *sql.DB) error { return ResetSetting(bg, db, settings.KeySyslogServer) }},
+	} {
+		db := created(t)
+		if err := SetSetting(bg, db, settings.KeySyslogServer, "192.0.2.5"); err != nil {
+			t.Fatal(err)
+		}
+		for k, v := range map[string]string{settings.KeySyslogPort: "6514", settings.KeySyslogProtocol: "tls",
+			settings.KeySyslogMinLevel: "warn"} {
+			if err := SetSetting(bg, db, k, v); err != nil {
+				t.Fatalf("%s: %v", k, err)
+			}
+		}
+		if err := SetSyslogCertificates(bg, db, testCerts(t, 1)[0]); err != nil {
+			t.Fatal(err)
+		}
+		if err := clear.do(db); err != nil {
+			t.Fatalf("%s: %v", clear.name, err)
+		}
+		s := readAll(t, db)
+		for _, k := range []string{settings.KeySyslogServer, settings.KeySyslogPort, settings.KeySyslogProtocol, settings.KeySyslogMinLevel} {
+			if v := mustGet(t, s, k); v.Chosen {
+				t.Errorf("%s: after clearing the server %s is still chosen: %+v", clear.name, k, v)
+			}
+		}
+		if got, _ := SyslogCertificates(bg, db); len(got) != 0 {
+			t.Errorf("%s: after clearing the server %d certificates are kept", clear.name, len(got))
+		}
+	}
+}
+
+func TestSyslogSettingsNeedTheServerFirst(t *testing.T) {
+	db := created(t)
+	for k, v := range map[string]string{settings.KeySyslogPort: "6514", settings.KeySyslogProtocol: "tcp",
+		settings.KeySyslogMinLevel: "warn"} {
+		err := SetSetting(bg, db, k, v)
+		if err == nil {
+			t.Errorf("%s was saved with no syslog server", k)
+			continue
+		}
+		if plain, refused := asPlain(t, err); !refused || !strings.Contains(plain, "Set the syslog server first") {
+			t.Errorf("%s: %q (refused %v)", k, plain, refused)
+		}
+		if got := storedSetting(t, db, settingColumns[k]); got != nil {
+			t.Errorf("%s stored %#v", k, got)
+		}
+	}
+	err := SetSyslogCertificates(bg, db, testCerts(t, 1)[0])
+	if plain, refused := asPlain(t, err); !refused || !strings.Contains(plain, "Set the syslog server first") {
+		t.Errorf("a certificate with no server: %q (refused %v)", plain, refused)
+	}
+	// Clearing what is already empty is not refused.
+	if err := SetSyslogCertificates(bg, db, ""); err != nil {
+		t.Errorf("clearing the certificates with no server: %v", err)
+	}
+	if err := ResetSetting(bg, db, settings.KeySyslogPort); err != nil {
+		t.Errorf("resetting the port with no server: %v", err)
 	}
 }

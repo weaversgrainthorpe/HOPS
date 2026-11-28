@@ -7,6 +7,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -122,7 +123,40 @@ const (
 		"start safely\"). HOPS is running normally, but that page would use port 8080 until the copy is " +
 		"written. Check that HOPS can write to its data folder, then restart HOPS from Settings › Global settings"
 	duplicateProxy = "%s is in the list twice. Remove one of them."
+	// syslogNeedsServer: nothing of syslog's is kept without a server (owner, 2026-11-28).
+	syslogNeedsServer = "Set the syslog server first: type your syslog server's name or address in Server and " +
+		"save it, then change this."
 )
+
+// syslogRest is syslog's settings other than its server. Owner, 2026-11-28 ("Cleared with the server
+// (Recommended)"): "clearing the server clears the rest; turning syslog on again starts from the
+// defaults". So clearing the server empties these and the certificates in the same transaction, and
+// none of them can be set while there is no server.
+var syslogRest = []string{settings.KeySyslogPort, settings.KeySyslogProtocol, settings.KeySyslogMinLevel}
+
+// syslogServerSet: the row has a syslog server (read inside the transaction that depends on it).
+func syslogServerSet(ctx context.Context, q querier) (bool, error) {
+	var set bool
+	err := q.QueryRowContext(ctx, "SELECT syslog_server IS NOT NULL FROM settings WHERE id = 1").Scan(&set)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, failure(settingsRowMissing, "reading settings.syslog_server: there is no row 1", err)
+	}
+	if err != nil {
+		return false, failure(settingSaveFailed, "reading settings.syslog_server", err)
+	}
+	return set, nil
+}
+
+func needsSyslogServer(ctx context.Context, q querier, what string) error {
+	set, err := syslogServerSet(ctx, q)
+	if err != nil {
+		return err
+	}
+	if !set {
+		return &Refused{What: syslogNeedsServer, Technical: what + ": there is no syslog_server"}
+	}
+	return nil
+}
 
 func unusableWords(stored string, err error) string {
 	return fmt.Sprintf("HOPS can't use the saved value %q: %s Until you save this setting again, HOPS uses "+
@@ -243,7 +277,7 @@ func SetSetting(ctx context.Context, db *sql.DB, key, value string) error {
 	if err != nil {
 		return failure(settingFault, "settings."+col+": the checked value isn't a number", err)
 	}
-	return writeSetting(ctx, db, col, arg)
+	return writeSettingOf(ctx, db, key, col, arg)
 }
 
 // ResetSetting empties a setting, so the running HOPS's default applies (and a later release's).
@@ -252,13 +286,40 @@ func ResetSetting(ctx context.Context, db *sql.DB, key string) error {
 	if err != nil {
 		return err
 	}
-	return writeSetting(ctx, db, col, nil)
+	return writeSettingOf(ctx, db, key, col, nil)
 }
 
-func writeSetting(ctx context.Context, db *sql.DB, col string, arg any) error {
+// writeSettingOf writes one setting in one transaction with what goes with it: a syslog setting other
+// than the server needs a server; clearing the server clears the rest of syslog's (owner, 2026-11-28).
+func writeSettingOf(ctx context.Context, db *sql.DB, key, col string, arg any) error {
+	return inTx(ctx, db, func(q querier) error {
+		if arg != nil && slices.Contains(syslogRest, key) {
+			if err := needsSyslogServer(ctx, q, "settings."+col); err != nil {
+				return err
+			}
+		}
+		if err := writeSetting(ctx, q, col, arg); err != nil {
+			return err
+		}
+		if key != settings.KeySyslogServer || arg != nil {
+			return nil
+		}
+		for _, k := range syslogRest {
+			if err := writeSetting(ctx, q, settingColumns[k], nil); err != nil {
+				return err
+			}
+		}
+		if _, err := q.ExecContext(ctx, "DELETE FROM syslog_certificates"); err != nil {
+			return failure(settingSaveFailed, "clearing syslog_certificates with the server", err)
+		}
+		return nil
+	})
+}
+
+func writeSetting(ctx context.Context, q querier, col string, arg any) error {
 	// The database's own rules hold the same limits as the check before (settings_schema.go), so a
 	// refusal here is a fault, not the admin's mistake.
-	res, err := db.ExecContext(ctx, "UPDATE settings SET "+col+" = ? WHERE id = 1", arg)
+	res, err := q.ExecContext(ctx, "UPDATE settings SET "+col+" = ? WHERE id = 1", arg)
 	if err != nil {
 		return failure(settingSaveFailed, "writing settings."+col, err)
 	}
@@ -293,7 +354,7 @@ func SetTrustedProxies(ctx context.Context, db *sql.DB, cidrs []string) error {
 		seen[c] = true
 	}
 	return replaceList(ctx, db, "trusted_proxies", "INSERT INTO trusted_proxies (cidr) VALUES (?)", len(cidrs),
-		func(i int) []any { return []any{cidrs[i]} })
+		func(i int) []any { return []any{cidrs[i]} }, nil)
 }
 
 // SyslogCertificates is the certificates HOPS trusts for syslog over TLS, one each, in the order
@@ -304,6 +365,7 @@ func SyslogCertificates(ctx context.Context, db *sql.DB) ([]string, error) {
 
 // SetSyslogCertificates checks what was pasted with syslog's own check (the same words as today) and
 // keeps one row per certificate, in one transaction: all of them, or nothing. Blank is none.
+// Certificates need a syslog server (owner, 2026-11-28); clearing them never does.
 func SetSyslogCertificates(ctx context.Context, db *sql.DB, pasted string) error {
 	certs, err := syslogsend.ParseCerts(pasted)
 	if err != nil {
@@ -314,7 +376,12 @@ func SetSyslogCertificates(ctx context.Context, db *sql.DB, pasted string) error
 		pems[i] = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Raw}))
 	}
 	return replaceList(ctx, db, "syslog_certificates", "INSERT INTO syslog_certificates (position, pem) VALUES (?, ?)",
-		len(pems), func(i int) []any { return []any{i, pems[i]} })
+		len(pems), func(i int) []any { return []any{i, pems[i]} }, func(q querier) error {
+			if len(pems) == 0 {
+				return nil
+			}
+			return needsSyslogServer(ctx, q, "syslog_certificates")
+		})
 }
 
 func readList(ctx context.Context, db *sql.DB, query string) ([]string, error) {
@@ -337,8 +404,15 @@ func readList(ctx context.Context, db *sql.DB, query string) ([]string, error) {
 	return out, nil
 }
 
-func replaceList(ctx context.Context, db *sql.DB, table, insert string, n int, args func(int) []any) error {
+// replaceList replaces a list in one transaction; first, inside it, the check given (nil: none).
+func replaceList(ctx context.Context, db *sql.DB, table, insert string, n int, args func(int) []any,
+	first func(querier) error) error {
 	return inTx(ctx, db, func(q querier) error {
+		if first != nil {
+			if err := first(q); err != nil {
+				return err
+			}
+		}
 		if _, err := q.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 			return failure(settingSaveFailed, "clearing "+table, err)
 		}
@@ -373,7 +447,7 @@ func SetHelpersAddress(ctx context.Context, db *sql.DB, addr string) error {
 	if a := strings.TrimSpace(addr); a != "" {
 		arg = a
 	}
-	return writeSetting(ctx, db, "helpers_address", arg)
+	return inTx(ctx, db, func(q querier) error { return writeSetting(ctx, q, "helpers_address", arg) })
 }
 
 // WriteSafeModeCopy writes the named exception beside the database (design §2.7): the port and
