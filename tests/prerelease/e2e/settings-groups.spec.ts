@@ -53,6 +53,17 @@ async function expectHeadingShown(p: Page, label: string) {
   }).toBe(true);
 }
 
+/** A zone's standard offset from UTC in minutes (the smaller of mid-January's and mid-July's), as this test's Intl knows it. */
+function standardOffset(zone: string): number {
+  const at = (ms: number) => {
+    const name = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' })
+      .formatToParts(ms).find((p) => p.type === 'timeZoneName')!.value;
+    const m = /GMT([+-])(\d{2}):(\d{2})/.exec(name);
+    return m ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 0;
+  };
+  return Math.min(at(Date.UTC(2026, 0, 15)), at(Date.UTC(2026, 6, 15)));
+}
+
 async function expectCurrent(links: Locator, label: string) {
   await expect(links.locator('[aria-current="location"]')).toHaveCount(1);
   await expect(links.getByRole('link', { name: label, exact: true })).toHaveAttribute('aria-current', 'location');
@@ -202,6 +213,7 @@ test.describe('every global setting still saves', () => {
       }
       await input.scrollIntoViewIfNeeded();
       let want: string;
+      let wantStd: number | null = null;
       if (s.key === 'server.listen') {
         // The test server is started with --host 127.0.0.1, which decides: read-only, and it says why.
         await expect(input).toBeDisabled();
@@ -227,9 +239,12 @@ test.describe('every global setting still saves', () => {
         want = s.value === '192.168.1.5' ? '192.168.1.6' : '192.168.1.5';
         await input.fill(want);
       } else if (s.type === 'time_zone') {
-        // A zone from its list (tenet 13); put back as "nothing saved" (the computer's) afterwards.
-        want = s.value === 'Europe/London' ? 'America/New_York' : 'Europe/London';
-        await input.fill(want);
+        // The zone is chosen on the map, by its hour, never typed (Tasks 182-185; the row's value is a label):
+        // choose an hour other than the saved zone's, and HOPS saves a zone of that hour. Put back as
+        // "nothing saved" (the computer's) afterwards.
+        wantStd = s.value && standardOffset(s.value) === 60 ? -300 : 60;
+        await page.getByTestId('zone-map-hours').locator(`.hour[data-std="${wantStd}"]`).click();
+        want = '';
       } else if (s.type === 'bool') {
         want = s.value === 'true' ? 'false' : 'true';
         await input.click();
@@ -271,7 +286,13 @@ test.describe('every global setting still saves', () => {
       await row.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(row.getByRole('button', { name: 'Save', exact: true }), s.key).toBeDisabled();
       const after: Def[] = (await (await page.request.get('/api/settings')).json()).settings;
-      expect(after.find((x) => x.key === s.key)!.value, s.key).toBe(want);
+      const saved = after.find((x) => x.key === s.key)!.value;
+      if (wantStd !== null) {
+        expect(saved, s.key).not.toBe(s.value);
+        expect(standardOffset(saved), `${s.key}: ${saved}`).toBe(wantStd);
+      } else {
+        expect(saved, s.key).toBe(want);
+      }
     }
     // Each setting set elsewhere is there, at its own place.
     expect(elsewhere).toEqual(Object.keys(SET_ELSEWHERE));

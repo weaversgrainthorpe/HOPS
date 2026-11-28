@@ -66,6 +66,31 @@ export function jumpToGroup(id: string, opts: { updateHash?: boolean; behaviour?
 	return true;
 }
 
+/**
+ * A deep link (/settings/global#status-checks) moves to its group once, but the page above it is still
+ * being drawn (the time zone map, the settings coming in), so it grows and pushes the group down the
+ * window, and another group ends up highlighted. Keep moving back to the group each time the page
+ * changes size, until you scroll yourself (a wheel, a touch, a key or a press). Event-driven: one
+ * ResizeObserver, no timers. Returns the stop.
+ */
+export function holdDeepLink(id: string, container: HTMLElement): () => void {
+	if (typeof ResizeObserver === 'undefined') return () => {};
+	const events = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
+	let stopped = false;
+	const ro = new ResizeObserver(() => {
+		if (!stopped) jumpToGroup(id, { updateHash: false, behaviour: 'auto' });
+	});
+	const stop = () => {
+		if (stopped) return;
+		stopped = true;
+		ro.disconnect();
+		for (const ev of events) window.removeEventListener(ev, stop);
+	};
+	for (const ev of events) window.addEventListener(ev, stop, { passive: true });
+	ro.observe(container);
+	return stop;
+}
+
 /** A group link's click: a plain click moves in place; a new-tab click keeps the link's address. */
 export function onGroupLinkClick(e: MouseEvent, id: string): void {
 	if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

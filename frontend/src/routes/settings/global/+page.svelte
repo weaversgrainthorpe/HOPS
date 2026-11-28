@@ -27,7 +27,7 @@
     OPTION_LABELS
   } from '$lib/settings/globalGroups';
   import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount, amountProblem, numberWidth } from '$lib/settings/units';
-  import { globalNav, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
+  import { globalNav, holdDeepLink, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
   import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, NOT_ANSWERED_TEXT, notePortAtLoad, policyCoversPort, watchProbeBlocked } from '$lib/settings/restartHops';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
   import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
@@ -94,6 +94,8 @@
   let groupsEl = $state<HTMLElement | null>(null);
   let chipsEl = $state<HTMLElement | null>(null);
   let deepLinked = false;
+  let stopDeepLinkHold: (() => void) | null = null;
+  onDestroy(() => stopDeepLinkHold?.());
   $effect(() => {
     void groupKey;
     void navbarH;
@@ -109,7 +111,11 @@
     if (!deepLinked) {
       deepLinked = true;
       const hash = decodeURIComponent(location.hash.slice(1));
-      if (hash && sections.some((s) => s.id === hash)) jumpToGroup(hash, { updateHash: false, behaviour: 'auto' });
+      if (hash && sections.some((s) => s.id === hash)) {
+        jumpToGroup(hash, { updateHash: false, behaviour: 'auto' });
+        // The page above may still grow (the time zone map, the settings coming in): keep the group in place.
+        stopDeepLinkHold = holdDeepLink(hash, el);
+      }
     }
     const stop = watchGroups(sections, coveredTop());
     return () => {
