@@ -61,15 +61,15 @@ const (
 // category, which is on no dashboard) and the place on it.
 type Use struct {
 	Dashboard string // e.g. Home
-	Place     string // e.g. the tile "Plex" on the "Media" tab
+	Place     string // e.g. the tile "Plex" in the "Media" tab
 }
 
-// String is the use as one phrase: `the tile "Plex" on the "Media" tab of the dashboard "Home"`.
+// String is the use as one phrase: `the tile "Plex" in the "Media" tab on the dashboard "Home"`.
 func (u Use) String() string {
 	if u.Dashboard == "" {
 		return u.Place
 	}
-	return u.Place + " of the dashboard " + fmt.Sprintf("%q", nameOr(u.Dashboard))
+	return u.Place + " on the dashboard " + fmt.Sprintf("%q", nameOr(u.Dashboard))
 }
 
 // maxUsesListed is the most uses a refusal names; the rest are counted.

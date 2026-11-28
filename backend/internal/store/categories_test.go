@@ -1,0 +1,139 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+)
+
+func refusedWith(t *testing.T, err error, says string) {
+	t.Helper()
+	var r *Refused
+	if !errors.As(err, &r) {
+		t.Fatalf("got %v; want a refusal saying %q", err, says)
+	}
+	if !strings.Contains(r.Plain(), says) {
+		t.Fatalf("%q doesn't say %q", r.Plain(), says)
+	}
+	plainWords(t, r.Plain())
+}
+
+// The three category lists are one piece of code (decision 15): the same rules, list by list.
+func TestCategoriesOneWayForThreeLists(t *testing.T) {
+	ctx := context.Background()
+	for _, list := range CategoryLists {
+		t.Run(list, func(t *testing.T) {
+			db := created(t)
+			builtIn := BuiltInCategories(list)[0]
+			a, err := AddCategory(ctx, db, list, "  Lab  ", "mdi:flask")
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := AddCategory(ctx, db, list, "Other lab", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n := count(t, db, `SELECT count(*) FROM `+list+` WHERE name = 'Lab' AND position = 0 AND icon_choice = 'icon'`); n != 1 {
+				t.Fatal("the first category of yours isn't first, trimmed, with its icon")
+			}
+			if n := count(t, db, `SELECT position FROM `+list+` WHERE id = ?`, b.ID); n != 1 {
+				t.Fatalf("the second is at %d", n)
+			}
+			refusedWith(t, func() error { _, err := AddCategory(ctx, db, list, "lab", ""); return err }(), `already a category called "lab"`)
+			refusedWith(t, func() error { _, err := AddCategory(ctx, db, list, strings.ToUpper(builtIn.Name), ""); return err }(), "already a category called")
+			refusedWith(t, func() error { _, err := AddCategory(ctx, db, list, " ", ""); return err }(), "needs a name")
+			refusedWith(t, func() error { _, err := AddCategory(ctx, db, list, "X", "mdi:no-such-icon-here"); return err }(), "isn't one HOPS has")
+			refusedWith(t, RenameCategory(ctx, db, list, builtIn.Key, "Mine"), "can't be renamed")
+			refusedWith(t, RenameCategory(ctx, db, list, b.Ref, "LAB"), "already a category called")
+			refusedWith(t, RenameCategory(ctx, db, list, "yours:999", "Z"), "isn't there any more")
+			if err := RenameCategory(ctx, db, list, b.Ref, "Lab two"); err != nil {
+				t.Fatal(err)
+			}
+			if err := RenameCategory(ctx, db, list, a.Ref, "lab"); err != nil { // its own name in another case
+				t.Fatal(err)
+			}
+			// Changing a category's icon lets an unused built-in icon's thin row go.
+			if err := SetCategoryIcon(ctx, db, list, a.Ref, "none"); err != nil {
+				t.Fatal(err)
+			}
+			if n := count(t, db, `SELECT count(*) FROM icons WHERE builtin_key = 'mdi:flask'`); n != 0 {
+				t.Fatal("the unused thin icon row stayed")
+			}
+			_, err = DeleteCategory(ctx, db, list, builtIn.Key, "")
+			refusedWith(t, err, "can't be renamed, changed or deleted")
+			if _, err := DeleteCategory(ctx, db, list, b.Ref, ""); err != nil {
+				t.Fatal(err)
+			}
+			if n := count(t, db, `SELECT count(*) FROM `+list); n != 1 {
+				t.Fatalf("%d categories left; want 1", n)
+			}
+		})
+	}
+}
+
+// Deleting a category with things in it: refused until the admin says where they go; then they move,
+// in the same transaction, and an unused built-in category's thin row goes when its last use does.
+func TestDeleteCategoryMovesItsUses(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	mine, err := AddCategory(ctx, db, IconCategories, "Mine", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"one", "two"} {
+		if _, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes(s), Name: s, Category: mine.Ref}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := dump(t, db)
+	_, err = DeleteCategory(ctx, db, IconCategories, mine.Ref, "")
+	refusedWith(t, err, "it has 2 icons. Choose where they go")
+	_, err = DeleteCategory(ctx, db, IconCategories, mine.Ref, mine.Ref)
+	refusedWith(t, err, "not the one you are deleting")
+	_, err = DeleteCategory(ctx, db, IconCategories, mine.Ref, "no-such-one")
+	refusedWith(t, err, "isn't there any more")
+	if dump(t, db) != before {
+		t.Fatal("a refused delete changed the database")
+	}
+	moved, err := DeleteCategory(ctx, db, IconCategories, mine.Ref, "media")
+	if err != nil || moved != 2 {
+		t.Fatalf("moved %d, %v", moved, err)
+	}
+	if n := count(t, db, `SELECT count(*) FROM icons i JOIN icon_categories c ON c.id = i.category_id WHERE c.builtin_key = 'media'`); n != 2 {
+		t.Fatalf("%d icons moved to Media", n)
+	}
+	// The last icon in Media goes: so does Media's thin row.
+	var ids []int64
+	rows, err := db.Query(`SELECT id FROM icons`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id int64
+		_ = rows.Scan(&id)
+		ids = append(ids, id)
+	}
+	rows.Close()
+	for _, id := range ids {
+		if _, err := p.DeleteIcon(ctx, db, id, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := count(t, db, `SELECT count(*) FROM icon_categories`); n != 0 {
+		t.Fatalf("%d category rows left; want none (Media's thin row goes with its last use)", n)
+	}
+}
+
+// The most categories of your own one list keeps (today's limit).
+func TestCategoryLimit(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	for i := 0; i < MaxCategories; i++ {
+		if _, err := db.Exec(`INSERT INTO background_categories (name, position) VALUES (?, ?)`, "c"+strings.Repeat("x", i), i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := AddCategory(ctx, db, BackgroundCategories, "One more", "")
+	refusedWith(t, err, "the most HOPS keeps")
+}
