@@ -49,7 +49,7 @@ type LatestScan struct {
 	Gateway                                *Gateway
 	SlowHosts                              []SlowHost
 	FileEntries                            []FileEntry
-	FileGroupCounts                        map[string]int // worked out from FileEntries; every group, 0 when none
+	FileGroupCounts                        map[string]int // worked out from FileEntries: 0 when none; a group a restored check left out is absent (unknown)
 	Warnings                               []Warning
 	// PrivateEntriesLeftOut: this check came back with a restored backup, which doesn't keep the groups that may
 	// name a public site (Task 142): those groups have no count in FileGroupCounts (unknown, not 0).

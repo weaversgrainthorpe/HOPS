@@ -775,3 +775,32 @@ func TestTheFileCountsWarningNeverSaysZeroForAGroupNotKept(t *testing.T) {
 	}
 	plainWords(t, w)
 }
+
+// Review 2, N3: a result already a tile is read-only, as today's promoted rows: its choice and its Edit…
+// changes are refused with the words SetResultCategory uses, so it can't be ticked into a second tile.
+func TestAnAddedResultIsReadOnly(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	run := startNetwork(t, db)
+	id, err := AddResult(ctx, db, run, NewResult{Host: "192.168.1.10", Port: 80, URL: "http://192.168.1.10/", Detector: "core/plex",
+		Confidence: "high", Name: "Plex"})
+	must(t, err)
+	mustExec(t, db, `INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d1', 'Home', '/home', 0, 1);
+INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('t1', 'd1', 0, 'Main');
+INSERT INTO items (id, kind, tab_id, position, x, y, name) VALUES ('l1', 'link', 't1', 0, 0, 0, 'Plex');
+INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'http://192.168.1.10/');`)
+	for name, err := range map[string]error{
+		"choice": SetResultChoice(ctx, db, id, "ticked"),
+		"edits":  SetResultEdits(ctx, db, id, Edits{Name: "Twice"}),
+	} {
+		var r *Refused
+		if !errors.As(err, &r) || !strings.Contains(r.Plain(), "already a tile on a dashboard") {
+			t.Errorf("%s on an Added result: %v, want the refusal SetResultCategory gives", name, err)
+		}
+	}
+	got, err := ReadScan(ctx, db)
+	must(t, err)
+	if r := got.Results[0]; r.Choice != "none" || r.Edits.Name != "" {
+		t.Errorf("an Added result changed: %+v", r)
+	}
+}

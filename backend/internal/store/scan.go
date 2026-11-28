@@ -498,6 +498,9 @@ func SetResultChoice(ctx context.Context, db *sql.DB, id int64, choice string) e
 		return refusedChange(scanBadValue, "choice "+strconv.Quote(choice))
 	}
 	return inTx(ctx, db, func(q querier) error {
+		if err := notAdded(ctx, q, id); err != nil {
+			return err
+		}
 		r, err := q.ExecContext(ctx, `UPDATE scan_results SET choice = ? WHERE id = ?`, choice, id)
 		if err != nil {
 			return failure(changeFailed, "writing the choice", err)
@@ -535,23 +538,35 @@ type Edits struct {
 // saves it through the one door (owner, 2026-11-28; phase 3.7).
 const PageIcon = "page"
 
+// notAdded refuses a result that isn't there (ErrResultGone) or is already a tile (a tile has its address):
+// an Added result is read-only, as today's promoted rows, so it can't be changed or ticked into a second tile.
+func notAdded(ctx context.Context, q querier, id int64) error {
+	var added int
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM link_tiles t WHERE t.url = coalesce(r.edit_url, r.url))
+FROM scan_results r WHERE r.id = ?`, id).Scan(&added)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrResultGone
+	}
+	if err != nil {
+		return failure(changeFailed, "finding the result", err)
+	}
+	if added == 1 {
+		return refusedChange("that result is already a tile on a dashboard, so it can't be changed here any more. "+
+			"Change the tile instead", "result is Added")
+	}
+	return nil
+}
+
 // SetResultCategory moves a result to category (a key or "yours:<id>"; "" = Other). A result already a tile
-// keeps its category, as today (re-categorising it would change nothing on the dashboard).
+// is read-only (notAdded).
 func SetResultCategory(ctx context.Context, db *sql.DB, id int64, category string) error {
 	return inTx(ctx, db, func(q querier) error {
+		if err := notAdded(ctx, q, id); err != nil {
+			return err
+		}
 		var old sql.NullInt64
-		var added int
-		err := q.QueryRowContext(ctx, `SELECT category_id, EXISTS (SELECT 1 FROM link_tiles t
-  WHERE t.url = coalesce(scan_results.edit_url, scan_results.url)) FROM scan_results WHERE id = ?`, id).Scan(&old, &added)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrResultGone
-		}
-		if err != nil {
+		if err := q.QueryRowContext(ctx, `SELECT category_id FROM scan_results WHERE id = ?`, id).Scan(&old); err != nil {
 			return failure(changeFailed, "finding the result", err)
-		}
-		if added == 1 {
-			return refusedChange("that result is already a tile on a dashboard, so its category here no longer changes "+
-				"anything. Change the tile instead", "result is Added")
 		}
 		var cat any
 		if category != "" {
@@ -605,11 +620,11 @@ func SetResultEdits(ctx context.Context, db *sql.DB, id int64, e Edits) error {
 		return err
 	}
 	return inTx(ctx, db, func(q querier) error {
+		if err := notAdded(ctx, q, id); err != nil {
+			return err
+		}
 		var old sql.NullInt64
 		err := q.QueryRowContext(ctx, `SELECT edit_icon_id FROM scan_results WHERE id = ?`, id).Scan(&old)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrResultGone
-		}
 		if err != nil {
 			return failure(changeFailed, "finding the result", err)
 		}

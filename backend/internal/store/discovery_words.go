@@ -275,7 +275,7 @@ func fileEntryWords(e FileEntry) string {
 }
 
 // PrivateEntriesWords: a check restored from a backup, which doesn't keep the addresses that may be public sites.
-const PrivateEntriesWords = "This check came back with a restored backup. Backups don't keep the addresses from your file " +
+const PrivateEntriesWords = "This check is from a backup you restored. Backups don't keep the addresses from your file " +
 	"that may be public sites, so the lists of addresses behind your proxy, public sites, names HOPS couldn't look up and " +
 	"addresses not read aren't shown here, and how many there were isn't known. Check the file again on Settings › " +
 	"Discovery › Sites from a file to see them"
