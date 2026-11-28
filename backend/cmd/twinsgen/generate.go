@@ -9,6 +9,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
@@ -143,6 +144,82 @@ func lists(f *file) error {
 	f.line("export const BACKUP_REASONS = {")
 	for _, k := range keys {
 		f.line("  %s: %s,", k, js(database.BackupReasons[k]))
+	}
+	f.line("} as const;")
+
+	problems := map[string]string{"backupsUnreadable": api.ProblemBackupsUnreadable, "noBackups": api.ProblemNoBackups}
+	for k, v := range database.BackupProblemKinds {
+		if _, dup := problems[k]; dup {
+			return fmt.Errorf("backup problem name %q is used twice", k)
+		}
+		problems[k] = v
+	}
+	if err := f.nameMap("database.BackupProblemKinds, api.ProblemBackupsUnreadable, api.ProblemNoBackups",
+		"Every kind of problem Settings › Backups can show, by a short name.", "BACKUP_PROBLEMS", problems); err != nil {
+		return err
+	}
+	if err := f.nameMap("database.CheckTriggers", "When a database check ran.", "CHECK_TRIGGERS", database.CheckTriggers); err != nil {
+		return err
+	}
+	for _, c := range []struct {
+		goName, doc, constName, typeName string
+		values                           []string
+	}{
+		{"database.CheckParts", "The database check's parts, in the order they run.", "CHECK_PARTS", "CheckPartName", database.CheckParts},
+		{"database.CheckOutcomes", "A database check's outcomes.", "CHECK_OUTCOMES", "CheckOutcome", database.CheckOutcomes},
+		{"database.PartStates", "A database check part's states.", "PART_STATES", "PartState", database.PartStates},
+		{"database.PhysicalStates", "How the database file itself was found.", "PHYSICAL_STATES", "PhysicalState", database.PhysicalStates},
+		{"database.FindingKinds", "What a database check's finding is about.", "FINDING_KINDS", "FindingKind", database.FindingKinds},
+	} {
+		if err := f.choice(c.goName, c.doc, c.constName, c.typeName, c.values); err != nil {
+			return err
+		}
+	}
+	f.line("")
+	f.line("/** Check database's extra parts: the pictures at outside addresses, then every backup file. (Go: database.PartOutside, database.PartBackups) */")
+	f.line("export const OUTSIDE_PART = %s as const;", js(database.PartOutside))
+	f.line("export const BACKUPS_PART = %s as const;", js(database.PartBackups))
+	// The outcomes and states by name too, so a comparison names a value the list has.
+	for _, c := range []struct {
+		goName, constName string
+		values            []string
+	}{
+		{"database.CheckOutcomes", "CHECK_OUTCOME", database.CheckOutcomes},
+		{"database.PartStates", "PART_STATE", database.PartStates},
+		{"database.PhysicalStates", "PHYSICAL_STATE", database.PhysicalStates},
+		{"database.FindingKinds", "FINDING_KIND", database.FindingKinds},
+	} {
+		m := map[string]string{}
+		for _, v := range c.values {
+			m[v] = v
+		}
+		if err := f.nameMap(c.goName, "Each value of the list above, by its own name.", c.constName, m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// nameMap writes a Go map of short names to values as a frozen object, its names in order.
+func (f *file) nameMap(goName, doc, constName string, m map[string]string) error {
+	if len(m) == 0 {
+		return fmt.Errorf("%s is empty", goName)
+	}
+	keys := make([]string, 0, len(m))
+	seen := map[string]string{}
+	for k, v := range m {
+		if other, dup := seen[v]; dup {
+			return fmt.Errorf("%s: %q is named twice (%s, %s)", goName, v, other, k)
+		}
+		seen[v] = k
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	f.line("")
+	f.line("/** %s (Go: %s) */", doc, goName)
+	f.line("export const %s = {", constName)
+	for _, k := range keys {
+		f.line("  %s: %s,", k, js(m[k]))
 	}
 	f.line("} as const;")
 	return nil
@@ -343,6 +420,8 @@ func limits(f *file) error {
 	f.number("configdoc.SSHActionMaxChars", "The longest action an SSH script tile may run, in characters.", "SSH_ACTION_MAX_CHARS", configdoc.SSHActionMaxChars)
 	f.number("configdoc.SSHStopAfterMinutesMax", "The longest an SSH script tile's action may run before it is stopped, in minutes.", "SSH_STOP_AFTER_MINUTES_MAX", configdoc.SSHStopAfterMinutesMax)
 	f.number("configdoc.SSHComputerMaxChars", "The longest computer id an SSH script tile may name, in characters.", "SSH_COMPUTER_MAX_CHARS", configdoc.SSHComputerMaxChars)
+	f.number("auth.MinPasswordLength", "The fewest characters a new password may have (an emoji counts as one).", "PASSWORD_MIN_CHARACTERS", auth.MinPasswordLength)
+	f.number("auth.MaxPasswordBytes", "The most bytes a new password may have, as bcrypt counts them: a plain letter is one, an accented letter two, an emoji four.", "PASSWORD_MAX_BYTES", auth.MaxPasswordBytes)
 	f.number("api.MaxStatusBatch", "At most this many tiles in one batch status read.", "STATUS_BATCH_MAX", api.MaxStatusBatch)
 	f.number("api.FileSitesMaxBytes", "The most of a file (or pasted text) Discovery's From your file reads, in bytes.", "FILE_SITES_MAX_BYTES", int(api.FileSitesMaxBytes))
 	return nil

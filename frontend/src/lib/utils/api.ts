@@ -3,7 +3,7 @@ import type { Config, DashboardSettings } from '$lib/types';
 import type { LayoutDoc, LayoutDashboard } from '$lib/types/layout';
 import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
-import { BACKUP_REASONS } from '$lib/generated/lists';
+import { BACKUP_PROBLEMS, BACKUP_REASONS } from '$lib/generated/lists';
 import { FILE_SITES_MAX_BYTES, STATUS_BATCH_MAX } from '$lib/generated/limits';
 import { checkUploadSize, uploadErrorMessage, sendUpload } from './uploadLimits';
 import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } from '$lib/logs/logView';
@@ -1638,7 +1638,7 @@ export interface CleanupDeletion {
 
 /** A backup failure the admin must see (GET /api/backups `problems`); stays until fixed. */
 export interface BackupProblem {
-  kind: 'backup-failed' | 'rotation-failed' | 'restore-failed' | string;
+  kind: (typeof BACKUP_PROBLEMS)[keyof typeof BACKUP_PROBLEMS] | string;
   trigger?: string;
   at: string;
   reason: string;

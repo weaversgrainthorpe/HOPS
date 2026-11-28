@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { CHECK_TRIGGERS, FINDING_KIND, PHYSICAL_STATE } from '$lib/generated/lists';
   /**
    * Check database on Settings › Database (Task 169; its own page since Task 172): the row with the last
    * check and its button, laid out like Settings › Backups' leftover-pictures row, and the result under it:
@@ -71,7 +72,7 @@
   /** The damage HOPS has on record, whatever the latest check said (review I3). */
   let damaged = $derived(status?.damaged ?? null);
   let view = $derived(last ? checkView(last, damaged ?? undefined) : damaged ? 'damaged' : null);
-  let damage = $derived(last?.findings.filter((f) => f.kind === 'damaged') ?? []);
+  let damage = $derived(last?.findings.filter((f) => f.kind === FINDING_KIND.damaged) ?? []);
   let others = $derived(last?.findings.filter((f) => f.kind !== 'damaged') ?? []);
   let notListed = $derived(last ? Math.max(0, last.count - last.findings.length) : 0);
   let progressText = $derived(running && status ? runningPartText(status) : null);
@@ -165,7 +166,7 @@
 
   function runningText(s: CheckStatus): string {
     const since = s.runningSince ? ` (since ${when(s.runningSince)})` : '';
-    if (s.runningTrigger === 'start') return `HOPS is checking its database, as it does at every start${since}…`;
+    if (s.runningTrigger === CHECK_TRIGGERS.atStart) return `HOPS is checking its database, as it does at every start${since}…`;
     return `Checking the database${since}… The result shows here when it is done; you can leave this page meanwhile.`;
   }
 </script>
@@ -214,7 +215,7 @@
           HOPS's database is damaged ({damaged?.reason ?? last?.damagedReason ?? 'part of the file can\'t be read'}). Restore a recent
           backup: on <a href="/settings/backups">Settings › Backups</a>, pick one made before {damaged ? when(damaged.since) : 'the damage was found'}, and click Restore.
           Until then HOPS keeps running, makes no new backups and deletes no old ones. Nothing was changed.
-          {#if damaged?.byFull && last && last.physical === 'sound'}
+          {#if damaged?.byFull && last && last.physical === PHYSICAL_STATE.sound}
             The last check was a quicker one, which can't see this damage; only Check database (the full check) can clear it.
           {/if}
           {#if (last?.skipped?.length ?? 0) > 0}
@@ -231,7 +232,7 @@
         <span>
           HOPS couldn't finish checking its database ({when(last.checkedAt)}), so this is not "no problems":
           {uncheckedList(last, $dateStyle).join('; ') || (last.dataChecked ? 'a part of the check didn\'t run' : "HOPS's own data wasn't checked (HOPS was still starting)")}.
-          {#if last.physical === 'unchecked'}HOPS still makes its backups, and marks each one on Settings › Backups as made while it couldn't check.{:else}The database file itself was checked and is sound.{/if}
+          {#if last.physical === PHYSICAL_STATE.unchecked}HOPS still makes its backups, and marks each one on Settings › Backups as made while it couldn't check.{:else}The database file itself was checked and is sound.{/if}
           Click Check database to try again; if this keeps happening, see Settings › Logs.
         </span>
       </div>

@@ -17,6 +17,12 @@ export const SSH_STOP_AFTER_MINUTES_MAX = 10080;
 /** The longest computer id an SSH script tile may name, in characters. (Go: configdoc.SSHComputerMaxChars) */
 export const SSH_COMPUTER_MAX_CHARS = 64;
 
+/** The fewest characters a new password may have (an emoji counts as one). (Go: auth.MinPasswordLength) */
+export const PASSWORD_MIN_CHARACTERS = 8;
+
+/** The most bytes a new password may have, as bcrypt counts them: a plain letter is one, an accented letter two, an emoji four. (Go: auth.MaxPasswordBytes) */
+export const PASSWORD_MAX_BYTES = 72;
+
 /** At most this many tiles in one batch status read. (Go: api.MaxStatusBatch) */
 export const STATUS_BATCH_MAX = 200;
 

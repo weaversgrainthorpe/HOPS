@@ -205,11 +205,11 @@ func TestListingProblems(t *testing.T) {
 		t.Fatalf("a normal list: %+v", got)
 	}
 	got := listingProblems(one, database.BackupListing{Unreadable: []string{"hops-backup-b.db", "hops-backup-c.db"}}, nil, false, now)
-	if len(got) != 1 || got[0].Kind != problemBackupsUnreadable || !strings.HasPrefix(got[0].Reason, "2 backup files couldn't be read, so they aren't listed: hops-backup-b.db, hops-backup-c.db.") {
+	if len(got) != 1 || got[0].Kind != ProblemBackupsUnreadable || !strings.HasPrefix(got[0].Reason, "2 backup files couldn't be read, so they aren't listed: hops-backup-b.db, hops-backup-c.db.") {
 		t.Fatalf("unreadable files: %+v", got)
 	}
 	got = listingProblems(nil, database.BackupListing{}, nil, false, now)
-	if len(got) != 1 || got[0].Kind != problemNoBackups || !strings.HasPrefix(got[0].Reason, "There are no backups, though HOPS takes one every time it starts") {
+	if len(got) != 1 || got[0].Kind != ProblemNoBackups || !strings.HasPrefix(got[0].Reason, "There are no backups, though HOPS takes one every time it starts") {
 		t.Fatalf("an empty list: %+v", got)
 	}
 	got = listingProblems(nil, database.BackupListing{FolderMissing: true}, nil, false, now)

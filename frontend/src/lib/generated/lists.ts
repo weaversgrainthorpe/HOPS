@@ -92,3 +92,99 @@ export const BACKUP_REASONS = {
   upgradePrefix: "pre-upgrade-to-",
   uploaded: "uploaded",
 } as const;
+
+/** Every kind of problem Settings › Backups can show, by a short name. (Go: database.BackupProblemKinds, api.ProblemBackupsUnreadable, api.ProblemNoBackups) */
+export const BACKUP_PROBLEMS = {
+  appIcons: "app-icons",
+  atticBlocked: "attic-blocked",
+  atticDeleteFailed: "attic-delete-failed",
+  atticIndexRebuilt: "attic-index-rebuilt",
+  atticLarge: "attic-large",
+  backupFailed: "backup-failed",
+  backupRefused: "backup-refused-damaged",
+  backupSkippedBusy: "backup-skipped-busy",
+  backupsUnreadable: "backups-unreadable",
+  ceilingDeleted: "ceiling-deleted",
+  damagedCopyKept: "damaged-copy-kept",
+  databaseDamaged: "database-damaged",
+  databaseProblems: "database-problems",
+  databaseUnchecked: "database-unchecked",
+  journalLeft: "restore-journal-left",
+  journalMode: "journal-mode",
+  markUnwritten: "mark-unwritten",
+  noBackups: "no-backups",
+  noticesUnreadable: "notices-unreadable",
+  noticesUnsaved: "notices-unsaved",
+  overNumber: "over-number",
+  restoreBackgrounds: "restore-backgrounds",
+  restoreFailed: "restore-failed",
+  restoreImages: "restore-images",
+  restoreRecovered: "restore-recovered",
+  rotationFailed: "rotation-failed",
+  tempFilesLeft: "temp-files-left",
+  upgradeBackupFailed: "upgrade-backup-failed",
+  versionNote: "version-note",
+} as const;
+
+/** When a database check ran. (Go: database.CheckTriggers) */
+export const CHECK_TRIGGERS = {
+  afterSave: "save",
+  atStart: "start",
+  beforeBackup: "backup",
+  byButton: "button",
+} as const;
+
+/** The database check's parts, in the order they run. (Go: database.CheckParts) */
+export type CheckPartName = "file" | "tables" | "links" | "data";
+export const CHECK_PARTS: readonly CheckPartName[] = ["file", "tables", "links", "data"];
+
+/** A database check's outcomes. (Go: database.CheckOutcomes) */
+export type CheckOutcome = "ok" | "problems" | "damaged" | "busy" | "failed";
+export const CHECK_OUTCOMES: readonly CheckOutcome[] = ["ok", "problems", "damaged", "busy", "failed"];
+
+/** A database check part's states. (Go: database.PartStates) */
+export type PartState = "ok" | "problems" | "couldnt" | "skipped";
+export const PART_STATES: readonly PartState[] = ["ok", "problems", "couldnt", "skipped"];
+
+/** How the database file itself was found. (Go: database.PhysicalStates) */
+export type PhysicalState = "sound" | "damaged" | "unchecked";
+export const PHYSICAL_STATES: readonly PhysicalState[] = ["sound", "damaged", "unchecked"];
+
+/** What a database check's finding is about. (Go: database.FindingKinds) */
+export type FindingKind = "damaged" | "link" | "data";
+export const FINDING_KINDS: readonly FindingKind[] = ["damaged", "link", "data"];
+
+/** Check database's extra parts: the pictures at outside addresses, then every backup file. (Go: database.PartOutside, database.PartBackups) */
+export const OUTSIDE_PART = "outside" as const;
+export const BACKUPS_PART = "backups" as const;
+
+/** Each value of the list above, by its own name. (Go: database.CheckOutcomes) */
+export const CHECK_OUTCOME = {
+  busy: "busy",
+  damaged: "damaged",
+  failed: "failed",
+  ok: "ok",
+  problems: "problems",
+} as const;
+
+/** Each value of the list above, by its own name. (Go: database.PartStates) */
+export const PART_STATE = {
+  couldnt: "couldnt",
+  ok: "ok",
+  problems: "problems",
+  skipped: "skipped",
+} as const;
+
+/** Each value of the list above, by its own name. (Go: database.PhysicalStates) */
+export const PHYSICAL_STATE = {
+  damaged: "damaged",
+  sound: "sound",
+  unchecked: "unchecked",
+} as const;
+
+/** Each value of the list above, by its own name. (Go: database.FindingKinds) */
+export const FINDING_KIND = {
+  damaged: "damaged",
+  data: "data",
+  link: "link",
+} as const;

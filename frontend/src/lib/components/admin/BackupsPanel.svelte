@@ -5,7 +5,7 @@
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
   import { retentionSentence, addedBackupMessage, backupKindWords, UPGRADE_KIND_PREFIX } from '$lib/utils/backupRetention';
-  import { BACKUP_REASONS } from '$lib/generated/lists';
+  import { BACKUP_PROBLEMS, BACKUP_REASONS, CHECK_TRIGGERS } from '$lib/generated/lists';
   import { globalSettingsPath } from '$lib/settings/globalGroups';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PanelClose from '$lib/components/shared/PanelClose.svelte';
@@ -593,31 +593,31 @@
 
   function problemText(p: BackupProblem): string {
     const at = when(p.at);
-    if (p.kind === 'rotation-failed') return `Old backups couldn't be deleted (${at}): ${p.reason}`;
-    if (p.kind === 'restore-failed') return `A restore couldn't be applied when HOPS restarted (${at}): ${p.reason}`;
-    if (p.kind === 'restore-images' || p.kind === 'restore-backgrounds') return `${p.reason} (${at}).`;
-    if (p.kind === 'attic-blocked') return `Deleted pictures couldn't be cleaned up, so none were deleted (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; delete or replace the unreadable backup below.`;
-    if (p.kind === 'attic-delete-failed') return `Deleted pictures couldn't be cleaned up (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, shows where it is).`;
-    if (p.kind === 'attic-large' || p.kind === 'attic-index-rebuilt') return `${p.reason} (${at}).`;
+    if (p.kind === BACKUP_PROBLEMS.rotationFailed) return `Old backups couldn't be deleted (${at}): ${p.reason}`;
+    if (p.kind === BACKUP_PROBLEMS.restoreFailed) return `A restore couldn't be applied when HOPS restarted (${at}): ${p.reason}`;
+    if (p.kind === BACKUP_PROBLEMS.restoreImages || p.kind === BACKUP_PROBLEMS.restoreBackgrounds) return `${p.reason} (${at}).`;
+    if (p.kind === BACKUP_PROBLEMS.atticBlocked) return `Deleted pictures couldn't be cleaned up, so none were deleted (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; delete or replace the unreadable backup below.`;
+    if (p.kind === BACKUP_PROBLEMS.atticDeleteFailed) return `Deleted pictures couldn't be cleaned up (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, shows where it is).`;
+    if (p.kind === BACKUP_PROBLEMS.atticLarge || p.kind === BACKUP_PROBLEMS.atticIndexRebuilt) return `${p.reason} (${at}).`;
     // What the listing found (Task 162, L1/L2): whole sentences, with what to do; no moment (it is now).
-    if (p.kind === 'backups-unreadable' || p.kind === 'no-backups') return p.reason;
+    if (p.kind === BACKUP_PROBLEMS.backupsUnreadable || p.kind === BACKUP_PROBLEMS.noBackups) return p.reason;
     // What HOPS couldn't read or record about the HOPS that last ran (Task 199): HOPS's own sentence.
-    if (p.kind === 'version-note') return `${p.reason} (${at}).`;
+    if (p.kind === BACKUP_PROBLEMS.versionNote) return `${p.reason} (${at}).`;
     // The safety backup before an upgrade (Task 199): the next start takes it, so no Create backup.
-    if (p.kind === 'upgrade-backup-failed') return `HOPS couldn't make ${upgradeBackupWords(p.trigger)} (${at}): ${p.reason}. HOPS tries again each time it starts. Check the free disk space and that HOPS can write to its backups folder, then restart HOPS (Settings › Global settings › Restart HOPS).`;
-    if (p.kind === 'restore-recovered' || p.kind === 'notices-unreadable' || p.kind === 'notices-unsaved' || p.kind === 'restore-journal-left' || p.kind === 'temp-files-left') return `${p.reason} (${at}).`;
+    if (p.kind === BACKUP_PROBLEMS.upgradeBackupFailed) return `HOPS couldn't make ${upgradeBackupWords(p.trigger)} (${at}): ${p.reason}. HOPS tries again each time it starts. Check the free disk space and that HOPS can write to its backups folder, then restart HOPS (Settings › Global settings › Restart HOPS).`;
+    if (p.kind === BACKUP_PROBLEMS.restoreRecovered || p.kind === BACKUP_PROBLEMS.noticesUnreadable || p.kind === BACKUP_PROBLEMS.noticesUnsaved || p.kind === BACKUP_PROBLEMS.journalLeft || p.kind === BACKUP_PROBLEMS.tempFilesLeft) return `${p.reason} (${at}).`;
     // The database check (Task 169): the same words as the notices.
-    if (p.kind === 'database-damaged') return `HOPS's database is damaged (${p.reason}). Restore a recent backup: pick one from before ${at} in the list below and click Restore. Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.`;
-    if (p.kind === 'database-problems') return `HOPS found ${p.reason} in its saved data when it checked its database (${at}). Settings › Database lists them. Nothing was changed, and backups are still made.`;
-    if (p.kind === 'database-unchecked') return `HOPS couldn't check its database ${p.trigger === 'backup' ? 'before a backup' : p.trigger === 'button' ? 'with Check database' : p.trigger === 'save' ? 'after a save' : 'when it started'} (${at}): ${p.reason}. So it doesn't know whether it is sound.${p.trigger === 'backup' ? " HOPS made the backup anyway, and marked it in the list below as made while it couldn't check." : ''}${p.fileUnchecked ? '' : ' The database file itself was checked and is sound.'} To check again, click Check database on Settings › Database.`;
-    if (p.kind === 'damaged-copy-kept') return `${p.reason} (${at})`;
+    if (p.kind === BACKUP_PROBLEMS.databaseDamaged) return `HOPS's database is damaged (${p.reason}). Restore a recent backup: pick one from before ${at} in the list below and click Restore. Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.`;
+    if (p.kind === BACKUP_PROBLEMS.databaseProblems) return `HOPS found ${p.reason} in its saved data when it checked its database (${at}). Settings › Database lists them. Nothing was changed, and backups are still made.`;
+    if (p.kind === BACKUP_PROBLEMS.databaseUnchecked) return `HOPS couldn't check its database ${p.trigger === CHECK_TRIGGERS.beforeBackup ? 'before a backup' : p.trigger === CHECK_TRIGGERS.byButton ? 'with Check database' : p.trigger === CHECK_TRIGGERS.afterSave ? 'after a save' : 'when it started'} (${at}): ${p.reason}. So it doesn't know whether it is sound.${p.trigger === CHECK_TRIGGERS.beforeBackup ? " HOPS made the backup anyway, and marked it in the list below as made while it couldn't check." : ''}${p.fileUnchecked ? '' : ' The database file itself was checked and is sound.'} To check again, click Check database on Settings › Database.`;
+    if (p.kind === BACKUP_PROBLEMS.damagedCopyKept) return `${p.reason} (${at})`;
     // A state now, in the owner's exact words (Task 172 Q3): no moment.
-    if (p.kind === 'over-number') return p.reason;
-    if (p.kind === 'mark-unwritten') return `${p.reason} (${at}).`;
+    if (p.kind === BACKUP_PROBLEMS.overNumber) return p.reason;
+    if (p.kind === BACKUP_PROBLEMS.markUnwritten) return `${p.reason} (${at}).`;
     // A 3.0/3.1 report carried across the upgrade (Task 172 review #5).
-    if (p.kind === 'ceiling-deleted') return `${p.reason} (${at}). That was under the old backup settings, before HOPS kept one number, Number of backups kept.`;
-    if (p.kind === 'backup-skipped-busy') return `HOPS didn't make a backup before a save (${at}): ${p.reason}, so the save went ahead without one. The next save makes one.`;
-    if (p.kind === 'backup-refused-damaged') {
+    if (p.kind === BACKUP_PROBLEMS.ceilingDeleted) return `${p.reason} (${at}). That was under the old backup settings, before HOPS kept one number, Number of backups kept.`;
+    if (p.kind === BACKUP_PROBLEMS.backupSkippedBusy) return `HOPS didn't make a backup before a save (${at}): ${p.reason}, so the save went ahead without one. The next save makes one.`;
+    if (p.kind === BACKUP_PROBLEMS.backupRefused) {
       const which = p.trigger === BACKUP_REASONS.startup ? 'The backup HOPS takes when it starts' : p.trigger === BACKUP_REASONS.beforeChange ? 'The backup HOPS takes before each save (the change was saved)' : p.trigger === BACKUP_REASONS.manual ? 'The backup you asked for' : isUpgradeKind(p.trigger) ? `T${upgradeBackupWords(p.trigger).slice(1)}` : 'A backup';
       return `${which} wasn't made (${at}), because HOPS's database is damaged (${p.reason}). HOPS kept every older backup.`;
     }
@@ -683,7 +683,7 @@
 <div class="backup-content">
     <!-- Warnings: app.css .status-banner (boxed, warning), the theme's colours. -->
     {#each problems as p (p.kind + p.at)}
-      {#if p.kind === 'database-damaged' || p.kind === 'backup-refused-damaged'}
+      {#if p.kind === BACKUP_PROBLEMS.databaseDamaged || p.kind === BACKUP_PROBLEMS.backupRefused}
         <!-- A damaged database is a failure, not a warning: the shared .alert-error. -->
         <div class="alert-error action-error" role="alert" data-problem-kind={p.kind}>{problemText(p)}</div>
       {:else}

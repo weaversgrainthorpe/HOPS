@@ -241,7 +241,7 @@ type DataCounts struct {
 }
 
 // Sound reports whether the file was checked and found sound.
-func (r CheckResult) Sound() bool { return r.Physical == "sound" }
+func (r CheckResult) Sound() bool { return r.Physical == PhysicalSound }
 
 // DataChecker checks HOPS's own data through q, calling emit for each
 // problem, and counts what it walks in counts as it goes (Read once the saved
@@ -479,7 +479,7 @@ func (c *checkRun) damaged(reason, detail string) {
 	if c.res.Physical == "damaged" {
 		return // said once: the first part that found it
 	}
-	c.res.Physical = "damaged"
+	c.res.Physical = PhysicalDamaged
 	if c.res.DamagedReason == "" {
 		c.res.DamagedReason = reason
 	}
@@ -564,7 +564,7 @@ const notTried = "not tried, because the database file couldn't be checked"
 // part's number, of how many, and its name; nil: not said).
 func (bm *BackupManager) checkDatabase(parent context.Context, db *sql.DB, full bool, trigger string, onPart func(n, of int, name string)) (res CheckResult) {
 	start := time.Now()
-	res = CheckResult{Full: full, Trigger: trigger, StartedAt: start.UTC(), Physical: "unchecked", Findings: []CheckFinding{}}
+	res = CheckResult{Full: full, Trigger: trigger, StartedAt: start.UTC(), Physical: PhysicalUnchecked, Findings: []CheckFinding{}}
 	timeout := QuickCheckTimeout
 	switch {
 	case full:
@@ -655,7 +655,7 @@ func (bm *BackupManager) checkDatabase(parent context.Context, db *sql.DB, full 
 				c.damaged("part of what HOPS keeps in its database is missing", "missing tables: "+strings.Join(missing, ", "))
 				tables.State, tables.Damaged, tables.Problems = PartProblems, true, len(missing)
 			} else {
-				res.Physical = "sound"
+				res.Physical = PhysicalSound
 			}
 		}
 	}
@@ -975,7 +975,7 @@ func (bm *BackupManager) recordCheckLocked(res CheckResult) {
 		at = time.Now().UTC()
 	}
 	saveDamage := false
-	if res.Full && res.Physical != "unchecked" {
+	if res.Full && res.Physical != PhysicalUnchecked {
 		bm.chk.lastFullAt = at.UTC()
 		saveDamage = true
 	}

@@ -597,8 +597,8 @@ func (r *Router) handleAtticUnknown(w http.ResponseWriter, req *http.Request) {
 // HOPS takes a backup at every start and before every save. Not stored: they
 // are read again with every listing.
 const (
-	problemBackupsUnreadable = "backups-unreadable"
-	problemNoBackups         = "no-backups"
+	ProblemBackupsUnreadable = "backups-unreadable"
+	ProblemNoBackups         = "no-backups"
 )
 
 // dataFolderHow says where the data folder is shown, for every "check the folder" message.
@@ -611,7 +611,7 @@ func listingProblems(backups []database.BackupInfo, listing database.BackupListi
 		if n > 1 {
 			what = fmt.Sprintf("%d backup files couldn't be read, so they aren't listed: ", n)
 		}
-		out = append(out, database.BackupProblem{Kind: problemBackupsUnreadable, At: now,
+		out = append(out, database.BackupProblem{Kind: ProblemBackupsUnreadable, At: now,
 			Reason: what + strings.Join(listing.Unreadable, ", ") + ". Check that HOPS can read its backups folder, in its data folder (" + dataFolderHow + ")."})
 	}
 	// While the start-up backup is still being made, the page says so instead (startupPending).
@@ -625,7 +625,7 @@ func listingProblems(backups []database.BackupInfo, listing database.BackupListi
 		if listing.FolderMissing {
 			reason = "HOPS's backups folder is missing from its data folder, so there are no backups (" + dataFolderHow + "). Create backup, above, makes the folder again with a new backup."
 		}
-		out = append(out, database.BackupProblem{Kind: problemNoBackups, At: now, Reason: reason})
+		out = append(out, database.BackupProblem{Kind: ProblemNoBackups, At: now, Reason: reason})
 	}
 	return out
 }

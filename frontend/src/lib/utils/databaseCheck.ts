@@ -11,9 +11,13 @@ import { NO_REASON_SHORT } from './errors';
 import { tilesWords } from './importResult';
 import { formatDate, type DateStyle } from './dateTime';
 import { backupKindWords } from './backupRetention';
+import {
+	BACKUPS_PART, CHECK_OUTCOME, CHECK_PARTS, CHECK_TRIGGERS, OUTSIDE_PART, PART_STATE, PART_STATES,
+	PHYSICAL_STATE, type CheckOutcome, type CheckPartName, type FindingKind, type PhysicalState
+} from '$lib/generated/lists';
 
 export interface CheckFinding {
-	kind: 'damaged' | 'link' | 'data' | string;
+	kind: FindingKind | string;
 	text: string;
 	/** SQLite's own report (damage only), shown under "Details". */
 	detail?: string;
@@ -22,13 +26,13 @@ export interface CheckFinding {
 }
 
 export interface CheckResult {
-	outcome: 'ok' | 'problems' | 'damaged' | 'busy' | 'failed' | string;
+	outcome: CheckOutcome | string;
 	full: boolean;
-	trigger: 'start' | 'backup' | 'button' | string;
+	trigger: (typeof CHECK_TRIGGERS)[keyof typeof CHECK_TRIGGERS] | string;
 	startedAt: string;
 	checkedAt: string;
 	tookMs: number;
-	physical: 'sound' | 'damaged' | 'unchecked' | string;
+	physical: PhysicalState | string;
 	damagedReason?: string;
 	count: number;
 	findings: CheckFinding[];
@@ -40,13 +44,14 @@ export interface CheckResult {
 	parts?: CheckPart[];
 }
 
-/** The four parts every check runs, in the order they run. */
-export const PART_NAMES = ['file', 'tables', 'links', 'data'] as const;
-/** Check database runs a fifth: every backup file (Task 187). */
-export const BACKUPS_PART = 'backups' as const;
-/** And, before it, the pictures at outside addresses left in HOPS's data (Task 195). */
-export const OUTSIDE_PART = 'outside' as const;
-export type PartName = (typeof PART_NAMES)[number] | typeof OUTSIDE_PART | typeof BACKUPS_PART;
+/**
+ * The four parts every check runs, in the order they run; Check database runs every backup file too
+ * (BACKUPS_PART, Task 187) and, before it, the pictures at outside addresses (OUTSIDE_PART, Task 195).
+ * All generated from the server's names (database.CheckParts, PartOutside, PartBackups).
+ */
+export const PART_NAMES = CHECK_PARTS;
+export { BACKUPS_PART, OUTSIDE_PART };
+export type PartName = CheckPartName | typeof OUTSIDE_PART | typeof BACKUPS_PART;
 
 /** One picture Check database found at an outside address: as the removed list shows it, with its key. */
 export interface OutsidePicture {
@@ -236,7 +241,7 @@ function parseResult(raw: unknown): CheckResult {
 		startedAt: typeof o.startedAt === 'string' ? o.startedAt : '',
 		checkedAt: o.checkedAt,
 		tookMs: typeof o.tookMs === 'number' ? o.tookMs : 0,
-		physical: typeof o.physical === 'string' ? o.physical : 'unchecked',
+		physical: typeof o.physical === 'string' ? o.physical : PHYSICAL_STATE.unchecked,
 		...(typeof o.damagedReason === 'string' && o.damagedReason ? { damagedReason: o.damagedReason } : {}),
 		count: o.count,
 		findings: o.findings.map(parseFinding),
@@ -275,16 +280,16 @@ function parseDamage(raw: unknown): { damaged?: DamageOnRecord } {
 
 /** When a check ran, in words. */
 export function triggerWords(trigger: string): string {
-	if (trigger === 'start') return 'when HOPS started';
-	if (trigger === 'backup') return 'before a backup';
-	if (trigger === 'button') return 'with Check database';
-	if (trigger === 'save') return 'after a save';
+	if (trigger === CHECK_TRIGGERS.atStart) return 'when HOPS started';
+	if (trigger === CHECK_TRIGGERS.beforeBackup) return 'before a backup';
+	if (trigger === CHECK_TRIGGERS.byButton) return 'with Check database';
+	if (trigger === CHECK_TRIGGERS.afterSave) return 'after a save';
 	return '';
 }
 
 /** Which kind of check a result was, in words: "before a backup", "when HOPS started, the full check". */
 export function checkKindWords(r: Pick<CheckResult, 'trigger' | 'full'>): string {
-	if (r.trigger === 'button') return 'Check database, the full check';
+	if (r.trigger === CHECK_TRIGGERS.byButton) return 'Check database, the full check';
 	const when = triggerWords(r.trigger);
 	return r.full ? `${when}, the full check` : when;
 }
@@ -309,7 +314,7 @@ export function outsidePart(r: CheckResult): CheckPart | undefined {
 /** How many pictures at outside addresses Check database found (Task 195); 0 when none or not checked. */
 export function outsideFound(r: CheckResult): number {
 	const o = outsidePart(r);
-	return o && o.state === 'problems' ? o.problems : 0;
+	return o && o.state === PART_STATE.problems ? o.problems : 0;
 }
 
 /** Check database's backups part (Task 187), when HOPS sent one. */
@@ -324,24 +329,24 @@ export function backupsPart(r: CheckResult): CheckPart | undefined {
 export function uncheckedList(r: CheckResult, style?: DateStyle): string[] {
 	const out = [...(r.unchecked ?? [])];
 	const b = backupsPart(r);
-	if (b && b.state === 'couldnt') {
+	if (b && b.state === PART_STATE.couldnt) {
 		const names = b.uncheckedBackups?.length ? `: ${uncheckedWords(b.uncheckedBackups, style)}` : '';
 		out.push((b.reason || "HOPS couldn't check the backups") + names);
 	}
 	const o = outsidePart(r);
-	if (o && o.state === 'couldnt') out.push(`the pictures at other sites' addresses: ${o.reason || NO_REASON_SHORT}`);
+	if (o && o.state === PART_STATE.couldnt) out.push(`the pictures at other sites' addresses: ${o.reason || NO_REASON_SHORT}`);
 	return out;
 }
 
 /** How many backup files Check database found damaged (Task 187); 0 when none or not checked. */
 export function damagedBackups(r: CheckResult): number {
 	const b = backupsPart(r);
-	return b && b.state === 'problems' ? b.problems : 0;
+	return b && b.state === PART_STATE.problems ? b.problems : 0;
 }
 
 export function checkView(r: CheckResult, damaged?: DamageOnRecord): CheckView {
-	if (damaged || r.outcome === 'damaged' || r.physical === 'damaged') return 'damaged';
-	if (r.outcome === 'busy' || r.outcome === 'failed' || uncheckedList(r).length > 0 || r.physical !== 'sound' || !r.dataChecked) return 'couldnt';
+	if (damaged || r.outcome === CHECK_OUTCOME.damaged || r.physical === PHYSICAL_STATE.damaged) return 'damaged';
+	if (r.outcome === CHECK_OUTCOME.busy || r.outcome === CHECK_OUTCOME.failed || uncheckedList(r).length > 0 || r.physical !== PHYSICAL_STATE.sound || !r.dataChecked) return 'couldnt';
 	if (r.count > 0 || r.findings.length > 0) return 'problems';
 	if (outsideFound(r) > 0) return 'outside';
 	if (damagedBackups(r) > 0) return 'backups';
@@ -420,9 +425,8 @@ function couldntText(p: CheckPart): string {
 function partLine(name: PartName, p: CheckPart | undefined, full: boolean, style?: DateStyle): CheckedLine {
 	const line = (state: string, tone: LineTone, text: string): CheckedLine => ({ part: name, state, tone, name: LINE_NAMES[name], text });
 	if (!p) return line('unknown', 'warning', UNREADABLE_PART);
-	const states = ['ok', 'problems', 'couldnt', 'skipped'];
-	if (!states.includes(p.state)) return line('unknown', 'warning', UNREADABLE_PART);
-	if (p.state === 'couldnt') {
+	if (!(PART_STATES as readonly string[]).includes(p.state)) return line('unknown', 'warning', UNREADABLE_PART);
+	if (p.state === PART_STATE.couldnt) {
 		let text = couldntText(p);
 		if (name === BACKUPS_PART && p.uncheckedBackups?.length) text += `: ${uncheckedWords(p.uncheckedBackups, style)}`;
 		// Backups HOPS couldn't all check: the damaged ones it found among the others are still said (review F11).
@@ -434,24 +438,24 @@ function partLine(name: PartName, p: CheckPart | undefined, full: boolean, style
 		}
 		return line(p.state, 'warning', text);
 	}
-	if (p.state === 'skipped') return line(p.state, 'warning', 'not checked, because the file is damaged');
+	if (p.state === PART_STATE.skipped) return line(p.state, 'warning', 'not checked, because the file is damaged');
 	const damagedAbove = 'the database is damaged, as said above';
-	if (p.damaged && p.state === 'problems' && name !== 'file' && name !== 'tables') return line(p.state, 'damaged', damagedAbove);
+	if (p.damaged && p.state === PART_STATE.problems && name !== 'file' && name !== 'tables') return line(p.state, 'damaged', damagedAbove);
 	switch (name) {
 		case 'file': {
 			// Damage that stopped the read: the file wasn't read to the end, so it is never "the whole file read".
-			if (p.state === 'problems' && p.stopped) return line(p.state, 'damaged', 'reading the file stopped where it is damaged, as said above');
+			if (p.state === PART_STATE.problems && p.stopped) return line(p.state, 'damaged', 'reading the file stopped where it is damaged, as said above');
 			const how = full ? 'the whole file read' : 'a quick check of the file';
 			const size = p.sizeBytes !== undefined ? ` (${sizeText(p.sizeBytes)})` : ' (size unknown)';
-			return p.state === 'ok' ? line(p.state, 'ok', `${how}${size}, no damage`) : line(p.state, 'damaged', `${how}${size}, damaged, as said above`);
+			return p.state === PART_STATE.ok ? line(p.state, 'ok', `${how}${size}, no damage`) : line(p.state, 'damaged', `${how}${size}, damaged, as said above`);
 		}
 		case 'tables': {
 			const req = p.required;
-			if (p.state === 'problems' && (p.stopped || p.requiredFound === undefined)) {
+			if (p.state === PART_STATE.problems && (p.stopped || p.requiredFound === undefined)) {
 				// Damage found by an error reading the table list: no table is known to be missing.
 				return line(p.state, 'damaged', damagedAbove);
 			}
-			if (p.state === 'problems') {
+			if (p.state === PART_STATE.problems) {
 				const missing = req !== undefined && p.requiredFound !== undefined ? req - p.requiredFound : p.problems;
 				return line(p.state, 'damaged', `${formatCount(missing)} of the ${formatCount(req ?? missing)} HOPS can't work without ${missing === 1 ? 'is' : 'are'} missing, so ${damagedAbove}`);
 			}
@@ -462,27 +466,27 @@ function partLine(name: PartName, p: CheckPart | undefined, full: boolean, style
 		case 'links': {
 			const kinds = p.linkKinds !== undefined ? `${count(p.linkKinds, 'kind')} of link, ` : '';
 			const notCounted = p.linkKinds === undefined ? " (the kinds of link couldn't be counted)" : '';
-			return p.state === 'ok' ? line(p.state, 'ok', `${kinds}none broken${notCounted}`) : line(p.state, 'warning', `${kinds}${problemsBelow(p.problems)}${notCounted}`);
+			return p.state === PART_STATE.ok ? line(p.state, 'ok', `${kinds}none broken${notCounted}`) : line(p.state, 'warning', `${kinds}${problemsBelow(p.problems)}${notCounted}`);
 		}
 		case 'data': {
 			const c = p.counts;
-			const found = p.state === 'ok' ? 'no problems' : problemsBelow(p.problems);
-			if (!c) return line(p.state, p.state === 'ok' ? 'ok' : 'warning', `${found} (its counts couldn't be read)`);
+			const found = p.state === PART_STATE.ok ? 'no problems' : problemsBelow(p.problems);
+			if (!c) return line(p.state, p.state === PART_STATE.ok ? 'ok' : 'warning', `${found} (its counts couldn't be read)`);
 			if (c.dashboardsTotal === 0) {
 				// Normally never empty: said, never a plain "no problems".
-				const extra = p.state === 'ok' ? '' : `, ${found}`;
+				const extra = p.state === PART_STATE.ok ? '' : `, ${found}`;
 				return line(p.state, 'warning', `0 dashboards${extra}. ${ZERO_DASHBOARDS}`);
 			}
-			return line(p.state, p.state === 'ok' ? 'ok' : 'warning', `${dataCountsText(c)}, ${found}`);
+			return line(p.state, p.state === PART_STATE.ok ? 'ok' : 'warning', `${dataCountsText(c)}, ${found}`);
 		}
 		case 'outside':
-			return p.state === 'ok'
+			return p.state === PART_STATE.ok
 				? line(p.state, 'ok', 'none found')
 				: line(p.state, 'warning', `${count(p.problems, 'picture')} at a web address on another site (listed below)`);
 		case 'backups': {
 			const n = p.backupsChecked;
 			if (n === undefined) return line('unknown', 'warning', UNREADABLE_PART);
-			if (p.state === 'problems') {
+			if (p.state === PART_STATE.problems) {
 				return line(p.state, 'warning', `${formatCount(n)} checked, ${formatCount(p.problems)} damaged: ${p.problems === 1 ? 'it is' : 'they are'} marked in the list on Settings › Backups`);
 			}
 			// Normally never empty (HOPS takes one every time it starts): said, never a plain "none damaged".
@@ -497,6 +501,6 @@ function partLine(name: PartName, p: CheckPart | undefined, full: boolean, style
  * database adds a fifth, the backups (Task 187).
  */
 export function checkedLines(r: CheckResult, style?: DateStyle): CheckedLine[] {
-	const names: PartName[] = r.trigger === 'button' ? [...PART_NAMES, OUTSIDE_PART, BACKUPS_PART] : [...PART_NAMES];
+	const names: PartName[] = r.trigger === CHECK_TRIGGERS.byButton ? [...PART_NAMES, OUTSIDE_PART, BACKUPS_PART] : [...PART_NAMES];
 	return names.map((name) => partLine(name, r.parts?.find((p) => p.part === name), r.full, style));
 }
