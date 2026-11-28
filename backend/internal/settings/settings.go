@@ -750,12 +750,8 @@ var ErrPersist = errors.New("couldn't write the setting to the database")
 // any subscribers. Returns an error if the key is unknown or the value fails
 // validation, or one wrapping ErrPersist if the database write failed.
 func (s *Service) Set(key, value string) error {
-	def, ok := defByKey[key]
-	if !ok {
-		return fmt.Errorf("unknown setting key %q", key)
-	}
-	value = normalise(def, value)
-	if err := validate(def, value); err != nil {
+	value, err := CheckValue(key, value)
+	if err != nil {
 		return err
 	}
 	if err := s.crossCheck(key, value); err != nil {
@@ -785,12 +781,8 @@ func (s *Service) Set(key, value string) error {
 // Validate checks value against the definition for key without persisting it.
 // Returns an error for an unknown key or an invalid value.
 func (s *Service) Validate(key, value string) error {
-	def, ok := defByKey[key]
-	if !ok {
-		return fmt.Errorf("unknown setting key %q", key)
-	}
-	value = normalise(def, value)
-	if err := validate(def, value); err != nil {
+	value, err := CheckValue(key, value)
+	if err != nil {
 		return err
 	}
 	return s.crossCheck(key, value)

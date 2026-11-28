@@ -1,0 +1,393 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
+)
+
+// The settings service (design §2.7, plan phase 1.5): it reads and writes the one settings row and
+// the two list tables (trusted_proxies, syslog_certificates). It is here, in the store, beside the
+// table it serves: the table is built here from the settings definitions (settings_schema.go), and
+// the key → column map, the refusal and failure types and the one-connection tests are here too, so
+// nothing is written twice. The definitions stay in package settings, the one source of each
+// setting's type, limits, default, words and "needs a restart" (R25, R28); today's app_settings
+// service there is untouched until the Settings pages switch over (phase 3.5).
+//
+// Empty means "the default" (one spelling: NULL; an empty text is stored as NULL too); a value means
+// the admin chose it, even if it equals the default; Reset empties it. So a later release's better
+// default reaches every install that didn't choose (owner, 2026-11-28, item 3).
+
+// SettingValue is one setting as HOPS uses it now.
+type SettingValue struct {
+	Key   string
+	Value string // in effect: the chosen value, or the running HOPS's default; in Set's text form
+	// Default is the running HOPS's default, for "Default (N)".
+	Default string
+	// Chosen: a value is stored (even one equal to the default). Reset empties it.
+	Chosen bool
+	// Stored is the stored value when it can't be used (Unusable says why); "" otherwise.
+	Stored string
+	// Unusable says, in plain words, why a stored value can't be used; the default is used meanwhile.
+	Unusable        string
+	RestartRequired bool // R25: the setting only takes effect after a restart, and says so
+}
+
+// Settings is every setting with a column, in the definitions' order.
+type Settings struct {
+	list  []SettingValue
+	byKey map[string]int
+}
+
+// All is every setting, in the definitions' order.
+func (s *Settings) All() []SettingValue { return append([]SettingValue(nil), s.list...) }
+
+// Get is one setting; false for a key with no column (a list, syslog's On/Off, or no such setting).
+func (s *Settings) Get(key string) (SettingValue, bool) {
+	i, ok := s.byKey[key]
+	if !ok {
+		return SettingValue{}, false
+	}
+	return s.list[i], true
+}
+
+// Int is a number setting's value in effect. A key with no column, or one that isn't a number, is a
+// fault in HOPS's code, never a quiet 0: it panics, so the first test that reads it fails.
+func (s *Settings) Int(key string) int {
+	v := s.mustGet(key)
+	n, err := strconv.Atoi(v.Value)
+	if err != nil {
+		panic(fmt.Sprintf("store: setting %s is not a number: %v", key, err))
+	}
+	return n
+}
+
+// Bool is a yes/no setting's value in effect (a key with no column panics, as Int).
+func (s *Settings) Bool(key string) bool {
+	v := s.mustGet(key)
+	if v.Value != "true" && v.Value != "false" {
+		panic("store: setting " + key + " is not a yes/no setting")
+	}
+	return v.Value == "true"
+}
+
+func (s *Settings) mustGet(key string) SettingValue {
+	v, ok := s.Get(key)
+	if !ok {
+		panic("store: setting " + key + " has no column in the settings row")
+	}
+	return v
+}
+
+// SyslogOn: sending to a syslog server is On exactly when a server is set (decision 4: no separate
+// switch, so there is no server kept while syslog is Off).
+func (s *Settings) SyslogOn() bool {
+	v, _ := s.Get(settings.KeySyslogServer)
+	return v.Value != ""
+}
+
+// Unusable is every setting whose stored value can't be used, for a notice.
+func (s *Settings) Unusable() []SettingValue {
+	var out []SettingValue
+	for _, v := range s.list {
+		if v.Unusable != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// The plain words of the settings service (R4): what couldn't be done and what to do.
+const (
+	settingsReadFailed = "couldn't read HOPS's settings. Reload the page; if it keeps happening, restart HOPS from " +
+		"Settings › Global settings"
+	settingsRowMissing = "couldn't read HOPS's settings: they are missing from its database. Restore your latest " +
+		"backup in Settings › Backups"
+	settingSaveFailed = "couldn't save the setting, nothing was changed. Try again; if it keeps happening, restart " +
+		"HOPS from Settings › Global settings"
+	settingFault = "couldn't save the setting, nothing was changed: this is a fault in HOPS, not anything you " +
+		"typed. If it keeps happening, reinstall this release"
+	syslogSwitchWords = "Syslog is On while a server is set: type your syslog server's name or address in Server " +
+		"to turn it on, or clear Server to turn it off."
+	safeModeCopyFailed = "couldn't keep a copy of the port and \"Listen on\" for the recovery page (\"HOPS can't " +
+		"start safely\"). HOPS is running normally, but that page would use port 8080 until the copy is " +
+		"written. Check that HOPS can write to its data folder, then restart HOPS from Settings › Global settings"
+	duplicateProxy = "%s is in the list twice. Remove one of them."
+)
+
+func unusableWords(stored string, err error) string {
+	return fmt.Sprintf("HOPS can't use the saved value %q: %s Until you save this setting again, HOPS uses "+
+		"its default.", stored, err.Error())
+}
+
+// ReadSettings reads every setting from the one row, at the running HOPS's defaults.
+func ReadSettings(ctx context.Context, db *sql.DB) (*Settings, error) {
+	return readSettingsFrom(ctx, db, settings.Definitions)
+}
+
+// readSettingsFrom reads the row with the given definitions (a test gives a later release's).
+func readSettingsFrom(ctx context.Context, q querier, defs []settings.Definition) (*Settings, error) {
+	var defsWithCol []settings.Definition
+	var cols []string
+	for _, d := range defs {
+		if c, ok := settingColumns[d.Key]; ok {
+			defsWithCol = append(defsWithCol, d)
+			cols = append(cols, c)
+		}
+	}
+	raw := make([]any, len(cols))
+	dest := make([]any, len(cols))
+	for i := range raw {
+		dest[i] = &raw[i]
+	}
+	err := q.QueryRowContext(ctx, "SELECT "+strings.Join(cols, ", ")+" FROM settings WHERE id = 1").Scan(dest...)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, failure(settingsRowMissing, "reading the settings row: there is no row 1", err)
+	}
+	if err != nil {
+		return nil, failure(settingsReadFailed, "reading the settings row", err)
+	}
+	s := &Settings{byKey: make(map[string]int, len(cols))}
+	for i, d := range defsWithCol {
+		v := SettingValue{Key: d.Key, Value: d.Default, Default: d.Default, RestartRequired: d.RestartRequired}
+		if raw[i] != nil {
+			v.Chosen = true
+			text, err := settingText(d, raw[i])
+			if err == nil {
+				text, err = settings.CheckValue(d.Key, text)
+			}
+			if err != nil {
+				v.Stored = fmt.Sprint(raw[i])
+				v.Unusable = unusableWords(v.Stored, err)
+			} else {
+				v.Value = text
+			}
+		}
+		s.byKey[d.Key] = len(s.list)
+		s.list = append(s.list, v)
+	}
+	return s, nil
+}
+
+// settingText is a stored value in Set's text form ("true"/"false", "8080", "info").
+func settingText(d settings.Definition, raw any) (string, error) {
+	switch x := raw.(type) {
+	case int64:
+		if d.Type == "bool" {
+			return strconv.FormatBool(x == 1), nil
+		}
+		return strconv.FormatInt(x, 10), nil
+	case string:
+		return x, nil
+	}
+	return "", fmt.Errorf("it is stored as %T", raw)
+}
+
+// settingArg is a checked value as its column holds it: a number, 0/1, a text, or NULL for an empty
+// text (the one spelling of "the default").
+func settingArg(d settings.Definition, v string) (any, error) {
+	switch d.Type {
+	case "bool":
+		if v == "true" {
+			return 1, nil
+		}
+		return 0, nil
+	case "int", "duration_seconds", "duration_minutes", "duration_hours", "bytes":
+		return strconv.Atoi(v)
+	}
+	if v == "" {
+		return nil, nil
+	}
+	return v, nil
+}
+
+// settingFor is a key's column and definition, or why it can't be set as one.
+func settingFor(key string) (string, settings.Definition, error) {
+	if key == settings.KeySyslogEnabled {
+		return "", settings.Definition{}, &Refused{What: syslogSwitchWords,
+			Technical: key + ": decision 4, syslog is On exactly when syslog_server is set"}
+	}
+	col, ok := settingColumns[key]
+	d, known := definitionFor(key)
+	if !ok || !known {
+		why := "no such setting"
+		if w := settingsElsewhere[key]; w != "" {
+			why = "not a column: " + w
+		}
+		return "", settings.Definition{}, failure(settingFault, "setting "+key, errors.New(why))
+	}
+	return col, d, nil
+}
+
+// SetSetting checks value with the setting's own check (the same plain words as today's Set) and
+// stores it: chosen, even when it equals the default. An empty text is stored as empty: the default.
+func SetSetting(ctx context.Context, db *sql.DB, key, value string) error {
+	col, d, err := settingFor(key)
+	if err != nil {
+		return err
+	}
+	v, err := settings.CheckValue(key, value)
+	if err != nil {
+		return &Refused{What: err.Error(), Technical: "settings." + col + " (" + key + ")"}
+	}
+	arg, err := settingArg(d, v)
+	if err != nil {
+		return failure(settingFault, "settings."+col+": the checked value isn't a number", err)
+	}
+	return writeSetting(ctx, db, col, arg)
+}
+
+// ResetSetting empties a setting, so the running HOPS's default applies (and a later release's).
+func ResetSetting(ctx context.Context, db *sql.DB, key string) error {
+	col, _, err := settingFor(key)
+	if err != nil {
+		return err
+	}
+	return writeSetting(ctx, db, col, nil)
+}
+
+func writeSetting(ctx context.Context, db *sql.DB, col string, arg any) error {
+	// The database's own rules hold the same limits as the check before (settings_schema.go), so a
+	// refusal here is a fault, not the admin's mistake.
+	res, err := db.ExecContext(ctx, "UPDATE settings SET "+col+" = ? WHERE id = 1", arg)
+	if err != nil {
+		return failure(settingSaveFailed, "writing settings."+col, err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return failure(settingSaveFailed, "writing settings."+col, err)
+	} else if n != 1 {
+		return failure(settingsRowMissing, "writing settings."+col+": there is no row 1", nil)
+	}
+	return nil
+}
+
+// TrustedProxies is the trusted proxy addresses (empty: none, the default), in address order.
+func TrustedProxies(ctx context.Context, db *sql.DB) ([]string, error) {
+	return readList(ctx, db, "SELECT cidr FROM trusted_proxies ORDER BY cidr")
+}
+
+// SetTrustedProxies replaces the list in one transaction: all of it, or nothing. An empty list is
+// none (the default, so it is also the Reset).
+func SetTrustedProxies(ctx context.Context, db *sql.DB, cidrs []string) error {
+	b, err := json.Marshal(append([]string{}, cidrs...))
+	if err != nil {
+		return failure(settingFault, "encoding the trusted proxies for their check", err)
+	}
+	if _, err := settings.CheckValue(settings.KeyProxyTrustedCIDRs, string(b)); err != nil {
+		return &Refused{What: err.Error(), Technical: "trusted_proxies"}
+	}
+	seen := map[string]bool{}
+	for _, c := range cidrs {
+		if seen[c] {
+			return &Refused{What: fmt.Sprintf(duplicateProxy, c), Technical: "trusted_proxies.cidr is the key"}
+		}
+		seen[c] = true
+	}
+	return replaceList(ctx, db, "trusted_proxies", "INSERT INTO trusted_proxies (cidr) VALUES (?)", len(cidrs),
+		func(i int) []any { return []any{cidrs[i]} })
+}
+
+// SyslogCertificates is the certificates HOPS trusts for syslog over TLS, one each, in the order
+// pasted (empty: none, the default).
+func SyslogCertificates(ctx context.Context, db *sql.DB) ([]string, error) {
+	return readList(ctx, db, "SELECT pem FROM syslog_certificates ORDER BY position")
+}
+
+// SetSyslogCertificates checks what was pasted with syslog's own check (the same words as today) and
+// keeps one row per certificate, in one transaction: all of them, or nothing. Blank is none.
+func SetSyslogCertificates(ctx context.Context, db *sql.DB, pasted string) error {
+	certs, err := syslogsend.ParseCerts(pasted)
+	if err != nil {
+		return &Refused{What: err.Error(), Technical: "syslog_certificates"}
+	}
+	pems := make([]string, len(certs))
+	for i, c := range certs {
+		pems[i] = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Raw}))
+	}
+	return replaceList(ctx, db, "syslog_certificates", "INSERT INTO syslog_certificates (position, pem) VALUES (?, ?)",
+		len(pems), func(i int) []any { return []any{i, pems[i]} })
+}
+
+func readList(ctx context.Context, db *sql.DB, query string) ([]string, error) {
+	rows, err := db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, failure(settingsReadFailed, query, err)
+	}
+	defer func() { _ = rows.Close() }() // read-only; an error reading is returned by rows.Err below
+	var out []string
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, failure(settingsReadFailed, query, err)
+		}
+		out = append(out, v)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, failure(settingsReadFailed, query, err)
+	}
+	return out, nil
+}
+
+func replaceList(ctx context.Context, db *sql.DB, table, insert string, n int, args func(int) []any) error {
+	return inTx(ctx, db, func(q querier) error {
+		if _, err := q.ExecContext(ctx, "DELETE FROM "+table); err != nil {
+			return failure(settingSaveFailed, "clearing "+table, err)
+		}
+		for i := 0; i < n; i++ {
+			if _, err := q.ExecContext(ctx, insert, args(i)...); err != nil {
+				return failure(settingSaveFailed, fmt.Sprintf("writing row %d of %s", i+1, table), err)
+			}
+		}
+		return nil
+	})
+}
+
+// HelpersAddress is the address the HOPS helpers page gives a helper to reach HOPS; "" when none is
+// set. It has its own column and no definition (owner, 2026-11-28: "Its own column, explained").
+func HelpersAddress(ctx context.Context, db *sql.DB) (string, error) {
+	var v sql.NullString
+	err := db.QueryRowContext(ctx, "SELECT helpers_address FROM settings WHERE id = 1").Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", failure(settingsRowMissing, "reading settings.helpers_address: there is no row 1", err)
+	}
+	if err != nil {
+		return "", failure(settingsReadFailed, "reading settings.helpers_address", err)
+	}
+	return v.String, nil
+}
+
+// SetHelpersAddress stores the address for helpers ("" or blank: none, stored empty). The address
+// is as the helpers page's own check left it (today api.normalizeHelperAddress, which stays with its
+// handler until that page switches over).
+func SetHelpersAddress(ctx context.Context, db *sql.DB, addr string) error {
+	var arg any
+	if a := strings.TrimSpace(addr); a != "" {
+		arg = a
+	}
+	return writeSetting(ctx, db, "helpers_address", arg)
+}
+
+// WriteSafeModeCopy writes the named exception beside the database (design §2.7): the port and
+// "Listen on" from the settings row, for the recovery page, which must never open the database. The
+// start-up calls it only after a good start (HOPS listening on the saved address). The copy is never
+// read as a setting. A failure is returned as a *Failure for the start-up to show, never only logged.
+func WriteSafeModeCopy(ctx context.Context, db *sql.DB, dataDir string) error {
+	s, err := ReadSettings(ctx, db)
+	if err != nil {
+		return err
+	}
+	listen, _ := s.Get(settings.KeyServerListen)
+	if err := safemode.RememberAddr(dataDir, s.Int(settings.KeyServerPort), listen.Value); err != nil {
+		return failure(safeModeCopyFailed, "writing "+safemode.LastPortFile+" and "+safemode.LastListenFile, err)
+	}
+	return nil
+}
