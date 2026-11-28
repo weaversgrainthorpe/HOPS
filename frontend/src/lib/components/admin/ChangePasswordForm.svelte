@@ -4,7 +4,7 @@
   import Button from '$lib/components/shared/Button.svelte';
   import PasswordField from '$lib/components/shared/PasswordField.svelte';
   import { changePassword } from '$lib/utils/api';
-  import { validateNewPassword, validateMatch } from '$lib/utils/validation';
+  import { validateNewPassword, validateMatch, NEW_PASSWORD_WORDS } from '$lib/utils/validation';
   import { isBackendOffline } from '$lib/stores/backendStatus';
   import { clearMustChangePassword } from '$lib/stores/auth';
 
@@ -103,7 +103,7 @@
         disabled={isSubmitting}
         invalid={!!newPassword && !newPasswordValidation.valid}
       />
-      <span class="hint" id="password-rules">8 to 72 characters, and different from the current password.</span>
+      <span class="hint" id="password-rules">{NEW_PASSWORD_WORDS}, and different from the current password.</span>
       {#if newPassword && !newPasswordValidation.valid}
         <span class="field-error">{newPasswordValidation.message}</span>
       {/if}

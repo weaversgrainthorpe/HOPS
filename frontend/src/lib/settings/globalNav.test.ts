@@ -52,6 +52,25 @@ describe('holdDeepLink', () => {
     }
   });
 
+  it("lets go at a scroll it didn't make (a scrollbar drag), and keeps holding through its own", () => {
+    let y = 0;
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y });
+    scrolls.mockImplementation(() => { y = 500; });
+    disconnected = false;
+    holdDeepLink('status-checks', document.getElementById('groups')!);
+    resized!(); // the page grew: the hold moves back to the group (y = 500)
+    window.dispatchEvent(new Event('scroll')); // its own scroll: still holding
+    expect(disconnected).toBe(false);
+    y = 820; // the scrollbar dragged
+    window.dispatchEvent(new Event('scroll'));
+    expect(disconnected).toBe(true);
+    scrolls.mockClear();
+    resized!();
+    expect(scrolls).not.toHaveBeenCalled();
+    scrolls.mockImplementation(() => {});
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => 0 });
+  });
+
   it('does nothing for a group that is not on the page', () => {
     const stop = holdDeepLink('nowhere', document.getElementById('groups')!);
     resized?.();

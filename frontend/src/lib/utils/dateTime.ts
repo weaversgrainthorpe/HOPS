@@ -422,7 +422,12 @@ export function withLocalTime(text: string, at: unknown, atText: unknown, shape:
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-/** THE relative time: "just now", "1 minute ago", "12 minutes ago", "3 hours ago", "2 days ago". */
+/**
+ * THE relative time: "just now", "1 minute ago", "12 minutes ago", "3 hours ago", "2 days ago".
+ * The one named exception to the shared wording for lengths of time (formatDuration, hopstime.DurationWords):
+ * an age keeps ONE rough unit, rounded down, so it reads at a glance (owner, 2026-11-28: "Keep one rough unit
+ * (Recommended)"). Don't make it say two units: a length of time that isn't an age uses formatDuration.
+ */
 export function agoText(ms: number): string {
 	const min = Math.floor(Math.max(0, ms) / 60000);
 	if (min < 1) return 'just now';

@@ -113,7 +113,7 @@ test.describe('backend status dot', () => {
     await expect(dot).toHaveAttribute('data-status', 'slow');
     await dot.click();
     const tip = page.getByRole('tooltip');
-    await expect(tip).toContainText('No reply in 15 s');
+    await expect(tip).toContainText('No reply in 15 seconds');
     await expect(tip).not.toContainText(/unreachable|answered with an error/i);
     await expect(page.locator('.greyed-out'), 'not greyed out as if the server were down').toHaveCount(0);
     await expect(tip.getByRole('button', { name: 'Retry' })).toBeVisible();

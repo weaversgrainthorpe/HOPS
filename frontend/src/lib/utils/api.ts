@@ -17,7 +17,7 @@ import { KEPT_HEADER, isKept, noteKept } from './swCache';
 import { isBackendDownStatus } from './errors';
 import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAsset } from './exportResult';
 import { leaseRefusalText } from './editLeaseText';
-import { dateStyleValue, formatTimeOrDateTime, isKnownTime, noteServerDateHeader } from './dateTime';
+import { dateStyleValue, formatDuration, formatTimeOrDateTime, isKnownTime, noteServerDateHeader } from './dateTime';
 import { formatCount } from '$lib/utils/formatCount';
 
 const API_BASE = '/api';
@@ -444,7 +444,7 @@ export const BACKEND_PROBE_TIMEOUT_MS = 15_000;
  */
 export class ProbeTimeoutError extends Error {
   constructor() {
-    super(`No reply in ${BACKEND_PROBE_TIMEOUT_MS / 1000} s`);
+    super(`No reply in ${formatDuration(BACKEND_PROBE_TIMEOUT_MS)}`);
     this.name = 'ProbeTimeoutError';
   }
 }

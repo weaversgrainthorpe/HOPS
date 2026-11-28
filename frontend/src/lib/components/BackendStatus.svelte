@@ -4,6 +4,8 @@
   import { get } from 'svelte/store';
   import { backendStatus } from '$lib/stores/backendStatus';
   import { isOffline } from '$lib/stores/network';
+  import { formatDuration } from '$lib/utils/dateTime';
+  import { BACKEND_PROBE_TIMEOUT_MS } from '$lib/utils/api';
 
   // A small status dot for the page header: green online, red offline (can't reach it),
   // amber degraded (reached, but it answered with an error), grey while checking. The version and
@@ -105,7 +107,7 @@
         <span>Can't reach the HOPS server. Check that it's running, then press Retry.</span>
         <ActionButton action="retry" small class="retry-btn" onclick={() => backendStatus.check()} />
       {:else if $backendStatus.status === 'slow'}
-        <span>No reply in 15 s</span>
+        <span>No reply in {formatDuration(BACKEND_PROBE_TIMEOUT_MS)}</span>
         <ActionButton action="retry" small class="retry-btn" onclick={() => backendStatus.check()} />
       {:else if $backendStatus.status === 'error'}
         <span>{$backendStatus.problem ?? 'HOPS answered with an error. See Settings › Logs.'}</span>

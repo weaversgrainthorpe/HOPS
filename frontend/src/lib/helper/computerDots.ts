@@ -11,7 +11,7 @@
 //   again at once (the answer for the other side is dropped first).
 
 import { writable, get, type Readable } from 'svelte/store';
-import { hopsNow } from '$lib/utils/dateTime';
+import { formatDuration, hopsNow } from '$lib/utils/dateTime';
 import { RunError, runApi, type ComputerState } from './runApi';
 import { isAuthenticated } from '$lib/stores/auth';
 
@@ -78,7 +78,7 @@ export function createComputerDots(deps: ComputerDotsDeps): ComputerDots {
 		const timedOut = new Promise<never>((_, reject) => {
 			timer = setTimeout(() => {
 				ctl.abort();
-				reject(new RunError('unreachable', { reason: `HOPS didn't answer within ${Math.round(timeoutMs / 1000)} s.` }));
+				reject(new RunError('unreachable', { reason: `HOPS didn't answer within ${formatDuration(timeoutMs)}.` }));
 			}, timeoutMs);
 		});
 		let next: DashboardComputers;

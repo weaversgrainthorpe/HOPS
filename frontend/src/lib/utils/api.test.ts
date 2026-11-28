@@ -248,7 +248,7 @@ describe('getBackendVersion', () => {
 		const e = await p;
 		expect(e).toBeInstanceOf(ProbeTimeoutError);
 		expect(e).not.toBeInstanceOf(TypeError);
-		expect(String(e.message)).toBe('No reply in 15 s');
+		expect(String(e.message)).toBe('No reply in 15 seconds');
 	});
 
 	it('an answer in time is returned', async () => {

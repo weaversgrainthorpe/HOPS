@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { TextColorMode } from '$lib/generated/lists';
   import { clamp01 } from '$lib/utils/opacity';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Button from '$lib/components/shared/Button.svelte';
@@ -84,7 +85,7 @@
     textOpacity?: number;
     iconOpacity?: number;
     /** Auto (missing), Light or Dark: the one text rule, as tiles and folders. */
-    textColor?: 'auto' | 'light' | 'dark';
+    textColor?: TextColorMode;
     background?: Background;
     statusChecksEnabled?: unknown;
   }

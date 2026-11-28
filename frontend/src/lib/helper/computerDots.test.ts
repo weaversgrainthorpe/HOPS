@@ -101,7 +101,7 @@ describe('asks that hang, a page back from hidden, an old answer after a re-watc
 		await vi.advanceTimersByTimeAsync(COMPUTER_ASK_TIMEOUT_MS);
 		const dot = dotFor({ id: 't1' }, get(d.dots).d1, true);
 		expect(dot.look).toBe('unsure');
-		expect(dot.text).toContain("HOPS didn't answer within 10 s.");
+		expect(dot.text).toContain("HOPS didn't answer within 10 seconds.");
 		expect(signals[1].aborted).toBe(true); // the request itself is ended, not left holding a connection
 	});
 

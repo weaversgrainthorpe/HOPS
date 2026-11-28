@@ -95,7 +95,9 @@ describe('validateNewPassword', () => {
     expect(validateNewPassword('1234567').valid).toBe(false);
     expect(validateNewPassword('12345678').valid).toBe(true);
     expect(validateNewPassword('x'.repeat(72)).valid).toBe(true);
-    expect(validateNewPassword('x'.repeat(73))).toEqual({ valid: false, message: 'Password must be at most 72 characters' });
+    // The maximum is in bytes (bcrypt's), so the words say fewer fit with accents or emoji, as the server's do.
+    expect(validateNewPassword('x'.repeat(73))).toEqual({ valid: false, message: 'Password must be at most 72 characters (fewer if it has accents or emoji)' });
+    expect(validateNewPassword('😀'.repeat(19))).toEqual({ valid: false, message: 'Password must be at most 72 characters (fewer if it has accents or emoji)' });
     expect(validateNewPassword('é'.repeat(37)).valid).toBe(false); // 74 bytes
   });
 });

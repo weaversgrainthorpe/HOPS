@@ -5,6 +5,7 @@ const getBackendVersion = vi.fn();
 vi.mock('$lib/utils/api', async () => ({
 	HttpStatusError: (await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api')).HttpStatusError,
 	ProbeTimeoutError: (await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api')).ProbeTimeoutError,
+	BACKEND_PROBE_TIMEOUT_MS: (await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api')).BACKEND_PROBE_TIMEOUT_MS,
 	getBackendVersion: (...a: unknown[]) => getBackendVersion(...a)
 }));
 
@@ -147,7 +148,7 @@ describe('BackendStatus header dot', () => {
 			expect(dot.getAttribute('data-status')).toBe('slow');
 			await fireEvent.click(dot);
 			const tip = screen.getByRole('tooltip').textContent ?? '';
-			expect(tip).toMatch(/No reply in 15 s/);
+			expect(tip).toMatch(/No reply in 15 seconds/);
 			expect(tip).not.toMatch(/Can't reach the HOPS server|answered with an error/i);
 			expect(screen.getByRole('button', { name: /retry/i })).toBeTruthy();
 		});

@@ -17,7 +17,7 @@
  * visible note.
  */
 
-import { MIN_TEXT_CONTRAST, alphaOf, autoTextFor, contrastRatio, drawnFill, parseHex, ratio, textColourOn, type Rgb } from '../utils/colorContrast';
+import { MIN_TEXT_CONTRAST, alphaOf, autoTextFor, contrastRatio, drawnFill, parseHex, ratio, textColourOn, type Rgb, type TextColorMode } from '../utils/colorContrast';
 
 /** WCAG AA for normal text (the one shared value). */
 export { MIN_TEXT_CONTRAST, contrastRatio };
@@ -120,7 +120,7 @@ export function colourBackgroundText(
 }
 
 export function deriveFolderColours(
-  color?: string | null, textColor?: 'auto' | 'light' | 'dark' | string, themeSurface?: string | null,
+  color?: string | null, textColor?: TextColorMode | string, themeSurface?: string | null,
   seeThrough = false
 ): FolderColours {
   const given = typeof color === 'string' && color.trim() !== '';

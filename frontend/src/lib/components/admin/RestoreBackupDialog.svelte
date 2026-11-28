@@ -9,7 +9,7 @@
   import Modal from '$lib/components/shared/Modal.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PasswordField from '$lib/components/shared/PasswordField.svelte';
-  import { validateNewPassword, validateMatch } from '$lib/utils/validation';
+  import { validateNewPassword, validateMatch, NEW_PASSWORD_WORDS } from '$lib/utils/validation';
   import { readAlsoAffected, CHECKING_TEXT } from '$lib/settings/alsoAffected';
   import { onMount } from 'svelte';
 
@@ -75,7 +75,7 @@
         describedby="restore-password-rules"
         invalid={!!password && !passwordCheck.valid}
       />
-      <span class="hint" id="restore-password-rules">8 to 72 characters.</span>
+      <span class="hint" id="restore-password-rules">{NEW_PASSWORD_WORDS}.</span>
       {#if password && !passwordCheck.valid}
         <span class="field-error">{passwordCheck.message}</span>
       {/if}

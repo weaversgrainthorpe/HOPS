@@ -1,4 +1,11 @@
 <script lang="ts" module>
+  import { BACKGROUND_FITS, type BackgroundFit } from '$lib/generated/lists';
+  /** Each picture fit's button, in the server's order (store.BackgroundFits). */
+  const FIT_LOOKS: Record<BackgroundFit, { icon: string; label: string }> = {
+    cover: { icon: 'mdi:arrow-expand-all', label: 'Cover' },
+    contain: { icon: 'mdi:fit-to-screen', label: 'Contain' },
+    fill: { icon: 'mdi:arrow-expand', label: 'Fill' }
+  };
   /** Per-level wording. The dialog title lives here; the on/off wording is in the markup. */
   export const LEVEL_TEXT = {
     dashboard: { title: 'Dashboard background' },
@@ -142,7 +149,7 @@
   const showPictureControls = $derived(!pictureOrBehind || folderChoice === 'picture');
   const keptPicture = $derived(backgroundType === 'image' || backgroundType === 'slideshow');
   // svelte-ignore state_referenced_locally
-  let backgroundFit = $state<'cover' | 'contain' | 'fill'>(
+  let backgroundFit = $state<BackgroundFit>(
     background?.fit || 'cover'
   );
   // svelte-ignore state_referenced_locally
@@ -531,18 +538,12 @@
     <!-- svelte-ignore a11y_label_has_associated_control -->
     <label id="image-fit-label">Image fit</label>
     <div class="fit-buttons" role="group" aria-labelledby="image-fit-label" aria-describedby="image-fit-hint">
-      <button class="fit-btn" class:active={backgroundFit === 'cover'} onclick={() => backgroundFit = 'cover'}>
-        <Icon icon="mdi:arrow-expand-all" width="20" />
-        <span>Cover</span>
-      </button>
-      <button class="fit-btn" class:active={backgroundFit === 'contain'} onclick={() => backgroundFit = 'contain'}>
-        <Icon icon="mdi:fit-to-screen" width="20" />
-        <span>Contain</span>
-      </button>
-      <button class="fit-btn" class:active={backgroundFit === 'fill'} onclick={() => backgroundFit = 'fill'}>
-        <Icon icon="mdi:arrow-expand" width="20" />
-        <span>Fill</span>
-      </button>
+      {#each BACKGROUND_FITS as fit (fit)}
+        <button class="fit-btn" class:active={backgroundFit === fit} onclick={() => backgroundFit = fit}>
+          <Icon icon={FIT_LOOKS[fit].icon} width="20" />
+          <span>{FIT_LOOKS[fit].label}</span>
+        </button>
+      {/each}
     </div>
     <p class="hint" id="image-fit-hint">{BACKGROUND_HINTS.fit[backgroundFit]}</p>
   </div>

@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import type { FolderMinimisedIcon, TextColorMode } from '$lib/generated/lists';
   import type { FolderNode } from '$lib/types/layout';
   import type { Background } from '$lib/types';
   /**
@@ -113,7 +114,7 @@
   // svelte-ignore state_referenced_locally
   let iconOpacity = $state<number | undefined>(folder.iconOpacity);
   // svelte-ignore state_referenced_locally
-  let textColor = $state<'auto' | 'light' | 'dark'>(folder.textColor ?? 'auto');
+  let textColor = $state<TextColorMode>(folder.textColor ?? 'auto');
   // svelte-ignore state_referenced_locally
   let display = $state<'expanded' | 'collapsed'>(folder.display === 'collapsed' ? 'collapsed' : 'expanded');
   // svelte-ignore state_referenced_locally
@@ -121,10 +122,10 @@
   // What a closed folder shows: its items' icons 2 × 2 (the default, key absent) or 3 × 3, or a folder icon
   // (its own icon, or a plain folder icon when none is set).
   // svelte-ignore state_referenced_locally
-  let minimisedIcon = $state<'contents' | 'contents9' | 'own'>(
+  let minimisedIcon = $state<FolderMinimisedIcon>(
     folder.minimisedIcon === 'own' || folder.minimisedIcon === 'contents9' ? folder.minimisedIcon : 'contents'
   );
-  const CLOSED_SHOWS: { value: 'own' | 'contents' | 'contents9'; label: string }[] = [
+  const CLOSED_SHOWS: { value: FolderMinimisedIcon; label: string }[] = [
     { value: 'own', label: 'A folder icon' },
     { value: 'contents', label: "Icons of what's inside, 2 × 2" },
     { value: 'contents9', label: "Icons of what's inside, 3 × 3" }

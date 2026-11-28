@@ -70,23 +70,34 @@ export function jumpToGroup(id: string, opts: { updateHash?: boolean; behaviour?
  * A deep link (/settings/global#status-checks) moves to its group once, but the page above it is still
  * being drawn (the time zone map, the settings coming in), so it grows and pushes the group down the
  * window, and another group ends up highlighted. Keep moving back to the group each time the page
- * changes size, until you scroll yourself (a wheel, a touch, a key or a press). Event-driven: one
+ * changes size, until you scroll yourself (a wheel, a touch, a key, a press, or any scroll the hold
+ * didn't make, such as dragging the scrollbar). Event-driven: one
  * ResizeObserver, no timers. Returns the stop.
  */
 export function holdDeepLink(id: string, container: HTMLElement): () => void {
 	if (typeof ResizeObserver === 'undefined') return () => {};
 	const events = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
 	let stopped = false;
+	// Where the hold's own (instant) jump left the page: any other scroll position is yours (a scrollbar
+	// drag fires none of the events above), and lets go.
+	let heldY = window.scrollY;
 	const ro = new ResizeObserver(() => {
-		if (!stopped) jumpToGroup(id, { updateHash: false, behaviour: 'auto' });
+		if (stopped) return;
+		jumpToGroup(id, { updateHash: false, behaviour: 'auto' });
+		heldY = window.scrollY;
 	});
+	const onScroll = () => {
+		if (window.scrollY !== heldY) stop();
+	};
 	const stop = () => {
 		if (stopped) return;
 		stopped = true;
 		ro.disconnect();
 		for (const ev of events) window.removeEventListener(ev, stop);
+		window.removeEventListener('scroll', onScroll);
 	};
 	for (const ev of events) window.addEventListener(ev, stop, { passive: true });
+	window.addEventListener('scroll', onScroll, { passive: true });
 	ro.observe(container);
 	return stop;
 }

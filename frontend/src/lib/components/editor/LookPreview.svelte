@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import type { TextColorMode } from '$lib/generated/lists';
   import { contrastRatio, deriveFolderColours } from '$lib/layout/folderColours';
 
   /** The light, neutral card every look preview sits on, in both themes. */
@@ -37,7 +38,7 @@
     shape: FolderShape;
     tabPosition: TabPosition;
     color?: string;
-    textColor?: 'auto' | 'light' | 'dark';
+    textColor?: TextColorMode;
   }
   let { shape, tabPosition, color, textColor }: Props = $props();
 

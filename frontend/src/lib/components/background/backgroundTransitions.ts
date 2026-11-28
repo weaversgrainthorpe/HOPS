@@ -14,13 +14,12 @@ export type { TransitionName };
 
 export const TRANSITION_DEFAULT = 'crossfade';
 
-/** The concrete effects 'random' picks from (every name except 'random' and 'none'). */
-export const RANDOM_POOL: readonly TransitionName[] = [
-  'crossfade', 'slide', 'slide-up', 'slide-down', 'zoom', 'zoom-out',
-  'fade-black', 'blur', 'flip', 'kenburns', 'wipe', 'swirl',
-  'dissolve', 'flash', 'glitch', 'curtain', 'circle', 'diamond'
-];
-
+/**
+ * The effects 'random' picks from: every name the server knows (store.BackgroundTransitions, generated) but
+ * 'random' itself (it would pick itself) and 'none' (no effect is not an effect to pick). A new transition in
+ * Go is picked by Random with no change here.
+ */
+export const RANDOM_POOL: readonly TransitionName[] = BACKGROUND_TRANSITIONS.filter((t) => t !== 'random' && t !== 'none');
 const KNOWN = new Set<string>(BACKGROUND_TRANSITIONS);
 
 /** Old names HOPS once stored -> the name each stands for (exact, case-sensitive matches only). */

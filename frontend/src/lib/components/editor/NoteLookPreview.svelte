@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { TextColorMode } from '$lib/generated/lists';
   /**
    * One note look's preview in the tile dialog's picker (Task 108), as the folder dialog's LookPreview: the
    * shape in the note's colour on the same light neutral card (PREVIEW_CARD), so every look reads whatever
@@ -15,7 +16,7 @@
   interface Props {
     shape: NoteShape;
     color?: string;
-    textColor?: 'auto' | 'light' | 'dark';
+    textColor?: TextColorMode;
     /** A Pinned note's pin and a Taped note's tape (Task 111): the pin and tape pickers show each choice. */
     pin?: NotePin;
     pinColor?: string;
