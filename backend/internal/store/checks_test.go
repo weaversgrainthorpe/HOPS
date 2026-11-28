@@ -1,0 +1,458 @@
+package store
+
+import (
+	"database/sql"
+	"fmt"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+const (
+	shaA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	shaB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+)
+
+// fixture is one valid row in every table (two where a rule needs both forms), with the optional
+// columns filled where they can be, so that changing one value breaks one rule. Made-up names only.
+var fixture = []string{
+	`INSERT INTO picture_files VALUES ('` + shaA + `', 'image/png', 10, 1), ('` + shaB + `', 'image/jpeg', 20, 1)`,
+	`INSERT INTO icon_categories VALUES (1, NULL, 'Mine', NULL, NULL, 0)`,
+	`INSERT INTO background_categories VALUES (1, NULL, 'Mine', NULL, NULL, 0)`,
+	`INSERT INTO discovery_categories VALUES (1, 'media', NULL, NULL, NULL, NULL)`,
+	`INSERT INTO icons VALUES (1, 'mdi:home', NULL, NULL, NULL, '#abc', 1), (2, NULL, '` + shaA + `', 'Plex', 1, NULL, 1)`,
+	`INSERT INTO backgrounds VALUES (1, NULL, '` + shaB + `', 'Beach', 1, 1), (2, 'preset:sunset.jpg', NULL, NULL, NULL, 1)`,
+	`INSERT INTO dashboards VALUES ('d1', 'Home', '/home', 0, 1, 0, 'medium', 'Left', 'own', 'My title', 0, 5, 10, 15, 1)`,
+	`INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d2', 'Media', '/media', 1, 1)`,
+	`INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 1, 'linux', 'amd64', '1.0.0', 'hops')`,
+	`INSERT INTO tabs VALUES ('t1', 'd1', 0, 'Main', 'icon', 1, '#123', '#456', 0.5, 0.5, 0.5, 'auto', 0)`,
+	`INSERT INTO items VALUES ('f1', 'folder', 't1', NULL, 0, 0, 0, 'medium', 'Media', NULL, NULL, NULL, '#111', '#222', 0.5, 0.5, 0.5, 'light')`,
+	`INSERT INTO folders VALUES ('f1', 'folder', 1, 8, 8, 'medium', 'own', NULL, NULL, 'folder-flat', 'left', 'contents', 1, 0)`,
+	`INSERT INTO items VALUES ('l1', 'link', 't1', NULL, 1, 8, 0, 'medium', 'Plex', 'Films', 'icon', 2, NULL, NULL, NULL, NULL, NULL, NULL)`,
+	`INSERT INTO link_tiles VALUES ('l1', 'link', 'http://nas.example.lan', 'http://nas.example.com', 'newtab', 1, 5, 'OK')`,
+	`INSERT INTO link_tile_up_codes VALUES ('l1', 200, 299)`,
+	`INSERT INTO items VALUES ('n1', 'note', NULL, 'f1', 0, NULL, NULL, NULL, 'Note', NULL, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
+	`INSERT INTO note_tiles VALUES ('n1', 'note', 'pinned', 'push', '#abc', 'brass', 'left', 1, NULL, NULL, NULL, 6, 4)`,
+	`INSERT INTO items VALUES ('s1', 'script', 't1', NULL, 2, 16, 0, 'small', 'Back up', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
+	`INSERT INTO script_tiles VALUES ('s1', 'script', 'h1', 'backup.sh', 1, 'run', 5, 1)`,
+	`INSERT INTO background_choices VALUES (1, 'd1', NULL, NULL, 'picture', NULL, 1, 0.5, 'cover', 0.5, 5, NULL, NULL, NULL),
+		(2, NULL, 't1', NULL, 'slideshow', NULL, NULL, 1, 'contain', 0.2, 2, 10, 'crossfade', 1.5),
+		(3, NULL, NULL, 'f1', 'colour', '#000', NULL, 1, NULL, NULL, NULL, NULL, NULL, NULL)`,
+	`INSERT INTO slideshow_pictures VALUES (2, 0, 1)`,
+	`INSERT INTO tile_status VALUES ('l1', 'down', 1, 20, 'timeout', NULL, 'read tcp: i/o timeout', 1)`,
+	`INSERT INTO trusted_proxies VALUES ('192.168.1.0/24')`,
+	`INSERT INTO syslog_certificates VALUES (0, '-----BEGIN CERTIFICATE-----x')`,
+	`INSERT INTO backups VALUES (1, 'hops-backup-2026-11-28_14-02-00Z.db.gz', 1, NULL, 'before-upgrade', '3.2.0', 1, 0, NULL, NULL, 100)`,
+	`INSERT INTO backup_pictures VALUES (1, '` + shaA + `')`,
+	`INSERT INTO db_health VALUES (1, 1, 'sound', NULL, NULL, NULL)`,
+	`INSERT INTO notices VALUES (1, 'backup-failed', 'hops-backup-x', 1, 1, 1, 'disk full')`,
+	`INSERT INTO notice_items VALUES (1, 0, 'Plex', NULL)`,
+	`INSERT INTO once_done VALUES ('first-start', 1)`,
+	`INSERT INTO data_facts VALUES (1, '3.2.0', 1)`,
+	`INSERT INTO admin VALUES (1, 'admin', 'hash', 0)`,
+	`INSERT INTO sessions VALUES (x'aa', 1, 1, 2)`,
+	`INSERT INTO server_secrets VALUES ('csrf', x'bb', 1)`,
+	`INSERT INTO version_check VALUES (1, 1, 'ok', NULL, '3.2.0', 'https://example.com/release', 1)`,
+	`INSERT INTO helper_codes VALUES (x'cc', 1, NULL)`,
+	`INSERT INTO helper_move_keys VALUES ('h1', x'dd')`,
+	`INSERT INTO picture_removals VALUES (1, 1, 'import', 'old.json', 0, 0)`,
+	`INSERT INTO removed_pictures VALUES (1, 0, 'icon', 'https://example.com/a.png', 'missing', NULL)`,
+	`INSERT INTO removed_picture_uses VALUES (1, 0, 0, 'Home', 'tab "Main" › tile "Plex"')`,
+}
+
+func seeded(t *testing.T) *sql.DB {
+	t.Helper()
+	db := created(t)
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range fixture {
+		if _, err := tx.Exec(q); err != nil {
+			t.Fatalf("fixture %s: %v", q, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM pragma_foreign_key_check`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("the fixture breaks %d foreign keys (%v)", n, err)
+	}
+	return db
+}
+
+func TestFixtureFillsEveryTable(t *testing.T) {
+	db := seeded(t)
+	for name := range wantTables {
+		var n int
+		if err := db.QueryRow(`SELECT count(*) FROM ` + name).Scan(&n); err != nil || n == 0 {
+			t.Errorf("table %s has %d rows in the fixture (%v)", name, n, err)
+		}
+	}
+}
+
+// badCase is one change that must be refused by one named CHECK rule.
+type badCase struct {
+	rule  string // the CHECK's name: "<table>.<column>: <rule>" or "<table>: <rule>"
+	table string
+	where string // which row; "" = the table's first row
+	set   string // the SET clause
+}
+
+// tableCases are the rules that join columns (and the column rules written as SQL of their own):
+// each one broken on purpose.
+var tableCases = []badCase{
+	{"dashboards: header_title_text set exactly when header_title is own", "dashboards", "", "header_title = NULL"},
+	{"dashboards: header_title_text set exactly when header_title is own", "dashboards", "", "header_title_text = NULL"},
+	{"dashboards.path: one leading slash, then the rest", "dashboards", "", "path = 'home'"},
+	{"dashboards.path: one leading slash, then the rest", "dashboards", "", "path = '//home'"},
+	{"dashboards.path: one leading slash, then the rest", "dashboards", "", "path = '/'"},
+	{"dashboards.status_checks_enabled: empty to follow the global setting, or 0 to turn checks off", "dashboards", "", "status_checks_enabled = 1"},
+	{"tabs: icon_id set exactly when icon_choice is icon", "tabs", "", "icon_choice = 'none'"},
+	{"tabs: icon_id set exactly when icon_choice is icon", "tabs", "", "icon_id = NULL"},
+	{"items: exactly one parent, a tab or a folder", "items", "id = 'f1'", "parent_folder_id = 'f1'"},
+	{"items: exactly one parent, a tab or a folder", "items", "id = 'n1'", "parent_folder_id = NULL"},
+	{"items: x and y set exactly for an item on a tab", "items", "id = 'f1'", "x = NULL"},
+	{"items: x and y set exactly for an item on a tab", "items", "id = 'n1'", "y = 0"},
+	{"items: icon_id set exactly when icon_choice is icon", "items", "id = 'f1'", "icon_id = 1"},
+	{"items: icon_id set exactly when icon_choice is icon", "items", "id = 'l1'", "icon_choice = NULL"},
+	{"folders: open_w and open_h set together", "folders", "", "open_h = NULL"},
+	{"folders: max_cols and max_rows set together", "folders", "", "max_cols = 3"},
+	{"link_tile_up_codes: from_code no more than to_code", "link_tile_up_codes", "", "from_code = 300"},
+	{"note_tiles: a pin, its colour, metal and place, and a droop only on a pinned note", "note_tiles", "", "shape = 'plain'"},
+	{"note_tiles: a pin, its colour, metal and place, and a droop only on a pinned note", "note_tiles", "", "shape = NULL"},
+	{"note_tiles: a droop only with the pin at the left or right", "note_tiles", "", "pin_at = 'centre'"},
+	{"note_tiles: tape only on a taped note", "note_tiles", "", "tape = 'top'"},
+	{"note_tiles: a tail only on a speech or thought bubble", "note_tiles", "", "tail = 'left'"},
+	{"note_tiles: a fold only on a sticky note", "note_tiles", "", "fold = 'right'"},
+	{"note_tiles: wide_w and wide_h set together", "note_tiles", "", "wide_h = NULL"},
+	{"script_tiles.script_name: 1 to 200 characters, with no / or \\", "script_tiles", "", "script_name = ''"},
+	{"script_tiles.script_name: 1 to 200 characters, with no / or \\", "script_tiles", "", "script_name = '" + strings.Repeat("a", 201) + "'"},
+	{"script_tiles.script_name: 1 to 200 characters, with no / or \\", "script_tiles", "", "script_name = '../x.sh'"},
+	{"script_tiles.script_name: 1 to 200 characters, with no / or \\", "script_tiles", "", `script_name = 'a\b.sh'`},
+	{"picture_files.sha256: 64 lower-case hex digits", "picture_files", "", "sha256 = 'abc'"},
+	{"picture_files.sha256: 64 lower-case hex digits", "picture_files", "", "sha256 = '" + strings.Repeat("A", 64) + "'"},
+	{"picture_files.sha256: 64 lower-case hex digits", "picture_files", "", "sha256 = '" + strings.Repeat("g", 64) + "'"},
+	{"icons.builtin_key: a set and a name, e.g. mdi:home", "icons", "id = 1", "builtin_key = 'mdihome'"},
+	{"icons.builtin_key: a set and a name, e.g. mdi:home", "icons", "id = 1", "builtin_key = ':home'"},
+	{"icons: a built-in or a picture of yours, never both or neither", "icons", "id = 1", "picture_sha256 = '" + shaB + "'"},
+	{"icons: a built-in or a picture of yours, never both or neither", "icons", "id = 1", "builtin_key = NULL"},
+	{"icons: a colour only on a built-in", "icons", "id = 2", "colour = '#abc'"},
+	{"icons: yours always has a name and a category", "icons", "id = 2", "category_id = NULL"},
+	{"icons: yours always has a name and a category", "icons", "id = 2", "name = NULL"},
+	{"backgrounds.builtin_key: preset: and a name", "backgrounds", "id = 2", "builtin_key = 'sunset.jpg'"},
+	{"backgrounds.builtin_key: preset: and a name", "backgrounds", "id = 2", "builtin_key = 'preset:'"},
+	{"backgrounds: a built-in or a picture of yours, never both or neither", "backgrounds", "id = 1", "builtin_key = 'preset:x'"},
+	{"backgrounds: yours always has a name and a category", "backgrounds", "id = 1", "name = NULL"},
+	{"backgrounds: yours always has a name and a category", "backgrounds", "id = 1", "category_id = NULL"},
+	{"icon_categories: icon_id set exactly when icon_choice is icon", "icon_categories", "", "icon_id = 1"},
+	{"icon_categories: yours always has a name and a place", "icon_categories", "", "position = NULL"},
+	{"background_categories: icon_id set exactly when icon_choice is icon", "background_categories", "", "icon_choice = 'icon'"},
+	{"background_categories: yours always has a name and a place", "background_categories", "", "name = NULL"},
+	{"discovery_categories: icon_id set exactly when icon_choice is icon", "discovery_categories", "", "icon_id = 2"},
+	{"discovery_categories: yours always has a name and a place", "discovery_categories", "", "builtin_key = NULL"},
+	{"background_choices: exactly one of a dashboard, a tab or a folder", "background_choices", "id = 1", "dashboard_id = NULL"},
+	{"background_choices: exactly one of a dashboard, a tab or a folder", "background_choices", "id = 2", "dashboard_id = 'd2'"},
+	{"background_choices: colour set exactly for a colour background", "background_choices", "id = 1", "colour = '#000'"},
+	{"background_choices: colour set exactly for a colour background", "background_choices", "id = 3", "colour = NULL"},
+	{"background_choices: picture_id set exactly for a picture background", "background_choices", "id = 1", "picture_id = NULL"},
+	{"background_choices: picture_id set exactly for a picture background", "background_choices", "id = 2", "picture_id = 1"},
+	{"background_choices: no fit or overlay on a colour background", "background_choices", "id = 3", "fit = 'cover'"},
+	{"background_choices: no fit or overlay on a colour background", "background_choices", "id = 3", "overlay_blur = 1"},
+	{"background_choices: slide time and transition only on a slideshow", "background_choices", "id = 1", "slide_seconds = 5"},
+	{"background_choices: slide time and transition only on a slideshow", "background_choices", "id = 1", "transition = 'zoom'"},
+	{"tile_status: failing_since only while not up", "tile_status", "", "state = 'up'"},
+	{"syslog_certificates.pem: a certificate, from -----BEGIN CERTIFICATE-----", "syslog_certificates", "", "pem = 'MIIB'"},
+	{"backups.file_name: hops-backup-<time>.db.gz or .db", "backups", "", "file_name = 'x.db'"},
+	{"backups.file_name: hops-backup-<time>.db.gz or .db", "backups", "", "file_name = 'hops-backup-1.zip'"},
+	{"backups: upgrade_to only on a before-upgrade backup", "backups", "", "reason = 'startup'"},
+	{"backups: added_at set exactly for an added backup", "backups", "", "added_at = 1"},
+	{"backups: added_at set exactly for an added backup", "backups", "", "reason = 'added', upgrade_to = NULL"},
+	{"backups: damaged_at and damage_detail set together", "backups", "", "damaged_at = 1"},
+	{"db_health: last_full_check_at and last_full_check set together", "db_health", "", "last_full_check = NULL"},
+	{"db_health: when, how and what damage was found set together", "db_health", "", "damaged_at = 1"},
+	{"db_health: when, how and what damage was found set together", "db_health", "", "damaged_at = 1, damaged_found_by = 'full-check'"},
+	{"notices.kind: a kind HOPS's code names, starting with a lower-case letter", "notices", "", "kind = 'Backup'"},
+	{"notices.kind: a kind HOPS's code names, starting with a lower-case letter", "notices", "", "kind = ''"},
+	{"version_check: failure_detail set exactly when the last try failed", "version_check", "", "last_try = 'failed'"},
+	{"version_check: failure_detail set exactly when the last try failed", "version_check", "", "failure_detail = 'x'"},
+	{"version_check: latest_version and latest_known_at set together", "version_check", "", "latest_known_at = NULL"},
+	{"helpers: last_hello_at and hello_protocol set together", "helpers", "", "hello_protocol = NULL"},
+	{"picture_removals: file_name set exactly for an import", "picture_removals", "", "event = 'upgrade'"},
+	{"picture_removals: file_name set exactly for an import", "picture_removals", "", "file_name = NULL"},
+}
+
+// columnCases makes the bad values for a column rule of a standard kind (a choice, yes/no, a
+// colour, a range…); a column rule written as SQL of its own needs its cases in tableCases.
+func columnCases(table string, c Col) []badCase {
+	rule := c.CheckName(table)
+	one := func(v string) badCase { return badCase{rule, table, "", c.Name + " = " + v} }
+	num := func(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+	switch c.kind {
+	case ruleChoice:
+		return []badCase{one("'no-such-choice'"), one("''")}
+	case ruleYesNo:
+		return []badCase{one("2"), one("-1")}
+	case ruleColour:
+		return []badCase{one("'red'"), one("'#ABC'"), one("'#abcd'"), one("'abc'")}
+	case ruleRange:
+		step := 1.0
+		if strings.HasPrefix(c.Decl, "REAL") {
+			step = 0.01
+		}
+		return []badCase{one(num(c.lo - step)), one(num(c.hi + step))}
+	case ruleAtLeast:
+		return []badCase{one(num(c.lo - 1))}
+	case ruleLength:
+		return []badCase{one("'" + strings.Repeat("a", int(c.lo)-1) + "'"), one("'" + strings.Repeat("a", int(c.hi)+1) + "'")}
+	case ruleNotEmpty:
+		return []badCase{one("''")}
+	case ruleNotBlank:
+		return []badCase{one("''"), one("'   '")}
+	case ruleOneRow:
+		return []badCase{one("2")}
+	}
+	return nil
+}
+
+func TestEveryCheckRefusesItsBadValue(t *testing.T) {
+	tables, err := Schema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := seeded(t)
+	cases := append([]badCase(nil), tableCases...)
+	names := map[string]bool{}
+	for _, tb := range tables {
+		for _, c := range tb.Cols {
+			if c.Expr == "" {
+				continue
+			}
+			n := c.CheckName(tb.Name)
+			if names[n] {
+				t.Errorf("two rules share the name %q", n)
+			}
+			names[n] = true
+			cases = append(cases, columnCases(tb.Name, c)...)
+		}
+		for _, k := range tb.Checks {
+			n := k.Name(tb.Name)
+			if names[n] {
+				t.Errorf("two rules share the name %q", n)
+			}
+			names[n] = true
+		}
+	}
+	tried := map[string]int{}
+	for _, bc := range cases {
+		if !names[bc.rule] {
+			t.Errorf("a case names a rule the schema doesn't have: %q", bc.rule)
+			continue
+		}
+		tried[bc.rule]++
+		err := inRolledBack(t, db, func(tx *sql.Tx) error {
+			where := bc.where
+			if where == "" {
+				where = "rowid = (SELECT min(rowid) FROM " + bc.table + ")"
+			}
+			res, err := tx.Exec("UPDATE " + bc.table + " SET " + bc.set + " WHERE " + where)
+			if err == nil {
+				if n, _ := res.RowsAffected(); n != 1 {
+					return fmt.Errorf("the case changed %d rows, not 1", n)
+				}
+			}
+			return err
+		})
+		want := "CHECK constraint failed: " + bc.rule
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s SET %s: got %v\n    want a refusal naming %q", bc.table, bc.set, err, bc.rule)
+		}
+	}
+	for n := range names {
+		if tried[n] == 0 {
+			t.Errorf("no case breaks the rule %q", n)
+		}
+	}
+	// Every CHECK of design §2 for these tables. A rule dropped from the schema would take its own
+	// generated cases with it, so the number is pinned: a change here is a change to the design.
+	if len(names) != 217 {
+		t.Errorf("the schema has %d named rules, the design 217", len(names))
+	}
+	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
+}
+
+// Every value of every choice list is accepted by its own rule (a list typed wrong refuses a good value).
+func TestEveryChoiceAcceptsItsWholeList(t *testing.T) {
+	tables, err := Schema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := seeded(t)
+	n := 0
+	for _, tb := range tables {
+		for _, c := range tb.Cols {
+			if c.kind != ruleChoice {
+				continue
+			}
+			for _, v := range c.Choices {
+				n++
+				err := inRolledBack(t, db, func(tx *sql.Tx) error {
+					_, err := tx.Exec("UPDATE "+tb.Name+" SET "+c.Name+" = ? WHERE rowid = (SELECT min(rowid) FROM "+tb.Name+")", v)
+					return err
+				})
+				if err != nil && strings.Contains(err.Error(), c.CheckName(tb.Name)) {
+					t.Errorf("%s.%s refuses %q from its own list: %v", tb.Name, c.Name, v, err)
+				}
+			}
+		}
+	}
+	if n < 100 {
+		t.Errorf("only %d choice values tried; the lists look empty", n)
+	}
+}
+
+func inRolledBack(t *testing.T, db *sql.DB, f func(*sql.Tx) error) error {
+	t.Helper()
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	return f(tx)
+}
+
+// fkCase deletes a parent row and says what must happen to the child.
+type fkCase struct {
+	child, cols, parent string // the foreign key: child(cols) → parent
+	setup               []string
+	del                 string // the DELETE of the parent
+	restrict            bool   // true: the delete is refused; false: the child row goes with it
+	childLeft           string // a count of the child rows that must be 0 (cascade) or stay above 0 (restrict)
+}
+
+var fkCases = []fkCase{
+	{"tabs", "dashboard_id", "dashboards", nil, `DELETE FROM dashboards WHERE id = 'd1'`, false, `SELECT count(*) FROM tabs WHERE id = 't1'`},
+	{"tabs", "icon_id", "icons", nil, `DELETE FROM icons WHERE id = 1`, true, `SELECT count(*) FROM tabs WHERE icon_id = 1`},
+	{"items", "tab_id", "tabs", nil, `DELETE FROM tabs WHERE id = 't1'`, false, `SELECT count(*) FROM items`},
+	{"items", "parent_folder_id", "folders", nil, `DELETE FROM folders WHERE item_id = 'f1'`, false, `SELECT count(*) FROM items WHERE id = 'n1'`},
+	{"items", "icon_id", "icons", nil, `DELETE FROM icons WHERE id = 2`, true, `SELECT count(*) FROM items WHERE icon_id = 2`},
+	{"folders", "item_id, kind", "items", nil, `DELETE FROM items WHERE id = 'f1'`, false, `SELECT count(*) FROM folders`},
+	{"link_tiles", "item_id, kind", "items", nil, `DELETE FROM items WHERE id = 'l1'`, false, `SELECT count(*) FROM link_tiles`},
+	{"link_tile_up_codes", "item_id", "link_tiles", nil, `DELETE FROM link_tiles WHERE item_id = 'l1'`, false, `SELECT count(*) FROM link_tile_up_codes`},
+	{"note_tiles", "item_id, kind", "items", nil, `DELETE FROM items WHERE id = 'n1'`, false, `SELECT count(*) FROM note_tiles`},
+	{"script_tiles", "item_id, kind", "items", nil, `DELETE FROM items WHERE id = 's1'`, false, `SELECT count(*) FROM script_tiles`},
+	{"script_tiles", "helper_id", "helpers", nil, `DELETE FROM helpers WHERE id = 'h1'`, true, `SELECT count(*) FROM script_tiles`},
+	{"icons", "picture_sha256", "picture_files", nil, `DELETE FROM picture_files WHERE sha256 = '` + shaA + `'`, true, `SELECT count(*) FROM icons WHERE id = 2`},
+	{"icons", "category_id", "icon_categories", nil, `DELETE FROM icon_categories WHERE id = 1`, true, `SELECT count(*) FROM icons WHERE id = 2`},
+	{"backgrounds", "picture_sha256", "picture_files", nil, `DELETE FROM picture_files WHERE sha256 = '` + shaB + `'`, true, `SELECT count(*) FROM backgrounds WHERE id = 1`},
+	{"backgrounds", "category_id", "background_categories", nil, `DELETE FROM background_categories WHERE id = 1`, true, `SELECT count(*) FROM backgrounds WHERE id = 1`},
+	{"icon_categories", "icon_id", "icons", []string{`INSERT INTO icons VALUES (9, 'mdi:star', NULL, NULL, NULL, NULL, 1)`, `UPDATE icon_categories SET icon_choice = 'icon', icon_id = 9`},
+		`DELETE FROM icons WHERE id = 9`, true, `SELECT count(*) FROM icon_categories WHERE icon_id = 9`},
+	{"background_categories", "icon_id", "icons", []string{`INSERT INTO icons VALUES (9, 'mdi:star', NULL, NULL, NULL, NULL, 1)`, `UPDATE background_categories SET icon_choice = 'icon', icon_id = 9`},
+		`DELETE FROM icons WHERE id = 9`, true, `SELECT count(*) FROM background_categories WHERE icon_id = 9`},
+	{"discovery_categories", "icon_id", "icons", []string{`INSERT INTO icons VALUES (9, 'mdi:star', NULL, NULL, NULL, NULL, 1)`, `UPDATE discovery_categories SET icon_choice = 'icon', icon_id = 9`},
+		`DELETE FROM icons WHERE id = 9`, true, `SELECT count(*) FROM discovery_categories WHERE icon_id = 9`},
+	{"background_choices", "dashboard_id", "dashboards", nil, `DELETE FROM dashboards WHERE id = 'd1'`, false, `SELECT count(*) FROM background_choices WHERE id = 1`},
+	{"background_choices", "tab_id", "tabs", nil, `DELETE FROM tabs WHERE id = 't1'`, false, `SELECT count(*) FROM background_choices WHERE id = 2`},
+	{"background_choices", "folder_id", "folders", nil, `DELETE FROM folders WHERE item_id = 'f1'`, false, `SELECT count(*) FROM background_choices WHERE id = 3`},
+	{"background_choices", "picture_id", "backgrounds", []string{`DELETE FROM slideshow_pictures`}, `DELETE FROM backgrounds WHERE id = 1`, true, `SELECT count(*) FROM background_choices WHERE picture_id = 1`},
+	{"slideshow_pictures", "choice_id", "background_choices", nil, `DELETE FROM background_choices WHERE id = 2`, false, `SELECT count(*) FROM slideshow_pictures`},
+	{"slideshow_pictures", "picture_id", "backgrounds", []string{`INSERT INTO backgrounds VALUES (9, 'preset:x.jpg', NULL, NULL, NULL, 1)`, `UPDATE slideshow_pictures SET picture_id = 9`},
+		`DELETE FROM backgrounds WHERE id = 9`, true, `SELECT count(*) FROM slideshow_pictures WHERE picture_id = 9`},
+	{"tile_status", "item_id", "link_tiles", nil, `DELETE FROM link_tiles WHERE item_id = 'l1'`, false, `SELECT count(*) FROM tile_status`},
+	{"backup_pictures", "backup_id", "backups", nil, `DELETE FROM backups WHERE id = 1`, false, `SELECT count(*) FROM backup_pictures`},
+	{"backup_pictures", "picture_sha256", "picture_files", []string{`UPDATE items SET icon_choice = NULL, icon_id = NULL WHERE id = 'l1'`, `DELETE FROM icons WHERE id = 2`}, `DELETE FROM picture_files WHERE sha256 = '` + shaA + `'`, true, `SELECT count(*) FROM backup_pictures`},
+	{"notice_items", "notice_id", "notices", nil, `DELETE FROM notices WHERE id = 1`, false, `SELECT count(*) FROM notice_items`},
+	{"helper_move_keys", "helper_id", "helpers", []string{`DELETE FROM items WHERE id = 's1'`}, `DELETE FROM helpers WHERE id = 'h1'`, false, `SELECT count(*) FROM helper_move_keys`},
+	{"removed_pictures", "removal_id", "picture_removals", nil, `DELETE FROM picture_removals WHERE id = 1`, false, `SELECT count(*) FROM removed_pictures`},
+	{"removed_picture_uses", "removal_id, position", "removed_pictures", nil, `DELETE FROM removed_pictures WHERE removal_id = 1`, false, `SELECT count(*) FROM removed_picture_uses`},
+}
+
+func TestEveryForeignKeyDeletesAsDesigned(t *testing.T) {
+	db := seeded(t)
+	// Every foreign key in the database, with its ON DELETE, must have its case here.
+	type key struct{ child, cols, parent, onDelete string }
+	have := map[string]key{}
+	for name := range wantTables {
+		rows, err := db.Query(`SELECT id, "from", "table", on_delete FROM pragma_foreign_key_list(?) ORDER BY id, seq`, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		byID := map[int]*key{}
+		var order []int
+		for rows.Next() {
+			var id int
+			var from, parent, onDel string
+			if err := rows.Scan(&id, &from, &parent, &onDel); err != nil {
+				t.Fatal(err)
+			}
+			if k, ok := byID[id]; ok {
+				k.cols += ", " + from
+				continue
+			}
+			byID[id] = &key{name, from, parent, onDel}
+			order = append(order, id)
+		}
+		_ = rows.Close()
+		for _, id := range order {
+			k := byID[id]
+			have[k.child+"("+k.cols+")"] = *k
+		}
+	}
+	tested := map[string]bool{}
+	for _, c := range fkCases {
+		id := c.child + "(" + c.cols + ")"
+		k, ok := have[id]
+		switch {
+		case !ok:
+			t.Errorf("a case names a foreign key the schema doesn't have: %s → %s", id, c.parent)
+			continue
+		case k.parent != c.parent:
+			t.Errorf("%s points at %s, the case says %s", id, k.parent, c.parent)
+		case c.restrict && k.onDelete != "RESTRICT", !c.restrict && k.onDelete != "CASCADE":
+			t.Errorf("%s → %s is ON DELETE %s; the case expects restrict=%v", id, k.parent, k.onDelete, c.restrict)
+		}
+		tested[id] = true
+		err := inRolledBack(t, db, func(tx *sql.Tx) error {
+			for _, q := range c.setup {
+				if _, err := tx.Exec(q); err != nil {
+					t.Fatalf("%s setup %s: %v", id, q, err)
+				}
+			}
+			var before int
+			if err := tx.QueryRow(c.childLeft).Scan(&before); err != nil || before == 0 {
+				t.Fatalf("%s: no child row to test with (%d, %v)", id, before, err)
+			}
+			_, delErr := tx.Exec(c.del)
+			var after int
+			if err := tx.QueryRow(c.childLeft).Scan(&after); err != nil {
+				t.Fatal(err)
+			}
+			switch {
+			case c.restrict && delErr == nil:
+				return fmt.Errorf("the delete went through")
+			case c.restrict && !strings.Contains(delErr.Error(), "FOREIGN KEY constraint failed"):
+				return fmt.Errorf("refused, but not by the key: %v", delErr)
+			case c.restrict && after != before:
+				return fmt.Errorf("refused, yet the child rows went from %d to %d", before, after)
+			case !c.restrict && delErr != nil:
+				return fmt.Errorf("the delete was refused: %v", delErr)
+			case !c.restrict && after != 0:
+				return fmt.Errorf("%d child rows stayed behind", after)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Errorf("%s → %s: %v", id, c.parent, err)
+		}
+	}
+	for id, k := range have {
+		if !tested[id] {
+			t.Errorf("no case deletes the parent of %s → %s (ON DELETE %s)", id, k.parent, k.onDelete)
+		}
+	}
+	if len(have) != 31 {
+		t.Errorf("the design's foreign keys for phase 1.1 are 31; the schema has %d", len(have))
+	}
+}

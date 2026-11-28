@@ -1,0 +1,80 @@
+// Package store is HOPS's data in tables (the data rework, design §2): every table, column, key,
+// rule and index, built in Go from the Go lists below, so each list is written once and the
+// database refuses any value outside it.
+//
+// Phase 1.1: the schema exists and is tested, but nothing in HOPS calls this package yet.
+package store
+
+import "github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+
+// The choice lists. A choice column's CHECK rule is built from its list (schema.go), so the
+// database, the server and (from phase 1.2) the browser share one list. Lists that HOPS's layout
+// code already keeps are used from there, not copied.
+var (
+	// Sizes of a tile or folder, smallest first.
+	Sizes = configdoc.ItemSizes
+	// FolderShapes, NoteShapes … are the looks the layout code knows.
+	FolderShapes         = configdoc.FolderShapes
+	FolderTabPositions   = configdoc.FolderTabPositions
+	FolderMinimisedIcons = configdoc.FolderMinimisedIcons
+	FolderItemSizings    = configdoc.FolderItemSizings
+	NoteShapes           = configdoc.NoteShapes
+	NotePins             = configdoc.NotePins
+	PinMetals            = configdoc.PinMetals
+	NotePinAts           = configdoc.NotePinAts
+	NoteTapes            = configdoc.NoteTapes
+	NoteTails            = configdoc.NoteTails
+	NoteFolds            = configdoc.NoteFolds
+	TextColours          = configdoc.TextColors
+)
+
+// The lists written here first. Open modes, background fits and background transitions were typed
+// out only in the browser's code (frontend/src/lib/types/index.ts); they are now written once,
+// here, and phase 1.2 generates the browser's copy from them (design §4.8).
+var (
+	// IconChoices: empty = nothing chosen (the generic icon), "none" = No icon, "icon" = the icon in
+	// icon_id (decision 3).
+	IconChoices = []string{"none", "icon"}
+	// HeaderTitles: empty = the dashboard's name, "own" = the text in header_title_text, "none".
+	HeaderTitles = []string{"own", "none"}
+	// ItemKinds: what an item is; each kind but none has its own table.
+	ItemKinds = []string{"folder", "link", "note", "script"}
+	// OpenModes: how a link tile opens; empty = in a new tab.
+	OpenModes = []string{"newtab", "sametab", "iframe", "popup"}
+	// WhenClicked: what clicking a script tile does.
+	WhenClicked = []string{"run", "confirm"}
+	// BackgroundKinds: what a background choice shows.
+	BackgroundKinds = []string{"colour", "picture", "slideshow"}
+	// BackgroundFits: how a picture fills its place.
+	BackgroundFits = []string{"cover", "contain", "fill"}
+	// BackgroundTransitions: how a slideshow moves to its next picture.
+	BackgroundTransitions = []string{"crossfade", "slide", "slide-up", "slide-down", "zoom", "zoom-out",
+		"fade-black", "blur", "flip", "swirl", "wipe", "curtain", "circle", "diamond", "dissolve", "flash",
+		"glitch", "kenburns", "none", "random"}
+	// PictureMediaTypes: the kinds of file a picture of yours may be.
+	PictureMediaTypes = []string{"image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml",
+		"video/mp4", "video/webm"}
+	// StatusStates: a tile's last status check.
+	StatusStates = []string{"up", "down", "error"}
+	// CheckOutcomes: what a status check found, as a fact; the words come from code. Owner,
+	// 2026-11-28: ok, timed out, refused, wrong code, text missing, certificate problem, name not found.
+	CheckOutcomes = []string{"ok", "timeout", "refused", "code", "text-missing", "tls", "name"}
+	// BackupReasons: why a backup was made.
+	BackupReasons = []string{"startup", "before-save", "by-you", "added", "before-restore",
+		"before-factory-reset", "before-upgrade"}
+	// HealthChecks: the outcome of the last full Check database.
+	HealthChecks = []string{"sound", "damaged", "couldnt-check"}
+	// DamageFoundBy: which check found the database damaged.
+	DamageFoundBy = []string{"full-check", "start-check", "backup-check"}
+	// VersionTries: how the last version check went.
+	VersionTries = []string{"ok", "failed"}
+	// RemovalEvents: what removed outside or missing pictures.
+	RemovalEvents = []string{"upgrade", "restore", "import", "check-database"}
+	// PictureKinds: an icon or a background.
+	PictureKinds = []string{"icon", "background"}
+	// RemovalReasons: why a picture couldn't be copied in, or was removed. The same values as the
+	// picture copy's why* kinds (api/backgrounds_web_copy.go); a test there checks they agree until
+	// the phase that moves the picture copy onto this package.
+	RemovalReasons = []string{"missing", "site-error", "not-picture", "too-big", "unreached", "timeout",
+		"save", "by-check", "other"}
+)

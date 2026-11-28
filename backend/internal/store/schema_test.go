@@ -1,0 +1,305 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	_ "modernc.org/sqlite"
+)
+
+// openTest opens a new, empty database file with foreign keys on for every connection, as HOPS
+// keeps them (database/database.go).
+func openTest(t *testing.T) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "store.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+// created is a new database with the whole schema.
+func created(t *testing.T) *sql.DB {
+	t.Helper()
+	db := openTest(t)
+	if err := Create(context.Background(), db); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	return db
+}
+
+// wantTables is design §2 (rework-design-2026-11-28), typed out by hand from the design, not from
+// the code, so a column the code gets wrong (missing, extra, misnamed, wrong type or order) fails.
+// Discovery's scan tables and the detectors are built in phase 1.7 (owner, 2026-11-28).
+var wantTables = map[string]string{
+	// §2.1
+	"dashboards": "id TEXT, name TEXT, path TEXT, position INTEGER, revision INTEGER, admin_only INTEGER, " +
+		"new_item_size TEXT, header_left_text TEXT, header_title TEXT, header_title_text TEXT, " +
+		"status_checks_enabled INTEGER, status_interval_minutes INTEGER, status_timeout_seconds INTEGER, " +
+		"edit_idle_minutes INTEGER, animated_folder_backgrounds INTEGER",
+	// §2.2
+	"tabs": "id TEXT, dashboard_id TEXT, position INTEGER, name TEXT, icon_choice TEXT, icon_id INTEGER, " +
+		"icon_backing TEXT, colour TEXT, opacity REAL, text_opacity REAL, icon_opacity REAL, text_colour TEXT, " +
+		"stops_status_checks INTEGER",
+	// §2.3
+	"items": "id TEXT, kind TEXT, tab_id TEXT, parent_folder_id TEXT, position INTEGER, x INTEGER, y INTEGER, " +
+		"size TEXT, name TEXT, description TEXT, icon_choice TEXT, icon_id INTEGER, icon_backing TEXT, " +
+		"colour TEXT, opacity REAL, text_opacity REAL, icon_opacity REAL, text_colour TEXT",
+	"folders": "item_id TEXT, kind TEXT, open INTEGER, open_w INTEGER, open_h INTEGER, content_size TEXT, " +
+		"item_sizing TEXT, max_cols INTEGER, max_rows INTEGER, shape TEXT, tab_position TEXT, " +
+		"minimised_icon TEXT, show_title INTEGER, stops_status_checks INTEGER",
+	"link_tiles": "item_id TEXT, kind TEXT, url TEXT, away_url TEXT, open_mode TEXT, status_check INTEGER, " +
+		"check_timeout_seconds INTEGER, check_must_contain TEXT",
+	"link_tile_up_codes": "item_id TEXT, from_code INTEGER, to_code INTEGER",
+	"note_tiles": "item_id TEXT, kind TEXT, shape TEXT, pin TEXT, pin_colour TEXT, pin_metal TEXT, pin_at TEXT, " +
+		"droops INTEGER, tape TEXT, tail TEXT, fold TEXT, wide_w INTEGER, wide_h INTEGER",
+	"script_tiles": "item_id TEXT, kind TEXT, helper_id TEXT, script_name TEXT, show_output INTEGER, " +
+		"when_clicked TEXT, stop_after_minutes INTEGER, signed_in_only INTEGER",
+	// §2.4
+	"picture_files": "sha256 TEXT, media_type TEXT, bytes INTEGER, added_at INTEGER",
+	"icons": "id INTEGER, builtin_key TEXT, picture_sha256 TEXT, name TEXT, category_id INTEGER, colour TEXT, " +
+		"added_at INTEGER",
+	"backgrounds": "id INTEGER, builtin_key TEXT, picture_sha256 TEXT, name TEXT, category_id INTEGER, " +
+		"added_at INTEGER",
+	"icon_categories":       categoryColumns,
+	"background_categories": categoryColumns,
+	"discovery_categories":  categoryColumns,
+	// §2.5
+	"background_choices": "id INTEGER, dashboard_id TEXT, tab_id TEXT, folder_id TEXT, kind TEXT, colour TEXT, " +
+		"picture_id INTEGER, opacity REAL, fit TEXT, overlay_opacity REAL, overlay_blur INTEGER, " +
+		"slide_seconds INTEGER, transition TEXT, transition_seconds REAL",
+	"slideshow_pictures": "choice_id INTEGER, position INTEGER, picture_id INTEGER",
+	// §2.6
+	"tile_status": "item_id TEXT, state TEXT, checked_at INTEGER, response_ms INTEGER, outcome TEXT, " +
+		"http_code INTEGER, error_detail TEXT, failing_since INTEGER",
+	// §2.7
+	"settings": "id INTEGER, server_port INTEGER, server_listen TEXT, log_level TEXT, " +
+		"login_rate_limit_per_min INTEGER, session_lifetime_hours INTEGER, session_idle_hours INTEGER, " +
+		"edit_idle_minutes INTEGER, status_checks_enabled INTEGER, status_interval_minutes INTEGER, " +
+		"status_timeout_seconds INTEGER, status_dead_after_hours INTEGER, upload_max_import_bytes INTEGER, " +
+		"upload_max_background_bytes INTEGER, upload_max_icon_bytes INTEGER, upload_max_backup_bytes INTEGER, " +
+		"backup_count INTEGER, http_read_header_timeout_seconds INTEGER, http_read_timeout_seconds INTEGER, " +
+		"http_write_timeout_seconds INTEGER, http_idle_timeout_seconds INTEGER, " +
+		"discovery_max_parallel_probes INTEGER, discovery_per_host_timeout_seconds INTEGER, " +
+		"discovery_max_scan_minutes INTEGER, discovery_domain TEXT, animated_folder_backgrounds INTEGER, " +
+		"animations TEXT, signed_out_buttons INTEGER, sticky_bars INTEGER, date_style TEXT, time_zone TEXT, " +
+		"syslog_server TEXT, syslog_port INTEGER, syslog_protocol TEXT, syslog_min_level TEXT, " +
+		"helpers_address TEXT",
+	"trusted_proxies":     "cidr TEXT",
+	"syslog_certificates": "position INTEGER, pem TEXT",
+	// §2.8
+	"backups": "id INTEGER, file_name TEXT, made_at INTEGER, added_at INTEGER, reason TEXT, upgrade_to TEXT, " +
+		"pinned INTEGER, made_without_check INTEGER, damaged_at INTEGER, damage_detail TEXT, bytes INTEGER",
+	"backup_pictures": "backup_id INTEGER, picture_sha256 TEXT",
+	"db_health": "id INTEGER, last_full_check_at INTEGER, last_full_check TEXT, damaged_at INTEGER, " +
+		"damaged_found_by TEXT, damage_detail TEXT",
+	// §2.9
+	"notices":      "id INTEGER, kind TEXT, subject TEXT, raised_at INTEGER, count INTEGER, about_at INTEGER, detail TEXT",
+	"notice_items": "notice_id INTEGER, position INTEGER, subject TEXT, detail TEXT",
+	"once_done":    "name TEXT, done_at INTEGER",
+	// §2.10
+	"data_facts":     "id INTEGER, last_run_version TEXT, status_tracking_since INTEGER",
+	"admin":          "id INTEGER, username TEXT, password_hash TEXT, must_change_password INTEGER",
+	"sessions":       "token_hash BLOB, created_at INTEGER, last_used_at INTEGER, expires_at INTEGER",
+	"server_secrets": "name TEXT, value BLOB, created_at INTEGER",
+	"version_check": "id INTEGER, last_try_at INTEGER, last_try TEXT, failure_detail TEXT, latest_version TEXT, " +
+		"latest_url TEXT, latest_known_at INTEGER",
+	// §2.12
+	"helpers": "id TEXT, name TEXT, secret_hash BLOB, paired_at INTEGER, last_hello_at INTEGER, " +
+		"hello_protocol INTEGER, hello_os TEXT, hello_arch TEXT, hello_version TEXT, hello_account TEXT",
+	"helper_codes":     "hash BLOB, expires_at INTEGER, used_at INTEGER",
+	"helper_move_keys": "helper_id TEXT, public_key BLOB",
+	// §2.13
+	"picture_removals": "id INTEGER, happened_at INTEGER, event TEXT, file_name TEXT, copied_icons INTEGER, " +
+		"copied_backgrounds INTEGER",
+	"removed_pictures":     "removal_id INTEGER, position INTEGER, kind TEXT, address TEXT, reason TEXT, detail TEXT",
+	"removed_picture_uses": "removal_id INTEGER, position INTEGER, use_no INTEGER, dashboard TEXT, place TEXT",
+}
+
+const categoryColumns = "id INTEGER, builtin_key TEXT, name TEXT, icon_choice TEXT, icon_id INTEGER, position INTEGER"
+
+// wantIndexes are the design's named indexes (UNIQUE and PRIMARY KEY make their own, unnamed).
+var wantIndexes = map[string]string{
+	"tabs_by_dashboard":  "tabs",
+	"items_by_tab":       "items",
+	"items_by_folder":    "items",
+	"sessions_by_expiry": "sessions",
+}
+
+func TestFreshDatabaseHasExactlyTheDesignsTables(t *testing.T) {
+	db := created(t)
+	rows, err := db.Query(`SELECT name, type, tbl_name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotTables := map[string]bool{}
+	gotIndexes := map[string]string{}
+	for rows.Next() {
+		var name, typ, tbl string
+		if err := rows.Scan(&name, &typ, &tbl); err != nil {
+			t.Fatal(err)
+		}
+		switch typ {
+		case "table":
+			gotTables[name] = true
+		case "index":
+			gotIndexes[name] = tbl
+		default:
+			t.Errorf("unexpected %s %q in the schema", typ, name)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	_ = rows.Close()
+	for name := range wantTables {
+		if !gotTables[name] {
+			t.Errorf("table %s is missing", name)
+		}
+	}
+	for name := range gotTables {
+		if _, ok := wantTables[name]; !ok {
+			t.Errorf("table %s isn't in the design", name)
+		}
+	}
+	for name, tbl := range wantIndexes {
+		if gotIndexes[name] != tbl {
+			t.Errorf("index %s on %s: got it on %q", name, tbl, gotIndexes[name])
+		}
+	}
+	for name := range gotIndexes {
+		if _, ok := wantIndexes[name]; !ok {
+			t.Errorf("index %s isn't in the design", name)
+		}
+	}
+	for name, want := range wantTables {
+		if !gotTables[name] {
+			continue
+		}
+		if got := columnsOf(t, db, name); got != want {
+			t.Errorf("table %s columns:\n got: %s\nwant: %s", name, got, want)
+		}
+	}
+	if len(wantTables) != 37 {
+		t.Errorf("the design's tables for phase 1.1 are 37, the list here has %d", len(wantTables))
+	}
+}
+
+func columnsOf(t *testing.T, db *sql.DB, table string) string {
+	t.Helper()
+	rows, err := db.Query(`SELECT name, type FROM pragma_table_info(?) ORDER BY cid`, table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var cols []string
+	for rows.Next() {
+		var n, typ string
+		if err := rows.Scan(&n, &typ); err != nil {
+			t.Fatal(err)
+		}
+		cols = append(cols, n+" "+typ)
+	}
+	return strings.Join(cols, ", ")
+}
+
+func TestEveryTableIsStrict(t *testing.T) {
+	db := created(t)
+	rows, err := db.Query(`SELECT name, strict FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite_%'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		var name string
+		var strict int
+		if err := rows.Scan(&name, &strict); err != nil {
+			t.Fatal(err)
+		}
+		n++
+		if strict != 1 {
+			t.Errorf("table %s isn't STRICT", name)
+		}
+	}
+	if n != len(wantTables) {
+		t.Errorf("read %d tables, want %d", n, len(wantTables))
+	}
+}
+
+func TestAWrongTypeIsRefusedAndNamesTheColumn(t *testing.T) {
+	db := created(t)
+	_, err := db.Exec(`UPDATE settings SET server_port = 'eighty' WHERE id = 1`)
+	if err == nil || !strings.Contains(err.Error(), "settings.server_port") {
+		t.Fatalf("text in an INTEGER column: got %v, want a refusal naming settings.server_port", err)
+	}
+	_, err = db.Exec(`INSERT INTO once_done (name, done_at) VALUES ('x', '2026-11-28T10:00:00Z')`)
+	if err == nil || !strings.Contains(err.Error(), "once_done.done_at") {
+		t.Fatalf("a moment as text: got %v, want a refusal naming once_done.done_at", err)
+	}
+}
+
+func TestSettingsStartAsOneEmptyRow(t *testing.T) {
+	db := created(t)
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM settings`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("settings rows: %d, %v; want 1", n, err)
+	}
+	// Every setting empty: every one at its default (design §2.7).
+	cols := strings.Split(wantTables["settings"], ", ")
+	for _, c := range cols[1:] {
+		name := strings.Fields(c)[0]
+		var isNull bool
+		if err := db.QueryRow(`SELECT ` + name + ` IS NULL FROM settings WHERE id = 1`).Scan(&isNull); err != nil {
+			t.Fatal(err)
+		}
+		if !isNull {
+			t.Errorf("settings.%s isn't empty in a new database", name)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO settings (id) VALUES (2)`); err == nil {
+		t.Error("a second settings row was accepted")
+	}
+}
+
+func TestCreateRefusesADatabaseThatHasTheTablesAlready(t *testing.T) {
+	db := created(t)
+	err := Create(context.Background(), db)
+	if err == nil {
+		t.Fatal("Create ran twice over the same database without a word")
+	}
+	if !strings.Contains(err.Error(), "dashboards") {
+		t.Errorf("the refusal doesn't name the table: %v", err)
+	}
+}
+
+func TestCreateIsAllOrNothing(t *testing.T) {
+	db := openTest(t)
+	// A table the schema makes, already there in another shape: Create fails part-way and must leave
+	// nothing of its own behind.
+	if _, err := db.Exec(`CREATE TABLE once_done (x INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Create(context.Background(), db); err == nil {
+		t.Fatal("Create succeeded over a clashing table")
+	}
+	var names []string
+	rows, err := db.Query(`SELECT name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var n string
+		_ = rows.Scan(&n)
+		names = append(names, n)
+	}
+	if !slices.Equal(names, []string{"once_done"}) {
+		t.Errorf("after a failed Create the database holds %v, want only the clashing table", names)
+	}
+}

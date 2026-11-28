@@ -1,0 +1,557 @@
+package store
+
+import "github.com/weaversgrainthorpe/HOPS/internal/settings"
+
+// Schema is every table of design §2 that phase 1.1 builds, in the order Create makes them.
+// Discovery's scan tables and the detectors come in phase 1.7 (owner, 2026-11-28).
+func Schema() ([]Table, error) {
+	st, err := settingsTable()
+	if err != nil {
+		return nil, err
+	}
+	dash, err := dashboardsTable()
+	if err != nil {
+		return nil, err
+	}
+	tables := []Table{dash, tabsTable(), itemsTable(), foldersTable(), linkTilesTable(), upCodesTable(),
+		noteTilesTable(), scriptTilesTable(),
+		pictureFilesTable(), iconsTable(), backgroundsTable()}
+	tables = append(tables, categoryTables()...)
+	tables = append(tables, backgroundChoicesTable(), slideshowPicturesTable(), tileStatusTable(),
+		st, trustedProxiesTable(), syslogCertificatesTable(),
+		backupsTable(), backupPicturesTable(), dbHealthTable(),
+		noticesTable(), noticeItemsTable(), onceDoneTable(),
+		dataFactsTable(), adminTable(), sessionsTable(), serverSecretsTable(), versionCheckTable(),
+		helpersTable(), helperCodesTable(), helperMoveKeysTable(),
+		pictureRemovalsTable(), removedPicturesTable(), removedPictureUsesTable())
+	return tables, nil
+}
+
+// iconRule: icon_id is filled exactly when the choice is "icon" (decision 3).
+var iconRule = Check{"icon_id set exactly when icon_choice is icon", "(icon_choice IS 'icon') = (icon_id IS NOT NULL)"}
+
+func iconCols() []Col {
+	return []Col{
+		choice("icon_choice", "TEXT", IconChoices), // empty = nothing chosen: the generic icon
+		col("icon_id", "INTEGER REFERENCES icons(id) ON DELETE RESTRICT"),
+	}
+}
+
+// lookCols are the look a tab, tile and folder share (design §2.2, §2.3): empty = the default.
+func lookCols() []Col {
+	return append(iconCols(),
+		colour("icon_backing"),
+		colour("colour"),
+		opacity("opacity"),
+		opacity("text_opacity"),
+		opacity("icon_opacity"),
+		choice("text_colour", "TEXT", TextColours))
+}
+
+// §2.1
+func dashboardsTable() (Table, error) {
+	cols := []Col{
+		length("id", "TEXT PRIMARY KEY", 1, 100),
+		notBlank("name", "TEXT NOT NULL"),
+		custom("path", "TEXT NOT NULL UNIQUE", "one leading slash, then the rest", "path GLOB '/?*' AND path NOT GLOB '//*'"),
+		atLeast("position", "INTEGER NOT NULL UNIQUE", 0),
+		atLeast("revision", "INTEGER NOT NULL", 1),
+		yesNo("admin_only", "INTEGER NOT NULL DEFAULT 0"),
+		choice("new_item_size", "TEXT", Sizes), // empty = Medium (decision 5)
+		notEmpty("header_left_text", "TEXT"),   // empty = no left text (decision 4)
+		choice("header_title", "TEXT", HeaderTitles),
+		col("header_title_text", "TEXT"),
+		// The dashboard's own settings: empty = the global setting (decision 7 for the first).
+		custom("status_checks_enabled", "INTEGER", "empty to follow the global setting, or 0 to turn checks off",
+			"status_checks_enabled IS NULL OR status_checks_enabled = 0"),
+	}
+	for _, name := range dashboardOverrideOrder {
+		d, ok := definitionFor(dashboardOverrides[name])
+		if !ok {
+			return Table{}, missingDefinition(name, dashboardOverrides[name])
+		}
+		c, err := settingCol(name, d)
+		if err != nil {
+			return Table{}, err
+		}
+		cols = append(cols, c)
+	}
+	return Table{Name: "dashboards", Cols: cols,
+		Checks: []Check{{"header_title_text set exactly when header_title is own", "(header_title IS 'own') = (header_title_text IS NOT NULL)"}},
+	}, nil
+}
+
+// dashboardOverrides are a dashboard's own settings with the same type and limits as the global one
+// (design §2.1), each built from its setting's definition.
+var dashboardOverrides = map[string]string{
+	"status_interval_minutes":     settings.KeyStatusCheckIntervalMinutes,
+	"status_timeout_seconds":      settings.KeyStatusCheckTimeoutSeconds,
+	"edit_idle_minutes":           settings.KeyEditModeIdleTimeoutMinutes,
+	"animated_folder_backgrounds": settings.KeyFoldersAnimatedBackgrounds,
+}
+
+var dashboardOverrideOrder = []string{"status_interval_minutes", "status_timeout_seconds", "edit_idle_minutes",
+	"animated_folder_backgrounds"}
+
+// §2.2
+func tabsTable() Table {
+	cols := []Col{
+		col("id", "TEXT PRIMARY KEY"),
+		col("dashboard_id", "TEXT NOT NULL REFERENCES dashboards(id) ON DELETE CASCADE"),
+		atLeast("position", "INTEGER NOT NULL", 0),
+		col("name", "TEXT NOT NULL"),
+	}
+	cols = append(cols, lookCols()...)
+	cols = append(cols, yesNo("stops_status_checks", "INTEGER NOT NULL DEFAULT 0")) // decision 7
+	return Table{Name: "tabs", Cols: cols, Checks: []Check{iconRule},
+		Keys:    []string{"UNIQUE (dashboard_id, position)"},
+		Indexes: []string{"CREATE INDEX tabs_by_dashboard ON tabs(dashboard_id, position)"}}
+}
+
+// §2.3: every tile and folder has one parent, a tab or a folder, and a place among its siblings.
+func itemsTable() Table {
+	cols := []Col{
+		length("id", "TEXT PRIMARY KEY", 1, 100),
+		choice("kind", "TEXT NOT NULL", ItemKinds),
+		col("tab_id", "TEXT REFERENCES tabs(id) ON DELETE CASCADE"),
+		col("parent_folder_id", "TEXT REFERENCES folders(item_id) ON DELETE CASCADE"),
+		atLeast("position", "INTEGER NOT NULL", 0),
+		between("x", "INTEGER", 0, 47), // the tab's 48-column grid: tab level only
+		atLeast("y", "INTEGER", 0),
+		choice("size", "TEXT", Sizes), // empty = Medium (decision 5)
+		col("name", "TEXT NOT NULL"),
+		col("description", "TEXT"),
+	}
+	cols = append(cols, lookCols()...)
+	return Table{Name: "items", Cols: cols,
+		Checks: []Check{
+			{"exactly one parent, a tab or a folder", "(tab_id IS NULL) <> (parent_folder_id IS NULL)"},
+			{"x and y set exactly for an item on a tab", "(tab_id IS NULL) = (x IS NULL) AND (tab_id IS NULL) = (y IS NULL)"},
+			iconRule,
+		},
+		Keys: []string{"UNIQUE (tab_id, position)", "UNIQUE (parent_folder_id, position)",
+			"UNIQUE (id, kind)"}, // the per-kind tables' key
+		Indexes: []string{
+			"CREATE INDEX items_by_tab ON items(tab_id, position) WHERE tab_id IS NOT NULL",
+			"CREATE INDEX items_by_folder ON items(parent_folder_id, position) WHERE parent_folder_id IS NOT NULL",
+		}}
+}
+
+// kindKey is a per-kind table's key into items: the item must exist and be of this kind.
+const kindKey = "FOREIGN KEY (item_id, kind) REFERENCES items(id, kind) ON DELETE CASCADE"
+
+func foldersTable() Table {
+	return Table{Name: "folders", Cols: []Col{
+		col("item_id", "TEXT PRIMARY KEY"),
+		always("folder"),
+		yesNo("open", "INTEGER NOT NULL"),
+		between("open_w", "INTEGER", 1, 48), // a tab-level folder's open box
+		atLeast("open_h", "INTEGER", 1),
+		choice("content_size", "TEXT", Sizes),
+		choice("item_sizing", "TEXT", FolderItemSizings),
+		between("max_cols", "INTEGER", 1, 12), // a folder inside a folder only
+		between("max_rows", "INTEGER", 1, 12),
+		choice("shape", "TEXT", FolderShapes),
+		choice("tab_position", "TEXT", FolderTabPositions),
+		choice("minimised_icon", "TEXT", FolderMinimisedIcons),
+		yesNo("show_title", "INTEGER NOT NULL DEFAULT 1"),
+		yesNo("stops_status_checks", "INTEGER NOT NULL DEFAULT 0"),
+	},
+		Keys: []string{kindKey},
+		Checks: []Check{
+			{"open_w and open_h set together", "(open_w IS NULL) = (open_h IS NULL)"},
+			{"max_cols and max_rows set together", "(max_cols IS NULL) = (max_rows IS NULL)"},
+		}}
+}
+
+func linkTilesTable() Table {
+	return Table{Name: "link_tiles", Cols: []Col{
+		col("item_id", "TEXT PRIMARY KEY"),
+		always("link"),
+		notEmpty("url", "TEXT NOT NULL"),
+		notEmpty("away_url", "TEXT"),
+		choice("open_mode", "TEXT", OpenModes), // empty = a new tab
+		yesNo("status_check", "INTEGER NOT NULL DEFAULT 0"),
+		between("check_timeout_seconds", "INTEGER", 1, 60), // empty = the global
+		notEmpty("check_must_contain", "TEXT"),
+	}, Keys: []string{kindKey}}
+}
+
+// upCodesTable: a link tile's "up" status codes ("200-299, 404") as rows.
+func upCodesTable() Table {
+	return Table{Name: "link_tile_up_codes", Cols: []Col{
+		col("item_id", "TEXT NOT NULL REFERENCES link_tiles(item_id) ON DELETE CASCADE"),
+		between("from_code", "INTEGER NOT NULL", 100, 599),
+		between("to_code", "INTEGER NOT NULL", 100, 599),
+	},
+		Checks: []Check{{"from_code no more than to_code", "from_code <= to_code"}},
+		Keys:   []string{"PRIMARY KEY (item_id, from_code)"}}
+}
+
+func noteTilesTable() Table {
+	return Table{Name: "note_tiles", Cols: []Col{
+		col("item_id", "TEXT PRIMARY KEY"),
+		always("note"),
+		choice("shape", "TEXT", NoteShapes), // empty = Rounded
+		choice("pin", "TEXT", NotePins),
+		colour("pin_colour"),
+		choice("pin_metal", "TEXT", PinMetals),
+		choice("pin_at", "TEXT", NotePinAts),
+		yesNo("droops", "INTEGER NOT NULL DEFAULT 0"),
+		choice("tape", "TEXT", NoteTapes),
+		choice("tail", "TEXT", NoteTails),
+		choice("fold", "TEXT", NoteFolds),
+		between("wide_w", "INTEGER", 1, 48), // a wide note's own box
+		atLeast("wide_h", "INTEGER", 1),
+	},
+		Keys: []string{kindKey},
+		// Decision 4: a value only where the note's shape uses it.
+		Checks: []Check{
+			{"wide_w and wide_h set together", "(wide_w IS NULL) = (wide_h IS NULL)"},
+			{"a pin, its colour, metal and place, and a droop only on a pinned note",
+				"shape IS 'pinned' OR (pin IS NULL AND pin_colour IS NULL AND pin_metal IS NULL AND pin_at IS NULL AND droops = 0)"},
+			{"a droop only with the pin at the left or right", "droops = 0 OR pin_at IN ('left', 'right')"},
+			{"tape only on a taped note", "shape IS 'taped' OR tape IS NULL"},
+			{"a tail only on a speech or thought bubble", "shape IN ('speech', 'thought') OR tail IS NULL"},
+			{"a fold only on a sticky note", "shape IS 'sticky' OR fold IS NULL"},
+		}}
+}
+
+func scriptTilesTable() Table {
+	return Table{Name: "script_tiles", Cols: []Col{
+		col("item_id", "TEXT PRIMARY KEY"),
+		always("script"),
+		col("helper_id", "TEXT NOT NULL REFERENCES helpers(id) ON DELETE RESTRICT"),
+		custom("script_name", "TEXT NOT NULL", `1 to 200 characters, with no / or \`,
+			`length(script_name) BETWEEN 1 AND 200 AND instr(script_name, '/') = 0 AND instr(script_name, '\') = 0`),
+		yesNo("show_output", "INTEGER NOT NULL DEFAULT 1"),
+		choice("when_clicked", "TEXT NOT NULL DEFAULT 'run'", WhenClicked),
+		between("stop_after_minutes", "INTEGER", 1, 10080), // empty = never
+		yesNo("signed_in_only", "INTEGER NOT NULL DEFAULT 1"),
+	}, Keys: []string{kindKey}}
+}
+
+// §2.4
+func pictureFilesTable() Table {
+	return Table{Name: "picture_files", Cols: []Col{
+		custom("sha256", "TEXT PRIMARY KEY", "64 lower-case hex digits", "length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'"),
+		choice("media_type", "TEXT NOT NULL", PictureMediaTypes),
+		atLeast("bytes", "INTEGER NOT NULL", 1),
+		col("added_at", "INTEGER NOT NULL"),
+	}}
+}
+
+func iconsTable() Table {
+	return Table{Name: "icons", Cols: []Col{
+		col("id", "INTEGER PRIMARY KEY"),
+		custom("builtin_key", "TEXT UNIQUE", "a set and a name, e.g. mdi:home", "builtin_key GLOB '?*:?*'"),
+		col("picture_sha256", "TEXT UNIQUE REFERENCES picture_files(sha256) ON DELETE RESTRICT"),
+		notBlank("name", "TEXT"), // empty on a built-in = HOPS's name
+		col("category_id", "INTEGER REFERENCES icon_categories(id) ON DELETE RESTRICT"), // empty on a built-in = HOPS's
+		colour("colour"), // a set icon's colour only
+		col("added_at", "INTEGER NOT NULL"),
+	},
+		Checks: []Check{
+			{"a built-in or a picture of yours, never both or neither", "(builtin_key IS NULL) <> (picture_sha256 IS NULL)"},
+			{"a colour only on a built-in", "colour IS NULL OR builtin_key IS NOT NULL"},
+			{"yours always has a name and a category", "picture_sha256 IS NULL OR (name IS NOT NULL AND category_id IS NOT NULL)"},
+		}}
+}
+
+func backgroundsTable() Table {
+	return Table{Name: "backgrounds", Cols: []Col{
+		col("id", "INTEGER PRIMARY KEY"),
+		custom("builtin_key", "TEXT UNIQUE", "preset: and a name", "builtin_key GLOB 'preset:?*'"),
+		col("picture_sha256", "TEXT UNIQUE REFERENCES picture_files(sha256) ON DELETE RESTRICT"),
+		notBlank("name", "TEXT"),
+		col("category_id", "INTEGER REFERENCES background_categories(id) ON DELETE RESTRICT"),
+		col("added_at", "INTEGER NOT NULL"),
+	},
+		Checks: []Check{
+			{"a built-in or a picture of yours, never both or neither", "(builtin_key IS NULL) <> (picture_sha256 IS NULL)"},
+			{"yours always has a name and a category", "picture_sha256 IS NULL OR (name IS NOT NULL AND category_id IS NOT NULL)"},
+		}}
+}
+
+// CategoryLists names the three category tables (decision 15): the same shape, one definition.
+var CategoryLists = []string{"icon_categories", "background_categories", "discovery_categories"}
+
+// categoryTables is the one category definition (decision 15), made once for each list.
+func categoryTables() []Table {
+	out := make([]Table, 0, len(CategoryLists))
+	for _, name := range CategoryLists {
+		cols := []Col{
+			col("id", "INTEGER PRIMARY KEY"),
+			col("builtin_key", "TEXT UNIQUE"), // a built-in you changed or use; empty = yours
+			notBlank("name", "TEXT"),
+		}
+		cols = append(cols, iconCols()...)
+		cols = append(cols, atLeast("position", "INTEGER UNIQUE", 0)) // yours only; built-ins keep HOPS's order
+		out = append(out, Table{Name: name, Cols: cols, Checks: []Check{
+			iconRule,
+			{"yours always has a name and a place", "builtin_key IS NOT NULL OR (name IS NOT NULL AND position IS NOT NULL)"},
+		}})
+	}
+	return out
+}
+
+// §2.5: no row = what's behind; one row = this level's own background.
+func backgroundChoicesTable() Table {
+	return Table{Name: "background_choices", Cols: []Col{
+		col("id", "INTEGER PRIMARY KEY"),
+		col("dashboard_id", "TEXT UNIQUE REFERENCES dashboards(id) ON DELETE CASCADE"),
+		col("tab_id", "TEXT UNIQUE REFERENCES tabs(id) ON DELETE CASCADE"),
+		col("folder_id", "TEXT UNIQUE REFERENCES folders(item_id) ON DELETE CASCADE"),
+		choice("kind", "TEXT NOT NULL", BackgroundKinds),
+		colour("colour"),
+		col("picture_id", "INTEGER REFERENCES backgrounds(id) ON DELETE RESTRICT"),
+		opacity("opacity"),
+		choice("fit", "TEXT", BackgroundFits),
+		opacity("overlay_opacity"),
+		between("overlay_blur", "INTEGER", 0, 20),
+		atLeast("slide_seconds", "INTEGER", 1),
+		choice("transition", "TEXT", BackgroundTransitions),
+		between("transition_seconds", "REAL", 0.5, 5),
+	},
+		Checks: []Check{
+			{"exactly one of a dashboard, a tab or a folder",
+				"(dashboard_id IS NOT NULL) + (tab_id IS NOT NULL) + (folder_id IS NOT NULL) = 1"},
+			{"colour set exactly for a colour background", "(kind = 'colour') = (colour IS NOT NULL)"},
+			{"picture_id set exactly for a picture background", "(kind = 'picture') = (picture_id IS NOT NULL)"},
+			{"no fit or overlay on a colour background",
+				"kind <> 'colour' OR (fit IS NULL AND overlay_opacity IS NULL AND overlay_blur IS NULL)"},
+			{"slide time and transition only on a slideshow",
+				"kind = 'slideshow' OR (slide_seconds IS NULL AND transition IS NULL AND transition_seconds IS NULL)"},
+		}}
+}
+
+func slideshowPicturesTable() Table {
+	return Table{Name: "slideshow_pictures", Cols: []Col{
+		col("choice_id", "INTEGER NOT NULL REFERENCES background_choices(id) ON DELETE CASCADE"),
+		between("position", "INTEGER NOT NULL", 0, 199), // at most 200 pictures
+		col("picture_id", "INTEGER NOT NULL REFERENCES backgrounds(id) ON DELETE RESTRICT"),
+	}, Keys: []string{"PRIMARY KEY (choice_id, position)"}}
+}
+
+// §2.6: left out of backups (decision 10).
+func tileStatusTable() Table {
+	return Table{Name: "tile_status", Cols: []Col{
+		col("item_id", "TEXT PRIMARY KEY REFERENCES link_tiles(item_id) ON DELETE CASCADE"),
+		choice("state", "TEXT NOT NULL", StatusStates),
+		col("checked_at", "INTEGER NOT NULL"),
+		atLeast("response_ms", "INTEGER", 0),
+		choice("outcome", "TEXT NOT NULL", CheckOutcomes),
+		between("http_code", "INTEGER", 100, 599),
+		col("error_detail", "TEXT"),     // the raw technical detail, shown only behind Details
+		col("failing_since", "INTEGER"), // empty while it isn't failing
+	},
+		Checks: []Check{{"failing_since only while not up", "failing_since IS NULL OR state <> 'up'"}}}
+}
+
+func trustedProxiesTable() Table {
+	return Table{Name: "trusted_proxies", Cols: []Col{length("cidr", "TEXT PRIMARY KEY", 3, 49)}}
+}
+
+func syslogCertificatesTable() Table {
+	return Table{Name: "syslog_certificates", Cols: []Col{
+		atLeast("position", "INTEGER PRIMARY KEY", 0),
+		custom("pem", "TEXT NOT NULL", "a certificate, from -----BEGIN CERTIFICATE-----", "pem GLOB '-----BEGIN CERTIFICATE-----*'"),
+	}}
+}
+
+// §2.8: carried across a restore.
+func backupsTable() Table {
+	return Table{Name: "backups", Cols: []Col{
+		col("id", "INTEGER PRIMARY KEY"),
+		custom("file_name", "TEXT NOT NULL UNIQUE", "hops-backup-<time>.db.gz or .db",
+			"file_name GLOB 'hops-backup-*.db.gz' OR file_name GLOB 'hops-backup-*.db'"),
+		col("made_at", "INTEGER NOT NULL"), // when the data was backed up
+		col("added_at", "INTEGER"),         // a backup added from a file only
+		choice("reason", "TEXT NOT NULL", BackupReasons),
+		notEmpty("upgrade_to", "TEXT"), // the release a before-upgrade backup was for
+		yesNo("pinned", "INTEGER NOT NULL"),
+		yesNo("made_without_check", "INTEGER NOT NULL DEFAULT 0"),
+		col("damaged_at", "INTEGER"), // empty = not found damaged
+		col("damage_detail", "TEXT"),
+		atLeast("bytes", "INTEGER NOT NULL", 1),
+	},
+		Checks: []Check{
+			{"upgrade_to only on a before-upgrade backup", "upgrade_to IS NULL OR reason = 'before-upgrade'"},
+			{"added_at set exactly for an added backup", "(reason = 'added') = (added_at IS NOT NULL)"},
+			{"damaged_at and damage_detail set together", "(damaged_at IS NULL) = (damage_detail IS NULL)"},
+		}}
+}
+
+func backupPicturesTable() Table {
+	return Table{Name: "backup_pictures", Cols: []Col{
+		col("backup_id", "INTEGER NOT NULL REFERENCES backups(id) ON DELETE CASCADE"),
+		col("picture_sha256", "TEXT NOT NULL REFERENCES picture_files(sha256) ON DELETE RESTRICT"),
+	}, Keys: []string{"PRIMARY KEY (backup_id, picture_sha256)"}}
+}
+
+func dbHealthTable() Table {
+	return Table{Name: "db_health", Cols: []Col{
+		oneRow(),
+		col("last_full_check_at", "INTEGER"),
+		choice("last_full_check", "TEXT", HealthChecks),
+		col("damaged_at", "INTEGER"), // empty = not known to be damaged
+		choice("damaged_found_by", "TEXT", DamageFoundBy),
+		col("damage_detail", "TEXT"),
+	},
+		Checks: []Check{
+			{"last_full_check_at and last_full_check set together", "(last_full_check_at IS NULL) = (last_full_check IS NULL)"},
+			{"when, how and what damage was found set together",
+				"(damaged_at IS NULL) = (damaged_found_by IS NULL) AND (damaged_at IS NULL) = (damage_detail IS NULL)"},
+		}}
+}
+
+// §2.9: a notice is a fact; its words come from code. Its kinds are checked by HOPS's code, not a
+// CHECK list (decision 12).
+func noticesTable() Table {
+	return Table{Name: "notices", Cols: []Col{
+		col("id", "INTEGER PRIMARY KEY"),
+		custom("kind", "TEXT NOT NULL", "a kind HOPS's code names, starting with a lower-case letter", "kind GLOB '[a-z]*'"),
+		col("subject", "TEXT"),
+		col("raised_at", "INTEGER NOT NULL"),
+		atLeast("count", "INTEGER", 1),
+		col("about_at", "INTEGER"),
+		col("detail", "TEXT"), // raw technical detail, shown only behind Details
+	}, Keys: []string{"UNIQUE (kind, subject)"}}
+}
+
+func noticeItemsTable() Table {
+	return Table{Name: "notice_items", Cols: []Col{
+		col("notice_id", "INTEGER NOT NULL REFERENCES notices(id) ON DELETE CASCADE"),
+		atLeast("position", "INTEGER NOT NULL", 0),
+		col("subject", "TEXT NOT NULL"),
+		col("detail", "TEXT"),
+	}, Keys: []string{"PRIMARY KEY (notice_id, position)"}}
+}
+
+func onceDoneTable() Table {
+	return Table{Name: "once_done", Cols: []Col{
+		notEmpty("name", "TEXT PRIMARY KEY"),
+		col("done_at", "INTEGER NOT NULL"),
+	}}
+}
+
+// §2.10
+func dataFactsTable() Table {
+	return Table{Name: "data_facts", Cols: []Col{
+		oneRow(),
+		notEmpty("last_run_version", "TEXT NOT NULL"),
+		col("status_tracking_since", "INTEGER NOT NULL"),
+	}}
+}
+
+func adminTable() Table {
+	return Table{Name: "admin", Cols: []Col{
+		oneRow(),
+		notEmpty("username", "TEXT NOT NULL"),
+		notEmpty("password_hash", "TEXT NOT NULL"),
+		yesNo("must_change_password", "INTEGER NOT NULL"),
+	}}
+}
+
+func sessionsTable() Table {
+	return Table{Name: "sessions", Cols: []Col{
+		col("token_hash", "BLOB PRIMARY KEY"),
+		col("created_at", "INTEGER NOT NULL"),
+		col("last_used_at", "INTEGER NOT NULL"),
+		col("expires_at", "INTEGER NOT NULL"),
+	}, Indexes: []string{"CREATE INDEX sessions_by_expiry ON sessions(expires_at)"}}
+}
+
+func serverSecretsTable() Table {
+	return Table{Name: "server_secrets", Cols: []Col{
+		col("name", "TEXT PRIMARY KEY"),
+		col("value", "BLOB NOT NULL"),
+		col("created_at", "INTEGER NOT NULL"),
+	}}
+}
+
+func versionCheckTable() Table {
+	return Table{Name: "version_check", Cols: []Col{
+		oneRow(),
+		col("last_try_at", "INTEGER NOT NULL"),
+		choice("last_try", "TEXT NOT NULL", VersionTries),
+		col("failure_detail", "TEXT"),
+		col("latest_version", "TEXT"), // from the last check that worked
+		col("latest_url", "TEXT"),
+		col("latest_known_at", "INTEGER"),
+	},
+		Checks: []Check{
+			{"failure_detail set exactly when the last try failed", "(last_try = 'failed') = (failure_detail IS NOT NULL)"},
+			{"latest_version and latest_known_at set together", "(latest_version IS NULL) = (latest_known_at IS NULL)"},
+		}}
+}
+
+// §2.12
+func helpersTable() Table {
+	return Table{Name: "helpers", Cols: []Col{
+		length("id", "TEXT PRIMARY KEY", 1, 64),
+		notBlank("name", "TEXT NOT NULL"),
+		col("secret_hash", "BLOB NOT NULL"),
+		col("paired_at", "INTEGER NOT NULL"),
+		col("last_hello_at", "INTEGER"), // empty = has never said hello
+		atLeast("hello_protocol", "INTEGER", 1),
+		col("hello_os", "TEXT"),
+		col("hello_arch", "TEXT"),
+		col("hello_version", "TEXT"),
+		col("hello_account", "TEXT"),
+	},
+		Checks: []Check{{"last_hello_at and hello_protocol set together", "(last_hello_at IS NULL) = (hello_protocol IS NULL)"}}}
+}
+
+func helperCodesTable() Table {
+	return Table{Name: "helper_codes", Cols: []Col{
+		col("hash", "BLOB PRIMARY KEY"),
+		col("expires_at", "INTEGER NOT NULL"),
+		col("used_at", "INTEGER"), // empty = not used
+	}}
+}
+
+func helperMoveKeysTable() Table {
+	return Table{Name: "helper_move_keys", Cols: []Col{
+		col("helper_id", "TEXT PRIMARY KEY REFERENCES helpers(id) ON DELETE CASCADE"),
+		col("public_key", "BLOB NOT NULL"),
+	}}
+}
+
+// §2.13: carried across a restore (decision 10).
+func pictureRemovalsTable() Table {
+	return Table{Name: "picture_removals", Cols: []Col{
+		col("id", "INTEGER PRIMARY KEY"),
+		col("happened_at", "INTEGER NOT NULL"),
+		choice("event", "TEXT NOT NULL", RemovalEvents),
+		col("file_name", "TEXT"), // an import's file
+		atLeast("copied_icons", "INTEGER NOT NULL", 0),
+		atLeast("copied_backgrounds", "INTEGER NOT NULL", 0),
+	},
+		Checks: []Check{{"file_name set exactly for an import", "(event = 'import') = (file_name IS NOT NULL)"}}}
+}
+
+func removedPicturesTable() Table {
+	return Table{Name: "removed_pictures", Cols: []Col{
+		col("removal_id", "INTEGER NOT NULL REFERENCES picture_removals(id) ON DELETE CASCADE"),
+		atLeast("position", "INTEGER NOT NULL", 0),
+		choice("kind", "TEXT NOT NULL", PictureKinds),
+		col("address", "TEXT NOT NULL"), // the outside address, or the missing file's name
+		choice("reason", "TEXT NOT NULL", RemovalReasons),
+		col("detail", "TEXT"),
+	}, Keys: []string{"PRIMARY KEY (removal_id, position)"}}
+}
+
+// removedPictureUsesTable: where a removed picture was used, as it was then (a record, not a reference).
+func removedPictureUsesTable() Table {
+	return Table{Name: "removed_picture_uses", Cols: []Col{
+		col("removal_id", "INTEGER NOT NULL"),
+		col("position", "INTEGER NOT NULL"),
+		atLeast("use_no", "INTEGER NOT NULL", 0),
+		col("dashboard", "TEXT NOT NULL"),
+		col("place", "TEXT NOT NULL"), // made from names at the time
+	}, Keys: []string{
+		"FOREIGN KEY (removal_id, position) REFERENCES removed_pictures(removal_id, position) ON DELETE CASCADE",
+		"PRIMARY KEY (removal_id, position, use_no)",
+	}}
+}
