@@ -28,8 +28,8 @@ const (
 	scrubPrivateEntries = "kept, but the entries of the groups that may name a public site are deleted, as today (Task 142); the check is marked, so its page says those groups aren't in it"
 )
 
-// scrubRules is every table's rule. Emptied: sign-ins, secrets and the admin row (R17: backups hold nothing
-// that can sign in, not even the admin password; a restore asks for a new one), the status results
+// scrubRules is every table's rule. Emptied: sign-ins, secrets, pairing codes and the admin row (R17: backups
+// hold nothing that can sign in or pair, not even the admin password; a restore asks for a new one), the status results
 // (decision 10: a restored dashboard shows "not checked yet"), and the carried tables (they would be stale
 // copies, and a restore replaces them).
 var scrubRules = map[string]string{
@@ -44,7 +44,7 @@ var scrubRules = map[string]string{
 	"notices": scrubInstallNotices, "notice_items": scrubWithParent, "once_done": scrubKeep,
 	"data_facts": scrubKeep, "admin": scrubEmpty, "sessions": scrubEmpty, "server_secrets": scrubEmpty,
 	"version_check": scrubEmpty,
-	"helpers":       scrubKeep, "helper_codes": scrubKeep, "helper_move_keys": scrubKeep,
+	"helpers":       scrubKeep, "helper_codes": scrubEmpty, "helper_move_keys": scrubKeep,
 	"picture_removals": scrubEmpty, "removed_pictures": scrubEmpty, "removed_picture_uses": scrubEmpty,
 	"detectors": scrubKeep, "detector_ports": scrubKeep, "detector_rules": scrubKeep,
 	"scan": scrubKeep, "scan_hosts": scrubKeep, "scan_results": scrubKeep, "scan_result_paths": scrubKeep,
@@ -58,7 +58,7 @@ var privateEntries = `grp IN (` + sqlList(PrivateFileGroups) + `)`
 
 // scrubEmptyOrder: children before parents, so no delete waits on a key.
 var scrubEmptyOrder = []string{"removed_picture_uses", "removed_pictures", "picture_removals", "backup_pictures",
-	"backups", "db_health", "tile_status", "sessions", "server_secrets", "admin", "version_check"}
+	"backups", "db_health", "tile_status", "sessions", "server_secrets", "admin", "version_check", "helper_codes"}
 
 const scrubFailed = "couldn't make the backup safe to keep (HOPS removes sign-ins and secrets from every backup), " +
 	"so it wasn't kept. Try again; if it keeps happening, restart HOPS from Settings › Global settings"

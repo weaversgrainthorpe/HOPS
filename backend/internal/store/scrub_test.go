@@ -43,8 +43,9 @@ func TestEveryTableHasItsScrubRule(t *testing.T) {
 		}
 	}
 	sort.Strings(emptied)
-	want := []string{"admin", "backup_pictures", "backups", "db_health", "picture_removals", "removed_picture_uses",
-		"removed_pictures", "server_secrets", "sessions", "tile_status", "version_check"}
+	// helper_codes: backups hold no pairing codes (R17; controller, 2026-11-28).
+	want := []string{"admin", "backup_pictures", "backups", "db_health", "helper_codes", "picture_removals",
+		"removed_picture_uses", "removed_pictures", "server_secrets", "sessions", "tile_status", "version_check"}
 	if !slices.Equal(emptied, want) {
 		t.Errorf("emptied %v\nwant    %v", emptied, want)
 	}
@@ -63,7 +64,8 @@ INSERT INTO server_secrets (name, value, created_at) VALUES ('csrf', x'01', 1);
 INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('t1', 'd1', 0, 'Home');
 INSERT INTO items (id, kind, tab_id, position, x, y, name) VALUES ('l1', 'link', 't1', 0, 0, 0, 'Plex');
 INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'https://plex.example.com');
-INSERT INTO tile_status (item_id, checked_at, outcome) VALUES ('l1', 5, 'ok');`)
+INSERT INTO tile_status (item_id, checked_at, outcome) VALUES ('l1', 5, 'ok');
+INSERT INTO helper_codes (hash, expires_at) VALUES (x'aa', 9999999999999);`)
 	for name, r := range scrubRules {
 		if r == scrubEmpty && count(t, db, `SELECT count(*) FROM `+name) == 0 {
 			t.Fatalf("the test has no row in %s", name)

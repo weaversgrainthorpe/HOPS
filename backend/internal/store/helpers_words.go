@@ -49,31 +49,6 @@ func noHelper(id string) *HelperRefusal {
 		"helpers; to use it again, add it from Add a computer", "no helpers row "+trunc(id))
 }
 
-// The fact a helper sent, in words, for a refusal: why says whether it was at pairing or in a hello.
-func factTooLong(why error, computer, fact string, max int) string {
-	return factStart(why, computer) + fmt.Sprintf("its %s is longer than the %d characters HOPS keeps. Update the "+
-		"HOPS helper on %s, then try again", fact, max, computerWords(why, computer))
-}
-
-func factUnreadable(why error, computer, fact string) string {
-	return factStart(why, computer) + fmt.Sprintf("its %s isn't readable text. Update the HOPS helper on %s, then "+
-		"try again", fact, computerWords(why, computer))
-}
-
-func factStart(why error, computer string) string {
-	if why == ErrHelperFacts {
-		return "couldn't pair this computer, nothing was changed and the pairing code still works: "
-	}
-	return fmt.Sprintf("HOPS didn't take the hello from %q, nothing was changed: ", nameOr(computer))
-}
-
-func computerWords(why error, computer string) string {
-	if why == ErrHelperFacts {
-		return "this computer"
-	}
-	return fmt.Sprintf("%q", nameOr(computer))
-}
-
 func noProtocolWords(computer string) string {
 	return fmt.Sprintf("HOPS didn't take the hello from %q, nothing was changed: it didn't say which link protocol "+
 		"it speaks. Update the HOPS helper on %q (Settings › HOPS helpers shows how)", nameOr(computer), nameOr(computer))

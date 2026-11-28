@@ -174,7 +174,7 @@ func TestHelperPairingAgainKeepsItAndWhenItWasAdded(t *testing.T) {
 	if err := HelperSeen(bg, db, p.ID, t0+10); err != nil {
 		t.Fatal(err)
 	}
-	if err := HelperHello(bg, db, p.ID, HelperHelloFacts{Protocol: 1, HelperFacts: HelperFacts{OS: "linux", Arch: "arm64", Version: "3.2.0", Account: "hops"}}, t0+10); err != nil {
+	if _, err := HelperHello(bg, db, p.ID, HelperHelloFacts{Protocol: 1, HelperFacts: HelperFacts{OS: "linux", Arch: "arm64", Version: "3.2.0", Account: "hops"}}, t0+10); err != nil {
 		t.Fatal(err)
 	}
 	later := t0 + 24*hourMs
@@ -277,17 +277,29 @@ func TestHelperPairingNamesIt(t *testing.T) {
 	}
 }
 
-// What a helper says about itself is refused when HOPS can't keep it whole, never cut short quietly.
-func TestHelperPairingWithFactsHOPSCantKeepIsRefused(t *testing.T) {
+// What a helper says about itself that HOPS can't keep whole is shortened (unreadable bytes replaced) and
+// flagged, fact by fact, so the screen says so; never refused (that would cut the computer off), never quiet.
+func TestHelperPairingWithFactsTooLongShortensAndFlagsThem(t *testing.T) {
 	db := created(t)
 	code := mintAt(t, db, t0)
-	_, err := PairHelper(bg, db, code, HelperPairing{Name: "nas", Facts: HelperFacts{OS: strings.Repeat("x", 33)}}, t0)
-	wantRefusal(t, err, ErrHelperFacts, "system", "32 characters", "Update the HOPS helper")
-	if ok, _ := CheckHelperCode(bg, db, code, t0); !ok {
-		t.Error("a refused pairing used the code")
+	p, err := PairHelper(bg, db, code, HelperPairing{Name: "nas", Facts: HelperFacts{OS: strings.Repeat("x", 33), Arch: "amd64",
+		Account: "ho\xffps"}}, t0)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if n := count(t, db, `SELECT count(*) FROM helpers`); n != 0 {
-		t.Errorf("%d helpers", n)
+	if strings.Join(p.FactsShortened, ",") != "system,account" {
+		t.Errorf("flagged %v, want system and account", p.FactsShortened)
+	}
+	h, _ := GetHelper(bg, db, p.ID)
+	if h.Facts != (HelperFacts{OS: strings.Repeat("x", 32), Arch: "amd64", Account: "ho\uFFFDps"}) {
+		t.Errorf("kept %+v", h.Facts)
+	}
+	if ok, _ := CheckHelperCode(bg, db, code, t0); ok {
+		t.Error("the pairing didn't use the code")
+	}
+	// Facts HOPS keeps whole flag nothing.
+	if p := pairNew(t, db, "box", t0); p.FactsShortened != nil {
+		t.Errorf("flagged %v", p.FactsShortened)
 	}
 }
 
@@ -383,7 +395,7 @@ func TestHelperHelloIsKeptWithWhen(t *testing.T) {
 	if err := HelperSeen(bg, db, p.ID, t0+5); err != nil {
 		t.Fatal(err)
 	}
-	if err := HelperHello(bg, db, p.ID, HelperHelloFacts{Protocol: 2, HelperFacts: HelperFacts{OS: " darwin ", Arch: "arm64", Version: "3.3.0", Account: ""}}, t0+6); err != nil {
+	if _, err := HelperHello(bg, db, p.ID, HelperHelloFacts{Protocol: 2, HelperFacts: HelperFacts{OS: " darwin ", Arch: "arm64", Version: "3.3.0", Account: ""}}, t0+6); err != nil {
 		t.Fatal(err)
 	}
 	h, _ := GetHelper(bg, db, p.ID)
@@ -405,36 +417,58 @@ func TestHelperHelloIsKeptWithWhen(t *testing.T) {
 	}
 }
 
-func TestHelperHelloHOPSCantKeepIsRefusedAndChangesNothing(t *testing.T) {
+// A hello with no link protocol is refused whole (HOPS can't tell what it speaks); nothing is changed.
+func TestHelperHelloWithoutAProtocolIsRefusedAndChangesNothing(t *testing.T) {
 	db := created(t)
 	p := pairNew(t, db, "nas", t0)
-	if err := HelperHello(bg, db, p.ID, HelperHelloFacts{Protocol: 1, HelperFacts: HelperFacts{OS: "linux"}}, t0+1); err != nil {
+	if _, err := HelperHello(bg, db, p.ID, HelperHelloFacts{Protocol: 1, HelperFacts: HelperFacts{OS: "linux"}}, t0+1); err != nil {
 		t.Fatal(err)
 	}
 	before := helperRows(t, db)
-	cases := []struct {
-		hello HelperHelloFacts
-		words []string
-	}{
-		{HelperHelloFacts{Protocol: 0}, []string{"didn't say which link protocol", "Update the HOPS helper on"}},
-		{HelperHelloFacts{Protocol: -3}, []string{"link protocol"}},
-		{HelperHelloFacts{Protocol: 1, HelperFacts: HelperFacts{Arch: strings.Repeat("a", 33)}}, []string{"processor", "32 characters"}},
-		{HelperHelloFacts{Protocol: 1, HelperFacts: HelperFacts{Version: strings.Repeat("1", 65)}}, []string{"version", "64 characters"}},
-		{HelperHelloFacts{Protocol: 1, HelperFacts: HelperFacts{Account: strings.Repeat("u", 1025)}}, []string{"account", "1024 characters"}},
-		{HelperHelloFacts{Protocol: 1, HelperFacts: HelperFacts{OS: "li\xffnux"}}, []string{"system", "isn't readable text"}},
-	}
-	for _, c := range cases {
-		err := HelperHello(bg, db, p.ID, c.hello, t0+2)
-		wantRefusal(t, err, ErrHelperHello, append(c.words, `"nas"`)...)
+	for _, proto := range []int{0, -3} {
+		_, err := HelperHello(bg, db, p.ID, HelperHelloFacts{Protocol: proto, HelperFacts: HelperFacts{OS: "windows"}}, t0+2)
+		wantRefusal(t, err, ErrHelperHello, "didn't say which link protocol", `Update the HOPS helper on "nas"`)
 	}
 	if got := helperRows(t, db); got != before {
 		t.Errorf("a refused hello changed the helper:\n%s\nwas\n%s", got, before)
 	}
 }
 
+// A hello's facts HOPS can't keep whole are shortened to what it keeps (unreadable bytes replaced) and
+// flagged one by one; the hello is taken, so the computer stays linked.
+func TestHelperHelloFactsTooLongAreShortenedAndFlagged(t *testing.T) {
+	db := created(t)
+	p := pairNew(t, db, "nas", t0)
+	cases := []struct {
+		facts HelperFacts
+		flag  string
+		kept  HelperFacts
+	}{
+		{HelperFacts{Arch: strings.Repeat("a", 33)}, "processor", HelperFacts{Arch: strings.Repeat("a", 32)}},
+		{HelperFacts{Version: strings.Repeat("1", 65)}, "version", HelperFacts{Version: strings.Repeat("1", 64)}},
+		{HelperFacts{Account: strings.Repeat("é", 1025)}, "account", HelperFacts{Account: strings.Repeat("é", 1024)}},
+		{HelperFacts{OS: "li\xffnux"}, "system", HelperFacts{OS: "li\uFFFDnux"}},
+		{HelperFacts{OS: "linux", Arch: strings.Repeat("a", 32)}, "", HelperFacts{OS: "linux", Arch: strings.Repeat("a", 32)}},
+	}
+	for i, c := range cases {
+		at := t0 + int64(10+i)
+		kept, err := HelperHello(bg, db, p.ID, HelperHelloFacts{Protocol: 1, HelperFacts: c.facts}, at)
+		if err != nil {
+			t.Fatalf("%+v: %v", c.facts, err)
+		}
+		if strings.Join(kept.FactsShortened, ",") != c.flag {
+			t.Errorf("%+v: flagged %v, want %q", c.facts, kept.FactsShortened, c.flag)
+		}
+		if h, _ := GetHelper(bg, db, p.ID); h.Facts != c.kept || h.LastHelloAt != at {
+			t.Errorf("%+v: kept %+v", c.facts, h)
+		}
+	}
+}
+
 func TestHelperHelloOrSeenFromAComputerNotPairedIsSaid(t *testing.T) {
 	db := created(t)
-	wantRefusal(t, HelperHello(bg, db, "gone", HelperHelloFacts{Protocol: 1}, t0), ErrNoHelper, "isn't paired")
+	_, err := HelperHello(bg, db, "gone", HelperHelloFacts{Protocol: 1}, t0)
+	wantRefusal(t, err, ErrNoHelper, "isn't paired")
 	wantRefusal(t, HelperSeen(bg, db, "gone", t0), ErrNoHelper)
 	wantRefusal(t, RenameHelper(bg, db, "gone", "x"), ErrNoHelper)
 	wantRefusal(t, RemoveHelper(bg, db, "gone"), ErrNoHelper)

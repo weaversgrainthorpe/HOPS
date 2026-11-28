@@ -29,8 +29,9 @@ import (
 //
 // Unwired: today's helpers.Store stays in use until phase 3.8, and its tables until the upgrade (phase 2.4).
 
-// The longest of each thing HOPS keeps, in characters. Longer facts are refused, never cut short; a
-// pairing's longer name is shortened and said (PairedHelper.NameShortened), since the admin can rename it.
+// The longest of each thing HOPS keeps, in characters. A longer name or fact is shortened to it (and a fact's
+// unreadable bytes replaced), and said: PairedHelper.NameShortened, and FactsShortened on a pairing or a hello
+// (controller, 2026-11-28: refusing it would cut the computer off from HOPS; never quiet, R2).
 const (
 	HelperNameMax    = 64
 	helperOSMax      = 32
@@ -55,8 +56,7 @@ var (
 	ErrHelperCode           = errors.New("the pairing code is unknown, used or expired")
 	ErrHelperProof          = errors.New("the move's proof doesn't match the helper it names")
 	ErrHelperMoveKeyMissing = errors.New("HOPS has no Move key for the helper the move names")
-	ErrHelperFacts          = errors.New("a fact the helper sent at pairing can't be kept whole")
-	ErrHelperHello          = errors.New("the hello can't be kept as sent")
+	ErrHelperHello          = errors.New("the hello doesn't say which link protocol it speaks")
 	ErrHelperName           = errors.New("a computer's name is 1 to 64 characters")
 	ErrHelperInUse          = errors.New("script tiles run on the helper")
 	ErrHelperEstablished    = errors.New("the helper has connected or said hello, so only the admin removes it")
@@ -102,11 +102,19 @@ type HelperPairing struct {
 
 // PairedHelper is a pairing's result. Again: the same computer paired again (its id kept, a new secret).
 // NameShortened: the name it sent was longer than HOPS keeps, and was shortened (the caller says so).
+// FactsShortened: the facts HOPS shortened, in words ("system", "processor", "version", "account"); nil when
+// every one was kept whole.
 type PairedHelper struct {
-	ID            string
-	Secret        string
-	Again         bool
-	NameShortened bool
+	ID             string
+	Secret         string
+	Again          bool
+	NameShortened  bool
+	FactsShortened []string
+}
+
+// HelloKept is a hello HOPS took. FactsShortened is as on PairedHelper.
+type HelloKept struct {
+	FactsShortened []string
 }
 
 // Helper is one paired computer. LastSeenAt 0: it has never connected. LastHelloAt 0 (and Protocol 0): it has
@@ -196,23 +204,23 @@ func CheckHelperCode(ctx context.Context, db *sql.DB, code string, now int64) (b
 	return n == 1, nil
 }
 
-// checkFacts refuses a fact HOPS can't keep whole (why says in which step: pairing or hello).
-func checkFacts(why error, computer string, f HelperFacts) *HelperRefusal {
-	for _, x := range []struct {
-		v, words string
-		max      int
-	}{
-		{f.OS, "system", helperOSMax}, {f.Arch, "processor", helperArchMax},
-		{f.Version, "version", helperVersionMax}, {f.Account, "account", helperAccountMax},
-	} {
-		if !utf8.ValidString(x.v) {
-			return helperRefused(why, factUnreadable(why, computer, x.words), x.words+": not UTF-8")
+// keepFacts is f as HOPS keeps it: each fact trimmed, its unreadable bytes replaced, and shortened to its
+// limit; shortened names the facts that changed (beyond trimming), in words.
+func keepFacts(f HelperFacts) (kept HelperFacts, shortened []string) {
+	one := func(v, words string, max int) string {
+		v = strings.TrimSpace(v)
+		k := strings.ToValidUTF8(v, "\uFFFD")
+		if r := []rune(k); len(r) > max {
+			k = strings.TrimSpace(string(r[:max]))
 		}
-		if n := utf8.RuneCountInString(strings.TrimSpace(x.v)); n > x.max {
-			return helperRefused(why, factTooLong(why, computer, x.words, x.max), fmt.Sprintf("%s: %d characters", x.words, n))
+		if k != v {
+			shortened = append(shortened, words)
 		}
+		return k
 	}
-	return nil
+	kept = HelperFacts{OS: one(f.OS, "system", helperOSMax), Arch: one(f.Arch, "processor", helperArchMax),
+		Version: one(f.Version, "version", helperVersionMax), Account: one(f.Account, "account", helperAccountMax)}
+	return kept, shortened
 }
 
 // orNull is a fact as stored: trimmed, and empty = not said (NULL).
@@ -256,16 +264,15 @@ func pairHelper(ctx context.Context, db *sql.DB, code string, in HelperPairing, 
 	if c == "" || len(c) > helperCodeMax {
 		return nil, helperRefused(ErrHelperCode, codeRefusedWords, "empty or too long")
 	}
-	if r := checkFacts(ErrHelperFacts, "this computer", in.Facts); r != nil {
-		return nil, r
-	}
+	facts, shortened := keepFacts(in.Facts)
+	in.Facts = facts
 	b, err := randomBytes(32)
 	if err != nil {
 		return nil, failure(pairFailed, "making the secret", err)
 	}
 	secret := base64.RawURLEncoding.EncodeToString(b)
 	movePub := []byte(helpers.MoveKey(secret).Public().(ed25519.PublicKey))
-	out := &PairedHelper{Secret: secret}
+	out := &PairedHelper{Secret: secret, FactsShortened: shortened}
 	err = inTxAs(ctx, db, pairFailed, func(q querier) error {
 		if wrap != nil {
 			q = wrap(q)
@@ -445,20 +452,19 @@ func helperName(ctx context.Context, q querier, id, plain string) (string, error
 	return name, nil
 }
 
-// HelperHello keeps a hello: its protocol and facts, with when, and the link is seen now. A hello HOPS
-// can't keep as sent (no protocol, a protocol below 1, a fact too long or not readable text) is refused
-// whole, naming the computer; nothing is changed.
-func HelperHello(ctx context.Context, db *sql.DB, id string, h HelperHelloFacts, now int64) error {
-	return inTxAs(ctx, db, helloFailed, func(q querier) error {
+// HelperHello keeps a hello: its protocol and facts, with when, and the link is seen now. A fact HOPS can't
+// keep whole is shortened and flagged (HelloKept.FactsShortened). A hello with no protocol (or one below 1)
+// is refused whole, naming the computer; nothing is changed.
+func HelperHello(ctx context.Context, db *sql.DB, id string, h HelperHelloFacts, now int64) (*HelloKept, error) {
+	facts, shortened := keepFacts(h.HelperFacts)
+	h.HelperFacts = facts
+	err := inTxAs(ctx, db, helloFailed, func(q querier) error {
 		name, err := helperName(ctx, q, id, helloFailed)
 		if err != nil {
 			return err
 		}
 		if h.Protocol < 1 {
 			return helperRefused(ErrHelperHello, noProtocolWords(name), fmt.Sprintf("protocol %d", h.Protocol))
-		}
-		if r := checkFacts(ErrHelperHello, name, h.HelperFacts); r != nil {
-			return r
 		}
 		args := append([]any{now, now, h.Protocol}, factArgs(h.HelperFacts)...)
 		if _, err := q.ExecContext(ctx, `UPDATE helpers SET last_hello_at = ?, last_seen_at = ?, hello_protocol = ?,
@@ -467,6 +473,10 @@ func HelperHello(ctx context.Context, db *sql.DB, id string, h HelperHelloFacts,
 		}
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return &HelloKept{FactsShortened: shortened}, nil
 }
 
 // HelperSeen records that a helper's link opened or closed at now.
