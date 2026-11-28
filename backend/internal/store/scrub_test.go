@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -93,4 +94,24 @@ func TestAScrubThatCantRunSaysSo(t *testing.T) {
 			t.Fatalf("%s: a copy that isn't there was scrubbed", p)
 		}
 	}
+}
+
+func TestTheScrubWorksInAFolderWhoseNameLooksLikeAnAddress(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data?mode=memory#x")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f := newCarryFilesIn(t, dir)
+	if err := Scrub(context.Background(), f.live); err != nil {
+		t.Fatalf("%v (%s)", err, detailOf(err))
+	}
+	entries, err := os.ReadDir(filepath.Dir(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("a file was made beside the data folder: %v", entries)
+	}
+	db := openFile(t, f.live, "")
+	wantRows(t, db, `SELECT count(*) FROM sessions`, "0")
 }

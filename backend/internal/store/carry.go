@@ -25,8 +25,8 @@ import (
 //     this HOPS doesn't know), health, removed pictures, the version check — and the live highest revision. A
 //     group that can't be read is lost and said (owner, 2026-11-28: "Restore anyway, say what was lost");
 //  3. one write step per group (named as the group), in one transaction on the staged file: its copy
-//     replaced with the live one. Health: the damage facts are cleared (the damage was the replaced
-//     database's; review 1, ruling 2) and kept as history in a notice. A staged file that can't take a
+//     replaced with the live one. Health: cleared, damage and last full check alike (they were the replaced
+//     database's; review 1, ruling 2; review 2, R2-1), the damage kept as history in a notice. A staged file that can't take a
 //     group is refused, naming the backup;
 //  4. cleared:  sign-ins, secrets and status results emptied, whether or not the backup was scrubbed (R17, R3);
 //  5. lost-said: a notice for each group lost, and for the save counts if they were guessed;
@@ -390,9 +390,10 @@ func writeBackups(ctx context.Context, q querier, d groupData, _ int64) error {
 	return insertRows(ctx, q, d["backup_pictures"], ``)
 }
 
-// writeHealth carries the last full check; the damage facts are cleared, because the damage was the
-// replaced database's (review 1, ruling 2, as today: database/attic_versions.go "review M5"), and kept as
-// history in a notice. The restored database is checked at the start (phase 3.6).
+// writeHealth: the health record was the replaced database's, so the restored one starts with none — never
+// fully checked, not known to be damaged (review 1, ruling 2, as today: database/attic_versions.go "review M5";
+// review 2, R2-1: the full check too). Damage on record is kept as history in a notice. The restored database
+// is checked at the start (phase 3.6).
 func writeHealth(ctx context.Context, q querier, d groupData, now int64) error {
 	if _, err := q.ExecContext(ctx, `DELETE FROM db_health`); err != nil {
 		return fmt.Errorf("emptying db_health: %w", err)
@@ -404,12 +405,6 @@ func writeHealth(ctx context.Context, q querier, d groupData, now int64) error {
 	v := map[string]any{}
 	for i, c := range td.cols {
 		v[c] = td.rows[0][i]
-	}
-	if v["last_full_check_at"] != nil {
-		if _, err := q.ExecContext(ctx, `INSERT INTO db_health (id, last_full_check_at, last_full_check) VALUES (1, ?, ?)`,
-			v["last_full_check_at"], v["last_full_check"]); err != nil {
-			return fmt.Errorf("writing db_health: %w", err)
-		}
 	}
 	if v["damaged_at"] == nil {
 		return nil

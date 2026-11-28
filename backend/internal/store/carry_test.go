@@ -18,7 +18,8 @@ import (
 // swap, working only on the staged file, reading the live one read-only. Owner (decision 10): carried — the
 // backups list, pins, health, removed-pictures lists, install notices, the version check; rolled back with the
 // data — everything else (paired helpers too); left out — the status results. Owner (Q2, 2026-11-28): "Restore
-// anyway, say what was lost". Controller (review 1, ruling 2): a restore clears the damage facts in db_health.
+// anyway, say what was lost". Controller (review 1, ruling 2; review 2, R2-1): a restore clears db_health — the
+// damage facts and the last full check were the replaced database's; the restored one is never fully checked.
 
 const sha4 = "4444444444444444444444444444444444444444444444444444444444444444"
 
@@ -198,10 +199,9 @@ func TestTheCarryKeepsTodaysFactsAndRollsTheDataBack(t *testing.T) {
 	// Pictures: every live row (sha4: nothing needs it, the sweep decides that, not the carry), plus the one the
 	// restored data needs that live doesn't have.
 	wantRows(t, db, `SELECT sha256 FROM picture_files ORDER BY 1`, sha1, sha2, sha3, sha4)
-	// Health: the last full check carried; the damage was the replaced database's, so it is cleared (ruling 2)
-	// and kept as history in a notice.
-	wantRows(t, db, `SELECT last_full_check_at, last_full_check, damaged_at, damaged_found_by, damage_detail FROM db_health`,
-		"50|damaged|||")
+	// Health: the full check and the damage were the replaced database's, so both are cleared (rulings 2, R2-1)
+	// and the damage kept as history in a notice.
+	wantRows(t, db, `SELECT count(*) FROM db_health`, "0") // never fully checked, not known to be damaged
 	wantRows(t, db, `SELECT subject, about_at, detail FROM notices WHERE kind = 'damaged-before-restore'`, "full-check|55|page 7")
 	wantRows(t, db, `SELECT r.event, p.address, u.place FROM picture_removals r JOIN removed_pictures p ON p.removal_id = r.id
 JOIN removed_picture_uses u ON u.removal_id = r.id`, "upgrade|https://example.com/x.png|tab \"Home\"")
@@ -458,7 +458,7 @@ func TestTodaysFactsThatCantBeReadAreSaidAndTheRestoreGoesAhead(t *testing.T) {
 	wantRows(t, db, `SELECT count(*) FROM version_check`, "0")
 	wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'restore-facts-lost' ORDER BY subject`, "backups", "version-check")
 	// The rest carried as usual.
-	wantRows(t, db, `SELECT last_full_check FROM db_health`, "damaged")
+	wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'damaged-before-restore'`, "full-check")
 	wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'restore-failed'`, "hops-backup-live-1.db.gz")
 	wantRows(t, db, `SELECT count(*) FROM pragma_foreign_key_check`, "0")
 	list, err := ListNotices(context.Background(), db)
@@ -512,7 +512,7 @@ func TestADamagedPageInTodaysDatabaseLosesOnlyThatFact(t *testing.T) {
 			}
 			db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
 			wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'restore-facts-lost'`, group)
-			wantRows(t, db, `SELECT last_full_check FROM db_health`, "damaged") // another group, carried
+			wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'damaged-before-restore'`, "full-check") // another group, carried
 			wantRows(t, db, `SELECT count(*) FROM pragma_foreign_key_check`, "0")
 		})
 	}
@@ -576,4 +576,21 @@ func TestTheCarryNeverWritesToTheLiveFile(t *testing.T) {
 	if tried == 0 {
 		t.Fatal("the live file was never opened")
 	}
+}
+
+func TestAnEarlierMissingPicturesNoticeNeverSurvivesARestore(t *testing.T) {
+	f := newCarryFiles(t)
+	// The restored data has nothing missing now; today's database said pictures were missing (another subject).
+	if err := os.WriteFile(filepath.Join(f.pictures, sha3+".png"), []byte("png"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	live := openFile(t, f.live, "")
+	mustExec(t, live, `UPDATE notices SET subject = 'check-database' WHERE kind = 'pictures-missing'`)
+	closeDB(t, live)
+	res := mustCarry(t, f)
+	if len(res.MissingPictures) != 0 {
+		t.Fatalf("missing %v", res.MissingPictures)
+	}
+	db := openFile(t, f.staged, "")
+	wantRows(t, db, `SELECT count(*) FROM notices WHERE kind = 'pictures-missing'`, "0")
 }
