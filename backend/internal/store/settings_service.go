@@ -1,12 +1,14 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -123,6 +125,8 @@ const (
 		"start safely\"). HOPS is running normally, but that page would use port 8080 until the copy is " +
 		"written. Check that HOPS can write to its data folder, then restart HOPS from Settings › Global settings"
 	duplicateProxy = "%s is in the list twice. Remove one of them."
+	// sameNetwork: the second spelling, then the first.
+	sameNetwork = "%s is in the list twice: it is the same network as %s. Remove one of them."
 	// syslogNeedsServer: nothing of syslog's is kept without a server (owner, 2026-11-28).
 	syslogNeedsServer = "Set the syslog server first: type your syslog server's name or address in Server and " +
 		"save it, then change this."
@@ -223,13 +227,17 @@ func settingText(d settings.Definition, raw any) (string, error) {
 	case string:
 		return x, nil
 	}
-	return "", fmt.Errorf("it is stored as %T", raw)
+	return "", errors.New("it is stored in a form HOPS can't read.")
 }
 
 // settingArg is a checked value as its column holds it: a number, 0/1, a text, or NULL for an empty
 // text (the one spelling of "the default").
 func settingArg(d settings.Definition, v string) (any, error) {
 	switch d.Type {
+	case "log_level":
+		// Its check takes a level in any case (today's Set keeps it as typed); the column holds it in
+		// small letters, so what the check accepts is always saved.
+		return strings.ToLower(v), nil
 	case "bool":
 		if v == "true" {
 			return 1, nil
@@ -331,9 +339,30 @@ func writeSetting(ctx context.Context, q querier, col string, arg any) error {
 	return nil
 }
 
-// TrustedProxies is the trusted proxy addresses (empty: none, the default), in address order.
+// TrustedProxies is the trusted proxy addresses (empty: none, the default), as typed, in address
+// order (192.0.2.9/32 before 192.0.2.10/32; IPv4 before IPv6; a shorter range first), sorted here
+// because the table keeps no order of its own.
 func TrustedProxies(ctx context.Context, db *sql.DB) ([]string, error) {
-	return readList(ctx, db, "SELECT cidr FROM trusted_proxies ORDER BY cidr")
+	list, err := readList(ctx, db, "SELECT cidr FROM trusted_proxies")
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(list, func(a, b string) int {
+		pa, errA := netip.ParsePrefix(a)
+		pb, errB := netip.ParsePrefix(b)
+		if errA != nil || errB != nil { // not written by SetTrustedProxies: kept, in text order, last
+			return cmp.Or(cmp.Compare(boolInt(errA != nil), boolInt(errB != nil)), strings.Compare(a, b))
+		}
+		return cmp.Or(pa.Addr().Compare(pb.Addr()), cmp.Compare(pa.Bits(), pb.Bits()), strings.Compare(a, b))
+	})
+	return list, nil
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // SetTrustedProxies replaces the list in one transaction: all of it, or nothing. An empty list is
@@ -346,12 +375,23 @@ func SetTrustedProxies(ctx context.Context, db *sql.DB, cidrs []string) error {
 	if _, err := settings.CheckValue(settings.KeyProxyTrustedCIDRs, string(b)); err != nil {
 		return &Refused{What: err.Error(), Technical: "trusted_proxies"}
 	}
-	seen := map[string]bool{}
+	// The same network written two ways (2001:DB8::/32 and 2001:db8::/32, 192.0.2.0/24 and
+	// 192.0.2.5/24) is the same network: refused, naming the second spelling. Each is kept as typed.
+	seen := map[netip.Prefix]string{}
 	for _, c := range cidrs {
-		if seen[c] {
-			return &Refused{What: fmt.Sprintf(duplicateProxy, c), Technical: "trusted_proxies.cidr is the key"}
+		p, err := netip.ParsePrefix(c)
+		if err != nil {
+			return failure(settingFault, "trusted proxy "+c+" passed its check but isn't a range", err)
 		}
-		seen[c] = true
+		p = p.Masked()
+		if first, ok := seen[p]; ok {
+			what := fmt.Sprintf(duplicateProxy, c)
+			if first != c {
+				what = fmt.Sprintf(sameNetwork, c, first)
+			}
+			return &Refused{What: what, Technical: "trusted_proxies: the same network as an earlier entry"}
+		}
+		seen[p] = c
 	}
 	return replaceList(ctx, db, "trusted_proxies", "INSERT INTO trusted_proxies (cidr) VALUES (?)", len(cidrs),
 		func(i int) []any { return []any{cidrs[i]} }, nil)

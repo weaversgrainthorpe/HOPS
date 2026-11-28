@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -627,4 +628,172 @@ func TestSyslogSettingsNeedTheServerFirst(t *testing.T) {
 	if err := ResetSetting(bg, db, settings.KeySyslogPort); err != nil {
 		t.Errorf("resetting the port with no server: %v", err)
 	}
+}
+
+// Review 1, finding 1: a value the setting's own check accepts is one its column holds, so it is saved,
+// never turned into a "try again" failure. One sample of each kind, every choice in both cases.
+func TestEveryValueTheCheckAcceptsIsSaved(t *testing.T) {
+	db := created(t)
+	if err := SetSetting(bg, db, settings.KeySyslogServer, "192.0.2.5"); err != nil { // syslog's need a server
+		t.Fatal(err)
+	}
+	n := 0
+	for _, d := range settings.Definitions {
+		_, ok := settingColumns[d.Key]
+		if !ok || d.Key == settings.KeySyslogServer {
+			continue
+		}
+		var samples []string
+		switch d.Type {
+		case "int", "duration_seconds", "duration_minutes", "duration_hours", "bytes":
+			samples = []string{strconv.Itoa(d.Min), strconv.Itoa(d.Max), d.Default}
+		case "bool":
+			samples = []string{"true", "false"}
+		case "enum", "log_level":
+			for _, e := range d.Enum {
+				samples = append(samples, e, strings.ToUpper(e))
+			}
+		case "host", "domain", "time_zone":
+			samples = []string{"", "Example.COM", "example.com", "Europe/London", "192.0.2.5"}
+		default:
+			t.Errorf("%s: a type (%s) this test doesn't know", d.Key, d.Type)
+		}
+		for _, v := range samples {
+			want, err := settings.CheckValue(d.Key, v)
+			if err != nil {
+				continue // refused by the check: TestSettingRefusalsInPlainWordsChangeNothing
+			}
+			n++
+			if err := SetSetting(bg, db, d.Key, v); err != nil {
+				t.Errorf("%s %q: the check accepts it but saving it failed: %v", d.Key, v, err)
+				continue
+			}
+			got, _ := readAll(t, db).Get(d.Key)
+			if d.Type == "log_level" {
+				want = strings.ToLower(want)
+			}
+			if got.Value != want || got.Unusable != "" {
+				t.Errorf("%s %q: read back %+v, want %q", d.Key, v, got, want)
+			}
+		}
+	}
+	if n < 60 {
+		t.Errorf("only %d accepted samples tried", n)
+	}
+}
+
+// Review 1, finding 2: clearing the server is all or nothing.
+func TestClearingTheSyslogServerFailingPartwayChangesNothing(t *testing.T) {
+	db := created(t)
+	if err := SetSetting(bg, db, settings.KeySyslogServer, "192.0.2.5"); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]string{settings.KeySyslogPort: "6514", settings.KeySyslogProtocol: "tls",
+		settings.KeySyslogMinLevel: "warn"} {
+		if err := SetSetting(bg, db, k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := SetSyslogCertificates(bg, db, testCerts(t, 1)[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TRIGGER fail_clear BEFORE DELETE ON syslog_certificates
+		BEGIN SELECT RAISE(ABORT, 'forced'); END`); err != nil {
+		t.Fatal(err)
+	}
+	for _, clear := range []func() error{
+		func() error { return SetSetting(bg, db, settings.KeySyslogServer, "") },
+		func() error { return ResetSetting(bg, db, settings.KeySyslogServer) },
+	} {
+		err := clear()
+		if err == nil {
+			t.Fatal("the forced failure was not returned")
+		}
+		if _, refused := asPlain(t, err); refused {
+			t.Error("a database failure was called the admin's mistake")
+		}
+		s := readAll(t, db)
+		for k, want := range map[string]string{settings.KeySyslogServer: "192.0.2.5", settings.KeySyslogPort: "6514",
+			settings.KeySyslogProtocol: "tls", settings.KeySyslogMinLevel: "warn"} {
+			if v := mustGet(t, s, k); v.Value != want || !v.Chosen {
+				t.Errorf("%s after a failed clear: %+v, want %q kept", k, v, want)
+			}
+		}
+		if got, _ := SyslogCertificates(bg, db); len(got) != 1 {
+			t.Errorf("a failed clear left %d certificates, want 1", len(got))
+		}
+	}
+}
+
+// Review 1, findings 3 and 4: the list comes back in address order, and the same network written two
+// ways is one network.
+func TestTrustedProxiesOrderAndSameNetwork(t *testing.T) {
+	db := created(t)
+	if err := SetTrustedProxies(bg, db, []string{"2001:db8::/32", "192.0.2.10/32", "198.51.100.0/24", "192.0.2.9/32"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := TrustedProxies(bg, db)
+	want := []string{"192.0.2.9/32", "192.0.2.10/32", "198.51.100.0/24", "2001:db8::/32"}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("order %v (%v), want %v", got, err, want)
+	}
+	for _, twice := range [][]string{{"2001:DB8::/32", "2001:db8::/32"}, {"192.0.2.0/24", "192.0.2.5/24"}} {
+		err := SetTrustedProxies(bg, db, twice)
+		plain, refused := "", false
+		if err != nil {
+			plain, refused = asPlain(t, err)
+		}
+		if !refused || !strings.Contains(plain, twice[1]) || !strings.Contains(plain, "twice") {
+			t.Errorf("%v: %q (refused %v), want refused as the same network twice, naming %s", twice, plain, refused, twice[1])
+		}
+	}
+	if got, _ := TrustedProxies(bg, db); len(got) != 4 {
+		t.Errorf("a refused list changed the list: %v", got)
+	}
+}
+
+// Review 1, finding 6: every number and yes/no setting with a column reads through Int/Bool, on an
+// empty row and on a chosen one, without a panic and at the right value.
+func TestEveryNumberAndYesNoReadsTyped(t *testing.T) {
+	db := created(t)
+	check := func(when string, s *Settings) {
+		for _, d := range settings.Definitions {
+			if _, ok := settingColumns[d.Key]; !ok {
+				continue
+			}
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						t.Errorf("%s: %s panicked: %v", when, d.Key, r)
+					}
+				}()
+				switch d.Type {
+				case "int", "duration_seconds", "duration_minutes", "duration_hours", "bytes":
+					if got := s.Int(d.Key); strconv.Itoa(got) != d.Default {
+						t.Errorf("%s: Int(%s) = %d, want %s", when, d.Key, got, d.Default)
+					}
+				case "bool":
+					if got := s.Bool(d.Key); strconv.FormatBool(got) != d.Default {
+						t.Errorf("%s: Bool(%s) = %v, want %s", when, d.Key, got, d.Default)
+					}
+				}
+			}()
+		}
+	}
+	check("empty row", readAll(t, db))
+	if err := SetSetting(bg, db, settings.KeySyslogServer, "192.0.2.5"); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range settings.Definitions {
+		if _, ok := settingColumns[d.Key]; !ok {
+			continue
+		}
+		switch d.Type {
+		case "int", "duration_seconds", "duration_minutes", "duration_hours", "bytes", "bool":
+			if err := SetSetting(bg, db, d.Key, d.Default); err != nil {
+				t.Fatalf("%s: %v", d.Key, err)
+			}
+		}
+	}
+	check("chosen row", readAll(t, db))
 }
