@@ -122,7 +122,8 @@ var tableCases = []badCase{
 	{"link_tile_up_codes: from_code no more than to_code", "link_tile_up_codes", "", "from_code = 300"},
 	{"note_tiles: a pin, its colour, metal and place, and a droop only on a pinned note", "note_tiles", "", "shape = 'plain'"},
 	{"note_tiles: a pin, its colour, metal and place, and a droop only on a pinned note", "note_tiles", "", "shape = NULL"},
-	{"note_tiles: a droop only with the pin at the left or right", "note_tiles", "", "pin_at = 'centre'"},
+	{"note_tiles: a droop only with the pin at the left or right", "note_tiles", "", "pin_place = 'centre'"},
+	{"note_tiles: a droop only with the pin at the left or right", "note_tiles", "", "pin_place = NULL"}, // empty = centre
 	{"note_tiles: tape only on a taped note", "note_tiles", "", "tape = 'top'"},
 	{"note_tiles: a tail only on a speech or thought bubble", "note_tiles", "", "tail = 'left'"},
 	{"note_tiles: a fold only on a sticky note", "note_tiles", "", "fold = 'right'"},

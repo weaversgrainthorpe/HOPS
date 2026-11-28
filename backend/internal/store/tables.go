@@ -196,7 +196,7 @@ func noteTilesTable() Table {
 		choice("pin", "TEXT", NotePins),
 		colour("pin_colour"),
 		choice("pin_metal", "TEXT", PinMetals),
-		choice("pin_at", "TEXT", NotePinAts),
+		choice("pin_place", "TEXT", NotePinAts),
 		yesNo("droops", "INTEGER NOT NULL DEFAULT 0"),
 		choice("tape", "TEXT", NoteTapes),
 		choice("tail", "TEXT", NoteTails),
@@ -209,8 +209,9 @@ func noteTilesTable() Table {
 		Checks: []Check{
 			{"wide_w and wide_h set together", "(wide_w IS NULL) = (wide_h IS NULL)"},
 			{"a pin, its colour, metal and place, and a droop only on a pinned note",
-				"shape IS 'pinned' OR (pin IS NULL AND pin_colour IS NULL AND pin_metal IS NULL AND pin_at IS NULL AND droops = 0)"},
-			{"a droop only with the pin at the left or right", "droops = 0 OR pin_at IN ('left', 'right')"},
+				"shape IS 'pinned' OR (pin IS NULL AND pin_colour IS NULL AND pin_metal IS NULL AND pin_place IS NULL AND droops = 0)"},
+			// Empty is the default place (centre), so it allows no droop either (decision 4).
+			{"a droop only with the pin at the left or right", "droops = 0 OR pin_place IS 'left' OR pin_place IS 'right'"},
 			{"tape only on a taped note", "shape IS 'taped' OR tape IS NULL"},
 			{"a tail only on a speech or thought bubble", "shape IN ('speech', 'thought') OR tail IS NULL"},
 			{"a fold only on a sticky note", "shape IS 'sticky' OR fold IS NULL"},

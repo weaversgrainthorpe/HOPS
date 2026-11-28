@@ -56,7 +56,7 @@ var wantTables = map[string]string{
 	"link_tiles": "item_id TEXT, kind TEXT, url TEXT, away_url TEXT, open_mode TEXT, status_check INTEGER, " +
 		"check_timeout_seconds INTEGER, check_must_contain TEXT",
 	"link_tile_up_codes": "item_id TEXT, from_code INTEGER, to_code INTEGER",
-	"note_tiles": "item_id TEXT, kind TEXT, shape TEXT, pin TEXT, pin_colour TEXT, pin_metal TEXT, pin_at TEXT, " +
+	"note_tiles": "item_id TEXT, kind TEXT, shape TEXT, pin TEXT, pin_colour TEXT, pin_metal TEXT, pin_place TEXT, " +
 		"droops INTEGER, tape TEXT, tail TEXT, fold TEXT, wide_w INTEGER, wide_h INTEGER",
 	"script_tiles": "item_id TEXT, kind TEXT, helper_id TEXT, script_name TEXT, show_output INTEGER, " +
 		"when_clicked TEXT, stop_after_minutes INTEGER, signed_in_only INTEGER",
