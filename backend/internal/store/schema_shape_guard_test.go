@@ -24,7 +24,8 @@ import (
 //     and any WHERE); the same named rules; and, as a last catch, the same CREATE TABLE text (an
 //     unnamed rule or anything else not listed here) — so a list changed without a table rebuild
 //     fails (design §8 risk 3). The Go schema's side is read from a database made from it in memory,
-//     so both sides are SQLite's own reading.
+//     so both sides are SQLite's own reading;
+//   - there is no trigger and no view (the Go schema makes none).
 // And no Go file of this package writes SQL that reads the database's clock (strftime, date('now'),
 // datetime('now'), julianday('now'), unixepoch('now'), CURRENT_TIMESTAMP/DATE/TIME).
 //
@@ -69,6 +70,15 @@ func shapeFindings(db *sql.DB, model []Table) (findings []string, tables, cols i
 	}
 	if err := rows.Close(); err != nil {
 		return nil, 0, 0, err
+	}
+	// The Go schema makes no trigger and no view, so any one is a breach: a trigger is where a clock
+	// read or a hidden write could live, out of sight of the tables' own text.
+	others, err := triggersAndViews(db)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	for _, o := range others {
+		findings = append(findings, o+": the Go schema makes no triggers or views; remove it")
 	}
 	for _, name := range names {
 		lt := live[name]
@@ -349,6 +359,24 @@ func tableFacts(db *sql.DB, table string) ([]string, error) {
 	return out, nil
 }
 
+// triggersAndViews names every trigger and view in the database ("trigger x", "view y").
+func triggersAndViews(db *sql.DB) ([]string, error) {
+	rows, err := db.Query(`SELECT type, name FROM sqlite_schema WHERE type IN ('trigger', 'view') ORDER BY type, name`)
+	if err != nil {
+		return nil, fmt.Errorf("reading the database's triggers and views: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var typ, name string
+		if err := rows.Scan(&typ, &name); err != nil {
+			return nil, err
+		}
+		out = append(out, typ+" "+name)
+	}
+	return out, rows.Err()
+}
+
 // hasCheckOn: some CHECK in the table's text names the column. The schema writes each column, key
 // and rule on its own line, so a rule is read to the end of its line.
 func hasCheckOn(tableSQL, col string) bool {
@@ -438,6 +466,11 @@ func TestGuardSchemaShape(t *testing.T) {
 		{"an index the Go schema doesn't have", append(keyedAs(okParent, okNote, okKeys, true), "CREATE INDEX canary_extra ON canary(parent)"),
 			[]Table{keyed}, "canary_extra"},
 		{"an unnamed rule added", keyedAs(okParent, okNote+" CHECK (note <> '')", okKeys, true), []Table{keyed}, "CREATE TABLE text"},
+		{"a trigger (where a clock read or a hidden write could live)", append(keyedAs(okParent, okNote, okKeys, true),
+			"CREATE TRIGGER canary_stamp AFTER INSERT ON canary BEGIN UPDATE canary SET note = 'y' WHERE id = new.id; END"),
+			nil, "trigger canary_stamp"},
+		{"a view", append(keyedAs(okParent, okNote, okKeys, true), "CREATE VIEW canary_view AS SELECT id FROM canary"),
+			nil, "view canary_view"},
 	}
 	for _, c := range mustFlag {
 		got, _, _, err := shapeFindings(plantedDB(t, c.stmts...), c.model)
@@ -533,6 +566,11 @@ func TestGuardSchemaShape(t *testing.T) {
 		}
 		facts += len(f)
 	}
+	others, err := triggersAndViews(db)
+	if err != nil {
+		t.Fatalf("GUARD COULDN'T CHECK: %v", err)
+	}
 	t.Logf("GUARD-COVERAGE %d tables, %d columns, %d named rules, %d column/key/index facts and each table's text "+
-		"on a fresh database against the Go schema; %d Go files in internal/store", tables, cols, rules, facts, len(sources))
+		"on a fresh database against the Go schema; %d triggers or views (none allowed); %d Go files in internal/store",
+		tables, cols, rules, facts, len(others), len(sources))
 }
