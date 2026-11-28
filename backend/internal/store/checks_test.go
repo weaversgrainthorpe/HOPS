@@ -461,3 +461,22 @@ func TestEveryForeignKeyDeletesAsDesigned(t *testing.T) {
 		t.Errorf("the design's foreign keys for phase 1.1 are 31; the schema has %d", len(have))
 	}
 }
+
+// The owner's rule is "an HTTP code only with 'ok' or 'code'": a code with an ok outcome (and no
+// failing time) is accepted, so a rule narrowed to 'code' alone fails here.
+func TestTileStatusTakesAnHTTPCodeWithAnOKOutcome(t *testing.T) {
+	db := seeded(t)
+	err := inRolledBack(t, db, func(tx *sql.Tx) error {
+		res, err := tx.Exec(`UPDATE tile_status SET outcome = 'ok', failing_since_at = NULL WHERE item_id = 'l1' AND http_code = 503`)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return fmt.Errorf("the case changed %d rows, not 1", n)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Errorf("an ok outcome with its HTTP code is refused: %v", err)
+	}
+}
