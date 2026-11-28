@@ -7,10 +7,10 @@
 // stands for and saved as that, with no warning. HOPS 3.0.0's own Sample stored "fade" (crossfade);
 // it is the only one: the effect names have not changed since 1.5.
 
-export type TransitionName =
-  | 'crossfade' | 'slide' | 'slide-up' | 'slide-down' | 'zoom' | 'zoom-out' | 'fade-black' | 'blur'
-  | 'flip' | 'swirl' | 'wipe' | 'curtain' | 'circle' | 'diamond' | 'dissolve' | 'flash' | 'glitch'
-  | 'kenburns' | 'none' | 'random';
+import { BACKGROUND_TRANSITIONS, type TransitionName } from '$lib/generated/lists';
+
+/** Every name, generated from the server's list (store.BackgroundTransitions). */
+export type { TransitionName };
 
 export const TRANSITION_DEFAULT = 'crossfade';
 
@@ -21,7 +21,7 @@ export const RANDOM_POOL: readonly TransitionName[] = [
   'dissolve', 'flash', 'glitch', 'curtain', 'circle', 'diamond'
 ];
 
-const KNOWN = new Set<string>([...RANDOM_POOL, 'none', 'random']);
+const KNOWN = new Set<string>(BACKGROUND_TRANSITIONS);
 
 /** Old names HOPS once stored -> the name each stands for (exact, case-sensitive matches only). */
 export const TRANSITION_ALIASES: Readonly<Record<string, TransitionName>> = Object.freeze({ fade: 'crossfade' });

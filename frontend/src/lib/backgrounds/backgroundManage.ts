@@ -4,7 +4,7 @@
  * dashboards. Every name here is plain text; nothing is HTML.
  */
 import type { ShowTarget } from '$lib/utils/showIt';
-import { BACKGROUND_CATEGORIES } from '$lib/constants/backgrounds';
+import { BACKGROUND_CATEGORIES } from '$lib/generated/backgrounds';
 import { sortedCategories } from '$lib/utils/categoryOrder';
 import { formatCount } from '$lib/utils/formatCount';
 

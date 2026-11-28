@@ -48,7 +48,7 @@ import Page from './+page.svelte';
 import { config } from '$lib/stores/config';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { showOnDashboard } from '$lib/utils/showIt';
-import { BACKGROUND_PRESETS } from '$lib/constants/backgrounds';
+import { BACKGROUND_PRESETS } from '$lib/generated/backgrounds';
 import { ConflictError, EditLeaseError, CategoryNotEmptyError } from '$lib/utils/api';
 import { get } from 'svelte/store';
 import * as editSession from '$lib/stores/editSession';

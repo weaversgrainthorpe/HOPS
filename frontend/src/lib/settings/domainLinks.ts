@@ -1,4 +1,5 @@
 import { formatCount } from '$lib/utils/formatCount';
+import { settingDefinition } from '$lib/generated/settings';
 /**
  * Your domain (Tasks 138 and 140): the words of the New scan page's Your domain box and of what a network scan
  * found when it tried each named machine's link on it (the results page's note under a row's link, and the summary).
@@ -14,11 +15,15 @@ export const DOMAIN_KEY = 'discovery.domain';
 /** The box's example: never anyone's real domain. */
 export const DOMAIN_PLACEHOLDER = 'e.g. example.com';
 
-/** The box's help text: the same words as the server registry's description of discovery.domain. */
-export const DOMAIN_HELP =
-  'If your sites are also reachable by name through your own domain (for example via a reverse proxy), ' +
-  'type the domain here. A scan then tries https://<machine name>.<your domain>/ for each machine it can name, ' +
-  "and uses that link when it's the same app.";
+/**
+ * The box's help text: the server registry's description of discovery.domain, generated from it
+ * ($lib/generated/settings.ts). A missing key is a build mistake, so it fails loudly here.
+ */
+export const DOMAIN_HELP: string = (() => {
+  const d = settingDefinition(DOMAIN_KEY);
+  if (!d) throw new Error(`The generated settings list has no ${DOMAIN_KEY}: run npm run twins`);
+  return d.description;
+})();
 
 /** The note on Edit & re-scan of a scan from before 3.2 with a home domain: it is now used as Your domain. */
 export const OLD_DOMAIN_NOTE = 'Its home domain is now used as Your domain: each machine\'s name is tried there.';

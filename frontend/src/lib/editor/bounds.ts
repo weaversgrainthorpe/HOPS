@@ -1,12 +1,11 @@
 // The limits a save enforces on one dashboard, checked while editing so a change that could never
-// be saved is refused when it is made, not hours later at Save. Twins of configdoc's
-// MaxDashboardNodes, MaxNestingDepth and MaxTabs (backend/internal/configdoc/verify.go).
+// be saved is refused when it is made, not hours later at Save. The limits are generated from
+// configdoc's MaxDashboardNodes, MaxNestingDepth and MaxTabs (backend/internal/configdoc/verify.go).
 import { formatCount } from '$lib/utils/formatCount';
 import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import { MAX_DASHBOARD_NODES, MAX_NESTING_DEPTH, MAX_TABS } from '$lib/generated/layout';
 
-export const MAX_DASHBOARD_NODES = 5000;
-export const MAX_NESTING_DEPTH = 12;
-export const MAX_TABS = 200;
+export { MAX_DASHBOARD_NODES, MAX_NESTING_DEPTH, MAX_TABS };
 
 /** Tabs, items (tiles and folders) and the deepest item's level (a tab's own items are level 1). */
 export interface Bounds {

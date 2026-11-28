@@ -11,7 +11,7 @@
   import CategoryDeleteDialog from '$lib/components/admin/CategoryDeleteDialog.svelte';
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
   import { updateBackgroundCategory, deleteBackgroundCategory, type BackgroundCategory } from '$lib/utils/api';
-  import { BACKGROUND_CATEGORIES } from '$lib/constants/backgrounds';
+  import { BACKGROUND_CATEGORIES } from '$lib/generated/backgrounds';
   import { addBackgroundCategory } from '$lib/backgrounds/backgroundCategories';
   import { sortedCategories } from '$lib/utils/categoryOrder';
   import {

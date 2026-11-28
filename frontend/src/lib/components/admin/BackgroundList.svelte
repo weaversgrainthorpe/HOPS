@@ -33,7 +33,7 @@
   import { presetUrl } from '$lib/utils/presetUrl';
   import { paginate, readPageSize } from '$lib/utils/pager';
   import { getBackgrounds, getBackgroundUsage, uploadBackground, updateBackground, type BackgroundCategory } from '$lib/utils/api';
-  import { BACKGROUND_PRESETS, BACKGROUND_CATEGORIES } from '$lib/constants/backgrounds';
+  import { BACKGROUND_PRESETS, BACKGROUND_CATEGORIES } from '$lib/generated/backgrounds';
   import {
     backgroundCategoryCounts,
     backgroundTypeProblem,

@@ -52,16 +52,17 @@ const (
 )
 
 // The open folder's chrome, the narrowest grid cell and the reference cell,
-// in px: the exact twin of frontend/src/lib/layout/geometry.ts (FOLDER_CHROME,
-// PAGE_BAR_PX, MIN_GRID_CELL_PX, REFERENCE_CELL_PX). testdata/folder_min_cases.json is run by both suites
-// so the two minimum tables cannot drift.
+// in px. The browser's copies (frontend/src/lib/generated/layout.ts, used by
+// geometry.ts FOLDER_CHROME, PAGE_BAR_PX, MIN_GRID_CELL_PX, REFERENCE_CELL_PX)
+// are generated from these (backend/cmd/twinsgen). The minimum rules that use
+// them are two copies that both pass testdata/folder_min_cases.json.
 const (
 	// FolderTitlePx is an open folder's title bar.
 	FolderTitlePx = 40
 	// FolderTabPx is the tab-height allowance: a tab shape draws
 	// its tab above the body. ONE constant for every shape (Rounded too), so
 	// the minimum has no shape parameter and a shape change never needs a
-	// different minimum table. Twin of geometry.ts FOLDER_CHROME.tabPx.
+	// different minimum table.
 	FolderTabPx = 24
 	// FolderPadPx is an open folder's body padding plus border, each way.
 	FolderPadPx = 2*8 + 2*1
@@ -103,21 +104,21 @@ const folderChromeYPx = FolderTitlePx + FolderTabPx + FolderPadPx
 // doubled. At the reference cell that is 152 px, so the minimum has slack
 // (114 px is exactly 3 reference cells, which would leave none), still shows one
 // row of items at a 1280 px screen as 3.1's did, and every converted 3.1
-// minimum box is exactly at the new minimum. Twin of geometry.ts
-// MIN_HEIGHT_CHROME_CELLS.
+// minimum box is exactly at the new minimum. Generated for the browser as
+// MIN_HEIGHT_CHROME_CELLS (frontend/src/lib/generated/layout.ts).
 const MinHeightChromeCells = 4
 
 // InnerChromeCells is a folder open in place inside a folder: ONE cell
 // across (its border and side padding) and ONE cell down (its bar, border
 // and padding) around its items, at every screen width — its chrome scales
-// with the cells (ruling E). Twin of geometry.ts NESTED_CHROME_CELLS.
+// with the cells (ruling E). Generated for the browser as NESTED_CHROME_CELLS.
 const InnerChromeCells = 1
 
 // InnerBarMinCells is the fewest cells across a folder open in place can be
 // for its title bar (batch D2): its name's readable minimum, the page
 // navigator's "‹ current ›", its close and one note (169 px) at the narrowest
 // grid cell (MinGridCellPx, 16 px), so its bar never overflows and its name
-// never falls to "…" at any desktop width. Twin of geometry.ts
+// never falls to "…" at any desktop width. Generated for the browser as
 // NESTED_BAR_MIN_CELLS (pinned there to pageNav.innerBarMinPx).
 const InnerBarMinCells = 11
 
@@ -192,45 +193,46 @@ func FolderBoxFor(folder Obj, n, w int) (int, int) {
 	return w, max(h, mh)
 }
 
+// The choice lists below are written once, here: the browser's copies
+// (frontend/src/lib/generated/lists.ts) are generated from them by
+// backend/cmd/twinsgen (`npm run twins`), and the store's CHECK rules are
+// built from them (store/lists.go).
+
 // FolderShapes is the fixed list of folder shapes: Rounded,
 // Simple tab and the five real-folder looks. A shape is only ever one of
 // these names, never user-supplied markup; anything else is refused on save
-// and import. Twin of the frontend's FolderShape union.
+// and import.
 var FolderShapes = []string{"rounded", "simple-tab", "folder-flat", "folder-paper", "folder-outline", "folder-cartoon", "folder-open"}
 
 // NoteShapes is the fixed list of note tile shapes (Task 108): "plain",
 // labelled Rounded (Task 134; the default; absent means plain), Speech bubble, Thought bubble,
 // Sticky note, Pinned note, Taped note and Index card. Only a note tile may
-// have a shape; anything else is refused on save and import. Twin of the
-// frontend's NoteShape union (geometry.ts NOTE_SHAPES).
+// have a shape; anything else is refused on save and import.
 var NoteShapes = []string{"plain", "speech", "thought", "sticky", "pinned", "taped", "index-card"}
 
 // NotePins is the fixed list of a Pinned note's pins (Task 111): Push pin
-// (the default; absent = push), Round pin, Flat pin and Thumbtack. Twin of
-// the frontend's geometry.ts NOTE_PINS.
+// (the default; absent = push), Round pin, Flat pin and Thumbtack.
 var NotePins = []string{"push", "round", "flat", "tack"}
 
 // PinMetals is a Thumbtack's metal (Task 111): Brass (the default) or
-// Silver. Twin of geometry.ts PIN_METALS.
+// Silver.
 var PinMetals = []string{"brass", "silver"}
 
 // NoteTapes is where a Taped note's tape goes (Task 111): Top (the default),
-// Top corners or All corners. Twin of geometry.ts NOTE_TAPES.
+// Top corners or All corners.
 var NoteTapes = []string{"top", "top-corners", "corners"}
 
 // NoteTails is where a Speech bubble's tail, or a Thought bubble's trailing
 // bubbles, sit (Task 139): Left (the default; absent = left), Centre or
-// Right. Twin of geometry.ts NOTE_TAILS.
+// Right.
 var NoteTails = []string{"left", "centre", "right"}
 
 // NotePinAts is where a Pinned note's pin goes along its top (Task 139):
-// Centre (the default; absent = centre), Left or Right. Twin of geometry.ts
-// NOTE_PIN_ATS.
+// Centre (the default; absent = centre), Left or Right.
 var NotePinAts = []string{"centre", "left", "right"}
 
 // NoteFolds is which bottom corner of a Sticky note is folded over (Task
-// 139): Right (the default; absent = right) or Left. Twin of geometry.ts
-// NOTE_FOLDS.
+// 139): Right (the default; absent = right) or Left.
 var NoteFolds = []string{"right", "left"}
 
 // FolderTabPositions is where a tab shape's tab sits. Absent means
@@ -239,18 +241,16 @@ var FolderTabPositions = []string{"left", "centre", "right"}
 
 // FolderMinimisedIcons is what a closed folder shows: "contents" (its items'
 // icons, 2 × 2), "contents9" (3 × 3) or "own" (a folder icon: the folder's own
-// icon, else a plain folder icon). Absent means "contents". Twin of the frontend's FolderNode field.
+// icon, else a plain folder icon). Absent means "contents".
 var FolderMinimisedIcons = []string{"contents", "contents9", "own"}
 
 // FolderItemSizings is how an open folder sizes its items: "one" (all at its
 // contentSize, as 3.1) or "own" (each at its own size). Absent means "one", so
-// a 3.1 folder draws as before; a folder made in HOPS is written "own". Twin of
-// the frontend's inPlace.ItemSizing.
+// a 3.1 folder draws as before; a folder made in HOPS is written "own".
 var FolderItemSizings = []string{"one", "own"}
 
 // TextColors is a tab's, tile's or folder's text colour: "auto" (the more readable
 // of white and black on its colour), "light" or "dark". Absent means "auto".
-// Twin of the frontend's TextColorMode.
 var TextColors = []string{"auto", "light", "dark"}
 
 // Default shapes: folders made in HOPS (new, merge, Discovery

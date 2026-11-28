@@ -5,6 +5,7 @@
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
   import { retentionSentence, addedBackupMessage, backupKindWords, UPGRADE_KIND_PREFIX } from '$lib/utils/backupRetention';
+  import { BACKUP_REASONS } from '$lib/generated/lists';
   import { globalSettingsPath } from '$lib/settings/globalGroups';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PanelClose from '$lib/components/shared/PanelClose.svelte';
@@ -165,7 +166,7 @@
     actionError = '';
     let made: Awaited<ReturnType<typeof createBackup>>;
     try {
-      made = await createBackup('manual');
+      made = await createBackup(BACKUP_REASONS.manual);
     } catch (err) {
       actionError = led("Couldn't create the backup", err);
       toast.error(actionError);
@@ -584,10 +585,10 @@
   }
 
   /** The safety backups before an upgrade: the move from HOPS 2, the 3.2 upgrade, and every later one. */
-  const isUpgradeKind = (t: string | undefined) => t === 'pre-v3-migration' || t === 'pre-3.2-upgrade' || (t?.startsWith(UPGRADE_KIND_PREFIX) ?? false);
+  const isUpgradeKind = (t: string | undefined) => t === BACKUP_REASONS.beforeV3 || t === BACKUP_REASONS.before32 || (t?.startsWith(UPGRADE_KIND_PREFIX) ?? false);
   const upgradeBackupWords = (t: string | undefined) =>
-    t === 'pre-v3-migration' ? 'the safety backup before the upgrade to HOPS 3' :
-    t === 'pre-3.2-upgrade' ? 'the safety backup before the upgrade to 3.2' :
+    t === BACKUP_REASONS.beforeV3 ? 'the safety backup before the upgrade to HOPS 3' :
+    t === BACKUP_REASONS.before32 ? 'the safety backup before the upgrade to 3.2' :
     `the safety backup before the upgrade to ${t?.slice(UPGRADE_KIND_PREFIX.length)}`;
 
   function problemText(p: BackupProblem): string {
@@ -617,14 +618,14 @@
     if (p.kind === 'ceiling-deleted') return `${p.reason} (${at}). That was under the old backup settings, before HOPS kept one number, Number of backups kept.`;
     if (p.kind === 'backup-skipped-busy') return `HOPS didn't make a backup before a save (${at}): ${p.reason}, so the save went ahead without one. The next save makes one.`;
     if (p.kind === 'backup-refused-damaged') {
-      const which = p.trigger === 'startup' ? 'The backup HOPS takes when it starts' : p.trigger === 'pre-config-update' ? 'The backup HOPS takes before each save (the change was saved)' : p.trigger === 'manual' ? 'The backup you asked for' : isUpgradeKind(p.trigger) ? `T${upgradeBackupWords(p.trigger).slice(1)}` : 'A backup';
+      const which = p.trigger === BACKUP_REASONS.startup ? 'The backup HOPS takes when it starts' : p.trigger === BACKUP_REASONS.beforeChange ? 'The backup HOPS takes before each save (the change was saved)' : p.trigger === BACKUP_REASONS.manual ? 'The backup you asked for' : isUpgradeKind(p.trigger) ? `T${upgradeBackupWords(p.trigger).slice(1)}` : 'A backup';
       return `${which} wasn't made (${at}), because HOPS's database is damaged (${p.reason}). HOPS kept every older backup.`;
     }
     const what =
-      p.trigger === 'startup' ? 'its start-up backup' :
-      p.trigger === 'pre-config-update' ? 'the safety backup before a save' :
-      p.trigger === 'pre-restore' ? 'the safety backup before a restore' :
-      p.trigger === 'pre-factory-reset' ? 'the safety backup before a factory reset' :
+      p.trigger === BACKUP_REASONS.startup ? 'its start-up backup' :
+      p.trigger === BACKUP_REASONS.beforeChange ? 'the safety backup before a save' :
+      p.trigger === BACKUP_REASONS.beforeRestore ? 'the safety backup before a restore' :
+      p.trigger === BACKUP_REASONS.beforeReset ? 'the safety backup before a factory reset' :
       'a backup';
     return `HOPS couldn't make ${what} (${at}): ${p.reason}`;
   }

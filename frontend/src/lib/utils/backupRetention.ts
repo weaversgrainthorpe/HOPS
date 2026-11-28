@@ -1,5 +1,6 @@
 import type { BackupRetention } from './api';
 import { formatCount } from './formatCount';
+import { BACKUP_REASONS } from '$lib/generated/lists';
 
 /** The words for Number of backups kept, as Settings › Global settings › Backups names it. */
 export const BACKUP_COUNT_LABEL = 'Number of backups kept';
@@ -27,29 +28,30 @@ export function addedBackupMessage(fileName: string): string {
 }
 
 /** What starts the kind of the safety backup taken before an upgrade (the server's UpgradeReasonPrefix). */
-export const UPGRADE_KIND_PREFIX = 'pre-upgrade-to-';
+export const UPGRADE_KIND_PREFIX = BACKUP_REASONS.upgradePrefix;
 
 /**
- * What made a backup, in plain words (Task 187, the owner-approved page): one for every kind HOPS makes,
+ * What made a backup, in plain words (Task 187, the owner-approved page): one for every kind HOPS makes
+ * (the server's names, generated: $lib/generated/lists.ts BACKUP_REASONS),
  * and "Other" for a name HOPS doesn't recognise (never the raw reason).
  */
 export function backupKindWords(kind: string | undefined): string {
 	switch (kind) {
-		case 'startup':
+		case BACKUP_REASONS.startup:
 			return 'When HOPS started';
-		case 'pre-config-update':
+		case BACKUP_REASONS.beforeChange:
 			return 'Before a change';
-		case 'uploaded':
+		case BACKUP_REASONS.uploaded:
 			return 'Added from a file';
-		case 'pre-restore':
+		case BACKUP_REASONS.beforeRestore:
 			return 'Before a restore';
-		case 'pre-factory-reset':
+		case BACKUP_REASONS.beforeReset:
 			return 'Before a factory reset';
 		// Every upgrade backup has one name (owner, 2026-11-28: "One name"); these older names, still on
 		// disk, read as the upgrade they came before.
-		case 'pre-v3-migration':
+		case BACKUP_REASONS.beforeV3:
 			return 'Before the upgrade to HOPS 3';
-		case 'pre-3.2-upgrade':
+		case BACKUP_REASONS.before32:
 			return 'Before the upgrade to 3.2';
 		case '':
 		case undefined:

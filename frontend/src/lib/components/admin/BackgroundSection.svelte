@@ -25,7 +25,7 @@
   import { isOutsidePicture } from '$lib/utils/hopsPicture';
   import Icon from '@iconify/svelte';
   import { ACTIONS } from '../shared/actions';
-  import { BACKGROUND_PRESETS } from '$lib/constants/backgrounds';
+  import { BACKGROUND_PRESETS } from '$lib/generated/backgrounds';
   import ColorPicker from './ColorPicker.svelte';
   import OpacitySlider from './OpacitySlider.svelte';
   import { BACKGROUND_HINTS } from '$lib/components/background/backgroundCapabilities';

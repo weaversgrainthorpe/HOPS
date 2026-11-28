@@ -1,11 +1,29 @@
 import type { Background, Entry } from './index';
 import type { DateStyle } from '$lib/utils/dateTime';
+import type { FolderMinimisedIcon, ItemSize, FolderShape, TextColorMode, ItemSizing, TabPosition } from '$lib/generated/lists';
 
-/**
- * The five square item sizes, smallest first (geometry.ITEM_SIZES): Small 2 x 2 cells, Small+ 3 x 3,
- * Medium 4 x 4, Medium+ 6 x 6, Large 8 x 8 (geometry.sizeSpan).
+/*
+ * The choice lists' types are generated from the server's Go lists ($lib/generated/lists.ts): the
+ * server refuses any other value.
+ *  - ItemSize: the five square item sizes, smallest first (geometry.ITEM_SIZES): Small 2 x 2 cells,
+ *    Small+ 3 x 3, Medium 4 x 4, Medium+ 6 x 6, Large 8 x 8 (geometry.sizeSpan).
+ *  - FolderShape: a folder's look: Rounded, Simple tab, or one of the five real-folder looks; only ever
+ *    one of these names, never markup.
+ *  - NoteShape: a note tile's look (Task 108): Rounded (stored as `plain`, Task 134: the Rounded
+ *    folder's box; the default; missing = Rounded), Speech bubble, Thought bubble, Sticky note, Pinned
+ *    note, Taped note or Index card; a shape on any other tile is refused too.
+ *  - NotePin: a Pinned note's pin (Task 111): Push pin (the default; missing = push), Round pin, Flat pin
+ *    or Thumbtack; PinMetal: a Thumbtack's metal, Brass (the default) or Silver; NoteTape: where a Taped
+ *    note's tape goes, Top (the default), Top corners or All corners.
+ *  - NoteTail: where a Speech bubble's tail, or a Thought bubble's trailing bubbles, sit (Task 139): Left
+ *    (the default), Centre or Right; NotePinAt: where a Pinned note's pin goes along its top, Centre (the
+ *    default), Left or Right; NoteFold: which bottom corner of a Sticky note is folded, Right (the
+ *    default) or Left.
+ *  - TabPosition: where a tab shape's tab sits. Missing = left.
  */
-export type ItemSize = 'small' | 'smallplus' | 'medium' | 'mediumplus' | 'large';
+export type {
+  ItemSize, FolderShape, NoteShape, NotePin, PinMetal, NoteTape, NoteTail, NotePinAt, NoteFold, TabPosition
+} from '$lib/generated/lists';
 
 export interface Placement {
   x: number;
@@ -33,39 +51,6 @@ export interface TileNode extends Entry {
   placement?: Placement;
 }
 
-/**
- * A folder's look: Rounded, Simple tab, or one of the five real-folder looks. Only ever one
- * of these names (geometry.FOLDER_SHAPES; the server refuses anything else), never markup.
- */
-export type FolderShape =
-  | 'rounded' | 'simple-tab' | 'folder-flat' | 'folder-paper' | 'folder-outline' | 'folder-cartoon' | 'folder-open';
-/**
- * A note tile's look (Task 108): Rounded (stored as `plain`, Task 134: the Rounded folder's box; the default; missing = Rounded), Speech bubble, Thought
- * bubble, Sticky note, Pinned note, Taped note or Index card. Only ever one of these names
- * (geometry.NOTE_SHAPES; the server refuses anything else, and a shape on any other tile), never markup.
- */
-export type NoteShape = 'plain' | 'speech' | 'thought' | 'sticky' | 'pinned' | 'taped' | 'index-card';
-/**
- * A Pinned note's pin (Task 111): Push pin (the default; missing = push), Round pin, Flat pin or Thumbtack.
- * Only ever one of these names (geometry.NOTE_PINS; the server refuses anything else, and a pin on any other tile).
- */
-export type NotePin = 'push' | 'round' | 'flat' | 'tack';
-/** A Thumbtack's metal (Task 111): Brass (the default; missing = brass) or Silver. */
-export type PinMetal = 'brass' | 'silver';
-/** Where a Taped note's tape goes (Task 111): Top (the default; missing = top), Top corners or All corners. */
-export type NoteTape = 'top' | 'top-corners' | 'corners';
-/**
- * Where a Speech bubble's tail, or a Thought bubble's trailing bubbles, sit (Task 139): Left (the default;
- * missing = left), Centre or Right. Only ever one of these names (geometry.NOTE_TAILS; the server refuses anything else).
- */
-export type NoteTail = 'left' | 'centre' | 'right';
-/** Where a Pinned note's pin goes along its top (Task 139): Centre (the default; missing = centre), Left or Right. */
-export type NotePinAt = 'centre' | 'left' | 'right';
-/** Which bottom corner of a Sticky note is folded over (Task 139): Right (the default; missing = right) or Left. */
-export type NoteFold = 'right' | 'left';
-/** Where a tab shape's tab sits. Missing = left. */
-export type TabPosition = 'left' | 'centre' | 'right';
-
 export interface FolderNode {
   kind: 'folder';
   id: string;
@@ -82,7 +67,7 @@ export interface FolderNode {
   /** 0–1 opacity of its own icon and its backing (default 1), as a tile's; clamped when rendered. */
   iconOpacity?: number;
   /** Auto (the one rule: the more readable of white and black), Light or Dark. Missing = Auto. */
-  textColor?: 'auto' | 'light' | 'dark';
+  textColor?: TextColorMode;
   display: 'expanded' | 'collapsed';
   /** Its size when closed: its square, on a tab and inside a folder whose items are each at their own size. */
   size?: ItemSize;
@@ -92,7 +77,7 @@ export interface FolderNode {
    * How its items are sized when it is open: 'own' each at its own size, 'one' all at contentSize.
    * Missing = 'one' (every 3.1 folder); a folder made in HOPS is written 'own' (inPlace.itemSizingOf).
    */
-  itemSizing?: 'own' | 'one';
+  itemSizing?: ItemSizing;
   /**
    * A folder inside a folder: the most of its own tiles it shows per page when open, `cols` × `rows`,
    * counted in its tile size (its contentSize when itemSizing is 'one', Medium when 'own'). Fewer
@@ -106,7 +91,7 @@ export interface FolderNode {
   /** Tab shapes only; missing = left. */
   tabPosition?: TabPosition;
   /** What it shows when closed: its items' icons 2 × 2 ('contents') or 3 × 3 ('contents9'), or a folder icon ('own': its own icon, else a plain folder icon). Missing = 'contents'. */
-  minimisedIcon?: 'contents' | 'contents9' | 'own';
+  minimisedIcon?: FolderMinimisedIcon;
   showTitle?: boolean;
   /** Folder background; missing or inherit form = none of its own. */
   background?: Background;
@@ -122,8 +107,8 @@ export type LayoutNode = TileNode | FolderNode;
 export interface MaxTiles { cols: number; rows: number }
 /** The maximum of a folder inside a folder that stores none (R4). */
 export const DEFAULT_MAX_TILES: Readonly<MaxTiles> = { cols: 4, rows: 3 };
-/** The most columns and rows a maxTiles may ask for. Twin of configdoc.MaxTilesLimit. */
-export const MAX_TILES_LIMIT = 12;
+/** The most columns and rows a maxTiles may ask for (generated from configdoc.MaxTilesLimit). */
+export { MAX_TILES_LIMIT } from '$lib/generated/layout';
 
 /** A node that sits on a tab: it has a placement (geometry.isPlaced is the runtime guard). */
 export type PlacedNode = LayoutNode & { placement: Placement };

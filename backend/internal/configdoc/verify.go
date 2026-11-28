@@ -974,7 +974,7 @@ func (v *verifier) checkNoteShape(n string, t Obj) {
 var pinColorRe = regexp.MustCompile(`^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
 
 // MaxTilesLimit is the most columns and the most rows a folder's maxTiles may
-// ask for (each at least 1). Twin of types/layout.ts MAX_TILES_LIMIT.
+// ask for (each at least 1). Generated for the browser as MAX_TILES_LIMIT.
 const MaxTilesLimit = 12
 
 // checkMaxTiles requires a folder's maxTiles, when present, to be an object of

@@ -3,6 +3,7 @@ import type { Config, DashboardSettings } from '$lib/types';
 import type { LayoutDoc, LayoutDashboard } from '$lib/types/layout';
 import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
+import { BACKUP_REASONS } from '$lib/generated/lists';
 import { checkUploadSize, uploadErrorMessage, sendUpload } from './uploadLimits';
 import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } from '$lib/logs/logView';
 import { parseUsageResponse, type IconUsage, type IconUse } from '$lib/icons/iconManage';
@@ -1885,7 +1886,7 @@ export async function uploadBackup(file: File): Promise<{ name: string; message:
 export async function createBackup(reason?: string): Promise<{ success: boolean; path: string; message: string; unchecked?: boolean }> {
   return fetchAPI('/backups', {
     method: 'POST',
-    body: JSON.stringify({ reason: reason || 'manual' }),
+    body: JSON.stringify({ reason: reason || BACKUP_REASONS.manual }),
   });
 }
 

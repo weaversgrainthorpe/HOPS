@@ -1,4 +1,5 @@
 import type { ItemSize, LayoutDoc, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from './layout';
+import type { BackgroundFit, OpenMode, TextColorMode, TransitionName } from '$lib/generated/lists';
 // Type definitions matching the backend models. Dashboards themselves are the
 // v3 tree (types/layout.ts); the types here are the shared leaf shapes.
 
@@ -48,7 +49,7 @@ export interface Entry {
   icon: string;
   iconUrl?: string;
   description?: string;
-  openMode: 'iframe' | 'newtab' | 'sametab' | 'popup';
+  openMode: OpenMode;
   statusCheck?: StatusCheck;
   /** Its square size (geometry.ITEM_SIZES). */
   size: ItemSize;
@@ -74,7 +75,7 @@ export interface Entry {
    * black on its colour, the one rule folders use too), Light or Dark. Missing = Auto. A tile with no
    * colour of its own shows the theme's text.
    */
-  textColor?: 'auto' | 'light' | 'dark';
+  textColor?: TextColorMode;
   /** A note's shape (Task 108; notes only, the server refuses it on any other tile). Missing = Rounded (`plain`). */
   shape?: NoteShape;
   /**
@@ -117,8 +118,8 @@ export interface Background {
   value?: string;
   images?: string[]; // at most 200
   interval?: number; // Duration in seconds between slides
-  fit?: 'cover' | 'contain' | 'fill'; // How to fit the image
-  transition?: 'crossfade' | 'slide' | 'slide-up' | 'slide-down' | 'zoom' | 'zoom-out' | 'fade-black' | 'blur' | 'flip' | 'swirl' | 'wipe' | 'curtain' | 'circle' | 'diamond' | 'dissolve' | 'flash' | 'glitch' | 'kenburns' | 'none' | 'random'; // Transition effect
+  fit?: BackgroundFit; // How to fit the image
+  transition?: TransitionName; // Transition effect
   transitionDuration?: number; // Duration in seconds (0.5 to 5)
   overlayOpacity?: number; // 0-1, darkness of overlay on content area (default 0.7)
   overlayBlur?: number; // 0-20, blur in px on content area (default 10)

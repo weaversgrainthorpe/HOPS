@@ -25,15 +25,20 @@ import (
 	"strings"
 )
 
-// GeneratedDir is where the generated files go, from the repository's root.
-const GeneratedDir = "frontend/src/lib/generated"
+// SourceDir is the browser code's folder, from the repository's root; every generated file's name
+// is its path under it.
+const SourceDir = "frontend/src"
+
+// GeneratedDirs are the folders under SourceDir that hold only generated files (and tests beside
+// them): the app's, and the tests' own (test/: data only tests use, never part of the app).
+var GeneratedDirs = []string{"lib/generated", "test/generated"}
 
 func main() {
 	check := flag.Bool("check", false, "exit 1 if a generated file is out of date (nothing is written)")
 	flag.Parse()
-	dir, err := generatedDir()
+	dir, err := sourceDir()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "twinsgen: couldn't find the generated files' folder:", err)
+		fmt.Fprintln(os.Stderr, "twinsgen: couldn't find the browser code's folder:", err)
 		os.Exit(2)
 	}
 	files, err := Generate()
@@ -54,26 +59,26 @@ func main() {
 			fmt.Printf("twinsgen: %d of the browser's generated lists are out of date: run `npm run twins` in frontend/ and commit them\n", len(problems))
 			os.Exit(1)
 		}
-		fmt.Printf("twinsgen: the %d generated files in %s are current\n", len(files), GeneratedDir)
+		fmt.Printf("twinsgen: the %d generated files under %s are current\n", len(files), SourceDir)
 		return
 	}
 	if err := Write(files, dir); err != nil {
 		fmt.Fprintln(os.Stderr, "twinsgen:", err)
 		os.Exit(1)
 	}
-	fmt.Printf("twinsgen: wrote %d files in %s\n", len(files), GeneratedDir)
+	fmt.Printf("twinsgen: wrote %d files under %s\n", len(files), SourceDir)
 }
 
-// generatedDir is GeneratedDir under the repository that holds the working folder (found by
-// going up to backend/go.mod).
-func generatedDir() (string, error) {
+// sourceDir is SourceDir under the repository that holds the working folder (found by going up to
+// backend/go.mod).
+func sourceDir() (string, error) {
 	d, err := os.Getwd()
 	if err != nil {
 		return "", err
 	}
 	for {
 		if _, err := os.Stat(filepath.Join(d, "backend", "go.mod")); err == nil {
-			return filepath.Join(d, GeneratedDir), nil
+			return filepath.Join(d, SourceDir), nil
 		}
 		up := filepath.Dir(d)
 		if up == d {
@@ -88,13 +93,10 @@ func isOurs(name string) bool {
 	return strings.HasSuffix(name, ".ts") && !strings.HasSuffix(name, ".test.ts")
 }
 
-// Compare lists every way dir differs from files: a file that differs, one that is missing, and
-// one the generator no longer writes. A folder that can't be read is an error, never "no problems".
+// Compare lists every way the generated folders under dir differ from files: a file that differs,
+// one that is missing, and one the generator no longer writes. A folder that can't be read is an
+// error, never "no problems".
 func Compare(files map[string]string, dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, err
-	}
 	var problems []string
 	names := make([]string, 0, len(files))
 	for n := range files {
@@ -102,7 +104,7 @@ func Compare(files map[string]string, dir string) ([]string, error) {
 	}
 	sort.Strings(names)
 	for _, n := range names {
-		got, err := os.ReadFile(filepath.Join(dir, n))
+		got, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(n)))
 		switch {
 		case errors.Is(err, os.ErrNotExist):
 			problems = append(problems, n+" is missing")
@@ -112,9 +114,16 @@ func Compare(files map[string]string, dir string) ([]string, error) {
 			problems = append(problems, n+" differs from what the Go lists make")
 		}
 	}
-	for _, e := range entries {
-		if _, ok := files[e.Name()]; !ok && isOurs(e.Name()) {
-			problems = append(problems, e.Name()+" is not written by the generator (delete it, or add it to backend/cmd/twinsgen)")
+	for _, g := range GeneratedDirs {
+		entries, err := os.ReadDir(filepath.Join(dir, filepath.FromSlash(g)))
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range entries {
+			n := g + "/" + e.Name()
+			if _, ok := files[n]; !ok && isOurs(e.Name()) {
+				problems = append(problems, n+" is not written by the generator (delete it, or add it to backend/cmd/twinsgen)")
+			}
 		}
 	}
 	return problems, nil
@@ -122,26 +131,31 @@ func Compare(files map[string]string, dir string) ([]string, error) {
 
 // Write writes every file and removes any old generated file the generator no longer writes.
 func Write(files map[string]string, dir string) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+	for _, g := range GeneratedDirs {
+		if err := os.MkdirAll(filepath.Join(dir, filepath.FromSlash(g)), 0o755); err != nil {
+			return err
+		}
 	}
 	for n, text := range files {
-		tmp := filepath.Join(dir, "."+n+".tmp")
+		path := filepath.Join(dir, filepath.FromSlash(n))
+		tmp := filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".tmp")
 		if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {
 			return err
 		}
-		if err := os.Rename(tmp, filepath.Join(dir, n)); err != nil {
+		if err := os.Rename(tmp, path); err != nil {
 			return err
 		}
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return err
-	}
-	for _, e := range entries {
-		if _, ok := files[e.Name()]; !ok && isOurs(e.Name()) {
-			if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
-				return err
+	for _, g := range GeneratedDirs {
+		entries, err := os.ReadDir(filepath.Join(dir, filepath.FromSlash(g)))
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			if _, ok := files[g+"/"+e.Name()]; !ok && isOurs(e.Name()) {
+				if err := os.Remove(filepath.Join(dir, filepath.FromSlash(g), e.Name())); err != nil {
+					return err
+				}
 			}
 		}
 	}

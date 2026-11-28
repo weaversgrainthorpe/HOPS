@@ -2,8 +2,6 @@ package discovery
 
 import (
 	"errors"
-	"os"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -233,25 +231,5 @@ func TestResolveCategoryUnknownShowsAsOtherWithNote(t *testing.T) {
 	c, note := ResolveCategory("old-lab", list)
 	if c.Slug != CategoryOther || !strings.Contains(note, "Its category no longer exists, so it is in Other") || strings.Contains(note, "old-lab") {
 		t.Errorf("unknown: %+v %q", c, note)
-	}
-}
-
-// The frontend's test fixture (frontend/src/test/discoveryCategoryFixture.ts) mocks the server's
-// list for page tests; it must match the built-ins row for row, or those tests use stale data.
-func TestFrontendCategoryFixtureMatchesBuiltins(t *testing.T) {
-	src, err := os.ReadFile("../../../frontend/src/test/discoveryCategoryFixture.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	re := regexp.MustCompile(`\['([a-z]+)', '([^']+)', '([^']+)'\]`)
-	m := re.FindAllStringSubmatch(string(src), -1)
-	want := BuiltinCategories()
-	if len(m) != len(want) {
-		t.Fatalf("fixture lists %d categories, categories.go %d", len(m), len(want))
-	}
-	for i, c := range want {
-		if m[i][1] != c.Slug || m[i][2] != c.DisplayName || m[i][3] != c.Icon {
-			t.Errorf("row %d: fixture %v, categories.go %+v", i, m[i][1:], c)
-		}
 	}
 }

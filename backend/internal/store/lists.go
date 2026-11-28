@@ -8,7 +8,8 @@ package store
 import "github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 
 // The choice lists. A choice column's CHECK rule is built from its list (schema.go), so the
-// database, the server and (from phase 1.2) the browser share one list. Lists that HOPS's layout
+// database, the server and the browser share one list: the browser's copies,
+// frontend/src/lib/generated/*.ts, are generated from these by backend/cmd/twinsgen. Lists that HOPS's layout
 // code already keeps are used from there, not copied.
 var (
 	// Sizes of a tile or folder, smallest first.
@@ -30,7 +31,7 @@ var (
 
 // The lists written here first. Open modes, background fits and background transitions were typed
 // out only in the browser's code (frontend/src/lib/types/index.ts); they are now written once,
-// here, and phase 1.2 generates the browser's copy from them (design §4.8).
+// here, and the browser's copy is generated from them (design §4.8).
 var (
 	// IconChoices: empty = nothing chosen (the generic icon), "none" = No icon, "icon" = the icon in
 	// icon_id (decision 3).

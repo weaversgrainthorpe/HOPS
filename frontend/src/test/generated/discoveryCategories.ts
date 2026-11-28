@@ -3,7 +3,8 @@
 // The twins-generated guard fails when this file differs from what the Go lists make.
 //
 // Discovery's built-in categories as [slug, name, icon] (Go: discovery.BuiltinCategories), in the
-// server's order. Used by the tests' mock of the server's answer (src/test/discoveryCategoryFixture.ts).
+// server's order. For tests only (src/test/discoveryCategoryFixture.ts mocks the server's answer with it):
+// the app itself has no copy of this list, and gets it from the server.
 
 export const BUILTIN_DISCOVERY_CATEGORY_ROWS: readonly (readonly [string, string, string])[] = [
   ["ai", "AI", "mdi:robot"],

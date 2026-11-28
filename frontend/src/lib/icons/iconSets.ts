@@ -3,12 +3,13 @@
  * Icons, Simple Icons and Font Awesome, every one of their icons built into HOPS and sent by HOPS
  * itself (Task 171, $lib/icons/hopsIcons). A name from any other Iconify set is never fetched: the
  * dialog refuses it, the server refuses a save that adds one, and one already stored shows HOPS's
- * generic icon. Kept in step with the server (iconnames.Prefixes, iconsets.Prefixes).
+ * generic icon. The list is the server's (iconsets.Prefixes), generated into $lib/generated/lists.ts.
  */
 import { _api } from '@iconify/svelte';
+import { ICON_NAME_SETS } from '$lib/generated/lists';
 
 /** The sets an icon name may come from, in the order the words below name them. */
-export const ICON_NAME_SETS = ['mdi', 'simple-icons', 'fa6-solid', 'fa6-regular', 'fa6-brands'] as const;
+export { ICON_NAME_SETS };
 
 const SETS = new Set<string>(ICON_NAME_SETS);
 

@@ -3,13 +3,12 @@
 // carries a key, token or password, as the server's configdoc.StripURLSecrets does (the same rule:
 // isSensitiveParam below). Only for showing: the stored address is unchanged.
 
-// THE parameter rule, the server's logbuf.IsSensitiveParam: the same lists, kept in step by
-// backend/internal/logbuf/testdata/sensitive_params.json (urlSecrets.test.ts).
-export const SENSITIVE_PARTS = ['password', 'passwd', 'passphrase', 'secret', 'token', 'cookie', 'authorization', 'csrf', 'apikey', 'credential', 'privatekey', 'bearer', 'jwt'];
-export const SENSITIVE_SUFFIXES = ['session', 'sessionid', 'sessionkey'];
-export const SENSITIVE_WORDS = ['pass', 'pwd'];
-export const SENSITIVE_PARAMS = ['access_key', 'auth', 'key', 'sig', 'signature'];
-export const SENSITIVE_LAST_WORDS = ['key', 'auth', 'sig'];
+// THE parameter rule, the server's logbuf.IsSensitiveParam. Its lists are the server's, generated
+// ($lib/generated/secrets.ts); the rule itself is two copies that both pass one shared file of cases,
+// backend/internal/logbuf/testdata/sensitive_params.json (urlSecrets.test.ts; decision 16).
+import { SENSITIVE_LAST_WORDS, SENSITIVE_PARAMS, SENSITIVE_PARTS, SENSITIVE_SUFFIXES, SENSITIVE_WORDS } from '$lib/generated/secrets';
+
+export { SENSITIVE_LAST_WORDS, SENSITIVE_PARAMS, SENSITIVE_PARTS, SENSITIVE_SUFFIXES, SENSITIVE_WORDS };
 
 /** A name's lower-case words, split at punctuation and at lower→upper camelCase (logbuf.keyWords). */
 function keyWords(key: string): string[] {

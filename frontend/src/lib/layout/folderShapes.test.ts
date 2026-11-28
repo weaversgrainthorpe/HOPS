@@ -11,7 +11,7 @@ import type { FolderShape, TabPosition } from '$lib/types/layout';
 const TAB_SHAPES: FolderShape[] = ['simple-tab', 'folder-flat', 'folder-paper', 'folder-outline', 'folder-cartoon', 'folder-open'];
 
 describe('the shape model', () => {
-  it('seven shapes, in spec order — the twin of configdoc.FolderShapes; three tab positions', () => {
+  it('seven shapes, in spec order — generated from configdoc.FolderShapes; three tab positions', () => {
     expect(FOLDER_SHAPES).toEqual(['rounded', 'simple-tab', 'folder-flat', 'folder-paper', 'folder-outline', 'folder-cartoon', 'folder-open']);
     expect(TAB_POSITIONS).toEqual(['left', 'centre', 'right']);
   });
@@ -47,8 +47,12 @@ describe('the shape model', () => {
 });
 
 describe('the tab allowance: one constant, no shape parameter', () => {
-  it('24 px on the open folder — the twin of configdoc.FolderTabPx', () => {
+  it('24 px on the open folder — generated from configdoc.FolderTabPx', () => {
     expect(FOLDER_CHROME.tabPx).toBe(24);
+  });
+  it("the padding and border each way (configdoc.FolderPadPx) are the drawn 8 px padding and 1 px border, twice", () => {
+    expect(FOLDER_CHROME.padXPx).toBe(2 * 8 + 2 * 1);
+    expect(FOLDER_CHROME.padYPx).toBe(2 * 8 + 2 * 1);
   });
   it('the minimum counts bar + tab + padding + page bar at the desktop reference cell', () => {
     for (const size of ['small', 'smallplus', 'medium', 'mediumplus', 'large'] as const) {

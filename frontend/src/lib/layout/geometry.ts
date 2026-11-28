@@ -2,34 +2,47 @@ import { PIN_RED } from '$lib/constants/colors';
 import type {
   Container, FolderNode, FolderShape, ItemSize, LayoutNode, LayoutTab, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal, PlacedNode, Placement, TabPosition
 } from '../types/layout';
+import {
+  ITEM_SIZES, FOLDER_SHAPES, TAB_POSITIONS, SHAPE_CREATED, NOTE_SHAPES, NOTE_PINS, PIN_METALS, NOTE_TAPES, NOTE_TAILS,
+  NOTE_PIN_ATS, NOTE_FOLDS
+} from '$lib/generated/lists';
+import {
+  ROOT_COLUMNS, LAYOUT_VERSION, PHONE_BREAKPOINT_PX, PAGE_BAR_PX, MIN_GRID_CELL_PX, REFERENCE_CELL_PX,
+  MIN_HEIGHT_CHROME_CELLS, NESTED_CHROME_CELLS, NESTED_BAR_MIN_CELLS, FOLDER_PAD_BORDER_PX, FOLDER_TAB_PX,
+  FOLDER_TITLE_PX, SIZE_SPANS
+} from '$lib/generated/layout';
 
-/**
- * A tab's grid: 48 columns. Every tab is a grid tab (free layout is removed).
+/*
+ * The lists and numbers the server shares are generated from its Go lists ($lib/generated, `npm run
+ * twins`); they are re-exported here, where the layout code has always found them.
+ */
+export {
+  ITEM_SIZES, FOLDER_SHAPES, TAB_POSITIONS, SHAPE_CREATED, NOTE_SHAPES, NOTE_PINS, PIN_METALS, NOTE_TAPES, NOTE_TAILS,
+  NOTE_PIN_ATS, NOTE_FOLDS, ROOT_COLUMNS, LAYOUT_VERSION, PHONE_BREAKPOINT_PX, PAGE_BAR_PX, MIN_GRID_CELL_PX,
+  REFERENCE_CELL_PX, MIN_HEIGHT_CHROME_CELLS, NESTED_CHROME_CELLS, NESTED_BAR_MIN_CELLS
+};
+
+/*
+ * A tab's grid: ROOT_COLUMNS (48) columns. Every tab is a grid tab (free layout is removed).
  * Tiles on a tab are exactly square at their size's span: Small 2 x 2 cells, Small+ 3 x 3,
  * Medium 4 x 4, Medium+ 6 x 6, Large 8 x 8 (sizeSpan). 3.1's 24-column layouts convert by doubling
  * every position and span, and draw at the same px (gridTrackStyle).
- */
-export const ROOT_COLUMNS = 48;
-/**
- * The stored layout format this build reads and writes. Every placement-carrying write
+ *
+ * LAYOUT_VERSION is the stored layout format this build reads and writes. Every placement-carrying write
  * sends it; the server refuses a mismatch (409). Bumped whenever the stored layout format changes.
  * 2: the open-folder minimum counts the tab allowance.
  * 3: 48 columns and five sizes; every 2 position and span doubled (configdoc.LayoutVersion).
  */
-export const LAYOUT_VERSION = 3;
 /** Cells a Medium item spans each way. */
-export const MEDIUM_CELLS = 4;
-export const PHONE_BREAKPOINT_PX = 768;
+export const MEDIUM_CELLS = SIZE_SPANS.medium;
 
-/** The item sizes, smallest first (the size slider's order). Twin of configdoc.ItemSizes. */
-export const ITEM_SIZES: readonly ItemSize[] = ['small', 'smallplus', 'medium', 'mediumplus', 'large'];
 /** Each size's name as the UI shows it. */
 export const SIZE_LABELS: Record<ItemSize, string> = {
   small: 'Small', smallplus: 'Small+', medium: 'Medium', mediumplus: 'Medium+', large: 'Large'
 };
 
-/** Cells each way per size: Small 2, Small+ 3, Medium 4, Medium+ 6, Large 8. Twin of configdoc's sizeSpans. */
-const SPAN: Record<ItemSize, number> = { small: 2, smallplus: 3, medium: MEDIUM_CELLS, mediumplus: 6, large: 2 * MEDIUM_CELLS };
+/** Cells each way per size: Small 2, Small+ 3, Medium 4, Medium+ 6, Large 8 (generated from configdoc.SizeSpan). */
+const SPAN = SIZE_SPANS;
 
 /**
  * A size as the client draws it: anything but one of ITEM_SIZES is drawn as Medium. Never a
@@ -252,38 +265,28 @@ export function pointToCell(m: ContainerMetrics, dxPx: number, dyPx: number): { 
  * (titled or not, it holds the minimise control and the breadcrumb; on a tab shape it is
  * the body's controls row, the name being on the tab) and 8px body padding. `tabPx` is the
  * tab-height allowance: ONE constant for every shape, Rounded too, so the minimum has no
- * shape parameter. Twin of configdoc.FolderTitlePx / FolderTabPx / FolderPadPx.
+ * shape parameter. Its numbers are generated from configdoc.FolderTitlePx / FolderTabPx / FolderPadPx
+ * (padding and border, each way: 2 × FOLDER_PAD_PX + 2 × FOLDER_BORDER_PX, which folderShapes.test.ts checks).
  */
 const FOLDER_BORDER_PX = 1;
 const FOLDER_PAD_PX = 8;
 export const FOLDER_CHROME = {
-  titlePx: 40, tabPx: 24, padXPx: 2 * FOLDER_PAD_PX + 2 * FOLDER_BORDER_PX, padYPx: 2 * FOLDER_PAD_PX + 2 * FOLDER_BORDER_PX
+  titlePx: FOLDER_TITLE_PX, tabPx: FOLDER_TAB_PX, padXPx: FOLDER_PAD_BORDER_PX, padYPx: FOLDER_PAD_BORDER_PX
 } as const;
-/**
- * The page bar (« ‹ 1 2 3 › »), shown only when a folder has more than one page. FOLDER_CHROME,
- * PAGE_BAR_PX and MIN_GRID_CELL_PX have a Go twin (configdoc/layout.go: FolderTitlePx, FolderPadPx,
- * PageBarPx, MinGridCellPx); the shared table backend/internal/configdoc/testdata/folder_min_cases.json
- * is run by both suites.
+/*
+ * Generated from the Go layout numbers (configdoc/layout.go), re-exported above:
+ *  - PAGE_BAR_PX: the page bar (« ‹ 1 2 3 › »), shown only when a folder has more than one page;
+ *  - MIN_GRID_CELL_PX: the narrowest a tab's grid cell gets: below PHONE_BREAKPOINT_PX the tab stacks
+ *    (planCanvas), so a grid cell is never under PHONE_BREAKPOINT_PX / ROOT_COLUMNS = 16 px;
+ *  - REFERENCE_CELL_PX: rule 1, the desktop cell the minimum is counted at. A 1920 px screen's tab canvas
+ *    is 1856 px (the page's 32 px gutters), so 1856 / 48 = 38.67, floored;
+ *  - MIN_HEIGHT_CHROME_CELLS: the rows an open folder's minimum keeps for its bar, the tab allowance,
+ *    border, padding and the page bar (114 px): 3.1's two rows doubled. 114 px is exactly 3 reference
+ *    cells, which would leave no slack; 4 rows (152 px at the reference) still show one row of items on a
+ *    1280 px screen as 3.1's minimum did, and every converted 3.1 minimum box is exactly at the new one.
+ * The folder minimum rules below are two copies (configdoc/layout.go) that both pass one shared file of
+ * cases (decision 16).
  */
-export const PAGE_BAR_PX = 32;
-/**
- * The narrowest a tab's grid cell gets: below PHONE_BREAKPOINT_PX the tab stacks (planCanvas), so a
- * grid cell is never under PHONE_BREAKPOINT_PX / ROOT_COLUMNS = 16 px.
- */
-export const MIN_GRID_CELL_PX = PHONE_BREAKPOINT_PX / ROOT_COLUMNS;
-/**
- * rule 1: the desktop cell the minimum is counted at. A 1920 px screen's tab canvas is 1856 px
- * (the page's 32 px gutters), so 1856 / 48 = 38.67, floored. Twin of configdoc.ReferenceCellPx.
- */
-export const REFERENCE_CELL_PX = 38;
-/**
- * The rows an open folder's minimum keeps for its bar, the tab allowance, border, padding and the page
- * bar (114 px): 3.1's two rows doubled. 114 px is exactly 3 reference cells, which would leave no
- * slack; 4 rows (152 px at the reference) still show one row of items on a 1280 px screen as 3.1's
- * minimum did, and every converted 3.1 minimum box is exactly at the new one.
- * Twin of configdoc.minHeightChromeCells.
- */
-export const MIN_HEIGHT_CHROME_CELLS = 4;
 /**
  * The smallest open folder on a tab, in whole cells: ONE item at its contents size plus, in height,
  * MIN_HEIGHT_CHROME_CELLS for its bar, the tab allowance, border, padding and page bar; in width, the
@@ -369,14 +372,8 @@ export function openFolderContentBox(
 
 // ---------------------------------------------------------------- folder shapes
 
-/** The folder looks, in spec order. Twin of configdoc.FolderShapes. */
-export const FOLDER_SHAPES: readonly FolderShape[] = [
-  'rounded', 'simple-tab', 'folder-flat', 'folder-paper', 'folder-outline', 'folder-cartoon', 'folder-open'
-];
-/** Where a tab shape's tab can sit. Twin of configdoc.FolderTabPositions. */
-export const TAB_POSITIONS: readonly TabPosition[] = ['left', 'centre', 'right'];
-/** The look of a folder made in HOPS — new, merge, Discovery promote. Twin of configdoc.ShapeCreated. */
-export const SHAPE_CREATED: FolderShape = 'folder-flat';
+// FOLDER_SHAPES (the folder looks, in spec order), TAB_POSITIONS and SHAPE_CREATED (the look of a folder
+// made in HOPS — new, merge, Discovery promote) are generated from the Go lists (re-exported above).
 
 export function isFolderShape(v: unknown): v is FolderShape {
   return typeof v === 'string' && (FOLDER_SHAPES as readonly string[]).includes(v);
@@ -402,8 +399,8 @@ export function hasTab(shape: unknown): boolean {
 
 // ---------------------------------------------------------------- note tiles (Task 108)
 
-/** The note looks, in the picker's order: Rounded (`plain`) first (the default). Twin of configdoc.NoteShapes. */
-export const NOTE_SHAPES: readonly NoteShape[] = ['plain', 'speech', 'thought', 'sticky', 'pinned', 'taped', 'index-card'];
+// NOTE_SHAPES (the note looks, in the picker's order: Rounded (`plain`) first, the default) and the
+// Pinned, Taped, Speech and Sticky notes' lists below are generated from the Go lists (re-exported above).
 
 export function isNoteShape(v: unknown): v is NoteShape {
   return typeof v === 'string' && (NOTE_SHAPES as readonly string[]).includes(v);
@@ -416,18 +413,8 @@ export function noteShapeOf(v: unknown): NoteShape {
   return isNoteShape(v) ? v : 'plain';
 }
 
-/** A Pinned note's pins, in the picker's order: Push pin first (the default). Twin of configdoc.NotePins. */
-export const NOTE_PINS: readonly NotePin[] = ['push', 'round', 'flat', 'tack'];
-/** A Thumbtack's metals: Brass first (the default). Twin of configdoc.PinMetals. */
-export const PIN_METALS: readonly PinMetal[] = ['brass', 'silver'];
-/** Where a Taped note's tape goes: Top first (the default). Twin of configdoc.NoteTapes. */
-export const NOTE_TAPES: readonly NoteTape[] = ['top', 'top-corners', 'corners'];
-/** Where a Speech bubble's tail or a Thought bubble's bubbles sit: Left first (the default). Twin of configdoc.NoteTails. */
-export const NOTE_TAILS: readonly NoteTail[] = ['left', 'centre', 'right'];
-/** Where a Pinned note's pin goes: Centre first (the default). Twin of configdoc.NotePinAts. */
-export const NOTE_PIN_ATS: readonly NotePinAt[] = ['centre', 'left', 'right'];
-/** Which bottom corner of a Sticky note is folded: Right first (the default). Twin of configdoc.NoteFolds. */
-export const NOTE_FOLDS: readonly NoteFold[] = ['right', 'left'];
+// NOTE_PINS (Push pin first, the default), PIN_METALS (Brass first), NOTE_TAPES (Top first), NOTE_TAILS
+// (Left first), NOTE_PIN_ATS (Centre first) and NOTE_FOLDS (Right first): generated, re-exported above.
 /** A pin's colour when none is chosen: the colour picker's Red. */
 export const PIN_DEFAULT_COLOUR = PIN_RED;
 
@@ -534,21 +521,19 @@ export function folderTabRect(
   return { leftPx, topPx: 0, widthPx: width, heightPx: FOLDER_CHROME.tabPx };
 }
 
-/**
- * A folder open in place inside a folder on a tab: its chrome scales with the cells (ruling E) — ONE
- * cell across (a 1px border and side padding, half a cell each side) and ONE cell down (its bar, 3/4 of
- * a cell, and a 1px border and padding in the rest) around its items, at every screen width, so the
- * room it needs is the same number of cells everywhere. Twin of configdoc.innerChromeCells.
+/*
+ * Generated from the Go layout numbers, re-exported above:
+ *  - NESTED_CHROME_CELLS: a folder open in place inside a folder on a tab: its chrome scales with the
+ *    cells (ruling E) — ONE cell across (a 1px border and side padding, half a cell each side) and ONE
+ *    cell down (its bar, 3/4 of a cell, and a 1px border and padding in the rest) around its items, at
+ *    every screen width, so the room it needs is the same number of cells everywhere
+ *    (configdoc.InnerChromeCells);
+ *  - NESTED_BAR_MIN_CELLS: the fewest cells across a folder open in place can be for its title bar
+ *    (batch D2, rulings H1 and J): pageNav.innerBarMinPx — its name's readable minimum, ‹ current ›, its
+ *    close and one note — at the narrowest grid cell (MIN_GRID_CELL_PX, 16 px: 169 px is 10.6 cells), so
+ *    at every desktop width its bar never overflows and its name never falls to "…". Counted in every
+ *    folder minimum (itemsMinCells). configdoc.InnerBarMinCells; a unit test pins it to innerBarMinPx.
  */
-export const NESTED_CHROME_CELLS = 1;
-/**
- * The fewest cells across a folder open in place can be for its title bar (batch D2, rulings H1 and J):
- * pageNav.innerBarMinPx — its name's readable minimum, ‹ current ›, its close and one note — at the
- * narrowest grid cell (MIN_GRID_CELL_PX, 16 px: 169 px is 10.6 cells), so at every desktop width its bar
- * never overflows and its name never falls to "…". Counted in every folder minimum (itemsMinCells).
- * Twin of configdoc.innerBarMinCells (a unit test pins it to innerBarMinPx).
- */
-export const NESTED_BAR_MIN_CELLS = 11;
 /**
  * A folder open in place on a PHONE (a full-width row, not cells): a 1px border, a compact 28px head bar
  * and 8px body padding. `tabPx` is kept for the record only and is never drawn.

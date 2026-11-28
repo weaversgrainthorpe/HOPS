@@ -8,8 +8,9 @@ import { PAGE_BAR_COMPACT, innerBarMinPx } from './pageNav';
  * flow and block (design: 2026-11-05 folders in place). Pure: positions are in the parent's cells.
  */
 
-/** How a folder's items are sized: each its own `size`, or all at the folder's `contentSize` (3.1's one size). */
-export type ItemSizing = 'own' | 'one';
+/** How a folder's items are sized: each its own `size`, or all at the folder's `contentSize` (3.1's one size). Generated from the server's list. */
+export type { ItemSizing } from '$lib/generated/lists';
+import type { ItemSizing } from '$lib/generated/lists';
 
 /** A folder's item sizing; missing or unknown is 'one'. */
 export function itemSizingOf(f: FolderNode): ItemSizing {
