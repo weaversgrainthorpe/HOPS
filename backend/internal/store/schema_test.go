@@ -130,6 +130,9 @@ const categoryColumns = "id INTEGER, builtin_key TEXT, name TEXT, icon_choice TE
 // (owner, 2026-11-28: "Both as recommended").
 var wantIndexes = map[string]string{
 	"sessions_by_expiry": "sessions",
+	// One notice per kind and subject, "no subject" counted as one (owner/controller, 2026-11-28, phase 1.6 Q3):
+	// SQL's UNIQUE (kind, subject) lets in any number of rows with no subject.
+	"notices_one_per_kind_subject": "notices",
 }
 
 func TestFreshDatabaseHasExactlyTheDesignsTables(t *testing.T) {

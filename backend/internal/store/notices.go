@@ -85,9 +85,53 @@ var noticeKinds = map[string]NoticeKind{
 		return "HOPS couldn't delete the picture file " + quoted(n.Subject) + ", which nothing uses any more. Delete it on " +
 			"Settings › Backups"
 	}},
+	"restore-facts-lost": {AboutInstall, func(n ShownNotice) string {
+		return lostWords(n.Subject) + " couldn't be read from the database HOPS had before the restore (it may be " +
+			"damaged), so " + lostOutcome(n.Subject) + ". The restore itself went ahead"
+	}},
+	"pictures-missing": {AboutInstall, func(n ShownNotice) string {
+		return "Some pictures your icons or backgrounds use aren't in HOPS's data folder " + removalEventWords(n.Subject) +
+			", so they show as missing. Settings › Database › Check database lists each one, where it is used, and " +
+			"offers to remove it"
+	}},
 	"sample-added": {AboutData, func(n ShownNotice) string {
 		return "HOPS added the sample dashboard " + quoted(n.Subject) + ". Change it or delete it as you like"
 	}},
+}
+
+// lostWords names a group of facts the carry couldn't read (carry.go's carryGroups).
+func lostWords(group string) string {
+	switch group {
+	case "backups":
+		return "Your list of backups, their pins and which pictures they need"
+	case "health":
+		return "The record of the database's health"
+	case "removed-pictures":
+		return "The lists of removed pictures"
+	case "notices":
+		return "Some notices about HOPS itself"
+	case "version-check":
+		return "The last check for a new release of HOPS"
+	}
+	return "Some of HOPS's records (" + quoted(group) + ")"
+}
+
+// lostOutcome says what that means now.
+func lostOutcome(group string) string {
+	switch group {
+	case "backups":
+		return "they are as the restored backup had them. The backup files are still in the backups folder: " +
+			"Settings › Backups lists each one as found there, with Add"
+	case "health":
+		return "it is as the restored backup had it. Run Check database on Settings › Database to check it again"
+	case "removed-pictures":
+		return "they are lost; the pictures themselves were already removed"
+	case "notices":
+		return "they are lost"
+	case "version-check":
+		return "HOPS checks again at its next check"
+	}
+	return "they are as the restored backup had them"
 }
 
 // unknownKindWords: a kind this HOPS doesn't know (decision 12).
@@ -287,8 +331,8 @@ func DismissNotice(ctx context.Context, db *sql.DB, id int64) error {
 	return nil
 }
 
-// installKinds are the kinds about the install, sorted: what a restore carries (design §4.5, the carry step) and a
-// backup leaves out (design §4.5, the scrub).
+// installKinds are the kinds about the install, sorted: what a restore carries (carry.go) and a
+// backup leaves out (scrub.go).
 func installKinds() []string {
 	var out []string
 	for k, v := range noticeKinds {

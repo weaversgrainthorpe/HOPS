@@ -423,7 +423,10 @@ func noticesTable() Table {
 		atLeast("count", "INTEGER", 1),
 		col("about_at", "INTEGER"),
 		col("detail", "TEXT"), // raw technical detail, shown only behind Details
-	}, Keys: []string{"UNIQUE (kind, subject)"}}
+	}, Keys: []string{"UNIQUE (kind, subject)"},
+		// One notice per kind and subject, "no subject" counted as one: SQL's UNIQUE (kind, subject) lets in any
+		// number of rows with no subject (owner/controller, 2026-11-28, phase 1.6 Q3).
+		Indexes: []string{"CREATE UNIQUE INDEX notices_one_per_kind_subject ON notices(kind, ifnull(subject, ''))"}}
 }
 
 func noticeItemsTable() Table {

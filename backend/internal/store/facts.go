@@ -13,8 +13,8 @@ import (
 //
 // What a restore does with each (decision 10, R17): data_facts rolls back with the data (restoring an
 // older HOPS's data means it is old, and it is converted); admin, sessions and server_secrets are never
-// in a backup (design §4.5, the scrub) — a restore writes the admin row from the new password it asks for; the version
-// check's last answer is carried (design §4.5, the carry step).
+// in a backup (scrub.go) — a restore writes the admin row from the new password it asks for; the version
+// check's last answer is carried (carry.go).
 //
 // Keep rules: data_facts, admin and version_check are one row each (id 1); a session row goes when it
 // expires (PruneSessions) or is signed out; server_secrets holds one row per name HOPS's code names.

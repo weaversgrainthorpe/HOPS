@@ -14,7 +14,7 @@ import (
 // Facts about backups (design §2.8, §4.5; plan phase 1.6). Each backup file has one row in backups:
 // when it was made (made_at, HOPS's clock), why, whether it is pinned (one value, Task 198), whether it
 // was found damaged, and its size; backup_pictures lists the pictures it needs, so a picture stays
-// while any backup needs it (the sweep, usage.go). These tables are carried across a restore (design §4.5, the carry step).
+// while any backup needs it (the sweep, usage.go). These tables are carried across a restore (carry.go).
 //
 // Unwired: nothing in HOPS calls this yet; today's backup.go keeps running until phase 3.6.
 //

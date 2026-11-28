@@ -168,3 +168,11 @@ func TestAOneTimeEventIsDoneOnce(t *testing.T) {
 		t.Fatal("an event with no name")
 	}
 }
+
+func TestTheDatabaseKeepsOneNoticePerKindWithNoSubject(t *testing.T) {
+	db := created(t)
+	mustExec(t, db, `INSERT INTO notices (kind, raised_at, count) VALUES ('restore-failed', 1, 1)`)
+	if _, err := db.Exec(`INSERT INTO notices (kind, raised_at, count) VALUES ('restore-failed', 2, 1)`); err == nil {
+		t.Fatal("a second notice of one kind with no subject was stored")
+	}
+}
