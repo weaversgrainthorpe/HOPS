@@ -42,8 +42,8 @@ binary runs.
   files. Run unchanged, it writes both files exactly as they are committed (`fixtures/below-one-item.json`
   is written by hand). The spec then copies the seeded data folder twice:
   - **In place:** 3.1.0 starts on copy A (the baseline) and the candidate on copy B.
-  - The candidate must show exactly one protected `pre-3.2-upgrade` backup (3.x) or
-    `pre-v3-migration` backup (2.2.1).
+  - The candidate must show exactly one pinned upgrade backup, `pre-upgrade-to-<release>`
+    ("Before the upgrade to …"), whatever the source.
   - A second start of the candidate must leave the stored document unchanged and take no
     second upgrade backup.
   - **Restoring a released backup** (3.1.0 only): 3.1.0 makes a backup of its data (a plain

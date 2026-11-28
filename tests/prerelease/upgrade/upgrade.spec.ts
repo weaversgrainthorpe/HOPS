@@ -1757,9 +1757,10 @@ test.afterEach(async () => {
 });
 
 const SOURCES: { name: '2.2.1' | '3.0.1' | '3.1.0'; upgradeBackup: string }[] = [
-	{ name: '3.1.0', upgradeBackup: 'pre-3.2-upgrade' },
-	{ name: '3.0.1', upgradeBackup: 'pre-3.2-upgrade' },
-	{ name: '2.2.1', upgradeBackup: 'pre-v3-migration' }
+	// One name for every upgrade backup (owner, 2026-11-28): "Before the upgrade to <release>".
+	{ name: '3.1.0', upgradeBackup: '_pre-upgrade-to-3.' },
+	{ name: '3.0.1', upgradeBackup: '_pre-upgrade-to-3.' },
+	{ name: '2.2.1', upgradeBackup: '_pre-upgrade-to-3.' }
 ];
 
 for (const src of SOURCES) {
@@ -1806,7 +1807,7 @@ for (const src of SOURCES) {
 		expect(doc2, 'a second start leaves the stored document as it was').toEqual(doc1);
 		const backups2 = await api.backups();
 		expect(backups2.filter((x) => x.name.includes(src.upgradeBackup)).map((x) => x.name), 'no second upgrade backup').toEqual(upg.map((x) => x.name));
-		expect(backups2.filter((x) => /pre-(3\.2-upgrade|v3-migration)/.test(x.name)).length, 'no other upgrade backup').toBe(1);
+		expect(backups2.filter((x) => /pre-(3\.2-upgrade|v3-migration|upgrade-to-)/.test(x.name)).length, 'no other upgrade backup').toBe(1);
 		const newOnes = backups2.map((x) => x.name).filter((n) => !backups1.some((x) => x.name === n));
 		await stop();
 
