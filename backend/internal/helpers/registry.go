@@ -228,7 +228,7 @@ func (r *Registry) send(helperID string, cmd Command) (uint64, error) {
 // ListActions asks an online helper for its actions listing and waits for
 // it until ctx ends.
 func (r *Registry) ListActions(ctx context.Context, helperID string) (Listing, error) {
-	reqID, err := newID()
+	reqID, err := NewID()
 	if err != nil {
 		return nil, err
 	}

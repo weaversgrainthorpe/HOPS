@@ -150,14 +150,15 @@ type Store struct {
 // NewStore returns a store on db (whose tables database.go made).
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
-func hashOf(s string) []byte {
+// HashOf is the SHA-256 of s: how a pairing code and a helper's secret are stored (never in clear).
+func HashOf(s string) []byte {
 	h := sha256.Sum256([]byte(s))
 	return h[:]
 }
 
-// canonCode is a code as stored: upper case, without spaces or dashes, so a
+// CanonCode is a code as stored: upper case, without spaces or dashes, so a
 // code typed in lower case or with its dashes moved still works.
-func canonCode(code string) string {
+func CanonCode(code string) string {
 	var b strings.Builder
 	for _, r := range strings.ToUpper(code) {
 		if r == '-' || r == ' ' || r == '\t' {
@@ -176,7 +177,8 @@ func randomBytes(n int) ([]byte, error) {
 	return b, nil
 }
 
-func newID() (string, error) {
+// NewID is a new helper or request id: 16 random bytes in hex.
+func NewID() (string, error) {
 	b, err := randomBytes(16)
 	if err != nil {
 		return "", err
@@ -184,7 +186,8 @@ func newID() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-func newSecret() (string, error) {
+// NewSecret is a new helper secret: 32 random bytes, base64url without padding.
+func NewSecret() (string, error) {
 	b, err := randomBytes(32)
 	if err != nil {
 		return "", err
@@ -207,12 +210,12 @@ func parseTime(s sql.NullString) *time.Time {
 	return nil
 }
 
-// MintCode makes a new single-use pairing code, valid for CodeLife. Only
-// its hash is stored. Codes past their hour are cleared out here.
-func (s *Store) MintCode(now time.Time) (code string, exp time.Time, err error) {
+// NewPairingCode is a new pairing code: 16 characters of Crockford's base32 (80 bits), in groups of four
+// joined by dashes. Store it as HashOf(CanonCode(code)).
+func NewPairingCode() (string, error) {
 	b, err := randomBytes(codeChars)
 	if err != nil {
-		return "", time.Time{}, err
+		return "", err
 	}
 	var raw strings.Builder
 	for i, x := range b {
@@ -221,13 +224,22 @@ func (s *Store) MintCode(now time.Time) (code string, exp time.Time, err error) 
 		}
 		raw.WriteByte(codeAlphabet[int(x)%len(codeAlphabet)]) // 256 % 32 == 0: no bias
 	}
-	code = raw.String()
+	return raw.String(), nil
+}
+
+// MintCode makes a new single-use pairing code, valid for CodeLife. Only
+// its hash is stored. Codes past their hour are cleared out here.
+func (s *Store) MintCode(now time.Time) (code string, exp time.Time, err error) {
+	code, err = NewPairingCode()
+	if err != nil {
+		return "", time.Time{}, err
+	}
 	exp = now.Add(CodeLife)
 	if _, err := s.db.Exec(`DELETE FROM helper_codes WHERE expires_at <= ?`, dbTime(now)); err != nil {
 		return "", time.Time{}, fmt.Errorf("clearing old pairing codes: %w", err)
 	}
 	if _, err := s.db.Exec(`INSERT INTO helper_codes (hash, expires_at, used) VALUES (?, ?, 0)`,
-		hashOf(canonCode(code)), dbTime(exp)); err != nil {
+		HashOf(CanonCode(code)), dbTime(exp)); err != nil {
 		return "", time.Time{}, fmt.Errorf("storing the pairing code: %w", err)
 	}
 	return code, exp, nil
@@ -245,13 +257,13 @@ func (s *Store) CodeValid(code string, now time.Time) bool {
 // CodeCheck is CodeValid with the database's own failure returned as an
 // error, never as "not valid".
 func (s *Store) CodeCheck(code string, now time.Time) (bool, error) {
-	c := canonCode(code)
+	c := CanonCode(code)
 	if c == "" {
 		return false, nil
 	}
 	var n int
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM helper_codes WHERE hash = ? AND used = 0 AND expires_at > ?`,
-		hashOf(c), dbTime(now)).Scan(&n); err != nil {
+		HashOf(c), dbTime(now)).Scan(&n); err != nil {
 		return false, fmt.Errorf("checking the pairing code: %w", err)
 	}
 	return n == 1, nil
@@ -299,7 +311,8 @@ func VerifyMoveProof(pub ed25519.PublicKey, code, proofHex string) bool {
 
 const putMoveKey = `INSERT OR REPLACE INTO helper_move_keys (helper_id, public_key) VALUES (?, ?)`
 
-func movePublic(secret string) []byte {
+// MovePublic is the public half of the Move key made from secret (MoveKey): all HOPS keeps of it.
+func MovePublic(secret string) []byte {
 	return []byte(MoveKey(secret).Public().(ed25519.PublicKey))
 }
 
@@ -315,11 +328,11 @@ func movePublic(secret string) []byte {
 // Any unknown, used or expired code is ErrCodeInvalid. Every pairing
 // stores the new secret's Move public key in the same transaction.
 func (s *Store) Redeem(code string, h Hello, now time.Time) (id, secret string, err error) {
-	c := canonCode(code)
+	c := CanonCode(code)
 	if c == "" {
 		return "", "", ErrCodeInvalid
 	}
-	secret, err = newSecret()
+	secret, err = NewSecret()
 	if err != nil {
 		return "", "", err
 	}
@@ -329,7 +342,7 @@ func (s *Store) Redeem(code string, h Hello, now time.Time) (id, secret string, 
 	}
 	defer tx.Rollback() // #nosec G104 -- no-op after Commit
 	res, err := tx.Exec(`UPDATE helper_codes SET used = 1 WHERE hash = ? AND used = 0 AND expires_at > ?`,
-		hashOf(c), dbTime(now))
+		HashOf(c), dbTime(now))
 	if err != nil {
 		return "", "", fmt.Errorf("pairing: using the code: %w", err)
 	}
@@ -358,12 +371,12 @@ func (s *Store) Redeem(code string, h Hello, now time.Time) (id, secret string, 
 			if !VerifyMoveProof(ed25519.PublicKey(pub), code, h.MoveProof) {
 				return "", "", ErrProofInvalid // rolled back: the code stays unused
 			}
-			args := append([]any{hashOf(secret)}, fields...)
+			args := append([]any{HashOf(secret)}, fields...)
 			args = append(args, dbTime(now), dbTime(now), h.HelperID)
 			if _, err := tx.Exec(`UPDATE helpers SET secret_hash = ?, account = ?, os = ?, arch = ?, version = ?, folder = ?, last_seen = ?, paired_at = ? WHERE id = ?`, args...); err != nil {
 				return "", "", fmt.Errorf("pairing again: %w", err)
 			}
-			if _, err := tx.Exec(putMoveKey, h.HelperID, movePublic(secret)); err != nil {
+			if _, err := tx.Exec(putMoveKey, h.HelperID, MovePublic(secret)); err != nil {
 				return "", "", fmt.Errorf("pairing again: storing its Move key: %w", err)
 			}
 			if err := tx.Commit(); err != nil {
@@ -375,7 +388,7 @@ func (s *Store) Redeem(code string, h Hello, now time.Time) (id, secret string, 
 		// Removed from HOPS: it pairs as a new computer below.
 	}
 
-	id, err = newID()
+	id, err = NewID()
 	if err != nil {
 		return "", "", err
 	}
@@ -383,13 +396,13 @@ func (s *Store) Redeem(code string, h Hello, now time.Time) (id, secret string, 
 	if name == "" {
 		name = "Computer"
 	}
-	args := append([]any{id, name, hashOf(secret)}, fields...)
+	args := append([]any{id, name, HashOf(secret)}, fields...)
 	args = append(args, dbTime(now), dbTime(now), dbTime(now))
 	if _, err := tx.Exec(`INSERT INTO helpers (id, name, secret_hash, account, os, arch, version, folder, last_seen, created_at, paired_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, args...); err != nil {
 		return "", "", fmt.Errorf("pairing: storing the helper: %w", err)
 	}
-	if _, err := tx.Exec(putMoveKey, id, movePublic(secret)); err != nil {
+	if _, err := tx.Exec(putMoveKey, id, MovePublic(secret)); err != nil {
 		return "", "", fmt.Errorf("pairing: storing its Move key: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -440,13 +453,13 @@ func authTx(q queryRower, id, secret string) (Helper, error) {
 	var hash []byte
 	h, err := scanHelper(q.QueryRow(`SELECT secret_hash, `+helperCols+` FROM helpers WHERE id = ?`, id), &hash)
 	if errors.Is(err, sql.ErrNoRows) {
-		subtle.ConstantTimeCompare(hashOf(secret), hashOf("")) // the same work as for a known id
+		subtle.ConstantTimeCompare(HashOf(secret), HashOf("")) // the same work as for a known id
 		return Helper{}, ErrHelperRemoved
 	}
 	if err != nil {
 		return Helper{}, fmt.Errorf("checking a helper's credential: %w", err)
 	}
-	if subtle.ConstantTimeCompare(hash, hashOf(secret)) != 1 {
+	if subtle.ConstantTimeCompare(hash, HashOf(secret)) != 1 {
 		return Helper{}, ErrHelperRemoved
 	}
 	return h, nil
@@ -469,7 +482,7 @@ func (s *Store) Auth(header string) (Helper, error) {
 		return h, err
 	}
 	if _, known := s.moveKeyKnown.Load(id); !known {
-		if _, err := s.db.Exec(`INSERT OR IGNORE INTO helper_move_keys (helper_id, public_key) VALUES (?, ?)`, id, movePublic(secret)); err != nil {
+		if _, err := s.db.Exec(`INSERT OR IGNORE INTO helper_move_keys (helper_id, public_key) VALUES (?, ?)`, id, MovePublic(secret)); err != nil {
 			now := time.Now()
 			if last, ok := s.moveKeyWarned.Load(id); ok && now.Sub(last.(time.Time)) < time.Minute {
 				return h, nil

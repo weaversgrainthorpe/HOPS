@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -270,6 +271,12 @@ func TestHelperPairingNamesIt(t *testing.T) {
 	} else if h, _ := GetHelper(bg, db, p.ID); h.Name != "Computer" {
 		t.Errorf("no name gives %q", h.Name)
 	}
+	// Unreadable bytes are replaced, and that is flagged too (one spelling of the replacement).
+	if p := pairNew(t, db, "nas\xff", t0); !p.NameShortened {
+		t.Error("an unreadable name wasn't flagged")
+	} else if h, _ := GetHelper(bg, db, p.ID); h.Name != "nas\uFFFD" || !h.NameShortened {
+		t.Errorf("an unreadable name kept as %q, flagged %v", h.Name, h.NameShortened)
+	}
 	long := strings.Repeat("é", 100)
 	p := pairNew(t, db, long, t0)
 	if h, _ := GetHelper(bg, db, p.ID); !p.NameShortened || h.Name != strings.Repeat("é", HelperNameMax) {
@@ -287,19 +294,96 @@ func TestHelperPairingWithFactsTooLongShortensAndFlagsThem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(p.FactsShortened, ",") != "system,account" {
-		t.Errorf("flagged %v, want system and account", p.FactsShortened)
+	if want := (ShortenedFacts{OS: true, Account: true}); p.FactsShortened != want {
+		t.Errorf("flagged %+v, want %+v", p.FactsShortened, want)
 	}
 	h, _ := GetHelper(bg, db, p.ID)
 	if h.Facts != (HelperFacts{OS: strings.Repeat("x", 32), Arch: "amd64", Account: "ho\uFFFDps"}) {
 		t.Errorf("kept %+v", h.Facts)
 	}
+	// Stored with the facts, so the page can say it (R2), not only told to the computer.
+	if want := (ShortenedFacts{OS: true, Account: true}); h.FactsShortened != want || h.NameShortened {
+		t.Errorf("stored flags %+v, name %v", h.FactsShortened, h.NameShortened)
+	}
 	if ok, _ := CheckHelperCode(bg, db, code, t0); ok {
 		t.Error("the pairing didn't use the code")
 	}
 	// Facts HOPS keeps whole flag nothing.
-	if p := pairNew(t, db, "box", t0); p.FactsShortened != nil {
-		t.Errorf("flagged %v", p.FactsShortened)
+	if p := pairNew(t, db, "box", t0); p.FactsShortened != (ShortenedFacts{}) {
+		t.Errorf("flagged %+v", p.FactsShortened)
+	}
+}
+
+// The flags are kept in the database: read back after HOPS restarts, cleared by a hello whose fact fits
+// (each fact by itself) and, for the name, by a rename.
+func TestHelperShortenedFlagsAreStoredAndCleared(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "hops.db")
+	db := openFile(t, file, "_pragma=foreign_keys(1)")
+	if err := Create(bg, db); err != nil {
+		t.Fatal(err)
+	}
+	p, err := PairHelper(bg, db, mintAt(t, db, t0), HelperPairing{Name: strings.Repeat("n", 70),
+		Facts: HelperFacts{OS: strings.Repeat("x", 40), Version: strings.Repeat("9", 70)}}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.NameShortened {
+		t.Fatal("the long name wasn't flagged")
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db = openFile(t, file, "_pragma=foreign_keys(1)") // HOPS restarted
+	h, err := GetHelper(bg, db, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (ShortenedFacts{OS: true, Version: true}); !h.NameShortened || h.FactsShortened != want {
+		t.Fatalf("after a restart: name %v, facts %+v", h.NameShortened, h.FactsShortened)
+	}
+	// A hello whose system fits clears that flag; its version still too long keeps its own.
+	if _, err := HelperHello(bg, db, p.ID, HelperHelloFacts{Protocol: 1, HelperFacts: HelperFacts{OS: "linux",
+		Version: strings.Repeat("9", 70), Account: strings.Repeat("a", 2000)}}, t0+1); err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := GetHelper(bg, db, p.ID); h.FactsShortened != (ShortenedFacts{Version: true, Account: true}) || !h.NameShortened {
+		t.Errorf("after a hello: name %v, facts %+v", h.NameShortened, h.FactsShortened)
+	}
+	if _, err := HelperHello(bg, db, p.ID, HelperHelloFacts{Protocol: 1, HelperFacts: HelperFacts{OS: "linux", Version: "3.2.0"}}, t0+2); err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := GetHelper(bg, db, p.ID); h.FactsShortened != (ShortenedFacts{}) {
+		t.Errorf("a hello that fits left %+v", h.FactsShortened)
+	}
+	if err := RenameHelper(bg, db, p.ID, "NAS"); err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := GetHelper(bg, db, p.ID); h.NameShortened {
+		t.Error("a rename left the name flagged")
+	}
+	if l, _ := ListHelpers(bg, db); len(l) != 1 || l[0].NameShortened || l[0].FactsShortened != (ShortenedFacts{}) {
+		t.Errorf("listed %+v", l)
+	}
+}
+
+// A pairing again after a hello doesn't store the pairing's facts, so it flags none of them.
+func TestHelperPairingAgainAfterAHelloFlagsNoFactItDidntKeep(t *testing.T) {
+	db := created(t)
+	p := pairNew(t, db, "nas", t0)
+	if _, err := HelperHello(bg, db, p.ID, HelperHelloFacts{Protocol: 1, HelperFacts: HelperFacts{OS: "linux"}}, t0+1); err != nil {
+		t.Fatal(err)
+	}
+	code := mintAt(t, db, t0+2)
+	again, err := PairHelper(bg, db, code, HelperPairing{HelperID: p.ID, MoveProof: moveProof(p.Secret, code),
+		Facts: HelperFacts{OS: strings.Repeat("x", 40)}}, t0+2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.FactsShortened != (ShortenedFacts{}) {
+		t.Errorf("flagged %+v for facts it didn't keep", again.FactsShortened)
+	}
+	if h, _ := GetHelper(bg, db, p.ID); h.FactsShortened != (ShortenedFacts{}) || h.Facts.OS != "linux" {
+		t.Errorf("%+v", h)
 	}
 }
 
@@ -441,14 +525,14 @@ func TestHelperHelloFactsTooLongAreShortenedAndFlagged(t *testing.T) {
 	p := pairNew(t, db, "nas", t0)
 	cases := []struct {
 		facts HelperFacts
-		flag  string
+		flag  ShortenedFacts
 		kept  HelperFacts
 	}{
-		{HelperFacts{Arch: strings.Repeat("a", 33)}, "processor", HelperFacts{Arch: strings.Repeat("a", 32)}},
-		{HelperFacts{Version: strings.Repeat("1", 65)}, "version", HelperFacts{Version: strings.Repeat("1", 64)}},
-		{HelperFacts{Account: strings.Repeat("é", 1025)}, "account", HelperFacts{Account: strings.Repeat("é", 1024)}},
-		{HelperFacts{OS: "li\xffnux"}, "system", HelperFacts{OS: "li\uFFFDnux"}},
-		{HelperFacts{OS: "linux", Arch: strings.Repeat("a", 32)}, "", HelperFacts{OS: "linux", Arch: strings.Repeat("a", 32)}},
+		{HelperFacts{Arch: strings.Repeat("a", 33)}, ShortenedFacts{Arch: true}, HelperFacts{Arch: strings.Repeat("a", 32)}},
+		{HelperFacts{Version: strings.Repeat("1", 65)}, ShortenedFacts{Version: true}, HelperFacts{Version: strings.Repeat("1", 64)}},
+		{HelperFacts{Account: strings.Repeat("é", 1025)}, ShortenedFacts{Account: true}, HelperFacts{Account: strings.Repeat("é", 1024)}},
+		{HelperFacts{OS: "li\xffnux"}, ShortenedFacts{OS: true}, HelperFacts{OS: "li\uFFFDnux"}},
+		{HelperFacts{OS: "linux", Arch: strings.Repeat("a", 32)}, ShortenedFacts{}, HelperFacts{OS: "linux", Arch: strings.Repeat("a", 32)}},
 	}
 	for i, c := range cases {
 		at := t0 + int64(10+i)
@@ -456,10 +540,10 @@ func TestHelperHelloFactsTooLongAreShortenedAndFlagged(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%+v: %v", c.facts, err)
 		}
-		if strings.Join(kept.FactsShortened, ",") != c.flag {
-			t.Errorf("%+v: flagged %v, want %q", c.facts, kept.FactsShortened, c.flag)
+		if kept.FactsShortened != c.flag {
+			t.Errorf("%+v: flagged %+v, want %+v", c.facts, kept.FactsShortened, c.flag)
 		}
-		if h, _ := GetHelper(bg, db, p.ID); h.Facts != c.kept || h.LastHelloAt != at {
+		if h, _ := GetHelper(bg, db, p.ID); h.Facts != c.kept || h.LastHelloAt != at || h.FactsShortened != c.flag {
 			t.Errorf("%+v: kept %+v", c.facts, h)
 		}
 	}
@@ -483,7 +567,7 @@ func TestHelperWithScriptTilesCantBeRemoved(t *testing.T) {
 	db := seeded(t) // h1 "NAS" runs the script tile "Back up" on the "Main" tab of "Home"
 	before := helperRows(t, db)
 	err := RemoveHelper(bg, db, "h1")
-	wantRefusal(t, err, ErrHelperInUse, `"NAS"`, `the script tile "Back up" in the "Main" tab on the dashboard "Home"`, "Choose another computer")
+	wantRefusal(t, err, ErrHelperInUse, `"NAS"`, `the script tile "Back up" in the "Main" tab on the dashboard "Home"`, "choose another computer for each of those tiles (in edit mode: the tile's Edit… › Computer), or delete them")
 	var r *HelperRefusal
 	errors.As(err, &r)
 	if len(r.Uses) != 1 || r.MoreUses != 0 {
@@ -564,6 +648,13 @@ func TestHelperCredential(t *testing.T) {
 	}
 	if n := count(t, db, `SELECT count(*) FROM helper_move_keys`); n != 1 {
 		t.Errorf("%d move keys", n)
+	}
+	// A removed computer is told its pairing isn't one HOPS knows, never "tries again".
+	if err := RemoveHelper(bg, db, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddHelperMoveKey(bg, db, p.ID, p.Secret); !errors.Is(err, ErrHelperCredential) {
+		t.Errorf("a removed computer: %v", err)
 	}
 }
 

@@ -338,7 +338,7 @@ func (r *Runs) Start(tile TileRef, by Caller) (runID string, existing bool, err 
 	if !r.reg.Online(h.ID) {
 		return "", false, &Error{Code: CodeOffline, Computer: h.Name}
 	}
-	id, err := newID()
+	id, err := NewID()
 	if err != nil {
 		return "", false, err
 	}

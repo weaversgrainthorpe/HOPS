@@ -3,12 +3,8 @@ package store
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/rand"
-	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -30,8 +26,10 @@ import (
 // Unwired: today's helpers.Store stays in use until phase 3.8, and its tables until the upgrade (phase 2.4).
 
 // The longest of each thing HOPS keeps, in characters. A longer name or fact is shortened to it (and a fact's
-// unreadable bytes replaced), and said: PairedHelper.NameShortened, and FactsShortened on a pairing or a hello
-// (controller, 2026-11-28: refusing it would cut the computer off from HOPS; never quiet, R2).
+// unreadable bytes replaced, one spelling: "\uFFFD"), flagged, and the flag STORED with it (name_shortened,
+// os_shortened…: one field per fact), so the page says so after any restart (controller, 2026-11-28: refusing it
+// would cut the computer off from HOPS; never quiet, R2). A rename clears the name's flag; a later pairing or
+// hello that stores a fact sets or clears that fact's flag.
 const (
 	HelperNameMax    = 64
 	helperOSMax      = 32
@@ -44,12 +42,6 @@ const (
 
 // helperCodeLife is how long a pairing code works, in milliseconds.
 var helperCodeLife = helpers.CodeLife.Milliseconds()
-
-const (
-	// codeAlphabet is Crockford's base32: no I, L, O or U to misread.
-	codeAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-	codeChars    = 16 // 80 bits
-)
 
 // Why a helper change was refused; errors.Is(err, ErrHelper…) tells the caller which.
 var (
@@ -98,81 +90,64 @@ type HelperPairing struct {
 	HelperID  string
 	MoveProof string
 	Facts     HelperFacts
+	shortened ShortenedFacts // which Facts were changed to keep them (set by PairHelper)
 }
 
 // PairedHelper is a pairing's result. Again: the same computer paired again (its id kept, a new secret).
-// NameShortened: the name it sent was longer than HOPS keeps, and was shortened (the caller says so).
-// FactsShortened: the facts HOPS shortened, in words ("system", "processor", "version", "account"); nil when
-// every one was kept whole.
+// NameShortened and FactsShortened: what this pairing changed to keep it (also stored on the helper); a pairing
+// again after a hello stores no facts, so it flags none.
 type PairedHelper struct {
 	ID             string
 	Secret         string
 	Again          bool
 	NameShortened  bool
-	FactsShortened []string
+	FactsShortened ShortenedFacts
 }
 
-// HelloKept is a hello HOPS took. FactsShortened is as on PairedHelper.
+// ShortenedFacts says, fact by fact, which one HOPS changed to keep it (too long, or unreadable bytes replaced).
+type ShortenedFacts struct {
+	OS, Arch, Version, Account bool
+}
+
+// HelloKept is a hello HOPS took: which of its facts were changed to keep them (also stored on the helper).
 type HelloKept struct {
-	FactsShortened []string
+	FactsShortened ShortenedFacts
 }
 
 // Helper is one paired computer. LastSeenAt 0: it has never connected. LastHelloAt 0 (and Protocol 0): it has
 // never said hello. Facts are from its last hello, or, before any hello, from its pairing; FactsAt is when
 // that was.
 type Helper struct {
-	ID          string
-	Name        string
-	AddedAt     int64
-	PairedAt    int64
-	LastSeenAt  int64
-	LastHelloAt int64
-	Protocol    int
-	Facts       HelperFacts
-	FactsAt     int64
+	ID   string
+	Name string
+	// NameShortened: HOPS changed the name the computer sent to keep it, and it hasn't been renamed since.
+	NameShortened bool
+	AddedAt       int64
+	PairedAt      int64
+	LastSeenAt    int64
+	LastHelloAt   int64
+	Protocol      int
+	Facts         HelperFacts
+	FactsAt       int64
+	// FactsShortened: which of Facts HOPS changed to keep it.
+	FactsShortened ShortenedFacts
 }
 
-func hashOf(s string) []byte {
-	h := sha256.Sum256([]byte(s))
-	return h[:]
-}
-
-// canonCode is a code as stored: upper case, without spaces or dashes, so a code typed in lower case or
-// with its dashes moved still works.
-func canonCode(code string) string {
-	var b strings.Builder
-	for _, r := range strings.ToUpper(code) {
-		if r == '-' || r == ' ' || r == '\t' {
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
-}
-
-func randomBytes(n int) ([]byte, error) {
-	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		return nil, fmt.Errorf("the random source failed: %w", err)
-	}
-	return b, nil
-}
+// The code maker, the code's stored form, the secret and the ids are the helpers package's (one way, shared
+// with today's helpers.Store until phase 3.12 removes it).
+var (
+	hashOf    = helpers.HashOf
+	canonCode = helpers.CanonCode
+)
 
 // MintHelperCode makes a new single-use pairing code, valid for an hour from now. Only its hash is stored.
 // Codes past their hour (used or not) are cleared here, so the table holds at most an hour's codes.
 func MintHelperCode(ctx context.Context, db *sql.DB, now int64) (code string, expiresAt int64, err error) {
-	b, err := randomBytes(codeChars)
+	code, err = helpers.NewPairingCode()
 	if err != nil {
 		return "", 0, failure(codeMintFailed, "making the code", err)
 	}
-	var raw strings.Builder
-	for i, x := range b {
-		if i > 0 && i%4 == 0 {
-			raw.WriteByte('-')
-		}
-		raw.WriteByte(codeAlphabet[int(x)%len(codeAlphabet)]) // 256 % 32 == 0: no bias
-	}
-	code, expiresAt = raw.String(), now+helperCodeLife
+	expiresAt = now + helperCodeLife
 	err = inTxAs(ctx, db, codeMintFailed, func(q querier) error {
 		if _, err := q.ExecContext(ctx, `DELETE FROM helper_codes WHERE expires_at <= ?`, now); err != nil {
 			return failure(codeMintFailed, "clearing old pairing codes", err)
@@ -204,23 +179,27 @@ func CheckHelperCode(ctx context.Context, db *sql.DB, code string, now int64) (b
 	return n == 1, nil
 }
 
-// keepFacts is f as HOPS keeps it: each fact trimmed, its unreadable bytes replaced, and shortened to its
-// limit; shortened names the facts that changed (beyond trimming), in words.
-func keepFacts(f HelperFacts) (kept HelperFacts, shortened []string) {
-	one := func(v, words string, max int) string {
-		v = strings.TrimSpace(v)
-		k := strings.ToValidUTF8(v, "\uFFFD")
-		if r := []rune(k); len(r) > max {
-			k = strings.TrimSpace(string(r[:max]))
-		}
-		if k != v {
-			shortened = append(shortened, words)
-		}
-		return k
+// replacement is the one spelling of what replaces unreadable bytes in a name or a fact.
+const replacement = "\uFFFD"
+
+// keepText is v as HOPS keeps it: trimmed, its unreadable bytes replaced, shortened to max characters; changed
+// says it differs from the trimmed v.
+func keepText(v string, max int) (kept string, changed bool) {
+	v = strings.TrimSpace(v)
+	kept = strings.ToValidUTF8(v, replacement)
+	if r := []rune(kept); len(r) > max {
+		kept = strings.TrimSpace(string(r[:max]))
 	}
-	kept = HelperFacts{OS: one(f.OS, "system", helperOSMax), Arch: one(f.Arch, "processor", helperArchMax),
-		Version: one(f.Version, "version", helperVersionMax), Account: one(f.Account, "account", helperAccountMax)}
-	return kept, shortened
+	return kept, kept != v
+}
+
+// keepFacts is f as HOPS keeps it, and which facts that changed.
+func keepFacts(f HelperFacts) (kept HelperFacts, sh ShortenedFacts) {
+	kept.OS, sh.OS = keepText(f.OS, helperOSMax)
+	kept.Arch, sh.Arch = keepText(f.Arch, helperArchMax)
+	kept.Version, sh.Version = keepText(f.Version, helperVersionMax)
+	kept.Account, sh.Account = keepText(f.Account, helperAccountMax)
+	return kept, sh
 }
 
 // orNull is a fact as stored: trimmed, and empty = not said (NULL).
@@ -231,21 +210,30 @@ func orNull(s string) any {
 	return nil
 }
 
-func factArgs(f HelperFacts) []any {
-	return []any{orNull(f.OS), orNull(f.Arch), orNull(f.Version), orNull(f.Account)}
+func bit(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
-// pairingName is the name a new computer is listed by: trimmed, "Computer" when it sent none, shortened
-// (and said) when longer than HOPS keeps.
+// factsSet is the SET list factArgs fills: the facts and their flags.
+const factsSet = `hello_os = ?, hello_arch = ?, hello_version = ?, hello_account = ?,
+  os_shortened = ?, arch_shortened = ?, version_shortened = ?, account_shortened = ?`
+
+func factArgs(f HelperFacts, sh ShortenedFacts) []any {
+	return []any{orNull(f.OS), orNull(f.Arch), orNull(f.Version), orNull(f.Account),
+		bit(sh.OS), bit(sh.Arch), bit(sh.Version), bit(sh.Account)}
+}
+
+// pairingName is the name a new computer is listed by: kept as keepText keeps it (any change flagged), or
+// "Computer" when it sent none.
 func pairingName(name string) (string, bool) {
-	name = strings.TrimSpace(strings.ToValidUTF8(name, "�"))
-	if name == "" {
+	kept, changed := keepText(name, HelperNameMax)
+	if kept == "" {
 		return "Computer", false
 	}
-	if r := []rune(name); len(r) > HelperNameMax {
-		return strings.TrimSpace(string(r[:HelperNameMax])), true
-	}
-	return name, false
+	return kept, changed
 }
 
 // PairHelper uses a pairing code: a new helper, or, when in names a helper HOPS knows and proves it is that
@@ -266,13 +254,13 @@ func pairHelper(ctx context.Context, db *sql.DB, code string, in HelperPairing, 
 	}
 	facts, shortened := keepFacts(in.Facts)
 	in.Facts = facts
-	b, err := randomBytes(32)
+	in.shortened = shortened
+	secret, err := helpers.NewSecret()
 	if err != nil {
 		return nil, failure(pairFailed, "making the secret", err)
 	}
-	secret := base64.RawURLEncoding.EncodeToString(b)
-	movePub := []byte(helpers.MoveKey(secret).Public().(ed25519.PublicKey))
-	out := &PairedHelper{Secret: secret, FactsShortened: shortened}
+	movePub := helpers.MovePublic(secret)
+	out := &PairedHelper{Secret: secret}
 	err = inTxAs(ctx, db, pairFailed, func(q querier) error {
 		if wrap != nil {
 			q = wrap(q)
@@ -299,16 +287,16 @@ func pairHelper(ctx context.Context, db *sql.DB, code string, in HelperPairing, 
 			}
 			// Removed from HOPS: it pairs as a new computer below.
 		}
-		b, err := randomBytes(16)
+		out.ID, err = helpers.NewID()
 		if err != nil {
 			return failure(pairFailed, "making its id", err)
 		}
-		out.ID = hex.EncodeToString(b)
 		name, short := pairingName(in.Name)
-		out.NameShortened = short
-		args := append([]any{out.ID, name, hashOf(secret), now, now}, factArgs(in.Facts)...)
-		if _, err := q.ExecContext(ctx, `INSERT INTO helpers (id, name, secret_hash, added_at, paired_at,
-  hello_os, hello_arch, hello_version, hello_account) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, args...); err != nil {
+		out.NameShortened, out.FactsShortened = short, in.shortened
+		args := append([]any{out.ID, name, hashOf(secret), now, now, bit(short)}, factArgs(in.Facts, in.shortened)...)
+		if _, err := q.ExecContext(ctx, `INSERT INTO helpers (id, name, secret_hash, added_at, paired_at, name_shortened,
+  hello_os, hello_arch, hello_version, hello_account, os_shortened, arch_shortened, version_shortened, account_shortened)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, args...); err != nil {
 			return failure(pairFailed, "storing the helper", err)
 		}
 		if _, err := q.ExecContext(ctx, `INSERT INTO helper_move_keys (helper_id, public_key) VALUES (?, ?)`, out.ID, movePub); err != nil {
@@ -339,9 +327,10 @@ func pairAgain(ctx context.Context, q querier, code string, in HelperPairing, sa
 	if saidHello {
 		_, err = q.ExecContext(ctx, `UPDATE helpers SET secret_hash = ?, paired_at = ? WHERE id = ?`, hashOf(secret), now, in.HelperID)
 	} else {
-		args := append([]any{hashOf(secret), now}, factArgs(in.Facts)...)
-		_, err = q.ExecContext(ctx, `UPDATE helpers SET secret_hash = ?, paired_at = ?, hello_os = ?, hello_arch = ?,
-  hello_version = ?, hello_account = ? WHERE id = ?`, append(args, in.HelperID)...)
+		args := append([]any{hashOf(secret), now}, factArgs(in.Facts, in.shortened)...)
+		_, err = q.ExecContext(ctx, `UPDATE helpers SET secret_hash = ?, paired_at = ?, `+factsSet+` WHERE id = ?`,
+			append(args, in.HelperID)...)
+		out.FactsShortened = in.shortened
 	}
 	if err != nil {
 		return failure(pairFailed, "storing the new pairing", err)
@@ -354,7 +343,8 @@ func pairAgain(ctx context.Context, q querier, code string, in HelperPairing, sa
 }
 
 const helperCols = `id, name, added_at, paired_at, last_seen_at, last_hello_at, hello_protocol,
-  hello_os, hello_arch, hello_version, hello_account`
+  hello_os, hello_arch, hello_version, hello_account,
+  name_shortened, os_shortened, arch_shortened, version_shortened, account_shortened`
 
 type rowScanner interface{ Scan(...any) error }
 
@@ -362,7 +352,9 @@ func scanHelper(row rowScanner, extra ...any) (Helper, error) {
 	var h Helper
 	var seen, hello, proto sql.NullInt64
 	var os, arch, version, account sql.NullString
-	dest := append(extra, &h.ID, &h.Name, &h.AddedAt, &h.PairedAt, &seen, &hello, &proto, &os, &arch, &version, &account)
+	sh := &h.FactsShortened
+	dest := append(extra, &h.ID, &h.Name, &h.AddedAt, &h.PairedAt, &seen, &hello, &proto, &os, &arch, &version, &account,
+		&h.NameShortened, &sh.OS, &sh.Arch, &sh.Version, &sh.Account)
 	if err := row.Scan(dest...); err != nil {
 		return Helper{}, err
 	}
@@ -378,8 +370,12 @@ func scanHelper(row rowScanner, extra ...any) (Helper, error) {
 // HelperAuth checks a helper's credential (its id and secret). An unknown id or a wrong secret is
 // ErrHelperCredential, with the same work done for both; a failed read is a *Failure, never mistaken for it.
 func HelperAuth(ctx context.Context, db *sql.DB, id, secret string) (Helper, error) {
+	return helperAuth(ctx, db, id, secret)
+}
+
+func helperAuth(ctx context.Context, q querier, id, secret string) (Helper, error) {
 	var hash []byte
-	h, err := scanHelper(db.QueryRowContext(ctx, `SELECT secret_hash, `+helperCols+` FROM helpers WHERE id = ?`, id), &hash)
+	h, err := scanHelper(q.QueryRowContext(ctx, `SELECT secret_hash, `+helperCols+` FROM helpers WHERE id = ?`, id), &hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		subtle.ConstantTimeCompare(hashOf(secret), hashOf("")) // the same work as for a known id
 		return Helper{}, ErrHelperCredential
@@ -394,16 +390,19 @@ func HelperAuth(ctx context.Context, db *sql.DB, id, secret string) (Helper, err
 }
 
 // AddHelperMoveKey stores the Move key's public half of a helper paired before HOPS kept them, on a good
-// credential; a helper that has one keeps it.
+// credential; a helper that has one keeps it. The check and the write are one transaction, so a computer
+// removed meanwhile is ErrHelperCredential, never "tries again".
 func AddHelperMoveKey(ctx context.Context, db *sql.DB, id, secret string) error {
-	if _, err := HelperAuth(ctx, db, id, secret); err != nil {
-		return err
-	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO helper_move_keys (helper_id, public_key) VALUES (?, ?)
-  ON CONFLICT (helper_id) DO NOTHING`, id, []byte(helpers.MoveKey(secret).Public().(ed25519.PublicKey))); err != nil {
-		return failure(moveKeyFailed, "storing the Move key", err)
-	}
-	return nil
+	return inTxAs(ctx, db, moveKeyFailed, func(q querier) error {
+		if _, err := helperAuth(ctx, q, id, secret); err != nil {
+			return err
+		}
+		if _, err := q.ExecContext(ctx, `INSERT INTO helper_move_keys (helper_id, public_key) VALUES (?, ?)
+  ON CONFLICT (helper_id) DO NOTHING`, id, helpers.MovePublic(secret)); err != nil {
+			return failure(moveKeyFailed, "storing the Move key", err)
+		}
+		return nil
+	})
 }
 
 // GetHelper reads one helper; ErrNoHelper (a *HelperRefusal) when none has that id.
@@ -466,9 +465,9 @@ func HelperHello(ctx context.Context, db *sql.DB, id string, h HelperHelloFacts,
 		if h.Protocol < 1 {
 			return helperRefused(ErrHelperHello, noProtocolWords(name), fmt.Sprintf("protocol %d", h.Protocol))
 		}
-		args := append([]any{now, now, h.Protocol}, factArgs(h.HelperFacts)...)
-		if _, err := q.ExecContext(ctx, `UPDATE helpers SET last_hello_at = ?, last_seen_at = ?, hello_protocol = ?,
-  hello_os = ?, hello_arch = ?, hello_version = ?, hello_account = ? WHERE id = ?`, append(args, id)...); err != nil {
+		args := append([]any{now, now, h.Protocol}, factArgs(h.HelperFacts, shortened)...)
+		if _, err := q.ExecContext(ctx, `UPDATE helpers SET last_hello_at = ?, last_seen_at = ?, hello_protocol = ?, `+
+			factsSet+` WHERE id = ?`, append(args, id)...); err != nil {
 			return failure(helloFailed, "storing the hello", err)
 		}
 		return nil
@@ -490,7 +489,7 @@ func RenameHelper(ctx context.Context, db *sql.DB, id, name string) error {
 	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > HelperNameMax {
 		return helperRefused(ErrHelperName, nameRefusedWords, fmt.Sprintf("%d characters", utf8.RuneCountInString(name)))
 	}
-	return affectHelper(ctx, db, renameFailed, `UPDATE helpers SET name = ? WHERE id = ?`, name, id)
+	return affectHelper(ctx, db, renameFailed, `UPDATE helpers SET name = ?, name_shortened = 0 WHERE id = ?`, name, id)
 }
 
 func affectHelper(ctx context.Context, db *sql.DB, plain, query string, args ...any) error {

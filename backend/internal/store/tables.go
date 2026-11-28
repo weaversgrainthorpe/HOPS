@@ -520,6 +520,14 @@ func helpersTable() Table {
 		col("hello_arch", "TEXT"),
 		col("hello_version", "TEXT"),
 		col("hello_account", "TEXT"),
+		// Set when HOPS changed the name or that fact to keep it (too long, or unreadable bytes replaced), so the
+		// page says so (R2); cleared by a rename, or by a later pairing or hello whose value fits (controller,
+		// 2026-11-28). One field per fact (F3).
+		yesNo("name_shortened", "INTEGER NOT NULL DEFAULT 0"),
+		yesNo("os_shortened", "INTEGER NOT NULL DEFAULT 0"),
+		yesNo("arch_shortened", "INTEGER NOT NULL DEFAULT 0"),
+		yesNo("version_shortened", "INTEGER NOT NULL DEFAULT 0"),
+		yesNo("account_shortened", "INTEGER NOT NULL DEFAULT 0"),
 	},
 		Checks: []Check{
 			{"last_hello_at and hello_protocol set together", "(last_hello_at IS NULL) = (hello_protocol IS NULL)"},

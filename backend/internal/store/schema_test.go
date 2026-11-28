@@ -115,7 +115,8 @@ var wantTables = map[string]string{
 	// (Recommended)")
 	"helpers": "id TEXT, name TEXT, secret_hash BLOB, added_at INTEGER, paired_at INTEGER, last_seen_at INTEGER, " +
 		"last_hello_at INTEGER, " +
-		"hello_protocol INTEGER, hello_os TEXT, hello_arch TEXT, hello_version TEXT, hello_account TEXT",
+		"hello_protocol INTEGER, hello_os TEXT, hello_arch TEXT, hello_version TEXT, hello_account TEXT, " +
+		"name_shortened INTEGER, os_shortened INTEGER, arch_shortened INTEGER, version_shortened INTEGER, account_shortened INTEGER",
 	"helper_codes":     "hash BLOB, expires_at INTEGER, used_at INTEGER",
 	"helper_move_keys": "helper_id TEXT, public_key BLOB",
 	// §2.13
