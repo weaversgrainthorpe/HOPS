@@ -399,8 +399,15 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 		return "HOPS couldn't save some of what this check found, so the lists below may be missing addresses. Details are in Settings › Logs."
 	},
 	"file-counts": func(_ Warning, c warningContext) string {
-		g := func(group string) int { return c.counts[group] }
-		return fmt.Sprintf("Your file had %s: %d became results, %d are other paths of a result, %d are behind your proxy, %d are public sites, %d had a name HOPS couldn't look up, %d didn't answer, %d answered without a page, %d weren't checked and %d weren't read.",
+		// A group with no count (a restored check, whose backup didn't keep it) is "an unknown number", never 0 (R2).
+		g := func(group string) string {
+			n, known := c.counts[group]
+			if !known {
+				return "an unknown number"
+			}
+			return strconv.Itoa(n)
+		}
+		return fmt.Sprintf("Your file had %s: %d became results, %s are other paths of a result, %s are behind your proxy, %s are public sites, %s had a name HOPS couldn't look up, %s didn't answer, %s answered without a page, %s weren't checked and %s weren't read.",
 			counted(c.found, "address", "addresses"), c.rows, g(discovery.FileGroupOtherPath), g(discovery.FileGroupBehind),
 			g(discovery.FileGroupPublic), g(discovery.FileGroupLookup), g(discovery.FileGroupNoAnswer),
 			g(discovery.FileGroupNotPage), g(discovery.FileGroupNotChecked), g(discovery.FileGroupNotRead))

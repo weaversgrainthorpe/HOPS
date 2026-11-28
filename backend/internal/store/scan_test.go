@@ -747,3 +747,31 @@ func TestTheDetectorWarningsAreAllThere(t *testing.T) {
 		}
 	}
 }
+
+// R2: on a check restored from a backup, which doesn't keep the private groups, the file-counts warning says
+// their numbers are unknown, never 0.
+func TestTheFileCountsWarningNeverSaysZeroForAGroupNotKept(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	run, err := StartScan(ctx, db, NewScan{Source: "file", File: fileFactsForTest(), At: 100})
+	must(t, err)
+	must(t, AddFileEntries(ctx, db, run, []FileEntry{{Group: "not-checked", Address: "http://192.168.1.20/", Reason: "not-checked"}}))
+	_, err = AddWarning(ctx, db, run, Warning{Kind: "file-counts"})
+	must(t, err)
+	mustExec(t, db, `UPDATE scan SET private_entries_left_out = 1`)
+	got, err := ReadScan(ctx, db)
+	must(t, err)
+	w := got.Warnings[0].Words
+	for _, bad := range []string{"0 are behind your proxy", "0 are public sites", "0 had a name", "0 weren't read"} {
+		if strings.Contains(w, bad) {
+			t.Errorf("%q says %q", w, bad)
+		}
+	}
+	for _, want := range []string{"an unknown number are behind your proxy", "an unknown number are public sites",
+		"an unknown number had a name HOPS couldn't look up", "an unknown number weren't read", "1 weren't checked"} {
+		if !strings.Contains(w, want) {
+			t.Errorf("%q doesn't say %q", w, want)
+		}
+	}
+	plainWords(t, w)
+}
