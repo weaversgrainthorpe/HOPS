@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
-	"sync"
 
 	"modernc.org/sqlite"
 
@@ -424,31 +423,9 @@ func (s *saver) resolve() error {
 	return c.err()
 }
 
-// resolveRef is the row id in table (icons or backgrounds) for pointer ref; ok is false for a row of
-// yours that isn't there (a "yours:<id>" naming a built-in's thin row isn't yours either). A built-in's
-// thin row is added if it has none.
+// resolveRef is resolvePicture inside this save.
 func (s *saver) resolveRef(table, ref string) (int64, bool, error) {
-	var id int64
-	if mine, ok := parseYours(ref); ok {
-		err := s.q.QueryRowContext(s.ctx, `SELECT id FROM `+table+` WHERE id = ? AND picture_sha256 IS NOT NULL`, mine).Scan(&id)
-		if errors.Is(err, sql.ErrNoRows) {
-			return 0, false, nil
-		}
-		return id, err == nil, err
-	}
-	err := s.q.QueryRowContext(s.ctx, `SELECT id FROM `+table+` WHERE builtin_key = ?`, ref).Scan(&id)
-	if err == nil {
-		return id, true, nil
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return 0, false, err
-	}
-	r, err := s.q.ExecContext(s.ctx, `INSERT INTO `+table+` (builtin_key, added_at) VALUES (?, ?)`, ref, s.now)
-	if err != nil {
-		return 0, false, err
-	}
-	id, err = r.LastInsertId()
-	return id, err == nil, err
+	return resolvePicture(s.ctx, s.q, s.now, table, ref)
 }
 
 func (s *saver) writeDashboard(exists bool, revision int64) error {
@@ -769,57 +746,6 @@ func (s *saver) writeBackgrounds(old *Dashboard) error {
 	return nil
 }
 
-// A reference to a picture's row: a table and column whose foreign key names icons(id) or backgrounds(id).
-type reference struct{ table, column string }
-
-var (
-	refsOnce sync.Once
-	refsTo   map[string][]reference // "icons" / "backgrounds" → every column that points at it
-	refsErr  error
-)
-
-// pictureReferences is every column of the schema whose foreign key points at icons(id) or
-// backgrounds(id), read from the schema itself, so a table added later (phase 1.7's detectors and
-// Discovery rows) is in the sweep without a hand-kept list.
-func pictureReferences() (map[string][]reference, error) {
-	refsOnce.Do(func() {
-		tables, err := Schema()
-		if err != nil {
-			refsErr = err
-			return
-		}
-		refsTo = map[string][]reference{}
-		for _, t := range tables {
-			for _, c := range t.Cols {
-				for _, target := range []string{"icons", "backgrounds"} {
-					if strings.Contains(c.Decl, "REFERENCES "+target+"(id)") {
-						refsTo[target] = append(refsTo[target], reference{t.Name, c.Name})
-					}
-				}
-			}
-			for _, k := range t.Keys {
-				if strings.Contains(k, "REFERENCES icons(id)") || strings.Contains(k, "REFERENCES backgrounds(id)") {
-					refsErr = fmt.Errorf("table %s points at a picture through a table key (%s), which the sweep can't read", t.Name, k)
-				}
-			}
-		}
-	})
-	return refsTo, refsErr
-}
-
-// sweepQuery is the DELETE of one unused, unchanged thin row of table: a built-in nothing points at.
-func sweepQuery(table string, refs []reference) string {
-	changed := "name IS NULL AND category_id IS NULL"
-	if table == "icons" {
-		changed += " AND colour IS NULL"
-	}
-	q := `DELETE FROM ` + table + ` WHERE id = ?1 AND builtin_key IS NOT NULL AND ` + changed
-	for _, r := range refs {
-		q += ` AND NOT EXISTS (SELECT 1 FROM ` + r.table + ` WHERE ` + r.column + ` = ?1)`
-	}
-	return q
-}
-
 // sweep removes the thin rows this save stopped using: a built-in nothing points at any more and the
 // admin hasn't changed (decision 2). Only rows the stored dashboard pointed at are looked at.
 func (s *saver) sweep() error {
@@ -831,7 +757,7 @@ func (s *saver) sweep() error {
 		table string
 		ids   []int64
 	}{{"icons", s.old.icons}, {"backgrounds", s.old.pictures}} {
-		q := sweepQuery(x.table, refs[x.table])
+		q := thinSweepQuery(x.table, refs[x.table])
 		done := map[int64]bool{}
 		for _, id := range x.ids {
 			if done[id] {

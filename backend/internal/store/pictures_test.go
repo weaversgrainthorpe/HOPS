@@ -1,0 +1,329 @@
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// Made-up pictures: only their first bytes matter (HOPS tells a picture's kind by them).
+func pngBytes(s string) []byte  { return append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"), s...) }
+func jpegBytes(s string) []byte { return append([]byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00"), s...) }
+func svgBytes(s string) []byte {
+	return []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><title>` + s + `</title></svg>`)
+}
+func webmBytes() []byte { return []byte("\x1a\x45\xdf\xa3\x9f\x42\x86\x81\x01webm") }
+
+func fingerprint(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(s[:]) }
+
+// pictureFiles is every file in the pictures folder.
+func pictureFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range entries {
+		out = append(out, e.Name())
+	}
+	return out
+}
+
+func count(t *testing.T, db *sql.DB, q string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := db.QueryRow(q, args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// newPictures is a pictures folder under the test's own temporary folder.
+func newPictures(t *testing.T) *Pictures {
+	t.Helper()
+	return NewPictures(filepath.Join(t.TempDir(), "pictures"))
+}
+
+// Adding the same bytes twice gives one file and one entry, and the second add says which entry HOPS
+// used (ruling "one picture, one id": "if at point of loading new logos we can identify an existing
+// logo we should - and inform admin").
+func TestDoorSameBytesTwice(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	b := pngBytes("plex")
+	first, err := p.AddIcon(ctx, db, NewPicture{Bytes: b, Name: "Plex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Reused || first.Notice != "" || first.Ref != YoursRef(first.ID) || first.Name != "Plex" {
+		t.Fatalf("first add = %+v", first)
+	}
+	sha := fingerprint(b)
+	if got := pictureFiles(t, p.Dir()); !slices.Equal(got, []string{sha + ".png"}) {
+		t.Fatalf("files after the first add: %v", got)
+	}
+	again, err := p.AddIcon(ctx, db, NewPicture{Bytes: slices.Clone(b), Name: "Another name"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !again.Reused || again.ID != first.ID || again.Name != "Plex" {
+		t.Fatalf("second add = %+v; want the first entry, reused", again)
+	}
+	if want := `This picture is already in Your icons as "Plex"; HOPS used that one`; again.Notice != want {
+		t.Fatalf("notice %q; want %q", again.Notice, want)
+	}
+	plainWords(t, again.Notice)
+	if got := pictureFiles(t, p.Dir()); len(got) != 1 {
+		t.Fatalf("files after the second add: %v", got)
+	}
+	if n := count(t, db, `SELECT count(*) FROM icons`); n != 1 {
+		t.Fatalf("%d icon entries; want 1", n)
+	}
+	if n := count(t, db, `SELECT count(*) FROM picture_files WHERE sha256 = ?`, sha); n != 1 {
+		t.Fatalf("%d picture rows; want 1", n)
+	}
+	// The same file as a background: a background entry of its own, still one file.
+	bg, err := p.AddBackground(ctx, db, NewPicture{Bytes: b, Name: "Plex wall"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bg.Reused {
+		t.Fatalf("a background add reused %+v; Your backgrounds had no such entry", bg)
+	}
+	again, err = p.AddBackground(ctx, db, NewPicture{Bytes: b, Name: "x"})
+	if err != nil || again.Notice != `This picture is already in Your backgrounds as "Plex wall"; HOPS used that one` {
+		t.Fatalf("second background add = %+v, %v", again, err)
+	}
+	if got := pictureFiles(t, p.Dir()); len(got) != 1 {
+		t.Fatalf("files after the background adds: %v", got)
+	}
+	// Different bytes are a different picture, however alike.
+	other, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("plex "), Name: "Plex"})
+	if err != nil || other.Reused || other.ID == first.ID {
+		t.Fatalf("a different picture = %+v, %v", other, err)
+	}
+	if got := pictureFiles(t, p.Dir()); len(got) != 2 {
+		t.Fatalf("files after a different picture: %v", got)
+	}
+}
+
+// Each kind of picture gets its own file ending; the entry goes in the category asked for, or the
+// list's built-in Uploads category (a thin row, decision 2).
+func TestDoorKindsAndCategories(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	for _, c := range []struct {
+		b    []byte
+		want string
+	}{{jpegBytes("a"), ".jpg"}, {svgBytes("b"), ".svg"}, {[]byte("GIF89a....."), ".gif"}, {[]byte("RIFF\x00\x00\x00\x00WEBPVP8 "), ".webp"}} {
+		a, err := p.AddIcon(ctx, db, NewPicture{Bytes: c.b, Name: "N"})
+		if err != nil {
+			t.Fatalf("%s: %v", c.want, err)
+		}
+		if _, err := os.Stat(filepath.Join(p.Dir(), fingerprint(c.b)+c.want)); err != nil {
+			t.Fatalf("%s: %v (entry %+v)", c.want, err, a)
+		}
+	}
+	if n := count(t, db, `SELECT count(*) FROM icons i JOIN icon_categories c ON c.id = i.category_id WHERE c.builtin_key = 'uploads' AND c.name IS NULL`); n != 4 {
+		t.Fatalf("%d icons in the built-in Uploads category; want 4", n)
+	}
+	a, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("media"), Name: "Jellyfin", Category: "media"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var key string
+	if err := db.QueryRow(`SELECT c.builtin_key FROM icons i JOIN icon_categories c ON c.id = i.category_id WHERE i.id = ?`, a.ID).Scan(&key); err != nil || key != "media" {
+		t.Fatalf("category %q, %v", key, err)
+	}
+	mine, err := AddCategory(ctx, db, IconCategories, "Mine", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err = p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("mine"), Name: "M", Category: mine.Ref})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cat int64
+	if err := db.QueryRow(`SELECT category_id FROM icons WHERE id = ?`, a.ID).Scan(&cat); err != nil || cat != mine.ID {
+		t.Fatalf("category %d, %v; want %d", cat, err, mine.ID)
+	}
+	b, err := p.AddBackground(ctx, db, NewPicture{Bytes: webmBytes(), Name: "Moving"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, db, `SELECT count(*) FROM backgrounds b JOIN background_categories c ON c.id = b.category_id WHERE b.id = ? AND c.builtin_key = 'uploaded'`, b.ID); n != 1 {
+		t.Fatal("a background of yours isn't in the built-in Uploads background category")
+	}
+}
+
+// What the door refuses, in plain words, with nothing written.
+func TestDoorRefusals(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	before := dump(t, db)
+	for _, c := range []struct {
+		name string
+		add  func() (*Added, error)
+		says string
+	}{
+		{"empty", func() (*Added, error) { return p.AddIcon(ctx, db, NewPicture{Name: "N"}) }, "the file is empty"},
+		{"not a picture", func() (*Added, error) { return p.AddIcon(ctx, db, NewPicture{Bytes: []byte("hello there"), Name: "N"}) }, "isn't a picture HOPS can use"},
+		{"html", func() (*Added, error) {
+			return p.AddIcon(ctx, db, NewPicture{Bytes: []byte("<html><svg></svg></html>"), Name: "N"})
+		}, "isn't a picture HOPS can use"},
+		{"video icon", func() (*Added, error) { return p.AddIcon(ctx, db, NewPicture{Bytes: webmBytes(), Name: "N"}) }, "isn't a picture HOPS can use"},
+		{"blank name", func() (*Added, error) { return p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("x"), Name: "  "}) }, "needs a name"},
+		{"unknown built-in category", func() (*Added, error) {
+			return p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("x"), Name: "N", Category: "no-such-category"})
+		}, "isn't there any more"},
+		{"category of yours gone", func() (*Added, error) {
+			return p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("x"), Name: "N", Category: "yours:99"})
+		}, "isn't there any more"},
+		{"another list's built-in category", func() (*Added, error) {
+			return p.AddBackground(ctx, db, NewPicture{Bytes: pngBytes("x"), Name: "N", Category: "uploads"})
+		}, "isn't there any more"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := c.add()
+			var r *Refused
+			if !errors.As(err, &r) {
+				t.Fatalf("got %v; want a refusal", err)
+			}
+			if !strings.Contains(r.Plain(), c.says) {
+				t.Fatalf("%q doesn't say %q", r.Plain(), c.says)
+			}
+			plainWords(t, r.Plain())
+			if dump(t, db) != before || len(pictureFiles(t, p.Dir())) != 0 {
+				t.Fatal("a refused add changed something")
+			}
+		})
+	}
+}
+
+// Writing the file fails partway: no row, and no file or half file left.
+func TestDoorWriteFailsPartway(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	p.ops.write = func(f *os.File, b []byte) (int, error) {
+		n, _ := f.Write(b[:len(b)/2])
+		return n, errors.New("no space left on device")
+	}
+	before := dump(t, db)
+	_, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("half"), Name: "N"})
+	var f *Failure
+	if !errors.As(err, &f) || !strings.Contains(f.Plain(), "couldn't add the picture, nothing was changed") ||
+		!strings.Contains(f.Detail(), "no space left") {
+		t.Fatalf("got %v; want a failure naming the cause in its detail", err)
+	}
+	plainWords(t, f.Plain())
+	if got := pictureFiles(t, p.Dir()); len(got) != 0 {
+		t.Fatalf("left behind: %v", got)
+	}
+	if dump(t, db) != before {
+		t.Fatal("a failed add changed the database")
+	}
+}
+
+// The row write fails after the file is written: the file the door wrote is removed again, never
+// left without its row.
+func TestDoorRowFailsAfterTheFile(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	if _, err := db.Exec(`CREATE TRIGGER forced BEFORE INSERT ON icons BEGIN SELECT RAISE(ABORT, 'forced failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	before := dump(t, db)
+	_, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("row"), Name: "N"})
+	var f *Failure
+	if !errors.As(err, &f) || !strings.Contains(f.Detail(), "forced failure") {
+		t.Fatalf("got %v; want a failure", err)
+	}
+	if got := pictureFiles(t, p.Dir()); len(got) != 0 {
+		t.Fatalf("an orphan file is left: %v", got)
+	}
+	if dump(t, db) != before {
+		t.Fatal("a failed add changed the database")
+	}
+	// A file that was there before (another entry's) is never removed by a failed add.
+	if _, err := db.Exec(`DROP TRIGGER forced`); err != nil {
+		t.Fatal(err)
+	}
+	b := pngBytes("shared")
+	if _, err := p.AddBackground(ctx, db, NewPicture{Bytes: b, Name: "Wall"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TRIGGER forced BEFORE INSERT ON icons BEGIN SELECT RAISE(ABORT, 'forced failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.AddIcon(ctx, db, NewPicture{Bytes: b, Name: "N"}); err == nil {
+		t.Fatal("the forced failure didn't fail the add")
+	}
+	if got := pictureFiles(t, p.Dir()); !slices.Equal(got, []string{fingerprint(b) + ".png"}) {
+		t.Fatalf("the background's file went with a failed icon add: %v", got)
+	}
+}
+
+// Inside the caller's transaction (an import, a restore, Discovery's Add): the file stays only if the
+// caller's transaction commits.
+func TestDoorInsideTheCallersTransaction(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	for _, commit := range []bool{false, true} {
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := pngBytes("tx")
+		a, pend, err := p.AddIconIn(ctx, tx, NewPicture{Bytes: b, Name: "In"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if commit {
+			err = tx.Commit()
+		} else {
+			err = tx.Rollback()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		pend.Done(commit)
+		files := pictureFiles(t, p.Dir())
+		rows := count(t, db, `SELECT count(*) FROM icons WHERE id = ?`, a.ID)
+		if commit != (len(files) == 1) || commit != (rows == 1) {
+			t.Fatalf("commit %v: files %v, rows %d", commit, files, rows)
+		}
+	}
+}
+
+// A picture whose file has gone from disk is written again when the same bytes are added.
+func TestDoorWritesAMissingFileAgain(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	b := svgBytes("again")
+	a, err := p.AddIcon(ctx, db, NewPicture{Bytes: b, Name: "Again"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(p.Dir(), fingerprint(b)+".svg")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	again, err := p.AddIcon(ctx, db, NewPicture{Bytes: b, Name: "Again"})
+	if err != nil || !again.Reused || again.ID != a.ID {
+		t.Fatalf("re-add = %+v, %v", again, err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != string(b) {
+		t.Fatalf("the file wasn't written again: %v", err)
+	}
+}

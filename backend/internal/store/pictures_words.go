@@ -1,0 +1,131 @@
+package store
+
+import (
+	"fmt"
+	"strings"
+)
+
+// The plain words of pictures, icons, backgrounds and categories (R4, R5, R7), in one place, like
+// words.go's for a dashboard's save. Each error keeps its plain part (Plain) apart from its technical
+// part (Detail), so a screen never shows the technical part by mistake.
+
+// Refused is an add, a change or a delete the store refused because of what was asked; nothing was
+// changed. Uses lists where a picture or category is used, when that is why.
+type Refused struct {
+	What      string // plain: what couldn't be done, why, and what to do
+	Technical string
+	Uses      []Use // for a delete refused because something uses it: where (at most maxUsesListed)
+	MoreUses  int   // how many more uses there are beyond Uses (never dropped silently)
+}
+
+func (r *Refused) Plain() string  { return r.What }
+func (r *Refused) Detail() string { return r.Technical }
+func (r *Refused) Error() string  { return r.What }
+
+func refusedAdd(what, detail string) *Refused {
+	return &Refused{What: "couldn't add the picture, nothing was changed: " + what, Technical: detail}
+}
+
+// The door's refusals.
+const (
+	pictureEmpty      = "the file is empty. Choose another file"
+	pictureNoName     = "it needs a name. Type one, then try again"
+	pictureNoCategory = "the category you chose isn't there any more. Reload the page, choose a category, then try again"
+)
+
+func pictureUnknownKind(l pictureList) string {
+	if l.table == "icons" {
+		return "the file isn't a picture HOPS can use as an icon. Choose a PNG, JPEG, GIF, WebP or SVG picture"
+	}
+	return "the file isn't a picture HOPS can use as a background. Choose a PNG, JPEG, GIF, WebP or SVG picture, or an MP4 or WebM video"
+}
+
+// alreadyThere tells the admin which entry HOPS used for a picture that was already there (owner:
+// "if at point of loading new logos we can identify an existing logo we should - and inform admin").
+func alreadyThere(l pictureList, name string) string {
+	return fmt.Sprintf("This picture is already in %s as %q; HOPS used that one", l.yourWords, trunc(name))
+}
+
+// The door's failures (something went wrong that isn't what was asked).
+const (
+	addFailed = "couldn't add the picture, nothing was changed. Try again; if it keeps happening, restart HOPS from " +
+		"Settings › Global settings"
+	pictureWriteFailed = "couldn't add the picture, nothing was changed: HOPS couldn't write it into its data folder. " +
+		"Check the disk HOPS keeps its data on has room, then try again"
+	changeFailed = "couldn't make the change, nothing was changed. Try again; if it keeps happening, restart HOPS from " +
+		"Settings › Global settings"
+	picturesCheckFailed = "couldn't check the pictures. Try again; if it keeps happening, restart HOPS from Settings › Global settings"
+)
+
+// A Use is one place an icon, background or category is used, in words: the dashboard (empty for a
+// category, which is on no dashboard) and the place on it.
+type Use struct {
+	Dashboard string // e.g. Home
+	Place     string // e.g. the tile "Plex" on the "Media" tab
+}
+
+// String is the use as one phrase: `the tile "Plex" on the "Media" tab of the dashboard "Home"`.
+func (u Use) String() string {
+	if u.Dashboard == "" {
+		return u.Place
+	}
+	return u.Place + " of the dashboard " + fmt.Sprintf("%q", nameOr(u.Dashboard))
+}
+
+// maxUsesListed is the most uses a refusal names; the rest are counted.
+const maxUsesListed = 10
+
+// usesPhrase names uses in a sentence: the first few, and how many more.
+func usesPhrase(uses []Use, more int) string {
+	parts := make([]string, len(uses))
+	for i, u := range uses {
+		parts[i] = u.String()
+	}
+	s := strings.Join(parts, "; ")
+	if more > 0 {
+		s += fmt.Sprintf("; and %d more", more)
+	}
+	return s
+}
+
+// What an entry is, in words: "the icon "Plex"".
+func entryWords(table, name string) string {
+	if table == "backgrounds" {
+		return fmt.Sprintf("the background %q", nameOr(name))
+	}
+	return fmt.Sprintf("the icon %q", nameOr(name))
+}
+
+// categoryListWords names a category list's kind: "icon", "background", "Discovery".
+var categoryListWords = map[string]string{IconCategories: "icon", BackgroundCategories: "background",
+	DiscoveryCategories: "Discovery"}
+
+// categoryWords names a category: `the icon category "Media"`.
+func categoryWords(list, name string) string {
+	return fmt.Sprintf("the %s category %q", categoryListWords[list], nameOr(name))
+}
+
+// The category refusals.
+const (
+	categoryNoName     = "it needs a name. Type one, then try again"
+	categoryGone       = "that category isn't there any more. Reload the page"
+	categoryBuiltIn    = "it is one of HOPS's built-in categories, which can't be renamed, changed or deleted"
+	categoryMoveToGone = "the category you chose to move them to isn't there any more. Reload the page, choose another, then try again"
+	categoryMoveToSelf = "choose another category to move them to, not the one you are deleting"
+	categoryIconGone   = "the icon you chose isn't one HOPS has or one of yours. Choose another"
+)
+
+func categoryNameTaken(name string) string {
+	return fmt.Sprintf("there is already a category called %q. Choose another name", trunc(name))
+}
+
+func categoryFull(max int) string {
+	return fmt.Sprintf("you have %d categories here, the most HOPS keeps. Delete one first", max)
+}
+
+func categoryHasUses(n int, what string) string {
+	if n == 1 {
+		return fmt.Sprintf("it has 1 %s. Choose where it goes, then delete the category", what)
+	}
+	return fmt.Sprintf("it has %d %ss. Choose where they go, then delete the category", n, what)
+}
