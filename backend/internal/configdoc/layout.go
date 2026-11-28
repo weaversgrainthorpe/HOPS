@@ -98,34 +98,34 @@ func ceilCells(px int) int { return (px + ReferenceCellPx - 1) / ReferenceCellPx
 // tab allowance, border and padding (the page bar is added where it counts).
 const folderChromeYPx = FolderTitlePx + FolderTabPx + FolderPadPx
 
-// minHeightChromeCells is the rows an open folder's minimum keeps for its bar,
+// MinHeightChromeCells is the rows an open folder's minimum keeps for its bar,
 // the tab allowance, border, padding and the page bar (114 px): 3.1's two rows
 // doubled. At the reference cell that is 152 px, so the minimum has slack
 // (114 px is exactly 3 reference cells, which would leave none), still shows one
 // row of items at a 1280 px screen as 3.1's did, and every converted 3.1
 // minimum box is exactly at the new minimum. Twin of geometry.ts
 // MIN_HEIGHT_CHROME_CELLS.
-const minHeightChromeCells = 4
+const MinHeightChromeCells = 4
 
-// innerChromeCells is a folder open in place inside a folder: ONE cell
+// InnerChromeCells is a folder open in place inside a folder: ONE cell
 // across (its border and side padding) and ONE cell down (its bar, border
 // and padding) around its items, at every screen width — its chrome scales
 // with the cells (ruling E). Twin of geometry.ts NESTED_CHROME_CELLS.
-const innerChromeCells = 1
+const InnerChromeCells = 1
 
-// innerBarMinCells is the fewest cells across a folder open in place can be
+// InnerBarMinCells is the fewest cells across a folder open in place can be
 // for its title bar (batch D2): its name's readable minimum, the page
 // navigator's "‹ current ›", its close and one note (169 px) at the narrowest
 // grid cell (MinGridCellPx, 16 px), so its bar never overflows and its name
 // never falls to "…" at any desktop width. Twin of geometry.ts
 // NESTED_BAR_MIN_CELLS (pinned there to pageNav.innerBarMinPx).
-const innerBarMinCells = 11
+const InnerBarMinCells = 11
 
 // itemsMinCells is the room the items of folder f need when it is open, in
 // its own cells: one of its largest items each way — a tile its size (its own,
 // or f's one size); a folder inside it the larger of its square and its own
-// open minimum (innerChromeCells around ITS items' room, recursively, and
-// never narrower than its title bar needs, innerBarMinCells), so a folder open
+// open minimum (InnerChromeCells around ITS items' room, recursively, and
+// never narrower than its title bar needs, InnerBarMinCells), so a folder open
 // inside always has room for one row of its tiles at their size and its bar.
 // Empty: one item of its contents size. depth bounds a malformed tree (a
 // saved tree is bounded by MaxNestingDepth before this runs). Twin of
@@ -149,7 +149,7 @@ func itemsMinCells(f Obj, depth int) (w, h int) {
 		if km != nil && km["kind"] == "folder" && depth < 64 {
 			if _, ok := km["content"].(Obj); ok {
 				mw, mh := itemsMinCells(km, depth+1)
-				iw, ih = max(s, mw+innerChromeCells, innerBarMinCells), max(s, mh+innerChromeCells)
+				iw, ih = max(s, mw+InnerChromeCells, InnerBarMinCells), max(s, mh+InnerChromeCells)
 			}
 		}
 		w, h = max(w, iw), max(h, ih)
@@ -159,7 +159,7 @@ func itemsMinCells(f Obj, depth int) (w, h int) {
 
 // FolderMinCellsOf is the smallest open box of folder on a tab: its bar, tab
 // allowance, border, padding and page bar (minWidthPadCells across,
-// minHeightChromeCells down) around the room its items need (itemsMinCells:
+// MinHeightChromeCells down) around the room its items need (itemsMinCells:
 // one of its largest, and a folder inside open with one row of its tiles, at
 // every depth — ruling E). An empty folder's is one item of its contents size:
 // Small 4×6, Small+ 5×7, Medium 6×8, Medium+ 8×10, Large 10×12, for every
@@ -167,7 +167,7 @@ func itemsMinCells(f Obj, depth int) (w, h int) {
 // minOpenFolderCells).
 func FolderMinCellsOf(folder Obj) (w, h int) {
 	iw, ih := itemsMinCells(folder, 0)
-	return iw + minWidthPadCells, ih + minHeightChromeCells
+	return iw + minWidthPadCells, ih + MinHeightChromeCells
 }
 
 // FolderWidthFor is the open box width, in cells, that holds perRow items of

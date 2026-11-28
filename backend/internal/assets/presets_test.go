@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"image"
 	"io/fs"
-	"os"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -16,17 +14,12 @@ import (
 // /presets/<name>.jpg URL the UI offers (and so every one a saved layout can
 // hold) must still find a picture.
 func TestEveryOfferedPresetResolves(t *testing.T) {
-	src, err := os.ReadFile("../../../frontend/src/lib/constants/backgrounds.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	urls := regexp.MustCompile(`'/presets/([^']+)'`).FindAllStringSubmatch(string(src), -1)
 	names := map[string]bool{}
-	for _, m := range urls {
-		names[m[1]] = true
+	for _, b := range BuiltInBackgrounds {
+		names[b.File] = true
 	}
 	if len(names) != 96 {
-		t.Fatalf("backgrounds.ts offers %d preset files, want 96 (the 90 that shipped as JPEGs, and six drawn in 3.2: one per entry)", len(names))
+		t.Fatalf("BuiltInBackgrounds offers %d preset files, want 96 (the 90 that shipped as JPEGs, and six drawn in 3.2: one per entry)", len(names))
 	}
 	used := map[string]bool{}
 	for n := range names {
@@ -62,18 +55,14 @@ func TestEveryOfferedPresetResolves(t *testing.T) {
 // the same bytes (an alias would make them so), and the pictures Task 32 and
 // Task 58 drew are not another preset's. Anything else is not a preset.
 func TestPresetAliasesAndOwnPictures(t *testing.T) {
-	src, err := os.ReadFile("../../../frontend/src/lib/constants/backgrounds.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
 	names := map[string]bool{}
-	for _, m := range regexp.MustCompile(`'/presets/([^']+)'`).FindAllStringSubmatch(string(src), -1) {
+	for _, b := range BuiltInBackgrounds {
 		// Fix round 1 (M1): one entry, one picture. Two entries (two names) on the same file would show
 		// the same picture under two names.
-		if names[m[1]] {
-			t.Errorf("/presets/%s is offered by two entries (the same picture under two names)", m[1])
+		if names[b.File] {
+			t.Errorf("/presets/%s is offered by two entries (the same picture under two names)", b.File)
 		}
-		names[m[1]] = true
+		names[b.File] = true
 	}
 	if len(presetAliases) != 0 {
 		t.Errorf("presetAliases = %v; want none (every preset has its own picture)", presetAliases)

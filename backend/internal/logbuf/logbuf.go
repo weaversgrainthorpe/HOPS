@@ -177,20 +177,20 @@ func (b *Buffer) Snapshot() Snapshot {
 
 // ---- sensitive keys ----
 
-// sensitiveParts are matched anywhere in the key lowercased with everything
+// SensitiveParts are matched anywhere in the key lowercased with everything
 // but letters and digits removed ("X-CSRF-Token" → "xcsrftoken").
-var sensitiveParts = []string{
+var SensitiveParts = []string{
 	"password", "passwd", "passphrase", "secret", "token", "cookie",
 	"authorization", "csrf", "apikey", "credential", "privatekey", "bearer", "jwt",
 }
 
-// sensitiveSuffixes match the end of the normalised key: "session" names a
+// SensitiveSuffixes match the end of the normalised key: "session" names a
 // session ID (hops_session, session_id, sessionKey) but session_count doesn't.
-var sensitiveSuffixes = []string{"session", "sessionid", "sessionkey"}
+var SensitiveSuffixes = []string{"session", "sessionid", "sessionkey"}
 
-// sensitiveWords match one whole word of the key (split at punctuation and
+// SensitiveWords match one whole word of the key (split at punctuation and
 // camelCase): "pass" in db_pass or smtpPass, not in passive or bypass.
-var sensitiveWords = []string{"pass", "pwd"}
+var SensitiveWords = []string{"pass", "pwd"}
 
 // keyWords splits a key into lower-case words at non-alphanumerics and at
 // lower→upper camelCase boundaries.
@@ -230,18 +230,18 @@ func IsSensitiveKey(key string) bool {
 		}
 	}
 	k := b.String()
-	for _, p := range sensitiveParts {
+	for _, p := range SensitiveParts {
 		if strings.Contains(k, p) {
 			return true
 		}
 	}
-	for _, sfx := range sensitiveSuffixes {
+	for _, sfx := range SensitiveSuffixes {
 		if strings.HasSuffix(k, sfx) {
 			return true
 		}
 	}
 	for _, w := range keyWords(key) {
-		for _, sw := range sensitiveWords {
+		for _, sw := range SensitiveWords {
 			if w == sw {
 				return true
 			}
@@ -301,13 +301,13 @@ var (
 	authHdrRe  = regexp.MustCompile(`(?i)(authorization["']?\s*[:=]\s*["']?)((?:basic|bearer|digest)\s+)?[^\s"',]+`)
 )
 
-// sensitiveParams are query parameter names that carry secrets but that
+// SensitiveParams are query parameter names that carry secrets but that
 // IsSensitiveKey (written for log attribute keys) doesn't name.
-var sensitiveParams = map[string]bool{"key": true, "auth": true, "sig": true, "signature": true, "access_key": true}
+var SensitiveParams = map[string]bool{"key": true, "auth": true, "sig": true, "signature": true, "access_key": true}
 
-// sensitiveLastWords: a parameter whose last word is one of these carries a
+// SensitiveLastWords: a parameter whose last word is one of these carries a
 // secret (api_key, accessKey, x-auth; never "monkey" or "keyboard").
-var sensitiveLastWords = []string{"key", "auth", "sig"}
+var SensitiveLastWords = []string{"key", "auth", "sig"}
 
 // IsSensitiveParam is THE rule for a web address's parameter that carries a
 // secret (Task 166, tenet 12): the log scrubber, an import's strip, every
@@ -315,14 +315,14 @@ var sensitiveLastWords = []string{"key", "auth", "sig"}
 // (frontend/src/lib/utils/urlSecrets.ts) is kept in step by
 // testdata/sensitive_params.json. It is IsSensitiveKey (any name holding
 // token, password, passwd, secret, apikey, jwt, credential, …; the words pass
-// and pwd), the names in sensitiveParams, or a name ending in the word key,
+// and pwd), the names in SensitiveParams, or a name ending in the word key,
 // auth or sig. Matching ignores case and punctuation.
 func IsSensitiveParam(name string) bool {
-	if IsSensitiveKey(name) || sensitiveParams[strings.ToLower(name)] {
+	if IsSensitiveKey(name) || SensitiveParams[strings.ToLower(name)] {
 		return true
 	}
 	if w := keyWords(name); len(w) > 0 {
-		for _, lw := range sensitiveLastWords {
+		for _, lw := range SensitiveLastWords {
 			if w[len(w)-1] == lw {
 				return true
 			}

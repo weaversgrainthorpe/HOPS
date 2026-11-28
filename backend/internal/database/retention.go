@@ -33,8 +33,8 @@ const (
 // Factory reset, or a name HOPS doesn't recognise) starts pinned. The admin
 // can pin or unpin any of them (SetPinned).
 var automaticReasons = map[string]bool{
-	"startup":           true,
-	"pre-config-update": true,
+	StartupReason:      true,
+	ConfigUpdateReason: true,
 }
 
 // backupReasonPattern takes the reason out of

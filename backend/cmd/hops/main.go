@@ -231,7 +231,7 @@ func run() bool {
 	// backup manager and shown to the admin as a notice until a backup
 	// succeeds; success is logged at INFO.
 	startupBackup := func() error {
-		path, err := backupManager.CreateBackupWithDB(db, "startup")
+		path, err := backupManager.CreateBackupWithDB(db, database.StartupReason)
 		if err != nil {
 			return err
 		}

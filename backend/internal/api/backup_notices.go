@@ -26,15 +26,15 @@ const noticeBackupPrefix = "backup-"
 // every kind HOPS makes (Task 187), and plain words for any other.
 func backupFailedWhat(trigger string) string {
 	switch trigger {
-	case "startup":
+	case database.StartupReason:
 		return "The automatic backup taken when HOPS started failed"
-	case "pre-config-update":
+	case database.ConfigUpdateReason:
 		return "The safety backup before a save failed (the change was saved anyway)"
-	case "pre-restore":
+	case database.RestoreReason:
 		return "The safety backup before a restore failed, so nothing was restored"
-	case "pre-factory-reset":
+	case database.FactoryResetReason:
 		return "The safety backup before a factory reset failed, so nothing was reset"
-	case "manual":
+	case database.ManualReason:
 		return "The backup you asked for (Create backup) failed"
 	case database.UploadedReason:
 		return "Adding a backup from a file failed"
@@ -74,15 +74,15 @@ func damagedBackupText(e *database.DamagedError) string {
 // backupRefusedWhat names the backup that wasn't made.
 func backupRefusedWhat(trigger string) string {
 	switch trigger {
-	case "startup":
+	case database.StartupReason:
 		return "The automatic backup HOPS takes when it starts"
-	case "pre-config-update":
+	case database.ConfigUpdateReason:
 		return "The backup HOPS takes before each save (the change was saved)"
-	case "manual":
+	case database.ManualReason:
 		return "The backup you asked for"
-	case "pre-restore":
+	case database.RestoreReason:
 		return "The safety backup before a restore"
-	case "pre-factory-reset":
+	case database.FactoryResetReason:
 		return "The safety backup before a factory reset"
 	case database.PreV3MigrationReason:
 		return "The safety backup before the upgrade to HOPS 3"

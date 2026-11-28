@@ -13,13 +13,16 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
 )
 
 //go:embed names.txt.gz
 var packed []byte
 
 // Prefixes are the collections the list holds: a name with another prefix can't be checked here.
-var Prefixes = []string{"mdi", "simple-icons", "fa6-solid", "fa6-regular", "fa6-brands"}
+// They are the sets HOPS includes, written once in iconsets.Prefixes.
+var Prefixes = iconsets.Prefixes
 
 var (
 	once  sync.Once

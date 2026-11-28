@@ -461,14 +461,14 @@ func TestIsSensitiveParamTable(t *testing.T) {
 	if err := json.Unmarshal(b, &table); err != nil {
 		t.Fatal(err)
 	}
-	params := make([]string, 0, len(sensitiveParams))
-	for p := range sensitiveParams {
+	params := make([]string, 0, len(SensitiveParams))
+	for p := range SensitiveParams {
 		params = append(params, p)
 	}
 	sort.Strings(params)
 	for what, pair := range map[string][2][]string{
-		"parts": {table.Parts, sensitiveParts}, "suffixes": {table.Suffixes, sensitiveSuffixes},
-		"words": {table.Words, sensitiveWords}, "params": {table.Params, params}, "lastWords": {table.LastWords, sensitiveLastWords},
+		"parts": {table.Parts, SensitiveParts}, "suffixes": {table.Suffixes, SensitiveSuffixes},
+		"words": {table.Words, SensitiveWords}, "params": {table.Params, params}, "lastWords": {table.LastWords, SensitiveLastWords},
 	} {
 		if !reflect.DeepEqual(pair[0], pair[1]) {
 			t.Errorf("%s: testdata %v, logbuf %v", what, pair[0], pair[1])

@@ -579,7 +579,7 @@ func (r *Router) preUpdateBackup() string {
 	if r.backupManager == nil {
 		return ""
 	}
-	if _, err := r.backupManager.CreateBackupWithDB(r.db, "pre-config-update"); err != nil {
+	if _, err := r.backupManager.CreateBackupWithDB(r.db, database.ConfigUpdateReason); err != nil {
 		var damaged *database.DamagedError
 		if errors.As(err, &damaged) {
 			// Not made on purpose (Task 169): say why, and what to do.

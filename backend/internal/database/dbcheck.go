@@ -1108,7 +1108,7 @@ func (bm *BackupManager) backupGate(db *sql.DB, reason string) (gate, error) {
 	damaged := bm.dbDamaged
 	bm.mu.Unlock()
 	if damaged != nil {
-		if reason == "pre-restore" || reason == "pre-factory-reset" {
+		if reason == RestoreReason || reason == FactoryResetReason {
 			slog.Warn("database check: the file is damaged; it is kept aside as it is instead of a safety backup, and no older backup is deleted", "component", "backup", "trigger", reason)
 			return gateSetAside, nil
 		}
@@ -1166,7 +1166,7 @@ func (bm *BackupManager) setAsideDamaged(reason string) (string, error) {
 	slog.Warn("kept a copy of the damaged database aside instead of a safety backup", "component", "backup", "trigger", reason, "file", dst)
 	what := "the restore"
 	after := " The sign-ins and secret keys it holds stop working once the restore is applied (the restored HOPS makes new ones); if you cancel the restore instead, they still work, so don't share the copy."
-	if reason == "pre-factory-reset" {
+	if reason == FactoryResetReason {
 		what, after = "the factory reset", ""
 	}
 	bm.mu.Lock()

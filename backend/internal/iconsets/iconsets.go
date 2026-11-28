@@ -44,7 +44,9 @@ var packs = map[string]*string{
 	"fa6-solid": &faSolidPack, "fa6-regular": &faRegularPack, "fa6-brands": &faBrandsPack,
 }
 
-// Prefixes are the sets, in the order the icon lists show them.
+// Prefixes are the sets, in the order the icon lists show them. Written once, here: iconnames uses
+// it, and the browser's copy (frontend/src/lib/generated/lists.ts ICON_NAME_SETS) is generated from
+// it (backend/cmd/twinsgen).
 var Prefixes = []string{"mdi", "simple-icons", "fa6-solid", "fa6-regular", "fa6-brands"}
 
 // MaxIcons is how many icons one request may ask for (a page asks for what it shows, in batches).

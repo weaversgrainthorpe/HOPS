@@ -32,15 +32,15 @@ func TestFolderMinCells_IncludesTabAllowance(t *testing.T) {
 	}
 	for size, span := range sizeSpans {
 		_, h := emptyFolderMinCells(size)
-		want := span + minHeightChromeCells
+		want := span + MinHeightChromeCells
 		if h != want {
 			t.Errorf("emptyFolderMinCells(%s) h = %d, want %d (bar, tab, padding, one item, page bar)", size, h, want)
 		}
 	}
 	// The chrome rows hold the bar, the tab allowance, padding and page bar at the
 	// reference cell, with room to spare (exactly 3 cells would leave none).
-	if px := FolderTitlePx + FolderTabPx + FolderPadPx + PageBarPx; minHeightChromeCells*ReferenceCellPx <= px {
-		t.Errorf("%d chrome rows of %d px leave no slack for %d px of chrome", minHeightChromeCells, ReferenceCellPx, px)
+	if px := FolderTitlePx + FolderTabPx + FolderPadPx + PageBarPx; MinHeightChromeCells*ReferenceCellPx <= px {
+		t.Errorf("%d chrome rows of %d px leave no slack for %d px of chrome", MinHeightChromeCells, ReferenceCellPx, px)
 	}
 	// Small 4×6, Medium 6×8, Large 10×12: 3.1's minima doubled.
 	for size, want := range map[string][2]int{"small": {4, 6}, "medium": {6, 8}, "large": {10, 12}} {

@@ -48,6 +48,16 @@ const (
 	// UploadedReason names a backup the admin uploaded (never restored
 	// automatically; it is restored like any other backup).
 	UploadedReason = "uploaded"
+	// StartupReason names the automatic backup taken when HOPS starts.
+	StartupReason = "startup"
+	// ConfigUpdateReason names the automatic backup taken before a save.
+	ConfigUpdateReason = "pre-config-update"
+	// ManualReason names a backup the admin asked for (Create backup).
+	ManualReason = "manual"
+	// RestoreReason names the safety backup taken before a restore.
+	RestoreReason = "pre-restore"
+	// FactoryResetReason names the safety backup taken before a factory reset.
+	FactoryResetReason = "pre-factory-reset"
 	// PendingRestoreSuffix is appended to the DB path for a restore staged
 	// to be applied on the next start (see RestoreBackup).
 	PendingRestoreSuffix = ".restore-pending"
@@ -94,6 +104,23 @@ func ValidateBackupName(name string) error {
 }
 
 // Problem kinds recorded for the UI (Problems).
+// BackupReasons are the reasons HOPS itself puts in a backup's name, written once here; the
+// browser's words for each (Settings › Backups) use the generated copy,
+// frontend/src/lib/generated/lists.ts BACKUP_REASONS (backend/cmd/twinsgen). The safety backup
+// before a later upgrade is UpgradeReasonPrefix and its version; any other reason is one typed when
+// the backup was asked for.
+var BackupReasons = map[string]string{
+	"startup":       StartupReason,
+	"beforeChange":  ConfigUpdateReason,
+	"uploaded":      UploadedReason,
+	"beforeRestore": RestoreReason,
+	"beforeReset":   FactoryResetReason,
+	"beforeV3":      PreV3MigrationReason,
+	"before32":      PreLayoutUpgradeReason,
+	"manual":        ManualReason,
+	"upgradePrefix": UpgradeReasonPrefix,
+}
+
 const (
 	ProblemBackupFailed   = "backup-failed"
 	ProblemRotationFailed = "rotation-failed"
@@ -618,7 +645,7 @@ func (bm *BackupManager) StartupBackupPending() (bool, time.Time) {
 func (bm *BackupManager) noteBackup(reason string, err error) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
-	if reason == "startup" {
+	if reason == StartupReason {
 		bm.startupPending = false // finished: a failure is said by backupErr below
 	}
 	// The safety backup before an upgrade has its own place (Task 199): a later
@@ -718,7 +745,7 @@ func SanitizeManualReason(reason string) (string, error) {
 		r = r[:40]
 	}
 	if strings.Trim(r, "-") == "" {
-		return "manual", nil
+		return ManualReason, nil
 	}
 	for _, reserved := range []string{PreV3MigrationReason, PreLayoutUpgradeReason, UploadedReason} {
 		if r == reserved || r == manualReasonPattern.ReplaceAllString(reserved, "-") {
@@ -899,7 +926,7 @@ func (e *BackupBusyError) Error() string {
 // lockCreate takes createMu: at once for every backup except the one before a
 // save, which waits at most SaveBackupWait.
 func (bm *BackupManager) lockCreate(reason string) error {
-	if reason != "pre-config-update" {
+	if reason != ConfigUpdateReason {
 		bm.createMu.Lock()
 		return nil
 	}
@@ -1315,9 +1342,9 @@ func (bm *BackupManager) RestoreBackup(db *sql.DB, backupName, adminHash string)
 
 	var safetyErr error
 	if db != nil {
-		_, safetyErr = bm.CreateBackupWithDB(db, "pre-restore")
+		_, safetyErr = bm.CreateBackupWithDB(db, RestoreReason)
 	} else {
-		_, safetyErr = bm.CreateBackup("pre-restore")
+		_, safetyErr = bm.CreateBackup(RestoreReason)
 	}
 	if safetyErr != nil {
 		slog.Error("restore refused: pre-restore backup failed", "component", "backup", "name", backupName, "error", safetyErr)

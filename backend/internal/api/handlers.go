@@ -1364,7 +1364,7 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 	// changed), never done regardless.
 	damagedCopy := false
 	if r.backupManager != nil {
-		kept, err := r.backupManager.CreateBackupWithDB(r.db, "pre-factory-reset")
+		kept, err := r.backupManager.CreateBackupWithDB(r.db, database.FactoryResetReason)
 		if err != nil {
 			slog.Error("factory reset refused: pre-factory-reset backup failed", "component", "backup", "error", err)
 			writeJSONError(w, plainFailure("Couldn't take a safety backup first, so nothing was reset", err), http.StatusInternalServerError)
@@ -2853,23 +2853,18 @@ type BackgroundData struct {
 }
 
 // The built-in background categories (they can't be renamed or deleted; loadBackgroundData merges
-// any missing from the stored file back in). The last, Uploads, is where an upload goes when no
+// any missing from the stored file back in): the twelve every built-in background is in, written once
+// in assets.BuiltInBackgroundCategories, then Uploads. Uploads is where an upload goes when no
 // category is given, and where the background picker always uploads (Task 90); its icon is the icon
 // Uploads category's (database/icon_seeds.go).
-var defaultCategories = []BackgroundCategory{
-	{ID: "network", Name: "Network", Icon: "mdi:network"},
-	{ID: "servers", Name: "Servers", Icon: "mdi:server"},
-	{ID: "docker", Name: "Docker", Icon: "mdi:docker"},
-	{ID: "homelab", Name: "Homelab", Icon: "mdi:raspberry-pi"},
-	{ID: "smarthome", Name: "Smart home", Icon: "mdi:home-automation"},
-	{ID: "apps", Name: "Applications", Icon: "mdi:application"},
-	{ID: "multimedia", Name: "Multimedia", Icon: "mdi:multimedia"},
-	{ID: "weather", Name: "Weather", Icon: "mdi:weather-partly-cloudy"},
-	{ID: "storage", Name: "Storage", Icon: "mdi:harddisk"},
-	{ID: "tech", Name: "Technology", Icon: "mdi:chip"},
-	{ID: "space", Name: "Space", Icon: "mdi:space-station"},
-	{ID: "minimal", Name: "Minimal", Icon: "mdi:palette-outline"},
-	{ID: uploadedBackgroundCategoryID, Name: UploadedBackgroundCategoryName, Icon: "mdi:upload"},
+var defaultCategories = builtInBackgroundCategories()
+
+func builtInBackgroundCategories() []BackgroundCategory {
+	out := make([]BackgroundCategory, 0, len(assets.BuiltInBackgroundCategories)+1)
+	for _, c := range assets.BuiltInBackgroundCategories {
+		out = append(out, BackgroundCategory{ID: c.ID, Name: c.Name, Icon: c.Icon})
+	}
+	return append(out, BackgroundCategory{ID: uploadedBackgroundCategoryID, Name: UploadedBackgroundCategoryName, Icon: "mdi:upload"})
 }
 
 // getBackgroundDataPath returns the path to the backgrounds metadata file
