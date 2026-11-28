@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -21,7 +23,6 @@ func Rebuild(ctx context.Context, db *sql.DB, t Table) (err error) {
 	if err != nil {
 		return fmt.Errorf("rebuilding table %s: getting a connection: %w", t.Name, err)
 	}
-	defer conn.Close() // #nosec G104 -- returns the connection to the pool; the rebuild's outcome is already in err
 
 	// Dropping the old table with foreign keys on would delete the rows that point at it (ON DELETE
 	// CASCADE), so keys are off for the rebuild, on this connection only, and checked before commit.
@@ -30,14 +31,29 @@ func Rebuild(ctx context.Context, db *sql.DB, t Table) (err error) {
 	if err := conn.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&keysWereOn); err != nil {
 		return fmt.Errorf("rebuilding table %s: reading the foreign-key setting: %w", t.Name, err)
 	}
+	// From here the connection may have keys off. They are put back whatever happens, even when the
+	// caller's context has ended (after the commit, say); if they can't be, the connection is thrown away,
+	// never returned to the pool with keys off, and that failure is added to whatever else is returned.
+	defer func() {
+		var kerr error
+		if rebuildRestoreFault != nil {
+			kerr = rebuildRestoreFault()
+		} else {
+			_, kerr = conn.ExecContext(context.WithoutCancel(ctx), fmt.Sprintf("PRAGMA foreign_keys = %d", keysWereOn))
+		}
+		if kerr != nil {
+			if rerr := conn.Raw(func(any) error { return driver.ErrBadConn }); !errors.Is(rerr, driver.ErrBadConn) {
+				kerr = errors.Join(kerr, fmt.Errorf("closing that connection: %w", rerr))
+			}
+			err = errors.Join(err, fmt.Errorf("rebuilding table %s: couldn't turn foreign keys back on, so its connection was closed: %w", t.Name, kerr))
+		}
+		if cerr := conn.Close(); cerr != nil && kerr == nil {
+			err = errors.Join(err, fmt.Errorf("rebuilding table %s: returning its connection: %w", t.Name, cerr))
+		}
+	}()
 	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
 		return fmt.Errorf("rebuilding table %s: turning foreign keys off for the rebuild: %w", t.Name, err)
 	}
-	defer func() {
-		if _, kerr := conn.ExecContext(ctx, fmt.Sprintf("PRAGMA foreign_keys = %d", keysWereOn)); kerr != nil && err == nil {
-			err = fmt.Errorf("rebuilt table %s, but couldn't turn foreign keys back on: %w", t.Name, kerr)
-		}
-	}()
 	var off int
 	if err := conn.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&off); err != nil || off != 0 {
 		return fmt.Errorf("rebuilding table %s: foreign keys didn't turn off (%v), so dropping it would delete rows that point at it", t.Name, err)
@@ -100,6 +116,9 @@ func Rebuild(ctx context.Context, db *sql.DB, t Table) (err error) {
 	if err = tx.Commit(); err != nil {
 		return fmt.Errorf("rebuilding table %s: saving: %w", t.Name, err)
 	}
+	if afterRebuildCommit != nil {
+		afterRebuildCommit()
+	}
 	return nil
 }
 
@@ -149,3 +168,10 @@ func foreignKeysHold(ctx context.Context, tx *sql.Tx) error {
 	}
 	return nil
 }
+
+// Test seams (tenet 2: nil, and doing nothing, unless a test sets them): afterRebuildCommit runs just
+// after the commit; rebuildRestoreFault stands in for putting foreign keys back, to make it fail.
+var (
+	afterRebuildCommit  func()
+	rebuildRestoreFault func() error
+)

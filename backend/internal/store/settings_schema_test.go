@@ -100,12 +100,12 @@ func TestSettingsLimitsEqualTheDefinitions(t *testing.T) {
 
 func TestDashboardOverridesHaveTheGlobalLimits(t *testing.T) {
 	db := seeded(t)
-	for col, key := range dashboardOverrides {
-		d, ok := definitionFor(key)
+	for _, o := range dashboardOverrides {
+		d, ok := definitionFor(o.key)
 		if !ok {
-			t.Fatalf("no definition %s", key)
+			t.Fatalf("no definition %s", o.key)
 		}
-		checkLimits(t, db, "dashboards", col, d)
+		checkLimits(t, db, "dashboards", o.col, d)
 	}
 	if len(dashboardOverrides) != 4 {
 		t.Errorf("%d dashboard overrides built from definitions, want 4", len(dashboardOverrides))

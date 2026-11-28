@@ -35,7 +35,8 @@ func created(t *testing.T) *sql.DB {
 
 // wantTables is design §2 (rework-design-2026-11-28), typed out by hand from the design, not from
 // the code, so a column the code gets wrong (missing, extra, misnamed, wrong type or order) fails.
-// Discovery's scan tables and the detectors are built in phase 1.7 (owner, 2026-11-28).
+// Discovery's scan tables move to phase 1.7 (owner, 2026-11-28: "Discovery tables move to phase 1.7"), and
+// the detectors with them (owner, 2026-11-28, at the phase 1.1 review: "Yes, with the scan tables in 1.7").
 var wantTables = map[string]string{
 	// §2.1
 	"dashboards": "id TEXT, name TEXT, path TEXT, position INTEGER, revision INTEGER, admin_only INTEGER, " +
@@ -75,8 +76,8 @@ var wantTables = map[string]string{
 		"slide_seconds INTEGER, transition TEXT, transition_seconds REAL",
 	"slideshow_pictures": "choice_id INTEGER, position INTEGER, picture_id INTEGER",
 	// §2.6
-	"tile_status": "item_id TEXT, state TEXT, checked_at INTEGER, response_ms INTEGER, outcome TEXT, " +
-		"http_code INTEGER, error_detail TEXT, failing_since INTEGER",
+	"tile_status": "item_id TEXT, checked_at INTEGER, response_ms INTEGER, outcome TEXT, " +
+		"http_code INTEGER, error_detail TEXT, failing_since_at INTEGER",
 	// §2.7
 	"settings": "id INTEGER, server_port INTEGER, server_listen TEXT, log_level TEXT, " +
 		"login_rate_limit_per_min INTEGER, session_lifetime_hours INTEGER, session_idle_hours INTEGER, " +
@@ -103,7 +104,7 @@ var wantTables = map[string]string{
 	"notice_items": "notice_id INTEGER, position INTEGER, subject TEXT, detail TEXT",
 	"once_done":    "name TEXT, done_at INTEGER",
 	// §2.10
-	"data_facts":     "id INTEGER, last_run_version TEXT, status_tracking_since INTEGER",
+	"data_facts":     "id INTEGER, last_run_version TEXT, status_tracking_since_at INTEGER",
 	"admin":          "id INTEGER, username TEXT, password_hash TEXT, must_change_password INTEGER",
 	"sessions":       "token_hash BLOB, created_at INTEGER, last_used_at INTEGER, expires_at INTEGER",
 	"server_secrets": "name TEXT, value BLOB, created_at INTEGER",
@@ -123,11 +124,10 @@ var wantTables = map[string]string{
 
 const categoryColumns = "id INTEGER, builtin_key TEXT, name TEXT, icon_choice TEXT, icon_id INTEGER, position INTEGER"
 
-// wantIndexes are the design's named indexes (UNIQUE and PRIMARY KEY make their own, unnamed).
+// wantIndexes are the design's named indexes (UNIQUE and PRIMARY KEY make their own, unnamed). The
+// tabs' and items' order indexes went at the phase 1.1 review: their UNIQUE rules already make them
+// (owner, 2026-11-28: "Both as recommended").
 var wantIndexes = map[string]string{
-	"tabs_by_dashboard":  "tabs",
-	"items_by_tab":       "items",
-	"items_by_folder":    "items",
 	"sessions_by_expiry": "sessions",
 }
 

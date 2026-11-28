@@ -39,7 +39,7 @@ var fixture = []string{
 		(2, NULL, 't1', NULL, 'slideshow', NULL, NULL, 1, 'contain', 0.2, 2, 10, 'crossfade', 1.5),
 		(3, NULL, NULL, 'f1', 'colour', '#000', NULL, 1, NULL, NULL, NULL, NULL, NULL, NULL)`,
 	`INSERT INTO slideshow_pictures VALUES (2, 0, 1)`,
-	`INSERT INTO tile_status VALUES ('l1', 'down', 1, 20, 'timeout', NULL, 'read tcp: i/o timeout', 1)`,
+	`INSERT INTO tile_status VALUES ('l1', 1, 20, 'code', 503, 'Service Unavailable', 1)`,
 	`INSERT INTO trusted_proxies VALUES ('192.168.1.0/24')`,
 	`INSERT INTO syslog_certificates VALUES (0, '-----BEGIN CERTIFICATE-----x')`,
 	`INSERT INTO backups VALUES (1, 'hops-backup-2026-11-28_14-02-00Z.db.gz', 1, NULL, 'before-upgrade', '3.2.0', 1, 0, NULL, NULL, 100)`,
@@ -163,7 +163,9 @@ var tableCases = []badCase{
 	{"background_choices: no fit or overlay on a colour background", "background_choices", "id = 3", "overlay_blur = 1"},
 	{"background_choices: slide time and transition only on a slideshow", "background_choices", "id = 1", "slide_seconds = 5"},
 	{"background_choices: slide time and transition only on a slideshow", "background_choices", "id = 1", "transition = 'zoom'"},
-	{"tile_status: failing_since only while not up", "tile_status", "", "state = 'up'"},
+	{"tile_status: failing_since_at only while the check fails", "tile_status", "", "outcome = 'ok', http_code = NULL"},
+	{"tile_status: an HTTP code only when the outcome is ok or code", "tile_status", "", "outcome = 'timeout'"},
+	{"tile_status: an HTTP code only when the outcome is ok or code", "tile_status", "", "outcome = 'tls'"},
 	{"syslog_certificates.pem: a certificate, from -----BEGIN CERTIFICATE-----", "syslog_certificates", "", "pem = 'MIIB'"},
 	{"backups.file_name: hops-backup-<time>.db.gz or .db", "backups", "", "file_name = 'x.db'"},
 	{"backups.file_name: hops-backup-<time>.db.gz or .db", "backups", "", "file_name = 'hops-backup-1.zip'"},
@@ -179,6 +181,8 @@ var tableCases = []badCase{
 	{"version_check: failure_detail set exactly when the last try failed", "version_check", "", "last_try = 'failed'"},
 	{"version_check: failure_detail set exactly when the last try failed", "version_check", "", "failure_detail = 'x'"},
 	{"version_check: latest_version and latest_known_at set together", "version_check", "", "latest_known_at = NULL"},
+	{"version_check: latest_version and latest_url set together", "version_check", "", "latest_url = NULL"},
+	{"version_check: latest_version and latest_url set together", "version_check", "", "latest_version = NULL, latest_known_at = NULL"},
 	{"helpers: last_hello_at and hello_protocol set together", "helpers", "", "hello_protocol = NULL"},
 	{"picture_removals: file_name set exactly for an import", "picture_removals", "", "event = 'upgrade'"},
 	{"picture_removals: file_name set exactly for an import", "picture_removals", "", "file_name = NULL"},
@@ -277,8 +281,8 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	}
 	// Every CHECK of design §2 for these tables. A rule dropped from the schema would take its own
 	// generated cases with it, so the number is pinned: a change here is a change to the design.
-	if len(names) != 217 {
-		t.Errorf("the schema has %d named rules, the design 217", len(names))
+	if len(names) != 218 {
+		t.Errorf("the schema has %d named rules, the design 218", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }
@@ -344,7 +348,7 @@ var fkCases = []fkCase{
 	{"note_tiles", "item_id, kind", "items", nil, `DELETE FROM items WHERE id = 'n1'`, false, `SELECT count(*) FROM note_tiles`},
 	{"script_tiles", "item_id, kind", "items", nil, `DELETE FROM items WHERE id = 's1'`, false, `SELECT count(*) FROM script_tiles`},
 	{"script_tiles", "helper_id", "helpers", nil, `DELETE FROM helpers WHERE id = 'h1'`, true, `SELECT count(*) FROM script_tiles`},
-	{"icons", "picture_sha256", "picture_files", nil, `DELETE FROM picture_files WHERE sha256 = '` + shaA + `'`, true, `SELECT count(*) FROM icons WHERE id = 2`},
+	{"icons", "picture_sha256", "picture_files", []string{`DELETE FROM backup_pictures`}, `DELETE FROM picture_files WHERE sha256 = '` + shaA + `'`, true, `SELECT count(*) FROM icons WHERE id = 2`},
 	{"icons", "category_id", "icon_categories", nil, `DELETE FROM icon_categories WHERE id = 1`, true, `SELECT count(*) FROM icons WHERE id = 2`},
 	{"backgrounds", "picture_sha256", "picture_files", nil, `DELETE FROM picture_files WHERE sha256 = '` + shaB + `'`, true, `SELECT count(*) FROM backgrounds WHERE id = 1`},
 	{"backgrounds", "category_id", "background_categories", nil, `DELETE FROM background_categories WHERE id = 1`, true, `SELECT count(*) FROM backgrounds WHERE id = 1`},

@@ -3,7 +3,9 @@ package store
 import "github.com/weaversgrainthorpe/HOPS/internal/settings"
 
 // Schema is every table of design §2 that phase 1.1 builds, in the order Create makes them.
-// Discovery's scan tables and the detectors come in phase 1.7 (owner, 2026-11-28).
+// Discovery's scan tables come in phase 1.7 (owner, 2026-11-28: "Discovery tables move to phase 1.7"),
+// and the detectors' three tables with them (owner, 2026-11-28, at the phase 1.1 review: "Yes, with
+// the scan tables in 1.7").
 func Schema() ([]Table, error) {
 	st, err := settingsTable()
 	if err != nil {
@@ -65,12 +67,12 @@ func dashboardsTable() (Table, error) {
 		custom("status_checks_enabled", "INTEGER", "empty to follow the global setting, or 0 to turn checks off",
 			"status_checks_enabled IS NULL OR status_checks_enabled = 0"),
 	}
-	for _, name := range dashboardOverrideOrder {
-		d, ok := definitionFor(dashboardOverrides[name])
+	for _, o := range dashboardOverrides {
+		d, ok := definitionFor(o.key)
 		if !ok {
-			return Table{}, missingDefinition(name, dashboardOverrides[name])
+			return Table{}, missingDefinition(o.col, o.key)
 		}
-		c, err := settingCol(name, d)
+		c, err := settingCol(o.col, d)
 		if err != nil {
 			return Table{}, err
 		}
@@ -83,15 +85,12 @@ func dashboardsTable() (Table, error) {
 
 // dashboardOverrides are a dashboard's own settings with the same type and limits as the global one
 // (design §2.1), each built from its setting's definition.
-var dashboardOverrides = map[string]string{
-	"status_interval_minutes":     settings.KeyStatusCheckIntervalMinutes,
-	"status_timeout_seconds":      settings.KeyStatusCheckTimeoutSeconds,
-	"edit_idle_minutes":           settings.KeyEditModeIdleTimeoutMinutes,
-	"animated_folder_backgrounds": settings.KeyFoldersAnimatedBackgrounds,
+var dashboardOverrides = []struct{ col, key string }{
+	{"status_interval_minutes", settings.KeyStatusCheckIntervalMinutes},
+	{"status_timeout_seconds", settings.KeyStatusCheckTimeoutSeconds},
+	{"edit_idle_minutes", settings.KeyEditModeIdleTimeoutMinutes},
+	{"animated_folder_backgrounds", settings.KeyFoldersAnimatedBackgrounds},
 }
-
-var dashboardOverrideOrder = []string{"status_interval_minutes", "status_timeout_seconds", "edit_idle_minutes",
-	"animated_folder_backgrounds"}
 
 // §2.2
 func tabsTable() Table {
@@ -104,8 +103,7 @@ func tabsTable() Table {
 	cols = append(cols, lookCols()...)
 	cols = append(cols, yesNo("stops_status_checks", "INTEGER NOT NULL DEFAULT 0")) // decision 7
 	return Table{Name: "tabs", Cols: cols, Checks: []Check{iconRule},
-		Keys:    []string{"UNIQUE (dashboard_id, position)"},
-		Indexes: []string{"CREATE INDEX tabs_by_dashboard ON tabs(dashboard_id, position)"}}
+		Keys: []string{"UNIQUE (dashboard_id, position)"}} // its index serves reading a dashboard's tabs in order
 }
 
 // §2.3: every tile and folder has one parent, a tab or a folder, and a place among its siblings.
@@ -129,12 +127,11 @@ func itemsTable() Table {
 			{"x and y set exactly for an item on a tab", "(tab_id IS NULL) = (x IS NULL) AND (tab_id IS NULL) = (y IS NULL)"},
 			iconRule,
 		},
+		// The two order rules' indexes serve reading a tab's or a folder's items in order (no index of
+		// their own: owner, 2026-11-28, "Both as recommended").
 		Keys: []string{"UNIQUE (tab_id, position)", "UNIQUE (parent_folder_id, position)",
 			"UNIQUE (id, kind)"}, // the per-kind tables' key
-		Indexes: []string{
-			"CREATE INDEX items_by_tab ON items(tab_id, position) WHERE tab_id IS NOT NULL",
-			"CREATE INDEX items_by_folder ON items(parent_folder_id, position) WHERE parent_folder_id IS NOT NULL",
-		}}
+	}
 }
 
 // kindKey is a per-kind table's key into items: the item must exist and be of this kind.
@@ -334,19 +331,22 @@ func slideshowPicturesTable() Table {
 	}, Keys: []string{"PRIMARY KEY (choice_id, position)"}}
 }
 
-// §2.6: left out of backups (decision 10).
+// §2.6: left out of backups (decision 10). Only the outcome is stored; up or down is worked out from it
+// ('ok' is up), so the two can't disagree (owner, 2026-11-28: "Store only the outcome").
 func tileStatusTable() Table {
 	return Table{Name: "tile_status", Cols: []Col{
 		col("item_id", "TEXT PRIMARY KEY REFERENCES link_tiles(item_id) ON DELETE CASCADE"),
-		choice("state", "TEXT NOT NULL", StatusStates),
 		col("checked_at", "INTEGER NOT NULL"),
 		atLeast("response_ms", "INTEGER", 0),
 		choice("outcome", "TEXT NOT NULL", CheckOutcomes),
 		between("http_code", "INTEGER", 100, 599),
-		col("error_detail", "TEXT"),     // the raw technical detail, shown only behind Details
-		col("failing_since", "INTEGER"), // empty while it isn't failing
+		col("error_detail", "TEXT"),        // the raw technical detail, shown only behind Details
+		col("failing_since_at", "INTEGER"), // empty while it isn't failing
 	},
-		Checks: []Check{{"failing_since only while not up", "failing_since IS NULL OR state <> 'up'"}}}
+		Checks: []Check{
+			{"failing_since_at only while the check fails", "failing_since_at IS NULL OR outcome <> 'ok'"},
+			{"an HTTP code only when the outcome is ok or code", "http_code IS NULL OR outcome IN ('ok', 'code')"},
+		}}
 }
 
 func trustedProxiesTable() Table {
@@ -441,7 +441,7 @@ func dataFactsTable() Table {
 	return Table{Name: "data_facts", Cols: []Col{
 		oneRow(),
 		notEmpty("last_run_version", "TEXT NOT NULL"),
-		col("status_tracking_since", "INTEGER NOT NULL"),
+		col("status_tracking_since_at", "INTEGER NOT NULL"),
 	}}
 }
 
@@ -484,6 +484,7 @@ func versionCheckTable() Table {
 		Checks: []Check{
 			{"failure_detail set exactly when the last try failed", "(last_try = 'failed') = (failure_detail IS NOT NULL)"},
 			{"latest_version and latest_known_at set together", "(latest_version IS NULL) = (latest_known_at IS NULL)"},
+			{"latest_version and latest_url set together", "(latest_version IS NULL) = (latest_url IS NULL)"},
 		}}
 }
 

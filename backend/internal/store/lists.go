@@ -54,8 +54,6 @@ var (
 	// PictureMediaTypes: the kinds of file a picture of yours may be.
 	PictureMediaTypes = []string{"image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml",
 		"video/mp4", "video/webm"}
-	// StatusStates: a tile's last status check.
-	StatusStates = []string{"up", "down", "error"}
 	// CheckOutcomes: what a status check found, as a fact; the words come from code. Owner,
 	// 2026-11-28: ok, timed out, refused, wrong code, text missing, certificate problem, name not found.
 	CheckOutcomes = []string{"ok", "timeout", "refused", "code", "text-missing", "tls", "name"}
@@ -73,8 +71,8 @@ var (
 	// PictureKinds: an icon or a background.
 	PictureKinds = []string{"icon", "background"}
 	// RemovalReasons: why a picture couldn't be copied in, or was removed. The same values as the
-	// picture copy's why* kinds (api/backgrounds_web_copy.go); a test there checks they agree until
-	// the phase that moves the picture copy onto this package.
+	// picture copy's why* kinds (api/backgrounds_web_copy.go); a test there reads every why* kind from
+	// api's source and fails if they differ, until the phase that moves the picture copy onto this package.
 	RemovalReasons = []string{"missing", "site-error", "not-picture", "too-big", "unreached", "timeout",
 		"save", "by-check", "other"}
 )
