@@ -245,7 +245,9 @@ test.describe('dead-link report', () => {
   test('the last check comes back with when it ran, filters narrow it, and Locate works at the narrowest Settings width', async ({ page, context }) => {
     const f = await setup(page, context);
     await page.setViewportSize({ width: 720, height: 844 });
-    const at = new Date(Date.now() - 12 * 60_000).toISOString();
+    // 12 minutes and a half ago: the page counts "ago" on HOPS's clock, which it learns from the answers' Date
+    // header in whole seconds (up to a second behind), so exactly 12 minutes could read as 11.
+    const at = new Date(Date.now() - 12.5 * 60_000).toISOString();
     const row = (id: string, name: string, extra: Record<string, unknown>) => ({
       id, name, url: `https://${name.toLowerCase()}.example.lan/`, dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
       tabId: f.id('t2'), folderIds: [f.id('srv')], path: [f.name, 'Media', 'Servers'], reason: "Offline: the service says it's unavailable (503)", kind: 'http5', ssh: false, watched: false, ...extra
