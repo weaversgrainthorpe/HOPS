@@ -22,7 +22,7 @@ import (
 
 // HOPS's own field limits, as the rest of HOPS has them (none invented here):
 const (
-	// MaxImportNameRunes: a dashboard's or tab's name (api maxDashboardNameRunes).
+	// MaxImportNameRunes: a dashboard's or tab's name (api MaxDashboardNameRunes).
 	MaxImportNameRunes = 200
 	// MaxImportDescriptionRunes: a tile's or folder's description, a note's text (api
 	// maxDescriptionRunes, MaxNoteRunes).

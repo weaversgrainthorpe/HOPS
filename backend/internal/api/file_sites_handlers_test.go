@@ -339,7 +339,7 @@ func TestUploadStripsSecrets(t *testing.T) {
 
 func TestUploadTooBig(t *testing.T) {
 	c, _, db := newFileSitesClient(t)
-	big := bytes.Repeat([]byte("127.0.0.1 "), int(fileSitesMaxBytes)/10+1)[:fileSitesMaxBytes+1]
+	big := bytes.Repeat([]byte("127.0.0.1 "), int(FileSitesMaxBytes)/10+1)[:FileSitesMaxBytes+1]
 	w := c.do(http.MethodPost, "/api/discovery/file-sites", bytes.NewReader(big))
 	if w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), "bigger than 5 MB") {
 		t.Errorf("%d %s", w.Code, w.Body.String())
@@ -356,7 +356,7 @@ func TestUploadTooBig(t *testing.T) {
 		t.Errorf("%d checks started for a refused file", n)
 	}
 	// Exactly 5 MiB is read.
-	ok := bytes.Repeat([]byte(" "), int(fileSitesMaxBytes))
+	ok := bytes.Repeat([]byte(" "), int(FileSitesMaxBytes))
 	copy(ok, "http://127.0.0.1:9/")
 	if w := c.do(http.MethodPost, "/api/discovery/file-sites", bytes.NewReader(ok)); w.Code != http.StatusOK {
 		t.Errorf("5 MiB: %d %s", w.Code, w.Body.String())

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
@@ -32,6 +33,7 @@ func Generate() (map[string]string, error) {
 		"lib/generated/backgrounds.ts":          backgrounds,
 		"lib/generated/settings.ts":             settingDefinitions,
 		"lib/generated/secrets.ts":              secrets,
+		"lib/generated/limits.ts":               limits,
 		"test/generated/discoveryCategories.ts": discoveryCategories,
 	} {
 		f := &file{}
@@ -331,4 +333,17 @@ func contains(list []string, v string) bool {
 		}
 	}
 	return false
+}
+
+func limits(f *file) error {
+	f.line("//")
+	f.line("// Limits the server enforces that the browser checks first, so a value that could never be saved is")
+	f.line("// refused when it is typed, in the same words.")
+	f.number("api.MaxDashboardNameRunes", "The longest dashboard name the server keeps, in characters.", "MAX_DASHBOARD_NAME", api.MaxDashboardNameRunes)
+	f.number("configdoc.SSHActionMaxChars", "The longest action an SSH script tile may run, in characters.", "SSH_ACTION_MAX_CHARS", configdoc.SSHActionMaxChars)
+	f.number("configdoc.SSHStopAfterMinutesMax", "The longest an SSH script tile's action may run before it is stopped, in minutes.", "SSH_STOP_AFTER_MINUTES_MAX", configdoc.SSHStopAfterMinutesMax)
+	f.number("configdoc.SSHComputerMaxChars", "The longest computer id an SSH script tile may name, in characters.", "SSH_COMPUTER_MAX_CHARS", configdoc.SSHComputerMaxChars)
+	f.number("api.MaxStatusBatch", "At most this many tiles in one batch status read.", "STATUS_BATCH_MAX", api.MaxStatusBatch)
+	f.number("api.FileSitesMaxBytes", "The most of a file (or pasted text) Discovery's From your file reads, in bytes.", "FILE_SITES_MAX_BYTES", int(api.FileSitesMaxBytes))
+	return nil
 }

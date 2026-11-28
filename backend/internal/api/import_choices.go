@@ -344,8 +344,8 @@ func checkImportChoices(stored configdoc.Obj, imported []configdoc.Obj, cs, targ
 	}
 	names := keepBothNames(stored, imported, cs)
 	for i, name := range names {
-		if utf8.RuneCountInString(name) > maxDashboardNameRunes {
-			return nil, nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not imported: Keep both would name the copy of %q %q, which is longer than %d characters. Choose Replace or Skip for it. Nothing was imported.", dashboardLabel(imported[i]), name, maxDashboardNameRunes))
+		if utf8.RuneCountInString(name) > MaxDashboardNameRunes {
+			return nil, nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not imported: Keep both would name the copy of %q %q, which is longer than %d characters. Choose Replace or Skip for it. Nothing was imported.", dashboardLabel(imported[i]), name, MaxDashboardNameRunes))
 		}
 	}
 	return rows, names, nil

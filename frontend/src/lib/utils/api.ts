@@ -4,6 +4,7 @@ import type { LayoutDoc, LayoutDashboard } from '$lib/types/layout';
 import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { BACKUP_REASONS } from '$lib/generated/lists';
+import { FILE_SITES_MAX_BYTES, STATUS_BATCH_MAX } from '$lib/generated/limits';
 import { checkUploadSize, uploadErrorMessage, sendUpload } from './uploadLimits';
 import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } from '$lib/logs/logView';
 import { parseUsageResponse, type IconUsage, type IconUse } from '$lib/icons/iconManage';
@@ -671,8 +672,8 @@ export async function getStatus(entryId: string) {
   return fetchAPI(`/status/${entryId}`);
 }
 
-/** At most this many tiles in one batch status read (the server's maxStatusBatch). */
-export const STATUS_BATCH_MAX = 200;
+/** At most this many tiles in one batch status read (the server's api.MaxStatusBatch, generated). */
+export { STATUS_BATCH_MAX };
 
 /**
  * Many tiles' status in ONE request (GET /api/status?id=a&id=b): the server reads its config once for all
@@ -2272,8 +2273,8 @@ export async function promoteScan(
 // Each check looks only at the file given, as a scan of its own kind ("From your file", intensity
 // 'file'). No list of addresses is kept between checks, and the file itself is never kept.
 
-/** The most a file (or pasted text) may be: a fixed limit, the server's too. */
-export const FILE_SITES_MAX_BYTES = 5 * 1024 * 1024;
+/** The most a file (or pasted text) may be: a fixed limit, the server's (api.FileSitesMaxBytes, generated). */
+export { FILE_SITES_MAX_BYTES };
 /** FILE_SITES_MAX_BYTES in words ("5 MB"): every sentence that names the limit says this. */
 export const FILE_SITES_MAX_WORDS = `${FILE_SITES_MAX_BYTES / (1024 * 1024)} MB`;
 /** Said when a file is over FILE_SITES_MAX_BYTES (the server's own words). */

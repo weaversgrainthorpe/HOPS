@@ -146,15 +146,15 @@ func TestDuplicateDashboard_PathAvoidsTakenAndReserved(t *testing.T) {
 
 func TestDuplicateDashboard_LongNameKeepsTheCopyEnding(t *testing.T) {
 	taken := map[string]bool{}
-	long := strings.Repeat("n", maxDashboardNameRunes)
+	long := strings.Repeat("n", MaxDashboardNameRunes)
 	got := copyNameFitting(long, taken)
-	if utf8.RuneCountInString(got) > maxDashboardNameRunes || !strings.HasSuffix(got, " (Copy)") {
+	if utf8.RuneCountInString(got) > MaxDashboardNameRunes || !strings.HasSuffix(got, " (Copy)") {
 		t.Fatalf("got %q (%d)", got, utf8.RuneCountInString(got))
 	}
 	taken[got] = true
 	got2 := copyNameFitting(got, taken)
 	// A copy of that: still within the limit, still a "(Copy…)" name, and not the name already used.
-	if utf8.RuneCountInString(got2) > maxDashboardNameRunes || taken[got2] || !copyEnding.MatchString(got2) {
+	if utf8.RuneCountInString(got2) > MaxDashboardNameRunes || taken[got2] || !copyEnding.MatchString(got2) {
 		t.Fatalf("got %q", got2)
 	}
 }

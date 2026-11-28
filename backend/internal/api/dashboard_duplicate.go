@@ -80,12 +80,12 @@ func duplicateDashboard(stored, src configdoc.Obj) (configdoc.Obj, *apiError) {
 }
 
 // copyNameFitting is the copy rule's name for a copy of `name`, kept within
-// maxDashboardNameRunes: a long original loses letters from the end of its own part, never the
+// MaxDashboardNameRunes: a long original loses letters from the end of its own part, never the
 // "(Copy N)" ending, and the result is still a name no dashboard uses.
 func copyNameFitting(name string, taken map[string]bool) string {
 	c := copyName(name, taken, true)
 	for {
-		over := utf8.RuneCountInString(c) - maxDashboardNameRunes
+		over := utf8.RuneCountInString(c) - MaxDashboardNameRunes
 		if over <= 0 {
 			return c
 		}

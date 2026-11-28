@@ -1127,11 +1127,11 @@ func validatePromoteTarget(t *promoteTarget) error {
 	if tabNew && strings.TrimSpace(t.NewTab.Name) == "" {
 		return errors.New("newTab.name is required")
 	}
-	if dashNew && utf8.RuneCountInString(strings.TrimSpace(t.NewDashboard.Name)) > maxDashboardNameRunes {
-		return fmt.Errorf("dashboard name is longer than %d characters", maxDashboardNameRunes)
+	if dashNew && utf8.RuneCountInString(strings.TrimSpace(t.NewDashboard.Name)) > MaxDashboardNameRunes {
+		return fmt.Errorf("dashboard name is longer than %d characters", MaxDashboardNameRunes)
 	}
-	if tabNew && utf8.RuneCountInString(strings.TrimSpace(t.NewTab.Name)) > maxDashboardNameRunes {
-		return fmt.Errorf("tab name is longer than %d characters", maxDashboardNameRunes)
+	if tabNew && utf8.RuneCountInString(strings.TrimSpace(t.NewTab.Name)) > MaxDashboardNameRunes {
+		return fmt.Errorf("tab name is longer than %d characters", MaxDashboardNameRunes)
 	}
 
 	if !dashNew && t.DashboardID == "" {

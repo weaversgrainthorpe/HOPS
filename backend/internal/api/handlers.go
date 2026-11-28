@@ -665,9 +665,9 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 	writeJSON(w, result)
 }
 
-// maxStatusBatch bounds one batch read (GET /api/status?id=…&id=…); the client
+// MaxStatusBatch bounds one batch read (GET /api/status?id=…&id=…); the client
 // splits a longer list.
-const maxStatusBatch = 200
+const MaxStatusBatch = 200
 
 // statusBatchesPerMinute: batch status reads one client may make per minute
 // (final review M7). The route is public and each read loads the whole
@@ -710,8 +710,8 @@ func (r *Router) handleGetStatusBatch(w http.ResponseWriter, req *http.Request) 
 		writeDevRefusal(w, "Entry IDs required (id=a&id=b)", http.StatusBadRequest)
 		return
 	}
-	if len(ids) > maxStatusBatch {
-		writeJSONError(w, fmt.Sprintf("Too many entry IDs: at most %d a request", maxStatusBatch), http.StatusBadRequest)
+	if len(ids) > MaxStatusBatch {
+		writeJSONError(w, fmt.Sprintf("Too many entry IDs: at most %d a request", MaxStatusBatch), http.StatusBadRequest)
 		return
 	}
 	doc, err := configdoc.Load(r.db)

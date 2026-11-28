@@ -366,8 +366,8 @@ func TestPutDashboard_BoundsDashboardAndTabNames(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	seed(t, db)
-	long := strings.Repeat("é", maxDashboardNameRunes+1)
-	ok := strings.Repeat("é", maxDashboardNameRunes)
+	long := strings.Repeat("é", MaxDashboardNameRunes+1)
+	ok := strings.Repeat("é", MaxDashboardNameRunes)
 
 	d := v3Body(t, c, "d1")
 	d["name"] = long

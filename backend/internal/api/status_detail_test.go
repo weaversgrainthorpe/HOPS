@@ -135,7 +135,7 @@ func TestGetStatusBatch_RefusesNoneTooManyAndWrites(t *testing.T) {
 	if code, _ := c.do("GET", "/api/status?id=", nil); code != 400 {
 		t.Fatalf("no ids: %d", code)
 	}
-	many := make([]string, maxStatusBatch+1)
+	many := make([]string, MaxStatusBatch+1)
 	for i := range many {
 		many[i] = fmt.Sprintf("t%d", i)
 	}

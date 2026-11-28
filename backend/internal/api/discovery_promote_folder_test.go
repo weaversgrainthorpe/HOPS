@@ -88,7 +88,7 @@ func TestPromote_NameLengthBounded(t *testing.T) {
 	seed(t, db)
 	scanID, rid := seedScan(t, db)
 	before := storedRaw(db)
-	long := strings.Repeat("é", maxDashboardNameRunes+1)
+	long := strings.Repeat("é", MaxDashboardNameRunes+1)
 	for _, target := range []map[string]interface{}{
 		{"newDashboard": map[string]interface{}{"name": long}, "newTab": map[string]interface{}{"name": "T"}},
 		{"dashboardId": "d1", "newTab": map[string]interface{}{"name": long}},

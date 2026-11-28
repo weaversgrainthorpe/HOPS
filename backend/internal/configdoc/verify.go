@@ -1237,9 +1237,9 @@ func (v *verifier) checkAdminOnly(d Obj) {
 
 // Limits of an SSH script tile (type "sshScript"), shared with the editor.
 const (
-	sshActionMaxChars      = 200
-	sshStopAfterMinutesMax = 10080
-	sshComputerMaxChars    = 64
+	SSHActionMaxChars      = 200
+	SSHStopAfterMinutesMax = 10080
+	SSHComputerMaxChars    = 64
 )
 
 // checkSshScripts checks the SSH script fields. They belong to sshScript tiles only: on any other tile
@@ -1272,17 +1272,17 @@ func (v *verifier) checkSshScripts(d Obj) {
 		}
 		switch c, ok := n["computer"].(string); {
 		case !ok:
-			v.add("%s: computer is %s, want the computer's id (1 to %d characters): choose the computer in the tile's editor", who, trunc(show(n["computer"])), sshComputerMaxChars)
-		case utf8.RuneCountInString(c) < 1 || utf8.RuneCountInString(c) > sshComputerMaxChars || strings.TrimSpace(c) == "":
-			v.add("%s: computer is %s, want the computer's id (1 to %d characters)", who, trunc(show(c)), sshComputerMaxChars)
+			v.add("%s: computer is %s, want the computer's id (1 to %d characters): choose the computer in the tile's editor", who, trunc(show(n["computer"])), SSHComputerMaxChars)
+		case utf8.RuneCountInString(c) < 1 || utf8.RuneCountInString(c) > SSHComputerMaxChars || strings.TrimSpace(c) == "":
+			v.add("%s: computer is %s, want the computer's id (1 to %d characters)", who, trunc(show(c)), SSHComputerMaxChars)
 		}
 		a := n["action"]
 		s, ok := a.(string)
 		switch {
 		case !ok:
-			v.add("%s: action is %s, want a script name of 1 to %d characters", who, trunc(show(a)), sshActionMaxChars)
-		case utf8.RuneCountInString(s) < 1 || utf8.RuneCountInString(s) > sshActionMaxChars:
-			v.add("%s: action is %d characters, want 1 to %d", who, utf8.RuneCountInString(s), sshActionMaxChars)
+			v.add("%s: action is %s, want a script name of 1 to %d characters", who, trunc(show(a)), SSHActionMaxChars)
+		case utf8.RuneCountInString(s) < 1 || utf8.RuneCountInString(s) > SSHActionMaxChars:
+			v.add("%s: action is %d characters, want 1 to %d", who, utf8.RuneCountInString(s), SSHActionMaxChars)
 		case strings.TrimSpace(s) == "":
 			v.add("%s: action is %s, want a script name, not only spaces", who, trunc(show(s)))
 		case strings.ContainsAny(s, `/\`):
@@ -1299,8 +1299,8 @@ func (v *verifier) checkSshScripts(d Obj) {
 			}
 		}
 		if m, has := n["stopAfterMinutes"]; has && m != nil {
-			if f, ok := wholeNumber(m); !ok || f < 1 || f > sshStopAfterMinutesMax {
-				v.add("%s: stopAfterMinutes is %s, want a whole number from 1 to %d (or absent for none)", who, trunc(show(m)), sshStopAfterMinutesMax)
+			if f, ok := wholeNumber(m); !ok || f < 1 || f > SSHStopAfterMinutesMax {
+				v.add("%s: stopAfterMinutes is %s, want a whole number from 1 to %d (or absent for none)", who, trunc(show(m)), SSHStopAfterMinutesMax)
 			}
 		}
 		return true

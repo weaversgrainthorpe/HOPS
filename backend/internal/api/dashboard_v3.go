@@ -20,7 +20,7 @@ import (
 const (
 	maxDashboardBodyBytes = 16 << 20 // PUT /api/dashboards/{id}, POST transfer
 	maxSmallBodyBytes     = 1 << 20  // POST /api/dashboards, PUT order
-	maxDashboardNameRunes = 200
+	MaxDashboardNameRunes = 200
 	// maxDescriptionRunes caps a tile's or folder's description (a note
 	// tile's body text), on save and import.
 	maxDescriptionRunes = 2000
@@ -320,17 +320,17 @@ func unknownRefusal(fs []configdoc.UnknownField) *apiError {
 }
 
 // nameBoundsError bounds the dashboard's name and its tabs' names to
-// maxDashboardNameRunes, the same limit create and promote enforce. A visible
+// MaxDashboardNameRunes, the same limit create and promote enforce. A visible
 // 400, nothing stored. (Names that are not strings are left to VerifyDashboard.)
 func nameBoundsError(d configdoc.Obj) *apiError {
-	if n, ok := d["name"].(string); ok && utf8.RuneCountInString(n) > maxDashboardNameRunes {
-		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Dashboard name is longer than %d characters", maxDashboardNameRunes))
+	if n, ok := d["name"].(string); ok && utf8.RuneCountInString(n) > MaxDashboardNameRunes {
+		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Dashboard name is longer than %d characters", MaxDashboardNameRunes))
 	}
 	tabs, _ := d["tabs"].([]any)
 	for _, t := range tabs {
 		tm, _ := t.(configdoc.Obj)
-		if n, ok := tm["name"].(string); ok && utf8.RuneCountInString(n) > maxDashboardNameRunes {
-			return newAPIError(http.StatusBadRequest, fmt.Sprintf("Tab name is longer than %d characters", maxDashboardNameRunes))
+		if n, ok := tm["name"].(string); ok && utf8.RuneCountInString(n) > MaxDashboardNameRunes {
+			return newAPIError(http.StatusBadRequest, fmt.Sprintf("Tab name is longer than %d characters", MaxDashboardNameRunes))
 		}
 	}
 	return nil
@@ -392,8 +392,8 @@ func (r *Router) handleDashboardsRoot(w http.ResponseWriter, req *http.Request) 
 	case name == "":
 		writeJSONError(w, "A dashboard name is required", http.StatusBadRequest)
 		return
-	case utf8.RuneCountInString(name) > maxDashboardNameRunes:
-		writeJSONError(w, fmt.Sprintf("Dashboard name is longer than %d characters", maxDashboardNameRunes), http.StatusBadRequest)
+	case utf8.RuneCountInString(name) > MaxDashboardNameRunes:
+		writeJSONError(w, fmt.Sprintf("Dashboard name is longer than %d characters", MaxDashboardNameRunes), http.StatusBadRequest)
 		return
 	case strings.TrimLeft(body.Path, "/") == "":
 		writeJSONError(w, "Give the dashboard an address, e.g. /home", http.StatusBadRequest)

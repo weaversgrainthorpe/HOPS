@@ -31,8 +31,9 @@ export function suggestDashboardPath(name: string, taken: Iterable<string>, now 
 	}
 }
 
-/** The longest dashboard name the server keeps. Mirrors maxDashboardNameRunes (backend/internal/api/dashboard_v3.go). */
-export const MAX_DASHBOARD_NAME = 200;
+/** The longest dashboard name the server keeps (generated from api.MaxDashboardNameRunes). */
+import { MAX_DASHBOARD_NAME } from '$lib/generated/limits';
+export { MAX_DASHBOARD_NAME };
 
 const norm = (p: string) => '/' + p.replace(/^\/+/, '');
 

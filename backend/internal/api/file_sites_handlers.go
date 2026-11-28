@@ -21,9 +21,9 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
-// fileSitesMaxBytes is the most of a file HOPS reads: a fixed internal limit
+// FileSitesMaxBytes is the most of a file HOPS reads: a fixed internal limit
 // (not a setting), enough for a large bookmarks export.
-const fileSitesMaxBytes int64 = 5 << 20
+const FileSitesMaxBytes int64 = 5 << 20
 
 // Words the page shows as they are.
 const (
@@ -36,8 +36,8 @@ const (
 	fileUploadNotesNotKept = "HOPS couldn't save what it read from your file (how many addresses it found), so this page can't say it. Details are in Settings › Logs."
 )
 
-// fileSitesTooBigText: the limit is said from fileSitesMaxBytes, never written twice.
-var fileSitesTooBigText = fmt.Sprintf("That file is bigger than %d MB, the most HOPS reads. Use a smaller file, or paste only the part with the addresses.", fileSitesMaxBytes>>20)
+// fileSitesTooBigText: the limit is said from FileSitesMaxBytes, never written twice.
+var fileSitesTooBigText = fmt.Sprintf("That file is bigger than %d MB, the most HOPS reads. Use a smaller file, or paste only the part with the addresses.", FileSitesMaxBytes>>20)
 
 func (r *Router) handleFileSites(w http.ResponseWriter, req *http.Request) {
 	switch req.Method {
@@ -83,7 +83,7 @@ type fileUploadAnswer struct {
 }
 
 func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request) {
-	if req.ContentLength > fileSitesMaxBytes {
+	if req.ContentLength > FileSitesMaxBytes {
 		writeJSONError(w, fileSitesTooBigText, http.StatusRequestEntityTooLarge)
 		return
 	}
@@ -94,7 +94,7 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 		writeJSONError(w, fileSitesUploadBusy, http.StatusConflict)
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, req.Body, fileSitesMaxBytes))
+	body, err := io.ReadAll(http.MaxBytesReader(w, req.Body, FileSitesMaxBytes))
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {

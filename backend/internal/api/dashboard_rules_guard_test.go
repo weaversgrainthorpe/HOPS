@@ -79,7 +79,7 @@ func TestDashboardNamePathRules_TableCoversEveryReservedSegment(t *testing.T) {
 			t.Errorf("the table reserves %q, which the server does not", seg)
 		}
 	}
-	if !strings.Contains(fmt.Sprint(loadRuleCases(t)), fmt.Sprintf("longer than %d characters", maxDashboardNameRunes)) {
-		t.Errorf("the table does not check the %d-character name limit", maxDashboardNameRunes)
+	if !strings.Contains(fmt.Sprint(loadRuleCases(t)), fmt.Sprintf("longer than %d characters", MaxDashboardNameRunes)) {
+		t.Errorf("the table does not check the %d-character name limit", MaxDashboardNameRunes)
 	}
 }

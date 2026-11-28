@@ -339,7 +339,7 @@ func TestImport_MultiWithOneInvalidImportsNothing(t *testing.T) {
 	// Name bounds as a save: too long a name names the dashboard.
 	_ = json.Unmarshal(c.export("?dashboardId=d1"), &env)
 	d := env["config"].(map[string]interface{})["dashboards"].([]interface{})[0].(map[string]interface{})
-	d["name"] = strings.Repeat("x", maxDashboardNameRunes+1)
+	d["name"] = strings.Repeat("x", MaxDashboardNameRunes+1)
 	bad, _ = json.Marshal(env)
 	code, resp = c.importFileWith(bad, map[string]string{"preview": "true"})
 	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "longer than") {
@@ -482,7 +482,7 @@ func TestImport_RefusedChoicesTakeNoBackup(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	seed(t, db)
-	long := strings.Repeat("x", maxDashboardNameRunes-1)
+	long := strings.Repeat("x", MaxDashboardNameRunes-1)
 	longID := newDash(t, c, long, "/long")
 	longFile := c.export("?dashboardId=" + longID)
 	single := c.export("?dashboardId=d1")

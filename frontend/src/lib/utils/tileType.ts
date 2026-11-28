@@ -20,10 +20,9 @@ export function fieldsForType<T extends Partial<Entry>>(entry: T, type: Entry['t
   return out as T;
 }
 
-/** Limits of an SSH script tile, as the server's verify.go has them. */
-export const SSH_ACTION_MAX_CHARS = 200;
-export const SSH_STOP_AFTER_MINUTES_MAX = 10080;
-export const SSH_COMPUTER_MAX_CHARS = 64;
+/** Limits of an SSH script tile: the server's (verify.go), generated. */
+import { SSH_ACTION_MAX_CHARS, SSH_COMPUTER_MAX_CHARS, SSH_STOP_AFTER_MINUTES_MAX } from '$lib/generated/limits';
+export { SSH_ACTION_MAX_CHARS, SSH_COMPUTER_MAX_CHARS, SSH_STOP_AFTER_MINUTES_MAX };
 
 /**
  * What's wrong with an SSH script tile's fields, by the server's rules (verify.go checkSshScripts):
