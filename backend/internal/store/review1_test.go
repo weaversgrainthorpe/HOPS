@@ -216,7 +216,9 @@ func TestReviewSlideshowClosesUp(t *testing.T) {
 	var got []int
 	for rows.Next() {
 		var n int
-		_ = rows.Scan(&n)
+		if err := rows.Scan(&n); err != nil {
+			t.Fatal(err)
+		}
 		got = append(got, n)
 	}
 	rows.Close()

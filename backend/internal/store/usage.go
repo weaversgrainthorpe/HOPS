@@ -479,16 +479,27 @@ func (p *Pictures) sweep(ctx context.Context, db *sql.DB, only []string) *Swept 
 	// goes only if no add is working on it, none touched it since, and its row is still gone.
 	paths := make([]string, len(goneRows))
 	turn := make([]uint64, len(goneRows))
+	busy := make([]bool, len(goneRows))
 	filesMu.Lock()
 	for i, g := range goneRows {
 		paths[i] = p.path(g.sha, g.media)
 		turn[i] = gens[paths[i]]
+		// An add already working on the file may commit after the row check below and be settled
+		// before the final turn, unseen by the turn count: keep the file then.
+		busy[i] = inFlight[paths[i]] > 0
 	}
 	filesMu.Unlock()
+	if p.sweepBeforeQueries != nil {
+		p.sweepBeforeQueries()
+	}
 	back := make([]bool, len(goneRows))
 	for i, g := range goneRows {
+		if busy[i] {
+			continue
+		}
 		var again int
-		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM picture_files WHERE sha256 = ?`, g.sha).Scan(&again); err != nil {
+		// Not cut short by the caller's request going away: the rows are already gone.
+		if err := db.QueryRowContext(context.WithoutCancel(ctx), `SELECT count(*) FROM picture_files WHERE sha256 = ?`, g.sha).Scan(&again); err != nil {
 			out.NotRemoved = append(out.NotRemoved, NotRemoved{File: fileName(g.sha, g.media), Plain: notRemovedWords,
 				Detail: "checking the picture wasn't added again: " + err.Error()})
 			back[i] = true // not known: keep the file
@@ -496,10 +507,13 @@ func (p *Pictures) sweep(ctx context.Context, db *sql.DB, only []string) *Swept 
 		}
 		back[i] = again > 0 // added again since: it is needed
 	}
+	if p.sweepBeforeLock != nil {
+		p.sweepBeforeLock()
+	}
 	filesMu.Lock()
 	defer filesMu.Unlock()
 	for i, g := range goneRows {
-		if back[i] || inFlight[paths[i]] > 0 || gens[paths[i]] != turn[i] {
+		if busy[i] || back[i] || inFlight[paths[i]] > 0 || gens[paths[i]] != turn[i] {
 			continue // an add has it, or brought it in again; its row comes with it
 		}
 		if err := p.ops.remove(paths[i]); err != nil && !errors.Is(err, os.ErrNotExist) {

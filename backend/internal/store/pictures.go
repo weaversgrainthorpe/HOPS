@@ -49,8 +49,10 @@ type Pictures struct {
 	dir string
 	ops fileOps
 	// Test hooks, nil in HOPS: beforeFinish runs after an add's transaction ends and before its files
-	// are settled; afterSweepRows runs after the sweep's rows are gone and before its files go.
-	beforeFinish, afterSweepRows func()
+	// are settled; afterSweepRows runs after the sweep's rows are gone and before its files go;
+	// sweepBeforeQueries runs after the sweep's turn snapshot and before its row checks;
+	// finishBeforeLock and sweepBeforeLock run after the row check and before the final filesMu turn.
+	beforeFinish, afterSweepRows, sweepBeforeQueries, finishBeforeLock, sweepBeforeLock func()
 }
 
 // fileOps are the file operations the store makes, so a test can make one fail.
@@ -189,6 +191,11 @@ func (a *Adder) add(list pictureList, in NewPicture) (*Added, error) {
 // commits; otherwise (or if fn panics) it rolls back. Either way the door then settles every file it
 // touched: a file it wrote stays only if a committed picture row needs it. Nothing is left to the
 // caller to remember.
+//
+// fn must use only tx and add, never db itself or a store function that takes db (AddIcon, WhereUsed,
+// Sweep, another WithPictures…): HOPS's database has one connection, which fn's transaction holds, so
+// such a call would wait for ever. (Telling such a call from another request's, which rightly waits its
+// turn, would need to know which goroutine is asking; Go doesn't say, so the rule is written here.)
 func (p *Pictures) WithPictures(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx, add *Adder) error) (err error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -196,16 +203,12 @@ func (p *Pictures) WithPictures(ctx context.Context, db *sql.DB, fn func(tx *sql
 	}
 	add := &Adder{p: p, ctx: ctx, tx: tx}
 	committed := false
-	defer func() {
-		r := recover()
+	defer func() { // runs on a panic in fn too, which then goes on up
 		add.closed = true
 		if !committed {
 			_ = tx.Rollback() // the error being returned (or the panic) says what failed; the rollback undoes every write
 		}
 		p.finish(ctx, db, add.pending, committed)
-		if r != nil {
-			panic(r)
-		}
 	}()
 	if err := fn(tx, add); err != nil {
 		return err
@@ -307,15 +310,22 @@ func (p *Pictures) finish(ctx context.Context, db *sql.DB, pend []*pending, comm
 	for _, pd := range pend {
 		filesMu.Lock()
 		g := gens[pd.path]
+		// Another add (besides this one) already working on the file may commit after the row check
+		// below and be settled before the final turn, unseen by the turn count: keep the file then.
+		others := inFlight[pd.path] > 1
 		filesMu.Unlock()
 		remove := false
-		if !committed && pd.wrote {
+		if !committed && pd.wrote && !others {
 			var n int
-			// Asked outside filesMu (never hold it across a database call). If the database can't
-			// answer, the file stays: a file with no row is found by Check database; a row whose file
-			// was removed by mistake would not be safe.
-			err := db.QueryRowContext(ctx, `SELECT count(*) FROM picture_files WHERE sha256 = ?`, pd.sha).Scan(&n)
+			// Asked outside filesMu (never hold it across a database call), and not cut short by the
+			// caller's request going away. If the database can't answer, the file stays: a file with
+			// no row is found by Check database; a row whose file was removed by mistake would not be
+			// safe.
+			err := db.QueryRowContext(context.WithoutCancel(ctx), `SELECT count(*) FROM picture_files WHERE sha256 = ?`, pd.sha).Scan(&n)
 			remove = err == nil && n == 0
+		}
+		if p.finishBeforeLock != nil {
+			p.finishBeforeLock()
 		}
 		filesMu.Lock()
 		if inFlight[pd.path]--; inFlight[pd.path] <= 0 {

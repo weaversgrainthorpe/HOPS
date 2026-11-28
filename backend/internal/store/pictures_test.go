@@ -323,8 +323,10 @@ func TestDoorInsideTheCallersTransaction(t *testing.T) {
 	if err != nil || len(pictureFiles(t, p.Dir())) != 1 || count(t, db, `SELECT count(*) FROM icons WHERE name = 'Used'`) != 1 {
 		t.Fatalf("committed: %v, files %v", err, pictureFiles(t, p.Dir()))
 	}
-	if _, err := adder.Icon(NewPicture{Bytes: pngBytes("late"), Name: "Late"}); err == nil {
-		t.Fatal("an adder worked after its transaction ended")
+	_, err = adder.Icon(NewPicture{Bytes: pngBytes("late"), Name: "Late"})
+	var late *Failure
+	if !errors.As(err, &late) || !strings.Contains(late.Detail(), "after its transaction ended") {
+		t.Fatalf("an adder used after its transaction ended: %v; want the door's own refusal", err)
 	}
 }
 
