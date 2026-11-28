@@ -51,7 +51,7 @@ type NoticeKind struct {
 // this table (today's armed notices and once markers), each with what it is about.
 var noticeKinds = map[string]NoticeKind{
 	"restore-failed": {AboutInstall, func(n ShownNotice) string {
-		return "The restore of " + quoted(n.Subject) + " didn't happen. HOPS is still using the data it had before, " +
+		return "The restore" + of(n.Subject) + " didn't happen. HOPS is still using the data it had before, " +
 			"unchanged. Open Details to see why, then try the restore again on Settings › Backups"
 	}},
 	"restore-recovered": {AboutInstall, func(n ShownNotice) string {
@@ -62,11 +62,15 @@ var noticeKinds = map[string]NoticeKind{
 		return "A restore was interrupted, and HOPS finished it when it started again: the restored data is in use"
 	}},
 	"backup-failed": {AboutInstall, func(n ShownNotice) string {
-		return "HOPS couldn't make a backup (" + reasonWords(n.Subject) + "). Your data is unchanged. Open Details to " +
-			"see why; Back up now on Settings › Backups tries again"
+		return "HOPS couldn't make a backup" + inBrackets(reasonWords(n.Subject)) + ". Your data is unchanged. Open " +
+			"Details to see why; Back up now on Settings › Backups tries again"
 	}},
 	"upgrade-backup-failed": {AboutInstall, func(n ShownNotice) string {
-		return "HOPS couldn't make the backup before the upgrade to " + n.Subject + ", so it didn't change your data. " +
+		to := ""
+		if n.Subject != "" {
+			to = " to " + n.Subject
+		}
+		return "HOPS couldn't make the backup before the upgrade" + to + ", so it didn't change your data. " +
 			"Open Details to see why, then restart HOPS from Settings › Global settings to try again"
 	}},
 	"rotation-failed": {AboutInstall, func(ShownNotice) string {
@@ -74,15 +78,18 @@ var noticeKinds = map[string]NoticeKind{
 			"Open Details to see why; Clean up now on Settings › Backups tries again"
 	}},
 	"damaged-copy-kept": {AboutInstall, func(n ShownNotice) string {
-		return "HOPS kept a copy of the damaged database as " + quoted(n.Subject) + ". Download or delete it on " +
-			"Settings › Backups"
+		return "HOPS kept a copy of the damaged database" + as(n.Subject) + ". Download or delete it on Settings › Backups"
+	}},
+	"damaged-before-restore": {AboutInstall, func(n ShownNotice) string {
+		return "The database HOPS had before the restore was damaged" + inBrackets(foundByWords(n.Subject)) + ". The " +
+			"restore replaced it; HOPS checks the restored database when it starts. Open Details to see what was found"
 	}},
 	"pictures-removed": {AboutInstall, func(n ShownNotice) string {
-		return "Some pictures couldn't be kept " + removalEventWords(n.Subject) + ". See which, and where they were used, " +
+		return "Some pictures couldn't be kept" + removalEventWords(n.Subject) + ". See which, and where they were used, " +
 			"on Settings › Database › Removed pictures"
 	}},
 	"picture-not-removed": {AboutInstall, func(n ShownNotice) string {
-		return "HOPS couldn't delete the picture file " + quoted(n.Subject) + ", which nothing uses any more. Delete it on " +
+		return "HOPS couldn't delete a picture file" + inBrackets(n.Subject) + " that nothing uses any more. Delete it on " +
 			"Settings › Backups"
 	}},
 	"restore-facts-lost": {AboutInstall, func(n ShownNotice) string {
@@ -90,12 +97,12 @@ var noticeKinds = map[string]NoticeKind{
 			"damaged), so " + lostOutcome(n.Subject) + ". The restore itself went ahead"
 	}},
 	"pictures-missing": {AboutInstall, func(n ShownNotice) string {
-		return "Some pictures your icons or backgrounds use aren't in HOPS's data folder " + removalEventWords(n.Subject) +
+		return "Some pictures your icons or backgrounds use aren't in HOPS's data folder" + removalEventWords(n.Subject) +
 			", so they show as missing. Settings › Database › Check database lists each one, where it is used, and " +
 			"offers to remove it"
 	}},
 	"sample-added": {AboutData, func(n ShownNotice) string {
-		return "HOPS added the sample dashboard " + quoted(n.Subject) + ". Change it or delete it as you like"
+		return "HOPS added the sample dashboard" + space(quotedOrNone(n.Subject)) + ". Change it or delete it as you like"
 	}},
 }
 
@@ -112,8 +119,10 @@ func lostWords(group string) string {
 		return "Some notices about HOPS itself"
 	case "version-check":
 		return "The last check for a new release of HOPS"
+	case "save-counts":
+		return "The save counts of the dashboards HOPS had before the restore"
 	}
-	return "Some of HOPS's records (" + quoted(group) + ")"
+	return "Some of HOPS's records" + inBrackets(quotedOrNone(group))
 }
 
 // lostOutcome says what that means now.
@@ -130,6 +139,9 @@ func lostOutcome(group string) string {
 		return "they are lost"
 	case "version-check":
 		return "HOPS checks again at its next check"
+	case "save-counts":
+		return "HOPS set the restored dashboards' save counts from its clock. If a dashboard was open for editing " +
+			"before the restore, reload that page before you save"
 	}
 	return "they are as the restored backup had them"
 }
@@ -142,6 +154,54 @@ func unknownKindWords(kind string) string {
 
 func quoted(s string) string { return `"` + s + `"` }
 
+// The pieces that name a subject, each empty when there is none, so words never read `""` (R4).
+func quotedOrNone(s string) string {
+	if s == "" {
+		return ""
+	}
+	return quoted(s)
+}
+
+func space(s string) string {
+	if s == "" {
+		return ""
+	}
+	return " " + s
+}
+
+func of(s string) string { return space(prefixed("of ", quotedOrNone(s))) }
+
+func as(s string) string { return space(prefixed("as ", quotedOrNone(s))) }
+
+func prefixed(p, s string) string {
+	if s == "" {
+		return ""
+	}
+	return p + s
+}
+
+func inBrackets(s string) string {
+	if s == "" {
+		return ""
+	}
+	return " (" + s + ")"
+}
+
+// foundByWords names the check that found damage.
+func foundByWords(by string) string {
+	switch by {
+	case "full-check":
+		return "found by Check database"
+	case "start-check":
+		return "found when HOPS started"
+	case "backup-check":
+		return "found before a backup"
+	case "":
+		return ""
+	}
+	return "found by a check this HOPS doesn't recognise: " + quoted(by)
+}
+
 // reasonWords names a backup's reason as Settings › Backups does.
 func reasonWords(reason string) string {
 	switch reason {
@@ -151,6 +211,10 @@ func reasonWords(reason string) string {
 		return "before a save"
 	case "by-you":
 		return "Back up now"
+	case "added":
+		return "adding a backup from a file"
+	case "":
+		return ""
 	case "before-restore":
 		return "before a restore"
 	case "before-factory-reset":
@@ -161,18 +225,21 @@ func reasonWords(reason string) string {
 	return "for a reason this HOPS doesn't recognise: " + quoted(reason)
 }
 
+// removalEventWords says when, with its leading space ("" for no event).
 func removalEventWords(event string) string {
 	switch event {
 	case "upgrade":
-		return "when HOPS was upgraded"
+		return " when HOPS was upgraded"
 	case "restore":
-		return "when a backup was restored"
+		return " when a backup was restored"
 	case "import":
-		return "when a file was imported"
+		return " when a file was imported"
 	case "check-database":
-		return "when Check database removed them"
+		return " when Check database removed them"
+	case "":
+		return ""
 	}
-	return "(" + quoted(event) + ")"
+	return " (" + quoted(event) + ")"
 }
 
 // ErrNoNotice: no notice has that id (it may have been dismissed meanwhile).

@@ -7,12 +7,18 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
 // openFile opens the database file with the given options.
 func openFile(t *testing.T, file, opts string) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("sqlite", "file:"+file+"?"+opts)
+	uri, err := database.SQLiteFileURI(file, opts) // a path with "?" or "#" in it stays a path
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", uri)
 	if err != nil {
 		t.Fatal(err)
 	}

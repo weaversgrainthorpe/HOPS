@@ -210,6 +210,10 @@ type RotationPlan struct {
 // one is kept, and of the others the newest keep are kept; the rest are deleted, oldest last in the
 // list. While db_health says the database is damaged, nothing is deleted (Held).
 func PlanRotation(ctx context.Context, db *sql.DB, keep int) (*RotationPlan, error) {
+	// Number of backups kept is at least 3 (settings); fewer than 1 is a fault in the caller, never clamped.
+	if keep < 1 {
+		return nil, failure(backupReadFailed, "planning the rotation", fmt.Errorf("keep %d: fewer than one", keep))
+	}
 	h, err := ReadHealth(ctx, db)
 	if err != nil {
 		return nil, err
@@ -227,7 +231,7 @@ func PlanRotation(ctx context.Context, db *sql.DB, keep int) (*RotationPlan, err
 		if b.Pinned || b.DamagedAt != 0 {
 			continue
 		}
-		if turn++; turn > max(keep, 0) {
+		if turn++; turn > keep {
 			plan.Delete = append(plan.Delete, b)
 		}
 	}
@@ -244,6 +248,9 @@ type BackupFiles struct {
 	// FolderMissing: there is no backups folder at all (so every row's file is missing): a state of its
 	// own, never "no backups".
 	FolderMissing bool
+	// NotBackupFiles: entries named like a backup that aren't a plain file (a folder, a symbolic link): listed
+	// as found but not a backup file, never skipped quietly; a row with such a name isn't "missing".
+	NotBackupFiles []string
 }
 
 // CompareBackupFiles lists the backup files in dir that have no row and the rows whose file isn't in
@@ -261,16 +268,23 @@ func CompareBackupFiles(ctx context.Context, db *sql.DB, dir string) (*BackupFil
 		}
 		out.FolderMissing = true
 	}
-	files := map[string]bool{}
+	files, odd := map[string]bool{}, map[string]bool{}
 	for _, e := range entries {
-		if e.Type().IsRegular() && isBackupFileName(e.Name()) {
+		if !isBackupFileName(e.Name()) {
+			continue
+		}
+		if e.Type().IsRegular() {
 			files[e.Name()] = true
+		} else {
+			odd[e.Name()] = true
+			out.NotBackupFiles = append(out.NotBackupFiles, e.Name())
 		}
 	}
+	slices.Sort(out.NotBackupFiles)
 	known := map[string]bool{}
 	for _, b := range rows {
 		known[b.FileName] = true
-		if !files[b.FileName] {
+		if !files[b.FileName] && !odd[b.FileName] {
 			out.RowsWithNoFile = append(out.RowsWithNoFile, b)
 		}
 	}

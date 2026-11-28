@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,19 +15,24 @@ import (
 )
 
 // The carry step (design §4.5 step 2b; plan phase 1.6): at the start after a restore was staged, before the
-// swap, working only on the staged file with the live one attached read-only. Owner (decision 10): carried —
-// the backups list, pins, health, removed-pictures lists, install notices, the version check; rolled back with
-// the data — everything else. Owner (Q2, 2026-11-28): "Restore anyway, say what was lost".
+// swap, working only on the staged file, reading the live one read-only. Owner (decision 10): carried — the
+// backups list, pins, health, removed-pictures lists, install notices, the version check; rolled back with the
+// data — everything else (paired helpers too); left out — the status results. Owner (Q2, 2026-11-28): "Restore
+// anyway, say what was lost". Controller (review 1, ruling 2): a restore clears the damage facts in db_health.
 
 const sha4 = "4444444444444444444444444444444444444444444444444444444444444444"
 
-// carryFiles is a data folder with a live database, a staged one (a backup, as the scrub left it) and a
-// pictures folder holding sha1's file only.
+// carryFiles is a data folder with a live database, a staged one (a backup) and a pictures folder holding
+// sha1's file only.
 type carryFiles struct{ live, staged, pictures string }
 
 func newCarryFiles(t *testing.T) carryFiles {
 	t.Helper()
-	dir := t.TempDir()
+	return newCarryFilesIn(t, t.TempDir())
+}
+
+func newCarryFilesIn(t *testing.T, dir string) carryFiles {
+	t.Helper()
 	f := carryFiles{live: filepath.Join(dir, "hops.db"), staged: filepath.Join(dir, "hops.db.restore-pending"),
 		pictures: filepath.Join(dir, "pictures")}
 	if err := os.MkdirAll(f.pictures, 0o755); err != nil {
@@ -41,42 +47,54 @@ func newCarryFiles(t *testing.T) carryFiles {
 		t.Fatal(err)
 	}
 	mustExec(t, live, `
-INSERT INTO picture_files (sha256, media_type, bytes, added_at) VALUES ('`+sha1+`', 'image/png', 3, 1), ('`+sha2+`', 'image/jpeg', 20, 1);
+INSERT INTO picture_files (sha256, media_type, bytes, added_at) VALUES ('`+sha1+`', 'image/png', 3, 1), ('`+sha2+`', 'image/jpeg', 20, 1),
+  ('`+sha4+`', 'image/png', 40, 1);
 INSERT INTO icon_categories (id, name, position) VALUES (1, 'Mine', 0);
 INSERT INTO icons (id, picture_sha256, name, category_id, added_at) VALUES (1, '`+sha1+`', 'Live icon', 1, 1);
 INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d1', 'Home', '/home', 0, 10), ('d9', 'Live only', '/l', 1, 4);
 INSERT INTO backups (id, file_name, made_at, reason, pinned, bytes) VALUES
   (1, 'hops-backup-live-1.db.gz', 100, 'startup', 1, 5), (2, 'hops-backup-live-2.db.gz', 200, 'by-you', 0, 6);
 INSERT INTO backup_pictures (backup_id, picture_sha256) VALUES (1, '`+sha2+`'), (2, '`+sha1+`');
-INSERT INTO db_health (id, last_full_check_at, last_full_check) VALUES (1, 50, 'sound');
+INSERT INTO db_health (id, last_full_check_at, last_full_check, damaged_at, damaged_found_by, damage_detail)
+  VALUES (1, 50, 'damaged', 55, 'full-check', 'page 7');
 INSERT INTO picture_removals (id, happened_at, event, copied_icons, copied_backgrounds) VALUES (1, 60, 'upgrade', 1, 0);
 INSERT INTO removed_pictures (removal_id, position, kind, address, reason) VALUES (1, 0, 'icon', 'https://example.com/x.png', 'unreached');
 INSERT INTO removed_picture_uses (removal_id, position, use_no, dashboard, place) VALUES (1, 0, 0, 'Home', 'tab "Home"');
 INSERT INTO notices (id, kind, subject, raised_at, count) VALUES
   (1, 'restore-failed', 'hops-backup-live-1.db.gz', 70, 1), (2, 'sample-added', 'Live dashboard', 71, 1),
-  (3, 'from-the-future', 'x', 72, 1), (4, 'older-unknown', 'same', 73, 1);
-INSERT INTO notice_items (notice_id, position, subject) VALUES (1, 0, 'live item'), (3, 0, 'future item');
+  (3, 'from-the-future', 'x', 72, 1), (4, 'older-unknown', 'same', 73, 1), (5, 'pictures-missing', 'restore', 74, 1);
+INSERT INTO notice_items (notice_id, position, subject) VALUES (1, 0, 'live item'), (3, 0, 'future item'), (5, 0, 'stale.png');
 INSERT INTO version_check (id, last_try_at, last_try, latest_version, latest_url, latest_known_at) VALUES
   (1, 80, 'ok', '3.3.0', 'https://example.com/r', 80);
 INSERT INTO admin (id, username, password_hash, must_change_password) VALUES (1, 'live-admin', 'live-hash', 0);
-INSERT INTO sessions (token_hash, created_at, last_used_at, expires_at) VALUES (x'01', 1, 1, 9999999999999);`)
+INSERT INTO sessions (token_hash, created_at, last_used_at, expires_at) VALUES (x'01', 1, 1, 9999999999999);
+INSERT INTO helpers (id, name, secret_hash, paired_at) VALUES ('hlive', 'Paired after the backup', x'01', 90);`)
 
 	staged := openFile(t, f.staged, "_pragma=foreign_keys(1)")
 	if err := Create(context.Background(), staged); err != nil {
 		t.Fatal(err)
 	}
+	// A backup as it might arrive from outside: not scrubbed (sign-ins, a secret, status results in it).
 	mustExec(t, staged, `
 INSERT INTO picture_files (sha256, media_type, bytes, added_at) VALUES ('`+sha1+`', 'image/png', 3, 1), ('`+sha3+`', 'image/png', 30, 1);
 INSERT INTO icon_categories (id, name, position) VALUES (1, 'Mine', 0);
 INSERT INTO icons (id, picture_sha256, name, category_id, added_at) VALUES
   (1, '`+sha1+`', 'Old icon', 1, 1), (2, '`+sha3+`', 'Gone icon', 1, 1);
 INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d1', 'Home', '/home', 0, 3), ('d2', 'Old', '/old', 1, 1);
+INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('t1', 'd1', 0, 'Home');
+INSERT INTO items (id, kind, tab_id, position, x, y, name) VALUES ('l1', 'link', 't1', 0, 0, 0, 'Plex');
+INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'https://plex.example.com');
+INSERT INTO tile_status (item_id, checked_at, outcome) VALUES ('l1', 5, 'ok');
 INSERT INTO notices (id, kind, subject, raised_at, count) VALUES
   (1, 'restore-failed', 'stale', 5, 1), (2, 'sample-added', 'Old dashboard', 6, 1), (3, 'older-unknown', 'same', 7, 1),
   (4, 'older-unknown', 'staged only', 8, 1);
 INSERT INTO notice_items (notice_id, position, subject) VALUES (3, 0, 'staged item');
 INSERT INTO data_facts (id, last_run_version, status_tracking_since_at) VALUES (1, '3.2.0', 2);
-INSERT INTO admin (id, username, password_hash, must_change_password) VALUES (1, 'admin', 'new-hash', 0);`)
+INSERT INTO admin (id, username, password_hash, must_change_password) VALUES (1, 'admin', 'new-hash', 0);
+INSERT INTO sessions (token_hash, created_at, last_used_at, expires_at) VALUES (x'02', 1, 1, 9999999999999);
+INSERT INTO server_secrets (name, value, created_at) VALUES ('csrf', x'09', 1);
+INSERT INTO helpers (id, name, secret_hash, paired_at) VALUES ('hold', 'Paired before the backup', x'02', 2);
+INSERT INTO helper_move_keys (helper_id, public_key) VALUES ('hold', x'03');`)
 	closeDB(t, live)
 	closeDB(t, staged)
 	return f
@@ -136,18 +154,40 @@ func wantRows(t *testing.T, db *sql.DB, q string, want ...string) {
 	}
 }
 
+// detailOf is an error's technical detail, for a test's message.
+func detailOf(err error) string {
+	var f *Failure
+	if errors.As(err, &f) {
+		return f.Detail()
+	}
+	var r *Refused
+	if errors.As(err, &r) {
+		return r.Detail()
+	}
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+func mustCarry(t *testing.T, f carryFiles) *CarryResult {
+	t.Helper()
+	res, err := Carry(context.Background(), f.staged, f.live, f.pictures)
+	if err != nil {
+		t.Fatalf("%v (%s)", err, detailOf(err))
+	}
+	return res
+}
+
 func TestTheCarryKeepsTodaysFactsAndRollsTheDataBack(t *testing.T) {
 	f := newCarryFiles(t)
 	before := fileSum(t, f.live)
-	res, err := Carry(context.Background(), f.staged, f.live, f.pictures)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := mustCarry(t, f)
 	if after := fileSum(t, f.live); after != before {
 		t.Fatal("the live file changed")
 	}
-	if len(res.Lost) != 0 {
-		t.Fatalf("lost %+v", res.Lost)
+	if len(res.Lost) != 0 || res.RevisionsGuessed {
+		t.Fatalf("lost %+v, guessed %v", res.Lost, res.RevisionsGuessed)
 	}
 	db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
 
@@ -155,24 +195,37 @@ func TestTheCarryKeepsTodaysFactsAndRollsTheDataBack(t *testing.T) {
 	wantRows(t, db, `SELECT id, file_name, pinned FROM backups ORDER BY id`,
 		"1|hops-backup-live-1.db.gz|1", "2|hops-backup-live-2.db.gz|0")
 	wantRows(t, db, `SELECT backup_id, picture_sha256 FROM backup_pictures ORDER BY 1`, "1|"+sha2, "2|"+sha1)
-	// Pictures: the live rows, plus the one the restored data needs that live doesn't have.
-	wantRows(t, db, `SELECT sha256 FROM picture_files ORDER BY 1`, sha1, sha2, sha3)
-	wantRows(t, db, `SELECT last_full_check_at, last_full_check FROM db_health`, "50|sound")
+	// Pictures: every live row (sha4: nothing needs it, the sweep decides that, not the carry), plus the one the
+	// restored data needs that live doesn't have.
+	wantRows(t, db, `SELECT sha256 FROM picture_files ORDER BY 1`, sha1, sha2, sha3, sha4)
+	// Health: the last full check carried; the damage was the replaced database's, so it is cleared (ruling 2)
+	// and kept as history in a notice.
+	wantRows(t, db, `SELECT last_full_check_at, last_full_check, damaged_at, damaged_found_by, damage_detail FROM db_health`,
+		"50|damaged|||")
+	wantRows(t, db, `SELECT subject, about_at, detail FROM notices WHERE kind = 'damaged-before-restore'`, "full-check|55|page 7")
 	wantRows(t, db, `SELECT r.event, p.address, u.place FROM picture_removals r JOIN removed_pictures p ON p.removal_id = r.id
 JOIN removed_picture_uses u ON u.removal_id = r.id`, "upgrade|https://example.com/x.png|tab \"Home\"")
 	wantRows(t, db, `SELECT latest_version, latest_known_at FROM version_check`, "3.3.0|80")
 	// Notices: live's install and unknown kinds (live wins on the same kind and subject); the backup's data
-	// notices and unknown kinds stay; the backup's stale install notice and live's data notice don't.
+	// notices and unknown kinds stay; the backup's stale install notice and live's data notice don't; live's
+	// pictures-missing is replaced by this restore's own.
 	wantRows(t, db, `SELECT n.kind, n.subject, coalesce(group_concat(i.subject), '') FROM notices n
-LEFT JOIN notice_items i ON i.notice_id = n.id WHERE n.kind <> 'pictures-missing' GROUP BY n.id ORDER BY n.kind, n.subject`,
+LEFT JOIN notice_items i ON i.notice_id = n.id WHERE n.kind <> 'damaged-before-restore' GROUP BY n.id ORDER BY n.kind, n.subject`,
 		"from-the-future|x|future item", "older-unknown|same|", "older-unknown|staged only|",
+		"pictures-missing|restore|"+sha3+".png",
 		"restore-failed|hops-backup-live-1.db.gz|live item", "sample-added|Old dashboard|")
-	// Rolled back with the data: dashboards, icons, data facts; the admin is the one the restore wrote.
+	// Rolled back with the data: dashboards, icons, data facts, paired helpers (decision 10); the admin is the
+	// one the restore wrote.
 	wantRows(t, db, `SELECT id FROM dashboards ORDER BY id`, "d1", "d2")
 	wantRows(t, db, `SELECT name FROM icons ORDER BY id`, "Old icon", "Gone icon")
 	wantRows(t, db, `SELECT last_run_version FROM data_facts`, "3.2.0")
 	wantRows(t, db, `SELECT username, password_hash FROM admin`, "admin|new-hash")
+	wantRows(t, db, `SELECT id FROM helpers`, "hold")
+	wantRows(t, db, `SELECT helper_id FROM helper_move_keys`, "hold")
+	// Never let through, even from a backup that wasn't scrubbed (R17, R3): sign-ins, secrets, status results.
 	wantRows(t, db, `SELECT count(*) FROM sessions`, "0")
+	wantRows(t, db, `SELECT count(*) FROM server_secrets`, "0")
+	wantRows(t, db, `SELECT count(*) FROM tile_status`, "0")
 	// Revisions past the live highest, so no save begun before the restore can land on restored data.
 	wantRows(t, db, `SELECT id, revision > 10 FROM dashboards ORDER BY id`, "d1|1", "d2|1")
 	wantRows(t, db, `SELECT count(*) FROM pragma_foreign_key_check`, "0")
@@ -181,8 +234,48 @@ LEFT JOIN notice_items i ON i.notice_id = n.id WHERE n.kind <> 'pictures-missing
 	if !slices.Equal(res.MissingPictures, []string{sha3 + ".png"}) {
 		t.Fatalf("missing %v", res.MissingPictures)
 	}
-	wantRows(t, db, `SELECT n.subject, i.subject FROM notices n JOIN notice_items i ON i.notice_id = n.id
-WHERE n.kind = 'pictures-missing'`, "restore|"+sha3+".png")
+}
+
+func TestARestoredDashboardReadsNotCheckedYet(t *testing.T) {
+	f := newCarryFiles(t)
+	mustCarry(t, f)
+	db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
+	tree, err := Assemble(context.Background(), db, "d1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tree.Dashboard.Tabs) != 1 || len(tree.Dashboard.Tabs[0].Items) != 1 {
+		t.Fatalf("%+v", tree.Dashboard)
+	}
+	// "Not checked yet" is no status row for the tile: the backup's own was left out.
+	wantRows(t, db, `SELECT count(*) FROM tile_status WHERE item_id = 'l1'`, "0")
+}
+
+// stepCopy copies the staged file and its rollback journal, as they stand, into dir: what a power cut leaves.
+func stepCopy(t *testing.T, staged, dir string) string {
+	t.Helper()
+	to := filepath.Join(dir, "copy.db")
+	for _, suf := range []string{"", "-journal"} {
+		in, err := os.Open(staged + suf)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := os.Create(to + suf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.Copy(out, in); err != nil {
+			t.Fatal(err)
+		}
+		_ = in.Close()
+		if err := out.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return to
 }
 
 func TestACrashAtEachStepLeavesTheLiveFileUntouched(t *testing.T) {
@@ -190,7 +283,15 @@ func TestACrashAtEachStepLeavesTheLiveFileUntouched(t *testing.T) {
 		t.Run(step, func(t *testing.T) {
 			f := newCarryFiles(t)
 			before := fileSum(t, f.live)
-			carryCrashAfter = func(s string) bool { return s == step }
+			cut := t.TempDir()
+			var copied string
+			carryCrashAfter = func(s string) bool {
+				if s == step {
+					copied = stepCopy(t, f.staged, cut) // a power cut: the file and its journal as they stand
+					return true
+				}
+				return false
+			}
 			t.Cleanup(func() { carryCrashAfter = nil })
 			if _, err := Carry(context.Background(), f.staged, f.live, f.pictures); !errors.Is(err, errCarryCrash) {
 				t.Fatalf("no crash: %v", err)
@@ -199,21 +300,40 @@ func TestACrashAtEachStepLeavesTheLiveFileUntouched(t *testing.T) {
 			if fileSum(t, f.live) != before {
 				t.Fatal("the live file changed")
 			}
-			// The staged file holds none of the carry: the next start begins it again from the start.
-			db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
-			wantRows(t, db, `SELECT count(*) FROM backups`, "0")
-			wantRows(t, db, `SELECT revision FROM dashboards ORDER BY id`, "3", "1")
-			wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'restore-failed'`, "stale")
-			closeDB(t, db)
-			// And it carries in full when started again.
-			if _, err := Carry(context.Background(), f.staged, f.live, f.pictures); err != nil {
-				t.Fatalf("again after the crash: %v", err)
+			// Both the file the carry rolled back and the power cut's copy (opened as the next start would, its
+			// hot journal rolled back by SQLite) hold none of the carry.
+			for _, p := range []string{f.staged, copied} {
+				db := openFile(t, p, "_pragma=foreign_keys(1)")
+				wantRows(t, db, `PRAGMA quick_check`, "ok")
+				wantRows(t, db, `SELECT count(*) FROM backups`, "0")
+				wantRows(t, db, `SELECT revision FROM dashboards ORDER BY id`, "3", "1")
+				wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'restore-failed'`, "stale")
+				wantRows(t, db, `SELECT count(*) FROM sessions`, "1")
+				closeDB(t, db)
 			}
+			// And it carries in full when started again.
+			mustCarry(t, f)
 			if fileSum(t, f.live) != before {
 				t.Fatal("the live file changed")
 			}
 		})
 	}
+}
+
+func TestACarryCommittedButNotSwappedRunsAgain(t *testing.T) {
+	// A crash after the commit and before the swap: the next start carries again into the carried file.
+	f := newCarryFiles(t)
+	before := fileSum(t, f.live)
+	mustCarry(t, f)
+	mustCarry(t, f)
+	if fileSum(t, f.live) != before {
+		t.Fatal("the live file changed")
+	}
+	db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
+	wantRows(t, db, `SELECT id FROM backups ORDER BY id`, "1", "2")
+	wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'restore-failed'`, "hops-backup-live-1.db.gz")
+	wantRows(t, db, `SELECT id, revision > 10 FROM dashboards ORDER BY id`, "d1|1", "d2|1")
+	wantRows(t, db, `SELECT count(*) FROM pragma_foreign_key_check`, "0")
 }
 
 func TestADamagedStagedFileIsRefusedAndNothingChanges(t *testing.T) {
@@ -250,28 +370,87 @@ func TestADamagedStagedFileIsRefusedAndNothingChanges(t *testing.T) {
 	}
 }
 
+func TestAStagedFileThatIsntThereIsRefusedNotMade(t *testing.T) {
+	f := newCarryFiles(t)
+	if err := os.Remove(f.staged); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Carry(context.Background(), f.staged, f.live, f.pictures)
+	var r *Refused
+	if !errors.As(err, &r) {
+		t.Fatalf("want a refusal, got %v", err)
+	}
+	if _, err := os.Stat(f.staged); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the staged file was made: %v", err)
+	}
+}
+
+func TestTheCarryWorksInAFolderWhoseNameLooksLikeAnAddress(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data?mode=memory#x")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f := newCarryFilesIn(t, dir)
+	before := fileSum(t, f.live)
+	mustCarry(t, f)
+	if fileSum(t, f.live) != before {
+		t.Fatal("the live file changed")
+	}
+	entries, err := os.ReadDir(filepath.Dir(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("a file was made beside the data folder: %v", entries)
+	}
+	db := openFile(t, f.staged, "")
+	wantRows(t, db, `SELECT count(*) FROM backups`, "2")
+}
+
+func TestAStagedFileThatCantTakeTheFactsIsRefusedNamingTheBackup(t *testing.T) {
+	f := newCarryFiles(t)
+	db := openFile(t, f.staged, "")
+	// A backup whose version_check refuses every row (another release's rules, say).
+	mustExec(t, db, `DROP TABLE version_check; CREATE TABLE version_check (id INTEGER PRIMARY KEY CHECK (id = 99),
+  last_try_at INTEGER NOT NULL, last_try TEXT NOT NULL, failure_detail TEXT, latest_version TEXT, latest_url TEXT,
+  latest_known_at INTEGER) STRICT`)
+	closeDB(t, db)
+	live, staged := fileSum(t, f.live), fileSum(t, f.staged)
+	_, err := Carry(context.Background(), f.staged, f.live, f.pictures)
+	var r *Refused
+	if !errors.As(err, &r) || !strings.Contains(r.Plain(), "backup") || strings.Contains(r.Plain(), "damaged") {
+		t.Fatalf("want a refusal that names the backup, got %v (%s)", err, detailOf(err))
+	}
+	if fileSum(t, f.live) != live || fileSum(t, f.staged) != staged {
+		t.Fatal("a file changed")
+	}
+}
+
+func lostNames(res *CarryResult) []string {
+	var out []string
+	for _, l := range res.Lost {
+		out = append(out, l.What)
+	}
+	return out
+}
+
 func TestTodaysFactsThatCantBeReadAreSaidAndTheRestoreGoesAhead(t *testing.T) {
 	f := newCarryFiles(t)
 	live := openFile(t, f.live, "") // foreign keys off: a damaged file, as it might be
 	mustExec(t, live, `DROP TABLE backup_pictures; DROP TABLE version_check`)
 	closeDB(t, live)
 	before := fileSum(t, f.live)
-	res, err := Carry(context.Background(), f.staged, f.live, f.pictures)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := mustCarry(t, f)
 	if fileSum(t, f.live) != before {
 		t.Fatal("the live file changed")
 	}
-	var lost []string
 	for _, l := range res.Lost {
-		lost = append(lost, l.What)
 		if l.Detail == "" {
 			t.Errorf("%s: no detail", l.What)
 		}
 	}
-	if !slices.Equal(lost, []string{"backups", "version-check"}) {
-		t.Fatalf("lost %v", lost)
+	if got := lostNames(res); !slices.Equal(got, []string{"backups", "version-check"}) {
+		t.Fatalf("lost %v", got)
 	}
 	db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
 	// As the restored backup had them (none), and said in a notice, one per fact lost.
@@ -279,7 +458,7 @@ func TestTodaysFactsThatCantBeReadAreSaidAndTheRestoreGoesAhead(t *testing.T) {
 	wantRows(t, db, `SELECT count(*) FROM version_check`, "0")
 	wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'restore-facts-lost' ORDER BY subject`, "backups", "version-check")
 	// The rest carried as usual.
-	wantRows(t, db, `SELECT last_full_check FROM db_health`, "sound")
+	wantRows(t, db, `SELECT last_full_check FROM db_health`, "damaged")
 	wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'restore-failed'`, "hops-backup-live-1.db.gz")
 	wantRows(t, db, `SELECT count(*) FROM pragma_foreign_key_check`, "0")
 	list, err := ListNotices(context.Background(), db)
@@ -293,26 +472,80 @@ func TestTodaysFactsThatCantBeReadAreSaidAndTheRestoreGoesAhead(t *testing.T) {
 	}
 }
 
+// corruptRoot overwrites the first page of table's rows in the database file at path: real damage, as a
+// failing disk leaves it.
+func corruptRoot(t *testing.T, path, table string) {
+	t.Helper()
+	db := openFile(t, path, "")
+	var root, size int64
+	if err := db.QueryRow(`SELECT rootpage FROM sqlite_schema WHERE name = ?`, table).Scan(&root); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`PRAGMA page_size`).Scan(&size); err != nil {
+		t.Fatal(err)
+	}
+	closeDB(t, db)
+	fh, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fh.WriteAt([]byte(strings.Repeat("\xff", int(size))), (root-1)*size); err != nil {
+		t.Fatal(err)
+	}
+	if err := fh.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestADamagedPageInTodaysDatabaseLosesOnlyThatFact(t *testing.T) {
+	for table, group := range map[string]string{"version_check": "version-check", "backups": "backups", "notices": "notices"} {
+		t.Run(table, func(t *testing.T) {
+			f := newCarryFiles(t)
+			corruptRoot(t, f.live, table)
+			before := fileSum(t, f.live)
+			res := mustCarry(t, f)
+			if fileSum(t, f.live) != before {
+				t.Fatal("the live file changed")
+			}
+			if got := lostNames(res); !slices.Equal(got, []string{group}) {
+				t.Fatalf("lost %v", got)
+			}
+			db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
+			wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'restore-facts-lost'`, group)
+			wantRows(t, db, `SELECT last_full_check FROM db_health`, "damaged") // another group, carried
+			wantRows(t, db, `SELECT count(*) FROM pragma_foreign_key_check`, "0")
+		})
+	}
+	t.Run("dashboards", func(t *testing.T) {
+		f := newCarryFiles(t)
+		corruptRoot(t, f.live, "dashboards")
+		res := mustCarry(t, f)
+		if !res.RevisionsGuessed || len(res.Lost) != 0 {
+			t.Fatalf("guessed %v, lost %v", res.RevisionsGuessed, lostNames(res))
+		}
+		db := openFile(t, f.staged, "")
+		wantRows(t, db, `SELECT id, revision > 1000000 FROM dashboards ORDER BY id`, "d1|1", "d2|1")
+		wantRows(t, db, `SELECT subject FROM notices WHERE kind = 'restore-facts-lost'`, "save-counts")
+	})
+}
+
 func TestALiveFileThatCantBeReadAtAllLosesEveryFactAndTheRestoreGoesAhead(t *testing.T) {
 	f := newCarryFiles(t)
 	if err := os.WriteFile(f.live, []byte(strings.Repeat("damaged ", 1000)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	before := fileSum(t, f.live)
-	res, err := Carry(context.Background(), f.staged, f.live, f.pictures)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := mustCarry(t, f)
 	if fileSum(t, f.live) != before {
 		t.Fatal("the live file changed")
 	}
-	if len(res.Lost) != len(carryGroups) {
-		t.Fatalf("lost %+v", res.Lost)
+	if len(res.Lost) != len(carryGroups) || !res.RevisionsGuessed {
+		t.Fatalf("lost %+v, guessed %v", res.Lost, res.RevisionsGuessed)
 	}
 	db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
 	// The live highest revision couldn't be read: the revisions are still raised past any it could have been.
 	wantRows(t, db, `SELECT id, revision > 1000000 FROM dashboards ORDER BY id`, "d1|1", "d2|1")
-	wantRows(t, db, `SELECT count(*) FROM notices WHERE kind = 'restore-facts-lost'`, "5")
+	wantRows(t, db, `SELECT count(*) FROM notices WHERE kind = 'restore-facts-lost'`, "6") // five groups and the save counts
 }
 
 func TestTheCarryReadsALiveFileLeftWithItsWriteAheadLog(t *testing.T) {
@@ -321,9 +554,7 @@ func TestTheCarryReadsALiveFileLeftWithItsWriteAheadLog(t *testing.T) {
 	live := openFile(t, f.live, "_pragma=journal_mode(WAL)&_pragma=wal_autocheckpoint(0)")
 	mustExec(t, live, `UPDATE backups SET pinned = 0 WHERE id = 1`)
 	before := fileSum(t, f.live)
-	if _, err := Carry(context.Background(), f.staged, f.live, f.pictures); err != nil {
-		t.Fatal(err)
-	}
+	mustCarry(t, f)
 	if fileSum(t, f.live) != before {
 		t.Fatal("the live file changed")
 	}
@@ -333,13 +564,16 @@ func TestTheCarryReadsALiveFileLeftWithItsWriteAheadLog(t *testing.T) {
 
 func TestTheCarryNeverWritesToTheLiveFile(t *testing.T) {
 	f := newCarryFiles(t)
-	carryAfterAttach = func(ctx context.Context, q querier) {
-		if _, err := q.ExecContext(ctx, `DELETE FROM live.notices`); err == nil {
-			t.Error("the live file was attached writable")
+	tried := 0
+	carryLiveOpened = func(ctx context.Context, live *sql.DB) {
+		tried++
+		if _, err := live.ExecContext(ctx, `DELETE FROM notices`); err == nil {
+			t.Error("the live file was opened writable")
 		}
 	}
-	t.Cleanup(func() { carryAfterAttach = nil })
-	if _, err := Carry(context.Background(), f.staged, f.live, f.pictures); err != nil {
-		t.Fatal(err)
+	t.Cleanup(func() { carryLiveOpened = nil })
+	mustCarry(t, f)
+	if tried == 0 {
+		t.Fatal("the live file was never opened")
 	}
 }

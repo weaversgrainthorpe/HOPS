@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strconv"
 )
 
@@ -133,9 +134,12 @@ ORDER BY removal_id, position, use_no`, func(s scanner) error {
 		if err := s.Scan(&id, &pos, &u.Dashboard, &u.Place); err != nil {
 			return err
 		}
-		if i, ok := at[id]; ok && pos < len(out[i].Pictures) {
-			out[i].Pictures[pos].Uses = append(out[i].Pictures[pos].Uses, u)
+		i, ok := at[id]
+		if !ok || pos < 0 || pos >= len(out[i].Pictures) {
+			// Never dropped quietly: the database's own key should make this impossible, so it is damage.
+			return fmt.Errorf("a use of removed picture %d in list %d, which has no such picture", pos, id)
 		}
+		out[i].Pictures[pos].Uses = append(out[i].Pictures[pos].Uses, u)
 		return nil
 	}); err != nil {
 		return nil, failure(removalReadFailed, "reading where the removed pictures were used", err)

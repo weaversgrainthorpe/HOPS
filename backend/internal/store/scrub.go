@@ -100,7 +100,11 @@ func Scrub(ctx context.Context, path string) error {
 		return failure(scrubFailed, "compacting the copy", err)
 	}
 	// Checked after, so a rule that quietly removed nothing can't pass.
-	checks := map[string]string{"the notices about the install": `SELECT count(*) FROM notices WHERE kind IN (` + sqlList(installKinds()) + `)`}
+	checks := map[string]string{
+		"the notices about the install": `SELECT count(*) FROM notices WHERE kind IN (` + sqlList(installKinds()) + `)`,
+		"the pictures the copy doesn't use": `SELECT count(*) FROM picture_files WHERE sha256 NOT IN (SELECT picture_sha256 FROM icons
+  WHERE picture_sha256 IS NOT NULL UNION SELECT picture_sha256 FROM backgrounds WHERE picture_sha256 IS NOT NULL)`,
+	}
 	for _, t := range scrubEmptyOrder {
 		checks[t] = `SELECT count(*) FROM ` + t
 	}

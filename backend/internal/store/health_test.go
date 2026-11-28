@@ -78,3 +78,16 @@ func TestDamageKeepsWhenItWasFirstFoundAndByWhich(t *testing.T) {
 		t.Fatalf("after clearing: %+v", h)
 	}
 }
+
+func TestHealthThatCantBeReadIsAnErrorNotNeverChecked(t *testing.T) {
+	db := created(t)
+	ctx := context.Background()
+	mustExec(t, db, `DROP TABLE db_health`)
+	if h, err := ReadHealth(ctx, db); err == nil {
+		t.Fatalf("an unreadable health record read as %+v", h)
+	}
+	// So the rotation can't take "couldn't read" for "not damaged" and delete backups.
+	if plan, err := PlanRotation(ctx, db, 5); err == nil {
+		t.Fatalf("a rotation planned without knowing the health: %+v", plan)
+	}
+}

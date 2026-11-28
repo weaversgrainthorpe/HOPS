@@ -315,3 +315,40 @@ func mustExec(t *testing.T, db *sql.DB, q string, args ...any) {
 		t.Fatalf("%v\n%s", err, q)
 	}
 }
+
+func TestAThingNamedLikeABackupThatIsntAFileIsSaid(t *testing.T) {
+	db := withPictureRows(t)
+	ctx := context.Background()
+	dir := filepath.Join(t.TempDir(), "backups")
+	if err := os.MkdirAll(filepath.Join(dir, "hops-backup-folder.db.gz"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(t.TempDir(), "elsewhere.db.gz"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "..", "nowhere"), filepath.Join(dir, "hops-backup-link.db.gz")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RecordBackup(ctx, db, NewBackup{FileName: "hops-backup-link.db.gz", MadeAt: 5, Reason: "startup", Bytes: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := CompareBackupFiles(ctx, db, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.NotBackupFiles, []string{"hops-backup-folder.db.gz", "hops-backup-link.db.gz"}) {
+		t.Errorf("not files %v", got.NotBackupFiles)
+	}
+	if len(got.RowsWithNoFile) != 0 || len(got.FilesWithNoRow) != 0 {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestANegativeOrZeroKeepIsAFaultNotClamped(t *testing.T) {
+	db := withPictureRows(t)
+	for _, keep := range []int{0, -1} {
+		if _, err := PlanRotation(context.Background(), db, keep); err == nil {
+			t.Errorf("keep %d accepted", keep)
+		}
+	}
+}

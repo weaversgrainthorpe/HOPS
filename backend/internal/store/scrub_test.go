@@ -27,6 +27,12 @@ func TestEveryTableHasItsScrubRule(t *testing.T) {
 			t.Errorf("scrub rule for %s, which isn't a table", name)
 		}
 	}
+	// Both directions: every table the rules empty is emptied, and only those.
+	for name, r := range scrubRules {
+		if (r == scrubEmpty) != slices.Contains(scrubEmptyOrder, name) {
+			t.Errorf("%s: rule %q, in the emptying order %v", name, r, slices.Contains(scrubEmptyOrder, name))
+		}
+	}
 	// The list the plan names, by hand: sign-ins, secrets, the admin row, status results, carried tables.
 	var emptied []string
 	for name, r := range scrubRules {
@@ -49,8 +55,18 @@ func TestTheScrubLeavesOutWhatABackupNeverHolds(t *testing.T) {
 	f := newCarryFiles(t)
 	// The live file stands for the copy a backup is made from: it holds every kind of row.
 	db := openFile(t, f.live, "_pragma=foreign_keys(1)")
+	// A row in every table the scrub empties, so a table left out of the emptying can't pass.
 	mustExec(t, db, `
-INSERT INTO server_secrets (name, value, created_at) VALUES ('csrf', x'01', 1)`)
+INSERT INTO server_secrets (name, value, created_at) VALUES ('csrf', x'01', 1);
+INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('t1', 'd1', 0, 'Home');
+INSERT INTO items (id, kind, tab_id, position, x, y, name) VALUES ('l1', 'link', 't1', 0, 0, 0, 'Plex');
+INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'https://plex.example.com');
+INSERT INTO tile_status (item_id, checked_at, outcome) VALUES ('l1', 5, 'ok');`)
+	for name, r := range scrubRules {
+		if r == scrubEmpty && count(t, db, `SELECT count(*) FROM `+name) == 0 {
+			t.Fatalf("the test has no row in %s", name)
+		}
+	}
 	closeDB(t, db)
 	if err := Scrub(context.Background(), f.live); err != nil {
 		t.Fatal(err)
@@ -67,6 +83,7 @@ INSERT INTO server_secrets (name, value, created_at) VALUES ('csrf', x'01', 1)`)
 	wantRows(t, db, `SELECT sha256 FROM picture_files`, sha1)
 	wantRows(t, db, `SELECT name FROM icons`, "Live icon")
 	wantRows(t, db, `SELECT id FROM dashboards ORDER BY id`, "d1", "d9")
+	wantRows(t, db, `SELECT id FROM helpers`, "hlive") // paired helpers are data: kept, and rolled back by a restore
 	wantRows(t, db, `SELECT count(*) FROM pragma_foreign_key_check`, "0")
 }
 

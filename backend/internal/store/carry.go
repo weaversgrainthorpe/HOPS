@@ -9,39 +9,47 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // The carry step of a restore (design §4.5 step 2b; plan phase 1.6). A restore is staged (the backup
 // unpacked to hops.db.restore-pending, the new admin row written) and applied at the next start; before
-// the swap, Carry works on the staged file only, with the live database attached READ-ONLY, in one
-// transaction:
+// the swap, Carry writes only the staged file, and reads the live one through connections of its own that
+// are READ-ONLY (mode=ro: the live file can't be written, nor its log folded in), so damage in the live file
+// can never reach the staged file's transaction (review 1, ruling 1). Its steps:
 //
-//  1. checked:   the staged file is a sound database in this HOPS's form, with its admin row; else refused;
-//  2. attached:  the live file attached read-only (mode=ro: it can't be written, nor its log folded in);
-//  3. the carried facts (decision 10), one group at a time, each in its own savepoint: the staged file's
-//     copy is replaced with the live one — backups (with backup_pictures and picture_files), health,
-//     removed pictures, notices about the install (and kinds this HOPS doesn't know), the version check;
-//  4. lost-said: a group whose live copy can't be read stays as the backup had it, and a notice says so
-//     (owner, 2026-11-28: "Restore anyway, say what was lost");
-//  5. revisions: every restored dashboard's revision raised past the live highest;
-//  6. missing-pictures: a picture the restored data needs whose file isn't on disk is listed as missing
-//     (Check database offers Remove later): never cleared, never a failed restore;
-//  7. keys: PRAGMA foreign_key_check; then commit.
+//  1. checked:  the staged file is there, sound, in this HOPS's form, with its admin row; else refused;
+//  2. read:     each group of carried facts (decision 10) read from the live file on a fresh read-only
+//     connection — backups (with backup_pictures and picture_files), notices about the install (and kinds
+//     this HOPS doesn't know), health, removed pictures, the version check — and the live highest revision. A
+//     group that can't be read is lost and said (owner, 2026-11-28: "Restore anyway, say what was lost");
+//  3. one write step per group (named as the group), in one transaction on the staged file: its copy
+//     replaced with the live one. Health: the damage facts are cleared (the damage was the replaced
+//     database's; review 1, ruling 2) and kept as history in a notice. A staged file that can't take a
+//     group is refused, naming the backup;
+//  4. cleared:  sign-ins, secrets and status results emptied, whether or not the backup was scrubbed (R17, R3);
+//  5. lost-said: a notice for each group lost, and for the save counts if they were guessed;
+//  6. revisions: every restored dashboard's revision raised past the live highest;
+//  7. missing-pictures: an earlier notice of missing pictures goes (R3), and a picture the restored data
+//     needs whose file isn't on disk is listed afresh (Check database offers Remove later): never cleared,
+//     never a failed restore;
+//  8. keys:     PRAGMA foreign_key_check; then commit.
 //
 // A crash at any step leaves the live file untouched (it is only read) and the staged file without any of
-// the carry (the transaction never committed), so the next start runs the carry again from the start.
-// Then the caller swaps the files with today's journal (design §4.5 2c; phase 3.6). Unwired until 3.6.
+// the carry (the transaction never committed; a power cut's hot journal is rolled back when the file is next
+// opened, so the swap must never move the staged file apart from its -journal: phase 3.6). After the commit
+// and before the swap, the next start simply carries again. Unwired until 3.6.
 
 // CarrySteps are the carry's steps, in order: a crash test stops after each.
-var CarrySteps = []string{"checked", "attached", "backups", "health", "removed-pictures", "notices",
-	"version-check", "lost-said", "revisions", "missing-pictures", "keys"}
+var CarrySteps = []string{"checked", "read", "backups", "notices", "health", "removed-pictures", "version-check",
+	"cleared", "lost-said", "revisions", "missing-pictures", "keys"}
 
-// Test seams, nil in HOPS: carryCrashAfter stops the carry dead after the named step, as a power cut
-// would; carryAfterAttach runs on the carry's transaction once the live file is attached.
+// Test seams, nil in HOPS: carryCrashAfter stops the carry dead after the named step, as a power cut would;
+// carryLiveOpened runs on each read-only connection to the live file once it is open.
 var (
-	carryCrashAfter  func(step string) bool
-	carryAfterAttach func(ctx context.Context, q querier)
+	carryCrashAfter func(step string) bool
+	carryLiveOpened func(ctx context.Context, live *sql.DB)
 )
 
 var errCarryCrash = errors.New("simulated crash in the carry")
@@ -55,28 +63,51 @@ type CarryResult struct {
 	// UncheckedPictures: files that couldn't be looked for (couldn't check, not "missing").
 	UncheckedPictures []LostFact
 	// RevisionsGuessed: the live highest revision couldn't be read, so the restored revisions were raised by
-	// HOPS's clock in milliseconds, past any revision a save could have reached.
+	// HOPS's clock in milliseconds, past any revision a save could have reached; said in a notice too.
 	RevisionsGuessed bool
 }
 
 // LostFact is one group of facts (or one picture) that couldn't be read, and why.
 type LostFact struct{ What, Detail string }
 
-// A carryGroup is a set of carried tables that go together.
+// tableData is rows read from one table, in the Go schema's column order.
+type tableData struct {
+	table string
+	cols  []string
+	rows  [][]any
+}
+
+// groupData is a group's rows as read from the live file, by table.
+type groupData map[string]*tableData
+
+// A carryGroup is a set of carried tables that go together: how to read them from the live file, and how to
+// write them into the staged file.
 type carryGroup struct {
-	name string
-	run  func(ctx context.Context, q querier) error
+	name  string
+	read  func(ctx context.Context, live querier) (groupData, error)
+	write func(ctx context.Context, staged querier, d groupData, now int64) error
 }
 
 var carryGroups = []carryGroup{
-	{"backups", carryBackups},
-	{"health", replaceTables("db_health")},
-	{"removed-pictures", replaceTables("picture_removals", "removed_pictures", "removed_picture_uses")},
-	{"notices", carryNotices},
-	{"version-check", replaceTables("version_check")},
+	{"backups", readTables(nil, "picture_files", "backups", "backup_pictures"), writeBackups},
+	// Notices before health: the notices step replaces the backup's install notices, and health then raises
+	// its history notice among them.
+	{"notices", readNotices, writeNotices},
+	{"health", readTables(nil, "db_health"), writeHealth},
+	{"removed-pictures", readTables(nil, "picture_removals", "removed_pictures", "removed_picture_uses"),
+		replaceWith("picture_removals", "removed_pictures", "removed_picture_uses")},
+	{"version-check", readTables(nil, "version_check"), replaceWith("version_check")},
 }
 
-// restoreRefused is a carry that couldn't start: the staged file is the problem; nothing was changed.
+// carryClears are the tables a backup never brings in, emptied by the carry itself so an unscrubbed backup
+// can't bring them (R17: sign-ins, secrets; R3: status results). The admin row is the one the restore wrote.
+var carryClears = []string{"sessions", "server_secrets", "tile_status"}
+
+// restoreReplaces are install notices about the restored data's own state: this restore raises its own,
+// so an earlier one is never carried (R3).
+var restoreReplaces = []string{"pictures-missing"}
+
+// restoreRefused is a carry that couldn't go on: the staged file is the problem; nothing was changed.
 func restoreRefused(why, detail string) *Refused {
 	return &Refused{What: "The restore didn't happen, and HOPS is still using the data it had before, unchanged: " + why,
 		Technical: detail}
@@ -89,7 +120,16 @@ const carryFailed = "The restore didn't happen, and HOPS is still using the data
 // the data folder's pictures/ folder, where restored pictures are looked for.
 func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *CarryResult, err error) {
 	res = &CarryResult{}
-	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(stagedPath)+"?_pragma=foreign_keys(1)")
+	// Never open (and so make) a staged file that isn't there (R27).
+	if _, err := os.Stat(stagedPath); err != nil {
+		return nil, restoreRefused("the backup's file to restore isn't there any more. Restore it again on Settings › Backups",
+			"finding the staged file: "+err.Error())
+	}
+	uri, err := database.SQLiteFileURI(stagedPath, "mode=rw&_pragma=foreign_keys(1)")
+	if err != nil {
+		return nil, failure(carryFailed, "naming the staged file", err)
+	}
+	db, err := sql.Open("sqlite", uri)
 	if err != nil {
 		return nil, failure(carryFailed, "opening the staged file", err)
 	}
@@ -109,8 +149,21 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 		return nil, errCarryCrash
 	}
 
-	// Read-only, so the live file can't be written: not by a mistake here, nor by folding its log back in.
-	_, attachErr := conn.ExecContext(ctx, `ATTACH DATABASE ? AS live`, "file:"+filepath.ToSlash(livePath)+"?mode=ro")
+	// Read every group from the live file first, each on a connection of its own.
+	data := make([]groupData, len(carryGroups))
+	for i, g := range carryGroups {
+		d, err := readLive(ctx, livePath, g.read)
+		if err != nil {
+			res.Lost = append(res.Lost, LostFact{g.name, err.Error()})
+			continue
+		}
+		data[i] = d
+	}
+	liveMax, maxErr := readLiveMaxRevision(ctx, livePath)
+	if crashedAt("read") {
+		return nil, errCarryCrash
+	}
+
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, failure(carryFailed, "starting the carry", err)
@@ -121,40 +174,47 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 			_ = tx.Rollback() // nothing of the carry is kept; the error being returned says why
 		}
 	}()
-	if carryAfterAttach != nil {
-		carryAfterAttach(ctx, tx)
-	}
-	if crashedAt("attached") {
-		return nil, errCarryCrash
-	}
-
-	for _, g := range carryGroups {
-		if attachErr != nil {
-			res.Lost = append(res.Lost, LostFact{g.name, "the database HOPS had before couldn't be opened: " + attachErr.Error()})
-		} else if err := inSavepoint(ctx, tx, g.run); err != nil {
-			var keep *keepGoing
-			if !errors.As(err, &keep) {
-				return nil, err
+	now := hopstime.NowMillis()
+	for i, g := range carryGroups {
+		if data[i] != nil {
+			if err := g.write(ctx, tx, data[i], now); err != nil {
+				return nil, restoreRefused("the backup's file couldn't take HOPS's own records of "+groupWords[g.name]+
+					", so it may come from another release of HOPS. Choose another backup on Settings › Backups",
+					"writing "+g.name+" into the staged file: "+err.Error())
 			}
-			res.Lost = append(res.Lost, LostFact{g.name, keep.cause.Error()})
 		}
 		if crashedAt(g.name) {
 			return nil, errCarryCrash
 		}
 	}
 
-	now := hopstime.NowMillis()
-	for _, l := range res.Lost {
+	for _, t := range carryClears {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+t); err != nil {
+			return nil, failure(carryFailed, "emptying "+t+" in the staged file", err)
+		}
+	}
+	if crashedAt("cleared") {
+		return nil, errCarryCrash
+	}
+
+	if maxErr != nil {
+		liveMax, res.RevisionsGuessed = now, true
+	}
+	said := res.Lost
+	if res.RevisionsGuessed {
+		said = append(said[:len(said):len(said)], LostFact{"save-counts", maxErr.Error()})
+	}
+	for _, l := range said {
 		if err := raiseNotice(ctx, tx, NewNotice{Kind: "restore-facts-lost", Subject: l.What, At: now, Detail: l.Detail}); err != nil {
-			return nil, err
+			return nil, failure(carryFailed, "saying what couldn't be carried", err)
 		}
 	}
 	if crashedAt("lost-said") {
 		return nil, errCarryCrash
 	}
 
-	if err := raiseRevisions(ctx, tx, attachErr == nil, now, res); err != nil {
-		return nil, err
+	if _, err := tx.ExecContext(ctx, `UPDATE dashboards SET revision = revision + ?`, liveMax); err != nil {
+		return nil, failure(carryFailed, "raising the restored dashboards' save counts", err)
 	}
 	if crashedAt("revisions") {
 		return nil, errCarryCrash
@@ -180,7 +240,253 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 	return res, nil
 }
 
+// groupWords names each group in a refusal.
+var groupWords = map[string]string{"backups": "your backups", "health": "the database's health",
+	"removed-pictures": "removed pictures", "notices": "its notices", "version-check": "the version check"}
+
 func crashedAt(step string) bool { return carryCrashAfter != nil && carryCrashAfter(step) }
+
+// readLive runs read on a fresh read-only connection to the live file, so damage met by one read can't
+// touch another, nor the staged file.
+func readLive[T any](ctx context.Context, livePath string, read func(ctx context.Context, live querier) (T, error)) (T, error) {
+	var zero T
+	uri, err := database.SQLiteFileURI(livePath, "mode=ro")
+	if err != nil {
+		return zero, fmt.Errorf("naming the database HOPS had before: %w", err)
+	}
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		return zero, fmt.Errorf("opening the database HOPS had before: %w", err)
+	}
+	defer func() { _ = db.Close() }() // read-only: closing can't lose anything
+	db.SetMaxOpenConns(1)
+	if carryLiveOpened != nil {
+		carryLiveOpened(ctx, db)
+	}
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return zero, fmt.Errorf("reading the database HOPS had before: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() // a read: nothing to keep
+	return read(ctx, tx)
+}
+
+func readLiveMaxRevision(ctx context.Context, livePath string) (int64, error) {
+	return readLive(ctx, livePath, func(ctx context.Context, q querier) (int64, error) {
+		var m sql.NullInt64
+		if err := q.QueryRowContext(ctx, `SELECT max(revision) FROM dashboards`).Scan(&m); err != nil {
+			return 0, fmt.Errorf("reading the highest save count: %w", err)
+		}
+		return m.Int64, nil
+	})
+}
+
+// readTables reads whole tables (where, by table, narrows one).
+func readTables(where map[string]string, tables ...string) func(ctx context.Context, q querier) (groupData, error) {
+	return func(ctx context.Context, q querier) (groupData, error) {
+		d := groupData{}
+		for _, t := range tables {
+			td, err := readTable(ctx, q, t, where[t])
+			if err != nil {
+				return nil, err
+			}
+			d[t] = td
+		}
+		return d, nil
+	}
+}
+
+func readTable(ctx context.Context, q querier, table, where string) (*tableData, error) {
+	cols, err := tableColumns(table)
+	if err != nil {
+		return nil, err
+	}
+	td := &tableData{table: table, cols: cols}
+	if err := eachRow(ctx, q, `SELECT `+strings.Join(cols, ", ")+` FROM `+table+` `+where, func(s scanner) error {
+		vals := make([]any, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := s.Scan(ptrs...); err != nil {
+			return err
+		}
+		td.rows = append(td.rows, vals)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading %s: %w", table, err)
+	}
+	return td, nil
+}
+
+// insertRows writes td's rows into the staged file's table; suffix (an ON CONFLICT) is added to each.
+func insertRows(ctx context.Context, q querier, td *tableData, suffix string) error {
+	marks := strings.TrimSuffix(strings.Repeat("?, ", len(td.cols)), ", ")
+	for _, r := range td.rows {
+		if _, err := q.ExecContext(ctx, `INSERT INTO `+td.table+` (`+strings.Join(td.cols, ", ")+`) VALUES (`+marks+`) `+suffix, r...); err != nil {
+			return fmt.Errorf("writing %s: %w", td.table, err)
+		}
+	}
+	return nil
+}
+
+// tableColumns are a table's columns, from the Go schema.
+func tableColumns(name string) ([]string, error) {
+	tables, err := Schema()
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range tables {
+		if t.Name == name {
+			var cols []string
+			for _, c := range t.Cols {
+				cols = append(cols, c.Name)
+			}
+			return cols, nil
+		}
+	}
+	return nil, fmt.Errorf("no table %s in the schema", name)
+}
+
+// replaceWith is a group write that replaces the staged tables (parents first) with the live rows.
+func replaceWith(tables ...string) func(ctx context.Context, q querier, d groupData, now int64) error {
+	return func(ctx context.Context, q querier, d groupData, _ int64) error {
+		for i := len(tables) - 1; i >= 0; i-- {
+			if _, err := q.ExecContext(ctx, `DELETE FROM `+tables[i]); err != nil {
+				return fmt.Errorf("emptying %s: %w", tables[i], err)
+			}
+		}
+		for _, t := range tables {
+			if err := insertRows(ctx, q, d[t], ``); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
+// writeBackups: the backups list and its pictures. picture_files becomes every live row plus any staged row
+// the restored data needs that live lacks (controller's answer Q1, 2026-11-28; ruling "Missing picture
+// files": such a row whose file is gone is listed as missing, and Check database offers Remove). A live row
+// nothing needs is carried too: the picture sweep decides what goes, not the carry.
+func writeBackups(ctx context.Context, q querier, d groupData, _ int64) error {
+	for _, s := range []string{
+		`DELETE FROM backup_pictures`,
+		`DELETE FROM backups`,
+		`DELETE FROM picture_files WHERE sha256 NOT IN (SELECT picture_sha256 FROM icons WHERE picture_sha256 IS NOT NULL
+  UNION SELECT picture_sha256 FROM backgrounds WHERE picture_sha256 IS NOT NULL)`,
+	} {
+		if _, err := q.ExecContext(ctx, s); err != nil {
+			return fmt.Errorf("clearing the backup's own backups list: %w", err)
+		}
+	}
+	if err := insertRows(ctx, q, d["picture_files"], `ON CONFLICT (sha256) DO UPDATE SET media_type = excluded.media_type,
+  bytes = excluded.bytes, added_at = excluded.added_at`); err != nil {
+		return err
+	}
+	if err := insertRows(ctx, q, d["backups"], ``); err != nil {
+		return err
+	}
+	return insertRows(ctx, q, d["backup_pictures"], ``)
+}
+
+// writeHealth carries the last full check; the damage facts are cleared, because the damage was the
+// replaced database's (review 1, ruling 2, as today: database/attic_versions.go "review M5"), and kept as
+// history in a notice. The restored database is checked at the start (phase 3.6).
+func writeHealth(ctx context.Context, q querier, d groupData, now int64) error {
+	if _, err := q.ExecContext(ctx, `DELETE FROM db_health`); err != nil {
+		return fmt.Errorf("emptying db_health: %w", err)
+	}
+	td := d["db_health"]
+	if len(td.rows) == 0 {
+		return nil
+	}
+	v := map[string]any{}
+	for i, c := range td.cols {
+		v[c] = td.rows[0][i]
+	}
+	if v["last_full_check_at"] != nil {
+		if _, err := q.ExecContext(ctx, `INSERT INTO db_health (id, last_full_check_at, last_full_check) VALUES (1, ?, ?)`,
+			v["last_full_check_at"], v["last_full_check"]); err != nil {
+			return fmt.Errorf("writing db_health: %w", err)
+		}
+	}
+	if v["damaged_at"] == nil {
+		return nil
+	}
+	at, _ := v["damaged_at"].(int64)
+	by, _ := v["damaged_found_by"].(string)
+	detail, _ := v["damage_detail"].(string)
+	return raiseNotice(ctx, q, NewNotice{Kind: "damaged-before-restore", Subject: by, At: now, AboutAt: at, Detail: detail})
+}
+
+// noticeFilter picks the live notices a restore carries: about the install, or of a kind this HOPS doesn't
+// know (decision 12: never dropped); never one the restore replaces with its own (R3).
+func noticeFilter() string {
+	return `(kind IN (` + sqlList(installKinds()) + `) OR kind NOT IN (` + sqlList(knownKinds()) + `)) AND kind NOT IN (` +
+		sqlList(restoreReplaces) + `)`
+}
+
+func readNotices(ctx context.Context, q querier) (groupData, error) {
+	return readTables(map[string]string{
+		"notices":      `WHERE ` + noticeFilter() + ` ORDER BY id`,
+		"notice_items": `WHERE notice_id IN (SELECT id FROM notices WHERE ` + noticeFilter() + `) ORDER BY notice_id, position`,
+	}, "notices", "notice_items")(ctx, q)
+}
+
+// writeNotices: the staged file's notices about the install go; the live ones read come in, with their
+// lists, live winning on the same kind and subject (controller's answer Q3, 2026-11-28). Notices about the
+// data roll back with it.
+func writeNotices(ctx context.Context, q querier, d groupData, _ int64) error {
+	if _, err := q.ExecContext(ctx, `DELETE FROM notices WHERE kind IN (`+sqlList(installKinds())+`)`); err != nil {
+		return fmt.Errorf("clearing the backup's notices about the install: %w", err)
+	}
+	notices, items := d["notices"], d["notice_items"]
+	col := func(td *tableData, name string) int {
+		for i, c := range td.cols {
+			if c == name {
+				return i
+			}
+		}
+		panic("store: no column " + name + " in " + td.table) // the Go schema's own columns: a fault in this file
+	}
+	nID, nKind, nSubject := col(notices, "id"), col(notices, "kind"), col(notices, "subject")
+	iNotice := col(items, "notice_id")
+	newID := map[any]int64{}
+	for _, r := range notices.rows {
+		if _, err := q.ExecContext(ctx, `DELETE FROM notices WHERE kind = ? AND ifnull(subject, '') = ifnull(?, '')`,
+			r[nKind], r[nSubject]); err != nil {
+			return fmt.Errorf("making room for notice %v: %w", r[nID], err)
+		}
+		var cols []string
+		var vals []any
+		for i, c := range notices.cols {
+			if i != nID {
+				cols, vals = append(cols, c), append(vals, r[i])
+			}
+		}
+		res, err := q.ExecContext(ctx, `INSERT INTO notices (`+strings.Join(cols, ", ")+`) VALUES (`+
+			strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", ")+`)`, vals...)
+		if err != nil {
+			return fmt.Errorf("copying notice %v: %w", r[nID], err)
+		}
+		if newID[r[nID]], err = res.LastInsertId(); err != nil {
+			return fmt.Errorf("copying notice %v: %w", r[nID], err)
+		}
+	}
+	for _, r := range items.rows {
+		id, ok := newID[r[iNotice]]
+		if !ok {
+			return fmt.Errorf("a notice's list entry for notice %v, which wasn't read", r[iNotice])
+		}
+		row := append([]any(nil), r...)
+		row[iNotice] = id
+		if err := insertRows(ctx, q, &tableData{table: "notice_items", cols: items.cols, rows: [][]any{row}}, ``); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // checkStaged refuses a staged file that is damaged, not in this HOPS's form (an older one is converted
 // first, design §4.5 2a, phase 2), or without the admin row the restore wrote. It only reads.
@@ -238,176 +544,14 @@ func checkStaged(ctx context.Context, q querier) error {
 	return nil
 }
 
-// keepGoing: a group's live copy couldn't be read; its savepoint was rolled back and the carry goes on.
-type keepGoing struct{ cause error }
-
-func (k *keepGoing) Error() string { return k.cause.Error() }
-
-// inSavepoint runs fn in a savepoint: an error rolls back fn's writes only, and is returned as *keepGoing.
-// If even the rollback fails, the carry can't go on safely: a failure (the restore doesn't happen).
-func inSavepoint(ctx context.Context, q querier, fn func(ctx context.Context, q querier) error) error {
-	if _, err := q.ExecContext(ctx, `SAVEPOINT carry_group`); err != nil {
-		return failure(carryFailed, "starting a carried group", err)
-	}
-	if err := fn(ctx, q); err != nil {
-		if _, rerr := q.ExecContext(ctx, `ROLLBACK TO carry_group`); rerr != nil {
-			return failure(carryFailed, "undoing a carried group that failed ("+err.Error()+")", rerr)
-		}
-		if _, rerr := q.ExecContext(ctx, `RELEASE carry_group`); rerr != nil {
-			return failure(carryFailed, "ending a carried group that failed ("+err.Error()+")", rerr)
-		}
-		return &keepGoing{err}
-	}
-	if _, err := q.ExecContext(ctx, `RELEASE carry_group`); err != nil {
-		return failure(carryFailed, "ending a carried group", err)
-	}
-	return nil
-}
-
-// tableCols are a table's columns, from the Go schema, for copying it.
-func tableCols(name string) (string, error) {
-	tables, err := Schema()
-	if err != nil {
-		return "", err
-	}
-	for _, t := range tables {
-		if t.Name == name {
-			var cols []string
-			for _, c := range t.Cols {
-				cols = append(cols, c.Name)
-			}
-			return strings.Join(cols, ", "), nil
-		}
-	}
-	return "", fmt.Errorf("no table %s in the schema", name)
-}
-
-// copyLive copies every row of the live table into the staged one.
-func copyLive(ctx context.Context, q querier, table, where string) error {
-	cols, err := tableCols(table)
-	if err != nil {
-		return err
-	}
-	if _, err := q.ExecContext(ctx, `INSERT INTO main.`+table+` (`+cols+`) SELECT `+cols+` FROM live.`+table+` `+where); err != nil {
-		return fmt.Errorf("copying %s: %w", table, err)
-	}
-	return nil
-}
-
-// replaceTables is a group that replaces the staged tables (parents first) with the live ones.
-func replaceTables(tables ...string) func(ctx context.Context, q querier) error {
-	return func(ctx context.Context, q querier) error {
-		for i := len(tables) - 1; i >= 0; i-- {
-			if _, err := q.ExecContext(ctx, `DELETE FROM main.`+tables[i]); err != nil {
-				return fmt.Errorf("emptying %s: %w", tables[i], err)
-			}
-		}
-		for _, t := range tables {
-			if err := copyLive(ctx, q, t, ``); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-}
-
-// carryBackups: the backups list and its pictures. picture_files becomes the live rows plus any staged row
-// the restored data needs that live lacks (controller's answer Q1, 2026-11-28; ruling "Missing picture
-// files": such a row whose file is gone is listed as missing, and Check database offers Remove).
-func carryBackups(ctx context.Context, q querier) error {
-	for _, s := range []string{
-		`DELETE FROM main.backup_pictures`,
-		`DELETE FROM main.backups`,
-		`DELETE FROM main.picture_files WHERE sha256 NOT IN (SELECT picture_sha256 FROM main.icons WHERE picture_sha256 IS NOT NULL
-  UNION SELECT picture_sha256 FROM main.backgrounds WHERE picture_sha256 IS NOT NULL)`,
-	} {
-		if _, err := q.ExecContext(ctx, s); err != nil {
-			return fmt.Errorf("clearing the backup's own backups list: %w", err)
-		}
-	}
-	if err := copyLive(ctx, q, "picture_files", `WHERE true ON CONFLICT (sha256) DO UPDATE SET media_type = excluded.media_type,
-  bytes = excluded.bytes, added_at = excluded.added_at`); err != nil {
-		return err
-	}
-	if err := copyLive(ctx, q, "backups", ``); err != nil {
-		return err
-	}
-	return copyLive(ctx, q, "backup_pictures", ``)
-}
-
-// carryNotices: the staged file's notices about the install go; live's notices about the install and of
-// kinds this HOPS doesn't know come in (decision 12: never dropped), live winning on the same kind and
-// subject (controller's answer Q3, 2026-11-28). Notices about the data roll back with it.
-func carryNotices(ctx context.Context, q querier) error {
-	install := sqlList(installKinds())
-	if _, err := q.ExecContext(ctx, `DELETE FROM main.notices WHERE kind IN (`+install+`)`); err != nil {
-		return fmt.Errorf("clearing the backup's notices about the install: %w", err)
-	}
-	type liveNotice struct {
-		id              int64
-		kind            string
-		subject, detail sql.NullString
-		raised          int64
-		count, about    sql.NullInt64
-	}
-	var list []liveNotice
-	if err := eachRow(ctx, q, `SELECT id, kind, subject, raised_at, count, about_at, detail FROM live.notices
-WHERE kind IN (`+install+`) OR kind NOT IN (`+sqlList(knownKinds())+`) ORDER BY id`, func(s scanner) error {
-		var n liveNotice
-		if err := s.Scan(&n.id, &n.kind, &n.subject, &n.raised, &n.count, &n.about, &n.detail); err != nil {
-			return err
-		}
-		list = append(list, n)
-		return nil
-	}); err != nil {
-		return fmt.Errorf("reading the notices: %w", err)
-	}
-	for _, n := range list {
-		if _, err := q.ExecContext(ctx, `DELETE FROM main.notices WHERE kind = ? AND ifnull(subject, '') = ifnull(?, '')`, n.kind, n.subject); err != nil {
-			return fmt.Errorf("making room for notice %d: %w", n.id, err)
-		}
-		r, err := q.ExecContext(ctx, `INSERT INTO main.notices (kind, subject, raised_at, count, about_at, detail) VALUES (?, ?, ?, ?, ?, ?)`,
-			n.kind, n.subject, n.raised, n.count, n.about, n.detail)
-		if err != nil {
-			return fmt.Errorf("copying notice %d: %w", n.id, err)
-		}
-		id, err := r.LastInsertId()
-		if err != nil {
-			return fmt.Errorf("copying notice %d: %w", n.id, err)
-		}
-		if _, err := q.ExecContext(ctx, `INSERT INTO main.notice_items (notice_id, position, subject, detail)
-SELECT ?, position, subject, detail FROM live.notice_items WHERE notice_id = ?`, id, n.id); err != nil {
-			return fmt.Errorf("copying notice %d's list: %w", n.id, err)
-		}
-	}
-	return nil
-}
-
-// raiseRevisions puts every restored dashboard's revision past the live highest, so no save begun before
-// the restore lands on the restored data (its base revision is stale). If the live highest can't be read,
-// the revisions are raised by HOPS's clock in milliseconds: past any count of saves, and said in the result.
-func raiseRevisions(ctx context.Context, q querier, attached bool, now int64, res *CarryResult) error {
-	var by int64
-	err := errors.New("the database HOPS had before couldn't be opened")
-	if attached {
-		var m sql.NullInt64
-		if err = q.QueryRowContext(ctx, `SELECT max(revision) FROM live.dashboards`).Scan(&m); err == nil {
-			by = m.Int64
-		}
-	}
-	if err != nil {
-		by, res.RevisionsGuessed = now, true
-	}
-	if _, err := q.ExecContext(ctx, `UPDATE main.dashboards SET revision = revision + ?`, by); err != nil {
-		return failure(carryFailed, "raising the restored dashboards' save counts", err)
-	}
-	return nil
-}
-
 // listMissingPictures looks for each picture the restored data needs; one whose file isn't there is listed
 // as missing (never cleared, never a failed restore), one that can't be looked for as unchecked; both in a
 // notice in the staged file.
 func listMissingPictures(ctx context.Context, q querier, dir string, now int64, res *CarryResult) error {
+	// An earlier notice of missing pictures was about other data (R3): this restore says its own.
+	if _, err := q.ExecContext(ctx, `DELETE FROM notices WHERE kind IN (`+sqlList(restoreReplaces)+`)`); err != nil {
+		return failure(carryFailed, "clearing an earlier notice of missing pictures", err)
+	}
 	type pic struct{ sha, media string }
 	var pics []pic
 	if err := eachRow(ctx, q, `SELECT sha256, media_type FROM main.picture_files WHERE sha256 IN

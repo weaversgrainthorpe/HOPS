@@ -176,3 +176,20 @@ func TestTheDatabaseKeepsOneNoticePerKindWithNoSubject(t *testing.T) {
 		t.Fatal("a second notice of one kind with no subject was stored")
 	}
 }
+
+func TestNoticeWordsReadWellWithNoSubject(t *testing.T) {
+	for kind, k := range noticeKinds {
+		w := k.Words(ShownNotice{Kind: kind, Count: 1})
+		if strings.Contains(w, `""`) || strings.Contains(w, "  ") || strings.Contains(w, " .") {
+			t.Errorf("%s with no subject: %q", kind, w)
+		}
+	}
+}
+
+func TestEveryBackupReasonHasItsWords(t *testing.T) {
+	for _, r := range BackupReasons {
+		if w := reasonWords(r); strings.Contains(w, "doesn't recognise") {
+			t.Errorf("%s: %q", r, w)
+		}
+	}
+}
