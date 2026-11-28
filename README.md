@@ -313,7 +313,7 @@ from 3.0 or 3.1](USER_GUIDE.md#upgrading-from-30-or-31).
 
 It's automatic. Install v3 over v2 with the same data folder and start it.
 On its first start, HOPS 3 takes a protected backup of the whole v2 database
-(`hops-backup-<date>_pre-v3-migration.db`) before it converts anything. If
+(pinned on Settings › Backups as *Before the upgrade to* that version) before it converts anything. If
 that backup fails, it doesn't convert. The backup is never deleted
 automatically, and it's your way back to 2.2.1. Ticked tiles are set to On and
 unticked ones to Off, so exactly the tiles 2.2.1 checked are checked now. If you started HOPS 2 without `--data`, its data is in

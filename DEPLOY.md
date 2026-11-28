@@ -647,9 +647,10 @@ yours once you sign out. **About HOPS** says which applies.
 ## Upgrading
 
 HOPS backs up its database every time it starts. The first time a newer
-HOPS starts on your data, it first makes a safety backup, before it changes
-anything: pinned, and named *Before the upgrade to* the new version on the
-Backups page (`hops-backup-<date>_pre-upgrade-to-<version>.db.gz`). If it
+release starts on your data (3.2.0 to 3.2.1 or 3.3.0; test builds of the
+same release don't count), it first makes a safety backup, before it changes
+anything: pinned, and named *Before the upgrade to* the new release number
+on the Backups page (`hops-backup-<date>_pre-upgrade-to-<version>.db.gz`). If it
 can't be made, a notice says why, nothing is converted, and HOPS tries again
 each time it starts. Settings, dashboards and uploads are kept across
 upgrades.
@@ -670,7 +671,7 @@ first brings your dashboards to a finer grid (see [Upgrading from 3.0 or
 
 **The upgrade is automatic.** Start 3.2 on your existing data folder. On the
 first start, before it changes anything, HOPS takes a **protected
-backup** (its safety backup before the upgrade) named `hops-backup-<date>_pre-3.2-upgrade.db.gz` in `backups/`. Nothing
+backup**, its safety backup before the upgrade: *Before the upgrade to 3.2.0* on the Backups page, `hops-backup-<date>_pre-upgrade-to-3.2.0.db.gz` in `backups/`. Nothing
 changes on screen: every box keeps its place and size.
 
 - If that backup can't be made, HOPS converts nothing and says so; the data
@@ -678,11 +679,11 @@ changes on screen: every box keeps its place and size.
   (often disk space, or permission to write to `backups/`) and start again.
 - If the conversion fails, nothing is changed; the page names the reason and
   3.1 still opens your data as before. Report the detail shown.
-- A restart does not take another copy while the newest `pre-3.2-upgrade`
-  copy already holds the same dashboards and settings as your current data,
+- A restart does not take another copy while the newest
+  `pre-upgrade-to-3.2.0` copy already holds the same dashboards and settings as your current data,
   so a service that keeps restarting cannot fill the disk with copies. If
   that copy can't be read, HOPS takes a new one and logs a warning.
-- The `pre-3.2-upgrade` backup is never deleted automatically. It is your
+- That backup is never deleted automatically. It is your
   way back to 3.1.0.
 - **Everyone is signed out once.** Backups made before 3.2 hold sign-ins,
   so the first 3.2 start ends every sign-in and renews HOPS's secret keys:
@@ -699,13 +700,13 @@ restore the copy taken before the upgrade (step 3 below). To go back:
 
 1. Stop HOPS.
 2. Unpack the copy: with the 3.2 program still in place, run
-   `hops unpack-backup backups/hops-backup-<date>_pre-3.2-upgrade.db.gz` (on
+   `hops unpack-backup backups/hops-backup-<date>_pre-upgrade-to-3.2.0.db.gz` (on
    Linux, for example, `sudo -u hops /opt/hops/hops unpack-backup
-   /var/lib/hops/backups/hops-backup-<date>_pre-3.2-upgrade.db.gz`). It writes
-   `unpacked-hops-backup-<date>_pre-3.2-upgrade.db` beside it.
+   /var/lib/hops/backups/hops-backup-<date>_pre-upgrade-to-3.2.0.db.gz`). It writes
+   `unpacked-hops-backup-<date>_pre-upgrade-to-3.2.0.db` beside it.
 3. In the data folder, move `hops.db` aside, along with `hops.db-wal` and
    `hops.db-shm` if they are there.
-4. Move `backups/unpacked-hops-backup-<date>_pre-3.2-upgrade.db` into the
+4. Move `backups/unpacked-hops-backup-<date>_pre-upgrade-to-3.2.0.db` into the
    data folder as `hops.db`.
 5. A 3.2 backup never holds the admin password, so give it one: still with
    the 3.2 program, run `hops reset-password` (see [Command-line options](#command-line-options)) and note the temporary password it prints.
@@ -721,24 +722,26 @@ from a newer HOPS.
 
 **The upgrade is automatic.** Start HOPS 3 on your 2.x data folder and it
 converts your dashboards on its first start. Just before it does, it takes a
-**protected backup** of the whole 2.x database, named
-`hops-backup-<date>_pre-v3-migration.db.gz`, in `backups/`. If that backup
+**protected backup** of the whole 2.x database: *Before the upgrade to*
+that version on the Backups page,
+`hops-backup-<date>_pre-upgrade-to-<version>.db.gz` in `backups/` (made by
+3.0 or 3.1: `hops-backup-<date>_pre-v3-migration.db`). If that backup
 can't be made, HOPS does not convert anything.
 
 - The conversion is all-or-nothing. If it can't convert or check the
   result, nothing is changed: HOPS shows *HOPS couldn't migrate your
   configuration* with the reason, instead of your dashboards. The advice
   depends on what failed:
-  - **The conversion:** go back to 2.2.1 using the pre-v3-migration backup
+  - **The conversion:** go back to 2.2.1 using that backup
     (see [Rolling back from 3.x to 2.2.1](#rolling-back-from-3x-to-221)),
     and report the problem with the message shown.
-  - **The pre-v3 backup:** no copy was saved and nothing was converted. The
+  - **That backup:** no copy was saved and nothing was converted. The
     data is untouched and 2.2.1 opens it as before. Fix the cause in the
     message (often disk space, or permission to write to `backups/`), then
     start HOPS 3 again.
   - **Data from a pre-release build of HOPS 3:** it has no update path; the
     message says what to do.
-- The pre-v3-migration backup is never deleted automatically. It is your
+- That backup is never deleted automatically. It is your
   way back to 2.x (see [Rolling back from 3.x to 2.2.1](#rolling-back-from-3x-to-221)).
 - After the upgrade, tiles that had status checks ticked in 2.x are set to
   **On** and the rest to **Off**, so exactly the tiles 2.2.1 checked are
@@ -789,13 +792,13 @@ show empty or broken dashboards). To go back:
 1. Stop HOPS.
 2. If the copy ends in `.db.gz` (made by 3.2 or later), unpack it first with
    the 3.x program still in place: `hops unpack-backup
-   backups/hops-backup-<date>_pre-v3-migration.db.gz`. It writes
-   `unpacked-hops-backup-<date>_pre-v3-migration.db` beside it.
+   backups/hops-backup-<date>_pre-upgrade-to-<version>.db.gz`. It writes
+   `unpacked-hops-backup-<date>_pre-upgrade-to-<version>.db` beside it.
 3. In the data folder, move `hops.db` aside, along with `hops.db-wal` and
    `hops.db-shm` if they are there.
 4. If you unpacked it in step 2, move
-   `backups/unpacked-hops-backup-<date>_pre-v3-migration.db` into the data
-   folder as `hops.db`; otherwise copy
+   `backups/unpacked-hops-backup-<date>_pre-upgrade-to-<version>.db` into
+   the data folder as `hops.db`; otherwise (made by 3.0 or 3.1) copy
    `backups/hops-backup-<date>_pre-v3-migration.db` to `hops.db`.
 5. A copy made by 3.2 or later holds no admin password: still with the 3.x
    program, run `hops reset-password` (see [Command-line options](#command-line-options)) and note the temporary password it prints.
@@ -835,9 +838,9 @@ the Backups page (shown only when it would delete something), which first
 lists exactly what it would delete.
 
 Backups you **create** or **upload**, the safety backups before a restore or a
-factory reset, and the ones taken before an upgrade (**pre-upgrade-to-<version>**;
-for the move from HOPS 2 **pre-v3-migration**, for the 3.2 upgrade
-**pre-3.2-upgrade**) start pinned: never deleted automatically, and not
+factory reset, and the ones taken before an upgrade (*Before the upgrade to*
+the release, **pre-upgrade-to-<version>** in the file name; made by 3.0 or
+3.1: **pre-v3-migration** or **pre-3.2-upgrade**) start pinned: never deleted automatically, and not
 counted. The pin on the right of each row changes it, either way.
 
 Upgrading from 3.0 or 3.1, which had three backup settings: a changed

@@ -17,8 +17,8 @@ background picker and message in HOPS look and read the same.
 
 - **Automatic.** Install 3.2 over 3.0 or 3.1 (or 2.x) with the same data
   folder and start it. Your dashboards move to the finer grid by themselves
-  and look as they did. A protected copy is taken first (`pre-3.2-upgrade`,
-  or `pre-v3-migration` from 2.x), and going back to 3.1 is a restore of it
+  and look as they did. A pinned copy is taken first (*Before the upgrade
+  to 3.2.0* on Settings › Backups), and going back to 3.1 is a restore of it
   (see the [Installation & Deployment Guide](DEPLOY.md#upgrading-from-30-or-31)).
 - **Everyone is signed out once,** so sign-ins kept in older backups can't
   be used.
@@ -28,9 +28,8 @@ background picker and message in HOPS look and read the same.
   any more, so edit mode no longer lists them as unrecognised.
 - **Backups keep one number.** The three backup settings become one,
   **Number of backups kept**: your *Never keep more than* if you had changed
-  it, otherwise 100. Backups you made, added or that HOPS took before a
-  restore, a factory reset, the move from HOPS 2 or the 3.2 upgrade start
-  pinned and don't count; the
+  it, otherwise 100. Backups you made, added or that HOPS took before an
+  upgrade, a restore or a factory reset start pinned and don't count; the
   notice says how many automatic ones the first clean-up deletes, if any.
   That first clean-up waits a day, so you can change the number first.
 - **Older backups still work.** Backups made by 3.1 and older (plain `.db`
@@ -574,15 +573,19 @@ background picker and message in HOPS look and read the same.
   restore or a factory reset), and what **Download** gives. Each backup's row
   shows when it was made, what made it in plain words (*When HOPS started*,
   *Before a change*, *You made it*, *Added from a file*, *Before a restore*,
-  *Before a factory reset*, *Before the move from HOPS 2*, *Before the 3.2
-  upgrade*, *Before the upgrade to 3.2.1* and so on) and its size.
+  *Before a factory reset*, *Before the upgrade to 3.2.0*) and its size.
+  Every upgrade backup has that one name; ones made by 3.0 and 3.1 read
+  *Before the upgrade to HOPS 3* (the move from HOPS 2) and *Before the
+  upgrade to 3.2*.
 - **A safety backup before every upgrade.** The first time a newer HOPS
-  starts on your data, it backs the data up before it changes anything, and
-  pins that backup (*Before the upgrade to* the new version). One upgrade
-  makes one: when the data also needs converting (from HOPS 2, or a 3.0 or
-  3.1 layout), this is the backup before the conversion. If it can't be
-  made, a notice says why, nothing is converted, and HOPS tries again each
-  time it starts. Restarting the same version makes none.
+  release starts on your data (3.2.0 to 3.2.1 or 3.3.0; test builds of the
+  same release don't count), it backs the data up before it changes
+  anything, and pins that backup (*Before the upgrade to* the new release
+  number). One upgrade makes one: when the data also needs converting (from
+  HOPS 2, or a 3.0 or 3.1 layout), this is the backup before the
+  conversion. If it can't be made, a notice says why, nothing is converted,
+  and HOPS tries again each time it starts. Restarting the same release
+  makes none.
 - **Pin a backup to keep it.** "HOPS keeps every backup you pin, plus your
   newest N others", where N is **Number of backups kept** (100 by default).
   The pin on the right of each row keeps a backup until you delete it, and a

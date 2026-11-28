@@ -3491,9 +3491,9 @@ The page starts with what a backup holds, when HOPS takes one, what
 **Download** gives, the rule it keeps backups by, and what **Add a backup from
 a file** does. Then each backup has its own row: when it was made, what made
 it (*When HOPS started*, *Before a change*, *You made it*, *Added from a file*,
-*Before a restore*, *Before a factory reset*, *Before the move from HOPS 2*,
-*Before the 3.2 upgrade*, *Before the upgrade to* a later version, or *Other*
-for a file HOPS doesn't recognise), and
+*Before a restore*, *Before a factory reset*, *Before the upgrade to* and the
+release number, or *Other* for a file HOPS doesn't recognise; ones made by
+3.0 or 3.1 read *Before the upgrade to HOPS 3* or *Before the upgrade to 3.2*), and
 its size. On the right are **Download**, **Restore**, **Delete** and the pin.
 
 - **Create backup**: make one now.
@@ -4320,13 +4320,13 @@ they always showed as their folder tile anyway). A few things do change:
   notice says how many and links to the list (see [Pictures HOPS
   removed](#pictures-hops-removed)).
 
-Just before it converts anything, HOPS takes a **protected backup**, named
-`hops-backup-<date>_pre-3.2-upgrade.db`. It is never deleted
+Before it changes anything, HOPS takes a **protected backup**, pinned in
+**Settings › Backups** as *Before the upgrade to 3.2.0*. It is never deleted
 automatically. If that backup can't be made, HOPS converts nothing and says
 so on the page: your data is untouched and 3.1 opens it as before. If the
 conversion itself fails, nothing is changed either; the page names the
 reason, and HOPS 3.1 still opens your data as before. A restart doesn't pile
-up more copies: when the newest `pre-3.2-upgrade` copy already holds the same
+up more copies: when the newest such copy already holds the same
 dashboards and settings as your current data, HOPS reuses it. If that copy
 can't be read, HOPS takes a new one and notes it in the log.
 
@@ -4345,8 +4345,8 @@ starts with your existing data folder. You don't need to export or import
 anything.
 
 1. Before it converts anything, HOPS takes a **protected backup** of the
-   whole HOPS 2 database, named
-   `hops-backup-<date>_pre-v3-migration.db`. It is never deleted
+   whole HOPS 2 database, pinned in **Settings › Backups** as *Before the
+   upgrade to* that version. It is never deleted
    automatically, and it is your way back to HOPS 2.
 2. If that backup fails, HOPS **refuses to convert**. Your HOPS 2 data is
    left exactly as it was, and HOPS shows *HOPS couldn't update your
@@ -4355,8 +4355,8 @@ anything.
    (often disk space, or HOPS not being allowed to write to its backups
    folder), then start HOPS 3 again.
 3. If the conversion itself fails, nothing is changed either. The same page
-   shows the reason and tells you to go back to HOPS 2.2.1 using the
-   pre-v3-migration backup (see [Rolling back from 3.x to
+   shows the reason and tells you to go back to HOPS 2.2.1 using that
+   backup (see [Rolling back from 3.x to
    2.2.1](DEPLOY.md#rolling-back-from-3x-to-221)), and to report the
    problem with the message shown.
 4. **Started HOPS 2 without `--data`?** HOPS 2 kept its data in `../data`
@@ -4498,16 +4498,16 @@ See [Upgrading from HOPS 2](#upgrading-from-hops-2). Your data was not
 changed. What the page advises depends on why it failed:
 
 - **The conversion failed:** to keep using HOPS meanwhile, go back to HOPS
-  2.2.1 with the `pre-v3-migration.db` backup (see [Rolling back from 3.x to
+  2.2.1 with the backup taken before the upgrade (see [Rolling back from 3.x to
   2.2.1](DEPLOY.md#rolling-back-from-3x-to-221)), and report the problem
   with the message shown.
-- **The pre-v3 backup failed:** no copy was saved and nothing was
+- **That backup failed:** no copy was saved and nothing was
   converted. Your data is untouched and HOPS 2.2.1 opens it as before. Fix
   the cause in the message, then start HOPS 3 again.
 - **The data is from a pre-release build of HOPS 3:** that data has no
   update path; the message says what to do.
 - **Updating from 3.0 or 3.1 failed:** nothing was changed, and a copy
-  ending `pre-3.2-upgrade` is in **Settings › Backups**. HOPS 3.1 still
+  named *Before the upgrade to 3.2.0* is in **Settings › Backups**. HOPS 3.1 still
   opens your data, so you can go back to it (see [Upgrading from 3.0 or
   3.1](#upgrading-from-30-or-31)).
 - **The pre-3.2 copy couldn't be saved:** nothing was converted; fix the
