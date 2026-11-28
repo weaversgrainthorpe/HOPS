@@ -8,7 +8,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
-// The naming rule for copies, the same as the editor's (frontend/src/lib/editor/copyName.ts). A
+// The naming rule for copies. Twin of the editor's copyName (frontend/src/lib/editor/copyName.ts);
+// shared cases: backend/internal/api/testdata/copy_name_cases.json. A
 // copy to another dashboard (Copy in Move or copy to…, or a Paste there) keeps its name unless
 // the place it lands in already holds one of the same kind with that name; then it becomes
 // "<name> (Copy)", "<name> (Copy 2)", and so on. A copy of a copy is numbered, never

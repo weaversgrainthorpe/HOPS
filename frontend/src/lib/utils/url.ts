@@ -1,9 +1,11 @@
 // URL validation and safe opening utilities
 import { logWarn } from '$lib/utils/errors';
+import { TILE_SAFE_SCHEMES } from '$lib/generated/lists';
 
 /**
  * Validates a URL string and returns whether it's safe to open.
- * Allows http, https, and common protocols.
+ * Allows http, https, and common protocols. Twin of the server's configdoc.ValidTileURL; shared cases:
+ * backend/internal/configdoc/testdata/tile_url_cases.json.
  */
 export function isValidUrl(url: string): boolean {
   if (!url || typeof url !== 'string') {
@@ -23,9 +25,8 @@ export function isValidUrl(url: string): boolean {
     return false;
   }
 
-  // Allow common safe protocols
-  const safeProtocols = ['http://', 'https://', 'ftp://', 'ftps://', 'ssh://', 'mailto:'];
-  if (safeProtocols.some(protocol => lowerUrl.startsWith(protocol))) {
+  // Allow common safe protocols (the server's list, generated: configdoc.TileSafeSchemes)
+  if (TILE_SAFE_SCHEMES.some(protocol => lowerUrl.startsWith(protocol))) {
     try {
       // "http://" or "ssh://" with no host can never open.
       return new URL(trimmedUrl).host !== '' || lowerUrl.startsWith('mailto:');

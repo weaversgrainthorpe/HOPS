@@ -12,6 +12,7 @@
   import { toast } from '$lib/stores/toast';
   import { createScan, FieldError, listSettings, suggestDiscoveryCIDR } from '$lib/utils/api';
   import { DOMAIN_HELP, DOMAIN_KEY, DOMAIN_PLACEHOLDER, OLD_DOMAIN_NOTE, normaliseDomain } from '$lib/settings/domainLinks';
+  import { effectiveHostCount, ipToInt, parseTarget, targetSets } from '$lib/settings/discoveryTargets';
 
   // Targets are chips — each chip is a CIDR ("10.0.0.0/24"), a range
   // ("10.0.0.1-50" shorthand or "10.0.0.1-10.0.0.50" full), or a single
@@ -124,16 +125,6 @@
     }
   }
 
-  // Strip a leading `!` or `NOT ` exclusion marker — used by both the
-  // chip parser and the validator. Returns `{exclude, body}` so the
-  // caller can validate the IP form without the marker in the way and
-  // re-apply the prefix to the chip text.
-  function parseTarget(v: string): { exclude: boolean; body: string } {
-    let s = v.trim();
-    if (s.startsWith('!')) return { exclude: true, body: s.slice(1).trim() };
-    if (/^not\s/i.test(s)) return { exclude: true, body: s.replace(/^not\s+/i, '').trim() };
-    return { exclude: false, body: s };
-  }
 
   // Permissive client-side check covering the three accepted forms.
   // The server runs strict validation on submit; this is just to gate
@@ -186,76 +177,11 @@
 
   const includeCount = $derived(targets.filter((t) => !parseTarget(t).exclude).length);
 
-  // ---- effective-host-count math ----------------------------------------
-  // Expand each chip to a set of 32-bit IPv4 integers and compute
-  // (union of includes) − (union of excludes). Mirrors the backend's
-  // expandTargets so the user sees the same count the scan will use.
+  // The effective host count: (union of includes) − (union of excludes), as the server's
+  // expandTargets counts it ($lib/settings/discoveryTargets).
+  const rangeSets = $derived(targetSets(targets));
 
-  function ipToInt(ip: string): number {
-    const parts = ip.split('.').map(Number);
-    if (parts.length !== 4 || parts.some((p) => isNaN(p) || p < 0 || p > 255)) return NaN;
-    // Force unsigned 32-bit so |0 doesn't turn bit 31 negative.
-    return (((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]) >>> 0);
-  }
-
-  function expandChip(chipText: string, out: Set<number>): boolean {
-    const { body } = parseTarget(chipText);
-    const s = body.trim();
-    if (!s) return false;
-    if (s.includes('/')) {
-      const m = /^((?:\d{1,3}\.){3}\d{1,3})\/(\d{1,2})$/.exec(s);
-      if (!m) return false;
-      const base = ipToInt(m[1]);
-      const prefix = Number(m[2]);
-      if (isNaN(base) || prefix < 0 || prefix > 32) return false;
-      const hostBits = 32 - prefix;
-      if (hostBits > 16) return false; // backend caps at /16; bail out
-      const mask = hostBits === 32 ? 0 : (0xffffffff << hostBits) >>> 0;
-      const start = (base & mask) >>> 0;
-      const count = 2 ** hostBits;
-      const includeAll = prefix >= 31;
-      const first = includeAll ? 0 : 1;
-      const last = includeAll ? count : count - 1;
-      for (let i = first; i < last; i++) out.add((start + i) >>> 0);
-      return true;
-    }
-    if (s.includes('-')) {
-      const [a, b] = s.split('-').map((p) => p.trim());
-      const start = ipToInt(a);
-      if (isNaN(start)) return false;
-      let end: number;
-      if (/^\d{1,3}$/.test(b)) {
-        const last = Number(b);
-        if (last < 0 || last > 255) return false;
-        end = ipToInt(a.replace(/\.\d+$/, `.${last}`));
-      } else {
-        end = ipToInt(b);
-      }
-      if (isNaN(end) || end < start) return false;
-      for (let i = start; i <= end; i++) out.add(i >>> 0);
-      return true;
-    }
-    const single = ipToInt(s);
-    if (isNaN(single)) return false;
-    out.add(single);
-    return true;
-  }
-
-  const rangeSets = $derived.by(() => {
-    const includes = new Set<number>();
-    const excludes = new Set<number>();
-    for (const t of targets) {
-      const { exclude } = parseTarget(t);
-      expandChip(t, exclude ? excludes : includes);
-    }
-    return { includes, excludes };
-  });
-
-  const effectiveCount = $derived.by(() => {
-    let count = 0;
-    for (const ip of rangeSets.includes) if (!rangeSets.excludes.has(ip)) count++;
-    return count;
-  });
+  const effectiveCount = $derived(effectiveHostCount(rangeSets));
 
   // Task 116: every scan also checks this computer's gateway (usually the router), even outside the
   // range, unless it is Listen only, covers only this computer (127.x), or skips the gateway with !.

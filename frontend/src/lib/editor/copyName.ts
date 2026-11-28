@@ -1,6 +1,7 @@
 /**
  * The one naming rule for copies (Task 31), for tiles, folders and tabs alike. The server's
- * transfer (backend/internal/api/copyname.go) follows the same rule for copies to another dashboard.
+ * transfer follows the same rule for copies to another dashboard. Twin of the server's copyName
+ * (backend/internal/api/copyname.go); shared cases: backend/internal/api/testdata/copy_name_cases.json.
  *
  * - Duplicate (`always`): the copy is "<name> (Copy)"; when that is taken in the same place
  *   (`taken`: the names of the same kind there), "<name> (Copy 2)", then 3, and so on.

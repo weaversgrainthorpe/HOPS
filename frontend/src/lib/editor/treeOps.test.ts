@@ -10,6 +10,7 @@ import {
 } from './treeOps';
 import type { Container, FolderNode, LayoutDashboard, LayoutNode, Placement } from '../types/layout';
 import pushCases from '../../../../backend/internal/configdoc/testdata/push_below_cases.json';
+import freeCellCases from '../../../../backend/internal/api/testdata/first_free_cell_cases.json';
 
 /** A placement in 3.1 cells, doubled onto the 48-column grid. */
 const p = (x: number, y: number, w = 1, h = 1, z?: number): Placement =>
@@ -604,5 +605,20 @@ describe('duplicateTab', () => {
   });
   it('refuses an unknown tab', () => {
     expect(() => duplicateTab(dash(), 'nope', new Set())).toThrow(TreeOpError);
+  });
+});
+
+// THE first-free-place rule's shared cases, run by the server's tests too (decision 16):
+// backend/internal/api/testdata/first_free_cell_cases.json.
+describe('firstFreeCell: the shared cases (first_free_cell_cases.json)', () => {
+  it("gives the server's place for every case", () => {
+    expect(freeCellCases.cases.length).toBeGreaterThan(0);
+    for (const c of freeCellCases.cases) {
+      const root = {
+        columns: 48,
+        children: c.taken.map((p, i) => ({ kind: 'tile', id: `t${i}`, name: '', url: '', icon: '', openMode: 'newtab', placement: p }))
+      } as unknown as Container;
+      expect(firstFreeCell(root, c.w, c.h), c.why).toEqual(c.want);
+    }
   });
 });

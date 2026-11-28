@@ -1,0 +1,21 @@
+{
+  "_comment": "THE naming rule for copies (Task 31): the name a copy gets in a place whose names of the same kind are `taken`. `always` is Duplicate's rule (always \"(Copy)\"); false is Paste, Copy and a copy to another dashboard (renamed only when the name is taken). The server's copy (backend/internal/api/copyname.go copyName) and the browser's (frontend/src/lib/editor/copyName.ts copyName) are two copies of the rule (decision 16): both sides' tests run every case here.",
+  "cases": [
+    { "name": "Router", "taken": ["Router"], "always": true, "want": "Router (Copy)" },
+    { "name": "Router", "taken": ["Router", "Router (Copy)"], "always": true, "want": "Router (Copy 2)" },
+    { "name": "Router", "taken": ["Router", "Router (Copy)", "Router (Copy 2)"], "always": true, "want": "Router (Copy 3)" },
+    { "name": "Router (Copy)", "taken": ["Router", "Router (Copy)"], "always": true, "want": "Router (Copy 2)" },
+    { "name": "Router (Copy 2)", "taken": ["Router", "Router (Copy)", "Router (Copy 2)"], "always": true, "want": "Router (Copy 3)" },
+    { "name": "Router (copy 7)", "taken": [], "always": true, "want": "Router (Copy)" },
+    { "name": "Router", "taken": ["Router", "Router (Copy)", "Router (Copy 3)"], "always": true, "want": "Router (Copy 2)" },
+    { "name": "Router", "taken": ["NAS"], "always": false, "want": "Router" },
+    { "name": "Router", "taken": ["Router"], "always": false, "want": "Router (Copy)" },
+    { "name": "Router", "taken": ["Router", "Router (Copy)"], "always": false, "want": "Router (Copy 2)" },
+    { "name": "  Router  ", "taken": ["NAS"], "always": false, "want": "  Router  " },
+    { "name": "  Router  ", "taken": ["Router"], "always": false, "want": "Router (Copy)" },
+    { "name": "", "taken": [""], "always": true, "want": "" },
+    { "name": "   ", "taken": [], "always": true, "want": "   " },
+    { "name": "(Copy)", "taken": ["(Copy)"], "always": true, "want": "(Copy) (Copy)" },
+    { "name": "Router", "taken": [], "always": true, "want": "Router (Copy)" }
+  ]
+}

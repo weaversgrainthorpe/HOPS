@@ -1768,6 +1768,8 @@ const maxScanHosts = 65536
 // error. Whitespace around commas and within targets is trimmed.
 // Overlapping targets are deduplicated. Network/broadcast addresses
 // of /30+ CIDRs are excluded in line with usual scan-tool behaviour.
+// Twin of the New scan page's count (frontend/src/lib/settings/discoveryTargets.ts);
+// shared cases: backend/internal/discovery/testdata/target_count_cases.json.
 func expandTargets(input string) ([]string, error) {
 	includes := make(map[string]struct{})
 	excludes := make(map[string]struct{})

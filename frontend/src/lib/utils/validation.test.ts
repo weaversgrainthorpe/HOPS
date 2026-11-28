@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { validatePassword, validateMatch } from './validation';
+import newPasswordCases from '../../../../backend/internal/auth/testdata/new_password_cases.json';
 
 describe('validatePassword', () => {
 	it('rejects empty password', () => {
@@ -96,5 +97,18 @@ describe('validateNewPassword', () => {
     expect(validateNewPassword('x'.repeat(72)).valid).toBe(true);
     expect(validateNewPassword('x'.repeat(73))).toEqual({ valid: false, message: 'Password must be at most 72 characters' });
     expect(validateNewPassword('é'.repeat(37)).valid).toBe(false); // 74 bytes
+  });
+});
+
+// THE new-password rule's shared cases, run by the server's tests too (decision 16):
+// backend/internal/auth/testdata/new_password_cases.json.
+
+describe('validateNewPassword: the shared cases (new_password_cases.json)', () => {
+  it('gives the server\'s answer for every case', async () => {
+    const { validateNewPassword } = await import('./validation');
+    expect(newPasswordCases.cases.length).toBeGreaterThan(0);
+    for (const c of newPasswordCases.cases as { text: string; repeat?: number; valid: boolean; why: string }[]) {
+      expect(validateNewPassword(c.text.repeat(c.repeat ?? 1)).valid, c.why).toBe(c.valid);
+    }
   });
 });

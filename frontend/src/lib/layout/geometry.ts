@@ -295,6 +295,7 @@ export const FOLDER_CHROME = {
  * short for its items at their size: it is still drawn at its stored size, in view and edit mode alike (Task 38);
  * what does not fit pages, and an item that can't be drawn at its size is drawn smaller and named.
  * Twin of configdoc.FolderMinCellsOf for an empty folder.
+ * Shared cases: backend/internal/configdoc/testdata/folder_min_cases.json.
  */
 export function minOpenFolderCells(contentSize: unknown): { w: number; h: number } {
   const span = sizeSpan(contentSize);
@@ -307,6 +308,7 @@ export function minOpenFolderCells(contentSize: unknown): { w: number; h: number
  * The largest item one level of `folder` shows (its page holds at least one of it): a one-size folder
  * (itemSizing missing or 'one') its contents size; an own-size folder its largest item's own size, or
  * its contents size when it is empty. Twin of configdoc.levelItemSize.
+ * Shared cases: backend/internal/configdoc/testdata/folder_min_cases.json.
  */
 export function levelItemSize(f: FolderNode): ItemSize {
   const kids = Array.isArray(f.content?.children) ? f.content.children : [];
@@ -327,6 +329,7 @@ export function levelItemSize(f: FolderNode): ItemSize {
  * for one row of its tiles at their size and its whole title bar (ruling E). Empty: one item of its
  * contents size. Twin of configdoc.itemsMinCells (which always counts NESTED_BAR_MIN_CELLS; the
  * renderer passes the fewer cells its bar needs at the screen's real cell, inPlace.barMinCols).
+ * Shared cases: backend/internal/configdoc/testdata/folder_min_cases.json.
  */
 export function itemsMinCells(f: FolderNode, barCells: number = NESTED_BAR_MIN_CELLS): { w: number; h: number } {
   const kids = Array.isArray(f.content?.children) ? f.content.children : [];
@@ -353,6 +356,7 @@ export function itemsMinCells(f: FolderNode, barCells: number = NESTED_BAR_MIN_C
  * The smallest open box of `folder` on a tab: its bar, tab allowance, border, padding and page bar
  * (minOpenFolderCells' chrome) around the room its items need (itemsMinCells: one of its largest, and
  * a folder inside it open with one row of its tiles, at every depth). Twin of configdoc.FolderMinCellsOf.
+ * Shared cases: backend/internal/configdoc/testdata/folder_min_cases.json.
  */
 export function folderMinCells(folder: FolderNode): { w: number; h: number } {
   const m = itemsMinCells(folder);

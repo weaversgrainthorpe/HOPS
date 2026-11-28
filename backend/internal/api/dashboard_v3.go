@@ -1512,10 +1512,11 @@ func renderableNode(n configdoc.Obj) bool {
 	return true
 }
 
-// place is the Go twin of the frontend's firstFreeCell (treeOps.ts): the
-// first w x h position overlapping nothing, scanning row-major one cell at a
-// time, recorded as taken. Width is capped at the column count and w and h
-// are clamped to at least 1, as the frontend does; from's z is carried.
+// place is the first w x h position overlapping nothing, scanning row-major
+// one cell at a time, recorded as taken. Width is capped at the column count
+// and w and h are clamped to at least 1, as the frontend does; from's z is
+// carried. Twin of the frontend's firstFreeCell (treeOps.ts); shared cases:
+// backend/internal/api/testdata/first_free_cell_cases.json.
 func (fs *freeSpace) place(w, h float64, from configdoc.Obj) configdoc.Obj {
 	return fs.placeFrom(0, w, h, from)
 }

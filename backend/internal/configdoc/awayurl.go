@@ -11,14 +11,19 @@ import (
 // tile has none and opens url everywhere. Status checks always use url.
 const AwayURLKey = "awayUrl"
 
-// tileSafeSchemes is the scheme allow-list, the twin of isValidUrl in
-// frontend/src/lib/utils/url.ts.
-var tileSafeSchemes = []string{"http://", "https://", "ftp://", "ftps://", "ssh://", "mailto:"}
+// TileSafeSchemes is the scheme allow-list, written once here: the browser's
+// isValidUrl (frontend/src/lib/utils/url.ts) uses the generated copy
+// (frontend/src/lib/generated/lists.ts TILE_SAFE_SCHEMES). The rule itself,
+// ValidTileURL, is a twin of isValidUrl; shared cases:
+// backend/internal/configdoc/testdata/tile_url_cases.json.
+var TileSafeSchemes = []string{"http://", "https://", "ftp://", "ftps://", "ssh://", "mailto:"}
 
 // ValidTileURL reports whether u is a tile address HOPS will open: an
 // allow-listed scheme that parses, a protocol-relative or root-relative path,
 // or a bare host (opened as https). Any other scheme (javascript:, data:,
-// file:, …) is refused. It mirrors isValidUrl in the frontend.
+// file:, …) is refused. Twin of the browser's isValidUrl
+// (frontend/src/lib/utils/url.ts); shared cases:
+// backend/internal/configdoc/testdata/tile_url_cases.json.
 func ValidTileURL(u string) bool {
 	s := strings.TrimSpace(u)
 	if s == "" {
@@ -30,7 +35,7 @@ func ValidTileURL(u string) bool {
 			return false
 		}
 	}
-	for _, p := range tileSafeSchemes {
+	for _, p := range TileSafeSchemes {
 		if strings.HasPrefix(lower, p) {
 			u, err := url.Parse(s)
 			// "http://" with no host can never open (the browser refuses it too).
@@ -39,7 +44,7 @@ func ValidTileURL(u string) bool {
 	}
 	// A scheme with its colon missing ("http//host") is a typo, not a host
 	// called "http".
-	for _, p := range tileSafeSchemes {
+	for _, p := range TileSafeSchemes {
 		if name, ok := strings.CutSuffix(p, "://"); ok && strings.HasPrefix(lower, name+"//") {
 			return false
 		}

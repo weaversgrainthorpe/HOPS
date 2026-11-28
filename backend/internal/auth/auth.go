@@ -78,7 +78,10 @@ var (
 	ErrPasswordUnchanged      = errors.New("The new password must be different from the current one. Nothing was changed.")
 )
 
-// ValidateNewPassword applies the password policy.
+// ValidateNewPassword applies the password policy: 8 to 72 characters, the
+// maximum counted in bytes as bcrypt counts them. Twin of the browser's
+// validateNewPassword (frontend/src/lib/utils/validation.ts); shared cases:
+// backend/internal/auth/testdata/new_password_cases.json.
 func ValidateNewPassword(newPassword string) error {
 	if utf8.RuneCountInString(newPassword) < MinPasswordLength {
 		return ErrPasswordTooShort

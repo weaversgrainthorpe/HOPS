@@ -8,8 +8,9 @@ import { statusFallbackText, developerRefusalText } from './answerText';
 
 const API_BASE = '/api';
 
-/** One megabyte as HOPS shows it: 1,048,576 bytes (matches the server). */
-export const MB = 1048576;
+/** One megabyte as HOPS shows it: 1,048,576 bytes (the server's settings.MB, generated). */
+export { MB } from '$lib/generated/settings';
+import { MB } from '$lib/generated/settings';
 
 export type UploadKind = 'import' | 'background' | 'icon' | 'backup';
 

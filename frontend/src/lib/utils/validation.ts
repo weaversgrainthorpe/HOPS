@@ -61,9 +61,9 @@ export function validateMatch(value: string, matchValue: string, fieldName = 'va
 }
 
 /**
- * THE rule for a new admin password (Task 187 review F6), the same as the server's auth.ValidateNewPassword:
- * 8 to 72 characters, the maximum counted in bytes as bcrypt counts them. Change password and the Restore
- * dialog both use it, with the same messages.
+ * THE rule for a new admin password (Task 187 review F6): 8 to 72 characters, the maximum counted in bytes
+ * as bcrypt counts them. Change password and the Restore dialog both use it, with the same messages.
+ * Twin of auth.ValidateNewPassword; shared cases: backend/internal/auth/testdata/new_password_cases.json.
  */
 export function validateNewPassword(password: string): ValidationResult {
   const v = validatePassword(password, { minLength: 8 });

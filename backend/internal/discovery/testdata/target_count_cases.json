@@ -1,0 +1,20 @@
+{
+  "_comment": "THE number of addresses a network scan tries for its targets (Settings › Discovery › New scan): every included address that isn't excluded (a `!` or `NOT ` before a target excludes it), each counted once; a CIDR of /30 or larger leaves out its network and broadcast addresses, /31 and /32 keep every address. The server's expandTargets (backend/internal/discovery/orchestrator.go) and the New scan page's count (frontend/src/lib/settings/discoveryTargets.ts) are two copies of the rule (decision 16): both sides' tests run every case here. `targets` is the comma-separated list the server is sent; `count` how many addresses it tries.",
+  "cases": [
+    { "targets": "192.168.1.10", "count": 1 },
+    { "targets": "192.168.1.0/24", "count": 254 },
+    { "targets": "192.168.1.0/30", "count": 2 },
+    { "targets": "192.168.1.0/31", "count": 2 },
+    { "targets": "192.168.1.5/32", "count": 1 },
+    { "targets": "192.168.1.10-20", "count": 11 },
+    { "targets": "192.168.1.10-192.168.1.20", "count": 11 },
+    { "targets": "192.168.1.250-192.168.2.5", "count": 12 },
+    { "targets": "192.168.1.0/24, !192.168.1.8-12", "count": 249 },
+    { "targets": "192.168.1.0/24, NOT 192.168.1.1", "count": 253 },
+    { "targets": "192.168.1.0/24, not 192.168.1.0/30", "count": 252 },
+    { "targets": "192.168.1.10, 192.168.1.10", "count": 1 },
+    { "targets": "192.168.1.0/28, 192.168.1.5-6", "count": 14 },
+    { "targets": "192.168.1.20, 192.168.1.10-12, !192.168.1.11", "count": 3 },
+    { "targets": "192.168.0.0/16", "count": 65534 }
+  ]
+}

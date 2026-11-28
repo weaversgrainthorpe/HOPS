@@ -70,8 +70,10 @@ func tileTri(tile Obj) tri {
 // IsCheckableTile reports whether a tile could ever be probed: not a note,
 // not an SSH script tile (it runs a script on the viewer's computer, nothing to probe),
 // and with a non-empty URL. The checker skips every other tile whatever its
-// setting, so the frontend's isCheckableTile twin (the Blocked status checks
-// report) skips them too.
+// setting, so the frontend's isCheckableTile (the Blocked status checks
+// report) skips them too. Twin of the browser's isCheckableTile
+// (frontend/src/lib/editor/statusChecks.ts); shared cases:
+// backend/internal/configdoc/testdata/checkable_tile_cases.json.
 func IsCheckableTile(tile Obj) bool {
 	if t, _ := tile["type"].(string); t == "note" || t == "sshScript" {
 		return false

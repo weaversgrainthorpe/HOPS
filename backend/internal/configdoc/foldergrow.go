@@ -102,7 +102,7 @@ func rectsOverlap(a, b [4]int) bool {
 
 // pushAside moves the placed siblings of mover (mover < 0: none) that
 // overlap target, by THE tab push rule (ruling K; twin of treeOps.ts
-// pushAside, shared cases in testdata/push_below_cases.json): each goes
+// pushAside; shared cases: backend/internal/configdoc/testdata/push_below_cases.json): each goes
 // directly below the target (its top = the target's bottom, its own x, same
 // size), and whatever it then overlaps is pushed down below it, and so on
 // (cascade). Items settle top-down, ties in reading order (y, x, index); a

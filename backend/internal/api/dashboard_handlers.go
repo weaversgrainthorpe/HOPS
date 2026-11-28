@@ -197,10 +197,12 @@ func storedDashboards(doc configdoc.Obj) map[string]configdoc.Obj {
 func normPath(p string) string { return "/" + strings.TrimLeft(p, "/") }
 
 // dashboardPathProblem says why p cannot be stored as a dashboard path (a
-// sentence, the same words as the frontend's dashboardPathProblem), or ""
+// sentence), or ""
 // when it is fine. A backslash or an ASCII control character can make a
 // browser resolve the path off-origin; leading/trailing whitespace is
-// invisible and ambiguous.
+// invisible and ambiguous. Twin of the browser's dashboardPathProblem
+// (frontend/src/lib/utils/dashboardPath.ts), with the same words; shared
+// cases: backend/internal/api/testdata/dashboard_name_path_rules.json.
 func dashboardPathProblem(p string) string {
 	if p != strings.TrimSpace(p) {
 		return "Remove the spaces at the start or end of the address"

@@ -1,0 +1,14 @@
+{
+  "_comment": "THE 'could this tile ever be probed' rule: not a note, not an SSH script tile, and with a non-empty address. The server's configdoc.IsCheckableTile (statuschecks.go) and the browser's isCheckableTile (frontend/src/lib/editor/statusChecks.ts) are two copies of the rule (decision 16): both sides' tests run every case here. A null tile is no tile.",
+  "cases": [
+    { "tile": { "kind": "tile", "url": "http://a" }, "want": true },
+    { "tile": { "kind": "tile", "type": "link", "url": "http://a" }, "want": true },
+    { "tile": { "kind": "tile", "type": "note", "url": "http://a" }, "want": false },
+    { "tile": { "kind": "tile", "type": "sshScript", "url": "http://a" }, "want": false },
+    { "tile": { "kind": "tile", "type": "note" }, "want": false },
+    { "tile": { "kind": "tile", "url": "" }, "want": false },
+    { "tile": { "kind": "tile" }, "want": false },
+    { "tile": { "kind": "tile", "url": 7 }, "want": false },
+    { "tile": null, "want": false }
+  ]
+}

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { copyBase, copyName, copyNames } from './copyName';
 import { copyNodes, duplicateNode, duplicateTab, moveNodes, pasteSnapshot } from './treeOps';
 import type { LayoutDashboard, LayoutNode } from '../types/layout';
+import copyNameCases from '../../../../backend/internal/api/testdata/copy_name_cases.json';
 
 // Task 31: one naming rule for every copy. Duplicate always says "(Copy)"; Paste and Copy only when
 // the name is taken there; Cut and Move never rename.
@@ -141,5 +142,16 @@ describe('showSafely (Task 31 fix round 1)', () => {
     expect(msgs).toHaveLength(2);
     expect(msgs[0]).toMatch(/copy was made, but HOPS couldn't take you to it/);
     expect(msgs.some((m) => /Animations/.test(m))).toBe(false);
+  });
+});
+
+// THE copy-naming rule's shared cases, run by the server's tests too (decision 16):
+// backend/internal/api/testdata/copy_name_cases.json.
+describe('copyName: the shared cases (copy_name_cases.json)', () => {
+  it("gives the server's name for every case", () => {
+    expect(copyNameCases.cases.length).toBeGreaterThan(0);
+    for (const c of copyNameCases.cases) {
+      expect(copyName(c.name, c.taken, c.always), `${JSON.stringify(c.name)} in ${JSON.stringify(c.taken)}`).toBe(c.want);
+    }
   });
 });

@@ -907,7 +907,11 @@ export function deleteTab(d: LayoutDashboard, tabId: string): LayoutDashboard {
 
 // ---------------------------------------------------------------- free cells / reflow (tab level)
 
-/** First position of size w x h on tab root `c` that overlaps nothing: row-major, one cell at a time. */
+/**
+ * First position of size w x h on tab root `c` that overlaps nothing: row-major, one cell at a time.
+ * Twin of the server's freeSpace.place (backend/internal/api/dashboard_v3.go); shared cases:
+ * backend/internal/api/testdata/first_free_cell_cases.json.
+ */
 export function firstFreeCell(c: Container, w: number, h: number): Placement {
   const cols = containerColumns(c);
   const cw = Math.min(Math.max(1, Math.floor(w) || 1), cols);
@@ -935,9 +939,9 @@ export function firstFreeCell(c: Container, w: number, h: number): Placement {
  * so the result never overlaps and an item is never sent to the bottom of the tab when a gap
  * directly below the displacer can be made. Ids in `fixed` (a group drop's already-placed items)
  * never move; `target` must not overlap a fixed item (the caller refuses that: a fixed item is
- * never pushed, so such an overlap would stay). Ruling K: the Go twin
- * (backend/internal/configdoc/foldergrow.go pushAside: the upgrade's B3 and the import fallback)
- * follows the same rule; both run backend/internal/configdoc/testdata/push_below_cases.json.
+ * never pushed, so such an overlap would stay). Ruling K. Twin of the server's pushAside
+ * (backend/internal/configdoc/foldergrow.go: the upgrade's B3 and the import fallback); shared cases:
+ * backend/internal/configdoc/testdata/push_below_cases.json.
  */
 export function pushAside(
   c: Container, moving: Set<string>, target: Placement, fixed: Set<string> = new Set()

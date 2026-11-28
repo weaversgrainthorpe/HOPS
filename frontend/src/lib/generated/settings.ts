@@ -18,6 +18,9 @@ export interface SettingDefinition {
   enum?: readonly string[];
 }
 
+/** One megabyte as HOPS counts it, in bytes: a "bytes" setting's unit. (Go: settings.MB) */
+export const MB = 1048576;
+
 export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
   {
     key: "server.port",

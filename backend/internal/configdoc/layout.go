@@ -130,7 +130,8 @@ const InnerBarMinCells = 11
 // inside always has room for one row of its tiles at their size and its bar.
 // Empty: one item of its contents size. depth bounds a malformed tree (a
 // saved tree is bounded by MaxNestingDepth before this runs). Twin of
-// geometry.ts itemsMinCells.
+// geometry.ts itemsMinCells; shared cases:
+// backend/internal/configdoc/testdata/folder_min_cases.json.
 func itemsMinCells(f Obj, depth int) (w, h int) {
 	content, _ := f["content"].(Obj)
 	kids, _ := content["children"].([]any)
@@ -165,7 +166,8 @@ func itemsMinCells(f Obj, depth int) (w, h int) {
 // every depth — ruling E). An empty folder's is one item of its contents size:
 // Small 4×6, Small+ 5×7, Medium 6×8, Medium+ 8×10, Large 10×12, for every
 // shape. Twin of geometry.ts folderMinCells (and, for an empty folder,
-// minOpenFolderCells).
+// minOpenFolderCells); shared cases:
+// backend/internal/configdoc/testdata/folder_min_cases.json.
 func FolderMinCellsOf(folder Obj) (w, h int) {
 	iw, ih := itemsMinCells(folder, 0)
 	return iw + minWidthPadCells, ih + MinHeightChromeCells

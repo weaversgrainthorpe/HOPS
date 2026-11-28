@@ -49,8 +49,9 @@ export function dashboardNameProblem(name: string): string {
 /**
  * Why `path` can't be kept as the address of dashboard `selfId`, or '' when it can. `others` are
  * the dashboards it must not clash with. The same rules, in the same words, as the server's
- * (dashboardPathProblem and pathClash in backend/internal/api): keep the two in step. The server
- * checks a path only when it changes, so the dialog does the same.
+ * (dashboardPathProblem and pathClash in backend/internal/api). The server checks a path only when
+ * it changes, so the dialog does the same. Twin of the server's dashboardPathProblem and pathClash;
+ * shared cases: backend/internal/api/testdata/dashboard_name_path_rules.json.
  */
 export function dashboardPathProblem(
 	path: string,

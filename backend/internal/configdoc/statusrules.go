@@ -27,8 +27,10 @@ type StatusRules struct {
 
 // ParseUpCodes parses the counts-as-up text: comma-separated codes or ranges
 // ("200-299, 404"), each 100 to 599. Empty or whitespace-only is Normal
-// (nil, nil). The error names the bad token and the rule it broke. The
-// frontend's parseUpCodes (editor/upCodes.ts) gives the same messages.
+// (nil, nil). The error names the bad token and the rule it broke. Twin of
+// the browser's parseUpCodes (frontend/src/lib/editor/upCodes.ts), which gives
+// the same messages; shared cases:
+// backend/internal/configdoc/testdata/up_codes_cases.json.
 func ParseUpCodes(s string) ([]CodeRange, error) {
 	if strings.TrimSpace(s) == "" {
 		return nil, nil

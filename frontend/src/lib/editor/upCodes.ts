@@ -1,6 +1,6 @@
-// Parses a tile's "counts as up" text ("200-299, 404"). The messages match the server's
-// ParseUpCodes (backend/internal/configdoc/statusrules.go); the shared fixture
-// testdata/up_codes_cases.json keeps the two in step.
+// Parses a tile's "counts as up" text ("200-299, 404"). The messages match the server's.
+// Twin of configdoc.ParseUpCodes (backend/internal/configdoc/statusrules.go); shared cases:
+// backend/internal/configdoc/testdata/up_codes_cases.json.
 export type UpCodesResult = { ok: true; ranges: [number, number][] } | { ok: false; error: string };
 
 const number = (s: string): number | null => {

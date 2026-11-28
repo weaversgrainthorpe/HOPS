@@ -114,8 +114,9 @@ export function gatesAbove(
 }
 
 /**
- * True when the checker could ever probe this tile: not a note or SSH script tile, and with a non-empty URL. The twin
- * of Go's configdoc.IsCheckableTile; anything else is skipped whatever its setting says.
+ * True when the checker could ever probe this tile: not a note or SSH script tile, and with a non-empty URL; anything
+ * else is skipped whatever its setting says. Twin of configdoc.IsCheckableTile; shared cases:
+ * backend/internal/configdoc/testdata/checkable_tile_cases.json.
  */
 export function isCheckableTile(tile: { type?: unknown; url?: unknown } | null | undefined): boolean {
   if (!tile || typeof tile !== 'object') return false;

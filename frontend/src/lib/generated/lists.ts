@@ -71,6 +71,9 @@ export const BACKGROUND_TRANSITIONS: readonly TransitionName[] = ["crossfade", "
 /** The look of a folder made in HOPS: new, merge, Discovery promote. (Go: configdoc.ShapeCreated) */
 export const SHAPE_CREATED: FolderShape = "folder-flat";
 
+/** The address beginnings a tile may open (each with a host, but mailto:). (Go: configdoc.TileSafeSchemes) */
+export const TILE_SAFE_SCHEMES: readonly string[] = ["http://","https://","ftp://","ftps://","ssh://","mailto:"];
+
 /** The icon sets HOPS includes, in the order the icon lists show them. (Go: iconsets.Prefixes) */
 export const ICON_NAME_SETS = ["mdi","simple-icons","fa6-solid","fa6-regular","fa6-brands"] as const;
 

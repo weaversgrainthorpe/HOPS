@@ -34,7 +34,10 @@ function keyWords(key: string): string[] {
 	return words;
 }
 
-/** Whether a web address's parameter carries a secret (logbuf.IsSensitiveParam). */
+/**
+ * Whether a web address's parameter carries a secret. Twin of the server's logbuf.IsSensitiveParam;
+ * shared cases: backend/internal/logbuf/testdata/sensitive_params.json.
+ */
 export function isSensitiveParam(name: string): boolean {
 	const k = name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 	if (SENSITIVE_PARTS.some((p) => k.includes(p))) return true;

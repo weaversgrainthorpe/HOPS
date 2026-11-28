@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import checkableCases from '../../../../backend/internal/configdoc/testdata/checkable_tile_cases.json';
 import {
   dashboardBase, isCheckableTile, tileSetting, gateSetting, gatesAbove, gatePlace, levelNameIn,
   disabledTooltip, tileMayBeChecked
@@ -102,5 +103,14 @@ describe('isCheckableTile', () => {
     [null, false]
   ])('%j → %s', (tile, want) => {
     expect(isCheckableTile(tile as never)).toBe(want);
+  });
+});
+
+// THE checkable-tile rule's shared cases, run by the server's tests too (decision 16):
+// backend/internal/configdoc/testdata/checkable_tile_cases.json.
+describe('isCheckableTile: the shared cases (checkable_tile_cases.json)', () => {
+  it("gives the server's answer for every case", () => {
+    expect(checkableCases.cases.length).toBeGreaterThan(0);
+    for (const c of checkableCases.cases) expect(isCheckableTile(c.tile as never), JSON.stringify(c.tile)).toBe(c.want);
   });
 });

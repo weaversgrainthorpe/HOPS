@@ -122,6 +122,9 @@ func lists(f *file) error {
 	f.line("export const SHAPE_CREATED: FolderShape = %s;", js(configdoc.ShapeCreated))
 
 	f.line("")
+	f.line("/** The address beginnings a tile may open (each with a host, but mailto:). (Go: configdoc.TileSafeSchemes) */")
+	f.line("export const TILE_SAFE_SCHEMES: readonly string[] = %s;", js(configdoc.TileSafeSchemes))
+	f.line("")
 	f.line("/** The icon sets HOPS includes, in the order the icon lists show them. (Go: iconsets.Prefixes) */")
 	f.line("export const ICON_NAME_SETS = %s as const;", js(iconsets.Prefixes))
 
@@ -236,6 +239,9 @@ func settingDefinitions(f *file) error {
 	if len(settings.Definitions) == 0 {
 		return fmt.Errorf("settings.Definitions is empty")
 	}
+	f.line("/** One megabyte as HOPS counts it, in bytes: a \"bytes\" setting's unit. (Go: settings.MB) */")
+	f.line("export const MB = %d;", settings.MB)
+	f.line("")
 	f.line("export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [")
 	for _, d := range settings.Definitions {
 		f.line("  {")
