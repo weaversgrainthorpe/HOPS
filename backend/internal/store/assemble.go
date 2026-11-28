@@ -283,7 +283,7 @@ FROM tree JOIN items i ON i.id = tree.id
 		if !whole {
 			return &Failure{What: fmt.Sprintf("couldn't show the dashboard %q: its %s %q is stored incomplete, so the dashboard "+
 				"is damaged. Restore a backup from Settings › Backups", nameOr(d.Name), kindWord(it.Kind), nameOr(it.Name)),
-				Detail: fmt.Sprintf("items row %q of kind %s has no row in its kind's table", it.ID, it.Kind)}
+				Technical: fmt.Sprintf("items row %q of kind %s has no row in its kind's table", it.ID, it.Kind)}
 		}
 		at := place{tab: r.tab.String, parent: r.parent.String, position: r.position}
 		all = append(all, placed{it, at})

@@ -456,11 +456,7 @@ func (m *fixtureMapper) item(x *obj, raw configdoc.Obj, tabLevel bool) *Item {
 			m.drop(x.w, "tab position on a shape without a tab (decision 4)")
 			f.TabPosition = ""
 		}
-		if f.ItemSizing == "own" && f.ContentSize != "" {
-			m.drop(x.w, "one size for items that each keep their own (decision 4)")
-			f.ContentSize = ""
-		}
-		if it.Icon != "" && !f.ShowTitle && f.MinimisedIcon != "own" {
+		if it.Icon != "" && it.Icon != "none" && !f.ShowTitle && f.MinimisedIcon != "own" {
 			m.drop(x.w, "an icon shown nowhere (decision 4)")
 			it.Icon = ""
 		}
@@ -472,6 +468,10 @@ func (m *fixtureMapper) item(x *obj, raw configdoc.Obj, tabLevel bool) *Item {
 		if content := x.sub("content", "content"); content != nil {
 			f.Items = m.items(content, false)
 			content.done()
+		}
+		if f.ItemSizing == "own" && f.ContentSize != "" && len(f.Items) > 0 {
+			m.drop(x.w, "one size for items that each keep their own (decision 4)")
+			f.ContentSize = ""
 		}
 		it.Folder = f
 		return it

@@ -92,8 +92,13 @@ func TestFailureWordsAndDetailApart(t *testing.T) {
 	if !errors.As(err, &f) || !errors.Is(err, errForced) {
 		t.Fatalf("got %v, want a Failure wrapping the forced failure", err)
 	}
-	if f.Plain() != saveFailed || strings.Contains(f.Plain(), "forced") || !strings.Contains(f.Detail, "forced failure") {
-		t.Fatalf("plain %q, detail %q", f.Plain(), f.Detail)
+	if f.Plain() != saveFailed || strings.Contains(f.Plain(), "forced") || !strings.Contains(f.Detail(), "forced failure") {
+		t.Fatalf("plain %q, detail %q", f.Plain(), f.Detail())
+	}
+	// Error() is the plain words only, like a Refusal's and a StaleError's: the cause's own text is
+	// only in Detail().
+	if err.Error() != saveFailed {
+		t.Fatalf("Error() = %q, want only the plain words %q", err.Error(), saveFailed)
 	}
 }
 
@@ -269,4 +274,74 @@ func TestSweepReferencesFromTheSchema(t *testing.T) {
 	if g := got("backgrounds"); g != "background_choices.picture_id, slideshow_pictures.picture_id" {
 		t.Errorf("backgrounds: %s", g)
 	}
+}
+
+// Up codes sent as an empty list are the same as none stored: the status result stays (R3 clears it
+// only when what is checked changes).
+func TestEmptyUpCodesAreNoChange(t *testing.T) {
+	db := created(t)
+	d := sample()
+	mustSave(t, db, d, 0)
+	if _, err := db.Exec(`INSERT INTO tile_status (item_id, checked_at, outcome) VALUES ('b', 1, 'ok')`); err != nil {
+		t.Fatal(err)
+	}
+	d2 := clone(t, d)
+	d2.Tabs[0].Items[1].Link.UpCodes = []CodeRange{} // stored: none
+	if _, err := SaveDashboard(bg, db, d2, 1); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM tile_status WHERE item_id = 'b'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("b's status rows: %d (%v), want 1 (nothing checked changed)", n, err)
+	}
+}
+
+// An id this dashboard frees in the same save may be used again in it: a tab "t2" deleted and a tile
+// "t2" added in one save is allowed (it is on no other dashboard).
+func TestIDFreedInTheSameSave(t *testing.T) {
+	db := created(t)
+	d := sample()
+	mustSave(t, db, d, 0)
+	d2 := clone(t, d)
+	d2.Tabs = d2.Tabs[:1]
+	d2.Tabs[0].Items = append(d2.Tabs[0].Items, &Item{ID: "t2", Kind: KindLink, Name: "Reused", Placement: &Placement{X: 40, Y: 40},
+		Link: &Link{URL: "https://t2.example.com"}})
+	mustSave(t, db, d2, 1)
+}
+
+// Database refusals in words: every branch (each column rule, each table rule, a repeated id, an
+// address, a missing value, a broken key) gives plain words.
+func TestDatabaseRefusalsArePlain(t *testing.T) {
+	tables, err := Schema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var msgs []string
+	for _, tb := range tables {
+		if !slices.Contains(fkTables, tb.Name) {
+			continue // the tables a save writes
+		}
+		for _, c := range tb.Cols {
+			if c.Expr != "" {
+				msgs = append(msgs, "CHECK constraint failed: "+c.CheckName(tb.Name)+" (275)")
+			}
+			if strings.Contains(c.Decl, "NOT NULL") {
+				msgs = append(msgs, "NOT NULL constraint failed: "+tb.Name+"."+c.Name+" (1299)")
+			}
+		}
+		for _, k := range tb.Checks {
+			msgs = append(msgs, "CHECK constraint failed: "+k.Name(tb.Name)+" (275)")
+		}
+	}
+	msgs = append(msgs, "UNIQUE constraint failed: items.id (1555)", "UNIQUE constraint failed: tabs.id (1555)",
+		"UNIQUE constraint failed: dashboards.path (2067)", "UNIQUE constraint failed: items.tab_id, items.position (2067)",
+		"FOREIGN KEY constraint failed (787)", "constraint failed (19)")
+	for _, m := range msgs {
+		rule := ruleFromMessage("constraint failed: " + m)
+		plainWords(t, rule)
+		if rule == "" || strings.HasPrefix(rule, "one of its values") {
+			t.Errorf("%q: no words of its own (give its column words in words.go)", m)
+		}
+	}
+	t.Logf("%d database refusals put into plain words", len(msgs))
 }

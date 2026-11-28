@@ -129,7 +129,7 @@ func (s *saver) run(base int64) error {
 	switch {
 	case errors.Is(err, sql.ErrNoRows) && base != 0:
 		return &Failure{What: refusedStart + "it isn't there any more (it was deleted after you opened it). Reload the page",
-			Detail: "no dashboards row for the id", Err: ErrNoDashboard}
+			Technical: "no dashboards row for the id", Err: ErrNoDashboard}
 	case err != nil && !errors.Is(err, sql.ErrNoRows):
 		return failure(saveFailed, "reading the stored revision", err)
 	case exists && base == 0:
@@ -278,46 +278,62 @@ func (s *saver) run(base int64) error {
 }
 
 // newIDsFree: dashboards, tabs, tiles and folders share one id space across every dashboard (as
-// configdoc's checkIDs). Each id new to this dashboard must not be used anywhere else.
+// configdoc's checkIDs). One statement finds which of the ids new to this dashboard are used anywhere; one is taken
+// only when its user isn't this dashboard itself or one of its own stored tabs, tiles and folders (so
+// an id freed in this save may be used again in it).
 func (s *saver) newIDsFree(exists bool, oldTabs map[string]*Tab, oldItems map[string]*Item, items []flat) error {
-	c := &checker{}
-	taken := func(where lazy, id string) error {
-		var used bool
-		err := s.q.QueryRowContext(s.ctx, `SELECT EXISTS (SELECT 1 FROM dashboards WHERE id = ?1)
-  OR EXISTS (SELECT 1 FROM tabs WHERE id = ?1) OR EXISTS (SELECT 1 FROM items WHERE id = ?1)`, id).Scan(&used)
-		if err != nil {
-			return failure(saveFailed, "checking an id is free", err)
-		}
-		if used {
-			c.add(where(), "it is the same as a tab, tile or folder on another dashboard; "+reloadAndRetry,
-				fmt.Sprintf("id %q is already used", trunc(id)))
-		}
-		return nil
-	}
+	// Only the ids new to this dashboard are looked up (a stored one was checked when it was added).
+	where := map[string]lazy{}
+	var ids []any
 	if !exists {
-		var used bool
-		if err := s.q.QueryRowContext(s.ctx, `SELECT EXISTS (SELECT 1 FROM tabs WHERE id = ?1)
-  OR EXISTS (SELECT 1 FROM items WHERE id = ?1)`, s.d.ID).Scan(&used); err != nil {
-			return failure(saveFailed, "checking an id is free", err)
-		}
-		if used {
-			c.add(dashWhere(s.d), "it is the same as a tab, tile or folder on another dashboard; "+reloadAndRetry,
-				fmt.Sprintf("id %q is already used", trunc(s.d.ID)))
-		}
+		where[s.d.ID] = s.dashAt()
+		ids = append(ids, s.d.ID)
 	}
 	for _, t := range s.d.Tabs {
 		if oldTabs[t.ID] == nil {
-			if err := taken(tabAt(t), t.ID); err != nil {
-				return err
-			}
+			where[t.ID] = tabAt(t)
+			ids = append(ids, t.ID)
 		}
 	}
 	for _, f := range items {
 		if oldItems[f.it.ID] == nil {
-			if err := taken(itemAt(f.tab, f.it), f.it.ID); err != nil {
-				return err
-			}
+			where[f.it.ID] = itemAt(f.tab, f.it)
+			ids = append(ids, f.it.ID)
 		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := s.q.QueryContext(s.ctx, `WITH new(id) AS (VALUES (?)`+strings.Repeat(", (?)", len(ids)-1)+`)
+  SELECT 'd', id FROM new JOIN dashboards USING (id)
+  UNION ALL SELECT 't', id FROM new JOIN tabs USING (id)
+  UNION ALL SELECT 'i', id FROM new JOIN items USING (id)`, ids...)
+	if err != nil {
+		return failure(saveFailed, "checking the ids are free", err)
+	}
+	var used [][2]string // the table it is in ("d", "t" or "i") and the id
+	for rows.Next() {
+		var in, id string
+		if err := rows.Scan(&in, &id); err != nil {
+			rows.Close()
+			return failure(saveFailed, "checking the ids are free", err)
+		}
+		used = append(used, [2]string{in, id})
+	}
+	if err := closeRows(rows); err != nil {
+		return failure(saveFailed, "checking the ids are free", err)
+	}
+	c := &checker{}
+	reported := map[string]bool{}
+	for _, u := range used {
+		in, id := u[0], u[1]
+		if in == "d" && id == s.d.ID || in == "t" && oldTabs[id] != nil || in == "i" && oldItems[id] != nil || reported[id] ||
+			where[id] == nil {
+			continue // this dashboard's own (or said already)
+		}
+		reported[id] = true
+		c.add(where[id](), "it is the same as a tab, tile or folder on another dashboard; "+reloadAndRetry,
+			fmt.Sprintf("id %q is already used", trunc(id)))
 	}
 	return c.err()
 }
@@ -519,7 +535,7 @@ func kindRow(it *Item) any {
 	case it.Link != nil:
 		l := *it.Link
 		l.UpCodes = nil
-		return l
+		return l // the up codes are compared on their own (writeUpCodes)
 	case it.Note != nil:
 		return []any{*it.Note, w, h}
 	case it.Script != nil:
@@ -531,7 +547,15 @@ func kindRow(it *Item) any {
 // checkTarget is what a link's status result is a result of: its addresses, whether it is checked,
 // and the rules. When it changes, the stored result is of something else (R3).
 func checkTarget(l *Link) any {
-	return []any{l.URL, l.AwayURL, l.StatusCheck, l.TimeoutSeconds, l.MustContain, l.UpCodes}
+	return []any{l.URL, l.AwayURL, l.StatusCheck, l.TimeoutSeconds, l.MustContain, codes(l.UpCodes)}
+}
+
+// codes is a link's up codes with none and an empty list as one (nil), so sending [] for none is no change.
+func codes(c []CodeRange) []CodeRange {
+	if len(c) == 0 {
+		return nil
+	}
+	return c
 }
 
 // kindTables is each kind's own table.
@@ -631,7 +655,7 @@ func (s *saver) writeUpCodes(w lazy, it, old *Item) error {
 	if old != nil && old.Link != nil {
 		before = old.Link.UpCodes
 	}
-	if reflect.DeepEqual(before, it.Link.UpCodes) {
+	if reflect.DeepEqual(codes(before), codes(it.Link.UpCodes)) {
 		return nil
 	}
 	if len(before) > 0 {
@@ -875,7 +899,7 @@ func (s *saver) exec(where lazy, query string, args ...any) error {
 var (
 	checkFailed   = regexp.MustCompile(`CHECK constraint failed: (.*?)(?: \(\d+\))?$`)
 	uniqueFailed  = regexp.MustCompile(`UNIQUE constraint failed: ([\w.]+)`)
-	notNullFailed = regexp.MustCompile(`NOT NULL constraint failed: \w+\.(\w+)`)
+	notNullFailed = regexp.MustCompile(`NOT NULL constraint failed: (\w+)\.(\w+)`)
 )
 
 // dbRule puts a refusal by the database into plain words, with the database's own words as the detail;
@@ -886,30 +910,46 @@ func dbRule(err error) (rule, detail string, ok bool) {
 		return "", "", false
 	}
 	msg := se.Error()
+	return ruleFromMessage(msg), msg, true
+}
+
+// ruleFromMessage is the plain words for the database's refusal msg: a column by its words
+// (words.go), a table rule by its own name or its plain words, never a database name.
+func ruleFromMessage(msg string) string {
 	if m := checkFailed.FindStringSubmatch(msg); m != nil {
-		if target, _, found := strings.Cut(m[1], ": "); found {
-			if _, col, isCol := strings.Cut(target, "."); isCol {
-				return "its " + strings.ReplaceAll(col, "_", " ") + " isn't allowed; " + reloadAndRetry, msg, true
+		if target, rule, found := strings.Cut(m[1], ": "); found {
+			if table, col, isCol := strings.Cut(target, "."); isCol {
+				if w, ok := colWords(table, col); ok {
+					return "its " + w + " isn't allowed; " + reloadAndRetry
+				}
+				return "one of its values isn't allowed; " + reloadAndRetry
 			}
+			if w, ok := ruleWords[rule]; ok {
+				rule = w
+			}
+			return "HOPS refused it, because " + rule + "; " + reloadAndRetry
 		}
-		return "one of its values isn't allowed with the others; " + reloadAndRetry, msg, true
+		return "one of its values isn't allowed with the others; " + reloadAndRetry
 	}
 	if m := uniqueFailed.FindStringSubmatch(msg); m != nil {
 		switch m[1] {
 		case "items.id", "tabs.id", "dashboards.id":
-			return "it is the same as a tab, tile or folder on another dashboard; " + reloadAndRetry, msg, true
+			return "it is the same as a tab, tile or folder on another dashboard; " + reloadAndRetry
 		case "dashboards.path":
-			return "its address is already used by another dashboard; choose another", msg, true
+			return "its address is already used by another dashboard; choose another"
 		}
-		return "two of its parts were given the same place; " + reloadAndRetry, msg, true
+		return "two of its parts were given the same place; " + reloadAndRetry
 	}
 	if m := notNullFailed.FindStringSubmatch(msg); m != nil {
-		return "its " + strings.ReplaceAll(m[1], "_", " ") + " is missing", msg, true
+		if w, ok := colWords(m[1], m[2]); ok {
+			return "its " + w + " is missing; " + reloadAndRetry
+		}
+		return "one of its values is missing; " + reloadAndRetry
 	}
 	if strings.Contains(msg, "FOREIGN KEY") {
-		return "part of it points at something that is no longer there; " + reloadAndRetry, msg, true
+		return "part of it points at something that is no longer there; " + reloadAndRetry
 	}
-	return "the database refused it; " + reloadAndRetry, msg, true
+	return "the database refused it; " + reloadAndRetry
 }
 
 func nullText(s string) any {

@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -142,6 +143,51 @@ func TestFolderMinimumSharedCases(t *testing.T) {
 	for _, c := range cases.Folders {
 		if w, h := FolderMinCells(toModel(c.Folder)); w != c.Min.W || h != c.Min.H {
 			t.Errorf("%s: %d×%d, want %d×%d", c.Name, w, h, c.Min.W, c.Min.H)
+		}
+	}
+	// Each case also goes THROUGH the check and the save (owner, 2026-11-28, "Kept while empty"): the
+	// folder on a tab at exactly its minimum box is accepted, unless one of its folders keeps one size
+	// for items that each have their own while it has items (decision 4); stored and read back, its
+	// minimum is still the case's.
+	db := created(t)
+	var ids int
+	var name func(it *Item) (refused bool)
+	name = func(it *Item) bool {
+		ids++
+		it.ID, it.Name = fmt.Sprintf("i%d", ids), "Item"
+		refused := false
+		switch {
+		case it.Folder != nil:
+			refused = it.Folder.ItemSizing == "own" && it.Folder.ContentSize != "" && len(it.Folder.Items) > 0
+			for _, k := range it.Folder.Items {
+				refused = name(k) || refused
+			}
+		default:
+			it.Link.URL = "https://x.example.com"
+		}
+		return refused
+	}
+	for i, c := range cases.Folders {
+		f := toModel(c.Folder)
+		f.Folder.ShowTitle = true
+		refused := name(f)
+		f.Placement = &Placement{W: c.Min.W, H: c.Min.H}
+		d := &Dashboard{ID: fmt.Sprintf("d%d", i), Name: "D", Path: fmt.Sprintf("/d%d", i),
+			Tabs: []*Tab{{ID: fmt.Sprintf("t%d", i), Name: "T", Items: []*Item{f}}}}
+		tree, err := SaveDashboard(bg, db, d, 0)
+		if refused {
+			if err == nil || !strings.Contains(err.Error(), "each keep their own size") {
+				t.Errorf("%s: saved (%v), want refused: one size for items that each keep their own", c.Name, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: refused at its own minimum box: %v", c.Name, err)
+			continue
+		}
+		back := tree.Dashboard.Tabs[0].Items[0]
+		if w, h := FolderMinCells(back); w != c.Min.W || h != c.Min.H {
+			t.Errorf("%s: stored and read back, %d×%d, want %d×%d", c.Name, w, h, c.Min.W, c.Min.H)
 		}
 	}
 }

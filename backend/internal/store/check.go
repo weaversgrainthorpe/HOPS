@@ -142,8 +142,8 @@ func (c *checker) dashboard(d *Dashboard) {
 	if !strings.HasPrefix(d.Path, "/") || len(d.Path) < 2 || strings.HasPrefix(d.Path, "//") {
 		c.add(w, "its address must start with one / and have something after it, such as /home", "path "+trunc(d.Path))
 	}
-	c.col(w, "dashboards", "new_item_size", "size for new tiles", d.NewItemSize)
-	c.col(w, "dashboards", "header_title", "header's title choice", d.Header.Title)
+	c.col(w, "dashboards", "new_item_size", d.NewItemSize)
+	c.col(w, "dashboards", "header_title", d.Header.Title)
 	if d.Header.Title != "own" && d.Header.TitleText != "" {
 		shows := map[string]string{"": "the dashboard's name", "none": "no title"}[d.Header.Title]
 		c.add(w, "its header has its own title text, but the title is set to show "+shows+"; remove the text, or show it",
@@ -154,9 +154,9 @@ func (c *checker) dashboard(d *Dashboard) {
 		c.add(w, "its status checks can follow the global setting or be turned off here, but not turned on here",
 			"decision 7: status_checks_enabled is empty or 0")
 	}
-	c.col(w, "dashboards", "status_interval_minutes", `"Check every"`, s.StatusCheckIntervalMinutes)
-	c.col(w, "dashboards", "status_timeout_seconds", `"Wait for an answer for"`, s.StatusCheckTimeoutSeconds)
-	c.col(w, "dashboards", "edit_idle_minutes", `"Leave edit mode after"`, s.EditIdleTimeoutMinutes)
+	c.col(w, "dashboards", "status_interval_minutes", s.StatusCheckIntervalMinutes)
+	c.col(w, "dashboards", "status_timeout_seconds", s.StatusCheckTimeoutSeconds)
+	c.col(w, "dashboards", "edit_idle_minutes", s.EditIdleTimeoutMinutes)
 	c.background(w, d.Background)
 }
 
@@ -176,12 +176,12 @@ func (c *checker) id(where, id string, seen map[string]bool) {
 
 func (c *checker) look(where, table string, l Look) {
 	c.iconRef(where, l.Icon)
-	c.col(where, table, "icon_backing", "icon's backing colour", l.IconBgColor)
-	c.col(where, table, "colour", "colour", l.Color)
-	c.col(where, table, "opacity", "opacity", l.Opacity)
-	c.col(where, table, "text_opacity", "text opacity", l.TextOpacity)
-	c.col(where, table, "icon_opacity", "icon opacity", l.IconOpacity)
-	c.col(where, table, "text_colour", "text colour", l.TextColor)
+	c.col(where, table, "icon_backing", l.IconBgColor)
+	c.col(where, table, "colour", l.Color)
+	c.col(where, table, "opacity", l.Opacity)
+	c.col(where, table, "text_opacity", l.TextOpacity)
+	c.col(where, table, "icon_opacity", l.IconOpacity)
+	c.col(where, table, "text_colour", l.TextColor)
 }
 
 func (c *checker) iconRef(where, ref string) {
@@ -253,14 +253,14 @@ func (c *checker) background(where string, b *Background) {
 		hidden("time per picture", b.Interval != nil)
 		hidden("transition", b.Transition != "" || b.TransitionDuration != nil)
 	}
-	c.col(w, "background_choices", "colour", "colour", b.Color)
-	c.col(w, "background_choices", "opacity", "opacity", b.Opacity)
-	c.col(w, "background_choices", "fit", "fit", b.Fit)
-	c.col(w, "background_choices", "overlay_opacity", "overlay's opacity", b.OverlayOpacity)
-	c.col(w, "background_choices", "overlay_blur", "overlay's blur", b.OverlayBlur)
-	c.col(w, "background_choices", "slide_seconds", "time per picture", b.Interval)
-	c.col(w, "background_choices", "transition", "transition", b.Transition)
-	c.col(w, "background_choices", "transition_seconds", "transition time", b.TransitionDuration)
+	c.col(w, "background_choices", "colour", b.Color)
+	c.col(w, "background_choices", "opacity", b.Opacity)
+	c.col(w, "background_choices", "fit", b.Fit)
+	c.col(w, "background_choices", "overlay_opacity", b.OverlayOpacity)
+	c.col(w, "background_choices", "overlay_blur", b.OverlayBlur)
+	c.col(w, "background_choices", "slide_seconds", b.Interval)
+	c.col(w, "background_choices", "transition", b.Transition)
+	c.col(w, "background_choices", "transition_seconds", b.TransitionDuration)
 }
 
 func (c *checker) items(tab *Tab, folder *Item, items []*Item, ids map[string]bool) {
@@ -302,7 +302,7 @@ func (c *checker) item(w string, folder *Item, it *Item) {
 		c.add(w, "it is inside a folder, so it can't also have its own place on the tab; "+reloadAndRetry,
 			"placement inside a folder")
 	}
-	c.col(w, "items", "size", "size", it.Size)
+	c.col(w, "items", "size", it.Size)
 	c.look(w, "items", it.Look)
 	switch {
 	case it.Folder != nil:
@@ -323,8 +323,8 @@ func (c *checker) item(w string, folder *Item, it *Item) {
 		if s.WhenClicked == "" {
 			c.add(w, "it needs what clicking it does (run, or ask first)", "")
 		}
-		c.col(w, "script_tiles", "when_clicked", "click choice", s.WhenClicked)
-		c.col(w, "script_tiles", "stop_after_minutes", "stop-after time", s.StopAfterMinutes)
+		c.col(w, "script_tiles", "when_clicked", s.WhenClicked)
+		c.col(w, "script_tiles", "stop_after_minutes", s.StopAfterMinutes)
 	}
 }
 
@@ -339,11 +339,11 @@ func shapeWords(s string) string {
 
 func (c *checker) folder(w string, parent *Item, it *Item) {
 	f := it.Folder
-	c.col(w, "folders", "content_size", "size for its items", f.ContentSize)
-	c.col(w, "folders", "item_sizing", "item sizing", f.ItemSizing)
-	c.col(w, "folders", "shape", "shape", f.Shape)
-	c.col(w, "folders", "tab_position", "tab position", f.TabPosition)
-	c.col(w, "folders", "minimised_icon", "closed look", f.MinimisedIcon)
+	c.col(w, "folders", "content_size", f.ContentSize)
+	c.col(w, "folders", "item_sizing", f.ItemSizing)
+	c.col(w, "folders", "shape", f.Shape)
+	c.col(w, "folders", "tab_position", f.TabPosition)
+	c.col(w, "folders", "minimised_icon", f.MinimisedIcon)
 	if f.TabPosition != "" && !slices.Contains(FolderShapesWithTab, f.Shape) {
 		shape := f.Shape
 		if shape == "" {
@@ -352,11 +352,13 @@ func (c *checker) folder(w string, parent *Item, it *Item) {
 		c.add(w, "only a folder shape with a tab has a tab position, and this folder is "+shapeWords(shape)+
 			"; remove the tab position", "decision 4: tab_position only with a shape in FolderShapesWithTab")
 	}
-	if f.ItemSizing == "own" && f.ContentSize != "" {
+	// Owner, 2026-11-28, "Kept while empty": an each-own folder's one size is used while it is empty (its
+	// minimum, Fit to contents) and hidden once it has items.
+	if f.ItemSizing == "own" && f.ContentSize != "" && len(f.Items) > 0 {
 		c.add(w, "its items each keep their own size, so it has no one size for them; remove that size",
-			"decision 4: content_size only while item_sizing isn't own")
+			"decision 4: content_size only while item_sizing isn't own or the folder is empty")
 	}
-	if it.Icon != "" && !f.ShowTitle && f.MinimisedIcon != "own" {
+	if it.Icon != "" && it.Icon != "none" && !f.ShowTitle && f.MinimisedIcon != "own" { // No icon: nothing to remove
 		c.add(w, "its icon isn't shown anywhere (its title is hidden, and closed it shows what's inside); "+
 			"remove the icon, show the title, or show the icon when closed", "decision 4: a folder's icon while hidden")
 	}
@@ -365,8 +367,8 @@ func (c *checker) folder(w string, parent *Item, it *Item) {
 			c.add(w, "a folder on a tab has no most-per-page setting (only a folder inside a folder has one); remove it",
 				"decision 4: max_cols/max_rows only inside a folder")
 		}
-		c.col(w, "folders", "max_cols", "most columns per page", &f.MaxTiles.Cols)
-		c.col(w, "folders", "max_rows", "most rows per page", &f.MaxTiles.Rows)
+		c.col(w, "folders", "max_cols", &f.MaxTiles.Cols)
+		c.col(w, "folders", "max_rows", &f.MaxTiles.Rows)
 	}
 	c.background(w, f.Background)
 }
@@ -375,13 +377,13 @@ func (c *checker) link(w string, l *Link) {
 	if l.URL == "" {
 		c.add(w, "it needs an address", "")
 	}
-	c.col(w, "link_tiles", "away_url", "away address", l.AwayURL)
-	c.col(w, "link_tiles", "open_mode", "open choice", l.OpenMode)
+	c.col(w, "link_tiles", "away_url", l.AwayURL)
+	c.col(w, "link_tiles", "open_mode", l.OpenMode)
 	if !l.StatusCheck && (l.TimeoutSeconds != nil || l.MustContain != "" || len(l.UpCodes) > 0) {
 		c.add(w, "its status check is off, so it can't keep check settings; remove them, or turn the check on",
 			"decision 4: check rules only while status_check is 1")
 	}
-	c.col(w, "link_tiles", "check_timeout_seconds", "check's wait", l.TimeoutSeconds)
+	c.col(w, "link_tiles", "check_timeout_seconds", l.TimeoutSeconds)
 	if l.MustContain != "" {
 		if strings.TrimSpace(l.MustContain) == "" {
 			c.add(w, `its "must contain" text can't be only spaces`, "")
@@ -408,11 +410,10 @@ var noteWords = map[string]string{"": "rounded", "plain": "rounded", "speech": "
 
 // note checks a note's own values, and decision 4: each only where its shape uses it.
 func (c *checker) note(w string, n *Note) {
-	for _, f := range []struct{ col, what, value string }{
-		{"shape", "shape", n.Shape}, {"pin", "pin", n.Pin}, {"pin_colour", "pin's colour", n.PinColor},
-		{"pin_metal", "pin's metal", n.PinMetal}, {"pin_place", "pin's place", n.PinAt},
-		{"tape", "tape", n.Tape}, {"tail", "tail", n.Tail}, {"fold", "fold", n.Fold}} {
-		c.col(w, "note_tiles", f.col, f.what, f.value)
+	for _, f := range []struct{ col, value string }{
+		{"shape", n.Shape}, {"pin", n.Pin}, {"pin_colour", n.PinColor}, {"pin_metal", n.PinMetal},
+		{"pin_place", n.PinAt}, {"tape", n.Tape}, {"tail", n.Tail}, {"fold", n.Fold}} {
+		c.col(w, "note_tiles", f.col, f.value)
 	}
 	is := noteWords[n.Shape]
 	if is == "" {
@@ -441,9 +442,14 @@ func (c *checker) note(w string, n *Note) {
 }
 
 // col checks value against the rule of table.column (the schema's own Col, so the rule is written
-// once), in plain words: "its <what> isn't …", with the rule itself as the detail. An empty value
+// once), in plain words: "its <what> isn't …" (what from words.go, the one set of column words), with the
+// rule itself as the detail. An empty value
 // ("" or nil) is the default and always allowed.
-func (c *checker) col(where, table, column, what string, value any) {
+func (c *checker) col(where, table, column string, value any) {
+	what, named := colWords(table, column)
+	if !named {
+		what = "value"
+	}
 	cl, ok := schemaCol(table, column)
 	if !ok {
 		detail := table + "." + column + " has no rule"

@@ -121,7 +121,6 @@ var tableCases = []badCase{
 	{"folders: max_cols and max_rows set together", "folders", "", "max_cols = 3"},
 	{"folders: a tab position only on a shape with a tab", "folders", "", "shape = 'rounded'"},
 	{"folders: a tab position only on a shape with a tab", "folders", "", "shape = NULL"}, // empty = Rounded
-	{"folders: a size for the items only while they aren't each at their own size", "folders", "", "item_sizing = 'own'"},
 	{"link_tile_up_codes: from_code no more than to_code", "link_tile_up_codes", "", "from_code = 300"},
 	{"note_tiles: a pin, its colour, metal and place, and a droop only on a pinned note", "note_tiles", "", "shape = 'plain'"},
 	{"note_tiles: a pin, its colour, metal and place, and a droop only on a pinned note", "note_tiles", "", "shape = NULL"},
@@ -285,8 +284,8 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	}
 	// Every CHECK of design §2 for these tables. A rule dropped from the schema would take its own
 	// generated cases with it, so the number is pinned: a change here is a change to the design.
-	if len(names) != 220 {
-		t.Errorf("the schema has %d named rules, the design 220", len(names))
+	if len(names) != 219 {
+		t.Errorf("the schema has %d named rules, the design 219", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -13,6 +14,9 @@ import (
 )
 
 var bg = context.Background()
+
+// columnish is a database column's name with its underscores read as spaces ("open w", "wide h").
+var columnish = regexp.MustCompile(`\b(open|wide) [wh]\b`)
 
 // clone is a deep copy of d (through its JSON, which is the wire tree).
 func clone(t testing.TB, d *Dashboard) *Dashboard {
@@ -333,9 +337,19 @@ func TestDecision4RefusedByModelAndDatabase(t *testing.T) {
 func plainWords(t *testing.T, s string) {
 	t.Helper()
 	for _, bad := range []string{"decision", "_", "constraint", "id \"", " id ", "×", "cells", "column", "grid", "rowid",
-		"null", "NULL", "kind part", "placement"} {
+		"null", "NULL", "kind part", "placement", "max cols", "max rows",
+		"icon backing", "icon choice", "from code", "to code", "item id", "builtin", "sha256", "picture id", "choice id",
+		"dashboard id", "tab id", "folder id", "helper id", "table", "schema", "revision", "STRICT", "CHECK", "UNIQUE"} {
 		if strings.Contains(s, bad) {
 			t.Errorf("%q isn't plain words: it has %q", s, bad)
+		}
+	}
+	if m := columnish.FindString(s); m != "" {
+		t.Errorf("%q isn't plain words: it has %q", s, m)
+	}
+	for _, w := range strings.Fields(strings.ToLower(s)) {
+		if strings.Trim(w, ".,;:()\"") == "row" {
+			t.Errorf("%q isn't plain words: it says \"row\"", s)
 		}
 	}
 }
@@ -431,7 +445,12 @@ func TestCheckRefusals(t *testing.T) {
 			f := d.Tabs[0].Items[2]
 			f.Icon, f.Folder.ShowTitle, f.Folder.MinimisedIcon = "mdi:apps", false, "own"
 		},
-		"icon with the title":     func(d *Dashboard) { d.Tabs[0].Items[2].Icon = "mdi:apps" },
+		"icon with the title":   func(d *Dashboard) { d.Tabs[0].Items[2].Icon = "mdi:apps" },
+		"No icon, title hidden": func(d *Dashboard) { f := d.Tabs[0].Items[2]; f.Icon, f.Folder.ShowTitle = "none", false },
+		"one size, own, empty": func(d *Dashboard) {
+			f := d.Tabs[0].Items[2]
+			f.Folder.Items, f.Folder.ItemSizing, f.Folder.ContentSize = []*Item{}, "own", "small"
+		},
 		"own sizing, no one size": func(d *Dashboard) { folder(d).ItemSizing = "own" },
 	} {
 		d := sample()

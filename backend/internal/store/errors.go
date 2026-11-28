@@ -57,9 +57,9 @@ func (r *Refusal) Error() string { return r.Plain() }
 
 // Failure is something that went wrong that isn't a rule: reading or writing the database failed.
 type Failure struct {
-	What   string // plain: what couldn't be done and what to do
-	Detail string // technical: which step, and the cause's own words
-	Err    error
+	What      string // plain: what couldn't be done and what to do
+	Technical string // which step, and the cause's own words: Detail()
+	Err       error
 }
 
 // failure is a Failure for what (plain), at step (technical), caused by err.
@@ -68,7 +68,7 @@ func failure(what, step string, err error) *Failure {
 	if err != nil {
 		d += ": " + err.Error()
 	}
-	return &Failure{What: what, Detail: d, Err: err}
+	return &Failure{What: what, Technical: d, Err: err}
 }
 
 // The plain words of the two failures.
@@ -79,9 +79,12 @@ const (
 		"Settings › Global settings"
 )
 
-func (f *Failure) Plain() string { return f.What }
-func (f *Failure) Error() string { return f.What + " (" + f.Detail + ")" }
-func (f *Failure) Unwrap() error { return f.Err }
+// Plain is the failure for the admin; Error is the same plain words only, like a Refusal's and a
+// StaleError's, so the cause's own text can't reach a screen through it; Detail has the technical part.
+func (f *Failure) Plain() string  { return f.What }
+func (f *Failure) Error() string  { return f.What }
+func (f *Failure) Detail() string { return f.Technical }
+func (f *Failure) Unwrap() error  { return f.Err }
 
 // Plain words and detail of a stale save.
 func (e *StaleError) Plain() string {

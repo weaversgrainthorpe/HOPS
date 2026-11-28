@@ -161,9 +161,9 @@ func foldersTable() Table {
 			// Decision 4: a tab position only on a shape with a tab (empty shape = Rounded, no tab).
 			{"a tab position only on a shape with a tab",
 				"tab_position IS NULL OR (shape IS NOT NULL AND shape IN (" + sqlList(FolderShapesWithTab) + "))"},
-			// Decision 4: one size for the items only while they aren't each at their own size.
-			{"a size for the items only while they aren't each at their own size",
-				"content_size IS NULL OR item_sizing IS NOT 'own'"},
+			// Decision 4's one size for items that each keep their own is the model's rule only: it is
+			// hidden only while the folder has items (owner, 2026-11-28, "Kept while empty"), which a
+			// row can't see.
 		}}
 }
 
