@@ -3,8 +3,8 @@ import type {
   Container, FolderNode, FolderShape, ItemSize, LayoutNode, LayoutTab, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal, PlacedNode, Placement, TabPosition
 } from '../types/layout';
 import {
-  ITEM_SIZES, FOLDER_SHAPES, TAB_POSITIONS, SHAPE_CREATED, NOTE_SHAPES, NOTE_PINS, PIN_METALS, NOTE_TAPES, NOTE_TAILS,
-  NOTE_PIN_ATS, NOTE_FOLDS
+  ITEM_SIZES, FOLDER_SHAPES, FOLDER_SHAPES_WITH_TAB, TAB_POSITIONS, SHAPE_CREATED, NOTE_SHAPES, NOTE_PINS, PIN_METALS,
+  NOTE_TAPES, NOTE_TAILS, NOTE_PIN_ATS, NOTE_FOLDS
 } from '$lib/generated/lists';
 import {
   ROOT_COLUMNS, LAYOUT_VERSION, PHONE_BREAKPOINT_PX, PAGE_BAR_PX, MIN_GRID_CELL_PX, REFERENCE_CELL_PX,
@@ -396,9 +396,9 @@ export function shapeOf(v: unknown): FolderShape {
 export function tabPositionOf(v: unknown): TabPosition {
   return isTabPosition(v) ? v : 'left';
 }
-/** Every shape but Rounded draws a tab above its body (the name sits on it). */
+/** A shape in FOLDER_SHAPES_WITH_TAB (generated from the server's list) draws a tab above its body (the name sits on it). */
 export function hasTab(shape: unknown): boolean {
-  return shapeOf(shape) !== 'rounded';
+  return FOLDER_SHAPES_WITH_TAB.includes(shapeOf(shape));
 }
 
 // ---------------------------------------------------------------- note tiles (Task 108)

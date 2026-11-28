@@ -8,9 +8,6 @@ import (
 	"sort"
 )
 
-// ErrNoDashboard: no dashboard has that id.
-var ErrNoDashboard = errors.New("there is no dashboard with that id")
-
 // querier is what reading and saving use: a transaction (or, in tests, a transaction that fails a
 // chosen write).
 type querier interface {
@@ -22,14 +19,15 @@ type querier interface {
 // Assemble reads one dashboard, whole, from its rows (design §4.2): about eight queries, each reading
 // only that dashboard's rows, all in one read-only transaction so a save in between can't give a
 // mixed view. Reading never writes (R27). A dashboard that isn't there is ErrNoDashboard; a damaged
-// one (an item without its kind's row, say) is an error naming the item, never a quiet gap.
+// one (an item without its kind's row, say) is a *Failure naming the item, never a quiet gap.
 func Assemble(ctx context.Context, db *sql.DB, dashboardID string) (*Tree, error) {
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return nil, fmt.Errorf("couldn't start reading the dashboard: %w", err)
+		return nil, failure(readFailed, "starting the read", err)
 	}
 	defer func() { _ = tx.Rollback() }() // a read: nothing to keep, and a rollback can't lose anything
-	return assemble(ctx, tx, dashboardID)
+	tree, _, err := assemble(ctx, tx, dashboardID)
+	return tree, err
 }
 
 // treeCTE is every item of dashboard ?1: the items on its tabs, then their items, at any depth.
@@ -42,30 +40,40 @@ const treeCTE = `WITH RECURSIVE tree(id) AS (
 const choicesWhere = ` WHERE bc.dashboard_id = ?1 OR bc.tab_id IN (SELECT id FROM tabs WHERE dashboard_id = ?1)
   OR bc.folder_id IN (SELECT id FROM tree)`
 
-func assemble(ctx context.Context, q querier, dashboardID string) (*Tree, error) {
+// stored is what a save needs to know of the stored dashboard besides its tree, gathered by the same
+// reads: where each item and tab stands, each background choice's row id, and the icon and picture
+// rows it points at (the sweep's candidates).
+type stored struct {
+	places   map[string]place
+	tabPos   map[string]int
+	choices  map[string]int64 // owner ("d"/"t"/"f" + id) → choice row id
+	icons    []int64
+	pictures []int64
+}
+
+func assemble(ctx context.Context, q querier, dashboardID string) (*Tree, *stored, error) {
+	st := &stored{places: map[string]place{}, tabPos: map[string]int{}, choices: map[string]int64{}}
 	d, err := readDashboard(ctx, q, dashboardID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	tabs, err := readTabs(ctx, q, dashboardID)
-	if err != nil {
-		return nil, err
+	if d.Tabs, err = readTabs(ctx, q, dashboardID, st); err != nil {
+		return nil, nil, err
 	}
-	d.Tabs = tabs
-	if err := readItems(ctx, q, d); err != nil {
-		return nil, err
+	if err := readItems(ctx, q, d, st); err != nil {
+		return nil, nil, err
 	}
-	if err := readBackgrounds(ctx, q, d); err != nil {
-		return nil, err
+	if err := readBackgrounds(ctx, q, d, st); err != nil {
+		return nil, nil, err
 	}
 	tree := &Tree{Dashboard: d}
 	if tree.Icons, err = readIconEntries(ctx, q, dashboardID); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if tree.Backgrounds, err = readBackgroundEntries(ctx, q, dashboardID); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return tree, nil
+	return tree, st, nil
 }
 
 func readDashboard(ctx context.Context, q querier, id string) (*Dashboard, error) {
@@ -84,7 +92,7 @@ func readDashboard(ctx context.Context, q querier, id string) (*Dashboard, error
 		return nil, ErrNoDashboard
 	}
 	if err != nil {
-		return nil, fmt.Errorf("couldn't read the dashboard: %w", err)
+		return nil, failure(readFailed, "reading the dashboard row", err)
 	}
 	d.NewItemSize = size.String
 	d.Header = Header{LeftText: left.String, Title: title.String, TitleText: titleText.String}
@@ -140,38 +148,110 @@ func pictureRef(key sql.NullString, id int64) string {
 	return YoursRef(id)
 }
 
-func readTabs(ctx context.Context, q querier, dashboardID string) ([]*Tab, error) {
-	rows, err := q.QueryContext(ctx, `SELECT t.id, t.name, t.stops_status_checks, `+fmt.Sprintf(lookSelect, "t")+`
+func readTabs(ctx context.Context, q querier, dashboardID string, st *stored) ([]*Tab, error) {
+	rows, err := q.QueryContext(ctx, `SELECT t.id, t.name, t.position, t.stops_status_checks, `+fmt.Sprintf(lookSelect, "t")+`
 FROM tabs t LEFT JOIN icons ic ON ic.id = t.icon_id WHERE t.dashboard_id = ? ORDER BY t.position`, dashboardID)
 	if err != nil {
-		return nil, fmt.Errorf("couldn't read the dashboard's tabs: %w", err)
+		return nil, failure(readFailed, "reading the tabs", err)
 	}
 	defer rows.Close()
 	tabs := []*Tab{}
+	var (
+		l       lookScan
+		id      string
+		name    string
+		pos     int
+		stops   bool
+		targets = append([]any{&id, &name, &pos, &stops}, l.targets()...)
+	)
 	for rows.Next() {
-		t := &Tab{Items: []*Item{}}
-		var l lookScan
-		if err := rows.Scan(append([]any{&t.ID, &t.Name, &t.StopsStatusChecks}, l.targets()...)...); err != nil {
-			return nil, fmt.Errorf("couldn't read a tab: %w", err)
+		if err := rows.Scan(targets...); err != nil {
+			return nil, failure(readFailed, "reading a tab", err)
 		}
-		t.Look = l.look()
-		tabs = append(tabs, t)
+		tabs = append(tabs, &Tab{ID: id, Name: name, StopsStatusChecks: stops, Look: l.look(), Items: []*Item{}})
+		st.tabPos[id] = pos
+		if l.iconID.Valid {
+			st.icons = append(st.icons, l.iconID.Int64)
+		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't read the dashboard's tabs: %w", err)
+		return nil, failure(readFailed, "reading the tabs", err)
 	}
 	return tabs, nil
 }
 
 // placed is an item as read, with where it goes.
 type placed struct {
-	it       *Item
-	tab      string
-	parent   string
-	position int
+	it *Item
+	at place
 }
 
-func readItems(ctx context.Context, q querier, d *Dashboard) error {
+// itemScan holds one items row and its kind rows as read. One is made per read, not per row, so a
+// big dashboard reads without a heap box per column per row.
+type itemScan struct {
+	id, kind, name                                                string
+	tab, parent, size, desc                                       sql.NullString
+	position                                                      int
+	x, y                                                          sql.NullInt64
+	l                                                             lookScan
+	hasF, hasL, hasN, hasS                                        bool
+	fOpen, fW, fH, fCols, fRows, fShow, fStops                    sql.NullInt64
+	fContent, fSizing, fShape, fTabPos, fMin                      sql.NullString
+	lURL, lAway, lMode, lMust                                     sql.NullString
+	lCheck, lTimeout                                              sql.NullInt64
+	nShape, nPin, nPinColour, nMetal, nPlace, nTape, nTail, nFold sql.NullString
+	nDroops, nW, nH                                               sql.NullInt64
+	sHelper, sName, sWhen                                         sql.NullString
+	sShow, sStop, sSigned                                         sql.NullInt64
+}
+
+func (r *itemScan) targets() []any {
+	t := []any{&r.id, &r.kind, &r.tab, &r.parent, &r.position, &r.x, &r.y, &r.size, &r.name, &r.desc}
+	t = append(t, r.l.targets()...)
+	return append(t, &r.hasF, &r.fOpen, &r.fW, &r.fH, &r.fContent, &r.fSizing, &r.fCols, &r.fRows, &r.fShape, &r.fTabPos,
+		&r.fMin, &r.fShow, &r.fStops,
+		&r.hasL, &r.lURL, &r.lAway, &r.lMode, &r.lCheck, &r.lTimeout, &r.lMust,
+		&r.hasN, &r.nShape, &r.nPin, &r.nPinColour, &r.nMetal, &r.nPlace, &r.nDroops, &r.nTape, &r.nTail, &r.nFold, &r.nW,
+		&r.nH,
+		&r.hasS, &r.sHelper, &r.sName, &r.sShow, &r.sWhen, &r.sStop, &r.sSigned)
+}
+
+// item is the row as an Item, or false when the kind's own row is missing.
+func (r *itemScan) item() (*Item, bool) {
+	it := &Item{ID: r.id, Kind: r.kind, Name: r.name, Size: r.size.String, Description: r.desc.String, Look: r.l.look()}
+	if r.tab.Valid {
+		it.Placement = &Placement{X: int(r.x.Int64), Y: int(r.y.Int64)}
+	}
+	switch {
+	case r.kind == KindFolder && r.hasF:
+		it.Folder = &Folder{Open: r.fOpen.Int64 == 1, ContentSize: r.fContent.String, ItemSizing: r.fSizing.String,
+			Shape: r.fShape.String, TabPosition: r.fTabPos.String, MinimisedIcon: r.fMin.String,
+			ShowTitle: r.fShow.Int64 == 1, StopsStatusChecks: r.fStops.Int64 == 1, Items: []*Item{}}
+		if r.fCols.Valid {
+			it.Folder.MaxTiles = &MaxTiles{Cols: int(r.fCols.Int64), Rows: int(r.fRows.Int64)}
+		}
+		if it.Placement != nil && r.fW.Valid {
+			it.Placement.W, it.Placement.H = int(r.fW.Int64), int(r.fH.Int64)
+		}
+	case r.kind == KindLink && r.hasL:
+		it.Link = &Link{URL: r.lURL.String, AwayURL: r.lAway.String, OpenMode: r.lMode.String,
+			StatusCheck: r.lCheck.Int64 == 1, TimeoutSeconds: optInt(r.lTimeout), MustContain: r.lMust.String}
+	case r.kind == KindNote && r.hasN:
+		it.Note = &Note{Shape: r.nShape.String, Pin: r.nPin.String, PinColor: r.nPinColour.String, PinMetal: r.nMetal.String,
+			PinAt: r.nPlace.String, Droop: r.nDroops.Int64 == 1, Tape: r.nTape.String, Tail: r.nTail.String, Fold: r.nFold.String}
+		if it.Placement != nil && r.nW.Valid {
+			it.Placement.W, it.Placement.H = int(r.nW.Int64), int(r.nH.Int64)
+		}
+	case r.kind == KindScript && r.hasS:
+		it.Script = &Script{Computer: r.sHelper.String, Action: r.sName.String, ShowOutput: r.sShow.Int64 == 1,
+			WhenClicked: r.sWhen.String, StopAfterMinutes: optInt(r.sStop), SignedInOnly: r.sSigned.Int64 == 1}
+	default:
+		return it, false
+	}
+	return it, true
+}
+
+func readItems(ctx context.Context, q querier, d *Dashboard, st *stored) error {
 	rows, err := q.QueryContext(ctx, treeCTE+`SELECT i.id, i.kind, i.tab_id, i.parent_folder_id, i.position, i.x, i.y,
   i.size, i.name, i.description, `+fmt.Sprintf(lookSelect, "i")+`,
   f.item_id IS NOT NULL, f.open, f.open_w, f.open_h, f.content_size, f.item_sizing, f.max_cols, f.max_rows, f.shape,
@@ -188,88 +268,46 @@ FROM tree JOIN items i ON i.id = tree.id
   LEFT JOIN note_tiles n ON n.item_id = i.id
   LEFT JOIN script_tiles s ON s.item_id = i.id`, d.ID)
 	if err != nil {
-		return fmt.Errorf("couldn't read the dashboard's tiles and folders: %w", err)
+		return failure(readFailed, "reading the tiles and folders", err)
 	}
 	defer rows.Close()
 	var all []placed
 	byID := map[string]*Item{}
+	var r itemScan
+	targets := r.targets()
 	for rows.Next() {
-		var (
-			p                                                             placed
-			it                                                            = &Item{}
-			tab, parent, size, desc                                       sql.NullString
-			x, y                                                          sql.NullInt64
-			l                                                             lookScan
-			hasF, hasL, hasN, hasS                                        bool
-			fOpen, fW, fH, fCols, fRows, fShow, fStops                    sql.NullInt64
-			fContent, fSizing, fShape, fTabPos, fMin                      sql.NullString
-			lURL, lAway, lMode, lMust                                     sql.NullString
-			lCheck, lTimeout                                              sql.NullInt64
-			nShape, nPin, nPinColour, nMetal, nPlace, nTape, nTail, nFold sql.NullString
-			nDroops, nW, nH                                               sql.NullInt64
-			sHelper, sName, sWhen                                         sql.NullString
-			sShow, sStop, sSigned                                         sql.NullInt64
-		)
-		targets := []any{&it.ID, &it.Kind, &tab, &parent, &p.position, &x, &y, &size, &it.Name, &desc}
-		targets = append(targets, l.targets()...)
-		targets = append(targets, &hasF, &fOpen, &fW, &fH, &fContent, &fSizing, &fCols, &fRows, &fShape, &fTabPos, &fMin,
-			&fShow, &fStops,
-			&hasL, &lURL, &lAway, &lMode, &lCheck, &lTimeout, &lMust,
-			&hasN, &nShape, &nPin, &nPinColour, &nMetal, &nPlace, &nDroops, &nTape, &nTail, &nFold, &nW, &nH,
-			&hasS, &sHelper, &sName, &sShow, &sWhen, &sStop, &sSigned)
 		if err := rows.Scan(targets...); err != nil {
-			return fmt.Errorf("couldn't read a tile or folder: %w", err)
+			return failure(readFailed, "reading a tile or folder", err)
 		}
-		it.Size, it.Description, it.Look = size.String, desc.String, l.look()
-		p.it, p.tab, p.parent = it, tab.String, parent.String
-		if tab.Valid {
-			it.Placement = &Placement{X: int(x.Int64), Y: int(y.Int64)}
+		it, whole := r.item()
+		if !whole {
+			return &Failure{What: fmt.Sprintf("couldn't show the dashboard %q: its %s %q is stored incomplete, so the dashboard "+
+				"is damaged. Restore a backup from Settings › Backups", nameOr(d.Name), kindWord(it.Kind), nameOr(it.Name)),
+				Detail: fmt.Sprintf("items row %q of kind %s has no row in its kind's table", it.ID, it.Kind)}
 		}
-		switch {
-		case it.Kind == KindFolder && hasF:
-			it.Folder = &Folder{Open: fOpen.Int64 == 1, ContentSize: fContent.String, ItemSizing: fSizing.String,
-				Shape: fShape.String, TabPosition: fTabPos.String, MinimisedIcon: fMin.String,
-				ShowTitle: fShow.Int64 == 1, StopsStatusChecks: fStops.Int64 == 1, Items: []*Item{}}
-			if fCols.Valid {
-				it.Folder.MaxTiles = &MaxTiles{Cols: int(fCols.Int64), Rows: int(fRows.Int64)}
-			}
-			if it.Placement != nil && fW.Valid {
-				it.Placement.W, it.Placement.H = int(fW.Int64), int(fH.Int64)
-			}
-		case it.Kind == KindLink && hasL:
-			it.Link = &Link{URL: lURL.String, AwayURL: lAway.String, OpenMode: lMode.String,
-				StatusCheck: lCheck.Int64 == 1, TimeoutSeconds: optInt(lTimeout), MustContain: lMust.String}
-		case it.Kind == KindNote && hasN:
-			it.Note = &Note{Shape: nShape.String, Pin: nPin.String, PinColor: nPinColour.String, PinMetal: nMetal.String,
-				PinAt: nPlace.String, Droop: nDroops.Int64 == 1, Tape: nTape.String, Tail: nTail.String, Fold: nFold.String}
-			if it.Placement != nil && nW.Valid {
-				it.Placement.W, it.Placement.H = int(nW.Int64), int(nH.Int64)
-			}
-		case it.Kind == KindScript && hasS:
-			it.Script = &Script{Computer: sHelper.String, Action: sName.String, ShowOutput: sShow.Int64 == 1,
-				WhenClicked: sWhen.String, StopAfterMinutes: optInt(sStop), SignedInOnly: sSigned.Int64 == 1}
-		default:
-			return fmt.Errorf("couldn't read the dashboard %q: its %s %q is stored without its own settings (the dashboard is damaged)",
-				d.Name, kindWord(it.Kind), it.Name)
-		}
-		all = append(all, p)
+		at := place{tab: r.tab.String, parent: r.parent.String, position: r.position}
+		all = append(all, placed{it, at})
 		byID[it.ID] = it
+		st.places[it.ID] = at
+		if r.l.iconID.Valid {
+			st.icons = append(st.icons, r.l.iconID.Int64)
+		}
 	}
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("couldn't read the dashboard's tiles and folders: %w", err)
+		return failure(readFailed, "reading the tiles and folders", err)
 	}
 	if err := readUpCodes(ctx, q, d.ID, byID); err != nil {
 		return err
 	}
-	sort.Slice(all, func(a, b int) bool { return all[a].position < all[b].position })
+	sort.Slice(all, func(a, b int) bool { return all[a].at.position < all[b].at.position })
 	tabs := map[string]*Tab{}
 	for _, t := range d.Tabs {
 		tabs[t.ID] = t
 	}
 	for _, p := range all {
-		if t := tabs[p.tab]; t != nil {
+		if t := tabs[p.at.tab]; t != nil {
 			t.Items = append(t.Items, p.it)
-		} else if f := byID[p.parent]; f != nil && f.Folder != nil {
+		} else if f := byID[p.at.parent]; f != nil && f.Folder != nil {
 			f.Folder.Items = append(f.Folder.Items, p.it)
 		}
 	}
@@ -280,32 +318,32 @@ func readUpCodes(ctx context.Context, q querier, dashboardID string, byID map[st
 	rows, err := q.QueryContext(ctx, treeCTE+`SELECT item_id, from_code, to_code FROM link_tile_up_codes
 WHERE item_id IN (SELECT id FROM tree) ORDER BY item_id, from_code`, dashboardID)
 	if err != nil {
-		return fmt.Errorf("couldn't read the tiles' status codes: %w", err)
+		return failure(readFailed, "reading the tiles' status codes", err)
 	}
 	defer rows.Close()
+	var id string
+	var r CodeRange
 	for rows.Next() {
-		var id string
-		var r CodeRange
 		if err := rows.Scan(&id, &r.From, &r.To); err != nil {
-			return fmt.Errorf("couldn't read a tile's status codes: %w", err)
+			return failure(readFailed, "reading a tile's status codes", err)
 		}
 		if it := byID[id]; it != nil && it.Link != nil {
 			it.Link.UpCodes = append(it.Link.UpCodes, r)
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("couldn't read the tiles' status codes: %w", err)
+		return failure(readFailed, "reading the tiles' status codes", err)
 	}
 	return nil
 }
 
-func readBackgrounds(ctx context.Context, q querier, d *Dashboard) error {
+func readBackgrounds(ctx context.Context, q querier, d *Dashboard, st *stored) error {
 	rows, err := q.QueryContext(ctx, treeCTE+`SELECT bc.id, bc.dashboard_id, bc.tab_id, bc.folder_id, bc.kind, bc.colour,
   bc.picture_id, bg.builtin_key, bc.opacity, bc.fit, bc.overlay_opacity, bc.overlay_blur, bc.slide_seconds,
   bc.transition, bc.transition_seconds
 FROM background_choices bc LEFT JOIN backgrounds bg ON bg.id = bc.picture_id`+choicesWhere, d.ID)
 	if err != nil {
-		return fmt.Errorf("couldn't read the dashboard's backgrounds: %w", err)
+		return failure(readFailed, "reading the backgrounds", err)
 	}
 	defer rows.Close()
 	tabs := map[string]*Tab{}
@@ -319,58 +357,62 @@ FROM background_choices bc LEFT JOIN backgrounds bg ON bg.id = bc.picture_id`+ch
 		}
 	})
 	byChoice := map[int64]*Background{}
+	var (
+		id                                  int64
+		kind                                string
+		dash, tab, folder, colour, key      sql.NullString
+		fit, transition                     sql.NullString
+		picture, blur, slide                sql.NullInt64
+		opacity, overlay, transitionSeconds sql.NullFloat64
+	)
 	for rows.Next() {
-		var (
-			id                                  int64
-			dash, tab, folder, colour, key      sql.NullString
-			fit, transition                     sql.NullString
-			picture, blur, slide                sql.NullInt64
-			opacity, overlay, transitionSeconds sql.NullFloat64
-			b                                   = &Background{}
-		)
-		if err := rows.Scan(&id, &dash, &tab, &folder, &b.Kind, &colour, &picture, &key, &opacity, &fit, &overlay, &blur,
+		if err := rows.Scan(&id, &dash, &tab, &folder, &kind, &colour, &picture, &key, &opacity, &fit, &overlay, &blur,
 			&slide, &transition, &transitionSeconds); err != nil {
-			return fmt.Errorf("couldn't read a background: %w", err)
+			return failure(readFailed, "reading a background", err)
 		}
-		b.Color, b.Fit, b.Transition = colour.String, fit.String, transition.String
+		b := &Background{Kind: kind, Color: colour.String, Fit: fit.String, Transition: transition.String,
+			Opacity: optFloat(opacity), OverlayOpacity: optFloat(overlay), OverlayBlur: optInt(blur), Interval: optInt(slide),
+			TransitionDuration: optFloat(transitionSeconds)}
 		if picture.Valid {
 			b.Picture = pictureRef(key, picture.Int64)
+			st.pictures = append(st.pictures, picture.Int64)
 		}
-		b.Opacity, b.OverlayOpacity, b.OverlayBlur = optFloat(opacity), optFloat(overlay), optInt(blur)
-		b.Interval, b.TransitionDuration = optInt(slide), optFloat(transitionSeconds)
 		switch {
 		case dash.Valid:
 			d.Background = b
+			st.choices["d"+dash.String] = id
 		case tab.Valid && tabs[tab.String] != nil:
 			tabs[tab.String].Background = b
+			st.choices["t"+tab.String] = id
 		case folder.Valid && folders[folder.String] != nil:
 			folders[folder.String].Folder.Background = b
+			st.choices["f"+folder.String] = id
 		}
 		byChoice[id] = b
 	}
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("couldn't read the dashboard's backgrounds: %w", err)
+		return failure(readFailed, "reading the backgrounds", err)
 	}
 	rows.Close()
 	slides, err := q.QueryContext(ctx, treeCTE+`SELECT sp.choice_id, sp.picture_id, bg.builtin_key
 FROM slideshow_pictures sp JOIN backgrounds bg ON bg.id = sp.picture_id
 WHERE sp.choice_id IN (SELECT bc.id FROM background_choices bc`+choicesWhere+`) ORDER BY sp.choice_id, sp.position`, d.ID)
 	if err != nil {
-		return fmt.Errorf("couldn't read the slideshows' pictures: %w", err)
+		return failure(readFailed, "reading the slideshows' pictures", err)
 	}
 	defer slides.Close()
+	var choice, pic int64
 	for slides.Next() {
-		var choice, picture int64
-		var key sql.NullString
-		if err := slides.Scan(&choice, &picture, &key); err != nil {
-			return fmt.Errorf("couldn't read a slideshow's picture: %w", err)
+		if err := slides.Scan(&choice, &pic, &key); err != nil {
+			return failure(readFailed, "reading a slideshow's picture", err)
 		}
 		if b := byChoice[choice]; b != nil {
-			b.Images = append(b.Images, pictureRef(key, picture))
+			b.Images = append(b.Images, pictureRef(key, pic))
 		}
+		st.pictures = append(st.pictures, pic)
 	}
 	if err := slides.Err(); err != nil {
-		return fmt.Errorf("couldn't read the slideshows' pictures: %w", err)
+		return failure(readFailed, "reading the slideshows' pictures", err)
 	}
 	return nil
 }
@@ -395,15 +437,15 @@ WHERE b.id IN (SELECT bc.picture_id FROM background_choices bc`+choicesWhere+`
 func readEntries(ctx context.Context, q querier, dashboardID, what, query string) ([]PictureEntry, error) {
 	rows, err := q.QueryContext(ctx, treeCTE+query, dashboardID)
 	if err != nil {
-		return nil, fmt.Errorf("couldn't read the dashboard's %s: %w", what, err)
+		return nil, failure(readFailed, "reading the dashboard's "+what, err)
 	}
 	defer rows.Close()
 	out := []PictureEntry{}
+	var id int64
+	var key, name, colour, sha, media sql.NullString
 	for rows.Next() {
-		var id int64
-		var key, name, colour, sha, media sql.NullString
 		if err := rows.Scan(&id, &key, &name, &colour, &sha, &media); err != nil {
-			return nil, fmt.Errorf("couldn't read one of the dashboard's %s: %w", what, err)
+			return nil, failure(readFailed, "reading one of the dashboard's "+what, err)
 		}
 		e := PictureEntry{Ref: pictureRef(key, id), Name: name.String, Colour: colour.String}
 		if sha.Valid {
@@ -412,7 +454,7 @@ func readEntries(ctx context.Context, q querier, dashboardID, what, query string
 		out = append(out, e)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't read the dashboard's %s: %w", what, err)
+		return nil, failure(readFailed, "reading the dashboard's "+what, err)
 	}
 	sort.Slice(out, func(a, b int) bool { return out[a].Ref < out[b].Ref })
 	return out, nil

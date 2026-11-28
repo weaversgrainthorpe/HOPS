@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"testing"
 
@@ -19,8 +20,9 @@ import (
 // trip runs over real dashboards (controller's ruling, 2026-11-28, Q3). It is NOT the converter:
 // phase 2.1 builds that (with decision 6 and the listing for the admin) and replaces this. It maps
 // pictures simply (mdi:/iconoir: keys stay keys, /api/icons/dashboard/x.svg is app:x, /presets/f is
-// preset:f, an uploaded picture becomes a test row of yours) and names every value the model can't
-// hold or that decision 4 drops, so nothing is lost quietly even here.
+// preset:f, an uploaded picture becomes a test row of yours). Every key it reads is taken out of its
+// object as it is read, and every key left over is named, as is every value it drops, changes or rounds,
+// so nothing is lost quietly even here.
 
 // dashboardFixtures are the fixtures that hold dashboards (the others in testdata are case files).
 var dashboardFixtures = []string{"real_sample.json", "real_weavers.json", "v2_dup_ids.json", "v2_basic.v31.json",
@@ -65,7 +67,7 @@ func fixtureDoc(t *testing.T, name string) configdoc.Obj {
 }
 
 // fixtureDashboards maps every dashboard of fixture name into the model, adding the rows of yours and
-// the helpers they need to db.
+// the helpers they need to db. It returns what it named.
 func fixtureDashboards(t *testing.T, db *sql.DB, name string) ([]*Dashboard, []string) {
 	t.Helper()
 	m := &fixtureMapper{t: t, db: db, yours: map[string]string{}, helpers: map[string]bool{}}
@@ -74,7 +76,7 @@ func fixtureDashboards(t *testing.T, db *sql.DB, name string) ([]*Dashboard, []s
 	list, _ := doc["dashboards"].([]any)
 	for i, x := range list {
 		d, _ := x.(configdoc.Obj)
-		out = append(out, m.dashboard(d, i))
+		out = append(out, m.dashboard(m.open("dashboard "+fmt.Sprint(d["id"]), d), i))
 	}
 	return out, m.dropped
 }
@@ -83,30 +85,103 @@ func (m *fixtureMapper) drop(where, format string, args ...any) {
 	m.dropped = append(m.dropped, where+": "+fmt.Sprintf(format, args...))
 }
 
-func str(o configdoc.Obj, k string) string { s, _ := o[k].(string); return s }
+// obj is one object of the document being read: each key is taken out as it is read; done names what
+// is left.
+type obj struct {
+	m *fixtureMapper
+	w string
+	o configdoc.Obj
+}
 
-func numPtr(o configdoc.Obj, k string) *float64 {
-	f, ok := o[k].(float64)
+func (m *fixtureMapper) open(where string, o configdoc.Obj) *obj {
+	c := configdoc.Obj{}
+	for k, v := range o {
+		c[k] = v
+	}
+	return &obj{m, where, c}
+}
+
+func (x *obj) take(k string) any {
+	v := x.o[k]
+	delete(x.o, k)
+	return v
+}
+
+func (x *obj) has(k string) bool { _, ok := x.o[k]; return ok }
+
+func (x *obj) str(k string) string {
+	v := x.take(k)
+	s, ok := v.(string)
+	if v != nil && !ok {
+		x.m.drop(x.w, "%s is %T, not text", k, v)
+	}
+	return s
+}
+
+func (x *obj) num(k string) *float64 {
+	v := x.take(k)
+	f, ok := v.(float64)
 	if !ok {
+		if v != nil {
+			x.m.drop(x.w, "%s is %T, not a number", k, v)
+		}
 		return nil
 	}
 	return &f
 }
 
-func intPtr(o configdoc.Obj, k string) *int {
-	f, ok := o[k].(float64)
-	if !ok {
+func (x *obj) int(k string) *int {
+	f := x.num(k)
+	if f == nil {
 		return nil
 	}
-	i := int(math.Round(f))
+	i := int(math.Round(*f))
+	if float64(i) != *f {
+		x.m.drop(x.w, "%s %v rounded to %d", k, *f, i)
+	}
 	return &i
 }
 
-func boolOr(o configdoc.Obj, k string, def bool) bool {
-	if b, ok := o[k].(bool); ok {
+func (x *obj) whole(k string) int {
+	if i := x.int(k); i != nil {
+		return *i
+	}
+	return 0
+}
+
+func (x *obj) bool(k string, def bool) bool {
+	v := x.take(k)
+	if b, ok := v.(bool); ok {
 		return b
 	}
+	if v != nil {
+		x.m.drop(x.w, "%s is %T, not true or false", k, v)
+	}
 	return def
+}
+
+func (x *obj) sub(k, where string) *obj {
+	v := x.take(k)
+	o, ok := v.(configdoc.Obj)
+	if !ok {
+		if v != nil {
+			x.m.drop(x.w, "%s is %T, not an object", k, v)
+		}
+		return nil
+	}
+	return x.m.open(x.w+" "+where, o)
+}
+
+// done names every key nobody read.
+func (x *obj) done() {
+	var left []string
+	for k := range x.o {
+		left = append(left, k)
+	}
+	sort.Strings(left)
+	for _, k := range left {
+		x.m.drop(x.w, "%s (not in the model)", k)
+	}
 }
 
 func (m *fixtureMapper) colour(where, what, s string) string {
@@ -118,91 +193,105 @@ func (m *fixtureMapper) colour(where, what, s string) string {
 	return s
 }
 
-func (m *fixtureMapper) dashboard(d configdoc.Obj, i int) *Dashboard {
-	w := "dashboard " + str(d, "id")
-	out := &Dashboard{ID: str(d, "id"), Name: str(d, "name"), Path: str(d, "path"), Position: i, Revision: 1,
-		AdminOnly: boolOr(d, "adminOnly", false), NewItemSize: str(d, "newItemSize"), Tabs: []*Tab{}}
+func (m *fixtureMapper) dashboard(x *obj, i int) *Dashboard {
+	out := &Dashboard{ID: x.str("id"), Name: x.str("name"), Path: x.str("path"), Position: i, Revision: 1,
+		AdminOnly: x.bool("adminOnly", false), NewItemSize: x.str("newItemSize"), Tabs: []*Tab{}}
+	x.take("revision") // the stored revision starts again at 1
 	if strings.Trim(out.Path, "/") == "" {
-		m.drop(w, "no address (given /%s for the test)", out.ID)
+		m.drop(x.w, "no address (given /%s for the test)", out.ID)
 		out.Path = out.ID
 	}
 	out.Path = "/" + strings.TrimLeft(out.Path, "/")
-	if h, ok := d["header"].(configdoc.Obj); ok {
-		if boolOr(h, "showLeft", true) {
-			out.Header.LeftText = str(h, "leftText")
-		} else if str(h, "leftText") != "" {
-			m.drop(w, "hidden left text (decision 4)")
+	if h := x.sub("header", "header"); h != nil {
+		left, title := h.str("leftText"), h.str("centerTitle")
+		if h.bool("showLeft", true) {
+			out.Header.LeftText = left
+		} else if left != "" {
+			m.drop(h.w, "hidden left text (decision 4)")
 		}
 		switch {
-		case !boolOr(h, "showCenter", true):
+		case !h.bool("showCenter", true):
 			out.Header.Title = "none"
-			if str(h, "centerTitle") != "" {
-				m.drop(w, "hidden title text (decision 4)")
+			if title != "" {
+				m.drop(h.w, "hidden title text (decision 4)")
 			}
-		case str(h, "centerTitle") != "":
-			out.Header.Title, out.Header.TitleText = "own", str(h, "centerTitle")
+		case title != "":
+			out.Header.Title, out.Header.TitleText = "own", title
 		}
+		h.done()
 	}
-	if s, ok := d["settings"].(configdoc.Obj); ok {
-		if b, ok := s["statusChecksEnabled"].(bool); ok {
-			if b {
-				m.drop(w, "status checks 'on' (only off is stored, decision 7)")
+	if s := x.sub("settings", "settings"); s != nil {
+		if s.o["statusChecksEnabled"] == nil {
+			s.take("statusChecksEnabled") // null or absent: follow the global
+		} else {
+			if b := s.bool("statusChecksEnabled", true); b {
+				m.drop(s.w, "status checks 'on' (only off is stored, decision 7)")
 			} else {
 				out.Settings.StatusChecksEnabled = &b
 			}
 		}
-		out.Settings.StatusCheckIntervalMinutes = intPtr(s, "statusCheckIntervalMinutes")
-		out.Settings.StatusCheckTimeoutSeconds = intPtr(s, "statusCheckTimeoutSeconds")
-		out.Settings.EditIdleTimeoutMinutes = intPtr(s, "editIdleTimeoutMinutes")
-		if b, ok := s["animatedFolderBackgrounds"].(bool); ok {
+		out.Settings.StatusCheckIntervalMinutes = s.int("statusCheckIntervalMinutes")
+		out.Settings.StatusCheckTimeoutSeconds = s.int("statusCheckTimeoutSeconds")
+		out.Settings.EditIdleTimeoutMinutes = s.int("editIdleTimeoutMinutes")
+		if s.o["animatedFolderBackgrounds"] != nil {
+			b := s.bool("animatedFolderBackgrounds", false)
 			out.Settings.AnimatedFolderBackgrounds = &b
 		}
+		s.take("animatedFolderBackgrounds")
+		s.done()
 	}
-	for _, k := range []string{"theme", "order"} {
-		if _, has := d[k]; has {
-			m.drop(w, "%s (a 2.x leftover)", k)
+	out.Background = m.background(x.sub("background", "background"))
+	tabs, _ := x.take("tabs").([]any)
+	for _, tx := range tabs {
+		to, _ := tx.(configdoc.Obj)
+		t := m.open(x.w+" tab "+fmt.Sprint(to["id"]), to)
+		tab := &Tab{ID: t.str("id"), Name: t.str("name"), Look: m.look(t), Items: []*Item{}}
+		tab.StopsStatusChecks = t.take("statusChecksEnabled") == false
+		tab.Background = m.background(t.sub("background", "background"))
+		if root := t.sub("root", "root"); root != nil {
+			root.take("columns") // always 48: a constant in code
+			tab.Items = m.items(root, true)
+			root.done()
 		}
-	}
-	out.Background = m.background(w, d["background"])
-	tabs, _ := d["tabs"].([]any)
-	for _, x := range tabs {
-		t, _ := x.(configdoc.Obj)
-		tw := w + " tab " + str(t, "id")
-		tab := &Tab{ID: str(t, "id"), Name: str(t, "name"), Look: m.look(tw, t), Items: []*Item{}}
-		tab.StopsStatusChecks = t["statusChecksEnabled"] == false
-		tab.Background = m.background(tw, t["background"])
-		root, _ := t["root"].(configdoc.Obj)
-		tab.Items = m.items(tw, root, true)
+		t.done()
 		out.Tabs = append(out.Tabs, tab)
 	}
+	x.done()
 	return out
 }
 
-func (m *fixtureMapper) look(w string, o configdoc.Obj) Look {
-	return Look{Icon: m.icon(w, o), IconBgColor: m.colour(w, "icon backing", str(o, "iconBgColor")),
-		Color: m.colour(w, "colour", str(o, "color")), Opacity: numPtr(o, "opacity"),
-		TextOpacity: numPtr(o, "textOpacity"), IconOpacity: numPtr(o, "iconOpacity"), TextColor: str(o, "textColor")}
+func (m *fixtureMapper) look(x *obj) Look {
+	return Look{Icon: m.icon(x), IconBgColor: m.colour(x.w, "icon backing", x.str("iconBgColor")),
+		Color: m.colour(x.w, "colour", x.str("color")), Opacity: x.num("opacity"),
+		TextOpacity: x.num("textOpacity"), IconOpacity: x.num("iconOpacity"), TextColor: x.str("textColor")}
 }
 
-func (m *fixtureMapper) icon(w string, o configdoc.Obj) string {
-	if o["noIcon"] == true {
+func (m *fixtureMapper) icon(x *obj) string {
+	noIcon := x.bool("noIcon", false)
+	u, s := x.str("iconUrl"), x.str("icon")
+	switch {
+	case noIcon:
+		if u != "" || s != "" {
+			m.drop(x.w, "an icon behind No icon (decision 4)")
+		}
 		return "none"
-	}
-	if u := str(o, "iconUrl"); u != "" {
+	case u != "":
+		if s != "" {
+			m.drop(x.w, "icon %q beside its address (the address wins)", s)
+		}
 		if name, ok := strings.CutPrefix(u, "/api/icons/dashboard/"); ok {
 			return "app:" + strings.TrimSuffix(strings.TrimSuffix(name, ".svg"), ".png")
 		}
 		if strings.HasPrefix(u, "/icons/") || strings.HasPrefix(u, "/api/icons/") {
 			return m.mine("icons", u)
 		}
-		m.drop(w, "icon address %q (the converter's job)", u)
+		m.drop(x.w, "icon address %q (the converter's job)", u)
 		return ""
-	}
-	if s := str(o, "icon"); s != "" {
+	case s != "":
 		if isIconKey(s) {
 			return s
 		}
-		m.drop(w, "icon %q", s)
+		m.drop(x.w, "icon %q", s)
 	}
 	return ""
 }
@@ -241,124 +330,179 @@ func (m *fixtureMapper) mine(table, addr string) string {
 	if err != nil {
 		m.t.Fatal(err)
 	}
-	id, _ := r.LastInsertId()
+	id, err := r.LastInsertId()
+	if err != nil {
+		m.t.Fatal(err)
+	}
 	m.yours[table+addr] = YoursRef(id)
 	return YoursRef(id)
 }
 
-func (m *fixtureMapper) background(w string, x any) *Background {
-	b, ok := x.(configdoc.Obj)
-	if !ok {
+func (m *fixtureMapper) background(b *obj) *Background {
+	if b == nil {
 		return nil
 	}
-	w += " background"
-	if b["inherit"] == true {
-		if str(b, "value") != "" || b["images"] != nil {
-			m.drop(w, "kept picture behind 'use what's behind' (decision 4)")
+	defer b.done()
+	kind, value := b.str("type"), b.str("value")
+	imgs, _ := b.take("images").([]any)
+	if b.bool("inherit", false) {
+		if value != "" || len(imgs) > 0 {
+			m.drop(b.w, "kept picture behind 'use what's behind' (decision 4)")
+		}
+		for _, k := range []string{"opacity", "fit", "interval", "transition", "transitionDuration", "overlayOpacity", "overlayBlur"} {
+			if b.take(k) != nil {
+				m.drop(b.w, "%s behind 'use what's behind' (decision 4)", k)
+			}
 		}
 		return nil
 	}
-	out := &Background{Opacity: numPtr(b, "opacity")}
-	switch str(b, "type") {
+	out := &Background{Opacity: b.num("opacity")}
+	fit, overlay, blur := b.str("fit"), b.num("overlayOpacity"), b.int("overlayBlur")
+	interval, transition, duration := b.int("interval"), b.str("transition"), b.num("transitionDuration")
+	switch kind {
 	case "color":
 		out.Kind = BackgroundColour
-		out.Color = m.colour(w, "colour", str(b, "value"))
-		if out.Color == "" {
+		if out.Color = m.colour(b.w, "colour", value); out.Color == "" {
 			return nil
+		}
+		if len(imgs) > 0 {
+			m.drop(b.w, "slideshow pictures on a colour background (decision 4)")
 		}
 	case "image":
 		out.Kind = BackgroundPicture
-		if out.Picture = m.picture(w, str(b, "value")); out.Picture == "" {
+		if out.Picture = m.picture(b.w, value); out.Picture == "" {
 			return nil
+		}
+		if len(imgs) > 0 {
+			m.drop(b.w, "slideshow pictures on a picture background (decision 4)")
 		}
 	case "slideshow":
 		out.Kind = BackgroundSlideshow
-		imgs, _ := b["images"].([]any)
+		if value != "" {
+			m.drop(b.w, "a single picture %q on a slideshow (decision 4)", value)
+		}
 		for _, im := range imgs {
 			s, _ := im.(string)
-			if ref := m.picture(w, s); ref != "" {
+			if ref := m.picture(b.w, s); ref != "" {
 				out.Images = append(out.Images, ref)
 			}
 		}
-		out.Interval, out.Transition = intPtr(b, "interval"), str(b, "transition")
-		out.TransitionDuration = numPtr(b, "transitionDuration")
-		if out.Transition != "" && !slices.Contains(BackgroundTransitions, out.Transition) {
-			m.drop(w, "transition %q, not one HOPS knows (the converter's job)", out.Transition)
-			out.Transition = ""
+		out.Interval, out.TransitionDuration = interval, duration
+		if transition != "" && !slices.Contains(BackgroundTransitions, transition) {
+			m.drop(b.w, "transition %q, not one HOPS knows (the converter's job)", transition)
+		} else {
+			out.Transition = transition
 		}
 	default:
-		m.drop(w, "background of type %q", str(b, "type"))
+		m.drop(b.w, "background of type %q", kind)
 		return nil
 	}
-	if out.Kind != BackgroundColour {
-		out.Fit, out.OverlayOpacity, out.OverlayBlur = str(b, "fit"), numPtr(b, "overlayOpacity"), intPtr(b, "overlayBlur")
+	if out.Kind != BackgroundSlideshow && (interval != nil || transition != "" || duration != nil) {
+		m.drop(b.w, "slideshow timing on a %s background (decision 4)", out.Kind)
+	}
+	if out.Kind == BackgroundColour {
+		if fit != "" || overlay != nil || blur != nil {
+			m.drop(b.w, "fit or overlay on a colour background (decision 4)")
+		}
+	} else {
+		out.Fit, out.OverlayOpacity, out.OverlayBlur = fit, overlay, blur
 	}
 	return out
 }
 
-func (m *fixtureMapper) items(w string, c configdoc.Obj, tabLevel bool) []*Item {
+func (m *fixtureMapper) items(c *obj, tabLevel bool) []*Item {
 	out := []*Item{}
-	kids, _ := c["children"].([]any)
-	for _, x := range kids {
-		n, _ := x.(configdoc.Obj)
-		out = append(out, m.item(w, n, tabLevel))
+	kids, _ := c.take("children").([]any)
+	for _, k := range kids {
+		n, _ := k.(configdoc.Obj)
+		out = append(out, m.item(m.open(c.w+" item "+fmt.Sprint(n["id"]), n), n, tabLevel))
 	}
 	return out
 }
 
-func (m *fixtureMapper) item(w string, n configdoc.Obj, tabLevel bool) *Item {
-	w += " item " + str(n, "id")
-	it := &Item{ID: str(n, "id"), Size: str(n, "size"), Name: str(n, "name"), Description: str(n, "description"),
-		Look: m.look(w, n)}
-	p, _ := n["placement"].(configdoc.Obj)
-	if tabLevel {
-		it.Placement = &Placement{X: int(p["x"].(float64)), Y: int(p["y"].(float64))}
+// item maps item x (raw is the same object, untouched, for configdoc's helpers).
+func (m *fixtureMapper) item(x *obj, raw configdoc.Obj, tabLevel bool) *Item {
+	defer x.done()
+	it := &Item{ID: x.str("id"), Size: x.str("size"), Name: x.str("name"), Description: x.str("description"), Look: m.look(x)}
+	var w, h int
+	if p := x.sub("placement", "placement"); p != nil {
+		if tabLevel {
+			it.Placement = &Placement{X: p.whole("x"), Y: p.whole("y")}
+			w, h = p.whole("w"), p.whole("h")
+		}
+		p.done()
 	}
 	for _, k := range []string{"order", "showStatus"} {
-		if _, has := n[k]; has {
-			m.drop(w, "%s (a leftover)", k)
+		if x.take(k) != nil {
+			m.drop(x.w, "%s (a leftover)", k)
 		}
 	}
-	if n["kind"] == "folder" {
+	kind, typ := x.str("kind"), x.str("type")
+	if kind == "folder" {
 		it.Kind = KindFolder
-		f := &Folder{Open: n["display"] != "collapsed", ContentSize: str(n, "contentSize"), ItemSizing: str(n, "itemSizing"),
-			Shape: str(n, "shape"), TabPosition: str(n, "tabPosition"), MinimisedIcon: str(n, "minimisedIcon"),
-			ShowTitle: boolOr(n, "showTitle", true), StopsStatusChecks: n["statusChecksEnabled"] == false}
-		if mt, ok := n["maxTiles"].(configdoc.Obj); ok {
+		f := &Folder{Open: x.str("display") != "collapsed", ContentSize: x.str("contentSize"), ItemSizing: x.str("itemSizing"),
+			Shape: x.str("shape"), TabPosition: x.str("tabPosition"), MinimisedIcon: x.str("minimisedIcon"),
+			ShowTitle: x.bool("showTitle", true), StopsStatusChecks: x.take("statusChecksEnabled") == false}
+		if mt := x.sub("maxTiles", "maxTiles"); mt != nil {
+			cols, rows := mt.whole("cols"), mt.whole("rows")
+			mt.done()
 			if tabLevel {
-				m.drop(w, "most-per-page on a tab-level folder (decision 4)")
+				m.drop(x.w, "most-per-page on a tab-level folder (decision 4)")
 			} else {
-				f.MaxTiles = &MaxTiles{Cols: int(mt["cols"].(float64)), Rows: int(mt["rows"].(float64))}
+				f.MaxTiles = &MaxTiles{Cols: cols, Rows: rows}
 			}
 		}
-		if tabLevel {
-			it.Placement.W, it.Placement.H = int(p["w"].(float64)), int(p["h"].(float64))
+		if f.TabPosition != "" && !slices.Contains(FolderShapesWithTab, f.Shape) {
+			m.drop(x.w, "tab position on a shape without a tab (decision 4)")
+			f.TabPosition = ""
 		}
-		f.Background = m.background(w, n["background"])
-		content, _ := n["content"].(configdoc.Obj)
-		f.Items = m.items(w, content, false)
+		if f.ItemSizing == "own" && f.ContentSize != "" {
+			m.drop(x.w, "one size for items that each keep their own (decision 4)")
+			f.ContentSize = ""
+		}
+		if it.Icon != "" && !f.ShowTitle && f.MinimisedIcon != "own" {
+			m.drop(x.w, "an icon shown nowhere (decision 4)")
+			it.Icon = ""
+		}
+		if tabLevel {
+			it.Placement.W, it.Placement.H = w, h
+		}
+		f.Background = m.background(x.sub("background", "background"))
+		f.Items = []*Item{}
+		if content := x.sub("content", "content"); content != nil {
+			f.Items = m.items(content, false)
+			content.done()
+		}
 		it.Folder = f
 		return it
 	}
-	switch str(n, "type") {
+	if kind != "tile" {
+		m.drop(x.w, "kind %q (read as a tile)", kind)
+	}
+	switch typ {
 	case "note":
 		it.Kind = KindNote
-		it.Note = m.note(w, n)
-		if tabLevel && configdoc.IsWideNote(n) {
-			it.Placement.W, it.Placement.H = int(p["w"].(float64)), int(p["h"].(float64))
+		it.Note = m.note(x)
+		if tabLevel && configdoc.IsWideNote(raw) {
+			it.Placement.W, it.Placement.H = w, h
 		}
-		for _, k := range []string{"url", "openMode", "statusCheck"} {
-			if _, has := n[k]; has {
-				m.drop(w, "a note's %s", k)
+		for _, k := range []string{"url", "openMode", "statusCheck", "awayUrl"} {
+			if x.take(k) != nil {
+				m.drop(x.w, "a note's %s", k)
 			}
 		}
 	case "sshScript":
 		it.Kind = KindScript
-		s := &Script{Computer: str(n, "computer"), Action: str(n, "action"), ShowOutput: boolOr(n, "showOutput", true),
-			WhenClicked: str(n, "whenClicked"), StopAfterMinutes: intPtr(n, "stopAfterMinutes"),
-			SignedInOnly: boolOr(n, "signedInOnly", true)}
+		s := &Script{Computer: x.str("computer"), Action: x.str("action"), ShowOutput: x.bool("showOutput", true),
+			WhenClicked: x.str("whenClicked"), StopAfterMinutes: x.int("stopAfterMinutes"),
+			SignedInOnly: x.bool("signedInOnly", true)}
 		if s.WhenClicked == "" {
 			s.WhenClicked = "run"
+		}
+		for _, k := range []string{"url", configdoc.AwayURLKey, "openMode", "statusCheck"} {
+			if x.take(k) != nil {
+				m.drop(x.w, "a script tile's %s", k)
+			}
 		}
 		if !m.helpers[s.Computer] {
 			if _, err := m.db.Exec(`INSERT INTO helpers (id, name, secret_hash, paired_at) VALUES (?, 'Test', x'00', 1)`, s.Computer); err != nil {
@@ -368,53 +512,59 @@ func (m *fixtureMapper) item(w string, n configdoc.Obj, tabLevel bool) *Item {
 		}
 		it.Script = s
 	default:
+		if typ != "" && typ != "link" {
+			m.drop(x.w, "tile type %q (read as a link)", typ)
+		}
 		it.Kind = KindLink
-		l := &Link{URL: str(n, "url"), AwayURL: str(n, configdoc.AwayURLKey), OpenMode: str(n, "openMode")}
+		l := &Link{URL: x.str("url"), AwayURL: x.str(configdoc.AwayURLKey), OpenMode: x.str("openMode")}
 		if l.URL == "" {
-			m.drop(w, "an empty address (set to https://example.invalid for the test)")
+			m.drop(x.w, "an empty address (set to https://example.invalid for the test)")
 			l.URL = "https://example.invalid"
 		}
-		if sc, ok := n["statusCheck"].(configdoc.Obj); ok {
-			l.StatusCheck = sc["enabled"] == true
-			rules := intPtr(sc, "timeoutSeconds") != nil || str(sc, "mustContain") != "" || str(sc, "upCodes") != ""
+		if sc := x.sub("statusCheck", "statusCheck"); sc != nil {
+			l.StatusCheck = sc.bool("enabled", false)
+			timeout, must, codes := sc.int("timeoutSeconds"), sc.str("mustContain"), sc.str("upCodes")
 			if l.StatusCheck {
-				l.TimeoutSeconds, l.MustContain = intPtr(sc, "timeoutSeconds"), str(sc, "mustContain")
-				if codes, err := configdoc.ParseUpCodes(str(sc, "upCodes")); err == nil {
-					for _, r := range codes {
-						l.UpCodes = append(l.UpCodes, CodeRange{r.Lo, r.Hi})
-					}
+				l.TimeoutSeconds, l.MustContain = timeout, must
+				parsed, err := configdoc.ParseUpCodes(codes)
+				if err != nil {
+					m.drop(sc.w, "up codes %q don't read: %v", codes, err)
 				}
-			} else if rules {
-				m.drop(w, "check rules while the check is off (decision 4)")
+				for _, r := range parsed {
+					l.UpCodes = append(l.UpCodes, CodeRange{r.Lo, r.Hi})
+				}
+			} else if timeout != nil || must != "" || codes != "" {
+				m.drop(sc.w, "check rules while the check is off (decision 4)")
 			}
+			sc.done()
 		}
 		it.Link = l
 	}
 	return it
 }
 
-func (m *fixtureMapper) note(w string, n configdoc.Obj) *Note {
-	out := &Note{Shape: str(n, "shape"), Pin: str(n, "pin"), PinColor: m.colour(w, "pin colour", str(n, "pinColor")),
-		PinMetal: str(n, "pinMetal"), PinAt: str(n, "notePinAt"), Droop: n["noteDroop"] == true, Tape: str(n, "tape"),
-		Tail: str(n, "noteTail"), Fold: str(n, "noteFold")}
+func (m *fixtureMapper) note(x *obj) *Note {
+	out := &Note{Shape: x.str("shape"), Pin: x.str("pin"), PinColor: m.colour(x.w, "pin colour", x.str("pinColor")),
+		PinMetal: x.str("pinMetal"), PinAt: x.str("notePinAt"), Droop: x.bool("noteDroop", false), Tape: x.str("tape"),
+		Tail: x.str("noteTail"), Fold: x.str("noteFold")}
 	if out.Shape != "pinned" && (out.Pin != "" || out.PinColor != "" || out.PinMetal != "" || out.PinAt != "" || out.Droop) {
-		m.drop(w, "pin on a %q note (decision 4)", out.Shape)
+		m.drop(x.w, "pin on a %q note (decision 4)", out.Shape)
 		out.Pin, out.PinColor, out.PinMetal, out.PinAt, out.Droop = "", "", "", "", false
 	}
 	if out.Droop && out.PinAt != "left" && out.PinAt != "right" {
-		m.drop(w, "droop with a centre pin (decision 4)")
+		m.drop(x.w, "droop with a centre pin (decision 4)")
 		out.Droop = false
 	}
 	if out.Shape != "taped" && out.Tape != "" {
-		m.drop(w, "tape on a %q note (decision 4)", out.Shape)
+		m.drop(x.w, "tape on a %q note (decision 4)", out.Shape)
 		out.Tape = ""
 	}
 	if out.Shape != "speech" && out.Shape != "thought" && out.Tail != "" {
-		m.drop(w, "tail on a %q note (decision 4)", out.Shape)
+		m.drop(x.w, "tail on a %q note (decision 4)", out.Shape)
 		out.Tail = ""
 	}
 	if out.Shape != "sticky" && out.Fold != "" {
-		m.drop(w, "fold on a %q note (decision 4)", out.Shape)
+		m.drop(x.w, "fold on a %q note (decision 4)", out.Shape)
 		out.Fold = ""
 	}
 	return out

@@ -6,25 +6,10 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
-
-// Problem is one reason a dashboard is refused: which thing, and which rule, in plain words (R2).
-type Problem struct {
-	Where string // e.g. the tile "Plex" on the "Home" tab
-	Rule  string // e.g. its size must be one of small, smallplus, medium, mediumplus, large
-}
-
-// Refusal is a dashboard the model or the database refused, with every reason found. Nothing was
-// changed.
-type Refusal struct{ Problems []Problem }
-
-func (r *Refusal) Error() string {
-	parts := make([]string, len(r.Problems))
-	for i, p := range r.Problems {
-		parts[i] = p.Where + ": " + p.Rule
-	}
-	return "couldn't save the dashboard, nothing was changed: " + strings.Join(parts, "; ")
-}
 
 // maxProblems is the most reasons a refusal lists; more are counted, never dropped silently.
 const maxProblems = 20
@@ -35,20 +20,21 @@ type checker struct {
 	more     int
 }
 
-func (c *checker) add(where, format string, args ...any) {
+// add is one problem: where, the rule in plain words, and its technical detail ("" for none).
+func (c *checker) add(where, rule, detail string) {
 	if len(c.problems) >= maxProblems {
 		c.more++
 		return
 	}
-	c.problems = append(c.problems, Problem{where, fmt.Sprintf(format, args...)})
+	c.problems = append(c.problems, Problem{Where: where, Rule: rule, Detail: detail})
 }
 
 func (c *checker) err() error {
-	if len(c.problems) == 0 {
+	if len(c.problems) == 0 && c.more == 0 {
 		return nil
 	}
 	if c.more > 0 {
-		c.problems = append(c.problems, Problem{"and", fmt.Sprintf("%d more problems like these", c.more)})
+		c.problems = append(c.problems, Problem{Where: "and", Rule: fmt.Sprintf("%d more problems like these", c.more)})
 	}
 	return &Refusal{Problems: c.problems}
 }
@@ -60,12 +46,19 @@ const (
 	MaxDashboardNodes = 5000
 	MaxNestingDepth   = 12
 	MaxSlides         = 200 // the most pictures in one slideshow (slideshow_pictures.position 0..199)
+	// MaxMustContain is the longest "must contain" text a status check may have (configdoc's).
+	MaxMustContain = configdoc.MaxMustContainRunes
+	// MaxScriptName is the longest script name (configdoc.SSHActionMaxChars).
+	MaxScriptName = configdoc.SSHActionMaxChars
 )
 
-// CheckDashboard is every rule a dashboard must keep before it is saved (design §4.3 step 1): the tables'
-// own rules, said in plain words naming the item; decision 4 (a value another choice hides is
-// refused here; the editor drops it at Save, phase 3.2); and the layout rules the database can't
-// hold (design §2.3, layout.go). It changes nothing. A refusal is a *Refusal.
+// reloadAndRetry ends a refusal that only a broken editor (or a hand-made request) can cause.
+const reloadAndRetry = "reload the page and make the change again"
+
+// CheckDashboard is every rule a dashboard must keep before it is saved (design §4.3 step 1): the
+// tables' own rules, said in plain words naming the item; decision 4 (a value another choice hides is
+// refused here; the editor drops it at Save, phase 3.2); and the layout rules the database can't hold
+// (design §2.3, layout_rules.go). It changes nothing. A refusal is a *Refusal.
 func CheckDashboard(d *Dashboard) error { return checkDashboard(d, nil) }
 
 // checkDashboard is CheckDashboard; kept is the stored open box of each tab-level folder, for the
@@ -73,35 +66,37 @@ func CheckDashboard(d *Dashboard) error { return checkDashboard(d, nil) }
 func checkDashboard(d *Dashboard, kept map[string]Placement) error {
 	c := &checker{}
 	if d == nil {
-		c.add("the dashboard", "there is no dashboard to save")
+		c.add("the dashboard", "there is no dashboard to save; "+reloadAndRetry, "nil dashboard")
 		return c.err()
 	}
 	if len(d.Tabs) > MaxTabs {
-		c.add("the dashboard", "it has more than %d tabs (the limit for one dashboard)", MaxTabs)
+		c.add(dashWhere(d), fmt.Sprintf("it has more than %d tabs, the most one dashboard can have", MaxTabs), "")
 		return c.err()
 	}
 	if msg := boundsProblem(d); msg != "" {
-		c.add("the dashboard", "%s", msg)
+		c.add(dashWhere(d), msg, "")
 		return c.err()
 	}
 	c.dashboard(d)
-	tabIDs, itemIDs := map[string]bool{}, map[string]bool{}
+	// One id space for the dashboard, its tabs, tiles and folders (as configdoc's checkIDs).
+	ids := map[string]bool{}
+	c.id(dashWhere(d), d.ID, ids)
 	for _, t := range d.Tabs {
 		if t == nil {
-			c.add("the dashboard", "one of its tabs is empty")
+			c.add(dashWhere(d), "one of its tabs is missing; "+reloadAndRetry, "nil tab")
 			continue
 		}
 		w := tabWhere(t)
-		c.id(w, "tabs", t.ID, tabIDs)
+		c.id(w, t.ID, ids)
 		c.look(w, "tabs", t.Look)
 		c.background(w, t.Background)
-		c.items(t, nil, t.Items, itemIDs)
+		c.items(t, nil, t.Items, ids)
 	}
 	checkLayout(d, c, kept)
 	return c.err()
 }
 
-// boundsProblem is the first bound d crosses, or "".
+// boundsProblem is the first bound d crosses, in words, or "".
 func boundsProblem(d *Dashboard) string {
 	count := 0
 	var walk func(items []*Item, depth int) string
@@ -109,10 +104,10 @@ func boundsProblem(d *Dashboard) string {
 		for _, it := range items {
 			count++
 			if count > MaxDashboardNodes {
-				return fmt.Sprintf("it has more than %d tiles and folders (the limit for one dashboard)", MaxDashboardNodes)
+				return fmt.Sprintf("it has more than %d tiles and folders, the most one dashboard can have", MaxDashboardNodes)
 			}
 			if depth > MaxNestingDepth {
-				return fmt.Sprintf("its folders are nested more than %d deep (the limit)", MaxNestingDepth)
+				return fmt.Sprintf("its folders are inside each other more than %d deep, the most HOPS allows", MaxNestingDepth)
 			}
 			if it != nil && it.Folder != nil {
 				if msg := walk(it.Folder.Items, depth+1); msg != "" {
@@ -132,78 +127,86 @@ func boundsProblem(d *Dashboard) string {
 	return ""
 }
 
-func (c *checker) dashboard(d *Dashboard) {
-	w := "the dashboard"
-	if strings.TrimSpace(d.Name) != "" {
-		w = fmt.Sprintf("the dashboard %q", d.Name)
-	}
-	c.col(w, "dashboards", "id", "its id", d.ID)
+func dashWhere(d *Dashboard) string {
 	if strings.TrimSpace(d.Name) == "" {
-		c.add(w, "it needs a name")
+		return "the dashboard"
+	}
+	return fmt.Sprintf("the dashboard %q", trunc(d.Name))
+}
+
+func (c *checker) dashboard(d *Dashboard) {
+	w := dashWhere(d)
+	if strings.TrimSpace(d.Name) == "" {
+		c.add(w, "it needs a name", "")
 	}
 	if !strings.HasPrefix(d.Path, "/") || len(d.Path) < 2 || strings.HasPrefix(d.Path, "//") {
-		c.add(w, "its address must start with one / and have more after it, such as /home")
+		c.add(w, "its address must start with one / and have something after it, such as /home", "path "+trunc(d.Path))
 	}
-	c.col(w, "dashboards", "new_item_size", "its size for new tiles", d.NewItemSize)
-	c.col(w, "dashboards", "header_left_text", "its header's left text", d.Header.LeftText)
-	c.col(w, "dashboards", "header_title", "its header's title choice", d.Header.Title)
+	c.col(w, "dashboards", "new_item_size", "size for new tiles", d.NewItemSize)
+	c.col(w, "dashboards", "header_title", "header's title choice", d.Header.Title)
 	if d.Header.Title != "own" && d.Header.TitleText != "" {
-		c.add(w, "its header has its own title text, but the title is set to show %s (decision 4: a hidden value isn't kept)",
-			map[string]string{"": "the dashboard's name", "none": "no title"}[d.Header.Title])
+		shows := map[string]string{"": "the dashboard's name", "none": "no title"}[d.Header.Title]
+		c.add(w, "its header has its own title text, but the title is set to show "+shows+"; remove the text, or show it",
+			"decision 4: header_title_text only with header_title own")
 	}
 	s := d.Settings
 	if s.StatusChecksEnabled != nil && *s.StatusChecksEnabled {
-		c.add(w, "its status checks can follow the global setting or be turned off, never turned on here")
+		c.add(w, "its status checks can follow the global setting or be turned off here, but not turned on here",
+			"decision 7: status_checks_enabled is empty or 0")
 	}
-	c.col(w, "dashboards", "status_interval_minutes", `its "Check every"`, s.StatusCheckIntervalMinutes)
-	c.col(w, "dashboards", "status_timeout_seconds", `its "Wait for an answer for"`, s.StatusCheckTimeoutSeconds)
-	c.col(w, "dashboards", "edit_idle_minutes", `its "Leave edit mode after"`, s.EditIdleTimeoutMinutes)
+	c.col(w, "dashboards", "status_interval_minutes", `"Check every"`, s.StatusCheckIntervalMinutes)
+	c.col(w, "dashboards", "status_timeout_seconds", `"Wait for an answer for"`, s.StatusCheckTimeoutSeconds)
+	c.col(w, "dashboards", "edit_idle_minutes", `"Leave edit mode after"`, s.EditIdleTimeoutMinutes)
 	c.background(w, d.Background)
 }
 
-func (c *checker) id(where, table, id string, seen map[string]bool) {
-	if id == "" {
-		c.add(where, "it has no id")
-		return
-	}
-	if len(id) > 100 {
-		c.add(where, "its id is longer than 100 characters")
-	}
-	if seen[id] {
-		c.add(where, "its id %q is used twice on this dashboard", trunc(id))
+// id checks one id of the dashboard's one id space.
+func (c *checker) id(where, id string, seen map[string]bool) {
+	switch {
+	case id == "":
+		c.add(where, "HOPS can't tell it apart from the others; "+reloadAndRetry, "no id")
+	case len(id) > 100:
+		c.add(where, "HOPS can't tell it apart from the others; "+reloadAndRetry, "id longer than 100 characters")
+	case seen[id]:
+		c.add(where, "it is the same as another tab, tile or folder on this dashboard; "+reloadAndRetry,
+			fmt.Sprintf("id %q used twice", trunc(id)))
 	}
 	seen[id] = true
 }
 
 func (c *checker) look(where, table string, l Look) {
-	c.iconRef(where, "its icon", l.Icon)
-	c.col(where, table, "icon_backing", "its icon's backing colour", l.IconBgColor)
-	c.col(where, table, "colour", "its colour", l.Color)
-	c.col(where, table, "opacity", "its opacity", l.Opacity)
-	c.col(where, table, "text_opacity", "its text opacity", l.TextOpacity)
-	c.col(where, table, "icon_opacity", "its icon opacity", l.IconOpacity)
-	c.col(where, table, "text_colour", "its text colour", l.TextColor)
+	c.iconRef(where, l.Icon)
+	c.col(where, table, "icon_backing", "icon's backing colour", l.IconBgColor)
+	c.col(where, table, "colour", "colour", l.Color)
+	c.col(where, table, "opacity", "opacity", l.Opacity)
+	c.col(where, table, "text_opacity", "text opacity", l.TextOpacity)
+	c.col(where, table, "icon_opacity", "icon opacity", l.IconOpacity)
+	c.col(where, table, "text_colour", "text colour", l.TextColor)
 }
 
-func (c *checker) iconRef(where, what, ref string) {
+func (c *checker) iconRef(where, ref string) {
 	if ref == "" || ref == "none" || isIconKey(ref) {
 		return
 	}
 	if _, ok := parseYours(ref); ok {
 		return
 	}
-	c.add(where, "%s %q isn't a built-in icon or one of yours", what, trunc(ref))
+	c.add(where, "its icon isn't one HOPS has or one of yours; choose another", "icon "+trunc(ref))
 }
 
-func (c *checker) pictureRef(where, what, ref string) {
+func (c *checker) pictureRef(where, ref string) {
 	if isBackgroundKey(ref) {
 		return
 	}
 	if _, ok := parseYours(ref); ok {
 		return
 	}
-	c.add(where, "%s %q isn't a built-in background or one of yours", what, trunc(ref))
+	c.add(where, "its picture isn't one of HOPS's backgrounds or one of yours; choose another", "picture "+trunc(ref))
 }
+
+// backgroundWords names a kind of background.
+var backgroundWords = map[string]string{BackgroundColour: "a colour background", BackgroundPicture: "a picture background",
+	BackgroundSlideshow: "a slideshow"}
 
 func (c *checker) background(where string, b *Background) {
 	if b == nil {
@@ -211,18 +214,18 @@ func (c *checker) background(where string, b *Background) {
 	}
 	w := where + "'s background"
 	if !slices.Contains(BackgroundKinds, b.Kind) {
-		c.add(w, "its kind must be one of %s", strings.Join(BackgroundKinds, ", "))
+		c.add(w, "it isn't a kind of background HOPS knows; choose another", "kind "+trunc(b.Kind))
 		return
 	}
 	hidden := func(what string, set bool) {
 		if set {
-			c.add(w, "a %s background has no %s (decision 4: a hidden value isn't kept)", b.Kind, what)
+			c.add(w, backgroundWords[b.Kind]+" has no "+what+"; remove it", "decision 4: a hidden value isn't kept")
 		}
 	}
 	switch b.Kind {
 	case BackgroundColour:
 		if b.Color == "" {
-			c.add(w, "a colour background needs its colour")
+			c.add(w, "a colour background needs its colour", "")
 		}
 		hidden("picture", b.Picture != "")
 		hidden("slideshow pictures", len(b.Images) > 0)
@@ -230,9 +233,9 @@ func (c *checker) background(where string, b *Background) {
 		hidden("overlay", b.OverlayOpacity != nil || b.OverlayBlur != nil)
 	case BackgroundPicture:
 		if b.Picture == "" {
-			c.add(w, "a picture background needs its picture")
+			c.add(w, "a picture background needs its picture", "")
 		} else {
-			c.pictureRef(w, "its picture", b.Picture)
+			c.pictureRef(w, b.Picture)
 		}
 		hidden("colour", b.Color != "")
 		hidden("slideshow pictures", len(b.Images) > 0)
@@ -240,167 +243,214 @@ func (c *checker) background(where string, b *Background) {
 		hidden("colour", b.Color != "")
 		hidden("single picture", b.Picture != "")
 		if len(b.Images) > MaxSlides {
-			c.add(w, "a slideshow can hold at most %d pictures; it has %d", MaxSlides, len(b.Images))
+			c.add(w, fmt.Sprintf("a slideshow can hold at most %d pictures; it has %d", MaxSlides, len(b.Images)), "")
 		}
 		for _, ref := range b.Images {
-			c.pictureRef(w, "its slideshow picture", ref)
+			c.pictureRef(w, ref)
 		}
 	}
 	if b.Kind != BackgroundSlideshow {
 		hidden("time per picture", b.Interval != nil)
 		hidden("transition", b.Transition != "" || b.TransitionDuration != nil)
 	}
-	c.col(w, "background_choices", "colour", "its colour", b.Color)
-	c.col(w, "background_choices", "opacity", "its opacity", b.Opacity)
-	c.col(w, "background_choices", "fit", "its fit", b.Fit)
-	c.col(w, "background_choices", "overlay_opacity", "its overlay's opacity", b.OverlayOpacity)
-	c.col(w, "background_choices", "overlay_blur", "its overlay's blur", b.OverlayBlur)
-	c.col(w, "background_choices", "slide_seconds", "its time per picture, in seconds,", b.Interval)
-	c.col(w, "background_choices", "transition", "its transition", b.Transition)
-	c.col(w, "background_choices", "transition_seconds", "its transition time, in seconds,", b.TransitionDuration)
+	c.col(w, "background_choices", "colour", "colour", b.Color)
+	c.col(w, "background_choices", "opacity", "opacity", b.Opacity)
+	c.col(w, "background_choices", "fit", "fit", b.Fit)
+	c.col(w, "background_choices", "overlay_opacity", "overlay's opacity", b.OverlayOpacity)
+	c.col(w, "background_choices", "overlay_blur", "overlay's blur", b.OverlayBlur)
+	c.col(w, "background_choices", "slide_seconds", "time per picture", b.Interval)
+	c.col(w, "background_choices", "transition", "transition", b.Transition)
+	c.col(w, "background_choices", "transition_seconds", "transition time", b.TransitionDuration)
 }
 
-func (c *checker) items(tab *Tab, folder *Item, items []*Item, seen map[string]bool) {
+func (c *checker) items(tab *Tab, folder *Item, items []*Item, ids map[string]bool) {
 	for _, it := range items {
 		if it == nil {
-			c.add(tabWhere(tab), "one of its tiles is empty")
+			c.add(tabWhere(tab), "one of its tiles is missing; "+reloadAndRetry, "nil item")
 			continue
 		}
 		w := itemWhere(tab, it)
-		c.id(w, "items", it.ID, seen)
-		c.item(w, tab, folder, it)
+		c.id(w, it.ID, ids)
+		c.item(w, folder, it)
 		if it.Folder != nil {
-			c.items(tab, it, it.Folder.Items, seen)
+			c.items(tab, it, it.Folder.Items, ids)
 		}
 	}
 }
 
-func (c *checker) item(w string, tab *Tab, folder *Item, it *Item) {
-	parts := map[string]bool{KindFolder: it.Folder != nil, KindLink: it.Link != nil, KindNote: it.Note != nil,
-		KindScript: it.Script != nil}
+func (c *checker) item(w string, folder *Item, it *Item) {
 	if !slices.Contains(ItemKinds, it.Kind) {
-		c.add(w, "its kind must be one of %s", strings.Join(ItemKinds, ", "))
+		c.add(w, "it isn't a kind of tile or folder HOPS knows; "+reloadAndRetry, "kind "+trunc(it.Kind))
 		return
 	}
-	for kind, set := range parts {
-		if set != (kind == it.Kind) {
-			if set {
-				c.add(w, "it is a %s but carries a %s's settings", kindWord(it.Kind), kindWord(kind))
-			} else {
-				c.add(w, "it is a %s but has no %s settings", kindWord(it.Kind), kindWord(kind))
-			}
+	for _, kind := range ItemKinds {
+		set := map[string]bool{KindFolder: it.Folder != nil, KindLink: it.Link != nil, KindNote: it.Note != nil,
+			KindScript: it.Script != nil}[kind]
+		switch {
+		case set && kind != it.Kind:
+			c.add(w, fmt.Sprintf("it is a %s but carries a %s's settings; %s", kindWord(it.Kind), kindWord(kind), reloadAndRetry),
+				"kind part "+kind+" on an item of kind "+it.Kind)
+		case !set && kind == it.Kind:
+			c.add(w, fmt.Sprintf("it is a %s but has no %s settings; %s", kindWord(it.Kind), kindWord(kind), reloadAndRetry),
+				"no kind part "+kind)
 		}
 	}
 	if folder == nil && it.Placement == nil {
-		c.add(w, "it is on a tab but has no place on the tab's grid")
+		c.add(w, "it is on a tab but has no place on it; "+reloadAndRetry, "no placement")
 	}
 	if folder != nil && it.Placement != nil {
-		c.add(w, "it is inside a folder, so it has no place of its own on the grid (a folder's items are in order)")
+		c.add(w, "it is inside a folder, so it can't also have its own place on the tab; "+reloadAndRetry,
+			"placement inside a folder")
 	}
-	c.col(w, "items", "size", "its size", it.Size)
+	c.col(w, "items", "size", "size", it.Size)
 	c.look(w, "items", it.Look)
 	switch {
 	case it.Folder != nil:
-		f := it.Folder
-		c.col(w, "folders", "content_size", "its contents' size", f.ContentSize)
-		c.col(w, "folders", "item_sizing", "its item sizing", f.ItemSizing)
-		c.col(w, "folders", "shape", "its shape", f.Shape)
-		c.col(w, "folders", "tab_position", "its tab's position", f.TabPosition)
-		c.col(w, "folders", "minimised_icon", "its closed picture", f.MinimisedIcon)
-		if f.MaxTiles != nil {
-			if folder == nil {
-				c.add(w, "a folder on a tab has no most-per-page (only a folder inside a folder has one; decision 4)")
-			}
-			c.col(w, "folders", "max_cols", "its most columns per page", &f.MaxTiles.Cols)
-			c.col(w, "folders", "max_rows", "its most rows per page", &f.MaxTiles.Rows)
-		}
-		c.background(w, f.Background)
+		c.folder(w, folder, it)
 	case it.Link != nil:
-		l := it.Link
-		c.col(w, "link_tiles", "url", "its address", l.URL)
-		if l.URL == "" {
-			c.add(w, "it needs an address")
-		}
-		c.col(w, "link_tiles", "away_url", "its away address", l.AwayURL)
-		c.col(w, "link_tiles", "open_mode", "how it opens", l.OpenMode)
-		if !l.StatusCheck && (l.TimeoutSeconds != nil || l.MustContain != "" || len(l.UpCodes) > 0) {
-			c.add(w, "its status check is off, so it keeps no check rules (decision 4: a hidden value isn't kept)")
-		}
-		c.col(w, "link_tiles", "check_timeout_seconds", "its check's wait, in seconds,", l.TimeoutSeconds)
-		from := map[int]bool{}
-		for _, r := range l.UpCodes {
-			if r.From < 100 || r.To > 599 || r.From > r.To {
-				c.add(w, "its status codes %d-%d must run upwards, from 100 to 599", r.From, r.To)
-			}
-			if from[r.From] {
-				c.add(w, "its status codes start at %d twice", r.From)
-			}
-			from[r.From] = true
-		}
+		c.link(w, it.Link)
 	case it.Note != nil:
-		c.note(w, it)
+		c.note(w, it.Note)
 	case it.Script != nil:
 		s := it.Script
 		if s.Computer == "" {
-			c.add(w, "it needs a computer to run on")
+			c.add(w, "it needs a computer to run on", "")
 		}
-		if n := len([]rune(s.Action)); n < 1 || n > 200 || strings.ContainsAny(s.Action, `/\`) {
-			c.add(w, `its script's name must be 1 to 200 characters, with no / or \`)
+		if n := utf8.RuneCountInString(s.Action); n < 1 || n > MaxScriptName || strings.TrimSpace(s.Action) == "" ||
+			strings.ContainsAny(s.Action, `/\`) {
+			c.add(w, fmt.Sprintf(`its script's name must be 1 to %d characters, not only spaces, with no / or \`, MaxScriptName), "")
 		}
-		c.col(w, "script_tiles", "when_clicked", "what clicking it does", s.WhenClicked)
 		if s.WhenClicked == "" {
-			c.add(w, "it needs what clicking it does (run, or ask first)")
+			c.add(w, "it needs what clicking it does (run, or ask first)", "")
 		}
-		c.col(w, "script_tiles", "stop_after_minutes", "its stop-after time, in minutes,", s.StopAfterMinutes)
+		c.col(w, "script_tiles", "when_clicked", "click choice", s.WhenClicked)
+		c.col(w, "script_tiles", "stop_after_minutes", "stop-after time", s.StopAfterMinutes)
 	}
 }
 
+// shapeWords is a folder or note shape as the screen names it, near enough: "simple-tab" is "Simple tab".
+func shapeWords(s string) string {
+	s = strings.ReplaceAll(s, "-", " ")
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+func (c *checker) folder(w string, parent *Item, it *Item) {
+	f := it.Folder
+	c.col(w, "folders", "content_size", "size for its items", f.ContentSize)
+	c.col(w, "folders", "item_sizing", "item sizing", f.ItemSizing)
+	c.col(w, "folders", "shape", "shape", f.Shape)
+	c.col(w, "folders", "tab_position", "tab position", f.TabPosition)
+	c.col(w, "folders", "minimised_icon", "closed look", f.MinimisedIcon)
+	if f.TabPosition != "" && !slices.Contains(FolderShapesWithTab, f.Shape) {
+		shape := f.Shape
+		if shape == "" {
+			shape = "rounded"
+		}
+		c.add(w, "only a folder shape with a tab has a tab position, and this folder is "+shapeWords(shape)+
+			"; remove the tab position", "decision 4: tab_position only with a shape in FolderShapesWithTab")
+	}
+	if f.ItemSizing == "own" && f.ContentSize != "" {
+		c.add(w, "its items each keep their own size, so it has no one size for them; remove that size",
+			"decision 4: content_size only while item_sizing isn't own")
+	}
+	if it.Icon != "" && !f.ShowTitle && f.MinimisedIcon != "own" {
+		c.add(w, "its icon isn't shown anywhere (its title is hidden, and closed it shows what's inside); "+
+			"remove the icon, show the title, or show the icon when closed", "decision 4: a folder's icon while hidden")
+	}
+	if f.MaxTiles != nil {
+		if parent == nil {
+			c.add(w, "a folder on a tab has no most-per-page setting (only a folder inside a folder has one); remove it",
+				"decision 4: max_cols/max_rows only inside a folder")
+		}
+		c.col(w, "folders", "max_cols", "most columns per page", &f.MaxTiles.Cols)
+		c.col(w, "folders", "max_rows", "most rows per page", &f.MaxTiles.Rows)
+	}
+	c.background(w, f.Background)
+}
+
+func (c *checker) link(w string, l *Link) {
+	if l.URL == "" {
+		c.add(w, "it needs an address", "")
+	}
+	c.col(w, "link_tiles", "away_url", "away address", l.AwayURL)
+	c.col(w, "link_tiles", "open_mode", "open choice", l.OpenMode)
+	if !l.StatusCheck && (l.TimeoutSeconds != nil || l.MustContain != "" || len(l.UpCodes) > 0) {
+		c.add(w, "its status check is off, so it can't keep check settings; remove them, or turn the check on",
+			"decision 4: check rules only while status_check is 1")
+	}
+	c.col(w, "link_tiles", "check_timeout_seconds", "check's wait", l.TimeoutSeconds)
+	if l.MustContain != "" {
+		if strings.TrimSpace(l.MustContain) == "" {
+			c.add(w, `its "must contain" text can't be only spaces`, "")
+		}
+		if utf8.RuneCountInString(l.MustContain) > MaxMustContain {
+			c.add(w, fmt.Sprintf(`its "must contain" text can be at most %d characters`, MaxMustContain), "")
+		}
+	}
+	from := map[int]bool{}
+	for _, r := range l.UpCodes {
+		if r.From < 100 || r.To > 599 || r.From > r.To {
+			c.add(w, "its status codes must be from 100 to 599, each range from low to high", fmt.Sprintf("%d-%d", r.From, r.To))
+		}
+		if from[r.From] {
+			c.add(w, "its status codes list the same code twice", fmt.Sprintf("%d", r.From))
+		}
+		from[r.From] = true
+	}
+}
+
+// noteWords names a note's shape as the screen does.
+var noteWords = map[string]string{"": "rounded", "plain": "rounded", "speech": "a speech bubble", "thought": "a thought bubble",
+	"sticky": "a sticky note", "pinned": "pinned", "taped": "taped", "index-card": "an index card"}
+
 // note checks a note's own values, and decision 4: each only where its shape uses it.
-func (c *checker) note(w string, it *Item) {
-	n := it.Note
-	for _, f := range []struct {
-		col, what, value string
-	}{{"shape", "its shape", n.Shape}, {"pin", "its pin", n.Pin}, {"pin_colour", "its pin's colour", n.PinColor},
-		{"pin_metal", "its pin's metal", n.PinMetal}, {"pin_place", "its pin's place", n.PinAt},
-		{"tape", "its tape", n.Tape}, {"tail", "its tail", n.Tail}, {"fold", "its fold", n.Fold}} {
+func (c *checker) note(w string, n *Note) {
+	for _, f := range []struct{ col, what, value string }{
+		{"shape", "shape", n.Shape}, {"pin", "pin", n.Pin}, {"pin_colour", "pin's colour", n.PinColor},
+		{"pin_metal", "pin's metal", n.PinMetal}, {"pin_place", "pin's place", n.PinAt},
+		{"tape", "tape", n.Tape}, {"tail", "tail", n.Tail}, {"fold", "fold", n.Fold}} {
 		c.col(w, "note_tiles", f.col, f.what, f.value)
 	}
-	shape := n.Shape
-	if shape == "" {
-		shape = "rounded"
+	is := noteWords[n.Shape]
+	if is == "" {
+		is = n.Shape
 	}
-	hidden := func(what string, set bool, belongs string) {
+	hidden := func(what, only string, set bool) {
 		if set {
-			c.add(w, "it is a %s note, and %s only belongs on %s (decision 4: a hidden value isn't kept)", shape, what, belongs)
+			c.add(w, "only "+only+" has "+what+", and this note is "+is+"; remove the "+strings.TrimPrefix(strings.TrimPrefix(what, "a "), "an "),
+				"decision 4: a hidden value isn't kept")
 		}
 	}
 	if n.Shape != "pinned" {
-		hidden("a pin", n.Pin != "" || n.PinColor != "" || n.PinMetal != "" || n.PinAt != "" || n.Droop, "a pinned note")
+		hidden("a pin", "a pinned note", n.Pin != "" || n.PinColor != "" || n.PinMetal != "" || n.PinAt != "" || n.Droop)
 	} else if n.Droop && n.PinAt != "left" && n.PinAt != "right" {
-		c.add(w, "a note droops only when its pin is at the left or the right, not the centre (decision 4)")
+		c.add(w, "a note droops only when its pin is at the left or the right, not the centre", "decision 4")
 	}
 	if n.Shape != "taped" {
-		hidden("tape", n.Tape != "", "a taped note")
+		hidden("tape", "a taped note", n.Tape != "")
 	}
 	if n.Shape != "speech" && n.Shape != "thought" {
-		hidden("a tail", n.Tail != "", "a speech or thought bubble")
+		hidden("a tail", "a speech or thought bubble", n.Tail != "")
 	}
 	if n.Shape != "sticky" {
-		hidden("a fold", n.Fold != "", "a sticky note")
+		hidden("a fold", "a sticky note", n.Fold != "")
 	}
 }
 
 // col checks value against the rule of table.column (the schema's own Col, so the rule is written
-// once), saying it in words: "<what> must be <rule>". An empty value ("" or nil) is the default and
-// always allowed.
+// once), in plain words: "its <what> isn't …", with the rule itself as the detail. An empty value
+// ("" or nil) is the default and always allowed.
 func (c *checker) col(where, table, column, what string, value any) {
 	cl, ok := schemaCol(table, column)
 	if !ok {
+		detail := table + "." + column + " has no rule"
 		if colsErr != nil {
-			c.add(where, "HOPS couldn't check %s, because its own table rules couldn't be built (%v); please report this", what, colsErr)
-			return
+			detail = "the schema couldn't be built: " + colsErr.Error()
 		}
-		c.add(where, "HOPS has no rule for %s (%s.%s); please report this", what, table, column)
+		c.add(where, "HOPS couldn't check its "+what+"; please report this", detail)
 		return
 	}
 	var (
@@ -424,28 +474,43 @@ func (c *checker) col(where, table, column, what string, value any) {
 			return
 		}
 		f, isNum = *v, true
-	case *bool:
-		return // a yes/no in Go is always 0 or 1
 	}
-	good := true
+	var rule string
 	switch cl.kind {
 	case ruleChoice:
-		good = slices.Contains(cl.Choices, s)
+		if !slices.Contains(cl.Choices, s) {
+			rule = "its " + what + " isn't one HOPS knows; choose another"
+		}
 	case ruleColour:
-		good = isColour(s)
-	case ruleRange:
-		good = isNum && !math.IsNaN(f) && f >= cl.lo && f <= cl.hi
-	case ruleAtLeast:
-		good = isNum && !math.IsNaN(f) && f >= cl.lo
+		if !isColour(s) {
+			rule = "its " + what + " isn't a colour HOPS can use; choose another"
+		}
+	case ruleRange, ruleAtLeast:
+		if !isNum || math.IsNaN(f) || f < cl.lo || (cl.kind == ruleRange && f > cl.hi) {
+			rule = "its " + what + " is outside what HOPS allows"
+		}
 	case ruleLength:
-		n := len([]rune(s))
-		good = float64(n) >= cl.lo && float64(n) <= cl.hi
-	case ruleNotEmpty, ruleNotBlank:
-		good = strings.Trim(s, " ") != "" || cl.kind == ruleNotEmpty
+		if n := float64(utf8.RuneCountInString(s)); n < cl.lo || n > cl.hi {
+			rule = "its " + what + " is too long or too short"
+		}
+	case ruleNotBlank:
+		if strings.Trim(s, " ") == "" {
+			rule = "its " + what + " can't be only spaces"
+		}
 	}
-	if !good {
-		c.add(where, "%s must be %s", what, cl.Rule)
+	if rule != "" {
+		c.add(where, rule, cl.CheckName(table)+" (given "+trunc(fmt.Sprint(valueText(value)))+")")
 	}
+}
+
+func valueText(v any) any {
+	switch x := v.(type) {
+	case *int:
+		return *x
+	case *float64:
+		return *x
+	}
+	return v
 }
 
 // isColour is the colour rule: #rgb or #rrggbb, lower case.

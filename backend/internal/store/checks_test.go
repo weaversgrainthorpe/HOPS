@@ -27,7 +27,7 @@ var fixture = []string{
 	`INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 1, 'linux', 'amd64', '1.0.0', 'hops')`,
 	`INSERT INTO tabs VALUES ('t1', 'd1', 0, 'Main', 'icon', 1, '#123', '#456', 0.5, 0.5, 0.5, 'auto', 0)`,
 	`INSERT INTO items VALUES ('f1', 'folder', 't1', NULL, 0, 0, 0, 'medium', 'Media', NULL, NULL, NULL, '#111', '#222', 0.5, 0.5, 0.5, 'light')`,
-	`INSERT INTO folders VALUES ('f1', 'folder', 1, 8, 8, 'medium', 'own', NULL, NULL, 'folder-flat', 'left', 'contents', 1, 0)`,
+	`INSERT INTO folders VALUES ('f1', 'folder', 1, 8, 8, 'medium', 'one', NULL, NULL, 'folder-flat', 'left', 'contents', 1, 0)`,
 	`INSERT INTO items VALUES ('l1', 'link', 't1', NULL, 1, 8, 0, 'medium', 'Plex', 'Films', 'icon', 2, NULL, NULL, NULL, NULL, NULL, NULL)`,
 	`INSERT INTO link_tiles VALUES ('l1', 'link', 'http://nas.example.lan', 'http://nas.example.com', 'newtab', 1, 5, 'OK')`,
 	`INSERT INTO link_tile_up_codes VALUES ('l1', 200, 299)`,
@@ -119,6 +119,9 @@ var tableCases = []badCase{
 	{"items: icon_id set exactly when icon_choice is icon", "items", "id = 'l1'", "icon_choice = NULL"},
 	{"folders: open_w and open_h set together", "folders", "", "open_h = NULL"},
 	{"folders: max_cols and max_rows set together", "folders", "", "max_cols = 3"},
+	{"folders: a tab position only on a shape with a tab", "folders", "", "shape = 'rounded'"},
+	{"folders: a tab position only on a shape with a tab", "folders", "", "shape = NULL"}, // empty = Rounded
+	{"folders: a size for the items only while they aren't each at their own size", "folders", "", "item_sizing = 'own'"},
 	{"link_tile_up_codes: from_code no more than to_code", "link_tile_up_codes", "", "from_code = 300"},
 	{"note_tiles: a pin, its colour, metal and place, and a droop only on a pinned note", "note_tiles", "", "shape = 'plain'"},
 	{"note_tiles: a pin, its colour, metal and place, and a droop only on a pinned note", "note_tiles", "", "shape = NULL"},
@@ -128,10 +131,11 @@ var tableCases = []badCase{
 	{"note_tiles: a tail only on a speech or thought bubble", "note_tiles", "", "tail = 'left'"},
 	{"note_tiles: a fold only on a sticky note", "note_tiles", "", "fold = 'right'"},
 	{"note_tiles: wide_w and wide_h set together", "note_tiles", "", "wide_h = NULL"},
-	{"script_tiles.script_name: 1 to 200 characters, with no / or \\", "script_tiles", "", "script_name = ''"},
-	{"script_tiles.script_name: 1 to 200 characters, with no / or \\", "script_tiles", "", "script_name = '" + strings.Repeat("a", 201) + "'"},
-	{"script_tiles.script_name: 1 to 200 characters, with no / or \\", "script_tiles", "", "script_name = '../x.sh'"},
-	{"script_tiles.script_name: 1 to 200 characters, with no / or \\", "script_tiles", "", `script_name = 'a\b.sh'`},
+	{"script_tiles.script_name: 1 to 200 characters, not only spaces, with no / or \\", "script_tiles", "", "script_name = ''"},
+	{"script_tiles.script_name: 1 to 200 characters, not only spaces, with no / or \\", "script_tiles", "", "script_name = '   '"},
+	{"script_tiles.script_name: 1 to 200 characters, not only spaces, with no / or \\", "script_tiles", "", "script_name = '" + strings.Repeat("a", 201) + "'"},
+	{"script_tiles.script_name: 1 to 200 characters, not only spaces, with no / or \\", "script_tiles", "", "script_name = '../x.sh'"},
+	{"script_tiles.script_name: 1 to 200 characters, not only spaces, with no / or \\", "script_tiles", "", `script_name = 'a\b.sh'`},
 	{"picture_files.sha256: 64 lower-case hex digits", "picture_files", "", "sha256 = 'abc'"},
 	{"picture_files.sha256: 64 lower-case hex digits", "picture_files", "", "sha256 = '" + strings.Repeat("A", 64) + "'"},
 	{"picture_files.sha256: 64 lower-case hex digits", "picture_files", "", "sha256 = '" + strings.Repeat("g", 64) + "'"},
@@ -281,8 +285,8 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	}
 	// Every CHECK of design §2 for these tables. A rule dropped from the schema would take its own
 	// generated cases with it, so the number is pinned: a change here is a change to the design.
-	if len(names) != 218 {
-		t.Errorf("the schema has %d named rules, the design 218", len(names))
+	if len(names) != 220 {
+		t.Errorf("the schema has %d named rules, the design 220", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

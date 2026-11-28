@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+	"sync"
 
 	"modernc.org/sqlite"
 
@@ -17,25 +18,30 @@ import (
 // StaleError: the dashboard was saved again after the copy being saved was read.
 type StaleError struct{ Stored, Base int64 }
 
-func (e *StaleError) Error() string {
-	return fmt.Sprintf("couldn't save the dashboard, nothing was changed: another save came first (yours was made from "+
-		"version %d, and it is now at version %d). Reload the page to get the latest, then make your changes again", e.Base, e.Stored)
+func (e *StaleError) Error() string { return e.Plain() }
+
+// Detail is the two revisions.
+func (e *StaleError) Detail() string {
+	return fmt.Sprintf("made from revision %d; the stored revision is %d", e.Base, e.Stored)
 }
 
 // SaveDashboard stores dashboard d (design §4.3), made from the stored revision baseRevision (0 for a new
 // dashboard), and answers with the stored dashboard, read back inside the same transaction. It is one
 // transaction, all or nothing:
 //   - d is checked first (CheckDashboard, with the stored copy for the rule that keeps a folder at the
-//     size it was stored); a refusal is a *Refusal naming each item and rule;
+//     size it was stored, and the one id space across every dashboard); a refusal is a *Refusal naming
+//     each item and rule;
 //   - a stale base revision is a *StaleError; nothing is changed;
 //   - rows are compared by id with the stored ones: only what changed is written, so a kept tile keeps
-//     its status row; positions move in two steps (first to a free range, then to their places), so
-//     the order rules never trip mid-way;
+//     its status row, unless its address or check rules changed (R3: an old result isn't shown for a new
+//     address); positions move in two steps (first to a free range, then to their places), so the order
+//     rules never trip mid-way;
 //   - a built-in icon or background gets its thin row on first use, and loses it when its last use goes
 //     unless the admin changed it (decision 2);
 //   - the revision goes up by one; PRAGMA foreign_key_check runs before the commit.
 //
-// A dashboard's place in the list is kept (a new one goes last): moving dashboards is its own action.
+// Any other failure is a *Failure. A dashboard's place in the list is kept (a new one goes last):
+// moving dashboards is its own action.
 func SaveDashboard(ctx context.Context, db *sql.DB, d *Dashboard, baseRevision int64) (*Tree, error) {
 	return save(ctx, db, d, baseRevision, nil)
 }
@@ -47,7 +53,7 @@ func save(ctx context.Context, db *sql.DB, d *Dashboard, base int64, wrap func(q
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("couldn't save the dashboard, nothing was changed: couldn't start: %w", err)
+		return nil, failure(saveFailed, "starting the save", err)
 	}
 	committed := false
 	defer func() {
@@ -63,12 +69,12 @@ func save(ctx context.Context, db *sql.DB, d *Dashboard, base int64, wrap func(q
 	if err := s.run(base); err != nil {
 		return nil, err
 	}
-	tree, err := assemble(ctx, q, d.ID)
+	tree, _, err := assemble(ctx, q, d.ID)
 	if err != nil {
-		return nil, fmt.Errorf("couldn't save the dashboard, nothing was changed: reading it back: %w", err)
+		return nil, failure(saveFailed, "reading the saved dashboard back", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("couldn't save the dashboard, nothing was changed: %w", err)
+		return nil, failure(saveFailed, "committing", err)
 	}
 	committed = true
 	return tree, nil
@@ -81,14 +87,13 @@ type saver struct {
 	now         int64
 	icons       map[string]int64 // a pointer in the tree → its row id
 	backgrounds map[string]int64
-	oldIcons    []int64 // the rows the stored dashboard pointed at: the sweep's candidates
-	oldPictures []int64
+	old         *stored
 }
 
 // The free range positions pass through on their way to their places (two-step positions).
 const freePositions = int64(1) << 40
 
-// place is where an item or tab stands.
+// place is where an item stands: its tab or its folder, and its place among its siblings.
 type place struct {
 	tab, parent string
 	position    int
@@ -101,48 +106,55 @@ type flat struct {
 	at  place
 }
 
+// lazy is a Where, worked out only if a write fails (a big save names nothing it doesn't need to).
+type lazy func() string
+
+func words(s string) lazy          { return func() string { return s } }
+func tabAt(t *Tab) lazy            { return func() string { return tabWhere(t) } }
+func itemAt(t *Tab, it *Item) lazy { return func() string { return itemWhere(t, it) } }
+func backgroundAt(where lazy) lazy { return func() string { return where() + "'s background" } }
+func (s *saver) dashAt() lazy      { return func() string { return dashWhere(s.d) } }
+func refused(where, rule, detail string) error {
+	return &Refusal{Problems: []Problem{{Where: where, Rule: rule, Detail: detail}}}
+}
+
 func (s *saver) run(base int64) error {
 	ctx, d := s.ctx, s.d
-	if err := s.exec("the dashboard", `PRAGMA defer_foreign_keys = ON`); err != nil {
+	if err := s.exec(s.dashAt(), `PRAGMA defer_foreign_keys = ON`); err != nil {
 		return err
 	}
-	var stored int64
-	err := s.q.QueryRowContext(ctx, `SELECT revision FROM dashboards WHERE id = ?`, d.ID).Scan(&stored)
+	var revision int64
+	err := s.q.QueryRowContext(ctx, `SELECT revision FROM dashboards WHERE id = ?`, d.ID).Scan(&revision)
 	exists := err == nil
 	switch {
 	case errors.Is(err, sql.ErrNoRows) && base != 0:
-		return fmt.Errorf("couldn't save the dashboard, nothing was changed: %q isn't there any more (it was deleted "+
-			"since you opened it). Reload the page: %w", d.Name, ErrNoDashboard)
+		return &Failure{What: refusedStart + "it isn't there any more (it was deleted after you opened it). Reload the page",
+			Detail: "no dashboards row for the id", Err: ErrNoDashboard}
 	case err != nil && !errors.Is(err, sql.ErrNoRows):
-		return fmt.Errorf("couldn't save the dashboard, nothing was changed: couldn't read its version: %w", err)
+		return failure(saveFailed, "reading the stored revision", err)
 	case exists && base == 0:
-		return &Refusal{Problems: []Problem{{fmt.Sprintf("the dashboard %q", nameOr(d.Name)), "a dashboard with its id is already there"}}}
-	case exists && stored != base:
-		return &StaleError{Stored: stored, Base: base}
+		return refused(dashWhere(d), "a dashboard like it is already there; "+reloadAndRetry, "a new dashboard's id is taken")
+	case exists && revision != base:
+		return &StaleError{Stored: revision, Base: base}
 	}
 	var clash string
 	err = s.q.QueryRowContext(ctx, `SELECT name FROM dashboards WHERE path = ? AND id <> ?`, d.Path, d.ID).Scan(&clash)
 	if err == nil {
-		return &Refusal{Problems: []Problem{{fmt.Sprintf("the dashboard %q", nameOr(d.Name)),
-			fmt.Sprintf("the address %s is already used by the dashboard %q; choose another", d.Path, nameOr(clash))}}}
+		return refused(dashWhere(d), fmt.Sprintf("the address %s is already used by the dashboard %q; choose another",
+			trunc(d.Path), nameOr(clash)), "")
 	} else if !errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("couldn't save the dashboard, nothing was changed: couldn't check its address: %w", err)
+		return failure(saveFailed, "checking the address", err)
 	}
 
-	// What is stored now: the old tree, the old places, and the pictures it points at.
+	// What is stored now: the tree and, from the same reads, its places, choices and pictures.
 	old := &Dashboard{}
-	oldPlaces := map[string]place{}
-	oldTabPos := map[string]int{}
-	oldChoices := map[string]int64{} // owner → choice id
+	s.old = &stored{places: map[string]place{}, tabPos: map[string]int{}, choices: map[string]int64{}}
 	if exists {
-		t, err := assemble(ctx, s.q, d.ID)
+		t, st, err := assemble(ctx, s.q, d.ID)
 		if err != nil {
-			return fmt.Errorf("couldn't save the dashboard, nothing was changed: reading the stored copy: %w", err)
+			return failure(saveFailed, "reading the stored copy", err)
 		}
-		old = t.Dashboard
-		if err := s.readOld(oldPlaces, oldTabPos, oldChoices); err != nil {
-			return err
-		}
+		old, s.old = t.Dashboard, st
 	}
 	// Every rule, now that the stored copy is known (a folder kept at its stored size is allowed).
 	kept := map[string]Placement{}
@@ -180,7 +192,9 @@ func (s *saver) run(base int64) error {
 		}
 		walk("", t.Items)
 	}
-
+	if err := s.newIDsFree(exists, oldTabs, oldItems, items); err != nil {
+		return err
+	}
 	if err := s.resolve(); err != nil {
 		return err
 	}
@@ -189,17 +203,17 @@ func (s *saver) run(base int64) error {
 	// new parent (so nothing it holds goes with a parent deleted below).
 	next := freePositions
 	for i, t := range d.Tabs {
-		if p, ok := oldTabPos[t.ID]; ok && p != i {
-			if err := s.exec(tabWhere(t), `UPDATE tabs SET position = ? WHERE id = ?`, next, t.ID); err != nil {
+		if p, ok := s.old.tabPos[t.ID]; ok && p != i {
+			if err := s.exec(tabAt(t), `UPDATE tabs SET position = ? WHERE id = ?`, next, t.ID); err != nil {
 				return err
 			}
 			next++
 		}
 	}
 	for _, f := range items {
-		if p, ok := oldPlaces[f.it.ID]; ok && p != f.at {
+		if p, ok := s.old.places[f.it.ID]; ok && p != f.at {
 			x, y := xy(f.it)
-			if err := s.exec(itemWhere(f.tab, f.it), `UPDATE items SET tab_id = ?, parent_folder_id = ?, x = ?, y = ?, position = ? WHERE id = ?`,
+			if err := s.exec(itemAt(f.tab, f.it), `UPDATE items SET tab_id = ?, parent_folder_id = ?, x = ?, y = ?, position = ? WHERE id = ?`,
 				nullText(f.at.tab), nullText(f.at.parent), x, y, next, f.it.ID); err != nil {
 				return err
 			}
@@ -211,7 +225,7 @@ func (s *saver) run(base int64) error {
 	var gone error
 	old.Walk(func(tab *Tab, _ []*Item, it *Item) {
 		if gone == nil && !newItems[it.ID] {
-			gone = s.exec(itemWhere(tab, it), `DELETE FROM items WHERE id = ?`, it.ID)
+			gone = s.exec(itemAt(tab, it), `DELETE FROM items WHERE id = ?`, it.ID)
 		}
 	})
 	if gone != nil {
@@ -223,21 +237,21 @@ func (s *saver) run(base int64) error {
 	}
 	for _, t := range old.Tabs {
 		if !newTabs[t.ID] {
-			if err := s.exec(tabWhere(t), `DELETE FROM tabs WHERE id = ?`, t.ID); err != nil {
+			if err := s.exec(tabAt(t), `DELETE FROM tabs WHERE id = ?`, t.ID); err != nil {
 				return err
 			}
 		}
 	}
 
 	// The dashboard row: new, or its values and the next revision.
-	if err := s.writeDashboard(exists, stored); err != nil {
+	if err := s.writeDashboard(exists, revision); err != nil {
 		return err
 	}
 
 	// Tabs: new ones added, changed ones (values or place) written.
 	for i, t := range d.Tabs {
 		ot := oldTabs[t.ID]
-		if ot != nil && oldTabPos[t.ID] == i && sameTab(ot, t) {
+		if ot != nil && s.old.tabPos[t.ID] == i && sameTab(ot, t) {
 			continue
 		}
 		if err := s.writeTab(t, i, ot != nil); err != nil {
@@ -247,13 +261,13 @@ func (s *saver) run(base int64) error {
 
 	// Items: the items row, then the kind's row, each written only when it changed.
 	for _, f := range items {
-		if err := s.writeItem(f, oldItems[f.it.ID], oldPlaces); err != nil {
+		if err := s.writeItem(f, oldItems[f.it.ID]); err != nil {
 			return err
 		}
 	}
 
 	// Backgrounds of the dashboard, its tabs and its folders.
-	if err := s.writeBackgrounds(old, oldChoices); err != nil {
+	if err := s.writeBackgrounds(old); err != nil {
 		return err
 	}
 
@@ -263,98 +277,49 @@ func (s *saver) run(base int64) error {
 	return s.foreignKeyCheck()
 }
 
-// readOld reads the stored places of the dashboard's items and tabs, its background choices' ids, and
-// the pictures it points at.
-func (s *saver) readOld(places map[string]place, tabPos map[string]int, choices map[string]int64) error {
-	fail := func(err error) error {
-		return fmt.Errorf("couldn't save the dashboard, nothing was changed: reading the stored copy: %w", err)
-	}
-	rows, err := s.q.QueryContext(s.ctx, treeCTE+`SELECT id, coalesce(tab_id, ''), coalesce(parent_folder_id, ''), position
-FROM items WHERE id IN (SELECT id FROM tree)`, s.d.ID)
-	if err != nil {
-		return fail(err)
-	}
-	for rows.Next() {
-		var id string
-		var p place
-		if err := rows.Scan(&id, &p.tab, &p.parent, &p.position); err != nil {
-			rows.Close()
-			return fail(err)
-		}
-		places[id] = p
-	}
-	if err := closeRows(rows); err != nil {
-		return fail(err)
-	}
-	rows, err = s.q.QueryContext(s.ctx, `SELECT id, position FROM tabs WHERE dashboard_id = ?`, s.d.ID)
-	if err != nil {
-		return fail(err)
-	}
-	for rows.Next() {
-		var id string
-		var p int
-		if err := rows.Scan(&id, &p); err != nil {
-			rows.Close()
-			return fail(err)
-		}
-		tabPos[id] = p
-	}
-	if err := closeRows(rows); err != nil {
-		return fail(err)
-	}
-	rows, err = s.q.QueryContext(s.ctx, treeCTE+`SELECT bc.id, coalesce('d' || bc.dashboard_id, 't' || bc.tab_id, 'f' || bc.folder_id)
-FROM background_choices bc`+choicesWhere, s.d.ID)
-	if err != nil {
-		return fail(err)
-	}
-	for rows.Next() {
-		var id int64
-		var owner string
-		if err := rows.Scan(&id, &owner); err != nil {
-			rows.Close()
-			return fail(err)
-		}
-		choices[owner] = id
-	}
-	if err := closeRows(rows); err != nil {
-		return fail(err)
-	}
-	for _, x := range []struct {
-		into  *[]int64
-		query string
-	}{
-		{&s.oldIcons, `SELECT icon_id FROM tabs WHERE dashboard_id = ?1
-  UNION SELECT icon_id FROM items WHERE id IN (SELECT id FROM tree)`},
-		{&s.oldPictures, `SELECT bc.picture_id FROM background_choices bc` + choicesWhere + `
-  UNION SELECT sp.picture_id FROM slideshow_pictures sp WHERE sp.choice_id IN (SELECT bc.id FROM background_choices bc` + choicesWhere + `)`},
-	} {
-		rows, err := s.q.QueryContext(s.ctx, treeCTE+x.query, s.d.ID)
+// newIDsFree: dashboards, tabs, tiles and folders share one id space across every dashboard (as
+// configdoc's checkIDs). Each id new to this dashboard must not be used anywhere else.
+func (s *saver) newIDsFree(exists bool, oldTabs map[string]*Tab, oldItems map[string]*Item, items []flat) error {
+	c := &checker{}
+	taken := func(where lazy, id string) error {
+		var used bool
+		err := s.q.QueryRowContext(s.ctx, `SELECT EXISTS (SELECT 1 FROM dashboards WHERE id = ?1)
+  OR EXISTS (SELECT 1 FROM tabs WHERE id = ?1) OR EXISTS (SELECT 1 FROM items WHERE id = ?1)`, id).Scan(&used)
 		if err != nil {
-			return fail(err)
+			return failure(saveFailed, "checking an id is free", err)
 		}
-		for rows.Next() {
-			var id sql.NullInt64 // empty: no icon or picture there
-			if err := rows.Scan(&id); err != nil {
-				rows.Close()
-				return fail(err)
-			}
-			if id.Valid {
-				*x.into = append(*x.into, id.Int64)
-			}
+		if used {
+			c.add(where(), "it is the same as a tab, tile or folder on another dashboard; "+reloadAndRetry,
+				fmt.Sprintf("id %q is already used", trunc(id)))
 		}
-		if err := closeRows(rows); err != nil {
-			return fail(err)
+		return nil
+	}
+	if !exists {
+		var used bool
+		if err := s.q.QueryRowContext(s.ctx, `SELECT EXISTS (SELECT 1 FROM tabs WHERE id = ?1)
+  OR EXISTS (SELECT 1 FROM items WHERE id = ?1)`, s.d.ID).Scan(&used); err != nil {
+			return failure(saveFailed, "checking an id is free", err)
+		}
+		if used {
+			c.add(dashWhere(s.d), "it is the same as a tab, tile or folder on another dashboard; "+reloadAndRetry,
+				fmt.Sprintf("id %q is already used", trunc(s.d.ID)))
 		}
 	}
-	return nil
-}
-
-func closeRows(rows *sql.Rows) error {
-	err := rows.Err()
-	if cerr := rows.Close(); err == nil {
-		err = cerr
+	for _, t := range s.d.Tabs {
+		if oldTabs[t.ID] == nil {
+			if err := taken(tabAt(t), t.ID); err != nil {
+				return err
+			}
+		}
 	}
-	return err
+	for _, f := range items {
+		if oldItems[f.it.ID] == nil {
+			if err := taken(itemAt(f.tab, f.it), f.it.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return c.err()
 }
 
 // resolve turns every picture pointer of the tree into its row id: a built-in's thin row (added on first
@@ -363,12 +328,12 @@ func closeRows(rows *sql.Rows) error {
 func (s *saver) resolve() error {
 	c := &checker{}
 	var failed error
-	hard := func(where, what string, err error) {
+	hard := func(step string, err error) {
 		if failed == nil {
-			failed = fmt.Errorf("couldn't save the dashboard, nothing was changed: %s: couldn't add %s: %w", where, what, err)
+			failed = failure(saveFailed, step, err)
 		}
 	}
-	icon := func(where, ref string) {
+	icon := func(where lazy, ref string) {
 		if ref == "" || ref == "none" {
 			return
 		}
@@ -376,32 +341,31 @@ func (s *saver) resolve() error {
 			return
 		}
 		id, ok, err := s.resolveRef("icons", ref)
-		if err != nil {
-			hard(where, "its icon", err)
-			return
+		switch {
+		case err != nil:
+			hard("adding the icon "+ref, err)
+		case !ok:
+			c.add(where(), "its icon is no longer in Your icons; choose another", "no icon of yours for "+ref)
+		default:
+			s.icons[ref] = id
 		}
-		if !ok {
-			c.add(where, "its icon is no longer in Your icons; choose another")
-			return
-		}
-		s.icons[ref] = id
 	}
-	picture := func(where, ref string) {
+	picture := func(where lazy, ref string) {
 		if _, done := s.backgrounds[ref]; done {
 			return
 		}
 		id, ok, err := s.resolveRef("backgrounds", ref)
-		if err != nil {
-			hard(where, "its background picture", err)
-			return
+		switch {
+		case err != nil:
+			hard("adding the background "+ref, err)
+		case !ok:
+			c.add(where(), "its background picture is no longer in Your backgrounds; choose another",
+				"no background of yours for "+ref)
+		default:
+			s.backgrounds[ref] = id
 		}
-		if !ok {
-			c.add(where, "its background picture is no longer in Your backgrounds; choose another")
-			return
-		}
-		s.backgrounds[ref] = id
 	}
-	background := func(where string, b *Background) {
+	background := func(where lazy, b *Background) {
 		if b == nil {
 			return
 		}
@@ -413,13 +377,13 @@ func (s *saver) resolve() error {
 		}
 	}
 	helpers := map[string]bool{}
-	background(fmt.Sprintf("the dashboard %q", nameOr(s.d.Name)), s.d.Background)
+	background(s.dashAt(), s.d.Background)
 	for _, t := range s.d.Tabs {
-		icon(tabWhere(t), t.Icon)
-		background(tabWhere(t), t.Background)
+		icon(tabAt(t), t.Icon)
+		background(tabAt(t), t.Background)
 	}
 	s.d.Walk(func(t *Tab, _ []*Item, it *Item) {
-		w := itemWhere(t, it)
+		w := itemAt(t, it)
 		icon(w, it.Icon)
 		if it.Folder != nil {
 			background(w, it.Folder.Background)
@@ -429,9 +393,10 @@ func (s *saver) resolve() error {
 			err := s.q.QueryRowContext(s.ctx, `SELECT 1 FROM helpers WHERE id = ?`, it.Script.Computer).Scan(&one)
 			switch {
 			case errors.Is(err, sql.ErrNoRows):
-				c.add(w, "the computer it runs on isn't paired with HOPS any more; choose another, or pair it again")
+				c.add(w(), "the computer it runs on isn't paired with HOPS any more; choose another, or pair it again",
+					"no helper "+it.Script.Computer)
 			case err != nil:
-				hard(w, "a check of its computer", err)
+				hard("checking a script tile's computer", err)
 			default:
 				helpers[it.Script.Computer] = true
 			}
@@ -444,7 +409,8 @@ func (s *saver) resolve() error {
 }
 
 // resolveRef is the row id in table (icons or backgrounds) for pointer ref; ok is false for a row of
-// yours that isn't there. A built-in's thin row is added if it has none.
+// yours that isn't there (a "yours:<id>" naming a built-in's thin row isn't yours either). A built-in's
+// thin row is added if it has none.
 func (s *saver) resolveRef(table, ref string) (int64, bool, error) {
 	var id int64
 	if mine, ok := parseYours(ref); ok {
@@ -469,19 +435,18 @@ func (s *saver) resolveRef(table, ref string) (int64, bool, error) {
 	return id, err == nil, err
 }
 
-func (s *saver) writeDashboard(exists bool, stored int64) error {
+func (s *saver) writeDashboard(exists bool, revision int64) error {
 	d := s.d
-	w := fmt.Sprintf("the dashboard %q", nameOr(d.Name))
 	st := d.Settings
 	vals := []any{d.Name, d.Path, d.AdminOnly, nullText(d.NewItemSize), nullText(d.Header.LeftText), nullText(d.Header.Title),
 		titleText(d.Header), nullBool(st.StatusChecksEnabled), nullInt(st.StatusCheckIntervalMinutes),
 		nullInt(st.StatusCheckTimeoutSeconds), nullInt(st.EditIdleTimeoutMinutes), nullBool(st.AnimatedFolderBackgrounds)}
 	if exists {
-		return s.exec(w, `UPDATE dashboards SET name = ?, path = ?, admin_only = ?, new_item_size = ?, header_left_text = ?,
+		return s.exec(s.dashAt(), `UPDATE dashboards SET name = ?, path = ?, admin_only = ?, new_item_size = ?, header_left_text = ?,
   header_title = ?, header_title_text = ?, status_checks_enabled = ?, status_interval_minutes = ?, status_timeout_seconds = ?,
-  edit_idle_minutes = ?, animated_folder_backgrounds = ?, revision = ? WHERE id = ?`, append(vals, stored+1, d.ID)...)
+  edit_idle_minutes = ?, animated_folder_backgrounds = ?, revision = ? WHERE id = ?`, append(vals, revision+1, d.ID)...)
 	}
-	return s.exec(w, `INSERT INTO dashboards (name, path, admin_only, new_item_size, header_left_text, header_title,
+	return s.exec(s.dashAt(), `INSERT INTO dashboards (name, path, admin_only, new_item_size, header_left_text, header_title,
   header_title_text, status_checks_enabled, status_interval_minutes, status_timeout_seconds, edit_idle_minutes,
   animated_folder_backgrounds, revision, id, position)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, (SELECT coalesce(max(position) + 1, 0) FROM dashboards))`,
@@ -519,10 +484,10 @@ const lookNames = `icon_choice, icon_id, icon_backing, colour, opacity, text_opa
 func (s *saver) writeTab(t *Tab, position int, exists bool) error {
 	args := append([]any{t.Name, position, t.StopsStatusChecks}, s.lookArgs(t.Look)...)
 	if exists {
-		return s.exec(tabWhere(t), `UPDATE tabs SET name = ?, position = ?, stops_status_checks = ?, `+lookSet+` WHERE id = ?`,
+		return s.exec(tabAt(t), `UPDATE tabs SET name = ?, position = ?, stops_status_checks = ?, `+lookSet+` WHERE id = ?`,
 			append(args, t.ID)...)
 	}
-	return s.exec(tabWhere(t), `INSERT INTO tabs (name, position, stops_status_checks, `+lookNames+`, id, dashboard_id)
+	return s.exec(tabAt(t), `INSERT INTO tabs (name, position, stops_status_checks, `+lookNames+`, id, dashboard_id)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, append(args, t.ID, s.d.ID)...)
 }
 
@@ -563,12 +528,18 @@ func kindRow(it *Item) any {
 	return nil
 }
 
+// checkTarget is what a link's status result is a result of: its addresses, whether it is checked,
+// and the rules. When it changes, the stored result is of something else (R3).
+func checkTarget(l *Link) any {
+	return []any{l.URL, l.AwayURL, l.StatusCheck, l.TimeoutSeconds, l.MustContain, l.UpCodes}
+}
+
 // kindTables is each kind's own table.
 var kindTables = map[string]string{KindFolder: "folders", KindLink: "link_tiles", KindNote: "note_tiles", KindScript: "script_tiles"}
 
-func (s *saver) writeItem(f flat, old *Item, oldPlaces map[string]place) error {
+func (s *saver) writeItem(f flat, old *Item) error {
 	it := f.it
-	w := itemWhere(f.tab, it)
+	w := itemAt(f.tab, it)
 	x, y := xy(it)
 	args := append([]any{it.Kind, nullText(f.at.tab), nullText(f.at.parent), f.at.position, x, y, nullText(it.Size), it.Name,
 		nullText(it.Description)}, s.lookArgs(it.Look)...)
@@ -579,7 +550,7 @@ func (s *saver) writeItem(f flat, old *Item, oldPlaces map[string]place) error {
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, append(args, it.ID)...); err != nil {
 			return err
 		}
-	case kindChanged || oldPlaces[it.ID] != f.at || !reflect.DeepEqual(itemRow(old), itemRow(it)):
+	case kindChanged || s.old.places[it.ID] != f.at || !reflect.DeepEqual(itemRow(old), itemRow(it)):
 		if kindChanged {
 			// The old kind's row goes first (its key names the old kind); what it held has moved already.
 			if err := s.exec(w, `DELETE FROM `+kindTables[old.Kind]+` WHERE item_id = ?`, it.ID); err != nil {
@@ -592,6 +563,13 @@ func (s *saver) writeItem(f flat, old *Item, oldPlaces map[string]place) error {
 		}
 	}
 	insert := old == nil || kindChanged
+	if !insert && it.Link != nil && !reflect.DeepEqual(checkTarget(old.Link), checkTarget(it.Link)) {
+		// R3: the stored result was for another address or other rules; it goes, and the tile shows
+		// "not checked yet" until its next check.
+		if err := s.exec(w, `DELETE FROM tile_status WHERE item_id = ?`, it.ID); err != nil {
+			return err
+		}
+	}
 	if !insert && reflect.DeepEqual(kindRow(old), kindRow(it)) {
 		return s.writeUpCodes(w, it, old)
 	}
@@ -604,7 +582,7 @@ func (s *saver) writeItem(f flat, old *Item, oldPlaces map[string]place) error {
 	return s.writeUpCodes(w, it, old)
 }
 
-func (s *saver) writeKind(w string, it *Item, insert bool) error {
+func (s *saver) writeKind(w lazy, it *Item, insert bool) error {
 	var cols []string
 	var vals []any
 	var box [2]any
@@ -614,13 +592,13 @@ func (s *saver) writeKind(w string, it *Item, insert bool) error {
 	switch {
 	case it.Folder != nil:
 		f := it.Folder
-		var cols2, rows2 any
+		var mc, mr any
 		if f.MaxTiles != nil {
-			cols2, rows2 = f.MaxTiles.Cols, f.MaxTiles.Rows
+			mc, mr = f.MaxTiles.Cols, f.MaxTiles.Rows
 		}
 		cols = []string{"open", "open_w", "open_h", "content_size", "item_sizing", "max_cols", "max_rows", "shape", "tab_position",
 			"minimised_icon", "show_title", "stops_status_checks"}
-		vals = []any{f.Open, box[0], box[1], nullText(f.ContentSize), nullText(f.ItemSizing), cols2, rows2, nullText(f.Shape),
+		vals = []any{f.Open, box[0], box[1], nullText(f.ContentSize), nullText(f.ItemSizing), mc, mr, nullText(f.Shape),
 			nullText(f.TabPosition), nullText(f.MinimisedIcon), f.ShowTitle, f.StopsStatusChecks}
 	case it.Link != nil:
 		l := it.Link
@@ -645,7 +623,7 @@ func (s *saver) writeKind(w string, it *Item, insert bool) error {
 }
 
 // writeUpCodes rewrites a link's up codes when they changed (old is nil for a new link row).
-func (s *saver) writeUpCodes(w string, it, old *Item) error {
+func (s *saver) writeUpCodes(w lazy, it, old *Item) error {
 	if it.Link == nil {
 		return nil
 	}
@@ -669,72 +647,78 @@ func (s *saver) writeUpCodes(w string, it, old *Item) error {
 	return nil
 }
 
+// level is one place a background can be: its owner key ("d"/"t"/"f" + id), where, and the background.
+type level struct {
+	owner string
+	where lazy
+	b     *Background
+}
+
+// levels is every level of d that has a background, in tree order (so writes come in one order).
+func levels(d *Dashboard) []level {
+	var out []level
+	if d.Background != nil {
+		out = append(out, level{"d" + d.ID, func() string { return dashWhere(d) }, d.Background})
+	}
+	for _, t := range d.Tabs {
+		if t.Background != nil {
+			out = append(out, level{"t" + t.ID, tabAt(t), t.Background})
+		}
+	}
+	d.Walk(func(t *Tab, _ []*Item, it *Item) {
+		if it.Folder != nil && it.Folder.Background != nil {
+			out = append(out, level{"f" + it.ID, itemAt(t, it), it.Folder.Background})
+		}
+	})
+	return out
+}
+
 // writeBackgrounds compares each level's background with the stored one and writes only the change.
-func (s *saver) writeBackgrounds(old *Dashboard, oldChoices map[string]int64) error {
-	type level struct {
-		owner, where string
-		b            *Background
+func (s *saver) writeBackgrounds(old *Dashboard) error {
+	before := map[string]*Background{}
+	for _, lv := range levels(old) {
+		before[lv.owner] = lv.b
 	}
-	collect := func(d *Dashboard) map[string]level {
-		out := map[string]level{}
-		if d.Background != nil {
-			out["d"+d.ID] = level{"d" + d.ID, fmt.Sprintf("the dashboard %q", nameOr(d.Name)), d.Background}
-		}
-		for _, t := range d.Tabs {
-			if t.Background != nil {
-				out["t"+t.ID] = level{"t" + t.ID, tabWhere(t), t.Background}
-			}
-		}
-		d.Walk(func(t *Tab, _ []*Item, it *Item) {
-			if it.Folder != nil && it.Folder.Background != nil {
-				out["f"+it.ID] = level{"f" + it.ID, itemWhere(t, it), it.Folder.Background}
-			}
-		})
-		return out
+	after := levels(s.d)
+	kept := map[string]bool{}
+	for _, lv := range after {
+		kept[lv.owner] = true
 	}
-	before, after := collect(old), collect(s.d)
-	for owner, id := range oldChoices {
-		if _, kept := after[owner]; !kept {
-			if err := s.exec("a background", `DELETE FROM background_choices WHERE id = ?`, id); err != nil {
+	for _, lv := range levels(old) {
+		if id, had := s.old.choices[lv.owner]; had && !kept[lv.owner] {
+			if err := s.exec(backgroundAt(lv.where), `DELETE FROM background_choices WHERE id = ?`, id); err != nil {
 				return err
 			}
 		}
 	}
-	for _, owner := range orderedOwners(s.d) {
-		lv, ok := after[owner]
-		if !ok {
-			continue
-		}
-		w := lv.where + "'s background"
+	for _, lv := range after {
+		w := backgroundAt(lv.where)
 		b := lv.b
-		id, had := oldChoices[owner]
-		var oldB *Background
-		if had {
-			oldB = before[owner].b
-		}
+		id, had := s.old.choices[lv.owner]
+		oldB := before[lv.owner]
 		var picture any
 		if b.Picture != "" {
 			picture = s.backgrounds[b.Picture]
 		}
 		vals := []any{b.Kind, nullText(b.Color), picture, nullFloat(b.Opacity), nullText(b.Fit), nullFloat(b.OverlayOpacity),
 			nullInt(b.OverlayBlur), nullInt(b.Interval), nullText(b.Transition), nullFloat(b.TransitionDuration)}
-		const set = `kind = ?, colour = ?, picture_id = ?, opacity = ?, fit = ?, overlay_opacity = ?, overlay_blur = ?,
-  slide_seconds = ?, transition = ?, transition_seconds = ?`
 		switch {
-		case !had:
-			col := map[byte]string{'d': "dashboard_id", 't': "tab_id", 'f': "folder_id"}[owner[0]]
+		case !had || oldB == nil:
+			col := map[byte]string{'d': "dashboard_id", 't': "tab_id", 'f': "folder_id"}[lv.owner[0]]
 			if err := s.exec(w, `INSERT INTO background_choices (kind, colour, picture_id, opacity, fit, overlay_opacity, overlay_blur,
-  slide_seconds, transition, transition_seconds, `+col+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, append(vals, owner[1:])...); err != nil {
+  slide_seconds, transition, transition_seconds, `+col+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, append(vals, lv.owner[1:])...); err != nil {
 				return err
 			}
-			if err := s.q.QueryRowContext(s.ctx, `SELECT id FROM background_choices WHERE `+col+` = ?`, owner[1:]).Scan(&id); err != nil {
-				return fmt.Errorf("couldn't save the dashboard, nothing was changed: reading back %s: %w", w, err)
+			if err := s.q.QueryRowContext(s.ctx, `SELECT id FROM background_choices WHERE `+col+` = ?`, lv.owner[1:]).Scan(&id); err != nil {
+				return failure(saveFailed, "reading back a new background", err)
 			}
+			oldB = nil
 		default:
 			ob, nb := *oldB, *b
 			ob.Images, nb.Images = nil, nil
 			if !reflect.DeepEqual(ob, nb) {
-				if err := s.exec(w, `UPDATE background_choices SET `+set+` WHERE id = ?`, append(vals, id)...); err != nil {
+				if err := s.exec(w, `UPDATE background_choices SET kind = ?, colour = ?, picture_id = ?, opacity = ?, fit = ?,
+  overlay_opacity = ?, overlay_blur = ?, slide_seconds = ?, transition = ?, transition_seconds = ? WHERE id = ?`, append(vals, id)...); err != nil {
 					return err
 				}
 			}
@@ -761,39 +745,78 @@ func (s *saver) writeBackgrounds(old *Dashboard, oldChoices map[string]int64) er
 	return nil
 }
 
-// orderedOwners is every level that can have a background, in tree order (so writes come in one order).
-func orderedOwners(d *Dashboard) []string {
-	out := []string{"d" + d.ID}
-	for _, t := range d.Tabs {
-		out = append(out, "t"+t.ID)
-	}
-	d.Walk(func(_ *Tab, _ []*Item, it *Item) {
-		if it.Folder != nil {
-			out = append(out, "f"+it.ID)
+// A reference to a picture's row: a table and column whose foreign key names icons(id) or backgrounds(id).
+type reference struct{ table, column string }
+
+var (
+	refsOnce sync.Once
+	refsTo   map[string][]reference // "icons" / "backgrounds" → every column that points at it
+	refsErr  error
+)
+
+// pictureReferences is every column of the schema whose foreign key points at icons(id) or
+// backgrounds(id), read from the schema itself, so a table added later (phase 1.7's detectors and
+// Discovery rows) is in the sweep without a hand-kept list.
+func pictureReferences() (map[string][]reference, error) {
+	refsOnce.Do(func() {
+		tables, err := Schema()
+		if err != nil {
+			refsErr = err
+			return
+		}
+		refsTo = map[string][]reference{}
+		for _, t := range tables {
+			for _, c := range t.Cols {
+				for _, target := range []string{"icons", "backgrounds"} {
+					if strings.Contains(c.Decl, "REFERENCES "+target+"(id)") {
+						refsTo[target] = append(refsTo[target], reference{t.Name, c.Name})
+					}
+				}
+			}
+			for _, k := range t.Keys {
+				if strings.Contains(k, "REFERENCES icons(id)") || strings.Contains(k, "REFERENCES backgrounds(id)") {
+					refsErr = fmt.Errorf("table %s points at a picture through a table key (%s), which the sweep can't read", t.Name, k)
+				}
+			}
 		}
 	})
-	return out
+	return refsTo, refsErr
+}
+
+// sweepQuery is the DELETE of one unused, unchanged thin row of table: a built-in nothing points at.
+func sweepQuery(table string, refs []reference) string {
+	changed := "name IS NULL AND category_id IS NULL"
+	if table == "icons" {
+		changed += " AND colour IS NULL"
+	}
+	q := `DELETE FROM ` + table + ` WHERE id = ?1 AND builtin_key IS NOT NULL AND ` + changed
+	for _, r := range refs {
+		q += ` AND NOT EXISTS (SELECT 1 FROM ` + r.table + ` WHERE ` + r.column + ` = ?1)`
+	}
+	return q
 }
 
 // sweep removes the thin rows this save stopped using: a built-in nothing points at any more and the
 // admin hasn't changed (decision 2). Only rows the stored dashboard pointed at are looked at.
 func (s *saver) sweep() error {
-	for _, id := range s.oldIcons {
-		if err := s.exec("the dashboard's icons", `DELETE FROM icons WHERE id = ? AND builtin_key IS NOT NULL
-  AND name IS NULL AND category_id IS NULL AND colour IS NULL
-  AND NOT EXISTS (SELECT 1 FROM tabs WHERE icon_id = ?1) AND NOT EXISTS (SELECT 1 FROM items WHERE icon_id = ?1)
-  AND NOT EXISTS (SELECT 1 FROM icon_categories WHERE icon_id = ?1)
-  AND NOT EXISTS (SELECT 1 FROM background_categories WHERE icon_id = ?1)
-  AND NOT EXISTS (SELECT 1 FROM discovery_categories WHERE icon_id = ?1)`, id); err != nil {
-			return err
-		}
+	refs, err := pictureReferences()
+	if err != nil {
+		return failure(saveFailed, "reading the schema's picture references", err)
 	}
-	for _, id := range s.oldPictures {
-		if err := s.exec("the dashboard's backgrounds", `DELETE FROM backgrounds WHERE id = ? AND builtin_key IS NOT NULL
-  AND name IS NULL AND category_id IS NULL
-  AND NOT EXISTS (SELECT 1 FROM background_choices WHERE picture_id = ?1)
-  AND NOT EXISTS (SELECT 1 FROM slideshow_pictures WHERE picture_id = ?1)`, id); err != nil {
-			return err
+	for _, x := range []struct {
+		table string
+		ids   []int64
+	}{{"icons", s.old.icons}, {"backgrounds", s.old.pictures}} {
+		q := sweepQuery(x.table, refs[x.table])
+		done := map[int64]bool{}
+		for _, id := range x.ids {
+			if done[id] {
+				continue
+			}
+			done[id] = true
+			if err := s.exec(words("the dashboard's pictures"), q, id); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -810,32 +833,41 @@ func (s *saver) foreignKeyCheck() error {
 	for _, table := range fkTables {
 		rows, err := s.q.QueryContext(s.ctx, `PRAGMA foreign_key_check(`+table+`)`)
 		if err != nil {
-			return fmt.Errorf("couldn't save the dashboard, nothing was changed: couldn't check its links between tables: %w", err)
+			return failure(saveFailed, "checking the links between tables", err)
 		}
 		for rows.Next() {
 			var tb, parent string
 			var rowid, fk sql.NullInt64
 			if err := rows.Scan(&tb, &rowid, &parent, &fk); err != nil {
 				rows.Close()
-				return fmt.Errorf("couldn't save the dashboard, nothing was changed: couldn't check its links between tables: %w", err)
+				return failure(saveFailed, "checking the links between tables", err)
 			}
-			c.add("the dashboard", "a row of %s points at a %s row that isn't there", strings.ReplaceAll(tb, "_", " "), strings.ReplaceAll(parent, "_", " "))
+			c.add(dashWhere(s.d), "part of it points at something that is no longer there; "+reloadAndRetry,
+				fmt.Sprintf("foreign_key_check: a %s row (rowid %d) points at a missing %s row", tb, rowid.Int64, parent))
 		}
 		if err := closeRows(rows); err != nil {
-			return fmt.Errorf("couldn't save the dashboard, nothing was changed: couldn't check its links between tables: %w", err)
+			return failure(saveFailed, "checking the links between tables", err)
 		}
 	}
 	return c.err()
 }
 
+func closeRows(rows *sql.Rows) error {
+	err := rows.Err()
+	if cerr := rows.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
 // exec runs one write. A value the database refuses is a *Refusal naming where and the rule in words;
-// any other failure is an error saying where.
-func (s *saver) exec(where, query string, args ...any) error {
+// any other failure is a *Failure saying where in its detail.
+func (s *saver) exec(where lazy, query string, args ...any) error {
 	if _, err := s.q.ExecContext(s.ctx, query, args...); err != nil {
-		if rule, ok := dbRule(err); ok {
-			return &Refusal{Problems: []Problem{{where, rule}}}
+		if rule, detail, ok := dbRule(err); ok {
+			return refused(where(), rule, detail)
 		}
-		return fmt.Errorf("couldn't save the dashboard, nothing was changed: %s: %w", where, err)
+		return failure(saveFailed, "writing "+where(), err)
 	}
 	return nil
 }
@@ -846,40 +878,38 @@ var (
 	notNullFailed = regexp.MustCompile(`NOT NULL constraint failed: \w+\.(\w+)`)
 )
 
-// dbRule puts a refusal by the database into words, without the database's own words; ok is false for
-// a failure that isn't a refusal.
-func dbRule(err error) (string, bool) {
+// dbRule puts a refusal by the database into plain words, with the database's own words as the detail;
+// ok is false for a failure that isn't a refusal.
+func dbRule(err error) (rule, detail string, ok bool) {
 	var se *sqlite.Error
 	if !errors.As(err, &se) || se.Code()&0xff != 19 { // SQLITE_CONSTRAINT
-		return "", false
+		return "", "", false
 	}
 	msg := se.Error()
 	if m := checkFailed.FindStringSubmatch(msg); m != nil {
-		name := m[1]
-		if target, rule, ok := strings.Cut(name, ": "); ok {
+		if target, _, found := strings.Cut(m[1], ": "); found {
 			if _, col, isCol := strings.Cut(target, "."); isCol {
-				return "its " + strings.ReplaceAll(col, "_", " ") + " must be " + rule, true
+				return "its " + strings.ReplaceAll(col, "_", " ") + " isn't allowed; " + reloadAndRetry, msg, true
 			}
-			return "the rule " + rule + " isn't kept", true
 		}
-		return "a value isn't allowed", true
+		return "one of its values isn't allowed with the others; " + reloadAndRetry, msg, true
 	}
 	if m := uniqueFailed.FindStringSubmatch(msg); m != nil {
 		switch m[1] {
-		case "items.id", "tabs.id":
-			return "its id is already used on another dashboard", true
+		case "items.id", "tabs.id", "dashboards.id":
+			return "it is the same as a tab, tile or folder on another dashboard; " + reloadAndRetry, msg, true
 		case "dashboards.path":
-			return "its address is already used by another dashboard", true
+			return "its address is already used by another dashboard; choose another", msg, true
 		}
-		return "two things were given the same place", true
+		return "two of its parts were given the same place; " + reloadAndRetry, msg, true
 	}
 	if m := notNullFailed.FindStringSubmatch(msg); m != nil {
-		return "its " + strings.ReplaceAll(m[1], "_", " ") + " is missing", true
+		return "its " + strings.ReplaceAll(m[1], "_", " ") + " is missing", msg, true
 	}
 	if strings.Contains(msg, "FOREIGN KEY") {
-		return "it points at something that isn't there", true
+		return "part of it points at something that is no longer there; " + reloadAndRetry, msg, true
 	}
-	return "the database refused it", true
+	return "the database refused it; " + reloadAndRetry, msg, true
 }
 
 func nullText(s string) any {

@@ -68,6 +68,9 @@ export const BACKGROUND_FITS: readonly BackgroundFit[] = ["cover", "contain", "f
 export type TransitionName = "crossfade" | "slide" | "slide-up" | "slide-down" | "zoom" | "zoom-out" | "fade-black" | "blur" | "flip" | "swirl" | "wipe" | "curtain" | "circle" | "diamond" | "dissolve" | "flash" | "glitch" | "kenburns" | "none" | "random";
 export const BACKGROUND_TRANSITIONS: readonly TransitionName[] = ["crossfade", "slide", "slide-up", "slide-down", "zoom", "zoom-out", "fade-black", "blur", "flip", "swirl", "wipe", "curtain", "circle", "diamond", "dissolve", "flash", "glitch", "kenburns", "none", "random"];
 
+/** The folder shapes that draw a tab, so only these have a tab position (decision 4). (Go: store.FolderShapesWithTab) */
+export const FOLDER_SHAPES_WITH_TAB: readonly FolderShape[] = ["simple-tab","folder-flat","folder-paper","folder-outline","folder-cartoon","folder-open"];
+
 /** The look of a folder made in HOPS: new, merge, Discovery promote. (Go: configdoc.ShapeCreated) */
 export const SHAPE_CREATED: FolderShape = "folder-flat";
 

@@ -158,6 +158,12 @@ func foldersTable() Table {
 		Checks: []Check{
 			{"open_w and open_h set together", "(open_w IS NULL) = (open_h IS NULL)"},
 			{"max_cols and max_rows set together", "(max_cols IS NULL) = (max_rows IS NULL)"},
+			// Decision 4: a tab position only on a shape with a tab (empty shape = Rounded, no tab).
+			{"a tab position only on a shape with a tab",
+				"tab_position IS NULL OR (shape IS NOT NULL AND shape IN (" + sqlList(FolderShapesWithTab) + "))"},
+			// Decision 4: one size for the items only while they aren't each at their own size.
+			{"a size for the items only while they aren't each at their own size",
+				"content_size IS NULL OR item_sizing IS NOT 'own'"},
 		}}
 }
 
@@ -220,8 +226,8 @@ func scriptTilesTable() Table {
 		col("item_id", "TEXT PRIMARY KEY"),
 		always("script"),
 		col("helper_id", "TEXT NOT NULL REFERENCES helpers(id) ON DELETE RESTRICT"),
-		custom("script_name", "TEXT NOT NULL", `1 to 200 characters, with no / or \`,
-			`length(script_name) BETWEEN 1 AND 200 AND instr(script_name, '/') = 0 AND instr(script_name, '\') = 0`),
+		custom("script_name", "TEXT NOT NULL", `1 to 200 characters, not only spaces, with no / or \`,
+			`length(script_name) BETWEEN 1 AND 200 AND length(trim(script_name)) > 0 AND instr(script_name, '/') = 0 AND instr(script_name, '\') = 0`),
 		yesNo("show_output", "INTEGER NOT NULL DEFAULT 1"),
 		choice("when_clicked", "TEXT NOT NULL DEFAULT 'run'", WhenClicked),
 		between("stop_after_minutes", "INTEGER", 1, 10080), // empty = never

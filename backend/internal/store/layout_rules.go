@@ -126,44 +126,49 @@ func checkPlace(t *Tab, it *Item, c *checker) (box, bool) {
 	span := spanOf(it.Size)
 	b := box{it, p.X, p.Y, span, span}
 	if (p.W == 0) != (p.H == 0) {
-		c.add(w, "its box needs both a width and a height")
+		c.add(w, "its size on the tab is incomplete; "+reloadAndRetry, fmt.Sprintf("placement w %d, h %d", p.W, p.H))
 		return box{}, false
 	}
 	switch {
 	case it.Folder != nil:
 		if p.W == 0 {
-			c.add(w, "a folder on a tab needs its open box (a width and a height)")
+			c.add(w, "a folder on a tab needs its open size; "+reloadAndRetry, "no open box")
 			return box{}, false
 		}
 		b.w, b.h = p.W, p.H
 	case p.W != 0:
 		if it.Note == nil {
-			c.add(w, "a tile's box is its size's square (%d×%d); only a note may be wider", span, span)
+			c.add(w, "a tile is always its size's square; only a note can be made wider", fmt.Sprintf("%d×%d cells", p.W, p.H))
 			return box{}, false
 		}
 		if p.W <= span {
-			c.add(w, "a note with its own box must be wider than its size's square (%d×%d)", span, span)
+			c.add(w, "a note given its own width must be wider than its size", fmt.Sprintf("%d×%d cells; its size is %d", p.W, p.H, span))
 			return box{}, false
 		}
 		b.w, b.h = p.W, p.H
 	}
 	if b.x < 0 || b.y < 0 || b.w < 1 || b.h < 1 || b.x+b.w > RootColumns {
-		c.add(w, "it doesn't fit inside the tab's %d columns (it starts at column %d and is %d wide)", RootColumns, b.x+1, b.w)
+		c.add(w, "it sticks out past the edge of the tab; move it in, or make it smaller",
+			fmt.Sprintf("x %d, y %d, %d×%d cells, on a %d-column grid", b.x, b.y, b.w, b.h, RootColumns))
 		return box{}, false
 	}
 	return b, true
 }
 
-// checkOverlaps: tab-level items never overlap (at most three overlaps are named).
+// checkOverlaps: tab-level items never overlap. Three overlaps are named; the rest are counted.
 func checkOverlaps(t *Tab, boxes []box, c *checker) {
-	reported := 0
-	for i := 0; i < len(boxes) && reported < 3; i++ {
+	named := 0
+	for i := 0; i < len(boxes); i++ {
 		a := boxes[i]
-		for j := i + 1; j < len(boxes) && reported < 3; j++ {
+		for j := i + 1; j < len(boxes); j++ {
 			b := boxes[j]
 			if a.x < b.x+b.w && b.x < a.x+a.w && a.y < b.y+b.h && b.y < a.y+a.h {
-				c.add(itemWhere(t, a.it), "it overlaps the %s %q; move one of them", kindWord(b.it.Kind), nameOr(b.it.Name))
-				reported++
+				if named < 3 {
+					c.add(itemWhere(t, a.it), fmt.Sprintf("it overlaps the %s %q; move one of them", kindWord(b.it.Kind), nameOr(b.it.Name)), "")
+					named++
+				} else {
+					c.more++
+				}
 			}
 		}
 	}
@@ -180,13 +185,14 @@ func checkOneOpen(t *Tab, f *Item, c *checker) {
 			first = nameOr(k.Name)
 			continue
 		}
-		c.add(itemWhere(t, f), "it has more than one folder open inside it (%q and %q); only one can be open", first, nameOr(k.Name))
+		c.add(itemWhere(t, f), fmt.Sprintf("more than one folder is open inside it (%q and %q); only one can be open, so close one",
+			first, nameOr(k.Name)), "")
 		return
 	}
 }
 
-// checkFolderMinimum: a tab-level folder's open box is at least its minimum, in configdoc's words,
-// unless it was stored at that same box (Task 41: refused only when this save made it so).
+// checkFolderMinimum: a tab-level folder's open box is at least its minimum, unless it was stored at
+// that same box (Task 41: refused only when this save made it so).
 func checkFolderMinimum(t *Tab, f *Item, c *checker, kept map[string]Placement) {
 	p := f.Placement
 	if p.W == 0 {
@@ -199,7 +205,7 @@ func checkFolderMinimum(t *Tab, f *Item, c *checker, kept map[string]Placement) 
 	if k, ok := kept[f.ID]; ok && k.W == p.W && k.H == p.H {
 		return
 	}
-	c.add(itemWhere(t, f), "%s", fmt.Sprintf("it is too small for what's in it (%d×%d; it needs at least %d×%d). Make it bigger, "+
-		"or open the dashboard, click the pencil (top right), then right-click the folder's title and choose Fit to contents",
-		p.W, p.H, mw, mh))
+	c.add(itemWhere(t, f), "it is too small for what's in it. Make it bigger, or open the dashboard, click the pencil "+
+		"(top right), then right-click the folder's title and choose Fit to contents",
+		fmt.Sprintf("%d×%d cells; the least is %d×%d", p.W, p.H, mw, mh))
 }

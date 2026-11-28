@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -34,13 +35,15 @@ var errForced = errors.New("forced failure")
 // n-th one.
 type countingQ struct {
 	querier
-	n, failAt int
-	changed   []string
+	n, failAt  int
+	changed    []string
+	failedKind string // the kind of write that was failed (its first three words)
 }
 
 func (c *countingQ) ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error) {
 	c.n++
 	if c.n == c.failAt {
+		c.failedKind = strings.Join(strings.Fields(q)[:3], " ")
 		return nil, errForced
 	}
 	r, err := c.querier.ExecContext(ctx, q, args...)
@@ -299,7 +302,7 @@ func TestDecision4RefusedByModelAndDatabase(t *testing.T) {
 		t.Fatalf("got %v, want a Refusal", err)
 	}
 	msg := err.Error()
-	for _, want := range []string{`the note "N" on the "One" tab`, "a pin only belongs on a pinned note"} {
+	for _, want := range []string{`the note "N" on the "One" tab`, "only a pinned note has a pin, and this note is a speech bubble; remove the pin"} {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("the refusal %q doesn't say %q", msg, want)
 		}
@@ -317,41 +320,37 @@ func TestDecision4RefusedByModelAndDatabase(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "a pin, its colour, metal and place, and a droop only on a pinned note") {
 		t.Fatalf("the database took a pin on a speech bubble: %v", err)
 	}
-	// And a database refusal, put in words, names the rule without the database's words.
-	words, ok := dbRule(err)
-	if !ok || strings.Contains(words, "constraint") || !strings.Contains(words, "pinned note") {
-		t.Fatalf("dbRule(%v) = %q, %v", err, words, ok)
+	// And a database refusal is put in plain words, with the database's own words kept as the detail.
+	rule, detail, ok := dbRule(err)
+	if !ok || strings.Contains(rule, "constraint") || !strings.Contains(detail, "pinned note") {
+		t.Fatalf("dbRule(%v) = %q, %q, %v", err, rule, detail, ok)
+	}
+	plainWords(t, rule)
+}
+
+// plainWords fails the test when a refusal's words carry what an admin shouldn't have to read: the
+// design's decision numbers, table or column names, database words, ids or grid units (R4).
+func plainWords(t *testing.T, s string) {
+	t.Helper()
+	for _, bad := range []string{"decision", "_", "constraint", "id \"", " id ", "×", "cells", "column", "grid", "rowid",
+		"null", "NULL", "kind part", "placement"} {
+		if strings.Contains(s, bad) {
+			t.Errorf("%q isn't plain words: it has %q", s, bad)
+		}
 	}
 }
 
-// Every rule the model checks, refused in words naming the thing.
-func TestCheckRefusals(t *testing.T) {
-	cases := []struct {
-		name  string
-		edit  func(d *Dashboard)
-		where string
-		rule  string
-	}{
-		{"size", func(d *Dashboard) { d.Tabs[0].Items[0].Size = "huge" }, `the tile "A"`, "its size must be one of"},
-		{"colour", func(d *Dashboard) { d.Tabs[0].Look.Color = "red" }, `the "One" tab`, "its colour must be a colour"},
-		{"opacity", func(d *Dashboard) { d.Tabs[0].Items[0].Opacity = f64(2) }, `the tile "A"`, "its opacity must be from 0 to 1"},
-		{"rules while off", func(d *Dashboard) { d.Tabs[0].Items[1].Link.MustContain = "ok" }, `the tile "B"`, "status check is off"},
-		{"max tiles on a tab", func(d *Dashboard) { d.Tabs[0].Items[2].Folder.MaxTiles = &MaxTiles{2, 2} }, `the folder "F"`, "most-per-page"},
-		{"kind part", func(d *Dashboard) { d.Tabs[0].Items[0].Note = &Note{} }, `the tile "A"`, "carries a note's settings"},
-		{"no placement", func(d *Dashboard) { d.Tabs[0].Items[0].Placement = nil }, `the tile "A"`, "no place"},
-		{"placement in folder", func(d *Dashboard) { d.Tabs[0].Items[2].Folder.Items[1].Placement = &Placement{} }, `the tile "C"`, "inside a folder"},
-		{"twice", func(d *Dashboard) { d.Tabs[0].Items[1].ID = "a" }, `the tile "B"`, "used twice"},
-		{"icon", func(d *Dashboard) { d.Tabs[0].Items[0].Icon = "http://x.example.com/i.png" }, `the tile "A"`, "isn't a built-in icon"},
-		{"background", func(d *Dashboard) { d.Background.Color = "#fff" }, "the dashboard \"Home\"'s background", "has no colour"},
-		{"title text", func(d *Dashboard) { d.Header.Title = "" }, `the dashboard "Home"`, "own title text"},
-		{"path", func(d *Dashboard) { d.Path = "home" }, `the dashboard "Home"`, "address must start with one /"},
-		{"droop centre", func(d *Dashboard) { d.Tabs[0].Items[2].Folder.Items[0].Note.PinAt = "" }, `the note "N"`, "droops only"},
-		{"script name", func(d *Dashboard) {
-			d.Tabs[1].Items = []*Item{{ID: "s", Kind: KindScript, Name: "S", Placement: &Placement{},
-				Script: &Script{Computer: "h", Action: "a/b", WhenClicked: "run"}}}
-		}, `the script tile "S"`, "with no / or"},
-		{"checks on", func(d *Dashboard) { b := true; d.Settings.StatusChecksEnabled = &b }, `the dashboard "Home"`, "never turned on here"},
-	}
+// refusalCase is one rule: the edit that breaks it, and the plain words it must be refused with.
+type refusalCase struct {
+	name  string
+	edit  func(d *Dashboard)
+	where string
+	rule  string
+}
+
+// runRefusals checks each case is refused with its words, and that every refusal's words are plain.
+func runRefusals(t *testing.T, cases []refusalCase) {
+	t.Helper()
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			d := sample()
@@ -362,6 +361,9 @@ func TestCheckRefusals(t *testing.T) {
 				t.Fatalf("got %v, want a Refusal", err)
 			}
 			for _, p := range r.Problems {
+				plainWords(t, p.Where+": "+p.Rule)
+			}
+			for _, p := range r.Problems {
 				if strings.HasPrefix(p.Where, tc.where) && strings.Contains(p.Rule, tc.rule) {
 					return
 				}
@@ -369,8 +371,89 @@ func TestCheckRefusals(t *testing.T) {
 			t.Fatalf("no problem at %q saying %q in %v", tc.where, tc.rule, r.Problems)
 		})
 	}
+}
+
+func script(id, name, action string) *Item {
+	return &Item{ID: id, Kind: KindScript, Name: name, Placement: &Placement{X: 40, Y: 40},
+		Script: &Script{Computer: "h", Action: action, WhenClicked: "run"}}
+}
+
+// Every rule the model checks, refused in plain words naming the thing.
+func TestCheckRefusals(t *testing.T) {
+	folder := func(d *Dashboard) *Folder { return d.Tabs[0].Items[2].Folder }
+	note := func(d *Dashboard) *Note { return d.Tabs[0].Items[2].Folder.Items[0].Note }
+	runRefusals(t, []refusalCase{
+		{"size", func(d *Dashboard) { d.Tabs[0].Items[0].Size = "huge" }, `the tile "A"`, "its size isn't one HOPS knows"},
+		{"colour", func(d *Dashboard) { d.Tabs[0].Look.Color = "red" }, `the "One" tab`, "its colour isn't a colour HOPS can use"},
+		{"opacity", func(d *Dashboard) { d.Tabs[0].Items[0].Opacity = f64(2) }, `the tile "A"`, "its opacity is outside what HOPS allows"},
+		{"rules while off", func(d *Dashboard) { d.Tabs[0].Items[1].Link.MustContain = "ok" }, `the tile "B"`, "status check is off"},
+		{"must contain blank", func(d *Dashboard) { d.Tabs[0].Items[0].Link.MustContain = "   " }, `the tile "A"`, `"must contain" text can't be only spaces`},
+		{"must contain long", func(d *Dashboard) { d.Tabs[0].Items[0].Link.MustContain = strings.Repeat("x", 201) }, `the tile "A"`, "at most 200 characters"},
+		{"max tiles on a tab", func(d *Dashboard) { folder(d).MaxTiles = &MaxTiles{2, 2} }, `the folder "F"`, "most-per-page"},
+		{"kind part", func(d *Dashboard) { d.Tabs[0].Items[0].Note = &Note{} }, `the tile "A"`, "carries a note's settings"},
+		{"no place", func(d *Dashboard) { d.Tabs[0].Items[0].Placement = nil }, `the tile "A"`, "no place on it"},
+		{"place in folder", func(d *Dashboard) { folder(d).Items[1].Placement = &Placement{} }, `the tile "C"`, "inside a folder"},
+		{"twice", func(d *Dashboard) { d.Tabs[0].Items[1].ID = "a" }, `the tile "B"`, "the same as another tab, tile or folder"},
+		{"tab and tile share", func(d *Dashboard) { d.Tabs[1].ID = "a" }, `the "Two" tab`, "the same as another tab, tile or folder"},
+		{"icon", func(d *Dashboard) { d.Tabs[0].Items[0].Icon = "http://x.example.com/i.png" }, `the tile "A"`, "its icon isn't one HOPS has"},
+		{"slideshow colour", func(d *Dashboard) { d.Background.Color = "#fff" }, "the dashboard \"Home\"'s background", "a slideshow has no colour"},
+		{"slideshow single picture", func(d *Dashboard) { d.Background.Picture = "preset:a.jpg" }, "the dashboard \"Home\"'s background", "a slideshow has no single picture"},
+		{"colour fit", func(d *Dashboard) { folder(d).Background.Fit = "cover" }, `the folder "F" on the "One" tab's background`, "a colour background has no fit"},
+		{"colour overlay", func(d *Dashboard) { folder(d).Background.OverlayBlur = iptr(2) }, `the folder "F" on the "One" tab's background`, "a colour background has no overlay"},
+		{"picture with slides", func(d *Dashboard) {
+			d.Tabs[1].Background = &Background{Kind: BackgroundPicture, Picture: "preset:a.jpg", Images: []string{"preset:b.jpg"}}
+		}, `the "Two" tab's background`, "a picture background has no slideshow pictures"},
+		{"picture time", func(d *Dashboard) {
+			d.Tabs[1].Background = &Background{Kind: BackgroundPicture, Picture: "preset:a.jpg", Interval: iptr(3)}
+		}, `the "Two" tab's background`, "a picture background has no time per picture"},
+		{"title text", func(d *Dashboard) { d.Header.Title = "" }, `the dashboard "Home"`, "own title text"},
+		{"path", func(d *Dashboard) { d.Path = "home" }, `the dashboard "Home"`, "address must start with one /"},
+		{"droop centre", func(d *Dashboard) { note(d).PinAt = "" }, `the note "N"`, "droops only"},
+		{"pin on speech", func(d *Dashboard) { note(d).Shape = "speech" }, `the note "N"`, "only a pinned note has a pin"},
+		{"tape", func(d *Dashboard) { n := note(d); *n = Note{Shape: "sticky", Tape: "top"} }, `the note "N"`, "only a taped note has tape"},
+		{"tail", func(d *Dashboard) { n := note(d); *n = Note{Shape: "taped", Tail: "left"} }, `the note "N"`, "only a speech or thought bubble has a tail"},
+		{"fold", func(d *Dashboard) { n := note(d); *n = Note{Tail: "", Fold: "left"} }, `the note "N"`, "only a sticky note has a fold"},
+		{"tab position on rounded", func(d *Dashboard) { folder(d).TabPosition = "left" }, `the folder "F"`, "only a folder shape with a tab has a tab position, and this folder is Rounded"},
+		{"tab position on rounded, chosen", func(d *Dashboard) { folder(d).Shape, folder(d).TabPosition = "rounded", "left" }, `the folder "F"`, "has a tab position"},
+		{"one size while own", func(d *Dashboard) { folder(d).ItemSizing, folder(d).ContentSize = "own", "small" }, `the folder "F"`, "each keep their own size"},
+		{"icon hidden", func(d *Dashboard) {
+			f := d.Tabs[0].Items[2]
+			f.Icon, f.Folder.ShowTitle = "mdi:apps", false
+		}, `the folder "F"`, "its icon isn't shown anywhere"},
+		{"script name", func(d *Dashboard) { d.Tabs[1].Items = []*Item{script("s", "S", "a/b")} }, `the script tile "S"`, "with no / or"},
+		{"script name spaces", func(d *Dashboard) { d.Tabs[1].Items = []*Item{script("s", "S", "   ")} }, `the script tile "S"`, "not only spaces"},
+		{"checks on", func(d *Dashboard) { b := true; d.Settings.StatusChecksEnabled = &b }, `the dashboard "Home"`, "not turned on here"},
+	})
+	// The cases decision 4 allows are allowed.
+	for name, edit := range map[string]func(d *Dashboard){
+		"tab position on a tab shape": func(d *Dashboard) { folder(d).Shape, folder(d).TabPosition = "simple-tab", "left" },
+		"icon shown closed": func(d *Dashboard) {
+			f := d.Tabs[0].Items[2]
+			f.Icon, f.Folder.ShowTitle, f.Folder.MinimisedIcon = "mdi:apps", false, "own"
+		},
+		"icon with the title":     func(d *Dashboard) { d.Tabs[0].Items[2].Icon = "mdi:apps" },
+		"own sizing, no one size": func(d *Dashboard) { folder(d).ItemSizing = "own" },
+	} {
+		d := sample()
+		edit(d)
+		if err := CheckDashboard(d); err != nil {
+			t.Errorf("%s: refused: %v", name, err)
+		}
+	}
 	if err := CheckDashboard(sample()); err != nil {
 		t.Fatalf("the sample itself is refused: %v", err)
+	}
+}
+
+// FolderShapesWithTab is a part of FolderShapes, without Rounded (the browser's hasTab reads its copy).
+func TestFolderShapesWithTab(t *testing.T) {
+	for _, s := range FolderShapesWithTab {
+		if !slices.Contains(FolderShapes, s) || s == "rounded" {
+			t.Errorf("%q: not a folder shape with a tab", s)
+		}
+	}
+	if len(FolderShapesWithTab) != len(FolderShapes)-1 {
+		t.Errorf("%d shapes with a tab, want every shape but Rounded (%d)", len(FolderShapesWithTab), len(FolderShapes)-1)
 	}
 }
 
@@ -431,18 +514,20 @@ func TestSaveRefusesWhatTheRowsCantHold(t *testing.T) {
 		want string
 	}{
 		{"yours gone", func(d *Dashboard) { d.Tabs[0].Items[0].Icon = "yours:99" }, `the tile "A" on the "One" tab: its icon is no longer in Your icons`},
+		{"yours names a built-in row", func(d *Dashboard) { d.Tabs[0].Items[0].Icon = "yours:1" }, `the tile "A" on the "One" tab: its icon is no longer in Your icons`},
 		{"background gone", func(d *Dashboard) { d.Background.Images = []string{"yours:5"} }, "no longer in Your backgrounds"},
 		{"computer", func(d *Dashboard) {
 			d.Tabs[1].Items = []*Item{{ID: "s", Kind: KindScript, Name: "S", Placement: &Placement{},
 				Script: &Script{Computer: "nope", Action: "x", WhenClicked: "run"}}}
 		}, `the script tile "S" on the "Two" tab: the computer it runs on isn't paired with HOPS`},
 		{"path", func(d *Dashboard) { d.Path = "/home" }, `the address /home is already used by the dashboard "Home"`},
-		{"id elsewhere", func(d *Dashboard) {}, "is already used on another dashboard"},
+		{"id elsewhere", func(d *Dashboard) {}, "it is the same as a tab, tile or folder on another dashboard"},
+		{"tab id is a tile elsewhere", func(d *Dashboard) { d.Tabs[0].ID = "b" }, `the "XT" tab: it is the same as a tab, tile or folder on another dashboard`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			d := &Dashboard{ID: "x", Name: "X", Path: "/x", Tabs: []*Tab{{ID: "xt", Name: "XT", Items: []*Item{}}}}
-			if tc.name != "id elsewhere" && tc.name != "path" {
+			if tc.name != "id elsewhere" && tc.name != "path" && tc.name != "tab id is a tile elsewhere" {
 				d = sample()
 				d.ID, d.Path = "x", "/x"
 				d.Tabs[0].ID, d.Tabs[1].ID = "xt1", "xt2"
@@ -452,9 +537,11 @@ func TestSaveRefusesWhatTheRowsCantHold(t *testing.T) {
 			}
 			tc.edit(d)
 			_, err := SaveDashboard(bg, db, d, 0)
-			if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "constraint") {
+			var r *Refusal
+			if !errors.As(err, &r) || !strings.Contains(r.Plain(), tc.want) {
 				t.Fatalf("got %v, want a refusal saying %q", err, tc.want)
 			}
+			plainWords(t, r.Plain())
 			if dump(t, db) != before {
 				t.Fatal("a refused save changed the database")
 			}
@@ -462,57 +549,27 @@ func TestSaveRefusesWhatTheRowsCantHold(t *testing.T) {
 	}
 }
 
-// A forced failure at every write step leaves the database exactly as it was (tenet 5).
-func TestForcedFailureAtEveryWriteLeavesNothingChanged(t *testing.T) {
-	db := created(t)
-	d := sample()
-	mustSave(t, db, d, 0)
-	if _, err := db.Exec(`INSERT INTO tile_status (item_id, checked_at, outcome) VALUES ('a', 1, 'ok')`); err != nil {
-		t.Fatal(err)
-	}
-	// The edit touches every kind of write: tabs swapped and one added, items moved, renamed, deleted,
-	// added and changed in kind, a folder deleted with an item moved out, backgrounds added, changed
-	// and removed, slides changed, up codes changed, thin rows added and swept.
-	edit := func() *Dashboard {
-		d2 := clone(t, d)
-		d2.Tabs[0], d2.Tabs[1] = d2.Tabs[1], d2.Tabs[0]
-		one := d2.Tabs[1]
-		f := one.Items[2]
-		c := f.Folder.Items[1]
-		c.Placement = &Placement{X: 0, Y: 0}
-		d2.Tabs[0].Items = append(d2.Tabs[0].Items, c)
-		d2.Tabs[0].Background = &Background{Kind: BackgroundPicture, Picture: "preset:c.jpg", Fit: "cover"}
-		one.Items = []*Item{one.Items[1], one.Items[0],
-			{ID: "new", Kind: KindFolder, Name: "New", Placement: &Placement{X: 20, Y: 0, W: 14, H: 14},
-				Folder: &Folder{Open: true, ShowTitle: true, Items: []*Item{}}}}
-		one.Items[0].Kind, one.Items[0].Link, one.Items[0].Note = KindNote, nil, &Note{}
-		one.Items[1].Link.UpCodes = []CodeRange{{200, 204}, {301, 302}}
-		one.Items[1].Icon = "mdi:server"
-		one.Icon = "mdi:cog"
-		d2.Background.Images = []string{"preset:b.jpg", "preset:z.jpg"}
-		d2.Tabs = append(d2.Tabs, &Tab{ID: "t3", Name: "Three", Items: []*Item{}})
-		return d2
-	}
-	_, c, err := saveCounting(t, db, edit(), 1, -1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writes := c.n
-	// Each forced failure starts from a fresh database holding the first save.
-	for i := 1; i <= writes; i++ {
-		db := created(t)
-		mustSave(t, db, clone(t, d), 0)
-		if _, err := db.Exec(`INSERT INTO tile_status (item_id, checked_at, outcome) VALUES ('a', 1, 'ok')`); err != nil {
-			t.Fatal(err)
-		}
-		before := dump(t, db)
-		_, _, err := saveCounting(t, db, edit(), 1, i)
-		if !errors.Is(err, errForced) {
-			t.Fatalf("write %d of %d: got %v, want the forced failure", i, writes, err)
-		}
-		if got := dump(t, db); got != before {
-			t.Fatalf("write %d of %d failed and the database changed", i, writes)
-		}
-	}
-	t.Logf("a failure forced at each of the save's %d writes left the database unchanged", writes)
+// editOne changes the sample with every kind of write but those edit2 covers: tabs swapped and one
+// added, items moved, renamed, deleted, added and changed in kind, a folder deleted with an item moved
+// out, backgrounds added, changed and removed, slides changed, up codes changed, thin rows added and
+// swept.
+func editOne(t *testing.T, d *Dashboard) *Dashboard {
+	d2 := clone(t, d)
+	d2.Tabs[0], d2.Tabs[1] = d2.Tabs[1], d2.Tabs[0]
+	one := d2.Tabs[1]
+	f := one.Items[2]
+	c := f.Folder.Items[1]
+	c.Placement = &Placement{X: 0, Y: 0}
+	d2.Tabs[0].Items = append(d2.Tabs[0].Items, c)
+	d2.Tabs[0].Background = &Background{Kind: BackgroundPicture, Picture: "preset:c.jpg", Fit: "cover"}
+	one.Items = []*Item{one.Items[1], one.Items[0],
+		{ID: "new", Kind: KindFolder, Name: "New", Placement: &Placement{X: 20, Y: 0, W: 14, H: 14},
+			Folder: &Folder{Open: true, ShowTitle: true, Items: []*Item{}}}}
+	one.Items[0].Kind, one.Items[0].Link, one.Items[0].Note = KindNote, nil, &Note{}
+	one.Items[1].Link.UpCodes = []CodeRange{{200, 204}, {301, 302}}
+	one.Items[1].Icon = "mdi:server"
+	one.Icon = "mdi:cog"
+	d2.Background.Images = []string{"preset:b.jpg", "preset:z.jpg"}
+	d2.Tabs = append(d2.Tabs, &Tab{ID: "t3", Name: "Three", Items: []*Item{}})
+	return d2
 }

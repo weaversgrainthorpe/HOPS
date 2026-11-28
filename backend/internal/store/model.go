@@ -11,8 +11,10 @@ import (
 //
 // How the tree is written (the wire rules):
 //   - A value that may be empty in its table (NULL = the default, decision 5) is absent from the tree
-//     when it is at the default, so there is one spelling for "the default". A value that is always
-//     stored (a behaviour or safety switch, a NOT NULL column) is always written.
+//     when it is at the default, so there is one spelling for "the default". A behaviour or safety
+//     switch (admin only, show title, a script tile's switches, a link's status check, the
+//     stops-status-checks switches, a folder's open) is always written. A note's droop is a look:
+//     stored as 0 when off (its column can't be empty), written only when on.
 //   - Order is the order of the lists: tabs in order, each tab's items in order, a folder's items in
 //     order. Positions are not written; they are the place in the list.
 //   - Today's field names are kept wherever the meaning is unchanged (controller's ruling, 2026-11-28);
@@ -234,6 +236,11 @@ func parseYours(ref string) (int64, bool) {
 	id, err := strconv.ParseInt(s, 10, 64)
 	return id, err == nil && id > 0
 }
+
+// Whether a built-in key names a built-in this HOPS actually has is NOT checked here: phase 1.4
+// (pictures and their lists) owns the built-in catalogue, and the refusal of an unknown key arrives
+// with it (design §4.3 step 1: "every icon and background id exists or is a known built-in"). Until
+// then a well-formed key is taken, and gets its thin row.
 
 // isIconKey: a built-in icon's key is a set and a name (the icons table's rule, '?*:?*'): the set in
 // lower-case letters, digits and dashes, the name with no slash or space (so an address is never taken

@@ -113,6 +113,12 @@ func (g *gen) setKind(it *Item, kind string, depth int) {
 // layout places a tab's items one under another, each inside the grid, folders at a box big enough
 // for anything the generator makes, and the inner items with no place of their own.
 func layout(d *Dashboard) {
+	// A folder's icon is shown only by its title or its closed look (decision 4).
+	d.Walk(func(_ *Tab, _ []*Item, it *Item) {
+		if it.Folder != nil && !it.Folder.ShowTitle && it.Folder.MinimisedIcon != "own" {
+			it.Icon = ""
+		}
+	})
 	var clear func(items []*Item)
 	clear = func(items []*Item) {
 		for _, it := range items {

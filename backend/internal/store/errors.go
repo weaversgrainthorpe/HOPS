@@ -1,0 +1,89 @@
+package store
+
+import (
+	"errors"
+	"strings"
+)
+
+// The store's errors (R2, R4): each has a plain part, written for the admin, and a technical part,
+// kept apart so a screen never shows the technical part by mistake. The screen shows Plain(); Detail()
+// goes behind Details or into the log. Error() is for logs and tests only.
+//
+//   - *Refusal: the dashboard breaks a rule (the model's or the database's); nothing was changed.
+//   - *StaleError: another save came first; nothing was changed.
+//   - *Failure: anything else that went wrong (the database couldn't be read or written); nothing was
+//     changed. It wraps the cause.
+//   - ErrNoDashboard: there is no such dashboard (a *Failure wraps it when a save finds it gone).
+
+// ErrNoDashboard: no dashboard has that id.
+var ErrNoDashboard = errors.New("that dashboard isn't there; it may have been deleted")
+
+// Problem is one reason a dashboard is refused: which thing, and which rule, in plain words, and the
+// technical detail apart.
+type Problem struct {
+	Where  string // e.g. the tile "Plex" on the "Home" tab
+	Rule   string // e.g. its size isn't one HOPS knows; choose another
+	Detail string // e.g. items.size: one of small, smallplus, medium, mediumplus, large
+}
+
+// Refusal is a dashboard the model or the database refused, with every reason found.
+type Refusal struct{ Problems []Problem }
+
+// refusedStart opens every refusal's plain words.
+const refusedStart = "couldn't save the dashboard, nothing was changed: "
+
+// Plain is the refusal for the admin: each thing and its rule.
+func (r *Refusal) Plain() string {
+	parts := make([]string, len(r.Problems))
+	for i, p := range r.Problems {
+		parts[i] = p.Where + ": " + p.Rule
+	}
+	return refusedStart + strings.Join(parts, "; ")
+}
+
+// Detail is the technical side of each reason, for Details and the log.
+func (r *Refusal) Detail() string {
+	var parts []string
+	for _, p := range r.Problems {
+		if p.Detail != "" {
+			parts = append(parts, p.Detail)
+		}
+	}
+	return strings.Join(parts, "; ")
+}
+
+// Error is the plain part only, so the database's own words can't leak through it.
+func (r *Refusal) Error() string { return r.Plain() }
+
+// Failure is something that went wrong that isn't a rule: reading or writing the database failed.
+type Failure struct {
+	What   string // plain: what couldn't be done and what to do
+	Detail string // technical: which step, and the cause's own words
+	Err    error
+}
+
+// failure is a Failure for what (plain), at step (technical), caused by err.
+func failure(what, step string, err error) *Failure {
+	d := step
+	if err != nil {
+		d += ": " + err.Error()
+	}
+	return &Failure{What: what, Detail: d, Err: err}
+}
+
+// The plain words of the two failures.
+const (
+	saveFailed = "couldn't save the dashboard, nothing was changed. Try again; if it keeps happening, restart HOPS " +
+		"from Settings › Global settings"
+	readFailed = "couldn't read the dashboard. Reload the page; if it keeps happening, restart HOPS from " +
+		"Settings › Global settings"
+)
+
+func (f *Failure) Plain() string { return f.What }
+func (f *Failure) Error() string { return f.What + " (" + f.Detail + ")" }
+func (f *Failure) Unwrap() error { return f.Err }
+
+// Plain words and detail of a stale save.
+func (e *StaleError) Plain() string {
+	return refusedStart + "another save came first. Reload the page to get the latest, then make your changes again"
+}

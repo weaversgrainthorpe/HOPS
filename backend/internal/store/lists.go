@@ -29,6 +29,12 @@ var (
 	TextColours          = configdoc.TextColors
 )
 
+// FolderShapesWithTab are the folder shapes that draw a tab above the body, so only these have a tab
+// position (decision 4). Every shape but Rounded today. Empty (no shape chosen) is Rounded. The
+// browser's copy (FOLDER_SHAPES_WITH_TAB) is generated from this (R28), and its hasTab reads it.
+var FolderShapesWithTab = []string{"simple-tab", "folder-flat", "folder-paper", "folder-outline", "folder-cartoon",
+	"folder-open"}
+
 // The lists written here first. Open modes, background fits and background transitions were typed
 // out only in the browser's code (frontend/src/lib/types/index.ts); they are now written once,
 // here, and the browser's copy is generated from them (design §4.8).

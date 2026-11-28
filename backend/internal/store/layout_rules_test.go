@@ -19,41 +19,55 @@ func TestLayoutRules(t *testing.T) {
 		where string
 		rule  string
 	}{
-		{"overlap", func(d *Dashboard) { d.Tabs[0].Items[1].Placement = &Placement{X: 2, Y: 2} }, `the tile "A"`, `overlaps the tile "B"`},
-		{"outside the grid", func(d *Dashboard) { d.Tabs[0].Items[1].Placement = &Placement{X: 46, Y: 30} }, `the tile "B"`, "48 columns"},
-		{"a tile's own box", func(d *Dashboard) { d.Tabs[0].Items[1].Placement = &Placement{X: 0, Y: 30, W: 6, H: 6} }, `the tile "B"`, "its size's square"},
+		{"overlap", func(d *Dashboard) { d.Tabs[0].Items[1].Placement = &Placement{X: 2, Y: 2} }, `the tile "A"`, `it overlaps the tile "B"; move one of them`},
+		{"outside the grid", func(d *Dashboard) { d.Tabs[0].Items[1].Placement = &Placement{X: 46, Y: 30} }, `the tile "B"`, "it sticks out past the edge of the tab"},
+		{"a tile's own box", func(d *Dashboard) { d.Tabs[0].Items[1].Placement = &Placement{X: 0, Y: 30, W: 6, H: 6} }, `the tile "B"`, "a tile is always its size's square"},
 		{"a note not wider", func(d *Dashboard) {
 			d.Tabs[1].Items = []*Item{{ID: "w", Kind: KindNote, Name: "W", Placement: &Placement{W: 4, H: 2}, Note: &Note{}}}
-		}, `the note "W"`, "wider than its size"},
-		{"a folder with no open box", func(d *Dashboard) { d.Tabs[0].Items[2].Placement = &Placement{X: 8, Y: 0} }, `the folder "F"`, "open box"},
+		}, `the note "W"`, "must be wider than its size"},
+		{"a folder with no open box", func(d *Dashboard) { d.Tabs[0].Items[2].Placement = &Placement{X: 8, Y: 0} }, `the folder "F"`, "needs its open size"},
 		{"two open inside", func(d *Dashboard) {
 			f := d.Tabs[0].Items[2].Folder
 			f.Items = append(f.Items,
 				&Item{ID: "o1", Kind: KindFolder, Name: "One", Folder: &Folder{Open: true, Items: []*Item{}}},
 				&Item{ID: "o2", Kind: KindFolder, Name: "Two", Folder: &Folder{Open: true, Items: []*Item{}}})
-		}, `the folder "F"`, `more than one folder open inside it ("One" and "Two")`},
-		{"below its minimum", func(d *Dashboard) { d.Tabs[0].Items[2].Placement.W = 5 }, `the folder "F"`, "too small for what's in it (5×14; it needs at least 6×8)"},
+		}, `the folder "F"`, `more than one folder is open inside it ("One" and "Two")`},
+		{"below its minimum", func(d *Dashboard) { d.Tabs[0].Items[2].Placement.W = 5 }, `the folder "F"`, "it is too small for what's in it"},
 		{"too many slides", func(d *Dashboard) {
 			for range MaxSlides {
 				d.Background.Images = append(d.Background.Images, "preset:x.jpg")
 			}
 		}, "the dashboard \"Home\"'s background", "at most 200 pictures"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			d := sample()
-			tc.edit(d)
-			var r *Refusal
-			if err := CheckDashboard(d); !errors.As(err, &r) {
-				t.Fatalf("got %v, want a Refusal", err)
-			}
-			for _, p := range r.Problems {
-				if strings.HasPrefix(p.Where, tc.where) && strings.Contains(p.Rule, tc.rule) {
-					return
-				}
-			}
-			t.Fatalf("no problem at %q saying %q in %v", tc.where, tc.rule, r.Problems)
-		})
+	rc := make([]refusalCase, len(cases))
+	for i, c := range cases {
+		rc[i] = refusalCase{c.name, c.edit, c.where, c.rule}
+	}
+	runRefusals(t, rc)
+	// The folder that is too small says its sizes in the detail, not in the words.
+	d := sample()
+	d.Tabs[0].Items[2].Placement.W = 5
+	var r *Refusal
+	if err := CheckDashboard(d); !errors.As(err, &r) || !strings.Contains(r.Detail(), "5×14 cells; the least is 6×8") {
+		t.Fatalf("got %v (detail %q), want the sizes in the detail", err, r.Detail())
+	}
+}
+
+// Overlaps: three are named, and the rest are counted, never dropped silently (R2).
+func TestOverlapsBeyondThreeAreCounted(t *testing.T) {
+	d := sample()
+	for i := range 4 {
+		d.Tabs[1].Items = append(d.Tabs[1].Items, &Item{ID: "o" + string(rune('a'+i)), Kind: KindLink, Name: "O",
+			Placement: &Placement{}, Link: &Link{URL: "https://o.example.com"}})
+	}
+	var r *Refusal
+	if err := CheckDashboard(d); !errors.As(err, &r) {
+		t.Fatalf("got %v, want a Refusal", err)
+	}
+	// Four tiles in one place: six overlapping pairs, three named and three counted.
+	last := r.Problems[len(r.Problems)-1]
+	if len(r.Problems) != 4 || last.Rule != "3 more problems like these" {
+		t.Fatalf("problems: %v", r.Problems)
 	}
 }
 

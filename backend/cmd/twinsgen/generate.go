@@ -120,6 +120,14 @@ func lists(f *file) error {
 	if !contains(store.FolderShapes, configdoc.ShapeCreated) {
 		return fmt.Errorf("configdoc.ShapeCreated %q is not a folder shape", configdoc.ShapeCreated)
 	}
+	for _, shape := range store.FolderShapesWithTab {
+		if !contains(store.FolderShapes, shape) {
+			return fmt.Errorf("store.FolderShapesWithTab has %q, which is not a folder shape", shape)
+		}
+	}
+	f.line("")
+	f.line("/** The folder shapes that draw a tab, so only these have a tab position (decision 4). (Go: store.FolderShapesWithTab) */")
+	f.line("export const FOLDER_SHAPES_WITH_TAB: readonly FolderShape[] = %s;", js(store.FolderShapesWithTab))
 	f.line("")
 	f.line("/** The look of a folder made in HOPS: new, merge, Discovery promote. (Go: configdoc.ShapeCreated) */")
 	f.line("export const SHAPE_CREATED: FolderShape = %s;", js(configdoc.ShapeCreated))
