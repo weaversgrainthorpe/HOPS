@@ -106,11 +106,11 @@ func isOverrideID(id string) bool {
 	return id != "" && !strings.HasPrefix(id, "user/")
 }
 
-// maxUserDetectors is the cap on how many user-defined detectors an
+// MaxUserDetectors is the cap on how many user-defined detectors an
 // install can hold. Only counts `user/*` detectors — overrides of
 // bundled detectors are bounded by the bundled count and shouldn't
 // crowd out the admin's quota for custom detectors.
-const maxUserDetectors = 200
+const MaxUserDetectors = 200
 
 // minSignatureLen is the minimum length of a body / title / header
 // signature substring. Anything shorter is so generic it'll match
@@ -409,8 +409,8 @@ func (s *Store) CreateDetector(d *UserDetector) error {
 		if err := s.db.QueryRow(`SELECT COUNT(*) FROM user_detectors WHERE id LIKE 'user/%'`).Scan(&count); err != nil {
 			return fmt.Errorf("count user_detectors: %w", err)
 		}
-		if count >= maxUserDetectors {
-			return invalidf("user detector cap reached (%d) — delete an existing one before adding more", maxUserDetectors)
+		if count >= MaxUserDetectors {
+			return invalidf("user detector cap reached (%d) — delete an existing one before adding more", MaxUserDetectors)
 		}
 	}
 	now := d.CreatedAt

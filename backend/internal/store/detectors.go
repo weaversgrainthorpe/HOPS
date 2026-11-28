@@ -24,9 +24,8 @@ import (
 // Keep rule: yours are capped at maxDetectorsOfYours; changed built-ins are bounded by HOPS's own list; a
 // thin row goes when nothing uses it.
 
-// maxDetectorsOfYours: the most detectors of yours an install holds (the same cap as today's,
-// discovery/user_detectors.go maxUserDetectors).
-const maxDetectorsOfYours = 200
+// maxDetectorsOfYours: the most detectors of yours an install holds: today's cap, written once.
+const maxDetectorsOfYours = discovery.MaxUserDetectors
 
 // ErrNoDetector: no detector of yours has that id, or the built-in isn't changed.
 var ErrNoDetector = errors.New("that detector isn't there any more, or isn't changed; reload the page")
@@ -179,9 +178,11 @@ VALUES (1, ?, ?, ?, ?)`, at, at, d.Name, d.Confidence)
 	return id, err
 }
 
-// SaveChangedBuiltIn stores your changed copy of the built-in detector key, whole, with the built-in's
-// fingerprint now (decision 9). A thin row the built-in already has (a result points at it) becomes the
-// copy, so the results keep pointing at it. It answers the row's id.
+// SaveChangedBuiltIn stores your changed copy of the built-in detector key, whole (decision 9). The first save
+// stamps the built-in's fingerprint now; saving the copy again keeps the fingerprint it had, so a copy that is
+// out of date stays out of date (editing an unrelated field is not a review of the built-in's change: today's
+// rule, review 1 finding 3) until Keep mine (KeepChangedBuiltIn) or Reset. A thin row the built-in already has (a
+// result points at it) becomes the copy, so the results keep pointing at it. It answers the row's id.
 func SaveChangedBuiltIn(ctx context.Context, db *sql.DB, key string, d Detector, at int64) (int64, error) {
 	fp, ok := builtInDetectorFingerprint(key)
 	if !ok {
@@ -192,7 +193,11 @@ func SaveChangedBuiltIn(ctx context.Context, db *sql.DB, key string, d Detector,
 	}
 	var id int64
 	err := inTx(ctx, db, func(q querier) error {
-		err := q.QueryRowContext(ctx, `SELECT id FROM detectors WHERE builtin_key = ?`, key).Scan(&id)
+		var stamped sql.NullString
+		err := q.QueryRowContext(ctx, `SELECT id, based_on_fingerprint FROM detectors WHERE builtin_key = ?`, key).Scan(&id, &stamped)
+		if err == nil && stamped.Valid {
+			fp = stamped.String // already changed: keep what it was changed from
+		}
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			r, err := q.ExecContext(ctx, `INSERT INTO detectors (builtin_key, changed, name, confidence, based_on_fingerprint,
@@ -288,7 +293,60 @@ const unusedThinDetector = `id = ?1 AND builtin_key IS NOT NULL AND changed = 0 
 // ResetBuiltIn throws away your copy of the built-in detector key: the built-in is used again. Its row stays
 // as a thin row while a result points at it, and goes otherwise.
 func ResetBuiltIn(ctx context.Context, db *sql.DB, key string) error {
+	return inTx(ctx, db, func(q querier) error { return resetBuiltIn(ctx, q, key) })
+}
+
+// ResetAllBuiltIns throws away every built-in you changed (Reset all), in one transaction, and answers how many.
+func ResetAllBuiltIns(ctx context.Context, db *sql.DB) (int, error) {
+	n := 0
+	err := inTx(ctx, db, func(q querier) error {
+		var keys []string
+		if err := eachRow(ctx, q, `SELECT builtin_key FROM detectors WHERE builtin_key IS NOT NULL AND changed = 1 ORDER BY id`,
+			func(s scanner) error {
+				var k string
+				if err := s.Scan(&k); err != nil {
+					return err
+				}
+				keys = append(keys, k)
+				return nil
+			}); err != nil {
+			return failure(changeFailed, "finding the built-ins you changed", err)
+		}
+		for _, k := range keys {
+			if err := resetBuiltIn(ctx, q, k); err != nil {
+				return err
+			}
+		}
+		n = len(keys)
+		return nil
+	})
+	return n, err
+}
+
+// KeepChangedBuiltIn is Keep mine: your copy of the built-in key is marked as made from the built-in as it is
+// now, so it is no longer out of date.
+func KeepChangedBuiltIn(ctx context.Context, db *sql.DB, key string, at int64) error {
+	fp, ok := builtInDetectorFingerprint(key)
+	if !ok {
+		return refusedDetector(detectorBuiltInGone, "no built-in "+trunc(key))
+	}
 	return inTx(ctx, db, func(q querier) error {
+		r, err := q.ExecContext(ctx, `UPDATE detectors SET based_on_fingerprint = ?, updated_at = ? WHERE builtin_key = ? AND changed = 1`,
+			fp, at, key)
+		if err != nil {
+			return failure(changeFailed, "keeping your copy of the built-in detector", err)
+		}
+		if n, err := r.RowsAffected(); err != nil {
+			return failure(changeFailed, "keeping your copy of the built-in detector", err)
+		} else if n == 0 {
+			return ErrNoDetector
+		}
+		return nil
+	})
+}
+
+func resetBuiltIn(ctx context.Context, q querier, key string) error {
+	{
 		var id int64
 		var icon, cat sql.NullInt64
 		err := q.QueryRowContext(ctx, `SELECT id, icon_id, category_id FROM detectors WHERE builtin_key = ? AND changed = 1`, key).
@@ -320,7 +378,7 @@ func ResetBuiltIn(ctx context.Context, db *sql.DB, key string) error {
 			}
 		}
 		return nil
-	})
+	}
 }
 
 func resultsWord(n int) string {
@@ -441,9 +499,11 @@ WHERE d.changed = 1 ORDER BY d.created_at, d.id`, func(s scanner) error {
 		if err := s.Scan(&id, &p); err != nil {
 			return err
 		}
-		if i, ok := at[id]; ok {
-			out[i].Ports = append(out[i].Ports, p)
+		i, ok := at[id]
+		if !ok {
+			return fmt.Errorf("a port of detector %d, which isn't one with a definition", id) // damage, never skipped quietly
 		}
+		out[i].Ports = append(out[i].Ports, p)
 		return nil
 	}); err != nil {
 		return nil, failure(detectorReadFailed, "reading the detectors' ports", err)
@@ -455,12 +515,14 @@ WHERE d.changed = 1 ORDER BY d.created_at, d.id`, func(s scanner) error {
 			if err := s.Scan(&id, &kind, &v); err != nil {
 				return err
 			}
-			if i, ok := at[id]; ok {
-				if out[i].Rules == nil {
-					out[i].Rules = map[string][]string{}
-				}
-				out[i].Rules[kind] = append(out[i].Rules[kind], v)
+			i, ok := at[id]
+			if !ok {
+				return fmt.Errorf("a signature of detector %d, which isn't one with a definition", id)
 			}
+			if out[i].Rules == nil {
+				out[i].Rules = map[string][]string{}
+			}
+			out[i].Rules[kind] = append(out[i].Rules[kind], v)
 			return nil
 		}); err != nil {
 		return nil, failure(detectorReadFailed, "reading the detectors' signatures", err)

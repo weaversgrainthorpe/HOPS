@@ -21,6 +21,8 @@ var (
 	ScanFailures = []string{"invalid-targets", "shutdown", "time-limit", "restarted", "stopped"}
 	// Confidences: how sure a detector is.
 	Confidences = []string{discovery.ConfidenceHigh, discovery.ConfidenceMedium, discovery.ConfidenceLow}
+	// EditIconChoices: an Edit… icon choice: none, an icon, or the page's own icon (kept until Add).
+	EditIconChoices = []string{"none", "icon", "page"}
 	// ResultChoices: what the admin chose for a result (today's curate_state, without "promoted").
 	ResultChoices = []string{"none", "ticked", "ignored"}
 	// NameSources: where a result's suggested name came from (Create detector seeds a title signature only

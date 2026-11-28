@@ -11,7 +11,8 @@ import (
 // and two child tables; the page's own icon is its source address only (no picture is stored until Add);
 // one typed column per fact a file check's upload found; a slow machine that didn't run out of time; the
 // domain check's values; warnings_lost; warnings with a total and a detail. The scan's typed name ("label")
-// goes (owner, 2026-11-28: "Remove it").
+// goes (owner, 2026-11-28: "Remove it"). scan_replaced goes too (controller, review 1 ruling 9: nothing has
+// written it since Task 110, and old scans are cleared at the upgrade).
 //
 // Keep rule (owner: "Everything stored has a limit"): only the latest scan or file check is kept. Starting
 // a new one, or Clear, deletes every row of these tables first (ClearScan), so they hold one scan's rows at
@@ -34,7 +35,7 @@ func discoveryTables() ([]Table, error) {
 	// detectors before the results that point at them.
 	return []Table{detectorsTable(), detectorPortsTable(), detectorRulesTable(),
 		scan, scanHostsTable(), scanResultsTable(), scanResultPathsTable(), scanResultBehindTable(),
-		scanResultUpCodesTable(), scanReplacedTable(), scanLeftOutTable(), scanGatewayTable(), scanGatewayPortsTable(),
+		scanResultUpCodesTable(), scanLeftOutTable(), scanGatewayTable(), scanGatewayPortsTable(),
 		scanSlowHostsTable(), scanSlowHostPortsTable(), scanFileEntriesTable(), scanWarningsTable()}, nil
 }
 
@@ -76,6 +77,11 @@ func scanTable() (Table, error) {
 		col("failure_detail", "TEXT"), // the raw technical detail, shown only behind Details
 		limit,
 		yesNo("warnings_lost", "INTEGER NOT NULL DEFAULT 0"), // a warning couldn't be saved (ruling G)
+		// The run a worker writes for: a random number that never repeats, also across Clear (review 1, ruling 1).
+		col("run_token", "INTEGER NOT NULL"),
+		// A backup left out this check's entries that may name a public site (Task 142): their groups' addresses
+		// and counts aren't here, and the page says so (review 1, ruling 2).
+		yesNo("private_entries_left_out", "INTEGER NOT NULL DEFAULT 0"),
 	}
 	var facts []string
 	for _, f := range fileFacts {
@@ -95,6 +101,7 @@ func scanTable() (Table, error) {
 		{"time_limit_minutes set exactly for a scan that reached its time limit", exactlyFor("time_limit_minutes", "failure IS 'time-limit'")},
 		{"failure_detail only with a failure", "failure_detail IS NULL OR failure IS NOT NULL"},
 		{"progress_done no more than progress_total", "progress_done <= progress_total"},
+		{"private entries left out only of a check of a file", "private_entries_left_out = 0 OR source = 'file'"},
 	}}, nil
 }
 
@@ -143,7 +150,7 @@ func scanResultsTable() Table {
 		notBlank("edit_name", "TEXT"),
 		notEmpty("edit_url", "TEXT"),
 		col("edit_description", "TEXT"),
-		choice("edit_icon_choice", "TEXT", IconChoices),
+		choice("edit_icon_choice", "TEXT", EditIconChoices), // "page": the page's own icon (page_icon_url)
 		col("edit_icon_id", "INTEGER REFERENCES icons(id) ON DELETE RESTRICT"),
 		colour("edit_colour"),
 		opacity("edit_opacity"), opacity("edit_text_opacity"), opacity("edit_icon_opacity"),
@@ -163,6 +170,9 @@ func scanResultsTable() Table {
 		choice("domain_why", "TEXT", DomainWhys),
 		col("domain_target", "TEXT"),
 		between("domain_port", "INTEGER", 1, 65535),
+		yesNo("edited", "INTEGER NOT NULL DEFAULT 0"), // the results page's Edited mark (review 1, finding 4)
+		// Its category was deleted while the scan ran: it is in Other, with today's note (review 1, ruling 13).
+		yesNo("category_gone", "INTEGER NOT NULL DEFAULT 0"),
 	)
 	return Table{Name: "scan_results", Cols: cols,
 		Checks: []Check{
@@ -174,10 +184,13 @@ func scanResultsTable() Table {
 			{"domain_why only with no answer", "domain_why IS NULL OR domain_check IS 'no-answer'"},
 			{"domain_target only on a redirect", "domain_target IS NULL OR domain_check IS 'redirect'"},
 			{"domain_port set exactly for a link another port uses", exactlyFor("domain_port", "domain_check IS 'used-by-port'")},
+			{"a page icon chosen only where the page has one", "edit_icon_choice IS NOT 'page' OR page_icon_url IS NOT NULL"},
+			{"category_gone only on a result in Other", "category_gone = 0 OR category_id IS NULL"},
 		},
 		// Several detectors may name one port (each its own row), and a machine may give several passive
-		// answers with no port: the detector is part of what makes a row one (ruling A).
-		Keys: []string{"UNIQUE (host, port, url, detector_id)"}}
+		// answers with no port: the detector is part of what makes a row one (ruling A). An empty port counts
+		// as one value here, which SQL's UNIQUE wouldn't do (review 1, finding 7).
+		Indexes: []string{"CREATE UNIQUE INDEX scan_results_one_each ON scan_results(host, ifnull(port, 0), url, detector_id)"}}
 }
 
 // scanResultPathsTable: a file check's row's other paths, offered in its address box, each marked whether it
@@ -209,15 +222,6 @@ func scanResultUpCodesTable() Table {
 	},
 		Checks: []Check{{"from_code no more than to_code", "from_code <= to_code"}},
 		Keys:   []string{"PRIMARY KEY (result_id, from_code)"}}
-}
-
-// scanReplacedTable: results this scan replaced by a better link to the same service.
-func scanReplacedTable() Table {
-	return Table{Name: "scan_replaced", Cols: []Col{
-		col("old_name", "TEXT NOT NULL"),
-		notEmpty("old_url", "TEXT NOT NULL"),
-		col("by_result", "INTEGER NOT NULL REFERENCES scan_results(id) ON DELETE CASCADE"),
-	}, Keys: []string{"PRIMARY KEY (old_url, by_result)"}}
 }
 
 func scanLeftOutTable() Table {
@@ -299,13 +303,14 @@ func fileReasonRule() string {
 }
 
 // scanFileEntriesTable: every address of a file check that didn't become a row, in its group with why. The
-// counts of the groups are worked out from these rows, so they can't disagree. A backup holds the rows of the
-// groups that may name a public site without their address (the scrub; Task 142), so the counts stay true.
+// counts of the groups are worked out from these rows, so they can't disagree. A backup never holds the rows of
+// the groups that may name a public site (the scrub, as today; Task 142): the scan says so then
+// (private_entries_left_out), and those groups' counts are unknown.
 func scanFileEntriesTable() Table {
 	return Table{Name: "scan_file_entries", Cols: []Col{
 		atLeast("position", "INTEGER PRIMARY KEY", 0),
 		choice("grp", "TEXT NOT NULL", FileGroups),
-		notEmpty("address", "TEXT"),
+		notEmpty("address", "TEXT NOT NULL"),
 		choice("reason", "TEXT", FileEntryReasons),
 		between("http_code", "INTEGER", 100, 999),
 		notEmpty("target", "TEXT"),
@@ -324,8 +329,6 @@ func scanFileEntriesTable() Table {
 				exactlyFor("no_answer", "grp = 'no-answer' OR reason IS 'redirect-no-answer'")},
 			{"name set exactly for an address behind your proxy", exactlyFor("name", "grp = 'behind'")},
 			{"link set exactly for another path of a row", exactlyFor("link", "reason IS 'other-path'")},
-			{"an address left out only in a group a backup doesn't keep",
-				"address IS NOT NULL OR grp IN (" + sqlList(PrivateFileGroups) + ")"},
 		}}
 }
 
@@ -372,6 +375,7 @@ func detectorsTable() Table {
 			"builtin_key IS NULL OR changed = 1 OR (name IS NULL AND description IS NULL AND icon_choice IS NULL AND " +
 				"category_id IS NULL AND url_path IS NULL AND confidence IS NULL AND enabled = 1)"},
 		{"a definition has its confidence", "changed = 0 OR confidence IS NOT NULL"},
+		{"a changed built-in has its name", "changed = 0 OR name IS NOT NULL"},
 	}}
 }
 

@@ -137,3 +137,32 @@ func TestCategoryLimit(t *testing.T) {
 	_, err := AddCategory(ctx, db, BackgroundCategories, "One more", "")
 	refusedWith(t, err, "the most HOPS keeps")
 }
+
+// Review 1, finding 5: a category used by two kinds of thing names each kind's count.
+func TestDeletingACategoryCountsEachKindOfUse(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	added, err := AddCategory(ctx, db, DiscoveryCategories, "Lab", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := added.Ref
+	d := fullDetector()
+	d.Category = ref
+	if _, err := SaveDetector(ctx, db, d, 1); err != nil {
+		t.Fatal(err)
+	}
+	run := startNetwork(t, db)
+	for _, h := range []string{"192.168.1.10", "192.168.1.11"} {
+		if _, err := AddResult(ctx, db, run, NewResult{Host: h, Port: 80, URL: "http://" + h + "/", Detector: "core/plex",
+			Confidence: "high", Name: "x", Category: ref}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = DeleteCategory(ctx, db, DiscoveryCategories, ref, "")
+	var r *Refused
+	if !errors.As(err, &r) || !strings.Contains(r.Plain(), "it has 1 detector and 2 scan results") {
+		t.Fatalf("got %v", err)
+	}
+	plainWords(t, r.Plain())
+}

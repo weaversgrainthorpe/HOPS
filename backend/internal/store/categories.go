@@ -264,21 +264,41 @@ func categoryIcon(ctx context.Context, q querier, icon string) (any, any, error)
 	return "icon", id, nil
 }
 
-// countUses is how many rows of refs point at id, and what they are in words ("icon", "background",
-// "detector"): the first referencing table's word.
+// countUses is how many rows of refs point at id, and what they are in words, each kind counted on its own
+// ("1 detector and 2 scan results"; review 1, finding 5).
 func countUses(ctx context.Context, q querier, refs []reference, id any) (int, string, error) {
-	total, what := 0, "thing"
+	total := 0
+	var order []string
+	byWord := map[string]int{}
 	for _, r := range refs {
 		var n int
 		if err := q.QueryRowContext(ctx, `SELECT count(*) FROM `+r.table+` WHERE `+r.column+` = ?`, id).Scan(&n); err != nil {
 			return 0, "", err
 		}
-		if w, ok := usedByWords[r.table]; ok && n > 0 && total == 0 {
-			what = w
+		if n == 0 {
+			continue
 		}
+		w, ok := usedByWords[r.table]
+		if !ok {
+			w = "thing"
+		}
+		if _, seen := byWord[w]; !seen {
+			order = append(order, w)
+		}
+		byWord[w] += n
 		total += n
 	}
-	return total, what, nil
+	parts := make([]string, len(order))
+	for i, w := range order {
+		parts[i] = counted(byWord[w], w, w+"s")
+	}
+	switch len(parts) {
+	case 0:
+		return 0, "", nil
+	case 1:
+		return total, parts[0], nil
+	}
+	return total, strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1], nil
 }
 
 // usedByWords names one row of a table that is in a category (a test checks every table that points at

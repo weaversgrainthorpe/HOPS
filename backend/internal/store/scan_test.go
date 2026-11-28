@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -13,7 +14,7 @@ import (
 // worked out live. Made-up addresses only.
 
 var discoveryScanTables = []string{"scan", "scan_hosts", "scan_results", "scan_result_paths", "scan_result_behind",
-	"scan_result_up_codes", "scan_replaced", "scan_left_out", "scan_gateway", "scan_gateway_ports", "scan_slow_hosts",
+	"scan_result_up_codes", "scan_left_out", "scan_gateway", "scan_gateway_ports", "scan_slow_hosts",
 	"scan_slow_host_ports", "scan_file_entries", "scan_warnings"}
 
 func startNetwork(t *testing.T, db *sql.DB) Run {
@@ -50,7 +51,6 @@ func fillScan(t *testing.T, db *sql.DB, run Run) int64 {
 		Domain: &DomainCheck{Outcome: "same", URL: "https://nas.example.lan/", AddressURL: "http://192.168.1.10:32400/"}})
 	must(t, err)
 	must(t, SetResultEdits(ctx, db, id, Edits{Name: "My Plex", Icon: "mdi:server", UpCodes: [][2]int{{200, 299}}}))
-	must(t, AddReplaced(ctx, db, run, "Old Plex", "http://192.168.1.10:32400/old", id))
 	must(t, AddLeftOut(ctx, db, run, LeftOut{Host: "192.168.1.10", Port: 8080, Path: "/", Reason: "status", HTTPCode: 405}))
 	must(t, SetGateway(ctx, db, run, Gateway{Address: "192.168.1.1", Kind: "router", State: "checked", InRange: yes(true),
 		Ports: []int{443, 80}}))
@@ -290,9 +290,6 @@ func TestTheScansListsRoundTripAsRows(t *testing.T) {
 		!strings.Contains(r2.Domain.Words, "631") {
 		t.Errorf("result 2 read back: %+v %+v", r2, r2.Domain)
 	}
-	if len(got.Replaced) != 1 || got.Replaced[0].ByResult != id || got.Replaced[0].OldName != "Old Plex" {
-		t.Errorf("replaced: %+v", got.Replaced)
-	}
 	if got.Gateway == nil || !reflect.DeepEqual(got.Gateway.Ports, []int{443, 80}) || got.Gateway.InRange == nil || !*got.Gateway.InRange {
 		t.Errorf("gateway: %+v", got.Gateway)
 	}
@@ -361,11 +358,6 @@ func TestAWriteTheDatabaseWouldRefuseIsRefusedInPlainWords(t *testing.T) {
 		},
 		"a result from a detector not there": func() error {
 			_, err := AddResult(ctx, db, run, NewResult{Host: "h", URL: "http://h/", Detector: "yours:9", Confidence: "high", Name: "x"})
-			return err
-		},
-		"a result whose category is gone": func() error {
-			_, err := AddResult(ctx, db, run, NewResult{Host: "h", URL: "http://h/", Detector: "core/plex", Confidence: "high",
-				Name: "x", Category: "yours:5"})
 			return err
 		},
 		"a left-out reason HOPS doesn't know": func() error { return AddLeftOut(ctx, db, run, LeftOut{Host: "h", Port: 80, Reason: "gremlins"}) },
@@ -605,5 +597,153 @@ INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'https://pi.example.lan/');`
 	}
 	if _, err := SetResultDomain(ctx, db, run, 99, "", DomainCheck{Outcome: "same", URL: "https://x/", AddressURL: "http://x/"}); !errors.Is(err, ErrResultGone) {
 		t.Errorf("a result not there: %v", err)
+	}
+}
+
+// Review 1, ruling 1: a run never repeats, also across Clear at the same clock value, so an old worker can't
+// write into the new scan.
+func TestARunNeverRepeatsAcrossClear(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	old := startNetwork(t, db)
+	must(t, ClearScan(ctx, db))
+	run := startNetwork(t, db) // the same clock value
+	if run == old {
+		t.Fatal("the new scan has the old one's run")
+	}
+	if _, err := AddResult(ctx, db, old, NewResult{Host: "192.168.1.10", Port: 80, URL: "http://192.168.1.10/",
+		Detector: "core/plex", Confidence: "high", Name: "Late"}); !errors.Is(err, ErrScanReplaced) {
+		t.Errorf("a write from the scan before Clear: %v", err)
+	}
+	// And with the clock stepped back.
+	must(t, ClearScan(ctx, db))
+	earlier, err := StartScan(ctx, db, NewScan{Source: "network", Ranges: "192.168.1.0/24", Intensity: "light", At: 50})
+	must(t, err)
+	if _, err := AddWarning(ctx, db, run, Warning{Kind: "result-not-saved"}); !errors.Is(err, ErrScanReplaced) {
+		t.Errorf("a write from the scan before (clock stepped back): %v", err)
+	}
+	if _, err := AddWarning(ctx, db, earlier, Warning{Kind: "result-not-saved"}); err != nil {
+		t.Errorf("the new scan's own write: %v", err)
+	}
+}
+
+// Review 1, ruling 13: a result whose category was deleted while the scan ran is kept, in Other, with
+// today's note (never refused, never quietly moved).
+func TestAResultWhoseCategoryWentIsKeptInOtherWithANote(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	run := startNetwork(t, db)
+	id, err := AddResult(ctx, db, run, NewResult{Host: "192.168.1.10", Port: 80, URL: "http://192.168.1.10/", Detector: "core/plex",
+		Confidence: "high", Name: "Plex", Category: "yours:5"})
+	must(t, err)
+	got, err := ReadScan(ctx, db)
+	must(t, err)
+	r := got.Results[0]
+	if r.ID != id || r.Category != "" || r.CategoryNote != "Its category no longer exists, so it is in Other. Choose another to keep it." {
+		t.Errorf("read %+v", r)
+	}
+	// Choosing a category clears the note.
+	must(t, SetResultCategory(ctx, db, id, "media"))
+	got, err = ReadScan(ctx, db)
+	must(t, err)
+	if r := got.Results[0]; r.Category != "media" || r.CategoryNote != "" {
+		t.Errorf("after choosing: %+v", r)
+	}
+}
+
+// Review 1, finding 4: the admin's category change, the Edited mark and Edit…'s page icon have a home.
+func TestCategoryEditedMarkAndPageIcon(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	run := startNetwork(t, db)
+	id, err := AddResult(ctx, db, run, NewResult{Host: "192.168.1.10", Port: 80, URL: "http://192.168.1.10/", Detector: "core/plex",
+		Confidence: "high", Name: "Plex", Category: "media", PageIconURL: "http://192.168.1.10/favicon.ico"})
+	must(t, err)
+	bare, err := AddResult(ctx, db, run, NewResult{Host: "192.168.1.11", Port: 80, URL: "http://192.168.1.11/", Detector: "core/plex",
+		Confidence: "high", Name: "Bare"})
+	must(t, err)
+	must(t, SetResultCategory(ctx, db, id, ""))
+	must(t, SetResultEdits(ctx, db, id, Edits{Edited: true, Icon: PageIcon}))
+	got, err := ReadScan(ctx, db)
+	must(t, err)
+	if r := got.Results[0]; r.Category != "" || !r.Edits.Edited || r.Edits.Icon != PageIcon {
+		t.Errorf("read %+v", r)
+	}
+	if n := count(t, db, `SELECT count(*) FROM discovery_categories`); n != 0 {
+		t.Errorf("the category nothing uses is still there (%d)", n)
+	}
+	var r *Refused
+	if err := SetResultEdits(ctx, db, bare, Edits{Icon: PageIcon}); !errors.As(err, &r) {
+		t.Errorf("the page icon of a page with none: %v", err)
+	}
+	if err := SetResultCategory(ctx, db, id, "yours:9"); !errors.As(err, &r) {
+		t.Errorf("a category not there: %v", err)
+	}
+	if err := SetResultCategory(ctx, db, 99, ""); !errors.Is(err, ErrResultGone) {
+		t.Errorf("a result not there: %v", err)
+	}
+	// A result already a tile keeps its category, as today.
+	mustExec(t, db, `INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d1', 'Home', '/home', 0, 1);
+INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('t1', 'd1', 0, 'Main');
+INSERT INTO items (id, kind, tab_id, position, x, y, name) VALUES ('l1', 'link', 't1', 0, 0, 0, 'Plex');
+INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'http://192.168.1.10/');`)
+	if err := SetResultCategory(ctx, db, id, "media"); !errors.As(err, &r) {
+		t.Errorf("an Added result's category changed: %v", err)
+	}
+}
+
+// Review 1, finding 7: the same passive answer (no port) once.
+func TestThePassiveResultIsKeptOnce(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	run := startNetwork(t, db)
+	r := NewResult{Host: "192.168.1.11", URL: "http://192.168.1.11", Detector: "passive/snmp", Confidence: "medium", Name: "Printer"}
+	_, err := AddResult(ctx, db, run, r)
+	must(t, err)
+	if _, err := AddResult(ctx, db, run, r); err == nil {
+		t.Error("the same passive result was stored twice")
+	}
+	r.Detector = "passive/ssdp" // another source's answer is a row of its own
+	_, err = AddResult(ctx, db, run, r)
+	must(t, err)
+}
+
+// Review 1, finding 11: left-out addresses and slow machines in address order, as today (.2 before .10).
+func TestLeftOutAndSlowMachinesInAddressOrder(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	run := startNetwork(t, db)
+	for _, h := range []string{"192.168.1.10", "nas.example.lan", "192.168.1.2"} {
+		must(t, AddLeftOut(ctx, db, run, LeftOut{Host: h, Port: 80, Reason: "empty"}))
+		must(t, SetSlowHost(ctx, db, run, SlowHost{Host: h, Stopped: "checks"}))
+	}
+	must(t, AddLeftOut(ctx, db, run, LeftOut{Host: "192.168.1.2", Port: 22, Reason: "not-http"}))
+	got, err := ReadScan(ctx, db)
+	must(t, err)
+	var lo, sh []string
+	for _, l := range got.LeftOut {
+		lo = append(lo, l.Host+":"+strconv.Itoa(l.Port))
+	}
+	for _, h := range got.SlowHosts {
+		sh = append(sh, h.Host)
+	}
+	if want := []string{"192.168.1.2:22", "192.168.1.2:80", "192.168.1.10:80", "nas.example.lan:80"}; !reflect.DeepEqual(lo, want) {
+		t.Errorf("left out %v, want %v", lo, want)
+	}
+	if want := []string{"192.168.1.2", "192.168.1.10", "nas.example.lan"}; !reflect.DeepEqual(sh, want) {
+		t.Errorf("slow machines %v, want %v", sh, want)
+	}
+}
+
+// Review 1, finding 6: today's two other detector warnings have their kinds.
+func TestTheDetectorWarningsAreAllThere(t *testing.T) {
+	for kind, want := range map[string]string{
+		"detector-nothing-to-match":   `Your detector "Old app" has nothing to match any more (site icons are no longer used), so it was skipped. Add another rule or delete it in Settings › Discovery › Detectors.`,
+		"detectors-partly-unreadable": "Some of your detectors weren't used in this scan: HOPS couldn't read them all (disk error).",
+	} {
+		w, known := warningWords(Warning{Kind: kind, Subject: "Old app", Detail: "disk error"})
+		if !known || w != want {
+			t.Errorf("%s: %q, %v\nwant %q", kind, w, known, want)
+		}
 	}
 }

@@ -65,20 +65,19 @@ var fixture = []string{
 	`INSERT INTO detector_ports VALUES (2, 8989), (3, 8080)`,
 	`INSERT INTO detector_rules VALUES (2, 'path', 0, '/api'), (3, 'body-contains', 0, 'My app')`,
 	`INSERT INTO scan VALUES (1, 'network', '192.168.1.0/24', 'light', 'example.lan', 'failed', 1, 2, 10, 5, 'time-limit',
-		NULL, 30, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
+		NULL, 30, 0, 77, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
 	`INSERT INTO scan_hosts VALUES ('192.168.1.10', 'nas'), ('192.168.1.11', NULL)`,
 	`INSERT INTO scan_results VALUES (1, '192.168.1.10', 32400, 'http://192.168.1.10:32400/', 2, 'high', 1, 'Plex', 'Films',
 		'icon', 1, 'http://192.168.1.10:32400/favicon.ico', 200, 'nginx', 'title', 'http://nas.example.lan/', 'nas.example.lan', 0,
 		'ticked', 'My Plex', 'http://plex.example.lan/', 'Mine', 'icon', 1, '#abc', 0.5, 0.5, 0.5, 'light', '#123', 'newtab',
 		'medium', 'http://plex.example.com/', 1, 5, 'Plex',
-		'same', 'https://nas.example.lan/', 'http://192.168.1.10:32400/', NULL, NULL, NULL, NULL),
+		'same', 'https://nas.example.lan/', 'http://192.168.1.10:32400/', NULL, NULL, NULL, NULL, 1, 0),
 		(2, '192.168.1.11', NULL, 'http://192.168.1.11', 1, 'medium', NULL, 'Printer', NULL, NULL, NULL, NULL, NULL, NULL,
 		NULL, NULL, NULL, 0, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-		NULL, NULL, 'used-by-port', 'https://printer.example.lan/', 'http://192.168.1.11', NULL, NULL, NULL, 80)`,
+		NULL, NULL, 'used-by-port', 'https://printer.example.lan/', 'http://192.168.1.11', NULL, NULL, NULL, 80, 0, 1)`,
 	`INSERT INTO scan_result_paths VALUES (1, 0, 'http://192.168.1.10:32400/web', 1)`,
 	`INSERT INTO scan_result_behind VALUES (1, 0, '192.168.1.10:32400')`,
 	`INSERT INTO scan_result_up_codes VALUES (1, 200, 299)`,
-	`INSERT INTO scan_replaced VALUES ('Plex', 'http://192.168.1.10:32400/old', 1)`,
 	`INSERT INTO scan_left_out VALUES ('192.168.1.10', 8080, '/', 'status', 405, NULL, NULL, NULL),
 		('192.168.1.10', 80, '', 'redirect-same-host', NULL, 'https://192.168.1.10', 443, NULL),
 		('192.168.1.11', 9000, '', 'unfinished', NULL, NULL, NULL, 'too-long')`,
@@ -92,7 +91,7 @@ var fixture = []string{
 		(3, 'other-path', 'http://192.168.1.10/b', 'other-path', NULL, NULL, NULL, NULL, NULL, 'http://192.168.1.10/a', NULL),
 		(4, 'not-page', 'http://192.168.1.13/', 'redirect-no-answer', NULL, '192.168.1.14', NULL, 'timeout', NULL, NULL, NULL),
 		(5, 'not-page', 'http://192.168.1.15/', 'unfinished', NULL, NULL, 'closed', NULL, NULL, NULL, NULL),
-		(6, 'public', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
+		(6, 'public', 'site.example.com', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
 	`INSERT INTO scan_warnings VALUES (0, 'names-missing', NULL, 3, 10, NULL)`,
 }
 
@@ -237,6 +236,10 @@ var tableCases = []badCase{
 	{"scan: time_limit_minutes set exactly for a scan that reached its time limit", "scan", "", "failure = 'shutdown'"},
 	{"scan: failure_detail only with a failure", "scan", "", "state = 'complete', failure = NULL, time_limit_minutes = NULL, failure_detail = 'x'"},
 	{"scan: progress_done no more than progress_total", "scan", "", "progress_done = 11"},
+	{"scan: private entries left out only of a check of a file", "scan", "", "private_entries_left_out = 1"},
+	{"scan_results: a page icon chosen only where the page has one", "scan_results", "id = 2", "edit_icon_choice = 'page'"},
+	{"scan_results: category_gone only on a result in Other", "scan_results", "id = 1", "category_gone = 1"},
+	{"detectors: a changed built-in has its name", "detectors", "id = 2", "name = NULL"},
 	{"scan_results: icon_id set exactly when icon_choice is icon", "scan_results", "id = 1", "icon_id = NULL"},
 	{"scan_results: edit_icon_id set exactly when edit_icon_choice is icon", "scan_results", "id = 1", "edit_icon_choice = 'none'"},
 	{"scan_results: edit_icon_id set exactly when edit_icon_choice is icon", "scan_results", "id = 2", "edit_icon_id = 1"},
@@ -277,7 +280,6 @@ var tableCases = []badCase{
 	{"scan_file_entries: name set exactly for an address behind your proxy", "scan_file_entries", "position = 2", "name = 'x'"},
 	{"scan_file_entries: link set exactly for another path of a row", "scan_file_entries", "position = 3", "link = NULL"},
 	{"scan_file_entries: link set exactly for another path of a row", "scan_file_entries", "position = 0", "link = 'x'"},
-	{"scan_file_entries: an address left out only in a group a backup doesn't keep", "scan_file_entries", "position = 0", "address = NULL"},
 	{"scan_warnings.kind: a kind HOPS's code names, starting with a lower-case letter", "scan_warnings", "", "kind = 'Names'"},
 	{"scan_warnings.kind: a kind HOPS's code names, starting with a lower-case letter", "scan_warnings", "", "kind = ''"},
 	{"detectors.builtin_key: a namespace and a name, e.g. core/plex", "detectors", "id = 1", "builtin_key = 'plex'"},
@@ -389,8 +391,8 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	}
 	// Every CHECK of design §2 for these tables. A rule dropped from the schema would take its own
 	// generated cases with it, so the number is pinned: a change here is a change to the design.
-	if len(names) != 362 {
-		t.Errorf("the schema has %d named rules, the design 362", len(names))
+	if len(names) != 367 {
+		t.Errorf("the schema has %d named rules, the design 367", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }
@@ -491,7 +493,6 @@ var fkCases = []fkCase{
 	{"scan_result_paths", "result_id", "scan_results", nil, `DELETE FROM scan_results WHERE id = 1`, false, `SELECT count(*) FROM scan_result_paths`},
 	{"scan_result_behind", "result_id", "scan_results", nil, `DELETE FROM scan_results WHERE id = 1`, false, `SELECT count(*) FROM scan_result_behind`},
 	{"scan_result_up_codes", "result_id", "scan_results", nil, `DELETE FROM scan_results WHERE id = 1`, false, `SELECT count(*) FROM scan_result_up_codes`},
-	{"scan_replaced", "by_result", "scan_results", nil, `DELETE FROM scan_results WHERE id = 1`, false, `SELECT count(*) FROM scan_replaced`},
 	{"scan_left_out", "host", "scan_hosts", nil, `DELETE FROM scan_hosts WHERE address = '192.168.1.11'`, false, `SELECT count(*) FROM scan_left_out WHERE host = '192.168.1.11'`},
 	{"scan_slow_hosts", "host", "scan_hosts", nil, `DELETE FROM scan_hosts WHERE address = '192.168.1.11'`, false, `SELECT count(*) FROM scan_slow_hosts WHERE host = '192.168.1.11'`},
 	{"scan_slow_host_ports", "host", "scan_slow_hosts", nil, `DELETE FROM scan_slow_hosts WHERE host = '192.168.1.11'`, false, `SELECT count(*) FROM scan_slow_host_ports`},
@@ -585,8 +586,8 @@ func TestEveryForeignKeyDeletesAsDesigned(t *testing.T) {
 			t.Errorf("no case deletes the parent of %s → %s (ON DELETE %s)", id, k.parent, k.onDelete)
 		}
 	}
-	if len(have) != 47 {
-		t.Errorf("the design's foreign keys (phases 1.1 and 1.7) are 47; the schema has %d", len(have))
+	if len(have) != 46 {
+		t.Errorf("the design's foreign keys (phases 1.1 and 1.7) are 46; the schema has %d", len(have))
 	}
 }
 

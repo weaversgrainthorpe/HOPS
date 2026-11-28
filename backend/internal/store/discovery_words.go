@@ -274,6 +274,12 @@ func fileEntryWords(e FileEntry) string {
 	return w
 }
 
+// PrivateEntriesWords: a check restored from a backup, which doesn't keep the addresses that may be public sites.
+const PrivateEntriesWords = "This check came back with a restored backup. Backups don't keep the addresses from your file " +
+	"that may be public sites, so the lists of addresses behind your proxy, public sites, names HOPS couldn't look up and " +
+	"addresses not read aren't shown here, and how many there were isn't known. Check the file again on Settings › " +
+	"Discovery › Sites from a file to see them"
+
 // WarningsLostWords: a warning of this scan couldn't be saved, so some may be missing (warnings_lost).
 const WarningsLostWords = "HOPS couldn't save all of this scan's warnings, so some may be missing below. Details are in Settings › Logs."
 
@@ -341,6 +347,12 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 			name = "Your detector " + quoted(w.Subject)
 		}
 		return name + " was skipped: HOPS couldn't read it. Fix it in Settings › Discovery › Detectors."
+	},
+	"detector-nothing-to-match": func(w Warning, _ warningContext) string {
+		return "Your detector " + quoted(w.Subject) + " has nothing to match any more (site icons are no longer used), so it was skipped. Add another rule or delete it in Settings › Discovery › Detectors."
+	},
+	"detectors-partly-unreadable": func(w Warning, _ warningContext) string {
+		return "Some of your detectors weren't used in this scan: HOPS couldn't read them all" + reasonIn(w.Detail) + "."
 	},
 	"detector-bad-pattern": func(w Warning, _ warningContext) string {
 		return "Your detector " + quoted(w.Subject) + " was skipped: one of its patterns can't be used. Fix it in Settings › Discovery › Detectors."

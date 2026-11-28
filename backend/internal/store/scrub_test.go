@@ -117,35 +117,53 @@ func TestTheScrubWorksInAFolderWhoseNameLooksLikeAnAddress(t *testing.T) {
 	wantRows(t, db, `SELECT count(*) FROM sessions`, "0")
 }
 
-// Task 142, in the new tables: a file check's entries that may name a public site keep their row (so the
-// group's count stays true) but lose their address, and the address's bytes aren't left in the file.
+// Task 142, kept as today (review 1, ruling 2): a file check's entries in the groups that may name a public
+// site are deleted from every backup, and none of what they held is left in the file's bytes. The check is
+// marked, so its page says those groups' addresses and counts aren't in it.
 func TestTheScrubRemovesAddressesThatMayBePublicSites(t *testing.T) {
 	f := newCarryFiles(t)
 	db := openFile(t, f.live, "_pragma=foreign_keys(1)")
 	mustExec(t, db, `
-INSERT INTO scan (id, source, state, started_at, finished_at, file_found, file_not_read, file_nmap_other, file_nmap_skipped,
-  file_nmap_unreadable, file_caddy_unreadable, file_json_unreadable, file_npm_unreadable, file_caddy_no_sites, file_proxy_local,
-  file_proxy_not_paired, file_proxy_no_address, file_proxy_too_deep, file_proxy_sites, file_proxy_patterns)
-  VALUES (1, 'file', 'complete', 1, 2, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-INSERT INTO scan_file_entries (position, grp, address, reason, name) VALUES
-  (0, 'public', 'bank-of-someone.example.com', NULL, NULL),
-  (1, 'behind', '192.168.1.10:80', NULL, 'films.example.org'),
-  (2, 'lookup', 'nowhere-site.example.net', 'lookup-failed', NULL),
-  (3, 'not-read', 'too-many.example.info', 'too-many', NULL),
-  (4, 'not-checked', 'http://192.168.1.20/', 'not-checked', NULL);`)
+INSERT INTO scan (id, source, state, started_at, finished_at, run_token, file_found, file_not_read, file_nmap_other,
+  file_nmap_skipped, file_nmap_unreadable, file_caddy_unreadable, file_json_unreadable, file_npm_unreadable, file_caddy_no_sites,
+  file_proxy_local, file_proxy_not_paired, file_proxy_no_address, file_proxy_too_deep, file_proxy_sites, file_proxy_patterns)
+  VALUES (1, 'file', 'complete', 1, 2, 9, 6, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+INSERT INTO scan_file_entries (position, grp, address, reason, name, no_site_name, link, target, no_answer) VALUES
+  (0, 'public', 'bank-of-someone.example.com', NULL, NULL, NULL, NULL, NULL, NULL),
+  (1, 'behind', '192.168.1.10:80', NULL, 'secretbookmark.example.org', 'nosite-private.example.org', NULL, NULL, NULL),
+  (2, 'lookup', 'nowhere-site.example.net', 'lookup-failed', NULL, NULL, NULL, NULL, NULL),
+  (3, 'not-read', 'too-many.example.info', 'too-many', NULL, NULL, NULL, NULL, NULL),
+  (4, 'not-checked', 'http://192.168.1.20/', 'not-checked', NULL, NULL, NULL, NULL, NULL),
+  (5, 'other-path', 'http://192.168.1.21/b', 'other-path', NULL, NULL, 'http://192.168.1.21/a', NULL, NULL);`)
 	closeDB(t, db)
 	if err := Scrub(context.Background(), f.live); err != nil {
 		t.Fatal(err)
 	}
 	db = openFile(t, f.live, "")
-	wantRows(t, db, `SELECT position || ' ' || grp || ' ' || coalesce(address, '-') FROM scan_file_entries ORDER BY position`,
-		"0 public -", "1 behind -", "2 lookup -", "3 not-read -", "4 not-checked http://192.168.1.20/")
+	wantRows(t, db, `SELECT position || ' ' || grp FROM scan_file_entries ORDER BY position`, "4 not-checked", "5 other-path")
+	wantRows(t, db, `SELECT private_entries_left_out FROM scan`, "1")
+	got, err := ReadScan(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.PrivateEntriesLeftOut || got.PrivateEntriesWords == "" {
+		t.Errorf("the restored check doesn't say its private groups are left out: %+v", got)
+	}
+	plainWords(t, got.PrivateEntriesWords)
+	for _, g := range PrivateFileGroups {
+		if _, known := got.FileGroupCounts[g]; known {
+			t.Errorf("group %s has a count (%d) in a backup that doesn't keep it", g, got.FileGroupCounts[g])
+		}
+	}
+	if got.FileGroupCounts["not-checked"] != 1 {
+		t.Errorf("counts %v", got.FileGroupCounts)
+	}
 	closeDB(t, db)
 	b, err := os.ReadFile(f.live)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"bank-of-someone", "nowhere-site", "too-many.example"} {
+	for _, s := range []string{"bank-of-someone", "secretbookmark", "nosite-private", "nowhere-site", "too-many.example"} {
 		if strings.Contains(string(b), s) {
 			t.Errorf("%q is still in the scrubbed file's bytes", s)
 		}

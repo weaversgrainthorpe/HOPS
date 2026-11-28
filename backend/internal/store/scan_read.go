@@ -5,8 +5,32 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
+	"sort"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
+
+// addressKey orders machines as today's lists do (discovery's sortKeyForIP): an IPv4 address by its number,
+// so 192.168.1.2 comes before 192.168.1.10; anything else after them (review 1, finding 11).
+func addressKey(host string) uint64 {
+	if ip := net.ParseIP(host).To4(); ip != nil {
+		return uint64(ip[0])<<24 | uint64(ip[1])<<16 | uint64(ip[2])<<8 | uint64(ip[3])
+	}
+	return 1 << 32
+}
+
+// beforeByAddress is "a comes before b" by address order, then the address's text.
+func beforeByAddress(a, b string) (less, same bool) {
+	if ka, kb := addressKey(a), addressKey(b); ka != kb {
+		return ka < kb, false
+	}
+	if a != b {
+		return a < b, false
+	}
+	return false, true
+}
 
 // LatestScan is the latest scan or file check, whole, with its words (owner, item 5).
 type LatestScan struct {
@@ -21,13 +45,16 @@ type LatestScan struct {
 	WarningsLostWords                      string // "" unless WarningsLost
 	File                                   *FileFacts
 	Results                                []ShownResult
-	Replaced                               []Replaced
 	LeftOut                                []LeftOut
 	Gateway                                *Gateway
 	SlowHosts                              []SlowHost
 	FileEntries                            []FileEntry
 	FileGroupCounts                        map[string]int // worked out from FileEntries; every group, 0 when none
 	Warnings                               []Warning
+	// PrivateEntriesLeftOut: this check came back with a restored backup, which doesn't keep the groups that may
+	// name a public site (Task 142): those groups have no count in FileGroupCounts (unknown, not 0).
+	PrivateEntriesLeftOut bool
+	PrivateEntriesWords   string
 }
 
 // ShownResult is a result as read: what was found, the admin's choice and edits, and whether it is Added.
@@ -55,14 +82,10 @@ type ShownResult struct {
 	Choice      string
 	Edits       Edits
 	Domain      *DomainCheck
+	// CategoryNote: its category was deleted while the scan ran, so it is in Other (today's note); "" otherwise.
+	CategoryNote string
 	// Added: a tile has this result's address (its edited one when it has one), worked out now (R15).
 	Added bool
-}
-
-// Replaced is a result this scan replaced by a better link to the same service.
-type Replaced struct {
-	OldName, OldURL string
-	ByResult        int64
 }
 
 // ReadScan reads the latest scan, whole; nil when there is none (never scanned, or cleared).
@@ -70,17 +93,17 @@ func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
 	s := &LatestScan{}
 	var ranges, intensity, domain, failure, detail sql.NullString
 	var finished, limit sql.NullInt64
-	var lost int
+	var lost, private int
 	f := make([]sql.NullInt64, len(fileFacts))
 	targets := []any{&s.Source, &ranges, &intensity, &domain, &s.State, &s.StartedAt, &finished, &s.ProgressTotal,
-		&s.ProgressDone, &failure, &detail, &limit, &lost}
+		&s.ProgressDone, &failure, &detail, &limit, &lost, &private}
 	var cols []string
 	for i, ff := range fileFacts {
 		targets = append(targets, &f[i])
 		cols = append(cols, ff.col)
 	}
 	err := q.QueryRowContext(ctx, `SELECT source, ranges, intensity, domain_tried, state, started_at, finished_at,
-  progress_total, progress_done, failure, failure_detail, time_limit_minutes, warnings_lost, `+strings.Join(cols, ", ")+
+  progress_total, progress_done, failure, failure_detail, time_limit_minutes, warnings_lost, private_entries_left_out, `+strings.Join(cols, ", ")+
 		` FROM scan WHERE id = 1`).Scan(targets...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -92,6 +115,9 @@ func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
 	s.FinishedAt, s.Failure, s.FailureDetail, s.TimeLimitMinutes = finished.Int64, failure.String, detail.String, int(limit.Int64)
 	if s.Failure != "" {
 		s.FailureWords = scanFailureWords(s.Failure, s.TimeLimitMinutes)
+	}
+	if s.PrivateEntriesLeftOut = private == 1; s.PrivateEntriesLeftOut {
+		s.PrivateEntriesWords = PrivateEntriesWords
 	}
 	if s.WarningsLost = lost == 1; s.WarningsLost {
 		s.WarningsLostWords = WarningsLostWords
@@ -106,7 +132,7 @@ func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
 	for _, step := range []struct {
 		what string
 		fn   func(context.Context, querier, *LatestScan) error
-	}{{"the results", readResults}, {"the replaced results", readReplaced}, {"the addresses left out", readLeftOut},
+	}{{"the results", readResults}, {"the addresses left out", readLeftOut},
 		{"the gateway", readGateway}, {"the slow machines", readSlowHosts}, {"the file's addresses", readFileEntries},
 		{"the warnings", readWarnings}} {
 		if err := step.fn(ctx, q, s); err != nil {
@@ -132,7 +158,7 @@ func readResults(ctx context.Context, q querier, s *LatestScan) error {
   coalesce(r.edit_check_must_contain, ''),
   coalesce(r.domain_check, ''), coalesce(r.domain_url, ''), coalesce(r.domain_address_url, ''), coalesce(r.domain_app, ''),
   coalesce(r.domain_why, ''), coalesce(r.domain_target, ''), coalesce(r.domain_port, 0),
-  EXISTS (SELECT 1 FROM link_tiles t WHERE t.url = coalesce(r.edit_url, r.url))
+  EXISTS (SELECT 1 FROM link_tiles t WHERE t.url = coalesce(r.edit_url, r.url)), r.edited, r.category_gone
 FROM scan_results r JOIN scan_hosts h ON h.address = r.host JOIN detectors d ON d.id = r.detector_id
   LEFT JOIN discovery_categories c ON c.id = r.category_id LEFT JOIN icons ic ON ic.id = r.icon_id
   LEFT JOIN icons ei ON ei.id = r.edit_icon_id
@@ -141,7 +167,7 @@ ORDER BY r.id`, func(sc scanner) error {
 		var detKey, catKey, iconChoice, iconKey, editChoice, editKey string
 		var detID int64
 		var catID, iconID, editIconID, status sql.NullInt64
-		var pathWord, added int
+		var pathWord, added, edited, gone int
 		var dc DomainCheck
 		e := &r.Edits
 		if err := sc.Scan(&r.ID, &r.Host, &r.HostName, &r.Port, &r.URL, &detKey, &detID, &r.Confidence, &catKey, &catID,
@@ -150,7 +176,7 @@ ORDER BY r.id`, func(sc scanner) error {
 			&e.Name, &e.URL, &e.Description, &editChoice, &editKey, &editIconID, &e.Colour, &e.Opacity, &e.TextOpacity,
 			&e.IconOpacity, &e.TextColour, &e.IconBacking, &e.OpenMode, &e.Size, &e.AwayURL, &status, &e.CheckTimeoutSeconds,
 			&e.CheckMustContain,
-			&dc.Outcome, &dc.URL, &dc.AddressURL, &dc.App, &dc.Why, &dc.Target, &dc.Port, &added); err != nil {
+			&dc.Outcome, &dc.URL, &dc.AddressURL, &dc.App, &dc.Why, &dc.Target, &dc.Port, &added, &edited, &gone); err != nil {
 			return err
 		}
 		r.Detector = detKey
@@ -162,11 +188,17 @@ ORDER BY r.id`, func(sc scanner) error {
 		}
 		r.Icon = pointerOf(iconChoice, iconKey, iconID)
 		e.Icon = pointerOf(editChoice, editKey, editIconID)
+		if editChoice == PageIcon {
+			e.Icon = PageIcon
+		}
 		if status.Valid {
 			on := status.Int64 == 1
 			e.StatusCheck = &on
 		}
-		r.PathWord, r.Added = pathWord == 1, added == 1
+		r.PathWord, r.Added, e.Edited = pathWord == 1, added == 1, edited == 1
+		if gone == 1 {
+			r.CategoryNote = discovery.CategoryNote("")
+		}
 		if dc.Outcome != "" {
 			dc.Name = domainName(dc.URL)
 			current := r.URL
@@ -225,19 +257,8 @@ func appendTo(at map[int64]int, id int64, what string, add func(i int)) error {
 	return nil
 }
 
-func readReplaced(ctx context.Context, q querier, s *LatestScan) error {
-	return eachRow(ctx, q, `SELECT old_name, old_url, by_result FROM scan_replaced ORDER BY by_result, old_url`, func(sc scanner) error {
-		var r Replaced
-		if err := sc.Scan(&r.OldName, &r.OldURL, &r.ByResult); err != nil {
-			return err
-		}
-		s.Replaced = append(s.Replaced, r)
-		return nil
-	})
-}
-
 func readLeftOut(ctx context.Context, q querier, s *LatestScan) error {
-	return eachRow(ctx, q, `SELECT l.host, coalesce(h.name, ''), l.port, l.path, l.reason, coalesce(l.http_code, 0),
+	err := eachRow(ctx, q, `SELECT l.host, coalesce(h.name, ''), l.port, l.path, l.reason, coalesce(l.http_code, 0),
   coalesce(l.target, ''), coalesce(l.target_port, 0), coalesce(l.fetch_failure, '')
 FROM scan_left_out l JOIN scan_hosts h ON h.address = l.host ORDER BY l.host, l.port, l.path`, func(sc scanner) error {
 		var l LeftOut
@@ -249,6 +270,20 @@ FROM scan_left_out l JOIN scan_hosts h ON h.address = l.host ORDER BY l.host, l.
 		s.LeftOut = append(s.LeftOut, l)
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	sort.SliceStable(s.LeftOut, func(i, j int) bool {
+		a, b := s.LeftOut[i], s.LeftOut[j]
+		if less, same := beforeByAddress(a.Host, b.Host); !same {
+			return less
+		}
+		if a.Port != b.Port {
+			return a.Port < b.Port
+		}
+		return a.Path < b.Path
+	})
+	return nil
 }
 
 func readGateway(ctx context.Context, q querier, s *LatestScan) error {
@@ -299,7 +334,7 @@ func readSlowHosts(ctx context.Context, q querier, s *LatestScan) error {
 	}); err != nil {
 		return err
 	}
-	return eachRow(ctx, q, `SELECT host, port FROM scan_slow_host_ports ORDER BY host, port`, func(sc scanner) error {
+	if err := eachRow(ctx, q, `SELECT host, port FROM scan_slow_host_ports ORDER BY host, port`, func(sc scanner) error {
 		var host string
 		var p int
 		if err := sc.Scan(&host, &p); err != nil {
@@ -311,13 +346,22 @@ func readSlowHosts(ctx context.Context, q querier, s *LatestScan) error {
 		}
 		s.SlowHosts[i].Ports = append(s.SlowHosts[i].Ports, p)
 		return nil
+	}); err != nil {
+		return err
+	}
+	sort.SliceStable(s.SlowHosts, func(i, j int) bool {
+		less, _ := beforeByAddress(s.SlowHosts[i].Host, s.SlowHosts[j].Host)
+		return less
 	})
+	return nil
 }
 
 func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
 	s.FileGroupCounts = map[string]int{}
 	for _, g := range FileGroups {
-		s.FileGroupCounts[g] = 0
+		if !s.PrivateEntriesLeftOut || !contains(PrivateFileGroups, g) {
+			s.FileGroupCounts[g] = 0 // a group a backup left out has no count: unknown, never 0
+		}
 	}
 	return eachRow(ctx, q, `SELECT grp, coalesce(address, ''), coalesce(reason, ''), coalesce(http_code, 0),
   coalesce(target, ''), coalesce(fetch_failure, ''), coalesce(no_answer, ''), coalesce(name, ''), coalesce(link, ''),
@@ -328,6 +372,9 @@ func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
 			return err
 		}
 		e.Words = fileEntryWords(e)
+		if _, counted := s.FileGroupCounts[e.Group]; !counted {
+			return fmt.Errorf("an entry in group %s, which this restored check left out", e.Group)
+		}
 		s.FileGroupCounts[e.Group]++
 		s.FileEntries = append(s.FileEntries, e)
 		return nil

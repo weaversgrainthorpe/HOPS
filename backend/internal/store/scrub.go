@@ -14,8 +14,9 @@ import (
 // whole-database copy HOPS keeps as a backup or gives out goes through Scrub first; an error means the copy
 // may still hold something it mustn't, and the caller must not keep or send it. Unwired: today's
 // database/scrub.go keeps running until phase 3.6. Discovery's tables (phase 1.7) are data and kept, but a
-// file check's entries in the groups that may name a public site lose their address (Task 142);
-// TestEveryTableHasItsScrubRule fails for a table with no rule.
+// file check's entries in the groups that may name a public site are deleted, as today (Task 142; review 1,
+// ruling 2), and the check is marked so its page says so; TestEveryTableHasItsScrubRule fails for a table with
+// no rule.
 
 // The scrub's rules.
 const (
@@ -24,7 +25,7 @@ const (
 	scrubInstallNotices = "notices about the install left out (carried instead); notices about the data and kinds this HOPS doesn't know kept"
 	scrubUsedPictures   = "only the rows of the pictures the copy's own data uses (its icons and backgrounds need them)"
 	scrubWithParent     = "kept with its parent row, and goes with it"
-	scrubPrivateEntries = "kept, but the addresses of the groups that may name a public site are removed (Task 142); the rows stay, so the counts stay true"
+	scrubPrivateEntries = "kept, but the entries of the groups that may name a public site are deleted, as today (Task 142); the check is marked, so its page says those groups aren't in it"
 )
 
 // scrubRules is every table's rule. Emptied: sign-ins, secrets and the admin row (R17: backups hold nothing
@@ -47,13 +48,13 @@ var scrubRules = map[string]string{
 	"picture_removals": scrubEmpty, "removed_pictures": scrubEmpty, "removed_picture_uses": scrubEmpty,
 	"detectors": scrubKeep, "detector_ports": scrubKeep, "detector_rules": scrubKeep,
 	"scan": scrubKeep, "scan_hosts": scrubKeep, "scan_results": scrubKeep, "scan_result_paths": scrubKeep,
-	"scan_result_behind": scrubKeep, "scan_result_up_codes": scrubKeep, "scan_replaced": scrubKeep,
+	"scan_result_behind": scrubKeep, "scan_result_up_codes": scrubKeep,
 	"scan_left_out": scrubKeep, "scan_gateway": scrubKeep, "scan_gateway_ports": scrubKeep, "scan_slow_hosts": scrubKeep,
 	"scan_slow_host_ports": scrubKeep, "scan_file_entries": scrubPrivateEntries, "scan_warnings": scrubKeep,
 }
 
-// privateEntries picks the file-check entries whose address a backup never holds.
-var privateEntries = `grp IN (` + sqlList(PrivateFileGroups) + `) AND address IS NOT NULL`
+// privateEntries picks the file-check entries a backup never holds.
+var privateEntries = `grp IN (` + sqlList(PrivateFileGroups) + `)`
 
 // scrubEmptyOrder: children before parents, so no delete waits on a key.
 var scrubEmptyOrder = []string{"removed_picture_uses", "removed_pictures", "picture_removals", "backup_pictures",
@@ -106,8 +107,16 @@ func Scrub(ctx context.Context, path string) error {
   WHERE picture_sha256 IS NOT NULL UNION SELECT picture_sha256 FROM backgrounds WHERE picture_sha256 IS NOT NULL)`); err != nil {
 			return failure(scrubFailed, "removing the pictures the copy doesn't use", err)
 		}
-		if _, err := q.ExecContext(ctx, `UPDATE scan_file_entries SET address = NULL WHERE `+privateEntries); err != nil {
+		r, err := q.ExecContext(ctx, `DELETE FROM scan_file_entries WHERE `+privateEntries)
+		if err != nil {
 			return failure(scrubFailed, "removing the addresses from a file that may be public sites", err)
+		}
+		if n, err := r.RowsAffected(); err != nil {
+			return failure(scrubFailed, "counting the addresses from a file removed", err)
+		} else if n > 0 {
+			if _, err := q.ExecContext(ctx, `UPDATE scan SET private_entries_left_out = 1 WHERE source = 'file'`); err != nil {
+				return failure(scrubFailed, "marking the check's addresses as left out", err)
+			}
 		}
 		return nil
 	})

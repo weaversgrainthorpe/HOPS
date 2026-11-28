@@ -328,7 +328,7 @@ func unknownKeys(ctx context.Context, q querier, out *PictureCheck) error {
 					return failure(picturesCheckFailed, "counting what is in an unknown category", err)
 				}
 				if n > 0 {
-					u.Uses = []Use{{Place: fmt.Sprintf("%d %s", n, plural(n, what, what+"s"))}}
+					u.Uses = []Use{{Place: what}}
 				}
 			}
 			out.UnknownKeys = append(out.UnknownKeys, u)

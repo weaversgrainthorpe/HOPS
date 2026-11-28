@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
 // Detectors as rows (design §2.11; plan phase 1.7; decision 9).
@@ -148,13 +150,72 @@ func TestAChangedBuiltInIsStoredWholeAndMarked(t *testing.T) {
 	if !got[0].OutOfDate {
 		t.Error("a changed built-in whose built-in has changed since isn't out of date")
 	}
-	// Saving it again takes the built-in's fingerprint of now.
+	// Editing it isn't a review of the changed built-in: it stays out of date, as today
+	// (api/discovery_detector_handlers.go, review 1 finding 3).
+	d.Description = "edited"
 	if _, err := SaveChangedBuiltIn(ctx, db, key, d, 6); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = ReadDetectors(ctx, db)
-	if got[0].OutOfDate || got[0].BasedOn != fp || got[0].ID != id {
-		t.Errorf("saved again: %+v", got[0])
+	if !got[0].OutOfDate || got[0].BasedOn != "00000000000000ff" || got[0].ID != id || got[0].Description != "edited" {
+		t.Errorf("edited: %+v", got[0])
+	}
+	// Keep mine takes the built-in's fingerprint of now.
+	if err := KeepChangedBuiltIn(ctx, db, key, 7); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = ReadDetectors(ctx, db)
+	if got[0].OutOfDate || got[0].BasedOn != fp || got[0].UpdatedAt != 7 {
+		t.Errorf("kept: %+v", got[0])
+	}
+	if other := builtInDetectorKeys()[1]; other != key {
+		if err := KeepChangedBuiltIn(ctx, db, other, 8); !errors.Is(err, ErrNoDetector) {
+			t.Errorf("keep of a built-in not changed: %v", err)
+		}
+	}
+	var r *Refused
+	if err := KeepChangedBuiltIn(ctx, db, "core/no-such-app", 8); !errors.As(err, &r) {
+		t.Errorf("keep of a built-in HOPS doesn't have: %v", err)
+	}
+}
+
+func TestResetAllGoesBackToEveryBuiltIn(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	keys := builtInDetectorKeys()
+	if len(keys) < 2 {
+		t.Fatal("too few built-ins to test with")
+	}
+	for _, k := range keys[:2] {
+		if _, err := SaveChangedBuiltIn(ctx, db, k, fullDetector(), 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mine, err := SaveDetector(ctx, db, fullDetector(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := ResetAllBuiltIns(ctx, db)
+	if err != nil || n != 2 {
+		t.Fatalf("reset all: %d, %v", n, err)
+	}
+	got, err := ReadDetectors(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != mine {
+		t.Errorf("after reset all: %+v; want only yours", got)
+	}
+}
+
+// Review 1, finding 10: a list row of a detector that isn't read is damage, said, never skipped quietly.
+func TestADetectorsListWithNoDetectorIsDamage(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	mustExec(t, db, `INSERT INTO detectors (id, builtin_key, created_at, updated_at) VALUES (5, 'core/x', 1, 1);
+INSERT INTO detector_ports (detector_id, port) VALUES (5, 80);`)
+	if _, err := ReadDetectors(ctx, db); err == nil {
+		t.Error("ports of a thin row were read without a word")
 	}
 }
 
@@ -277,7 +338,7 @@ func TestOnlyADefinitionCanBeSwitchedOff(t *testing.T) {
 func TestTheDetectorsOfYoursHaveALimit(t *testing.T) {
 	ctx := context.Background()
 	db := created(t)
-	for i := 0; i < maxDetectorsOfYours; i++ {
+	for i := 0; i < discovery.MaxUserDetectors; i++ {
 		mustExec(t, db, `INSERT INTO detectors (name, confidence, changed, created_at, updated_at) VALUES ('d', 'high', 1, 1, 1)`)
 	}
 	_, err := SaveDetector(ctx, db, fullDetector(), 1)

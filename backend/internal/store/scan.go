@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"strconv"
@@ -22,8 +24,25 @@ import (
 // Unwired: today's discovery store (scans and its tables) stays in use until phase 3.7. The picture of a
 // page's own icon is held in memory and saved at Add (phase 3.7); only its address is stored here.
 
-// Run names one started scan: its start time, which StartScan keeps different from every earlier one.
-type Run struct{ StartedAt int64 }
+// Run names one started scan: a random token stored with it, which never repeats (also across Clear, at the
+// same clock value, or with the clock stepped back: review 1, ruling 1), and its start time.
+type Run struct {
+	Token     int64
+	StartedAt int64
+}
+
+// newRunToken is a random token, never 0.
+func newRunToken() (int64, error) {
+	var b [8]byte
+	for {
+		if _, err := rand.Read(b[:]); err != nil {
+			return 0, err
+		}
+		if t := int64(binary.BigEndian.Uint64(b[:]) >> 1); t != 0 {
+			return t, nil
+		}
+	}
+}
 
 var (
 	// ErrScanReplaced: a newer scan started, or the scan was cleared, so this write belongs to no scan.
@@ -85,21 +104,18 @@ func StartScan(ctx context.Context, db *sql.DB, n NewScan) (Run, error) {
 	case n.Source != "network" && n.Source != "file":
 		return Run{}, refusedScan(scanBadValue, "source "+strconv.Quote(n.Source))
 	}
-	var run Run
-	err := inTxAs(ctx, db, scanWriteFailed, func(q querier) error {
-		var last sql.NullInt64
-		if err := q.QueryRowContext(ctx, `SELECT max(started_at) FROM scan`).Scan(&last); err != nil {
-			return failure(scanWriteFailed, "reading the previous scan", err)
-		}
-		run.StartedAt = n.At
-		if last.Valid && run.StartedAt <= last.Int64 {
-			run.StartedAt = last.Int64 + 1 // every run is told apart from the one before
-		}
+	token, err := newRunToken()
+	if err != nil {
+		return Run{}, failure(scanWriteFailed, "making the scan's run token", err)
+	}
+	run := Run{Token: token, StartedAt: n.At}
+	err = inTxAs(ctx, db, scanWriteFailed, func(q querier) error {
 		if err := clearScan(ctx, q); err != nil {
 			return err
 		}
-		cols := []string{"id", "source", "ranges", "intensity", "domain_tried", "state", "started_at"}
-		args := []any{1, n.Source, nullText(n.Ranges), nullText(n.Intensity), nullText(n.DomainTried), "running", run.StartedAt}
+		cols := []string{"id", "source", "ranges", "intensity", "domain_tried", "state", "started_at", "run_token"}
+		args := []any{1, n.Source, nullText(n.Ranges), nullText(n.Intensity), nullText(n.DomainTried), "running", run.StartedAt,
+			run.Token}
 		if n.File != nil {
 			for _, f := range fileFacts {
 				cols = append(cols, f.col)
@@ -188,7 +204,7 @@ func deleteResults(ctx context.Context, q querier, where string, args ...any) (i
 func inRun(ctx context.Context, db *sql.DB, run Run, running bool, fn func(q querier) error) error {
 	return inTxAs(ctx, db, scanWriteFailed, func(q querier) error {
 		var state string
-		err := q.QueryRowContext(ctx, `SELECT state FROM scan WHERE started_at = ?`, run.StartedAt).Scan(&state)
+		err := q.QueryRowContext(ctx, `SELECT state FROM scan WHERE run_token = ?`, run.Token).Scan(&state)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrScanReplaced
 		}
@@ -376,17 +392,18 @@ func AddResult(ctx context.Context, db *sql.DB, run Run, r NewResult) (int64, er
 			return refusedScan("its detector isn't there any more. Scan again", "detector "+trunc(r.Detector))
 		}
 		var cat any
+		gone := 0
 		if r.Category != "" {
 			c, ok, err := resolveCategory(ctx, q, DiscoveryCategories, r.Category)
 			if err != nil {
 				return failure(scanWriteFailed, "finding the result's category", err)
 			}
-			if !ok {
-				// Deleted while the scan ran: refused in words, never stored quietly as Other.
-				return refusedScan("its category isn't there any more (it was deleted while the scan ran). Scan again",
-					"category "+trunc(r.Category))
+			if ok {
+				cat = c
+			} else {
+				// Deleted while the scan ran: kept, in Other, with today's note (review 1, ruling 13).
+				gone = 1
 			}
-			cat = c
 		}
 		choice, icon, err := resultIcon(ctx, q, r.Icon)
 		if err != nil {
@@ -398,12 +415,12 @@ func AddResult(ctx context.Context, db *sql.DB, run Run, r NewResult) (int64, er
 		}
 		res, err := q.ExecContext(ctx, `INSERT INTO scan_results (host, port, url, detector_id, confidence, category_id, name,
   description, icon_choice, icon_id, page_icon_url, http_status, server, name_source, file_address, no_site_name, path_word,
-  domain_check, domain_url, domain_address_url, domain_app, domain_why, domain_target, domain_port)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  domain_check, domain_url, domain_address_url, domain_app, domain_why, domain_target, domain_port, category_gone)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			r.Host, nullCount(r.Port), r.URL, det, r.Confidence, cat, r.Name, nullText(r.Description), choice, icon,
 			nullText(r.PageIconURL), nullCount(r.HTTPStatus), nullText(r.Server), nullText(r.NameSource), nullText(r.FileAddress),
 			nullText(r.NoSiteName), boolInt(r.PathWord), nullText(dc.Outcome), nullText(dc.URL), nullText(dc.AddressURL),
-			nullText(dc.App), nullText(dc.Why), nullText(dc.Target), nullCount(dc.Port))
+			nullText(dc.App), nullText(dc.Why), nullText(dc.Target), nullCount(dc.Port), gone)
 		if err != nil {
 			return failure(scanWriteFailed, "writing the result "+trunc(r.URL), err)
 		}
@@ -436,17 +453,6 @@ func resultIcon(ctx context.Context, q querier, icon string) (any, any, error) {
 		return nil, nil, refusedScan(categoryIconGone, r.Technical)
 	}
 	return choice, id, err
-}
-
-// AddReplaced records that the result byResult replaced an older result (its name and link).
-func AddReplaced(ctx context.Context, db *sql.DB, run Run, oldName, oldURL string, byResult int64) error {
-	return inRun(ctx, db, run, true, func(q querier) error {
-		if _, err := q.ExecContext(ctx, `INSERT INTO scan_replaced (old_name, old_url, by_result) VALUES (?, ?, ?)`,
-			oldName, oldURL, byResult); err != nil {
-			return failure(scanWriteFailed, "writing a replaced result", err)
-		}
-		return nil
-	})
 }
 
 // SetResultDomain changes a result's domain check, and its link when link isn't "": a row already Added (a tile
@@ -521,6 +527,53 @@ type Edits struct {
 	CheckTimeoutSeconds    int
 	CheckMustContain       string
 	UpCodes                [][2]int
+	// Edited: the results page's Edited mark (today's "edited" override), as the page sets it.
+	Edited bool
+}
+
+// PageIcon is the Edit… icon choice "the page's own icon": the result keeps it as a candidate until Add, which
+// saves it through the one door (owner, 2026-11-28; phase 3.7).
+const PageIcon = "page"
+
+// SetResultCategory moves a result to category (a key or "yours:<id>"; "" = Other). A result already a tile
+// keeps its category, as today (re-categorising it would change nothing on the dashboard).
+func SetResultCategory(ctx context.Context, db *sql.DB, id int64, category string) error {
+	return inTx(ctx, db, func(q querier) error {
+		var old sql.NullInt64
+		var added int
+		err := q.QueryRowContext(ctx, `SELECT category_id, EXISTS (SELECT 1 FROM link_tiles t
+  WHERE t.url = coalesce(scan_results.edit_url, scan_results.url)) FROM scan_results WHERE id = ?`, id).Scan(&old, &added)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrResultGone
+		}
+		if err != nil {
+			return failure(changeFailed, "finding the result", err)
+		}
+		if added == 1 {
+			return refusedChange("that result is already a tile on a dashboard, so its category here no longer changes "+
+				"anything. Change the tile instead", "result is Added")
+		}
+		var cat any
+		if category != "" {
+			c, ok, err := resolveCategory(ctx, q, DiscoveryCategories, category)
+			if err != nil {
+				return failure(changeFailed, "finding the category", err)
+			}
+			if !ok {
+				return refusedChange(categoryGone, "no category "+trunc(category))
+			}
+			cat = c
+		}
+		if _, err := q.ExecContext(ctx, `UPDATE scan_results SET category_id = ?, category_gone = 0 WHERE id = ?`, cat, id); err != nil {
+			return failure(changeFailed, "changing the result's category", err)
+		}
+		if old.Valid {
+			if err := sweepThin(ctx, q, DiscoveryCategories, old.Int64); err != nil {
+				return failure(changeFailed, "removing a category nothing uses", err)
+			}
+		}
+		return nil
+	})
 }
 
 func editsRefused(e Edits) error {
@@ -560,8 +613,17 @@ func SetResultEdits(ctx context.Context, db *sql.DB, id int64, e Edits) error {
 		if err != nil {
 			return failure(changeFailed, "finding the result", err)
 		}
-		choice, icon, err := categoryIcon(ctx, q, e.Icon)
-		if err != nil {
+		var choice, icon any
+		if e.Icon == PageIcon {
+			var page sql.NullString
+			if err := q.QueryRowContext(ctx, `SELECT page_icon_url FROM scan_results WHERE id = ?`, id).Scan(&page); err != nil {
+				return failure(changeFailed, "finding the result's page icon", err)
+			}
+			if !page.Valid {
+				return refusedChange("this page has no icon of its own. Choose another icon", "no page icon")
+			}
+			choice = PageIcon
+		} else if choice, icon, err = categoryIcon(ctx, q, e.Icon); err != nil {
 			return err
 		}
 		var status any
@@ -571,10 +633,10 @@ func SetResultEdits(ctx context.Context, db *sql.DB, id int64, e Edits) error {
 		if _, err := q.ExecContext(ctx, `UPDATE scan_results SET edit_name = ?, edit_url = ?, edit_description = ?,
   edit_icon_choice = ?, edit_icon_id = ?, edit_colour = ?, edit_opacity = ?, edit_text_opacity = ?, edit_icon_opacity = ?,
   edit_text_colour = ?, edit_icon_backing = ?, edit_open_mode = ?, edit_size = ?, edit_away_url = ?, edit_status_check = ?,
-  edit_check_timeout_seconds = ?, edit_check_must_contain = ? WHERE id = ?`,
+  edit_check_timeout_seconds = ?, edit_check_must_contain = ?, edited = ? WHERE id = ?`,
 			nullText(e.Name), nullText(e.URL), nullText(e.Description), choice, icon, nullText(e.Colour), e.Opacity,
 			e.TextOpacity, e.IconOpacity, nullText(e.TextColour), nullText(e.IconBacking), nullText(e.OpenMode),
-			nullText(e.Size), nullText(e.AwayURL), status, nullCount(e.CheckTimeoutSeconds), nullText(e.CheckMustContain), id); err != nil {
+			nullText(e.Size), nullText(e.AwayURL), status, nullCount(e.CheckTimeoutSeconds), nullText(e.CheckMustContain), boolInt(e.Edited), id); err != nil {
 			return failure(changeFailed, "writing the result's changes", err)
 		}
 		if _, err := q.ExecContext(ctx, `DELETE FROM scan_result_up_codes WHERE result_id = ?`, id); err != nil {

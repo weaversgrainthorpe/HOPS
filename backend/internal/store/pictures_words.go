@@ -133,9 +133,10 @@ func categoryFull(max int) string {
 	return fmt.Sprintf("you have %d categories here, the most HOPS keeps. Delete one first", max)
 }
 
-func categoryHasUses(n int, what string) string {
+// categoryHasUses: n things in the category, counted in words by kind ("1 detector and 2 scan results").
+func categoryHasUses(n int, counts string) string {
 	if n == 1 {
-		return fmt.Sprintf("it has 1 %s. Choose where it goes, then delete the category", what)
+		return "it has " + counts + ". Choose where it goes, then delete the category"
 	}
-	return fmt.Sprintf("it has %d %ss. Choose where they go, then delete the category", n, what)
+	return "it has " + counts + ". Choose where they go, then delete the category"
 }
