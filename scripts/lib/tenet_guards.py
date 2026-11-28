@@ -1544,7 +1544,9 @@ GUARDS: list[Guard] = [
     Guard("schema-shape", "the data rework (fundamentals 4-6; design §2.0)",
           "the store package's schema on a fresh database (Go's own test, with its canaries), and its Go files",
           "the tables of today's database (database.runMigrations) until phase 3.12 widens it; whether a CHECK's "
-          "list is the right one (the store's tests do that)",
+          "list is the right one (the store's tests do that); a choice column named unlike a choice and built "
+          "without a Go list (the name pattern and the Go lists are what it knows); a rule or key written in "
+          "another but equivalent way reads as different (rebuild the table)",
           scan_schema_shape, [], [],
           "Every table STRICT; a moment (_at) INTEGER with no DEFAULT; every choice column with its CHECK; no "
           "'[]'/'{}' default; no SQL that reads the database's clock; a changed list rebuilt (store.Rebuild).",

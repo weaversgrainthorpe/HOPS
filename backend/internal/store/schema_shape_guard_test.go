@@ -18,8 +18,13 @@ import (
 //   - every choice column has its CHECK: each column the Go schema builds from a list carries exactly
 //     that list, and a TEXT column named like a choice (kind, state, reason, …_mode …) has a CHECK;
 //   - no column defaults to '[]' or '{}' (a list is rows in its own table, never JSON);
-//   - the live schema is the one the Go lists make: the same tables, columns, types and named rules
-//     (so a list changed without a table rebuild fails, design §8 risk 3).
+//   - the live schema is the one the Go lists make: the same tables; for each, the same columns with
+//     their types, NOT NULL, DEFAULTs and primary key; the same foreign keys with their ON DELETE and
+//     ON UPDATE; the same indexes (named ones and those UNIQUE and PRIMARY KEY make, with their columns
+//     and any WHERE); the same named rules; and, as a last catch, the same CREATE TABLE text (an
+//     unnamed rule or anything else not listed here) — so a list changed without a table rebuild
+//     fails (design §8 risk 3). The Go schema's side is read from a database made from it in memory,
+//     so both sides are SQLite's own reading.
 // And no Go file of this package writes SQL that reads the database's clock (strftime, date('now'),
 // datetime('now'), julianday('now'), unixepoch('now'), CURRENT_TIMESTAMP/DATE/TIME).
 //
@@ -152,7 +157,196 @@ func shapeFindings(db *sql.DB, model []Table) (findings []string, tables, cols i
 			findings = append(findings, name+": in the database but not in the Go schema")
 		}
 	}
-	return findings, tables, cols, nil
+	liveSQL := map[string]string{}
+	for n, l := range live {
+		liveSQL[n] = l.sql
+	}
+	more, err := factFindings(db, model, liveSQL)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	return append(findings, more...), tables, cols, nil
+}
+
+// factFindings compares each Go table's columns, keys and indexes, as SQLite reads them, with the
+// database's; and then the table's whole CREATE text.
+func factFindings(db *sql.DB, model []Table, liveSQL map[string]string) ([]string, error) {
+	ref, err := sql.Open("sqlite", "file:schema-shape-reference?mode=memory&_pragma=foreign_keys(1)")
+	if err != nil {
+		return nil, fmt.Errorf("opening the reference database: %w", err)
+	}
+	defer ref.Close()
+	ref.SetMaxOpenConns(1)
+	for _, t := range model {
+		for _, q := range t.DDL() {
+			if _, err := ref.Exec(q); err != nil {
+				return nil, fmt.Errorf("making the Go schema's %s in memory: %w", t.Name, err)
+			}
+		}
+	}
+	var out []string
+	for _, t := range model {
+		lsql, ok := liveSQL[t.Name]
+		if !ok {
+			continue // already reported: not in the database
+		}
+		want, err := tableFacts(ref, t.Name)
+		if err != nil {
+			return nil, err
+		}
+		got, err := tableFacts(db, t.Name)
+		if err != nil {
+			return nil, err
+		}
+		have := map[string]bool{}
+		for _, f := range got {
+			have[f] = true
+		}
+		should := map[string]bool{}
+		differ := false
+		for _, f := range want {
+			should[f] = true
+			if !have[f] {
+				out = append(out, t.Name+": the Go schema has "+f+"; the database doesn't: rebuild the table")
+				differ = true
+			}
+		}
+		for _, f := range got {
+			if !should[f] {
+				out = append(out, t.Name+": the database has "+f+"; the Go schema doesn't: rebuild the table")
+				differ = true
+			}
+		}
+		var rsql string
+		if err := ref.QueryRow(`SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = ?`, t.Name).Scan(&rsql); err != nil {
+			return nil, err
+		}
+		if !differ && body(rsql) != body(lsql) {
+			out = append(out, t.Name+": its CREATE TABLE text isn't the one the Go schema makes (an unnamed rule, or a change "+
+				"this guard doesn't list): rebuild the table")
+		}
+	}
+	return out, nil
+}
+
+// body is a CREATE TABLE text from its first bracket: a renamed table (a rebuild) keeps its body but
+// gets its name in quotes.
+func body(createSQL string) string {
+	if i := strings.Index(createSQL, "("); i >= 0 {
+		return createSQL[i:]
+	}
+	return createSQL
+}
+
+// tableFacts is one table's columns, foreign keys and indexes as lines SQLite's pragmas give.
+func tableFacts(db *sql.DB, table string) ([]string, error) {
+	var out []string
+	q := func(query string, scan func(*sql.Rows) error, args ...any) error {
+		rows, err := db.Query(query, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			if err := scan(rows); err != nil {
+				return err
+			}
+		}
+		return rows.Err()
+	}
+	err := q(`SELECT name, type, "notnull", dflt_value, pk FROM pragma_table_xinfo(?) ORDER BY cid`, func(r *sql.Rows) error {
+		var name, typ string
+		var notnull, pk int
+		var dflt sql.NullString
+		if err := r.Scan(&name, &typ, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		line := "column " + name + " " + typ
+		if notnull == 1 {
+			line += " NOT NULL"
+		}
+		if dflt.Valid {
+			line += " DEFAULT " + dflt.String
+		}
+		if pk > 0 {
+			line += fmt.Sprintf(" (primary key part %d)", pk)
+		}
+		out = append(out, line)
+		return nil
+	}, table)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s's columns: %w", table, err)
+	}
+	keys := map[int]*[4]string{}
+	var order []int
+	err = q(`SELECT id, "table", "from", coalesce("to", ''), on_update, on_delete FROM pragma_foreign_key_list(?) ORDER BY id, seq`,
+		func(r *sql.Rows) error {
+			var id int
+			var parent, from, to, onUpd, onDel string
+			if err := r.Scan(&id, &parent, &from, &to, &onUpd, &onDel); err != nil {
+				return err
+			}
+			if k, ok := keys[id]; ok {
+				k[0] += ", " + from
+				k[2] += ", " + to
+				return nil
+			}
+			keys[id] = &[4]string{from, parent, to, "ON DELETE " + onDel + " ON UPDATE " + onUpd}
+			order = append(order, id)
+			return nil
+		}, table)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s's foreign keys: %w", table, err)
+	}
+	for _, id := range order {
+		k := keys[id]
+		out = append(out, fmt.Sprintf("foreign key (%s) → %s(%s) %s", k[0], k[1], k[2], k[3]))
+	}
+	type index struct {
+		name, origin    string
+		unique, partial int
+	}
+	var ixs []index
+	err = q(`SELECT name, origin, "unique", partial FROM pragma_index_list(?)`, func(r *sql.Rows) error {
+		var ix index
+		if err := r.Scan(&ix.name, &ix.origin, &ix.unique, &ix.partial); err != nil {
+			return err
+		}
+		ixs = append(ixs, ix)
+		return nil
+	}, table)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s's indexes: %w", table, err)
+	}
+	for _, ix := range ixs {
+		var cols []string
+		err := q(`SELECT coalesce(name, '<expression>') FROM pragma_index_info(?) ORDER BY seqno`, func(r *sql.Rows) error {
+			var c string
+			if err := r.Scan(&c); err != nil {
+				return err
+			}
+			cols = append(cols, c)
+			return nil
+		}, ix.name)
+		if err != nil {
+			return nil, fmt.Errorf("reading %s's index %s: %w", table, ix.name, err)
+		}
+		line := fmt.Sprintf("index on (%s)", strings.Join(cols, ", "))
+		switch ix.origin {
+		case "pk":
+			line = "primary key " + line
+		case "u":
+			line = "UNIQUE " + line
+		default: // a named CREATE INDEX: its name and whole text
+			var text string
+			if err := db.QueryRow(`SELECT coalesce(sql, '') FROM sqlite_schema WHERE type = 'index' AND name = ?`, ix.name).Scan(&text); err != nil {
+				return nil, fmt.Errorf("reading %s's index %s: %w", table, ix.name, err)
+			}
+			line = fmt.Sprintf("index %s: %s", ix.name, text)
+		}
+		out = append(out, line)
+	}
+	return out, nil
 }
 
 // hasCheckOn: some CHECK in the table's text names the column. The schema writes each column, key
@@ -199,6 +393,17 @@ func TestGuardSchemaShape(t *testing.T) {
 	// G1: every planted breach is caught, and the clean samples pass, by the same checks the real
 	// schema goes through, before the real schema is trusted to them.
 	look := Table{Name: "canary", Cols: []Col{col("id", "INTEGER PRIMARY KEY"), choice("look", "TEXT", []string{"a", "b", "c"})}}
+	keyed := Table{Name: "canary", Cols: []Col{col("id", "INTEGER PRIMARY KEY"),
+		col("parent", "INTEGER NOT NULL REFERENCES canary(id) ON DELETE CASCADE"), col("note", "TEXT DEFAULT 'x'")},
+		Keys: []string{"UNIQUE (parent, note)"}, Indexes: []string{"CREATE INDEX canary_by_note ON canary(note)"}}
+	keyedAs := func(parent, note, keys string, index bool) []string {
+		q := []string{"CREATE TABLE canary (\n  id INTEGER PRIMARY KEY,\n  parent " + parent + ",\n  note " + note + keys + "\n) STRICT"}
+		if index {
+			q = append(q, "CREATE INDEX canary_by_note ON canary(note)")
+		}
+		return q
+	}
+	const okParent, okNote, okKeys = "INTEGER NOT NULL REFERENCES canary(id) ON DELETE CASCADE", "TEXT DEFAULT 'x'", ",\n  UNIQUE (parent, note)"
 	lookOld := Table{Name: "canary", Cols: []Col{col("id", "INTEGER PRIMARY KEY"), choice("look", "TEXT", []string{"a", "b"})}}
 	mustFlag := []struct {
 		why   string
@@ -223,6 +428,16 @@ func TestGuardSchemaShape(t *testing.T) {
 		{"a column the Go schema doesn't have", []string{`CREATE TABLE canary (id INTEGER PRIMARY KEY, look TEXT CHECK (look IN ('a')), more TEXT) STRICT`},
 			[]Table{look}, "columns differ"},
 		{"a table the Go schema doesn't have", []string{`CREATE TABLE stray (id INTEGER) STRICT`}, []Table{}, "not in the Go schema"},
+		{"a NOT NULL left out", keyedAs("INTEGER REFERENCES canary(id) ON DELETE CASCADE", okNote, okKeys, true), []Table{keyed}, "NOT NULL"},
+		{"another DEFAULT", keyedAs(okParent, "TEXT DEFAULT 'y'", okKeys, true), []Table{keyed}, "DEFAULT 'x'"},
+		{"a key's ON DELETE changed", keyedAs("INTEGER NOT NULL REFERENCES canary(id) ON DELETE RESTRICT", okNote, okKeys, true),
+			[]Table{keyed}, "ON DELETE CASCADE"},
+		{"a foreign key left out", keyedAs("INTEGER NOT NULL", okNote, okKeys, true), []Table{keyed}, "foreign key (parent)"},
+		{"a UNIQUE rule left out", keyedAs(okParent, okNote, "", true), []Table{keyed}, "UNIQUE index on (parent, note)"},
+		{"a named index left out", keyedAs(okParent, okNote, okKeys, false), []Table{keyed}, "canary_by_note"},
+		{"an index the Go schema doesn't have", append(keyedAs(okParent, okNote, okKeys, true), "CREATE INDEX canary_extra ON canary(parent)"),
+			[]Table{keyed}, "canary_extra"},
+		{"an unnamed rule added", keyedAs(okParent, okNote+" CHECK (note <> '')", okKeys, true), []Table{keyed}, "CREATE TABLE text"},
 	}
 	for _, c := range mustFlag {
 		got, _, _, err := shapeFindings(plantedDB(t, c.stmts...), c.model)
@@ -239,6 +454,9 @@ func TestGuardSchemaShape(t *testing.T) {
 		model []Table
 	}{
 		{"a table the Go schema makes", look.DDL(), []Table{look}},
+		{"a table with keys and an index, as the Go schema makes it", keyed.DDL(), []Table{keyed}},
+		{"the same table after a rebuild (made under a working name, then renamed)",
+			append([]string{keyed.create("rebuild_canary"), "ALTER TABLE rebuild_canary RENAME TO canary"}, keyed.Indexes...), []Table{keyed}},
 		{"a moment, a pin place and a notice kind done right",
 			[]string{"CREATE TABLE note_tiles (\n  pin_place TEXT CHECK (pin_place IN ('left'))\n) STRICT",
 				"CREATE TABLE notices (\n  kind TEXT NOT NULL CHECK (kind GLOB '[a-z]*'),\n  raised_at INTEGER NOT NULL,\n  title TEXT CHECK (length(title) > 0)\n) STRICT"},
@@ -307,6 +525,14 @@ func TestGuardSchemaShape(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("GUARD-COVERAGE %d tables, %d columns, %d named rules on a fresh database; %d Go files in internal/store",
-		tables, cols, rules, len(sources))
+	facts := 0
+	for _, tb := range model {
+		f, err := tableFacts(db, tb.Name)
+		if err != nil {
+			t.Fatalf("GUARD COULDN'T CHECK: %v", err)
+		}
+		facts += len(f)
+	}
+	t.Logf("GUARD-COVERAGE %d tables, %d columns, %d named rules, %d column/key/index facts and each table's text "+
+		"on a fresh database against the Go schema; %d Go files in internal/store", tables, cols, rules, facts, len(sources))
 }
