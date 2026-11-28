@@ -66,7 +66,11 @@ const (
 // own rules, said in plain words naming the item; decision 4 (a value another choice hides is
 // refused here; the editor drops it at Save, phase 3.2); and the layout rules the database can't
 // hold (design §2.3, layout.go). It changes nothing. A refusal is a *Refusal.
-func CheckDashboard(d *Dashboard) error {
+func CheckDashboard(d *Dashboard) error { return checkDashboard(d, nil) }
+
+// checkDashboard is CheckDashboard; kept is the stored open box of each tab-level folder, for the
+// layout rule that keeps a folder left at the size it was stored (layout_rules.go).
+func checkDashboard(d *Dashboard, kept map[string]Placement) error {
 	c := &checker{}
 	if d == nil {
 		c.add("the dashboard", "there is no dashboard to save")
@@ -93,7 +97,7 @@ func CheckDashboard(d *Dashboard) error {
 		c.background(w, t.Background)
 		c.items(t, nil, t.Items, itemIDs)
 	}
-	checkLayout(d, c)
+	checkLayout(d, c, kept)
 	return c.err()
 }
 

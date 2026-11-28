@@ -25,7 +25,8 @@ func (e *StaleError) Error() string {
 // SaveDashboard stores dashboard d (design §4.3), made from the stored revision baseRevision (0 for a new
 // dashboard), and answers with the stored dashboard, read back inside the same transaction. It is one
 // transaction, all or nothing:
-//   - d is checked first (CheckDashboard); a refusal is a *Refusal naming each item and rule;
+//   - d is checked first (CheckDashboard, with the stored copy for the rule that keeps a folder at the
+//     size it was stored); a refusal is a *Refusal naming each item and rule;
 //   - a stale base revision is a *StaleError; nothing is changed;
 //   - rows are compared by id with the stored ones: only what changed is written, so a kept tile keeps
 //     its status row; positions move in two steps (first to a free range, then to their places), so
@@ -41,8 +42,8 @@ func SaveDashboard(ctx context.Context, db *sql.DB, d *Dashboard, baseRevision i
 
 // save is SaveDashboard; wrap, in tests only, wraps the transaction (to count or fail its writes).
 func save(ctx context.Context, db *sql.DB, d *Dashboard, base int64, wrap func(querier) querier) (*Tree, error) {
-	if err := CheckDashboard(d); err != nil {
-		return nil, err
+	if d == nil {
+		return nil, CheckDashboard(d)
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -142,6 +143,18 @@ func (s *saver) run(base int64) error {
 		if err := s.readOld(oldPlaces, oldTabPos, oldChoices); err != nil {
 			return err
 		}
+	}
+	// Every rule, now that the stored copy is known (a folder kept at its stored size is allowed).
+	kept := map[string]Placement{}
+	for _, t := range old.Tabs {
+		for _, it := range t.Items {
+			if it.Folder != nil && it.Placement != nil {
+				kept[it.ID] = *it.Placement
+			}
+		}
+	}
+	if err := checkDashboard(d, kept); err != nil {
+		return err
 	}
 	oldItems, oldTabs := map[string]*Item{}, map[string]*Tab{}
 	old.Walk(func(_ *Tab, _ []*Item, it *Item) { oldItems[it.ID] = it })
