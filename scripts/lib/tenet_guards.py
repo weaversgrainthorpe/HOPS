@@ -533,6 +533,113 @@ def scan_schema_shape(root: Path, opts) -> Outcome:
 
 
 # ---------------------------------------------------------------------------------------------
+# Guard: twins-generated (direction item 5c; design §4.8)
+# ---------------------------------------------------------------------------------------------
+
+def scan_twins_generated(root: Path, opts) -> Outcome:
+    """The browser's lists (frontend/src/lib/generated, frontend/src/test/generated) are exactly what the
+    Go lists make: backend/cmd/twinsgen's own Go test (TestGuardTwinsGenerated) runs its canaries first and
+    prints GUARD-CANARY ok and GUARD-COVERAGE; each difference is a `twins-generated:` line."""
+    if shutil.which("go") is None:
+        return Outcome(couldnt="go is not installed, so the generated lists can't be compared with the Go lists")
+    r = subprocess.run(["go", "test", "-count=1", "-run", "^TestGuardTwinsGenerated$", "-v", "./cmd/twinsgen/"],
+                       cwd=root / "backend", capture_output=True, text=True, env=tool_env())
+    out = r.stdout + r.stderr
+    cov = re.search(r"GUARD-COVERAGE (.+)", out)
+    canary = "GUARD-CANARY ok" in out
+    lines = [l.split("twins-generated:", 1)[1].strip() for l in out.splitlines() if l.startswith("twins-generated:")]
+    if r.returncode != 0:
+        if not canary or not lines:
+            return Outcome(couldnt="the twins-generated guard test didn't run, or its canary failed:\n        "
+                                   + "\n        ".join(out.splitlines()[-12:]))
+        return Outcome([Finding("frontend/src/lib/generated", 0, "twins-generated", l) for l in lines[:40]],
+                       cov.group(1) if cov else "")
+    if not canary or not cov:
+        return Outcome(couldnt="the twins-generated guard test passed without proving its canary or saying what it read")
+    return Outcome([], cov.group(1))
+
+
+# ---------------------------------------------------------------------------------------------
+# Guard: shared-rule-twins (decision 16, the named exception to direction item 5c)
+# ---------------------------------------------------------------------------------------------
+
+TWIN_OF = re.compile(r"\btwin of\b", re.I)
+SHARED_CASES = re.compile(r"shared cases:\s*([\w./-]+\.json)", re.I)
+# A browser twin comment names the server's side (it is a Go/TypeScript twin): configdoc.X, a backend/ path,
+# a .go file, "Go" or the server.
+NAMES_SERVER = re.compile(r"configdoc\.|backend/|\.go\b|\bGo\b|\bserver(?:'s)?\b", re.I)
+TWIN_SOURCES = re.compile(r"^(backend|helper)/.*(?<!_test)\.go$|^frontend/src/.*(?<!\.test)\.(ts|svelte)$")
+
+
+LINE_COMMENT = re.compile(r"^\s*//")
+COMMENT_MARK = re.compile(r"^\s*(//+|/\*\*?|\*/|\*|<!--)|\*/\s*$")
+
+
+def comment_block(lines: list[str], i: int) -> str:
+    """The whole comment line i is in: its run of // lines, or its /* … */ (JSDoc, CSS) block."""
+    if "//" in lines[i] and "/*" not in lines[i]:
+        a = b = i
+        while a > 0 and LINE_COMMENT.match(lines[a - 1]):
+            a -= 1
+        while b + 1 < len(lines) and LINE_COMMENT.match(lines[b + 1]):
+            b += 1
+    else:
+        a = i
+        while a > 0 and "/*" not in lines[a] and "*/" not in lines[a - 1]:
+            a -= 1
+        b = i
+        while b + 1 < len(lines) and "*/" not in lines[b]:
+            b += 1
+    return "\n".join(lines[a:b + 1])
+
+
+def scan_shared_rule_twins(root: Path, opts) -> Outcome:
+    """Every rule kept as two copies (Go and the browser's TypeScript) says so with a `Twin of` comment that
+    names its shared file of cases (`shared cases: <path>.json`), and both sides' tests read that file."""
+    files = [p for p in repo_files(root) if TWIN_SOURCES.match(p)]
+    tests = [p for p in repo_files(root) if p.endswith(("_test.go", ".test.ts"))]
+    test_text: dict[str, str] = {}
+    f, twins, out_of_scope, named = [], 0, 0, set()
+    for rel in files:
+        lines = read(root, rel)
+        seen_blocks = set()
+        for n, line in enumerate(lines):
+            if not TWIN_OF.search(line):
+                continue
+            block = comment_block(lines, n)
+            if block in seen_blocks:
+                continue
+            seen_blocks.add(block)
+            if not rel.endswith(".go") and not NAMES_SERVER.search(block):
+                out_of_scope += 1          # a browser twin of CSS or a component, not of the server
+                continue
+            twins += 1
+            # the comment's words, without its markers, so a path broken across lines still reads
+            words = " ".join(COMMENT_MARK.sub("", l).strip() for l in block.split("\n"))
+            m = SHARED_CASES.search(words)
+            if not m:
+                f.append(Finding(rel, n + 1, "twin-without-shared-cases", line.strip()[:140]))
+                continue
+            path = m.group(1)
+            named.add(path)
+            if not (root / path).is_file():
+                f.append(Finding(rel, n + 1, "shared-cases-missing", f"{path} doesn't exist"))
+                continue
+            base = path.rsplit("/", 1)[-1]
+            sides = set()
+            for t in tests:
+                if t not in test_text:
+                    test_text[t] = (root / t).read_text(encoding="utf-8", errors="replace")
+                if base in test_text[t]:
+                    sides.add("go" if t.endswith(".go") else "ts")
+            if sides != {"go", "ts"}:
+                f.append(Finding(rel, n + 1, "shared-cases-one-sided",
+                                 f"{path} is read by {' and '.join(sorted(sides)) or 'no'} tests; both the Go and the browser's tests must run it"))
+    return Outcome(f, f"{len(files)} Go and browser source files; {twins} Go/browser twin comments naming "
+                      f"{len(named)} shared case files; {out_of_scope} browser twins of CSS or a component left out")
+
+
+# ---------------------------------------------------------------------------------------------
 # Guard: one-time-zone (tenet 13)
 # ---------------------------------------------------------------------------------------------
 
@@ -1551,6 +1658,40 @@ GUARDS: list[Guard] = [
           "Every table STRICT; a moment (_at) INTEGER with no DEFAULT; every choice column with its CHECK; no "
           "'[]'/'{}' default; no SQL that reads the database's clock; a changed list rebuilt (store.Rebuild).",
           delegated=True),
+    Guard("twins-generated", "direction item 5c (design §4.8)",
+          "frontend/src/lib/generated and frontend/src/test/generated against what backend/cmd/twinsgen makes "
+          "from the Go lists (Go's own test, with its canaries)",
+          "a list still typed out by hand somewhere else in the browser's code (reviews; the twin table of "
+          "rework phase 1.2); whether the Go list itself is right (its own tests)",
+          scan_twins_generated, [], [],
+          "Change the Go list, then run `npm run twins` in frontend/ and commit the generated files with it.",
+          delegated=True),
+    Guard("shared-rule-twins", "decision 16 (the named exception to direction item 5c)",
+          "`Twin of` comments in Go (backend/, helper/) and the browser's code (frontend/src, .ts and .svelte), "
+          "not tests",
+          "a twin with no `Twin of` comment; a browser twin comment that doesn't name the server's side "
+          "(configdoc., backend/, a .go file, Go or the server); whether the cases cover the rule",
+          scan_shared_rule_twins,
+          [("a Go twin with no shared cases",
+            {"backend/internal/x/x.go": GO_FILE + "// rule is the twin of the browser's rule (frontend/src/lib/x.ts).\nfunc rule() {}\n"}, None),
+           ("a browser twin of configdoc with no shared cases",
+            {"frontend/src/lib/x.ts": "/** Twin of configdoc.Rule. */\nexport function rule() {}\n"}, None),
+           ("shared cases that don't exist",
+            {"frontend/src/lib/x.ts": "// Twin of configdoc.Rule; shared cases: backend/internal/x/testdata/none.json.\nexport function rule() {}\n"}, None),
+           ("shared cases only Go runs",
+            {"backend/internal/x/x.go": GO_FILE + "// rule: twin of the browser's rule; shared cases: backend/internal/x/testdata/c.json.\nfunc rule() {}\n",
+             "backend/internal/x/testdata/c.json": "{}\n",
+             "backend/internal/x/x_test.go": GO_FILE + 'var f = "testdata/c.json"\n'}, None)],
+          [("both sides run the shared cases",
+            {"backend/internal/x/x.go": GO_FILE + "// rule: twin of the browser's rule; shared cases: backend/internal/x/testdata/c.json.\nfunc rule() {}\n",
+             "frontend/src/lib/x.ts": "/**\n * The rule. Twin of the server's rule (backend/internal/x/x.go);\n * shared cases: backend/internal/x/testdata/c.json.\n */\nexport function rule() {}\n",
+             "backend/internal/x/testdata/c.json": "{}\n",
+             "backend/internal/x/x_test.go": GO_FILE + 'var f = "testdata/c.json"\n',
+             "frontend/src/lib/x.test.ts": "import c from '../../../backend/internal/x/testdata/c.json';\n"}, None),
+           ("a browser twin of CSS", {"frontend/src/lib/y.ts": "/** Twin of app.css --tick-room. */\nexport const R = 8;\n"}, None)],
+          "Give the rule one shared file of cases that both the Go and the browser's tests run, and name it in "
+          "each copy's `Twin of` comment as `shared cases: <path>.json` (decision 16). A list is never a twin: "
+          "generate it (npm run twins)."),
     Guard("one-time-zone", "tenet 13", "Go in backend/ and helper/ (but the one helper, internal/hopstime, and the helper program's internal/utcstamp); the one date module",
           "frontend formatting outside dateTime.ts (dateTimeGuard refuses it); times built from parts in SQL; "
           "a Go time's own text (.String(), %v/%s) when the time comes through a name the file doesn't declare as "
