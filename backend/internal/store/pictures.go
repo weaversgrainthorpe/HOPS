@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -23,8 +24,8 @@ import (
 // identical means the same fingerprint, never "looks the same" (owner: "it must be identical").
 //
 // The one door: every way a picture arrives (an upload, a page's own icon from Discovery, an import, a
-// restore, the upgrade) comes in through AddIcon / AddBackground (or their In forms, inside the
-// caller's transaction). The door never fetches anything (fetching is its callers' job, R1, tenet 10);
+// restore, the upgrade) comes in through AddIcon / AddBackground, or, when the caller also writes what
+// uses the picture, through WithPictures, whose transaction the door owns. The door never fetches anything (fetching is its callers' job, R1, tenet 10);
 // it takes bytes the caller already has. It:
 //  1. tells the picture's kind by its first bytes (never the name or what the caller says);
 //  2. fingerprints the bytes; if that fingerprint is already an entry in the list, it uses that entry
@@ -32,16 +33,24 @@ import (
 //     the file again only if it has gone from disk;
 //  3. otherwise writes the file (a temporary file, then renamed into place, so there is never a half
 //     file under a picture's name) and adds the picture_files row and the entry, in one transaction.
-//     If the rows can't be written, the file it wrote is removed again, so no file is left without its
-//     row and no row without its file.
+//     If the rows don't commit, a file it wrote is removed again unless a committed picture row needs
+//     it, so no file is left without its row and no row without its file.
 //
-// The sweep (SweepPictures) deletes a picture's row and file when no icon, no background and no backup
+// Files and the database: filesMu makes the door's file work, the end of an add and the sweep's
+// removals take turns, but it is NEVER held across a database call (HOPS has one database connection,
+// so a lock held while waiting for it could wait for ever). Instead each file has a turn count (gens):
+// a decision made from the database outside the lock stands only if no add touched the file meanwhile.
+//
+// The sweep (Sweep) deletes a picture's row and file when no icon, no background and no backup
 // uses its fingerprint.
 
 // Pictures is one data folder's pictures/ folder and its door.
 type Pictures struct {
 	dir string
 	ops fileOps
+	// Test hooks, nil in HOPS: beforeFinish runs after an add's transaction ends and before its files
+	// are settled; afterSweepRows runs after the sweep's rows are gone and before its files go.
+	beforeFinish, afterSweepRows func()
 }
 
 // fileOps are the file operations the store makes, so a test can make one fail.
@@ -52,6 +61,7 @@ type fileOps struct {
 	rename     func(from, to string) error
 	remove     func(path string) error
 	stat       func(path string) (os.FileInfo, error)
+	syncDir    func(dir string) error
 }
 
 var osOps = fileOps{
@@ -61,6 +71,7 @@ var osOps = fileOps{
 	rename:     os.Rename,
 	remove:     os.Remove,
 	stat:       os.Stat,
+	syncDir:    syncDir,
 }
 
 // NewPictures is the pictures folder dir (the data folder's pictures/). It is made when the first
@@ -111,55 +122,104 @@ type pictureList struct {
 
 var (
 	iconList = pictureList{table: "icons", categories: IconCategories, uploads: "uploads", yourWords: "Your icons",
-		media: []string{"image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"}}
+		media: imagesOnly(PictureMediaTypes)}
 	backgroundList = pictureList{table: "backgrounds", categories: BackgroundCategories, uploads: "uploaded",
 		yourWords: "Your backgrounds", media: PictureMediaTypes}
 )
 
+// imagesOnly is the picture kinds that are images (an icon is never a video).
+func imagesOnly(kinds []string) []string {
+	var out []string
+	for _, k := range kinds {
+		if strings.HasPrefix(k, "image/") {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // AddIcon brings a picture in as an icon of yours, in a transaction of its own.
 func (p *Pictures) AddIcon(ctx context.Context, db *sql.DB, in NewPicture) (*Added, error) {
-	return p.addAlone(ctx, db, iconList, in)
+	var a *Added
+	err := p.WithPictures(ctx, db, func(_ *sql.Tx, add *Adder) (err error) {
+		a, err = add.Icon(in)
+		return err
+	})
+	return a, err
 }
 
 // AddBackground brings a picture in as a background of yours, in a transaction of its own.
 func (p *Pictures) AddBackground(ctx context.Context, db *sql.DB, in NewPicture) (*Added, error) {
-	return p.addAlone(ctx, db, backgroundList, in)
+	var a *Added
+	err := p.WithPictures(ctx, db, func(_ *sql.Tx, add *Adder) (err error) {
+		a, err = add.Background(in)
+		return err
+	})
+	return a, err
 }
 
-// AddIconIn is AddIcon inside the caller's transaction (an import, a restore, Discovery's Add, which
-// also write what uses the picture). The caller MUST call the Pending's Done once its transaction has
-// committed or rolled back: a file the door wrote is removed again if it didn't commit.
-func (p *Pictures) AddIconIn(ctx context.Context, tx *sql.Tx, in NewPicture) (*Added, *Pending, error) {
-	return p.add(ctx, tx, iconList, in)
+// An Adder brings pictures in through the door inside one WithPictures transaction.
+type Adder struct {
+	p       *Pictures
+	ctx     context.Context
+	tx      *sql.Tx
+	pending []*pending
+	closed  bool
 }
 
-// AddBackgroundIn is AddBackground inside the caller's transaction (see AddIconIn).
-func (p *Pictures) AddBackgroundIn(ctx context.Context, tx *sql.Tx, in NewPicture) (*Added, *Pending, error) {
-	return p.add(ctx, tx, backgroundList, in)
+// Icon brings a picture in as an icon of yours, in the WithPictures transaction.
+func (a *Adder) Icon(in NewPicture) (*Added, error) { return a.add(iconList, in) }
+
+// Background brings a picture in as a background of yours, in the WithPictures transaction.
+func (a *Adder) Background(in NewPicture) (*Added, error) { return a.add(backgroundList, in) }
+
+func (a *Adder) add(list pictureList, in NewPicture) (*Added, error) {
+	if a.closed {
+		return nil, failure(addFailed, "adding a picture after its transaction ended", errors.New("adder used after WithPictures returned"))
+	}
+	added, pend, err := a.p.add(a.ctx, a.tx, list, in)
+	if pend != nil {
+		a.pending = append(a.pending, pend)
+	}
+	return added, err
 }
 
-func (p *Pictures) addAlone(ctx context.Context, db *sql.DB, list pictureList, in NewPicture) (*Added, error) {
+// WithPictures runs fn in one transaction that the door owns: an import, a restore or Discovery's Add
+// brings pictures in with add and writes what uses them with tx. If fn returns nil the transaction
+// commits; otherwise (or if fn panics) it rolls back. Either way the door then settles every file it
+// touched: a file it wrote stays only if a committed picture row needs it. Nothing is left to the
+// caller to remember.
+func (p *Pictures) WithPictures(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx, add *Adder) error) (err error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, failure(addFailed, "starting to add the picture", err)
+		return failure(addFailed, "starting to add the picture", err)
 	}
-	a, pend, err := p.add(ctx, tx, list, in)
-	if err != nil {
-		_ = tx.Rollback() // the error being returned says what failed; the rollback undoes every write
-		pend.Done(false)
-		return nil, err
+	add := &Adder{p: p, ctx: ctx, tx: tx}
+	committed := false
+	defer func() {
+		r := recover()
+		add.closed = true
+		if !committed {
+			_ = tx.Rollback() // the error being returned (or the panic) says what failed; the rollback undoes every write
+		}
+		p.finish(ctx, db, add.pending, committed)
+		if r != nil {
+			panic(r)
+		}
+	}()
+	if err := fn(tx, add); err != nil {
+		return err
 	}
 	if err := tx.Commit(); err != nil {
-		pend.Done(false)
-		return nil, failure(addFailed, "committing the picture", err)
+		return failure(addFailed, "committing the picture", err)
 	}
-	pend.Done(true)
-	return a, nil
+	committed = true
+	return nil
 }
 
-// add is the door, inside transaction q. The Pending is never nil.
-func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewPicture) (*Added, *Pending, error) {
-	pend := &Pending{}
+// add is the door, inside transaction q. The pending, when not nil, is a file the door touched.
+func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewPicture) (*Added, *pending, error) {
+	var pend *pending
 	if len(in.Bytes) == 0 {
 		return nil, pend, refusedAdd(pictureEmpty, "no bytes")
 	}
@@ -221,60 +281,72 @@ ON CONFLICT (sha256) DO NOTHING`, sha, media, len(in.Bytes), now); err != nil {
 	return &Added{ID: id, Ref: YoursRef(id), Name: name}, pend, nil
 }
 
-// The files the door is still working on: a file here may have a row that isn't committed yet, so the
-// sweep never removes it. filesMu also makes the door's check-and-write and the sweep's removals take
-// turns.
+// The files the door is working on. inFlight: a file here may have a row that isn't committed yet, so
+// neither the sweep nor Check database touches it. gens: how many times an add has touched each file,
+// so a decision taken from the database outside filesMu can tell whether an add came between.
 var (
 	filesMu  sync.Mutex
-	inFlight = map[string]int{} // a picture file's path → how many adds are working on it
+	inFlight = map[string]int{}    // a picture file's path → how many adds are working on it
+	gens     = map[string]uint64{} // a picture file's path → how many times an add has touched it
 )
 
-// Pending is a picture file the door is working on, until the transaction that adds its row ends.
-type Pending struct {
-	path  string
-	wrote bool // the door wrote the file (it wasn't there), so it goes if the rows don't commit
-	ops   fileOps
-	done  bool
+// pending is a picture file an add touched, until its transaction ends.
+type pending struct {
+	path, sha string
+	wrote     bool // the door wrote the file (it wasn't there)
 }
 
-// Done ends the door's work on the file: committed says whether the transaction holding its rows
-// committed. If it didn't, a file the door wrote is removed again. It is safe to call more than once,
-// and on a Pending with no file.
-func (pd *Pending) Done(committed bool) {
-	if pd == nil || pd.path == "" || pd.done {
-		return
+// finish settles the files of an add whose transaction has ended (committed or not). A file the door
+// wrote for rows that didn't commit is removed, but only when no committed picture row needs it and
+// no other add touched it meanwhile; one that can't be removed is a file with no row, which Check
+// database lists.
+func (p *Pictures) finish(ctx context.Context, db *sql.DB, pend []*pending, committed bool) {
+	if p.beforeFinish != nil {
+		p.beforeFinish()
 	}
-	pd.done = true
-	filesMu.Lock()
-	defer filesMu.Unlock()
-	if inFlight[pd.path]--; inFlight[pd.path] <= 0 {
-		delete(inFlight, pd.path)
-	}
-	if !committed && pd.wrote && inFlight[pd.path] == 0 {
-		// The rows were never stored: the file goes with them. If it can't be removed it is a file with
-		// no row, which Check database lists (FilesWithNoRow) with Delete; nothing uses it.
-		_ = pd.ops.remove(pd.path) // a file left behind is listed by Check database (FilesWithNoRow)
+	for _, pd := range pend {
+		filesMu.Lock()
+		g := gens[pd.path]
+		filesMu.Unlock()
+		remove := false
+		if !committed && pd.wrote {
+			var n int
+			// Asked outside filesMu (never hold it across a database call). If the database can't
+			// answer, the file stays: a file with no row is found by Check database; a row whose file
+			// was removed by mistake would not be safe.
+			err := db.QueryRowContext(ctx, `SELECT count(*) FROM picture_files WHERE sha256 = ?`, pd.sha).Scan(&n)
+			remove = err == nil && n == 0
+		}
+		filesMu.Lock()
+		if inFlight[pd.path]--; inFlight[pd.path] <= 0 {
+			delete(inFlight, pd.path)
+		}
+		if remove && inFlight[pd.path] == 0 && gens[pd.path] == g {
+			_ = p.ops.remove(pd.path) // a file left behind has no row: Check database lists it (NoRow)
+		}
+		filesMu.Unlock()
 	}
 }
 
 // ensureFile makes sure the picture's file is in the folder, writing it if it isn't, and marks it as
-// being worked on.
-func (p *Pictures) ensureFile(sha, media string, b []byte) (*Pending, error) {
+// being worked on. It makes no database call (it holds filesMu).
+func (p *Pictures) ensureFile(sha, media string, b []byte) (*pending, error) {
 	path := p.path(sha, media)
 	filesMu.Lock()
 	defer filesMu.Unlock()
-	pend := &Pending{path: path, ops: p.ops}
+	pd := &pending{path: path, sha: sha}
 	if _, err := p.ops.stat(path); err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
-			return &Pending{}, failure(addFailed, "checking for the picture's file", err)
+			return nil, failure(addFailed, "checking for the picture's file", err)
 		}
 		if err := p.writeFile(path, b); err != nil {
-			return &Pending{}, err
+			return nil, err
 		}
-		pend.wrote = true
+		pd.wrote = true
 	}
 	inFlight[path]++
-	return pend, nil
+	gens[path]++
+	return pd, nil
 }
 
 // writeFile writes b to path through a temporary file in the same folder, renamed into place once it
@@ -290,7 +362,7 @@ func (p *Pictures) writeFile(path string, b []byte) error {
 	tmp := f.Name()
 	fail := func(step string, err error) error {
 		_ = f.Close()         // already failing; the error returned says why
-		_ = p.ops.remove(tmp) // a leftover temporary file is listed by Check database (FilesWithNoRow)
+		_ = p.ops.remove(tmp) // a leftover temporary file is listed by Check database (NoRow)
 		return failure(pictureWriteFailed, step, err)
 	}
 	n, err := p.ops.write(f, b)
@@ -304,14 +376,36 @@ func (p *Pictures) writeFile(path string, b []byte) error {
 		return fail("writing the picture's file to disk", err)
 	}
 	if err := f.Close(); err != nil {
-		_ = p.ops.remove(tmp) // a leftover temporary file is listed by Check database (FilesWithNoRow)
+		_ = p.ops.remove(tmp) // a leftover temporary file is listed by Check database (NoRow)
 		return failure(pictureWriteFailed, "closing the picture's file", err)
 	}
 	if err := p.ops.rename(tmp, path); err != nil {
-		_ = p.ops.remove(tmp) // a leftover temporary file is listed by Check database (FilesWithNoRow)
+		_ = p.ops.remove(tmp) // a leftover temporary file is listed by Check database (NoRow)
 		return failure(pictureWriteFailed, "putting the picture's file in place", err)
 	}
+	// The folder too, so a power cut (a Pi on an SD card) can't lose the file after its row commits.
+	if err := p.ops.syncDir(p.dir); err != nil {
+		_ = p.ops.remove(path) // its row isn't written yet; a file left behind is listed by Check database
+		return failure(pictureWriteFailed, "writing the pictures folder to disk", err)
+	}
 	return nil
+}
+
+// syncDir writes a folder's list of files to disk. Windows can't sync a folder (its file systems
+// record a rename in their own journal), so there it does nothing.
+func syncDir(dir string) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	d, err := os.Open(filepath.Clean(dir))
+	if err != nil {
+		return err
+	}
+	if err := d.Sync(); err != nil {
+		_ = d.Close() // already failing; the error returned says why
+		return err
+	}
+	return d.Close()
 }
 
 // pictureKind is the kind of picture b is, by its first bytes, or "" for anything HOPS can't use.

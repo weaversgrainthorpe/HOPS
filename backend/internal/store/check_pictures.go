@@ -59,11 +59,19 @@ type PictureEntryUses struct {
 	Uses  []Use
 }
 
-// Plain says what the problem is, where, and what to do (R4, R5).
+// Plain says what the problem is, where, and what to do (R4, R5), in words for the case: an icon's
+// missing picture shows HOPS's generic icon, a background's shows what's behind, and a picture only
+// backups need is kept for them, with nothing on a dashboard to change. missing is false for a file
+// that changed on disk (a full check).
 func (p PictureProblem) Plain(missing bool) string {
 	what := "its picture file has gone from HOPS's data folder"
 	if !missing {
 		what = "its picture file has changed on disk since HOPS stored it"
+	}
+	if len(p.Entries) == 0 {
+		return fmt.Sprintf("A picture %s; nothing on a dashboard uses it. HOPS keeps it for the %d %s that need it, so there is "+
+			"nothing to remove. To be rid of it, delete %s on Settings › Backups", strings.TrimPrefix(what, "its picture file "),
+			p.Backups, plural(p.Backups, "backup", "backups"), plural(p.Backups, "that backup", "those backups"))
 	}
 	var parts []string
 	for _, e := range p.Entries {
@@ -71,16 +79,18 @@ func (p PictureProblem) Plain(missing bool) string {
 		if len(e.Uses) > 0 {
 			s += "; it is used by " + usesPhrase(e.Uses, 0)
 		}
+		if e.Table == "backgrounds" {
+			s += ". Remove it (HOPS then shows what's behind), or add the same picture again"
+		} else {
+			s += ". Remove it (HOPS then shows its generic icon), or add the same picture again"
+		}
 		parts = append(parts, s)
-	}
-	if len(parts) == 0 {
-		parts = append(parts, fmt.Sprintf("a picture only a backup needs: %s", what))
 	}
 	s := strings.Join(parts, ". ")
 	if p.Backups > 0 {
-		s += fmt.Sprintf(". %d %s need it", p.Backups, plural(p.Backups, "backup", "backups"))
+		s += fmt.Sprintf(". %d %s also need it", p.Backups, plural(p.Backups, "backup", "backups"))
 	}
-	return s + ". Remove it (HOPS shows its generic icon, or what's behind), or add the same picture again"
+	return s
 }
 
 // UnknownBuiltIn is a built-in key this HOPS doesn't have, and where it is used.
@@ -176,8 +186,18 @@ func (p *Pictures) Check(ctx context.Context, db *sql.DB, full bool) (*PictureCh
 		}
 	}
 
-	// Every file: its row there.
+	// Every file: its row there. Read under filesMu (no database call while it is held), leaving out
+	// the files an add is still working on: their rows may not be committed yet. An add writes its
+	// temporary file while holding filesMu, so a temporary file seen here is a leftover, not one in use.
+	filesMu.Lock()
 	entries, err := os.ReadDir(p.dir)
+	busy := map[string]bool{}
+	for path, n := range inFlight {
+		if n > 0 && filepath.Dir(path) == p.dir {
+			busy[filepath.Base(path)] = true
+		}
+	}
+	filesMu.Unlock()
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		// No folder yet: no files (every row's file is then missing, found above).
@@ -186,7 +206,7 @@ func (p *Pictures) Check(ctx context.Context, db *sql.DB, full bool) (*PictureCh
 	}
 	for _, e := range entries {
 		out.CheckedFiles++
-		if !known[e.Name()] {
+		if !known[e.Name()] && !busy[e.Name()] {
 			out.NoRow = append(out.NoRow, e.Name())
 		}
 	}

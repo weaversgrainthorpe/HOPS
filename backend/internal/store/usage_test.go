@@ -268,16 +268,11 @@ func TestSweepInFlightAndFailures(t *testing.T) {
 	if _, err := db.Exec(`DELETE FROM icons`); err != nil {
 		t.Fatal(err)
 	}
-	// An add of the same picture is under way in another transaction.
-	tx, err := db.BeginTx(ctx, nil)
+	// An add of the same picture is under way (its transaction not ended yet).
+	pd, err := p.ensureFile(sha, "image/png", b)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pend, err := p.ensureFile(sha, "image/png", b)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = tx.Rollback()
 	swept, err := p.Sweep(ctx, db)
 	if err != nil {
 		t.Fatal(err)
@@ -285,7 +280,7 @@ func TestSweepInFlightAndFailures(t *testing.T) {
 	if len(swept.Removed) != 0 || len(pictureFiles(t, p.Dir())) != 1 {
 		t.Fatalf("the sweep removed a file an add is working on: %+v", swept)
 	}
-	pend.Done(true)
+	p.finish(ctx, db, []*pending{pd}, true)
 	// A second picture whose file can't be deleted: listed with plain words.
 	if _, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("stuck"), Name: "S"}); err != nil {
 		t.Fatal(err)

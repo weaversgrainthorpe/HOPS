@@ -274,35 +274,57 @@ func TestDoorRowFailsAfterTheFile(t *testing.T) {
 	}
 }
 
-// Inside the caller's transaction (an import, a restore, Discovery's Add): the file stays only if the
-// caller's transaction commits.
+// Inside a WithPictures transaction (an import, a restore, Discovery's Add): the file stays only if the
+// transaction commits; a panic in the caller's work rolls back and settles the file too.
 func TestDoorInsideTheCallersTransaction(t *testing.T) {
 	ctx := context.Background()
 	db, p := created(t), newPictures(t)
-	for _, commit := range []bool{false, true} {
-		tx, err := db.BeginTx(ctx, nil)
-		if err != nil {
-			t.Fatal(err)
+	b := pngBytes("tx")
+	stop := errors.New("the caller's own work failed")
+	var a *Added
+	err := p.WithPictures(ctx, db, func(tx *sql.Tx, add *Adder) (err error) {
+		if a, err = add.Icon(NewPicture{Bytes: b, Name: "In"}); err != nil {
+			return err
 		}
-		b := pngBytes("tx")
-		a, pend, err := p.AddIconIn(ctx, tx, NewPicture{Bytes: b, Name: "In"})
-		if err != nil {
-			t.Fatal(err)
+		return stop
+	})
+	if !errors.Is(err, stop) || len(pictureFiles(t, p.Dir())) != 0 || count(t, db, `SELECT count(*) FROM icons WHERE id = ?`, a.ID) != 0 {
+		t.Fatalf("rolled back: %v, files %v", err, pictureFiles(t, p.Dir()))
+	}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("the panic didn't come through")
+			}
+		}()
+		_ = p.WithPictures(ctx, db, func(tx *sql.Tx, add *Adder) error {
+			if _, err := add.Icon(NewPicture{Bytes: b, Name: "In"}); err != nil {
+				t.Fatal(err)
+			}
+			panic("the caller's own work panicked")
+		})
+	}()
+	filesMu.Lock()
+	left := len(inFlight)
+	filesMu.Unlock()
+	if left != 0 || len(pictureFiles(t, p.Dir())) != 0 || count(t, db, `SELECT count(*) FROM icons`) != 0 {
+		t.Fatalf("after a panic: %d files still in flight, files %v", left, pictureFiles(t, p.Dir()))
+	}
+	// The connection was given back: this would wait for ever on HOPS's one connection otherwise.
+	var adder *Adder
+	err = p.WithPictures(ctx, db, func(tx *sql.Tx, add *Adder) (err error) {
+		adder = add
+		if a, err = add.Icon(NewPicture{Bytes: b, Name: "In"}); err != nil {
+			return err
 		}
-		if commit {
-			err = tx.Commit()
-		} else {
-			err = tx.Rollback()
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		pend.Done(commit)
-		files := pictureFiles(t, p.Dir())
-		rows := count(t, db, `SELECT count(*) FROM icons WHERE id = ?`, a.ID)
-		if commit != (len(files) == 1) || commit != (rows == 1) {
-			t.Fatalf("commit %v: files %v, rows %d", commit, files, rows)
-		}
+		_, err = tx.ExecContext(ctx, `UPDATE icons SET name = 'Used' WHERE id = ?`, a.ID)
+		return err
+	})
+	if err != nil || len(pictureFiles(t, p.Dir())) != 1 || count(t, db, `SELECT count(*) FROM icons WHERE name = 'Used'`) != 1 {
+		t.Fatalf("committed: %v, files %v", err, pictureFiles(t, p.Dir()))
+	}
+	if _, err := adder.Icon(NewPicture{Bytes: pngBytes("late"), Name: "Late"}); err == nil {
+		t.Fatal("an adder worked after its transaction ended")
 	}
 }
 

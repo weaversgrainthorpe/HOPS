@@ -471,23 +471,38 @@ func (p *Pictures) sweep(ctx context.Context, db *sql.DB, only []string) *Swept 
 		out.Failed = failure(changeFailed, "sweeping the pictures nothing uses", err)
 		return out
 	}
+	if p.afterSweepRows != nil {
+		p.afterSweepRows()
+	}
+	// Each file's turn count first (under filesMu, no database call), then whether its row came back
+	// (a database call, outside filesMu), then the removals (under filesMu, no database call): a file
+	// goes only if no add is working on it, none touched it since, and its row is still gone.
+	paths := make([]string, len(goneRows))
+	turn := make([]uint64, len(goneRows))
 	filesMu.Lock()
-	defer filesMu.Unlock()
-	for _, g := range goneRows {
-		path := p.path(g.sha, g.media)
-		if inFlight[path] > 0 {
-			continue // an add is bringing this picture in again; its row comes with it
-		}
+	for i, g := range goneRows {
+		paths[i] = p.path(g.sha, g.media)
+		turn[i] = gens[paths[i]]
+	}
+	filesMu.Unlock()
+	back := make([]bool, len(goneRows))
+	for i, g := range goneRows {
 		var again int
 		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM picture_files WHERE sha256 = ?`, g.sha).Scan(&again); err != nil {
 			out.NotRemoved = append(out.NotRemoved, NotRemoved{File: fileName(g.sha, g.media), Plain: notRemovedWords,
 				Detail: "checking the picture wasn't added again: " + err.Error()})
+			back[i] = true // not known: keep the file
 			continue
 		}
-		if again > 0 {
-			continue // added again since: it is needed
+		back[i] = again > 0 // added again since: it is needed
+	}
+	filesMu.Lock()
+	defer filesMu.Unlock()
+	for i, g := range goneRows {
+		if back[i] || inFlight[paths[i]] > 0 || gens[paths[i]] != turn[i] {
+			continue // an add has it, or brought it in again; its row comes with it
 		}
-		if err := p.ops.remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := p.ops.remove(paths[i]); err != nil && !errors.Is(err, os.ErrNotExist) {
 			out.NotRemoved = append(out.NotRemoved, NotRemoved{File: fileName(g.sha, g.media), Plain: notRemovedWords, Detail: err.Error()})
 			continue
 		}

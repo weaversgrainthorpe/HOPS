@@ -19,6 +19,7 @@ func openTest(t *testing.T) *sql.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
+	db.SetMaxOpenConns(1) // one connection, as HOPS keeps it (database.Open), so a test can't pass on a second
 	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
