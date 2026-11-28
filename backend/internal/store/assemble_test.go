@@ -39,7 +39,7 @@ INSERT INTO icons (id, builtin_key, colour, added_at) VALUES (2, 'mdi:plex', '#a
 INSERT INTO icons (id, picture_sha256, name, category_id, added_at) VALUES (3, '` + sha1 + `', 'My NAS', 1, 1);
 INSERT INTO backgrounds (id, builtin_key, added_at) VALUES (1, 'preset:tech-lines.jpg', 1);
 INSERT INTO backgrounds (id, picture_sha256, name, category_id, added_at) VALUES (2, '` + sha2 + `', 'Garden', 1, 1);
-INSERT INTO helpers (id, name, secret_hash, paired_at) VALUES ('h1', 'Box', x'00', 1);
+INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('h1', 'Box', x'00', 1, 1);
 INSERT INTO dashboards (id, name, path, position, revision, admin_only, new_item_size, header_left_text, header_title,
   header_title_text, status_checks_enabled, status_interval_minutes, animated_folder_backgrounds)
   VALUES ('d1', 'Home', '/home', 0, 7, 1, 'large', 'Left', 'own', 'Middle', 0, 5, 1);

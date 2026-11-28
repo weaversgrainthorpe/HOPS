@@ -205,7 +205,7 @@ func TestForcedFailureCoversEveryKindOfWrite(t *testing.T) {
 	for _, sc := range scenarios {
 		fresh := func() (*sql.DB, *Dashboard, int64) {
 			db := created(t)
-			if _, err := db.Exec(`INSERT INTO helpers (id, name, secret_hash, paired_at) VALUES ('h1', 'A', x'00', 1)`); err != nil {
+			if _, err := db.Exec(`INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('h1', 'A', x'00', 1, 1)`); err != nil {
 				t.Fatal(err)
 			}
 			d, base := sc.setup(t, db)

@@ -24,7 +24,7 @@ var fixture = []string{
 	`INSERT INTO backgrounds VALUES (1, NULL, '` + shaB + `', 'Beach', 1, 1), (2, 'preset:sunset.jpg', NULL, NULL, NULL, 1)`,
 	`INSERT INTO dashboards VALUES ('d1', 'Home', '/home', 0, 1, 0, 'medium', 'Left', 'own', 'My title', 0, 5, 10, 15, 1)`,
 	`INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d2', 'Media', '/media', 1, 1)`,
-	`INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 1, 'linux', 'amd64', '1.0.0', 'hops')`,
+	`INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 3, 3, 1, 'linux', 'amd64', '1.0.0', 'hops')`,
 	`INSERT INTO tabs VALUES ('t1', 'd1', 0, 'Main', 'icon', 1, '#123', '#456', 0.5, 0.5, 0.5, 'auto', 0)`,
 	`INSERT INTO items VALUES ('f1', 'folder', 't1', NULL, 0, 0, 0, 'medium', 'Media', NULL, NULL, NULL, '#111', '#222', 0.5, 0.5, 0.5, 'light')`,
 	`INSERT INTO folders VALUES ('f1', 'folder', 1, 8, 8, 'medium', 'one', NULL, NULL, 'folder-flat', 'left', 'contents', 1, 0)`,
@@ -222,6 +222,8 @@ var tableCases = []badCase{
 	{"version_check: latest_version and latest_url set together", "version_check", "", "latest_url = NULL"},
 	{"version_check: latest_version and latest_url set together", "version_check", "", "latest_version = NULL, latest_known_at = NULL"},
 	{"helpers: last_hello_at and hello_protocol set together", "helpers", "", "hello_protocol = NULL"},
+	{"helpers: last_hello_at and hello_protocol set together", "helpers", "", "last_hello_at = NULL"},
+	{"helpers: a helper that said hello has connected", "helpers", "", "last_seen_at = NULL"},
 	{"picture_removals: file_name set exactly for an import", "picture_removals", "", "event = 'upgrade'"},
 	{"picture_removals: file_name set exactly for an import", "picture_removals", "", "file_name = NULL"},
 	// §2.11
@@ -391,8 +393,9 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	}
 	// Every CHECK of design §2 for these tables. A rule dropped from the schema would take its own
 	// generated cases with it, so the number is pinned: a change here is a change to the design.
-	if len(names) != 367 {
-		t.Errorf("the schema has %d named rules, the design 367", len(names))
+	// 368: phase 1.8 added "a helper that said hello has connected" (owner, 2026-11-28: "Keep "last seen"").
+	if len(names) != 368 {
+		t.Errorf("the schema has %d named rules, the design 368", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

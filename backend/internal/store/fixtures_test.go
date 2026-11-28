@@ -523,7 +523,7 @@ func (m *fixtureMapper) item(x *obj, raw configdoc.Obj, tabLevel bool) *Item {
 			}
 		}
 		if !m.helpers[s.Computer] {
-			if _, err := m.db.Exec(`INSERT INTO helpers (id, name, secret_hash, paired_at) VALUES (?, 'Test', x'00', 1)`, s.Computer); err != nil {
+			if _, err := m.db.Exec(`INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES (?, 'Test', x'00', 1, 1)`, s.Computer); err != nil {
 				m.t.Fatal(err)
 			}
 			m.helpers[s.Computer] = true

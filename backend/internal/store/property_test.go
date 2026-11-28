@@ -296,7 +296,7 @@ func TestPropertyRandomTreesRoundTrip(t *testing.T) {
 	for round := range rounds {
 		g := &gen{r: rand.New(rand.NewPCG(uint64(round), 2026))}
 		db := created(t)
-		if _, err := db.Exec(`INSERT INTO helpers (id, name, secret_hash, paired_at) VALUES ('h1', 'A', x'00', 1), ('h2', 'B', x'00', 1)`); err != nil {
+		if _, err := db.Exec(`INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('h1', 'A', x'00', 1, 1), ('h2', 'B', x'00', 1, 1)`); err != nil {
 			t.Fatal(err)
 		}
 		a, b := g.dashboard("a"), g.dashboard("b")

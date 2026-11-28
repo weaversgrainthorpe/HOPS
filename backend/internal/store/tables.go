@@ -506,7 +506,14 @@ func helpersTable() Table {
 		length("id", "TEXT PRIMARY KEY", 1, 64),
 		notBlank("name", "TEXT NOT NULL"),
 		col("secret_hash", "BLOB NOT NULL"),
+		// added_at: its first pairing, never changed; paired_at moves on whenever it pairs again under the
+		// same id (owner, 2026-11-28: "Keep "added" (Recommended)": the page's "added <day>" and its
+		// same-name note go by it).
+		col("added_at", "INTEGER NOT NULL"),
 		col("paired_at", "INTEGER NOT NULL"),
+		// last_seen_at: when its link last opened or closed (owner, 2026-11-28: "Keep "last seen"
+		// (Recommended)"); empty = has never connected.
+		col("last_seen_at", "INTEGER"),
 		col("last_hello_at", "INTEGER"), // empty = has never said hello
 		atLeast("hello_protocol", "INTEGER", 1),
 		col("hello_os", "TEXT"),
@@ -514,7 +521,10 @@ func helpersTable() Table {
 		col("hello_version", "TEXT"),
 		col("hello_account", "TEXT"),
 	},
-		Checks: []Check{{"last_hello_at and hello_protocol set together", "(last_hello_at IS NULL) = (hello_protocol IS NULL)"}}}
+		Checks: []Check{
+			{"last_hello_at and hello_protocol set together", "(last_hello_at IS NULL) = (hello_protocol IS NULL)"},
+			{"a helper that said hello has connected", "last_hello_at IS NULL OR last_seen_at IS NOT NULL"},
+		}}
 }
 
 func helperCodesTable() Table {

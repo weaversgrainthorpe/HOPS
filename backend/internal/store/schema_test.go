@@ -111,8 +111,10 @@ var wantTables = map[string]string{
 	"server_secrets": "name TEXT, value BLOB, created_at INTEGER",
 	"version_check": "id INTEGER, last_try_at INTEGER, last_try TEXT, failure_detail TEXT, latest_version TEXT, " +
 		"latest_url TEXT, latest_known_at INTEGER",
-	// §2.12
-	"helpers": "id TEXT, name TEXT, secret_hash BLOB, paired_at INTEGER, last_hello_at INTEGER, " +
+	// §2.12, with added_at and last_seen_at (owner, 2026-11-28: "Keep "added" (Recommended)", "Keep "last seen"
+	// (Recommended)")
+	"helpers": "id TEXT, name TEXT, secret_hash BLOB, added_at INTEGER, paired_at INTEGER, last_seen_at INTEGER, " +
+		"last_hello_at INTEGER, " +
 		"hello_protocol INTEGER, hello_os TEXT, hello_arch TEXT, hello_version TEXT, hello_account TEXT",
 	"helper_codes":     "hash BLOB, expires_at INTEGER, used_at INTEGER",
 	"helper_move_keys": "helper_id TEXT, public_key BLOB",
