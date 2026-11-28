@@ -34,7 +34,7 @@ func v2GlobalLines(globals []configdoc.V2Global, from v2GlobalSource) []string {
 		case configdoc.V2ThemeMode:
 			out = append(out, fmt.Sprintf("HOPS 2's light/dark setting (%q) was not carried over: HOPS 3 sets the look in each browser, in Theme Settings (the sun/moon button at the top of a dashboard).", g.Value))
 		case configdoc.V2CustomCSS:
-			where := "Your CSS is kept in the backup taken before the upgrade (Settings › Backups, the one ending pre-v3-migration)."
+			where := "Your CSS is kept in the backup taken before the upgrade (" + upgradeBackupPlace + ")."
 			if from == v2FromImport {
 				where = "Your CSS is still in the file you imported."
 			}

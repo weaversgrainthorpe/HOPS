@@ -586,8 +586,8 @@
   /** The safety backups before an upgrade: the move from HOPS 2, the 3.2 upgrade, and every later one. */
   const isUpgradeKind = (t: string | undefined) => t === 'pre-v3-migration' || t === 'pre-3.2-upgrade' || (t?.startsWith(UPGRADE_KIND_PREFIX) ?? false);
   const upgradeBackupWords = (t: string | undefined) =>
-    t === 'pre-v3-migration' ? 'the safety backup before the move from HOPS 2' :
-    t === 'pre-3.2-upgrade' ? 'the safety backup before the 3.2 upgrade' :
+    t === 'pre-v3-migration' ? 'the safety backup before the upgrade to HOPS 3' :
+    t === 'pre-3.2-upgrade' ? 'the safety backup before the upgrade to 3.2' :
     `the safety backup before the upgrade to ${t?.slice(UPGRADE_KIND_PREFIX.length)}`;
 
   function problemText(p: BackupProblem): string {

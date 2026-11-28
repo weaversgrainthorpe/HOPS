@@ -241,14 +241,13 @@ func run() bool {
 
 	// Bring the stored config to this build's form (archived + verified,
 	// all-or-nothing). Before anything is converted a protected backup is
-	// taken, so it holds the data as it was: "pre-v3-migration" for HOPS 2
-	// data (the rollback path to v2.2.1), "pre-3.2-upgrade" for a 3.0/3.1
-	// layout (the rollback path to 3.1.0); rotation never deletes either (see
-	// DEPLOY.md). At an upgrade it is the safety backup taken above, before
-	// the tables changed. If that backup fails nothing is converted. A bad
+	// taken, so it holds the data as it was (the rollback path to v2.2.1 for
+	// HOPS 2 data, to 3.1.0 for a 3.0/3.1 layout); rotation never deletes it
+	// (see DEPLOY.md). At an upgrade it is the safety backup taken above,
+	// "pre-upgrade-to-<release>", before the tables changed. If that backup fails nothing is converted. A bad
 	// document is NOT fatal: the failure is logged at ERROR and handed to the
 	// router so the UI can say so, and the next start tries again.
-	preMigrationBackup := preMigrationBackupFunc(backupManager, db, upgrade)
+	preMigrationBackup := preMigrationBackupFunc(backupManager, db, upgrade, version.String())
 	migration, backedUp, err := configdoc.MigrateWithBackup(db, preMigrationBackup)
 	if err != nil {
 		slog.Error("config migration could not run", "error", err)

@@ -20,10 +20,10 @@
 
 <!-- Full-page notice shown instead of the app while the stored config could
      not be migrated to v3. The server refuses config requests in this state;
-     restoring the pre-v3-migration backup in v3 would only be migrated again, so the remedy is
+     restoring the backup before the upgrade in v3 would only be migrated again, so the remedy is
      HOPS 2.2.1 (with that backup) and a report. A stored config that can't be read at all is
      not known to be HOPS 2 data, so no pre-v3 copy exists: a recent backup is the remedy. A 3.0/3.1
-     layout that could not be converted is untouched, with its pre-3.2-upgrade copy; if that copy
+     layout that could not be converted is untouched, with its backup before the upgrade; if that copy
      could not be taken, nothing was converted and no copy is claimed. -->
 <main class="migration-failed status-banner boxed tone-error" role="alert">
   <Icon icon="mdi:database-alert-outline" width="48" />
@@ -47,7 +47,7 @@
       anything.
     </p>
   {:else if $migrationFailureKind === 'layout-upgrade'}
-    <p>HOPS could not convert your dashboards to the new layout. Nothing was changed; a copy was saved first (Settings › Backups, the one ending pre-3.2-upgrade).</p>
+    <p>HOPS could not convert your dashboards to the new layout. Nothing was changed; a copy was saved first (Settings › Backups, the one named Before the upgrade to {__APP_VERSION__}).</p>
     <p>HOPS 3.1 still opens your data as before, so you can go back to it until this is fixed.</p>
   {:else if $migrationFailureKind === 'layout-upgrade-backup'}
     <p>
@@ -63,8 +63,8 @@
   {:else}
     <p>
       To keep using HOPS meanwhile, go back to HOPS 2.2.1. Before upgrading, HOPS saved a
-      complete copy of your HOPS 2 data in its backups folder (the file whose name ends in
-      <code>pre-v3-migration.db</code>), and HOPS 2.2.1 can restore it.
+      complete copy of your HOPS 2 data (Settings › Backups, the one named Before the upgrade to {__APP_VERSION__}),
+      and HOPS 2.2.1 can restore it: the Installation & Deployment Guide, Rolling back from 3.x to 2.2.1, says how.
     </p>
   {/if}
   <p>

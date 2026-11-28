@@ -221,7 +221,7 @@ func storedDocJSON(t *testing.T, db *sql.DB) string {
 // claims one. Neither points back to 2.2.1 or the pre-v3 copy.
 func TestMigrationHint_LayoutUpgrade(t *testing.T) {
 	up := migrationHint(configdoc.MigrationFailLayoutUpgrade)
-	if !strings.Contains(up, "a copy was saved first") || !strings.Contains(up, "pre-3.2-upgrade") {
+	if !strings.Contains(up, "a copy was saved first") || !strings.Contains(up, "Before the upgrade to 3.2") {
 		t.Errorf("layout-upgrade hint = %q", up)
 	}
 	bk := migrationHint(configdoc.MigrationFailLayoutUpgradeBackup)

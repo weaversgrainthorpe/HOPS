@@ -38,7 +38,8 @@ describe('backupKindWords', () => {
 			['startup', 'pre-config-update', 'manual', 'uploaded', 'pre-restore', 'pre-factory-reset', 'pre-v3-migration', 'pre-3.2-upgrade', 'my-typed-reason', '', undefined].map(backupKindWords)
 		).toEqual([
 			'When HOPS started', 'Before a change', 'You made it', 'Added from a file', 'Before a restore', 'Before a factory reset',
-			'Before the move from HOPS 2', 'Before the 3.2 upgrade', 'You made it', 'Other', 'Other'
+			// One name (owner, 2026-11-28): the older names on disk read as the upgrade they came before.
+			'Before the upgrade to HOPS 3', 'Before the upgrade to 3.2', 'You made it', 'Other', 'Other'
 		]);
 	});
 	// Task 199: the safety backup at every upgrade names the version it came before.

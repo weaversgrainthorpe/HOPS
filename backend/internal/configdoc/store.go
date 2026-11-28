@@ -268,24 +268,6 @@ func postBackupFailure(kind string, err error) MigrationResult {
 	return MigrationResult{Failed: true, Kind: kind, Detail: detail}
 }
 
-// ConversionBackupReason is the backup reason MigrateWithBackup will ask for
-// on this data ("pre-v3-migration" for HOPS 2 data, "pre-3.2-upgrade" for a
-// 3.0/3.1 layout), or "" when the stored config needs no conversion or can't
-// be read. It only reads, so the safety backup at an upgrade (Task 199) can
-// take the conversion's name before anything is changed.
-func ConversionBackupReason(q Querier) string {
-	doc, err := Load(q)
-	if errors.Is(err, ErrNotV3) {
-		return BackupReasonPreV3Migration
-	}
-	if err == nil {
-		if n, ok := LayoutVersionOf(doc); ok && n == UpgradesFromLayoutVersion {
-			return BackupReasonPreLayoutUpgrade
-		}
-	}
-	return ""
-}
-
 // MigrateWithBackup brings the stored document to this build's form, taking
 // a protected backup synchronously first whenever it will convert anything,
 // so the backup holds the data as it was. backup is called with the reason to

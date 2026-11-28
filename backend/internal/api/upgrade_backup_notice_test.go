@@ -14,9 +14,10 @@ import (
 func TestUpgradeBackupFailedNotice(t *testing.T) {
 	at := time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)
 	for trigger, names := range map[string]string{
-		"pre-upgrade-to-3.2.1":          "The safety backup before the upgrade to 3.2.1 failed",
-		database.PreLayoutUpgradeReason: "The safety backup before the 3.2 upgrade failed",
-		database.PreV3MigrationReason:   "The safety backup before the move from HOPS 2 failed",
+		"pre-upgrade-to-3.2.1": "The safety backup before the upgrade to 3.2.1 failed",
+		// Older names on disk read with the one name (owner, 2026-11-28).
+		database.PreLayoutUpgradeReason: "The safety backup before the upgrade to 3.2 failed",
+		database.PreV3MigrationReason:   "The safety backup before the upgrade to HOPS 3 failed",
 	} {
 		n := backupProblemWords(database.BackupProblem{Kind: database.ProblemBackupFailed, Trigger: trigger, At: at, Reason: "the disk is full"})
 		for _, want := range []string{names, "the disk is full", "tries again each time it starts", "Settings › Global settings", "Restart HOPS"} {

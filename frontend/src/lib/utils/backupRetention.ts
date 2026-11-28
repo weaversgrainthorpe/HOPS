@@ -45,10 +45,12 @@ export function backupKindWords(kind: string | undefined): string {
 			return 'Before a restore';
 		case 'pre-factory-reset':
 			return 'Before a factory reset';
+		// Every upgrade backup has one name (owner, 2026-11-28: "One name"); these older names, still on
+		// disk, read as the upgrade they came before.
 		case 'pre-v3-migration':
-			return 'Before the move from HOPS 2';
+			return 'Before the upgrade to HOPS 3';
 		case 'pre-3.2-upgrade':
-			return 'Before the 3.2 upgrade';
+			return 'Before the upgrade to 3.2';
 		case '':
 		case undefined:
 			return 'Other';

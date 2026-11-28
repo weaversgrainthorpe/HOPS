@@ -223,7 +223,7 @@ func TestUpgradeBackup_FailureRefusesConversionsAndStays(t *testing.T) {
 	if up.Taken || up.Err == nil {
 		t.Fatalf("got %+v, want a failure", up)
 	}
-	if err := preMigrationBackupFunc(bm, db, up)(up.Reason); err == nil {
+	if err := preMigrationBackupFunc(bm, db, up, "3.2.1")(up.Reason); err == nil {
 		t.Fatal("a conversion would go ahead without its backup")
 	}
 	if err := database.Migrate(db, dbPath); err != nil {
@@ -265,8 +265,9 @@ func TestUpgradeBackup_MergedWithTheConversionBackup(t *testing.T) {
 		config string
 		reason string
 	}{
-		"HOPS 2 data":      {`{"dashboards":[]}`, database.PreV3MigrationReason},
-		"3.0/3.1 layout":   {`{"schemaVersion":3,"layoutVersion":2,"dashboards":[]}`, database.PreLayoutUpgradeReason},
+		// One name (owner, 2026-11-28): every upgrade backup is "Before the upgrade to <version>".
+		"HOPS 2 data":      {`{"dashboards":[]}`, "pre-upgrade-to-3.2.1"},
+		"3.0/3.1 layout":   {`{"schemaVersion":3,"layoutVersion":2,"dashboards":[]}`, "pre-upgrade-to-3.2.1"},
 		"this HOPS's form": {"", "pre-upgrade-to-3.2.1"},
 	}
 	for name, c := range cases {
@@ -280,11 +281,11 @@ func TestUpgradeBackup_MergedWithTheConversionBackup(t *testing.T) {
 			if err := database.Migrate(db, dbPath); err != nil {
 				t.Fatal(err)
 			}
-			_, backedUp, err := configdoc.MigrateWithBackup(db, preMigrationBackupFunc(bm, db, up))
+			_, backedUp, err := configdoc.MigrateWithBackup(db, preMigrationBackupFunc(bm, db, up, "3.2.1"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if c.reason != "pre-upgrade-to-3.2.1" && !backedUp {
+			if c.config != "" && !backedUp {
 				t.Fatal("the conversion didn't count the upgrade backup as its own")
 			}
 			list := listed(t, bm)
@@ -310,5 +311,40 @@ func TestRecordVersionRan_FailureIsSaid(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("a failed record isn't said: %+v", bm.Problems())
+	}
+}
+
+// Task 199, round 2 (owner, 2026-11-28: "Release number changes only (Recommended)"): a backup only when
+// the release number changes; dev and test builds of the same release don't add one. The name carries the
+// release number; the full version that ran is still recorded.
+func TestUpgradeBackup_ReleaseNumberChangesOnly(t *testing.T) {
+	dbPath := olderData(t, "")
+	db, bm := openAsAtStart(t, dbPath)
+	if err := database.Migrate(db, dbPath); err != nil {
+		t.Fatal(err)
+	}
+	steps := []struct {
+		running string
+		reason  string // "" none
+	}{
+		{"3.1.0", "pre-upgrade-to-3.1.0"}, // no record: older data
+		{"3.2.0-rc1", "pre-upgrade-to-3.2.0"},
+		{"3.2.0-dev.123.ffffffff", ""},
+		{"3.2.0-dev.124.0aaaaaaa", ""},
+		{"3.2.0", ""},
+		{"3.2.1", "pre-upgrade-to-3.2.1"},
+	}
+	for _, st := range steps {
+		up := takeUpgradeBackup(bm, db, st.running)
+		if up.Err != nil || up.Reason != st.reason || up.Taken != (st.reason != "") {
+			t.Fatalf("%s: %+v, want reason %q", st.running, up, st.reason)
+		}
+		recordVersionRan(bm, db, up, st.running)
+		if v, _, _ := database.ReadVersionRan(db); v != st.running {
+			t.Fatalf("%s: recorded %q, want the full version", st.running, v)
+		}
+	}
+	if n := len(listed(t, bm)); n != 3 {
+		t.Fatalf("%d backups, want 3 (one per release)", n)
 	}
 }

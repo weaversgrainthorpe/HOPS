@@ -28,7 +28,7 @@ const (
 )
 
 // automaticReasons are the backups HOPS takes by itself: they start unpinned.
-// Anything else (the pre-v3-migration and pre-3.2-upgrade backups, a manual
+// Anything else (the safety backups before an upgrade, a manual
 // "Create", an upload, the safety backups taken when you click Restore or
 // Factory reset, or a name HOPS doesn't recognise) starts pinned. The admin
 // can pin or unpin any of them (SetPinned).

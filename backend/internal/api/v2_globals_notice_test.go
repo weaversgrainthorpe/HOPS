@@ -70,7 +70,7 @@ func TestStartup_V2GlobalsNotCarriedNotice(t *testing.T) {
 	text := n["text"].(string)
 	assertMentions(t, "notice", text,
 		`light/dark setting ("light")`, "Theme Settings",
-		"custom CSS", "pre-v3-migration",
+		"custom CSS", "the one named Before the upgrade to",
 		`search shortcut ("k")`, "opens with /",
 		`default dashboard ("Work")`, "Settings › Dashboards", "drag")
 	if strings.Contains(text, "color: red") {

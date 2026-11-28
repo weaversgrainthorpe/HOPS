@@ -16,9 +16,14 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
-const migrationBackupHint = "HOPS saved a complete copy of your HOPS 2 data before upgrading (backups folder, name ending pre-v3-migration.db); HOPS 2.2.1 can restore it"
+// upgradeBackupPlace names this HOPS's safety backup before the upgrade as Settings › Backups shows it
+// (one name for every upgrade backup, owner 2026-11-28).
+var upgradeBackupPlace = "Settings › Backups, the one named Before the upgrade to " + version.Release(version.String())
+
+var migrationBackupHint = "HOPS saved a complete copy of your HOPS 2 data before upgrading (" + upgradeBackupPlace + "); HOPS 2.2.1 can restore it (the Installation & Deployment Guide, Rolling back from 3.x to 2.2.1, says how)"
 
 // migrationHint is what will help for each kind of failed migration.
 func migrationHint(kind string) string {
@@ -28,7 +33,7 @@ func migrationHint(kind string) string {
 	case configdoc.MigrationFailLayout:
 		return "this is data from a pre-release HOPS 3 build, which has no update path; see the detail"
 	case configdoc.MigrationFailLayoutUpgrade:
-		return "HOPS could not convert your dashboards to the new layout. Nothing was changed; a copy was saved first (Settings › Backups, the one ending pre-3.2-upgrade). HOPS 3.1 still opens your data as before; please report the detail shown here"
+		return "HOPS could not convert your dashboards to the new layout. Nothing was changed; a copy was saved first (" + upgradeBackupPlace + "). HOPS 3.1 still opens your data as before; please report the detail shown here"
 	case configdoc.MigrationFailLayoutUpgradeBackup:
 		return "HOPS could not save a copy of your data first, so it converted nothing; your data is untouched and HOPS 3.1 opens it as before"
 	case configdoc.MigrationFailCorrupt:

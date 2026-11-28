@@ -35,7 +35,7 @@ func TestStartup_NoCleanupBeforeTheSettingsAreRead(t *testing.T) {
 		os.Chtimes(p, mt, mt)
 	}
 	bm := openBackupManager(dbPath)
-	if err := preMigrationBackupFunc(bm, db, upgradeBackup{})(database.PreLayoutUpgradeReason); err != nil {
+	if err := preMigrationBackupFunc(bm, db, upgradeBackup{}, "3.2.1")(database.PreLayoutUpgradeReason); err != nil {
 		t.Fatal(err)
 	}
 	list, err := bm.ListBackups()

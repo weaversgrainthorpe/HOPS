@@ -38,10 +38,11 @@ func backupFailedWhat(trigger string) string {
 		return "The backup you asked for (Create backup) failed"
 	case database.UploadedReason:
 		return "Adding a backup from a file failed"
+	// Every upgrade backup has one name (owner, 2026-11-28): older names on disk read the same way.
 	case database.PreV3MigrationReason:
-		return "The safety backup before the move from HOPS 2 failed, so nothing was moved"
+		return "The safety backup before the upgrade to HOPS 3 failed"
 	case database.PreLayoutUpgradeReason:
-		return "The safety backup before the 3.2 upgrade failed, so nothing was upgraded"
+		return "The safety backup before the upgrade to 3.2 failed"
 	default:
 		if v, ok := strings.CutPrefix(trigger, database.UpgradeReasonPrefix); ok && v != "" {
 			return "The safety backup before the upgrade to " + v + " failed"
@@ -84,9 +85,9 @@ func backupRefusedWhat(trigger string) string {
 	case "pre-factory-reset":
 		return "The safety backup before a factory reset"
 	case database.PreV3MigrationReason:
-		return "The safety backup before the move from HOPS 2"
+		return "The safety backup before the upgrade to HOPS 3"
 	case database.PreLayoutUpgradeReason:
-		return "The safety backup before the 3.2 upgrade"
+		return "The safety backup before the upgrade to 3.2"
 	}
 	if v, ok := strings.CutPrefix(trigger, database.UpgradeReasonPrefix); ok && v != "" {
 		return "The safety backup before the upgrade to " + v

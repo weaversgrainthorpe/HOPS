@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
@@ -40,14 +39,16 @@ type upgradeBackup struct {
 // takeUpgradeBackup takes the pinned safety backup before an upgrade (owner,
 // 2026-11-27: "change hops so it does do a safety backup before an upgrade"),
 // on the database as Open left it, before anything is migrated or converted:
-// when the data was last run by an older HOPS than running, by a HOPS from
-// before the record (none recorded), or by one HOPS can't tell (the record
-// can't be read: a backup is taken, and a notice says why). A fresh install,
-// the same HOPS again, or an older one (a downgrade) takes none. When the
-// data needs a conversion, the backup takes that conversion's name
-// (pre-v3-migration, pre-3.2-upgrade) and stands for it, so one upgrade
-// makes one backup. A failure is said by the backup manager (a sticky
-// notice for the whole run).
+// when the data was last run by an older release than running's (owner,
+// 2026-11-28: "Release number changes only": dev and test builds of one
+// release are the same release), by a HOPS from before the record (none
+// recorded), or by one HOPS can't tell (the record can't be read: a backup
+// is taken, and a notice says why). A fresh install, the same release again,
+// or an older one (a downgrade) takes none. Its one name (owner, 2026-11-28:
+// "One name") is "pre-upgrade-to-<release number>"; when the data also needs
+// a conversion it stands for that conversion's backup, so one upgrade makes
+// one backup. A failure is said by the backup manager (a sticky notice for
+// the whole run).
 func takeUpgradeBackup(bm *database.BackupManager, db *sql.DB, running string) upgradeBackup {
 	has, err := database.HasData(db)
 	if err != nil {
@@ -67,17 +68,14 @@ func takeUpgradeBackup(bm *database.BackupManager, db *sql.DB, running string) u
 	case !found:
 		// Data from a HOPS before the record (3.2 and older): an upgrade.
 	default:
-		c, cerr := version.Compare(running, last)
+		c, cerr := version.CompareRelease(running, last)
 		if cerr != nil {
 			unknown = fmt.Sprintf("it says %q, which isn't a HOPS version", last)
 		} else if c <= 0 {
-			return upgradeBackup{} // the same HOPS again, or an older one
+			return upgradeBackup{} // the same release again (any build of it), or an older one
 		}
 	}
-	reason := configdoc.ConversionBackupReason(db)
-	if reason == "" {
-		reason = database.UpgradeReason(running)
-	}
+	reason := upgradeReason(running)
 	up := upgradeBackup{Reason: reason}
 	path, existing, err := bm.CreateBackupUnlessCurrent(db, reason)
 	switch {
@@ -120,19 +118,30 @@ func recordVersionRan(bm *database.BackupManager, db *sql.DB, up upgradeBackup, 
 	}
 }
 
+// upgradeReason is the safety backup's reason before the upgrade to running:
+// its release number ("pre-upgrade-to-3.2.0" for 3.2.0-dev.12.…).
+func upgradeReason(running string) string {
+	if r := version.Release(running); r != "" {
+		return database.UpgradeReason(r)
+	}
+	return database.UpgradeReason(running)
+}
+
 // preMigrationBackupFunc is the backup taken before the stored config is
-// converted (configdoc.MigrateWithBackup): "pre-v3-migration" for HOPS 2
-// data, "pre-3.2-upgrade" for a 3.0/3.1 layout; rotation never deletes
-// either. The safety backup this start took before the upgrade (up) stands
-// for it: its failure refuses the conversion, as tenet 9 says. Otherwise an
-// identical existing copy is reused rather than taken again.
-func preMigrationBackupFunc(bm *database.BackupManager, db *sql.DB, up upgradeBackup) func(reason string) error {
-	return func(reason string) error {
-		if up.Reason == reason {
+// converted (configdoc.MigrateWithBackup: the move from HOPS 2, or a 3.0/3.1
+// layout); rotation never deletes it. The safety backup this start took
+// before the upgrade (up) stands for it: its failure refuses the conversion,
+// as tenet 9 says. Otherwise (a conversion owed with no upgrade due, as after
+// a conversion that failed once the start was recorded) one is taken under
+// the same one name, an identical existing copy reused rather than taken again.
+func preMigrationBackupFunc(bm *database.BackupManager, db *sql.DB, up upgradeBackup, running string) func(conversion string) error {
+	return func(conversion string) error {
+		reason := upgradeReason(running)
+		if up.Reason != "" {
 			if up.Err != nil {
 				return up.Err
 			}
-			slog.Info("the safety backup before the upgrade, taken before anything changed, is the backup before the conversion", "component", "backup", "reason", reason)
+			slog.Info("the safety backup before the upgrade, taken before anything changed, is the backup before the conversion", "component", "backup", "reason", up.Reason, "conversion", conversion)
 			return nil
 		}
 		path, existing, err := bm.CreateBackupUnlessCurrent(db, reason)
