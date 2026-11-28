@@ -30,7 +30,7 @@ INSERT INTO background_categories (id, name, position) VALUES (1, 'Mine', 0);
 INSERT INTO icons (id, builtin_key, added_at) VALUES (1, 'mdi:home', 1);
 INSERT INTO icons (id, builtin_key, colour, added_at) VALUES (2, 'mdi:plex', '#aa0000', 1);
 INSERT INTO icons (id, picture_sha256, name, category_id, added_at) VALUES (3, '` + sha1 + `', 'My NAS', 1, 1);
-INSERT INTO backgrounds (id, builtin_key, added_at) VALUES (1, 'preset:hills.jpg', 1);
+INSERT INTO backgrounds (id, builtin_key, added_at) VALUES (1, 'preset:tech-lines.jpg', 1);
 INSERT INTO backgrounds (id, picture_sha256, name, category_id, added_at) VALUES (2, '` + sha2 + `', 'Garden', 1, 1);
 INSERT INTO helpers (id, name, secret_hash, paired_at) VALUES ('h1', 'Box', x'00', 1);
 INSERT INTO dashboards (id, name, path, position, revision, admin_only, new_item_size, header_left_text, header_title,
@@ -82,7 +82,7 @@ const handTree = `{
   "id": "d1", "name": "Home", "path": "/home", "position": 0, "revision": 7, "adminOnly": true, "newItemSize": "large",
   "header": {"leftText": "Left", "title": "own", "titleText": "Middle"},
   "settings": {"statusChecksEnabled": false, "statusCheckIntervalMinutes": 5, "animatedFolderBackgrounds": true},
-  "background": {"kind": "slideshow", "images": ["yours:2", "preset:hills.jpg"], "opacity": 0.9, "interval": 30,
+  "background": {"kind": "slideshow", "images": ["yours:2", "preset:tech-lines.jpg"], "opacity": 0.9, "interval": 30,
     "transition": "crossfade", "transitionDuration": 1.5},
   "tabs": [
    {"id": "t1", "name": "First", "icon": "mdi:home", "color": "#336699", "opacity": 0.5, "textColor": "light",
@@ -96,7 +96,7 @@ const handTree = `{
      {"id": "fold1", "kind": "folder", "placement": {"x": 4, "y": 0, "w": 14, "h": 14}, "size": "small", "name": "Apps",
       "icon": "yours:3",
       "folder": {"open": true, "contentSize": "medium", "shape": "simple-tab", "showTitle": true, "stopsStatusChecks": false,
-        "background": {"kind": "picture", "picture": "preset:hills.jpg", "fit": "contain"},
+        "background": {"kind": "picture", "picture": "preset:tech-lines.jpg", "fit": "contain"},
         "items": [
          {"id": "note1", "kind": "note", "name": "Read me",
           "note": {"shape": "pinned", "pin": "round", "pinColor": "#3b82f6", "notePinAt": "right", "noteDroop": true}},
@@ -122,7 +122,7 @@ const handTree = `{
   {"ref": "yours:3", "name": "My NAS", "address": "/pictures/` + sha1 + `.png"}
  ],
  "backgrounds": [
-  {"ref": "preset:hills.jpg"},
+  {"ref": "preset:tech-lines.jpg"},
   {"ref": "yours:2", "name": "Garden", "address": "/pictures/` + sha2 + `.jpg"}
  ]
 }`

@@ -18,6 +18,9 @@ const maxProblems = 20
 type checker struct {
 	problems []Problem
 	more     int
+	// failed: a rule couldn't be checked at all (HOPS couldn't read its own built-in lists). It wins
+	// over any refusal: "couldn't check" is never "refused" or "all clear" (R2).
+	failed error
 }
 
 // add is one problem: where, the rule in plain words, and its technical detail ("" for none).
@@ -30,6 +33,9 @@ func (c *checker) add(where, rule, detail string) {
 }
 
 func (c *checker) err() error {
+	if c.failed != nil {
+		return c.failed
+	}
 	if len(c.problems) == 0 && c.more == 0 {
 		return nil
 	}
@@ -184,18 +190,32 @@ func (c *checker) look(where, table string, l Look) {
 	c.col(where, table, "text_colour", l.TextColor)
 }
 
+// iconRef: an icon is nothing chosen, No icon, one of yours, or a built-in this HOPS has (read from
+// the running binary: the built-in catalogue, catalogue.go).
 func (c *checker) iconRef(where, ref string) {
-	if ref == "" || ref == "none" || isIconKey(ref) {
+	if ref == "" || ref == "none" {
 		return
 	}
 	if _, ok := parseYours(ref); ok {
 		return
 	}
+	if isIconKey(ref) {
+		_, ok, err := BuiltInIcon(ref)
+		if err != nil {
+			if c.failed == nil {
+				c.failed = failure(builtInListsFailed, "reading the built-in icons for "+trunc(ref), err)
+			}
+			return
+		}
+		if ok {
+			return
+		}
+	}
 	c.add(where, "its icon isn't one HOPS has or one of yours; choose another", "icon "+trunc(ref))
 }
 
 func (c *checker) pictureRef(where, ref string) {
-	if isBackgroundKey(ref) {
+	if _, ok := BuiltInBackground(ref); ok {
 		return
 	}
 	if _, ok := parseYours(ref); ok {

@@ -153,3 +153,9 @@ var BuiltInBackgroundCategories = []BuiltInBackgroundCategory{
 	{ID: "space", Name: "Space", Icon: "mdi:space-station"},
 	{ID: "minimal", Name: "Minimal", Icon: "mdi:palette-outline"},
 }
+
+// UploadsBackgroundCategory is the built-in category an uploaded background goes into. Today's
+// backgrounds code still keeps its own copy (api.builtInBackgroundCategories, with backgrounds.json);
+// a test in api checks the two agree until the data rework switches that code onto this one (its
+// phase 3.4), when api's copy goes.
+var UploadsBackgroundCategory = BuiltInBackgroundCategory{ID: "uploaded", Name: "Uploads", Icon: "mdi:upload"}

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 )
 
 // Task 154: which HOPS category each app icon (Dashboard Icons logo) HOPS puts in its library goes in.
@@ -397,4 +399,50 @@ func pyCategorize(file string, keywords []pyKeywordList, apps []pyApp) string {
 		}
 	}
 	return "development"
+}
+
+var (
+	builtInRulesOnce sync.Once
+	builtInRules     appIconRules
+	builtInRulesErr  error
+)
+
+// BuiltInAppIcon is the name and category HOPS gives an app icon it ships (a Dashboard Icons logo, by
+// its file name without ".svg"), for the data rework's built-in catalogue (store.BuiltInIcon). The
+// rules are this file's, applied against HOPS's own built-in categories (BuiltInIconCategories, every
+// one of them there), so the answer comes from the running HOPS and never from a database. A light or
+// dark copy (name-dark, name-light, whose logo ships too) is in its logo's category, as the icon lists
+// show it. ok is false when HOPS doesn't ship that file. err is set only when HOPS's own embedded
+// category list can't be read (a broken build), never for a file it doesn't ship.
+func BuiltInAppIcon(file string) (name, category string, ok bool, err error) {
+	if !assets.ShipsDashboardIcon(file) {
+		return "", "", false, nil
+	}
+	builtInRulesOnce.Do(func() {
+		data, derr := dashboardCategoryData()
+		if derr != nil {
+			builtInRulesErr = derr
+			return
+		}
+		cats := make(map[string]iconCategoryRow, len(BuiltInIconCategories))
+		for _, c := range BuiltInIconCategories {
+			cats[c.ID] = iconCategoryRow{name: c.Name, preset: true}
+		}
+		builtInRules = newAppIconRules(data, cats)
+	})
+	if builtInRulesErr != nil {
+		return "", "", false, builtInRulesErr
+	}
+	placed := file
+	for _, suffix := range []string{"-dark", "-light"} {
+		if base, cut := strings.CutSuffix(file, suffix); cut && base != "" && assets.ShipsDashboardIcon(base) {
+			placed = base
+			break
+		}
+	}
+	category, placedOK := builtInRules.category(placed)
+	if !placedOK {
+		return "", "", false, fmt.Errorf("HOPS's built-in Other apps category is missing from its own list")
+	}
+	return formatDisplayName(file), category, true, nil
 }

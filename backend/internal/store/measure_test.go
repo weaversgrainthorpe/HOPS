@@ -17,7 +17,7 @@ import (
 // status checks, notes, icons (built-in and yours) and backgrounds, as a large home lab might have.
 func bigDashboard(id string, n int, yoursIcons, yoursBackgrounds int) *Dashboard {
 	d := &Dashboard{ID: id, Name: "Dashboard " + id, Path: "/" + id,
-		Background: &Background{Kind: BackgroundPicture, Picture: "preset:hills.jpg", Fit: "cover"}}
+		Background: &Background{Kind: BackgroundPicture, Picture: "preset:tech-lines.jpg", Fit: "cover"}}
 	count := 0
 	for ti := 0; count < n; ti++ {
 		t := &Tab{ID: fmt.Sprintf("%s-t%d", id, ti), Name: fmt.Sprintf("Tab %d", ti), Look: Look{Icon: "mdi:home"}, Items: []*Item{}}
@@ -54,7 +54,7 @@ func bigDashboard(id string, n int, yoursIcons, yoursBackgrounds int) *Dashboard
 			}
 			if fi == 0 && yoursBackgrounds > 0 {
 				f.Folder.Background = &Background{Kind: BackgroundSlideshow, Interval: iptr(30),
-					Images: []string{YoursRef(int64(1 + ti%yoursBackgrounds)), "preset:sea.jpg"}}
+					Images: []string{YoursRef(int64(1 + ti%yoursBackgrounds)), "preset:abstract-network.jpg"}}
 			}
 			t.Items = append(t.Items, f)
 		}

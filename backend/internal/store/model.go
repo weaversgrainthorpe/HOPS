@@ -237,10 +237,10 @@ func parseYours(ref string) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
-// Whether a built-in key names a built-in this HOPS actually has is NOT checked here: phase 1.4
-// (pictures and their lists) owns the built-in catalogue, and the refusal of an unknown key arrives
-// with it (design §4.3 step 1: "every icon and background id exists or is a known built-in"). Until
-// then a well-formed key is taken, and gets its thin row.
+// Whether a built-in key names a built-in this HOPS actually has is checked against the built-in
+// catalogue (catalogue.go, phase 1.4; design §4.3 step 1: "every icon and background id exists or is a
+// known built-in"): CheckDashboard refuses a key the running HOPS doesn't have. isIconKey below only
+// says whether a pointer is shaped like an icon's key.
 
 // isIconKey: a built-in icon's key is a set and a name (the icons table's rule, '?*:?*'): the set in
 // lower-case letters, digits and dashes, the name with no slash or space (so an address is never taken
@@ -256,12 +256,6 @@ func isIconKey(ref string) bool {
 		}
 	}
 	return true
-}
-
-// isBackgroundKey: a built-in background's key is preset:<file> (the backgrounds table's rule).
-func isBackgroundKey(ref string) bool {
-	name, ok := strings.CutPrefix(ref, "preset:")
-	return ok && name != ""
 }
 
 // Walk calls fn for every item of the dashboard, tab by tab, depth first, in order, with the tab it

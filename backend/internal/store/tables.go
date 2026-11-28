@@ -278,7 +278,7 @@ func backgroundsTable() Table {
 }
 
 // CategoryLists names the three category tables (decision 15): the same shape, one definition.
-var CategoryLists = []string{"icon_categories", "background_categories", "discovery_categories"}
+var CategoryLists = []string{IconCategories, BackgroundCategories, DiscoveryCategories}
 
 // categoryTables is the one category definition (decision 15), made once for each list.
 func categoryTables() []Table {

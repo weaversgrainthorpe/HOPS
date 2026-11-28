@@ -19,7 +19,7 @@ import (
 // A TEST-ONLY mapper from today's dashboard document (configdoc's fixtures) to the model, so the round
 // trip runs over real dashboards (controller's ruling, 2026-11-28, Q3). It is NOT the converter:
 // phase 2.1 builds that (with decision 6 and the listing for the admin) and replaces this. It maps
-// pictures simply (mdi:/iconoir: keys stay keys, /api/icons/dashboard/x.svg is app:x, /presets/f is
+// pictures simply (a built-in key this HOPS has stays a key, others are dropped, /api/icons/dashboard/x.svg is app:x, /presets/f is
 // preset:f, an uploaded picture becomes a test row of yours). Every key it reads is taken out of its
 // object as it is read, and every key left over is named, as is every value it drops, changes or rounds,
 // so nothing is lost quietly even here.
@@ -280,7 +280,7 @@ func (m *fixtureMapper) icon(x *obj) string {
 			m.drop(x.w, "icon %q beside its address (the address wins)", s)
 		}
 		if name, ok := strings.CutPrefix(u, "/api/icons/dashboard/"); ok {
-			return "app:" + strings.TrimSuffix(strings.TrimSuffix(name, ".svg"), ".png")
+			return m.builtInIcon(x.w, "app:"+strings.TrimSuffix(strings.TrimSuffix(name, ".svg"), ".png"))
 		}
 		if strings.HasPrefix(u, "/icons/") || strings.HasPrefix(u, "/api/icons/") {
 			return m.mine("icons", u)
@@ -289,16 +289,34 @@ func (m *fixtureMapper) icon(x *obj) string {
 		return ""
 	case s != "":
 		if isIconKey(s) {
-			return s
+			return m.builtInIcon(x.w, s)
 		}
 		m.drop(x.w, "icon %q", s)
 	}
 	return ""
 }
 
+// builtInIcon is key when this HOPS has that built-in icon; otherwise it is dropped and listed (a
+// built-in key this HOPS doesn't have is refused at Save).
+func (m *fixtureMapper) builtInIcon(w, key string) string {
+	_, ok, err := BuiltInIcon(key)
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	if !ok {
+		m.drop(w, "icon %q, which this HOPS doesn't have (the converter's job)", key)
+		return ""
+	}
+	return key
+}
+
 func (m *fixtureMapper) picture(w, addr string) string {
 	if f, ok := strings.CutPrefix(addr, "/presets/"); ok {
-		return "preset:" + f
+		if _, known := BuiltInBackground("preset:" + f); known {
+			return "preset:" + f
+		}
+		m.drop(w, "background picture %q, which this HOPS doesn't have (the converter's job)", addr)
+		return ""
 	}
 	if strings.HasPrefix(addr, "/api/backgrounds/") || strings.HasPrefix(addr, "/backgrounds/") {
 		return m.mine("backgrounds", addr)

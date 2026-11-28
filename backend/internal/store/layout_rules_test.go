@@ -36,7 +36,7 @@ func TestLayoutRules(t *testing.T) {
 		{"below its minimum", func(d *Dashboard) { d.Tabs[0].Items[2].Placement.W = 5 }, `the folder "F"`, "it is too small for what's in it"},
 		{"too many slides", func(d *Dashboard) {
 			for range MaxSlides {
-				d.Background.Images = append(d.Background.Images, "preset:x.jpg")
+				d.Background.Images = append(d.Background.Images, "preset:switch-panel.jpg")
 			}
 		}, "the dashboard \"Home\"'s background", "at most 200 pictures"},
 	}

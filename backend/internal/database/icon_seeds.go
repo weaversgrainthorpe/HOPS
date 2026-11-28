@@ -20,6 +20,46 @@ const FoundIconsCategoryName = "Discovered"
 // foundIconsCategoryOldName is the name installs seeded before 3.2 have.
 const foundIconsCategoryOldName = "Found on your network"
 
+// BuiltInIconCategory is one of the icon categories HOPS ships: its id, shown name, icon and order
+// (-1: kept apart from the app categories).
+type BuiltInIconCategory struct {
+	ID    string
+	Name  string
+	Icon  string
+	Order int
+}
+
+// BuiltInIconCategories are the icon categories HOPS ships, written once, here: seedIconData copies
+// them into today's icon_categories table, and the data rework's built-in catalogue
+// (store.BuiltInCategory) reads them from here, never from a copy.
+var BuiltInIconCategories = []BuiltInIconCategory{
+	// Where uploads go by default (Settings › Icons, the icon editor):
+	// built in, so it can't be renamed or deleted; no app meaning.
+	{UploadsCategoryID, "Uploads", "mdi:upload", -1},
+	// Pages' own icons, saved when a tile is made with one: built in too.
+	{FoundIconsCategoryID, FoundIconsCategoryName, "mdi:lan", -1},
+	{"containers", "Containers", "mdi:docker", 0},
+	{"media", "Media & Streaming", "mdi:play-circle", 1},
+	{"downloads", "Downloads", "mdi:download", 2},
+	{"monitoring", "Monitoring", "mdi:chart-line", 3},
+	{"storage", "Storage & Cloud", "mdi:cloud", 4},
+	{"networking", "Networking", "mdi:network", 5},
+	{"databases", "Databases", "mdi:database", 6},
+	{"development", "Development", "mdi:code-tags", 7},
+	{"communication", "Communication", "mdi:forum", 8},
+	{"automation", "Automation", "mdi:home-automation", 9},
+	{"os", "Operating Systems", "mdi:desktop-tower", 10},
+	{"security", "Security", "mdi:shield-lock", 11},
+	{"cloud", "Cloud Providers", "mdi:cloud-outline", 12},
+	{"hardware", "Hardware", "mdi:chip", 13},
+	{"virtualization", "Virtualization", "mdi:server", 14},
+	{"audio", "Audio", "mdi:waveform", 15},
+	{"cameras", "Cameras & Surveillance", "mdi:cctv", 16},
+	{"sensors", "Smart Home & Sensors", "mdi:home-thermometer", 17},
+	// App icons no rule places (Task 154; ImportDashboardIcons).
+	{OtherAppsCategoryID, OtherAppsCategoryName, "mdi:apps", 18},
+}
+
 // seedIconData seeds the database with icon categories and generic category icons.
 // App-specific icons are loaded from the embedded filesystem by ImportDashboardIcons.
 //
@@ -36,40 +76,7 @@ func seedIconData(db *sql.DB) error {
 	defer tx.Rollback()
 
 	// Seed categories
-	categories := []struct {
-		ID    string
-		Name  string
-		Icon  string
-		Order int
-	}{
-		// Where uploads go by default (Settings › Icons, the icon editor):
-		// built in, so it can't be renamed or deleted; no app meaning.
-		{UploadsCategoryID, "Uploads", "mdi:upload", -1},
-		// Pages' own icons, saved when a tile is made with one: built in too.
-		{FoundIconsCategoryID, FoundIconsCategoryName, "mdi:lan", -1},
-		{"containers", "Containers", "mdi:docker", 0},
-		{"media", "Media & Streaming", "mdi:play-circle", 1},
-		{"downloads", "Downloads", "mdi:download", 2},
-		{"monitoring", "Monitoring", "mdi:chart-line", 3},
-		{"storage", "Storage & Cloud", "mdi:cloud", 4},
-		{"networking", "Networking", "mdi:network", 5},
-		{"databases", "Databases", "mdi:database", 6},
-		{"development", "Development", "mdi:code-tags", 7},
-		{"communication", "Communication", "mdi:forum", 8},
-		{"automation", "Automation", "mdi:home-automation", 9},
-		{"os", "Operating Systems", "mdi:desktop-tower", 10},
-		{"security", "Security", "mdi:shield-lock", 11},
-		{"cloud", "Cloud Providers", "mdi:cloud-outline", 12},
-		{"hardware", "Hardware", "mdi:chip", 13},
-		{"virtualization", "Virtualization", "mdi:server", 14},
-		{"audio", "Audio", "mdi:waveform", 15},
-		{"cameras", "Cameras & Surveillance", "mdi:cctv", 16},
-		{"sensors", "Smart Home & Sensors", "mdi:home-thermometer", 17},
-		// App icons no rule places (Task 154; ImportDashboardIcons).
-		{OtherAppsCategoryID, OtherAppsCategoryName, "mdi:apps", 18},
-	}
-
-	for _, cat := range categories {
+	for _, cat := range BuiltInIconCategories {
 		// Other apps (new in 3.2, Task 154) is added under its own name even when one of your categories is
 		// already called that: the page then shows the built-in one as "Other apps (built-in)", the way it
 		// shows Brands and Symbols, so nothing stays stored that a rename of yours would make wrong.

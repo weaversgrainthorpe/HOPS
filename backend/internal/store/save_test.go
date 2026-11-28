@@ -131,7 +131,7 @@ func iptr(i int) *int        { return &i }
 func sample() *Dashboard {
 	return &Dashboard{ID: "d", Name: "Home", Path: "/home", NewItemSize: "small",
 		Header:     Header{LeftText: "Hi", Title: "own", TitleText: "Mine"},
-		Background: &Background{Kind: BackgroundSlideshow, Images: []string{"preset:a.jpg", "preset:b.jpg"}, Interval: iptr(20)},
+		Background: &Background{Kind: BackgroundSlideshow, Images: []string{"preset:network-grid.jpg", "preset:data-center.jpg"}, Interval: iptr(20)},
 		Tabs: []*Tab{
 			{ID: "t1", Name: "One", Look: Look{Icon: "mdi:home", Color: "#123"}, Items: []*Item{
 				{ID: "a", Kind: KindLink, Name: "A", Placement: &Placement{X: 0, Y: 0}, Look: Look{Icon: "mdi:plex"},
@@ -411,14 +411,14 @@ func TestCheckRefusals(t *testing.T) {
 		{"tab and tile share", func(d *Dashboard) { d.Tabs[1].ID = "a" }, `the "Two" tab`, "the same as another tab, tile or folder"},
 		{"icon", func(d *Dashboard) { d.Tabs[0].Items[0].Icon = "http://x.example.com/i.png" }, `the tile "A"`, "its icon isn't one HOPS has"},
 		{"slideshow colour", func(d *Dashboard) { d.Background.Color = "#fff" }, "the dashboard \"Home\"'s background", "a slideshow has no colour"},
-		{"slideshow single picture", func(d *Dashboard) { d.Background.Picture = "preset:a.jpg" }, "the dashboard \"Home\"'s background", "a slideshow has no single picture"},
+		{"slideshow single picture", func(d *Dashboard) { d.Background.Picture = "preset:network-grid.jpg" }, "the dashboard \"Home\"'s background", "a slideshow has no single picture"},
 		{"colour fit", func(d *Dashboard) { folder(d).Background.Fit = "cover" }, `the folder "F" on the "One" tab's background`, "a colour background has no fit"},
 		{"colour overlay", func(d *Dashboard) { folder(d).Background.OverlayBlur = iptr(2) }, `the folder "F" on the "One" tab's background`, "a colour background has no overlay"},
 		{"picture with slides", func(d *Dashboard) {
-			d.Tabs[1].Background = &Background{Kind: BackgroundPicture, Picture: "preset:a.jpg", Images: []string{"preset:b.jpg"}}
+			d.Tabs[1].Background = &Background{Kind: BackgroundPicture, Picture: "preset:network-grid.jpg", Images: []string{"preset:data-center.jpg"}}
 		}, `the "Two" tab's background`, "a picture background has no slideshow pictures"},
 		{"picture time", func(d *Dashboard) {
-			d.Tabs[1].Background = &Background{Kind: BackgroundPicture, Picture: "preset:a.jpg", Interval: iptr(3)}
+			d.Tabs[1].Background = &Background{Kind: BackgroundPicture, Picture: "preset:network-grid.jpg", Interval: iptr(3)}
 		}, `the "Two" tab's background`, "a picture background has no time per picture"},
 		{"title text", func(d *Dashboard) { d.Header.Title = "" }, `the dashboard "Home"`, "own title text"},
 		{"path", func(d *Dashboard) { d.Path = "home" }, `the dashboard "Home"`, "address must start with one /"},
@@ -499,7 +499,7 @@ func TestThinRowsAddedAndSwept(t *testing.T) {
 	if got := keys("icons"); got != "mdi:home,mdi:plex" {
 		t.Fatalf("icons after the first save: %s", got)
 	}
-	if got := keys("backgrounds"); got != "preset:a.jpg,preset:b.jpg" {
+	if got := keys("backgrounds"); got != "preset:data-center.jpg,preset:network-grid.jpg" {
 		t.Fatalf("backgrounds after the first save: %s", got)
 	}
 	other := &Dashboard{ID: "o", Name: "Other", Path: "/o", Tabs: []*Tab{{ID: "ot", Name: "T", Look: Look{Icon: "mdi:plex"}, Items: []*Item{}}}}
@@ -510,13 +510,13 @@ func TestThinRowsAddedAndSwept(t *testing.T) {
 	d2 := clone(t, d)
 	d2.Tabs[0].Icon = ""                            // mdi:home: changed by the admin, so kept
 	d2.Tabs[0].Items[0].Icon = "mdi:server"         // mdi:plex: still used by the other dashboard; mdi:server added
-	d2.Background.Images = d2.Background.Images[:1] // preset:b.jpg: swept
+	d2.Background.Images = d2.Background.Images[:1] // preset:data-center.jpg: swept
 	d2.Tabs[0].Items[1].Icon = "none"               // "No icon" is no row
 	mustSave(t, db, d2, 1)
 	if got := keys("icons"); got != "mdi:home,mdi:plex,mdi:server" {
 		t.Fatalf("icons after the second save: %s", got)
 	}
-	if got := keys("backgrounds"); got != "preset:a.jpg" {
+	if got := keys("backgrounds"); got != "preset:network-grid.jpg" {
 		t.Fatalf("backgrounds after the second save: %s", got)
 	}
 }
@@ -580,7 +580,7 @@ func editOne(t *testing.T, d *Dashboard) *Dashboard {
 	c := f.Folder.Items[1]
 	c.Placement = &Placement{X: 0, Y: 0}
 	d2.Tabs[0].Items = append(d2.Tabs[0].Items, c)
-	d2.Tabs[0].Background = &Background{Kind: BackgroundPicture, Picture: "preset:c.jpg", Fit: "cover"}
+	d2.Tabs[0].Background = &Background{Kind: BackgroundPicture, Picture: "preset:fiber-optics.jpg", Fit: "cover"}
 	one.Items = []*Item{one.Items[1], one.Items[0],
 		{ID: "new", Kind: KindFolder, Name: "New", Placement: &Placement{X: 20, Y: 0, W: 14, H: 14},
 			Folder: &Folder{Open: true, ShowTitle: true, Items: []*Item{}}}}
@@ -588,7 +588,7 @@ func editOne(t *testing.T, d *Dashboard) *Dashboard {
 	one.Items[1].Link.UpCodes = []CodeRange{{200, 204}, {301, 302}}
 	one.Items[1].Icon = "mdi:server"
 	one.Icon = "mdi:cog"
-	d2.Background.Images = []string{"preset:b.jpg", "preset:z.jpg"}
+	d2.Background.Images = []string{"preset:data-center.jpg", "preset:blue-cables.jpg"}
 	d2.Tabs = append(d2.Tabs, &Tab{ID: "t3", Name: "Three", Items: []*Item{}})
 	return d2
 }

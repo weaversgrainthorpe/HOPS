@@ -21,8 +21,8 @@ func (g *gen) id(prefix string) string { g.next++; return fmt.Sprintf("%s%d", pr
 func pick[T any](g *gen, list []T) T { return list[g.r.IntN(len(list))] }
 
 var (
-	iconPool    = []string{"", "", "none", "mdi:home", "mdi:server", "mdi:cog", "app:plex", "iconoir:box"}
-	picturePool = []string{"preset:a.jpg", "preset:b.jpg", "preset:c.jpg", "preset:d.jpg"}
+	iconPool    = []string{"", "", "none", "mdi:home", "mdi:server", "mdi:cog", "app:plex", "fa6-solid:box"}
+	picturePool = []string{"preset:network-grid.jpg", "preset:data-center.jpg", "preset:fiber-optics.jpg", "preset:network-cables.jpg"}
 	colourPool  = []string{"", "", "#123", "#abcdef", "#000000"}
 )
 

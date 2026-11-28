@@ -366,7 +366,7 @@ var fkCases = []fkCase{
 	{"background_choices", "folder_id", "folders", nil, `DELETE FROM folders WHERE item_id = 'f1'`, false, `SELECT count(*) FROM background_choices WHERE id = 3`},
 	{"background_choices", "picture_id", "backgrounds", []string{`DELETE FROM slideshow_pictures`}, `DELETE FROM backgrounds WHERE id = 1`, true, `SELECT count(*) FROM background_choices WHERE picture_id = 1`},
 	{"slideshow_pictures", "choice_id", "background_choices", nil, `DELETE FROM background_choices WHERE id = 2`, false, `SELECT count(*) FROM slideshow_pictures`},
-	{"slideshow_pictures", "picture_id", "backgrounds", []string{`INSERT INTO backgrounds VALUES (9, 'preset:x.jpg', NULL, NULL, NULL, 1)`, `UPDATE slideshow_pictures SET picture_id = 9`},
+	{"slideshow_pictures", "picture_id", "backgrounds", []string{`INSERT INTO backgrounds VALUES (9, 'preset:switch-panel.jpg', NULL, NULL, NULL, 1)`, `UPDATE slideshow_pictures SET picture_id = 9`},
 		`DELETE FROM backgrounds WHERE id = 9`, true, `SELECT count(*) FROM slideshow_pictures WHERE picture_id = 9`},
 	{"tile_status", "item_id", "link_tiles", nil, `DELETE FROM link_tiles WHERE item_id = 'l1'`, false, `SELECT count(*) FROM tile_status`},
 	{"backup_pictures", "backup_id", "backups", nil, `DELETE FROM backups WHERE id = 1`, false, `SELECT count(*) FROM backup_pictures`},

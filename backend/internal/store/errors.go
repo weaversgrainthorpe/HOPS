@@ -75,6 +75,9 @@ func failure(what, step string, err error) *Failure {
 const (
 	saveFailed = "couldn't save the dashboard, nothing was changed. Try again; if it keeps happening, restart HOPS " +
 		"from Settings › Global settings"
+	// builtInListsFailed: HOPS couldn't read its own built-in icons, so it couldn't check a save's icons.
+	builtInListsFailed = "couldn't save the dashboard, nothing was changed: HOPS couldn't read its own built-in icons " +
+		"to check them. Restart HOPS from Settings › Global settings; if it keeps happening, reinstall this release"
 	readFailed = "couldn't read the dashboard. Reload the page; if it keeps happening, restart HOPS from " +
 		"Settings › Global settings"
 )
