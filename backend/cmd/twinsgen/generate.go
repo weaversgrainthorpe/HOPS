@@ -112,6 +112,16 @@ func lists(f *file) error {
 		{"store.OpenModes", "How a link tile opens.", "OPEN_MODES", "OpenMode", store.OpenModes},
 		{"store.BackgroundFits", "How a background picture fills its place.", "BACKGROUND_FITS", "BackgroundFit", store.BackgroundFits},
 		{"store.BackgroundTransitions", "How a slideshow moves to its next picture.", "BACKGROUND_TRANSITIONS", "TransitionName", store.BackgroundTransitions},
+		// Discovery (phase 1.7): the facts the browser reads; their words come from the server.
+		{"store.ScanSources", "Discovery's latest scan: a network scan or a check of a file.", "SCAN_SOURCES", "DiscoveryScanSource", store.ScanSources},
+		{"store.ScanIntensities", "A network scan's intensity.", "SCAN_INTENSITIES", "DiscoveryScanIntensity", store.ScanIntensities},
+		{"store.ScanStates", "Where the latest scan is: running, or how it ended.", "SCAN_STATES", "DiscoveryScanState", store.ScanStates},
+		{"store.Confidences", "How sure a detector is.", "DETECTOR_CONFIDENCES", "DetectorConfidence", store.Confidences},
+		{"store.ResultChoices", "What the admin chose for a scan result.", "RESULT_CHOICES", "DiscoveryResultChoice", store.ResultChoices},
+		{"store.FileGroups (discovery.FileGroups)", "The groups of a file's addresses that aren't results, in the order the page shows them.", "FILE_GROUPS", "DiscoveryFileGroup", store.FileGroups},
+		{"store.DomainChecks", "What trying a result's link on Your domain found.", "DOMAIN_CHECKS", "DomainCheckOutcome", store.DomainChecks},
+		{"store.GatewayStates", "What the scan did with this computer's gateway.", "GATEWAY_STATES", "DiscoveryGatewayState", store.GatewayStates},
+		{"store.DetectorRuleKinds", "The kinds of signature a detector matches with.", "DETECTOR_RULE_KINDS", "DetectorRuleKind", store.DetectorRuleKinds},
 	} {
 		if err := f.choice(c.goName, c.doc, c.constName, c.typeName, c.values); err != nil {
 			return err

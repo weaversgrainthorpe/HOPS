@@ -381,9 +381,12 @@ func AddResult(ctx context.Context, db *sql.DB, run Run, r NewResult) (int64, er
 			if err != nil {
 				return failure(scanWriteFailed, "finding the result's category", err)
 			}
-			if ok {
-				cat = c
-			} // a category gone meanwhile: the row shows as Other, as today (CategoryNote)
+			if !ok {
+				// Deleted while the scan ran: refused in words, never stored quietly as Other.
+				return refusedScan("its category isn't there any more (it was deleted while the scan ran). Scan again",
+					"category "+trunc(r.Category))
+			}
+			cat = c
 		}
 		choice, icon, err := resultIcon(ctx, q, r.Icon)
 		if err != nil {

@@ -68,6 +68,42 @@ export const BACKGROUND_FITS: readonly BackgroundFit[] = ["cover", "contain", "f
 export type TransitionName = "crossfade" | "slide" | "slide-up" | "slide-down" | "zoom" | "zoom-out" | "fade-black" | "blur" | "flip" | "swirl" | "wipe" | "curtain" | "circle" | "diamond" | "dissolve" | "flash" | "glitch" | "kenburns" | "none" | "random";
 export const BACKGROUND_TRANSITIONS: readonly TransitionName[] = ["crossfade", "slide", "slide-up", "slide-down", "zoom", "zoom-out", "fade-black", "blur", "flip", "swirl", "wipe", "curtain", "circle", "diamond", "dissolve", "flash", "glitch", "kenburns", "none", "random"];
 
+/** Discovery's latest scan: a network scan or a check of a file. (Go: store.ScanSources) */
+export type DiscoveryScanSource = "network" | "file";
+export const SCAN_SOURCES: readonly DiscoveryScanSource[] = ["network", "file"];
+
+/** A network scan's intensity. (Go: store.ScanIntensities) */
+export type DiscoveryScanIntensity = "passive" | "light" | "full";
+export const SCAN_INTENSITIES: readonly DiscoveryScanIntensity[] = ["passive", "light", "full"];
+
+/** Where the latest scan is: running, or how it ended. (Go: store.ScanStates) */
+export type DiscoveryScanState = "running" | "complete" | "cancelled" | "failed";
+export const SCAN_STATES: readonly DiscoveryScanState[] = ["running", "complete", "cancelled", "failed"];
+
+/** How sure a detector is. (Go: store.Confidences) */
+export type DetectorConfidence = "high" | "medium" | "low";
+export const DETECTOR_CONFIDENCES: readonly DetectorConfidence[] = ["high", "medium", "low"];
+
+/** What the admin chose for a scan result. (Go: store.ResultChoices) */
+export type DiscoveryResultChoice = "none" | "ticked" | "ignored";
+export const RESULT_CHOICES: readonly DiscoveryResultChoice[] = ["none", "ticked", "ignored"];
+
+/** The groups of a file's addresses that aren't results, in the order the page shows them. (Go: store.FileGroups (discovery.FileGroups)) */
+export type DiscoveryFileGroup = "other-path" | "behind" | "public" | "lookup" | "no-answer" | "not-page" | "not-checked" | "not-read";
+export const FILE_GROUPS: readonly DiscoveryFileGroup[] = ["other-path", "behind", "public", "lookup", "no-answer", "not-page", "not-checked", "not-read"];
+
+/** What trying a result's link on Your domain found. (Go: store.DomainChecks) */
+export type DomainCheckOutcome = "same" | "no-answer" | "different" | "redirect" | "outside" | "out-of-time" | "stopped" | "shared" | "used-by-port" | "shared-after-added" | "not-tried";
+export const DOMAIN_CHECKS: readonly DomainCheckOutcome[] = ["same", "no-answer", "different", "redirect", "outside", "out-of-time", "stopped", "shared", "used-by-port", "shared-after-added", "not-tried"];
+
+/** What the scan did with this computer's gateway. (Go: store.GatewayStates) */
+export type DiscoveryGatewayState = "checked" | "not-found" | "excluded" | "not-checked" | "skipped" | "stopped" | "out-of-time";
+export const GATEWAY_STATES: readonly DiscoveryGatewayState[] = ["checked", "not-found", "excluded", "not-checked", "skipped", "stopped", "out-of-time"];
+
+/** The kinds of signature a detector matches with. (Go: store.DetectorRuleKinds) */
+export type DetectorRuleKind = "path" | "body-contains" | "title-contains" | "header-key" | "body-pattern" | "title-pattern" | "header-pattern" | "cert-name" | "cert-pattern";
+export const DETECTOR_RULE_KINDS: readonly DetectorRuleKind[] = ["path", "body-contains", "title-contains", "header-key", "body-pattern", "title-pattern", "header-pattern", "cert-name", "cert-pattern"];
+
 /** The folder shapes that draw a tab, so only these have a tab position (decision 4). (Go: store.FolderShapesWithTab) */
 export const FOLDER_SHAPES_WITH_TAB: readonly FolderShape[] = ["simple-tab","folder-flat","folder-paper","folder-outline","folder-cartoon","folder-open"];
 

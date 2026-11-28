@@ -363,6 +363,11 @@ func TestAWriteTheDatabaseWouldRefuseIsRefusedInPlainWords(t *testing.T) {
 			_, err := AddResult(ctx, db, run, NewResult{Host: "h", URL: "http://h/", Detector: "yours:9", Confidence: "high", Name: "x"})
 			return err
 		},
+		"a result whose category is gone": func() error {
+			_, err := AddResult(ctx, db, run, NewResult{Host: "h", URL: "http://h/", Detector: "core/plex", Confidence: "high",
+				Name: "x", Category: "yours:5"})
+			return err
+		},
 		"a left-out reason HOPS doesn't know": func() error { return AddLeftOut(ctx, db, run, LeftOut{Host: "h", Port: 80, Reason: "gremlins"}) },
 		"a 405 with no code":                  func() error { return AddLeftOut(ctx, db, run, LeftOut{Host: "h", Port: 80, Reason: "status"}) },
 		"a slow machine with nothing stopped": func() error { return SetSlowHost(ctx, db, run, SlowHost{Host: "h"}) },
@@ -534,3 +539,71 @@ func TestChoicesAndEditsOnAResultThatIsGone(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func TestProgressAndAnUnfinishedScan(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	run := startNetwork(t, db)
+	must(t, SetScanProgress(ctx, db, run, 3, 10))
+	var r *Refused
+	if err := SetScanProgress(ctx, db, run, 11, 10); !errors.As(err, &r) {
+		t.Errorf("progress past its total: %v", err)
+	}
+	// HOPS restarted while the scan ran: marked failed with why, once.
+	ok, err := FailUnfinished(ctx, db, "restarted", 900)
+	must(t, err)
+	again, err := FailUnfinished(ctx, db, "stopped", 901)
+	must(t, err)
+	if !ok || again {
+		t.Errorf("marked %v then %v; want true then false", ok, again)
+	}
+	got, err := ReadScan(ctx, db)
+	must(t, err)
+	if got.State != "failed" || got.Failure != "restarted" || got.ProgressDone != 3 || got.FailureWords == "" {
+		t.Errorf("read %+v", got)
+	}
+	if err := SetScanProgress(ctx, db, run, 4, 10); !errors.Is(err, ErrScanFinished) {
+		t.Errorf("progress after the end: %v", err)
+	}
+}
+
+// A name found shared after a result was saved: the result goes back to its address, unless a tile already
+// has its link (it is left as it is, as today).
+func TestARevisedDomainLinkLeavesAnAddedResultAlone(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	run := startNetwork(t, db)
+	add := func(host string) int64 {
+		id, err := AddResult(ctx, db, run, NewResult{Host: host, Port: 443, URL: "https://" + host + ".example.lan/",
+			Detector: "core/plex", Confidence: "high", Name: host,
+			Domain: &DomainCheck{Outcome: "same", URL: "https://" + host + ".example.lan/", AddressURL: "http://" + host + "/"}})
+		must(t, err)
+		return id
+	}
+	free, added := add("nas"), add("pi")
+	mustExec(t, db, `INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d1', 'Home', '/home', 0, 1);
+INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('t1', 'd1', 0, 'Main');
+INSERT INTO items (id, kind, tab_id, position, x, y, name) VALUES ('l1', 'link', 't1', 0, 0, 0, 'Pi');
+INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'https://pi.example.lan/');`)
+	for _, c := range []struct {
+		id      int64
+		host    string
+		changed bool
+	}{{free, "nas", true}, {added, "pi", false}} {
+		dc := DomainCheck{Outcome: "shared", URL: "https://" + c.host + ".example.lan/", AddressURL: "http://" + c.host + "/"}
+		changed, err := SetResultDomain(ctx, db, run, c.id, "http://"+c.host+"/", dc)
+		must(t, err)
+		if changed != c.changed {
+			t.Errorf("%s: link changed %v, want %v", c.host, changed, c.changed)
+		}
+	}
+	got, err := ReadScan(ctx, db)
+	must(t, err)
+	if got.Results[0].URL != "http://nas/" || got.Results[1].URL != "https://pi.example.lan/" ||
+		got.Results[0].Domain.Outcome != "shared" || got.Results[1].Domain.Outcome != "shared" {
+		t.Errorf("read %+v / %+v", got.Results[0], got.Results[1])
+	}
+	if _, err := SetResultDomain(ctx, db, run, 99, "", DomainCheck{Outcome: "same", URL: "https://x/", AddressURL: "http://x/"}); !errors.Is(err, ErrResultGone) {
+		t.Errorf("a result not there: %v", err)
+	}
+}
