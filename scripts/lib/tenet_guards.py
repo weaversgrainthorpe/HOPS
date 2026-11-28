@@ -506,6 +506,33 @@ def scan_csp(root: Path, opts) -> Outcome:
 
 
 # ---------------------------------------------------------------------------------------------
+# Guard: schema-shape (the data rework: fundamentals 4-6, design §2.0)
+# ---------------------------------------------------------------------------------------------
+
+def scan_schema_shape(root: Path, opts) -> Outcome:
+    """The new store package's schema, made on a fresh database by its own Go test (TestGuardSchemaShape),
+    which runs its canaries first and prints GUARD-CANARY ok and GUARD-COVERAGE; each breach is a
+    `schema-shape:` line. Phase 1.1: the store package only (phase 3.12 widens it to the whole database)."""
+    if shutil.which("go") is None:
+        return Outcome(couldnt="go is not installed, so the store's schema can't be checked")
+    r = subprocess.run(["go", "test", "-count=1", "-run", "^TestGuardSchemaShape$", "-v", "./internal/store/"],
+                       cwd=root / "backend", capture_output=True, text=True, env=tool_env())
+    out = r.stdout + r.stderr
+    cov = re.search(r"GUARD-COVERAGE (.+)", out)
+    canary = "GUARD-CANARY ok" in out
+    lines = [l.split("schema-shape:", 1)[1].strip() for l in out.splitlines() if "schema-shape:" in l]
+    if r.returncode != 0:
+        if not canary or not lines:
+            return Outcome(couldnt="the schema-shape guard test didn't run, or its canary failed:\n        "
+                                   + "\n        ".join(out.splitlines()[-12:]))
+        return Outcome([Finding("backend/internal/store", 0, "schema-shape", l) for l in lines[:40]],
+                       cov.group(1) if cov else "")
+    if not canary or not cov:
+        return Outcome(couldnt="the schema-shape guard test passed without proving its canary or saying what it read")
+    return Outcome([], cov.group(1))
+
+
+# ---------------------------------------------------------------------------------------------
 # Guard: one-time-zone (tenet 13)
 # ---------------------------------------------------------------------------------------------
 
@@ -1514,6 +1541,14 @@ GUARDS: list[Guard] = [
     Guard("csp-no-outside-hosts", "Ruling R1; tenets 3 and 10", "the page security policy HOPS sends (built by the Go code)",
           "frame-src (an outside page a tile opens is the user's destination: D8)", scan_csp, [], [],
           "Remove the outside source from csp.go.", delegated=True),
+    Guard("schema-shape", "the data rework (fundamentals 4-6; design §2.0)",
+          "the store package's schema on a fresh database (Go's own test, with its canaries), and its Go files",
+          "the tables of today's database (database.runMigrations) until phase 3.12 widens it; whether a CHECK's "
+          "list is the right one (the store's tests do that)",
+          scan_schema_shape, [], [],
+          "Every table STRICT; a moment (_at) INTEGER with no DEFAULT; every choice column with its CHECK; no "
+          "'[]'/'{}' default; no SQL that reads the database's clock; a changed list rebuilt (store.Rebuild).",
+          delegated=True),
     Guard("one-time-zone", "tenet 13", "Go in backend/ and helper/ (but the one helper, internal/hopstime, and the helper program's internal/utcstamp); the one date module",
           "frontend formatting outside dateTime.ts (dateTimeGuard refuses it); times built from parts in SQL; "
           "a Go time's own text (.String(), %v/%s) when the time comes through a name the file doesn't declare as "
