@@ -235,10 +235,20 @@ func parseYours(ref string) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
-// isIconKey: a built-in icon's key is a set and a name (the icons table's rule, '?*:?*').
+// isIconKey: a built-in icon's key is a set and a name (the icons table's rule, '?*:?*'): the set in
+// lower-case letters, digits and dashes, the name with no slash or space (so an address is never taken
+// for a key).
 func isIconKey(ref string) bool {
 	set, name, ok := strings.Cut(ref, ":")
-	return ok && set != "" && name != "" && set != "yours"
+	if !ok || set == "" || name == "" || set == "yours" || strings.ContainsAny(name, "/\\ \t") {
+		return false
+	}
+	for _, r := range set {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 // isBackgroundKey: a built-in background's key is preset:<file> (the backgrounds table's rule).
