@@ -1,0 +1,352 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// LatestScan is the latest scan or file check, whole, with its words (owner, item 5).
+type LatestScan struct {
+	Source, Ranges, Intensity, DomainTried string
+	State                                  string
+	StartedAt, FinishedAt                  int64
+	ProgressTotal, ProgressDone            int
+	Failure, FailureDetail                 string
+	TimeLimitMinutes                       int
+	FailureWords                           string // "" unless it failed
+	WarningsLost                           bool
+	WarningsLostWords                      string // "" unless WarningsLost
+	File                                   *FileFacts
+	Results                                []ShownResult
+	Replaced                               []Replaced
+	LeftOut                                []LeftOut
+	Gateway                                *Gateway
+	SlowHosts                              []SlowHost
+	FileEntries                            []FileEntry
+	FileGroupCounts                        map[string]int // worked out from FileEntries; every group, 0 when none
+	Warnings                               []Warning
+}
+
+// ShownResult is a result as read: what was found, the admin's choice and edits, and whether it is Added.
+type ShownResult struct {
+	ID          int64
+	Host        string
+	HostName    string
+	Port        int // 0: a passive answer with no port
+	URL         string
+	Detector    string // a built-in key, or "yours:<id>"
+	Confidence  string
+	Category    string // a key or "yours:<id>"; "" = Other
+	Name        string
+	Description string
+	Icon        string
+	PageIconURL string
+	HTTPStatus  int
+	Server      string
+	NameSource  string
+	FileAddress string
+	NoSiteName  string
+	PathWord    bool
+	Paths       []ResultPath
+	Behind      []string
+	Choice      string
+	Edits       Edits
+	Domain      *DomainCheck
+	// Added: a tile has this result's address (its edited one when it has one), worked out now (R15).
+	Added bool
+}
+
+// Replaced is a result this scan replaced by a better link to the same service.
+type Replaced struct {
+	OldName, OldURL string
+	ByResult        int64
+}
+
+// ReadScan reads the latest scan, whole; nil when there is none (never scanned, or cleared).
+func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
+	s := &LatestScan{}
+	var ranges, intensity, domain, failure, detail sql.NullString
+	var finished, limit sql.NullInt64
+	var lost int
+	f := make([]sql.NullInt64, len(fileFacts))
+	targets := []any{&s.Source, &ranges, &intensity, &domain, &s.State, &s.StartedAt, &finished, &s.ProgressTotal,
+		&s.ProgressDone, &failure, &detail, &limit, &lost}
+	var cols []string
+	for i, ff := range fileFacts {
+		targets = append(targets, &f[i])
+		cols = append(cols, ff.col)
+	}
+	err := q.QueryRowContext(ctx, `SELECT source, ranges, intensity, domain_tried, state, started_at, finished_at,
+  progress_total, progress_done, failure, failure_detail, time_limit_minutes, warnings_lost, `+strings.Join(cols, ", ")+
+		` FROM scan WHERE id = 1`).Scan(targets...)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, readScanFailed("reading the scan", err)
+	}
+	s.Ranges, s.Intensity, s.DomainTried = ranges.String, intensity.String, domain.String
+	s.FinishedAt, s.Failure, s.FailureDetail, s.TimeLimitMinutes = finished.Int64, failure.String, detail.String, int(limit.Int64)
+	if s.Failure != "" {
+		s.FailureWords = scanFailureWords(s.Failure, s.TimeLimitMinutes)
+	}
+	if s.WarningsLost = lost == 1; s.WarningsLost {
+		s.WarningsLostWords = WarningsLostWords
+	}
+	if s.Source == "file" {
+		n := func(i int) int { return int(f[i].Int64) }
+		b := func(i int) bool { return f[i].Int64 == 1 }
+		s.File = &FileFacts{Found: n(0), NotRead: n(1), NmapOther: n(2), NmapSkipped: n(3), NmapUnreadable: b(4),
+			CaddyUnreadable: b(5), JSONUnreadable: b(6), NPMUnreadable: b(7), CaddyNoSites: b(8), ProxyLocal: n(9),
+			ProxyNotPaired: n(10), ProxyNoAddress: n(11), ProxyTooDeep: n(12), ProxySites: n(13), ProxyPatterns: n(14)}
+	}
+	for _, step := range []struct {
+		what string
+		fn   func(context.Context, querier, *LatestScan) error
+	}{{"the results", readResults}, {"the replaced results", readReplaced}, {"the addresses left out", readLeftOut},
+		{"the gateway", readGateway}, {"the slow machines", readSlowHosts}, {"the file's addresses", readFileEntries},
+		{"the warnings", readWarnings}} {
+		if err := step.fn(ctx, q, s); err != nil {
+			return nil, readScanFailed("reading "+step.what, err)
+		}
+	}
+	return s, nil
+}
+
+func readScanFailed(step string, err error) error { return failure(scanReadFailed, step, err) }
+
+func readResults(ctx context.Context, q querier, s *LatestScan) error {
+	at := map[int64]int{}
+	err := eachRow(ctx, q, `SELECT r.id, r.host, coalesce(h.name, ''), coalesce(r.port, 0), r.url, coalesce(d.builtin_key, ''),
+  d.id, r.confidence, coalesce(c.builtin_key, ''), r.category_id, r.name, coalesce(r.description, ''),
+  coalesce(r.icon_choice, ''), coalesce(ic.builtin_key, ''), r.icon_id, coalesce(r.page_icon_url, ''),
+  coalesce(r.http_status, 0), coalesce(r.server, ''), coalesce(r.name_source, ''), coalesce(r.file_address, ''),
+  coalesce(r.no_site_name, ''), r.path_word, r.choice,
+  coalesce(r.edit_name, ''), coalesce(r.edit_url, ''), coalesce(r.edit_description, ''), coalesce(r.edit_icon_choice, ''),
+  coalesce(ei.builtin_key, ''), r.edit_icon_id, coalesce(r.edit_colour, ''), r.edit_opacity, r.edit_text_opacity,
+  r.edit_icon_opacity, coalesce(r.edit_text_colour, ''), coalesce(r.edit_icon_backing, ''), coalesce(r.edit_open_mode, ''),
+  coalesce(r.edit_size, ''), coalesce(r.edit_away_url, ''), r.edit_status_check, coalesce(r.edit_check_timeout_seconds, 0),
+  coalesce(r.edit_check_must_contain, ''),
+  coalesce(r.domain_check, ''), coalesce(r.domain_url, ''), coalesce(r.domain_address_url, ''), coalesce(r.domain_app, ''),
+  coalesce(r.domain_why, ''), coalesce(r.domain_target, ''), coalesce(r.domain_port, 0),
+  EXISTS (SELECT 1 FROM link_tiles t WHERE t.url = coalesce(r.edit_url, r.url))
+FROM scan_results r JOIN scan_hosts h ON h.address = r.host JOIN detectors d ON d.id = r.detector_id
+  LEFT JOIN discovery_categories c ON c.id = r.category_id LEFT JOIN icons ic ON ic.id = r.icon_id
+  LEFT JOIN icons ei ON ei.id = r.edit_icon_id
+ORDER BY r.id`, func(sc scanner) error {
+		var r ShownResult
+		var detKey, catKey, iconChoice, iconKey, editChoice, editKey string
+		var detID int64
+		var catID, iconID, editIconID, status sql.NullInt64
+		var pathWord, added int
+		var dc DomainCheck
+		e := &r.Edits
+		if err := sc.Scan(&r.ID, &r.Host, &r.HostName, &r.Port, &r.URL, &detKey, &detID, &r.Confidence, &catKey, &catID,
+			&r.Name, &r.Description, &iconChoice, &iconKey, &iconID, &r.PageIconURL, &r.HTTPStatus, &r.Server, &r.NameSource,
+			&r.FileAddress, &r.NoSiteName, &pathWord, &r.Choice,
+			&e.Name, &e.URL, &e.Description, &editChoice, &editKey, &editIconID, &e.Colour, &e.Opacity, &e.TextOpacity,
+			&e.IconOpacity, &e.TextColour, &e.IconBacking, &e.OpenMode, &e.Size, &e.AwayURL, &status, &e.CheckTimeoutSeconds,
+			&e.CheckMustContain,
+			&dc.Outcome, &dc.URL, &dc.AddressURL, &dc.App, &dc.Why, &dc.Target, &dc.Port, &added); err != nil {
+			return err
+		}
+		r.Detector = detKey
+		if detKey == "" {
+			r.Detector = YoursDetectorRef(detID)
+		}
+		if catID.Valid {
+			r.Category = pointerOf("icon", catKey, catID)
+		}
+		r.Icon = pointerOf(iconChoice, iconKey, iconID)
+		e.Icon = pointerOf(editChoice, editKey, editIconID)
+		if status.Valid {
+			on := status.Int64 == 1
+			e.StatusCheck = &on
+		}
+		r.PathWord, r.Added = pathWord == 1, added == 1
+		if dc.Outcome != "" {
+			dc.Name = domainName(dc.URL)
+			current := r.URL
+			if e.URL != "" {
+				current = e.URL
+			}
+			dc.Words = domainWords(dc, current)
+			r.Domain = &dc
+		}
+		at[r.ID] = len(s.Results)
+		s.Results = append(s.Results, r)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if err := eachRow(ctx, q, `SELECT result_id, url, checked FROM scan_result_paths ORDER BY result_id, position`, func(sc scanner) error {
+		var id int64
+		var p ResultPath
+		var checked int
+		if err := sc.Scan(&id, &p.URL, &checked); err != nil {
+			return err
+		}
+		p.Checked = checked == 1
+		return appendTo(at, id, "path", func(i int) { s.Results[i].Paths = append(s.Results[i].Paths, p) })
+	}); err != nil {
+		return err
+	}
+	if err := eachRow(ctx, q, `SELECT result_id, address FROM scan_result_behind ORDER BY result_id, position`, func(sc scanner) error {
+		var id int64
+		var a string
+		if err := sc.Scan(&id, &a); err != nil {
+			return err
+		}
+		return appendTo(at, id, "address behind", func(i int) { s.Results[i].Behind = append(s.Results[i].Behind, a) })
+	}); err != nil {
+		return err
+	}
+	return eachRow(ctx, q, `SELECT result_id, from_code, to_code FROM scan_result_up_codes ORDER BY result_id, from_code`, func(sc scanner) error {
+		var id int64
+		var c [2]int
+		if err := sc.Scan(&id, &c[0], &c[1]); err != nil {
+			return err
+		}
+		return appendTo(at, id, "status code range", func(i int) { s.Results[i].Edits.UpCodes = append(s.Results[i].Edits.UpCodes, c) })
+	})
+}
+
+// appendTo adds a child row to its result; a child of a result that isn't there is damage, never dropped quietly.
+func appendTo(at map[int64]int, id int64, what string, add func(i int)) error {
+	i, ok := at[id]
+	if !ok {
+		return fmt.Errorf("a %s of result %d, which isn't there", what, id)
+	}
+	add(i)
+	return nil
+}
+
+func readReplaced(ctx context.Context, q querier, s *LatestScan) error {
+	return eachRow(ctx, q, `SELECT old_name, old_url, by_result FROM scan_replaced ORDER BY by_result, old_url`, func(sc scanner) error {
+		var r Replaced
+		if err := sc.Scan(&r.OldName, &r.OldURL, &r.ByResult); err != nil {
+			return err
+		}
+		s.Replaced = append(s.Replaced, r)
+		return nil
+	})
+}
+
+func readLeftOut(ctx context.Context, q querier, s *LatestScan) error {
+	return eachRow(ctx, q, `SELECT l.host, coalesce(h.name, ''), l.port, l.path, l.reason, coalesce(l.http_code, 0),
+  coalesce(l.target, ''), coalesce(l.target_port, 0), coalesce(l.fetch_failure, '')
+FROM scan_left_out l JOIN scan_hosts h ON h.address = l.host ORDER BY l.host, l.port, l.path`, func(sc scanner) error {
+		var l LeftOut
+		if err := sc.Scan(&l.Host, &l.HostName, &l.Port, &l.Path, &l.Reason, &l.HTTPCode, &l.Target, &l.TargetPort,
+			&l.FetchFailure); err != nil {
+			return err
+		}
+		l.Words = leftOutWords(l)
+		s.LeftOut = append(s.LeftOut, l)
+		return nil
+	})
+}
+
+func readGateway(ctx context.Context, q querier, s *LatestScan) error {
+	var g Gateway
+	var address, name, kind, problem sql.NullString
+	var inRange sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT address, name, kind, state, problem, in_range FROM scan_gateway WHERE id = 1`).
+		Scan(&address, &name, &kind, &g.State, &problem, &inRange)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	g.Address, g.Name, g.Kind, g.Problem = address.String, name.String, kind.String, problem.String
+	if inRange.Valid {
+		on := inRange.Int64 == 1
+		g.InRange = &on
+	}
+	if g.Problem != "" {
+		g.ProblemWords = gatewayProblemWords(g.Problem, g.Address)
+	}
+	if err := eachRow(ctx, q, `SELECT port FROM scan_gateway_ports ORDER BY position`, func(sc scanner) error {
+		var p int
+		if err := sc.Scan(&p); err != nil {
+			return err
+		}
+		g.Ports = append(g.Ports, p)
+		return nil
+	}); err != nil {
+		return err
+	}
+	s.Gateway = &g
+	return nil
+}
+
+func readSlowHosts(ctx context.Context, q querier, s *LatestScan) error {
+	at := map[string]int{}
+	if err := eachRow(ctx, q, `SELECT sh.host, coalesce(h.name, ''), coalesce(sh.stopped, '') FROM scan_slow_hosts sh
+  JOIN scan_hosts h ON h.address = sh.host ORDER BY sh.host`, func(sc scanner) error {
+		var h SlowHost
+		if err := sc.Scan(&h.Host, &h.HostName, &h.Stopped); err != nil {
+			return err
+		}
+		at[h.Host] = len(s.SlowHosts)
+		s.SlowHosts = append(s.SlowHosts, h)
+		return nil
+	}); err != nil {
+		return err
+	}
+	return eachRow(ctx, q, `SELECT host, port FROM scan_slow_host_ports ORDER BY host, port`, func(sc scanner) error {
+		var host string
+		var p int
+		if err := sc.Scan(&host, &p); err != nil {
+			return err
+		}
+		i, ok := at[host]
+		if !ok {
+			return fmt.Errorf("a stopped port of %s, which isn't a slow machine", host)
+		}
+		s.SlowHosts[i].Ports = append(s.SlowHosts[i].Ports, p)
+		return nil
+	})
+}
+
+func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
+	s.FileGroupCounts = map[string]int{}
+	for _, g := range FileGroups {
+		s.FileGroupCounts[g] = 0
+	}
+	return eachRow(ctx, q, `SELECT grp, coalesce(address, ''), coalesce(reason, ''), coalesce(http_code, 0),
+  coalesce(target, ''), coalesce(fetch_failure, ''), coalesce(no_answer, ''), coalesce(name, ''), coalesce(link, ''),
+  coalesce(no_site_name, '') FROM scan_file_entries ORDER BY position`, func(sc scanner) error {
+		var e FileEntry
+		if err := sc.Scan(&e.Group, &e.Address, &e.Reason, &e.HTTPCode, &e.Target, &e.FetchFailure, &e.NoAnswer, &e.Name,
+			&e.Link, &e.NoSiteName); err != nil {
+			return err
+		}
+		e.Words = fileEntryWords(e)
+		s.FileGroupCounts[e.Group]++
+		s.FileEntries = append(s.FileEntries, e)
+		return nil
+	})
+}
+
+func readWarnings(ctx context.Context, q querier, s *LatestScan) error {
+	c := warningContext{noun: "scan", counts: s.FileGroupCounts, rows: len(s.Results)}
+	if s.File != nil {
+		c.noun, c.found = "check", s.File.Found
+	}
+	return eachRow(ctx, q, `SELECT kind, coalesce(subject, ''), coalesce(count, 0), coalesce(total, 0), coalesce(detail, '')
+FROM scan_warnings ORDER BY position`, func(sc scanner) error {
+		var w Warning
+		if err := sc.Scan(&w.Kind, &w.Subject, &w.Count, &w.Total, &w.Detail); err != nil {
+			return err
+		}
+		w.Words, w.Known = warningWordsIn(w, c)
+		s.Warnings = append(s.Warnings, w)
+		return nil
+	})
+}

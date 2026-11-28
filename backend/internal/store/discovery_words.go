@@ -1,0 +1,429 @@
+package store
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+)
+
+// Discovery's words (owner, item 5: "Store the fact, word it when shown"; words.go's pattern): every kind is
+// stored as a kind and its values, and worded here when shown, so a wording fix reaches the stored scan. The
+// words are today's sentences, kind for kind; where discovery exports a sentence it is used from there. A kind
+// this HOPS doesn't know (written by a newer release) is still worded, saying so, and never dropped (decision
+// 12).
+
+func unrecognised(what, kind string) string {
+	return what + " for a reason this HOPS doesn't recognise (" + quoted(kind) + ")"
+}
+
+// scanFailureWords says why the scan failed; minutes is a time-limit's limit.
+func scanFailureWords(kind string, minutes int) string {
+	switch kind {
+	case "invalid-targets":
+		return "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan. Click New scan in Settings › " +
+			"Discovery and type the addresses again. Open Details to see why"
+	case "shutdown":
+		return "The scan was stopped because HOPS shut down, so it didn't finish. Start it again"
+	case "time-limit":
+		return fmt.Sprintf("The scan stopped after reaching the %d-minute limit (Settings › Discovery); results found so "+
+			"far are kept but the scan is incomplete", minutes)
+	case "restarted":
+		return discovery.RestartedScanReason
+	case "stopped":
+		return discovery.StuckScanReason
+	}
+	return unrecognised("The scan failed", kind) + ". Start it again"
+}
+
+// fetchFailureWords: why a page stopped loading (fetchFailWords).
+func fetchFailureWords(kind string) string {
+	switch kind {
+	case "too-long":
+		return "it took too long"
+	case "closed":
+		return "the server closed the connection"
+	case "tls":
+		return "the secure (https) connection failed"
+	case "other":
+		return "the server didn't answer properly"
+	}
+	return "for a reason this HOPS doesn't recognise (" + quoted(kind) + ")"
+}
+
+// statusWords: an answer whose status isn't a page to use.
+func statusWords(code int) string {
+	if t := http.StatusText(code); t != "" {
+		return fmt.Sprintf("Answered, but not with a web page (%d %s)", code, t)
+	}
+	return fmt.Sprintf("Answered, but not with a web page (HTTP %d)", code)
+}
+
+// leftOutWords: why an address that answered isn't listed (leftout.go's sentences).
+func leftOutWords(l LeftOut) string {
+	switch l.Reason {
+	case "not-http":
+		return "The port is open, but it didn't answer as a web page"
+	case "timeout":
+		return "The port is open, but it didn't answer in time"
+	case "tls":
+		return "The port is open, but its secure (https) connection failed"
+	case "data":
+		return "Answered with data, not a web page"
+	case "empty":
+		return "Answered with an empty page"
+	case "default-page":
+		return "Answered with a web server's default page, not an app"
+	case "unfinished":
+		return "The page didn't finish loading: " + fetchFailureWords(l.FetchFailure)
+	case "status":
+		return statusWords(l.HTTPCode)
+	case "redirect":
+		return "Sends visitors to " + l.Target + ". HOPS doesn't open pages on another address."
+	case "redirect-dead":
+		return "Sends visitors to another page on this address, which didn't answer (" + fetchFailureWords(l.FetchFailure) + ")"
+	case "redirect-odd":
+		return "Sends visitors to another page, which HOPS doesn't open"
+	case "two-hops":
+		return "Keeps sending visitors to another page (more than once)"
+	case "redirect-same-host":
+		return fmt.Sprintf("Sends visitors to %s (port %d), which HOPS checks on its own.", l.Target, l.TargetPort)
+	case "redirect-same-host-closed":
+		return fmt.Sprintf("Sends visitors to %s (port %d), which this scan didn't find open.", l.Target, l.TargetPort)
+	case "host-out-of-time":
+		return "HOPS ran out of time checking this address, so it couldn't tell whether this is a web page."
+	case "unjudged":
+		return "HOPS couldn't finish checking this port, so it couldn't tell whether this is a web page."
+	}
+	return unrecognised("HOPS left this address out", l.Reason)
+}
+
+// gatewayProblemWords: why the gateway wasn't found or wasn't checked (gateway.go's sentences).
+func gatewayProblemWords(problem, address string) string {
+	switch problem {
+	case "no-route":
+		return "This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway)."
+	case "unreadable":
+		return "HOPS couldn't read this computer's network routes. Details are in Settings › Logs."
+	case "unsupported":
+		return "HOPS can't look up the gateway on this kind of computer."
+	case "test-build-off":
+		return "The gateway check is switched off in this test build of HOPS."
+	case "never-scans":
+		return "Its address, " + address + ", is one HOPS never scans (link-local, multicast, reserved or unspecified)."
+	case "not-home":
+		return "This computer's gateway (" + address + ") isn't on your home network, so HOPS didn't check it."
+	case "loopback":
+		return "This scan only covers this computer, so the router wasn't checked."
+	case "listen-only":
+		return "A Listen only scan sends nothing to any address, so the router wasn't checked."
+	}
+	return unrecognised("HOPS didn't check this computer's gateway", problem) + "."
+}
+
+// noAnswerWords: why an address gave no answer (lookupErrorText, the refused port, a name now outside).
+func noAnswerWords(cause string) string {
+	switch cause {
+	case "bad-port":
+		return "HOPS doesn't open that port: it isn't for web pages"
+	case "timeout":
+		return "no answer within " + hopstime.DurationWords(discovery.LookupTimeout)
+	case "name-not-found":
+		return "the name could not be found"
+	case "blocked":
+		return "HOPS does not connect to that kind of address"
+	case "refused":
+		return "nothing answered on that port (connection refused)"
+	case "unreachable":
+		return "the address is not reachable from the HOPS server"
+	case "closed":
+		return "the server closed the connection"
+	case "closed-no-answer":
+		return "the server closed the connection without an answer"
+	case "plain-http":
+		return "it answers plain http://, not https://"
+	case "tls":
+		return "the secure (https) connection could not be set up"
+	case "other":
+		return "the server did not answer properly"
+	case "name-outside":
+		return "its name now leads outside your home network, so HOPS didn't open it"
+	}
+	return "no answer, for a reason this HOPS doesn't recognise (" + quoted(cause) + ")"
+}
+
+// domainWhyWords: why a name on Your domain gave no answer.
+func domainWhyWords(why string) string {
+	switch why {
+	case "dns-no-address":
+		return "your DNS server has no address for the name"
+	case "dns-not-found":
+		return "your DNS server says the name doesn't exist"
+	case "dns-timeout":
+		return "your DNS server didn't answer in time, so HOPS couldn't look the name up"
+	case "dns-error":
+		return "HOPS couldn't look the name up: your DNS server answered with an error"
+	}
+	return noAnswerWords(why)
+}
+
+// domainName is the name a domain check tried: its link's host.
+func domainName(link string) string {
+	u, err := url.Parse(link)
+	if err != nil || u.Hostname() == "" {
+		return link
+	}
+	return u.Hostname()
+}
+
+// domainWords: what trying the row's link on Your domain found, and which link the row uses (today the
+// browser's domainLine); current is the row's link now.
+func domainWords(dc DomainCheck, current string) string {
+	n := dc.Name
+	switch dc.Outcome {
+	case "same":
+		if current == dc.AddressURL {
+			return n + ": same app; using the address (your choice)"
+		}
+		return n + ": same app, using it"
+	case "no-answer":
+		if dc.Why != "" {
+			return n + ": no answer (" + domainWhyWords(dc.Why) + "), using the address"
+		}
+		return n + ": no answer, using the address"
+	case "different":
+		return n + ": a different app (" + orNone(dc.App) + "), using the address"
+	case "redirect":
+		t := dc.Target
+		if t == "" {
+			t = "another page"
+		}
+		return n + ": sends visitors to " + t + ", which HOPS doesn't follow, using the address"
+	case "outside":
+		return n + ": not on your home network, using the address"
+	case "out-of-time":
+		return n + ": not checked (time ran out), using the address"
+	case "stopped":
+		return n + ": not checked (the scan was stopped), using the address"
+	case "shared":
+		return n + ": another machine has the same name, so HOPS can't tell which it is; using the address"
+	case "shared-after-added":
+		return n + ": another machine turned out to have the same name after this result was added as a tile; check that tile's link"
+	case "used-by-port":
+		return n + ": already the link of port " + strconv.Itoa(dc.Port) + " on this machine, using the address"
+	case "not-tried":
+		return "not tried: HOPS can't tell which app this is, so it can't check " + n
+	}
+	return n + ": " + unrecognised("HOPS can't say what happened", dc.Outcome) + ", using the address"
+}
+
+// fileEntryWords: why an address of a file isn't a row (filecheck.go's sentences), with the note that its
+// name gave no site, as today.
+func fileEntryWords(e FileEntry) string {
+	var w string
+	switch e.Reason {
+	case "":
+		switch e.Group {
+		case discovery.FileGroupBehind:
+			w = e.Name
+		case discovery.FileGroupNoAnswer:
+			w = noAnswerWords(e.NoAnswer)
+		}
+	case "too-many":
+		w = discovery.NotReadTooMany
+	case "nmap-cap":
+		w = discovery.NotReadNmapCap
+	case "lookup-failed":
+		w = discovery.LookupFailedText
+	case "no-address":
+		w = discovery.NoAddressText
+	case "not-looked-up":
+		w = discovery.NotLookedUpText
+	case "not-checked":
+		w = discovery.NotCheckedText
+	case "other-path":
+		w = discovery.OtherPathText + e.Link
+	case "outside":
+		w = discovery.OutsideHomeText
+	case "redirect-no-answer":
+		w = "Sends visitors to " + e.Target + ", which didn't answer (" + noAnswerWords(e.NoAnswer) + ")"
+	case "redirect-not-looked-up":
+		w = "Sends visitors to " + e.Target + ", which couldn't be looked up"
+	case "other-address":
+		w = "Sends visitors to " + e.Target + ". HOPS follows a redirect only when it stays on the same name, so it didn't open that one."
+	case "not-found-404":
+		w = "Its page wasn't found (404)"
+	case "gone-410":
+		w = "Its page is gone (410)"
+	case "two-hops", "not-http", "data", "empty", "default-page", "unfinished", "status", "redirect", "redirect-odd":
+		w = leftOutWords(LeftOut{Reason: e.Reason, HTTPCode: e.HTTPCode, Target: e.Target, FetchFailure: e.FetchFailure})
+	default:
+		w = unrecognised("HOPS didn't make a row of this address", e.Reason)
+	}
+	if e.NoSiteName != "" && e.Group != discovery.FileGroupPublic {
+		note := "its name " + e.NoSiteName + " gave no site, so HOPS checked this address instead"
+		if w == "" {
+			return note
+		}
+		return w + " (" + note + ")"
+	}
+	return w
+}
+
+// WarningsLostWords: a warning of this scan couldn't be saved, so some may be missing (warnings_lost).
+const WarningsLostWords = "HOPS couldn't save all of this scan's warnings, so some may be missing below. Details are in Settings › Logs."
+
+// warningContext is what some warnings' words need beyond their own values: the scan's noun, and a file
+// check's counts (worked out from its rows, ruling H).
+type warningContext struct {
+	noun   string // "scan", or "check" for a file check
+	found  int
+	rows   int
+	counts map[string]int
+}
+
+// counted is n and its noun, one or many: "1 address", "3 addresses".
+func counted(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
+}
+
+func reasonIn(detail string) string { return inBrackets(detail) }
+
+// warningKinds is every scan warning kind HOPS's code names (decision 12: no CHECK list), each with its
+// words: today's sentences, kind for kind.
+var warningKinds = map[string]func(w Warning, c warningContext) string{
+	"names-missing": func(w Warning, _ warningContext) string {
+		return fmt.Sprintf("Some device names may be missing: %d of %d addresses couldn't be looked up.", w.Count, w.Total)
+	},
+	"dns-settings-unreadable": func(w Warning, _ warningContext) string {
+		return "Names on your local domain may be missing: HOPS couldn't read this computer's name server settings" + reasonIn(w.Detail) + "."
+	},
+	"zone-partial": func(w Warning, _ warningContext) string {
+		return "Names on " + w.Subject + " may be missing: its name server stopped partway through the list, so only some arrived."
+	},
+	"zone-refused": func(w Warning, _ warningContext) string {
+		return "Names on " + w.Subject + " may be missing: its name server wouldn't list them" + reasonIn(w.Detail) + "."
+	},
+	"mdns-failed": func(w Warning, _ warningContext) string {
+		return "Devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't listen for them here" + reasonIn(w.Detail) + "."
+	},
+	"mdns-partial": func(w Warning, _ warningContext) string {
+		return fmt.Sprintf("Some devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't send %d of its %d questions for them", w.Count, w.Total) + reasonIn(w.Detail) + "."
+	},
+	"ssdp-capped": func(w Warning, _ warningContext) string {
+		return fmt.Sprintf("Some smart TVs and media players may be missing: more than %d devices answered, and HOPS asks only the first %d what they are.", w.Count, w.Count)
+	},
+	"ssdp-failed": func(w Warning, _ warningContext) string {
+		return "Smart TVs and media players may be missing: HOPS couldn't ask for them here" + reasonIn(w.Detail) + "."
+	},
+	"snmp-partial": func(w Warning, _ warningContext) string {
+		return "Printers, switches and UPSes may be missing: HOPS couldn't ask all of them" + reasonIn(w.Detail) + "."
+	},
+	"arp-unavailable": func(Warning, warningContext) string {
+		return "Some devices may be missing: this system doesn't let HOPS see which devices this computer has talked to recently."
+	},
+	"arp-failed": func(w Warning, _ warningContext) string {
+		return "Some devices may be missing: HOPS couldn't read which devices this computer has talked to recently" + reasonIn(w.Detail) + "."
+	},
+	"detectors-unreadable": func(w Warning, _ warningContext) string {
+		return "Your detectors weren't used in this scan: HOPS couldn't read them" + reasonIn(w.Detail) + "."
+	},
+	"detector-unreadable": func(w Warning, _ warningContext) string {
+		name := "One of your detectors"
+		if w.Subject != "" {
+			name = "Your detector " + quoted(w.Subject)
+		}
+		return name + " was skipped: HOPS couldn't read it. Fix it in Settings › Discovery › Detectors."
+	},
+	"detector-bad-pattern": func(w Warning, _ warningContext) string {
+		return "Your detector " + quoted(w.Subject) + " was skipped: one of its patterns can't be used. Fix it in Settings › Discovery › Detectors."
+	},
+	"domain-unusable": func(Warning, warningContext) string {
+		return "HOPS didn't try links on your domain: this scan's domain isn't one HOPS can use. Start a new scan and type it again in Your domain. Details are in Settings › Logs."
+	},
+	"scan-unreadable": func(Warning, warningContext) string {
+		return "HOPS couldn't read this scan when it was about to start, so it didn't run. To run it again, click Edit & re-scan above (for a check of a file, click Check a file). If it keeps happening, see Settings › Logs."
+	},
+	"targets-unusable": func(w Warning, _ warningContext) string {
+		return "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan" + reasonIn(w.Detail) + ". Click New scan in Settings › Discovery and type the addresses again."
+	},
+	"name-link-not-reverted": func(w Warning, _ warningContext) string {
+		return counted(w.Count, "result still uses its link by name", "results still use their link by name") +
+			", although another machine has the same name: HOPS couldn't change them back to the address. Change them in the Tile address box. Details are in Settings › Logs."
+	},
+	"name-link-added": func(w Warning, _ warningContext) string {
+		return counted(w.Count, "result was", "results were") +
+			" already added as a tile with a link by name that another machine also has. Check the link of those tiles on your dashboard."
+	},
+	"tile-not-marked": func(w Warning, _ warningContext) string {
+		return "HOPS couldn't mark the tile " + quoted(w.Subject) + " as having a name another machine also has. Open that tile on your dashboard and check its link. Details are in Settings › Logs."
+	},
+	"left-out-not-saved": func(Warning, warningContext) string {
+		return "HOPS couldn't save some of the addresses it left out (they answered, but not with a web page), so Settings › Discovery › Diagnostics may not show them all. Details are in Settings › Logs."
+	},
+	"result-not-saved": func(Warning, warningContext) string {
+		return "HOPS couldn't save some of the sites it found. Details are in Settings › Logs."
+	},
+	"gateway-not-saved": func(Warning, warningContext) string {
+		return "HOPS couldn't save what it found on this computer's gateway, so Settings › Discovery › Diagnostics may not say it. Details are in Settings › Logs."
+	},
+	"slow-host-not-saved": func(Warning, warningContext) string {
+		return "HOPS ran out of time on some addresses, or some ports stopped answering, but it couldn't save which, so Settings › Discovery › Diagnostics doesn't show them. Details are in Settings › Logs."
+	},
+	"progress-not-saved": func(_ Warning, c warningContext) string {
+		return "HOPS couldn't save this " + c.noun + "'s progress while it ran, so the list and the progress bar may not have shown it moving. Its results are here as it found them. Details are in Settings › Logs."
+	},
+	"file-no-plan": func(Warning, warningContext) string {
+		return "HOPS no longer has the addresses from this file (it keeps them only while the check runs), so nothing was checked. Give it the file again on Settings › Discovery › Sites from a file."
+	},
+	"file-entries-not-saved": func(Warning, warningContext) string {
+		return "HOPS couldn't save some of what this check found, so the lists below may be missing addresses. Details are in Settings › Logs."
+	},
+	"file-counts": func(_ Warning, c warningContext) string {
+		g := func(group string) int { return c.counts[group] }
+		return fmt.Sprintf("Your file had %s: %d became results, %d are other paths of a result, %d are behind your proxy, %d are public sites, %d had a name HOPS couldn't look up, %d didn't answer, %d answered without a page, %d weren't checked and %d weren't read.",
+			counted(c.found, "address", "addresses"), c.rows, g(discovery.FileGroupOtherPath), g(discovery.FileGroupBehind),
+			g(discovery.FileGroupPublic), g(discovery.FileGroupLookup), g(discovery.FileGroupNoAnswer),
+			g(discovery.FileGroupNotPage), g(discovery.FileGroupNotChecked), g(discovery.FileGroupNotRead))
+	},
+	"file-count-lost": func(w Warning, _ warningContext) string {
+		return "HOPS lost count of " + counted(w.Count, "address", "addresses") + " from your file, so the groups below don't add up. Details are in Settings › Logs."
+	},
+	"file-counts-not-kept": func(Warning, warningContext) string {
+		return "HOPS couldn't save this check's counts, so this page can't show its groups. Details are in Settings › Logs."
+	},
+	"upload-notes-not-kept": func(Warning, warningContext) string {
+		return "HOPS couldn't save what it read from your file (how many addresses it found), so this page can't say it. Details are in Settings › Logs."
+	},
+}
+
+// warningWordsIn is w's words, and whether its kind is one HOPS names.
+func warningWordsIn(w Warning, c warningContext) (string, bool) {
+	if c.noun == "" {
+		c.noun = "scan"
+	}
+	if f, ok := warningKinds[w.Kind]; ok {
+		return f(w, c), true
+	}
+	return "This is a warning this HOPS doesn't recognise (its kind is " + quoted(w.Kind) + "); it may come from a newer " +
+		"release of HOPS. Its details are below", false
+}
+
+func warningWords(w Warning) (string, bool) { return warningWordsIn(w, warningContext{}) }
+
+// sortedWarningKinds is every warning kind HOPS names, sorted.
+func sortedWarningKinds() []string {
+	out := make([]string, 0, len(warningKinds))
+	for k := range warningKinds {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}

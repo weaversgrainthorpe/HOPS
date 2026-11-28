@@ -1,0 +1,514 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+)
+
+// Detectors as rows (design §2.11; plan phase 1.7). A built-in detector is read from the running HOPS; the
+// database holds a thin row for one that a result points at (decision 2), the whole of one you changed with
+// the built-in it came from and that built-in's fingerprint (decision 9: "Stored whole, marked"), and yours.
+// Their ports and their nine rule lists are rows (today eleven JSON columns).
+//
+// Unwired: today's user_detectors table and discovery's store stay in use until phase 3.7. Checking a
+// detector's patterns and signatures (discovery's ValidateDetector) stays the caller's job; this file keeps
+// what the database holds right.
+//
+// Keep rule: yours are capped at maxDetectorsOfYours; changed built-ins are bounded by HOPS's own list; a
+// thin row goes when nothing uses it.
+
+// maxDetectorsOfYours: the most detectors of yours an install holds (the same cap as today's,
+// discovery/user_detectors.go maxUserDetectors).
+const maxDetectorsOfYours = 200
+
+// ErrNoDetector: no detector of yours has that id, or the built-in isn't changed.
+var ErrNoDetector = errors.New("that detector isn't there any more, or isn't changed; reload the page")
+
+const detectorReadFailed = "couldn't read the detectors. Reload the page; if it keeps happening, restart HOPS from " +
+	"Settings › Global settings"
+
+// Detector is one detector's definition: one of yours, or a built-in you changed.
+type Detector struct {
+	ID          int64  // set when read or saved
+	BuiltinKey  string // the built-in it is a changed copy of; "" for yours
+	Changed     bool   // read: holds its own definition (always, for one of yours)
+	Name        string
+	Description string
+	// Icon and Category are pointers, as the wire tree names them: "" nothing chosen, "none" No icon (icon
+	// only), a built-in key ("mdi:home"; a category's slug), or "yours:<id>".
+	Icon       string
+	Category   string // "" = Other
+	URLPath    string
+	Confidence string // one of Confidences
+	Enabled    bool
+	Ports      []int
+	Rules      map[string][]string // by DetectorRuleKinds, each list in its order; absent = none
+	BasedOn    string              // read: a changed built-in's fingerprint when it was changed
+	// OutOfDate (read): a changed built-in whose built-in has changed since, or that this HOPS doesn't have.
+	OutOfDate bool
+	// Unknown (read): a changed built-in this HOPS doesn't have (from a newer release): shown, never dropped.
+	Unknown   bool
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+// YoursDetectorRef is the pointer to detector id of yours, as results name it.
+func YoursDetectorRef(id int64) string { return yoursPrefix + strconv.FormatInt(id, 10) }
+
+var (
+	builtInDetectorsOnce sync.Once
+	builtInDetectors     map[string]string // key → fingerprint
+	builtInDetectorOrder []string
+)
+
+func loadBuiltInDetectors() {
+	builtInDetectorsOnce.Do(func() {
+		builtInDetectors = map[string]string{}
+		for _, d := range discovery.NewRegistry(nil).BundledSpecific() {
+			builtInDetectors[d.ID()] = discovery.BundledHash(d)
+			builtInDetectorOrder = append(builtInDetectorOrder, d.ID())
+		}
+	})
+}
+
+// builtInDetectorKeys are the keys of the built-in detectors a changed copy can be made of, in HOPS's order.
+func builtInDetectorKeys() []string {
+	loadBuiltInDetectors()
+	return append([]string(nil), builtInDetectorOrder...)
+}
+
+// builtInDetectorFingerprint is the built-in key's fingerprint now (discovery.BundledHash), and whether this
+// HOPS has it.
+func builtInDetectorFingerprint(key string) (string, bool) {
+	loadBuiltInDetectors()
+	fp, ok := builtInDetectors[key]
+	return fp, ok && fp != ""
+}
+
+// The detector refusals.
+const (
+	detectorNoName        = "it needs a name. Type one, then try again"
+	detectorBadPort       = "each port must be a number from 1 to 65535, listed once. Check the Ports box"
+	detectorBadRule       = "one of its signatures is empty or of a kind HOPS doesn't know. Check the signature boxes"
+	detectorBadConfidence = "its confidence isn't one HOPS knows. Choose High, Medium or Low"
+	detectorBuiltInGone   = "HOPS has no built-in detector of that name any more. Reload the page"
+	detectorThinOff       = "only a detector of yours, or a built-in you changed, can be switched off"
+)
+
+func refusedDetector(what, detail string) *Refused {
+	return &Refused{What: "couldn't save the detector, nothing was changed: " + what, Technical: detail}
+}
+
+func tooManyDetectors() string {
+	return fmt.Sprintf("you have %d detectors of your own, the most HOPS keeps. Delete one you no longer need first",
+		maxDetectorsOfYours)
+}
+
+// checkDetector refuses a definition the database would refuse, in plain words, before anything is written.
+func checkDetector(d Detector) error {
+	if strings.TrimSpace(d.Name) == "" {
+		return refusedDetector(detectorNoName, "no name")
+	}
+	if !contains(Confidences, d.Confidence) {
+		return refusedDetector(detectorBadConfidence, "confidence "+strconv.Quote(d.Confidence))
+	}
+	seen := map[int]bool{}
+	for _, p := range d.Ports {
+		if p < 1 || p > 65535 || seen[p] {
+			return refusedDetector(detectorBadPort, "port "+strconv.Itoa(p))
+		}
+		seen[p] = true
+	}
+	for kind, values := range d.Rules {
+		if !contains(DetectorRuleKinds, kind) {
+			return refusedDetector(detectorBadRule, "rule kind "+strconv.Quote(kind))
+		}
+		for _, v := range values {
+			if v == "" {
+				return refusedDetector(detectorBadRule, "an empty "+kind)
+			}
+		}
+	}
+	return nil
+}
+
+// SaveDetector adds a detector of yours (d.ID 0) or replaces the definition of one (d.ID), whole, in one
+// transaction; at is HOPS's clock. It answers the detector's id.
+func SaveDetector(ctx context.Context, db *sql.DB, d Detector, at int64) (int64, error) {
+	if err := checkDetector(d); err != nil {
+		return 0, err
+	}
+	var id int64
+	err := inTx(ctx, db, func(q querier) error {
+		if d.ID == 0 {
+			var n int
+			if err := q.QueryRowContext(ctx, `SELECT count(*) FROM detectors WHERE builtin_key IS NULL`).Scan(&n); err != nil {
+				return failure(changeFailed, "counting your detectors", err)
+			}
+			if n >= maxDetectorsOfYours {
+				return refusedDetector(tooManyDetectors(), strconv.Itoa(n)+" of yours")
+			}
+			r, err := q.ExecContext(ctx, `INSERT INTO detectors (changed, created_at, updated_at, name, confidence)
+VALUES (1, ?, ?, ?, ?)`, at, at, d.Name, d.Confidence)
+			if err != nil {
+				return failure(changeFailed, "adding the detector", err)
+			}
+			if id, err = r.LastInsertId(); err != nil {
+				return failure(changeFailed, "reading the new detector's number", err)
+			}
+		} else {
+			var one int
+			err := q.QueryRowContext(ctx, `SELECT 1 FROM detectors WHERE id = ? AND builtin_key IS NULL`, d.ID).Scan(&one)
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrNoDetector
+			}
+			if err != nil {
+				return failure(changeFailed, "finding the detector", err)
+			}
+			id = d.ID
+		}
+		return writeDefinition(ctx, q, id, d, "", at)
+	})
+	return id, err
+}
+
+// SaveChangedBuiltIn stores your changed copy of the built-in detector key, whole, with the built-in's
+// fingerprint now (decision 9). A thin row the built-in already has (a result points at it) becomes the
+// copy, so the results keep pointing at it. It answers the row's id.
+func SaveChangedBuiltIn(ctx context.Context, db *sql.DB, key string, d Detector, at int64) (int64, error) {
+	fp, ok := builtInDetectorFingerprint(key)
+	if !ok {
+		return 0, refusedDetector(detectorBuiltInGone, "no built-in "+trunc(key))
+	}
+	if err := checkDetector(d); err != nil {
+		return 0, err
+	}
+	var id int64
+	err := inTx(ctx, db, func(q querier) error {
+		err := q.QueryRowContext(ctx, `SELECT id FROM detectors WHERE builtin_key = ?`, key).Scan(&id)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			r, err := q.ExecContext(ctx, `INSERT INTO detectors (builtin_key, changed, name, confidence, based_on_fingerprint,
+  created_at, updated_at) VALUES (?, 1, ?, ?, ?, ?, ?)`, key, d.Name, d.Confidence, fp, at, at)
+			if err != nil {
+				return failure(changeFailed, "adding your copy of the built-in detector", err)
+			}
+			if id, err = r.LastInsertId(); err != nil {
+				return failure(changeFailed, "reading the new detector's number", err)
+			}
+		case err != nil:
+			return failure(changeFailed, "finding the built-in detector's row", err)
+		}
+		return writeDefinition(ctx, q, id, d, fp, at)
+	})
+	return id, err
+}
+
+// writeDefinition writes d's definition onto row id, with its ports and rules replaced (in their order);
+// basedOn is a changed built-in's fingerprint ("" for yours). Thin rows of icons and categories it no longer
+// uses go.
+func writeDefinition(ctx context.Context, q querier, id int64, d Detector, basedOn string, at int64) error {
+	var oldIcon, oldCat sql.NullInt64
+	if err := q.QueryRowContext(ctx, `SELECT icon_id, category_id FROM detectors WHERE id = ?`, id).Scan(&oldIcon, &oldCat); err != nil {
+		return failure(changeFailed, "reading the detector", err)
+	}
+	choice, iconID, err := categoryIcon(ctx, q, d.Icon)
+	if err != nil {
+		var r *Refused
+		if errors.As(err, &r) {
+			return refusedDetector(categoryIconGone, r.Technical)
+		}
+		return err
+	}
+	var catID any
+	if d.Category != "" {
+		cat, ok, err := resolveCategory(ctx, q, DiscoveryCategories, d.Category)
+		if err != nil {
+			return failure(changeFailed, "finding the detector's category", err)
+		}
+		if !ok {
+			return refusedDetector(pictureNoCategory, "no category "+trunc(d.Category))
+		}
+		catID = cat
+	}
+	if _, err := q.ExecContext(ctx, `UPDATE detectors SET changed = 1, name = ?, description = ?, icon_choice = ?, icon_id = ?,
+  category_id = ?, url_path = ?, confidence = ?, enabled = ?, based_on_fingerprint = ?, updated_at = ? WHERE id = ?`,
+		d.Name, nullText(d.Description), choice, iconID, catID, nullText(d.URLPath), d.Confidence, boolInt(d.Enabled),
+		nullText(basedOn), at, id); err != nil {
+		return failure(changeFailed, "writing the detector", err)
+	}
+	if err := replaceDetectorLists(ctx, q, id, d.Ports, d.Rules); err != nil {
+		return err
+	}
+	if oldIcon.Valid {
+		if err := sweepThin(ctx, q, "icons", oldIcon.Int64); err != nil {
+			return failure(changeFailed, "removing an icon nothing uses", err)
+		}
+	}
+	if oldCat.Valid {
+		if err := sweepThin(ctx, q, DiscoveryCategories, oldCat.Int64); err != nil {
+			return failure(changeFailed, "removing a category nothing uses", err)
+		}
+	}
+	return nil
+}
+
+func replaceDetectorLists(ctx context.Context, q querier, id int64, ports []int, rules map[string][]string) error {
+	for _, t := range []string{"detector_ports", "detector_rules"} {
+		if _, err := q.ExecContext(ctx, `DELETE FROM `+t+` WHERE detector_id = ?`, id); err != nil {
+			return failure(changeFailed, "replacing the detector's lists", err)
+		}
+	}
+	for _, p := range ports {
+		if _, err := q.ExecContext(ctx, `INSERT INTO detector_ports (detector_id, port) VALUES (?, ?)`, id, p); err != nil {
+			return failure(changeFailed, "writing the detector's ports", err)
+		}
+	}
+	for _, kind := range DetectorRuleKinds {
+		for i, v := range rules[kind] {
+			if _, err := q.ExecContext(ctx, `INSERT INTO detector_rules (detector_id, kind, position, value) VALUES (?, ?, ?, ?)`,
+				id, kind, i, v); err != nil {
+				return failure(changeFailed, "writing the detector's signatures", err)
+			}
+		}
+	}
+	return nil
+}
+
+// thinDetector is the condition "row id is an unchanged built-in's thin row nothing points at".
+const unusedThinDetector = `id = ?1 AND builtin_key IS NOT NULL AND changed = 0 AND NOT EXISTS (SELECT 1 FROM scan_results WHERE detector_id = ?1)`
+
+// ResetBuiltIn throws away your copy of the built-in detector key: the built-in is used again. Its row stays
+// as a thin row while a result points at it, and goes otherwise.
+func ResetBuiltIn(ctx context.Context, db *sql.DB, key string) error {
+	return inTx(ctx, db, func(q querier) error {
+		var id int64
+		var icon, cat sql.NullInt64
+		err := q.QueryRowContext(ctx, `SELECT id, icon_id, category_id FROM detectors WHERE builtin_key = ? AND changed = 1`, key).
+			Scan(&id, &icon, &cat)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNoDetector
+		}
+		if err != nil {
+			return failure(changeFailed, "finding your copy of the built-in detector", err)
+		}
+		if err := replaceDetectorLists(ctx, q, id, nil, nil); err != nil {
+			return err
+		}
+		if _, err := q.ExecContext(ctx, `UPDATE detectors SET changed = 0, name = NULL, description = NULL, icon_choice = NULL,
+  icon_id = NULL, category_id = NULL, url_path = NULL, confidence = NULL, enabled = 1, based_on_fingerprint = NULL WHERE id = ?`, id); err != nil {
+			return failure(changeFailed, "throwing away your copy of the built-in detector", err)
+		}
+		if _, err := q.ExecContext(ctx, `DELETE FROM detectors WHERE `+unusedThinDetector, id); err != nil {
+			return failure(changeFailed, "removing a built-in detector's row nothing uses", err)
+		}
+		if icon.Valid {
+			if err := sweepThin(ctx, q, "icons", icon.Int64); err != nil {
+				return failure(changeFailed, "removing an icon nothing uses", err)
+			}
+		}
+		if cat.Valid {
+			if err := sweepThin(ctx, q, DiscoveryCategories, cat.Int64); err != nil {
+				return failure(changeFailed, "removing a category nothing uses", err)
+			}
+		}
+		return nil
+	})
+}
+
+func resultsWord(n int) string {
+	if n == 1 {
+		return "1 result"
+	}
+	return strconv.Itoa(n) + " results"
+}
+
+// DeleteDetector deletes the detector of yours id. Results of the latest scan that came from it are refused
+// (the admin is asked first, RESTRICT) unless alsoResults, when they go with it, in the same transaction. It
+// answers how many results went.
+func DeleteDetector(ctx context.Context, db *sql.DB, id int64, alsoResults bool) (int, error) {
+	removed := 0
+	err := inTx(ctx, db, func(q querier) error {
+		var icon, cat sql.NullInt64
+		err := q.QueryRowContext(ctx, `SELECT icon_id, category_id FROM detectors WHERE id = ? AND builtin_key IS NULL`, id).
+			Scan(&icon, &cat)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNoDetector
+		}
+		if err != nil {
+			return failure(changeFailed, "finding the detector", err)
+		}
+		var n int
+		if err := q.QueryRowContext(ctx, `SELECT count(*) FROM scan_results WHERE detector_id = ?`, id).Scan(&n); err != nil {
+			return failure(changeFailed, "counting the detector's results", err)
+		}
+		if n > 0 && !alsoResults {
+			return refusedChange("the latest scan has "+resultsWord(n)+" from it. Delete it with its results, or "+
+				"clear the scan on Settings › Discovery first", strconv.Itoa(n)+" results")
+		}
+		if n > 0 {
+			hit, err := deleteResults(ctx, q, `detector_id = ?`, id)
+			if err != nil {
+				return err
+			}
+			removed = hit
+		}
+		if _, err := q.ExecContext(ctx, `DELETE FROM detectors WHERE id = ?`, id); err != nil {
+			return failure(changeFailed, "deleting the detector", err)
+		}
+		if icon.Valid {
+			if err := sweepThin(ctx, q, "icons", icon.Int64); err != nil {
+				return failure(changeFailed, "removing an icon nothing uses", err)
+			}
+		}
+		if cat.Valid {
+			if err := sweepThin(ctx, q, DiscoveryCategories, cat.Int64); err != nil {
+				return failure(changeFailed, "removing a category nothing uses", err)
+			}
+		}
+		return nil
+	})
+	return removed, err
+}
+
+// SetDetectorEnabled switches a definition (yours, or a built-in you changed) on or off. A changed built-in
+// that is off leaves HOPS's built-in to run, as today.
+func SetDetectorEnabled(ctx context.Context, db *sql.DB, id int64, on bool, at int64) error {
+	return inTx(ctx, db, func(q querier) error {
+		var changed int
+		err := q.QueryRowContext(ctx, `SELECT changed FROM detectors WHERE id = ?`, id).Scan(&changed)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNoDetector
+		}
+		if err != nil {
+			return failure(changeFailed, "finding the detector", err)
+		}
+		if changed == 0 {
+			return refusedChange(detectorThinOff, "a thin row")
+		}
+		if _, err := q.ExecContext(ctx, `UPDATE detectors SET enabled = ?, updated_at = ? WHERE id = ?`, boolInt(on), at, id); err != nil {
+			return failure(changeFailed, "switching the detector", err)
+		}
+		return nil
+	})
+}
+
+// ReadDetectors is every definition: yours and the built-ins you changed (thin rows are HOPS's own and
+// aren't listed), oldest first, each with its lists and, for a changed built-in, whether it is out of date.
+func ReadDetectors(ctx context.Context, q querier) ([]Detector, error) {
+	var out []Detector
+	at := map[int64]int{}
+	err := eachRow(ctx, q, `SELECT d.id, coalesce(d.builtin_key, ''), d.name, coalesce(d.description, ''),
+  coalesce(d.icon_choice, ''), coalesce(ic.builtin_key, ''), d.icon_id, coalesce(c.builtin_key, ''), d.category_id,
+  coalesce(d.url_path, ''), d.confidence, d.enabled, coalesce(d.based_on_fingerprint, ''), d.created_at, d.updated_at
+FROM detectors d LEFT JOIN icons ic ON ic.id = d.icon_id LEFT JOIN discovery_categories c ON c.id = d.category_id
+WHERE d.changed = 1 ORDER BY d.created_at, d.id`, func(s scanner) error {
+		var d Detector
+		var iconChoice, iconKey, catKey string
+		var iconID, catID sql.NullInt64
+		var enabled int
+		if err := s.Scan(&d.ID, &d.BuiltinKey, &d.Name, &d.Description, &iconChoice, &iconKey, &iconID, &catKey, &catID,
+			&d.URLPath, &d.Confidence, &enabled, &d.BasedOn, &d.CreatedAt, &d.UpdatedAt); err != nil {
+			return err
+		}
+		d.Changed, d.Enabled = true, enabled == 1
+		d.Icon = pointerOf(iconChoice, iconKey, iconID)
+		if catID.Valid {
+			d.Category = pointerOf("icon", catKey, catID)
+		}
+		if d.BuiltinKey != "" {
+			fp, ok := builtInDetectorFingerprint(d.BuiltinKey)
+			d.Unknown = !ok
+			d.OutOfDate = !ok || fp != d.BasedOn
+		}
+		at[d.ID] = len(out)
+		out = append(out, d)
+		return nil
+	})
+	if err != nil {
+		return nil, failure(detectorReadFailed, "reading the detectors", err)
+	}
+	if err := eachRow(ctx, q, `SELECT detector_id, port FROM detector_ports ORDER BY detector_id, port`, func(s scanner) error {
+		var id int64
+		var p int
+		if err := s.Scan(&id, &p); err != nil {
+			return err
+		}
+		if i, ok := at[id]; ok {
+			out[i].Ports = append(out[i].Ports, p)
+		}
+		return nil
+	}); err != nil {
+		return nil, failure(detectorReadFailed, "reading the detectors' ports", err)
+	}
+	if err := eachRow(ctx, q, `SELECT detector_id, kind, value FROM detector_rules ORDER BY detector_id, kind, position`,
+		func(s scanner) error {
+			var id int64
+			var kind, v string
+			if err := s.Scan(&id, &kind, &v); err != nil {
+				return err
+			}
+			if i, ok := at[id]; ok {
+				if out[i].Rules == nil {
+					out[i].Rules = map[string][]string{}
+				}
+				out[i].Rules[kind] = append(out[i].Rules[kind], v)
+			}
+			return nil
+		}); err != nil {
+		return nil, failure(detectorReadFailed, "reading the detectors' signatures", err)
+	}
+	return out, nil
+}
+
+// pointerOf is a stored icon or category reference as the wire names it: "" nothing, "none", the built-in's
+// key, or "yours:<id>".
+func pointerOf(choice, key string, id sql.NullInt64) string {
+	switch {
+	case choice == "":
+		return ""
+	case choice == "none":
+		return "none"
+	case key != "":
+		return key
+	case id.Valid:
+		return yoursPrefix + strconv.FormatInt(id.Int64, 10)
+	}
+	return ""
+}
+
+// detectorRow is the row id for a result's detector ref: "yours:<id>" (it must be there), or a built-in key
+// (its thin row is added on first use, decision 2; HOPS's own code names it, as the orchestrator does).
+func detectorRow(ctx context.Context, q querier, ref string, at int64) (int64, bool, error) {
+	var id int64
+	if mine, ok := parseYours(ref); ok {
+		err := q.QueryRowContext(ctx, `SELECT id FROM detectors WHERE id = ? AND builtin_key IS NULL`, mine).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, false, nil
+		}
+		return id, err == nil, err
+	}
+	if !strings.Contains(ref, "/") {
+		return 0, false, nil
+	}
+	err := q.QueryRowContext(ctx, `SELECT id FROM detectors WHERE builtin_key = ?`, ref).Scan(&id)
+	if err == nil {
+		return id, true, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return 0, false, err
+	}
+	r, err := q.ExecContext(ctx, `INSERT INTO detectors (builtin_key, created_at, updated_at) VALUES (?, ?, ?)`, ref, at, at)
+	if err != nil {
+		return 0, false, err
+	}
+	id, err = r.LastInsertId()
+	return id, err == nil, err
+}
