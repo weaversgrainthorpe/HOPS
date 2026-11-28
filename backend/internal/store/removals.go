@@ -1,0 +1,175 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strconv"
+)
+
+// The removed-pictures lists (design §2.13; Task 195, reworked; feature ruling "Removed pictures list"):
+// what an upgrade, a restore, an import or Check database's Remove couldn't keep, and where each was used,
+// as it was then. Carried across a restore (decision 10). Shown on Settings › Database › Removed pictures.
+//
+// Keep rule: kept until the admin deletes it there; a pass that removed nothing writes no row. The list
+// has no cap: it is bounded by what the old data held (new data can't hold an outside picture).
+
+// ErrNoRemoval: no removed-pictures list has that id.
+var ErrNoRemoval = errors.New("that list of removed pictures isn't there any more; reload the page")
+
+const (
+	removalFailed = "couldn't record the list of removed pictures, so nothing was changed. Try again; if it keeps " +
+		"happening, restart HOPS from Settings › Global settings"
+	removalReadFailed = "couldn't read the lists of removed pictures. Reload the page; if it keeps happening, restart " +
+		"HOPS from Settings › Global settings"
+)
+
+// Removal is one pass's list.
+type Removal struct {
+	ID                int64 // set when read
+	At                int64
+	Event             string // one of RemovalEvents
+	FileName          string // an import's file; "" otherwise
+	CopiedIcons       int
+	CopiedBackgrounds int
+	Pictures          []RemovedPicture
+}
+
+// RemovedPicture is one picture that couldn't be kept.
+type RemovedPicture struct {
+	Kind    string // icon or background
+	Address string // the outside address, or the missing file's name
+	Reason  string // one of RemovalReasons
+	Detail  string
+	Uses    []RemovedUse
+}
+
+// RemovedUse is where a removed picture was used, made from names at the time (a record, not a reference).
+type RemovedUse struct{ Dashboard, Place string }
+
+// RecordRemoval writes a pass's list inside q (the conversion's or the check's own transaction), and
+// returns its id; a pass that removed nothing writes no row and returns 0. All of it, or (q rolled
+// back by the caller on the error) nothing.
+func RecordRemoval(ctx context.Context, q querier, r Removal) (int64, error) {
+	if len(r.Pictures) == 0 {
+		return 0, nil
+	}
+	// Every value checked against its Go list before anything is written, so a list that breaks a rule
+	// writes nothing even when the caller isn't in a transaction (the CHECK rules are built from the same lists).
+	if !contains(RemovalEvents, r.Event) {
+		return 0, failure(removalFailed, "checking the list", errors.New("event "+strconv.Quote(r.Event)+" is not one of RemovalEvents"))
+	}
+	for i, p := range r.Pictures {
+		if !contains(PictureKinds, p.Kind) || !contains(RemovalReasons, p.Reason) {
+			return 0, failure(removalFailed, "checking removed picture "+strconv.Itoa(i),
+				errors.New("kind "+strconv.Quote(p.Kind)+" or reason "+strconv.Quote(p.Reason)+" is not one HOPS names"))
+		}
+	}
+	res, err := q.ExecContext(ctx, `INSERT INTO picture_removals (happened_at, event, file_name, copied_icons, copied_backgrounds)
+VALUES (?, ?, ?, ?, ?)`, r.At, r.Event, nullText(r.FileName), r.CopiedIcons, r.CopiedBackgrounds)
+	if err != nil {
+		return 0, failure(removalFailed, "adding the list of removed pictures", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, failure(removalFailed, "reading the new list's number", err)
+	}
+	for i, p := range r.Pictures {
+		if _, err := q.ExecContext(ctx, `INSERT INTO removed_pictures (removal_id, position, kind, address, reason, detail)
+VALUES (?, ?, ?, ?, ?, ?)`, id, i, p.Kind, p.Address, p.Reason, nullText(p.Detail)); err != nil {
+			return 0, failure(removalFailed, "adding removed picture "+strconv.Itoa(i), err)
+		}
+		for j, u := range p.Uses {
+			if _, err := q.ExecContext(ctx, `INSERT INTO removed_picture_uses (removal_id, position, use_no, dashboard, place)
+VALUES (?, ?, ?, ?, ?)`, id, i, j, u.Dashboard, u.Place); err != nil {
+				return 0, failure(removalFailed, "adding where removed picture "+strconv.Itoa(i)+" was used", err)
+			}
+		}
+	}
+	return id, nil
+}
+
+// ListRemovals is every removed-pictures list, newest first.
+func ListRemovals(ctx context.Context, q querier) ([]Removal, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, happened_at, event, coalesce(file_name, ''), copied_icons, copied_backgrounds
+FROM picture_removals ORDER BY happened_at DESC, id DESC`)
+	if err != nil {
+		return nil, failure(removalReadFailed, "reading the lists", err)
+	}
+	var out []Removal
+	at := map[int64]int{}
+	for rows.Next() {
+		var r Removal
+		if err := rows.Scan(&r.ID, &r.At, &r.Event, &r.FileName, &r.CopiedIcons, &r.CopiedBackgrounds); err != nil {
+			rows.Close()
+			return nil, failure(removalReadFailed, "reading a list", err)
+		}
+		at[r.ID] = len(out)
+		out = append(out, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, failure(removalReadFailed, "reading the lists", err)
+	}
+	if err := eachRow(ctx, q, `SELECT removal_id, kind, address, reason, coalesce(detail, '') FROM removed_pictures
+ORDER BY removal_id, position`, func(s scanner) error {
+		var id int64
+		var p RemovedPicture
+		if err := s.Scan(&id, &p.Kind, &p.Address, &p.Reason, &p.Detail); err != nil {
+			return err
+		}
+		if i, ok := at[id]; ok {
+			out[i].Pictures = append(out[i].Pictures, p)
+		}
+		return nil
+	}); err != nil {
+		return nil, failure(removalReadFailed, "reading the removed pictures", err)
+	}
+	if err := eachRow(ctx, q, `SELECT removal_id, position, dashboard, place FROM removed_picture_uses
+ORDER BY removal_id, position, use_no`, func(s scanner) error {
+		var id int64
+		var pos int
+		var u RemovedUse
+		if err := s.Scan(&id, &pos, &u.Dashboard, &u.Place); err != nil {
+			return err
+		}
+		if i, ok := at[id]; ok && pos < len(out[i].Pictures) {
+			out[i].Pictures[pos].Uses = append(out[i].Pictures[pos].Uses, u)
+		}
+		return nil
+	}); err != nil {
+		return nil, failure(removalReadFailed, "reading where the removed pictures were used", err)
+	}
+	return out, nil
+}
+
+// DeleteRemoval deletes one list (its pictures and uses go with it).
+func DeleteRemoval(ctx context.Context, db *sql.DB, id int64) error {
+	r, err := db.ExecContext(ctx, `DELETE FROM picture_removals WHERE id = ?`, id)
+	if err != nil {
+		return failure(changeFailed, "deleting removed-pictures list "+strconv.FormatInt(id, 10), err)
+	}
+	if n, err := r.RowsAffected(); err != nil {
+		return failure(changeFailed, "deleting removed-pictures list "+strconv.FormatInt(id, 10)+": reading how many went", err)
+	} else if n == 0 {
+		return ErrNoRemoval
+	}
+	return nil
+}
+
+type scanner interface{ Scan(dest ...any) error }
+
+// eachRow runs fn over each row of query.
+func eachRow(ctx context.Context, q querier, query string, fn func(s scanner) error, args ...any) error {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if err := fn(rows); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}

@@ -1,0 +1,345 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"slices"
+	"strings"
+)
+
+// Facts about backups (design §2.8, §4.5; plan phase 1.6). Each backup file has one row in backups:
+// when it was made (made_at, HOPS's clock), why, whether it is pinned (one value, Task 198), whether it
+// was found damaged, and its size; backup_pictures lists the pictures it needs, so a picture stays
+// while any backup needs it (the sweep, usage.go). These tables are carried across a restore (design §4.5, the carry step).
+//
+// Unwired: nothing in HOPS calls this yet; today's backup.go keeps running until phase 3.6.
+//
+// Keep rule (owner: "Everything stored has a limit"): one row per backup file; the rotation
+// (PlanRotation) deletes the older unpinned ones; backup_pictures rows go with their backup (ON DELETE
+// CASCADE).
+
+// ErrNoBackup: no backup has that id (it may have been deleted meanwhile).
+var ErrNoBackup = errors.New("that backup isn't there any more; reload the page")
+
+// The plain words of the backups' failures.
+const (
+	backupRecordFailed = "couldn't record the backup's details. The backup file is deleted, so no backup is " +
+		"listed without them. Try again; if it keeps happening, restart HOPS from Settings › Global settings"
+	backupReadFailed = "couldn't read the list of backups. Reload the page; if it keeps happening, restart HOPS " +
+		"from Settings › Global settings"
+	backupFolderUnreadable = "couldn't look in the backups folder, so HOPS can't tell which backups are there. " +
+		"Check the folder HOPS keeps its data in can be read, then reload the page"
+)
+
+// pinnedFromTheStart: the reasons whose backups start pinned (owner, Task 198; tenet 9: "The backups you make
+// or add from a file, and the safety backups before an upgrade, a restore or a factory reset, start pinned").
+// The rest (startup, before-save) start unpinned.
+var pinnedFromTheStart = []string{"by-you", "added", "before-restore", "before-factory-reset", "before-upgrade"}
+
+// StartsPinned says whether a backup made for reason starts pinned.
+func StartsPinned(reason string) bool { return slices.Contains(pinnedFromTheStart, reason) }
+
+// NewBackup is a backup file that has just been written, to record.
+type NewBackup struct {
+	FileName  string
+	MadeAt    int64  // when the data was backed up (an added one: its archive's own time), ms UTC
+	AddedAt   int64  // an added backup only: when it was added; 0 otherwise
+	Reason    string // one of BackupReasons
+	UpgradeTo string // a before-upgrade backup only: the release it was for
+	// MadeWithoutCheck: the database couldn't be checked before this backup (the backup still went ahead).
+	MadeWithoutCheck bool
+	Bytes            int64
+}
+
+// Backup is one backup's facts.
+type Backup struct {
+	ID               int64
+	FileName         string
+	MadeAt           int64
+	AddedAt          int64 // 0: not added from a file
+	Reason           string
+	UpgradeTo        string
+	Pinned           bool
+	MadeWithoutCheck bool
+	DamagedAt        int64 // 0: not found damaged
+	DamageDetail     string
+	Bytes            int64
+}
+
+// RecordBackup writes a backup's row and its backup_pictures rows in one transaction, so a backup is
+// never listed without the pictures it needs. Its pin is written now, from its reason (StartsPinned),
+// and changed only by SetBackupPinned. A row the database refuses (a rule broken, a picture with no
+// row) writes nothing: the caller deletes the file and says so (design §4.5).
+func RecordBackup(ctx context.Context, db *sql.DB, b NewBackup, pictures []string) (int64, error) {
+	if b.MadeAt <= 0 {
+		return 0, failure(backupRecordFailed, "recording "+trunc(b.FileName), errors.New("no time it was made"))
+	}
+	var id int64
+	err := inTxAs(ctx, db, backupRecordFailed, func(q querier) error {
+		r, err := q.ExecContext(ctx, `INSERT INTO backups (file_name, made_at, added_at, reason, upgrade_to, pinned,
+  made_without_check, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			b.FileName, b.MadeAt, nullMoment(b.AddedAt), b.Reason, nullText(b.UpgradeTo), boolInt(StartsPinned(b.Reason)),
+			boolInt(b.MadeWithoutCheck), b.Bytes)
+		if err != nil {
+			return failure(backupRecordFailed, "adding the row of "+trunc(b.FileName), err)
+		}
+		if id, err = r.LastInsertId(); err != nil {
+			return failure(backupRecordFailed, "reading the new backup's number", err)
+		}
+		for _, sha := range uniqueSorted(pictures) {
+			if _, err := q.ExecContext(ctx, `INSERT INTO backup_pictures (backup_id, picture_sha256) VALUES (?, ?)`, id, sha); err != nil {
+				return failure(backupRecordFailed, "recording that "+trunc(b.FileName)+" needs picture "+sha, err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+// GetBackup is one backup's facts; ErrNoBackup when there is none with that id.
+func GetBackup(ctx context.Context, db *sql.DB, id int64) (*Backup, error) {
+	list, err := readBackups(ctx, db, `WHERE id = ?`, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(list) == 0 {
+		return nil, ErrNoBackup
+	}
+	return &list[0], nil
+}
+
+// ListBackups is every backup, newest first (then the later file name first, so the order is the same
+// every time).
+func ListBackups(ctx context.Context, db *sql.DB) ([]Backup, error) {
+	return readBackups(ctx, db, ``)
+}
+
+func readBackups(ctx context.Context, q querier, where string, args ...any) ([]Backup, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, file_name, made_at, coalesce(added_at, 0), reason, coalesce(upgrade_to, ''),
+  pinned, made_without_check, coalesce(damaged_at, 0), coalesce(damage_detail, ''), bytes FROM backups `+where+`
+  ORDER BY made_at DESC, file_name DESC`, args...)
+	if err != nil {
+		return nil, failure(backupReadFailed, "reading the backups", err)
+	}
+	defer rows.Close()
+	var out []Backup
+	for rows.Next() {
+		var b Backup
+		var pinned, without int
+		if err := rows.Scan(&b.ID, &b.FileName, &b.MadeAt, &b.AddedAt, &b.Reason, &b.UpgradeTo, &pinned, &without,
+			&b.DamagedAt, &b.DamageDetail, &b.Bytes); err != nil {
+			return nil, failure(backupReadFailed, "reading a backup's row", err)
+		}
+		b.Pinned, b.MadeWithoutCheck = pinned == 1, without == 1
+		out = append(out, b)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, failure(backupReadFailed, "reading the backups", err)
+	}
+	return out, nil
+}
+
+// SetBackupPinned is the pin button: the one value, set to pinned.
+func SetBackupPinned(ctx context.Context, db *sql.DB, id int64, pinned bool) error {
+	return updateBackup(ctx, db, id, "changing the pin", `UPDATE backups SET pinned = ? WHERE id = ?`, boolInt(pinned), id)
+}
+
+// MarkBackupDamaged records that the backup was found damaged, when and why (shown on Settings ›
+// Backups for the admin to delete; HOPS never deletes a damaged one, tenet 9). A detail is required:
+// a damaged backup with no reason would say nothing.
+func MarkBackupDamaged(ctx context.Context, db *sql.DB, id, at int64, detail string) error {
+	if strings.TrimSpace(detail) == "" || at <= 0 {
+		return failure(changeFailed, "marking backup "+fmt.Sprint(id)+" damaged", errors.New("no time or no detail"))
+	}
+	return updateBackup(ctx, db, id, "marking the backup damaged",
+		`UPDATE backups SET damaged_at = ?, damage_detail = ? WHERE id = ?`, at, detail, id)
+}
+
+// DeleteBackupRow deletes a backup's row (its backup_pictures go with it). The caller deletes the
+// file first, or lists a file it couldn't delete; then the picture sweep may delete pictures nothing
+// needs now.
+func DeleteBackupRow(ctx context.Context, db *sql.DB, id int64) error {
+	return updateBackup(ctx, db, id, "deleting the backup's row", `DELETE FROM backups WHERE id = ?`, id)
+}
+
+func updateBackup(ctx context.Context, db *sql.DB, id int64, step, q string, args ...any) error {
+	r, err := db.ExecContext(ctx, q, args...)
+	if err != nil {
+		return failure(changeFailed, step+" of backup "+fmt.Sprint(id), err)
+	}
+	n, err := r.RowsAffected()
+	if err != nil {
+		return failure(changeFailed, step+" of backup "+fmt.Sprint(id)+": reading how many rows changed", err)
+	}
+	if n == 0 {
+		return ErrNoBackup
+	}
+	return nil
+}
+
+// BackupPictures are the fingerprints of the pictures a backup needs, in order.
+func BackupPictures(ctx context.Context, db *sql.DB, id int64) ([]string, error) {
+	return strings1(ctx, db, backupReadFailed, "reading the pictures backup "+fmt.Sprint(id)+" needs",
+		`SELECT picture_sha256 FROM backup_pictures WHERE backup_id = ? ORDER BY picture_sha256`, id)
+}
+
+// NeededPictures are the fingerprints of the pictures the data in q uses (icons and backgrounds of
+// yours): what a backup of that data needs. Run on the backup's own copy, it lists the backup's pictures.
+func NeededPictures(ctx context.Context, q querier) ([]string, error) {
+	return strings1(ctx, q, backupRecordFailed, "reading which pictures the data uses",
+		`SELECT picture_sha256 FROM icons WHERE picture_sha256 IS NOT NULL
+UNION SELECT picture_sha256 FROM backgrounds WHERE picture_sha256 IS NOT NULL ORDER BY 1`)
+}
+
+// RotationPlan is what a rotation would delete now.
+type RotationPlan struct {
+	Delete []Backup
+	// Held: the database is known to be damaged, so no backup is deleted by itself (tenet 9: the older
+	// ones may be the only good copies). Said on Settings › Backups.
+	Held bool
+}
+
+// PlanRotation is what the rotation deletes now (tenet 9): every pinned backup is kept, every damaged
+// one is kept, and of the others the newest keep are kept; the rest are deleted, oldest last in the
+// list. While db_health says the database is damaged, nothing is deleted (Held).
+func PlanRotation(ctx context.Context, db *sql.DB, keep int) (*RotationPlan, error) {
+	h, err := ReadHealth(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	if h.DamagedAt != 0 {
+		return &RotationPlan{Held: true}, nil
+	}
+	list, err := ListBackups(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	plan := &RotationPlan{}
+	turn := 0
+	for _, b := range list {
+		if b.Pinned || b.DamagedAt != 0 {
+			continue
+		}
+		if turn++; turn > max(keep, 0) {
+			plan.Delete = append(plan.Delete, b)
+		}
+	}
+	return plan, nil
+}
+
+// BackupFiles compares the backups folder with the rows (design §2.8): neither is hidden.
+type BackupFiles struct {
+	// FilesWithNoRow: backup files in the folder with no row (copied in by hand, or left by a crash
+	// between writing the file and the row): listed as "found in the backups folder", with Add and Delete.
+	FilesWithNoRow []string
+	// RowsWithNoFile: rows whose file is gone: listed as missing, with Delete.
+	RowsWithNoFile []Backup
+	// FolderMissing: there is no backups folder at all (so every row's file is missing): a state of its
+	// own, never "no backups".
+	FolderMissing bool
+}
+
+// CompareBackupFiles lists the backup files in dir that have no row and the rows whose file isn't in
+// dir. A folder that can't be read is an error (couldn't check), never an empty answer.
+func CompareBackupFiles(ctx context.Context, db *sql.DB, dir string) (*BackupFiles, error) {
+	rows, err := ListBackups(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	out := &BackupFiles{}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, failure(backupFolderUnreadable, "reading the backups folder", err)
+		}
+		out.FolderMissing = true
+	}
+	files := map[string]bool{}
+	for _, e := range entries {
+		if e.Type().IsRegular() && isBackupFileName(e.Name()) {
+			files[e.Name()] = true
+		}
+	}
+	known := map[string]bool{}
+	for _, b := range rows {
+		known[b.FileName] = true
+		if !files[b.FileName] {
+			out.RowsWithNoFile = append(out.RowsWithNoFile, b)
+		}
+	}
+	for f := range files {
+		if !known[f] {
+			out.FilesWithNoRow = append(out.FilesWithNoRow, f)
+		}
+	}
+	slices.Sort(out.FilesWithNoRow)
+	return out, nil
+}
+
+// isBackupFileName: a name the backups table's rule takes (hops-backup-*.db.gz or hops-backup-*.db).
+func isBackupFileName(name string) bool {
+	for _, p := range []string{"hops-backup-*.db.gz", "hops-backup-*.db"} {
+		if ok, err := path.Match(p, name); err == nil && ok {
+			return true
+		}
+	}
+	return false
+}
+
+// strings1 is a one-column text query's answers.
+func strings1(ctx context.Context, q querier, plain, step, query string, args ...any) ([]string, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, failure(plain, step, err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, failure(plain, step, err)
+		}
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, failure(plain, step, err)
+	}
+	return out, nil
+}
+
+// inTxAs is inTx with the plain words of what was being done.
+func inTxAs(ctx context.Context, db *sql.DB, plain string, fn func(q querier) error) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return failure(plain, "starting the change", err)
+	}
+	if err := fn(tx); err != nil {
+		_ = tx.Rollback() // the error being returned says what failed; the rollback undoes every write
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return failure(plain, "committing the change", err)
+	}
+	return nil
+}
+
+func uniqueSorted(list []string) []string {
+	out := slices.Clone(list)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// nullMoment is a moment, 0 as NULL (none).
+func nullMoment(n int64) any {
+	if n == 0 {
+		return nil
+	}
+	return n
+}

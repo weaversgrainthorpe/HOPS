@@ -1,0 +1,340 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Notices and one-time records (design §2.9; plan phase 1.6). A notice is a fact: its kind and values
+// (a subject the words name, a moment, a count, the raw detail shown only behind Details, and a list).
+// The words come from code when it is shown (owner, item 5: "Store the fact, word it when shown"), so a
+// wording fix reaches old notices. Dismiss deletes the row. A notice about a condition (the database is
+// damaged, a backup can't be read) is never stored: it is worked out from its fact each time.
+//
+// Kinds are checked by HOPS's code, not by a CHECK list (decision 12): RaiseNotice takes only a kind in
+// noticeKinds, and a stored kind this HOPS doesn't know (written by a newer release, say) is kept and
+// shown as "a notice this HOPS doesn't recognise", with its details, never dropped.
+//
+// Keep rules (owner: "Everything stored has a limit"): at most one notice per kind and subject (raising
+// it again updates its moment, count, detail and list); a notice lives until it is dismissed; its list is
+// the one the latest raise gave (replaced, never appended), so it is bounded by what one event names.
+// once_done holds one row per one-time event HOPS's code names, so it is bounded by the code.
+//
+// Unwired: today's armed_notices, dismissed_notices, backups/.notices.json, once_markers and
+// settings_once stay in use until phase 3.6.
+
+// What a notice is about, which decides whether a restore carries it (decision 10).
+const (
+	// AboutInstall: about this install (backups, restore, health, start-up problems): carried across a
+	// restore, like the backups list.
+	AboutInstall = "install"
+	// AboutData: about the data: rolls back with it.
+	AboutData = "data"
+)
+
+// A NoticeKind is a kind HOPS's code names: what it is about, and its words.
+type NoticeKind struct {
+	About string
+	// Words are the notice's plain words for the admin (R4, R5): what happened and what to do. They
+	// never include the detail (shown behind Details) and never a time (the page shows AboutAt and
+	// RaisedAt through the one formatter, tenet 13).
+	Words func(n ShownNotice) string
+}
+
+// noticeKinds is every kind this HOPS raises. Phase 1.6 names the kinds the backups, the restore, the
+// database check and the picture passes raise; phase 3.6 adds each other kind as its raiser moves onto
+// this table (today's armed notices and once markers), each with what it is about.
+var noticeKinds = map[string]NoticeKind{
+	"restore-failed": {AboutInstall, func(n ShownNotice) string {
+		return "The restore of " + quoted(n.Subject) + " didn't happen. HOPS is still using the data it had before, " +
+			"unchanged. Open Details to see why, then try the restore again on Settings › Backups"
+	}},
+	"restore-recovered": {AboutInstall, func(n ShownNotice) string {
+		if n.Subject == "undone" {
+			return "A restore was interrupted, so HOPS undid it when it started again: your data is as it was before " +
+				"the restore. Try the restore again on Settings › Backups"
+		}
+		return "A restore was interrupted, and HOPS finished it when it started again: the restored data is in use"
+	}},
+	"backup-failed": {AboutInstall, func(n ShownNotice) string {
+		return "HOPS couldn't make a backup (" + reasonWords(n.Subject) + "). Your data is unchanged. Open Details to " +
+			"see why; Back up now on Settings › Backups tries again"
+	}},
+	"upgrade-backup-failed": {AboutInstall, func(n ShownNotice) string {
+		return "HOPS couldn't make the backup before the upgrade to " + n.Subject + ", so it didn't change your data. " +
+			"Open Details to see why, then restart HOPS from Settings › Global settings to try again"
+	}},
+	"rotation-failed": {AboutInstall, func(ShownNotice) string {
+		return "HOPS couldn't delete older backups it no longer keeps, so they are still in the backups folder. " +
+			"Open Details to see why; Clean up now on Settings › Backups tries again"
+	}},
+	"damaged-copy-kept": {AboutInstall, func(n ShownNotice) string {
+		return "HOPS kept a copy of the damaged database as " + quoted(n.Subject) + ". Download or delete it on " +
+			"Settings › Backups"
+	}},
+	"pictures-removed": {AboutInstall, func(n ShownNotice) string {
+		return "Some pictures couldn't be kept " + removalEventWords(n.Subject) + ". See which, and where they were used, " +
+			"on Settings › Database › Removed pictures"
+	}},
+	"picture-not-removed": {AboutInstall, func(n ShownNotice) string {
+		return "HOPS couldn't delete the picture file " + quoted(n.Subject) + ", which nothing uses any more. Delete it on " +
+			"Settings › Backups"
+	}},
+	"sample-added": {AboutData, func(n ShownNotice) string {
+		return "HOPS added the sample dashboard " + quoted(n.Subject) + ". Change it or delete it as you like"
+	}},
+}
+
+// unknownKindWords: a kind this HOPS doesn't know (decision 12).
+func unknownKindWords(kind string) string {
+	return "This is a notice this HOPS doesn't recognise (its kind is " + quoted(kind) + "); it may come from a newer " +
+		"release of HOPS. Its details are below. Dismiss it once you have read them"
+}
+
+func quoted(s string) string { return `"` + s + `"` }
+
+// reasonWords names a backup's reason as Settings › Backups does.
+func reasonWords(reason string) string {
+	switch reason {
+	case "startup":
+		return "when HOPS started"
+	case "before-save":
+		return "before a save"
+	case "by-you":
+		return "Back up now"
+	case "before-restore":
+		return "before a restore"
+	case "before-factory-reset":
+		return "before a factory reset"
+	case "before-upgrade":
+		return "before an upgrade"
+	}
+	return "for a reason this HOPS doesn't recognise: " + quoted(reason)
+}
+
+func removalEventWords(event string) string {
+	switch event {
+	case "upgrade":
+		return "when HOPS was upgraded"
+	case "restore":
+		return "when a backup was restored"
+	case "import":
+		return "when a file was imported"
+	case "check-database":
+		return "when Check database removed them"
+	}
+	return "(" + quoted(event) + ")"
+}
+
+// ErrNoNotice: no notice has that id (it may have been dismissed meanwhile).
+var ErrNoNotice = errors.New("that notice isn't there any more; reload the page")
+
+const (
+	noticeFailed = "couldn't record a notice for the admin. Restart HOPS from Settings › Global settings; if it " +
+		"keeps happening, check the disk HOPS keeps its data on has room"
+	noticeReadFailed = "couldn't read the notices. Reload the page; if it keeps happening, restart HOPS from " +
+		"Settings › Global settings"
+)
+
+// NewNotice is a notice to raise.
+type NewNotice struct {
+	Kind    string // a kind in noticeKinds
+	Subject string // a name the words use; "" for none
+	At      int64  // when it was raised (HOPS's clock, ms)
+	AboutAt int64  // a moment the words name; 0 for none
+	Detail  string // the raw technical detail, shown only behind Details
+	Items   []NoticeItem
+}
+
+// NoticeItem is one entry of a notice's list.
+type NoticeItem struct {
+	Subject string
+	Detail  string
+}
+
+// ShownNotice is a stored notice with its words.
+type ShownNotice struct {
+	ID       int64
+	Kind     string
+	Subject  string
+	RaisedAt int64
+	Count    int
+	AboutAt  int64
+	Detail   string
+	Items    []NoticeItem
+	// Known: a kind this HOPS names. An unknown kind is still listed, with unknownKindWords.
+	Known bool
+	About string // AboutInstall or AboutData; "" for an unknown kind
+	Words string
+}
+
+// RaiseNotice records a notice, in a transaction of its own (raiseNotice inside a caller's).
+func RaiseNotice(ctx context.Context, db *sql.DB, n NewNotice) error {
+	return inTxAs(ctx, db, noticeFailed, func(q querier) error { return raiseNotice(ctx, q, n) })
+}
+
+// raiseNotice records n inside q: a new row, or the one row of its kind and subject updated (its moment,
+// count, detail and list). A kind HOPS's code doesn't name is refused: that is a fault in HOPS, never
+// stored quietly.
+func raiseNotice(ctx context.Context, q querier, n NewNotice) error {
+	if _, ok := noticeKinds[n.Kind]; !ok {
+		return failure(noticeFailed, "raising a notice", fmt.Errorf("kind %q is not one HOPS names", n.Kind))
+	}
+	if n.At <= 0 {
+		return failure(noticeFailed, "raising a "+n.Kind+" notice", errors.New("no time it was raised"))
+	}
+	// "subject IS ?": the table's UNIQUE (kind, subject) lets two rows with no subject in (SQL's NULLs are
+	// all different), so the code keeps it to one.
+	var id int64
+	err := q.QueryRowContext(ctx, `SELECT id FROM notices WHERE kind = ? AND subject IS ?`, n.Kind, nullText(n.Subject)).Scan(&id)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		r, err := q.ExecContext(ctx, `INSERT INTO notices (kind, subject, raised_at, count, about_at, detail) VALUES (?, ?, ?, 1, ?, ?)`,
+			n.Kind, nullText(n.Subject), n.At, nullMoment(n.AboutAt), nullText(n.Detail))
+		if err != nil {
+			return failure(noticeFailed, "adding a "+n.Kind+" notice", err)
+		}
+		if id, err = r.LastInsertId(); err != nil {
+			return failure(noticeFailed, "reading the new notice's number", err)
+		}
+	case err != nil:
+		return failure(noticeFailed, "looking for an earlier "+n.Kind+" notice", err)
+	default:
+		if _, err := q.ExecContext(ctx, `UPDATE notices SET raised_at = ?, count = coalesce(count, 0) + 1, about_at = ?, detail = ?
+WHERE id = ?`, n.At, nullMoment(n.AboutAt), nullText(n.Detail), id); err != nil {
+			return failure(noticeFailed, "updating the "+n.Kind+" notice", err)
+		}
+		if _, err := q.ExecContext(ctx, `DELETE FROM notice_items WHERE notice_id = ?`, id); err != nil {
+			return failure(noticeFailed, "replacing the "+n.Kind+" notice's list", err)
+		}
+	}
+	for i, it := range n.Items {
+		if _, err := q.ExecContext(ctx, `INSERT INTO notice_items (notice_id, position, subject, detail) VALUES (?, ?, ?, ?)`,
+			id, i, it.Subject, nullText(it.Detail)); err != nil {
+			return failure(noticeFailed, "adding the "+n.Kind+" notice's list", err)
+		}
+	}
+	return nil
+}
+
+// ListNotices is every stored notice, oldest first, with its words. An unknown kind is listed too.
+func ListNotices(ctx context.Context, q querier) ([]ShownNotice, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, kind, coalesce(subject, ''), raised_at, coalesce(count, 1), coalesce(about_at, 0),
+  coalesce(detail, '') FROM notices ORDER BY raised_at, id`)
+	if err != nil {
+		return nil, failure(noticeReadFailed, "reading the notices", err)
+	}
+	var out []ShownNotice
+	at := map[int64]int{}
+	for rows.Next() {
+		var n ShownNotice
+		if err := rows.Scan(&n.ID, &n.Kind, &n.Subject, &n.RaisedAt, &n.Count, &n.AboutAt, &n.Detail); err != nil {
+			rows.Close()
+			return nil, failure(noticeReadFailed, "reading a notice", err)
+		}
+		at[n.ID] = len(out)
+		out = append(out, n)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, failure(noticeReadFailed, "reading the notices", err)
+	}
+	items, err := q.QueryContext(ctx, `SELECT notice_id, subject, coalesce(detail, '') FROM notice_items ORDER BY notice_id, position`)
+	if err != nil {
+		return nil, failure(noticeReadFailed, "reading the notices' lists", err)
+	}
+	defer items.Close()
+	for items.Next() {
+		var id int64
+		var it NoticeItem
+		if err := items.Scan(&id, &it.Subject, &it.Detail); err != nil {
+			return nil, failure(noticeReadFailed, "reading a notice's list", err)
+		}
+		if i, ok := at[id]; ok {
+			out[i].Items = append(out[i].Items, it)
+		}
+	}
+	if err := items.Err(); err != nil {
+		return nil, failure(noticeReadFailed, "reading the notices' lists", err)
+	}
+	for i := range out {
+		if k, ok := noticeKinds[out[i].Kind]; ok {
+			out[i].Known, out[i].About = true, k.About
+			out[i].Words = k.Words(out[i])
+		} else {
+			out[i].Words = unknownKindWords(out[i].Kind)
+		}
+	}
+	return out, nil
+}
+
+// DismissNotice deletes the notice (its list goes with it).
+func DismissNotice(ctx context.Context, db *sql.DB, id int64) error {
+	r, err := db.ExecContext(ctx, `DELETE FROM notices WHERE id = ?`, id)
+	if err != nil {
+		return failure(changeFailed, "dismissing notice "+strconv.FormatInt(id, 10), err)
+	}
+	if n, err := r.RowsAffected(); err != nil {
+		return failure(changeFailed, "dismissing notice "+strconv.FormatInt(id, 10)+": reading how many rows went", err)
+	} else if n == 0 {
+		return ErrNoNotice
+	}
+	return nil
+}
+
+// installKinds are the kinds about the install, sorted: what a restore carries (design §4.5, the carry step) and a
+// backup leaves out (design §4.5, the scrub).
+func installKinds() []string {
+	var out []string
+	for k, v := range noticeKinds {
+		if v.About == AboutInstall {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// knownKinds are every kind HOPS's code names, sorted.
+func knownKinds() []string {
+	var out []string
+	for k := range noticeKinds {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// MarkDoneOnce records that the one-time event name has happened, at at. first is true the first time
+// only; after that the first time is kept.
+func MarkDoneOnce(ctx context.Context, q querier, name string, at int64) (first bool, err error) {
+	if strings.TrimSpace(name) == "" || at <= 0 {
+		return false, failure(changeFailed, "recording a one-time event", errors.New("no name or no time"))
+	}
+	r, err := q.ExecContext(ctx, `INSERT INTO once_done (name, done_at) VALUES (?, ?) ON CONFLICT (name) DO NOTHING`, name, at)
+	if err != nil {
+		return false, failure(changeFailed, "recording the one-time event "+name, err)
+	}
+	n, err := r.RowsAffected()
+	if err != nil {
+		return false, failure(changeFailed, "recording the one-time event "+name+": reading how many rows changed", err)
+	}
+	return n == 1, nil
+}
+
+// DoneOnce says whether the one-time event name has happened, and when.
+func DoneOnce(ctx context.Context, q querier, name string) (at int64, done bool, err error) {
+	err = q.QueryRowContext(ctx, `SELECT done_at FROM once_done WHERE name = ?`, name).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, failure(noticeReadFailed, "reading the one-time event "+name, err)
+	}
+	return at, true, nil
+}

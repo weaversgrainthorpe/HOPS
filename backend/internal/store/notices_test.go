@@ -1,0 +1,170 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// Notices are facts (kind + values), never sentences; the words come from code when shown (design
+// §2.9; owner item 5: "Store the fact, word it when shown"). Kinds are checked by HOPS's code, and an
+// unknown kind is kept and shown, never dropped (decision 12).
+
+func TestRaisingANoticeAgainUpdatesItsOneRow(t *testing.T) {
+	db := created(t)
+	ctx := context.Background()
+	for i, subject := range []string{"hops-backup-a.db.gz", "hops-backup-a.db.gz", ""} {
+		if err := RaiseNotice(ctx, db, NewNotice{Kind: "restore-failed", Subject: subject, At: int64(10 + i),
+			Detail: "step " + string(rune('a'+i))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// No subject twice: still one row (SQLite's UNIQUE lets two empty subjects in; the code doesn't).
+	if err := RaiseNotice(ctx, db, NewNotice{Kind: "restore-failed", At: 20}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := ListNotices(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("%d notices: %+v", len(list), list)
+	}
+	byS := map[string]ShownNotice{}
+	for _, n := range list {
+		byS[n.Subject] = n
+	}
+	a := byS["hops-backup-a.db.gz"]
+	if a.Count != 2 || a.RaisedAt != 11 || a.Detail != "step b" {
+		t.Errorf("raised twice: %+v", a)
+	}
+	if e := byS[""]; e.Count != 2 || e.RaisedAt != 20 {
+		t.Errorf("no subject, raised twice: %+v", e)
+	}
+	if n := count(t, db, `SELECT count(*) FROM notices`); n != 2 {
+		t.Fatalf("%d rows", n)
+	}
+}
+
+func TestANoticesListIsKeptInOrderAndReplacedWhenRaisedAgain(t *testing.T) {
+	db := created(t)
+	ctx := context.Background()
+	raise := func(items ...NoticeItem) {
+		t.Helper()
+		if err := RaiseNotice(ctx, db, NewNotice{Kind: "pictures-removed", Subject: "upgrade", At: 5, Items: items}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raise(NoticeItem{Subject: "Plex"}, NoticeItem{Subject: "NAS", Detail: "404"})
+	raise(NoticeItem{Subject: "Router"})
+	list, err := ListNotices(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || len(list[0].Items) != 1 || list[0].Items[0].Subject != "Router" {
+		t.Fatalf("%+v", list)
+	}
+}
+
+func TestOnlyAKindHOPSKnowsIsRaised(t *testing.T) {
+	db := created(t)
+	err := RaiseNotice(context.Background(), db, NewNotice{Kind: "made-up", At: 1})
+	if err == nil {
+		t.Fatal("a kind HOPS's code doesn't name was stored")
+	}
+	if n := count(t, db, `SELECT count(*) FROM notices`); n != 0 {
+		t.Fatalf("%d rows", n)
+	}
+}
+
+func TestAnUnknownKindIsKeptAndShownNeverDropped(t *testing.T) {
+	db := created(t)
+	ctx := context.Background()
+	// As a newer HOPS would have written it.
+	mustExec(t, db, `INSERT INTO notices (id, kind, subject, raised_at, count, detail) VALUES (7, 'from-the-future', 'x', 3, 1, 'raw words')`)
+	mustExec(t, db, `INSERT INTO notice_items (notice_id, position, subject) VALUES (7, 0, 'item')`)
+	list, err := ListNotices(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 {
+		t.Fatalf("dropped: %+v", list)
+	}
+	n := list[0]
+	if n.Known || !strings.Contains(n.Words, "a notice this HOPS doesn't recognise") || n.Detail != "raw words" ||
+		len(n.Items) != 1 || n.Kind != "from-the-future" {
+		t.Fatalf("%+v", n)
+	}
+	if err := DismissNotice(ctx, db, 7); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, db, `SELECT count(*) FROM notice_items`); n != 0 {
+		t.Fatalf("a dismissed notice's list stayed: %d", n)
+	}
+	if err := DismissNotice(ctx, db, 7); !errors.Is(err, ErrNoNotice) {
+		t.Fatalf("dismissed twice: %v", err)
+	}
+}
+
+func TestAKnownNoticesWordsComeFromCode(t *testing.T) {
+	db := created(t)
+	ctx := context.Background()
+	if err := RaiseNotice(ctx, db, NewNotice{Kind: "restore-failed", Subject: "hops-backup-a.db.gz", At: 4,
+		Detail: "staged file unreadable"}); err != nil {
+		t.Fatal(err)
+	}
+	// Stored: facts only. No stored text holds the sentence.
+	if n := count(t, db, `SELECT count(*) FROM notices WHERE detail LIKE '%restore didn''t%' OR subject LIKE '%restore%'`); n != 0 {
+		t.Fatal("a sentence was stored")
+	}
+	list, err := ListNotices(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !list[0].Known || !strings.Contains(list[0].Words, "hops-backup-a.db.gz") || strings.Contains(list[0].Words, "staged file unreadable") {
+		t.Fatalf("words %q (the detail is shown only behind Details)", list[0].Words)
+	}
+}
+
+func TestEveryNoticeKindHasWordsAndSaysWhatItIsAbout(t *testing.T) {
+	ok := regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	if len(noticeKinds) == 0 {
+		t.Fatal("no kinds")
+	}
+	for kind, k := range noticeKinds {
+		if !ok.MatchString(kind) {
+			t.Errorf("%q: not a kind the notices table takes", kind)
+		}
+		if k.About != AboutInstall && k.About != AboutData {
+			t.Errorf("%q: neither about the install nor about the data", kind)
+		}
+		if k.Words == nil || k.Words(ShownNotice{Kind: kind, Subject: "S", Count: 1}) == "" {
+			t.Errorf("%q: no words", kind)
+		}
+	}
+}
+
+func TestAOneTimeEventIsDoneOnce(t *testing.T) {
+	db := created(t)
+	ctx := context.Background()
+	first, err := MarkDoneOnce(ctx, db, "sample-added", 10)
+	if err != nil || !first {
+		t.Fatalf("first: %v %v", first, err)
+	}
+	again, err := MarkDoneOnce(ctx, db, "sample-added", 20)
+	if err != nil || again {
+		t.Fatalf("again: %v %v", again, err)
+	}
+	at, done, err := DoneOnce(ctx, db, "sample-added")
+	if err != nil || !done || at != 10 {
+		t.Fatalf("done %v at %d: %v", done, at, err)
+	}
+	if _, done, err := DoneOnce(ctx, db, "never"); err != nil || done {
+		t.Fatalf("never done: %v %v", done, err)
+	}
+	if _, err := MarkDoneOnce(ctx, db, "", 1); err == nil {
+		t.Fatal("an event with no name")
+	}
+}
