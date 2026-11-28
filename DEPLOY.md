@@ -672,7 +672,7 @@ first brings your dashboards to a finer grid (see [Upgrading from 3.0 or
 **The upgrade is automatic.** Start 3.2 on your existing data folder. On the
 first start, before it changes anything, HOPS takes a **protected
 backup**, its safety backup before the upgrade: *Before the upgrade to 3.2.0* on the Backups page, `hops-backup-<date>_pre-upgrade-to-3.2.0.db.gz` in `backups/`. Nothing
-changes on screen: every box keeps its place and size.
+changes on screen: every tile and folder keeps its place and size.
 
 - If that backup can't be made, HOPS converts nothing and says so; the data
   is untouched and 3.1 opens it as before. Fix the cause in the message
@@ -815,16 +815,20 @@ the 3.x Backups page: 3.x would simply convert it again on its next start.
 ### Automatic backups
 
 HOPS backs up its database by itself: when it starts, before every save,
-before a restore or a factory reset, and just before it converts a 2.x
-configuration or a 3.0/3.1 layout. Backups are in the data folder under
+before a restore or a factory reset, and the first time a newer release
+starts on your data, before it changes anything (that start's backup,
+pinned; converting a 2.x configuration or a 3.0/3.1 layout included). Backups are in the data folder under
 `backups/`, stored compressed (`….db.gz`; backups made by 3.1 and older are
 plain `….db`). A backup holds the backgrounds list too, but never the admin
 password or a sign-in. Each one is checked as soon as it is made, and
 **Check database** (Settings › Database) checks them all.
 
 A backup that fails is never silent: Settings shows a warning (with the
-time and the reason) until a backup succeeds. A restore or factory reset
-whose safety backup fails is refused, and nothing is changed.
+time and the reason) until a backup succeeds; the upgrade's stays until HOPS
+starts with it made, and HOPS tries again each time it starts. After a
+failed upgrade backup HOPS still starts, but converts none of your data and
+doesn't copy in or remove pictures from other sites. A restore or factory
+reset whose safety backup fails is refused, and nothing is changed.
 
 **Retention** is one number, **Number of backups kept** (default 100, from 3
 to 1000), in **Settings › Global settings › Backups** (the link on the

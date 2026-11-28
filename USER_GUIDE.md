@@ -3467,16 +3467,21 @@ theme (each browser keeps its own).
 HOPS takes a backup:
 
 - when it starts (not after **Restart HOPS**, which changes no data);
+- the first time a newer release starts on your data (3.2.0 to 3.2.1 or
+  3.3.0; test builds of one release don't count), before it changes
+  anything, converting HOPS 2 data or a 3.0 or 3.1 layout included: pinned,
+  *Before the upgrade to* the release number. It is that start's backup;
 - before each change is saved (a save, an import, a delete);
 - before a restore;
 - before a factory reset;
-- before it converts a HOPS 2 database (see [Upgrading from HOPS
-  2](#upgrading-from-hops-2)), or a 3.0 or 3.1 layout to 3.2's;
 - and when you click **Create backup**.
 
-A save goes ahead even if its backup fails, and the warning says so. A
-restore, a factory reset and the conversions **don't**: if their backup
-fails, nothing is changed.
+A save goes ahead even if its backup fails, and the warning says so. An
+upgrade, a restore and a factory reset **don't**: if their backup fails,
+nothing is changed. After a failed upgrade backup HOPS still starts, but
+converts nothing and doesn't copy in or remove pictures from other sites;
+its warning stays until a start makes the backup, and HOPS tries again each
+time it starts.
 
 Each backup is checked as soon as it is made (that the file opens, passes
 SQLite's quick check, and has the tables HOPS needs). One that fails is not
