@@ -1,6 +1,7 @@
 -- The tables a HOPS 3.2 development build (work-3.2b at 46f06811) makes, as SQLite keeps them: dumped from
 -- sqlite_master after database.RunMigrations, helpers.Schema, settings.go's settings_once and
--- updatecheck.go's version_check. 3.2 was never released (decision 11: accepted, not promised). Never edited by hand.
+-- updatecheck.go's version_check. 3.2 was never released (decision 11: accepted, not promised). Never edited by hand,
+-- but for one removal (owner, 2026-11-29: "helpers are new in 3.2 so will not need conversion"): the helpers tables.
 
 CREATE TABLE users (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -281,34 +282,6 @@ CREATE TABLE scan_warnings (
 			UNIQUE (scan_id, message),
 			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
 		);
-
-CREATE TABLE helpers (
-		id           TEXT PRIMARY KEY,
-		name         TEXT NOT NULL,
-		secret_hash  BLOB NOT NULL,
-		account      TEXT NOT NULL DEFAULT '',
-		os           TEXT NOT NULL DEFAULT '',
-		arch         TEXT NOT NULL DEFAULT '',
-		version      TEXT NOT NULL DEFAULT '',
-		folder       TEXT NOT NULL DEFAULT '',
-		link         INTEGER NOT NULL DEFAULT 0,
-		last_seen    DATETIME,
-		actions_json TEXT,
-		actions_at   DATETIME,
-		created_at   DATETIME NOT NULL,
-		paired_at    DATETIME
-	);
-
-CREATE TABLE helper_codes (
-		hash       BLOB PRIMARY KEY,
-		expires_at DATETIME NOT NULL,
-		used       INTEGER NOT NULL DEFAULT 0
-	);
-
-CREATE TABLE helper_move_keys (
-		helper_id  TEXT PRIMARY KEY REFERENCES helpers(id) ON DELETE CASCADE,
-		public_key BLOB NOT NULL
-	);
 
 CREATE TABLE settings_once (
 		id         TEXT PRIMARY KEY,

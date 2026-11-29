@@ -46,15 +46,17 @@ const (
 	ChangeOldTableMissing = "old-table-missing"
 	// ChangeOldTableEmpty: a table HOPS always fills was empty (Field the table).
 	ChangeOldTableEmpty = "old-table-empty"
-	// ChangeNoAdmin: no admin sign-in could be kept; HOPS asks for one.
+	// ChangeNoAdmin: no admin sign-in could be kept.
 	ChangeNoAdmin = "no-admin"
+	// ChangeStatusFresh: the old status results aren't carried; checks start again (owner, 2026-11-29, NC1).
+	ChangeStatusFresh = "status-fresh"
 )
 
 // oldTableChangeKinds are this file's kinds, for the words test (ChangeKinds holds them too).
 var oldTableChangeKinds = []string{ChangeSettingDefault, ChangeSettingsAtDefault, ChangeSettingClamped,
 	ChangeSettingDropped, ChangeSettingMoved, ChangeBuiltInKept, ChangeEntryMerged, ChangeEntryDropped,
 	ChangeEntryFixed, ChangeScansCleared, ChangeNotCarried, ChangeNoticeDropped, ChangeOldTableMissing,
-	ChangeOldTableEmpty, ChangeNoAdmin}
+	ChangeOldTableEmpty, ChangeNoAdmin, ChangeStatusFresh}
 
 // The reasons of this file's changes.
 const (
@@ -82,8 +84,7 @@ const (
 // oldEntryWords names an old table's entry: "the icon", "the detector".
 var oldEntryWords = map[string]string{
 	"users": "the sign-in", "server_secrets": "HOPS's secret key", "icon_categories": "the icon category",
-	"icons": "the icon", "discovery_categories": "Discovery's category", "user_detectors": "the detector",
-	"helpers": "the paired computer", "status_history": "the date status tracking began",
+	"icons": "the icon", "user_detectors": "the detector",
 }
 
 // settingLabel is a setting as its row names it, in quotes; a key HOPS doesn't know reads as itself.
@@ -200,8 +201,7 @@ func oldWords(c Change) (string, bool) {
 		}
 		return what + " couldn't be read, so it now follows HOPS's default", true
 	case ChangeBuiltInKept:
-		w := map[string]string{"icons": "HOPS's icon ", "icon_categories": "HOPS's icon category ",
-			"discovery_categories": "HOPS's Discovery category "}[c.Field]
+		w := map[string]string{"icons": "HOPS's icon ", "icon_categories": "HOPS's icon category "}[c.Field]
 		if w == "" {
 			w = "HOPS's own entry "
 		}
@@ -237,7 +237,7 @@ func oldWords(c Change) (string, bool) {
 			reasonFaviconGone:      "HOPS no longer matches by a page's own icon, so those signatures were left out",
 			reasonBuiltInGone:      "it is your copy of a built-in this HOPS no longer has; it is kept, marked out of date",
 			reasonEmptySignature:   "one of its signatures was empty, so it was left out",
-			reasonBaseUnknown:      "HOPS has no record of which version of the built-in you changed, so it is marked out of date: compare it with HOPS's own",
+			reasonBaseUnknown:      "HOPS doesn't know which version of the built-in you changed, so it is marked out of date: compare it with HOPS's own",
 		}[c.Reason]
 		if why == "" {
 			why = "a value it held couldn't be read, so it was left out"
@@ -249,11 +249,6 @@ func oldWords(c Change) (string, bool) {
 		switch c.Field {
 		case "sessions":
 			return fmt.Sprintf("%s ended with the upgrade; sign in again on each device", countOf(c.Count, "sign-in")), true
-		case "version_check":
-			return "The last check for a new release of HOPS wasn't kept; HOPS checks again", true
-		case "removed_pictures":
-			return fmt.Sprintf("%s of removed pictures, made by a 3.2 test build, %s kept",
-				countOf(c.Count, "list"), map[bool]string{true: "wasn't", false: "weren't"}[c.Count == 1]), true
 		}
 		return "HOPS's old record of " + oldTableWords[c.Field] + " wasn't kept; HOPS works it out again", true
 	case ChangeNoticeDropped:
@@ -261,13 +256,15 @@ func oldWords(c Change) (string, bool) {
 			return "A notice you hadn't dismissed: HOPS 3.0 moved your upload limits to its new defaults (" +
 				trunc(textOf(c.Old)) + "). Limits you had changed yourself were left as they were", true
 		}
-		return "A notice you hadn't dismissed, from a 3.2 test build, isn't kept as a notice: " + quotedText(textOf(c.Old)), true
+		return "A notice you hadn't dismissed wasn't kept: " + quotedText(textOf(c.Old)), true
 	case ChangeOldTableMissing:
 		return "HOPS's old data had no table of " + oldTableWords[c.Field] + ", which that release always has; " +
 			"what it would hold now follows HOPS's defaults", true
 	case ChangeOldTableEmpty:
 		return "HOPS's old table of " + oldTableWords[c.Field] + " was empty, which it never normally is; " +
 			"what it would hold now follows HOPS's defaults", true
+	case ChangeStatusFresh:
+		return "Status checks start again after the upgrade; Dead links counts from now", true
 	case ChangeNoAdmin:
 		return "There was no admin sign-in in the old data that HOPS could keep", true
 	}

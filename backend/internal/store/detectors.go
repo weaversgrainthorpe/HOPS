@@ -194,9 +194,10 @@ func SaveChangedBuiltIn(ctx context.Context, db *sql.DB, key string, d Detector,
 	var id int64
 	err := inTx(ctx, db, func(q querier) error {
 		var stamped sql.NullString
-		err := q.QueryRowContext(ctx, `SELECT id, based_on_fingerprint FROM detectors WHERE builtin_key = ?`, key).Scan(&id, &stamped)
-		if err == nil && stamped.Valid {
-			fp = stamped.String // already changed: keep what it was changed from
+		var changed bool
+		err := q.QueryRowContext(ctx, `SELECT id, based_on_fingerprint, changed FROM detectors WHERE builtin_key = ?`, key).Scan(&id, &stamped, &changed)
+		if err == nil && changed {
+			fp = stamped.String // already changed: keep what it was changed from ("": its origin isn't known)
 		}
 		switch {
 		case errors.Is(err, sql.ErrNoRows):

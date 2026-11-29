@@ -239,6 +239,38 @@ VALUES ('core/from-the-future', 'Future', 'high', 1, '0123456789abcdef', 1, 1)`)
 	}
 }
 
+// NC3 (controller, 2026-11-29): a changed built-in whose origin isn't known (NULL: an old copy with no record of the
+// built-in it was changed from) reads out of date, and saving it again keeps it so; Keep mine stamps it.
+func TestAChangedBuiltInOfUnknownOriginStaysOutOfDate(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	key := someBuiltInDetector(t)
+	mustExec(t, db, `INSERT INTO detectors (builtin_key, name, confidence, changed, based_on_fingerprint, created_at, updated_at)
+VALUES (?, 'Mine', 'high', 1, NULL, 1, 1)`, key)
+	outOfDate := func() bool {
+		got, err := ReadDetectors(ctx, db)
+		if err != nil || len(got) != 1 {
+			t.Fatalf("%+v %v", got, err)
+		}
+		return got[0].OutOfDate
+	}
+	if !outOfDate() {
+		t.Fatal("origin not known reads up to date")
+	}
+	if _, err := SaveChangedBuiltIn(ctx, db, key, fullDetector(), 2); err != nil {
+		t.Fatal(err)
+	}
+	if !outOfDate() {
+		t.Fatal("saving it again made it up to date")
+	}
+	if err := KeepChangedBuiltIn(ctx, db, key, 3); err != nil {
+		t.Fatal(err)
+	}
+	if outOfDate() {
+		t.Fatal("Keep mine didn't stamp it")
+	}
+}
+
 func TestResetGoesBackToTheBuiltIn(t *testing.T) {
 	ctx := context.Background()
 	db := created(t)

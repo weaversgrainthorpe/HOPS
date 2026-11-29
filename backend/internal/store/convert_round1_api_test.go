@@ -60,7 +60,7 @@ func TestRound1ChangesAreFacts(t *testing.T) {
 func TestRound1ConvertAndSaveIsOneTransaction(t *testing.T) {
 	doc := doc3(t, link("a", "0", `"iconUrl": "/icons/one.png"`), "")
 	second := configdoc2(t, `{"id": "d2", "name": "Two", "path": "/two", "tabs": [{"id": "t2", "name": "T2", "root": {"columns": 48,
-		"children": [{"id": "s", "kind": "tile", "type": "sshScript", "name": "S", "computer": "unpaired", "action": "x",
+		"children": [{"id": "s", "kind": "tile", "type": "sshScript", "name": "S", "computer": "", "action": "x",
 		"placement": {"x": 0, "y": 0, "w": 4, "h": 4}}]}}]}`)
 	doc["dashboards"] = append(doc["dashboards"].([]any), second)
 	db := created(t)

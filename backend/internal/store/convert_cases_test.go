@@ -1,6 +1,8 @@
 package store
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -514,5 +516,38 @@ func TestConvertHOPS2Settings(t *testing.T) {
 	}
 	if n == 0 {
 		t.Fatal("no renames listed")
+	}
+}
+
+// Owner, 2026-11-29 ("helpers are new in 3.2 so will not need conversion"): a script tile whose computer HOPS
+// hasn't paired (a 3.2 build's data, whose helpers aren't carried) is removed and listed, never refused; one
+// whose computer is paired is kept.
+func TestConvertScriptTileWithNoPairedComputer(t *testing.T) {
+	script := func(id, computer, x string) string {
+		return `{"id": "` + id + `", "kind": "tile", "type": "sshScript", "name": "Backup ` + id + `", "computer": "` + computer +
+			`", "action": "x", "placement": {"x": ` + x + `, "y": 0, "w": 4, "h": 4}}`
+	}
+	doc := doc3(t, link("a", "0", "")+", "+script("s1", "gone", "4")+", "+script("s2", "paired", "8"), "")
+	db := created(t)
+	mustExec(t, db, `INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('paired', 'Desk', x'00', 1, 1)`)
+	pics := NewPictures(filepath.Join(t.TempDir(), "pictures"))
+	var conv *Converted
+	err := pics.WithPictures(context.Background(), db, func(tx *sql.Tx, add *Adder) (err error) {
+		conv, _, err = ConvertAndSave(context.Background(), tx, add, doc, &dirPictures{dir: t.TempDir()})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantRows(t, db, `SELECT item_id FROM script_tiles`, "s2")
+	var said []string
+	for _, c := range conv.Changes {
+		if c.Kind == ChangeScriptNoComputer {
+			said = append(said, c.Words())
+		}
+	}
+	if len(said) != 1 || !strings.Contains(said[0], `Backup s1`) ||
+		!strings.Contains(said[0], "its computer wasn't carried; pair the computer again and remake the tile") {
+		t.Fatalf("%q", said)
 	}
 }

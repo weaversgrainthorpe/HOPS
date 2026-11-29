@@ -365,8 +365,8 @@ func TestOldTableUnreadableIsAFailure(t *testing.T) {
 	}
 }
 
-// A table the release didn't have is allowed (HOPS 2 had no secrets or status history: tracking starts at
-// the upgrade); one the release always has, missing or empty, is said.
+// A table the release didn't have is allowed (HOPS 2 had no secrets); one the release always has, missing or
+// empty, is said.
 func TestOldMissingTables(t *testing.T) {
 	db := oldDB(t, "v2.2.1", adminRow)
 	out := mustUpgradeOld(t, db, OldHOPS2)
@@ -381,10 +381,6 @@ func TestOldMissingTables(t *testing.T) {
 	changeFor(t, out, ChangeOldTableEmpty, "users")
 	if len(changesOf(out, ChangeNoAdmin)) != 1 {
 		t.Fatalf("%+v", out.Changes)
-	}
-	tracked := oldDB(t, "v3.1.0", adminRow, `INSERT INTO status_history (id, started_at) VALUES (1, '2026-01-02T03:04:05Z')`)
-	if out := mustUpgradeOld(t, tracked, OldHOPS3); out.StatusTrackingSince != 1767323045000 {
-		t.Fatalf("tracking since %d", out.StatusTrackingSince)
 	}
 }
 
@@ -444,15 +440,18 @@ FROM icons i LEFT JOIN icon_categories c ON c.id = i.category_id ORDER BY i.buil
 }
 
 // Detectors: yours and a built-in you changed are stored whole (decision 9) with their ports and signatures
-// as rows; a 3.2 build's copy keeps its fingerprint; an older copy is given 3.1.0's (today's rule); a list HOPS
-// can't read drops the detector, a port that isn't one is left out, each said.
+// as rows; a changed built-in is given 3.1.0's fingerprint (today's rule), or none when that isn't known; a
+// list HOPS can't read drops the detector, a port that isn't one is left out, each said.
 func TestOldDetectors(t *testing.T) {
 	db := oldDB(t, "3.2-dev", adminRow,
-		`INSERT INTO discovery_categories (slug, name, icon) VALUES ('my-media', 'My media', 'mdi:movie')`,
 		`INSERT INTO user_detectors (id, name, icon, category, ports, paths, body_contains, header_keys, confidence, enabled, base_hash)
-VALUES ('user/nas', 'My NAS', 'mdi:nas', 'my-media', '[5000, 99999, 5000, 5001]', '["/"]', '["Synology", ""]', '["X-Nas"]', 'HIGH', 0, '')`,
+VALUES ('user/nas', 'My NAS', 'mdi:nas', 'media', '[5000, 99999, 5000, 5001]', '["/"]', '["Synology", ""]', '["X-Nas"]', 'HIGH', 0, '')`,
 		`INSERT INTO user_detectors (id, name, ports, paths, confidence, base_hash) VALUES ('core/pihole', 'Pi-hole (mine)', '[32400]', '["/web"]', 'medium', '0123456789abcdef')`,
 		`INSERT INTO user_detectors (id, name, ports, confidence) VALUES ('user/broken', 'Broken', 'not json', 'low')`)
+	legacy, err := discovery.Hashes310()
+	if err != nil {
+		t.Fatal(err)
+	}
 	out := mustUpgradeOld(t, db, OldHOPS32Dev)
 	ds, err := ReadDetectors(context.Background(), db)
 	if err != nil {
@@ -465,11 +464,12 @@ VALUES ('user/nas', 'My NAS', 'mdi:nas', 'my-media', '[5000, 99999, 5000, 5001]'
 		switch d.Name {
 		case "My NAS":
 			if d.BuiltinKey != "" || d.Confidence != "high" || d.Enabled || len(d.Ports) != 2 || d.Icon != "mdi:nas" ||
-				!strings.HasPrefix(d.Category, "yours:") || d.Rules["body-contains"][0] != "Synology" || d.Rules["header-key"][0] != "X-Nas" {
+				d.Category != "media" || d.Rules["body-contains"][0] != "Synology" || d.Rules["header-key"][0] != "X-Nas" {
 				t.Fatalf("%+v", d)
 			}
 		case "Pi-hole (mine)":
-			if d.BuiltinKey != "core/pihole" || d.BasedOn != "0123456789abcdef" || !d.OutOfDate {
+			// A 3.2 build's own record (base_hash) isn't read: the copy is given 3.1.0's, as an older one is.
+			if d.BuiltinKey != "core/pihole" || d.BasedOn != legacy["core/pihole"] {
 				t.Fatalf("%+v", d)
 			}
 		default:
@@ -484,42 +484,89 @@ VALUES ('user/nas', 'My NAS', 'mdi:nas', 'my-media', '[5000, 99999, 5000, 5001]'
 		t.Fatalf("%+v", fixed)
 	}
 
-	legacy, err := discovery.Hashes310()
-	if err != nil {
-		t.Fatal(err)
-	}
-	old := oldDB(t, "v3.1.0", adminRow, `INSERT INTO user_detectors (id, name, ports, confidence) VALUES ('core/pihole', 'Pi-hole (mine)', '[32400]', 'medium')`)
-	mustUpgradeOld(t, old, OldHOPS3)
+	old := oldDB(t, "v3.1.0", adminRow, `INSERT INTO user_detectors (id, name, ports, confidence) VALUES ('core/pihole', 'Pi-hole (mine)', '[32400]', 'medium'),
+  ('core/not-in-310', 'Gone (mine)', '[1]', 'medium')`)
+	out = mustUpgradeOld(t, old, OldHOPS3)
 	var base string
 	if err := old.QueryRow(`SELECT based_on_fingerprint FROM detectors WHERE builtin_key = 'core/pihole'`).Scan(&base); err != nil || base != legacy["core/pihole"] {
 		t.Fatalf("%q %v", base, err)
 	}
+	// NC3 (controller, 2026-11-29): no record of what it was changed from is NULL, "origin not known": out of
+	// date, and said; never a made-up fingerprint.
+	var unknown sql.NullString
+	if err := old.QueryRow(`SELECT based_on_fingerprint FROM detectors WHERE builtin_key = 'core/not-in-310'`).Scan(&unknown); err != nil || unknown.Valid {
+		t.Fatalf("%v %v", unknown, err)
+	}
+	if c := changeFor(t, out, ChangeEntryFixed, "user_detectors"); c.Reason != reasonBaseUnknown || !strings.Contains(c.Words(), "doesn't know which version") {
+		t.Fatalf("%+v %q", c, c.Words())
+	}
+	ds, err = ReadDetectors(context.Background(), old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range ds {
+		if d.BuiltinKey == "core/not-in-310" && !d.OutOfDate {
+			t.Fatalf("origin not known reads as up to date: %+v", d)
+		}
+	}
 }
 
-// Helpers (the 1.8 review's carry-over): "never connected" (last_seen = created_at) → no last seen; no
-// paired_at → created_at; created_at → added; link 0 → no hello; a usable code carried, a used one not; a
-// Move key goes with its helper.
-func TestOldHelpers(t *testing.T) {
+// Owner, 2026-11-29: "helpers are new in 3.2 so will not need conversion as no previous release had such a
+// concept". A table only a 3.2 build has is never read: its rows (a category of Discovery's, a notice, a one-time
+// record) come to nothing and nothing about them is said; a detector in a category only a 3.2 build had is in
+// Other, said. Only what released tables hold converts.
+func TestOld32DevOnlyTablesAreNotRead(t *testing.T) {
 	db := oldDB(t, "3.2-dev", adminRow,
-		`INSERT INTO helpers (id, name, secret_hash, os, link, last_seen, created_at, paired_at)
-VALUES ('h-new', 'Shed', x'01', 'linux', 0, '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z', NULL)`,
-		`INSERT INTO helpers (id, name, secret_hash, os, arch, version, account, link, last_seen, created_at, paired_at)
-VALUES ('h-old', 'Desk', x'02', 'windows', 'amd64', '3.2.0', 'me', 1, '2026-11-20T08:00:00Z', '2026-11-01T09:00:00Z', '2026-11-05T09:00:00Z')`,
-		`INSERT INTO helper_move_keys (helper_id, public_key) VALUES ('h-old', x'0a0b')`,
-		`INSERT INTO helper_codes (hash, expires_at, used) VALUES (x'aa', '2026-11-29T00:10:00Z', 0), (x'bb', '2026-11-29T00:10:00Z', 1),
-  (x'cc', '2026-11-28T00:00:00Z', 0)`)
-	mustUpgradeOld(t, db, OldHOPS32Dev)
-	wantRows(t, db, `SELECT id || ' added ' || added_at || ' paired ' || paired_at || ' seen ' || coalesce(last_seen_at, '-') ||
-  ' hello ' || coalesce(last_hello_at, '-') || '/' || coalesce(hello_protocol, '-') || ' ' || coalesce(hello_os, '-') FROM helpers ORDER BY id`,
-		"h-new added 1793527200000 paired 1793527200000 seen - hello -/- linux",
-		"h-old added 1793523600000 paired 1793869200000 seen 1795161600000 hello 1795161600000/1 windows")
-	wantRows(t, db, `SELECT hex(hash) FROM helper_codes`, "AA")
-	wantRows(t, db, `SELECT helper_id FROM helper_move_keys`, "h-old")
+		`INSERT INTO discovery_categories (slug, name, icon) VALUES ('my-media', 'My media', 'mdi:movie')`,
+		`INSERT INTO user_detectors (id, name, category, ports, confidence) VALUES ('user/nas', 'My NAS', 'my-media', '[5000]', 'high')`,
+		`INSERT INTO armed_notices (id, text) VALUES ('sample-added', 'HOPS added the sample dashboard.')`,
+		`INSERT INTO once_markers (name, state) VALUES ('sample-3.2-added', 'done')`,
+		`INSERT INTO settings_once (id, detail) VALUES ('backup-count-v1', '{"upgraded":false}')`,
+		`INSERT INTO version_check (id, data) VALUES (1, '{}')`,
+		`INSERT INTO removed_pictures (at, event) VALUES ('2026-11-01T00:00:00Z', 'upgrade')`,
+		`INSERT INTO app_settings (key, value) VALUES ('helpers.address', 'http://192.168.1.5:8080')`)
+	out := mustUpgradeOld(t, db, OldHOPS32Dev)
+	if n := count(t, db, `SELECT count(*) FROM discovery_categories`) + count(t, db, `SELECT count(*) FROM once_done`) +
+		count(t, db, `SELECT count(*) FROM notices`) + count(t, db, `SELECT count(*) FROM version_check`) +
+		count(t, db, `SELECT count(*) FROM picture_removals`) + count(t, db, `SELECT count(*) FROM settings WHERE helpers_address IS NOT NULL`); n != 0 {
+		t.Fatalf("%d rows from tables only a 3.2 build has", n)
+	}
+	for _, c := range out.Changes {
+		if c.Kind == ChangeNoticeDropped || c.Kind == ChangeNotCarried && c.Field != "sessions" {
+			t.Errorf("said: %q", c.Words())
+		}
+	}
+	if c := changeFor(t, out, ChangeEntryFixed, "user_detectors"); c.Reason != reasonCategoryUnknown {
+		t.Fatalf("%+v", c)
+	}
+	changeFor(t, out, ChangeSettingDropped, "helpers.address") // a key no release had: a setting HOPS doesn't know
 }
 
-// The old notices (design §9, settled here): 3.0's upload move, never dismissed, is said with what it moved; a
-// 3.2 build's notice still showing is said with its words; dismissed ones are not; one-time records become
-// once_done names.
+// NC1 (owner, 2026-11-29: "Start fresh, and say so"): the old status results aren't carried, one line says so,
+// and status tracking starts at the upgrade.
+func TestOldStatusStartsFresh(t *testing.T) {
+	db := oldDB(t, "v3.1.0", adminRow, `INSERT INTO status_history (id, started_at) VALUES (1, '2026-01-02T03:04:05Z')`,
+		`INSERT INTO status_cache (entry_id, status) VALUES ('a', 'down'), ('b', 'up')`,
+		`INSERT INTO status_failing (entry_id, since, last_error, last_checked) VALUES ('a', '2026-11-01T00:00:00Z', 'HTTP 404', '2026-11-28T00:00:00Z')`)
+	out := mustUpgradeOld(t, db, OldHOPS3)
+	if out.StatusTrackingSince != oldNow {
+		t.Fatalf("tracking since %d", out.StatusTrackingSince)
+	}
+	c := changesOf(out, ChangeStatusFresh)
+	if len(c) != 1 || c[0].Words() != "Status checks start again after the upgrade; Dead links counts from now" {
+		t.Fatalf("%+v", c)
+	}
+	if n := count(t, db, `SELECT count(*) FROM tile_status`); n != 0 {
+		t.Fatal("status results carried")
+	}
+	quiet := mustUpgradeOld(t, oldDB(t, "v2.2.1", adminRow), OldHOPS2)
+	if len(changesOf(quiet, ChangeStatusFresh)) != 0 {
+		t.Fatal("said with no status results to start again")
+	}
+}
+
+// The old notices (design §9, settled here): 3.0's upload move, never dismissed, is said with what it moved;
+// dismissed, it isn't; a released one-time record becomes a once_done name.
 func TestOldNotices(t *testing.T) {
 	moved := `INSERT INTO settings_once (id, detail) VALUES ('upload-defaults-v3', '[{"key":"upload.max_bytes_icon","from":8388608,"to":2097152}]')`
 	db := oldDB(t, "v3.1.0", adminRow, moved)
@@ -533,16 +580,6 @@ func TestOldNotices(t *testing.T) {
 	if out := mustUpgradeOld(t, seen, OldHOPS3); len(changesOf(out, ChangeNoticeDropped)) != 0 {
 		t.Fatalf("%+v", out.Changes)
 	}
-
-	dev := oldDB(t, "3.2-dev", adminRow,
-		`INSERT INTO armed_notices (id, text) VALUES ('sample-added', 'HOPS added the sample dashboard "Sample".'), ('gone', 'Old words.')`,
-		`INSERT INTO dismissed_notices (id) VALUES ('gone')`,
-		`INSERT INTO once_markers (name, state, updated_at) VALUES ('sample-3.2-added', 'done', '2026-11-10T00:00:00Z'), ('signed-out-for-3.2', 'pending', '2026-11-10T00:00:00Z')`)
-	out = mustUpgradeOld(t, dev, OldHOPS32Dev)
-	if c := changesOf(out, ChangeNoticeDropped); len(c) != 1 || !strings.Contains(c[0].Words(), "HOPS added the sample dashboard") {
-		t.Fatalf("%+v", c)
-	}
-	wantRows(t, dev, `SELECT name || '@' || done_at FROM once_done`, "sample-3.2-added@1794268800000")
 }
 
 // The listing names each setting as its row on the Settings page does: the words here are the page's.

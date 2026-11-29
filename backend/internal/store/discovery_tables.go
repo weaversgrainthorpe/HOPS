@@ -369,8 +369,10 @@ func detectorsTable() Table {
 	return Table{Name: "detectors", Cols: cols, Checks: []Check{
 		iconRule,
 		{"one of yours holds its own definition", "builtin_key IS NOT NULL OR (changed = 1 AND name IS NOT NULL)"},
-		{"a changed built-in names the built-in's fingerprint it was changed from",
-			"(changed = 1 AND builtin_key IS NOT NULL) = (based_on_fingerprint IS NOT NULL)"},
+		// Empty on a changed built-in: its origin isn't known (an old copy with no record of the built-in it was
+		// changed from), so it shows out of date (controller, 2026-11-29, NC3: never a made-up fingerprint).
+		{"a fingerprint only on a changed built-in (empty: its origin isn't known)",
+			"based_on_fingerprint IS NULL OR (changed = 1 AND builtin_key IS NOT NULL)"},
 		{"a built-in's definition only when it is changed",
 			"builtin_key IS NULL OR changed = 1 OR (name IS NULL AND description IS NULL AND icon_choice IS NULL AND " +
 				"category_id IS NULL AND url_path IS NULL AND confidence IS NULL AND enabled = 1)"},

@@ -52,7 +52,12 @@ type oldTable struct {
 	count     bool // only how many rows it holds is read
 }
 
-// oldTables are every old table the conversion reads, in reading order.
+// oldTables are every old table the conversion reads, in reading order: only tables a released HOPS (2.2.1,
+// 3.0.1, 3.1.0) has. A table only a 3.2 development build has (helpers, helper_codes, helper_move_keys,
+// discovery_categories, armed_notices, once_markers, version_check, removed_pictures, last_run_version, the
+// scan tables) is never read (owner, 2026-11-29: "helpers are new in 3.2 so will not need conversion as no
+// previous release had such a concept"; R22). status_history is released but not read: tracking starts again
+// (NC1).
 var oldTables = []oldTable{
 	{name: "users", need: []string{"id", "username", "password_hash"}, opt: []string{"must_change_password"}},
 	{name: "server_secrets", need: []string{"name", "value", "created_at"}},
@@ -60,27 +65,23 @@ var oldTables = []oldTable{
 	{name: "settings_once", need: []string{"id", "detail"}, opt: []string{"applied_at"}},
 	{name: "icon_categories", need: []string{"id", "name", "icon", "order_num", "is_preset"}},
 	{name: "icons", need: []string{"id", "name", "icon", "category_id", "color", "image_url", "is_preset"}},
-	{name: "discovery_categories", need: []string{"slug", "name", "icon"}, opt: []string{"created_at"}},
+	// The pattern and certificate lists are a 3.2 build's columns of a released table: read when there, as the
+	// same signatures (a 3.2 build's own base_hash bookkeeping is not read: its copies are given 3.1.0's).
 	{name: "user_detectors", need: []string{"id", "name", "icon", "category", "description", "ports", "paths",
 		"url_path", "body_contains", "title_contains", "header_keys", "confidence", "enabled", "created_at",
 		"updated_at"}, opt: []string{"favicon_hashes", "body_patterns", "title_patterns", "header_patterns",
-		"cert_names", "cert_patterns", "base_hash"}},
-	{name: "helpers", need: []string{"id", "name", "secret_hash", "account", "os", "arch", "version", "link",
-		"last_seen", "created_at", "paired_at"}},
-	{name: "helper_codes", need: []string{"hash", "expires_at", "used"}},
-	{name: "helper_move_keys", need: []string{"helper_id", "public_key"}},
-	{name: "status_history", need: []string{"started_at"}},
+		"cert_names", "cert_patterns"}},
 	{name: "dismissed_notices", need: []string{"id"}},
-	{name: "armed_notices", need: []string{"id", "text"}, opt: []string{"created_at"}},
-	{name: "once_markers", need: []string{"name", "state"}, opt: []string{"updated_at"}},
 	// Only counted: what they held isn't carried, and the count is what is said.
 	{name: "sessions", count: true},
 	{name: "scans", count: true},
 	{name: "status_cache", count: true},
 	{name: "status_failing", count: true},
-	{name: "version_check", count: true},
-	{name: "removed_pictures", count: true},
 }
+
+// releasedOnceIDs are the one-time records a released HOPS wrote in settings_once (git show
+// v3.1.0:backend/internal/settings/settings.go, line 324: defaultMoveID); a 3.2 build's own aren't carried.
+var releasedOnceIDs = map[string]bool{"upload-defaults-v3": true}
 
 // expectedOldTables are the tables each form always has and whose absence matters, so a missing one is
 // listed (R2: "can't find it" is said, never taken as "it held nothing").
@@ -97,13 +98,10 @@ var normallyFilledOldTables = []string{"users", "app_settings", "icon_categories
 var oldTableWords = map[string]string{
 	"users": "the admin's sign-in", "server_secrets": "HOPS's own secret keys", "app_settings": "settings",
 	"settings_once": "records of one-time steps", "icon_categories": "icon categories", "icons": "icons",
-	"discovery_categories": "Discovery's categories", "user_detectors": "detectors",
-	"helpers": "HOPS helpers (paired computers)", "helper_codes": "pairing codes",
-	"helper_move_keys": "HOPS helpers' Move keys", "status_history": "the date status tracking began",
-	"dismissed_notices": "dismissed notices", "armed_notices": "notices", "once_markers": "records of one-time steps",
-	"sessions": "sign-ins", "scans": "Discovery's scans", "status_cache": "status check results",
-	"status_failing": "the times links started failing", "version_check": "the last check for a new release",
-	"removed_pictures": "lists of removed pictures",
+	"user_detectors":    "detectors",
+	"dismissed_notices": "dismissed notices",
+	"sessions":          "sign-ins", "scans": "Discovery's scans", "status_cache": "status check results",
+	"status_failing": "the times links started failing",
 }
 
 // oldRow is one row as read: each column's value as SQLite gave it (int64, float64, string, []byte or nil).
@@ -294,8 +292,9 @@ func (r oldRow) bytes(col string) []byte {
 type OldConverted struct {
 	// Changes is every change made, as facts (the upgrade's listing, design §5.3).
 	Changes []Change
-	// StatusTrackingSince is when status tracking began (status_history; the upgrade's time when the old
-	// database has none): data_facts.status_tracking_since_at, which phase 2.4 writes with last_run_version.
+	// StatusTrackingSince is when status tracking begins: the upgrade's time, since the old status results
+	// aren't carried (owner, 2026-11-29, NC1: "Start fresh, and say so"); data_facts.status_tracking_since_at,
+	// which phase 2.4 writes with last_run_version.
 	StatusTrackingSince int64
 	// IconCategories is each old icon category's id → the category it is now, as a pointer ("yours:<id>" or a
 	// built-in's key), for the icons of yours that phase 2.3 brings in.
@@ -303,12 +302,9 @@ type OldConverted struct {
 	// YourIconPictures are the icons of yours whose picture is a file in the old data folder: phase 2.3 brings
 	// each in through the one door, with its name and category.
 	YourIconPictures []OldIconPicture
-	// PictureUses are the rows (a category's or a detector's icon) that point at a picture of yours: phase 2.3
+	// PictureUses are the rows (an icon category's or a detector's icon) that point at a picture of yours: phase 2.3
 	// points each at its icon once the picture is in (until then each shows HOPS's generic icon).
 	PictureUses []OldPictureUse
-	// NotConverted are the old tables read but not converted in this phase, with how many rows each holds,
-	// for the report (status_cache and status_failing: see the phase report's question).
-	NotConverted map[string]int
 }
 
 // OldIconPicture is one icon of yours whose picture is a file.
@@ -322,7 +318,7 @@ type OldIconPicture struct {
 
 // OldPictureUse is one row that points at a picture of yours.
 type OldPictureUse struct {
-	Table   string // icon_categories, discovery_categories or detectors
+	Table   string // icon_categories or detectors
 	RowID   int64
 	Address string // the old picture address ("/icons/upload-1.png")
 }
@@ -346,8 +342,6 @@ type oldConv struct {
 	out *OldConverted
 	// iconRows: built-in keys with a thin row this conversion made, and the old row's name that made it.
 	iconRows map[string]string
-	// discoveryCats: each old discovery category's slug → its pointer now.
-	discoveryCats map[string]string
 }
 
 func (c *oldConv) note(ch Change) { c.out.Changes = append(c.out.Changes, ch) }
@@ -359,11 +353,10 @@ func writeFailed(step string, err error) error { return failure(convertFailed, s
 // for its thin rows, anything else the upgrade writes in it), at now. Every change is listed. A failure is
 // returned and the caller rolls the transaction back, so nothing is half written.
 func (d *OldTables) Write(ctx context.Context, q querier, now int64) (*OldConverted, error) {
-	c := &oldConv{ctx: ctx, q: q, d: d, now: now, iconRows: map[string]string{}, discoveryCats: map[string]string{},
-		out: &OldConverted{IconCategories: map[string]string{}, NotConverted: map[string]int{}, StatusTrackingSince: now}}
+	c := &oldConv{ctx: ctx, q: q, d: d, now: now, iconRows: map[string]string{},
+		out: &OldConverted{IconCategories: map[string]string{}, StatusTrackingSince: now}}
 	c.tablesThere()
-	steps := []func() error{c.admin, c.secrets, c.settings, c.iconCategories, c.icons, c.discoveryCategories,
-		c.detectors, c.helpers, c.onceRecords, c.statusHistory}
+	steps := []func() error{c.admin, c.secrets, c.settings, c.iconCategories, c.icons, c.detectors, c.onceRecords}
 	for _, step := range steps {
 		if err := step(); err != nil {
 			return nil, err
@@ -444,33 +437,16 @@ func (c *oldConv) moment(s string) int64 {
 	return c.now
 }
 
-// statusHistory: when status tracking began, for data_facts (phase 2.4 writes it).
-func (c *oldConv) statusHistory() error {
-	for _, r := range c.d.rows["status_history"] {
-		if ms, ok := oldMoment(r.text("started_at")); ok {
-			c.out.StatusTrackingSince = ms
-		} else {
-			c.note(Change{Kind: ChangeEntryDropped, Field: "status_history", Old: r.text("started_at"), Reason: reasonUnreadable})
-		}
-	}
-	return nil
-}
-
 // notCarried says what isn't carried (R2): the sign-ins (everyone signs in again), Discovery's scans
-// (decision 8), a 3.2 build's removed-pictures lists and version check. Status results aren't converted in
-// this phase (see the report's question): only counted.
+// (decision 8) and the status results (NC1: checks start again).
 func (c *oldConv) notCarried() {
 	if n := c.d.counts["scans"]; n > 0 {
 		c.note(Change{Kind: ChangeScansCleared, Count: n})
 	}
-	for _, t := range []string{"sessions", "removed_pictures", "version_check"} {
-		if n := c.d.counts[t]; n > 0 {
-			c.note(Change{Kind: ChangeNotCarried, Field: t, Count: n})
-		}
+	if n := c.d.counts["sessions"]; n > 0 {
+		c.note(Change{Kind: ChangeNotCarried, Field: "sessions", Count: n})
 	}
-	for _, t := range []string{"status_cache", "status_failing"} {
-		if n, ok := c.d.counts[t]; ok {
-			c.out.NotConverted[t] = n
-		}
+	if c.d.counts["status_cache"]+c.d.counts["status_failing"] > 0 {
+		c.note(Change{Kind: ChangeStatusFresh})
 	}
 }

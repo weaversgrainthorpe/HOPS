@@ -13,8 +13,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
-// The old lists → the new ones: icon categories, icons, Discovery's categories, detectors, helpers, the
-// one-time records and the notices (design §2.4, §2.9, §2.11, §2.12, §5.2 step 3).
+// The old lists → the new ones: icon categories, icons, detectors, the one-time records and the notices
+// (design §2.4, §2.9, §2.11, §5.2 step 3). Only released tables are read (oldtables.go).
 //
 //   - A built-in is read from HOPS (ruling "built-ins read from HOPS"): an old copy of a built-in becomes
 //     nothing when it is exactly as some release seeded it (releasedIconSeeds, releasedIconCategorySeeds,
@@ -23,8 +23,8 @@ import (
 //   - Yours become rows of yours. An icon of yours whose picture is a file is handed on (YourIconPictures)
 //     to phase 2.3, which reads the data folder and brings it in through the one door.
 //   - A detector of yours, or a built-in you changed, is stored whole (decision 9), a changed built-in with
-//     the fingerprint of the built-in it was made from (3.2 builds kept it; older ones are given 3.1.0's, as
-//     today's StampLegacyOverrideBases does), so "out of date" shows when the built-in has changed since.
+//     the fingerprint of the built-in it was made from: 3.1.0's, as today's StampLegacyOverrideBases gives
+//     (releases kept none), or none when that isn't known (NC3: "origin not known", shown out of date).
 
 // pemOf is one certificate's PEM text.
 func pemOf(der []byte) string {
@@ -302,29 +302,6 @@ func (c *oldConv) keepIconChanges(key, name, cat, colour string) error {
 	return nil
 }
 
-// ---- Discovery's categories (3.2 builds) ------------------------------------------------------------
-
-func (c *oldConv) discoveryCategories() error {
-	rows := c.d.rows["discovery_categories"]
-	sort.SliceStable(rows, func(i, j int) bool {
-		return strings.ToLower(rows[i].text("name")) < strings.ToLower(rows[j].text("name"))
-	})
-	for i, r := range rows {
-		slug := r.text("slug")
-		if _, builtIn := BuiltInCategory(DiscoveryCategories, slug); builtIn {
-			c.discoveryCats[slug] = slug // built-ins are locked: there is nothing of yours to keep
-			continue
-		}
-		ref, err := c.yourCategory(DiscoveryCategories, "discovery_categories", strings.TrimSpace(r.text("name")),
-			strings.TrimSpace(r.text("icon")), i)
-		if err != nil {
-			return err
-		}
-		c.discoveryCats[slug] = ref
-	}
-	return nil
-}
-
 // ---- detectors ------------------------------------------------------------------------------------
 
 // detectorLists: each old JSON list column → its rule kind.
@@ -375,18 +352,14 @@ VALUES (1, ?, ?, ?, ?)`, d.Name, d.Confidence, created, updated)
 			c.note(Change{Kind: ChangeEntryDropped, Field: "user_detectors", Old: name, Reason: reasonUnreadable})
 			continue
 		} else {
-			base := r.text("base_hash")
-			if base == "" {
-				base = legacy[oldID] // as today's StampLegacyOverrideBases
-			}
+			base := legacy[oldID] // as today's StampLegacyOverrideBases
 			if !isFingerprint(base) {
-				// No record of the built-in it was made from (today such a row stays unstamped and shows out of
-				// date): a fingerprint no detector has, so it shows out of date the same way; said.
-				base = unknownBase
+				// No record of the built-in it was made from: none (origin not known), shown out of date; said.
+				base = ""
 				c.note(Change{Kind: ChangeEntryFixed, Field: "user_detectors", Old: name, Reason: reasonBaseUnknown})
 			}
 			res, err := c.q.ExecContext(c.ctx, `INSERT INTO detectors (builtin_key, changed, name, confidence,
-  based_on_fingerprint, created_at, updated_at) VALUES (?, 1, ?, ?, ?, ?, ?)`, oldID, d.Name, d.Confidence, base, created, updated)
+  based_on_fingerprint, created_at, updated_at) VALUES (?, 1, ?, ?, ?, ?, ?)`, oldID, d.Name, d.Confidence, nullText(base), created, updated)
 			if err != nil {
 				return writeFailed("adding your copy of the built-in detector "+trunc(oldID), err)
 			}
@@ -437,8 +410,6 @@ func (c *oldConv) detector(r oldRow, name string) (Detector, bool) {
 	}
 	switch slug := strings.TrimSpace(r.text("category")); {
 	case slug == "" || slug == discovery.CategoryOther:
-	case c.discoveryCats[slug] != "":
-		d.Category = c.discoveryCats[slug]
 	default:
 		if _, builtIn := BuiltInCategory(DiscoveryCategories, slug); builtIn {
 			d.Category = slug
@@ -491,10 +462,6 @@ func (c *oldConv) detector(r oldRow, name string) (Detector, bool) {
 	return d, true
 }
 
-// unknownBase is the fingerprint of no built-in detector: a changed built-in with no record of what it was made
-// from shows out of date (decision 9), as today's unstamped row does.
-const unknownBase = "0000000000000000"
-
 // isFingerprint: a built-in detector's fingerprint as the detectors table keeps it (16 lower-case hex digits).
 func isFingerprint(s string) bool {
 	if len(s) != 16 {
@@ -508,88 +475,16 @@ func isFingerprint(s string) bool {
 	return true
 }
 
-// ---- helpers (3.2 builds) -----------------------------------------------------------------------------
-
-// helpers: the 1.8 review's carry-over (plan phase 2.2): "never connected" (last_seen = created_at) → no
-// last_seen_at; no paired_at → created_at; created_at → added_at; link = 0 → no hello. A name or fact too
-// long or unreadable is shortened and flagged, as a hello is (phase 1.8). Codes: only one still usable is
-// carried (a used or expired code can never be used again). Move keys go with their helper.
-func (c *oldConv) helpers() error {
-	kept := map[string]bool{}
-	for _, r := range c.d.rows["helpers"] {
-		id := r.text("id")
-		name, nameShort := pairingName(r.text("name"))
-		secret := r.bytes("secret_hash")
-		if id == "" || len(id) > helperIDMax || len(secret) == 0 {
-			c.note(Change{Kind: ChangeEntryDropped, Field: "helpers", Old: name, Reason: reasonUnreadable})
-			continue
-		}
-		created := c.moment(r.text("created_at"))
-		paired := created
-		if p, ok := oldMoment(r.text("paired_at")); ok {
-			paired = p
-		}
-		var seen, hello, protocol any
-		if s, ok := oldMoment(r.text("last_seen")); ok && strings.TrimSpace(r.text("last_seen")) != strings.TrimSpace(r.text("created_at")) && s != created {
-			seen = s
-			if link, _ := r.integer("link"); link > 0 {
-				hello, protocol = s, link
-			}
-		}
-		facts, sh := keepFacts(HelperFacts{OS: r.text("os"), Arch: r.text("arch"), Version: r.text("version"), Account: r.text("account")})
-		args := append([]any{id, name, secret, created, paired, seen, hello, protocol, bit(nameShort)}, factArgs(facts, sh)...)
-		if _, err := c.q.ExecContext(c.ctx, `INSERT INTO helpers (id, name, secret_hash, added_at, paired_at, last_seen_at,
-  last_hello_at, hello_protocol, name_shortened, hello_os, hello_arch, hello_version, hello_account, os_shortened,
-  arch_shortened, version_shortened, account_shortened) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, args...); err != nil {
-			return writeFailed("adding the helper "+trunc(name), err)
-		}
-		kept[id] = true
-	}
-	for _, r := range c.d.rows["helper_move_keys"] {
-		if !kept[r.text("helper_id")] {
-			continue
-		}
-		if _, err := c.q.ExecContext(c.ctx, `INSERT INTO helper_move_keys (helper_id, public_key) VALUES (?, ?)`,
-			r.text("helper_id"), r.bytes("public_key")); err != nil {
-			return writeFailed("adding a helper's Move key", err)
-		}
-	}
-	for _, r := range c.d.rows["helper_codes"] {
-		exp, ok := oldMoment(r.text("expires_at"))
-		if !ok || r.yes("used") || exp <= c.now || len(r.bytes("hash")) == 0 {
-			continue
-		}
-		if _, err := c.q.ExecContext(c.ctx, `INSERT INTO helper_codes (hash, expires_at) VALUES (?, ?)`, r.bytes("hash"), exp); err != nil {
-			return writeFailed("adding a pairing code", err)
-		}
-	}
-	return nil
-}
-
 // ---- one-time records and notices ------------------------------------------------------------------
 
-// onceRecords: settings_once and once_markers → once_done names (design §5.2 step 3). A marker not done
-// (a step a 3.2 build had started) isn't carried: it is that build's own bookkeeping.
+// onceRecords: settings_once's released records → once_done names (design §5.2 step 3); a 3.2 build's own
+// (backup-count-v1) aren't carried.
 func (c *oldConv) onceRecords() error {
-	add := func(name string, at string) error {
-		if strings.TrimSpace(name) == "" {
-			return nil
-		}
-		if _, err := MarkDoneOnce(c.ctx, c.q, name, c.moment(at)); err != nil {
-			return err
-		}
-		return nil
-	}
 	for _, r := range c.d.rows["settings_once"] {
-		if err := add(r.text("id"), r.text("applied_at")); err != nil {
-			return err
-		}
-	}
-	for _, r := range c.d.rows["once_markers"] {
-		if r.text("state") != "done" {
+		if !releasedOnceIDs[r.text("id")] {
 			continue
 		}
-		if err := add(r.text("name"), r.text("updated_at")); err != nil {
+		if _, err := MarkDoneOnce(c.ctx, c.q, r.text("id"), c.moment(r.text("applied_at"))); err != nil {
 			return err
 		}
 	}
@@ -603,8 +498,7 @@ func (c *oldConv) onceRecords() error {
 //     tile-sizes-medium-<hash> (sizes set to Medium, in memory only). Not carried: what they said is either
 //     said again by this listing (decision 6's settings) or was never stored. The upload move, if it was
 //     never dismissed, is listed here with what it moved, so it isn't lost unread.
-//   - A 3.2 build's armed_notices are finished sentences (no kind): each one still showing is listed here,
-//     its words kept, and not carried as a notice (decision 11, no extra code).
+//   - A 3.2 build's armed_notices: not read (only released tables are).
 const uploadMoveNotice = "upload-defaults-moved-v3"
 
 func (c *oldConv) notices() {
@@ -628,11 +522,5 @@ func (c *oldConv) notices() {
 			parts = append(parts, fmt.Sprintf("%s %s → %s", settingLabel(m.Key), mbWords(m.From), mbWords(m.To)))
 		}
 		c.note(Change{Kind: ChangeNoticeDropped, Field: uploadMoveNotice, Old: strings.Join(parts, "; ")})
-	}
-	for _, r := range c.d.rows["armed_notices"] {
-		if dismissed[r.text("id")] {
-			continue
-		}
-		c.note(Change{Kind: ChangeNoticeDropped, Field: "armed", Old: r.text("text")})
 	}
 }

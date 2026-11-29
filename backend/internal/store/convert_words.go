@@ -87,6 +87,9 @@ const (
 	ChangeFolderGrown = "folder-grown"
 	// ChangeInnerClosed: folders inside folders closed (configdoc's layout upgrade; a count).
 	ChangeInnerClosed = "inner-folders-closed"
+	// ChangeScriptNoComputer: a script tile whose computer HOPS hasn't paired, removed (owner, 2026-11-29:
+	// helpers aren't carried from a 3.2 build's data).
+	ChangeScriptNoComputer = "script-no-computer"
 	// ChangeTextColourCleared: folders with no colour of their own whose text colour had no effect
 	// (configdoc's layout upgrade; a count).
 	ChangeTextColourCleared = "text-colours-cleared"
@@ -98,7 +101,7 @@ var ChangeKinds = []string{ChangeHidden, ChangeLeftovers, ChangeClamped, ChangeR
 	ChangePictureUnusable, ChangePictureFromData, ChangeOutsideCopied, ChangeOutsideRemoved, ChangeOutsideBuiltIn,
 	ChangeBuiltInMissing, ChangeUnknownValue, ChangeNoAddress, ChangeOldName, ChangeUnknownField, ChangeAddressGiven,
 	ChangeNoDashboards, ChangeRenamed, ChangeSizeSet, ChangeV2Setting, ChangeFolderGrown, ChangeInnerClosed,
-	ChangeTextColourCleared}
+	ChangeTextColourCleared, ChangeScriptNoComputer}
 
 func init() { ChangeKinds = append(ChangeKinds, oldTableChangeKinds...) } // the old tables' kinds (oldtables_words.go)
 
@@ -445,6 +448,8 @@ func WordsFor(c Change) string {
 			return w + "; " + reason
 		}
 		return w + ", so it was removed (the default is used)"
+	case ChangeScriptNoComputer:
+		return at + "it was removed: its computer wasn't carried; pair the computer again and remake the tile"
 	case ChangeNoAddress:
 		return at + "it is a link with no address, kept as it was; give it an address in Edit tile (Check database lists every such tile)"
 	case ChangeOldName:

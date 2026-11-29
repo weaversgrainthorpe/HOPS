@@ -11,7 +11,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
 )
 
-// The old app_settings → the one settings row, its two lists and the helpers' address (design §2.7; the
+// The old app_settings → the one settings row and its two lists (design §2.7; the
 // owner's answers: one typed row, only what was chosen stored, syslog cleared with the server, the log level
 // in small letters, trusted proxies by address).
 //
@@ -34,9 +34,6 @@ const (
 	oldKeyBackupKeepCount = "backup.keep_count"
 	oldKeyBackupKeepDays  = "backup.keep_days"
 	oldKeyBackupMaxCount  = "backup.max_count"
-	// helpersAddressKey is the HOPS helpers page's address, written straight into app_settings by a 3.2
-	// build (api/helper_install.go); now the settings row's helpers_address.
-	helpersAddressKey = "helpers.address"
 )
 
 // retiredSettingLabels name the settings HOPS no longer has, as their rows did.
@@ -132,18 +129,13 @@ func (c *oldConv) settings() error {
 		c.note(Change{Kind: ChangeSettingsAtDefault, Count: atDefault})
 	}
 	for _, k := range order {
-		if _, known := definitionFor(k); known || retiredSettingLabels[k] != "" || k == helpersAddressKey {
+		if _, known := definitionFor(k); known || retiredSettingLabels[k] != "" {
 			continue
 		}
 		c.note(Change{Kind: ChangeSettingDropped, Field: k, Old: old[k], Reason: reasonUnknownSetting})
 	}
 	for col, v := range set {
 		if err := writeSetting(c.ctx, c.q, col, v); err != nil {
-			return err
-		}
-	}
-	if a := strings.TrimSpace(old[helpersAddressKey]); a != "" {
-		if err := writeSetting(c.ctx, c.q, "helpers_address", a); err != nil {
 			return err
 		}
 	}

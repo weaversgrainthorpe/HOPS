@@ -77,6 +77,11 @@ func ConvertAndSave(ctx context.Context, tx *sql.Tx, add *Adder, doc configdoc.O
 	}
 	var trees []*Tree
 	for _, d := range conv.Dashboards {
+		gone, err := dropUnpairedScripts(ctx, tx, d)
+		if err != nil {
+			return nil, nil, err
+		}
+		conv.Changes = append(conv.Changes, gone...)
 		tree, err := saveConverted(ctx, tx, d)
 		if err != nil {
 			var refused *Refusal
@@ -88,6 +93,54 @@ func ConvertAndSave(ctx context.Context, tx *sql.Tx, add *Adder, doc configdoc.O
 		trees = append(trees, tree)
 	}
 	return conv, trees, nil
+}
+
+// dropUnpairedScripts removes from d each script tile whose computer HOPS hasn't paired, and lists it. Owner,
+// 2026-11-29: "helpers are new in 3.2 so will not need conversion as no previous release had such a concept":
+// a 3.2 build's data brings its script tiles but not their computers (dev data only, not promised).
+func dropUnpairedScripts(ctx context.Context, q querier, d *Dashboard) ([]Change, error) {
+	paired := map[string]bool{}
+	var changes []Change
+	var walk func(items []*Item, tab *Tab, folder string) ([]*Item, error)
+	walk = func(items []*Item, tab *Tab, folder string) ([]*Item, error) {
+		kept := items[:0:0]
+		for _, it := range items {
+			if it.Folder != nil {
+				inner, err := walk(it.Folder.Items, tab, it.Name)
+				if err != nil {
+					return nil, err
+				}
+				it.Folder.Items = inner
+			}
+			if it.Script != nil {
+				ok, seen := paired[it.Script.Computer]
+				if !seen {
+					var one int
+					err := q.QueryRowContext(ctx, `SELECT 1 FROM helpers WHERE id = ?`, it.Script.Computer).Scan(&one)
+					if err != nil && !errors.Is(err, sql.ErrNoRows) {
+						return nil, failure(convertFailed, "looking for the computer of the script tile "+trunc(it.Name), err)
+					}
+					ok = err == nil
+					paired[it.Script.Computer] = ok
+				}
+				if !ok {
+					changes = append(changes, Change{Kind: ChangeScriptNoComputer, ID: it.ID, Old: it.Script.Computer,
+						Place: Place{Kind: KindScript, Name: it.Name, Dashboard: d.Name, Tab: tab.Name, Folder: folder}})
+					continue
+				}
+			}
+			kept = append(kept, it)
+		}
+		return kept, nil
+	}
+	for _, tab := range d.Tabs {
+		items, err := walk(tab.Items, tab, "")
+		if err != nil {
+			return nil, err
+		}
+		tab.Items = items
+	}
+	return changes, nil
 }
 
 // ConvertAny converts a dashboards document of any released form (2.x, 3.0/3.1, or 3.2's own): the
