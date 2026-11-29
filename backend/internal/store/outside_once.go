@@ -112,7 +112,7 @@ func (o *OutsideCopies) why(list, address string) outsideFail {
 			return f
 		}
 	}
-	return outsideFail{Reason: "other", Detail: "HOPS didn't try to copy it"}
+	return outsideFail{Reason: removalOther, Detail: "HOPS didn't try to copy it"}
 }
 
 // Close removes every temporary file of the copies. A file that can't be removed is named in the error (it
@@ -190,7 +190,7 @@ func CopyOutsideOnce(ctx context.Context, db *sql.DB, dir string, addrs OutsideA
 			addrs []string
 		}{{"backgrounds", addrs.Backgrounds}, {"icons", addrs.Icons}} {
 			for _, a := range l.addrs {
-				out.failed[outsideKeyOf(l.list, a)] = outsideFail{Reason: "other",
+				out.failed[outsideKeyOf(l.list, a)] = outsideFail{Reason: removalOther,
 					Detail: "HOPS tried twice before and doesn't try again by itself"}
 			}
 		}
@@ -222,7 +222,7 @@ func triesRecorded(ctx context.Context, db *sql.DB) (int, error) {
 }
 
 // outOfTime: a picture whose turn came, or whose fetch hadn't finished, when the kind's time ran out.
-var outOfTime = outsideFail{Reason: "timeout", Detail: "HOPS's time for copying them ran out first"}
+var outOfTime = outsideFail{Reason: removalTimeout, Detail: "HOPS's time for copying them ran out first"}
 
 // fetchAll fetches each address of list once, four at a time, within the kind's own time. It never waits
 // longer than that time: a fetch that doesn't stop is left behind, its picture counted as out of time, and its
@@ -339,7 +339,7 @@ func (w *capWriter) Write(p []byte) (int, error) {
 func fetchInto(ctx context.Context, dir, list, address string, fetch Fetch) (*outsideCopy, *outsideFail) {
 	f, err := os.CreateTemp(dir, outsideTempPrefix+"*")
 	if err != nil {
-		return nil, &outsideFail{Reason: "save", Detail: err.Error()}
+		return nil, &outsideFail{Reason: removalSave, Detail: err.Error()}
 	}
 	max := int64(maxDataPicture(list))
 	if outsideMaxForTest > 0 {
@@ -355,18 +355,18 @@ func fetchInto(ctx context.Context, dir, list, address string, fetch Fetch) (*ou
 	var ff *FetchFailed
 	switch {
 	case errors.Is(err, errTooBig):
-		return fail(outsideFail{Reason: "too-big", Detail: fmt.Sprintf("more than %d bytes", w.max)})
+		return fail(outsideFail{Reason: removalTooBig, Detail: fmt.Sprintf("more than %d bytes", w.max)})
 	case errors.As(err, &ff) && contains(RemovalReasons, ff.Reason):
 		return fail(outsideFail{Reason: ff.Reason, Detail: ff.Detail})
 	case errors.As(err, &ff):
-		return fail(outsideFail{Reason: "other", Detail: strings.TrimSpace(ff.Reason + " " + ff.Detail)})
+		return fail(outsideFail{Reason: removalOther, Detail: strings.TrimSpace(ff.Reason + " " + ff.Detail)})
 	case err != nil && (errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil):
-		return fail(outsideFail{Reason: "timeout", Detail: err.Error()})
+		return fail(outsideFail{Reason: removalTimeout, Detail: err.Error()})
 	case err != nil:
-		return fail(outsideFail{Reason: "unreached", Detail: err.Error()})
+		return fail(outsideFail{Reason: removalUnreached, Detail: err.Error()})
 	}
 	if err := f.Close(); err != nil {
-		return fail(outsideFail{Reason: "save", Detail: err.Error()})
+		return fail(outsideFail{Reason: removalSave, Detail: err.Error()})
 	}
 	media := ""
 	if w.n > 0 {
@@ -378,7 +378,7 @@ func fetchInto(ctx context.Context, dir, list, address string, fetch Fetch) (*ou
 	}
 	if !contains(allowed, media) {
 		_ = os.Remove(f.Name()) // HOPS's own temporary file; a leftover is removed by the next try
-		return nil, &outsideFail{Reason: "not-picture", Detail: "kind " + orNone(media)}
+		return nil, &outsideFail{Reason: removalNotPicture, Detail: "kind " + orNone(media)}
 	}
 	return &outsideCopy{path: f.Name(), sha: hex.EncodeToString(w.h.Sum(nil)), media: media, size: w.n}, nil
 }

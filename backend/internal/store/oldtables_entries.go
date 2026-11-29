@@ -86,7 +86,7 @@ func (c *oldConv) iconCategories() error {
 		id, name, icon := r.text("id"), strings.TrimSpace(r.text("name")), strings.TrimSpace(r.text("icon"))
 		if r.yes("is_preset") {
 			if b, ok := BuiltInCategory(IconCategories, id); ok {
-				if err := c.builtInCategory(IconCategories, id, b, name, icon, releasedIconCategorySeeds[id]); err != nil {
+				if err := c.cats().builtIn(IconCategories, b, name, icon, releasedIconCategorySeeds[id]); err != nil {
 					return err
 				}
 				c.catPointers[id] = id
@@ -95,96 +95,24 @@ func (c *oldConv) iconCategories() error {
 			// A built-in this HOPS doesn't have: kept as one of yours, so nothing in it is lost.
 			c.note(Change{Kind: ChangeEntryFixed, Field: "icon_categories", Old: name, Reason: reasonBuiltInNowYours})
 		}
-		ref, err := c.yourCategory(IconCategories, "icon_categories", name, icon, pos)
+		rowID, err := c.cats().yours(IconCategories, name, icon, pos)
 		if err != nil {
 			return err
 		}
-		if ref != "" {
-			c.catPointers[id] = ref
+		if rowID != 0 {
+			c.catPointers[id] = YoursRef(rowID)
 			pos++
 		}
 	}
 	return nil
 }
 
-// builtInCategory keeps a built-in category's changes (a name, an icon) on its thin row, when the admin
-// changed it from what a release seeded.
-func (c *oldConv) builtInCategory(list, key string, b BuiltInCat, name, icon string, seed releasedSeed) error {
-	nameChanged := name != "" && name != b.Name && !wasSeeded(seed.names, name)
-	iconChanged := icon != "" && icon != b.Icon && !wasSeeded(seed.icons, icon)
-	if !nameChanged && !iconChanged {
+// cats is the one category conversion (categories_convert.go), its pictures handed on to phase 2.3.
+func (c *oldConv) cats() catConv {
+	return catConv{ctx: c.ctx, q: c.q, note: c.note, picture: func(list string, id int64, icon string) error {
+		c.handOn(list, id, icon)
 		return nil
-	}
-	id, ok, err := resolveCategory(c.ctx, c.q, list, key)
-	if err != nil || !ok {
-		return writeFailed("adding the built-in category "+trunc(key), err)
-	}
-	if nameChanged {
-		if _, err := c.q.ExecContext(c.ctx, `UPDATE `+list+` SET name = ? WHERE id = ?`, name, id); err != nil {
-			return writeFailed("keeping the built-in category's name", err)
-		}
-	}
-	if iconChanged && handedOn(icon) {
-		c.handOn(list, id, icon)
-	} else if iconChanged {
-		ptr, known, err := iconPointer(icon)
-		if err != nil {
-			return err
-		}
-		if !known {
-			c.note(Change{Kind: ChangeEntryFixed, Field: list, Old: name, Reason: reasonIconUnknown, New: icon})
-		} else if err := c.setCategoryIcon(list, id, ptr); err != nil {
-			return err
-		}
-	}
-	c.note(Change{Kind: ChangeBuiltInKept, Field: list, Old: b.Name, New: name})
-	return nil
-}
-
-func (c *oldConv) setCategoryIcon(list string, id int64, ptr string) error {
-	choice, iconID, err := categoryIcon(c.ctx, c.q, ptr)
-	if err != nil {
-		return err
-	}
-	if _, err := c.q.ExecContext(c.ctx, `UPDATE `+list+` SET icon_choice = ?, icon_id = ? WHERE id = ?`, choice, iconID, id); err != nil {
-		return writeFailed("keeping the category's icon", err)
-	}
-	return nil
-}
-
-// yourCategory adds a category of yours at pos, with its icon (one HOPS can't use is dropped, listed), and
-// answers its pointer ("" when it can't be kept: listed).
-func (c *oldConv) yourCategory(list, field, name, icon string, pos int) (string, error) {
-	if name == "" {
-		c.note(Change{Kind: ChangeEntryDropped, Field: field, Reason: reasonNoName})
-		return "", nil
-	}
-	if r := []rune(name); len(r) > 100 {
-		name = string(r[:100])
-		c.note(Change{Kind: ChangeEntryFixed, Field: field, Old: name, Reason: reasonNameShortened})
-	}
-	res, err := c.q.ExecContext(c.ctx, `INSERT INTO `+list+` (name, position) VALUES (?, ?)`, name, pos)
-	if err != nil {
-		return "", writeFailed("adding the category "+trunc(name), err)
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return "", writeFailed("reading the new category's number", err)
-	}
-	if handedOn(icon) {
-		c.handOn(list, id, icon)
-	} else if icon != "" {
-		ptr, known, err := iconPointer(icon)
-		if err != nil {
-			return "", err
-		}
-		if !known {
-			c.note(Change{Kind: ChangeEntryFixed, Field: field, Old: name, Reason: reasonIconUnknown, New: icon})
-		} else if err := c.setCategoryIcon(list, id, ptr); err != nil {
-			return "", err
-		}
-	}
-	return YoursRef(id), nil
+	}}
 }
 
 // categoryOf is an old icon category id as a pointer now ("" for none: HOPS's own category).

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
@@ -395,14 +396,16 @@ var oldBackupName = regexp.MustCompile(`^hops-backup-(\d{4}-\d{2}-\d{2}_\d{2}-\d
 // upgradeBackupName is the safety backup this release takes before the upgrade (Task 199's one name,
 // database.UpgradeReason), in its own form: hops-backup-<UTC time>Z[-n]_pre-upgrade-to-<release>.db[.gz]
 // (database/retention.go). A start that stopped partway takes it before the next try too, so each is read.
-var upgradeBackupName = regexp.MustCompile(`^hops-backup-(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z)(?:-\d+)?_pre-upgrade-to-([0-9][0-9A-Za-z.+-]*)\.db(?:\.gz)?$`)
+var upgradeBackupName = regexp.MustCompile(`^` + regexp.QuoteMeta(database.BackupPrefix) +
+	`(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z)(?:-\d+)?_` + regexp.QuoteMeta(database.UpgradeReasonPrefix) +
+	`([0-9][0-9A-Za-z.+-]*)\.db(?:\.gz)?$`)
 
 // oldAutomaticReasons are the reasons a released HOPS gave the backups it took by itself; only these were
 // ever deleted by the rotation (v3.1.0 retention.go, automaticReasons). Every other backup was kept, so it
 // stays pinned.
 var oldAutomaticReasons = map[string]string{
-	"startup": "startup", "pre-config-update": "before-save", "pre-restore": "before-restore",
-	"pre-factory-reset": "before-factory-reset",
+	"startup": backupStartup, "pre-config-update": backupBeforeSave, "pre-restore": backupBeforeRestore,
+	"pre-factory-reset": backupBeforeReset,
 }
 
 // readBackups reads the backups folder: each backup, its record of the pictures it uses, the pictures that
@@ -422,14 +425,14 @@ func (df *DataFolder) readBackups() error {
 		if err != nil {
 			return failure(dataFolderUnreadable, "reading "+oldBackupsDir+"/"+name, err)
 		}
-		b := &oldBackup{name: name, size: info.Size(), reason: "by-you", pinned: true}
+		b := &oldBackup{name: name, size: info.Size(), reason: backupByYou, pinned: true}
 		if own != nil {
 			// The safety backup this release takes before converting (Task 199; phase 2.4), named in UTC: pinned,
 			// before the upgrade to its release. It has no record of its pictures, so it keeps every one.
 			if ms, ok := hopstime.ParseFileStamp(own[1]); ok {
 				b.madeAt = ms
 			}
-			b.reason, b.upgradeTo = "before-upgrade", own[2]
+			b.reason, b.upgradeTo = backupBeforeUpgrade, own[2]
 		} else if m := oldBackupName.FindStringSubmatch(name); m != nil {
 			// The released HOPS named it in the computer's own zone: with no zone known, the file's time is used
 			// and that is said as it is (the name itself is fine).
@@ -442,9 +445,9 @@ func (df *DataFolder) readBackups() error {
 			case oldAutomaticReasons[r] != "":
 				b.reason, b.pinned = oldAutomaticReasons[r], false
 			case r == "pre-v3-migration":
-				b.reason = "before-upgrade"
+				b.reason = backupBeforeUpgrade
 			case r == "uploaded":
-				b.reason = "added"
+				b.reason = backupAdded
 			}
 		}
 		if b.madeAt == 0 {
@@ -453,7 +456,7 @@ func (df *DataFolder) readBackups() error {
 				b.timeFrom = reasonTimeFromFile
 			}
 		}
-		if b.reason == "added" {
+		if b.reason == backupAdded {
 			b.addedAt = b.madeAt
 		}
 		if err := df.readRecord(b); err != nil {

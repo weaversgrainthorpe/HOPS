@@ -138,17 +138,17 @@ func listWords(list string) string {
 // removalWhy words a removal reason (RemovalReasons) for the listing.
 func removalWhy(reason string) string {
 	switch reason {
-	case "site-error":
+	case removalSiteError:
 		return "the website said it isn't there"
-	case "not-picture":
+	case removalNotPicture:
 		return "what the website sent isn't a picture HOPS can use"
-	case "too-big":
+	case removalTooBig:
 		return "it is bigger than HOPS takes"
-	case "unreached":
+	case removalUnreached:
 		return "HOPS couldn't reach the website"
-	case "timeout":
+	case removalTimeout:
 		return "HOPS ran out of time copying pictures in"
-	case "save":
+	case removalSave:
 		return "HOPS couldn't save its copy"
 	}
 	return "HOPS couldn't copy it"
@@ -158,7 +158,7 @@ func removalWhy(reason string) string {
 // there is no more to say than that (one wording for the lists and the dashboards, batch-2 review W3).
 func removalBracket(reason string) string {
 	why := removalWhy(reason)
-	if why == removalWhy("other") {
+	if why == removalWhy(removalOther) {
 		return ""
 	}
 	return " (" + why + ")"

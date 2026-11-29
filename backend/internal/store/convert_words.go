@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // The upgrade's listing (design §5.3; owner: "the user should be informed of this change"): every
@@ -201,7 +202,7 @@ func plainValue(v any) string {
 	case nil:
 		return "-"
 	case string:
-		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(t)), "data:") {
+		if isDataAddress(t) {
 			return "data:…" // a picture's data, never shown or kept
 		}
 		return t
@@ -355,13 +356,20 @@ var fieldWords = map[string]string{
 	"w": "its open width", "h": "its open height", "path": "its address", "adminOnly": `its "Admin only" switch`,
 	"newItemSize": "its size for new tiles", "leftText": "its header's left text", "centerTitle": "its header's title text",
 	"showLeft": "its header's left text switch", "showCenter": "its header's title switch",
-	"statusCheckIntervalMinutes": `its "Check every" setting`, "statusCheckTimeoutSeconds": `its "Wait for an answer for" setting`,
-	"editIdleTimeoutMinutes": `its "Leave edit mode after" setting`, "animatedFolderBackgrounds": `its "Moving folder backgrounds" setting`,
 	"type": "its kind", "value": "its picture or colour", "images": "its slideshow pictures", "fit": "its fit",
 	"interval": "its time per picture", "transition": "its transition", "transitionDuration": "its transition time",
 	"overlayOpacity": "its overlay", "overlayBlur": "its overlay's blur", "inherit": `its "Use what's behind" switch`,
 	"background": "its background", "id": "its inner reference", "root": "its tiles and folders",
 	"content": "its tiles and folders", "children": "its tiles and folders", "header": "its header", "settings": "its own settings",
+}
+
+// dashboardOverrideKeys are a dashboard's own settings, by the global setting each overrides: their labels are
+// the settings' own (settingLabels), never a copy (batch-2 review W6).
+var dashboardOverrideKeys = map[string]string{
+	"statusCheckIntervalMinutes": settings.KeyStatusCheckIntervalMinutes,
+	"statusCheckTimeoutSeconds":  settings.KeyStatusCheckTimeoutSeconds,
+	"editIdleTimeoutMinutes":     settings.KeyEditModeIdleTimeoutMinutes,
+	"animatedFolderBackgrounds":  settings.KeyFoldersAnimatedBackgrounds,
 }
 
 // colourFields hold colours: their values never reach the words (R4).
@@ -370,6 +378,9 @@ var colourFields = map[string]bool{"color": true, "iconBgColor": true, "pinColor
 func whatField(field string) string {
 	if w, ok := fieldWords[field]; ok {
 		return w
+	}
+	if key, ok := dashboardOverrideKeys[field]; ok {
+		return "its " + quotedText(settingLabels[key]) + " setting"
 	}
 	return fmt.Sprintf("its setting %q", trunc(field))
 }
@@ -598,7 +609,7 @@ func sizeWords(v any) string {
 // refShort is a picture reference as the words can show it: a picture's own data never (only "a
 // picture kept inside the data"), anything else shortened.
 func refShort(s string) string {
-	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(s)), "data:") {
+	if isDataAddress(s) {
 		return "a picture kept inside the data"
 	}
 	return trunc(s)
@@ -606,7 +617,7 @@ func refShort(s string) string {
 
 func refInBrackets(v any) string {
 	s := textOf(v)
-	if s == "" || strings.HasPrefix(strings.ToLower(strings.TrimSpace(s)), "data:") {
+	if s == "" || isDataAddress(s) {
 		return ""
 	}
 	return " (" + trunc(s) + ")"
@@ -651,7 +662,7 @@ func valueWords(field string, v any) string {
 func scalarWords(field string, v any) string {
 	switch t := v.(type) {
 	case string:
-		if colourFields[field] || strings.HasPrefix(strings.ToLower(strings.TrimSpace(t)), "data:") || t == "" {
+		if colourFields[field] || isDataAddress(t) || t == "" {
 			return ""
 		}
 		return quotedText(t)

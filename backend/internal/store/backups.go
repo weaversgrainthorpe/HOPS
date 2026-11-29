@@ -38,7 +38,7 @@ const (
 // pinnedFromTheStart: the reasons whose backups start pinned (owner, Task 198; tenet 9: "The backups you make
 // or add from a file, and the safety backups before an upgrade, a restore or a factory reset, start pinned").
 // The rest (startup, before-save) start unpinned.
-var pinnedFromTheStart = []string{"by-you", "added", "before-restore", "before-factory-reset", "before-upgrade"}
+var pinnedFromTheStart = []string{backupByYou, backupAdded, backupBeforeRestore, backupBeforeReset, backupBeforeUpgrade}
 
 // StartsPinned says whether a backup made for reason starts pinned.
 func StartsPinned(reason string) bool { return slices.Contains(pinnedFromTheStart, reason) }

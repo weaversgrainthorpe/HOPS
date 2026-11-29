@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
 // Phase 2.4, controller's ruling NC1: each listing line is a typed fact row, worded when shown. Every line a
@@ -239,5 +241,61 @@ func TestANamelessDetectorIsListedWithoutItsID(t *testing.T) {
 	c := changesOf(out, ChangeEntryDropped)
 	if len(c) != 1 || strings.Contains(c[0].Words(), "17") || !strings.Contains(c[0].Detail(), "17") {
 		t.Fatalf("%+v: %q / %q", c, c[0].Words(), c[0].Detail())
+	}
+}
+
+// Batch-2 review W6: a dashboard's own setting is named by the setting's one label (settingLabels), never a copy.
+func TestDashboardOverridesUseTheSettingsLabels(t *testing.T) {
+	for field, key := range dashboardOverrideKeys {
+		label := settingLabels[key]
+		if label == "" || whatField(field) != `its "`+label+`" setting` {
+			t.Errorf("%s: %q, label %q", field, whatField(field), label)
+		}
+	}
+	if len(dashboardOverrideKeys) != 4 {
+		t.Fatalf("%d", len(dashboardOverrideKeys))
+	}
+}
+
+// Batch-2 review W5: an icon category and a background category are converted by the one rule, so the same old
+// icon gives the same line in both (here an address in HOPS's icons folder that isn't a picture HOPS served).
+func TestOneCategoryConversion(t *testing.T) {
+	shortBudget(t)
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json",
+		`INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES ('mine', 'Mine', '/icons/sub/x.png', 30, 0)`)
+	in.putJSON("backgrounds.json", map[string]any{"categories": []any{map[string]any{"id": "trips", "name": "Trips",
+		"icon": "/icons/sub/x.png"}}, "images": []any{}})
+	in.mustUpgrade()
+	var lines []string
+	for _, l := range listing(t, in.db) {
+		if strings.Contains(l, `"Mine"`) || strings.Contains(l, `"Trips"`) {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) != 2 || strings.Replace(lines[0], "icon category \"Mine\"", "X", 1) !=
+		strings.Replace(lines[1], "background category \"Trips\"", "X", 1) {
+		t.Fatalf("one fact, two wordings: %q", lines)
+	}
+}
+
+// Batch-2 review W14: the reasons the conversion names are the lists' own (RemovalReasons, BackupReasons).
+func TestNamedReasonsAreTheListsOwn(t *testing.T) {
+	for _, r := range []string{removalMissing, removalNotPicture, removalTooBig, removalOther, removalSiteError,
+		removalUnreached, removalTimeout, removalSave} {
+		if !slices.Contains(RemovalReasons, r) {
+			t.Errorf("%q isn't a removed-pictures reason", r)
+		}
+	}
+	for _, r := range []string{backupStartup, backupBeforeSave, backupByYou, backupAdded, backupBeforeRestore,
+		backupBeforeReset, backupBeforeUpgrade} {
+		if !slices.Contains(BackupReasons, r) {
+			t.Errorf("%q isn't a backup reason", r)
+		}
+	}
+	if !upgradeBackupName.MatchString(database.BackupPrefix + "2026-11-29_00-00-00Z_" + database.UpgradeReason("3.2.0") + ".db.gz") {
+		t.Fatal("the safety backup's own name isn't read")
+	}
+	if pathOf(" /icons/a.png?v=2#x ") != "/icons/a.png" || pathOf("/b.jpg#top?no") != "/b.jpg" || !isDataAddress(" DATA:image/png,x") {
+		t.Fatal("the address helpers")
 	}
 }

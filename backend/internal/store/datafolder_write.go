@@ -103,7 +103,7 @@ func (df *DataFolder) Write(ctx context.Context, tx *sql.Tx, add *Adder, old *Ol
 // fromFolder is the old file an address names in the data folder ("/icons/a.png", "/backgrounds/b.jpg"),
 // or nil; named is false when the address isn't one of the data folder's.
 func (df *DataFolder) fromFolder(address string) (f *oldFile, named bool) {
-	a := strings.SplitN(strings.SplitN(strings.TrimSpace(address), "?", 2)[0], "#", 2)[0]
+	a := pathOf(address)
 	for _, d := range []struct {
 		prefix string
 		files  map[string]*oldFile
@@ -120,13 +120,19 @@ func (df *DataFolder) fromFolder(address string) (f *oldFile, named bool) {
 func refKey(list, address string) string {
 	a := strings.TrimSpace(address)
 	if !isOutside(a) {
-		a = strings.SplitN(strings.SplitN(a, "?", 2)[0], "#", 2)[0]
+		a = pathOf(a)
 	}
 	return list + "\x00" + a
 }
 
 // shown is an address as the listing keeps it: with any password or key taken out (R17).
 func shown(address string) string { return configdoc.MaskURLSecrets(strings.TrimSpace(address)) }
+
+// unusable is why a picture HOPS couldn't use can't be kept, its removal reason from the one mapping.
+func unusable(changeReason string) *unkept {
+	reason, detail := unusableRemoval(changeReason)
+	return &unkept{change: changeReason, removal: reason, detail: detail}
+}
 
 // unkept is why a picture can't be kept: the reason its line gives (a change reason; "" for a file that
 // wasn't there), and the removed-pictures list's reason (one of RemovalReasons) and detail.
@@ -160,15 +166,15 @@ func (r *FolderConverted) picture(list, address string) (b []byte, f *oldFile, u
 	f, named := r.df.fromFolder(address)
 	switch {
 	case !named:
-		return nil, nil, &unkept{change: reasonNotAddress, removal: "not-picture", detail: notAddressDetail}, nil
+		return nil, nil, unusable(reasonNotAddress), nil
 	case f == nil:
-		return nil, nil, &unkept{removal: "missing"}, nil
+		return nil, nil, &unkept{removal: removalMissing}, nil
 	case f.size == 0:
 		r.offered[f.rel] = f
-		return nil, f, &unkept{change: reasonEmptyFile, removal: "not-picture", detail: "an empty file"}, nil
+		return nil, f, unusable(reasonEmptyFile), nil
 	case f.media == "":
 		r.offered[f.rel] = f
-		return nil, f, &unkept{change: reasonNotAPicture, removal: "not-picture"}, nil
+		return nil, f, unusable(reasonNotAPicture), nil
 	}
 	b, err = readBytes(f)
 	if err == nil {
@@ -209,7 +215,7 @@ func (r *FolderConverted) bring(list, address, name, category, addedBy string) (
 		return nil, u, err
 	}
 	if strings.TrimSpace(name) == "" {
-		base := path.Base(strings.SplitN(strings.TrimSpace(address), "?", 2)[0])
+		base := path.Base(pathOf(address))
 		name = strings.TrimSuffix(base, path.Ext(base))
 	}
 	in := NewPicture{Bytes: b, Name: name, Category: category, AddedBy: addedBy}
@@ -221,7 +227,7 @@ func (r *FolderConverted) bring(list, address, name, category, addedBy string) (
 	}
 	var refused *Refused
 	if errors.As(err, &refused) {
-		return nil, &unkept{change: reasonNotAPicture, removal: "not-picture", detail: refused.Technical}, nil
+		return nil, &unkept{change: reasonNotAPicture, removal: removalNotPicture, detail: refused.Technical}, nil
 	}
 	if err != nil {
 		return nil, nil, err
@@ -290,7 +296,7 @@ func (r *FolderConverted) listRemoved(list, kind, addr, name string, u *unkept, 
 	switch {
 	case isOutside(addr) && u.change == "":
 		r.note(Change{Kind: ChangeListOutsideRemoved, Field: list, Old: name, New: shown(addr), Reason: u.removal})
-	case u.removal == "missing":
+	case u.removal == removalMissing:
 		r.note(Change{Kind: ChangeListPictureMissing, Field: list, Old: name, New: shown(addr)})
 	default:
 		r.note(Change{Kind: ChangeListPictureUnusable, Field: list, Old: name, New: shown(addr), Reason: u.change})
@@ -377,88 +383,27 @@ func (r *FolderConverted) backgroundCategories() error {
 			r.bgCatNames[id] = b.Name
 		}
 		if b, ok := BuiltInCategory(BackgroundCategories, id); ok {
-			if err := r.builtInBackgroundCategory(b, name, icon); err != nil {
+			if err := r.cats().builtIn(BackgroundCategories, b, name, icon, releasedBackgroundCategorySeeds[b.Key]); err != nil {
 				return err
 			}
 			r.bgCats[id] = id
 			continue
 		}
-		if name == "" {
-			r.note(Change{Kind: ChangeEntryDropped, Field: "background_categories", Reason: reasonNoName})
-			continue
-		}
-		if rs := []rune(name); len(rs) > 100 {
-			name = string(rs[:100])
-			r.note(Change{Kind: ChangeEntryFixed, Field: "background_categories", Old: name, Reason: reasonNameShortened})
-		}
-		res, err := r.tx.ExecContext(r.ctx, `INSERT INTO `+BackgroundCategories+` (name, position) VALUES (?, ?)`, name, pos)
+		rowID, err := r.cats().yours(BackgroundCategories, name, icon, pos)
 		if err != nil {
-			return writeFailed("adding the background category "+trunc(name), err)
-		}
-		rowID, err := res.LastInsertId()
-		if err != nil {
-			return writeFailed("reading the new category's number", err)
-		}
-		pos++
-		r.bgCats[id] = YoursRef(rowID)
-		if err := r.categoryIconFrom(rowID, name, icon); err != nil {
 			return err
+		}
+		if rowID != 0 {
+			pos++
+			r.bgCats[id] = YoursRef(rowID)
 		}
 	}
 	return nil
 }
 
-// builtInBackgroundCategory keeps a built-in background category's changes on its thin row.
-func (r *FolderConverted) builtInBackgroundCategory(b BuiltInCat, name, icon string) error {
-	seed := releasedBackgroundCategorySeeds[b.Key]
-	nameChanged := name != "" && name != b.Name && !wasSeeded(seed.names, name)
-	iconChanged := icon != "" && icon != b.Icon && !wasSeeded(seed.icons, icon)
-	if !nameChanged && !iconChanged {
-		return nil
-	}
-	id, ok, err := resolveCategory(r.ctx, r.tx, BackgroundCategories, b.Key)
-	if err != nil || !ok {
-		return writeFailed("adding the built-in category "+trunc(b.Key), err)
-	}
-	if nameChanged {
-		if _, err := r.tx.ExecContext(r.ctx, `UPDATE `+BackgroundCategories+` SET name = ? WHERE id = ?`, name, id); err != nil {
-			return writeFailed("keeping the built-in category's name", err)
-		}
-	}
-	if iconChanged {
-		if err := r.categoryIconFrom(id, name, icon); err != nil {
-			return err
-		}
-	}
-	r.note(Change{Kind: ChangeBuiltInKept, Field: "background_categories", Old: b.Name, New: name})
-	return nil
-}
-
-// categoryIconFrom sets a background category's icon from its old text: a picture of yours (or at another
-// website), or a built-in icon; one HOPS can't use is left out, listed.
-func (r *FolderConverted) categoryIconFrom(id int64, name, icon string) error {
-	if icon == "" {
-		return nil
-	}
-	if isOutside(icon) || strings.HasPrefix(icon, "/"+oldIconsDir+"/") {
-		return r.pointAt(BackgroundCategories, id, icon)
-	}
-	ptr, known, err := iconPointer(icon)
-	if err != nil {
-		return err
-	}
-	if !known {
-		r.note(Change{Kind: ChangeEntryFixed, Field: "background_categories", Old: name, Reason: reasonIconUnknown, New: icon})
-		return nil
-	}
-	choice, iconID, err := categoryIcon(r.ctx, r.tx, ptr)
-	if err != nil {
-		return err
-	}
-	if _, err := r.tx.ExecContext(r.ctx, `UPDATE `+BackgroundCategories+` SET icon_choice = ?, icon_id = ? WHERE id = ?`, choice, iconID, id); err != nil {
-		return writeFailed("keeping the category's icon", err)
-	}
-	return nil
+// cats is the one category conversion (categories_convert.go), a picture pointed at once it is brought in.
+func (r *FolderConverted) cats() catConv {
+	return catConv{ctx: r.ctx, q: r.tx, note: r.note, picture: r.pointAt}
 }
 
 // backgroundsList brings in every entry of the backgrounds list, in its order (the oldest first).
@@ -820,7 +765,7 @@ func (r *FolderConverted) needs(id int64, h string, f *oldFile) (bool, error) {
 func (r *FolderConverted) removals(event string, docChanges []Change, now int64) error {
 	for _, ch := range docChanges {
 		addr := textOf(ch.Old)
-		if addr == "" || strings.HasPrefix(strings.ToLower(addr), "data:") {
+		if addr == "" || isDataAddress(addr) {
 			continue
 		}
 		kind, list := "icon", "icons"
@@ -833,17 +778,9 @@ func (r *FolderConverted) removals(event string, docChanges []Change, now int64)
 			f := r.outside.why(list, addr)
 			r.remove(kind, addr, f.Reason, f.Detail, use)
 		case ChangePictureMissing:
-			r.remove(kind, addr, "missing", "", use)
+			r.remove(kind, addr, removalMissing, "", use)
 		case ChangePictureUnusable:
-			reason, detail := "not-picture", ""
-			switch ch.Reason {
-			case reasonTooBig:
-				reason = "too-big"
-			case reasonNotAddress:
-				detail = notAddressDetail
-			case reasonEmptyFile:
-				detail = "an empty file"
-			}
+			reason, detail := unusableRemoval(ch.Reason)
 			r.remove(kind, addr, reason, detail, use)
 		}
 	}

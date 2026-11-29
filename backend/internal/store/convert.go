@@ -485,7 +485,7 @@ type DataPictureMark struct {
 
 // fact is a value as a change stores it: a picture kept inside the data becomes its mark.
 func fact(v any) any {
-	if s, ok := v.(string); ok && strings.HasPrefix(strings.ToLower(strings.TrimSpace(s)), "data:") {
+	if s, ok := v.(string); ok && isDataAddress(s) {
 		sum := sha256.Sum256([]byte(s))
 		return DataPictureMark{Bytes: len(s), SHA256: hex.EncodeToString(sum[:])}
 	}
@@ -1138,10 +1138,9 @@ func dataPicture(ref string, limit int) (b []byte, ok, tooBig bool) {
 // bringIn brings the picture at old reference into list through the one door. thing is the name of
 // what uses it (a picture kept inside the data is named after it).
 func (c *converter) bringIn(list, old, thing string) resolved {
-	lower := strings.ToLower(old)
 	outside := isOutside(old)
 	var pic OldPicture
-	if strings.HasPrefix(lower, "data:") {
+	if isDataAddress(old) {
 		b, ok, tooBig := dataPicture(old, maxDataPicture(list))
 		switch {
 		case tooBig:
@@ -1178,7 +1177,7 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 	}
 	name := strings.TrimSpace(pic.Name)
 	if name == "" {
-		base := path.Base(strings.SplitN(strings.SplitN(old, "?", 2)[0], "#", 2)[0])
+		base := path.Base(pathOf(old))
 		name = strings.TrimSuffix(base, path.Ext(base))
 		if name == "" || name == "." || name == "/" {
 			name = "Picture"
@@ -1206,7 +1205,7 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 		r.change = Change{Kind: ChangeOutsideCopied, Old: old, New: added.Name}
 	case added.Reused:
 		r.change = Change{Kind: ChangePictureMerged, Old: old, New: added.Name}
-	case strings.HasPrefix(lower, "data:"):
+	case isDataAddress(old):
 		r.change = Change{Kind: ChangePictureFromData, Old: old, New: added.Name}
 	}
 	return r
