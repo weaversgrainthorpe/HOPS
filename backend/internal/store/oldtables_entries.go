@@ -230,7 +230,9 @@ func (c *oldConv) presetAppIcon(r oldRow, id, name, icon, colour, img, cat strin
 		return nil
 	}
 	if !isApp {
-		if file != "" && (name != "" || colour != "") {
+		// An app icon this HOPS no longer ships: its copy goes (a tile that used it is listed by the document's
+		// conversion, ChangeBuiltInMissing). Only a colour the admin gave it is a change of theirs to say.
+		if file != "" && colour != "" {
 			c.note(Change{Kind: ChangeEntryDropped, Field: "icons", Old: name, Reason: reasonBuiltInGone})
 		}
 		return nil
@@ -477,7 +479,8 @@ func (c *oldConv) detector(r oldRow, name string) (Detector, bool) {
 		}
 		for _, v := range list {
 			if v == "" {
-				continue // an empty signature matched nothing; the new rules hold none
+				fix(reasonEmptySignature, nil) // the new rules hold no empty signature
+				continue
 			}
 			d.Rules[l.kind] = append(d.Rules[l.kind], v)
 		}

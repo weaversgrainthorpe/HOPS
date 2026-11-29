@@ -76,6 +76,7 @@ const (
 	reasonBadPort          = "bad-port"
 	reasonFaviconGone      = "favicon-gone"
 	reasonBaseUnknown      = "base-unknown"
+	reasonEmptySignature   = "empty-signature"
 )
 
 // oldEntryWords names an old table's entry: "the icon", "the detector".
@@ -235,6 +236,7 @@ func oldWords(c Change) (string, bool) {
 			reasonBadPort:          "one of its ports isn't a port (1 to 65535) or is listed twice, so it was left out",
 			reasonFaviconGone:      "HOPS no longer matches by a page's own icon, so those signatures were left out",
 			reasonBuiltInGone:      "it is your copy of a built-in this HOPS no longer has; it is kept, marked out of date",
+			reasonEmptySignature:   "one of its signatures was empty, so it was left out",
 			reasonBaseUnknown:      "HOPS has no record of which version of the built-in you changed, so it is marked out of date: compare it with HOPS's own",
 		}[c.Reason]
 		if why == "" {

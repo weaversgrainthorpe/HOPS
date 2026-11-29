@@ -410,7 +410,9 @@ func TestOldBuiltInCopiesKeptOnlyWhereChanged(t *testing.T) {
 		`INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES ('pic', 'Pictured', '/icons/cat.png', 31, 0)`,
 		`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('upload-1', 'NAS', '', 'mine', '/icons/upload-1.png', 0)`,
 		`INSERT INTO icons (id, name, icon, category_id, color, is_preset) VALUES ('u2', 'Red home', 'mdi:home', 'mine', '#AA0000', 0)`,
-		`INSERT INTO icons (id, name, icon, category_id, is_preset) VALUES ('u3', 'Home again', 'mdi:home', 'mine', 0)`)
+		`INSERT INTO icons (id, name, icon, category_id, is_preset) VALUES ('u3', 'Home again', 'mdi:home', 'mine', 0)`,
+		`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('gone-app', 'Gone App', '', 'media', '/api/icons/dashboard/gone-app.svg', 1)`,
+		`INSERT INTO icons (id, name, icon, category_id, color, image_url, is_preset) VALUES ('gone-red', 'Gone Red', '', 'media', '#123', '/api/icons/dashboard/gone-red.svg', 1)`)
 	out := mustUpgradeOld(t, db, OldHOPS2)
 	// media holds its change; automation and the other are thin rows only because the kept icons use them.
 	wantRows(t, db, `SELECT builtin_key || '=' || coalesce(name, '-') FROM icon_categories WHERE builtin_key IS NOT NULL ORDER BY builtin_key`,
@@ -432,6 +434,10 @@ FROM icons i LEFT JOIN icon_categories c ON c.id = i.category_id ORDER BY i.buil
 	if n := len(changesOf(out, ChangeBuiltInKept)); n != 4 { // media, robot, sonarr, and yours on mdi:home
 		t.Fatalf("%d kept: %+v", n, out.Changes)
 	}
+	// An app icon this HOPS no longer ships goes; only the one the admin had coloured is said.
+	if c := changesOf(out, ChangeEntryDropped); len(c) != 1 || !strings.Contains(c[0].Words(), `The icon "Gone Red" wasn't kept, because it is a built-in this HOPS no longer has`) {
+		t.Fatalf("%+v", c)
+	}
 	if c := changesOf(out, ChangeEntryMerged); len(c) != 1 || !strings.Contains(c[0].Words(), `"Home again" was a second entry for the same built-in icon as "Red home"`) {
 		t.Fatalf("%+v", c)
 	}
@@ -444,7 +450,7 @@ func TestOldDetectors(t *testing.T) {
 	db := oldDB(t, "3.2-dev", adminRow,
 		`INSERT INTO discovery_categories (slug, name, icon) VALUES ('my-media', 'My media', 'mdi:movie')`,
 		`INSERT INTO user_detectors (id, name, icon, category, ports, paths, body_contains, header_keys, confidence, enabled, base_hash)
-VALUES ('user/nas', 'My NAS', 'mdi:nas', 'my-media', '[5000, 99999, 5000, 5001]', '["/"]', '["Synology"]', '["X-Nas"]', 'HIGH', 0, '')`,
+VALUES ('user/nas', 'My NAS', 'mdi:nas', 'my-media', '[5000, 99999, 5000, 5001]', '["/"]', '["Synology", ""]', '["X-Nas"]', 'HIGH', 0, '')`,
 		`INSERT INTO user_detectors (id, name, ports, paths, confidence, base_hash) VALUES ('core/pihole', 'Pi-hole (mine)', '[32400]', '["/web"]', 'medium', '0123456789abcdef')`,
 		`INSERT INTO user_detectors (id, name, ports, confidence) VALUES ('user/broken', 'Broken', 'not json', 'low')`)
 	out := mustUpgradeOld(t, db, OldHOPS32Dev)
@@ -474,7 +480,7 @@ VALUES ('user/nas', 'My NAS', 'mdi:nas', 'my-media', '[5000, 99999, 5000, 5001]'
 		t.Fatal(c.Words())
 	}
 	fixed := changesOf(out, ChangeEntryFixed)
-	if len(fixed) != 2 { // the confidence's capitals are HOPS's one spelling: only the bad ports (two)
+	if len(fixed) != 3 { // the confidence's capitals are HOPS's one spelling: the bad ports (two) and the empty signature
 		t.Fatalf("%+v", fixed)
 	}
 
