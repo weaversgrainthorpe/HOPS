@@ -1,0 +1,856 @@
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// Phase 2.4's tests: the start-up upgrade, end to end, on an old install made here (a released schema filled
+// as that release fills itself, a dashboards document from configdoc's fixtures, and an old data folder), in
+// the test's own temporary folder. No network (the fetch is the test's), no real data, nothing from any
+// machine.
+
+// upgradeReleases: each released schema, the document a release of that form held, and the form found.
+var upgradeReleases = []struct {
+	file, doc string
+	form      OldForm
+}{
+	{"v2.2.1", "configdoc/testdata/v2_basic.json", OldHOPS2},
+	{"v3.0.1", "configdoc/testdata/v2_basic.v31.json", OldHOPS3},
+	{"v3.1.0", "configdoc/testdata/v3_showcase_export.json", OldHOPS3},
+	{"3.2-dev", "configdoc/testdata/v3_full_fields.json", OldHOPS32Dev},
+}
+
+const (
+	safetyName = "hops-backup-2026-11-29_00-00-00Z_pre-upgrade-to-3.2.0.db.gz"
+	oldStartup = "hops-backup-2026-01-02_03-04-05_startup.db"
+	oldAdded   = "hops-backup-2026-01-05_03-04-05_uploaded.db"
+)
+
+// oldInst is an old install: its database (hops.db in its data folder, one connection, as HOPS keeps it) and
+// its data folder.
+type oldInst struct {
+	t       *testing.T
+	dir     string
+	db      *sql.DB
+	backups int // safety backups taken
+	fetch   *fakeFetch
+}
+
+func (in *oldInst) path(rel string) string { return filepath.Join(in.dir, filepath.FromSlash(rel)) }
+
+func (in *oldInst) put(rel string, b []byte) {
+	in.t.Helper()
+	if err := os.MkdirAll(filepath.Dir(in.path(rel)), 0o755); err != nil {
+		in.t.Fatal(err)
+	}
+	if err := os.WriteFile(in.path(rel), b, 0o644); err != nil {
+		in.t.Fatal(err)
+	}
+}
+
+func (in *oldInst) putJSON(rel string, v any) {
+	in.t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		in.t.Fatal(err)
+	}
+	in.put(rel, b)
+}
+
+func openIn(t *testing.T, dir string) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "hops.db")+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+// The old install's pictures.
+var (
+	mineIcon  = pngBytes("mine")
+	strayIcon = pngBytes("stray")
+	beachBg   = jpegBytes("beach")
+	oldVer    = pngBytes("an older mine")
+	addedPic  = pngBytes("came with the added backup")
+)
+
+// oldInstall makes an install of release: its schema and seeds, an admin, an icon of yours (a file), an icon
+// at another website, its document, and a data folder with a backgrounds list, the attic, backups with their
+// records, an added backup's pictures, the backup notices, and a file at the top and one in the backups
+// folder that no release wrote.
+func oldInstall(t *testing.T, release, docFile string, extra ...string) *oldInst {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "data")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	in := &oldInst{t: t, dir: dir, db: openIn(t, dir), fetch: &fakeFetch{}}
+	execScript(t, in.db, fixtureText(t, release+".sql"))
+	execScript(t, in.db, fixtureText(t, release+"-seeds.sql"))
+	execScript(t, in.db, adminRow)
+	execScript(t, in.db, `INSERT INTO icons (id, name, icon, category_id, color, image_url, is_preset)
+VALUES ('upload-1', 'Mine', '', 'containers', '', '/icons/a.png', 0)`)
+	execScript(t, in.db, `INSERT INTO icons (id, name, icon, category_id, color, image_url, is_preset)
+VALUES ('upload-2', 'Outside', '', 'containers', '', 'https://ok.example.com/o.png', 0)`)
+	for _, e := range extra {
+		execScript(t, in.db, e)
+	}
+	if docFile != "" {
+		raw, err := json.Marshal(rawFixture(t, docFile))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := in.db.Exec(`INSERT INTO config (id, data) VALUES (1, ?)`, string(raw)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in.put("icons/a.png", mineIcon)
+	in.put("icons/stray.png", strayIcon)
+	in.put("backgrounds/b.jpg", beachBg)
+	in.putJSON("backgrounds.json", map[string]any{"categories": []any{}, "images": []any{
+		map[string]any{"id": "b", "name": "Beach", "url": "/backgrounds/b.jpg", "category": "uploaded", "source": "uploaded"}}})
+	in.put("attic/icons/"+fingerprint(oldVer), oldVer)
+	in.putJSON("attic/index.json", map[string]any{"version": 1, "names": map[string]any{
+		"icons/a.png": []string{fingerprint(oldVer), fingerprint(mineIcon)}}})
+	in.put("backups/"+oldStartup, []byte("SQLite format 3\x00startup"))
+	in.putJSON("backups/"+oldStartup+".images.json", map[string]any{"version": 1, "images": map[string]string{
+		"icons/a.png": fingerprint(oldVer)}})
+	in.put("backups/"+oldAdded, []byte("SQLite format 3\x00added"))
+	in.putJSON("backups/"+oldAdded+".images.json", map[string]any{"version": 1, "images": map[string]string{
+		"icons/u.png": fingerprint(addedPic)}})
+	in.put("backups/.images/"+oldAdded+"/icons/u.png", addedPic)
+	in.putJSON("backups/.notices.json", map[string]any{})
+	in.put("notes.txt", []byte("the admin's own note"))
+	in.put("backups/readme.txt", []byte("put here by hand"))
+	return in
+}
+
+// safety is the test's safety backup: a file in the backups folder, as Task 199's makes, counted.
+func (in *oldInst) safety(ctx context.Context) (string, error) {
+	in.backups++
+	in.put("backups/"+safetyName, []byte("\x1f\x8bthe data as it was"))
+	return safetyName, nil
+}
+
+func (in *oldInst) upgrade() (*UpgradeResult, error) {
+	in.t.Helper()
+	return Upgrade(context.Background(), in.db, in.dir, "3.2.0", in.safety, in.fetch.fetch, oldNow)
+}
+
+func (in *oldInst) mustUpgrade() *UpgradeResult {
+	in.t.Helper()
+	res, err := in.upgrade()
+	if err != nil {
+		var f *UpgradeFailure
+		if errors.As(err, &f) {
+			in.t.Fatalf("upgrade: %s\nDetails: %s", f.Plain(), f.Detail())
+		}
+		in.t.Fatalf("upgrade: %v", err)
+	}
+	return res
+}
+
+func (in *oldInst) exists(rel string) bool {
+	_, err := os.Lstat(in.path(rel))
+	return err == nil
+}
+
+// dumpDB is every table's definition and rows (the one-time copy's tries table aside: it is the record that
+// keeps a third fetch from happening), so two states of a database can be compared.
+func dumpDB(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	rows, err := db.Query(`SELECT type, name, coalesce(sql, '') FROM sqlite_master WHERE name NOT LIKE 'sqlite\_%' ESCAPE '\'
+  AND name <> ? ORDER BY type, name`, OutsideTriesTable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	var tables []string
+	for rows.Next() {
+		var kind, name, def string
+		if err := rows.Scan(&kind, &name, &def); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, kind+" "+name+": "+def)
+		if kind == "table" {
+			tables = append(tables, name)
+		}
+	}
+	_ = rows.Close()
+	for _, name := range tables {
+		r, err := db.Query(`SELECT * FROM "` + name + `" ORDER BY rowid`)
+		if err != nil {
+			r, err = db.Query(`SELECT * FROM "` + name + `"`) // a WITHOUT ROWID table
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		cols, _ := r.Columns()
+		for r.Next() {
+			vals := make([]any, len(cols))
+			ptrs := make([]any, len(cols))
+			for i := range vals {
+				ptrs[i] = &vals[i]
+			}
+			if err := r.Scan(ptrs...); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, fmt.Sprintf("%s %v", name, vals))
+		}
+		_ = r.Close()
+	}
+	return strings.Join(out, "\n")
+}
+
+// dumpFolder is every file in the data folder with its fingerprint (the database's own files, the safety
+// backup and pictures/ aside unless all is set).
+func dumpFolder(t *testing.T, dir string, all bool) string {
+	t.Helper()
+	var out []string
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(dir, p)
+		rel = filepath.ToSlash(rel)
+		if !all && (strings.HasPrefix(rel, "hops.db") || rel == "backups/"+safetyName || rel == "pictures" ||
+			strings.HasPrefix(rel, "pictures/")) {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			out = append(out, rel+"/")
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		s := sha256.Sum256(b)
+		out = append(out, rel+" "+hex.EncodeToString(s[:8]))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(out)
+	return strings.Join(out, "\n")
+}
+
+// schemaOf is a database's tables, indexes and their definitions.
+func schemaOf(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	rows, err := db.Query(`SELECT type || ' ' || name || ': ' || coalesce(sql, '') FROM sqlite_master
+  WHERE name NOT LIKE 'sqlite\_%' ESCAPE '\' ORDER BY type, name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, "\n")
+}
+
+// listing is the upgrade-changes notice's lines.
+func listing(t *testing.T, db *sql.DB) []string {
+	t.Helper()
+	rows, err := db.Query(`SELECT i.subject FROM notice_items i JOIN notices n ON n.id = i.notice_id
+  WHERE n.kind = 'upgrade-changes' ORDER BY i.position`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func listed(t *testing.T, db *sql.DB, part string) bool {
+	t.Helper()
+	for _, l := range listing(t, db) {
+		if strings.Contains(l, part) {
+			return true
+		}
+	}
+	return false
+}
+
+// checkUpgraded checks an install the upgrade converted: exactly the new schema, the facts, the listing, the
+// pictures each once, the backups, the old files gone and the unknown ones left.
+func checkUpgraded(t *testing.T, in *oldInst) {
+	t.Helper()
+	if got, want := schemaOf(t, in.db), schemaOf(t, created(t)); got != want {
+		t.Fatalf("the upgraded database isn't exactly the new schema:\n%s\nwant\n%s", got, want)
+	}
+	f, err := ReadDataFacts(context.Background(), in.db)
+	if err != nil || f.LastRunVersion != "3.2.0" || f.StatusTrackingSinceAt != oldNow {
+		t.Fatalf("data_facts %+v %v", f, err)
+	}
+	if _, err := ReadAdmin(context.Background(), in.db); err != nil {
+		t.Fatalf("admin: %v", err)
+	}
+	wantRows(t, in.db, `SELECT kind || ' ' || subject FROM notices WHERE kind = 'upgrade-changes'`, "upgrade-changes 3.2.0")
+	if len(listing(t, in.db)) == 0 {
+		t.Fatal("no listing")
+	}
+	// The pictures: each once, each row with its file, each file with its row.
+	for _, p := range [][]byte{mineIcon, beachBg, oldVer, addedPic, pngBytes("https://ok.example.com/o.png"), strayIcon} {
+		if n := count(t, in.db, `SELECT count(*) FROM picture_files WHERE sha256 = ?`, fingerprint(p)); n != 1 {
+			t.Errorf("%d rows for the picture %q", n, p)
+		}
+	}
+	rows, err := in.db.Query(`SELECT sha256 FROM picture_files`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shas []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		shas = append(shas, s)
+	}
+	_ = rows.Close()
+	files, _ := os.ReadDir(in.path("pictures"))
+	if len(files) != len(shas) {
+		t.Errorf("%d picture rows, %d files in pictures/", len(shas), len(files))
+	}
+	for _, s := range shas {
+		m, _ := filepath.Glob(in.path("pictures/" + s + ".*"))
+		if len(m) != 1 {
+			t.Errorf("picture %s: files %v", s, m)
+			continue
+		}
+		if got, err := fileSHA256(m[0]); err != nil || got != s {
+			t.Errorf("picture %s holds %s (%v)", s, got, err)
+		}
+	}
+	// The backups: the safety backup pinned, before the upgrade to its release, needing every picture.
+	wantRows(t, in.db, `SELECT file_name || ' ' || reason || ' ' || coalesce(upgrade_to, '-') || ' ' || pinned FROM backups ORDER BY file_name`,
+		oldStartup+" startup - 0", oldAdded+" added - 1", safetyName+" before-upgrade 3.2.0 1")
+	if n := count(t, in.db, `SELECT count(*) FROM backup_pictures p JOIN backups b ON b.id = p.backup_id WHERE b.file_name = ?`, safetyName); n != len(shas) {
+		t.Errorf("the safety backup needs %d pictures, want every one (%d)", n, len(shas))
+	}
+	// The old files gone, exactly as the listing promised; the unknown ones left where they were.
+	for _, gone := range []string{"backgrounds.json", "icons", "backgrounds", "attic", "backups/.notices.json",
+		"backups/.images", "backups/" + oldStartup + ".images.json", "backups/" + oldAdded + ".images.json"} {
+		if in.exists(gone) {
+			t.Errorf("%s is still there", gone)
+		}
+	}
+	for _, kept := range []string{"notes.txt", "backups/readme.txt", "backups/" + oldStartup, "backups/" + oldAdded,
+		"backups/" + safetyName, "hops.db"} {
+		if !in.exists(kept) {
+			t.Errorf("%s is gone", kept)
+		}
+	}
+	if !listed(t, in.db, `The file "notes.txt" in HOPS's data folder isn't one HOPS knows`) ||
+		!listed(t, in.db, `The file "readme.txt" in the backups folder isn't one HOPS knows`) {
+		t.Errorf("the unknown files aren't listed: %q", listing(t, in.db))
+	}
+	if m, _ := filepath.Glob(in.path(outsideTempPrefix + "*")); len(m) != 0 {
+		t.Errorf("copies left: %v", m)
+	}
+	var broken int
+	if err := in.db.QueryRow(`SELECT count(*) FROM pragma_foreign_key_check`).Scan(&broken); err != nil || broken != 0 {
+		t.Errorf("%d broken keys (%v)", broken, err)
+	}
+	// Every dashboard reads back whole from its rows.
+	ids, err := in.db.Query(`SELECT id FROM dashboards ORDER BY position`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dash []string
+	for ids.Next() {
+		var id string
+		if err := ids.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		dash = append(dash, id)
+	}
+	_ = ids.Close()
+	for _, id := range dash {
+		if _, err := Assemble(context.Background(), in.db, id); err != nil {
+			t.Errorf("dashboard %s doesn't read back: %v", id, err)
+		}
+	}
+}
+
+// Each released form, end to end: converted after one safety backup, exactly the new schema, every line
+// listed, the old files gone as promised, the unknown ones left; a second start does nothing at all.
+func TestUpgradeEachRelease(t *testing.T) {
+	shortBudget(t)
+	for _, r := range upgradeReleases {
+		t.Run(r.file, func(t *testing.T) {
+			in := oldInstall(t, r.file, r.doc)
+			res := in.mustUpgrade()
+			if res.Form != string(r.form) || !res.Converted || res.Listed == 0 || !res.SpaceGivenBack || res.NotRecorded != nil {
+				t.Fatalf("%+v", res)
+			}
+			if in.backups != 1 {
+				t.Fatalf("%d safety backups", in.backups)
+			}
+			checkUpgraded(t, in)
+			if n := count(t, in.db, `SELECT count(*) FROM dashboards`); n == 0 {
+				t.Fatal("no dashboards")
+			}
+			wantRows(t, in.db, `SELECT name || ' ' || added_by FROM icons WHERE builtin_key IS NULL ORDER BY name`,
+				"Mine upload", "Outside address")
+			// stray.png, which nothing used, is kept only for the safety backup, which keeps every picture.
+			wantRows(t, in.db, `SELECT count(*) FROM icons i JOIN picture_files p ON p.sha256 = i.picture_sha256 WHERE p.sha256 = '`+
+				fingerprint(strayIcon)+`'`, "0")
+			calls := in.fetch.calls.Load()
+
+			// A second start: nothing done, nothing changed, nothing fetched, no backup.
+			db, folder := dumpDB(t, in.db), dumpFolder(t, in.dir, true)
+			again, err := in.upgrade()
+			if err != nil || again.Form != FormNew || again.Converted {
+				t.Fatalf("second start: %+v %v", again, err)
+			}
+			if dumpDB(t, in.db) != db || dumpFolder(t, in.dir, true) != folder {
+				t.Fatal("the second start changed something")
+			}
+			if in.backups != 1 || in.fetch.calls.Load() != calls {
+				t.Fatalf("second start: %d backups, %d fetches (was %d)", in.backups, in.fetch.calls.Load(), calls)
+			}
+		})
+	}
+}
+
+// Old data with no admin HOPS can keep: the upgrade makes the fresh install's admin, in the same transaction,
+// and says so (F7d).
+func TestUpgradeMakesTheFreshAdmin(t *testing.T) {
+	shortBudget(t)
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json", `DELETE FROM users`)
+	in.mustUpgrade()
+	a, err := ReadAdmin(context.Background(), in.db)
+	if err != nil || a.Username != "admin" || !a.MustChangePassword || a.PasswordHash == "" {
+		t.Fatalf("%+v %v", a, err)
+	}
+	if !listed(t, in.db, "sign in with the user name admin and the password admin") {
+		t.Fatalf("%q", listing(t, in.db))
+	}
+}
+
+// The safety backup fails: nothing is converted, nothing fetched, nothing changed, and the words say so and
+// what to do (tenet 9: "if that backup fails, the conversion is refused rather than attempted").
+func TestUpgradeSafetyBackupFails(t *testing.T) {
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	db, folder := dumpDB(t, in.db), dumpFolder(t, in.dir, true)
+	_, err := Upgrade(context.Background(), in.db, in.dir, "3.2.0", func(context.Context) (string, error) {
+		return "", errors.New("no room on the disk")
+	}, in.fetch.fetch, oldNow)
+	var f *UpgradeFailure
+	if !errors.As(err, &f) || f.Kind != UpgradeFailBackup || f.BackupHolds {
+		t.Fatalf("%#v", err)
+	}
+	if p := f.Plain(); !strings.Contains(p, "couldn't make the backup before the upgrade, so it didn't change your data") ||
+		!strings.Contains(p, "fix it, then start HOPS again") || strings.Contains(p, "A copy of your data") {
+		t.Fatalf("%q", p)
+	}
+	if !strings.Contains(f.Detail(), "no room on the disk") {
+		t.Fatalf("%q", f.Detail())
+	}
+	if dumpDB(t, in.db) != db || dumpFolder(t, in.dir, true) != folder || in.fetch.calls.Load() != 0 {
+		t.Fatal("something changed, or was fetched, with no safety backup")
+	}
+	// No backup given at all is the same refusal.
+	if _, err := Upgrade(context.Background(), in.db, in.dir, "3.2.0", nil, in.fetch.fetch, oldNow); !errors.As(err, &f) || f.Kind != UpgradeFailBackup {
+		t.Fatalf("%v", err)
+	}
+	// The safety backup said it was made, but it isn't in the backups folder: refused, the copy not claimed missing.
+	_, err = Upgrade(context.Background(), in.db, in.dir, "3.2.0", func(context.Context) (string, error) {
+		return "hops-backup-nowhere.db", nil
+	}, in.fetch.fetch, oldNow)
+	if !errors.As(err, &f) || f.Kind != UpgradeFailConvert || !strings.Contains(f.Plain(), "isn't in its backups folder") {
+		t.Fatalf("%v", err)
+	}
+	if dumpDB(t, in.db) != db {
+		t.Fatal("changed")
+	}
+}
+
+// A newer HOPS's data, or a form HOPS doesn't know, is refused before anything: no backup, nothing changed.
+func TestUpgradeRefusesNewerData(t *testing.T) {
+	for name, doc := range map[string]string{
+		"schema":  `{"schemaVersion": 4, "dashboards": []}`,
+		"layout":  `{"schemaVersion": 3, "layoutVersion": 9, "dashboards": []}`,
+		"corrupt": `{"schemaVersion": 3, "dashbo`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := oldInstall(t, "v3.1.0", "")
+			if _, err := in.db.Exec(`INSERT INTO config (id, data) VALUES (1, ?)`, doc); err != nil {
+				t.Fatal(err)
+			}
+			db, folder := dumpDB(t, in.db), dumpFolder(t, in.dir, true)
+			_, err := in.upgrade()
+			var f *UpgradeFailure
+			if !errors.As(err, &f) || f.BackupHolds {
+				t.Fatalf("%v", err)
+			}
+			want := UpgradeFailNewer
+			if name == "corrupt" {
+				want = UpgradeFailUnreadable
+			}
+			if f.Kind != want || f.Plain() == "" || !strings.Contains(f.Plain(), "didn't change") {
+				t.Fatalf("%+v: %q", f, f.Plain())
+			}
+			if in.backups != 0 || in.fetch.calls.Load() != 0 || dumpDB(t, in.db) != db || dumpFolder(t, in.dir, true) != folder {
+				t.Fatal("something was done to data HOPS refused")
+			}
+		})
+	}
+	// New tables without their facts: no HOPS writes that.
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json", `CREATE TABLE dashboards (id TEXT)`)
+	if _, err := in.upgrade(); err == nil || in.backups != 0 {
+		t.Fatalf("%v, %d backups", err, in.backups)
+	}
+	// A database with no tables at all is a fresh install: nothing to convert, nothing done.
+	empty := openIn(t, t.TempDir())
+	res, err := Upgrade(context.Background(), empty, t.TempDir(), "3.2.0", nil, nil, oldNow)
+	if err != nil || res.Form != FormEmpty || res.Converted {
+		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+// A stop (a failure, or a power cut) at each step: afterwards the database is wholly old or wholly new, never a
+// mix; the next start completes; the outside pictures are never fetched a third time.
+func TestUpgradeStopAtEachStep(t *testing.T) {
+	shortBudget(t)
+	before := []string{stepFound, stepBackedUp, stepRead, stepCopied, stepReplaced, stepWritten}
+	after := []string{stepCommit, stepChecked, stepRemoved, stepVacuumed}
+	for _, step := range append(append([]string(nil), before...), after...) {
+		t.Run(step, func(t *testing.T) {
+			in := oldInstall(t, "v3.1.0", "configdoc/testdata/v3_showcase_export.json")
+			db, folder := dumpDB(t, in.db), dumpFolder(t, in.dir, false)
+			upgradeStepForTest = func(s string, _ querier) error {
+				if s == step {
+					return errors.New("stopped at " + s)
+				}
+				return nil
+			}
+			res, err := in.upgrade()
+			upgradeStepForTest = nil
+			isBefore := !strings.Contains(strings.Join(after, " "), step)
+			if isBefore {
+				var f *UpgradeFailure
+				if !errors.As(err, &f) || f.Kind != UpgradeFailConvert {
+					t.Fatalf("%v", err)
+				}
+				if f.BackupHolds != (step != stepFound) {
+					t.Fatalf("backup holds %v at %s", f.BackupHolds, step)
+				}
+				// Wholly old: every table and row as it was (the tries record aside), every old file in place, no
+				// pictures folder left.
+				if dumpDB(t, in.db) != db {
+					t.Fatal("the database isn't the old one")
+				}
+				if dumpFolder(t, in.dir, false) != folder || in.exists("pictures") {
+					t.Fatal("the data folder changed")
+				}
+			} else {
+				if err != nil || !res.Converted {
+					t.Fatalf("%+v %v", res, err)
+				}
+				if _, err := ReadDataFacts(context.Background(), in.db); err != nil {
+					t.Fatalf("not wholly new: %v", err)
+				}
+			}
+			// The next start completes (or, after the commit, has nothing to do).
+			res, err = in.upgrade()
+			if err != nil {
+				t.Fatalf("the next start: %v", err)
+			}
+			if isBefore {
+				if !res.Converted {
+					t.Fatalf("%+v", res)
+				}
+				checkUpgraded(t, in)
+			} else {
+				if res.Form != FormNew || res.Converted || res.NotRecorded != nil {
+					t.Fatalf("%+v", res)
+				}
+				// The start stopped after the commit: this start finishes removing the old files, exactly as
+				// listed, and leaves the unknown ones.
+				if oldFilesThere(in.dir) || !in.exists("notes.txt") || !in.exists("backups/readme.txt") {
+					t.Fatalf("not tidied:\n%s", dumpFolder(t, in.dir, true))
+				}
+				checkUpgraded(t, in)
+			}
+			// One outside picture: fetched once, or twice when the first try's result wasn't saved; never more.
+			if n := in.fetch.calls.Load(); n > 2 {
+				t.Fatalf("%d fetches", n)
+			}
+		})
+	}
+}
+
+// A third start after two stopped tries never fetches: the outside picture is removed and listed.
+func TestUpgradeNeverAThirdFetch(t *testing.T) {
+	shortBudget(t)
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	upgradeStepForTest = func(s string, _ querier) error {
+		if s == stepWritten {
+			return errors.New("stopped")
+		}
+		return nil
+	}
+	for range 2 {
+		if _, err := in.upgrade(); err == nil {
+			t.Fatal("not stopped")
+		}
+	}
+	upgradeStepForTest = nil
+	if in.fetch.calls.Load() != 2 {
+		t.Fatalf("%d fetches after two tries", in.fetch.calls.Load())
+	}
+	in.mustUpgrade()
+	if in.fetch.calls.Load() != 2 {
+		t.Fatalf("a third try fetched (%d)", in.fetch.calls.Load())
+	}
+	wantRows(t, in.db, `SELECT name FROM icons WHERE builtin_key IS NULL`, "Mine")
+	if !listed(t, in.db, `"Outside" came from another website`) {
+		t.Fatalf("%q", listing(t, in.db))
+	}
+}
+
+// A failure seen only at the outer commit says what it is: the converted data couldn't be saved, never
+// "couldn't add the picture" (phase 2.1 review).
+func TestUpgradeCommitFailureWords(t *testing.T) {
+	shortBudget(t)
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	db := dumpDB(t, in.db)
+	upgradeStepForTest = func(s string, q querier) error {
+		if s == stepWritten {
+			// A broken key the commit itself refuses (the keys are checked at the end of the transaction).
+			_, err := q.ExecContext(context.Background(), `INSERT INTO backup_pictures (backup_id, picture_sha256) VALUES (999999, 'none')`)
+			return err
+		}
+		return nil
+	}
+	_, err := in.upgrade()
+	upgradeStepForTest = nil
+	var f *UpgradeFailure
+	if !errors.As(err, &f) || f.Kind != UpgradeFailConvert || !f.BackupHolds {
+		t.Fatalf("%v", err)
+	}
+	if p := f.Plain(); strings.Contains(p, "picture") || !strings.Contains(p, "couldn't save the converted data") ||
+		!strings.Contains(p, `A copy of your data from before the upgrade is in the backup named "Before the upgrade to 3.2.0" on Settings › Backups`) {
+		t.Fatalf("%q", p)
+	}
+	if dumpDB(t, in.db) != db {
+		t.Fatal("not wholly old")
+	}
+}
+
+// After the commit, an old file that can't be removed: HOPS runs on the new data, the file is listed for the
+// admin (a line of the listing, not only a log), and it is never read again.
+func TestUpgradeOldFileNotRemoved(t *testing.T) {
+	shortBudget(t)
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	locked := in.path("attic/icons/" + fingerprint(oldVer))
+	removeForTest = func(p string) error {
+		if p == locked || p == filepath.Dir(locked) {
+			return &fs.PathError{Op: "remove", Path: p, Err: fs.ErrPermission}
+		}
+		return os.Remove(p)
+	}
+	t.Cleanup(func() { removeForTest = nil })
+	res := in.mustUpgrade()
+	if !res.Converted || res.NotRecorded != nil {
+		t.Fatalf("%+v", res)
+	}
+	if !listed(t, in.db, `HOPS couldn't delete the old file or folder "attic/icons/`) {
+		t.Fatalf("not listed: %q", listing(t, in.db))
+	}
+	if n := count(t, in.db, `SELECT count(*) FROM notice_items WHERE detail LIKE ?`, "attic/icons/"+fingerprint(oldVer)+": %"); n != 1 {
+		t.Fatalf("Details don't name the whole file and why (%d)", n)
+	}
+	if !in.exists("attic/icons/"+fingerprint(oldVer)) || in.exists("icons") || in.exists("attic/index.json") {
+		t.Fatal("removed the wrong things")
+	}
+	// Never read again: the next start is the new form, doing nothing.
+	if again, err := in.upgrade(); err != nil || again.Form != FormNew || again.Converted {
+		t.Fatalf("%+v %v", again, err)
+	}
+}
+
+// After the commit, a planned copy whose file is missing or changed: its old file is kept, nothing of it is
+// removed, and it is listed; everything else goes.
+func TestUpgradeCopyMissingKeepsTheOldFile(t *testing.T) {
+	shortBudget(t)
+	for _, how := range []string{"missing", "changed"} {
+		t.Run(how, func(t *testing.T) {
+			in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+			copyOf := in.path("pictures/" + fingerprint(mineIcon) + ".png")
+			upgradeStepForTest = func(s string, _ querier) error {
+				if s == stepCommit {
+					if how == "missing" {
+						return os.Remove(copyOf)
+					}
+					return os.WriteFile(copyOf, pngBytes("something else"), 0o644)
+				}
+				return nil
+			}
+			res := in.mustUpgrade()
+			upgradeStepForTest = nil
+			if !res.Converted || res.NotRecorded != nil {
+				t.Fatalf("%+v", res)
+			}
+			if !in.exists("icons/a.png") || in.exists("icons/stray.png") || in.exists("backgrounds") || in.exists("attic") {
+				t.Fatalf("removed the wrong things:\n%s", dumpFolder(t, in.dir, true))
+			}
+			if !listed(t, in.db, `HOPS's copy of the picture "icons/a.png" wasn't as it should be after the upgrade, so HOPS kept the old file`) {
+				t.Fatalf("%q", listing(t, in.db))
+			}
+		})
+	}
+}
+
+// Disk full at VACUUM: skipped, said, and HOPS runs on the new data as normal.
+func TestUpgradeVacuumDiskFull(t *testing.T) {
+	shortBudget(t)
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	vacuumForTest = func() error { return errors.New("database or disk is full (13)") }
+	t.Cleanup(func() { vacuumForTest = nil })
+	res := in.mustUpgrade()
+	if res.SpaceGivenBack || !res.Converted {
+		t.Fatalf("%+v", res)
+	}
+	if !listed(t, in.db, "The disk HOPS keeps its data on hadn't room for HOPS to give back the space its old data took") {
+		t.Fatalf("%q", listing(t, in.db))
+	}
+	checkUpgraded(t, in)
+}
+
+// Every start on the new form removes the one-time copy's leftover temporary files, and says when one can't be
+// removed (review 2, N3).
+func TestUpgradeNewFormRemovesCopyLeftovers(t *testing.T) {
+	shortBudget(t)
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	in.mustUpgrade()
+	in.put(outsideTempPrefix+"123", pngBytes("half"))
+	in.put(outsideTempPrefix+"456/inside", []byte("x")) // a folder, which can't be removed as a file
+	res, err := in.upgrade()
+	if err != nil || res.Form != FormNew || res.NotRecorded != nil {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if in.exists(outsideTempPrefix + "123") {
+		t.Fatal("a leftover copy is still there")
+	}
+	ns, err := ListNotices(context.Background(), in.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, n := range ns {
+		if n.Kind == filesNotRemovedKind {
+			found = len(n.Items) == 1 && strings.Contains(n.Items[0].Subject, `HOPS couldn't remove the file "`+outsideTempPrefix+
+				`456" it left in its data folder`) && strings.HasPrefix(n.Items[0].Detail, outsideTempPrefix+"456: ") &&
+				strings.Contains(n.Words, "couldn't tidy some files in its data folder")
+		}
+	}
+	if !found {
+		t.Fatalf("not said: %+v", ns)
+	}
+}
+
+// The safety backup a stopped start took before is read too (this release's own form: UTC, compressed), so a
+// re-run never leaves it off Settings › Backups.
+func TestUpgradeKeepsAnEarlierSafetyBackup(t *testing.T) {
+	shortBudget(t)
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	const earlier = "hops-backup-2026-11-28_23-00-00Z_pre-upgrade-to-3.2.0.db.gz"
+	in.put("backups/"+earlier, []byte("\x1f\x8ban earlier try"))
+	in.mustUpgrade()
+	wantRows(t, in.db, `SELECT reason || ' ' || upgrade_to || ' ' || pinned || ' ' || made_at FROM backups WHERE file_name = '`+earlier+`'`,
+		fmt.Sprintf("before-upgrade 3.2.0 1 %d", oldNow-3600000))
+	if listed(t, in.db, earlier) {
+		t.Fatalf("listed as unknown: %q", listing(t, in.db))
+	}
+}
+
+// killChild marks the child process the kill test stops at a step (process env for the test only, never a
+// setting): its value is "<step> <data folder>".
+const killChild = "HOPS_STORE_UPGRADE_KILL_CHILD"
+
+// A process killed at each step (no deferred clean-up, no rollback, SQLite's journal left as it is): when the
+// next start opens the database it is wholly old or wholly new, never a mix, and the start completes.
+func TestUpgradeKilledAtEachStep(t *testing.T) {
+	if v := os.Getenv(killChild); v != "" {
+		step, dir, _ := strings.Cut(v, " ")
+		in := &oldInst{t: t, dir: dir, db: openIn(t, dir), fetch: &fakeFetch{}}
+		shortBudget(t)
+		upgradeStepForTest = func(s string, _ querier) error {
+			if s == step {
+				os.Exit(7) // killed: nothing after this runs
+			}
+			return nil
+		}
+		_, err := in.upgrade()
+		t.Fatalf("the upgrade went past %s: %v", step, err)
+		return
+	}
+	shortBudget(t)
+	for _, step := range []string{stepBackedUp, stepCopied, stepReplaced, stepWritten, stepCommit, stepChecked} {
+		t.Run(step, func(t *testing.T) {
+			in := oldInstall(t, "v3.1.0", "configdoc/testdata/v3_showcase_export.json")
+			db := dumpDB(t, in.db)
+			if err := in.db.Close(); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(os.Args[0], "-test.run=^TestUpgradeKilledAtEachStep$", "-test.count=1")
+			cmd.Env = append(os.Environ(), killChild+"="+step+" "+in.dir)
+			out, err := cmd.CombinedOutput()
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 7 {
+				t.Fatalf("the child wasn't killed at %s: %v\n%s", step, err, out)
+			}
+			in.db = openIn(t, in.dir)
+			_, newErr := ReadDataFacts(context.Background(), in.db)
+			isNew := newErr == nil
+			if wantNew := step == stepCommit || step == stepChecked; isNew != wantNew {
+				t.Fatalf("killed at %s: new %v (%v)", step, isNew, newErr)
+			}
+			if !isNew && dumpDB(t, in.db) != db {
+				t.Fatal("not wholly old")
+			}
+			res := in.mustUpgrade()
+			if res.Converted == isNew || in.fetch.calls.Load() > 1 {
+				t.Fatalf("%+v, %d fetches", res, in.fetch.calls.Load())
+			}
+			checkUpgraded(t, in)
+		})
+	}
+}

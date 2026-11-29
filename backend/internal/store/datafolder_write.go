@@ -697,9 +697,9 @@ func (r *FolderConverted) backups() error {
 			r.note(Change{Kind: ChangeBackupNotRecorded, Old: b.name, Reason: reasonEmptyFile, Count: len(b.staged)})
 			continue
 		}
-		res, err := r.tx.ExecContext(r.ctx, `INSERT INTO backups (file_name, made_at, added_at, reason, pinned,
-  made_without_check, bytes) VALUES (?, ?, ?, ?, ?, 0, ?)`, b.name, b.madeAt, nullMoment(b.addedAt), b.reason,
-			boolInt(b.pinned), b.size)
+		res, err := r.tx.ExecContext(r.ctx, `INSERT INTO backups (file_name, made_at, added_at, reason, upgrade_to, pinned,
+  made_without_check, bytes) VALUES (?, ?, ?, ?, ?, ?, 0, ?)`, b.name, b.madeAt, nullMoment(b.addedAt), b.reason,
+			nullText(b.upgradeTo), boolInt(b.pinned), b.size)
 		if err != nil {
 			return writeFailed("recording the backup "+trunc(b.name), err)
 		}
@@ -711,7 +711,9 @@ func (r *FolderConverted) backups() error {
 			r.note(Change{Kind: ChangeBackupTime, Old: b.name, Reason: b.timeFrom})
 		}
 		if b.record == nil {
-			r.note(Change{Kind: ChangeBackupPicturesUnknown, Old: b.name, Reason: b.recordWhy})
+			if b.recordWhy != "" {
+				r.note(Change{Kind: ChangeBackupPicturesUnknown, Old: b.name, Reason: b.recordWhy})
+			}
 			unknown = append(unknown, idBackup{id, b})
 			continue
 		}

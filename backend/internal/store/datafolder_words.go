@@ -236,7 +236,7 @@ func folderWords(c Change) (string, bool) {
 	case ChangeFileNotCarried:
 		if c.Reason == reasonLeftHere {
 			return "HOPS couldn't remove the file " + name + " it left in its data folder when it last stopped while " +
-				"copying pictures in; it tries again at the next upgrade or restore", true
+				"copying pictures in. It tries again each time it starts; if it stays, delete it on Settings › Backups", true
 		}
 		where, fate := notCarriedWhere(c.Field)
 		if c.Count > 1 {

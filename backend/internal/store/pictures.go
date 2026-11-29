@@ -235,9 +235,16 @@ func (a *Adder) add(list pictureList, in NewPicture) (*Added, error) {
 // such a call would wait for ever. (Telling such a call from another request's, which rightly waits its
 // turn, would need to know which goroutine is asking; Go doesn't say, so the rule is written here.)
 func (p *Pictures) WithPictures(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx, add *Adder) error) (err error) {
+	return p.withPicturesAs(ctx, db, addFailed, "the picture", fn)
+}
+
+// withPicturesAs is WithPictures for a larger job (the start-up upgrade): a failure to start or to commit is
+// worded as plain (what couldn't be done), its step naming what, never as "couldn't add the picture" (phase
+// 2.1 review: a failure seen only at the outer commit is worded as what it is).
+func (p *Pictures) withPicturesAs(ctx context.Context, db *sql.DB, plain, what string, fn func(tx *sql.Tx, add *Adder) error) (err error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return failure(addFailed, "starting to add the picture", err)
+		return failure(plain, "starting to add "+what, err)
 	}
 	add := &Adder{p: p, ctx: ctx, tx: tx}
 	committed := false
@@ -252,7 +259,7 @@ func (p *Pictures) WithPictures(ctx context.Context, db *sql.DB, fn func(tx *sql
 		return err
 	}
 	if err := tx.Commit(); err != nil {
-		return failure(addFailed, "committing the picture", err)
+		return failure(plain, "committing "+what, err)
 	}
 	committed = true
 	return nil

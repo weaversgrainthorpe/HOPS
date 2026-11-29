@@ -117,6 +117,7 @@ type oldBackup struct {
 	madeAt     int64 // ms UTC
 	timeFrom   string
 	reason     string // one of BackupReasons
+	upgradeTo  string // the release a before-upgrade backup was for ("" when not known)
 	pinned     bool
 	addedAt    int64
 	record     map[string]string // "<kind>/<name>" → the sha256 of the version it uses; nil: none read
@@ -386,6 +387,11 @@ func sortedKeys[V any](m map[string]V) []string {
 // (git show v3.1.0:backend/internal/database/retention.go, backupReasonPattern).
 var oldBackupName = regexp.MustCompile(`^hops-backup-(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})(?:-\d+)?_(.+)\.db$`)
 
+// upgradeBackupName is the safety backup this release takes before the upgrade (Task 199's one name,
+// database.UpgradeReason), in its own form: hops-backup-<UTC time>Z[-n]_pre-upgrade-to-<release>.db[.gz]
+// (database/retention.go). A start that stopped partway takes it before the next try too, so each is read.
+var upgradeBackupName = regexp.MustCompile(`^hops-backup-(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z)(?:-\d+)?_pre-upgrade-to-([0-9][0-9A-Za-z.+-]*)\.db(?:\.gz)?$`)
+
 // oldAutomaticReasons are the reasons a released HOPS gave the backups it took by itself; only these were
 // ever deleted by the rotation (v3.1.0 retention.go, automaticReasons). Every other backup was kept, so it
 // stays pinned.
@@ -403,7 +409,8 @@ func (df *DataFolder) readBackups() error {
 	}
 	for _, e := range entries {
 		name := e.Name()
-		if !e.Type().IsRegular() || !strings.HasPrefix(name, "hops-backup-") || !strings.HasSuffix(name, ".db") {
+		own := upgradeBackupName.FindStringSubmatch(name)
+		if !e.Type().IsRegular() || !strings.HasPrefix(name, "hops-backup-") || (!strings.HasSuffix(name, ".db") && own == nil) {
 			continue // the records, the notices and the staged pictures are read with their backup below
 		}
 		info, err := e.Info()
@@ -411,7 +418,14 @@ func (df *DataFolder) readBackups() error {
 			return failure(dataFolderUnreadable, "reading "+oldBackupsDir+"/"+name, err)
 		}
 		b := &oldBackup{name: name, size: info.Size(), reason: "by-you", pinned: true}
-		if m := oldBackupName.FindStringSubmatch(name); m != nil {
+		if own != nil {
+			// The safety backup this release takes before converting (Task 199; phase 2.4), named in UTC: pinned,
+			// before the upgrade to its release. It has no record of its pictures, so it keeps every one.
+			if ms, ok := hopstime.ParseFileStamp(own[1]); ok {
+				b.madeAt = ms
+			}
+			b.reason, b.upgradeTo = "before-upgrade", own[2]
+		} else if m := oldBackupName.FindStringSubmatch(name); m != nil {
 			// The released HOPS named it in the computer's own zone: with no zone known, the file's time is used
 			// and that is said as it is (the name itself is fine).
 			if computerZone() == "" {
@@ -439,6 +453,9 @@ func (df *DataFolder) readBackups() error {
 		}
 		if err := df.readRecord(b); err != nil {
 			return err
+		}
+		if own != nil && b.record == nil && b.recordWhy == reasonNoRecord {
+			b.recordWhy = "" // HOPS's own safety backup never had a record: keeping every picture is its rule, not news
 		}
 		if err := df.readStaged(b); err != nil {
 			return err

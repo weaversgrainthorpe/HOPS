@@ -59,3 +59,13 @@ func ParseOldLocalStamp(s string) (int64, bool) {
 	}
 	return t.UnixMilli(), true
 }
+
+// ParseFileStamp reads a time written into a file name by FileStamp ("2026-11-25_14-02-00Z", UTC), as
+// milliseconds since 1970, UTC. False when the text isn't such a time.
+func ParseFileStamp(s string) (int64, bool) {
+	t, err := time.ParseInLocation(FileStampLayout, s, time.UTC)
+	if err != nil {
+		return 0, false
+	}
+	return t.UnixMilli(), true
+}

@@ -370,6 +370,9 @@ func WordsFor(c Change) string {
 	if w, ok := folderWords(c); ok {
 		return w
 	}
+	if w, ok := upgradeWords(c); ok {
+		return w
+	}
 	at := placeWords(c.Place)
 	if at != "" {
 		at = upperFirst(at) + ": "

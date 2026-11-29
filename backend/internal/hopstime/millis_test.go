@@ -76,3 +76,16 @@ func TestParseMillisTextRefusesAnythingButUTCWithZ(t *testing.T) {
 		}
 	}
 }
+
+// A file name's time is read back as FileStamp wrote it, in UTC; anything else (no Z, a local time) is refused.
+func TestParseFileStamp(t *testing.T) {
+	at := time.Date(2026, 11, 29, 13, 4, 5, 0, time.UTC)
+	if ms, ok := ParseFileStamp(FileStamp(at)); !ok || ms != at.UnixMilli() {
+		t.Fatalf("%d %v", ms, ok)
+	}
+	for _, s := range []string{"2026-11-29_13-04-05", "2026-11-29T13:04:05Z", "", "2026-13-29_13-04-05Z"} {
+		if _, ok := ParseFileStamp(s); ok {
+			t.Errorf("%q read as a file stamp", s)
+		}
+	}
+}
