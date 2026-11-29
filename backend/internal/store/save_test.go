@@ -148,25 +148,9 @@ func sample() *Dashboard {
 		}}
 }
 
-// Round trip over every dashboard in configdoc's fixtures: into rows and back, identical.
-func TestRoundTripEveryFixture(t *testing.T) {
-	for _, name := range dashboardFixtures {
-		t.Run(name, func(t *testing.T) {
-			db := created(t)
-			dashes, dropped := fixtureDashboards(t, db, name)
-			if len(dashes) == 0 {
-				t.Fatal("the fixture gave no dashboards")
-			}
-			items := 0
-			for _, d := range dashes {
-				mustSave(t, db, d, 0)
-				d.Walk(func(*Tab, []*Item, *Item) { items++ })
-			}
-			t.Logf("%d dashboards, %d tiles and folders round-tripped; %d values the model doesn't hold, named: %v",
-				len(dashes), items, len(dropped), dropped)
-		})
-	}
-}
+// The round trip over every dashboard in configdoc's fixtures is the converter's test now
+// (convert_test.go, TestConvertEveryFixture: every converted dashboard is saved and assembled again,
+// identical); phase 2.1 replaced phase 1.3's test-only mapper with the converter.
 
 // A save that changes nothing changes only the dashboard's revision; one changed name, one row more.
 func TestSaveChangesOnlyWhatChanged(t *testing.T) {
