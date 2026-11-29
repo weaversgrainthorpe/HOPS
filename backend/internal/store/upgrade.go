@@ -354,6 +354,10 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 	if err != nil {
 		u.after = append(u.after, Change{Kind: ChangeOldFileNotRemoved, Field: technicalOf(err)})
 	}
+	if _, err := MarkDoneOnce(u.ctx, u.db, onceOldFilesTidied, u.now); err != nil {
+		// The next start tidies again (it removes nothing more, and lists what it can't); said.
+		u.after = append(u.after, Change{Kind: ChangeOldFileNotRemoved, Field: technicalOf(err)})
+	}
 	res.SpaceGivenBack = u.vacuum()
 	if stoppedAt(stepVacuumed) {
 		return nil
@@ -968,10 +972,13 @@ func copyLeftovers(dir string) []string {
 	return out
 }
 
+// onceOldFilesTidied: the upgrade's removal of the old files has run to its end (once_done).
+const onceOldFilesTidied = "upgrade-old-files-tidied"
+
 // tidyAtStart is a start on the new form (review 2, N3): it removes the one-time copy's temporary files a
 // stopped start left, and finishes removing the old files when a start stopped after the commit. Anything it
 // can't remove or check is said in a notice, each file with what to do. It answers an error only when that
-// notice can't be written.
+// notice, or HOPS's record that the old files' tidy is done, can't be read or written.
 func tidyAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
 	var changes []Change
 	for _, n := range copyLeftovers(dir) {
@@ -979,11 +986,22 @@ func tidyAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
 			changes = append(changes, Change{Kind: ChangeFileNotCarried, Old: n, Reason: reasonLeftHere, Field: err.Error()})
 		}
 	}
-	if oldFilesThere(dir) {
-		tidied, err := tidyOldFiles(ctx, db, dir, nil, nil)
-		changes = append(changes, tidied...)
-		if err != nil {
-			changes = append(changes, Change{Kind: ChangeOldFileNotRemoved, Field: technicalOf(err)})
+	// The old files: only while the upgrade's own tidy hasn't finished (a start stopped after the commit), so a
+	// folder of the same name made long after is never touched.
+	_, tidied, err := DoneOnce(ctx, db, onceOldFilesTidied)
+	if err != nil {
+		return err
+	}
+	if !tidied {
+		if oldFilesThere(dir) {
+			got, err := tidyOldFiles(ctx, db, dir, nil, nil)
+			changes = append(changes, got...)
+			if err != nil {
+				changes = append(changes, Change{Kind: ChangeOldFileNotRemoved, Field: technicalOf(err)})
+			}
+		}
+		if _, err := MarkDoneOnce(ctx, db, onceOldFilesTidied, now); err != nil {
+			return err
 		}
 	}
 	if len(changes) == 0 {

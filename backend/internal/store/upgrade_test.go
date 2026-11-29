@@ -854,3 +854,19 @@ func TestUpgradeKilledAtEachStep(t *testing.T) {
 		})
 	}
 }
+
+// Once the upgrade's own tidy has run to its end, a later start never touches a folder of an old name made
+// afterwards (an icons folder put there by hand, say).
+func TestUpgradeLaterStartsLeaveNewFoldersAlone(t *testing.T) {
+	shortBudget(t)
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	in.mustUpgrade()
+	in.put("icons/mine-later.png", pngBytes("put here later"))
+	in.put("backgrounds.json", []byte("{}"))
+	if res, err := in.upgrade(); err != nil || res.Form != FormNew || res.NotRecorded != nil {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if !in.exists("icons/mine-later.png") || !in.exists("backgrounds.json") {
+		t.Fatal("a later start removed files made after the upgrade")
+	}
+}
