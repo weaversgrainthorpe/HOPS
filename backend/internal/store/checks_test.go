@@ -20,8 +20,8 @@ var fixture = []string{
 	`INSERT INTO icon_categories VALUES (1, NULL, 'Mine', NULL, NULL, 0)`,
 	`INSERT INTO background_categories VALUES (1, NULL, 'Mine', NULL, NULL, 0)`,
 	`INSERT INTO discovery_categories VALUES (1, 'media', NULL, NULL, NULL, NULL)`,
-	`INSERT INTO icons VALUES (1, 'mdi:home', NULL, NULL, NULL, '#abc', 1), (2, NULL, '` + shaA + `', 'Plex', 1, NULL, 1)`,
-	`INSERT INTO backgrounds VALUES (1, NULL, '` + shaB + `', 'Beach', 1, 1), (2, 'preset:sunset.jpg', NULL, NULL, NULL, 1)`,
+	`INSERT INTO icons VALUES (1, 'mdi:home', NULL, NULL, NULL, '#abc', NULL, 1), (2, NULL, '` + shaA + `', 'Plex', 1, NULL, 'upload', 1)`,
+	`INSERT INTO backgrounds VALUES (1, NULL, '` + shaB + `', 'Beach', 1, 'upload', 1), (2, 'preset:sunset.jpg', NULL, NULL, NULL, NULL, 1)`,
 	`INSERT INTO dashboards VALUES ('d1', 'Home', '/home', 0, 1, 0, 'medium', 'Left', 'own', 'My title', 0, 5, 10, 15, 1)`,
 	`INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d2', 'Media', '/media', 1, 1)`,
 	`INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 3, 3, 1, 'linux', 'amd64', '1.0.0', 'hops', 0, 0, 0, 0, 0)`,
@@ -180,11 +180,15 @@ var tableCases = []badCase{
 	{"icons: a colour only on a built-in", "icons", "id = 2", "colour = '#abc'"},
 	{"icons: yours always has a name and a category", "icons", "id = 2", "category_id = NULL"},
 	{"icons: yours always has a name and a category", "icons", "id = 2", "name = NULL"},
+	{"icons: a built-in has no origin; yours always has one", "icons", "id = 1", "added_by = 'upload'"},
+	{"icons: a built-in has no origin; yours always has one", "icons", "id = 2", "added_by = NULL"},
 	{"backgrounds.builtin_key: preset: and a name", "backgrounds", "id = 2", "builtin_key = 'sunset.jpg'"},
 	{"backgrounds.builtin_key: preset: and a name", "backgrounds", "id = 2", "builtin_key = 'preset:'"},
 	{"backgrounds: a built-in or a picture of yours, never both or neither", "backgrounds", "id = 1", "builtin_key = 'preset:x'"},
 	{"backgrounds: yours always has a name and a category", "backgrounds", "id = 1", "name = NULL"},
 	{"backgrounds: yours always has a name and a category", "backgrounds", "id = 1", "category_id = NULL"},
+	{"backgrounds: a built-in has no origin; yours always has one", "backgrounds", "id = 2", "added_by = 'address'"},
+	{"backgrounds: a built-in has no origin; yours always has one", "backgrounds", "id = 1", "added_by = NULL"},
 	{"icon_categories: icon_id set exactly when icon_choice is icon", "icon_categories", "", "icon_id = 1"},
 	{"icon_categories: yours always has a name and a place", "icon_categories", "", "position = NULL"},
 	{"background_categories: icon_id set exactly when icon_choice is icon", "background_categories", "", "icon_choice = 'icon'"},
@@ -393,9 +397,11 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// Every CHECK of design §2 for these tables. A rule dropped from the schema would take its own
 	// generated cases with it, so the number is pinned: a change here is a change to the design.
 	// 368: phase 1.8 added "a helper that said hello has connected" (owner, 2026-11-28: "Keep "last seen"");
-	// 373: and the five shortened flags, each 0 or 1 (controller, 2026-11-28, review 1 finding 1).
-	if len(names) != 373 {
-		t.Errorf("the schema has %d named rules, the design 373", len(names))
+	// 373: and the five shortened flags, each 0 or 1 (controller, 2026-11-28, review 1 finding 1);
+	// 377: icons and backgrounds each gained added_by and its rule with builtin_key (owner, 2026-11-29: "it
+	// will if we tag it if it is uploaded or discovered"; design §2.4).
+	if len(names) != 377 {
+		t.Errorf("the schema has %d named rules, the design 377", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }
@@ -465,18 +471,18 @@ var fkCases = []fkCase{
 	{"icons", "category_id", "icon_categories", nil, `DELETE FROM icon_categories WHERE id = 1`, true, `SELECT count(*) FROM icons WHERE id = 2`},
 	{"backgrounds", "picture_sha256", "picture_files", nil, `DELETE FROM picture_files WHERE sha256 = '` + shaB + `'`, true, `SELECT count(*) FROM backgrounds WHERE id = 1`},
 	{"backgrounds", "category_id", "background_categories", nil, `DELETE FROM background_categories WHERE id = 1`, true, `SELECT count(*) FROM backgrounds WHERE id = 1`},
-	{"icon_categories", "icon_id", "icons", []string{`INSERT INTO icons VALUES (9, 'mdi:star', NULL, NULL, NULL, NULL, 1)`, `UPDATE icon_categories SET icon_choice = 'icon', icon_id = 9`},
+	{"icon_categories", "icon_id", "icons", []string{`INSERT INTO icons VALUES (9, 'mdi:star', NULL, NULL, NULL, NULL, NULL, 1)`, `UPDATE icon_categories SET icon_choice = 'icon', icon_id = 9`},
 		`DELETE FROM icons WHERE id = 9`, true, `SELECT count(*) FROM icon_categories WHERE icon_id = 9`},
-	{"background_categories", "icon_id", "icons", []string{`INSERT INTO icons VALUES (9, 'mdi:star', NULL, NULL, NULL, NULL, 1)`, `UPDATE background_categories SET icon_choice = 'icon', icon_id = 9`},
+	{"background_categories", "icon_id", "icons", []string{`INSERT INTO icons VALUES (9, 'mdi:star', NULL, NULL, NULL, NULL, NULL, 1)`, `UPDATE background_categories SET icon_choice = 'icon', icon_id = 9`},
 		`DELETE FROM icons WHERE id = 9`, true, `SELECT count(*) FROM background_categories WHERE icon_id = 9`},
-	{"discovery_categories", "icon_id", "icons", []string{`INSERT INTO icons VALUES (9, 'mdi:star', NULL, NULL, NULL, NULL, 1)`, `UPDATE discovery_categories SET icon_choice = 'icon', icon_id = 9`},
+	{"discovery_categories", "icon_id", "icons", []string{`INSERT INTO icons VALUES (9, 'mdi:star', NULL, NULL, NULL, NULL, NULL, 1)`, `UPDATE discovery_categories SET icon_choice = 'icon', icon_id = 9`},
 		`DELETE FROM icons WHERE id = 9`, true, `SELECT count(*) FROM discovery_categories WHERE icon_id = 9`},
 	{"background_choices", "dashboard_id", "dashboards", nil, `DELETE FROM dashboards WHERE id = 'd1'`, false, `SELECT count(*) FROM background_choices WHERE id = 1`},
 	{"background_choices", "tab_id", "tabs", nil, `DELETE FROM tabs WHERE id = 't1'`, false, `SELECT count(*) FROM background_choices WHERE id = 2`},
 	{"background_choices", "folder_id", "folders", nil, `DELETE FROM folders WHERE item_id = 'f1'`, false, `SELECT count(*) FROM background_choices WHERE id = 3`},
 	{"background_choices", "picture_id", "backgrounds", []string{`DELETE FROM slideshow_pictures`}, `DELETE FROM backgrounds WHERE id = 1`, true, `SELECT count(*) FROM background_choices WHERE picture_id = 1`},
 	{"slideshow_pictures", "choice_id", "background_choices", nil, `DELETE FROM background_choices WHERE id = 2`, false, `SELECT count(*) FROM slideshow_pictures`},
-	{"slideshow_pictures", "picture_id", "backgrounds", []string{`INSERT INTO backgrounds VALUES (9, 'preset:switch-panel.jpg', NULL, NULL, NULL, 1)`, `UPDATE slideshow_pictures SET picture_id = 9`},
+	{"slideshow_pictures", "picture_id", "backgrounds", []string{`INSERT INTO backgrounds VALUES (9, 'preset:switch-panel.jpg', NULL, NULL, NULL, NULL, 1)`, `UPDATE slideshow_pictures SET picture_id = 9`},
 		`DELETE FROM backgrounds WHERE id = 9`, true, `SELECT count(*) FROM slideshow_pictures WHERE picture_id = 9`},
 	{"tile_status", "item_id", "link_tiles", nil, `DELETE FROM link_tiles WHERE item_id = 'l1'`, false, `SELECT count(*) FROM tile_status`},
 	{"backup_pictures", "backup_id", "backups", nil, `DELETE FROM backups WHERE id = 1`, false, `SELECT count(*) FROM backup_pictures`},

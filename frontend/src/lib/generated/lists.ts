@@ -68,6 +68,10 @@ export const BACKGROUND_FITS: readonly BackgroundFit[] = ["cover", "contain", "f
 export type TransitionName = "crossfade" | "slide" | "slide-up" | "slide-down" | "zoom" | "zoom-out" | "fade-black" | "blur" | "flip" | "swirl" | "wipe" | "curtain" | "circle" | "diamond" | "dissolve" | "flash" | "glitch" | "kenburns" | "none" | "random";
 export const BACKGROUND_TRANSITIONS: readonly TransitionName[] = ["crossfade", "slide", "slide-up", "slide-down", "zoom", "zoom-out", "fade-black", "blur", "flip", "swirl", "wipe", "curtain", "circle", "diamond", "dissolve", "flash", "glitch", "kenburns", "none", "random"];
 
+/** How an icon or background of yours came in: uploaded, From address, or found by Discovery (none on a built-in). (Go: store.PictureOrigins) */
+export type PictureOrigin = "upload" | "address" | "discovery";
+export const PICTURE_ORIGINS: readonly PictureOrigin[] = ["upload", "address", "discovery"];
+
 /** Discovery's latest scan: a network scan or a check of a file. (Go: store.ScanSources) */
 export type DiscoveryScanSource = "network" | "file";
 export const SCAN_SOURCES: readonly DiscoveryScanSource[] = ["network", "file"];

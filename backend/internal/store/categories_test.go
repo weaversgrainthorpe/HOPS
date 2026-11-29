@@ -82,7 +82,7 @@ func TestDeleteCategoryMovesItsUses(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, s := range []string{"one", "two"} {
-		if _, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes(s), Name: s, Category: mine.Ref}); err != nil {
+		if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes(s), Name: s, Category: mine.Ref}); err != nil {
 			t.Fatal(err)
 		}
 	}

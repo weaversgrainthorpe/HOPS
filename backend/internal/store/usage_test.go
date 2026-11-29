@@ -17,11 +17,11 @@ func usedSetup(t *testing.T) (*sql.DB, *Pictures, *Added, *Added) {
 	t.Helper()
 	ctx := context.Background()
 	db, p := created(t), newPictures(t)
-	icon, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("used icon"), Name: "Plex"})
+	icon, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("used icon"), Name: "Plex"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	bg, err := p.AddBackground(ctx, db, NewPicture{Bytes: jpegBytes("used background"), Name: "Sea"})
+	bg, err := p.AddBackground(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: jpegBytes("used background"), Name: "Sea"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestDeleteClearsUses(t *testing.T) {
 func TestDeleteEmptiesASlideshow(t *testing.T) {
 	ctx := context.Background()
 	db, p := created(t), newPictures(t)
-	bg, err := p.AddBackground(ctx, db, NewPicture{Bytes: jpegBytes("only"), Name: "Only"})
+	bg, err := p.AddBackground(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: jpegBytes("only"), Name: "Only"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +222,7 @@ func TestBackupKeepsItsPicture(t *testing.T) {
 	ctx := context.Background()
 	db, p := created(t), newPictures(t)
 	b := pngBytes("in a backup")
-	icon, err := p.AddIcon(ctx, db, NewPicture{Bytes: b, Name: "Kept"})
+	icon, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "Kept"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestSweepInFlightAndFailures(t *testing.T) {
 	b := pngBytes("racing")
 	sha := fingerprint(b)
 	// A picture row nothing uses (left by a delete): the sweep's candidate.
-	if _, err := p.AddIcon(ctx, db, NewPicture{Bytes: b, Name: "R"}); err != nil {
+	if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "R"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`DELETE FROM icons`); err != nil {
@@ -282,7 +282,7 @@ func TestSweepInFlightAndFailures(t *testing.T) {
 	}
 	p.finish(ctx, db, []*pending{pd}, true)
 	// A second picture whose file can't be deleted: listed with plain words.
-	if _, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("stuck"), Name: "S"}); err != nil {
+	if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("stuck"), Name: "S"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`DELETE FROM icons`); err != nil {

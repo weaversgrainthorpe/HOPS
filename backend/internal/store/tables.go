@@ -248,6 +248,14 @@ func pictureFilesTable() Table {
 	}}
 }
 
+// addedBy is how a picture of yours came in (PictureOrigins); empty on a built-in. Backgrounds have it too:
+// one of yours comes in two ways today, an upload (api/handlers.go handleUploadBackground, a random id) and
+// From address or the copy of one at another website (api/backgrounds_from_address.go, an addr- id).
+func addedBy() Col { return choice("added_by", "TEXT", PictureOrigins) }
+
+// originRule keeps built-in vs yours one fact (F2/F3): an origin exactly on a picture of yours.
+var originRule = Check{"a built-in has no origin; yours always has one", "(added_by IS NULL) = (builtin_key IS NOT NULL)"}
+
 func iconsTable() Table {
 	return Table{Name: "icons", Cols: []Col{
 		col("id", "INTEGER PRIMARY KEY"),
@@ -256,11 +264,13 @@ func iconsTable() Table {
 		notBlank("name", "TEXT"), // empty on a built-in = HOPS's name
 		col("category_id", "INTEGER REFERENCES icon_categories(id) ON DELETE RESTRICT"), // empty on a built-in = HOPS's
 		colour("colour"), // a set icon's colour only
+		addedBy(),
 		col("added_at", "INTEGER NOT NULL"),
 	},
 		Checks: []Check{
 			{"a built-in or a picture of yours, never both or neither", "(builtin_key IS NULL) <> (picture_sha256 IS NULL)"},
 			{"a colour only on a built-in", "colour IS NULL OR builtin_key IS NOT NULL"},
+			originRule,
 			{"yours always has a name and a category", "picture_sha256 IS NULL OR (name IS NOT NULL AND category_id IS NOT NULL)"},
 		}}
 }
@@ -272,10 +282,12 @@ func backgroundsTable() Table {
 		col("picture_sha256", "TEXT UNIQUE REFERENCES picture_files(sha256) ON DELETE RESTRICT"),
 		notBlank("name", "TEXT"),
 		col("category_id", "INTEGER REFERENCES background_categories(id) ON DELETE RESTRICT"),
+		addedBy(),
 		col("added_at", "INTEGER NOT NULL"),
 	},
 		Checks: []Check{
 			{"a built-in or a picture of yours, never both or neither", "(builtin_key IS NULL) <> (picture_sha256 IS NULL)"},
+			originRule,
 			{"yours always has a name and a category", "picture_sha256 IS NULL OR (name IS NOT NULL AND category_id IS NOT NULL)"},
 		}}
 }

@@ -252,8 +252,8 @@ func TestNeededPicturesAreWhatTheDataUses(t *testing.T) {
 	db := withPictureRows(t)
 	mustExec(t, db, `INSERT INTO icon_categories (id, name, position) VALUES (1, 'Mine', 0);
 INSERT INTO background_categories (id, name, position) VALUES (1, 'Mine', 0);
-INSERT INTO icons (id, picture_sha256, name, category_id, added_at) VALUES (1, '`+sha2+`', 'A', 1, 1);
-INSERT INTO backgrounds (id, picture_sha256, name, category_id, added_at) VALUES (1, '`+sha1+`', 'B', 1, 1);
+INSERT INTO icons (id, picture_sha256, name, category_id, added_by, added_at) VALUES (1, '`+sha2+`', 'A', 1, 'upload', 1);
+INSERT INTO backgrounds (id, picture_sha256, name, category_id, added_by, added_at) VALUES (1, '`+sha1+`', 'B', 1, 'upload', 1);
 INSERT INTO icons (id, builtin_key, added_at) VALUES (2, 'mdi:home', 1);`)
 	got, err := NeededPictures(context.Background(), db)
 	if err != nil {

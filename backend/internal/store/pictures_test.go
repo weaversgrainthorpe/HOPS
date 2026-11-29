@@ -62,7 +62,7 @@ func TestDoorSameBytesTwice(t *testing.T) {
 	ctx := context.Background()
 	db, p := created(t), newPictures(t)
 	b := pngBytes("plex")
-	first, err := p.AddIcon(ctx, db, NewPicture{Bytes: b, Name: "Plex"})
+	first, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "Plex"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestDoorSameBytesTwice(t *testing.T) {
 	if got := pictureFiles(t, p.Dir()); !slices.Equal(got, []string{sha + ".png"}) {
 		t.Fatalf("files after the first add: %v", got)
 	}
-	again, err := p.AddIcon(ctx, db, NewPicture{Bytes: slices.Clone(b), Name: "Another name"})
+	again, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: slices.Clone(b), Name: "Another name"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,14 +94,14 @@ func TestDoorSameBytesTwice(t *testing.T) {
 		t.Fatalf("%d picture rows; want 1", n)
 	}
 	// The same file as a background: a background entry of its own, still one file.
-	bg, err := p.AddBackground(ctx, db, NewPicture{Bytes: b, Name: "Plex wall"})
+	bg, err := p.AddBackground(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "Plex wall"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if bg.Reused {
 		t.Fatalf("a background add reused %+v; Your backgrounds had no such entry", bg)
 	}
-	again, err = p.AddBackground(ctx, db, NewPicture{Bytes: b, Name: "x"})
+	again, err = p.AddBackground(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "x"})
 	if err != nil || again.Notice != `This picture is already in Your backgrounds as "Plex wall"; HOPS used that one` {
 		t.Fatalf("second background add = %+v, %v", again, err)
 	}
@@ -109,7 +109,7 @@ func TestDoorSameBytesTwice(t *testing.T) {
 		t.Fatalf("files after the background adds: %v", got)
 	}
 	// Different bytes are a different picture, however alike.
-	other, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("plex "), Name: "Plex"})
+	other, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("plex "), Name: "Plex"})
 	if err != nil || other.Reused || other.ID == first.ID {
 		t.Fatalf("a different picture = %+v, %v", other, err)
 	}
@@ -127,7 +127,7 @@ func TestDoorKindsAndCategories(t *testing.T) {
 		b    []byte
 		want string
 	}{{jpegBytes("a"), ".jpg"}, {svgBytes("b"), ".svg"}, {[]byte("GIF89a....."), ".gif"}, {[]byte("RIFF\x00\x00\x00\x00WEBPVP8 "), ".webp"}} {
-		a, err := p.AddIcon(ctx, db, NewPicture{Bytes: c.b, Name: "N"})
+		a, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: c.b, Name: "N"})
 		if err != nil {
 			t.Fatalf("%s: %v", c.want, err)
 		}
@@ -138,7 +138,7 @@ func TestDoorKindsAndCategories(t *testing.T) {
 	if n := count(t, db, `SELECT count(*) FROM icons i JOIN icon_categories c ON c.id = i.category_id WHERE c.builtin_key = 'uploads' AND c.name IS NULL`); n != 4 {
 		t.Fatalf("%d icons in the built-in Uploads category; want 4", n)
 	}
-	a, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("media"), Name: "Jellyfin", Category: "media"})
+	a, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("media"), Name: "Jellyfin", Category: "media"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestDoorKindsAndCategories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err = p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("mine"), Name: "M", Category: mine.Ref})
+	a, err = p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("mine"), Name: "M", Category: mine.Ref})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestDoorKindsAndCategories(t *testing.T) {
 	if err := db.QueryRow(`SELECT category_id FROM icons WHERE id = ?`, a.ID).Scan(&cat); err != nil || cat != mine.ID {
 		t.Fatalf("category %d, %v; want %d", cat, err, mine.ID)
 	}
-	b, err := p.AddBackground(ctx, db, NewPicture{Bytes: webmBytes(), Name: "Moving"})
+	b, err := p.AddBackground(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: webmBytes(), Name: "Moving"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,21 +177,27 @@ func TestDoorRefusals(t *testing.T) {
 		add  func() (*Added, error)
 		says string
 	}{
-		{"empty", func() (*Added, error) { return p.AddIcon(ctx, db, NewPicture{Name: "N"}) }, "the file is empty"},
-		{"not a picture", func() (*Added, error) { return p.AddIcon(ctx, db, NewPicture{Bytes: []byte("hello there"), Name: "N"}) }, "isn't a picture HOPS can use"},
-		{"html", func() (*Added, error) {
-			return p.AddIcon(ctx, db, NewPicture{Bytes: []byte("<html><svg></svg></html>"), Name: "N"})
+		{"empty", func() (*Added, error) { return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Name: "N"}) }, "the file is empty"},
+		{"not a picture", func() (*Added, error) {
+			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: []byte("hello there"), Name: "N"})
 		}, "isn't a picture HOPS can use"},
-		{"video icon", func() (*Added, error) { return p.AddIcon(ctx, db, NewPicture{Bytes: webmBytes(), Name: "N"}) }, "isn't a picture HOPS can use"},
-		{"blank name", func() (*Added, error) { return p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("x"), Name: "  "}) }, "needs a name"},
+		{"html", func() (*Added, error) {
+			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: []byte("<html><svg></svg></html>"), Name: "N"})
+		}, "isn't a picture HOPS can use"},
+		{"video icon", func() (*Added, error) {
+			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: webmBytes(), Name: "N"})
+		}, "isn't a picture HOPS can use"},
+		{"blank name", func() (*Added, error) {
+			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("x"), Name: "  "})
+		}, "needs a name"},
 		{"unknown built-in category", func() (*Added, error) {
-			return p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("x"), Name: "N", Category: "no-such-category"})
+			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("x"), Name: "N", Category: "no-such-category"})
 		}, "isn't there any more"},
 		{"category of yours gone", func() (*Added, error) {
-			return p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("x"), Name: "N", Category: "yours:99"})
+			return p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("x"), Name: "N", Category: "yours:99"})
 		}, "isn't there any more"},
 		{"another list's built-in category", func() (*Added, error) {
-			return p.AddBackground(ctx, db, NewPicture{Bytes: pngBytes("x"), Name: "N", Category: "uploads"})
+			return p.AddBackground(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("x"), Name: "N", Category: "uploads"})
 		}, "isn't there any more"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -220,7 +226,7 @@ func TestDoorWriteFailsPartway(t *testing.T) {
 		return n, errors.New("no space left on device")
 	}
 	before := dump(t, db)
-	_, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("half"), Name: "N"})
+	_, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("half"), Name: "N"})
 	var f *Failure
 	if !errors.As(err, &f) || !strings.Contains(f.Plain(), "couldn't add the picture, nothing was changed") ||
 		!strings.Contains(f.Detail(), "no space left") {
@@ -244,7 +250,7 @@ func TestDoorRowFailsAfterTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := dump(t, db)
-	_, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("row"), Name: "N"})
+	_, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("row"), Name: "N"})
 	var f *Failure
 	if !errors.As(err, &f) || !strings.Contains(f.Detail(), "forced failure") {
 		t.Fatalf("got %v; want a failure", err)
@@ -260,13 +266,13 @@ func TestDoorRowFailsAfterTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := pngBytes("shared")
-	if _, err := p.AddBackground(ctx, db, NewPicture{Bytes: b, Name: "Wall"}); err != nil {
+	if _, err := p.AddBackground(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "Wall"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`CREATE TRIGGER forced BEFORE INSERT ON icons BEGIN SELECT RAISE(ABORT, 'forced failure'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.AddIcon(ctx, db, NewPicture{Bytes: b, Name: "N"}); err == nil {
+	if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "N"}); err == nil {
 		t.Fatal("the forced failure didn't fail the add")
 	}
 	if got := pictureFiles(t, p.Dir()); !slices.Equal(got, []string{fingerprint(b) + ".png"}) {
@@ -283,7 +289,7 @@ func TestDoorInsideTheCallersTransaction(t *testing.T) {
 	stop := errors.New("the caller's own work failed")
 	var a *Added
 	err := p.WithPictures(ctx, db, func(tx *sql.Tx, add *Adder) (err error) {
-		if a, err = add.Icon(NewPicture{Bytes: b, Name: "In"}); err != nil {
+		if a, err = add.Icon(NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "In"}); err != nil {
 			return err
 		}
 		return stop
@@ -298,7 +304,7 @@ func TestDoorInsideTheCallersTransaction(t *testing.T) {
 			}
 		}()
 		_ = p.WithPictures(ctx, db, func(tx *sql.Tx, add *Adder) error {
-			if _, err := add.Icon(NewPicture{Bytes: b, Name: "In"}); err != nil {
+			if _, err := add.Icon(NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "In"}); err != nil {
 				t.Fatal(err)
 			}
 			panic("the caller's own work panicked")
@@ -314,7 +320,7 @@ func TestDoorInsideTheCallersTransaction(t *testing.T) {
 	var adder *Adder
 	err = p.WithPictures(ctx, db, func(tx *sql.Tx, add *Adder) (err error) {
 		adder = add
-		if a, err = add.Icon(NewPicture{Bytes: b, Name: "In"}); err != nil {
+		if a, err = add.Icon(NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "In"}); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE icons SET name = 'Used' WHERE id = ?`, a.ID)
@@ -323,7 +329,7 @@ func TestDoorInsideTheCallersTransaction(t *testing.T) {
 	if err != nil || len(pictureFiles(t, p.Dir())) != 1 || count(t, db, `SELECT count(*) FROM icons WHERE name = 'Used'`) != 1 {
 		t.Fatalf("committed: %v, files %v", err, pictureFiles(t, p.Dir()))
 	}
-	_, err = adder.Icon(NewPicture{Bytes: pngBytes("late"), Name: "Late"})
+	_, err = adder.Icon(NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("late"), Name: "Late"})
 	var late *Failure
 	if !errors.As(err, &late) || !strings.Contains(late.Detail(), "after its transaction ended") {
 		t.Fatalf("an adder used after its transaction ended: %v; want the door's own refusal", err)
@@ -335,7 +341,7 @@ func TestDoorWritesAMissingFileAgain(t *testing.T) {
 	ctx := context.Background()
 	db, p := created(t), newPictures(t)
 	b := svgBytes("again")
-	a, err := p.AddIcon(ctx, db, NewPicture{Bytes: b, Name: "Again"})
+	a, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "Again"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +349,7 @@ func TestDoorWritesAMissingFileAgain(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	again, err := p.AddIcon(ctx, db, NewPicture{Bytes: b, Name: "Again"})
+	again, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "Again"})
 	if err != nil || !again.Reused || again.ID != a.ID {
 		t.Fatalf("re-add = %+v, %v", again, err)
 	}

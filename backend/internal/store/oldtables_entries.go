@@ -196,7 +196,7 @@ func (c *oldConv) icons() error {
 		switch {
 		case !r.yes("is_preset") && img != "":
 			c.out.YourIconPictures = append(c.out.YourIconPictures, OldIconPicture{OldID: id, Name: name,
-				Category: c.categoryOf(cat), Address: img, Colour: colour})
+				Category: c.categoryOf(cat), Address: img, Colour: colour, AddedBy: oldPictureOrigin(id)})
 		case r.yes("is_preset") && img != "":
 			if err := c.presetAppIcon(r, id, name, icon, colour, img, cat); err != nil {
 				return err

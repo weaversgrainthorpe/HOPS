@@ -35,6 +35,14 @@ var (
 var FolderShapesWithTab = []string{"simple-tab", "folder-flat", "folder-paper", "folder-outline", "folder-cartoon",
 	"folder-open"}
 
+// The ways a picture of yours comes in (PictureOrigins): uploaded, From address (or copied from another
+// website), or a page's own icon found by Discovery.
+const (
+	AddedByUpload    = "upload"
+	AddedByAddress   = "address"
+	AddedByDiscovery = "discovery"
+)
+
 // The lists written here first. Open modes, background fits and background transitions were typed
 // out only in the browser's code (frontend/src/lib/types/index.ts); they are now written once,
 // here, and the browser's copy is generated from them (design §4.8).
@@ -58,6 +66,10 @@ var (
 	BackgroundTransitions = []string{"crossfade", "slide", "slide-up", "slide-down", "zoom", "zoom-out",
 		"fade-black", "blur", "flip", "swirl", "wipe", "curtain", "circle", "diamond", "dissolve", "flash",
 		"glitch", "kenburns", "none", "random"}
+	// PictureOrigins: how a picture of yours came in (owner, 2026-11-29: "it will if we tag it if it is
+	// uploaded or discovered"), so a picture moved to another category still shows its tag. Empty exactly
+	// on a built-in (icons and backgrounds: "a built-in has no origin; yours always has one").
+	PictureOrigins = []string{AddedByUpload, AddedByAddress, AddedByDiscovery}
 	// PictureMediaTypes: the kinds of file a picture of yours may be.
 	PictureMediaTypes = []string{"image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml",
 		"video/mp4", "video/webm"}

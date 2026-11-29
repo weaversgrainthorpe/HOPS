@@ -1178,7 +1178,7 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 			name = "Picture"
 		}
 	}
-	in := NewPicture{Bytes: pic.Bytes, Name: name}
+	in := NewPicture{Bytes: pic.Bytes, Name: name, AddedBy: oldRefOrigin(old)}
 	var added *Added
 	var err error
 	if list == "icons" {
@@ -1204,6 +1204,22 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 		r.change = Change{Kind: ChangePictureFromData, Old: old, New: added.Name}
 	}
 	return r
+}
+
+// oldRefOrigin is how the picture at old reference came in, from its old id (the file name without its
+// ending) as today's tag reads it (oldPictureOrigin). A picture at another website is the copy the one-time
+// pass made of it, which today's pass names addr- (api/icons_web_copy.go, api/backgrounds_web_copy.go):
+// From address. A picture kept inside the data (data:) has no old id: an upload, as today's tag shows it.
+func oldRefOrigin(old string) string {
+	lower := strings.ToLower(old)
+	switch {
+	case strings.HasPrefix(lower, "http://"), strings.HasPrefix(lower, "https://"):
+		return AddedByAddress
+	case strings.HasPrefix(lower, "data:"):
+		return AddedByUpload
+	}
+	base := path.Base(strings.SplitN(strings.SplitN(old, "?", 2)[0], "#", 2)[0])
+	return oldPictureOrigin(strings.TrimSuffix(base, path.Ext(base)))
 }
 
 // convertFailed: the conversion couldn't finish, so nothing was changed.

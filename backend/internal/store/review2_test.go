@@ -40,7 +40,7 @@ func TestReview2SweepTwoConnections(t *testing.T) {
 	ctx := context.Background()
 	db, p := twoConnections(t), newPictures(t)
 	b := pngBytes("swept while added")
-	if _, err := p.AddIcon(ctx, db, NewPicture{Bytes: b, Name: "Old"}); err != nil {
+	if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "Old"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`DELETE FROM icons`); err != nil {
@@ -50,7 +50,7 @@ func TestReview2SweepTwoConnections(t *testing.T) {
 	p.afterSweepRows = func() {
 		go func() {
 			bDone <- p.WithPictures(ctx, db, func(_ *sql.Tx, add *Adder) error {
-				_, err := add.Icon(NewPicture{Bytes: b, Name: "B"})
+				_, err := add.Icon(NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "B"})
 				close(touched)
 				<-commit
 				return err
@@ -82,7 +82,7 @@ func TestReview2FinishTwoConnections(t *testing.T) {
 		p.beforeFinish = nil
 		go func() {
 			bDone <- p.WithPictures(ctx, db, func(_ *sql.Tx, add *Adder) error {
-				_, err := add.Icon(NewPicture{Bytes: b, Name: "B"})
+				_, err := add.Icon(NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "B"})
 				close(touched)
 				<-commit
 				return err
@@ -98,7 +98,7 @@ func TestReview2FinishTwoConnections(t *testing.T) {
 	}
 	stop := errors.New("A rolls back")
 	err := p.WithPictures(ctx, db, func(_ *sql.Tx, add *Adder) error {
-		if _, err := add.Icon(NewPicture{Bytes: b, Name: "A"}); err != nil { // writes the file
+		if _, err := add.Icon(NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "A"}); err != nil { // writes the file
 			return err
 		}
 		return stop
@@ -122,14 +122,14 @@ func TestReview2AddLandsBeforeTheFinalTurn(t *testing.T) {
 	t.Run("sweep", func(t *testing.T) {
 		db, p := created(t), newPictures(t)
 		b := pngBytes("sweep landing")
-		if _, err := p.AddIcon(ctx, db, NewPicture{Bytes: b, Name: "Old"}); err != nil {
+		if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "Old"}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := db.Exec(`DELETE FROM icons`); err != nil {
 			t.Fatal(err)
 		}
 		p.sweepBeforeLock = func() {
-			if _, err := p.AddIcon(ctx, db, NewPicture{Bytes: b, Name: "New"}); err != nil {
+			if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "New"}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -143,13 +143,13 @@ func TestReview2AddLandsBeforeTheFinalTurn(t *testing.T) {
 		b := pngBytes("finish landing")
 		p.finishBeforeLock = func() {
 			p.finishBeforeLock = nil
-			if _, err := p.AddIcon(ctx, db, NewPicture{Bytes: b, Name: "New"}); err != nil {
+			if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "New"}); err != nil {
 				t.Fatal(err)
 			}
 		}
 		stop := errors.New("rolls back")
 		_ = p.WithPictures(ctx, db, func(_ *sql.Tx, add *Adder) error {
-			if _, err := add.Icon(NewPicture{Bytes: b, Name: "A"}); err != nil {
+			if _, err := add.Icon(NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "A"}); err != nil {
 				return err
 			}
 			return stop
@@ -165,7 +165,7 @@ func TestReview2CancelledContext(t *testing.T) {
 		db, p := created(t), newPictures(t)
 		ctx, cancel := context.WithCancel(context.Background())
 		_ = p.WithPictures(ctx, db, func(_ *sql.Tx, add *Adder) error {
-			if _, err := add.Icon(NewPicture{Bytes: pngBytes("cancelled"), Name: "C"}); err != nil {
+			if _, err := add.Icon(NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("cancelled"), Name: "C"}); err != nil {
 				return err
 			}
 			cancel()
@@ -177,7 +177,7 @@ func TestReview2CancelledContext(t *testing.T) {
 	})
 	t.Run("sweep", func(t *testing.T) {
 		db, p := created(t), newPictures(t)
-		if _, err := p.AddIcon(context.Background(), db, NewPicture{Bytes: pngBytes("swept"), Name: "S"}); err != nil {
+		if _, err := p.AddIcon(context.Background(), db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("swept"), Name: "S"}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := db.Exec(`DELETE FROM icons`); err != nil {
@@ -197,7 +197,7 @@ func TestReview2CancelledContext(t *testing.T) {
 func TestReview2SweepDeadlockBeforeQueries(t *testing.T) {
 	ctx := context.Background()
 	db, p := created(t), newPictures(t)
-	if _, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("candidate"), Name: "C"}); err != nil {
+	if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("candidate"), Name: "C"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`DELETE FROM icons`); err != nil {
@@ -209,7 +209,7 @@ func TestReview2SweepDeadlockBeforeQueries(t *testing.T) {
 			addDone <- p.WithPictures(ctx, db, func(_ *sql.Tx, add *Adder) error {
 				close(started) // this add holds the one connection from here
 				<-goOn         // until the sweep is about to ask the database
-				_, err := add.Icon(NewPicture{Bytes: pngBytes("other"), Name: "O"})
+				_, err := add.Icon(NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("other"), Name: "O"})
 				return err
 			})
 		}()

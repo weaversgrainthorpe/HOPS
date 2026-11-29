@@ -65,9 +65,9 @@ var wantTables = map[string]string{
 	// §2.4
 	"picture_files": "sha256 TEXT, media_type TEXT, bytes INTEGER, added_at INTEGER",
 	"icons": "id INTEGER, builtin_key TEXT, picture_sha256 TEXT, name TEXT, category_id INTEGER, colour TEXT, " +
-		"added_at INTEGER",
+		"added_by TEXT, added_at INTEGER",
 	"backgrounds": "id INTEGER, builtin_key TEXT, picture_sha256 TEXT, name TEXT, category_id INTEGER, " +
-		"added_at INTEGER",
+		"added_by TEXT, added_at INTEGER",
 	"icon_categories":       categoryColumns,
 	"background_categories": categoryColumns,
 	"discovery_categories":  categoryColumns,

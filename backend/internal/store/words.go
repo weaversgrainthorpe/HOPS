@@ -80,6 +80,7 @@ var columnWords = map[string]string{
 	"picture_sha256":              "picture",
 	"category_id":                 "category",
 	"added_at":                    "date added",
+	"added_by":                    "how it came in",
 	"fit":                         "fit",
 	"overlay_opacity":             "overlay's opacity",
 	"overlay_blur":                "overlay's blur",

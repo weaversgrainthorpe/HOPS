@@ -99,6 +99,11 @@ type NewPicture struct {
 	// Category is where a new entry goes: a built-in category's key in the list ("uploads", "media"),
 	// or "yours:<id>"; empty is the list's built-in Uploads category.
 	Category string
+	// AddedBy is how it came in: one of PictureOrigins (AddedByUpload, AddedByAddress, AddedByDiscovery).
+	// Required: the door fails, writing nothing, without one, so no picture of yours is ever stored with no
+	// tag or a guessed one. It is stored only on a new entry; a picture already in the list keeps the
+	// origin it first came in with.
+	AddedBy string
 }
 
 // Added is what the door did.
@@ -223,6 +228,12 @@ func (p *Pictures) WithPictures(ctx context.Context, db *sql.DB, fn func(tx *sql
 // add is the door, inside transaction q. The pending, when not nil, is a file the door touched.
 func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewPicture) (*Added, *pending, error) {
 	var pend *pending
+	// How it came in is the caller's to say, never guessed (an "upload" default would put a wrong tag on a
+	// found picture): a missing or unknown origin is a mistake in HOPS, not in the picture, so a failure.
+	if !contains(PictureOrigins, in.AddedBy) {
+		return nil, pend, failure(addFailed, "checking how the picture came in",
+			fmt.Errorf("how the picture came in is %q, not one of %s", in.AddedBy, strings.Join(PictureOrigins, ", ")))
+	}
 	if len(in.Bytes) == 0 {
 		return nil, pend, refusedAdd(pictureEmpty, "no bytes")
 	}
@@ -233,7 +244,8 @@ func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewP
 	sum := sha256.Sum256(in.Bytes)
 	sha := hex.EncodeToString(sum[:])
 
-	// The same picture already an entry in this list: use it, and say so.
+	// The same picture already an entry in this list: use it, and say so. It keeps the origin it FIRST came
+	// in with (as today's found pictures: "the first one saved wins"); in.AddedBy is not stored.
 	var id int64
 	var name string
 	err := q.QueryRowContext(ctx, `SELECT id, name FROM `+list.table+` WHERE picture_sha256 = ?`, sha).Scan(&id, &name)
@@ -273,8 +285,8 @@ func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewP
 ON CONFLICT (sha256) DO NOTHING`, sha, media, len(in.Bytes), now); err != nil {
 		return nil, pend, failure(addFailed, "adding the picture's row", err)
 	}
-	r, err := q.ExecContext(ctx, `INSERT INTO `+list.table+` (picture_sha256, name, category_id, added_at) VALUES (?, ?, ?, ?)`,
-		sha, name, cat, now)
+	r, err := q.ExecContext(ctx, `INSERT INTO `+list.table+` (picture_sha256, name, category_id, added_by, added_at) VALUES (?, ?, ?, ?, ?)`,
+		sha, name, cat, in.AddedBy, now)
 	if err != nil {
 		return nil, pend, failure(addFailed, "adding the "+list.table+" entry", err)
 	}

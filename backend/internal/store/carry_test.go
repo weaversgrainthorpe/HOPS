@@ -51,7 +51,7 @@ func newCarryFilesIn(t *testing.T, dir string) carryFiles {
 INSERT INTO picture_files (sha256, media_type, bytes, added_at) VALUES ('`+sha1+`', 'image/png', 3, 1), ('`+sha2+`', 'image/jpeg', 20, 1),
   ('`+sha4+`', 'image/png', 40, 1);
 INSERT INTO icon_categories (id, name, position) VALUES (1, 'Mine', 0);
-INSERT INTO icons (id, picture_sha256, name, category_id, added_at) VALUES (1, '`+sha1+`', 'Live icon', 1, 1);
+INSERT INTO icons (id, picture_sha256, name, category_id, added_by, added_at) VALUES (1, '`+sha1+`', 'Live icon', 1, 'upload', 1);
 INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d1', 'Home', '/home', 0, 10), ('d9', 'Live only', '/l', 1, 4);
 INSERT INTO backups (id, file_name, made_at, reason, pinned, bytes) VALUES
   (1, 'hops-backup-live-1.db.gz', 100, 'startup', 1, 5), (2, 'hops-backup-live-2.db.gz', 200, 'by-you', 0, 6);
@@ -79,8 +79,8 @@ INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('hlive'
 	mustExec(t, staged, `
 INSERT INTO picture_files (sha256, media_type, bytes, added_at) VALUES ('`+sha1+`', 'image/png', 3, 1), ('`+sha3+`', 'image/png', 30, 1);
 INSERT INTO icon_categories (id, name, position) VALUES (1, 'Mine', 0);
-INSERT INTO icons (id, picture_sha256, name, category_id, added_at) VALUES
-  (1, '`+sha1+`', 'Old icon', 1, 1), (2, '`+sha3+`', 'Gone icon', 1, 1);
+INSERT INTO icons (id, picture_sha256, name, category_id, added_by, added_at) VALUES
+  (1, '`+sha1+`', 'Old icon', 1, 'upload', 1), (2, '`+sha3+`', 'Gone icon', 1, 'upload', 1);
 INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d1', 'Home', '/home', 0, 3), ('d2', 'Old', '/old', 1, 1);
 INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('t1', 'd1', 0, 'Home');
 INSERT INTO items (id, kind, tab_id, position, x, y, name) VALUES ('l1', 'link', 't1', 0, 0, 0, 'Plex');

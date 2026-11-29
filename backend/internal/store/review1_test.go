@@ -21,13 +21,13 @@ func TestReviewDoneFalseAfterOtherCommit(t *testing.T) {
 	p.beforeFinish = func() {
 		p.beforeFinish = nil // B's own end runs plainly
 		var err error
-		if added, err = p.AddIcon(ctx, db, NewPicture{Bytes: b, Name: "B"}); err != nil { // finds the file, commits
+		if added, err = p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "B"}); err != nil { // finds the file, commits
 			t.Fatal(err)
 		}
 	}
 	stop := errors.New("A rolls back")
 	err := p.WithPictures(ctx, db, func(_ *sql.Tx, add *Adder) error {
-		if _, err := add.Icon(NewPicture{Bytes: b, Name: "A"}); err != nil { // writes the file
+		if _, err := add.Icon(NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "A"}); err != nil { // writes the file
 			return err
 		}
 		return stop
@@ -46,7 +46,7 @@ func TestReviewSweepDeadlock(t *testing.T) {
 	ctx := context.Background()
 	db, p := created(t), newPictures(t)
 	for _, s := range []string{"first", "second"} { // two pictures nothing uses: the sweep's candidates
-		if _, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes(s), Name: s}); err != nil {
+		if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes(s), Name: s}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -63,7 +63,7 @@ func TestReviewSweepDeadlock(t *testing.T) {
 			go func() {
 				addDone <- p.WithPictures(ctx, db, func(_ *sql.Tx, add *Adder) error {
 					close(started)
-					_, err := add.Icon(NewPicture{Bytes: pngBytes("third"), Name: "third"})
+					_, err := add.Icon(NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("third"), Name: "third"})
 					return err
 				})
 			}()
@@ -95,7 +95,7 @@ func TestReviewRepairNotUndoneByRollback(t *testing.T) {
 	ctx := context.Background()
 	db, p := created(t), newPictures(t)
 	b := pngBytes("repaired")
-	if _, err := p.AddIcon(ctx, db, NewPicture{Bytes: b, Name: "R"}); err != nil {
+	if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "R"}); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(p.Dir(), fingerprint(b)+".png")
@@ -104,7 +104,7 @@ func TestReviewRepairNotUndoneByRollback(t *testing.T) {
 	}
 	stop := errors.New("the caller's work failed")
 	err := p.WithPictures(ctx, db, func(_ *sql.Tx, add *Adder) error {
-		if _, err := add.Icon(NewPicture{Bytes: b, Name: "R"}); err != nil { // writes the file back
+		if _, err := add.Icon(NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "R"}); err != nil { // writes the file back
 			return err
 		}
 		return stop
@@ -122,7 +122,7 @@ func TestReviewSweepAddedAgainSince(t *testing.T) {
 	ctx := context.Background()
 	db, p := created(t), newPictures(t)
 	b := pngBytes("back again")
-	if _, err := p.AddIcon(ctx, db, NewPicture{Bytes: b, Name: "Back"}); err != nil {
+	if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: b, Name: "Back"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`DELETE FROM icons`); err != nil {
@@ -149,7 +149,7 @@ func TestReviewFolderSynced(t *testing.T) {
 	db, p := created(t), newPictures(t)
 	var synced []string
 	p.ops.syncDir = func(dir string) error { synced = append(synced, dir); return nil }
-	if _, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("durable"), Name: "D"}); err != nil {
+	if _, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("durable"), Name: "D"}); err != nil {
 		t.Fatal(err)
 	}
 	if len(synced) != 1 || synced[0] != p.Dir() {
@@ -157,7 +157,7 @@ func TestReviewFolderSynced(t *testing.T) {
 	}
 	p.ops.syncDir = func(string) error { return errors.New("input/output error") }
 	before := dump(t, db)
-	_, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("not durable"), Name: "N"})
+	_, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("not durable"), Name: "N"})
 	var f *Failure
 	if !errors.As(err, &f) || !strings.Contains(f.Detail(), "input/output error") || len(pictureFiles(t, p.Dir())) != 1 || dump(t, db) != before {
 		t.Fatalf("got %v, files %v", err, pictureFiles(t, p.Dir()))
@@ -177,7 +177,7 @@ func TestReviewCheckSkipsInFlight(t *testing.T) {
 	}
 	stop := errors.New("rolls back")
 	_ = p.WithPictures(ctx, db, func(_ *sql.Tx, add *Adder) error {
-		if _, err := add.Icon(NewPicture{Bytes: pngBytes("busy"), Name: "B"}); err != nil {
+		if _, err := add.Icon(NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("busy"), Name: "B"}); err != nil {
 			return err
 		}
 		return stop
@@ -194,7 +194,7 @@ func TestReviewSlideshowClosesUp(t *testing.T) {
 	var refs []string
 	var mid int64
 	for i, s := range []string{"s1", "s2", "s3", "s4"} {
-		a, err := p.AddBackground(ctx, db, NewPicture{Bytes: jpegBytes(s), Name: s})
+		a, err := p.AddBackground(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: jpegBytes(s), Name: s})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -238,7 +238,7 @@ func TestReviewSlideshowClosesUp(t *testing.T) {
 func TestReviewCappedUses(t *testing.T) {
 	ctx := context.Background()
 	db, p := created(t), newPictures(t)
-	icon, err := p.AddIcon(ctx, db, NewPicture{Bytes: pngBytes("everywhere"), Name: "Everywhere"})
+	icon, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("everywhere"), Name: "Everywhere"})
 	if err != nil {
 		t.Fatal(err)
 	}

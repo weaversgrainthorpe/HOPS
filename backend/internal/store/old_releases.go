@@ -1,5 +1,7 @@
 package store
 
+import "strings"
+
 // What released HOPS wrote by itself (phase 2.2): the facts the upgrade needs about each release and
 // that no code of today's HOPS still holds, copied once from each release's own text (git tags, named
 // beside each table) and never changed: a release is what it was. Today's code never reads them for
@@ -240,4 +242,25 @@ var releasedIconSeeds = map[string]releasedSeed{
 	"sensors-power-plug":        {names: []string{"Power Plug"}, icons: []string{"mdi:power-plug"}, category: "sensors"},
 	"sensors-leaf":              {names: []string{"Leaf / Eco"}, icons: []string{"mdi:leaf"}, category: "sensors"},
 	"sensors-weather-sunny":     {names: []string{"Sunny"}, icons: []string{"mdi:weather-sunny"}, category: "sensors"},
+}
+
+// The prefixes released HOPS put on the id (and file name) of a picture of yours to say how it came in
+// (api/icons_found.go foundIconPrefix and addressIconPrefix, api/backgrounds_from_address.go
+// addressBackgroundPrefix; the browser's tag, frontend/src/lib/icons/iconManage.ts iconSourceTag). An
+// upload's id has no prefix of these ("upload-1", or random hex for a background).
+const (
+	oldFoundPrefix   = "found-"
+	oldAddressPrefix = "addr-"
+)
+
+// oldPictureOrigin is how a picture of yours with old id came in, read exactly as today's tag reads it:
+// found- = Discovery, addr- = From address, anything else = an upload.
+func oldPictureOrigin(oldID string) string {
+	switch {
+	case strings.HasPrefix(oldID, oldFoundPrefix):
+		return AddedByDiscovery
+	case strings.HasPrefix(oldID, oldAddressPrefix):
+		return AddedByAddress
+	}
+	return AddedByUpload
 }

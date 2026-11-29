@@ -95,7 +95,7 @@ func install(b *testing.B, extra ...*Dashboard) *sql.DB {
 		if i > 500 {
 			table = "backgrounds"
 		}
-		if _, err := tx.Exec(`INSERT INTO `+table+` (picture_sha256, name, category_id, added_at) VALUES (?, ?, 1, 1)`, sha, fmt.Sprintf("Picture %d", i)); err != nil {
+		if _, err := tx.Exec(`INSERT INTO `+table+` (picture_sha256, name, category_id, added_by, added_at) VALUES (?, ?, 1, 'upload', 1)`, sha, fmt.Sprintf("Picture %d", i)); err != nil {
 			b.Fatal(err)
 		}
 	}
