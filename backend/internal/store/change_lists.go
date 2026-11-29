@@ -3,6 +3,33 @@ package store
 // The listing's facts (phase 2.4; controller's ruling NC1, 2026-11-29): one typed row per line in
 // upgrade_changes, worded when shown. Its CHECKs come from these Go lists, the one source for each.
 
+// ChangeKinds is every kind of listing line, in one list (batch-2 review W13): the document's (2.1), the old
+// tables' (2.2), the data folder's (2.3) and the upgrade's own (2.4). upgrade_changes.kind's CHECK is made from it,
+// and every kind has words (the words test).
+var ChangeKinds = []string{
+	// 2.1, the document
+	ChangeHidden, ChangeLeftovers, ChangeClamped, ChangeRounded, ChangeColourWritten,
+	ChangeColourDropped, ChangeFolderColour, ChangeFolderColourDropped, ChangePictureMerged, ChangePictureMissing,
+	ChangePictureUnusable, ChangePictureFromData, ChangeOutsideCopied, ChangeOutsideRemoved, ChangeOutsideBuiltIn,
+	ChangeBuiltInMissing, ChangeUnknownValue, ChangeNoAddress, ChangeOldName, ChangeUnknownField, ChangeAddressGiven,
+	ChangeNoDashboards, ChangeRenamed, ChangeSizeSet, ChangeV2Setting, ChangeFolderGrown, ChangeInnerClosed,
+	ChangeTextColourCleared, ChangeScriptNoComputer,
+	// 2.2, the old tables
+	ChangeSettingDefault, ChangeSettingsAtDefault, ChangeSettingClamped,
+	ChangeSettingDropped, ChangeSettingMoved, ChangeBuiltInKept, ChangeEntryMerged, ChangeEntryDropped,
+	ChangeEntryFixed, ChangeScansCleared, ChangeNotCarried, ChangeNoticeDropped, ChangeOldTableMissing,
+	ChangeOldTableEmpty, ChangeNoAdmin, ChangeStatusFresh,
+	// 2.3, the data folder
+	ChangeListPictureMissing, ChangeListPictureMerged, ChangeListPictureUnusable,
+	ChangeListOutsideCopied, ChangeListOutsideRemoved, ChangeListOutsideBuiltIn, ChangePictureUseLost,
+	ChangeFileNotKept, ChangeOldVersionUnusable, ChangeOldVersionMissing, ChangeOldVersionsDropped,
+	ChangeBackupPicturesUnknown, ChangeBackupPictureGone, ChangeBackupNotRecorded, ChangeBackupTime,
+	ChangeFileNotCarried, ChangeNoticeFieldNotCarried, ChangeAtticListDamaged, ChangeNoticesDamaged,
+	ChangeBackupPictureUnsure, ChangeCategoryMerged, ChangeOldNoticeEnded, ChangeBackgroundsListDamaged,
+	// 2.4, the upgrade
+	ChangeOldFileNotRemoved, ChangeCopyUnchecked, ChangeCopyNotRemoved, ChangeSpaceNotGivenBack,
+}
+
 // changeReasonKeys is every reason a listing line can carry: each file's reason keys (the reason… constants)
 // and the removed-pictures reasons a picture at another website can't be copied for. TestEveryReasonIsListed
 // fails for a reason constant missing here.
@@ -20,7 +47,7 @@ var changeReasonKeys = []string{
 	reasonConfidence, reasonCategoryUnknown, reasonBadPort, reasonFaviconGone, reasonBaseUnknown, reasonEmptySignature,
 	reasonSyslogUnusable, reasonTestBuildAddress, reasonDateUnreadable, reasonNotAFile, reasonNothingUsed, reasonNoRecord,
 	reasonRecordUnreadable, reasonTimeFromFile, reasonPictureColour, reasonCategoryToUploads, reasonEmptyFile, reasonNotAddress,
-	reasonZoneUnknown, reasonLeftHere, reasonDiskFull, reasonVacuumFailed, reasonCopyMissing, reasonCopyDamaged,
+	reasonZoneUnknown, reasonThisStart, reasonEarlierStop, reasonDiskFull, reasonVacuumFailed, reasonCopyMissing, reasonCopyDamaged,
 	reasonOldUnreadable, reasonChangedSince, reasonUnsure,
 }
 
@@ -33,6 +60,9 @@ func ChangeReasons() []string {
 func PlaceKinds() []string {
 	return uniqueSorted(append([]string{PlaceDashboard, PlaceTab}, ItemKinds...))
 }
+
+// ShowsNowChoices are what can show in place of a removed picture (upgrade_changes.shows_now).
+var ShowsNowChoices = []string{reasonGenericIcon, reasonBehind, reasonSlideGone, reasonSlideshowEmpty}
 
 // PlaceParts are the parts of a thing a line can be about (empty: the thing itself).
 var PlaceParts = []string{PartBackground, PartColourBackground}

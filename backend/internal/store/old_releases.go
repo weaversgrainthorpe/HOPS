@@ -1,6 +1,9 @@
 package store
 
-import "strings"
+import (
+	"path"
+	"strings"
+)
 
 // What released HOPS wrote by itself (phase 2.2): the facts the upgrade needs about each release and
 // that no code of today's HOPS still holds, copied once from each release's own text (git tags, named
@@ -263,4 +266,25 @@ func oldPictureOrigin(oldID string) string {
 		return AddedByAddress
 	}
 	return AddedByUpload
+}
+
+// originOf is how the picture at an old address came into list ("icons" or "backgrounds"): the one rule for every
+// phase (batch-2 review, W1). A picture at another website came from an address; a picture kept inside the data
+// was an upload; a picture of yours is read from its old id as today's tag reads it (oldPictureOrigin). A
+// background never came by Discovery (it finds only icons), so a background on a found file is an upload.
+func originOf(list, address string) string {
+	lower := strings.ToLower(strings.TrimSpace(address))
+	o := AddedByUpload
+	switch {
+	case isOutside(address):
+		o = AddedByAddress
+	case strings.HasPrefix(lower, "data:"):
+	default:
+		base := path.Base(strings.SplitN(strings.SplitN(address, "?", 2)[0], "#", 2)[0])
+		o = oldPictureOrigin(strings.TrimSuffix(base, path.Ext(base)))
+	}
+	if list == "backgrounds" && !contains(BackgroundOrigins, o) {
+		return AddedByUpload
+	}
+	return o
 }

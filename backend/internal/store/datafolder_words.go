@@ -85,20 +85,6 @@ const (
 	emptyFileWords  = "was an empty file"
 )
 
-// dataFolderChangeKinds are this file's kinds, for the words test.
-var dataFolderChangeKinds = []string{ChangeListPictureMissing, ChangeListPictureMerged, ChangeListPictureUnusable,
-	ChangeListOutsideCopied, ChangeListOutsideRemoved, ChangeListOutsideBuiltIn, ChangePictureUseLost,
-	ChangeFileNotKept, ChangeOldVersionUnusable, ChangeOldVersionMissing, ChangeOldVersionsDropped,
-	ChangeBackupPicturesUnknown, ChangeBackupPictureGone, ChangeBackupNotRecorded, ChangeBackupTime,
-	ChangeFileNotCarried, ChangeNoticeFieldNotCarried, ChangeAtticListDamaged, ChangeNoticesDamaged,
-	ChangeBackupPictureUnsure, ChangeCategoryMerged, ChangeOldNoticeEnded, ChangeBackgroundsListDamaged}
-
-func init() {
-	ChangeKinds = append(ChangeKinds, dataFolderChangeKinds...)
-	oldEntryWords["background_categories"] = "the background category"
-	oldEntryWords["backgrounds"] = "the background"
-}
-
 // The reasons of this file's changes.
 const (
 	reasonNotAFile          = "not-a-file"
@@ -111,7 +97,6 @@ const (
 	reasonEmptyFile         = "empty-file"
 	reasonNotAddress        = "not-address"
 	reasonZoneUnknown       = "zone-unknown"
-	reasonLeftHere          = "left-here"
 )
 
 // notCarriedWhere names a folder of the old data folder as the admin knows it, and what happens to a file in
@@ -169,6 +154,16 @@ func removalWhy(reason string) string {
 	return "HOPS couldn't copy it"
 }
 
+// removalBracket is why a picture couldn't be copied, in brackets, after "HOPS couldn't copy it"; nothing when
+// there is no more to say than that (one wording for the lists and the dashboards, batch-2 review W3).
+func removalBracket(reason string) string {
+	why := removalWhy(reason)
+	if why == removalWhy("other") {
+		return ""
+	}
+	return " (" + why + ")"
+}
+
 // folderWords words this file's kinds; false for a kind that isn't one of them.
 func folderWords(c Change) (string, bool) {
 	name := quotedText(textOf(c.Old))
@@ -191,8 +186,8 @@ func folderWords(c Change) (string, bool) {
 	case ChangeListOutsideCopied:
 		return listWords(c.Field) + ": " + name + " came from another website" + file + "; HOPS now uses its own copy", true
 	case ChangeListOutsideRemoved:
-		return listWords(c.Field) + ": " + name + " came from another website" + file + " and HOPS couldn't copy it (" +
-			removalWhy(c.Reason) + "), so it was removed", true
+		return listWords(c.Field) + ": " + name + " came from another website" + file + " and HOPS couldn't copy it" +
+			removalBracket(c.Reason) + ", so it was removed", true
 	case ChangeListOutsideBuiltIn:
 		return listWords(c.Field) + ": " + name + " came from another website" + file + "; it is one of HOPS's own icons, so " +
 			"HOPS uses that", true
@@ -236,10 +231,6 @@ func folderWords(c Change) (string, bool) {
 		}
 		return w, true
 	case ChangeFileNotCarried:
-		if c.Reason == reasonLeftHere {
-			return "HOPS couldn't remove the file " + name + " it left in its data folder when it last stopped while " +
-				"copying pictures in. It tries again each time it starts; if it stays, delete it on Settings › Backups", true
-		}
 		where, fate := notCarriedWhere(c.Field)
 		if c.Count > 1 {
 			return fmt.Sprintf("%d files or folders in %s, such as %s, aren't ones HOPS knows, so they weren't kept in "+

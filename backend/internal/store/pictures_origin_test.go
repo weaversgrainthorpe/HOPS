@@ -194,13 +194,13 @@ func TestOldTablesSetOrigin(t *testing.T) {
 		`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('upload-1', 'Uploaded', '', 'media', '/icons/upload-1.png', 0)`,
 		`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('9f8e7d', 'Plain', '', 'media', '/icons/9f8e7d.png', 0)`)
 	out := mustUpgradeOld(t, db, OldHOPS2)
-	want := map[string]string{"found-0a1b": AddedByDiscovery, "addr-2c3d": AddedByAddress, "upload-1": AddedByUpload, "9f8e7d": AddedByUpload}
+	want := map[string]string{"Found": AddedByDiscovery, "Addressed": AddedByAddress, "Uploaded": AddedByUpload, "Plain": AddedByUpload}
 	if len(out.YourIconPictures) != len(want) {
 		t.Fatalf("%+v", out.YourIconPictures)
 	}
 	for _, p := range out.YourIconPictures {
-		if p.AddedBy != want[p.OldID] {
-			t.Errorf("%s: AddedBy %q, want %q", p.OldID, p.AddedBy, want[p.OldID])
+		if p.AddedBy != want[p.Name] {
+			t.Errorf("%s: AddedBy %q, want %q", p.Name, p.AddedBy, want[p.Name])
 		}
 	}
 }

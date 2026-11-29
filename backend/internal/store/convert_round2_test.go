@@ -36,32 +36,39 @@ func TestRound2DataPictureNamedAfterItsPlace(t *testing.T) {
 	}
 }
 
-// R2-2: a stored change never holds a picture's data: a marker with its size and fingerprint.
+// R2-2 (rewritten for how a change is now stored, batch-2 review W2): a stored listing line never holds a
+// picture's data, only its size; and no value is stored as words.
 func TestRound2NoPictureDataInAChange(t *testing.T) {
 	big := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes(strings.Repeat("x", 4000)))
 	got := mustConvert(t, doc3(t, link("a", "0", `"iconUrl": "`+big+`"`)+", "+
 		link("b", "4", `"noIcon": true, "iconUrl": "`+big+`"`)+", "+link("c", "8", `"iconUrl": "data:image/png;base64,@@bad@@"`), ""), nil)
-	for _, c := range got.conv.Changes {
-		b, _ := json.Marshal(c)
-		if strings.Contains(string(b), "base64") || len(b) > 600 {
-			t.Errorf("a change holds a picture's data (%d bytes): %.200s", len(b), b)
-		}
-	}
 	if len(got.conv.Changes) < 3 {
 		t.Fatalf("%d changes, want the three pictures listed: %+v", len(got.conv.Changes), got.conv.Changes)
 	}
+	db := created(t)
+	roundTrip(t, db, got.conv.Changes)
+	if n := count(t, db, `SELECT count(*) FROM upgrade_changes WHERE old_value LIKE '%base64%' OR new_value LIKE '%base64%'
+  OR length(old_value) > 200`); n != 0 {
+		t.Fatalf("%d lines hold a picture's data", n)
+	}
+	if n := count(t, db, `SELECT count(*) FROM upgrade_changes WHERE old_kind = 'picture-data' AND old_value GLOB '[0-9]*'`); n == 0 {
+		t.Fatal("no picture kept inside the data stored by its size")
+	}
+	if n := count(t, db, `SELECT count(*) FROM upgrade_changes WHERE old_value LIKE '%kept inside%'`); n != 0 {
+		t.Fatal("a picture's mark stored as words")
+	}
 }
 
-// R2-3: columns and rows are stored as data, not as text like "2×none".
+// R2-3 (rewritten, W2): columns and rows are stored as numbers, never as words like "2 across, 3 down", and
+// worded only when shown.
 func TestRound2SizesAsData(t *testing.T) {
 	got := mustConvert(t, doc3(t, folder3("f", "0", `"maxTiles": {"cols": 2, "rows": 3}`, ""), ""), nil)
 	c := changeOf(t, got, "f", "maxTiles")
-	if _, isText := c.Old.(string); isText {
-		t.Fatalf("stored as text: %#v", c.Old)
-	}
-	b, _ := json.Marshal(c)
-	if !strings.Contains(string(b), `"cols":2`) || !strings.Contains(string(b), `"rows":3`) {
-		t.Fatalf("%s", b)
+	db := created(t)
+	lines := roundTrip(t, db, []Change{c})
+	wantRows(t, db, `SELECT old_kind || ' ' || old_value FROM upgrade_changes`, "per-page 2,3")
+	if len(lines) != 1 || lines[0].Subject != c.Words() || !strings.Contains(lines[0].Detail, "(cols 2, rows 3)") {
+		t.Fatalf("%+v", lines)
 	}
 }
 

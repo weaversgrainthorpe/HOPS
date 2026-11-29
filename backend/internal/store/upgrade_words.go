@@ -14,6 +14,9 @@ const (
 	// ChangeCopyUnchecked: an old picture file (Old) HOPS kept where it was (Reason why): its copy in pictures/
 	// (New) missing or damaged, the file unreadable or changed since it was read, or a resumed tidy unsure.
 	ChangeCopyUnchecked = "copy-unchecked"
+	// ChangeCopyNotRemoved: a temporary copy of a picture from another website (Old, its file) HOPS couldn't
+	// remove: made at this start, or left by a start that stopped while copying (Reason which; batch-2 review W9).
+	ChangeCopyNotRemoved = "copy-not-removed"
 	// ChangeSpaceNotGivenBack: the old data's space in the database wasn't given back (Reason why).
 	ChangeSpaceNotGivenBack = "space-not-given-back"
 )
@@ -34,6 +37,12 @@ const (
 	reasonUnsure        = "unsure"
 )
 
+// The reasons of ChangeCopyNotRemoved: which start made the copy.
+const (
+	reasonThisStart   = "this-start"
+	reasonEarlierStop = "earlier-stop"
+)
+
 // The upgrade's notices.
 const (
 	// upgradeNoticeKind: the listing (design §5.3), one per release upgraded to (its subject).
@@ -43,25 +52,6 @@ const (
 	// back; each a listing line.
 	filesNotRemovedKind = "files-not-removed"
 )
-
-func init() {
-	ChangeKinds = append(ChangeKinds, ChangeOldFileNotRemoved, ChangeCopyUnchecked, ChangeSpaceNotGivenBack)
-	// About the data (decision 10; controller, review 1, #4): the listing travels with the data it describes, so a
-	// restore brings the restored data's listing and drops the replaced one.
-	noticeKinds[upgradeNoticeKind] = NoticeKind{AboutData, func(n ShownNotice) string {
-		w := "HOPS " + n.Subject + " changed how it stores your data"
-		if n.Subject == "" {
-			w = "HOPS changed how it stores your data"
-		}
-		if len(n.Items) > 0 {
-			w += ". Here is everything that changed, and anything it couldn't keep"
-		}
-		return w
-	}}
-	noticeKinds[filesNotRemovedKind] = NoticeKind{AboutInstall, func(n ShownNotice) string {
-		return "HOPS couldn't finish tidying up some old files. Each one is listed, with what to do"
-	}}
-}
 
 // upgradeWords words this file's kinds; false for a kind that isn't one of them.
 func upgradeWords(c Change) (string, bool) {
@@ -89,6 +79,13 @@ func upgradeWords(c Change) (string, bool) {
 		}
 		return "HOPS's own copy of " + what + " " + state + ", so HOPS kept the old file where it was. " +
 			copyLostWords(textOf(c.Old)), true
+	case ChangeCopyNotRemoved:
+		when := "at this start, while copying in the pictures your old data held at other websites"
+		if c.Reason == reasonEarlierStop {
+			when = "when it last stopped while copying pictures in from other websites"
+		}
+		return "HOPS couldn't remove a temporary copy of a picture it made " + when + ". HOPS doesn't use it, and " +
+			"tries again each time it starts; if it stays, delete it on Settings › Backups (Details name it)", true
 	case ChangeSpaceNotGivenBack:
 		if c.Reason == reasonDiskFull {
 			return "The disk HOPS keeps its data on hadn't room for HOPS to give back the space its old data took. " +

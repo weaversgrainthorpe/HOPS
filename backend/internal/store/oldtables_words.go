@@ -52,12 +52,6 @@ const (
 	ChangeStatusFresh = "status-fresh"
 )
 
-// oldTableChangeKinds are this file's kinds, for the words test (ChangeKinds holds them too).
-var oldTableChangeKinds = []string{ChangeSettingDefault, ChangeSettingsAtDefault, ChangeSettingClamped,
-	ChangeSettingDropped, ChangeSettingMoved, ChangeBuiltInKept, ChangeEntryMerged, ChangeEntryDropped,
-	ChangeEntryFixed, ChangeScansCleared, ChangeNotCarried, ChangeNoticeDropped, ChangeOldTableMissing,
-	ChangeOldTableEmpty, ChangeNoAdmin, ChangeStatusFresh}
-
 // The reasons of this file's changes.
 const (
 	reasonSyslogOff        = "syslog-off"
@@ -88,6 +82,7 @@ const (
 var oldEntryWords = map[string]string{
 	"users": "the user name", "server_secrets": "HOPS's secret key", "icon_categories": "the icon category",
 	"icons": "the icon", "user_detectors": "the detector",
+	"background_categories": "the background category", "backgrounds": "the background",
 }
 
 // settingLabel is a setting as its row names it, in quotes; a key HOPS doesn't know reads as itself.

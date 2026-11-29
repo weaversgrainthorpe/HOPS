@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -196,5 +197,47 @@ func TestARestoreBringsTheRestoredDatasListing(t *testing.T) {
 	// A backup keeps its data's listing (the scrub leaves out only notices about the install).
 	if !slices.Contains(installKinds(), filesNotRemovedKind) || slices.Contains(installKinds(), upgradeNoticeKind) {
 		t.Fatalf("install kinds %v", installKinds())
+	}
+}
+
+// Batch-2 review W3, W4: an outside picture that couldn't be copied says why in one wording, in the lists and on
+// the dashboards alike; one spelling per reason; what shows now in its own column, never in reason or new_value.
+func TestOneWordingAndOneReasonList(t *testing.T) {
+	shortBudget(t)
+	in := oldInstall(t, "3.2-dev", "")
+	const lost = "https://fail.example.com/lost.png"
+	execScript(t, in.db, `UPDATE icons SET image_url = '`+lost+`' WHERE id = 'upload-2'`)
+	raw, err := json.Marshal(docJSON(t, `{"schemaVersion": 3, "layoutVersion": 3, "dashboards": [{"id": "d", "name": "Home",
+		"path": "/home", "tabs": [{"id": "t", "name": "Main", "iconUrl": "`+lost+`", "root": {"columns": 48, "children": []}}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, in.db, `INSERT INTO config (id, data) VALUES (1, ?)`, string(raw))
+	in.mustUpgrade()
+	why := "HOPS couldn't copy it (the website said it isn't there), so it was removed"
+	if !listed(t, in.db, `Your icons: "Outside" came from another website (`+lost+`) and `+why) ||
+		!listed(t, in.db, `its icon came from another website (`+lost+`) and `+why+`; it now shows HOPS's generic icon`) {
+		t.Fatalf("%q", listing(t, in.db))
+	}
+	wantRows(t, in.db, `SELECT reason || ' ' || shows_now FROM upgrade_changes WHERE kind = 'outside-removed'`, "site-error generic-icon")
+	reasons := ChangeReasons()
+	if slices.Contains(reasons, "not-a-picture") || !slices.Contains(reasons, "not-picture") {
+		t.Fatalf("two spellings of one reason: %v", reasons)
+	}
+	for _, r := range ShowsNowChoices {
+		if n := count(t, in.db, `SELECT count(*) FROM upgrade_changes WHERE reason = ? OR new_value = ?`, r, r); n != 0 {
+			t.Fatalf("what shows now (%s) stored outside its column", r)
+		}
+	}
+}
+
+// Batch-2 review W15: a detector with no name is listed without its old id (which only Details show), as a
+// category with no name is.
+func TestANamelessDetectorIsListedWithoutItsID(t *testing.T) {
+	db := oldDB(t, "v3.1.0", adminRow, `INSERT INTO user_detectors (id, name, icon, ports, paths, confidence) VALUES ('17', '', '', '[80]', '["/"]', 'low')`)
+	out := mustUpgradeOld(t, db, OldHOPS3)
+	c := changesOf(out, ChangeEntryDropped)
+	if len(c) != 1 || strings.Contains(c[0].Words(), "17") || !strings.Contains(c[0].Detail(), "17") {
+		t.Fatalf("%+v: %q / %q", c, c[0].Words(), c[0].Detail())
 	}
 }

@@ -40,7 +40,7 @@ import (
 //     now which pictures/<sha256>.<ext>, with its fingerprint), so phase 2.4 can check each copy and only
 //     then remove the old files.
 //
-// Only released shapes are read (R22). Unwired: nothing in HOPS calls it yet (phase 2.4 does).
+// Only released shapes are read (R22). The start-up upgrade runs it (upgrade.go; wired into HOPS in phase 3.1).
 
 // dataFolderUnreadable: part of the data folder couldn't be read (which, in Details).
 const dataFolderUnreadable = "HOPS couldn't read part of the folder it keeps its data in, so it changed nothing and " +
@@ -433,9 +433,9 @@ func (df *DataFolder) readBackups() error {
 		} else if m := oldBackupName.FindStringSubmatch(name); m != nil {
 			// The released HOPS named it in the computer's own zone: with no zone known, the file's time is used
 			// and that is said as it is (the name itself is fine).
-			if computerZone() == "" {
+			if zone := computerZone(); zone == "" {
 				b.timeFrom = reasonZoneUnknown
-			} else if ms, ok := hopstime.ParseOldLocalStamp(m[1]); ok {
+			} else if ms, ok := hopstime.ParseOldLocalStampIn(m[1], zone); ok { // the zone decided here (W16)
 				b.madeAt = ms
 			}
 			switch r := m[2]; {
@@ -496,8 +496,9 @@ func (df *DataFolder) readBackups() error {
 var releasedNoticeFields = map[string]bool{"restore": true, "ceiling": true, "recovered": true, "images": true, "index": true}
 
 // releasedTopNames are the names a released HOPS keeps at the top of its data folder: what this phase reads,
-// the database and its SQLite files, the safe-mode port file (a named exception), a restore's working files
-// (phase 2.4 handles them) and the new pictures folder.
+// the database and its SQLite files, the safe-mode port file (a named exception) and a restore's working files
+// (left where they are: a restore staged by the old HOPS is applied by the restore code). pictures/ is read
+// on its own (readNewPictures).
 var releasedTopNames = map[string]bool{
 	"hops.db": true, "hops.db-wal": true, "hops.db-shm": true, "hops.db-journal": true,
 	oldBackgroundsList: true, oldIconsDir: true, oldBackgroundsDir: true, oldAtticDir: true, oldBackupsDir: true,

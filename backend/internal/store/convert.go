@@ -27,7 +27,7 @@ import (
 //     configdoc.MigrateV2WithLayout (MigrateV2Full with its closing layout report), 3.0/3.1 (layout 2)
 //     through configdoc.UpgradeLayout, each checked by its own verifier, to today's 3.2 form (layout
 //     3). 3.2 development data enters there (decision 11). R22: no other form has code of its own.
-//   - The last step (ConvertDocument) turns that one form into the model: kinds; icons and
+//   - The last step (convertDocument) turns that one form into the model: kinds; icons and
 //     backgrounds to pointers, a picture of yours through the one door (pictures.go); backgrounds to
 //     choices; decision 4's hidden values dropped; the 2.x leftovers removed; an old folder colour
 //     background turned into the folder's colour (ruling "folder colour"); colours to #rgb/#rrggbb or
@@ -41,7 +41,7 @@ import (
 //     checked with the rules a Save keeps. ConvertAndSave does the pictures and every dashboard inside
 //     the one transaction it is given, so a refusal or a failure anywhere leaves nothing written.
 //
-// Unwired: nothing in HOPS calls it yet (phase 2.4 runs it at start-up, 3.9 on an import).
+// The start-up upgrade runs it (upgrade.go; wired into HOPS in phase 3.1); an import will (3.9).
 
 // OldPicture is a picture an old reference points at.
 type OldPicture struct {
@@ -56,6 +56,9 @@ type OldPicture struct {
 	// Unusable, when set, is why the picture can't be kept (reasonNotAddress, reasonEmptyFile,
 	// reasonNotAPicture): the converter removes it and lists it with that reason, worded as everywhere else.
 	Unusable string
+	// NotCopied, for a picture at another website that isn't there (found false), is why the one-time copy
+	// didn't bring it in (one of RemovalReasons; "" when HOPS didn't try).
+	NotCopied string
 }
 
 // OldPictures finds what an old picture reference points at, without fetching anything: a picture
@@ -151,7 +154,7 @@ func dropUnpairedScripts(ctx context.Context, q querier, d *Dashboard) ([]Change
 }
 
 // ConvertAny converts a dashboards document of any released form (2.x, 3.0/3.1, or 3.2's own): the
-// middle step (CurrentForm), then ConvertDocument. It doesn't change doc.
+// middle step (CurrentForm), then convertDocument. It doesn't change doc.
 func ConvertAny(doc configdoc.Obj, add *Adder, pics OldPictures) (*Converted, error) {
 	current, middle, err := CurrentForm(doc)
 	if err != nil {
@@ -301,20 +304,10 @@ func layoutChanges(lu configdoc.LayoutUpgrade) []Change {
 	return out
 }
 
-// conversion is ConvertDocument's result with what ConvertAny needs besides.
+// conversion is convertDocument's result with what ConvertAny needs besides.
 type conversion struct {
 	Converted
 	placeOf map[string]Place // an id → its place
-}
-
-// ConvertDocument converts a 3.2-form (layout 3) document: see the top of this file. Pictures of yours
-// go in through add (the caller's WithPictures transaction); built-ins are keys.
-func ConvertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*Converted, error) {
-	out, err := convertDocument(doc, add, pics)
-	if err != nil {
-		return nil, err
-	}
-	return &out.Converted, nil
 }
 
 const v2CustomCSSKey = configdoc.V2CustomCSS
@@ -1056,7 +1049,7 @@ func (c *converter) builtInIcon(x *rd, field, key, gone string) string {
 	}
 	if !ok {
 		ch := x.change(ChangeBuiltInMissing, field)
-		ch.Old, ch.Reason = key, gone
+		ch.Old, ch.ShowsNow = key, gone
 		c.note(ch)
 		return ""
 	}
@@ -1084,7 +1077,7 @@ func (c *converter) picture(x *rd, field, list, old, gone string) string {
 			return presetPrefix + f
 		}
 		ch := x.change(ChangeBuiltInMissing, field)
-		ch.Old, ch.Reason = old, gone
+		ch.Old, ch.ShowsNow = old, gone
 		c.note(ch)
 		return ""
 	}
@@ -1098,11 +1091,7 @@ func (c *converter) picture(x *rd, field, list, old, gone string) string {
 		ch := r.change
 		ch.Place, ch.ID, ch.Field, ch.Old = x.place, x.id, field, fact(ch.Old)
 		if r.ref == "" {
-			if ch.Kind == ChangePictureUnusable {
-				ch.New = gone // its Reason says why it couldn't be used
-			} else {
-				ch.Reason = gone
-			}
+			ch.ShowsNow = gone // its Reason, when it has one, says why
 		}
 		c.note(ch)
 	}
@@ -1170,11 +1159,11 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 			return resolved{}
 		}
 		if !found {
-			kind := ChangePictureMissing
 			if outside {
-				kind = ChangeOutsideRemoved
+				// Why the one-time copy didn't bring it in, as the lists say it (batch-2 review, W3).
+				return resolved{change: Change{Kind: ChangeOutsideRemoved, Old: old, Reason: pic.NotCopied}}
 			}
-			return resolved{change: Change{Kind: kind, Old: old}}
+			return resolved{change: Change{Kind: ChangePictureMissing, Old: old}}
 		}
 		if pic.Unusable != "" {
 			return resolved{change: Change{Kind: ChangePictureUnusable, Old: old, Reason: pic.Unusable}}
@@ -1195,7 +1184,7 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 			name = "Picture"
 		}
 	}
-	in := NewPicture{Bytes: pic.Bytes, Name: name, AddedBy: oldRefOrigin(old)}
+	in := NewPicture{Bytes: pic.Bytes, Name: name, AddedBy: originOf(list, old)}
 	var added *Added
 	var err error
 	if list == "icons" {
@@ -1221,22 +1210,6 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 		r.change = Change{Kind: ChangePictureFromData, Old: old, New: added.Name}
 	}
 	return r
-}
-
-// oldRefOrigin is how the picture at old reference came in, from its old id (the file name without its
-// ending) as today's tag reads it (oldPictureOrigin). A picture at another website is the copy the one-time
-// pass made of it, which today's pass names addr- (api/icons_web_copy.go, api/backgrounds_web_copy.go):
-// From address. A picture kept inside the data (data:) has no old id: an upload, as today's tag shows it.
-func oldRefOrigin(old string) string {
-	lower := strings.ToLower(old)
-	switch {
-	case isOutside(old):
-		return AddedByAddress
-	case strings.HasPrefix(lower, "data:"):
-		return AddedByUpload
-	}
-	base := path.Base(strings.SplitN(strings.SplitN(old, "?", 2)[0], "#", 2)[0])
-	return oldPictureOrigin(strings.TrimSuffix(base, path.Ext(base)))
 }
 
 // convertFailed: the conversion couldn't finish, so nothing was changed.
@@ -1420,8 +1393,8 @@ func (c *converter) background(x *rd, folder bool) *Background {
 			// Every picture gone (or none there): what's behind shows, never an empty slideshow, and the
 			// words of each picture removed say so.
 			for i := first; i < len(c.changes); i++ {
-				if c.changes[i].Reason == reasonSlideGone {
-					c.changes[i].Reason = reasonSlideshowEmpty
+				if c.changes[i].ShowsNow == reasonSlideGone {
+					c.changes[i].ShowsNow = reasonSlideshowEmpty
 				}
 			}
 			if len(imgs) == 0 {

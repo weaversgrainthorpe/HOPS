@@ -46,6 +46,13 @@ const oldFileStampLayout = "2006-01-02_15-04-05"
 // guessing a zone.
 func ParseOldLocalStamp(s string) (int64, bool) {
 	name, _ := ComputerZone()
+	return ParseOldLocalStampIn(s, name)
+}
+
+// ParseOldLocalStampIn is ParseOldLocalStamp in the zone named zone (the one its caller decided on); false when
+// zone is "" or not a zone.
+func ParseOldLocalStampIn(s, zone string) (int64, bool) {
+	name := zone
 	if name == "" {
 		return 0, false
 	}

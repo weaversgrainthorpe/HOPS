@@ -21,8 +21,8 @@ import (
 // R4 in the words: no colour code, no picture's data, no raw fraction (an opacity reads as a percent),
 // no Go formatting, a long reference shortened.
 //
-// Unwired (phase 2.1): nothing raises the upgrade-changes notice yet; the start-up upgrade (phase 2.4)
-// does, from these.
+// The start-up upgrade (upgrade.go) keeps each as an upgrade_changes row of its upgrade-changes notice
+// (upgrade_changes.go), worded by WordsFor each time it is shown.
 
 // The kinds of change, one per group of design §5.3 (and the groups the middle step, configdoc's
 // MigrateV2WithLayout and UpgradeLayout, reports).
@@ -95,16 +95,6 @@ const (
 	ChangeTextColourCleared = "text-colours-cleared"
 )
 
-// ChangeKinds is every kind, for the words test.
-var ChangeKinds = []string{ChangeHidden, ChangeLeftovers, ChangeClamped, ChangeRounded, ChangeColourWritten,
-	ChangeColourDropped, ChangeFolderColour, ChangeFolderColourDropped, ChangePictureMerged, ChangePictureMissing,
-	ChangePictureUnusable, ChangePictureFromData, ChangeOutsideCopied, ChangeOutsideRemoved, ChangeOutsideBuiltIn,
-	ChangeBuiltInMissing, ChangeUnknownValue, ChangeNoAddress, ChangeOldName, ChangeUnknownField, ChangeAddressGiven,
-	ChangeNoDashboards, ChangeRenamed, ChangeSizeSet, ChangeV2Setting, ChangeFolderGrown, ChangeInnerClosed,
-	ChangeTextColourCleared, ChangeScriptNoComputer}
-
-func init() { ChangeKinds = append(ChangeKinds, oldTableChangeKinds...) } // the old tables' kinds (oldtables_words.go)
-
 // Place is where a change is, as the names the admin knows (values, not a sentence).
 type Place struct {
 	// Kind: PlaceDashboard, PlaceTab, or an item kind (KindLink, KindFolder…); "" = the whole data.
@@ -157,6 +147,9 @@ type Change struct {
 	ID string `json:"id,omitempty"`
 	// Cause is the raw technical cause of something that went wrong (an error's own words): Details only.
 	Cause string `json:"cause,omitempty"`
+	// ShowsNow is what shows in place of a picture that was removed (one of ShowsNowChoices; "" when nothing
+	// was removed): one column for it, beside the reason why (batch-2 review, W4).
+	ShowsNow string `json:"showsNow,omitempty"`
 	// Shortened: a value was too long to keep whole, so HOPS kept its start (read back from a stored listing).
 	Shortened bool `json:"shortened,omitempty"`
 }
@@ -208,7 +201,10 @@ func plainValue(v any) string {
 	case nil:
 		return "-"
 	case string:
-		return refShort(t)
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(t)), "data:") {
+			return "data:…" // a picture's data, never shown or kept
+		}
+		return t
 	case bool:
 		return strconv.FormatBool(t)
 	case int:
@@ -286,7 +282,7 @@ const (
 	reasonReadBehind    = "read-behind"
 	reasonReadGlobal    = "read-global"
 	// A picture HOPS can't use (ChangePictureUnusable).
-	reasonNotAPicture = "not-a-picture"
+	reasonNotAPicture = "not-picture" // one spelling with the removed-pictures reason (batch-2 review, W4)
 	reasonUnreadable  = "unreadable"
 	reasonTooBig      = "too-big"
 	// The folder colour ruling.
@@ -470,7 +466,7 @@ func WordsFor(c Change) string {
 	case ChangePictureMerged:
 		return at + pictureWhat(c.Field) + " was the same picture as " + quotedText(textOf(c.New)) + ", so HOPS uses that one"
 	case ChangePictureMissing:
-		return at + pictureWhat(c.Field) + refInBrackets(c.Old) + " wasn't in HOPS's data folder, so it was removed; " + reason
+		return at + pictureWhat(c.Field) + refInBrackets(c.Old) + " wasn't in HOPS's data folder, so it was removed; " + showsNow(c)
 	case ChangePictureUnusable:
 		why := "isn't a picture HOPS can use"
 		switch c.Reason {
@@ -483,22 +479,20 @@ func WordsFor(c Change) string {
 		case reasonEmptyFile:
 			why = emptyFileWords
 		}
-		gone := changeReasonWords[textOf(c.New)]
-		if gone == "" {
-			gone = changeReasonWords[reasonGenericIcon]
-		}
-		return at + pictureWhat(c.Field) + refInBrackets(c.Old) + " " + why + ", so it was removed; " + gone
+		return at + pictureWhat(c.Field) + refInBrackets(c.Old) + " " + why + ", so it was removed; " + showsNow(c)
 	case ChangePictureFromData:
 		return at + pictureWhat(c.Field) + " was kept inside the old data; it is now " + quotedText(textOf(c.New)) +
 			" in Your " + map[bool]string{true: "backgrounds", false: "icons"}[c.Field == "value" || c.Field == "images"]
 	case ChangeOutsideCopied:
 		return at + pictureWhat(c.Field) + " came from another website" + refInBrackets(c.Old) + "; HOPS now uses its own copy, " + quotedText(textOf(c.New))
 	case ChangeOutsideRemoved:
-		return at + pictureWhat(c.Field) + " came from another website" + refInBrackets(c.Old) + " and HOPS couldn't copy it, so it was removed; " + reason
+		// One wording with the lists' (batch-2 review, W3): why it couldn't be copied, then what shows now.
+		return at + pictureWhat(c.Field) + " came from another website" + refInBrackets(c.Old) + " and HOPS couldn't copy it" +
+			removalBracket(c.Reason) + ", so it was removed; " + showsNow(c)
 	case ChangeOutsideBuiltIn:
 		return at + pictureWhat(c.Field) + " came from another website" + refInBrackets(c.Old) + "; it is one of HOPS's own icons, so HOPS uses that"
 	case ChangeBuiltInMissing:
-		return at + pictureWhat(c.Field) + " " + quotedText(refShort(textOf(c.Old))) + " isn't one this HOPS has, so it was removed; " + reason
+		return at + pictureWhat(c.Field) + " " + quotedText(refShort(textOf(c.Old))) + " isn't one this HOPS has, so it was removed; " + showsNow(c)
 	case ChangeUnknownValue:
 		w := at + what + " held a value HOPS doesn't know"
 		if v := sizeWords(c.Old); v != "" {
@@ -561,6 +555,14 @@ func WordsFor(c Change) string {
 }
 
 func textOf(v any) string { s, _ := v.(string); return s }
+
+// showsNow words what shows in place of a removed picture (HOPS's generic icon when it isn't said).
+func showsNow(c Change) string {
+	if w := changeReasonWords[c.ShowsNow]; w != "" {
+		return w
+	}
+	return changeReasonWords[reasonGenericIcon]
+}
 
 // noteHides are the reasons a note's own shape hides a value.
 var noteHides = map[string]bool{reasonPinnedOnly: true, reasonTapedOnly: true, reasonBubbleOnly: true, reasonStickyOnly: true}

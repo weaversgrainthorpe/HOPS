@@ -23,12 +23,11 @@ import (
 //
 // Reading and writing are two steps because the new tables take some of the old tables' names (icons,
 // sessions, helpers…): the start-up upgrade (phase 2.4) reads, sets the old tables aside, makes the new ones
-// and writes, all in its one transaction. ConvertOldTables does the read and the write for a caller that
-// keeps the two apart itself.
+// and writes, all in its one transaction.
 //
 // Not read: config (the dashboards document: phase 2.1's converter), config_archive (owner: "Drop them"),
 // Discovery's scans (decision 8: cleared, and said), last_run_version (phase 2.4's version check).
-// Unwired: nothing in HOPS calls it yet (phase 2.4 does).
+// The start-up upgrade runs it (upgrade.go; wired into HOPS in phase 3.1).
 
 // An OldForm is which HOPS made the old database, as phase 2.4 finds it (design §5.1): it decides the
 // defaults of decision 6 and which tables are expected.
@@ -298,9 +297,6 @@ type OldConverted struct {
 	// aren't carried (owner, 2026-11-29, NC1: "Start fresh, and say so"); data_facts.status_tracking_since_at,
 	// which phase 2.4 writes with last_run_version.
 	StatusTrackingSince int64
-	// IconCategories is each old icon category's id → the category it is now, as a pointer ("yours:<id>" or a
-	// built-in's key), for the icons of yours that phase 2.3 brings in.
-	IconCategories map[string]string
 	// YourIconPictures are the icons of yours whose picture is a file in the old data folder: phase 2.3 brings
 	// each in through the one door, with its name and category.
 	YourIconPictures []OldIconPicture
@@ -311,7 +307,6 @@ type OldConverted struct {
 
 // OldIconPicture is one icon of yours whose picture is a file.
 type OldIconPicture struct {
-	OldID    string
 	Name     string
 	Category string // a pointer: "yours:<id>" or a built-in category's key
 	Address  string // the old image_url ("/icons/upload-1.png")
@@ -326,16 +321,6 @@ type OldPictureUse struct {
 	Address string // the old picture address ("/icons/upload-1.png")
 }
 
-// ConvertOldTables reads the old tables from old and writes them into the new tables in tx (which must
-// already hold the new schema), at now (HOPS's clock, ms).
-func ConvertOldTables(ctx context.Context, old querier, tx querier, form OldForm, now int64) (*OldConverted, error) {
-	d, err := ReadOldTables(ctx, old, form)
-	if err != nil {
-		return nil, err
-	}
-	return d.Write(ctx, tx, now)
-}
-
 // oldConv is one Write.
 type oldConv struct {
 	ctx context.Context
@@ -343,6 +328,9 @@ type oldConv struct {
 	d   *OldTables
 	now int64
 	out *OldConverted
+	// catPointers is each old icon category's id → the category it is now, as a pointer ("yours:<id>" or a
+	// built-in's key), for the icons of yours (each OldIconPicture carries its own).
+	catPointers map[string]string
 	// iconRows: built-in keys with a thin row this conversion made, and the old row's name that made it.
 	iconRows map[string]string
 }
@@ -357,7 +345,7 @@ func writeFailed(step string, err error) error { return failure(convertFailed, s
 // returned and the caller rolls the transaction back, so nothing is half written.
 func (d *OldTables) Write(ctx context.Context, q querier, now int64) (*OldConverted, error) {
 	c := &oldConv{ctx: ctx, q: q, d: d, now: now, iconRows: map[string]string{},
-		out: &OldConverted{IconCategories: map[string]string{}, StatusTrackingSince: now}}
+		catPointers: map[string]string{}, out: &OldConverted{StatusTrackingSince: now}}
 	c.tablesThere()
 	steps := []func() error{c.admin, c.secrets, c.settings, c.iconCategories, c.icons, c.detectors, c.onceRecords}
 	for _, step := range steps {
@@ -378,6 +366,9 @@ func (c *oldConv) tablesThere() {
 		}
 	}
 	for _, t := range normallyFilledOldTables {
+		if t == "users" {
+			continue // an empty one is said once, by the admin's own line (ChangeNoAdmin; batch-2 review W10)
+		}
 		if rows, ok := c.d.rows[t]; ok && len(rows) == 0 {
 			c.note(Change{Kind: ChangeOldTableEmpty, Field: t})
 		}

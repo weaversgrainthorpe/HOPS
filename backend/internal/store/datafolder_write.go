@@ -73,7 +73,7 @@ func (df *DataFolder) Write(ctx context.Context, tx *sql.Tx, add *Adder, old *Ol
 	r.Changes = append(r.Changes, df.changes...)
 	if outside != nil {
 		for _, n := range outside.leftovers {
-			r.note(Change{Kind: ChangeFileNotCarried, Old: n, Reason: reasonLeftHere})
+			r.note(Change{Kind: ChangeCopyNotRemoved, Old: n, Reason: reasonEarlierStop})
 		}
 	}
 	if old == nil {
@@ -262,7 +262,7 @@ func (r *FolderConverted) yourIcon(p OldIconPicture) error {
 	}
 	origin := p.AddedBy
 	if isOutside(addr) || !contains(PictureOrigins, origin) {
-		origin = oldRefOrigin(addr)
+		origin = originOf("icons", addr)
 	}
 	_, again := r.refs[refKey("icons", addr)]
 	a, u, err := r.bring("icons", addr, p.Name, cat, origin)
@@ -310,7 +310,7 @@ func (r *FolderConverted) iconFor(addr string) (string, *unkept, error) {
 			return appPrefix + file, nil, nil
 		}
 	}
-	a, u, err := r.bring("icons", addr, "", "", oldRefOrigin(addr))
+	a, u, err := r.bring("icons", addr, "", "", originOf("icons", addr))
 	if err != nil || a == nil {
 		return "", u, err
 	}
@@ -461,14 +461,6 @@ func (r *FolderConverted) categoryIconFrom(id int64, name, icon string) error {
 	return nil
 }
 
-// backgroundOrigin is how a background of yours at address came in (never Discovery: it brings only icons).
-func backgroundOrigin(address string) string {
-	if o := oldRefOrigin(address); contains(BackgroundOrigins, o) {
-		return o
-	}
-	return AddedByUpload
-}
-
 // backgroundsList brings in every entry of the backgrounds list, in its order (the oldest first).
 func (r *FolderConverted) backgroundsList() error {
 	if r.df.bgList == nil {
@@ -503,7 +495,7 @@ func (r *FolderConverted) backgroundsList() error {
 
 func (r *FolderConverted) oneBackground(addr, name, cat string) error {
 	_, again := r.refs[refKey("backgrounds", addr)] // the same file listed twice: one entry, listed as a merge
-	a, u, err := r.bring("backgrounds", addr, name, cat, backgroundOrigin(addr))
+	a, u, err := r.bring("backgrounds", addr, name, cat, originOf("backgrounds", addr))
 	if err != nil {
 		return err
 	}
@@ -618,7 +610,8 @@ func (p folderPictures) Picture(list, ref string) (OldPicture, bool, error) {
 		// Found, but not a picture HOPS can use: the converter lists it with this reason, worded as in the lists.
 		return OldPicture{Unusable: u.change}, true, nil
 	case u != nil:
-		return OldPicture{}, false, nil // not there (or not copied in): the converter removes it and lists it
+		// Not there (or not copied in): the converter removes it and lists it, with why for an outside one.
+		return OldPicture{NotCopied: u.removal}, false, nil
 	}
 	return OldPicture{Bytes: b}, true, nil
 }

@@ -170,10 +170,11 @@ func writeChanges(ctx context.Context, q querier, id int64, seq int, changes []C
 		ov, ok, oCut := storedValue(c.Old)
 		nv, nk, nCut := storedValue(c.New)
 		if _, err := q.ExecContext(ctx, `INSERT INTO upgrade_changes (notice_id, seq, kind, place_kind, place_id, place_name,
-  place_dashboard, place_tab, place_folder, place_part, field, reason, old_value, old_kind, new_value, new_kind, count,
-  detail, shortened) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, seq+i, c.Kind,
+  place_dashboard, place_tab, place_folder, place_part, field, reason, shows_now, old_value, old_kind, new_value, new_kind,
+  count, detail, shortened) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, seq+i, c.Kind,
 			nullText(c.Place.Kind), nullText(c.ID), nullText(c.Place.Name), nullText(c.Place.Dashboard),
 			nullText(c.Place.Tab), nullText(c.Place.Folder), nullText(c.Place.Part), nullText(c.Field), nullText(c.Reason),
+			nullText(c.ShowsNow),
 			ov, ok, nv, nk, nullCount(c.Count), nullText(c.Cause), boolInt(c.Shortened || oCut || nCut)); err != nil {
 			return failure(noticeFailed, "adding the upgrade's list", err)
 		}
@@ -207,7 +208,7 @@ func raiseListing(ctx context.Context, q querier, kind, subject string, at int64
 func readChanges(ctx context.Context, q querier) (map[int64][]Change, error) {
 	rows, err := q.QueryContext(ctx, `SELECT notice_id, kind, coalesce(place_kind, ''), coalesce(place_id, ''),
   coalesce(place_name, ''), coalesce(place_dashboard, ''), coalesce(place_tab, ''), coalesce(place_folder, ''),
-  coalesce(place_part, ''), coalesce(field, ''), coalesce(reason, ''), old_value, old_kind, new_value, new_kind,
+  coalesce(place_part, ''), coalesce(field, ''), coalesce(reason, ''), coalesce(shows_now, ''), old_value, old_kind, new_value, new_kind,
   coalesce(count, 0), coalesce(detail, ''), shortened FROM upgrade_changes ORDER BY notice_id, seq`)
 	if err != nil {
 		return nil, failure(noticeReadFailed, "reading the upgrade's lists", err)
@@ -220,7 +221,7 @@ func readChanges(ctx context.Context, q querier) (map[int64][]Change, error) {
 		var short int
 		var ov, ok, nv, nk sql.NullString
 		if err := rows.Scan(&id, &c.Kind, &c.Place.Kind, &c.ID, &c.Place.Name, &c.Place.Dashboard, &c.Place.Tab,
-			&c.Place.Folder, &c.Place.Part, &c.Field, &c.Reason, &ov, &ok, &nv, &nk, &c.Count, &c.Cause, &short); err != nil {
+			&c.Place.Folder, &c.Place.Part, &c.Field, &c.Reason, &c.ShowsNow, &ov, &ok, &nv, &nk, &c.Count, &c.Cause, &short); err != nil {
 			return nil, failure(noticeReadFailed, "reading a line of the upgrade's list", err)
 		}
 		c.Shortened = short == 1
@@ -241,12 +242,8 @@ func readChanges(ctx context.Context, q querier) (map[int64][]Change, error) {
 // upgradeDetail is the Details of the kinds about an old file: its whole path and the cause.
 func upgradeDetail(c Change) (string, bool) {
 	switch c.Kind {
-	case ChangeOldFileNotRemoved, ChangeCopyUnchecked, ChangeSpaceNotGivenBack:
+	case ChangeOldFileNotRemoved, ChangeCopyUnchecked, ChangeSpaceNotGivenBack, ChangeCopyNotRemoved:
 		return strings.Trim(textOf(c.Old)+": "+c.Cause, ": "), true
-	case ChangeFileNotCarried:
-		if c.Reason == reasonLeftHere && c.Cause != "" {
-			return textOf(c.Old) + ": " + c.Cause, true
-		}
 	}
 	return "", false
 }

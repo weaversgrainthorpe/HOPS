@@ -8,7 +8,7 @@ import (
 
 // Create makes every table of the schema in an empty database, all in one transaction: if any
 // statement fails (a table is already there, say), nothing is made, and the error names the table.
-// Nothing calls it yet (phase 1.1); the start-up upgrade will (phase 2.4).
+// The tests use it; the start-up upgrade makes the tables inside its own transaction (CreateIn).
 func Create(ctx context.Context, db *sql.DB) (err error) {
 	tables, err := Schema()
 	if err != nil {

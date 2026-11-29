@@ -101,6 +101,21 @@ var noticeKinds = map[string]NoticeKind{
 			", so they show as missing. Settings › Database › Check database lists each one, where it is used, and " +
 			"offers to remove it"
 	}},
+	// About the data (decision 10; controller, review 1, #4): the listing travels with the data it describes, so a
+	// restore brings the restored data's listing and drops the replaced one.
+	upgradeNoticeKind: {AboutData, func(n ShownNotice) string {
+		w := "HOPS " + n.Subject + " changed how it stores your data"
+		if n.Subject == "" {
+			w = "HOPS changed how it stores your data"
+		}
+		if len(n.Items) > 0 {
+			w += ". Here is everything that changed, and anything it couldn't keep"
+		}
+		return w
+	}},
+	filesNotRemovedKind: {AboutInstall, func(n ShownNotice) string {
+		return "HOPS couldn't finish tidying up some old files. Each one is listed, with what to do"
+	}},
 	"sample-added": {AboutData, func(n ShownNotice) string {
 		return "HOPS added the sample dashboard" + space(quotedOrNone(n.Subject)) + ". Change it or delete it as you like"
 	}},

@@ -372,7 +372,7 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 	// 7. After the commit.
 	if cerr := closeCopies(); cerr != nil {
 		for _, n := range copyLeftovers(u.dir) {
-			u.after = append(u.after, Change{Kind: ChangeFileNotCarried, Old: n, Reason: reasonLeftHere})
+			u.after = append(u.after, Change{Kind: ChangeCopyNotRemoved, Old: n, Reason: reasonThisStart, Cause: cerr.Error()})
 		}
 	}
 	tidied, err := tidyOldFiles(u.ctx, u.db, u.dir, u.df, u.plan, stoppedAt)
@@ -1063,7 +1063,7 @@ func tidyAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
 	var changes []Change
 	for _, n := range copyLeftovers(dir) {
 		if err := os.Remove(filepath.Join(dir, n)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			changes = append(changes, Change{Kind: ChangeFileNotCarried, Old: n, Reason: reasonLeftHere, Cause: err.Error()})
+			changes = append(changes, Change{Kind: ChangeCopyNotRemoved, Old: n, Reason: reasonEarlierStop, Cause: err.Error()})
 		}
 	}
 	// The old files: only while the upgrade's own tidy hasn't finished (a start stopped after the commit), so a

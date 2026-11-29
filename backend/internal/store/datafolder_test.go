@@ -263,7 +263,7 @@ func TestDataFolderListedFileMissing(t *testing.T) {
 		map[string]any{"id": "gone", "name": "Gone", "url": "/backgrounds/gone.jpg", "category": "uploaded"},
 	}})
 	old := &OldConverted{
-		YourIconPictures: []OldIconPicture{{OldID: "upload-1", Name: "Lost", Address: "/icons/lost.png", AddedBy: AddedByUpload}},
+		YourIconPictures: []OldIconPicture{{Name: "Lost", Address: "/icons/lost.png", AddedBy: AddedByUpload}},
 	}
 	prepare := func(db *sql.DB) {
 		mustExec(t, db, `INSERT INTO icon_categories (id, name, position) VALUES (7, 'Mine', 0)`)
@@ -439,7 +439,7 @@ func TestDataFolderBackups(t *testing.T) {
 	o.putJSON("backups/"+uploaded+".images.json", map[string]any{"version": 1, "images": map[string]string{"icons/u.png": fingerprint(staged)}})
 	o.put("backups/.images/"+uploaded+"/icons/u.png", staged)
 	o.put("backups/"+upgrade+".images.json", []byte(`{"version": 1, "images": `)) // damaged: as a release would call it
-	old := &OldConverted{YourIconPictures: []OldIconPicture{{OldID: "upload-1", Name: "A", Address: "/icons/a.png", AddedBy: AddedByUpload}}}
+	old := &OldConverted{YourIconPictures: []OldIconPicture{{Name: "A", Address: "/icons/a.png", AddedBy: AddedByUpload}}}
 	run := mustConvertFolder(t, o.read(), old, nil, nil, nil)
 
 	wantRows(t, run.db, `SELECT file_name || ' ' || reason || ' ' || pinned || ' ' || (added_at IS NOT NULL) FROM backups ORDER BY file_name`,
@@ -723,8 +723,8 @@ func TestDataFolderOutsidePictures(t *testing.T) {
 	o.putJSON("backgrounds.json", map[string]any{"images": []any{map[string]any{"id": "s", "name": "Sky", "url": bg}}})
 	df := o.read()
 	old := &OldConverted{
-		YourIconPictures: []OldIconPicture{{OldID: "x1", Name: "Broken", Address: bad, AddedBy: AddedByUpload},
-			{OldID: "x2", Name: "Good", Address: good, AddedBy: AddedByUpload}},
+		YourIconPictures: []OldIconPicture{{Name: "Broken", Address: bad, AddedBy: AddedByUpload},
+			{Name: "Good", Address: good, AddedBy: AddedByUpload}},
 		PictureUses: []OldPictureUse{{Table: IconCategories, RowID: 7, Address: bad}},
 	}
 	doc := bgDoc(t, bg, "", link("a", "0", `"iconUrl": "`+bad+`"`)+", "+
@@ -1234,4 +1234,17 @@ func TestDataFolderAtticUnknownVersions(t *testing.T) {
 	if got := run.of(ChangeOldVersionsDropped); len(got) != 0 || len(run.of(ChangeBackupPictureGone)) != 0 {
 		t.Fatalf("%+v", run.changes)
 	}
+}
+
+// Batch-2 review W16: an old backup's name is read in the zone the data folder's reading decided on, the same one
+// that decides "zone unknown", never another.
+func TestDataFolderBackupTimeInTheZoneDecided(t *testing.T) {
+	zoneForTest = func() string { return "Pacific/Auckland" }
+	t.Cleanup(func() { zoneForTest = nil })
+	o := newOldFolder(t)
+	const name = "hops-backup-2026-01-02_13-00-00_startup.db"
+	o.put("backups/"+name, []byte("SQLite format 3\x00"))
+	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
+	// 13:00 in Auckland (summer, UTC+13) on 2 January is 00:00 UTC.
+	wantRows(t, run.db, `SELECT made_at FROM backups WHERE file_name = '`+name+`'`, "1767312000000")
 }

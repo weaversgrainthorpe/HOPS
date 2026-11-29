@@ -47,11 +47,11 @@ var fixture = []string{
 	`INSERT INTO db_health VALUES (1, 1, 'sound', NULL, NULL, NULL)`,
 	`INSERT INTO notices VALUES (1, 'backup-failed', 'hops-backup-x', 1, 1, 1, 'disk full')`,
 	`INSERT INTO notice_items VALUES (1, 0, 'Plex', NULL)`,
-	`INSERT INTO upgrade_changes VALUES (1, 0, 'clamped', 'link', 'l1', 'Plex', 'Home', 'Main', 'Apps', 'background', 'opacity', 'too-big', '1.5', 'number', '1', 'number', 2, 'cause', 0),
-		(1, 1, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'true', 'yes-no', '2,-', 'per-page', NULL, NULL, 0),
-		(1, 2, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '26', 'picture-data', '4,4', 'size', NULL, NULL, 0),
-		(1, 3, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '26', 'picture-data', 'false', 'yes-no', NULL, NULL, 0),
-		(1, 4, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '1,2', 'size', '7', 'number', NULL, NULL, 0)`,
+	`INSERT INTO upgrade_changes VALUES (1, 0, 'clamped', 'link', 'l1', 'Plex', 'Home', 'Main', 'Apps', 'background', 'opacity', 'too-big', 'generic-icon', '1.5', 'number', '1', 'number', 2, 'cause', 0),
+		(1, 1, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'true', 'yes-no', '2,-', 'per-page', NULL, NULL, 0),
+		(1, 2, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '26', 'picture-data', '4,4', 'size', NULL, NULL, 0),
+		(1, 3, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '26', 'picture-data', 'false', 'yes-no', NULL, NULL, 0),
+		(1, 4, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '1,2', 'size', '7', 'number', NULL, NULL, 0)`,
 	`INSERT INTO once_done VALUES ('first-start', 1)`,
 	`INSERT INTO data_facts VALUES (1, '3.2.0', 1)`,
 	`INSERT INTO admin VALUES (1, 'admin', 'hash', 0)`,
@@ -419,9 +419,10 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// will if we tag it if it is uploaded or discovered"; design §2.4);
 	// 387: upgrade_changes, the listing's lines as typed facts (phase 2.4, controller's ruling NC1, 2026-11-29):
 	// seq, kind, place_kind, place_part, reason, old_kind, new_kind, count and the two value-with-kind rules;
-	// 396: and shortened, and each value kind held to its form (review 1, #8), four for each of old_ and new_.
-	if len(names) != 396 {
-		t.Errorf("the schema has %d named rules, the design 396", len(names))
+	// 396: and shortened, and each value kind held to its form (review 1, #8), four for each of old_ and new_;
+	// 397: shows_now, what shows in place of a removed picture (batch-2 review, W4).
+	if len(names) != 397 {
+		t.Errorf("the schema has %d named rules, the design 397", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

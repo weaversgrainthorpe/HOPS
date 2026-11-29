@@ -89,7 +89,7 @@ func (c *oldConv) iconCategories() error {
 				if err := c.builtInCategory(IconCategories, id, b, name, icon, releasedIconCategorySeeds[id]); err != nil {
 					return err
 				}
-				c.out.IconCategories[id] = id
+				c.catPointers[id] = id
 				continue
 			}
 			// A built-in this HOPS doesn't have: kept as one of yours, so nothing in it is lost.
@@ -100,7 +100,7 @@ func (c *oldConv) iconCategories() error {
 			return err
 		}
 		if ref != "" {
-			c.out.IconCategories[id] = ref
+			c.catPointers[id] = ref
 			pos++
 		}
 	}
@@ -188,7 +188,7 @@ func (c *oldConv) yourCategory(list, field, name, icon string, pos int) (string,
 }
 
 // categoryOf is an old icon category id as a pointer now ("" for none: HOPS's own category).
-func (c *oldConv) categoryOf(old string) string { return c.out.IconCategories[old] }
+func (c *oldConv) categoryOf(old string) string { return c.catPointers[old] }
 
 // ---- icons ------------------------------------------------------------------------------------------
 
@@ -199,7 +199,7 @@ func (c *oldConv) icons() error {
 		cat := r.text("category_id")
 		switch {
 		case !r.yes("is_preset") && img != "":
-			c.out.YourIconPictures = append(c.out.YourIconPictures, OldIconPicture{OldID: id, Name: name,
+			c.out.YourIconPictures = append(c.out.YourIconPictures, OldIconPicture{Name: name,
 				Category: c.categoryOf(cat), Address: img, Colour: colour, AddedBy: oldPictureOrigin(id)})
 		case r.yes("is_preset") && img != "":
 			if err := c.presetAppIcon(r, id, name, icon, colour, img, cat); err != nil {
@@ -406,7 +406,7 @@ func (c *oldConv) detector(r oldRow, name string) (Detector, bool) {
 		c.note(Change{Kind: ChangeEntryFixed, Field: "user_detectors", Old: name, Reason: reason, New: v})
 	}
 	if name == "" {
-		c.note(Change{Kind: ChangeEntryDropped, Field: "user_detectors", Old: r.text("id"), Reason: reasonNoName})
+		c.note(Change{Kind: ChangeEntryDropped, Field: "user_detectors", Reason: reasonNoName, ID: r.text("id")}) // its old id in Details only (W15)
 		return Detector{}, false
 	}
 	d := Detector{Name: name, Description: strings.TrimSpace(r.text("description")), URLPath: strings.TrimSpace(r.text("url_path")),

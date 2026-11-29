@@ -480,6 +480,7 @@ func upgradeChangesTable() Table {
 		choice("place_part", "TEXT", PlaceParts),
 		col("field", "TEXT"), // the old data's name for the value
 		choice("reason", "TEXT", ChangeReasons()),
+		choice("shows_now", "TEXT", ShowsNowChoices), // what shows in place of a removed picture
 	}
 	cols = append(cols, value("old")...)
 	cols = append(cols, value("new")...)

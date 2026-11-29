@@ -427,7 +427,12 @@ func TestOldMissingTables(t *testing.T) {
 			t.Errorf("%q", c.Words())
 		}
 	}
-	changeFor(t, out, ChangeOldTableEmpty, "users")
+	// An empty admin table is one fact, said once, by the admin's own line (batch-2 review W10).
+	for _, c := range changesOf(out, ChangeOldTableEmpty) {
+		if c.Field == "users" {
+			t.Fatalf("the empty admin table said twice: %+v", c)
+		}
+	}
 	// F7(d), controller 2026-11-29: phase 2.4 makes the admin "admin"/"admin" as a fresh install does; the words
 	// say so and what to do.
 	newAdmin := "sign in with the user name admin and the password admin, and HOPS asks you to choose a new password"
@@ -475,10 +480,11 @@ func TestOldBuiltInCopiesKeptOnlyWhereChanged(t *testing.T) {
 	wantRows(t, db, `SELECT builtin_key || '=' || coalesce(name, '-') FROM icon_categories WHERE builtin_key IS NOT NULL ORDER BY builtin_key`,
 		"media=Films", other+"=-")
 	wantRows(t, db, `SELECT name || '@' || position FROM icon_categories WHERE builtin_key IS NULL ORDER BY position`, "Mine@0", "Pictured@1")
-	mine := out.IconCategories["mine"]
-	if !strings.HasPrefix(mine, "yours:") {
-		t.Fatalf("mine → %q", mine)
+	var mineID int64
+	if err := db.QueryRow(`SELECT id FROM icon_categories WHERE name = 'Mine'`).Scan(&mineID); err != nil {
+		t.Fatal(err)
 	}
+	mine := YoursRef(mineID) // the icon of yours handed on names its category as it is now
 	wantRows(t, db, `SELECT i.builtin_key || '=' || coalesce(i.name, '-') || '/' || coalesce(c.builtin_key, c.name, '-') || '/' || coalesce(i.colour, '-')
 FROM icons i LEFT JOIN icon_categories c ON c.id = i.category_id ORDER BY i.builtin_key`,
 		"app:sonarr=-/"+other+"/-", "mdi:home=Red home/Mine/#aa0000", "mdi:robot=My robot/-/-", "mdi:star=-/-/-")

@@ -511,8 +511,9 @@ func TestUpgradeMakesTheFreshAdmin(t *testing.T) {
 	if err != nil || a.Username != "admin" || !a.MustChangePassword || a.PasswordHash == "" {
 		t.Fatalf("%+v %v", a, err)
 	}
-	if !listed(t, in.db, "sign in with the user name admin and the password admin") {
-		t.Fatalf("%q", listing(t, in.db))
+	if !listed(t, in.db, "sign in with the user name admin and the password admin") || listed(t, in.db, "admin account was empty") ||
+		listed(t, in.db, "of the admin account") {
+		t.Fatalf("one fact, one line: %q", listing(t, in.db))
 	}
 }
 
@@ -850,13 +851,18 @@ func TestUpgradeNewFormRemovesCopyLeftovers(t *testing.T) {
 	var found bool
 	for _, n := range ns {
 		if n.Kind == filesNotRemovedKind {
-			found = len(n.Items) == 1 && strings.Contains(n.Items[0].Subject, `HOPS couldn't remove the file "`+outsideTempPrefix+
-				`456" it left in its data folder`) && strings.HasPrefix(n.Items[0].Detail, outsideTempPrefix+"456: ") &&
+			found = len(n.Items) == 1 && strings.Contains(n.Items[0].Subject, `HOPS couldn't remove a temporary copy of a picture `+
+				`it made when it last stopped while copying pictures in`) && strings.HasPrefix(n.Items[0].Detail, outsideTempPrefix+"456: ") &&
 				strings.Contains(n.Words, "couldn't finish tidying up some old files")
 		}
 	}
 	if !found {
 		t.Fatalf("not said: %+v", ns)
+	}
+	// Its own kind, with true words for a copy made at this start too (batch-2 review W9).
+	if w := (Change{Kind: ChangeCopyNotRemoved, Old: outsideTempPrefix + "9", Reason: reasonThisStart}).Words(); !strings.Contains(w,
+		"it made at this start, while copying in the pictures your old data held at other websites") || strings.Contains(w, "stopped") {
+		t.Fatalf("%q", w)
 	}
 }
 
@@ -1208,4 +1214,21 @@ func TestUpgradeEveryFixture(t *testing.T) {
 			checkUpgraded(t, in)
 		})
 	}
+}
+
+// Batch-2 review, W1: a background on a picture Discovery found (an /icons/found-… file) comes in as an upload,
+// in the dashboards as in the backgrounds list: one origin rule, never a refused upgrade.
+func TestUpgradeBackgroundOnAFoundPicture(t *testing.T) {
+	shortBudget(t)
+	in := oldInstall(t, "3.2-dev", "")
+	found := pngBytes("found by Discovery")
+	in.put("icons/found-x.png", found)
+	raw, err := json.Marshal(bgDoc(t, "/icons/found-x.png", "/icons/found-x.png", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, in.db, `INSERT INTO config (id, data) VALUES (1, ?)`, string(raw))
+	in.mustUpgrade()
+	wantRows(t, in.db, `SELECT added_by FROM backgrounds WHERE picture_sha256 = '`+fingerprint(found)+`'`, "upload")
+	checkUpgraded(t, in)
 }
