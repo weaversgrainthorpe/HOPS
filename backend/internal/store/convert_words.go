@@ -118,7 +118,21 @@ const (
 	PlaceDashboard = "dashboard"
 	PlaceTab       = "tab"
 	PartBackground = "background"
+	// PartColourBackground: a colour background (its value is its colour).
+	PartColourBackground = "colour-background"
 )
+
+// thing is the name of the place's own thing: the dashboard's for a dashboard, the tab's for a tab,
+// the tile's or folder's otherwise.
+func (p Place) thing() string {
+	switch p.Kind {
+	case PlaceDashboard:
+		return p.Dashboard
+	case PlaceTab:
+		return p.Tab
+	}
+	return p.Name
+}
 
 // A Change is one thing the conversion changed, as a fact.
 type Change struct {
@@ -337,7 +351,7 @@ func placeWords(p Place) string {
 		}
 		w += fmt.Sprintf(" on the %q tab of %s", nameOr(p.Tab), dash)
 	}
-	if p.Part == PartBackground {
+	if p.Part == PartBackground || p.Part == PartColourBackground {
 		w = "the background of " + w
 	}
 	return w
@@ -350,7 +364,13 @@ func WordsFor(c Change) string {
 		at = upperFirst(at) + ": "
 	}
 	what := whatField(c.Field)
+	if c.Place.Part == PartColourBackground && c.Field == "value" {
+		what = "its colour"
+	}
 	reason := changeReasonWords[c.Reason]
+	if s, isShape := c.New.(string); c.Kind == ChangeHidden && isShape && c.Place.Kind == KindNote && noteHides[c.Reason] {
+		reason += ", and this note is " + noteWords[s]
+	}
 	switch c.Kind {
 	case ChangeHidden:
 		if reason != "" {
@@ -411,7 +431,9 @@ func WordsFor(c Change) string {
 		return at + pictureWhat(c.Field) + " " + quotedText(refShort(textOf(c.Old))) + " isn't one this HOPS has, so it was removed; " + reason
 	case ChangeUnknownValue:
 		w := at + what + " held a value HOPS doesn't know"
-		if v := scalarWords(c.Field, c.Old); v != "" {
+		if v := sizeWords(c.Old); v != "" {
+			w += " (" + v + ")"
+		} else if v := scalarWords(c.Field, c.Old); v != "" {
 			w += " (" + v + ")"
 		}
 		if reason != "" {
@@ -467,6 +489,34 @@ func WordsFor(c Change) string {
 }
 
 func textOf(v any) string { s, _ := v.(string); return s }
+
+// noteHides are the reasons a note's own shape hides a value.
+var noteHides = map[string]bool{reasonPinnedOnly: true, reasonTapedOnly: true, reasonBubbleOnly: true, reasonStickyOnly: true}
+
+// sizeWords words most-per-page columns and rows ("2 across, none down") or a width and height, stored
+// as data; "" for any other value.
+func sizeWords(v any) string {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return ""
+	}
+	n := func(k string) string {
+		switch x := m[k].(type) {
+		case int:
+			return strconv.Itoa(x)
+		case float64:
+			return strconv.FormatFloat(x, 'f', -1, 64)
+		}
+		return "none"
+	}
+	if _, cols := m["cols"]; cols {
+		return n("cols") + " across, " + n("rows") + " down"
+	}
+	if _, w := m["w"]; w {
+		return n("w") + " wide, " + n("h") + " high"
+	}
+	return ""
+}
 
 // refShort is a picture reference as the words can show it: a picture's own data never (only "a
 // picture kept inside the data"), anything else shortened.

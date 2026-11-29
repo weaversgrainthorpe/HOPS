@@ -94,19 +94,17 @@ func configdoc2(t *testing.T, src string) any {
 
 // I7: the HOPS 2 conversion's closing layout upgrade is listed. No valid HOPS 2 data makes that report
 // say anything (its groups hold no folders; a 2.x leftover on a group fails HOPS 2's own verifier), so
-// the test gives the HOPS 2 step the report of a real layout-2 document (the Showcase export, whose
+// the test gives the HOPS 2 step (through its nil seam, v2LayoutForTest) the report of a real layout-2 document (the Showcase export, whose
 // upgrade closes 6 inner folders) and checks the HOPS 2 path lists it.
 func TestRound1V2LayoutUpgradeListed(t *testing.T) {
 	up, lu, err := configdoc.UpgradeLayout(rawFixture(t, "configdoc/testdata/v3_showcase_export.json"))
 	if err != nil || lu.InnerFoldersClosed == 0 {
 		t.Fatalf("the layout-2 document must make the upgrade report something: %+v %v", lu, err)
 	}
-	real := migrateV2Verified
-	t.Cleanup(func() { migrateV2Verified = real })
-	migrateV2Verified = func(configdoc.Obj) (configdoc.Obj, []configdoc.Rename, []configdoc.SizeChange, configdoc.LayoutUpgrade, error) {
-		return up, nil, nil, lu, nil
-	}
-	_, changes, err := CurrentForm(configdoc.Obj{"dashboards": []any{}}) // a HOPS 2 document (no schemaVersion)
+	_ = up
+	t.Cleanup(func() { v2LayoutForTest = nil })
+	v2LayoutForTest = func(configdoc.LayoutUpgrade) configdoc.LayoutUpgrade { return lu }
+	_, changes, err := CurrentForm(rawFixture(t, "configdoc/testdata/v2_basic.json")) // real HOPS 2 data
 	if err != nil {
 		t.Fatal(err)
 	}

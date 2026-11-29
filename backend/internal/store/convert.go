@@ -2,8 +2,10 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
@@ -11,7 +13,6 @@ import (
 	"path"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -130,7 +131,10 @@ type ConvertRefusal struct{ Problems []Problem }
 func (r *ConvertRefusal) reasons() string {
 	parts := make([]string, len(r.Problems))
 	for i, p := range r.Problems {
-		parts[i] = p.Where + ": " + p.Rule
+		parts[i] = p.Rule
+		if p.Where != "" { // "" is the whole data: the sentence is already about it
+			parts[i] = p.Where + ": " + p.Rule
+		}
 	}
 	return strings.Join(parts, "; ")
 }
@@ -173,10 +177,16 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 	var out []Change
 	if !configdoc.IsV3(doc) {
 		if v, has := doc["schemaVersion"]; has && v != nil && fmt.Sprint(v) != "2" {
-			return nil, nil, convertRefusal("the data", "it is from a HOPS this one doesn't know (perhaps a newer one)",
+			return nil, nil, convertRefusal("", "it is from a HOPS this one doesn't know (perhaps a newer one)",
 				"schemaVersion "+trunc(fmt.Sprint(v)))
 		}
-		v3, renames, sizes, lu, err := migrateV2Verified(doc)
+		v3, renames, sizes, lu, err := configdoc.MigrateV2WithLayout(doc)
+		if err == nil {
+			err = configdoc.VerifyMigrationFull(doc, v3, renames, sizes)
+		}
+		if v2LayoutForTest != nil {
+			lu = v2LayoutForTest(lu)
+		}
 		if err != nil {
 			return nil, nil, convertRefusal("the HOPS 2 data", "HOPS couldn't convert it (Details say why)", err.Error())
 		}
@@ -203,20 +213,14 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 		}
 		return up, append(out, layoutChanges(lu)...), nil
 	}
-	return nil, nil, convertRefusal("the data", "its layout is from a HOPS this one doesn't know (perhaps a newer one)",
+	return nil, nil, convertRefusal("", "its layout is from a HOPS this one doesn't know (perhaps a newer one)",
 		"layoutVersion "+trunc(fmt.Sprint(doc[configdoc.LayoutVersionKey])))
 }
 
-// migrateV2Verified is HOPS 2's conversion, checked by its own verifier. A variable only so a test can
-// give the listing a closing layout report no valid HOPS 2 data makes (HOPS 2's groups hold no
-// folders, so its upgrade grows and closes none): HOPS never changes it.
-var migrateV2Verified = func(doc configdoc.Obj) (configdoc.Obj, []configdoc.Rename, []configdoc.SizeChange, configdoc.LayoutUpgrade, error) {
-	v3, renames, sizes, lu, err := configdoc.MigrateV2WithLayout(doc)
-	if err == nil {
-		err = configdoc.VerifyMigrationFull(doc, v3, renames, sizes)
-	}
-	return v3, renames, sizes, lu, err
-}
+// Test seam (tenet 2: nil, and doing nothing, unless a test sets it): v2LayoutForTest replaces the HOPS
+// 2 conversion's closing layout report, which no valid HOPS 2 data makes say anything (its groups hold
+// no folders), so a test can check the HOPS 2 path lists it.
+var v2LayoutForTest func(configdoc.LayoutUpgrade) configdoc.LayoutUpgrade
 
 // layoutChanges lists what a layout upgrade did. Its 2.x leftovers join the converter's count.
 func layoutChanges(lu configdoc.LayoutUpgrade) []Change {
@@ -267,15 +271,15 @@ var v2Globals = map[string][]string{"theme": {"mode", "customCss"}, "settings": 
 
 func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*conversion, error) {
 	if v, ok := configdoc.LayoutVersionOf(doc); !configdoc.IsV3(doc) || !ok || v != configdoc.LayoutVersion {
-		return nil, convertRefusal("the data", "it isn't in HOPS 3.2's form, which this step converts", "want schemaVersion 3, layoutVersion 3")
+		return nil, convertRefusal("", "it isn't in HOPS 3.2's form, which this step converts", "want schemaVersion 3, layoutVersion 3")
 	}
 	raw, has := doc["dashboards"]
 	list, isList := raw.([]any)
 	if has && raw != nil && !isList {
-		return nil, convertRefusal("the data", "its dashboards aren't a list HOPS can read", fmt.Sprintf("dashboards is %T", raw))
+		return nil, convertRefusal("", "its dashboards aren't a list HOPS can read", fmt.Sprintf("dashboards is %T", raw))
 	}
 	if err := configdoc.VerifyIDs(doc); err != nil {
-		return nil, convertRefusal("the data", "it isn't laid out the way HOPS 3.2 keeps it (Details say where)", err.Error())
+		return nil, convertRefusal("", "it isn't laid out the way HOPS 3.2 keeps it (Details say where)", err.Error())
 	}
 	c := &converter{add: add, pics: pics, done: map[string]resolved{}, placeOf: map[string]Place{}, noAddress: map[string]bool{},
 		pathWhy: map[string]string{}}
@@ -419,6 +423,22 @@ func (x *rd) change(kind, field string) Change {
 	return Change{Kind: kind, Place: x.place, ID: x.id, Field: field}
 }
 
+// DataPictureMark stands for a picture kept inside the old data (a data: address) in a change: its size and
+// fingerprint, never its bytes (a stored listing stays small).
+type DataPictureMark struct {
+	Bytes  int    `json:"dataPictureBytes"`
+	SHA256 string `json:"dataPictureSha256"`
+}
+
+// fact is a value as a change stores it: a picture kept inside the data becomes its mark.
+func fact(v any) any {
+	if s, ok := v.(string); ok && strings.HasPrefix(strings.ToLower(strings.TrimSpace(s)), "data:") {
+		sum := sha256.Sum256([]byte(s))
+		return DataPictureMark{Bytes: len(s), SHA256: hex.EncodeToString(sum[:])}
+	}
+	return v
+}
+
 // done lists each key nobody read as a setting HOPS doesn't know.
 func (x *rd) done() {
 	var left []string
@@ -428,7 +448,7 @@ func (x *rd) done() {
 	sort.Strings(left)
 	for _, k := range left {
 		ch := x.change(ChangeUnknownField, x.prefix+k)
-		ch.Old = x.o[k]
+		ch.Old = fact(x.o[k])
 		x.c.note(ch)
 	}
 }
@@ -437,14 +457,14 @@ func (x *rd) done() {
 // did.
 func (x *rd) unknown(field, readAs string, v any) {
 	ch := x.change(ChangeUnknownValue, field)
-	ch.Reason, ch.Old = readAs, v
+	ch.Reason, ch.Old = readAs, fact(v)
 	x.c.note(ch)
 }
 
 // hidden lists a value decision 4 doesn't keep, and what hid it.
 func (x *rd) hidden(field, reason string, v any) {
 	ch := x.change(ChangeHidden, field)
-	ch.Reason, ch.Old = reason, v
+	ch.Reason, ch.Old = reason, fact(v)
 	x.c.note(ch)
 }
 
@@ -871,15 +891,16 @@ func (c *converter) ownBox(x *rd, it *Item, w, h *int) {
 	}
 	span, _ := sizeSpan(it.Size)
 	if (w != nil && *w != span) || (h != nil && *h != span) {
-		x.hidden("placement", reasonTileSquare, fmt.Sprintf("%s×%s", intText(w), intText(h)))
+		x.hidden("placement", reasonTileSquare, map[string]any{"w": intOrNil(w), "h": intOrNil(h)})
 	}
 }
 
-func intText(p *int) string {
+// intOrNil is a whole number as a change stores it: the number, or nil for none.
+func intOrNil(p *int) any {
 	if p == nil {
-		return "none"
+		return nil
 	}
-	return strconv.Itoa(*p)
+	return *p
 }
 
 // notFor drops key, a field that kind has no use for, listing it unless it holds nothing.
@@ -1004,12 +1025,12 @@ func (c *converter) picture(x *rd, field, list, old, gone string) string {
 	key := list + "\x00" + old
 	r, seen := c.done[key]
 	if !seen {
-		r = c.bringIn(list, old, x.place.Name)
+		r = c.bringIn(list, old, x.place.thing())
 		c.done[key] = r
 	}
 	if r.change.Kind != "" {
 		ch := r.change
-		ch.Place, ch.ID, ch.Field = x.place, x.id, field
+		ch.Place, ch.ID, ch.Field, ch.Old = x.place, x.id, field, fact(ch.Old)
 		if r.ref == "" {
 			if ch.Kind == ChangePictureUnusable {
 				ch.New = gone // its Reason says why it couldn't be used
@@ -1159,9 +1180,9 @@ func (c *converter) folder(x *rd, raw configdoc.Obj, it *Item, tab *Tab, parent 
 		mt.done()
 		switch {
 		case parent == nil:
-			x.hidden("maxTiles", reasonInnerMaxTiles, fmt.Sprintf("%s×%s", intText(cols), intText(rows)))
+			x.hidden("maxTiles", reasonInnerMaxTiles, map[string]any{"cols": intOrNil(cols), "rows": intOrNil(rows)})
 		case cols == nil || rows == nil:
-			x.unknown("maxTiles", "", fmt.Sprintf("%s×%s", intText(cols), intText(rows)))
+			x.unknown("maxTiles", "", map[string]any{"cols": intOrNil(cols), "rows": intOrNil(rows)})
 		default:
 			f.MaxTiles = &MaxTiles{Cols: *cols, Rows: *rows}
 		}
@@ -1279,6 +1300,7 @@ func (c *converter) background(x *rd, folder bool) *Background {
 	switch kind {
 	case "color":
 		out.Kind = BackgroundColour
+		b.place.Part = PartColourBackground // its value is "its colour" in the words
 		out.Color = b.colourOf("value", value)
 		hide("images", reasonColourNoPictures, imgs)
 	case "image":
@@ -1451,9 +1473,15 @@ func (c *converter) noteTile(x *rd) *Note {
 		PinAt: x.choice("notePinAt", "note_tiles", "pin_place"), Droop: x.flag("noteDroop", false),
 		Tape: x.choice("tape", "note_tiles", "tape"), Tail: x.choice("noteTail", "note_tiles", "tail"),
 		Fold: x.choice("noteFold", "note_tiles", "fold")}
+	// The note's shape goes with each hidden value (New), so the words can say what the note is.
+	hide := func(field, reason string, v any) {
+		ch := x.change(ChangeHidden, field)
+		ch.Reason, ch.Old, ch.New = reason, fact(v), n.Shape
+		x.c.note(ch)
+	}
 	drop := func(field, reason string, v *string) {
 		if *v != "" {
-			x.hidden(field, reason, *v)
+			hide(field, reason, *v)
 			*v = ""
 		}
 	}
@@ -1463,7 +1491,7 @@ func (c *converter) noteTile(x *rd) *Note {
 		drop("pinMetal", reasonPinnedOnly, &n.PinMetal)
 		drop("notePinAt", reasonPinnedOnly, &n.PinAt)
 		if n.Droop {
-			x.hidden("noteDroop", reasonPinnedOnly, true)
+			hide("noteDroop", reasonPinnedOnly, true)
 			n.Droop = false
 		}
 	} else if n.Droop && n.PinAt != "left" && n.PinAt != "right" {
