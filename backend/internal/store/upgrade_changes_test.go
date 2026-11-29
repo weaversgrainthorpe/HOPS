@@ -144,3 +144,37 @@ func TestEveryReasonIsListed(t *testing.T) {
 		t.Fatalf("GUARD COULDN'T CHECK: found only %d reason constants", found)
 	}
 }
+
+// A restore carries the live upgrade listing (a notice about the install) with every line, and the backup's own
+// listing goes with its notice (phase 2.4, NC1: the lines go with their notice wherever it goes).
+func TestARestoreCarriesTheListingsLines(t *testing.T) {
+	dir := t.TempDir()
+	f := newCarryFilesIn(t, dir)
+	live := openFile(t, f.live, "_pragma=foreign_keys(1)")
+	lines := []Change{{Kind: ChangeLeftovers, Count: 3}, {Kind: ChangeSettingDefault, Field: "upload.max_bytes_icon",
+		Old: "8388608", New: "2097152"}}
+	if err := inTxAs(context.Background(), live, noticeFailed, func(q querier) error {
+		_, err := raiseListing(context.Background(), q, upgradeNoticeKind, "3.2.0", oldNow, lines)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	closeDB(t, live)
+	staged := openFile(t, f.staged, "_pragma=foreign_keys(1)")
+	if err := inTxAs(context.Background(), staged, noticeFailed, func(q querier) error {
+		_, err := raiseListing(context.Background(), q, upgradeNoticeKind, "3.1.9", oldNow, []Change{{Kind: ChangeScansCleared}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	closeDB(t, staged)
+	mustCarry(t, f)
+	db := openFile(t, f.staged, "_pragma=foreign_keys(1)")
+	got := listingLines(t, db)
+	if len(got) != 2 || got[0].Subject != lines[0].Words() || got[1].Subject != lines[1].Words() {
+		t.Fatalf("%+v", got)
+	}
+	if n := count(t, db, `SELECT count(*) FROM upgrade_changes`); n != 2 {
+		t.Fatalf("%d lines: the backup's own listing didn't go with its notice", n)
+	}
+}
