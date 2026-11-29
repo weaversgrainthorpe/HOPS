@@ -226,7 +226,8 @@ func oldWords(c Change) (string, bool) {
 		}
 		return what + " couldn't be read, so it now follows HOPS's default", true
 	case ChangeBuiltInKept:
-		w := map[string]string{"icons": "HOPS's icon ", "icon_categories": "HOPS's icon category "}[c.Field]
+		w := map[string]string{"icons": "HOPS's icon ", "icon_categories": "HOPS's icon category ",
+			"background_categories": "HOPS's background category "}[c.Field]
 		if w == "" {
 			w = "HOPS's own entry "
 		}
@@ -254,18 +255,20 @@ func oldWords(c Change) (string, bool) {
 		return upperFirst(named()) + " wasn't kept, because " + why, true
 	case ChangeEntryFixed:
 		why := map[string]string{
-			reasonNameShortened:    "its name was too long, so it was shortened",
-			reasonIconUnknown:      "its icon isn't one this HOPS has, so it shows HOPS's generic icon",
-			reasonBuiltInNowYours:  "it was a built-in this HOPS no longer has, so it is now one of yours",
-			reasonColourUnreadable: "its colour couldn't be read, so it was removed",
-			reasonConfidence:       "its confidence isn't one HOPS knows, so it is Medium",
-			reasonCategoryUnknown:  "its category isn't there any more, so it is in Other",
-			reasonBadPort:          "one of its ports isn't a port (1 to 65535) or is listed twice, so it was left out",
-			reasonFaviconGone:      "HOPS no longer matches by a page's own icon, so those signatures were left out",
-			reasonBuiltInGone:      "it is your copy of a built-in this HOPS no longer has; it is kept, marked out of date",
-			reasonEmptySignature:   "one of its signatures was empty, so it was left out",
-			reasonDateUnreadable:   "its date couldn't be read, so it is the date of the upgrade",
-			reasonBaseUnknown:      "HOPS doesn't know which version of the built-in you changed, so it is marked out of date: compare it with HOPS's own",
+			reasonNameShortened:     "its name was too long, so it was shortened",
+			reasonIconUnknown:       "its icon isn't one this HOPS has, so it shows HOPS's generic icon",
+			reasonBuiltInNowYours:   "it was a built-in this HOPS no longer has, so it is now one of yours",
+			reasonColourUnreadable:  "its colour couldn't be read, so it was removed",
+			reasonConfidence:        "its confidence isn't one HOPS knows, so it is Medium",
+			reasonCategoryUnknown:   "its category isn't there any more, so it is in Other",
+			reasonBadPort:           "one of its ports isn't a port (1 to 65535) or is listed twice, so it was left out",
+			reasonFaviconGone:       "HOPS no longer matches by a page's own icon, so those signatures were left out",
+			reasonBuiltInGone:       "it is your copy of a built-in this HOPS no longer has; it is kept, marked out of date",
+			reasonEmptySignature:    "one of its signatures was empty, so it was left out",
+			reasonDateUnreadable:    "its date couldn't be read, so it is the date of the upgrade",
+			reasonPictureColour:     "its colour wasn't kept: a colour applies only to HOPS's own icons, not a picture",
+			reasonCategoryToUploads: "its category isn't there any more, so it is in Uploads",
+			reasonBaseUnknown:       "HOPS doesn't know which version of the built-in you changed, so it is marked out of date: compare it with HOPS's own",
 		}[c.Reason]
 		if why == "" {
 			why = "a value it held couldn't be read, so it was left out"

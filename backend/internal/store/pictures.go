@@ -182,6 +182,37 @@ func (a *Adder) Icon(in NewPicture) (*Added, error) { return a.add(iconList, in)
 // Background brings a picture in as a background of yours, in the WithPictures transaction.
 func (a *Adder) Background(in NewPicture) (*Added, error) { return a.add(backgroundList, in) }
 
+// Kept brings in a picture only a backup needs (an older version of a picture an old backup used, from
+// the old attic): its file and its picture_files row, and no entry in a list, so it stays exactly as long as
+// a backup needs it (design §2.4: "a picture you delete stays exactly as long as a backup needs it, stored
+// once"; the sweep, usage.go). The same file arriving twice is one row. It answers the fingerprint.
+func (a *Adder) Kept(b []byte) (string, error) {
+	if a.closed {
+		return "", failure(addFailed, "adding a picture after its transaction ended", errors.New("adder used after WithPictures returned"))
+	}
+	if len(b) == 0 {
+		return "", refusedAdd(pictureEmpty, "no bytes")
+	}
+	media := pictureKind(b)
+	if !contains(PictureMediaTypes, media) {
+		return "", refusedAdd(pictureUnknownKind(backgroundList), "kind "+orNone(media))
+	}
+	sum := sha256.Sum256(b)
+	sha := hex.EncodeToString(sum[:])
+	pend, err := a.p.ensureFile(sha, media, b)
+	if pend != nil {
+		a.pending = append(a.pending, pend)
+	}
+	if err != nil {
+		return "", err
+	}
+	if _, err := a.tx.ExecContext(a.ctx, `INSERT INTO picture_files (sha256, media_type, bytes, added_at) VALUES (?, ?, ?, ?)
+ON CONFLICT (sha256) DO NOTHING`, sha, media, len(b), hopstime.NowMillis()); err != nil {
+		return "", failure(addFailed, "adding the picture's row", err)
+	}
+	return sha, nil
+}
+
 func (a *Adder) add(list pictureList, in NewPicture) (*Added, error) {
 	if a.closed {
 		return nil, failure(addFailed, "adding a picture after its transaction ended", errors.New("adder used after WithPictures returned"))

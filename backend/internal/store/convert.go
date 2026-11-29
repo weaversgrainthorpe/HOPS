@@ -49,6 +49,11 @@ type OldPicture struct {
 	Bytes []byte
 	// Name is its entry's name, if the old data had one; empty: the file's name is used.
 	Name string
+	// Ref, when set, is the entry the picture already is in this list (brought in through the door, in the
+	// same transaction, by the data folder's conversion, phase 2.3): the converter points at it as it is,
+	// with no second trip through the door, so a picture used by a dashboard isn't listed as "the same
+	// picture as" its own entry. Bytes are then not needed.
+	Ref string
 }
 
 // OldPictures finds what an old picture reference points at, without fetching anything: a picture
@@ -1168,6 +1173,13 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 				kind = ChangeOutsideRemoved
 			}
 			return resolved{change: Change{Kind: kind, Old: old}}
+		}
+		if pic.Ref != "" {
+			r := resolved{ref: pic.Ref}
+			if outside {
+				r.change = Change{Kind: ChangeOutsideCopied, Old: old, New: pic.Name}
+			}
+			return r
 		}
 	}
 	name := strings.TrimSpace(pic.Name)

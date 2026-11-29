@@ -1,0 +1,517 @@
+package store
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+)
+
+// The data folder → the new model (design §2.4, §2.8, §2.13, §5.2 steps 3, 4 and 7; plan phase 2.3). A
+// released HOPS (2.x, 3.0, 3.1) keeps, beside its database, files that are working data: the
+// backgrounds list (backgrounds.json), your pictures (icons/, backgrounds/), the attic of deleted pictures
+// that backups still need (attic/<kind>/<sha256> and its index.json), the pictures that came with an added
+// backup (backups/.images/<backup>/<kind>/<file>), each backup's record of the picture versions it uses
+// (<backup>.images.json) and the backup notices (backups/.notices.json). Fundamental 1 ("everything else
+// is in the database … either moved into the db or removed") takes them all into the database; pictures
+// stay files, each once, in pictures/<sha256>.<ext>.
+//
+// Three steps, so file work never needs rolling back (design §5.2 step 4):
+//   - ReadDataFolder reads the folder, given its path (nothing hard-wired), fingerprinting every file. It
+//     writes nothing. A folder or file that is there but can't be read, and a list or index that can't be
+//     read, is a failure naming it (R2: never "nothing there").
+//   - CopyOutsideOnce (outside_once.go) copies in, once, the pictures the old data holds at another website.
+//   - Write (datafolder_write.go), inside the one transaction it is given, brings every picture in through
+//     the one door (pictures.go; the door's file is a copy into pictures/, nothing moved or deleted) and
+//     writes the rows; the dashboards document's pictures are then answered from it (Pictures, for phase
+//     2.1's converter); Finish writes the removed-pictures list and gives the copy plan (which old file is
+//     now which pictures/<sha256>.<ext>, with its fingerprint), so phase 2.4 can check each copy and only
+//     then remove the old files.
+//
+// Only released shapes are read (R22). Unwired: nothing in HOPS calls it yet (phase 2.4 does).
+
+// dataFolderUnreadable: part of the data folder couldn't be read (which, in Details).
+const dataFolderUnreadable = "HOPS couldn't read part of the folder it keeps its data in, so it changed nothing and " +
+	"keeps your data as it was. Open Details to see which file or folder, make sure HOPS can read it, then restart " +
+	"HOPS from Settings › Global settings"
+
+// The old data folder's names (released: git show v3.1.0:backend/internal/api/handlers.go,
+// database/attic.go, database/attic_versions.go, database/backup.go).
+const (
+	oldBackgroundsList = "backgrounds.json"
+	oldIconsDir        = "icons"
+	oldBackgroundsDir  = "backgrounds"
+	oldAtticDir        = "attic"
+	oldAtticIndex      = "index.json"
+	oldBackupsDir      = "backups"
+	oldStagedImages    = ".images"
+	oldImageRecord     = ".images.json"
+	oldNoticesFile     = ".notices.json"
+)
+
+// sniffBytes is how much of a file is kept to tell its kind (an SVG's text may start after comments).
+const sniffBytes = 8 << 10
+
+// oldFile is one picture file in the old data folder.
+type oldFile struct {
+	rel   string // its path in the data folder, with forward slashes ("icons/a.png")
+	path  string
+	sha   string
+	media string // the kind of picture it is; "" for a file HOPS can't use as a picture
+	size  int64
+}
+
+// oldBackgroundEntry is one entry of the released backgrounds list.
+type oldBackgroundEntry struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	URL      string `json:"url"`
+	Category string `json:"category"`
+	Source   string `json:"source"`
+}
+
+// oldBackgroundCategory is one category of the released backgrounds list.
+type oldBackgroundCategory struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Icon string `json:"icon"`
+}
+
+type oldBackgroundList struct {
+	Categories []oldBackgroundCategory `json:"categories"`
+	Images     []oldBackgroundEntry    `json:"images"`
+}
+
+// oldProblem is one released backup notice (database.BackupProblem).
+type oldProblem struct {
+	Kind   string    `json:"kind"`
+	At     time.Time `json:"at"`
+	Reason string    `json:"reason"`
+}
+
+// oldNotices is backups/.notices.json (database.persistedNotices).
+type oldNotices struct {
+	Restore   *oldProblem `json:"restore"`
+	Ceiling   *oldProblem `json:"ceiling"`
+	Recovered *oldProblem `json:"recovered"`
+	Images    *oldProblem `json:"images"`
+	Index     *oldProblem `json:"index"`
+}
+
+// oldBackup is one backup file and what the old folder says about it.
+type oldBackup struct {
+	name      string
+	size      int64
+	madeAt    int64 // ms UTC
+	timeFrom  string
+	reason    string // one of BackupReasons
+	pinned    bool
+	addedAt   int64
+	record    map[string]string // "<kind>/<name>" → the sha256 of the version it uses; nil: none read
+	recordWhy string            // why there is no record: reasonNoRecord or reasonRecordUnreadable
+	staged    map[string]*oldFile
+}
+
+// DataFolder is what an old data folder holds, read into memory (no picture's bytes: those are read again,
+// one at a time, as each comes in, and checked against the fingerprint read here).
+type DataFolder struct {
+	dir        string
+	icons      map[string]*oldFile // by file name, in icons/
+	bgFiles    map[string]*oldFile // by file name, in backgrounds/
+	attic      map[string]*oldFile // "<kind>/<sha256>"
+	atticNames map[string][]string // the attic index: "<kind>/<name>" → the versions it has had
+	bgList     *oldBackgroundList  // nil: there was no list (a release then showed only HOPS's categories)
+	backups    []*oldBackup
+	notices    *oldNotices
+	changes    []Change
+}
+
+// ReadDataFolder reads the old data folder dir. It writes nothing.
+func ReadDataFolder(dir string) (*DataFolder, error) {
+	df := &DataFolder{dir: filepath.Clean(dir), icons: map[string]*oldFile{}, bgFiles: map[string]*oldFile{},
+		attic: map[string]*oldFile{}, atticNames: map[string][]string{}}
+	if _, there, err := df.list(""); err != nil {
+		return nil, err
+	} else if !there {
+		return nil, failure(dataFolderUnreadable, "reading the data folder "+df.dir, fs.ErrNotExist)
+	}
+	steps := []func() error{df.readBackgroundsList, df.readPictureFolders, df.readAttic, df.readBackups}
+	for _, step := range steps {
+		if err := step(); err != nil {
+			return nil, err
+		}
+	}
+	return df, nil
+}
+
+func (df *DataFolder) note(ch Change) { df.changes = append(df.changes, ch) }
+
+// list is the entries of the folder rel (in the data folder); there is false when it isn't there. A
+// folder that is there but can't be read is a failure naming it, never "empty" (R2).
+func (df *DataFolder) list(rel string) ([]os.DirEntry, bool, error) {
+	p := filepath.Join(df.dir, filepath.FromSlash(rel))
+	entries, err := os.ReadDir(p)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, false, nil
+	case err != nil:
+		return nil, true, failure(dataFolderUnreadable, "reading the folder "+orDataFolder(rel), err)
+	}
+	return entries, true, nil
+}
+
+func orDataFolder(rel string) string {
+	if rel == "" {
+		return "the data folder"
+	}
+	return rel
+}
+
+// readJSON reads the file rel into v; there is false when it isn't there. One that is there but can't be
+// read, or isn't what HOPS wrote, is a failure naming it.
+func (df *DataFolder) readJSON(rel string, v any) (bool, error) {
+	raw, err := os.ReadFile(filepath.Join(df.dir, filepath.FromSlash(rel))) // #nosec G304 -- a fixed name in the data folder HOPS is given
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return true, failure(dataFolderUnreadable, "reading "+rel, err)
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		return true, failure(dataFolderUnreadable, "reading "+rel+" (it isn't what HOPS wrote)", err)
+	}
+	return true, nil
+}
+
+// fingerprint reads the file rel: its fingerprint, its size and its kind. A file that can't be read is a
+// failure naming it.
+func (df *DataFolder) fingerprint(rel string) (*oldFile, error) {
+	p := filepath.Join(df.dir, filepath.FromSlash(rel))
+	f, err := os.Open(p) // #nosec G304 -- a file listed in the data folder HOPS is given
+	if err != nil {
+		return nil, failure(dataFolderUnreadable, "reading "+rel, err)
+	}
+	defer func() { _ = f.Close() }() // read only; a read error is returned below
+	h := sha256.New()
+	var head bytes.Buffer
+	n, err := io.Copy(io.MultiWriter(h, &capped{&head, sniffBytes}), f)
+	if err != nil {
+		return nil, failure(dataFolderUnreadable, "reading "+rel, err)
+	}
+	media := ""
+	if n > 0 {
+		media = pictureKind(head.Bytes())
+	}
+	return &oldFile{rel: rel, path: p, sha: hex.EncodeToString(h.Sum(nil)), media: media, size: n}, nil
+}
+
+// capped keeps the first max bytes written to it.
+type capped struct {
+	b   *bytes.Buffer
+	max int
+}
+
+func (c *capped) Write(p []byte) (int, error) {
+	if room := c.max - c.b.Len(); room > 0 {
+		c.b.Write(p[:min(room, len(p))])
+	}
+	return len(p), nil
+}
+
+// readBytes reads f again, for the door, and checks it is the file that was fingerprinted: one that
+// changed since (or went) is a failure naming it, so a picture is never stored under another's fingerprint.
+func readBytes(f *oldFile) ([]byte, error) {
+	b, err := os.ReadFile(f.path) // #nosec G304 -- a file listed in the data folder HOPS is given
+	if err != nil {
+		return nil, failure(dataFolderUnreadable, "reading "+f.rel+" again", err)
+	}
+	sum := sha256.Sum256(b)
+	if hex.EncodeToString(sum[:]) != f.sha {
+		return nil, failure(dataFolderUnreadable, "reading "+f.rel+" again", errors.New("it changed while HOPS was reading the data folder"))
+	}
+	return b, nil
+}
+
+func (df *DataFolder) readBackgroundsList() error {
+	var l oldBackgroundList
+	there, err := df.readJSON(oldBackgroundsList, &l)
+	if err != nil {
+		return err
+	}
+	if there {
+		df.bgList = &l
+	}
+	return nil
+}
+
+// readPictureFolders fingerprints every file in icons/ and backgrounds/ (a folder inside them isn't a
+// picture: listed, never read as one).
+func (df *DataFolder) readPictureFolders() error {
+	for _, d := range []struct {
+		dir   string
+		files map[string]*oldFile
+	}{{oldIconsDir, df.icons}, {oldBackgroundsDir, df.bgFiles}} {
+		entries, _, err := df.list(d.dir)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			rel := d.dir + "/" + e.Name()
+			if !e.Type().IsRegular() {
+				df.note(Change{Kind: ChangeFileNotKept, Field: d.dir, Old: e.Name(), Reason: reasonNotAFile})
+				continue
+			}
+			f, err := df.fingerprint(rel)
+			if err != nil {
+				return err
+			}
+			d.files[e.Name()] = f
+		}
+	}
+	return nil
+}
+
+// readAttic fingerprints the attic's versions (attic/<kind>/<sha256>) and reads its index; a version
+// whose file doesn't hold what its name says is listed and not used.
+func (df *DataFolder) readAttic() error {
+	var idx struct {
+		Names map[string][]string `json:"names"`
+	}
+	if _, err := df.readJSON(oldAtticDir+"/"+oldAtticIndex, &idx); err != nil {
+		return err
+	}
+	for k, hashes := range idx.Names {
+		df.atticNames[k] = hashes
+	}
+	for _, kind := range []string{oldIconsDir, oldBackgroundsDir} {
+		entries, _, err := df.list(oldAtticDir + "/" + kind)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			if !e.Type().IsRegular() || !isSHA256(e.Name()) {
+				continue // a temporary file the old attic left; it isn't a picture's version
+			}
+			f, err := df.fingerprint(oldAtticDir + "/" + kind + "/" + e.Name())
+			if err != nil {
+				return err
+			}
+			if f.sha != e.Name() {
+				df.note(Change{Kind: ChangeOldVersionUnusable, Field: kind, Old: e.Name()})
+				continue
+			}
+			df.attic[kind+"/"+f.sha] = f
+		}
+	}
+	// A version the index names that isn't in the attic: listed by its name (R2).
+	for _, k := range sortedKeys(df.atticNames) {
+		kind, name, _ := strings.Cut(k, "/")
+		for _, h := range df.atticNames[k] {
+			if _, ok := df.attic[kind+"/"+h]; !ok && !df.liveHas(kind, name, h) {
+				df.note(Change{Kind: ChangeOldVersionMissing, Field: kind, Old: name})
+				break
+			}
+		}
+	}
+	return nil
+}
+
+// liveHas: the picture kind/name in use now is the version h.
+func (df *DataFolder) liveHas(kind, name, h string) bool {
+	files := df.icons
+	if kind == oldBackgroundsDir {
+		files = df.bgFiles
+	}
+	f, ok := files[name]
+	return ok && f.sha == h
+}
+
+func isSHA256(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for _, r := range s {
+		if !strings.ContainsRune("0123456789abcdef", r) {
+			return false
+		}
+	}
+	return true
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// oldBackupName is a released backup's name: hops-backup-<local time>[-n]_<reason>.db
+// (git show v3.1.0:backend/internal/database/retention.go, backupReasonPattern).
+var oldBackupName = regexp.MustCompile(`^hops-backup-(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})(?:-\d+)?_(.+)\.db$`)
+
+// oldAutomaticReasons are the reasons a released HOPS gave the backups it took by itself; only these were
+// ever deleted by the rotation (v3.1.0 retention.go, automaticReasons). Every other backup was kept, so it
+// stays pinned.
+var oldAutomaticReasons = map[string]string{
+	"startup": "startup", "pre-config-update": "before-save", "pre-restore": "before-restore",
+	"pre-factory-reset": "before-factory-reset",
+}
+
+// readBackups reads the backups folder: each backup, its record of the pictures it uses, the pictures that
+// came with an added one, and the notices.
+func (df *DataFolder) readBackups() error {
+	entries, _, err := df.list(oldBackupsDir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if !e.Type().IsRegular() || !strings.HasPrefix(name, "hops-backup-") || !strings.HasSuffix(name, ".db") {
+			continue // the records, the notices and the staged pictures are read with their backup below
+		}
+		info, err := e.Info()
+		if err != nil {
+			return failure(dataFolderUnreadable, "reading "+oldBackupsDir+"/"+name, err)
+		}
+		b := &oldBackup{name: name, size: info.Size(), reason: "by-you", pinned: true}
+		if m := oldBackupName.FindStringSubmatch(name); m != nil {
+			if ms, ok := hopstime.ParseOldLocalStamp(m[1]); ok {
+				b.madeAt = ms
+			}
+			switch r := m[2]; {
+			case oldAutomaticReasons[r] != "":
+				b.reason, b.pinned = oldAutomaticReasons[r], false
+			case r == "pre-v3-migration":
+				b.reason = "before-upgrade"
+			case r == "uploaded":
+				b.reason = "added"
+			}
+		}
+		if b.madeAt == 0 {
+			b.madeAt, b.timeFrom = info.ModTime().UTC().UnixMilli(), reasonTimeFromFile
+		}
+		if b.reason == "added" {
+			b.addedAt = b.madeAt
+		}
+		if err := df.readRecord(b); err != nil {
+			return err
+		}
+		if err := df.readStaged(b); err != nil {
+			return err
+		}
+		df.backups = append(df.backups, b)
+	}
+	sort.Slice(df.backups, func(i, j int) bool { return df.backups[i].name < df.backups[j].name })
+	var n oldNotices
+	there, err := df.readJSON(oldBackupsDir+"/"+oldNoticesFile, &n)
+	if err != nil {
+		return err
+	}
+	if there {
+		df.notices = &n
+	}
+	return nil
+}
+
+// readRecord reads a backup's record of the picture versions it uses. None (a HOPS 2 backup, a plain
+// database added from a file) or one that can't be used: the backup keeps every old version (as the
+// released attic did, keeping every version such a backup might use), listed.
+func (df *DataFolder) readRecord(b *oldBackup) error {
+	var rec struct {
+		Version int               `json:"version"`
+		Images  map[string]string `json:"images"`
+	}
+	rel := oldBackupsDir + "/" + b.name + oldImageRecord
+	there, err := df.readJSON(rel, &rec)
+	var f *Failure
+	switch {
+	case errors.As(err, &f) && there && isJSONError(f.Err):
+		// A record a release would itself have called damaged: the backup keeps every old version (listed),
+		// never a failure that only deleting the file by hand could get past (tenet 9).
+		b.recordWhy = reasonRecordUnreadable
+		return nil
+	case err != nil:
+		return err
+	case !there:
+		b.recordWhy = reasonNoRecord
+		return nil
+	}
+	if rec.Version < 1 {
+		b.recordWhy = reasonRecordUnreadable
+		return nil
+	}
+	b.record = map[string]string{}
+	for k, h := range rec.Images {
+		kind, name, _ := strings.Cut(k, "/")
+		if (kind != oldIconsDir && kind != oldBackgroundsDir) || name == "" || strings.ContainsAny(name, `/\`) || !isSHA256(h) {
+			b.record, b.recordWhy = nil, reasonRecordUnreadable
+			return nil
+		}
+		b.record[k] = h
+	}
+	return nil
+}
+
+func isJSONError(err error) bool {
+	var syn *json.SyntaxError
+	var typ *json.UnmarshalTypeError
+	return errors.As(err, &syn) || errors.As(err, &typ) || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+// readStaged fingerprints the pictures that came with an added backup (backups/.images/<backup>/<kind>/).
+func (df *DataFolder) readStaged(b *oldBackup) error {
+	for _, kind := range []string{oldIconsDir, oldBackgroundsDir} {
+		rel := oldBackupsDir + "/" + oldStagedImages + "/" + b.name + "/" + kind
+		entries, _, err := df.list(rel)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			if !e.Type().IsRegular() {
+				continue
+			}
+			f, err := df.fingerprint(rel + "/" + e.Name())
+			if err != nil {
+				return err
+			}
+			if b.staged == nil {
+				b.staged = map[string]*oldFile{}
+			}
+			b.staged[kind+"/"+e.Name()] = f
+		}
+	}
+	return nil
+}
+
+// versionFor is the file holding the version h of kind/name that backup b recorded: the picture in use
+// now, the one that came with the backup, or the attic's.
+func (df *DataFolder) versionFor(b *oldBackup, key, h string) *oldFile {
+	kind, name, _ := strings.Cut(key, "/")
+	if df.liveHas(kind, name, h) {
+		if kind == oldBackgroundsDir {
+			return df.bgFiles[name]
+		}
+		return df.icons[name]
+	}
+	if f, ok := b.staged[key]; ok && f.sha == h {
+		return f
+	}
+	return df.attic[kind+"/"+h]
+}
+
+// String names the folder (for a test's failure message).
+func (df *DataFolder) String() string { return fmt.Sprintf("data folder %s", df.dir) }
