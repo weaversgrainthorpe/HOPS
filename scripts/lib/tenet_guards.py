@@ -35,6 +35,7 @@ import fnmatch
 import gzip
 import json
 import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -572,6 +573,33 @@ TWIN_SOURCES = re.compile(r"^(backend|helper)/.*(?<!_test)\.go$|^frontend/src/.*
 
 
 LINE_COMMENT = re.compile(r"^\s*//")
+# A quoted path in a test (Go "…" or `…`, TypeScript '…', "…" or `…`).
+QUOTED_PATH = re.compile(r"""["'`]([\w./-]+\.json)["'`]""")
+
+
+def opened_paths(rel: str, text: str) -> set[str]:
+    """The case files a test opens, as repo paths: each quoted path outside comments, read relative to the
+    test's own folder (Go's os.ReadFile, a TypeScript import), to frontend/ (process.cwd() in vitest), or to
+    the repo. A path named only in a comment doesn't count, nor a file of the same name in another folder."""
+    out, in_block = set(), False
+    here = posixpath.dirname(rel)
+    for line in text.split("\n"):
+        code = line
+        if in_block:
+            if "*/" not in code:
+                continue
+            code, in_block = code.split("*/", 1)[1], False
+        stripped = code.lstrip()
+        if stripped.startswith("//") or stripped.startswith("*"):
+            continue
+        if stripped.startswith("/*"):
+            if "*/" not in stripped:
+                in_block = True
+            continue
+        for lit in QUOTED_PATH.findall(code):
+            for base in (here, "frontend", ""):
+                out.add(posixpath.normpath(posixpath.join(base, lit)))
+    return out
 COMMENT_MARK = re.compile(r"^\s*(//+|/\*\*?|\*/|\*|<!--)|\*/\s*$")
 
 
@@ -595,10 +623,11 @@ def comment_block(lines: list[str], i: int) -> str:
 
 def scan_shared_rule_twins(root: Path, opts) -> Outcome:
     """Every rule kept as two copies (Go and the browser's TypeScript) says so with a `Twin of` comment that
-    names its shared file of cases (`shared cases: <path>.json`), and both sides' tests read that file."""
+    names its shared file of cases (`shared cases: <path>.json`), and both sides' tests open that file: its path,
+    quoted in the test's code (not a comment), read from the test's folder, frontend/ or the repo."""
     files = [p for p in repo_files(root) if TWIN_SOURCES.match(p)]
     tests = [p for p in repo_files(root) if p.endswith(("_test.go", ".test.ts"))]
-    test_text: dict[str, str] = {}
+    test_text: dict[str, set[str]] = {}
     f, twins, out_of_scope, named = [], 0, 0, set()
     for rel in files:
         lines = read(root, rel)
@@ -625,12 +654,12 @@ def scan_shared_rule_twins(root: Path, opts) -> Outcome:
             if not (root / path).is_file():
                 f.append(Finding(rel, n + 1, "shared-cases-missing", f"{path} doesn't exist"))
                 continue
-            base = path.rsplit("/", 1)[-1]
+            want = posixpath.normpath(path)
             sides = set()
             for t in tests:
                 if t not in test_text:
-                    test_text[t] = (root / t).read_text(encoding="utf-8", errors="replace")
-                if base in test_text[t]:
+                    test_text[t] = opened_paths(t, (root / t).read_text(encoding="utf-8", errors="replace"))
+                if want in test_text[t]:
                     sides.add("go" if t.endswith(".go") else "ts")
             if sides != {"go", "ts"}:
                 f.append(Finding(rel, n + 1, "shared-cases-one-sided",
@@ -1681,7 +1710,17 @@ GUARDS: list[Guard] = [
            ("shared cases only Go runs",
             {"backend/internal/x/x.go": GO_FILE + "// rule: twin of the browser's rule; shared cases: backend/internal/x/testdata/c.json.\nfunc rule() {}\n",
              "backend/internal/x/testdata/c.json": "{}\n",
-             "backend/internal/x/x_test.go": GO_FILE + 'var f = "testdata/c.json"\n'}, None)],
+             "backend/internal/x/x_test.go": GO_FILE + 'var f = "testdata/c.json"\n'}, None),
+           ("shared cases the browser's test names only in a comment",
+            {"backend/internal/x/x.go": GO_FILE + "// rule: twin of the browser's rule; shared cases: backend/internal/x/testdata/c.json.\nfunc rule() {}\n",
+             "backend/internal/x/testdata/c.json": "{}\n",
+             "backend/internal/x/x_test.go": GO_FILE + 'var f = "testdata/c.json"\n',
+             "frontend/src/lib/x.test.ts": "// the cases: '../../../backend/internal/x/testdata/c.json'\n/* also\n * import c from '../../../backend/internal/x/testdata/c.json';\n */\nexport {};\n"}, None),
+           ("a case file of the same name in another folder",
+            {"backend/internal/x/x.go": GO_FILE + "// rule: twin of the browser's rule; shared cases: backend/internal/x/testdata/c.json.\nfunc rule() {}\n",
+             "backend/internal/x/testdata/c.json": "{}\n",
+             "backend/internal/x/x_test.go": GO_FILE + 'var f = "testdata/c.json"\n',
+             "frontend/src/lib/x.test.ts": "import c from '../../../backend/internal/y/testdata/c.json';\n"}, None)],
           [("both sides run the shared cases",
             {"backend/internal/x/x.go": GO_FILE + "// rule: twin of the browser's rule; shared cases: backend/internal/x/testdata/c.json.\nfunc rule() {}\n",
              "frontend/src/lib/x.ts": "/**\n * The rule. Twin of the server's rule (backend/internal/x/x.go);\n * shared cases: backend/internal/x/testdata/c.json.\n */\nexport function rule() {}\n",
