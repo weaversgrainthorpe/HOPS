@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -108,7 +109,7 @@ func TestOriginCheck(t *testing.T) {
 			"yours with no origin": {`INSERT INTO ` + table + ` (picture_sha256, name, category_id, added_at) VALUES ('` + sha + `', 'Mine', 1, 1)`,
 				table + ": a built-in has no origin; yours always has one"},
 			"an origin not in the list": {`INSERT INTO ` + table + ` (picture_sha256, name, category_id, added_by, added_at) VALUES ('` + sha + `', 'Mine', 1, 'found', 1)`,
-				table + ".added_by: one of upload, address, discovery"},
+				table + ".added_by: one of " + map[string]string{"icons": "upload, address, discovery", "backgrounds": "upload, address"}[table]},
 		} {
 			t.Run(table+"/"+name, func(t *testing.T) {
 				db := created(t)
@@ -224,4 +225,33 @@ func addedByRef(t *testing.T, got *converted, table, id string) string {
 		t.Fatalf("entry %q: %v", id, err)
 	}
 	return storedOrigin(t, table, n, got.db)
+}
+
+// Discovery never brings in a background (only a page's own icon), so a background found by Discovery
+// would be a tag that lies: the database refuses it, and the door fails before writing anything.
+func TestBackgroundRefusesDiscovery(t *testing.T) {
+	ctx := context.Background()
+	if slices.Contains(BackgroundOrigins, AddedByDiscovery) {
+		t.Fatalf("BackgroundOrigins = %v, want no discovery", BackgroundOrigins)
+	}
+	db, p := created(t), newPictures(t)
+	sha := strings.Repeat("b", 64)
+	mustExec(t, db, `INSERT INTO picture_files (sha256, media_type, bytes, added_at) VALUES (?, 'image/png', 1, 1)`, sha)
+	mustExec(t, db, `INSERT INTO `+BackgroundCategories+` (id, name, position) VALUES (1, 'Mine', 0)`)
+	_, err := db.Exec(`INSERT INTO backgrounds (picture_sha256, name, category_id, added_by, added_at) VALUES (?, 'Mine', 1, 'discovery', 1)`, sha)
+	if err == nil || !strings.Contains(err.Error(), "backgrounds.added_by: one of upload, address") {
+		t.Fatalf("the database took a background found by Discovery: %v", err)
+	}
+	mustExec(t, db, `DELETE FROM picture_files`)
+	_, err = p.AddBackground(ctx, db, NewPicture{Bytes: jpegBytes("found bg"), Name: "Found", AddedBy: AddedByDiscovery})
+	var f *Failure
+	if !errors.As(err, &f) || !strings.Contains(f.Detail(), "how the picture came in") {
+		t.Fatalf("door: err %v, want a failure about how the picture came in", err)
+	}
+	if n := count(t, db, `SELECT (SELECT count(*) FROM picture_files) + (SELECT count(*) FROM backgrounds)`); n != 0 {
+		t.Fatalf("%d rows written", n)
+	}
+	if files := pictureFiles(t, p.Dir()); len(files) != 0 {
+		t.Fatalf("files written %v", files)
+	}
 }

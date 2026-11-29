@@ -70,6 +70,10 @@ var (
 	// uploaded or discovered"), so a picture moved to another category still shows its tag. Empty exactly
 	// on a built-in (icons and backgrounds: "a built-in has no origin; yours always has one").
 	PictureOrigins = []string{AddedByUpload, AddedByAddress, AddedByDiscovery}
+	// BackgroundOrigins: how a background of yours came in. Discovery only ever brings in an icon (a page's
+	// own icon), so a background is uploaded or From address (or copied from another website), never
+	// discovered: the database refuses that tag on a background.
+	BackgroundOrigins = []string{AddedByUpload, AddedByAddress}
 	// PictureMediaTypes: the kinds of file a picture of yours may be.
 	PictureMediaTypes = []string{"image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml",
 		"video/mp4", "video/webm"}

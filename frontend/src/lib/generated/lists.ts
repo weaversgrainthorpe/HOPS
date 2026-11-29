@@ -72,6 +72,10 @@ export const BACKGROUND_TRANSITIONS: readonly TransitionName[] = ["crossfade", "
 export type PictureOrigin = "upload" | "address" | "discovery";
 export const PICTURE_ORIGINS: readonly PictureOrigin[] = ["upload", "address", "discovery"];
 
+/** How a background of yours came in: uploaded or From address (never found by Discovery; none on a built-in). (Go: store.BackgroundOrigins) */
+export type BackgroundOrigin = "upload" | "address";
+export const BACKGROUND_ORIGINS: readonly BackgroundOrigin[] = ["upload", "address"];
+
 /** Discovery's latest scan: a network scan or a check of a file. (Go: store.ScanSources) */
 export type DiscoveryScanSource = "network" | "file";
 export const SCAN_SOURCES: readonly DiscoveryScanSource[] = ["network", "file"];

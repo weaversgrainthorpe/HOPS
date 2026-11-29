@@ -248,10 +248,11 @@ func pictureFilesTable() Table {
 	}}
 }
 
-// addedBy is how a picture of yours came in (PictureOrigins); empty on a built-in. Backgrounds have it too:
-// one of yours comes in two ways today, an upload (api/handlers.go handleUploadBackground, a random id) and
-// From address or the copy of one at another website (api/backgrounds_from_address.go, an addr- id).
-func addedBy() Col { return choice("added_by", "TEXT", PictureOrigins) }
+// addedBy is how a picture of yours came in (origins: PictureOrigins for icons, BackgroundOrigins for
+// backgrounds); empty on a built-in. Backgrounds have it too: one of yours comes in two ways today, an
+// upload (api/handlers.go handleUploadBackground, a random id) and From address or the copy of one at
+// another website (api/backgrounds_from_address.go, an addr- id); never by Discovery.
+func addedBy(origins []string) Col { return choice("added_by", "TEXT", origins) }
 
 // originRule keeps built-in vs yours one fact (F2/F3): an origin exactly on a picture of yours.
 var originRule = Check{"a built-in has no origin; yours always has one", "(added_by IS NULL) = (builtin_key IS NOT NULL)"}
@@ -264,7 +265,7 @@ func iconsTable() Table {
 		notBlank("name", "TEXT"), // empty on a built-in = HOPS's name
 		col("category_id", "INTEGER REFERENCES icon_categories(id) ON DELETE RESTRICT"), // empty on a built-in = HOPS's
 		colour("colour"), // a set icon's colour only
-		addedBy(),
+		addedBy(PictureOrigins),
 		col("added_at", "INTEGER NOT NULL"),
 	},
 		Checks: []Check{
@@ -282,7 +283,7 @@ func backgroundsTable() Table {
 		col("picture_sha256", "TEXT UNIQUE REFERENCES picture_files(sha256) ON DELETE RESTRICT"),
 		notBlank("name", "TEXT"),
 		col("category_id", "INTEGER REFERENCES background_categories(id) ON DELETE RESTRICT"),
-		addedBy(),
+		addedBy(BackgroundOrigins),
 		col("added_at", "INTEGER NOT NULL"),
 	},
 		Checks: []Check{

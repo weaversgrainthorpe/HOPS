@@ -113,6 +113,7 @@ func lists(f *file) error {
 		{"store.BackgroundFits", "How a background picture fills its place.", "BACKGROUND_FITS", "BackgroundFit", store.BackgroundFits},
 		{"store.BackgroundTransitions", "How a slideshow moves to its next picture.", "BACKGROUND_TRANSITIONS", "TransitionName", store.BackgroundTransitions},
 		{"store.PictureOrigins", "How an icon or background of yours came in: uploaded, From address, or found by Discovery (none on a built-in).", "PICTURE_ORIGINS", "PictureOrigin", store.PictureOrigins},
+		{"store.BackgroundOrigins", "How a background of yours came in: uploaded or From address (never found by Discovery; none on a built-in).", "BACKGROUND_ORIGINS", "BackgroundOrigin", store.BackgroundOrigins},
 		// Discovery (phase 1.7): the facts the browser reads; their words come from the server.
 		{"store.ScanSources", "Discovery's latest scan: a network scan or a check of a file.", "SCAN_SOURCES", "DiscoveryScanSource", store.ScanSources},
 		{"store.ScanIntensities", "A network scan's intensity.", "SCAN_INTENSITIES", "DiscoveryScanIntensity", store.ScanIntensities},

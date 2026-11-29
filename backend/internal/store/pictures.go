@@ -99,7 +99,8 @@ type NewPicture struct {
 	// Category is where a new entry goes: a built-in category's key in the list ("uploads", "media"),
 	// or "yours:<id>"; empty is the list's built-in Uploads category.
 	Category string
-	// AddedBy is how it came in: one of PictureOrigins (AddedByUpload, AddedByAddress, AddedByDiscovery).
+	// AddedBy is how it came in: one of PictureOrigins for an icon (AddedByUpload, AddedByAddress,
+	// AddedByDiscovery), one of BackgroundOrigins for a background (never AddedByDiscovery).
 	// Required: the door fails, writing nothing, without one, so no picture of yours is ever stored with no
 	// tag or a guessed one. It is stored only on a new entry; a picture already in the list keeps the
 	// origin it first came in with.
@@ -125,13 +126,14 @@ type pictureList struct {
 	uploads    string   // its built-in Uploads category's key
 	yourWords  string   // "Your icons"
 	media      []string // the kinds of picture it takes
+	origins    []string // the ways one of yours may come in (its added_by list)
 }
 
 var (
 	iconList = pictureList{table: "icons", categories: IconCategories, uploads: "uploads", yourWords: "Your icons",
-		media: imagesOnly(PictureMediaTypes)}
+		media: imagesOnly(PictureMediaTypes), origins: PictureOrigins}
 	backgroundList = pictureList{table: "backgrounds", categories: BackgroundCategories, uploads: "uploaded",
-		yourWords: "Your backgrounds", media: PictureMediaTypes}
+		yourWords: "Your backgrounds", media: PictureMediaTypes, origins: BackgroundOrigins}
 )
 
 // imagesOnly is the picture kinds that are images (an icon is never a video).
@@ -229,10 +231,11 @@ func (p *Pictures) WithPictures(ctx context.Context, db *sql.DB, fn func(tx *sql
 func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewPicture) (*Added, *pending, error) {
 	var pend *pending
 	// How it came in is the caller's to say, never guessed (an "upload" default would put a wrong tag on a
-	// found picture): a missing or unknown origin is a mistake in HOPS, not in the picture, so a failure.
-	if !contains(PictureOrigins, in.AddedBy) {
+	// found picture): a missing or unknown origin, or one this list never has (a background found by
+	// Discovery), is a mistake in HOPS, not in the picture, so a failure, before anything is written.
+	if !contains(list.origins, in.AddedBy) {
 		return nil, pend, failure(addFailed, "checking how the picture came in",
-			fmt.Errorf("how the picture came in is %q, not one of %s", in.AddedBy, strings.Join(PictureOrigins, ", ")))
+			fmt.Errorf("how the picture came in is %q, not one of %s for %s", in.AddedBy, strings.Join(list.origins, ", "), list.table))
 	}
 	if len(in.Bytes) == 0 {
 		return nil, pend, refusedAdd(pictureEmpty, "no bytes")
