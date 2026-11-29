@@ -407,17 +407,8 @@ var (
 	builtInRulesErr  error
 )
 
-// BuiltInAppIcon is the name and category HOPS gives an app icon it ships (a Dashboard Icons logo, by
-// its file name without ".svg"), for the data rework's built-in catalogue (store.BuiltInIcon). The
-// rules are this file's, applied against HOPS's own built-in categories (BuiltInIconCategories, every
-// one of them there), so the answer comes from the running HOPS and never from a database. A light or
-// dark copy (name-dark, name-light, whose logo ships too) is in its logo's category, as the icon lists
-// show it. ok is false when HOPS doesn't ship that file. err is set only when HOPS's own embedded
-// category list can't be read (a broken build), never for a file it doesn't ship.
-func BuiltInAppIcon(file string) (name, category string, ok bool, err error) {
-	if !assets.ShipsDashboardIcon(file) {
-		return "", "", false, nil
-	}
+// loadBuiltInRules makes the rules once, against HOPS's own built-in categories only.
+func loadBuiltInRules() error {
 	builtInRulesOnce.Do(func() {
 		data, derr := dashboardCategoryData()
 		if derr != nil {
@@ -430,8 +421,51 @@ func BuiltInAppIcon(file string) (name, category string, ok bool, err error) {
 		}
 		builtInRules = newAppIconRules(data, cats)
 	})
-	if builtInRulesErr != nil {
-		return "", "", false, builtInRulesErr
+	return builtInRulesErr
+}
+
+// OldAppIconRow is a row of the icons table of a released HOPS (2.x, 3.0, 3.1) or a 3.2 development
+// build, as the data rework's upgrade reads it (store's old-tables conversion).
+type OldAppIconRow struct {
+	ID, Name, Icon, Category, Color, ImageURL string
+	Preset                                    bool
+}
+
+// AppIconUntouched says whether an old icons row is an app icon exactly as some HOPS importer made it:
+// the test the re-sort uses (untouched), with HOPS's own built-in categories. file is the Dashboard Icons
+// file its picture names ("" when it names none); isApp is false for a row that isn't a shipped app
+// icon's. Unwired: only the data rework's upgrade calls it (phase 2.2). err is set only when HOPS's own
+// embedded lists can't be read (a broken build).
+func AppIconUntouched(row OldAppIconRow) (file string, isApp, untouched bool, err error) {
+	f, ok := strings.CutPrefix(row.ImageURL, "/api/icons/dashboard/")
+	if !ok || !strings.HasSuffix(f, ".svg") {
+		return "", false, false, nil
+	}
+	f = strings.TrimSuffix(f, ".svg")
+	if !assets.ShipsDashboardIcon(f) {
+		return f, false, false, nil
+	}
+	if err := loadBuiltInRules(); err != nil {
+		return f, true, false, err
+	}
+	r := appIconRow{id: row.ID, name: row.Name, icon: row.Icon, category: row.Category, color: row.Color,
+		imageURL: row.ImageURL, preset: row.Preset}
+	return f, true, builtInRules.untouched(r, f), nil
+}
+
+// BuiltInAppIcon is the name and category HOPS gives an app icon it ships (a Dashboard Icons logo, by
+// its file name without ".svg"), for the data rework's built-in catalogue (store.BuiltInIcon). The
+// rules are this file's, applied against HOPS's own built-in categories (BuiltInIconCategories, every
+// one of them there), so the answer comes from the running HOPS and never from a database. A light or
+// dark copy (name-dark, name-light, whose logo ships too) is in its logo's category, as the icon lists
+// show it. ok is false when HOPS doesn't ship that file. err is set only when HOPS's own embedded
+// category list can't be read (a broken build), never for a file it doesn't ship.
+func BuiltInAppIcon(file string) (name, category string, ok bool, err error) {
+	if !assets.ShipsDashboardIcon(file) {
+		return "", "", false, nil
+	}
+	if err := loadBuiltInRules(); err != nil {
+		return "", "", false, err
 	}
 	placed := file
 	for _, suffix := range []string{"-dark", "-light"} {

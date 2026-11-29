@@ -1,0 +1,57 @@
+package store
+
+// The Settings page's words for each setting and each choice, for the upgrade's listing (phase 2.2:
+// "words from code", R4: a setting is named as its row is, never by its key). They are the words of
+// frontend/src/lib/settings/globalGroups.ts (SETTING_LABELS, OPTION_LABELS); TestSettingWordsMatchThePage
+// fails when the two differ, until the Settings pages switch over (phase 3.5) and one is generated from
+// the other (owner, item 5c).
+
+var settingLabels = map[string]string{
+	"server.port":                        "Port HOPS answers on",
+	"server.listen":                      "Listen on",
+	"log.level":                          "How much HOPS writes to its log",
+	"http.read_header_timeout_seconds":   "Wait for a browser to start sending",
+	"http.read_timeout_seconds":          "Longest time for a browser to send",
+	"http.write_timeout_seconds":         "Longest time to send a reply",
+	"http.idle_timeout_seconds":          "Keep an idle connection open for",
+	"backup.count":                       "Number of backups kept",
+	"auth.session_lifetime_hours":        "Stay signed in for",
+	"auth.session_idle_hours":            "Sign out when unused for",
+	"auth.login_rate_limit_per_min":      "Failed sign-ins allowed per minute",
+	"proxy.trusted_cidrs":                "Trusted proxy addresses",
+	"upload.max_bytes_background":        "Largest background",
+	"upload.max_bytes_icon":              "Largest icon",
+	"upload.max_bytes_import":            "Largest import file",
+	"upload.max_bytes_backup":            "Largest backup you can upload",
+	"editmode.idle_timeout_minutes":      "Leave edit mode after",
+	"display.animations":                 "Animations",
+	"display.date_style":                 "Date and time style",
+	"time.zone":                          "Time zone",
+	"display.signed_out_buttons":         "Show the edit and Settings buttons to visitors",
+	"display.sticky_bars":                "Keep the tabs and Recently used at the top while scrolling",
+	"folders.animated_backgrounds":       "Moving folder backgrounds",
+	"status.checks_enabled":              "Check whether tiles are up",
+	"status.check_interval_minutes":      "Check every",
+	"status.check_timeout_seconds":       "Wait for an answer for",
+	"status.dead_after_hours":            "Treat a link as dead after",
+	"discovery.max_parallel_probes":      "Devices scanned at once",
+	"discovery.per_host_timeout_seconds": "Time per port",
+	"discovery.max_scan_minutes":         "Longest scan",
+	"syslog.enabled":                     "Send logs",
+	"syslog.server":                      "Server",
+	"syslog.port":                        "Port",
+	"syslog.protocol":                    "Protocol",
+	"syslog.min_level":                   "Lowest level to send",
+	"syslog.tls_certificate":             "Server certificate",
+}
+
+// settingChoiceWords: each choice of a setting with a list, by stored value. The date style's are
+// examples on the page (worked out there); here they are described.
+var settingChoiceWords = map[string]map[string]string{
+	"display.animations": {"on": "On", "off": "Off", "always": "Always"},
+	"log.level":          {"debug": "Everything", "info": "Normal", "warn": "Warnings and errors", "error": "Errors only"},
+	"server.listen":      {"all": "Every network connection", "local": "This computer only"},
+	"syslog.protocol":    {"udp": "UDP", "tcp": "TCP", "tls": "TLS (TCP with TLS)"},
+	"syslog.min_level":   {"debug": "Everything", "info": "Normal and above", "warn": "Warnings and errors", "error": "Errors only"},
+	"display.date_style": {"named": "18 Nov 2026, 14:02", "numeric": "18/11/2026 14:02", "iso": "2026-11-18 14:02", "us": "Nov 18, 2026, 2:02 PM"},
+}

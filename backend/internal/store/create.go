@@ -23,15 +23,32 @@ func Create(ctx context.Context, db *sql.DB) (err error) {
 			_ = tx.Rollback() // the error being returned says what failed; nothing was made
 		}
 	}()
-	for _, t := range tables {
-		for _, q := range append(t.DDL(), t.Seed...) {
-			if _, err = tx.ExecContext(ctx, q); err != nil {
-				return fmt.Errorf("making table %s: %w", t.Name, err)
-			}
-		}
+	if err = makeTables(ctx, tx, tables); err != nil {
+		return err
 	}
 	if err = tx.Commit(); err != nil {
 		return fmt.Errorf("saving the new tables: %w", err)
+	}
+	return nil
+}
+
+// CreateIn makes every table of the schema inside q, a transaction the caller owns: the start-up upgrade
+// (phase 2.4) makes them in its one transaction, after the old tables are read and set aside.
+func CreateIn(ctx context.Context, q querier) error {
+	tables, err := Schema()
+	if err != nil {
+		return fmt.Errorf("building the schema: %w", err)
+	}
+	return makeTables(ctx, q, tables)
+}
+
+func makeTables(ctx context.Context, q querier, tables []Table) error {
+	for _, t := range tables {
+		for _, s := range append(t.DDL(), t.Seed...) {
+			if _, err := q.ExecContext(ctx, s); err != nil {
+				return fmt.Errorf("making table %s: %w", t.Name, err)
+			}
+		}
 	}
 	return nil
 }

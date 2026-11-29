@@ -100,6 +100,8 @@ var ChangeKinds = []string{ChangeHidden, ChangeLeftovers, ChangeClamped, ChangeR
 	ChangeNoDashboards, ChangeRenamed, ChangeSizeSet, ChangeV2Setting, ChangeFolderGrown, ChangeInnerClosed,
 	ChangeTextColourCleared}
 
+func init() { ChangeKinds = append(ChangeKinds, oldTableChangeKinds...) } // the old tables' kinds (oldtables_words.go)
+
 // Place is where a change is, as the names the admin knows (values, not a sentence).
 type Place struct {
 	// Kind: PlaceDashboard, PlaceTab, or an item kind (KindLink, KindFolder…); "" = the whole data.
@@ -359,6 +361,9 @@ func placeWords(p Place) string {
 
 // WordsFor is the plain words of c, made when it is shown.
 func WordsFor(c Change) string {
+	if w, ok := oldWords(c); ok {
+		return w
+	}
 	at := placeWords(c.Place)
 	if at != "" {
 		at = upperFirst(at) + ": "

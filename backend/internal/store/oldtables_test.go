@@ -1,0 +1,576 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+)
+
+// Phase 2.2's tests: synthetic databases in each released schema (testdata/oldtables/<release>.sql, the
+// CREATE TABLE text of each release word for word) filled as that release fills itself (<release>-seeds.sql,
+// made from the release's own settings and seed lists) and with the rows each test adds. Each runs on ONE
+// connection, as HOPS does: read the old tables, set them aside, make the new ones, write, in one transaction.
+
+// oldNow is the upgrade's moment in the tests (2026-11-29T00:00:00Z).
+const oldNow int64 = 1795910400000
+
+// releases: each fixture and the form phase 2.4 would find it in.
+var releases = []struct {
+	file string
+	form OldForm
+}{
+	{"v2.2.1", OldHOPS2}, {"v3.0.1", OldHOPS3}, {"v3.1.0", OldHOPS3}, {"3.2-dev", OldHOPS32Dev},
+}
+
+var alterAdd = regexp.MustCompile(`(?s)^ALTER TABLE (\w+) ADD COLUMN (\w+) `)
+
+// execScript runs a fixture's statements; an ALTER TABLE … ADD COLUMN runs only when the column is missing,
+// as each release's addColumnIfMissing does.
+func execScript(t *testing.T, db *sql.DB, script string) {
+	t.Helper()
+	tx, err := db.Begin() // one transaction per script: a fixture is quick to make
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	}()
+	for _, stmt := range strings.Split(script, ";\n") {
+		var lines []string
+		for _, l := range strings.Split(stmt, "\n") {
+			if !strings.HasPrefix(strings.TrimSpace(l), "--") {
+				lines = append(lines, l)
+			}
+		}
+		s := strings.TrimSpace(strings.Join(lines, "\n"))
+		if s == "" {
+			continue
+		}
+		if m := alterAdd.FindStringSubmatch(s); m != nil {
+			var n int
+			if err := tx.QueryRow(`SELECT count(*) FROM pragma_table_info(?) WHERE name = ?`, m[1], m[2]).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			if n > 0 {
+				continue
+			}
+		}
+		if _, err := tx.Exec(s); err != nil {
+			t.Fatalf("%s: %v", s, err)
+		}
+	}
+}
+
+func fixtureText(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "oldtables", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// oldDB is a database a release made: its tables, what it seeds by itself, and rows.
+func oldDB(t *testing.T, release string, rows ...string) *sql.DB {
+	t.Helper()
+	db := openTest(t)
+	execScript(t, db, fixtureText(t, release+".sql"))
+	execScript(t, db, fixtureText(t, release+"-seeds.sql"))
+	for _, r := range rows {
+		execScript(t, db, r)
+	}
+	return db
+}
+
+// upgradeOld reads db's old tables, sets them aside, makes the new tables and writes, in one transaction
+// on db's one connection, as phase 2.4 will. On an error it rolls back.
+func upgradeOld(t *testing.T, db *sql.DB, form OldForm) (*OldConverted, error) {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	old, err := ReadOldTables(ctx, tx, form)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, n)
+	}
+	_ = rows.Close()
+	for _, n := range names {
+		if _, err := tx.Exec(`ALTER TABLE "` + n + `" RENAME TO "old_` + n + `"`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := CreateIn(ctx, tx); err != nil {
+		t.Fatal(err)
+	}
+	out, err := old.Write(ctx, tx, oldNow)
+	if err != nil {
+		return nil, err
+	}
+	var broken int
+	if err := tx.QueryRow(`SELECT count(*) FROM pragma_foreign_key_check`).Scan(&broken); err != nil || broken != 0 {
+		t.Fatalf("%d broken keys (%v)", broken, err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	return out, nil
+}
+
+func mustUpgradeOld(t *testing.T, db *sql.DB, form OldForm) *OldConverted {
+	t.Helper()
+	out, err := upgradeOld(t, db, form)
+	if err != nil {
+		t.Fatalf("upgrade: %v", err)
+	}
+	for _, c := range out.Changes {
+		if w := c.Words(); w == "" || strings.Contains(w, "changed ("+c.Kind) {
+			t.Errorf("no words for %+v: %q", c, w)
+		}
+	}
+	return out
+}
+
+func changesOf(out *OldConverted, kind string) []Change {
+	var got []Change
+	for _, c := range out.Changes {
+		if c.Kind == kind {
+			got = append(got, c)
+		}
+	}
+	return got
+}
+
+func changeFor(t *testing.T, out *OldConverted, kind, field string) Change {
+	t.Helper()
+	for _, c := range out.Changes {
+		if c.Kind == kind && c.Field == field {
+			return c
+		}
+	}
+	t.Fatalf("no %s change for %s in %+v", kind, field, out.Changes)
+	return Change{}
+}
+
+// rowSetting is the settings row's column, or nil when empty (the default).
+func rowSetting(t *testing.T, db *sql.DB, col string) any {
+	t.Helper()
+	var v any
+	if err := db.QueryRow(`SELECT ` + col + ` FROM settings WHERE id = 1`).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+const adminRow = `INSERT INTO users (username, password_hash, must_change_password) VALUES ('admin', '$2a$10$abcdefghijklmnopqrstuv', 0)`
+
+// Each released schema, filled as that release fills itself, converts: the admin kept, every setting at its
+// default stored empty (decision 6), no copy of an untouched built-in kept, Discovery's scans cleared and
+// said, the sign-ins said, and every change worded.
+func TestOldTablesOfEachReleaseConvert(t *testing.T) {
+	for _, r := range releases {
+		t.Run(r.file, func(t *testing.T) {
+			rows := []string{adminRow,
+				`INSERT INTO sessions (id, user_id, expires_at) VALUES ('s1', 1, '2027-01-01 00:00:00')`,
+				`INSERT INTO scans (id, cidr, intensity, state) VALUES ('scan1', '192.168.1.0/24', 'light', 'complete')`,
+			}
+			db := oldDB(t, r.file, rows...)
+			out := mustUpgradeOld(t, db, r.form)
+			var user string
+			if err := db.QueryRow(`SELECT username FROM admin`).Scan(&user); err != nil || user != "admin" {
+				t.Fatalf("admin %q %v", user, err)
+			}
+			var chosen int
+			cols := []string{}
+			for _, c := range settingColumns {
+				cols = append(cols, "("+c+" IS NOT NULL)")
+			}
+			if err := db.QueryRow(`SELECT ` + strings.Join(cols, " + ") + ` FROM settings`).Scan(&chosen); err != nil || chosen != 0 {
+				t.Fatalf("%d settings stored as chosen (%v); every one was at its release's default", chosen, err)
+			}
+			if n := count(t, db, `SELECT count(*) FROM icons`) + count(t, db, `SELECT count(*) FROM icon_categories`); n != 0 {
+				t.Fatalf("%d copies of untouched built-ins kept", n)
+			}
+			if len(changesOf(out, ChangeSettingsAtDefault)) != 1 {
+				t.Fatalf("the settings at their default aren't counted: %+v", out.Changes)
+			}
+			if c := changesOf(out, ChangeScansCleared); len(c) != 1 || !strings.Contains(c[0].Words(), "scan again") {
+				t.Fatalf("scans: %+v", c)
+			}
+			if c := changeFor(t, out, ChangeNotCarried, "sessions"); !strings.Contains(c.Words(), "sign in again") {
+				t.Fatal(c.Words())
+			}
+			if len(changesOf(out, ChangeOldTableMissing)) != 0 || len(changesOf(out, ChangeOldTableEmpty)) != 0 {
+				t.Fatalf("%+v", out.Changes)
+			}
+		})
+	}
+}
+
+// Decision 6, per release: HOPS 2 seeded an 8 MB icon limit, so 8 MB in HOPS 2 data is "not chosen" (listed
+// with the old and the new value); 3.0 had already moved that default to 2 MB, so 8 MB in 3.x data is the
+// admin's own and kept. A value at no release's default is chosen everywhere.
+func TestOldSettingAtItsReleasesDefaultIsNotChosen(t *testing.T) {
+	set := `UPDATE app_settings SET value = '8388608' WHERE key = 'upload.max_bytes_icon';
+UPDATE app_settings SET value = '7' WHERE key = 'status.check_interval_minutes'`
+	for _, r := range releases {
+		t.Run(r.file, func(t *testing.T) {
+			db := oldDB(t, r.file, adminRow, set)
+			out := mustUpgradeOld(t, db, r.form)
+			if v := rowSetting(t, db, "status_interval_minutes"); v != int64(7) {
+				t.Fatalf("a chosen 7 minutes: %v", v)
+			}
+			icon := rowSetting(t, db, "upload_max_icon_bytes")
+			if r.form == OldHOPS2 {
+				c := changeFor(t, out, ChangeSettingDefault, "upload.max_bytes_icon")
+				if icon != nil || !strings.Contains(c.Words(), `"Largest icon" was at its old default (8 MB), so it now follows HOPS's default, 2 MB`) {
+					t.Fatalf("%v %q", icon, c.Words())
+				}
+				changeFor(t, out, ChangeSettingDefault, "upload.max_bytes_background") // 50 MB → 25 MB
+				return
+			}
+			if icon != int64(8388608) {
+				t.Fatalf("8 MB was chosen after 3.0 moved the default: %v", icon)
+			}
+		})
+	}
+}
+
+// A value HOPS can't use is never kept quietly: a number outside today's limits is brought inside them, the
+// number of backups outside its range follows the default (today's rule), an unreadable value and a setting
+// HOPS doesn't know are dropped, each listed; the log level is kept in small letters.
+func TestOldSettingsOutOfRangeUnreadableAndUnknown(t *testing.T) {
+	db := oldDB(t, "3.2-dev", adminRow, `UPDATE app_settings SET value = '52428800' WHERE key = 'upload.max_bytes_icon';
+UPDATE app_settings SET value = '2' WHERE key = 'backup.count';
+UPDATE app_settings SET value = 'soon' WHERE key = 'status.check_timeout_seconds';
+UPDATE app_settings SET value = 'WARN' WHERE key = 'log.level';
+INSERT INTO app_settings (key, value) VALUES ('layout.default_mode', 'grid')`)
+	out := mustUpgradeOld(t, db, OldHOPS32Dev)
+	if v := rowSetting(t, db, "upload_max_icon_bytes"); v != int64(10<<20) {
+		t.Fatalf("icon limit %v", v)
+	}
+	if c := changeFor(t, out, ChangeSettingClamped, "upload.max_bytes_icon"); !strings.Contains(c.Words(), "was 50 MB, outside what HOPS allows, so it is now 10 MB") {
+		t.Fatal(c.Words())
+	}
+	if v := rowSetting(t, db, "backup_count"); v != nil {
+		t.Fatalf("backup count %v", v)
+	}
+	changeFor(t, out, ChangeSettingDropped, "backup.count")
+	if v := rowSetting(t, db, "status_timeout_seconds"); v != nil {
+		t.Fatalf("timeout %v", v)
+	}
+	if c := changeFor(t, out, ChangeSettingDropped, "status.check_timeout_seconds"); !strings.Contains(c.Words(), `"Wait for an answer for" ("soon") couldn't be read`) {
+		t.Fatal(c.Words())
+	}
+	if v := rowSetting(t, db, "log_level"); v != "warn" {
+		t.Fatalf("log level %v", v)
+	}
+	if c := changeFor(t, out, ChangeSettingDropped, "layout.default_mode"); !strings.Contains(c.Words(), "a setting HOPS doesn't know") {
+		t.Fatal(c.Words())
+	}
+}
+
+// Decision 4 and the owner's "Cleared with the server": a server kept while syslog was Off is not kept (said);
+// with syslog On its settings are. Trusted proxies become one row per network; the same network twice and one
+// HOPS can't read are not kept (said).
+func TestOldSyslogAndTrustedProxies(t *testing.T) {
+	off := oldDB(t, "3.2-dev", adminRow, `UPDATE app_settings SET value = 'logs.example.lan' WHERE key = 'syslog.server';
+UPDATE app_settings SET value = '1514' WHERE key = 'syslog.port';
+UPDATE app_settings SET value = '["192.0.2.0/24", "192.0.2.5/24", "not-a-range", "2001:db8::/32"]' WHERE key = 'proxy.trusted_cidrs'`)
+	out := mustUpgradeOld(t, off, OldHOPS32Dev)
+	if v := rowSetting(t, off, "syslog_server"); v != nil {
+		t.Fatalf("server kept while syslog was off: %v", v)
+	}
+	if c := changeFor(t, out, ChangeSettingDropped, "syslog.server"); !strings.Contains(c.Words(), "sending logs was off") {
+		t.Fatal(c.Words())
+	}
+	changeFor(t, out, ChangeSettingDropped, "syslog.port")
+	wantRows(t, off, `SELECT cidr FROM trusted_proxies ORDER BY cidr`, "192.0.2.0/24", "2001:db8::/32")
+	if n := len(changesOf(out, ChangeSettingDropped)); n != 4 {
+		t.Fatalf("%d dropped: %+v", n, out.Changes)
+	}
+
+	on := oldDB(t, "3.2-dev", adminRow, `UPDATE app_settings SET value = 'true' WHERE key = 'syslog.enabled';
+UPDATE app_settings SET value = 'logs.example.lan' WHERE key = 'syslog.server';
+UPDATE app_settings SET value = '1514' WHERE key = 'syslog.port'`)
+	mustUpgradeOld(t, on, OldHOPS32Dev)
+	if rowSetting(t, on, "syslog_server") != "logs.example.lan" || rowSetting(t, on, "syslog_port") != int64(1514) {
+		t.Fatal("syslog's settings not kept while it was on")
+	}
+}
+
+// 3.0 and 3.1's three backup settings become one by the 3.2 rule: "Never keep more than" when it was changed,
+// otherwise the default (not chosen); the others, when changed, are said to be gone.
+func TestOldBackupSettingsBecomeOne(t *testing.T) {
+	db := oldDB(t, "v3.1.0", adminRow, `UPDATE app_settings SET value = '250' WHERE key = 'backup.max_count';
+UPDATE app_settings SET value = '20' WHERE key = 'backup.keep_count'`)
+	out := mustUpgradeOld(t, db, OldHOPS3)
+	if v := rowSetting(t, db, "backup_count"); v != int64(250) {
+		t.Fatalf("backup count %v", v)
+	}
+	if c := changeFor(t, out, ChangeSettingMoved, "backup.max_count"); !strings.Contains(c.Words(), `"Never keep more than" (250) is now "Number of backups kept"`) {
+		t.Fatal(c.Words())
+	}
+	changeFor(t, out, ChangeSettingDropped, "backup.keep_count")
+
+	def := oldDB(t, "v3.0.1", adminRow)
+	mustUpgradeOld(t, def, OldHOPS3)
+	if v := rowSetting(t, def, "backup_count"); v != nil {
+		t.Fatalf("at its default: %v", v)
+	}
+}
+
+// An old table that is there but can't be read is a failure naming it, never "nothing there" (R2), and
+// nothing is written.
+func TestOldTableUnreadableIsAFailure(t *testing.T) {
+	for name, broken := range map[string]string{
+		"a column missing": `ALTER TABLE icons RENAME COLUMN image_url TO picture`,
+		"not a table":      `DROP TABLE icons; CREATE VIEW icons AS SELECT 1 AS id`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := oldDB(t, "v3.1.0", adminRow, broken)
+			_, err := upgradeOld(t, db, OldHOPS3)
+			var f *Failure
+			if !errors.As(err, &f) || !strings.Contains(f.What, "old table of icons (icons)") || !strings.Contains(f.What, "changed nothing") {
+				t.Fatalf("%v", err)
+			}
+			if n := count(t, db, `SELECT count(*) FROM sqlite_master WHERE name = 'admin'`); n != 0 {
+				t.Fatal("something was written")
+			}
+		})
+	}
+}
+
+// A table the release didn't have is allowed (HOPS 2 had no secrets or status history: tracking starts at
+// the upgrade); one the release always has, missing or empty, is said.
+func TestOldMissingTables(t *testing.T) {
+	db := oldDB(t, "v2.2.1", adminRow)
+	out := mustUpgradeOld(t, db, OldHOPS2)
+	if out.StatusTrackingSince != oldNow {
+		t.Fatalf("tracking since %d", out.StatusTrackingSince)
+	}
+	gone := oldDB(t, "v3.1.0", `DROP TABLE app_settings; DELETE FROM users`)
+	out = mustUpgradeOld(t, gone, OldHOPS3)
+	if c := changeFor(t, out, ChangeOldTableMissing, "app_settings"); !strings.Contains(c.Words(), "no table of settings") {
+		t.Fatal(c.Words())
+	}
+	changeFor(t, out, ChangeOldTableEmpty, "users")
+	if len(changesOf(out, ChangeNoAdmin)) != 1 {
+		t.Fatalf("%+v", out.Changes)
+	}
+	tracked := oldDB(t, "v3.1.0", adminRow, `INSERT INTO status_history (id, started_at) VALUES (1, '2026-01-02T03:04:05Z')`)
+	if out := mustUpgradeOld(t, tracked, OldHOPS3); out.StatusTrackingSince != 1767323045000 {
+		t.Fatalf("tracking since %d", out.StatusTrackingSince)
+	}
+}
+
+// Built-in copies are kept only where the admin changed them (design §5.2 step 3): a renamed built-in
+// category and a changed generic icon become thin rows with the changes (said); an app icon moved to another
+// category likewise; untouched ones become nothing; yours become yours; an icon of yours with a picture file
+// is handed on to phase 2.3 with its category.
+func TestOldBuiltInCopiesKeptOnlyWhereChanged(t *testing.T) {
+	name, cat, ok, err := database.BuiltInAppIcon("plex")
+	if err != nil || !ok {
+		t.Fatal(err)
+	}
+	other := "monitoring"
+	if cat == other {
+		other = "storage"
+	}
+	db := oldDB(t, "v2.2.1", adminRow,
+		`UPDATE icon_categories SET name = 'Films' WHERE id = 'media'`,
+		`UPDATE icons SET name = 'My robot' WHERE id = 'automation-robot'`,
+		`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('plex', '`+name+`', '', '`+cat+`', '/api/icons/dashboard/plex.svg', 1)`,
+		`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('sonarr', 'Sonarr', '', '`+other+`', '/api/icons/dashboard/sonarr.svg', 1)`,
+		`INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES ('mine', 'Mine', 'mdi:star', 30, 0)`,
+		`INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES ('pic', 'Pictured', '/icons/cat.png', 31, 0)`,
+		`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('upload-1', 'NAS', '', 'mine', '/icons/upload-1.png', 0)`,
+		`INSERT INTO icons (id, name, icon, category_id, color, is_preset) VALUES ('u2', 'Red home', 'mdi:home', 'mine', '#AA0000', 0)`,
+		`INSERT INTO icons (id, name, icon, category_id, is_preset) VALUES ('u3', 'Home again', 'mdi:home', 'mine', 0)`)
+	out := mustUpgradeOld(t, db, OldHOPS2)
+	// media holds its change; automation and the other are thin rows only because the kept icons use them.
+	wantRows(t, db, `SELECT builtin_key || '=' || coalesce(name, '-') FROM icon_categories WHERE builtin_key IS NOT NULL ORDER BY builtin_key`,
+		"automation=-", "media=Films", other+"=-")
+	wantRows(t, db, `SELECT name || '@' || position FROM icon_categories WHERE builtin_key IS NULL ORDER BY position`, "Mine@0", "Pictured@1")
+	mine := out.IconCategories["mine"]
+	if !strings.HasPrefix(mine, "yours:") {
+		t.Fatalf("mine → %q", mine)
+	}
+	wantRows(t, db, `SELECT i.builtin_key || '=' || coalesce(i.name, '-') || '/' || coalesce(c.builtin_key, c.name, '-') || '/' || coalesce(i.colour, '-')
+FROM icons i LEFT JOIN icon_categories c ON c.id = i.category_id ORDER BY i.builtin_key`,
+		"app:sonarr=-/"+other+"/-", "mdi:home=Red home/Mine/#aa0000", "mdi:robot=My robot/automation/-", "mdi:star=-/-/-")
+	if len(out.PictureUses) != 1 || out.PictureUses[0].Table != IconCategories || out.PictureUses[0].Address != "/icons/cat.png" {
+		t.Fatalf("a category whose icon is a picture of yours is handed on: %+v", out.PictureUses)
+	}
+	if len(out.YourIconPictures) != 1 || out.YourIconPictures[0].Category != mine || out.YourIconPictures[0].Address != "/icons/upload-1.png" {
+		t.Fatalf("%+v", out.YourIconPictures)
+	}
+	if n := len(changesOf(out, ChangeBuiltInKept)); n != 4 { // media, robot, sonarr, and yours on mdi:home
+		t.Fatalf("%d kept: %+v", n, out.Changes)
+	}
+	if c := changesOf(out, ChangeEntryMerged); len(c) != 1 || !strings.Contains(c[0].Words(), `"Home again" was a second entry for the same built-in icon as "Red home"`) {
+		t.Fatalf("%+v", c)
+	}
+}
+
+// Detectors: yours and a built-in you changed are stored whole (decision 9) with their ports and signatures
+// as rows; a 3.2 build's copy keeps its fingerprint; an older copy is given 3.1.0's (today's rule); a list HOPS
+// can't read drops the detector, a port that isn't one is left out, each said.
+func TestOldDetectors(t *testing.T) {
+	db := oldDB(t, "3.2-dev", adminRow,
+		`INSERT INTO discovery_categories (slug, name, icon) VALUES ('my-media', 'My media', 'mdi:movie')`,
+		`INSERT INTO user_detectors (id, name, icon, category, ports, paths, body_contains, header_keys, confidence, enabled, base_hash)
+VALUES ('user/nas', 'My NAS', 'mdi:nas', 'my-media', '[5000, 99999, 5000, 5001]', '["/"]', '["Synology"]', '["X-Nas"]', 'HIGH', 0, '')`,
+		`INSERT INTO user_detectors (id, name, ports, paths, confidence, base_hash) VALUES ('core/pihole', 'Pi-hole (mine)', '[32400]', '["/web"]', 'medium', '0123456789abcdef')`,
+		`INSERT INTO user_detectors (id, name, ports, confidence) VALUES ('user/broken', 'Broken', 'not json', 'low')`)
+	out := mustUpgradeOld(t, db, OldHOPS32Dev)
+	ds, err := ReadDetectors(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ds) != 2 {
+		t.Fatalf("%+v", ds)
+	}
+	for _, d := range ds {
+		switch d.Name {
+		case "My NAS":
+			if d.BuiltinKey != "" || d.Confidence != "high" || d.Enabled || len(d.Ports) != 2 || d.Icon != "mdi:nas" ||
+				!strings.HasPrefix(d.Category, "yours:") || d.Rules["body-contains"][0] != "Synology" || d.Rules["header-key"][0] != "X-Nas" {
+				t.Fatalf("%+v", d)
+			}
+		case "Pi-hole (mine)":
+			if d.BuiltinKey != "core/pihole" || d.BasedOn != "0123456789abcdef" || !d.OutOfDate {
+				t.Fatalf("%+v", d)
+			}
+		default:
+			t.Fatalf("%+v", d)
+		}
+	}
+	if c := changeFor(t, out, ChangeEntryDropped, "user_detectors"); !strings.Contains(c.Words(), `The detector "Broken" wasn't kept, because it couldn't be read`) {
+		t.Fatal(c.Words())
+	}
+	fixed := changesOf(out, ChangeEntryFixed)
+	if len(fixed) != 2 { // the confidence's capitals are HOPS's one spelling: only the bad ports (two)
+		t.Fatalf("%+v", fixed)
+	}
+
+	legacy, err := discovery.Hashes310()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := oldDB(t, "v3.1.0", adminRow, `INSERT INTO user_detectors (id, name, ports, confidence) VALUES ('core/pihole', 'Pi-hole (mine)', '[32400]', 'medium')`)
+	mustUpgradeOld(t, old, OldHOPS3)
+	var base string
+	if err := old.QueryRow(`SELECT based_on_fingerprint FROM detectors WHERE builtin_key = 'core/pihole'`).Scan(&base); err != nil || base != legacy["core/pihole"] {
+		t.Fatalf("%q %v", base, err)
+	}
+}
+
+// Helpers (the 1.8 review's carry-over): "never connected" (last_seen = created_at) → no last seen; no
+// paired_at → created_at; created_at → added; link 0 → no hello; a usable code carried, a used one not; a
+// Move key goes with its helper.
+func TestOldHelpers(t *testing.T) {
+	db := oldDB(t, "3.2-dev", adminRow,
+		`INSERT INTO helpers (id, name, secret_hash, os, link, last_seen, created_at, paired_at)
+VALUES ('h-new', 'Shed', x'01', 'linux', 0, '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z', NULL)`,
+		`INSERT INTO helpers (id, name, secret_hash, os, arch, version, account, link, last_seen, created_at, paired_at)
+VALUES ('h-old', 'Desk', x'02', 'windows', 'amd64', '3.2.0', 'me', 1, '2026-11-20T08:00:00Z', '2026-11-01T09:00:00Z', '2026-11-05T09:00:00Z')`,
+		`INSERT INTO helper_move_keys (helper_id, public_key) VALUES ('h-old', x'0a0b')`,
+		`INSERT INTO helper_codes (hash, expires_at, used) VALUES (x'aa', '2026-11-29T00:10:00Z', 0), (x'bb', '2026-11-29T00:10:00Z', 1),
+  (x'cc', '2026-11-28T00:00:00Z', 0)`)
+	mustUpgradeOld(t, db, OldHOPS32Dev)
+	wantRows(t, db, `SELECT id || ' added ' || added_at || ' paired ' || paired_at || ' seen ' || coalesce(last_seen_at, '-') ||
+  ' hello ' || coalesce(last_hello_at, '-') || '/' || coalesce(hello_protocol, '-') || ' ' || coalesce(hello_os, '-') FROM helpers ORDER BY id`,
+		"h-new added 1793527200000 paired 1793527200000 seen - hello -/- linux",
+		"h-old added 1793523600000 paired 1793869200000 seen 1795161600000 hello 1795161600000/1 windows")
+	wantRows(t, db, `SELECT hex(hash) FROM helper_codes`, "AA")
+	wantRows(t, db, `SELECT helper_id FROM helper_move_keys`, "h-old")
+}
+
+// The old notices (design §9, settled here): 3.0's upload move, never dismissed, is said with what it moved; a
+// 3.2 build's notice still showing is said with its words; dismissed ones are not; one-time records become
+// once_done names.
+func TestOldNotices(t *testing.T) {
+	moved := `INSERT INTO settings_once (id, detail) VALUES ('upload-defaults-v3', '[{"key":"upload.max_bytes_icon","from":8388608,"to":2097152}]')`
+	db := oldDB(t, "v3.1.0", adminRow, moved)
+	out := mustUpgradeOld(t, db, OldHOPS3)
+	if c := changeFor(t, out, ChangeNoticeDropped, uploadMoveNotice); !strings.Contains(c.Words(), `"Largest icon" 8 MB → 2 MB`) {
+		t.Fatal(c.Words())
+	}
+	wantRows(t, db, `SELECT name FROM once_done`, "upload-defaults-v3")
+
+	seen := oldDB(t, "v3.1.0", adminRow, moved, `INSERT INTO dismissed_notices (id) VALUES ('upload-defaults-moved-v3')`)
+	if out := mustUpgradeOld(t, seen, OldHOPS3); len(changesOf(out, ChangeNoticeDropped)) != 0 {
+		t.Fatalf("%+v", out.Changes)
+	}
+
+	dev := oldDB(t, "3.2-dev", adminRow,
+		`INSERT INTO armed_notices (id, text) VALUES ('sample-added', 'HOPS added the sample dashboard "Sample".'), ('gone', 'Old words.')`,
+		`INSERT INTO dismissed_notices (id) VALUES ('gone')`,
+		`INSERT INTO once_markers (name, state, updated_at) VALUES ('sample-3.2-added', 'done', '2026-11-10T00:00:00Z'), ('signed-out-for-3.2', 'pending', '2026-11-10T00:00:00Z')`)
+	out = mustUpgradeOld(t, dev, OldHOPS32Dev)
+	if c := changesOf(out, ChangeNoticeDropped); len(c) != 1 || !strings.Contains(c[0].Words(), "HOPS added the sample dashboard") {
+		t.Fatalf("%+v", c)
+	}
+	wantRows(t, dev, `SELECT name || '@' || done_at FROM once_done`, "sample-3.2-added@1794268800000")
+}
+
+// The listing names each setting as its row on the Settings page does: the words here are the page's.
+func TestSettingWordsMatchThePage(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "frontend", "src", "lib", "settings", "globalGroups.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	labels := regexp.MustCompile(`(?s)SETTING_LABELS[^{]*\{(.*?)\n\};`).FindStringSubmatch(src)
+	if labels == nil {
+		t.Fatal("no SETTING_LABELS in globalGroups.ts")
+	}
+	page := map[string]string{}
+	for _, m := range regexp.MustCompile(`'([^']+)': '([^']*)'`).FindAllStringSubmatch(labels[1], -1) {
+		page[m[1]] = m[2]
+	}
+	if len(page) != len(settingLabels) {
+		t.Errorf("the page has %d labels, the store %d", len(page), len(settingLabels))
+	}
+	for k, v := range page {
+		if settingLabels[k] != v {
+			t.Errorf("%s: page %q, store %q", k, v, settingLabels[k])
+		}
+	}
+	opts := regexp.MustCompile(`(?s)OPTION_LABELS[^=]*= \{(.*?)\n\};`).FindStringSubmatch(src)
+	if opts == nil {
+		t.Fatal("no OPTION_LABELS in globalGroups.ts")
+	}
+	for _, m := range regexp.MustCompile(`'([^']+)': \{([^}]*)\}`).FindAllStringSubmatch(opts[1], -1) {
+		for _, o := range regexp.MustCompile(`(\w+): '([^']*)'`).FindAllStringSubmatch(m[2], -1) {
+			if settingChoiceWords[m[1]][o[1]] != o[2] {
+				t.Errorf("%s %s: page %q, store %q", m[1], o[1], o[2], settingChoiceWords[m[1]][o[1]])
+			}
+		}
+	}
+}
