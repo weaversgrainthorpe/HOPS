@@ -649,6 +649,9 @@ background picker and message in HOPS look and read the same.
 - **Fields:** one look, following your text size; the same colour
   swatches everywhere; a number out of range is refused with the range,
   never quietly changed.
+- **Lengths of time** read one way everywhere, on screen and in HOPS's
+  messages, largest unit first: *No reply in 15 seconds*, *1 minute 30
+  seconds*, *1 day 6 hours*.
 - **Links are underlined** everywhere.
 - **Notices and errors** follow your theme. A list that can't be loaded
   says which and why, with **Retry**. *Can't reach the HOPS server* is one
@@ -689,6 +692,12 @@ background picker and message in HOPS look and read the same.
   dashboard.
 - **A good sign-in no longer counts against the limit:** only failed
   sign-ins count.
+- **A new password is checked the same way on the page and by HOPS.** The
+  page now counts its characters as HOPS does, so a password HOPS would
+  refuse (four emoji, say) is refused before you save, and the rule reads
+  *8 to 72 characters (fewer if it has accents or emoji)*.
+- **A link to a group on Global settings stays on that group** while the
+  page finishes loading, instead of jumping away from it.
 - **Built-in backgrounds** that showed another background or didn't match
   their names have their own, right backgrounds and clearer names. Places
   already using them are unaffected.
