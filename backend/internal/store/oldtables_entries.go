@@ -206,11 +206,15 @@ func (c *oldConv) icons() error {
 			if known && wasSeeded(seed.names, name) && wasSeeded(seed.icons, icon) && cat == seed.category && colour == "" {
 				continue // exactly as a release seeded it
 			}
-			if err := c.thinIcon(icon, name, cat, colour); err != nil {
+			var from *releasedSeed
+			if known && wasSeeded(seed.icons, icon) {
+				from = &seed // the release's own name and group are HOPS's, not the admin's
+			}
+			if err := c.thinIcon(icon, name, cat, colour, from); err != nil {
 				return err
 			}
 		default:
-			if err := c.thinIcon(icon, name, cat, colour); err != nil {
+			if err := c.thinIcon(icon, name, cat, colour, nil); err != nil {
 				return err
 			}
 		}
@@ -237,12 +241,13 @@ func (c *oldConv) presetAppIcon(r oldRow, id, name, icon, colour, img, cat strin
 		}
 		return nil
 	}
-	return c.keepIconChanges(appPrefix+file, name, cat, colour)
+	return c.keepIconChanges(appPrefix+file, name, cat, colour, nil)
 }
 
 // thinIcon: an old entry that names a set icon (a built-in copy the admin changed, or one of yours with no
 // picture of its own): a thin row with its name, category and colour.
-func (c *oldConv) thinIcon(icon, name, cat, colour string) error {
+// seed, when set, is what a release seeded for the row: a name or group equal to it isn't a change.
+func (c *oldConv) thinIcon(icon, name, cat, colour string, seed *releasedSeed) error {
 	key, known, err := iconPointer(icon)
 	if err != nil {
 		return err
@@ -251,12 +256,12 @@ func (c *oldConv) thinIcon(icon, name, cat, colour string) error {
 		c.note(Change{Kind: ChangeEntryDropped, Field: "icons", Old: name, New: icon, Reason: reasonIconUnknown})
 		return nil
 	}
-	return c.keepIconChanges(key, name, cat, colour)
+	return c.keepIconChanges(key, name, cat, colour, seed)
 }
 
 // keepIconChanges puts an entry's name, category and colour on the built-in key's thin row: only what
 // differs from HOPS's own. A second old entry for the same built-in is merged into the first (listed).
-func (c *oldConv) keepIconChanges(key, name, cat, colour string) error {
+func (c *oldConv) keepIconChanges(key, name, cat, colour string, seed *releasedSeed) error {
 	b, _, err := BuiltInIcon(key)
 	if err != nil {
 		return failure(convertFailed, "reading HOPS's built-in icons for "+trunc(key), err)
@@ -266,10 +271,10 @@ func (c *oldConv) keepIconChanges(key, name, cat, colour string) error {
 		return nil
 	}
 	var setName, setCat, setColour any
-	if name != "" && name != b.Name {
+	if name != "" && name != b.Name && (seed == nil || !wasSeeded(seed.names, name)) {
 		setName = name
 	}
-	if ptr := c.categoryOf(cat); ptr != "" && ptr != b.Category {
+	if ptr := c.categoryOf(cat); ptr != "" && ptr != b.Category && (seed == nil || cat != seed.category) {
 		catID, ok, err := resolveCategory(c.ctx, c.q, IconCategories, ptr)
 		if err != nil {
 			return writeFailed("finding the icon's category", err)
@@ -298,7 +303,11 @@ func (c *oldConv) keepIconChanges(key, name, cat, colour string) error {
 		return writeFailed("keeping the icon's changes", err)
 	}
 	c.iconRows[key] = name
-	c.note(Change{Kind: ChangeBuiltInKept, Field: "icons", Old: b.Name, New: name})
+	ch := Change{Kind: ChangeBuiltInKept, Field: "icons", Old: b.Name}
+	if setName != nil {
+		ch.New = name
+	}
+	c.note(ch)
 	return nil
 }
 
@@ -329,7 +338,7 @@ func (c *oldConv) detectors() error {
 		if !ok {
 			continue
 		}
-		created, updated := c.moment(r.text("created_at")), c.moment(r.text("updated_at"))
+		created, updated := c.moment(r.text("created_at"), "user_detectors", name), c.moment(r.text("updated_at"), "user_detectors", name)
 		var id int64
 		if isYours {
 			if yours >= maxDetectorsOfYours {
@@ -353,6 +362,9 @@ VALUES (1, ?, ?, ?, ?)`, d.Name, d.Confidence, created, updated)
 			continue
 		} else {
 			base := legacy[oldID] // as today's StampLegacyOverrideBases
+			if c.d.Form == OldHOPS2 {
+				base = "" // made against a HOPS 2 definition, which 3.0 changed: its origin isn't known (F2)
+			}
 			if !isFingerprint(base) {
 				// No record of the built-in it was made from: none (origin not known), shown out of date; said.
 				base = ""
@@ -484,7 +496,7 @@ func (c *oldConv) onceRecords() error {
 		if !releasedOnceIDs[r.text("id")] {
 			continue
 		}
-		if _, err := MarkDoneOnce(c.ctx, c.q, r.text("id"), c.moment(r.text("applied_at"))); err != nil {
+		if _, err := MarkDoneOnce(c.ctx, c.q, r.text("id"), c.moment(r.text("applied_at"), "settings_once", r.text("id"))); err != nil {
 			return err
 		}
 	}

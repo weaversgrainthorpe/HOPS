@@ -36,6 +36,10 @@ const (
 	oldKeyBackupMaxCount  = "backup.max_count"
 )
 
+// testBuildHelpersAddress is the address computers use to reach HOPS, which a 3.2 build wrote straight into
+// app_settings: not carried (owner, 2026-11-29: helpers are new in 3.2), said in plain words (F4).
+const testBuildHelpersAddress = "helpers.address"
+
 // retiredSettingLabels name the settings HOPS no longer has, as their rows did.
 var retiredSettingLabels = map[string]string{
 	oldKeyBackupKeepCount: "Always keep the newest",
@@ -83,6 +87,13 @@ func (c *oldConv) settings() error {
 	atDefault := 0
 	syslogOn := strings.EqualFold(strings.TrimSpace(old[settings.KeySyslogEnabled]), "true")
 	server := strings.TrimSpace(old[settings.KeySyslogServer])
+	if syslogOn && server != "" {
+		if _, err := settings.CheckValue(settings.KeySyslogServer, server); err != nil {
+			// A server HOPS can't use: syslog is Off, and all of it goes with the server (decision 4; F3).
+			c.note(Change{Kind: ChangeSettingDropped, Field: settings.KeySyslogServer, Old: server, Reason: reasonSyslogUnusable})
+			syslogOn, server = false, ""
+		}
+	}
 	for _, d := range settings.Definitions {
 		raw, had := old[d.Key]
 		col, hasCol := settingColumns[d.Key]
@@ -130,6 +141,10 @@ func (c *oldConv) settings() error {
 	}
 	for _, k := range order {
 		if _, known := definitionFor(k); known || retiredSettingLabels[k] != "" {
+			continue
+		}
+		if k == testBuildHelpersAddress {
+			c.note(Change{Kind: ChangeSettingDropped, Field: k, Reason: reasonTestBuildAddress})
 			continue
 		}
 		c.note(Change{Kind: ChangeSettingDropped, Field: k, Old: old[k], Reason: reasonUnknownSetting})

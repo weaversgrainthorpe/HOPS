@@ -405,8 +405,6 @@ func TestConvertNeverHalfWrites(t *testing.T) {
 		prepare func(*dirPictures)
 		want    string
 	}{
-		"a script tile with no computer": {link("a", "0", `"iconUrl": "/icons/one.png"`) + `, {"id": "b", "kind": "tile", "type": "sshScript", "name": "B", "computer": "", "action": "x", "placement": {"x": 4, "y": 0, "w": 4, "h": 4}}`,
-			nil, `the script tile "B" on the "Main" tab of the dashboard "Home": it has no computer to run on`},
 		"OldPictures couldn't look": {link("a", "0", `"iconUrl": "/icons/one.png"`) + ", " + link("b", "4", `"iconUrl": "/icons/two.png"`),
 			func(p *dirPictures) { p.fail = errors.New("disk unreadable") }, "stopped and changed nothing"},
 		"two tiles in one place": {link("a", "0", `"iconUrl": "/icons/one.png"`) + ", " + link("b", "0", ""),
@@ -520,14 +518,14 @@ func TestConvertHOPS2Settings(t *testing.T) {
 }
 
 // Owner, 2026-11-29 ("helpers are new in 3.2 so will not need conversion"): a script tile whose computer HOPS
-// hasn't paired (a 3.2 build's data, whose helpers aren't carried) is removed and listed, never refused; one
-// whose computer is paired is kept.
+// hasn't paired (a 3.2 build's data, whose helpers aren't carried), or that names none, is removed and listed,
+// never refused; one whose computer is paired is kept.
 func TestConvertScriptTileWithNoPairedComputer(t *testing.T) {
 	script := func(id, computer, x string) string {
 		return `{"id": "` + id + `", "kind": "tile", "type": "sshScript", "name": "Backup ` + id + `", "computer": "` + computer +
 			`", "action": "x", "placement": {"x": ` + x + `, "y": 0, "w": 4, "h": 4}}`
 	}
-	doc := doc3(t, link("a", "0", "")+", "+script("s1", "gone", "4")+", "+script("s2", "paired", "8"), "")
+	doc := doc3(t, link("a", "0", "")+", "+script("s1", "gone", "4")+", "+script("s2", "paired", "8")+", "+script("s3", "", "12"), "")
 	db := created(t)
 	mustExec(t, db, `INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('paired', 'Desk', x'00', 1, 1)`)
 	pics := NewPictures(filepath.Join(t.TempDir(), "pictures"))
@@ -546,8 +544,9 @@ func TestConvertScriptTileWithNoPairedComputer(t *testing.T) {
 			said = append(said, c.Words())
 		}
 	}
-	if len(said) != 1 || !strings.Contains(said[0], `Backup s1`) ||
-		!strings.Contains(said[0], "its computer wasn't carried; pair the computer again and remake the tile") {
+	all := strings.Join(said, " | ")
+	if len(said) != 2 || !strings.Contains(all, `"Backup s1"`) || !strings.Contains(all, `"Backup s3"`) ||
+		strings.Count(all, "its computer wasn't carried; pair the computer again and remake the tile") != 2 {
 		t.Fatalf("%q", said)
 	}
 }

@@ -55,13 +55,14 @@ func TestRound1ChangesAreFacts(t *testing.T) {
 	}
 }
 
-// I9: the pictures and every dashboard go in one transaction: a later dashboard refused leaves no
-// row of the earlier one and no picture file.
+// I9: the pictures and every dashboard go in one transaction: a later dashboard refused (two tiles in one place)
+// leaves no row of the earlier one and no picture file.
 func TestRound1ConvertAndSaveIsOneTransaction(t *testing.T) {
 	doc := doc3(t, link("a", "0", `"iconUrl": "/icons/one.png"`), "")
 	second := configdoc2(t, `{"id": "d2", "name": "Two", "path": "/two", "tabs": [{"id": "t2", "name": "T2", "root": {"columns": 48,
-		"children": [{"id": "s", "kind": "tile", "type": "sshScript", "name": "S", "computer": "", "action": "x",
-		"placement": {"x": 0, "y": 0, "w": 4, "h": 4}}]}}]}`)
+		"children": [{"id": "s", "kind": "tile", "type": "link", "name": "S", "url": "http://192.168.1.2/",
+		"placement": {"x": 0, "y": 0, "w": 4, "h": 4}}, {"id": "s2", "kind": "tile", "type": "link", "name": "S2",
+		"url": "http://192.168.1.3/", "placement": {"x": 0, "y": 0, "w": 4, "h": 4}}]}}]}`)
 	doc["dashboards"] = append(doc["dashboards"].([]any), second)
 	db := created(t)
 	before := dump(t, db)
@@ -72,8 +73,8 @@ func TestRound1ConvertAndSaveIsOneTransaction(t *testing.T) {
 		_, _, err := ConvertAndSave(context.Background(), tx, add, doc, old)
 		return err
 	})
-	if err == nil || !strings.Contains(err.Error(), "S") {
-		t.Fatalf("got %v, want the script tile refused", err)
+	if err == nil {
+		t.Fatal("converted; want the second dashboard (two tiles in one place) refused")
 	}
 	if dump(t, db) != before {
 		t.Fatal("rows were left behind")

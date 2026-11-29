@@ -14,8 +14,9 @@ package store
 // releasedSettingDefaults are the defaults each released form seeded into app_settings, by key, in the
 // text form app_settings holds. A 3.2 development build's are today's (settings.Definitions): decision 11.
 var releasedSettingDefaults = map[OldForm]map[string]string{
-	// git show v2.2.1:backend/internal/settings/settings.go, lines 82-169 (Definitions). HOPS 2.0.0 seeded
-	// auth.session_lifetime_hours as "24"; 2.1.0 to 2.2.1 as "8760" (see the report's question).
+	// git show v2.2.1:backend/internal/settings/settings.go, lines 82-169 (Definitions). HOPS 2.0.0 to 2.1.1
+	// seeded auth.session_lifetime_hours as "24", 2.1.2 to 2.2.1 as "8760": a stored "24" stays chosen (the
+	// shorter sign-in is the safe side; controller, 2026-11-29, NC2).
 	OldHOPS2: {
 		"server.port": "8080", "log.level": "info", "proxy.trusted_cidrs": "[]",
 		"auth.login_rate_limit_per_min": "20", "auth.session_lifetime_hours": "8760",

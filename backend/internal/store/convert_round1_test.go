@@ -193,8 +193,8 @@ func TestRound1AddressRepairedAndRefusalWords(t *testing.T) {
 	if w := wordsFor(t, got, "b", "path"); !strings.Contains(w, "its address is now /b-2") {
 		t.Fatalf("%q", w)
 	}
-	_, err := convertInto(t, created(t), doc3(t, `{"id": "s", "kind": "tile", "type": "sshScript", "name": "S", "computer": "",
-		"action": "x", "placement": {"x": 0, "y": 0, "w": 4, "h": 4}}`, ""), nil)
+	// A refusal (two tiles in one place; a script tile with no computer is now removed and listed, F6).
+	_, err := convertInto(t, created(t), doc3(t, link("a", "0", "")+", "+link("b", "0", ""), ""), nil)
 	if err == nil {
 		t.Fatal("converted")
 	}

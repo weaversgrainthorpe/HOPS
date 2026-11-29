@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -221,7 +223,7 @@ func TestOldTablesOfEachReleaseConvert(t *testing.T) {
 			if c := changesOf(out, ChangeScansCleared); len(c) != 1 || !strings.Contains(c[0].Words(), "scan again") {
 				t.Fatalf("scans: %+v", c)
 			}
-			if c := changeFor(t, out, ChangeNotCarried, "sessions"); !strings.Contains(c.Words(), "sign in again") {
+			if c := changeFor(t, out, ChangeNotCarried, "sessions"); c.Words() != "1 signed-in browser was signed out by the upgrade; sign in again on it" {
 				t.Fatal(c.Words())
 			}
 			if len(changesOf(out, ChangeOldTableMissing)) != 0 || len(changesOf(out, ChangeOldTableEmpty)) != 0 {
@@ -314,6 +316,29 @@ UPDATE app_settings SET value = '["192.0.2.0/24", "192.0.2.5/24", "not-a-range",
 		t.Fatalf("%d dropped: %+v", n, out.Changes)
 	}
 
+	// F3: syslog on, but with a server HOPS can't use: syslog is off, and all of it goes, said once as off.
+	bad := oldDB(t, "3.2-dev", adminRow, `UPDATE app_settings SET value = 'true' WHERE key = 'syslog.enabled';
+UPDATE app_settings SET value = 'not a host!' WHERE key = 'syslog.server';
+UPDATE app_settings SET value = '1514' WHERE key = 'syslog.port';
+UPDATE app_settings SET value = 'tcp' WHERE key = 'syslog.protocol'`)
+	out = mustUpgradeOld(t, bad, OldHOPS32Dev)
+	if rowSetting(t, bad, "syslog_server") != nil || rowSetting(t, bad, "syslog_port") != nil || rowSetting(t, bad, "syslog_protocol") != nil {
+		t.Fatal("syslog's settings kept with no usable server")
+	}
+	if c := changeFor(t, out, ChangeSettingDropped, "syslog.server"); !strings.Contains(c.Words(), "logs are no longer sent to a syslog server") {
+		t.Fatal(c.Words())
+	}
+	changeFor(t, out, ChangeSettingDropped, "syslog.protocol")
+
+	// F10 (p27): certificates go with syslog off.
+	certs := oldDB(t, "3.2-dev", adminRow, `UPDATE app_settings SET value = 'logs.example.lan' WHERE key = 'syslog.server'`,
+		`UPDATE app_settings SET value = '`+strings.Join(testCerts(t, 1), "")+`' WHERE key = 'syslog.tls_certificate'`)
+	out = mustUpgradeOld(t, certs, OldHOPS32Dev)
+	if n := count(t, certs, `SELECT count(*) FROM syslog_certificates`); n != 0 {
+		t.Fatal("certificates kept while syslog was off")
+	}
+	changeFor(t, out, ChangeSettingDropped, "syslog.tls_certificate")
+
 	on := oldDB(t, "3.2-dev", adminRow, `UPDATE app_settings SET value = 'true' WHERE key = 'syslog.enabled';
 UPDATE app_settings SET value = 'logs.example.lan' WHERE key = 'syslog.server';
 UPDATE app_settings SET value = '1514' WHERE key = 'syslog.port'`)
@@ -355,7 +380,7 @@ func TestOldTableUnreadableIsAFailure(t *testing.T) {
 			db := oldDB(t, "v3.1.0", adminRow, broken)
 			_, err := upgradeOld(t, db, OldHOPS3)
 			var f *Failure
-			if !errors.As(err, &f) || !strings.Contains(f.What, "old table of icons (icons)") || !strings.Contains(f.What, "changed nothing") {
+			if !errors.As(err, &f) || !strings.Contains(f.What, "old table of icons") || !strings.Contains(f.What, "changed nothing") {
 				t.Fatalf("%v", err)
 			}
 			if n := count(t, db, `SELECT count(*) FROM sqlite_master WHERE name = 'admin'`); n != 0 {
@@ -375,8 +400,32 @@ func TestOldMissingTables(t *testing.T) {
 	}
 	gone := oldDB(t, "v3.1.0", `DROP TABLE app_settings; DELETE FROM users`)
 	out = mustUpgradeOld(t, gone, OldHOPS3)
-	if c := changeFor(t, out, ChangeOldTableMissing, "app_settings"); !strings.Contains(c.Words(), "no table of settings") {
+	if c := changeFor(t, out, ChangeOldTableMissing, "app_settings"); !strings.Contains(c.Words(), "every setting follows HOPS's default") {
 		t.Fatal(c.Words())
+	}
+	// F1: every table a release always has is said when it is missing, by what it held.
+	for form, tables := range map[string][]string{
+		"v2.2.1": {"user_detectors"},
+		"v3.1.0": {"user_detectors", "server_secrets", "settings_once", "dismissed_notices"},
+	} {
+		var drops []string
+		for _, tb := range tables {
+			drops = append(drops, "DROP TABLE "+tb)
+		}
+		f := OldHOPS3
+		if form == "v2.2.1" {
+			f = OldHOPS2
+		}
+		out := mustUpgradeOld(t, oldDB(t, form, adminRow, strings.Join(drops, ";\n")), f)
+		for _, tb := range tables {
+			c := changeFor(t, out, ChangeOldTableMissing, tb)
+			if strings.Contains(c.Words(), tb) {
+				t.Errorf("a table's name in the words: %q", c.Words())
+			}
+		}
+		if c := changeFor(t, out, ChangeOldTableMissing, "user_detectors"); c.Words() != "Your Discovery detectors' table wasn't in the old data, so none were carried" {
+			t.Errorf("%q", c.Words())
+		}
 	}
 	changeFor(t, out, ChangeOldTableEmpty, "users")
 	if len(changesOf(out, ChangeNoAdmin)) != 1 {
@@ -410,9 +459,10 @@ func TestOldBuiltInCopiesKeptOnlyWhereChanged(t *testing.T) {
 		`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('gone-app', 'Gone App', '', 'media', '/api/icons/dashboard/gone-app.svg', 1)`,
 		`INSERT INTO icons (id, name, icon, category_id, color, image_url, is_preset) VALUES ('gone-red', 'Gone Red', '', 'media', '#123', '/api/icons/dashboard/gone-red.svg', 1)`)
 	out := mustUpgradeOld(t, db, OldHOPS2)
-	// media holds its change; automation and the other are thin rows only because the kept icons use them.
+	// media holds its change; the other is a thin row only because the kept app icon uses it. The renamed robot
+	// keeps the group its release seeded (HOPS's, F5), so it needs no category row.
 	wantRows(t, db, `SELECT builtin_key || '=' || coalesce(name, '-') FROM icon_categories WHERE builtin_key IS NOT NULL ORDER BY builtin_key`,
-		"automation=-", "media=Films", other+"=-")
+		"media=Films", other+"=-")
 	wantRows(t, db, `SELECT name || '@' || position FROM icon_categories WHERE builtin_key IS NULL ORDER BY position`, "Mine@0", "Pictured@1")
 	mine := out.IconCategories["mine"]
 	if !strings.HasPrefix(mine, "yours:") {
@@ -420,7 +470,7 @@ func TestOldBuiltInCopiesKeptOnlyWhereChanged(t *testing.T) {
 	}
 	wantRows(t, db, `SELECT i.builtin_key || '=' || coalesce(i.name, '-') || '/' || coalesce(c.builtin_key, c.name, '-') || '/' || coalesce(i.colour, '-')
 FROM icons i LEFT JOIN icon_categories c ON c.id = i.category_id ORDER BY i.builtin_key`,
-		"app:sonarr=-/"+other+"/-", "mdi:home=Red home/Mine/#aa0000", "mdi:robot=My robot/automation/-", "mdi:star=-/-/-")
+		"app:sonarr=-/"+other+"/-", "mdi:home=Red home/Mine/#aa0000", "mdi:robot=My robot/-/-", "mdi:star=-/-/-")
 	if len(out.PictureUses) != 1 || out.PictureUses[0].Table != IconCategories || out.PictureUses[0].Address != "/icons/cat.png" {
 		t.Fatalf("a category whose icon is a picture of yours is handed on: %+v", out.PictureUses)
 	}
@@ -539,7 +589,10 @@ func TestOld32DevOnlyTablesAreNotRead(t *testing.T) {
 	if c := changeFor(t, out, ChangeEntryFixed, "user_detectors"); c.Reason != reasonCategoryUnknown {
 		t.Fatalf("%+v", c)
 	}
-	changeFor(t, out, ChangeSettingDropped, "helpers.address") // a key no release had: a setting HOPS doesn't know
+	// F4: in plain words, never its key.
+	if c := changeFor(t, out, ChangeSettingDropped, "helpers.address"); c.Words() != "The address computers use to reach HOPS, from a test build, wasn't kept; it is set again when you add a computer" {
+		t.Fatal(c.Words())
+	}
 }
 
 // NC1 (owner, 2026-11-29: "Start fresh, and say so"): the old status results aren't carried, one line says so,
@@ -615,5 +668,83 @@ func TestSettingWordsMatchThePage(t *testing.T) {
 				t.Errorf("%s %s: page %q, store %q", m[1], o[1], o[2], settingChoiceWords[m[1]][o[1]])
 			}
 		}
+	}
+}
+
+// F10 and F9: the admin account keeps its forced password change (R17); a second account is said; HOPS's secret
+// keys are carried with their dates; a stored date HOPS can't read is said; a 2.0-2.1.1 "24" sign-in time stays
+// chosen (controller, NC2).
+func TestOldAdminSecretsAndDates(t *testing.T) {
+	db := oldDB(t, "v3.1.0", `INSERT INTO users (username, password_hash, must_change_password) VALUES ('admin', 'hash-one', 1), ('bob', 'hash-two', 0)`,
+		`INSERT INTO server_secrets (name, value, created_at) VALUES ('csrf_hmac', x'0102', '2026-01-02 03:04:05'), ('other', x'03', 'not a date')`,
+		`UPDATE app_settings SET value = '24' WHERE key = 'auth.session_lifetime_hours'`)
+	out := mustUpgradeOld(t, db, OldHOPS3)
+	wantRows(t, db, `SELECT username || ' ' || must_change_password FROM admin`, "admin 1")
+	if c := changeFor(t, out, ChangeEntryDropped, "users"); c.Words() != `The second user name "bob" wasn't kept: HOPS has one admin` {
+		t.Fatalf("%q", c.Words())
+	}
+	wantRows(t, db, `SELECT name || ' ' || hex(value) || ' ' || created_at FROM server_secrets ORDER BY name`,
+		"csrf_hmac 0102 1767323045000", "other 03 "+strconv.FormatInt(oldNow, 10))
+	if c := changeFor(t, out, ChangeEntryFixed, "server_secrets"); !strings.Contains(c.Words(), "couldn't be read, so it is the date of the upgrade") {
+		t.Fatal(c.Words())
+	}
+	if v := rowSetting(t, db, "session_lifetime_hours"); v != int64(24) {
+		t.Fatalf("24 hours: %v", v)
+	}
+}
+
+// F10 (p21, p30) and F2: more detectors of yours than HOPS keeps are said; their dates are kept; a HOPS 2 copy of
+// a built-in has no origin (out of date), said.
+func TestOldDetectorsCapDatesAndHOPS2Copies(t *testing.T) {
+	var rows []string
+	for i := 0; i <= maxDetectorsOfYours; i++ {
+		rows = append(rows, fmt.Sprintf(`INSERT INTO user_detectors (id, name, ports, confidence, created_at, updated_at)
+VALUES ('user/d%d', 'D%d', '[80]', 'low', '2026-01-02 03:04:05', '2026-02-03 04:05:06')`, i, i))
+	}
+	rows = append(rows, `INSERT INTO user_detectors (id, name, ports, confidence) VALUES ('core/pihole', 'Pi-hole (mine)', '[80]', 'medium')`)
+	db := oldDB(t, "v2.2.1", append([]string{adminRow}, rows...)...)
+	out := mustUpgradeOld(t, db, OldHOPS2)
+	if n := count(t, db, `SELECT count(*) FROM detectors WHERE builtin_key IS NULL`); n != maxDetectorsOfYours {
+		t.Fatalf("%d of yours", n)
+	}
+	var too []Change
+	for _, c := range changesOf(out, ChangeEntryDropped) {
+		if c.Reason == reasonTooMany {
+			too = append(too, c)
+		}
+	}
+	if len(too) != 1 {
+		t.Fatalf("%+v", too)
+	}
+	wantRows(t, db, `SELECT DISTINCT created_at || ' ' || updated_at FROM detectors WHERE builtin_key IS NULL`, "1767323045000 1770091506000")
+	var base sql.NullString
+	if err := db.QueryRow(`SELECT based_on_fingerprint FROM detectors WHERE builtin_key = 'core/pihole'`).Scan(&base); err != nil || base.Valid {
+		t.Fatalf("a HOPS 2 copy: %v %v", base, err)
+	}
+	if c := changeFor(t, out, ChangeEntryFixed, "user_detectors"); c.Reason != reasonBaseUnknown {
+		t.Fatalf("%+v", c)
+	}
+}
+
+// F5: a seeded generic icon only recoloured keeps only its colour: the release's name and group are HOPS's,
+// never said to be the admin's.
+func TestOldRecolouredSeededIcon(t *testing.T) {
+	db := oldDB(t, "v3.1.0", adminRow, `UPDATE icons SET color = '#AA0000' WHERE id = 'containers-generic'`)
+	out := mustUpgradeOld(t, db, OldHOPS3)
+	wantRows(t, db, `SELECT builtin_key || ' ' || coalesce(name, '-') || ' ' || coalesce(category_id, '-') || ' ' || colour FROM icons`,
+		"mdi:package-variant-closed - - #aa0000")
+	c := changesOf(out, ChangeBuiltInKept)
+	if len(c) != 1 || strings.Contains(c[0].Words(), "you named it") {
+		t.Fatalf("%+v", c)
+	}
+}
+
+// F7: a table HOPS can't read is said without its name (Details has it) and without pointing at a page.
+func TestOldUnreadableWords(t *testing.T) {
+	db := oldDB(t, "v3.1.0", adminRow, `ALTER TABLE icons RENAME COLUMN image_url TO picture`)
+	_, err := upgradeOld(t, db, OldHOPS3)
+	var f *Failure
+	if !errors.As(err, &f) || strings.Contains(f.What, "(icons)") || strings.Contains(f.What, "Settings") || !strings.Contains(f.Technical, "icons") {
+		t.Fatalf("%+v", err)
 	}
 }

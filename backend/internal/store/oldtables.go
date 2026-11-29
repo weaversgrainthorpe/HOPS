@@ -14,8 +14,8 @@ import (
 
 // The old tables → the new model (design §5.2 steps 1 and 3; plan phase 2.2). A database a released HOPS
 // (2.x, 3.0, 3.1) or a 3.2 development build made holds, beside its dashboards document (phase 2.1), its
-// settings, icons and their categories, detectors, Discovery's categories, helpers, notices and one-time
-// records, the admin and the server's secrets in tables of its own form. ReadOldTables reads them, each by
+// settings, icons and their categories, detectors, dismissed notices and one-time records, the admin and the
+// server's secrets in tables of its own form. Only tables a release had are read (owner, 2026-11-29). ReadOldTables reads them, each by
 // name: a table the release didn't have is allowed (listed where that matters), and each table's columns are
 // checked first, so a table that is there but can't be read is a failure naming it, never "nothing there"
 // (R2). Write then puts what they hold into the new tables inside the transaction it is given, with every
@@ -86,9 +86,11 @@ var releasedOnceIDs = map[string]bool{"upload-defaults-v3": true}
 // expectedOldTables are the tables each form always has and whose absence matters, so a missing one is
 // listed (R2: "can't find it" is said, never taken as "it held nothing").
 var expectedOldTables = map[OldForm][]string{
-	OldHOPS2:     {"users", "app_settings", "icon_categories", "icons"},
-	OldHOPS3:     {"users", "app_settings", "icon_categories", "icons"},
-	OldHOPS32Dev: {"users", "app_settings", "icon_categories", "icons"},
+	// git show v2.2.1:backend/internal/database/database.go (runMigrations); the same from v2.0.0.
+	OldHOPS2: {"users", "app_settings", "icon_categories", "icons", "user_detectors"},
+	// v3.0.0 to v3.1.0: database.go, and settings.go's settings_once (made at every start).
+	OldHOPS3:     {"users", "app_settings", "icon_categories", "icons", "user_detectors", "server_secrets", "settings_once", "dismissed_notices"},
+	OldHOPS32Dev: {"users", "app_settings", "icon_categories", "icons", "user_detectors", "server_secrets", "settings_once", "dismissed_notices"},
 }
 
 // normallyFilledOldTables are the tables a HOPS always fills by itself, so an empty one is listed (R2).
@@ -96,11 +98,11 @@ var normallyFilledOldTables = []string{"users", "app_settings", "icon_categories
 
 // oldTableWords names each old table for the admin: what it held.
 var oldTableWords = map[string]string{
-	"users": "the admin's sign-in", "server_secrets": "HOPS's own secret keys", "app_settings": "settings",
+	"users": "the admin account", "server_secrets": "HOPS's own secret keys", "app_settings": "settings",
 	"settings_once": "records of one-time steps", "icon_categories": "icon categories", "icons": "icons",
 	"user_detectors":    "detectors",
 	"dismissed_notices": "dismissed notices",
-	"sessions":          "sign-ins", "scans": "Discovery's scans", "status_cache": "status check results",
+	"sessions":          "signed-in browsers", "scans": "Discovery's scans", "status_cache": "status check results",
 	"status_failing": "the times links started failing",
 }
 
@@ -120,8 +122,8 @@ func oldTableUnreadable(table string) string {
 	if what == "" {
 		what = "records"
 	}
-	return "HOPS couldn't read its old table of " + what + " (" + table + "), so it changed nothing and keeps your " +
-		"data as it was. Open Details to see why. Restore your latest backup in Settings › Backups if it keeps happening"
+	return "HOPS couldn't read its old table of " + what + ", so it changed nothing and keeps your data as it was. " +
+		"Open Details to see why" // the table's name is in Details
 }
 
 // ReadOldTables reads every old table q holds, each by name, into memory. A table that is there but lacks a
@@ -422,18 +424,20 @@ func (c *oldConv) secrets() error {
 			continue
 		}
 		if _, err := c.q.ExecContext(c.ctx, `INSERT INTO server_secrets (name, value, created_at) VALUES (?, ?, ?)`,
-			name, value, c.moment(s.text("created_at"))); err != nil {
+			name, value, c.moment(s.text("created_at"), "server_secrets", name)); err != nil {
 			return writeFailed("writing the secret key "+trunc(name), err)
 		}
 	}
 	return nil
 }
 
-// moment is an old stored moment in milliseconds; the upgrade's time when it can't be read.
-func (c *oldConv) moment(s string) int64 {
+// moment is an old stored moment in milliseconds; the upgrade's time when it can't be read, said (table and
+// name: whose date it was).
+func (c *oldConv) moment(s, table, name string) int64 {
 	if ms, ok := oldMoment(s); ok {
 		return ms
 	}
+	c.note(Change{Kind: ChangeEntryFixed, Field: table, Old: name, New: s, Reason: reasonDateUnreadable})
 	return c.now
 }
 

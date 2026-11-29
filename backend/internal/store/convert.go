@@ -835,6 +835,12 @@ func (c *converter) items(container *rd, tab *Tab, folder *Item) ([]*Item, error
 		if err != nil {
 			return nil, err
 		}
+		if it.Script != nil && strings.TrimSpace(it.Script.Computer) == "" {
+			// A script tile that names no computer: removed and listed, as one whose computer isn't paired
+			// (dropUnpairedScripts; owner, 2026-11-29, F6).
+			c.note(Change{Kind: ChangeScriptNoComputer, Place: c.placeOf[it.ID], ID: it.ID})
+			continue
+		}
 		out = append(out, it)
 	}
 	return out, nil
@@ -1571,8 +1577,7 @@ func (c *converter) script(x *rd, where string) (*Script, error) {
 	if s.WhenClicked == "" {
 		s.WhenClicked = "run" // today's default when absent; a behaviour, so always stored (decision 5)
 	}
-	if strings.TrimSpace(s.Computer) == "" {
-		return nil, convertRefusal(where, "it has no computer to run on", "computer empty")
-	}
+	// One with no computer is removed and listed by items, as one whose computer isn't paired is when the
+	// dashboards are saved (dropUnpairedScripts; owner, 2026-11-29: a 3.2 build's script tiles; F6).
 	return s, nil
 }

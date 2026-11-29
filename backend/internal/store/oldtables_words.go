@@ -79,11 +79,14 @@ const (
 	reasonFaviconGone      = "favicon-gone"
 	reasonBaseUnknown      = "base-unknown"
 	reasonEmptySignature   = "empty-signature"
+	reasonSyslogUnusable   = "syslog-unusable"
+	reasonTestBuildAddress = "test-build-address"
+	reasonDateUnreadable   = "date-unreadable"
 )
 
 // oldEntryWords names an old table's entry: "the icon", "the detector".
 var oldEntryWords = map[string]string{
-	"users": "the sign-in", "server_secrets": "HOPS's secret key", "icon_categories": "the icon category",
+	"users": "the user name", "server_secrets": "HOPS's secret key", "icon_categories": "the icon category",
 	"icons": "the icon", "user_detectors": "the detector",
 }
 
@@ -157,6 +160,18 @@ func settingValueWords(key string, v any) string {
 	return quotedText(s)
 }
 
+// missingTableWords: what a missing table that its release always has means now (F1).
+var missingTableWords = map[string]string{
+	"users":             "The admin account's table wasn't in the old data, so no admin account was carried",
+	"app_settings":      "The settings table wasn't in the old data, so every setting follows HOPS's default",
+	"icon_categories":   "The icon categories' table wasn't in the old data, so none of yours were carried",
+	"icons":             "The icons' table wasn't in the old data, so none of your icons were carried",
+	"user_detectors":    "Your Discovery detectors' table wasn't in the old data, so none were carried",
+	"server_secrets":    "HOPS's secret keys weren't in the old data, so HOPS makes new ones",
+	"settings_once":     "The record of HOPS's one-time steps wasn't in the old data, so none were carried",
+	"dismissed_notices": "The list of notices you had dismissed wasn't in the old data, so an earlier notice may be listed here",
+}
+
 // oldWords words this file's kinds; false for a kind that isn't one of them.
 func oldWords(c Change) (string, bool) {
 	entry := oldEntryWords[c.Field]
@@ -188,6 +203,11 @@ func oldWords(c Change) (string, bool) {
 			what += " (" + settingValueWords(c.Field, c.Old) + ")"
 		}
 		switch c.Reason {
+		case reasonSyslogUnusable:
+			return "The syslog server " + quotedText(textOf(c.Old)) + " couldn't be used, so logs are no longer sent to a syslog server; its other syslog " +
+				"settings weren't kept either. Set it again in Settings › Global settings to send them", true
+		case reasonTestBuildAddress:
+			return "The address computers use to reach HOPS, from a test build, wasn't kept; it is set again when you add a computer", true
 		case reasonSyslogOff:
 			return what + " wasn't kept, because sending logs was off (it is on exactly when a server is set)", true
 		case reasonUnknownSetting:
@@ -214,8 +234,10 @@ func oldWords(c Change) (string, bool) {
 		return named() + " was a second entry for the same built-in icon as " + quotedText(textOf(c.New)) +
 			", so HOPS keeps that one", true
 	case ChangeEntryDropped:
+		if c.Reason == reasonSecondAdmin {
+			return "The second user name " + quotedText(textOf(c.Old)) + " wasn't kept: HOPS has one admin", true
+		}
 		why := map[string]string{
-			reasonSecondAdmin: "HOPS has one admin, and the first sign-in is kept",
 			reasonNoName:      "it had no name",
 			reasonIconUnknown: "its icon isn't one this HOPS has",
 			reasonBuiltInGone: "it is a built-in this HOPS no longer has",
@@ -237,6 +259,7 @@ func oldWords(c Change) (string, bool) {
 			reasonFaviconGone:      "HOPS no longer matches by a page's own icon, so those signatures were left out",
 			reasonBuiltInGone:      "it is your copy of a built-in this HOPS no longer has; it is kept, marked out of date",
 			reasonEmptySignature:   "one of its signatures was empty, so it was left out",
+			reasonDateUnreadable:   "its date couldn't be read, so it is the date of the upgrade",
 			reasonBaseUnknown:      "HOPS doesn't know which version of the built-in you changed, so it is marked out of date: compare it with HOPS's own",
 		}[c.Reason]
 		if why == "" {
@@ -248,7 +271,10 @@ func oldWords(c Change) (string, bool) {
 	case ChangeNotCarried:
 		switch c.Field {
 		case "sessions":
-			return fmt.Sprintf("%s ended with the upgrade; sign in again on each device", countOf(c.Count, "sign-in")), true
+			if c.Count == 1 {
+				return "1 signed-in browser was signed out by the upgrade; sign in again on it", true
+			}
+			return fmt.Sprintf("%d signed-in browsers were signed out by the upgrade; sign in again on each one", c.Count), true
 		}
 		return "HOPS's old record of " + oldTableWords[c.Field] + " wasn't kept; HOPS works it out again", true
 	case ChangeNoticeDropped:
@@ -258,15 +284,17 @@ func oldWords(c Change) (string, bool) {
 		}
 		return "A notice you hadn't dismissed wasn't kept: " + quotedText(textOf(c.Old)), true
 	case ChangeOldTableMissing:
-		return "HOPS's old data had no table of " + oldTableWords[c.Field] + ", which that release always has; " +
-			"what it would hold now follows HOPS's defaults", true
+		if w := missingTableWords[c.Field]; w != "" {
+			return w, true
+		}
+		return "HOPS's old table of " + oldTableWords[c.Field] + " wasn't in the old data, so nothing from it was carried", true
 	case ChangeOldTableEmpty:
 		return "HOPS's old table of " + oldTableWords[c.Field] + " was empty, which it never normally is; " +
 			"what it would hold now follows HOPS's defaults", true
 	case ChangeStatusFresh:
 		return "Status checks start again after the upgrade; Dead links counts from now", true
 	case ChangeNoAdmin:
-		return "There was no admin sign-in in the old data that HOPS could keep", true
+		return "There was no admin account in the old data that HOPS could keep", true
 	}
 	return "", false
 }
