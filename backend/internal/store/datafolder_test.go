@@ -176,6 +176,7 @@ func TestDataFolderIdenticalPicturesMerge(t *testing.T) {
 		map[string]any{"id": "a", "name": "Sunset", "url": "/backgrounds/a.jpg", "category": "uploaded", "source": "uploaded"},
 		map[string]any{"id": "b", "name": "Sunset copy", "url": "/backgrounds/b.jpg", "category": "uploaded", "source": "uploaded"},
 		map[string]any{"id": "c", "name": "Sunset", "url": "/backgrounds/c.jpg", "category": "uploaded", "source": "uploaded"},
+		map[string]any{"id": "a2", "name": "Sunset again", "url": "/backgrounds/a.jpg", "category": "uploaded", "source": "uploaded"},
 	}})
 	run := mustConvertFolder(t, o.read(), nil, nil, bgDoc(t, "/backgrounds/a.jpg", "/backgrounds/b.jpg", ""), nil)
 
@@ -190,7 +191,8 @@ func TestDataFolderIdenticalPicturesMerge(t *testing.T) {
 	if d != tb || dn != "Sunset" {
 		t.Fatalf("dashboard → %d %q, tab → %d: both uses must point at the one kept entry", d, dn, tb)
 	}
-	if w := run.words(ChangeListPictureMerged); !strings.Contains(w, `"Sunset copy" was exactly the same picture as "Sunset"`) {
+	if w := run.words(ChangeListPictureMerged); !strings.Contains(w, `"Sunset copy" was exactly the same picture as "Sunset"`) ||
+		!strings.Contains(w, `"Sunset again" was exactly the same picture as "Sunset"`) {
 		t.Fatalf("merge not listed: %q", w)
 	}
 	if got := run.of(ChangePictureMerged); len(got) != 0 {

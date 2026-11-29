@@ -219,6 +219,7 @@ func (r *FolderConverted) yourIcon(p OldIconPicture) error {
 	if isOutside(addr) || !contains(PictureOrigins, origin) {
 		origin = oldRefOrigin(addr)
 	}
+	_, again := r.refs["icons\x00"+addr]
 	a, why, err := r.bring("icons", addr, p.Name, cat, origin)
 	if err != nil {
 		return err
@@ -227,7 +228,7 @@ func (r *FolderConverted) yourIcon(p OldIconPicture) error {
 		r.listRemoved("icons", "icon", addr, p.Name, why, use)
 		return nil
 	}
-	if a.Reused {
+	if a.Reused || again {
 		r.note(Change{Kind: ChangeListPictureMerged, Field: "icons", Old: p.Name, New: a.Name})
 	}
 	if isOutside(addr) {
@@ -460,6 +461,7 @@ func (r *FolderConverted) backgroundsList() error {
 }
 
 func (r *FolderConverted) oneBackground(addr, name, cat string) error {
+	_, again := r.refs["backgrounds\x00"+addr] // the same file listed twice: one entry, listed as a merge
 	a, why, err := r.bring("backgrounds", addr, name, cat, backgroundOrigin(addr))
 	if err != nil {
 		return err
@@ -468,7 +470,7 @@ func (r *FolderConverted) oneBackground(addr, name, cat string) error {
 		r.listRemoved("backgrounds", "background", addr, name, why, RemovedUse{Place: "Your backgrounds › " + quotedText(nameOr(name))})
 		return nil
 	}
-	if a.Reused {
+	if a.Reused || again {
 		r.note(Change{Kind: ChangeListPictureMerged, Field: "backgrounds", Old: name, New: a.Name})
 	}
 	if isOutside(addr) {
