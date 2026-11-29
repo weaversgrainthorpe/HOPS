@@ -171,3 +171,29 @@ INSERT INTO scan_file_entries (position, grp, address, reason, name, no_site_nam
 		}
 	}
 }
+
+// Direction item 5b ("every table that grows has a stated rule for what is kept"): every table has its keep
+// rule in a sentence, beside its scrub rule, so a table added later can't grow unseen (branch review B3).
+func TestEveryTableHasItsKeepRule(t *testing.T) {
+	tables, err := Schema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, tb := range tables {
+		names[tb.Name] = true
+		r, ok := keepRules[tb.Name]
+		if !ok {
+			t.Errorf("table %s has no keep rule: say what bounds it (one row, one per something, until deleted, a cap…)", tb.Name)
+			continue
+		}
+		if len(strings.Fields(r)) < 3 {
+			t.Errorf("table %s: keep rule %q isn't a sentence", tb.Name, r)
+		}
+	}
+	for name := range keepRules {
+		if !names[name] {
+			t.Errorf("keep rule for %s, which isn't a table", name)
+		}
+	}
+}

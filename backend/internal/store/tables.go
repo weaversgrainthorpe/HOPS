@@ -347,7 +347,7 @@ func tileStatusTable() Table {
 		col("item_id", "TEXT PRIMARY KEY REFERENCES link_tiles(item_id) ON DELETE CASCADE"),
 		col("checked_at", "INTEGER NOT NULL"),
 		atLeast("response_ms", "INTEGER", 0),
-		choice("outcome", "TEXT NOT NULL", CheckOutcomes),
+		choice("outcome", "TEXT NOT NULL", StatusOutcomes),
 		between("http_code", "INTEGER", 100, 599),
 		col("error_detail", "TEXT"),        // the raw technical detail, shown only behind Details
 		col("failing_since_at", "INTEGER"), // empty while it isn't failing

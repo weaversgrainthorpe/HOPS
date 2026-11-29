@@ -5,7 +5,6 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
-	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	htmlpkg "html"
 	"io"
 	"log/slog"
@@ -22,6 +21,7 @@ import (
 
 	"golang.org/x/net/publicsuffix"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 )
 

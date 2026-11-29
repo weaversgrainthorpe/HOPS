@@ -61,9 +61,9 @@ var (
 	// PictureMediaTypes: the kinds of file a picture of yours may be.
 	PictureMediaTypes = []string{"image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml",
 		"video/mp4", "video/webm"}
-	// CheckOutcomes: what a status check found, as a fact; the words come from code. Owner,
+	// StatusOutcomes: what a status check found, as a fact; the words come from code. Owner,
 	// 2026-11-28: ok, timed out, refused, wrong code, text missing, certificate problem, name not found.
-	CheckOutcomes = []string{"ok", "timeout", "refused", "code", "text-missing", "tls", "name"}
+	StatusOutcomes = []string{"ok", "timeout", "refused", "code", "text-missing", "tls", "name"}
 	// BackupReasons: why a backup was made.
 	BackupReasons = []string{"startup", "before-save", "by-you", "added", "before-restore",
 		"before-factory-reset", "before-upgrade"}

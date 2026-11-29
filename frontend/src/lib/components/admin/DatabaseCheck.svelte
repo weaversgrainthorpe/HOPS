@@ -73,7 +73,7 @@
   let damaged = $derived(status?.damaged ?? null);
   let view = $derived(last ? checkView(last, damaged ?? undefined) : damaged ? 'damaged' : null);
   let damage = $derived(last?.findings.filter((f) => f.kind === FINDING_KIND.damaged) ?? []);
-  let others = $derived(last?.findings.filter((f) => f.kind !== 'damaged') ?? []);
+  let others = $derived(last?.findings.filter((f) => f.kind !== FINDING_KIND.damaged) ?? []);
   let notListed = $derived(last ? Math.max(0, last.count - last.findings.length) : 0);
   let progressText = $derived(running && status ? runningPartText(status) : null);
   // Pictures at outside addresses (Task 195): what the check listed, and how many there are in all.

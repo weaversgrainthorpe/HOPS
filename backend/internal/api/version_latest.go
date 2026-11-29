@@ -2,12 +2,12 @@ package api
 
 import (
 	"errors"
-	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"math"
 	"net/http"
 	"strconv"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/updatecheck"
 )
 

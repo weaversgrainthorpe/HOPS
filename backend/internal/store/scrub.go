@@ -53,6 +53,72 @@ var scrubRules = map[string]string{
 	"scan_slow_host_ports": scrubKeep, "scan_file_entries": scrubPrivateEntries, "scan_warnings": scrubKeep,
 }
 
+// The keep (growth) rules (direction item 5b; owner: "Everything stored has a limit").
+const (
+	keepOneRow       = "one row (id 1), never more"
+	keepUntilDeleted = "one row per thing the admin makes, until the admin deletes it"
+	keepWithParent   = "one row per entry of its parent row, and goes with it (ON DELETE CASCADE)"
+	keepLatestScan   = "only the latest scan or file check: a new one, or Clear, deletes every row first (ClearScan), so each list is bounded by what one scan finds"
+)
+
+// keepRules is every table's keep rule in a sentence, beside its scrub rule (TestEveryTableHasItsKeepRule
+// fails for a table without one).
+var keepRules = map[string]string{
+	"dashboards":            keepUntilDeleted,
+	"tabs":                  "one row per tab of a dashboard, until the admin deletes it; goes with its dashboard",
+	"items":                 "one row per tile, note or folder on a tab, until the admin deletes it; goes with its tab or folder",
+	"folders":               "one row per folder item, and goes with it",
+	"link_tiles":            "one row per link tile item, and goes with it",
+	"link_tile_up_codes":    keepWithParent,
+	"note_tiles":            "one row per note item, and goes with it",
+	"script_tiles":          "one row per script tile item, and goes with it",
+	"picture_files":         "one row per picture file, kept only while an icon, background or backup uses it (the picture sweep)",
+	"icons":                 "your icons until the admin deletes them; a built-in's thin row only while something uses it or it was changed",
+	"backgrounds":           "your backgrounds until the admin deletes them; a built-in's thin row only while something uses it",
+	"icon_categories":       "yours capped at MaxCategories; a built-in's thin row only while something of yours is in it",
+	"background_categories": "yours capped at MaxCategories; a built-in's thin row only while something of yours is in it",
+	"discovery_categories":  "yours capped at MaxCategories; a built-in's thin row only while something of yours is in it",
+	"background_choices":    "at most one per dashboard, tab and folder, and goes with it",
+	"slideshow_pictures":    keepWithParent,
+	"tile_status":           "at most one row per link tile, the latest check only, and goes with its tile",
+	"settings":              keepOneRow,
+	"trusted_proxies":       "the list the admin sets, replaced whole each time, as the setting's own check allows",
+	"syslog_certificates":   "one row per certificate the admin adds, until removed; cleared with the syslog server",
+	"backups":               "one row per backup file; the rotation deletes the older unpinned ones",
+	"backup_pictures":       keepWithParent,
+	"db_health":             keepOneRow,
+	"notices":               "at most one per kind and subject, until the admin dismisses it",
+	"notice_items":          "the list the notice's latest raise gave (replaced, never appended), and goes with the notice",
+	"once_done":             "one row per one-time event HOPS's code names, so bounded by the code",
+	"data_facts":            keepOneRow,
+	"admin":                 keepOneRow,
+	"sessions":              "one row per sign-in, until it expires (PruneSessions) or is signed out",
+	"server_secrets":        "one row per name HOPS's code names, so bounded by the code",
+	"version_check":         keepOneRow,
+	"helpers":               "one row per paired computer, until the admin removes it (or its own remove after a failed install)",
+	"helper_codes":          "pairing codes of the last hour: each mint deletes those past their hour",
+	"helper_move_keys":      "at most one per helper, and goes with it",
+	"picture_removals":      "one row per pass that removed something, until the admin deletes it; bounded by what the old data held",
+	"removed_pictures":      keepWithParent,
+	"removed_picture_uses":  keepWithParent,
+	"detectors":             "yours capped at maxDetectorsOfYours; changed built-ins bounded by HOPS's own list; a thin row only while something uses it",
+	"detector_ports":        keepWithParent,
+	"detector_rules":        keepWithParent,
+	"scan":                  keepLatestScan,
+	"scan_hosts":            keepLatestScan,
+	"scan_results":          keepLatestScan,
+	"scan_result_paths":     keepLatestScan,
+	"scan_result_behind":    keepLatestScan,
+	"scan_result_up_codes":  keepLatestScan,
+	"scan_left_out":         keepLatestScan,
+	"scan_gateway":          keepLatestScan,
+	"scan_gateway_ports":    keepLatestScan,
+	"scan_slow_hosts":       keepLatestScan,
+	"scan_slow_host_ports":  keepLatestScan,
+	"scan_file_entries":     keepLatestScan,
+	"scan_warnings":         keepLatestScan,
+}
+
 // privateEntries picks the file-check entries a backup never holds.
 var privateEntries = `grp IN (` + sqlList(PrivateFileGroups) + `)`
 
