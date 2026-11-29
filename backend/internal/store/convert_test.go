@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -152,31 +153,32 @@ type converted struct {
 	files map[string][]byte // an old reference → the bytes the test gave it
 }
 
-// mustSaveConverted is mustSave for a converted dashboard (saveConverted: its link tiles with no
-// address came from the old data).
-func mustSaveConverted(t *testing.T, db *sql.DB, d *Dashboard) *Tree {
+// checkConvertedTrees checks each stored dashboard is what was converted (at revision 1), and that
+// Assemble after the commit gives the same tree as the save answered.
+func checkConvertedTrees(t *testing.T, db *sql.DB, conv *Converted, trees []*Tree) map[string]*Tree {
 	t.Helper()
-	tree, err := saveConverted(bg, db, d)
-	if err != nil {
-		t.Fatalf("saveConverted: %v", err)
+	out := map[string]*Tree{}
+	for i, d := range conv.Dashboards {
+		tree := trees[i]
+		want := clone(t, d)
+		want.Revision, want.Position = 1, tree.Dashboard.Position
+		got, _ := json.Marshal(tree.Dashboard)
+		w, _ := json.Marshal(want)
+		if string(got) != string(w) {
+			t.Fatalf("the saved dashboard isn't what was converted:\n got %s\nwant %s", got, w)
+		}
+		again, err := Assemble(bg, db, d.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, _ := json.Marshal(again)
+		sv, _ := json.Marshal(tree)
+		if string(a) != string(sv) {
+			t.Fatalf("Assemble after the save differs from Save's answer:\n%s\n%s", a, sv)
+		}
+		out[d.ID] = tree
 	}
-	want := clone(t, d)
-	want.Revision, want.Position = 1, tree.Dashboard.Position
-	got, _ := json.Marshal(tree.Dashboard)
-	w, _ := json.Marshal(want)
-	if string(got) != string(w) {
-		t.Fatalf("the saved dashboard isn't what was converted:\n got %s\nwant %s", got, w)
-	}
-	again, err := Assemble(bg, db, d.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a, _ := json.Marshal(again)
-	sv, _ := json.Marshal(tree)
-	if string(a) != string(sv) {
-		t.Fatalf("Assemble after the save differs from Save's answer:\n%s\n%s", a, sv)
-	}
-	return tree
+	return out
 }
 
 // convertInto converts doc into db, with every picture of yours it names present in the old data
@@ -198,17 +200,17 @@ func convertInto(t *testing.T, db *sql.DB, doc configdoc.Obj, prepare func(*dirP
 	}
 	pics := NewPictures(filepath.Join(t.TempDir(), "pictures"))
 	var conv *Converted
-	err := pics.WithPictures(context.Background(), db, func(_ *sql.Tx, add *Adder) (err error) {
-		conv, err = ConvertAny(doc, add, old)
+	var trees []*Tree
+	// The pictures and every dashboard in ONE transaction (ConvertAndSave inside WithPictures's).
+	err := pics.WithPictures(context.Background(), db, func(tx *sql.Tx, add *Adder) (err error) {
+		conv, trees, err = ConvertAndSave(context.Background(), tx, add, doc, old)
 		return err
 	})
 	out := &converted{db: db, pics: pics, old: old, conv: conv, trees: map[string]*Tree{}, files: files}
 	if err != nil {
 		return out, err
 	}
-	for _, d := range conv.Dashboards {
-		out.trees[d.ID] = mustSaveConverted(t, db, d)
-	}
+	out.trees = checkConvertedTrees(t, db, conv, trees)
 	return out, nil
 }
 
@@ -260,21 +262,21 @@ func TestConvertEveryFixture(t *testing.T) {
 type meaning struct {
 	t      *testing.T
 	got    *converted
-	listed map[string]map[string]bool // id → old field → listed
-	used   map[string]bool            // id+field listings a difference was found for
+	listed map[string]map[string][]Change // id → old field → the changes listed for it
+	used   map[string]bool                // id+field listings a difference was found for
 	bad    []string
 }
 
 func newMeaning(t *testing.T, got *converted) *meaning {
-	m := &meaning{t: t, got: got, listed: map[string]map[string]bool{}, used: map[string]bool{}}
+	m := &meaning{t: t, got: got, listed: map[string]map[string][]Change{}, used: map[string]bool{}}
 	for _, c := range got.conv.Changes {
 		if c.ID == "" {
 			continue
 		}
 		if m.listed[c.ID] == nil {
-			m.listed[c.ID] = map[string]bool{}
+			m.listed[c.ID] = map[string][]Change{}
 		}
-		m.listed[c.ID][c.Field] = true
+		m.listed[c.ID][c.Field] = append(m.listed[c.ID][c.Field], c)
 	}
 	return m
 }
@@ -285,10 +287,17 @@ func (m *meaning) same(id, what string, old, now any, fields ...string) {
 	if equalValue(old, now) {
 		return
 	}
+	// A difference is excused only by a change that names that value: listed under the value's own
+	// field, or, written "background@<kind>" or "background:<reason>", the folder colour ruling's change
+	// of that kind or reason (review 1, M8: never any change under the same id).
 	for _, f := range fields {
-		if m.listed[id][f] {
-			m.used[id+" "+f] = true
-			return
+		field, kind, _ := strings.Cut(f, "@")
+		field, reason, _ := strings.Cut(field, ":")
+		for _, c := range m.listed[id][field] {
+			if (kind == "" || c.Kind == kind) && (reason == "" || c.Reason == reason) {
+				m.used[id+" "+f] = true
+				return
+			}
 		}
 	}
 	m.bad = append(m.bad, fmt.Sprintf("%s %s: was %s, now %s, and the listing doesn't say so (fields %v)", id, what,
@@ -378,8 +387,8 @@ func (m *meaning) icon(id string, o configdoc.Obj, now string, tile bool) {
 func (m *meaning) look(id string, o configdoc.Obj, l Look, tile bool) {
 	m.icon(id, o, l.Icon, tile)
 	m.same(id, "icon backing", o["iconBgColor"], l.IconBgColor, "iconBgColor")
-	m.same(id, "colour", o["color"], l.Color, "color", "background")
-	m.same(id, "opacity", o["opacity"], l.Opacity, "opacity", "background")
+	m.same(id, "colour", o["color"], l.Color, "color", "background@"+ChangeFolderColour)
+	m.same(id, "opacity", o["opacity"], l.Opacity, "opacity", "background:"+reasonOpacityCarried)
 	m.same(id, "text opacity", o["textOpacity"], l.TextOpacity, "textOpacity")
 	m.same(id, "icon opacity", o["iconOpacity"], l.IconOpacity, "iconOpacity")
 	m.same(id, "text colour", o["textColor"], l.TextColor, "textColor")
@@ -620,6 +629,25 @@ func TestConvertMeaningFieldByField(t *testing.T) {
 			if len(list) != len(got.conv.Dashboards) {
 				t.Fatalf("%d dashboards, %d converted", len(list), len(got.conv.Dashboards))
 			}
+			// The dashboards' order, worked out here: by order where it is a number, the document's order
+			// otherwise (review 1, I6).
+			want := make([]string, 0, len(list))
+			keys := map[string]float64{}
+			for _, x := range list {
+				o, _ := x.(configdoc.Obj)
+				k := math.Inf(1)
+				if f, ok := o["order"].(float64); ok {
+					k = f
+				}
+				keys[str(o, "id")] = k
+				want = append(want, str(o, "id"))
+			}
+			sort.SliceStable(want, func(a, b int) bool { return keys[want[a]] < keys[want[b]] })
+			for i, id := range want {
+				if tr := got.trees[id]; tr == nil || tr.Dashboard.Position != i {
+					t.Errorf("dashboard %s: place %v, want %d", id, tr, i)
+				}
+			}
 			for _, x := range list {
 				o, _ := x.(configdoc.Obj)
 				tree, ok := got.trees[str(o, "id")]
@@ -633,7 +661,7 @@ func TestConvertMeaningFieldByField(t *testing.T) {
 			}
 			// Every listed thing is one that was there, and says where it is.
 			for _, c := range got.conv.Changes {
-				if c.ID != "" && c.Where == "" {
+				if c.ID != "" && c.Place.Kind == "" {
 					t.Errorf("a change with no place: %+v", c)
 				}
 				if strings.Contains(c.Words(), "changed (") {

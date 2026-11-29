@@ -45,18 +45,19 @@ func SaveDashboard(ctx context.Context, db *sql.DB, d *Dashboard, baseRevision i
 	return save(ctx, db, d, baseRevision, nil)
 }
 
-// saveConverted is SaveDashboard for a dashboard the converter made (phase 2.4's upgrade; the tests): a
-// new dashboard whose link tiles with no address came from the old data (listed by the converter).
-func saveConverted(ctx context.Context, db *sql.DB, d *Dashboard) (*Tree, error) {
-	return saveWith(ctx, db, d, 0, nil, true)
+// saveConverted saves a new dashboard the converter made, inside q, the caller's transaction
+// (ConvertAndSave: the pictures and every dashboard in one transaction, design §5.2 step 6). Its link
+// tiles with no address came from the old data (listed by the converter), so they are accepted. The
+// caller commits or rolls back.
+func saveConverted(ctx context.Context, q querier, d *Dashboard) (*Tree, error) {
+	if d == nil {
+		return nil, CheckDashboard(d)
+	}
+	return saveIn(ctx, q, d, 0, true)
 }
 
 // save is SaveDashboard; wrap, in tests only, wraps the transaction (to count or fail its writes).
 func save(ctx context.Context, db *sql.DB, d *Dashboard, base int64, wrap func(querier) querier) (*Tree, error) {
-	return saveWith(ctx, db, d, base, wrap, false)
-}
-
-func saveWith(ctx context.Context, db *sql.DB, d *Dashboard, base int64, wrap func(querier) querier, anyNoAddress bool) (*Tree, error) {
 	if d == nil {
 		return nil, CheckDashboard(d)
 	}
@@ -74,6 +75,20 @@ func saveWith(ctx context.Context, db *sql.DB, d *Dashboard, base int64, wrap fu
 	if wrap != nil {
 		q = wrap(tx)
 	}
+	tree, err := saveIn(ctx, q, d, base, false)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, failure(saveFailed, "committing", err)
+	}
+	committed = true
+	return tree, nil
+}
+
+// saveIn is the save inside transaction q: every write, then the read-back. anyNoAddress: a link tile
+// with no address is accepted whether stored or not (saveConverted).
+func saveIn(ctx context.Context, q querier, d *Dashboard, base int64, anyNoAddress bool) (*Tree, error) {
 	s := &saver{ctx: ctx, q: q, d: d, now: hopstime.NowMillis(), icons: map[string]int64{}, backgrounds: map[string]int64{},
 		anyNoAddress: anyNoAddress}
 	if err := s.run(base); err != nil {
@@ -83,10 +98,6 @@ func saveWith(ctx context.Context, db *sql.DB, d *Dashboard, base int64, wrap fu
 	if err != nil {
 		return nil, failure(saveFailed, "reading the saved dashboard back", err)
 	}
-	if err := tx.Commit(); err != nil {
-		return nil, failure(saveFailed, "committing", err)
-	}
-	committed = true
 	return tree, nil
 }
 

@@ -1,22 +1,34 @@
 package store
 
 import (
+	"encoding/json"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // The upgrade's listing (design §5.3; owner: "the user should be informed of this change"): every
-// value the conversion dropped, clamped, converted or couldn't find is one Change, a fact. Its words
-// come from code when it is shown (WordsFor), as words.go's do for a save, so a wording fix reaches an
-// old listing; the technical side (the old field's name and value) is kept apart, for Details.
+// value the conversion dropped, clamped, converted or couldn't find is one Change. A Change is a FACT
+// (owner, item 5a: "Store the fact, word it when shown"; design §2.9): its kind, the place as names, the
+// old data's field, a reason key and the values as data. It holds no sentence: WordsFor words it when it
+// is shown, so a wording fix (or, later, another language) reaches a listing already stored. Detail is
+// the technical side (the inner reference, the field and the values), for Details only.
+//
+// R4 in the words: no colour code, no picture's data, no raw fraction (an opacity reads as a percent),
+// no Go formatting, a long reference shortened.
 //
 // Unwired (phase 2.1): nothing raises the upgrade-changes notice yet; the start-up upgrade (phase 2.4)
 // does, from these.
 
 // The kinds of change, one per group of design §5.3 (and the groups the middle step, configdoc's
-// MigrateV2Full and UpgradeLayout, reports today).
+// MigrateV2WithLayout and UpgradeLayout, reports).
 const (
-	// ChangeHidden: a value another choice hides, not kept (decision 4: "Dropped when saved").
+	// ChangeHidden: a value another choice hides, not kept (decision 4: "Dropped when saved"). Reason
+	// says what hid it.
 	ChangeHidden = "hidden-value"
 	// ChangeLeftovers: HOPS 2's leftovers removed (a count only: no detail is useful there).
 	ChangeLeftovers = "leftovers"
@@ -28,17 +40,21 @@ const (
 	ChangeColourWritten = "colour-written"
 	// ChangeColourDropped: a colour HOPS can't read, removed.
 	ChangeColourDropped = "colour-dropped"
-	// ChangeFolderColour: an old colour background turned into the folder's own colour.
+	// ChangeFolderColour: an old colour background turned into the folder's own colour. Reason says
+	// what happened to its opacity (reasonOpacityCarried, reasonOwnOpacityKept, or none).
 	ChangeFolderColour = "folder-colour"
-	// ChangeFolderColourDropped: an old colour background dropped: the folder has a colour of its own,
-	// or its colour couldn't be read.
+	// ChangeFolderColourDropped: an old colour background dropped (reasonHasOwnColour,
+	// reasonUnreadable).
 	ChangeFolderColourDropped = "folder-colour-dropped"
-	// ChangePictureMerged: a picture identical to one already in the list; that entry is used.
+	// ChangePictureMerged: a picture identical to one already in the list; that entry (New) is used.
 	ChangePictureMerged = "picture-merged"
-	// ChangePictureMissing: a picture of yours that isn't in the data folder; removed.
+	// ChangePictureMissing: a picture of yours that isn't in the data folder; removed. Reason says what
+	// shows now.
 	ChangePictureMissing = "picture-missing"
-	// ChangePictureUnusable: a file that isn't a picture HOPS can use; removed.
+	// ChangePictureUnusable: a picture HOPS can't use (not a picture, unreadable, too big); removed.
 	ChangePictureUnusable = "picture-unusable"
+	// ChangePictureFromData: a picture written inside the old data (a data: address), now one of yours (New).
+	ChangePictureFromData = "picture-from-data"
 	// ChangeOutsideCopied: a picture at another website, copied into HOPS by the one-time pass.
 	ChangeOutsideCopied = "outside-copied"
 	// ChangeOutsideRemoved: a picture at another website the one-time pass couldn't copy; removed.
@@ -47,7 +63,8 @@ const (
 	ChangeOutsideBuiltIn = "outside-built-in"
 	// ChangeBuiltInMissing: a built-in icon or background this HOPS doesn't have.
 	ChangeBuiltInMissing = "built-in-missing"
-	// ChangeUnknownValue: a value HOPS doesn't know (or of the wrong type), removed.
+	// ChangeUnknownValue: a value HOPS doesn't know (or of the wrong type). With a reasonReadAs…
+	// reason it is still read as it did; otherwise it is removed.
 	ChangeUnknownValue = "unknown-value"
 	// ChangeNoAddress: a link tile with no address, kept so (owner, 2026-11-29); Check database finds it.
 	ChangeNoAddress = "no-address"
@@ -55,46 +72,76 @@ const (
 	ChangeOldName = "old-name"
 	// ChangeUnknownField: a setting HOPS doesn't know, not kept.
 	ChangeUnknownField = "unknown-field"
-	// ChangeAddressGiven: a dashboard with no address of its own (or another's), given one from its
-	// inner reference, where it already opened.
+	// ChangeAddressGiven: a dashboard given an address (reasonNoAddress, reasonAddressTaken,
+	// reasonAddressTakenAgain).
 	ChangeAddressGiven = "address-given"
-	// ChangeRenamed: a repeated inner reference given a new one (configdoc.MigrateV2Full).
+	// ChangeNoDashboards: the data held no dashboards (normally it holds some, R2).
+	ChangeNoDashboards = "no-dashboards"
+	// ChangeRenamed: a repeated inner reference given a new one (configdoc.MigrateV2WithLayout).
 	ChangeRenamed = "renamed"
-	// ChangeSizeSet: a HOPS 2 tile size HOPS doesn't know, set to Medium (configdoc.MigrateV2Full).
+	// ChangeSizeSet: a HOPS 2 tile size HOPS doesn't know, set to Medium (configdoc.MigrateV2WithLayout).
 	ChangeSizeSet = "size-set"
 	// ChangeV2Setting: a HOPS 2 setting HOPS 3 doesn't use (configdoc.V2GlobalsNotCarried).
 	ChangeV2Setting = "v2-setting"
-	// ChangeFolderGrown: a folder made bigger to its 3.2 minimum (configdoc.UpgradeLayout).
+	// ChangeFolderGrown: a folder made bigger to its 3.2 minimum (configdoc's layout upgrade).
 	ChangeFolderGrown = "folder-grown"
-	// ChangeInnerClosed: folders inside folders closed (configdoc.UpgradeLayout; a count).
+	// ChangeInnerClosed: folders inside folders closed (configdoc's layout upgrade; a count).
 	ChangeInnerClosed = "inner-folders-closed"
 	// ChangeTextColourCleared: folders with no colour of their own whose text colour had no effect
-	// (configdoc.UpgradeLayout; a count).
+	// (configdoc's layout upgrade; a count).
 	ChangeTextColourCleared = "text-colours-cleared"
+)
+
+// ChangeKinds is every kind, for the words test.
+var ChangeKinds = []string{ChangeHidden, ChangeLeftovers, ChangeClamped, ChangeRounded, ChangeColourWritten,
+	ChangeColourDropped, ChangeFolderColour, ChangeFolderColourDropped, ChangePictureMerged, ChangePictureMissing,
+	ChangePictureUnusable, ChangePictureFromData, ChangeOutsideCopied, ChangeOutsideRemoved, ChangeOutsideBuiltIn,
+	ChangeBuiltInMissing, ChangeUnknownValue, ChangeNoAddress, ChangeOldName, ChangeUnknownField, ChangeAddressGiven,
+	ChangeNoDashboards, ChangeRenamed, ChangeSizeSet, ChangeV2Setting, ChangeFolderGrown, ChangeInnerClosed,
+	ChangeTextColourCleared}
+
+// Place is where a change is, as the names the admin knows (values, not a sentence).
+type Place struct {
+	// Kind: PlaceDashboard, PlaceTab, or an item kind (KindLink, KindFolder…); "" = the whole data.
+	Kind string `json:"kind,omitempty"`
+	// Name is the thing's own name; Dashboard, Tab and Folder the names of what it is in.
+	Name      string `json:"name,omitempty"`
+	Dashboard string `json:"dashboard,omitempty"`
+	Tab       string `json:"tab,omitempty"`
+	Folder    string `json:"folder,omitempty"`
+	// Part: PartBackground for the thing's background; "" the thing itself.
+	Part string `json:"part,omitempty"`
+}
+
+// The places that aren't an item kind, and the parts.
+const (
+	PlaceDashboard = "dashboard"
+	PlaceTab       = "tab"
+	PartBackground = "background"
 )
 
 // A Change is one thing the conversion changed, as a fact.
 type Change struct {
-	Kind string
-	// Where names the dashboard, tab, tile or folder by name, never by id ("" for the whole data).
-	Where string
-	// What names the value in plain words ("its pin", "its icon").
-	What string
-	// Why, for a hidden value: what hides it, in plain words ("only a pinned note shows a pin").
-	Why string
-	// Old and New are the value before and after, as the admin can read them ("" for New: removed).
-	Old, New string
+	Kind  string `json:"kind"`
+	Place Place  `json:"place,omitzero"`
+	// Field is the old data's name for the value ("color", "noteTail"); WordsFor names it.
+	Field string `json:"field,omitempty"`
+	// Reason is a key (the reason… constants) WordsFor words: what hid a value, what shows now.
+	Reason string `json:"reason,omitempty"`
+	// Old and New are the values as data (text, a number, yes/no; nil for none). Words show only what
+	// R4 allows (never a colour code or a picture's data); Detail shows them.
+	Old any `json:"old,omitempty"`
+	New any `json:"new,omitempty"`
 	// Count is how many, for a counted kind (leftovers, folders closed).
-	Count int
-	// The technical side, kept apart (Details, the log, the tests): the inner reference of the
-	// dashboard, tab, tile or folder, and the old data's name for the field.
-	ID, Field string
+	Count int `json:"count,omitempty"`
+	// ID is the inner reference of the dashboard, tab, tile or folder (technical: Details, the tests).
+	ID string `json:"id,omitempty"`
 }
 
 // Words is the change in plain words for the admin.
 func (c Change) Words() string { return WordsFor(c) }
 
-// Detail is the technical side: the inner reference and the old field, for Details.
+// Detail is the technical side: the inner reference, the field and the values, for Details.
 func (c Change) Detail() string {
 	var parts []string
 	if c.ID != "" {
@@ -103,71 +150,312 @@ func (c Change) Detail() string {
 	if c.Field != "" {
 		parts = append(parts, "field "+c.Field)
 	}
+	if c.Old != nil {
+		parts = append(parts, "was "+detailValue(c.Old))
+	}
+	if c.New != nil {
+		parts = append(parts, "now "+detailValue(c.New))
+	}
 	return strings.Join(parts, ", ")
 }
 
-// WordsFor is the plain words of c.
+// detailValue is a value for Details: short, and a picture's data never in full.
+func detailValue(v any) string {
+	if s, ok := v.(string); ok {
+		return trunc(refShort(s))
+	}
+	b, err := json.Marshal(v) // a group or list as short JSON, never Go's own formatting
+	if err != nil {
+		return "a value HOPS couldn't show"
+	}
+	return trunc(string(b))
+}
+
+// The reasons.
+const (
+	// What hid a value (ChangeHidden).
+	reasonNoIconOn         = "no-icon-on"
+	reasonPictureIconShown = "picture-icon-shown"
+	reasonLeftOff          = "left-text-off"
+	reasonTitleOff         = "title-off"
+	reasonNoteOpensNothing = "note-opens-nothing"
+	reasonScriptRuns       = "script-runs"
+	reasonNoteShowsIcon    = "note-shows-icon"
+	reasonTileSquare       = "tile-square"
+	reasonInnerMaxTiles    = "inner-folder-only"
+	reasonShapeNoTab       = "shape-no-tab"
+	reasonFolderIconHidden = "folder-icon-hidden"
+	reasonItemsOwnSize     = "items-own-size"
+	reasonUseBehind        = "use-behind"
+	reasonColourNoPictures = "colour-no-pictures"
+	reasonPictureOne       = "picture-one"
+	reasonSlideshowOwn     = "slideshow-own"
+	reasonUnknownKind      = "unknown-background-kind"
+	reasonColourNoFit      = "colour-no-fit"
+	reasonNotSlideshow     = "not-slideshow"
+	reasonNoPictureChosen  = "no-picture-chosen"
+	reasonCheckOff         = "check-off"
+	reasonPinnedOnly       = "pinned-only"
+	reasonDroopCentre      = "droop-centre"
+	reasonTapedOnly        = "taped-only"
+	reasonBubbleOnly       = "bubble-only"
+	reasonStickyOnly       = "sticky-only"
+	reasonWentWithColour   = "went-with-colour"
+	// What shows now (pictures removed).
+	reasonGenericIcon    = "generic-icon"
+	reasonBehind         = "behind"
+	reasonSlideGone      = "slide-gone"
+	reasonSlideshowEmpty = "slideshow-empty"
+	// An unknown value still read as it did (ChangeUnknownValue).
+	reasonReadStopped   = "read-stopped"
+	reasonReadOpen      = "read-open"
+	reasonReadLink      = "read-link"
+	reasonReadCheckOff  = "read-check-off"
+	reasonReadCrossfade = "read-crossfade"
+	reasonReadBehind    = "read-behind"
+	reasonReadGlobal    = "read-global"
+	// A picture HOPS can't use (ChangePictureUnusable).
+	reasonNotAPicture = "not-a-picture"
+	reasonUnreadable  = "unreadable"
+	reasonTooBig      = "too-big"
+	// The folder colour ruling.
+	reasonOpacityCarried = "opacity-carried"
+	reasonOwnOpacityKept = "own-opacity-kept"
+	reasonHasOwnColour   = "has-own-colour"
+	// A dashboard's address.
+	reasonNoAddress         = "no-address"
+	reasonAddressTaken      = "address-taken"
+	reasonAddressTakenAgain = "address-taken-again"
+)
+
+var changeReasonWords = map[string]string{
+	reasonNoIconOn:         `"No icon" was on`,
+	reasonPictureIconShown: "its picture icon was shown instead",
+	reasonLeftOff:          "the left text was switched off",
+	reasonTitleOff:         "the title was switched off",
+	reasonNoteOpensNothing: "a note doesn't open anything",
+	reasonScriptRuns:       "a script tile runs its script",
+	reasonNoteShowsIcon:    "a note shows its icon when it has one",
+	reasonTileSquare:       "a tile is always its size's square",
+	reasonInnerMaxTiles:    "only a folder inside a folder has one",
+	reasonShapeNoTab:       "its shape has no tab",
+	reasonFolderIconHidden: "its title is hidden, and closed it shows what's inside",
+	reasonItemsOwnSize:     "its items each keep their own size",
+	reasonUseBehind:        `it was set to "Use what's behind"`,
+	reasonColourNoPictures: "a colour background shows no pictures",
+	reasonPictureOne:       "a picture background shows one picture",
+	reasonSlideshowOwn:     "a slideshow shows its own pictures",
+	reasonUnknownKind:      "the background's kind isn't one HOPS knows",
+	reasonColourNoFit:      "a colour background has no fit or overlay",
+	reasonNotSlideshow:     "only a slideshow moves from picture to picture",
+	reasonNoPictureChosen:  "it had no picture chosen",
+	reasonCheckOff:         "its status check was off",
+	reasonPinnedOnly:       "only a pinned note has a pin",
+	reasonDroopCentre:      "a note droops only when its pin is at the left or the right",
+	reasonTapedOnly:        "only a taped note has tape",
+	reasonBubbleOnly:       "only a speech or thought bubble has a tail",
+	reasonStickyOnly:       "only a sticky note has a fold",
+	reasonWentWithColour:   "it went with the old colour background, which couldn't be used",
+	reasonGenericIcon:      "it now shows HOPS's generic icon",
+	reasonBehind:           "it now shows what's behind it",
+	reasonSlideGone:        "the slideshow goes on without it",
+	reasonSlideshowEmpty:   "with none of its slideshow's pictures left, it now shows what's behind it",
+	reasonReadStopped:      "the checks stay stopped here, as they were",
+	reasonReadOpen:         "it is open, as it was drawn",
+	reasonReadLink:         "it is a link tile, as it was drawn",
+	reasonReadCheckOff:     "its status check stays off, as it was",
+	reasonReadCrossfade:    "it moves as Crossfade, the default, as it did",
+	reasonReadBehind:       "it uses what's behind, as it did",
+	reasonReadGlobal:       "it follows the global setting, as it did",
+}
+
+// fieldWords names an old field ("its …").
+var fieldWords = map[string]string{
+	"name": "its name", "description": "its description", "size": "its size", "color": "its colour",
+	"iconBgColor": "its icon's backing colour", "opacity": "its opacity", "textOpacity": "its text opacity",
+	"iconOpacity": "its icon opacity", "textColor": "its text colour", "icon": "its icon", "iconUrl": "its icon",
+	"noIcon": `its "No icon" switch`, "url": "its address", "awayUrl": "its away address", "openMode": "its way of opening",
+	"statusCheck": "its status check", "enabled": "its status check switch", "timeoutSeconds": "its check's wait",
+	"mustContain": `its "must contain" text`, "upCodes": "its status codes", "shape": "its shape", "pin": "its pin",
+	"pinColor": "its pin's colour", "pinMetal": "its pin's metal", "notePinAt": "its pin's place", "noteDroop": "its droop",
+	"tape": "its tape", "noteTail": "its tail", "noteFold": "its fold", "computer": "its computer", "action": "its script",
+	"showOutput": `its "Show the output" switch`, "whenClicked": "its click choice", "stopAfterMinutes": "its stop-after time",
+	"signedInOnly": `its "Signed-in only" switch`, "display": "its open or closed setting",
+	"contentSize": "its one size for its items", "itemSizing": "its item sizing", "tabPosition": "its tab position",
+	"minimisedIcon": "its closed look", "showTitle": `its "Show title" switch`, "statusChecksEnabled": `its "Status checks" setting`,
+	"maxTiles": "its most tiles per page", "cols": "its most tiles across a page", "rows": "its most tiles down a page",
+	"placement": "its own width and height", "x": "its place across the tab", "y": "its place down the tab",
+	"w": "its open width", "h": "its open height", "path": "its address", "adminOnly": `its "Admin only" switch`,
+	"newItemSize": "its size for new tiles", "leftText": "its header's left text", "centerTitle": "its header's title text",
+	"showLeft": "its header's left text switch", "showCenter": "its header's title switch",
+	"statusCheckIntervalMinutes": `its "Check every" setting`, "statusCheckTimeoutSeconds": `its "Wait for an answer for" setting`,
+	"editIdleTimeoutMinutes": `its "Leave edit mode after" setting`, "animatedFolderBackgrounds": `its "Moving folder backgrounds" setting`,
+	"type": "its kind", "value": "its picture or colour", "images": "its slideshow pictures", "fit": "its fit",
+	"interval": "its time per picture", "transition": "its transition", "transitionDuration": "its transition time",
+	"overlayOpacity": "its overlay", "overlayBlur": "its overlay's blur", "inherit": `its "Use what's behind" switch`,
+	"background": "its background", "id": "its inner reference", "root": "its tiles and folders",
+	"content": "its tiles and folders", "children": "its tiles and folders", "header": "its header", "settings": "its own settings",
+}
+
+// colourFields hold colours: their values never reach the words (R4).
+var colourFields = map[string]bool{"color": true, "iconBgColor": true, "pinColor": true}
+
+func whatField(field string) string {
+	if w, ok := fieldWords[field]; ok {
+		return w
+	}
+	return fmt.Sprintf("its setting %q", trunc(field))
+}
+
+// pictureWhat names the picture a field held.
+func pictureWhat(field string) string {
+	switch field {
+	case "value":
+		return "its background picture"
+	case "images":
+		return "one of its slideshow's pictures"
+	}
+	return "its icon"
+}
+
+// placeWords names a place: "the tile "Plex" in the folder "Media" on the "Home" tab of the dashboard
+// "Main"", "the background of …".
+func placeWords(p Place) string {
+	dash := fmt.Sprintf("the dashboard %q", nameOr(p.Dashboard))
+	var w string
+	switch p.Kind {
+	case "":
+		return ""
+	case PlaceDashboard:
+		w = dash
+	case PlaceTab:
+		w = fmt.Sprintf("the %q tab of %s", nameOr(p.Tab), dash)
+	default:
+		w = fmt.Sprintf("the %s %q", kindWord(p.Kind), nameOr(p.Name))
+		if p.Folder != "" {
+			w += fmt.Sprintf(" in the folder %q", nameOr(p.Folder))
+		}
+		w += fmt.Sprintf(" on the %q tab of %s", nameOr(p.Tab), dash)
+	}
+	if p.Part == PartBackground {
+		w = "the background of " + w
+	}
+	return w
+}
+
+// WordsFor is the plain words of c, made when it is shown.
 func WordsFor(c Change) string {
-	at := c.Where
+	at := placeWords(c.Place)
 	if at != "" {
 		at = upperFirst(at) + ": "
 	}
+	what := whatField(c.Field)
+	reason := changeReasonWords[c.Reason]
 	switch c.Kind {
 	case ChangeHidden:
-		why := ""
-		if c.Why != "" {
-			why = " (" + c.Why + ")"
+		if reason != "" {
+			reason = " (" + reason + ")"
 		}
-		return at + c.What + " wasn't kept, because nothing showed it" + why
+		return at + what + " wasn't kept, because nothing showed it" + reason
 	case ChangeLeftovers:
 		return fmt.Sprintf("%s that nothing used, left over from HOPS 2, %s removed", countOf(c.Count, "setting"), wasWere(c.Count))
 	case ChangeClamped:
-		return at + c.What + " was " + c.Old + ", outside what HOPS allows, so it is now " + c.New
+		return at + what + " was " + valueWords(c.Field, c.Old) + ", outside what HOPS allows, so it is now " + valueWords(c.Field, c.New)
 	case ChangeRounded:
-		return at + c.What + " was " + c.Old + "; it must be a whole number, so it is now " + c.New
+		return at + what + " was " + valueWords(c.Field, c.Old) + "; it must be a whole number, so it is now " + valueWords(c.Field, c.New)
 	case ChangeColourWritten:
-		return at + c.What + " was written " + quotedText(c.Old) + "; it is now written " + quotedText(c.New) + ", the same colour"
+		return at + what + " was written in a form HOPS tidies; it looks the same"
 	case ChangeColourDropped:
-		return at + c.What + " " + quotedText(c.Old) + " isn't a colour HOPS can use, so it was removed (the default is used)"
+		return at + what + " couldn't be read, so it was removed (the default is used)"
 	case ChangeFolderColour:
-		return at + "its old colour background is now the folder's own colour"
+		w := at + "its old colour background is now the folder's own colour"
+		switch c.Reason {
+		case reasonOpacityCarried:
+			w += ", at " + valueWords("opacity", c.New) + " opacity, as the background showed it"
+		case reasonOwnOpacityKept:
+			w += "; the folder keeps its own opacity (" + valueWords("opacity", c.New) + ")"
+		}
+		return w
 	case ChangeFolderColourDropped:
-		if c.Why != "" {
-			return at + "its old colour background was removed, because " + c.Why
+		if c.Reason == reasonUnreadable {
+			return at + "its old colour background was removed, because its colour couldn't be read"
 		}
 		return at + "its old colour background was removed, because the folder has a colour of its own"
 	case ChangePictureMerged:
-		return at + c.What + " was the same picture as " + quotedText(c.New) + ", so HOPS uses that one"
+		return at + pictureWhat(c.Field) + " was the same picture as " + quotedText(textOf(c.New)) + ", so HOPS uses that one"
 	case ChangePictureMissing:
-		return at + c.What + " (" + c.Old + ") wasn't in HOPS's data folder, so it was removed; " + c.New
+		return at + pictureWhat(c.Field) + refInBrackets(c.Old) + " wasn't in HOPS's data folder, so it was removed; " + reason
 	case ChangePictureUnusable:
-		return at + c.What + " (" + c.Old + ") isn't a picture HOPS can use, so it was removed; " + c.New
+		why := "isn't a picture HOPS can use"
+		switch c.Reason {
+		case reasonUnreadable:
+			why = "couldn't be read"
+		case reasonTooBig:
+			why = "is bigger than HOPS takes"
+		}
+		gone := changeReasonWords[textOf(c.New)]
+		if gone == "" {
+			gone = changeReasonWords[reasonGenericIcon]
+		}
+		return at + pictureWhat(c.Field) + refInBrackets(c.Old) + " " + why + ", so it was removed; " + gone
+	case ChangePictureFromData:
+		return at + pictureWhat(c.Field) + " was kept inside the old data; it is now " + quotedText(textOf(c.New)) +
+			" in Your " + map[bool]string{true: "backgrounds", false: "icons"}[c.Field == "value" || c.Field == "images"]
 	case ChangeOutsideCopied:
-		return at + c.What + " came from another website (" + c.Old + "); HOPS now uses its own copy, " + quotedText(c.New)
+		return at + pictureWhat(c.Field) + " came from another website" + refInBrackets(c.Old) + "; HOPS now uses its own copy, " + quotedText(textOf(c.New))
 	case ChangeOutsideRemoved:
-		return at + c.What + " came from another website (" + c.Old + ") and HOPS couldn't copy it, so it was removed; " + c.New
+		return at + pictureWhat(c.Field) + " came from another website" + refInBrackets(c.Old) + " and HOPS couldn't copy it, so it was removed; " + reason
 	case ChangeOutsideBuiltIn:
-		return at + c.What + " came from another website (" + c.Old + "); it is one of HOPS's own icons, so HOPS uses that"
+		return at + pictureWhat(c.Field) + " came from another website" + refInBrackets(c.Old) + "; it is one of HOPS's own icons, so HOPS uses that"
 	case ChangeBuiltInMissing:
-		return at + c.What + " " + quotedText(c.Old) + " isn't one this HOPS has, so it was removed; " + c.New
+		return at + pictureWhat(c.Field) + " " + quotedText(refShort(textOf(c.Old))) + " isn't one this HOPS has, so it was removed; " + reason
 	case ChangeUnknownValue:
-		return at + c.What + " " + quotedText(c.Old) + " isn't one HOPS knows, so it was removed (the default is used)"
+		w := at + what + " held a value HOPS doesn't know"
+		if v := scalarWords(c.Field, c.Old); v != "" {
+			w += " (" + v + ")"
+		}
+		if reason != "" {
+			return w + "; " + reason
+		}
+		return w + ", so it was removed (the default is used)"
 	case ChangeNoAddress:
 		return at + "it is a link with no address, kept as it was; give it an address in Edit tile (Check database lists every such tile)"
 	case ChangeOldName:
-		return at + c.What + " " + quotedText(c.Old) + " is an old name; it is now " + quotedText(c.New) + ", the same"
+		return at + what + " " + quotedText(textOf(c.Old)) + " is an old name; it is now " + quotedText(textOf(c.New)) + ", the same"
 	case ChangeUnknownField:
-		return at + "a setting HOPS doesn't know (" + quotedText(c.Old) + ") wasn't kept"
+		return at + "a setting HOPS doesn't know (" + quotedText(c.Field) + ") wasn't kept"
 	case ChangeAddressGiven:
-		return at + c.Why + ", so its address is now " + c.New + ", where it already opened"
+		why := map[string]string{reasonNoAddress: "it had no address", reasonAddressTaken: "another dashboard had its address too",
+			reasonAddressTakenAgain: "it had no address of its own, and the one it opened at is another dashboard's"}[c.Reason]
+		where := ", where it already opened"
+		if c.Reason == reasonAddressTakenAgain {
+			where = ""
+		}
+		return at + why + ", so its address is now " + textOf(c.New) + where
+	case ChangeNoDashboards:
+		return "There were no dashboards in this data"
 	case ChangeRenamed:
 		return at + "it shared its inner reference with another, so HOPS gave it its own"
 	case ChangeSizeSet:
-		return at + "its size " + quotedText(c.Old) + " isn't one HOPS knows, so it is Medium"
+		w := at + "its size"
+		if v := scalarWords("size", c.Old); v != "" {
+			w += " (" + v + ")"
+		}
+		return w + " isn't one HOPS knows, so it is Medium"
 	case ChangeV2Setting:
-		return "HOPS 2's setting " + c.What + " (" + c.Old + ") isn't used by HOPS 3, so it was removed"
+		w := "HOPS 2's setting " + v2SettingWords[c.Field]
+		if c.Field != v2CustomCSSKey {
+			w += " (" + quotedText(textOf(c.Old))
+			if d := textOf(c.New); d != "" {
+				w += fmt.Sprintf(", the dashboard %q", trunc(d))
+			}
+			w += ")"
+		} else {
+			w += " (your own style sheet)"
+		}
+		return w + " isn't used by HOPS 3, so it was removed"
 	case ChangeFolderGrown:
-		return at + "it was smaller than it can be drawn (" + c.Old + "), so it was made " + c.New
+		return at + "it was smaller than it can be drawn (" + textOf(c.Old) + "), so it was made " + textOf(c.New)
 	case ChangeInnerClosed:
 		return fmt.Sprintf("%s inside folders %s closed, as HOPS 3.2 opens them in place", countOf(c.Count, "folder"), wasWere(c.Count))
 	case ChangeTextColourCleared:
@@ -175,7 +463,80 @@ func WordsFor(c Change) string {
 			countOf(c.Count, "folder"), map[bool]string{true: "keeps", false: "keep"}[c.Count == 1])
 	}
 	// A kind with no words is a bug; it is still said, never dropped.
-	return at + c.What + " changed (" + c.Kind + ")"
+	return at + what + " changed (" + c.Kind + ")"
+}
+
+func textOf(v any) string { s, _ := v.(string); return s }
+
+// refShort is a picture reference as the words can show it: a picture's own data never (only "a
+// picture kept inside the data"), anything else shortened.
+func refShort(s string) string {
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(s)), "data:") {
+		return "a picture kept inside the data"
+	}
+	return trunc(s)
+}
+
+func refInBrackets(v any) string {
+	s := textOf(v)
+	if s == "" || strings.HasPrefix(strings.ToLower(strings.TrimSpace(s)), "data:") {
+		return ""
+	}
+	return " (" + trunc(s) + ")"
+}
+
+// opacityFields read as percents (one number style, tenet 12).
+var opacityFields = map[string]bool{"opacity": true, "textOpacity": true, "iconOpacity": true, "overlayOpacity": true}
+
+// secondsFields and minutesFields are lengths of time (one shared wording, hopstime.DurationWords).
+var (
+	secondsFields = map[string]bool{"interval": true, "transitionDuration": true, "timeoutSeconds": true, "statusCheckTimeoutSeconds": true}
+	minutesFields = map[string]bool{"stopAfterMinutes": true, "statusCheckIntervalMinutes": true, "editIdleTimeoutMinutes": true}
+)
+
+// valueWords is a number as the screen shows it: an opacity as a percent, a length of time in the one
+// wording, anything else as a plain number.
+func valueWords(field string, v any) string {
+	f, ok := v.(float64)
+	if !ok {
+		if i, isInt := v.(int); isInt {
+			f, ok = float64(i), true
+		}
+	}
+	if !ok {
+		return scalarWords(field, v)
+	}
+	switch {
+	case opacityFields[field]:
+		return strconv.FormatFloat(math.Round(f*100), 'f', -1, 64) + "%"
+	case secondsFields[field] && f == math.Trunc(f) && f >= 0:
+		return hopstime.DurationWords(time.Duration(f) * time.Second)
+	case secondsFields[field]:
+		return strconv.FormatFloat(f, 'f', -1, 64) + " seconds"
+	case minutesFields[field] && f == math.Trunc(f) && f >= 0:
+		return hopstime.DurationWords(time.Duration(f) * time.Minute)
+	}
+	return strconv.FormatFloat(f, 'f', -1, 64)
+}
+
+// scalarWords is a single value as the words may show it, or "" when they shouldn't: a colour, a
+// picture's data, a group or list of values (shown in Details only).
+func scalarWords(field string, v any) string {
+	switch t := v.(type) {
+	case string:
+		if colourFields[field] || strings.HasPrefix(strings.ToLower(strings.TrimSpace(t)), "data:") || t == "" {
+			return ""
+		}
+		return quotedText(t)
+	case float64, int:
+		return valueWords(field, t)
+	case bool:
+		if t {
+			return "on"
+		}
+		return "off"
+	}
+	return ""
 }
 
 func upperFirst(s string) string {
@@ -200,10 +561,3 @@ func wasWere(n int) string {
 	}
 	return "were"
 }
-
-// What a missing picture becomes, in words.
-const (
-	nowGenericIcon = "it now shows HOPS's generic icon"
-	nowBehind      = "it now shows what's behind it"
-	nowSlideGone   = "the slideshow goes on without it"
-)

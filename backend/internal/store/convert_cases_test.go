@@ -141,7 +141,7 @@ func TestConvertFolderColour(t *testing.T) {
 	if cc.Color != "" || cc.Folder.Background != nil {
 		t.Fatalf("c: colour %q background %+v", cc.Color, cc.Folder.Background)
 	}
-	if c := changeOf(t, got, "c", "background"); c.Kind != ChangeFolderColourDropped || !strings.Contains(c.Words(), `"teal" couldn't be read`) {
+	if c := changeOf(t, got, "c", "background"); c.Kind != ChangeFolderColourDropped || !strings.Contains(c.Words(), "its colour couldn't be read") || strings.Contains(c.Words(), "teal") {
 		t.Fatalf("c: %+v %s", c, c.Words())
 	}
 }
@@ -171,8 +171,8 @@ func TestConvertColoursAndLimits(t *testing.T) {
 	var rounded, clamped bool
 	for _, c := range got.conv.Changes {
 		if c.ID == "d" && c.Field == "interval" {
-			rounded = rounded || c.Kind == ChangeRounded && c.Old == "0.4" && c.New == "0"
-			clamped = clamped || c.Kind == ChangeClamped && c.Old == "0" && c.New == "1"
+			rounded = rounded || c.Kind == ChangeRounded && c.Old == 0.4 && c.New == 0.0
+			clamped = clamped || c.Kind == ChangeClamped && c.Old == 0.0 && c.New == 1.0
 		}
 	}
 	if !rounded || !clamped {
@@ -187,7 +187,7 @@ func TestConvertColoursAndLimits(t *testing.T) {
 			t.Errorf("%s: %+v", f, c)
 		}
 	}
-	if c := changeOf(t, got, "d", "transition"); c.Kind != ChangeUnknownValue || !strings.Contains(c.Words(), `"sparkle" isn't one HOPS knows`) {
+	if c := changeOf(t, got, "d", "transition"); c.Kind != ChangeUnknownValue || !strings.Contains(c.Words(), `held a value HOPS doesn't know ("sparkle"); it moves as Crossfade`) {
 		t.Fatalf("transition: %+v %s", c, c.Words())
 	}
 }
@@ -253,7 +253,7 @@ func TestConvertDashboardAddresses(t *testing.T) {
 	if c := changeOf(t, got, "a", "path"); c.Kind != ChangeAddressGiven || !strings.Contains(c.Words(), "it had no address, so its address is now /a") {
 		t.Fatalf("a: %q", c.Words())
 	}
-	if c := changeOf(t, got, "c", "path"); !strings.Contains(c.Words(), "was another dashboard's too") {
+	if c := changeOf(t, got, "c", "path"); !strings.Contains(c.Words(), "another dashboard had its address too") {
 		t.Fatalf("c: %q", c.Words())
 	}
 }
@@ -406,9 +406,9 @@ func TestConvertNeverHalfWrites(t *testing.T) {
 		"a script tile with no computer": {link("a", "0", `"iconUrl": "/icons/one.png"`) + `, {"id": "b", "kind": "tile", "type": "sshScript", "name": "B", "computer": "", "action": "x", "placement": {"x": 4, "y": 0, "w": 4, "h": 4}}`,
 			nil, `the script tile "B" on the "Main" tab of the dashboard "Home": it has no computer to run on`},
 		"OldPictures couldn't look": {link("a", "0", `"iconUrl": "/icons/one.png"`) + ", " + link("b", "4", `"iconUrl": "/icons/two.png"`),
-			func(p *dirPictures) { p.fail = errors.New("disk unreadable") }, "HOPS couldn't convert your dashboards, so it changed nothing"},
+			func(p *dirPictures) { p.fail = errors.New("disk unreadable") }, "stopped and changed nothing"},
 		"two tiles in one place": {link("a", "0", `"iconUrl": "/icons/one.png"`) + ", " + link("b", "0", ""),
-			nil, "HOPS couldn't convert your dashboards, so it changed nothing"},
+			nil, "stopped and changed nothing"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -468,18 +468,14 @@ func TestConvertUnknownFields(t *testing.T) {
 
 // Every kind of change has words of its own (none falls through to the "changed (kind)" catch-all).
 func TestConvertEveryKindHasWords(t *testing.T) {
-	kinds := []string{ChangeHidden, ChangeLeftovers, ChangeClamped, ChangeRounded, ChangeColourWritten, ChangeColourDropped,
-		ChangeFolderColour, ChangeFolderColourDropped, ChangePictureMerged, ChangePictureMissing, ChangePictureUnusable,
-		ChangeOutsideCopied, ChangeOutsideRemoved, ChangeOutsideBuiltIn, ChangeBuiltInMissing, ChangeUnknownValue,
-		ChangeOldName, ChangeUnknownField, ChangeAddressGiven, ChangeRenamed, ChangeSizeSet,
-		ChangeV2Setting, ChangeFolderGrown, ChangeInnerClosed, ChangeTextColourCleared}
+	kinds := ChangeKinds
 	for _, k := range kinds {
-		w := WordsFor(Change{Kind: k, Where: "the tile \"A\"", What: "its colour", Old: "x", New: "y", Count: 2, Why: "because"})
+		w := WordsFor(Change{Kind: k, Place: Place{Kind: KindLink, Name: "A", Dashboard: "D", Tab: "T"}, Field: "opacity", Old: 0.5, New: "y", Count: 2})
 		if strings.Contains(w, "changed ("+k) || w == "" {
 			t.Errorf("%s: %q", k, w)
 		}
 	}
-	if w := WordsFor(Change{Kind: "no-such-kind", What: "its colour"}); !strings.Contains(w, "no-such-kind") {
+	if w := WordsFor(Change{Kind: "no-such-kind", Field: "color"}); !strings.Contains(w, "no-such-kind") {
 		t.Errorf("an unknown kind is still said: %q", w)
 	}
 }
@@ -500,7 +496,7 @@ func TestConvertHOPS2Settings(t *testing.T) {
 		}
 	}
 	all := strings.Join(words, " | ")
-	if len(words) != 3 || !strings.Contains(all, `"Theme" (light)`) || strings.Contains(all, "body{}") || !strings.Contains(all, "your own style sheet") {
+	if len(words) != 3 || !strings.Contains(all, `"Theme" ("light")`) || strings.Contains(all, "body{}") || !strings.Contains(all, "your own style sheet") {
 		t.Fatalf("%s", all)
 	}
 	dup, err := convertFixture(t, "configdoc/testdata/v2_dup_ids.json")
@@ -511,7 +507,7 @@ func TestConvertHOPS2Settings(t *testing.T) {
 	for _, c := range dup.conv.Changes {
 		if c.Kind == ChangeRenamed {
 			n++
-			if c.Where == "" || !strings.Contains(c.Words(), "gave it its own") {
+			if c.Place.Kind == "" || !strings.Contains(c.Words(), "gave it its own") {
 				t.Errorf("%+v %q", c, c.Words())
 			}
 		}
