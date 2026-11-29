@@ -21,6 +21,8 @@ type checker struct {
 	// failed: a rule couldn't be checked at all (HOPS couldn't read its own built-in lists). It wins
 	// over any refusal: "couldn't check" is never "refused" or "all clear" (R2).
 	failed error
+	// noAddressOK says whether link tile id may have no address (stored so, or from old data).
+	noAddressOK func(id string) bool
 }
 
 // add is one problem: where, the rule in plain words, and its technical detail ("" for none).
@@ -67,10 +69,18 @@ const reloadAndRetry = "reload the page and make the change again"
 // (design §2.3, layout_rules.go). It changes nothing. A refusal is a *Refusal.
 func CheckDashboard(d *Dashboard) error { return checkDashboard(d, nil) }
 
+// checkDashboardWith is checkDashboard where noAddressOK says which link tiles may have no address.
+func checkDashboardWith(d *Dashboard, kept map[string]Placement, noAddressOK func(id string) bool) error {
+	return (&checker{noAddressOK: noAddressOK}).dashboardAll(d, kept)
+}
+
 // checkDashboard is CheckDashboard; kept is the stored open box of each tab-level folder, for the
 // layout rule that keeps a folder left at the size it was stored (layout_rules.go).
 func checkDashboard(d *Dashboard, kept map[string]Placement) error {
-	c := &checker{}
+	return (&checker{}).dashboardAll(d, kept)
+}
+
+func (c *checker) dashboardAll(d *Dashboard, kept map[string]Placement) error {
 	if d == nil {
 		c.add("the dashboard", "there is no dashboard to save; "+reloadAndRetry, "nil dashboard")
 		return c.err()
@@ -328,7 +338,7 @@ func (c *checker) item(w string, folder *Item, it *Item) {
 	case it.Folder != nil:
 		c.folder(w, folder, it)
 	case it.Link != nil:
-		c.link(w, it.Link)
+		c.link(w, it.ID, it.Link)
 	case it.Note != nil:
 		c.note(w, it.Note)
 	case it.Script != nil:
@@ -393,8 +403,8 @@ func (c *checker) folder(w string, parent *Item, it *Item) {
 	c.background(w, f.Background)
 }
 
-func (c *checker) link(w string, l *Link) {
-	if l.URL == "" {
+func (c *checker) link(w, id string, l *Link) {
+	if l.URL == "" && (c.noAddressOK == nil || !c.noAddressOK(id)) {
 		c.add(w, "it needs an address", "")
 	}
 	c.col(w, "link_tiles", "away_url", l.AwayURL)

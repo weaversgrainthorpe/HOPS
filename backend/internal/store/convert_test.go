@@ -150,37 +150,33 @@ type converted struct {
 	conv  *Converted
 	trees map[string]*Tree
 	files map[string][]byte // an old reference → the bytes the test gave it
-	raw   configdoc.Obj     // set when the test changed the fixture first (convertedPastNoAddress)
 }
 
-// NEEDS_CONTEXT (phase 2.1 report): released data can hold a link tile with no address, which the
-// model can't (link_tiles.url NOT NULL, length > 0), and the design has no rule for it. Until the owner
-// rules, the converter refuses it, naming each tile, and changes nothing. convertedPastNoAddress checks
-// that refusal, then gives each such tile an address (in the test only, as phase 1.3's mapper did) so
-// everything else in the fixture is still converted and checked.
-func convertedPastNoAddress(t *testing.T, name string, err error) *converted {
+// mustSaveConverted is mustSave for a converted dashboard (saveConverted: its link tiles with no
+// address came from the old data).
+func mustSaveConverted(t *testing.T, db *sql.DB, d *Dashboard) *Tree {
 	t.Helper()
-	var refused *ConvertRefusal
-	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "it has no address, and HOPS 3.2 keeps an address on every link tile") {
-		t.Fatalf("not converted: %v", err)
-	}
-	t.Logf("NEEDS_CONTEXT: refused for now, as it should be: %v", err)
-	doc, _, cerr := CurrentForm(rawFixture(t, name))
-	if cerr != nil {
-		t.Fatal(cerr)
-	}
-	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-		if n["kind"] == "tile" && (n["type"] == nil || n["type"] == "link") && strings.TrimSpace(str(n, "url")) == "" {
-			n["url"] = "https://example.invalid"
-		}
-		return true
-	})
-	got, err := convertInto(t, created(t), doc, nil)
+	tree, err := saveConverted(bg, db, d)
 	if err != nil {
-		t.Fatalf("not converted, past the tiles with no address: %v", err)
+		t.Fatalf("saveConverted: %v", err)
 	}
-	got.raw = doc
-	return got
+	want := clone(t, d)
+	want.Revision, want.Position = 1, tree.Dashboard.Position
+	got, _ := json.Marshal(tree.Dashboard)
+	w, _ := json.Marshal(want)
+	if string(got) != string(w) {
+		t.Fatalf("the saved dashboard isn't what was converted:\n got %s\nwant %s", got, w)
+	}
+	again, err := Assemble(bg, db, d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := json.Marshal(again)
+	sv, _ := json.Marshal(tree)
+	if string(a) != string(sv) {
+		t.Fatalf("Assemble after the save differs from Save's answer:\n%s\n%s", a, sv)
+	}
+	return tree
 }
 
 // convertInto converts doc into db, with every picture of yours it names present in the old data
@@ -211,7 +207,7 @@ func convertInto(t *testing.T, db *sql.DB, doc configdoc.Obj, prepare func(*dirP
 		return out, err
 	}
 	for _, d := range conv.Dashboards {
-		out.trees[d.ID] = mustSave(t, db, d, 0)
+		out.trees[d.ID] = mustSaveConverted(t, db, d)
 	}
 	return out, nil
 }
@@ -241,7 +237,7 @@ func TestConvertEveryFixture(t *testing.T) {
 		t.Run(filepath.Base(name), func(t *testing.T) {
 			got, err := convertFixture(t, name)
 			if err != nil {
-				got = convertedPastNoAddress(t, name, err)
+				t.Fatalf("not converted: %v", err)
 			}
 			items := 0
 			for _, d := range got.conv.Dashboards {
@@ -613,8 +609,7 @@ func TestConvertMeaningFieldByField(t *testing.T) {
 			raw := rawFixture(t, name)
 			got, err := convertInto(t, created(t), raw, nil)
 			if err != nil {
-				got = convertedPastNoAddress(t, name, err)
-				raw = got.raw
+				t.Fatal(err)
 			}
 			old, _, err := CurrentForm(raw)
 			if err != nil {
@@ -654,8 +649,8 @@ func TestConvertMeaningFieldByField(t *testing.T) {
 // mapperDrops are the values phase 1.3's test-only mapper (fixtures_test.go, deleted in phase 2.1) named
 // as not held by the model, by fixture, thing and old field: each must be in the converter's listing,
 // unless it held nothing (an empty note address, which loses nothing). "NEEDS:" rows are the link tiles
-// with no address and dashboards with no address of the fixtures the converter refuses for now
-// (NEEDS_CONTEXT, phase 2.1 report).
+// with no address (kept, listed: owner, 2026-11-29) and dashboards with no address (/<id>, listed:
+// controller, 2026-11-29).
 var mapperDrops = [][3]string{
 	{"real_weavers", "group-1767758203176-iysv2", "icon"},
 	{"real_weavers", "group-1779143500733-39emdd", "icon"},
@@ -720,8 +715,7 @@ func TestConvertListsEveryMapperDrop(t *testing.T) {
 			raw := rawFixture(t, name)
 			got, err := convertInto(t, created(t), raw, nil)
 			if err != nil {
-				got = convertedPastNoAddress(t, name, err)
-				raw = got.raw
+				t.Fatal(err)
 			}
 			listed := map[[2]string]bool{}
 			leftovers := 0
@@ -736,11 +730,8 @@ func TestConvertListsEveryMapperDrop(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, w := range want {
-				switch w[1] {
-				case "NEEDS:url":
-					continue // refused for now (convertedPastNoAddress)
-				case "NEEDS:path":
-					w[1] = "path"
+				if f, ok := strings.CutPrefix(w[1], "NEEDS:"); ok {
+					w[1] = f // the owner's and the controller's rulings of 2026-11-29: listed
 				}
 				if listed[w] {
 					continue

@@ -45,8 +45,18 @@ func SaveDashboard(ctx context.Context, db *sql.DB, d *Dashboard, baseRevision i
 	return save(ctx, db, d, baseRevision, nil)
 }
 
+// saveConverted is SaveDashboard for a dashboard the converter made (phase 2.4's upgrade; the tests): a
+// new dashboard whose link tiles with no address came from the old data (listed by the converter).
+func saveConverted(ctx context.Context, db *sql.DB, d *Dashboard) (*Tree, error) {
+	return saveWith(ctx, db, d, 0, nil, true)
+}
+
 // save is SaveDashboard; wrap, in tests only, wraps the transaction (to count or fail its writes).
 func save(ctx context.Context, db *sql.DB, d *Dashboard, base int64, wrap func(querier) querier) (*Tree, error) {
+	return saveWith(ctx, db, d, base, wrap, false)
+}
+
+func saveWith(ctx context.Context, db *sql.DB, d *Dashboard, base int64, wrap func(querier) querier, anyNoAddress bool) (*Tree, error) {
 	if d == nil {
 		return nil, CheckDashboard(d)
 	}
@@ -64,7 +74,8 @@ func save(ctx context.Context, db *sql.DB, d *Dashboard, base int64, wrap func(q
 	if wrap != nil {
 		q = wrap(tx)
 	}
-	s := &saver{ctx: ctx, q: q, d: d, now: hopstime.NowMillis(), icons: map[string]int64{}, backgrounds: map[string]int64{}}
+	s := &saver{ctx: ctx, q: q, d: d, now: hopstime.NowMillis(), icons: map[string]int64{}, backgrounds: map[string]int64{},
+		anyNoAddress: anyNoAddress}
 	if err := s.run(base); err != nil {
 		return nil, err
 	}
@@ -87,6 +98,9 @@ type saver struct {
 	icons       map[string]int64 // a pointer in the tree → its row id
 	backgrounds map[string]int64
 	old         *stored
+	// anyNoAddress: a link tile with no address is accepted whether stored or not (the conversion's
+	// save, saveConverted: the old data had it).
+	anyNoAddress bool
 }
 
 // The free range positions pass through on their way to their places (two-step positions).
@@ -164,7 +178,15 @@ func (s *saver) run(base int64) error {
 			}
 		}
 	}
-	if err := checkDashboard(d, kept); err != nil {
+	// A link tile stored with no address may stay so (owner, 2026-11-29: one old tile never blocks a
+	// save); a new tile, or one that had an address, needs one.
+	noAddress := map[string]bool{}
+	old.Walk(func(_ *Tab, _ []*Item, it *Item) {
+		if it.Link != nil && it.Link.URL == "" {
+			noAddress[it.ID] = true
+		}
+	})
+	if err := checkDashboardWith(d, kept, func(id string) bool { return s.anyNoAddress || noAddress[id] }); err != nil {
 		return err
 	}
 	oldItems, oldTabs := map[string]*Item{}, map[string]*Tab{}
@@ -604,7 +626,7 @@ func (s *saver) writeKind(w lazy, it *Item, insert bool) error {
 	case it.Link != nil:
 		l := it.Link
 		cols = []string{"url", "away_url", "open_mode", "status_check", "check_timeout_seconds", "check_must_contain"}
-		vals = []any{l.URL, nullText(l.AwayURL), nullText(l.OpenMode), l.StatusCheck, nullInt(l.TimeoutSeconds), nullText(l.MustContain)}
+		vals = []any{nullText(l.URL), nullText(l.AwayURL), nullText(l.OpenMode), l.StatusCheck, nullInt(l.TimeoutSeconds), nullText(l.MustContain)}
 	case it.Note != nil:
 		n := it.Note
 		cols = []string{"shape", "pin", "pin_colour", "pin_metal", "pin_place", "droops", "tape", "tail", "fold", "wide_w", "wide_h"}

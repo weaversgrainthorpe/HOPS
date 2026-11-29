@@ -141,7 +141,10 @@ type MaxTiles struct {
 
 // Link is a link tile's own part.
 type Link struct {
-	URL         string `json:"url"`
+	// URL empty: no address (stored NULL, its one spelling; owner 2026-11-29: "it should stay as a
+	// link with empty address, but should be identified by validation/dbcheck that it is an
+	// inconsistency"). Only a tile stored that way may stay so (Save), and LinksWithNoAddress finds it.
+	URL         string `json:"url,omitempty"`
 	AwayURL     string `json:"awayUrl,omitempty"`
 	OpenMode    string `json:"openMode,omitempty"` // empty = a new tab
 	StatusCheck bool   `json:"statusCheck"`

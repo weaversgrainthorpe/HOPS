@@ -174,7 +174,7 @@ func linkTilesTable() Table {
 	return Table{Name: "link_tiles", Cols: []Col{
 		col("item_id", "TEXT PRIMARY KEY"),
 		always("link"),
-		notEmpty("url", "TEXT NOT NULL"),
+		notEmpty("url", "TEXT"), // NULL = no address (owner, 2026-11-29: kept, and found by Check database)
 		notEmpty("away_url", "TEXT"),
 		choice("open_mode", "TEXT", OpenModes), // empty = a new tab
 		yesNo("status_check", "INTEGER NOT NULL DEFAULT 0"),

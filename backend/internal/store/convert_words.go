@@ -49,6 +49,8 @@ const (
 	ChangeBuiltInMissing = "built-in-missing"
 	// ChangeUnknownValue: a value HOPS doesn't know (or of the wrong type), removed.
 	ChangeUnknownValue = "unknown-value"
+	// ChangeNoAddress: a link tile with no address, kept so (owner, 2026-11-29); Check database finds it.
+	ChangeNoAddress = "no-address"
 	// ChangeOldName: a value under an old name HOPS once stored, now under its name.
 	ChangeOldName = "old-name"
 	// ChangeUnknownField: a setting HOPS doesn't know, not kept.
@@ -150,6 +152,8 @@ func WordsFor(c Change) string {
 		return at + c.What + " " + quotedText(c.Old) + " isn't one this HOPS has, so it was removed; " + c.New
 	case ChangeUnknownValue:
 		return at + c.What + " " + quotedText(c.Old) + " isn't one HOPS knows, so it was removed (the default is used)"
+	case ChangeNoAddress:
+		return at + "it is a link with no address, kept as it was; give it an address in Edit tile (Check database lists every such tile)"
 	case ChangeOldName:
 		return at + c.What + " " + quotedText(c.Old) + " is an old name; it is now " + quotedText(c.New) + ", the same"
 	case ChangeUnknownField:
@@ -199,8 +203,7 @@ func wasWere(n int) string {
 
 // What a missing picture becomes, in words.
 const (
-	nowGenericIcon = "it now shows the generic icon"
-	nowNoIcon      = "it now shows no icon"
+	nowGenericIcon = "it now shows HOPS's generic icon"
 	nowBehind      = "it now shows what's behind it"
 	nowSlideGone   = "the slideshow goes on without it"
 )

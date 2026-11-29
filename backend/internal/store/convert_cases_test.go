@@ -314,13 +314,13 @@ func TestConvertPictures(t *testing.T) {
 		t.Fatalf("b: %q", c.Words())
 	}
 	noChangeFor(t, got, "a")
-	for id, want := range map[string]string{"c": "wasn't in HOPS's data folder, so it was removed; it now shows the generic icon",
-		"f": "wasn't in HOPS's data folder, so it was removed; it now shows no icon",
+	for id, want := range map[string]string{"c": "wasn't in HOPS's data folder, so it was removed; it now shows HOPS's generic icon",
+		"f": "wasn't in HOPS's data folder, so it was removed; it now shows HOPS's generic icon",
 		"e": "isn't a picture HOPS can use, so it was removed",
 		"o": `came from another website (https://pics.example.com/plex.png); HOPS now uses its own copy, "plex"`,
 		"p": "came from another website (https://pics.example.com/lost.png) and HOPS couldn't copy it, so it was removed",
 		"q": "it is one of HOPS's own icons, so HOPS uses that",
-		"s": `its icon "mdi:nosuchicon-zz" isn't one this HOPS has, so it was removed; it now shows the generic icon`} {
+		"s": `its icon "mdi:nosuchicon-zz" isn't one this HOPS has, so it was removed; it now shows HOPS's generic icon`} {
 		field := "iconUrl"
 		if id == "s" {
 			field = "icon"
@@ -403,8 +403,8 @@ func TestConvertNeverHalfWrites(t *testing.T) {
 		prepare func(*dirPictures)
 		want    string
 	}{
-		"a tile with no address": {link("a", "0", `"iconUrl": "/icons/one.png"`) + `, {"id": "b", "kind": "tile", "name": "B", "placement": {"x": 4, "y": 0, "w": 4, "h": 4}}`,
-			nil, `the tile "B" on the "Main" tab of the dashboard "Home": it has no address`},
+		"a script tile with no computer": {link("a", "0", `"iconUrl": "/icons/one.png"`) + `, {"id": "b", "kind": "tile", "type": "sshScript", "name": "B", "computer": "", "action": "x", "placement": {"x": 4, "y": 0, "w": 4, "h": 4}}`,
+			nil, `the script tile "B" on the "Main" tab of the dashboard "Home": it has no computer to run on`},
 		"OldPictures couldn't look": {link("a", "0", `"iconUrl": "/icons/one.png"`) + ", " + link("b", "4", `"iconUrl": "/icons/two.png"`),
 			func(p *dirPictures) { p.fail = errors.New("disk unreadable") }, "HOPS couldn't convert your dashboards, so it changed nothing"},
 		"two tiles in one place": {link("a", "0", `"iconUrl": "/icons/one.png"`) + ", " + link("b", "0", ""),

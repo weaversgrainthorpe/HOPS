@@ -18,7 +18,7 @@ import (
 // The converter (design §5; plan phase 2.1): today's dashboards document, in any released form, into
 // the model, with every change listed (design §5.3).
 //
-//   - The middle step is today's in-memory pipeline, unchanged: 2.x through configdoc.MigrateV2Full,
+//   - The middle step is today's in-memory pipeline, unchanged: 2.x through configdoc.MigrateV2WithLayout (MigrateV2Full with its closing layout report),
 //     3.0/3.1 (layout 2) through configdoc.UpgradeLayout, each checked by its own verifier, to today's
 //     3.2 form (layout 3). 3.2 development data enters there (decision 11). R22: no other form has
 //     code of its own.
@@ -125,7 +125,7 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 			return nil, nil, convertRefusal("the data", "it is from a HOPS this one doesn't know (perhaps a newer one), so HOPS left it as it is",
 				"schemaVersion "+trunc(fmt.Sprint(v)))
 		}
-		v3, renames, sizes, err := configdoc.MigrateV2Full(doc)
+		v3, renames, sizes, lu, err := configdoc.MigrateV2WithLayout(doc)
 		if err == nil {
 			err = configdoc.VerifyMigrationFull(doc, v3, renames, sizes)
 		}
@@ -138,6 +138,7 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 		for _, s := range sizes {
 			out = append(out, Change{Kind: ChangeSizeSet, ID: s.TileID, Old: fmt.Sprint(s.OldSize), New: "medium", Field: "size"})
 		}
+		out = append(out, layoutChanges(lu)...) // the converter's closing layout upgrade (NC3)
 		doc = v3
 	}
 	v, ok := configdoc.LayoutVersionOf(doc)
@@ -202,7 +203,7 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*conversi
 		return nil, convertRefusal("the data", "it isn't laid out the way HOPS 3.2 keeps it (Details say where), so HOPS left it as it is",
 			err.Error())
 	}
-	c := &converter{add: add, pics: pics, done: map[string]resolved{}, whereOf: map[string]string{}}
+	c := &converter{add: add, pics: pics, done: map[string]resolved{}, whereOf: map[string]string{}, noAddress: map[string]bool{}}
 	top := c.open("the data", "", doc)
 	top.take("schemaVersion")
 	top.take(configdoc.LayoutVersionKey)
@@ -252,9 +253,6 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*conversi
 		c.changes = append(c.changes, Change{Kind: ChangeAddressGiven, Where: dashWhere(d), ID: d.ID, Field: "path",
 			Why: c.pathWhy[d.ID], New: p})
 	}
-	if len(c.refusals) > 0 {
-		return nil, &ConvertRefusal{Problems: c.refusals}
-	}
 	top.done()
 	if c.leftovers > 0 {
 		c.changes = append(c.changes, Change{Kind: ChangeLeftovers, Count: c.leftovers})
@@ -264,7 +262,7 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*conversi
 	out := &conversion{whereOf: c.whereOf}
 	for i, r := range all {
 		r.d.Position = i
-		if err := CheckDashboard(r.d); err != nil {
+		if err := checkDashboardWith(r.d, nil, func(id string) bool { return c.noAddress[id] }); err != nil {
 			var refused *Refusal
 			if errors.As(err, &refused) {
 				return nil, &ConvertRefusal{Problems: refused.Problems}
@@ -292,13 +290,10 @@ type converter struct {
 	leftovers int
 	whereOf   map[string]string
 	pathWhy   map[string]string
-	dash      string // the dashboard being converted, in words
-	failed    error  // the first failure (couldn't look for a picture, the door failed): the conversion stops
-	refusals  []Problem
+	dash      string          // the dashboard being converted, in words
+	failed    error           // the first failure (couldn't look for a picture, the door failed): the conversion stops
+	noAddress map[string]bool // the link tiles with no address in the old data (kept, listed)
 }
-
-// noAddressRule refuses a link tile with no address (NEEDS_CONTEXT, phase 2.1).
-const noAddressRule = "it has no address, and HOPS 3.2 keeps an address on every link tile; give it one, then try again"
 
 // resolved is an old picture reference, converted once however often it is used.
 type resolved struct {
@@ -862,10 +857,9 @@ func (c *converter) noteNoIcon(x *rd, it *Item) {
 // icon reads a level's icon into one pointer. The picture (iconUrl) wins over the name (icon), and
 // No icon over both, as HOPS draws them.
 func (c *converter) icon(x *rd, tile bool) string {
-	gone := nowNoIcon
-	if tile {
-		gone = nowGenericIcon
-	}
+	// A picture that can't be kept is nothing chosen: HOPS's generic icon, never No icon (controller,
+	// 2026-11-29, per the owner's ruling for removed pictures), on a tab or folder as on a tile.
+	gone := nowGenericIcon
 	none := false
 	if tile {
 		none = x.flag("noIcon", `its "No icon" switch`, false)
@@ -1230,10 +1224,15 @@ func (c *converter) link(x *rd, w string) (*Link, error) {
 	l := &Link{URL: x.text("url", "its address"), AwayURL: x.text(configdoc.AwayURLKey, "its away address"),
 		OpenMode: x.choice("openMode", "link_tiles", "open_mode")}
 	if strings.TrimSpace(l.URL) == "" {
-		// NEEDS_CONTEXT (phase 2.1 report): released data can hold a link tile with no address (HOPS 2
-		// allowed it); the design has no rule for it, so for now it is refused, never guessed. Every
-		// such tile is named in the one refusal.
-		x.c.refusals = append(x.c.refusals, Problem{Where: w, Rule: noAddressRule, Detail: "url empty"})
+		// Owner, 2026-11-29: "it should stay as a link with empty address, but should be identified by
+		// validation/dbcheck that it is an inconsistency". Kept (NULL, the one spelling), listed, and
+		// found by Check database (LinksWithNoAddress).
+		if l.URL != "" {
+			x.unknown("url", "its address (only spaces)", l.URL)
+		}
+		l.URL = ""
+		x.c.noAddress[x.id] = true
+		x.c.note(Change{Kind: ChangeNoAddress, Where: w, ID: x.id, Field: "url"})
 	}
 	sc := x.sub("statusCheck", w)
 	if sc == nil {
