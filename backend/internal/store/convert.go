@@ -16,7 +16,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
@@ -1074,7 +1073,7 @@ func (c *converter) picture(x *rd, field, list, old, gone string) string {
 			ext := path.Ext(name)
 			return c.builtInIcon(x, field, appPrefix+strings.TrimSuffix(name, ext), gone)
 		}
-		if name, ok := assets.DashboardIconFromAddress(old); ok {
+		if name, ok := ownDashboardIcon(old); ok {
 			ch := x.change(ChangeOutsideBuiltIn, field)
 			ch.Old = old
 			c.note(ch)

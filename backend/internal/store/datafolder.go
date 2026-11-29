@@ -133,6 +133,8 @@ type DataFolder struct {
 	bgFiles    map[string]*oldFile // by file name, in backgrounds/
 	attic      map[string]*oldFile // "<kind>/<sha256>"
 	atticNames map[string][]string // the attic index: "<kind>/<name>" → the versions it has had
+	// atticUnknown: by kind, the versions the index says it couldn't match to a name.
+	atticUnknown map[string][]string
 	// atticIndexDamaged: the index couldn't be used, so a name's versions are every version of its kind.
 	atticIndexDamaged bool
 	bgList            *oldBackgroundList // nil: there was no list (a release then showed only HOPS's categories)
@@ -144,7 +146,7 @@ type DataFolder struct {
 // ReadDataFolder reads the old data folder dir. It writes nothing.
 func ReadDataFolder(dir string) (*DataFolder, error) {
 	df := &DataFolder{dir: filepath.Clean(dir), icons: map[string]*oldFile{}, bgFiles: map[string]*oldFile{},
-		attic: map[string]*oldFile{}, atticNames: map[string][]string{}}
+		attic: map[string]*oldFile{}, atticNames: map[string][]string{}, atticUnknown: map[string][]string{}}
 	if _, there, err := df.list(""); err != nil {
 		return nil, err
 	} else if !there {
@@ -250,6 +252,12 @@ func readBytes(f *oldFile) ([]byte, error) {
 func (df *DataFolder) readBackgroundsList() error {
 	var l oldBackgroundList
 	there, err := df.readJSON(oldBackgroundsList, &l)
+	if damaged(err) {
+		// Tenet 9, as for the attic's list: the pictures in the backgrounds folder are kept as a release showed a
+		// file the list didn't name ("Uploaded Image N" in Uploads); the list's names and categories are lost; said.
+		df.note(Change{Kind: ChangeBackgroundsListDamaged})
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -290,7 +298,8 @@ func (df *DataFolder) readPictureFolders() error {
 // whose file doesn't hold what its name says is listed and not used.
 func (df *DataFolder) readAttic() error {
 	var idx struct {
-		Names map[string][]string `json:"names"`
+		Names   map[string][]string `json:"names"`
+		Unknown []string            `json:"unknown"`
 	}
 	if _, err := df.readJSON(oldAtticDir+"/"+oldAtticIndex, &idx); damaged(err) {
 		// As 3.1.0 did, HOPS goes by the attic's pictures themselves (each named by its fingerprint): the list
@@ -302,6 +311,12 @@ func (df *DataFolder) readAttic() error {
 	}
 	for k, hashes := range idx.Names {
 		df.atticNames[k] = hashes
+	}
+	// Versions a release's rebuild couldn't match to a name ("<kind>/<sha256>"): any name of that kind may be one.
+	for _, k := range idx.Unknown {
+		if kind, h, _ := strings.Cut(k, "/"); isSHA256(h) && (kind == oldIconsDir || kind == oldBackgroundsDir) {
+			df.atticUnknown[kind] = append(df.atticUnknown[kind], h)
+		}
 	}
 	for _, kind := range []string{oldIconsDir, oldBackgroundsDir} {
 		entries, _, err := df.list(oldAtticDir + "/" + kind)
@@ -623,7 +638,7 @@ func (df *DataFolder) versionsOf(b *oldBackup, key string) []*oldFile {
 		add(df.icons[name])
 	}
 	add(b.staged[key])
-	for _, h := range df.atticNames[key] {
+	for _, h := range append(append([]string(nil), df.atticNames[key]...), df.atticUnknown[kind]...) {
 		add(df.attic[kind+"/"+h])
 	}
 	if df.atticIndexDamaged {

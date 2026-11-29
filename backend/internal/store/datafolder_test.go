@@ -301,11 +301,6 @@ func TestDataFolderUnreadable(t *testing.T) {
 			t.Fatalf("got %v, want a failure naming %s", err, names)
 		}
 	}
-	t.Run("backgrounds list not what HOPS wrote", func(t *testing.T) {
-		o := newOldFolder(t)
-		o.put("backgrounds.json", []byte(`{"images": [`))
-		fails(t, o, "backgrounds.json")
-	})
 	t.Run("no data folder", func(t *testing.T) {
 		fails(t, newOldFolder(t), "the data folder")
 	})
@@ -482,7 +477,7 @@ func TestDataFolderBackups(t *testing.T) {
 		t.Fatalf("%q", w)
 	}
 	w := run.words(ChangeBackupPicturesUnknown)
-	if !strings.Contains(w, upgrade+`": HOPS's record of which pictures it uses couldn't be read`) ||
+	if !strings.Contains(w, upgrade+`": HOPS's record of which pictures it uses was damaged`) ||
 		!strings.Contains(w, odd+`": HOPS has no record of which pictures it uses`) {
 		t.Fatalf("%q", w)
 	}
@@ -565,7 +560,7 @@ func TestDataFolderDamagedListsDontStopTheUpgrade(t *testing.T) {
 	if w := run.words(ChangeAtticListDamaged); !strings.Contains(w, "was damaged, so HOPS went by the pictures themselves") {
 		t.Fatalf("%q", w)
 	}
-	if w := run.words(ChangeNoticesDamaged); !strings.Contains(w, "couldn't be read, so its notices weren't carried") {
+	if w := run.words(ChangeNoticesDamaged); !strings.Contains(w, "HOPS's saved backup notices were damaged, so they weren't kept") {
 		t.Fatalf("%q", w)
 	}
 	// With no list, a name whose version the backup couldn't tell keeps every version of its kind.
@@ -734,6 +729,7 @@ func TestDataFolderOutsidePictures(t *testing.T) {
 	}
 	doc := bgDoc(t, bg, "", link("a", "0", `"iconUrl": "`+bad+`"`)+", "+
 		link("b", "4", `"iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/plex.png"`)+", "+
+		link("p", "16", `"iconUrl": "//cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/sonarr.png"`)+", "+
 		link("c", "8", `"iconUrl": "`+good+`"`)+", "+link("e", "12", `"iconUrl": "`+onlyDoc+`"`))
 	addrs, err := FindOutside(doc, old, df)
 	if err != nil {
@@ -755,7 +751,13 @@ func TestDataFolderOutsidePictures(t *testing.T) {
 
 	wantRows(t, run.db, `SELECT name || ' ' || added_by FROM icons WHERE picture_sha256 IS NOT NULL`, "Good address")
 	wantRows(t, run.db, `SELECT name || ' ' || added_by FROM backgrounds`, "Sky address")
-	wantRows(t, run.db, `SELECT builtin_key FROM icons WHERE builtin_key IS NOT NULL`, "app:plex")
+	// HOPS's own Dashboard Icons, however the address is written, are never fetched (Task 157).
+	wantRows(t, run.db, `SELECT builtin_key FROM icons WHERE builtin_key IS NOT NULL ORDER BY builtin_key`, "app:plex", "app:sonarr")
+	for _, a := range f.asked {
+		if strings.Contains(a, "dashboard-icons") {
+			t.Errorf("fetched HOPS's own icon: %s", a)
+		}
+	}
 	wantRows(t, run.db, `SELECT p.kind || ' ' || p.address || ' ' || p.reason || ' ' || u.place FROM removed_pictures p
   JOIN removed_picture_uses u ON u.removal_id = p.removal_id AND u.position = p.position ORDER BY p.position, u.use_no`,
 		"icon "+bad+` site-error Your icons › "Broken"`, "icon "+bad+` site-error the icon category "Mine"`,
@@ -1038,7 +1040,7 @@ func TestDataFolderBackupsReview1(t *testing.T) {
 	wantRows(t, run.db, `SELECT file_name || ' ' || reason || ' ' || pinned || ' ' || made_at FROM backups ORDER BY file_name`,
 		reset+" before-factory-reset 0 1767323045000", mine+" by-you 1 1767409445000",
 		added+" added 1 1767495845000", restore+" before-restore 0 1782903600000")
-	if w := run.words(ChangeBackupPictureUnsure); !strings.Contains(w, `The backup "`+restore+`" uses a picture (p.png) whose version HOPS couldn't tell when it made the backup, so HOPS keeps every version it has of it (2)`) {
+	if w := run.words(ChangeBackupPictureUnsure); !strings.Contains(w, `The backup "`+restore+`" uses a picture (p.png) whose version HOPS couldn't tell when it made the backup, so HOPS keeps all 2 versions it has of it`) {
 		t.Fatalf("%q", w)
 	}
 	if w := run.words(ChangeBackupPictureGone); !strings.Contains(w, `"`+restore+`" uses a picture (none.png)`) {
@@ -1116,7 +1118,7 @@ func TestDataFolderRefusedFilesHaveNoPlan(t *testing.T) {
 	}
 }
 
-// A second background category with the same inner reference is listed, its backgrounds in the first.
+// A second background category saved under the same key is listed, its backgrounds in the first.
 func TestDataFolderDuplicateBackgroundCategory(t *testing.T) {
 	o := newOldFolder(t)
 	o.put("backgrounds/a.png", pngBytes("a"))
@@ -1125,7 +1127,7 @@ func TestDataFolderDuplicateBackgroundCategory(t *testing.T) {
 		"images":     []any{map[string]any{"id": "a", "name": "A", "url": "/backgrounds/a.png", "category": "c"}},
 	})
 	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
-	if w := run.words(ChangeCategoryMerged); !strings.Contains(w, `The background category "Holidays" had the same inner reference as "Trips", so its backgrounds are in "Trips"`) {
+	if w := run.words(ChangeCategoryMerged); !strings.Contains(w, `The background category "Holidays" was saved as a second copy of "Trips", so its backgrounds are in "Trips"`) {
 		t.Fatalf("%q", w)
 	}
 	wantRows(t, run.db, `SELECT c.name FROM backgrounds b JOIN background_categories c ON c.id = b.category_id`, "Trips")
@@ -1185,5 +1187,51 @@ func TestOutsideCopiesAreFilesAndNoneLeftBehind(t *testing.T) {
 	}
 	if files = tempCopies(t, dir); len(files) != 0 {
 		t.Fatalf("left behind: %v", files)
+	}
+}
+
+// Review 2 (N2): a damaged backgrounds list (readable, not what HOPS wrote) doesn't stop the upgrade: the
+// pictures in the backgrounds folder are kept as a release showed a file the list didn't name, and what was lost
+// (their names, your categories) is said.
+func TestDataFolderDamagedBackgroundsList(t *testing.T) {
+	o := newOldFolder(t)
+	o.put("backgrounds/a.jpg", jpegBytes("a"))
+	o.put("backgrounds/b.png", pngBytes("b"))
+	o.put("backgrounds.json", []byte(`{"images": [`))
+	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
+	wantRows(t, run.db, `SELECT b.name || ' / ' || c.builtin_key FROM backgrounds b JOIN background_categories c ON c.id = b.category_id ORDER BY b.id`,
+		"Uploaded Image 1 / uploaded", "Uploaded Image 2 / uploaded")
+	if w := run.words(ChangeBackgroundsListDamaged); !strings.Contains(w, "Your backgrounds list was damaged") ||
+		!strings.Contains(w, "Their own names, and the background categories you had made, were lost") {
+		t.Fatalf("%q", w)
+	}
+}
+
+// Review 2 (N3): the copies never go to the system's temporary folder: an empty data folder is refused.
+func TestOutsideCopyRefusesNoDataFolder(t *testing.T) {
+	f := &fakeFetch{}
+	_, err := CopyOutsideOnce(context.Background(), openTest(t), " ", OutsideAddresses{Icons: []string{"https://ok.example.com/a.png"}}, f.fetch)
+	var fl *Failure
+	if !errors.As(err, &fl) || f.calls.Load() != 0 {
+		t.Fatalf("%v, %d fetches", err, f.calls.Load())
+	}
+}
+
+// Review 2 (N4): a version the attic's list couldn't match to a name (its "unknown") is kept for a backup with
+// a name whose version it couldn't tell, never counted as dropped.
+func TestDataFolderAtticUnknownVersions(t *testing.T) {
+	o := newOldFolder(t)
+	v := pngBytes("unmatched")
+	o.put("attic/icons/"+fingerprint(v), v)
+	o.putJSON("attic/index.json", map[string]any{"version": 1, "names": map[string]any{}, "unknown": []string{"icons/" + fingerprint(v)}})
+	const b = "hops-backup-2026-01-02_03-04-05_mine.db"
+	o.put("backups/"+b, []byte("SQLite format 3\x00"))
+	o.putJSON("backups/"+b+".images.json", map[string]any{"version": 1, "images": map[string]string{}, "unresolved": []string{"icons/p.png"}})
+	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
+	if n := count(t, run.db, `SELECT count(*) FROM backup_pictures WHERE picture_sha256 = ?`, fingerprint(v)); n != 1 {
+		t.Fatalf("the unmatched version isn't kept for the backup (%d)", n)
+	}
+	if got := run.of(ChangeOldVersionsDropped); len(got) != 0 || len(run.of(ChangeBackupPictureGone)) != 0 {
+		t.Fatalf("%+v", run.changes)
 	}
 }

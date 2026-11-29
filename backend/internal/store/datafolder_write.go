@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
@@ -251,7 +250,7 @@ func (r *FolderConverted) yourIcon(p OldIconPicture) error {
 	addr := strings.TrimSpace(p.Address)
 	use := RemovedUse{Place: "Your icons › " + quotedText(nameOr(p.Name))}
 	if isOutside(addr) {
-		if file, ok := assets.DashboardIconFromAddress(addr); ok {
+		if file, ok := ownDashboardIcon(addr); ok {
 			r.builtIn[addr] = appPrefix + file
 			r.note(Change{Kind: ChangeListOutsideBuiltIn, Field: "icons", Old: p.Name, New: shown(addr)})
 			return nil
@@ -307,7 +306,7 @@ func (r *FolderConverted) iconFor(addr string) (string, *unkept, error) {
 		return b, nil, nil
 	}
 	if isOutside(addr) {
-		if file, ok := assets.DashboardIconFromAddress(addr); ok {
+		if file, ok := ownDashboardIcon(addr); ok {
 			return appPrefix + file, nil, nil
 		}
 	}

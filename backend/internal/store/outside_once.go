@@ -147,6 +147,16 @@ func isOutside(ref string) bool {
 		(strings.HasPrefix(l, "//") && len(l) > 2 && l[2] != '/')
 }
 
+// ownDashboardIcon is the Dashboard Icon HOPS ships that an outside address names (Task 157: used in place,
+// never fetched), a //host address read as https as a browser on an https page would.
+func ownDashboardIcon(address string) (string, bool) {
+	a := strings.TrimSpace(address)
+	if strings.HasPrefix(a, "//") {
+		a = "https:" + a
+	}
+	return assets.DashboardIconFromAddress(a)
+}
+
 // outsideCopyFailed: the try couldn't be recorded, so nothing was fetched.
 const outsideCopyFailed = "HOPS couldn't note that it is copying in the pictures your old data holds at other " +
 	"websites, so it fetched nothing and changed nothing. Open Details to see why, then restart HOPS from Settings › " +
@@ -156,6 +166,10 @@ const outsideCopyFailed = "HOPS couldn't note that it is copying in the pictures
 // fetching anything; each copy is a temporary file in dir (the data folder). It never fetches a third time:
 // after two tries every address fails, said.
 func CopyOutsideOnce(ctx context.Context, db *sql.DB, dir string, addrs OutsideAddresses, fetch Fetch) (*OutsideCopies, error) {
+	if strings.TrimSpace(dir) == "" {
+		// Never the system's temporary folder: the copies belong in the data folder.
+		return nil, failure(outsideCopyFailed, "copying pictures in", errors.New("no data folder given"))
+	}
 	out := &OutsideCopies{got: map[string]*outsideCopy{}, failed: map[string]outsideFail{}}
 	old, _ := filepath.Glob(filepath.Join(dir, outsideTempPrefix+"*"))
 	for _, p := range old {
@@ -378,7 +392,7 @@ func FindOutside(doc configdoc.Obj, old *OldConverted, df *DataFolder) (OutsideA
 	addIcon := func(s string) {
 		s = strings.TrimSpace(s)
 		if isOutside(s) {
-			if _, builtIn := assets.DashboardIconFromAddress(s); !builtIn {
+			if _, builtIn := ownDashboardIcon(s); !builtIn {
 				icons[s] = true
 			}
 		}

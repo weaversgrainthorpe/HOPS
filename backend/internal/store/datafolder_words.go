@@ -57,7 +57,10 @@ const (
 	// ChangeAtticListDamaged: the list of deleted pictures kept for backups couldn't be used; HOPS went by the
 	// pictures themselves.
 	ChangeAtticListDamaged = "attic-list-damaged"
-	// ChangeNoticesDamaged: the saved backup notices couldn't be read, so none were carried.
+	// ChangeBackgroundsListDamaged: the backgrounds list was damaged: its pictures kept by file, names and
+	// categories lost.
+	ChangeBackgroundsListDamaged = "backgrounds-list-damaged"
+	// ChangeNoticesDamaged: the saved backup notices were damaged, so none were kept.
 	ChangeNoticesDamaged = "notices-damaged"
 	// ChangeBackupPictureUnsure: a backup (Old) used a picture (New) whose version its release couldn't tell:
 	// HOPS keeps every version it has (Count).
@@ -88,7 +91,7 @@ var dataFolderChangeKinds = []string{ChangeListPictureMissing, ChangeListPicture
 	ChangeFileNotKept, ChangeOldVersionUnusable, ChangeOldVersionMissing, ChangeOldVersionsDropped,
 	ChangeBackupPicturesUnknown, ChangeBackupPictureGone, ChangeBackupNotRecorded, ChangeBackupTime,
 	ChangeFileNotCarried, ChangeNoticeFieldNotCarried, ChangeAtticListDamaged, ChangeNoticesDamaged,
-	ChangeBackupPictureUnsure, ChangeCategoryMerged, ChangeOldNoticeEnded}
+	ChangeBackupPictureUnsure, ChangeCategoryMerged, ChangeOldNoticeEnded, ChangeBackgroundsListDamaged}
 
 func init() {
 	ChangeKinds = append(ChangeKinds, dataFolderChangeKinds...)
@@ -216,7 +219,7 @@ func folderWords(c Change) (string, bool) {
 	case ChangeBackupPicturesUnknown:
 		why := "HOPS has no record of which pictures it uses"
 		if c.Reason == reasonRecordUnreadable {
-			why = "HOPS's record of which pictures it uses couldn't be read"
+			why = "HOPS's record of which pictures it uses was damaged"
 		}
 		return "The backup " + name + ": " + why + ", so HOPS keeps every picture it holds, older versions too, while " +
 			"that backup is kept", true
@@ -247,12 +250,20 @@ func folderWords(c Change) (string, bool) {
 		return "HOPS's list of deleted pictures it kept for your backups was damaged, so HOPS went by the pictures " +
 			"themselves; none is lost", true
 	case ChangeNoticesDamaged:
-		return "HOPS's saved backup notices couldn't be read, so its notices weren't carried", true
+		return "HOPS's saved backup notices were damaged, so they weren't kept", true
+	case ChangeBackgroundsListDamaged:
+		return "Your backgrounds list was damaged, so HOPS kept each picture in your backgrounds folder as " +
+			"\"Uploaded Image 1\", \"Uploaded Image 2\" and so on, in Uploads. Their own names, and the background " +
+			"categories you had made, were lost", true
 	case ChangeBackupPictureUnsure:
+		versions := "the 1 version it has of it"
+		if c.Count != 1 {
+			versions = fmt.Sprintf("all %d versions it has of it", c.Count)
+		}
 		return fmt.Sprintf("The backup %s uses a picture%s whose version HOPS couldn't tell when it made the backup, so "+
-			"HOPS keeps every version it has of it (%d)", name, file, c.Count), true
+			"HOPS keeps %s", name, file, versions), true
 	case ChangeCategoryMerged:
-		return "The background category " + name + " had the same inner reference as " + quotedText(textOf(c.New)) +
+		return "The background category " + name + " was saved as a second copy of " + quotedText(textOf(c.New)) +
 			", so its backgrounds are in " + quotedText(textOf(c.New)), true
 	case ChangeOldNoticeEnded:
 		if c.Field == noticeCeiling {
