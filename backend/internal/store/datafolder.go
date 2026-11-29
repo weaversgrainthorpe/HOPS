@@ -147,7 +147,7 @@ func ReadDataFolder(dir string) (*DataFolder, error) {
 	} else if !there {
 		return nil, failure(dataFolderUnreadable, "reading the data folder "+df.dir, fs.ErrNotExist)
 	}
-	steps := []func() error{df.readBackgroundsList, df.readPictureFolders, df.readAttic, df.readBackups}
+	steps := []func() error{df.readBackgroundsList, df.readPictureFolders, df.readAttic, df.readBackups, df.listUnknown}
 	for _, step := range steps {
 		if err := step(); err != nil {
 			return nil, err
@@ -423,6 +423,100 @@ func (df *DataFolder) readBackups() error {
 	}
 	if there {
 		df.notices = &n
+		var fields map[string]json.RawMessage
+		if _, err := df.readJSON(oldBackupsDir+"/"+oldNoticesFile, &fields); err != nil {
+			return err
+		}
+		for _, k := range sortedKeys(fields) {
+			if !releasedNoticeFields[k] {
+				df.note(Change{Kind: ChangeNoticeFieldNotCarried, Old: k})
+			}
+		}
+	}
+	return nil
+}
+
+// releasedNoticeFields are the fields a released HOPS wrote in backups/.notices.json (persistedNotices).
+var releasedNoticeFields = map[string]bool{"restore": true, "ceiling": true, "recovered": true, "images": true, "index": true}
+
+// releasedTopNames are the names a released HOPS keeps at the top of its data folder: what this phase reads,
+// the database and its SQLite files, the safe-mode port file (a named exception), a restore's working files
+// (phase 2.4 handles them) and the new pictures folder.
+var releasedTopNames = map[string]bool{
+	"hops.db": true, "hops.db-wal": true, "hops.db-shm": true, "hops.db-journal": true,
+	oldBackgroundsList: true, oldIconsDir: true, oldBackgroundsDir: true, oldAtticDir: true, oldBackupsDir: true,
+	"pictures": true, ".last-port": true,
+	"hops.db.restore-pending": true, "hops.db.restore-pending.tmp": true, "hops.db.restore-pending.restore-images": true,
+	"hops.db.restore-failed": true, "hops.db.pre-apply": true, "hops.db.restore-journal": true,
+	"hops.db.restore-journal.tmp": true,
+}
+
+// notCarriedMany: more files than this in one folder that no released HOPS wrote are said in one line.
+const notCarriedMany = 10
+
+// listUnknown lists by name every file or folder in the parts of the data folder this phase reads that no
+// released HOPS wrote there (a 3.2 build's backup marks and compressed backups, a file put there by hand, a
+// leftover): it isn't carried, and that is said (R2), one line each, or one line for many.
+func (df *DataFolder) listUnknown() error {
+	known := map[string]bool{}
+	for _, b := range df.backups {
+		known[b.name] = true
+	}
+	type check struct {
+		rel string
+		ok  func(e os.DirEntry) bool
+	}
+	isDir := func(e os.DirEntry) bool { return e.IsDir() }
+	checks := []check{
+		{"", func(e os.DirEntry) bool { return releasedTopNames[e.Name()] }},
+		{oldAtticDir, func(e os.DirEntry) bool {
+			return (isDir(e) && (e.Name() == oldIconsDir || e.Name() == oldBackgroundsDir)) || e.Name() == oldAtticIndex
+		}},
+		{oldBackupsDir, func(e os.DirEntry) bool {
+			n := e.Name()
+			switch {
+			case isDir(e):
+				return n == oldStagedImages
+			case n == oldNoticesFile, known[n]:
+				return true
+			}
+			b, isRecord := strings.CutSuffix(n, oldImageRecord)
+			return isRecord && known[b]
+		}},
+		{oldBackupsDir + "/" + oldStagedImages, func(e os.DirEntry) bool { return isDir(e) && known[e.Name()] }},
+	}
+	for _, kind := range []string{oldIconsDir, oldBackgroundsDir} {
+		checks = append(checks, check{oldAtticDir + "/" + kind, func(e os.DirEntry) bool {
+			return e.Type().IsRegular() && isSHA256(e.Name())
+		}})
+	}
+	for _, b := range df.backups {
+		staged := oldBackupsDir + "/" + oldStagedImages + "/" + b.name
+		checks = append(checks, check{staged, func(e os.DirEntry) bool {
+			return isDir(e) && (e.Name() == oldIconsDir || e.Name() == oldBackgroundsDir)
+		}})
+		for _, kind := range []string{oldIconsDir, oldBackgroundsDir} {
+			checks = append(checks, check{staged + "/" + kind, func(e os.DirEntry) bool { return e.Type().IsRegular() }})
+		}
+	}
+	for _, c := range checks {
+		entries, _, err := df.list(c.rel)
+		if err != nil {
+			return err
+		}
+		var odd []string
+		for _, e := range entries {
+			if !c.ok(e) {
+				odd = append(odd, e.Name())
+			}
+		}
+		if len(odd) > notCarriedMany {
+			df.note(Change{Kind: ChangeFileNotCarried, Field: c.rel, Old: strings.Join(odd[:3], ", "), Count: len(odd)})
+			continue
+		}
+		for _, n := range odd {
+			df.note(Change{Kind: ChangeFileNotCarried, Field: c.rel, Old: n})
+		}
 	}
 	return nil
 }

@@ -75,7 +75,12 @@ type folderRun struct {
 
 func convertFolder(t *testing.T, df *DataFolder, old *OldConverted, outside *OutsideCopies, doc configdoc.Obj, prepare func(db *sql.DB)) (*folderRun, error) {
 	t.Helper()
-	db := created(t)
+	return convertFolderIn(t, created(t), df, old, outside, doc, prepare)
+}
+
+// convertFolderIn is convertFolder into db, which already holds the new schema (and, say, phase 2.2's rows).
+func convertFolderIn(t *testing.T, db *sql.DB, df *DataFolder, old *OldConverted, outside *OutsideCopies, doc configdoc.Obj, prepare func(db *sql.DB)) (*folderRun, error) {
+	t.Helper()
 	if prepare != nil {
 		prepare(db)
 	}
@@ -106,6 +111,12 @@ func convertFolder(t *testing.T, df *DataFolder, old *OldConverted, outside *Out
 	for _, c := range run.changes {
 		if w := c.Words(); w == "" || strings.Contains(w, "changed ("+c.Kind) {
 			t.Errorf("no words for %+v: %q", c, w)
+		}
+	}
+	// FindOutside's cross-check: an outside picture the conversion needed that the one try wasn't given.
+	if outside != nil {
+		if n := count(t, db, `SELECT count(*) FROM removed_pictures WHERE detail = 'HOPS didn''t try to copy it'`); n != 0 {
+			t.Errorf("%d outside pictures needed that FindOutside didn't find", n)
 		}
 	}
 	return run, nil
@@ -727,4 +738,126 @@ func TestFindOutsideIsWhatTheConverterAsks(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Every file or folder no released HOPS wrote in the parts of the data folder read here (a 3.2 build's backup
+// marks and compressed backups, a record or pictures of a backup that isn't there, a file put there by hand) is
+// listed by name as not carried, many in one line; so is a part of the backup notices no release wrote.
+func TestDataFolderUnknownFilesListed(t *testing.T) {
+	o := newOldFolder(t)
+	const b = "hops-backup-2026-01-02_03-04-05_startup.db"
+	o.put("backups/"+b, []byte("SQLite format 3\x00"))
+	for _, n := range []string{b + ".pinned", b + ".unpinned", b + ".unchecked", b + ".damaged",
+		"hops-backup-2026-01-02_03-04-05_startup.db.gz", "hops-backup-gone.db.images.json"} {
+		o.put("backups/"+n, []byte("x"))
+	}
+	o.put("backups/.images/hops-backup-gone.db/icons/a.png", pngBytes("a"))
+	o.put("backups/.images/"+b+"/videos/a.mp4", []byte("x"))
+	o.put("notes.txt", []byte("mine"))
+	o.put("hops.db", []byte("SQLite format 3\x00"))
+	o.put(".last-port", []byte("8080\n"))
+	o.put("attic/junk", []byte("x"))
+	o.put("attic/icons/.index.json-1.tmp", []byte("x"))
+	for i := range 12 {
+		o.put("icons-old/"+strings.Repeat("z", i+1), []byte("x"))
+	}
+	o.putJSON("backups/.notices.json", map[string]any{"damagedByFull": true, "ceiling": nil})
+	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
+	w := run.words(ChangeFileNotCarried)
+	for _, want := range []string{
+		`The file "` + b + `.pinned" in HOPS's data folder (backups) isn't one HOPS knows, so it wasn't carried`,
+		`"` + b + `.unpinned"`, `"` + b + `.unchecked"`, `"` + b + `.damaged"`, `"` + b + `.gz"`,
+		`"hops-backup-gone.db.images.json" in HOPS's data folder (backups)`,
+		`"hops-backup-gone.db" in HOPS's data folder (backups/.images)`,
+		`"videos" in HOPS's data folder (backups/.images/` + b + `)`,
+		`"notes.txt" in HOPS's data folder isn't`, `"icons-old" in HOPS's data folder isn't`,
+		`"junk" in HOPS's data folder (attic)`, `".index.json-1.tmp" in HOPS's data folder (attic/icons)`,
+	} {
+		if !strings.Contains(w, want) {
+			t.Errorf("not listed: %s\nin %s", want, w)
+		}
+	}
+	if strings.Contains(w, `"hops.db"`) || strings.Contains(w, ".last-port") {
+		t.Errorf("a released file listed: %s", w)
+	}
+	if w := run.words(ChangeNoticeFieldNotCarried); !strings.Contains(w, `The saved backup notices held "damagedByFull"`) {
+		t.Fatalf("%q", w)
+	}
+	// Many in one folder: one line.
+	o2 := newOldFolder(t)
+	for i := range 12 {
+		o2.put("backups/x"+strings.Repeat("y", i), []byte("x"))
+	}
+	run2 := mustConvertFolder(t, o2.read(), nil, nil, nil, nil)
+	if got := run2.of(ChangeFileNotCarried); len(got) != 1 || !strings.Contains(got[0].Words(), "12 files or folders in HOPS's data folder (backups), such as") {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// Tenet 10, every outside picture in every place: an icon at another website on a category of yours (icons,
+// backgrounds) or a detector, from an old database, is copied in once like the rest (from an address); one
+// that can't be copied is removed and listed with where it was used.
+func TestDataFolderOutsideOnCategoriesAndDetectors(t *testing.T) {
+	shortBudget(t)
+	const catIcon, detIcon, bgCatIcon = "https://ok.example.com/cat.png", "https://fail.example.com/det.png", "https://ok.example.com/bg.png"
+	db := oldDB(t, "v3.1.0", adminRow,
+		`INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES ('web', 'Web', '`+catIcon+`', 30, 0)`,
+		`INSERT INTO user_detectors (id, name, icon, ports, paths, confidence) VALUES ('user/x', 'My box', '`+detIcon+`', '[80]', '["/"]', 'low')`)
+	out := mustUpgradeOld(t, db, OldHOPS3)
+	o := newOldFolder(t)
+	o.putJSON("backgrounds.json", map[string]any{"categories": []any{map[string]any{"id": "c", "name": "Trips", "icon": bgCatIcon}}})
+	df := o.read()
+	addrs, err := FindOutside(nil, out, df)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(addrs.Icons, " "); got != detIcon+" "+bgCatIcon+" "+catIcon {
+		t.Fatalf("found %s", got)
+	}
+	f := &fakeFetch{}
+	copies, err := CopyOutsideOnce(context.Background(), openTest(t), addrs, f.fetch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := convertFolderIn(t, db, df, out, copies, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantRows(t, db, `SELECT c.name || ' ' || i.added_by FROM icon_categories c JOIN icons i ON i.id = c.icon_id WHERE c.name = 'Web'`, "Web address")
+	wantRows(t, db, `SELECT c.name || ' ' || i.added_by FROM background_categories c JOIN icons i ON i.id = c.icon_id`, "Trips address")
+	wantRows(t, db, `SELECT coalesce(icon_id, 0) FROM detectors WHERE name = 'My box'`, "0")
+	if w := run.words(ChangePictureUseLost); !strings.Contains(w, `The detector "My box" used a picture (`+detIcon+`) that was removed`) {
+		t.Fatalf("%q", w)
+	}
+	wantRows(t, db, `SELECT p.address || ' ' || p.reason || ' ' || u.place FROM removed_pictures p
+  JOIN removed_picture_uses u ON u.removal_id = p.removal_id AND u.position = p.position`, detIcon+` site-error the detector "My box"`)
+	if f.calls.Load() != 3 {
+		t.Fatalf("%d fetches", f.calls.Load())
+	}
+}
+
+// An address in another form than http(s) (ftp:, a //host address, javascript:) is never fetched, and is
+// never dropped silently: each is listed where it was, and on the removed-pictures list.
+func TestDataFolderOtherAddressFormsListed(t *testing.T) {
+	o := newOldFolder(t)
+	o.putJSON("backgrounds.json", map[string]any{"images": []any{map[string]any{"id": "j", "name": "Odd", "url": "javascript:x"}}})
+	doc := bgDoc(t, "//host.example.com/b.jpg", "", link("a", "0", `"iconUrl": "ftp://files.example.com/a.png"`))
+	df := o.read()
+	addrs, err := FindOutside(doc, nil, df)
+	if err != nil || addrs.count() != 0 {
+		t.Fatalf("%+v %v: only http(s) is fetched", addrs, err)
+	}
+	run := mustConvertFolder(t, df, nil, &OutsideCopies{}, doc, nil)
+	all := ""
+	for _, c := range run.changes {
+		all += c.Words() + " | "
+	}
+	for _, want := range []string{`Your backgrounds: "Odd" (javascript:x) isn't a picture HOPS can use`, "(ftp://files.example.com/a.png)",
+		"(//host.example.com/b.jpg)"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("not listed: %s\nin %s", want, all)
+		}
+	}
+	wantRows(t, run.db, `SELECT address FROM removed_pictures ORDER BY address`,
+		"//host.example.com/b.jpg", "ftp://files.example.com/a.png", "javascript:x")
 }

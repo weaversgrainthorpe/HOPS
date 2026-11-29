@@ -45,13 +45,20 @@ const (
 	ChangeBackupNotRecorded = "backup-not-recorded"
 	// ChangeBackupTime: a backup (Old) whose name's time couldn't be read: its file's time is used.
 	ChangeBackupTime = "backup-time"
+	// ChangeFileNotCarried: a file or folder (Old its name; Field the folder it is in, "" the data folder) that
+	// no released HOPS wrote there: not carried. With Count: that many, Old naming the first few.
+	ChangeFileNotCarried = "file-not-carried"
+	// ChangeNoticeFieldNotCarried: a part of the saved backup notices (Old its name) no released HOPS wrote:
+	// not carried.
+	ChangeNoticeFieldNotCarried = "notice-field-not-carried"
 )
 
 // dataFolderChangeKinds are this file's kinds, for the words test.
 var dataFolderChangeKinds = []string{ChangeListPictureMissing, ChangeListPictureMerged, ChangeListPictureUnusable,
 	ChangeListOutsideCopied, ChangeListOutsideRemoved, ChangeListOutsideBuiltIn, ChangePictureUseLost,
 	ChangeFileNotKept, ChangeOldVersionUnusable, ChangeOldVersionMissing, ChangeOldVersionsDropped,
-	ChangeBackupPicturesUnknown, ChangeBackupPictureGone, ChangeBackupNotRecorded, ChangeBackupTime}
+	ChangeBackupPicturesUnknown, ChangeBackupPictureGone, ChangeBackupNotRecorded, ChangeBackupTime,
+	ChangeFileNotCarried, ChangeNoticeFieldNotCarried}
 
 func init() {
 	ChangeKinds = append(ChangeKinds, dataFolderChangeKinds...)
@@ -166,6 +173,18 @@ func folderWords(c Change) (string, bool) {
 	case ChangeBackupNotRecorded:
 		return "The file " + name + " in the backups folder is empty, so it isn't listed as a backup; Settings › " +
 			"Backups shows it, to delete", true
+	case ChangeFileNotCarried:
+		where := "HOPS's data folder"
+		if c.Field != "" {
+			where += " (" + c.Field + ")"
+		}
+		if c.Count > 1 {
+			return fmt.Sprintf("%d files or folders in %s, such as %s, aren't ones HOPS knows, so they weren't carried",
+				c.Count, where, textOf(c.Old)), true
+		}
+		return "The file " + name + " in " + where + " isn't one HOPS knows, so it wasn't carried", true
+	case ChangeNoticeFieldNotCarried:
+		return "The saved backup notices held " + name + ", which HOPS doesn't know, so it wasn't carried", true
 	case ChangeBackupTime:
 		return "The time in the backup " + name + "'s name couldn't be read, so the time its file was last changed " +
 			"is used", true

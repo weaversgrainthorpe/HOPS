@@ -59,6 +59,10 @@ func yourPicture(s string) bool {
 	return strings.HasPrefix(s, "/icons/") && discovery.IsServedIconPath(s)
 }
 
+// handedOn: an old icon text phase 2.3 brings in: a picture of yours, or one at another website (copied in
+// once, tenet 10: every outside picture, every place).
+func handedOn(s string) bool { return yourPicture(s) || isOutside(s) }
+
 // handOn records that row id of table points at a picture of yours, for phase 2.3 to point it at the icon once
 // that picture is brought in (until then it shows HOPS's generic icon).
 func (c *oldConv) handOn(table string, id int64, address string) {
@@ -120,7 +124,7 @@ func (c *oldConv) builtInCategory(list, key string, b BuiltInCat, name, icon str
 			return writeFailed("keeping the built-in category's name", err)
 		}
 	}
-	if iconChanged && yourPicture(icon) {
+	if iconChanged && handedOn(icon) {
 		c.handOn(list, id, icon)
 	} else if iconChanged {
 		ptr, known, err := iconPointer(icon)
@@ -167,7 +171,7 @@ func (c *oldConv) yourCategory(list, field, name, icon string, pos int) (string,
 	if err != nil {
 		return "", writeFailed("reading the new category's number", err)
 	}
-	if yourPicture(icon) {
+	if handedOn(icon) {
 		c.handOn(list, id, icon)
 	} else if icon != "" {
 		ptr, known, err := iconPointer(icon)
@@ -388,7 +392,7 @@ VALUES (1, ?, ?, ?, ?)`, d.Name, d.Confidence, created, updated)
 		if _, err := c.q.ExecContext(c.ctx, `UPDATE detectors SET created_at = ?, updated_at = ? WHERE id = ?`, created, updated, id); err != nil {
 			return writeFailed("keeping the detector's dates", err)
 		}
-		if icon := r.text("icon"); yourPicture(icon) {
+		if icon := strings.TrimSpace(r.text("icon")); handedOn(icon) {
 			c.handOn("detectors", id, icon)
 		}
 	}
@@ -412,7 +416,7 @@ func (c *oldConv) detector(r oldRow, name string) (Detector, bool) {
 		fix(reasonConfidence, r.text("confidence"))
 		d.Confidence = discovery.ConfidenceMedium
 	}
-	if icon := strings.TrimSpace(r.text("icon")); icon != "" && !yourPicture(icon) {
+	if icon := strings.TrimSpace(r.text("icon")); icon != "" && !handedOn(icon) {
 		ptr, known, err := iconPointer(icon)
 		if err != nil || !known {
 			fix(reasonIconUnknown, icon)
