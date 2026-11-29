@@ -2,8 +2,11 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
+	"os"
 	"path"
 	"sort"
 	"strconv"
@@ -43,14 +46,19 @@ type FolderConverted struct {
 	add     *Adder
 	df      *DataFolder
 	outside *OutsideCopies
-	refs    map[string]*Added   // "<list>\x00<old address>" → the entry it now is
-	builtIn map[string]string   // an old icon address → the built-in icon HOPS uses for it
-	used    map[string]*oldFile // old files brought in, by their path in the data folder
-	refused map[string]bool     // old files the dashboards used that aren't pictures (listed where used)
-	removed []*removedEntry
-	byAddr  map[string]*removedEntry // "<kind>\x00<address shown>"
-	copied  map[string]int           // "icons", "backgrounds": outside pictures copied in
-	bgCats  map[string]string        // an old background category's id → its pointer now
+	refs    map[string]*Added // "<list>\x00<old address>" → the entry it now is
+	builtIn map[string]string // an old icon address → the built-in icon HOPS uses for it
+	// offered: old files handed to the door (or to the converter, which hands them to it), by their path in
+	// the data folder. Only those whose fingerprint the door took (a picture_files row) are in the copy plan;
+	// a refused one is listed where it was used.
+	offered map[string]*oldFile
+	// offeredOutside: outside copies handed over, by "<list>\x00<address>"; counted as copied only once the
+	// door took them.
+	offeredOutside map[string]*outsideCopy
+	removed        []*removedEntry
+	byAddr         map[string]*removedEntry // "<kind>\x00<address shown>"
+	bgCats         map[string]string        // an old background category's id → its pointer now
+	bgCatNames     map[string]string        // an old background category's id → its name, for a second with that id
 }
 
 func (r *FolderConverted) note(ch Change) { r.Changes = append(r.Changes, ch) }
@@ -61,9 +69,14 @@ func (r *FolderConverted) note(ch Change) { r.Changes = append(r.Changes, ch) }
 // them, and the backup notices. outside is what CopyOutsideOnce copied (nil: nothing was).
 func (df *DataFolder) Write(ctx context.Context, tx *sql.Tx, add *Adder, old *OldConverted, outside *OutsideCopies) (*FolderConverted, error) {
 	r := &FolderConverted{ctx: ctx, tx: tx, add: add, df: df, outside: outside, refs: map[string]*Added{},
-		builtIn: map[string]string{}, used: map[string]*oldFile{}, refused: map[string]bool{}, byAddr: map[string]*removedEntry{},
-		copied: map[string]int{}, bgCats: map[string]string{}}
+		builtIn: map[string]string{}, offered: map[string]*oldFile{}, offeredOutside: map[string]*outsideCopy{},
+		byAddr: map[string]*removedEntry{}, bgCats: map[string]string{}, bgCatNames: map[string]string{}}
 	r.Changes = append(r.Changes, df.changes...)
+	if outside != nil {
+		for _, n := range outside.leftovers {
+			r.note(Change{Kind: ChangeFileNotCarried, Old: n, Reason: reasonLeftHere})
+		}
+	}
 	if old == nil {
 		old = &OldConverted{}
 	}
@@ -103,29 +116,66 @@ func (df *DataFolder) fromFolder(address string) (f *oldFile, named bool) {
 	return nil, false
 }
 
+// refKey names the picture at address in list once, however the old data wrote it: a picture of HOPS's own
+// folder without its ?… or #… ending (as a browser fetched it), an outside one as written.
+func refKey(list, address string) string {
+	a := strings.TrimSpace(address)
+	if !isOutside(a) {
+		a = strings.SplitN(strings.SplitN(a, "?", 2)[0], "#", 2)[0]
+	}
+	return list + "\x00" + a
+}
+
 // shown is an address as the listing keeps it: with any password or key taken out (R17).
 func shown(address string) string { return configdoc.MaskURLSecrets(strings.TrimSpace(address)) }
 
-// picture is one picture to bring in: its bytes (from the old folder or the one-time copy), or why it
-// can't be (a removal reason; "" when the address isn't a picture HOPS can find at all).
-func (r *FolderConverted) picture(list, address string) (b []byte, f *oldFile, why string, err error) {
+// unkept is why a picture can't be kept: the reason its line gives (a change reason; "" for a file that
+// wasn't there), and the removed-pictures list's reason (one of RemovalReasons) and detail.
+type unkept struct{ change, removal, detail string }
+
+// notAddressDetail: the removed-pictures list's detail for an address that is neither a file of HOPS's nor
+// at another website (as today's copy says it, api whyNotAddress).
+const notAddressDetail = "it isn't a web address HOPS can copy a picture from"
+
+// picture is one picture to bring in: its bytes (from the old folder or the one-time copy) and the old file
+// they came from, or why it can't be kept.
+func (r *FolderConverted) picture(list, address string) (b []byte, f *oldFile, u *unkept, err error) {
 	if isOutside(address) {
-		if b, ok := r.outside.copied(list, address); ok {
-			return b, nil, "", nil
+		c, ok := r.outside.copied(list, address)
+		if !ok {
+			why := r.outside.why(list, address)
+			return nil, nil, &unkept{removal: why.Reason, detail: why.Detail}, nil
 		}
-		return nil, nil, r.outside.why(list, address).Reason, nil
+		b, err := os.ReadFile(c.path) // #nosec G304 -- HOPS's own temporary copy in its data folder
+		if err == nil {
+			if sum := sha256.Sum256(b); hex.EncodeToString(sum[:]) != c.sha {
+				err = errors.New("it changed after HOPS copied it")
+			}
+		}
+		if err != nil {
+			return nil, nil, nil, failure(dataFolderUnreadable, "reading the copy of "+trunc(shown(address)), err)
+		}
+		r.offeredOutside[outsideKeyOf(list, strings.TrimSpace(address))] = c
+		return b, nil, nil, nil
 	}
 	f, named := r.df.fromFolder(address)
 	switch {
 	case !named:
-		return nil, nil, "not-picture", nil
+		return nil, nil, &unkept{change: reasonNotAddress, removal: "not-picture", detail: notAddressDetail}, nil
 	case f == nil:
-		return nil, nil, "missing", nil
-	case f.size == 0 || f.media == "":
-		return nil, f, "not-picture", nil
+		return nil, nil, &unkept{removal: "missing"}, nil
+	case f.size == 0:
+		r.offered[f.rel] = f
+		return nil, f, &unkept{change: reasonEmptyFile, removal: "not-picture", detail: "an empty file"}, nil
+	case f.media == "":
+		r.offered[f.rel] = f
+		return nil, f, &unkept{change: reasonNotAPicture, removal: "not-picture"}, nil
 	}
 	b, err = readBytes(f)
-	return b, f, "", err
+	if err == nil {
+		r.offered[f.rel] = f
+	}
+	return b, f, nil, err
 }
 
 // remove adds a picture that couldn't be kept to the removed-pictures list (once per address), with a use.
@@ -147,22 +197,24 @@ func (r *FolderConverted) remove(kind, address, reason, detail string, use Remov
 }
 
 // bring brings the picture at address into list through the door, as name in category, at most once per
-// address (a second entry for the same address uses the first). It answers the entry, or nil when it couldn't
-// be kept (listed by the caller from why).
-func (r *FolderConverted) bring(list, address, name, category, addedBy string) (a *Added, why string, err error) {
-	key := list + "\x00" + strings.TrimSpace(address)
+// address (a second entry for the same address uses the first). It answers the entry, or nil and why it
+// couldn't be kept (listed by the caller). What it brings is in the copy plan only once the door has taken it
+// (Finish asks the database).
+func (r *FolderConverted) bring(list, address, name, category, addedBy string) (*Added, *unkept, error) {
+	key := refKey(list, address)
 	if a, ok := r.refs[key]; ok {
-		return a, "", nil
+		return a, nil, nil
 	}
-	b, f, why, err := r.picture(list, address)
-	if err != nil || why != "" {
-		return nil, why, err
+	b, _, u, err := r.picture(list, address)
+	if err != nil || u != nil {
+		return nil, u, err
 	}
 	if strings.TrimSpace(name) == "" {
 		base := path.Base(strings.SplitN(strings.TrimSpace(address), "?", 2)[0])
 		name = strings.TrimSuffix(base, path.Ext(base))
 	}
 	in := NewPicture{Bytes: b, Name: name, Category: category, AddedBy: addedBy}
+	var a *Added
 	if list == "icons" {
 		a, err = r.add.Icon(in)
 	} else {
@@ -170,19 +222,13 @@ func (r *FolderConverted) bring(list, address, name, category, addedBy string) (
 	}
 	var refused *Refused
 	if errors.As(err, &refused) {
-		return nil, "not-picture", nil
+		return nil, &unkept{change: reasonNotAPicture, removal: "not-picture", detail: refused.Technical}, nil
 	}
 	if err != nil {
-		return nil, "", err
-	}
-	if isOutside(address) {
-		r.copied[list]++
-	}
-	if f != nil {
-		r.used[f.rel] = f
+		return nil, nil, err
 	}
 	r.refs[key] = a
-	return a, "", nil
+	return a, nil, nil
 }
 
 // categoryOr is category when list's category table has it, else "" (the list's Uploads), listed.
@@ -219,13 +265,13 @@ func (r *FolderConverted) yourIcon(p OldIconPicture) error {
 	if isOutside(addr) || !contains(PictureOrigins, origin) {
 		origin = oldRefOrigin(addr)
 	}
-	_, again := r.refs["icons\x00"+addr]
-	a, why, err := r.bring("icons", addr, p.Name, cat, origin)
+	_, again := r.refs[refKey("icons", addr)]
+	a, u, err := r.bring("icons", addr, p.Name, cat, origin)
 	if err != nil {
 		return err
 	}
 	if a == nil {
-		r.listRemoved("icons", "icon", addr, p.Name, why, use)
+		r.listRemoved("icons", "icon", addr, p.Name, u, use)
 		return nil
 	}
 	if a.Reused || again {
@@ -241,42 +287,35 @@ func (r *FolderConverted) yourIcon(p OldIconPicture) error {
 }
 
 // listRemoved lists an entry of list that couldn't be kept, and adds it to the removed-pictures list.
-func (r *FolderConverted) listRemoved(list, kind, addr, name, why string, use RemovedUse) {
+func (r *FolderConverted) listRemoved(list, kind, addr, name string, u *unkept, use RemovedUse) {
 	switch {
-	case isOutside(addr):
-		f := r.outside.why(list, addr)
-		r.note(Change{Kind: ChangeListOutsideRemoved, Field: list, Old: name, New: shown(addr), Reason: f.Reason})
-		r.remove(kind, addr, f.Reason, f.Detail, use)
-	case why == "missing":
+	case isOutside(addr) && u.change == "":
+		r.note(Change{Kind: ChangeListOutsideRemoved, Field: list, Old: name, New: shown(addr), Reason: u.removal})
+	case u.removal == "missing":
 		r.note(Change{Kind: ChangeListPictureMissing, Field: list, Old: name, New: shown(addr)})
-		r.remove(kind, addr, "missing", "", use)
 	default:
-		ch := Change{Kind: ChangeListPictureUnusable, Field: list, Old: name, New: shown(addr)}
-		if f, _ := r.df.fromFolder(addr); f != nil && f.size == 0 {
-			ch.Reason = reasonEmptyFile
-		}
-		r.note(ch)
-		r.remove(kind, addr, "not-picture", "", use)
+		r.note(Change{Kind: ChangeListPictureUnusable, Field: list, Old: name, New: shown(addr), Reason: u.change})
 	}
+	r.remove(kind, addr, u.removal, u.detail, use)
 }
 
 // iconFor is the icon an old icon address now is: an entry brought in (bringing one in if a row of yours
-// points at a picture no icon of yours named), or a built-in. "" with why when it couldn't be kept.
-func (r *FolderConverted) iconFor(addr string) (ptr, why string, err error) {
+// points at a picture no icon of yours named), or a built-in; or nil and why it couldn't be kept.
+func (r *FolderConverted) iconFor(addr string) (string, *unkept, error) {
 	addr = strings.TrimSpace(addr)
 	if b, ok := r.builtIn[addr]; ok {
-		return b, "", nil
+		return b, nil, nil
 	}
 	if isOutside(addr) {
 		if file, ok := assets.DashboardIconFromAddress(addr); ok {
-			return appPrefix + file, "", nil
+			return appPrefix + file, nil, nil
 		}
 	}
-	a, why, err := r.bring("icons", addr, "", "", oldRefOrigin(addr))
+	a, u, err := r.bring("icons", addr, "", "", oldRefOrigin(addr))
 	if err != nil || a == nil {
-		return "", why, err
+		return "", u, err
 	}
-	return a.Ref, "", nil
+	return a.Ref, nil, nil
 }
 
 // pictureUse points a row (an icon category's or a detector's icon, phase 2.2) at its picture's icon; one
@@ -285,8 +324,12 @@ func (r *FolderConverted) pictureUse(u OldPictureUse) error {
 	return r.pointAt(u.Table, u.RowID, u.Address)
 }
 
+// useWords names a row that uses a picture, for the removed-pictures list: `the detector "My box"`.
+var useWords = map[string]string{IconCategories: "the icon category", BackgroundCategories: "the background category",
+	"detectors": "the detector"}
+
 func (r *FolderConverted) pointAt(table string, id int64, addr string) error {
-	ptr, why, err := r.iconFor(addr)
+	ptr, u, err := r.iconFor(addr)
 	if err != nil {
 		return err
 	}
@@ -295,14 +338,8 @@ func (r *FolderConverted) pointAt(table string, id int64, addr string) error {
 		if err := r.tx.QueryRowContext(r.ctx, `SELECT coalesce(name, builtin_key) FROM `+table+` WHERE id = ?`, id).Scan(&name); err != nil {
 			return writeFailed("reading the name of a row that used a picture", err)
 		}
-		r.note(Change{Kind: ChangePictureUseLost, Field: table, Old: name.String, New: shown(addr)})
-		reason := why
-		detail := ""
-		if isOutside(addr) {
-			f := r.outside.why("icons", addr)
-			reason, detail = f.Reason, f.Detail
-		}
-		r.remove("icon", addr, reason, detail, RemovedUse{Place: strings.ToLower(listWords(table)[:1]) + listWords(table)[1:] + " " + quotedText(nameOr(name.String))})
+		r.note(Change{Kind: ChangePictureUseLost, Field: table, Old: name.String, New: shown(addr), Reason: u.change})
+		r.remove("icon", addr, u.removal, u.detail, RemovedUse{Place: useWords[table] + " " + quotedText(nameOr(name.String))})
 		return nil
 	}
 	choice, iconID, err := categoryIcon(r.ctx, r.tx, ptr)
@@ -332,8 +369,13 @@ func (r *FolderConverted) backgroundCategories() error {
 	pos := 0
 	for _, c := range r.df.bgList.Categories {
 		id, name, icon := strings.TrimSpace(c.ID), strings.TrimSpace(c.Name), strings.TrimSpace(c.Icon)
-		if _, seen := r.bgCats[id]; seen && id != "" {
+		if _, seen := r.bgCats[id]; seen {
+			r.note(Change{Kind: ChangeCategoryMerged, Old: name, New: r.bgCatNames[id]})
 			continue
+		}
+		r.bgCatNames[id] = name
+		if b, ok := BuiltInCategory(BackgroundCategories, id); ok && name == "" {
+			r.bgCatNames[id] = b.Name
 		}
 		if b, ok := BuiltInCategory(BackgroundCategories, id); ok {
 			if err := r.builtInBackgroundCategory(b, name, icon); err != nil {
@@ -461,13 +503,13 @@ func (r *FolderConverted) backgroundsList() error {
 }
 
 func (r *FolderConverted) oneBackground(addr, name, cat string) error {
-	_, again := r.refs["backgrounds\x00"+addr] // the same file listed twice: one entry, listed as a merge
-	a, why, err := r.bring("backgrounds", addr, name, cat, backgroundOrigin(addr))
+	_, again := r.refs[refKey("backgrounds", addr)] // the same file listed twice: one entry, listed as a merge
+	a, u, err := r.bring("backgrounds", addr, name, cat, backgroundOrigin(addr))
 	if err != nil {
 		return err
 	}
 	if a == nil {
-		r.listRemoved("backgrounds", "background", addr, name, why, RemovedUse{Place: "Your backgrounds › " + quotedText(nameOr(name))})
+		r.listRemoved("backgrounds", "background", addr, name, u, RemovedUse{Place: "Your backgrounds › " + quotedText(nameOr(name))})
 		return nil
 	}
 	if a.Reused || again {
@@ -512,7 +554,8 @@ func (r *FolderConverted) backgroundsFound() error {
 // ---- notices --------------------------------------------------------------------------------------
 
 // notices carries the backup notices still showing (backups/.notices.json) as notices; the two whose
-// subject is gone (a rotation rule HOPS no longer has, the attic's index) are listed instead.
+// subject is gone (a rotation limit HOPS no longer has, the attic's list) are listed in words of their own, the
+// old sentence only in Details.
 func (r *FolderConverted) notices() error {
 	n := r.df.notices
 	if n == nil {
@@ -544,10 +587,11 @@ func (r *FolderConverted) notices() error {
 	if err := raise(n.Images, "pictures-missing", "restore"); err != nil {
 		return err
 	}
-	for _, p := range []*oldProblem{n.Ceiling, n.Index} {
-		if p != nil {
-			r.note(Change{Kind: ChangeNoticeDropped, Field: "backup-notice", Old: p.Reason})
-		}
+	if n.Ceiling != nil {
+		r.note(Change{Kind: ChangeOldNoticeEnded, Field: noticeCeiling, Old: n.Ceiling.Reason})
+	}
+	if n.Index != nil {
+		r.note(Change{Kind: ChangeOldNoticeEnded, Field: noticeIndex, Old: n.Index.Reason})
 	}
 	return nil
 }
@@ -564,27 +608,18 @@ type folderPictures struct{ r *FolderConverted }
 func (p folderPictures) Picture(list, ref string) (OldPicture, bool, error) {
 	r := p.r
 	addr := strings.TrimSpace(ref)
-	if a, ok := r.refs[list+"\x00"+addr]; ok {
+	if a, ok := r.refs[refKey(list, addr)]; ok {
 		return OldPicture{Ref: a.Ref, Name: a.Name}, true, nil
 	}
-	b, f, why, err := r.picture(list, addr)
-	if err != nil {
+	b, _, u, err := r.picture(list, addr)
+	switch {
+	case err != nil:
 		return OldPicture{}, false, err
-	}
-	if why == "not-picture" && f != nil {
-		// The door refuses it, and the converter lists it as unusable where it was used; not listed again
-		// as a file nothing used.
-		r.refused[f.rel] = true
-		return OldPicture{Bytes: []byte{0}}, true, nil
-	}
-	if why != "" {
-		return OldPicture{}, false, nil
-	}
-	if f != nil {
-		r.used[f.rel] = f
-	}
-	if isOutside(addr) {
-		r.copied[list]++
+	case u != nil && u.change != "":
+		// Found, but not a picture HOPS can use: the converter lists it with this reason, worded as in the lists.
+		return OldPicture{Unusable: u.change}, true, nil
+	case u != nil:
+		return OldPicture{}, false, nil // not there (or not copied in): the converter removes it and lists it
 	}
 	return OldPicture{Bytes: b}, true, nil
 }
@@ -603,12 +638,27 @@ func (r *FolderConverted) Finish(event string, docChanges []Change, now int64) (
 		return nil, err
 	}
 	var plan []PlannedCopy
-	for _, rel := range sortedKeys(r.used) {
-		f := r.used[rel]
-		plan = append(plan, PlannedCopy{From: f.rel, To: "pictures/" + fileName(f.sha, f.media), SHA256: f.sha,
-			MediaType: f.media, Bytes: f.size})
+	for _, rel := range sortedKeys(r.offered) {
+		f := r.offered[rel]
+		ok, err := r.hasRow(`picture_files WHERE sha256 = ?`, f.sha)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			plan = append(plan, PlannedCopy{From: f.rel, To: "pictures/" + fileName(f.sha, f.media), SHA256: f.sha,
+				MediaType: f.media, Bytes: f.size})
+		}
 	}
 	return plan, nil
+}
+
+// hasRow: the query (a table and its WHERE) finds a row.
+func (r *FolderConverted) hasRow(query string, args ...any) (bool, error) {
+	var n int
+	if err := r.tx.QueryRowContext(r.ctx, `SELECT count(*) FROM `+query, args...).Scan(&n); err != nil {
+		return false, writeFailed("checking what the door took", err)
+	}
+	return n > 0, nil
 }
 
 // unusedFiles lists the files in the old icons and backgrounds folders that nothing brought in.
@@ -619,8 +669,8 @@ func (r *FolderConverted) unusedFiles() {
 	}{{oldIconsDir, r.df.icons}, {oldBackgroundsDir, r.df.bgFiles}} {
 		for _, name := range sortedKeys(d.files) {
 			f := d.files[name]
-			if _, used := r.used[f.rel]; used || r.refused[f.rel] {
-				continue
+			if _, offered := r.offered[f.rel]; offered {
+				continue // in the plan, or listed where it was used
 			}
 			reason := reasonNothingUsed
 			if f.media == "" || f.size == 0 {
@@ -633,16 +683,19 @@ func (r *FolderConverted) unusedFiles() {
 
 // backups writes each backup's row, pinned as its release kept it (a backup HOPS took by itself rotated; any
 // other was kept), and the pictures it needs: the versions its record names, from the pictures in use, the
-// ones that came with it, or the attic; a backup with no record HOPS can read keeps every older version.
+// ones that came with it, or the attic; a name whose version the record couldn't tell keeps every version HOPS
+// has of it; a backup with no record HOPS can read keeps every picture there is (the attic, the pictures folders,
+// the ones that came with it).
 func (r *FolderConverted) backups() error {
-	var unknown []struct {
+	type idBackup struct {
 		id int64
 		b  *oldBackup
 	}
+	var unknown []idBackup
 	versionsKept := map[string]bool{}
 	for _, b := range r.df.backups {
 		if b.size == 0 {
-			r.note(Change{Kind: ChangeBackupNotRecorded, Old: b.name, Reason: reasonEmptyFile})
+			r.note(Change{Kind: ChangeBackupNotRecorded, Old: b.name, Reason: reasonEmptyFile, Count: len(b.staged)})
 			continue
 		}
 		res, err := r.tx.ExecContext(r.ctx, `INSERT INTO backups (file_name, made_at, added_at, reason, pinned,
@@ -656,14 +709,11 @@ func (r *FolderConverted) backups() error {
 			return writeFailed("reading the new backup's number", err)
 		}
 		if b.timeFrom != "" {
-			r.note(Change{Kind: ChangeBackupTime, Old: b.name})
+			r.note(Change{Kind: ChangeBackupTime, Old: b.name, Reason: b.timeFrom})
 		}
 		if b.record == nil {
 			r.note(Change{Kind: ChangeBackupPicturesUnknown, Old: b.name, Reason: b.recordWhy})
-			unknown = append(unknown, struct {
-				id int64
-				b  *oldBackup
-			}{id, b})
+			unknown = append(unknown, idBackup{id, b})
 			continue
 		}
 		for _, key := range sortedKeys(b.record) {
@@ -679,11 +729,35 @@ func (r *FolderConverted) backups() error {
 			}
 			versionsKept[h] = true
 		}
+		for _, key := range b.unresolved {
+			kept := 0
+			for _, f := range r.df.versionsOf(b, key) {
+				ok, err := r.needs(id, f.sha, f)
+				if err != nil {
+					return err
+				}
+				if ok {
+					kept++
+					versionsKept[f.sha] = true
+				}
+			}
+			_, name, _ := strings.Cut(key, "/")
+			if kept == 0 {
+				r.note(Change{Kind: ChangeBackupPictureGone, Old: b.name, New: name})
+				continue
+			}
+			r.note(Change{Kind: ChangeBackupPictureUnsure, Old: b.name, New: name, Count: kept})
+		}
 	}
 	if len(unknown) > 0 {
 		var all []*oldFile
 		for _, k := range sortedKeys(r.df.attic) {
 			all = append(all, r.df.attic[k])
+		}
+		for _, m := range []map[string]*oldFile{r.df.icons, r.df.bgFiles} {
+			for _, k := range sortedKeys(m) {
+				all = append(all, m[k])
+			}
 		}
 		for _, u := range unknown {
 			files := append([]*oldFile(nil), all...)
@@ -691,10 +765,13 @@ func (r *FolderConverted) backups() error {
 				files = append(files, u.b.staged[k])
 			}
 			for _, f := range files {
-				if _, err := r.needs(u.id, f.sha, f); err != nil {
+				ok, err := r.needs(u.id, f.sha, f)
+				if err != nil {
 					return err
 				}
-				versionsKept[f.sha] = true
+				if ok {
+					versionsKept[f.sha] = true
+				}
 			}
 			if _, err := r.tx.ExecContext(r.ctx, `INSERT OR IGNORE INTO backup_pictures (backup_id, picture_sha256)
 SELECT ?, sha256 FROM picture_files`, u.id); err != nil {
@@ -729,6 +806,7 @@ func (r *FolderConverted) needs(id int64, h string, f *oldFile) (bool, error) {
 		if err != nil {
 			return false, err
 		}
+		r.offered[f.rel] = f
 		if _, err := r.add.Kept(b); err != nil {
 			var refused *Refused
 			if errors.As(err, &refused) {
@@ -736,7 +814,6 @@ func (r *FolderConverted) needs(id int64, h string, f *oldFile) (bool, error) {
 			}
 			return false, err
 		}
-		r.used[f.rel] = f
 	}
 	if _, err := r.tx.ExecContext(r.ctx, `INSERT OR IGNORE INTO backup_pictures (backup_id, picture_sha256) VALUES (?, ?)`, id, h); err != nil {
 		return false, writeFailed("recording a picture a backup needs", err)
@@ -764,14 +841,30 @@ func (r *FolderConverted) removals(event string, docChanges []Change, now int64)
 		case ChangePictureMissing:
 			r.remove(kind, addr, "missing", "", use)
 		case ChangePictureUnusable:
-			reason := "not-picture"
-			if ch.Reason == reasonTooBig {
+			reason, detail := "not-picture", ""
+			switch ch.Reason {
+			case reasonTooBig:
 				reason = "too-big"
+			case reasonNotAddress:
+				detail = notAddressDetail
+			case reasonEmptyFile:
+				detail = "an empty file"
 			}
-			r.remove(kind, addr, reason, "", use)
+			r.remove(kind, addr, reason, detail, use)
 		}
 	}
-	rem := Removal{At: now, Event: event, CopiedIcons: r.copied["icons"], CopiedBackgrounds: r.copied["backgrounds"]}
+	copied := map[string]int{}
+	for _, k := range sortedKeys(r.offeredOutside) {
+		list, _, _ := strings.Cut(k, "\x00")
+		ok, err := r.hasRow(list+` WHERE picture_sha256 = ?`, r.offeredOutside[k].sha)
+		if err != nil {
+			return err
+		}
+		if ok {
+			copied[list]++
+		}
+	}
+	rem := Removal{At: now, Event: event, CopiedIcons: copied["icons"], CopiedBackgrounds: copied["backgrounds"]}
 	for _, e := range r.removed {
 		rem.Pictures = append(rem.Pictures, e.pic)
 	}

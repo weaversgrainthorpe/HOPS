@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -125,6 +127,10 @@ func convertFolderIn(t *testing.T, db *sql.DB, df *DataFolder, old *OldConverted
 func mustConvertFolder(t *testing.T, df *DataFolder, old *OldConverted, outside *OutsideCopies, doc configdoc.Obj, prepare func(db *sql.DB)) *folderRun {
 	t.Helper()
 	run, err := convertFolder(t, df, old, outside, doc, prepare)
+	var r *ConvertRefusal
+	if errors.As(err, &r) {
+		t.Fatalf("convert: %v: %s", err, r.Detail())
+	}
 	if err != nil {
 		t.Fatalf("convert: %v", err)
 	}
@@ -147,6 +153,15 @@ func (r *folderRun) words(kind string) string {
 		w = append(w, c.Words())
 	}
 	return strings.Join(w, " | ")
+}
+
+func mustRead(t *testing.T, dir, rel string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }
 
 // docJSON is a 3.2-form dashboards document from its text.
@@ -189,7 +204,13 @@ func TestDataFolderIdenticalPicturesMerge(t *testing.T) {
 		map[string]any{"id": "c", "name": "Sunset", "url": "/backgrounds/c.jpg", "category": "uploaded", "source": "uploaded"},
 		map[string]any{"id": "a2", "name": "Sunset again", "url": "/backgrounds/a.jpg", "category": "uploaded", "source": "uploaded"},
 	}})
-	run := mustConvertFolder(t, o.read(), nil, nil, bgDoc(t, "/backgrounds/a.jpg", "/backgrounds/b.jpg", ""), nil)
+	o.put("icons/t.png", pngBytes("tile"))
+	run := mustConvertFolder(t, o.read(), nil, nil, bgDoc(t, "/backgrounds/a.jpg", "/backgrounds/b.jpg?v=2",
+		link("x", "0", `"iconUrl": "/icons/t.png?v=3#top"`)), nil)
+	// A picture written with a ?… or #… ending is the file a browser fetched.
+	if n := count(t, run.db, `SELECT count(*) FROM icons WHERE picture_sha256 = ?`, fingerprint(pngBytes("tile"))); n != 1 {
+		t.Fatalf("%d", n)
+	}
 
 	if n := count(t, run.db, `SELECT count(*) FROM backgrounds WHERE picture_sha256 IS NOT NULL`); n != 2 {
 		t.Fatalf("%d backgrounds of yours, want 2 (a and b are one; c is another picture)", n)
@@ -214,12 +235,12 @@ func TestDataFolderIdenticalPicturesMerge(t *testing.T) {
 	}
 	// The copy plan: every old file with the picture it now is and its fingerprint (2.4 checks each).
 	want := map[string]string{"backgrounds/a.jpg": fingerprint(same), "backgrounds/b.jpg": fingerprint(same),
-		"backgrounds/c.jpg": fingerprint(jpegBytes("another sunset"))}
-	if len(run.plan) != 3 {
+		"backgrounds/c.jpg": fingerprint(jpegBytes("another sunset")), "icons/t.png": fingerprint(pngBytes("tile"))}
+	if len(run.plan) != 4 {
 		t.Fatalf("plan %+v", run.plan)
 	}
 	for _, p := range run.plan {
-		if want[p.From] != p.SHA256 || p.To != "pictures/"+p.SHA256+".jpg" || p.MediaType != "image/jpeg" {
+		if want[p.From] != p.SHA256 || p.To != "pictures/"+p.SHA256+"."+mediaExt[p.MediaType] || p.MediaType != pictureKind(mustRead(t, o.dir, p.From)) {
 			t.Errorf("plan entry %+v", p)
 		}
 		if _, err := os.Stat(filepath.Join(o.dir, filepath.FromSlash(p.To))); err != nil {
@@ -285,16 +306,6 @@ func TestDataFolderUnreadable(t *testing.T) {
 		o.put("backgrounds.json", []byte(`{"images": [`))
 		fails(t, o, "backgrounds.json")
 	})
-	t.Run("attic index not what HOPS wrote", func(t *testing.T) {
-		o := newOldFolder(t)
-		o.put("attic/index.json", []byte(`{"names": 3}`))
-		fails(t, o, "attic/index.json")
-	})
-	t.Run("backup notices not what HOPS wrote", func(t *testing.T) {
-		o := newOldFolder(t)
-		o.put("backups/.notices.json", []byte(`[`))
-		fails(t, o, "backups/.notices.json")
-	})
 	t.Run("no data folder", func(t *testing.T) {
 		fails(t, newOldFolder(t), "the data folder")
 	})
@@ -332,6 +343,14 @@ func TestDataFolderUnreadable(t *testing.T) {
 			t.Fatal(err)
 		}
 		fails(t, o, "backgrounds/a.jpg")
+	})
+	t.Run("backup notices that can't be read still fail", func(t *testing.T) {
+		o := newOldFolder(t)
+		o.put("backups/.notices.json", []byte(`{}`))
+		if err := os.Chmod(filepath.Join(o.dir, "backups", ".notices.json"), 0o000); err != nil {
+			t.Fatal(err)
+		}
+		fails(t, o, "backups/.notices.json")
 	})
 	t.Run("a list that can't be read", func(t *testing.T) {
 		o := newOldFolder(t)
@@ -504,6 +523,8 @@ func TestDataFolderOldVersionsNoBackupNeeds(t *testing.T) {
 func TestDataFolderBackupNotices(t *testing.T) {
 	o := newOldFolder(t)
 	o.putJSON("backups/.notices.json", map[string]any{
+		"index": map[string]any{"kind": "attic-index-rebuilt", "at": "2026-01-02T03:04:05Z",
+			"reason": "The list in /srv/hops/attic/index.json was rebuilt; use Clean up unknown images on Settings › Backups"},
 		"restore":   map[string]any{"kind": "restore-failed", "at": "2026-01-02T03:04:05+01:00", "reason": "the file was damaged"},
 		"recovered": map[string]any{"kind": "restore-recovered", "at": "2026-01-02T03:04:05Z", "reason": "An interrupted restore was undone: …"},
 		"ceiling":   map[string]any{"kind": "ceiling-deleted", "at": "2026-01-02T03:04:05Z", "reason": "2 backups were deleted"},
@@ -511,29 +532,114 @@ func TestDataFolderBackupNotices(t *testing.T) {
 	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
 	wantRows(t, run.db, `SELECT kind || ' ' || coalesce(subject, '-') || ' ' || about_at || ' ' || detail FROM notices ORDER BY kind`,
 		"restore-failed - 1767319445000 the file was damaged", "restore-recovered undone 1767323045000 An interrupted restore was undone: …")
-	if w := run.words(ChangeNoticeDropped); !strings.Contains(w, `"2 backups were deleted"`) {
+	got := run.of(ChangeOldNoticeEnded)
+	if len(got) != 2 || !strings.Contains(got[0].Words(), "HOPS no longer has that limit, so the notice no longer applies") ||
+		!strings.Contains(got[1].Words(), "that list is now part of HOPS's database, so the notice no longer applies") {
+		t.Fatalf("%+v", got)
+	}
+	// The old sentences (a path, a button the new HOPS doesn't have) only behind Details.
+	for _, c := range got {
+		if strings.Contains(c.Words(), "deleted") && strings.Contains(c.Words(), "2 backups") || strings.Contains(c.Words(), "/srv/") ||
+			strings.Contains(c.Words(), "Clean up") {
+			t.Errorf("old sentence in the words: %q", c.Words())
+		}
+	}
+	if !strings.Contains(got[0].Detail(), "2 backups were deleted") || !strings.Contains(got[1].Detail(), "/srv/hops/attic/index.json") {
+		t.Errorf("old sentence not in Details: %q / %q", got[0].Detail(), got[1].Detail())
+	}
+}
+
+// A damaged list of deleted pictures, or damaged backup notices (not what HOPS wrote, but readable), don't stop
+// the upgrade (tenet 9: no hand-editing): HOPS goes by the pictures themselves, or carries no notices; said.
+func TestDataFolderDamagedListsDontStopTheUpgrade(t *testing.T) {
+	o := newOldFolder(t)
+	v1, v2 := pngBytes("one"), pngBytes("two")
+	o.put("attic/icons/"+fingerprint(v1), v1)
+	o.put("attic/icons/"+fingerprint(v2), v2)
+	o.put("attic/index.json", []byte(`{"names": 3}`))
+	o.put("backups/.notices.json", []byte(`[`))
+	const b = "hops-backup-2026-01-02_03-04-05_mine.db"
+	o.put("backups/"+b, []byte("SQLite format 3\x00"))
+	o.putJSON("backups/"+b+".images.json", map[string]any{"version": 1, "images": map[string]string{}, "unresolved": []string{"icons/x.png"}})
+	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
+	if w := run.words(ChangeAtticListDamaged); !strings.Contains(w, "was damaged, so HOPS went by the pictures themselves") {
 		t.Fatalf("%q", w)
+	}
+	if w := run.words(ChangeNoticesDamaged); !strings.Contains(w, "couldn't be read, so its notices weren't carried") {
+		t.Fatalf("%q", w)
+	}
+	// With no list, a name whose version the backup couldn't tell keeps every version of its kind.
+	if n := count(t, run.db, `SELECT count(*) FROM backup_pictures`); n != 2 {
+		t.Fatalf("%d pictures kept for the backup, want both versions", n)
+	}
+	if n := count(t, run.db, `SELECT count(*) FROM notices`); n != 0 {
+		t.Fatalf("%d notices from a damaged file", n)
 	}
 }
 
 // ---- outside pictures -----------------------------------------------------------------------------
 
-// fakeFetch answers by address: ok gives a picture, "fail" a site error, "slow" waits for the time to run
-// out, "text" isn't a picture. It counts its calls.
-type fakeFetch struct{ calls atomic.Int32 }
+// fakeFetch answers by address, writing in small pieces as a network fetch does: ok gives a picture, "fail" a
+// site error, "slow" waits for the time to run out, "stuck" ignores its time until release is closed, "text"
+// isn't a picture, "big" goes on past any limit, "odd" fails with a reason HOPS doesn't name, "nohttps" fails
+// over https. It counts its calls and keeps the addresses asked.
+type fakeFetch struct {
+	calls   atomic.Int32
+	mu      sync.Mutex
+	asked   []string
+	release chan struct{}
+}
 
-func (f *fakeFetch) fetch(ctx context.Context, address string) ([]byte, error) {
+func (f *fakeFetch) fetch(ctx context.Context, address string, w io.Writer) error {
 	f.calls.Add(1)
+	f.mu.Lock()
+	f.asked = append(f.asked, address)
+	f.mu.Unlock()
+	write := func(b []byte) error {
+		for len(b) > 0 {
+			n := min(4, len(b))
+			if _, err := w.Write(b[:n]); err != nil {
+				return err
+			}
+			b = b[n:]
+		}
+		return nil
+	}
 	switch {
 	case strings.Contains(address, "fail"):
-		return nil, &FetchFailed{Reason: "site-error", Detail: "404"}
+		return &FetchFailed{Reason: "site-error", Detail: "404"}
+	case strings.Contains(address, "odd"):
+		return &FetchFailed{Reason: "teapot", Detail: "418"}
+	case strings.HasPrefix(address, "https:") && strings.Contains(address, "nohttps"):
+		return errors.New("connection refused")
 	case strings.Contains(address, "slow"):
+		_ = write(pngBytes("half"))
 		<-ctx.Done()
-		return nil, ctx.Err()
+		return ctx.Err()
+	case strings.Contains(address, "stuck"):
+		_ = write(pngBytes("half"))
+		<-f.release
+		return nil
 	case strings.Contains(address, "text"):
-		return []byte("<html>no</html>"), nil
+		return write([]byte("<html>no</html>"))
+	case strings.Contains(address, "big"):
+		for {
+			if err := write(pngBytes("more")); err != nil {
+				return err
+			}
+		}
 	}
-	return pngBytes(address), nil
+	return write(pngBytes(address))
+}
+
+// tempCopies is HOPS's temporary copies left in dir.
+func tempCopies(t *testing.T, dir string) []string {
+	t.Helper()
+	m, err := filepath.Glob(filepath.Join(dir, outsideTempPrefix+"*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
 }
 
 func shortBudget(t *testing.T) {
@@ -553,14 +659,15 @@ func TestOutsideCopiedOnceAndNeverAThirdTime(t *testing.T) {
 	addrs := OutsideAddresses{Icons: []string{"https://ok.example.com/a.png", "https://fail.example.com/b.png",
 		"https://slow.example.com/c.png"}, Backgrounds: []string{"https://text.example.com/d.jpg"}}
 	var triesSeen atomic.Int32
-	fetch := func(ctx context.Context, a string) ([]byte, error) {
+	fetch := func(ctx context.Context, a string, w io.Writer) error {
 		var n int
 		if err := old.QueryRow(`SELECT count(*) FROM ` + OutsideTriesTable).Scan(&n); err == nil {
 			triesSeen.Store(int32(n))
 		}
-		return f.fetch(ctx, a)
+		return f.fetch(ctx, a, w)
 	}
-	got, err := CopyOutsideOnce(ctx, old, addrs, fetch)
+	dir := t.TempDir()
+	got, err := CopyOutsideOnce(ctx, old, dir, addrs, fetch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -579,11 +686,11 @@ func TestOutsideCopiedOnceAndNeverAThirdTime(t *testing.T) {
 	if f.calls.Load() != 4 {
 		t.Fatalf("%d fetches", f.calls.Load())
 	}
-	again, err := CopyOutsideOnce(ctx, old, addrs, fetch)
+	again, err := CopyOutsideOnce(ctx, old, dir, addrs, fetch)
 	if err != nil || again.Attempt != 2 || f.calls.Load() != 8 {
 		t.Fatalf("second try: %+v %v, %d fetches", again, err, f.calls.Load())
 	}
-	third, err := CopyOutsideOnce(ctx, old, addrs, fetch)
+	third, err := CopyOutsideOnce(ctx, old, dir, addrs, fetch)
 	if err != nil || third.Attempt != 0 || f.calls.Load() != 8 {
 		t.Fatalf("a third try fetched: %+v %v, %d fetches", third, err, f.calls.Load())
 	}
@@ -598,13 +705,13 @@ func TestOutsideTryNotRecordedFetchesNothing(t *testing.T) {
 	mustExec(t, old, `CREATE TABLE `+OutsideTriesTable+` (attempt INTEGER PRIMARY KEY CHECK (attempt IN (1, 2)), tried_at INTEGER NOT NULL) STRICT`)
 	mustExec(t, old, `CREATE TRIGGER no_tries BEFORE INSERT ON `+OutsideTriesTable+` BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
 	f := &fakeFetch{}
-	_, err := CopyOutsideOnce(context.Background(), old, OutsideAddresses{Icons: []string{"https://ok.example.com/a.png"}}, f.fetch)
+	_, err := CopyOutsideOnce(context.Background(), old, t.TempDir(), OutsideAddresses{Icons: []string{"https://ok.example.com/a.png"}}, f.fetch)
 	var fl *Failure
 	if !errors.As(err, &fl) || fl.What != outsideCopyFailed || f.calls.Load() != 0 {
 		t.Fatalf("%v, %d fetches", err, f.calls.Load())
 	}
 	// Nothing to copy: nothing recorded, nothing fetched.
-	none, err := CopyOutsideOnce(context.Background(), openTest(t), OutsideAddresses{}, f.fetch)
+	none, err := CopyOutsideOnce(context.Background(), openTest(t), t.TempDir(), OutsideAddresses{}, f.fetch)
 	if err != nil || none.Attempt != 0 || f.calls.Load() != 0 {
 		t.Fatalf("%+v %v", none, err)
 	}
@@ -617,6 +724,7 @@ func TestDataFolderOutsidePictures(t *testing.T) {
 	shortBudget(t)
 	o := newOldFolder(t)
 	const bad, good, bg = "https://fail.example.com/a.png", "https://ok.example.com/b.png", "https://ok.example.com/sky.jpg"
+	const onlyDoc = "https://fail.example.com/only-doc.png" // used only by a dashboard: its reason comes from the try
 	o.putJSON("backgrounds.json", map[string]any{"images": []any{map[string]any{"id": "s", "name": "Sky", "url": bg}}})
 	df := o.read()
 	old := &OldConverted{
@@ -626,16 +734,17 @@ func TestDataFolderOutsidePictures(t *testing.T) {
 	}
 	doc := bgDoc(t, bg, "", link("a", "0", `"iconUrl": "`+bad+`"`)+", "+
 		link("b", "4", `"iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/plex.png"`)+", "+
-		link("c", "8", `"iconUrl": "`+good+`"`))
+		link("c", "8", `"iconUrl": "`+good+`"`)+", "+link("e", "12", `"iconUrl": "`+onlyDoc+`"`))
 	addrs, err := FindOutside(doc, old, df)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(addrs.Icons, " ") != bad+" "+good || strings.Join(addrs.Backgrounds, " ") != bg {
+	if strings.Join(addrs.Icons, " ") != bad+" "+onlyDoc+" "+good || strings.Join(addrs.Backgrounds, " ") != bg {
 		t.Fatalf("%+v", addrs)
 	}
 	f := &fakeFetch{}
-	copies, err := CopyOutsideOnce(context.Background(), openTest(t), addrs, f.fetch)
+	copies, err := CopyOutsideOnce(context.Background(), openTest(t), o.dir, addrs, f.fetch)
+	t.Cleanup(func() { _ = copies.Close() })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -648,9 +757,9 @@ func TestDataFolderOutsidePictures(t *testing.T) {
 	wantRows(t, run.db, `SELECT name || ' ' || added_by FROM backgrounds`, "Sky address")
 	wantRows(t, run.db, `SELECT builtin_key FROM icons WHERE builtin_key IS NOT NULL`, "app:plex")
 	wantRows(t, run.db, `SELECT p.kind || ' ' || p.address || ' ' || p.reason || ' ' || u.place FROM removed_pictures p
-  JOIN removed_picture_uses u ON u.removal_id = p.removal_id AND u.position = p.position ORDER BY u.use_no`,
+  JOIN removed_picture_uses u ON u.removal_id = p.removal_id AND u.position = p.position ORDER BY p.position, u.use_no`,
 		"icon "+bad+` site-error Your icons › "Broken"`, "icon "+bad+` site-error the icon category "Mine"`,
-		"icon "+bad+` site-error tab "Main" › tile "A"`)
+		"icon "+bad+` site-error tab "Main" › tile "A"`, "icon "+onlyDoc+` site-error tab "Main" › tile "E"`)
 	wantRows(t, run.db, `SELECT copied_icons || ' ' || copied_backgrounds || ' ' || event FROM picture_removals`, "1 1 upgrade")
 	if w := run.words(ChangeListOutsideRemoved); !strings.Contains(w, `Your icons: "Broken" came from another website (`+bad+`) and HOPS couldn't copy it (the website said it isn't there)`) {
 		t.Fatalf("%q", w)
@@ -765,23 +874,30 @@ func TestDataFolderUnknownFilesListed(t *testing.T) {
 	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
 	w := run.words(ChangeFileNotCarried)
 	for _, want := range []string{
-		`The file "` + b + `.pinned" in HOPS's data folder (backups) isn't one HOPS knows, so it wasn't carried`,
+		`The file "` + b + `.pinned" in the backups folder isn't one HOPS knows, so it wasn't kept in HOPS's data; HOPS left it where it is`,
 		`"` + b + `.unpinned"`, `"` + b + `.unchecked"`, `"` + b + `.damaged"`, `"` + b + `.gz"`,
-		`"hops-backup-gone.db.images.json" in HOPS's data folder (backups)`,
-		`"hops-backup-gone.db" in HOPS's data folder (backups/.images)`,
-		`"videos" in HOPS's data folder (backups/.images/` + b + `)`,
-		`"notes.txt" in HOPS's data folder isn't`, `"icons-old" in HOPS's data folder isn't`,
-		`"junk" in HOPS's data folder (attic)`, `".index.json-1.tmp" in HOPS's data folder (attic/icons)`,
+		`"hops-backup-gone.db.images.json" in the backups folder`,
+		`"hops-backup-gone.db" in the pictures that came with added backups isn't one HOPS knows, so it wasn't kept in HOPS's data; HOPS removes it with them`,
+		`"videos" in the pictures that came with added backups`,
+		`"notes.txt" in HOPS's data folder isn't one HOPS knows, so it wasn't kept in HOPS's data; HOPS left it where it is`,
+		`"icons-old" in HOPS's data folder isn't`,
+		`"junk" in the folder of deleted pictures HOPS kept for backups isn't one HOPS knows, so it wasn't kept in HOPS's data; HOPS removes it with that folder`,
+		`".index.json-1.tmp" in the folder of deleted pictures HOPS kept for backups`,
 	} {
 		if !strings.Contains(w, want) {
 			t.Errorf("not listed: %s\nin %s", want, w)
 		}
 	}
+	if strings.Contains(w, "backups/") || strings.Contains(w, "(attic") || strings.Contains(w, "carried") {
+		t.Errorf("an internal folder name or our word in the words: %s", w)
+	}
 	if strings.Contains(w, `"hops.db"`) || strings.Contains(w, ".last-port") {
 		t.Errorf("a released file listed: %s", w)
 	}
-	if w := run.words(ChangeNoticeFieldNotCarried); !strings.Contains(w, `The saved backup notices held "damagedByFull"`) {
-		t.Fatalf("%q", w)
+	nf := run.of(ChangeNoticeFieldNotCarried)
+	if len(nf) != 1 || !strings.Contains(nf[0].Words(), "a part HOPS doesn't know") || strings.Contains(nf[0].Words(), "damagedByFull") ||
+		!strings.Contains(nf[0].Detail(), "damagedByFull") {
+		t.Fatalf("%+v", nf)
 	}
 	// Many in one folder: one line.
 	o2 := newOldFolder(t)
@@ -789,7 +905,7 @@ func TestDataFolderUnknownFilesListed(t *testing.T) {
 		o2.put("backups/x"+strings.Repeat("y", i), []byte("x"))
 	}
 	run2 := mustConvertFolder(t, o2.read(), nil, nil, nil, nil)
-	if got := run2.of(ChangeFileNotCarried); len(got) != 1 || !strings.Contains(got[0].Words(), "12 files or folders in HOPS's data folder (backups), such as") {
+	if got := run2.of(ChangeFileNotCarried); len(got) != 1 || !strings.Contains(got[0].Words(), "12 files or folders in the backups folder, such as") {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -815,7 +931,8 @@ func TestDataFolderOutsideOnCategoriesAndDetectors(t *testing.T) {
 		t.Fatalf("found %s", got)
 	}
 	f := &fakeFetch{}
-	copies, err := CopyOutsideOnce(context.Background(), openTest(t), addrs, f.fetch)
+	copies, err := CopyOutsideOnce(context.Background(), openTest(t), o.dir, addrs, f.fetch)
+	t.Cleanup(func() { _ = copies.Close() })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -836,28 +953,237 @@ func TestDataFolderOutsideOnCategoriesAndDetectors(t *testing.T) {
 	}
 }
 
-// An address in another form than http(s) (ftp:, a //host address, javascript:) is never fetched, and is
-// never dropped silently: each is listed where it was, and on the removed-pictures list.
-func TestDataFolderOtherAddressFormsListed(t *testing.T) {
+// A //host address (which 3.1.0 drew from the other site) is copied in once: https first, then http, in the
+// same one try. An address in any other form (ftp:, javascript:, a path that isn't one of HOPS's pictures) is
+// never fetched, and is said in one wording, with one reason, in the lists and in the dashboards alike.
+func TestDataFolderOtherAddressForms(t *testing.T) {
+	shortBudget(t)
 	o := newOldFolder(t)
 	o.putJSON("backgrounds.json", map[string]any{"images": []any{map[string]any{"id": "j", "name": "Odd", "url": "javascript:x"}}})
-	doc := bgDoc(t, "//host.example.com/b.jpg", "", link("a", "0", `"iconUrl": "ftp://files.example.com/a.png"`))
+	const slashes = "//nohttps.example.com/b.jpg"
+	doc := bgDoc(t, slashes, "", link("a", "0", `"iconUrl": "ftp://files.example.com/a.png"`)+", "+
+		link("b", "4", `"iconUrl": "/other/c.png"`))
 	df := o.read()
 	addrs, err := FindOutside(doc, nil, df)
-	if err != nil || addrs.count() != 0 {
-		t.Fatalf("%+v %v: only http(s) is fetched", addrs, err)
+	if err != nil || strings.Join(addrs.Backgrounds, " ") != slashes || len(addrs.Icons) != 0 {
+		t.Fatalf("%+v %v: only http(s) and //host are fetched", addrs, err)
 	}
-	run := mustConvertFolder(t, df, nil, &OutsideCopies{}, doc, nil)
+	old := openTest(t)
+	f := &fakeFetch{}
+	copies, err := CopyOutsideOnce(context.Background(), old, o.dir, addrs, f.fetch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = copies.Close() })
+	if strings.Join(f.asked, " ") != "https:"+slashes+" http:"+slashes || copies.Attempt != 1 ||
+		count(t, old, `SELECT count(*) FROM `+OutsideTriesTable) != 1 {
+		t.Fatalf("asked %v, attempt %d: both schemes in one try", f.asked, copies.Attempt)
+	}
+	run := mustConvertFolder(t, df, nil, copies, doc, nil)
+	if _, name := backgroundOf(t, run.db, `c.dashboard_id = 'd'`); name != "b" {
+		t.Fatalf("dashboard background %q", name)
+	}
+	wantRows(t, run.db, `SELECT added_by FROM backgrounds`, "address")
 	all := ""
 	for _, c := range run.changes {
 		all += c.Words() + " | "
 	}
-	for _, want := range []string{`Your backgrounds: "Odd" (javascript:x) isn't a picture HOPS can use`, "(ftp://files.example.com/a.png)",
-		"(//host.example.com/b.jpg)"} {
+	for _, want := range []string{
+		`Your backgrounds: "Odd" (javascript:x) isn't a picture address HOPS can use, so it was removed`,
+		`The tile "A" on the "Main" tab of the dashboard "Home": its icon (ftp://files.example.com/a.png) isn't a picture address HOPS can use, so it was removed; it now shows HOPS's generic icon`,
+		`(/other/c.png) isn't a picture address HOPS can use, so it was removed`,
+		`came from another website (` + slashes + `); HOPS now uses its own copy`,
+	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("not listed: %s\nin %s", want, all)
 		}
 	}
-	wantRows(t, run.db, `SELECT address FROM removed_pictures ORDER BY address`,
-		"//host.example.com/b.jpg", "ftp://files.example.com/a.png", "javascript:x")
+	if strings.Contains(all, "wasn't in HOPS's data folder") {
+		t.Errorf("an address that was never a file said to be missing: %s", all)
+	}
+	wantRows(t, run.db, `SELECT address || ' ' || reason || ' ' || detail FROM removed_pictures ORDER BY address`,
+		"/other/c.png not-picture "+notAddressDetail, "ftp://files.example.com/a.png not-picture "+notAddressDetail,
+		"javascript:x not-picture "+notAddressDetail)
+}
+
+// Review 1 (F1, F6, F8, F9): released rotation pins (a pre-restore and a pre-factory-reset backup rotated, so
+// they stay unpinned); a name's time read in the computer's zone; a name whose version the backup's record
+// couldn't tell keeps every version there is (or is listed as gone); a backup with no record keeps the
+// pictures folders' files too, so they aren't "unused"; the plan holds what came from the attic and with a backup.
+func TestDataFolderBackupsReview1(t *testing.T) {
+	t.Setenv("TZ", "Europe/London")
+	o := newOldFolder(t)
+	v1, v2, unused, staged := pngBytes("p one"), pngBytes("p two"), pngBytes("nothing uses me now"), pngBytes("came with it")
+	o.put("attic/icons/"+fingerprint(v1), v1)
+	o.put("attic/icons/"+fingerprint(v2), v2)
+	o.putJSON("attic/index.json", map[string]any{"version": 1, "names": map[string]any{
+		"icons/p.png": []string{fingerprint(v1), fingerprint(v2)}}})
+	o.put("icons/unused.png", unused)
+	const (
+		restore = "hops-backup-2026-07-01_12-00-00_pre-restore.db"
+		reset   = "hops-backup-2026-01-02_03-04-05_pre-factory-reset.db"
+		mine    = "hops-backup-2026-01-03_03-04-05_mine.db"
+		added   = "hops-backup-2026-01-04_03-04-05_uploaded.db"
+	)
+	for _, b := range []string{restore, reset, mine, added} {
+		o.put("backups/"+b, []byte("SQLite format 3\x00"+b))
+	}
+	o.putJSON("backups/"+restore+".images.json", map[string]any{"version": 1, "images": map[string]string{},
+		"unresolved": []string{"icons/p.png", "icons/none.png"}})
+	o.putJSON("backups/"+reset+".images.json", map[string]any{"version": 1, "images": map[string]string{}})
+	o.putJSON("backups/"+added+".images.json", map[string]any{"version": 1, "images": map[string]string{"icons/u.png": fingerprint(staged)}})
+	o.put("backups/.images/"+added+"/icons/u.png", staged)
+	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
+
+	wantRows(t, run.db, `SELECT file_name || ' ' || reason || ' ' || pinned || ' ' || made_at FROM backups ORDER BY file_name`,
+		reset+" before-factory-reset 0 1767323045000", mine+" by-you 1 1767409445000",
+		added+" added 1 1767495845000", restore+" before-restore 0 1782903600000")
+	if w := run.words(ChangeBackupPictureUnsure); !strings.Contains(w, `The backup "`+restore+`" uses a picture (p.png) whose version HOPS couldn't tell when it made the backup, so HOPS keeps every version it has of it (2)`) {
+		t.Fatalf("%q", w)
+	}
+	if w := run.words(ChangeBackupPictureGone); !strings.Contains(w, `"`+restore+`" uses a picture (none.png)`) {
+		t.Fatalf("%q", w)
+	}
+	if n := count(t, run.db, `SELECT count(*) FROM backup_pictures p JOIN backups b ON b.id = p.backup_id WHERE b.file_name = ?`, restore); n != 2 {
+		t.Fatalf("%d versions kept for the unsure name, want 2", n)
+	}
+	if n := count(t, run.db, `SELECT count(*) FROM backup_pictures p JOIN backups b ON b.id = p.backup_id WHERE b.file_name = ? AND p.picture_sha256 = ?`,
+		mine, fingerprint(unused)); n != 1 {
+		t.Fatal("the backup with no record doesn't keep the pictures folder's file")
+	}
+	if got := run.of(ChangeFileNotKept); len(got) != 0 {
+		t.Fatalf("a file a backup keeps listed as unused: %+v", got)
+	}
+	var from []string
+	for _, p := range run.plan {
+		from = append(from, p.From)
+	}
+	want := []string{"attic/icons/" + fingerprint(v1), "attic/icons/" + fingerprint(v2),
+		"backups/.images/" + added + "/icons/u.png", "icons/unused.png"}
+	sort.Strings(want)
+	if strings.Join(from, " ") != strings.Join(want, " ") {
+		t.Fatalf("plan %v, want %v", from, want)
+	}
+	if n := count(t, run.db, `SELECT count(*) FROM picture_files`); n != 4 {
+		t.Fatalf("%d pictures", n)
+	}
+}
+
+// With no zone known for the computer, a released backup's name can't be read as a time: its file's time is
+// used, and that is said as it is (the name is fine).
+func TestDataFolderBackupTimeWithNoZone(t *testing.T) {
+	zoneForTest = func() string { return "" }
+	t.Cleanup(func() { zoneForTest = nil })
+	o := newOldFolder(t)
+	const b = "hops-backup-2026-01-02_03-04-05_startup.db"
+	o.put("backups/"+b, []byte("SQLite format 3\x00"))
+	when := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
+	if err := os.Chtimes(filepath.Join(o.dir, "backups", b), when, when); err != nil {
+		t.Fatal(err)
+	}
+	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
+	wantRows(t, run.db, `SELECT made_at FROM backups`, "1770091506000")
+	w := run.words(ChangeBackupTime)
+	if !strings.Contains(w, "HOPS doesn't know which time zone this computer was in when the older HOPS named the backup") ||
+		strings.Contains(w, "couldn't be read") {
+		t.Fatalf("%q", w)
+	}
+}
+
+// A file the door refuses (a video as an icon), or an empty one, used by a dashboard: listed there in the one
+// wording, no copy-plan entry, no row, and not listed again as unused. An empty backup's pictures are said.
+func TestDataFolderRefusedFilesHaveNoPlan(t *testing.T) {
+	o := newOldFolder(t)
+	o.put("icons/clip.webm", webmBytes())
+	o.put("icons/empty.png", nil)
+	const b = "hops-backup-2026-01-02_03-04-05_uploaded.db"
+	o.put("backups/"+b, nil)
+	o.put("backups/.images/"+b+"/icons/x.png", pngBytes("x"))
+	doc := bgDoc(t, "", "", link("a", "0", `"iconUrl": "/icons/clip.webm"`)+", "+link("e", "4", `"iconUrl": "/icons/empty.png"`))
+	run := mustConvertFolder(t, o.read(), nil, nil, doc, nil)
+	if len(run.plan) != 0 || count(t, run.db, `SELECT count(*) FROM picture_files`) != 0 {
+		t.Fatalf("plan %+v", run.plan)
+	}
+	w := run.words(ChangePictureUnusable)
+	if !strings.Contains(w, `(/icons/clip.webm) isn't a picture HOPS can use`) || !strings.Contains(w, `(/icons/empty.png) was an empty file`) {
+		t.Fatalf("%q", w)
+	}
+	if got := run.of(ChangeFileNotKept); len(got) != 0 {
+		t.Fatalf("listed twice: %+v", got)
+	}
+	if w := run.words(ChangeBackupNotRecorded); !strings.Contains(w, "; the 1 picture that came with it wasn't kept") {
+		t.Fatalf("%q", w)
+	}
+}
+
+// A second background category with the same inner reference is listed, its backgrounds in the first.
+func TestDataFolderDuplicateBackgroundCategory(t *testing.T) {
+	o := newOldFolder(t)
+	o.put("backgrounds/a.png", pngBytes("a"))
+	o.putJSON("backgrounds.json", map[string]any{
+		"categories": []any{map[string]any{"id": "c", "name": "Trips"}, map[string]any{"id": "c", "name": "Holidays"}},
+		"images":     []any{map[string]any{"id": "a", "name": "A", "url": "/backgrounds/a.png", "category": "c"}},
+	})
+	run := mustConvertFolder(t, o.read(), nil, nil, nil, nil)
+	if w := run.words(ChangeCategoryMerged); !strings.Contains(w, `The background category "Holidays" had the same inner reference as "Trips", so its backgrounds are in "Trips"`) {
+		t.Fatalf("%q", w)
+	}
+	wantRows(t, run.db, `SELECT c.name FROM backgrounds b JOIN background_categories c ON c.id = b.category_id`, "Trips")
+}
+
+// Every copy is a temporary file in the data folder (never all held in memory); every failure removes its own;
+// a fetch that ignores its time doesn't hold the try up, and its file goes when it ends; Close removes the rest.
+// A reason HOPS doesn't name is "other", with its words as the detail.
+func TestOutsideCopiesAreFilesAndNoneLeftBehind(t *testing.T) {
+	shortBudget(t)
+	outsideMaxForTest = 64
+	t.Cleanup(func() { outsideMaxForTest = 0 })
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, outsideTempPrefix+"stale"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeFetch{release: make(chan struct{})}
+	addrs := OutsideAddresses{Icons: []string{"https://ok.example.com/a.png", "https://ok.example.com/b.png",
+		"https://big.example.com/c.png", "https://fail.example.com/d.png", "https://text.example.com/e.png",
+		"https://odd.example.com/f.png", "https://slow.example.com/g.png", "https://stuck.example.com/h.png"}}
+	start := time.Now()
+	got, err := CopyOutsideOnce(context.Background(), openTest(t), dir, addrs, f.fetch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("the try waited %v for a fetch that ignores its time", took)
+	}
+	files := tempCopies(t, dir)
+	for _, a := range addrs.Icons[:2] {
+		c, ok := got.copied("icons", a)
+		if !ok {
+			t.Fatalf("%s not copied", a)
+		}
+		b, err := os.ReadFile(c.path)
+		if err != nil || fingerprint(b) != c.sha || fingerprint(pngBytes(a)) != c.sha {
+			t.Fatalf("%s: the copy's file isn't the picture (%v)", a, err)
+		}
+	}
+	for a, want := range map[string]string{"https://big.example.com/c.png": "too-big", "https://fail.example.com/d.png": "site-error",
+		"https://text.example.com/e.png": "not-picture", "https://odd.example.com/f.png": "other",
+		"https://slow.example.com/g.png": "timeout", "https://stuck.example.com/h.png": "timeout"} {
+		if w := got.why("icons", a); w.Reason != want {
+			t.Errorf("%s: %+v, want %s", a, w, want)
+		}
+	}
+	if w := got.why("icons", "https://odd.example.com/f.png"); w.Detail != "teapot 418" {
+		t.Errorf("%+v", w)
+	}
+	close(f.release)
+	got.workers.Wait()
+	if files = tempCopies(t, dir); len(files) != 2 {
+		t.Fatalf("%d temporary files, want only the 2 copies: %v (the stale one and every failure's are removed)", len(files), files)
+	}
+	if err := got.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if files = tempCopies(t, dir); len(files) != 0 {
+		t.Fatalf("left behind: %v", files)
+	}
 }

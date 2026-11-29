@@ -423,6 +423,10 @@ func WordsFor(c Change) string {
 			why = "couldn't be read"
 		case reasonTooBig:
 			why = "is bigger than HOPS takes"
+		case reasonNotAddress:
+			why = notAddressWords
+		case reasonEmptyFile:
+			why = emptyFileWords
 		}
 		gone := changeReasonWords[textOf(c.New)]
 		if gone == "" {

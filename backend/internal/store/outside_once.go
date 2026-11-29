@@ -1,11 +1,20 @@
 package store
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -37,11 +46,14 @@ var outsideBudget = 30 * time.Second
 // outsideWorkers is how many pictures are fetched at a time (bounded for a Pi Zero).
 const outsideWorkers = 4
 
-// Fetch fetches the picture at address, within ctx. A failure the caller can name is a *FetchFailed; any
-// other error counts as "couldn't reach it", and ctx running out as "out of time".
-type Fetch func(ctx context.Context, address string) ([]byte, error)
+// Fetch fetches the picture at address within ctx, writing its bytes to w as they arrive (so no whole picture
+// is held in memory, tenet 4). A failure the caller can name is a *FetchFailed; any other error counts as
+// "couldn't reach it", and ctx running out as "out of time". A write to w fails once the picture is bigger
+// than HOPS takes.
+type Fetch func(ctx context.Context, address string, w io.Writer) error
 
-// FetchFailed is a fetch's failure with its reason (one of RemovalReasons) and its detail.
+// FetchFailed is a fetch's failure with its reason (one of RemovalReasons; any other is taken as "other",
+// its words kept as the detail) and its detail.
 type FetchFailed struct{ Reason, Detail string }
 
 func (f *FetchFailed) Error() string { return f.Reason + ": " + f.Detail }
@@ -54,28 +66,48 @@ func (a OutsideAddresses) count() int { return len(a.Icons) + len(a.Backgrounds)
 // outsideFail is why a picture couldn't be copied in.
 type outsideFail struct{ Reason, Detail string }
 
-// OutsideCopies is what the one try did: the bytes of each picture copied, by list and address, and why
-// each other one wasn't.
+// outsideCopy is one picture copied in: a temporary file in the data folder, its fingerprint and kind.
+type outsideCopy struct {
+	path, sha, media string
+	size             int64
+}
+
+// outsideTempPrefix starts a copy's temporary file in the data folder (HOPS's own working file: removed by
+// Close, and a leftover from a stop partway is removed by the next try).
+const outsideTempPrefix = ".outside-copy-"
+
+// OutsideCopies is what the one try did: each picture copied (a temporary file in the data folder, by list and
+// address), and why each other one wasn't. Close removes the temporary files; the caller calls it once the
+// conversion's transaction has ended, whatever happened.
 type OutsideCopies struct {
 	Attempt int // the try this was (1 or 2); 0 when nothing was fetched (none to fetch, or tried twice)
-	got     map[string][]byte
+	mu      sync.Mutex
+	closed  bool
+	got     map[string]*outsideCopy
 	failed  map[string]outsideFail
+	// leftovers: temporary files an earlier stopped try left, that couldn't be removed (listed by Write).
+	leftovers []string
+	workers   sync.WaitGroup // every fetch still running (one that ignores its time is left behind)
 }
 
 func outsideKeyOf(list, address string) string { return list + "\x00" + address }
 
-// copied is the bytes of the picture at address in list, if it was copied.
-func (o *OutsideCopies) copied(list, address string) ([]byte, bool) {
+// copied is the picture at address in list, if it was copied.
+func (o *OutsideCopies) copied(list, address string) (*outsideCopy, bool) {
 	if o == nil {
 		return nil, false
 	}
-	b, ok := o.got[outsideKeyOf(list, strings.TrimSpace(address))]
-	return b, ok
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	c, ok := o.got[outsideKeyOf(list, strings.TrimSpace(address))]
+	return c, ok
 }
 
 // why is why the picture at address in list wasn't copied.
 func (o *OutsideCopies) why(list, address string) outsideFail {
 	if o != nil {
+		o.mu.Lock()
+		defer o.mu.Unlock()
 		if f, ok := o.failed[outsideKeyOf(list, strings.TrimSpace(address))]; ok {
 			return f
 		}
@@ -83,10 +115,36 @@ func (o *OutsideCopies) why(list, address string) outsideFail {
 	return outsideFail{Reason: "other", Detail: "HOPS didn't try to copy it"}
 }
 
-// isOutside: a picture at another website (http:// or https://), as the converter reads one.
+// Close removes every temporary file of the copies. A file that can't be removed is named in the error (it
+// is HOPS's own leftover; the next try removes it).
+func (o *OutsideCopies) Close() error {
+	if o == nil {
+		return nil
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.closed = true
+	var left []string
+	for k, c := range o.got {
+		if err := os.Remove(c.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			left = append(left, c.path)
+			continue
+		}
+		delete(o.got, k)
+	}
+	if len(left) > 0 {
+		sort.Strings(left)
+		return fmt.Errorf("couldn't remove the copies %s", strings.Join(left, ", "))
+	}
+	return nil
+}
+
+// isOutside: a picture at another website: http://, https://, or //host (which a browser read on HOPS's own
+// page, so 3.1.0 showed it from the other site), as the converter reads one.
 func isOutside(ref string) bool {
 	l := strings.ToLower(strings.TrimSpace(ref))
-	return strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://")
+	return strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://") ||
+		(strings.HasPrefix(l, "//") && len(l) > 2 && l[2] != '/')
 }
 
 // outsideCopyFailed: the try couldn't be recorded, so nothing was fetched.
@@ -95,9 +153,16 @@ const outsideCopyFailed = "HOPS couldn't note that it is copying in the pictures
 	"Global settings to try again"
 
 // CopyOutsideOnce copies in, once, the pictures at addrs, recording the try in db (the old database) before
-// fetching anything. It never fetches a third time: after two tries every address fails, said.
-func CopyOutsideOnce(ctx context.Context, db *sql.DB, addrs OutsideAddresses, fetch Fetch) (*OutsideCopies, error) {
-	out := &OutsideCopies{got: map[string][]byte{}, failed: map[string]outsideFail{}}
+// fetching anything; each copy is a temporary file in dir (the data folder). It never fetches a third time:
+// after two tries every address fails, said.
+func CopyOutsideOnce(ctx context.Context, db *sql.DB, dir string, addrs OutsideAddresses, fetch Fetch) (*OutsideCopies, error) {
+	out := &OutsideCopies{got: map[string]*outsideCopy{}, failed: map[string]outsideFail{}}
+	old, _ := filepath.Glob(filepath.Join(dir, outsideTempPrefix+"*"))
+	for _, p := range old {
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			out.leftovers = append(out.leftovers, filepath.Base(p))
+		}
+	}
 	if addrs.count() == 0 {
 		return out, nil
 	}
@@ -122,8 +187,8 @@ func CopyOutsideOnce(ctx context.Context, db *sql.DB, addrs OutsideAddresses, fe
 		out.Attempt, hopstime.NowMillis()); err != nil {
 		return nil, failure(outsideCopyFailed, "recording the try", err)
 	}
-	out.fetchAll(ctx, "backgrounds", addrs.Backgrounds, fetch)
-	out.fetchAll(ctx, "icons", addrs.Icons, fetch)
+	out.fetchAll(ctx, dir, "backgrounds", addrs.Backgrounds, fetch)
+	out.fetchAll(ctx, dir, "icons", addrs.Icons, fetch)
 	return out, nil
 }
 
@@ -142,65 +207,166 @@ func triesRecorded(ctx context.Context, db *sql.DB) (int, error) {
 	return n, nil
 }
 
-// fetchAll fetches each address of list once, four at a time, within the kind's own time.
-func (o *OutsideCopies) fetchAll(parent context.Context, list string, addrs []string, fetch Fetch) {
+// outOfTime: a picture whose turn came, or whose fetch hadn't finished, when the kind's time ran out.
+var outOfTime = outsideFail{Reason: "timeout", Detail: "HOPS's time for copying them ran out first"}
+
+// fetchAll fetches each address of list once, four at a time, within the kind's own time. It never waits
+// longer than that time: a fetch that doesn't stop is left behind, its picture counted as out of time, and its
+// file removed when it ends.
+func (o *OutsideCopies) fetchAll(parent context.Context, dir, list string, addrs []string, fetch Fetch) {
 	if len(addrs) == 0 {
 		return
 	}
 	ctx, cancel := context.WithTimeout(parent, outsideBudget)
 	defer cancel()
-	var mu sync.Mutex
 	work := make(chan string)
 	var wg sync.WaitGroup
 	for range min(outsideWorkers, len(addrs)) {
 		wg.Add(1)
+		o.workers.Add(1)
 		go func() {
 			defer wg.Done()
+			defer o.workers.Done()
 			for a := range work {
-				b, f := fetchOne(ctx, list, a, fetch)
-				mu.Lock()
-				if f != nil {
-					o.failed[outsideKeyOf(list, a)] = *f
-				} else {
-					o.got[outsideKeyOf(list, a)] = b
+				c, f := fetchOne(ctx, dir, list, a, fetch)
+				o.mu.Lock()
+				k := outsideKeyOf(list, a)
+				_, decided := o.failed[k]
+				switch {
+				case f != nil && !decided:
+					o.failed[k] = *f
+				case f == nil && (decided || o.closed):
+					_ = os.Remove(c.path) // a copy no one waits for any more: HOPS's own temporary file
+				case f == nil:
+					o.got[k] = c
 				}
-				mu.Unlock()
+				o.mu.Unlock()
 			}
 		}()
 	}
-	for _, a := range addrs {
-		work <- a
+	go func() {
+		defer close(work)
+		for _, a := range addrs {
+			select {
+			case work <- a:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-ctx.Done():
 	}
-	close(work)
-	wg.Wait()
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, a := range addrs {
+		k := outsideKeyOf(list, a)
+		if _, ok := o.got[k]; !ok {
+			if _, ok := o.failed[k]; !ok {
+				o.failed[k] = outOfTime
+			}
+		}
+	}
 }
 
-// fetchOne fetches one picture and checks it is one HOPS can keep in list.
-func fetchOne(ctx context.Context, list, address string, fetch Fetch) ([]byte, *outsideFail) {
-	if ctx.Err() != nil {
-		return nil, &outsideFail{Reason: "timeout", Detail: "HOPS's time for copying them ran out first"}
+// fetchOne fetches one picture into a temporary file in dir and checks it is one HOPS can keep in list. A
+// //host address is tried as https, then as http, in the same try. Every failure removes its file.
+func fetchOne(ctx context.Context, dir, list, address string, fetch Fetch) (*outsideCopy, *outsideFail) {
+	tries := []string{address}
+	if a := strings.TrimSpace(address); strings.HasPrefix(a, "//") {
+		tries = []string{"https:" + a, "http:" + a}
 	}
-	b, err := fetch(ctx, address)
+	var last *outsideFail
+	for _, a := range tries {
+		if ctx.Err() != nil {
+			f := outOfTime
+			return nil, &f
+		}
+		c, f := fetchInto(ctx, dir, list, a, fetch)
+		if f == nil {
+			return c, nil
+		}
+		last = f
+	}
+	return nil, last
+}
+
+// outsideMaxForTest, when above 0, is the largest copy a test allows (0 in HOPS: the upload limit).
+var outsideMaxForTest int64
+
+// errTooBig: the picture went past what HOPS takes.
+var errTooBig = errors.New("bigger than HOPS takes")
+
+// capWriter writes to a file, fingerprinting and keeping the first bytes, and refuses to go past max.
+type capWriter struct {
+	f    *os.File
+	h    hash.Hash
+	head capped
+	n    int64
+	max  int64
+}
+
+func (w *capWriter) Write(p []byte) (int, error) {
+	if w.n+int64(len(p)) > w.max {
+		return 0, errTooBig
+	}
+	if _, err := w.f.Write(p); err != nil {
+		return 0, err
+	}
+	w.h.Write(p)
+	_, _ = w.head.Write(p) // capped never fails
+	w.n += int64(len(p))
+	return len(p), nil
+}
+
+func fetchInto(ctx context.Context, dir, list, address string, fetch Fetch) (*outsideCopy, *outsideFail) {
+	f, err := os.CreateTemp(dir, outsideTempPrefix+"*")
+	if err != nil {
+		return nil, &outsideFail{Reason: "save", Detail: err.Error()}
+	}
+	max := int64(maxDataPicture(list))
+	if outsideMaxForTest > 0 {
+		max = outsideMaxForTest
+	}
+	w := &capWriter{f: f, h: sha256.New(), head: capped{&bytes.Buffer{}, sniffBytes}, max: max}
+	fail := func(of outsideFail) (*outsideCopy, *outsideFail) {
+		_ = f.Close()           // already failing; the reason returned says why
+		_ = os.Remove(f.Name()) // HOPS's own temporary file; a leftover is removed by the next try
+		return nil, &of
+	}
+	err = fetch(ctx, address, w)
 	var ff *FetchFailed
 	switch {
+	case errors.Is(err, errTooBig):
+		return fail(outsideFail{Reason: "too-big", Detail: fmt.Sprintf("more than %d bytes", w.max)})
+	case errors.As(err, &ff) && contains(RemovalReasons, ff.Reason):
+		return fail(outsideFail{Reason: ff.Reason, Detail: ff.Detail})
 	case errors.As(err, &ff):
-		return nil, &outsideFail{Reason: ff.Reason, Detail: ff.Detail}
+		return fail(outsideFail{Reason: "other", Detail: strings.TrimSpace(ff.Reason + " " + ff.Detail)})
 	case err != nil && (errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil):
-		return nil, &outsideFail{Reason: "timeout", Detail: err.Error()}
+		return fail(outsideFail{Reason: "timeout", Detail: err.Error()})
 	case err != nil:
-		return nil, &outsideFail{Reason: "unreached", Detail: err.Error()}
-	case len(b) > maxDataPicture(list):
-		return nil, &outsideFail{Reason: "too-big", Detail: fmt.Sprintf("%d bytes", len(b))}
+		return fail(outsideFail{Reason: "unreached", Detail: err.Error()})
 	}
-	media := pictureKind(b)
+	if err := f.Close(); err != nil {
+		return fail(outsideFail{Reason: "save", Detail: err.Error()})
+	}
+	media := ""
+	if w.n > 0 {
+		media = pictureKind(w.head.b.Bytes())
+	}
 	allowed := PictureMediaTypes
 	if list == "icons" {
 		allowed = imagesOnly(PictureMediaTypes)
 	}
 	if !contains(allowed, media) {
+		_ = os.Remove(f.Name()) // HOPS's own temporary file; a leftover is removed by the next try
 		return nil, &outsideFail{Reason: "not-picture", Detail: "kind " + orNone(media)}
 	}
-	return b, nil
+	return &outsideCopy{path: f.Name(), sha: hex.EncodeToString(w.h.Sum(nil)), media: media, size: w.n}, nil
 }
 
 // FindOutside is every outside picture the old data holds and the conversion will ask for: in the

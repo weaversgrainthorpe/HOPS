@@ -1,6 +1,9 @@
 package store
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // The data folder's changes (phase 2.3), as facts like the document's and the old tables' (convert_words.go,
 // oldtables_words.go): a kind, the list or folder in Field, the values as data, a reason key; worded when
@@ -51,6 +54,32 @@ const (
 	// ChangeNoticeFieldNotCarried: a part of the saved backup notices (Old its name) no released HOPS wrote:
 	// not carried.
 	ChangeNoticeFieldNotCarried = "notice-field-not-carried"
+	// ChangeAtticListDamaged: the list of deleted pictures kept for backups couldn't be used; HOPS went by the
+	// pictures themselves.
+	ChangeAtticListDamaged = "attic-list-damaged"
+	// ChangeNoticesDamaged: the saved backup notices couldn't be read, so none were carried.
+	ChangeNoticesDamaged = "notices-damaged"
+	// ChangeBackupPictureUnsure: a backup (Old) used a picture (New) whose version its release couldn't tell:
+	// HOPS keeps every version it has (Count).
+	ChangeBackupPictureUnsure = "backup-picture-unsure"
+	// ChangeCategoryMerged: a second background category with the same key as New's (Old its name): its
+	// backgrounds are in New.
+	ChangeCategoryMerged = "category-merged"
+	// ChangeOldNoticeEnded: an old backup notice (Field which; Old its sentence, for Details) whose subject HOPS
+	// no longer has.
+	ChangeOldNoticeEnded = "old-notice-ended"
+)
+
+// The two old backup notices whose subject is gone (ChangeOldNoticeEnded's Field).
+const (
+	noticeCeiling = "ceiling"
+	noticeIndex   = "index"
+)
+
+// One wording for each reason a picture can't be kept, in the lists and in the dashboards alike (tenet 12).
+const (
+	notAddressWords = "isn't a picture address HOPS can use"
+	emptyFileWords  = "was an empty file"
 )
 
 // dataFolderChangeKinds are this file's kinds, for the words test.
@@ -58,7 +87,8 @@ var dataFolderChangeKinds = []string{ChangeListPictureMissing, ChangeListPicture
 	ChangeListOutsideCopied, ChangeListOutsideRemoved, ChangeListOutsideBuiltIn, ChangePictureUseLost,
 	ChangeFileNotKept, ChangeOldVersionUnusable, ChangeOldVersionMissing, ChangeOldVersionsDropped,
 	ChangeBackupPicturesUnknown, ChangeBackupPictureGone, ChangeBackupNotRecorded, ChangeBackupTime,
-	ChangeFileNotCarried, ChangeNoticeFieldNotCarried}
+	ChangeFileNotCarried, ChangeNoticeFieldNotCarried, ChangeAtticListDamaged, ChangeNoticesDamaged,
+	ChangeBackupPictureUnsure, ChangeCategoryMerged, ChangeOldNoticeEnded}
 
 func init() {
 	ChangeKinds = append(ChangeKinds, dataFolderChangeKinds...)
@@ -76,7 +106,27 @@ const (
 	reasonPictureColour     = "picture-colour"
 	reasonCategoryToUploads = "category-to-uploads"
 	reasonEmptyFile         = "empty-file"
+	reasonNotAddress        = "not-address"
+	reasonZoneUnknown       = "zone-unknown"
+	reasonLeftHere          = "left-here"
 )
+
+// notCarriedWhere names a folder of the old data folder as the admin knows it, and what happens to a file in
+// it that no released HOPS wrote: left where it is, or removed with the old folder after the upgrade (phase
+// 2.4 removes attic/ and the added backups' pictures whole, and leaves anything else it doesn't know).
+func notCarriedWhere(rel string) (where, fate string) {
+	switch {
+	case rel == "":
+		return "HOPS's data folder", "HOPS left it where it is"
+	case rel == oldBackupsDir:
+		return "the backups folder", "HOPS left it where it is"
+	case strings.HasPrefix(rel, oldAtticDir):
+		return "the folder of deleted pictures HOPS kept for backups", "HOPS removes it with that folder"
+	case strings.HasPrefix(rel, oldBackupsDir+"/"+oldStagedImages):
+		return "the pictures that came with added backups", "HOPS removes it with them"
+	}
+	return "HOPS's data folder", "HOPS left it where it is"
+}
 
 // listWords names a list as the admin knows it.
 func listWords(list string) string {
@@ -126,8 +176,11 @@ func folderWords(c Change) (string, bool) {
 			", so they are now one entry, " + quotedText(textOf(c.New)), true
 	case ChangeListPictureUnusable:
 		why := "isn't a picture HOPS can use"
-		if c.Reason == reasonEmptyFile {
-			why = "was an empty file"
+		switch c.Reason {
+		case reasonEmptyFile:
+			why = emptyFileWords
+		case reasonNotAddress:
+			why = notAddressWords
 		}
 		return listWords(c.Field) + ": " + name + file + " " + why + ", so it was removed", true
 	case ChangeListOutsideCopied:
@@ -171,23 +224,50 @@ func folderWords(c Change) (string, bool) {
 		return "The backup " + name + " uses a picture" + file + " that wasn't in HOPS's data folder; restoring that " +
 			"backup lists it as missing", true
 	case ChangeBackupNotRecorded:
-		return "The file " + name + " in the backups folder is empty, so it isn't listed as a backup; Settings › " +
-			"Backups shows it, to delete", true
+		w := "The file " + name + " in the backups folder is empty, so it isn't a backup HOPS can list"
+		if c.Count > 0 {
+			w += fmt.Sprintf("; the %s that came with it %s kept", countOf(c.Count, "picture"),
+				map[bool]string{true: "wasn't", false: "weren't"}[c.Count == 1])
+		}
+		return w, true
 	case ChangeFileNotCarried:
-		where := "HOPS's data folder"
-		if c.Field != "" {
-			where += " (" + c.Field + ")"
+		if c.Reason == reasonLeftHere {
+			return "HOPS couldn't remove the file " + name + " it left in its data folder when it last stopped while " +
+				"copying pictures in; it tries again at the next upgrade or restore", true
 		}
+		where, fate := notCarriedWhere(c.Field)
 		if c.Count > 1 {
-			return fmt.Sprintf("%d files or folders in %s, such as %s, aren't ones HOPS knows, so they weren't carried",
-				c.Count, where, textOf(c.Old)), true
+			return fmt.Sprintf("%d files or folders in %s, such as %s, aren't ones HOPS knows, so they weren't kept in "+
+				"HOPS's data; %s", c.Count, where, textOf(c.Old), strings.Replace(fate, " it ", " them ", 1)), true
 		}
-		return "The file " + name + " in " + where + " isn't one HOPS knows, so it wasn't carried", true
+		return "The file " + name + " in " + where + " isn't one HOPS knows, so it wasn't kept in HOPS's data; " + fate, true
 	case ChangeNoticeFieldNotCarried:
-		return "The saved backup notices held " + name + ", which HOPS doesn't know, so it wasn't carried", true
+		return "The saved backup notices held a part HOPS doesn't know, so it wasn't kept (Details name it)", true
+	case ChangeAtticListDamaged:
+		return "HOPS's list of deleted pictures it kept for your backups was damaged, so HOPS went by the pictures " +
+			"themselves; none is lost", true
+	case ChangeNoticesDamaged:
+		return "HOPS's saved backup notices couldn't be read, so its notices weren't carried", true
+	case ChangeBackupPictureUnsure:
+		return fmt.Sprintf("The backup %s uses a picture%s whose version HOPS couldn't tell when it made the backup, so "+
+			"HOPS keeps every version it has of it (%d)", name, file, c.Count), true
+	case ChangeCategoryMerged:
+		return "The background category " + name + " had the same inner reference as " + quotedText(textOf(c.New)) +
+			", so its backgrounds are in " + quotedText(textOf(c.New)), true
+	case ChangeOldNoticeEnded:
+		if c.Field == noticeCeiling {
+			return "An earlier notice said HOPS had deleted backups to keep under its old most-backups limit; HOPS no " +
+				"longer has that limit, so the notice no longer applies", true
+		}
+		return "An earlier notice said HOPS had rebuilt its list of deleted pictures kept for your backups; that list " +
+			"is now part of HOPS's database, so the notice no longer applies", true
 	case ChangeBackupTime:
-		return "The time in the backup " + name + "'s name couldn't be read, so the time its file was last changed " +
-			"is used", true
+		if c.Reason == reasonZoneUnknown {
+			return "HOPS doesn't know which time zone this computer was in when the older HOPS named the backup " + name +
+				", so it uses the time the backup's file was last changed", true
+		}
+		return "The backup " + name + "'s name holds no time HOPS can read, so it uses the time the backup's file " +
+			"was last changed", true
 	}
 	return "", false
 }

@@ -112,16 +112,17 @@ type oldNotices struct {
 
 // oldBackup is one backup file and what the old folder says about it.
 type oldBackup struct {
-	name      string
-	size      int64
-	madeAt    int64 // ms UTC
-	timeFrom  string
-	reason    string // one of BackupReasons
-	pinned    bool
-	addedAt   int64
-	record    map[string]string // "<kind>/<name>" → the sha256 of the version it uses; nil: none read
-	recordWhy string            // why there is no record: reasonNoRecord or reasonRecordUnreadable
-	staged    map[string]*oldFile
+	name       string
+	size       int64
+	madeAt     int64 // ms UTC
+	timeFrom   string
+	reason     string // one of BackupReasons
+	pinned     bool
+	addedAt    int64
+	record     map[string]string // "<kind>/<name>" → the sha256 of the version it uses; nil: none read
+	unresolved []string          // "<kind>/<name>" the release couldn't tell the version of
+	recordWhy  string            // why there is no record: reasonNoRecord or reasonRecordUnreadable
+	staged     map[string]*oldFile
 }
 
 // DataFolder is what an old data folder holds, read into memory (no picture's bytes: those are read again,
@@ -132,10 +133,12 @@ type DataFolder struct {
 	bgFiles    map[string]*oldFile // by file name, in backgrounds/
 	attic      map[string]*oldFile // "<kind>/<sha256>"
 	atticNames map[string][]string // the attic index: "<kind>/<name>" → the versions it has had
-	bgList     *oldBackgroundList  // nil: there was no list (a release then showed only HOPS's categories)
-	backups    []*oldBackup
-	notices    *oldNotices
-	changes    []Change
+	// atticIndexDamaged: the index couldn't be used, so a name's versions are every version of its kind.
+	atticIndexDamaged bool
+	bgList            *oldBackgroundList // nil: there was no list (a release then showed only HOPS's categories)
+	backups           []*oldBackup
+	notices           *oldNotices
+	changes           []Change
 }
 
 // ReadDataFolder reads the old data folder dir. It writes nothing.
@@ -289,7 +292,12 @@ func (df *DataFolder) readAttic() error {
 	var idx struct {
 		Names map[string][]string `json:"names"`
 	}
-	if _, err := df.readJSON(oldAtticDir+"/"+oldAtticIndex, &idx); err != nil {
+	if _, err := df.readJSON(oldAtticDir+"/"+oldAtticIndex, &idx); damaged(err) {
+		// As 3.1.0 did, HOPS goes by the attic's pictures themselves (each named by its fingerprint): the list
+		// only names them, so nothing is lost; said.
+		idx.Names, df.atticIndexDamaged = nil, true
+		df.note(Change{Kind: ChangeAtticListDamaged})
+	} else if err != nil {
 		return err
 	}
 	for k, hashes := range idx.Names {
@@ -389,7 +397,11 @@ func (df *DataFolder) readBackups() error {
 		}
 		b := &oldBackup{name: name, size: info.Size(), reason: "by-you", pinned: true}
 		if m := oldBackupName.FindStringSubmatch(name); m != nil {
-			if ms, ok := hopstime.ParseOldLocalStamp(m[1]); ok {
+			// The released HOPS named it in the computer's own zone: with no zone known, the file's time is used
+			// and that is said as it is (the name itself is fine).
+			if computerZone() == "" {
+				b.timeFrom = reasonZoneUnknown
+			} else if ms, ok := hopstime.ParseOldLocalStamp(m[1]); ok {
 				b.madeAt = ms
 			}
 			switch r := m[2]; {
@@ -402,7 +414,10 @@ func (df *DataFolder) readBackups() error {
 			}
 		}
 		if b.madeAt == 0 {
-			b.madeAt, b.timeFrom = info.ModTime().UTC().UnixMilli(), reasonTimeFromFile
+			b.madeAt = info.ModTime().UTC().UnixMilli()
+			if b.timeFrom == "" {
+				b.timeFrom = reasonTimeFromFile
+			}
 		}
 		if b.reason == "added" {
 			b.addedAt = b.madeAt
@@ -418,6 +433,10 @@ func (df *DataFolder) readBackups() error {
 	sort.Slice(df.backups, func(i, j int) bool { return df.backups[i].name < df.backups[j].name })
 	var n oldNotices
 	there, err := df.readJSON(oldBackupsDir+"/"+oldNoticesFile, &n)
+	if damaged(err) {
+		df.note(Change{Kind: ChangeNoticesDamaged})
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -445,7 +464,7 @@ var releasedNoticeFields = map[string]bool{"restore": true, "ceiling": true, "re
 var releasedTopNames = map[string]bool{
 	"hops.db": true, "hops.db-wal": true, "hops.db-shm": true, "hops.db-journal": true,
 	oldBackgroundsList: true, oldIconsDir: true, oldBackgroundsDir: true, oldAtticDir: true, oldBackupsDir: true,
-	"pictures": true, ".last-port": true,
+	"pictures": true, ".last-port": true, // and HOPS's own copies' temporary files (outsideTempPrefix)
 	"hops.db.restore-pending": true, "hops.db.restore-pending.tmp": true, "hops.db.restore-pending.restore-images": true,
 	"hops.db.restore-failed": true, "hops.db.pre-apply": true, "hops.db.restore-journal": true,
 	"hops.db.restore-journal.tmp": true,
@@ -468,7 +487,9 @@ func (df *DataFolder) listUnknown() error {
 	}
 	isDir := func(e os.DirEntry) bool { return e.IsDir() }
 	checks := []check{
-		{"", func(e os.DirEntry) bool { return releasedTopNames[e.Name()] }},
+		{"", func(e os.DirEntry) bool {
+			return releasedTopNames[e.Name()] || strings.HasPrefix(e.Name(), outsideTempPrefix)
+		}},
 		{oldAtticDir, func(e os.DirEntry) bool {
 			return (isDir(e) && (e.Name() == oldIconsDir || e.Name() == oldBackgroundsDir)) || e.Name() == oldAtticIndex
 		}},
@@ -526,8 +547,9 @@ func (df *DataFolder) listUnknown() error {
 // released attic did, keeping every version such a backup might use), listed.
 func (df *DataFolder) readRecord(b *oldBackup) error {
 	var rec struct {
-		Version int               `json:"version"`
-		Images  map[string]string `json:"images"`
+		Version    int               `json:"version"`
+		Images     map[string]string `json:"images"`
+		Unresolved []string          `json:"unresolved"`
 	}
 	rel := oldBackupsDir + "/" + b.name + oldImageRecord
 	there, err := df.readJSON(rel, &rec)
@@ -557,7 +579,67 @@ func (df *DataFolder) readRecord(b *oldBackup) error {
 		}
 		b.record[k] = h
 	}
+	// Names the backup used whose version the release couldn't tell (missing, or several): each keeps every
+	// version HOPS has of it (Finish), said.
+	for _, k := range rec.Unresolved {
+		kind, name, _ := strings.Cut(k, "/")
+		if (kind != oldIconsDir && kind != oldBackgroundsDir) || name == "" || strings.ContainsAny(name, `/\`) {
+			b.record, b.unresolved, b.recordWhy = nil, nil, reasonRecordUnreadable
+			return nil
+		}
+		b.unresolved = append(b.unresolved, k)
+	}
 	return nil
+}
+
+// computerZone is the computer's zone as hopstime reads it ("" when none is known); zoneForTest replaces it
+// in a test (nil in HOPS).
+func computerZone() string {
+	if zoneForTest != nil {
+		return zoneForTest()
+	}
+	z, _ := hopstime.ComputerZone()
+	return z
+}
+
+var zoneForTest func() string
+
+// versionsOf is every version HOPS has of the picture key ("<kind>/<name>") that backup b used: the one in
+// use, the one that came with it, and the attic's (every attic version of its kind when the attic's list
+// couldn't be read).
+func (df *DataFolder) versionsOf(b *oldBackup, key string) []*oldFile {
+	kind, name, _ := strings.Cut(key, "/")
+	seen := map[string]bool{}
+	var out []*oldFile
+	add := func(f *oldFile) {
+		if f != nil && !seen[f.sha] {
+			seen[f.sha] = true
+			out = append(out, f)
+		}
+	}
+	if kind == oldBackgroundsDir {
+		add(df.bgFiles[name])
+	} else {
+		add(df.icons[name])
+	}
+	add(b.staged[key])
+	for _, h := range df.atticNames[key] {
+		add(df.attic[kind+"/"+h])
+	}
+	if df.atticIndexDamaged {
+		for _, k := range sortedKeys(df.attic) {
+			if strings.HasPrefix(k, kind+"/") {
+				add(df.attic[k])
+			}
+		}
+	}
+	return out
+}
+
+// damaged: err is readJSON's failure for a file that is there and could be read, but isn't what HOPS wrote.
+func damaged(err error) bool {
+	var f *Failure
+	return errors.As(err, &f) && isJSONError(f.Err)
 }
 
 func isJSONError(err error) bool {

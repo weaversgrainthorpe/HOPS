@@ -54,6 +54,9 @@ type OldPicture struct {
 	// with no second trip through the door, so a picture used by a dashboard isn't listed as "the same
 	// picture as" its own entry. Bytes are then not needed.
 	Ref string
+	// Unusable, when set, is why the picture can't be kept (reasonNotAddress, reasonEmptyFile,
+	// reasonNotAPicture): the converter removes it and lists it with that reason, worded as everywhere else.
+	Unusable string
 }
 
 // OldPictures finds what an old picture reference points at, without fetching anything: a picture
@@ -1148,7 +1151,7 @@ func dataPicture(ref string, limit int) (b []byte, ok, tooBig bool) {
 // what uses it (a picture kept inside the data is named after it).
 func (c *converter) bringIn(list, old, thing string) resolved {
 	lower := strings.ToLower(old)
-	outside := strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
+	outside := isOutside(old)
 	var pic OldPicture
 	if strings.HasPrefix(lower, "data:") {
 		b, ok, tooBig := dataPicture(old, maxDataPicture(list))
@@ -1173,6 +1176,9 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 				kind = ChangeOutsideRemoved
 			}
 			return resolved{change: Change{Kind: kind, Old: old}}
+		}
+		if pic.Unusable != "" {
+			return resolved{change: Change{Kind: ChangePictureUnusable, Old: old, Reason: pic.Unusable}}
 		}
 		if pic.Ref != "" {
 			r := resolved{ref: pic.Ref}
@@ -1225,7 +1231,7 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 func oldRefOrigin(old string) string {
 	lower := strings.ToLower(old)
 	switch {
-	case strings.HasPrefix(lower, "http://"), strings.HasPrefix(lower, "https://"):
+	case isOutside(old):
 		return AddedByAddress
 	case strings.HasPrefix(lower, "data:"):
 		return AddedByUpload
