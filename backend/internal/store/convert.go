@@ -199,7 +199,7 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*conversi
 			"want schemaVersion 3, layoutVersion 3")
 	}
 	if err := configdoc.VerifyIDs(doc); err != nil {
-		return nil, convertRefusal("the data", "its dashboards, tabs, tiles and folders can't all be told apart, so HOPS left it as it is",
+		return nil, convertRefusal("the data", "it isn't laid out the way HOPS 3.2 keeps it (Details say where), so HOPS left it as it is",
 			err.Error())
 	}
 	c := &converter{add: add, pics: pics, done: map[string]resolved{}, whereOf: map[string]string{}}
@@ -1136,6 +1136,16 @@ func (c *converter) background(x *rd, key, where string, folder bool) *Backgroun
 	switch kind {
 	case "color":
 		out.Kind = BackgroundColour
+		if n := strings.ToLower(strings.TrimSpace(value)); folder && !isColour(n) {
+			// Ruling "folder colour": one that can't be read can't become the folder's colour.
+			c.note(Change{Kind: ChangeFolderColourDropped, Where: x.where, ID: x.id, Field: "background", Old: value,
+				Why: "its colour " + quotedText(value) + " couldn't be read"})
+			for _, k := range fields[3:] {
+				b.take(k) // what went with it
+			}
+			hide("images", "a colour background shows no pictures", imgs)
+			return nil
+		}
 		out.Color = c.colourOf(b, "value", "its colour", value)
 		hide("images", "a colour background shows no pictures", imgs)
 	case "image":
@@ -1147,11 +1157,7 @@ func (c *converter) background(x *rd, key, where string, folder bool) *Backgroun
 	case "slideshow":
 		out.Kind = BackgroundSlideshow
 		hide("value", "a slideshow shows its own pictures", value)
-		if len(imgs) > MaxSlides {
-			c.note(Change{Kind: ChangeSlidesCut, Where: b.where, ID: b.id, Field: "images", Old: strconv.Itoa(len(imgs)),
-				New: strconv.Itoa(MaxSlides)})
-			imgs = imgs[:MaxSlides]
-		}
+		// At most MaxSlides pictures: configdoc.VerifyIDs refused more (MaxBackgroundImages, the same 200).
 		for _, im := range imgs {
 			s, ok := im.(string)
 			if !ok || strings.TrimSpace(s) == "" {
@@ -1335,10 +1341,10 @@ func (c *converter) noteTile(x *rd) *Note {
 
 func (c *converter) script(x *rd, w string) (*Script, error) {
 	s := &Script{Computer: x.text("computer", "its computer"), Action: x.text("action", "its script"),
-		ShowOutput: x.flag("showOutput", `its "Show the output" switch`, true),
-		WhenClicked: x.choice("whenClicked", "script_tiles", "when_clicked"),
+		ShowOutput:       x.flag("showOutput", `its "Show the output" switch`, true),
+		WhenClicked:      x.choice("whenClicked", "script_tiles", "when_clicked"),
 		StopAfterMinutes: x.int("stopAfterMinutes", "script_tiles", "stop_after_minutes"),
-		SignedInOnly: x.flag("signedInOnly", `its "Signed-in only" switch`, true)}
+		SignedInOnly:     x.flag("signedInOnly", `its "Signed-in only" switch`, true)}
 	if s.WhenClicked == "" {
 		s.WhenClicked = "run" // today's default when absent; a behaviour, so always stored (decision 5)
 	}

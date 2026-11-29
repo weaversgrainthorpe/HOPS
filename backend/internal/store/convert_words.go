@@ -56,8 +56,6 @@ const (
 	// ChangeAddressGiven: a dashboard with no address of its own (or another's), given one from its
 	// inner reference, where it already opened.
 	ChangeAddressGiven = "address-given"
-	// ChangeSlidesCut: a slideshow over the most pictures one can hold.
-	ChangeSlidesCut = "slides-cut"
 	// ChangeRenamed: a repeated inner reference given a new one (configdoc.MigrateV2Full).
 	ChangeRenamed = "renamed"
 	// ChangeSizeSet: a HOPS 2 tile size HOPS doesn't know, set to Medium (configdoc.MigrateV2Full).
@@ -158,8 +156,6 @@ func WordsFor(c Change) string {
 		return at + "a setting HOPS doesn't know (" + quotedText(c.Old) + ") wasn't kept"
 	case ChangeAddressGiven:
 		return at + c.Why + ", so its address is now " + c.New + ", where it already opened"
-	case ChangeSlidesCut:
-		return at + "its slideshow had " + c.Old + " pictures; a slideshow holds at most " + c.New + ", so HOPS kept the first " + c.New
 	case ChangeRenamed:
 		return at + "it shared its inner reference with another, so HOPS gave it its own"
 	case ChangeSizeSet:

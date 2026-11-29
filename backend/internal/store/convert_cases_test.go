@@ -1,0 +1,522 @@
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+)
+
+// The converter's rules one at a time, each on a small 3.2-form document.
+
+// doc3 is a 3.2-form document holding one dashboard "Home" whose "Main" tab holds items (JSON objects
+// written as text, for reading). extra is merged into the dashboard.
+func doc3(t *testing.T, items string, extra string) configdoc.Obj {
+	t.Helper()
+	if extra != "" {
+		extra = ", " + extra
+	}
+	src := `{"schemaVersion": 3, "layoutVersion": 3, "dashboards": [{"id": "d", "name": "Home", "path": "/home", "tabs": [
+		{"id": "t", "name": "Main", "root": {"columns": 48, "children": [` + items + `]}}]` + extra + `}]}`
+	var doc configdoc.Obj
+	if err := json.Unmarshal([]byte(src), &doc); err != nil {
+		t.Fatalf("%v in %s", err, src)
+	}
+	return doc
+}
+
+// link is a link tile at x, with fields merged in.
+func link(id, x, fields string) string {
+	if fields != "" {
+		fields = ", " + fields
+	}
+	return `{"id": "` + id + `", "kind": "tile", "type": "link", "name": "` + strings.ToUpper(id) + `", "url": "https://` + id +
+		`.example.com", "placement": {"x": ` + x + `, "y": 0, "w": 4, "h": 4}` + fields + `}`
+}
+
+// folder3 is a tab-level open Medium folder at x, y (written "x, y"), 14×14, holding children, with
+// fields merged in.
+func folder3(id, xy, fields, children string) string {
+	if fields != "" {
+		fields = ", " + fields
+	}
+	x, y, _ := strings.Cut(xy, ",")
+	if y == "" {
+		y = "0"
+	}
+	return `{"id": "` + id + `", "kind": "folder", "name": "` + strings.ToUpper(id) + `", "display": "expanded", ` +
+		`"size": "medium", "contentSize": "medium", "placement": {"x": ` + x + `, "y": ` + y + `, "w": 14, "h": 14}, ` +
+		`"content": {"children": [` + children + `]}` + fields + `}`
+}
+
+func mustConvert(t *testing.T, doc configdoc.Obj, prepare func(*dirPictures)) *converted {
+	t.Helper()
+	got, err := convertInto(t, created(t), doc, prepare)
+	if err != nil {
+		if d, ok := err.(interface{ Detail() string }); ok {
+			t.Fatalf("%v (%s)", err, d.Detail())
+		}
+		t.Fatal(err)
+	}
+	return got
+}
+
+// changeOf is the one change listed for id and field (failing when there isn't exactly one).
+func changeOf(t *testing.T, got *converted, id, field string) Change {
+	t.Helper()
+	var out []Change
+	for _, c := range got.conv.Changes {
+		if c.ID == id && c.Field == field {
+			out = append(out, c)
+		}
+	}
+	if len(out) != 1 {
+		t.Fatalf("%d changes for %s %s, want 1: %+v (all: %+v)", len(out), id, field, out, got.conv.Changes)
+	}
+	return out[0]
+}
+
+func noChangeFor(t *testing.T, got *converted, id string) {
+	t.Helper()
+	for _, c := range got.conv.Changes {
+		if c.ID == id {
+			t.Fatalf("listed %+v, want nothing for %s", c, id)
+		}
+	}
+}
+
+func itemOf(t *testing.T, got *converted, id string) *Item {
+	t.Helper()
+	var out *Item
+	for _, tr := range got.trees {
+		tr.Dashboard.Walk(func(_ *Tab, _ []*Item, it *Item) {
+			if it.ID == id {
+				out = it
+			}
+		})
+	}
+	if out == nil {
+		t.Fatalf("no item %s", id)
+	}
+	return out
+}
+
+func dash(t *testing.T, got *converted) *Dashboard {
+	t.Helper()
+	tr, ok := got.trees["d"]
+	if !ok {
+		t.Fatal("no dashboard d")
+	}
+	return tr.Dashboard
+}
+
+// Ruling "folder colour": an old colour background becomes the folder's colour only when it has none;
+// otherwise it is dropped; either way it is listed.
+func TestConvertFolderColour(t *testing.T) {
+	got := mustConvert(t, doc3(t, folder3("a", "0", `"background": {"type": "color", "value": "#AB3", "opacity": 0.5}`, "")+", "+
+		folder3("b", "14", `"color": "#123456", "background": {"type": "color", "value": "#ab3"}`, "")+", "+
+		folder3("c", "28", `"background": {"type": "color", "value": "teal"}`, ""), ""), nil)
+	a := itemOf(t, got, "a")
+	if a.Color != "#ab3" || a.Opacity == nil || *a.Opacity != 0.5 || a.Folder.Background != nil {
+		t.Fatalf("a: colour %q opacity %v background %+v, want #ab3 at 0.5 and no background", a.Color, a.Opacity, a.Folder.Background)
+	}
+	if c := changeOf(t, got, "a", "background"); c.Kind != ChangeFolderColour || !strings.Contains(c.Words(), "is now the folder's own colour") {
+		t.Fatalf("a: %+v %s", c, c.Words())
+	}
+	b := itemOf(t, got, "b")
+	if b.Color != "#123456" || b.Folder.Background != nil {
+		t.Fatalf("b: colour %q background %+v, want its own colour kept and the background gone", b.Color, b.Folder.Background)
+	}
+	if c := changeOf(t, got, "b", "background"); c.Kind != ChangeFolderColourDropped || !strings.Contains(c.Words(), "has a colour of its own") {
+		t.Fatalf("b: %+v %s", c, c.Words())
+	}
+	cc := itemOf(t, got, "c")
+	if cc.Color != "" || cc.Folder.Background != nil {
+		t.Fatalf("c: colour %q background %+v", cc.Color, cc.Folder.Background)
+	}
+	if c := changeOf(t, got, "c", "background"); c.Kind != ChangeFolderColourDropped || !strings.Contains(c.Words(), `"teal" couldn't be read`) {
+		t.Fatalf("c: %+v %s", c, c.Words())
+	}
+}
+
+// Colours are written one way or dropped, numbers brought inside their limits, whole numbers rounded;
+// each is listed.
+func TestConvertColoursAndLimits(t *testing.T) {
+	got := mustConvert(t, doc3(t,
+		link("a", "0", `"color": " #AABBCC ", "iconBgColor": "red", "opacity": 1.5, "textOpacity": -0.2`)+", "+
+			link("b", "4", `"color": "#abc", "opacity": 0.5`),
+		`"background": {"type": "slideshow", "images": ["/presets/network-grid.jpg"], "interval": 0.4, "overlayBlur": 30,
+		  "transitionDuration": 9, "transition": "sparkle"}`), nil)
+	a := itemOf(t, got, "a")
+	if a.Color != "#aabbcc" || a.IconBgColor != "" || *a.Opacity != 1 || *a.TextOpacity != 0 {
+		t.Fatalf("a's look: %+v", a.Look)
+	}
+	for field, kind := range map[string]string{"color": ChangeColourWritten, "iconBgColor": ChangeColourDropped,
+		"opacity": ChangeClamped, "textOpacity": ChangeClamped} {
+		if c := changeOf(t, got, "a", field); c.Kind != kind {
+			t.Errorf("a %s: %s, want %s", field, c.Kind, kind)
+		}
+	}
+	if b := itemOf(t, got, "b"); b.Color != "#abc" || *b.Opacity != 0.5 {
+		t.Fatalf("b: %+v", b.Look)
+	}
+	noChangeFor(t, got, "b") // #abc and 0.5 are kept as they are
+	var rounded, clamped bool
+	for _, c := range got.conv.Changes {
+		if c.ID == "d" && c.Field == "interval" {
+			rounded = rounded || c.Kind == ChangeRounded && c.Old == "0.4" && c.New == "0"
+			clamped = clamped || c.Kind == ChangeClamped && c.Old == "0" && c.New == "1"
+		}
+	}
+	if !rounded || !clamped {
+		t.Fatalf("interval 0.4: rounded %v, then clamped %v: %+v", rounded, clamped, got.conv.Changes)
+	}
+	bg := dash(t, got).Background
+	if *bg.Interval != 1 || *bg.OverlayBlur != 20 || *bg.TransitionDuration != 5 || bg.Transition != "" {
+		t.Fatalf("the slideshow: %+v", bg)
+	}
+	for _, f := range []string{"overlayBlur", "transitionDuration"} {
+		if c := changeOf(t, got, "d", f); c.Kind != ChangeClamped {
+			t.Errorf("%s: %+v", f, c)
+		}
+	}
+	if c := changeOf(t, got, "d", "transition"); c.Kind != ChangeUnknownValue || !strings.Contains(c.Words(), `"sparkle" isn't one HOPS knows`) {
+		t.Fatalf("transition: %+v %s", c, c.Words())
+	}
+}
+
+// "fade" (HOPS 3.0.0's Sample) is Crossfade, by its name now.
+func TestConvertFadeIsCrossfade(t *testing.T) {
+	got := mustConvert(t, doc3(t, "", `"background": {"type": "slideshow", "images": ["/presets/network-grid.jpg"], "transition": "fade"}`), nil)
+	if tr := dash(t, got).Background.Transition; tr != "crossfade" {
+		t.Fatalf("transition %q", tr)
+	}
+	if c := changeOf(t, got, "d", "transition"); c.Kind != ChangeOldName {
+		t.Fatalf("%+v", c)
+	}
+}
+
+// Decision 4: values another choice hides are dropped, each listed with where and why.
+func TestConvertHiddenValues(t *testing.T) {
+	got := mustConvert(t, doc3(t,
+		link("a", "0", `"statusCheck": {"enabled": false, "timeoutSeconds": 5, "upCodes": "200"}`)+", "+
+			folder3("f", "4", `"shape": "rounded", "tabPosition": "left", "showTitle": false, "icon": "mdi:home", "maxTiles": {"cols": 2, "rows": 2}`, "")+", "+
+			`{"id": "n", "kind": "tile", "type": "note", "name": "N", "shape": "speech", "pin": "round", "noteTail": "left",
+			  "icon": "mdi:home", "noIcon": true, "placement": {"x": 20, "y": 0, "w": 4, "h": 4}}`,
+		`"header": {"leftText": "Hi", "showLeft": false, "centerTitle": "Mine", "showCenter": false}`), nil)
+	d := dash(t, got)
+	if d.Header.LeftText != "" || d.Header.Title != "none" || d.Header.TitleText != "" {
+		t.Fatalf("header %+v", d.Header)
+	}
+	for _, w := range [][3]string{{"d", "leftText", "switched off"}, {"d", "centerTitle", "switched off"},
+		{"a", "timeoutSeconds", "status check was off"}, {"a", "upCodes", "status check was off"},
+		{"f", "tabPosition", "its shape has no tab"}, {"f", "icon", "its title is hidden"},
+		{"f", "maxTiles", "only a folder inside a folder"}, {"n", "pin", "only a pinned note has a pin"},
+		{"n", "noIcon", "a note shows its icon"}} {
+		c := changeOf(t, got, w[0], w[1])
+		if c.Kind != ChangeHidden || !strings.Contains(c.Words(), w[2]) || !strings.Contains(c.Words(), "wasn't kept") {
+			t.Errorf("%s %s: %+v %q", w[0], w[1], c, c.Words())
+		}
+	}
+	if n := itemOf(t, got, "n"); n.Icon != "mdi:home" || n.Note.Pin != "" || n.Note.Tail != "left" {
+		t.Fatalf("note: icon %q %+v", n.Icon, n.Note)
+	}
+	if f := itemOf(t, got, "f"); f.Icon != "" || f.Folder.TabPosition != "" || f.Folder.MaxTiles != nil {
+		t.Fatalf("folder: icon %q %+v", f.Icon, f.Folder)
+	}
+}
+
+// A dashboard with no address opened at /<id>, so that is its address now (listed); one written
+// without its slash only gains it (one spelling, nothing listed); a second dashboard at the same
+// address gets /<id> too.
+func TestConvertDashboardAddresses(t *testing.T) {
+	var doc configdoc.Obj
+	if err := json.Unmarshal([]byte(`{"schemaVersion": 3, "layoutVersion": 3, "dashboards": [
+		{"id": "a", "name": "A", "tabs": []}, {"id": "b", "name": "B", "path": "home", "tabs": []},
+		{"id": "c", "name": "C", "path": "/home", "tabs": []}]}`), &doc); err != nil {
+		t.Fatal(err)
+	}
+	got := mustConvert(t, doc, nil)
+	for id, want := range map[string]string{"a": "/a", "b": "/home", "c": "/c"} {
+		if p := got.trees[id].Dashboard.Path; p != want {
+			t.Errorf("%s: %q, want %q", id, p, want)
+		}
+	}
+	noChangeFor(t, got, "b")
+	if c := changeOf(t, got, "a", "path"); c.Kind != ChangeAddressGiven || !strings.Contains(c.Words(), "it had no address, so its address is now /a") {
+		t.Fatalf("a: %q", c.Words())
+	}
+	if c := changeOf(t, got, "c", "path"); !strings.Contains(c.Words(), "was another dashboard's too") {
+		t.Fatalf("c: %q", c.Words())
+	}
+}
+
+// A dashboard's own setting HOPS couldn't use followed the global (configdoc.Resolve), so it is
+// removed, never clamped; "on" is the one spelling of "follow" (decision 7), not a change.
+func TestConvertDashboardSettings(t *testing.T) {
+	got := mustConvert(t, doc3(t, "", `"settings": {"statusChecksEnabled": true, "statusCheckIntervalMinutes": 5000,
+		"statusCheckTimeoutSeconds": 30, "editIdleTimeoutMinutes": "ten", "animatedFolderBackgrounds": false}`), nil)
+	s := dash(t, got).Settings
+	if s.StatusChecksEnabled != nil || s.StatusCheckIntervalMinutes != nil || *s.StatusCheckTimeoutSeconds != 30 ||
+		s.EditIdleTimeoutMinutes != nil || *s.AnimatedFolderBackgrounds {
+		t.Fatalf("%+v", s)
+	}
+	changeOf(t, got, "d", "statusCheckIntervalMinutes")
+	changeOf(t, got, "d", "editIdleTimeoutMinutes")
+	for _, c := range got.conv.Changes {
+		if c.Field == "statusChecksEnabled" {
+			t.Fatalf("listed %+v", c)
+		}
+	}
+}
+
+// Pictures: a built-in by key; one of yours through the one door; two identical ones become one entry
+// (listed); one that isn't in the data folder is removed (listed, with what shows now); a file that
+// isn't a picture is removed (listed); a picture at another website is what the one-time pass copied
+// (listed) or removed (listed); a Dashboard Icons web address is HOPS's own icon.
+func TestConvertPictures(t *testing.T) {
+	items := link("a", "0", `"iconUrl": "/icons/upload-1.png"`) + ", " +
+		link("b", "4", `"iconUrl": "/icons/upload-2.png"`) + ", " +
+		link("c", "8", `"iconUrl": "/icons/gone.png"`) + ", " +
+		link("e", "12", `"iconUrl": "/icons/notes.txt"`) + ", " +
+		link("o", "16", `"iconUrl": "https://pics.example.com/plex.png"`) + ", " +
+		link("p", "20", `"iconUrl": "https://pics.example.com/lost.png"`) + ", " +
+		link("q", "24", `"iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/plex.png"`) + ", " +
+		link("r", "28", `"iconUrl": "/api/icons/dashboard/plex.svg"`) + ", " +
+		link("s", "32", `"icon": "mdi:nosuchicon-zz"`) + ", " +
+		folder3("f", "0,10", `"iconUrl": "/icons/gone.png"`, "")
+	doc := doc3(t, items, `"background": {"type": "image", "value": "/backgrounds/gone.jpg"}`)
+	got := mustConvert(t, doc, func(p *dirPictures) {
+		p.put(t, "/icons/upload-2.png", pngBytes("/icons/upload-1.png")) // the same picture as upload-1
+		p.put(t, "/icons/notes.txt", []byte("not a picture"))
+		p.put(t, "https://pics.example.com/plex.png", pngBytes("plex from the web"))
+		for _, gone := range []string{"/icons/gone.png", "/backgrounds/gone.jpg"} {
+			if err := os.Remove(p.file(gone)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	a, b := itemOf(t, got, "a"), itemOf(t, got, "b")
+	if !strings.HasPrefix(a.Icon, "yours:") || a.Icon != b.Icon {
+		t.Fatalf("a %q b %q, want one entry of yours for the same picture", a.Icon, b.Icon)
+	}
+	if n := count(t, got.db, `SELECT count(*) FROM icons WHERE picture_sha256 IS NOT NULL`); n != 2 {
+		t.Fatalf("%d icons of yours, want 2 (upload-1 = upload-2, and the copied one)", n)
+	}
+	if c := changeOf(t, got, "b", "iconUrl"); c.Kind != ChangePictureMerged || !strings.Contains(c.Words(), `the same picture as "upload-1"`) {
+		t.Fatalf("b: %q", c.Words())
+	}
+	noChangeFor(t, got, "a")
+	for id, want := range map[string]string{"c": "wasn't in HOPS's data folder, so it was removed; it now shows the generic icon",
+		"f": "wasn't in HOPS's data folder, so it was removed; it now shows no icon",
+		"e": "isn't a picture HOPS can use, so it was removed",
+		"o": `came from another website (https://pics.example.com/plex.png); HOPS now uses its own copy, "plex"`,
+		"p": "came from another website (https://pics.example.com/lost.png) and HOPS couldn't copy it, so it was removed",
+		"q": "it is one of HOPS's own icons, so HOPS uses that",
+		"s": `its icon "mdi:nosuchicon-zz" isn't one this HOPS has, so it was removed; it now shows the generic icon`} {
+		field := "iconUrl"
+		if id == "s" {
+			field = "icon"
+		}
+		if c := changeOf(t, got, id, field); !strings.Contains(c.Words(), want) {
+			t.Errorf("%s: %q, want it to say %q", id, c.Words(), want)
+		}
+	}
+	for id, want := range map[string]string{"c": "", "e": "", "p": "", "s": "", "q": "app:plex", "r": "app:plex"} {
+		if ic := itemOf(t, got, id).Icon; ic != want {
+			t.Errorf("%s: icon %q, want %q", id, ic, want)
+		}
+	}
+	if !strings.HasPrefix(itemOf(t, got, "o").Icon, "yours:") {
+		t.Errorf("o: %q", itemOf(t, got, "o").Icon)
+	}
+	noChangeFor(t, got, "r")
+	if dash(t, got).Background != nil {
+		t.Fatal("a missing background picture is what's behind")
+	}
+	if c := changeOf(t, got, "d", "value"); !strings.Contains(c.Words(), "it now shows what's behind it") {
+		t.Fatalf("%q", c.Words())
+	}
+	// Each old reference is asked for once however often it is used.
+	seen := map[string]bool{}
+	for _, a := range got.old.asked {
+		if seen[a] {
+			t.Errorf("asked twice: %s", a)
+		}
+		seen[a] = true
+	}
+}
+
+// The converter never fetches (R1, tenet 10): a picture at another website is only what OldPictures
+// says the one-time pass copied.
+func TestConvertNeverFetches(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(pngBytes("x"))
+	}))
+	defer srv.Close()
+	got := mustConvert(t, doc3(t, link("a", "0", `"iconUrl": "`+srv.URL+`/a.png"`), `"background": {"type": "image", "value": "`+srv.URL+`/b.jpg"}`), nil)
+	if n := hits.Load(); n != 0 {
+		t.Fatalf("the converter fetched %d times", n)
+	}
+	if c := changeOf(t, got, "a", "iconUrl"); c.Kind != ChangeOutsideRemoved {
+		t.Fatalf("%+v", c)
+	}
+	if c := changeOf(t, got, "d", "value"); c.Kind != ChangeOutsideRemoved {
+		t.Fatalf("%+v", c)
+	}
+}
+
+// filesIn is the files under dir (none when it doesn't exist).
+func filesIn(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			out = append(out, p)
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// A refusal or a failure changes nothing: no rows, and no picture file left behind (the door's
+// transaction rolls back and it settles its files).
+func TestConvertNeverHalfWrites(t *testing.T) {
+	cases := map[string]struct {
+		items   string
+		prepare func(*dirPictures)
+		want    string
+	}{
+		"a tile with no address": {link("a", "0", `"iconUrl": "/icons/one.png"`) + `, {"id": "b", "kind": "tile", "name": "B", "placement": {"x": 4, "y": 0, "w": 4, "h": 4}}`,
+			nil, `the tile "B" on the "Main" tab of the dashboard "Home": it has no address`},
+		"OldPictures couldn't look": {link("a", "0", `"iconUrl": "/icons/one.png"`) + ", " + link("b", "4", `"iconUrl": "/icons/two.png"`),
+			func(p *dirPictures) { p.fail = errors.New("disk unreadable") }, "HOPS couldn't convert your dashboards, so it changed nothing"},
+		"two tiles in one place": {link("a", "0", `"iconUrl": "/icons/one.png"`) + ", " + link("b", "0", ""),
+			nil, "HOPS couldn't convert your dashboards, so it changed nothing"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			db := created(t)
+			before := dump(t, db)
+			got, err := convertInto(t, db, doc3(t, tc.items, ""), tc.prepare)
+			if err == nil {
+				t.Fatal("converted")
+			}
+			plain := err.Error()
+			if p, ok := err.(interface{ Plain() string }); ok {
+				plain = p.Plain()
+			}
+			if !strings.Contains(plain, tc.want) {
+				t.Fatalf("%q, want it to say %q", plain, tc.want)
+			}
+			if dump(t, db) != before {
+				t.Fatal("the database changed")
+			}
+			if f := filesIn(t, got.pics.Dir()); len(f) != 0 {
+				t.Fatalf("picture files left behind: %v", f)
+			}
+		})
+	}
+}
+
+// Data from a HOPS this one doesn't know is refused, nothing changed.
+func TestConvertRefusesUnknownForms(t *testing.T) {
+	for name, src := range map[string]string{
+		"a newer schema":   `{"schemaVersion": 4, "dashboards": []}`,
+		"a newer layout":   `{"schemaVersion": 3, "layoutVersion": 9, "dashboards": []}`,
+		"no layout at all": `{"schemaVersion": 3, "dashboards": []}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var doc configdoc.Obj
+			if err := json.Unmarshal([]byte(src), &doc); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err := CurrentForm(doc)
+			var refused *ConvertRefusal
+			if !errors.As(err, &refused) || !strings.Contains(refused.Plain(), "HOPS this one doesn't know") &&
+				!strings.Contains(refused.Plain(), "doesn't know") {
+				t.Fatalf("%v", err)
+			}
+		})
+	}
+}
+
+// A setting HOPS doesn't know is listed, never kept quietly.
+func TestConvertUnknownFields(t *testing.T) {
+	got := mustConvert(t, doc3(t, link("a", "0", `"sparkle": true`), `"futureKey": 1`), nil)
+	if c := changeOf(t, got, "a", "sparkle"); c.Kind != ChangeUnknownField || !strings.Contains(c.Words(), `a setting HOPS doesn't know ("sparkle") wasn't kept`) {
+		t.Fatalf("%+v %q", c, c.Words())
+	}
+	changeOf(t, got, "d", "futureKey")
+}
+
+// Every kind of change has words of its own (none falls through to the "changed (kind)" catch-all).
+func TestConvertEveryKindHasWords(t *testing.T) {
+	kinds := []string{ChangeHidden, ChangeLeftovers, ChangeClamped, ChangeRounded, ChangeColourWritten, ChangeColourDropped,
+		ChangeFolderColour, ChangeFolderColourDropped, ChangePictureMerged, ChangePictureMissing, ChangePictureUnusable,
+		ChangeOutsideCopied, ChangeOutsideRemoved, ChangeOutsideBuiltIn, ChangeBuiltInMissing, ChangeUnknownValue,
+		ChangeOldName, ChangeUnknownField, ChangeAddressGiven, ChangeRenamed, ChangeSizeSet,
+		ChangeV2Setting, ChangeFolderGrown, ChangeInnerClosed, ChangeTextColourCleared}
+	for _, k := range kinds {
+		w := WordsFor(Change{Kind: k, Where: "the tile \"A\"", What: "its colour", Old: "x", New: "y", Count: 2, Why: "because"})
+		if strings.Contains(w, "changed ("+k) || w == "" {
+			t.Errorf("%s: %q", k, w)
+		}
+	}
+	if w := WordsFor(Change{Kind: "no-such-kind", What: "its colour"}); !strings.Contains(w, "no-such-kind") {
+		t.Errorf("an unknown kind is still said: %q", w)
+	}
+}
+
+// HOPS 2's own app-wide settings not at HOPS 2's default are listed (the CSS itself never shown);
+// repeated inner references (v2_dup_ids) are given their own, as MigrateV2Full does, and listed.
+func TestConvertHOPS2Settings(t *testing.T) {
+	var doc configdoc.Obj
+	if err := json.Unmarshal([]byte(`{"theme": {"mode": "light", "customCss": "body{}"}, "settings": {"searchHotkey": "k"},
+		"dashboards": [{"id": "d", "name": "Home", "path": "/home", "tabs": []}]}`), &doc); err != nil {
+		t.Fatal(err)
+	}
+	got := mustConvert(t, doc, nil)
+	var words []string
+	for _, c := range got.conv.Changes {
+		if c.Kind == ChangeV2Setting {
+			words = append(words, c.Words())
+		}
+	}
+	all := strings.Join(words, " | ")
+	if len(words) != 3 || !strings.Contains(all, `"Theme" (light)`) || strings.Contains(all, "body{}") || !strings.Contains(all, "your own style sheet") {
+		t.Fatalf("%s", all)
+	}
+	dup, err := convertFixture(t, "configdoc/testdata/v2_dup_ids.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, c := range dup.conv.Changes {
+		if c.Kind == ChangeRenamed {
+			n++
+			if c.Where == "" || !strings.Contains(c.Words(), "gave it its own") {
+				t.Errorf("%+v %q", c, c.Words())
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("no renames listed")
+	}
+}
