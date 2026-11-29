@@ -155,10 +155,19 @@ type Change struct {
 	Count int `json:"count,omitempty"`
 	// ID is the inner reference of the dashboard, tab, tile or folder (technical: Details, the tests).
 	ID string `json:"id,omitempty"`
+	// Cause is the raw technical cause of something that went wrong (an error's own words): Details only.
+	Cause string `json:"cause,omitempty"`
+	// Shortened: a value was too long to keep whole, so HOPS kept its start (read back from a stored listing).
+	Shortened bool `json:"shortened,omitempty"`
 }
 
 // Words is the change in plain words for the admin.
-func (c Change) Words() string { return WordsFor(c) }
+func (c Change) Words() string {
+	if c.Shortened {
+		return WordsFor(c) + " (a value was too long to keep whole, so HOPS kept its start)"
+	}
+	return WordsFor(c)
+}
 
 // Detail is the technical side: the inner reference, the field and the values, for Details.
 func (c Change) Detail() string {
@@ -178,6 +187,9 @@ func (c Change) Detail() string {
 	if c.New != nil {
 		parts = append(parts, "now "+detailValue(c.New))
 	}
+	if c.Cause != "" {
+		parts = append(parts, c.Cause)
+	}
 	return strings.Join(parts, ", ")
 }
 
@@ -189,19 +201,16 @@ func detailValue(v any) string {
 	return trunc(plainValue(v))
 }
 
-// plainValue is a value as plain text, never JSON and never Go's own formatting: a group as its names and
-// values ("cols 2, rows none"), a list as its items, a picture kept inside the data by its size.
+// plainValue is a value as plain, language-free text for Details (never JSON, never Go's own formatting): a
+// group as its names and values ("(cols 2, rows -)"), a list as its items, yes/no as true or false.
 func plainValue(v any) string {
 	switch t := v.(type) {
 	case nil:
-		return "none"
+		return "-"
 	case string:
 		return refShort(t)
 	case bool:
-		if t {
-			return "on"
-		}
-		return "off"
+		return strconv.FormatBool(t)
 	case int:
 		return strconv.Itoa(t)
 	case int64:

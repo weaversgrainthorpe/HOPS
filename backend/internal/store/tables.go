@@ -460,9 +460,9 @@ func noticeItemsTable() Table {
 func upgradeChangesTable() Table {
 	value := func(name string) []Col {
 		return []Col{
-			// A documented exception to typed columns: the value as it was shown, as text, whatever its type
-			// was (a name, a number, yes/no, a pair of numbers as its words, a group as its Details text);
-			// its kind, beside it, says how to read it back.
+			// A documented exception to typed columns: the value as text in one canonical, language-free form
+			// (upgrade_changes.go), whatever its type was; its kind, beside it, says how to read it back, and the
+			// table's CHECKs hold each kind to its form.
 			col(name+"_value", "TEXT"),
 			choice(name+"_kind", "TEXT", ValueKinds),
 		}
@@ -483,12 +483,11 @@ func upgradeChangesTable() Table {
 	}
 	cols = append(cols, value("old")...)
 	cols = append(cols, value("new")...)
-	cols = append(cols, atLeast("count", "INTEGER", 1))
+	cols = append(cols, atLeast("count", "INTEGER", 1),
+		col("detail", "TEXT"),                            // the raw technical cause (an error's own words), shown only behind Details
+		yesNo("shortened", "INTEGER NOT NULL DEFAULT 0")) // a value too long to keep whole kept its start
 	return Table{Name: "upgrade_changes", Cols: cols, Keys: []string{"PRIMARY KEY (notice_id, seq)"},
-		Checks: []Check{
-			{"old_value and old_kind set together", "(old_value IS NULL) = (old_kind IS NULL)"},
-			{"new_value and new_kind set together", "(new_value IS NULL) = (new_kind IS NULL)"},
-		}}
+		Checks: append(valueChecks("old"), valueChecks("new")...)}
 }
 
 func onceDoneTable() Table {

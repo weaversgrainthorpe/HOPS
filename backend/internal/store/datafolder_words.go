@@ -123,6 +123,8 @@ func notCarriedWhere(rel string) (where, fate string) {
 		return "HOPS's data folder", "HOPS left it where it is"
 	case rel == oldBackupsDir:
 		return "the backups folder", "HOPS left it where it is"
+	case rel == newPicturesDir:
+		return "the pictures folder", "HOPS left it where it is"
 	case strings.HasPrefix(rel, oldAtticDir):
 		return "the folder of deleted pictures HOPS kept for backups", "HOPS removes it with that folder"
 	case strings.HasPrefix(rel, oldBackupsDir+"/"+oldStagedImages):

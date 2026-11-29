@@ -139,9 +139,13 @@ type DataFolder struct {
 	// atticIndexDamaged: the index couldn't be used, so a name's versions are every version of its kind.
 	atticIndexDamaged bool
 	bgList            *oldBackgroundList // nil: there was no list (a release then showed only HOPS's categories)
-	backups           []*oldBackup
-	notices           *oldNotices
-	changes           []Change
+	// seen is every file in the old folders the upgrade removes (icons/, backgrounds/, attic/, backups/.images/)
+	// as it was read: its fingerprint, or "" for a file 2.3 didn't fingerprint (listed, and removed with its
+	// folder). After the commit, a file not seen, or changed since, is kept and listed (review 1, #12).
+	seen    map[string]string
+	backups []*oldBackup
+	notices *oldNotices
+	changes []Change
 }
 
 // ReadDataFolder reads the old data folder dir. It writes nothing.
@@ -153,7 +157,8 @@ func ReadDataFolder(dir string) (*DataFolder, error) {
 	} else if !there {
 		return nil, failure(dataFolderUnreadable, "reading the data folder "+df.dir, fs.ErrNotExist)
 	}
-	steps := []func() error{df.readBackgroundsList, df.readPictureFolders, df.readAttic, df.readBackups, df.listUnknown}
+	steps := []func() error{df.readBackgroundsList, df.readPictureFolders, df.readAttic, df.readBackups, df.listUnknown,
+		df.readNewPictures, df.snapshot}
 	for _, step := range steps {
 		if err := step(); err != nil {
 			return nil, err
@@ -496,10 +501,92 @@ var releasedNoticeFields = map[string]bool{"restore": true, "ceiling": true, "re
 var releasedTopNames = map[string]bool{
 	"hops.db": true, "hops.db-wal": true, "hops.db-shm": true, "hops.db-journal": true,
 	oldBackgroundsList: true, oldIconsDir: true, oldBackgroundsDir: true, oldAtticDir: true, oldBackupsDir: true,
-	"pictures": true, ".last-port": true, // and HOPS's own copies' temporary files (outsideTempPrefix)
+	".last-port":              true, // and HOPS's own copies' temporary files (outsideTempPrefix); pictures/ is read on its own
 	"hops.db.restore-pending": true, "hops.db.restore-pending.tmp": true, "hops.db.restore-pending.restore-images": true,
 	"hops.db.restore-failed": true, "hops.db.pre-apply": true, "hops.db.restore-journal": true,
 	"hops.db.restore-journal.tmp": true,
+}
+
+// newPicturesDir is the new form's pictures folder. No released HOPS wrote it, so in old data it holds only what
+// an earlier try of the upgrade copied there (each file named by its fingerprint, which its bytes match: safely
+// used again) or files of the admin's own, which are never removed: listed by name and left where they are.
+const newPicturesDir = "pictures"
+
+// pictureFileName is a picture file's name in pictures/: its fingerprint and an ending HOPS uses.
+var pictureFileName = regexp.MustCompile(`^([0-9a-f]{64})\.(png|jpg|gif|webp|svg|ico|avif|bmp|mp4|webm)$`)
+
+// readNewPictures lists every entry of an old data folder's pictures/ that isn't a copy an earlier try made.
+func (df *DataFolder) readNewPictures() error {
+	entries, _, err := df.list(newPicturesDir)
+	if err != nil {
+		return err
+	}
+	var odd []string
+	for _, e := range entries {
+		m := pictureFileName.FindStringSubmatch(e.Name())
+		if m != nil && e.Type().IsRegular() && mediaExt[pictureKindByExt(m[2])] == m[2] {
+			got, err := fileSHA256(filepath.Join(df.dir, newPicturesDir, e.Name()))
+			if err == nil && got == m[1] {
+				continue // a copy an earlier try made: the same bytes as its name, used again
+			}
+		}
+		odd = append(odd, e.Name())
+	}
+	if len(odd) > notCarriedMany {
+		df.note(Change{Kind: ChangeFileNotCarried, Field: newPicturesDir, Old: strings.Join(odd[:3], ", "), Count: len(odd)})
+		return nil
+	}
+	for _, n := range odd {
+		df.note(Change{Kind: ChangeFileNotCarried, Field: newPicturesDir, Old: n})
+	}
+	return nil
+}
+
+// pictureKindByExt is the media type whose ending is ext ("" for none).
+func pictureKindByExt(ext string) string {
+	for m, e := range mediaExt {
+		if e == ext {
+			return m
+		}
+	}
+	return ""
+}
+
+// snapshot records every file in the folders the upgrade removes, as read (seen).
+func (df *DataFolder) snapshot() error {
+	df.seen = map[string]string{}
+	for _, files := range []map[string]*oldFile{df.icons, df.bgFiles, df.attic} {
+		for _, f := range files {
+			df.seen[f.rel] = f.sha
+		}
+	}
+	for _, b := range df.backups {
+		for _, f := range b.staged {
+			df.seen[f.rel] = f.sha
+		}
+	}
+	for _, root := range []string{oldIconsDir, oldBackgroundsDir, oldAtticDir, oldBackupsDir + "/" + oldStagedImages} {
+		err := filepath.WalkDir(filepath.Join(df.dir, filepath.FromSlash(root)), func(p string, d fs.DirEntry, err error) error {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			if err != nil {
+				return failure(dataFolderUnreadable, "reading "+root, err)
+			}
+			if d.IsDir() {
+				return nil
+			}
+			rel, _ := filepath.Rel(df.dir, p)
+			if rel = filepath.ToSlash(rel); df.seen[rel] == "" {
+				df.seen[rel] = "" // listed by 2.3, and removed with its folder
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // notCarriedMany: more files than this in one folder that no released HOPS wrote are said in one line.

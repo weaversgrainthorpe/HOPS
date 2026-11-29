@@ -47,7 +47,11 @@ var fixture = []string{
 	`INSERT INTO db_health VALUES (1, 1, 'sound', NULL, NULL, NULL)`,
 	`INSERT INTO notices VALUES (1, 'backup-failed', 'hops-backup-x', 1, 1, 1, 'disk full')`,
 	`INSERT INTO notice_items VALUES (1, 0, 'Plex', NULL)`,
-	`INSERT INTO upgrade_changes VALUES (1, 0, 'clamped', 'link', 'l1', 'Plex', 'Home', 'Main', 'Apps', 'background', 'opacity', 'too-big', '1.5', 'number', '1', 'number', 2)`,
+	`INSERT INTO upgrade_changes VALUES (1, 0, 'clamped', 'link', 'l1', 'Plex', 'Home', 'Main', 'Apps', 'background', 'opacity', 'too-big', '1.5', 'number', '1', 'number', 2, 'cause', 0),
+		(1, 1, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'true', 'yes-no', '2,-', 'per-page', NULL, NULL, 0),
+		(1, 2, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '26', 'picture-data', '4,4', 'size', NULL, NULL, 0),
+		(1, 3, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '26', 'picture-data', 'false', 'yes-no', NULL, NULL, 0),
+		(1, 4, 'unknown-value', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '1,2', 'size', '7', 'number', NULL, NULL, 0)`,
 	`INSERT INTO once_done VALUES ('first-start', 1)`,
 	`INSERT INTO data_facts VALUES (1, '3.2.0', 1)`,
 	`INSERT INTO admin VALUES (1, 'admin', 'hash', 0)`,
@@ -143,6 +147,14 @@ var tableCases = []badCase{
 	{"upgrade_changes: old_value and old_kind set together", "upgrade_changes", "", "old_value = NULL"},
 	{"upgrade_changes: new_value and new_kind set together", "upgrade_changes", "", "new_kind = NULL"},
 	{"upgrade_changes: new_value and new_kind set together", "upgrade_changes", "", "new_value = NULL"},
+	{"upgrade_changes: a yes/no old_value is true or false", "upgrade_changes", "seq = 1", "old_value = 'maybe'"},
+	{"upgrade_changes: a yes/no new_value is true or false", "upgrade_changes", "seq = 3", "new_value = 'yes'"},
+	{"upgrade_changes: a number old_value is a number", "upgrade_changes", "seq = 0", "old_value = 'abc'"},
+	{"upgrade_changes: a number new_value is a number", "upgrade_changes", "seq = 0", "new_value = '1 MB'"},
+	{"upgrade_changes: a picture-data old_value is a size in bytes", "upgrade_changes", "seq = 2", "old_value = '2.5'"},
+	{"upgrade_changes: a picture-data new_value is a size in bytes", "upgrade_changes", "seq = 2", "new_kind = 'picture-data', new_value = 'x'"},
+	{"upgrade_changes: a pair old_value is two numbers or -, with a comma", "upgrade_changes", "seq = 4", "old_value = '2 across, none down'"},
+	{"upgrade_changes: a pair new_value is two numbers or -, with a comma", "upgrade_changes", "seq = 1", "new_value = '1,2,3'"},
 	{"dashboards: header_title_text set exactly when header_title is own", "dashboards", "", "header_title = NULL"},
 	{"dashboards: header_title_text set exactly when header_title is own", "dashboards", "", "header_title_text = NULL"},
 	{"dashboards.path: one leading slash, then the rest", "dashboards", "", "path = 'home'"},
@@ -406,9 +418,10 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 377: icons and backgrounds each gained added_by and its rule with builtin_key (owner, 2026-11-29: "it
 	// will if we tag it if it is uploaded or discovered"; design §2.4);
 	// 387: upgrade_changes, the listing's lines as typed facts (phase 2.4, controller's ruling NC1, 2026-11-29):
-	// seq, kind, place_kind, place_part, reason, old_kind, new_kind, count and the two value-with-kind rules.
-	if len(names) != 387 {
-		t.Errorf("the schema has %d named rules, the design 387", len(names))
+	// seq, kind, place_kind, place_part, reason, old_kind, new_kind, count and the two value-with-kind rules;
+	// 396: and shortened, and each value kind held to its form (review 1, #8), four for each of old_ and new_.
+	if len(names) != 396 {
+		t.Errorf("the schema has %d named rules, the design 396", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

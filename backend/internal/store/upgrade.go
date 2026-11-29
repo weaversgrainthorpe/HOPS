@@ -63,6 +63,8 @@ const (
 	UpgradeFailBackup = "backup"
 	// UpgradeFailConvert: the conversion stopped; nothing changed, and the safety backup holds a copy.
 	UpgradeFailConvert = "convert"
+	// UpgradeFailVersion: this HOPS was given no release number, so nothing was done.
+	UpgradeFailVersion = "version"
 )
 
 // SafetyBackup takes the pinned safety backup before the upgrade (Task 199) and answers its file's name in the
@@ -79,6 +81,12 @@ type UpgradeResult struct {
 	Listed int
 	// SpaceGivenBack: VACUUM gave the old data's space back.
 	SpaceGivenBack bool
+	// TidyNotRecorded: HOPS's record that the old files' tidy is done couldn't be written (the next start
+	// tidies again, removing nothing more); for the log.
+	TidyNotRecorded error
+	// NewerData: the new-form data was last used by a newer release; nothing was touched (Task 199's version
+	// check, at start-up, decides what to say).
+	NewerData bool
 	// NotRecorded, when set, is why something that went wrong after the commit (a file that couldn't be
 	// removed, a copy that didn't check, the space not given back) couldn't be added to the listing: the
 	// start must say it, since no notice does. The data itself is converted and in use.
@@ -143,12 +151,16 @@ const (
 		"HOPS you had before still opens it"
 	upgradeBackupToDo = "Open Details to see why (often disk space, or HOPS not being allowed to write to its " +
 		"backups folder), fix it, then start HOPS again"
-	upgradeConvertToDo = "The HOPS you had before still opens your data. Please report the problem, with the Details"
+	upgradeConvertToDo    = "The HOPS you had before still opens your data. Please report the problem, with the Details"
+	upgradeVersionWhat    = "This HOPS doesn't know its own version (it says %q), so it didn't change your data"
+	upgradeVersionToDo    = "Install a release of HOPS from its releases page, then start it again"
+	upgradeBackupGoneToDo = "Start HOPS again: it makes the backup again. If this keeps happening, check that HOPS can " +
+		"write to its backups folder and that the disk has room"
 	// upgradeWriteFailed: the one transaction couldn't be started or committed.
 	upgradeWriteFailed = "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS couldn't " +
 		"save the converted data (check the disk HOPS keeps its data on has room)"
-	upgradeBackupGone = "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: the backup " +
-		"HOPS made before the upgrade isn't in its backups folder"
+	upgradeBackupGone = "HOPS made the backup before the upgrade, but it isn't in its backups folder (or it is " +
+		"empty), so HOPS didn't change your data"
 	upgradeCheckFailed = "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: the converted " +
 		"data didn't hold everything the old data did"
 )
@@ -165,11 +177,13 @@ const (
 	stepRead     = "read"              // everything is in memory
 	stepCopied   = "copied"            // the outside pictures are copied (the try recorded)
 	stepReplaced = "tables-replaced"   // inside the transaction: the old tables gone, the new ones made
+	stepSaved    = "saved"             // inside the transaction: everything written, not yet checked
 	stepWritten  = "written"           // inside the transaction: everything written and checked, not committed
 	stepCommit   = "committed"         // the new data is in use
 	stepChecked  = "copies-checked"    // each planned copy's fingerprint checked
 	stepRemoved  = "old-files-removed" // the old files removed
 	stepVacuumed = "vacuumed"          // the space given back (or not)
+	stepResumed  = "resume-tidied"     // a later start: the old files and the space dealt with, not yet recorded
 )
 
 func upgradeStep(step string) error { return upgradeStepIn(step, nil) }
@@ -188,6 +202,12 @@ func upgradeStepIn(step string, q querier) error {
 // see the top of this file. A failure is an *UpgradeFailure, and nothing of the data changed.
 func Upgrade(ctx context.Context, db *sql.DB, dataDir, release string, backup SafetyBackup, fetch Fetch, now int64) (*UpgradeResult, error) {
 	res := &UpgradeResult{}
+	// The release number first, before any backup or change (plan 3.1, "From 2.4"): it names the safety backup
+	// and is written as the release that last ran on the data.
+	if version.Release(release) == "" {
+		return res, &UpgradeFailure{Kind: UpgradeFailVersion, What: fmt.Sprintf(upgradeVersionWhat, trunc(release)),
+			ToDo: upgradeVersionToDo, Technical: fmt.Sprintf("version %q has no release number", release)}
+	}
 	form, doc, ferr := findForm(ctx, db)
 	if ferr != nil {
 		return res, ferr
@@ -197,6 +217,17 @@ func Upgrade(ctx context.Context, db *sql.DB, dataDir, release string, backup Sa
 	case FormEmpty:
 		return res, nil
 	case FormNew:
+		// Newer data is checked first, before any file is touched: an older HOPS never tidies a newer one's folder.
+		f, err := ReadDataFacts(ctx, db)
+		if err != nil {
+			return res, &UpgradeFailure{Kind: UpgradeFailUnreadable, What: "HOPS couldn't read which HOPS last used this " +
+				"data, so it didn't change anything", ToDo: "Open Details to see why, then restart HOPS from Settings › " +
+				"Global settings", Technical: technicalOf(err), Err: err}
+		}
+		if c, err := version.CompareRelease(f.LastRunVersion, release); err == nil && c > 0 {
+			res.NewerData = true
+			return res, nil
+		}
 		res.NotRecorded = tidyAtStart(ctx, db, filepath.Clean(dataDir), now)
 		return res, nil
 	}
@@ -269,7 +300,6 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 	if err != nil {
 		return u.fail(UpgradeFailBackup, err)
 	}
-	u.backedUp = true
 	if err := upgradeStep(stepBackedUp); err != nil {
 		return u.fail(UpgradeFailConvert, err)
 	}
@@ -282,19 +312,19 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 		return u.fail(UpgradeFailUnreadable, err)
 	}
 	if !u.df.holdsBackup(file) {
-		return u.fail(UpgradeFailConvert, failure(upgradeBackupGone, "looking for the safety backup",
-			fmt.Errorf("%q isn't a backup in %s", file, oldBackupsDir)))
+		// Said as it is: no copy is claimed (review 1, #3).
+		return &UpgradeFailure{Kind: UpgradeFailBackup, What: upgradeBackupGone, ToDo: upgradeBackupGoneToDo,
+			Release: releaseOf(u.release), Technical: fmt.Sprintf("%q isn't a backup in %s, or is empty", file, oldBackupsDir)}
 	}
+	u.backedUp = true // only now: the backup is there, so the words may say it holds a copy
 	if err := upgradeStep(stepRead); err != nil {
 		return u.fail(UpgradeFailConvert, err)
 	}
 
-	// 4. Pictures. An earlier stopped try's copies go first: nothing of a try that didn't commit stands in
-	// for this one (R3). Released HOPS never wrote pictures/, so it holds only such copies.
-	pictures := filepath.Join(u.dir, "pictures")
-	if err := os.RemoveAll(pictures); err != nil {
-		return u.fail(UpgradeFailConvert, failure(dataFolderUnreadable, "removing the pictures an earlier try left", err))
-	}
+	// 4. Pictures. pictures/ is never removed (review 1, #1, controller): each file the door writes is named by
+	// its fingerprint, so a copy an earlier try left whose bytes match its name is used again (it can't be
+	// stale), the door writes a damaged one again, and any other file there is the admin's, listed (2.3) and left.
+	pictures := filepath.Join(u.dir, newPicturesDir)
 	oc, err := u.dryRunOld()
 	if err != nil {
 		return u.fail(UpgradeFailConvert, err)
@@ -332,8 +362,7 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 		if cerr := closeCopies(); cerr != nil {
 			err = fmt.Errorf("%w (and %v)", err, cerr)
 		}
-		_ = os.RemoveAll(pictures) // this try's copies; the next try removes any left first
-		return u.fail(UpgradeFailConvert, err)
+		return u.fail(UpgradeFailConvert, err) // this try's copies stay, each under its own fingerprint: used again
 	}
 	res.Converted, res.Listed = true, len(changes)
 	if stoppedAt(stepCommit) {
@@ -346,19 +375,19 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 			u.after = append(u.after, Change{Kind: ChangeFileNotCarried, Old: n, Reason: reasonLeftHere})
 		}
 	}
-	tidied, err := tidyOldFiles(u.ctx, u.db, u.dir, u.plan, stoppedAt)
+	tidied, err := tidyOldFiles(u.ctx, u.db, u.dir, u.df, u.plan, stoppedAt)
 	u.after = append(u.after, tidied...)
 	if errors.Is(err, errStopped) {
 		return nil
 	}
 	if err != nil {
-		u.after = append(u.after, Change{Kind: ChangeOldFileNotRemoved, Field: technicalOf(err)})
+		u.after = append(u.after, Change{Kind: ChangeOldFileNotRemoved, Cause: technicalOf(err)})
 	}
 	res.SpaceGivenBack = u.vacuum()
-	if _, err := MarkDoneOnce(u.ctx, u.db, onceOldFilesTidied, u.now); err != nil {
-		// The next start tidies again (it removes nothing more, lists what it can't, and gives the space back); said.
-		u.after = append(u.after, Change{Kind: ChangeOldFileNotRemoved, Field: technicalOf(err)})
-	}
+	// The record that the tidy is done. If it can't be written, the next start tidies again (nothing more to
+	// remove) and gives the space back again: nothing is lost, so nothing to tell the admin (review 1, #9).
+	_, markErr := MarkDoneOnce(u.ctx, u.db, onceOldFilesTidied, u.now)
+	res.TidyNotRecorded = markErr
 	if stoppedAt(stepVacuumed) {
 		return nil
 	}
@@ -400,6 +429,9 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 		return nil, err
 	}
 	changes := append(append(append([]Change(nil), oc.Changes...), fr.Changes...), conv.Changes...)
+	if err := upgradeStepIn(stepSaved, tx); err != nil {
+		return nil, err
+	}
 	if err := checkConverted(ctx, tx, u.doc, changes); err != nil {
 		return nil, err
 	}
@@ -697,54 +729,57 @@ var errStopped = errors.New("stopped by a test")
 
 // tidyOldFiles removes the old data folder's files exactly as the listing lines promised (design §5.2 step 7;
 // the 2.3 contract): the backgrounds list, the old pictures folders, the attic, the backup notices, the
-// pictures that came with added backups (each whole), and the record of each backup HOPS now lists. Unknown
-// files stay where they are. It runs after the commit, and again at each start on the new form while any of
-// those files is still there (a start stopped after the commit), so it works from the database and the files,
-// not from memory: an old picture file whose fingerprint HOPS now keeps is removed only once HOPS's own copy
-// (pictures/<sha256>.<ext>) is checked to hold exactly those bytes; one whose copy is missing or different is
-// kept where it is and listed. Every planned copy (plan) is one such file, so each is checked; a planned copy
-// whose old file changed since is checked by its fingerprint too. It answers every problem as a listing line.
-func tidyOldFiles(ctx context.Context, q querier, dir string, plan []PlannedCopy, stop func(step string) bool) ([]Change, error) {
+// pictures that came with added backups (each whole), and the record of each backup HOPS read. Unknown files
+// stay where they are. It runs after the commit (read is what 2.3 read), and again at a later start while the
+// upgrade's own tidy hasn't finished (read is nil: a start stopped after the commit).
+//
+// No picture HOPS keeps is ever lost to it: an old picture file whose fingerprint HOPS keeps is removed only once
+// HOPS's own copy (pictures/<sha256>.<ext>) is checked to hold exactly those bytes, and every planned copy is
+// checked so. A file HOPS doesn't keep is removed only when it is the file 2.3 read (so its line said it wasn't
+// kept); one that appeared or changed since (review 1, #12), or, at a later start, one HOPS can't be sure of, is
+// kept and listed. It answers every problem as a listing line.
+func tidyOldFiles(ctx context.Context, q querier, dir string, read *DataFolder, plan []PlannedCopy, stop func(step string) bool) ([]Change, error) {
 	var out []Change
 	keep := map[string]bool{}
-	checked := map[string]string{} // a fingerprint → "" when its copy is sound, else why not
-	check := func(sha string) (string, error) {
-		if why, ok := checked[sha]; ok {
-			return why, nil
+	type verdict struct{ reason, cause string } // reason "" when its copy is sound; "-" when HOPS keeps no such picture
+	checked := map[string]verdict{}
+	check := func(sha string) (verdict, error) {
+		if v, ok := checked[sha]; ok {
+			return v, nil
 		}
 		var media string
 		err := q.QueryRowContext(ctx, `SELECT media_type FROM picture_files WHERE sha256 = ?`, sha).Scan(&media)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
-			checked[sha] = "-" // HOPS keeps no such picture: the file was listed as not kept
-			return "-", nil
+			checked[sha] = verdict{reason: "-"}
+			return checked[sha], nil
 		case err != nil:
-			return "", err
+			return verdict{}, err
 		}
-		why := ""
-		got, err := fileSHA256(filepath.Join(dir, "pictures", fileName(sha, media)))
+		v := verdict{}
+		got, err := fileSHA256(filepath.Join(dir, newPicturesDir, fileName(sha, media)))
 		switch {
 		case err != nil:
-			why = err.Error()
+			v = verdict{reasonCopyMissing, err.Error()}
 		case got != sha:
-			why = "its copy is different"
+			v = verdict{reasonCopyDamaged, "its bytes aren't the picture's"}
 		}
-		checked[sha] = why
-		return why, nil
+		checked[sha] = v
+		return v, nil
 	}
-	unchecked := func(rel, to, why string) {
+	kept := func(rel, to, reason, cause string) {
 		if !keep[rel] {
 			keep[rel] = true
-			out = append(out, Change{Kind: ChangeCopyUnchecked, Old: rel, New: to, Field: why})
+			out = append(out, Change{Kind: ChangeCopyUnchecked, Old: rel, New: to, Reason: reason, Cause: cause})
 		}
 	}
 	for _, c := range plan {
-		why, err := check(c.SHA256)
+		v, err := check(c.SHA256)
 		if err != nil {
 			return out, failure(convertFailed, "checking HOPS's copies of the old pictures", err)
 		}
-		if why != "" && why != "-" {
-			unchecked(c.From, c.To, why)
+		if v.reason != "" && v.reason != "-" {
+			kept(c.From, c.To, v.reason, v.cause)
 		}
 	}
 	for _, folder := range []string{oldIconsDir, oldBackgroundsDir, oldAtticDir, oldBackupsDir + "/" + oldStagedImages} {
@@ -757,17 +792,34 @@ func tidyOldFiles(ctx context.Context, q querier, dir string, plan []PlannedCopy
 			}
 			rel, _ := filepath.Rel(dir, p)
 			rel = filepath.ToSlash(rel)
+			was, wasSeen := "", false
+			if read != nil {
+				was, wasSeen = read.seen[rel]
+				if !wasSeen {
+					kept(rel, "", reasonChangedSince, "it wasn't there when HOPS read the folder")
+					return nil
+				}
+			}
 			sha, err := fileSHA256(p)
 			if err != nil {
-				unchecked(rel, "", "HOPS couldn't read it to check its copy: "+err.Error()) // kept, and listed
+				kept(rel, "", reasonOldUnreadable, err.Error())
 				return nil
 			}
-			why, err := check(sha)
+			if wasSeen && was != "" && sha != was {
+				kept(rel, "", reasonChangedSince, "its bytes changed after HOPS read them")
+				return nil
+			}
+			v, err := check(sha)
 			if err != nil {
 				return err
 			}
-			if why != "" && why != "-" {
-				unchecked(rel, "pictures/"+sha, why)
+			switch {
+			case v.reason == "-" && read == nil && isPictureFile(p):
+				// A picture HOPS keeps no copy of, met by a later start: 2.3 may have listed it as not kept, or it may
+				// have come after; HOPS can't tell, so it is kept and listed. HOPS's own lists (not pictures) go.
+				kept(rel, "", reasonUnsure, "HOPS keeps no picture with these bytes")
+			case v.reason != "" && v.reason != "-":
+				kept(rel, newPicturesDir+"/"+sha, v.reason, v.cause)
 			}
 			return nil
 		})
@@ -780,29 +832,58 @@ func tidyOldFiles(ctx context.Context, q querier, dir string, plan []PlannedCopy
 	}
 	roots := []string{oldBackgroundsList, oldIconsDir, oldBackgroundsDir, oldAtticDir,
 		oldBackupsDir + "/" + oldNoticesFile, oldBackupsDir + "/" + oldStagedImages}
-	rows, err := q.QueryContext(ctx, `SELECT file_name FROM backups ORDER BY file_name`)
+	records, err := backupRecords(ctx, q, dir, read)
 	if err != nil {
-		return out, failure(convertFailed, "reading the backups list", err)
+		return out, err
 	}
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			_ = rows.Close() // already failing; the error returned says why
-			return out, failure(convertFailed, "reading the backups list", err)
-		}
-		roots = append(roots, oldBackupsDir+"/"+name+oldImageRecord)
-	}
-	_ = rows.Close() // read-only; an error reading is returned by rows.Err below
-	if err := rows.Err(); err != nil {
-		return out, failure(convertFailed, "reading the backups list", err)
-	}
-	for _, rel := range roots {
+	for _, rel := range append(roots, records...) {
 		for _, nr := range removeTree(dir, rel, keep) {
-			out = append(out, Change{Kind: ChangeOldFileNotRemoved, Old: nr.rel, Field: nr.why})
+			out = append(out, Change{Kind: ChangeOldFileNotRemoved, Old: nr.rel, Cause: nr.why})
 		}
 	}
 	if stop != nil && stop(stepRemoved) {
 		return out, errStopped
+	}
+	return out, nil
+}
+
+// backupRecords are the old records (<backup>.images.json) to remove: of every backup file 2.3 read, recorded or
+// not (an empty one too: review 1, #17); at a later start, of every backup HOPS lists, and of every backup file
+// still in the folder. A record with no backup file is unknown, listed by 2.3, and left.
+func backupRecords(ctx context.Context, q querier, dir string, read *DataFolder) ([]string, error) {
+	names := map[string]bool{}
+	if read != nil {
+		for _, b := range read.backups {
+			names[b.name] = true
+		}
+	} else {
+		rows, err := q.QueryContext(ctx, `SELECT file_name FROM backups`)
+		if err != nil {
+			return nil, failure(convertFailed, "reading the backups list", err)
+		}
+		for rows.Next() {
+			var n string
+			if err := rows.Scan(&n); err != nil {
+				_ = rows.Close() // already failing; the error returned says why
+				return nil, failure(convertFailed, "reading the backups list", err)
+			}
+			names[n] = true
+		}
+		_ = rows.Close() // read-only; an error reading is returned by rows.Err below
+		if err := rows.Err(); err != nil {
+			return nil, failure(convertFailed, "reading the backups list", err)
+		}
+		found, _ := filepath.Glob(filepath.Join(dir, oldBackupsDir, "*"+oldImageRecord)) // the pattern is fixed: no bad-pattern error
+		for _, p := range found {
+			b := strings.TrimSuffix(filepath.Base(p), oldImageRecord)
+			if _, err := os.Lstat(filepath.Join(dir, oldBackupsDir, b)); err == nil {
+				names[b] = true
+			}
+		}
+	}
+	var out []string
+	for _, n := range sortedKeys(names) {
+		out = append(out, oldBackupsDir+"/"+n+oldImageRecord)
 	}
 	return out, nil
 }
@@ -933,7 +1014,7 @@ func giveSpaceBack(ctx context.Context, db *sql.DB) (bool, *Change) {
 	if diskFull(err) {
 		reason = reasonDiskFull
 	}
-	return false, &Change{Kind: ChangeSpaceNotGivenBack, Reason: reason, Field: err.Error()}
+	return false, &Change{Kind: ChangeSpaceNotGivenBack, Reason: reason, Cause: err.Error()}
 }
 
 // diskFull: err is SQLite's "database or disk is full" (SQLITE_FULL).
@@ -982,7 +1063,7 @@ func tidyAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
 	var changes []Change
 	for _, n := range copyLeftovers(dir) {
 		if err := os.Remove(filepath.Join(dir, n)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			changes = append(changes, Change{Kind: ChangeFileNotCarried, Old: n, Reason: reasonLeftHere, Field: err.Error()})
+			changes = append(changes, Change{Kind: ChangeFileNotCarried, Old: n, Reason: reasonLeftHere, Cause: err.Error()})
 		}
 	}
 	// The old files: only while the upgrade's own tidy hasn't finished (a start stopped after the commit), so a
@@ -993,15 +1074,18 @@ func tidyAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
 	}
 	if !tidied {
 		if oldFilesThere(dir) {
-			got, err := tidyOldFiles(ctx, db, dir, nil, nil)
+			got, err := tidyOldFiles(ctx, db, dir, nil, nil, nil)
 			changes = append(changes, got...)
 			if err != nil {
-				changes = append(changes, Change{Kind: ChangeOldFileNotRemoved, Field: technicalOf(err)})
+				changes = append(changes, Change{Kind: ChangeOldFileNotRemoved, Cause: technicalOf(err)})
 			}
 		}
 		// The space the old data took, given back as the upgrade would have (the same disk-room rule).
 		if _, line := giveSpaceBack(ctx, db); line != nil {
 			changes = append(changes, *line)
+		}
+		if stoppedAt(stepResumed) {
+			return nil // a test's stop before the record: the next start does it all again
 		}
 		if _, err := MarkDoneOnce(ctx, db, onceOldFilesTidied, now); err != nil {
 			return err
@@ -1038,4 +1122,16 @@ func fileSHA256(path string) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// isPictureFile: the file at path is a picture HOPS could use (by its first bytes); false when it can't be read.
+func isPictureFile(path string) bool {
+	f, err := os.Open(path) // #nosec G304 -- a file in the data folder HOPS is given
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }() // read only
+	head := make([]byte, sniffBytes)
+	n, _ := io.ReadFull(f, head) // a short file is read whole: io.ErrUnexpectedEOF is expected
+	return n > 0 && pictureKind(head[:n]) != ""
 }

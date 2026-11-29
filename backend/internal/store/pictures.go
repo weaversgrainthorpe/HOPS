@@ -398,10 +398,13 @@ func (p *Pictures) ensureFile(sha, media string, b []byte) (*pending, error) {
 	filesMu.Lock()
 	defer filesMu.Unlock()
 	pd := &pending{path: path, sha: sha}
-	if _, err := p.ops.stat(path); err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			return nil, failure(addFailed, "checking for the picture's file", err)
-		}
+	_, err := p.ops.stat(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, failure(addFailed, "checking for the picture's file", err)
+	}
+	// A file already under the picture's name is used only when its bytes are the picture's: one that isn't
+	// (damaged, or left half-made by something else) is written again, never trusted by its name.
+	if err != nil || !sameBytes(path, sha) {
 		if err := p.writeFile(path, b); err != nil {
 			return nil, err
 		}
@@ -410,6 +413,12 @@ func (p *Pictures) ensureFile(sha, media string, b []byte) (*pending, error) {
 	inFlight[path]++
 	gens[path]++
 	return pd, nil
+}
+
+// sameBytes: the file at path holds exactly the bytes whose fingerprint is sha (false when it can't be read).
+func sameBytes(path, sha string) bool {
+	got, err := fileSHA256(path)
+	return err == nil && got == sha
 }
 
 // writeFile writes b to path through a temporary file in the same folder, renamed into place once it

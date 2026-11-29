@@ -39,10 +39,15 @@ func sameLines(t *testing.T, db *sql.DB, changes []Change) {
 		t.Fatalf("%d lines read back for %d", len(got), len(changes))
 	}
 	for i, c := range changes {
+		for _, v := range []any{c.Old, c.New} {
+			if s, ok := v.(string); ok && len([]rune(s)) > maxValueRunes {
+				c.Shortened = true // a cut value: its line says so
+			}
+		}
 		if got[i].Subject != c.Words() {
 			t.Errorf("line %d (%s) reads back as\n  %q\nwas\n  %q", i, c.Kind, got[i].Subject, c.Words())
 		}
-		if _, pair := c.Old.(map[string]any); !pair && got[i].Detail != c.Detail() {
+		if got[i].Detail != c.Detail() {
 			t.Errorf("line %d (%s) Details read back as %q, was %q", i, c.Kind, got[i].Detail, c.Detail())
 		}
 	}
@@ -81,6 +86,17 @@ func TestListingLinesReadBackTheSame(t *testing.T) {
 	}
 	if n := count(t, db, `SELECT max(length(old_value)) FROM upgrade_changes`); n > maxValueRunes {
 		t.Fatalf("a value of %d characters stored", n)
+	}
+	// The cut value is marked as cut, and its line says it was shortened.
+	if n := count(t, db, `SELECT count(*) FROM upgrade_changes WHERE shortened = 1 AND old_value LIKE '%…'`); n != 1 {
+		t.Fatalf("%d cut values marked", n)
+	}
+	// Values are kept in one canonical, language-free form: a pair as its numbers, never English words.
+	wantRows(t, db, `SELECT old_kind || ' ' || old_value FROM upgrade_changes WHERE kind IN ('hidden-value', 'unknown-value')
+  AND field = 'maxTiles' ORDER BY seq`, "per-page 2,-", "per-page 3,4")
+	if n := count(t, db, `SELECT count(*) FROM upgrade_changes WHERE old_value LIKE '%across%' OR old_value LIKE '% on' OR
+  old_value LIKE '%none%'`); n != 0 {
+		t.Fatalf("%d values stored as English words", n)
 	}
 }
 
@@ -145,24 +161,24 @@ func TestEveryReasonIsListed(t *testing.T) {
 	}
 }
 
-// A restore carries the live upgrade listing (a notice about the install) with every line, and the backup's own
-// listing goes with its notice (phase 2.4, NC1: the lines go with their notice wherever it goes).
-func TestARestoreCarriesTheListingsLines(t *testing.T) {
+// The upgrade listing is about the data (decision 10; review 1, #4): a restore brings the restored data's own
+// listing, with every line, and the replaced data's listing goes with it.
+func TestARestoreBringsTheRestoredDatasListing(t *testing.T) {
 	dir := t.TempDir()
 	f := newCarryFilesIn(t, dir)
 	live := openFile(t, f.live, "_pragma=foreign_keys(1)")
-	lines := []Change{{Kind: ChangeLeftovers, Count: 3}, {Kind: ChangeSettingDefault, Field: "upload.max_bytes_icon",
-		Old: "8388608", New: "2097152"}}
 	if err := inTxAs(context.Background(), live, noticeFailed, func(q querier) error {
-		_, err := raiseListing(context.Background(), q, upgradeNoticeKind, "3.2.0", oldNow, lines)
+		_, err := raiseListing(context.Background(), q, upgradeNoticeKind, "3.2.0", oldNow, []Change{{Kind: ChangeScansCleared}})
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
 	closeDB(t, live)
+	lines := []Change{{Kind: ChangeLeftovers, Count: 3}, {Kind: ChangeSettingDefault, Field: "upload.max_bytes_icon",
+		Old: "8388608", New: "2097152"}}
 	staged := openFile(t, f.staged, "_pragma=foreign_keys(1)")
 	if err := inTxAs(context.Background(), staged, noticeFailed, func(q querier) error {
-		_, err := raiseListing(context.Background(), q, upgradeNoticeKind, "3.1.9", oldNow, []Change{{Kind: ChangeScansCleared}})
+		_, err := raiseListing(context.Background(), q, upgradeNoticeKind, "3.2.0", oldNow, lines)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -175,6 +191,10 @@ func TestARestoreCarriesTheListingsLines(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	if n := count(t, db, `SELECT count(*) FROM upgrade_changes`); n != 2 {
-		t.Fatalf("%d lines: the backup's own listing didn't go with its notice", n)
+		t.Fatalf("%d lines: the replaced data's listing came across", n)
+	}
+	// A backup keeps its data's listing (the scrub leaves out only notices about the install).
+	if !slices.Contains(installKinds(), filesNotRemovedKind) || slices.Contains(installKinds(), upgradeNoticeKind) {
+		t.Fatalf("install kinds %v", installKinds())
 	}
 }

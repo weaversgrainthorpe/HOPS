@@ -20,7 +20,8 @@ var changeReasonKeys = []string{
 	reasonConfidence, reasonCategoryUnknown, reasonBadPort, reasonFaviconGone, reasonBaseUnknown, reasonEmptySignature,
 	reasonSyslogUnusable, reasonTestBuildAddress, reasonDateUnreadable, reasonNotAFile, reasonNothingUsed, reasonNoRecord,
 	reasonRecordUnreadable, reasonTimeFromFile, reasonPictureColour, reasonCategoryToUploads, reasonEmptyFile, reasonNotAddress,
-	reasonZoneUnknown, reasonLeftHere, reasonDiskFull, reasonVacuumFailed,
+	reasonZoneUnknown, reasonLeftHere, reasonDiskFull, reasonVacuumFailed, reasonCopyMissing, reasonCopyDamaged,
+	reasonOldUnreadable, reasonChangedSince, reasonUnsure,
 }
 
 // ChangeReasons is changeReasonKeys and RemovalReasons, sorted and once each (upgrade_changes.reason).
@@ -36,15 +37,18 @@ func PlaceKinds() []string {
 // PlaceParts are the parts of a thing a line can be about (empty: the thing itself).
 var PlaceParts = []string{PartBackground, PartColourBackground}
 
-// ValueKinds are how a line's old and new values are kept (upgrade_changes.old_kind, new_kind): text, a number,
-// yes/no, a most-per-page or size pair as its words, or a group of values as its Details text (a value the
-// words never show).
-var ValueKinds = []string{valueKindText, valueKindNumber, valueKindYesNo, valueKindSize, valueKindGroup}
+// ValueKinds are how a line's old and new values are kept (upgrade_changes.old_kind, new_kind), each in one
+// canonical, language-free form held by a CHECK: text, a number, yes/no, a most-per-page pair, a width and height
+// pair, a picture kept inside the data (its size), or a group of values shown only in Details.
+var ValueKinds = []string{valueKindText, valueKindNumber, valueKindYesNo, valueKindPerPage, valueKindSize,
+	valueKindPictureData, valueKindGroup}
 
 const (
-	valueKindText   = "text"
-	valueKindNumber = "number"
-	valueKindYesNo  = "yes-no"
-	valueKindSize   = "size"
-	valueKindGroup  = "group"
+	valueKindText        = "text"
+	valueKindNumber      = "number"
+	valueKindYesNo       = "yes-no"
+	valueKindPerPage     = "per-page"
+	valueKindSize        = "size"
+	valueKindPictureData = "picture-data"
+	valueKindGroup       = "group"
 )
