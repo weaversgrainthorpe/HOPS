@@ -278,19 +278,25 @@ func schemaOf(t *testing.T, db *sql.DB) string {
 // listing is the upgrade-changes notice's lines.
 func listing(t *testing.T, db *sql.DB) []string {
 	t.Helper()
-	rows, err := db.Query(`SELECT i.subject FROM notice_items i JOIN notices n ON n.id = i.notice_id
-  WHERE n.kind = 'upgrade-changes' ORDER BY i.position`)
+	var out []string
+	for _, it := range listingLines(t, db) {
+		out = append(out, it.Subject)
+	}
+	return out
+}
+
+// listingLines is the upgrade-changes notice's lines as shown (worded now, from their facts).
+func listingLines(t *testing.T, db *sql.DB) []NoticeItem {
+	t.Helper()
+	ns, err := ListNotices(context.Background(), db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err != nil {
-			t.Fatal(err)
+	var out []NoticeItem
+	for _, n := range ns {
+		if n.Kind == upgradeNoticeKind {
+			out = append(out, n.Items...)
 		}
-		out = append(out, s)
 	}
 	return out
 }
@@ -322,6 +328,13 @@ func checkUpgraded(t *testing.T, in *oldInst) {
 	wantRows(t, in.db, `SELECT kind || ' ' || subject FROM notices WHERE kind = 'upgrade-changes'`, "upgrade-changes 3.2.0")
 	if len(listing(t, in.db)) == 0 {
 		t.Fatal("no listing")
+	}
+	// The lines are facts, worded when shown: no stored sentence.
+	if n := count(t, in.db, `SELECT count(*) FROM notice_items i JOIN notices n ON n.id = i.notice_id WHERE n.kind = 'upgrade-changes'`); n != 0 {
+		t.Fatalf("%d lines stored as sentences", n)
+	}
+	if n := count(t, in.db, `SELECT count(*) FROM upgrade_changes`); n != len(listing(t, in.db)) {
+		t.Fatalf("%d rows for %d lines", n, len(listing(t, in.db)))
 	}
 	// The pictures: each once, each row with its file, each file with its row.
 	for _, p := range [][]byte{mineIcon, beachBg, oldVer, addedPic, pngBytes("https://ok.example.com/o.png"), strayIcon} {
@@ -694,8 +707,14 @@ func TestUpgradeOldFileNotRemoved(t *testing.T) {
 	if !listed(t, in.db, `HOPS couldn't delete the old file or folder "attic/icons/`) {
 		t.Fatalf("not listed: %q", listing(t, in.db))
 	}
-	if n := count(t, in.db, `SELECT count(*) FROM notice_items WHERE detail LIKE ?`, "attic/icons/"+fingerprint(oldVer)+": %"); n != 1 {
-		t.Fatalf("Details don't name the whole file and why (%d)", n)
+	var details int
+	for _, it := range listingLines(t, in.db) {
+		if strings.HasPrefix(it.Detail, "attic/icons/"+fingerprint(oldVer)+": ") {
+			details++
+		}
+	}
+	if details != 1 {
+		t.Fatalf("Details don't name the whole file and why (%d)", details)
 	}
 	if !in.exists("attic/icons/"+fingerprint(oldVer)) || in.exists("icons") || in.exists("attic/index.json") {
 		t.Fatal("removed the wrong things")
@@ -778,7 +797,7 @@ func TestUpgradeNewFormRemovesCopyLeftovers(t *testing.T) {
 		if n.Kind == filesNotRemovedKind {
 			found = len(n.Items) == 1 && strings.Contains(n.Items[0].Subject, `HOPS couldn't remove the file "`+outsideTempPrefix+
 				`456" it left in its data folder`) && strings.HasPrefix(n.Items[0].Detail, outsideTempPrefix+"456: ") &&
-				strings.Contains(n.Words, "couldn't tidy some files in its data folder")
+				strings.Contains(n.Words, "couldn't finish tidying up after its last upgrade")
 		}
 	}
 	if !found {
@@ -868,5 +887,64 @@ func TestUpgradeLaterStartsLeaveNewFoldersAlone(t *testing.T) {
 	}
 	if !in.exists("icons/mine-later.png") || !in.exists("backgrounds.json") {
 		t.Fatal("a later start removed files made after the upgrade")
+	}
+}
+
+// A start stopped after the old files went but before VACUUM: the next start gives the space back (once), with
+// the same disk-room rule, said when the disk hasn't room.
+func TestUpgradeResumeGivesTheSpaceBack(t *testing.T) {
+	shortBudget(t)
+	for _, full := range []bool{false, true} {
+		t.Run(map[bool]string{false: "room", true: "disk-full"}[full], func(t *testing.T) {
+			in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+			vacuums := 0
+			vacuumForTest = func() error {
+				vacuums++
+				if full {
+					return errors.New("database or disk is full (13)")
+				}
+				_, err := in.db.Exec(`VACUUM`)
+				return err
+			}
+			t.Cleanup(func() { vacuumForTest = nil })
+			upgradeStepForTest = func(s string, _ querier) error {
+				if s == stepRemoved {
+					return errors.New("stopped")
+				}
+				return nil
+			}
+			res := in.mustUpgrade()
+			upgradeStepForTest = nil
+			if !res.Converted || vacuums != 0 || oldFilesThere(in.dir) {
+				t.Fatalf("%+v, %d vacuums", res, vacuums)
+			}
+			if _, done, _ := DoneOnce(context.Background(), in.db, onceOldFilesTidied); done {
+				t.Fatal("the tidy is recorded as done before the space was given back")
+			}
+			if again, err := in.upgrade(); err != nil || again.Form != FormNew || again.NotRecorded != nil {
+				t.Fatalf("%+v %v", again, err)
+			}
+			if vacuums != 1 {
+				t.Fatalf("%d vacuums at the next start", vacuums)
+			}
+			ns, err := ListNotices(context.Background(), in.db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			said := false
+			for _, n := range ns {
+				for _, it := range n.Items {
+					if n.Kind == filesNotRemovedKind && strings.Contains(it.Subject, "hadn't room for HOPS to give back the space") {
+						said = true
+					}
+				}
+			}
+			if said != full {
+				t.Fatalf("disk full %v, said %v: %+v", full, said, ns)
+			}
+			if _, err := in.upgrade(); err != nil || vacuums != 1 {
+				t.Fatalf("a third start vacuumed again (%d) %v", vacuums, err)
+			}
+		})
 	}
 }

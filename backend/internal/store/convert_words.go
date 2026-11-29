@@ -1,9 +1,9 @@
 package store
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -162,6 +162,9 @@ func (c Change) Words() string { return WordsFor(c) }
 
 // Detail is the technical side: the inner reference, the field and the values, for Details.
 func (c Change) Detail() string {
+	if d, ok := upgradeDetail(c); ok {
+		return d
+	}
 	var parts []string
 	if c.ID != "" {
 		parts = append(parts, "id "+trunc(c.ID))
@@ -183,11 +186,51 @@ func detailValue(v any) string {
 	if s, ok := v.(string); ok {
 		return trunc(refShort(s))
 	}
-	b, err := json.Marshal(v) // a group or list as short JSON, never Go's own formatting
-	if err != nil {
-		return "a value HOPS couldn't show"
+	return trunc(plainValue(v))
+}
+
+// plainValue is a value as plain text, never JSON and never Go's own formatting: a group as its names and
+// values ("cols 2, rows none"), a list as its items, a picture kept inside the data by its size.
+func plainValue(v any) string {
+	switch t := v.(type) {
+	case nil:
+		return "none"
+	case string:
+		return refShort(t)
+	case bool:
+		if t {
+			return "on"
+		}
+		return "off"
+	case int:
+		return strconv.Itoa(t)
+	case int64:
+		return strconv.FormatInt(t, 10)
+	case float64:
+		return strconv.FormatFloat(t, 'f', -1, 64)
+	case shownValue:
+		return t.text
+	case DataPictureMark:
+		return refShort("data:") // its words, as a data: address is shown
+	case map[string]any:
+		keys := make([]string, 0, len(t))
+		for k := range t {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		parts := make([]string, len(keys))
+		for i, k := range keys {
+			parts[i] = k + " " + plainValue(t[k])
+		}
+		return "(" + strings.Join(parts, ", ") + ")"
+	case []any:
+		parts := make([]string, len(t))
+		for i, x := range t {
+			parts[i] = plainValue(x)
+		}
+		return "(" + strings.Join(parts, ", ") + ")"
 	}
-	return trunc(string(b))
+	return "a value HOPS couldn't show"
 }
 
 // The reasons.
@@ -516,6 +559,9 @@ var noteHides = map[string]bool{reasonPinnedOnly: true, reasonTapedOnly: true, r
 // sizeWords words most-per-page columns and rows ("2 across, none down") or a width and height, stored
 // as data; "" for any other value.
 func sizeWords(v any) string {
+	if sv, ok := v.(shownValue); ok && sv.kind == valueKindSize {
+		return sv.text // stored as its words (upgrade_changes)
+	}
 	m, ok := v.(map[string]any)
 	if !ok {
 		return ""

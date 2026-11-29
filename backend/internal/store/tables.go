@@ -21,7 +21,7 @@ func Schema() ([]Table, error) {
 	tables = append(tables, backgroundChoicesTable(), slideshowPicturesTable(), tileStatusTable(),
 		st, trustedProxiesTable(), syslogCertificatesTable(),
 		backupsTable(), backupPicturesTable(), dbHealthTable(),
-		noticesTable(), noticeItemsTable(), onceDoneTable(),
+		noticesTable(), noticeItemsTable(), upgradeChangesTable(), onceDoneTable(),
 		dataFactsTable(), adminTable(), sessionsTable(), serverSecretsTable(), versionCheckTable(),
 		helpersTable(), helperCodesTable(), helperMoveKeysTable(),
 		pictureRemovalsTable(), removedPicturesTable(), removedPictureUsesTable())
@@ -452,6 +452,43 @@ func noticeItemsTable() Table {
 		col("subject", "TEXT NOT NULL"),
 		col("detail", "TEXT"),
 	}, Keys: []string{"PRIMARY KEY (notice_id, position)"}}
+}
+
+// upgradeChangesTable: the upgrade's listing (design §5.3; phase 2.4, controller's ruling NC1), one typed fact
+// per line, worded by HOPS's code when shown (WordsFor), never a stored sentence and never JSON. The place's
+// names are kept as they were at the upgrade (phase 2.1: a later rename doesn't change history).
+func upgradeChangesTable() Table {
+	value := func(name string) []Col {
+		return []Col{
+			// A documented exception to typed columns: the value as it was shown, as text, whatever its type
+			// was (a name, a number, yes/no, a pair of numbers as its words, a group as its Details text);
+			// its kind, beside it, says how to read it back.
+			col(name+"_value", "TEXT"),
+			choice(name+"_kind", "TEXT", ValueKinds),
+		}
+	}
+	cols := []Col{
+		col("notice_id", "INTEGER NOT NULL REFERENCES notices(id) ON DELETE CASCADE"),
+		atLeast("seq", "INTEGER NOT NULL", 0),
+		choice("kind", "TEXT NOT NULL", ChangeKinds),
+		choice("place_kind", "TEXT", PlaceKinds()), // empty = the whole data
+		col("place_id", "TEXT"),                    // the thing's inner reference (Details only)
+		col("place_name", "TEXT"),                  // its name as it was at the upgrade
+		col("place_dashboard", "TEXT"),
+		col("place_tab", "TEXT"),
+		col("place_folder", "TEXT"),
+		choice("place_part", "TEXT", PlaceParts),
+		col("field", "TEXT"), // the old data's name for the value
+		choice("reason", "TEXT", ChangeReasons()),
+	}
+	cols = append(cols, value("old")...)
+	cols = append(cols, value("new")...)
+	cols = append(cols, atLeast("count", "INTEGER", 1))
+	return Table{Name: "upgrade_changes", Cols: cols, Keys: []string{"PRIMARY KEY (notice_id, seq)"},
+		Checks: []Check{
+			{"old_value and old_kind set together", "(old_value IS NULL) = (old_kind IS NULL)"},
+			{"new_value and new_kind set together", "(new_value IS NULL) = (new_kind IS NULL)"},
+		}}
 }
 
 func onceDoneTable() Table {

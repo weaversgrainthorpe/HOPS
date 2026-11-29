@@ -354,11 +354,11 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 	if err != nil {
 		u.after = append(u.after, Change{Kind: ChangeOldFileNotRemoved, Field: technicalOf(err)})
 	}
+	res.SpaceGivenBack = u.vacuum()
 	if _, err := MarkDoneOnce(u.ctx, u.db, onceOldFilesTidied, u.now); err != nil {
-		// The next start tidies again (it removes nothing more, and lists what it can't); said.
+		// The next start tidies again (it removes nothing more, lists what it can't, and gives the space back); said.
 		u.after = append(u.after, Change{Kind: ChangeOldFileNotRemoved, Field: technicalOf(err)})
 	}
-	res.SpaceGivenBack = u.vacuum()
 	if stoppedAt(stepVacuumed) {
 		return nil
 	}
@@ -406,13 +406,8 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 	if err := WriteDataFacts(ctx, tx, DataFacts{LastRunVersion: u.release, StatusTrackingSinceAt: oc.StatusTrackingSince}); err != nil {
 		return nil, err
 	}
-	if err := raiseNotice(ctx, tx, NewNotice{Kind: upgradeNoticeKind, Subject: releaseOf(u.release), At: u.now,
-		Items: listingItems(changes)}); err != nil {
+	if u.noticeID, err = raiseListing(ctx, tx, upgradeNoticeKind, releaseOf(u.release), u.now, changes); err != nil {
 		return nil, err
-	}
-	if err := tx.QueryRowContext(ctx, `SELECT id FROM notices WHERE kind = ? AND subject IS ?`, upgradeNoticeKind,
-		nullText(releaseOf(u.release))).Scan(&u.noticeID); err != nil {
-		return nil, writeFailed("reading the upgrade's notice", err)
 	}
 	if err := keysSound(ctx, tx); err != nil {
 		return nil, err
@@ -915,21 +910,30 @@ var vacuumForTest func() error
 // vacuum gives the old data's space back. A disk without room for it (or any other failure: VACUUM changes
 // nothing when it fails) is listed; HOPS works as normal either way.
 func (u *upgrade) vacuum() bool {
+	ok, line := giveSpaceBack(u.ctx, u.db)
+	if line != nil {
+		u.after = append(u.after, *line)
+	}
+	return ok
+}
+
+// giveSpaceBack runs VACUUM; when it fails (a disk without room for it, or anything else: VACUUM changes nothing
+// when it fails) it answers the listing line that says so.
+func giveSpaceBack(ctx context.Context, db *sql.DB) (bool, *Change) {
 	var err error
 	if vacuumForTest != nil {
 		err = vacuumForTest()
 	} else {
-		_, err = u.db.ExecContext(u.ctx, `VACUUM`)
+		_, err = db.ExecContext(ctx, `VACUUM`)
 	}
 	if err == nil {
-		return true
+		return true, nil
 	}
 	reason := reasonVacuumFailed
 	if diskFull(err) {
 		reason = reasonDiskFull
 	}
-	u.after = append(u.after, Change{Kind: ChangeSpaceNotGivenBack, Reason: reason, Field: err.Error()})
-	return false
+	return false, &Change{Kind: ChangeSpaceNotGivenBack, Reason: reason, Field: err.Error()}
 }
 
 // diskFull: err is SQLite's "database or disk is full" (SQLITE_FULL).
@@ -945,17 +949,11 @@ func diskFull(err error) bool {
 func (u *upgrade) addToListing(changes []Change) error {
 	return inTxAs(u.ctx, u.db, noticeFailed, func(q querier) error {
 		var next int
-		if err := q.QueryRowContext(u.ctx, `SELECT coalesce(max(position) + 1, 0) FROM notice_items WHERE notice_id = ?`,
+		if err := q.QueryRowContext(u.ctx, `SELECT coalesce(max(seq) + 1, 0) FROM upgrade_changes WHERE notice_id = ?`,
 			u.noticeID).Scan(&next); err != nil {
 			return failure(noticeFailed, "reading the upgrade's list", err)
 		}
-		for i, it := range listingItems(changes) {
-			if _, err := q.ExecContext(u.ctx, `INSERT INTO notice_items (notice_id, position, subject, detail) VALUES (?, ?, ?, ?)`,
-				u.noticeID, next+i, it.Subject, nullText(it.Detail)); err != nil {
-				return failure(noticeFailed, "adding to the upgrade's list", err)
-			}
-		}
-		return nil
+		return writeChanges(u.ctx, q, u.noticeID, next, changes)
 	})
 }
 
@@ -976,7 +974,8 @@ func copyLeftovers(dir string) []string {
 const onceOldFilesTidied = "upgrade-old-files-tidied"
 
 // tidyAtStart is a start on the new form (review 2, N3): it removes the one-time copy's temporary files a
-// stopped start left, and finishes removing the old files when a start stopped after the commit. Anything it
+// stopped start left, and, when a start stopped after the commit, finishes removing the old files and gives
+// the space back (VACUUM). Anything it
 // can't remove or check is said in a notice, each file with what to do. It answers an error only when that
 // notice, or HOPS's record that the old files' tidy is done, can't be read or written.
 func tidyAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
@@ -1000,6 +999,10 @@ func tidyAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
 				changes = append(changes, Change{Kind: ChangeOldFileNotRemoved, Field: technicalOf(err)})
 			}
 		}
+		// The space the old data took, given back as the upgrade would have (the same disk-room rule).
+		if _, line := giveSpaceBack(ctx, db); line != nil {
+			changes = append(changes, *line)
+		}
 		if _, err := MarkDoneOnce(ctx, db, onceOldFilesTidied, now); err != nil {
 			return err
 		}
@@ -1007,7 +1010,10 @@ func tidyAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
 	if len(changes) == 0 {
 		return nil
 	}
-	return RaiseNotice(ctx, db, NewNotice{Kind: filesNotRemovedKind, At: now, Items: listingItems(changes)})
+	return inTxAs(ctx, db, noticeFailed, func(q querier) error {
+		_, err := raiseListing(ctx, q, filesNotRemovedKind, "", now, changes)
+		return err
+	})
 }
 
 // holdsBackup: the backups folder holds file as a backup HOPS read (not an empty file).

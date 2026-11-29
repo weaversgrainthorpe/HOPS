@@ -373,6 +373,18 @@ func ListNotices(ctx context.Context, q querier) ([]ShownNotice, error) {
 	if err := items.Err(); err != nil {
 		return nil, failure(noticeReadFailed, "reading the notices' lists", err)
 	}
+	// A listing's lines are facts (upgrade_changes), worded now, after the notice's own list.
+	lines, err := readChanges(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	for id, cs := range lines {
+		if i, ok := at[id]; ok {
+			for _, c := range cs {
+				out[i].Items = append(out[i].Items, NoticeItem{Subject: c.Words(), Detail: c.Detail()})
+			}
+		}
+	}
 	for i := range out {
 		if k, ok := noticeKinds[out[i].Kind]; ok {
 			out[i].Known, out[i].About = true, k.About

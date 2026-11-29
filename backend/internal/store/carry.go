@@ -424,9 +424,10 @@ func noticeFilter() string {
 
 func readNotices(ctx context.Context, q querier) (groupData, error) {
 	return readTables(map[string]string{
-		"notices":      `WHERE ` + noticeFilter() + ` ORDER BY id`,
-		"notice_items": `WHERE notice_id IN (SELECT id FROM notices WHERE ` + noticeFilter() + `) ORDER BY notice_id, position`,
-	}, "notices", "notice_items")(ctx, q)
+		"notices":         `WHERE ` + noticeFilter() + ` ORDER BY id`,
+		"notice_items":    `WHERE notice_id IN (SELECT id FROM notices WHERE ` + noticeFilter() + `) ORDER BY notice_id, position`,
+		"upgrade_changes": `WHERE notice_id IN (SELECT id FROM notices WHERE ` + noticeFilter() + `) ORDER BY notice_id, seq`,
+	}, "notices", "notice_items", "upgrade_changes")(ctx, q)
 }
 
 // writeNotices: the staged file's notices about the install go; the live ones read come in, with their
@@ -446,7 +447,6 @@ func writeNotices(ctx context.Context, q querier, d groupData, _ int64) error {
 		panic("store: no column " + name + " in " + td.table) // the Go schema's own columns: a fault in this file
 	}
 	nID, nKind, nSubject := col(notices, "id"), col(notices, "kind"), col(notices, "subject")
-	iNotice := col(items, "notice_id")
 	newID := map[any]int64{}
 	for _, r := range notices.rows {
 		if _, err := q.ExecContext(ctx, `DELETE FROM notices WHERE kind = ? AND ifnull(subject, '') = ifnull(?, '')`,
@@ -469,15 +469,18 @@ func writeNotices(ctx context.Context, q querier, d groupData, _ int64) error {
 			return fmt.Errorf("copying notice %v: %w", r[nID], err)
 		}
 	}
-	for _, r := range items.rows {
-		id, ok := newID[r[iNotice]]
-		if !ok {
-			return fmt.Errorf("a notice's list entry for notice %v, which wasn't read", r[iNotice])
-		}
-		row := append([]any(nil), r...)
-		row[iNotice] = id
-		if err := insertRows(ctx, q, &tableData{table: "notice_items", cols: items.cols, rows: [][]any{row}}, ``); err != nil {
-			return err
+	for _, list := range []*tableData{items, d["upgrade_changes"]} {
+		iList := col(list, "notice_id")
+		for _, r := range list.rows {
+			id, ok := newID[r[iList]]
+			if !ok {
+				return fmt.Errorf("a notice's list entry for notice %v, which wasn't read", r[iList])
+			}
+			row := append([]any(nil), r...)
+			row[iList] = id
+			if err := insertRows(ctx, q, &tableData{table: list.table, cols: list.cols, rows: [][]any{row}}, ``); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

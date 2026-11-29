@@ -103,7 +103,11 @@ var wantTables = map[string]string{
 	// §2.9
 	"notices":      "id INTEGER, kind TEXT, subject TEXT, raised_at INTEGER, count INTEGER, about_at INTEGER, detail TEXT",
 	"notice_items": "notice_id INTEGER, position INTEGER, subject TEXT, detail TEXT",
-	"once_done":    "name TEXT, done_at INTEGER",
+	// phase 2.4, controller's ruling NC1 (2026-11-29): the listing's lines as typed facts
+	"upgrade_changes": "notice_id INTEGER, seq INTEGER, kind TEXT, place_kind TEXT, place_id TEXT, place_name TEXT, " +
+		"place_dashboard TEXT, place_tab TEXT, place_folder TEXT, place_part TEXT, field TEXT, reason TEXT, " +
+		"old_value TEXT, old_kind TEXT, new_value TEXT, new_kind TEXT, count INTEGER",
+	"once_done": "name TEXT, done_at INTEGER",
 	// §2.10
 	"data_facts":     "id INTEGER, last_run_version TEXT, status_tracking_since_at INTEGER",
 	"admin":          "id INTEGER, username TEXT, password_hash TEXT, must_change_password INTEGER",
@@ -230,8 +234,9 @@ func TestFreshDatabaseHasExactlyTheDesignsTables(t *testing.T) {
 			t.Errorf("table %s columns:\n got: %s\nwant: %s", name, got, want)
 		}
 	}
-	if len(wantTables) != 53 {
-		t.Errorf("the design's tables (phases 1.1 and 1.7) are 53, the list here has %d", len(wantTables))
+	// 54: upgrade_changes (phase 2.4, controller's ruling NC1, 2026-11-29).
+	if len(wantTables) != 54 {
+		t.Errorf("the design's tables (phases 1.1, 1.7 and 2.4) are 54, the list here has %d", len(wantTables))
 	}
 }
 
