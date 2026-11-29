@@ -160,9 +160,14 @@ func settingValueWords(key string, v any) string {
 	return quotedText(s)
 }
 
+// newAdminWords: with no admin account kept, the start-up upgrade (phase 2.4) makes one as a fresh install does
+// today (database.go's runMigrations: admin/admin, a new password asked for at the first sign-in; controller,
+// 2026-11-29, F7(d)). Phase 2.2 only says so; 2.4 makes the row in the same transaction.
+const newAdminWords = "sign in with the user name admin and the password admin, and HOPS asks you to choose a new password"
+
 // missingTableWords: what a missing table that its release always has means now (F1).
 var missingTableWords = map[string]string{
-	"users":             "The admin account's table wasn't in the old data, so no admin account was carried",
+	"users":             "The admin account's table wasn't in the old data, so HOPS made a new admin account: " + newAdminWords,
 	"app_settings":      "The settings table wasn't in the old data, so every setting follows HOPS's default",
 	"icon_categories":   "The icon categories' table wasn't in the old data, so none of yours were carried",
 	"icons":             "The icons' table wasn't in the old data, so none of your icons were carried",
@@ -294,7 +299,7 @@ func oldWords(c Change) (string, bool) {
 	case ChangeStatusFresh:
 		return "Status checks start again after the upgrade; Dead links counts from now", true
 	case ChangeNoAdmin:
-		return "There was no admin account in the old data that HOPS could keep", true
+		return "There was no admin account in the old data that HOPS could keep, so HOPS made a new one: " + newAdminWords, true
 	}
 	return "", false
 }
