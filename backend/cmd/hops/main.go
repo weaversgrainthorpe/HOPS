@@ -155,7 +155,14 @@ func run() bool {
 	// A restore staged by the Backups page is applied now, before the
 	// database is opened (never under an open WAL connection). A failure
 	// leaves the current data in place and is shown to the admin as a notice.
-	dbPath := filepath.Join(cfg.DataDir, "hops.db")
+	// The data rework (phase 3.1): in a dev build, the batch-3 switch converts hops.db to the new tables
+	// (dashboards are read from them) and hands the areas not yet switched a copy of the old database; any
+	// other build shows the page saying it can't run yet, until phase 3.12 (rework_switch_*.go).
+	dbPath, storeDB, upgradeOutcome, started := reworkStart(cfg)
+	if !started {
+		return false
+	}
+	defer storeDB.Close()
 	backupManager := openBackupManager(dbPath)
 	if err := database.SweepStaleTempFiles(dbPath); err != nil {
 		slog.Warn("startup sweep", "component", "backup", "error", err)
@@ -369,6 +376,8 @@ func run() bool {
 	// Initialize API router
 	startTime := time.Now()
 	apiRouter, router := api.NewRouter(db, authService, cfg, settingsSvc, startTime, discoveryStore, discoveryOrch, migration)
+	apiRouter.SetStore(storeDB)
+	apiRouter.SetUpgradeOutcome(upgradeOutcome)
 	apiRouter.SetSampleAddProblem(sampleAddErr)
 	apiRouter.SetStatusHealth(statusChecker.Health)
 	apiRouter.SetSyslog(syslogSender)

@@ -119,7 +119,7 @@ func (r *Router) migrationGuard(w http.ResponseWriter, req *http.Request) bool {
 		"status":     http.StatusServiceUnavailable,
 		"kind":       r.migration.Kind,
 		"detail":     detail,
-		"backupHint": migrationHint(r.migration.Kind),
+		"backupHint": r.migrationHintFor(r.migration.Kind),
 	}})
 	return false
 }
@@ -602,6 +602,9 @@ func (r *Router) preUpdateBackup() string {
 // /api/dashboards/{id}/edit-lease (edit_lease.go).
 func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {
 	if !r.migrationGuard(w, req) {
+		return
+	}
+	if r.refuseUnswitchedWrite(w, req) {
 		return
 	}
 	rest := strings.TrimPrefix(req.URL.Path, "/api/dashboards/")

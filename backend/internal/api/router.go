@@ -61,6 +61,10 @@ type Router struct {
 	// 200 cap and its insert are one step (Task 113, F8).
 	iconCatMu     sync.Mutex
 	db            *sql.DB
+	// storeDB: once start-up converted the data (data rework phase 3.1), the new tables dashboards are read
+	// from (tables_read.go); nil until SetStore. upgrade: what that start-up's upgrade left to say.
+	storeDB       *sql.DB
+	upgrade       UpgradeOutcome
 	migration     configdoc.MigrationResult // startup v2→v3 outcome; a failure makes config endpoints return 503
 	authService   *auth.Service
 	config        *config.Config
@@ -751,6 +755,8 @@ func (r *Router) setupRoutes() {
 
 	// Serve preset background images from data/presets directory
 	r.handle("/presets/", r.servePresets)
+	// The admin's own pictures, by fingerprint (data rework phase 3.1, tables_read.go).
+	r.handle(picturesPrefix, r.servePictures)
 
 	// Static file serving (frontend) with SPA support
 	r.handle("/", r.serveSPA)

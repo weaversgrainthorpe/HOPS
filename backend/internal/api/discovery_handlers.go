@@ -91,6 +91,9 @@ func (r *Router) handleDiscoveryScansItem(w http.ResponseWriter, req *http.Reque
 			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		if r.refuseUnswitchedWrite(w, req) {
+			return
+		}
 		r.handlePromoteScan(w, req, scanID)
 	case "results":
 		if len(parts) != 3 || parts[2] == "" {

@@ -376,13 +376,15 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 		}
 	}
 	u.after = append(u.after, removeEarlierCopies(u.ctx, u.db, u.dir, u.df.earlierCopies)...)
-	tidied, err := tidyOldFiles(u.ctx, u.db, u.dir, u.df, u.plan, stoppedAt)
-	u.after = append(u.after, tidied...)
-	if errors.Is(err, errStopped) {
-		return nil
-	}
-	if err != nil {
-		u.after = append(u.after, Change{Kind: ChangeOldFileNotRemoved, Cause: technicalOf(err)})
+	if !keepOldFiles { // the batch-3 switch (dev builds only) keeps them for the areas not yet switched
+		tidied, err := tidyOldFiles(u.ctx, u.db, u.dir, u.df, u.plan, stoppedAt)
+		u.after = append(u.after, tidied...)
+		if errors.Is(err, errStopped) {
+			return nil
+		}
+		if err != nil {
+			u.after = append(u.after, Change{Kind: ChangeOldFileNotRemoved, Cause: technicalOf(err)})
+		}
 	}
 	res.SpaceGivenBack = u.vacuum()
 	// The record that the tidy is done. If it can't be written, the next start tidies again (nothing more to
@@ -452,6 +454,14 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 }
 
 // ---- 1. the form ---------------------------------------------------------------------------------------
+
+// FindForm is which data db holds (FormEmpty, FormNew, or an OldForm), read without changing anything: start-up
+// asks it first, so the batch-3 switch (dev builds only) copies only old-form data. A form HOPS doesn't know is
+// an *UpgradeFailure.
+func FindForm(ctx context.Context, db *sql.DB) (string, error) {
+	form, _, err := findForm(ctx, db)
+	return form, err
+}
 
 // findForm is which data db holds (design §5.1) and, for an old form, its dashboards document. Reading changes
 // nothing; a form HOPS doesn't know is refused.
@@ -1124,7 +1134,7 @@ func tidyAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
 			changes = append(changes, Change{Kind: ChangeOldFileNotRemoved, Old: newPicturesDir, Cause: technicalOf(err)})
 		}
 		changes = append(changes, removeEarlierCopies(ctx, db, dir, names)...)
-		if oldFilesThere(dir) {
+		if !keepOldFiles && oldFilesThere(dir) {
 			got, err := tidyOldFiles(ctx, db, dir, nil, nil, nil)
 			changes = append(changes, got...)
 			if err != nil {

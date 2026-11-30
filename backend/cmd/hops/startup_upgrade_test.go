@@ -1,0 +1,73 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
+)
+
+// What went wrong after a committed conversion is a notice the admin sees, never only a log line; a failure
+// is the start-up page with the upgrade's own words.
+func TestUpgradeOutcomeSaysEverything(t *testing.T) {
+	out := outcomeOf(&store.UpgradeResult{Form: "3.0-3.1", Converted: true,
+		NotRecorded: errors.New("disk I/O error"), TidyNotRecorded: errors.New("database is locked")}, nil, "3.2.0")
+	if out.Failed || len(out.Notices) != 2 {
+		t.Fatalf("%+v", out)
+	}
+	if !strings.Contains(out.Notices[0].Text, "couldn't note what went wrong after the conversion") ||
+		!strings.Contains(out.Notices[1].Text, "tidies up again when it next starts") {
+		t.Fatalf("%+v", out.Notices)
+	}
+	if out := outcomeOf(&store.UpgradeResult{Form: store.FormNew, NewerData: true}, nil, "3.2.0"); !out.Failed ||
+		!strings.Contains(out.Plain, "newer HOPS") {
+		t.Fatalf("newer data: %+v", out)
+	}
+	f := &store.UpgradeFailure{Kind: store.UpgradeFailConvert, What: "The upgrade stopped", BackupHolds: true,
+		Release: "3.2.0", ToDo: "Please report it", Technical: "row 4"}
+	if out := outcomeOf(&store.UpgradeResult{}, f, "3.2.0"); !out.Failed || out.Plain != f.Plain() || out.Detail != "row 4" ||
+		!strings.Contains(out.Plain, `"Before the upgrade to 3.2.0" on Settings › Backups`) {
+		t.Fatalf("failure: %+v", out)
+	}
+	if out := outcomeOf(nil, errors.New("boom"), "3.2.0"); !out.Failed || out.Detail != "boom" || out.Plain == "" {
+		t.Fatalf("other: %+v", out)
+	}
+}
+
+// The one-time copy's fetch names what it can: not a picture's address, a picture that isn't there, a site's
+// error.
+func TestFetchOutsidePicture(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/gone.png":
+			w.WriteHeader(http.StatusGone)
+		case "/broken.png":
+			w.WriteHeader(http.StatusInternalServerError)
+		default:
+			_, _ = w.Write([]byte("bytes"))
+		}
+	}))
+	defer srv.Close()
+	reason := func(addr string) string {
+		err := fetchOutsidePicture(context.Background(), addr, io.Discard)
+		var ff *store.FetchFailed
+		if errors.As(err, &ff) {
+			return ff.Reason
+		}
+		if err != nil {
+			return "error"
+		}
+		return ""
+	}
+	for addr, want := range map[string]string{srv.URL + "/ok.png": "", srv.URL + "/gone.png": "missing",
+		srv.URL + "/broken.png": "site-error", "ftp://files.example.com/x.png": "not-picture"} {
+		if got := reason(addr); got != want {
+			t.Errorf("%s: %q, want %q", addr, got, want)
+		}
+	}
+}

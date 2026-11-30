@@ -106,7 +106,7 @@ func (r *Router) checkStoredData(ctx context.Context, q database.CheckQuerier, e
 	if !configdoc.IsV3(doc) || r.migration.Failed {
 		// Not checked, so "couldn't check", never counted as a problem (review N3).
 		return &database.PlainCheckError{Words: "HOPS couldn't bring its saved dashboards to this version's form when it started, so they weren't checked (" +
-			migrationHint(r.migration.Kind) + ")"}
+			r.migrationHintFor(r.migration.Kind) + ")"}
 	}
 	bg, bgErr := r.loadBackgroundData()
 	if bgErr != nil {

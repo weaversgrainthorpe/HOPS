@@ -168,6 +168,10 @@ func (r *Router) handleConfig(w http.ResponseWriter, req *http.Request) {
 // client saves against it, so an unreadable one is a visible 500, never a
 // silent 0.
 func (r *Router) handleGetConfig(w http.ResponseWriter, req *http.Request) {
+	if r.storeDB != nil {
+		r.handleGetConfigFromTables(w, req)
+		return
+	}
 	stored, view, signedIn, ok := r.loadPublicView(w, req)
 	if !ok {
 		return
@@ -271,6 +275,10 @@ func (r *Router) attachNotices(w http.ResponseWriter, stored configdoc.Obj, view
 func (r *Router) handleConfigDashboard(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodGet {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if r.storeDB != nil {
+		r.handleConfigDashboardFromTables(w, req)
 		return
 	}
 	_, view, _, ok := r.loadPublicView(w, req)
@@ -1354,6 +1362,9 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	if r.refuseUnswitchedWrite(w, req) {
+		return
+	}
 	// It replaces every dashboard: refused while any is being edited.
 	if le := r.anyEditLeaseRefusal("Nothing was reset: ", leaseTokenOf(req)); le != nil {
 		writeAPIError(w, le)
@@ -1823,6 +1834,9 @@ func dashboardLabel(d configdoc.Obj) string {
 func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if r.refuseUnswitchedWrite(w, req) {
 		return
 	}
 	if !r.migrationGuard(w, req) {

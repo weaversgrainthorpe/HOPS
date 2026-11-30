@@ -1,0 +1,178 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/api"
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
+	"github.com/weaversgrainthorpe/HOPS/internal/version"
+)
+
+// The start-up upgrade (data rework phase 3.1; design §5.2): before HOPS serves anything, store.Upgrade
+// converts old data to the new tables, after the safety backup, all or nothing. Every way it can end is
+// said: a refusal or failure on the start-up page (with whether the safety backup holds a copy, and what to
+// do), anything that went wrong after a committed conversion as a notice the admin sees after signing in.
+// Never only a log line.
+
+// upgradeAtStart upgrades the data in db (its data folder dir) for running, and says what happened.
+func upgradeAtStart(ctx context.Context, db *sql.DB, dir, running string, backup store.SafetyBackup, fetch store.Fetch, now int64) api.UpgradeOutcome {
+	if version.Release(running) != "" {
+		form, err := store.FindForm(ctx, db)
+		if err != nil {
+			return failedOutcome(err)
+		}
+		if form == store.FormNew {
+			if out, stop := newFormVersionCheck(ctx, db, running); stop {
+				return out
+			}
+		}
+	}
+	res, err := store.Upgrade(ctx, db, dir, running, backup, fetch, now)
+	out := outcomeOf(res, err, running)
+	if err == nil && !out.Failed && res.Form == store.FormNew {
+		if n, ok := recordRunning(ctx, db, running); !ok {
+			out.Notices = append(out.Notices, n)
+		}
+	}
+	return out
+}
+
+// outcomeOf is what the upgrade's answer means for the admin: a failure on the start-up page; what went
+// wrong after a committed conversion as a notice.
+func outcomeOf(res *store.UpgradeResult, err error, running string) api.UpgradeOutcome {
+	if err != nil {
+		return failedOutcome(err)
+	}
+	var out api.UpgradeOutcome
+	if res.NewerData { // checked before the upgrade; kept so the store's own answer is never dropped
+		return newerDataOutcome(running, "", "the store found data last used by a newer HOPS")
+	}
+	if res.Converted {
+		slog.Info("converted the data to its new form", "component", "upgrade", "from", res.Form, "listed", res.Listed)
+	}
+	if res.NotRecorded != nil {
+		slog.Error("after the upgrade, what went wrong couldn't be listed", "component", "upgrade", "error", res.NotRecorded)
+		out.Notices = append(out.Notices, api.UpgradeNotice{ID: "upgrade-not-recorded", Text: fmt.Sprintf(notRecordedText,
+			plainerr.Reason(res.NotRecorded))})
+	}
+	if res.TidyNotRecorded != nil {
+		slog.Error("couldn't record that the upgrade's tidy-up is done", "component", "upgrade", "error", res.TidyNotRecorded)
+		out.Notices = append(out.Notices, api.UpgradeNotice{ID: "upgrade-tidy-not-recorded", Text: fmt.Sprintf(tidyNotRecordedText,
+			plainerr.Reason(res.TidyNotRecorded))})
+	}
+	return out
+}
+
+// The words of the notices and refusals (plain words, R4; what and what to do, R5).
+const (
+	notRecordedText = "HOPS converted your data and it is in use, but it couldn't note what went wrong after the " +
+		"conversion (%s), so some old files may still be in its data folder. Check that the disk HOPS keeps its " +
+		"data on has room."
+	tidyNotRecordedText = "HOPS couldn't note that it finished tidying up after converting your data (%s), so it " +
+		"tidies up again when it next starts; nothing more is removed. Check that the disk HOPS keeps its data on " +
+		"has room."
+	versionNotRecordedText = "HOPS couldn't note that version %s now uses this data (%s). Check that the disk HOPS " +
+		"keeps its data on has room."
+	// noNewFormBackupText (controller, 2026-11-30, Q2): phase 3.6 builds the new form's safety backup and removes
+	// this refusal. The old backup maker is never used on new-form data: its copy would keep the admin's
+	// password (R17).
+	noNewFormBackupText = "This HOPS (%s) is newer than the HOPS that last used this data (%s), so it must make a " +
+		"safety backup before using it, but this preview build can't take a safety backup of converted data yet. " +
+		"HOPS didn't change your data. Start the HOPS that last used this data again"
+	unknownRecordText = "HOPS couldn't tell which HOPS last used this data (it recorded %q), so it would make a " +
+		"safety backup first, but this preview build can't take a safety backup of converted data yet. HOPS didn't " +
+		"change your data. Start the HOPS that last used this data again"
+	newerDataText = "This data was last used by a newer HOPS%s, so this HOPS (%s) didn't change it. Start the newer " +
+		"HOPS again"
+)
+
+// newFormVersionCheck is Task 199's version check on the new form, from data_facts: the same release again
+// goes ahead; a newer HOPS's data is refused, nothing touched; a release change would need the safety backup
+// of new-form data, which this build can't take yet, so it is refused too (Q2). stop: refused, out says why.
+func newFormVersionCheck(ctx context.Context, db *sql.DB, running string) (api.UpgradeOutcome, bool) {
+	f, err := store.ReadDataFacts(ctx, db)
+	if err != nil {
+		return failedOutcome(err), true
+	}
+	c, err := version.CompareRelease(running, f.LastRunVersion)
+	switch {
+	case err != nil:
+		return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(unknownRecordText, f.LastRunVersion),
+			Detail: "data_facts.last_run_version " + f.LastRunVersion + ": " + err.Error()}, true
+	case c < 0:
+		return newerDataOutcome(running, f.LastRunVersion, "data_facts.last_run_version "+f.LastRunVersion), true
+	case c > 0:
+		return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(noNewFormBackupText, version.Release(running),
+			version.Release(f.LastRunVersion)), Detail: "data_facts.last_run_version " + f.LastRunVersion + ", this HOPS " +
+			running + ": a release change on the new form needs its safety backup (phase 3.6)"}, true
+	}
+	return api.UpgradeOutcome{}, false
+}
+
+// recordRunning records running as the build that last used the data, when it is another build of the same
+// release (Task 199's record, now in data_facts). ok false: it couldn't, and n says so.
+func recordRunning(ctx context.Context, db *sql.DB, running string) (n api.UpgradeNotice, ok bool) {
+	f, err := store.ReadDataFacts(ctx, db)
+	if err == nil && f.LastRunVersion == running {
+		return n, true
+	}
+	if err == nil {
+		f.LastRunVersion = running
+		err = store.WriteDataFacts(ctx, db, *f)
+	}
+	if err == nil {
+		return n, true
+	}
+	slog.Error("couldn't record which HOPS uses this data", "component", "upgrade", "error", err)
+	return api.UpgradeNotice{ID: "upgrade-version-not-recorded", Text: fmt.Sprintf(versionNotRecordedText, running,
+		plainerr.Reason(err))}, false
+}
+
+func newerDataOutcome(running, last, detail string) api.UpgradeOutcome {
+	named := ""
+	if last != "" {
+		named = " (" + last + ")"
+	}
+	return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(newerDataText, named, running), Detail: detail}
+}
+
+// failedOutcome is a refused or failed upgrade as the start-up page says it: the upgrade's own words.
+func failedOutcome(err error) api.UpgradeOutcome {
+	var uf *store.UpgradeFailure
+	if errors.As(err, &uf) {
+		slog.Error("the upgrade didn't happen; HOPS shows why on its start page", "component", "upgrade", "kind", uf.Kind, "error", uf.Detail())
+		return api.UpgradeOutcome{Failed: true, Plain: uf.Plain(), Detail: uf.Detail()}
+	}
+	slog.Error("the upgrade couldn't run", "component", "upgrade", "error", err)
+	plain := "HOPS couldn't check its data before starting, so it didn't change anything. Details say why"
+	var p interface{ Plain() string }
+	if errors.As(err, &p) {
+		plain = p.Plain()
+	}
+	return api.UpgradeOutcome{Failed: true, Plain: plain, Detail: err.Error()}
+}
+
+// fetchOutsidePicture is the one-time copy's fetch (tenet 10): HOPS's guarded lookup client, streamed (never
+// whole in memory). An address that isn't a picture's, and a site's answer that the picture isn't there or
+// an error, are named failures; anything else is "couldn't reach it" (store.Fetch).
+func fetchOutsidePicture(ctx context.Context, address string, w io.Writer) error {
+	status, err := discovery.StreamPicture(ctx, address, w, nil)
+	switch {
+	case errors.Is(err, discovery.ErrLookupAddress):
+		return &store.FetchFailed{Reason: "not-picture", Detail: err.Error()}
+	case err != nil:
+		return err
+	case status == 404 || status == 410:
+		return &store.FetchFailed{Reason: "missing", Detail: fmt.Sprintf("the site answered %d", status)}
+	case status < 200 || status > 299:
+		return &store.FetchFailed{Reason: "site-error", Detail: fmt.Sprintf("the site answered %d", status)}
+	}
+	return nil
+}
