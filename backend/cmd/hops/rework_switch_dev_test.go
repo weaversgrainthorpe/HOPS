@@ -5,9 +5,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"image"
 	"image/png"
-	"database/sql"
 	"io"
 	"os"
 	"path/filepath"
@@ -126,6 +126,34 @@ func TestSwitchFreshInstall(t *testing.T) {
 	dashes, _ := doc["dashboards"].([]any)
 	if n := dashboardsIn(t, sw.Store); n == 0 || n != len(dashes) {
 		t.Fatalf("new %d, old %d", n, len(dashes))
+	}
+}
+
+// A data folder given only a few settings before its first start (the test harness's port): a fresh install,
+// its settings kept.
+func TestSwitchFreshInstallWithSettingsFirst(t *testing.T) {
+	dir := t.TempDir()
+	db, err := database.Open(filepath.Join(dir, "hops.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME);
+INSERT INTO app_settings (key, value) VALUES ('server.port', '18123')`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	sw := runSwitch(t, dir, "3.2.0")
+	if sw.Unsafe != nil || sw.Outcome.Failed || dashboardsIn(t, sw.Store) == 0 {
+		t.Fatalf("%+v %+v", sw.Unsafe, sw.Outcome)
+	}
+	old, err := database.Open(sw.OldPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	var port string
+	if err := old.QueryRow(`SELECT value FROM app_settings WHERE key = 'server.port'`).Scan(&port); err != nil || port != "18123" {
+		t.Fatalf("the old code's copy lost the setting: %q %v", port, err)
 	}
 }
 

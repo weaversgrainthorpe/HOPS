@@ -59,8 +59,8 @@ type Router struct {
 	bgMu sync.Mutex
 	// iconCatMu serialises adding an icon category, so its count against the
 	// 200 cap and its insert are one step (Task 113, F8).
-	iconCatMu     sync.Mutex
-	db            *sql.DB
+	iconCatMu sync.Mutex
+	db        *sql.DB
 	// storeDB: once start-up converted the data (data rework phase 3.1), the new tables dashboards are read
 	// from (tables_read.go); nil until SetStore. upgrade: what that start-up's upgrade left to say.
 	storeDB       *sql.DB

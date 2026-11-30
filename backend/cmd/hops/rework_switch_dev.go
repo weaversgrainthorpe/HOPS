@@ -77,8 +77,10 @@ func reworkSwitch(ctx context.Context, dir, running string, now int64, bm *datab
 	}
 	sw.Store = db
 	form, err := store.FindForm(ctx, db)
-	if err == nil && form == store.FormEmpty {
-		// A fresh install: old code's normal fresh data first (the Sample, the admin), then as any other.
+	if (err == nil && form == store.FormEmpty) || (err != nil && notYetMade(db)) {
+		// A fresh install: old code's normal fresh data first (the Sample, the admin), then as any other. That
+		// includes a data folder given only a few settings before its first start (as the test harness does:
+		// the port), which old code would have filled in the same way.
 		if err := database.Migrate(db, newPath); err != nil {
 			_ = db.Close() // nothing kept: start-up stops
 			return sw, err
@@ -142,4 +144,12 @@ func noOldCopy(newPath, why string) *database.UnsafeStartError {
 func exists(path string) bool {
 	_, err := os.Lstat(path)
 	return err == nil
+}
+
+// notYetMade: db holds none of a HOPS's data, old or new (no dashboards document, no new tables): only tables
+// set up before the first start, such as a few settings.
+func notYetMade(db *sql.DB) bool {
+	var n int
+	err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('config', 'dashboards', 'data_facts')`).Scan(&n)
+	return err == nil && n == 0
 }

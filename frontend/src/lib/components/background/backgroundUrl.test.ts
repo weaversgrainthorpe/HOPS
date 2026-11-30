@@ -14,10 +14,10 @@ describe('cssUrl', () => {
 });
 
 describe('isSafeBackgroundUrl', () => {
-  it.each(['/backgrounds/x.jpg', '/presets/x.jpg', 'https://a.example/x.jpg', 'http://a.example/x (1).jpg'])('allows %j', (u) => {
+  it.each(['/backgrounds/x.jpg', '/presets/x.jpg', '/pictures/' + 'ab'.repeat(32) + '.jpg', 'https://a.example/x.jpg', 'http://a.example/x (1).jpg'])('allows %j', (u) => {
     expect(isSafeBackgroundUrl(u)).toBe(true);
   });
-  it.each(['/api/config', '/', '/backgroundsx/a.jpg', '/backgrounds/../api/x', '/presets/%2e%2e/api', '//a.example/x.jpg', 'javascript:alert(1)', ' /backgrounds/a.jpg', 'data:image/png;base64,AA'])('refuses %j', (u) => {
+  it.each(['/api/config', '/', '/backgroundsx/a.jpg', '/backgrounds/../api/x', '/presets/%2e%2e/api', '/pictures/../hops.db', '//a.example/x.jpg', 'javascript:alert(1)', ' /backgrounds/a.jpg', 'data:image/png;base64,AA'])('refuses %j', (u) => {
     expect(isSafeBackgroundUrl(u)).toBe(false);
   });
 });
