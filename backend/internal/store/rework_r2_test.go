@@ -173,3 +173,47 @@ func TestUpgradeFileAppearedSinceReading(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// N2 on the resume path: a start stopped after the commit; the next start (the new form, the tidy not yet
+// recorded) removes the earlier try's copy nothing uses, as the first start would have, before giving the space
+// back; a copy HOPS keeps stays.
+func TestResumedTidyRemovesUnusedEarlierCopies(t *testing.T) {
+	shortBudget(t)
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	unused := pngBytes("an earlier try's copy nothing uses now")
+	name := fingerprint(unused) + ".png"
+	in.put("pictures/"+name, unused)
+	upgradeStepForTest = func(s string, _ querier) error {
+		if s == stepCommit {
+			return errors.New("stopped")
+		}
+		return nil
+	}
+	t.Cleanup(func() { upgradeStepForTest = nil })
+	in.mustUpgrade()
+	if !in.exists("pictures/" + name) {
+		t.Fatal("removed before the stop: the test proves nothing")
+	}
+	upgradeStepForTest = nil
+	var order []string
+	vacuumForTest = func() error {
+		if in.exists("pictures/" + name) {
+			order = append(order, "vacuum before the copy was removed")
+		}
+		return nil
+	}
+	t.Cleanup(func() { vacuumForTest = nil })
+	res := in.mustUpgrade()
+	if res.Form != FormNew {
+		t.Fatalf("%+v", res)
+	}
+	if in.exists("pictures/" + name) {
+		t.Fatal("the resumed tidy left the unused earlier copy")
+	}
+	if len(order) != 0 {
+		t.Fatal(order)
+	}
+	if !in.exists("pictures/" + fingerprint(mineIcon) + ".png") {
+		t.Fatal("a copy HOPS keeps was removed")
+	}
+}

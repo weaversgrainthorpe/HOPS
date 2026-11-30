@@ -749,6 +749,25 @@ func removeEarlierCopies(ctx context.Context, q querier, dir string, names []str
 	return out
 }
 
+// earlierCopiesIn names the files in dir's pictures/ named as HOPS names its copies, for a later start resuming
+// the tidy (2.3's read is gone by then); none when there is no pictures/ folder.
+func earlierCopiesIn(dir string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(dir, newPicturesDir))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, failure(dataFolderUnreadable, "reading "+newPicturesDir, err)
+	}
+	var names []string
+	for _, e := range entries {
+		if isEarlierCopy(e) {
+			names = append(names, e.Name())
+		}
+	}
+	return names, nil
+}
+
 // errStopped: a test stopped the tidy partway (upgradeStepForTest).
 var errStopped = errors.New("stopped by a test")
 
@@ -1099,6 +1118,12 @@ func tidyAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
 		return err
 	}
 	if !tidied {
+		// In the first start's order (review r2, N2): an earlier try's unused copies, the old files, the space.
+		names, err := earlierCopiesIn(dir)
+		if err != nil {
+			changes = append(changes, Change{Kind: ChangeOldFileNotRemoved, Old: newPicturesDir, Cause: technicalOf(err)})
+		}
+		changes = append(changes, removeEarlierCopies(ctx, db, dir, names)...)
 		if oldFilesThere(dir) {
 			got, err := tidyOldFiles(ctx, db, dir, nil, nil, nil)
 			changes = append(changes, got...)

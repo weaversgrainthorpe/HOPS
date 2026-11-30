@@ -110,6 +110,8 @@ func oldFileWords(rel string) string {
 	switch {
 	case rel == "":
 		return "some old files it no longer uses in its data folder"
+	case rel == newPicturesDir:
+		return "the unused earlier copies of pictures in HOPS's pictures folder"
 	case parts[0] == newPicturesDir && len(parts) == 2 && pictureFileName.MatchString(parts[1]):
 		return "an unused earlier copy of a picture in HOPS's pictures folder"
 	case rel == oldBackgroundsList:
