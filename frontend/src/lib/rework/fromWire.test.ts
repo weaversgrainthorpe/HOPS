@@ -302,10 +302,11 @@ describe('the save adapter (removed in 3.2b)', () => {
 
   const base = (extra: Obj = {}): Obj => ({ id: 'd', name: 'D', path: '/d', position: 3, revision: 4, tabs: [], ...extra });
 
-  it('applies the settings changes: a value is set, null follows the global one again', () => {
-    const d = base({ settings: { statusCheckIntervalMinutes: 5, editIdleTimeoutMinutes: 9 } });
-    const { dashboard } = dashboardToWire(d, { editIdleTimeoutMinutes: null, statusCheckTimeoutSeconds: '20', animatedFolderBackgrounds: false });
-    expect(dashboard.settings).toEqual({ statusCheckIntervalMinutes: 5, statusCheckTimeoutSeconds: 20, animatedFolderBackgrounds: false });
+  it('sends the dashboard\'s own settings as the page holds them (the wire form)', () => {
+    const d = base({ settings: { statusCheckIntervalMinutes: 5, animatedFolderBackgrounds: false } });
+    const { dashboard } = dashboardToWire(d);
+    expect(dashboard.settings).toEqual({ statusCheckIntervalMinutes: 5, animatedFolderBackgrounds: false });
+    expect(dashboardToWire(base()).dashboard.settings).toBeUndefined();
     expect(dashboard).toMatchObject({ position: 3, revision: 4, adminOnly: false });
   });
 

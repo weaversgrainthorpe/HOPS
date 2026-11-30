@@ -95,7 +95,7 @@ const todaysDashboard: Omit<Required<LayoutDashboard>, 'partial' | 'signedOutVie
 describe('every field a save sends is one the server knows (the generated wire types)', () => {
   it('the editor\'s every field, as the save adapter sends it', () => {
     const d = { ...todaysDashboard, header: todaysHeader, settings: todaysSettings } as unknown as Obj;
-    const { dashboard: tree } = dashboardToWire(d, { statusCheckIntervalMinutes: 9 });
+    const { dashboard: tree } = dashboardToWire(d);
     expect(unknownKeys('dashboard', JSON.parse(JSON.stringify(tree)))).toEqual([]);
     // The proof can see what it vouches for: every level is in the tree it checked.
     const text = JSON.stringify(tree);

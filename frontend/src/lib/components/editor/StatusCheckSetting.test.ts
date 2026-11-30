@@ -70,7 +70,7 @@ afterEach(() => {
 // by default the same as the server's `base`.
 function withF1(over: Partial<FolderNode> = {}, x: Record<string, unknown> = {}, dashGate = base !== 'fail' && base.override === false ? false : null) {
   const d = home();
-  d.settings = { statusChecksEnabled: dashGate };
+  d.settings = dashGate === false ? { statusChecksEnabled: false } : {};
   d.tabs[0].root.children[2] = folder('f1', p(0, 2, 8, 6), [tile('x', p(0, 0), x)], over);
   setLayout([d]);
   startSession();

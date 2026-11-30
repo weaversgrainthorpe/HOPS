@@ -433,16 +433,17 @@ describe('deleteDashboard', () => {
 });
 
 describe('saveDashboardDetails with settings: one write (review M-2)', () => {
-  it('the dialog\'s settings changes go in the same revision-checked PUT; only what changed is sent', async () => {
+  it('the dialog\'s settings changes go inside the dashboard, in the same revision-checked PUT', async () => {
     const full = dash('a', 3, { tabs: [{ id: 't', name: 'T', root: { columns: 24, children: [] } }], settings: { statusCheckTimeoutSeconds: 20 } });
     config.set(makeConfig(full, dash('b', 7)));
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: doc({ ...full, revision: 4 }, dash('b', 7)) });
     await saveDashboardDetails('a', { settings: { statusChecksEnabled: false, statusCheckTimeoutSeconds: 20 } });
     expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
-    const [, sent, rev, opts] = vi.mocked(api.saveDashboardV3).mock.calls[0];
+    const call = vi.mocked(api.saveDashboardV3).mock.calls[0];
+    expect(call.length).toBe(3);
+    const [, sent, rev] = call;
     expect(rev).toBe(3);
-    expect(opts).toEqual({ settings: { statusChecksEnabled: false } });
-    expect((sent.settings as Record<string, unknown>).statusChecksEnabled).toBe(false);
+    expect(sent.settings).toEqual({ statusCheckTimeoutSeconds: 20, statusChecksEnabled: false });
   });
 
   it('a migration failure is routed to migrationFailure and leaves the store alone', async () => {

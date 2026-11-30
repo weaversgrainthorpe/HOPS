@@ -53,7 +53,7 @@
   }: Props = $props();
 
   type Key = Exclude<keyof DashboardSettings, 'statusChecksEnabled'>;
-  type Value = string | number | boolean;
+  type Value = number | boolean;
   type Kind = 'bool' | 'int';
 
   // `unit` is shown after the box. `zeroOff`: 0 means off, so it is a tick box that turns it on, and
@@ -91,8 +91,7 @@
 
   function normalize(kind: Kind, v: unknown): Value {
     if (kind === 'bool') return v === true || v === 'true';
-    if (kind === 'int') return Number(v);
-    return String(v);
+    return Number(v);
   }
 
   async function load() {
@@ -208,8 +207,8 @@
 
   // Only changed keys: a value for a newly-set/edited override, an explicit
   // null for a reset. Untouched keys are absent (server merge semantics).
-  function buildChanges(): Partial<Record<keyof DashboardSettings, Value | null>> {
-    const changes: Partial<Record<keyof DashboardSettings, Value | null>> = {};
+  function buildChanges(): SettingsChanges {
+    const changes: SettingsChanges = {};
     if (!original) return changes;
     // Disabled is stored as false; Enabled removes the override. An unchanged (or invalid) value is kept.
     if (gate !== originalGate && gate !== 'invalid') changes.statusChecksEnabled = gate === 'disabled' ? false : null;

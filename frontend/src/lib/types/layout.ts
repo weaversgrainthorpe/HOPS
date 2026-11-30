@@ -1,5 +1,6 @@
 import type { Background, Entry } from './index';
 import type { DateStyle } from '$lib/utils/dateTime';
+import type { DashSettings } from '$lib/generated/wire';
 import type { FolderMinimisedIcon, ItemSize, FolderShape, TextColorMode, ItemSizing, TabPosition } from '$lib/generated/lists';
 
 /*
@@ -138,6 +139,8 @@ export interface LayoutDashboard {
   adminOnly?: boolean;
   /** Dashboard background; missing or inherit form = the global one. */
   background?: Background;
+  /** The dashboard's own settings: each absent = follow the global setting (statusChecksEnabled: absent or false, decision 7). */
+  settings?: DashSettings;
   /**
    * New item size (the dashboard dialog's Settings): the size of tiles and folders added from now on.
    * Missing = Medium. Existing items, duplicates and pastes keep their own size.

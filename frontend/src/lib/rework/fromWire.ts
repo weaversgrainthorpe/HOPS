@@ -257,20 +257,16 @@ function backgroundFromWire(b: Background | undefined, pics: Pics): Obj | undefi
 
 // ---- the way out: today's in-memory shape → the wire form, for a save (phase 3.2a; removed in 3.2b) ----------
 
-/** Changes to a dashboard's own settings (absent key = unchanged, null = back to following the global one). */
-export type SettingsChangesIn = Partial<Record<keyof DashSettings, string | number | boolean | null>>;
-
 /** A dashboard the adapter couldn't put into the wire form: said in plain words, nothing is sent. */
 export class WireSaveError extends Error {}
 
 /**
- * Today's in-memory dashboard as the design §4.1 tree, with `changes` to its own settings applied, ready for
- * PUT /api/dashboards/{id}. Every value is passed as it is: what another choice hides is dropped and said by the
+ * Today's in-memory dashboard as the design §4.1 tree, ready for PUT /api/dashboards/{id}. Every value is passed as it is: what another choice hides is dropped and said by the
  * server (decision 4). Only what the wire form can't hold at all is left out here and said in `dropped` (a hidden
  * header left text; a picture kept under "use what's behind"). A picture whose address this page can't turn
  * back into its pointer (one picked from a list not yet moved to the new storage) refuses the save, saying which.
  */
-export function dashboardToWire(d: Obj, changes?: SettingsChangesIn): { dashboard: Dashboard; dropped: string[] } {
+export function dashboardToWire(d: Obj): { dashboard: Dashboard; dropped: string[] } {
   const dropped: string[] = [];
   const name = typeof d.name === 'string' ? d.name : '';
   const where = name.trim() ? `the dashboard "${name}"` : 'the dashboard';
@@ -282,8 +278,8 @@ export function dashboardToWire(d: Obj, changes?: SettingsChangesIn): { dashboar
   if (typeof d.newItemSize === 'string' && d.newItemSize) out.newItemSize = d.newItemSize;
   const header = headerToWire(d.header as Obj | undefined, where, dropped);
   if (header) out.header = header;
-  const settings = settingsToWire(d.settings as Obj | undefined, changes);
-  if (settings) out.settings = settings;
+  // The dashboard's own settings are held in the wire form already (phase 3.2b step 3).
+  if (d.settings && Object.keys(d.settings as Obj).length) out.settings = { ...(d.settings as DashSettings) };
   const bg = backgroundToWire(d.background as Obj | undefined, where, dropped);
   if (bg) out.background = bg;
   out.tabs = (Array.isArray(d.tabs) ? (d.tabs as Obj[]) : []).map((t) => tabToWire(t, dropped));
@@ -301,20 +297,6 @@ function headerToWire(h: Obj | undefined, where: string, dropped: string[]): Das
   else if (own) out.title = 'own';
   if (own) out.titleText = own; // with "no title", the server drops it and says so
   return Object.keys(out).length ? out : undefined;
-}
-
-const SETTING_KEYS = ['statusChecksEnabled', 'statusCheckIntervalMinutes', 'statusCheckTimeoutSeconds', 'editIdleTimeoutMinutes',
-  'animatedFolderBackgrounds'] as const;
-
-function settingsToWire(stored: Obj | undefined, changes: SettingsChangesIn | undefined): DashSettings | undefined {
-  const out: Record<string, unknown> = {};
-  for (const k of SETTING_KEYS) {
-    const v = changes && k in changes ? changes[k] : stored?.[k];
-    if (v === null || v === undefined || v === '') continue;
-    if (k === 'statusChecksEnabled' || k === 'animatedFolderBackgrounds') out[k] = v === true || v === 'true';
-    else out[k] = typeof v === 'number' ? v : Number(v);
-  }
-  return Object.keys(out).length ? (out as DashSettings) : undefined;
 }
 
 /** The pointer a picture's address stands for, or a WireSaveError saying which picture. */

@@ -31,7 +31,7 @@ import { logError, errorReason, errorReasonInline } from '$lib/utils/errors';
 import { refreshStatusBase, refreshAllStatusBases } from './statusCheckBase';
 import { refreshAllStatuses } from './status';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
-import { withLook, settingsChanges, type DashboardLook } from '$lib/editor/dashboardLook';
+import { withLook, sameSettings, type DashboardLook } from '$lib/editor/dashboardLook';
 import { dateStyle, dateStyleValue, setHopsTimeZone, zoneProblem } from '$lib/utils/dateTime';
 import { countWords, formatCount } from '$lib/utils/formatCount';
 
@@ -1037,11 +1037,10 @@ export async function saveDashboardDetails(id: string, look: DashboardLook): Pro
     const next = withLook(d, look);
     if (next === d) return false;
     assertLayoutForm();
-    // The dashboard's own settings changed in the dialog go in the same write (one revision).
-    const settings = settingsChanges(d, next);
-    const changed = Object.keys(settings).length > 0;
+    // The dashboard's own settings changed in the dialog are in `next`: the same write (one revision).
+    const changed = !sameSettings(d.settings, next.settings);
     try {
-      const resp = changed ? await saveDashboardV3(id, next, d.revision, { settings }) : await saveDashboardV3(id, next, d.revision);
+      const resp = await saveDashboardV3(id, next, d.revision);
       applySavedLayout(resp);
       // The editing dialogs and the blocked-checks report read this dashboard's status-check gate.
       if (changed) void refreshStatusBase(id);

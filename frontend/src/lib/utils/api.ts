@@ -1,6 +1,6 @@
 // The data rework's read adapter (phase 3.1; removed in 3.2): the wire answer as today's document.
 import { configFromWire, dashboardAnswerFromWire, dashboardToWire } from '$lib/rework/fromWire';
-import { READ_FORMAT } from '$lib/generated/wire';
+import { READ_FORMAT, type DashSettings } from '$lib/generated/wire';
 import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE, developerRefusalText } from './answerText';
 import type { Config, DashboardSettings } from '$lib/types';
 import type { LayoutDoc, LayoutDashboard } from '$lib/types/layout';
@@ -901,15 +901,13 @@ const LEFT_OUT_LEAD = 'Saved. HOPS left out settings that other choices hide, so
  * when present; a response without one is passed on without it so the caller can mark the held layout stale
  * rather than trust it. `warning` says what the save left out (settings other choices hide) and any backup
  * not taken first.
- *
- * `opts.settings`: changes to the dashboard's own settings (absent key = unchanged, null = reset to
- * inherit), saved in the SAME write (the editor's draft holds them), inside the dashboard sent.
+ * The dashboard's own settings travel inside it (`settings`).
  */
 export async function saveDashboardV3(
   id: string,
   dashboard: LayoutDashboard,
   revision: number,
-  opts: { settings?: SettingsChanges; leaseToken?: string } = {}
+  opts: { leaseToken?: string } = {}
 ): Promise<{ revision: number; warning?: string } & FreshLayout> {
   // Never an index entry or anything else without its content: it would replace the real one.
   if (dashboard?.partial === true || !Array.isArray(dashboard?.tabs)) {
@@ -923,7 +921,7 @@ export async function saveDashboardV3(
   }
   // What the wire form can't hold is left out here and said with the server's own words (a WireSaveError,
   // thrown before anything is sent, says which picture this page can't name yet).
-  const wire = dashboardToWire(dashboard as unknown as Record<string, unknown>, opts.settings);
+  const wire = dashboardToWire(dashboard as unknown as Record<string, unknown>);
   const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}`, {
     method: 'PUT',
     // The edit session's own save carries its lease token (the server refuses anyone else's).
@@ -1157,7 +1155,8 @@ export interface DashboardSettingsResponse {
 }
 
 /** Changes to a dashboard's own settings: absent key = unchanged, null = reset to inherit. */
-export type SettingsChanges = Partial<Record<keyof DashboardSettings, string | number | boolean | null>>;
+/** The Edit dashboard dialog's changes to the dashboard's own settings: absent = unchanged, null = back to following the global one. */
+export type SettingsChanges = Partial<Record<keyof DashSettings, number | boolean | null>>;
 
 /** GET /api/dashboards/{id}/settings: overrides (null = inherit) + effective values. */
 export async function getDashboardSettings(id: string): Promise<DashboardSettingsResponse> {

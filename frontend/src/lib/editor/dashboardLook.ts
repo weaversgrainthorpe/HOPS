@@ -7,8 +7,9 @@ import type { Background, HeaderConfig } from '$lib/types';
 import type { ItemSize, LayoutDashboard } from '$lib/types/layout';
 import { sizeOf } from '$lib/layout/geometry';
 import type { SettingsChanges } from '$lib/utils/api';
+import type { DashSettings } from '$lib/generated/wire';
 
-/** The dashboard's own settings (overrides of the global ones), as stored in `settings`. */
+/** The dashboard's own settings (overrides of the global ones), as held in `settings`. */
 export const DASHBOARD_SETTING_KEYS = [
   'statusChecksEnabled', 'statusCheckIntervalMinutes', 'statusCheckTimeoutSeconds', 'editIdleTimeoutMinutes', 'animatedFolderBackgrounds'
 ] as const;
@@ -30,23 +31,21 @@ export interface DashboardLook {
   adminOnly?: boolean;
 }
 
-function settingsOf(d: LayoutDashboard): Record<string, unknown> {
-  const s = d.settings;
-  return s && typeof s === 'object' && !Array.isArray(s) ? (s as Record<string, unknown>) : {};
+/** The dashboard's own settings with the dialog's `changes` applied (null: back to following the global one). */
+function settingsWith(stored: DashSettings | undefined, changes: SettingsChanges): DashSettings | undefined {
+  const out: Record<string, number | boolean> = { ...(stored ?? {}) };
+  for (const k of DASHBOARD_SETTING_KEYS) {
+    if (!(k in changes)) continue;
+    const v = changes[k];
+    if (v === null || v === undefined) delete out[k];
+    else out[k] = v;
+  }
+  return Object.keys(out).length ? (out as DashSettings) : undefined;
 }
 
-/**
- * What changed in the dashboard's own settings from `from` to `to` (the edit session's saved
- * dashboard and its draft): each changed key with its new value (null = inherit). Empty: none.
- */
-export function settingsChanges(from: LayoutDashboard, to: LayoutDashboard): SettingsChanges {
-  const a = settingsOf(from);
-  const b = settingsOf(to);
-  const out: SettingsChanges = {};
-  for (const k of DASHBOARD_SETTING_KEYS) {
-    if (canonical(a[k] ?? null) !== canonical(b[k] ?? null)) out[k] = (b[k] ?? null) as string | number | boolean | null;
-  }
-  return out;
+/** Whether two dashboards' own settings are the same (whatever the key order). */
+export function sameSettings(a: DashSettings | undefined, b: DashSettings | undefined): boolean {
+  return canonical(a ?? {}) === canonical(b ?? {});
 }
 
 /** A JSON copy: no shared references with the dialog's own state. */
@@ -76,10 +75,8 @@ export function withLook(dd: LayoutDashboard, look: DashboardLook): LayoutDashbo
   const keepSize = look.newItemSize === undefined;
   const size = keepSize ? sizeOf(dd.newItemSize) : look.newItemSize!;
   const sizeSame = sizeOf(dd.newItemSize) === size && (keepSize || size !== 'medium' || dd.newItemSize === undefined);
-  const settings = look.settings && Object.keys(look.settings).length > 0
-    ? { ...Object.fromEntries(DASHBOARD_SETTING_KEYS.map((k) => [k, settingsOf(dd)[k] ?? null])), ...plain(look.settings) }
-    : undefined;
-  const settingsSame = !settings || DASHBOARD_SETTING_KEYS.every((k) => canonical(settingsOf(dd)[k] ?? null) === canonical(settings[k] ?? null));
+  const settings = look.settings ? settingsWith(dd.settings, look.settings) : dd.settings;
+  const settingsSame = sameSettings(dd.settings, settings);
   const adminOnly = look.adminOnly ?? dd.adminOnly === true;
   const adminOnlySame = adminOnly === (dd.adminOnly === true);
   if (
@@ -92,7 +89,10 @@ export function withLook(dd: LayoutDashboard, look: DashboardLook): LayoutDashbo
     if (adminOnly) next.adminOnly = true;
     else delete next.adminOnly;
   }
-  if (!settingsSame) next.settings = settings;
+  if (!settingsSame) {
+    if (settings) next.settings = settings;
+    else delete next.settings;
+  }
   if ('header' in look) next.header = h;
   if ('background' in look) next.background = b;
   if (!keepSize) {

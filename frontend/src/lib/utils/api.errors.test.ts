@@ -183,10 +183,10 @@ describe('dashboard writes', () => {
     expect(JSON.parse(init.body as string)).toEqual({ format: READ_FORMAT, dashboard: dashboardToWire(dash as any).dashboard, revision: 3 });
   });
 
-  it('saveDashboardV3 sends the settings changes inside the dashboard, and says what the save left out', async () => {
+  it('saveDashboardV3 sends the dashboard\'s own settings inside it, and says what the save left out', async () => {
     respond(200, { revision: 4, warning: 'Saved. HOPS left out settings that other choices hide, so they no longer apply: x.' });
-    const withHeader = { ...dash, header: { leftText: 'Hi', showLeft: false } } as typeof dash;
-    const r = await saveDashboardV3('a', withHeader, 3, { settings: { statusCheckIntervalMinutes: 5 } });
+    const withHeader = { ...dash, header: { leftText: 'Hi', showLeft: false }, settings: { statusCheckIntervalMinutes: 5 } } as typeof dash;
+    const r = await saveDashboardV3('a', withHeader, 3);
     const [, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
     expect(JSON.parse(init.body as string).dashboard.settings).toEqual({ statusCheckIntervalMinutes: 5 });
     // One sentence, one wording, starting "Saved." (3.2a review #4).

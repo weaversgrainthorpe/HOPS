@@ -5,7 +5,6 @@ import { saveDashboardV3, undoTransfer, httpStatusOf, outcomeUnknown, ConflictEr
 import { importProblems } from '$lib/utils/importResult';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { TreeOpError } from '$lib/editor/treeOps';
-import { settingsChanges } from '$lib/editor/dashboardLook';
 import { boundsProblem } from '$lib/editor/bounds';
 import {
   layoutDoc,
@@ -946,17 +945,11 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
   }
   const sent = s.draft;
   try {
-    // The dashboard's own settings changed in the draft (Edit dashboard › Settings) go in the same
-    // write, inside the dashboard tree (its `settings`), with these changes applied.
-    const settings = settingsChanges(s.saved, sent);
-    // The session's own lease token: its lease never refuses its own save (another browser's does).
+    // The dashboard's own settings (Edit dashboard › Settings) are in the draft itself, so they go in the
+    // same write. The session's own lease token: its lease never refuses its own save (another browser's does).
     const leaseToken = editLeaseToken(s.dashboardId);
-    const opts = {
-      ...(Object.keys(settings).length > 0 ? { settings } : {}),
-      ...(leaseToken ? { leaseToken } : {})
-    };
-    const resp = Object.keys(opts).length > 0
-      ? await saveDashboardV3(s.dashboardId, sent, s.baseRevision, opts)
+    const resp = leaseToken
+      ? await saveDashboardV3(s.dashboardId, sent, s.baseRevision, { leaseToken })
       : await saveDashboardV3(s.dashboardId, sent, s.baseRevision);
     const cur = get(state);
     if (cur && cur.dashboardId === s.dashboardId) {
