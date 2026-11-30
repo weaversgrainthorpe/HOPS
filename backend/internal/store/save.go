@@ -15,7 +15,10 @@ import (
 )
 
 // StaleError: the dashboard was saved again after the copy being saved was read.
-type StaleError struct{ Stored, Base int64 }
+type StaleError struct {
+	ID           string // the dashboard, when the change named several ("" for a save of one)
+	Stored, Base int64
+}
 
 func (e *StaleError) Error() string { return e.Plain() }
 
@@ -91,6 +94,10 @@ func save(ctx context.Context, db *sql.DB, d *Dashboard, base int64, wrap func(q
 func saveIn(ctx context.Context, q querier, d *Dashboard, base int64, anyNoAddress bool) (*Tree, error) {
 	s := &saver{ctx: ctx, q: q, d: d, now: hopstime.NowMillis(), icons: map[string]int64{}, backgrounds: map[string]int64{},
 		anyNoAddress: anyNoAddress}
+	if anyNoAddress {
+		// The conversion's save: the dashboard keeps counting its saves on from the old revision (convert.go).
+		s.firstRevision = d.Revision
+	}
 	if err := s.run(base); err != nil {
 		return nil, err
 	}
@@ -112,6 +119,14 @@ type saver struct {
 	// anyNoAddress: a link tile with no address is accepted whether stored or not (the conversion's
 	// save, saveConverted: the old data had it).
 	anyNoAddress bool
+	// copyKept: a copy's tab-level folders the source kept below their minimum, by the copy's ids
+	// (DuplicateDashboard): kept so in the copy, as in the source.
+	copyKept map[string]Placement
+	// copyNoAddress: a copy's link tiles whose source tile has no address (DuplicateDashboard): they may stay
+	// so in the copy, as in the source (owner, 2026-11-29: one old tile never blocks a save).
+	copyNoAddress map[string]bool
+	// firstRevision is a new dashboard's revision (0: 1). The conversion carries the old one on (saveConverted).
+	firstRevision int64
 }
 
 // The free range positions pass through on their way to their places (two-step positions).
@@ -182,6 +197,9 @@ func (s *saver) run(base int64) error {
 	}
 	// Every rule, now that the stored copy is known (a folder kept at its stored size is allowed).
 	kept := map[string]Placement{}
+	for id, p := range s.copyKept {
+		kept[id] = p
+	}
 	for _, t := range old.Tabs {
 		for _, it := range t.Items {
 			if it.Folder != nil && it.Placement != nil {
@@ -197,7 +215,7 @@ func (s *saver) run(base int64) error {
 			noAddress[it.ID] = true
 		}
 	})
-	if err := checkDashboardWith(d, kept, func(id string) bool { return s.anyNoAddress || noAddress[id] }); err != nil {
+	if err := checkDashboardWith(d, kept, func(id string) bool { return s.anyNoAddress || noAddress[id] || s.copyNoAddress[id] }); err != nil {
 		return err
 	}
 	oldItems, oldTabs := map[string]*Item{}, map[string]*Tab{}
@@ -475,8 +493,8 @@ func (s *saver) writeDashboard(exists bool, revision int64) error {
 	return s.exec(s.dashAt(), `INSERT INTO dashboards (name, path, admin_only, new_item_size, header_left_text, header_title,
   header_title_text, status_checks_enabled, status_interval_minutes, status_timeout_seconds, edit_idle_minutes,
   animated_folder_backgrounds, revision, id, position)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, (SELECT coalesce(max(position) + 1, 0) FROM dashboards))`,
-		append(vals, d.ID)...)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(position) + 1, 0) FROM dashboards))`,
+		append(vals, max(s.firstRevision, 1), d.ID)...)
 }
 
 func titleText(h Header) any {

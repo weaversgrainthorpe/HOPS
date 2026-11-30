@@ -1,0 +1,435 @@
+package api
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
+)
+
+// The data rework, phase 3.2a: dashboards saved to the new tables, each change one transaction.
+
+// wireOf is dashboard id as a signed-in read sends it (the §4.1 tree), to edit and send back.
+func wireOf(t *testing.T, h http.Handler, session, id string) map[string]any {
+	t.Helper()
+	code, body, _ := getJSON(t, h, "/api/config/dashboard/"+id, session)
+	if code != http.StatusOK {
+		t.Fatalf("read %s: %d %v", id, code, body)
+	}
+	d, _ := body["dashboard"].(map[string]any)
+	return d
+}
+
+// send makes one request with the admin's session and CSRF token, and reads the JSON answer.
+func send(t *testing.T, h http.Handler, method, path string, body any, session, csrf string, header ...string) (int, map[string]any) {
+	t.Helper()
+	var r *bytes.Reader
+	if s, ok := body.(string); ok {
+		r = bytes.NewReader([]byte(s))
+	} else {
+		b, _ := json.Marshal(body)
+		r = bytes.NewReader(b)
+	}
+	req := authedRequest(method, path, r, session, csrf)
+	for i := 0; i+1 < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	var out map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	return w.Code, out
+}
+
+func saveBody(d map[string]any, revision any) map[string]any {
+	return map[string]any{"format": store.ReadFormat, "dashboard": d, "revision": revision}
+}
+
+// itemByID finds an item of the wire tree by id.
+func itemByID(d map[string]any, id string) map[string]any {
+	var found map[string]any
+	var walk func(items []any)
+	walk = func(items []any) {
+		for _, x := range items {
+			it, _ := x.(map[string]any)
+			if it["id"] == id {
+				found = it
+			}
+			if f, ok := it["folder"].(map[string]any); ok {
+				ff, _ := f["items"].([]any)
+				walk(ff)
+			}
+		}
+	}
+	tabs, _ := d["tabs"].([]any)
+	for _, t := range tabs {
+		tm, _ := t.(map[string]any)
+		items, _ := tm["items"].([]any)
+		walk(items)
+	}
+	return found
+}
+
+// tablesDump is every dashboard as the store holds it, to compare before and after.
+func tablesDump(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	_, trees, err := store.ReadAll(t.Context(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(trees)
+	return string(b)
+}
+
+// Save: the tree read is the tree sent back; a change is stored at the next revision, in the wire form, with
+// the dashboards as they are now (`layout`); the old code's copy is never written.
+func TestTablesSave(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	oldDoc := storedDocJSON(t, r.db)
+	d := wireOf(t, h, session, "d1")
+	rev := d["revision"]
+	tile := itemByID(d, "e1")
+	tile["name"], tile["color"] = "Renamed", "#336699"
+	d["settings"] = map[string]any{"statusCheckIntervalMinutes": 7}
+	code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(d, rev), session, csrf)
+	if code != http.StatusOK {
+		t.Fatalf("save: %d %v", code, body)
+	}
+	if body["revision"].(float64) != rev.(float64)+1 {
+		t.Fatalf("revision %v after %v", body["revision"], rev)
+	}
+	layout, _ := body["layout"].(map[string]any)
+	if layout["format"] != float64(store.ReadFormat) || len(wireDashboards(layout)) != 1 {
+		t.Fatalf("layout: %v", layout)
+	}
+	tree, err := store.Assemble(t.Context(), db, "d1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *store.Item
+	tree.Dashboard.Walk(func(_ *store.Tab, _ []*store.Item, it *store.Item) {
+		if it.ID == "e1" {
+			got = it
+		}
+	})
+	if got == nil || got.Name != "Renamed" || got.Color != "#336699" {
+		t.Fatalf("stored: %+v", got)
+	}
+	if s := tree.Dashboard.Settings.StatusCheckIntervalMinutes; s == nil || *s != 7 {
+		t.Fatalf("the dashboard's own setting wasn't saved with it: %v", s)
+	}
+	code, settings, _ := getJSON(t, h, "/api/dashboards/d1/settings", session)
+	ov, _ := settings["overrides"].(map[string]any)
+	eff, _ := settings["effective"].(map[string]any)
+	if code != http.StatusOK || ov["statusCheckIntervalMinutes"] != float64(7) || eff["statusCheckIntervalMinutes"] != float64(7) ||
+		settings["revision"] != body["revision"] {
+		t.Fatalf("settings: %d %v", code, settings)
+	}
+	if storedDocJSON(t, r.db) != oldDoc {
+		t.Fatal("the save wrote the old code's copy")
+	}
+	// Sending back what was stored changes nothing but the revision.
+	again := wireOf(t, h, session, "d1")
+	if code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(again, again["revision"]), session, csrf); code != http.StatusOK {
+		t.Fatalf("save again: %d %v", code, body)
+	}
+}
+
+// What a revision is: a page holding the revision from before the upgrade is behind (the conversion counted
+// as a save), so its save is a conflict in plain words, never stored over the converted dashboard; and a
+// stale save after another save is the same conflict. Nothing changes.
+func TestTablesStaleSaveIsAConflict(t *testing.T) {
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	d := wireOf(t, h, session, "d1")
+	if d["revision"] != float64(2) {
+		t.Fatalf("the fixture's revision 1 is now %v, want 2 (the conversion counts as a save)", d["revision"])
+	}
+	before := tablesDump(t, db)
+	itemByID(d, "e1")["name"] = "Overwritten"
+	code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(d, 1), session, csrf)
+	if code != http.StatusConflict || body["error"] != "conflict" || body["currentRevision"] != float64(2) ||
+		!strings.Contains(body["detail"].(string), "changed by someone else since you loaded it") {
+		t.Fatalf("a save from before the upgrade: %d %v", code, body)
+	}
+	if tablesDump(t, db) != before {
+		t.Fatal("a stale save changed something")
+	}
+	if code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(d, 2), session, csrf); code != http.StatusOK {
+		t.Fatalf("save: %d %v", code, body)
+	}
+	if code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(d, 2), session, csrf); code != http.StatusConflict || body["error"] != "conflict" {
+		t.Fatalf("a second save from the same revision: %d %v", code, body)
+	}
+}
+
+// A save that fails part-way changes nothing and says so: a write the database fails half-way through the save
+// (after the tile's own row, on its link row) leaves every row as it was.
+func TestTablesSaveFailingPartWayChangesNothing(t *testing.T) {
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	for _, s := range []string{`CREATE TABLE boom (x INTEGER)`,
+		`CREATE TRIGGER boom_on_link AFTER INSERT ON link_tiles WHEN NEW.url = 'https://boom.example.com'
+  BEGIN INSERT INTO boom VALUES (1); END`, `DROP TABLE boom`} {
+		if _, err := db.Exec(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := wireOf(t, h, session, "d1")
+	before := tablesDump(t, db)
+	itemByID(d, "e1")["name"] = "Changed first"
+	tabs := d["tabs"].([]any)
+	tab := tabs[1].(map[string]any)
+	tab["items"] = append(tab["items"].([]any), map[string]any{"id": "new-tile", "kind": "link", "name": "Boom",
+		"placement": map[string]any{"x": 40, "y": 40}, "link": map[string]any{"url": "https://boom.example.com", "statusCheck": false}})
+	code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(d, d["revision"]), session, csrf)
+	if code != http.StatusInternalServerError || body["error"] != "Couldn't save the dashboard, nothing was changed. Try again; if it keeps happening, restart HOPS from Settings › Global settings." {
+		t.Fatalf("%d %v", code, body)
+	}
+	if tablesDump(t, db) != before {
+		t.Fatal("a save that failed part-way changed something")
+	}
+}
+
+// A save the checks refuse says which part and why, and writes nothing; so does a picture that isn't there, a
+// field HOPS doesn't know, the signed-out view, an address another dashboard has, and a page from before HOPS
+// was updated (today's shape).
+func TestTablesSaveRefusals(t *testing.T) {
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	other := map[string]any{"name": "Other", "path": "/other"}
+	if code, body := send(t, h, http.MethodPost, "/api/dashboards", other, session, csrf); code != http.StatusOK {
+		t.Fatalf("create: %d %v", code, body)
+	}
+	before := tablesDump(t, db)
+	cases := []struct {
+		name   string
+		change func(d map[string]any) any
+		code   int
+		words  string
+	}{
+		{"a size HOPS doesn't have", func(d map[string]any) any { itemByID(d, "e1")["size"] = "huge"; return nil }, http.StatusBadRequest,
+			`Couldn't save the dashboard, nothing was changed: the tile "A" on the "Main" tab: its size isn't one HOPS knows; choose another.`},
+		{"an icon of yours that isn't there", func(d map[string]any) any { itemByID(d, "e1")["icon"] = "yours:999999"; return nil },
+			http.StatusBadRequest, `the tile "A" on the "Main" tab: its icon is no longer in Your icons; choose another`},
+		{"a background picture that isn't there", func(d map[string]any) any {
+			d["background"] = map[string]any{"kind": "picture", "picture": "yours:999999"}
+			return nil
+		}, http.StatusBadRequest, `its background picture is no longer in Your backgrounds; choose another`},
+		{"a built-in icon HOPS doesn't have", func(d map[string]any) any { itemByID(d, "e1")["icon"] = "mdi:no-such-icon-at-all"; return nil },
+			http.StatusBadRequest, `its icon isn't one HOPS has or one of yours; choose another`},
+		{"a field HOPS doesn't know", func(d map[string]any) any { itemByID(d, "e1")["order"] = 3; return nil }, http.StatusBadRequest,
+			`Not saved: HOPS doesn't recognise the field "order" in what this page sent. Reload the page, then make your change again.`},
+		{"the signed-out view", func(d map[string]any) any { d["signedOutView"] = true; return nil }, http.StatusBadRequest, signedOutViewWriteText},
+		{"another dashboard's address", func(d map[string]any) any { d["path"] = "/other"; return nil }, http.StatusConflict, "path_taken"},
+		{"today's shape", func(d map[string]any) any {
+			return map[string]any{"schema": 3, "dashboard": d, "revision": d["revision"], "layoutVersion": 3}
+		}, http.StatusConflict, "HOPS was updated since this page was loaded, so this change was not saved. Reload the page"},
+	}
+	for _, c := range cases {
+		d := wireOf(t, h, session, "d1")
+		body := c.change(d)
+		if body == nil {
+			body = saveBody(d, d["revision"])
+		}
+		code, answer := send(t, h, http.MethodPut, "/api/dashboards/d1", body, session, csrf)
+		text := fmt_(answer["error"]) + " " + fmt_(answer["detail"])
+		if code != c.code || !strings.Contains(text, c.words) {
+			t.Errorf("%s: %d %s", c.name, code, text)
+		}
+		if strings.Contains(text, "constraint") || strings.Contains(text, "items.") {
+			t.Errorf("%s: database words in the answer: %s", c.name, text)
+		}
+		if tablesDump(t, db) != before {
+			t.Fatalf("%s: a refused save changed something", c.name)
+		}
+	}
+}
+
+// Decision 4 at Save: what another choice hides is dropped and said back; the rest is saved.
+func TestTablesSaveDropsHiddenValues(t *testing.T) {
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	d := wireOf(t, h, session, "d1")
+	tile := itemByID(d, "e2")
+	link := tile["link"].(map[string]any)
+	link["statusCheck"], link["mustContain"] = false, "ok"
+	d["header"] = map[string]any{"title": "none", "titleText": "Hidden title"}
+	code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(d, d["revision"]), session, csrf)
+	if code != http.StatusOK {
+		t.Fatalf("%d %v", code, body)
+	}
+	dropped, _ := body["dropped"].([]any)
+	warning, _ := body["warning"].(string)
+	if len(dropped) != 2 || !strings.Contains(warning, `the tile "B" on the "Main" tab: its status check settings (its status check is off)`) ||
+		!strings.Contains(warning, `the dashboard "Home": its header's own title text (the header is set to show no title)`) ||
+		!strings.HasPrefix(warning, "Saved. HOPS left out settings that other choices hide") {
+		t.Fatalf("%v / %q", dropped, warning)
+	}
+	tree, _ := store.Assemble(t.Context(), db, "d1")
+	if tree.Dashboard.Header.TitleText != "" || tree.Dashboard.Header.Title != "none" {
+		t.Fatalf("header: %+v", tree.Dashboard.Header)
+	}
+}
+
+// Two browsers: while one edits (its lease), another's save is refused saying who is editing; the editor's own
+// save, carrying its lease, goes ahead (as today).
+func TestTablesSaveLease(t *testing.T) {
+	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	code, lease := send(t, h, http.MethodPost, "/api/dashboards/d1/edit-lease", map[string]any{"token": ""}, session, csrf)
+	token, _ := lease["token"].(string)
+	if code != http.StatusOK || token == "" {
+		t.Fatalf("lease: %d %v", code, lease)
+	}
+	d := wireOf(t, h, session, "d1")
+	other, otherCSRF := loginTestUserWithCSRF(t, h) // another browser: another sign-in
+	code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(d, d["revision"]), other, otherCSRF)
+	if code != http.StatusConflict || body["editLease"] != true || !strings.Contains(body["error"].(string), `"Home" is being edited in another browser`) {
+		t.Fatalf("another browser's save: %d %v", code, body)
+	}
+	if code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(d, d["revision"]), session, csrf, editLeaseHeader, token); code != http.StatusOK {
+		t.Fatalf("the editor's own save: %d %v", code, body)
+	}
+	// A dashboard that isn't there: the lease is refused as before.
+	if code, _ := send(t, h, http.MethodPost, "/api/dashboards/gone/edit-lease", map[string]any{"token": ""}, session, csrf); code != http.StatusNotFound {
+		t.Fatalf("lease on a missing dashboard: %d", code)
+	}
+}
+
+// A visitor can't save, and is told nothing more than before (the sign-in answer).
+func TestTablesVisitorsCantSave(t *testing.T) {
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session := loginTestUser(t, h)
+	d := wireOf(t, h, session, "d1")
+	before := tablesDump(t, db)
+	b, _ := json.Marshal(saveBody(d, d["revision"]))
+	for _, p := range []string{"/api/dashboards/d1", "/api/dashboards", "/api/dashboards/order", "/api/dashboards/d1/duplicate"} {
+		for _, m := range []string{http.MethodPut, http.MethodPost, http.MethodDelete} {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest(m, p, bytes.NewReader(b)))
+			if w.Code != http.StatusUnauthorized && w.Code != http.StatusForbidden {
+				t.Fatalf("visitor %s %s: %d %s", m, p, w.Code, w.Body.String())
+			}
+			if strings.Contains(w.Body.String(), "Home") || strings.Contains(w.Body.String(), "revision") {
+				t.Fatalf("visitor %s %s was told about the dashboard: %s", m, p, w.Body.String())
+			}
+		}
+	}
+	if tablesDump(t, db) != before {
+		t.Fatal("a visitor changed something")
+	}
+}
+
+// Create, duplicate, reorder, delete one and delete several: each in the tables, with the dashboards as they
+// are now; the old code's copy is never written.
+func TestTablesCreateDuplicateReorderDelete(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	oldDoc := storedDocJSON(t, r.db)
+	code, body := send(t, h, http.MethodPost, "/api/dashboards", map[string]any{"name": "Media", "path": "media"}, session, csrf)
+	if code != http.StatusOK || body["revision"] != float64(1) {
+		t.Fatalf("create: %d %v", code, body)
+	}
+	media, _ := body["id"].(string)
+	if layout, _ := body["layout"].(map[string]any); len(wireDashboards(layout)) != 2 {
+		t.Fatalf("create's layout: %v", body["layout"])
+	}
+	if code, body := send(t, h, http.MethodPost, "/api/dashboards", map[string]any{"name": "Again", "path": "/media"}, session, csrf); code != http.StatusConflict || body["error"] != "path_taken" {
+		t.Fatalf("a taken address: %d %v", code, body)
+	}
+	code, body = send(t, h, http.MethodPost, "/api/dashboards/d1/duplicate", nil, session, csrf)
+	if code != http.StatusOK || body["name"] != "Home (Copy)" || body["path"] != "/home-copy" {
+		t.Fatalf("duplicate: %d %v", code, body)
+	}
+	cp, _ := body["id"].(string)
+	index, _ := store.Index(t.Context(), db)
+	if len(index) != 3 || index[0].ID != "d1" || index[1].ID != cp || index[2].ID != media {
+		t.Fatalf("the copy isn't right after the original: %+v", index)
+	}
+	copied, _ := store.Assemble(t.Context(), db, cp)
+	orig, _ := store.Assemble(t.Context(), db, "d1")
+	if n, m := countItems(copied.Dashboard), countItems(orig.Dashboard); n != m || n == 0 {
+		t.Fatalf("the copy has %d tiles and folders, the original %d", n, m)
+	}
+	if code, body := send(t, h, http.MethodPut, "/api/dashboards/order", map[string]any{"order": []string{media, "d1"}}, session, csrf); code != http.StatusBadRequest ||
+		!strings.HasPrefix(body["error"].(string), "Couldn't move the dashboards, nothing was changed") {
+		t.Fatalf("an order missing one: %d %v", code, body)
+	}
+	if code, body := send(t, h, http.MethodPut, "/api/dashboards/order", map[string]any{"order": []string{media, cp, "d1"}}, session, csrf); code != http.StatusOK {
+		t.Fatalf("order: %d %v", code, body)
+	}
+	index, _ = store.Index(t.Context(), db)
+	if index[0].ID != media || index[2].ID != "d1" || index[2].Revision != 2 {
+		t.Fatalf("after the order: %+v", index)
+	}
+	if code, body := send(t, h, http.MethodDelete, "/api/dashboards/"+cp+"?revision=7", nil, session, csrf); code != http.StatusConflict || body["error"] != "conflict" {
+		t.Fatalf("a stale delete: %d %v", code, body)
+	}
+	if code, body := send(t, h, http.MethodDelete, "/api/dashboards/"+cp+"?revision=1", nil, session, csrf); code != http.StatusOK {
+		t.Fatalf("delete: %d %v", code, body)
+	}
+	several := map[string]any{"dashboards": []any{map[string]any{"id": media, "revision": 1}, map[string]any{"id": "gone", "revision": 1}}}
+	if code, body := send(t, h, http.MethodPost, "/api/dashboards/delete", several, session, csrf); code != http.StatusNotFound ||
+		!strings.HasPrefix(body["error"].(string), "Nothing was deleted") {
+		t.Fatalf("delete several, one gone: %d %v", code, body)
+	}
+	several = map[string]any{"dashboards": []any{map[string]any{"id": media, "revision": 1}, map[string]any{"id": "d1", "revision": 2}}}
+	if code, body := send(t, h, http.MethodPost, "/api/dashboards/delete", several, session, csrf); code != http.StatusOK || body["deleted"] != float64(2) {
+		t.Fatalf("delete several: %d %v", code, body)
+	}
+	if index, _ = store.Index(t.Context(), db); len(index) != 0 {
+		t.Fatalf("left: %+v", index)
+	}
+	if storedDocJSON(t, r.db) != oldDoc {
+		t.Fatal("a change wrote the old code's copy")
+	}
+}
+
+func countItems(d *store.Dashboard) int {
+	n := 0
+	d.Walk(func(*store.Tab, []*store.Item, *store.Item) { n++ })
+	return n
+}
+
+// While the tables hold the dashboards, the old code never writes them, whatever route it is reached by: Move
+// to (phase 3.3), removing unrecognised fields, an import, a reset each meet one refusal, and nothing changes.
+func TestTablesOldCodeNeverWritesDashboards(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	oldDoc, before := storedDocJSON(t, r.db), tablesDump(t, db)
+	for _, c := range []struct{ method, path, body string }{
+		{http.MethodPost, "/api/dashboards/transfer", `{"mode":"copy","sourceId":"d1","targetId":"d1"}`},
+		{http.MethodPost, "/api/dashboards/transfer/undo", `{}`},
+		{http.MethodPost, "/api/dashboards/d1/unknown-fields/remove", `{"revision":2}`},
+		{http.MethodPost, "/api/config/reset", `{}`},
+	} {
+		code, body := send(t, h, c.method, c.path, c.body, session, csrf)
+		if code == http.StatusOK {
+			t.Errorf("%s %s went ahead: %v", c.method, c.path, body)
+		}
+	}
+	if storedDocJSON(t, r.db) != oldDoc || tablesDump(t, db) != before {
+		t.Fatal("the old code changed the dashboards")
+	}
+	// The one write path of the old document refuses by itself.
+	w := httptest.NewRecorder()
+	if !r.oldDocWriteRefused(w) || w.Code != http.StatusConflict {
+		t.Fatalf("oldDocWriteRefused: %d", w.Code)
+	}
+	// The tables hold no unrecognised fields: the answer is none, never the old copy's list.
+	if code, body, _ := getJSON(t, h, "/api/dashboards/d1/unknown-fields", session); code != http.StatusOK || len(body["fields"].([]any)) != 0 {
+		t.Fatalf("unknown fields: %d %v", code, body)
+	}
+}
+
+func fmt_(v any) string {
+	s, _ := v.(string)
+	return s
+}

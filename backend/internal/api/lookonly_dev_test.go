@@ -47,8 +47,13 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 	if len(paths) < 60 {
 		t.Fatalf("only %d routes looked at", len(paths))
 	}
+	opened := 0
 	for _, p := range paths {
 		for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch} {
+			if lookOnlyOpenDashboards(method, p) {
+				opened++ // phase 3.2: saving dashboards, checked below
+				continue
+			}
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, authedRequest(method, p, strings.NewReader("{}"), session, csrf))
 			var body map[string]any
@@ -61,6 +66,45 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 	if after := storedDocJSON(t, r.db); after != before {
 		t.Fatal("a refused change changed the data")
 	}
+	// Phase 3.2 lifts the refusal for saving dashboards, and only that: Save, create, duplicate, delete (one or
+	// several), reorder and the edit lease reach their handlers; Move to, Copy to and their Undo (phase 3.3) and
+	// removing unrecognised fields stay refused.
+	if opened < 8 {
+		t.Fatalf("only %d dashboard changes open", opened)
+	}
+	id := index[0].ID
+	for _, c := range []struct{ method, path string }{
+		{http.MethodPost, "/api/dashboards"}, {http.MethodPut, "/api/dashboards/" + id}, {http.MethodDelete, "/api/dashboards/" + id},
+		{http.MethodPost, "/api/dashboards/" + id + "/duplicate"}, {http.MethodPost, "/api/dashboards/delete"},
+		{http.MethodPut, "/api/dashboards/order"}, {http.MethodPost, "/api/dashboards/" + id + "/edit-lease"},
+		{http.MethodDelete, "/api/dashboards/" + id + "/edit-lease"},
+	} {
+		if !lookOnlyOpenDashboards(c.method, c.path) {
+			t.Fatalf("%s %s is still refused", c.method, c.path)
+		}
+	}
+	for _, c := range []struct{ method, path string }{
+		{http.MethodPost, "/api/dashboards/transfer"}, {http.MethodPost, "/api/dashboards/transfer/undo"},
+		{http.MethodPost, "/api/dashboards/" + id + "/unknown-fields/remove"}, {http.MethodPatch, "/api/dashboards/" + id},
+		{http.MethodPut, "/api/dashboards"}, {http.MethodPost, "/api/dashboards/" + id},
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, authedRequest(c.method, c.path, strings.NewReader("{}"), session, csrf))
+		var body map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &body)
+		if w.Code != http.StatusConflict || body["detail"] != lookOnlyText {
+			t.Fatalf("%s %s: %d %s", c.method, c.path, w.Code, w.Body.String())
+		}
+	}
+	// Saving a dashboard in the preview goes to the tables, and says no backup was taken first (tenet 9).
+	d := wireOf(t, h, session, id)
+	code, body := send(t, h, http.MethodPut, "/api/dashboards/"+id, saveBody(d, d["revision"]), session, csrf)
+	if code != http.StatusOK || !strings.Contains(fmt_(body["warning"]), "HOPS made no backup before this change: this preview doesn't back up the new storage yet.") {
+		t.Fatalf("a save in the preview: %d %v", code, body)
+	}
+	if after := storedDocJSON(t, r.db); after != before {
+		t.Fatal("a save in the preview changed the old code's copy")
+	}
 	// Dismiss on a notice goes ahead (owner, 2026-11-30); it answers as it always does, never the look-only words.
 	w0 := httptest.NewRecorder()
 	h.ServeHTTP(w0, authedRequest(http.MethodPost, "/api/notices/no-such-notice/dismiss", nil, session, csrf))
@@ -68,7 +112,13 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		t.Fatalf("dismiss: %d %s", w0.Code, w0.Body.String())
 	}
 	// A visitor's change is told only that HOPS isn't available, never about the preview (review 2, N9).
-	for _, p := range []string{"/api/runs", "/api/dashboards", "/api/settings/x"} {
+	// (Creating a dashboard is open since phase 3.2: a visitor gets its normal answer there, the sign-in refusal.)
+	w1 := httptest.NewRecorder()
+	h.ServeHTTP(w1, httptest.NewRequest(http.MethodPost, "/api/dashboards", strings.NewReader("{}")))
+	if w1.Code != http.StatusUnauthorized || strings.Contains(w1.Body.String(), "look") {
+		t.Fatalf("visitor creating a dashboard: %d %s", w1.Code, w1.Body.String())
+	}
+	for _, p := range []string{"/api/runs", "/api/dashboards/transfer", "/api/settings/x"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, p, strings.NewReader("{}")))
 		var body map[string]any

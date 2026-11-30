@@ -1,5 +1,6 @@
 // The data rework's read adapter (phase 3.1; removed in 3.2): the wire answer as today's document.
-import { configFromWire, dashboardAnswerFromWire } from '$lib/rework/fromWire';
+import { configFromWire, dashboardAnswerFromWire, dashboardToWire } from '$lib/rework/fromWire';
+import { READ_FORMAT } from '$lib/generated/wire';
 import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE, developerRefusalText } from './answerText';
 import type { Config, DashboardSettings } from '$lib/types';
 import type { LayoutDoc, LayoutDashboard } from '$lib/types/layout';
@@ -845,7 +846,9 @@ export interface FreshLayout {
 }
 
 function freshOf(resp: { layout?: unknown } | null | undefined): FreshLayout {
-  const l = resp?.layout as LayoutDoc | undefined;
+  // The dashboards as the server holds them now, in the wire form, read as today's document (the data rework's
+  // adapter, removed in 3.2b).
+  const l = configFromWire(resp?.layout) as LayoutDoc | undefined;
   return l && typeof l === 'object' && Array.isArray(l.dashboards) ? { layout: l } : {};
 }
 
@@ -888,16 +891,16 @@ export async function reorderDashboards(order: string[]): Promise<{ warning?: st
 }
 
 /**
- * Revision-checked save of one v3 dashboard (an edit session's draft):
- * PUT /api/dashboards/{id} with `{schema: 3, dashboard, revision}`. A 409
- * surfaces as ConflictError and a 503 as MigrationFailedError (fetchAPI); a
- * 400 carries the server's message. The response's fresh layout is returned
- * when present; a response without one is passed on without it so the caller
- * can mark the held layout stale rather than trust it.
+ * Revision-checked save of one dashboard (an edit session's draft): PUT /api/dashboards/{id} with
+ * `{format, dashboard, revision}`, the dashboard in the new wire form (design §4.1), turned from this page's
+ * shape by the data rework's adapter (removed in 3.2b). A 409 surfaces as ConflictError and a 503 as
+ * MigrationFailedError (fetchAPI); a 400 carries the server's message. The response's fresh layout is returned
+ * when present; a response without one is passed on without it so the caller can mark the held layout stale
+ * rather than trust it. `warning` says what the save left out (settings other choices hide) and any backup
+ * not taken first.
  *
  * `opts.settings`: changes to the dashboard's own settings (absent key = unchanged, null = reset to
- * inherit), saved in the SAME write (the editor's draft holds them). The dashboard's own `settings`
- * field is ignored by the server.
+ * inherit), saved in the SAME write (the editor's draft holds them), inside the dashboard sent.
  */
 export async function saveDashboardV3(
   id: string,
@@ -915,21 +918,25 @@ export async function saveDashboardV3(
       'Not saved: this page holds the signed-out view of your dashboards, which leaves out some tile settings. Reload the page while signed in, then make your change again.'
     );
   }
+  // What the wire form can't hold is left out here and said with the server's own words (a WireSaveError,
+  // thrown before anything is sent, says which picture this page can't name yet).
+  const wire = dashboardToWire(dashboard as unknown as Record<string, unknown>, opts.settings);
   const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}`, {
     method: 'PUT',
     // The edit session's own save carries its lease token (the server refuses anyone else's).
     headers: leaseHeaders(opts.leaseToken),
-    // layoutVersion: the layout form this page's placements are in. The server refuses a write at
-    // another version, so a page loaded before a layout change can never store an old form.
-    body: JSON.stringify({
-      schema: 3, dashboard, revision, layoutVersion: LAYOUT_VERSION,
-      ...(opts.settings && Object.keys(opts.settings).length > 0 ? { settings: opts.settings } : {})
-    }),
+    // format: the wire form this page sends. The server refuses another, so a page loaded before HOPS
+    // was updated can never store an old form.
+    body: JSON.stringify({ format: READ_FORMAT, dashboard: wire.dashboard, revision }),
   });
   if (!resp || typeof resp.revision !== 'number') {
     throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
   }
-  return { revision: resp.revision, ...warningOf(resp), ...freshOf(resp) };
+  const notes = [
+    ...(wire.dropped.length ? [`HOPS left out settings that are hidden or switched off: ${wire.dropped.join('; ')}.`] : []),
+    ...(typeof resp.warning === 'string' && resp.warning ? [resp.warning] : [])
+  ];
+  return { revision: resp.revision, ...(notes.length ? { warning: notes.join(' ') } : {}), ...freshOf(resp) };
 }
 
 /**

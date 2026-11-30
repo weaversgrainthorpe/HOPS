@@ -302,6 +302,9 @@ var restorePasswordText = fmt.Sprintf("Choose a new admin password of %d to %d c
 // It is refused, with nothing changed, when the backup is not a HOPS
 // database or the safety backup of the current data cannot be taken.
 func (r *Router) handleRestoreBackup(w http.ResponseWriter, req *http.Request, backupName string) {
+	if r.oldDocWriteRefused(w) {
+		return // the new tables hold the dashboards: a restore of the old copy is phase 3.6's
+	}
 	// It replaces every dashboard: refused while any is being edited.
 	if le := r.anyEditLeaseRefusal("Nothing was restored: ", leaseTokenOf(req)); le != nil {
 		writeAPIError(w, le)

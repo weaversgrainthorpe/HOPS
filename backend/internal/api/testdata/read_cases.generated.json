@@ -230,7 +230,7 @@
     "name": "Home",
     "path": "/d1",
     "position": 0,
-    "revision": 1,
+    "revision": 2,
     "tabs": [
      {
       "background": {
@@ -640,7 +640,7 @@
     "name": "Home",
     "path": "/d1",
     "position": 0,
-    "revision": 1,
+    "revision": 2,
     "signedOutView": true,
     "tabs": [
      {
@@ -1040,7 +1040,7 @@
     "name": "Messy",
     "path": "/d1",
     "position": 0,
-    "revision": 1,
+    "revision": 2,
     "tabs": [
      {
       "id": "t1",
@@ -1182,7 +1182,7 @@
     "name": "NoTabs",
     "path": "/d2",
     "position": 1,
-    "revision": 1,
+    "revision": 2,
     "tabs": []
    },
    {
@@ -1198,7 +1198,7 @@
     "name": "NullTabs",
     "path": "/d3",
     "position": 2,
-    "revision": 1,
+    "revision": 2,
     "tabs": []
    }
   ],
@@ -1419,7 +1419,7 @@
     "name": "Messy",
     "path": "/d1",
     "position": 0,
-    "revision": 1,
+    "revision": 2,
     "signedOutView": true,
     "tabs": [
      {
@@ -1562,7 +1562,7 @@
     "name": "NoTabs",
     "path": "/d2",
     "position": 1,
-    "revision": 1,
+    "revision": 2,
     "signedOutView": true,
     "tabs": []
    },
@@ -1579,7 +1579,7 @@
     "name": "NullTabs",
     "path": "/d3",
     "position": 2,
-    "revision": 1,
+    "revision": 2,
     "signedOutView": true,
     "tabs": []
    }
@@ -4169,7 +4169,7 @@
     "name": "v3 Showcase",
     "path": "/v3-showcase",
     "position": 0,
-    "revision": 1,
+    "revision": 2,
     "tabs": [
      {
       "id": "sc-tab-grid",
@@ -9309,7 +9309,7 @@
     "name": "v3 Showcase",
     "path": "/v3-showcase",
     "position": 0,
-    "revision": 1,
+    "revision": 2,
     "signedOutView": true,
     "tabs": [
      {
@@ -12682,7 +12682,7 @@
     "name": "Sample (Imported)",
     "path": "/sample-1",
     "position": 0,
-    "revision": 1,
+    "revision": 2,
     "tabs": [
      {
       "color": "#3b82f6",
@@ -14117,7 +14117,7 @@
     "name": "Sample (Imported)",
     "path": "/sample-1",
     "position": 0,
-    "revision": 1,
+    "revision": 2,
     "signedOutView": true,
     "tabs": [
      {
@@ -15804,7 +15804,7 @@
     "name": "Weavers",
     "path": "/Weavers",
     "position": 0,
-    "revision": 1,
+    "revision": 2,
     "tabs": [
      {
       "id": "main",
@@ -17570,7 +17570,7 @@
     "name": "Weavers",
     "path": "/Weavers",
     "position": 0,
-    "revision": 1,
+    "revision": 2,
     "signedOutView": true,
     "tabs": [
      {
@@ -18545,7 +18545,7 @@
     "newItemSize": "large",
     "path": "/full",
     "position": 0,
-    "revision": 1,
+    "revision": 4,
     "settings": {
      "animatedFolderBackgrounds": true,
      "statusCheckIntervalMinutes": 5,
@@ -18903,7 +18903,7 @@
     "newItemSize": "large",
     "path": "/full",
     "position": 0,
-    "revision": 1,
+    "revision": 4,
     "settings": {
      "animatedFolderBackgrounds": true,
      "statusCheckIntervalMinutes": 5,
@@ -19291,7 +19291,7 @@
     "name": "Development",
     "path": "/dev",
     "position": 0,
-    "revision": 1,
+    "revision": 8,
     "tabs": [
      {
       "background": {
@@ -19673,7 +19673,7 @@
     "name": "Development",
     "path": "/dev",
     "position": 0,
-    "revision": 1,
+    "revision": 8,
     "signedOutView": true,
     "tabs": [
      {

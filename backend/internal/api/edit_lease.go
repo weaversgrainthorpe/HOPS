@@ -429,17 +429,11 @@ func (r *Router) handleEditLease(w http.ResponseWriter, req *http.Request, id st
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	stored, err := configdoc.Load(r.db)
-	if err != nil {
-		writeAPIError(w, loadErr(err))
+	d, idle, ae := r.leaseDashboard(req, id)
+	if ae != nil {
+		writeAPIError(w, ae)
 		return
 	}
-	d, ok := storedDashboards(stored)[id]
-	if !ok {
-		writeAPIError(w, newAPIError(http.StatusNotFound, dashboardGoneText))
-		return
-	}
-	idle := time.Duration(configdoc.Resolve(r.settings, d).EditIdleTimeoutMinutes) * time.Minute
 	label := holderLabel(req.UserAgent())
 
 	s := r.leases

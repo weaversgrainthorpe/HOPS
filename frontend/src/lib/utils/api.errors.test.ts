@@ -3,6 +3,9 @@ import {
   saveDashboardV3, transferNodes, LIGHT_READ_TIMEOUT_MS, getConfig, getConfigFor, getDashboard, dismissNotice, createDashboard, reorderDashboards, promoteScan, ConflictError, MigrationFailedError
 } from './api';
 import type { LayoutDashboard } from '$lib/types/layout';
+import { dashboardToWire } from '$lib/rework/fromWire';
+import { READ_FORMAT } from '$lib/generated/wire';
+import { LAYOUT_VERSION } from '$lib/generated/layout';
 
 function respond(status: number, body: unknown) {
   vi.stubGlobal(
@@ -170,14 +173,29 @@ describe('every placement-carrying write says which layout version it is in', ()
 });
 
 describe('dashboard writes', () => {
-  it('saveDashboardV3 PUTs {schema: 3, dashboard, revision} and returns the revision and fresh document', async () => {
+  it('saveDashboardV3 PUTs {format, dashboard, revision} in the wire form and returns the revision and fresh document', async () => {
     respond(200, { revision: 4, layout: doc });
     const r = await saveDashboardV3('a', dash, 3);
     expect(r).toEqual({ revision: 4, layout: doc });
     const [url, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
     expect(url).toContain('/dashboards/a');
     expect(init.method).toBe('PUT');
-    expect(JSON.parse(init.body as string)).toEqual({ schema: 3, dashboard: dash, revision: 3, layoutVersion: 3 });
+    expect(JSON.parse(init.body as string)).toEqual({ format: READ_FORMAT, dashboard: dashboardToWire(dash as any).dashboard, revision: 3 });
+  });
+
+  it('saveDashboardV3 sends the settings changes inside the dashboard, and says what the save left out', async () => {
+    respond(200, { revision: 4, warning: 'Saved. HOPS left out settings that other choices hide, so they no longer apply: x.' });
+    const withHeader = { ...dash, header: { leftText: 'Hi', showLeft: false } } as typeof dash;
+    const r = await saveDashboardV3('a', withHeader, 3, { settings: { statusCheckIntervalMinutes: 5 } });
+    const [, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string).dashboard.settings).toEqual({ statusCheckIntervalMinutes: 5 });
+    expect(r.warning).toBe('HOPS left out settings that are hidden or switched off: the dashboard "' + (dash.name ?? '') +
+      '": its header\'s left text (it was hidden). Saved. HOPS left out settings that other choices hide, so they no longer apply: x.');
+  });
+
+  it('a fresh document in the wire form is read as today\'s', async () => {
+    respond(200, { status: 'ok', layout: { format: READ_FORMAT, dashboards: [] } });
+    expect(await reorderDashboards(['b', 'a'])).toEqual({ layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [] } });
   });
 
   it('createDashboard POSTs {name, path} and needs the new id back', async () => {

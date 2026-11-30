@@ -153,7 +153,8 @@ type converted struct {
 	files map[string][]byte // an old reference → the bytes the test gave it
 }
 
-// checkConvertedTrees checks each stored dashboard is what was converted (at revision 1), and that
+// checkConvertedTrees checks each stored dashboard is what was converted (at its revision: one past the old one,
+// or 1; phase 3.2), and that
 // Assemble after the commit gives the same tree as the save answered.
 func checkConvertedTrees(t *testing.T, db *sql.DB, conv *Converted, trees []*Tree) map[string]*Tree {
 	t.Helper()
@@ -161,7 +162,7 @@ func checkConvertedTrees(t *testing.T, db *sql.DB, conv *Converted, trees []*Tre
 	for i, d := range conv.Dashboards {
 		tree := trees[i]
 		want := clone(t, d)
-		want.Revision, want.Position = 1, tree.Dashboard.Position
+		want.Revision, want.Position = max(d.Revision, 1), tree.Dashboard.Position
 		got, _ := json.Marshal(tree.Dashboard)
 		w, _ := json.Marshal(want)
 		if string(got) != string(w) {

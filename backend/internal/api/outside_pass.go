@@ -398,6 +398,10 @@ const noticeBackgroundsListLeft = "backgrounds-list-left-"
 // after the commit (F4: never before it): if that fails, the record says which entries are left and a
 // notice says so (Check database finds them).
 func (r *Router) writePass(event, file string, c copyResult, markDone bool) (int64, error) {
+	if r.storeDB != nil {
+		// The new tables hold the dashboards (phase 3.1's switch): the old copy is never written (oldDocWriteRefused).
+		return 0, errors.New(oldDocWriteText)
+	}
 	tx, err := r.db.Begin()
 	if err != nil {
 		return 0, err

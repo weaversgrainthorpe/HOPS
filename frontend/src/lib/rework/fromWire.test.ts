@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import cases from '../../../../backend/internal/api/testdata/read_cases.generated.json';
-import { configFromWire, dashboardAnswerFromWire, dashboardFromWire, isWireAnswer } from './fromWire';
+import { configFromWire, dashboardAnswerFromWire, dashboardFromWire, dashboardToWire, isWireAnswer, WireSaveError } from './fromWire';
 import { READ_FORMAT } from '$lib/generated/wire';
 import { LAYOUT_VERSION } from '$lib/generated/layout';
 import { ICON_NAME_SETS } from '$lib/generated/lists';
@@ -90,7 +90,7 @@ function tidy(v: unknown, key = '', pics: Pics = {}): unknown {
 
 type ReadCase = { fixture: string; pictures: Pics; today: Obj[]; wire: Obj[]; todaySignedOut: Obj[]; wireSignedOut: Obj[] };
 
-describe('the read adapter (removed in 3.2)', () => {
+describe('the read adapter (removed in 3.2b)', () => {
   for (const c of cases as unknown as ReadCase[]) {
     for (const [who, todays, wires] of [['signed in', c.today, c.wire], ['signed out', c.todaySignedOut, c.wireSignedOut]] as const) {
       it(`draws every dashboard of ${c.fixture} as before, ${who}`, () => {
@@ -201,8 +201,8 @@ function named(today: Obj, wire: Obj): Obj {
   const index = (items: Obj[] = []) => items.forEach((it) => { wireItem.set(it.id, it); index(it.folder?.items); });
   (wire.tabs ?? []).forEach((t: Obj) => index(t.items));
 
-  // The stored revision starts again at 1 with the new tables (the converter).
-  today.revision = wire.revision;
+  // The conversion counts as one save (phase 3.2): the stored revision is one past the old one, or 1 for none.
+  if (wire.revision === (typeof today.revision === 'number' && today.revision >= 1 ? today.revision + 1 : 1)) today.revision = wire.revision;
   // A dashboard with no address gets /<its id> (listed: "no address").
   if (!today.path && wire.path === `/${today.id}`) today.path = wire.path;
   const fix = (n: Obj) => {
@@ -241,3 +241,65 @@ function named(today: Obj, wire: Obj): Obj {
   (today.tabs ?? []).forEach(fix);
   return today;
 }
+
+// The way out (phase 3.2a; removed in 3.2b): what the page holds goes back to the server as the very tree it was
+// sent, for every dashboard of every case, so a save that changes nothing sends nothing changed.
+describe('the save adapter (removed in 3.2b)', () => {
+  const treeOf = (w: Obj): Obj => {
+    const { display: _d, icons: _i, backgrounds: _b, signedOutView: _s, ...rest } = w;
+    return rest;
+  };
+  for (const c of cases as unknown as ReadCase[]) {
+    it(`sends every dashboard of ${c.fixture} back as it was read`, () => {
+      for (const wire of c.wire) {
+        const { dashboard, dropped } = dashboardToWire(dashboardFromWire(structuredClone(wire) as any));
+        expect(differences(JSON.parse(JSON.stringify(dashboard)), treeOf(wire)), `${c.fixture} ${wire.id}`).toEqual([]);
+        expect(dropped).toEqual([]);
+      }
+    });
+  }
+
+  const base = (extra: Obj = {}): Obj => ({ id: 'd', name: 'D', path: '/d', order: 3, revision: 4, tabs: [], ...extra });
+
+  it('applies the settings changes: a value is set, null follows the global one again', () => {
+    const d = base({ settings: { statusCheckIntervalMinutes: 5, editIdleTimeoutMinutes: 9 } });
+    const { dashboard } = dashboardToWire(d, { editIdleTimeoutMinutes: null, statusCheckTimeoutSeconds: '20', animatedFolderBackgrounds: false });
+    expect(dashboard.settings).toEqual({ statusCheckIntervalMinutes: 5, statusCheckTimeoutSeconds: 20, animatedFolderBackgrounds: false });
+    expect(dashboard).toMatchObject({ position: 3, revision: 4, adminOnly: false });
+  });
+
+  it('sends what another choice hides, for the server to drop and say; leaves out only what the tree can\'t hold, saying so', () => {
+    const d = base({
+      header: { leftText: 'Hi', showLeft: false, centerTitle: 'Mine', showCenter: false },
+      background: { inherit: true, type: 'image', value: '/presets/a.jpg' },
+      tabs: [{ id: 't', name: 'T', root: { children: [
+        { kind: 'tile', id: 'n', type: 'note', name: 'N', shape: 'speech', pin: 'round', placement: { x: 0, y: 0, w: 4, h: 4 } },
+        { kind: 'tile', id: 'a', name: 'A', url: 'https://a.example.com', statusCheck: { enabled: false, mustContain: 'ok', upCodes: '200-299' },
+          placement: { x: 4, y: 0, w: 4, h: 4 } }
+      ] } }]
+    });
+    const { dashboard, dropped } = dashboardToWire(d);
+    expect(dashboard.header).toEqual({ title: 'none', titleText: 'Mine' });
+    expect(dashboard.background).toBeUndefined();
+    expect(dashboard.tabs[0].items[0]).toEqual({ id: 'n', kind: 'note', name: 'N', placement: { x: 0, y: 0 }, note: { shape: 'speech', pin: 'round', noteDroop: false } });
+    expect(dashboard.tabs[0].items[1].link).toEqual({ url: 'https://a.example.com', statusCheck: false, mustContain: 'ok', upCodes: [{ from: 200, to: 299 }] });
+    expect(dropped).toEqual([
+      'the dashboard "D": its header\'s left text (it was hidden)',
+      'the dashboard "D"\'s background: its own picture or colour (it is set to use what\'s behind)'
+    ]);
+  });
+
+  it('turns built-in addresses back into their pointers, and refuses a picture it can\'t name, saying which', () => {
+    const d = base({ tabs: [{ id: 't', name: 'Home', iconUrl: '/api/icons/dashboard/plex.svg', background: { type: 'slideshow', images: ['/presets/a.jpg'] },
+      root: { children: [] } }] });
+    const { dashboard } = dashboardToWire(d);
+    expect(dashboard.tabs[0]).toMatchObject({ icon: 'app:plex', background: { kind: 'slideshow', images: ['preset:a.jpg'] } });
+    const picked = base({ tabs: [{ id: 't', name: 'Home', root: { children: [
+      { kind: 'tile', id: 'a', name: 'NAS', url: 'https://a.example.com', iconUrl: '/icons/uploaded-nas.png', placement: { x: 0, y: 0, w: 4, h: 4 } }] } }] });
+    expect(() => dashboardToWire(picked)).toThrow(WireSaveError);
+    expect(() => dashboardToWire(picked)).toThrow('Not saved: HOPS can\'t save the picture chosen for the tile "NAS" on the "Home" tab yet.');
+    const codes = base({ tabs: [{ id: 't', name: 'Home', root: { children: [
+      { kind: 'tile', id: 'a', name: 'A', url: 'https://a.example.com', statusCheck: { enabled: true, upCodes: '200-, x' }, placement: { x: 0, y: 0, w: 4, h: 4 } }] } }] });
+    expect(() => dashboardToWire(codes)).toThrow('Not saved: the status codes of the tile "A" on the "Home" tab can\'t be read');
+  });
+});

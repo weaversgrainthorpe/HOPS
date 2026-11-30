@@ -403,6 +403,10 @@ func (r *Router) handleDashboardsRoot(w http.ResponseWriter, req *http.Request) 
 		writeJSONError(w, why+".", http.StatusBadRequest)
 		return
 	}
+	if r.storeDB != nil {
+		r.createDashboardInTables(w, req, name, body.Path) // the new tables (phase 3.2)
+		return
+	}
 	id, ae := newNodeID("dashboard")
 	if ae != nil {
 		writeAPIError(w, ae)

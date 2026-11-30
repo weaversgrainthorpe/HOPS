@@ -688,7 +688,13 @@ func (c *converter) dashboard(o configdoc.Obj, paths map[string]bool) (*Dashboar
 	if strings.TrimSpace(d.Name) == "" {
 		return nil, 0, convertRefusal(placeWords(p), "it has no name", "dashboard "+trunc(id))
 	}
-	x.take("revision") // the stored revision starts again at 1
+	// What a revision is (phase 3.2): how many times the dashboard was saved. The conversion is one more save,
+	// so the new revision is one past the old one: a page that read the dashboard before the upgrade holds an
+	// older revision, and its save is refused as a conflict, never stored over the converted dashboard. An old
+	// revision that isn't a whole number of at least 1 counts as none (the new one is 1).
+	if f, ok := x.take("revision").(float64); ok && f >= 1 && f < 1<<53 && f == math.Trunc(f) {
+		d.Revision = int64(f) + 1
+	}
 	order := math.Inf(1)
 	if f, ok := x.take("order").(float64); ok && !math.IsNaN(f) && !math.IsInf(f, 0) {
 		order = f // its place in the list (today's sort key), now its position

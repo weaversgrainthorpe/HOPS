@@ -480,6 +480,9 @@ func (r *Router) updateDocWithLoadErr(w http.ResponseWriter, onLoadErr func(erro
 // (when given), all in one transaction; the response carries the committed
 // document as `layout`.
 func (r *Router) updateDocTx(w http.ResponseWriter, onLoadErr func(error) *apiError, fn docUpdateFn, after docAfterFn, onCommit func()) {
+	if r.oldDocWriteRefused(w) {
+		return
+	}
 	tx, err := r.db.Begin()
 	if err != nil {
 		writeAPIError(w, plainAPIError(http.StatusInternalServerError, "Not saved: HOPS couldn't start saving", err))
@@ -542,6 +545,9 @@ func (r *Router) updateDocWithBackup(w http.ResponseWriter, fn docUpdateFn) {
 // updateDocWithBackupAfter is updateDocWithBackup with an after step run in
 // the write transaction once the new document is saved.
 func (r *Router) updateDocWithBackupAfter(w http.ResponseWriter, fn docUpdateFn, after docAfterFn) {
+	if r.oldDocWriteRefused(w) {
+		return // before the backup too: nothing is changed, so nothing is backed up or cleaned up
+	}
 	if err := r.dryRunDoc(fn); err != nil {
 		writeAPIError(w, err)
 		return
@@ -556,6 +562,19 @@ func (r *Router) updateDocWithBackupAfter(w http.ResponseWriter, fn docUpdateFn,
 		}
 		return next, resp, err
 	}, after, nil)
+}
+
+// oldDocWriteRefused refuses (and answers) a write of the old document while the new tables hold the
+// dashboards (phase 3.1's switch until 3.12): a change there would be one the dashboards shown never see, and
+// the next start's copy would throw it away. Every area not yet moved over meets this one refusal, whatever
+// route it came by. true: refused and answered.
+func (r *Router) oldDocWriteRefused(w http.ResponseWriter) bool {
+	if r.storeDB == nil {
+		return false
+	}
+	writeAPIError(w, &apiError{status: http.StatusConflict, body: map[string]interface{}{
+		"error": "look_only", "status": http.StatusConflict, "detail": oldDocWriteText}})
+	return true
 }
 
 // joinWarnings appends w to an existing response warning (if any).
@@ -612,6 +631,10 @@ func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {
 	id, sub, _ := strings.Cut(rest, "/")
 	if id == "" {
 		writeDevRefusal(w, "Dashboard id required", http.StatusBadRequest)
+		return
+	}
+	// Once the new tables hold the dashboards, their writes go there (dashboards_tables.go, phase 3.2).
+	if r.storeDB != nil && r.dashboardsFromTables(w, req, id, sub) {
 		return
 	}
 	if id == "transfer" && sub == "undo" {
