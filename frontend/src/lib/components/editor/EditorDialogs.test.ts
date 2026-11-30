@@ -155,7 +155,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
 
   it('no room for the larger box: refused visibly IN the dialog; Save keeps it open and changes nothing', async () => {
     resetEditor();
-    setLayout([{ id: 'd1', name: 'Narrow', path: '/n', revision: 1, tabs: [
+    setLayout([{ id: 'd1', name: 'Narrow', path: '/n', position: 0, revision: 1, tabs: [
       { id: 't1', name: 'Main', root: { columns: 8, children: [folder('nf', p(0, 0, 3, 5), [tile('q')])] } }
     ] }]);
     startSession();

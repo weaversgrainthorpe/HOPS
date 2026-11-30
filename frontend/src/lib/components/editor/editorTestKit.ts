@@ -40,7 +40,7 @@ export const folder = (id: string, pl: Placement | undefined, children: LayoutNo
  */
 export function home(): LayoutDashboard {
   return {
-    id: 'd1', name: 'Home', path: '/home', revision: 5,
+    id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     header: { centerTitle: 'Saved title' },
     tabs: [
       { id: 't1', name: 'Main', root: { columns: 48, children: [
@@ -56,7 +56,7 @@ export function home(): LayoutDashboard {
 }
 
 export function other(): LayoutDashboard {
-  return { id: 'o', name: 'Other', path: '/other', revision: 2, tabs: [
+  return { id: 'o', name: 'Other', path: '/other', position: 0, revision: 2, tabs: [
     { id: 'ot', name: 'OT', root: { columns: 48, children: [tile('o1', p(0, 0))] } }
   ] };
 }

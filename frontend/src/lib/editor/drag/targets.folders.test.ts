@@ -43,7 +43,7 @@ const ks = (n: number) => Array.from({ length: n }, (_, i) => tile(`k${i + 1}`))
 /** Tab t1: tile a, open folder F (k1..k10 and sub-folder S [z]) and open folder E (empty); tab t2. */
 function dash(): LayoutDashboard {
   return {
-    id: 'd1', name: 'Home', path: '/home', revision: 5,
+    id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [
       { id: 't1', name: 'Main', root: { columns: 48, children: [
         tile('a', p(0, 0)),

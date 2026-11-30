@@ -33,7 +33,7 @@ type Where = { ref: ContainerRef; metrics: ContainerMetrics; layout: 'grid' | 'f
  */
 function phoneDash(): LayoutDashboard {
   return {
-    id: 'd1', name: 'Home', path: '/home', revision: 5,
+    id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [
       { id: 't1', name: 'Main', root: { columns: 8, children: [
         tile('a', p(0, 0)), tile('b', p(2, 0)), tile('c', p(4, 0)), tile('d', p(6, 0)),

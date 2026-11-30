@@ -52,7 +52,7 @@ const folder = (id: string, name: string, children: any[], display = 'expanded')
 });
 
 const layoutD1: LayoutDashboard = {
-  id: 'd1', name: 'Home', path: '/home', revision: 1,
+  id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
   tabs: [
     { id: 't1', name: 'Main', root: { columns: 48, children: [tile('m1', 'MainTile'), folder('box', 'Box', [tile('in1', 'Inside')], 'collapsed')] } },
     { id: 't2', name: 'Second', root: { columns: 48, children: [tile('s1', 'SecondTile')] } }
@@ -61,7 +61,7 @@ const layoutD1: LayoutDashboard = {
 const legacy = layoutD1; // the dashboard the route hands Dashboard (v3, like every dashboard)
 // The Showcase: once "view-only (v3)", now editable like any other (a grid tab like every tab).
 const v3d: LayoutDashboard = {
-  id: 'v3d', name: 'Fancy', path: '/fancy', revision: 4,
+  id: 'v3d', name: 'Fancy', path: '/fancy', position: 0, revision: 4,
   header: { centerTitle: 'Fancy Header' },
   tabs: [{ id: 'vt', name: 'Only', root: { columns: 48, children: [tile('f1', 'FancyTile')] } }]
 };
@@ -645,7 +645,7 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
   });
   const cellOf = (c: HTMLElement, id: string) => c.querySelector(`.tab-canvas [data-node-id="${id}"]`) as HTMLElement;
   const expandedD: LayoutDashboard = {
-    id: 'd1', name: 'Home', path: '/home', revision: 1,
+    id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
     tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [tile('m1', 'MainTile'), folder('grp', 'Group', [tile('g1', 'InGroup')])] } }]
   };
 
@@ -793,7 +793,7 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
 // Item 16 (fix round 1): a coloured tab's name follows the ONE text rule tiles and folders use.
 describe('coloured tabs use the one text colour rule', () => {
   const coloured: LayoutDashboard = {
-    id: 'ct', name: 'Colours', path: '/colours', revision: 1,
+    id: 'ct', name: 'Colours', path: '/colours', position: 0, revision: 1,
     tabs: [
       { id: 'a', name: 'Amber', color: '#f59e0b', root: { columns: 48, children: [] } },
       { id: 'n', name: 'Navy', color: '#0f172a', root: { columns: 48, children: [] } },
@@ -842,7 +842,7 @@ describe('coloured tabs: hover and unreadable colours', () => {
   });
   it('in edit mode a visible note names the tab and says why; it is the tab\'s accessible description', async () => {
     const bad: LayoutDashboard = {
-      id: 'd1', name: 'Home', path: '/home', revision: 1,
+      id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
       tabs: [{ ...layoutD1.tabs[0], color: 'bluish' }, layoutD1.tabs[1]]
     };
     config.set(cfg([bad, v3d]));

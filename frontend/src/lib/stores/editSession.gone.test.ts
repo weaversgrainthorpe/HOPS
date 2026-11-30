@@ -41,7 +41,7 @@ import type { LayoutDashboard, LayoutDoc } from '$lib/types/layout';
 
 const dash = (over: Partial<LayoutDashboard> = {}): LayoutDashboard =>
 	({ id: 'd', name: 'Lab', path: '/lab', revision: 7, tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [] } }], ...over }) as LayoutDashboard;
-const other = (): LayoutDashboard => ({ id: 'o', name: 'Other', path: '/o', revision: 1, tabs: [] }) as LayoutDashboard;
+const other = (): LayoutDashboard => ({ id: 'o', name: 'Other', path: '/o', position: 0, revision: 1, tabs: [] }) as LayoutDashboard;
 const docOf = (...ds: LayoutDashboard[]): LayoutDoc => ({ schemaVersion: 3, layoutVersion: 3, dashboards: ds });
 const rename = (n: string) => (d: LayoutDashboard) => ({ ...d, name: n });
 const setRoute = (id: string | undefined) => (route.v as import('svelte/store').Writable<unknown>).set(id ? { id } : undefined);

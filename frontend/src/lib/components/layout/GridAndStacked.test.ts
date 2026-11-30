@@ -50,7 +50,7 @@ function folder(id: string, name: string, p: any, children: any[], extra: any = 
 /** Every tab is a 24-column grid. `legacy` adds the retired free-layout keys, which are ignored. */
 function mk(children: any[], legacy = false) {
   const tab: LayoutTab = { id: 't1', name: 'Main', ...(legacy ? { layout: 'free', designWidth: 1280 } : {}), root: { columns: 24, children } } as any;
-  const dash: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [tab] };
+  const dash: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [tab] };
   return { dash, tab };
 }
 const order = (c: HTMLElement) => [...c.querySelectorAll('[data-node-id]')].map((e) => e.getAttribute('data-node-id'));

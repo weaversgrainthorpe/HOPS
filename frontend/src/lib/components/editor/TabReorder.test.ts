@@ -25,7 +25,7 @@ const entry = (id: string, name: string) => ({ id, name, url: 'http://x.test', i
 const tile = (id: string, name: string): any => ({ kind: 'tile', ...entry(id, name), placement: { x: 0, y: 0, w: 2, h: 2 } });
 
 const layoutD1: LayoutDashboard = {
-  id: 'd1', name: 'Home', path: '/home', revision: 1,
+  id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
   tabs: [
     { id: 't1', name: 'Main', root: { columns: 24, children: [tile('m1', 'MainTile')] } },
     { id: 't2', name: 'Second', root: { columns: 24, children: [] } },

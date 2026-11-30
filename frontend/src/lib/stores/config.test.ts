@@ -51,7 +51,7 @@ import * as statusCheckBase from './statusCheckBase';
 import { toast } from './toast';
 
 function dash(id: string, revision: number, extra: Partial<LayoutDashboard> = {}): LayoutDashboard {
-  return { id, name: id, path: `/${id}`, revision, tabs: [], ...extra };
+  return { id, name: id, path: `/${id}`, position: 0, revision, tabs: [], ...extra };
 }
 
 function makeConfig(...ds: LayoutDashboard[]): Config {
@@ -80,8 +80,8 @@ describe('the store is the v3 document', () => {
     expect(get(layoutDoc)).toBeNull();
   });
 
-  it('dashboards lists every dashboard in `order`, document order for ties and missing orders', () => {
-    config.set(makeConfig(dash('x', 1, { order: 2 }), dash('y', 1), dash('z', 1, { order: 0 }), dash('w', 1, { order: 2 })));
+  it('dashboards lists every dashboard by `position`, document order for ties and an unreadable position last', () => {
+    config.set(makeConfig(dash('x', 1, { position: 2 }), dash('y', 1, { position: NaN }), dash('z', 1, { position: 0 }), dash('w', 1, { position: 2 })));
     expect(get(dashboards).map((d) => d.id)).toEqual(['z', 'x', 'w', 'y']);
   });
 
@@ -383,7 +383,7 @@ describe('saveDashboardDetails (PUT schema 3 at the stored revision, no session)
 
 describe('reorderDashboards (PUT /api/dashboards/order)', () => {
   it('sends every id in the new order and takes the fresh document', async () => {
-    vi.mocked(api.reorderDashboards).mockResolvedValue({ layout: doc(dash('a', 3, { order: 1 }), dash('b', 7, { order: 0 })) });
+    vi.mocked(api.reorderDashboards).mockResolvedValue({ layout: doc(dash('a', 3, { position: 1 }), dash('b', 7, { position: 0 })) });
     await reorderDashboards(['b', 'a']);
     expect(api.reorderDashboards).toHaveBeenCalledWith(['b', 'a']);
     expect(get(dashboards).map((d) => d.id)).toEqual(['b', 'a']);

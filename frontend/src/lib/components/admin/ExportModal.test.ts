@@ -16,9 +16,9 @@ describe('ExportModal (m7)', () => {
     config.set({
       schemaVersion: 3,
       dashboards: [
-        { id: 'd2', name: 'Work', path: '/work', order: 1, revision: 1, tabs: [] },
-        { id: 'd1', name: 'Home', path: '/home', order: 0, revision: 1, tabs: [] },
-        { id: 'v3d', name: 'Fancy', path: '/fancy', order: 2, revision: 1, tabs: [{ id: 'f', name: 'F', root: { columns: 24, children: [] } }] }
+        { id: 'd2', name: 'Work', path: '/work', position: 1, revision: 1, tabs: [] },
+        { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [] },
+        { id: 'v3d', name: 'Fancy', path: '/fancy', position: 2, revision: 1, tabs: [{ id: 'f', name: 'F', root: { columns: 24, children: [] } }] }
       ]
     } as Config);
     render(ExportModal, { onClose: () => {} });
@@ -57,7 +57,7 @@ describe('ExportModal with only the index of the other dashboards', () => {
 });
 
 describe('ExportModal: one export, its reason on failure, and the unsaved-changes note (audit #5)', () => {
-  const home = () => ({ id: 'd1', name: 'Home', path: '/home', order: 0, revision: 4, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [] } }] });
+  const home = () => ({ id: 'd1', name: 'Home', path: '/home', position: 0, revision: 4, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [] } }] });
 
   it('a failed export shows its reason in the dialog (and the toast), never only "Couldn\'t export"', async () => {
     const api = await import('$lib/utils/api');

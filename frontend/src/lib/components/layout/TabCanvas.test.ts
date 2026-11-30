@@ -47,7 +47,7 @@ function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
     }
   }
   const tab: LayoutTab = { id: 't1', name: 'Main', root: { columns: 48, children } };
-  const dash: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [tab] };
+  const dash: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [tab] };
   return { dash, tab };
 }
 

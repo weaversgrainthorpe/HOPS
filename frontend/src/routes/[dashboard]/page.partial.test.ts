@@ -42,11 +42,11 @@ const tileNode = (id: string, name: string) => ({
   placement: { x: 0, y: 0, w: 2, h: 2 }
 });
 const full = (id: string, name: string, revision: number, tile: string): LayoutDashboard => ({
-  id, name, path: `/${id}`, order: id.charCodeAt(0), revision,
+  id, name, path: `/${id}`, position: id.charCodeAt(0), revision,
   tabs: [{ id: `t-${id}`, name: 'Main', root: { columns: 24, children: [tileNode(`n-${id}`, tile)] } }]
 }) as unknown as LayoutDashboard;
 const index = (id: string, name: string, revision: number) =>
-  ({ id, name, path: `/${id}`, order: id.charCodeAt(0), revision, partial: true }) as unknown as LayoutDashboard;
+  ({ id, name, path: `/${id}`, position: id.charCodeAt(0), revision, partial: true }) as unknown as LayoutDashboard;
 const goTo = (seg: string) =>
   pageStore.set!({ url: new URL(`http://localhost/${seg}`), params: { dashboard: seg }, route: { id: '/[dashboard]' } });
 

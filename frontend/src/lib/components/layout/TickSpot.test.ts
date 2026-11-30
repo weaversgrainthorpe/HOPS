@@ -42,7 +42,7 @@ const folder = (id: string, display: 'expanded' | 'collapsed', p: P): any => ({
 });
 
 async function editing(children: any[]) {
-  const d0: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children } }] };
+  const d0: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children } }] };
   config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [d0] } as any);
   begin('d1');
   editMode.set(true);

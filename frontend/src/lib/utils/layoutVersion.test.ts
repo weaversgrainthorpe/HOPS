@@ -12,7 +12,7 @@ function respond(status: number, body: unknown) {
 }
 afterEach(() => vi.unstubAllGlobals());
 
-const dash: LayoutDashboard = { id: 'a', name: 'a', path: '/a', revision: 3, tabs: [] };
+const dash: LayoutDashboard = { id: 'a', name: 'a', path: '/a', position: 0, revision: 3, tabs: [] };
 const doc = { schemaVersion: 3, layoutVersion: 3, dashboards: [dash] };
 const req = {
   mode: 'move' as const, sourceId: 'a', sourceRevision: 3, nodeIds: ['n'], targetId: 'b', targetRevision: 1,

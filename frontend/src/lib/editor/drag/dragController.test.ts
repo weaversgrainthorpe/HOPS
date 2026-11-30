@@ -821,7 +821,7 @@ describe('the tab rail scrolls sideways during a drag', () => {
 /** t1: tile a; open folder F [k1, k2, S (closed) [z, T (closed) [x1]], k3, k4]; closed box B [b1]. */
 function holdDash(): LayoutDashboard {
   return {
-    id: 'd1', name: 'Home', path: '/home', revision: 5,
+    id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [
       tile('a', p(0, 0)),
       folder('F', p(0, 4, 8, 8), [
@@ -1296,7 +1296,7 @@ describe('hold over a closed folder to open it (Task 6)', () => {
 // ---------------------------------------------------------------- Task 6 (multi-select): a group drag
 function groupDash(inF: string[] = ['k1', 'k2']): LayoutDashboard {
   return {
-    id: 'd1', name: 'Home', path: '/home', revision: 5,
+    id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [
       { id: 't1', name: 'Main', root: { columns: 48, children: [
         tile('a', p(0, 0)), tile('b', p(2, 0)), tile('g', p(6, 0)),

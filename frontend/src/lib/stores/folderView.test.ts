@@ -77,7 +77,7 @@ describe('effectiveDisplay', () => {
 
 describe('applyFolderViews', () => {
   const dash = (children: any[]): LayoutDashboard => ({
-    id: 'd1', name: 'D', path: '/d', revision: 1,
+    id: 'd1', name: 'D', path: '/d', position: 0, revision: 1,
     tabs: [{ id: 't1', name: 'T', root: { columns: 48, children } }]
   });
   it('returns the same tab when nothing is remembered; ignores unknown ids', () => {

@@ -18,7 +18,7 @@ import type { Config } from '$lib/types';
 
 const gotoMock = goto as unknown as ReturnType<typeof vi.fn>;
 
-function doc(dashboards: Array<{ id: string; name: string; path: string; order?: number; adminOnly?: boolean }>): Config {
+function doc(dashboards: Array<{ id: string; name: string; path: string; position?: number; adminOnly?: boolean }>): Config {
 	return {
 		schemaVersion: 3,
 		dashboards: dashboards.map((d) => ({ ...d, revision: 1, tabs: [] }))
@@ -37,8 +37,8 @@ beforeEach(() => {
 describe('/ (the home page)', () => {
 	it('redirects to the first dashboard in display order, replacing the history entry', async () => {
 		config.set(doc([
-			{ id: 'b', name: 'Second', path: '/second', order: 1 },
-			{ id: 'a', name: 'First', path: '/first', order: 0 }
+			{ id: 'b', name: 'Second', path: '/second', position: 1 },
+			{ id: 'a', name: 'First', path: '/first', position: 0 }
 		]));
 		configLoading.set(false);
 		render(Page);
@@ -48,7 +48,7 @@ describe('/ (the home page)', () => {
 
 	it('a redirect that fails says so, with the reason and a plain link to the dashboard (never "Opening…" forever)', async () => {
 		gotoMock.mockImplementationOnce(async () => { throw new Error('route failed to load'); });
-		config.set(doc([{ id: 'a', name: 'First', path: '/first', order: 0 }]));
+		config.set(doc([{ id: 'a', name: 'First', path: '/first', position: 0 }]));
 		configLoading.set(false);
 		render(Page);
 		const alert = await screen.findByRole('alert');
@@ -99,7 +99,7 @@ describe('/ (the home page)', () => {
 	// Task 93: HOPS never sends an Admin only dashboard to someone not signed in, so "/" takes them to the
 	// first one they may open; with none, it says the dashboards here are for the admin only.
 	it('signed out: forwards to the first dashboard HOPS sent (the Admin only ones never come)', async () => {
-		config.set({ ...doc([{ id: 'k', name: 'Kitchen', path: '/kitchen', order: 2 }]), signedOutView: true });
+		config.set({ ...doc([{ id: 'k', name: 'Kitchen', path: '/kitchen', position: 2 }]), signedOutView: true });
 		configLoading.set(false);
 		render(Page);
 		await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/kitchen', { replaceState: true }));
@@ -140,8 +140,8 @@ describe('/ (the home page)', () => {
 
 	it('not signed in with the admin view still held (a failed phone sign-out): forwards to the first visible one', async () => {
 		config.set(doc([
-			{ id: 'lab', name: 'Lab', path: '/lab', order: 0, adminOnly: true },
-			{ id: 'home', name: 'Home', path: '/home', order: 1 }
+			{ id: 'lab', name: 'Lab', path: '/lab', position: 0, adminOnly: true },
+			{ id: 'home', name: 'Home', path: '/home', position: 1 }
 		]));
 		configLoading.set(false);
 		render(Page);

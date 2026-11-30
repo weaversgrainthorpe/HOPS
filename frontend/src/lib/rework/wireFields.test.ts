@@ -88,7 +88,7 @@ const todaysTab: Required<LayoutTab> = { id: 't', name: 'n', background: todaysB
   root: { ...container, children: [tile('link'), tile('note'), tile('sshScript'), todaysFolder, blankFolder()] as never } };
 // partial and signedOutView: per-request marks, never sent in a save (saveDashboardV3 refuses either).
 const todaysDashboard: Omit<Required<LayoutDashboard>, 'partial' | 'signedOutView'> = {
-  id: 'd', name: 'n', path: '/d', revision: 1, order: 0, adminOnly: true, background: todaysBackground, newItemSize: 'large', display: {},
+  id: 'd', name: 'n', path: '/d', position: 0, revision: 1, adminOnly: true, background: todaysBackground, newItemSize: 'large', display: {},
   tabs: [todaysTab]
 };
 
@@ -105,7 +105,7 @@ describe('every field a save sends is one the server knows (the generated wire t
   });
 
   it('a new tab, as the editor makes it', () => {
-    const d = addTab({ id: 'd', name: 'n', path: '/d', revision: 1, tabs: [] }, 'Tab').dashboard as unknown as Obj;
+    const d = addTab({ id: 'd', name: 'n', path: '/d', position: 0, revision: 1, tabs: [] }, 'Tab').dashboard as unknown as Obj;
     expect(unknownKeys('dashboard', JSON.parse(JSON.stringify(dashboardToWire(d).dashboard)))).toEqual([]);
   });
 

@@ -31,7 +31,7 @@ const folder = (id: string, pl: Placement | undefined, children: LayoutNode[]): 
 });
 function home(): LayoutDashboard {
   return {
-    id: 'd', name: 'D', path: '/d', revision: 7,
+    id: 'd', name: 'D', path: '/d', position: 0, revision: 7,
     tabs: [
       { id: 't1', name: 'One', root: { columns: 48, children: [
         tile('a', p(0, 0)), tile('b', p(2, 0)),
@@ -43,7 +43,7 @@ function home(): LayoutDashboard {
   };
 }
 function other(): LayoutDashboard {
-  return { id: 'o', name: 'O', path: '/o', revision: 3, tabs: [
+  return { id: 'o', name: 'O', path: '/o', position: 0, revision: 3, tabs: [
     { id: 'ot', name: 'OT', root: { columns: 48, children: [tile('o1', p(0, 0))] } }
   ] };
 }

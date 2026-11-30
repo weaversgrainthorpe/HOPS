@@ -37,7 +37,7 @@ import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 /** A third dashboard with two tabs. */
 function lab(): LayoutDashboard {
   return {
-    id: 'lab', name: 'Lab', path: '/lab', revision: 3, tabs: [
+    id: 'lab', name: 'Lab', path: '/lab', position: 0, revision: 3, tabs: [
       { id: 'lm', name: 'Main', root: { columns: 48, children: [tile('l1', p(0, 0))] } },
       { id: 'lt', name: 'Tools', root: { columns: 48, children: [] } }
     ]

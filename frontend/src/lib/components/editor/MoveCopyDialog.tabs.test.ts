@@ -25,7 +25,7 @@ import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
 function lab(tabs = 2): LayoutDashboard {
   return {
-    id: 'lab', name: 'Lab', path: '/lab', revision: 3,
+    id: 'lab', name: 'Lab', path: '/lab', position: 0, revision: 3,
     tabs: Array.from({ length: tabs }, (_, i) => ({
       id: `l${i}`, name: `L${i}`, root: { columns: 48, children: i === 0 ? [tile('l1', p(0, 0))] : [] }
     }))

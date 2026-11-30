@@ -12,11 +12,11 @@ const folder = (id: string, name: string, children: LayoutNode[] = []): LayoutNo
 
 // Home: tab Main > folder Media > folder Deep (depth 2). Showcase: a free tab.
 const home: LayoutDashboard = {
-  id: 'd1', name: 'Home', path: '/home', revision: 3, order: 0,
+  id: 'd1', name: 'Home', path: '/home', position: 0, revision: 3, 
   tabs: [{ id: 't1', name: 'Main', root: { columns: 24, children: [folder('f1', 'Media', [folder('f2', 'Deep')])] } }]
 };
 const showcase: LayoutDashboard = {
-  id: 's1', name: 'Showcase', path: '/showcase', revision: 2, order: 1,
+  id: 's1', name: 'Showcase', path: '/showcase', position: 1, revision: 2, 
   tabs: [{ id: 'st', name: 'Free', root: { columns: 24, children: [] } }]
 };
 const categories = [

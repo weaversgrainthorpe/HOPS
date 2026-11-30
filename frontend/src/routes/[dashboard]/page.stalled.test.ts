@@ -30,10 +30,10 @@ class FakeRO {
 }
 
 const whole = (id: string, name: string, revision: number) => ({
-  id, name, path: `/${id}`, order: id.charCodeAt(0), revision,
+  id, name, path: `/${id}`, position: id.charCodeAt(0), revision,
   tabs: [{ id: `t-${id}`, name: 'Main', root: { columns: 24, children: [] } }]
 });
-const entry = (id: string, name: string, revision: number) => ({ id, name, path: `/${id}`, order: id.charCodeAt(0), revision, partial: true });
+const entry = (id: string, name: string, revision: number) => ({ id, name, path: `/${id}`, position: id.charCodeAt(0), revision, partial: true });
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 /** Never answers; goes away only when the client gives up. */
 const stall = (init?: RequestInit) =>

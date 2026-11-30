@@ -102,7 +102,7 @@ describe('dashboard page: its address changed while open', () => {
     config.set(docWith('Den', '/den'));
     render(Page);
     await tick();
-    config.set(docWith('Den', '/new', [{ id: 'd2', name: 'Newcomer', path: '/den', order: 1, revision: 1, tabs: [] }]));
+    config.set(docWith('Den', '/new', [{ id: 'd2', name: 'Newcomer', path: '/den', position: 1, revision: 1, tabs: [] }]));
     await tick();
     expect(goto).not.toHaveBeenCalled();
   });

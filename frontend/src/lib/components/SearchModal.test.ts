@@ -50,7 +50,7 @@ const folder = (id: string, name: string, display: string, children: any[]): any
 
 // Tab "Second" > Outer (collapsed) > Mid (expanded) > Inner (collapsed) > "Deep Thing"
 const layoutD1: LayoutDashboard = {
-  id: 'd1', name: 'Home', path: '/home', revision: 1,
+  id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
   tabs: [
     { id: 't1', name: 'Main', root: { columns: 24, children: [tile('top', 'Top Tile')] } },
     {
@@ -140,7 +140,7 @@ describe('SearchModal recursive search', () => {
 
 describe('SearchModal scope', () => {
   const layoutD2: LayoutDashboard = {
-    id: 'd2', name: 'Lab', path: '/lab', revision: 1,
+    id: 'd2', name: 'Lab', path: '/lab', position: 0, revision: 1,
     tabs: [{ id: 'u1', name: 'Bench', root: { columns: 24, children: [tile('other', 'Other Dash Tile')] } }]
   };
   const twoDashboards = () =>
@@ -322,7 +322,7 @@ describe('SearchModal while the other dashboards are still arriving', () => {
   // The page holds the open dashboard (Home) in full and Lab only as an index entry.
   const labIndex = { id: 'd2', name: 'Lab', path: '/lab', revision: 1, partial: true } as unknown as LayoutDashboard;
   const labFull: LayoutDashboard = {
-    id: 'd2', name: 'Lab', path: '/lab', revision: 1,
+    id: 'd2', name: 'Lab', path: '/lab', position: 0, revision: 1,
     tabs: [{ id: 'u1', name: 'Bench', root: { columns: 24, children: [tile('other', 'Other Dash Tile')] } }]
   };
   const type = async (v: string) => {
@@ -421,16 +421,16 @@ describe('SearchModal while the other dashboards are still arriving', () => {
 
 describe('SearchModal title and scope switch', () => {
   const layoutD0: LayoutDashboard = {
-    id: 'd0', name: 'Garage', path: '/garage', revision: 1, order: 0,
+    id: 'd0', name: 'Garage', path: '/garage', position: 0, revision: 1, 
     tabs: [{ id: 'g1', name: 'Tools', root: { columns: 24, children: [tile('gt', 'Tile Garage')] } }]
   } as LayoutDashboard;
   const layoutD2: LayoutDashboard = {
-    id: 'd2', name: 'Lab', path: '/lab', revision: 1, order: 2,
+    id: 'd2', name: 'Lab', path: '/lab', position: 2, revision: 1, 
     tabs: [{ id: 'u1', name: 'Bench', root: { columns: 24, children: [tile('other', 'Other Dash Tile'), tile('lt', 'Tile Lab')] } }]
   } as LayoutDashboard;
   // Display order: Garage (0), Home (1), Lab (2). Home is the open dashboard.
   const threeDashboards = () =>
-    config.set({ schemaVersion: 3, dashboards: [layoutD2, { ...layoutD1, order: 1 }, layoutD0] } as Config);
+    config.set({ schemaVersion: 3, dashboards: [layoutD2, { ...layoutD1, position: 1 }, layoutD0] } as Config);
   const input = () => screen.getByRole('textbox', { name: /search/i });
   const type = async (v: string) => {
     await fireEvent.input(input(), { target: { value: v } });
@@ -537,7 +537,7 @@ describe('SearchModal title and scope switch', () => {
 
   it('All dashboards: among equal matches, this dashboard first, then dashboard order', async () => {
     const same = (id: string, name: string, order: number, tileId: string): LayoutDashboard => ({
-      id, name, path: '/' + id, revision: 1, order,
+      id, name, path: '/' + id, position: order, revision: 1,
       tabs: [{ id: id + 't', name: 'T', root: { columns: 24, children: [tile(tileId, 'Printer')] } }]
     }) as LayoutDashboard;
     config.set({ schemaVersion: 3, dashboards: [same('zlab', 'Lab', 2, 'p3'), same('home', 'Home', 1, 'p2'), same('agarage', 'Garage', 0, 'p1')] } as Config);
@@ -829,7 +829,7 @@ describe('SearchModal title and scope switch', () => {
 // signed in (a phone whose sign-out failed still holds the admin's view) or on a narrow screen (viewerVisible).
 describe('SearchModal and Admin only dashboards', () => {
   const secret: LayoutDashboard = {
-    id: 'lab', name: 'Lab', path: '/lab', revision: 1, adminOnly: true,
+    id: 'lab', name: 'Lab', path: '/lab', position: 0, revision: 1, adminOnly: true,
     tabs: [{ id: 's1', name: 'Bench', root: { columns: 24, children: [tile('nas', 'Secret NAS')] } }]
   };
   const type = async (v: string) => {

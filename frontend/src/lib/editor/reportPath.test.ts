@@ -6,7 +6,7 @@ import type { LayoutDoc } from '$lib/types/layout';
 const doc = {
   layoutVersion: 2,
   dashboards: [{
-    id: 'd', name: 'Home', path: '/home', revision: 1, order: 0,
+    id: 'd', name: 'Home', path: '/home', position: 0, revision: 1, 
     tabs: [{ id: 't', name: 'Main', root: { columns: 24, children: [
       { kind: 'tile', id: 'a', name: 'A', type: 'link', url: 'https://a.example.lan/', icon: 'mdi:nas' },
       { kind: 'tile', id: 'b', name: 'B', type: 'link', url: 'https://b.example.lan/', iconUrl: '/icons/b.png' },

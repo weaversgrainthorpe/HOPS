@@ -29,7 +29,7 @@ import type { LayoutDashboard, LayoutNode, Placement } from '$lib/types/layout';
 // sub-folder G holding g1) and an empty folder E on the row below.
 function dash(): LayoutDashboard {
   return {
-    id: 'd1', name: 'Home', path: '/home', revision: 5,
+    id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [
       { id: 'tab', name: 'Main', root: { columns: 48, children: [
         tile('t3', p(4, 0)), tile('t1', p(0, 0)), tile('t2', p(2, 0)), tile('t4', p(6, 0)),
@@ -908,7 +908,7 @@ describe('selectAllIn', () => {
 // Review 1 of Task 179, finding 2: every count in these messages is in the one number style (formatCount).
 describe('selection messages over 999 items', () => {
   const many = (n: number): LayoutDashboard => ({
-    id: 'd1', name: 'Home', path: '/home', revision: 5,
+    id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [{ id: 'tab', name: 'Main', root: { columns: 48, children: Array.from({ length: n }, (_, i) =>
       tile(`m${i}`, { x: (i % 24) * 2, y: Math.floor(i / 24) * 2, w: 2, h: 2 }, { size: 'small' })) } }]
   });
@@ -921,7 +921,7 @@ describe('selection messages over 999 items', () => {
   it('"All 1,000 tiles are already Small"', () => {
     // In one own-size folder (its tiles have no grid places to check, so this stays quick).
     const inFolder: LayoutDashboard = {
-      id: 'd1', name: 'Home', path: '/home', revision: 5,
+      id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
       tabs: [{ id: 'tab', name: 'Main', root: { columns: 48, children: [
         folder('BIG', p(0, 0, 8, 6), Array.from({ length: 1000 }, (_, i) => tile(`m${i}`, undefined, { size: 'small' })), { itemSizing: 'own' })
       ] } }]

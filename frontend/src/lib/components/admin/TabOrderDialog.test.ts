@@ -33,7 +33,7 @@ const load = loadConfig as unknown as ReturnType<typeof vi.fn>;
 const ask = confirmChoice as unknown as ReturnType<typeof vi.fn>;
 
 const tab = (id: string) => ({ id, name: id, root: { columns: 24, children: [] } });
-const dash = (ids: string[], revision = 4): LayoutDashboard => ({ id: 'd1', name: 'Home', path: '/home', revision, tabs: ids.map(tab) });
+const dash = (ids: string[], revision = 4): LayoutDashboard => ({ id: 'd1', name: 'Home', path: '/home', position: 0, revision, tabs: ids.map(tab) });
 const SIX = ['t1', 't2', 't3', 't4', 't5', 't6'];
 
 const rows = () => [...document.querySelectorAll('[data-tab-row]')].map((r) => r.getAttribute('data-tab-row'));

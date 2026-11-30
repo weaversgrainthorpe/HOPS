@@ -40,7 +40,7 @@ const folder = (id: string, children: any[], extra: any = {}): any => ({
 });
 function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
   const tab: LayoutTab = { id: 't1', name: 'Main', root: { columns: 24, children } };
-  return { dash: { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [tab] }, tab };
+  return { dash: { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [tab] }, tab };
 }
 async function renderTab(children: any[]) {
   const { dash, tab } = mk(children);

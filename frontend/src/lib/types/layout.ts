@@ -130,7 +130,7 @@ export interface LayoutDashboard {
   /** Set by the server on a dashboard of the signed-out view: never saved back (saveDashboardV3 refuses it). */
   signedOutView?: boolean;
   /** Display position among the dashboards (PUT /api/dashboards/order). */
-  order?: number;
+  position: number;
   /**
    * Admin only (the dashboard dialog's Settings): the server sends it to a signed-in admin only, so
    * a viewer's config never holds it. Missing = off (stored only when on).

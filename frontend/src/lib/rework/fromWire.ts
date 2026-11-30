@@ -63,7 +63,7 @@ export function dashboardAnswerFromWire(resp: any): any {
 }
 
 function indexEntryFromWire(e: WireIndexEntry): Obj {
-  const out: Obj = { id: e.id, name: e.name, path: e.path, order: e.position, revision: e.revision, display: e.display };
+  const out: Obj = { id: e.id, name: e.name, path: e.path, position: e.position, revision: e.revision, display: e.display };
   if (e.adminOnly) out.adminOnly = true;
   const header = headerFromWire(e.header);
   if (header) out.header = header;
@@ -75,7 +75,7 @@ function indexEntryFromWire(e: WireIndexEntry): Obj {
 /** One dashboard, whole, as today's in-memory LayoutDashboard. */
 export function dashboardFromWire(d: WireDashboard): Obj {
   const pics = pictureAddresses(d.icons, d.backgrounds);
-  const out: Obj = { id: d.id, name: d.name, path: d.path, order: d.position, revision: d.revision, display: d.display };
+  const out: Obj = { id: d.id, name: d.name, path: d.path, position: d.position, revision: d.revision, display: d.display };
   if (d.adminOnly) out.adminOnly = true;
   if (d.newItemSize) out.newItemSize = d.newItemSize;
   const header = headerFromWire(d.header);
@@ -276,7 +276,7 @@ export function dashboardToWire(d: Obj, changes?: SettingsChangesIn): { dashboar
   const where = name.trim() ? `the dashboard "${name}"` : 'the dashboard';
   const out: Dashboard = {
     id: String(d.id ?? ''), name, path: typeof d.path === 'string' ? d.path : '',
-    position: typeof d.order === 'number' ? d.order : 0, revision: typeof d.revision === 'number' ? d.revision : 0,
+    position: typeof d.position === 'number' ? d.position : 0, revision: typeof d.revision === 'number' ? d.revision : 0,
     adminOnly: d.adminOnly === true, tabs: []
   };
   if (typeof d.newItemSize === 'string' && d.newItemSize) out.newItemSize = d.newItemSize;

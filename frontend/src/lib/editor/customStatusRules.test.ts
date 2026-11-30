@@ -5,7 +5,7 @@ import type { LayoutDashboard } from '$lib/types/layout';
 const tile = (id: string, sc?: unknown, extra: object = {}) => ({ kind: 'tile', id, name: id.toUpperCase(), type: 'link', url: `https://${id}.lan/`, ...(sc === undefined ? {} : { statusCheck: sc }), ...extra });
 const folder = (id: string, children: unknown[]) => ({ kind: 'folder', id, name: id.toUpperCase(), content: { children } });
 const dash = (id: string, order: number, children: unknown[]) =>
-  ({ id, name: id, path: `/${id}`, revision: 1, order, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children } }] }) as unknown as LayoutDashboard;
+  ({ id, name: id, path: `/${id}`, position: order, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children } }] }) as unknown as LayoutDashboard;
 
 describe('findCustomRules', () => {
   it('finds a nested folder tile with folderIds and path', () => {

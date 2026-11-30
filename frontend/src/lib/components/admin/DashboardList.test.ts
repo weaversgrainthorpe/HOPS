@@ -39,12 +39,12 @@ import type { Config } from '$lib/types';
 import type { LayoutDashboard } from '$lib/types/layout';
 
 const home = (): LayoutDashboard => ({
-  id: 'd1', name: 'Home', path: '/home', revision: 2, order: 0,
+  id: 'd1', name: 'Home', path: '/home', position: 0, revision: 2, 
   tabs: [{ id: 't1', name: 'Main', root: { columns: 24, children: [] } }]
 });
 // The Showcase: a free-layout dashboard (once "view-only (v3)"); now a dashboard like any other.
 const showcase = (): LayoutDashboard => ({
-  id: 'v3d', name: 'Fancy', path: '/fancy', revision: 6, order: 1,
+  id: 'v3d', name: 'Fancy', path: '/fancy', position: 1, revision: 6, 
   tabs: [{ id: 'ft', name: 'Free', root: { columns: 24, children: [] } }]
 });
 const doc = (...ds: LayoutDashboard[]) => ({ schemaVersion: 3 as const, layoutVersion: 3, dashboards: ds });
@@ -94,7 +94,7 @@ describe('DashboardList: every dashboard is a normal, editable row', () => {
 describe('DashboardList create (POST /api/dashboards)', () => {
   it('creates through the endpoint and shows the new dashboard', async () => {
     vi.mocked(api.createDashboard).mockResolvedValue({
-      id: 'n1', revision: 1, layout: doc(home(), showcase(), { id: 'n1', name: 'Media', path: '/media', revision: 1, order: 2, tabs: [] })
+      id: 'n1', revision: 1, layout: doc(home(), showcase(), { id: 'n1', name: 'Media', path: '/media', position: 2, revision: 1,  tabs: [] })
     });
     render(DashboardList);
     await fireEvent.click(screen.getByRole('button', { name: /new dashboard/i }));
@@ -258,7 +258,7 @@ describe('DashboardList delete while the dashboard is being edited (audit #4)', 
 // list Tab order uses, with one Save. Every other row button still works straight away.
 describe('DashboardList: the list orders the dashboards (one Save)', () => {
   const d = (id: string, name: string, order: number): LayoutDashboard => ({
-    id, name, path: `/${id}`, revision: 1, order, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children: [] } }]
+    id, name, path: `/${id}`, position: order, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children: [] } }]
   });
   // Stored order: Zeta, alpha, Beta 10, Beta 2.
   const FOUR = () => [d('z', 'Zeta', 0), d('a', 'alpha', 1), d('b10', 'Beta 10', 2), d('b2', 'Beta 2', 3)];
@@ -501,7 +501,7 @@ describe('DashboardList: the list orders the dashboards (one Save)', () => {
 // dashboard, names it by the copy rule and puts it right after the original.
 describe('DashboardList: Duplicate a whole dashboard', () => {
   const d = (id: string, name: string, order: number): LayoutDashboard => ({
-    id, name, path: `/${id}`, revision: 1, order, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children: [] } }]
+    id, name, path: `/${id}`, position: order, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children: [] } }]
   });
   const rows = () => [...document.querySelectorAll('[data-dashboard-row]')].map((r) => r.getAttribute('data-dashboard-row'));
   const dup = () => vi.mocked(api.duplicateDashboard);
@@ -597,7 +597,7 @@ describe('DashboardList: Duplicate a whole dashboard', () => {
     begin('v3d');
     dup().mockResolvedValue({
       id: 'v3e', name: 'Fancy (Copy)', path: '/fancy-copy', revision: 1,
-      layout: doc(home(), showcase(), { ...showcase(), id: 'v3e', name: 'Fancy (Copy)', path: '/fancy-copy', revision: 1, order: 2 })
+      layout: doc(home(), showcase(), { ...showcase(), id: 'v3e', name: 'Fancy (Copy)', path: '/fancy-copy', revision: 1, position: 2 })
     });
     render(DashboardList);
     await tick();
@@ -646,7 +646,7 @@ describe('DashboardList: Open', () => {
 // bar's Delete, off with its reason while one of them has unsaved changes in this browser.
 describe('DashboardList: delete the ticked dashboards', () => {
   const d = (id: string, name: string, order: number): LayoutDashboard => ({
-    id, name, path: `/${id}`, revision: order + 3, order, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children: [] } }]
+    id, name, path: `/${id}`, position: order, revision: order + 3, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children: [] } }]
   });
   const FOUR = () => [d('z', 'Zeta', 0), d('a', 'alpha', 1), d('b10', 'Beta 10', 2), d('b2', 'Beta 2', 3)];
   const rows = () => [...document.querySelectorAll('[data-dashboard-row]')].map((r) => r.getAttribute('data-dashboard-row'));
@@ -913,7 +913,7 @@ describe('DashboardList: delete the ticked dashboards', () => {
 // Save saves that dashboard's tab order straight away. A one-tab dashboard's button is off, saying why.
 describe('DashboardList: Tab order is a dialog over the list', () => {
   const two = (): LayoutDashboard => ({
-    id: 'd2', name: 'Two tabs', path: '/two', revision: 3, order: 0,
+    id: 'd2', name: 'Two tabs', path: '/two', position: 0, revision: 3, 
     tabs: [{ id: 'a', name: 'Alpha', root: { columns: 24, children: [] } }, { id: 'b', name: 'Beta', root: { columns: 24, children: [] } }]
   });
   const dashRow = (name: string) => within(screen.getByText(name).closest('[data-dashboard-row]') as HTMLElement);
@@ -981,7 +981,7 @@ describe('DashboardList: Tab order is a dialog over the list', () => {
 // one page list left: the dashboard order. The leave prompt's Save is the list's Save (reorderDashboards).
 describe('DashboardList: leaving with an unsaved dashboard order', () => {
   const d = (id: string, name: string, order: number): LayoutDashboard => ({
-    id, name, path: `/${id}`, revision: 1, order, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children: [] } }]
+    id, name, path: `/${id}`, position: order, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children: [] } }]
   });
   const FOUR = () => [d('z', 'Zeta', 0), d('a', 'alpha', 1), d('b10', 'Beta 10', 2), d('b2', 'Beta 2', 3)];
   const rows = () => [...document.querySelectorAll('[data-dashboard-row]')].map((r) => r.getAttribute('data-dashboard-row'));

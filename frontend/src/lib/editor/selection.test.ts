@@ -23,7 +23,7 @@ const folder = (id: string, children: LayoutNode[], x?: number, y?: number): Lay
 // Tab 1, in the array out of reading order: row 0 has b (x 8) and a (x 0); row 8 has folder F (x 0)
 // holding f1, sub-folder G (holding g1) and f2, in that order. Tab 2 holds z.
 const d: LayoutDashboard = {
-  id: 'd', name: 'D', path: '/d', revision: 1,
+  id: 'd', name: 'D', path: '/d', position: 0, revision: 1,
   tabs: [
     {
       id: 't1', name: 'One',

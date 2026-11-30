@@ -26,7 +26,7 @@ const tile = (id: string, x: number): any => ({
 });
 
 async function renderEditing(children: any[]) {
-  const dash: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children } }] };
+  const dash: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children } }] };
   config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash] } as any);
   begin('d1');
   editMode.set(true);

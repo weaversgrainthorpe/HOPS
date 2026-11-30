@@ -45,7 +45,7 @@ const tile = (id: string, name: string, x: number, y: number): LayoutNode =>
 
 // Main: tiles Alpha, Bravo, folder Services (Kilo, Lima) open on the tab, folder Box (Inner folder (Deep)) open too.
 const dash: LayoutDashboard = {
-  id: 'd1', name: 'Home', path: '/home', revision: 1,
+  id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
   tabs: [
     { id: 't1', name: 'Main', root: { columns: 48, children: [
       tile('a', 'Alpha', 0, 0), tile('b', 'Bravo', 4, 0),

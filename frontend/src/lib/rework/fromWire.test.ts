@@ -150,12 +150,12 @@ describe('the read adapter (removed in 3.2b)', () => {
       adminOnly: false, display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true }, partial: true }],
       configRevision: 'abc', timeZone: 'UTC' });
     expect(doc).toEqual({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, configRevision: 'abc', timeZone: 'UTC',
-      dashboards: [{ id: 'd', name: 'D', path: '/d', order: 0, revision: 2,
+      dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, revision: 2,
         display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true }, partial: true }] });
     const one = dashboardAnswerFromWire({ format: READ_FORMAT, revision: 2, configRevision: 'abc',
       dashboard: { id: 'd', name: 'D', path: '/d', position: 0, revision: 2, adminOnly: true, tabs: [], icons: [], backgrounds: [],
         display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false } } });
-    expect(one.dashboard).toMatchObject({ id: 'd', order: 0, adminOnly: true, tabs: [] });
+    expect(one.dashboard).toMatchObject({ id: 'd', position: 0, adminOnly: true, tabs: [] });
     expect(one.format).toBeUndefined();
   });
 
@@ -205,6 +205,9 @@ function named(today: Obj, wire: Obj): Obj {
 
   // The conversion counts as one save (phase 3.2): the stored revision is one past the old one, or 1 for none.
   if (wire.revision === (typeof today.revision === 'number' && today.revision >= 1 ? today.revision + 1 : 1)) today.revision = wire.revision;
+  // Phase 3.2b step 1: the page holds the dashboard's place as `position`, as sent (the upgrade numbers the
+  // dashboards in their old order: the store's conversion tests prove it); today's `order` is a leftover.
+  today.position = wire.position;
   // A dashboard with no address gets /<its id> (listed: "no address").
   if (!today.path && wire.path === `/${today.id}`) today.path = wire.path;
   const fix = (n: Obj) => {
@@ -297,7 +300,7 @@ describe('the save adapter (removed in 3.2b)', () => {
     expect(dropped).toEqual([]);
   });
 
-  const base = (extra: Obj = {}): Obj => ({ id: 'd', name: 'D', path: '/d', order: 3, revision: 4, tabs: [], ...extra });
+  const base = (extra: Obj = {}): Obj => ({ id: 'd', name: 'D', path: '/d', position: 3, revision: 4, tabs: [], ...extra });
 
   it('applies the settings changes: a value is set, null follows the global one again', () => {
     const d = base({ settings: { statusCheckIntervalMinutes: 5, editIdleTimeoutMinutes: 9 } });

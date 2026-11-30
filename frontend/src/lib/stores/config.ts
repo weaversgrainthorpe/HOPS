@@ -107,12 +107,12 @@ zoneProblem.subscribe((why) => {
 });
 
 /**
- * Dashboards in display order: by `order` (PUT /api/dashboards/order rewrites
- * it), document order for ties and for dashboards without one.
+ * Dashboards in display order: by `position` (PUT /api/dashboards/order rewrites
+ * it), document order for ties and for one without a readable position.
  */
 export function sortedDashboards(list: LayoutDashboard[] | undefined): LayoutDashboard[] {
   const all = Array.isArray(list) ? list : [];
-  const key = (d: LayoutDashboard): number => (typeof d.order === 'number' && Number.isFinite(d.order) ? d.order : Infinity);
+  const key = (d: LayoutDashboard): number => (typeof d.position === 'number' && Number.isFinite(d.position) ? d.position : Infinity);
   return all
     .map((d, i) => ({ d, i, k: key(d) }))
     .sort((a, b) => (a.k === b.k ? a.i - b.i : a.k - b.k))

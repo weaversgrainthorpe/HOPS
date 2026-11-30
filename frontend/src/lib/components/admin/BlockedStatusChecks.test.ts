@@ -23,7 +23,7 @@ const folder = (id: string, children: unknown[], gate?: boolean) => ({
   kind: 'folder', id, name: id.toUpperCase(), ...(gate === undefined ? {} : { statusChecksEnabled: gate }), content: { children }
 });
 const dash = (id: string, name: string, children: unknown[], gate?: boolean) => ({
-  id, name, path: `/${id}`, revision: 2, order: 0,
+  id, name, path: `/${id}`, position: 0, revision: 2, 
   ...(gate === undefined ? {} : { settings: { statusChecksEnabled: gate } }),
   tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children } }]
 }) as unknown as LayoutDashboard;

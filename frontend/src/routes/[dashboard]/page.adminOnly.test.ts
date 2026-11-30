@@ -41,7 +41,7 @@ class FakeRO {
 }
 
 const dash = (id: string, order: number, extra: Partial<LayoutDashboard> = {}): LayoutDashboard => ({
-  id, name: id.toUpperCase(), path: `/${id}`, order, revision: 1,
+  id, name: id.toUpperCase(), path: `/${id}`, position: order, revision: 1,
   tabs: [{ id: `t-${id}`, name: 'Main', root: { columns: 48, children: [] } }], ...extra
 }) as unknown as LayoutDashboard;
 const doc = (dashboards: LayoutDashboard[], signedOut: boolean): Config =>

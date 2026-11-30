@@ -49,7 +49,7 @@ const BACKGROUND = { type: 'color' as const, value: '#112233' };
 
 function dash(revision: number, settings: Record<string, unknown> = {}) {
 	return {
-		id: 'd1', name: 'D', path: '/d', order: 0, revision, header: HEADER, background: BACKGROUND,
+		id: 'd1', name: 'D', path: '/d', position: 0, revision, header: HEADER, background: BACKGROUND,
 		settings: { ...allNull, ...settings },
 		tabs: [{ id: 't1', name: 'Main', root: { columns: 24, children: [] } }]
 	};

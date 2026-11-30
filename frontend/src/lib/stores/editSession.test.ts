@@ -50,7 +50,7 @@ const tile = (id: string, pl?: Placement): LayoutNode =>
 
 function dash(): LayoutDashboard {
 	return {
-		id: 'd', name: 'D', path: '/d', revision: 7,
+		id: 'd', name: 'D', path: '/d', position: 0, revision: 7,
 		tabs: [
 			{
 				id: 't1', name: 'One',
@@ -68,7 +68,7 @@ function dash(): LayoutDashboard {
 	};
 }
 function doc(): LayoutDoc {
-	return { schemaVersion: 3, layoutVersion: 3, dashboards: [dash(), { id: 'other', name: 'O', path: '/o', revision: 1, tabs: [] }] };
+	return { schemaVersion: 3, layoutVersion: 3, dashboards: [dash(), { id: 'other', name: 'O', path: '/o', position: 0, revision: 1, tabs: [] }] };
 }
 const draft = () => get(session)!.draft;
 const setName = (n: string) => (d: LayoutDashboard) => updateNode(d, 'a', { name: n } as Partial<LayoutNode>);
@@ -967,7 +967,7 @@ describe('undoToast: what counts as a later change', () => {
 
 describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 	// d moved tile a to "other" (its tab "OT"): d went 7 -> 8, other 1 -> 2.
-	const otherBefore = (): LayoutDashboard => ({ id: 'other', name: 'O', path: '/o', revision: 1, tabs: [{ id: 'ot', name: 'OT', root: { columns: 24, children: [] } }] });
+	const otherBefore = (): LayoutDashboard => ({ id: 'other', name: 'O', path: '/o', position: 0, revision: 1, tabs: [{ id: 'ot', name: 'OT', root: { columns: 24, children: [] } }] });
 	function afterMoveDoc(dRev = 8, oRev = 2): LayoutDoc {
 		const d = dash();
 		const a = d.tabs[0].root.children.shift()!;

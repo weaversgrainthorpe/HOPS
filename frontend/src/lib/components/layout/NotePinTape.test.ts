@@ -34,7 +34,7 @@ const noteNode = (id: string, p: { x: number; y: number; w: number; h: number },
   openMode: 'newtab', size: 'large', order: 0, placement: p, ...extra
 });
 async function view(children: any[]) {
-  const d: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children } }] };
+  const d: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children } }] };
   config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [d] } as any);
   const r = render(TabCanvas, { dashboard: d, tab: d.tabs[0] });
   await tick();

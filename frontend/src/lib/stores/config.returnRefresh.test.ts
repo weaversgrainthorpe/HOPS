@@ -27,7 +27,7 @@ import { dateStyle } from '$lib/utils/dateTime';
 import { toast } from './toast';
 
 function dash(id: string, extra: Partial<LayoutDashboard> = {}): LayoutDashboard {
-  return { id, name: id, path: `/${id}`, revision: 1, tabs: [], ...extra };
+  return { id, name: id, path: `/${id}`, position: 0, revision: 1, tabs: [], ...extra };
 }
 const doc = (over: Partial<Config> = {}): Config => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash('a')], ...over });
 

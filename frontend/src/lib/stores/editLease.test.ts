@@ -39,7 +39,7 @@ const WORDS = "\"D\" is being edited in another browser (Chrome on Windows, sinc
 
 function dash(id = 'd', name = 'D'): LayoutDashboard {
 	return {
-		id, name, path: '/' + id, revision: 7,
+		id, name, path: '/' + id, position: 0, revision: 7,
 		tabs: [{ id: id + 't', name: 'One', root: { columns: 24, children: [
 			{ kind: 'tile', id: id + 'a', name: 'a', url: 'http://x', placement: { x: 0, y: 0, w: 2, h: 2 } } as unknown as LayoutNode
 		] } }]

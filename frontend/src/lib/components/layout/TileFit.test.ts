@@ -35,7 +35,7 @@ function kid(id: string, size: 'small' | 'medium' | 'large'): any {
 }
 function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
   const tab: LayoutTab = { id: 't1', name: 'Main', root: { columns: 48, children } };
-  return { dash: { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [tab] }, tab };
+  return { dash: { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [tab] }, tab };
 }
 const px = (s: string, prop: string) => {
   const m = new RegExp(`${prop}:\\s*(?:repeat\\(\\d+,\\s*)?([\\d.]+)px`).exec(s);

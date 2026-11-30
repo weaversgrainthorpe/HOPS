@@ -45,7 +45,7 @@ const folder = (id: string, name: string, children: any[], display = 'expanded')
 });
 
 const d1: LayoutDashboard = {
-  id: 'd1', name: 'Home', path: '/home', revision: 1,
+  id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
   tabs: [
     { id: 't1', name: 'Main', root: { columns: 48, children: [tile('m1', 'MainTile'), folder('box', 'Box', [tile('in1', 'Inside')], 'collapsed')] } },
     { id: 't2', name: 'Grid', root: { columns: 48, children: [tile('s1', 'SecondTile')] } }

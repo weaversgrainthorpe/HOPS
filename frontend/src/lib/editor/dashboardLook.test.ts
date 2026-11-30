@@ -4,7 +4,7 @@ import type { LayoutDashboard } from '$lib/types/layout';
 
 const allNull = { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null };
 const d = (settings?: Record<string, unknown>): LayoutDashboard =>
-  ({ id: 'd1', name: 'D', path: '/d', revision: 1, tabs: [], ...(settings ? { settings } : {}) }) as LayoutDashboard;
+  ({ id: 'd1', name: 'D', path: '/d', position: 0, revision: 1, tabs: [], ...(settings ? { settings } : {}) }) as LayoutDashboard;
 
 describe('dashboard settings in the look (audit #3)', () => {
   it('withLook merges settings changes (null = inherit) and keeps the other keys; unchanged is the same object', () => {

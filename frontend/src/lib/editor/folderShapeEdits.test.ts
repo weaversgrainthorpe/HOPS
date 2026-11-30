@@ -13,7 +13,7 @@ import type { FolderNode, LayoutDashboard } from '$lib/types/layout';
 /** One tab: folder g at 6 x 6 (below the Medium minimum 6 x 8) with tile `below` under it. */
 function tight(columns = 48): LayoutDashboard {
   return {
-    id: 'd1', name: 'Home', path: '/home', revision: 5,
+    id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [{ id: 't1', name: 'Main', root: { columns, children: [
       folder('g', p(0, 0, Math.min(3, columns / 2), 3), [tile('x')], { shape: 'rounded' }),
       tile('below', p(0, 3))
@@ -104,7 +104,7 @@ describe('folders made in HOPS start Flat', () => {
 
   it('a merge inside a folder makes a Flat sub-folder', () => {
     const d: LayoutDashboard = {
-      id: 'd1', name: 'Home', path: '/home', revision: 1,
+      id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
       tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [
         folder('f', p(0, 0, 8, 8), [tile('i1'), tile('i2')])
       ] } }]
