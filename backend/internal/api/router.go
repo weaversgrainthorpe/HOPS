@@ -345,6 +345,14 @@ func (rl *RateLimiter) Refund(ip string) {
 	}
 }
 
+// signInPerMinute is the sign-in's limit on tries a minute before the settings are read (the setting's own
+// default).
+const signInPerMinute = 20
+
+// NewSignInLimiter is the sign-in's limit on tries for the safe-mode page, which can't read the settings: the
+// normal sign-in's limiter at its default.
+func NewSignInLimiter() *RateLimiter { return NewRateLimiter(signInPerMinute, time.Minute) }
+
 // NewRouter creates a new API router with all routes configured. All
 // admin-tunable knobs (login rate limit, trusted proxies, etc.) come from
 // the settings service, not the static config — those are now configurable
@@ -354,7 +362,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	// settings service so it's always sane here).
 	rateLimit := settingsSvc.GetInt(settings.KeyAuthLoginRateLimitPerMin)
 	if rateLimit <= 0 {
-		rateLimit = 20
+		rateLimit = signInPerMinute
 	}
 
 	// The trusted proxy list. One that can't be read trusts no proxy, and an admin notice says so.

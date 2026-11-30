@@ -21,12 +21,14 @@ import (
 // run (tenet 10: the store's upgrade made the one try).
 func LookOnly(cfg *config.Config) bool { return cfg != nil && cfg.DBName == store.SwitchCopy }
 
-// lookOnlyOpen are the changes the preview allows, by route: signing in and out, and changing the password.
+// lookOnlyOpen are the changes the preview allows, by route: signing in and out, changing the password, and
+// Restart HOPS (it changes no data; owner, 2026-11-30).
 // Each later phase adds its own area's routes here, and only those (phase 3.2: saving dashboards, …).
 var lookOnlyOpen = map[string]bool{
 	"/api/auth/login":           true,
 	"/api/auth/logout":          true,
 	"/api/auth/change-password": true,
+	"/api/restart":              true,
 }
 
 // lookOnlyReadsRefused are the reads the preview refuses too, each with its words: an export leaves HOPS as

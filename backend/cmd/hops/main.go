@@ -492,7 +492,12 @@ func runSafeMode(cfg *config.Config, unsafe *database.UnsafeStartError) {
 		host = settings.ListenHost(listen)
 	}
 	addr := net.JoinHostPort(host, strconv.Itoa(safemode.Port(cfg.DataDir)))
-	if err := safemode.Serve(ctx, addr, unsafe); err != nil {
+	// The admin signs in against the data folder's database, read only (owner, 2026-11-30, "Read-only
+	// sign-in"); with none there, no one can, and the page says the log says why.
+	if db := filepath.Join(cfg.DataDir, "hops.db"); unsafe.DB == "" && exists(db) {
+		unsafe.DB = db
+	}
+	if err := safemode.Serve(ctx, addr, unsafe, api.NewSignInLimiter()); err != nil {
 		slog.Error("could not serve the recovery page; HOPS stays stopped until you fix the files (see the error above)", "addr", addr, "error", err)
 		<-ctx.Done()
 	}
