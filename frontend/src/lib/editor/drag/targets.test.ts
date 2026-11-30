@@ -25,7 +25,7 @@ import {
 import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folder, tile, p } from '$lib/components/editor/editorTestKit';
 
 // t1's root: 48 columns of 25 px (square rows): a Medium tile (4 x 4) is a 100 px box.
-const GRID = containerMetrics({ columns: 48, children: [] }, 1200);
+const GRID = containerMetrics(48, 1200);
 /** A folder's content: Medium items of 4 x 25 px, flowing 2 to a row. */
 const FLOW: ContainerMetrics = { columns: 8, unitPx: 25, rowPx: 25, innerWidthPx: 200, flow: { span: 4, perRow: 2 } };
 
@@ -156,7 +156,7 @@ describe('merge', () => {
     drop(150, 50);
     vi.advanceTimersByTime(1); // the post-drag click swallower expires (it is cleared on a 0 ms timer)
     const d = draft();
-    const made = d.tabs[0].root.children.find((n) => n.kind === 'folder' && n.name === 'New folder') as FolderNode;
+    const made = d.tabs[0].items.find((n) => n.kind === 'folder' && n.name === 'New folder') as FolderNode;
     expect(made).toBeTruthy();
     expect(made.display).toBe('collapsed');
     expect(made.content.children.map((n) => n.id).sort()).toEqual(['a', 'b']);
@@ -276,7 +276,7 @@ describe('into folders', () => {
   it('a folder over its own descendant is invalid while hovering, and the drop changes nothing', async () => {
     resetEditor();
     const d = home();
-    const f1 = d.tabs[0].root.children.find((n) => n.id === 'f1') as FolderNode;
+    const f1 = d.tabs[0].items.find((n) => n.id === 'f1') as FolderNode;
     f1.content.children.push(folder('g', undefined, [tile('z')], { display: 'collapsed' }));
     setLayout([d, other()]);
     startSession();
@@ -319,8 +319,8 @@ describe('across tabs', () => {
     expect(get(drag)?.target).toMatchObject({ kind: 'place', to: { tabId: 't2' } });
     drop(400, 400);
     const d = draft();
-    expect(d.tabs[1].root.children.some((n) => n.id === 'a')).toBe(true);
-    expect(d.tabs[0].root.children.some((n) => n.id === 'a')).toBe(false);
+    expect(d.tabs[1].items.some((n) => n.id === 'a')).toBe(true);
+    expect(d.tabs[0].items.some((n) => n.id === 'a')).toBe(false);
   });
 
   it('a drop on a tab button appends to that tab at its first free cell', () => {
@@ -330,7 +330,7 @@ describe('across tabs', () => {
     flush();
     expect(get(drag)?.target).toMatchObject({ kind: 'tab-append', tabId: 't2' });
     drop(60, 10);
-    const t2 = draft().tabs[1].root.children;
+    const t2 = draft().tabs[1].items;
     const a = t2.find((n) => n.id === 'a') as LayoutNode;
     expect(a).toBeTruthy();
     for (const o of t2.filter((n) => n.id !== 'a')) {

@@ -12,7 +12,7 @@
  *     before it (always possible: rows grow downward).
  * Only spots that overlap nothing are taken. Pure; no layout reads.
  */
-import type { Container, Placement } from '$lib/types/layout';
+import type { LayoutNode, Placement } from '$lib/types/layout';
 import { clampPlacement, isPlaced, isRenderable, readingOrder } from '$lib/layout/geometry';
 
 export interface StackPlan {
@@ -64,10 +64,10 @@ const keepZ = (p: Placement, base: Placement): Placement => (base.z !== undefine
  * this container vacate their spots. `z[i]` carries an incoming item's z.
  */
 export function* stackPlans(
-  c: Container, cols: number, moving: ReadonlySet<string>, sizes: Size[], index: number,
+  items: LayoutNode[], cols: number, moving: ReadonlySet<string>, sizes: Size[], index: number,
   z: (number | undefined)[] = []
 ): Generator<StackPlan> {
-  const all: Item[] = readingOrder((Array.isArray(c.children) ? c.children : []).filter(isPlaced)).map((n) => ({
+  const all: Item[] = readingOrder((Array.isArray(items) ? items : []).filter(isPlaced)).map((n) => ({
     id: n.id, p: clampPlacement(n.placement, cols)
   }));
   const others = all.filter((i) => !moving.has(i.id));
@@ -156,7 +156,7 @@ export function* stackPlans(
   }
 }
 
-/** The ids of a container in reading order (renderable items only): what the stacked layout shows. */
-export function readingIds(c: Container | undefined): string[] {
-  return readingOrder((Array.isArray(c?.children) ? c!.children : []).filter(isRenderable)).map((n) => n.id);
+/** The ids of a list of items in reading order (renderable items only): what the stacked layout shows. */
+export function readingIds(items: LayoutNode[] | undefined): string[] {
+  return readingOrder((Array.isArray(items) ? items : []).filter(isRenderable)).map((n) => n.id);
 }

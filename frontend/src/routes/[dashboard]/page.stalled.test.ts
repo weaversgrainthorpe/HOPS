@@ -31,7 +31,7 @@ class FakeRO {
 
 const whole = (id: string, name: string, revision: number) => ({
   id, name, path: `/${id}`, position: id.charCodeAt(0), revision,
-  tabs: [{ id: `t-${id}`, name: 'Main', root: { columns: 24, children: [] } }]
+  tabs: [{ id: `t-${id}`, name: 'Main', items: [] }]
 });
 const entry = (id: string, name: string, revision: number) => ({ id, name, path: `/${id}`, position: id.charCodeAt(0), revision, partial: true });
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });

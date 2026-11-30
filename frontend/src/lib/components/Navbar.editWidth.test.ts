@@ -38,7 +38,7 @@ const latest = vi.hoisted(() => ({ state: 'current' as 'current' | 'newer' }));
 const signedOutDoc = vi.hoisted(() => () => ({
 	schemaVersion: 3,
 	signedOutView: true,
-	dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', root: { columns: 24, children: [] } }] }]
+	dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', items: [] }] }]
 }));
 
 import { config } from '$lib/stores/config';
@@ -53,7 +53,7 @@ import type { Config } from '$lib/types';
 function doc(): Config {
 	return {
 		schemaVersion: 3,
-		dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', root: { columns: 24, children: [] } }] }]
+		dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', items: [] }] }]
 	} as unknown as Config;
 }
 

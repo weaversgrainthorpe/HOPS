@@ -69,7 +69,7 @@ import { editMode, editEntry, enableEditMode } from './editMode';
 import { session, begin, resetEditSessionForTests } from './editSession';
 import { toast } from './toast';
 
-const tab = (id: string) => ({ id: `t-${id}`, name: 'Main', root: { columns: 24, children: [] } });
+const tab = (id: string) => ({ id: `t-${id}`, name: 'Main', items: [] });
 function full(id: string, revision: number): LayoutDashboard {
   return { id, name: id.toUpperCase(), path: `/${id}`, position: id.charCodeAt(0), revision, tabs: [tab(id)] } as LayoutDashboard;
 }

@@ -50,7 +50,7 @@ export function heldOnTabs(tabs: LayoutTab[]): { tiles: number; folders: number 
       } else tiles++;
     }
   };
-  for (const t of tabs) walk(kids(t.root));
+  for (const t of tabs) walk((t.items ?? []));
   return { tiles, folders };
 }
 

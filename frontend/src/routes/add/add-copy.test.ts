@@ -40,7 +40,7 @@ import type { Config } from '$lib/types';
 import AddPage from './+page.svelte';
 
 const whole = (): Config =>
-  ({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ id: 'a', name: 'Home', path: '/home', revision: 3, tabs: [{ id: 't', name: 'Main', root: { columns: 48, children: [] } }] }] }) as unknown as Config;
+  ({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ id: 'a', name: 'Home', path: '/home', revision: 3, tabs: [{ id: 't', name: 'Main', items: [] }] }] }) as unknown as Config;
 function toasts() {
   let list: Array<{ type: string; message: string }> = [];
   toast.subscribe((t) => (list = t as never))();

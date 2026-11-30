@@ -10,14 +10,14 @@ import { toast } from '$lib/stores/toast';
 import { setLayout, resetEditor, startSession, draft, nodeIn, p, tile, folder } from '$lib/components/editor/editorTestKit';
 import type { FolderNode, LayoutDashboard } from '$lib/types/layout';
 
-/** One tab: folder g at 6 x 6 (below the Medium minimum 6 x 8) with tile `below` under it. */
-function tight(columns = 48): LayoutDashboard {
+/** One tab: folder g at 6 x 6 (below the Medium minimum 6 x 8; `narrow`: 2 x 6) with tile `below` under it. */
+function tight(narrow = false): LayoutDashboard {
   return {
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
-    tabs: [{ id: 't1', name: 'Main', root: { columns, children: [
-      folder('g', p(0, 0, Math.min(3, columns / 2), 3), [tile('x')], { shape: 'rounded' }),
+    tabs: [{ id: 't1', name: 'Main', items: [
+      folder('g', p(0, 0, narrow ? 1 : 3, 3), [tile('x')], { shape: 'rounded' }),
       tile('below', p(0, 3))
-    ] } }]
+    ] }]
   };
 }
 
@@ -51,25 +51,21 @@ describe('a shape change grows the box to the minimum, or refuses visibly', () =
     expect((nodeIn(draft(), 'g') as FolderNode).placement).toEqual(p(0, 0, 3, 4));
   });
 
-  it('no room: the Save is refused with the reason, nothing changes (no undo step)', () => {
-    setLayout([tight(4)]);
+  it('a narrow folder grows the same way: never refused for room (a tab has 48 columns)', () => {
+    setLayout([tight(true)]);
     startSession();
     const err = vi.spyOn(toast, 'error');
-    const before = draft();
-    expect(editFolder('g', { shape: 'folder-cartoon' })).toBe(false);
-    expect(err).toHaveBeenCalledWith(expect.stringMatching(/room/));
-    expect(draft()).toBe(before);
-    expect(get(session)!.undo).toHaveLength(0);
+    expect(editFolder('g', { shape: 'folder-cartoon' })).toBe(true);
+    expect(err).not.toHaveBeenCalled();
+    expect((nodeIn(draft(), 'g') as FolderNode).placement).toEqual(p(0, 0, 3, 4));
+    expect(get(session)!.undo).toHaveLength(1);
   });
 
-  it('shapeProblem: the dialog\'s trial run of the same op — null when it fits, the reason when not', () => {
-    setLayout([tight()]);
+  it('shapeProblem: the dialog\'s trial run of the same op — null when it can be saved, the reason when not', () => {
+    setLayout([tight(true)]);
     startSession();
     expect(shapeProblem(currentDraft()!, 'g', 'folder-open')).toBeNull();
-    resetEditor();
-    setLayout([tight(4)]);
-    startSession();
-    expect(shapeProblem(currentDraft()!, 'g', 'folder-open')).toMatch(/room/);
+    expect(shapeProblem(currentDraft()!, 'g', 'folder-tab')).toMatch(/look/i);
   });
 
   it('an unknown shape or tab position is refused visibly, never saved (the server would refuse it)', () => {
@@ -105,9 +101,9 @@ describe('folders made in HOPS start Flat', () => {
   it('a merge inside a folder makes a Flat sub-folder', () => {
     const d: LayoutDashboard = {
       id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
-      tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [
+      tabs: [{ id: 't1', name: 'Main', items: [
         folder('f', p(0, 0, 8, 8), [tile('i1'), tile('i2')])
-      ] } }]
+      ] }]
     };
     const r = mergeIntoNewFolder(d, ['i2'], 'i1', new Set(['d1', 't1', 'f', 'i1', 'i2']));
     expect((nodeIn(r.dashboard, r.folderId) as FolderNode).shape).toBe('folder-flat');

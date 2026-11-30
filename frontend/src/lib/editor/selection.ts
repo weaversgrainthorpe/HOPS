@@ -21,7 +21,7 @@ function readingRanks(d: LayoutDashboard): Map<string, number> {
       if (n.kind === 'folder') walk(kids(n.content));
     }
   };
-  for (const t of d.tabs ?? []) walk(readingOrder(kids(t.root)));
+  for (const t of d.tabs ?? []) walk(readingOrder((t.items ?? [])));
   return rank;
 }
 
@@ -96,7 +96,7 @@ function findNode(d: LayoutDashboard, id: string): LayoutNode | undefined {
       else if (n.kind === 'folder') walk(kids(n.content));
     }
   };
-  for (const t of d.tabs ?? []) walk(kids(t.root));
+  for (const t of d.tabs ?? []) walk((t.items ?? []));
   return hit;
 }
 

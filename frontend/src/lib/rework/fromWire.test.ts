@@ -124,7 +124,7 @@ describe('the read adapter (removed in 3.2b)', () => {
       display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true }, icons: [{ ref: 'mdi:server', color: '#ff0000' }],
       tabs: [{ id: 't', name: 'T', items: [{ id: 'a', kind: 'link', name: 'A', icon: 'mdi:server', link: { url: 'https://a.example.com', statusCheck: false } }] }]
     } as any) as Obj;
-    const a = d.tabs[0].root.children[0];
+    const a = d.tabs[0].items[0];
     expect(a.icon).toBe('mdi:server');
     expect(JSON.stringify(d)).not.toContain('#ff0000');
   });
@@ -132,7 +132,7 @@ describe('the read adapter (removed in 3.2b)', () => {
   it('a script tile: what it runs and when it stops for the admin; a viewer\'s comes without them', () => {
     const tile = (script: Obj) => (dashboardFromWire({ id: 'd', name: 'D', path: '/d', position: 0, revision: 1, adminOnly: false,
       display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true },
-      tabs: [{ id: 't', name: 'T', items: [{ id: 's', kind: 'script', name: 'S', script }] }] } as any) as Obj).tabs[0].root.children[0];
+      tabs: [{ id: 't', name: 'T', items: [{ id: 's', kind: 'script', name: 'S', script }] }] } as any) as Obj).tabs[0].items[0];
     expect(tile({ computer: 'h-1', action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 30, signedInOnly: true }))
       .toMatchObject({ type: 'sshScript', computer: 'h-1', action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 30, signedInOnly: true });
     const viewer = tile({ computer: '', action: '', showOutput: false, whenClicked: 'ask', signedInOnly: true });
@@ -176,7 +176,7 @@ describe('the read adapter (removed in 3.2b)', () => {
     } as any) as Obj;
     // The one it can't draw is kept for the save (imageRefs), which the renderer doesn't read.
     expect(d.background).toEqual({ type: 'slideshow', images: ['/pictures/bb.jpg', '/presets/a.jpg'], imageRefs: ['yours:2', 'preset:a.jpg', 'yours:9'] });
-    const [a, b, c, s] = d.tabs[0].root.children;
+    const [a, b, c, s] = d.tabs[0].items;
     expect(d.tabs[0].stopsStatusChecks).toBe(true);
     expect(a).toMatchObject({ iconUrl: '/pictures/aa.png', placement: { x: 0, y: 0, w: 4, h: 4 } });
     expect(b).toMatchObject({ iconUrl: '/api/icons/dashboard/plex.svg', placement: { w: 8, h: 8 },
@@ -212,7 +212,7 @@ function named(today: Obj, wire: Obj): Obj {
   if (!today.path && wire.path === `/${today.id}`) today.path = wire.path;
   const fix = (n: Obj) => {
     // Phase 3.2b step 4: a tab's or folder's gate is held as the server sends it (stopsStatusChecks).
-    if ((n.root || n.kind === 'folder') && n.statusChecksEnabled === false) {
+    if ((n.items || n.kind === 'folder') && n.statusChecksEnabled === false) {
       delete n.statusChecksEnabled;
       n.stopsStatusChecks = true;
     }
@@ -234,7 +234,7 @@ function named(today: Obj, wire: Obj): Obj {
     // Owner, 2026-11-28, "Kept while empty": a folder whose items keep their own size keeps its one size only
     // while it is empty (listed).
     if (n.kind === 'folder' && n.itemSizing === 'own' && n.content?.children?.length) delete n.contentSize;
-    const kids: Obj[] | undefined = n.root?.children ?? n.content?.children;
+    const kids: Obj[] | undefined = n?.items ?? n.content?.children;
     if (kids) {
       // A 3.2 development build's script tiles are removed and listed (owner, 2026-11-29: helpers are new in 3.2,
       // so no released data has them).
@@ -248,6 +248,11 @@ function named(today: Obj, wire: Obj): Obj {
   // listed: what's behind shows.
   const unfound = (b: Obj | undefined) => !!b && (b.images ?? [b.value]).every((a: string) => typeof a === 'string' && a.startsWith('/api/'));
   if (!wire.background && unfound(today.background)) delete today.background;
+  // Phase 3.2b step 5: a tab holds its tiles and folders as `items`, as sent (its 48 columns are fixed).
+  (today.tabs ?? []).forEach((t: Obj) => {
+    t.items = t.root?.children ?? [];
+    delete t.root;
+  });
   (today.tabs ?? []).forEach(fix);
   return today;
 }
@@ -294,7 +299,7 @@ describe('the save adapter (removed in 3.2b)', () => {
 
   it('a picture chosen in its place wins; a slideshow changed keeps the pictures it can\'t draw', () => {
     const d = dashboardFromWire(structuredClone(missing) as any) as Obj;
-    const [a] = d.tabs[0].root.children;
+    const [a] = d.tabs[0].items;
     a.iconUrl = '/pictures/aa.png';
     d.background.images = ['/presets/a.jpg', '/pictures/bb.jpg'];
     d.tabs[0].background.value = '/pictures/bb.jpg';
@@ -319,11 +324,11 @@ describe('the save adapter (removed in 3.2b)', () => {
     const d = base({
       header: { leftText: 'Hi', showLeft: false, centerTitle: 'Mine', showCenter: false },
       background: { inherit: true, type: 'image', value: '/presets/a.jpg' },
-      tabs: [{ id: 't', name: 'T', root: { children: [
+      tabs: [{ id: 't', name: 'T', items: [
         { kind: 'tile', id: 'n', type: 'note', name: 'N', shape: 'speech', pin: 'round', placement: { x: 0, y: 0, w: 4, h: 4 } },
         { kind: 'tile', id: 'a', name: 'A', url: 'https://a.example.com', statusCheck: { enabled: false, mustContain: 'ok', upCodes: '200-299' },
           placement: { x: 4, y: 0, w: 4, h: 4 } }
-      ] } }]
+      ] }]
     });
     const { dashboard, dropped } = dashboardToWire(d);
     expect(dashboard.header).toEqual({ title: 'none', titleText: 'Mine' });
@@ -338,15 +343,15 @@ describe('the save adapter (removed in 3.2b)', () => {
 
   it('turns built-in addresses back into their pointers, and refuses a picture it can\'t name, saying which', () => {
     const d = base({ tabs: [{ id: 't', name: 'Home', iconUrl: '/api/icons/dashboard/plex.svg', background: { type: 'slideshow', images: ['/presets/a.jpg'] },
-      root: { children: [] } }] });
+      items: [] }] });
     const { dashboard } = dashboardToWire(d);
     expect(dashboard.tabs[0]).toMatchObject({ icon: 'app:plex', background: { kind: 'slideshow', images: ['preset:a.jpg'] } });
-    const picked = base({ tabs: [{ id: 't', name: 'Home', root: { children: [
-      { kind: 'tile', id: 'a', name: 'NAS', url: 'https://a.example.com', iconUrl: '/icons/uploaded-nas.png', placement: { x: 0, y: 0, w: 4, h: 4 } }] } }] });
+    const picked = base({ tabs: [{ id: 't', name: 'Home', items: [
+      { kind: 'tile', id: 'a', name: 'NAS', url: 'https://a.example.com', iconUrl: '/icons/uploaded-nas.png', placement: { x: 0, y: 0, w: 4, h: 4 } }] }] });
     expect(() => dashboardToWire(picked)).toThrow(WireSaveError);
     expect(() => dashboardToWire(picked)).toThrow('Not saved: HOPS can\'t save the picture chosen for the tile "NAS" on the "Home" tab yet.');
-    const codes = base({ tabs: [{ id: 't', name: 'Home', root: { children: [
-      { kind: 'tile', id: 'a', name: 'A', url: 'https://a.example.com', statusCheck: { enabled: true, upCodes: '200-, x' }, placement: { x: 0, y: 0, w: 4, h: 4 } }] } }] });
+    const codes = base({ tabs: [{ id: 't', name: 'Home', items: [
+      { kind: 'tile', id: 'a', name: 'A', url: 'https://a.example.com', statusCheck: { enabled: true, upCodes: '200-, x' }, placement: { x: 0, y: 0, w: 4, h: 4 } }] }] });
     expect(() => dashboardToWire(codes)).toThrow('Not saved: the status codes of the tile "A" on the "Home" tab can\'t be read');
   });
 });

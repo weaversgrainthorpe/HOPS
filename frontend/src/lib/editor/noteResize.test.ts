@@ -18,8 +18,8 @@ const note = (id: string, pl: Placement, extra: Record<string, unknown> = {}): L
 const link = (id: string, pl?: Placement): LayoutNode =>
   ({ kind: 'tile', id, type: 'link', name: id, url: 'http://x.test', size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as LayoutNode;
 const dash = (...children: LayoutNode[]): LayoutDashboard =>
-  ({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', root: { columns: 48, children } }] }) as unknown as LayoutDashboard;
-const placementOf = (d: LayoutDashboard, id: string) => d.tabs[0].root.children.find((n) => n.id === id)!.placement!;
+  ({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', items: children }] }) as unknown as LayoutDashboard;
+const placementOf = (d: LayoutDashboard, id: string) => d.tabs[0].items.find((n) => n.id === id)!.placement!;
 
 beforeEach(() => resetCanvasWidthForTests());
 
@@ -45,7 +45,7 @@ describe('resizing a note', () => {
     const d = dash(note('n', p(0, 0, 4, 4)));
     const t = resizeTarget(d, 'n', 30, 4, 25);
     if (t.kind !== 'resize') throw new Error(t.reason);
-    const n = d.tabs[0].root.children[0];
+    const n = d.tabs[0].items[0];
     expect(t.at).toMatchObject({ x: 0, y: 0, w: 30, h: noteFitRows(n as never, 30, 25) });
     expect(t.limit).toBeUndefined();
   });
@@ -102,10 +102,10 @@ describe('the note\'s dialog keeps a wide note fitted to its text', () => {
 describe('a wide shaped note through the editor\'s actions', () => {
   const wideDash = (): LayoutDashboard => ({
     id: 'd1', name: 'Home', path: '/home', revision: 5,
-    tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [
+    tabs: [{ id: 't1', name: 'Main', items: [
       note('n', p(0, 0, 4, 4), { shape: 'speech' }),
       note('w', p(0, 6, 30, 3), { shape: 'sticky' })
-    ] } }]
+    ] }]
   }) as unknown as LayoutDashboard;
   beforeEach(() => {
     resetEditor();

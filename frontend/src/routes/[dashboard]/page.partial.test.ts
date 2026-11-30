@@ -43,7 +43,7 @@ const tileNode = (id: string, name: string) => ({
 });
 const full = (id: string, name: string, revision: number, tile: string): LayoutDashboard => ({
   id, name, path: `/${id}`, position: id.charCodeAt(0), revision,
-  tabs: [{ id: `t-${id}`, name: 'Main', root: { columns: 24, children: [tileNode(`n-${id}`, tile)] } }]
+  tabs: [{ id: `t-${id}`, name: 'Main', items: [tileNode(`n-${id}`, tile)] }]
 }) as unknown as LayoutDashboard;
 const index = (id: string, name: string, revision: number) =>
   ({ id, name, path: `/${id}`, position: id.charCodeAt(0), revision, partial: true }) as unknown as LayoutDashboard;

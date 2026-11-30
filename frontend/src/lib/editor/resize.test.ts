@@ -8,7 +8,7 @@ const tile = (id: string): LayoutNode => ({ kind: 'tile', id, name: id, url: 'ht
 const folder = (id: string, pl: Placement): FolderNode =>
   ({ kind: 'folder', id, name: 'Box', display: 'expanded', size: 'medium', contentSize: 'medium', placement: pl, content: { children: [tile('k')] } }) as FolderNode;
 const dash = (pl: Placement): LayoutDashboard =>
-  ({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', root: { columns: 48, children: [folder('f', pl)] } }] }) as unknown as LayoutDashboard;
+  ({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', items: [folder('f', pl)] }] }) as unknown as LayoutDashboard;
 
 describe('resizeTarget limits', () => {
   it('grows in height freely: no limit note', () => {

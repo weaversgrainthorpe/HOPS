@@ -352,7 +352,7 @@ describe('createDashboard (POST /api/dashboards)', () => {
 
 describe('saveDashboardDetails (PUT schema 3 at the stored revision, no session)', () => {
   it('sends the stored dashboard with the new name/path at the revision the store holds', async () => {
-    const full = dash('a', 3, { tabs: [{ id: 't', name: 'T', root: { columns: 24, children: [] } }], header: { leftText: 'x' } });
+    const full = dash('a', 3, { tabs: [{ id: 't', name: 'T', items: [] }], header: { leftText: 'x' } });
     config.set(makeConfig(full, dash('b', 7)));
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: doc({ ...full, name: 'Renamed', path: '/r', revision: 4 }, dash('b', 7)) });
     await saveDashboardDetails('a', { name: 'Renamed', path: '/r' });
@@ -434,7 +434,7 @@ describe('deleteDashboard', () => {
 
 describe('saveDashboardDetails with settings: one write (review M-2)', () => {
   it('the dialog\'s settings changes go inside the dashboard, in the same revision-checked PUT', async () => {
-    const full = dash('a', 3, { tabs: [{ id: 't', name: 'T', root: { columns: 24, children: [] } }], settings: { statusCheckTimeoutSeconds: 20 } });
+    const full = dash('a', 3, { tabs: [{ id: 't', name: 'T', items: [] }], settings: { statusCheckTimeoutSeconds: 20 } });
     config.set(makeConfig(full, dash('b', 7)));
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: doc({ ...full, revision: 4 }, dash('b', 7)) });
     await saveDashboardDetails('a', { settings: { statusChecksEnabled: false, statusCheckTimeoutSeconds: 20 } });
@@ -469,7 +469,7 @@ describe('resolveDashboardRoute (path first, then id)', () => {
   });
 
   it('resolves every dashboard (a free-layout Showcase included) to its v3 dashboard', () => {
-    const show = dash('s', 4, { path: '/showcase', tabs: [{ id: 'ft', name: 'Free', root: { columns: 24, children: [] } }] });
+    const show = dash('s', 4, { path: '/showcase', tabs: [{ id: 'ft', name: 'Free', items: [] }] });
     expect(resolveDashboardRoute('showcase', makeConfig(show))).toBe(show);
   });
 

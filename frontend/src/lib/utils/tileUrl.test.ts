@@ -23,7 +23,7 @@ describe('tileOpenUrl (which URL a tile opens)', () => {
 
 describe('dashboardHasAway', () => {
 	const dash = (children: unknown[]): LayoutDashboard =>
-		({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', root: { children } }] }) as unknown as LayoutDashboard;
+		({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', items: children }] }) as unknown as LayoutDashboard;
 	it('false with no away addresses', () => {
 		expect(dashboardHasAway(dash([{ kind: 'tile', url: 'a' }]))).toBe(false);
 		expect(dashboardHasAway(undefined)).toBe(false);

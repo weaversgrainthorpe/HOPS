@@ -13,7 +13,7 @@ import type { FolderNode, LayoutDashboard } from '$lib/types/layout';
 /** d1 with tab t1's folder f1 holding `inner` (a folder inside a folder) beside tile x. */
 function withInner(inner: FolderNode): LayoutDashboard {
   const d = home();
-  const f1 = d.tabs[0].root.children.find((c) => c.id === 'f1') as FolderNode;
+  const f1 = d.tabs[0].items.find((c) => c.id === 'f1') as FolderNode;
   f1.placement = p(0, 2, 16, 10);
   f1.content.children = [tile('x'), inner];
   return d;

@@ -10,6 +10,7 @@ import { editMode } from '$lib/stores/editMode';
 import { dirty, session, undo } from '$lib/stores/editSession';
 import { setLayout, resetEditor, startSession, draft, nodeIn, home, answerConfirm, p, noRequestsButSettingsRead, folder, tile } from './editorTestKit';
 import type { FolderNode, TileNode } from '$lib/types/layout';
+import { folderMinCells } from '$lib/layout/geometry';
 import { resetStatusBaseCache } from '$lib/stores/statusCheckBase';
 
 let fetchSpy: ReturnType<typeof vi.fn>;
@@ -132,8 +133,8 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
   it('raising Contents size grows a box too small for one item (neighbours pushed) — ONE undo step with the Save', async () => {
     const d = home();
     // f1 at its Medium minimum height (16 x 8); Large contents need 12.
-    d.tabs[0].root.children.find((n) => n.id === 'f1')!.placement = p(0, 2, 8, 4);
-    d.tabs[0].root.children.push(tile('under', p(0, 6)));
+    d.tabs[0].items.find((n) => n.id === 'f1')!.placement = p(0, 2, 8, 4);
+    d.tabs[0].items.push(tile('under', p(0, 6)));
     resetEditor();
     setLayout([d]);
     startSession();
@@ -153,24 +154,20 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     expect(draft()).toEqual(before);
   });
 
-  it('no room for the larger box: refused visibly IN the dialog; Save keeps it open and changes nothing', async () => {
+  it('a narrow folder takes a larger contents size: no refusal in the dialog; Save grows the box to its new minimum', async () => {
     resetEditor();
     setLayout([{ id: 'd1', name: 'Narrow', path: '/n', position: 0, revision: 1, tabs: [
-      { id: 't1', name: 'Main', root: { columns: 8, children: [folder('nf', p(0, 0, 3, 5), [tile('q')])] } }
+      { id: 't1', name: 'Main', items: [folder('nf', p(0, 0, 1, 1), [tile('q')])] }
     ] }]);
     startSession();
     await show({ kind: 'folder', id: 'nf' });
-    const before = draft();
     await fireEvent.input(screen.getByRole('slider', { name: 'Contents size' }), { target: { value: '4' } });
-    expect(screen.getByText(/isn't room/).getAttribute('role')).toBe('alert');
+    expect(screen.queryByText(/room/)).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(get(editorDialog)).not.toBeNull();
-    expect(draft()).toBe(before);
-    // Back to a size that fits: the reason goes and Save works.
-    await fireEvent.input(screen.getByRole('slider', { name: 'Contents size' }), { target: { value: '0' } });
-    expect(screen.queryByText(/isn't room/)).toBeNull();
-    await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect((nodeIn(draft(), 'nf') as FolderNode).contentSize).toBe('small');
+    expect(get(editorDialog)).toBeNull();
+    const nf = nodeIn(draft(), 'nf') as FolderNode;
+    expect(nf.contentSize).toBe('large');
+    expect(nf.placement).toEqual({ x: 0, y: 0, ...folderMinCells(nf) });
   });
 
   it('folder dialog Cancel discards a staged size change', async () => {
@@ -185,7 +182,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     await show({ kind: 'folder', to: { tabId: 't1' } });
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Tools' } });
     await fireEvent.click(screen.getByRole('button', { name: /^Create/ }));
-    const root = draft().tabs[0].root.children;
+    const root = draft().tabs[0].items;
     const f = root[root.length - 1] as FolderNode;
     expect(f.kind).toBe('folder');
     expect(f.name).toBe('Tools');
@@ -196,7 +193,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
   it('folder dialog Delete asks, then deletes; Duplicate deep-copies', async () => {
     await show({ kind: 'folder', id: 'f1' });
     await fireEvent.click(screen.getByRole('button', { name: /^Duplicate/ }));
-    const root = draft().tabs[0].root.children;
+    const root = draft().tabs[0].items;
     expect(root.filter((n) => n.kind === 'folder' && n.name === 'F1')).toHaveLength(1);
     expect(root.filter((n) => n.kind === 'folder' && n.name === 'F1 (Copy)')).toHaveLength(1); // Task 31
     editorDialog.set({ kind: 'folder', id: 'f1' });
@@ -228,10 +225,10 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
 
   it('tile dialog Duplicate copies the tile (a new id) and closes, as the folder dialog does', async () => {
     await show({ kind: 'tile', id: 'a' });
-    const before = draft().tabs[0].root.children.length;
+    const before = draft().tabs[0].items.length;
     await fireEvent.click(screen.getByRole('button', { name: /^Duplicate/ }));
     await tick();
-    const root = draft().tabs[0].root.children;
+    const root = draft().tabs[0].items;
     expect(root).toHaveLength(before + 1);
     const name = (nodeIn(draft(), 'a') as TileNode).name;
     const copies = root.filter((n) => n.kind === 'tile' && (n.name === name || n.name === `${name} (Copy)`));
@@ -253,7 +250,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
   // An unchanged slider writes nothing: opening and saving a dialog must not rewrite one.
   it('a stored Small+ / Medium+ size survives opening and saving the tile and folder dialogs', async () => {
     const d = home();
-    const kids = d.tabs[0].root.children;
+    const kids = d.tabs[0].items;
     Object.assign(kids.find((n) => n.id === 'a')!, { size: 'smallplus', placement: { x: 0, y: 0, w: 3, h: 3 } });
     Object.assign(kids.find((n) => n.id === 'f1')!, { size: 'mediumplus', contentSize: 'smallplus' });
     resetEditor();
@@ -298,7 +295,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     await show({ kind: 'tile', id: 'x' });
     const folderBefore = (nodeIn(draft(), 'f1') as FolderNode).placement;
     await fireEvent.input(screen.getByRole('slider', { name: /^Size/ }), { target: { value: '4' } });
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/room/)).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     const x = nodeIn(draft(), 'x') as TileNode;
     expect(x.size).toBe('large');
@@ -338,7 +335,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'New one' } });
     await fireEvent.input(screen.getByLabelText(/^Address/), { target: { value: 'https://new.test' } });
     await fireEvent.click(screen.getByRole('button', { name: /^Create/ }));
-    const root = draft().tabs[0].root.children;
+    const root = draft().tabs[0].items;
     expect(root[root.length - 1]).toMatchObject({ kind: 'tile', name: 'New one', placement: p(18, 0) });
   });
 
@@ -353,7 +350,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     // The item's own container is listed but cannot be chosen for a move.
     await fireEvent.click(screen.getByRole('treeitem', { name: /^Two/ }));
     await fireEvent.click(screen.getByRole('button', { name: /^Move$/ }));
-    expect(draft().tabs[1].root.children.map((n) => n.id)).toContain('a');
+    expect(draft().tabs[1].items.map((n) => n.id)).toContain('a');
     noRequestsButSettingsRead(fetchSpy);
     editorDialog.set({ kind: 'movecopy', ids: ['a'] });
     await tick();
@@ -498,7 +495,7 @@ describe('FolderEditModal background', () => {
 
   it('"No background of its own" + "Remove it" removes an existing background on Save (key gone)', async () => {
     const d = home();
-    (d.tabs[0].root.children.find((n) => n.id === 'f1') as FolderNode).background = { type: 'image', value: '/presets/network-grid.jpg' };
+    (d.tabs[0].items.find((n) => n.id === 'f1') as FolderNode).background = { type: 'image', value: '/presets/network-grid.jpg' };
     resetEditor();
     setLayout([d]);
     startSession();
@@ -517,7 +514,7 @@ describe('FolderEditModal background', () => {
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Tools' } });
     await pickPicture();
     await fireEvent.click(screen.getByRole('button', { name: /^Create/ }));
-    const root = draft().tabs[0].root.children;
+    const root = draft().tabs[0].items;
     const f = root[root.length - 1] as FolderNode;
     expect(f.name).toBe('Tools');
     expect(f.background).toMatchObject({ type: 'image', opacity: 0.5 });
@@ -528,7 +525,7 @@ describe('FolderEditModal background', () => {
   describe('a stored colour background', () => {
     async function withColourBackground(bg: FolderNode['background']) {
       const d = home();
-      (d.tabs[0].root.children.find((n) => n.id === 'f1') as FolderNode).background = bg;
+      (d.tabs[0].items.find((n) => n.id === 'f1') as FolderNode).background = bg;
       resetEditor();
       setLayout([d]);
       startSession();

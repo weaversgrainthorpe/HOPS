@@ -28,7 +28,7 @@ describe('editorActions', () => {
     addNode({ ...blankTile(), name: 'N', url: 'https://n.test' }, { tabId: 't1' });
     const ids = documentIds();
     for (const id of ['a', 'f1', 'x', 'c1', 'y', 'fa', 't1', 't2', 'o1', 'ot']) expect(ids.has(id)).toBe(true);
-    const added = draft().tabs[0].root.children.at(-1)!;
+    const added = draft().tabs[0].items.at(-1)!;
     expect(ids.has(added.id)).toBe(true);
   });
 
@@ -40,7 +40,7 @@ describe('editorActions', () => {
 
   it('Duplicate of a folder below its minimum: one Undo removes the copy and its growth, Redo brings both back (Task 41 M4)', () => {
     const d = home();
-    (d.tabs[0].root.children[2] as FolderNode).placement = cells(0, 4, 4, 4);
+    (d.tabs[0].items[2] as FolderNode).placement = cells(0, 4, 4, 4);
     resetEditor();
     setLayout([d, other()]);
     startSession();
@@ -135,7 +135,7 @@ describe('editorActions', () => {
   it('moveOrCopyTo moves to another tab, or copies with new ids', () => {
     expect(moveOrCopyTo(['a'], { tabId: 't2' }, 'move')).toBe(true);
     expect(nodeIn(draft(), 'a')).toBeDefined();
-    expect(draft().tabs[1].root.children.some((n) => n.id === 'a')).toBe(true);
+    expect(draft().tabs[1].items.some((n) => n.id === 'a')).toBe(true);
     expect(moveOrCopyTo(['b'], { tabId: 't1', folderId: 'f1' }, 'copy')).toBe(true);
     const inF1 = (nodeIn(draft(), 'f1') as FolderNode).content.children;
     expect(inF1).toHaveLength(2);
@@ -148,10 +148,10 @@ describe('editorActions', () => {
   it('Move/Copy to… a tab on this dashboard lands at the end of it, below everything, in order (as between dashboards)', () => {
     // t2 holds fa and fb on row 0, with a gap between them that the first free cell would take.
     const bottomOf = (ids: string[]) =>
-      Math.max(...draft().tabs[1].root.children.filter((n) => ids.includes(n.id)).map((n) => n.placement!.y + n.placement!.h));
+      Math.max(...draft().tabs[1].items.filter((n) => ids.includes(n.id)).map((n) => n.placement!.y + n.placement!.h));
     const before = bottomOf(['fa', 'fb']);
     expect(moveOrCopyTo(['b', 'a'], { tabId: 't2' }, 'move')).toBe(true);
-    const t2 = draft().tabs[1].root.children;
+    const t2 = draft().tabs[1].items;
     const b = t2.find((n) => n.id === 'b')!.placement!;
     const a = t2.find((n) => n.id === 'a')!.placement!;
     expect(b).toMatchObject({ x: 0, y: before });
@@ -160,7 +160,7 @@ describe('editorActions', () => {
     // A copy onto the same tab goes below everything there too.
     const end = bottomOf(['fa', 'fb', 'a', 'b']);
     expect(moveOrCopyTo(['fa'], { tabId: 't2' }, 'copy')).toBe(true);
-    const copy = draft().tabs[1].root.children.at(-1)!;
+    const copy = draft().tabs[1].items.at(-1)!;
     expect(copy.id).not.toBe('fa');
     expect(copy.placement!.y).toBe(end);
   });
@@ -171,7 +171,6 @@ describe('editorActions', () => {
     expect(t.name).toBe('Renamed');
     expect('layout' in t).toBe(false);
     expect('designWidth' in t).toBe(false);
-    expect(t.root.columns).toBe(48);
     expect(nodeIn(draft(), 'b')!.placement).toEqual(p(2, 0));
     expect(get(session)!.undo).toHaveLength(1);
   });
@@ -237,10 +236,10 @@ describe('forgetMovedOutFolders: a reorder keeps an inner folder open', async ()
   const sub = (id: string) => ({ kind: 'folder', id, name: id, display: 'collapsed', contentSize: 'medium', content: { children: [kid(id + 'x')] } });
   const dash = () => ({
     id: 'dm', name: 'D', path: '/dm', revision: 1,
-    tabs: [{ id: 'tm', name: 'T', root: { columns: 48, children: [
+    tabs: [{ id: 'tm', name: 'T', items: [
       { kind: 'folder', id: 'P', name: 'P', display: 'expanded', contentSize: 'medium', placement: { x: 0, y: 0, w: 24, h: 12 },
         content: { children: [kid('a'), sub('S'), sub('Q')] } }
-    ] } }]
+    ] }]
   }) as any;
   beforeEach(() => resetOpenInPlaceForTests());
   it('within its own folder: stays open', () => {

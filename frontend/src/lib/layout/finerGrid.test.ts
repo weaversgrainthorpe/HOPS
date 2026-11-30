@@ -57,7 +57,7 @@ const v31 = (() => {
 })();
 
 const double = (p: Placement): Placement => ({ x: 2 * p.x, y: 2 * p.y, w: 2 * p.w, h: 2 * p.h });
-const m48 = (canvas: number) => containerMetrics({ columns: 48, children: [] }, canvas);
+const m48 = (canvas: number) => containerMetrics(48, canvas);
 const p = (x: number, y: number, w: number, h: number): Placement => ({ x, y, w, h });
 
 let seed = 11;

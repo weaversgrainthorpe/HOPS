@@ -47,8 +47,8 @@ const folder = (id: string, name: string, children: any[], display = 'expanded')
 const d1: LayoutDashboard = {
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
   tabs: [
-    { id: 't1', name: 'Main', root: { columns: 48, children: [tile('m1', 'MainTile'), folder('box', 'Box', [tile('in1', 'Inside')], 'collapsed')] } },
-    { id: 't2', name: 'Grid', root: { columns: 48, children: [tile('s1', 'SecondTile')] } }
+    { id: 't1', name: 'Main', items: [tile('m1', 'MainTile'), folder('box', 'Box', [tile('in1', 'Inside')], 'collapsed')] },
+    { id: 't2', name: 'Grid', items: [tile('s1', 'SecondTile')] }
   ]
 };
 
@@ -57,7 +57,7 @@ const cell = (c: HTMLElement, id: string) => c.querySelector(`.tab-canvas [data-
 const newIn = (before: Set<string>) => {
   const out: string[] = [];
   const walk = (ns: any[]) => ns.forEach((n) => { if (!before.has(n.id)) out.push(n.id); if (n.kind === 'folder') walk(n.content.children); });
-  draft().tabs.forEach((t) => walk(t.root.children));
+  draft().tabs.forEach((t) => walk(t.items));
   return out;
 };
 const idsNow = () => new Set(newIn(new Set()));
@@ -89,7 +89,7 @@ describe('copyPlace', () => {
   it('a copy inside a minimised folder is seen as that folder; one on the tab as itself', () => {
     expect(copyPlace(d1, 'in1')).toEqual({ tabId: 't1', folderIds: [], targetId: 'box', isCopy: false });
     expect(copyPlace(d1, 'm1')).toEqual({ tabId: 't1', folderIds: [], targetId: 'm1', isCopy: true });
-    const open = { ...d1, tabs: [{ ...d1.tabs[0], root: { columns: 48, children: [folder('box', 'Box', [tile('in1', 'Inside')])] } }] };
+    const open = { ...d1, tabs: [{ ...d1.tabs[0], items: [folder('box', 'Box', [tile('in1', 'Inside')])] }] };
     expect(copyPlace(open, 'in1')).toEqual({ tabId: 't1', folderIds: ['box'], targetId: 'in1', isCopy: true });
   });
 });
@@ -130,7 +130,7 @@ describe('after Duplicate or Paste the new copy is shown', () => {
     expect(await pasteInto({ tabId: 't1', folderId: 'box' })).toBe(true);
     expect(newIn(before)).toHaveLength(1);
     await waitFor(() => expect(cell(container, 'box')?.getAttribute('data-copy-hit')).toBeTruthy());
-    expect((draft().tabs[0].root.children.find((n) => n.id === 'box') as any).display).toBe('collapsed');
+    expect((draft().tabs[0].items.find((n) => n.id === 'box') as any).display).toBe('collapsed');
   });
 
   it('Copy to another tab: the tab stays, and a message with Show switches to it and marks the copy', async () => {

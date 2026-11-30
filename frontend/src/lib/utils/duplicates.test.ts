@@ -9,8 +9,8 @@ const doc = (dashboards: unknown[]) => ({ schemaVersion: 3, dashboards }) as unk
 const dash = (id: string, name: string, children: unknown[], tab2: unknown[] = []) => ({
   id, name, path: `/${id}`, revision: 1,
   tabs: [
-    { id: `${id}-t1`, name: 'Main', root: { columns: 24, children } },
-    { id: `${id}-t2`, name: 'Other', root: { columns: 24, children: tab2 } }
+    { id: `${id}-t1`, name: 'Main', items: children },
+    { id: `${id}-t2`, name: 'Other', items: tab2 }
   ]
 });
 const folder = (id: string, name: string, children: unknown[]) => ({ id, kind: 'folder', name, display: 'expanded', content: { children } });
@@ -73,10 +73,10 @@ describe('removeTiles', () => {
   it('removes tiles at any depth and leaves everything else', () => {
     const d = dash('a', 'Home', [tile('p1', 'Plex', 'https://plex.lan/'), folder('f1', 'Media', [tile('p2', 'Plex', 'https://plex.lan/'), tile('k', 'Keep', 'https://k.lan')])]);
     const out = removeTiles(d as never, new Set(['p1', 'p2']));
-    const kids = out.tabs[0].root.children as Array<{ id: string; content?: { children: Array<{ id: string }> } }>;
+    const kids = out.tabs[0].items as Array<{ id: string; content?: { children: Array<{ id: string }> } }>;
     expect(kids.map((n) => n.id)).toEqual(['f1']);
     expect(kids[0].content!.children.map((n) => n.id)).toEqual(['k']);
-    expect((d.tabs[0].root.children as unknown[]).length).toBe(2); // input untouched
+    expect((d.tabs[0].items as unknown[]).length).toBe(2); // input untouched
   });
 });
 

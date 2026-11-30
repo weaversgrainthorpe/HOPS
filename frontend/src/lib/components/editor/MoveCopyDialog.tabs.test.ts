@@ -27,7 +27,7 @@ function lab(tabs = 2): LayoutDashboard {
   return {
     id: 'lab', name: 'Lab', path: '/lab', position: 0, revision: 3,
     tabs: Array.from({ length: tabs }, (_, i) => ({
-      id: `l${i}`, name: `L${i}`, root: { columns: 48, children: i === 0 ? [tile('l1', p(0, 0))] : [] }
+      id: `l${i}`, name: `L${i}`, items: i === 0 ? [tile('l1', p(0, 0))] : []
     }))
   };
 }
@@ -79,7 +79,7 @@ describe('Delete N tabs', () => {
   });
 
   it('deletes after the confirm, as one undo step; Undo brings them back ticked', async () => {
-    apply('add', (d) => ({ ...d, tabs: [...d.tabs, { id: 't3', name: 'Three', root: { columns: 48, children: [] } }] }));
+    apply('add', (d) => ({ ...d, tabs: [...d.tabs, { id: 't3', name: 'Three', items: [] }] }));
     selectTabsOnly(['t1', 't3']);
     const done = deleteTabs(['t1', 't3']);
     await answerConfirm(true);
@@ -116,7 +116,7 @@ describe('Delete N tabs', () => {
   });
 
   it('review M4: an empty tab says so', () => {
-    apply('add', (d) => ({ ...d, tabs: [...d.tabs, { id: 't3', name: 'Three', root: { columns: 48, children: [] } }] }));
+    apply('add', (d) => ({ ...d, tabs: [...d.tabs, { id: 't3', name: 'Three', items: [] }] }));
     const r = describeTabDelete(draft(), ['t3']);
     expect(r.title).toBe('Delete "Three"?');
     expect(r.message).toBe('It is empty. You can undo this (Ctrl+Z) until you save.');

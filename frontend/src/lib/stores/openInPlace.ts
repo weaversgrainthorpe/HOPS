@@ -1,5 +1,5 @@
 import { derived, writable, readonly, get, type Readable, type Writable } from 'svelte/store';
-import type { Container, FolderNode, LayoutDashboard, LayoutTab } from '$lib/types/layout';
+import type { FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
 
 /**
  * The drag's own layer (Task 6): folders a drag has opened by holding over them, drawn open for that
@@ -228,8 +228,8 @@ export function pruneOpen(dashboardId: string, tab: LayoutTab, dash?: LayoutDash
   const cur = get(storeOf(dashboardId));
   if (Object.keys(cur).length === 0) return [];
   const gone: string[] = [];
-  const walk = (c: Container | undefined) => {
-    for (const n of Array.isArray(c?.children) ? c!.children : []) {
+  const walk = (items: LayoutNode[] | undefined) => {
+    for (const n of Array.isArray(items) ? items : []) {
       if (!n || (n as { kind?: unknown }).kind !== 'folder') continue;
       const f = n as FolderNode;
       const kids = Array.isArray(f.content?.children) ? f.content.children : [];
@@ -238,22 +238,22 @@ export function pruneOpen(dashboardId: string, tab: LayoutTab, dash?: LayoutDash
         const still = kids.some((k) => !!k && (k as { kind?: unknown }).kind === 'folder' && (k as FolderNode).id === open);
         if (!still) gone.push(f.id);
       }
-      walk(f.content);
+      walk(f.content?.children);
     }
   };
-  walk(tab?.root);
+  walk(tab?.items);
   // Parents gone from the whole dashboard (deleted, with nothing left to say on this tab).
   const orphans: string[] = [];
   if (dash) {
     const ids = new Set<string>();
-    const all = (c: Container | undefined) => {
-      for (const n of Array.isArray(c?.children) ? c!.children : []) {
+    const all = (items: LayoutNode[] | undefined) => {
+      for (const n of Array.isArray(items) ? items : []) {
         if (!n || (n as { kind?: unknown }).kind !== 'folder') continue;
         ids.add((n as FolderNode).id);
-        all((n as FolderNode).content);
+        all((n as FolderNode).content?.children);
       }
     };
-    for (const t of Array.isArray(dash.tabs) ? dash.tabs : []) all(t?.root);
+    for (const t of Array.isArray(dash.tabs) ? dash.tabs : []) all(t?.items);
     for (const p of Object.keys(cur)) if (!ids.has(p) && !gone.includes(p)) orphans.push(p);
   }
   if (gone.length === 0 && orphans.length === 0) return [];

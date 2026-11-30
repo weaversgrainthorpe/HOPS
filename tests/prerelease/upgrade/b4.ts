@@ -23,12 +23,12 @@ export function applyServed(json: unknown, sizes?: ServedSizes, places?: ServedP
 	const walk = (o: any): void => {
 		if (Array.isArray(o)) return o.forEach(walk);
 		if (!o || typeof o !== 'object') return;
-		if (sizes && o.root && Array.isArray(o.root.children)) {
-			const k = o.root.columns === 48 ? 2 : 1;
-			for (const n of o.root.children) if (sizes[n.id] && n.placement) n.placement = { ...n.placement, w: sizes[n.id].w * k, h: sizes[n.id].h * k };
+		if (sizes && Array.isArray(o.tabs)) {
+			// A tab's grid is 48 columns: 3.1's 24-column sizes are doubled.
+			for (const t of o.tabs) for (const n of t?.items ?? []) if (sizes[n?.id] && n.placement) n.placement = { ...n.placement, w: sizes[n.id].w * 2, h: sizes[n.id].h * 2 };
 		}
 		if (places && typeof o.path === 'string' && Array.isArray(o.tabs)) {
-			for (const t of o.tabs) (t?.root?.children ?? []).forEach((n: any, i: number) => {
+			for (const t of o.tabs) (t?.items ?? []).forEach((n: any, i: number) => {
 				const p = places[`${o.path}|${t.name}|${i}`];
 				if (p && n?.placement) n.placement = { ...n.placement, x: p.x, y: p.y, w: p.w, h: p.h };
 			});
@@ -57,7 +57,7 @@ const said = (name: unknown) => (typeof name === 'string' && name.trim() ? name 
 
 /** The tab-level open folders of these tabs (already through applyServed), by id, added to `out`. */
 export function servedFolders(tabs: unknown, out: Map<string, ServedFolder>): void {
-	for (const t of Array.isArray(tabs) ? tabs : []) for (const n of (t as any)?.root?.children ?? []) {
+	for (const t of Array.isArray(tabs) ? tabs : []) for (const n of (t as any)?.items ?? []) {
 		const p = n?.placement;
 		if (n?.kind !== 'folder' || n.display === 'collapsed' || !p || typeof p.w !== 'number' || typeof p.h !== 'number') continue;
 		const m = folderMinCells(n);

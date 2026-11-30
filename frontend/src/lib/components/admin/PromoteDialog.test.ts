@@ -13,11 +13,11 @@ const folder = (id: string, name: string, children: LayoutNode[] = []): LayoutNo
 // Home: tab Main > folder Media > folder Deep (depth 2). Showcase: a free tab.
 const home: LayoutDashboard = {
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 3, 
-  tabs: [{ id: 't1', name: 'Main', root: { columns: 24, children: [folder('f1', 'Media', [folder('f2', 'Deep')])] } }]
+  tabs: [{ id: 't1', name: 'Main', items: [folder('f1', 'Media', [folder('f2', 'Deep')])] }]
 };
 const showcase: LayoutDashboard = {
   id: 's1', name: 'Showcase', path: '/showcase', position: 1, revision: 2, 
-  tabs: [{ id: 'st', name: 'Free', root: { columns: 24, children: [] } }]
+  tabs: [{ id: 'st', name: 'Free', items: [] }]
 };
 const categories = [
   { slug: 'media', label: 'Media', icon: 'mdi:play', count: 2 },
@@ -113,7 +113,7 @@ describe('PromoteDialog: targets from the v3 tree', () => {
     await expand(/^Home/);
     await expand(/^Main/);
     await fireEvent.click(item(/^Media/));
-    config.set({ schemaVersion: 3, dashboards: [{ ...home, tabs: [{ ...home.tabs[0], root: { columns: 24, children: [] } }] }, showcase] });
+    config.set({ schemaVersion: 3, dashboards: [{ ...home, tabs: [{ ...home.tabs[0], items: [] }] }, showcase] });
     await vi.waitFor(() => expect(screen.getByText('That destination no longer exists. Choose another.')).toBeInTheDocument());
     expect(promote()).toBeDisabled();
   });

@@ -33,7 +33,7 @@ import { undo } from '$lib/stores/editSession';
 import { setLayout, resetEditor, startSession, draft, nodeIn, tile, folder, p } from '$lib/components/editor/editorTestKit';
 import { toggleNode } from '$lib/stores/nodeSelection';
 
-const GRID = containerMetrics({ columns: 48, children: [] }, 1200);
+const GRID = containerMetrics(48, 1200);
 /** F's page: Medium items (100 px), 4 to a page here (2 a row, 2 rows). */
 const FLOW: ContainerMetrics = { columns: 8, unitPx: 25, rowPx: 25, innerWidthPx: 200, flow: { span: 4, perRow: 2 } };
 type Box = { left: number; top: number; width: number; height: number };
@@ -45,13 +45,13 @@ function dash(): LayoutDashboard {
   return {
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [
-      { id: 't1', name: 'Main', root: { columns: 48, children: [
+      { id: 't1', name: 'Main', items: [
         tile('a', p(0, 0)),
         folder('F', p(0, 4, 8, 8), [...ks(10), folder('S', undefined, [tile('z')], { display: 'collapsed' })]),
         folder('E', p(10, 4, 6, 6), []),
         folder('G', p(18, 0, 6, 6), [folder('H', undefined, [tile('h1')], { display: 'collapsed' })])
-      ] } },
-      { id: 't2', name: 'Two', root: { columns: 48, children: [] } }
+      ] },
+      { id: 't2', name: 'Two', items: [] }
     ]
   };
 }
@@ -502,8 +502,8 @@ describe('receiving-box growth on a drag merge inside a folder', () => {
     resetEditor();
     const d = dash();
     // F at its Medium-contents minimum, G (a folder with Large contents) on the tab beside it.
-    (d.tabs[0].root.children[1] as FolderNode).placement = p(0, 4, 3, 4);
-    d.tabs[0].root.children[3] = folder('G', p(18, 0, 6, 8), [tile('g1')], { contentSize: 'large' });
+    (d.tabs[0].items[1] as FolderNode).placement = p(0, 4, 3, 4);
+    d.tabs[0].items[3] = folder('G', p(18, 0, 6, 8), [tile('g1')], { contentSize: 'large' });
     setLayout([d]);
     startSession();
     setActiveTab('t1');
@@ -534,7 +534,7 @@ describe('the ghost follows the target: out of a folder onto the tab', () => {
   function largeInF() {
     resetEditor();
     const d = dash();
-    const f = d.tabs[0].root.children[1] as FolderNode;
+    const f = d.tabs[0].items[1] as FolderNode;
     f.content.children[0] = tile('k1', undefined, { size: 'large' });
     setLayout([d]);
     startSession();
@@ -585,7 +585,7 @@ describe('the ghost follows the target: out of a folder onto the tab', () => {
     const { container } = render(DragLayer, { tabId: 't1' });
     resetEditor();
     const d = dash();
-    const f = d.tabs[0].root.children[1] as FolderNode;
+    const f = d.tabs[0].items[1] as FolderNode;
     f.content.children[0] = tile('k1', undefined, { size: 'large' });
     setLayout([d]);
     startSession();

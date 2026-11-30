@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 import {
-  displaySize, tileSizeOf, sizeTarget, newTileSizeProblem, editNode, addNode, blankTile, moveOrCopyTo, documentIds
+  displaySize, tileSizeOf, sizeTarget, editNode, addNode, blankTile, moveOrCopyTo, documentIds
 } from './editorActions';
 import { assertGridNoOverlap, mergeIntoNewFolder, moveBetween } from './treeOps';
 import { tabSpan } from '$lib/layout/geometry';
@@ -23,7 +23,7 @@ beforeEach(() => {
 /** d1 with t1's root replaced (48 columns). */
 function withRoot(children: ReturnType<typeof tile>[]): void {
   const d: LayoutDashboard = home();
-  d.tabs[0].root = { columns: 48, children };
+  d.tabs[0].items = children;
   setLayout([d]);
   resetEditor();
   startSession();
@@ -47,16 +47,6 @@ describe('sizeTarget (push, right-edge shift; inside a folder nothing moves)', (
     }
   });
 
-  it('a size too wide for the tab is refused, naming the size as the dialog does', () => {
-    const d = home();
-    d.tabs[0].root = { columns: 5, children: [tile('a', p(0, 0))] };
-    setLayout([d]);
-    resetEditor();
-    startSession();
-    expect(sizeTarget(draft(), 'a', 'mediumplus')).toEqual({ kind: 'invalid', reason: expect.stringMatching(/room for a Medium\+ tile.*5 columns/) });
-    expect(sizeTarget(draft(), 'a', 'medium').kind).toBe('size');
-  });
-
   it('Large pushes the overlapped neighbours aside (the push-aside), never overlapping', () => {
     const t = sizeTarget(draft(), 'a', 'large');
     expect(t.kind).toBe('size');
@@ -75,34 +65,17 @@ describe('sizeTarget (push, right-edge shift; inside a folder nothing moves)', (
   it('inside a folder any size is fine and nothing is placed (the folder pages its contents)', () => {
     withRoot([asNode(folder('n', p(0, 0, 2, 6), [tile('k')]))]);
     expect(sizeTarget(draft(), 'k', 'large')).toEqual({ kind: 'size', id: 'k', push: new Map() });
-    expect(newTileSizeProblem(draft(), { tabId: 't1', folderId: 'n' }, 'large')).toBeNull();
-    expect(newTileSizeProblem(draft(), { tabId: 't1' }, 'large')).toBeNull();
   });
 });
 
 describe('editNode with a picked size: one undo step', () => {
-  it('a refused size changes nothing and says why (never silent)', () => {
-    // A 4-column tab has no room for a Large (8 x 8) tile.
-    const d: LayoutDashboard = home();
-    d.tabs[0].root = { columns: 4, children: [tile('a', p(0, 0))] };
-    setLayout([d]);
-    resetEditor();
-    startSession();
-    const err = vi.spyOn(toast, 'error');
-    const before = draft();
-    expect(editNode('a', { name: 'Big' } as Partial<TileNode>, { size: 'large' })).toBe(false);
-    expect(draft()).toEqual(before);
-    expect(get(session)!.undo).toHaveLength(0);
-    expect(err).toHaveBeenCalledWith(expect.stringMatching(/room for a Large tile.*4 columns/));
-  });
-
   it('Save with Large: the fields, the 8 x 8 span and the push are ONE undo step; Undo restores all', () => {
     const before = draft();
     expect(editNode('a', { name: 'Big', size: 'large' } as Partial<TileNode>, { size: 'large' })).toBe(true);
     const a = nodeIn(draft(), 'a') as TileNode;
     expect(a).toMatchObject({ name: 'Big', size: 'large', placement: { x: 0, y: 0, w: 8, h: 8 } });
     expect(nodeIn(draft(), 'b')!.placement).not.toEqual(p(2, 0));
-    expect(() => assertGridNoOverlap(draft().tabs[0].root)).not.toThrow();
+    expect(() => assertGridNoOverlap(draft().tabs[0].items)).not.toThrow();
     expect(get(session)!.undo).toHaveLength(1);
     expect(get(session)!.lastLabel).toBe('Edit tile');
     undo();
@@ -141,7 +114,7 @@ describe('editNode with a picked size: one undo step', () => {
     const f = nodeIn(draft(), 'n') as FolderNode;
     expect([f.placement!.w, f.placement!.h]).toEqual([10, 12]); // the Large minimum
     expect((nodeIn(draft(), 'below') as TileNode).placement).not.toEqual(p(0, 4)); // pushed aside
-    assertGridNoOverlap(draft().tabs[0].root);
+    assertGridNoOverlap(draft().tabs[0].items);
     undo();
     expect(draft()).toEqual(before);
   });

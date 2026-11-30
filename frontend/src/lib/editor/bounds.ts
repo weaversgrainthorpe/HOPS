@@ -31,7 +31,7 @@ export function measureBounds(d: LayoutDashboard): Bounds {
       walk(children(n), level + 1);
     }
   };
-  for (const t of d.tabs ?? []) walk(Array.isArray(t.root?.children) ? t.root.children : [], 1);
+  for (const t of d.tabs ?? []) walk((t.items ?? []), 1);
   const b = { tabs: d.tabs?.length ?? 0, nodes, depth };
   measured.set(d, b);
   return b;

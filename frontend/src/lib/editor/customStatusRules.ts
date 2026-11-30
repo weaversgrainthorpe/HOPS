@@ -53,7 +53,7 @@ export function findCustomRules(dashboards: LayoutDashboard[]): CustomRulesRow[]
         rows.push(row);
       }
     };
-    for (const tab of Array.isArray(d.tabs) ? d.tabs : []) visit(kids(tab.root), tab.id, [], [nameOf(tab)]);
+    for (const tab of Array.isArray(d.tabs) ? d.tabs : []) visit((tab.items ?? []), tab.id, [], [nameOf(tab)]);
   }
   return rows;
 }

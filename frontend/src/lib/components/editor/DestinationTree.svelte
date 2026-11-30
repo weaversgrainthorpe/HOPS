@@ -27,7 +27,7 @@
   // decides which rows can be chosen (`annotate`); a chosen row that vanishes
   // from the data (a refresh underneath) is dropped and `gone` says so.
   import Icon from '@iconify/svelte';
-  import type { Container, LayoutDashboard, LayoutNode } from '$lib/types/layout';
+  import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
   interface Props {
     dashboards: LayoutDashboard[];
@@ -55,24 +55,24 @@
   // svelte-ignore state_referenced_locally
   let expandedKeys = $state<Record<string, boolean>>(Object.fromEntries(initiallyExpanded.map((k) => [k, true])));
 
-  function hasFolders(c: Container): boolean {
-    return (Array.isArray(c?.children) ? c.children : []).some((n) => n.kind === 'folder');
+  function hasFolders(items: LayoutNode[] | undefined): boolean {
+    return (Array.isArray(items) ? items : []).some((n) => n.kind === 'folder');
   }
 
   const rows = $derived.by((): TreeRow[] => {
     const out: TreeRow[] = [];
-    const walk = (c: Container, d: LayoutDashboard, tabId: string, level: number, parent: string) => {
-      for (const n of Array.isArray(c?.children) ? c.children : ([] as LayoutNode[])) {
+    const walk = (items: LayoutNode[] | undefined, d: LayoutDashboard, tabId: string, level: number, parent: string) => {
+      for (const n of Array.isArray(items) ? items : ([] as LayoutNode[])) {
         if (n.kind !== 'folder') continue;
         const key = `f:${d.id}:${n.id}`;
-        const sub = hasFolders(n.content);
+        const sub = hasFolders(n.content?.children);
         const row: TreeRow = {
           key, kind: 'folder', label: n.name || 'Untitled folder', level, dashboardId: d.id, tabId, folderId: n.id,
           expandable: sub, expanded: sub && !!expandedKeys[key], parent, selectable: true
         };
         annotate(row);
         out.push(row);
-        if (row.expanded) walk(n.content, d, tabId, level + 1, key);
+        if (row.expanded) walk(n.content?.children, d, tabId, level + 1, key);
       }
     };
     for (const d of dashboards) {
@@ -86,14 +86,14 @@
       if (!drow.expanded) continue;
       for (const t of d.tabs) {
         const tkey = `t:${d.id}:${t.id}`;
-        const sub = hasFolders(t.root);
+        const sub = hasFolders(t.items);
         const trow: TreeRow = {
           key: tkey, kind: 'tab', label: t.name || 'Untitled tab', level: 2, dashboardId: d.id, tabId: t.id,
           expandable: sub, expanded: sub && !!expandedKeys[tkey], parent: dkey, selectable: true
         };
         annotate(trow);
         out.push(trow);
-        if (trow.expanded) walk(t.root, d, t.id, 3, tkey);
+        if (trow.expanded) walk(t.items, d, t.id, 3, tkey);
       }
     }
     return out;
@@ -111,9 +111,9 @@
     if (!d) return false;
     if (kind === 'd') return true;
     if (kind === 't') return d.tabs.some((t) => t.id === id);
-    const find = (c: Container): boolean =>
-      (Array.isArray(c?.children) ? c.children : []).some((n) => n.kind === 'folder' && (n.id === id || find(n.content)));
-    return d.tabs.some((t) => find(t.root));
+    const find = (items: LayoutNode[] | undefined): boolean =>
+      (Array.isArray(items) ? items : []).some((n) => n.kind === 'folder' && (n.id === id || find(n.content?.children)));
+    return d.tabs.some((t) => find(t.items));
   }
   $effect(() => {
     if (chosen && !exists(chosen)) {

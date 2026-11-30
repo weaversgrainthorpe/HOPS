@@ -54,7 +54,7 @@
 import { config } from '$lib/stores/config';
 import { globalAnimations } from '$lib/settings/globalAnimations';
 import { session, type EditSession } from '$lib/stores/editSession';
-import type { Container, LayoutDashboard } from '$lib/types/layout';
+import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 import {
   GLOBAL_ANIMATIONS, animationEnv, animationsAllowed, claimFlourish, claimedIds, onAnimationReset, safetyNet, sayAnimationFailure, trackAnimation,
   type Box, type Ended
@@ -398,14 +398,14 @@ function slidePage(dashboardId: string, folderId: string, dir: 1 | -1): void {
 /** Every node id in a dashboard (all its tabs, every folder's contents). */
 function idsOf(d: LayoutDashboard): Set<string> {
   const out = new Set<string>();
-  const walk = (c: Container | undefined) => {
-    for (const n of Array.isArray(c?.children) ? c!.children : []) {
+  const walk = (items: LayoutNode[] | undefined) => {
+    for (const n of Array.isArray(items) ? items : []) {
       if (!n || typeof (n as { id?: unknown }).id !== 'string') continue;
       out.add(n.id);
-      if (n.kind === 'folder') walk(n.content);
+      if (n.kind === 'folder') walk(n.content?.children);
     }
   };
-  for (const t of Array.isArray(d?.tabs) ? d.tabs : []) walk(t.root);
+  for (const t of Array.isArray(d?.tabs) ? d.tabs : []) walk(t.items);
   return out;
 }
 
@@ -461,15 +461,15 @@ let stopEditFlourish: (() => void) | null = null;
 /** Every node by id, as its own JSON (a folder without its contents: a change inside it is its items'). */
 function shallowNodes(d: LayoutDashboard): Map<string, string> {
   const out = new Map<string, string>();
-  const walk = (c: Container | undefined) => {
-    for (const n of Array.isArray(c?.children) ? c!.children : []) {
+  const walk = (items: LayoutNode[] | undefined) => {
+    for (const n of Array.isArray(items) ? items : []) {
       if (!n || typeof (n as { id?: unknown }).id !== 'string') continue;
       const { content: _content, ...own } = n as unknown as Record<string, unknown>;
       out.set(n.id, JSON.stringify(own));
-      if (n.kind === 'folder') walk(n.content);
+      if (n.kind === 'folder') walk(n.content?.children);
     }
   };
-  for (const t of Array.isArray(d?.tabs) ? d.tabs : []) walk(t.root);
+  for (const t of Array.isArray(d?.tabs) ? d.tabs : []) walk(t.items);
   return out;
 }
 
@@ -1031,15 +1031,15 @@ export function playExtract(start: ExtractStart | null): void {
 /** What decides where everything is drawn: each node's id, container, placement, sizes and view. */
 function layoutKey(d: LayoutDashboard): string {
   const out: unknown[] = [];
-  const walk = (c: Container | undefined, at: string) => {
-    for (const n of Array.isArray(c?.children) ? c!.children : []) {
+  const walk = (items: LayoutNode[] | undefined, at: string) => {
+    for (const n of Array.isArray(items) ? items : []) {
       if (!n) continue;
       const x = n as unknown as Record<string, unknown>;
       out.push([at, x.id, x.kind, x.placement, x.size, x.display, x.contentSize, x.shape, x.tabPosition]);
-      if (n.kind === 'folder') walk(n.content, String(x.id));
+      if (n.kind === 'folder') walk(n.content?.children, String(x.id));
     }
   };
-  for (const t of Array.isArray(d?.tabs) ? d.tabs : []) walk(t.root, `tab:${t.id}:${t.root?.columns}`);
+  for (const t of Array.isArray(d?.tabs) ? d.tabs : []) walk(t.items, `tab:${t.id}`);
   return JSON.stringify(out);
 }
 

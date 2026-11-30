@@ -254,9 +254,9 @@ describe('/settings/icons', () => {
 			schemaVersion: 3, layoutVersion: LAYOUT_VERSION,
 			dashboards: [{
 				id: 'd1', name: 'Home', path: '/home', revision: 4,
-				tabs: [{ id: 'tab1', name: 'Main', root: { columns: 24, children: [
+				tabs: [{ id: 'tab1', name: 'Main', items: [
 					{ id: 't1', kind: 'tile', name: 'Plex', url: 'http://plex.example.lan', iconUrl: '/icons/a.png', placement: { x: 0, y: 0, w: 4, h: 4 } }
-				] } }]
+				] }]
 			}]
 		} as never);
 		render(Page);
@@ -279,9 +279,9 @@ describe('/settings/icons', () => {
 			schemaVersion: 3, layoutVersion: LAYOUT_VERSION,
 			dashboards: [{
 				id: 'd1', name: 'Home', path: '/home', revision: 4,
-				tabs: [{ id: 'tab1', name: 'Main', root: { columns: 24, children: [
+				tabs: [{ id: 'tab1', name: 'Main', items: [
 					{ id: 't1', kind: 'tile', type: 'link', name: 'Plex', url: 'http://plex.example.lan', iconUrl: '/icons/a.png', openMode: 'newtab', size: 'small', order: 0, placement: { x: 0, y: 0, w: 4, h: 4 } }
-				] } }]
+				] }]
 			}]
 		} as never);
 		api.saveDashboardV3.mockImplementation(async (_id: string, d: object, rev: number) => ({
@@ -302,9 +302,9 @@ describe('/settings/icons', () => {
 		await fireEvent.click(within(iconDlg).getByRole('button', { name: 'Save' }));
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
-		const sent = api.saveDashboardV3.mock.calls[0][1] as { tabs: { root: { children: { icon?: string; iconUrl?: string }[] } }[] };
-		expect(sent.tabs[0].root.children[0]).toMatchObject({ icon: 'mdi:one' });
-		expect(sent.tabs[0].root.children[0].iconUrl).toBeFalsy();
+		const sent = api.saveDashboardV3.mock.calls[0][1] as { tabs: { items: { icon?: string; iconUrl?: string }[] }[] };
+		expect(sent.tabs[0].items[0]).toMatchObject({ icon: 'mdi:one' });
+		expect(sent.tabs[0].items[0].iconUrl).toBeFalsy();
 		return plex;
 	}
 

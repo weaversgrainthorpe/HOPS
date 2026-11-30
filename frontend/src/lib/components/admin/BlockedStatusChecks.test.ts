@@ -25,7 +25,7 @@ const folder = (id: string, children: unknown[], gate?: boolean) => ({
 const dash = (id: string, name: string, children: unknown[], gate?: boolean) => ({
   id, name, path: `/${id}`, position: 0, revision: 2, 
   ...(gate === undefined ? {} : { settings: { statusChecksEnabled: gate } }),
-  tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children } }]
+  tabs: [{ id: `${id}-t`, name: 'Main', items: children }]
 }) as unknown as LayoutDashboard;
 
 function setConfig(...ds: LayoutDashboard[]) {

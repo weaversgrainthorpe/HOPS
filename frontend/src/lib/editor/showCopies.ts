@@ -50,7 +50,7 @@ export function copyPlace(d: LayoutDashboard, id: string): CopyPlace | null {
   const loc = locate(d, id);
   if (!loc) return null;
   const tab = d.tabs.find((t) => t.id === loc.tabId);
-  const kids = tab?.root?.children ?? [];
+  const kids = tab?.items ?? [];
   const open: string[] = [];
   for (let i = 0; i < loc.folderChain.length; i++) {
     const f = loc.folderChain[i];

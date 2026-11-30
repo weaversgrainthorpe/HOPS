@@ -11,7 +11,7 @@ const tile = (id: string, x: number): LayoutNode =>
   ({ kind: 'tile', id, name: id, url: 'http://x', placement: { x, y: 0, w: 2, h: 2 } }) as unknown as LayoutNode;
 const d = (id: string): LayoutDashboard => ({
   id, name: id, path: '/' + id, position: 0, revision: 1,
-  tabs: [{ id: id + '-t', name: 'T', root: { columns: 24, children: [tile(id + 'a', 0), tile(id + 'b', 2)] } }]
+  tabs: [{ id: id + '-t', name: 'T', items: [tile(id + 'a', 0), tile(id + 'b', 2)] }]
 });
 
 beforeEach(() => {

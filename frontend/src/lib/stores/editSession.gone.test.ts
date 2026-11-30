@@ -40,7 +40,7 @@ import ConflictBanner from '$lib/components/ConflictBanner.svelte';
 import type { LayoutDashboard, LayoutDoc } from '$lib/types/layout';
 
 const dash = (over: Partial<LayoutDashboard> = {}): LayoutDashboard =>
-	({ id: 'd', name: 'Lab', path: '/lab', revision: 7, tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [] } }], ...over }) as LayoutDashboard;
+	({ id: 'd', name: 'Lab', path: '/lab', revision: 7, tabs: [{ id: 't1', name: 'One', items: [] }], ...over }) as LayoutDashboard;
 const other = (): LayoutDashboard => ({ id: 'o', name: 'Other', path: '/o', position: 0, revision: 1, tabs: [] }) as LayoutDashboard;
 const docOf = (...ds: LayoutDashboard[]): LayoutDoc => ({ schemaVersion: 3, layoutVersion: 3, dashboards: ds });
 const rename = (n: string) => (d: LayoutDashboard) => ({ ...d, name: n });
@@ -148,7 +148,7 @@ describe('the 409 banner can keep the draft', () => {
 	it('Save my version as a new dashboard: Keep both (a numbered name), the stored one left alone', async () => {
 		begin('d');
 		apply('Rename', rename('Lab'));
-		apply('Tab', (d) => ({ ...d, tabs: [...d.tabs, { id: 't2', name: 'Two', root: { columns: 48, children: [] } }] }));
+		apply('Tab', (d) => ({ ...d, tabs: [...d.tabs, { id: 't2', name: 'Two', items: [] }] }));
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(new ConflictError('d', 9));
 		expect(await save()).toBe('conflict');
 		render(ConflictBanner);

@@ -6,7 +6,7 @@
 import { formatDate, daysBetween, agoText, hopsNow, toMoment, type DateStyle } from './dateTime';
 import { countWords, formatCount } from './formatCount';
 import type { LinkCheck, LinkCheckFailure, LinkCheckNotChecked } from './api';
-import type { Container, LayoutDashboard, LayoutNode } from '$lib/types/layout';
+import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
 /** "1 tile", "3 tiles": THE counted noun (formatCount.ts). */
 const count = countWords;
@@ -84,17 +84,15 @@ export function summaryText(c: LinkCheck): string {
  */
 export function watchTiles(d: LayoutDashboard, ids: ReadonlySet<string>): { dashboard: LayoutDashboard; found: Set<string> } {
   const found = new Set<string>();
-  const turnOn = (c: Container): Container => ({
-    ...c,
-    children: (c.children ?? []).map((n): LayoutNode => {
-      if (n.kind === 'folder') return { ...n, content: turnOn(n.content) };
+  const turnOn = (items: LayoutNode[] | undefined): LayoutNode[] =>
+    (items ?? []).map((n): LayoutNode => {
+      if (n.kind === 'folder') return { ...n, content: { ...n.content, children: turnOn(n.content?.children) } };
       if (n.kind !== 'tile' || !ids.has(n.id)) return n;
       found.add(n.id);
       const prev = n.statusCheck && typeof n.statusCheck === 'object' && !Array.isArray(n.statusCheck) ? n.statusCheck : undefined;
       return { ...n, statusCheck: { ...(prev ?? { interval: 60 }), type: 'http', enabled: true } } as LayoutNode;
-    })
-  });
-  return { dashboard: { ...d, tabs: d.tabs.map((t) => ({ ...t, root: turnOn(t.root) })) }, found };
+    });
+  return { dashboard: { ...d, tabs: d.tabs.map((t) => ({ ...t, items: turnOn(t.items) })) }, found };
 }
 
 // ---- the results list: reason groups, filters, sort, and when the check ran

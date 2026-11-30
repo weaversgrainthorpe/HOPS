@@ -136,10 +136,10 @@ describe('foldersOf', () => {
 	it('lists every folder on a tab, nested ones with their path', () => {
 		const d = {
 			id: 'd', name: 'D', path: '/d', revision: 1,
-			tabs: [{ id: 't', name: 'T', root: { columns: 24, children: [
+			tabs: [{ id: 't', name: 'T', items: [
 				{ kind: 'tile', id: 'x', name: 'x' },
 				{ kind: 'folder', id: 'f1', name: 'Media', content: { children: [{ kind: 'folder', id: 'f2', name: 'Old', content: { children: [] } }] } }
-			] } }]
+			] }]
 		} as unknown as LayoutDashboard;
 		expect(foldersOf(d, 't')).toEqual([{ id: 'f1', label: 'Media' }, { id: 'f2', label: 'Media › Old' }]);
 		expect(foldersOf(d, 'nope')).toEqual([]);

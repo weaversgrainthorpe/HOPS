@@ -62,12 +62,12 @@ const tile = (id: string, name: string, url: string, on = true) => ({
 function home(): LayoutDashboard {
   return {
     id: 'd', name: 'Home', path: '/home', revision: 4,
-    tabs: [{ id: 't', name: 'Main', root: { columns: 24, children: [
+    tabs: [{ id: 't', name: 'Main', items: [
       { kind: 'folder', id: 'f', name: 'Media', stopsStatusChecks: true, content: { children: [
         tile('plex', 'Plex', 'http://plex.example.lan'),
         tile('plex2', 'Plex 2', 'http://plex.example.lan/')
       ] } }
-    ] } }]
+    ] }]
   } as unknown as LayoutDashboard;
 }
 const setConfig = (d = home()) => config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d] } as unknown as Config);
@@ -82,7 +82,7 @@ function savedOk() {
 const tilesIn = (d: LayoutDashboard): string[] => {
   const out: string[] = [];
   const walk = (ns: LayoutNode[]) => ns.forEach((n) => (n.kind === 'folder' ? walk(n.content.children) : out.push(n.id)));
-  d.tabs.forEach((t) => walk(t.root.children));
+  d.tabs.forEach((t) => walk(t.items));
   return out;
 };
 
@@ -254,7 +254,7 @@ describe.each(cases)('$name rows', (c) => {
     await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
     const [, sent, rev] = vi.mocked(api.saveDashboardV3).mock.calls[0];
     expect(rev).toBe(4);
-    const media = (sent.tabs[0].root.children[0] as unknown as { content: { children: { id: string; name: string }[] } }).content.children;
+    const media = (sent.tabs[0].items[0] as unknown as { content: { children: { id: string; name: string }[] } }).content.children;
     expect(media.find((n) => n.id === 'plex')?.name).toBe('Plex server');
     await waitFor(() => expect(document.getElementById('entry-edit')).toBeNull());
   });
@@ -325,7 +325,7 @@ function changedElsewhere(edit: (d: LayoutDashboard) => void, more: LayoutDashbo
   serverDoc = { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d, ...more] };
 }
 const mediaOf = (d: LayoutDashboard) =>
-  (d.tabs[0].root.children[0] as unknown as { content: { children: Record<string, unknown>[] } }).content.children;
+  (d.tabs[0].items[0] as unknown as { content: { children: Record<string, unknown>[] } }).content.children;
 const conflict = () => new api.ConflictError('d', 5, undefined, 'Home');
 const noteOf = (row: HTMLElement) =>
   waitFor(() => {
@@ -434,7 +434,7 @@ describe('Delete after a conflict: the list really is brought up to date', () =>
 describe('Check all links: Delete for the ticked tiles, harder cases', () => {
   const other = (): LayoutDashboard => ({
     id: 'e', name: 'Lab', path: '/lab', revision: 2,
-    tabs: [{ id: 'u', name: 'Bench', root: { columns: 24, children: [tile('nas', 'NAS', 'http://nas.example.lan')] } }]
+    tabs: [{ id: 'u', name: 'Bench', items: [tile('nas', 'NAS', 'http://nas.example.lan')] }]
   }) as unknown as LayoutDashboard;
   const nas = (): api.LinkCheckFailure => ({ ...failure('nas', 'NAS'), dashboardId: 'e', dashboardName: 'Lab', dashboardPath: '/lab', tabId: 'u', folderIds: [], path: ['Lab', 'Bench'] });
   const tickAndDelete = async (names: string[], button: string) => {
@@ -462,7 +462,7 @@ describe('Check all links: Delete for the ticked tiles, harder cases', () => {
   it('a ticked tile gone since the check is named with what became of it, and its row marked', async () => {
     // Plex 2 was moved to Lab since the check; Plex is still here.
     const lab = other();
-    (lab.tabs[0].root.children as unknown[]).push(tile('plex2', 'Plex 2', 'http://plex.example.lan/'));
+    (lab.tabs[0].items as unknown[]).push(tile('plex2', 'Plex 2', 'http://plex.example.lan/'));
     const d = home();
     mediaOf(d).splice(1, 1);
     config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d, lab] } as unknown as Config);
@@ -515,7 +515,7 @@ describe('the safety net and one message', () => {
   it('a row gone from its dashboard when Edit… is clicked says it moved, and where', async () => {
     const d = home();
     mediaOf(d).splice(0, 1);
-    const lab = { id: 'e', name: 'Lab', path: '/lab', revision: 2, tabs: [{ id: 'u', name: 'Bench', root: { columns: 24, children: [tile('plex', 'Plex', 'http://plex.example.lan')] } }] };
+    const lab = { id: 'e', name: 'Lab', path: '/lab', revision: 2, tabs: [{ id: 'u', name: 'Bench', items: [tile('plex', 'Plex', 'http://plex.example.lan')] }] };
     config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d, lab] } as unknown as Config);
     vi.mocked(api.getDeadLinks).mockResolvedValue(deadReport(['plex']));
     render(DeadLinks);

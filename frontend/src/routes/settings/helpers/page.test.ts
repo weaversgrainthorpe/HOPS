@@ -1308,7 +1308,7 @@ describe('/settings/helpers: plain http and the uninstall note', () => {
 describe('/settings/helpers: Remove from HOPS lists the tiles that use the computer', () => {
 	const ssh = (id: string, name: string, computer: string) => ({ kind: 'tile', id, name, type: 'sshScript', computer, action: 'backup', size: 'medium' });
 	const dash = (id: string, name: string, children: unknown[]) => ({
-		id, name, path: `/${id}`, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 48, children } }]
+		id, name, path: `/${id}`, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', items: children }]
 	});
 	afterEach(() => {
 		config.set(null);

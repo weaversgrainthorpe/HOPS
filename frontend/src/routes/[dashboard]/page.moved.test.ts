@@ -35,7 +35,7 @@ class FakeRO {
 const docWith = (name: string, path: string, extra: Record<string, unknown>[] = []): Config => ({
   schemaVersion: 3, layoutVersion: 3,
   dashboards: [
-    { id: 'd1', name, path, order: 0, revision: 2, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [] } }] },
+    { id: 'd1', name, path, order: 0, revision: 2, tabs: [{ id: 't1', name: 'Main', items: [] }] },
     ...extra
   ]
 }) as unknown as Config;

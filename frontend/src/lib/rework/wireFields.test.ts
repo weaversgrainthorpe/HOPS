@@ -85,7 +85,7 @@ const todaysFolder: Required<FolderNode> = {
   content: { columns: 48, children: [{ ...tile('link'), placement: undefined }, blankTile() as unknown as Obj] as never }
 };
 const todaysTab: Required<LayoutTab> = { id: 't', name: 'n', background: todaysBackground, stopsStatusChecks: true,
-  root: { ...container, children: [tile('link'), tile('note'), tile('sshScript'), todaysFolder, blankFolder()] as never } };
+  items: [tile('link'), tile('note'), tile('sshScript'), todaysFolder, blankFolder()] as never };
 // partial and signedOutView: per-request marks, never sent in a save (saveDashboardV3 refuses either).
 const todaysDashboard: Omit<Required<LayoutDashboard>, 'partial' | 'signedOutView'> = {
   id: 'd', name: 'n', path: '/d', position: 0, revision: 1, adminOnly: true, background: todaysBackground, newItemSize: 'large', display: {},

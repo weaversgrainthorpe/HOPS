@@ -88,8 +88,8 @@ describe('frecency (pure)', () => {
 		const d = {
 			id: 'd',
 			tabs: [
-				{ id: 't1', root: { children: [tile('a'), tile('n', { type: 'note' }), { id: 'f', kind: 'folder', content: { children: [tile('b')] } }] } },
-				{ id: 't2', root: { children: [tile('c')] } },
+				{ id: 't1', items: [tile('a'), tile('n', { type: 'note' }), { id: 'f', kind: 'folder', content: { children: [tile('b')] } }] },
+				{ id: 't2', items: [tile('c')] },
 				{ id: 't3' }
 			]
 		} as unknown as LayoutDashboard;

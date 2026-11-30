@@ -58,10 +58,10 @@ describe('the settings as the dialogs see them', () => {
 describe('level names and the badge tooltip', () => {
   const dash = {
     id: 'd', name: 'Home', path: '/h', revision: 1,
-    tabs: [{ id: 't', name: 'Main', root: { columns: 24, children: [
+    tabs: [{ id: 't', name: 'Main', items: [
       { kind: 'folder', id: 'f0', name: 'Media', display: 'expanded', placement: { x: 0, y: 0, w: 2, h: 2 },
         content: { children: [{ kind: 'tile', id: 'x', name: 'Plex' }] } }
-    ] } }]
+    ] }]
   } as unknown as LayoutDashboard;
 
   it('finds each level by id', () => {

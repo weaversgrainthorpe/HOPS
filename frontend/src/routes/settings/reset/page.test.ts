@@ -126,7 +126,7 @@ describe('/settings/reset', () => {
 	it('refused, with the reason and nothing sent, while a dashboard has an open edit session or a parked draft (audit #4)', async () => {
 		const { config } = await import('$lib/stores/config');
 		const { begin, apply, park, resetEditSessionForTests } = await import('$lib/stores/editSession');
-		config.set({ schemaVersion: 3, dashboards: [{ id: 'd1', name: 'Home', path: '/home', revision: 2, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [] } }] }] } as never);
+		config.set({ schemaVersion: 3, dashboards: [{ id: 'd1', name: 'Home', path: '/home', revision: 2, tabs: [{ id: 't1', name: 'Main', items: [] }] }] } as never);
 		const t = watchToasts();
 		try {
 			begin('d1');

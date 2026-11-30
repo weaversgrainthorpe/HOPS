@@ -71,7 +71,7 @@ export function liveTiles(d: LayoutDashboard | null | undefined): Map<string, La
 			else if (n.kind === 'tile' && n.type !== 'note' && n.type !== 'sshScript' && typeof n.id === 'string') m.set(n.id, n);
 		}
 	};
-	for (const t of d?.tabs ?? []) walk(t?.root?.children);
+	for (const t of d?.tabs ?? []) walk(t?.items);
 	return m;
 }
 

@@ -37,7 +37,7 @@ export function tilesUsingComputer(dashboards: readonly LayoutDashboard[], compu
           });
         }
       };
-      visit(kids(tab.root), []);
+      visit((tab.items ?? []), []);
     }
   }
   return out;

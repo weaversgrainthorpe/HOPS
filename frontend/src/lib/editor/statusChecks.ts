@@ -149,7 +149,7 @@ function nameIn(dashboards: LayoutDashboard[], id: string): string | undefined {
     if (d.id === id) return label(d) ?? 'this dashboard';
     for (const t of Array.isArray(d.tabs) ? d.tabs : []) {
       if (t.id === id) return label(t) ?? 'an untitled tab';
-      const r = walk(kids(t.root));
+      const r = walk((t.items ?? []));
       if (r) return r;
     }
   }
@@ -207,7 +207,7 @@ export interface StatusContext {
 function folderById(d: LayoutDashboard, id: string): FolderNode | undefined {
   const loc = locate(d, id);
   if (!loc) return undefined;
-  let list = kids(d.tabs.find((t) => t.id === loc.tabId)?.root);
+  let list = d.tabs.find((t) => t.id === loc.tabId)?.items ?? [];
   for (const fid of loc.folderChain) list = kids((list.find((n) => n.id === fid) as FolderNode | undefined)?.content);
   const n = list[loc.index];
   return n && n.kind === 'folder' ? n : undefined;

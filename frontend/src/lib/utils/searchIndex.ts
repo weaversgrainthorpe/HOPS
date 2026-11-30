@@ -1,5 +1,5 @@
 import type { Entry } from '$lib/types';
-import type { Container, FolderNode, LayoutDoc } from '$lib/types/layout';
+import type { FolderNode, LayoutDoc, LayoutNode } from '$lib/types/layout';
 
 /** What a search result is. */
 export type SearchKind = 'tab' | 'folder' | 'tile';
@@ -67,8 +67,8 @@ export function buildSearchIndex(doc: LayoutDoc | null, onlyDashboardId?: string
       // The tab itself, ahead of what it holds (layout order breaks ties).
       const tabName = typeof t.name === 'string' ? t.name : '';
       out.push({ kind: 'tab', id: t.id, name: tabName, ...base, path: tabName, folderIds: [], ...fields(tabName) });
-      const walk = (c: Container | undefined, chain: FolderNode[]) => {
-        const kids = Array.isArray(c?.children) ? c!.children : [];
+      const walk = (list: LayoutNode[] | undefined, chain: FolderNode[]) => {
+        const kids = Array.isArray(list) ? list : [];
         for (const n of kids) {
           if (!n || typeof n !== 'object') continue;
           if (n.kind === 'folder' && typeof n.id === 'string') {
@@ -80,7 +80,7 @@ export function buildSearchIndex(doc: LayoutDoc | null, onlyDashboardId?: string
               folderIds: here.map((f) => f.id),
               ...fields(name)
             });
-            walk(n.content, here);
+            walk(n.content?.children, here);
           } else if (n.kind === 'tile' && typeof n.id === 'string') {
             const name = typeof n.name === 'string' ? n.name : '';
             out.push({
@@ -92,7 +92,7 @@ export function buildSearchIndex(doc: LayoutDoc | null, onlyDashboardId?: string
           }
         }
       };
-      walk(t.root, []);
+      walk(t.items, []);
     }
   }
   return out;

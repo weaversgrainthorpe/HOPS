@@ -314,7 +314,7 @@ describe('upgrade proof B4: the served layout (applyServed, servedFolders)', () 
   const config = () => ({
     dashboards: [{
       id: 'd', path: '/d', tabs: [{
-        id: 't', name: 'Main', root: { columns: 48, children: [
+        id: 't', name: 'Main', items: [
           { id: 'b3', kind: 'folder', name: 'Holds a folder', placement: { x: 0, y: 0, w: 12, h: 14 }, content: { children: [
             { id: 'a', kind: 'tile', name: 'Plex' },
             { id: 'sub', kind: 'folder', name: ' ', content: { children: [{ id: 'in', kind: 'tile', name: 'Inner' }] } }
@@ -322,7 +322,7 @@ describe('upgrade proof B4: the served layout (applyServed, servedFolders)', () 
           { id: 'bo-a', kind: 'folder', name: 'Below one item', placement: { x: 12, y: 0, w: 6, h: 8 }, content: { children: [] } },
           { id: 'mini', kind: 'folder', display: 'collapsed', placement: { x: 0, y: 14, w: 2, h: 2 }, content: { children: [] } },
           { id: 'tile', kind: 'tile', placement: { x: 0, y: 16, w: 2, h: 2 } }
-        ] }
+        ]
       }]
     }]
   });
@@ -347,8 +347,8 @@ describe('upgrade proof B4: the served layout (applyServed, servedFolders)', () 
     expect(f.get('b3')).toMatchObject({ w: 12, h: 10 });
     expect(f.get('bo-a')).toMatchObject({ w: 2, h: 2 });
     // The very object the route fulfils with: its placements are the served ones.
-    expect(json.dashboards[0].tabs[0].root.children[0].placement).toEqual({ x: 0, y: 0, w: 12, h: 10 });
-    expect(json.dashboards[0].tabs[0].root.children[1].placement).toEqual({ x: 12, y: 0, w: 2, h: 2 });
+    expect(json.dashboards[0].tabs[0].items[0].placement).toEqual({ x: 0, y: 0, w: 12, h: 10 });
+    expect(json.dashboards[0].tabs[0].items[1].placement).toEqual({ x: 12, y: 0, w: 2, h: 2 });
   });
 });
 

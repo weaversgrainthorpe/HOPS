@@ -259,13 +259,13 @@ describe('3. page change', () => {
 /** The draft with tile `id` moved to `pl` on tab t1. */
 const moveTo = (id: string, pl: ReturnType<typeof p>) => (d: LayoutDashboard): LayoutDashboard => {
   const c = structuredClone(d);
-  const n = c.tabs[0].root.children.find((x) => x.id === id)!;
+  const n = c.tabs[0].items.find((x) => x.id === id)!;
   (n as { placement: unknown }).placement = pl;
   return c;
 };
 const addTile = (t: LayoutNode) => (d: LayoutDashboard): LayoutDashboard => {
   const c = structuredClone(d);
-  c.tabs[0].root.children.push(t);
+  c.tabs[0].items.push(t);
   return c;
 };
 
@@ -369,12 +369,12 @@ describe('4, 5, 7. edits: delete, glide, pop-in (and undo / redo)', () => {
   it(`Tenet 4: at most ${MAX_ANIMATED} items animate for one edit; the rest snap`, () => {
     const many = Array.from({ length: 60 }, (_, i) => tile(`m${i}`, p(0, 10 + i * 2)));
     const els = many.map((t, i) => node(t.id, B(0, 100 + i * 10, 50, 10)));
-    apply('Add many', (d) => { const c = structuredClone(d); c.tabs[0].root.children.push(...many); return c; });
+    apply('Add many', (d) => { const c = structuredClone(d); c.tabs[0].items.push(...many); return c; });
     flush();
     calls = [];
     apply('Shift all', (d) => {
       const c = structuredClone(d);
-      for (const n of c.tabs[0].root.children) if (n.id.startsWith('m')) (n.placement as { x: number }).x = 4;
+      for (const n of c.tabs[0].items) if (n.id.startsWith('m')) (n.placement as { x: number }).x = 4;
       return c;
     });
     els.forEach((el, i) => boxes.set(el, B(200, 100 + i * 10, 50, 10)));
@@ -451,7 +451,7 @@ describe('4, 5, 7. edits: delete, glide, pop-in (and undo / redo)', () => {
     expect(glide.el).toBe(b);
     // The server's normalised copy: the same layout, one field filled in (so a new object, not the draft).
     const stored = { ...structuredClone(get(session)!.draft), revision: 6 };
-    (stored.tabs[0].root.children[0] as unknown as Record<string, unknown>).textOpacity = 1;
+    (stored.tabs[0].items[0] as unknown as Record<string, unknown>).textOpacity = 1;
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 6, layout: { layoutVersion: 3, dashboards: [stored, other()] } } as never);
     expect(await save()).toBe('saved');
     expect(get(session)!.draft).not.toBe(stored); // the draft was replaced by a copy of the stored layout
@@ -497,7 +497,7 @@ describe('15. undo / redo show what changed', () => {
   const glows = () => calls.filter((c) => c.el.getAttribute('data-testid') === 'flourish-glow');
   const rename = (id: string, name: string) => (d: LayoutDashboard): LayoutDashboard => {
     const c = structuredClone(d);
-    const n = c.tabs[0].root.children.find((x) => x.id === id)! as { name?: string };
+    const n = c.tabs[0].items.find((x) => x.id === id)! as { name?: string };
     n.name = name;
     return c;
   };
@@ -1049,14 +1049,13 @@ describe('11. extract and delete', () => {
     playExtract(null);
   });
 
-  it('a refused extract (no room), animations on, leaves no overlay behind and the draft unchanged', () => {
+  it('a refused extract (an empty folder), animations on, leaves no overlay behind and the draft unchanged', () => {
+    // Every tab is 48 columns, so a tab always has room below; an empty folder is the extract HOPS refuses.
     const d = withAnimations('on')[0];
-    d.tabs[0].root = { columns: 2, children: [folder('f', { x: 0, y: 0, w: 2, h: 2 }, [tile('x'), tile('y')])] };
+    d.tabs[0].items = [folder('f', { x: 0, y: 0, w: 2, h: 2 }, [])];
     setLayout([d, other()]);
     startSession();
-    const f = node('f', B(0, 0, 300, 300));
-    node('x', B(10, 40, 100, 100), f);
-    node('y', B(120, 40, 100, 100), f);
+    node('f', B(0, 0, 300, 300));
     const before = get(session)!.draft;
     expect(extractAndDelete('f')).toBe(false);
     flush();

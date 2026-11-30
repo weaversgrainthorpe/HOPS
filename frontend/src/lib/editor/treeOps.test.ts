@@ -40,24 +40,21 @@ function dash(): LayoutDashboard {
     tabs: [
       {
         id: 't1', name: 'One',
-        root: {
-          columns: 48,
-          children: [
+        items: [
             tile('a', M(0, 0)), tile('b', M(6, 0)), tile('c', M(12, 4)),
             folder('f1', p(0, 6, 8, 6), [tile('x'), folder('f2', undefined, [tile('y')])])
           ]
-        }
       },
-      { id: 't2', name: 'Two', root: { columns: 48, children: [tile('z', M(10, 10))] } }
+      { id: 't2', name: 'Two', items: [tile('z', M(10, 10))] }
     ]
   } as LayoutDashboard);
 }
-const rootOf = (d: LayoutDashboard, t = 't1'): LayoutNode[] => d.tabs.find((x) => x.id === t)!.root.children;
+const rootOf = (d: LayoutDashboard, t = 't1'): LayoutNode[] => d.tabs.find((x) => x.id === t)!.items;
 const byId = (kids: LayoutNode[], id: string) => kids.find((k) => k.id === id)!;
 function allNodeIds(d: LayoutDashboard): string[] {
   const out: string[] = [];
   const walk = (cs: LayoutNode[]) => cs.forEach((n) => { out.push(n.id); if (n.kind === 'folder') walk(n.content.children); });
-  d.tabs.forEach((t) => walk(t.root.children));
+  d.tabs.forEach((t) => walk(t.items));
   return out;
 }
 
@@ -100,7 +97,7 @@ describe('moveNodes', () => {
     expect(byId(rootOf(r), 'c').placement).toEqual(M(12, 4));
     const r2 = moveNodes(d, ['c'], { tabId: 't1', folderId: 'f2' }, []);
     expect(locate(r2, 'c')).toEqual({ tabId: 't1', folderChain: ['f1', 'f2'], index: 1 });
-    expect('placement' in (r2.tabs[0].root.children.find((n) => n.id === 'f1') as FolderNode).content.children[1]).toBe(false);
+    expect('placement' in (r2.tabs[0].items.find((n) => n.id === 'f1') as FolderNode).content.children[1]).toBe(false);
   });
   it('rejects a folder into itself or its descendant', () => {
     const d = dash();
@@ -190,10 +187,10 @@ describe('mergeIntoNewFolder', () => {
   it('each member keeps its own size inside (shown at it: the box holds its Large one)', () => {
     const d = deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
-      tabs: [{ id: 't', name: 'T', root: { columns: 48, children: [tile('a', p(10, 10, 4, 4), 'large'), tile('b', p(0, 0, 1, 1), 'small')] } }]
+      tabs: [{ id: 't', name: 'T', items: [tile('a', p(10, 10, 4, 4), 'large'), tile('b', p(0, 0, 1, 1), 'small')] }]
     } as LayoutDashboard);
     const r = mergeIntoNewFolder(d, ['b'], 'a', new Set(['a', 'b']));
-    const f = r.dashboard.tabs[0].root.children.find((n) => n.id === r.folderId) as FolderNode;
+    const f = r.dashboard.tabs[0].items.find((n) => n.id === r.folderId) as FolderNode;
     // 12 wide (3 x Medium), and 12 high: an own-size folder's minimum holds its Large item (10 x 12).
     expect(f.placement).toEqual({ x: 20, y: 20, w: 12, h: 12 });
     expect(f.content.children.map((c) => (c as { size?: string }).size)).toEqual(['large', 'small']);
@@ -210,13 +207,13 @@ describe('merge safety', () => {
   it('keeps the folder inside the grid at the right edge', () => {
     const d = deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
-      tabs: [{ id: 't', name: 'T', root: { columns: 48, children: [tile('a', M(22, 0)), tile('b', M(0, 0)), tile('c', M(0, 10)), tile('n', p(18, 0, 4, 4))] } }]
+      tabs: [{ id: 't', name: 'T', items: [tile('a', M(22, 0)), tile('b', M(0, 0)), tile('c', M(0, 10)), tile('n', p(18, 0, 4, 4))] }]
     } as LayoutDashboard);
     const r = mergeIntoNewFolder(d, ['b', 'c'], 'a', ids(d));
-    const root = r.dashboard.tabs[0].root;
-    const f = root.children.find((x) => x.id === r.folderId)!;
+    const root = r.dashboard.tabs[0].items;
+    const f = root.find((x) => x.id === r.folderId)!;
     expect(f.placement).toEqual({ x: 36, y: 0, w: 12, h: 8 });
-    const n = root.children.find((x) => x.id === 'n')!;
+    const n = root.find((x) => x.id === 'n')!;
     expect(n.placement!.x === 36 && n.placement!.y === 0).toBe(false); // pushed off the footprint
     expect(() => assertGridNoOverlap(root)).not.toThrow();
   });
@@ -229,7 +226,7 @@ describe('merge safety', () => {
 
 describe('grid overlap contract', () => {
   const ids = (d: LayoutDashboard) => new Set(allNodeIds(d));
-  const root = (d: LayoutDashboard) => d.tabs[0].root;
+  const root = (d: LayoutDashboard) => d.tabs[0].items;
   it('moveNodes refuses an overlap without push, succeeds with pushAside', () => {
     const d = dash();
     expect(() => moveNodes(d, ['c'], { tabId: 't1' }, [M(6, 0)])).toThrow('That space is taken');
@@ -237,21 +234,21 @@ describe('grid overlap contract', () => {
     const r = moveNodes(d, ['c'], { tabId: 't1' }, [M(6, 0)], push);
     expect(byId(rootOf(r), 'c').placement).toEqual(M(6, 0));
     expect(byId(rootOf(r), 'b').placement).not.toEqual(M(6, 0));
-    expect(() => assertGridNoOverlap(r.tabs[0].root)).not.toThrow();
+    expect(() => assertGridNoOverlap(r.tabs[0].items)).not.toThrow();
   });
   it('copyNodes refuses an overlap without push, succeeds with it', () => {
     const d = dash();
     expect(() => copyNodes(d, ['c'], { tabId: 't1' }, [M(0, 0)], ids(d))).toThrow('That space is taken');
     const push = pushAside(root(d), new Set(), M(0, 0));
     const r = copyNodes(d, ['c'], { tabId: 't1' }, [M(0, 0)], ids(d), push);
-    expect(() => assertGridNoOverlap(r.dashboard.tabs[0].root)).not.toThrow();
+    expect(() => assertGridNoOverlap(r.dashboard.tabs[0].items)).not.toThrow();
   });
   it('insertNode refuses an overlap without push, succeeds with it', () => {
     const d = dash();
     expect(() => insertNode(d, tile('n', M(0, 0)), { tabId: 't1' }, M(0, 0))).toThrow('That space is taken');
     const push = pushAside(root(d), new Set(), M(0, 0));
     const r = insertNode(d, tile('n', M(0, 0)), { tabId: 't1' }, M(0, 0), push);
-    expect(() => assertGridNoOverlap(r.tabs[0].root)).not.toThrow();
+    expect(() => assertGridNoOverlap(r.tabs[0].items)).not.toThrow();
   });
   it('resizeNode into a neighbour is refused without push', () => {
     const d = moveNodes(dash(), ['c'], { tabId: 't1' }, [M(10, 6)]); // c beside f1
@@ -259,7 +256,7 @@ describe('grid overlap contract', () => {
     const push = pushAside(root(d), new Set(['f1']), p(0, 6, 14, 6));
     const r = resizeNode(d, 'f1', 28, 12, push);
     expect(byId(rootOf(r), 'f1').placement).toEqual(p(0, 6, 14, 6));
-    expect(() => assertGridNoOverlap(r.tabs[0].root)).not.toThrow();
+    expect(() => assertGridNoOverlap(r.tabs[0].items)).not.toThrow();
   });
 });
 
@@ -302,8 +299,8 @@ describe('insert/update/delete', () => {
     const d = deepFreeze({
       ...dash(),
       tabs: [
-        { id: 't1', name: 'One', root: { columns: 48, children: [tile('a', M(0, 0)), folder('f1', p(0, 6, 8, 6), [tile('dup')])] } },
-        { id: 't2', name: 'Two', root: { columns: 48, children: [tile('dup', M(10, 10))] } }
+        { id: 't1', name: 'One', items: [tile('a', M(0, 0)), folder('f1', p(0, 6, 8, 6), [tile('dup')])] },
+        { id: 't2', name: 'Two', items: [tile('dup', M(10, 10))] }
       ]
     } as LayoutDashboard);
     const r = deleteNodes(d, ['dup']);
@@ -312,7 +309,7 @@ describe('insert/update/delete', () => {
     const u = updateNode(d, 'dup', { name: 'renamed' } as Partial<LayoutNode>);
     const names: string[] = [];
     const walk = (cs: LayoutNode[]) => cs.forEach((n) => { if (n.id === 'dup') names.push(n.name ?? ''); if (n.kind === 'folder') walk(n.content.children); });
-    u.tabs.forEach((t) => walk(t.root.children));
+    u.tabs.forEach((t) => walk(t.items));
     expect(names).toEqual(['renamed', 'renamed']);
   });
 });
@@ -348,7 +345,7 @@ describe('tabs', () => {
     const a = addTab(d, ' Three ');
     expect(a.dashboard.tabs).toHaveLength(3);
     const nt = a.dashboard.tabs[2];
-    expect(nt).toMatchObject({ id: a.tabId, name: 'Three', root: { columns: 48, children: [] } });
+    expect(nt).toMatchObject({ id: a.tabId, name: 'Three', items: [] });
     expect(() => addTab(d, '  ')).toThrow(TreeOpError);
     expect(updateTab(d, 't1', { name: 'X' }).tabs[0]).toMatchObject({ name: 'X' });
     expect(() => updateTab(d, 't1', { id: 'q' })).toThrow(TreeOpError);
@@ -360,22 +357,22 @@ describe('tabs', () => {
 
 describe('firstFreeCell', () => {
   const p = q;
-  const c = (kids: LayoutNode[], columns = 4): Container => ({ columns, children: kids });
+  // A tab is 48 columns (ROOT_COLUMNS).
   it('row-major first fit', () => {
-    expect(firstFreeCell(c([]), 2, 1)).toEqual(p(0, 0, 2, 1));
-    expect(firstFreeCell(c([tile('a', p(0, 0, 3, 1))]), 2, 1)).toEqual(p(0, 1, 2, 1));
-    expect(firstFreeCell(c([tile('a', p(0, 0)), tile('b', p(2, 0))]), 2, 1)).toEqual(p(0, 1, 2, 1));
-    expect(firstFreeCell(c([tile('a', p(0, 0))]), 1, 1)).toEqual(p(1, 0));
-    expect(firstFreeCell(c([]), 9, 1)).toEqual(p(0, 0, 4, 1));
+    expect(firstFreeCell([], 2, 1)).toEqual(p(0, 0, 2, 1));
+    expect(firstFreeCell([tile('a', p(0, 0, 47, 1))], 2, 1)).toEqual(p(0, 1, 2, 1));
+    expect(firstFreeCell([tile('a', p(0, 0, 24, 1)), tile('b', p(24, 0, 23, 1))], 2, 1)).toEqual(p(0, 1, 2, 1));
+    expect(firstFreeCell([tile('a', p(0, 0))], 1, 1)).toEqual(p(1, 0));
+    expect(firstFreeCell([], 99, 1)).toEqual(p(0, 0, 48, 1));
   });
   it('items without a placement (never on a tab) take no cells', () => {
-    expect(firstFreeCell(c([tile('a')]), 1, 1)).toEqual(p(0, 0));
+    expect(firstFreeCell([tile('a')], 1, 1)).toEqual(p(0, 0));
   });
 });
 
 describe('pushAside', () => {
   const p = q;
-  const c = (kids: LayoutNode[], columns = 6): Container => ({ columns, children: kids });
+  const c = (kids: LayoutNode[]): LayoutNode[] => kids;
   const overlap = (a: Placement, b: Placement) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   it('moves nothing when the target is free', () => {
     const cont = c([tile('a', p(0, 0)), tile('b', p(3, 3))]);
@@ -402,7 +399,7 @@ describe('pushAside', () => {
       const orig = kids.find((k) => k.id === id)!.placement!;
       expect(pl.w).toBe(orig.w);
       expect(pl.h).toBe(orig.h);
-      expect(pl.x + pl.w).toBeLessThanOrEqual(6);
+      expect(pl.x + pl.w).toBeLessThanOrEqual(48);
     });
   });
 });
@@ -412,7 +409,7 @@ describe('pushAside', () => {
 // columns is pushed down to make room, so the reading order is kept. Never to the bottom of the tab
 // when a gap directly below the displacer can be made.
 describe('pushAside: displaced items go directly below the displacer', () => {
-  const c = (kids: LayoutNode[], columns = 48): Container => ({ columns, children: kids });
+  const c = (kids: LayoutNode[]): LayoutNode[] => kids;
   const noOverlap = (all: Placement[]) => {
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
@@ -492,16 +489,16 @@ describe('pushAside: displaced items go directly below the displacer', () => {
   it('the result goes through resizeNode as one change with no overlap', () => {
     const d = deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
-      tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [
+      tabs: [{ id: 't1', name: 'One', items: [
         folder('svc', q(0, 0, 24, 12)), folder('nf', q(24, 0, 12, 8)), folder('dev', q(0, 12, 48, 10))
-      ] } }]
+      ] }]
     } as LayoutDashboard);
-    const push = pushAside(d.tabs[0].root, new Set(['svc']), q(0, 0, 30, 12));
+    const push = pushAside(d.tabs[0].items, new Set(['svc']), q(0, 0, 30, 12));
     const r = resizeNode(d, 'svc', 30, 12, push);
     const kids = rootOf(r);
     expect(byId(kids, 'nf').placement).toEqual(q(24, 12, 12, 8));
     expect(byId(kids, 'dev').placement).toEqual(q(0, 20, 48, 10));
-    expect(() => assertGridNoOverlap(r.tabs[0].root)).not.toThrow();
+    expect(() => assertGridNoOverlap(r.tabs[0].items)).not.toThrow();
   });
 });
 
@@ -513,10 +510,7 @@ describe('pushAside: the shared push table (push_below_cases.json)', () => {
   });
   for (const tc of pushCases.cases) {
     it(tc.name, () => {
-      const cont: Container = {
-        columns: pushCases.columns,
-        children: tc.kids.map((k) => tile(k.id, q(k.x, k.y, k.w, k.h)))
-      };
+      const cont = tc.kids.map((k) => tile(k.id, q(k.x, k.y, k.w, k.h)));
       const m = pushAside(cont, new Set(tc.mover ? [tc.mover] : []), tc.target as Placement);
       expect(Object.fromEntries(m)).toEqual(tc.want);
     });
@@ -526,7 +520,7 @@ describe('pushAside: the shared push table (push_below_cases.json)', () => {
 describe('pushAside on a full grid', () => {
   it('never overlaps when displaced nodes outnumber free cells', () => {
     const kidsN = [0, 1, 2, 3, 4].map((i) => tile('n' + i, p(0, i)));
-    const cont: Container = { columns: 1, children: kidsN };
+    const cont = kidsN;
     const m = pushAside(cont, new Set(), p(0, 0, 1, 5));
     expect(m.size).toBe(5);
     const all = [...m.values(), p(0, 0, 1, 5)];
@@ -556,7 +550,7 @@ describe('purity', () => {
     addTab(d, 'n');
     updateTab(d, 't1', { name: 'n' });
     deleteTab(d, 't2');
-    pushAside(d.tabs[0].root, new Set(), p(0, 0, 3, 3));
+    pushAside(d.tabs[0].items, new Set(), p(0, 0, 3, 3));
     expect(JSON.stringify(d)).toBe(before);
     expect(all.size).toBe(allNodeIds(d).length);
   });
@@ -597,7 +591,7 @@ describe('duplicateTab', () => {
     expect(copy.name).toBe('One (Copy)');
     const ids = (c: LayoutNode[]): string[] =>
       c.flatMap((n) => [n.id, ...(n.kind === 'folder' ? ids(n.content.children) : [])]);
-    const copied = ids(copy.root.children);
+    const copied = ids(copy.items);
     expect(copied).toHaveLength(ids(rootOf(d)).length);
     for (const id of copied) expect(all.has(id)).toBe(false);
     expect(new Set(copied).size).toBe(copied.length);
@@ -614,10 +608,7 @@ describe('firstFreeCell: the shared cases (first_free_cell_cases.json)', () => {
   it("gives the server's place for every case", () => {
     expect(freeCellCases.cases.length).toBeGreaterThan(0);
     for (const c of freeCellCases.cases) {
-      const root = {
-        columns: 48,
-        children: c.taken.map((p, i) => ({ kind: 'tile', id: `t${i}`, name: '', url: '', icon: '', openMode: 'newtab', placement: p }))
-      } as unknown as Container;
+      const root = c.taken.map((p, i) => ({ kind: 'tile', id: `t${i}`, name: '', url: '', icon: '', openMode: 'newtab', placement: p })) as unknown as LayoutNode[];
       expect(firstFreeCell(root, c.w, c.h), c.why).toEqual(c.want);
     }
   });

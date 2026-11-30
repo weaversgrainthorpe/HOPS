@@ -43,21 +43,21 @@ export function home(): LayoutDashboard {
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     header: { centerTitle: 'Saved title' },
     tabs: [
-      { id: 't1', name: 'Main', root: { columns: 48, children: [
+      { id: 't1', name: 'Main', items: [
         tile('a', p(0, 0)), tile('b', p(2, 0)),
         folder('f1', p(0, 2, 8, 6), [tile('x')]),
         folder('c1', p(10, 2, 4, 4), [tile('y')], { display: 'collapsed' })
-      ] } },
-      { id: 't2', name: 'Two', root: { columns: 48, children: [
+      ] },
+      { id: 't2', name: 'Two', items: [
         tile('fa', p(0, 0)), tile('fb', p(4, 0))
-      ] } }
+      ] }
     ]
   };
 }
 
 export function other(): LayoutDashboard {
   return { id: 'o', name: 'Other', path: '/other', position: 0, revision: 2, tabs: [
-    { id: 'ot', name: 'OT', root: { columns: 48, children: [tile('o1', p(0, 0))] } }
+    { id: 'ot', name: 'OT', items: [tile('o1', p(0, 0))] }
   ] };
 }
 
@@ -97,7 +97,7 @@ export function nodeIn(d: LayoutDashboard, id: string): LayoutNode | undefined {
     return undefined;
   };
   for (const t of d.tabs) {
-    const r = walk(t.root.children);
+    const r = walk(t.items);
     if (r) return r;
   }
   return undefined;

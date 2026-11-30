@@ -27,9 +27,9 @@ const tile = (id: string, name: string): any => ({ kind: 'tile', ...entry(id, na
 const layoutD1: LayoutDashboard = {
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
   tabs: [
-    { id: 't1', name: 'Main', root: { columns: 24, children: [tile('m1', 'MainTile')] } },
-    { id: 't2', name: 'Second', root: { columns: 24, children: [] } },
-    { id: 't3', name: 'Third', root: { columns: 24, children: [] } }
+    { id: 't1', name: 'Main', items: [tile('m1', 'MainTile')] },
+    { id: 't2', name: 'Second', items: [] },
+    { id: 't3', name: 'Third', items: [] }
   ]
 };
 const legacy = layoutD1; // the route's dashboard
@@ -208,7 +208,7 @@ describe('tab reorder with the drag engine', () => {
       expect(get(drag)?.target).toMatchObject({ kind: 'place', to: { tabId: 't2' } });
       document.body.dispatchEvent(pe('pointerup', 250, 130));
       const t2 = get(session)!.draft.tabs.find((t) => t.id === 't2')!;
-      expect(t2.root.children.map((n) => n.id)).toEqual(['m1']);
+      expect(t2.items.map((n) => n.id)).toEqual(['m1']);
       vi.advanceTimersByTime(1); // let the post-drag click swallower expire
     } finally {
       vi.useRealTimers();

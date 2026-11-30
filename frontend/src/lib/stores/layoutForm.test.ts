@@ -23,9 +23,9 @@ import type { LayoutDashboard } from '$lib/types/layout';
 function dash(): LayoutDashboard {
   return {
     id: 'd', name: 'D', path: '/d', position: 0, revision: 7,
-    tabs: [{ id: 't', name: 'T', root: { columns: 48, children: [
+    tabs: [{ id: 't', name: 'T', items: [
       { kind: 'tile', id: 'a', name: 'A', url: 'http://a.test', placement: { x: 0, y: 0, w: 4, h: 4 } } as never
-    ] } }]
+    ] }]
   };
 }
 function load(layoutVersion?: number): void {

@@ -142,7 +142,7 @@ describe('SelectionBar', () => {
     await fireEvent.click(screen.getByRole('button', { name: /Make a folder/ }));
     await tick();
     expect(bar()).toBeNull();
-    const made = draft().tabs[0].root.children.find((n) => n.kind === 'folder' && n.name === 'New folder');
+    const made = draft().tabs[0].items.find((n) => n.kind === 'folder' && n.name === 'New folder');
     expect(made && made.kind === 'folder' && made.content.children.map((n) => n.id)).toEqual(['a', 'b']);
   });
 
@@ -252,12 +252,12 @@ describe('SelectionBar', () => {
     expect(paste).toHaveAttribute('title', 'Paste beside "A"');
     const before = draft();
     // "A" is taken on this tab, so the pasted copy is "A (Copy)" (Task 31).
-    const count = (d: typeof before) => d.tabs[0].root.children.filter((n) => n.name === 'A' || n.name === 'A (Copy)').length;
+    const count = (d: typeof before) => d.tabs[0].items.filter((n) => n.name === 'A' || n.name === 'A (Copy)').length;
     await fireEvent.click(paste);
     await tick();
     expect(count(draft())).toBe(count(before) + 1);
     // As near A as there is room: A is boxed in by B and F1, so on A's row just past B.
-    const copy = draft().tabs[0].root.children.find((n) => n.name === 'A (Copy)' && n.id !== 'a')!.placement!;
+    const copy = draft().tabs[0].items.find((n) => n.name === 'A (Copy)' && n.id !== 'a')!.placement!;
     expect(copy).toMatchObject({ x: 8, y: 0 });
     undo();
     expect(count(draft())).toBe(count(before));

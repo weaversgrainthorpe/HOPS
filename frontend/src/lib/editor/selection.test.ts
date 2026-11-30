@@ -27,9 +27,9 @@ const d: LayoutDashboard = {
   tabs: [
     {
       id: 't1', name: 'One',
-      root: { columns: 48, children: [folder('F', [tile('f1'), folder('G', [tile('g1')]), tile('f2')], 0, 8), tile('b', 8, 0), tile('a', 0, 0)] }
+      items: [folder('F', [tile('f1'), folder('G', [tile('g1')]), tile('f2')], 0, 8), tile('b', 8, 0), tile('a', 0, 0)]
     },
-    { id: 't2', name: 'Two', root: { columns: 48, children: [tile('z', 0, 0)] } }
+    { id: 't2', name: 'Two', items: [tile('z', 0, 0)] }
   ]
 };
 
@@ -70,9 +70,9 @@ describe('tickedWords: what the ticked row says', () => {
   // Tab 3: a tile T, folder E (empty), folder P (two tiles), folder Q (a tile and a folder).
   const d3: LayoutDashboard = {
     ...d,
-    tabs: [...d.tabs, { id: 't3', name: 'Three', root: { columns: 48, children: [
+    tabs: [...d.tabs, { id: 't3', name: 'Three', items: [
       tile('T', 0, 0), folder('E', [], 8, 0), folder('P', [tile('p1'), tile('p2')], 16, 0), folder('Q', [tile('q1'), folder('Q2', [])], 24, 0)
-    ] } }]
+    ] }]
   };
   const total = (s: string) => Number(s.match(/^(\d+) ticked/)![1]);
   it('the total first, then what: each mix', () => {

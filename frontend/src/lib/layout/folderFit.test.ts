@@ -34,7 +34,7 @@ function services(): FolderNode {
   });
 }
 function dashWith(...kids: LayoutNode[]): LayoutDashboard {
-  return { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: kids } }] } as LayoutDashboard;
+  return { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't1', name: 'Main', items: kids }] } as LayoutDashboard;
 }
 
 beforeEach(() => resetEditor());

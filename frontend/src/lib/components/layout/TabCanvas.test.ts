@@ -46,7 +46,7 @@ function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
       Object.defineProperty(pl, '__doubled', { value: true, enumerable: false });
     }
   }
-  const tab: LayoutTab = { id: 't1', name: 'Main', root: { columns: 48, children } };
+  const tab: LayoutTab = { id: 't1', name: 'Main', items: children };
   const dash: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [tab] };
   return { dash, tab };
 }
@@ -196,14 +196,14 @@ describe('TabCanvas', () => {
       tile('top', 'Top', 0, 0, 4, 4),
       folder('f1', 'F', 0, 4, 12, 6, [kid('big', 'Big', { size: 'large' })], { contentSize: 'small' })
     ]);
-    (tab.root.children[0] as any).size = 'large';
+    (tab.items[0] as any).size = 'large';
     const { container } = render(TabCanvas, { dashboard: dash, tab });
     await tick();
     expect(container.querySelector('[data-node-id="top"] button.entry')!.classList.contains('large')).toBe(true);
     const inFolder = container.querySelector('[data-node-id="big"] button.entry')!;
     expect(inFolder.classList.contains('small')).toBe(true);
     expect(inFolder.classList.contains('large')).toBe(false);
-    expect((tab.root.children[1] as any).content.children[0].size).toBe('large');
+    expect((tab.items[1] as any).content.children[0].size).toBe('large');
   });
 
   it('a Medium item in a folder is the same size as a Medium tile on the tab (consistent sizes)', async () => {

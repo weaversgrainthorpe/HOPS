@@ -270,7 +270,7 @@ describe('keyboard resize and z-order', () => {
       ...d,
       tabs: d.tabs.map((t) => ({
         ...t,
-        root: { ...t.root, children: t.root.children.map((n) => (n.id === 'fa' ? ({ ...n, placement: { ...n.placement!, z: 1 } } as LayoutNode) : n)) }
+        items: t.items.map((n) => (n.id === 'fa' ? ({ ...n, placement: { ...n.placement!, z: 1 } } as LayoutNode) : n))
       }))
     });
     expect(apply('z', withZ)).toBe(true);

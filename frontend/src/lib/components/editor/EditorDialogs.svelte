@@ -15,7 +15,7 @@
   import { fitReason, fitToContents } from '$lib/editor/resize';
   import {
     addNode, blankFolder, blankTile, contentSizeProblem, shapeProblem, duplicate, editFolder, editNode, findIn,
-    newTileSizeProblem, sizeTarget, type TileSize
+    sizeTarget, type TileSize
   } from '$lib/editor/editorActions';
   import { session } from '$lib/stores/editSession';
   import { deleteSelection } from '$lib/editor/selectionActions';
@@ -70,10 +70,10 @@
   const newFolder = $derived(dlg && dlg.kind === 'folder' && !dlg.id ? blankFolder() : null);
 
   // Size = the space a tile takes on a tab: the trial run of a picked size against the
-  // draft (a refusal is shown in the dialog).
+  // draft (a refusal is shown in the dialog). A new tile has no place yet: every Size fits.
   function checkSize(size: TileSize): string | null {
     if (!dlg || dlg.kind !== 'tile' || !draft) return NOT_EDITING;
-    if (!dlg.id) return newTileSizeProblem(draft, dlg.to ?? { tabId }, size);
+    if (!dlg.id) return null;
     const t = sizeTarget(draft, dlg.id, size);
     return t.kind === 'invalid' ? t.reason : null;
   }

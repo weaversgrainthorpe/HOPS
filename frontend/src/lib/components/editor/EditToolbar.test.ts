@@ -307,10 +307,10 @@ describe('EditToolbar', () => {
     toggleNode('a', false);
     await key('c', { ctrlKey: true });
     expect(get(nodeClipboard)!.mode).toBe('copy');
-    const before = draft().tabs[0].root.children.length;
+    const before = draft().tabs[0].items.length;
     await key('v', { ctrlKey: true });
     await tick();
-    expect(draft().tabs[0].root.children).toHaveLength(before + 1);
+    expect(draft().tabs[0].items).toHaveLength(before + 1);
     expect((nodeIn(draft(), 'f1') as FolderNode).content.children).toHaveLength(1);
     toggleNode('b', false);
     await key('x', { ctrlKey: true });

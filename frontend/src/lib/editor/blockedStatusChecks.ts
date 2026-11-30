@@ -63,7 +63,7 @@ export function findBlocked(dashboards: LayoutDashboard[]): BlockedRow[] {
         rows.push({ ...row, blockedBy: { ...b, name: levelNameIn([d], b.source, b.sourceId) } });
       }
     };
-    for (const tab of Array.isArray(d.tabs) ? d.tabs : []) visit(kids(tab.root), tab, [], [nameOf(tab)]);
+    for (const tab of Array.isArray(d.tabs) ? d.tabs : []) visit((tab.items ?? []), tab, [], [nameOf(tab)]);
   }
   return rows;
 }

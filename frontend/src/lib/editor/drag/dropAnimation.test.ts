@@ -30,7 +30,7 @@ import { setLayout, resetEditor, startSession, draft, nodeIn, home, other } from
 // together, then the new folder pops. Transforms and opacity only. The setting is On / Off / Always:
 // On never plays under reduced motion, Always does, Off never does.
 
-const GRID = containerMetrics({ columns: 24, children: [] }, 1200);
+const GRID = containerMetrics(24, 1200);
 
 /** home() with the server-computed display block carrying the global Animations value. */
 function withAnimations(on: boolean | AnimationsMode | undefined): LayoutDashboard[] {
@@ -512,7 +512,7 @@ describe('a drop never waits for its animation', () => {
     f.forEach((cb) => cb(0));
     expect(get(drag)!.target?.kind).toBe('merge');
     dropAt(150, 50);
-    const merged = draft().tabs[0].root.children.find((n) => n.kind === 'folder' && n.id !== 'f1' && n.id !== 'c1') as FolderNode;
+    const merged = draft().tabs[0].items.find((n) => n.kind === 'folder' && n.id !== 'f1' && n.id !== 'c1') as FolderNode;
     expect(merged.content.children.map((n) => n.id)).toEqual(['b', 'a']);
     expect(layerEls()).toHaveLength(2);
   });
@@ -527,7 +527,7 @@ describe('a drop never waits for its animation', () => {
     f.forEach((cb) => cb(0));
     expect(get(drag)!.target?.kind).toBe('merge');
     dropAt(150, 50);
-    return draft().tabs[0].root.children.find((n) => n.kind === 'folder' && n.id !== 'f1' && n.id !== 'c1') as FolderNode;
+    return draft().tabs[0].items.find((n) => n.kind === 'folder' && n.id !== 'f1' && n.id !== 'c1') as FolderNode;
   }
 
   it('merge, animations on: the folder dialog waits for the animation, then opens', () => {
@@ -901,7 +901,7 @@ describe('items leaving a folder animate out, and the draft changes at once', ()
         start(mode, { x: src, f1: { left: 0, top: 200, width: 800, height: 600 } });
         expect(moveOrCopyTo(['x'], { tabId: 't1' }, how)).toBe(true);
         expect((nodeIn(draft(), 'f1') as FolderNode).content.children).toHaveLength(how === 'move' ? 0 : 1);
-        expect(draft().tabs[0].root.children.some((n) => n.id === 'x' || (n.kind === 'tile' && n.name === 'X'))).toBe(true);
+        expect(draft().tabs[0].items.some((n) => n.id === 'x' || (n.kind === 'tile' && n.name === 'X'))).toBe(true);
         flushFrames();
         expect(layerEls()).toHaveLength(0);
         expect(calls).toHaveLength(0);
@@ -1021,7 +1021,7 @@ describe('cleanup never leaves a real element animated', () => {
 describe('multi-select out of folders', () => {
   function startMany(n: number, mode: AnimationsMode = 'on') {
     const d = home();
-    const f1 = d.tabs[0].root.children.find((x) => x.id === 'f1') as FolderNode;
+    const f1 = d.tabs[0].items.find((x) => x.id === 'f1') as FolderNode;
     const x = f1.content.children[0];
     f1.content.children = Array.from({ length: n }, (_, i) => ({ ...x, id: `x${i}`, name: `X${i}` }));
     setLayout([{ ...d, display: { animatedFolderBackgrounds: false, animations: mode } }, other()]);

@@ -389,7 +389,7 @@ export function selectAllIn(ref: ContainerRef): number {
   }
   const isFolder = r.kind === 'folder';
   const name = (isFolder ? r.folder?.name : d.tabs.find((t) => t.id === ref.tabId)?.name) || 'Untitled';
-  const all = kids(r.container);
+  const all = r.items;
   const ids = all.filter((n) => (isFolder ? isRenderable(n) : isPlaced(n))).map((n) => n.id);
   if (ids.length === 0) {
     const what = isFolder ? 'folder' : 'tab';
@@ -451,7 +451,7 @@ function allInReadingOrder(d: LayoutDashboard): string[] {
       if (n.kind === 'folder') walk(kids(n.content));
     }
   };
-  for (const t of d.tabs ?? []) walk(kids(t.root));
+  for (const t of d.tabs ?? []) walk((t.items ?? []));
   return inReadingOrder(d, ids);
 }
 
@@ -526,8 +526,8 @@ function withAdded(d: LayoutDashboard, to: ContainerRef, nodes: LayoutNode[]): L
     ...d,
     tabs: d.tabs.map((t) => {
       if (t.id !== to.tabId) return t;
-      const children = Array.isArray(t.root?.children) ? t.root.children : [];
-      return { ...t, root: { ...t.root, children: to.folderId === undefined ? [...children, ...nodes] : into(children) } };
+      const items = t.items ?? [];
+      return { ...t, items: to.folderId === undefined ? [...items, ...nodes] : into(items) };
     })
   };
 }

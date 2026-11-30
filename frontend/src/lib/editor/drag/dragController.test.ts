@@ -35,7 +35,7 @@ import { undo as undoEdit, redo as redoEdit } from '$lib/stores/editSession';
 
 // t1's root: 48 columns of 25 px (square rows; a Medium tile is 4 cells, 100 px). A folder's content
 // flows: Medium items (4 cells of 25 px), 3 to a row.
-const GRID = containerMetrics({ columns: 48, children: [] }, 1200);
+const GRID = containerMetrics(48, 1200);
 const FLOW: ContainerMetrics = { columns: 12, unitPx: 25, rowPx: 25, innerWidthPx: 300, flow: { span: 4, perRow: 3 } };
 
 /** Where the stub says the pointer is: the t1 root unless a test redirects it. */
@@ -255,7 +255,7 @@ describe('drag engine — dropping', () => {
     const d = draft();
     expect(nodeIn(d, 'a')!.placement).toEqual(p(0, 0)); // original stays
     // A copying drag names the copy as a paste does: "A" is taken on this tab, so "A (Copy)" (Task 31).
-    const copies = d.tabs[0].root.children.filter((n) => n.kind === 'tile' && n.name === 'A (Copy)' && n.id !== 'a');
+    const copies = d.tabs[0].items.filter((n) => n.kind === 'tile' && n.name === 'A (Copy)' && n.id !== 'a');
     expect(copies).toHaveLength(1);
     expect(copies[0].placement).toEqual(p(6, 0));
     expect(get(selectedNodes).has(copies[0].id)).toBe(true);
@@ -268,7 +268,7 @@ describe('drag engine — dropping', () => {
     drop(450, 150);
     expect(nodeIn(draft(), 'a')!.placement).toEqual(p(8, 2));
     // A move never renames: the original "A" and its copy "A (Copy)".
-    expect(draft().tabs[0].root.children.map((n) => n.name).filter((n) => n.startsWith('A')).sort()).toEqual(['A', 'A (Copy)']);
+    expect(draft().tabs[0].items.map((n) => n.name).filter((n) => n.startsWith('A')).sort()).toEqual(['A', 'A (Copy)']);
   });
 
   it('multi-select moves all, keeping their relative offsets', () => {
@@ -340,7 +340,7 @@ describe('drag engine — dropping', () => {
     const kids = f1?.kind === 'folder' ? f1.content.children : [];
     expect(kids.map((n) => n.id)).toEqual(['x', 'a']);
     expect('placement' in kids[1]).toBe(false);
-    expect(draft().tabs[0].root.children.some((n) => n.id === 'a')).toBe(false);
+    expect(draft().tabs[0].items.some((n) => n.id === 'a')).toBe(false);
     expect(get(toast).at(-1)?.message).toBe('Moved "A" to F1');
   });
 
@@ -822,7 +822,7 @@ describe('the tab rail scrolls sideways during a drag', () => {
 function holdDash(): LayoutDashboard {
   return {
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
-    tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [
+    tabs: [{ id: 't1', name: 'Main', items: [
       tile('a', p(0, 0)),
       folder('F', p(0, 4, 8, 8), [
         tile('k1'), tile('k2'),
@@ -831,7 +831,7 @@ function holdDash(): LayoutDashboard {
       ]),
       folder('B', p(10, 0, 6, 6), [tile('b1')], { display: 'collapsed' }),
       folder('C', p(10, 8, 6, 6), [tile('c1')], { display: 'collapsed' })
-    ] } }]
+    ] }]
   };
 }
 
@@ -1273,15 +1273,15 @@ describe('hold over a closed folder to open it (Task 6)', () => {
   });
 
   it('the dragged item leaves the flow after a folder the drag opened (so the opening can\'t displace it)', () => {
-    const tab: LayoutTab = { id: 't1', name: 'Main', root: { columns: 48, children: [
+    const tab: LayoutTab = { id: 't1', name: 'Main', items: [
       folder('F', p(0, 0, 8, 8), [tile('k1'), tile('a'), folder('S', undefined, []), tile('k2'), tile('b'), tile('k3')])
-    ] } };
+    ] };
     const out = applyDragOut(tab, { F: 'S' }, ['a', 'b']);
-    const f = out.root.children[0] as FolderNode & { dragOut?: string[] };
+    const f = out.items[0] as FolderNode & { dragOut?: string[] };
     // Before S it stays (S can't move it, and S stays where it was held); after S it leaves the flow.
     expect(f.content.children.map((n) => n.id)).toEqual(['k1', 'a', 'S', 'k2', 'k3']);
     expect(f.dragOut).toEqual(['b']);
-    expect((tab.root.children[0] as FolderNode).content.children).toHaveLength(6); // never modified
+    expect((tab.items[0] as FolderNode).content.children).toHaveLength(6); // never modified
     expect(applyDragOut(tab, {}, ['a'])).toBe(tab);
     expect(applyDragOut(tab, { F: 'S' }, [])).toBe(tab);
     // A drop's place still counts in the real order: the end of a page drawn without b.
@@ -1298,11 +1298,11 @@ function groupDash(inF: string[] = ['k1', 'k2']): LayoutDashboard {
   return {
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [
-      { id: 't1', name: 'Main', root: { columns: 48, children: [
+      { id: 't1', name: 'Main', items: [
         tile('a', p(0, 0)), tile('b', p(2, 0)), tile('g', p(6, 0)),
         folder('F', p(0, 4, 8, 6), inF.map((k) => tile(k)), { display: 'collapsed' })
-      ] } },
-      { id: 't2', name: 'Two', root: { columns: 48, children: [tile('fa', p(0, 0))] } }
+      ] },
+      { id: 't2', name: 'Two', items: [tile('fa', p(0, 0))] }
     ]
   };
 }
@@ -1411,7 +1411,7 @@ describe('a group drag (multi-select, Task 6)', () => {
     flush();
     expect(get(drag)!.target).toEqual({ kind: 'merge', targetTileId: 'g' });
     drop(350, 50);
-    const made = draft().tabs[0].root.children.find((n) => n.kind === 'folder' && n.id !== 'F' && kids(n.id).some((k) => k.id === 'g'))!;
+    const made = draft().tabs[0].items.find((n) => n.kind === 'folder' && n.id !== 'F' && kids(n.id).some((k) => k.id === 'g'))!;
     expect(ids(kids(made.id))).toEqual(['g', 'a', 'b', 'F']);
     expect(undos()).toBe(1);
   });
@@ -1433,17 +1433,17 @@ describe('a group drag (multi-select, Task 6)', () => {
     go(50, 20);
     expect(get(drag)!.target).toMatchObject({ kind: 'tab-append', tabId: 't2' });
     drop(50, 20);
-    const t2 = draft().tabs[1].root.children;
+    const t2 = draft().tabs[1].items;
     expect(ids(t2)).toEqual(['fa', 'a', 'g']);
-    expect(draft().tabs[0].root.children.some((n) => n.id === 'a' || n.id === 'g')).toBe(false);
+    expect(draft().tabs[0].items.some((n) => n.id === 'a' || n.id === 'g')).toBe(false);
     expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to Two');
     expect(undos()).toBe(1);
   });
 
   it.each([
-    ['place', () => go(850, 550, { ctrlKey: true }), () => draft().tabs[0].root.children],
+    ['place', () => go(850, 550, { ctrlKey: true }), () => draft().tabs[0].items],
     ['into-folder', () => go(200, 400, { ctrlKey: true }), () => kids('F')],
-    ['tab-append', () => { tabUnder = 't2'; go(50, 20, { ctrlKey: true }); }, () => draft().tabs[1].root.children]
+    ['tab-append', () => { tabUnder = 't2'; go(50, 20, { ctrlKey: true }); }, () => draft().tabs[1].items]
   ])('Ctrl at drop copies the group (%s)', (kind, aim, where) => {
     tickAll('g', 'a');
     grab('g');

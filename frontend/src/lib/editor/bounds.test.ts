@@ -26,7 +26,7 @@ function chain(levels: number): LayoutNode {
 
 function withChain(levels: number): LayoutDashboard {
   const d = home();
-  d.tabs[0].root.children.push(chain(levels));
+  d.tabs[0].items.push(chain(levels));
   return d;
 }
 

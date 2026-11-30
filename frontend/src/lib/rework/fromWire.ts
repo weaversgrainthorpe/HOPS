@@ -131,7 +131,7 @@ function tabFromWire(t: Tab, pics: Pics): Obj {
   if (t.stopsStatusChecks) out.stopsStatusChecks = true;
   const bg = backgroundFromWire(t.background, pics);
   if (bg) out.background = bg;
-  out.root = { columns: 48, children: (t.items ?? []).map((it) => itemFromWire(it, pics)) };
+  out.items = (t.items ?? []).map((it) => itemFromWire(it, pics));
   return out;
 }
 
@@ -328,7 +328,7 @@ function tabToWire(t: Obj, dropped: string[]): Tab {
   const out: Tab = { id: String(t.id ?? ''), name, ...lookToWire(t, where, false), stopsStatusChecks: t.stopsStatusChecks === true, items: [] };
   const bg = backgroundToWire(t.background as Obj | undefined, where, dropped);
   if (bg) out.background = bg;
-  const kids = ((t.root as Obj | undefined)?.children ?? []) as Obj[];
+  const kids = (Array.isArray(t.items) ? t.items : []) as Obj[];
   out.items = kids.map((k) => itemToWire(k, name, true, dropped));
   return out;
 }

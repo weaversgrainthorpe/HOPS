@@ -34,10 +34,7 @@ export interface Placement {
   z?: number;
 }
 
-/**
- * A container: a tab's root (48 columns, placed children) or a folder's content (an ORDERED list,
- * no placements, no columns).
- */
+/** A folder's content: an ORDERED list, no placements, no columns (until phase 3.2b step 10: `folder.items`). */
 export interface Container {
   columns?: number;
   children: LayoutNode[];
@@ -123,7 +120,8 @@ export interface LayoutTab {
   background?: Background;
   /** Stops the status checks of every tile on it (decision 7). Absent = no. */
   stopsStatusChecks?: boolean;
-  root: Container;
+  /** Its tiles and folders, in order, each placed on the tab's 48-column grid (ROOT_COLUMNS). */
+  items: LayoutNode[];
   [k: string]: unknown;
 }
 

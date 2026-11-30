@@ -127,7 +127,7 @@ export function resizeTarget(d: LayoutDashboard, id: string, w: number, h: numbe
     const n0 = findIn(d, id);
     const note = n0?.kind === 'tile' && n0.type === 'note' ? n0 : null;
     const at = note ? noteAt(d, id, w, cellPx) : resizedPlacement(d, id, w, h);
-    const push = pushAside(r.container, new Set([id]), at);
+    const push = pushAside(r.items, new Set([id]), at);
     resizeNode(d, id, at.w, at.h, push); // the very op the commit runs: a shown target never throws
     const node = findIn(d, id);
     const limit = note ? noteLimit(at, w, sizeSpan(note.size)) : limitNote(at, w, h, node?.kind === 'folder' ? folderMinReason(node) : undefined);

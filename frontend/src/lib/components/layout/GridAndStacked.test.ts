@@ -49,7 +49,7 @@ function folder(id: string, name: string, p: any, children: any[], extra: any = 
 }
 /** Every tab is a 24-column grid. `legacy` adds the retired free-layout keys, which are ignored. */
 function mk(children: any[], legacy = false) {
-  const tab: LayoutTab = { id: 't1', name: 'Main', ...(legacy ? { layout: 'free', designWidth: 1280 } : {}), root: { columns: 24, children } } as any;
+  const tab: LayoutTab = { id: 't1', name: 'Main', ...(legacy ? { layout: 'free', designWidth: 1280 } : {}), items: children } as any;
   const dash: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [tab] };
   return { dash, tab };
 }
@@ -105,7 +105,6 @@ describe('nested folders', () => {
     const inner = folder('s', 'S', undefined, Array.from({ length: 5 }, (_, i) => kid(`x${i}`, `X${i}`)), { itemSizing: 'own' });
     const box = folder('f', 'F', { x: 0, y: 0, w: 12, h: 6 }, [kid('a', 'A'), inner, kid('b', 'B')], { itemSizing: 'own' });
     const { dash, tab } = mk([box]);
-    (tab.root as any).columns = 48;
     box.placement = { x: 0, y: 0, w: 24, h: 12 };
     config.set({ schemaVersion: 3, dashboards: [dash] } as any);
     width = 1440; // 30 px cells

@@ -19,6 +19,7 @@ import { tick } from 'svelte';
 import SelectionBar from '$lib/components/editor/SelectionBar.svelte';
 import { openInPlace, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import type { FolderNode } from '$lib/types/layout';
+import { folderMinCells } from '$lib/layout/geometry';
 import { toast } from '$lib/stores/toast';
 import {
   setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, folder, tile, p
@@ -31,12 +32,12 @@ function dash(): LayoutDashboard {
   return {
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [
-      { id: 'tab', name: 'Main', root: { columns: 48, children: [
+      { id: 'tab', name: 'Main', items: [
         tile('t3', p(4, 0)), tile('t1', p(0, 0)), tile('t2', p(2, 0)), tile('t4', p(6, 0)),
         tile('t5', p(8, 0)), tile('t6', p(10, 0)), tile('t7', p(12, 0)),
         folder('F', p(0, 2, 8, 6), [tile('u1'), tile('u2'), folder('G', undefined, [tile('g1')])]),
         folder('E', p(10, 2, 4, 4), [])
-      ] } }
+      ] }
     ]
   };
 }
@@ -292,7 +293,7 @@ describe('makeFolderFromSelection', () => {
     });
     return { list, stop };
   }
-  const rootIds = () => draft().tabs[0].root.children.map((n) => n.id);
+  const rootIds = () => draft().tabs[0].items.map((n) => n.id);
 
   it('make folder is one undo step', () => {
     const before = draft();
@@ -413,7 +414,7 @@ function collectToasts(): { list: Toast[]; stop: () => void } {
 
 /** No two placed items on the first tab share a cell. */
 function overlaps(d: LayoutDashboard): string[] {
-  const placed = d.tabs[0].root.children.filter((n) => n.placement) as (LayoutNode & { placement: Placement })[];
+  const placed = d.tabs[0].items.filter((n) => n.placement) as (LayoutNode & { placement: Placement })[];
   const out: string[] = [];
   for (let i = 0; i < placed.length; i++) {
     for (let j = i + 1; j < placed.length; j++) {
@@ -454,8 +455,8 @@ describe('Size for the selection', () => {
 
   it('a tile inside an own-size folder takes the size, and its folder grows to fit when it must', () => {
     const own = draft();
-    expect(apply('Own sizes', (d) => ({ ...d, tabs: d.tabs.map((t) => ({ ...t, root: { ...t.root, children: t.root.children.map((n) =>
-      n.id === 'F' ? ({ ...n, itemSizing: 'own' } as LayoutNode) : n) } })) }))).toBe(true);
+    expect(apply('Own sizes', (d) => ({ ...d, tabs: d.tabs.map((t) => ({ ...t, items: t.items.map((n) =>
+      n.id === 'F' ? ({ ...n, itemSizing: 'own' } as LayoutNode) : n) })) }))).toBe(true);
     expect(draft()).not.toBe(own);
     const before = nodeIn(draft(), 'F') as LayoutNode & { placement: Placement };
     const r = sizeAll(draft(), ['u1'], 'large');
@@ -510,21 +511,26 @@ describe('Size for the selection', () => {
     expect(draft()).toEqual(before);
   });
 
-  it('a tile that cannot take the size refuses the whole action, naming it; no undo step', () => {
-    const narrow: LayoutDashboard = { ...dash(), tabs: [{ id: 'tab', name: 'Main', root: { columns: 6, children: [
-      tile('t1', { x: 0, y: 0, w: 2, h: 2 }, { size: 'small' }), tile('t2', { x: 2, y: 0, w: 2, h: 2 }, { size: 'small' })
-    ] } }] };
-    expect(() => sizeAll(narrow, ['t1', 't2'], 'large')).toThrow(/^"T1" can't be Large: There isn't room/);
+  it('tiles in a narrow folder take the size: the folder grows to its new minimum, in one undo step (never refused for room)', () => {
+    const narrow: LayoutDashboard = { ...dash(), tabs: [{ id: 'tab', name: 'Main', items: [
+      folder('N', { x: 0, y: 0, w: 2, h: 2 }, [tile('n1', undefined, { size: 'small' }), tile('n2', undefined, { size: 'small' })],
+        { itemSizing: 'own' }),
+      tile('t1', { x: 0, y: 2, w: 4, h: 4 })
+    ] }] };
     resetEditor();
     setLayout([narrow]);
     startSession();
-    const before = draft();
     const t = collectToasts();
-    expect(setSizeForSelection(['t1', 't2'], 'large')).toBe(false);
+    expect(setSizeForSelection(['n1', 'n2'], 'large')).toBe(true);
     t.stop();
-    expect(draft()).toBe(before);
-    expect(get(session)!.undo.length).toBe(0);
-    expect(t.list.filter((x) => x.type === 'error').map((x) => x.message).join(' ')).toMatch(/"T1" can't be Large/);
+    expect(t.list.filter((x) => x.type === 'error')).toEqual([]);
+    expect(nodeIn(draft(), 'n1')).toMatchObject({ size: 'large' });
+    expect(nodeIn(draft(), 'n2')).toMatchObject({ size: 'large' });
+    const n = nodeIn(draft(), 'N') as FolderNode;
+    expect(n.placement).toEqual({ x: 0, y: 0, ...folderMinCells(n) });
+    const below = nodeIn(draft(), 't1')!.placement!;
+    expect(below.x >= n.placement!.w || below.y >= n.placement!.h).toBe(true); // pushed clear of the grown box
+    expect(get(session)!.undo.length).toBe(1);
   });
 
   it('only folders with no tiles in them: refused with the reason, no undo step', () => {
@@ -546,7 +552,7 @@ describe('Size for the selection', () => {
   function ownSizes(): void {
     const own = (n: LayoutNode): LayoutNode =>
       n.kind === 'folder' ? ({ ...n, itemSizing: 'own', content: { ...n.content, children: n.content.children.map(own) } } as LayoutNode) : n;
-    expect(apply('Own sizes', (d) => ({ ...d, tabs: d.tabs.map((t) => ({ ...t, root: { ...t.root, children: t.root.children.map(own) } })) }))).toBe(true);
+    expect(apply('Own sizes', (d) => ({ ...d, tabs: d.tabs.map((t) => ({ ...t, items: t.items.map(own) })) }))).toBe(true);
   }
 
   it('Size reaches tiles inside a ticked folder, at any depth', () => {
@@ -579,8 +585,7 @@ describe('Status checks for the selection', () => {
   const rules = { type: 'http', enabled: false, interval: 30, timeoutSeconds: 5, upCodes: '200-299', mustContain: 'ok' };
   function withKinds(extra: { gateOff?: boolean } = {}): LayoutDashboard {
     const d = dash();
-    const root = d.tabs[0].root;
-    root.children = root.children.map((n) => {
+    d.tabs[0].items = d.tabs[0].items.map((n) => {
       if (n.id === 't1') return { ...n, statusCheck: rules } as unknown as LayoutNode;
       if (n.id === 't3') return { ...n, type: 'note', url: '' } as unknown as LayoutNode;
       if (n.id === 't4') return { ...n, type: 'sshScript', url: '' } as unknown as LayoutNode;
@@ -681,9 +686,9 @@ describe('Status checks for the selection', () => {
     expect(t.list.find((x) => x.type === 'success')?.message).toBe('Status checks on for 3 tiles.');
 
     // Size: each tile once, so a tile is placed and its folder grown once, never twice.
-    expect(apply('Own sizes', (d) => ({ ...d, tabs: d.tabs.map((tb) => ({ ...tb, root: { ...tb.root, children: tb.root.children.map((n) =>
+    expect(apply('Own sizes', (d) => ({ ...d, tabs: d.tabs.map((tb) => ({ ...tb, items: tb.items.map((n) =>
       n.id === 'F' ? ({ ...n, itemSizing: 'own', content: { children: (n as FolderNode).content.children.map((c) =>
-        c.id === 'G' ? ({ ...c, itemSizing: 'own' } as LayoutNode) : c) } } as LayoutNode) : n) } })) }))).toBe(true);
+        c.id === 'G' ? ({ ...c, itemSizing: 'own' } as LayoutNode) : c) } } as LayoutNode) : n) })) }))).toBe(true);
     const s = sizeAll(draft(), ['u1', 'F', 'g1', 'G'], 'small');
     expect(s).toMatchObject({ sized: 3, skippedFolders: 2 });
   });
@@ -714,8 +719,8 @@ describe('Status checks for the selection', () => {
   });
 
   it('On for a tile already On but stored without a type: left exactly as it is', () => {
-    expect(apply('Untyped', (d) => ({ ...d, tabs: d.tabs.map((tb) => ({ ...tb, root: { ...tb.root, children: tb.root.children.map((n) =>
-      n.id === 't2' ? ({ ...n, statusCheck: { enabled: true, interval: 30 } } as unknown as LayoutNode) : n) } })) }))).toBe(true);
+    expect(apply('Untyped', (d) => ({ ...d, tabs: d.tabs.map((tb) => ({ ...tb, items: tb.items.map((n) =>
+      n.id === 't2' ? ({ ...n, statusCheck: { enabled: true, interval: 30 } } as unknown as LayoutNode) : n) })) }))).toBe(true);
     const r = statusAll(draft(), ['t2'], true);
     expect(r.set).toBe(1);
     expect(r.dashboard).toBe(draft());
@@ -839,7 +844,7 @@ describe('selectAllIn', () => {
 
   it('inside a minimised folder: says none of them are shown, in a toast and to the bar', () => {
     const d = dash();
-    (d.tabs[0].root.children[7] as FolderNode).display = 'collapsed';
+    (d.tabs[0].items[7] as FolderNode).display = 'collapsed';
     resetEditor();
     setLayout([d]);
     startSession();
@@ -909,8 +914,8 @@ describe('selectAllIn', () => {
 describe('selection messages over 999 items', () => {
   const many = (n: number): LayoutDashboard => ({
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
-    tabs: [{ id: 'tab', name: 'Main', root: { columns: 48, children: Array.from({ length: n }, (_, i) =>
-      tile(`m${i}`, { x: (i % 24) * 2, y: Math.floor(i / 24) * 2, w: 2, h: 2 }, { size: 'small' })) } }]
+    tabs: [{ id: 'tab', name: 'Main', items: Array.from({ length: n }, (_, i) =>
+      tile(`m${i}`, { x: (i % 24) * 2, y: Math.floor(i / 24) * 2, w: 2, h: 2 }, { size: 'small' })) }]
   });
   const ids = (n: number) => Array.from({ length: n }, (_, i) => `m${i}`);
   it('the delete question: the total and "and 1,495 more"', () => {
@@ -922,9 +927,9 @@ describe('selection messages over 999 items', () => {
     // In one own-size folder (its tiles have no grid places to check, so this stays quick).
     const inFolder: LayoutDashboard = {
       id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
-      tabs: [{ id: 'tab', name: 'Main', root: { columns: 48, children: [
+      tabs: [{ id: 'tab', name: 'Main', items: [
         folder('BIG', p(0, 0, 8, 6), Array.from({ length: 1000 }, (_, i) => tile(`m${i}`, undefined, { size: 'small' })), { itemSizing: 'own' })
-      ] } }]
+      ] }]
     };
     resetEditor();
     setLayout([inFolder]);

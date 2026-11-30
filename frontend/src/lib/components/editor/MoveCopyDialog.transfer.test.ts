@@ -38,8 +38,8 @@ import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 function lab(): LayoutDashboard {
   return {
     id: 'lab', name: 'Lab', path: '/lab', position: 0, revision: 3, tabs: [
-      { id: 'lm', name: 'Main', root: { columns: 48, children: [tile('l1', p(0, 0))] } },
-      { id: 'lt', name: 'Tools', root: { columns: 48, children: [] } }
+      { id: 'lm', name: 'Main', items: [tile('l1', p(0, 0))] },
+      { id: 'lt', name: 'Tools', items: [] }
     ]
   };
 }
@@ -62,10 +62,10 @@ function afterMove(ids: string[], tabId: string) {
   const h = home();
   const moved: LayoutNode[] = [];
   for (const t of h.tabs) {
-    t.root.children = t.root.children.filter((n) => (ids.includes(n.id) ? (moved.push(n), false) : true));
+    t.items = t.items.filter((n) => (ids.includes(n.id) ? (moved.push(n), false) : true));
   }
   const l = lab();
-  l.tabs.find((t) => t.id === tabId)!.root.children.push(...moved);
+  l.tabs.find((t) => t.id === tabId)!.items.push(...moved);
   return { schemaVersion: 3 as const, layoutVersion: 3, dashboards: [{ ...h, revision: 6 }, other(), { ...l, revision: 4 }] };
 }
 
@@ -84,7 +84,7 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
   it('re-review M-b: a copy whose Show fails to be made says so once, never also "couldn\'t find the copies"', async () => {
     const layout = afterMove([], 'lm');
     const lm = layout.dashboards[2].tabs.find((t) => t.id === 'lm')!;
-    lm.root.children.push(tile('nc', p(4, 0)));
+    lm.items.push(tile('nc', p(4, 0)));
     vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 4, layout, newIds: ['nc'] });
     showFail.on = true;
     try {
@@ -161,7 +161,7 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
 
   it("a destination the other dashboard can't take says why before sending, and nothing can be sent", async () => {
     const full = lab();
-    full.tabs[1].root.children = Array.from({ length: 4999 }, (_, i) => tile(`n${i}`));
+    full.tabs[1].items = Array.from({ length: 4999 }, (_, i) => tile(`n${i}`));
     setLayout([home(), other(), full]);
     await chooseLab(['a', 'b'], 'Main');
     expect(screen.getByText(/a dashboard holds at most 5,000\. Choose another destination\./)).toBeInTheDocument();
@@ -174,7 +174,7 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
 
   it("refused before sending, naming the dashboard, when called directly too (the server isn't asked)", async () => {
     const full = lab();
-    full.tabs[1].root.children = Array.from({ length: 4999 }, (_, i) => tile(`n${i}`));
+    full.tabs[1].items = Array.from({ length: 4999 }, (_, i) => tile(`n${i}`));
     setLayout([home(), other(), full]);
     const err = vi.spyOn(toast, 'error');
     expect(await transferSelection(['a', 'b'], 'move', 'lab', { tabId: 'lm' })).toBe(false);
@@ -291,7 +291,7 @@ describe('the move itself: the editor waits for it, and an unknown result is sai
     // The answer comes: the session (still clean) follows it, Undo is offered, and the editor is free.
     const two = afterMove(['a'], 'lt');
     const h = two.dashboards[0];
-    h.tabs.forEach((t) => (t.root.children = t.root.children.filter((n) => n.id !== 'b')));
+    h.tabs.forEach((t) => (t.items = t.items.filter((n) => n.id !== 'b')));
     h.revision = 7;
     two.dashboards[2].revision = 5;
     answer({ sourceRevision: 7, targetRevision: 5, layout: two });

@@ -54,8 +54,8 @@ const folder = (id: string, name: string, children: any[], display = 'expanded')
 const layoutD1: LayoutDashboard = {
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
   tabs: [
-    { id: 't1', name: 'Main', root: { columns: 48, children: [tile('m1', 'MainTile'), folder('box', 'Box', [tile('in1', 'Inside')], 'collapsed')] } },
-    { id: 't2', name: 'Second', root: { columns: 48, children: [tile('s1', 'SecondTile')] } }
+    { id: 't1', name: 'Main', items: [tile('m1', 'MainTile'), folder('box', 'Box', [tile('in1', 'Inside')], 'collapsed')] },
+    { id: 't2', name: 'Second', items: [tile('s1', 'SecondTile')] }
   ]
 };
 const legacy = layoutD1; // the dashboard the route hands Dashboard (v3, like every dashboard)
@@ -63,7 +63,7 @@ const legacy = layoutD1; // the dashboard the route hands Dashboard (v3, like ev
 const v3d: LayoutDashboard = {
   id: 'v3d', name: 'Fancy', path: '/fancy', position: 0, revision: 4,
   header: { centerTitle: 'Fancy Header' },
-  tabs: [{ id: 'vt', name: 'Only', root: { columns: 48, children: [tile('f1', 'FancyTile')] } }]
+  tabs: [{ id: 'vt', name: 'Only', items: [tile('f1', 'FancyTile')] }]
 };
 
 function cfg(dashes: LayoutDashboard[] = [layoutD1, v3d]): Config {
@@ -423,9 +423,9 @@ describe('route resolution and reveal lifetime', () => {
     const sub = { kind: 'folder', id: 'sb', name: 'Sub', display: 'expanded', size: 'medium', contentSize: 'medium', content: { children: kids } };
     const deep: LayoutDashboard = {
       ...legacy,
-      tabs: [legacy.tabs[0], { id: 't2', name: 'Second', root: { columns: 48, children: [
+      tabs: [legacy.tabs[0], { id: 't2', name: 'Second', items: [
         { ...folder('box2', 'Box2', [], 'collapsed'), content: { children: [entry('first', 'First'), sub] } }
-      ] } }]
+      ] }]
     };
     config.set(cfg([deep, v3d]));
     const { container } = render(Dashboard, { dashboard: deep });
@@ -646,7 +646,7 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
   const cellOf = (c: HTMLElement, id: string) => c.querySelector(`.tab-canvas [data-node-id="${id}"]`) as HTMLElement;
   const expandedD: LayoutDashboard = {
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
-    tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [tile('m1', 'MainTile'), folder('grp', 'Group', [tile('g1', 'InGroup')])] } }]
+    tabs: [{ id: 't1', name: 'Main', items: [tile('m1', 'MainTile'), folder('grp', 'Group', [tile('g1', 'InGroup')])] }]
   };
 
   it('the old per-tab pencil / duplicate / delete buttons are gone', async () => {
@@ -712,7 +712,7 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
     expect(within(menu).getByRole('menuitem', { name: 'Edit…' })).toBeInTheDocument();
     await fireEvent.click(within(menu).getByRole('menuitem', { name: 'Open' }));
     await tick();
-    expect((get(session)!.draft.tabs[0].root.children[1] as any).display).toBe('expanded');
+    expect((get(session)!.draft.tabs[0].items[1] as any).display).toBe('expanded');
     expect(cellOf(container, 'box').classList.contains('collapsed')).toBe(false);
   });
 
@@ -724,7 +724,7 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
     expect(cellOf(container, 'box').classList.contains('collapsed')).toBe(true);
     requestReveal({ dashboardId: 'd1', tabId: 't1', folderIds: ['box'], tileId: 'in1' });
     await waitFor(() => expect(cellOf(container, 'in1')).not.toBeNull());
-    expect((get(session)!.draft.tabs[0].root.children[1] as any).display).toBe('expanded');
+    expect((get(session)!.draft.tabs[0].items[1] as any).display).toBe('expanded');
     expect(get(session)!.undo).toHaveLength(1);
     expect(get(session)!.lastLabel).toBe('Open folder');
     expect(get(toast).filter((t) => t.type === 'error')).toEqual([]);
@@ -795,10 +795,10 @@ describe('coloured tabs use the one text colour rule', () => {
   const coloured: LayoutDashboard = {
     id: 'ct', name: 'Colours', path: '/colours', position: 0, revision: 1,
     tabs: [
-      { id: 'a', name: 'Amber', color: '#f59e0b', root: { columns: 48, children: [] } },
-      { id: 'n', name: 'Navy', color: '#0f172a', root: { columns: 48, children: [] } },
-      { id: 'l', name: 'Forced', color: '#3b82f6', textColor: 'light', root: { columns: 48, children: [] } },
-      { id: 'p', name: 'Plain', root: { columns: 48, children: [] } }
+      { id: 'a', name: 'Amber', color: '#f59e0b', items: [] },
+      { id: 'n', name: 'Navy', color: '#0f172a', items: [] },
+      { id: 'l', name: 'Forced', color: '#3b82f6', textColor: 'light', items: [] },
+      { id: 'p', name: 'Plain', items: [] }
     ]
   };
   const tabEl = (c: HTMLElement, id: string) => c.querySelector(`[data-tab-button="${id}"]`) as HTMLElement;

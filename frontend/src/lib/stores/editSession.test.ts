@@ -54,16 +54,13 @@ function dash(): LayoutDashboard {
 		tabs: [
 			{
 				id: 't1', name: 'One',
-				root: {
-					columns: 24,
-					children: [
+				items: [
 						tile('a', p(0, 0)), tile('b', p(6, 0)), tile('c', p(12, 4)),
 						{ kind: 'folder', id: 'f1', name: 'F', display: 'expanded', size: 'medium', contentSize: 'medium',
 							placement: p(0, 8, 8, 6), content: { children: [tile('x')] } }
 					]
-				}
 			},
-			{ id: 't2', name: 'Two', root: { columns: 24, children: [tile('z', p(10, 10))] } }
+			{ id: 't2', name: 'Two', items: [tile('z', p(10, 10))] }
 		]
 	};
 }
@@ -110,7 +107,7 @@ describe('begin', () => {
 	it('reads the stored layout, never the per-browser folder view', () => {
 		localStorage.setItem('hops.folderView.d', JSON.stringify({ f1: 'collapsed' }));
 		begin('d');
-		const f1 = draft().tabs[0].root.children.find((n) => n.id === 'f1')!;
+		const f1 = draft().tabs[0].items.find((n) => n.id === 'f1')!;
 		expect((f1 as { display: string }).display).toBe('expanded');
 	});
 
@@ -178,7 +175,7 @@ describe('apply / undo / redo', () => {
 		const p1 = discard();
 		closeConfirmModal(false);
 		expect(await p1).toBe(false);
-		expect(draft().tabs[0].root.children[0].name).toBe('one');
+		expect(draft().tabs[0].items[0].name).toBe('one');
 		expect(await discard({ confirm: false })).toBe(true);
 		expect(get(dirty)).toBe(false);
 	});
@@ -188,7 +185,7 @@ describe('apply / undo / redo', () => {
 		apply('1', setName('one'));
 		apply('2', setName('two'));
 		apply('3', setName('three'));
-		const nameA = () => draft().tabs[0].root.children.find((n) => n.id === 'a')!.name;
+		const nameA = () => draft().tabs[0].items.find((n) => n.id === 'a')!.name;
 		expect(get(session)!.lastLabel).toBe('3');
 		undo();
 		expect(nameA()).toBe('two');
@@ -218,7 +215,7 @@ describe('apply / undo / redo', () => {
 		expect(get(session)!.undo.length).toBe(100);
 		for (let i = 0; i < 150; i++) undo();
 		// The oldest reachable state is the one after op19.
-		expect(draft().tabs[0].root.children[0].name).toBe('n19');
+		expect(draft().tabs[0].items[0].name).toBe('n19');
 	});
 
 	it('says once, when the 101st change drops the oldest undo step', () => {
@@ -516,7 +513,7 @@ describe('end and edit mode', () => {
 		expect(hgo).not.toHaveBeenCalled();
 		expect(get(session)).not.toBeNull();
 		expect(get(dirty)).toBe(true);
-		expect(draft().tabs[0].root.children.find((n) => n.id === 'a')?.name).toBe('mine');
+		expect(draft().tabs[0].items.find((n) => n.id === 'a')?.name).toBe('mine');
 		expect(get(toast).some((t) => t.type === 'error')).toBe(true);
 		hgo.mockRestore();
 	});
@@ -927,7 +924,7 @@ function clone<T>(v: T): T {
 	return JSON.parse(JSON.stringify(v)) as T;
 }
 function nodeName(id: string): string | undefined {
-	const n = draft().tabs[0].root.children.find((c) => c.id === id) as { name?: string } | undefined;
+	const n = draft().tabs[0].items.find((c) => c.id === id) as { name?: string } | undefined;
 	return n?.name;
 }
 
@@ -955,7 +952,7 @@ describe('undoToast: what counts as a later change', () => {
 			action.onClick();
 			if (c.undoes) {
 				expect(get(session)!.undo.length).toBe(was.undo.length - 1);
-				expect((draft().tabs[0].root.children[0] as { name: string }).name).toBe('a');
+				expect((draft().tabs[0].items[0] as { name: string }).name).toBe('a');
 				expect(info).not.toHaveBeenCalled();
 			} else {
 				expect(get(session)).toBe(was);
@@ -967,12 +964,12 @@ describe('undoToast: what counts as a later change', () => {
 
 describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 	// d moved tile a to "other" (its tab "OT"): d went 7 -> 8, other 1 -> 2.
-	const otherBefore = (): LayoutDashboard => ({ id: 'other', name: 'O', path: '/o', position: 0, revision: 1, tabs: [{ id: 'ot', name: 'OT', root: { columns: 24, children: [] } }] });
+	const otherBefore = (): LayoutDashboard => ({ id: 'other', name: 'O', path: '/o', position: 0, revision: 1, tabs: [{ id: 'ot', name: 'OT', items: [] }] });
 	function afterMoveDoc(dRev = 8, oRev = 2): LayoutDoc {
 		const d = dash();
-		const a = d.tabs[0].root.children.shift()!;
+		const a = d.tabs[0].items.shift()!;
 		const o = otherBefore();
-		o.tabs[0].root.children.push(a);
+		o.tabs[0].items.push(a);
 		return { schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...d, revision: dRev }, { ...o, revision: oRev }] };
 	}
 	function moved(): CrossMove {
@@ -1083,7 +1080,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		expect(await third).toBe(true);
 		expect(ok).toHaveBeenCalledWith('Moved the tile back from O \u203a OT');
 		expect(get(session)!.baseRevision).toBe(9);
-		expect(draft().tabs[0].root.children.map((n) => n.id)).toContain('a');
+		expect(draft().tabs[0].items.map((n) => n.id)).toContain('a');
 		expect([...get(selectedNodes)]).toEqual(['a']);
 		// Redo is never offered for it, and it can't be undone again.
 		expect(get(session)!.redo).toEqual([]);
@@ -1233,7 +1230,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		expect(await pending).toBe(true);
 		expect(get(sessionBusy)).toBeNull();
 		// Free again: the draft is the restored one and edits go on.
-		expect(draft().tabs[0].root.children.map((n) => n.id)).toContain('a');
+		expect(draft().tabs[0].items.map((n) => n.id)).toContain('a');
 		expect(apply('edit', setB('after'))).toBe(true);
 	});
 
@@ -1297,7 +1294,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		expect(get(layoutDoc)!.dashboards[1].revision).toBe(6);
 		expect(get(dirty)).toBe(true);
 		expect(get(session)!.baseRevision).toBe(8);
-		expect((draft().tabs[0].root.children.find((n) => n.id === 'b') as { name: string }).name).toBe('mine');
+		expect((draft().tabs[0].items.find((n) => n.id === 'b') as { name: string }).name).toBe('mine');
 		vi.useRealTimers();
 	});
 

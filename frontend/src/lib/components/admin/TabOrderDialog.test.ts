@@ -32,7 +32,7 @@ const save = api.saveDashboardV3 as unknown as ReturnType<typeof vi.fn>;
 const load = loadConfig as unknown as ReturnType<typeof vi.fn>;
 const ask = confirmChoice as unknown as ReturnType<typeof vi.fn>;
 
-const tab = (id: string) => ({ id, name: id, root: { columns: 24, children: [] } });
+const tab = (id: string) => ({ id, name: id, items: [] });
 const dash = (ids: string[], revision = 4): LayoutDashboard => ({ id: 'd1', name: 'Home', path: '/home', position: 0, revision, tabs: ids.map(tab) });
 const SIX = ['t1', 't2', 't3', 't4', 't5', 't6'];
 
@@ -578,7 +578,7 @@ describe('Tab order dialog in edit mode (Save changes the draft)', () => {
     openDraft();
     await fireEvent.click(btn('Move t6 to the top'));
     // A tab is added to the draft under the dialog.
-    applyEdit('Add tab', (d) => ({ ...d, tabs: [...d.tabs, { id: 't7', name: 't7', root: { columns: 24, children: [] } }] }));
+    applyEdit('Add tab', (d) => ({ ...d, tabs: [...d.tabs, { id: 't7', name: 't7', items: [] }] }));
     const before = get(session)!.undo.length;
     await fireEvent.click(btn('Save'));
     expect(screen.getByRole('alert').textContent).toBe(

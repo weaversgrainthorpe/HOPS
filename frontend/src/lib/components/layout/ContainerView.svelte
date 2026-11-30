@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Container, FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
+  import type { FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
   import { clampPlacement, gridTrackStyle, hasPosition, isPlaced, isRenderable, isWideNote, readingOrder, nodeFit, spanFit } from '$lib/layout/geometry';
   import { noteFitRows } from '$lib/layout/noteFit';
@@ -22,7 +22,8 @@
   import { phoneTabFlow, type Slot } from '$lib/layout/inPlace';
 
   interface Props {
-    container: Container;
+    /** The tiles and folders drawn here, in order: a tab's items, or the folder page's. */
+    items: LayoutNode[];
     /** Every size in this container comes from these (geometry.containerMetrics). */
     metrics: ContainerMetrics;
     plan: CanvasPlan;
@@ -38,7 +39,7 @@
      */
     slots?: Slot[];
   }
-  let { container, metrics, plan, dashboard, tab, folderChain, editing = false, slots }: Props = $props();
+  let { items, metrics, plan, dashboard, tab, folderChain, editing = false, slots }: Props = $props();
 
   const parent = $derived(folderChain[folderChain.length - 1]);
   const parentId = $derived(parent ? parent.id : tab.id);
@@ -88,7 +89,7 @@
   }
 
   const columns = $derived(metrics.columns);
-  const kids = $derived(Array.isArray(container?.children) ? container.children : []);
+  const kids = $derived(Array.isArray(items) ? items : []);
   // A folder's content is an ordered list; a tab's children are drawn in reading order,
   // followed by unplaceable ones (readingOrder never throws).
   const isFolder = $derived(!!parent);

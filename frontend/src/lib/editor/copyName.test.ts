@@ -50,18 +50,15 @@ function dash(): LayoutDashboard {
     tabs: [
       {
         id: 't1', name: 'One',
-        root: {
-          columns: 48,
-          children: [
+        items: [
             tile('a', 'Router'), tile('b', 'NAS', 4),
             {
               kind: 'folder', id: 'f', name: 'Router', display: 'collapsed', size: 'medium', contentSize: 'medium',
               placement: { x: 0, y: 8, w: 12, h: 8 }, content: { children: [inner('in', 'Printer')] }
             } as unknown as LayoutNode
           ]
-        }
       },
-      { id: 't2', name: 'Two', root: { columns: 48, children: [tile('z', 'Printer', 0, 0)] } }
+      { id: 't2', name: 'Two', items: [tile('z', 'Printer', 0, 0)] }
     ]
   } as LayoutDashboard;
 }
@@ -69,7 +66,7 @@ const ids = (d: LayoutDashboard) => new Set(JSON.stringify(d).match(/"id":"[^"]+
 const nameOf = (d: LayoutDashboard, id: string): string => {
   let out = '';
   const walk = (ns: LayoutNode[]) => ns.forEach((n) => { if (n.id === id) out = n.name; if (n.kind === 'folder') walk(n.content.children); });
-  d.tabs.forEach((t) => walk(t.root.children));
+  d.tabs.forEach((t) => walk(t.items));
   return out;
 };
 

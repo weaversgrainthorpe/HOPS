@@ -14,7 +14,7 @@ const tile = (id: string, x: number): LayoutNode =>
 const d = (id: string): LayoutDashboard => ({
   id, name: id, path: '/' + id, position: 0, revision: 1,
   tabs: ['1', '2', '3'].map((n) => ({
-    id: `${id}-t${n}`, name: `T${n}`, root: { columns: 24, children: [tile(`${id}${n}a`, 0), tile(`${id}${n}b`, 2)] }
+    id: `${id}-t${n}`, name: `T${n}`, items: [tile(`${id}${n}a`, 0), tile(`${id}${n}b`, 2)]
   }))
 });
 

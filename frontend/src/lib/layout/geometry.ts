@@ -1,6 +1,6 @@
 import { PIN_RED } from '$lib/constants/colors';
 import type {
-  Container, FolderNode, FolderShape, ItemSize, LayoutNode, LayoutTab, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal, PlacedNode, Placement, TabPosition
+  FolderNode, FolderShape, ItemSize, LayoutNode, LayoutTab, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal, PlacedNode, Placement, TabPosition
 } from '../types/layout';
 import {
   ITEM_SIZES, FOLDER_SHAPES, FOLDER_SHAPES_WITH_TAB, TAB_POSITIONS, SHAPE_CREATED, NOTE_SHAPES, NOTE_PINS, PIN_METALS,
@@ -136,11 +136,6 @@ export function resolveColumns(raw: unknown, fallback: number): number {
   return f >= 1 ? f : 1;
 }
 
-/** A tab root's column count (48; a bad value falls back to ROOT_COLUMNS). */
-export function containerColumns(container: Container | undefined): number {
-  return resolveColumns(container?.columns, ROOT_COLUMNS);
-}
-
 /**
  * A tile box narrower or shorter than this is marked compact. A Medium 4 x 4 tile at the
  * usual cell is above it; only a note tile drops its body when compact.
@@ -181,9 +176,9 @@ export type CanvasPlan =
   | { kind: 'stacked'; widthPx?: number };
 
 /** A tab's canvas: its 48-column grid at this width, or stacked on a phone / unmeasured width. */
-export function planCanvas(widthPx: number, tab: LayoutTab): CanvasPlan {
+export function planCanvas(widthPx: number): CanvasPlan {
   if (!isNum(widthPx) || widthPx < PHONE_BREAKPOINT_PX) return { kind: 'stacked', widthPx: nonNeg(widthPx) };
-  return { kind: 'grid', cellPx: widthPx / containerColumns(tab.root) };
+  return { kind: 'grid', cellPx: widthPx / ROOT_COLUMNS };
 }
 
 // ---------------------------------------------------------------------------
@@ -211,9 +206,9 @@ export interface ContainerMetrics {
 
 const nonNeg = (v: unknown): number => (isNum(v) && v > 0 ? v : 0);
 
-/** A tab root's metrics: square cells unless `opts.rowPx` is given. */
-export function containerMetrics(container: Container, boxWidthPx: number, opts: { rowPx?: number } = {}): ContainerMetrics {
-  const columns = containerColumns(container);
+/** A grid's metrics (a tab's: ROOT_COLUMNS columns): square cells unless `opts.rowPx` is given. */
+export function containerMetrics(gridColumns: number, boxWidthPx: number, opts: { rowPx?: number } = {}): ContainerMetrics {
+  const columns = resolveColumns(gridColumns, ROOT_COLUMNS);
   const innerWidthPx = nonNeg(boxWidthPx);
   const unitPx = innerWidthPx / columns;
   const rowPx = opts.rowPx !== undefined ? nonNeg(opts.rowPx) : unitPx;
@@ -633,9 +628,9 @@ export function folderFlowMetrics(g: Pick<FolderPaging, 'span' | 'perRow'>, cell
   return { columns: g.perRow * g.span, unitPx, rowPx: unitPx, innerWidthPx: nonNeg(widthPx), flow: { span: g.span, perRow: g.perRow } };
 }
 
-/** Box width of a tab's root container for a plan (0 when stacked). */
-export function rootBoxWidthPx(plan: CanvasPlan, tab: LayoutTab): number {
-  return plan.kind === 'grid' ? plan.cellPx * containerColumns(tab.root) : 0;
+/** Box width of a tab's grid for a plan (0 when stacked). */
+export function rootBoxWidthPx(plan: CanvasPlan): number {
+  return plan.kind === 'grid' ? plan.cellPx * ROOT_COLUMNS : 0;
 }
 
 function isNum(v: unknown): v is number {

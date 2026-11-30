@@ -43,7 +43,7 @@
  */
 import { closeRevealNotes } from '$lib/utils/revealNote';
 import { get, writable, type Readable } from 'svelte/store';
-import type { Container, LayoutDashboard, LayoutNode, Placement } from '$lib/types/layout';
+import type { LayoutDashboard, LayoutNode, Placement } from '$lib/types/layout';
 import type { ContainerMetrics } from '$lib/layout/geometry';
 import { clampPlacement, isRenderable, nodeBox } from '$lib/layout/geometry';
 import {
@@ -549,14 +549,11 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
   return memoised(key, draft, () => {
     const at: Placement[] = [];
     const push = new Map<string, Placement>();
-    const work: Container = {
-      columns: cols,
-      children: r.container.children.filter((n) => !(n && moving.has(n.id)))
-    };
+    let work: LayoutNode[] = r.items.filter((n) => !(n && moving.has(n.id)));
     const dropSlots = new Set<string>(); // the group's items already placed: never pushed by the next one
     const slot = (i: number, p: Placement) => {
       dropSlots.add(`\u0000drop-${i}`);
-      work.children.push({ kind: 'tile', id: `\u0000drop-${i}`, placement: p } as unknown as LayoutNode);
+      work.push({ kind: 'tile', id: `\u0000drop-${i}`, placement: p } as unknown as LayoutNode);
     };
     nodes.forEach((n, i) => {
       let t = wanted[i];
@@ -567,7 +564,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
       } else {
         for (const [pid, pp] of pushAside(work, new Set(), t, dropSlots)) {
           push.set(pid, pp);
-          work.children = work.children.map((k) => (k.id === pid ? ({ ...k, placement: pp } as LayoutNode) : k));
+          work = work.map((k) => (k.id === pid ? ({ ...k, placement: pp } as LayoutNode) : k));
         }
       }
       const z = n.placement?.z;
@@ -604,7 +601,7 @@ function resolveFlow(state: DragState, hit: HitResult, draft: LayoutDashboard, t
   }
   let order: string[];
   try {
-    order = resolveContainer(draft, to).container.children.map((n) => n.id);
+    order = resolveContainer(draft, to).items.map((n) => n.id);
   } catch (e) {
     return invalid(message(e, "That can't go there."));
   }
@@ -677,7 +674,7 @@ function resolveStacked(state: DragState, hit: HitResult, draft: LayoutDashboard
   }
   const cols = r.columns;
   const moving: ReadonlySet<string> = state.copy ? new Set<string>() : new Set(ids);
-  const others = readingIds(r.container).filter((id) => !moving.has(id));
+  const others = readingIds(r.items).filter((id) => !moving.has(id));
   const slot = stackSlot(hit, new Set(others));
   const index = slot ? others.indexOf(slot.id) + (slot.after ? 1 : 0) : others.length;
   const marker = stackMarker(slot, hit.container ?? { left: 0, top: 0 });
@@ -698,7 +695,7 @@ function resolveStacked(state: DragState, hit: HitResult, draft: LayoutDashboard
     const sizes = nodes.map((n) => sizeFor(n));
     const zs = nodes.map((n) => (typeof n.placement?.z === 'number' && Number.isFinite(n.placement.z) ? n.placement.z : undefined));
     let lastError = '';
-    for (const plan of stackPlans(r.container, cols, moving, sizes, index, zs)) {
+    for (const plan of stackPlans(r.items, cols, moving, sizes, index, zs)) {
       try {
         let result: LayoutDashboard;
         let placedIds = ids;
@@ -710,7 +707,7 @@ function resolveStacked(state: DragState, hit: HitResult, draft: LayoutDashboard
           result = moveNodes(draft, ids, to, plan.at, plan.push);
         }
         const want = [...others.slice(0, index), ...placedIds, ...others.slice(index)];
-        const got = readingIds(resolveContainer(result, to).container);
+        const got = readingIds(resolveContainer(result, to).items);
         if (got.join('\u0000') === want.join('\u0000')) {
           return { kind: 'place', to, at: plan.at, push: plan.push, ids } as DropTarget;
         }
@@ -768,7 +765,7 @@ function unchanged(d: LayoutDashboard, ids: string[], t: Extract<DropTarget, { k
     if (!ids.every((id) => sameRef(containerOfNode(d, id), t.to))) return false;
     if (ids.length === 1) return locate(d, ids[0])?.index === t.index; // the index counts the others
     try {
-      const order = (x: LayoutDashboard) => resolveContainer(x, t.to).container.children.map((n) => n.id).join('\u0000');
+      const order = (x: LayoutDashboard) => resolveContainer(x, t.to).items.map((n) => n.id).join('\u0000');
       return order(moveBetween(d, ids, t.to, t.index)) === order(d);
     } catch {
       return false; // the commit's own apply says why

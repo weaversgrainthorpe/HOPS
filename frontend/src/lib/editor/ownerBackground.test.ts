@@ -9,10 +9,10 @@ const dash = (): LayoutDashboard => ({
 	id: 'd1', name: 'Home', path: '/home', revision: 3, background: img('/a.jpg'),
 	tabs: [{
 		id: 't1', name: 'Media', background: img('/a.jpg'),
-		root: { columns: 24, children: [{
+		items: [{
 			id: 'f1', kind: 'folder', name: 'Outer', placement: { x: 0, y: 0, w: 8, h: 6 }, background: img('/a.jpg'),
 			content: { children: [{ id: 'f2', kind: 'folder', name: 'Inner', background: img('/a.jpg'), content: { children: [] } }] }
-		}] }
+		}]
 	}]
 }) as unknown as LayoutDashboard;
 

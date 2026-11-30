@@ -7,7 +7,7 @@ import type { LayoutTab } from '$lib/types/layout';
 
 const tile = (id: string): any => ({ kind: 'tile', id, name: id, url: 'http://x.invalid', size: 'medium' });
 const folder = (id: string, children: any[]): any => ({ kind: 'folder', id, name: id, size: 'medium', content: { children } });
-const tabOf = (children: any[]): LayoutTab => ({ id: 't', name: 'T', root: { columns: 48, children } } as LayoutTab);
+const tabOf = (children: any[]): LayoutTab => ({ id: 't', name: 'T', items: children } as LayoutTab);
 
 beforeEach(() => {
   localStorage.clear();
@@ -93,7 +93,7 @@ describe('openInPlace: which folder inside a folder is open (never saved)', () =
     openInPlace('d', 'x', 'y');
     openInPlace('d', 'other', 'q');
     const tab = tabOf([folder('box', [tile('t')])]);
-    const dash = { id: 'd', name: 'D', path: '/d', revision: 1, tabs: [tab, { id: 't2', name: 'T2', root: { columns: 48, children: [folder('other', [folder('q', [])])] } }] } as any;
+    const dash = { id: 'd', name: 'D', path: '/d', revision: 1, tabs: [tab, { id: 't2', name: 'T2', items: [folder('other', [folder('q', [])])] }] } as any;
     expect(() => pruneOpen('d', tab, dash)).not.toThrow();
     expect(get(openInPlaceFor('d'))).toEqual({ other: 'q' });
   });

@@ -1050,7 +1050,7 @@
   {:else}
     <div class="page" data-folder-page-content={folder.id}>
       <ContainerView
-        container={{ children: pageKids }}
+        items={pageKids}
         {metrics}
         slots={flowPage?.slots}
         {plan}
@@ -1241,7 +1241,7 @@
       {:else if inner}
         <div class="page" data-folder-page-content={folder.id} style:width={inner.widthPx === null ? undefined : `${inner.widthPx}px`}>
           <ContainerView
-            container={{ children: inner.shown }}
+            items={inner.shown}
             metrics={inner.metrics}
             slots={inner.slots}
             {plan}

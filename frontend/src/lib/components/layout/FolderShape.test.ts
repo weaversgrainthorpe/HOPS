@@ -39,7 +39,7 @@ const folder = (id: string, children: any[], extra: any = {}): any => ({
   placement: { x: 0, y: 0, w: 12, h: 8 }, content: { children }, ...extra
 });
 function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
-  const tab: LayoutTab = { id: 't1', name: 'Main', root: { columns: 24, children } };
+  const tab: LayoutTab = { id: 't1', name: 'Main', items: children };
   return { dash: { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [tab] }, tab };
 }
 async function renderTab(children: any[]) {

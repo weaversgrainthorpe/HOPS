@@ -46,13 +46,13 @@ const folder = (id: string, name: string, children: any[], display = 'expanded')
 const d1: LayoutDashboard = {
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
   tabs: [
-    { id: 't1', name: 'Main', root: { columns: 48, children: [tile('m1', 'MainTile')] } },
-    { id: 't2', name: 'Grid', root: { columns: 48, children: [tile('s1', 'SecondTile'), folder('box', 'Box', [tile('in1', 'Inside')], 'collapsed')] } }
+    { id: 't1', name: 'Main', items: [tile('m1', 'MainTile')] },
+    { id: 't2', name: 'Grid', items: [tile('s1', 'SecondTile'), folder('box', 'Box', [tile('in1', 'Inside')], 'collapsed')] }
   ]
 };
 const d2: LayoutDashboard = {
   id: 'd2', name: 'Other', path: '/other', position: 0, revision: 1,
-  tabs: [{ id: 'o1', name: 'Only', root: { columns: 48, children: [tile('o1t', 'OtherTile')] } }]
+  tabs: [{ id: 'o1', name: 'Only', items: [tile('o1t', 'OtherTile')] }]
 };
 
 const errors = () => get(toast).filter((t) => t.type === 'error').map((t) => t.message);

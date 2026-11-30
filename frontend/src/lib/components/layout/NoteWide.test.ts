@@ -36,7 +36,7 @@ const folder = (id: string, p: any, children: any[]): any => ({
 });
 
 function dashOf(children: any[]): LayoutDashboard {
-  return { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children } }] };
+  return { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [{ id: 't1', name: 'Main', items: children }] };
 }
 async function view(children: any[]) {
   const d = dashOf(children);

@@ -29,7 +29,7 @@ import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
 import AddPage from './+page.svelte';
 
-const dash = () => ({ id: 'a', name: 'Home', path: '/home', revision: 3, tabs: [{ id: 't', name: 'Main', root: { columns: 48, children: [] } }] });
+const dash = () => ({ id: 'a', name: 'Home', path: '/home', revision: 3, tabs: [{ id: 't', name: 'Main', items: [] }] });
 const whole = (): Config => ({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [dash()] }) as unknown as Config;
 const signedOut = (): Config => ({ ...whole(), signedOutView: true });
 
@@ -91,8 +91,8 @@ describe('Add to HOPS and the address lookup', () => {
     expect(form.querySelector('#add-icon')).toBeNull();
     screen.getByRole('button', { name: 'Add' }).click();
     await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
-    const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { root: { children: Record<string, unknown>[] } }[] };
-    const tile = saved.tabs[0].root.children.find((n) => n.name === 'Proxmox')!;
+    const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { items: Record<string, unknown>[] }[] };
+    const tile = saved.tabs[0].items.find((n) => n.name === 'Proxmox')!;
     expect(tile).toMatchObject({ url: 'https://example.lan/', iconUrl: '/api/icons/dashboard/proxmox.svg' });
     expect(tile.icon ?? '').toBe('');
   });
@@ -136,8 +136,8 @@ describe('Add to HOPS never adds with an older lookup', () => {
     await fireEvent.submit(screen.getByRole('form', { name: 'Add to HOPS' })); // Enter: no blur
     await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
     expect(api.lookupAddress).toHaveBeenLastCalledWith('https://grafana.example.lan/', undefined);
-    const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { root: { children: Record<string, unknown>[] } }[] };
-    expect(saved.tabs[0].root.children.at(-1)).toMatchObject({ name: 'Grafana', url: 'https://grafana.example.lan/', iconUrl: '/api/icons/dashboard/grafana.svg' });
+    const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { items: Record<string, unknown>[] }[] };
+    expect(saved.tabs[0].items.at(-1)).toMatchObject({ name: 'Grafana', url: 'https://grafana.example.lan/', iconUrl: '/api/icons/dashboard/grafana.svg' });
   });
 });
 
@@ -155,8 +155,8 @@ describe("Add to HOPS and the page's own icon", () => {
     screen.getByRole('button', { name: 'Add' }).click();
     await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
     expect(api.saveFoundIcon).toHaveBeenCalledWith(fav, 'Plain box');
-    const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { root: { children: Record<string, unknown>[] } }[] };
-    expect(saved.tabs[0].root.children.at(-1)).toMatchObject({ iconUrl: '/icons/found-abc.png' });
+    const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { items: Record<string, unknown>[] }[] };
+    expect(saved.tabs[0].items.at(-1)).toMatchObject({ iconUrl: '/icons/found-abc.png' });
   });
 
   it('is not saved when the Add is refused before it is made', async () => {

@@ -17,11 +17,11 @@ const folder = (id: string, name: string, children: LayoutNode[], pl?: Placement
 function dash(): LayoutDashboard {
   return {
     id: 'd', name: 'D', path: '/d', revision: 1,
-    tabs: [{ id: 't1', name: 'One', root: { columns: 48, children: [
+    tabs: [{ id: 't1', name: 'One', items: [
       folder('small', 'Media', [tile('k1'), tile('k2')], { x: 0, y: 0, w: 4, h: 4 }),
       tile('next', { x: 4, y: 0, w: 4, h: 4 }),
       folder('big', 'Big', [tile('k3')], { x: 0, y: 20, w: 24, h: 16 })
-    ] } }]
+    ] }]
   } as unknown as LayoutDashboard;
 }
 function findNode(d: LayoutDashboard, id: string): LayoutNode {
@@ -34,7 +34,7 @@ function findNode(d: LayoutDashboard, id: string): LayoutNode {
     return undefined;
   };
   for (const t of d.tabs) {
-    const n = walk(t.root.children);
+    const n = walk(t.items);
     if (n) return n;
   }
   throw new Error(`no node ${id}`);
@@ -55,7 +55,7 @@ describe('a copy of a folder below its minimum is made big enough when it is mad
     const c = box(r.dashboard, r.newId);
     expect([c.w, c.h]).toEqual([Math.max(4, min.w), Math.max(4, min.h)]);
     expect(box(r.dashboard, 'small')).toEqual({ x: 0, y: 0, w: 4, h: 4 });
-    expect(() => assertGridNoOverlap(r.dashboard.tabs[0].root)).not.toThrow();
+    expect(() => assertGridNoOverlap(r.dashboard.tabs[0].items)).not.toThrow();
     expect(r.grown).toEqual([{ name: 'Media', w: c.w, h: c.h }]);
     expect(grownCopyText(r.grown[0])).toBe(`The copy of "Media" was made big enough for what's in it (now ${c.w}×${c.h}).`);
   });
@@ -67,14 +67,14 @@ describe('a copy of a folder below its minimum is made big enough when it is mad
     const c = box(r.dashboard, r.newIds[0]);
     expect(c.w >= min.w && c.h >= min.h).toBe(true);
     expect(r.grown).toHaveLength(1);
-    expect(() => assertGridNoOverlap(r.dashboard.tabs[0].root)).not.toThrow();
+    expect(() => assertGridNoOverlap(r.dashboard.tabs[0].items)).not.toThrow();
   });
 
   it('a copied tab: its folder copies are grown, the original tab untouched', () => {
     const d = dash();
     const r = duplicateTab(d, 't1', ids(d));
     const copyTab = r.dashboard.tabs.find((t) => t.id === r.tabId)!;
-    const media = copyTab.root.children.find((n) => n.kind === 'folder' && n.name === 'Media')!;
+    const media = copyTab.items.find((n) => n.kind === 'folder' && n.name === 'Media')!;
     expect(media.placement!.w >= min.w && media.placement!.h >= min.h).toBe(true);
     expect(box(r.dashboard, 'small')).toEqual({ x: 0, y: 0, w: 4, h: 4 });
     expect(r.grown.map((g) => g.name)).toEqual(['Media']);

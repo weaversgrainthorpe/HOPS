@@ -1,5 +1,5 @@
 import { writable, readonly, get, type Readable, type Writable } from 'svelte/store';
-import type { Container, FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
+import type { FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
 import { minimisedPlacement } from '$lib/layout/geometry';
 import { forgetOpenInPlace, openInPlace, openInPlaceFor } from './openInPlace';
 
@@ -254,30 +254,31 @@ export function differsFromSaved(saved: FolderNode['display'] | undefined, remem
  * containers on the path to that folder).
  */
 export function applyFolderViews(_dash: LayoutDashboard, tab: LayoutTab, views: Views): LayoutTab {
-  function walk(c: Container): Container {
-    const kids = Array.isArray(c?.children) ? c.children : [];
+  function walk(list: LayoutNode[] | undefined): LayoutNode[] | undefined {
+    const kids = Array.isArray(list) ? list : [];
     let changed = false;
     const next = kids.map((n: LayoutNode) => {
       if (!n || (n as { kind?: unknown }).kind !== 'folder') return n;
       const f = n as FolderNode;
-      const inner = f.content ? walk(f.content) : f.content;
+      const inner = walk(f.content?.children);
+      const innerChanged = inner !== f.content?.children;
       const v = views[f.id];
       const display = v === undefined ? f.display : effectiveDisplay(f, v);
       // ANY effectively collapsed folder on the tab (saved or remembered) is a tile of its own size; render-only.
       const shrink = display === 'collapsed' && !!f.placement;
       let out = f;
-      if (inner !== f.content || display !== f.display || shrink) {
-        out = { ...f, display, ...(inner !== f.content ? { content: inner } : {}) } as FolderNode;
+      if (innerChanged || display !== f.display || shrink) {
+        out = { ...f, display, ...(innerChanged ? { content: { ...f.content, children: inner ?? [] } } : {}) } as FolderNode;
         if (shrink && f.placement) out.placement = minimisedPlacement(f.placement, f.size);
       }
       if (out !== f) changed = true;
       return out;
     });
-    return changed ? { ...c, children: next } : c;
+    return changed ? next : list;
   }
 
-  const root = walk(tab.root);
-  return root === tab.root ? tab : { ...tab, root };
+  const items = walk(tab.items);
+  return items === tab.items ? tab : { ...tab, items: items ?? [] };
 }
 
 /** A folder as drawn during a drag: the dragged ids left out of its flow (`applyDragOut`), for the drop's place. */
@@ -294,13 +295,14 @@ export type DrawnFolder = FolderNode & { dragOut?: string[] };
 export function applyDragOut(tab: LayoutTab, inner: Record<string, string>, dragged: readonly string[]): LayoutTab {
   if (dragged.length === 0 || Object.keys(inner).length === 0) return tab;
   const out = new Set(dragged);
-  function walk(c: Container): Container {
-    const kids = Array.isArray(c?.children) ? c.children : [];
+  function walk(list: LayoutNode[] | undefined): LayoutNode[] | undefined {
+    const kids = Array.isArray(list) ? list : [];
     let changed = false;
     const next = kids.map((n: LayoutNode) => {
       if (!n || (n as { kind?: unknown }).kind !== 'folder') return n;
       const f = n as FolderNode;
-      let content = f.content ? walk(f.content) : f.content;
+      const innerKids = walk(f.content?.children);
+      let content = innerKids !== f.content?.children ? { ...f.content, children: innerKids ?? [] } : f.content;
       let left: string[] = [];
       const opened = inner[f.id];
       const ks = Array.isArray(content?.children) ? content.children : [];
@@ -313,10 +315,10 @@ export function applyDragOut(tab: LayoutTab, inner: Record<string, string>, drag
       changed = true;
       return { ...f, content, ...(left.length > 0 ? { dragOut: left } : {}) } as DrawnFolder;
     });
-    return changed ? { ...c, children: next } : c;
+    return changed ? next : list;
   }
-  const root = walk(tab.root);
-  return root === tab.root ? tab : { ...tab, root };
+  const items = walk(tab.items);
+  return items === tab.items ? tab : { ...tab, items: items ?? [] };
 }
 
 /** Context TabCanvas gives its folders: the viewer's remembered view and the saved default. */

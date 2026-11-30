@@ -23,24 +23,24 @@ import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
 import { setLayout, resetEditor, startSession, draft, nodeIn, folder, tile, p } from '$lib/components/editor/editorTestKit';
 
 // A phone: 3 stacked columns of 120 px. Stacked metrics are not used for positions.
-const STACK = containerMetrics({ columns: 24, children: [] }, 0);
+const STACK = containerMetrics(24, 0);
 type Box = { left: number; top: number; width: number; height: number };
 type Where = { ref: ContainerRef; metrics: ContainerMetrics; layout: 'grid' | 'flow' | 'stacked' };
 
 /**
- * t1 (grid, 8 columns, Medium 2 x 2 tiles): a b c d on row 0, then the collapsed folder fc (y inside) and the expanded
+ * t1 (grid, Medium tiles): a b c d on row 0, then the collapsed folder fc (y inside) and the expanded
  * folder fe (e1 inside) below them. t2 (grid): z.
  */
 function phoneDash(): LayoutDashboard {
   return {
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [
-      { id: 't1', name: 'Main', root: { columns: 8, children: [
+      { id: 't1', name: 'Main', items: [
         tile('a', p(0, 0)), tile('b', p(2, 0)), tile('c', p(4, 0)), tile('d', p(6, 0)),
         folder('fc', p(0, 2, 2, 2), [tile('y')], { display: 'collapsed' }),
         folder('fe', p(2, 2, 6, 4), [tile('e1')])
-      ] } },
-      { id: 't2', name: 'Other', root: { columns: 24, children: [tile('z', p(0, 0))] } }
+      ] },
+      { id: 't2', name: 'Other', items: [tile('z', p(0, 0))] }
     ]
   };
 }
@@ -123,7 +123,7 @@ const drop2 = (x: number, y: number) => document.body.dispatchEvent(pe('pointeru
 function orderOf(d: LayoutDashboard, tabId: string, folderId?: string): string[] {
   const tab = d.tabs.find((t) => t.id === tabId)!;
   if (folderId) return (nodeIn(d, folderId) as { content: { children: LayoutNode[] } }).content.children.map((n) => n.id);
-  return readingOrder(tab.root.children).map((n) => n.id);
+  return readingOrder(tab.items).map((n) => n.id);
 }
 
 beforeEach(() => {
@@ -253,7 +253,7 @@ describe('stacked (phone) drag: folders, merge and other tabs', () => {
     flush();
     expect(get(drag)!.target?.kind).toBe('merge');
     drop(180, 60);
-    const merged = draft().tabs[0].root.children.find((n) => n.kind === 'folder' && n.id !== 'fc' && n.id !== 'fe');
+    const merged = draft().tabs[0].items.find((n) => n.kind === 'folder' && n.id !== 'fc' && n.id !== 'fe');
     expect(merged && merged.kind === 'folder' ? merged.content.children.map((n) => n.id).sort() : []).toEqual(['a', 'b']);
   });
 
@@ -409,9 +409,9 @@ describe('stacked (phone) drag: a ticked group (multi-select, Task 6)', () => {
     expect(t).toMatchObject({ kind: 'place', ids: ['a', 'fe'] }); // the order its places were tried for
     drop(20, 180);
     expect(orderOf(draft(), 't1')).toEqual(['b', 'c', 'a', 'fe', 'd', 'fc']);
-    // Each kept its own size (fe clamped to this tab's 8 columns): no item took the other's slot.
+    // Each kept its own size: no item took the other's slot.
     expect(size('a')).toEqual(before.a);
-    expect(size('fe')).toEqual({ w: Math.min(before.fe.w, 8), h: before.fe.h });
+    expect(size('fe')).toEqual(before.fe);
     expect(size('fe')).not.toEqual(size('a'));
     expect(get(session)!.undo.length).toBe(1);
   });

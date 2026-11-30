@@ -40,9 +40,9 @@ const WORDS = "\"D\" is being edited in another browser (Chrome on Windows, sinc
 function dash(id = 'd', name = 'D'): LayoutDashboard {
 	return {
 		id, name, path: '/' + id, position: 0, revision: 7,
-		tabs: [{ id: id + 't', name: 'One', root: { columns: 24, children: [
+		tabs: [{ id: id + 't', name: 'One', items: [
 			{ kind: 'tile', id: id + 'a', name: 'a', url: 'http://x', placement: { x: 0, y: 0, w: 2, h: 2 } } as unknown as LayoutNode
-		] } }]
+		] }]
 	};
 }
 const doc = (): LayoutDoc => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash(), dash('e', 'E')] });
@@ -227,7 +227,7 @@ describe('the edit lease', () => {
 		vi.advanceTimersByTime(LEASE_RENEW_MS);
 		await flush();
 		expect(get(leaseLost)).toEqual({ dashboardId: 'd', message: WORDS });
-		expect(get(session)?.draft.tabs[0].root.children[0].name).toBe('changed');
+		expect(get(session)?.draft.tabs[0].items[0].name).toBe('changed');
 		render(ConflictBanner);
 		const banner = screen.getByTestId('lease-lost');
 		expect(banner.textContent).toContain(WORDS);
@@ -293,7 +293,7 @@ describe('the edit lease', () => {
 		expect(await save()).toBe('error');
 		expect(get(leaseLost)?.message).toBe(WORDS);
 		expect(err).toHaveBeenCalledWith(`Not saved: ${WORDS}`);
-		expect(get(session)?.draft.tabs[0].root.children[0].name).toBe('changed');
+		expect(get(session)?.draft.tabs[0].items[0].name).toBe('changed');
 	});
 
 	it('a refused save says "Not saved" once, whatever HOPS\'s own words lead with (3.2a review #3)', async () => {

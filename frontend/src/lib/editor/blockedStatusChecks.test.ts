@@ -12,7 +12,7 @@ const folder = (id: string, children: unknown[], gate?: boolean) => ({
 const dash = (id: string, children: unknown[], opts: { gate?: unknown; tabGate?: unknown } = {}) => ({
   id, name: `Dash ${id}`, path: `/${id}`, revision: 1,
   ...(opts.gate === undefined ? {} : { settings: { statusChecksEnabled: opts.gate } }),
-  tabs: [{ id: `${id}-t`, name: 'Main', ...(opts.tabGate === false ? { stopsStatusChecks: true } : {}), root: { columns: 24, children } }]
+  tabs: [{ id: `${id}-t`, name: 'Main', ...(opts.tabGate === false ? { stopsStatusChecks: true } : {}), items: children }]
 }) as unknown as LayoutDashboard;
 
 describe('findBlocked', () => {

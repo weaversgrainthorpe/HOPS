@@ -35,14 +35,14 @@ describe('linkKey: normalised links (Task 142)', () => {
 const tile = (id: string, name: string, url: string) => ({ id, kind: 'tile', type: 'link', name, url, icon: '', openMode: 'newtab', size: 'medium', order: 0 });
 const doc = {
 	dashboards: [
-		{ id: 'd1', name: 'Media', path: '/media', position: 0, tabs: [{ id: 't1', name: 'Main', order: 0, root: { children: [
+		{ id: 'd1', name: 'Media', path: '/media', position: 0, tabs: [{ id: 't1', name: 'Main', order: 0, items: [
 			tile('a', 'Jellyfin', 'https://jellyfin.example.com/'),
 			tile('s', 'Sonarr', 'http://192.0.2.10:8003'),
 			{ ...tile('w', 'Wiki', 'http://192.0.2.20:8080/'), awayUrl: 'https://wiki.example.com/' },
 			tile('ad', 'NAS admin', 'http://192.0.2.30/admin'),
 			{ id: 'f', kind: 'folder', name: 'Boxes', content: { children: [tile('b', 'Jellyfin copy', 'https://JELLYFIN.example.com:443')] } }
-		] } }] },
-		{ id: 'd2', name: 'Home', path: '/', position: 1, tabs: [{ id: 't2', name: 'Main', order: 0, root: { children: [tile('c', 'NAS', 'http://192.0.2.5:5000/')] } }] }
+		] }] },
+		{ id: 'd2', name: 'Home', path: '/', position: 1, tabs: [{ id: 't2', name: 'Main', order: 0, items: [tile('c', 'NAS', 'http://192.0.2.5:5000/')] }] }
 	]
 } as unknown as LayoutDoc;
 
@@ -63,9 +63,9 @@ describe('already on your dashboards', () => {
 	});
 
 	describe('Task 164: a tile with the same web address, nothing else', () => {
-		const t4 = { dashboards: [{ id: 'd', name: 'Home', path: '/', position: 0, tabs: [{ id: 't', name: 'Main', order: 0, root: { children: [
+		const t4 = { dashboards: [{ id: 'd', name: 'Home', path: '/', position: 0, tabs: [{ id: 't', name: 'Main', order: 0, items: [
 			tile('j', 'Jellyfin', 'https://jellyfin.example.com/'), tile('ip', 'Box', 'http://192.0.2.4:80/'), tile('bare', 'Bare', 'http://192.0.2.4/')
-		] } }] }] } as unknown as LayoutDoc;
+		] }] }] } as unknown as LayoutDoc;
 		const p4 = tilePlaces(t4);
 		const ids = (r: Parameters<typeof rowPlaces>[0] & Record<string, unknown>, shown?: string) => rowPlaces(r, p4, shown).map((p) => p.tileId);
 		it('a file pair 192.0.2.4:80 → https://jellyfin.example.com (the row is the name): Already a tile', () => {
@@ -124,8 +124,8 @@ describe('already on your dashboards', () => {
 		expect(where(r)).toEqual(['Media › Main › NAS admin – another page of the site (/admin)']);
 	});
 	it('two tiles of one name on one dashboard are two places', () => {
-		const twins = { dashboards: [{ id: 'd', name: 'Home', path: '/', position: 0, tabs: [{ id: 't', name: 'Main', order: 0, root: { children: [
-			tile('x1', 'NAS', 'http://192.0.2.5/'), tile('x2', 'NAS', 'http://192.0.2.5/')] } }] }] } as unknown as LayoutDoc;
+		const twins = { dashboards: [{ id: 'd', name: 'Home', path: '/', position: 0, tabs: [{ id: 't', name: 'Main', order: 0, items: [
+			tile('x1', 'NAS', 'http://192.0.2.5/'), tile('x2', 'NAS', 'http://192.0.2.5/')] }] }] } as unknown as LayoutDoc;
 		expect(rowPlaces({ suggestedUrl: 'http://192.0.2.5/' }, tilePlaces(twins)).map((p) => p.tileId)).toEqual(['x1', 'x2']);
 	});
 	it("each place's Locate goes to the tile: its dashboard, tab and folders (the shared showOnDashboard target)", () => {

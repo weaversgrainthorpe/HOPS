@@ -48,7 +48,7 @@ const nameOf = (d: LayoutDashboard, id: string): string => {
       else if (n.kind === 'folder') walk(n.content?.children);
     }
   };
-  for (const t of d.tabs ?? []) walk(t.root?.children);
+  for (const t of d.tabs ?? []) walk(t.items);
   return hit?.name?.trim() || 'Untitled';
 };
 
@@ -249,7 +249,7 @@ export const coveredNodes: Readable<Set<string>> = derived([liveSelection, sessi
       if (n.kind === 'folder') walk(n.content?.children, inside || ticked.has(n.id));
     }
   };
-  for (const t of s.draft.tabs ?? []) walk(t.root?.children, false);
+  for (const t of s.draft.tabs ?? []) walk(t.items, false);
   return out;
 });
 

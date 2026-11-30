@@ -25,13 +25,13 @@ import type { FolderNode, LayoutDashboard } from '$lib/types/layout';
 /** d1 gets f1 > g1 > h1 (three deep); dashboard o gets of1 > of2 > of3. */
 function deepHome(): LayoutDashboard {
   const h = home();
-  const f1 = h.tabs[0].root.children.find((n) => n.id === 'f1') as FolderNode;
+  const f1 = h.tabs[0].items.find((n) => n.id === 'f1') as FolderNode;
   f1.content.children.push(folder('g1', p(4, 0, 4, 4), [folder('h1', p(0, 0, 2, 2), [])]));
   return h;
 }
 function deepOther(): LayoutDashboard {
   const o = other();
-  o.tabs[0].root.children.push(folder('of1', p(6, 0, 4, 4), [folder('of2', p(0, 0, 4, 4), [folder('of3', p(0, 0, 2, 2), [])])]));
+  o.tabs[0].items.push(folder('of1', p(6, 0, 4, 4), [folder('of2', p(0, 0, 4, 4), [folder('of3', p(0, 0, 2, 2), [])])]));
   return o;
 }
 
@@ -70,7 +70,7 @@ describe('MoveCopyDialog tree picker', () => {
     render(MoveCopyDialog, { ids: ['a'], onClose });
     await fireEvent.click(item(/^Two/));
     await fireEvent.click(screen.getByRole('button', { name: /^Move$/ }));
-    expect(draft().tabs[1].root.children.map((n) => n.id)).toContain('a');
+    expect(draft().tabs[1].items.map((n) => n.id)).toContain('a');
     expect(api.transferNodes).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });
@@ -106,7 +106,7 @@ describe('MoveCopyDialog tree picker', () => {
       cur.content.children.push(next);
       cur = next;
     }
-    apply('add', (d) => ({ ...d, tabs: d.tabs.map((t, i) => (i === 0 ? { ...t, root: { ...t.root, children: [...t.root.children, deep] } } : t)) }));
+    apply('add', (d) => ({ ...d, tabs: d.tabs.map((t, i) => (i === 0 ? { ...t, items: [...t.items, deep] } : t)) }));
     render(MoveCopyDialog, { ids: ['z0'], onClose });
     await expand(/^Main/);
     await expand(/^F1/);
@@ -239,7 +239,7 @@ describe('MoveCopyDialog tree picker', () => {
 
   it('a move to another dashboard offers Undo in its toast; a copy does not', async () => {
     const moved = deepHome();
-    moved.tabs[0].root.children = moved.tabs[0].root.children.filter((n) => n.id !== 'a');
+    moved.tabs[0].items = moved.tabs[0].items.filter((n) => n.id !== 'a');
     const fresh = { schemaVersion: 3 as const, dashboards: [{ ...moved, revision: 6 }, { ...deepOther(), revision: 3 }] };
     vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 3, layout: fresh });
     toast.clear();

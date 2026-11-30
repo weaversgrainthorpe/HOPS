@@ -34,7 +34,7 @@ function kid(id: string, size: 'small' | 'medium' | 'large'): any {
   return t;
 }
 function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
-  const tab: LayoutTab = { id: 't1', name: 'Main', root: { columns: 48, children } };
+  const tab: LayoutTab = { id: 't1', name: 'Main', items: children };
   return { dash: { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [tab] }, tab };
 }
 const px = (s: string, prop: string) => {
@@ -59,7 +59,7 @@ describe('tiles fit their grid cell', () => {
       ]);
       const { container } = render(TabCanvas, { dashboard: dash, tab });
       await tick();
-      const rootM = containerMetrics(tab.root, w);
+      const rootM = containerMetrics(48, w);
       for (const id of ['r-s', 'r-m', 'r-big', 'f-m', 'f-l', 'f-s']) {
         const cell = container.querySelector(`[data-node-id="${id}"]`) as HTMLElement;
         const grid = cell.parentElement as HTMLElement;

@@ -11,7 +11,7 @@ import {
 import type { FolderNode, LayoutNode, LayoutTab } from '../types/layout';
 import { pagedFolder } from './inPlace';
 
-const tab: LayoutTab = { id: 't', name: 't', root: { columns: 48, children: [] } };
+const tab: LayoutTab = { id: 't', name: 't', items: [] };
 const tile = (id: string, extra: Record<string, unknown> = {}): LayoutNode =>
   ({ kind: 'tile', id, name: id, url: 'http://x', ...extra }) as unknown as LayoutNode;
 
@@ -75,12 +75,12 @@ describe('minimisedPlacement: a minimised folder is a tile of its own size in it
 describe('free mode is gone', () => {
   it('planCanvas is grid (48 columns) or stacked, whatever the tab says', () => {
     const legacy = { ...tab, layout: 'free', designWidth: 1280 } as unknown as LayoutTab;
-    expect(planCanvas(1200, legacy)).toEqual({ kind: 'grid', cellPx: 1200 / ROOT_COLUMNS });
-    expect(planCanvas(500, tab)).toEqual({ kind: 'stacked', widthPx: 500 });
-    expect(planCanvas(0, tab)).toEqual({ kind: 'stacked', widthPx: 0 });
+    expect(planCanvas(1200)).toEqual({ kind: 'grid', cellPx: 1200 / ROOT_COLUMNS });
+    expect(planCanvas(500)).toEqual({ kind: 'stacked', widthPx: 500 });
+    expect(planCanvas(0)).toEqual({ kind: 'stacked', widthPx: 0 });
   });
   it('container metrics have no mode', () => {
-    const m = containerMetrics(tab.root, 1200);
+    const m = containerMetrics(48, 1200);
     expect(m).toEqual({ columns: 48, unitPx: 25, rowPx: 25, innerWidthPx: 1200 });
   });
 });
@@ -105,7 +105,7 @@ describe('folder contents have no placements', () => {
       kind: 'folder', id: 'f', name: 'f', display: 'expanded', size: 'medium', contentSize: 'medium',
       placement: { x: 0, y: 0, w: 16, h: 12 }, content: { children: [] }
     } as unknown as FolderNode;
-    const parent = containerMetrics(tab.root, 1200); // 25 px cells
+    const parent = containerMetrics(48, 1200); // 25 px cells
     const content = openFolderContentBox(nodeBox(f.placement!, parent));
     const g = folderPaging(content, f.contentSize, parent.unitPx, 0, 0);
     expect(folderFlowMetrics(g, parent.unitPx, content.widthPx).unitPx).toBe(25);

@@ -62,7 +62,7 @@ function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
       Object.defineProperty(pl, '__doubled', { value: true, enumerable: false });
     }
   }
-  const tab: LayoutTab = { id: 't1', name: 'Main', root: { columns: 48, children } };
+  const tab: LayoutTab = { id: 't1', name: 'Main', items: children };
   return { dash: { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [tab] }, tab };
 }
 async function renderTab(children: any[]) {
@@ -508,7 +508,7 @@ describe('folders open in place inside a box (view mode)', () => {
     const { container, rerender, dash } = await renderTab(tree());
     await openSub('s');
     toast.clear();
-    const gone = { ...dash, tabs: [{ ...dash.tabs[0], root: { columns: 48, children: [folder('f', [kid('a')], own), sub('s', kids(5, 'x'), { ...own, placement: { x: 30, y: 0, w: 12, h: 12 } })] } }] };
+    const gone = { ...dash, tabs: [{ ...dash.tabs[0], items: [folder('f', [kid('a')], own), sub('s', kids(5, 'x'), { ...own, placement: { x: 30, y: 0, w: 12, h: 12 } })] }] };
     config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [gone] } as any);
     await rerender({ dashboard: gone, tab: gone.tabs[0] });
     await tick();
@@ -986,7 +986,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     expect(screen.getByRole('button', { name: 'Minimise f' }).getAttribute('title')).toBe('Minimise f (sets how it starts)');
     await fireEvent.click(screen.getByRole('button', { name: 'Minimise f' }));
     const s = get(session)!;
-    expect((s.draft.tabs[0].root.children[0] as any).display).toBe('collapsed');
+    expect((s.draft.tabs[0].items[0] as any).display).toBe('collapsed');
     expect(s.undo).toHaveLength(1);
     expect(get(folderViewFor('d1'))).toEqual({});
     expect(get(selectedNodes).has('f')).toBe(false);
@@ -1104,7 +1104,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
   });
   // Click, Enter and the menu's Open ALL open a minimised folder, in edit
   // mode too — the draft's saved default, one undo step. A double-click still only edits.
-  const displayOf = () => (get(session)!.draft.tabs[0].root.children[0] as any).display;
+  const displayOf = () => (get(session)!.draft.tabs[0].items[0] as any).display;
   it('a click on a minimised folder opens it (the draft, one undo step) and selects it', async () => {
     vi.useFakeTimers();
     try {
@@ -1779,7 +1779,7 @@ describe('clicking an open folder\'s title closes it (view mode, batch C; edit m
     const title = screen.getByRole('button', { name: 'f: minimise' });
     await fireEvent.click(title, { detail: 1 });
     await vi.advanceTimersByTimeAsync(1000);
-    expect((get(session)!.draft.tabs[0].root.children[0] as any).display).toBe('collapsed');
+    expect((get(session)!.draft.tabs[0].items[0] as any).display).toBe('collapsed');
     expect(get(selectedNodes).size).toBe(0);
   }));
   it('edit mode: a double-click on a box\'s title opens its dialog; it stays open and the draft is untouched', () => later(async () => {
@@ -1790,7 +1790,7 @@ describe('clicking an open folder\'s title closes it (view mode, batch C; edit m
     await fireEvent.dblClick(title, { detail: 2 });
     expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f' });
     await vi.advanceTimersByTimeAsync(1000);
-    expect((get(session)!.draft.tabs[0].root.children[0] as any).display).toBe('expanded');
+    expect((get(session)!.draft.tabs[0].items[0] as any).display).toBe('expanded');
     expect(get(session)!.undo).toHaveLength(0);
   }));
   it('edit mode: a double-click on an open inner folder\'s title opens its dialog; it stays open', () => later(async () => {
@@ -1811,7 +1811,7 @@ describe('clicking an open folder\'s title closes it (view mode, batch C; edit m
     editorMenu.set({ x: 1, y: 1, target: { kind: 'node', id: 'f' } } as any);
     await fireEvent.click(screen.getByRole('button', { name: 'f: minimise' }), { detail: 1 });
     await vi.advanceTimersByTimeAsync(1000);
-    expect((get(session)!.draft.tabs[0].root.children[0] as any).display).toBe('expanded');
+    expect((get(session)!.draft.tabs[0].items[0] as any).display).toBe('expanded');
     editorMenu.set(null);
   }));
   it('view mode: a double-click on a box\'s title closes it once and does not open it again', async () => {
@@ -1829,7 +1829,7 @@ describe('clicking an open folder\'s title closes it (view mode, batch C; edit m
     await fireEvent.keyDown(within(head(container, 'A')).getByRole('button', { name: 'A: minimise' }), { key: 'Enter' });
     expect(get(openInPlaceFor('d1'))).toEqual({});
     await fireEvent.keyDown(screen.getByRole('button', { name: 'g: minimise' }), { key: ' ' });
-    expect((get(session)!.draft.tabs[0].root.children[1] as any).display).toBe('collapsed');
+    expect((get(session)!.draft.tabs[0].items[1] as any).display).toBe('collapsed');
   });
 });
 

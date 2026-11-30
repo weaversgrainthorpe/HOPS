@@ -63,9 +63,9 @@ function doc(extra: Partial<Config> = {}): Config {
 		schemaVersion: 3,
 		dashboards: [{
 			id: 'd', name: 'D', path: '/d', revision: 1,
-			tabs: [{ id: 't', name: 'T', root: { columns: 24, children: [
+			tabs: [{ id: 't', name: 'T', items: [
 				{ kind: 'tile', id: 'a', name: 'a', url: 'http://x', placement: { x: 0, y: 0, w: 2, h: 2 } } as unknown as LayoutNode
-			] } }]
+			] }]
 		}],
 		...extra
 	} as Config;

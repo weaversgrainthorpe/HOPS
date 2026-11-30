@@ -16,7 +16,7 @@ import DragLayer from './DragLayer.svelte';
 import { drag, dragSource, resetDragForTests, setDragEnv } from './dragController';
 
 // The ghost of a group drag: two still layers behind it and a count (Task 6, moment 4).
-const GRID = containerMetrics({ columns: 48, children: [] }, 1200);
+const GRID = containerMetrics(48, 1200);
 let frames: FrameRequestCallback[] = [];
 const flush = () => {
   const f = frames;

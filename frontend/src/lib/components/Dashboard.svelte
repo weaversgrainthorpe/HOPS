@@ -112,9 +112,8 @@
   const layoutTab = $derived(dashboard.tabs.find((t) => t.id === activeTabId));
   // "Add to HOPS" proposes the dashboard and tab this browser last showed (a per-browser convenience).
   $effect(() => writeLastViewed({ dashboardId: dashboard.id, ...(activeTabId ? { tabId: activeTabId } : {}) }));
-  /** A tab the renderer can draw: it has a root container with a children list. */
-  const drawable = (t: LayoutTab | undefined): t is LayoutTab =>
-    !!t && !!t.root && typeof t.root === 'object' && Array.isArray(t.root.children);
+  /** A tab the renderer can draw: it has a list of items. */
+  const drawable = (t: LayoutTab | undefined): t is LayoutTab => !!t && Array.isArray(t.items);
   const draftTab = $derived<LayoutTab | undefined>(draft?.tabs.find((t) => t.id === activeTabId));
 
   // A reload, entering edit mode, or any new tabs array keeps the ACTIVE TAB

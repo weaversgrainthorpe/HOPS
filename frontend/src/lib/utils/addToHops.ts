@@ -4,7 +4,7 @@
 // parameters only prefill the form. Nothing is created until a signed-in user clicks Add (which
 // saves through the normal dashboard save, with CSRF). Every parameter is untrusted text: shown
 // as text, capped, and the address and icon must be http(s).
-import type { Container, LayoutDashboard } from '$lib/types/layout';
+import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
 export const NAME_MAX = 100;
 export const URL_MAX = 2048;
@@ -93,15 +93,15 @@ export function parseAddParams(p: URLSearchParams): AddParams {
 export function foldersOf(d: LayoutDashboard, tabId: string): { id: string; label: string }[] {
 	const tab = d.tabs.find((t) => t.id === tabId);
 	const out: { id: string; label: string }[] = [];
-	const walk = (c: Container | undefined, path: string[]) => {
-		for (const n of Array.isArray(c?.children) ? c!.children : []) {
+	const walk = (items: LayoutNode[] | undefined, path: string[]) => {
+		for (const n of Array.isArray(items) ? items : []) {
 			if (n?.kind !== 'folder') continue;
 			const p = [...path, n.name || 'Unnamed folder'];
 			out.push({ id: n.id, label: p.join(' › ') });
-			walk(n.content, p);
+			walk(n.content?.children, p);
 		}
 	};
-	walk(tab?.root, []);
+	walk(tab?.items, []);
 	return out;
 }
 
@@ -114,16 +114,16 @@ export function treePlace(d: LayoutDashboard, tabId: string, folderId?: string):
 	const tab = d.tabs.find((t) => t.id === tabId);
 	if (!tab) return { expanded: [`d:${d.id}`], chosen: '' };
 	if (!folderId) return { expanded: [`d:${d.id}`], chosen: `t:${d.id}:${tabId}` };
-	const path = (c: Container | undefined, trail: string[]): string[] | null => {
-		for (const n of Array.isArray(c?.children) ? c!.children : []) {
+	const path = (items: LayoutNode[] | undefined, trail: string[]): string[] | null => {
+		for (const n of Array.isArray(items) ? items : []) {
 			if (n?.kind !== 'folder') continue;
 			if (n.id === folderId) return trail;
-			const deeper = path(n.content, [...trail, `f:${d.id}:${n.id}`]);
+			const deeper = path(n.content?.children, [...trail, `f:${d.id}:${n.id}`]);
 			if (deeper) return deeper;
 		}
 		return null;
 	};
-	const above = path(tab.root, []);
+	const above = path(tab.items, []);
 	if (!above) return { expanded: [`d:${d.id}`], chosen: `t:${d.id}:${tabId}` };
 	return { expanded: [...expanded, ...above], chosen: `f:${d.id}:${folderId}` };
 }

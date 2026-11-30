@@ -33,18 +33,18 @@ function home(): LayoutDashboard {
   return {
     id: 'd', name: 'D', path: '/d', position: 0, revision: 7,
     tabs: [
-      { id: 't1', name: 'One', root: { columns: 48, children: [
+      { id: 't1', name: 'One', items: [
         tile('a', p(0, 0)), tile('b', p(2, 0)),
         folder('f1', p(0, 4, 8, 6), [tile('x')]),
         folder('src', p(10, 4, 8, 6), [tile('s1'), folder('deep', undefined, [tile('s2')])])
-      ] } },
-      { id: 't2', name: 'Two', root: { columns: 48, children: [] } }
+      ] },
+      { id: 't2', name: 'Two', items: [] }
     ]
   };
 }
 function other(): LayoutDashboard {
   return { id: 'o', name: 'O', path: '/o', position: 0, revision: 3, tabs: [
-    { id: 'ot', name: 'OT', root: { columns: 48, children: [tile('o1', p(0, 0))] } }
+    { id: 'ot', name: 'OT', items: [tile('o1', p(0, 0))] }
   ] };
 }
 const doc = (): LayoutDoc => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [home(), other()] });
@@ -60,13 +60,13 @@ const kidsOf = (folderId: string): LayoutNode[] => {
     }
     return undefined;
   };
-  for (const t of draft().tabs) { const f = walk(t.root.children); if (f) return f.content.children; }
+  for (const t of draft().tabs) { const f = walk(t.items); if (f) return f.content.children; }
   throw new Error('no folder ' + folderId);
 };
 const allIds = (d: LayoutDashboard) => {
   const out: string[] = [];
   const walk = (c: LayoutNode[]) => c.forEach((n) => { out.push(n.id); if (n.kind === 'folder') walk(n.content.children); });
-  d.tabs.forEach((t) => walk(t.root.children));
+  d.tabs.forEach((t) => walk(t.items));
   return out;
 };
 
@@ -93,7 +93,7 @@ describe('copy then paste', () => {
     expect(copy.kind).toBe('folder');
     expect(copy.id).not.toBe('src');
     const before = new Set(allIds(home()).concat(allIds(other())));
-    const copiedIds = allIds({ ...home(), tabs: [{ id: 'x', name: 'x', root: { columns: 8, children: [copy] } }] });
+    const copiedIds = allIds({ ...home(), tabs: [{ id: 'x', name: 'x', items: [copy] }] });
     expect(copiedIds).toHaveLength(4); // folder + s1 + deep + s2
     for (const id of copiedIds) expect(before.has(id)).toBe(false);
     // The original is still there; the copy has no placement inside the folder.
@@ -111,7 +111,7 @@ describe('copy then paste', () => {
     toggleNode('b', true);
     copySelection();
     await pasteInto({ tabId: 't2' });
-    const kids = draft().tabs[1].root.children;
+    const kids = draft().tabs[1].items;
     expect(kids.map((k) => k.placement)).toEqual([p(0, 0), p(2, 0)]);
   });
 
@@ -146,25 +146,25 @@ describe('copy then paste', () => {
     toggleNode('a', false);
     copySelection();
     await pasteInto({ tabId: 't1' }, { x: 36, y: 0 });
-    const kids = draft().tabs[0].root.children;
+    const kids = draft().tabs[0].items;
     expect(kids[kids.length - 1].placement).toEqual(p(18, 0));
     await pasteInto({ tabId: 't1' }, { x: 0, y: 0 }); // taken by a
-    const k2 = draft().tabs[0].root.children;
+    const k2 = draft().tabs[0].items;
     expect(k2[k2.length - 1].placement).toEqual(p(4, 0));
   });
 
   it('a collapsed folder\'s reserved footprint counts as taken', async () => {
     config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [{
-      ...home(), tabs: [{ id: 't1', name: 'One', root: { columns: 8, children: [
+      ...home(), tabs: [{ id: 't1', name: 'One', items: [
         { ...folder('c', p(0, 0, 4, 4), []), display: 'collapsed' }, tile('a', p(0, 4))
-      ] } }]
+      ] }]
     }] } as unknown as Config);
     begin('d');
     toggleNode('a', false);
     copySelection();
     await pasteInto({ tabId: 't1' }, { x: 4, y: 4 }); // inside c's reserved cells
-    const kids = draft().tabs[0].root.children;
-    expect(kids[kids.length - 1].placement).toEqual(p(2, 4));
+    const kids = draft().tabs[0].items;
+    expect(kids[kids.length - 1].placement).toEqual(p(4, 0)); // the first free cell, just right of c's footprint
   });
 });
 
@@ -195,7 +195,7 @@ describe('copy and paste of many (the ticked row)', () => {
     const steps = get(session)!.undo.length;
     expect(await pasteInto({ tabId: 't1' }, { x: 0, y: 0 })).toBe(true); // the first cell is taken
     expect(get(session)!.undo.length).toBe(steps + 1);
-    const kids = draft().tabs[0].root.children;
+    const kids = draft().tabs[0].items;
     expect(kids).toHaveLength(8);
     const pls = kids.map((k) => k.placement!);
     for (let i = 0; i < pls.length; i++)
@@ -213,7 +213,7 @@ describe('copy and paste of many (the ticked row)', () => {
     expect(copySelection()).toBe(true);
     expect(get(nodeClipboard)!.nodes.map((n) => n.id)).toEqual(['a', 'src']);
     await pasteInto({ tabId: 't2' });
-    const kids = draft().tabs[1].root.children;
+    const kids = draft().tabs[1].items;
     expect(kids.map((k) => k.name)).toEqual(['a', 'src']);
     expect((kids[1] as FolderNode).content.children.map((n) => n.name)).toEqual(['s1', 'deep']);
   });
@@ -226,7 +226,7 @@ describe('copy and paste of many (the ticked row)', () => {
     copySelection();
     clearSelection();
     await pasteInto({ tabId: 't2' });
-    const pasted = draft().tabs[1].root.children.map((k) => k.id);
+    const pasted = draft().tabs[1].items.map((k) => k.id);
     expect(pasted).toHaveLength(3);
     expect([...get(selectedNodes)]).toEqual(pasted);
     expect(get(ticking)).toBe(true); // the ticked row shows with the pasted items
@@ -343,7 +343,7 @@ describe('cut then paste', () => {
     expect(cutSelection()).toBe(true);
     await pasteInto({ tabId: 't1', folderId: 'f1' });
     expect(kidsOf('f1').map((n) => n.id)).toEqual(['x', 'a']);
-    expect(draft().tabs[0].root.children.some((n) => n.id === 'a')).toBe(false);
+    expect(draft().tabs[0].items.some((n) => n.id === 'a')).toBe(false);
     expect(get(nodeClipboard)).toBeNull();
     expect(api.transferNodes).not.toHaveBeenCalled();
   });
@@ -362,7 +362,7 @@ describe('cut then paste', () => {
     toggleNode('deep', false);
     expect(cutSelection()).toBe(true);
     await pasteInto({ tabId: 't2' });
-    const pasted = draft().tabs[1].root.children.find((n) => n.id === 'deep') as FolderNode;
+    const pasted = draft().tabs[1].items.find((n) => n.id === 'deep') as FolderNode;
     expect(pasted.display).toBe('collapsed');
     expect(get(folderViewFor('d'))).toEqual({ f1: 'collapsed' });
     expect(get(folderNavFor('d'))).toEqual({ page: {} });
@@ -407,10 +407,10 @@ describe('across dashboards', () => {
     const fresh: LayoutDoc = {
       schemaVersion: 3, layoutVersion: 3,
       dashboards: [
-        { ...home(), revision: 8, tabs: [{ ...home().tabs[0], root: { columns: 48, children: [
-          ...home().tabs[0].root.children, tile('o1', p(4, 0))
-        ] } }, home().tabs[1]] },
-        { ...other(), revision: 4, tabs: [{ id: 'ot', name: 'OT', root: { columns: 48, children: [] } }] }
+        { ...home(), revision: 8, tabs: [{ ...home().tabs[0], items: [
+          ...home().tabs[0].items, tile('o1', p(4, 0))
+        ] }, home().tabs[1]] },
+        { ...other(), revision: 4, tabs: [{ id: 'ot', name: 'OT', items: [] }] }
       ]
     };
     vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 4, targetRevision: 8, layout: fresh });
@@ -421,7 +421,7 @@ describe('across dashboards', () => {
     });
     const s = get(session)!;
     expect(s.baseRevision).toBe(8);
-    expect(s.draft.tabs[0].root.children.some((n) => n.id === 'o1')).toBe(true);
+    expect(s.draft.tabs[0].items.some((n) => n.id === 'o1')).toBe(true);
     expect(get(dirty)).toBe(false);
     expect(get(nodeClipboard)?.mode).toBe('copy');
   });
@@ -493,7 +493,7 @@ describe('paste of a copy uses the snapshot taken at Copy time', () => {
     copySelection();
     apply('Delete', (d) => deleteNodes(d, ['src']));
     expect(await pasteInto({ tabId: 't2' })).toBe(true);
-    const pasted = draft().tabs[1].root.children[0] as FolderNode;
+    const pasted = draft().tabs[1].items[0] as FolderNode;
     expect(pasted.name).toBe('src');
     expect(pasted.id).not.toBe('src');
     expect(pasted.content.children).toHaveLength(2);
@@ -506,7 +506,7 @@ describe('paste of a copy uses the snapshot taken at Copy time', () => {
     copySelection();
     apply('Rename', (d) => updateNode(d, 'a', { name: 'edited later' } as Partial<LayoutNode>));
     await pasteInto({ tabId: 't2' });
-    expect(draft().tabs[1].root.children[0].name).toBe('a');
+    expect(draft().tabs[1].items[0].name).toBe('a');
   });
 
   it('a cut whose original is gone stays refused with a toast', async () => {
@@ -540,7 +540,7 @@ describe('paste of a copy uses the snapshot taken at Copy time', () => {
     toggleNode('deep', false);
     copySelection();
     await pasteInto({ tabId: 't2' });
-    const pasted = draft().tabs[1].root.children[0] as FolderNode;
+    const pasted = draft().tabs[1].items[0] as FolderNode;
     expect(pasted.display).toBe('collapsed');
     expect(pasted.placement).toEqual(p(0, 0, 6, 4));
     expect('placement' in pasted.content.children[0]).toBe(false);

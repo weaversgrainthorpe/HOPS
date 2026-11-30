@@ -547,10 +547,10 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 			...(over.dashBg ? { background: over.dashBg } : {}),
 			tabs: [{
 				id: 't1', name: 'Media', background: over.tabBg ?? { type: 'image', value: A },
-				root: { columns: 24, children: over.noFolder ? [] : [{
+				items: over.noFolder ? [] : [{
 					id: 'f1', kind: 'folder', name: 'Services', placement: { x: 0, y: 0, w: 8, h: 6 },
 					background: over.folderBg ?? { type: 'image', value: A }, content: { children: [] }
-				}] }
+				}]
 			}]
 		}]
 	});
@@ -596,7 +596,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		expect([id, rev]).toEqual(['d1', 4]);
 		expect(sent.tabs[0].background).toEqual({ type: 'image', value: GRID });
 		// Only the tab's background changed; the folder's is untouched.
-		expect(sent.tabs[0].root.children[0].background).toEqual({ type: 'image', value: A });
+		expect(sent.tabs[0].items[0].background).toEqual({ type: 'image', value: A });
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tab background' })).toBeNull());
 		// Where backgrounds are used is read again.
 		await waitFor(() => expect(api.getBackgroundUsage.mock.calls.length).toBe(reads + 1));
@@ -612,7 +612,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
 		const [, sent, rev] = api.saveDashboardV3.mock.calls[0];
 		expect(rev).toBe(4);
-		expect(sent.tabs[0].root.children[0].background).toMatchObject({ type: 'image', value: GRID });
+		expect(sent.tabs[0].items[0].background).toMatchObject({ type: 'image', value: GRID });
 		expect(sent.tabs[0].background).toEqual({ type: 'image', value: A });
 		// The saved dashboard is what this page holds now (no edit session was opened).
 		expect((get(config) as { dashboards: { revision: number }[] }).dashboards[0].revision).toBe(5);

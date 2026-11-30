@@ -40,12 +40,12 @@ import type { LayoutDashboard } from '$lib/types/layout';
 
 const home = (): LayoutDashboard => ({
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 2, 
-  tabs: [{ id: 't1', name: 'Main', root: { columns: 24, children: [] } }]
+  tabs: [{ id: 't1', name: 'Main', items: [] }]
 });
 // The Showcase: a free-layout dashboard (once "view-only (v3)"); now a dashboard like any other.
 const showcase = (): LayoutDashboard => ({
   id: 'v3d', name: 'Fancy', path: '/fancy', position: 1, revision: 6, 
-  tabs: [{ id: 'ft', name: 'Free', root: { columns: 24, children: [] } }]
+  tabs: [{ id: 'ft', name: 'Free', items: [] }]
 });
 const doc = (...ds: LayoutDashboard[]) => ({ schemaVersion: 3 as const, layoutVersion: 3, dashboards: ds });
 const noOverrides = {
@@ -258,7 +258,7 @@ describe('DashboardList delete while the dashboard is being edited (audit #4)', 
 // list Tab order uses, with one Save. Every other row button still works straight away.
 describe('DashboardList: the list orders the dashboards (one Save)', () => {
   const d = (id: string, name: string, order: number): LayoutDashboard => ({
-    id, name, path: `/${id}`, position: order, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children: [] } }]
+    id, name, path: `/${id}`, position: order, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', items: [] }]
   });
   // Stored order: Zeta, alpha, Beta 10, Beta 2.
   const FOUR = () => [d('z', 'Zeta', 0), d('a', 'alpha', 1), d('b10', 'Beta 10', 2), d('b2', 'Beta 2', 3)];
@@ -501,7 +501,7 @@ describe('DashboardList: the list orders the dashboards (one Save)', () => {
 // dashboard, names it by the copy rule and puts it right after the original.
 describe('DashboardList: Duplicate a whole dashboard', () => {
   const d = (id: string, name: string, order: number): LayoutDashboard => ({
-    id, name, path: `/${id}`, position: order, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children: [] } }]
+    id, name, path: `/${id}`, position: order, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', items: [] }]
   });
   const rows = () => [...document.querySelectorAll('[data-dashboard-row]')].map((r) => r.getAttribute('data-dashboard-row'));
   const dup = () => vi.mocked(api.duplicateDashboard);
@@ -646,7 +646,7 @@ describe('DashboardList: Open', () => {
 // bar's Delete, off with its reason while one of them has unsaved changes in this browser.
 describe('DashboardList: delete the ticked dashboards', () => {
   const d = (id: string, name: string, order: number): LayoutDashboard => ({
-    id, name, path: `/${id}`, position: order, revision: order + 3, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children: [] } }]
+    id, name, path: `/${id}`, position: order, revision: order + 3, tabs: [{ id: `${id}-t`, name: 'Main', items: [] }]
   });
   const FOUR = () => [d('z', 'Zeta', 0), d('a', 'alpha', 1), d('b10', 'Beta 10', 2), d('b2', 'Beta 2', 3)];
   const rows = () => [...document.querySelectorAll('[data-dashboard-row]')].map((r) => r.getAttribute('data-dashboard-row'));
@@ -914,7 +914,7 @@ describe('DashboardList: delete the ticked dashboards', () => {
 describe('DashboardList: Tab order is a dialog over the list', () => {
   const two = (): LayoutDashboard => ({
     id: 'd2', name: 'Two tabs', path: '/two', position: 0, revision: 3, 
-    tabs: [{ id: 'a', name: 'Alpha', root: { columns: 24, children: [] } }, { id: 'b', name: 'Beta', root: { columns: 24, children: [] } }]
+    tabs: [{ id: 'a', name: 'Alpha', items: [] }, { id: 'b', name: 'Beta', items: [] }]
   });
   const dashRow = (name: string) => within(screen.getByText(name).closest('[data-dashboard-row]') as HTMLElement);
   beforeEach(() => {
@@ -981,7 +981,7 @@ describe('DashboardList: Tab order is a dialog over the list', () => {
 // one page list left: the dashboard order. The leave prompt's Save is the list's Save (reorderDashboards).
 describe('DashboardList: leaving with an unsaved dashboard order', () => {
   const d = (id: string, name: string, order: number): LayoutDashboard => ({
-    id, name, path: `/${id}`, position: order, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children: [] } }]
+    id, name, path: `/${id}`, position: order, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', items: [] }]
   });
   const FOUR = () => [d('z', 'Zeta', 0), d('a', 'alpha', 1), d('b10', 'Beta 10', 2), d('b2', 'Beta 2', 3)];
   const rows = () => [...document.querySelectorAll('[data-dashboard-row]')].map((r) => r.getAttribute('data-dashboard-row'));

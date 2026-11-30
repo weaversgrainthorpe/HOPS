@@ -1,4 +1,4 @@
-import type { LayoutDoc, LayoutDashboard, LayoutNode, Container, TileNode } from '$lib/types/layout';
+import type { LayoutDoc, LayoutDashboard, LayoutNode, TileNode } from '$lib/types/layout';
 
 /**
  * Duplicate finder: tiles that point at the same address. The address is compared after
@@ -69,18 +69,18 @@ export interface TileAt {
 export function eachTile(doc: LayoutDoc | null | undefined, fn: (t: TileAt) => void): void {
   for (const d of doc?.dashboards ?? []) {
     for (const t of d.tabs ?? []) {
-      const walk = (c: Container | undefined, chain: Array<{ id: string; name: string }>) => {
-        const kids = Array.isArray(c?.children) ? c!.children : [];
+      const walk = (items: LayoutNode[] | undefined, chain: Array<{ id: string; name: string }>) => {
+        const kids = Array.isArray(items) ? items : [];
         for (const n of kids) {
           if (!n || typeof n !== 'object') continue;
           if (n.kind === 'folder') {
-            walk(n.content, [...chain, { id: n.id, name: typeof n.name === 'string' ? n.name : '' }]);
+            walk(n.content?.children, [...chain, { id: n.id, name: typeof n.name === 'string' ? n.name : '' }]);
           } else if (n.kind === 'tile') {
             fn({ tile: n, dashboard: d, tabId: t.id, tabName: t.name, folders: chain });
           }
         }
       };
-      walk(t.root, []);
+      walk(t.items, []);
     }
   }
 }
@@ -118,13 +118,10 @@ export function findDuplicates(doc: LayoutDoc | null | undefined): DupReport {
 
 /** A copy of the dashboard without the tiles whose ids are given (any tab, any folder depth). */
 export function removeTiles(d: LayoutDashboard, ids: ReadonlySet<string>): LayoutDashboard {
-  const prune = (c: Container): Container => ({
-    ...c,
-    children: (c.children ?? [])
-      .filter((n) => !(n.kind === 'tile' && ids.has(n.id)))
-      .map((n): LayoutNode => (n.kind === 'folder' ? { ...n, content: prune(n.content) } : n))
-  });
-  return { ...d, tabs: d.tabs.map((t) => ({ ...t, root: prune(t.root) })) };
+  const prune = (items: LayoutNode[] | undefined): LayoutNode[] => (items ?? [])
+    .filter((n) => !(n.kind === 'tile' && ids.has(n.id)))
+    .map((n): LayoutNode => (n.kind === 'folder' ? { ...n, content: { ...n.content, children: prune(n.content?.children) } } : n));
+  return { ...d, tabs: d.tabs.map((t) => ({ ...t, items: prune(t.items) })) };
 }
 
 /** How far apart two copies may be and still be shown together. */

@@ -95,25 +95,25 @@ describe('notCheckedText', () => {
 describe('watchTiles', () => {
   const dash = {
     id: 'd', name: 'D', path: '/d', revision: 3,
-    tabs: [{ id: 't', name: 'Main', root: { columns: 48, children: [
+    tabs: [{ id: 't', name: 'Main', items: [
       { kind: 'tile', id: 'a', name: 'A', url: 'http://a.example.lan' },
       { kind: 'tile', id: 'b', name: 'B', url: 'http://b.example.lan', statusCheck: { type: 'http', enabled: false, interval: 5, upCodes: '200-299' } },
       { kind: 'folder', id: 'f', name: 'F', display: 'expanded', content: { children: [
         { kind: 'tile', id: 'c', name: 'C', url: 'http://c.example.lan' }
       ] } }
-    ] } }]
+    ] }]
   } as unknown as LayoutDashboard;
 
   it('turns On the ticked tiles at any depth, keeps their rules, leaves others alone', () => {
     const { dashboard, found } = watchTiles(dash, new Set(['b', 'c', 'gone']));
     expect([...found].sort()).toEqual(['b', 'c']);
-    const kids = dashboard.tabs[0].root.children as unknown as Array<Record<string, unknown>>;
+    const kids = dashboard.tabs[0].items as unknown as Array<Record<string, unknown>>;
     expect(kids[0].statusCheck).toBeUndefined();
     expect(kids[1].statusCheck).toEqual({ type: 'http', enabled: true, interval: 5, upCodes: '200-299' });
     const inner = (kids[2].content as { children: Array<Record<string, unknown>> }).children[0];
     expect(inner.statusCheck).toEqual({ type: 'http', enabled: true, interval: 60 });
     // The original is untouched.
-    expect((dash.tabs[0].root.children[1] as unknown as { statusCheck: { enabled: boolean } }).statusCheck.enabled).toBe(false);
+    expect((dash.tabs[0].items[1] as unknown as { statusCheck: { enabled: boolean } }).statusCheck.enabled).toBe(false);
   });
 });
 

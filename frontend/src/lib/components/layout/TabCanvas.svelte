@@ -1,7 +1,7 @@
 <script lang="ts">
   import { setContext, untrack } from 'svelte';
-  import type { Container, FolderNode, LayoutDashboard, LayoutDoc, LayoutTab } from '$lib/types/layout';
-  import { containerMetrics, phoneMetrics, planCanvas, rootBoxWidthPx } from '$lib/layout/geometry';
+  import type { FolderNode, LayoutDashboard, LayoutDoc, LayoutNode, LayoutTab } from '$lib/types/layout';
+  import { ROOT_COLUMNS, containerMetrics, phoneMetrics, planCanvas, rootBoxWidthPx } from '$lib/layout/geometry';
   import { layoutDoc, layoutStale } from '$lib/stores/config';
   import { toast } from '$lib/stores/toast';
   import { editMode } from '$lib/stores/editMode';
@@ -114,15 +114,15 @@
   );
   const savedDisplay = $derived.by(() => {
     const m = new Map<string, FolderNode['display']>();
-    const walk = (c: Container | undefined) => {
-      for (const n of Array.isArray(c?.children) ? c!.children : []) {
+    const walk = (items: LayoutNode[] | undefined) => {
+      for (const n of Array.isArray(items) ? items : []) {
         if (n && (n as { kind?: unknown }).kind === 'folder') {
           m.set((n as FolderNode).id, (n as FolderNode).display);
-          walk((n as FolderNode).content);
+          walk((n as FolderNode).content?.children);
         }
       }
     };
-    walk(tab.root);
+    walk(tab.items);
     return m;
   });
   setContext<FolderViewContext>(FOLDER_VIEW_CONTEXT, {
@@ -130,10 +130,10 @@
     remembered: (id) => remembered[id],
     saved: (id) => savedDisplay.get(id)
   });
-  const plan = $derived(planCanvas(width, viewTab));
+  const plan = $derived(planCanvas(width));
   // The root's sizes: one source (geometry.containerMetrics), recomputed per width change only. On a phone
   // the tab is phoneColumns cells across (ruling 7; Task 7: phones keep sizes).
-  const metrics = $derived(plan.kind === 'stacked' ? phoneMetrics(width) : containerMetrics(viewTab.root, rootBoxWidthPx(plan, viewTab)));
+  const metrics = $derived(plan.kind === 'stacked' ? phoneMetrics(width) : containerMetrics(ROOT_COLUMNS, rootBoxWidthPx(plan)));
   // Editing on a phone (stacked plan, once measured): the toolbar says resizing needs more room.
   const stacked = $derived(width > 0 && plan.kind === 'stacked');
   $effect(() => {
@@ -156,7 +156,7 @@
   {#if $layoutStale}
     <div role="status" class="refreshing">Refreshing layout…</div>
   {:else if width > 0}
-    <ContainerView container={viewTab.root} {metrics} {plan} {dashboard} tab={viewTab} folderChain={[]} {editing} />
+    <ContainerView items={viewTab.items} {metrics} {plan} {dashboard} tab={viewTab} folderChain={[]} {editing} />
   {/if}
 </div>
 

@@ -35,10 +35,10 @@ beforeEach(() => {
     schemaVersion: 3,
     dashboards: [{
       id: 'd1', name: 'Home', path: '/h', position: 0, revision: 1,
-      tabs: [{ id: 't1', name: 'Main', root: { columns: 24, children: [
+      tabs: [{ id: 't1', name: 'Main', items: [
         { kind: 'folder', id: 'f1', name: 'Media', display: 'expanded', placement: { x: 0, y: 0, w: 2, h: 2 },
           content: { children: [] } }
-      ] } }]
+      ] }]
     }]
   });
 });

@@ -40,9 +40,9 @@ beforeEach(() => {
   resetEditor();
   resetOpenInPlaceForTests();
   resetDragForTests();
-  setLayout([{ id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [
+  setLayout([{ id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [{ id: 't1', name: 'Main', items: [
     folder('F', p(0, 0, 12, 8), [tile('k1'), folder('S', undefined, [tile('z')], { display: 'collapsed' }), tile('k2')])
-  ] } }] }]);
+  ] }] }]);
   startSession();
   setActiveTab('t1');
   setDragEnv({

@@ -15,10 +15,10 @@ import {
   updateNode, updateTab
 } from './treeOps';
 import type {
-  Container, FolderNode, ItemSize, LayoutDashboard, LayoutDoc, LayoutNode, LayoutTab, Placement, TileNode
+  FolderNode, ItemSize, LayoutDashboard, LayoutDoc, LayoutNode, LayoutTab, Placement, TileNode
 } from '$lib/types/layout';
 import type { Background, HeaderConfig } from '$lib/types';
-import { SHAPE_CREATED, defaultFolderBox, SIZE_LABELS, isPlaced, isWideNote, sizeOf, sizeSpan, tabSpan } from '$lib/layout/geometry';
+import { SHAPE_CREATED, defaultFolderBox, isPlaced, isWideNote, sizeOf, sizeSpan, tabSpan } from '$lib/layout/geometry';
 import { itemSizingOf } from '$lib/layout/inPlace';
 import { noteFitRows } from '$lib/layout/noteFit';
 import { lastCellPx } from '$lib/layout/canvasWidth';
@@ -55,17 +55,17 @@ export function currentDraft(): LayoutDashboard | null {
 /** Every id in the document: all dashboards in the stored layout plus the draft. */
 export function documentIds(): Set<string> {
   const out = new Set<string>();
-  const walk = (c: Container | undefined) => {
-    for (const n of Array.isArray(c?.children) ? c!.children : []) {
+  const walk = (items: LayoutNode[] | undefined) => {
+    for (const n of Array.isArray(items) ? items : []) {
       if (!n || typeof n.id !== 'string') continue;
       out.add(n.id);
-      if (n.kind === 'folder') walk(n.content);
+      if (n.kind === 'folder') walk(n.content?.children);
     }
   };
   const addDash = (d: LayoutDashboard) => {
     for (const t of Array.isArray(d.tabs) ? d.tabs : []) {
       out.add(t.id);
-      walk(t.root);
+      walk(t.items);
     }
   };
   for (const d of get(layoutDoc)?.dashboards ?? []) addDash(d);
@@ -127,35 +127,15 @@ export function sizeTarget(d: LayoutDashboard, id: string, size: unknown): SizeR
     }
     const r = resolveContainer(d, to);
     const span = sizeSpan(size);
-    if (span > r.columns) return { kind: 'invalid', reason: tooNarrow(size, r.columns) };
     const cur = n.placement as Placement;
     const x = Math.min(Math.max(0, Math.floor(cur.x)), r.columns - span);
     const at: Placement = { x, y: Math.max(0, Math.floor(cur.y)), w: span, h: span };
     if (cur.z !== undefined) at.z = cur.z;
-    const push = pushAside(r.container, new Set([id]), at);
+    const push = pushAside(r.items, new Set([id]), at);
     placeNode(updateNode(d, id, { size: sizeOf(size) } as Partial<LayoutNode>), id, at, push); // the very op the commit runs
     return { kind: 'size', id, at, push };
   } catch (e) {
     return { kind: 'invalid', reason: e instanceof Error && e.message ? e.message : "That size isn't possible here." };
-  }
-}
-
-function sizeName(size: unknown): string {
-  return SIZE_LABELS[sizeOf(size)];
-}
-
-function tooNarrow(size: unknown, columns: number): string {
-  return `There isn't room for a ${sizeName(size)} tile here: this tab is only ${columns} column${columns === 1 ? '' : 's'} wide.`;
-}
-
-/** Why a NEW tile of `size` can't go in `to` (too narrow), or null. A folder takes any size. */
-export function newTileSizeProblem(d: LayoutDashboard, to: ContainerRef, size: unknown): string | null {
-  try {
-    const r = resolveContainer(d, to);
-    if (r.kind === 'folder') return null;
-    return sizeSpan(size) > r.columns ? tooNarrow(size, r.columns) : null;
-  } catch (e) {
-    return e instanceof Error && e.message ? e.message : "That size isn't possible here.";
   }
 }
 
@@ -183,9 +163,9 @@ export function placementsFor(
 ): Placement[] {
   const r = resolveContainer(d, to);
   if (r.kind === 'folder') return [];
-  const work: Container = { columns: r.columns, children: [...r.container.children] };
+  const work: LayoutNode[] = [...r.items];
   const bottom = Math.ceil(
-    work.children.filter((n) => isPlaced(n)).reduce((m, n) => Math.max(m, n.placement!.y + n.placement!.h), 0)
+    work.filter((n) => isPlaced(n)).reduce((m, n) => Math.max(m, n.placement!.y + n.placement!.h), 0)
   );
   const out: Placement[] = [];
   nodes.forEach((n, i) => {
@@ -208,7 +188,7 @@ export function placementsFor(
       at.h = h;
     }
     out.push(at);
-    work.children.push({ kind: 'tile', id: `\u0000slot-${i}`, placement: at } as unknown as LayoutNode);
+    work.push({ kind: 'tile', id: `\u0000slot-${i}`, placement: at } as unknown as LayoutNode);
   });
   return out;
 }
@@ -230,12 +210,12 @@ export function placementsNear(
 ): Placement[] {
   const r = resolveContainer(d, to);
   if (r.kind === 'folder') return [];
-  const work: Container = { columns: r.columns, children: [...r.container.children] };
+  const work: LayoutNode[] = [...r.items];
   const out: Placement[] = [];
   nodes.forEach((n, i) => {
     const { w, h } = sizeFor(n);
     const cw = Math.min(w, r.columns);
-    const bottom = work.children
+    const bottom = work
       .filter((c) => isPlaced(c))
       .reduce((m, c) => Math.max(m, c.placement!.y + c.placement!.h), near.y + near.h);
     let best: Placement | undefined;
@@ -255,7 +235,7 @@ export function placementsNear(
     }
     const at = best ?? { ...firstFreeCell(work, w, h), h };
     out.push(at);
-    work.children.push({ kind: 'tile', id: `\u0000near-${i}`, placement: at } as unknown as LayoutNode);
+    work.push({ kind: 'tile', id: `\u0000near-${i}`, placement: at } as unknown as LayoutNode);
   });
   return out;
 }
@@ -302,15 +282,11 @@ export function tileProblem(t: Partial<TileNode>): string | null {
 }
 
 /**
- * Insert an already-id'd new item into `to` (pure): a tile takes its Size's span on a tab (too
- * narrow a tab refuses, saying why) at `cell` if free, else the first free cell; in a folder it goes
- * at the end of the order (no placement). Shared by addNode and the "Add to HOPS" page.
+ * Insert an already-id'd new item into `to` (pure): a tile takes its Size's span on a tab (every
+ * Size fits across a tab's 48 columns) at `cell` if free, else the first free cell; in a folder it
+ * goes at the end of the order (no placement). Shared by addNode and the "Add to HOPS" page.
  */
 export function insertNew(d: LayoutDashboard, placed: LayoutNode, to: ContainerRef, cell?: Cell): LayoutDashboard {
-  if (placed.kind === 'tile') {
-    const why = newTileSizeProblem(d, to, placed.size);
-    if (why) throw new TreeOpError(why);
-  }
   if (to.folderId !== undefined) return insertNode(d, placed, to, Number.MAX_SAFE_INTEGER);
   const [at] = placementsFor(d, to, [placed], cell);
   return insertNode(d, placed, to, at);
@@ -470,7 +446,7 @@ function refitWideNote(d: LayoutDashboard, id: string): LayoutDashboard {
   const at = resizedPlacement(d, id, n.placement.w, rows);
   const ref = containerOfNode(d, id);
   if (!ref) return d;
-  return placeNode(d, id, at, pushAside(resolveContainer(d, ref).container, new Set([id]), at));
+  return placeNode(d, id, at, pushAside(resolveContainer(d, ref).items, new Set([id]), at));
 }
 
 /**
@@ -541,7 +517,7 @@ export function contentSizeProblem(d: LayoutDashboard, id: string, contentSize: 
 export function findIn(d: LayoutDashboard, id: string): LayoutNode | undefined {
   const loc = locate(d, id);
   if (!loc) return undefined;
-  let list = tabOf(d, loc.tabId)?.root.children ?? [];
+  let list = tabOf(d, loc.tabId)?.items ?? [];
   for (const fid of loc.folderChain) list = (list.find((n) => n.id === fid) as FolderNode).content.children;
   return list[loc.index];
 }
@@ -851,15 +827,12 @@ export function withOwnerBackground(d: LayoutDashboard, owner: BackgroundOwner, 
 
 /** Replace one node anywhere in the draft (tabs and folders, any depth). */
 function mapNode(d: LayoutDashboard, id: string, fn: (n: LayoutNode) => LayoutNode): LayoutDashboard {
-  // A malformed container is passed through untouched (never emptied).
-  const walk = (c: Container): Container => !Array.isArray(c?.children) ? c : ({
-    ...c,
-    children: c.children.map((n) => {
-      if (n?.id === id) return fn(n);
-      return n?.kind === 'folder' && n.content ? { ...n, content: walk(n.content) } : n;
-    })
+  // A malformed list is passed through untouched (never emptied).
+  const walk = (items: LayoutNode[]): LayoutNode[] => !Array.isArray(items) ? items : items.map((n) => {
+    if (n?.id === id) return fn(n);
+    return n?.kind === 'folder' && n.content ? { ...n, content: { ...n.content, children: walk(n.content.children) } } : n;
   });
-  return { ...d, tabs: d.tabs.map((t) => ({ ...t, root: walk(t.root) })) };
+  return { ...d, tabs: d.tabs.map((t) => ({ ...t, items: walk(t.items) })) };
 }
 
 // ---------------------------------------------------------------- dashboard-level (draft)

@@ -34,7 +34,7 @@ const signedOutDoc = vi.hoisted(() => () => ({
 	schemaVersion: 3,
 	signedOutView: true,
 	signedOutButtons: false,
-	dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', root: { columns: 24, children: [] } }] }]
+	dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', items: [] }] }]
 }));
 
 import * as api from '$lib/utils/api';
@@ -56,7 +56,7 @@ function doc(): Config {
 	return {
 		schemaVersion: 3,
 		dashboards: [
-			{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', root: { columns: 24, children: [] } }] }
+			{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', items: [] }] }
 		]
 	} as unknown as Config;
 }
