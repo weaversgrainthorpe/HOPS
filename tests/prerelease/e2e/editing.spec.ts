@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, readDashboard, seedDashboard } from '../helpers';
+import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Editor, in a REAL browser. The jsdom suites stub hit-testing and layout, so they
 // cannot see CSS stacking (tab controls over a tab button), real store wiring (the context menu
@@ -10,86 +11,52 @@ import { getCsrfToken, flourishesDone } from '../helpers';
 //   3. the item context menu's Edit / Move-Copy / Delete for tiles and folders;
 //   plus a plain click on a short tab in edit mode switches tab.
 //
-// Each test imports its own small v3 dashboard (unique ids + path) into the fresh test server.
+// Each test makes its own small dashboard (unique ids + path) in the fresh test server.
 
 let seq = 0;
 
 interface Fixture {
   path: string;
   id: (s: string) => string;
+  /** The dashboard's id, as the server made it. */
+  dash: string;
 }
 
-function placement(x: number, y: number, w = 2, h = 2) {
-  return { x, y, w, h };
-}
-
-// The stored form (layoutVersion 2): 24-column grid tabs, a Medium tile 2 x 2 cells; folder contents
-// are an ordered list with no placements; folders carry size and contentSize.
-/** A tile inside a folder: no placement. */
-function kid(id: string, name: string, order = 0) {
-  return {
-    id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-    openMode: 'newtab', size: 'medium', order
-  };
+// The wire form (data rework §4.1), as the server holds it: a tab's 48-column grid, a Medium tile 4 x 4 cells
+// and placed by its corner only; a folder's items are an ordered list with no placements.
+/** A Medium link tile inside a folder: no placement. */
+function kid(id: string, name: string): WireItem {
+  return { id, kind: 'link', name, icon: 'mdi:lan', link: { url: `https://${name.toLowerCase()}.example.lan/`, statusCheck: false } };
 }
 
 /** A Medium tile on a tab at cell (x, y). */
-function tile(id: string, name: string, x: number, y: number, order: number) {
-  return { ...kid(id, name, order), placement: placement(x, y) };
+function tile(id: string, name: string, x: number, y: number): WireItem {
+  return { ...kid(id, name), placement: { x, y } };
+}
+
+/** A folder on a tab, open or closed, with its box. */
+function folder(id: string, name: string, open: boolean, placement: Required<WireItem>['placement'], items: WireItem[]): WireItem {
+  return { id, kind: 'folder', name, placement, folder: { open, shape: 'rounded', showTitle: true, stopsStatusChecks: false, items } };
 }
 
 async function importFixture(page: Page, context: BrowserContext): Promise<Fixture> {
   const p = `m3e${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'),
-    name: `editing ${p}`,
-    order: 0,
-    path: `/${p}`,
-    revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
+  const tabs: WireTab[] = [
+    {
+      id: id('tab-grid'), name: 'Grid', stopsStatusChecks: false, items: [
+        tile(id('a'), 'Alpha', 0, 0),
+        tile(id('b'), 'Bravo', 4, 0),
+        tile(id('c'), 'Charlie', 8, 0),
+        folder(id('fk'), 'Kept', false, { x: 24, y: 0, w: 12, h: 12 }, [kid(id('k1'), 'Kilo')]),
+        folder(id('fe'), 'Open folder', true, { x: 0, y: 8, w: 24, h: 12 }, [kid(id('e1'), 'Echo')])
+      ]
     },
-    tabs: [
-      {
-        id: id('tab-grid'), name: 'Grid', order: 0,
-        root: {
-          columns: 24,
-          children: [
-            tile(id('a'), 'Alpha', 0, 0, 0),
-            tile(id('b'), 'Bravo', 2, 0, 1),
-            tile(id('c'), 'Charlie', 4, 0, 2),
-            {
-              id: id('fk'), kind: 'folder', name: 'Kept', display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium',
-              showTitle: true, placement: placement(12, 0, 6, 6),
-              content: { children: [kid(id('k1'), 'Kilo')] }
-            },
-            {
-              id: id('fe'), kind: 'folder', name: 'Open folder', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-              showTitle: true, placement: placement(0, 4, 12, 6),
-              content: { children: [kid(id('e1'), 'Echo')] }
-            }
-          ]
-        }
-      },
-      {
-        id: id('tab-two'), name: 'Two', order: 1,
-        root: { columns: 24, children: [tile(id('t1'), 'Tango', 0, 0, 0)] }
-      }
-    ]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'editing.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made = { id: id('dash') };
-  return { path: `/${p}`, id };
+    { id: id('tab-two'), name: 'Two', stopsStatusChecks: false, items: [tile(id('t1'), 'Tango', 0, 0)] }
+  ];
+  const d = await seedDashboard(page, context, `editing ${p}`, `/${p}`, tabs);
+  made = { id: d.id };
+  return { path: d.path, id, dash: d.id };
 }
 
 /** Open the dashboard in edit mode; collects page errors (any is a failure). */
@@ -135,14 +102,9 @@ async function saveDraft(page: Page) {
   await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);
 }
 
-type AnyNode = { id: string; kind: string; name?: string; content?: { children: AnyNode[] } };
-async function storedTabs(page: Page, f: Fixture): Promise<{ id: string; root: { children: AnyNode[] } }[]> {
-  const r = await page.request.get('/api/config');
-  expect(r.status()).toBe(200);
-  const cfg = await r.json();
-  const d = cfg.dashboards.find((x: { id: string }) => x.id === f.id('dash'));
-  expect(d, 'imported dashboard present').toBeTruthy();
-  return d.tabs;
+type AnyNode = { id: string; kind: string; name?: string; folder?: { items: AnyNode[] } };
+async function storedTabs(page: Page, f: Fixture): Promise<{ id: string; items: AnyNode[] }[]> {
+  return (await readDashboard(page, f.dash)).tabs as { id: string; items: AnyNode[] }[];
 }
 
 let made: { id: string } | null = null;
@@ -189,10 +151,10 @@ test.describe('editor in a real browser', () => {
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await expect(dlg).toBeHidden();
     await saveDraft(page);
-    const root = (await storedTabs(page, f))[0].root.children;
+    const root = (await storedTabs(page, f))[0].items;
     const made = root.find((n) => n.kind === 'folder' && n.name === 'Merged');
     expect(made, 'a folder named Merged exists').toBeTruthy();
-    expect(made!.content!.children.map((n) => n.id).sort()).toEqual([f.id('a'), f.id('c')].sort());
+    expect(made!.folder!.items.map((n) => n.id).sort()).toEqual([f.id('a'), f.id('c')].sort());
     expect(errors).toEqual([]);
   });
 
@@ -220,8 +182,8 @@ test.describe('editor in a real browser', () => {
     await expect(node(page, f.id('c'))).toBeVisible();
     await saveDraft(page);
     const tabs = await storedTabs(page, f);
-    expect(tabs[1].root.children.map((n) => n.id)).toContain(f.id('c'));
-    expect(tabs[0].root.children.map((n) => n.id)).not.toContain(f.id('c'));
+    expect(tabs[1].items.map((n) => n.id)).toContain(f.id('c'));
+    expect(tabs[0].items.map((n) => n.id)).not.toContain(f.id('c'));
     expect(errors).toEqual([]);
   });
 
@@ -258,7 +220,7 @@ test.describe('editor in a real browser', () => {
     await expect(dlg).toBeHidden();
 
     await saveDraft(page);
-    const root = (await storedTabs(page, f))[0].root.children;
+    const root = (await storedTabs(page, f))[0].items;
     expect(root.find((n) => n.id === f.id('a'))?.name).toBe('Alpha renamed');
     expect(root.find((n) => n.id === f.id('fe'))?.name).toBe('Open renamed');
     expect(root.find((n) => n.id === f.id('fk'))?.name).toBe('Kept renamed');
@@ -330,8 +292,8 @@ test.describe('editor in a real browser', () => {
 
     await saveDraft(page);
     const tabs = await storedTabs(page, f);
-    const t0 = tabs[0].root.children.map((n) => n.id);
-    const t1 = tabs[1].root.children.map((n) => n.id);
+    const t0 = tabs[0].items.map((n) => n.id);
+    const t1 = tabs[1].items.map((n) => n.id);
     expect(t0).not.toContain(f.id('b'));
     expect(t0).not.toContain(f.id('fe'));
     expect(t1).toContain(f.id('c'));
@@ -350,7 +312,7 @@ test.describe('editor in a real browser', () => {
     // The toast's words as they are now (Task 66: double quotes, no full stop).
     await expect(page.getByText('Moved 1 tile out of "Open folder" and deleted the folder')).toBeVisible();
     await saveDraft(page);
-    const t0 = (await storedTabs(page, f))[0].root.children;
+    const t0 = (await storedTabs(page, f))[0].items;
     expect(t0.map((n) => n.id)).toContain(f.id('e1'));
     expect(t0.map((n) => n.id)).not.toContain(f.id('fe'));
     expect(errors).toEqual([]);
@@ -380,39 +342,16 @@ test.describe('editor: dragging into and out of folders', () => {
   async function importFolders(page: Page, context: BrowserContext): Promise<Fixture> {
     const p = `m3f${Date.now().toString(36)}${(seq++).toString(36)}`;
     const id = (s: string) => `${p}-${s}`;
-    const folder = (fid: string, name: string, x: number, inner: ReturnType<typeof kid>) => ({
-      id: fid, kind: 'folder', name, display: 'expanded', shape: 'rounded', showTitle: true, size: 'medium', contentSize: 'medium',
-      placement: placement(x, 4, 10, 6), content: { children: [inner] }
-    });
-    const dash = {
-      id: id('dash'), name: `folders ${p}`, order: 0, path: `/${p}`, revision: 1,
-      settings: {
-        statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-        editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-      },
-      tabs: [{
-        id: id('tab'), name: 'Grid', order: 0,
-        root: {
-          columns: 24,
-          children: [
-            tile(id('a'), 'Alpha', 0, 0, 0), tile(id('b'), 'Bravo', 2, 0, 1), tile(id('c'), 'Charlie', 4, 0, 2),
-            folder(id('f1'), 'One', 0, kid(id('e1'), 'Echo')),
-            folder(id('f2'), 'Two', 12, kid(id('g1'), 'Golf'))
-          ]
-        }
-      }]
-    };
-    const doc = {
-      format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-      config: { layoutVersion: 2, dashboards: [dash] }
-    };
-    const r = await page.request.post('/api/config/import', {
-      headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-      multipart: { file: { name: 'm3f.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-    });
-    expect(r.status(), await r.text()).toBe(200);
-    made = { id: id('dash') };
-    return { path: `/${p}`, id };
+    const tabs: WireTab[] = [{
+      id: id('tab'), name: 'Grid', stopsStatusChecks: false, items: [
+        tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 4, 0), tile(id('c'), 'Charlie', 8, 0),
+        folder(id('f1'), 'One', true, { x: 0, y: 8, w: 20, h: 12 }, [kid(id('e1'), 'Echo')]),
+        folder(id('f2'), 'Two', true, { x: 24, y: 8, w: 20, h: 12 }, [kid(id('g1'), 'Golf')])
+      ]
+    }];
+    const d = await seedDashboard(page, context, `folders ${p}`, `/${p}`, tabs);
+    made = { id: d.id };
+    return { path: d.path, id, dash: d.id };
   }
 
   /** The id of the folder holding `id` in the saved document, or 'canvas' at the tab root. */
@@ -420,12 +359,12 @@ test.describe('editor: dragging into and out of folders', () => {
     const find = (ns: AnyNode[], parent: string): string | null => {
       for (const n of ns) {
         if (n.id === id) return parent;
-        const r = n.content ? find(n.content.children, n.id) : null;
+        const r = n.folder ? find(n.folder.items, n.id) : null;
         if (r) return r;
       }
       return null;
     };
-    return find((await storedTabs(page, f))[0].root.children, 'canvas');
+    return find((await storedTabs(page, f))[0].items, 'canvas');
   }
 
   /** The saved order of folder `folderId`'s items (a folder's content is an ordered list). */
@@ -433,14 +372,14 @@ test.describe('editor: dragging into and out of folders', () => {
     const find = (ns: AnyNode[]): AnyNode | undefined => {
       for (const n of ns) {
         if (n.id === folderId) return n;
-        const r = n.content ? find(n.content.children) : undefined;
+        const r = n.folder ? find(n.folder.items) : undefined;
         if (r) return r;
       }
       return undefined;
     };
-    const folder = find((await storedTabs(page, f))[0].root.children);
+    const folder = find((await storedTabs(page, f))[0].items);
     expect(folder, `folder ${folderId} is saved`).toBeTruthy();
-    return (folder!.content?.children ?? []).map((n) => n.id);
+    return (folder!.folder?.items ?? []).map((n) => n.id);
   }
 
   /** Drag the CENTRE of `id` to (x, y), let the frame resolve, check the highlight is allowed, drop. */

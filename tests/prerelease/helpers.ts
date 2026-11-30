@@ -4,6 +4,8 @@ import { ADMIN_USERNAME, ADMIN_TEST_PASSWORD } from './constants';
 // The editing width's media query, the product's own (Task 109: 719 px and narrower can't edit), so a change to
 // the 720 px rule is followed here too.
 import { EDIT_QUERY } from '../../frontend/src/lib/stores/phoneScreen';
+// The wire form the server reads and saves (data rework §4.1), generated from the Go lists.
+import { READ_FORMAT, type Dashboard as WireDashboard, type Tab as WireTab } from '../../frontend/src/lib/generated/wire';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -509,4 +511,34 @@ export async function visibleWidth(page: Page): Promise<number> {
     probe.remove();
     return w;
   });
+}
+
+/**
+ * A test dashboard made through the routes HOPS's look-only preview opens (phase 3.2): POST /api/dashboards
+ * makes it, then PUT /api/dashboards/{id} saves `tabs` (and `extra`) into it, in the wire form as the server
+ * holds it (generated types). No old-shape fixture and nothing converting one (the no-old-shape rule). Returns
+ * the server's id for the dashboard and its address. Either request failing fails the test, saying why.
+ */
+export async function seedDashboard(
+  page: Page, context: BrowserContext, name: string, urlPath: string, tabs: WireTab[], extra: Partial<WireDashboard> = {}
+): Promise<{ id: string; path: string }> {
+  const headers = { 'X-CSRF-Token': await getCsrfToken(context) };
+  const made = await page.request.post('/api/dashboards', { headers, data: { name, path: urlPath } });
+  expect(made.status(), `create ${name}: ${await made.text()}`).toBe(200);
+  const { id } = (await made.json()) as { id: string };
+  const { display: _d, icons: _i, backgrounds: _b, signedOutView: _s, ...stored } = (await readDashboard(page, id)) as WireDashboard &
+    Record<string, unknown>;
+  const dashboard = { ...stored, ...extra, tabs };
+  const saved = await page.request.put(`/api/dashboards/${encodeURIComponent(id)}`, {
+    headers, data: { format: READ_FORMAT, dashboard, revision: stored.revision }
+  });
+  expect(saved.status(), `save ${name}: ${await saved.text()}`).toBe(200);
+  return { id, path: stored.path };
+}
+
+/** One dashboard as the server sends it (GET /api/config/dashboard/{id}): the wire form, whole. */
+export async function readDashboard(page: Page, id: string): Promise<WireDashboard> {
+  const r = await page.request.get(`/api/config/dashboard/${encodeURIComponent(id)}`);
+  expect(r.status(), `read dashboard ${id}: ${await r.text()}`).toBe(200);
+  return ((await r.json()) as { dashboard: WireDashboard }).dashboard;
 }

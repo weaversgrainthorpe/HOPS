@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, seedDashboard } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 
 // Task 130 (owner 2026-11-22): ONE editing bar, floating at the bottom. The usual row (Add tile … Save) is
 // always there; the ticked row (the ticked items' actions) shows above it only while something is ticked, so
@@ -14,39 +15,22 @@ import { getCsrfToken, flourishesDone } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
+// The wire form (data rework §4.1), as the server holds it: a tab's 48-column grid, a Medium tile 4 x 4 cells
+// and placed by its corner only; a folder's items are an ordered list with no placements.
+type Child = WireItem;
 
-const tile = (id: string, name: string, x: number, y: number): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, placement: { x, y, w: 2, h: 2 }
-});
 const kid = (id: string, name: string): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0
+  id, kind: 'link', name, icon: 'mdi:lan', link: { url: `https://${name.toLowerCase()}.example.lan/`, statusCheck: false }
 });
+const tile = (id: string, name: string, x: number, y: number): Child => ({ ...kid(id, name), placement: { x, y } });
 
 async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[]) {
   const p = `ebar${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `Bar ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: children(id) } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'ebar.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id, dashId: id('dash') };
+  const d = await seedDashboard(page, context, `Bar ${p}`, `/${p}`,
+    [{ id: id('tab'), name: 'Main', stopsStatusChecks: false, items: children(id) }]);
+  made.push(d.id);
+  return { path: d.path, id, dashId: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -98,10 +82,10 @@ for (const { width, theme } of RUNS) {
     // Rows of tiles down to well below the fold, and a folder holding two tiles.
     const f = await importDash(page, context, (id) => {
       const out: Child[] = [
-        { id: id('svc'), kind: 'folder', name: 'Services', display: 'expanded', size: 'medium', contentSize: 'medium',
-          placement: { x: 8, y: 0, w: 8, h: 4 }, content: { children: [kid(id('k1'), 'Kilo'), kid(id('k2'), 'Lima')] } }
+        { id: id('svc'), kind: 'folder', name: 'Services', placement: { x: 16, y: 0, w: 16, h: 8 },
+          folder: { open: true, showTitle: true, stopsStatusChecks: false, items: [kid(id('k1'), 'Kilo'), kid(id('k2'), 'Lima')] } }
       ];
-      for (let r = 0; r < 8; r++) for (let c = 0; c < 4; c++) out.push(tile(id(`t${r}${c}`), `T${r}${c}`, c * 2, r * 2));
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 4; c++) out.push(tile(id(`t${r}${c}`), `T${r}${c}`, c * 4, r * 4));
       return out;
     });
     const errors: string[] = [];
