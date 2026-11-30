@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/svelte';
 import MigrationFailed from './MigrationFailed.svelte';
-import { migrationFailure, migrationFailureKind } from '$lib/stores/config';
+import { migrationFailure, migrationFailureKind, migrationFailureHint } from '$lib/stores/config';
 
 // The page's advice must fit why the migration failed: never claim a backup that wasn't taken.
 describe('MigrationFailed advice', () => {
@@ -9,6 +9,33 @@ describe('MigrationFailed advice', () => {
     cleanup();
     migrationFailure.set(null);
     migrationFailureKind.set('');
+    migrationFailureHint.set('');
+  });
+
+  // The start-up upgrade to the new tables (data rework phase 3.1): its own words (what, the safety backup,
+  // what to do); the technical words only behind Details, for the admin; no other kind's advice.
+  it('a refused or failed upgrade: its own words, the details behind Details', () => {
+    const words = 'The upgrade stopped and changed nothing. A copy of your data from before the upgrade is in the backup ' +
+      'named "Before the upgrade to 3.2.0" on Settings › Backups. Please report the problem, with the Details';
+    migrationFailure.set('row 7: no kind row');
+    migrationFailureKind.set('upgrade');
+    migrationFailureHint.set(words);
+    render(MigrationFailed, { signedIn: true });
+    expect(screen.getByText(words)).toBeTruthy();
+    const details = screen.getByText('Details').closest('details');
+    expect(details?.textContent).toContain('row 7: no kind row');
+    expect(screen.queryByText(/2\.2\.1/)).toBeNull();
+    expect(screen.queryByText(/github\.com\/weaversgrainthorpe/)).toBeNull();
+  });
+
+  it('a refused upgrade, signed out: the words, no details', () => {
+    migrationFailure.set("HOPS couldn't start this dashboard data. Sign in to see why.");
+    migrationFailureKind.set('upgrade');
+    migrationFailureHint.set("This data was last used by a newer HOPS (9.0.0), so this HOPS (3.2.0) didn't change it. Start the newer HOPS again");
+    render(MigrationFailed, {});
+    expect(screen.getByText(/last used by a newer HOPS/)).toBeTruthy();
+    expect(screen.queryByText('Details')).toBeNull();
+    expect(screen.getByText('Sign in to see the details.')).toBeTruthy();
   });
 
   it('a failed conversion: back to 2.2.1 with the pre-v3 backup', () => {

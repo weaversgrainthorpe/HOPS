@@ -35,6 +35,7 @@ func Generate() (map[string]string, error) {
 		"lib/generated/settings.ts":             settingDefinitions,
 		"lib/generated/secrets.ts":              secrets,
 		"lib/generated/limits.ts":               limits,
+		"lib/generated/wire.ts":                 wire,
 		"test/generated/discoveryCategories.ts": discoveryCategories,
 	} {
 		f := &file{}

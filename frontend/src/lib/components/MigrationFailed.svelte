@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { migrationFailure, migrationFailureKind } from '$lib/stores/config';
+  import { migrationFailure, migrationFailureKind, migrationFailureHint } from '$lib/stores/config';
   import { isAuthenticated, mustChangePassword } from '$lib/stores/auth';
   import Icon from '@iconify/svelte';
 
@@ -32,10 +32,21 @@
     Your saved dashboards and settings couldn't be updated, so HOPS stopped rather than
     risk losing them. Nothing has been changed.
   </p>
-  {#if $migrationFailure}
+  {#if $migrationFailureKind === 'upgrade'}
+    <!-- The start-up upgrade to the new tables (data rework): its own words say what happened, whether the
+         safety backup holds a copy, and what to do; the technical words are behind Details, for the admin. -->
+    <p>{$migrationFailureHint || 'HOPS stopped before changing your data.'}</p>
+    {#if seesMessage && $migrationFailure}
+      <details class="problem-details"><summary>Details</summary><pre class="detail">{$migrationFailure}</pre></details>
+    {:else if !seesMessage}
+      <p>Sign in to see the details.</p>
+    {/if}
+  {:else if $migrationFailure}
     <pre class="detail">{$migrationFailure}</pre>
   {/if}
-  {#if $migrationFailureKind === 'backup'}
+  {#if $migrationFailureKind === 'upgrade'}
+    <!-- said above -->
+  {:else if $migrationFailureKind === 'backup'}
     <p>
       HOPS could not save a copy of your HOPS 2 data first, so it converted nothing. Your data is
       untouched, and HOPS 2.2.1 opens it as before. {fixCause}, then start HOPS 3 again.
@@ -67,9 +78,13 @@
       and HOPS 2.2.1 can restore it: the Installation & Deployment Guide, Rolling back from 3.x to 2.2.1, says how.
     </p>
   {/if}
+  {#if $migrationFailureKind !== 'upgrade'}
   <p>
     {seesMessage ? 'Please report the problem, with the message above, at' : 'Sign in to see the message, then please report the problem, with that message, at'}
     <a href="https://github.com/weaversgrainthorpe/HOPS/issues" rel="noopener noreferrer" target="_blank">github.com/weaversgrainthorpe/HOPS/issues</a>.
+  </p>
+  {/if}
+  <p>
     {#if signedIn}
       Your backups are also listed in <a class="settings-link" href="/settings/backups">Settings › Backups</a>.
     {:else if onSettingsPage}

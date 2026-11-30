@@ -1,3 +1,5 @@
+// The data rework's read adapter (phase 3.1; removed in 3.2): the wire answer as today's document.
+import { configFromWire, dashboardAnswerFromWire } from '$lib/rework/fromWire';
 import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE, developerRefusalText } from './answerText';
 import type { Config, DashboardSettings } from '$lib/types';
 import type { LayoutDoc, LayoutDashboard } from '$lib/types/layout';
@@ -167,13 +169,19 @@ function leaseHeaders(token?: string): Record<string, string> {
 /** 503 migration_failed: the stored config could not be migrated to v3. */
 export class MigrationFailedError extends Error {
   detail: string;
-  /** Why: 'convert' (v2 data untouched, pre-v3 backup saved), 'backup' (no backup, nothing converted), 'layout' (pre-release v3 data); '' if not said. */
+  /**
+   * Why: 'convert' (v2 data untouched, pre-v3 backup saved), 'backup' (no backup, nothing converted), 'layout'
+   * (pre-release v3 data), 'upgrade' (the start-up upgrade to the new tables, said in `hint`); '' if not said.
+   */
   kind: string;
-  constructor(detail: string, kind = '') {
+  /** What will help, in the server's words (its backupHint): for 'upgrade', the upgrade's own words. */
+  hint: string;
+  constructor(detail: string, kind = '', hint = '') {
     super(detail || "HOPS couldn't update your saved dashboards. See Settings › Logs.");
     this.name = 'MigrationFailedError';
     this.detail = detail;
     this.kind = kind;
+    this.hint = hint;
   }
 }
 
@@ -348,7 +356,8 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
         throw new CategoryNotEmptyError(serverMsg || 'This category still has backgrounds.', parsedBody.pictureCount);
       }
       if (response.status === 503 && parsedBody?.error === 'migration_failed') {
-        throw new MigrationFailedError(typeof parsedBody.detail === 'string' ? parsedBody.detail : '', typeof parsedBody.kind === 'string' ? parsedBody.kind : '');
+        throw new MigrationFailedError(typeof parsedBody.detail === 'string' ? parsedBody.detail : '', typeof parsedBody.kind === 'string' ? parsedBody.kind : '',
+          typeof parsedBody.backupHint === 'string' ? parsedBody.backupHint : '');
       }
       // HOPS marks a refusal only a bug in this page can cause with code developer_refusal (Invalid
       // JSON, a missing id): the user gets the plain sentence, the server's words go to the console.
@@ -542,7 +551,7 @@ export async function checkLatestVersionNow(): Promise<LatestVersion> {
  * empty or partial dashboard set.
  */
 export async function getConfig(opts: { timeoutMs?: number } = {}): Promise<Config> {
-  const resp = opts.timeoutMs ? await fetchWithin('/config', opts.timeoutMs) : await fetchAPI('/config');
+  const resp = fromWireKeepingMark(opts.timeoutMs ? await fetchWithin('/config', opts.timeoutMs) : await fetchAPI('/config'), configFromWire);
   const out = readConfigDocument(resp, 'GET /api/config');
   // The whole document: an index entry here would be a dashboard with no content.
   if (out.dashboards.some((d) => d?.partial === true)) {
@@ -567,7 +576,7 @@ export interface IndexPlusOne {
  * entries must come with the revision of the set: anything else is a visible error.
  */
 export async function getConfigFor(dashboard: string): Promise<IndexPlusOne> {
-  const resp = await fetchWithin(`/config?dashboard=${encodeURIComponent(dashboard)}`, LIGHT_READ_TIMEOUT_MS);
+  const resp = fromWireKeepingMark(await fetchWithin(`/config?dashboard=${encodeURIComponent(dashboard)}`, LIGHT_READ_TIMEOUT_MS), configFromWire);
   const config = readConfigDocument(resp, 'GET /api/config?dashboard');
   const bad = config.dashboards.some(
     (d) => !d || typeof d.id !== 'string' || (d.partial !== true && !Array.isArray(d.tabs))
@@ -594,7 +603,7 @@ export async function getConfigFor(dashboard: string): Promise<IndexPlusOne> {
 export async function getDashboard(
   id: string
 ): Promise<{ dashboard: LayoutDashboard; revision: number; configRevision: string; signedOutView?: true }> {
-  const resp = await fetchWithin(`/config/dashboard/${encodeURIComponent(id)}`, LIGHT_READ_TIMEOUT_MS);
+  const resp = fromWireKeepingMark(await fetchWithin(`/config/dashboard/${encodeURIComponent(id)}`, LIGHT_READ_TIMEOUT_MS), dashboardAnswerFromWire);
   const d = resp?.dashboard;
   if (!d || typeof d !== 'object' || d.id !== id || !Array.isArray(d.tabs) || d.partial === true ||
       typeof resp.revision !== 'number' || typeof resp.configRevision !== 'string' || !resp.configRevision) {
@@ -608,6 +617,17 @@ export async function getDashboard(
     ...(resp.signedOutView === true ? { signedOutView: true as const } : {})
   };
   return isKept(resp) ? noteKept(answer) : answer;
+}
+
+/**
+ * The wire answer as today's (the data rework's read adapter, removed in 3.2), keeping its mark when it came
+ * from a kept copy: the mark is beside the answer, so the new object must carry it, or a kept copy would show
+ * as fresh (R3).
+ */
+function fromWireKeepingMark(raw: any, adapt: (resp: any) => any): any {
+  const resp = adapt(raw);
+  if (resp !== raw && isKept(raw)) noteKept(resp);
+  return resp;
 }
 
 /** The schema-3 document both config reads share (dashboards, layout version, notices). */

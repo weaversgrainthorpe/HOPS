@@ -7,11 +7,13 @@ import { refuseOutsideHops } from './outsideHops';
 // offline bundle or the packaged Dashboard Icons, every picture packaged — so a fresh install never
 // shows a broken image or an empty icon slot. Notes and the one tile set to No icon have none.
 
-type SampleNode = { kind?: string; size?: string; children?: SampleNode[]; root?: SampleNode; tabs?: SampleNode[] };
+// GET /api/config's dashboards in the new wire form (the data rework, phase 3.1: design §4.1): tabs hold items, a
+// folder holds its items, every item has its kind.
+type SampleNode = { kind?: string; size?: string; items?: SampleNode[]; folder?: SampleNode; tabs?: SampleNode[] };
 // Every tile anywhere in a dashboard (all tabs, nested folders).
 function allTiles(n: SampleNode): SampleNode[] {
-  const kids = [...(n.tabs ?? []), ...(n.root ? [n.root] : []), ...(n.children ?? [])];
-  return [...(n.kind === 'tile' ? [n] : []), ...kids.flatMap(allTiles)];
+  const kids = [...(n.tabs ?? []), ...(n.items ?? []), ...(n.folder ? [n.folder] : [])];
+  return [...(n.kind && n.kind !== 'folder' ? [n] : []), ...kids.flatMap(allTiles)];
 }
 
 test('a fresh install shows the v3 Sample on every tab with no failed images or icons (offline)', async ({ page }, testInfo) => {
@@ -56,7 +58,9 @@ test('a fresh install shows the v3 Sample on every tab with no failed images or 
     expect(broken, `${tab}: broken images`).toEqual([]);
   }
   // The dashboard background picture is packaged and loads.
-  const bg = sample.background?.value as string;
+  const ref = sample.background?.picture as string;
+  expect(ref).toMatch(/^preset:/);
+  const bg = (sample.backgrounds as { ref: string; address?: string }[]).find((e) => e.ref === ref)?.address as string;
   expect(bg).toMatch(/^\/presets\//);
   const r = await page.request.get(bg);
   expect(r.status(), `background ${bg}`).toBe(200);

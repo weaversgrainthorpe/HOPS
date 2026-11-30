@@ -225,6 +225,22 @@ describe('kept answers from the service worker', () => {
 		serve({ dashboard: dash, revision: 1, configRevision: 'r' }, true);
 		expect(isKept(await getDashboard('a'))).toBe(true);
 	});
+	// The data rework's read adapter (phase 3.1) makes a new object: a kept wire answer must still say so (R3).
+	it('a kept answer in the wire form still says so', async () => {
+		const display = { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true };
+		const wireDash = { id: 'a', name: 'A', path: '/a', position: 0, revision: 1, adminOnly: false, display, tabs: [], icons: [], backgrounds: [] };
+		serve({ format: 1, dashboards: [wireDash], configRevision: 'r' }, true);
+		const all = await getConfig();
+		expect(all.dashboards[0]).toMatchObject({ id: 'a', order: 0 });
+		expect(isKept(all)).toBe(true);
+		expect(isKept((await getConfigFor('a')).config)).toBe(true);
+		serve({ format: 1, dashboard: wireDash, revision: 1, configRevision: 'r' }, true);
+		const one = await getDashboard('a');
+		expect(one.dashboard).toMatchObject({ id: 'a', order: 0, tabs: [] });
+		expect(isKept(one)).toBe(true);
+		serve({ format: 1, dashboards: [wireDash], configRevision: 'r' }, false);
+		expect(isKept(await getConfig())).toBe(false);
+	});
 	it("the server's own answers are not kept", async () => {
 		serve(doc, false);
 		expect(isKept(await getConfig())).toBe(false);

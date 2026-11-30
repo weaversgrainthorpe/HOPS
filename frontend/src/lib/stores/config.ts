@@ -202,10 +202,13 @@ export const saveConflict = writable<{ dashboardId: string } | null>(null);
 export const migrationFailure = writable<string | null>(null);
 /** Why the migration failed (MigrationFailedError.kind), so the page gives advice that helps. */
 export const migrationFailureKind = writable<string>('');
+/** What will help, in the server's words (for the start-up upgrade: its own words). */
+export const migrationFailureHint = writable<string>('');
 
 /** Show the migration-failed page for `error`. */
 export function noteMigrationFailure(error: MigrationFailedError) {
   migrationFailureKind.set(error.kind);
+  migrationFailureHint.set(error.hint ?? '');
   migrationFailure.set(error.detail);
 }
 

@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest';
+import cases from '../../../../backend/internal/api/testdata/read_cases.generated.json';
+import { configFromWire, dashboardAnswerFromWire, dashboardFromWire, isWireAnswer } from './fromWire';
+import { READ_FORMAT } from '$lib/generated/wire';
+import { LAYOUT_VERSION } from '$lib/generated/layout';
+import { ICON_NAME_SETS } from '$lib/generated/lists';
+
+// Every dashboard of the fixtures draws as before (data rework phase 3.1): the read adapter turns what the tables
+// give into what today's server gave for the same data, every difference a named one below.
+
+type Obj = Record<string, any>;
+
+/** The paths where a and b differ. */
+function differences(a: unknown, b: unknown, at = ''): string[] {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return [`${at}: ${a.length} items, want ${b.length}`];
+    return a.flatMap((x, i) => differences(x, b[i], `${at}[${i}]`));
+  }
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const keys = new Set([...Object.keys(a as Obj), ...Object.keys(b as Obj)]);
+    return [...keys].sort().flatMap((k) => differences((a as Obj)[k], (b as Obj)[k], `${at}.${k}`));
+  }
+  return Object.is(a, b) ? [] : [`${at}: ${JSON.stringify(a)}, want ${JSON.stringify(b)}`];
+}
+
+// The named differences. Each is something the upgrade changes on purpose and lists for the admin (design
+// §5.3), or a value at its default that today's document spelled out and the new form leaves absent (one
+// spelling for the default, decision 5). Applied to BOTH sides, so neither can hide a real difference.
+const DEFAULTS: Obj = {
+  // a key whose value here is what the renderer draws when it is absent
+  showTitle: true,
+  noIcon: false,
+  noteDroop: false,
+  iconUrl: '',
+  icon: '',
+  description: '',
+  url: '',
+  name: '',
+  value: '',
+  openMode: 'newtab',
+  adminOnly: false,
+  showLeft: true,
+  showCenter: true,
+  statusChecksEnabled: true, // on is the default (decision 7)
+  type: 'link' // a tile with no type is a link
+};
+// 2.x leftovers and unknown fields the upgrade removes and lists (the converter's `leftover` and `unknown`), and
+// `columns`, always 48.
+const DROPPED = new Set(['order', 'showStatus', 'slug', 'theme', 'z', 'columns', 'tabExtra', 'futureKey', 'extra', 'custom',
+  'x-extra', 'inherit']);
+// A picture of yours: its address changes from the old folders to /pictures/<fingerprint> (design §2.4).
+const YOURS = /^\/(icons|backgrounds|pictures)\//;
+
+function tidy(v: unknown, key = ''): unknown {
+  if (Array.isArray(v)) return v.map((x) => tidy(x, key === 'images' ? 'image' : ''));
+  if (typeof v === 'string' && (key === 'iconUrl' || key === 'value' || key === 'image') && YOURS.test(v)) return '<yours>';
+  if (!v || typeof v !== 'object') return v;
+  const o = v as Obj;
+  const out: Obj = {};
+  for (const [k, x] of Object.entries(o)) {
+    if (x === null || x === undefined) continue; // absent and null are one: follow the default
+    if (DROPPED.has(k)) continue;
+    if (k in DEFAULTS && DEFAULTS[k] === x) continue;
+    const t = tidy(x, k);
+    if (t !== undefined) out[k] = t;
+  }
+  if (key === 'statusCheck') {
+    delete out.type; // HOPS 2's, never read
+    delete out.interval; // HOPS 2's, never read: the dashboard's "Check every" decides
+    // A check that is off holds no rules (decision 4) and draws as no check.
+    if (out.enabled !== true) return undefined;
+  }
+  if (key === 'background') {
+    if (o.inherit === true) return undefined; // "use what's behind": no background of its own
+    // Decision 4: what a kind doesn't use is dropped. A slideshow's own values on another kind, and a colour's
+    // fit and overlay.
+    if (out.type !== 'slideshow') for (const k of ['images', 'interval', 'transition', 'transitionDuration']) delete out[k];
+    if (out.type === 'color') for (const k of ['fit', 'overlayOpacity', 'overlayBlur']) delete out[k];
+    if (out.type === 'slideshow') delete out.value;
+  }
+  if (key === 'settings' && Object.keys(out).length === 0) return undefined;
+  if (key === 'header') {
+    if (out.showCenter === false) delete out.centerTitle; // a title that was off: dropped, listed (decision 4)
+    if (Object.keys(out).length === 0) return undefined;
+  }
+  return out;
+}
+
+describe('the read adapter (removed in 3.2)', () => {
+  for (const c of cases as { fixture: string; today: Obj[]; wire: Obj[] }[]) {
+    it(`draws every dashboard of ${c.fixture} as before`, () => {
+      expect(c.wire.length).toBe(c.today.length);
+      c.wire.forEach((wire, i) => {
+        const today = c.today[i];
+        const got = tidy(dashboardFromWire(wire as any));
+        const want = tidy(named(structuredClone(today), wire));
+        const diff = differences(got, want);
+        expect(diff, `${c.fixture} dashboard ${today.id}`).toEqual([]);
+      });
+    });
+  }
+
+  it('passes an answer in today\'s form through, and marks the converted one as today\'s document', () => {
+    const today = { schemaVersion: 3, dashboards: [] };
+    expect(configFromWire(today)).toBe(today);
+    expect(isWireAnswer(today)).toBe(false);
+    const doc = configFromWire({ format: READ_FORMAT, dashboards: [{ id: 'd', name: 'D', path: '/d', position: 0, revision: 2,
+      adminOnly: false, display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true }, partial: true }],
+      configRevision: 'abc', timeZone: 'UTC' });
+    expect(doc).toEqual({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, configRevision: 'abc', timeZone: 'UTC',
+      dashboards: [{ id: 'd', name: 'D', path: '/d', order: 0, revision: 2,
+        display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true }, partial: true }] });
+    const one = dashboardAnswerFromWire({ format: READ_FORMAT, revision: 2, configRevision: 'abc',
+      dashboard: { id: 'd', name: 'D', path: '/d', position: 0, revision: 2, adminOnly: true, tabs: [], icons: [], backgrounds: [],
+        display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false } } });
+    expect(one.dashboard).toMatchObject({ id: 'd', order: 0, adminOnly: true, tabs: [] });
+    expect(one.format).toBeUndefined();
+  });
+
+  it('draws a picture of yours, an app icon and a preset from their addresses, a missing one as the generic icon', () => {
+    const d = dashboardFromWire({
+      id: 'd', name: 'D', path: '/d', position: 0, revision: 1, adminOnly: false,
+      display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true },
+      background: { kind: 'slideshow', images: ['yours:2', 'preset:a.jpg', 'yours:9'] },
+      icons: [{ ref: 'yours:1', name: 'NAS', address: '/pictures/aa.png' }, { ref: 'app:plex', address: '/api/icons/dashboard/plex.svg' },
+        { ref: 'app:gone' }],
+      backgrounds: [{ ref: 'yours:2', address: '/pictures/bb.jpg' }, { ref: 'preset:a.jpg', address: '/presets/a.jpg' }],
+      tabs: [{ id: 't', name: 'T', stopsStatusChecks: true, items: [
+        { id: 'a', kind: 'link', name: 'A', icon: 'yours:1', placement: { x: 0, y: 0 }, link: { url: 'https://a.example.com', statusCheck: false } },
+        { id: 'b', kind: 'link', name: 'B', icon: 'app:plex', size: 'large', placement: { x: 4, y: 0 }, link: { url: 'https://b.example.com', statusCheck: true, upCodes: [{ from: 200, to: 299 }, { from: 404, to: 404 }] } },
+        { id: 'c', kind: 'link', name: 'C', icon: 'app:gone', link: { statusCheck: false } },
+        { id: 'n', kind: 'script', name: 'S', icon: 'none', script: { computer: '', action: '', showOutput: true, whenClicked: 'run', signedInOnly: true } }
+      ] }]
+    } as any) as Obj;
+    expect(d.background).toEqual({ type: 'slideshow', images: ['/pictures/bb.jpg', '/presets/a.jpg'] });
+    const [a, b, c, s] = d.tabs[0].root.children;
+    expect(d.tabs[0].statusChecksEnabled).toBe(false);
+    expect(a).toMatchObject({ iconUrl: '/pictures/aa.png', placement: { x: 0, y: 0, w: 4, h: 4 } });
+    expect(b).toMatchObject({ iconUrl: '/api/icons/dashboard/plex.svg', placement: { w: 8, h: 8 },
+      statusCheck: { enabled: true, upCodes: '200-299, 404' } });
+    expect(c.iconUrl).toBeUndefined();
+    expect(c.icon).toBeUndefined();
+    expect(s).toMatchObject({ type: 'sshScript', noIcon: true });
+    expect(s.computer).toBeUndefined();
+    expect(s.action).toBeUndefined();
+  });
+});
+
+/**
+ * The differences the upgrade makes on purpose, each listed for the admin (design §5.3), applied to today's
+ * dashboard (a copy) so the rest is compared as it is. Each is narrow: it changes today's side only where the
+ * wire shows that very change.
+ */
+function named(today: Obj, wire: Obj): Obj {
+  const ids = new Set<string>();
+  const walkWire = (items: Obj[] = []) => items.forEach((it) => { ids.add(it.id); walkWire(it.folder?.items); });
+  (wire.tabs ?? []).forEach((t: Obj) => walkWire(t.items));
+  const wireItem = new Map<string, Obj>();
+  const index = (items: Obj[] = []) => items.forEach((it) => { wireItem.set(it.id, it); index(it.folder?.items); });
+  (wire.tabs ?? []).forEach((t: Obj) => index(t.items));
+
+  // The stored revision starts again at 1 with the new tables (the converter).
+  today.revision = wire.revision;
+  // A dashboard with no address gets /<its id> (listed: "no address").
+  if (!today.path && wire.path === `/${today.id}`) today.path = wire.path;
+  const fix = (n: Obj) => {
+    // HOPS 3.0.0's own name for a cross-fade (listed: an old name).
+    if (n.background?.transition === 'fade') n.background.transition = 'crossfade';
+    // A built-in icon of a set this HOPS doesn't have is removed and listed; the generic icon shows.
+    if (typeof n.icon === 'string' && n.icon.includes(':') && !ICON_NAME_SETS.includes(n.icon.split(':')[0] as any) &&
+        !n.icon.startsWith('app:') && wireItem.get(n.id) && !wireItem.get(n.id)!.icon) delete n.icon;
+    // Decision 4: a note keeps only what its shape uses (the pin on a pinned note, the tape on a taped one, the
+    // tail on a bubble, the fold on a sticky note; the droop only with a side pin), the rest dropped and listed.
+    if (n.type === 'note') {
+      const shape = n.shape;
+      if (shape !== 'pinned') for (const k of ['pin', 'pinColor', 'pinMetal', 'notePinAt', 'noteDroop']) delete n[k];
+      else if (n.noteDroop && n.notePinAt !== 'left' && n.notePinAt !== 'right') delete n.noteDroop;
+      if (shape !== 'taped') delete n.tape;
+      if (shape !== 'speech' && shape !== 'thought') delete n.noteTail;
+      if (shape !== 'sticky') delete n.noteFold;
+    }
+    // Owner, 2026-11-28, "Kept while empty": a folder whose items keep their own size keeps its one size only
+    // while it is empty (listed).
+    if (n.kind === 'folder' && n.itemSizing === 'own' && n.content?.children?.length) delete n.contentSize;
+    const kids: Obj[] | undefined = n.root?.children ?? n.content?.children;
+    if (kids) {
+      // A 3.2 development build's script tiles are removed and listed (owner, 2026-11-29: helpers are new in 3.2,
+      // so no released data has them).
+      const kept = kids.filter((k) => !(k.type === 'sshScript' && !ids.has(k.id)));
+      kids.splice(0, kids.length, ...kept);
+      kids.forEach(fix);
+    }
+  };
+  if (today.background?.transition === 'fade') today.background.transition = 'crossfade';
+  // A background whose pictures HOPS couldn't find (not an address HOPS serves pictures at) is removed and
+  // listed: what's behind shows.
+  const unfound = (b: Obj | undefined) => !!b && (b.images ?? [b.value]).every((a: string) => typeof a === 'string' && a.startsWith('/api/'));
+  if (!wire.background && unfound(today.background)) delete today.background;
+  (today.tabs ?? []).forEach(fix);
+  return today;
+}
