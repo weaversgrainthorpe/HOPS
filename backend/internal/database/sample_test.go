@@ -362,8 +362,9 @@ func TestSample_IconsAndPicturesArePackaged(t *testing.T) {
 			if name == icon || !strings.Contains(string(bundle), `"`+name+`":{"width"`) {
 				t.Errorf("%v: icon %q is not in the offline bundle", n["id"], icon)
 			}
-		case n["kind"] == "tile" && n["type"] != "note":
-			t.Errorf("tile %v has no icon", n["id"]) // a note is text only
+		case n["kind"] == "tile" && n["type"] != "note" && n["noIcon"] != true:
+			// A note is text only, and so is a tile with No icon chosen (it keeps no icon: decision 4).
+			t.Errorf("tile %v has no icon", n["id"])
 		}
 	}
 	// Every string anywhere in the document that names a picture (a picture

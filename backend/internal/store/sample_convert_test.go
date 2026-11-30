@@ -33,12 +33,6 @@ func TestSampleConvertsWithNothingListed(t *testing.T) {
 		if c.Kind == ChangeScriptNoComputer && c.ID == "s32-script" {
 			continue
 		}
-		// OPEN (R3.2b report, a guard change for the owner): the tile "Reuters" on the Look tab shows No icon but
-		// keeps its icon, because TestSample_IconsAndPicturesArePackaged (a guard) wants an icon on every link
-		// tile; the prepared change lets a tile with No icon have none.
-		if c.Kind == ChangeHidden && c.ID == "s32-lk-reuters" {
-			continue
-		}
 		t.Errorf("listed: %s", c.Words())
 	}
 }

@@ -2213,7 +2213,6 @@
                     {
                       "color": "#fde68a",
                       "description": "World news",
-                      "icon": "mdi:earth",
                       "id": "s32-lk-reuters",
                       "kind": "tile",
                       "name": "Reuters",
