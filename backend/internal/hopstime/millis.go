@@ -39,18 +39,11 @@ func ParseMillisText(s string) (int64, bool) {
 // oldFileStampLayout is the time a released HOPS (2.x to 3.1) wrote into a backup's file name.
 const oldFileStampLayout = "2006-01-02_15-04-05"
 
-// ParseOldLocalStamp reads the time a released HOPS (2.x to 3.1) wrote into a backup's file name
+// ParseOldLocalStampIn reads the time a released HOPS (2.x to 3.1) wrote into a backup's file name
 // ("2026-11-25_14-02-00"). That HOPS wrote the computer's own local time (the tenet 13 breach the data
-// rework ends), so it is read in the computer's zone (ComputerZone), as milliseconds since 1970, UTC.
-// False when the computer's zone isn't known or the text isn't such a time: the caller says so, never
-// guessing a zone.
-func ParseOldLocalStamp(s string) (int64, bool) {
-	name, _ := ComputerZone()
-	return ParseOldLocalStampIn(s, name)
-}
-
-// ParseOldLocalStampIn is ParseOldLocalStamp in the zone named zone (the one its caller decided on); false when
-// zone is "" or not a zone.
+// rework ends), so it is read in zone, the computer's zone its caller decided on (ComputerZone), as
+// milliseconds since 1970, UTC. False when zone is "" or not a zone, or the text isn't such a time: the
+// caller says so, never guessing a zone.
 func ParseOldLocalStampIn(s, zone string) (int64, bool) {
 	name := zone
 	if name == "" {

@@ -3,12 +3,14 @@ package store
 import (
 	"fmt"
 	"math"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -503,7 +505,11 @@ func WordsFor(c Change) string {
 	case ChangeOutsideBuiltIn:
 		return at + pictureWhat(c.Field) + " came from another website" + refInBrackets(c.Old) + "; it is one of HOPS's own icons, so HOPS uses that"
 	case ChangeBuiltInMissing:
-		return at + pictureWhat(c.Field) + " " + quotedText(refShort(textOf(c.Old))) + " isn't one this HOPS has, so it was removed; " + showsNow(c)
+		// By its set's words, never its key (R4; review r2, N3): the key is in Details.
+		if c.Field == "images" {
+			return at + pictureWhat(c.Field) + " (the " + builtInWords(textOf(c.Old)) + ") isn't one this HOPS has, so it was removed; " + showsNow(c)
+		}
+		return at + "its " + builtInWords(textOf(c.Old)) + " isn't one this HOPS has, so it was removed; " + showsNow(c)
 	case ChangeUnknownValue:
 		w := at + what + " held a value HOPS doesn't know"
 		if v := sizeWords(c.Old); v != "" {
@@ -566,6 +572,29 @@ func WordsFor(c Change) string {
 }
 
 func textOf(v any) string { s, _ := v.(string); return s }
+
+// builtInWords names a built-in icon or background by its key (or an old preset address) as the icon lists do: its
+// set's name and the icon's own ("Material Design icon "home"", "app icon "plex"", "built-in background "beach""),
+// never the key's code (R4; batch-2 review r2, N3). The one wording for a built-in HOPS doesn't have.
+func builtInWords(key string) string {
+	k := strings.TrimSpace(key)
+	if f, ok := strings.CutPrefix(k, "/presets/"); ok {
+		k = presetPrefix + f
+	}
+	set, name, found := strings.Cut(k, ":")
+	if !found {
+		return "built-in icon " + quotedText(k)
+	}
+	switch {
+	case set+":" == presetPrefix:
+		return "built-in background " + quotedText(strings.TrimSuffix(name, path.Ext(name)))
+	case set+":" == appPrefix:
+		return "app icon " + quotedText(name)
+	case iconsets.IsPrefix(set):
+		return iconsets.Label(set) + " icon " + quotedText(name)
+	}
+	return "built-in icon " + quotedText(name)
+}
 
 // showsNow words what shows in place of a removed picture (HOPS's generic icon when it isn't said).
 func showsNow(c Change) string {

@@ -322,7 +322,7 @@ func TestConvertPictures(t *testing.T) {
 		"o": `came from another website (https://pics.example.com/plex.png); HOPS now uses its own copy, "plex"`,
 		"p": "came from another website (https://pics.example.com/lost.png) and HOPS couldn't copy it, so it was removed",
 		"q": "it is one of HOPS's own icons, so HOPS uses that",
-		"s": `its icon "mdi:nosuchicon-zz" isn't one this HOPS has, so it was removed; it now shows HOPS's generic icon`} {
+		"s": `its Material Design icon "nosuchicon-zz" isn't one this HOPS has, so it was removed; it now shows HOPS's generic icon`} {
 		field := "iconUrl"
 		if id == "s" {
 			field = "icon"

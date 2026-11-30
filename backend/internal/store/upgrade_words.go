@@ -28,12 +28,13 @@ const (
 )
 
 // The reasons of ChangeCopyUnchecked: HOPS's copy is missing or damaged; the old file couldn't be read; it
-// changed (or appeared) after HOPS read the folder; a start that stopped partway can't tell it was not kept.
+// changed, or appeared, after HOPS read the folder; a start that stopped partway can't tell it was not kept.
 const (
 	reasonCopyMissing   = "copy-missing"
 	reasonCopyDamaged   = "copy-damaged"
 	reasonOldUnreadable = "old-unreadable"
 	reasonChangedSince  = "changed-since"
+	reasonAppearedSince = "appeared-since"
 	reasonUnsure        = "unsure"
 )
 
@@ -65,9 +66,13 @@ func upgradeWords(c Change) (string, bool) {
 		case reasonOldUnreadable:
 			return "HOPS couldn't read " + what + " to check its own copy, so it left the file where it was. HOPS doesn't " +
 				"use it; once your pictures show as before, delete it on Settings › Backups", true
-		case reasonChangedSince:
-			return upperFirst(what) + " changed after HOPS read it for the upgrade, so HOPS left it where it was and " +
-				"doesn't use it. To use it, " + uploadWords(textOf(c.Old)) + "; otherwise delete it on Settings › Backups", true
+		case reasonChangedSince, reasonAppearedSince:
+			how := " changed after HOPS read it for the upgrade"
+			if c.Reason == reasonAppearedSince {
+				how = " appeared after HOPS read the folder for the upgrade"
+			}
+			return upperFirst(what) + how + ", so HOPS left it where it was and doesn't use it. To use it, " +
+				uploadWords(textOf(c.Old)) + "; otherwise delete it on Settings › Backups", true
 		case reasonUnsure:
 			return upperFirst(what) + " was still there after an upgrade that stopped partway, and HOPS can't tell " +
 				"whether it is a file it chose not to keep, so it left it where it was. HOPS doesn't use it; delete it " +
@@ -105,6 +110,8 @@ func oldFileWords(rel string) string {
 	switch {
 	case rel == "":
 		return "some old files it no longer uses in its data folder"
+	case parts[0] == newPicturesDir && len(parts) == 2 && pictureFileName.MatchString(parts[1]):
+		return "an unused earlier copy of a picture in HOPS's pictures folder"
 	case rel == oldBackgroundsList:
 		return "your old backgrounds list"
 	case rel == oldIconsDir || rel == oldBackgroundsDir:

@@ -375,6 +375,7 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 			u.after = append(u.after, Change{Kind: ChangeCopyNotRemoved, Old: n, Reason: reasonThisStart, Cause: cerr.Error()})
 		}
 	}
+	u.after = append(u.after, removeEarlierCopies(u.ctx, u.db, u.dir, u.df.earlierCopies)...)
 	tidied, err := tidyOldFiles(u.ctx, u.db, u.dir, u.df, u.plan, stoppedAt)
 	u.after = append(u.after, tidied...)
 	if errors.Is(err, errStopped) {
@@ -724,6 +725,30 @@ func checkConverted(ctx context.Context, q querier, doc configdoc.Obj, changes [
 
 // ---- 7. after the commit -------------------------------------------------------------------------------
 
+// removeEarlierCopies removes, after the commit, each copy an earlier try left in pictures/ (names, as 2.3 read
+// them) that no picture HOPS keeps is stored as: HOPS's own leftover, never the admin's (batch-2 review r2, N2;
+// R3). One HOPS keeps (the door wrote it again if it was damaged) stays. Each it can't check or remove is listed.
+func removeEarlierCopies(ctx context.Context, q querier, dir string, names []string) []Change {
+	var out []Change
+	for _, name := range names {
+		rel := newPicturesDir + "/" + name
+		sha, _, _ := strings.Cut(name, ".")
+		var media string
+		err := q.QueryRowContext(ctx, `SELECT media_type FROM picture_files WHERE sha256 = ?`, sha).Scan(&media)
+		switch {
+		case err == nil && fileName(sha, media) == name:
+			continue // a picture HOPS keeps, under its own name
+		case err != nil && !errors.Is(err, sql.ErrNoRows):
+			out = append(out, Change{Kind: ChangeOldFileNotRemoved, Old: rel, Cause: "checking whether HOPS keeps it: " + err.Error()})
+			continue
+		}
+		if err := removeOne(filepath.Join(dir, newPicturesDir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			out = append(out, Change{Kind: ChangeOldFileNotRemoved, Old: rel, Cause: err.Error()})
+		}
+	}
+	return out
+}
+
 // errStopped: a test stopped the tidy partway (upgradeStepForTest).
 var errStopped = errors.New("stopped by a test")
 
@@ -796,7 +821,7 @@ func tidyOldFiles(ctx context.Context, q querier, dir string, read *DataFolder, 
 			if read != nil {
 				was, wasSeen = read.seen[rel]
 				if !wasSeen {
-					kept(rel, "", reasonChangedSince, "it wasn't there when HOPS read the folder")
+					kept(rel, "", reasonAppearedSince, "it wasn't there when HOPS read the folder")
 					return nil
 				}
 			}
@@ -814,9 +839,10 @@ func tidyOldFiles(ctx context.Context, q querier, dir string, read *DataFolder, 
 				return err
 			}
 			switch {
-			case v.reason == "-" && read == nil && isPictureFile(p):
-				// A picture HOPS keeps no copy of, met by a later start: 2.3 may have listed it as not kept, or it may
-				// have come after; HOPS can't tell, so it is kept and listed. HOPS's own lists (not pictures) go.
+			case v.reason == "-" && read == nil && rel != oldAtticDir+"/"+oldAtticIndex:
+				// A file HOPS keeps no picture of, met by a later start (a picture or not): 2.3 may have listed it as
+				// not kept, or it may have come after; HOPS can't tell, so it is kept and listed (review r2, N4). Only
+				// HOPS's own list of deleted pictures goes unsaid.
 				kept(rel, "", reasonUnsure, "HOPS keeps no picture with these bytes")
 			case v.reason != "" && v.reason != "-":
 				kept(rel, newPicturesDir+"/"+sha, v.reason, v.cause)
@@ -1122,16 +1148,4 @@ func fileSHA256(path string) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
-// isPictureFile: the file at path is a picture HOPS could use (by its first bytes); false when it can't be read.
-func isPictureFile(path string) bool {
-	f, err := os.Open(path) // #nosec G304 -- a file in the data folder HOPS is given
-	if err != nil {
-		return false
-	}
-	defer func() { _ = f.Close() }() // read only
-	head := make([]byte, sniffBytes)
-	n, _ := io.ReadFull(f, head) // a short file is read whole: io.ErrUnexpectedEOF is expected
-	return n > 0 && pictureKind(head[:n]) != ""
 }

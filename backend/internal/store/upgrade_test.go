@@ -1175,10 +1175,11 @@ func TestUpgradeKeepsFilesThatChangedSinceReading(t *testing.T) {
 			t.Errorf("%s removed unseen", f)
 		}
 	}
-	for _, name := range []string{"stray.png", "new.png"} {
-		if !listed(t, in.db, `The file "`+name+`" in HOPS's old icons folder changed after HOPS read it for the upgrade, so HOPS left it where it was`) {
-			t.Errorf("%s not listed: %q", name, listing(t, in.db))
-		}
+	if !listed(t, in.db, `The file "stray.png" in HOPS's old icons folder changed after HOPS read it for the upgrade, so HOPS left it where it was`) {
+		t.Errorf("stray.png not listed: %q", listing(t, in.db))
+	}
+	if !listed(t, in.db, `The file "new.png" in HOPS's old icons folder appeared after HOPS read the folder for the upgrade, so HOPS left it where it was`) {
+		t.Errorf("new.png not listed: %q", listing(t, in.db))
 	}
 	if in.exists("backups/"+empty+".images.json") || in.exists("icons/a.png") {
 		t.Fatal("the empty backup's record (or a copied file) is still there")

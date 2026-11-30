@@ -143,10 +143,14 @@ type DataFolder struct {
 	// seen is every file in the old folders the upgrade removes (icons/, backgrounds/, attic/, backups/.images/)
 	// as it was read: its fingerprint, or "" for a file 2.3 didn't fingerprint (listed, and removed with its
 	// folder). After the commit, a file not seen, or changed since, is kept and listed (review 1, #12).
-	seen    map[string]string
-	backups []*oldBackup
-	notices *oldNotices
-	changes []Change
+	seen map[string]string
+	// earlierCopies are the files in pictures/ an earlier try of the upgrade made: named by a fingerprint with an
+	// ending HOPS uses, so HOPS's own, never the admin's (batch-2 review r2, N1, N2). The door writes one again when
+	// its bytes don't match; after the commit, one that nothing uses is removed (removeEarlierCopies).
+	earlierCopies []string
+	backups       []*oldBackup
+	notices       *oldNotices
+	changes       []Change
 }
 
 // ReadDataFolder reads the old data folder dir. It writes nothing.
@@ -519,7 +523,9 @@ const newPicturesDir = "pictures"
 // pictureFileName is a picture file's name in pictures/: its fingerprint and an ending HOPS uses.
 var pictureFileName = regexp.MustCompile(`^([0-9a-f]{64})\.(png|jpg|gif|webp|svg|ico|avif|bmp|mp4|webm)$`)
 
-// readNewPictures lists every entry of an old data folder's pictures/ that isn't a copy an earlier try made.
+// readNewPictures lists every entry of an old data folder's pictures/ that isn't a copy an earlier try made, and
+// keeps the names of those that are (earlierCopies): never listed, since the door writes a damaged one again and
+// one nothing uses is removed after the commit.
 func (df *DataFolder) readNewPictures() error {
 	entries, _, err := df.list(newPicturesDir)
 	if err != nil {
@@ -527,12 +533,9 @@ func (df *DataFolder) readNewPictures() error {
 	}
 	var odd []string
 	for _, e := range entries {
-		m := pictureFileName.FindStringSubmatch(e.Name())
-		if m != nil && e.Type().IsRegular() && mediaExt[pictureKindByExt(m[2])] == m[2] {
-			got, err := fileSHA256(filepath.Join(df.dir, newPicturesDir, e.Name()))
-			if err == nil && got == m[1] {
-				continue // a copy an earlier try made: the same bytes as its name, used again
-			}
+		if isEarlierCopy(e) {
+			df.earlierCopies = append(df.earlierCopies, e.Name())
+			continue
 		}
 		odd = append(odd, e.Name())
 	}
@@ -544,6 +547,12 @@ func (df *DataFolder) readNewPictures() error {
 		df.note(Change{Kind: ChangeFileNotCarried, Field: newPicturesDir, Old: n})
 	}
 	return nil
+}
+
+// isEarlierCopy: e is a file in pictures/ named as HOPS names its copies (a fingerprint and an ending HOPS uses).
+func isEarlierCopy(e os.DirEntry) bool {
+	m := pictureFileName.FindStringSubmatch(e.Name())
+	return m != nil && e.Type().IsRegular() && mediaExt[pictureKindByExt(m[2])] == m[2]
 }
 
 // pictureKindByExt is the media type whose ending is ext ("" for none).
@@ -611,7 +620,9 @@ func (df *DataFolder) listUnknown() error {
 	isDir := func(e os.DirEntry) bool { return e.IsDir() }
 	checks := []check{
 		{"", func(e os.DirEntry) bool {
-			return releasedTopNames[e.Name()] || strings.HasPrefix(e.Name(), outsideTempPrefix)
+			// pictures/ is HOPS's own name, read on its own (readNewPictures; review r2, N1).
+			return releasedTopNames[e.Name()] || strings.HasPrefix(e.Name(), outsideTempPrefix) ||
+				(isDir(e) && e.Name() == newPicturesDir)
 		}},
 		{oldAtticDir, func(e os.DirEntry) bool {
 			return (isDir(e) && (e.Name() == oldIconsDir || e.Name() == oldBackgroundsDir)) || e.Name() == oldAtticIndex
