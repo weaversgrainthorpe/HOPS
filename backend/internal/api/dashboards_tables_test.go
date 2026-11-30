@@ -109,6 +109,10 @@ func TestTablesSave(t *testing.T) {
 	if layout["format"] != float64(store.ReadFormat) || len(wireDashboards(layout)) != 1 {
 		t.Fatalf("layout: %v", layout)
 	}
+	// The dashboards as they are now travel once, in `layout`: no second copy of the saved one.
+	if _, twice := body["dashboard"]; twice {
+		t.Fatal("the save answer sends the dashboard a second time")
+	}
 	tree, err := store.Assemble(t.Context(), db, "d1")
 	if err != nil {
 		t.Fatal(err)
@@ -225,6 +229,14 @@ func TestTablesSaveRefusals(t *testing.T) {
 		}, http.StatusBadRequest, `its background picture is no longer in Your backgrounds; choose another`},
 		{"a built-in icon HOPS doesn't have", func(d map[string]any) any { itemByID(d, "e1")["icon"] = "mdi:no-such-icon-at-all"; return nil },
 			http.StatusBadRequest, `its icon isn't one HOPS has or one of yours; choose another`},
+		{"a javascript: address", func(d map[string]any) any {
+			itemByID(d, "e1")["link"].(map[string]any)["url"] = "javascript:alert(document.cookie)"
+			return nil
+		}, http.StatusBadRequest, `the tile "A" on the "Main" tab: its address must start with http://, https://, ftp://, ftps://, ssh:// or mailto:, or be a computer's name or address; javascript: and data: addresses are refused`},
+		{"a javascript: away address", func(d map[string]any) any {
+			itemByID(d, "e1")["link"].(map[string]any)["awayUrl"] = "javascript:alert(1)"
+			return nil
+		}, http.StatusBadRequest, `the tile "A" on the "Main" tab: its away address must start with http://`},
 		{"a field HOPS doesn't know", func(d map[string]any) any { itemByID(d, "e1")["order"] = 3; return nil }, http.StatusBadRequest,
 			`Not saved: HOPS doesn't recognise the field "order" in what this page sent. Reload the page, then make your change again.`},
 		{"the signed-out view", func(d map[string]any) any { d["signedOutView"] = true; return nil }, http.StatusBadRequest, signedOutViewWriteText},
@@ -282,7 +294,7 @@ func TestTablesSaveDropsHiddenValues(t *testing.T) {
 // Two browsers: while one edits (its lease), another's save is refused saying who is editing; the editor's own
 // save, carrying its lease, goes ahead (as today).
 func TestTablesSaveLease(t *testing.T) {
-	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
 	code, lease := send(t, h, http.MethodPost, "/api/dashboards/d1/edit-lease", map[string]any{"token": ""}, session, csrf)
 	token, _ := lease["token"].(string)
@@ -294,6 +306,21 @@ func TestTablesSaveLease(t *testing.T) {
 	code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(d, d["revision"]), other, otherCSRF)
 	if code != http.StatusConflict || body["editLease"] != true || !strings.Contains(body["error"].(string), `"Home" is being edited in another browser`) {
 		t.Fatalf("another browser's save: %d %v", code, body)
+	}
+	// Nor can it delete the dashboard, alone or with others (review 1 of 3.2a, finding 10).
+	before := tablesDump(t, db)
+	rev := fmt.Sprint(d["revision"])
+	code, body = send(t, h, http.MethodDelete, "/api/dashboards/d1?revision="+rev, nil, other, otherCSRF)
+	if code != http.StatusConflict || body["editLease"] != true || !strings.Contains(body["error"].(string), `"Home" is being edited in another browser`) {
+		t.Fatalf("another browser's delete: %d %v", code, body)
+	}
+	several := map[string]any{"dashboards": []any{map[string]any{"id": "d1", "revision": d["revision"]}}}
+	code, body = send(t, h, http.MethodPost, "/api/dashboards/delete", several, other, otherCSRF)
+	if code != http.StatusConflict || body["editLease"] != true {
+		t.Fatalf("another browser's delete of several: %d %v", code, body)
+	}
+	if tablesDump(t, db) != before {
+		t.Fatal("another browser's delete changed something")
 	}
 	if code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(d, d["revision"]), session, csrf, editLeaseHeader, token); code != http.StatusOK {
 		t.Fatalf("the editor's own save: %d %v", code, body)
@@ -489,4 +516,6 @@ func TestTablesViewerVisibilityFollowsTheSave(t *testing.T) {
 	}
 }
 
-func fmtNum(f float64) string { return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%f", f), "0"), ".") }
+func fmtNum(f float64) string {
+	return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%f", f), "0"), ".")
+}

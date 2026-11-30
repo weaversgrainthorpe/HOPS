@@ -21,8 +21,67 @@ type checker struct {
 	// failed: a rule couldn't be checked at all (HOPS couldn't read its own built-in lists). It wins
 	// over any refusal: "couldn't check" is never "refused" or "all clear" (R2).
 	failed error
-	// noAddressOK says whether link tile id may have no address (stored so, or from old data).
-	noAddressOK func(id string) bool
+	// kept: what may stay as it is though the same thing new would be refused.
+	kept keptChoices
+}
+
+// keptChoices is what a dashboard already holds (stored so, a copy's source, or the old data being
+// converted) that may stay as it is while unchanged, though the same thing new would be refused (owner,
+// 2026-11-29: one old tile never blocks a save). A new or changed one is checked.
+type keptChoices struct {
+	// links: each link tile's address and away address, by id (no address, or one outside the address list).
+	links map[string]Link
+	// pictures: every picture pointer it uses (a built-in this HOPS doesn't have draws the generic icon, or
+	// what's behind; Check database names it).
+	pictures map[string]bool
+}
+
+// keptIn is what d holds that may stay as it is.
+func keptIn(d *Dashboard) keptChoices {
+	k := keptChoices{links: map[string]Link{}, pictures: map[string]bool{}}
+	pic := func(ref string) {
+		if ref != "" && ref != "none" {
+			k.pictures[ref] = true
+		}
+	}
+	bg := func(b *Background) {
+		if b == nil {
+			return
+		}
+		pic(b.Picture)
+		for _, ref := range b.Images {
+			pic(ref)
+		}
+	}
+	bg(d.Background)
+	for _, t := range d.Tabs {
+		pic(t.Icon)
+		bg(t.Background)
+	}
+	d.Walk(func(_ *Tab, _ []*Item, it *Item) {
+		pic(it.Icon)
+		if it.Folder != nil {
+			bg(it.Folder.Background)
+		}
+		if it.Link != nil {
+			k.links[it.ID] = Link{URL: it.Link.URL, AwayURL: it.Link.AwayURL}
+		}
+	})
+	return k
+}
+
+// with is k and o together.
+func (k keptChoices) with(o keptChoices) keptChoices {
+	out := keptChoices{links: map[string]Link{}, pictures: map[string]bool{}}
+	for _, x := range []keptChoices{k, o} {
+		for id, l := range x.links {
+			out.links[id] = l
+		}
+		for ref := range x.pictures {
+			out.pictures[ref] = true
+		}
+	}
+	return out
 }
 
 // add is one problem: where, the rule in plain words, and its technical detail ("" for none).
@@ -69,9 +128,16 @@ const reloadAndRetry = "reload the page and make the change again"
 // (design §2.3, layout_rules.go). It changes nothing. A refusal is a *Refusal.
 func CheckDashboard(d *Dashboard) error { return checkDashboard(d, nil) }
 
-// checkDashboardWith is checkDashboard where noAddressOK says which link tiles may have no address.
-func checkDashboardWith(d *Dashboard, kept map[string]Placement, noAddressOK func(id string) bool) error {
-	return (&checker{noAddressOK: noAddressOK}).dashboardAll(d, kept)
+// checkDashboardWith is checkDashboard where what may stays as it is (keptChoices).
+func checkDashboardWith(d *Dashboard, kept map[string]Placement, choices keptChoices) error {
+	return (&checker{kept: choices}).dashboardAll(d, kept)
+}
+
+// addressRule is the tile address rule (configdoc.ValidTileURL, the one rule the browser shares) in plain
+// words; what names the address.
+func addressRule(what string) string {
+	return "its " + what + " must start with http://, https://, ftp://, ftps://, ssh:// or mailto:, or be a computer's " +
+		"name or address; javascript: and data: addresses are refused"
 }
 
 // checkDashboard is CheckDashboard; kept is the stored open box of each tab-level folder, for the
@@ -203,7 +269,7 @@ func (c *checker) look(where, table string, l Look) {
 // iconRef: an icon is nothing chosen, No icon, one of yours, or a built-in this HOPS has (read from
 // the running binary: the built-in catalogue, catalogue.go).
 func (c *checker) iconRef(where, ref string) {
-	if ref == "" || ref == "none" {
+	if ref == "" || ref == "none" || c.kept.pictures[ref] {
 		return
 	}
 	if _, ok := parseYours(ref); ok {
@@ -225,6 +291,9 @@ func (c *checker) iconRef(where, ref string) {
 }
 
 func (c *checker) pictureRef(where, ref string) {
+	if c.kept.pictures[ref] {
+		return
+	}
 	if _, ok := BuiltInBackground(ref); ok {
 		return
 	}
@@ -404,10 +473,17 @@ func (c *checker) folder(w string, parent *Item, it *Item) {
 }
 
 func (c *checker) link(w, id string, l *Link) {
-	if l.URL == "" && (c.noAddressOK == nil || !c.noAddressOK(id)) {
+	k, stored := c.kept.links[id]
+	switch {
+	case l.URL == "" && !(stored && k.URL == ""):
 		c.add(w, "it needs an address", "")
+	case l.URL != "" && !configdoc.ValidTileURL(l.URL) && !(stored && k.URL == l.URL):
+		c.add(w, addressRule("address"), trunc(l.URL))
 	}
 	c.col(w, "link_tiles", "away_url", l.AwayURL)
+	if l.AwayURL != "" && !configdoc.ValidTileURL(l.AwayURL) && !(stored && k.AwayURL == l.AwayURL) {
+		c.add(w, addressRule("away address"), trunc(l.AwayURL))
+	}
 	c.col(w, "link_tiles", "open_mode", l.OpenMode)
 	if !l.StatusCheck && (l.TimeoutSeconds != nil || l.MustContain != "" || len(l.UpCodes) > 0) {
 		c.add(w, "its status check is off, so it can't keep check settings; remove them, or turn the check on",

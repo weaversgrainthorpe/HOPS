@@ -134,12 +134,6 @@ func DuplicateDashboard(ctx context.Context, db *sql.DB, srcID string, makeCopy 
 				}
 			}
 		}
-		var noAddress []*Item
-		d.Walk(func(_ *Tab, _ []*Item, it *Item) {
-			if it.Link != nil && it.Link.URL == "" {
-				noAddress = append(noAddress, it)
-			}
-		})
 		if err := makeCopy(d, index); err != nil {
 			return err
 		}
@@ -147,13 +141,9 @@ func DuplicateDashboard(ctx context.Context, db *sql.DB, srcID string, makeCopy 
 		for it, p := range boxes {
 			kept[it.ID] = p
 		}
-		still := map[string]bool{}
-		for _, it := range noAddress {
-			still[it.ID] = true
-		}
 		d.Revision, d.Position = 1, 0
 		s := &saver{ctx: ctx, q: q, d: d, now: hopstime.NowMillis(), icons: map[string]int64{}, backgrounds: map[string]int64{},
-			copyKept: kept, copyNoAddress: still}
+			copyKept: kept, keep: keptIn(d)} // the copy keeps what its source keeps
 		if err := s.run(0); err != nil {
 			return err
 		}

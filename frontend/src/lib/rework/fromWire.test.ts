@@ -174,7 +174,8 @@ describe('the read adapter (removed in 3.2b)', () => {
         { id: 'n', kind: 'script', name: 'S', icon: 'none', script: { computer: '', action: '', showOutput: true, whenClicked: 'run', signedInOnly: true } }
       ] }]
     } as any) as Obj;
-    expect(d.background).toEqual({ type: 'slideshow', images: ['/pictures/bb.jpg', '/presets/a.jpg'] });
+    // The one it can't draw is kept for the save (imageRefs), which the renderer doesn't read.
+    expect(d.background).toEqual({ type: 'slideshow', images: ['/pictures/bb.jpg', '/presets/a.jpg'], imageRefs: ['yours:2', 'preset:a.jpg', 'yours:9'] });
     const [a, b, c, s] = d.tabs[0].root.children;
     expect(d.tabs[0].statusChecksEnabled).toBe(false);
     expect(a).toMatchObject({ iconUrl: '/pictures/aa.png', placement: { x: 0, y: 0, w: 4, h: 4 } });
@@ -182,6 +183,7 @@ describe('the read adapter (removed in 3.2b)', () => {
       statusCheck: { enabled: true, upCodes: '200-299, 404' } });
     expect(c.iconUrl).toBeUndefined();
     expect(c.icon).toBeUndefined();
+    expect(c.iconRef).toBe('app:gone');
     expect(s).toMatchObject({ type: 'sshScript', noIcon: true });
     expect(s.computer).toBeUndefined();
     expect(s.action).toBeUndefined();
@@ -258,6 +260,42 @@ describe('the save adapter (removed in 3.2b)', () => {
       }
     });
   }
+
+  // Pictures this HOPS can't draw (a built-in it doesn't have, a picture whose file is gone): their entries come
+  // with no address, and a save never loses them (review 1 of 3.2a, finding 2).
+  const missing: Obj = {
+    id: 'm', name: 'M', path: '/m', position: 0, revision: 2, adminOnly: false,
+    display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true },
+    background: { kind: 'slideshow', images: ['yours:9', 'yours:2', 'preset:gone.jpg'] },
+    icons: [{ ref: 'yours:5', name: 'Gone' }, { ref: 'app:gone' }, { ref: 'yours:1', name: 'NAS', address: '/pictures/aa.png' }],
+    backgrounds: [{ ref: 'yours:2', address: '/pictures/bb.jpg' }, { ref: 'yours:9', name: 'No file' }, { ref: 'preset:gone.jpg' },
+      { ref: 'yours:7', name: 'No file either' }],
+    tabs: [{ id: 't', name: 'T', icon: 'app:gone', stopsStatusChecks: false, background: { kind: 'picture', picture: 'yours:7' }, items: [
+      { id: 'a', kind: 'link', name: 'A', icon: 'yours:5', placement: { x: 0, y: 0 }, link: { url: 'https://a.example.com', statusCheck: false } },
+      { id: 'b', kind: 'link', name: 'B', icon: 'yours:1', placement: { x: 4, y: 0 }, link: { url: 'https://b.example.com', statusCheck: false } },
+      { id: 'f', kind: 'folder', name: 'F', icon: 'app:gone', placement: { x: 8, y: 0, w: 8, h: 8 },
+        folder: { open: true, showTitle: true, stopsStatusChecks: false, background: { kind: 'picture', picture: 'yours:7' }, items: [] } }
+    ] }]
+  };
+
+  it('sends back a picture this HOPS can\'t draw as it was read, never dropping it', () => {
+    const { dashboard, dropped } = dashboardToWire(dashboardFromWire(structuredClone(missing) as any));
+    expect(differences(JSON.parse(JSON.stringify(dashboard)), treeOf(missing))).toEqual([]);
+    expect(dropped).toEqual([]);
+  });
+
+  it('a picture chosen in its place wins; a slideshow changed keeps the pictures it can\'t draw', () => {
+    const d = dashboardFromWire(structuredClone(missing) as any) as Obj;
+    const [a] = d.tabs[0].root.children;
+    a.iconUrl = '/pictures/aa.png';
+    d.background.images = ['/presets/a.jpg', '/pictures/bb.jpg'];
+    d.tabs[0].background.value = '/pictures/bb.jpg';
+    const { dashboard, dropped } = dashboardToWire(d);
+    expect(dashboard.tabs[0].items[0].icon).toBe('yours:1');
+    expect(dashboard.tabs[0].background).toEqual({ kind: 'picture', picture: 'yours:2' });
+    expect(dashboard.background).toEqual({ kind: 'slideshow', images: ['preset:a.jpg', 'yours:2', 'yours:9', 'preset:gone.jpg'] });
+    expect(dropped).toEqual([]);
+  });
 
   const base = (extra: Obj = {}): Obj => ({ id: 'd', name: 'D', path: '/d', order: 3, revision: 4, tabs: [], ...extra });
 

@@ -56,7 +56,7 @@ func saveConverted(ctx context.Context, q querier, d *Dashboard) (*Tree, error) 
 	if d == nil {
 		return nil, CheckDashboard(d)
 	}
-	return saveIn(ctx, q, d, 0, true)
+	return saveIn(ctx, q, d, 0, keptChoices{links: keptIn(d).links}, true) // the old data's addresses stay as they were
 }
 
 // save is SaveDashboard; wrap, in tests only, wraps the transaction (to count or fail its writes).
@@ -78,7 +78,7 @@ func save(ctx context.Context, db *sql.DB, d *Dashboard, base int64, wrap func(q
 	if wrap != nil {
 		q = wrap(tx)
 	}
-	tree, err := saveIn(ctx, q, d, base, false)
+	tree, err := saveIn(ctx, q, d, base, keptChoices{}, false)
 	if err != nil {
 		return nil, err
 	}
@@ -89,13 +89,14 @@ func save(ctx context.Context, db *sql.DB, d *Dashboard, base int64, wrap func(q
 	return tree, nil
 }
 
-// saveIn is the save inside transaction q: every write, then the read-back. anyNoAddress: a link tile
-// with no address is accepted whether stored or not (saveConverted).
-func saveIn(ctx context.Context, q querier, d *Dashboard, base int64, anyNoAddress bool) (*Tree, error) {
+// saveIn is the save inside transaction q: every write, then the read-back. keep: what may stay as it is
+// though nothing is stored yet (saveConverted: the old data's addresses).
+// carryRevision: the conversion's save, where the dashboard keeps counting its saves on from the old
+// revision (convert.go).
+func saveIn(ctx context.Context, q querier, d *Dashboard, base int64, keep keptChoices, carryRevision bool) (*Tree, error) {
 	s := &saver{ctx: ctx, q: q, d: d, now: hopstime.NowMillis(), icons: map[string]int64{}, backgrounds: map[string]int64{},
-		anyNoAddress: anyNoAddress}
-	if anyNoAddress {
-		// The conversion's save: the dashboard keeps counting its saves on from the old revision (convert.go).
+		keep: keep}
+	if carryRevision {
 		s.firstRevision = d.Revision
 	}
 	if err := s.run(base); err != nil {
@@ -116,15 +117,12 @@ type saver struct {
 	icons       map[string]int64 // a pointer in the tree → its row id
 	backgrounds map[string]int64
 	old         *stored
-	// anyNoAddress: a link tile with no address is accepted whether stored or not (the conversion's
-	// save, saveConverted: the old data had it).
-	anyNoAddress bool
 	// copyKept: a copy's tab-level folders the source kept below their minimum, by the copy's ids
 	// (DuplicateDashboard): kept so in the copy, as in the source.
 	copyKept map[string]Placement
-	// copyNoAddress: a copy's link tiles whose source tile has no address (DuplicateDashboard): they may stay
-	// so in the copy, as in the source (owner, 2026-11-29: one old tile never blocks a save).
-	copyNoAddress map[string]bool
+	// keep: what may stay as it is though it isn't stored on this dashboard: a copy's, as in its source
+	// (DuplicateDashboard), and the old data's addresses (saveConverted).
+	keep keptChoices
 	// firstRevision is a new dashboard's revision (0: 1). The conversion carries the old one on (saveConverted).
 	firstRevision int64
 }
@@ -207,15 +205,9 @@ func (s *saver) run(base int64) error {
 			}
 		}
 	}
-	// A link tile stored with no address may stay so (owner, 2026-11-29: one old tile never blocks a
-	// save); a new tile, or one that had an address, needs one.
-	noAddress := map[string]bool{}
-	old.Walk(func(_ *Tab, _ []*Item, it *Item) {
-		if it.Link != nil && it.Link.URL == "" {
-			noAddress[it.ID] = true
-		}
-	})
-	if err := checkDashboardWith(d, kept, func(id string) bool { return s.anyNoAddress || noAddress[id] || s.copyNoAddress[id] }); err != nil {
+	// What is stored (a link tile's address, a picture HOPS can't draw) may stay so while unchanged (owner,
+	// 2026-11-29: one old tile never blocks a save); a new or changed one is checked.
+	if err := checkDashboardWith(d, kept, keptIn(old).with(s.keep)); err != nil {
 		return err
 	}
 	oldItems, oldTabs := map[string]*Item{}, map[string]*Tab{}

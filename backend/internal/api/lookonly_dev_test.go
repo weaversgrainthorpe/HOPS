@@ -41,17 +41,39 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		}
 		paths = append(paths, p)
 	}
-	paths = append(paths, "/api/dashboards/"+index[0].ID, "/api/dashboards/order", "/api/dashboards/transfer/undo",
-		"/api/dashboards/"+index[0].ID+"/edit-lease", "/api/backups/hops-backup-2026-11-30_06-00-00Z_manual.db.gz",
+	id := index[0].ID
+	// Every route under /api/dashboards/ by its shape, and some that don't exist, so an opening can't widen
+	// unseen (review 1 of 3.2a, finding 5).
+	for _, sub := range []string{"", "/settings", "/unknown-fields", "/unknown-fields/remove", "/duplicate", "/edit-lease", "/edit-lease/x", "/no-such"} {
+		paths = append(paths, "/api/dashboards/"+id+sub)
+	}
+	paths = append(paths, "/api/dashboards", "/api/dashboards/order", "/api/dashboards/delete", "/api/dashboards/transfer",
+		"/api/dashboards/transfer/undo", "/api/dashboards/order/x", "/api/dashboards/delete/x",
+		"/api/backups/hops-backup-2026-11-30_06-00-00Z_manual.db.gz",
 		"/api/backups/upload", "/api/backups/check", "/api/pictures/outside/remove", "/api/discovery/scans/1/promote")
 	if len(paths) < 60 {
 		t.Fatalf("only %d routes looked at", len(paths))
 	}
-	opened := 0
+	// shape names a dashboard's own route by {id}, whichever id it was walked with.
+	shape := func(p string) string {
+		rest, ok := strings.CutPrefix(p, "/api/dashboards/")
+		if !ok {
+			return p
+		}
+		first, sub, _ := strings.Cut(rest, "/")
+		if first == "order" || first == "delete" || first == "transfer" {
+			return p
+		}
+		if sub != "" {
+			sub = "/" + sub
+		}
+		return "/api/dashboards/{id}" + sub
+	}
+	opened := map[string]bool{}
 	for _, p := range paths {
 		for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch} {
 			if lookOnlyAreaOpen(method, p) {
-				opened++ // phase 3.2: saving dashboards, checked below
+				opened[method+" "+shape(p)] = true // phase 3.2: saving dashboards, checked below
 				continue
 			}
 			w := httptest.NewRecorder()
@@ -68,34 +90,19 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		t.Fatal("a refused change changed the data")
 	}
 	// Phase 3.2 lifts the refusal for saving dashboards, and only that: Save, create, duplicate, delete (one or
-	// several), reorder and the edit lease reach their handlers; Move to, Copy to and their Undo (phase 3.3) and
-	// removing unrecognised fields stay refused.
-	if opened < 8 {
-		t.Fatalf("only %d dashboard changes open", opened)
+	// several), reorder and the edit lease reach their handlers; Move to, Copy to and their Undo (phase 3.3),
+	// removing unrecognised fields and every other change stay refused (above). Exactly these, no more.
+	want := map[string]bool{
+		"POST /api/dashboards": true, "PUT /api/dashboards/{id}": true, "DELETE /api/dashboards/{id}": true,
+		"POST /api/dashboards/{id}/duplicate": true, "POST /api/dashboards/delete": true, "PUT /api/dashboards/order": true,
+		"POST /api/dashboards/{id}/edit-lease": true, "DELETE /api/dashboards/{id}/edit-lease": true,
 	}
-	id := index[0].ID
-	for _, c := range []struct{ method, path string }{
-		{http.MethodPost, "/api/dashboards"}, {http.MethodPut, "/api/dashboards/" + id}, {http.MethodDelete, "/api/dashboards/" + id},
-		{http.MethodPost, "/api/dashboards/" + id + "/duplicate"}, {http.MethodPost, "/api/dashboards/delete"},
-		{http.MethodPut, "/api/dashboards/order"}, {http.MethodPost, "/api/dashboards/" + id + "/edit-lease"},
-		{http.MethodDelete, "/api/dashboards/" + id + "/edit-lease"},
-	} {
-		if !lookOnlyOpenDashboards(c.method, c.path) {
-			t.Fatalf("%s %s is still refused", c.method, c.path)
-		}
+	if fmt.Sprint(opened) != fmt.Sprint(want) {
+		t.Fatalf("open in the preview:\n%v\nwant exactly:\n%v", opened, want)
 	}
-	for _, c := range []struct{ method, path string }{
-		{http.MethodPost, "/api/dashboards/transfer"}, {http.MethodPost, "/api/dashboards/transfer/undo"},
-		{http.MethodPost, "/api/dashboards/" + id + "/unknown-fields/remove"}, {http.MethodPatch, "/api/dashboards/" + id},
-		{http.MethodPut, "/api/dashboards"}, {http.MethodPost, "/api/dashboards/" + id},
-	} {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, authedRequest(c.method, c.path, strings.NewReader("{}"), session, csrf))
-		var body map[string]any
-		_ = json.Unmarshal(w.Body.Bytes(), &body)
-		if w.Code != http.StatusConflict || body["detail"] != lookOnlyText {
-			t.Fatalf("%s %s: %d %s", c.method, c.path, w.Code, w.Body.String())
-		}
+	// And the routes open on their own (signing in and out, the password, Restart HOPS, Dismiss): exactly these.
+	if got := fmt.Sprint(lookOnlyOpen); got != "map[/api/auth/change-password:true /api/auth/login:true /api/auth/logout:true /api/notices/:true /api/restart:true]" {
+		t.Fatalf("open routes: %s", got)
 	}
 	// Saving a dashboard in the preview goes to the tables, and says no backup was taken first (tenet 9).
 	d := wireOf(t, h, session, id)

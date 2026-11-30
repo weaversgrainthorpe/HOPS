@@ -152,3 +152,110 @@ func TestCurrentFormListsV2LayoutUpgrade(t *testing.T) {
 		t.Fatalf("%d layout changes listed, the upgrade made %d", n, w)
 	}
 }
+
+// The tile address rule (configdoc.ValidTileURL, the old save's and the importers' one rule) at Save: an
+// address outside the list (javascript:, data:, rdp: …) is refused when new or changed, in url and away url;
+// one stored so (old data kept it) stays while unchanged, so it never blocks a save of its dashboard. The
+// conversion keeps the old data's addresses as they were.
+func TestSaveChecksTileAddresses(t *testing.T) {
+	ctx := context.Background()
+	doc := rawFixture(t, "configdoc/testdata/v2_basic.json")
+	// The old data had an address outside the list on e1 (the old save kept such a v2 address unchanged).
+	set := false
+	var walk func(v any)
+	walk = func(v any) {
+		if o, ok := v.(configdoc.Obj); ok {
+			v = map[string]any(o)
+		}
+		switch x := v.(type) {
+		case map[string]any:
+			if x["id"] == "e1" {
+				x["url"], x[configdoc.AwayURLKey], set = "rdp://pc.example.lan", "vnc://pc.example.lan", true
+			}
+			for _, c := range x {
+				walk(c)
+			}
+		case []any:
+			for _, c := range x {
+				walk(c)
+			}
+		}
+	}
+	walk(doc)
+	if !set {
+		t.Fatal("no e1 in the fixture")
+	}
+	got, err := convertInto(t, created(t), doc, nil)
+	if err != nil {
+		t.Fatalf("the conversion refused the old data's address: %v", err)
+	}
+	tree := got.trees["d1"]
+	if it := itemOf(t, got, "e1"); it.Link.URL != "rdp://pc.example.lan" || it.Link.AwayURL != "vnc://pc.example.lan" {
+		t.Fatalf("converted: %+v", it.Link)
+	}
+	// Unchanged: a save of something else is accepted.
+	d := clone(t, tree.Dashboard)
+	d.Name = "Home again"
+	saved, err := SaveDashboard(ctx, got.db, d, tree.Dashboard.Revision)
+	if err != nil {
+		t.Fatalf("a stored address outside the list blocked a save: %v", err)
+	}
+	link := func(d *Dashboard, id string) *Link {
+		var l *Link
+		d.Walk(func(_ *Tab, _ []*Item, it *Item) {
+			if it.ID == id {
+				l = it.Link
+			}
+		})
+		return l
+	}
+	for _, c := range []struct{ name, url, away string }{
+		{"a javascript: address", "javascript:alert(1)", "vnc://pc.example.lan"},
+		{"a javascript: away address", "rdp://pc.example.lan", "javascript:alert(1)"},
+		{"a data: address", "data:text/html,hi", "vnc://pc.example.lan"},
+		{"a changed address outside the list", "rdp://other.example.lan", "vnc://pc.example.lan"},
+	} {
+		d := clone(t, saved.Dashboard)
+		l := link(d, "e1")
+		l.URL, l.AwayURL = c.url, c.away
+		_, err := SaveDashboard(ctx, got.db, d, saved.Dashboard.Revision)
+		if err == nil || !strings.Contains(err.Error(), `the tile "A" on the "Main" tab`) || !strings.Contains(err.Error(), "javascript: and data: addresses are refused") {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+	// A new tile with an address outside the list is refused even when another tile has it stored.
+	d = clone(t, saved.Dashboard)
+	l := link(d, "e2")
+	l.URL = "rdp://pc.example.lan"
+	if _, err := SaveDashboard(ctx, got.db, d, saved.Dashboard.Revision); err == nil || !strings.Contains(err.Error(), "javascript: and data: addresses are refused") {
+		t.Errorf("another tile took a stored address outside the list: %v", err)
+	}
+}
+
+// A picture pointer stored on a dashboard that this HOPS can't draw (a built-in it doesn't have) stays while
+// unchanged: it never blocks a save of its dashboard, and isn't lost by one (one not stored is still refused:
+// TestTablesSaveRefusals).
+func TestSaveKeepsAStoredPictureHOPSDoesntHave(t *testing.T) {
+	ctx := context.Background()
+	got, err := convertFixture(t, "configdoc/testdata/v2_basic.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, got.db, `INSERT INTO icons (builtin_key, added_at) VALUES ('app:gone-from-this-release', 1)`)
+	mustExec(t, got.db, `UPDATE items SET icon_choice = 'icon', icon_id = (SELECT id FROM icons WHERE builtin_key = 'app:gone-from-this-release') WHERE id = 'e1'`)
+	tree, err := Assemble(ctx, got.db, "d1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := clone(t, tree.Dashboard)
+	d.Name = "Home again"
+	saved, err := SaveDashboard(ctx, got.db, d, tree.Dashboard.Revision)
+	if err != nil {
+		t.Fatalf("a stored icon HOPS doesn't have blocked a save: %v", err)
+	}
+	icon := map[string]string{}
+	saved.Dashboard.Walk(func(_ *Tab, _ []*Item, it *Item) { icon[it.ID] = it.Icon })
+	if icon["e1"] != "app:gone-from-this-release" {
+		t.Fatalf("the stored icon was lost: %q", icon["e1"])
+	}
+}

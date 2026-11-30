@@ -334,7 +334,7 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*conversi
 	if err := configdoc.VerifyIDs(doc); err != nil {
 		return nil, convertRefusal("", "it isn't laid out the way HOPS 3.2 keeps it (Details say where)", err.Error())
 	}
-	c := &converter{add: add, pics: pics, done: map[string]resolved{}, placeOf: map[string]Place{}, noAddress: map[string]bool{},
+	c := &converter{add: add, pics: pics, done: map[string]resolved{}, placeOf: map[string]Place{},
 		pathWhy: map[string]string{}}
 	top := c.open(Place{}, "", doc)
 	top.take("schemaVersion")
@@ -406,7 +406,7 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*conversi
 	out := &conversion{placeOf: c.placeOf}
 	for i, r := range all {
 		r.d.Position = i
-		if err := checkDashboardWith(r.d, nil, func(id string) bool { return c.noAddress[id] }); err != nil {
+		if err := checkDashboardWith(r.d, nil, keptChoices{links: keptIn(r.d).links}); err != nil { // the old data's addresses stay as they were
 			var refused *Refusal
 			if errors.As(err, &refused) {
 				return nil, &ConvertRefusal{Problems: factsOnly(refused.Problems)}
@@ -427,9 +427,8 @@ type converter struct {
 	leftovers int
 	placeOf   map[string]Place
 	pathWhy   map[string]string
-	dash      string          // the dashboard being converted
-	failed    error           // the first failure (couldn't look for a picture, the door failed): the conversion stops
-	noAddress map[string]bool // the link tiles with no address in the old data (kept, listed)
+	dash      string // the dashboard being converted
+	failed    error  // the first failure (couldn't look for a picture, the door failed): the conversion stops
 }
 
 // resolved is an old picture reference, converted once however often it is used.
@@ -1474,7 +1473,6 @@ func (c *converter) link(x *rd) *Link {
 			x.unknown("url", "", l.URL)
 		}
 		l.URL = ""
-		x.c.noAddress[x.id] = true
 		x.c.note(x.change(ChangeNoAddress, "url"))
 	}
 	sc := x.sub("statusCheck", x.place)

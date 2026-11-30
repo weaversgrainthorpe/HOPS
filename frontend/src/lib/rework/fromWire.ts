@@ -114,6 +114,7 @@ function pictureAddresses(icons: PictureEntry[] | undefined, backgrounds: Pictur
     if (!e.address) continue;
     bg.set(e.ref, e.address);
     backgroundPointers.set(e.address, e.ref);
+    drawnBackgrounds.add(e.ref);
   }
   return { icon, bg };
 }
@@ -121,6 +122,8 @@ function pictureAddresses(icons: PictureEntry[] | undefined, backgrounds: Pictur
 /** Every picture address this page was sent, and the pointer it stands for (filled by every read). */
 const iconPointers = new Map<string, string>();
 const backgroundPointers = new Map<string, string>();
+/** Every background pointer this page was sent an address for (the rest: pictures this HOPS can't draw). */
+const drawnBackgrounds = new Set<string>();
 type Pics = ReturnType<typeof pictureAddresses>;
 
 function tabFromWire(t: Tab, pics: Pics): Obj {
@@ -136,7 +139,8 @@ function tabFromWire(t: Tab, pics: Pics): Obj {
  * A look as today's fields. The icon pointer becomes today's two fields: a built-in set icon by its name
  * (icon), a picture (yours, or a built-in app icon) by its address (iconUrl), No icon as noIcon on a tile. A
  * pointer with no address (a built-in this HOPS doesn't have, a picture whose file is gone) draws the generic
- * icon, as today.
+ * icon, as today, and is kept as iconRef (which the renderer doesn't read) so a save sends it back, never
+ * dropping it silently.
  */
 function lookFromWire(l: Look, pics: Pics, tile: boolean): Obj {
   const out: Obj = {};
@@ -146,6 +150,7 @@ function lookFromWire(l: Look, pics: Pics, tile: boolean): Obj {
   } else if (ref.startsWith('yours:') || ref.startsWith('app:')) {
     const at = pics.icon.get(ref);
     if (at) out.iconUrl = at;
+    else out.iconRef = ref;
   } else if (ref) {
     out.icon = ref;
   }
@@ -221,7 +226,11 @@ function folderFromWire(it: Item, pics: Pics): Obj {
   return out;
 }
 
-/** A background as today's {type, value | images, …}; a picture by its address. */
+/**
+ * A background as today's {type, value | images, …}; a picture by its address. A picture this HOPS can't draw
+ * is kept (pictureRef; a slideshow's whole list as imageRefs), which the renderer doesn't read, so a save sends
+ * it back, never dropping it silently.
+ */
 function backgroundFromWire(b: Background | undefined, pics: Pics): Obj | undefined {
   if (!b) return undefined;
   const out: Obj = {};
@@ -231,9 +240,12 @@ function backgroundFromWire(b: Background | undefined, pics: Pics): Obj | undefi
   } else if (b.kind === 'picture') {
     out.type = 'image';
     out.value = (b.picture && pics.bg.get(b.picture)) || '';
+    if (b.picture && !out.value) out.pictureRef = b.picture;
   } else if (b.kind === 'slideshow') {
     out.type = 'slideshow';
-    out.images = (b.images ?? []).map((ref) => pics.bg.get(ref)).filter((a): a is string => !!a);
+    const refs = b.images ?? [];
+    out.images = refs.map((ref) => pics.bg.get(ref)).filter((a): a is string => !!a);
+    if ((out.images as string[]).length !== refs.length) out.imageRefs = [...refs];
   } else {
     return undefined;
   }
@@ -322,6 +334,7 @@ function lookToWire(n: Obj, what: string, tile: boolean): Look {
   if (tile && n.noIcon === true) out.icon = 'none';
   else if (typeof n.iconUrl === 'string' && n.iconUrl) out.icon = pointerOf(n.iconUrl, iconPointers, what);
   else if (typeof n.icon === 'string' && n.icon) out.icon = n.icon;
+  else if (typeof n.iconRef === 'string' && n.iconRef) out.icon = n.iconRef; // one this HOPS can't draw, as read
   for (const k of ['iconBgColor', 'color', 'textColor'] as const) if (typeof n[k] === 'string' && n[k]) out[k] = n[k] as string;
   for (const k of ['opacity', 'textOpacity', 'iconOpacity'] as const) if (typeof n[k] === 'number') out[k] = n[k] as number;
   return out;
@@ -430,9 +443,17 @@ function backgroundToWire(b: Obj | undefined, where: string, dropped: string[]):
   } else if (b.type === 'image') {
     out.kind = 'picture';
     if (value) out.picture = pointerOf(value, backgroundPointers, of);
+    else if (typeof b.pictureRef === 'string' && b.pictureRef) out.picture = b.pictureRef; // one this HOPS can't draw, as read
   } else if (b.type === 'slideshow') {
     out.kind = 'slideshow';
     out.images = images.map((a) => pointerOf(a, backgroundPointers, of));
+    // The pictures this HOPS can't draw go back too: in their places while the rest is as read, after the rest
+    // once the slideshow was changed.
+    const refs = Array.isArray(b.imageRefs) ? (b.imageRefs as unknown[]).filter((x): x is string => typeof x === 'string' && x !== '') : [];
+    const unchanged = refs.filter((r) => drawnBackgrounds.has(r));
+    if (refs.length) {
+      out.images = unchanged.join('\n') === out.images.join('\n') ? refs : [...out.images, ...refs.filter((r) => !drawnBackgrounds.has(r))];
+    }
     if (out.images.length === 0) delete out.images;
   } else {
     return undefined;

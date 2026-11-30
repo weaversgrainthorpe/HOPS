@@ -170,9 +170,6 @@ func (r *Router) saveDashboardInTables(w http.ResponseWriter, req *http.Request,
 		notes = append(notes, droppedWords(dropped))
 	}
 	r.answerAfterTablesWrite(req, resp, notes)
-	if wd, err := r.wireOne(tree); err == nil {
-		resp["dashboard"] = wd
-	}
 	writeJSON(w, resp)
 }
 
@@ -308,15 +305,6 @@ func (r *Router) answerAfterTablesWrite(req *http.Request, resp map[string]inter
 	if len(notes) > 0 {
 		resp["warning"] = strings.Join(notes, " ")
 	}
-}
-
-// wireOne is one stored tree as a signed-in read sends it.
-func (r *Router) wireOne(t *store.Tree) (*store.WireDashboard, error) {
-	if err := store.FillBuiltInAddresses(t.Icons, t.Backgrounds); err != nil {
-		return nil, err
-	}
-	return &store.WireDashboard{Dashboard: t.Dashboard, Display: r.wireDisplay(t.Dashboard.Settings), Icons: t.Icons,
-		Backgrounds: t.Backgrounds}, nil
 }
 
 // createDashboardInTables is POST /api/dashboards once the checks of handleDashboardsRoot passed: a new
