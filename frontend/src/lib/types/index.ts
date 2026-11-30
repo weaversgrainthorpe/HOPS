@@ -15,13 +15,6 @@ export interface DashboardSettings {
   animatedFolderBackgrounds: string | boolean | null;
 }
 
-export interface HeaderConfig {
-  leftText?: string;
-  centerTitle?: string;
-  showLeft?: boolean;
-  showCenter?: boolean;
-}
-
 export interface Entry {
   id: string;
   // "link" (default; URL-opening tile), "note" (text-only — name +

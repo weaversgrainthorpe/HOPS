@@ -3,7 +3,8 @@
 // a dashboard. Pure: the edit session (draft, one undo step) and the direct save from Settings ›
 // Dashboards (one revision-checked PUT) both build the dashboard to keep with this, so the two
 // places can never apply the dialog differently.
-import type { Background, HeaderConfig } from '$lib/types';
+import type { Background } from '$lib/types';
+import type { Header } from '$lib/generated/wire';
 import type { ItemSize, LayoutDashboard } from '$lib/types/layout';
 import { sizeOf } from '$lib/layout/geometry';
 import type { SettingsChanges } from '$lib/utils/api';
@@ -16,7 +17,7 @@ export const DASHBOARD_SETTING_KEYS = [
 
 export interface DashboardLook {
   /** A key left out leaves it as it is; present but undefined removes it (no header of its own). */
-  header?: HeaderConfig | undefined;
+  header?: Header | undefined;
   /** A key left out leaves it as it is; present but undefined removes it (no background of its own). */
   background?: Background | undefined;
   /** undefined leaves it as it is. */

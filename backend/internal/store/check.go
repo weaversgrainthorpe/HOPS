@@ -225,6 +225,16 @@ func (c *checker) dashboard(d *Dashboard) {
 		c.add(w, "its address must start with one / and have something after it, such as /home", "path "+trunc(d.Path))
 	}
 	c.col(w, "dashboards", "new_item_size", d.NewItemSize)
+	c.col(w, "dashboards", "header_left", d.Header.Left)
+	if d.Header.Left != "own" && d.Header.LeftText != "" {
+		shows := map[string]string{"": "the HOPS logo", "none": "nothing"}[d.Header.Left]
+		c.add(w, "its header has its own left text, but the left side is set to show "+shows+"; remove the text, or show it",
+			"decision 4: header_left_text only with header_left own")
+	}
+	if d.Header.Left == "own" && d.Header.LeftText == "" {
+		c.add(w, "its header's left side is set to show its own text, but there is no text; type the text, or show the HOPS logo",
+			"header_left own needs header_left_text")
+	}
 	c.col(w, "dashboards", "header_title", d.Header.Title)
 	if d.Header.Title != "own" && d.Header.TitleText != "" {
 		shows := map[string]string{"": "the dashboard's name", "none": "no title"}[d.Header.Title]

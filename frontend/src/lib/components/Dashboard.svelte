@@ -7,7 +7,8 @@
   import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
   import { iconBackdrop } from '$lib/icons/iconVariant';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
-  import type { HeaderConfig, Background } from '$lib/types';
+  import type { Background } from '$lib/types';
+  import type { Header } from '$lib/generated/wire';
   import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
   import TabCanvas from './layout/TabCanvas.svelte';
   import BackgroundLayer from './background/BackgroundLayer.svelte';
@@ -103,7 +104,7 @@
   const tabNoteId = (id: string) => `tab-colour-note-${id}`;
 
   // The dashboard-level look (background, per-tab backgrounds) the page shows: the draft's while editing.
-  type Look = { background?: Background; header?: HeaderConfig; newItemSize?: unknown };
+  type Look = { background?: Background; header?: Header; newItemSize?: unknown };
   const look = $derived<Look>((draft ?? dashboard) as unknown as Look);
 
   // View mode renders the saved dashboard through the layout engine; the tab

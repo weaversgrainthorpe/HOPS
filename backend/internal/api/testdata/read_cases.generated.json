@@ -18526,6 +18526,7 @@
      "stickyBars": true
     },
     "header": {
+     "left": "own",
      "leftText": "Left",
      "title": "none"
     },
@@ -18884,6 +18885,7 @@
      "stickyBars": true
     },
     "header": {
+     "left": "own",
      "leftText": "Left",
      "title": "none"
     },

@@ -17,7 +17,8 @@ import {
 import type {
   FolderNode, ItemSize, LayoutDashboard, LayoutDoc, LayoutNode, LayoutTab, Placement, TileNode
 } from '$lib/types/layout';
-import type { Background, HeaderConfig } from '$lib/types';
+import type { Background } from '$lib/types';
+import type { Header } from '$lib/generated/wire';
 import { SHAPE_CREATED, defaultFolderBox, isPlaced, isWideNote, sizeOf, sizeSpan, tabSpan } from '$lib/layout/geometry';
 import { itemSizingOf } from '$lib/layout/inPlace';
 import { noteFitRows } from '$lib/layout/noteFit';
@@ -843,7 +844,7 @@ function mapNode(d: LayoutDashboard, id: string, fn: (n: LayoutNode) => LayoutNo
  * Nothing changed (whatever the key order): no undo step. `name`/`path` undefined: left as they are.
  */
 export function setLook(
-  header: HeaderConfig | undefined,
+  header: Header | undefined,
   background: Background | undefined,
   newItemSize?: ItemSize,
   details: { name?: string; path?: string; settings?: SettingsChanges; adminOnly?: boolean } = {}

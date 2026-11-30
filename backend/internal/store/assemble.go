@@ -79,14 +79,15 @@ func assemble(ctx context.Context, q querier, dashboardID string) (*Tree, *store
 func readDashboard(ctx context.Context, q querier, id string) (*Dashboard, error) {
 	var (
 		d                               Dashboard
-		size, left, title, titleText    sql.NullString
+		size, left, leftText, title     sql.NullString
+		titleText                       sql.NullString
 		checks, interval, timeout, idle sql.NullInt64
 		animated                        sql.NullInt64
 	)
 	err := q.QueryRowContext(ctx, `SELECT id, name, path, position, revision, admin_only, new_item_size,
-  header_left_text, header_title, header_title_text, status_checks_enabled, status_interval_minutes,
+  header_left, header_left_text, header_title, header_title_text, status_checks_enabled, status_interval_minutes,
   status_timeout_seconds, edit_idle_minutes, animated_folder_backgrounds FROM dashboards WHERE id = ?`, id).
-		Scan(&d.ID, &d.Name, &d.Path, &d.Position, &d.Revision, &d.AdminOnly, &size, &left, &title, &titleText,
+		Scan(&d.ID, &d.Name, &d.Path, &d.Position, &d.Revision, &d.AdminOnly, &size, &left, &leftText, &title, &titleText,
 			&checks, &interval, &timeout, &idle, &animated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoDashboard
@@ -95,7 +96,7 @@ func readDashboard(ctx context.Context, q querier, id string) (*Dashboard, error
 		return nil, failure(readFailed, "reading the dashboard row", err)
 	}
 	d.NewItemSize = size.String
-	d.Header = Header{LeftText: left.String, Title: title.String, TitleText: titleText.String}
+	d.Header = Header{Left: left.String, LeftText: leftText.String, Title: title.String, TitleText: titleText.String}
 	d.Settings = DashSettings{StatusChecksEnabled: optBool(checks), StatusCheckIntervalMinutes: optInt(interval),
 		StatusCheckTimeoutSeconds: optInt(timeout), EditIdleTimeoutMinutes: optInt(idle),
 		AnimatedFolderBackgrounds: optBool(animated)}

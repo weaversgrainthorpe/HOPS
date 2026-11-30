@@ -39,8 +39,6 @@ const DEFAULTS: Obj = {
   value: '',
   openMode: 'newtab',
   adminOnly: false,
-  showLeft: true,
-  showCenter: true,
   statusChecksEnabled: true, // on is the default (decision 7)
   type: 'link' // a tile with no type is a link
 };
@@ -81,10 +79,7 @@ function tidy(v: unknown, key = '', pics: Pics = {}): unknown {
     if (out.type === 'slideshow') delete out.value;
   }
   if (key === 'settings' && Object.keys(out).length === 0) return undefined;
-  if (key === 'header') {
-    if (out.showCenter === false) delete out.centerTitle; // a title that was off: dropped, listed (decision 4)
-    if (Object.keys(out).length === 0) return undefined;
-  }
+  if (key === 'header' && Object.keys(out).length === 0) return undefined;
   return out;
 }
 
@@ -208,6 +203,17 @@ function named(today: Obj, wire: Obj): Obj {
   // Phase 3.2b step 1: the page holds the dashboard's place as `position`, as sent (the upgrade numbers the
   // dashboards in their old order: the store's conversion tests prove it); today's `order` is a leftover.
   today.position = wire.position;
+  // Phase 3.2b step 2: the header is held as sent. A left side or title that was switched off is "none" (its
+  // text dropped and listed, decision 4); its own text is "own".
+  if (today.header) {
+    const h = today.header;
+    const out: Obj = {};
+    if (h.showLeft === false) out.left = 'none';
+    else if (h.leftText) Object.assign(out, { left: 'own', leftText: h.leftText });
+    if (h.showCenter === false) out.title = 'none';
+    else if (h.centerTitle) Object.assign(out, { title: 'own', titleText: h.centerTitle });
+    today.header = out;
+  }
   // A dashboard with no address gets /<its id> (listed: "no address").
   if (!today.path && wire.path === `/${today.id}`) today.path = wire.path;
   const fix = (n: Obj) => {
@@ -322,7 +328,7 @@ describe('the save adapter (removed in 3.2b)', () => {
 
   it('sends what another choice hides, for the server to drop and say; leaves out only what the tree can\'t hold, saying so', () => {
     const d = base({
-      header: { leftText: 'Hi', showLeft: false, centerTitle: 'Mine', showCenter: false },
+      header: { left: 'none', leftText: 'Hi', title: 'none', titleText: 'Mine' },
       background: { inherit: true, type: 'image', value: '/presets/a.jpg' },
       tabs: [{ id: 't', name: 'T', items: [
         { kind: 'tile', id: 'n', type: 'note', name: 'N', shape: 'speech', pin: 'round', placement: { x: 0, y: 0, w: 4, h: 4 } },
@@ -331,12 +337,11 @@ describe('the save adapter (removed in 3.2b)', () => {
       ] }]
     });
     const { dashboard, dropped } = dashboardToWire(d);
-    expect(dashboard.header).toEqual({ title: 'none', titleText: 'Mine' });
+    expect(dashboard.header).toEqual({ left: 'none', leftText: 'Hi', title: 'none', titleText: 'Mine' }); // held and sent as is
     expect(dashboard.background).toBeUndefined();
     expect(dashboard.tabs[0].items[0]).toEqual({ id: 'n', kind: 'note', name: 'N', placement: { x: 0, y: 0 }, note: { shape: 'speech', pin: 'round', noteDroop: false } });
     expect(dashboard.tabs[0].items[1].link).toEqual({ url: 'https://a.example.com', statusCheck: false, mustContain: 'ok', upCodes: [{ from: 200, to: 299 }] });
     expect(dropped).toEqual([
-      'the dashboard "D": its header\'s left text (it was hidden)',
       'the dashboard "D"\'s background: its own picture or colour (it is set to use what\'s behind)'
     ]);
   });

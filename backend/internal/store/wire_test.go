@@ -25,7 +25,7 @@ func TestReadIndexAndOne(t *testing.T) {
 	}
 	sameJSON(t, index, `[
 	 {"id": "d1", "name": "Home", "path": "/home", "position": 0, "revision": 7, "adminOnly": true,
-	  "header": {"leftText": "Left", "title": "own", "titleText": "Middle"},
+	  "header": {"left": "own", "leftText": "Left", "title": "own", "titleText": "Middle"},
 	  "settings": {"statusChecksEnabled": false, "statusCheckIntervalMinutes": 5, "animatedFolderBackgrounds": true}},
 	 {"id": "d2", "name": "Other", "path": "/other", "position": 1, "revision": 1, "adminOnly": false}]`)
 	if strings.Join(offered, ",") != "d1,d2" {

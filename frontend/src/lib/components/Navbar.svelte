@@ -4,7 +4,7 @@
   import { page } from '$app/stores';
   import { tick, untrack } from 'svelte';
   import { visibleView } from '$lib/utils/hoverCard';
-  import type { HeaderConfig } from '$lib/types';
+  import type { Header } from '$lib/generated/wire';
   import { isAuthenticated, logout, sessionUnsettled, whenPasswordSettled } from '$lib/stores/auth';
   import { goto } from '$app/navigation';
   import { theme, toggleTheme } from '$lib/stores/theme';
@@ -277,7 +277,7 @@
   let headerConfig = $derived(
     ($editMode && $session && pageDashboard && $session.dashboardId === pageDashboard.id
       ? $session.draft.header
-      : pageDashboard?.header) as HeaderConfig | undefined
+      : pageDashboard?.header) as Header | undefined
   );
   // Home/Away (per browser, signed in or not): shown only on a dashboard with at least one tile that
   // has an away address (while editing, the draft's), so it is never a control that does nothing.
@@ -285,16 +285,17 @@
     isDashboardPage &&
       dashboardHasAway($editMode && $session && pageDashboard && $session.dashboardId === pageDashboard.id ? $session.draft : pageDashboard)
   );
-  let showLeft = $derived(headerConfig?.showLeft !== false); // Default true
-  let showCenter = $derived(headerConfig?.showCenter !== false); // Default true
-  let leftText = $derived(headerConfig?.leftText);
-  let centerTitle = $derived(headerConfig?.centerTitle);
+  // The header as the server sends it: absent = the HOPS logo and the dashboard's name.
+  let showLeft = $derived(headerConfig?.left !== 'none');
+  let showCenter = $derived(headerConfig?.title !== 'none');
+  let leftText = $derived(headerConfig?.left === 'own' ? headerConfig.leftText : undefined);
+  let centerTitle = $derived(headerConfig?.title === 'own' ? headerConfig.titleText : undefined);
   /** The title: the header's own, else the dashboard's name — centred in the bar. */
   let titleText = $derived(showCenter ? centerTitle || pageDashboard?.name || '' : '');
   /** On a dashboard the title is the switcher for everyone, signed in or not, on a phone and a computer
    *  alike (Task 92 for phones, owner ruling 2026-11-20; computers too, owner 2026-11-23): a viewer's list holds
    *  only the dashboards they can open (the server leaves out Admin only ones).
-   *  With the title hidden (the header's showCenter off), an admin on a computer still gets a compact
+   *  With the title hidden (the header's title "none"), an admin on a computer still gets a compact
    *  "Dashboards ▾" in the title's place; otherwise there is none. */
   let showSwitcher = $derived(isDashboardPage && (titleText ? true : !phone && $isAuthenticated));
   $effect(() => {

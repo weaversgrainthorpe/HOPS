@@ -214,7 +214,7 @@ func TestConvertHiddenValues(t *testing.T) {
 			  "icon": "mdi:home", "noIcon": true, "placement": {"x": 20, "y": 0, "w": 4, "h": 4}}`,
 		`"header": {"leftText": "Hi", "showLeft": false, "centerTitle": "Mine", "showCenter": false}`), nil)
 	d := dash(t, got)
-	if d.Header.LeftText != "" || d.Header.Title != "none" || d.Header.TitleText != "" {
+	if d.Header.Left != "none" || d.Header.LeftText != "" || d.Header.Title != "none" || d.Header.TitleText != "" {
 		t.Fatalf("header %+v", d.Header)
 	}
 	for _, w := range [][3]string{{"d", "leftText", "switched off"}, {"d", "centerTitle", "switched off"},

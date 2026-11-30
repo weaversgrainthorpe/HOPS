@@ -5,40 +5,48 @@
    */
   import Icon from '@iconify/svelte';
   import { globalSettingsPath, SETTING_LABELS } from '$lib/settings/globalGroups';
-  import type { HeaderConfig } from '$lib/types';
+  import type { Header } from '$lib/generated/wire';
 
   interface Props {
-    header?: HeaderConfig;
+    header?: Header;
   }
 
   let { header }: Props = $props();
 
   // Form state initialized from props (intentionally captures initial values)
   // svelte-ignore state_referenced_locally
-  let showLeft = $state(header?.showLeft !== false);
+  let showLeft = $state(header?.left !== 'none');
   // svelte-ignore state_referenced_locally
-  let showCenter = $state(header?.showCenter !== false);
+  let showCenter = $state(header?.title !== 'none');
   // svelte-ignore state_referenced_locally
   let leftText = $state(header?.leftText || '');
   // svelte-ignore state_referenced_locally
-  let centerTitle = $state(header?.centerTitle || '');
+  let centerTitle = $state(header?.titleText || '');
   // svelte-ignore state_referenced_locally
   const initial = { showLeft, showCenter, leftText, centerTitle };
 
-  /** The header the form describes; the stored one, untouched, when nothing was changed. */
-  export function value(): HeaderConfig | undefined {
+  /**
+   * The header the form describes, as the server holds it (absent = the HOPS logo and the dashboard's name);
+   * the stored one, untouched, when nothing was changed. A text whose section is switched off is sent as
+   * typed: the save leaves it out and says so.
+   */
+  export function value(): Header | undefined {
     if (
       showLeft === initial.showLeft && showCenter === initial.showCenter &&
       leftText === initial.leftText && centerTitle === initial.centerTitle
     ) {
       return header;
     }
-    return {
-      showLeft,
-      showCenter,
-      leftText: leftText.trim() || undefined,
-      centerTitle: centerTitle.trim() || undefined
-    };
+    const out: Header = {};
+    const left = leftText.trim();
+    const title = centerTitle.trim();
+    if (!showLeft) out.left = 'none';
+    else if (left) out.left = 'own';
+    if (left) out.leftText = left;
+    if (!showCenter) out.title = 'none';
+    else if (title) out.title = 'own';
+    if (title) out.titleText = title;
+    return Object.keys(out).length ? out : undefined;
   }
 </script>
 

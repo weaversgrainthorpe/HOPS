@@ -63,7 +63,8 @@ func dashboardsTable() (Table, error) {
 		atLeast("revision", "INTEGER NOT NULL", 1),
 		yesNo("admin_only", "INTEGER NOT NULL DEFAULT 0"),
 		choice("new_item_size", "TEXT", Sizes), // empty = Medium (decision 5)
-		notEmpty("header_left_text", "TEXT"),   // empty = no left text (decision 4)
+		choice("header_left", "TEXT", HeaderLefts),
+		notEmpty("header_left_text", "TEXT"), // only with header_left own (decision 4)
 		choice("header_title", "TEXT", HeaderTitles),
 		col("header_title_text", "TEXT"),
 		// The dashboard's own settings: empty = the global setting (decision 7 for the first).
@@ -82,7 +83,10 @@ func dashboardsTable() (Table, error) {
 		cols = append(cols, c)
 	}
 	return Table{Name: "dashboards", Cols: cols,
-		Checks: []Check{{"header_title_text set exactly when header_title is own", "(header_title IS 'own') = (header_title_text IS NOT NULL)"}},
+		Checks: []Check{
+			{"header_left_text set exactly when header_left is own", "(header_left IS 'own') = (header_left_text IS NOT NULL)"},
+			{"header_title_text set exactly when header_title is own", "(header_title IS 'own') = (header_title_text IS NOT NULL)"},
+		},
 	}, nil
 }
 

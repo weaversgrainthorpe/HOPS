@@ -55,6 +55,7 @@ export interface Dashboard {
 
 /** Go: store.Header */
 export interface Header {
+  left?: string;
   leftText?: string;
   title?: string;
   titleText?: string;

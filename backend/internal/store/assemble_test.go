@@ -40,9 +40,9 @@ INSERT INTO icons (id, picture_sha256, name, category_id, added_by, added_at) VA
 INSERT INTO backgrounds (id, builtin_key, added_at) VALUES (1, 'preset:tech-lines.jpg', 1);
 INSERT INTO backgrounds (id, picture_sha256, name, category_id, added_by, added_at) VALUES (2, '` + sha2 + `', 'Garden', 1, 'upload', 1);
 INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('h1', 'Box', x'00', 1, 1);
-INSERT INTO dashboards (id, name, path, position, revision, admin_only, new_item_size, header_left_text, header_title,
-  header_title_text, status_checks_enabled, status_interval_minutes, animated_folder_backgrounds)
-  VALUES ('d1', 'Home', '/home', 0, 7, 1, 'large', 'Left', 'own', 'Middle', 0, 5, 1);
+INSERT INTO dashboards (id, name, path, position, revision, admin_only, new_item_size, header_left, header_left_text,
+  header_title, header_title_text, status_checks_enabled, status_interval_minutes, animated_folder_backgrounds)
+  VALUES ('d1', 'Home', '/home', 0, 7, 1, 'large', 'own', 'Left', 'own', 'Middle', 0, 5, 1);
 INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d2', 'Other', '/other', 1, 1);
 INSERT INTO tabs (id, dashboard_id, position, name, icon_choice, icon_id, colour, opacity, text_colour, stops_status_checks)
   VALUES ('t2', 'd1', 1, 'Second', 'none', NULL, NULL, NULL, NULL, 1),
@@ -87,7 +87,7 @@ const (
 const handTree = `{
  "dashboard": {
   "id": "d1", "name": "Home", "path": "/home", "position": 0, "revision": 7, "adminOnly": true, "newItemSize": "large",
-  "header": {"leftText": "Left", "title": "own", "titleText": "Middle"},
+  "header": {"left": "own", "leftText": "Left", "title": "own", "titleText": "Middle"},
   "settings": {"statusChecksEnabled": false, "statusCheckIntervalMinutes": 5, "animatedFolderBackgrounds": true},
   "background": {"kind": "slideshow", "images": ["yours:2", "preset:tech-lines.jpg"], "opacity": 0.9, "interval": 30,
     "transition": "crossfade", "transitionDuration": 1.5},

@@ -130,7 +130,7 @@ func iptr(i int) *int        { return &i }
 // sample is a small dashboard using every part of the model.
 func sample() *Dashboard {
 	return &Dashboard{ID: "d", Name: "Home", Path: "/home", NewItemSize: "small",
-		Header:     Header{LeftText: "Hi", Title: "own", TitleText: "Mine"},
+		Header:     Header{Left: "own", LeftText: "Hi", Title: "own", TitleText: "Mine"},
 		Background: &Background{Kind: BackgroundSlideshow, Images: []string{"preset:network-grid.jpg", "preset:data-center.jpg"}, Interval: iptr(20)},
 		Tabs: []*Tab{
 			{ID: "t1", Name: "One", Look: Look{Icon: "mdi:home", Color: "#123"}, Items: []*Item{

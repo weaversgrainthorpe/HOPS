@@ -734,10 +734,14 @@ func (c *converter) dashboard(o configdoc.Obj, paths map[string]bool) (*Dashboar
 
 func (c *converter) header(d *Dashboard, h *rd) {
 	left, title := h.text("leftText"), h.text("centerTitle")
-	if h.flag("showLeft", true) {
-		d.Header.LeftText = left
-	} else if left != "" {
-		h.hidden("leftText", reasonLeftOff, left)
+	switch {
+	case !h.flag("showLeft", true):
+		d.Header.Left = "none" // the left side was switched off: it stays off (owner, 2026-11-30: "Keep it")
+		if left != "" {
+			h.hidden("leftText", reasonLeftOff, left)
+		}
+	case left != "":
+		d.Header.Left, d.Header.LeftText = "own", left
 	}
 	switch {
 	case !h.flag("showCenter", true):

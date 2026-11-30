@@ -19,6 +19,7 @@ import {
   type DashSettings,
   type Dashboard,
   type Folder,
+  type Header,
   type Item,
   type Link,
   type Look,
@@ -65,8 +66,8 @@ export function dashboardAnswerFromWire(resp: any): any {
 function indexEntryFromWire(e: WireIndexEntry): Obj {
   const out: Obj = { id: e.id, name: e.name, path: e.path, position: e.position, revision: e.revision, display: e.display };
   if (e.adminOnly) out.adminOnly = true;
-  const header = headerFromWire(e.header);
-  if (header) out.header = header;
+  // The header is held as sent (phase 3.2b step 2).
+  if (e.header) out.header = { ...e.header };
   if (e.settings) out.settings = { ...e.settings };
   out.partial = true;
   return out;
@@ -78,24 +79,13 @@ export function dashboardFromWire(d: WireDashboard): Obj {
   const out: Obj = { id: d.id, name: d.name, path: d.path, position: d.position, revision: d.revision, display: d.display };
   if (d.adminOnly) out.adminOnly = true;
   if (d.newItemSize) out.newItemSize = d.newItemSize;
-  const header = headerFromWire(d.header);
-  if (header) out.header = header;
+  if (d.header) out.header = { ...d.header };
   if (d.settings) out.settings = { ...d.settings };
   const bg = backgroundFromWire(d.background, pics);
   if (bg) out.background = bg;
   if (d.signedOutView) out.signedOutView = true;
   out.tabs = (d.tabs ?? []).map((t) => tabFromWire(t, pics));
   return out;
-}
-
-/** Today's header: a left text, and the title (the dashboard's name, its own text, or none). */
-function headerFromWire(h: Dashboard['header']): Obj | undefined {
-  if (!h) return undefined;
-  const out: Obj = {};
-  if (h.leftText) out.leftText = h.leftText;
-  if (h.title === 'none') out.showCenter = false;
-  if (h.title === 'own' && h.titleText) out.centerTitle = h.titleText;
-  return Object.keys(out).length ? out : undefined;
 }
 
 /**
@@ -276,27 +266,14 @@ export function dashboardToWire(d: Obj): { dashboard: Dashboard; dropped: string
     adminOnly: d.adminOnly === true, tabs: []
   };
   if (typeof d.newItemSize === 'string' && d.newItemSize) out.newItemSize = d.newItemSize;
-  const header = headerToWire(d.header as Obj | undefined, where, dropped);
-  if (header) out.header = header;
+  // The header is held in the wire form already (phase 3.2b step 2).
+  if (d.header && Object.keys(d.header as Obj).length) out.header = { ...(d.header as Header) };
   // The dashboard's own settings are held in the wire form already (phase 3.2b step 3).
   if (d.settings && Object.keys(d.settings as Obj).length) out.settings = { ...(d.settings as DashSettings) };
   const bg = backgroundToWire(d.background as Obj | undefined, where, dropped);
   if (bg) out.background = bg;
   out.tabs = (Array.isArray(d.tabs) ? (d.tabs as Obj[]) : []).map((t) => tabToWire(t, dropped));
   return { dashboard: out, dropped };
-}
-
-function headerToWire(h: Obj | undefined, where: string, dropped: string[]): Dashboard['header'] {
-  if (!h) return undefined;
-  const out: NonNullable<Dashboard['header']> = {};
-  const left = typeof h.leftText === 'string' ? h.leftText : '';
-  if (left && h.showLeft === false) dropped.push(`${where}: its header's left text (it was hidden)`);
-  else if (left) out.leftText = left;
-  const own = typeof h.centerTitle === 'string' ? h.centerTitle : '';
-  if (h.showCenter === false) out.title = 'none';
-  else if (own) out.title = 'own';
-  if (own) out.titleText = own; // with "no title", the server drops it and says so
-  return Object.keys(out).length ? out : undefined;
 }
 
 /** The pointer a picture's address stands for, or a WireSaveError saying which picture. */

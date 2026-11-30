@@ -27,6 +27,14 @@ func DropHidden(d *Dashboard) []Dropped {
 	var out []Dropped
 	drop := func(where, what string) { out = append(out, Dropped{Where: where, What: what}) }
 	w := dashWhere(d)
+	if d.Header.Left != "own" && d.Header.LeftText != "" {
+		shows := "the HOPS logo"
+		if d.Header.Left == "none" {
+			shows = "nothing"
+		}
+		drop(w, "its header's own left text (the left side is set to show "+shows+")")
+		d.Header.LeftText = ""
+	}
 	if d.Header.Title != "own" && d.Header.TitleText != "" {
 		shows := "the dashboard's name"
 		if d.Header.Title == "none" {

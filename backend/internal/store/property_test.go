@@ -260,7 +260,10 @@ func (g *gen) mutate(d *Dashboard) {
 		t.Look, t.StopsStatusChecks = g.look(), !t.StopsStatusChecks
 	case 9: // the dashboard's own values
 		d.AdminOnly, d.NewItemSize = !d.AdminOnly, pick(g, append([]string{""}, Sizes...))
-		d.Header = Header{LeftText: pick(g, []string{"", "Hi"}), Title: pick(g, []string{"", "none"})}
+		d.Header = Header{Left: pick(g, []string{"", "none"}), Title: pick(g, []string{"", "none"})}
+		if pick(g, []string{"", "own"}) == "own" {
+			d.Header.Left, d.Header.LeftText = "own", "Hi"
+		}
 	}
 	layout(d)
 }

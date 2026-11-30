@@ -44,7 +44,7 @@ const effective = {
 	animatedFolderBackgrounds: false
 };
 
-const HEADER = { centerTitle: 'Saved title' };
+const HEADER = { title: 'own', titleText: 'Saved title' };
 const BACKGROUND = { type: 'color' as const, value: '#112233' };
 
 function dash(revision: number, settings: Record<string, unknown> = {}) {
@@ -128,7 +128,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Blue' }));
 		const before = undoDepth();
 		await save();
-		await waitFor(() => expect((draft().header as { centerTitle?: string }).centerTitle).toBe('New title'));
+		await waitFor(() => expect((draft().header as { titleText?: string }).titleText).toBe('New title'));
 		expect(draft().background).toEqual({ type: 'color', value: '#3b82f6' });
 		expect(undoDepth()).toBe(before + 1);
 		expect(api.saveDashboardV3).not.toHaveBeenCalled(); // nothing is sent until the toolbar's Save
@@ -137,7 +137,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		expect(draft().background).toEqual(BACKGROUND);
 		expect(get(dirty)).toBe(false);
 		redo();
-		expect((draft().header as { centerTitle?: string }).centerTitle).toBe('New title');
+		expect((draft().header as { titleText?: string }).titleText).toBe('New title');
 		expect(draft().background).toEqual({ type: 'color', value: '#3b82f6' });
 	});
 
@@ -163,7 +163,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
-		expect((draft().header as { centerTitle?: string }).centerTitle).toBe('Both');
+		expect((draft().header as { titleText?: string }).titleText).toBe('Both');
 		expect((draft().settings as Record<string, unknown>).editIdleTimeoutMinutes).toBe(30);
 		expect(undoDepth()).toBe(1);
 		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }) as never);
@@ -179,14 +179,14 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'Old' } });
 		// A change made elsewhere comes in; the clean session follows it.
-		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(7), header: { centerTitle: 'Theirs' } }] } as never);
+		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(7), header: { title: 'own', titleText: 'Theirs' } }] } as never);
 		await waitFor(() => expect(get(session)!.baseRevision).toBe(7));
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent(
 			'Not applied: this dashboard was changed somewhere else. Close this dialog and open it again to see the latest version.'
 		);
 		expect(onClose).not.toHaveBeenCalled();
-		expect(draft().header).toEqual({ centerTitle: 'Theirs' });
+		expect(draft().header).toEqual({ title: 'own', titleText: 'Theirs' });
 		expect(undoDepth()).toBe(0);
 	});
 
@@ -228,7 +228,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		vi.mocked(api.saveDashboardV3).mockReturnValueOnce(new Promise((r) => (finish = r)) as never);
 		const onClose = vi.fn();
 		render(DashboardEditModal, { props: { dashboardId: 'd1', saveTo: 'server', onClose } });
-		const done = { revision: 5, layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(5, { editIdleTimeoutMinutes: 15 }), header: { centerTitle: 'During' } }] } };
+		const done = { revision: 5, layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(5, { editIdleTimeoutMinutes: 15 }), header: { title: 'own', titleText: 'During' } }] } };
 		try {
 			await screen.findByText('Wait for an answer for');
 			await section('Header');
@@ -248,7 +248,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 			await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
 			expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
 			expect(api.saveDashboardV3).toHaveBeenCalledWith(
-				'd1', expect.objectContaining({ header: expect.objectContaining({ centerTitle: 'During' }) }), 4
+				'd1', expect.objectContaining({ header: expect.objectContaining({ titleText: 'During' }) }), 4
 			);
 			expect(sentSettings()).toEqual({ editIdleTimeoutMinutes: 15 });
 		} finally {
@@ -264,7 +264,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await fireEvent.input(title, { target: { value: 'By Enter' } });
 		await fireEvent.keyDown(title, { key: 'Enter' });
 		await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-		expect((draft().header as { centerTitle?: string }).centerTitle).toBe('By Enter');
+		expect((draft().header as { titleText?: string }).titleText).toBe('By Enter');
 	});
 
 	it('Ctrl+Enter saves from the Settings section', async () => {
@@ -275,7 +275,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await section('Settings');
 		await fireEvent.keyDown(screen.getByLabelText('Different for this dashboard: Wait for an answer for'), { key: 'Enter', ctrlKey: true });
 		await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-		expect((draft().header as { centerTitle?: string }).centerTitle).toBe('By Ctrl');
+		expect((draft().header as { titleText?: string }).titleText).toBe('By Ctrl');
 	});
 
 	it('the dialog\'s Escape cancels it (no request, no draft change)', async () => {
@@ -708,7 +708,7 @@ describe('DashboardEditModal Name section', () => {
 		await save();
 		await waitFor(() => expect(draft().name).toBe('Den'));
 		expect(draft().path).toBe('/den');
-		expect((draft().header as { centerTitle?: string }).centerTitle).toBe('With name');
+		expect((draft().header as { titleText?: string }).titleText).toBe('With name');
 		expect(undoDepth()).toBe(1);
 		expect(api.saveDashboardV3).not.toHaveBeenCalled(); // nothing sent before the toolbar's Save
 		undo();
@@ -718,7 +718,7 @@ describe('DashboardEditModal Name section', () => {
 		redo();
 		vi.mocked(api.saveDashboardV3).mockResolvedValue({
 			revision: 5,
-			layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(5), name: 'Den', path: '/den', header: { centerTitle: 'With name' } }] }
+			layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(5), name: 'Den', path: '/den', header: { title: 'own', titleText: 'With name' } }] }
 		} as never);
 		expect(await saveDraft()).toBe('saved');
 		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'Den', path: '/den' }), 4);
@@ -775,7 +775,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
 		expect(api.saveDashboardV3).toHaveBeenCalledWith(
 			'd1',
-			expect.objectContaining({ name: 'Den', path: '/den', header: expect.objectContaining({ centerTitle: 'Direct' }), background: BACKGROUND }),
+			expect.objectContaining({ name: 'Den', path: '/den', header: expect.objectContaining({ titleText: 'Direct' }), background: BACKGROUND }),
 			4
 		);
 		expect(sentSettings()).toEqual({ editIdleTimeoutMinutes: 30 });
@@ -839,7 +839,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		openDirect(onClose);
 		await screen.findByText('Wait for an answer for');
 		// A background reload brings in someone else's header change.
-		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(7), header: { centerTitle: 'Theirs' } }] } as never);
+		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(7), header: { title: 'own', titleText: 'Theirs' } }] } as never);
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Only the name' } });
 		await section('Settings');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
@@ -849,7 +849,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		);
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
 		expect(onClose).not.toHaveBeenCalled();
-		expect((get(config)!.dashboards[0] as { header?: unknown }).header).toEqual({ centerTitle: 'Theirs' });
+		expect((get(config)!.dashboards[0] as { header?: unknown }).header).toEqual({ title: 'own', titleText: 'Theirs' });
 	});
 
 	it('one write: a refused save saves nothing, settings included, and a retry sends it all again', async () => {

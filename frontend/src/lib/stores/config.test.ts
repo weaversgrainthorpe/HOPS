@@ -352,7 +352,7 @@ describe('createDashboard (POST /api/dashboards)', () => {
 
 describe('saveDashboardDetails (PUT schema 3 at the stored revision, no session)', () => {
   it('sends the stored dashboard with the new name/path at the revision the store holds', async () => {
-    const full = dash('a', 3, { tabs: [{ id: 't', name: 'T', items: [] }], header: { leftText: 'x' } });
+    const full = dash('a', 3, { tabs: [{ id: 't', name: 'T', items: [] }], header: { left: 'own', leftText: 'x' } });
     config.set(makeConfig(full, dash('b', 7)));
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: doc({ ...full, name: 'Renamed', path: '/r', revision: 4 }, dash('b', 7)) });
     await saveDashboardDetails('a', { name: 'Renamed', path: '/r' });
@@ -524,10 +524,10 @@ describe('movedDashboardHref (a dashboard whose address changed while open)', ()
 
 describe('saveDashboardDetails applies the dialog as the draft does (withLook)', () => {
   it('nothing changed: nothing is sent; header and background replace the stored ones', async () => {
-    const d = { id: 'w', name: 'W', path: '/w', revision: 3, header: { centerTitle: 'A' }, background: { type: 'color', value: '#111111' }, tabs: [] };
+    const d = { id: 'w', name: 'W', path: '/w', revision: 3, header: { title: 'own', titleText: 'A' }, background: { type: 'color', value: '#111111' }, tabs: [] };
     config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d] } as unknown as Config);
     vi.mocked(api.saveDashboardV3).mockClear();
-    expect(await saveDashboardDetails('w', { name: 'W', path: '/w', header: { centerTitle: 'A' }, background: { value: '#111111', type: 'color' } })).toBe(false);
+    expect(await saveDashboardDetails('w', { name: 'W', path: '/w', header: { title: 'own', titleText: 'A' }, background: { value: '#111111', type: 'color' } })).toBe(false);
     expect(api.saveDashboardV3).not.toHaveBeenCalled();
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4 } as never);
     expect(await saveDashboardDetails('w', { name: 'W', path: '/w', header: undefined, background: { type: 'color', value: '#222222' }, newItemSize: 'large' })).toBe(true);

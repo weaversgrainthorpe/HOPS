@@ -472,11 +472,15 @@ func (m *meaning) dashboard(o configdoc.Obj, d *Dashboard) {
 	m.same(id, "admin only", boolOr(o, "adminOnly", false), d.AdminOnly, "adminOnly")
 	m.same(id, "new item size", o["newItemSize"], d.NewItemSize, "newItemSize")
 	h, _ := o["header"].(configdoc.Obj)
-	left := str(h, "leftText")
-	if !boolOr(h, "showLeft", true) {
-		left = ""
+	left, leftText := "", ""
+	switch {
+	case !boolOr(h, "showLeft", true):
+		left = "none" // the left side stays off (owner, 2026-11-30: "Keep it")
+	case str(h, "leftText") != "":
+		left, leftText = "own", str(h, "leftText")
 	}
-	m.same(id, "header left text", left, d.Header.LeftText, "leftText")
+	m.same(id, "header left side", left, d.Header.Left, "showLeft")
+	m.same(id, "header left text", leftText, d.Header.LeftText, "leftText")
 	title, text := "", ""
 	switch {
 	case !boolOr(h, "showCenter", true):

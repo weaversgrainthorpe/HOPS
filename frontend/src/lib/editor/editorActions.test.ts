@@ -12,7 +12,7 @@ import {
   setLayout, resetEditor, startSession, draft, nodeIn, p, cells, home, other
 } from '$lib/components/editor/editorTestKit';
 import type { FolderNode, TileNode } from '$lib/types/layout';
-import type { HeaderConfig } from '$lib/types';
+import type { Header } from '$lib/generated/wire';
 
 let fetchSpy: ReturnType<typeof vi.fn>;
 beforeEach(() => {
@@ -60,8 +60,8 @@ describe('editorActions', () => {
   });
 
   it('Header and Background edit the draft — no request, undoable', () => {
-    setLook({ centerTitle: 'Draft' }, { type: 'color', value: '#123456' });
-    expect(draft().header).toEqual({ centerTitle: 'Draft' });
+    setLook({ title: 'own', titleText: 'Draft' }, { type: 'color', value: '#123456' });
+    expect(draft().header).toEqual({ title: 'own', titleText: 'Draft' });
     expect(draft().background).toEqual({ type: 'color', value: '#123456' });
     expect(get(dirty)).toBe(true);
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -71,16 +71,16 @@ describe('editorActions', () => {
 
   it('setLook applies header and background as ONE undo step; unchanged adds none', () => {
     const before = draft();
-    expect(setLook({ centerTitle: 'Saved title' }, undefined)).toBe(true);
+    expect(setLook({ title: 'own', titleText: 'Saved title' }, undefined)).toBe(true);
     expect(draft()).toBe(before); // nothing changed: no undo step
     expect(get(session)!.undo).toHaveLength(0);
-    expect(setLook({ centerTitle: 'Both' }, { type: 'color', value: '#123456' })).toBe(true);
-    expect(draft().header).toEqual({ centerTitle: 'Both' });
+    expect(setLook({ title: 'own', titleText: 'Both' }, { type: 'color', value: '#123456' })).toBe(true);
+    expect(draft().header).toEqual({ title: 'own', titleText: 'Both' });
     expect(draft().background).toEqual({ type: 'color', value: '#123456' });
     expect(get(session)!.undo).toHaveLength(1);
     expect(get(session)!.lastLabel).toBe('Edit dashboard');
     // Key order does not count as a change.
-    expect(setLook({ centerTitle: 'Both' }, { value: '#123456', type: 'color' })).toBe(true);
+    expect(setLook({ title: 'own', titleText: 'Both' }, { value: '#123456', type: 'color' })).toBe(true);
     expect(get(session)!.undo).toHaveLength(1);
     undo();
     expect(draft()).toEqual(before);
@@ -267,7 +267,7 @@ describe('New item size: the dashboard setting for items added from now on', () 
   });
 
   it('Large: a new tile is Large, a new folder is Large closed and opens at its Large default box', () => {
-    expect(setLook(draft().header as HeaderConfig | undefined, draft().background, 'large')).toBe(true);
+    expect(setLook(draft().header as Header | undefined, draft().background, 'large')).toBe(true);
     expect(draft().newItemSize).toBe('large');
     expect(blankTile().size).toBe('large');
     const f = blankFolder();
@@ -282,17 +282,17 @@ describe('New item size: the dashboard setting for items added from now on', () 
   });
 
   it('Medium again removes the key; leaving it out keeps it', () => {
-    setLook(draft().header as HeaderConfig | undefined, draft().background, 'small');
-    expect(setLook(draft().header as HeaderConfig | undefined, draft().background)).toBe(true);
+    setLook(draft().header as Header | undefined, draft().background, 'small');
+    expect(setLook(draft().header as Header | undefined, draft().background)).toBe(true);
     expect(draft().newItemSize).toBe('small');
-    setLook(draft().header as HeaderConfig | undefined, draft().background, 'medium');
+    setLook(draft().header as Header | undefined, draft().background, 'medium');
     expect('newItemSize' in draft()).toBe(false);
   });
 
   it('only new items: existing tiles are untouched and a duplicate keeps the original size', () => {
     const before = nodeIn(draft(), 'a') as TileNode;
     const sizeBefore = before.size;
-    setLook(draft().header as HeaderConfig | undefined, draft().background, 'large');
+    setLook(draft().header as Header | undefined, draft().background, 'large');
     expect((nodeIn(draft(), 'a') as TileNode).size).toBe(sizeBefore);
     const id = duplicate('a')!;
     expect((nodeIn(draft(), id) as TileNode).size).toBe(sizeBefore);

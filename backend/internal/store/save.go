@@ -474,19 +474,26 @@ func (s *saver) resolveRef(table, ref string) (int64, bool, error) {
 func (s *saver) writeDashboard(exists bool, revision int64) error {
 	d := s.d
 	st := d.Settings
-	vals := []any{d.Name, d.Path, d.AdminOnly, nullText(d.NewItemSize), nullText(d.Header.LeftText), nullText(d.Header.Title),
-		titleText(d.Header), nullBool(st.StatusChecksEnabled), nullInt(st.StatusCheckIntervalMinutes),
+	vals := []any{d.Name, d.Path, d.AdminOnly, nullText(d.NewItemSize), nullText(d.Header.Left), leftText(d.Header),
+		nullText(d.Header.Title), titleText(d.Header), nullBool(st.StatusChecksEnabled), nullInt(st.StatusCheckIntervalMinutes),
 		nullInt(st.StatusCheckTimeoutSeconds), nullInt(st.EditIdleTimeoutMinutes), nullBool(st.AnimatedFolderBackgrounds)}
 	if exists {
-		return s.exec(s.dashAt(), `UPDATE dashboards SET name = ?, path = ?, admin_only = ?, new_item_size = ?, header_left_text = ?,
-  header_title = ?, header_title_text = ?, status_checks_enabled = ?, status_interval_minutes = ?, status_timeout_seconds = ?,
+		return s.exec(s.dashAt(), `UPDATE dashboards SET name = ?, path = ?, admin_only = ?, new_item_size = ?, header_left = ?,
+  header_left_text = ?, header_title = ?, header_title_text = ?, status_checks_enabled = ?, status_interval_minutes = ?, status_timeout_seconds = ?,
   edit_idle_minutes = ?, animated_folder_backgrounds = ?, revision = ? WHERE id = ?`, append(vals, revision+1, d.ID)...)
 	}
-	return s.exec(s.dashAt(), `INSERT INTO dashboards (name, path, admin_only, new_item_size, header_left_text, header_title,
-  header_title_text, status_checks_enabled, status_interval_minutes, status_timeout_seconds, edit_idle_minutes,
+	return s.exec(s.dashAt(), `INSERT INTO dashboards (name, path, admin_only, new_item_size, header_left, header_left_text,
+  header_title, header_title_text, status_checks_enabled, status_interval_minutes, status_timeout_seconds, edit_idle_minutes,
   animated_folder_backgrounds, revision, id, position)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(position) + 1, 0) FROM dashboards))`,
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(position) + 1, 0) FROM dashboards))`,
 		append(vals, max(s.firstRevision, 1), d.ID)...)
+}
+
+func leftText(h Header) any {
+	if h.Left == "own" {
+		return h.LeftText
+	}
+	return nil
 }
 
 func titleText(h Header) any {

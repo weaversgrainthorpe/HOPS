@@ -41,7 +41,7 @@ func created(t *testing.T) *sql.DB {
 var wantTables = map[string]string{
 	// §2.1
 	"dashboards": "id TEXT, name TEXT, path TEXT, position INTEGER, revision INTEGER, admin_only INTEGER, " +
-		"new_item_size TEXT, header_left_text TEXT, header_title TEXT, header_title_text TEXT, " +
+		"new_item_size TEXT, header_left TEXT, header_left_text TEXT, header_title TEXT, header_title_text TEXT, " +
 		"status_checks_enabled INTEGER, status_interval_minutes INTEGER, status_timeout_seconds INTEGER, " +
 		"edit_idle_minutes INTEGER, animated_folder_backgrounds INTEGER",
 	// §2.2

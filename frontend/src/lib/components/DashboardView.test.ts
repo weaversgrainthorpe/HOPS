@@ -62,7 +62,7 @@ const legacy = layoutD1; // the dashboard the route hands Dashboard (v3, like ev
 // The Showcase: once "view-only (v3)", now editable like any other (a grid tab like every tab).
 const v3d: LayoutDashboard = {
   id: 'v3d', name: 'Fancy', path: '/fancy', position: 0, revision: 4,
-  header: { centerTitle: 'Fancy Header' },
+  header: { title: 'own', titleText: 'Fancy Header' },
   tabs: [{ id: 'vt', name: 'Only', items: [tile('f1', 'FancyTile')] }]
 };
 
@@ -629,7 +629,7 @@ describe('Dashboard edit mode (the editor shell)', () => {
     const dlg = screen.getByRole('dialog', { name: 'Edit dashboard: Home' });
     await fireEvent.input(within(dlg).getByLabelText(/Custom title/), { target: { value: 'Draft title' } });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect((draft().header as { centerTitle?: string }).centerTitle).toBe('Draft title'));
+    await waitFor(() => expect((draft().header as { titleText?: string }).titleText).toBe('Draft title'));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit dashboard: Home' })).toBeNull());
     noRequestsButSettingsRead(fetchSpy);
   });

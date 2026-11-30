@@ -14,7 +14,8 @@ var columnWords = map[string]string{
 	"revision":                    "save count",
 	"admin_only":                  `"Admin only" switch`,
 	"new_item_size":               "size for new tiles",
-	"header_left_text":            "header's left text",
+	"header_left":                 "header's left side choice",
+	"header_left_text":            "header's own left text",
 	"header_title":                "header's title choice",
 	"header_title_text":           "header's own title text",
 	"status_checks_enabled":       "status checks setting",
@@ -111,6 +112,7 @@ func colWords(table, column string) (string, bool) {
 // ruleWords puts a table rule whose name uses column names into plain words; a rule not here is plain
 // already (its name is what the admin reads).
 var ruleWords = map[string]string{
+	"header_left_text set exactly when header_left is own":   "the header's own left text goes with an own left side, and only with it",
 	"header_title_text set exactly when header_title is own": "the header's own title text goes with an own title, and only with it",
 	"icon_id set exactly when icon_choice is icon":           "a chosen icon needs its picture, and only a chosen icon has one",
 	"x and y set exactly for an item on a tab":               "only an item on a tab has a place on it, and it always has one",

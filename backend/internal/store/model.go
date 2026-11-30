@@ -45,7 +45,9 @@ type Dashboard struct {
 
 // Header is the dashboard's header texts.
 type Header struct {
-	LeftText string `json:"leftText,omitempty"` // empty = no left text
+	// Left: empty = the HOPS logo, "own" = LeftText, "none" = nothing on the left.
+	Left     string `json:"left,omitempty"`
+	LeftText string `json:"leftText,omitempty"` // only with Left "own"
 	// Title: empty = the dashboard's name, "own" = TitleText, "none" = no title.
 	Title     string `json:"title,omitempty"`
 	TitleText string `json:"titleText,omitempty"` // only with Title "own"

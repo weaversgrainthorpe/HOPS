@@ -41,7 +41,7 @@ export const folder = (id: string, pl: Placement | undefined, children: LayoutNo
 export function home(): LayoutDashboard {
   return {
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
-    header: { centerTitle: 'Saved title' },
+    header: { title: 'own', titleText: 'Saved title' },
     tabs: [
       { id: 't1', name: 'Main', items: [
         tile('a', p(0, 0)), tile('b', p(2, 0)),

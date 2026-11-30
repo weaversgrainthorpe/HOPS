@@ -50,6 +50,8 @@ var (
 	// IconChoices: empty = nothing chosen (the generic icon), "none" = No icon, "icon" = the icon in
 	// icon_id (decision 3).
 	IconChoices = []string{"none", "icon"}
+	// HeaderLefts: empty = the HOPS logo, "own" = the text in header_left_text, "none" = nothing on the left.
+	HeaderLefts = []string{"own", "none"}
 	// HeaderTitles: empty = the dashboard's name, "own" = the text in header_title_text, "none".
 	HeaderTitles = []string{"own", "none"}
 	// ItemKinds: what an item is; each kind but none has its own table.

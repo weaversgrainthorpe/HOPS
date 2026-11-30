@@ -21,7 +21,8 @@
   import Icon from '@iconify/svelte';
   import { tick } from 'svelte';
   import { get } from 'svelte/store';
-  import type { Background, HeaderConfig } from '$lib/types';
+  import type { Background } from '$lib/types';
+  import type { Header } from '$lib/generated/wire';
   import type { ItemSize } from '$lib/types/layout';
   import { sizeOf } from '$lib/layout/geometry';
   import SizeSlider from '$lib/components/shared/SizeSlider.svelte';
@@ -50,7 +51,7 @@
     name?: string;
     path?: string;
     /** The draft's header and background, as the dialog opens (saveTo 'server': the stored dashboard's). */
-    header?: HeaderConfig;
+    header?: Header;
     background?: Background;
     /** The draft's New item size, as the dialog opens (saveTo 'server': the stored dashboard's). */
     newItemSize?: ItemSize;
@@ -92,7 +93,7 @@
   // svelte-ignore state_referenced_locally
   const startPath = path ?? start?.path ?? '';
   // svelte-ignore state_referenced_locally
-  const startHeader = direct ? (start?.header as HeaderConfig | undefined) : header;
+  const startHeader = direct ? (start?.header as Header | undefined) : header;
   // svelte-ignore state_referenced_locally
   const startBackground = direct ? start?.background : background;
 

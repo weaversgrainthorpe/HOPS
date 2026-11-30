@@ -22,7 +22,7 @@ var fixture = []string{
 	`INSERT INTO discovery_categories VALUES (1, 'media', NULL, NULL, NULL, NULL)`,
 	`INSERT INTO icons VALUES (1, 'mdi:home', NULL, NULL, NULL, '#abc', NULL, 1), (2, NULL, '` + shaA + `', 'Plex', 1, NULL, 'upload', 1)`,
 	`INSERT INTO backgrounds VALUES (1, NULL, '` + shaB + `', 'Beach', 1, 'upload', 1), (2, 'preset:sunset.jpg', NULL, NULL, NULL, NULL, 1)`,
-	`INSERT INTO dashboards VALUES ('d1', 'Home', '/home', 0, 1, 0, 'medium', 'Left', 'own', 'My title', 0, 5, 10, 15, 1)`,
+	`INSERT INTO dashboards VALUES ('d1', 'Home', '/home', 0, 1, 0, 'medium', 'own', 'Left', 'own', 'My title', 0, 5, 10, 15, 1)`,
 	`INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d2', 'Media', '/media', 1, 1)`,
 	`INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 3, 3, 1, 'linux', 'amd64', '1.0.0', 'hops', 0, 0, 0, 0, 0)`,
 	`INSERT INTO tabs VALUES ('t1', 'd1', 0, 'Main', 'icon', 1, '#123', '#456', 0.5, 0.5, 0.5, 'auto', 0)`,
@@ -155,6 +155,8 @@ var tableCases = []badCase{
 	{"upgrade_changes: a picture-data new_value is a size in bytes", "upgrade_changes", "seq = 2", "new_kind = 'picture-data', new_value = 'x'"},
 	{"upgrade_changes: a pair old_value is two numbers or -, with a comma", "upgrade_changes", "seq = 4", "old_value = '2 across, none down'"},
 	{"upgrade_changes: a pair new_value is two numbers or -, with a comma", "upgrade_changes", "seq = 1", "new_value = '1,2,3'"},
+	{"dashboards: header_left_text set exactly when header_left is own", "dashboards", "", "header_left = NULL"},
+	{"dashboards: header_left_text set exactly when header_left is own", "dashboards", "", "header_left_text = NULL"},
 	{"dashboards: header_title_text set exactly when header_title is own", "dashboards", "", "header_title = NULL"},
 	{"dashboards: header_title_text set exactly when header_title is own", "dashboards", "", "header_title_text = NULL"},
 	{"dashboards.path: one leading slash, then the rest", "dashboards", "", "path = 'home'"},
@@ -420,9 +422,10 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 387: upgrade_changes, the listing's lines as typed facts (phase 2.4, controller's ruling NC1, 2026-11-29):
 	// seq, kind, place_kind, place_part, reason, old_kind, new_kind, count and the two value-with-kind rules;
 	// 396: and shortened, and each value kind held to its form (review 1, #8), four for each of old_ and new_;
-	// 397: shows_now, what shows in place of a removed picture (batch-2 review, W4).
-	if len(names) != 397 {
-		t.Errorf("the schema has %d named rules, the design 397", len(names))
+	// 397: shows_now, what shows in place of a removed picture (batch-2 review, W4);
+	// 399: the header's left side choice and its rule with the left text (owner, 2026-11-30: "Keep it").
+	if len(names) != 399 {
+		t.Errorf("the schema has %d named rules, the design 399", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

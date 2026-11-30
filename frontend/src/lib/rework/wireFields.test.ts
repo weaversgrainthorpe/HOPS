@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Background, Dashboard, DashSettings, Folder, Header, Item, Link, MaxTiles, Note, Placement, Script, Tab } from '$lib/generated/wire';
-import type { Background as TodaysBackground, DashboardSettings, HeaderConfig, StatusCheck } from '$lib/types';
+import type { Background as TodaysBackground, DashboardSettings, StatusCheck } from '$lib/types';
 import type { Container, FolderNode, LayoutDashboard, LayoutTab, Placement as TodaysPlacement, TileNode } from '$lib/types/layout';
 import { blankFolder, blankTile } from '$lib/editor/editorActions';
 import { addTab } from '$lib/editor/treeOps';
@@ -34,7 +34,7 @@ const item: Required<Item> = { id: 'i', kind: 'link', placement, size: 'small', 
   iconBgColor: '#000', color: '#000', opacity: 1, textOpacity: 1, iconOpacity: 1, textColor: 'auto', folder, link, note, script };
 const tab: Required<Tab> = { id: 't', name: 'n', icon: 'mdi:home', iconBgColor: '#000', color: '#000', opacity: 1, textOpacity: 1,
   iconOpacity: 1, textColor: 'auto', stopsStatusChecks: false, background, items: [] };
-const header: Required<Header> = { leftText: 'l', title: 'own', titleText: 't' };
+const header: Required<Header> = { left: 'own', leftText: 'l', title: 'own', titleText: 't' };
 const settings: Required<DashSettings> = { statusChecksEnabled: false, statusCheckIntervalMinutes: 1, statusCheckTimeoutSeconds: 1,
   editIdleTimeoutMinutes: 1, animatedFolderBackgrounds: true };
 const dashboard: Required<Dashboard> = { id: 'd', name: 'n', path: '/d', position: 0, revision: 1, adminOnly: false, newItemSize: 'small',
@@ -66,7 +66,7 @@ const todaysBackground: Required<TodaysBackground> = {
   transition: 'crossfade', transitionDuration: 1, overlayOpacity: 0.7, overlayBlur: 10
 };
 const statusCheck: Required<StatusCheck> = { type: 'http', enabled: true, interval: 60, timeoutSeconds: 10, upCodes: '200-299', mustContain: 'ok' };
-const todaysHeader: Required<HeaderConfig> = { leftText: 'l', centerTitle: 'c', showLeft: true, showCenter: true };
+const todaysHeader: Required<Header> = { left: 'own', leftText: 'l', title: 'own', titleText: 'c' };
 const todaysSettings: Required<DashboardSettings> = { statusChecksEnabled: false, statusCheckIntervalMinutes: 5, statusCheckTimeoutSeconds: 5,
   editIdleTimeoutMinutes: 5, animatedFolderBackgrounds: true };
 const tile = (type: NonNullable<TileNode['type']>): Required<TileNode> => ({

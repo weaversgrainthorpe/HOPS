@@ -107,8 +107,8 @@ func ReadAll(ctx context.Context, db *sql.DB) ([]IndexEntry, []*Tree, error) {
 }
 
 func readIndex(ctx context.Context, q querier) ([]IndexEntry, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, name, path, position, revision, admin_only, header_left_text, header_title,
-  header_title_text, status_checks_enabled, status_interval_minutes, status_timeout_seconds, edit_idle_minutes,
+	rows, err := q.QueryContext(ctx, `SELECT id, name, path, position, revision, admin_only, header_left, header_left_text,
+  header_title, header_title_text, status_checks_enabled, status_interval_minutes, status_timeout_seconds, edit_idle_minutes,
   animated_folder_backgrounds FROM dashboards ORDER BY position`)
 	if err != nil {
 		return nil, failure(readFailed, "reading the dashboards list", err)
@@ -118,15 +118,15 @@ func readIndex(ctx context.Context, q querier) ([]IndexEntry, error) {
 	for rows.Next() {
 		var (
 			e                               IndexEntry
-			left, title, titleText          sql.NullString
+			left, leftText, title, titleText sql.NullString
 			checks, interval, timeout, idle sql.NullInt64
 			animated                        sql.NullInt64
 		)
-		if err := rows.Scan(&e.ID, &e.Name, &e.Path, &e.Position, &e.Revision, &e.AdminOnly, &left, &title, &titleText,
+		if err := rows.Scan(&e.ID, &e.Name, &e.Path, &e.Position, &e.Revision, &e.AdminOnly, &left, &leftText, &title, &titleText,
 			&checks, &interval, &timeout, &idle, &animated); err != nil {
 			return nil, failure(readFailed, "reading the dashboards list", err)
 		}
-		e.Header = Header{LeftText: left.String, Title: title.String, TitleText: titleText.String}
+		e.Header = Header{Left: left.String, LeftText: leftText.String, Title: title.String, TitleText: titleText.String}
 		e.Settings = DashSettings{StatusChecksEnabled: optBool(checks), StatusCheckIntervalMinutes: optInt(interval),
 			StatusCheckTimeoutSeconds: optInt(timeout), EditIdleTimeoutMinutes: optInt(idle),
 			AnimatedFolderBackgrounds: optBool(animated)}

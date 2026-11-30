@@ -443,25 +443,25 @@ describe('Navbar on a phone: the header settings and Home/Away', () => {
 		render(Navbar, {});
 		expect(document.querySelector('.navbar .logo')).not.toBeNull();
 		cleanup();
-		config.set(withDash({ header: { showLeft: false } }));
+		config.set(withDash({ header: { left: 'none' } }));
 		render(Navbar, {});
 		expect(document.querySelector('.navbar .logo')).toBeNull();
 		expect(document.querySelector('.navbar .custom-text')).toBeNull();
 	});
 
 	it('the left text shows in the logo\'s place', () => {
-		config.set(withDash({ header: { leftText: 'Our flat' } }));
+		config.set(withDash({ header: { left: 'own', leftText: 'Our flat' } }));
 		render(Navbar, {});
 		expect(document.querySelector('.navbar .custom-text')?.textContent).toBe('Our flat');
 		expect(document.querySelector('.navbar .logo')).toBeNull();
 	});
 
 	it('the custom title shows; with the title hidden nothing appears in its place, signed in or not', () => {
-		config.set(withDash({ header: { centerTitle: 'Home lab' } }));
+		config.set(withDash({ header: { title: 'own', titleText: 'Home lab' } }));
 		render(Navbar, {});
 		expect(document.querySelector('.navbar .center-title')?.textContent).toContain('Home lab');
 		cleanup();
-		config.set(withDash({ header: { showCenter: false } }));
+		config.set(withDash({ header: { title: 'none' } }));
 		render(Navbar, {});
 		expect((document.querySelector('.navbar .nav-center') as HTMLElement).children.length).toBe(0);
 		cleanup();
@@ -504,7 +504,7 @@ describe('the dashboard switcher by width', () => {
 
 	it('wider, signed out, title hidden: no switcher (only an admin gets the compact one)', () => {
 		phoneWidth(false);
-		config.set(withDash({ header: { showCenter: false } }));
+		config.set(withDash({ header: { title: 'none' } }));
 		render(Navbar, {});
 		expect(screen.queryByRole('button', { name: /switch dashboard/ })).toBeNull();
 		expect(document.querySelector('.switcher-compact')).toBeNull();
@@ -512,7 +512,7 @@ describe('the dashboard switcher by width', () => {
 
 	it('a phone with the title hidden: no switcher, not even the compact one', () => {
 		phoneWidth(true);
-		config.set(withDash({ header: { showCenter: false } }));
+		config.set(withDash({ header: { title: 'none' } }));
 		render(Navbar, {});
 		expect(screen.queryByRole('button', { name: /switch dashboard/ })).toBeNull();
 		expect(document.querySelector('.switcher-compact')).toBeNull();
