@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -433,3 +434,59 @@ func fmt_(v any) string {
 	s, _ := v.(string)
 	return s
 }
+
+// R17: once saves write the tables, who may see a dashboard is the tables' answer. A dashboard made Admin only by
+// a new save (or deleted by one) answers a viewer's status and run questions exactly as a made-up id does.
+func TestTablesViewerVisibilityFollowsTheSave(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	if _, err := r.db.Exec(`INSERT INTO status_cache (entry_id, status, response_time, detail) VALUES ('e1', 'up', 12, '')`); err != nil {
+		t.Fatal(err)
+	}
+	viewer := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		return w
+	}
+	if w := viewer("/api/status/e1"); !strings.Contains(w.Body.String(), `"up"`) {
+		t.Fatalf("before: a viewer should see the visible dashboard's status: %s", w.Body.String())
+	}
+	d := wireOf(t, h, session, "d1")
+	d["adminOnly"] = true
+	if code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(d, d["revision"]), session, csrf); code != http.StatusOK {
+		t.Fatalf("save: %d %v", code, body)
+	}
+	for _, c := range [][2]string{
+		{"/api/status/e1", "/api/status/made-up-tile"},
+		{"/api/status?id=e1", "/api/status?id=made-up-tile"},
+		{"/api/runs?dashboardId=d1", "/api/runs?dashboardId=made-up-dash"},
+		{"/api/runs/computers?dashboardId=d1", "/api/runs/computers?dashboardId=made-up-dash"},
+		{"/api/runs/tile?dashboardId=d1&tileId=e1", "/api/runs/tile?dashboardId=made-up-dash&tileId=e1"},
+	} {
+		hidden, madeUp := viewer(c[0]), viewer(c[1])
+		got := strings.ReplaceAll(hidden.Body.String(), "e1", "made-up-tile")
+		got = strings.ReplaceAll(got, "d1", "made-up-dash")
+		if hidden.Code != madeUp.Code || got != strings.ReplaceAll(madeUp.Body.String(), "e1", "made-up-tile") {
+			t.Errorf("%s: %d %s, a made-up id gets %d %s", c[0], hidden.Code, hidden.Body, madeUp.Code, madeUp.Body)
+		}
+	}
+	// The admin still sees it.
+	if code, body, _ := getJSON(t, h, "/api/status/e1", session); code != http.StatusOK || body["status"] != "up" {
+		t.Fatalf("admin: %d %v", code, body)
+	}
+	// Deleted by a new save: unknown to a viewer too, though the old copy still has it.
+	d = wireOf(t, h, session, "d1")
+	d["adminOnly"] = false
+	if code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(d, d["revision"]), session, csrf); code != http.StatusOK {
+		t.Fatalf("save: %d %v", code, body)
+	}
+	if code, body := send(t, h, http.MethodDelete, "/api/dashboards/d1?revision="+fmtNum(d["revision"].(float64)+1), nil, session, csrf); code != http.StatusOK {
+		t.Fatalf("delete: %d %v", code, body)
+	}
+	if hidden, madeUp := viewer("/api/status/e1"), viewer("/api/status/made-up-tile"); hidden.Code != madeUp.Code ||
+		strings.ReplaceAll(hidden.Body.String(), "e1", "made-up-tile") != madeUp.Body.String() {
+		t.Fatalf("deleted: %d %s vs %d %s", hidden.Code, hidden.Body, madeUp.Code, madeUp.Body)
+	}
+}
+
+func fmtNum(f float64) string { return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%f", f), "0"), ".") }

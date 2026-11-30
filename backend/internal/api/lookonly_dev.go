@@ -25,7 +25,7 @@ func LookOnly(cfg *config.Config) bool { return cfg != nil && cfg.DBName == stor
 // lookOnlyOpen are the changes the preview allows, by route (a route ending in / covers the routes under it):
 // signing in and out, changing the password, Restart HOPS (it changes no data; owner, 2026-11-30) and
 // Dismiss on a notice (owner, 2026-11-30). Each later phase adds its own area's routes here, and only those
-// (phase 3.2: saving dashboards, in lookOnlyOpenDashboards; …).
+// (their changes are on lookOnlyAreas, which the banner names).
 //
 // What HOPS does by itself while running goes on: the status checks record their results, and a HOPS helper's
 // last-seen moment is recorded when it calls in. Those are HOPS running, not the admin changing things (owner,
@@ -38,6 +38,47 @@ var lookOnlyOpen = map[string]bool{
 	"/api/auth/change-password": true,
 	"/api/restart":              true,
 	"/api/notices/":             true,
+}
+
+// lookOnlyAreas are the areas the later phases switched over to the new storage, in the order they came: each
+// with its words for the admin's banner and its routes. THE one list: the refusal lets an area's routes through
+// and the banner names exactly these, so the two can't drift.
+var lookOnlyAreas = []struct {
+	words string
+	open  func(method, path string) bool
+}{
+	{"saving dashboards", lookOnlyOpenDashboards}, // phase 3.2
+}
+
+// lookOnlyAreaOpen: method and path belong to an area on lookOnlyAreas.
+func lookOnlyAreaOpen(method, path string) bool {
+	for _, a := range lookOnlyAreas {
+		if a.open(method, path) {
+			return true
+		}
+	}
+	return false
+}
+
+// lookOnlyBanner is the admin's banner, naming what works (lookOnlyAreas) and what doesn't.
+func lookOnlyBanner() string {
+	words := make([]string, len(lookOnlyAreas))
+	for i, a := range lookOnlyAreas {
+		words[i] = a.words
+	}
+	if len(words) == 0 {
+		return "Look-only preview: while HOPS moves to its new storage, changes are switched off, and HOPS takes no routine backups."
+	}
+	verb := "works"
+	if len(words) > 1 {
+		verb = "work"
+	}
+	list := words[0]
+	if n := len(words); n > 1 {
+		list = strings.Join(words[:n-1], ", ") + " and " + words[n-1]
+	}
+	return "Look-only preview: while HOPS moves to its new storage, only " + list + " " + verb +
+		"; everything else is switched off, and HOPS takes no routine backups."
 }
 
 // lookOnlyOpenDashboards: method and path are one of the dashboards' changes phase 3.2 moved to the new tables
@@ -94,7 +135,6 @@ const (
 	lookOnlyText       = "This preview is look-only: nothing was changed."
 	lookOnlyExportText = "This preview is look-only, so exports are switched off: an export would hold your data from " +
 		"before the move to the new storage, not the dashboards shown."
-	lookOnlyBannerText = "Look-only preview: changes are switched off while HOPS moves to its new storage, so HOPS takes no routine backups."
 	// lookOnlyActionsOff ends a notice whose actions the preview refuses (review 2, N5).
 	lookOnlyActionsOff = "Changes are switched off in this look-only preview."
 )
@@ -108,16 +148,14 @@ func (r *Router) lookOnlyRefusal(req *http.Request) *apiError {
 	switch req.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 		if words, refused := lookOnlyReadsRefused[path]; refused {
-			return &apiError{status: http.StatusConflict, body: map[string]interface{}{
-				"error": "look_only", "status": http.StatusConflict, "detail": words}}
+			return lookOnlyAnswer(words)
 		}
 		return nil
 	}
-	if lookOnlyOpenPath(path) || lookOnlyOpenDashboards(req.Method, path) {
+	if lookOnlyOpenPath(path) || lookOnlyAreaOpen(req.Method, path) {
 		return nil
 	}
-	return &apiError{status: http.StatusConflict, body: map[string]interface{}{
-		"error": "look_only", "status": http.StatusConflict, "detail": lookOnlyText}}
+	return lookOnlyAnswer(lookOnlyText)
 }
 
 // noBackupBeforeTablesWrite says, on every change to the new tables, that HOPS took no backup first (tenet 9:
@@ -143,5 +181,5 @@ func (r *Router) lookOnlyNotice() (notice, bool) {
 	if !LookOnly(r.config) {
 		return notice{}, false
 	}
-	return notice{ID: "look-only-preview", Text: lookOnlyBannerText, Sticky: true}, true
+	return notice{ID: "look-only-preview", Text: lookOnlyBanner(), Sticky: true}, true
 }

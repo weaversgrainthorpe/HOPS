@@ -676,8 +676,13 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 		writeSessionStoreError(w, err)
 		return
 	}
-	// An admin-only dashboard's tiles are unknown to a viewer (admin_only.go).
-	result, err := r.statusOf(visibleDoc(doc, admin), entryID, admin)
+	// An admin-only dashboard's tiles are unknown to a viewer (admin_only.go; the tables decide once they hold it).
+	if doc, err = r.viewerDoc(req.Context(), doc, admin); err != nil {
+		slog.Error("status lookup: cannot read the dashboards", "component", "api", "error", err)
+		writeJSONError(w, plainFailureNext("HOPS can't read its dashboards right now", err, "See Settings › Logs."), http.StatusServiceUnavailable)
+		return
+	}
+	result, err := r.statusOf(doc, entryID, admin)
 	if err != nil {
 		writePlainErrorNext(w, http.StatusInternalServerError, "HOPS couldn't read the last status check", "See Settings › Logs.", err)
 		return
@@ -745,8 +750,12 @@ func (r *Router) handleGetStatusBatch(w http.ResponseWriter, req *http.Request) 
 		writeSessionStoreError(w, err)
 		return
 	}
-	// An admin-only dashboard's tiles are unknown to a viewer (admin_only.go).
-	doc = visibleDoc(doc, admin)
+	// An admin-only dashboard's tiles are unknown to a viewer (admin_only.go; the tables decide once they hold it).
+	if doc, err = r.viewerDoc(req.Context(), doc, admin); err != nil {
+		slog.Error("status lookup: cannot read the dashboards", "component", "api", "error", err)
+		writeJSONError(w, plainFailureNext("HOPS can't read its dashboards right now", err, "See Settings › Logs."), http.StatusServiceUnavailable)
+		return
+	}
 	out := make(map[string]map[string]interface{}, len(ids))
 	for _, id := range ids {
 		res, err := r.statusOf(doc, id, admin)

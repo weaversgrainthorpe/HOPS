@@ -50,7 +50,7 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 	opened := 0
 	for _, p := range paths {
 		for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch} {
-			if lookOnlyOpenDashboards(method, p) {
+			if lookOnlyAreaOpen(method, p) {
 				opened++ // phase 3.2: saving dashboards, checked below
 				continue
 			}
@@ -58,7 +58,8 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 			h.ServeHTTP(w, authedRequest(method, p, strings.NewReader("{}"), session, csrf))
 			var body map[string]any
 			_ = json.Unmarshal(w.Body.Bytes(), &body)
-			if w.Code != http.StatusConflict || body["detail"] != lookOnlyText {
+			// The words in every field a page reads a refusal from, never a code (R4).
+			if w.Code != http.StatusConflict || body["detail"] != lookOnlyText || body["error"] != lookOnlyText || body["message"] != lookOnlyText {
 				t.Fatalf("%s %s: %d %s", method, p, w.Code, w.Body.String())
 			}
 		}
@@ -108,7 +109,7 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 	// Dismiss on a notice goes ahead (owner, 2026-11-30); it answers as it always does, never the look-only words.
 	w0 := httptest.NewRecorder()
 	h.ServeHTTP(w0, authedRequest(http.MethodPost, "/api/notices/no-such-notice/dismiss", nil, session, csrf))
-	if strings.Contains(w0.Body.String(), "look_only") {
+	if strings.Contains(w0.Body.String(), lookOnlyText) {
 		t.Fatalf("dismiss: %d %s", w0.Code, w0.Body.String())
 	}
 	// A visitor's change is told only that HOPS isn't available, never about the preview (review 2, N9).
@@ -135,7 +136,8 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 	if code, _, _ := getJSON(t, h, "/api/config?dashboard=", session); code != http.StatusOK {
 		t.Fatalf("a read was refused: %d", code)
 	}
-	if code, body, _ := getJSON(t, h, "/api/config/export", session); code != http.StatusConflict || body["detail"] != lookOnlyExportText {
+	if code, body, _ := getJSON(t, h, "/api/config/export", session); code != http.StatusConflict || body["detail"] != lookOnlyExportText ||
+		body["error"] != lookOnlyExportText {
 		t.Fatalf("export: %d %v", code, body)
 	}
 	// Signing out, signing in, and changing the password go ahead.
@@ -166,8 +168,8 @@ func TestLookOnlyBannerForTheAdmin(t *testing.T) {
 		t.Fatal("no banner")
 	}
 	first, _ := notices[0].(map[string]any)
-	// Tenet 9: the banner names the routine backups the preview skips (owner's exact words).
-	const want = "Look-only preview: changes are switched off while HOPS moves to its new storage, so HOPS takes no routine backups."
+	// The banner names what works, from the one list (lookOnlyAreas), and the routine backups it skips (tenet 9).
+	const want = "Look-only preview: while HOPS moves to its new storage, only saving dashboards works; everything else is switched off, and HOPS takes no routine backups."
 	if first["id"] != "look-only-preview" || first["text"] != want || first["sticky"] != true {
 		t.Fatalf("%v", first)
 	}
@@ -214,5 +216,17 @@ func TestLookOnlyMissingPicturesNotice(t *testing.T) {
 	if !strings.Contains(text, fmt.Sprintf("and %d more", len(files)-2)) || !strings.Contains(text, lookOnlyActionsOff) ||
 		strings.Contains(text, "..") {
 		t.Fatalf("%s", text)
+	}
+}
+
+// The banner is made from the one list of what works: a phase adding an area changes the banner with it.
+func TestLookOnlyBannerFollowsTheList(t *testing.T) {
+	saved := lookOnlyAreas
+	t.Cleanup(func() { lookOnlyAreas = saved })
+	lookOnlyAreas = append(lookOnlyAreas, saved[0])
+	lookOnlyAreas[1].words = "changing settings"
+	if got := lookOnlyBanner(); got != "Look-only preview: while HOPS moves to its new storage, only saving dashboards and changing settings work; "+
+		"everything else is switched off, and HOPS takes no routine backups." {
+		t.Fatal(got)
 	}
 }

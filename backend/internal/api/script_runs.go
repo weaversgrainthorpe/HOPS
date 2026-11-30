@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -231,8 +232,12 @@ func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string, s
 		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now, so it can't run this. See HOPS's log.")
 		return helpers.TileRef{}, false
 	}
-	// An admin-only dashboard's tiles are unknown to a viewer (admin_only.go).
-	doc = visibleDoc(doc, signedIn)
+	// An admin-only dashboard's tiles are unknown to a viewer (admin_only.go; the tables decide once they hold it).
+	if doc, err = r.viewerDoc(context.Background(), doc, signedIn); err != nil {
+		slog.Error("script run: can't read the dashboards", "component", "helpers", "error", err)
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now, so it can't run this. See HOPS's log.")
+		return helpers.TileRef{}, false
+	}
 	var tile configdoc.Obj
 	dashes, _ := doc["dashboards"].([]any)
 	for _, d := range dashes {
@@ -368,8 +373,12 @@ func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
 		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. See HOPS's log.")
 		return
 	}
-	// An admin-only dashboard is unknown to a viewer (admin_only.go).
-	doc = visibleDoc(doc, by.SignedIn)
+	// An admin-only dashboard is unknown to a viewer (admin_only.go; the tables decide once they hold it).
+	if doc, err = r.viewerDoc(req.Context(), doc, by.SignedIn); err != nil {
+		slog.Error("script tile dots: can't read the dashboards", "component", "helpers", "error", err)
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. See HOPS's log.")
+		return
+	}
 	var tiles []helpers.TileRef
 	found := false
 	dashes, _ := doc["dashboards"].([]any)
@@ -553,8 +562,13 @@ func (r *Router) runStillVisible(runID string) bool {
 		slog.Error("script run stream: can't read the dashboards; a viewer's stream ends", "component", "helpers", "error", err)
 		return false
 	}
-	d, found := storedDashboards(doc)[dash]
-	return found && !isAdminOnly(d)
+	visible, err := r.viewerDoc(context.Background(), doc, false)
+	if err != nil {
+		slog.Error("script run stream: can't read the dashboards; a viewer's stream ends", "component", "helpers", "error", err)
+		return false
+	}
+	_, found := storedDashboards(visible)[dash]
+	return found
 }
 
 // writeSSE writes one event: id is its seq, data its JSON (an end's EndInfo;

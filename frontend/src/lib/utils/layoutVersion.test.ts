@@ -4,6 +4,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { saveDashboardV3, transferNodes, getConfig, ConflictError } from './api';
 import { layoutFormProblem, OLD_LAYOUT_FORM } from '$lib/stores/config';
 import type { LayoutDashboard } from '$lib/types/layout';
+import { READ_FORMAT } from '$lib/generated/wire';
+import { dashboardToWire } from '$lib/rework/fromWire';
 
 function respond(status: number, body: unknown) {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: status < 400, status, text: async () => JSON.stringify(body) }));
@@ -19,10 +21,10 @@ const req = {
 const bodyOf = () => JSON.parse((vi.mocked(fetch).mock.calls[0] as [string, RequestInit])[1].body as string);
 
 describe('the save marker', () => {
-  it('saveDashboardV3 sends layoutVersion 3 (and no gridUnit)', async () => {
+  it('saveDashboardV3 sends the wire form\'s format number instead (data rework phase 3.2a; no gridUnit)', async () => {
     respond(200, { revision: 4, layout: doc });
     await saveDashboardV3('a', dash, 3);
-    expect(bodyOf()).toEqual({ schema: 3, dashboard: dash, revision: 3, layoutVersion: 3 });
+    expect(bodyOf()).toEqual({ format: READ_FORMAT, dashboard: dashboardToWire(dash as never).dashboard, revision: 3 });
   });
   it('transferNodes sends layoutVersion 3 (and no gridUnit)', async () => {
     respond(200, { sourceRevision: 4, targetRevision: 2, layout: doc });

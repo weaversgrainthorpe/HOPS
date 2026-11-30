@@ -572,9 +572,15 @@ func (r *Router) oldDocWriteRefused(w http.ResponseWriter) bool {
 	if r.storeDB == nil {
 		return false
 	}
-	writeAPIError(w, &apiError{status: http.StatusConflict, body: map[string]interface{}{
-		"error": "look_only", "status": http.StatusConflict, "detail": oldDocWriteText}})
+	writeAPIError(w, lookOnlyAnswer(oldDocWriteText))
 	return true
+}
+
+// lookOnlyAnswer is the one answer to a change refused while HOPS moves to its new storage: its words in every
+// field a page reads a refusal from (error, message, detail), so no page shows a code (R4); the code stays apart.
+func lookOnlyAnswer(words string) *apiError {
+	return &apiError{status: http.StatusConflict, body: map[string]interface{}{
+		"error": words, "message": words, "detail": words, "code": "look_only", "status": http.StatusConflict}}
 }
 
 // joinWarnings appends w to an existing response warning (if any).

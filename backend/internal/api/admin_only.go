@@ -1,10 +1,12 @@
 package api
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // "Admin only" dashboards (Task 93). A dashboard marked adminOnly is for a signed-in admin only:
@@ -77,6 +79,44 @@ func everyDashboardAdminOnly(stored configdoc.Obj) bool {
 	return true
 }
 
+// viewerDoc is the old document (which the status checks and script runs still read until their phases) as the
+// caller may see it. Once the new tables hold the dashboards (phase 3.2: saves write there), who may see a
+// dashboard is the TABLES' answer: for anyone not signed in, a dashboard is kept only when the tables have it
+// and it isn't Admin only there, so a dashboard made Admin only (or deleted) by a new save is unknown to a
+// viewer at once (R17). err: the tables couldn't be read; the caller answers with that failure (never
+// "visible").
+func (r *Router) viewerDoc(ctx context.Context, doc configdoc.Obj, signedIn bool) (configdoc.Obj, error) {
+	doc = visibleDoc(doc, signedIn)
+	if signedIn || r.storeDB == nil || doc == nil {
+		return doc, nil
+	}
+	index, err := store.Index(ctx, r.storeDB)
+	if err != nil {
+		return nil, err
+	}
+	open := map[string]bool{}
+	for _, e := range index {
+		if !e.AdminOnly {
+			open[e.ID] = true
+		}
+	}
+	raw, _ := doc["dashboards"].([]any)
+	kept := make([]any, 0, len(raw))
+	for _, d := range raw {
+		if dm, ok := d.(configdoc.Obj); ok {
+			if id, _ := dm["id"].(string); open[id] {
+				kept = append(kept, d)
+			}
+		}
+	}
+	out := make(configdoc.Obj, len(doc))
+	for k, v := range doc {
+		out[k] = v
+	}
+	out["dashboards"] = kept
+	return out, nil
+}
+
 // dashboardHiddenFromViewer reports whether a caller who is not signed in must be answered as if
 // dashboardID did not exist. Signed in: never (no read). When the dashboards can't be read it has
 // answered with the failure and returns ok=false.
@@ -89,6 +129,22 @@ func (r *Router) dashboardHiddenFromViewer(w http.ResponseWriter, dashboardID st
 		slog.Error("admin-only check: can't read the dashboards", "component", "api", "error", err)
 		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. See HOPS's log.")
 		return false, false
+	}
+	if r.storeDB != nil {
+		// The tables decide (viewerDoc): unknown there, or Admin only there, is hidden.
+		index, err := store.Index(context.Background(), r.storeDB)
+		if err != nil {
+			slog.Error("admin-only check: can't read the dashboards", "component", "api", "error", err)
+			writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. See HOPS's log.")
+			return false, false
+		}
+		for _, e := range index {
+			if e.ID == dashboardID {
+				return e.AdminOnly, true
+			}
+		}
+		_, found := storedDashboards(doc)[dashboardID]
+		return found, true // only in the old copy (deleted by a new save): as if it did not exist
 	}
 	d, found := storedDashboards(doc)[dashboardID]
 	return found && isAdminOnly(d), true

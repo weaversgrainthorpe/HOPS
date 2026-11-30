@@ -1,10 +1,10 @@
+import { READ_FORMAT } from '$lib/generated/wire';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { leaseRefusalText } from './editLeaseText';
 import {
 	EditLeaseError, saveDashboardV3, deleteDashboard, promoteScan, transferNodes, undoTransfer,
 	removeUnknownFields, restoreBackup, resetConfig, importConfig, EDIT_LEASE_HEADER
 } from './api';
-import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { LayoutDashboard } from '$lib/types/layout';
 
 // The server's refusal body for a write to a dashboard being edited in another browser.
@@ -93,6 +93,7 @@ describe('a 409 edit-lease refusal from each write path', () => {
 		await saveDashboardV3('lab', d, 3).catch(() => undefined);
 		const headers = calls.map((c) => (c.init.headers as Record<string, string>)[EDIT_LEASE_HEADER]);
 		expect(headers).toEqual(['tok', 'tok', 'tok', undefined]);
-		expect(JSON.parse(String(calls[0].init.body)).layoutVersion).toBe(LAYOUT_VERSION);
+		// A save says which form it is in (the wire's format number, since the data rework's phase 3.2a).
+		expect(JSON.parse(String(calls[0].init.body)).format).toBe(READ_FORMAT);
 	});
 });
