@@ -116,7 +116,9 @@ func TestLookOnlyBannerForTheAdmin(t *testing.T) {
 		t.Fatal("no banner")
 	}
 	first, _ := notices[0].(map[string]any)
-	if first["id"] != "look-only-preview" || first["text"] != lookOnlyBannerText || first["sticky"] != true {
+	// Tenet 9: the banner names the routine backups the preview skips (owner's exact words).
+	const want = "Look-only preview: changes are switched off while HOPS moves to its new storage, so HOPS takes no routine backups."
+	if first["id"] != "look-only-preview" || first["text"] != want || first["sticky"] != true {
 		t.Fatalf("%v", first)
 	}
 }

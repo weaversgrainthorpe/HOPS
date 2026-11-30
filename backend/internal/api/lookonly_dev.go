@@ -64,7 +64,7 @@ const (
 	lookOnlyText       = "This preview is look-only: nothing was changed."
 	lookOnlyExportText = "This preview is look-only, so exports are switched off: an export would hold your data from " +
 		"before the move to the new storage, not the dashboards shown."
-	lookOnlyBannerText = "Look-only preview: changes are switched off while HOPS moves to its new storage."
+	lookOnlyBannerText = "Look-only preview: changes are switched off while HOPS moves to its new storage, so HOPS takes no routine backups."
 	// lookOnlyActionsOff ends a notice whose actions the preview refuses (review 2, N5).
 	lookOnlyActionsOff = "Changes are switched off in this look-only preview."
 )
