@@ -1112,7 +1112,8 @@ WEAKENED = [
 ]
 WEAKENED_ALLOW = re.compile(r"weakened-test:\s*allow\s+\w")
 # The consistency guards' own checks: a line that records a breach or asserts.
-GUARD_TEST = re.compile(r"^frontend/src/lib/(.*/)?\w*(Guard|Consistency|Vocabulary|Way|Retired|Look|Twin|Marks|settingsPages)"
+# dashboardLook.test.ts tests the editor's dashboard settings, not a rule: left out (owner, 2026-11-30).
+GUARD_TEST = re.compile(r"^(?!frontend/src/lib/editor/dashboardLook\.test\.ts$)frontend/src/lib/(.*/)?\w*(Guard|Consistency|Vocabulary|Way|Retired|Look|Twin|Marks|settingsPages)"
                         r"\.test\.ts$")
 # A guard's two kinds of check line, counted apart: one can't stand in for the other (a `.push` of a
 # breach taken out and a trivial `expect(true)` put in still takes a check out).
@@ -2041,7 +2042,8 @@ def added_inline_waivers(diff: str) -> list[str]:
 # The guards themselves: a change to any of them is a change to the rules' enforcement, so it is the
 # owner's, like a waiver (G3). Deleting waiver lines or lowering counts (what Tasks 170 and 171 do) needs
 # nothing.
-GUARD_FILES = re.compile(r"^(scripts/lib/tenet_guards\.py|scripts/run-guards\.sh|scripts/check-tenets\.sh|"
+# (dashboardLook.test.ts is not a guard: see GUARD_TEST.)
+GUARD_FILES = re.compile(r"^(?!frontend/src/lib/editor/dashboardLook\.test\.ts$)(scripts/lib/tenet_guards\.py|scripts/run-guards\.sh|scripts/check-tenets\.sh|"
                          r"scripts/check-versions\.sh|\.github/workflows/ci\.yml|backend/internal/database/sample_test\.go|"
                          r"scripts/install-hooks\.sh|scripts/hooks/[^/]+|family-guards\.toml|"
                          r"backend/internal/api/csp_guard_test\.go|frontend/test-support/guardCoverage\.ts|"
