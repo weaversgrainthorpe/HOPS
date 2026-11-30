@@ -3,13 +3,9 @@
     {
       "background": {
         "fit": "cover",
-        "images": [],
-        "interval": 0,
         "opacity": 1,
         "overlayBlur": 0,
         "overlayOpacity": 0.3,
-        "transition": "crossfade",
-        "transitionDuration": 0,
         "type": "image",
         "value": "/presets/dark-gradient.jpg"
       },
@@ -29,7 +25,6 @@
         {
           "id": "s32-tab-home",
           "name": "Home",
-          "order": 0,
           "root": {
             "children": [
               {
@@ -43,7 +38,6 @@
                       "kind": "tile",
                       "name": "Google",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.google.com/"
@@ -56,7 +50,6 @@
                       "kind": "tile",
                       "name": "DuckDuckGo",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "https://duckduckgo.com/"
@@ -69,7 +62,6 @@
                       "kind": "tile",
                       "name": "Bing",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.bing.com/"
@@ -82,7 +74,6 @@
                       "kind": "tile",
                       "name": "Wikipedia",
                       "openMode": "newtab",
-                      "order": 3,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.wikipedia.org/"
@@ -94,7 +85,6 @@
                 "id": "s32-search",
                 "kind": "folder",
                 "name": "Search",
-                "order": 0,
                 "placement": {
                   "h": 8,
                   "w": 17,
@@ -115,7 +105,6 @@
                       "kind": "tile",
                       "name": "BBC News",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.bbc.co.uk/news"
@@ -127,7 +116,6 @@
                       "kind": "tile",
                       "name": "The Guardian",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.theguardian.com/"
@@ -139,7 +127,6 @@
                       "kind": "tile",
                       "name": "Reuters",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.reuters.com/"
@@ -151,7 +138,6 @@
                 "id": "s32-news",
                 "kind": "folder",
                 "name": "News",
-                "order": 1,
                 "placement": {
                   "h": 8,
                   "w": 14,
@@ -173,7 +159,6 @@
                       "kind": "tile",
                       "name": "YouTube",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.youtube.com/"
@@ -186,7 +171,6 @@
                       "kind": "tile",
                       "name": "Netflix",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.netflix.com/"
@@ -198,7 +182,6 @@
                       "kind": "tile",
                       "name": "BBC iPlayer",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.bbc.co.uk/iplayer"
@@ -211,7 +194,6 @@
                       "kind": "tile",
                       "name": "Spotify",
                       "openMode": "newtab",
-                      "order": 3,
                       "size": "medium",
                       "type": "link",
                       "url": "https://open.spotify.com/"
@@ -223,7 +205,6 @@
                 "id": "s32-watch",
                 "kind": "folder",
                 "name": "Watch & listen",
-                "order": 2,
                 "placement": {
                   "h": 8,
                   "w": 17,
@@ -245,7 +226,6 @@
                       "kind": "tile",
                       "name": "Reddit",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.reddit.com/"
@@ -258,7 +238,6 @@
                       "kind": "tile",
                       "name": "Mastodon",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "https://joinmastodon.org/"
@@ -271,7 +250,6 @@
                       "kind": "tile",
                       "name": "LinkedIn",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.linkedin.com/"
@@ -283,7 +261,6 @@
                 "id": "s32-social",
                 "kind": "folder",
                 "name": "Social",
-                "order": 3,
                 "placement": {
                   "h": 8,
                   "w": 14,
@@ -304,7 +281,6 @@
                       "kind": "tile",
                       "name": "Khan Academy",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.khanacademy.org/"
@@ -316,7 +292,6 @@
                       "kind": "tile",
                       "name": "Coursera",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.coursera.org/"
@@ -328,7 +303,6 @@
                       "kind": "tile",
                       "name": "MDN",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "https://developer.mozilla.org/"
@@ -340,7 +314,6 @@
                 "id": "s32-learn",
                 "kind": "folder",
                 "name": "Learn",
-                "order": 4,
                 "placement": {
                   "h": 8,
                   "w": 13,
@@ -362,7 +335,6 @@
                       "kind": "tile",
                       "name": "Home Assistant",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "http://homeassistant.lan:8123/"
@@ -375,7 +347,6 @@
                       "kind": "tile",
                       "name": "Pi-hole",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "http://pihole.lan/admin/"
@@ -388,7 +359,6 @@
                       "kind": "tile",
                       "name": "Jellyfin",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "http://jellyfin.lan:8096/"
@@ -401,7 +371,6 @@
                       "kind": "tile",
                       "name": "NAS",
                       "openMode": "newtab",
-                      "order": 3,
                       "size": "medium",
                       "type": "link",
                       "url": "http://nas.lan:5000/"
@@ -413,7 +382,6 @@
                       "kind": "tile",
                       "name": "Router",
                       "openMode": "newtab",
-                      "order": 4,
                       "size": "medium",
                       "type": "link",
                       "url": "http://router.lan/"
@@ -426,7 +394,6 @@
                 "id": "s32-homelab",
                 "kind": "folder",
                 "name": "My homelab",
-                "order": 5,
                 "placement": {
                   "h": 8,
                   "w": 21,
@@ -442,7 +409,6 @@
                 "id": "s32-note",
                 "kind": "tile",
                 "name": "About these tiles",
-                "order": 6,
                 "placement": {
                   "h": 7,
                   "w": 48,
@@ -460,19 +426,14 @@
         {
           "background": {
             "fit": "cover",
-            "images": [],
-            "interval": 0,
             "opacity": 0.6,
             "overlayBlur": 0,
             "overlayOpacity": 0.4,
-            "transition": "crossfade",
-            "transitionDuration": 0,
             "type": "image",
             "value": "/presets/home-server-rack.jpg"
           },
           "id": "s32-tab-homelab",
           "name": "Homelab",
-          "order": 1,
           "root": {
             "children": [
               {
@@ -486,7 +447,6 @@
                       "kind": "tile",
                       "name": "Jellyfin",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "http://jellyfin.lan:8096/"
@@ -499,7 +459,6 @@
                       "kind": "tile",
                       "name": "Plex",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "http://plex.lan:32400/web/"
@@ -512,7 +471,6 @@
                       "kind": "tile",
                       "name": "Sonarr",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "http://sonarr.lan:8989/"
@@ -525,7 +483,6 @@
                       "kind": "tile",
                       "name": "Radarr",
                       "openMode": "newtab",
-                      "order": 3,
                       "size": "medium",
                       "type": "link",
                       "url": "http://radarr.lan:7878/"
@@ -538,7 +495,6 @@
                       "kind": "tile",
                       "name": "qBittorrent",
                       "openMode": "newtab",
-                      "order": 4,
                       "size": "medium",
                       "type": "link",
                       "url": "http://qbittorrent.lan:8080/"
@@ -551,7 +507,6 @@
                       "kind": "tile",
                       "name": "Immich",
                       "openMode": "newtab",
-                      "order": 5,
                       "size": "medium",
                       "type": "link",
                       "url": "http://immich.lan:2283/"
@@ -564,7 +519,6 @@
                       "kind": "tile",
                       "name": "Audiobookshelf",
                       "openMode": "newtab",
-                      "order": 6,
                       "size": "medium",
                       "type": "link",
                       "url": "http://audiobooks.lan:13378/"
@@ -577,7 +531,6 @@
                       "kind": "tile",
                       "name": "Navidrome",
                       "openMode": "newtab",
-                      "order": 7,
                       "size": "medium",
                       "type": "link",
                       "url": "http://music.lan:4533/"
@@ -589,7 +542,6 @@
                 "id": "s32-media",
                 "kind": "folder",
                 "name": "Media",
-                "order": 0,
                 "placement": {
                   "h": 13,
                   "w": 25,
@@ -611,7 +563,6 @@
                       "kind": "tile",
                       "name": "Router",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "http://router.lan/"
@@ -624,7 +575,6 @@
                       "kind": "tile",
                       "name": "UniFi",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "https://unifi.lan:8443/"
@@ -637,7 +587,6 @@
                       "kind": "tile",
                       "name": "Pi-hole",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "http://pihole.lan/admin/"
@@ -650,7 +599,6 @@
                       "kind": "tile",
                       "name": "AdGuard Home",
                       "openMode": "newtab",
-                      "order": 3,
                       "size": "medium",
                       "type": "link",
                       "url": "http://adguard.lan:3000/"
@@ -663,7 +611,6 @@
                       "kind": "tile",
                       "name": "WireGuard",
                       "openMode": "newtab",
-                      "order": 4,
                       "size": "medium",
                       "type": "link",
                       "url": "http://vpn.lan:51821/"
@@ -676,7 +623,6 @@
                       "kind": "tile",
                       "name": "Proxy Manager",
                       "openMode": "newtab",
-                      "order": 5,
                       "size": "medium",
                       "type": "link",
                       "url": "http://proxy.lan:81/"
@@ -688,7 +634,6 @@
                 "id": "s32-network",
                 "kind": "folder",
                 "name": "Network",
-                "order": 1,
                 "placement": {
                   "h": 13,
                   "w": 23,
@@ -710,7 +655,6 @@
                       "kind": "tile",
                       "name": "TrueNAS",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "http://truenas.lan/"
@@ -723,7 +667,6 @@
                       "kind": "tile",
                       "name": "Synology",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "http://nas.lan:5000/"
@@ -736,7 +679,6 @@
                       "kind": "tile",
                       "name": "Nextcloud",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "http://cloud.lan/"
@@ -749,7 +691,6 @@
                       "kind": "tile",
                       "name": "Syncthing",
                       "openMode": "newtab",
-                      "order": 3,
                       "size": "medium",
                       "type": "link",
                       "url": "http://syncthing.lan:8384/"
@@ -762,7 +703,6 @@
                       "kind": "tile",
                       "name": "Paperless",
                       "openMode": "newtab",
-                      "order": 4,
                       "size": "medium",
                       "type": "link",
                       "url": "http://paperless.lan:8000/"
@@ -774,7 +714,6 @@
                 "id": "s32-storage",
                 "kind": "folder",
                 "name": "Storage",
-                "order": 2,
                 "placement": {
                   "h": 9,
                   "w": 21,
@@ -796,7 +735,6 @@
                       "kind": "tile",
                       "name": "Grafana",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "http://grafana.lan:3000/"
@@ -809,7 +747,6 @@
                       "kind": "tile",
                       "name": "Prometheus",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "http://prometheus.lan:9090/"
@@ -822,7 +759,6 @@
                       "kind": "tile",
                       "name": "Uptime Kuma",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "http://uptime.lan:3001/"
@@ -835,7 +771,6 @@
                       "kind": "tile",
                       "name": "Netdata",
                       "openMode": "newtab",
-                      "order": 3,
                       "size": "medium",
                       "type": "link",
                       "url": "http://netdata.lan:19999/"
@@ -847,7 +782,6 @@
                 "id": "s32-monitoring",
                 "kind": "folder",
                 "name": "Monitoring",
-                "order": 3,
                 "placement": {
                   "h": 9,
                   "w": 17,
@@ -866,7 +800,6 @@
                 "kind": "tile",
                 "name": "Proxmox",
                 "openMode": "newtab",
-                "order": 4,
                 "placement": {
                   "h": 6,
                   "w": 6,
@@ -885,7 +818,6 @@
                 "kind": "tile",
                 "name": "Portainer",
                 "openMode": "newtab",
-                "order": 5,
                 "placement": {
                   "h": 4,
                   "w": 4,
@@ -904,7 +836,6 @@
                 "kind": "tile",
                 "name": "Vaultwarden",
                 "openMode": "newtab",
-                "order": 6,
                 "placement": {
                   "h": 4,
                   "w": 4,
@@ -926,7 +857,6 @@
                       "kind": "tile",
                       "name": "Home Assistant",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "http://homeassistant.lan:8123/"
@@ -939,7 +869,6 @@
                       "kind": "tile",
                       "name": "Node-RED",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "http://nodered.lan:1880/"
@@ -952,7 +881,6 @@
                       "kind": "tile",
                       "name": "ESPHome",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "http://esphome.lan:6052/"
@@ -965,7 +893,6 @@
                       "kind": "tile",
                       "name": "Frigate",
                       "openMode": "newtab",
-                      "order": 3,
                       "size": "medium",
                       "type": "link",
                       "url": "http://frigate.lan:5000/"
@@ -978,7 +905,6 @@
                       "kind": "tile",
                       "name": "Mealie",
                       "openMode": "newtab",
-                      "order": 4,
                       "size": "medium",
                       "type": "link",
                       "url": "http://mealie.lan:9925/"
@@ -990,7 +916,6 @@
                 "id": "s32-smarthome",
                 "kind": "folder",
                 "name": "Smart home",
-                "order": 7,
                 "placement": {
                   "h": 9,
                   "w": 21,
@@ -1012,7 +937,6 @@
                       "kind": "tile",
                       "name": "ntfy",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "http://ntfy.lan/"
@@ -1025,7 +949,6 @@
                       "kind": "tile",
                       "name": "Gotify",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "http://gotify.lan/"
@@ -1038,7 +961,6 @@
                       "kind": "tile",
                       "name": "Gitea",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "http://git.lan:3000/"
@@ -1050,7 +972,6 @@
                 "id": "s32-alerts",
                 "kind": "folder",
                 "name": "Alerts",
-                "order": 8,
                 "placement": {
                   "h": 9,
                   "w": 14,
@@ -1068,7 +989,6 @@
         {
           "id": "s32-tab-tiles",
           "name": "Tiles",
-          "order": 2,
           "root": {
             "children": [
               {
@@ -1079,7 +999,6 @@
                 "kind": "tile",
                 "name": "Small",
                 "openMode": "newtab",
-                "order": 0,
                 "placement": {
                   "h": 2,
                   "w": 2,
@@ -1098,7 +1017,6 @@
                 "kind": "tile",
                 "name": "Small+",
                 "openMode": "newtab",
-                "order": 1,
                 "placement": {
                   "h": 3,
                   "w": 3,
@@ -1117,7 +1035,6 @@
                 "kind": "tile",
                 "name": "Medium",
                 "openMode": "newtab",
-                "order": 2,
                 "placement": {
                   "h": 4,
                   "w": 4,
@@ -1136,7 +1053,6 @@
                 "kind": "tile",
                 "name": "Medium+",
                 "openMode": "newtab",
-                "order": 3,
                 "placement": {
                   "h": 6,
                   "w": 6,
@@ -1154,7 +1070,6 @@
                 "kind": "tile",
                 "name": "Large",
                 "openMode": "newtab",
-                "order": 4,
                 "placement": {
                   "h": 8,
                   "w": 8,
@@ -1175,7 +1090,6 @@
                       "kind": "tile",
                       "name": "New tab",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.bbc.co.uk/weather"
@@ -1188,7 +1102,6 @@
                       "kind": "tile",
                       "name": "This tab",
                       "openMode": "sametab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.wikipedia.org/"
@@ -1200,7 +1113,6 @@
                       "kind": "tile",
                       "name": "Inside HOPS",
                       "openMode": "iframe",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.openstreetmap.org/export/embed.html?bbox=-0.20%2C51.48%2C-0.05%2C51.54&layer=mapnik"
@@ -1212,7 +1124,6 @@
                       "kind": "tile",
                       "name": "Ask each time",
                       "openMode": "popup",
-                      "order": 3,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.khanacademy.org/"
@@ -1224,7 +1135,6 @@
                 "id": "s32-opens",
                 "kind": "folder",
                 "name": "Ways to open",
-                "order": 5,
                 "placement": {
                   "h": 9,
                   "w": 25,
@@ -1246,12 +1156,9 @@
                       "kind": "tile",
                       "name": "Wikipedia",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "statusCheck": {
-                        "enabled": true,
-                        "interval": 60,
-                        "type": "http"
+                        "enabled": true
                       },
                       "type": "link",
                       "url": "https://www.wikipedia.org/"
@@ -1263,12 +1170,9 @@
                       "kind": "tile",
                       "name": "BBC",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "statusCheck": {
-                        "enabled": true,
-                        "interval": 60,
-                        "type": "http"
+                        "enabled": true
                       },
                       "type": "link",
                       "url": "https://www.bbc.co.uk/"
@@ -1280,12 +1184,9 @@
                       "kind": "tile",
                       "name": "MDN",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "statusCheck": {
-                        "enabled": true,
-                        "interval": 60,
-                        "type": "http"
+                        "enabled": true
                       },
                       "type": "link",
                       "url": "https://developer.mozilla.org/"
@@ -1298,7 +1199,6 @@
                 "id": "s32-status",
                 "kind": "folder",
                 "name": "Status dots",
-                "order": 6,
                 "placement": {
                   "h": 9,
                   "w": 25,
@@ -1321,7 +1221,6 @@
                       "kind": "tile",
                       "name": "NAS",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "http://nas.lan:5000/"
@@ -1335,7 +1234,6 @@
                       "kind": "tile",
                       "name": "Home Assistant",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "http://homeassistant.lan:8123/"
@@ -1348,7 +1246,6 @@
                 "id": "s32-away",
                 "kind": "folder",
                 "name": "Home and away",
-                "order": 7,
                 "placement": {
                   "h": 9,
                   "w": 12,
@@ -1369,7 +1266,6 @@
                       "kind": "tile",
                       "name": "SSH to NAS",
                       "openMode": "sametab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "ssh://admin@nas.lan"
@@ -1382,11 +1278,8 @@
                       "id": "s32-script",
                       "kind": "tile",
                       "name": "Restart Jellyfin",
-                      "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "sshScript",
-                      "url": "",
                       "whenClicked": "confirm"
                     }
                   ]
@@ -1396,7 +1289,6 @@
                 "id": "s32-ssh",
                 "kind": "folder",
                 "name": "SSH and scripts",
-                "order": 8,
                 "placement": {
                   "h": 9,
                   "w": 11,
@@ -1412,7 +1304,6 @@
                 "id": "s32-note-tiles",
                 "kind": "tile",
                 "name": "Tiles",
-                "order": 9,
                 "placement": {
                   "h": 5,
                   "w": 48,
@@ -1429,31 +1320,22 @@
         {
           "background": {
             "fit": "cover",
-            "images": [],
-            "interval": 0,
             "opacity": 0.6,
             "overlayBlur": 0,
             "overlayOpacity": 0.3,
-            "transition": "crossfade",
-            "transitionDuration": 0,
             "type": "image",
             "value": "/presets/smooth-blue.jpg"
           },
           "id": "s32-tab-folders",
           "name": "Folders",
-          "order": 3,
           "root": {
             "children": [
               {
                 "background": {
                   "fit": "cover",
-                  "images": [],
-                  "interval": 0,
                   "opacity": 1,
                   "overlayBlur": 0,
                   "overlayOpacity": 0.4,
-                  "transition": "crossfade",
-                  "transitionDuration": 0,
                   "type": "image",
                   "value": "/presets/media-cinema.jpg"
                 },
@@ -1467,7 +1349,6 @@
                       "kind": "tile",
                       "name": "Jellyfin",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "large",
                       "type": "link",
                       "url": "http://jellyfin.lan:8096/"
@@ -1480,7 +1361,6 @@
                       "kind": "tile",
                       "name": "Radarr",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "http://radarr.lan:7878/"
@@ -1493,7 +1373,6 @@
                 "id": "s32-f-rounded",
                 "kind": "folder",
                 "name": "Films",
-                "order": 0,
                 "placement": {
                   "h": 9,
                   "w": 12,
@@ -1516,7 +1395,6 @@
                       "kind": "tile",
                       "name": "Navidrome",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "http://music.lan:4533/"
@@ -1529,7 +1407,6 @@
                       "kind": "tile",
                       "name": "Spotify",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "https://open.spotify.com/"
@@ -1542,7 +1419,6 @@
                 "id": "s32-f-simple",
                 "kind": "folder",
                 "name": "Music",
-                "order": 1,
                 "placement": {
                   "h": 9,
                   "w": 12,
@@ -1566,7 +1442,6 @@
                       "kind": "tile",
                       "name": "Audiobookshelf",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "http://audiobooks.lan:13378/"
@@ -1579,7 +1454,6 @@
                       "kind": "tile",
                       "name": "Wikipedia",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.wikipedia.org/"
@@ -1592,7 +1466,6 @@
                 "id": "s32-f-flat",
                 "kind": "folder",
                 "name": "Books",
-                "order": 2,
                 "placement": {
                   "h": 9,
                   "w": 12,
@@ -1616,7 +1489,6 @@
                       "kind": "tile",
                       "name": "Immich",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "http://immich.lan:2283/"
@@ -1629,7 +1501,6 @@
                       "kind": "tile",
                       "name": "NAS",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "http://nas.lan:5000/"
@@ -1642,7 +1513,6 @@
                 "id": "s32-f-paper",
                 "kind": "folder",
                 "name": "Photos",
-                "order": 3,
                 "placement": {
                   "h": 9,
                   "w": 12,
@@ -1665,7 +1535,6 @@
                       "kind": "tile",
                       "name": "qBittorrent",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "http://qbittorrent.lan:8080/"
@@ -1678,7 +1547,6 @@
                       "kind": "tile",
                       "name": "Sonarr",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "http://sonarr.lan:8989/"
@@ -1691,7 +1559,6 @@
                 "id": "s32-f-outline",
                 "kind": "folder",
                 "name": "Downloads",
-                "order": 4,
                 "placement": {
                   "h": 9,
                   "w": 12,
@@ -1715,7 +1582,6 @@
                       "kind": "tile",
                       "name": "Home Assistant",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "http://homeassistant.lan:8123/"
@@ -1728,7 +1594,6 @@
                       "kind": "tile",
                       "name": "ESPHome",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "http://esphome.lan:6052/"
@@ -1741,7 +1606,6 @@
                 "id": "s32-f-cartoon",
                 "kind": "folder",
                 "name": "Smart home",
-                "order": 5,
                 "placement": {
                   "h": 9,
                   "w": 12,
@@ -1765,7 +1629,6 @@
                       "kind": "tile",
                       "name": "Router",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "http://router.lan/"
@@ -1778,7 +1641,6 @@
                       "kind": "tile",
                       "name": "Pi-hole",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "http://pihole.lan/admin/"
@@ -1791,7 +1653,6 @@
                 "id": "s32-f-open",
                 "kind": "folder",
                 "name": "Network",
-                "order": 6,
                 "placement": {
                   "h": 9,
                   "w": 12,
@@ -1814,7 +1675,6 @@
                       "kind": "tile",
                       "name": "Grafana",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "http://grafana.lan:3000/"
@@ -1827,7 +1687,6 @@
                       "kind": "tile",
                       "name": "Prometheus",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "http://prometheus.lan:9090/"
@@ -1840,7 +1699,6 @@
                       "kind": "tile",
                       "name": "Uptime Kuma",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "http://uptime.lan:3001/"
@@ -1853,7 +1711,6 @@
                       "kind": "tile",
                       "name": "Netdata",
                       "openMode": "newtab",
-                      "order": 3,
                       "size": "medium",
                       "type": "link",
                       "url": "http://netdata.lan:19999/"
@@ -1866,7 +1723,6 @@
                 "id": "s32-f-closed",
                 "kind": "folder",
                 "name": "Starts minimised",
-                "order": 7,
                 "placement": {
                   "h": 9,
                   "w": 12,
@@ -1888,7 +1744,6 @@
                       "kind": "tile",
                       "name": "Gitea",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "http://git.lan:3000/"
@@ -1901,7 +1756,6 @@
                       "kind": "tile",
                       "name": "GitHub",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "https://github.com/"
@@ -1918,7 +1772,6 @@
                             "kind": "tile",
                             "name": "Proxmox",
                             "openMode": "newtab",
-                            "order": 0,
                             "size": "medium",
                             "type": "link",
                             "url": "https://proxmox.lan:8006/"
@@ -1931,7 +1784,6 @@
                             "kind": "tile",
                             "name": "Portainer",
                             "openMode": "newtab",
-                            "order": 1,
                             "size": "medium",
                             "type": "link",
                             "url": "https://portainer.lan:9443/"
@@ -1944,7 +1796,6 @@
                             "kind": "tile",
                             "name": "Node-RED",
                             "openMode": "newtab",
-                            "order": 2,
                             "size": "medium",
                             "type": "link",
                             "url": "http://nodered.lan:1880/"
@@ -1957,7 +1808,6 @@
                             "kind": "tile",
                             "name": "Frigate",
                             "openMode": "newtab",
-                            "order": 3,
                             "size": "medium",
                             "type": "link",
                             "url": "http://frigate.lan:5000/"
@@ -1970,7 +1820,6 @@
                             "kind": "tile",
                             "name": "Mealie",
                             "openMode": "newtab",
-                            "order": 4,
                             "size": "medium",
                             "type": "link",
                             "url": "http://mealie.lan:9925/"
@@ -1986,7 +1835,6 @@
                                   "kind": "tile",
                                   "name": "Old router",
                                   "openMode": "newtab",
-                                  "order": 0,
                                   "size": "medium",
                                   "type": "link",
                                   "url": "http://old-router.lan/"
@@ -1998,7 +1846,6 @@
                                   "kind": "tile",
                                   "name": "Old NAS",
                                   "openMode": "newtab",
-                                  "order": 1,
                                   "size": "medium",
                                   "type": "link",
                                   "url": "http://old-nas.lan/"
@@ -2010,7 +1857,6 @@
                             "id": "s32-nest-old",
                             "kind": "folder",
                             "name": "Old kit",
-                            "order": 5,
                             "shape": "rounded",
                             "showTitle": true,
                             "size": "medium"
@@ -2027,7 +1873,6 @@
                         "rows": 1
                       },
                       "name": "Lab",
-                      "order": 2,
                       "shape": "rounded",
                       "showTitle": true,
                       "size": "medium"
@@ -2040,7 +1885,6 @@
                 "id": "s32-f-nest",
                 "kind": "folder",
                 "name": "Projects",
-                "order": 8,
                 "placement": {
                   "h": 14,
                   "w": 24,
@@ -2062,7 +1906,6 @@
                       "kind": "tile",
                       "name": "Google",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.google.com/"
@@ -2075,7 +1918,6 @@
                       "kind": "tile",
                       "name": "Wikipedia",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.wikipedia.org/"
@@ -2087,7 +1929,6 @@
                       "kind": "tile",
                       "name": "BBC News",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.bbc.co.uk/news"
@@ -2100,7 +1941,6 @@
                       "kind": "tile",
                       "name": "YouTube",
                       "openMode": "newtab",
-                      "order": 3,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.youtube.com/"
@@ -2113,7 +1953,6 @@
                       "kind": "tile",
                       "name": "Reddit",
                       "openMode": "newtab",
-                      "order": 4,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.reddit.com/"
@@ -2126,7 +1965,6 @@
                       "kind": "tile",
                       "name": "GitHub",
                       "openMode": "newtab",
-                      "order": 5,
                       "size": "medium",
                       "type": "link",
                       "url": "https://github.com/"
@@ -2138,7 +1976,6 @@
                       "kind": "tile",
                       "name": "Stack Overflow",
                       "openMode": "newtab",
-                      "order": 6,
                       "size": "medium",
                       "type": "link",
                       "url": "https://stackoverflow.com/"
@@ -2150,7 +1987,6 @@
                       "kind": "tile",
                       "name": "MDN",
                       "openMode": "newtab",
-                      "order": 7,
                       "size": "medium",
                       "type": "link",
                       "url": "https://developer.mozilla.org/"
@@ -2162,7 +1998,6 @@
                       "kind": "tile",
                       "name": "OpenStreetMap",
                       "openMode": "newtab",
-                      "order": 8,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.openstreetmap.org/"
@@ -2174,7 +2009,6 @@
                       "kind": "tile",
                       "name": "Khan Academy",
                       "openMode": "newtab",
-                      "order": 9,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.khanacademy.org/"
@@ -2186,7 +2020,6 @@
                       "kind": "tile",
                       "name": "Coursera",
                       "openMode": "newtab",
-                      "order": 10,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.coursera.org/"
@@ -2199,7 +2032,6 @@
                       "kind": "tile",
                       "name": "Spotify",
                       "openMode": "newtab",
-                      "order": 11,
                       "size": "medium",
                       "type": "link",
                       "url": "https://open.spotify.com/"
@@ -2212,7 +2044,6 @@
                 "id": "s32-f-pages",
                 "kind": "folder",
                 "name": "Bookmarks",
-                "order": 9,
                 "placement": {
                   "h": 9,
                   "w": 24,
@@ -2224,11 +2055,7 @@
                 "size": "medium"
               },
               {
-                "background": {
-                  "opacity": 1,
-                  "type": "color",
-                  "value": "#1e3a8a"
-                },
+                "color": "#1e3a8a",
                 "content": {
                   "children": [
                     {
@@ -2238,7 +2065,6 @@
                       "kind": "tile",
                       "name": "BBC Weather",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.bbc.co.uk/weather"
@@ -2250,7 +2076,6 @@
                       "kind": "tile",
                       "name": "OpenStreetMap",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.openstreetmap.org/"
@@ -2263,7 +2088,6 @@
                 "id": "s32-f-colour",
                 "kind": "folder",
                 "name": "Weather",
-                "order": 10,
                 "placement": {
                   "h": 13,
                   "w": 17,
@@ -2281,20 +2105,15 @@
         {
           "background": {
             "fit": "cover",
-            "images": [],
-            "interval": 0,
             "opacity": 1,
             "overlayBlur": 0,
             "overlayOpacity": 0.2,
-            "transition": "crossfade",
-            "transitionDuration": 0,
             "type": "image",
             "value": "/presets/weather-sunset.jpg"
           },
           "color": "#c2410c",
           "id": "s32-tab-look",
           "name": "Look",
-          "order": 4,
           "root": {
             "children": [
               {
@@ -2310,7 +2129,6 @@
                       "kind": "tile",
                       "name": "Netflix",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.netflix.com/"
@@ -2323,7 +2141,6 @@
                       "kind": "tile",
                       "name": "BBC iPlayer",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.bbc.co.uk/iplayer"
@@ -2337,7 +2154,6 @@
                       "kind": "tile",
                       "name": "YouTube",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "https://www.youtube.com/"
@@ -2351,7 +2167,6 @@
                 "kind": "folder",
                 "name": "Evening",
                 "opacity": 0.85,
-                "order": 0,
                 "placement": {
                   "h": 9,
                   "w": 17,
@@ -2375,7 +2190,6 @@
                       "kind": "tile",
                       "name": "The Guardian",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "textColor": "dark",
                       "type": "link",
@@ -2391,7 +2205,6 @@
                       "kind": "tile",
                       "name": "Wikipedia",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "textColor": "dark",
                       "type": "link",
@@ -2406,7 +2219,6 @@
                       "name": "Reuters",
                       "noIcon": true,
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "textColor": "dark",
                       "type": "link",
@@ -2421,7 +2233,6 @@
                 "kind": "folder",
                 "name": "Reading",
                 "opacity": 0.9,
-                "order": 1,
                 "placement": {
                   "h": 9,
                   "w": 17,
@@ -2444,7 +2255,6 @@
                 "kind": "tile",
                 "name": "GitHub",
                 "openMode": "newtab",
-                "order": 2,
                 "placement": {
                   "h": 6,
                   "w": 6,
@@ -2464,7 +2274,6 @@
                 "name": "See-through",
                 "opacity": 0.5,
                 "openMode": "newtab",
-                "order": 3,
                 "placement": {
                   "h": 4,
                   "w": 4,
@@ -2482,7 +2291,6 @@
                 "kind": "tile",
                 "name": "This tab's look",
                 "opacity": 0.8,
-                "order": 4,
                 "placement": {
                   "h": 8,
                   "w": 8,
@@ -2499,7 +2307,6 @@
                 "id": "s32-lk-sticky",
                 "kind": "tile",
                 "name": "Sticky note",
-                "order": 5,
                 "placement": {
                   "h": 8,
                   "w": 8,
@@ -2515,7 +2322,6 @@
                 "id": "s32-lk-speech",
                 "kind": "tile",
                 "name": "Speech bubble",
-                "order": 6,
                 "placement": {
                   "h": 8,
                   "w": 8,
@@ -2531,7 +2337,6 @@
                 "id": "s32-lk-thought",
                 "kind": "tile",
                 "name": "Thought bubble",
-                "order": 7,
                 "placement": {
                   "h": 8,
                   "w": 8,
@@ -2547,7 +2352,6 @@
                 "id": "s32-lk-card",
                 "kind": "tile",
                 "name": "Index card",
-                "order": 8,
                 "placement": {
                   "h": 8,
                   "w": 8,
@@ -2563,7 +2367,6 @@
                 "id": "s32-lk-pin-round",
                 "kind": "tile",
                 "name": "Round pin",
-                "order": 9,
                 "pin": "round",
                 "pinColor": "#3b82f6",
                 "placement": {
@@ -2581,7 +2384,6 @@
                 "id": "s32-lk-pin-tack",
                 "kind": "tile",
                 "name": "Thumbtack",
-                "order": 10,
                 "pin": "tack",
                 "placement": {
                   "h": 8,
@@ -2600,7 +2402,6 @@
                 "name": "Drooping note",
                 "noteDroop": true,
                 "notePinAt": "left",
-                "order": 11,
                 "placement": {
                   "h": 8,
                   "w": 8,
@@ -2621,13 +2422,9 @@
       "adminOnly": true,
       "background": {
         "fit": "cover",
-        "images": [],
-        "interval": 0,
         "opacity": 1,
         "overlayBlur": 0,
         "overlayOpacity": 0.5,
-        "transition": "crossfade",
-        "transitionDuration": 0,
         "type": "image",
         "value": "/presets/server-room.jpg"
       },
@@ -2647,7 +2444,6 @@
         {
           "id": "at32-tab-tools",
           "name": "Tools",
-          "order": 0,
           "root": {
             "children": [
               {
@@ -2661,7 +2457,6 @@
                       "kind": "tile",
                       "name": "Proxmox",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "https://proxmox.lan:8006/"
@@ -2674,7 +2469,6 @@
                       "kind": "tile",
                       "name": "Portainer",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "https://portainer.lan:9443/"
@@ -2687,7 +2481,6 @@
                       "kind": "tile",
                       "name": "TrueNAS",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "http://truenas.lan/"
@@ -2699,7 +2492,6 @@
                 "id": "at32-servers",
                 "kind": "folder",
                 "name": "Servers",
-                "order": 0,
                 "placement": {
                   "h": 9,
                   "w": 14,
@@ -2721,7 +2513,6 @@
                       "kind": "tile",
                       "name": "Router",
                       "openMode": "newtab",
-                      "order": 0,
                       "size": "medium",
                       "type": "link",
                       "url": "http://router.lan/"
@@ -2734,7 +2525,6 @@
                       "kind": "tile",
                       "name": "Pi-hole",
                       "openMode": "newtab",
-                      "order": 1,
                       "size": "medium",
                       "type": "link",
                       "url": "http://pihole.lan/admin/"
@@ -2747,7 +2537,6 @@
                       "kind": "tile",
                       "name": "UniFi",
                       "openMode": "newtab",
-                      "order": 2,
                       "size": "medium",
                       "type": "link",
                       "url": "https://unifi.lan:8443/"
@@ -2759,7 +2548,6 @@
                 "id": "at32-network",
                 "kind": "folder",
                 "name": "Network",
-                "order": 1,
                 "placement": {
                   "h": 9,
                   "w": 14,
@@ -2775,7 +2563,6 @@
                 "id": "at32-note",
                 "kind": "tile",
                 "name": "Admin only",
-                "order": 2,
                 "placement": {
                   "h": 8,
                   "w": 8,
