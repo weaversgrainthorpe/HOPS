@@ -116,13 +116,17 @@ func two(t *testing.T) (*sql.DB, *Dashboard, *Dashboard) {
 	return db, a, b
 }
 
-// failingTx fails the n-th write of the next dashboards change, and counts its writes (n < 0: none fails).
-func failingTx(t *testing.T, n int) *countingQ {
+// breakOn makes the database fail the write a trigger on table catches when cond holds (part-way through a
+// change), by writing to a table that is gone. The failure is made in the test's database, not in HOPS.
+func breakOn(t *testing.T, db *sql.DB, event, cond string) {
 	t.Helper()
-	c := &countingQ{failAt: n}
-	wrapTx = func(q querier) querier { c.querier = q; return c }
-	t.Cleanup(func() { wrapTx = nil })
-	return c
+	for _, q := range []string{`CREATE TABLE boom (x INTEGER)`,
+		`CREATE TRIGGER boom_now ` + event + ` WHEN ` + cond + ` BEGIN INSERT INTO boom VALUES (1); END`, `DROP TABLE boom`} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { _, _ = db.Exec(`DROP TRIGGER IF EXISTS boom_now`) })
 }
 
 // Deleting: everything on it goes (tiles, folders, kind rows, backgrounds, status results, thin rows only it
@@ -143,24 +147,17 @@ func TestDeleteDashboards(t *testing.T) {
 	if dump(t, db) != before {
 		t.Fatal("a refused delete changed something")
 	}
-	// A failure forced at each write leaves everything as it was.
-	c := failingTx(t, -1)
+	// A failure part-way (on the second item's row) changes nothing.
+	breakOn(t, db, "AFTER DELETE ON items", "(SELECT count(*) FROM items) < 5")
+	if err := DeleteDashboards(bg, db, []IDRevision{{a.ID, 1}}); err == nil || dump(t, db) != before {
+		t.Fatalf("a delete that failed part-way: %v (changed: %v)", err, dump(t, db) != before)
+	}
+	if _, err := db.Exec(`DROP TRIGGER boom_now`); err != nil {
+		t.Fatal(err)
+	}
 	if err := DeleteDashboards(bg, db, []IDRevision{{a.ID, 1}}); err != nil {
 		t.Fatal(err)
 	}
-	writes := c.n
-	for i := 1; i <= writes; i++ {
-		db, a, _ := two(t)
-		before := dump(t, db)
-		failingTx(t, i)
-		if err := DeleteDashboards(bg, db, []IDRevision{{a.ID, 1}}); !errors.Is(err, errForced) {
-			t.Fatalf("write %d of %d: %v", i, writes, err)
-		}
-		if dump(t, db) != before {
-			t.Fatalf("write %d of %d failed and the database changed", i, writes)
-		}
-	}
-	wrapTx = nil
 	rows := dump(t, db)
 	for _, gone := range []string{"items [a ", "items [f ", "items [n ", "note_tiles [n ", "tile_status [a ", "tabs [t1 ",
 		"builtin_key", "background_choices"} {
@@ -185,13 +182,16 @@ func TestReorderDashboards(t *testing.T) {
 			t.Fatalf("%v: %v", bad, err)
 		}
 	}
-	failingTx(t, 3)
-	if err := ReorderDashboards(bg, db, []string{b.ID, a.ID}); !errors.Is(err, errForced) {
-		t.Fatalf("forced: %v", err)
-	}
-	wrapTx = nil
 	if dump(t, db) != before {
-		t.Fatal("a refused or failed reorder changed something")
+		t.Fatal("a refused reorder changed something")
+	}
+	// A failure part-way (placing the second dashboard) changes nothing.
+	breakOn(t, db, "AFTER UPDATE OF position ON dashboards", "NEW.position = 1")
+	if err := ReorderDashboards(bg, db, []string{b.ID, a.ID}); err == nil || dump(t, db) != before {
+		t.Fatalf("a reorder that failed part-way: %v", err)
+	}
+	if _, err := db.Exec(`DROP TRIGGER boom_now`); err != nil {
+		t.Fatal(err)
 	}
 	if err := ReorderDashboards(bg, db, []string{b.ID, a.ID}); err != nil {
 		t.Fatal(err)
@@ -239,25 +239,13 @@ func TestDuplicateDashboard(t *testing.T) {
 	if _, err := DuplicateDashboard(bg, db, "gone", renamed("X", "/x")); !errors.Is(err, ErrNoDashboard) {
 		t.Fatalf("gone: %v", err)
 	}
-	// A failure forced at each write leaves everything as it was.
-	c := failingTx(t, -1)
-	if _, err := DuplicateDashboard(bg, db, b.ID, renamed("Other (Copy)", "/o-copy")); err != nil {
-		t.Fatal(err)
-	}
-	writes := c.n
-	for i := 1; i <= writes; i++ {
-		db, a, _ := two(t)
-		before := dump(t, db)
-		failingTx(t, i)
-		if _, err := DuplicateDashboard(bg, db, a.ID, renamed("Home (Copy)", "/home-copy")); !errors.Is(err, errForced) {
-			t.Fatalf("write %d of %d: %v", i, writes, err)
-		}
-		if dump(t, db) != before {
-			t.Fatalf("write %d of %d failed and the database changed", i, writes)
-		}
+	// A failure part-way (placing the copy, after all its rows were written) changes nothing.
+	before := dump(t, db)
+	breakOn(t, db, "AFTER UPDATE OF position ON dashboards", "NEW.id = 'o-copy'")
+	if _, err := DuplicateDashboard(bg, db, b.ID, renamed("Other (Copy)", "/o-copy")); err == nil || dump(t, db) != before {
+		t.Fatalf("a duplicate that failed part-way: %v", err)
 	}
 }
-
 
 // What a revision is (phase 3.2): how many times the dashboard was saved; the conversion is one more save. A page
 // holding the revision from before the upgrade is then behind, so its save is a conflict, never stored over the

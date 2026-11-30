@@ -191,7 +191,6 @@ const (
 )
 
 // dashTx runs fn in one write transaction (what: its failure's plain words): committed when fn succeeds, rolled back (nothing changed) otherwise.
-// wrapTx, in tests only, wraps the transaction (to fail one of its writes).
 func dashTx(ctx context.Context, db *sql.DB, what string, fn func(q querier) error) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -204,9 +203,6 @@ func dashTx(ctx context.Context, db *sql.DB, what string, fn func(q querier) err
 		}
 	}()
 	var q querier = tx
-	if wrapTx != nil {
-		q = wrapTx(tx)
-	}
 	if _, err := q.ExecContext(ctx, `PRAGMA defer_foreign_keys = ON`); err != nil {
 		return failure(what, "starting the change", err)
 	}
@@ -219,9 +215,6 @@ func dashTx(ctx context.Context, db *sql.DB, what string, fn func(q querier) err
 	committed = true
 	return nil
 }
-
-// wrapTx is nil outside tests (a test seam that does nothing unless a test sets it; tenet 2).
-var wrapTx func(querier) querier
 
 // foreignKeysIntact runs PRAGMA foreign_key_check on the dashboards' tables; a broken key fails the change.
 func foreignKeysIntact(ctx context.Context, q querier, what string) error {
