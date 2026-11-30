@@ -240,13 +240,16 @@ describe('settings shell, logged out', () => {
 		expect(gotoMock).not.toHaveBeenCalledWith('/admin/discovery');
 	});
 
-	it('a failed migration, logged out: the notice says to sign in here (no link to this same page)', async () => {
+	// R2 "Who is told why" (owner, 2026-11-30): signed out, only that HOPS isn't available; the page's own
+	// sign-in is the way in, so the notice has no Sign in button and no link.
+	it('a failed migration, logged out: only that HOPS isn\'t available, no reason and no link', async () => {
 		migrationFailure.set('could not migrate');
 		renderShell();
-		const notice = screen.getByRole('alert');
-		expect(notice.textContent).toContain('Signed in, your backups are listed under Backups on this page.');
-		const links = within(notice).queryAllByRole('link').map((a) => a.getAttribute('href'));
-		expect(links.filter((h) => h?.startsWith('/settings'))).toEqual([]);
+		const notice = screen.getByTestId('hops-unavailable');
+		expect(within(notice).getByRole('heading', { name: "HOPS isn't available right now." })).toBeTruthy();
+		expect(notice.textContent).not.toContain('could not migrate');
+		expect(within(notice).queryAllByRole('link')).toEqual([]);
+		expect(within(notice).queryByRole('button', { name: 'Sign in' })).toBeNull();
 	});
 
 	it('a sign-in that must change the password shows nothing until the password is changed', async () => {
@@ -261,10 +264,11 @@ describe('settings shell, logged out', () => {
 		await waitFor(() => expect(childShown()).toBe(true));
 	});
 
-	it('a failed migration is shown on top even before signing in', async () => {
+	it('a failed migration is shown on top even before signing in, as "isn\'t available" only', async () => {
 		migrationFailure.set('could not migrate');
 		renderShell();
-		expect(screen.getByRole('heading', { name: /couldn't update your saved dashboards to this version/ })).toBeTruthy();
+		expect(screen.getByRole('heading', { name: "HOPS isn't available right now." })).toBeTruthy();
+		expect(screen.queryByRole('heading', { name: /couldn't update your saved dashboards/ })).toBeNull();
 		expect(await screen.findByRole('dialog', { name: 'Sign in' })).toBeTruthy();
 	});
 

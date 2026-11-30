@@ -12,6 +12,7 @@ vi.mock('$lib/utils/api', async () => ({
 
 import { goto } from '$app/navigation';
 import { config, configLoading, configError, migrationFailure } from '$lib/stores/config';
+import { isAuthenticated } from '$lib/stores/auth';
 import Page from './+page.svelte';
 import type { Config } from '$lib/types';
 
@@ -30,6 +31,7 @@ beforeEach(() => {
 	configLoading.set(true);
 	configError.set(null);
 	migrationFailure.set(null);
+	isAuthenticated.set(false);
 });
 
 describe('/ (the home page)', () => {
@@ -169,7 +171,24 @@ describe('/ (the home page)', () => {
 		expect(screen.getByRole('alert').textContent).toContain('boom');
 	});
 
-	it('a failed migration shows MigrationFailed (pointing at HOPS 2.2.1 and Settings › Backups), no redirect', async () => {
+	// R2 "Who is told why" (owner, 2026-11-30): only the signed-in admin is told why HOPS is unavailable.
+	it('a failed migration, to a visitor: only that HOPS isn\'t available, and Sign in; no reason, no redirect', async () => {
+		configLoading.set(false);
+		configError.set('migration failed');
+		migrationFailure.set('could not migrate: bad tile');
+		render(Page);
+		const notice = screen.getByTestId('hops-unavailable');
+		expect(screen.getByRole('heading', { name: "HOPS isn't available right now." })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
+		expect(notice.textContent).not.toContain('could not migrate');
+		expect(screen.queryByText(/HOPS 2\.2\.1/)).toBeNull();
+		expect(screen.queryByRole('link', { name: /Settings › Backups/ })).toBeNull();
+		expect(screen.queryByText('No dashboards yet')).toBeNull();
+		expect(gotoMock).not.toHaveBeenCalled();
+	});
+
+	it('a failed migration, to the signed-in admin: MigrationFailed (pointing at HOPS 2.2.1 and Settings › Backups), no redirect', async () => {
+		isAuthenticated.set(true);
 		configLoading.set(false);
 		configError.set('migration failed');
 		migrationFailure.set('could not migrate: bad tile');
