@@ -30,9 +30,14 @@ func TestUpgradeOutcomeSaysEverything(t *testing.T) {
 	}
 	f := &store.UpgradeFailure{Kind: store.UpgradeFailConvert, What: "The upgrade stopped", BackupHolds: true,
 		Release: "3.2.0", ToDo: "Please report it", Technical: "row 4"}
-	if out := outcomeOf(&store.UpgradeResult{}, f, "3.2.0"); !out.Failed || out.Plain != f.Plain() || out.Detail != "row 4" ||
+	if out := outcomeOf(&store.UpgradeResult{}, f, "3.2.0"); !out.Failed || out.Plain != f.Plain() || out.Detail != "row 4" || out.Report ||
 		!strings.Contains(out.Plain, `"Before the upgrade to 3.2.0" on Settings › Backups`) {
 		t.Fatalf("failure: %+v", out)
+	}
+	// A convert failure asks for a report: the page gives the address.
+	if out := outcomeOf(&store.UpgradeResult{}, &store.UpgradeFailure{Kind: store.UpgradeFailConvert, What: "The upgrade stopped",
+		ToDo: "The HOPS you had before still opens your data. Please report the problem, with the Details"}, "3.2.0"); !out.Report {
+		t.Fatalf("convert: %+v", out)
 	}
 	if out := outcomeOf(nil, errors.New("boom"), "3.2.0"); !out.Failed || out.Detail != "boom" || out.Plain == "" {
 		t.Fatalf("other: %+v", out)

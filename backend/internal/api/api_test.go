@@ -61,6 +61,12 @@ func setupTestRouterInDir(t *testing.T, dataDir string) (*Router, http.Handler, 
 
 func setupTestRouterCore(t *testing.T, storedConfig string, override *configdoc.MigrationResult, settingsRows map[string]string, dataDir string) (*Router, http.Handler, *sql.DB) {
 	t.Helper()
+	return setupTestRouterCfg(t, storedConfig, override, settingsRows, dataDir, nil)
+}
+
+// setupTestRouterCfg is setupTestRouterCore with the bootstrap config changed by tweak first (when not nil).
+func setupTestRouterCfg(t *testing.T, storedConfig string, override *configdoc.MigrationResult, settingsRows map[string]string, dataDir string, tweak func(*config.Config)) (*Router, http.Handler, *sql.DB) {
+	t.Helper()
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -189,6 +195,9 @@ func setupTestRouterCore(t *testing.T, storedConfig string, override *configdoc.
 
 	cfg := &config.Config{
 		DataDir: dataDir,
+	}
+	if tweak != nil {
+		tweak(cfg)
 	}
 
 	for k, v := range settingsRows {

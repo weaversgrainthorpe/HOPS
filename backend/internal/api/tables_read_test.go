@@ -5,11 +5,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,6 +21,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -29,6 +33,12 @@ import (
 // document of any released form) as start-up does, and whose old code holds the same document in today's form.
 func tablesInstall(t *testing.T, fixture string) (*Router, http.Handler, *sql.DB) {
 	t.Helper()
+	return tablesInstallCfg(t, fixture, nil)
+}
+
+// tablesInstallCfg is tablesInstall with the bootstrap config changed by tweak first (when not nil).
+func tablesInstallCfg(t *testing.T, fixture string, tweak func(*config.Config)) (*Router, http.Handler, *sql.DB) {
+	t.Helper()
 	doc := fixtureDocument(t, fixture)
 	raw, _ := json.Marshal(doc)
 	dir := t.TempDir()
@@ -38,7 +48,7 @@ func tablesInstall(t *testing.T, fixture string) (*Router, http.Handler, *sql.DB
 		t.Fatal(err)
 	}
 	cur, _ := json.Marshal(current)
-	r, h, _ := setupTestRouterCore(t, string(cur), nil, nil, dir)
+	r, h, _ := setupTestRouterCfg(t, string(cur), nil, nil, dir, tweak)
 	r.SetStore(storeDB)
 	return r, h, storeDB
 }
@@ -47,7 +57,12 @@ func tablesInstall(t *testing.T, fixture string) (*Router, http.Handler, *sql.DB
 // taken off).
 func fixtureDocument(t *testing.T, name string) configdoc.Obj {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "configdoc", "testdata", name))
+	// The api package's own fixtures first (a 3.2 development build's data), then configdoc's (every released
+	// form).
+	b, err := os.ReadFile(filepath.Join("testdata", name))
+	if errors.Is(err, fs.ErrNotExist) {
+		b, err = os.ReadFile(filepath.Join("..", "configdoc", "testdata", name))
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,6 +250,23 @@ func TestTablesReadSignedOutView(t *testing.T) {
 			t.Fatalf("the admin wasn't sent %q", want)
 		}
 	}
+	// The pictures' names and colours in the admin's library reach the admin only (review 1, finding 18).
+	for _, q := range []string{
+		`INSERT INTO icons (builtin_key, name, colour, added_at) VALUES ('mdi:server', 'Secret-picture-name', '#123456', 1)`,
+		`UPDATE items SET icon_choice = 'icon', icon_id = (SELECT id FROM icons WHERE builtin_key = 'mdi:server') WHERE id = 'chk'`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	_, adminView, _ := getJSON(t, h, "/api/config", session)
+	if text := jsonText(t, adminView); !strings.Contains(text, "Secret-picture-name") || !strings.Contains(text, "#123456") {
+		t.Fatal("no picture with a name and colour to check")
+	}
+	_, viewerView, _ := getJSON(t, h, "/api/config", "")
+	if text := jsonText(t, viewerView); strings.Contains(text, "Secret-picture-name") || strings.Contains(text, "#123456") {
+		t.Fatal("a viewer was sent a picture's name or colour")
+	}
 	// Every dashboard Admin only: the viewer's "/" says so, not "No dashboards yet".
 	if _, err := db.Exec(`UPDATE dashboards SET admin_only = 1`); err != nil {
 		t.Fatal(err)
@@ -269,31 +301,56 @@ func TestTablesReadDamagedDashboardIsSaid(t *testing.T) {
 	}
 }
 
-// An upgrade refused or failed: the start-up page's answer to every dashboard read and write, the upgrade's
-// own words (what, the safety backup, what to do) to everyone, the technical words to the admin only.
+// An upgrade refused or failed: the start-up page's answer to every dashboard read and write. The admin is told
+// everything (the upgrade's own words, the technical words); anyone else only that HOPS isn't available (R2 "Who
+// is told why", owner 2026-11-30). And HOPS serves nothing else (review 1, finding 3): signing in, its health,
+// and reading the backups the page names, but no other read and no change, so nothing is written to data the
+// next start replaces.
 func TestTablesUpgradeFailureIsTheStartPage(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
-	r.SetUpgradeOutcome(UpgradeOutcome{Failed: true, Plain: `The upgrade stopped and changed nothing. A copy of your data ` +
-		`from before the upgrade is in the backup named "Before the upgrade to 3.2.0" on Settings › Backups`,
-		Detail: "/data/folder/hops.db: row 7"})
-	session := loginTestUser(t, h)
-	for _, who := range []string{"", session} {
-		code, body, _ := getJSON(t, h, "/api/config?dashboard=", who)
-		if code != http.StatusServiceUnavailable || body["error"] != "migration_failed" || body["kind"] != UpgradeFailedKind ||
-			!strings.Contains(body["backupHint"].(string), "Before the upgrade to 3.2.0") {
-			t.Fatalf("%q: %d %v", who, code, body)
+	plain := `The upgrade stopped and changed nothing. A copy of your data from before the upgrade is in the backup ` +
+		`named "Before the upgrade to 3.2.0" on Settings › Backups`
+	r.SetUpgradeOutcome(UpgradeOutcome{Failed: true, Plain: plain, Detail: "/data/folder/hops.db: row 7"})
+	session, csrf := loginTestUserWithCSRF(t, h) // signing in still works
+	code, body, _ := getJSON(t, h, "/api/config?dashboard=", session)
+	if code != http.StatusServiceUnavailable || body["error"] != "migration_failed" || body["kind"] != UpgradeFailedKind ||
+		body["backupHint"] != plain || body["detail"] != "/data/folder/hops.db: row 7" {
+		t.Fatalf("admin: %d %v", code, body)
+	}
+	for _, path := range []string{"/api/config?dashboard=", "/api/config", "/api/settings", "/api/icons", "/api/notices/x"} {
+		code, body, _ := getJSON(t, h, path, "")
+		if code != http.StatusServiceUnavailable || len(body) != 2 || body["error"] != unavailableCode {
+			t.Fatalf("signed out %s: %d %v", path, code, body)
 		}
-		wantDetail := migrationViewerText
-		if who != "" {
-			wantDetail = "/data/folder/hops.db: row 7"
+	}
+	// Nothing else is served, read or change.
+	for _, c := range []struct{ method, path string }{
+		{http.MethodGet, "/api/settings"},
+		{http.MethodGet, "/api/icons"},
+		{http.MethodPut, "/api/settings/display.dateStyle"},
+		{http.MethodPost, "/api/backups"},
+		{http.MethodPost, "/api/backups/some-backup.db.gz"},
+		{http.MethodPost, "/api/icon-categories"},
+		{http.MethodPost, "/api/auth/change-password"},
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, authedRequest(c.method, c.path, strings.NewReader("{}"), session, csrf))
+		var got map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &got)
+		if w.Code != http.StatusServiceUnavailable || got["error"] != "migration_failed" {
+			t.Fatalf("%s %s: %d %s", c.method, c.path, w.Code, w.Body.String())
 		}
-		if body["detail"] != wantDetail {
-			t.Fatalf("%q: detail %v", who, body["detail"])
+	}
+	for _, path := range []string{"/api/backups", "/api/health", "/api/auth/check"} {
+		if code, body, _ := getJSON(t, h, path, session); code != http.StatusOK {
+			t.Fatalf("%s: %d %v", path, code, body)
 		}
 	}
 }
 
-// What went wrong after a committed conversion: a notice the admin sees after sign-in; never a viewer.
+// What went wrong after a committed conversion: a notice the admin sees after sign-in; never a viewer. It is
+// kept until the admin dismisses it, so a restart before the admin signs in doesn't lose it (review 1, finding
+// 15).
 func TestTablesUpgradeNoticesForTheAdmin(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	r.SetUpgradeOutcome(UpgradeOutcome{Notices: []UpgradeNotice{{ID: "upgrade-not-recorded", Text: "HOPS converted your data and it is in use, but"}}})
@@ -301,38 +358,39 @@ func TestTablesUpgradeNoticesForTheAdmin(t *testing.T) {
 	if body["notices"] != nil {
 		t.Fatalf("a viewer was sent notices: %v", body["notices"])
 	}
-	_, body, hdr := getJSON(t, h, "/api/config?dashboard=", loginTestUser(t, h))
-	if !strings.Contains(jsonText(t, body["notices"]), "upgrade-not-recorded") || !strings.Contains(hdr.Get("Cache-Control"), "no-store") {
-		t.Fatalf("%v %v", body["notices"], hdr)
+	_, body, _ = getJSON(t, h, "/api/config?dashboard=", loginTestUser(t, h))
+	if !strings.Contains(jsonText(t, body["notices"]), "upgrade-not-recorded") {
+		t.Fatalf("%v", body["notices"])
+	}
+	again := restartRouter(t, r.db)
+	_, body, _ = getJSON(t, again, "/api/config?dashboard=", loginTestUser(t, again))
+	if !strings.Contains(jsonText(t, body["notices"]), "HOPS converted your data and it is in use, but") {
+		t.Fatalf("lost at a restart: %v", body["notices"])
 	}
 }
 
-// While reads come from the tables and saving doesn't yet (phase 3.2), every write that changes dashboards is
-// refused visibly, changing nothing; reads go on.
-func TestTablesUnswitchedWritesRefused(t *testing.T) {
-	_, h, db := tablesInstall(t, "v2_basic.v31.json")
-	index, _ := store.Index(context.Background(), db)
-	session, csrf := loginTestUserWithCSRF(t, h)
-	for _, c := range []struct{ method, path string }{
-		{http.MethodPut, "/api/dashboards/" + index[0].ID},
-		{http.MethodPost, "/api/dashboards"},
-		{http.MethodDelete, "/api/dashboards/" + index[0].ID},
-		{http.MethodPut, "/api/dashboards/order"},
-		{http.MethodPost, "/api/dashboards/transfer/undo"},
-		{http.MethodPost, "/api/config/import"},
-		{http.MethodPost, "/api/config/reset"},
-		{http.MethodPost, "/api/discovery/scans/1/promote"},
-	} {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, authedRequest(c.method, c.path, strings.NewReader("{}"), session, csrf))
-		var body map[string]any
-		_ = json.Unmarshal(w.Body.Bytes(), &body)
-		if w.Code != http.StatusConflict || body["detail"] != notSwitchedText {
-			t.Fatalf("%s %s: %d %s", c.method, c.path, w.Code, w.Body.String())
-		}
+// A picture whose file is missing is named in a notice the admin sees (review 1, finding 11: until Check
+// database moves over), never only drawn as the generic icon; every file there, no notice.
+func TestTablesMissingPictureIsSaid(t *testing.T) {
+	r, h, storeDB := tablesInstall(t, "real_weavers.json")
+	session := loginTestUser(t, h)
+	if _, body, _ := getJSON(t, h, "/api/config?dashboard=", session); strings.Contains(jsonText(t, body["notices"]), "pictures-missing") {
+		t.Fatalf("every file is there: %v", body["notices"])
 	}
-	if code, _, _ := getJSON(t, h, "/api/config?dashboard=", session); code != http.StatusOK {
-		t.Fatalf("a read was refused: %d", code)
+	files, _ := filepath.Glob(filepath.Join(r.config.DataDir, "pictures", "*"))
+	if len(files) == 0 {
+		t.Fatal("no picture files")
+	}
+	if err := os.Remove(files[0]); err != nil {
+		t.Fatal(err)
+	}
+	r.SetStore(storeDB) // the next start
+	_, body, _ := getJSON(t, h, "/api/config?dashboard=", session)
+	if text := jsonText(t, body["notices"]); !strings.Contains(text, "pictures-missing") || !strings.Contains(text, "its picture file has gone from HOPS's data folder") {
+		t.Fatalf("%v", body["notices"])
+	}
+	if _, body, _ := getJSON(t, h, "/api/config?dashboard=", ""); body["notices"] != nil {
+		t.Fatalf("a viewer was sent notices: %v", body["notices"])
 	}
 }
 
@@ -390,19 +448,7 @@ func putOldPictures(t *testing.T, dir, doc string) {
 	t.Helper()
 	for _, m := range oldPictureRef.FindAllStringSubmatch(doc, -1) {
 		rel := m[1]
-		sum := sha256.Sum256([]byte(rel))
-		var b []byte
-		if strings.HasSuffix(rel, ".svg") {
-			b = []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><!-- ` + rel + ` --></svg>`)
-		} else {
-			img := image.NewRGBA(image.Rect(0, 0, 1, 1))
-			img.Set(0, 0, color.RGBA{sum[0], sum[1], sum[2], 255})
-			var buf bytes.Buffer
-			if err := png.Encode(&buf, img); err != nil {
-				t.Fatal(err)
-			}
-			b = buf.Bytes()
-		}
+		b := oldPictureBytes(t, rel)
 		path := filepath.Join(dir, filepath.FromSlash(strings.TrimPrefix(rel, "/")))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -411,4 +457,52 @@ func putOldPictures(t *testing.T, dir, doc string) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// One backup manager, on the database the old code opens (cfg.DBPath): the router's is main's (review 1,
+// finding 1). With the batch-3 switch's copy named, a restore, the start-up backup's failure and every other
+// record reach the one manager the pages read; hops.db (the new tables) is never given one.
+func TestRouterBackupManagerIsOnTheOldCodesDatabase(t *testing.T) {
+	dir := t.TempDir()
+	r, _, _ := setupTestRouterCfg(t, "", nil, nil, dir, func(cfg *config.Config) { cfg.DBName = "the-old-codes.db" })
+	if r.backupManager != database.SharedBackupManager(filepath.Join(dir, "the-old-codes.db")) {
+		t.Fatal("the router's backup manager isn't the one on the old code's database")
+	}
+	if r.backupManager == database.SharedBackupManager(filepath.Join(dir, "hops.db")) {
+		t.Fatal("the router's backup manager is on hops.db")
+	}
+}
+
+// oldPictureBytes is the picture putOldPictures puts at rel: each name's own, so no two are the same.
+func oldPictureBytes(t *testing.T, rel string) []byte {
+	t.Helper()
+	sum := sha256.Sum256([]byte(rel))
+	if strings.HasSuffix(rel, ".svg") {
+		return []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><!-- ` + rel + ` --></svg>`)
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	img.Set(0, 0, color.RGBA{sum[0], sum[1], sum[2], 255})
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// newPictureAddresses is, for each old address of a picture of yours in doc, the address the tables serve it
+// at (/pictures/<its fingerprint>.<ext>, found in dir's pictures folder): what the read cases compare a
+// picture by, so a tile drawn with another's picture is a difference (review 1, finding 7).
+func newPictureAddresses(t *testing.T, dir, doc string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, m := range oldPictureRef.FindAllStringSubmatch(doc, -1) {
+		rel := m[1]
+		sum := sha256.Sum256(oldPictureBytes(t, rel))
+		found, _ := filepath.Glob(filepath.Join(dir, "pictures", hex.EncodeToString(sum[:])+".*"))
+		if len(found) != 1 {
+			t.Fatalf("%s: its picture in the pictures folder: %v", rel, found)
+		}
+		out[rel] = "/pictures/" + filepath.Base(found[0])
+	}
+	return out
 }

@@ -1362,9 +1362,6 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if r.refuseUnswitchedWrite(w, req) {
-		return
-	}
 	// It replaces every dashboard: refused while any is being edited.
 	if le := r.anyEditLeaseRefusal("Nothing was reset: ", leaseTokenOf(req)); le != nil {
 		writeAPIError(w, le)
@@ -1834,9 +1831,6 @@ func dashboardLabel(d configdoc.Obj) string {
 func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	if r.refuseUnswitchedWrite(w, req) {
 		return
 	}
 	if !r.migrationGuard(w, req) {

@@ -13,8 +13,9 @@ import (
 func TestReleaseBuildCantRunYet(t *testing.T) {
 	dir := t.TempDir()
 	e := reworkNotFinished(dir)
-	if !strings.Contains(e.Lead, "This build of HOPS can't run yet: its data change isn't finished") || len(e.Steps) != 1 ||
-		!strings.Contains(e.Steps[0], "Start the release of HOPS you had before") || len(e.Files) != 0 {
+	if !strings.Contains(e.Lead, "This build of HOPS can't run yet: the change to how it stores your data isn't finished") ||
+		len(e.Steps) != 1 || !strings.Contains(e.Steps[0], "start the release of HOPS you had before") ||
+		!strings.Contains(e.Steps[0], "https://github.com/weaversgrainthorpe/HOPS/releases") || len(e.Files) != 0 {
 		t.Fatalf("%+v", e)
 	}
 	if exists(filepath.Join(dir, "hops.db")) {

@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/svelte';
 import MigrationFailed from './MigrationFailed.svelte';
-import { migrationFailure, migrationFailureKind, migrationFailureHint } from '$lib/stores/config';
+import { migrationFailure, migrationFailureKind, migrationFailureHint, migrationFailureReport } from '$lib/stores/config';
 
 // The page's advice must fit why the migration failed: never claim a backup that wasn't taken.
 describe('MigrationFailed advice', () => {
@@ -10,6 +10,7 @@ describe('MigrationFailed advice', () => {
     migrationFailure.set(null);
     migrationFailureKind.set('');
     migrationFailureHint.set('');
+    migrationFailureReport.set(false);
   });
 
   // The start-up upgrade to the new tables (data rework phase 3.1): its own words (what, the safety backup,
@@ -28,14 +29,35 @@ describe('MigrationFailed advice', () => {
     expect(screen.queryByText(/github\.com\/weaversgrainthorpe/)).toBeNull();
   });
 
-  it('a refused upgrade, signed out: the words, no details', () => {
-    migrationFailure.set("HOPS couldn't start this dashboard data. Sign in to see why.");
+  it('a failed upgrade that asks for a report: where, in this tab', () => {
+    migrationFailure.set('row 7: no kind row');
     migrationFailureKind.set('upgrade');
-    migrationFailureHint.set("This data was last used by a newer HOPS (9.0.0), so this HOPS (3.2.0) didn't change it. Start the newer HOPS again");
-    render(MigrationFailed, {});
-    expect(screen.getByText(/last used by a newer HOPS/)).toBeTruthy();
-    expect(screen.queryByText('Details')).toBeNull();
-    expect(screen.getByText('Sign in to see the details.')).toBeTruthy();
+    migrationFailureHint.set('The upgrade stopped and changed nothing. Please report the problem, with the Details');
+    migrationFailureReport.set(true);
+    const { container } = render(MigrationFailed, { signedIn: true });
+    const link = screen.getByRole('link', { name: 'github.com/weaversgrainthorpe/HOPS/issues' });
+    expect(link.getAttribute('href')).toBe('https://github.com/weaversgrainthorpe/HOPS/issues');
+    expect(container.querySelector('[target]')).toBeNull();
+  });
+
+  // R2 "Who is told why" (owner, 2026-11-30): for EVERY kind, anyone not signed in as the admin sees only that
+  // HOPS isn't available, and a Sign in; nothing about why.
+  for (const kind of ['', 'convert', 'backup', 'corrupt', 'layout', 'layout-upgrade', 'layout-upgrade-backup', 'upgrade', 'unavailable']) {
+    it(`signed out (${kind || 'no kind'}): only that HOPS isn't available, and Sign in`, () => {
+      migrationFailure.set('');
+      migrationFailureKind.set(kind);
+      migrationFailureHint.set(kind === 'upgrade' ? 'This data was last used by a newer HOPS' : '');
+      const { container } = render(MigrationFailed, {});
+      expect(container.textContent?.replace(/\s+/g, ' ').trim()).toBe("HOPS isn't available right now. Sign in");
+      expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
+    });
+  }
+
+  it('signed out on Settings: only the sentence (the sign-in is on the page)', () => {
+    migrationFailure.set('');
+    migrationFailureKind.set('unavailable');
+    const { container } = render(MigrationFailed, { onSettingsPage: true });
+    expect(container.textContent?.trim()).toBe("HOPS isn't available right now.");
   });
 
   it('a failed conversion: back to 2.2.1 with the pre-v3 backup', () => {
@@ -86,6 +108,7 @@ describe('MigrationFailed advice', () => {
       screen.getByText('HOPS 3.1 still opens your data as before, so you can go back to it until this is fixed.')
     ).toBeTruthy();
     expect(screen.getByText(/Please report the problem, with the message above/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'github.com/weaversgrainthorpe/HOPS/issues' }).getAttribute('target')).toBeNull();
     expect(screen.queryByText(/2\.2\.1/)).toBeNull();
     expect(screen.queryByText(/complete copy of your HOPS 2 data/)).toBeNull();
   });
@@ -98,16 +121,6 @@ describe('MigrationFailed advice', () => {
     expect(screen.queryByText(/a copy was saved first/)).toBeNull();
     expect(screen.queryByText(/2\.2\.1/)).toBeNull();
     expect(screen.queryByText(/complete copy of your HOPS 2 data/)).toBeNull();
-  });
-
-  // Task 113 fix round 1 (F5): a visitor isn't sent the message, so the words never point at it.
-  it('signed out: says to sign in to see the message, never "the message above"', () => {
-    migrationFailure.set("HOPS couldn't start this dashboard data. Sign in to see why.");
-    migrationFailureKind.set('layout-upgrade-backup');
-    const { container } = render(MigrationFailed, {});
-    expect(container.textContent).not.toMatch(/message above/);
-    expect(container.textContent).toMatch(/Sign in to see the message that says why/);
-    expect(container.textContent).toMatch(/Sign in to see the message, then please report/);
   });
 
   it('signed in: the message above', () => {

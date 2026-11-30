@@ -158,11 +158,13 @@ func run() bool {
 	// The data rework (phase 3.1): in a dev build, the batch-3 switch converts hops.db to the new tables
 	// (dashboards are read from them) and hands the areas not yet switched a copy of the old database; any
 	// other build shows the page saying it can't run yet, until phase 3.12 (rework_switch_*.go).
-	dbPath, storeDB, upgradeOutcome, started := reworkStart(cfg)
+	storeDB, upgradeOutcome, started := reworkStart(cfg)
 	if !started {
 		return false
 	}
 	defer storeDB.Close()
+	// The one database the old code opens (and its one backup manager, the router's too: cfg.DBPath).
+	dbPath := cfg.DBPath()
 	backupManager := openBackupManager(dbPath)
 	if err := database.SweepStaleTempFiles(dbPath); err != nil {
 		slog.Warn("startup sweep", "component", "backup", "error", err)
@@ -282,8 +284,10 @@ func run() bool {
 	// build's form. A failure adds nothing; it is shown as a notice (below)
 	// and the next start tries again.
 	var sampleAddErr error
-	// Not after a failed safety backup before the upgrade either: that start changes no data (Task 199).
-	if !migration.Failed && upgrade.Err == nil {
+	// Not after a failed safety backup before the upgrade either: that start changes no data (Task 199). Nor in
+	// the look-only preview (dev builds; owner, 2026-11-30): the store's upgrade brought the data over, and an
+	// added Sample would show on old-code screens only.
+	if !migration.Failed && upgrade.Err == nil && !api.LookOnly(cfg) {
 		added, err := database.AddSampleOnce(db)
 		switch {
 		case err != nil:

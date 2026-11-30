@@ -15,6 +15,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -32,6 +33,8 @@ type UpgradeOutcome struct {
 	// technical words, which can name the data folder) to a signed-in admin only.
 	Failed        bool
 	Plain, Detail string
+	// Report: what to do is to report the problem, so the page gives the address to report it at.
+	Report bool
 	// Notices: what went wrong after a conversion committed (the data is converted and in use), for the
 	// admin after sign-in.
 	Notices []UpgradeNotice
@@ -44,8 +47,34 @@ type UpgradeNotice struct{ ID, Text string }
 // upgrade's own (backupHint).
 const UpgradeFailedKind = "upgrade"
 
-// SetStore makes the dashboard reads come from the new tables in db (start-up converted the data).
-func (r *Router) SetStore(db *sql.DB) { r.storeDB = db }
+// SetStore makes the dashboard reads come from the new tables in db (start-up converted the data), and checks
+// that every picture they point at has its file (review 1, finding 11: until Check database moves over, a
+// missing one is said in a notice, never only drawn as the generic icon).
+func (r *Router) SetStore(db *sql.DB) {
+	r.storeDB = db
+	r.picturesNotice = picturesAtStart(db, filepath.Join(r.config.DataDir, "pictures"))
+}
+
+// picturesAtStart is the notice naming the pictures whose files are missing, or what stopped the check; nil
+// when every file is there.
+func picturesAtStart(db *sql.DB, dir string) *notice {
+	c, err := store.NewPictures(dir).Check(context.Background(), db, false)
+	if err != nil {
+		slog.Error("couldn't check the pictures' files at start-up", "component", "pictures", "error", err)
+		return &notice{ID: "pictures-not-checked", Level: "warning", Sticky: true,
+			Text: plainFailure("HOPS couldn't check that the pictures your dashboards show have their files, so a missing one shows as the generic icon (or what's behind) without a word. To check again, restart HOPS (Settings › Global settings › Restart HOPS)", err)}
+	}
+	if len(c.Missing) == 0 {
+		return nil
+	}
+	parts := make([]string, 0, len(c.Missing))
+	for _, p := range c.Missing {
+		parts = append(parts, p.Plain(true))
+	}
+	slog.Warn("pictures whose files are missing", "component", "pictures", "count", len(c.Missing))
+	return &notice{ID: "pictures-missing", Level: "warning", Sticky: true,
+		Text: "Some pictures' files are missing from HOPS's data folder: " + strings.Join(parts, ". ") + "."}
+}
 
 // SetUpgradeOutcome hands the router what start-up's upgrade did. A failure stops every dashboard read and
 // write on the start-up page, as a failed migration does (migrationGuard).
@@ -54,6 +83,22 @@ func (r *Router) SetUpgradeOutcome(o UpgradeOutcome) {
 	if o.Failed {
 		r.migration = configdoc.MigrationResult{Failed: true, Kind: UpgradeFailedKind, Detail: o.Detail}
 	}
+	r.upgrade.Notices = r.armUpgradeNotices(o.Notices)
+}
+
+// armUpgradeNotices keeps each upgrade notice until the admin dismisses it, across restarts (review 1, finding
+// 15: a restart before the admin signs in would lose it), in the saved one-time notices (armed_notices, as
+// armList). The new form's own notices are phase 3.6's. What it couldn't save stays for this run, saying so.
+func (r *Router) armUpgradeNotices(ns []UpgradeNotice) []UpgradeNotice {
+	var unsaved []UpgradeNotice
+	for _, n := range ns {
+		if _, err := r.db.Exec(`INSERT OR REPLACE INTO armed_notices (id, text) VALUES (?, ?)`, n.ID, n.Text); err != nil {
+			slog.Error("notices: cannot save an upgrade notice; it is shown until this process stops", "component", "upgrade", "notice", n.ID, "error", err)
+			n.Text += " (This notice could not be saved, so it will not be shown again after a restart: " + plainerr.Reason(err) + ")"
+			unsaved = append(unsaved, n)
+		}
+	}
+	return unsaved
 }
 
 // migrationHintFor is what will help for kind: the upgrade's own words for a failed upgrade.
@@ -73,20 +118,36 @@ func (r *Router) upgradeNotices() []notice {
 	return out
 }
 
-// notSwitchedText: in the preview, saving still writes the old database, which the reads no longer come from
-// (controller, 2026-11-30, Q4: refused visibly). Phase 3.2 switches saving over and removes it.
-const notSwitchedText = "Saving dashboards isn't switched over yet in this preview, so nothing was saved. Your " +
-	"dashboards are as they were."
+// gate is what every request meets first, for the start-up's outcome: while a start-up upgrade has failed,
+// HOPS serves nothing but the start-up page, signing in, and the backups that page points the admin at
+// (review 1, finding 3: anything else would run on data the next start replaces); in the look-only preview,
+// every change is refused (lookonly_dev.go).
+func (r *Router) gate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if strings.HasPrefix(req.URL.Path, "/api/") {
+			if r.upgrade.Failed && !openWhileFailed(req) {
+				r.migrationGuard(w, req)
+				return
+			}
+			if refusal := r.lookOnlyRefusal(req); refusal != nil {
+				writeAPIError(w, refusal)
+				return
+			}
+		}
+		next.ServeHTTP(w, req)
+	})
+}
 
-// refuseUnswitchedWrite refuses a write that changes dashboards while reads come from the new tables and
-// saving doesn't yet (phase 3.2 removes it): such a write would go where no read looks, and look saved.
-func (r *Router) refuseUnswitchedWrite(w http.ResponseWriter, req *http.Request) bool {
-	if r.storeDB == nil || req.Method == http.MethodGet || req.Method == http.MethodHead {
-		return false
+// openWhileFailed: what a failed start-up upgrade still serves: signing in and out, HOPS's health and
+// version (the page's own checks), and reading the backups (the start-up page names the safety backup on
+// Settings › Backups). Nothing that changes anything.
+func openWhileFailed(req *http.Request) bool {
+	switch req.URL.Path {
+	case "/api/auth/login", "/api/auth/logout", "/api/auth/check", "/api/health", "/api/version":
+		return true
 	}
-	writeAPIError(w, &apiError{status: http.StatusConflict, body: map[string]interface{}{
-		"error": "not_switched", "status": http.StatusConflict, "detail": notSwitchedText}})
-	return true
+	read := req.Method == http.MethodGet || req.Method == http.MethodHead
+	return read && (req.URL.Path == "/api/backups" || strings.HasPrefix(req.URL.Path, "/api/backups/"))
 }
 
 // handleGetConfigFromTables is GET /api/config (and ?dashboard=) from the tables.
@@ -258,6 +319,13 @@ func (r *Router) tablesView(index []store.IndexEntry, trees []*store.Tree, signe
 		}
 		if !signedIn {
 			t.Dashboard.RedactForSignedOut()
+			// A viewer is sent where each picture is, never its name or colour in the admin's library (R17,
+			// least exposure; review 1, finding 18): the page draws from the address alone.
+			for _, list := range [][]store.PictureEntry{t.Icons, t.Backgrounds} {
+				for i := range list {
+					list[i].Name, list[i].Colour = "", ""
+				}
+			}
 		}
 		t.Dashboard.Position = e.Position
 		dashes = append(dashes, &store.WireDashboard{Dashboard: t.Dashboard, Display: display, Icons: t.Icons,
@@ -310,7 +378,14 @@ func (r *Router) attachTablesNotices(w http.ResponseWriter, view map[string]inte
 		return false
 	}
 	r.attachNotices(w, stored, view, signedIn)
-	if ns := r.upgradeNotices(); len(ns) > 0 {
+	ns := r.upgradeNotices()
+	if r.picturesNotice != nil {
+		ns = append(ns, *r.picturesNotice)
+	}
+	if banner, ok := r.lookOnlyNotice(); ok {
+		ns = append([]notice{banner}, ns...)
+	}
+	if len(ns) > 0 {
 		w.Header().Set("Cache-Control", "private, no-store")
 		existing, _ := view["notices"].([]notice)
 		view["notices"] = append(ns, existing...)
@@ -347,7 +422,8 @@ var pictureExtTypes = map[string]string{"png": "image/png", "jpg": "image/jpeg",
 // servePictures serves /pictures/<sha256>.<ext> from the data folder's pictures/, with today's asset headers
 // (the sandbox CSP; nosniff on every answer, csp.go), so an SVG can never run as a page. Anything not named as
 // HOPS names its pictures is a 404, as is a file that is missing: the page then shows the generic icon (or
-// what's behind), as for a missing uploaded icon today, and Check database names it.
+// what's behind), as for a missing uploaded icon today, and the admin's start-up notice names it (SetStore;
+// Check database names it once it moves over to the new tables).
 func (r *Router) servePictures(w http.ResponseWriter, req *http.Request) {
 	name := strings.TrimPrefix(req.URL.Path, picturesPrefix)
 	sha, ext, ok := strings.Cut(name, ".")

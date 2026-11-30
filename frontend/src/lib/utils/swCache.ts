@@ -39,7 +39,10 @@ export function isCacheableApiPath(pathname: string): boolean {
     pathname.startsWith('/api/icons/iconify/') ||
     pathname.startsWith('/api/icons/uploaded/') ||
     pathname.startsWith('/icons/') ||
-    pathname.startsWith('/backgrounds/')
+    pathname.startsWith('/backgrounds/') ||
+    // The admin's own icons and backgrounds by fingerprint (data rework phase 3.1), kept as /icons/ and
+    // /backgrounds/ are, so they still show offline.
+    pathname.startsWith('/pictures/')
   );
 }
 

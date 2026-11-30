@@ -9,11 +9,15 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/api"
+	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -244,7 +248,7 @@ func TestSwitchNewFormVersionCheck(t *testing.T) {
 	before := dump(first.Store)
 	backups := len(safetyBackups(t, dir))
 	for _, c := range []struct{ last, want string }{
-		{"3.1.0", "this preview build can't take a safety backup of converted data yet. HOPS didn't change your data"},
+		{"3.1.0", "this build of HOPS can't yet take a safety backup of data in its new form. HOPS didn't change your data"},
 		{"9.0.0", "This data was last used by a newer HOPS (9.0.0), so this HOPS (3.2.0) didn't change it"},
 		{"nonsense", "couldn't tell which HOPS last used this data"},
 	} {
@@ -275,8 +279,8 @@ func TestSwitchNewFormVersionCheck(t *testing.T) {
 	}
 }
 
-// Data HOPS doesn't know: refused, nothing touched; with no copy for the old code, HOPS serves only the page
-// that says why.
+// Data HOPS doesn't know: refused, nothing touched, and HOPS serves only the page that says why. A copy from an
+// earlier start is never used in its place (R3; review 1, finding 5): it is removed, with its SQLite files.
 func TestSwitchRefusesUnknownData(t *testing.T) {
 	dir := t.TempDir()
 	db, err := database.Open(filepath.Join(dir, "hops.db"))
@@ -291,13 +295,194 @@ func TestSwitchRefusesUnknownData(t *testing.T) {
 	if sw.Unsafe == nil || !strings.Contains(sw.Unsafe.Lead, "doesn't know") || exists(filepath.Join(dir, oldDBName)) {
 		t.Fatalf("%+v", sw.Unsafe)
 	}
-	// With a copy from an earlier start, the old code goes on, and the start-up page says it.
-	if err := os.WriteFile(filepath.Join(dir, oldDBName), nil, 0o644); err != nil {
-		t.Fatal(err)
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if err := os.WriteFile(filepath.Join(dir, oldDBName+suffix), []byte("an earlier start's"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	sw = runSwitch(t, dir, "3.2.0")
-	if sw.Unsafe != nil || !sw.Outcome.Failed || !strings.Contains(sw.Outcome.Plain, "doesn't know") {
+	if sw.Unsafe == nil || !strings.Contains(sw.Unsafe.Lead, "doesn't know") {
+		t.Fatalf("an earlier copy stood in: %+v %+v", sw.Unsafe, sw.Outcome)
+	}
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if exists(filepath.Join(dir, oldDBName+suffix)) {
+			t.Fatalf("the earlier %s%s is still there", oldDBName, suffix)
+		}
+	}
+	// The lead is plain: the technical words are in the log's line only.
+	if strings.Contains(sw.Unsafe.Lead, "SQL") || strings.Contains(sw.Unsafe.Lead, "preview build not yet moved over") ||
+		!strings.Contains(sw.Unsafe.Steps[0], dir) {
+		t.Fatalf("%+v", sw.Unsafe)
+	}
+}
+
+// Old data with a copy from an earlier start: that copy (and its -wal and -shm) is removed first, so the old
+// code's copy is this start's (R3; review 1, finding 9).
+func TestSwitchReplacesAnEarlierCopy(t *testing.T) {
+	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
+	old, err := database.Open(filepath.Join(dir, oldDBName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`CREATE TABLE an_earlier_copy (x)`); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := os.WriteFile(filepath.Join(dir, oldDBName+suffix), []byte("an earlier start's"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sw := runSwitch(t, dir, "3.2.0")
+	if sw.Unsafe != nil || sw.Outcome.Failed {
 		t.Fatalf("%+v %+v", sw.Unsafe, sw.Outcome)
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if exists(filepath.Join(dir, oldDBName+suffix)) {
+			t.Fatalf("the earlier %s%s is still there", oldDBName, suffix)
+		}
+	}
+	old, err = database.Open(sw.OldPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	var n int
+	if err := old.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name = 'an_earlier_copy'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("the earlier copy stood in: %d %v", n, err)
+	}
+}
+
+// A copy that can't be made leaves no file behind, and HOPS serves only the page that says why.
+func TestSwitchFailedCopyLeavesNothing(t *testing.T) {
+	dbPath := olderData(t, fixtureDoc(t, "v2_basic.v31.json"))
+	db, err := database.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	where := filepath.Join(t.TempDir(), "no-such-folder", oldDBName)
+	if err := copyForOldCode(context.Background(), db, where); err == nil {
+		t.Fatal("the copy was made")
+	}
+	if exists(where) {
+		t.Fatal("a part-made copy was left")
+	}
+}
+
+// A damaged install that lost its tables is no fresh install: refused as the store says, never filled with
+// fresh data (review 1, finding 14). Only settings written before the first start count as fresh.
+func TestSwitchOnlySettingsFirstIsFresh(t *testing.T) {
+	for _, c := range []struct {
+		tables string
+		fresh  bool
+	}{
+		{`CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME)`, true},
+		{`CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME); CREATE TABLE users (id INTEGER)`, false},
+		{`CREATE TABLE users (id INTEGER); CREATE TABLE icons (id TEXT)`, false},
+	} {
+		dir := t.TempDir()
+		db, err := database.Open(filepath.Join(dir, "hops.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(c.tables); err != nil {
+			t.Fatal(err)
+		}
+		if got := onlySettingsFirst(db); got != c.fresh {
+			t.Fatalf("%s: fresh %v", c.tables, got)
+		}
+		db.Close()
+		sw := runSwitch(t, dir, "3.2.0")
+		if c.fresh != (sw.Unsafe == nil && !sw.Outcome.Failed) {
+			t.Fatalf("%s: %+v %+v", c.tables, sw.Unsafe, sw.Outcome)
+		}
+		if !c.fresh && exists(filepath.Join(dir, oldDBName)) {
+			t.Fatalf("%s: given fresh data", c.tables)
+		}
+	}
+}
+
+// The upgrade's listing is kept (review 1, finding 6: until phase 3.6 shows it): stored in the new tables at the
+// conversion, and still there at a later start.
+func TestSwitchKeepsTheListing(t *testing.T) {
+	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_messy.v31.json")))
+	count := func(db *sql.DB) int {
+		var n int
+		if err := db.QueryRow(`SELECT count(*) FROM upgrade_changes`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	first := runSwitch(t, dir, "3.2.0")
+	n := count(first.Store)
+	if n == 0 {
+		t.Fatal("nothing listed")
+	}
+	_ = first.Store.Close()
+	if again := runSwitch(t, dir, "3.2.0"); count(again.Store) != n {
+		t.Fatalf("the listing changed at a later start: %d → %d", n, count(again.Store))
+	}
+}
+
+// The switch points the old code at its copy: main's database and the router's backup manager (cfg.DBPath).
+func TestSwitchPointsTheOldCodeAtItsCopy(t *testing.T) {
+	cfg := &config.Config{DataDir: "/data"}
+	useSwitchCopy(cfg)
+	if cfg.DBPath() != filepath.Join("/data", oldDBName) || !api.LookOnly(cfg) {
+		t.Fatalf("%s", cfg.DBPath())
+	}
+}
+
+// No old code ever opens hops.db by name (review 1, finding 1): every old-code path to the database is
+// cfg.DBPath (the switch's copy) or a backup manager's own. Only start-up's own files name it: the switch,
+// the release twin, the data-folder finders and the messages that name the file.
+func TestNoOldCodeNamesTheNewDatabase(t *testing.T) {
+	join := regexp.MustCompile(`Join\([^)]*"hops\.db"\)`)
+	allowed := map[string]bool{
+		"cmd/hops/rework_switch_dev.go": true, "cmd/hops/rework_switch_release.go": true, "cmd/hops/data_dir.go": true,
+		"cmd/hops/datafind.go": true, "cmd/hops/main.go": true, "internal/config/config.go": true,
+	}
+	var looked int
+	err := filepath.WalkDir(filepath.Join("..", ".."), func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		rel, _ := filepath.Rel(filepath.Join("..", ".."), path)
+		rel = filepath.ToSlash(rel)
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		looked++
+		if join.Match(b) && !allowed[rel] {
+			t.Errorf("%s opens hops.db by name", rel)
+		}
+		return nil
+	})
+	if err != nil || looked < 100 {
+		t.Fatalf("looked at %d files: %v", looked, err)
+	}
+}
+
+// `hops reset-password` in a dev build changes the database the old code reads the sign-in from: the switch's
+// copy once it is made, hops.db (still old data) before; converted data with no copy is refused in plain words
+// (review 1, finding 13).
+func TestResetPasswordUsesTheSwitchCopy(t *testing.T) {
+	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
+	if p, err := resetPasswordDB(dir); err != nil || p != filepath.Join(dir, "hops.db") {
+		t.Fatalf("before the switch: %s %v", p, err)
+	}
+	sw := runSwitch(t, dir, "3.2.0")
+	_ = sw.Store.Close()
+	if p, err := resetPasswordDB(dir); err != nil || p != filepath.Join(dir, oldDBName) {
+		t.Fatalf("after the switch: %s %v", p, err)
+	}
+	if err := os.Remove(filepath.Join(dir, oldDBName)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resetPasswordDB(dir); err == nil || !strings.Contains(err.Error(), "nothing was changed") {
+		t.Fatalf("converted, no copy: %v", err)
 	}
 }
 

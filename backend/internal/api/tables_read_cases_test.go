@@ -19,25 +19,36 @@ import (
 
 var updateReadCases = flag.Bool("update-read-cases", false, "rewrite the frontend's read cases file")
 
-// readCaseFixtures are configdoc's fixtures of every released form (and the Sample).
+// readCaseFixtures are configdoc's fixtures of every released form (and the Sample), and a 3.2 development build's
+// data (testdata/v32_dev.json: wide and side-pinned notes, away addresses, script tiles, a folder without its
+// title, and pictures of yours on tabs, tiles, folders and in a slideshow; review 1, finding 8).
 var readCaseFixtures = []string{"v2_basic.v31.json", "v2_messy.v31.json", "v3_showcase_export.json", "real_sample.json",
-	"real_weavers.json", "v3_full_fields.json"}
+	"real_weavers.json", "v3_full_fields.json", "v32_dev.json"}
 
 const readCasesFile = "testdata/read_cases.generated.json"
 
 func TestReadCasesFile(t *testing.T) {
 	type readCase struct {
 		Fixture string `json:"fixture"`
-		Today   any    `json:"today"`
-		Wire    any    `json:"wire"`
+		// Pictures: each picture of yours, from its old address to the one the tables serve it at.
+		Pictures map[string]string `json:"pictures"`
+		Today    any               `json:"today"`
+		Wire     any               `json:"wire"`
+		// The same, signed out: what a viewer is sent.
+		TodaySignedOut any `json:"todaySignedOut"`
+		WireSignedOut  any `json:"wireSignedOut"`
 	}
 	var cases []readCase
 	for _, fx := range readCaseFixtures {
 		r, h, storeDB := tablesInstall(t, fx)
 		session := loginTestUser(t, h)
-		read := func() any {
+		read := func(session string) any {
 			w := httptest.NewRecorder()
-			h.ServeHTTP(w, authedRequest(http.MethodGet, "/api/config", nil, session, ""))
+			req := httptest.NewRequest(http.MethodGet, "/api/config", nil)
+			if session != "" {
+				req = authedRequest(http.MethodGet, "/api/config", nil, session, "")
+			}
+			h.ServeHTTP(w, req)
 			if w.Code != http.StatusOK {
 				t.Fatalf("%s: %d %s", fx, w.Code, w.Body.String())
 			}
@@ -47,11 +58,13 @@ func TestReadCasesFile(t *testing.T) {
 			}
 			return body["dashboards"]
 		}
-		wire := read()
+		wire, wireOut := read(session), read("")
 		r.storeDB = nil // today's read, from the old code
-		today := read()
+		today, todayOut := read(session), read("")
 		r.storeDB = storeDB
-		cases = append(cases, readCase{Fixture: fx, Today: today, Wire: wire})
+		raw, _ := json.Marshal(fixtureDocument(t, fx))
+		cases = append(cases, readCase{Fixture: fx, Pictures: newPictureAddresses(t, r.config.DataDir, string(raw)), Today: today,
+			Wire: wire, TodaySignedOut: todayOut, WireSignedOut: wireOut})
 	}
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)

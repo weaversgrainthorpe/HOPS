@@ -48,12 +48,14 @@ const DEFAULTS: Obj = {
 // `columns`, always 48.
 const DROPPED = new Set(['order', 'showStatus', 'slug', 'theme', 'z', 'columns', 'tabExtra', 'futureKey', 'extra', 'custom',
   'x-extra', 'inherit']);
-// A picture of yours: its address changes from the old folders to /pictures/<fingerprint> (design §2.4).
-const YOURS = /^\/(icons|backgrounds|pictures)\//;
+// A picture of yours: its address changes from the old folders to /pictures/<fingerprint> (design §2.4). Today's
+// side is mapped through the case's own list (each old address to the one the tables serve that very picture at),
+// so a tile drawn with another tile's picture is a difference (review 1, finding 7); the wire's side is as sent.
+type Pics = Record<string, string>;
 
-function tidy(v: unknown, key = ''): unknown {
-  if (Array.isArray(v)) return v.map((x) => tidy(x, key === 'images' ? 'image' : ''));
-  if (typeof v === 'string' && (key === 'iconUrl' || key === 'value' || key === 'image') && YOURS.test(v)) return '<yours>';
+function tidy(v: unknown, key = '', pics: Pics = {}): unknown {
+  if (Array.isArray(v)) return v.map((x) => tidy(x, key === 'images' ? 'image' : '', pics));
+  if (typeof v === 'string' && (key === 'iconUrl' || key === 'value' || key === 'image') && v in pics) return pics[v];
   if (!v || typeof v !== 'object') return v;
   const o = v as Obj;
   const out: Obj = {};
@@ -61,7 +63,7 @@ function tidy(v: unknown, key = ''): unknown {
     if (x === null || x === undefined) continue; // absent and null are one: follow the default
     if (DROPPED.has(k)) continue;
     if (k in DEFAULTS && DEFAULTS[k] === x) continue;
-    const t = tidy(x, k);
+    const t = tidy(x, k, pics);
     if (t !== undefined) out[k] = t;
   }
   if (key === 'statusCheck') {
@@ -86,19 +88,59 @@ function tidy(v: unknown, key = ''): unknown {
   return out;
 }
 
+type ReadCase = { fixture: string; pictures: Pics; today: Obj[]; wire: Obj[]; todaySignedOut: Obj[]; wireSignedOut: Obj[] };
+
 describe('the read adapter (removed in 3.2)', () => {
-  for (const c of cases as { fixture: string; today: Obj[]; wire: Obj[] }[]) {
-    it(`draws every dashboard of ${c.fixture} as before`, () => {
-      expect(c.wire.length).toBe(c.today.length);
-      c.wire.forEach((wire, i) => {
-        const today = c.today[i];
-        const got = tidy(dashboardFromWire(wire as any));
-        const want = tidy(named(structuredClone(today), wire));
-        const diff = differences(got, want);
-        expect(diff, `${c.fixture} dashboard ${today.id}`).toEqual([]);
+  for (const c of cases as unknown as ReadCase[]) {
+    for (const [who, todays, wires] of [['signed in', c.today, c.wire], ['signed out', c.todaySignedOut, c.wireSignedOut]] as const) {
+      it(`draws every dashboard of ${c.fixture} as before, ${who}`, () => {
+        expect(wires.length).toBe(todays.length);
+        wires.forEach((wire, i) => {
+          const today = todays[i];
+          const got = tidy(dashboardFromWire(wire as any));
+          const want = tidy(named(structuredClone(today), wire), '', c.pictures);
+          const diff = differences(got, want);
+          expect(diff, `${c.fixture} dashboard ${today.id}, ${who}`).toEqual([]);
+        });
       });
-    });
+    }
   }
+
+  // The proof can see what it vouches for: pictures of yours, each its own, on tabs, tiles, folders and in a
+  // slideshow; a wide note's own box; a side pin's droop; away addresses; a folder without its title; signed out.
+  it('the cases hold what the proof needs', () => {
+    const all = JSON.stringify(cases);
+    const dev = (cases as unknown as ReadCase[]).find((c) => c.fixture === 'v32_dev.json')!;
+    expect(new Set(Object.values(dev.pictures)).size).toBeGreaterThanOrEqual(6);
+    for (const needed of ['"noteDroop":true', '"awayUrl"', '"showTitle":false', '"w":16']) expect(all).toContain(needed);
+    expect(dev.wireSignedOut.length).toBeGreaterThan(0);
+  });
+
+  // A built-in set icon's colour (PictureEntry.color) is NOT carried: today's renderer draws a set icon with no
+  // colour from the library (Entry.svelte's ColoredIcon gets none; ICON_COLORS is empty), so it changes nothing on
+  // screen (review 1, finding 19). Named here so 3.2 doesn't take the drop for parity.
+  it('a built-in icon\'s colour is the one named difference the adapter drops', () => {
+    const d = dashboardFromWire({ id: 'd', name: 'D', path: '/d', position: 0, revision: 1, adminOnly: false,
+      display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true }, icons: [{ ref: 'mdi:server', color: '#ff0000' }],
+      tabs: [{ id: 't', name: 'T', items: [{ id: 'a', kind: 'link', name: 'A', icon: 'mdi:server', link: { url: 'https://a.example.com', statusCheck: false } }] }]
+    } as any) as Obj;
+    const a = d.tabs[0].root.children[0];
+    expect(a.icon).toBe('mdi:server');
+    expect(JSON.stringify(d)).not.toContain('#ff0000');
+  });
+
+  it('a script tile: what it runs and when it stops for the admin; a viewer\'s comes without them', () => {
+    const tile = (script: Obj) => (dashboardFromWire({ id: 'd', name: 'D', path: '/d', position: 0, revision: 1, adminOnly: false,
+      display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true },
+      tabs: [{ id: 't', name: 'T', items: [{ id: 's', kind: 'script', name: 'S', script }] }] } as any) as Obj).tabs[0].root.children[0];
+    expect(tile({ computer: 'h-1', action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 30, signedInOnly: true }))
+      .toMatchObject({ type: 'sshScript', computer: 'h-1', action: 'backup', showOutput: true, whenClicked: 'run', stopAfterMinutes: 30, signedInOnly: true });
+    const viewer = tile({ computer: '', action: '', showOutput: false, whenClicked: 'ask', signedInOnly: true });
+    expect(viewer.computer).toBeUndefined();
+    expect(viewer.action).toBeUndefined();
+    expect(viewer.stopAfterMinutes).toBeUndefined();
+    expect(viewer).toMatchObject({ showOutput: false, whenClicked: 'ask', signedInOnly: true });
+  });
 
   it('passes an answer in today\'s form through, and marks the converted one as today\'s document', () => {
     const today = { schemaVersion: 3, dashboards: [] };

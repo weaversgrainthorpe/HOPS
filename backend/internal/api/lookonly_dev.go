@@ -1,0 +1,73 @@
+//go:build dev
+
+package api
+
+import (
+	"net/http"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/config"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
+)
+
+// The look-only preview (owner, 2026-11-30: "Look-only preview (Recommended)"; dev builds only; REMOVED AT
+// PHASE 3.12 with the batch-3 switch). While HOPS's areas move over to the new storage one phase at a time,
+// a dev build whose old code runs on the switch's copy of the old database (cfg.DBName) refuses every change
+// with ONE refusal, here, for every area: a change written to the copy would be where the switched reads no
+// longer look, and the next copy would throw it away. Reads go on; the admin sees a banner saying so. Each
+// later phase lifts the refusal for its own area only, by adding its routes to lookOnlyOpen.
+
+// LookOnly: cfg is the batch-3 preview's (the old code on the switch's copy), so every change is refused
+// and old code's own writes at start-up (the 3.2 Sample add, the one-time copy of outside pictures) don't
+// run (tenet 10: the store's upgrade made the one try).
+func LookOnly(cfg *config.Config) bool { return cfg != nil && cfg.DBName == store.SwitchCopy }
+
+// lookOnlyOpen are the changes the preview allows, by route: signing in and out, and changing the password.
+// Each later phase adds its own area's routes here, and only those (phase 3.2: saving dashboards, …).
+var lookOnlyOpen = map[string]bool{
+	"/api/auth/login":           true,
+	"/api/auth/logout":          true,
+	"/api/auth/change-password": true,
+}
+
+// lookOnlyReadsRefused are the reads the preview refuses too, each with its words: an export leaves HOPS as
+// a file and would hold the old data, not the dashboards shown (review 1, finding 17).
+var lookOnlyReadsRefused = map[string]string{
+	"/api/config/export": lookOnlyExportText,
+}
+
+// The preview's words (plain words, R4).
+const (
+	lookOnlyText       = "This preview is look-only: nothing was changed."
+	lookOnlyExportText = "This preview is look-only, so exports are switched off: an export would hold your data from " +
+		"before the move to the new storage, not the dashboards shown."
+	lookOnlyBannerText = "Look-only preview: changes are switched off while HOPS moves to its new storage."
+)
+
+// lookOnlyRefusal is the refusal for req in the look-only preview, or nil when it may go ahead.
+func (r *Router) lookOnlyRefusal(req *http.Request) *apiError {
+	if !LookOnly(r.config) {
+		return nil
+	}
+	path := req.URL.Path
+	switch req.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		if words, refused := lookOnlyReadsRefused[path]; refused {
+			return &apiError{status: http.StatusConflict, body: map[string]interface{}{
+				"error": "look_only", "status": http.StatusConflict, "detail": words}}
+		}
+		return nil
+	}
+	if lookOnlyOpen[path] {
+		return nil
+	}
+	return &apiError{status: http.StatusConflict, body: map[string]interface{}{
+		"error": "look_only", "status": http.StatusConflict, "detail": lookOnlyText}}
+}
+
+// lookOnlyNotice is the admin's banner while the preview is look-only.
+func (r *Router) lookOnlyNotice() (notice, bool) {
+	if !LookOnly(r.config) {
+		return notice{}, false
+	}
+	return notice{ID: "look-only-preview", Text: lookOnlyBannerText, Sticky: true}, true
+}

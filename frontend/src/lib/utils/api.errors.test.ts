@@ -43,6 +43,20 @@ describe('fetchAPI error mapping', () => {
     expect(err.detail).toBe('bad row');
   });
 
+  // R2 "Who is told why" (owner, 2026-11-30): a visitor is sent only "unavailable"; the page then says only that.
+  it('maps 503 unavailable to MigrationFailedError of kind unavailable, with no words', async () => {
+    respond(503, { error: 'unavailable', status: 503 });
+    const err = await getConfig().catch((e: unknown) => e) as MigrationFailedError;
+    expect(err).toBeInstanceOf(MigrationFailedError);
+    expect([err.kind, err.detail, err.hint, err.report, err.message]).toEqual(['unavailable', '', '', false, "HOPS isn't available right now."]);
+  });
+
+  it('carries the upgrade\'s ask for a report', async () => {
+    respond(503, { error: 'migration_failed', kind: 'upgrade', detail: 'row 7', backupHint: 'Please report the problem', report: true });
+    const err = await getConfig().catch((e: unknown) => e) as MigrationFailedError;
+    expect([err.kind, err.report]).toEqual(['upgrade', true]);
+  });
+
   it('leaves other 503s as plain errors', async () => {
     respond(503, { error: 'Config unavailable' });
     const err = await getConfig().catch((e: unknown) => e) as Error;

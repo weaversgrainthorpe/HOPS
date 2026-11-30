@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -295,23 +294,25 @@ func TestConfigPartial_Gzip(t *testing.T) {
 	}
 }
 
-// F5 (pentest 2026-11-21): a signed-out caller gets plain words, never the
-// raw error (which can name the data folder); the admin gets the detail.
+// F5 (pentest 2026-11-21) and R2 "Who is told why" (owner, 2026-11-30): for EVERY kind of failed start-up, a
+// signed-out caller is sent only that HOPS isn't available: no failure words, kind or hint (never the raw
+// error, which can name the data folder); the admin gets everything.
 func TestConfigPartial_MigrationGuard(t *testing.T) {
 	const raw = "pre-migration backup failed: open /srv/hops-data/backups/x.db: permission denied"
-	router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Kind: configdoc.MigrationFailLayoutUpgradeBackup, Detail: raw})
-	for _, p := range []string{"/api/config", "/api/config?dashboard=d1", "/api/config/dashboard/d1"} {
-		code, v := anonJSON(t, router, p)
-		if code != 503 || v["error"] != "migration_failed" || v["detail"] != migrationViewerText || v["kind"] != configdoc.MigrationFailLayoutUpgradeBackup {
-			t.Fatalf("%s: %d %v", p, code, v)
+	for _, kind := range []string{"", configdoc.MigrationFailBackup, configdoc.MigrationFailLayout, configdoc.MigrationFailLayoutUpgrade,
+		configdoc.MigrationFailLayoutUpgradeBackup, configdoc.MigrationFailCorrupt, UpgradeFailedKind} {
+		router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Kind: kind, Detail: raw})
+		for _, p := range []string{"/api/config", "/api/config?dashboard=d1", "/api/config/dashboard/d1"} {
+			code, v := anonJSON(t, router, p)
+			if code != 503 || len(v) != 2 || v["error"] != unavailableCode || v["status"] != float64(503) {
+				t.Fatalf("%q %s: %d %v", kind, p, code, v)
+			}
 		}
-		if b, _ := json.Marshal(v); strings.Contains(string(b), "/srv/hops-data") || strings.Contains(string(b), "permission denied") {
-			t.Errorf("%s: a viewer got the raw error: %s", p, b)
+		c := newClient(t, router)
+		if code, v := c.do("GET", "/api/config", nil); code != 503 || v["error"] != "migration_failed" || v["detail"] != raw ||
+			v["kind"] != kind || (kind != UpgradeFailedKind && v["backupHint"] == "") {
+			t.Errorf("%q admin: %d %v", kind, code, v)
 		}
-	}
-	c := newClient(t, router)
-	if code, v := c.do("GET", "/api/config", nil); code != 503 || v["detail"] != raw {
-		t.Errorf("admin: %d %v", code, v)
 	}
 }
 

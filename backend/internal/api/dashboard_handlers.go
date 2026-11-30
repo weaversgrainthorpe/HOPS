@@ -96,37 +96,41 @@ func writeAPIError(w http.ResponseWriter, err error) {
 	}
 }
 
-// migrationGuard writes the 503 migration_failed body and returns false when
-// the startup migration failed. Every endpoint touching the config doc calls it.
-// Only the signed-in admin gets the detail (raw error text, which can name the
-// data folder); anyone else gets migrationViewerText, and the detail is in
-// HOPS's log.
+// migrationGuard writes the 503 for a failed start-up (a migration or an upgrade) and returns false when it
+// failed. Every endpoint touching the config doc calls it. Only the signed-in admin is told what happened (the
+// kind, the detail, which can name the data folder, and what will help); anyone else is sent only that HOPS
+// isn't available ("unavailable", no words, kind or hint: owner, 2026-11-30, R2 "Who is told why"), and the
+// page says so with a Sign in.
 func (r *Router) migrationGuard(w http.ResponseWriter, req *http.Request) bool {
 	if !r.migration.Failed {
 		return true
 	}
-	detail := migrationViewerText
 	admin, err := r.adminState(req)
 	if err != nil {
 		writeSessionStoreError(w, err)
 		return false
 	}
-	if admin {
-		detail = r.migration.Detail
+	if !admin {
+		writeAPIError(w, &apiError{status: http.StatusServiceUnavailable, body: map[string]interface{}{
+			"error": unavailableCode, "status": http.StatusServiceUnavailable}})
+		return false
 	}
-	writeAPIError(w, &apiError{status: http.StatusServiceUnavailable, body: map[string]interface{}{
+	body := map[string]interface{}{
 		"error":      "migration_failed",
 		"status":     http.StatusServiceUnavailable,
 		"kind":       r.migration.Kind,
-		"detail":     detail,
+		"detail":     r.migration.Detail,
 		"backupHint": r.migrationHintFor(r.migration.Kind),
-	}})
+	}
+	if r.migration.Kind == UpgradeFailedKind && r.upgrade.Report {
+		body["report"] = true // the upgrade's words ask for a report: the page gives where
+	}
+	writeAPIError(w, &apiError{status: http.StatusServiceUnavailable, body: body})
 	return false
 }
 
-// migrationViewerText is the detail a signed-out caller gets for a failed
-// start-up migration or upgrade: never the raw error or a path.
-const migrationViewerText = "HOPS couldn't start this dashboard data. Sign in to see why."
+// unavailableCode is the whole answer anyone but the signed-in admin gets while HOPS is unavailable.
+const unavailableCode = "unavailable"
 
 // loadErr maps a configdoc.Load failure to a visible 500.
 func loadErr(err error) *apiError {
@@ -602,9 +606,6 @@ func (r *Router) preUpdateBackup() string {
 // /api/dashboards/{id}/edit-lease (edit_lease.go).
 func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {
 	if !r.migrationGuard(w, req) {
-		return
-	}
-	if r.refuseUnswitchedWrite(w, req) {
 		return
 	}
 	rest := strings.TrimPrefix(req.URL.Path, "/api/dashboards/")

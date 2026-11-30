@@ -1046,8 +1046,9 @@ func TestUpgradeNeedsAReleaseNumber(t *testing.T) {
 		_, err := Upgrade(context.Background(), in.db, in.dir, v, in.safety, in.fetches, oldNow)
 		var f *UpgradeFailure
 		if !errors.As(err, &f) || f.Kind != UpgradeFailVersion || f.BackupHolds ||
-			f.Plain() != fmt.Sprintf("This HOPS doesn't know its own version (it says %q), so it didn't change your data. "+
-				"Install a release of HOPS from its releases page, then start it again", v) {
+			f.Plain() != "This HOPS doesn't know its own version, so it didn't change your data. Install a release of HOPS "+
+				"(from https://github.com/weaversgrainthorpe/HOPS/releases), then start it again" ||
+			!strings.Contains(f.Detail(), fmt.Sprintf("%q", v)) {
 			t.Fatalf("%q: %v", v, err)
 		}
 		if in.backups != 0 || dumpDB(t, in.db) != db || dumpFolder(t, in.dir, true) != folder {

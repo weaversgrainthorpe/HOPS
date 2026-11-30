@@ -375,9 +375,6 @@ func (r *Router) handleDashboardsRoot(w http.ResponseWriter, req *http.Request) 
 	if !r.migrationGuard(w, req) {
 		return
 	}
-	if r.refuseUnswitchedWrite(w, req) {
-		return
-	}
 	if req.Method != http.MethodPost {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return

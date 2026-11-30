@@ -1,0 +1,148 @@
+{
+ "schemaVersion": 3,
+ "layoutVersion": 3,
+ "dashboards": [
+  {
+   "id": "dev",
+   "name": "Development",
+   "path": "/dev",
+   "revision": 7,
+   "order": 0,
+   "background": {
+    "type": "slideshow",
+    "images": ["/backgrounds/slide-one.jpg", "/backgrounds/slide-two.png"],
+    "interval": 20,
+    "transition": "crossfade",
+    "fit": "cover"
+   },
+   "tabs": [
+    {
+     "id": "dev-t1",
+     "name": "Main",
+     "order": 0,
+     "iconUrl": "/icons/tab-own.png",
+     "root": {
+      "columns": 48,
+      "children": [
+       {
+        "kind": "tile",
+        "id": "dev-a",
+        "type": "link",
+        "name": "NAS",
+        "url": "https://nas.example.lan",
+        "awayUrl": "https://nas.example.com",
+        "iconUrl": "/icons/nas.png",
+        "size": "medium",
+        "order": 0,
+        "placement": {"x": 0, "y": 0, "w": 4, "h": 4}
+       },
+       {
+        "kind": "tile",
+        "id": "dev-b",
+        "type": "link",
+        "name": "Router",
+        "url": "https://router.example.lan",
+        "iconUrl": "/icons/router.svg",
+        "size": "small",
+        "order": 1,
+        "placement": {"x": 4, "y": 0, "w": 2, "h": 2}
+       },
+       {
+        "kind": "tile",
+        "id": "dev-wide",
+        "type": "note",
+        "name": "Wide note",
+        "description": "A note wider than its size",
+        "size": "small",
+        "shape": "plain",
+        "order": 2,
+        "placement": {"x": 8, "y": 0, "w": 16, "h": 4}
+       },
+       {
+        "kind": "tile",
+        "id": "dev-pinned",
+        "type": "note",
+        "name": "Pinned at the side",
+        "size": "medium",
+        "shape": "pinned",
+        "pin": "round",
+        "notePinAt": "left",
+        "noteDroop": true,
+        "order": 3,
+        "placement": {"x": 24, "y": 0, "w": 4, "h": 4}
+       },
+       {
+        "kind": "tile",
+        "id": "dev-script-signed-in",
+        "type": "sshScript",
+        "name": "Back up",
+        "icon": "mdi:backup-restore",
+        "size": "medium",
+        "computer": "h-dev-0001",
+        "action": "backup",
+        "showOutput": true,
+        "whenClicked": "run",
+        "stopAfterMinutes": 30,
+        "signedInOnly": true,
+        "order": 4,
+        "placement": {"x": 0, "y": 8, "w": 4, "h": 4}
+       },
+       {
+        "kind": "tile",
+        "id": "dev-script-anyone",
+        "type": "sshScript",
+        "name": "Wake",
+        "icon": "mdi:server",
+        "size": "medium",
+        "computer": "h-dev-0001",
+        "action": "wake",
+        "showOutput": false,
+        "whenClicked": "ask",
+        "signedInOnly": false,
+        "order": 5,
+        "placement": {"x": 4, "y": 8, "w": 4, "h": 4}
+       },
+       {
+        "kind": "folder",
+        "id": "dev-f",
+        "name": "Untitled look",
+        "display": "expanded",
+        "size": "medium",
+        "contentSize": "small",
+        "showTitle": false,
+        "order": 6,
+        "background": {"type": "image", "value": "/backgrounds/folder-own.jpg", "fit": "contain"},
+        "placement": {"x": 12, "y": 8, "w": 12, "h": 10},
+        "content": {
+         "children": [
+          {
+           "kind": "tile",
+           "id": "dev-c",
+           "type": "link",
+           "name": "Printer",
+           "url": "https://printer.example.lan",
+           "iconUrl": "/icons/printer.png",
+           "size": "small",
+           "order": 0
+          },
+          {
+           "kind": "tile",
+           "id": "dev-d",
+           "type": "link",
+           "name": "Camera",
+           "url": "https://camera.example.lan",
+           "awayUrl": "https://camera.example.com",
+           "iconUrl": "/icons/nas.png",
+           "size": "small",
+           "order": 1
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

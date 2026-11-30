@@ -204,11 +204,14 @@ export const migrationFailure = writable<string | null>(null);
 export const migrationFailureKind = writable<string>('');
 /** What will help, in the server's words (for the start-up upgrade: its own words). */
 export const migrationFailureHint = writable<string>('');
+/** The start-up upgrade's words ask for a report: the page gives where. */
+export const migrationFailureReport = writable<boolean>(false);
 
 /** Show the migration-failed page for `error`. */
 export function noteMigrationFailure(error: MigrationFailedError) {
   migrationFailureKind.set(error.kind);
   migrationFailureHint.set(error.hint ?? '');
+  migrationFailureReport.set(error.report === true);
   migrationFailure.set(error.detail);
 }
 

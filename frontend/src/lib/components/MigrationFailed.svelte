@@ -1,23 +1,51 @@
 <script lang="ts">
-  import { migrationFailure, migrationFailureKind, migrationFailureHint } from '$lib/stores/config';
+  import { migrationFailure, migrationFailureKind, migrationFailureHint, migrationFailureReport } from '$lib/stores/config';
   import { isAuthenticated, mustChangePassword } from '$lib/stores/auth';
+  import { phoneScreen } from '$lib/stores/phoneScreen';
   import Icon from '@iconify/svelte';
+  import Button from './shared/Button.svelte';
+  import LoginDialog from './LoginDialog.svelte';
 
   interface Props {
     /** Signed in on Settings: link straight to the Backups page. */
     signedIn?: boolean;
-    /** Shown on Settings itself (signed out): say to sign in here, not link to this same page. */
+    /** Shown on Settings itself (signed out): its own sign-in is on this page, so no Sign in here. */
     onSettingsPage?: boolean;
   }
   let { signedIn = false, onSettingsPage = false }: Props = $props();
-  // Only a signed-in admin is sent the message (Task 113, F5); a visitor is told to sign in, so
-  // the words never point at a message they can't see.
-  const seesMessage = $derived(signedIn || ($isAuthenticated && !$mustChangePassword));
-  const fixCause = $derived(seesMessage
-    ? 'Fix the cause in the message above (often disk space, or HOPS not being allowed to write to its backups folder)'
-    : 'Sign in to see the message that says why; the cause is often disk space, or HOPS not being allowed to write to its backups folder. Fix it');
+  // Only the signed-in admin is told why HOPS is unavailable (owner, 2026-11-30, R2 "Who is told why": "end
+  // users have no thought, care or need to know anything about why the system is unavailable - only admins
+  // do"). The server sends anyone else no words, kind or hint ('unavailable'); they see only that HOPS isn't
+  // available, and a Sign in.
+  const seesMessage = $derived((signedIn || ($isAuthenticated && !$mustChangePassword)) && $migrationFailureKind !== 'unavailable');
+  const fixCause = 'Fix the cause in the message above (often disk space, or HOPS not being allowed to write to its backups folder)';
+  const reportsHere = $derived($migrationFailureKind !== 'upgrade' || $migrationFailureReport);
+
+  let signingIn = $state(false);
+  // A dialog open when the window turns narrow closes (as ViewerNotice's does).
+  $effect(() => {
+    if ($phoneScreen) signingIn = false;
+  });
 </script>
 
+{#if !seesMessage}
+  <!-- Anyone not signed in as the admin: only that HOPS isn't available, and a Sign in (the look of
+       ViewerNotice: the sentence and the button). Settings has its own sign-in on the page. -->
+  <main class="migration-failed unavailable" data-testid="hops-unavailable">
+    <Icon icon="mdi:cloud-off-outline" width="40" />
+    <h1>HOPS isn't available right now.</h1>
+    {#if !onSettingsPage && !$phoneScreen}
+      <Button variant="primary" onclick={() => (signingIn = true)}>Sign in</Button>
+    {/if}
+  </main>
+  {#if signingIn && !$phoneScreen}
+    <LoginDialog
+      intro="Sign in as the admin to see why HOPS isn't available."
+      onSuccess={() => (signingIn = false)}
+      onCancel={() => (signingIn = false)}
+    />
+  {/if}
+{:else}
 <!-- Full-page notice shown instead of the app while the stored config could
      not be migrated to v3. The server refuses config requests in this state;
      restoring the backup before the upgrade in v3 would only be migrated again, so the remedy is
@@ -34,12 +62,10 @@
   </p>
   {#if $migrationFailureKind === 'upgrade'}
     <!-- The start-up upgrade to the new tables (data rework): its own words say what happened, whether the
-         safety backup holds a copy, and what to do; the technical words are behind Details, for the admin. -->
+         safety backup holds a copy, and what to do; the technical words are behind Details. -->
     <p>{$migrationFailureHint || 'HOPS stopped before changing your data.'}</p>
-    {#if seesMessage && $migrationFailure}
+    {#if $migrationFailure}
       <details class="problem-details"><summary>Details</summary><pre class="detail">{$migrationFailure}</pre></details>
-    {:else if !seesMessage}
-      <p>Sign in to see the details.</p>
     {/if}
   {:else if $migrationFailure}
     <pre class="detail">{$migrationFailure}</pre>
@@ -66,11 +92,7 @@
       untouched, and HOPS 3.1 opens it as before. {fixCause}, then start HOPS again.
     </p>
   {:else if $migrationFailureKind === 'layout'}
-    <p>
-      This data is from a pre-release build of HOPS 3, which has no update path. {seesMessage
-        ? 'The message above says what to do.'
-        : 'Sign in to see the message that says what to do.'}
-    </p>
+    <p>This data is from a pre-release build of HOPS 3, which has no update path. The message above says what to do.</p>
   {:else}
     <p>
       To keep using HOPS meanwhile, go back to HOPS 2.2.1. Before upgrading, HOPS saved a
@@ -78,22 +100,24 @@
       and HOPS 2.2.1 can restore it: the Installation & Deployment Guide, Rolling back from 3.x to 2.2.1, says how.
     </p>
   {/if}
-  {#if $migrationFailureKind !== 'upgrade'}
-  <p>
-    {seesMessage ? 'Please report the problem, with the message above, at' : 'Sign in to see the message, then please report the problem, with that message, at'}
-    <a href="https://github.com/weaversgrainthorpe/HOPS/issues" rel="noopener noreferrer" target="_blank">github.com/weaversgrainthorpe/HOPS/issues</a>.
+  {#if reportsHere}
+  <!-- Where to report, wherever the page asks for a report (R5); it opens in this tab (R8: the owner's "no new tab"). -->
+  <p data-testid="report-line">
+    {$migrationFailureKind === 'upgrade' ? 'Report it at' : 'Please report the problem, with the message above, at'}
+    <a href="https://github.com/weaversgrainthorpe/HOPS/issues">github.com/weaversgrainthorpe/HOPS/issues</a>.
   </p>
   {/if}
   <p>
     {#if signedIn}
       Your backups are also listed in <a class="settings-link" href="/settings/backups">Settings › Backups</a>.
     {:else if onSettingsPage}
-      Signed in, your backups are listed under Backups on this page.
+      Your backups are listed under Backups on this page.
     {:else}
-      Signed in, your backups are listed in <a class="settings-link" href="/settings">Settings › Backups</a>.
+      Your backups are listed in <a class="settings-link" href="/settings">Settings › Backups</a>.
     {/if}
   </p>
 </main>
+{/if}
 
 <style>
   /* The look is app.css .status-banner (boxed, error tone), as a page of its own: the theme's colours, never
@@ -105,6 +129,21 @@
     padding: 2rem;
     text-align: center;
     font-size: 1rem;
+  }
+
+  .unavailable {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .unavailable :global(svg) {
+    color: var(--text-secondary);
+  }
+
+  .unavailable h1 {
+    color: var(--text-primary);
   }
 
   h1 {

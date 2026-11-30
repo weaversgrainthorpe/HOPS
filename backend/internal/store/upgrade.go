@@ -125,6 +125,9 @@ func (f *UpgradeFailure) Detail() string { return f.Technical }
 func (f *UpgradeFailure) Error() string  { return f.Plain() }
 func (f *UpgradeFailure) Unwrap() error  { return f.Err }
 
+// AsksForReport: what to do is to report the problem (the page then gives the address to report it at).
+func (f *UpgradeFailure) AsksForReport() bool { return f.ToDo == upgradeConvertToDo }
+
 // backupPlace names the safety backup as Settings › Backups shows it (one name, owner 2026-11-28).
 func backupPlace(release string) string {
 	return `"Before the upgrade to ` + release + `" on Settings › Backups`
@@ -152,8 +155,8 @@ const (
 	upgradeBackupToDo = "Open Details to see why (often disk space, or HOPS not being allowed to write to its " +
 		"backups folder), fix it, then start HOPS again"
 	upgradeConvertToDo    = "The HOPS you had before still opens your data. Please report the problem, with the Details"
-	upgradeVersionWhat    = "This HOPS doesn't know its own version (it says %q), so it didn't change your data"
-	upgradeVersionToDo    = "Install a release of HOPS from its releases page, then start it again"
+	upgradeVersionWhat    = "This HOPS doesn't know its own version, so it didn't change your data" // the version: in Details
+	upgradeVersionToDo    = "Install a release of HOPS (from https://github.com/weaversgrainthorpe/HOPS/releases), then start it again"
 	upgradeBackupGoneToDo = "Start HOPS again: it makes the backup again. If this keeps happening, check that HOPS can " +
 		"write to its backups folder and that the disk has room"
 	// upgradeWriteFailed: the one transaction couldn't be started or committed.
@@ -205,7 +208,7 @@ func Upgrade(ctx context.Context, db *sql.DB, dataDir, release string, backup Sa
 	// The release number first, before any backup or change (plan 3.1, "From 2.4"): it names the safety backup
 	// and is written as the release that last ran on the data.
 	if version.Release(release) == "" {
-		return res, &UpgradeFailure{Kind: UpgradeFailVersion, What: fmt.Sprintf(upgradeVersionWhat, trunc(release)),
+		return res, &UpgradeFailure{Kind: UpgradeFailVersion, What: upgradeVersionWhat,
 			ToDo: upgradeVersionToDo, Technical: fmt.Sprintf("version %q has no release number", release)}
 	}
 	form, doc, ferr := findForm(ctx, db)

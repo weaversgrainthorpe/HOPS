@@ -84,11 +84,12 @@ const (
 	// this refusal. The old backup maker is never used on new-form data: its copy would keep the admin's
 	// password (R17).
 	noNewFormBackupText = "This HOPS (%s) is newer than the HOPS that last used this data (%s), so it must make a " +
-		"safety backup before using it, but this preview build can't take a safety backup of converted data yet. " +
-		"HOPS didn't change your data. Start the HOPS that last used this data again"
-	unknownRecordText = "HOPS couldn't tell which HOPS last used this data (it recorded %q), so it would make a " +
-		"safety backup first, but this preview build can't take a safety backup of converted data yet. HOPS didn't " +
-		"change your data. Start the HOPS that last used this data again"
+		"safety backup before using it, but this build of HOPS can't yet take a safety backup of data in its new " +
+		"form. HOPS didn't change your data. Start the HOPS that last used this data again"
+	// unknownRecordText: the value recorded is in Details only (review 1, finding 16b).
+	unknownRecordText = "HOPS couldn't tell which HOPS last used this data, so it would make a safety backup first, " +
+		"but this build of HOPS can't yet take a safety backup of data in its new form. HOPS didn't change your " +
+		"data. Start the HOPS that last used this data again"
 	newerDataText = "This data was last used by a newer HOPS%s, so this HOPS (%s) didn't change it. Start the newer " +
 		"HOPS again"
 )
@@ -104,7 +105,7 @@ func newFormVersionCheck(ctx context.Context, db *sql.DB, running string) (api.U
 	c, err := version.CompareRelease(running, f.LastRunVersion)
 	switch {
 	case err != nil:
-		return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(unknownRecordText, f.LastRunVersion),
+		return api.UpgradeOutcome{Failed: true, Plain: unknownRecordText,
 			Detail: "data_facts.last_run_version " + f.LastRunVersion + ": " + err.Error()}, true
 	case c < 0:
 		return newerDataOutcome(running, f.LastRunVersion, "data_facts.last_run_version "+f.LastRunVersion), true
@@ -148,7 +149,7 @@ func failedOutcome(err error) api.UpgradeOutcome {
 	var uf *store.UpgradeFailure
 	if errors.As(err, &uf) {
 		slog.Error("the upgrade didn't happen; HOPS shows why on its start page", "component", "upgrade", "kind", uf.Kind, "error", uf.Detail())
-		return api.UpgradeOutcome{Failed: true, Plain: uf.Plain(), Detail: uf.Detail()}
+		return api.UpgradeOutcome{Failed: true, Plain: uf.Plain(), Detail: uf.Detail(), Report: uf.AsksForReport()}
 	}
 	slog.Error("the upgrade couldn't run", "component", "upgrade", "error", err)
 	plain := "HOPS couldn't check its data before starting, so it didn't change anything. Details say why"

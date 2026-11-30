@@ -166,7 +166,13 @@ function leaseHeaders(token?: string): Record<string, string> {
   return token ? { [EDIT_LEASE_HEADER]: token } : {};
 }
 
-/** 503 migration_failed: the stored config could not be migrated to v3. */
+/** What anyone but the signed-in admin is told while HOPS is unavailable (owner, 2026-11-30, R2 "Who is told why"). */
+export const UNAVAILABLE_TEXT = "HOPS isn't available right now.";
+
+/**
+ * 503 migration_failed: the stored config could not be migrated to v3 (or the start-up upgrade failed). Anyone but
+ * the signed-in admin gets 503 unavailable instead, with no words, kind or hint: kind 'unavailable' here.
+ */
 export class MigrationFailedError extends Error {
   detail: string;
   /**
@@ -176,12 +182,15 @@ export class MigrationFailedError extends Error {
   kind: string;
   /** What will help, in the server's words (its backupHint): for 'upgrade', the upgrade's own words. */
   hint: string;
-  constructor(detail: string, kind = '', hint = '') {
-    super(detail || "HOPS couldn't update your saved dashboards. See Settings › Logs.");
+  /** The upgrade's words ask for a report: the page gives where. */
+  report: boolean;
+  constructor(detail: string, kind = '', hint = '', report = false) {
+    super(detail || (kind === 'unavailable' ? UNAVAILABLE_TEXT : "HOPS couldn't update your saved dashboards. See Settings › Logs."));
     this.name = 'MigrationFailedError';
     this.detail = detail;
     this.kind = kind;
     this.hint = hint;
+    this.report = report;
   }
 }
 
@@ -357,7 +366,10 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       }
       if (response.status === 503 && parsedBody?.error === 'migration_failed') {
         throw new MigrationFailedError(typeof parsedBody.detail === 'string' ? parsedBody.detail : '', typeof parsedBody.kind === 'string' ? parsedBody.kind : '',
-          typeof parsedBody.backupHint === 'string' ? parsedBody.backupHint : '');
+          typeof parsedBody.backupHint === 'string' ? parsedBody.backupHint : '', parsedBody.report === true);
+      }
+      if (response.status === 503 && parsedBody?.error === 'unavailable') {
+        throw new MigrationFailedError('', 'unavailable');
       }
       // HOPS marks a refusal only a bug in this page can cause with code developer_refusal (Invalid
       // JSON, a missing id): the user gets the plain sentence, the server's words go to the console.

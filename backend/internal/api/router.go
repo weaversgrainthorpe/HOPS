@@ -63,17 +63,18 @@ type Router struct {
 	db        *sql.DB
 	// storeDB: once start-up converted the data (data rework phase 3.1), the new tables dashboards are read
 	// from (tables_read.go); nil until SetStore. upgrade: what that start-up's upgrade left to say.
-	storeDB       *sql.DB
-	upgrade       UpgradeOutcome
-	migration     configdoc.MigrationResult // startup v2→v3 outcome; a failure makes config endpoints return 503
-	authService   *auth.Service
-	config        *config.Config
-	settings      *settings.Service
-	mux           *http.ServeMux
-	routes        []string // every registered pattern, recorded by handle()
-	rateLimiter   *RateLimiter
-	lookupLimiter *RateLimiter  // POST /api/lookup per client (lookup_handlers.go)
-	lookupSlots   chan struct{} // POST /api/lookup: at most this many at once
+	storeDB        *sql.DB
+	upgrade        UpgradeOutcome
+	picturesNotice *notice                   // pictures whose files are missing, checked at SetStore
+	migration      configdoc.MigrationResult // startup v2→v3 outcome; a failure makes config endpoints return 503
+	authService    *auth.Service
+	config         *config.Config
+	settings       *settings.Service
+	mux            *http.ServeMux
+	routes         []string // every registered pattern, recorded by handle()
+	rateLimiter    *RateLimiter
+	lookupLimiter  *RateLimiter  // POST /api/lookup per client (lookup_handlers.go)
+	lookupSlots    chan struct{} // POST /api/lookup: at most this many at once
 	// fileUploadSlot: one file upload read at a time (each holds up to 5 MiB
 	// of text, twice, while its addresses are picked out).
 	fileUploadSlot chan struct{}
@@ -364,8 +365,8 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 
 	// The backup manager is shared with main.go (startup backup, restore at
 	// start), so the failures it records reach the UI.
-	dbPath := filepath.Join(cfg.DataDir, "hops.db")
-	backupManager := database.SharedBackupManager(dbPath)
+	// It is on the database the old code opens (cfg.DBPath): one manager, the same one main.go uses.
+	backupManager := database.SharedBackupManager(cfg.DBPath())
 	backupManager.SetRetention(func() database.RetentionPolicy {
 		return database.RetentionPolicy{
 			Count:      settingsSvc.GetInt(settings.KeyBackupCount),
@@ -456,7 +457,8 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	// Task 195: when old data has arrived (an upgrade, a restore), each picture at an outside address is
 	// copied in once or removed, before HOPS serves a page (bounded: outsideBgBudget, outsideIconBudget);
 	// never again by itself. What was removed is listed, and the admin's notice links to the list.
-	if !migration.Failed {
+	// Not in the look-only preview (dev builds, lookonly_dev.go): the store's upgrade made the one try (tenet 10).
+	if !migration.Failed && !LookOnly(cfg) {
 		r.outsidePicturesAtStart()
 		r.storedKeysOnce() // Task 166: addresses older imports brought in with a password or key: one notice
 	}
@@ -497,7 +499,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	r.snapshotInUse()
 	r.setupRoutes()
 	r.appCSP = appContentSecurityPolicy(r.spaIndexHTML())
-	return r, r.securityHeadersMiddleware(r.corsMiddleware(r.recoverMiddleware(r.loggingMiddleware(gzipMiddleware(r.mux)))))
+	return r, r.securityHeadersMiddleware(r.corsMiddleware(r.recoverMiddleware(r.loggingMiddleware(gzipMiddleware(r.gate(r.mux))))))
 }
 
 // parseTrustedProxyCIDRs converts validated CIDR strings into IPNets. The
