@@ -2,6 +2,7 @@ package safemode
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -43,7 +44,7 @@ func TestSafeModeServerAnswers503WithTheMessage(t *testing.T) {
 	ln.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, addr, u, nil) }()
+	go func() { done <- Serve(ctx, addr, u, Options{}) }()
 	defer func() { cancel(); <-done }()
 
 	var resp *http.Response
@@ -151,7 +152,7 @@ func TestHandlerUsesTheLeadWhenGiven(t *testing.T) {
 		Steps: []string{"1. Start HOPS with --data /srv/old/data."},
 		DB:    db,
 	}
-	h := Handler(u, nil)
+	h := Handler(u, Options{})
 	page := get(t, h, "/", signIn(t, h, "admin", "the-admin-password")).Body.String()
 	if !strings.Contains(page, "HOPS found its data somewhere else.") ||
 		strings.Contains(page, "A restore was interrupted") || !strings.Contains(page, "--data /srv/old/data") {
@@ -204,9 +205,27 @@ func get(t *testing.T, h http.Handler, path string, cookie *http.Cookie) *httpte
 	return rec
 }
 
+// postSignIn sends the page's sign-in form, as a browser does: the page first (its form token cookie), then the
+// form with that token.
 func postSignIn(h http.Handler, user, password string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, "/safe-mode/sign-in", strings.NewReader(url.Values{"username": {user}, "password": {password}}.Encode()))
+	page := httptest.NewRecorder()
+	h.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
+	token := ""
+	for _, c := range page.Result().Cookies() {
+		if c.Name == csrfCookie {
+			token = c.Value
+		}
+	}
+	return postForm(h, "/safe-mode/sign-in", token, token, url.Values{"username": {user}, "password": {password}})
+}
+
+func postForm(h http.Handler, path, cookieToken, formToken string, v url.Values) *httptest.ResponseRecorder {
+	v.Set(csrfField, formToken)
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(v.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if cookieToken != "" {
+		req.AddCookie(&http.Cookie{Name: csrfCookie, Value: cookieToken})
+	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec
@@ -259,7 +278,7 @@ func TestSafeModeReadOnlySignIn(t *testing.T) {
 		before := folderState(t, filepath.Dir(db))
 		u := &database.UnsafeStartError{Msg: "technical: row 7 of /srv/data/hops.db", Lead: "HOPS found two copies and stopped.",
 			Files: []string{"/srv/data/hops.db.pre-apply"}, Steps: []string{"1. Move hops.db.pre-apply back."}, DB: db}
-		h := Handler(u, nil)
+		h := Handler(u, Options{})
 		visitor := get(t, h, "/", nil)
 		page := visitor.Body.String()
 		if visitor.Code != 503 || !strings.Contains(page, "HOPS isn't available right now.") || !strings.Contains(page, `action="/safe-mode/sign-in"`) ||
@@ -302,12 +321,145 @@ func TestSafeModeReadOnlySignIn(t *testing.T) {
 // Tries are limited by the normal sign-in's limiter: past the limit, even the right password is refused, saying so.
 func TestSafeModeSignInIsLimited(t *testing.T) {
 	db := oldFormDB(t)
-	h := Handler(&database.UnsafeStartError{Msg: "x", Lead: "y", DB: db}, &countLimiter{left: 2})
+	h := Handler(&database.UnsafeStartError{Msg: "x", Lead: "y", DB: db}, Options{Limiter: &countLimiter{left: 2}})
 	postSignIn(h, "admin", "wrong")
 	postSignIn(h, "admin", "wrong")
 	if rec := postSignIn(h, "admin", "the-admin-password"); !strings.Contains(rec.Body.String(), tooManySignInText) || len(rec.Result().Cookies()) != 0 {
 		t.Fatalf("%s", rec.Body.String())
 	}
+}
+
+// The sign-in's form must carry the page's own token (the same double-submit as HOPS): without it, or with
+// another, nothing is signed in.
+func TestSafeModeSignInNeedsThePagesToken(t *testing.T) {
+	h := Handler(&database.UnsafeStartError{Msg: "x", Lead: "y", DB: oldFormDB(t)}, Options{})
+	v := func() url.Values { return url.Values{"username": {"admin"}, "password": {"the-admin-password"}} }
+	for _, c := range []struct{ cookie, form string }{{"", ""}, {strings.Repeat("a", 64), ""}, {strings.Repeat("a", 64), strings.Repeat("b", 64)}} {
+		rec := postForm(h, "/safe-mode/sign-in", c.cookie, c.form, v())
+		for _, k := range rec.Result().Cookies() {
+			if k.Name == sessionCookie && k.Value != "" {
+				t.Fatalf("%+v: signed in", c)
+			}
+		}
+		if !strings.Contains(rec.Body.String(), "This page was out of date") {
+			t.Fatalf("%+v: %s", c, rec.Body.String())
+		}
+	}
+}
+
+// Tries are counted by the client address the normal sign-in uses (Options.ClientIP: behind a trusted proxy,
+// the caller's own), and an unknown username is refused like a wrong password.
+func TestSafeModeSignInCountsByTheClientAddress(t *testing.T) {
+	lim := &recordLimiter{}
+	h := Handler(&database.UnsafeStartError{Msg: "x", Lead: "y", DB: oldFormDB(t)}, Options{Limiter: lim,
+		ClientIP: func(*http.Request) string { return "192.0.2.7" }})
+	if rec := postSignIn(h, "nobody", "the-admin-password"); !strings.Contains(rec.Body.String(), wrongSignInText) {
+		t.Fatalf("%s", rec.Body.String())
+	}
+	if len(lim.clients) != 1 || lim.clients[0] != "192.0.2.7" {
+		t.Fatalf("%v", lim.clients)
+	}
+}
+
+type recordLimiter struct{ clients []string }
+
+func (l *recordLimiter) Allow(c string) bool { l.clients = append(l.clients, c); return true }
+func (l *recordLimiter) Refund(string)       {}
+
+// The sign-in reads a private copy outside the data folder, removed afterwards (review 2, N1): the data folder
+// is byte-identical after a sign-in, whichever of -wal and -shm are there (both, neither, -wal only), and the
+// newest password (in the WAL) is the one that works. No copy is left in the temporary folder.
+func TestSafeModeSignInLeavesTheDataFolderAsItWas(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	for _, c := range []struct {
+		name     string
+		wal, shm bool
+	}{{"wal and shm", true, true}, {"neither", false, false}, {"wal only", true, false}} {
+		dir := t.TempDir()
+		path := walState(t, dir, c.wal, c.shm)
+		before := folderState(t, dir)
+		if _, has := before["hops.db-wal"]; has != c.wal {
+			t.Fatalf("%s: the WAL isn't as wanted: %v", c.name, has)
+		}
+		h := Handler(&database.UnsafeStartError{Msg: "x", Lead: "y", DB: path}, Options{})
+		if !c.wal {
+			signIn(t, h, "admin", "the-admin-password")
+		} else {
+			if rec := postSignIn(h, "admin", "the-admin-password"); !strings.Contains(rec.Body.String(), wrongSignInText) {
+				t.Fatalf("%s: the older password worked", c.name)
+			}
+			signIn(t, h, "admin", "the-newest-password")
+		}
+		after := folderState(t, dir)
+		if len(after) != len(before) {
+			t.Fatalf("%s: files %v → %v", c.name, keys(before), keys(after))
+		}
+		for name, b := range before {
+			if after[name] != b {
+				t.Fatalf("%s: %s changed", c.name, name)
+			}
+		}
+		if left, _ := os.ReadDir(tmp); len(left) != 0 {
+			t.Fatalf("%s: a private copy was left: %v", c.name, left)
+		}
+	}
+}
+
+// walState makes dir/hops.db holding the admin's password; with wal, a newer password is still only in its WAL
+// (and -shm, unless shm is false), as a HOPS stopped hard leaves it.
+func walState(t *testing.T, dir string, wal, shm bool) string {
+	t.Helper()
+	path := filepath.Join(dir, "hops.db")
+	if !wal {
+		src := oldFormDB(t)
+		b, err := os.ReadFile(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	work := t.TempDir()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(work, "hops.db")+"?_pragma=journal_mode(WAL)&_pragma=wal_autocheckpoint(0)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	old, _ := bcrypt.GenerateFromPassword([]byte("the-admin-password"), bcrypt.MinCost)
+	newer, _ := bcrypt.GenerateFromPassword([]byte("the-newest-password"), bcrypt.MinCost)
+	if _, err := db.Exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL);
+INSERT INTO users (username, password_hash) VALUES ('admin', ?); PRAGMA wal_checkpoint(TRUNCATE)`, string(old)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE users SET password_hash = ? WHERE username = 'admin'`, string(newer)); err != nil {
+		t.Fatal(err)
+	}
+	// Copied while it is open: the newer password is in the WAL only.
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if suffix == "-shm" && !shm {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(work, "hops.db"+suffix))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path+suffix, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	return path
+}
+
+func keys(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
 }
 
 type countLimiter struct{ left int }

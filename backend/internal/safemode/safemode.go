@@ -3,7 +3,7 @@
 // certainty, or when starting would hide existing data behind a new, empty
 // database (database.UnsafeStartError). It never creates or changes the
 // database: every route answers 503. Only the admin, signed in here against
-// the saved password read from the database read-only, is told why (the page,
+// the saved password read from a private copy of the database, is told why (the page,
 // and /api/ as JSON); anyone else sees only that HOPS isn't available, and a
 // Sign in. The process stays up so a service manager doesn't restart-loop it.
 package safemode
@@ -11,11 +11,15 @@ package safemode
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
+	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -121,12 +125,12 @@ pre{white-space:pre-wrap;word-break:break-word;background:#1e293b;padding:.6rem;
 <ol>{{range .Steps}}<li>{{.}}</li>{{end}}</ol>
 <p>Every page answers like this until then.</p>
 <details><summary>Details</summary><pre>{{.Msg}}</pre></details>
-<form method="post" action="/safe-mode/sign-out"><button type="submit">Sign out</button></form>
+<form method="post" action="/safe-mode/sign-out"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Sign out</button></form>
 {{else}}
 <h1>HOPS isn't available right now.</h1>
 {{if .CanSignIn}}
 {{if .Problem}}<p class="bad" role="alert">{{.Problem}}</p>{{end}}
-<form method="post" action="/safe-mode/sign-in">
+<form method="post" action="/safe-mode/sign-in"><input type="hidden" name="csrf" value="{{.CSRF}}">
 <label for="u">Username</label><input id="u" name="username" autocomplete="username" required>
 <label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password" required>
 <div><button type="submit">Sign in</button></div>
@@ -153,25 +157,41 @@ type Limiter interface {
 	Refund(client string)
 }
 
+// Options are what the page shares with HOPS's normal sign-in (main.go builds them from the saved settings,
+// read through a private copy): its limit on tries, and how it tells one caller from another (the client
+// address behind a trusted proxy). Nil: no limit, and the connection's own address (a test only).
+type Options struct {
+	Limiter  Limiter
+	ClientIP func(*http.Request) string
+}
+
 // Words of the sign-in (the normal sign-in's).
 const (
 	wrongSignInText   = "The username or password is wrong. Try again."
 	tooManySignInText = "Too many sign-in attempts. Wait a minute, then try again."
 	unreadableText    = "HOPS couldn't read its saved sign-in, so you can't sign in here. If you run this HOPS, its log says why."
+	staleFormText     = "This page was out of date, so you weren't signed in. Try again."
 	sessionCookie     = "hops_safe_session"
-	sessionLifetime   = 12 * time.Hour
+	// csrfCookie and csrfField: the same double-submit as HOPS (a cookie, and the same value sent with the
+	// change); a form carries it in a hidden field, as the page runs no script.
+	csrfCookie      = "hops_csrf"
+	csrfField       = "csrf"
+	sessionLifetime = 12 * time.Hour
 )
 
 // Handler answers every request with 503. Only the signed-in admin is told why HOPS can't start (owner,
 // 2026-11-30, R2 "Who is told why"; "Read-only sign-in"): anyone else sees only that HOPS isn't available, and
-// a Sign in. The sign-in checks the admin's password in the database e.DB names, opened read-only (creating
-// nothing, changing nothing), and is kept in memory only. With no database (e.DB empty) no one can sign in,
-// and the page says the log says why. /api/ answers JSON the same way: the reason to the admin only.
-// lim limits the tries (nil: no limit, for a test only).
-func Handler(e *database.UnsafeStartError, lim Limiter) http.Handler {
+// a Sign in. The sign-in checks the admin's password in a private copy of the database e.DB names (CheckAdmin:
+// the data folder is never touched), and is kept in memory only. With no database (e.DB empty) no one can sign
+// in, and the page says the log says why. /api/ answers JSON the same way: the reason to the admin only.
+func Handler(e *database.UnsafeStartError, opts Options) http.Handler {
 	steps := make([]string, len(e.Steps))
 	for i, s := range e.Steps {
 		steps[i] = stepText(s)
+	}
+	clientIP := opts.ClientIP
+	if clientIP == nil {
+		clientIP = remoteIP
 	}
 	var mu sync.Mutex
 	sessions := map[string]time.Time{}
@@ -189,14 +209,29 @@ func Handler(e *database.UnsafeStartError, lim Limiter) http.Handler {
 		}
 		return ok
 	}
-	render := func(w http.ResponseWriter, admin bool, problem string) {
+	render := func(w http.ResponseWriter, r *http.Request, admin bool, problem string) {
+		token := ""
+		if c, err := r.Cookie(csrfCookie); err == nil && len(c.Value) == 64 {
+			token = c.Value
+		} else if t, err := randomHex(); err == nil {
+			token = t
+			http.SetCookie(w, &http.Cookie{Name: csrfCookie, Value: token, Path: "/", SameSite: http.SameSiteStrictMode})
+		} else {
+			slog.Error("safe-mode: couldn't make the page's form token", "component", "safemode", "error", err)
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'")
 		w.WriteHeader(http.StatusServiceUnavailable)
-		if err := page.Execute(w, map[string]interface{}{"Admin": admin, "CanSignIn": e.DB != "", "Problem": problem,
+		if err := page.Execute(w, map[string]interface{}{"Admin": admin, "CanSignIn": e.DB != "", "Problem": problem, "CSRF": token,
 			"Lead": e.Lead, "What": e.What, "Files": e.Files, "Steps": steps, "Msg": e.Msg}); err != nil {
 			slog.Warn("safe-mode: cannot render the help page", "component", "safemode", "error", err)
 		}
+	}
+	// formFromThisPage: a change carries the page's own token (CSRF double-submit).
+	formFromThisPage := func(r *http.Request) bool {
+		c, err := r.Cookie(csrfCookie)
+		sent := r.PostFormValue(csrfField)
+		return err == nil && c.Value != "" && subtle.ConstantTimeCompare([]byte(c.Value), []byte(sent)) == 1
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -204,36 +239,39 @@ func Handler(e *database.UnsafeStartError, lim Limiter) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		switch {
 		case r.URL.Path == "/safe-mode/sign-in" && r.Method == http.MethodPost:
-			if e.DB == "" {
-				render(w, false, "")
-				return
-			}
-			client := clientOf(r)
-			if lim != nil && !lim.Allow(client) {
-				render(w, false, tooManySignInText)
-				return
-			}
 			r.Body = http.MaxBytesReader(w, r.Body, 4096)
+			if e.DB == "" {
+				render(w, r, false, "")
+				return
+			}
+			if !formFromThisPage(r) {
+				render(w, r, false, staleFormText)
+				return
+			}
+			client := clientIP(r)
+			if opts.Limiter != nil && !opts.Limiter.Allow(client) {
+				render(w, r, false, tooManySignInText)
+				return
+			}
 			ok, err := CheckAdmin(e.DB, r.PostFormValue("username"), r.PostFormValue("password"))
 			if err != nil {
 				slog.Error("safe-mode: couldn't read the saved sign-in", "component", "safemode", "error", err)
-				render(w, false, unreadableText)
+				render(w, r, false, unreadableText)
 				return
 			}
 			if !ok {
-				render(w, false, wrongSignInText)
+				render(w, r, false, wrongSignInText)
 				return
 			}
-			if lim != nil {
-				lim.Refund(client)
+			if opts.Limiter != nil {
+				opts.Limiter.Refund(client)
 			}
-			token := make([]byte, 32)
-			if _, err := rand.Read(token); err != nil {
+			id, err := randomHex()
+			if err != nil {
 				slog.Error("safe-mode: couldn't make a sign-in", "component", "safemode", "error", err)
-				render(w, false, unreadableText)
+				render(w, r, false, unreadableText)
 				return
 			}
-			id := hex.EncodeToString(token)
 			mu.Lock()
 			sessions[id] = time.Now().Add(sessionLifetime)
 			mu.Unlock()
@@ -242,6 +280,11 @@ func Handler(e *database.UnsafeStartError, lim Limiter) http.Handler {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		case r.URL.Path == "/safe-mode/sign-out" && r.Method == http.MethodPost:
+			r.Body = http.MaxBytesReader(w, r.Body, 4096)
+			if !formFromThisPage(r) {
+				render(w, r, signedIn(r), "")
+				return
+			}
 			if c, err := r.Cookie(sessionCookie); err == nil {
 				mu.Lock()
 				delete(sessions, c.Value)
@@ -264,12 +307,20 @@ func Handler(e *database.UnsafeStartError, lim Limiter) http.Handler {
 			}
 			return
 		}
-		render(w, admin, "")
+		render(w, r, admin, "")
 	})
 }
 
-// clientOf is the caller's address (safe mode reads no trusted-proxy setting).
-func clientOf(r *http.Request) string {
+func randomHex() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// remoteIP is the connection's own address.
+func remoteIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
@@ -277,58 +328,110 @@ func clientOf(r *http.Request) string {
 	return host
 }
 
-// CheckAdmin reports whether username and password are the admin's, as saved in the database at path: the old
-// form's users table, or the new form's admin row. The database is opened read-only (immutable unless a WAL
-// file holds recent changes), so nothing is created or changed.
-func CheckAdmin(path, username, password string) (bool, error) {
-	query := "mode=ro&immutable=1"
-	if _, err := os.Lstat(path + "-wal"); err == nil {
-		query = "mode=ro" // the latest sign-in may be in the WAL
-	}
-	ok, err := checkAdminWith(path, query, username, password)
-	if err != nil && query == "mode=ro" {
-		ok, err = checkAdminWith(path, "mode=ro&immutable=1", username, password)
-	}
-	return ok, err
-}
+// noAdminHash is compared with when no admin has the username given, so the answer takes as long either way
+// and never tells whether a username exists.
+const noAdminHash = "$2a$10$j8ZTg9kuofy9xJNEYL48XeIhXnPNvR45XEGQHJoJlsVWa5i0nPwb6"
 
-func checkAdminWith(path, query, username, password string) (bool, error) {
-	if _, err := os.Lstat(path); err != nil {
-		return false, err
-	}
-	uri, err := database.SQLiteFileURI(path, query)
-	if err != nil {
-		return false, err
-	}
-	db, err := sql.Open("sqlite", uri)
-	if err != nil {
-		return false, err
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
+// CheckAdmin reports whether username and password are the admin's, as saved in the database at path: the old
+// form's users table, or the new form's admin row. It reads a private copy (withPrivateCopy), so the data
+// folder is never touched.
+func CheckAdmin(path, username, password string) (bool, error) {
 	var hash string
-	err = db.QueryRow(`SELECT password_hash FROM users WHERE username = ?`, username).Scan(&hash)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		// No users table: the new form keeps one admin row.
-		err = db.QueryRow(`SELECT password_hash FROM admin WHERE id = 1 AND username = ?`, username).Scan(&hash)
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
+	err := withPrivateCopy(path, func(db *sql.DB) error {
+		err := db.QueryRow(`SELECT password_hash FROM users WHERE username = ?`, username).Scan(&hash)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			// No users table: the new form keeps one admin row.
+			err = db.QueryRow(`SELECT password_hash FROM admin WHERE id = 1 AND username = ?`, username).Scan(&hash)
+		}
+		if errors.Is(err, sql.ErrNoRows) {
+			hash = ""
+			return nil
+		}
+		return err
+	})
 	if err != nil {
 		return false, err
+	}
+	if hash == "" {
+		_ = bcrypt.CompareHashAndPassword([]byte(noAdminHash), []byte(password)) // the same time as a real check
+		return false, nil
 	}
 	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil, nil
 }
 
+// ReadSetting is one saved setting (app_settings) in the database at path, read through a private copy; found
+// false when it isn't saved.
+func ReadSetting(path, key string) (value string, found bool, err error) {
+	err = withPrivateCopy(path, func(db *sql.DB) error {
+		err := db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, key).Scan(&value)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		found = err == nil
+		return err
+	})
+	return value, found, err
+}
+
+// withPrivateCopy runs read with a private copy of the database at path (and its WAL, which may hold the latest
+// changes), made in a temporary folder outside the data folder and removed afterwards, whatever happens (review
+// 2, N1): even a read-only SQLite reader can make or write the -shm file, and on this page exactly which files
+// are in the data folder matters.
+func withPrivateCopy(path string, read func(*sql.DB) error) (err error) {
+	dir, err := os.MkdirTemp("", "hops-safe-mode-")
+	if err != nil {
+		return fmt.Errorf("making a private folder for the copy: %w", err)
+	}
+	defer func() {
+		if rmErr := os.RemoveAll(dir); rmErr != nil {
+			slog.Warn("safe-mode: couldn't remove the private copy", "component", "safemode", "dir", dir, "error", rmErr)
+		}
+	}()
+	copyPath := filepath.Join(dir, "copy.db") // a private copy, never the data folder's
+	if err := copyFile(path, copyPath); err != nil {
+		return err
+	}
+	if err := copyFile(path+"-wal", copyPath+"-wal"); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	uri, err := database.SQLiteFileURI(copyPath, "mode=rw")
+	if err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	return read(db)
+}
+
+func copyFile(from, to string) error {
+	in, err := os.Open(from) // #nosec G304 -- the data folder's own database, named by HOPS
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- in HOPS's own private temporary folder
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		return fmt.Errorf("copying %s: %w", filepath.Base(from), err)
+	}
+	return out.Close()
+}
+
 // Serve serves the help page on addr until ctx is done. A listen failure
 // is returned (the caller logs it and stays up).
-func Serve(ctx context.Context, addr string, e *database.UnsafeStartError, lim Limiter) error {
+func Serve(ctx context.Context, addr string, e *database.UnsafeStartError, opts Options) error {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Handler: Handler(e, lim), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: Handler(e, opts), ReadHeaderTimeout: 10 * time.Second}
 	go func() { // #nosec G118 -- shutdown goroutine waits on the caller's ctx, which is the lifetime
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

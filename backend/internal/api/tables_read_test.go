@@ -21,6 +21,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
@@ -331,7 +332,6 @@ func TestTablesUpgradeFailureIsTheStartPage(t *testing.T) {
 		{http.MethodPost, "/api/backups"},
 		{http.MethodPost, "/api/backups/some-backup.db.gz"},
 		{http.MethodPost, "/api/icon-categories"},
-		{http.MethodPost, "/api/auth/change-password"},
 	} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, authedRequest(c.method, c.path, strings.NewReader("{}"), session, csrf))
@@ -345,6 +345,52 @@ func TestTablesUpgradeFailureIsTheStartPage(t *testing.T) {
 		if code, body, _ := getJSON(t, h, path, session); code != http.StatusOK {
 			t.Fatalf("%s: %d %v", path, code, body)
 		}
+	}
+}
+
+// After `hops reset-password` the admin must change the password before being told anything: while the upgrade
+// has failed, signing in with the temporary password, changing it, then reading gives the reason (review 2, N2).
+func TestTablesUpgradeFailureAfterAPasswordReset(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	temp, err := auth.HashNewPassword("a-temporary-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.db.Exec(`UPDATE users SET password_hash = ?, must_change_password = 1 WHERE username = 'admin'`, temp); err != nil {
+		t.Fatal(err)
+	}
+	r.SetUpgradeOutcome(UpgradeOutcome{Failed: true, Plain: "The upgrade stopped and changed nothing", Detail: "row 7"})
+	login := func(password string) (string, string) {
+		body, _ := json.Marshal(map[string]string{"username": "admin", "password": password})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewReader(body)))
+		if w.Code != http.StatusOK {
+			t.Fatalf("sign in: %d %s", w.Code, w.Body.String())
+		}
+		var session, csrf string
+		for _, c := range w.Result().Cookies() {
+			switch c.Name {
+			case "hops_session":
+				session = c.Value
+			case "hops_csrf":
+				csrf = c.Value
+			}
+		}
+		return session, csrf
+	}
+	session, csrf := login("a-temporary-password")
+	if _, body, _ := getJSON(t, h, "/api/config?dashboard=", session); body["error"] != unavailableCode {
+		t.Fatalf("before the change: %v", body)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest(http.MethodPost, "/api/auth/change-password",
+		strings.NewReader(`{"oldPassword":"a-temporary-password","newPassword":"the-admins-own-password"}`), session, csrf))
+	if w.Code != http.StatusOK {
+		t.Fatalf("change: %d %s", w.Code, w.Body.String())
+	}
+	session, _ = login("the-admins-own-password")
+	if _, body, _ := getJSON(t, h, "/api/config?dashboard=", session); body["error"] != "migration_failed" || body["detail"] != "row 7" {
+		t.Fatalf("after the change: %v", body)
 	}
 }
 

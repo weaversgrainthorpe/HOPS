@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -404,7 +405,12 @@ func run() bool {
 	// The safety backup before an upgrade (or a conversion) made at this start
 	// is this start's backup: one upgrade makes one. An existing copy reused
 	// isn't (review 1, M1): the start-up backup is still made.
-	if !(upgrade.Made || (backedUp && upgrade.Reason == "")) && !fromSettings {
+	// Not in the look-only preview (dev builds; owner, 2026-11-30): nothing can change there, and the store's
+	// upgrade took the safety backup before the upgrade; its clean-ups wait too (api.NewRouter), so it deletes
+	// no backup. The banner on Settings says changes are switched off.
+	if api.LookOnly(cfg) {
+		slog.Info("look-only preview: no start-up backup", "component", "backup")
+	} else if !(upgrade.Made || (backedUp && upgrade.Reason == "")) && !fromSettings {
 		backupManager.MarkStartupBackupPending() // the Backups page says a backup is being made now
 		go func() {
 			if err := startupBackup(); err != nil {
@@ -492,14 +498,44 @@ func runSafeMode(cfg *config.Config, unsafe *database.UnsafeStartError) {
 		host = settings.ListenHost(listen)
 	}
 	addr := net.JoinHostPort(host, strconv.Itoa(safemode.Port(cfg.DataDir)))
-	// The admin signs in against the data folder's database, read only (owner, 2026-11-30, "Read-only
-	// sign-in"); with none there, no one can, and the page says the log says why.
+	// The admin signs in against the data folder's database, through a private copy (owner, 2026-11-30,
+	// "Read-only sign-in"); with none there, no one can, and the page says the log says why.
 	if db := filepath.Join(cfg.DataDir, "hops.db"); unsafe.DB == "" && exists(db) {
 		unsafe.DB = db
 	}
-	if err := safemode.Serve(ctx, addr, unsafe, api.NewSignInLimiter()); err != nil {
+	if err := safemode.Serve(ctx, addr, unsafe, safeModeSignIn(unsafe.DB)); err != nil {
 		slog.Error("could not serve the recovery page; HOPS stays stopped until you fix the files (see the error above)", "addr", addr, "error", err)
 		<-ctx.Done()
 	}
 	slog.Info("stopped (recovery page)")
 }
+
+// safeModeSignIn is the safe-mode page's share of the normal sign-in: its limit on tries a minute and the client
+// address behind the trusted proxies, both as saved in Settings (read through a private copy of db); a setting
+// that can't be read is its default (20 a minute; no proxy trusted), and the log says so.
+func safeModeSignIn(db string) safemode.Options {
+	limit, trusted := signInDefaultLimit, []string(nil)
+	if db != "" {
+		if v, found, err := safemode.ReadSetting(db, settings.KeyAuthLoginRateLimitPerMin); err != nil {
+			slog.Warn("safe mode: couldn't read the sign-in limit; using its default", "component", "safemode", "error", err)
+		} else if n, convErr := strconv.Atoi(v); found && convErr == nil && n > 0 {
+			limit = n
+		}
+		if v, found, err := safemode.ReadSetting(db, settings.KeyProxyTrustedCIDRs); err != nil {
+			slog.Warn("safe mode: couldn't read the trusted proxies; trusting none", "component", "safemode", "error", err)
+		} else if found && v != "" {
+			if err := json.Unmarshal([]byte(v), &trusted); err != nil {
+				slog.Warn("safe mode: the saved trusted proxies can't be read; trusting none", "component", "safemode", "error", err)
+				trusted = nil
+			}
+		}
+	}
+	nets := api.ParseTrustedProxies(trusted)
+	return safemode.Options{
+		Limiter:  api.NewRateLimiter(limit, time.Minute),
+		ClientIP: func(r *http.Request) string { return api.ClientIPBehind(r, nets) },
+	}
+}
+
+// signInDefaultLimit is the sign-in's limit on tries a minute when none is saved (its setting's default).
+const signInDefaultLimit = 20

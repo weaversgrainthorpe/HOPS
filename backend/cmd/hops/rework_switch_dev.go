@@ -42,7 +42,7 @@ const oldDBName = store.SwitchCopy
 // page that says why until it was stopped.
 func reworkStart(cfg *config.Config) (storeDB *sql.DB, out api.UpgradeOutcome, ok bool) {
 	bm := openBackupManager(filepath.Join(cfg.DataDir, oldDBName))
-	sw, err := reworkSwitch(context.Background(), cfg.DataDir, version.String(), hopstime.NowMillis(), bm, fetchOutsidePicture)
+	sw, err := switchFor(context.Background(), cfg, version.String(), hopstime.NowMillis(), bm, fetchOutsidePicture)
 	if err != nil {
 		slog.Error("failed to initialize database", "error", err)
 		os.Exit(1)
@@ -55,8 +55,17 @@ func reworkStart(cfg *config.Config) (storeDB *sql.DB, out api.UpgradeOutcome, o
 		runSafeMode(cfg, sw.Unsafe)
 		return nil, out, false
 	}
-	useSwitchCopy(cfg)
 	return sw.Store, sw.Outcome, true
+}
+
+// switchFor runs the switch for cfg's data folder and, when HOPS can start, points the old code at its copy
+// (cfg.DBName): from then on everything old opens hops-old.db, and the preview is look-only.
+func switchFor(ctx context.Context, cfg *config.Config, running string, now int64, bm *database.BackupManager, fetch store.Fetch) (switched, error) {
+	sw, err := reworkSwitch(ctx, cfg.DataDir, running, now, bm, fetch)
+	if err == nil && sw.Unsafe == nil {
+		useSwitchCopy(cfg)
+	}
+	return sw, err
 }
 
 // useSwitchCopy points the old code at the switch's copy: main's database and backup manager, the router's
@@ -108,7 +117,18 @@ func reworkSwitch(ctx context.Context, dir, running string, now int64, bm *datab
 		if rmErr := removeCopy(oldPath); rmErr != nil {
 			msg += "; the earlier copy for the old storage couldn't be removed either: " + rmErr.Error()
 		}
-		sw.Unsafe = noOldCopy(dir, newPath, failed.Plain, msg)
+		// The lead says what HOPS found; the step says what to do here (review 2, N7: never "replace" data a
+		// newer HOPS wrote, and never a Settings page this page doesn't have).
+		why := failed.Plain
+		var uf *store.UpgradeFailure
+		if errors.As(err, &uf) && uf.What != "" {
+			why = uf.What
+		}
+		sw.Unsafe = noOldCopy(dir, newPath, why, msg)
+		if uf != nil && uf.Kind == store.UpgradeFailNewer {
+			sw.Unsafe.Steps = []string{"1. Stop this preview build, then start the newer HOPS that last used this data folder (" + dir +
+				") again. Nothing in it was changed."}
+		}
 		return sw, nil
 	case form == store.FormNew:
 		// Nothing to copy: the old code goes on with the copy the start that converted the data made.

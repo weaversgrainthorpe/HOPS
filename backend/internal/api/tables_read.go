@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -52,12 +53,16 @@ const UpgradeFailedKind = "upgrade"
 // missing one is said in a notice, never only drawn as the generic icon).
 func (r *Router) SetStore(db *sql.DB) {
 	r.storeDB = db
-	r.picturesNotice = picturesAtStart(db, filepath.Join(r.config.DataDir, "pictures"))
+	r.picturesNotice = picturesAtStart(db, filepath.Join(r.config.DataDir, "pictures"), lookOnlyLine(r.config))
 }
 
-// picturesAtStart is the notice naming the pictures whose files are missing, or what stopped the check; nil
-// when every file is there.
-func picturesAtStart(db *sql.DB, dir string) *notice {
+// picturesListed is how many missing pictures the notice names before "and N more" (R2: a capped list says so).
+var picturesListed = 10 // a variable only so a test can make the cap small
+
+// picturesAtStart is the notice naming the pictures whose files are missing (at most picturesListed, then "and N
+// more"), or what stopped the check; nil when every file is there. extra ends the notice when not empty (the
+// look-only preview's line: its actions are refused there).
+func picturesAtStart(db *sql.DB, dir, extra string) *notice {
 	c, err := store.NewPictures(dir).Check(context.Background(), db, false)
 	if err != nil {
 		slog.Error("couldn't check the pictures' files at start-up", "component", "pictures", "error", err)
@@ -67,13 +72,20 @@ func picturesAtStart(db *sql.DB, dir string) *notice {
 	if len(c.Missing) == 0 {
 		return nil
 	}
-	parts := make([]string, 0, len(c.Missing))
-	for _, p := range c.Missing {
-		parts = append(parts, p.Plain(true))
+	parts := make([]string, 0, picturesListed+1)
+	for i, p := range c.Missing {
+		if i == picturesListed {
+			parts = append(parts, fmt.Sprintf("and %d more", len(c.Missing)-picturesListed))
+			break
+		}
+		parts = append(parts, strings.TrimSuffix(p.Plain(true), "."))
 	}
 	slog.Warn("pictures whose files are missing", "component", "pictures", "count", len(c.Missing))
-	return &notice{ID: "pictures-missing", Level: "warning", Sticky: true,
-		Text: "Some pictures' files are missing from HOPS's data folder: " + strings.Join(parts, ". ") + "."}
+	text := "Some pictures' files are missing from HOPS's data folder: " + strings.Join(parts, ". ") + "."
+	if extra != "" {
+		text += " " + extra
+	}
+	return &notice{ID: "pictures-missing", Level: "warning", Sticky: true, Text: text}
 }
 
 // SetUpgradeOutcome hands the router what start-up's upgrade did. A failure stops every dashboard read and
@@ -130,7 +142,18 @@ func (r *Router) gate(next http.Handler) http.Handler {
 				return
 			}
 			if refusal := r.lookOnlyRefusal(req); refusal != nil {
-				writeAPIError(w, refusal)
+				// Only the signed-in admin is told about the preview; anyone else is told only that HOPS isn't
+				// available (R2 "Who is told why"; review 2, N9).
+				admin, err := r.adminState(req)
+				switch {
+				case err != nil:
+					writeSessionStoreError(w, err)
+				case admin:
+					writeAPIError(w, refusal)
+				default:
+					writeAPIError(w, &apiError{status: http.StatusServiceUnavailable, body: map[string]interface{}{
+						"error": unavailableCode, "status": http.StatusServiceUnavailable}})
+				}
 				return
 			}
 		}
@@ -138,12 +161,14 @@ func (r *Router) gate(next http.Handler) http.Handler {
 	})
 }
 
-// openWhileFailed: what a failed start-up upgrade still serves: signing in and out, HOPS's health and
+// openWhileFailed: what a failed start-up upgrade still serves: signing in and out, changing the password, HOPS's health and
 // version (the page's own checks), and reading the backups (the start-up page names the safety backup on
 // Settings › Backups). Nothing that changes anything.
 func openWhileFailed(req *http.Request) bool {
 	switch req.URL.Path {
-	case "/api/auth/login", "/api/auth/logout", "/api/auth/check", "/api/health", "/api/version":
+	// Changing the password too: after `hops reset-password` the admin must change it before being told why
+	// (review 2, N2).
+	case "/api/auth/login", "/api/auth/logout", "/api/auth/check", "/api/auth/change-password", "/api/health", "/api/version":
 		return true
 	}
 	read := req.Method == http.MethodGet || req.Method == http.MethodHead

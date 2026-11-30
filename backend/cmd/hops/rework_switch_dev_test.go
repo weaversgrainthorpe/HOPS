@@ -309,9 +309,12 @@ func TestSwitchRefusesUnknownData(t *testing.T) {
 			t.Fatalf("the earlier %s%s is still there", oldDBName, suffix)
 		}
 	}
-	// The lead is plain: the technical words are in the log's line only.
+	// The lead is plain: the technical words are in the log's line only. Data a newer HOPS wrote is never to be
+	// replaced: the step says to start that HOPS again (review 2, N7).
 	if strings.Contains(sw.Unsafe.Lead, "SQL") || strings.Contains(sw.Unsafe.Lead, "preview build not yet moved over") ||
-		!strings.Contains(sw.Unsafe.Steps[0], dir) {
+		len(sw.Unsafe.Steps) != 1 || !strings.Contains(sw.Unsafe.Steps[0], dir) ||
+		!strings.Contains(sw.Unsafe.Steps[0], "start the newer HOPS") || strings.Contains(sw.Unsafe.Steps[0], "replacing") ||
+		strings.Contains(sw.Unsafe.Lead, "Start the newer HOPS again") {
 		t.Fatalf("%+v", sw.Unsafe)
 	}
 }
@@ -425,12 +428,38 @@ func TestSwitchKeepsTheListing(t *testing.T) {
 	}
 }
 
-// The switch points the old code at its copy: main's database and the router's backup manager (cfg.DBPath).
+// A start that converts, and a later start, point the old code at the switch's copy (cfg.DBPath: main's
+// database and the router's backup manager) and make the preview look-only; a start that can't go ahead
+// leaves the config alone (review 2, N3).
 func TestSwitchPointsTheOldCodeAtItsCopy(t *testing.T) {
-	cfg := &config.Config{DataDir: "/data"}
-	useSwitchCopy(cfg)
-	if cfg.DBPath() != filepath.Join("/data", oldDBName) || !api.LookOnly(cfg) {
-		t.Fatalf("%s", cfg.DBPath())
+	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
+	start := func() *config.Config {
+		cfg := &config.Config{DataDir: dir}
+		bm := database.NewBackupManager(filepath.Join(dir, oldDBName))
+		bm.SetCleanupWait(farFuture())
+		sw, err := switchFor(context.Background(), cfg, "3.2.0", switchNow, bm, noFetch)
+		if err != nil || sw.Unsafe != nil || sw.Outcome.Failed {
+			t.Fatalf("%v %+v %+v", err, sw.Unsafe, sw.Outcome)
+		}
+		_ = sw.Store.Close()
+		return cfg
+	}
+	for _, which := range []string{"converting", "later"} {
+		cfg := start()
+		if cfg.DBPath() != filepath.Join(dir, oldDBName) || !api.LookOnly(cfg) {
+			t.Fatalf("%s start: %s, look-only %v", which, cfg.DBPath(), api.LookOnly(cfg))
+		}
+	}
+	if err := os.Remove(filepath.Join(dir, oldDBName)); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{DataDir: dir}
+	sw, err := switchFor(context.Background(), cfg, "3.2.0", switchNow, database.NewBackupManager(filepath.Join(dir, oldDBName)), noFetch)
+	if err != nil || sw.Unsafe == nil || cfg.DBName != "" {
+		t.Fatalf("no copy: %v %+v %q", err, sw.Unsafe, cfg.DBName)
+	}
+	if sw.Store != nil {
+		_ = sw.Store.Close()
 	}
 }
 

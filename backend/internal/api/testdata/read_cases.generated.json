@@ -19023,6 +19023,7 @@
    "/backgrounds/folder-own.jpg": "/pictures/fa1e91cdb155ce922dbee0353ac71af455f9a0412b14bf44be34d83e20375aff.png",
    "/backgrounds/slide-one.jpg": "/pictures/2be8108d227160bd702a4657bd1ac0d4e33731b3de99e41b7b0a3a8b4f41abd8.png",
    "/backgrounds/slide-two.png": "/pictures/62401454be7152a887e918cec04fd0f6c079554e6b1cd3bc12caabc91472b90f.png",
+   "/backgrounds/tab-own.jpg": "/pictures/f001d580557bc1d21d1b586b688f04c6a6badb6ed349092dbdcac349d96d86e7.png",
    "/icons/nas.png": "/pictures/96f92400370d431411df761576ee3546820325f0aebcf0482721abefc4073f5b.png",
    "/icons/printer.png": "/pictures/00a26d424d3b55ad2650f46365b3e0f39953e0f0764af0e1c39424158964ba74.png",
    "/icons/router.svg": "/pictures/f905797afe7d3325cfc29168d585f71e07acd059b45cb59c916e6d00dd8e67ec.svg",
@@ -19052,6 +19053,11 @@
     "revision": 7,
     "tabs": [
      {
+      "background": {
+       "fit": "cover",
+       "type": "image",
+       "value": "/backgrounds/tab-own.jpg"
+      },
       "iconUrl": "/icons/tab-own.png",
       "id": "dev-t1",
       "name": "Main",
@@ -19247,6 +19253,11 @@
       "address": "/pictures/62401454be7152a887e918cec04fd0f6c079554e6b1cd3bc12caabc91472b90f.png",
       "name": "Uploaded Image 3",
       "ref": "yours:3"
+     },
+     {
+      "address": "/pictures/f001d580557bc1d21d1b586b688f04c6a6badb6ed349092dbdcac349d96d86e7.png",
+      "name": "Uploaded Image 4",
+      "ref": "yours:4"
      }
     ],
     "display": {
@@ -19283,6 +19294,11 @@
     "revision": 1,
     "tabs": [
      {
+      "background": {
+       "fit": "cover",
+       "kind": "picture",
+       "picture": "yours:4"
+      },
       "icon": "yours:1",
       "id": "dev-t1",
       "items": [
@@ -19430,6 +19446,11 @@
     "signedOutView": true,
     "tabs": [
      {
+      "background": {
+       "fit": "cover",
+       "type": "image",
+       "value": "/backgrounds/tab-own.jpg"
+      },
       "iconUrl": "/icons/tab-own.png",
       "id": "dev-t1",
       "name": "Main",
@@ -19619,6 +19640,10 @@
      {
       "address": "/pictures/62401454be7152a887e918cec04fd0f6c079554e6b1cd3bc12caabc91472b90f.png",
       "ref": "yours:3"
+     },
+     {
+      "address": "/pictures/f001d580557bc1d21d1b586b688f04c6a6badb6ed349092dbdcac349d96d86e7.png",
+      "ref": "yours:4"
      }
     ],
     "display": {
@@ -19652,6 +19677,11 @@
     "signedOutView": true,
     "tabs": [
      {
+      "background": {
+       "fit": "cover",
+       "kind": "picture",
+       "picture": "yours:4"
+      },
       "icon": "yours:1",
       "id": "dev-t1",
       "items": [

@@ -4,10 +4,14 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -56,6 +60,26 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 	}
 	if after := storedDocJSON(t, r.db); after != before {
 		t.Fatal("a refused change changed the data")
+	}
+	// Dismiss on a notice goes ahead (owner, 2026-11-30); it answers as it always does, never the look-only words.
+	w0 := httptest.NewRecorder()
+	h.ServeHTTP(w0, authedRequest(http.MethodPost, "/api/notices/no-such-notice/dismiss", nil, session, csrf))
+	if strings.Contains(w0.Body.String(), "look_only") {
+		t.Fatalf("dismiss: %d %s", w0.Code, w0.Body.String())
+	}
+	// A visitor's change is told only that HOPS isn't available, never about the preview (review 2, N9).
+	for _, p := range []string{"/api/runs", "/api/dashboards", "/api/settings/x"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, p, strings.NewReader("{}")))
+		var body map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &body)
+		if w.Code != http.StatusServiceUnavailable || len(body) != 2 || body["error"] != unavailableCode {
+			t.Fatalf("visitor %s: %d %s", p, w.Code, w.Body.String())
+		}
+	}
+	// No backup is cleaned up in the preview (review 2, N6).
+	if wait := r.backupManager.CleanupWait(); wait.Before(time.Now().AddDate(50, 0, 0)) {
+		t.Fatalf("clean-ups wait only until %v", wait)
 	}
 	// Reads go on; an export is refused, saying why.
 	if code, _, _ := getJSON(t, h, "/api/config?dashboard=", session); code != http.StatusOK {
@@ -115,4 +139,28 @@ func TestLookOnlyOldCodeFetchesNoOutsidePictures(t *testing.T) {
 		t.Fatal("the pass never fetches here")
 	}
 	_ = r
+}
+
+// In the preview, the missing-pictures notice says its actions are switched off; its list is capped, saying how
+// many more (review 2, N5, N10).
+func TestLookOnlyMissingPicturesNotice(t *testing.T) {
+	r, h, storeDB := tablesInstallCfg(t, "v32_dev.json", switchCopy)
+	files, _ := filepath.Glob(filepath.Join(r.config.DataDir, "pictures", "*"))
+	if len(files) < 4 {
+		t.Fatalf("%d picture files", len(files))
+	}
+	for _, f := range files {
+		if err := os.Remove(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func(n int) { picturesListed = n }(picturesListed)
+	picturesListed = 2
+	r.SetStore(storeDB)
+	_, body, _ := getJSON(t, h, "/api/config?dashboard=", loginTestUser(t, h))
+	text := jsonText(t, body["notices"])
+	if !strings.Contains(text, fmt.Sprintf("and %d more", len(files)-2)) || !strings.Contains(text, lookOnlyActionsOff) ||
+		strings.Contains(text, "..") {
+		t.Fatalf("%s", text)
+	}
 }

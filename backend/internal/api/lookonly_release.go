@@ -17,3 +17,5 @@ func LookOnly(*config.Config) bool { return false }
 func (r *Router) lookOnlyRefusal(*http.Request) *apiError { return nil }
 
 func (r *Router) lookOnlyNotice() (notice, bool) { return notice{}, false }
+
+func lookOnlyLine(*config.Config) string { return "" }

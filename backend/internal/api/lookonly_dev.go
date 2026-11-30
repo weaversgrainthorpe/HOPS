@@ -4,6 +4,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -21,14 +22,35 @@ import (
 // run (tenet 10: the store's upgrade made the one try).
 func LookOnly(cfg *config.Config) bool { return cfg != nil && cfg.DBName == store.SwitchCopy }
 
-// lookOnlyOpen are the changes the preview allows, by route: signing in and out, changing the password, and
-// Restart HOPS (it changes no data; owner, 2026-11-30).
-// Each later phase adds its own area's routes here, and only those (phase 3.2: saving dashboards, …).
+// lookOnlyOpen are the changes the preview allows, by route (a route ending in / covers the routes under it):
+// signing in and out, changing the password, Restart HOPS (it changes no data; owner, 2026-11-30) and
+// Dismiss on a notice (owner, 2026-11-30). Each later phase adds its own area's routes here, and only those
+// (phase 3.2: saving dashboards, …).
+//
+// What HOPS does by itself while running goes on: the status checks record their results, and a HOPS helper's
+// last-seen moment is recorded when it calls in. Those are HOPS running, not the admin changing things (owner,
+// 2026-11-30). The routine start-up backup and its clean-ups are skipped in the preview (main.go, NewRouter):
+// nothing changes to back up, and a clean-up would delete older backups; the safety backup before the upgrade
+// is still taken.
 var lookOnlyOpen = map[string]bool{
 	"/api/auth/login":           true,
 	"/api/auth/logout":          true,
 	"/api/auth/change-password": true,
 	"/api/restart":              true,
+	"/api/notices/":             true,
+}
+
+// lookOnlyOpenPath: the route at path is on lookOnlyOpen.
+func lookOnlyOpenPath(path string) bool {
+	if lookOnlyOpen[path] {
+		return true
+	}
+	for p := range lookOnlyOpen {
+		if strings.HasSuffix(p, "/") && strings.HasPrefix(path, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // lookOnlyReadsRefused are the reads the preview refuses too, each with its words: an export leaves HOPS as
@@ -43,6 +65,8 @@ const (
 	lookOnlyExportText = "This preview is look-only, so exports are switched off: an export would hold your data from " +
 		"before the move to the new storage, not the dashboards shown."
 	lookOnlyBannerText = "Look-only preview: changes are switched off while HOPS moves to its new storage."
+	// lookOnlyActionsOff ends a notice whose actions the preview refuses (review 2, N5).
+	lookOnlyActionsOff = "Changes are switched off in this look-only preview."
 )
 
 // lookOnlyRefusal is the refusal for req in the look-only preview, or nil when it may go ahead.
@@ -59,11 +83,19 @@ func (r *Router) lookOnlyRefusal(req *http.Request) *apiError {
 		}
 		return nil
 	}
-	if lookOnlyOpen[path] {
+	if lookOnlyOpenPath(path) {
 		return nil
 	}
 	return &apiError{status: http.StatusConflict, body: map[string]interface{}{
 		"error": "look_only", "status": http.StatusConflict, "detail": lookOnlyText}}
+}
+
+// lookOnlyLine is the line a notice naming actions adds in the look-only preview ("" outside it).
+func lookOnlyLine(cfg *config.Config) string {
+	if LookOnly(cfg) {
+		return lookOnlyActionsOff
+	}
+	return ""
 }
 
 // lookOnlyNotice is the admin's banner while the preview is look-only.

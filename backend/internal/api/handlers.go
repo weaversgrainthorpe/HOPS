@@ -393,9 +393,16 @@ func (r *Router) setSessionCookies(w http.ResponseWriter, req *http.Request, ses
 // trusted proxy cannot spoof those headers to get a fresh rate-limit bucket
 // per request and brute-force the login.
 func (r *Router) clientIP(req *http.Request) string {
+	return ClientIPBehind(req, r.trustedProxies)
+}
+
+// ClientIPBehind is the client address the sign-in's limit counts by, behind the trusted proxies (clientIP): the
+// one rule, shared with the safe-mode page's sign-in.
+func ClientIPBehind(req *http.Request, trusted []*net.IPNet) string {
+	isTrusted := func(ip string) bool { return ipIn(ip, trusted) }
 	remoteIP := remoteAddrIP(req.RemoteAddr)
 
-	if r.isTrustedProxy(remoteIP) {
+	if isTrusted(remoteIP) {
 		// Walk X-Forwarded-For from the right: each trusted proxy appends the
 		// address it received from, so the rightmost entry that is NOT a
 		// trusted proxy is the real client. The leftmost entries are whatever
@@ -407,7 +414,7 @@ func (r *Router) clientIP(req *http.Request) string {
 				if net.ParseIP(ip) == nil {
 					break // malformed: fall back to X-Real-IP / the proxy
 				}
-				if !r.isTrustedProxy(ip) {
+				if !isTrusted(ip) {
 					return ip
 				}
 			}
@@ -431,11 +438,16 @@ func remoteAddrIP(remoteAddr string) string {
 // isTrustedProxy reports whether ip falls within any configured
 // trusted-proxy CIDR range.
 func (r *Router) isTrustedProxy(ip string) bool {
+	return ipIn(ip, r.trustedProxies)
+}
+
+// ipIn: ip is in one of networks.
+func ipIn(ip string, networks []*net.IPNet) bool {
 	parsed := net.ParseIP(ip)
 	if parsed == nil {
 		return false
 	}
-	for _, network := range r.trustedProxies {
+	for _, network := range networks {
 		if network.Contains(parsed) {
 			return true
 		}

@@ -21,6 +21,7 @@
      "name": "Main",
      "order": 0,
      "iconUrl": "/icons/tab-own.png",
+     "background": {"type": "image", "value": "/backgrounds/tab-own.jpg", "fit": "cover"},
      "root": {
       "columns": 48,
       "children": [

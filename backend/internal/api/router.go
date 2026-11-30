@@ -345,14 +345,6 @@ func (rl *RateLimiter) Refund(ip string) {
 	}
 }
 
-// signInPerMinute is the sign-in's limit on tries a minute before the settings are read (the setting's own
-// default).
-const signInPerMinute = 20
-
-// NewSignInLimiter is the sign-in's limit on tries for the safe-mode page, which can't read the settings: the
-// normal sign-in's limiter at its default.
-func NewSignInLimiter() *RateLimiter { return NewRateLimiter(signInPerMinute, time.Minute) }
-
 // NewRouter creates a new API router with all routes configured. All
 // admin-tunable knobs (login rate limit, trusted proxies, etc.) come from
 // the settings service, not the static config — those are now configurable
@@ -362,7 +354,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	// settings service so it's always sane here).
 	rateLimit := settingsSvc.GetInt(settings.KeyAuthLoginRateLimitPerMin)
 	if rateLimit <= 0 {
-		rateLimit = signInPerMinute
+		rateLimit = 20
 	}
 
 	// The trusted proxy list. One that can't be read trusts no proxy, and an admin notice says so.
@@ -385,6 +377,10 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	// day, so its notice (how many would go) is seen first (Task 172). Until
 	// now (main.go) the clean-ups waited for the settings to be read.
 	backupManager.SetCleanupWait(firstCleanupAfterMove(settingsSvc.BackupCountMove()))
+	if LookOnly(cfg) {
+		// The look-only preview deletes no backup (lookonly_dev.go): its clean-ups wait for good.
+		backupManager.SetCleanupWait(time.Now().AddDate(100, 0, 0))
+	}
 
 	// The attic sweep reads what the running app references.
 	backupManager.SetLiveDB(db)
@@ -513,6 +509,9 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 // parseTrustedProxyCIDRs converts validated CIDR strings into IPNets. The
 // settings service has already rejected malformed entries via its validator,
 // so ParseCIDR is not expected to fail here.
+// ParseTrustedProxies is parseTrustedProxyCIDRs, for the safe-mode page's sign-in (main.go).
+func ParseTrustedProxies(cidrs []string) []*net.IPNet { return parseTrustedProxyCIDRs(cidrs) }
+
 func parseTrustedProxyCIDRs(cidrs []string) []*net.IPNet {
 	var out []*net.IPNet
 	for _, cidr := range cidrs {
