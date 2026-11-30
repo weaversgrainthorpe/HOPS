@@ -18,7 +18,7 @@ func hiddenEverywhere() *Dashboard {
 	d := sample()
 	d.Header = Header{LeftText: "Hi", TitleText: "Mine"} // the title shows the name: its own text is hidden
 	d.Background.Color, d.Background.Picture = "#000", "preset:network-grid.jpg"
-	d.Tabs[1].Background = &Background{Kind: BackgroundColour, Color: "#111", Fit: "cover", OverlayBlur: iptr(2),
+	d.Tabs[1].Background = &Background{Kind: BackgroundColour, Color: "#111", Fit: "cover",
 		Images: []string{"preset:data-center.jpg"}, Interval: iptr(9), Transition: "fade"}
 	f := d.Tabs[0].Items[2]
 	f.Icon = "mdi:folder"
@@ -59,7 +59,6 @@ func TestDropHiddenDropsWhatTheCheckRefuses(t *testing.T) {
 		`the "Two" tab's background: its time per picture (a colour background has none)`,
 		`the "Two" tab's background: its transition (a colour background has none)`,
 		`the "Two" tab's background: its fit (a colour background has none)`,
-		`the "Two" tab's background: its overlay (a colour background has none)`,
 		`the folder "F" on the "One" tab: its tab position (only a folder shape with a tab has one)`,
 		`the folder "F" on the "One" tab: its one size for its items (its items each keep their own size)`,
 		`the folder "F" on the "One" tab: its icon (it isn't shown anywhere`,

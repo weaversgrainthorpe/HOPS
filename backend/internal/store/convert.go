@@ -651,6 +651,10 @@ func (x *rd) int(k, table, column string) *int {
 
 // colour is key's colour in HOPS's one way (#rgb or #rrggbb, lower case): written another way it is
 // rewritten (listed); one HOPS can't read is removed (listed).
+// colourShownForNone is the colour HOPS 3.0 to 3.2 drew for a colour background with no colour (dark slate,
+// BackgroundLayer.svelte), chosen for it at the upgrade so it looks the same.
+const colourShownForNone = "#1e293b"
+
 func (x *rd) colour(k string) string { return x.colourOf(k, x.text(k)) }
 
 func (x *rd) colourOf(k, s string) string {
@@ -1374,7 +1378,15 @@ func (c *converter) background(x *rd, folder bool) *Background {
 	case "color":
 		out.Kind = BackgroundColour
 		b.place.Part = PartColourBackground // its value is "its colour" in the words
-		out.Color = b.colourOf("value", value)
+		if value == "" {
+			// No colour: the old page showed dark slate, so that colour is now chosen, and listed.
+			out.Color = colourShownForNone
+			ch := b.change(ChangeColourWritten, "value")
+			ch.Reason, ch.Old, ch.New = reasonColourFilled, "", colourShownForNone
+			c.note(ch)
+		} else {
+			out.Color = b.colourOf("value", value)
+		}
 		hide("images", reasonColourNoPictures, imgs)
 	case "image":
 		out.Kind = BackgroundPicture
@@ -1424,15 +1436,15 @@ func (c *converter) background(x *rd, folder bool) *Background {
 		hide("images", reasonUnknownKind, imgs)
 		return nil
 	}
+	// The overlay behind the tiles showed over every kind, a colour too (owner, 2026-11-30: "Allow it, with
+	// sliders"); only a picture has a fit.
 	if out.Kind == BackgroundColour {
-		for _, k := range []string{"fit", "overlayOpacity", "overlayBlur"} {
-			hide(k, reasonColourNoFit, b.take(k))
-		}
+		hide("fit", reasonColourNoFit, b.take("fit"))
 	} else {
 		out.Fit = b.choice("fit", "background_choices", "fit")
-		out.OverlayOpacity = b.float("overlayOpacity", "background_choices", "overlay_opacity")
-		out.OverlayBlur = b.int("overlayBlur", "background_choices", "overlay_blur")
 	}
+	out.OverlayOpacity = b.float("overlayOpacity", "background_choices", "overlay_opacity")
+	out.OverlayBlur = b.int("overlayBlur", "background_choices", "overlay_blur")
 	if out.Kind == BackgroundSlideshow {
 		out.Interval = b.int("interval", "background_choices", "slide_seconds")
 		switch t := b.text("transition"); {
@@ -1455,7 +1467,7 @@ func (c *converter) background(x *rd, folder bool) *Background {
 	}
 	switch {
 	case out.Kind == BackgroundColour && out.Color == "":
-		return nil // its colour couldn't be read (listed): what's behind shows
+		return nil // its colour couldn't be read (listed as dropped by colourOf): what's behind shows
 	case out.Kind == BackgroundPicture && out.Picture == "":
 		if value == "" {
 			hide("type", reasonNoPictureChosen, kind)

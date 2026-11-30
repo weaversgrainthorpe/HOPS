@@ -397,7 +397,6 @@ func TestCheckRefusals(t *testing.T) {
 		{"slideshow colour", func(d *Dashboard) { d.Background.Color = "#fff" }, "the dashboard \"Home\"'s background", "a slideshow has no colour"},
 		{"slideshow single picture", func(d *Dashboard) { d.Background.Picture = "preset:network-grid.jpg" }, "the dashboard \"Home\"'s background", "a slideshow has no single picture"},
 		{"colour fit", func(d *Dashboard) { folder(d).Background.Fit = "cover" }, `the folder "F" on the "One" tab's background`, "a colour background has no fit"},
-		{"colour overlay", func(d *Dashboard) { folder(d).Background.OverlayBlur = iptr(2) }, `the folder "F" on the "One" tab's background`, "a colour background has no overlay"},
 		{"picture with slides", func(d *Dashboard) {
 			d.Tabs[1].Background = &Background{Kind: BackgroundPicture, Picture: "preset:network-grid.jpg", Images: []string{"preset:data-center.jpg"}}
 		}, `the "Two" tab's background`, "a picture background has no slideshow pictures"},

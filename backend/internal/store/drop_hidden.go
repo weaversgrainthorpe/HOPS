@@ -100,15 +100,10 @@ func dropBackground(where string, b *Background, drop func(where, what string)) 
 			b.Transition, b.TransitionDuration = "", nil
 		}
 	}
-	if b.Kind == BackgroundColour {
-		if b.Fit != "" {
-			gone("fit")
-			b.Fit = ""
-		}
-		if b.OverlayOpacity != nil || b.OverlayBlur != nil {
-			gone("overlay")
-			b.OverlayOpacity, b.OverlayBlur = nil, nil
-		}
+	// A colour background keeps its overlay: it showed (owner, 2026-11-30: "Allow it, with sliders").
+	if b.Kind == BackgroundColour && b.Fit != "" {
+		gone("fit")
+		b.Fit = ""
 	}
 }
 

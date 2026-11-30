@@ -262,6 +262,7 @@ const (
 	reasonSlideshowOwn     = "slideshow-own"
 	reasonUnknownKind      = "unknown-background-kind"
 	reasonColourNoFit      = "colour-no-fit"
+	reasonColourFilled     = "colour-filled"
 	reasonNotSlideshow     = "not-slideshow"
 	reasonNoPictureChosen  = "no-picture-chosen"
 	reasonCheckOff         = "check-off"
@@ -316,7 +317,8 @@ var changeReasonWords = map[string]string{
 	reasonPictureOne:       "a picture background shows one picture",
 	reasonSlideshowOwn:     "a slideshow shows its own pictures",
 	reasonUnknownKind:      "the background's kind isn't one HOPS knows",
-	reasonColourNoFit:      "a colour background has no fit or overlay",
+	reasonColourNoFit:      "a colour background has no fit",
+	reasonColourFilled:     "it had no colour, so HOPS showed dark slate",
 	reasonNotSlideshow:     "only a slideshow moves from picture to picture",
 	reasonNoPictureChosen:  "it had no picture chosen",
 	reasonCheckOff:         "its status check was off",
@@ -459,6 +461,9 @@ func WordsFor(c Change) string {
 	case ChangeRounded:
 		return at + what + " was " + valueWords(c.Field, c.Old) + "; it must be a whole number, so it is now " + valueWords(c.Field, c.New)
 	case ChangeColourWritten:
+		if c.Reason == reasonColourFilled {
+			return at + what + " was empty, so HOPS showed dark slate; that colour is now chosen, so it looks the same"
+		}
 		return at + what + " was written in a form HOPS tidies; it looks the same"
 	case ChangeColourDropped:
 		return at + what + " couldn't be read, so it was removed (the default is used)"

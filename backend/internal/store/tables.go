@@ -342,8 +342,8 @@ func backgroundChoicesTable() Table {
 				"(dashboard_id IS NOT NULL) + (tab_id IS NOT NULL) + (folder_id IS NOT NULL) = 1"},
 			{"colour set exactly for a colour background", "(kind = 'colour') = (colour IS NOT NULL)"},
 			{"picture_id set exactly for a picture background", "(kind = 'picture') = (picture_id IS NOT NULL)"},
-			{"no fit or overlay on a colour background",
-				"kind <> 'colour' OR (fit IS NULL AND overlay_opacity IS NULL AND overlay_blur IS NULL)"},
+			// A colour background keeps its overlay: it showed (owner, 2026-11-30: "Allow it, with sliders").
+			{"no fit on a colour background", "kind <> 'colour' OR fit IS NULL"},
 			{"slide time and transition only on a slideshow",
 				"kind = 'slideshow' OR (slide_seconds IS NULL AND transition IS NULL AND transition_seconds IS NULL)"},
 		}}

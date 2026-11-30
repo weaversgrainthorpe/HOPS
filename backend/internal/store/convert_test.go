@@ -439,10 +439,10 @@ func (m *meaning) background(id string, raw any, now *Background) {
 			allowed[k] = true
 		}
 	}
+	// The overlay is kept on every kind (owner, 2026-11-30: "Allow it, with sliders"); only a picture has a fit.
+	allowed["overlayOpacity"], allowed["overlayBlur"] = true, true
 	if typ != "color" {
-		for _, k := range []string{"fit", "overlayOpacity", "overlayBlur"} {
-			allowed[k] = true
-		}
+		allowed["fit"] = true
 	}
 	nowField := map[string]any{"opacity": now.Opacity, "fit": now.Fit, "overlayOpacity": now.OverlayOpacity,
 		"overlayBlur": now.OverlayBlur, "interval": now.Interval, "transition": now.Transition,

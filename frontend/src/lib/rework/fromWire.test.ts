@@ -73,9 +73,9 @@ function tidy(v: unknown, key = '', pics: Pics = {}): unknown {
   if (key === 'background') {
     if (o.inherit === true) return undefined; // "use what's behind": no background of its own
     // Decision 4: what a kind doesn't use is dropped. A slideshow's own values on another kind, and a colour's
-    // fit and overlay.
+    // fit (its overlay showed, so it is kept: owner, 2026-11-30, "Allow it, with sliders").
     if (out.type !== 'slideshow') for (const k of ['images', 'interval', 'transition', 'transitionDuration']) delete out[k];
-    if (out.type === 'color') for (const k of ['fit', 'overlayOpacity', 'overlayBlur']) delete out[k];
+    if (out.type === 'color') delete out.fit;
     if (out.type === 'slideshow') delete out.value;
   }
   if (key === 'settings' && Object.keys(out).length === 0) return undefined;

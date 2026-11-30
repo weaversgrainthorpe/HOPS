@@ -338,8 +338,7 @@ func (c *checker) background(where string, b *Background) {
 		}
 		hidden("picture", b.Picture != "")
 		hidden("slideshow pictures", len(b.Images) > 0)
-		hidden("fit", b.Fit != "")
-		hidden("overlay", b.OverlayOpacity != nil || b.OverlayBlur != nil)
+		hidden("fit", b.Fit != "") // its overlay is its own (owner, 2026-11-30: "Allow it, with sliders")
 	case BackgroundPicture:
 		if b.Picture == "" {
 			c.add(w, "a picture background needs its picture", "")
