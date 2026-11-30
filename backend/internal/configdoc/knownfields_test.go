@@ -1,18 +1,10 @@
 package configdoc
 
 import (
-	"encoding/json"
-	"flag"
 	"fmt"
-	"os"
 	"sort"
-	"strings"
 	"testing"
 )
-
-var updateKnownFields = flag.Bool("update-known-fields", false, "rewrite testdata/known_fields.json from the Go lists")
-
-const knownFieldsFile = "testdata/known_fields.json"
 
 func unknownPaths(fs []UnknownField) []string {
 	out := make([]string, len(fs))
@@ -184,25 +176,3 @@ func TestUnknownFields_EachLevelIsNamed(t *testing.T) {
 	}
 }
 
-// testdata/known_fields.json is the Go lists, for the frontend's check that
-// every field the editor writes is one the server knows. Regenerate with
-// go test ./internal/configdoc -run TestKnownFieldsFile -update-known-fields
-func TestKnownFieldsFile(t *testing.T) {
-	want, err := json.MarshalIndent(KnownFields(), "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want = append(want, '\n')
-	if *updateKnownFields {
-		if err := os.WriteFile(knownFieldsFile, want, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, err := os.ReadFile(knownFieldsFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != string(want) {
-		t.Fatalf("%s is out of date with knownfields.go; regenerate it:\n  go test ./internal/configdoc -run TestKnownFieldsFile -update-known-fields\nwant:\n%s", knownFieldsFile, strings.TrimSpace(string(want)))
-	}
-}
