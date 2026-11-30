@@ -11,7 +11,10 @@ import OrderList from './OrderList.svelte';
 
 const ids = Array.from({ length: 1001 }, (_, i) => `t${i + 1}`);
 const said = () => document.querySelector('[aria-live="polite"][data-testid="tab-order-announce"]')!.textContent;
-const btn = (name: string) => screen.getByRole('button', { name });
+// Found by their markup, not by role: a role query works out the accessible name of every one of the
+// 1,001 rows' controls on each call, which made this test take seconds. What is checked is the same.
+const btn = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
+const tick = (id: string) => document.querySelector<HTMLInputElement>(`[data-tab-row="${id}"] input[type="checkbox"]`)!;
 
 describe('OrderList over 999 rows (rulebook 55: one number style)', () => {
   it('the move line, the row numbers and the ticked count are grouped', async () => {
@@ -19,11 +22,13 @@ describe('OrderList over 999 rows (rulebook 55: one number style)', () => {
       order: [...ids], saved: [...ids], names: new Map(ids.map((id) => [id, id])), noun: 'tab', rowAttr: 'data-tab-row',
       busy: false, problem: '', onSave: async () => {}, pageGuard: false
     });
-    await fireEvent.click(screen.getByRole('checkbox', { name: 't1' }));
+    await fireEvent.click(tick('t1'));
     await fireEvent.click(btn('Move ticked to bottom'));
     expect(said()).toBe('t1 moved to position 1,001 of 1,001.');
     expect(document.querySelector('[data-tab-row="t1"] .num')!.textContent).toBe('1,001');
-    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick all' }));
+    const tickAll = document.querySelector<HTMLLabelElement>('[data-tick-all]')!;
+    expect(tickAll.textContent?.trim()).toBe('Tick all');
+    await fireEvent.click(tickAll.querySelector('input')!);
     expect(screen.getByText('1,001 ticked')).toBeTruthy();
     await fireEvent.click(btn('Move ticked to bottom'));
     expect(said()).toBe('1,001 tabs moved to position 1 of 1,001.');
