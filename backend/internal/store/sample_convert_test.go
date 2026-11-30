@@ -27,12 +27,6 @@ func TestSampleConvertsWithNothingListed(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range conv.Changes {
-		// OPEN (R3.2b report, for the owner): the Sample's script tile "Restart Jellyfin" names a computer a fresh
-		// install hasn't paired, and the tables hold no script tile without a paired computer, so it is removed
-		// and listed. Whether the Sample keeps a script tile is the owner's call; nothing else may be listed.
-		if c.Kind == ChangeScriptNoComputer && c.ID == "s32-script" {
-			continue
-		}
 		t.Errorf("listed: %s", c.Words())
 	}
 }

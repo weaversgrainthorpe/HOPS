@@ -1269,18 +1269,6 @@
                       "size": "medium",
                       "type": "link",
                       "url": "ssh://admin@nas.lan"
-                    },
-                    {
-                      "action": "restart-jellyfin.sh",
-                      "computer": "media-server",
-                      "description": "Needs a helper",
-                      "icon": "mdi:script-text-play-outline",
-                      "id": "s32-script",
-                      "kind": "tile",
-                      "name": "Restart Jellyfin",
-                      "size": "medium",
-                      "type": "sshScript",
-                      "whenClicked": "confirm"
                     }
                   ]
                 },
@@ -1288,7 +1276,7 @@
                 "display": "expanded",
                 "id": "s32-ssh",
                 "kind": "folder",
-                "name": "SSH and scripts",
+                "name": "SSH",
                 "placement": {
                   "h": 9,
                   "w": 11,

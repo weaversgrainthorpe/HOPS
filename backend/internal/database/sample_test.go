@@ -225,7 +225,7 @@ func TestSample_ShowsFeatures(t *testing.T) {
 		t.Fatal(err)
 	}
 	shapes, contents, sizes, displays, opens := map[any]bool{}, map[any]bool{}, map[any]bool{}, map[any]bool{}, map[any]bool{}
-	nested, folderPicture, maxTiles, away, ssh, script := false, false, false, false, false, false
+	nested, folderPicture, maxTiles, away, ssh := false, false, false, false, false
 	configdoc.Walk(doc, func(_, _ configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
 		if n["kind"] == "folder" {
 			shapes[n["shape"]] = true
@@ -241,7 +241,6 @@ func TestSample_ShowsFeatures(t *testing.T) {
 		away = away || n[configdoc.AwayURLKey] != nil
 		u, _ := n["url"].(string)
 		ssh = ssh || strings.HasPrefix(u, "ssh://")
-		script = script || n["type"] == "sshScript"
 		return true
 	})
 	for _, s := range configdoc.FolderShapes {
@@ -267,8 +266,8 @@ func TestSample_ShowsFeatures(t *testing.T) {
 	if !nested || !displays["collapsed"] || !folderPicture || !maxTiles {
 		t.Errorf("want a nested folder, a closed folder, a folder picture and a folder with pages: nested=%v displays=%v picture=%v maxTiles=%v", nested, displays, folderPicture, maxTiles)
 	}
-	if !away || !ssh || !script {
-		t.Errorf("want a Home/Away tile, an SSH tile and a script tile: away=%v ssh=%v script=%v", away, ssh, script)
+	if !away || !ssh {
+		t.Errorf("want a Home/Away tile and an SSH tile: away=%v ssh=%v", away, ssh)
 	}
 	sample, _ := sampleDashes(t)
 	look := tabNamed(t, sample, "Look")
@@ -569,8 +568,6 @@ func TestSample_Regenerate(t *testing.T) {
 	}
 }
 
-// madeUpComputer is the script tile's computer: a made-up HOPS helper id, never a real machine.
-const madeUpComputer = "media-server"
 
 var (
 	urlInText   = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s"]+`)
@@ -634,16 +631,10 @@ func TestSample_NoPrivateTextAnywhere(t *testing.T) {
 		}
 	}
 	walk("sample", doc)
-	scripts := 0
+	// No script tile, so no computer name (owner, 2026-11-30: "Drop the script tile").
 	for _, n := range sampleNodes(t) {
 		if n["type"] == "sshScript" {
-			scripts++
-			if n["computer"] != madeUpComputer {
-				t.Errorf("script tile %v runs on %v, want the made-up %q", n["id"], n["computer"], madeUpComputer)
-			}
+			t.Errorf("script tile %v: the Sample has none, as a fresh install has no computer paired for one", n["id"])
 		}
-	}
-	if scripts == 0 {
-		t.Error("the sample has no script tile")
 	}
 }
