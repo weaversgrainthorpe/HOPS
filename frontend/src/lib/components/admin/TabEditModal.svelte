@@ -10,7 +10,7 @@
   import { backgroundSummary } from '../background/backgroundSummary';
   import { reducedMotion } from '$lib/stores/backgroundAnimation';
   import StatusCheckSetting from '../editor/StatusCheckSetting.svelte';
-  import { gateSetting, type GateSetting, type StatusContext } from '$lib/editor/statusChecks';
+  import { type GateSetting, type StatusContext } from '$lib/editor/statusChecks';
   import ColourBlock from '../editor/ColourBlock.svelte';
   import { textColourOn, type TextColorMode } from '$lib/utils/colorContrast';
   import { editTitle } from '$lib/utils/editTitle';
@@ -39,8 +39,8 @@
       name: string, icon?: string, iconUrl?: string, iconBgColor?: string, color?: string, opacity?: number,
       /** A background picked in this dialog: undefined = unchanged, null = removed. */
       background?: Background | null,
-      /** Status-check gate: undefined = unchanged, false = Disabled, null = Enabled (key removed). */
-      statusChecksEnabled?: boolean | null,
+      /** Stops the status checks of every tile on the tab: undefined = unchanged. */
+      stopsStatusChecks?: boolean,
       /** Undefined = Auto (the key removed). */
       textColor?: 'light' | 'dark',
       /** Undefined = the default, 1 (the key removed). */
@@ -53,12 +53,12 @@
     /** Move or copy this tab to another dashboard (the one Move or copy dialog: Task 18). */
     onMoveCopy?: () => void;
     /** The tab's stored status-check gate (missing = Enabled). */
-    tabStatusChecks?: unknown;
+    tabStopsStatusChecks?: boolean;
     /** The dashboard, so the status-check row can say when a gate above stops this one. */
     statusContext?: StatusContext;
   }
 
-  let { tabName, tabIcon, tabIconUrl, tabIconBgColor, tabColor, tabOpacity, tabTextColor, tabTextOpacity, tabIconOpacity, tabBackground, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, tabStatusChecks, statusContext }: Props = $props();
+  let { tabName, tabIcon, tabIconUrl, tabIconBgColor, tabColor, tabOpacity, tabTextColor, tabTextOpacity, tabIconOpacity, tabBackground, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, tabStopsStatusChecks = false, statusContext }: Props = $props();
   // Form state initialized from props (intentionally captures initial values)
   // svelte-ignore state_referenced_locally
   let name = $state(tabName);
@@ -82,7 +82,7 @@
   let textColor = $state<TextColorMode>(tabTextColor === 'light' || tabTextColor === 'dark' ? tabTextColor : 'auto');
   const textOn = $derived(textColourOn(color, textColor));
   // svelte-ignore state_referenced_locally
-  const initialStatus = gateSetting(tabStatusChecks);
+  const initialStatus: GateSetting = tabStopsStatusChecks ? 'disabled' : 'enabled';
   let statusSetting = $state<GateSetting>(initialStatus);
   let showBackgroundConfig = $state(false);
 
@@ -117,11 +117,8 @@
   function handleSave() {
     if (!name.trim()) return;
     const bg = stagedBackground ? (stagedBackground.value ?? null) : undefined;
-    // Only a changed choice is written (an untouched invalid value stays as stored).
-    const sc =
-      statusSetting !== initialStatus && statusSetting !== 'invalid'
-        ? statusSetting === 'disabled' ? false : null
-        : undefined;
+    // Only a changed choice is written.
+    const sc = statusSetting !== initialStatus ? statusSetting === 'disabled' : undefined;
     onSave(name.trim(), icon || undefined, iconUrl || undefined, iconBgColor, color, opacity, bg, sc, textColor === 'auto' ? undefined : textColor, textOpacity, iconOpacity);
   }
 

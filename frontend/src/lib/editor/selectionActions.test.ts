@@ -585,7 +585,7 @@ describe('Status checks for the selection', () => {
       if (n.id === 't3') return { ...n, type: 'note', url: '' } as unknown as LayoutNode;
       if (n.id === 't4') return { ...n, type: 'sshScript', url: '' } as unknown as LayoutNode;
       if (n.id === 't5') return { ...n, url: '' } as unknown as LayoutNode;
-      if (n.id === 'F' && extra.gateOff) return { ...n, statusChecksEnabled: false } as unknown as LayoutNode;
+      if (n.id === 'F' && extra.gateOff) return { ...n, stopsStatusChecks: true } as unknown as LayoutNode;
       return n;
     });
     return d;
@@ -651,7 +651,7 @@ describe('Status checks for the selection', () => {
     expect(r.set).toBe(3);
     for (const id of ['u1', 'u2', 'g1']) expect(checkOf(r.dashboard, id)?.enabled).toBe(true);
     // The folders' own Enabled/Disabled is left alone.
-    expect((nodeIn(r.dashboard, 'F') as unknown as { statusChecksEnabled?: boolean }).statusChecksEnabled).toBeUndefined();
+    expect((nodeIn(r.dashboard, 'F') as FolderNode).stopsStatusChecks).toBeUndefined();
 
     const t = collectToasts();
     expect(await setStatusChecksForSelection(['F', 't2'], true)).toBe(true);

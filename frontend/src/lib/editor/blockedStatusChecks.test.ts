@@ -6,13 +6,13 @@ const tile = (id: string, enabled?: unknown, extra: Record<string, unknown> = {}
   kind: 'tile', id, name: id.toUpperCase(), type: 'link', url: `https://${id}.lan/`,
   ...(enabled === undefined ? {} : { statusCheck: { type: 'http', enabled } }), ...extra
 });
-const folder = (id: string, children: unknown[], gate?: unknown) => ({
-  kind: 'folder', id, name: id.toUpperCase(), ...(gate === undefined ? {} : { statusChecksEnabled: gate }), content: { children }
+const folder = (id: string, children: unknown[], gate?: boolean) => ({
+  kind: 'folder', id, name: id.toUpperCase(), ...(gate === false ? { stopsStatusChecks: true } : {}), content: { children }
 });
 const dash = (id: string, children: unknown[], opts: { gate?: unknown; tabGate?: unknown } = {}) => ({
   id, name: `Dash ${id}`, path: `/${id}`, revision: 1,
   ...(opts.gate === undefined ? {} : { settings: { statusChecksEnabled: opts.gate } }),
-  tabs: [{ id: `${id}-t`, name: 'Main', ...(opts.tabGate === undefined ? {} : { statusChecksEnabled: opts.tabGate }), root: { columns: 24, children } }]
+  tabs: [{ id: `${id}-t`, name: 'Main', ...(opts.tabGate === false ? { stopsStatusChecks: true } : {}), root: { columns: 24, children } }]
 }) as unknown as LayoutDashboard;
 
 describe('findBlocked', () => {
@@ -39,11 +39,6 @@ describe('findBlocked', () => {
     expect(findBlocked([dash('d', [tile('a', true)], { gate: true })])).toEqual([]);
     expect(findBlocked([dash('d', [tile('a', true)], { gate: null })])).toEqual([]);
     expect(findBlocked([dash('d', [tile('a', true, { type: 'note' }), tile('b', true, { url: '' })], { gate: false })])).toEqual([]);
-  });
-
-  it('a wrong-typed gate is reported as what blocks the tile', () => {
-    const rows = findBlocked([dash('d', [folder('f', [tile('a', true)], 'yes')])]);
-    expect(rows[0].blockedBy).toMatchObject({ source: 'invalid', sourceId: 'f', name: 'F' });
   });
 
   it('a tile whose own setting is wrong-typed is listed, even under open gates', () => {

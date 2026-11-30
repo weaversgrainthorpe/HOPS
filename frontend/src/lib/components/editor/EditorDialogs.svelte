@@ -95,10 +95,10 @@
       return;
     }
     // A new folder: a picked background is set on it (null = removed = no key).
-    const { background, statusChecksEnabled, ...rest } = fields;
+    const { background, stopsStatusChecks, ...rest } = fields;
     const node = {
       ...blankFolder(), ...rest, ...(background ? { background } : {}),
-      ...(statusChecksEnabled === false ? { statusChecksEnabled } : {})
+      ...(stopsStatusChecks ? { stopsStatusChecks } : {})
     } as FolderNode;
     if (addNode(node, dlg.to ?? { tabId }, dlg.cell)) close();
   }

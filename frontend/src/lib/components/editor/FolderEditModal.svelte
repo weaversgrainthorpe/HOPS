@@ -13,8 +13,8 @@
     | 'tabPosition' | 'size' | 'contentSize' | 'minimisedIcon' | 'itemSizing'
   > & {
     background?: Background | null;
-    /** Status-check gate: false = Disabled, null = Enabled (key removed), absent = unchanged. */
-    statusChecksEnabled?: boolean | null;
+    /** Stops the status checks of every tile inside it: absent = unchanged. */
+    stopsStatusChecks?: boolean;
   };
 </script>
 
@@ -30,7 +30,7 @@
   import Modal from '../shared/Modal.svelte';
   import ActionButton from '../shared/ActionButton.svelte';
   import StatusCheckSetting from './StatusCheckSetting.svelte';
-  import { gateSetting, type GateSetting, type StatusContext } from '$lib/editor/statusChecks';
+  import { type GateSetting, type StatusContext } from '$lib/editor/statusChecks';
   import { FOLDER_SHAPES, TAB_POSITIONS, hasTab, isFolderShape, sizeOf } from '$lib/layout/geometry';
   import { deriveFolderColours } from '$lib/layout/folderColours';
   import { NO_OWN_ICON_NOTE } from '$lib/layout/folderIcon';
@@ -166,7 +166,7 @@
     'folder-outline': 'Folder (outlined)', 'folder-cartoon': 'Folder (cartoon)', 'folder-open': 'Folder (open flap)'
   };
   // svelte-ignore state_referenced_locally
-  const initialStatus = gateSetting(folder.statusChecksEnabled);
+  const initialStatus: GateSetting = folder.stopsStatusChecks === true ? 'disabled' : 'enabled';
   let statusSetting = $state<GateSetting>(initialStatus);
   let showIconEditor = $state(false);
   let problem = $state('');
@@ -261,10 +261,8 @@
       size,
       contentSize,
       ...(stagedBackground ? { background: stagedBackground.value ?? null } : {}),
-      // Only a changed choice is written (an untouched invalid value stays as stored).
-      ...(statusSetting !== initialStatus && statusSetting !== 'invalid'
-        ? { statusChecksEnabled: statusSetting === 'disabled' ? false : null }
-        : {})
+      // Only a changed choice is written.
+      ...(statusSetting !== initialStatus ? { stopsStatusChecks: statusSetting === 'disabled' } : {})
     });
   }
 </script>

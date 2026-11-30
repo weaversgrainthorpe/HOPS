@@ -64,12 +64,6 @@
 
   function blockText(b: Block): string {
     const name = context ? contextGateName(context, b) : undefined;
-    if (b.source === 'invalid') {
-      const where = name ?? 'a level above'; // never an id
-      return isTile
-        ? `Not checked: the status check setting of ${where} can't be read. Open it and choose On or Off.`
-        : `The status check setting of ${where} can't be read, so this setting has no effect. Open it and choose On or Off.`;
-    }
     const place = gatePlace(b.source, name);
     return isTile
       ? `Not checked: status checks are Off ${place}`
@@ -101,10 +95,10 @@
     <p class="row-text warn {note}" role="alert">
       {#if isTile}
         This setting can't be read, so this tile is not checked. Choose On or Off to fix it.
-      {:else if level === 'dashboard'}
-        This setting can't be read, so it is treated as On. Choose On or Off to fix it.
       {:else}
-        This setting can't be read, so no tile in this {level} is checked. Choose On or Off to fix it.
+        <!-- Only a dashboard's own gate (read from Edit dashboard › Settings) can be unreadable; a tab's or
+             folder's is a yes/no the server sends. -->
+        This setting can't be read, so it is treated as On. Choose On or Off to fix it.
       {/if}
     </p>
   {/if}

@@ -63,7 +63,7 @@ function home(): LayoutDashboard {
   return {
     id: 'd', name: 'Home', path: '/home', revision: 4,
     tabs: [{ id: 't', name: 'Main', root: { columns: 24, children: [
-      { kind: 'folder', id: 'f', name: 'Media', statusChecksEnabled: false, content: { children: [
+      { kind: 'folder', id: 'f', name: 'Media', stopsStatusChecks: true, content: { children: [
         tile('plex', 'Plex', 'http://plex.example.lan'),
         tile('plex2', 'Plex 2', 'http://plex.example.lan/')
       ] } }

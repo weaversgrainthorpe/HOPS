@@ -86,7 +86,7 @@ const radio = (name: 'On' | 'Off') => screen.getByRole('radio', { name }) as HTM
 
 describe('tile dialog: On / Off', () => {
   it('a tile with no setting is Off and asks nothing of the server; there is no Inherit', async () => {
-    withF1({ statusChecksEnabled: false } as Partial<FolderNode>);
+    withF1({ stopsStatusChecks: true });
     await show({ kind: 'tile', id: 'x' });
     expect(screen.getByRole('group', { name: 'Status check' })).toBeInTheDocument();
     expect(radio('Off').checked).toBe(true);
@@ -111,7 +111,7 @@ describe('tile dialog: On / Off', () => {
 
   it('On names the outermost Disabled gate: the folder under an Enabled dashboard, Settings above all', async () => {
     base = { override: null, global: true };
-    withF1({ statusChecksEnabled: false } as Partial<FolderNode>, { statusCheck: { type: 'http', enabled: true } });
+    withF1({ stopsStatusChecks: true }, { statusCheck: { type: 'http', enabled: true } });
     await show({ kind: 'tile', id: 'x' });
     expect(radio('On').checked).toBe(true);
     expect(await screen.findByText('Not checked: status checks are Off for folder F1')).toBeInTheDocument();
@@ -169,28 +169,28 @@ describe('folder dialog: Enabled / Disabled', () => {
     expect(await screen.findByText('Status checks are Off for dashboard Home, so this setting has no effect')).toBeInTheDocument();
   });
 
-  it('Disabled saves statusChecksEnabled: false with its hint (one undo step); Enabled removes the key', async () => {
+  it('Off saves stopsStatusChecks: true with its hint (one undo step); On removes the key', async () => {
     base = { override: null, global: true };
     withF1();
     await show({ kind: 'folder', id: 'f1' });
     await fireEvent.click(radio('Off'));
     expect(screen.getByText('No tile in this folder is checked, whatever its own setting.')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect((nodeIn(draft(), 'f1') as FolderNode).statusChecksEnabled).toBe(false);
+    expect((nodeIn(draft(), 'f1') as FolderNode).stopsStatusChecks).toBe(true);
     const stack = get(session)!.undo.length;
 
     editorDialog.set({ kind: 'folder', id: 'f1' });
     await tick();
     await fireEvent.click(radio('On'));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(nodeIn(draft(), 'f1')).not.toHaveProperty('statusChecksEnabled');
+    expect(nodeIn(draft(), 'f1')).not.toHaveProperty('stopsStatusChecks');
     expect(get(session)!.undo.length).toBe(stack + 1);
     expect(mutations()).toHaveLength(0);
   });
 
-  it('a stored true reads as Enabled', async () => {
+  it('a stored false reads as On', async () => {
     base = { override: null, global: true };
-    withF1({ statusChecksEnabled: true } as Partial<FolderNode>);
+    withF1({ stopsStatusChecks: false });
     await show({ kind: 'folder', id: 'f1' });
     expect(radio('On').checked).toBe(true);
   });
@@ -252,42 +252,28 @@ describe('tab dialog: Enabled / Disabled', () => {
     await fireEvent.click(radio('Off'));
     expect(screen.getByText('No tile in this tab is checked, whatever its own setting.')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(onSave.mock.calls[0][7]).toBe(false);
+    expect(onSave.mock.calls[0][7]).toBe(true);
   });
 
-  it('Enabled on a Disabled tab returns null (remove the key)', async () => {
+  it('On for a tab that stops its checks says it no longer stops them (false)', async () => {
     const onSave = vi.fn();
-    render(TabEditModal, { tabName: 'Main', tabStatusChecks: false, statusContext: ctx, onSave, onCancel: vi.fn() });
+    render(TabEditModal, { tabName: 'Main', tabStopsStatusChecks: true, statusContext: ctx, onSave, onCancel: vi.fn() });
     expect(radio('Off').checked).toBe(true);
     await fireEvent.click(radio('On'));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(onSave.mock.calls[0][7]).toBeNull();
+    expect(onSave.mock.calls[0][7]).toBe(false);
   });
 
-  it('editTab: false sets the key, null or true remove it, undefined leaves it (draft, undoable)', () => {
+  it('editTab: true stops the checks, false removes the key, undefined leaves it (draft, undoable)', () => {
     setLayout([home()]);
     startSession();
-    expect(editTab('t1', { name: 'Main', statusChecksEnabled: false })).toBe(true);
-    expect(draft().tabs[0].statusChecksEnabled).toBe(false);
+    expect(editTab('t1', { name: 'Main', stopsStatusChecks: true })).toBe(true);
+    expect(draft().tabs[0].stopsStatusChecks).toBe(true);
     expect(editTab('t1', { name: 'Main' })).toBe(true);
-    expect(draft().tabs[0].statusChecksEnabled).toBe(false);
-    expect(editTab('t1', { name: 'Main', statusChecksEnabled: null })).toBe(true);
-    expect(draft().tabs[0]).not.toHaveProperty('statusChecksEnabled');
+    expect(draft().tabs[0].stopsStatusChecks).toBe(true);
+    expect(editTab('t1', { name: 'Main', stopsStatusChecks: false })).toBe(true);
+    expect(draft().tabs[0]).not.toHaveProperty('stopsStatusChecks');
     undo();
-    expect(draft().tabs[0].statusChecksEnabled).toBe(false);
-    expect(editTab('t1', { name: 'Main', statusChecksEnabled: true })).toBe(true);
-    expect(draft().tabs[0]).not.toHaveProperty('statusChecksEnabled');
-  });
-});
-
-describe('an invalid stored value', () => {
-  it('is said so, no choice is pre-selected, and Save keeps the stored value untouched', async () => {
-    withF1({ statusChecksEnabled: 'yes' } as unknown as Partial<FolderNode>);
-    await show({ kind: 'folder', id: 'f1' });
-    expect(screen.getByText(/^\s*This setting can't be read, so no tile in this folder is checked/)).toBeInTheDocument();
-    expect(radio('On').checked || radio('Off').checked).toBe(false);
-    await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    await waitFor(() => expect(get(editorDialog)).toBeNull());
-    expect((nodeIn(draft(), 'f1') as FolderNode).statusChecksEnabled).toBe('yes');
+    expect(draft().tabs[0].stopsStatusChecks).toBe(true);
   });
 });

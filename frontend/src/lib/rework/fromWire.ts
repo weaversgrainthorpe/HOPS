@@ -128,7 +128,7 @@ type Pics = ReturnType<typeof pictureAddresses>;
 
 function tabFromWire(t: Tab, pics: Pics): Obj {
   const out: Obj = { id: t.id, name: t.name, ...lookFromWire(t, pics, false) };
-  if (t.stopsStatusChecks) out.statusChecksEnabled = false;
+  if (t.stopsStatusChecks) out.stopsStatusChecks = true;
   const bg = backgroundFromWire(t.background, pics);
   if (bg) out.background = bg;
   out.root = { columns: 48, children: (t.items ?? []).map((it) => itemFromWire(it, pics)) };
@@ -218,7 +218,7 @@ function folderFromWire(it: Item, pics: Pics): Obj {
   }
   if (f.maxTiles) out.maxTiles = { ...f.maxTiles };
   out.showTitle = f.showTitle;
-  if (f.stopsStatusChecks) out.statusChecksEnabled = false;
+  if (f.stopsStatusChecks) out.stopsStatusChecks = true;
   const bg = backgroundFromWire(f.background, pics);
   if (bg) out.background = bg;
   if (it.placement) out.placement = { x: it.placement.x, y: it.placement.y, w: it.placement.w ?? 0, h: it.placement.h ?? 0 };
@@ -325,7 +325,7 @@ function lookToWire(n: Obj, what: string, tile: boolean): Look {
 function tabToWire(t: Obj, dropped: string[]): Tab {
   const name = typeof t.name === 'string' ? t.name : '';
   const where = `the "${name}" tab`;
-  const out: Tab = { id: String(t.id ?? ''), name, ...lookToWire(t, where, false), stopsStatusChecks: t.statusChecksEnabled === false, items: [] };
+  const out: Tab = { id: String(t.id ?? ''), name, ...lookToWire(t, where, false), stopsStatusChecks: t.stopsStatusChecks === true, items: [] };
   const bg = backgroundToWire(t.background as Obj | undefined, where, dropped);
   if (bg) out.background = bg;
   const kids = ((t.root as Obj | undefined)?.children ?? []) as Obj[];
@@ -348,7 +348,7 @@ function itemToWire(n: Obj, tab: string, onTab: boolean, dropped: string[]): Ite
     out.kind = 'folder';
     Object.assign(out, lookToWire(n, where, false));
     if (onTab && p) out.placement = { x: Number(p.x ?? 0), y: Number(p.y ?? 0), w: Number(p.w ?? 0), h: Number(p.h ?? 0) };
-    const f: Folder = { open: n.display === 'expanded', showTitle: n.showTitle !== false, stopsStatusChecks: n.statusChecksEnabled === false, items: [] };
+    const f: Folder = { open: n.display === 'expanded', showTitle: n.showTitle !== false, stopsStatusChecks: n.stopsStatusChecks === true, items: [] };
     for (const k of ['contentSize', 'itemSizing', 'shape', 'tabPosition', 'minimisedIcon'] as const) {
       if (typeof n[k] === 'string' && n[k]) f[k] = n[k] as string;
     }

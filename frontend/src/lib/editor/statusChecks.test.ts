@@ -9,13 +9,13 @@ import type { LayoutDashboard } from '$lib/types/layout';
 describe('gatesAbove', () => {
   const base = (global: boolean, dashboard: boolean) => ({ dashboardId: 'd', global, dashboard });
   it('all Enabled: null (allowed)', () => {
-    expect(gatesAbove(base(true, true), { id: 't', statusChecksEnabled: true }, [{ id: 'f0', statusChecksEnabled: null }])).toBeNull();
+    expect(gatesAbove(base(true, true), { id: 't', stopsStatusChecks: false }, [{ id: 'f0' }])).toBeNull();
   });
   it('names the outermost Disabled gate and counts the rest', () => {
-    expect(gatesAbove(base(false, false), { id: 't', statusChecksEnabled: false }, [{ id: 'f0', statusChecksEnabled: false }])).toEqual({
+    expect(gatesAbove(base(false, false), { id: 't', stopsStatusChecks: true }, [{ id: 'f0', stopsStatusChecks: true }])).toEqual({
       source: 'global', sourceId: '', more: 3
     });
-    expect(gatesAbove(base(true, true), { id: 't' }, [{ id: 'f0', statusChecksEnabled: false }, { id: 'f1', statusChecksEnabled: false }])).toEqual({
+    expect(gatesAbove(base(true, true), { id: 't' }, [{ id: 'f0', stopsStatusChecks: true }, { id: 'f1', stopsStatusChecks: true }])).toEqual({
       source: 'folder', sourceId: 'f0', more: 1
     });
   });
@@ -23,9 +23,9 @@ describe('gatesAbove', () => {
     expect(gatesAbove(base(true, false), null, [], true)).toBeNull();
     expect(gatesAbove(base(false, false), null, [], true)).toEqual({ source: 'global', sourceId: '', more: 0 });
   });
-  it('unknown base: undefined, unless an invalid gate already decides', () => {
+  it('unknown base: undefined, never a guess', () => {
     expect(gatesAbove(null, { id: 't' }, [])).toBeUndefined();
-    expect(gatesAbove(null, { id: 't', statusChecksEnabled: 'no' }, [])).toEqual({ source: 'invalid', sourceId: 't', more: 0 });
+    expect(gatesAbove(null, { id: 't', stopsStatusChecks: true }, [])).toBeUndefined();
   });
 });
 

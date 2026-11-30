@@ -20,7 +20,7 @@ const tile = (id: string, enabled?: unknown) => ({
   ...(enabled === undefined ? {} : { statusCheck: { type: 'http', enabled } })
 });
 const folder = (id: string, children: unknown[], gate?: boolean) => ({
-  kind: 'folder', id, name: id.toUpperCase(), ...(gate === undefined ? {} : { statusChecksEnabled: gate }), content: { children }
+  kind: 'folder', id, name: id.toUpperCase(), ...(gate === false ? { stopsStatusChecks: true } : {}), content: { children }
 });
 const dash = (id: string, name: string, children: unknown[], gate?: boolean) => ({
   id, name, path: `/${id}`, position: 0, revision: 2, 

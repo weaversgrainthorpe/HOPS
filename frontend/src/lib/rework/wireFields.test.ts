@@ -81,10 +81,10 @@ const todaysFolder: Required<FolderNode> = {
   kind: 'folder', id: 'f', name: 'n', description: '', icon: 'mdi:home', iconUrl: '', iconBgColor: '#000', color: '#000', opacity: 1,
   textOpacity: 1, iconOpacity: 1, textColor: 'auto', display: 'expanded', size: 'medium', contentSize: 'medium', shape: 'rounded',
   tabPosition: 'left', minimisedIcon: 'contents9', itemSizing: 'one', maxTiles: { cols: 4, rows: 3 }, showTitle: true,
-  background: todaysBackground, placement: todaysPlacement,
+  background: todaysBackground, placement: todaysPlacement, stopsStatusChecks: true,
   content: { columns: 48, children: [{ ...tile('link'), placement: undefined }, blankTile() as unknown as Obj] as never }
 };
-const todaysTab: Required<LayoutTab> = { id: 't', name: 'n', background: todaysBackground,
+const todaysTab: Required<LayoutTab> = { id: 't', name: 'n', background: todaysBackground, stopsStatusChecks: true,
   root: { ...container, children: [tile('link'), tile('note'), tile('sshScript'), todaysFolder, blankFolder()] as never } };
 // partial and signedOutView: per-request marks, never sent in a save (saveDashboardV3 refuses either).
 const todaysDashboard: Omit<Required<LayoutDashboard>, 'partial' | 'signedOutView'> = {

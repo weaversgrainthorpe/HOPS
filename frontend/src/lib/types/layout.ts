@@ -94,6 +94,8 @@ export interface FolderNode {
   /** What it shows when closed: its items' icons 2 × 2 ('contents') or 3 × 3 ('contents9'), or a folder icon ('own': its own icon, else a plain folder icon). Missing = 'contents'. */
   minimisedIcon?: FolderMinimisedIcon;
   showTitle?: boolean;
+  /** Stops the status checks of every tile inside it (decision 7). Absent = no. */
+  stopsStatusChecks?: boolean;
   /** Folder background; missing or inherit form = none of its own. */
   background?: Background;
   /** On a tab only (its open box); a folder inside a folder has none. */
@@ -119,6 +121,8 @@ export interface LayoutTab {
   name: string;
   /** Tab background; missing or inherit form = the dashboard's shows. */
   background?: Background;
+  /** Stops the status checks of every tile on it (decision 7). Absent = no. */
+  stopsStatusChecks?: boolean;
   root: Container;
   [k: string]: unknown;
 }

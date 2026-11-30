@@ -7,9 +7,9 @@
  * Only tiles are checked. A tile is On (statusCheck.enabled true) or Off (false, null or absent).
  * Everything above a tile is a gate, Enabled or Disabled: the global setting, the dashboard, the
  * tab, then its folders (outermost first). A tile is checked when it is On and every gate on its
- * path is Enabled. A gate's statusChecksEnabled false is Disabled; true, null or absent is Enabled.
- * A wrong-typed value on the tile, a folder or the tab makes the tile unchecked with source
- * "invalid" naming that level.
+ * path is Enabled. A tab or folder with stopsStatusChecks is Disabled (decision 7); the dashboard's own
+ * gate is its settings.statusChecksEnabled false. A wrong-typed value on the tile makes it unchecked with
+ * source "invalid".
  */
 import type { FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
 import type { ContainerRef } from './treeOps';
@@ -38,9 +38,9 @@ export interface DashboardBase {
 export type TileSetting = 'on' | 'off' | 'invalid';
 export type GateSetting = 'enabled' | 'disabled' | 'invalid';
 
-type Level = { id?: unknown; statusChecksEnabled?: unknown; statusCheck?: unknown };
+type Level = { id?: unknown; stopsStatusChecks?: boolean };
 
-/** A dashboard, tab or folder gate: false is Disabled; true, null and absent are Enabled. */
+/** The dashboard's own gate as Edit dashboard › Settings reads it: false is Disabled; true, null and absent are Enabled. */
 export function gateSetting(v: unknown): GateSetting {
   if (v === undefined || v === null || v === true) return 'enabled';
   if (v === false) return 'disabled';
@@ -69,22 +69,9 @@ export function dashboardBase(dashboardId: string, override: unknown, global: bo
 
 const idOf = (o: Level | null | undefined): string => (typeof o?.id === 'string' ? o.id : '');
 
-/** A wrong-typed tab or folder gate on the path, the most specific first; null when there is none. */
-function invalidGate(tab: Level | null, folders: Level[]): Resolution | null {
-  for (let i = folders.length - 1; i >= 0; i--) {
-    if (gateSetting(folders[i].statusChecksEnabled) === 'invalid') {
-      return { on: false, source: 'invalid', sourceId: idOf(folders[i]) };
-    }
-  }
-  if (tab && gateSetting(tab.statusChecksEnabled) === 'invalid') {
-    return { on: false, source: 'invalid', sourceId: idOf(tab) };
-  }
-  return null;
-}
-
 /** What stops the checks below a level. `more` counts the other Disabled gates on the path. */
 export interface Block {
-  source: GateLevel | 'invalid';
+  source: GateLevel;
   sourceId: string;
   more: number;
 }
@@ -100,15 +87,13 @@ export function gatesAbove(
   folders: Level[],
   skipDashboard = false
 ): Block | null | undefined {
-  const inv = invalidGate(tab, folders);
-  if (inv) return { source: 'invalid', sourceId: inv.sourceId, more: 0 };
   if (!base) return undefined;
   const closed: { source: GateLevel; sourceId: string }[] = [];
   if (!base.global) closed.push({ source: 'global', sourceId: '' });
   if (!skipDashboard && !base.dashboard) closed.push({ source: 'dashboard', sourceId: base.dashboardId });
-  if (tab && gateSetting(tab.statusChecksEnabled) === 'disabled') closed.push({ source: 'tab', sourceId: idOf(tab) });
+  if (tab?.stopsStatusChecks === true) closed.push({ source: 'tab', sourceId: idOf(tab) });
   for (const f of folders) {
-    if (gateSetting(f.statusChecksEnabled) === 'disabled') closed.push({ source: 'folder', sourceId: idOf(f) });
+    if (f.stopsStatusChecks === true) closed.push({ source: 'folder', sourceId: idOf(f) });
   }
   return closed.length ? { ...closed[0], more: closed.length - 1 } : null;
 }

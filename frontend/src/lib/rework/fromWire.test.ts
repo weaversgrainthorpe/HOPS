@@ -177,7 +177,7 @@ describe('the read adapter (removed in 3.2b)', () => {
     // The one it can't draw is kept for the save (imageRefs), which the renderer doesn't read.
     expect(d.background).toEqual({ type: 'slideshow', images: ['/pictures/bb.jpg', '/presets/a.jpg'], imageRefs: ['yours:2', 'preset:a.jpg', 'yours:9'] });
     const [a, b, c, s] = d.tabs[0].root.children;
-    expect(d.tabs[0].statusChecksEnabled).toBe(false);
+    expect(d.tabs[0].stopsStatusChecks).toBe(true);
     expect(a).toMatchObject({ iconUrl: '/pictures/aa.png', placement: { x: 0, y: 0, w: 4, h: 4 } });
     expect(b).toMatchObject({ iconUrl: '/api/icons/dashboard/plex.svg', placement: { w: 8, h: 8 },
       statusCheck: { enabled: true, upCodes: '200-299, 404' } });
@@ -211,6 +211,11 @@ function named(today: Obj, wire: Obj): Obj {
   // A dashboard with no address gets /<its id> (listed: "no address").
   if (!today.path && wire.path === `/${today.id}`) today.path = wire.path;
   const fix = (n: Obj) => {
+    // Phase 3.2b step 4: a tab's or folder's gate is held as the server sends it (stopsStatusChecks).
+    if ((n.root || n.kind === 'folder') && n.statusChecksEnabled === false) {
+      delete n.statusChecksEnabled;
+      n.stopsStatusChecks = true;
+    }
     // HOPS 3.0.0's own name for a cross-fade (listed: an old name).
     if (n.background?.transition === 'fade') n.background.transition = 'crossfade';
     // A built-in icon of a set this HOPS doesn't have is removed and listed; the generic icon shows.

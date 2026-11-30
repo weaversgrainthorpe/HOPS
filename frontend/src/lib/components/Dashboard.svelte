@@ -87,7 +87,7 @@
     /** Auto (missing), Light or Dark: the one text rule, as tiles and folders. */
     textColor?: TextColorMode;
     background?: Background;
-    statusChecksEnabled?: unknown;
+    stopsStatusChecks?: boolean;
   }
   // The tabs shown: the draft's while editing (added/renamed/reordered tabs live there), else the saved ones.
   // Edit mode on before this dashboard's draft is ready (arriving here in edit mode, the session still
@@ -594,7 +594,7 @@
   function tabFields(
     name: string, icon?: string, iconUrl?: string, iconBgColor?: string, color?: string, opacity?: number,
     background?: Background | null,
-    statusChecksEnabled?: boolean | null,
+    stopsStatusChecks?: boolean,
     textColor?: 'light' | 'dark',
     textOpacity?: number,
     iconOpacity?: number
@@ -602,7 +602,7 @@
     return {
       name, icon, iconUrl, iconBgColor, color, opacity, textColor, textOpacity, iconOpacity,
       ...(background !== undefined ? { background } : {}),
-      ...(statusChecksEnabled !== undefined ? { statusChecksEnabled } : {})
+      ...(stopsStatusChecks !== undefined ? { stopsStatusChecks } : {})
     };
   }
 
@@ -1011,7 +1011,7 @@
       tabTextOpacity={t.textOpacity}
       tabIconOpacity={t.iconOpacity}
       tabBackground={t.background}
-      tabStatusChecks={t.statusChecksEnabled}
+      tabStopsStatusChecks={t.stopsStatusChecks === true}
       statusContext={tabStatusContext}
       onSave={(...args) => handleUpdateTab(t.id, ...args)}
       onCancel={closeTabDialog}

@@ -481,9 +481,9 @@ export function editFolder(
   id: string, fields: Omit<Partial<FolderNode>, 'background'> & { background?: Background | null }
 ): boolean {
   // background: undefined = unchanged, null = removed (a picker choice staged in the dialog).
-  // statusChecksEnabled: undefined = unchanged, false = Disabled, null or true = Enabled (the key is removed).
-  const { background: rawBackground, statusChecksEnabled, display: rawDisplay, ...rest } = fields as {
-    background?: Background | null; statusChecksEnabled?: boolean | null; display?: FolderNode['display']
+  // stopsStatusChecks: undefined = unchanged.
+  const { background: rawBackground, stopsStatusChecks, display: rawDisplay, ...rest } = fields as {
+    background?: Background | null; stopsStatusChecks?: boolean; display?: FolderNode['display']
   } & Record<string, unknown>;
   const background = plain(rawBackground);
   const display = plain(rawDisplay);
@@ -493,8 +493,8 @@ export function editFolder(
     let next = withoutFields(updateNode(dd, id, patch as Partial<LayoutNode>), id, cleared);
     if (display !== undefined) next = setFolderDisplay(next, id, display);
     if (background !== undefined) next = folderWithBackground(next, id, background ?? undefined);
-    if (statusChecksEnabled !== undefined) {
-      next = mapNode(next, id, (f) => withStatusChecks(f, statusChecksEnabled) as LayoutNode);
+    if (stopsStatusChecks !== undefined) {
+      next = mapNode(next, id, (f) => withStatusChecks(f, stopsStatusChecks) as LayoutNode);
     }
     // A larger contents size needs a larger smallest open box, and a shape change needs room
     // for its tab (a box below the tab-aware minimum): grown here, neighbours pushed, in this
@@ -737,8 +737,8 @@ export interface TabFields {
   textColor?: 'light' | 'dark';
   /** A background picked in the dialog: undefined = unchanged, null = removed. */
   background?: Background | null;
-  /** Status-check gate: undefined = unchanged, false = Disabled, null or true = Enabled (key removed). */
-  statusChecksEnabled?: boolean | null;
+  /** Stops the status checks of every tile on it: undefined = unchanged. */
+  stopsStatusChecks?: boolean;
 }
 
 function tabPatch(f: TabFields): Partial<LayoutTab> {
@@ -749,11 +749,11 @@ function tabPatch(f: TabFields): Partial<LayoutTab> {
   return patch;
 }
 
-/** A tab or folder with its status-check gate: Disabled is stored as false; Enabled removes the key. */
-function withStatusChecks<T extends object>(o: T, v: boolean | null): T {
+/** A tab or folder with its status-check gate: stopping is stored as true; not stopping as no key. */
+function withStatusChecks<T extends object>(o: T, stops: boolean): T {
   const next = { ...o } as Record<string, unknown>;
-  if (v === false) next.statusChecksEnabled = false;
-  else delete next.statusChecksEnabled;
+  if (stops) next.stopsStatusChecks = true;
+  else delete next.stopsStatusChecks;
   return next as T;
 }
 
@@ -773,8 +773,8 @@ function applyTabFields(d: LayoutDashboard, tabId: string, f: TabFields): Layout
       })
     };
   }
-  if (f.statusChecksEnabled !== undefined) {
-    const v = f.statusChecksEnabled;
+  if (f.stopsStatusChecks !== undefined) {
+    const v = f.stopsStatusChecks;
     named = { ...named, tabs: named.tabs.map((t) => (t.id === tabId ? withStatusChecks(t, v) : t)) };
   }
   return named;
