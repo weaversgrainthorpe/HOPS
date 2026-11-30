@@ -434,8 +434,8 @@ func (df *DataFolder) readBackups() error {
 			}
 			b.reason, b.upgradeTo = backupBeforeUpgrade, own[2]
 		} else if m := oldBackupName.FindStringSubmatch(name); m != nil {
-			// The released HOPS named it in the computer's own zone: with no zone known, the file's time is used
-			// and that is said as it is (the name itself is fine).
+			// The released HOPS named it in the computer's own zone: with no zone known, the file's saved date is
+			// used and that is said as it is (the name itself is fine).
 			if zone := computerZone(); zone == "" {
 				b.timeFrom = reasonZoneUnknown
 			} else if ms, ok := hopstime.ParseOldLocalStampIn(m[1], zone); ok { // the zone decided here (W16)
@@ -451,7 +451,7 @@ func (df *DataFolder) readBackups() error {
 			}
 		}
 		if b.madeAt == 0 {
-			b.madeAt = info.ModTime().UTC().UnixMilli()
+			b.madeAt = backupSavedDate(info) // the owner's named exception (old_moments.go, W7)
 			if b.timeFrom == "" {
 				b.timeFrom = reasonTimeFromFile
 			}

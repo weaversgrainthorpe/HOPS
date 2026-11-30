@@ -274,11 +274,11 @@ func TestDataFolderListedFileMissing(t *testing.T) {
 	if n := count(t, run.db, `SELECT count(*) FROM backgrounds`) + count(t, run.db, `SELECT count(*) FROM icons`); n != 0 {
 		t.Fatalf("%d rows for pictures that aren't there", n)
 	}
-	if w := run.words(ChangeListPictureMissing); !strings.Contains(w, `Your backgrounds: "Gone" (/backgrounds/gone.jpg) wasn't in HOPS's data folder`) ||
-		!strings.Contains(w, `Your icons: "Lost" (/icons/lost.png)`) {
+	if w := run.words(ChangeListPictureMissing); w != `Your icons: "Lost" (the file "lost.png" in HOPS's old icons folder) wasn't there, so it was removed | `+
+		`Your backgrounds: "Gone" (the file "gone.jpg" in HOPS's old backgrounds folder) wasn't there, so it was removed` {
 		t.Fatalf("%q", w)
 	}
-	if w := run.words(ChangePictureUseLost); !strings.Contains(w, `The icon category "Mine" used a picture (/icons/lost.png) that was removed`) {
+	if w := run.words(ChangePictureUseLost); !strings.Contains(w, `The icon category "Mine" used a picture (the file "lost.png" in HOPS's old icons folder) that was removed`) {
 		t.Fatalf("%q", w)
 	}
 	wantRows(t, run.db, `SELECT kind || ' ' || address || ' ' || reason FROM removed_pictures ORDER BY kind`,
@@ -1107,7 +1107,8 @@ func TestDataFolderRefusedFilesHaveNoPlan(t *testing.T) {
 		t.Fatalf("plan %+v", run.plan)
 	}
 	w := run.words(ChangePictureUnusable)
-	if !strings.Contains(w, `(/icons/clip.webm) isn't a picture HOPS can use`) || !strings.Contains(w, `(/icons/empty.png) was an empty file`) {
+	if w != `The tile "A" on the "Main" tab of the dashboard "Home": its icon (the file "clip.webm" in HOPS's old icons folder) isn't a picture HOPS can use, so it was removed; it now shows HOPS's generic icon | `+
+		`The tile "E" on the "Main" tab of the dashboard "Home": its icon (the file "empty.png" in HOPS's old icons folder) was an empty file, so it was removed; it now shows HOPS's generic icon` {
 		t.Fatalf("%q", w)
 	}
 	if got := run.of(ChangeFileNotKept); len(got) != 0 {

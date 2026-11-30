@@ -425,7 +425,7 @@ func isFingerprint(s string) bool {
 // (backup-count-v1) aren't carried.
 func (c *oldConv) onceRecords() error {
 	for _, r := range c.d.rows["settings_once"] {
-		if !releasedOnceIDs[r.text("id")] {
+		if releasedOnceIDs[r.text("id")] == "" {
 			continue
 		}
 		if _, err := MarkDoneOnce(c.ctx, c.q, r.text("id"), c.moment(r.text("applied_at"), "settings_once", r.text("id"))); err != nil {

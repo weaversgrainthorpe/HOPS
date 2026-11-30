@@ -46,7 +46,8 @@ const (
 	// ChangeBackupNotRecorded: a backup file (Old) HOPS couldn't list as a backup (Reason why); it stays in
 	// the backups folder.
 	ChangeBackupNotRecorded = "backup-not-recorded"
-	// ChangeBackupTime: a backup (Old) whose name's time couldn't be read: its file's time is used.
+	// ChangeBackupTime: a backup (Old) whose name's time couldn't be read: its file's saved date is used (the owner's
+	// named exception, old_moments.go).
 	ChangeBackupTime = "backup-time"
 	// ChangeFileNotCarried: a file or folder (Old its name; Field the folder it is in, "" the data folder) that
 	// no released HOPS wrote there: not carried. With Count: that many, Old naming the first few.
@@ -170,7 +171,7 @@ func folderWords(c Change) (string, bool) {
 	file := refInBrackets(c.New)
 	switch c.Kind {
 	case ChangeListPictureMissing:
-		return listWords(c.Field) + ": " + name + file + " wasn't in HOPS's data folder, so it was removed", true
+		return listWords(c.Field) + ": " + name + missingWords(c.New) + ", so it was removed", true
 	case ChangeListPictureMerged:
 		return listWords(c.Field) + ": " + name + " was exactly the same picture as " + quotedText(textOf(c.New)) +
 			", so they are now one entry, " + quotedText(textOf(c.New)), true
@@ -194,7 +195,6 @@ func folderWords(c Change) (string, bool) {
 	case ChangePictureUseLost:
 		return listWords(c.Field) + " " + name + " used a picture" + file + " that was removed, so it shows HOPS's generic icon", true
 	case ChangeFileNotKept:
-		folder := map[string]string{"icons": "icons", "backgrounds": "backgrounds"}[c.Field]
 		why := "nothing used it"
 		switch c.Reason {
 		case reasonNotAFile:
@@ -202,7 +202,7 @@ func folderWords(c Change) (string, bool) {
 		case reasonNotAPicture:
 			why = "it isn't a picture HOPS can use"
 		}
-		return "The file " + name + " in HOPS's old " + folder + " folder wasn't kept, because " + why, true
+		return upperFirst(oldFileWords(c.Field+"/"+textOf(c.Old))) + " wasn't kept, because " + why, true // one wording (tenet 12)
 	case ChangeOldVersionUnusable:
 		return "An older version of a picture kept for your backups was damaged, so it wasn't kept; restoring a " +
 			"backup that used it lists that picture as missing", true
@@ -268,10 +268,9 @@ func folderWords(c Change) (string, bool) {
 	case ChangeBackupTime:
 		if c.Reason == reasonZoneUnknown {
 			return "HOPS doesn't know which time zone this computer was in when the older HOPS named the backup " + name +
-				", so it uses the time the backup's file was last changed", true
+				", " + backupSavedDateWords, true
 		}
-		return "The backup " + name + "'s name holds no time HOPS can read, so it uses the time the backup's file " +
-			"was last changed", true
+		return "HOPS couldn't read a time in the name of the backup " + name + ", " + backupSavedDateWords, true
 	}
 	return "", false
 }

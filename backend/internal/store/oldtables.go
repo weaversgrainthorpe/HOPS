@@ -79,8 +79,9 @@ var oldTables = []oldTable{
 }
 
 // releasedOnceIDs are the one-time records a released HOPS wrote in settings_once (git show
-// v3.1.0:backend/internal/settings/settings.go, line 324: defaultMoveID); a 3.2 build's own aren't carried.
-var releasedOnceIDs = map[string]bool{"upload-defaults-v3": true}
+// v3.1.0:backend/internal/settings/settings.go, line 324: defaultMoveID), each with what it did as the admin
+// knows it (its id is for Details only, R4); a 3.2 build's own aren't carried.
+var releasedOnceIDs = map[string]string{"upload-defaults-v3": "HOPS's one-time change to the upload size limits"}
 
 // expectedOldTables are the tables each form always has and whose absence matters, so a missing one is
 // listed (R2: "can't find it" is said, never taken as "it held nothing").
@@ -423,14 +424,14 @@ func (c *oldConv) secrets() error {
 	return nil
 }
 
-// moment is an old stored moment in milliseconds; the upgrade's time when it can't be read, said (table and
-// name: whose date it was).
+// moment is an old stored moment in milliseconds; when it can't be read, the one rule (old_moments.go): the
+// upgrade's time, said (table and name: whose date it was).
 func (c *oldConv) moment(s, table, name string) int64 {
 	if ms, ok := oldMoment(s); ok {
 		return ms
 	}
 	c.note(Change{Kind: ChangeEntryFixed, Field: table, Old: name, New: s, Reason: reasonDateUnreadable})
-	return c.now
+	return unreadableMoment(c.now)
 }
 
 // notCarried says what isn't carried (R2): the sign-ins (everyone signs in again), Discovery's scans

@@ -477,7 +477,7 @@ func WordsFor(c Change) string {
 	case ChangePictureMerged:
 		return at + pictureWhat(c.Field) + " was the same picture as " + quotedText(textOf(c.New)) + ", so HOPS uses that one"
 	case ChangePictureMissing:
-		return at + pictureWhat(c.Field) + refInBrackets(c.Old) + " wasn't in HOPS's data folder, so it was removed; " + showsNow(c)
+		return at + pictureWhat(c.Field) + missingWords(c.Old) + ", so it was removed; " + showsNow(c)
 	case ChangePictureUnusable:
 		why := "isn't a picture HOPS can use"
 		switch c.Reason {
@@ -615,12 +615,27 @@ func refShort(s string) string {
 	return trunc(s)
 }
 
+// refInBrackets is a picture's address in brackets as the admin knows it: a file of HOPS's old icons or
+// backgrounds folder in the one wording of the upgrade's file lines (oldFileWords, tenet 12), another address as
+// written, and nothing for a picture kept inside the data. The raw address is in Details only (R4).
 func refInBrackets(v any) string {
 	s := textOf(v)
 	if s == "" || isDataAddress(s) {
 		return ""
 	}
+	if rel, ok := oldFolderFile(s); ok {
+		return " (" + oldFileWords(rel) + ")"
+	}
 	return " (" + trunc(s) + ")"
+}
+
+// missingWords is a picture that wasn't found, in brackets as refInBrackets names it: a file of HOPS's old
+// folders "wasn't there"; any other address "wasn't in HOPS's data folder".
+func missingWords(v any) string {
+	if _, ok := oldFolderFile(textOf(v)); ok {
+		return refInBrackets(v) + " wasn't there"
+	}
+	return refInBrackets(v) + " wasn't in HOPS's data folder"
 }
 
 // opacityFields read as percents (one number style, tenet 12).

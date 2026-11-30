@@ -179,6 +179,9 @@ func oldWords(c Change) (string, bool) {
 		entry = "an entry"
 	}
 	named := func() string {
+		if w := releasedOnceIDs[textOf(c.Old)]; c.Field == "settings_once" && w != "" {
+			return "the record of " + w // a one-time step by what it did, never its id (R4)
+		}
 		if n := textOf(c.Old); n != "" {
 			return entry + " " + quotedText(n)
 		}

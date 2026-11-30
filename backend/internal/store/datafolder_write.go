@@ -103,16 +103,15 @@ func (df *DataFolder) Write(ctx context.Context, tx *sql.Tx, add *Adder, old *Ol
 // fromFolder is the old file an address names in the data folder ("/icons/a.png", "/backgrounds/b.jpg"),
 // or nil; named is false when the address isn't one of the data folder's.
 func (df *DataFolder) fromFolder(address string) (f *oldFile, named bool) {
-	a := pathOf(address)
-	for _, d := range []struct {
-		prefix string
-		files  map[string]*oldFile
-	}{{"/" + oldIconsDir + "/", df.icons}, {"/" + oldBackgroundsDir + "/", df.bgFiles}} {
-		if name, ok := strings.CutPrefix(a, d.prefix); ok && name != "" && !strings.ContainsAny(name, `/\`) {
-			return d.files[name], true
-		}
+	rel, ok := oldFolderFile(address)
+	if !ok {
+		return nil, false
 	}
-	return nil, false
+	dir, name, _ := strings.Cut(rel, "/")
+	if dir == oldIconsDir {
+		return df.icons[name], true
+	}
+	return df.bgFiles[name], true
 }
 
 // refKey names the picture at address in list once, however the old data wrote it: a picture of HOPS's own

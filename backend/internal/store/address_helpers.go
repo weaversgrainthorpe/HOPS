@@ -18,6 +18,18 @@ func pathOf(address string) string {
 	return a
 }
 
+// oldFolderFile is the file of HOPS's old icons or backgrounds folder an address names ("/icons/a.png" is
+// "icons/a.png", its path in the data folder), without its ?… or #… ending; false for any other address.
+func oldFolderFile(address string) (rel string, ok bool) {
+	a := pathOf(address)
+	for _, dir := range []string{oldIconsDir, oldBackgroundsDir} {
+		if name, cut := strings.CutPrefix(a, "/"+dir+"/"); cut && name != "" && !strings.ContainsAny(name, `/\`) {
+			return dir + "/" + name, true
+		}
+	}
+	return "", false
+}
+
 // The removed-pictures reasons (RemovalReasons) the conversion gives by name.
 const (
 	removalMissing    = "missing"
