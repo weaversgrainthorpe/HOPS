@@ -189,8 +189,14 @@ describe('dashboard writes', () => {
     const r = await saveDashboardV3('a', withHeader, 3, { settings: { statusCheckIntervalMinutes: 5 } });
     const [, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
     expect(JSON.parse(init.body as string).dashboard.settings).toEqual({ statusCheckIntervalMinutes: 5 });
-    expect(r.warning).toBe('HOPS left out settings that are hidden or switched off: the dashboard "' + (dash.name ?? '') +
-      '": its header\'s left text (it was hidden). Saved. HOPS left out settings that other choices hide, so they no longer apply: x.');
+    // One sentence, one wording, starting "Saved." (3.2a review #4).
+    expect(r.warning).toBe('Saved. HOPS left out settings that other choices hide, so they no longer apply: the dashboard "' + (dash.name ?? '') +
+      '": its header\'s left text (it was hidden); x.');
+    // Only this page's drops, with another note from HOPS after them.
+    respond(200, { revision: 5, warning: 'HOPS made no backup before this change.' });
+    const r2 = await saveDashboardV3('a', withHeader, 4);
+    expect(r2.warning).toBe('Saved. HOPS left out settings that other choices hide, so they no longer apply: the dashboard "' + (dash.name ?? '') +
+      '": its header\'s left text (it was hidden). HOPS made no backup before this change.');
   });
 
   it('a fresh document in the wire form is read as today\'s', async () => {

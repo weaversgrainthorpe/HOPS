@@ -296,6 +296,21 @@ describe('the edit lease', () => {
 		expect(get(session)?.draft.tabs[0].root.children[0].name).toBe('changed');
 	});
 
+	it('a refused save says "Not saved" once, whatever HOPS\'s own words lead with (3.2a review #3)', async () => {
+		await enableEditMode();
+		edit();
+		const err = vi.spyOn(toast, 'error');
+		vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('Not saved: HOPS can\'t read what this page sent. Reload the page.'));
+		expect(await save()).toBe('error');
+		expect(err).toHaveBeenLastCalledWith('Not saved: HOPS can\'t read what this page sent. Reload the page.');
+		vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('Couldn\'t save the dashboard, nothing was changed: the tile "A" has no name.'));
+		expect(await save()).toBe('error');
+		expect(err).toHaveBeenLastCalledWith('Couldn\'t save the dashboard, nothing was changed: the tile "A" has no name.');
+		vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('disk full'));
+		expect(await save()).toBe('error');
+		expect(err).toHaveBeenLastCalledWith('Not saved: disk full');
+	});
+
 	it('Delete and the Edit dashboard dialog\'s Save (Settings › Dashboards) don\'t add a second message', async () => {
 		vi.mocked(api.deleteDashboard).mockRejectedValue(new EditLeaseError(WORDS));
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(new EditLeaseError(WORDS));

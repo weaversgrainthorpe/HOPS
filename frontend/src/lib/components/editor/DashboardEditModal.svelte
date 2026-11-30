@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorReasonInline } from '$lib/utils/errors';
+  import { errorReasonInline, notSaved } from '$lib/utils/errors';
   /**
    * The one dashboard dialog: Name (name and address), Header, Background and Settings, with one
    * Save and one Cancel. It opens from edit mode (the toolbar's Dashboard button) and from Settings ›
@@ -224,10 +224,7 @@
         sent = await saveDashboardDetails(dashboardId, { header: nextHeader, background: bg.value, newItemSize: itemSize, ...details, settings });
       } catch (e) {
         // The store has toasted it too; here it stays in view, and the dialog keeps the changes.
-        const why = e instanceof ConflictError
-          ? CHANGED_ELSEWHERE
-          : errorReasonInline(e).replace(/^Not saved:\s*/i, '');
-        problem = `Not saved: ${why}.`;
+        problem = notSaved(`${e instanceof ConflictError ? CHANGED_ELSEWHERE : errorReasonInline(e)}.`);
         return;
       }
       if (!sent) toast.info('Nothing to save: no changes were made.');

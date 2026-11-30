@@ -55,6 +55,15 @@ export function endSentence(s: string): string {
 }
 
 /**
+ * A refused or failed save, said once: "Not saved: <reason>", or HOPS's own words alone when they already
+ * say it wasn't saved ("Not saved: …", "Couldn't save …"), never "Not saved: Not saved: …".
+ */
+export function notSaved(reason: string): string {
+  const r = reason.trim();
+  return /^(not saved\b|couldn't save\b)/i.test(r) ? r : `Not saved: ${r}`;
+}
+
+/**
  * "<lead>: <reason>", or the reason alone when it already says the lead, so a message from HOPS that
  * names what failed isn't said twice ("Couldn't load the icons: Couldn't load the icons").
  */

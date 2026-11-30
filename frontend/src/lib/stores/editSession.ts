@@ -24,7 +24,7 @@ import {
 } from './config';
 import { confirm, confirmChoice } from './confirmModal';
 import { toast } from './toast';
-import { logError, errorReason } from '$lib/utils/errors';
+import { logError, errorReason, notSaved } from '$lib/utils/errors';
 import { NOT_EDITING } from '$lib/editor/editWords';
 
 // Edit session (Tenet 5).
@@ -947,7 +947,7 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
   const sent = s.draft;
   try {
     // The dashboard's own settings changed in the draft (Edit dashboard › Settings) go in the same
-    // write: the server ignores the dashboard's `settings` field and takes these changes instead.
+    // write, inside the dashboard tree (its `settings`), with these changes applied.
     const settings = settingsChanges(s.saved, sent);
     // The session's own lease token: its lease never refuses its own save (another browser's does).
     const leaseToken = editLeaseToken(s.dashboardId);
@@ -997,7 +997,7 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
     if (error instanceof EditLeaseError) {
       // Another browser is editing it now: the banner says who and since when; the draft is kept.
       leaseLost.set({ dashboardId: s.dashboardId, message: error.message });
-      toast.error(`Not saved: ${error.message}`);
+      toast.error(notSaved(error.message));
       return 'error';
     }
     if (httpStatusOf(error) === 404) {
@@ -1013,7 +1013,7 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
       // second toast saying the same: Task 74).
       if (!get(parkedState)) toast.error('You were signed out, so your changes were not saved. Sign in again (the gear, top right), then save.');
     } else {
-      toast.error(`Not saved: ${errorReason(error)}`);
+      toast.error(notSaved(errorReason(error)));
     }
     return 'error';
   }

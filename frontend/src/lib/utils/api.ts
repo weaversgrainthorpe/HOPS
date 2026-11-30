@@ -890,6 +890,9 @@ export async function reorderDashboards(order: string[]): Promise<{ warning?: st
   return { ...warningOf(resp), ...freshOf(resp) };
 }
 
+/** How HOPS's save answer starts its list of what the save left out (decision 4; backend droppedWords). */
+const LEFT_OUT_LEAD = 'Saved. HOPS left out settings that other choices hide, so they no longer apply: ';
+
 /**
  * Revision-checked save of one dashboard (an edit session's draft): PUT /api/dashboards/{id} with
  * `{format, dashboard, revision}`, the dashboard in the new wire form (design §4.1), turned from this page's
@@ -932,11 +935,15 @@ export async function saveDashboardV3(
   if (!resp || typeof resp.revision !== 'number') {
     throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
   }
-  const notes = [
-    ...(wire.dropped.length ? [`HOPS left out settings that are hidden or switched off: ${wire.dropped.join('; ')}.`] : []),
-    ...(typeof resp.warning === 'string' && resp.warning ? [resp.warning] : [])
-  ];
-  return { revision: resp.revision, ...(notes.length ? { warning: notes.join(' ') } : {}), ...freshOf(resp) };
+  // What this page left out joins HOPS's own list of what the save left out: one sentence, one wording.
+  let warning = typeof resp.warning === 'string' ? resp.warning : '';
+  if (wire.dropped.length) {
+    const mine = wire.dropped.join('; ');
+    warning = warning.startsWith(LEFT_OUT_LEAD)
+      ? `${LEFT_OUT_LEAD}${mine}; ${warning.slice(LEFT_OUT_LEAD.length)}`
+      : `${LEFT_OUT_LEAD}${mine}.${warning ? ` ${warning}` : ''}`;
+  }
+  return { revision: resp.revision, ...(warning ? { warning } : {}), ...freshOf(resp) };
 }
 
 /**
