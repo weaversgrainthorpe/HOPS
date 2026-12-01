@@ -550,3 +550,27 @@ func TestConvertScriptTileWithNoPairedComputer(t *testing.T) {
 		t.Fatalf("%q", said)
 	}
 }
+
+// The two old values the e2e can't seed any more (a save refuses both): a tab colour HOPS can't read, and a
+// folder slideshow's 99 s transition. The upgrade removes the one and brings the other inside its limits, and
+// lists each (step 17 rulings, 2026-12-01): never silently.
+func TestConvertTabColourAndFolderTransitionAreListed(t *testing.T) {
+	doc := doc3(t, folder3("f", "0", `"background": {"type": "slideshow", "images": ["/presets/network-grid.jpg"],
+		"transition": "flip", "transitionDuration": 99}`,
+		`{"id": "k", "kind": "tile", "type": "link", "name": "K", "url": "https://k.example.com"}`), "")
+	doc["dashboards"].([]any)[0].(map[string]any)["tabs"].([]any)[0].(map[string]any)["color"] = "bluish"
+	got := mustConvert(t, doc, nil)
+	if c := dash(t, got).Tabs[0].Color; c != "" {
+		t.Fatalf("the tab's colour %q, want none", c)
+	}
+	if c := changeOf(t, got, "t", "color"); c.Kind != ChangeColourDropped || c.Old != "bluish" {
+		t.Fatalf("the tab's colour change: %+v", c)
+	}
+	bg := itemOf(t, got, "f").Folder.Background
+	if bg == nil || bg.TransitionDuration == nil || *bg.TransitionDuration != 5 {
+		t.Fatalf("the folder's slideshow: %+v", bg)
+	}
+	if c := changeOf(t, got, "f", "transitionDuration"); c.Kind != ChangeClamped || c.Old != 99.0 || c.New != 5.0 {
+		t.Fatalf("the transition change: %+v", c)
+	}
+}
