@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, deleteDashboardsNamed, setSetting, storeFolderBox } from '../helpers';
+import { deleteDashboardsNamed, readDashboard, seedDashboard, setSetting, storeFolderBox } from '../helpers';
+import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // In a real browser: Settings › Dashboards › Blocked status checks lists the tiles that are On but
 // stopped by a Disabled dashboard, tab or folder, names the outermost one ("+N more" for the rest)
@@ -7,55 +8,34 @@ import { getCsrfToken, deleteDashboardsNamed, setSetting, storeFolderBox } from 
 // dashboards only, deleted afterwards; the global setting is put back.
 
 const PAGE = '/settings/dashboards/blocked-status-checks';
-const placement = (x: number, y: number, w = 2, h = 2) => ({ x, y, w, h });
-const nulls = { statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null };
-
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
+// ordered list with no placements; a tab or folder whose status checks are Disabled stops them (stopsStatusChecks).
 async function setup(page: Page, context: BrowserContext, names: string[]) {
   const p = `bs${Date.now().toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const on = { type: 'http', enabled: true, interval: 60 };
-  const tile = (key: string, name: string, extra: Record<string, unknown> = {}) => ({
-    id: id(key), kind: 'tile', type: 'link', name, url: `https://${key}.${p}.example.lan/`, icon: 'mdi:lan',
-    openMode: 'newtab', size: 'medium', order: 0, ...extra
+  const tile = (key: string, name: string, extra: Partial<WireItem> = {}, statusCheck = false): WireItem => ({
+    id: id(key), kind: 'link', name, icon: 'mdi:lan', link: { url: `https://${key}.${p}.example.lan/`, openMode: 'newtab', statusCheck }, ...extra
   });
   const name = `Blocked ${p}`;
-  const dash = {
-    id: id('dash'), name, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, ...nulls },
-    tabs: [{
-      id: id('tab'), name: 'Main', order: 0,
-      root: { columns: 24, children: [
-        tile('free', 'Free', { placement: placement(0, 0), statusCheck: on }),
-        tile('offed', 'Off one', { placement: placement(2, 0), statusCheck: { type: 'http', enabled: false } }),
-        {
-          id: id('lab'), kind: 'folder', name: 'Lab', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-          statusChecksEnabled: false, placement: placement(0, 2, 12, 9),
-          content: { children: [
-            tile('in', 'Inner', { statusCheck: on }),
-            tile('inoff', 'Inner off')
-          ] }
-        }
-      ] }
-    }, {
-      id: id('tab2'), name: 'Quiet', order: 1, statusChecksEnabled: false,
-      root: { columns: 24, children: [{
-        id: id('deep'), kind: 'folder', name: 'Deep', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-        statusChecksEnabled: false, placement: placement(0, 0, 12, 9),
-        content: { children: [tile('q', 'Quiet tile', { statusCheck: on })] }
-      }] }
+  const tabs: WireTab[] = [{
+    id: id('tab'), name: 'Main', items: [
+      tile('free', 'Free', { placement: { x: 0, y: 0 } }, true),
+      tile('offed', 'Off one', { placement: { x: 4, y: 0 } }),
+      {
+        id: id('lab'), kind: 'folder', name: 'Lab', placement: { x: 0, y: 4, w: 24, h: 18 },
+        folder: { open: true, shape: 'rounded', contentSize: 'medium', stopsStatusChecks: true,
+          items: [tile('in', 'Inner', {}, true), tile('inoff', 'Inner off')] }
+      }
+    ]
+  }, {
+    id: id('tab2'), name: 'Quiet', stopsStatusChecks: true, items: [{
+      id: id('deep'), kind: 'folder', name: 'Deep', placement: { x: 0, y: 0, w: 24, h: 18 },
+      folder: { open: true, shape: 'rounded', contentSize: 'medium', stopsStatusChecks: true, items: [tile('q', 'Quiet tile', {}, true)] }
     }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'bs.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
+  }];
+  const d = await seedDashboard(page, context, name, `/${p}`, tabs);
   names.push(name);
-  return { id, name, path: `/${p}`, dashId: id('dash') };
+  return { id, name, path: d.path, dashId: d.id };
 }
 
 test.describe('Blocked status checks page', () => {
@@ -125,13 +105,12 @@ test.describe('Blocked status checks page', () => {
       await expect(page.getByText(/Not saved/)).toHaveCount(0);
       await expect(inner).toHaveCount(0);
       await expect(group.getByTestId('bsc-row')).toHaveCount(1);
-      const cfg = await (await page.request.get('/api/config')).json();
-      const d = cfg.dashboards.find((x: { id: string }) => x.id === f.dashId);
-      const lab = d.tabs[0].root.children.find((n: { id: string }) => n.id === f.id('lab'));
-      const tile = lab.content.children.find((n: { id: string }) => n.id === f.id('in'));
-      expect(tile.statusCheck?.enabled ?? false).toBe(false);
-      const deep = d.tabs[1].root.children.find((n: { id: string }) => n.id === f.id('deep'));
-      expect([deep.placement.w, deep.placement.h]).toEqual([4, 4]);
+      const d = await readDashboard(page, f.dashId);
+      const lab = d.tabs[0].items.find((n) => n.id === f.id('lab'))!;
+      const tile = lab.folder!.items!.find((n) => n.id === f.id('in'))!;
+      expect(tile.link?.statusCheck ?? false).toBe(false);
+      const deep = d.tabs[1].items.find((n) => n.id === f.id('deep'))!;
+      expect([deep.placement?.w, deep.placement?.h]).toEqual([4, 4]);
     } finally {
       await setSetting(page, 'status.checks_enabled', before);
       await deleteDashboardsNamed(page, names);

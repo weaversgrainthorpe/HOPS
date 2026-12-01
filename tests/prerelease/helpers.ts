@@ -274,6 +274,9 @@ export async function setSetting(page: Page, key: string, value: string): Promis
   const list = await (await page.request.get('/api/settings')).json();
   const item = (list.settings || []).find((s: { key: string }) => s.key === key);
   expect(item, `setting ${key} exists`).toBeDefined();
+  // Already so: nothing to change, so nothing is sent (the look-only preview refuses every change, even one that
+  // changes nothing).
+  if (String(item.value) === value) return String(item.value);
   const r = await page.request.put(`/api/settings/${key}`, {
     headers: { 'X-CSRF-Token': await getCsrfToken(page.context()), 'Content-Type': 'application/json' },
     data: JSON.stringify({ value }),

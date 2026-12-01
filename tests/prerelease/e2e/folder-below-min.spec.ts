@@ -1,68 +1,39 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, storeFolderBox } from '../helpers';
+import { getCsrfToken, readDashboard, seedDashboard, storeFolderBox } from '../helpers';
+import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // A folder STORED below its smallest open box (an old save, or data from before the minimum — import
 // and edits can no longer make one) is never drawn squashed silently: edit mode flags it with the
 // reason and a one-click, undoable "Make this folder big enough"; view mode draws no clipped items and says so.
-// Synthetic data. The stored box is shrunk in GET /api/config's answer, since every write path now
-// refuses or enlarges an undersized box.
+// Synthetic data. The folder is stored below its minimum straight in the tables (storeFolderBox), since every
+// write path now refuses or enlarges an undersized box.
 
 const made: string[] = [];
-type Child = Record<string, unknown>;
 
-const kid = (id: string, name: string): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid; a folder's items are an
+// ordered list with no placements.
+const kid = (id: string, name: string): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }
 });
 
 async function importDash(page: Page, context: BrowserContext) {
   const p = `bm${Date.now().toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `Below min ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{
-      id: id('tab'), name: 'Main', order: 0, root: {
-        columns: 24, children: [
-          {
-            id: id('media'), kind: 'folder', name: 'Media', display: 'expanded', shape: 'rounded', size: 'medium',
-            contentSize: 'medium', placement: { x: 0, y: 0, w: 3, h: 6 },
-            content: { children: [kid(id('k1'), 'Plex'), kid(id('k2'), 'Jelly')] }
-          },
-          { ...kid(id('next'), 'Next'), placement: { x: 0, y: 6, w: 2, h: 2 } }
-        ]
-      }
-    }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'bm.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const tabs: WireTab[] = [{
+    id: id('tab'), name: 'Main', items: [
+      { id: id('media'), kind: 'folder', name: 'Media', placement: { x: 0, y: 0, w: 6, h: 12 },
+        folder: { open: true, shape: 'rounded', contentSize: 'medium', items: [kid(id('k1'), 'Plex'), kid(id('k2'), 'Jelly')] } },
+      { ...kid(id('next'), 'Next'), placement: { x: 0, y: 12 } }
+    ]
+  }];
+  const d = await seedDashboard(page, context, `Below min ${p}`, `/${p}`, tabs);
+  made.push(d.id);
+  return { path: d.path, id, dash: d.id };
 }
 
-/** Serve the stored folder `folderId` as if saved at 4×8 (3.1's 2×4: narrower than Medium's 6×8). */
-async function storedTooSmall(page: Page, folderId: string) {
-  await page.route('**/api/config', async (route) => {
-    if (route.request().method() !== 'GET') return route.continue();
-    const resp = await route.fetch();
-    const cfg = await resp.json();
-    for (const d of cfg.dashboards ?? []) {
-      for (const t of d.tabs ?? []) {
-        for (const n of t.root?.children ?? []) if (n.id === folderId) n.placement = { ...n.placement, w: 4, h: 8 };
-      }
-    }
-    await route.fulfill({ response: resp, json: cfg });
-  });
+/** Store the folder at 4×8 (3.1's 2×4: narrower than Medium's 6×8), as an older HOPS left it. */
+function storedTooSmall(dash: string, folderId: string) {
+  storeFolderBox(dash, folderId, 4, 8);
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -80,8 +51,8 @@ test.afterEach(async ({ page, context }) => {
 });
 
 test('view mode: a folder stored below its minimum draws its items smaller, inside it, and names them (never "too small")', async ({ page, context }) => {
-  const { path, id } = await importDash(page, context);
-  await storedTooSmall(page, id('media'));
+  const { path, id, dash } = await importDash(page, context);
+  storedTooSmall(dash, id('media'));
   await page.goto(path);
   const media = page.locator(`.tab-canvas [data-node-id="${id('media')}"]`).first();
   await expect(media).toBeVisible();
@@ -94,8 +65,8 @@ test('view mode: a folder stored below its minimum draws its items smaller, insi
 });
 
 test('edit mode: the warning says it in plain words, no grid sizes; "Make this folder big enough" fixes it, undoably', async ({ page, context }) => {
-  const { path, id } = await importDash(page, context);
-  await storedTooSmall(page, id('media'));
+  const { path, id, dash } = await importDash(page, context);
+  storedTooSmall(dash, id('media'));
   await page.goto(path);
   await expect(page.locator(`.tab-canvas [data-node-id="${id('media')}"]`).first()).toBeVisible();
   await page.locator('[aria-label="Enter edit mode"]').click();
@@ -131,7 +102,7 @@ test('edit mode: the warning says it in plain words, no grid sizes; "Make this f
   await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);
   await page.unrouteAll({ behavior: 'wait' });
   const body = JSON.parse(r.request().postData() ?? '{}');
-  const kids = (body.dashboard ?? body).tabs[0].root.children as { id: string; placement: { w: number; h: number } }[];
+  const kids = body.dashboard.tabs[0].items as { id: string; placement: { w: number; h: number } }[];
   const m = kids.find((k) => k.id === id('media'))!;
   expect([m.placement.w, m.placement.h]).toEqual([6, 8]);
 });
@@ -141,8 +112,8 @@ test('edit mode: the warning says it in plain words, no grid sizes; "Make this f
 // its minimum). The folder is stored below its minimum straight in the database (storeFolderBox), as an older
 // HOPS left it: every write path refuses or enlarges one.
 test('edit mode: Duplicate of a folder below its minimum makes the copy big enough, says so, and saves', async ({ page, context }) => {
-  const { path, id } = await importDash(page, context);
-  storeFolderBox(id('dash'), id('media'), 4, 8);
+  const { path, id, dash } = await importDash(page, context);
+  storeFolderBox(dash, id('media'), 4, 8);
   await page.goto(path);
   const media = page.locator(`.tab-canvas [data-node-id="${id('media')}"]`).first();
   await expect(media).toBeVisible();
@@ -158,8 +129,7 @@ test('edit mode: Duplicate of a folder below its minimum makes the copy big enou
   await bar.getByRole('button', { name: /Save/ }).click();
   const r = await saved;
   expect(r.status(), await r.text()).toBe(200);
-  const cfg = await (await page.request.get('/api/config')).json();
-  const kids = cfg.dashboards.find((d: { id: string }) => d.id === id('dash')).tabs[0].root.children as { id: string; kind: string; name: string; placement: { w: number; h: number } }[];
+  const kids = (await readDashboard(page, dash)).tabs[0].items as { id: string; kind: string; name: string; placement: { w: number; h: number } }[];
   const folders = kids.filter((k) => k.kind === 'folder');
   expect(folders.find((k) => k.id === id('media'))!.placement, 'the original keeps its saved size').toMatchObject({ w: 4, h: 8 });
   const copy = folders.find((k) => k.id !== id('media'))!;
