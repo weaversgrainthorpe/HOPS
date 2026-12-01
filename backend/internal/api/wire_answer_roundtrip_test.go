@@ -6,14 +6,59 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
+	"sort"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// The config answers are built as Go structs (phase 3.2b step 15a; their browser types are generated from them). The
-// JSON a handler sends round-trips through those structs without loss, so no field was quietly dropped by moving
-// off the old maps.
+// The config answers are built as Go structs (phase 3.2b step 15a; their browser types are generated from them).
+// This test proves two things, for GET /api/config (signed in and out, a chosen and a missing dashboard) and GET
+// /api/config/dashboard/{id} (signed in and out):
+//   - the answer's top-level keys are exactly the ones the old map code sent in that case (oldConfigKeys and
+//     oldDashboardKeys, written from tables_read.go's tablesView and handleConfigDashboardFromTables and handlers.go's
+//     attachNotices as they were before the move): a key dropped from, or added to, a struct fails here;
+//   - the JSON sent decodes into the struct with no unknown field and encodes back to the same JSON: the struct holds
+//     everything sent, and omitempty drops nothing that was sent.
+// partyCycle is true in the dev build only (partycycle_on.go), so the dev-tag run checks it is sent then; allAdminOnly
+// is never made true here (an omitempty bool, sent only when true, as before).
+
+// oldConfigKeys is the keys the old map code sent: always, then each with when it was added.
+var oldConfigKeys = struct{ always, signedIn, signedOut, onlyWhen []string }{
+	always:    []string{"format", "dashboards", "configRevision", "signedOutButtons", "dateStyle", "timeZone"},
+	signedIn:  []string{"restartPortWaiting"},                                                   // attachNotices: every signed-in answer, 0 included
+	signedOut: []string{"signedOutView"},                                                        // tablesView: every signed-out answer
+	onlyWhen:  []string{"partyCycle", "allAdminOnly", "missing", "migrationNotices", "notices"}, // only when true / set / any
+}
+
+// oldDashboardKeys is the keys the old single-dashboard map sent: always, and signedOutView only when signed out.
+var oldDashboardKeys = []string{"format", "dashboard", "revision", "configRevision"}
+
+// keysOf is body's top-level keys, sorted.
+func keysOf(t *testing.T, body []byte) []string {
+	t.Helper()
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(body, &m); err != nil {
+		t.Fatal(err)
+	}
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func joinedSorted(lists ...[]string) []string {
+	var out []string
+	for _, l := range lists {
+		out = append(out, l...)
+	}
+	sort.Strings(out)
+	return out
+}
+
 func TestConfigAnswersRoundTripThroughTheirStructs(t *testing.T) {
 	_, h, _ := tablesInstall(t, "v2_messy.v31.json")
 	session := loginTestUser(t, h)
@@ -86,11 +131,36 @@ func TestConfigAnswersRoundTripThroughTheirStructs(t *testing.T) {
 		}
 		return out
 	}
-	for _, c := range []struct{ path, session string }{
-		{"/api/config", session}, {"/api/config?dashboard=", session}, {"/api/config", ""}, {"/api/config?dashboard=no-such", session},
+	for _, c := range []struct {
+		path, session string
+		set           []string // the onlyWhen keys this case sends (v2_messy's upgrade leaves the admin a notice)
+	}{
+		{"/api/config", session, []string{"notices"}}, {"/api/config?dashboard=", session, []string{"notices"}},
+		{"/api/config", "", nil}, {"/api/config?dashboard=no-such", session, []string{"missing", "notices"}},
 	} {
 		body := get(c.path, c.session)
-		same(c.path+" signed in="+map[bool]string{true: "yes", false: "no"}[c.session != ""], body, config(body))
+		what := c.path + " signed in=" + map[bool]string{true: "yes", false: "no"}[c.session != ""]
+		who := oldConfigKeys.signedOut
+		if c.session != "" {
+			who = oldConfigKeys.signedIn
+		}
+		set := c.set
+		if partyCycle { // the dev build's constant (partycycle_on.go): sent on every answer, as the old map did
+			set = append(slices.Clone(set), "partyCycle")
+		}
+		if got, want := keysOf(t, body), joinedSorted(oldConfigKeys.always, who, set); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: top-level keys %v, the old map sent %v", what, got, want)
+		}
+		var lists struct{ Notices, MigrationNotices []any }
+		if err := json.Unmarshal(body, &lists); err != nil {
+			t.Fatal(err)
+		}
+		for name, l := range map[string][]any{"notices": lists.Notices, "migrationNotices": lists.MigrationNotices} {
+			if slices.Contains(c.set, name) && len(l) == 0 {
+				t.Errorf("%s: %s sent empty (the old map sent it only when there were any)", what, name)
+			}
+		}
+		same(what, body, config(body))
 	}
 	// The single-dashboard answer.
 	var cfg store.WireConfig
@@ -100,6 +170,13 @@ func TestConfigAnswersRoundTripThroughTheirStructs(t *testing.T) {
 	first, _ := cfg.Dashboards[0].(map[string]any)
 	for _, who := range []string{session, ""} {
 		body := get("/api/config/dashboard/"+first["id"].(string), who)
+		want := joinedSorted(oldDashboardKeys)
+		if who == "" {
+			want = joinedSorted(oldDashboardKeys, []string{"signedOutView"})
+		}
+		if got := keysOf(t, body); !reflect.DeepEqual(got, want) {
+			t.Errorf("/api/config/dashboard/{id} signed in=%v: top-level keys %v, the old map sent %v", who != "", got, want)
+		}
 		var ans store.WireDashboardAnswer
 		dec := json.NewDecoder(bytes.NewReader(body))
 		dec.DisallowUnknownFields()
