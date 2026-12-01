@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, flourishesDone, folderButtonName } from '../helpers';
+import { getCsrfToken, flourishesDone, folderButtonName, readDashboard, seedDashboard } from '../helpers';
+import type { Folder, Item as WireItem, Placement } from '../../../frontend/src/lib/generated/wire';
 
 // 3.2 batch D3 (R3, R1, R4, R5): edit mode draws a folder inside a folder at its maximum — a dashed
 // outline with handles that set it (snapped to its tiles, stopping at its minimum and at its parent,
@@ -9,44 +10,29 @@ import { getCsrfToken, flourishesDone, folderButtonName } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
-type AnyNode = { id: string; maxTiles?: { cols: number; rows: number }; content?: { children: AnyNode[] } };
+type AnyNode = { id: string; kind: string; size?: string; placement?: { x: number; y: number; w?: number; h?: number }; folder?: { open?: boolean; items?: AnyNode[] } & Record<string, unknown> } & Record<string, unknown>;
 
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, ...extra
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// corner (its size sets its span); a folder's items are an ordered list with no placements.
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
 });
-const folder = (id: string, name: string, box: { x: number; y: number; w: number; h: number } | null, children: Child[], extra: Child = {}): Child => ({
-  id, kind: 'folder', name, display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-  ...(box ? { placement: box } : {}), content: { children }, ...extra
+const tile = (id: string, name: string, x: number, y: number): WireItem => kid(id, name, { placement: { x, y } });
+/** A folder: `item` its own look (colour, size...), `part` its folder settings (open, shape...). */
+const folder = (id: string, name: string, box: Required<Placement> | null, items: WireItem[], part: Partial<Folder> = {}, item: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'folder', name, size: 'medium', ...(box ? { placement: box } : {}),
+  folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items, ...part }, ...item
 });
-const tile = (id: string, name: string, x: number, y: number): Child => kid(id, name, { placement: { x, y, w: 4, h: 4 } });
 const kids = (id: (s: string) => string, n: number, prefix: string) =>
   Array.from({ length: n }, (_, i) => kid(id(`${prefix.toLowerCase()}${i + 1}`), `${prefix}${i + 1}`));
 
-/** Import one dashboard on the 3.2 grid (48 columns, layoutVersion 3), one Main tab. */
-async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[]) {
+/** Seed one dashboard with one Main tab (48-column cells). */
+async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `d3e${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `edit ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 48, children: children(id) } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 3, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'd3e.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `edit ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id) }]);
+  made.push(d.id);
+  return { path: d.path, id, dash: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -117,16 +103,12 @@ async function saveDraft(page: Page) {
   await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toHaveCount(0);
 }
 async function savedRoot(page: Page, dashId: string): Promise<AnyNode[]> {
-  const r = await page.request.get('/api/config');
-  expect(r.status()).toBe(200);
-  const d = (await r.json()).dashboards.find((x: { id: string }) => x.id === dashId);
-  expect(d, 'the dashboard is saved').toBeTruthy();
-  return d.tabs[0].root.children;
+  return (await readDashboard(page, dashId)).tabs[0].items as AnyNode[];
 }
 function find(ns: AnyNode[], id: string): AnyNode | undefined {
   for (const n of ns) {
     if (n.id === id) return n;
-    const r = n.content ? find(n.content.children, id) : undefined;
+    const r = n.folder?.items ? find(n.folder.items, id) : undefined;
     if (r) return r;
   }
   return undefined;
@@ -149,8 +131,8 @@ for (const W of [1280, 1024]) {
       const f = await importDash(page, context, (id) => [
         folder(id('svc'), 'Services', { x: 0, y: 0, w: 40, h: 30 }, [
           kid(id('plex'), 'Plex'),
-          folder(id('twenty'), 'Twenty', null, kids(id, 20, 'N'), { display: 'collapsed' }),
-          folder(id('two'), 'Two', null, kids(id, 2, 'T'), { display: 'collapsed' })
+          folder(id('twenty'), 'Twenty', null, kids(id, 20, 'N'), { open: false }),
+          folder(id('two'), 'Two', null, kids(id, 2, 'T'), { open: false })
         ])
       ]);
       const errors = await openEditing(page, f.path, f.id('svc'));
@@ -236,9 +218,9 @@ for (const W of [1280, 1024]) {
       await expect(shownIn(twenty)).toHaveCount(6);
 
       await saveDraft(page);
-      const root = await savedRoot(page, f.id('dash'));
-      expect(find(root, f.id('two'))?.maxTiles).toEqual({ cols: 2, rows: 2 });
-      expect(find(root, f.id('twenty'))?.maxTiles).toEqual({ cols: 3, rows: 2 });
+      const root = await savedRoot(page, f.dash);
+      expect(find(root, f.id('two'))?.folder?.maxTiles).toEqual({ cols: 2, rows: 2 });
+      expect(find(root, f.id('twenty'))?.folder?.maxTiles).toEqual({ cols: 3, rows: 2 });
 
       // Reloaded, view mode: Twenty draws its stored maximum (3 x 2 Mediums: 6 a page); Two (2 tiles) shrinks to them.
       await page.locator('[aria-label="Exit edit mode"], [aria-label="Done editing"]').first().click().catch(() => undefined);
@@ -260,7 +242,7 @@ for (const W of [1280, 1024]) {
       const f = await importDash(page, context, (id) => [
         folder(id('svc'), 'Services', { x: 0, y: 0, w: 40, h: 34 }, [
           kid(id('plex'), 'Plex'),
-          folder(id('mid'), 'Mid', null, [folder(id('deep'), 'Deep', null, kids(id, 2, 'D'), { display: 'collapsed' }), kid(id('m1'), 'M1')], { display: 'collapsed' })
+          folder(id('mid'), 'Mid', null, [folder(id('deep'), 'Deep', null, kids(id, 2, 'D'), { open: false }), kid(id('m1'), 'M1')], { open: false })
         ])
       ]);
       const errors = await openEditing(page, f.path, f.id('svc'));
@@ -287,11 +269,11 @@ for (const W of [1280, 1024]) {
 
     test('a tile dragged from the tab drops into an open inner folder between its items, and onto its next page', async ({ page, context }) => {
       const f = await importDash(page, context, (id) => [
-        kid(id('tee'), 'Tee', { placement: { x: 0, y: 0, w: 4, h: 4 } }),
-        kid(id('two'), 'Too', { placement: { x: 4, y: 0, w: 4, h: 4 } }),
+        kid(id('tee'), 'Tee', { placement: { x: 0, y: 0 } }),
+        kid(id('two'), 'Too', { placement: { x: 4, y: 0 } }),
         folder(id('svc'), 'Services', { x: 0, y: 6, w: 40, h: 30 }, [
           kid(id('plex'), 'Plex'),
-          folder(id('sub'), 'Sub', null, kids(id, 20, 'S'), { display: 'collapsed' })
+          folder(id('sub'), 'Sub', null, kids(id, 20, 'S'), { open: false })
         ])
       ]);
       const errors = await openEditing(page, f.path, f.id('tee'));
@@ -326,7 +308,7 @@ for (const W of [1280, 1024]) {
       await page.mouse.up();
       await settled(page);
       await saveDraft(page);
-      const order = (find(await savedRoot(page, f.id('dash')), f.id('sub'))?.content?.children ?? []).map((n) => n.id);
+      const order = (find(await savedRoot(page, f.dash), f.id('sub'))?.folder?.items ?? []).map((n) => n.id);
       expect(order.slice(0, 4)).toEqual([f.id('s1'), f.id('s2'), f.id('tee'), f.id('s3')]);
       const at = order.indexOf(firstId!);
       expect(order[at - 1], 'Too went in before the first item of page 2').toBe(f.id('two'));
@@ -349,7 +331,7 @@ for (const mode of ['view', 'edit'] as const) {
     await page.setViewportSize({ width: 847, height: 900 });
     const f = await importDash(page, context, (id) => [
       folder(id('box'), 'Box', { x: 0, y: 0, w: 4, h: 6 }, Array.from({ length: 30 }, (_, i) => kid(id(`s${i}`), `S${i}`, { size: 'small' })), { contentSize: 'small' }),
-      kid(id('below'), 'Below', { placement: { x: 0, y: 8, w: 4, h: 4 } })
+      kid(id('below'), 'Below', { placement: { x: 0, y: 8 } })
     ]);
     await page.goto(f.path);
     await settled(page);
@@ -450,9 +432,7 @@ for (const W of [1280, 1024]) {
     const f = await importDash(page, context, (id) => [
       folder(id('svc'), 'Services', { x: 0, y: 0, w: 44, h: 32 }, [
         kid(id('plex'), 'Plex'),
-        folder(id('mid'), 'Mid', null, [folder(id('deep'), 'Deep', null, kids(id, 2, 'D'), { display: 'collapsed' }), kid(id('m1'), 'M1')], {
-          display: 'collapsed', maxTiles: { cols: 6, rows: 4 }
-        })
+        folder(id('mid'), 'Mid', null, [folder(id('deep'), 'Deep', null, kids(id, 2, 'D'), { open: false }), kid(id('m1'), 'M1')], { open: false, maxTiles: { cols: 6, rows: 4 } })
       ])
     ]);
     const errors = await openEditing(page, f.path, f.id('svc'));
@@ -521,7 +501,7 @@ for (const W of [1280, 1024]) {
     await page.keyboard.press('Control+z');
     await settled(page);
     await saveDraft(page);
-    expect(find(await savedRoot(page, f.id('dash')), f.id('deep'))?.maxTiles).toEqual({ cols: 2, rows: 2 });
+    expect(find(await savedRoot(page, f.dash), f.id('deep'))?.folder?.maxTiles).toEqual({ cols: 2, rows: 2 });
     expect(errors).toEqual([]);
   });
 }
@@ -537,7 +517,7 @@ for (const W of [1280, 1024]) {
       tile(id('tee'), 'Tee', 0, 34),
       folder(id('svc'), 'Services', { x: 0, y: 0, w: 44, h: 32 }, [
         kid(id('plex'), 'Plex'),
-        folder(id('mid'), 'Mid', null, kids(id, 2, 'D'), { display: 'collapsed' }),
+        folder(id('mid'), 'Mid', null, kids(id, 2, 'D'), { open: false }),
         kid(id('next'), 'Next')
       ])
     ]);
@@ -577,10 +557,10 @@ for (const W of [1280, 1024]) {
     await page.mouse.up();
     await settled(page);
     await saveDraft(page);
-    const root = await savedRoot(page, f.id('dash'));
-    const svc = find(root, f.id('svc')) as AnyNode & { content: { children: AnyNode[] } };
-    expect(svc.content.children.map((n) => n.id)).toEqual(['next', 'plex', 'mid', 'tee'].map(f.id));
-    expect(find(root, f.id('mid'))?.maxTiles, "Mid's maximum untouched").toBeUndefined();
+    const root = await savedRoot(page, f.dash);
+    const svc = find(root, f.id('svc'))!;
+    expect(svc.folder!.items!.map((n) => n.id)).toEqual(['next', 'plex', 'mid', 'tee'].map(f.id));
+    expect(find(root, f.id('mid'))?.folder?.maxTiles, "Mid's maximum untouched").toBeUndefined();
     expect(errors).toEqual([]);
   });
 
@@ -588,7 +568,7 @@ for (const W of [1280, 1024]) {
     await page.setViewportSize({ width: W, height: 1100 });
     const f = await importDash(page, context, (id) => [
       folder(id('svc'), 'Services', { x: 0, y: 0, w: 44, h: 32 }, [
-        folder(id('mid'), 'Mid', null, kids(id, 12, 'D'), { display: 'collapsed' })
+        folder(id('mid'), 'Mid', null, kids(id, 12, 'D'), { open: false })
       ])
     ]);
     const errors = await openEditing(page, f.path, f.id('svc'));
@@ -623,7 +603,7 @@ for (const W of [1280, 1024]) {
     await page.setViewportSize({ width: W, height: 1100 });
     const f = await importDash(page, context, (id) => [
       folder(id('svc'), 'Services', { x: 0, y: 0, w: 44, h: 32 }, [
-        folder(id('narrow'), 'A rather long folder title that is far too long for a bar two tiles wide and fills it', null, kids(id, 12, 'N'), { display: 'collapsed', maxTiles: { cols: 2, rows: 2 } })
+        folder(id('narrow'), 'A rather long folder title that is far too long for a bar two tiles wide and fills it', null, kids(id, 12, 'N'), { open: false, maxTiles: { cols: 2, rows: 2 } })
       ])
     ]);
     const errors = await openEditing(page, f.path, f.id('svc'));
@@ -674,7 +654,7 @@ for (const W of [1280, 1024]) {
     await page.setViewportSize({ width: W, height: 1100 });
     const f = await importDash(page, context, (id) => [
       folder(id('svc'), 'Services', { x: 0, y: 0, w: 44, h: 32 }, [
-        folder(id('mid'), 'Mid', null, kids(id, 12, 'D'), { display: 'collapsed' })
+        folder(id('mid'), 'Mid', null, kids(id, 12, 'D'), { open: false })
       ])
     ]);
     const errors = await openEditing(page, f.path, f.id('svc'));
@@ -716,7 +696,7 @@ test('entering edit mode keeps a page turned to by hand; it follows the open fol
   await page.setViewportSize({ width: 1280, height: 1100 });
   const f = await importDash(page, context, (id) => [
     folder(id('svc'), 'Services', { x: 0, y: 0, w: 20, h: 14 }, [
-      folder(id('new'), 'New folder', null, kids(id, 3, 'N'), { display: 'collapsed' }),
+      folder(id('new'), 'New folder', null, kids(id, 3, 'N'), { open: false }),
       ...kids(id, 5, 'G'),
       ...kids(id, 20, 'H')
     ])
@@ -754,9 +734,9 @@ for (const W of [1280, 1920]) {
         folder(id('svc'), 'Services', { x: 0, y: 0, w: 25, h: 12 }, [
           folder(id('nf'), 'New folder', null, [
             ...kids(id, before, 'G'),
-            folder(id('nf2'), 'Inside', null, [kid(id('h1'), 'H1')], { display: 'collapsed' }),
+            folder(id('nf2'), 'Inside', null, [kid(id('h1'), 'H1')], { open: false }),
             ...kids(id, after, 'J')
-          ], { display: 'collapsed', maxTiles: mt })
+          ], { open: false, maxTiles: mt })
         ])
       ]);
       const errors: string[] = [];
