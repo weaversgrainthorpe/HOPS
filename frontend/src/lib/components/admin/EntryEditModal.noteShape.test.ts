@@ -51,7 +51,8 @@ describe('the note Look picker', () => {
     await fireEvent.click(screen.getByRole('radio', { name: 'Rounded' }));
     await save();
     const saved = onSave.mock.calls[0][0];
-    expect('shape' in saved ? saved.shape : undefined).toBeUndefined();
+    expect(saved.note).toBeDefined();
+    expect(saved.note.shape).toBeUndefined();
   });
   it('a link tile has no Look picker and saves no shape', async () => {
     const onSave = open({ ...link, note: { shape: 'sticky', noteDroop: false } } as Entry);
@@ -66,7 +67,9 @@ describe('the note Look picker', () => {
     expect(screen.getByTestId('wide-note-hint').textContent).toMatch(/height follows its text.*Size's square again.*drag its right edge/);
   });
   it('a square note has no wide hint', async () => {
-    open({ ...note, kind: 'link', placement: { x: 0, y: 0, w: 4, h: 4 } } as unknown as Entry);
+    open({ ...note, placement: { x: 0, y: 0, w: 4, h: 4 } } as unknown as Entry);
+    await tick();
+    expect(screen.getByRole('radiogroup', { name: 'Look' })).toBeTruthy(); // it is a note's dialog
     await tick();
     expect(screen.queryByTestId('wide-note-hint')).toBeNull();
   });

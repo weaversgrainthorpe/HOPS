@@ -14,9 +14,9 @@ const link: Entry = {
 };
 
 describe('fieldsForType', () => {
-  it.each(['link', 'note'] as const)('script to %s removes the six SSH script fields only (computer and signedInOnly too)', (kind) => {
+  it.each(['link', 'note'] as const)('script to %s removes the script part only', (kind) => {
     const out = fieldsForType(ssh, kind);
-    for (const k of ['computer', 'action', 'showOutput', 'whenClicked', 'stopAfterMinutes', 'signedInOnly']) expect(out).not.toHaveProperty(k);
+    expect(out).not.toHaveProperty('script');
     expect(out.kind).toBe(kind);
     expect(out).toMatchObject({ id: 't', name: 'Backup', description: 'nightly', color: '#112233', noIcon: true });
   });
@@ -26,6 +26,27 @@ describe('fieldsForType', () => {
     expect(out).not.toHaveProperty('link');
     expect(out.kind).toBe('script');
     expect(out).toMatchObject({ id: 't', name: 'Plex', icon: 'mdi:plex', size: 'large', description: 'Films', color: '#aa3300' });
+  });
+
+  const note: Entry = {
+    id: 't', kind: 'note', name: 'Memo', icon: '', size: 'medium',
+    note: { shape: 'sticky', noteDroop: false }, description: 'remember', color: '#334455'
+  };
+
+  it('note to link removes the note part only', () => {
+    const out = fieldsForType({ ...note, link: { url: 'https://a.example.com', statusCheck: false } }, 'link');
+    expect(out).not.toHaveProperty('note');
+    expect(out.link).toEqual({ url: 'https://a.example.com', statusCheck: false });
+    expect(out.kind).toBe('link');
+    expect(out).toMatchObject({ id: 't', name: 'Memo', description: 'remember', color: '#334455' });
+  });
+
+  it('link to note removes the link part only', () => {
+    const out = fieldsForType({ ...link, note: { shape: 'taped', noteDroop: false } }, 'note');
+    expect(out).not.toHaveProperty('link');
+    expect(out.note).toEqual({ shape: 'taped', noteDroop: false });
+    expect(out.kind).toBe('note');
+    expect(out).toMatchObject({ id: 't', name: 'Plex', description: 'Films', color: '#aa3300' });
   });
 
   it('does not change its input', () => {
