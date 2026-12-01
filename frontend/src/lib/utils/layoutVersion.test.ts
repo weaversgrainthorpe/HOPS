@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { saveDashboardV3, transferNodes, getConfig, ConflictError } from './api';
 import { layoutFormProblem, OLD_LAYOUT_FORM } from '$lib/stores/config';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 import { READ_FORMAT } from '$lib/generated/wire';
 import { dashboardToWire } from '$lib/rework/fromWire';
 
@@ -12,7 +12,7 @@ function respond(status: number, body: unknown) {
 }
 afterEach(() => vi.unstubAllGlobals());
 
-const dash: LayoutDashboard = { id: 'a', name: 'a', path: '/a', position: 0, revision: 3, tabs: [] };
+const dash: TreeDashboard = { id: 'a', name: 'a', path: '/a', position: 0, revision: 3, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] };
 const doc = { schemaVersion: 3, layoutVersion: 3, dashboards: [dash] };
 const req = {
   mode: 'move' as const, sourceId: 'a', sourceRevision: 3, nodeIds: ['n'], targetId: 'b', targetRevision: 1,

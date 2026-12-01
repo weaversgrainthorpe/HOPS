@@ -4,7 +4,7 @@
 // tile, the iframe/popup modes, search — asks this module, so they all agree.
 // Status checks are not affected: the server is at home and checks the address (`link.url`).
 import { isValidUrl } from './url';
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { ConfigDashboard, TreeItem } from '$lib/types/layout';
 
 /** A tile's addresses: a link tile's own part (link.url, link.awayUrl); a note or script tile has none. */
 interface HasUrls {
@@ -24,7 +24,7 @@ export function tileOpenUrl(t: HasUrls, away: boolean): string {
 }
 
 /** True when any link tile on the dashboard (any tab, any folder depth) has an away address. */
-export function dashboardHasAway(d: LayoutDashboard | null | undefined): boolean {
+export function dashboardHasAway(d: ConfigDashboard | null | undefined): boolean {
 	if (!d || !Array.isArray(d.tabs)) return false;
 	const walk = (nodes: TreeItem[] | undefined): boolean =>
 		Array.isArray(nodes) &&

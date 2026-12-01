@@ -18,12 +18,12 @@ import { toast } from './toast';
 import { updateNode } from '$lib/editor/treeOps';
 import { transferAndRebase } from '$lib/editor/editorActions';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
-function dash(): LayoutDashboard {
-  return {
+function dash(): TreeDashboard {
+  return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd', name: 'D', path: '/d', position: 0, revision: 7,
-    tabs: [{ id: 't', name: 'T', items: [
+    tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [
       { kind: 'link', id: 'a', name: 'A', link: { url: 'http://a.test', statusCheck: false }, placement: { x: 0, y: 0, w: 4, h: 4 } } as never
     ] }]
   };

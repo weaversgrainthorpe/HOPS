@@ -2,7 +2,7 @@ import { isKept, dropKeptConfigReads } from '$lib/utils/swCache';
 import { notePortAtLoad } from '$lib/settings/restartHops';
 import { writable, derived, get, type Readable } from 'svelte/store';
 import type { Config, DashboardSettings } from '$lib/types';
-import type { LayoutDoc, LayoutDashboard } from '$lib/types/layout';
+import type { ConfigDashboard, LayoutDoc, TreeDashboard } from '$lib/types/layout';
 import type { FreshLayout } from '$lib/utils/api';
 import {
   getConfig,
@@ -110,9 +110,9 @@ zoneProblem.subscribe((why) => {
  * Dashboards in display order: by `position` (PUT /api/dashboards/order rewrites
  * it), document order for ties and for one without a readable position.
  */
-export function sortedDashboards(list: LayoutDashboard[] | undefined): LayoutDashboard[] {
+export function sortedDashboards<T extends ConfigDashboard>(list: readonly T[] | undefined): T[] {
   const all = Array.isArray(list) ? list : [];
-  const key = (d: LayoutDashboard): number => (typeof d.position === 'number' && Number.isFinite(d.position) ? d.position : Infinity);
+  const key = (d: T): number => (typeof d.position === 'number' && Number.isFinite(d.position) ? d.position : Infinity);
   return all
     .map((d, i) => ({ d, i, k: key(d) }))
     .sort((a, b) => (a.k === b.k ? a.i - b.i : a.k - b.k))
@@ -134,8 +134,10 @@ export const currentRoute = derived([config, page], ([$config, $page]) => {
   return $config && seg ? resolveDashboardRoute(seg, $config) : undefined;
 });
 
-export function findLayoutDashboard(id: string, doc: LayoutDoc | null): LayoutDashboard | undefined {
-  return doc?.dashboards.find((d) => d.id === id);
+/** The whole dashboard `id` of `doc` (an index entry, whose content has not arrived, is not one). */
+export function findLayoutDashboard(id: string, doc: LayoutDoc | null): TreeDashboard | undefined {
+  const d = doc?.dashboards.find((x) => x.id === id);
+  return d && d.partial !== true ? d : undefined;
 }
 
 /**
@@ -930,9 +932,9 @@ async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = 
       const kept = (fresh.notices ?? []).filter((n) => !dismissedNotices.has(n.id));
       const dashboards = c.dashboards.map((d) => {
         if (!freshDisplay.has(d.id)) return d;
+        // Every dashboard of the answer carries its display block (WireDashboard, WireIndexEntry).
         const display = freshDisplay.get(d.id);
-        const { display: _d, ...dRest } = d;
-        return display ? { ...dRest, display } : dRest;
+        return display ? { ...d, display } : d;
       });
       return {
         ...rest,
@@ -987,7 +989,7 @@ function enqueueSave<T>(task: () => Promise<T>): Promise<T> {
 }
 
 /** The dashboard as the store holds it, or a visible refusal. */
-function heldDashboard(id: string, what: string): LayoutDashboard {
+function heldDashboard(id: string, what: string): TreeDashboard {
   const d = findLayoutDashboard(id, get(layoutDoc));
   if (!d) {
     const err = new Error(get(config) ? 'That dashboard is no longer on HOPS. Reload the page.' : "HOPS hasn't loaded your dashboards yet. Reload the page.");
@@ -1201,7 +1203,7 @@ export function dashboardHref(path: string): string {
  * FIRST, and only when no path matches, by id. A path match always wins over
  * an id match.
  */
-export function resolveDashboardRoute(pathOrId: string, cfg: Config): LayoutDashboard | undefined {
+export function resolveDashboardRoute(pathOrId: string, cfg: Config): ConfigDashboard | undefined {
   const all = Array.isArray(cfg.dashboards) ? cfg.dashboards : [];
   const path = normPath(pathOrId);
   const byPath = all.find((d) => normPath(d.path) === path);
@@ -1220,7 +1222,7 @@ export function resolveDashboardRoute(pathOrId: string, cfg: Config): LayoutDash
  * address changed (saved in the Edit dashboard dialog, here or elsewhere): dashboardHref of its
  * path. null when `seg` is its address or its id (nothing to do).
  */
-export function movedDashboardHref(seg: string, d: LayoutDashboard): string | null {
+export function movedDashboardHref(seg: string, d: TreeDashboard): string | null {
   if (normPath(seg) === normPath(d.path) || String(seg ?? '').replace(/^\/+/, '') === d.id) return null;
   return movedPaths.get(normPath(seg)) === d.id ? dashboardHref(d.path) : null;
 }

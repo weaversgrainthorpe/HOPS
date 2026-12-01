@@ -20,7 +20,7 @@ import { toast } from '$lib/stores/toast';
 import { begin, apply, resetEditSessionForTests } from '$lib/stores/editSession';
 import { liveTabSelection, clearAllSelection } from '$lib/stores/nodeSelection';
 import { fireEvent } from '@testing-library/svelte';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 // Locate (search, Dead links, Duplicates, Check all links, Blocked status checks, helpers' and icons'
 // where-used: all showOnDashboard) arriving at a dashboard with edit mode on, before this dashboard's
@@ -42,16 +42,16 @@ const folder = (id: string, name: string, children: any[], open = true): any => 
   kind: 'folder', id, name, folder: { open, contentSize: 'medium', items: children.map(({ placement: _p, ...c }) => c), showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: { x: 0, y: 4, w: 16, h: 12 }
 });
 
-const d1: LayoutDashboard = {
+const d1: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
   tabs: [
-    { id: 't1', name: 'Main', items: [tile('m1', 'MainTile')] },
-    { id: 't2', name: 'Grid', items: [tile('s1', 'SecondTile'), folder('box', 'Box', [tile('in1', 'Inside')], false)] }
+    { id: 't1', name: 'Main', stopsStatusChecks: false, items: [tile('m1', 'MainTile')] },
+    { id: 't2', name: 'Grid', stopsStatusChecks: false, items: [tile('s1', 'SecondTile'), folder('box', 'Box', [tile('in1', 'Inside')], false)] }
   ]
 };
-const d2: LayoutDashboard = {
+const d2: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
   id: 'd2', name: 'Other', path: '/other', position: 0, revision: 1,
-  tabs: [{ id: 'o1', name: 'Only', items: [tile('o1t', 'OtherTile')] }]
+  tabs: [{ id: 'o1', name: 'Only', stopsStatusChecks: false, items: [tile('o1t', 'OtherTile')] }]
 };
 
 const errors = () => get(toast).filter((t) => t.type === 'error').map((t) => t.message);

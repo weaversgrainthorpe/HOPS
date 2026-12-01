@@ -32,14 +32,14 @@ import { selectedNodes, tickNode } from '$lib/stores/nodeSelection';
 import { updateNode } from '$lib/editor/treeOps';
 import { toast } from '$lib/stores/toast';
 import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, tile, p } from './editorTestKit';
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
 /** A third dashboard with two tabs. */
-function lab(): LayoutDashboard {
-  return {
+function lab(): TreeDashboard {
+  return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'lab', name: 'Lab', path: '/lab', position: 0, revision: 3, tabs: [
-      { id: 'lm', name: 'Main', items: [tile('l1', p(0, 0))] },
-      { id: 'lt', name: 'Tools', items: [] }
+      { id: 'lm', name: 'Main', stopsStatusChecks: false, items: [tile('l1', p(0, 0))] },
+      { id: 'lt', name: 'Tools', stopsStatusChecks: false, items: [] }
     ]
   };
 }

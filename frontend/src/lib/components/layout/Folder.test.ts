@@ -18,7 +18,7 @@ import {
 import {
   clearDragOpens, closeInPlace, dragOpenLayer, inPlacePagesFor, openChildOf, openInPlace, openInPlaceFor, resetOpenInPlaceForTests, setDragOpens, setDragPage
 } from '$lib/stores/openInPlace';
-import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
+import type { TreeDashboard, TreeTab } from '$lib/types/layout';
 import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
 import { selectedNodes, clearSelection, toggleNode } from '$lib/stores/nodeSelection';
 import { toast } from '$lib/stores/toast';
@@ -54,7 +54,7 @@ const folder = (id: string, children: any[], extra: any = {}): any => ({
  * The fixtures' tab placements are written in 3.1's 24-column cells; mk doubles them in place onto the
  * 48-column grid, as 3.2 converts every 3.1 layout (so each case also checks a converted layout).
  */
-function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
+function mk(children: any[]): { dash: TreeDashboard; tab: TreeTab } {
   for (const c of children) {
     const pl = c?.placement;
     if (pl && typeof pl === 'object' && !pl.__doubled) {
@@ -62,9 +62,9 @@ function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
       Object.defineProperty(pl, '__doubled', { value: true, enumerable: false });
     }
   }
-  const tab: LayoutTab = { id: 't1', name: 'Main', items: children };
+  const tab: TreeTab = { id: 't1', name: 'Main', stopsStatusChecks: false, items: children };
   // The pictures of yours the tests point at, as the server sends them with the dashboard (phase 3.2b step 12).
-  return { dash: { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, icons: [{ ref: 'yours:f', address: '/icons/f.png' }, { ref: 'yours:gone', address: '/icons/gone.png' }, { ref: 'yours:s', address: '/icons/s.png' }], tabs: [tab] }, tab };
+  return { dash: { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true }, backgrounds: [], icons: [{ ref: 'yours:f', address: '/icons/f.png' }, { ref: 'yours:gone', address: '/icons/gone.png' }, { ref: 'yours:s', address: '/icons/s.png' }], tabs: [tab] }, tab };
 }
 async function renderTab(children: any[]) {
   const { dash, tab } = mk(children);

@@ -15,7 +15,7 @@ import { editMode } from '$lib/stores/editMode';
 import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
 import { clearSelection } from '$lib/stores/nodeSelection';
 import { NOTE_SHAPES } from '$lib/layout/geometry';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 class FakeRO {
   cb: ResizeObserverCallback;
@@ -42,7 +42,7 @@ const folder = (id: string, open: boolean, p: P): any => ({
 });
 
 async function editing(children: any[]) {
-  const d0: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [{ id: 't1', name: 'Main', items: children }] };
+  const d0: TreeDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: children }] };
   config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [d0] } as any);
   begin('d1');
   editMode.set(true);

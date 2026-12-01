@@ -226,7 +226,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
 
   it('N5 ruling: Delete Two deletes just that tab and the ticks stay; Tick Two adds it', async () => {
     const d = home();
-    d.tabs.push({ id: 't3', name: 'Three', items: [] } as never);
+    d.tabs.push({ id: 't3', name: 'Three', stopsStatusChecks: false, items: [] } as never);
     setLayout([d, other()]);
     resetEditor();
     startSession();

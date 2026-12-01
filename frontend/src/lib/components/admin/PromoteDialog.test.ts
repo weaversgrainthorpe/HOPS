@@ -5,19 +5,19 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 vi.mock('@iconify/svelte', async () => ({ default: (await import('../../../test/mocks/IconStub.svelte')).default }));
 import PromoteDialog from './PromoteDialog.svelte';
 import { config } from '$lib/stores/config';
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
 const folder = (id: string, name: string, children: TreeItem[] = []): TreeItem =>
   ({ kind: 'folder', id, name, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, placement: { x: 0, y: 0, w: 8, h: 6 }, size: 'medium' }) as TreeItem;
 
 // Home: tab Main > folder Media > folder Deep (depth 2). Showcase: a free tab.
-const home: LayoutDashboard = {
+const home: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 3, 
-  tabs: [{ id: 't1', name: 'Main', items: [folder('f1', 'Media', [folder('f2', 'Deep')])] }]
+  tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [folder('f1', 'Media', [folder('f2', 'Deep')])] }]
 };
-const showcase: LayoutDashboard = {
+const showcase: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
   id: 's1', name: 'Showcase', path: '/showcase', position: 1, revision: 2, 
-  tabs: [{ id: 'st', name: 'Free', items: [] }]
+  tabs: [{ id: 'st', name: 'Free', stopsStatusChecks: false, items: [] }]
 };
 const categories = [
   { slug: 'media', label: 'Media', icon: 'mdi:play', count: 2 },

@@ -13,12 +13,13 @@
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { listSettings } from '$lib/utils/api';
   import { findBlocked, type BlockedRow } from '$lib/editor/blockedStatusChecks';
-  import type { LayoutDashboard } from '$lib/types/layout';
+  import type { TreeDashboard } from '$lib/types/layout';
+  import { isWholeDashboard } from '$lib/types/layout';
   import { findIn } from '$lib/editor/editorActions';
   import ReportRow from '$lib/components/shared/ReportRow.svelte';
   import { reportPath, type ReportTile } from '$lib/editor/reportActions';
 
-  const dashboards = $derived<LayoutDashboard[]>($config?.dashboards ?? []);
+  const dashboards = $derived<TreeDashboard[]>(($config?.dashboards ?? []).filter(isWholeDashboard));
 
   // ---- the global setting: known, or null with a visible error and Retry
   let global = $state<boolean | null>(null);
@@ -44,18 +45,18 @@
 
   const named = (s: string) => s || '(no name)';
   /** The path line every report row has (reportPath): the dashboard, tab and folders above the tile. */
-  const where = (d: LayoutDashboard, r: BlockedRow) => reportPath([d.name, ...r.path.slice(0, -1)]);
+  const where = (d: TreeDashboard, r: BlockedRow) => reportPath([d.name, ...r.path.slice(0, -1)]);
   function blockedByText(r: BlockedRow): string {
     const b = r.blockedBy;
     const what = b.source === 'invalid' ? `invalid setting on ${b.name}` : `${b.source} ${b.name}`;
     return b.more ? `${what} +${formatCount(b.more)} more` : what;
   }
 
-  const reportTile = (d: LayoutDashboard, r: BlockedRow): ReportTile => ({
+  const reportTile = (d: TreeDashboard, r: BlockedRow): ReportTile => ({
     id: r.tileId, name: r.path[r.path.length - 1] ?? '', dashboardId: d.id, dashboardPath: d.path,
     dashboardName: d.name, tabId: r.tabId, folderIds: r.folderIds
   });
-  const addressOf = (d: LayoutDashboard, r: BlockedRow): string | undefined => {
+  const addressOf = (d: TreeDashboard, r: BlockedRow): string | undefined => {
     const n = findIn(d, r.tileId);
     return n && n.kind !== 'folder' && n.link?.url ? n.link.url : undefined;
   };

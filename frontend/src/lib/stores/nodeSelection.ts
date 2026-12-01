@@ -4,7 +4,7 @@ import { locate } from '$lib/editor/treeOps';
 import { showTabRequest } from '$lib/editor/editorUi';
 import { countedIds } from '$lib/editor/selection';
 import { toast } from './toast';
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
 // Edit-mode selection, keyed by node id (tiles and folders alike). A plain
 // click selects one item; Ctrl/Cmd-click or a tick box adds or removes; Escape clears.
@@ -39,7 +39,7 @@ const multiVia = (via: SelectVia) => via === 'tick' || via === 'all';
 // own level. A ticked folder carries what is inside it: those items show no tick or tick box of their own while it is
 // ticked (coveredNodes), can't be ticked or unticked on their own, and are never in the selection beside it.
 
-const nameOf = (d: LayoutDashboard, id: string): string => {
+const nameOf = (d: TreeDashboard, id: string): string => {
   let hit: TreeItem | undefined;
   const walk = (list: TreeItem[] | undefined) => {
     for (const n of list ?? []) {
@@ -53,7 +53,7 @@ const nameOf = (d: LayoutDashboard, id: string): string => {
 };
 
 /** These ids without any that lie inside another of them (a ticked folder carries its contents). */
-function withoutCovered(d: LayoutDashboard | undefined, ids: Iterable<string>): Set<string> {
+function withoutCovered(d: TreeDashboard | undefined, ids: Iterable<string>): Set<string> {
   const all = new Set(ids);
   if (!d) return all;
   return new Set([...all].filter((id) => !(locate(d, id)?.folderChain ?? []).some((f) => all.has(f))));

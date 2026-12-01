@@ -26,7 +26,7 @@ import {
 } from '$lib/stores/nodeSelection';
 import { toast } from '$lib/stores/toast';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
 class FakeRO {
   cb: ResizeObserverCallback;
@@ -44,15 +44,15 @@ const tile = (id: string, name: string, x: number, y: number): TreeItem =>
   ({ ...kid(id, name), placement: { x, y, w: 4, h: 4 } }) as unknown as TreeItem;
 
 // Main: tiles Alpha, Bravo, folder Services (Kilo, Lima) open on the tab, folder Box (Inner folder (Deep)) open too.
-const dash: LayoutDashboard = {
+const dash: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
   tabs: [
-    { id: 't1', name: 'Main', items: [
+    { id: 't1', name: 'Main', stopsStatusChecks: false, items: [
       tile('a', 'Alpha', 0, 0), tile('b', 'Bravo', 4, 0),
       { kind: 'folder', id: 'svc', name: 'Services', folder: { open: true, contentSize: 'medium', items: [kid('k1', 'Kilo'), kid('k2', 'Lima')], showTitle: true, stopsStatusChecks: false }, size: 'medium',
         placement: { x: 0, y: 4, w: 16, h: 12 } } as unknown as TreeItem
     ] },
-    { id: 't2', name: 'Second', items: [tile('s1', 'SecondTile', 0, 0)] }
+    { id: 't2', name: 'Second', stopsStatusChecks: false, items: [tile('s1', 'SecondTile', 0, 0)] }
   ]
 };
 

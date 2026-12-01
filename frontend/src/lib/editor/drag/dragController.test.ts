@@ -12,7 +12,7 @@ import { containerMetrics, type ContainerMetrics } from '$lib/layout/geometry';
 import { toast } from '$lib/stores/toast';
 import { session } from '$lib/stores/editSession';
 import { toggleNode, selectedNodes, ticking } from '$lib/stores/nodeSelection';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 import type { ContainerRef } from '../treeOps';
 import type { HitResult } from './hitTest';
 import { render } from '@testing-library/svelte';
@@ -30,7 +30,7 @@ import { dragOpenLayer, openChildOf, openInPlaceFor, resetOpenInPlaceForTests, s
 import { applyDragOut, folderNavFor, setFolderPage } from '$lib/stores/folderView';
 import { flowIndex } from './targets';
 import { revealNote } from '$lib/utils/revealNote';
-import type { FolderItem, LayoutTab } from '$lib/types/layout';
+import type { FolderItem, TreeTab } from '$lib/types/layout';
 import { FOLDER_OPEN_DWELL_MS, MERGE_DWELL_MS, REST_MS } from './dragController';
 import { undo as undoEdit, redo as redoEdit } from '$lib/stores/editSession';
 
@@ -395,7 +395,7 @@ describe('drag engine — dropping', () => {
     moveTo(350, 50);
     flush();
     const { apply } = await import('$lib/stores/editSession');
-    apply('Other', (d: LayoutDashboard) => ({ ...d, name: 'Renamed' }));
+    apply('Other', (d: TreeDashboard) => ({ ...d, name: 'Renamed' }));
     expect(get(drag)).toBeNull();
     drop(350, 50);
     expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(0, 0));
@@ -534,7 +534,7 @@ describe('touch handling', () => {
 
   it('a save landing mid-drag (nothing edited meanwhile) does not cancel the drag', async () => {
     const { apply } = await import('$lib/stores/editSession');
-    apply('Rename', (d: LayoutDashboard) => ({ ...d, name: 'Renamed' }));
+    apply('Rename', (d: TreeDashboard) => ({ ...d, name: 'Renamed' }));
     const sent = draft();
     let land!: (v: unknown) => void;
     vi.mocked(api.saveDashboardV3).mockReturnValue(new Promise((r) => { land = r; }) as never);
@@ -561,7 +561,7 @@ describe('touch handling', () => {
     drop(350, 50);
     const undoToast = get(toast).find((t) => t.action?.label === 'Undo')!;
     const { apply } = await import('$lib/stores/editSession');
-    apply('Other', (d: LayoutDashboard) => ({ ...d, name: 'Renamed' }));
+    apply('Other', (d: TreeDashboard) => ({ ...d, name: 'Renamed' }));
     undoToast.action!.onClick();
     expect(draft().name).toBe('Renamed');
     expect(boxOf(nodeIn(draft(), 'a') as never)).toEqual(p(6, 0));
@@ -820,10 +820,10 @@ describe('the tab rail scrolls sideways during a drag', () => {
 // ---------------------------------------------------------------- Task 6: hold over a closed folder to open it
 
 /** t1: tile a; open folder F [k1, k2, S (closed) [z, T (closed) [x1]], k3, k4]; closed box B [b1]. */
-function holdDash(): LayoutDashboard {
-  return {
+function holdDash(): TreeDashboard {
+  return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
-    tabs: [{ id: 't1', name: 'Main', items: [
+    tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [
       tile('a', p(0, 0)),
       folder('F', p(0, 4, 8, 8), [
         tile('k1'), tile('k2'),
@@ -1274,7 +1274,7 @@ describe('hold over a closed folder to open it (Task 6)', () => {
   });
 
   it('the dragged item leaves the flow after a folder the drag opened (so the opening can\'t displace it)', () => {
-    const tab: LayoutTab = { id: 't1', name: 'Main', items: [
+    const tab: TreeTab = { id: 't1', name: 'Main', stopsStatusChecks: false, items: [
       folder('F', p(0, 0, 8, 8), [tile('k1'), tile('a'), folder('S', undefined, []), tile('k2'), tile('b'), tile('k3')])
     ] };
     const out = applyDragOut(tab, { F: 'S' }, ['a', 'b']);
@@ -1295,15 +1295,15 @@ describe('hold over a closed folder to open it (Task 6)', () => {
 });
 
 // ---------------------------------------------------------------- Task 6 (multi-select): a group drag
-function groupDash(inF: string[] = ['k1', 'k2']): LayoutDashboard {
-  return {
+function groupDash(inF: string[] = ['k1', 'k2']): TreeDashboard {
+  return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [
-      { id: 't1', name: 'Main', items: [
+      { id: 't1', name: 'Main', stopsStatusChecks: false, items: [
         tile('a', p(0, 0)), tile('b', p(2, 0)), tile('g', p(6, 0)),
         folder('F', p(0, 4, 8, 6), inF.map((k) => tile(k)), { folder: { open: false } })
       ] },
-      { id: 't2', name: 'Two', items: [tile('fa', p(0, 0))] }
+      { id: 't2', name: 'Two', stopsStatusChecks: false, items: [tile('fa', p(0, 0))] }
     ]
   };
 }

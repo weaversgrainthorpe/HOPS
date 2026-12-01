@@ -16,9 +16,9 @@ describe('ExportModal (m7)', () => {
     config.set({
       schemaVersion: 3,
       dashboards: [
-        { id: 'd2', name: 'Work', path: '/work', position: 1, revision: 1, tabs: [] },
-        { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [] },
-        { id: 'v3d', name: 'Fancy', path: '/fancy', position: 2, revision: 1, tabs: [{ id: 'f', name: 'F', items: [] }] }
+        { id: 'd2', name: 'Work', path: '/work', position: 1, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] },
+        { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] },
+        { id: 'v3d', name: 'Fancy', path: '/fancy', position: 2, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [{ id: 'f', name: 'F', stopsStatusChecks: false, items: [] }] }
       ]
     } as Config);
     render(ExportModal, { onClose: () => {} });
@@ -57,7 +57,7 @@ describe('ExportModal with only the index of the other dashboards', () => {
 });
 
 describe('ExportModal: one export, its reason on failure, and the unsaved-changes note (audit #5)', () => {
-  const home = () => ({ id: 'd1', name: 'Home', path: '/home', position: 0, revision: 4, tabs: [{ id: 't1', name: 'Main', items: [] }] });
+  const home = () => ({ id: 'd1', name: 'Home', path: '/home', position: 0, revision: 4, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [] }] });
 
   it('a failed export shows its reason in the dialog (and the toast), never only "Couldn\'t export"', async () => {
     const api = await import('$lib/utils/api');

@@ -17,19 +17,19 @@ import { begin, session, resetEditSessionForTests } from '$lib/stores/editSessio
 import { clearSelection } from '$lib/stores/nodeSelection';
 import { drag, setDragEnv, resetDragForTests } from '$lib/editor/drag/dragController';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 import { FakeRO } from './editorTestKit';
 import { toast } from '$lib/stores/toast';
 
 const entry = (id: string, name: string) => ({ id, name, link: { url: 'http://x.test', openMode: 'newtab' as const, statusCheck: false }, icon: '', size: 'medium' as const });
 const tile = (id: string, name: string): any => ({ kind: 'link', ...entry(id, name), placement: { x: 0, y: 0, w: 2, h: 2 } });
 
-const layoutD1: LayoutDashboard = {
+const layoutD1: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
   tabs: [
-    { id: 't1', name: 'Main', items: [tile('m1', 'MainTile')] },
-    { id: 't2', name: 'Second', items: [] },
-    { id: 't3', name: 'Third', items: [] }
+    { id: 't1', name: 'Main', stopsStatusChecks: false, items: [tile('m1', 'MainTile')] },
+    { id: 't2', name: 'Second', stopsStatusChecks: false, items: [] },
+    { id: 't3', name: 'Third', stopsStatusChecks: false, items: [] }
   ]
 };
 const legacy = layoutD1; // the route's dashboard

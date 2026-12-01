@@ -1,6 +1,6 @@
 import { writable, derived, get, type Readable } from 'svelte/store';
 import { nowStamp } from '$lib/utils/dateTime';
-import type { LayoutDashboard, LayoutDoc } from '$lib/types/layout';
+import type { TreeDashboard, LayoutDoc } from '$lib/types/layout';
 import { saveDashboardV3, undoTransfer, httpStatusOf, outcomeUnknown, ConflictError, EditLeaseError, MigrationFailedError, previewImport, importConfig } from '$lib/utils/api';
 import { importProblems } from '$lib/utils/importResult';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
@@ -37,10 +37,10 @@ import { NOT_EDITING } from '$lib/editor/editWords';
 export interface EditSession {
   dashboardId: string;
   baseRevision: number;
-  saved: LayoutDashboard;
-  draft: LayoutDashboard;
-  undo: LayoutDashboard[];
-  redo: LayoutDashboard[];
+  saved: TreeDashboard;
+  draft: TreeDashboard;
+  undo: TreeDashboard[];
+  redo: TreeDashboard[];
   lastLabel?: string;
   /** The undo history has reached UNDO_CAP and dropped its oldest step (said once, in a toast). */
   undoDropped?: boolean;
@@ -67,8 +67,8 @@ export interface CrossMove {
   nodeIds: string[];
   /** A move of whole tabs (Task 18): their ids (kept by a move). Its Undo brings them back ticked. */
   tabIds?: string[];
-  source: { id: string; revisionAfter: number; before: LayoutDashboard };
-  target: { id: string; revisionAfter: number; before: LayoutDashboard };
+  source: { id: string; revisionAfter: number; before: TreeDashboard };
+  target: { id: string; revisionAfter: number; before: TreeDashboard };
 }
 
 /**
@@ -323,7 +323,7 @@ const editedAnimationCache = new Map<string, Readable<boolean>>();
 export function editedAnimatedFolderBackgrounds(dashboardId: string): Readable<boolean> {
   let r = editedAnimationCache.get(dashboardId);
   if (!r) {
-    const of = (d: LayoutDashboard): unknown => (d.settings as { animatedFolderBackgrounds?: unknown } | undefined)?.animatedFolderBackgrounds ?? null;
+    const of = (d: TreeDashboard): unknown => (d.settings as { animatedFolderBackgrounds?: unknown } | undefined)?.animatedFolderBackgrounds ?? null;
     r = derived([animatedFolderBackgroundsFor(dashboardId), state, layoutDoc], ([$saved, $s, $doc]) => {
       if (!$s || $s.dashboardId !== dashboardId) return $saved;
       const draft = of($s.draft);
@@ -480,7 +480,7 @@ export function begin(dashboardId: string): void {
  */
 export function apply(
   label: string,
-  op: (d: LayoutDashboard) => LayoutDashboard,
+  op: (d: TreeDashboard) => TreeDashboard,
   opts: { retickOnUndo?: string[] } = {}
 ): boolean {
   const s = get(state);
@@ -489,7 +489,7 @@ export function apply(
     return false;
   }
   if (refusedWhileBusy()) return false;
-  let next: LayoutDashboard;
+  let next: TreeDashboard;
   try {
     next = op(s.draft);
   } catch (e) {
@@ -529,7 +529,7 @@ export function apply(
  * does: keyed by the draft that change MADE, so only undoing that very change ticks them (a redo
  * brings the same draft back, so undoing it again ticks them again).
  */
-const retickOnUndo = new WeakMap<LayoutDashboard, string[]>();
+const retickOnUndo = new WeakMap<TreeDashboard, string[]>();
 
 /**
  * A change was written to the server outside the draft (a cross-dashboard
@@ -618,7 +618,7 @@ export function undo(): void {
  * top of the stack is `before` again. A save does not count, so Undo survives one. Otherwise it
  * says so (never a silent no-op, never undoing a different change).
  */
-export function undoToast(message: string, before: LayoutDashboard, duration = 8000): void {
+export function undoToast(message: string, before: TreeDashboard, duration = 8000): void {
   const s = get(state);
   const stamp = edits;
   const dashboardId = s?.dashboardId;
@@ -668,7 +668,7 @@ function dropCrossMove(m: CrossMove): void {
   if (s?.crossMove === m) setState({ ...s, crossMove: undefined }, { edit: false });
 }
 
-const nameOf = (id: string, fallback?: LayoutDashboard) =>
+const nameOf = (id: string, fallback?: TreeDashboard) =>
   findLayoutDashboard(id, get(layoutDoc))?.name || fallback?.name || 'the other dashboard';
 /** "is"/"are" and "it was"/"they were" for a move's label ("the tile" is one; "the 4 tiles" many). */
 const one = (m: CrossMove) => /^the (tile|folder)$/.test(m.label) || /^the tab "/.test(m.label);
@@ -1177,10 +1177,10 @@ let unknownImport: { draftName: string; namesBefore: Set<string> } | null = null
 const SAVING_AS_NEW = 'Saving your changes as a new dashboard…';
 
 /** A dashboard named `name` or "name (n)" that wasn't there before: what a lost import made. */
-function madeSince(draftName: string, before: Set<string>): LayoutDashboard | undefined {
+function madeSince(draftName: string, before: Set<string>): TreeDashboard | undefined {
   const esc = draftName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp(`^${esc}( \\(\\d+\\))?$`);
-  return (get(layoutDoc)?.dashboards ?? []).find((d) => re.test(d.name ?? '') && !before.has(d.name ?? ''));
+  return (get(layoutDoc)?.dashboards ?? []).find((d): d is TreeDashboard => d.partial !== true && re.test(d.name ?? '') && !before.has(d.name ?? ''));
 }
 
 /** The session is done with: ended, the new dashboard said (a sticky message), editing left. */

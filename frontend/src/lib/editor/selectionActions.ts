@@ -3,7 +3,7 @@
  * so one Undo restores everything it changed. A ticked folder carries its contents: an item inside
  * a ticked folder is acted on once, through the folder (selectionTargets).
  */
-import type { FolderPart, ItemSize, LayoutDashboard, TreeItem, GridBox, TileItem } from '$lib/types/layout';
+import type { FolderPart, ItemSize, TreeDashboard, TreeItem, GridBox, TileItem } from '$lib/types/layout';
 import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast } from '$lib/stores/editSession';
 import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
 import { boundsProblem } from './bounds';
@@ -46,7 +46,7 @@ const kids = (f: FolderPart | undefined): TreeItem[] => (Array.isArray(f?.items)
  * on (an item inside a ticked folder goes with it and is not counted again), up to NAMES_SHOWN names
  * then "and N more", and how much the folders hold. None of `ids` in `d`: a TreeOpError.
  */
-export function describeDelete(d: LayoutDashboard, ids: string[], tickedInside = 0): { title: string; message: string; confirmText: string } {
+export function describeDelete(d: TreeDashboard, ids: string[], tickedInside = 0): { title: string; message: string; confirmText: string } {
   const nodes = selectionTargets(d, ids)
     .map((id) => findIn(d, id))
     .filter((n): n is TreeItem => !!n);
@@ -190,8 +190,8 @@ export function makeFolderFromSelection(ids: string[], opts: { viewedTabId?: str
  * A tile that can't take the size refuses the whole action: a TreeOpError naming it, nothing changed.
  */
 export function sizeAll(
-  d: LayoutDashboard, ids: string[], size: ItemSize
-): { dashboard: LayoutDashboard; sized: number; skippedFolders: number; skippedOneSize: number; noTiles: boolean } {
+  d: TreeDashboard, ids: string[], size: ItemSize
+): { dashboard: TreeDashboard; sized: number; skippedFolders: number; skippedOneSize: number; noTiles: boolean } {
   if (!(ITEM_SIZES as readonly string[]).includes(size)) throw new TreeOpError(`That size isn't available ("${String(size)}").`);
   let next = d;
   let sized = 0;
@@ -280,8 +280,8 @@ export function setSizeForSelection(ids: string[], size: ItemSize): boolean {
  * check's rules among them).
  */
 export function statusAll(
-  d: LayoutDashboard, ids: string[], on: boolean
-): { dashboard: LayoutDashboard; set: number; tiles: string[]; skipped: { folders: number; notLink: number } } {
+  d: TreeDashboard, ids: string[], on: boolean
+): { dashboard: TreeDashboard; set: number; tiles: string[]; skipped: { folders: number; notLink: number } } {
   const change = new Set<string>();
   const already = new Set<string>();
   const reached = tilesReached(d, ids);
@@ -420,7 +420,7 @@ export function selectAllIn(ref: ContainerRef): number {
  * drawn), else they are on other pages of the folder (only its current page is drawn: read from
  * the canvas, so nothing is said when there is no canvas to read). Null: all are drawn.
  */
-function unseenIn(d: LayoutDashboard, folderId: string, ids: string[]): { count: number; why: string } | null {
+function unseenIn(d: TreeDashboard, folderId: string, ids: string[]): { count: number; why: string } | null {
   const chain = [...(locate(d, folderId)?.folderChain ?? []), folderId];
   const top = findIn(d, chain[0]);
   if (top?.kind === 'folder' && !top.folder.open) return { count: ids.length, why: 'inside a minimised folder' };
@@ -442,7 +442,7 @@ function drawnOnCanvas(id: string): boolean {
 }
 
 /** Every item in `d` (any depth), in reading order. */
-function allInReadingOrder(d: LayoutDashboard): string[] {
+function allInReadingOrder(d: TreeDashboard): string[] {
   const ids: string[] = [];
   const walk = (list: TreeItem[]) => {
     for (const n of list) {
@@ -460,7 +460,7 @@ function allInReadingOrder(d: LayoutDashboard): string[] {
  * those after it in reading order, then those before it, nearest first. Items inside a deleted
  * folder go with it, so they are never offered.
  */
-export function nearestSurvivors(d: LayoutDashboard, deleted: string[]): string[] {
+export function nearestSurvivors(d: TreeDashboard, deleted: string[]): string[] {
   const gone = new Set(deleted);
   const order = allInReadingOrder(d);
   const first = order.findIndex((id) => gone.has(id));
@@ -515,7 +515,7 @@ export const SAVE_FIRST = 'Save your changes first';
 export const SAVE_FIRST_REASON = `${SAVE_FIRST}: moving or copying to another dashboard saves both dashboards straight away.`;
 
 /** `d` with `nodes` added at the end of container `to` (pure; the tab root or a folder at any depth). */
-function withAdded(d: LayoutDashboard, to: ContainerRef, nodes: TreeItem[]): LayoutDashboard {
+function withAdded(d: TreeDashboard, to: ContainerRef, nodes: TreeItem[]): TreeDashboard {
   const into = (list: TreeItem[]): TreeItem[] =>
     list.map((n) => {
       if (n.kind !== 'folder') return n;
@@ -538,7 +538,7 @@ function withAdded(d: LayoutDashboard, to: ContainerRef, nodes: TreeItem[]): Lay
  * A dashboard other than the one being edited (`named`) is said by name. The server still decides.
  */
 export function landingLimitProblem(
-  target: LayoutDashboard, to: ContainerRef, nodes: TreeItem[], opts: { leaving?: string[]; named?: boolean } = {}
+  target: TreeDashboard, to: ContainerRef, nodes: TreeItem[], opts: { leaving?: string[]; named?: boolean } = {}
 ): string | null {
   let base = target;
   if (opts.leaving?.length) {

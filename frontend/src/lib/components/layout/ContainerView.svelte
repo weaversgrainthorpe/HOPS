@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { FolderItem, LayoutDashboard, TreeItem, LayoutTab } from '$lib/types/layout';
+  import type { FolderItem, TreeDashboard, TreeItem, TreeTab } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
   import { boxOf as boxOnTab, clampPlacement, gridTrackStyle, hasPosition, isPlaced, isRenderable, isWideNote, readingOrder, nodeFit, spanFit } from '$lib/layout/geometry';
   import { noteFitRows } from '$lib/layout/noteFit';
@@ -27,8 +27,8 @@
     /** Every size in this container comes from these (geometry.containerMetrics). */
     metrics: ContainerMetrics;
     plan: CanvasPlan;
-    dashboard: LayoutDashboard;
-    tab: LayoutTab;
+    dashboard: TreeDashboard;
+    tab: TreeTab;
     /** Outermost-first chain of the folders enclosing this container. */
     folderChain: FolderItem[];
     /** Edit mode: select (click / Ctrl-click), edit (double-click), item and container menus. */

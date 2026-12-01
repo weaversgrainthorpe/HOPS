@@ -17,7 +17,8 @@
   import { exportDashboards } from '$lib/utils/exportDashboards';
   import { MigrationFailedError } from '$lib/utils/api';
   import { sameOrder } from '$lib/editor/tabOrder';
-  import type { LayoutDashboard } from '$lib/types/layout';
+  import type { TreeDashboard } from '$lib/types/layout';
+  import { isWholeDashboard } from '$lib/types/layout';
   import { tick, untrack } from 'svelte';
   import { get } from 'svelte/store';
   import Icon from '@iconify/svelte';
@@ -49,7 +50,7 @@
   let tabOrderId = $state<string | null>(null);
   const ONE_TAB = 'This dashboard has only one tab, so there is nothing to reorder.';
   /** Off with its reason for a one-tab dashboard (aria-disabled, still focusable): a click says why. */
-  function openTabOrder(d: LayoutDashboard) {
+  function openTabOrder(d: TreeDashboard) {
     if (d.tabs.length < 2) {
       toast.info(ONE_TAB);
       return;
@@ -59,7 +60,7 @@
   let showImport = $state(false);
   let exportingId = $state<string | null>(null);
   let exportingAll = $state(false);
-  let qrDashboard = $state<LayoutDashboard | null>(null);
+  let qrDashboard = $state<TreeDashboard | null>(null);
   let creatingNew = $state(false);
   let newName = $state('');
   let newPath = $state('');
@@ -68,7 +69,7 @@
   let busy = $state(false);
 
   // ---- The order ----
-  const byId = $derived(new Map($dashboards.map((d) => [d.id, d])));
+  const byId = $derived(new Map($dashboards.filter(isWholeDashboard).map((d) => [d.id, d])));
   const names = $derived(new Map($dashboards.map((d) => [d.id, d.name])));
   const storedIds = $derived($dashboards.map((d) => d.id));
   /** The working order (dashboard ids). `saved` is the stored order; Discard returns to it. */
@@ -197,7 +198,7 @@
   let duplicatingId = $state<string | null>(null);
   const COPY_MARK_MS = 1500; // Task 31's new-copy outline (Dashboard.markCopies)
 
-  async function handleDuplicate(dashboard: LayoutDashboard) {
+  async function handleDuplicate(dashboard: TreeDashboard) {
     if (duplicatingId) return;
     // Reading is enough, so a dashboard being edited can be copied: its SAVED version is.
     const unsavedHere = dashboardsBeingEdited().has(dashboard.id);
@@ -276,13 +277,13 @@
   }
 
   /** Refused (before and after the question) while this dashboard has an open edit session or draft. */
-  function deleteRefused(dashboard: LayoutDashboard): boolean {
+  function deleteRefused(dashboard: TreeDashboard): boolean {
     const why = beingEditedRefusal(dashboard.id, dashboard.name, 'Not deleted', 'delete the dashboard');
     if (why) toast.error(why, 0);
     return !!why;
   }
 
-  async function handleDelete(dashboard: LayoutDashboard) {
+  async function handleDelete(dashboard: TreeDashboard) {
     if (deleteRefused(dashboard)) return;
     const confirmed = await confirm({
       title: `Delete "${dashboard.name}"?`,
@@ -302,7 +303,7 @@
   // One request, all or none (deleteDashboards). An unsaved order is kept, as after a single Delete:
   // the deleted ones drop out of it and the page says so (the effect above).
   const tickedOf = (ids: string[]) =>
-    ids.map((id) => byId.get(id)).filter((d): d is LayoutDashboard => !!d);
+    ids.map((id) => byId.get(id)).filter((d): d is TreeDashboard => !!d);
   // What is being edited in this browser, kept current so the button's off state and reason are
   // never stale: this tab's session and parked draft are stores; the other tabs are asked again
   // whenever this page comes back to the front (the click and the question check again anyway).
@@ -345,7 +346,7 @@
     presenceTick++;
   }
 
-  async function openDashboard(dashboard: LayoutDashboard) {
+  async function openDashboard(dashboard: TreeDashboard) {
     // Land on the dashboard in view mode. Admins toggle edit mode from the
     // navbar when they actually want to make changes — auto-enabling it on
     // arrival meant a stray click could change tiles before the admin had
@@ -363,7 +364,7 @@
     }
   }
 
-  async function handleExport(dashboard: LayoutDashboard) {
+  async function handleExport(dashboard: TreeDashboard) {
     exportingId = dashboard.id;
     try {
       await exportDashboards({ id: dashboard.id, name: dashboard.name });

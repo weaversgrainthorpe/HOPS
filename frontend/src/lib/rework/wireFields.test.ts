@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Background, Dashboard, DashSettings, Folder, Header, Item, Link, MaxTiles, Note, Placement, Script, Tab } from '$lib/generated/wire';
 import type { Background as TodaysBackground, DashboardSettings } from '$lib/types';
-import type { FolderItem, FolderPart, LayoutDashboard, LayoutTab, GridBox as TodaysPlacement, TileItem } from '$lib/types/layout';
+import type { FolderItem, FolderPart, TreeDashboard, TreeTab, GridBox as TodaysPlacement, TileItem } from '$lib/types/layout';
 import { blankFolder, blankTile } from '$lib/editor/editorActions';
 import { addTab } from '$lib/editor/treeOps';
 import { dashboardToWire } from './fromWire';
@@ -82,11 +82,11 @@ const todaysFolder: Required<Omit<FolderItem, 'link' | 'note' | 'script'>> = {
   kind: 'folder', id: 'f', name: 'n', description: '', icon: 'mdi:home', iconBgColor: '#000', color: '#000', opacity: 1,
   textOpacity: 1, iconOpacity: 1, textColor: 'auto', size: 'medium', placement: todaysPlacement, folder: todaysPart
 };
-const todaysTab: Required<LayoutTab> = { id: 't', name: 'n', icon: 'mdi:home', background: todaysBackground, stopsStatusChecks: true,
+const todaysTab: TreeTab = { id: 't', name: 'n', icon: 'mdi:home', background: todaysBackground, stopsStatusChecks: true,
   items: [tile('link'), tile('note'), tile('script'), todaysFolder, blankFolder()] as never };
 // partial and signedOutView: per-request marks, never sent in a save (saveDashboardV3 refuses either).
-const todaysDashboard: Omit<Required<LayoutDashboard>, 'partial' | 'signedOutView'> = {
-  id: 'd', name: 'n', path: '/d', position: 0, revision: 1, adminOnly: true, background: todaysBackground, newItemSize: 'large', display: {},
+const todaysDashboard: Omit<Required<TreeDashboard>, 'partial' | 'signedOutView' | 'header' | 'settings'> & Pick<TreeDashboard, 'header' | 'settings'> = {
+  id: 'd', name: 'n', path: '/d', position: 0, revision: 1, adminOnly: true, background: todaysBackground, newItemSize: 'large', display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false },
   icons: [{ ref: 'mdi:home' }], backgrounds: [{ ref: 'preset:a.jpg' }],
   tabs: [todaysTab]
 };
@@ -104,7 +104,7 @@ describe('every field a save sends is one the server knows (the generated wire t
   });
 
   it('a new tab, as the editor makes it', () => {
-    const d = addTab({ id: 'd', name: 'n', path: '/d', position: 0, revision: 1, tabs: [] }, 'Tab').dashboard as unknown as Obj;
+    const d = addTab({ id: 'd', name: 'n', path: '/d', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] }, 'Tab').dashboard as unknown as Obj;
     expect(unknownKeys('dashboard', JSON.parse(JSON.stringify(dashboardToWire(d).dashboard)))).toEqual([]);
   });
 

@@ -2,7 +2,7 @@
 // be saved is refused when it is made, not hours later at Save. The limits are generated from
 // configdoc's MaxDashboardNodes, MaxNestingDepth and MaxTabs (backend/internal/configdoc/verify.go).
 import { formatCount } from '$lib/utils/formatCount';
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 import { MAX_DASHBOARD_NODES, MAX_NESTING_DEPTH, MAX_TABS } from '$lib/generated/layout';
 
 export { MAX_DASHBOARD_NODES, MAX_NESTING_DEPTH, MAX_TABS };
@@ -17,9 +17,9 @@ export interface Bounds {
 const children = (n: TreeItem): TreeItem[] =>
   n.kind === 'folder' && Array.isArray(n.folder?.items) ? n.folder.items : [];
 
-const measured = new WeakMap<LayoutDashboard, Bounds>();
+const measured = new WeakMap<TreeDashboard, Bounds>();
 
-export function measureBounds(d: LayoutDashboard): Bounds {
+export function measureBounds(d: TreeDashboard): Bounds {
   const hit = measured.get(d);
   if (hit) return hit;
   let nodes = 0;
@@ -41,7 +41,7 @@ export function measureBounds(d: LayoutDashboard): Bounds {
  * Why `after` could not be saved where `before` could, or null. A limit `before` already broke
  * (e.g. data from elsewhere) only refuses changes that make it worse, so it can be edited back down.
  */
-export function boundsProblem(before: LayoutDashboard | null, after: LayoutDashboard): string | null {
+export function boundsProblem(before: TreeDashboard | null, after: TreeDashboard): string | null {
   const a = measureBounds(after);
   const b = before ? measureBounds(before) : { tabs: 0, nodes: 0, depth: 0 };
   if (a.depth > MAX_NESTING_DEPTH && a.depth > b.depth) return tooDeepMessage(a.depth);

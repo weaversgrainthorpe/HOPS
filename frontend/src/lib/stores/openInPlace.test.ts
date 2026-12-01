@@ -3,11 +3,11 @@ import { get } from 'svelte/store';
 import {
   closeInPlace, closeMovedOpen, openChildOf, openInPlace, openInPlaceFor, pruneOpen, resetOpenInPlaceForTests
 } from './openInPlace';
-import type { LayoutTab } from '$lib/types/layout';
+import type { TreeTab } from '$lib/types/layout';
 
 const tile = (id: string): any => ({ kind: 'link', id, name: id, link: { url: 'http://x.invalid', statusCheck: false }, size: 'medium' });
 const folder = (id: string, children: any[]): any => ({ kind: 'folder', id, name: id, size: 'medium', folder: { items: children, open: false, showTitle: true, stopsStatusChecks: false } });
-const tabOf = (children: any[]): LayoutTab => ({ id: 't', name: 'T', items: children } as LayoutTab);
+const tabOf = (children: any[]): TreeTab => ({ id: 't', name: 'T', stopsStatusChecks: false, items: children } as TreeTab);
 
 beforeEach(() => {
   localStorage.clear();
@@ -93,7 +93,7 @@ describe('openInPlace: which folder inside a folder is open (never saved)', () =
     openInPlace('d', 'x', 'y');
     openInPlace('d', 'other', 'q');
     const tab = tabOf([folder('box', [tile('t')])]);
-    const dash = { id: 'd', name: 'D', path: '/d', revision: 1, tabs: [tab, { id: 't2', name: 'T2', items: [folder('other', [folder('q', [])])] }] } as any;
+    const dash = { id: 'd', name: 'D', path: '/d', revision: 1, tabs: [tab, { id: 't2', name: 'T2', stopsStatusChecks: false, items: [folder('other', [folder('q', [])])] }] } as any;
     expect(() => pruneOpen('d', tab, dash)).not.toThrow();
     expect(get(openInPlaceFor('d'))).toEqual({ other: 'q' });
   });

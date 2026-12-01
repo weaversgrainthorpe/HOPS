@@ -5,13 +5,13 @@ import { toast } from '$lib/stores/toast';
 import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf } from '$lib/layout/inPlace';
 import { session, undo, redo } from '$lib/stores/editSession';
 import { setLayout, resetEditor, startSession, draft, nodeIn, tile, folder, p, home, other } from '$lib/components/editor/editorTestKit';
-import type { FolderItem, LayoutDashboard } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard } from '$lib/types/layout';
 
 // Batch D3: the handles of a folder open inside a folder set its maximum (maxTiles) in its own tiles —
 // snapped to whole tiles, stopped at its minimum and at its parent's page, one undo step.
 
 /** d1 with tab t1's folder f1 holding `inner` (a folder inside a folder) beside tile x. */
-function withInner(inner: FolderItem): LayoutDashboard {
+function withInner(inner: FolderItem): TreeDashboard {
   const d = home();
   const f1 = d.tabs[0].items.find((c) => c.id === 'f1') as FolderItem;
   f1.placement = p(0, 2, 16, 10);

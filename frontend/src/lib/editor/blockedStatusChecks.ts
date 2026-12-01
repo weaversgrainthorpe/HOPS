@@ -5,7 +5,7 @@
  * Enabled (when it is Disabled nothing is checked and the page says only that). All resolution
  * goes through gatesAbove, so this can never drift from the dialogs or the checker.
  */
-import type { FolderItem, LayoutDashboard, TreeItem, LayoutTab } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard, TreeItem, TreeTab } from '$lib/types/layout';
 import { dashboardBase, gatesAbove, isCheckableTile, levelNameIn, tileSetting, type Block } from './statusChecks';
 
 export interface BlockedRow {
@@ -31,17 +31,17 @@ const kids = (f: unknown): TreeItem[] => {
 const nameOf = (n: { name?: unknown }): string => (typeof n.name === 'string' ? n.name : '');
 
 /** The dashboard's stored gate, as the config holds it (settings.statusChecksEnabled). */
-export function dashboardGateOf(d: LayoutDashboard): unknown {
+export function dashboardGateOf(d: TreeDashboard): unknown {
   const s = (d as { settings?: unknown }).settings;
   return s && typeof s === 'object' && !Array.isArray(s) ? (s as { statusChecksEnabled?: unknown }).statusChecksEnabled : undefined;
 }
 
-export function findBlocked(dashboards: LayoutDashboard[]): BlockedRow[] {
+export function findBlocked(dashboards: TreeDashboard[]): BlockedRow[] {
   const rows: BlockedRow[] = [];
   for (const d of dashboards) {
     // Run only while the global setting is Enabled, so the global gate is open here.
     const base = dashboardBase(d.id, dashboardGateOf(d), true);
-    const visit = (list: TreeItem[], tab: LayoutTab, folders: FolderItem[], path: string[]) => {
+    const visit = (list: TreeItem[], tab: TreeTab, folders: FolderItem[], path: string[]) => {
       for (const n of list) {
         if (!n || typeof n !== 'object') continue;
         const p = [...path, nameOf(n)];

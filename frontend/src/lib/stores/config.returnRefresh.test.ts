@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 // AU7: a setting changed in another tab (Date and time style, say) shows in this one when it comes
 // back, without a reload: once per real return (visible again, or focused after being away a few
@@ -26,8 +26,8 @@ import { noteKept } from '$lib/utils/swCache';
 import { dateStyle } from '$lib/utils/dateTime';
 import { toast } from './toast';
 
-function dash(id: string, extra: Partial<LayoutDashboard> = {}): LayoutDashboard {
-  return { id, name: id, path: `/${id}`, position: 0, revision: 1, tabs: [], ...extra };
+function dash(id: string, extra: Partial<TreeDashboard> = {}): TreeDashboard {
+  return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], id, name: id, path: `/${id}`, position: 0, revision: 1, tabs: [], ...extra };
 }
 const doc = (over: Partial<Config> = {}): Config => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash('a')], ...over });
 
@@ -245,9 +245,9 @@ describe('settings changed in another tab', () => {
 
   it('a viewer page holding only an index reads the light index again, keeping held dashboards’ display', async () => {
     const shown = { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true };
-    config.set(doc({ dateStyle: 'named', dashboards: [dash('a', { display: shown } as Partial<LayoutDashboard>), { id: 'b', name: 'b', path: '/b', partial: true } as unknown as LayoutDashboard] }));
+    config.set(doc({ dateStyle: 'named', dashboards: [dash('a', { display: shown } as Partial<TreeDashboard>), { id: 'b', name: 'b', path: '/b', partial: true } as unknown as TreeDashboard] }));
     vi.mocked(api.getConfigFor).mockResolvedValue({
-      config: doc({ dateStyle: 'numeric', dashboards: [dash('a', { display: { ...shown, stickyBars: false } } as Partial<LayoutDashboard>), { id: 'b', name: 'b', path: '/b', partial: true } as unknown as LayoutDashboard] }),
+      config: doc({ dateStyle: 'numeric', dashboards: [dash('a', { display: { ...shown, stickyBars: false } } as Partial<TreeDashboard>), { id: 'b', name: 'b', path: '/b', partial: true } as unknown as TreeDashboard] }),
       configRevision: 'r'
     } as never);
     const tab = fakeTab();

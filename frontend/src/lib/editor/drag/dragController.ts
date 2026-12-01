@@ -43,7 +43,7 @@
  */
 import { closeRevealNotes } from '$lib/utils/revealNote';
 import { get, writable, type Readable } from 'svelte/store';
-import type { LayoutDashboard, TreeItem, PlacedItem, GridBox } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem, PlacedItem, GridBox } from '$lib/types/layout';
 import type { ContainerMetrics } from '$lib/layout/geometry';
 import { boxOf, clampPlacement, isRenderable, nodeBox, placeFor } from '$lib/layout/geometry';
 import {
@@ -270,9 +270,9 @@ function message(e: unknown, fallback: string): string {
 }
 
 /** One-entry memo of the validated result (inputs are immutable, so this is transparent). */
-let memo: { key: string; draft: LayoutDashboard; target: DropTarget } | null = null;
+let memo: { key: string; draft: TreeDashboard; target: DropTarget } | null = null;
 
-function memoised(key: string, draft: LayoutDashboard, fn: () => DropTarget): DropTarget {
+function memoised(key: string, draft: TreeDashboard, fn: () => DropTarget): DropTarget {
   if (memo && memo.draft === draft && memo.key === key) return memo.target;
   const target = fn();
   memo = { key, draft, target };
@@ -325,7 +325,7 @@ function zoneOf(state: DragState, hit: HitResult): { id: string; centre: boolean
  * hitTest already skips everything inside a dragged node (hitTest.ts), and these resolver guards (with
  * checkIds' self-nesting refusal) keep a drop correct even when a hit does name such an item. Keep both.
  */
-function insideDragged(d: LayoutDashboard, ids: string[], id: string): boolean {
+function insideDragged(d: TreeDashboard, ids: string[], id: string): boolean {
   const dragged = new Set(ids);
   return (locate(d, id)?.folderChain ?? []).some((f) => dragged.has(f));
 }
@@ -339,7 +339,7 @@ const orderOf = (state: Pick<DragState, 'ids' | 'order'>): string[] =>
   state.order && state.order.length === state.ids.length ? state.order : state.ids;
 
 /** The checks every item drag shares (existence, drawability, folder-with-its-content, self-nesting). */
-function checkIds(draft: LayoutDashboard, ids: string[], intoFolder?: string): DropTarget | null {
+function checkIds(draft: TreeDashboard, ids: string[], intoFolder?: string): DropTarget | null {
   if (ids.length === 0) return invalid('Nothing is being dragged.');
   const idSet = new Set(ids);
   for (const id of ids) {
@@ -360,8 +360,8 @@ function checkIds(draft: LayoutDashboard, ids: string[], intoFolder?: string): D
  * run and the commit.
  */
 function mergeDrop(
-  d: LayoutDashboard, ids: string[], tileId: string, allIds: Set<string>
-): { dashboard: LayoutDashboard; folderId: string } {
+  d: TreeDashboard, ids: string[], tileId: string, allIds: Set<string>
+): { dashboard: TreeDashboard; folderId: string } {
   return mergeIntoNewFolder(d, ids, tileId, allIds);
 }
 
@@ -369,7 +369,7 @@ function mergeDrop(
  * Into a container: a tab at its first free cells, a folder at the end of its order (a drop on a
  * folder or a tab button). Trial-run like place.
  */
-function resolveAppend(state: DragState, to: ContainerRef, draft: LayoutDashboard): DropTarget {
+function resolveAppend(state: DragState, to: ContainerRef, draft: TreeDashboard): DropTarget {
   const ids = orderOf(state); // the group lands at the end in reading order
   return memoised(JSON.stringify(['append', ids, state.copy, to]), draft, () => {
     try {
@@ -386,7 +386,7 @@ function resolveAppend(state: DragState, to: ContainerRef, draft: LayoutDashboar
   });
 }
 
-function resolveIntoFolder(state: DragState, folderId: string, draft: LayoutDashboard): DropTarget {
+function resolveIntoFolder(state: DragState, folderId: string, draft: TreeDashboard): DropTarget {
   const bad = checkIds(draft, state.ids, folderId);
   if (bad) return bad;
   const loc = locate(draft, folderId);
@@ -394,14 +394,14 @@ function resolveIntoFolder(state: DragState, folderId: string, draft: LayoutDash
   return resolveAppend(state, { tabId: loc.tabId, folderId }, draft);
 }
 
-function resolveTabAppend(state: DragState, tabId: string, draft: LayoutDashboard): DropTarget {
+function resolveTabAppend(state: DragState, tabId: string, draft: TreeDashboard): DropTarget {
   const bad = checkIds(draft, state.ids);
   if (bad) return bad;
   if (!draft.tabs.some((t) => t.id === tabId)) return invalid('That tab no longer exists.');
   return resolveAppend(state, { tabId }, draft);
 }
 
-function resolveMerge(state: DragState, tileId: string, draft: LayoutDashboard): DropTarget {
+function resolveMerge(state: DragState, tileId: string, draft: TreeDashboard): DropTarget {
   if (state.copy) return invalid("Release Ctrl/Cmd to make a folder — copying onto a tile isn't available.");
   // The new folder takes the tile's place; the tile and the dragged items go one level below it.
   const loc = locate(draft, tileId);
@@ -442,7 +442,7 @@ function tabSlot(state: DragState, hit: HitResult): { id: string; box: Box; afte
 }
 
 /** Tab reorder: the slot nearest the pointer in the tab bar (tabSlot). */
-function resolveTabOrder(state: DragState, hit: HitResult, draft: LayoutDashboard): DropTarget {
+function resolveTabOrder(state: DragState, hit: HitResult, draft: TreeDashboard): DropTarget {
   const me = state.tab!;
   const ids = draft.tabs.map((t) => t.id);
   if (!ids.includes(me)) return invalid('That tab no longer exists.');
@@ -468,7 +468,7 @@ function resolveTabOrder(state: DragState, hit: HitResult, draft: LayoutDashboar
  * a folder's centre zone is into-folder; tab buttons are tab-append; the drag breadcrumb is
  * navigation only.
  */
-export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashboard): DropTarget {
+export function resolveDrop(state: DragState, hit: HitResult, draft: TreeDashboard): DropTarget {
   if (state.tab !== undefined) return resolveTabOrder(state, hit, draft);
   if (hit.crumb !== undefined) return invalid('Dropping on the path changes nothing — hold over a crumb to go back to that level.');
   if (hit.tabId !== undefined) return resolveTabAppend(state, hit.tabId, draft);
@@ -589,7 +589,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
  * an insertion marker. Trial-run through the very op the commit runs. A page whose
  * position can't be read is refused with a reason, never guessed.
  */
-function resolveFlow(state: DragState, hit: HitResult, draft: LayoutDashboard, to: ContainerRef): DropTarget {
+function resolveFlow(state: DragState, hit: HitResult, draft: TreeDashboard, to: ContainerRef): DropTarget {
   const fp = hit.flowPage;
   if (
     !fp || fp.folderId !== to.folderId || !Number.isInteger(fp.page) || fp.page < 0 ||
@@ -660,7 +660,7 @@ function stackMarker(slot: ReturnType<typeof stackSlot>, origin: { left: number;
  * trial-run through the very op the commit runs, and only one whose result shows exactly the
  * wanted order is taken (so the drop lands where the marker is, or the target is invalid).
  */
-function resolveStacked(state: DragState, hit: HitResult, draft: LayoutDashboard, to: ContainerRef): DropTarget {
+function resolveStacked(state: DragState, hit: HitResult, draft: TreeDashboard, to: ContainerRef): DropTarget {
   const ids = orderOf(state); // inserted in reading order (each plan's `at` is in this order)
   let r: ReturnType<typeof resolveContainer>;
   let nodes: TreeItem[];
@@ -694,7 +694,7 @@ function resolveStacked(state: DragState, hit: HitResult, draft: LayoutDashboard
     let lastError = '';
     for (const plan of stackPlans(r.items, cols, moving, sizes, index)) {
       try {
-        let result: LayoutDashboard;
+        let result: TreeDashboard;
         let placedIds = ids;
         if (state.copy) {
           const c = copyNodes(draft, ids, to, plan.at, documentIds(), plan.push); // the same id set as the commit
@@ -718,7 +718,7 @@ function resolveStacked(state: DragState, hit: HitResult, draft: LayoutDashboard
 }
 
 /** A resize drag: the pointer's travel since the press, snapped to whole cells / 8 px units. */
-export function resolveResize(state: DragState, draft: LayoutDashboard): DropTarget {
+export function resolveResize(state: DragState, draft: TreeDashboard): DropTarget {
   const r = state.resize;
   if (!r) return invalid('Nothing is being resized.');
   const m = r.metrics;
@@ -741,7 +741,7 @@ export function resolveResize(state: DragState, draft: LayoutDashboard): DropTar
 
 // ---------------------------------------------------------------- commit
 
-function describe(d: LayoutDashboard, ids: string[]): string {
+function describe(d: TreeDashboard, ids: string[]): string {
   if (ids.length === 1) {
     const n = findIn(d, ids[0]);
     return n ? `"${n.name || 'Untitled'}"` : 'the tile or folder';
@@ -749,20 +749,20 @@ function describe(d: LayoutDashboard, ids: string[]): string {
   return countedIds(d, ids);
 }
 
-function destName(d: LayoutDashboard, to: ContainerRef): string {
+function destName(d: TreeDashboard, to: ContainerRef): string {
   if (to.folderId !== undefined) return findIn(d, to.folderId)?.name || 'the folder';
   return d.tabs.find((t) => t.id === to.tabId)?.name || 'the tab';
 }
 
 /** A move that would put every item back exactly where it is (and push nothing). */
-function unchanged(d: LayoutDashboard, ids: string[], t: Extract<DropTarget, { kind: 'place' }>): boolean {
+function unchanged(d: TreeDashboard, ids: string[], t: Extract<DropTarget, { kind: 'place' }>): boolean {
   if (t.push.size > 0) return false;
   if (t.index !== undefined) {
     // In a folder's order: every item already there, and the order after the move the same as now.
     if (!ids.every((id) => sameRef(containerOfNode(d, id), t.to))) return false;
     if (ids.length === 1) return locate(d, ids[0])?.index === t.index; // the index counts the others
     try {
-      const order = (x: LayoutDashboard) => resolveContainer(x, t.to).items.map((n) => n.id).join('\u0000');
+      const order = (x: TreeDashboard) => resolveContainer(x, t.to).items.map((n) => n.id).join('\u0000');
       return order(moveBetween(d, ids, t.to, t.index)) === order(d);
     } catch {
       return false; // the commit's own apply says why
@@ -777,7 +777,7 @@ function unchanged(d: LayoutDashboard, ids: string[], t: Extract<DropTarget, { k
 }
 
 /** `op` gives a document equal to `d` in every stored field. A throw is "not the same": the commit's apply says why. */
-function sameDocument(d: LayoutDashboard, op: () => LayoutDashboard): boolean {
+function sameDocument(d: TreeDashboard, op: () => TreeDashboard): boolean {
   try {
     const out = op();
     return out === d || JSON.stringify(out) === JSON.stringify(d);
@@ -787,11 +787,11 @@ function sameDocument(d: LayoutDashboard, op: () => LayoutDashboard): boolean {
 }
 
 /** The success toast with Undo: Undo steps back only while this drop is still the latest change. */
-function announce(label: string, before: LayoutDashboard): void {
+function announce(label: string, before: TreeDashboard): void {
   undoToast(label, before);
 }
 
-function tabName(d: LayoutDashboard, tabId: string): string {
+function tabName(d: TreeDashboard, tabId: string): string {
   return d.tabs.find((t) => t.id === tabId)?.name || 'the tab';
 }
 
@@ -912,7 +912,7 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
   let newIds: string[] = [];
   let grown: GrownCopy[] = [];
   const ok = apply(label, (dd) => {
-    let out: LayoutDashboard;
+    let out: TreeDashboard;
     if (!state.copy) out = moveBetween(dd, ids, to, at, push);
     else {
       const r = copyNodes(dd, ids, to, at, documentIds(), push);
@@ -985,7 +985,7 @@ function decorate(fn: () => void): void {
 }
 
 /** The moved items that leave a folder for somewhere else, each with the folder it leaves. */
-function leavingFolders(d: LayoutDashboard, ids: string[], to: ContainerRef): { id: string; sourceId: string; tabId: string }[] {
+function leavingFolders(d: TreeDashboard, ids: string[], to: ContainerRef): { id: string; sourceId: string; tabId: string }[] {
   const out: { id: string; sourceId: string; tabId: string }[] = [];
   for (const id of ids) {
     const src = containerOfNode(d, id);
@@ -1020,11 +1020,11 @@ function boxOfNode(id: string | undefined): AnimBox | null {
  */
 // One entry per such drop, never overwritten by the next (m4b): undoing the first still resets its box's page, and
 // redoing a drop remembers its page again (m4a). Matched by the draft the session is at (identity).
-type BoxPageWatch = { dashboardId: string; folderId: string; was: number; page: number; before: LayoutDashboard; after: LayoutDashboard | null };
+type BoxPageWatch = { dashboardId: string; folderId: string; was: number; page: number; before: TreeDashboard; after: TreeDashboard | null };
 const BOX_WATCH_MAX = 20;
-let lastWatchedDraft: LayoutDashboard | undefined;
+let lastWatchedDraft: TreeDashboard | undefined;
 let boxPageWatch: BoxPageWatch[] = [];
-function rememberBoxPage(dashboardId: string, folderId: string, page: number, before: LayoutDashboard, after: LayoutDashboard | null): void {
+function rememberBoxPage(dashboardId: string, folderId: string, page: number, before: TreeDashboard, after: TreeDashboard | null): void {
   boxPageWatch = [...boxPageWatch, { dashboardId, folderId, was: get(folderNavFor(dashboardId)).page[folderId] ?? 0, page, before, after }].slice(-BOX_WATCH_MAX);
   try {
     setFolderPage(dashboardId, folderId, page);
@@ -1065,7 +1065,7 @@ interface Press {
 
 let press: Press | null = null;
 let current: DragState | null = null;
-let draftAtStart: LayoutDashboard | null = null;
+let draftAtStart: TreeDashboard | null = null;
 let pending: { x: number; y: number } | null = null;
 let frameId = 0;
 let lastHit: HitResult | null = null;
@@ -1078,7 +1078,7 @@ function setState(s: DragState | null) {
   dragState.set(s);
 }
 
-function label(d: LayoutDashboard, ids: string[]): string {
+function label(d: TreeDashboard, ids: string[]): string {
   if (ids.length === 1) return findIn(d, ids[0])?.name || 'Untitled';
   return countedIds(d, ids);
 }
@@ -1089,7 +1089,7 @@ function label(d: LayoutDashboard, ids: string[]): string {
  * first and `order` in reading order. Otherwise only `id`, which becomes the selection (a press on an
  * unticked item, or on an item inside a ticked folder, replaces the selection with it).
  */
-function dragIds(d: LayoutDashboard, id: string): { ids: string[]; order?: string[] } {
+function dragIds(d: TreeDashboard, id: string): { ids: string[]; order?: string[] } {
   const sel = selectionInDraft();
   if (sel.length > 1 && sel.includes(id)) {
     const order = selectionTargets(d, sel);
@@ -1108,7 +1108,7 @@ function grabOf(p: Press, rect: { left: number; top: number; width: number; heig
   };
 }
 
-function beginDragging(d: LayoutDashboard, s: DragState) {
+function beginDragging(d: TreeDashboard, s: DragState) {
   draftAtStart = d;
   editorMenu.set(null);
   // A warning's press-to-show popup (utils/revealNote) goes: it never floats where its folder was.
@@ -1375,7 +1375,7 @@ export function ghostOver(
  * never just the first item's; the grabbed item lands at the ghost's top-left. Undefined when
  * every item is already on a tab (the rendered box is the grabbed item's own size).
  */
-function ownTabCells(s: DragState, d: LayoutDashboard | null = currentDraft()): { w: number; h: number } | undefined {
+function ownTabCells(s: DragState, d: TreeDashboard | null = currentDraft()): { w: number; h: number } | undefined {
   if (!d || s.ids.length === 0) return undefined;
   if (s.ids.every((id) => containerOfNode(d, id)?.folderId === undefined)) return undefined;
   let w = 0, h = 0;
@@ -1498,7 +1498,7 @@ function autoScroll(x: number, y: number, scroller?: Element, rail?: Element) {
 // ---- dwell: hold over a target to merge, switch tab, return via a crumb, flip a folder's page or go up its path
 
 /** What holding still over `hit` would do, as a key and a duration; null = nothing to wait for. */
-function dwellKey(s: DragState, hit: HitResult, d: LayoutDashboard): { key: string; ms: number } | null {
+function dwellKey(s: DragState, hit: HitResult, d: TreeDashboard): { key: string; ms: number } | null {
   if (s.tab !== undefined) return null;
   if (hit.crumb !== undefined) return crumbAction(hit.crumb) ? { key: `crumb:${hit.crumb}`, ms: OPEN_DWELL_MS } : null;
   // While the tab rail edge-scrolls, the tabs move under a still pointer: no hover-to-switch then.
@@ -1542,7 +1542,7 @@ function phoneHit(hit: HitResult): boolean {
  * Folder `id` is drawn closed now: on the tab, minimised (in the draft, and not opened by this drag);
  * inside a folder, not the one open there (openInPlace with the drag's layer).
  */
-function closedNow(d: LayoutDashboard, id: string): boolean {
+function closedNow(d: TreeDashboard, id: string): boolean {
   const loc = locate(d, id);
   const n = findIn(d, id);
   if (!loc || n?.kind !== 'folder') return false;
@@ -1560,7 +1560,7 @@ function closedNow(d: LayoutDashboard, id: string): boolean {
  * (it may open on its parent's next page, R1), while the drag is still inside its parent. A folder that
  * closes closes everything opened inside it. Changes reach openInPlace's drag layer (drawn, never saved).
  */
-function hoverOpenFor(s: DragState, hit: HitResult, d: LayoutDashboard): HoverOpen[] | undefined {
+function hoverOpenFor(s: DragState, hit: HitResult, d: TreeDashboard): HoverOpen[] | undefined {
   const stack = s.hoverOpen;
   if (!stack || stack.length === 0) return undefined;
   const inside = new Set([...(hit.within ?? []), ...(hit.centreWithin ?? [])]);
@@ -1580,7 +1580,7 @@ function hoverOpenFor(s: DragState, hit: HitResult, d: LayoutDashboard): HoverOp
 }
 
 /** The hold over closed folder `id` ripened: it opens in place for the drag (inside every folder it opened that holds it). */
-function openForDrag(d: LayoutDashboard, id: string): void {
+function openForDrag(d: TreeDashboard, id: string): void {
   const s = current;
   const loc = locate(d, id);
   if (!s || !loc) return;
@@ -1643,7 +1643,7 @@ function clearDwell() {
 }
 
 /** Keep the running dwell while its key holds; start a new timer when it changes; none when nothing to wait for. */
-function dwellFor(s: DragState, hit: HitResult, d: LayoutDashboard, prev: DragState['dwell']): DragState['dwell'] {
+function dwellFor(s: DragState, hit: HitResult, d: TreeDashboard, prev: DragState['dwell']): DragState['dwell'] {
   if (tabHeldAt && Math.hypot(s.pointer.x - tabHeldAt.x, s.pointer.y - tabHeldAt.y) > TOUCH_SLOP_PX) tabHeldAt = null;
   const k = dwellKey(s, hit, d);
   if (!k) {
@@ -1694,7 +1694,7 @@ function ripen(key: string) {
  * A page-bar dwell ripened: the folder shows that page (this browser's memory) — a box its page, a folder
  * open in place that pages its own items its page there; the drag goes on.
  */
-function flipPage(d: LayoutDashboard, arg: string): void {
+function flipPage(d: TreeDashboard, arg: string): void {
   const a = dwellArgs<number>(arg);
   try {
     if (!a) throw new Error('unreadable page');

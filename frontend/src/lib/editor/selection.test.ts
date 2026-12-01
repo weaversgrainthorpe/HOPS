@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { inReadingOrder, topLevel, selectionTargets, tickedParts, tabsTickedParts, counted } from './selection';
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
 // The ticked row's whole count as one line, as the row shows its two parts.
-const tickedWords = (dd: LayoutDashboard, ids: string[]) => {
+const tickedWords = (dd: TreeDashboard, ids: string[]) => {
   const { total, what } = tickedParts(dd, ids);
   return what ? `${total}: ${what}` : total;
 };
@@ -22,14 +22,14 @@ const folder = (id: string, children: TreeItem[], x?: number, y?: number): TreeI
 
 // Tab 1, in the array out of reading order: row 0 has b (x 8) and a (x 0); row 8 has folder F (x 0)
 // holding f1, sub-folder G (holding g1) and f2, in that order. Tab 2 holds z.
-const d: LayoutDashboard = {
+const d: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
   id: 'd', name: 'D', path: '/d', position: 0, revision: 1,
   tabs: [
-    {
+    { stopsStatusChecks: false,
       id: 't1', name: 'One',
       items: [folder('F', [tile('f1'), folder('G', [tile('g1')]), tile('f2')], 0, 8), tile('b', 8, 0), tile('a', 0, 0)]
     },
-    { id: 't2', name: 'Two', items: [tile('z', 0, 0)] }
+    { id: 't2', name: 'Two', stopsStatusChecks: false, items: [tile('z', 0, 0)] }
   ]
 };
 
@@ -68,9 +68,9 @@ describe('counts over 999 (formatCount, the one number style)', () => {
 
 describe('tickedWords: what the ticked row says', () => {
   // Tab 3: a tile T, folder E (empty), folder P (two tiles), folder Q (a tile and a folder).
-  const d3: LayoutDashboard = {
+  const d3: TreeDashboard = {
     ...d,
-    tabs: [...d.tabs, { id: 't3', name: 'Three', items: [
+    tabs: [...d.tabs, { id: 't3', name: 'Three', stopsStatusChecks: false, items: [
       tile('T', 0, 0), folder('E', [], 8, 0), folder('P', [tile('p1'), tile('p2')], 16, 0), folder('Q', [tile('q1'), folder('Q2', [])], 24, 0)
     ] }]
   };

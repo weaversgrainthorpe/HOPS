@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isWholeDashboard } from '$lib/types/layout';
   import OneIcon from '$lib/components/shared/OneIcon.svelte';
   import { countWords, formatCount } from '$lib/utils/formatCount';
   import { suggestDashboardPath, dashboardPathProblem } from '$lib/utils/dashboardPath';
@@ -115,7 +116,7 @@
         <p class="why" role="status">There are no dashboards yet — choose "A new dashboard".</p>
       {:else}
         <DestinationTree
-          dashboards={$dashboards}
+          dashboards={$dashboards.filter(isWholeDashboard)}
           {annotate}
           labelledby="promote-tree-lbl"
           idPrefix="promote"
@@ -132,7 +133,7 @@
         <div class="field">
           <span class="field-label" id="promote-dash-lbl">Dashboard</span>
           <DestinationTree
-            dashboards={$dashboards}
+            dashboards={$dashboards.filter(isWholeDashboard)}
             annotate={annotateDashboards}
             labelledby="promote-dash-lbl"
             idPrefix="promote-dash"

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { tileOpenUrl, hasAwayUrl, dashboardHasAway, awayUrlProblem, linkUrlProblem } from './tileUrl';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 const tile = (url: string, awayUrl?: string) => ({ link: { url, ...(awayUrl === undefined ? {} : { awayUrl }) } });
 
@@ -22,8 +22,8 @@ describe('tileOpenUrl (which URL a tile opens)', () => {
 });
 
 describe('dashboardHasAway', () => {
-	const dash = (children: unknown[]): LayoutDashboard =>
-		({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', items: children }] }) as unknown as LayoutDashboard;
+	const dash = (children: unknown[]): TreeDashboard =>
+		({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: children }] }) as unknown as TreeDashboard;
 	it('false with no away addresses', () => {
 		expect(dashboardHasAway(dash([{ kind: 'link', link: { url: 'a', statusCheck: false } }]))).toBe(false);
 		expect(dashboardHasAway(undefined)).toBe(false);

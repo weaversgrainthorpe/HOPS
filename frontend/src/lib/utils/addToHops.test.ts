@@ -3,7 +3,7 @@ import {
 	buildBookmarklet, parseAddParams, cleanName, foldersOf,
 	resolveAddDefault, inPlaceAdd, NAME_MAX, URL_MAX
 } from './addToHops';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 const q = (o: Record<string, string>) => new URLSearchParams(o);
 
@@ -137,11 +137,11 @@ describe('foldersOf', () => {
 	it('lists every folder on a tab, nested ones with their path', () => {
 		const d = {
 			id: 'd', name: 'D', path: '/d', revision: 1,
-			tabs: [{ id: 't', name: 'T', items: [
+			tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [
 				{ kind: 'link', id: 'x', name: 'x' },
 				{ kind: 'folder', id: 'f1', name: 'Media', folder: { items: [{ kind: 'folder', id: 'f2', name: 'Old', folder: { items: [], open: false, showTitle: true, stopsStatusChecks: false } }], open: false, showTitle: true, stopsStatusChecks: false } }
 			] }]
-		} as unknown as LayoutDashboard;
+		} as unknown as TreeDashboard;
 		expect(foldersOf(d, 't')).toEqual([{ id: 'f1', label: 'Media' }, { id: 'f2', label: 'Media › Old' }]);
 		expect(foldersOf(d, 'nope')).toEqual([]);
 	});

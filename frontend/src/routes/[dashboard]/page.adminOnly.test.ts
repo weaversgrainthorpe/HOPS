@@ -26,7 +26,7 @@ import { config, configLoading, configError } from '$lib/stores/config';
 import { isAuthenticated, authChecked } from '$lib/stores/auth';
 import Page from './+page.svelte';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 const NOT_HERE = "There's no dashboard at this address, or it's for the admin only.";
 
@@ -40,11 +40,11 @@ class FakeRO {
   disconnect() {}
 }
 
-const dash = (id: string, order: number, extra: Partial<LayoutDashboard> = {}): LayoutDashboard => ({
+const dash = (id: string, order: number, extra: Partial<TreeDashboard> = {}): TreeDashboard => ({
   id, name: id.toUpperCase(), path: `/${id}`, position: order, revision: 1,
-  tabs: [{ id: `t-${id}`, name: 'Main', items: [] }], ...extra
-}) as unknown as LayoutDashboard;
-const doc = (dashboards: LayoutDashboard[], signedOut: boolean): Config =>
+  tabs: [{ id: `t-${id}`, name: 'Main', stopsStatusChecks: false, items: [] }], ...extra
+}) as unknown as TreeDashboard;
+const doc = (dashboards: TreeDashboard[], signedOut: boolean): Config =>
   ({ schemaVersion: 3, layoutVersion: 3, dashboards, ...(signedOut ? { signedOutView: true } : {}) }) as unknown as Config;
 
 let realMatchMedia: typeof window.matchMedia;

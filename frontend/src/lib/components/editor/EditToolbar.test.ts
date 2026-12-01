@@ -402,7 +402,7 @@ describe('saved tick', () => {
     resetEditor();
     const { home, other } = kit;
     const h = home();
-    h.display = { animatedFolderBackgrounds: false, animations: mode };
+    h.display = { stickyBars: false, animatedFolderBackgrounds: false, animations: mode };
     setLayout([h, other()]);
     startSession();
   };

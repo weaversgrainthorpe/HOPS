@@ -35,7 +35,7 @@ class FakeRO {
 const docWith = (name: string, path: string, extra: Record<string, unknown>[] = []): Config => ({
   schemaVersion: 3, layoutVersion: 3,
   dashboards: [
-    { id: 'd1', name, path, revision: 2, tabs: [{ id: 't1', name: 'Main', items: [] }] },
+    { id: 'd1', name, path, revision: 2, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [] }] },
     ...extra
   ]
 }) as unknown as Config;
@@ -102,7 +102,7 @@ describe('dashboard page: its address changed while open', () => {
     config.set(docWith('Den', '/den'));
     render(Page);
     await tick();
-    config.set(docWith('Den', '/new', [{ id: 'd2', name: 'Newcomer', path: '/den', position: 1, revision: 1, tabs: [] }]));
+    config.set(docWith('Den', '/new', [{ id: 'd2', name: 'Newcomer', path: '/den', position: 1, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] }]));
     await tick();
     expect(goto).not.toHaveBeenCalled();
   });

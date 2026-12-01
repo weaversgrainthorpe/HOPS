@@ -27,7 +27,7 @@ describe('the look-only refusal shows its words on every path', () => {
   const file = new File(['{}'], 'x.json', { type: 'application/json' });
   it.each([
     ['fetchAPI (create a dashboard)', () => createDashboard('N', '/n')],
-    ['fetchAPI (a save)', () => saveDashboardV3('a', { id: 'a', name: 'a', path: '/a', position: 0, revision: 1, tabs: [] }, 1)],
+    ['fetchAPI (a save)', () => saveDashboardV3('a', { id: 'a', name: 'a', path: '/a', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] }, 1)],
     ['an import (Save as a new dashboard)', () => importConfig(file)],
     ['an upload of a backup file', () => uploadBackup(file)],
     ['an export', () => exportConfig('json')],

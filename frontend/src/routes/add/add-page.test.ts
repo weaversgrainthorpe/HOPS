@@ -29,7 +29,7 @@ import type { Config } from '$lib/types';
 import { ICON_NONE_USABLE } from '$lib/utils/addressLookup';
 import AddPage from './+page.svelte';
 
-const dash = () => ({ id: 'a', name: 'Home', path: '/home', revision: 3, tabs: [{ id: 't', name: 'Main', items: [] }] });
+const dash = () => ({ id: 'a', name: 'Home', path: '/home', revision: 3, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [] }] });
 const whole = (): Config => ({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [dash()] }) as unknown as Config;
 const signedOut = (): Config => ({ ...whole(), signedOutView: true });
 

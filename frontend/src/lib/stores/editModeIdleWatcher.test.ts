@@ -29,7 +29,7 @@ const cur = () => ({
 // The Showcase: a free-layout dashboard (once "view-only (v3)").
 const showcase = {
 	id: 'sc-dash', name: 'Showcase', path: '/showcase', revision: 3,
-	tabs: [{ id: 'sc-tab-free', name: 'Free', items: [] }]
+	tabs: [{ id: 'sc-tab-free', name: 'Free', stopsStatusChecks: false, items: [] }]
 };
 
 beforeEach(() => {

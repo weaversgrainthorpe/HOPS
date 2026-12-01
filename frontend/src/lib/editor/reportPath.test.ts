@@ -7,7 +7,7 @@ const doc = {
   layoutVersion: 2,
   dashboards: [{
     id: 'd', name: 'Home', path: '/home', position: 0, revision: 1, icons: [{ ref: 'yours:b', address: '/icons/b.png' }],
-    tabs: [{ id: 't', name: 'Main', items: [
+    tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [
       { kind: 'link', id: 'a', name: 'A', link: { url: 'https://a.example.lan/', statusCheck: false }, icon: 'mdi:nas' },
       { kind: 'link', id: 'b', name: 'B', link: { url: 'https://b.example.lan/', statusCheck: false }, icon: 'yours:b' },
       { kind: 'link', id: 'c', name: 'C', link: { url: 'https://c.example.lan/', statusCheck: false }, icon: 'none' },

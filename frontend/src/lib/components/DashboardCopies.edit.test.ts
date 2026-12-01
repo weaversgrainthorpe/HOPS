@@ -22,7 +22,7 @@ import { duplicate, moveOrCopyTo } from '$lib/editor/editorActions';
 import { copySelection, pasteInto } from '$lib/stores/nodeClipboard';
 import { copyPlace } from '$lib/editor/showCopies';
 import { duplicateTabs } from '$lib/editor/tabActions';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 // Task 31: after Duplicate or Paste, the new copy is shown: focused, marked briefly; a copy in a
 // closed folder marks that folder; one on another tab gets a message with Show.
@@ -43,11 +43,11 @@ const folder = (id: string, name: string, children: any[], open = true): any => 
   kind: 'folder', id, name, folder: { open, contentSize: 'medium', items: children.map(({ placement: _p, ...c }) => c), showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: { x: 0, y: 4, w: 16, h: 12 }
 });
 
-const d1: LayoutDashboard = {
+const d1: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
   tabs: [
-    { id: 't1', name: 'Main', items: [tile('m1', 'MainTile'), folder('box', 'Box', [tile('in1', 'Inside')], false)] },
-    { id: 't2', name: 'Grid', items: [tile('s1', 'SecondTile')] }
+    { id: 't1', name: 'Main', stopsStatusChecks: false, items: [tile('m1', 'MainTile'), folder('box', 'Box', [tile('in1', 'Inside')], false)] },
+    { id: 't2', name: 'Grid', stopsStatusChecks: false, items: [tile('s1', 'SecondTile')] }
   ]
 };
 

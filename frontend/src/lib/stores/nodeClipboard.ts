@@ -12,7 +12,7 @@ import { showNewCopies, showSafely } from '$lib/editor/showCopies';
 import {
   documentIds, forgetMovedOutFolders, transferAndRebase, findIn, nodesOf, placementsFor, placementsNear, plain, type Cell
 } from '$lib/editor/editorActions';
-import type { LayoutDashboard, GridBox } from '$lib/types/layout';
+import type { TreeDashboard, GridBox } from '$lib/types/layout';
 import { NOT_EDITING } from '$lib/editor/editWords';
 import { boxOf, isPlaced } from '$lib/layout/geometry';
 import { formatCount } from '$lib/utils/formatCount';
@@ -124,7 +124,7 @@ export function cutSelection(ids?: string[]): boolean {
  * folder (the item the paste was asked on), else right after the copied source when it is there,
  * else at the end.
  */
-function folderIndex(d: LayoutDashboard, to: ContainerRef, after: string | undefined, sources: string[]): number {
+function folderIndex(d: TreeDashboard, to: ContainerRef, after: string | undefined, sources: string[]): number {
   for (const id of [after, ...[...sources].reverse()]) {
     if (id === undefined) continue;
     const loc = locate(d, id);
@@ -138,7 +138,7 @@ function folderIndex(d: LayoutDashboard, to: ContainerRef, after: string | undef
  * nearest free cells to it: placementsNear), else the first at `cell` when free there and the rest
  * at the first free cells.
  */
-function tabPlaces(d: LayoutDashboard, to: ContainerRef, nodes: TreeItem[], cell?: Cell, after?: string): GridBox[] {
+function tabPlaces(d: TreeDashboard, to: ContainerRef, nodes: TreeItem[], cell?: Cell, after?: string): GridBox[] {
   if (after !== undefined) {
     const loc = locate(d, after);
     const n = findIn(d, after);
@@ -231,7 +231,7 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
 }
 
 /** The session's draft is still `d` (an apply that changed nothing makes no undo step). */
-function currentDraftIs(d: LayoutDashboard): boolean {
+function currentDraftIs(d: TreeDashboard): boolean {
   return get(session)?.draft === d;
 }
 

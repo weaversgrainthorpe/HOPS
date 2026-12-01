@@ -22,7 +22,7 @@ import { inPlacePagesFor, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/
 import { applyThemePreset } from '$lib/stores/theme';
 import { toast } from '$lib/stores/toast';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 import { begin, session, resetEditSessionForTests, apply } from '$lib/stores/editSession';
 import { selectedNodes, clearSelection } from '$lib/stores/nodeSelection';
 import { editorMenu, editorDialog } from '$lib/editor/editorUi';
@@ -52,22 +52,22 @@ const folder = (id: string, name: string, children: any[], open = true): any => 
   folder: { open, contentSize: 'medium', showTitle: true, stopsStatusChecks: false, items: children.map(({ placement: _p, ...c }) => c) }
 });
 
-const layoutD1: LayoutDashboard = {
+const layoutD1: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
   tabs: [
-    { id: 't1', name: 'Main', items: [tile('m1', 'MainTile'), folder('box', 'Box', [tile('in1', 'Inside')], false)] },
-    { id: 't2', name: 'Second', items: [tile('s1', 'SecondTile')] }
+    { id: 't1', name: 'Main', stopsStatusChecks: false, items: [tile('m1', 'MainTile'), folder('box', 'Box', [tile('in1', 'Inside')], false)] },
+    { id: 't2', name: 'Second', stopsStatusChecks: false, items: [tile('s1', 'SecondTile')] }
   ]
 };
 const legacy = layoutD1; // the dashboard the route hands Dashboard (v3, like every dashboard)
 // The Showcase: once "view-only (v3)", now editable like any other (a grid tab like every tab).
-const v3d: LayoutDashboard = {
+const v3d: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
   id: 'v3d', name: 'Fancy', path: '/fancy', position: 0, revision: 4,
   header: { title: 'own', titleText: 'Fancy Header' },
-  tabs: [{ id: 'vt', name: 'Only', items: [tile('f1', 'FancyTile')] }]
+  tabs: [{ id: 'vt', name: 'Only', stopsStatusChecks: false, items: [tile('f1', 'FancyTile')] }]
 };
 
-function cfg(dashes: LayoutDashboard[] = [layoutD1, v3d]): Config {
+function cfg(dashes: TreeDashboard[] = [layoutD1, v3d]): Config {
   return { schemaVersion: 3, dashboards: dashes };
 }
 
@@ -100,9 +100,9 @@ afterEach(() => {
 
 
 describe('the tabs and Recently used kept at the top (Task 64)', () => {
-  const withSticky = (on: boolean | undefined): LayoutDashboard => ({
+  const withSticky = (on: boolean | undefined): TreeDashboard => ({
     ...layoutD1,
-    ...(on === undefined ? {} : { display: { stickyBars: on } })
+    ...(on === undefined ? {} : { display: { ...layoutD1.display, stickyBars: on } })
   });
   async function show(on: boolean | undefined, height: number) {
     vi.stubGlobal('innerHeight', height);
@@ -184,7 +184,7 @@ describe('Dashboard view/edit rendering', () => {
   });
 
   it('a tab whose layout data is missing shows the error banner, not a blank canvas', async () => {
-    const broken = { ...layoutD1, tabs: [{ id: 't1', name: 'Main' } as unknown as LayoutDashboard['tabs'][number]] };
+    const broken = { ...layoutD1, tabs: [{ id: 't1', name: 'Main' } as unknown as TreeDashboard['tabs'][number]] };
     config.set(cfg([broken]));
     const { container } = render(Dashboard, { dashboard: broken });
     await tick();
@@ -222,7 +222,7 @@ describe('switching tabs slides', () => {
     f.forEach((cb) => cb(0));
   };
   function motion(mode: AnimationsMode = 'on') {
-    config.set(cfg([{ ...layoutD1, display: { animatedFolderBackgrounds: false, animations: mode } } as LayoutDashboard, v3d]));
+    config.set(cfg([{ ...layoutD1, display: { animatedFolderBackgrounds: false, animations: mode } } as TreeDashboard, v3d]));
     setAnimationEnv({
       reducedMotion: () => reduced,
       raf: (cb) => { frames.push(cb); return frames.length; },
@@ -244,7 +244,7 @@ describe('switching tabs slides', () => {
 
   it('not on first load; a later tab comes in from the right, an earlier one from the left', async () => {
     motion();
-    const { container } = render(Dashboard, { dashboard: { ...layoutD1, display: { animatedFolderBackgrounds: false, animations: 'on' } } as LayoutDashboard });
+    const { container } = render(Dashboard, { dashboard: { ...layoutD1, display: { animatedFolderBackgrounds: false, animations: 'on' } } as TreeDashboard });
     await tick();
     flush();
     expect(slides()).toEqual([]);
@@ -372,7 +372,7 @@ describe('the Showcase (free layout) is editable like every dashboard', () => {
 
 describe('route resolution and reveal lifetime', () => {
   it('a dashboard at a path that needs encoding is found for the edit toggle', async () => {
-    const spaced: LayoutDashboard = { ...v3d, id: 'sp', name: 'Spaced', path: '/my dash' };
+    const spaced: TreeDashboard = { ...v3d, id: 'sp', name: 'Spaced', path: '/my dash' };
     config.set(cfg([layoutD1, spaced]));
     isAuthenticated.set(true);
     atRoute('/my%20dash', 'my dash');
@@ -408,7 +408,7 @@ describe('route resolution and reveal lifetime', () => {
     await tick();
     // The reload lands with the tabs reordered (the active tab moved index).
     // Fresh objects throughout, as a real reload delivers.
-    const reordered: LayoutDashboard = structuredClone({ ...legacy, revision: 2, tabs: [legacy.tabs[1], legacy.tabs[0]] });
+    const reordered: TreeDashboard = structuredClone({ ...legacy, revision: 2, tabs: [legacy.tabs[1], legacy.tabs[0]] });
     config.set(cfg([reordered, v3d]));
     layoutStale.set(false);
     await rerender({ dashboard: reordered });
@@ -422,9 +422,9 @@ describe('route resolution and reveal lifetime', () => {
   it('search reveal: opens the box, opens the folder inside it in place, flips each to the page holding the tile and focuses it', async () => {
     const kids = Array.from({ length: 100 }, (_, i) => entry(`k${i + 1}`, `Kid${i + 1}`));
     const sub = { kind: 'folder', id: 'sb', name: 'Sub', folder: { open: true, contentSize: 'medium', items: kids, showTitle: true, stopsStatusChecks: false }, size: 'medium' };
-    const deep: LayoutDashboard = {
+    const deep: TreeDashboard = {
       ...legacy,
-      tabs: [legacy.tabs[0], { id: 't2', name: 'Second', items: [
+      tabs: [legacy.tabs[0], { id: 't2', name: 'Second', stopsStatusChecks: false, items: [
         folder('box2', 'Box2', [entry('first', 'First'), sub], false)
       ] }]
     };
@@ -645,9 +645,9 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
     editorDialog.set(null);
   });
   const cellOf = (c: HTMLElement, id: string) => c.querySelector(`.tab-canvas [data-node-id="${id}"]`) as HTMLElement;
-  const expandedD: LayoutDashboard = {
+  const expandedD: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
-    tabs: [{ id: 't1', name: 'Main', items: [tile('m1', 'MainTile'), folder('grp', 'Group', [tile('g1', 'InGroup')])] }]
+    tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [tile('m1', 'MainTile'), folder('grp', 'Group', [tile('g1', 'InGroup')])] }]
   };
 
   it('the old per-tab pencil / duplicate / delete buttons are gone', async () => {
@@ -793,13 +793,13 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
 
 // Item 16 (fix round 1): a coloured tab's name follows the ONE text rule tiles and folders use.
 describe('coloured tabs use the one text colour rule', () => {
-  const coloured: LayoutDashboard = {
+  const coloured: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'ct', name: 'Colours', path: '/colours', position: 0, revision: 1,
     tabs: [
-      { id: 'a', name: 'Amber', color: '#f59e0b', items: [] },
-      { id: 'n', name: 'Navy', color: '#0f172a', items: [] },
-      { id: 'l', name: 'Forced', color: '#3b82f6', textColor: 'light', items: [] },
-      { id: 'p', name: 'Plain', items: [] }
+      { stopsStatusChecks: false, id: 'a', name: 'Amber', color: '#f59e0b', items: [] },
+      { stopsStatusChecks: false, id: 'n', name: 'Navy', color: '#0f172a', items: [] },
+      { stopsStatusChecks: false, id: 'l', name: 'Forced', color: '#3b82f6', textColor: 'light', items: [] },
+      { id: 'p', name: 'Plain', stopsStatusChecks: false, items: [] }
     ]
   };
   const tabEl = (c: HTMLElement, id: string) => c.querySelector(`[data-tab-button="${id}"]`) as HTMLElement;
@@ -842,7 +842,7 @@ describe('coloured tabs: hover and unreadable colours', () => {
     expect(rule).toMatch(/box-shadow/);
   });
   it('in edit mode a visible note names the tab and says why; it is the tab\'s accessible description', async () => {
-    const bad: LayoutDashboard = {
+    const bad: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
       id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
       tabs: [{ ...layoutD1.tabs[0], color: 'bluish' }, layoutD1.tabs[1]]
     };

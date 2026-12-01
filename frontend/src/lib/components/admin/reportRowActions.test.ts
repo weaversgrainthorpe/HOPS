@@ -47,7 +47,7 @@ import { EDIT_CONFLICT_CLOSED } from '$lib/editor/reportActions';
 import { editMode } from '$lib/stores/editMode';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 import DeadLinks from './DeadLinks.svelte';
 import Duplicates from './Duplicates.svelte';
 import CheckAllLinks from './CheckAllLinks.svelte';
@@ -58,16 +58,16 @@ const tile = (id: string, name: string, url: string, on = true) => ({
 });
 
 /** Home › Main › Media holds Plex (dead, duplicated and blocked by the Media folder) and Plex 2 (its duplicate). */
-function home(): LayoutDashboard {
+function home(): TreeDashboard {
   return {
     id: 'd', name: 'Home', path: '/home', revision: 4,
-    tabs: [{ id: 't', name: 'Main', items: [
+    tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [
       { kind: 'folder', id: 'f', name: 'Media', folder: { stopsStatusChecks: true, items: [
         tile('plex', 'Plex', 'http://plex.example.lan'),
         tile('plex2', 'Plex 2', 'http://plex.example.lan/')
       ], open: false, showTitle: true } }
     ] }]
-  } as unknown as LayoutDashboard;
+  } as unknown as TreeDashboard;
 }
 const setConfig = (d = home()) => config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d] } as unknown as Config);
 
@@ -78,7 +78,7 @@ function savedOk() {
     layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...d, revision: rev + 1 }] } as never
   }));
 }
-const tilesIn = (d: LayoutDashboard): string[] => {
+const tilesIn = (d: TreeDashboard): string[] => {
   const out: string[] = [];
   const walk = (ns: TreeItem[]) => ns.forEach((n) => (n.kind === 'folder' ? walk(n.folder.items) : out.push(n.id)));
   d.tabs.forEach((t) => walk(t.items));
@@ -317,13 +317,13 @@ describe('Check all links: Delete for the ticked tiles', () => {
 // ---- Fix round 1: conflicts, the safety net, gone tiles, one message for a lease refusal.
 
 /** The dashboards as "someone else" saved them: `edit` changes Home, revision 5. */
-function changedElsewhere(edit: (d: LayoutDashboard) => void, more: LayoutDashboard[] = []) {
+function changedElsewhere(edit: (d: TreeDashboard) => void, more: TreeDashboard[] = []) {
   const d = home();
   edit(d);
   d.revision = 5;
   serverDoc = { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d, ...more] };
 }
-const mediaOf = (d: LayoutDashboard) =>
+const mediaOf = (d: TreeDashboard) =>
   (d.tabs[0].items[0] as unknown as { folder: { items: Record<string, unknown>[] } }).folder.items;
 const conflict = () => new api.ConflictError('d', 5, undefined, 'Home');
 const noteOf = (row: HTMLElement) =>
@@ -431,10 +431,10 @@ describe('Delete after a conflict: the list really is brought up to date', () =>
 });
 
 describe('Check all links: Delete for the ticked tiles, harder cases', () => {
-  const other = (): LayoutDashboard => ({
+  const other = (): TreeDashboard => ({
     id: 'e', name: 'Lab', path: '/lab', revision: 2,
-    tabs: [{ id: 'u', name: 'Bench', items: [tile('nas', 'NAS', 'http://nas.example.lan')] }]
-  }) as unknown as LayoutDashboard;
+    tabs: [{ id: 'u', name: 'Bench', stopsStatusChecks: false, items: [tile('nas', 'NAS', 'http://nas.example.lan')] }]
+  }) as unknown as TreeDashboard;
   const nas = (): api.LinkCheckFailure => ({ ...failure('nas', 'NAS'), dashboardId: 'e', dashboardName: 'Lab', dashboardPath: '/lab', tabId: 'u', folderIds: [], path: ['Lab', 'Bench'] });
   const tickAndDelete = async (names: string[], button: string) => {
     for (const n of names) await fireEvent.click(screen.getByRole('checkbox', { name: `Tick ${n}` }));
@@ -514,7 +514,7 @@ describe('the safety net and one message', () => {
   it('a row gone from its dashboard when Edit… is clicked says it moved, and where', async () => {
     const d = home();
     mediaOf(d).splice(0, 1);
-    const lab = { id: 'e', name: 'Lab', path: '/lab', revision: 2, tabs: [{ id: 'u', name: 'Bench', items: [tile('plex', 'Plex', 'http://plex.example.lan')] }] };
+    const lab = { id: 'e', name: 'Lab', path: '/lab', revision: 2, tabs: [{ id: 'u', name: 'Bench', stopsStatusChecks: false, items: [tile('plex', 'Plex', 'http://plex.example.lan')] }] };
     config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d, lab] } as unknown as Config);
     vi.mocked(api.getDeadLinks).mockResolvedValue(deadReport(['plex']));
     render(DeadLinks);

@@ -3,7 +3,7 @@ import { configFromWire, dashboardAnswerFromWire, dashboardToWire } from '$lib/r
 import { READ_FORMAT, type DashSettings } from '$lib/generated/wire';
 import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE, developerRefusalText } from './answerText';
 import type { Config, DashboardSettings } from '$lib/types';
-import type { LayoutDoc, LayoutDashboard } from '$lib/types/layout';
+import type { LayoutDoc, TreeDashboard } from '$lib/types/layout';
 import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { BACKUP_PROBLEMS, BACKUP_REASONS } from '$lib/generated/lists';
@@ -615,7 +615,7 @@ export async function getConfigFor(dashboard: string): Promise<IndexPlusOne> {
  */
 export async function getDashboard(
   id: string
-): Promise<{ dashboard: LayoutDashboard; revision: number; configRevision: string; signedOutView?: true }> {
+): Promise<{ dashboard: TreeDashboard; revision: number; configRevision: string; signedOutView?: true }> {
   const resp = fromWireKeepingMark(await fetchWithin(`/config/dashboard/${encodeURIComponent(id)}`, LIGHT_READ_TIMEOUT_MS), dashboardAnswerFromWire);
   const d = resp?.dashboard;
   if (!d || typeof d !== 'object' || d.id !== id || !Array.isArray(d.tabs) || d.partial === true ||
@@ -623,7 +623,7 @@ export async function getDashboard(
     throw new Error("HOPS sent dashboards this page can't read. Reload the page; if it keeps happening, HOPS may be mid-update — wait a minute and reload.");
   }
   const answer = {
-    dashboard: d as LayoutDashboard,
+    dashboard: d as TreeDashboard,
     revision: resp.revision,
     configRevision: resp.configRevision,
     // The signed-out view of this dashboard: the store marks itself so, and is reloaded before editing.
@@ -902,7 +902,7 @@ export async function reorderDashboards(order: string[]): Promise<{ warning?: st
  */
 export async function saveDashboardV3(
   id: string,
-  dashboard: LayoutDashboard,
+  dashboard: TreeDashboard,
   revision: number,
   opts: { leaseToken?: string } = {}
 ): Promise<{ revision: number; warning?: string } & FreshLayout> {
@@ -1026,7 +1026,7 @@ export async function transferNodes(
 export interface UndoTransferSide {
   id: string;
   revision: number;
-  dashboard: LayoutDashboard;
+  dashboard: TreeDashboard;
 }
 
 /**

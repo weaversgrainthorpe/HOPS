@@ -7,13 +7,13 @@ import {
   selectOnly, selectTabsOnly, tabTicking, tickNode, tickTab, ticking, toggleNode, toggleTab, viewedTabChanged
 } from './nodeSelection';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
 const tile = (id: string, x: number): TreeItem =>
   ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, placement: { x, y: 0, w: 2, h: 2 } }) as unknown as TreeItem;
-const d = (id: string): LayoutDashboard => ({
+const d = (id: string): TreeDashboard => ({ adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
   id, name: id, path: '/' + id, position: 0, revision: 1,
-  tabs: ['1', '2', '3'].map((n) => ({
+  tabs: ['1', '2', '3'].map((n) => ({ stopsStatusChecks: false,
     id: `${id}-t${n}`, name: `T${n}`, items: [tile(`${id}${n}a`, 0), tile(`${id}${n}b`, 2)]
   }))
 });

@@ -1,4 +1,4 @@
-import type { FolderPart, LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { FolderPart, TreeDashboard, TreeItem } from '$lib/types/layout';
 import { readingOrder } from '$lib/layout/geometry';
 import { locate } from './treeOps';
 import { countWords, formatCount } from '$lib/utils/formatCount';
@@ -12,7 +12,7 @@ const kids = (f: FolderPart | undefined): TreeItem[] => (Array.isArray(f?.items)
  * Each item's place in the dashboard's reading order: tab by tab; on a tab its items by rows then
  * columns (readingOrder); a folder right before its contents, which follow in the folder's order.
  */
-function readingRanks(d: LayoutDashboard): Map<string, number> {
+function readingRanks(d: TreeDashboard): Map<string, number> {
   const rank = new Map<string, number>();
   const walk = (list: TreeItem[]) => {
     for (const n of list) {
@@ -26,7 +26,7 @@ function readingRanks(d: LayoutDashboard): Map<string, number> {
 }
 
 /** These ids in reading order (tab order, then the container path). Ids not in `d` are dropped. */
-export function inReadingOrder(d: LayoutDashboard, ids: string[]): string[] {
+export function inReadingOrder(d: TreeDashboard, ids: string[]): string[] {
   const rank = readingRanks(d);
   return [...new Set(ids)].filter((id) => rank.has(id)).sort((a, b) => rank.get(a)! - rank.get(b)!);
 }
@@ -35,7 +35,7 @@ export function inReadingOrder(d: LayoutDashboard, ids: string[]): string[] {
  * These ids minus every item inside one of the selected folders (it goes with its folder), in the
  * order given. Ids not in `d` are dropped.
  */
-export function topLevel(d: LayoutDashboard, ids: string[]): string[] {
+export function topLevel(d: TreeDashboard, ids: string[]): string[] {
   const set = new Set(ids);
   const seen = new Set<string>();
   return ids.filter((id) => {
@@ -47,7 +47,7 @@ export function topLevel(d: LayoutDashboard, ids: string[]): string[] {
 }
 
 /** What a multi-select action acts on: the top-level items, in reading order. */
-export function selectionTargets(d: LayoutDashboard, ids: string[]): string[] {
+export function selectionTargets(d: TreeDashboard, ids: string[]): string[] {
   return topLevel(d, inReadingOrder(d, ids));
 }
 
@@ -57,7 +57,7 @@ export function selectionTargets(d: LayoutDashboard, ids: string[]): string[] {
  * `folders`: how many folders were passed through (the ticked ones and every folder inside them);
  * `emptyFolders`: how many ticked folders hold no tile at any depth. Ids not in `d` are dropped.
  */
-export function tilesReached(d: LayoutDashboard, ids: string[]): { tiles: string[]; folders: number; emptyFolders: number } {
+export function tilesReached(d: TreeDashboard, ids: string[]): { tiles: string[]; folders: number; emptyFolders: number } {
   const found: string[] = [];
   let folders = 0;
   let emptyFolders = 0;
@@ -86,7 +86,7 @@ export function tilesReached(d: LayoutDashboard, ids: string[]): { tiles: string
   return { tiles: inReadingOrder(d, found), folders, emptyFolders };
 }
 
-function findNode(d: LayoutDashboard, id: string): TreeItem | undefined {
+function findNode(d: TreeDashboard, id: string): TreeItem | undefined {
   let hit: TreeItem | undefined;
   const walk = (list: TreeItem[]) => {
     for (const n of list) {
@@ -141,7 +141,7 @@ export function theseItems(nodes: TreeItem[]): string {
  * The ids' tiles and folders counted ("2 tiles and a folder" as counted() says it), from the
  * dashboard d; when some are no longer there, "<n> tiles and folders" (never "items").
  */
-export function countedIds(d: LayoutDashboard | null | undefined, ids: string[]): string {
+export function countedIds(d: TreeDashboard | null | undefined, ids: string[]): string {
   const nodes = d ? ids.map((id) => findNode(d, id)).filter((n): n is TreeItem => !!n) : [];
   if (nodes.length !== ids.length || nodes.length === 0) return `${formatCount(ids.length)} tiles and folders`;
   const folders = nodes.filter((n) => n.kind === 'folder').length;
@@ -155,7 +155,7 @@ export function countedIds(d: LayoutDashboard | null | undefined, ids: string[])
  * (and what's in it)"; several: "and 2 folders (and what's in them)". What is inside a ticked folder is never counted on
  * its own (it shows no tick either). The nouns are Delete's label's (counted). Ids not in `d`: "<n> ticked" alone.
  */
-export function tickedParts(d: LayoutDashboard, ids: string[]): { total: string; what: string } {
+export function tickedParts(d: TreeDashboard, ids: string[]): { total: string; what: string } {
   const top = selectionTargets(d, ids);
   const total = `${formatCount(top.length)} ticked`;
   const nodes = top.map((id) => findNode(d, id)).filter((n): n is TreeItem => !!n);

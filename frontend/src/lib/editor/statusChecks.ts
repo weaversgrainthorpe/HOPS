@@ -11,7 +11,7 @@
  * gate is its settings.statusChecksEnabled false. (A status answer may still name source "invalid": the
  * server's checker reads the old copy until it moves to the tables.)
  */
-import type { FolderItem, LayoutDashboard, TreeItem, LayoutTab } from '$lib/types/layout';
+import type { FolderItem, ConfigDashboard, TreeDashboard, TreeItem, TreeTab } from '$lib/types/layout';
 import type { ContainerRef } from './treeOps';
 import { locate } from './treeOps';
 
@@ -119,7 +119,7 @@ const kids = (f: unknown): TreeItem[] => {
 
 const label = (n: { name?: unknown }) => (typeof n.name === 'string' && n.name.trim() ? n.name : undefined);
 
-function nameIn(dashboards: LayoutDashboard[], id: string): string | undefined {
+function nameIn(dashboards: readonly ConfigDashboard[], id: string): string | undefined {
   const walk = (list: TreeItem[]): string | undefined => {
     for (const n of list) {
       if (!n || typeof n !== 'object') continue;
@@ -143,7 +143,7 @@ function nameIn(dashboards: LayoutDashboard[], id: string): string | undefined {
 }
 
 /** The name of the level a status response names ("Settings" for the global setting). */
-export function levelNameIn(dashboards: LayoutDashboard[], source: CheckSource | string, sourceId: string): string {
+export function levelNameIn(dashboards: TreeDashboard[], source: CheckSource | string, sourceId: string): string {
   if (source === 'global') return 'Settings';
   // Never the id: a level that is no longer there is said so.
   return nameIn(dashboards, sourceId) ?? `a ${source === 'invalid' ? 'tile or folder' : source} that is no longer on this dashboard`;
@@ -160,7 +160,7 @@ export function gatePlace(source: GateLevel, name: string | undefined): string {
 }
 
 /** The badge tooltip for a tile that is not checked. */
-export function disabledTooltip(dashboards: LayoutDashboard[], source?: string, sourceId?: string): string {
+export function disabledTooltip(dashboards: readonly ConfigDashboard[], source?: string, sourceId?: string): string {
   if (!source || source === 'tile') return 'Status check is Off for this tile';
   if (source === 'invalid') {
     const name = nameIn(dashboards, sourceId ?? '');
@@ -185,12 +185,12 @@ export interface StatusContext {
   dashboardId: string;
   dashboardName: string;
   /** The tab above (null for the tab and dashboard dialogs). */
-  tab: LayoutTab | null;
+  tab: TreeTab | null;
   /** Folders above, outermost first. */
   folders: FolderItem[];
 }
 
-function folderById(d: LayoutDashboard, id: string): FolderItem | undefined {
+function folderById(d: TreeDashboard, id: string): FolderItem | undefined {
   const loc = locate(d, id);
   if (!loc) return undefined;
   let list = d.tabs.find((t) => t.id === loc.tabId)?.items ?? [];
@@ -200,7 +200,7 @@ function folderById(d: LayoutDashboard, id: string): FolderItem | undefined {
 }
 
 /** Context for the item `nodeId` of the draft (its tab and folder chain). */
-export function contextForNode(d: LayoutDashboard, nodeId: string): StatusContext | undefined {
+export function contextForNode(d: TreeDashboard, nodeId: string): StatusContext | undefined {
   const loc = locate(d, nodeId);
   if (!loc) return undefined;
   const folders = loc.folderChain.map((id) => folderById(d, id)).filter((f): f is FolderItem => !!f);
@@ -208,7 +208,7 @@ export function contextForNode(d: LayoutDashboard, nodeId: string): StatusContex
 }
 
 /** Context for a new item going into `ref`. */
-export function contextForContainer(d: LayoutDashboard, ref: ContainerRef): StatusContext | undefined {
+export function contextForContainer(d: TreeDashboard, ref: ContainerRef): StatusContext | undefined {
   const tab = d.tabs.find((t) => t.id === ref.tabId);
   if (!tab) return undefined;
   if (!ref.folderId) return { dashboardId: d.id, dashboardName: d.name, tab, folders: [] };
@@ -219,7 +219,7 @@ export function contextForContainer(d: LayoutDashboard, ref: ContainerRef): Stat
 }
 
 /** Context for a tab's own dialog (and the dashboard's: only its id and name are used). */
-export function contextForTab(d: Pick<LayoutDashboard, 'id' | 'name'>): StatusContext {
+export function contextForTab(d: Pick<TreeDashboard, 'id' | 'name'>): StatusContext {
   return { dashboardId: d.id, dashboardName: d.name, tab: null, folders: [] };
 }
 

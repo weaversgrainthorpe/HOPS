@@ -24,7 +24,7 @@ import { config, migrationFailure, saveConflict } from '$lib/stores/config';
 import { session, undo, redo, dirty, resetEditSessionForTests, save as saveDraft, park } from '$lib/stores/editSession';
 import { startSession } from './editorTestKit';
 import { resetStatusBaseCache } from '$lib/stores/statusCheckBase';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { toast } from '$lib/stores/toast';
 
@@ -47,11 +47,12 @@ const effective = {
 const HEADER = { title: 'own' as const, titleText: 'Saved title' };
 const BACKGROUND = { kind: 'colour' as const, color: '#112233' };
 
-function dash(revision: number, settings: Record<string, unknown> = {}) {
+function dash(revision: number, settings: Record<string, unknown> = {}): TreeDashboard {
 	return {
+		adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
 		id: 'd1', name: 'D', path: '/d', position: 0, revision, header: HEADER, background: BACKGROUND,
 		...(Object.keys(settings).length ? { settings } : {}),
-		tabs: [{ id: 't1', name: 'Main', items: [] }]
+		tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [] }]
 	};
 }
 
@@ -64,7 +65,7 @@ function serverSettings(overrides = {}, eff = effective) {
 	return { overrides: { ...allNull, ...overrides }, effective: eff, revision: 4 };
 }
 
-const draft = () => get(session)!.draft as LayoutDashboard & { header?: unknown; background?: unknown };
+const draft = () => get(session)!.draft as TreeDashboard & { header?: unknown; background?: unknown };
 const undoDepth = () => get(session)!.undo.length;
 
 function open(onClose: () => void = () => {}) {
@@ -944,7 +945,7 @@ describe('DashboardEditModal: Admin only (Settings tab)', () => {
 		expect(box.closest('label')).toHaveTextContent('On');
 	});
 
-	it('edit mode: ticked and saved, it goes into the draft (one undo step); unticked again, the key goes', async () => {
+	it('edit mode: ticked and saved, it goes into the draft (one undo step); unticked again, it is false', async () => {
 		open();
 		await screen.findByText('Wait for an answer for');
 		await section('Settings');
@@ -961,7 +962,7 @@ describe('DashboardEditModal: Admin only (Settings tab)', () => {
 		expect(box).toBeChecked();
 		await fireEvent.click(box);
 		await save();
-		await waitFor(() => expect('adminOnly' in draft()).toBe(false));
+		await waitFor(() => expect(draft().adminOnly).toBe(false)); // the wire type's yes/no
 	});
 
 	it('from Settings › Dashboards: Save sends adminOnly: true in the one revision-checked save', async () => {

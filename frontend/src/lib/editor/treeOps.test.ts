@@ -9,7 +9,7 @@ import {
   updateNode, deleteNodes, duplicateNode, resizeNode, reorderTabs, addTab, updateTab, deleteTab,
   firstFreeCell, pushAside, assertGridNoOverlap, setFolderOpen, duplicateTab
 } from './treeOps';
-import type { FolderItem, LayoutDashboard, TreeItem, GridBox } from '../types/layout';
+import type { FolderItem, TreeDashboard, TreeItem, GridBox } from '../types/layout';
 import pushCases from '../../../../backend/internal/configdoc/testdata/push_below_cases.json';
 import freeCellCases from '../../../../backend/internal/api/testdata/first_free_cell_cases.json';
 
@@ -37,7 +37,7 @@ function deepFreeze<T>(o: T): T {
   return o;
 }
 /** 48 columns, Medium tiles 4 x 4; f1 holds [x, f2 [y]] in order. */
-function dash(): LayoutDashboard {
+function dash(): TreeDashboard {
   return deepFreeze({
     id: 'd', name: 'D', path: '/d', revision: 1,
     tabs: [
@@ -48,13 +48,13 @@ function dash(): LayoutDashboard {
             folder('f1', p(0, 6, 8, 6), [tile('x'), folder('f2', undefined, [tile('y')])])
           ]
       },
-      { id: 't2', name: 'Two', items: [tile('z', M(10, 10))] }
+      { id: 't2', name: 'Two', stopsStatusChecks: false, items: [tile('z', M(10, 10))] }
     ]
-  } as LayoutDashboard);
+  } as TreeDashboard);
 }
-const rootOf = (d: LayoutDashboard, t = 't1'): TreeItem[] => d.tabs.find((x) => x.id === t)!.items;
+const rootOf = (d: TreeDashboard, t = 't1'): TreeItem[] => d.tabs.find((x) => x.id === t)!.items;
 const byId = (kids: TreeItem[], id: string) => kids.find((k) => k.id === id)!;
-function allNodeIds(d: LayoutDashboard): string[] {
+function allNodeIds(d: TreeDashboard): string[] {
   const out: string[] = [];
   const walk = (cs: TreeItem[]) => cs.forEach((n) => { out.push(n.id); if (n.kind === 'folder') walk(n.folder.items); });
   d.tabs.forEach((t) => walk(t.items));
@@ -189,8 +189,8 @@ describe('mergeIntoNewFolder', () => {
   it('each member keeps its own size inside (shown at it: the box holds its Large one)', () => {
     const d = deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
-      tabs: [{ id: 't', name: 'T', items: [tile('a', p(10, 10, 4, 4), 'large'), tile('b', p(0, 0, 1, 1), 'small')] }]
-    } as LayoutDashboard);
+      tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [tile('a', p(10, 10, 4, 4), 'large'), tile('b', p(0, 0, 1, 1), 'small')] }]
+    } as TreeDashboard);
     const r = mergeIntoNewFolder(d, ['b'], 'a', new Set(['a', 'b']));
     const f = r.dashboard.tabs[0].items.find((n) => n.id === r.folderId) as FolderItem;
     // 12 wide (3 x Medium), and 12 high: an own-size folder's minimum holds its Large item (10 x 12).
@@ -200,7 +200,7 @@ describe('mergeIntoNewFolder', () => {
 });
 
 describe('merge safety', () => {
-  const ids = (d: LayoutDashboard) => new Set(allNodeIds(d));
+  const ids = (d: TreeDashboard) => new Set(allNodeIds(d));
   it('rejects a dragged folder together with its own descendant', () => {
     const d = dash();
     expect(() => mergeIntoNewFolder(d, ['f1', 'y'], 'c', ids(d))).toThrow(TreeOpError);
@@ -209,8 +209,8 @@ describe('merge safety', () => {
   it('keeps the folder inside the grid at the right edge', () => {
     const d = deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
-      tabs: [{ id: 't', name: 'T', items: [tile('a', M(22, 0)), tile('b', M(0, 0)), tile('c', M(0, 10)), tile('n', p(18, 0, 4, 4))] }]
-    } as LayoutDashboard);
+      tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [tile('a', M(22, 0)), tile('b', M(0, 0)), tile('c', M(0, 10)), tile('n', p(18, 0, 4, 4))] }]
+    } as TreeDashboard);
     const r = mergeIntoNewFolder(d, ['b', 'c'], 'a', ids(d));
     const root = r.dashboard.tabs[0].items;
     const f = root.find((x) => x.id === r.folderId)!;
@@ -227,8 +227,8 @@ describe('merge safety', () => {
 });
 
 describe('grid overlap contract', () => {
-  const ids = (d: LayoutDashboard) => new Set(allNodeIds(d));
-  const root = (d: LayoutDashboard) => d.tabs[0].items;
+  const ids = (d: TreeDashboard) => new Set(allNodeIds(d));
+  const root = (d: TreeDashboard) => d.tabs[0].items;
   it('moveNodes refuses an overlap without push, succeeds with pushAside', () => {
     const d = dash();
     expect(() => moveNodes(d, ['c'], { tabId: 't1' }, [M(6, 0)])).toThrow('That space is taken');
@@ -301,10 +301,10 @@ describe('insert/update/delete', () => {
     const d = deepFreeze({
       ...dash(),
       tabs: [
-        { id: 't1', name: 'One', items: [tile('a', M(0, 0)), folder('f1', p(0, 6, 8, 6), [tile('dup')])] },
-        { id: 't2', name: 'Two', items: [tile('dup', M(10, 10))] }
+        { id: 't1', name: 'One', stopsStatusChecks: false, items: [tile('a', M(0, 0)), folder('f1', p(0, 6, 8, 6), [tile('dup')])] },
+        { id: 't2', name: 'Two', stopsStatusChecks: false, items: [tile('dup', M(10, 10))] }
       ]
-    } as LayoutDashboard);
+    } as TreeDashboard);
     const r = deleteNodes(d, ['dup']);
     expect(allNodeIds(r).filter((id) => id === 'dup')).toEqual([]);
     expect(allNodeIds(r)).toContain('a');
@@ -347,7 +347,7 @@ describe('tabs', () => {
     const a = addTab(d, ' Three ');
     expect(a.dashboard.tabs).toHaveLength(3);
     const nt = a.dashboard.tabs[2];
-    expect(nt).toMatchObject({ id: a.tabId, name: 'Three', items: [] });
+    expect(nt).toMatchObject({ id: a.tabId, name: 'Three', stopsStatusChecks: false, items: [] });
     expect(() => addTab(d, '  ')).toThrow(TreeOpError);
     expect(updateTab(d, 't1', { name: 'X' }).tabs[0]).toMatchObject({ name: 'X' });
     expect(() => updateTab(d, 't1', { id: 'q' })).toThrow(TreeOpError);
@@ -497,10 +497,10 @@ describe('pushAside: displaced items go directly below the displacer', () => {
   it('the result goes through resizeNode as one change with no overlap', () => {
     const d = deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
-      tabs: [{ id: 't1', name: 'One', items: [
+      tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
         folder('svc', q(0, 0, 24, 12)), folder('nf', q(24, 0, 12, 8)), folder('dev', q(0, 12, 48, 10))
       ] }]
-    } as LayoutDashboard);
+    } as TreeDashboard);
     const push = pushAside(d.tabs[0].items, new Set(['svc']), q(0, 0, 30, 12));
     const r = resizeNode(d, 'svc', 30, 12, push);
     const kids = rootOf(r);

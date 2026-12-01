@@ -70,7 +70,7 @@
    * page (data-node-id) with its own bar and body.
    */
   import { getContext, tick, untrack } from 'svelte';
-  import type { FolderItem, LayoutDashboard, LayoutTab, GridBox } from '$lib/types/layout';
+  import type { FolderItem, TreeDashboard, TreeTab, GridBox } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
   import {
     NESTED_CHROME_CELLS, folderFlowMetrics, folderPaging, folderTabRect, hasTab, isFolderShape,
@@ -127,8 +127,8 @@
     /** Grid placement CSS from the container it sits in. */
     style?: string;
     plan: CanvasPlan;
-    dashboard: LayoutDashboard;
-    tab: LayoutTab;
+    dashboard: TreeDashboard;
+    tab: TreeTab;
     /** Folders enclosing this one (outermost first); does not include `folder`. */
     folderChain: FolderItem[];
     /** Metrics of the container this folder sits in; every inner size derives from them. */

@@ -8,7 +8,7 @@ import { setLayout, resetEditor, startSession, draft, nodeIn, other } from '$lib
 import { placeNode } from './treeOps';
 import { noteFitRows } from '$lib/layout/noteFit';
 import { resetCanvasWidthForTests } from '$lib/layout/canvasWidth';
-import type { LayoutDashboard, TreeItem, GridBox } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem, GridBox } from '$lib/types/layout';
 
 // Task 108: a note on a tab is made wide by its width handle; its height follows its text. Other tiles keep
 // their Size's square, and a note inside a folder is a normal square tile.
@@ -18,9 +18,9 @@ const note = (id: string, pl: GridBox, extra: Record<string, unknown> = {}): Tre
   ({ kind: 'note', id, name: 'About', description: 'Some words. '.repeat(20), size: 'medium', placement: pl, ...extra }) as unknown as TreeItem;
 const link = (id: string, pl?: GridBox): TreeItem =>
   ({ kind: 'link', id, name: id, link: { url: 'http://x.test', statusCheck: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as TreeItem;
-const dash = (...children: TreeItem[]): LayoutDashboard =>
-  ({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', items: children }] }) as unknown as LayoutDashboard;
-const placementOf = (d: LayoutDashboard, id: string) => boxOf(d.tabs[0].items.find((n) => n.id === id) as never);
+const dash = (...children: TreeItem[]): TreeDashboard =>
+  ({ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: children }] }) as unknown as TreeDashboard;
+const placementOf = (d: TreeDashboard, id: string) => boxOf(d.tabs[0].items.find((n) => n.id === id) as never);
 
 beforeEach(() => resetCanvasWidthForTests());
 
@@ -101,13 +101,13 @@ describe('the note\'s dialog keeps a wide note fitted to its text', () => {
 // Fix round 1 (M1): a wide, shaped note keeps its box and shape through Duplicate, Undo/Redo and paste.
 
 describe('a wide shaped note through the editor\'s actions', () => {
-  const wideDash = (): LayoutDashboard => ({
+  const wideDash = (): TreeDashboard => ({
     id: 'd1', name: 'Home', path: '/home', revision: 5,
-    tabs: [{ id: 't1', name: 'Main', items: [
+    tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [
       note('n', p(0, 0, 4, 4), { shape: 'speech' }),
       note('w', p(0, 6, 30, 3), { shape: 'sticky' })
     ] }]
-  }) as unknown as LayoutDashboard;
+  }) as unknown as TreeDashboard;
   beforeEach(() => {
     resetEditor();
     setLayout([wideDash(), other()]);

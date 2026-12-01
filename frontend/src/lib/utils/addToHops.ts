@@ -4,7 +4,7 @@
 // parameters only prefill the form. Nothing is created until a signed-in user clicks Add (which
 // saves through the normal dashboard save, with CSRF). Every parameter is untrusted text: shown
 // as text, capped, and the address and icon must be http(s).
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
 export const NAME_MAX = 100;
 export const URL_MAX = 2048;
@@ -85,7 +85,7 @@ export function parseAddParams(p: URLSearchParams): AddParams {
 }
 
 /** Every folder on tab `tabId` (nested ones too), labelled with its path. */
-export function foldersOf(d: LayoutDashboard, tabId: string): { id: string; label: string }[] {
+export function foldersOf(d: TreeDashboard, tabId: string): { id: string; label: string }[] {
 	const tab = d.tabs.find((t) => t.id === tabId);
 	const out: { id: string; label: string }[] = [];
 	const walk = (items: TreeItem[] | undefined, path: string[]) => {
@@ -104,7 +104,7 @@ export function foldersOf(d: LayoutDashboard, tabId: string): { id: string; labe
  * Where the destination tree (DestinationTree, audit D5) opens for a remembered place: the rows to expand
  * (the dashboard, the tab and every folder above the chosen one) and the chosen row's key.
  */
-export function treePlace(d: LayoutDashboard, tabId: string, folderId?: string): { expanded: string[]; chosen: string } {
+export function treePlace(d: TreeDashboard, tabId: string, folderId?: string): { expanded: string[]; chosen: string } {
 	const expanded = [`d:${d.id}`, `t:${d.id}:${tabId}`];
 	const tab = d.tabs.find((t) => t.id === tabId);
 	if (!tab) return { expanded: [`d:${d.id}`], chosen: '' };

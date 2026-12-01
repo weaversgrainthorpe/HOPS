@@ -7,7 +7,7 @@ import {
   forgetTemporaryFolderViews
 } from './folderView';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from './openInPlace';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 const KEY = 'hops.folderView.d1';
 const f = (id: string, extra: any = {}): any => ({
@@ -77,9 +77,9 @@ describe('drawnOpen', () => {
 });
 
 describe('applyFolderViews', () => {
-  const dash = (children: any[]): LayoutDashboard => ({
+  const dash = (children: any[]): TreeDashboard => ({ adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd1', name: 'D', path: '/d', position: 0, revision: 1,
-    tabs: [{ id: 't1', name: 'T', items: children }]
+    tabs: [{ id: 't1', name: 'T', stopsStatusChecks: false, items: children }]
   });
   it('returns the same tab when nothing is remembered; ignores unknown ids', () => {
     const d = dash([f('a')]);

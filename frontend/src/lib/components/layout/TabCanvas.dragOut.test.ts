@@ -40,7 +40,7 @@ beforeEach(() => {
   resetEditor();
   resetOpenInPlaceForTests();
   resetDragForTests();
-  setLayout([{ id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [{ id: 't1', name: 'Main', items: [
+  setLayout([{ id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [
     folder('F', p(0, 0, 12, 8), [tile('k1'), folder('S', undefined, [tile('z')], { folder: { open: false } }), tile('k2')])
   ] }] }]);
   startSession();

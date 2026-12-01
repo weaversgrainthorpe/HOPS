@@ -27,10 +27,10 @@
   // decides which rows can be chosen (`annotate`); a chosen row that vanishes
   // from the data (a refresh underneath) is dropped and `gone` says so.
   import Icon from '@iconify/svelte';
-  import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+  import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
   interface Props {
-    dashboards: LayoutDashboard[];
+    dashboards: TreeDashboard[];
     /** Sets selectable / noMove / noCopy / reason on each row. Dashboards start unselectable. */
     annotate: (row: TreeRow) => void;
     /** id of the element labelling the tree. */
@@ -61,7 +61,7 @@
 
   const rows = $derived.by((): TreeRow[] => {
     const out: TreeRow[] = [];
-    const walk = (items: TreeItem[] | undefined, d: LayoutDashboard, tabId: string, level: number, parent: string) => {
+    const walk = (items: TreeItem[] | undefined, d: TreeDashboard, tabId: string, level: number, parent: string) => {
       for (const n of Array.isArray(items) ? items : ([] as TreeItem[])) {
         if (n.kind !== 'folder') continue;
         const key = `f:${d.id}:${n.id}`;

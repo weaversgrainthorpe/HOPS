@@ -6,7 +6,7 @@
 import { formatDate, daysBetween, agoText, hopsNow, toMoment, type DateStyle } from './dateTime';
 import { countWords, formatCount } from './formatCount';
 import type { LinkCheck, LinkCheckFailure, LinkCheckNotChecked } from './api';
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
 /** "1 tile", "3 tiles": THE counted noun (formatCount.ts). */
 const count = countWords;
@@ -82,7 +82,7 @@ export function summaryText(c: LinkCheck): string {
  * tile dialog's edit: the link's other fields kept). Also returns the
  * ids it found, so a tile deleted since the scan is reported, never silently skipped.
  */
-export function watchTiles(d: LayoutDashboard, ids: ReadonlySet<string>): { dashboard: LayoutDashboard; found: Set<string> } {
+export function watchTiles(d: TreeDashboard, ids: ReadonlySet<string>): { dashboard: TreeDashboard; found: Set<string> } {
   const found = new Set<string>();
   const turnOn = (items: TreeItem[] | undefined): TreeItem[] =>
     (items ?? []).map((n): TreeItem => {

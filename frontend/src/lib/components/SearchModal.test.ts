@@ -27,7 +27,7 @@ import { revealRequest } from '$lib/stores/reveal';
 import { folderViewFor, resetFolderViewsForTests } from '$lib/stores/folderView';
 import { openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 class FakeRO {
   cb: ResizeObserverCallback;
@@ -50,11 +50,11 @@ const folder = (id: string, name: string, open: boolean, children: any[]): any =
 });
 
 // Tab "Second" > Outer (collapsed) > Mid (expanded) > Inner (collapsed) > "Deep Thing"
-const layoutD1: LayoutDashboard = {
+const layoutD1: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
   id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
   tabs: [
-    { id: 't1', name: 'Main', items: [tile('top', 'Top Tile')] },
-    {
+    { id: 't1', name: 'Main', stopsStatusChecks: false, items: [tile('top', 'Top Tile')] },
+    { stopsStatusChecks: false,
       id: 't2', name: 'Second',
       items: [
         folder('outer', 'Outer', false, [
@@ -128,7 +128,7 @@ describe('SearchModal recursive search', () => {
     const evil = '<img src=x onerror=alert(1)>';
     config.update((c) => ({
       ...c!,
-      dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: evil, items: [tile('x', 'Evil ' + evil)] }] }]
+      dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: evil, stopsStatusChecks: false, items: [tile('x', 'Evil ' + evil)] }] }]
     }));
     render(SearchModal, { onClose: () => {} });
     await tick();
@@ -140,9 +140,9 @@ describe('SearchModal recursive search', () => {
 });
 
 describe('SearchModal scope', () => {
-  const layoutD2: LayoutDashboard = {
+  const layoutD2: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd2', name: 'Lab', path: '/lab', position: 0, revision: 1,
-    tabs: [{ id: 'u1', name: 'Bench', items: [tile('other', 'Other Dash Tile')] }]
+    tabs: [{ id: 'u1', name: 'Bench', stopsStatusChecks: false, items: [tile('other', 'Other Dash Tile')] }]
   };
   const twoDashboards = () =>
     config.update((c) => ({ ...c!, dashboards: [layoutD1, layoutD2] }));
@@ -188,7 +188,7 @@ describe('SearchModal scope', () => {
 
   it('more than 50 matches: says how many it is showing of how many', async () => {
     const many = Array.from({ length: 73 }, (_, i) => tile(`m${i}`, `Many ${i}`));
-    config.set({ schemaVersion: 3, dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', items: many }] }] } as Config);
+    config.set({ schemaVersion: 3, dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: many }] }] } as Config);
     render(SearchModal, { onClose: vi.fn() });
     await tick();
     const input = screen.getByRole('textbox', { name: /search tiles/i });
@@ -280,7 +280,7 @@ describe('SearchModal open vs show', () => {
   it('Enter on an SSH script tile shows and clicks it on its dashboard (it runs there), never opening an address', async () => {
     config.set({
       schemaVersion: 3,
-      dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', items: [tile('s1', 'Backup script', { kind: 'script', script: { action: 'backup', computer: '', showOutput: true, whenClicked: 'run', signedInOnly: true } })] }] }]
+      dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [tile('s1', 'Backup script', { kind: 'script', script: { action: 'backup', computer: '', showOutput: true, whenClicked: 'run', signedInOnly: true } })] }] }]
     } as Config);
     render(SearchModal, { onClose: () => {} });
     await tick();
@@ -321,10 +321,10 @@ describe('SearchModal open vs show', () => {
 
 describe('SearchModal while the other dashboards are still arriving', () => {
   // The page holds the open dashboard (Home) in full and Lab only as an index entry.
-  const labIndex = { id: 'd2', name: 'Lab', path: '/lab', revision: 1, partial: true } as unknown as LayoutDashboard;
-  const labFull: LayoutDashboard = {
+  const labIndex = { id: 'd2', name: 'Lab', path: '/lab', revision: 1, partial: true } as unknown as TreeDashboard;
+  const labFull: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd2', name: 'Lab', path: '/lab', position: 0, revision: 1,
-    tabs: [{ id: 'u1', name: 'Bench', items: [tile('other', 'Other Dash Tile')] }]
+    tabs: [{ id: 'u1', name: 'Bench', stopsStatusChecks: false, items: [tile('other', 'Other Dash Tile')] }]
   };
   const type = async (v: string) => {
     await fireEvent.input(screen.getByRole('textbox', { name: /search/i }), { target: { value: v } });
@@ -421,14 +421,14 @@ describe('SearchModal while the other dashboards are still arriving', () => {
 });
 
 describe('SearchModal title and scope switch', () => {
-  const layoutD0: LayoutDashboard = {
+  const layoutD0: TreeDashboard = {
     id: 'd0', name: 'Garage', path: '/garage', position: 0, revision: 1, 
-    tabs: [{ id: 'g1', name: 'Tools', items: [tile('gt', 'Tile Garage')] }]
-  } as LayoutDashboard;
-  const layoutD2: LayoutDashboard = {
+    tabs: [{ id: 'g1', name: 'Tools', stopsStatusChecks: false, items: [tile('gt', 'Tile Garage')] }]
+  } as TreeDashboard;
+  const layoutD2: TreeDashboard = {
     id: 'd2', name: 'Lab', path: '/lab', position: 2, revision: 1, 
-    tabs: [{ id: 'u1', name: 'Bench', items: [tile('other', 'Other Dash Tile'), tile('lt', 'Tile Lab')] }]
-  } as LayoutDashboard;
+    tabs: [{ id: 'u1', name: 'Bench', stopsStatusChecks: false, items: [tile('other', 'Other Dash Tile'), tile('lt', 'Tile Lab')] }]
+  } as TreeDashboard;
   // Display order: Garage (0), Home (1), Lab (2). Home is the open dashboard.
   const threeDashboards = () =>
     config.set({ schemaVersion: 3, dashboards: [layoutD2, { ...layoutD1, position: 1 }, layoutD0] } as Config);
@@ -537,10 +537,10 @@ describe('SearchModal title and scope switch', () => {
   });
 
   it('All dashboards: among equal matches, this dashboard first, then dashboard order', async () => {
-    const same = (id: string, name: string, order: number, tileId: string): LayoutDashboard => ({
+    const same = (id: string, name: string, order: number, tileId: string): TreeDashboard => ({
       id, name, path: '/' + id, position: order, revision: 1,
       tabs: [{ id: id + 't', name: 'T', items: [tile(tileId, 'Printer')] }]
-    }) as LayoutDashboard;
+    }) as TreeDashboard;
     config.set({ schemaVersion: 3, dashboards: [same('zlab', 'Lab', 2, 'p3'), same('home', 'Home', 1, 'p2'), same('agarage', 'Garage', 0, 'p1')] } as Config);
     setPage({ dashboard: 'home' });
     localStorage.setItem('hops_search_scope', 'all');
@@ -729,7 +729,7 @@ describe('SearchModal title and scope switch', () => {
     it('over 999 matches: every chip shows its count in the one number style, not just All', async () => {
       const many = Array.from({ length: 1500 }, (_, i) => tile(`m${i}`, `Many ${i}`));
       const folders1200 = Array.from({ length: 1200 }, (_, i) => folder(`f${i}`, `Many folder ${i}`, false, []));
-      config.set({ schemaVersion: 3, dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', items: [...many, ...folders1200] }] }] } as Config);
+      config.set({ schemaVersion: 3, dashboards: [{ ...layoutD1, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [...many, ...folders1200] }] }] } as Config);
       setPage({ dashboard: 'home' });
       render(SearchModal, { onClose: () => {} });
       await tick();
@@ -745,7 +745,7 @@ describe('SearchModal title and scope switch', () => {
   });
 
   describe('partial load, All dashboards chosen on a dashboard', () => {
-    const labIndex = { id: 'd2', name: 'Lab', path: '/lab', revision: 1, partial: true } as unknown as LayoutDashboard;
+    const labIndex = { id: 'd2', name: 'Lab', path: '/lab', revision: 1, partial: true } as unknown as TreeDashboard;
     beforeEach(() => {
       resetPartialLoadingForTests();
       config.set({ schemaVersion: 3, dashboards: [layoutD1, labIndex] } as Config);
@@ -829,9 +829,9 @@ describe('SearchModal title and scope switch', () => {
 // Task 93 fix round 2: Search › All dashboards never lists an Admin only dashboard's tiles to a page that isn't
 // signed in (a phone whose sign-out failed still holds the admin's view) or on a narrow screen (viewerVisible).
 describe('SearchModal and Admin only dashboards', () => {
-  const secret: LayoutDashboard = {
+  const secret: TreeDashboard = { display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'lab', name: 'Lab', path: '/lab', position: 0, revision: 1, adminOnly: true,
-    tabs: [{ id: 's1', name: 'Bench', items: [tile('nas', 'Secret NAS')] }]
+    tabs: [{ id: 's1', name: 'Bench', stopsStatusChecks: false, items: [tile('nas', 'Secret NAS')] }]
   };
   const type = async (v: string) => {
     await fireEvent.input(screen.getByRole('textbox', { name: /search/i }), { target: { value: v } });

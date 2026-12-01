@@ -18,7 +18,7 @@ import { session, undo, apply } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import { toggleNode, clearSelection } from '$lib/stores/nodeSelection';
 import { setLayout, resetEditor, startSession, draft, nodeIn } from './editorTestKit';
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
 let width = 1440;
 class RO {
@@ -267,7 +267,7 @@ describe('keyboard resize and z-order', () => {
     const info = vi.spyOn(toast, 'info');
     toggleNode('a', false);
     info.mockClear();
-    const before: LayoutDashboard = draft();
+    const before: TreeDashboard = draft();
     for (const key of [']', '[']) {
       const ev = new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true });
       window.dispatchEvent(ev);

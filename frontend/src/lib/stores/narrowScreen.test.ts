@@ -35,7 +35,7 @@ import { toast } from './toast';
 import Dashboard from '$lib/components/Dashboard.svelte';
 import type { Config } from '$lib/types';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 const logoutMock = api.logout as unknown as ReturnType<typeof vi.fn>;
 const SIGNED_OUT = /signed out/i;
@@ -77,9 +77,9 @@ function setWidth(px: number, coarse = false) {
 	for (const fn of [...listeners]) fn();
 }
 
-const dash: LayoutDashboard = {
+const dash: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
 	id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
-	tabs: [{ id: 't1', name: 'Main', items: [
+	tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [
 		{ kind: 'link', id: 'x', name: 'X', link: { url: 'http://x.example.lan', statusCheck: false }, placement: { x: 0, y: 0, w: 4, h: 4 } } as unknown as TreeItem
 	] }]
 };

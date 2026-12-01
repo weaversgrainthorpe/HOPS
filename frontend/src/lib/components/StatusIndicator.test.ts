@@ -32,9 +32,9 @@ beforeEach(() => {
   vi.mocked(getStatus).mockReset();
   config.set({
     schemaVersion: 3,
-    dashboards: [{
+    dashboards: [{ adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
       id: 'd1', name: 'Home', path: '/h', position: 0, revision: 1,
-      tabs: [{ id: 't1', name: 'Main', items: [
+      tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [
         { kind: 'folder', id: 'f1', name: 'Media', folder: { open: true, items: [], showTitle: true, stopsStatusChecks: false }, placement: { x: 0, y: 0, w: 2, h: 2 } }
       ] }]
     }]
@@ -107,7 +107,7 @@ describe('status change pulse', () => {
       }
     });
     const c = get(config)!;
-    config.set({ ...c, dashboards: c.dashboards.map((d) => ({ ...d, display: { animatedFolderBackgrounds: false, animations: 'on' } })) });
+    config.set({ ...c, dashboards: c.dashboards.map((d) => ({ ...d, display: { animatedFolderBackgrounds: false, animations: 'on', stickyBars: false } })) });
   });
 
   const setStatus = (s: StatusInfo['status']) =>
@@ -133,7 +133,7 @@ describe('status change pulse', () => {
 
   it('animations Off: no pulse; drawn outside a dashboard canvas (no context): no pulse', async () => {
     const c = get(config)!;
-    config.set({ ...c, dashboards: c.dashboards.map((d) => ({ ...d, display: { animatedFolderBackgrounds: false, animations: 'off' } })) });
+    config.set({ ...c, dashboards: c.dashboards.map((d) => ({ ...d, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false } })) });
     vi.mocked(getStatus).mockResolvedValue({ status: 'up' });
     const { container } = render(Entry, { props: { entry: withCheck(true) }, context: ctx() });
     await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Online'));

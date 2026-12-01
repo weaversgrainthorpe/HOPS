@@ -20,7 +20,7 @@ import { openInPlace, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import { failedBackgroundPictures, clearBackgroundErrors } from '$lib/stores/backgroundErrors';
 import { begin, resetEditSessionForTests } from '$lib/stores/editSession';
 import type { Background } from '$lib/types';
-import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
+import type { TreeDashboard, TreeTab } from '$lib/types/layout';
 
 // ---- fakes ----------------------------------------------------------------
 
@@ -83,17 +83,17 @@ const slideshow = (images: string[], extra: Partial<Background> = {}): Backgroun
   kind: 'slideshow', images: images.map(ref), interval: 10, transition: 'crossfade', transitionDuration: 1, ...extra
 });
 
-function dash(over: Partial<LayoutDashboard> = {}, tabs?: LayoutTab[]): LayoutDashboard {
+function dash(over: Partial<TreeDashboard> = {}, tabs?: TreeTab[]): TreeDashboard {
   return {
     id: 'd1', name: 'Home', path: '/home', revision: 1,
     display: { animatedFolderBackgrounds: true },
     get backgrounds() { return [...refs].map(([address, r]) => ({ ref: r, address })); },
     tabs: tabs ?? [
-      { id: 't1', name: 'Main', items: [tile('m1', 'MainTile')] },
-      { id: 't2', name: 'Second', items: [tile('s1', 'SecondTile')] }
+      { id: 't1', name: 'Main', stopsStatusChecks: false, items: [tile('m1', 'MainTile')] },
+      { id: 't2', name: 'Second', stopsStatusChecks: false, items: [tile('s1', 'SecondTile')] }
     ],
     ...over
-  } as LayoutDashboard;
+  } as TreeDashboard;
 }
 
 function layer(container: Element, level: string): HTMLElement | null {
@@ -140,11 +140,11 @@ describe('dashboard and tab layers', () => {
 
   it('the overlay vars come from the dashboard, or from the tab when the tab is fully opaque', async () => {
     const d = dash({ background: dashBg }, [
-      { id: 't1', name: 'Plain', items: [] },
-      { id: 't2', name: 'Opaque', background: image('/backgrounds/t.jpg', { overlayOpacity: 0.2, overlayBlur: 6 }), items: [] },
-      { id: 't3', name: 'Half', background: image('/backgrounds/h.jpg', { opacity: 0.5, overlayOpacity: 0.9, overlayBlur: 15 }), items: [] },
-      { id: 't4', name: 'Inherit', items: [] },
-      { id: 't5', name: 'Bare', background: { kind: '' } as unknown as Background, items: [] }
+      { id: 't1', name: 'Plain', stopsStatusChecks: false, items: [] },
+      { stopsStatusChecks: false, id: 't2', name: 'Opaque', background: image('/backgrounds/t.jpg', { overlayOpacity: 0.2, overlayBlur: 6 }), items: [] },
+      { stopsStatusChecks: false, id: 't3', name: 'Half', background: image('/backgrounds/h.jpg', { opacity: 0.5, overlayOpacity: 0.9, overlayBlur: 15 }), items: [] },
+      { id: 't4', name: 'Inherit', stopsStatusChecks: false, items: [] },
+      { stopsStatusChecks: false, id: 't5', name: 'Bare', background: { kind: '' } as unknown as Background, items: [] }
     ]);
     config.set({ schemaVersion: 3, dashboards: [d] });
     const { container } = render(Dashboard, { dashboard: d });
@@ -175,8 +175,8 @@ describe('dashboard and tab layers', () => {
 
   it('overlay values are clamped and default when the dashboard has none', async () => {
     const d = dash({}, [
-      { id: 't1', name: 'Wild', background: image('/backgrounds/t.jpg', { overlayOpacity: 7, overlayBlur: -4 }), items: [] },
-      { id: 't2', name: 'None', items: [] }
+      { stopsStatusChecks: false, id: 't1', name: 'Wild', background: image('/backgrounds/t.jpg', { overlayOpacity: 7, overlayBlur: -4 }), items: [] },
+      { id: 't2', name: 'None', stopsStatusChecks: false, items: [] }
     ]);
     config.set({ schemaVersion: 3, dashboards: [d] });
     const { container } = render(Dashboard, { dashboard: d });
@@ -192,9 +192,9 @@ describe('dashboard and tab layers', () => {
   it('the dashboard animation is paused under a fully opaque tab, and resumes at its current image', async () => {
     vi.useFakeTimers();
     const d = dash({ background: slideshow(['/backgrounds/d1.jpg', '/backgrounds/d2.jpg', '/backgrounds/d3.jpg']) }, [
-      { id: 't1', name: 'Plain', items: [] },
-      { id: 't2', name: 'Opaque', background: slideshow(['/backgrounds/t1.jpg', '/backgrounds/t2.jpg']), items: [] },
-      { id: 't3', name: 'Half', background: image('/backgrounds/h.jpg', { opacity: 0.5 }), items: [] }
+      { id: 't1', name: 'Plain', stopsStatusChecks: false, items: [] },
+      { stopsStatusChecks: false, id: 't2', name: 'Opaque', background: slideshow(['/backgrounds/t1.jpg', '/backgrounds/t2.jpg']), items: [] },
+      { stopsStatusChecks: false, id: 't3', name: 'Half', background: image('/backgrounds/h.jpg', { opacity: 0.5 }), items: [] }
     ]);
     config.set({ schemaVersion: 3, dashboards: [d] });
     const { container } = render(Dashboard, { dashboard: d });
@@ -234,8 +234,8 @@ describe('dashboard and tab layers', () => {
 
   it('a dashboard under a fully opaque first tab loads nothing at all', async () => {
     const d = dash({ background: slideshow(['/backgrounds/d1.jpg', '/backgrounds/d2.jpg']) }, [
-      { id: 't1', name: 'Opaque', background: image('/backgrounds/t.jpg'), items: [] },
-      { id: 't2', name: 'Plain', items: [] }
+      { stopsStatusChecks: false, id: 't1', name: 'Opaque', background: image('/backgrounds/t.jpg'), items: [] },
+      { id: 't2', name: 'Plain', stopsStatusChecks: false, items: [] }
     ]);
     config.set({ schemaVersion: 3, dashboards: [d] });
     const { container } = render(Dashboard, { dashboard: d });
@@ -250,7 +250,7 @@ describe('dashboard and tab layers', () => {
   it('reduced motion freezes the dashboard and tab slideshows', async () => {
     reduced = true;
     const d = dash({ background: dashBg }, [
-      { id: 't1', name: 'Half', background: slideshow(['/backgrounds/t1.jpg', '/backgrounds/t2.jpg'], { opacity: 0.5 }), items: [] }
+      { stopsStatusChecks: false, id: 't1', name: 'Half', background: slideshow(['/backgrounds/t1.jpg', '/backgrounds/t2.jpg'], { opacity: 0.5 }), items: [] }
     ]);
     config.set({ schemaVersion: 3, dashboards: [d] });
     const { container } = render(Dashboard, { dashboard: d });
@@ -292,8 +292,8 @@ describe('dashboard and tab layers', () => {
 
 // ---- folders ----------------------------------------------------------------
 
-function mkTab(children: any[]): { d: LayoutDashboard; tab: LayoutTab } {
-  const tab: LayoutTab = { id: 't1', name: 'Main', items: children };
+function mkTab(children: any[]): { d: TreeDashboard; tab: TreeTab } {
+  const tab: TreeTab = { id: 't1', name: 'Main', stopsStatusChecks: false, items: children };
   const d = dash({}, [tab]);
   config.set({ schemaVersion: 3, dashboards: [d] });
   return { d, tab };
@@ -387,7 +387,7 @@ describe('folder layers', () => {
     await settle();
     const root = () => node(container, 'f1').querySelector<HTMLElement>('.background-root');
     expect(root()?.dataset.animate).toBe('true');
-    config.set({ schemaVersion: 3, dashboards: [{ ...d, display: { animatedFolderBackgrounds: false } }] });
+    config.set({ schemaVersion: 3, dashboards: [{ ...d, display: { animations: 'off', stickyBars: false, animatedFolderBackgrounds: false } }] });
     await settle();
     expect(root()?.dataset.animate).toBe('false');
   });

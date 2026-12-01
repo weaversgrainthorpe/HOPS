@@ -10,13 +10,13 @@
   import Icon from '@iconify/svelte';
   import Entry from './Entry.svelte';
   import type { TileItem as EntryT } from '$lib/types';
-  import type { LayoutDashboard } from '$lib/types/layout';
+  import type { TreeDashboard } from '$lib/types/layout';
   import { liveTiles, loadRecent, rankRecent, recentVersion, clearRecent, setRecentOn } from '$lib/utils/recentTiles';
   import { theme } from '$lib/stores/theme';
   import { hiddenRecentText } from '$lib/utils/recentTiles';
   import { toast } from '$lib/stores/toast';
 
-  let { dashboard, editing = false }: { dashboard: LayoutDashboard; editing?: boolean } = $props();
+  let { dashboard, editing = false }: { dashboard: TreeDashboard; editing?: boolean } = $props();
 
   // Re-ranked only when the history or the dashboard changes, never on an unrelated render.
   const shown = $derived.by(() => {

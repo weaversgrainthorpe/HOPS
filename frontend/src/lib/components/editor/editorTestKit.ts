@@ -11,7 +11,7 @@ import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
-import type { FolderItem, FolderPart, LayoutDashboard, TreeItem, GridBox } from '$lib/types/layout';
+import type { FolderItem, FolderPart, TreeDashboard, TreeItem, GridBox } from '$lib/types/layout';
 
 /**
  * A placement written in 3.1's 24-column cells, doubled onto the 48-column grid (as 3.2 converts every
@@ -39,30 +39,30 @@ export const folder = (
  * d1 (48 columns, Medium tiles 4 x 4): tab t1 (a, b, folder f1 [x], minimised folder
  * c1 [y]) and tab t2 (fa, fb).
  */
-export function home(): LayoutDashboard {
-  return {
+export function home(): TreeDashboard {
+  return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     header: { title: 'own', titleText: 'Saved title' },
     tabs: [
-      { id: 't1', name: 'Main', items: [
+      { id: 't1', name: 'Main', stopsStatusChecks: false, items: [
         tile('a', p(0, 0)), tile('b', p(2, 0)),
         folder('f1', p(0, 2, 8, 6), [tile('x')]),
         folder('c1', p(10, 2, 4, 4), [tile('y')], { folder: { open: false } })
       ] },
-      { id: 't2', name: 'Two', items: [
+      { id: 't2', name: 'Two', stopsStatusChecks: false, items: [
         tile('fa', p(0, 0)), tile('fb', p(4, 0))
       ] }
     ]
   };
 }
 
-export function other(): LayoutDashboard {
-  return { id: 'o', name: 'Other', path: '/other', position: 0, revision: 2, tabs: [
-    { id: 'ot', name: 'OT', items: [tile('o1', p(0, 0))] }
+export function other(): TreeDashboard {
+  return { id: 'o', name: 'Other', path: '/other', position: 0, revision: 2, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [
+    { id: 'ot', name: 'OT', stopsStatusChecks: false, items: [tile('o1', p(0, 0))] }
   ] };
 }
 
-export function setLayout(dashes: LayoutDashboard[] = [home(), other()], extra: Partial<Config> = {}): void {
+export function setLayout(dashes: TreeDashboard[] = [home(), other()], extra: Partial<Config> = {}): void {
   config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: dashes, ...extra } as Config);
 }
 
@@ -84,9 +84,9 @@ export function startSession(id = 'd1'): void {
   if (get(session)?.dashboardId !== id) throw new Error('session did not start');
 }
 
-export const draft = (): LayoutDashboard => get(session)!.draft;
+export const draft = (): TreeDashboard => get(session)!.draft;
 
-export function nodeIn(d: LayoutDashboard, id: string): TreeItem | undefined {
+export function nodeIn(d: TreeDashboard, id: string): TreeItem | undefined {
   const walk = (c: TreeItem[]): TreeItem | undefined => {
     for (const n of c) {
       if (n.id === id) return n;

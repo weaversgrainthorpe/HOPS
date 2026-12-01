@@ -1,6 +1,6 @@
 /**
  * Pure tree operations for the layout editor. Every function takes a
- * LayoutDashboard (or a list of items) and returns a NEW value; inputs are never
+ * TreeDashboard (or a list of items) and returns a NEW value; inputs are never
  * mutated. Invalid operations throw TreeOpError with a user-facing message.
  *
  * Two kinds of place for items (one folder model):
@@ -9,7 +9,7 @@
  *   nodes. A tile on a tab always takes its Size's span (S 2 x 2, S+ 3 x 3, M 4 x 4, M+ 6 x 6, L 8 x 8).
  * - a FOLDER's items (folder.items): an ORDERED list with no placements. Items are inserted at an index.
  */
-import type { FolderItem, LayoutDashboard, TreeItem, LayoutTab, PlacedItem, GridBox } from '../types/layout';
+import type { FolderItem, TreeDashboard, TreeItem, TreeTab, PlacedItem, GridBox } from '../types/layout';
 import {
   ROOT_COLUMNS, SHAPE_CREATED, clampPlacement, defaultFolderBox, folderMinCells, isFolderShape, isPlaced,
   isTabPosition, sizeOf, sizeSpan, tabSpan, boxOf, placeFor
@@ -54,8 +54,8 @@ function uniqueId(kind: 'tile' | 'folder', used: Set<string>): string {
 // ---------------------------------------------------------------- lookup
 
 /** A tab's tiles and folders, in order. */
-function tabItems(t: LayoutTab | undefined): TreeItem[] {
-  return Array.isArray(t?.items) ? (t as LayoutTab).items : [];
+function tabItems(t: TreeTab | undefined): TreeItem[] {
+  return Array.isArray(t?.items) ? (t as TreeTab).items : [];
 }
 
 /** A folder's tiles and folders, in order. */
@@ -63,7 +63,7 @@ function folderItems(f: FolderItem | undefined): TreeItem[] {
   return Array.isArray(f?.folder?.items) ? (f as FolderItem).folder.items : [];
 }
 
-function findTab(d: LayoutDashboard, tabId: string): LayoutTab {
+function findTab(d: TreeDashboard, tabId: string): TreeTab {
   const t = d.tabs.find((x) => x.id === tabId);
   if (!t) throw new TreeOpError('That tab no longer exists.');
   return t;
@@ -80,9 +80,9 @@ function folderPath(children: TreeItem[], folderId: string): FolderItem[] | unde
   return undefined;
 }
 
-interface Resolved { tab: LayoutTab; chain: FolderItem[]; items: TreeItem[]; folder?: FolderItem }
+interface Resolved { tab: TreeTab; chain: FolderItem[]; items: TreeItem[]; folder?: FolderItem }
 
-function resolveRef(d: LayoutDashboard, ref: ContainerRef): Resolved {
+function resolveRef(d: TreeDashboard, ref: ContainerRef): Resolved {
   const tab = findTab(d, ref.tabId);
   if (ref.folderId === undefined) return { tab, chain: [], items: tabItems(tab) };
   const chain = folderPath(tabItems(tab), ref.folderId);
@@ -96,7 +96,7 @@ function resolveRef(d: LayoutDashboard, ref: ContainerRef): Resolved {
  * ROOT_COLUMNS) or a folder's, in order (`columns` 0: it has none).
  */
 export function resolveContainer(
-  d: LayoutDashboard, ref: ContainerRef
+  d: TreeDashboard, ref: ContainerRef
 ): { kind: 'tab' | 'folder'; items: TreeItem[]; columns: number; folder?: FolderItem } {
   const r = resolveRef(d, ref);
   return r.folder
@@ -108,13 +108,13 @@ export function resolveContainer(
  * The level a container's items are at: 1 on a tab, one below the folder inside a folder. (It lives
  * here, not in bounds.ts, so bounds.ts imports nothing from treeOps: no import cycle.)
  */
-export function childLevel(d: LayoutDashboard, folderId?: string): number {
+export function childLevel(d: TreeDashboard, folderId?: string): number {
   if (folderId === undefined) return 1;
   const loc = locate(d, folderId);
   return loc ? loc.folderChain.length + 2 : 1;
 }
 
-export function locate(d: LayoutDashboard, nodeId: string): NodeLocation | undefined {
+export function locate(d: TreeDashboard, nodeId: string): NodeLocation | undefined {
   const walk = (children: TreeItem[], chain: string[]): { chain: string[]; index: number } | undefined => {
     for (let i = 0; i < children.length; i++) {
       const n = children[i];
@@ -133,12 +133,12 @@ export function locate(d: LayoutDashboard, nodeId: string): NodeLocation | undef
   return undefined;
 }
 
-export function isDescendant(d: LayoutDashboard, ancestorFolderId: string, nodeId: string): boolean {
+export function isDescendant(d: TreeDashboard, ancestorFolderId: string, nodeId: string): boolean {
   const loc = locate(d, nodeId);
   return !!loc && loc.folderChain.includes(ancestorFolderId);
 }
 
-function findNode(d: LayoutDashboard, id: string): TreeItem {
+function findNode(d: TreeDashboard, id: string): TreeItem {
   const loc = locate(d, id);
   if (!loc) throw new TreeOpError('That tile or folder is no longer on this dashboard.');
   const tab = findTab(d, loc.tabId);
@@ -147,7 +147,7 @@ function findNode(d: LayoutDashboard, id: string): TreeItem {
   return list[loc.index];
 }
 
-function mustFind(d: LayoutDashboard, ids: string[]): TreeItem[] {
+function mustFind(d: TreeDashboard, ids: string[]): TreeItem[] {
   if (new Set(ids).size !== ids.length) throw new TreeOpError('The same tile or folder was selected twice.');
   return ids.map((id) => findNode(d, id));
 }
@@ -171,12 +171,12 @@ function mapChildren(children: TreeItem[], fn: (n: TreeItem) => TreeItem | null)
   return out;
 }
 
-function mapTabs(d: LayoutDashboard, fn: (n: TreeItem) => TreeItem | null): LayoutDashboard {
+function mapTabs(d: TreeDashboard, fn: (n: TreeItem) => TreeItem | null): TreeDashboard {
   return { ...d, tabs: d.tabs.map((t) => ({ ...t, items: mapChildren(tabItems(t), fn) })) };
 }
 
 /** Replace the items of the place at `ref` with fn(items). */
-function editContainer(d: LayoutDashboard, ref: ContainerRef, fn: (items: TreeItem[]) => TreeItem[]): LayoutDashboard {
+function editContainer(d: TreeDashboard, ref: ContainerRef, fn: (items: TreeItem[]) => TreeItem[]): TreeDashboard {
   const r = resolveRef(d, ref);
   const chainIds = r.chain.map((f) => f.id);
   const rewrite = (items: TreeItem[], rest: string[]): TreeItem[] => {
@@ -188,7 +188,7 @@ function editContainer(d: LayoutDashboard, ref: ContainerRef, fn: (items: TreeIt
   return { ...d, tabs: d.tabs.map((t) => (t.id === ref.tabId ? { ...t, items: rewrite(tabItems(t), chainIds) } : t)) };
 }
 
-function removeIds(d: LayoutDashboard, ids: Set<string>): LayoutDashboard {
+function removeIds(d: TreeDashboard, ids: Set<string>): TreeDashboard {
   return mapTabs(d, (n) => (ids.has(n.id) ? null : n));
 }
 
@@ -299,8 +299,8 @@ function applyPush(children: TreeItem[], push?: Map<string, GridBox>): TreeItem[
  * `push` applied to its siblings and no overlap; inserted at `index` in a folder (no push there).
  */
 function commit(
-  d: LayoutDashboard, to: ContainerRef, add: TreeItem[], index: number | undefined, push?: Map<string, GridBox>
-): LayoutDashboard {
+  d: TreeDashboard, to: ContainerRef, add: TreeItem[], index: number | undefined, push?: Map<string, GridBox>
+): TreeDashboard {
   if (to.folderId !== undefined) {
     if (push && push.size > 0) throw new TreeOpError('Tiles and folders inside a folder have no place of their own, so nothing can be pushed aside.');
     const folderId = to.folderId;
@@ -325,7 +325,7 @@ function commit(
  * placement per item; a folder takes an index (placements given for a folder mean "at the end").
  */
 function shapeFor(
-  d: LayoutDashboard, to: ContainerRef, nodes: TreeItem[], where: Where, fromFolder: boolean[]
+  d: TreeDashboard, to: ContainerRef, nodes: TreeItem[], where: Where, fromFolder: boolean[]
 ): { add: TreeItem[]; index?: number } {
   const r = resolveRef(d, to);
   if (r.folder) {
@@ -339,13 +339,13 @@ function shapeFor(
   return { add: nodes.map((n, i) => placedOnTab(n, where[i], cols, fromFolder[i])) };
 }
 
-function fromFolderFlags(d: LayoutDashboard, ids: string[]): boolean[] {
+function fromFolderFlags(d: TreeDashboard, ids: string[]): boolean[] {
   return ids.map((id) => (locate(d, id)?.folderChain.length ?? 0) > 0);
 }
 
 // ---------------------------------------------------------------- move / copy / insert
 
-function checkMovable(d: LayoutDashboard, nodes: TreeItem[], toFolderId: string | undefined, verb: string): void {
+function checkMovable(d: TreeDashboard, nodes: TreeItem[], toFolderId: string | undefined, verb: string): void {
   const idSet = new Set(nodes.map((n) => n.id));
   for (const n of nodes) {
     if (n.kind === 'folder' && toFolderId !== undefined && (n.id === toFolderId || isDescendant(d, n.id, toFolderId))) {
@@ -365,8 +365,8 @@ function checkMovable(d: LayoutDashboard, nodes: TreeItem[], toFolderId: string 
  * into itself or a descendant is refused, as is an item moved with the folder that holds it.
  */
 export function moveBetween(
-  d: LayoutDashboard, ids: string[], to: ContainerRef, where: Where, push?: Map<string, GridBox>
-): LayoutDashboard {
+  d: TreeDashboard, ids: string[], to: ContainerRef, where: Where, push?: Map<string, GridBox>
+): TreeDashboard {
   const nodes = mustFind(d, ids);
   resolveRef(d, to);
   checkMovable(d, nodes, to.folderId, 'moved');
@@ -376,8 +376,8 @@ export function moveBetween(
 
 /** Move `ids` to `to`: at `at` on a tab; at the end of a folder (use moveBetween for an index). */
 export function moveNodes(
-  d: LayoutDashboard, ids: string[], to: ContainerRef, at: GridBox[], push?: Map<string, GridBox>
-): LayoutDashboard {
+  d: TreeDashboard, ids: string[], to: ContainerRef, at: GridBox[], push?: Map<string, GridBox>
+): TreeDashboard {
   return moveBetween(d, ids, to, to.folderId !== undefined ? END : at, push);
 }
 
@@ -413,9 +413,9 @@ function nameCopies(items: TreeItem[], copies: TreeItem[], naming: CopyNaming): 
 
 /** Deep copies of `ids` (fresh ids avoiding `allIds`) put in `to` at `where`, named by `naming`. */
 export function copyNodes(
-  d: LayoutDashboard, ids: string[], to: ContainerRef, where: Where, allIds: Set<string>,
+  d: TreeDashboard, ids: string[], to: ContainerRef, where: Where, allIds: Set<string>,
   push?: Map<string, GridBox>, naming: CopyNaming = 'clash'
-): { dashboard: LayoutDashboard; newIds: string[]; grown: GrownCopy[] } {
+): { dashboard: TreeDashboard; newIds: string[]; grown: GrownCopy[] } {
   const nodes = mustFind(d, ids);
   const r = resolveRef(d, to);
   const used = new Set(allIds); // never mutate the caller's set
@@ -442,8 +442,8 @@ export interface GrownCopy {
  * untouched. Returns what was grown, for the caller to say so.
  */
 export function growNewFolders(
-  d: LayoutDashboard, copies: { id: string; name: string }[]
-): { dashboard: LayoutDashboard; grown: GrownCopy[] } {
+  d: TreeDashboard, copies: { id: string; name: string }[]
+): { dashboard: TreeDashboard; grown: GrownCopy[] } {
   const grown: GrownCopy[] = [];
   let out = d;
   for (const c of copies) {
@@ -466,9 +466,9 @@ export function growNewFolders(
  * at `where`. Named as a paste: "(Copy)" only when that name is taken there (copyName.ts).
  */
 export function pasteSnapshot(
-  d: LayoutDashboard, nodes: TreeItem[], to: ContainerRef, where: Where,
+  d: TreeDashboard, nodes: TreeItem[], to: ContainerRef, where: Where,
   allIds: Set<string>, push?: Map<string, GridBox>
-): { dashboard: LayoutDashboard; newIds: string[]; grown: GrownCopy[] } {
+): { dashboard: TreeDashboard; newIds: string[]; grown: GrownCopy[] } {
   const r = resolveRef(d, to);
   const used = new Set(allIds);
   const copies = nodes.map((n) => cloneWithNewIds(n, used));
@@ -481,8 +481,8 @@ export function pasteSnapshot(
 
 /** Insert a NEW node (its ids unused) into `to` at `where`. */
 export function insertNode(
-  d: LayoutDashboard, node: TreeItem, to: ContainerRef, where: GridBox | number, push?: Map<string, GridBox>
-): LayoutDashboard {
+  d: TreeDashboard, node: TreeItem, to: ContainerRef, where: GridBox | number, push?: Map<string, GridBox>
+): TreeDashboard {
   const seen = new Set<string>();
   const walk = (n: TreeItem): void => {
     if (locate(d, n.id) || seen.has(n.id)) throw new TreeOpError('That tile or folder is already on this dashboard.');
@@ -499,8 +499,8 @@ export function insertNode(
  * source; on a tab at the first free cells of its span.
  */
 export function duplicateNode(
-  d: LayoutDashboard, id: string, allIds: Set<string>
-): { dashboard: LayoutDashboard; newId: string; grown: GrownCopy[] } {
+  d: TreeDashboard, id: string, allIds: Set<string>
+): { dashboard: TreeDashboard; newId: string; grown: GrownCopy[] } {
   const node = findNode(d, id);
   const loc = locate(d, id)!;
   const ref = refOf(loc);
@@ -528,8 +528,8 @@ export function duplicateNode(
  * it takes the target's index. `allIds` is every id in the document; the new folder id avoids it.
  */
 export function mergeIntoNewFolder(
-  d: LayoutDashboard, draggedIds: string[], targetTileId: string, allIds: Set<string>
-): { dashboard: LayoutDashboard; folderId: string } {
+  d: TreeDashboard, draggedIds: string[], targetTileId: string, allIds: Set<string>
+): { dashboard: TreeDashboard; folderId: string } {
   const target = findNode(d, targetTileId);
   if (target.kind === 'folder') throw new TreeOpError('Tiles and folders can only be dropped onto a tile to make a folder.');
   if (draggedIds.length === 0) throw new TreeOpError('Nothing to merge.');
@@ -561,8 +561,8 @@ export function mergeIntoNewFolder(
  * too many levels down (checked before anything else): a TreeOpError with the reason.
  */
 export function groupIntoNewFolder(
-  d: LayoutDashboard, ids: string[], allIds: Set<string>
-): { dashboard: LayoutDashboard; folderId: string } {
+  d: TreeDashboard, ids: string[], allIds: Set<string>
+): { dashboard: TreeDashboard; folderId: string } {
   if (ids.length === 0) throw new TreeOpError('Nothing is selected, so there is nothing to put in a folder.');
   const nodes = mustFind(d, ids);
   const idSet = new Set(ids);
@@ -592,7 +592,7 @@ export function groupIntoNewFolder(
  * edge), and the nodes it now overlaps are pushed aside (pushAside), so the result never overlaps.
  * Made in HOPS, so its items are each at their own size.
  */
-function newFolderInPlace(d: LayoutDashboard, anchorId: string, members: string[], folderId: string): LayoutDashboard {
+function newFolderInPlace(d: TreeDashboard, anchorId: string, members: string[], folderId: string): TreeDashboard {
   const anchor = findNode(d, anchorId);
   const ref = refOf(locate(d, anchorId)!);
   const parent = ref.folderId !== undefined ? findNode(d, ref.folderId) : undefined;
@@ -660,7 +660,7 @@ function nearestFreeCell(items: TreeItem[], w: number, h: number, near: { x: num
  * There is always room: a tab has free rows below, and a parent folder grows to its new minimum
  * (fitFolderMinimum). An empty folder is refused (there is nothing to take out).
  */
-export function extractFolder(d: LayoutDashboard, folderId: string): LayoutDashboard {
+export function extractFolder(d: TreeDashboard, folderId: string): TreeDashboard {
   const folder = findNode(d, folderId);
   if (folder.kind !== 'folder') throw new TreeOpError('Only a folder can have what is inside it taken out.');
   const items = folderItems(folder);
@@ -685,7 +685,7 @@ export function extractFolder(d: LayoutDashboard, folderId: string): LayoutDashb
 
 // ---------------------------------------------------------------- update / delete / resize / z
 
-export function updateNode(d: LayoutDashboard, id: string, patch: Partial<TreeItem>): LayoutDashboard {
+export function updateNode(d: TreeDashboard, id: string, patch: Partial<TreeItem>): TreeDashboard {
   const node = findNode(d, id);
   const p = patch as Record<string, unknown>;
   for (const k of ['id', 'placement']) {
@@ -709,7 +709,7 @@ export function updateNode(d: LayoutDashboard, id: string, patch: Partial<TreeIt
  * Set whether a folder is saved open or closed (what a browser with no remembered view shows).
  * Unchanged → the same dashboard (no undo step).
  */
-export function setFolderOpen(d: LayoutDashboard, id: string, open: boolean): LayoutDashboard {
+export function setFolderOpen(d: TreeDashboard, id: string, open: boolean): TreeDashboard {
   if (typeof open !== 'boolean') throw new TreeOpError("That folder setting isn't valid. Pick one from the list.");
   const node = findNode(d, id);
   if (node.kind !== 'folder') throw new TreeOpError('Only folders can start collapsed or expanded.');
@@ -717,13 +717,13 @@ export function setFolderOpen(d: LayoutDashboard, id: string, open: boolean): La
   return mapTabs(d, (n) => (n.id === id && n.kind === 'folder' ? { ...n, folder: { ...n.folder, open } } : n));
 }
 
-export function deleteNodes(d: LayoutDashboard, ids: string[]): LayoutDashboard {
+export function deleteNodes(d: TreeDashboard, ids: string[]): TreeDashboard {
   mustFind(d, ids);
   return removeIds(d, new Set(ids));
 }
 
 /** The tab root holding `id`, refusing an item inside a folder (it has no placement there). */
-function onTab(d: LayoutDashboard, id: string, what: string): { node: TreeItem; ref: ContainerRef; r: Resolved } {
+function onTab(d: TreeDashboard, id: string, what: string): { node: TreeItem; ref: ContainerRef; r: Resolved } {
   const node = findNode(d, id);
   const loc = locate(d, id)!;
   if (loc.folderChain.length > 0 || !isPlaced(node)) {
@@ -740,7 +740,7 @@ function onTab(d: LayoutDashboard, id: string, what: string): { node: TreeItem; 
  * them). Pure; the resize preview uses it so the
  * highlight shows exactly what the commit stores.
  */
-export function resizedPlacement(d: LayoutDashboard, id: string, w: number, h: number): GridBox {
+export function resizedPlacement(d: TreeDashboard, id: string, w: number, h: number): GridBox {
   if (!Number.isFinite(w) || !Number.isFinite(h)) throw new TreeOpError('That size is not valid.');
   const { node, r } = onTab(d, id, 'resized');
   const cols = ROOT_COLUMNS;
@@ -766,7 +766,7 @@ export function resizedPlacement(d: LayoutDashboard, id: string, w: number, h: n
  * it — after its contents size (or a sub-folder's) went up. Its neighbours are
  * pushed aside by the push-aside rules (pushAside). Already big enough, or not on a tab: the same dashboard.
  */
-export function fitFolderMinimum(d: LayoutDashboard, id: string): LayoutDashboard {
+export function fitFolderMinimum(d: TreeDashboard, id: string): TreeDashboard {
   const loc = locate(d, id);
   if (!loc) throw new TreeOpError('That folder no longer exists.');
   const topId = loc.folderChain[0] ?? id;
@@ -805,7 +805,7 @@ export function assertFolderLook(patch: { shape?: unknown; tabPosition?: unknown
  * in the same operation (so the same undo step). A move that
  * does not raise the minimum leaves the box exactly as it was.
  */
-function growForMinimum(before: LayoutDashboard, after: LayoutDashboard, folderId: string): LayoutDashboard {
+function growForMinimum(before: TreeDashboard, after: TreeDashboard, folderId: string): TreeDashboard {
   const loc = locate(after, folderId);
   if (!loc) return after;
   const topId = loc.folderChain[0] ?? folderId;
@@ -818,8 +818,8 @@ function growForMinimum(before: LayoutDashboard, after: LayoutDashboard, folderI
 }
 
 export function resizeNode(
-  d: LayoutDashboard, id: string, w: number, h: number, push?: Map<string, GridBox>
-): LayoutDashboard {
+  d: TreeDashboard, id: string, w: number, h: number, push?: Map<string, GridBox>
+): TreeDashboard {
   return placeNode(d, id, resizedPlacement(d, id, w, h), push);
 }
 
@@ -829,8 +829,8 @@ export function resizeNode(
  * the right edge. Validated and never overlapping (else TreeOpError).
  */
 export function placeNode(
-  d: LayoutDashboard, id: string, at: GridBox, push?: Map<string, GridBox>
-): LayoutDashboard {
+  d: TreeDashboard, id: string, at: GridBox, push?: Map<string, GridBox>
+): TreeDashboard {
   const { node, ref, r } = onTab(d, id, 'placed');
   const placed = placedOnTab(node, at, ROOT_COLUMNS, false);
   const changed = new Set<string>([id, ...(push ? push.keys() : [])]);
@@ -843,23 +843,23 @@ export function placeNode(
 
 // ---------------------------------------------------------------- tabs
 
-export function reorderTabs(d: LayoutDashboard, tabIds: string[]): LayoutDashboard {
+export function reorderTabs(d: TreeDashboard, tabIds: string[]): TreeDashboard {
   const have = d.tabs.map((t) => t.id);
   if (tabIds.length !== have.length || new Set(tabIds).size !== tabIds.length || !tabIds.every((i) => have.includes(i))) {
     throw new TreeOpError('The tab order is not valid.');
   }
-  return { ...d, tabs: tabIds.map((i) => d.tabs.find((t) => t.id === i) as LayoutTab) };
+  return { ...d, tabs: tabIds.map((i) => d.tabs.find((t) => t.id === i) as TreeTab) };
 }
 
-export function addTab(d: LayoutDashboard, name: string): { dashboard: LayoutDashboard; tabId: string } {
+export function addTab(d: TreeDashboard, name: string): { dashboard: TreeDashboard; tabId: string } {
   const clean = (name ?? '').trim();
   if (!clean) throw new TreeOpError('A tab needs a name.');
   const tabId = newNodeId('tab');
-  const tab: LayoutTab = { id: tabId, name: clean, items: [] };
+  const tab: TreeTab = { id: tabId, name: clean, stopsStatusChecks: false, items: [] };
   return { dashboard: { ...d, tabs: [...d.tabs, tab] }, tabId };
 }
 
-export function updateTab(d: LayoutDashboard, tabId: string, patch: Partial<LayoutTab>): LayoutDashboard {
+export function updateTab(d: TreeDashboard, tabId: string, patch: Partial<TreeTab>): TreeDashboard {
   findTab(d, tabId);
   if ('id' in patch && patch.id !== tabId) throw new TreeOpError("That can't be changed here.");
   return { ...d, tabs: d.tabs.map((t) => (t.id === tabId ? { ...t, ...patch } : t)) };
@@ -870,15 +870,15 @@ export function updateTab(d: LayoutDashboard, tabId: string, patch: Partial<Layo
  * node. `allIds` is every id in the document (all dashboards + draft); new ids avoid it.
  */
 export function duplicateTab(
-  d: LayoutDashboard, tabId: string, allIds: Set<string>
-): { dashboard: LayoutDashboard; tabId: string; grown: GrownCopy[] } {
+  d: TreeDashboard, tabId: string, allIds: Set<string>
+): { dashboard: TreeDashboard; tabId: string; grown: GrownCopy[] } {
   const src = findTab(d, tabId);
   const used = new Set(allIds);
   for (const t of d.tabs) used.add(t.id);
   let newId = newNodeId('tab');
   for (let i = 0; used.has(newId) && i < 1000; i++) newId = newNodeId('tab');
   if (used.has(newId)) throw new TreeOpError("HOPS couldn't add that just now. Try again.");
-  const copy: LayoutTab = {
+  const copy: TreeTab = {
     ...structuredClone(src),
     id: newId,
     name: copyName(src.name, d.tabs.map((t) => t.name), true),
@@ -890,7 +890,7 @@ export function duplicateTab(
   return { dashboard: g.dashboard, tabId: newId, grown: g.grown };
 }
 
-export function deleteTab(d: LayoutDashboard, tabId: string): LayoutDashboard {
+export function deleteTab(d: TreeDashboard, tabId: string): TreeDashboard {
   findTab(d, tabId);
   if (d.tabs.length <= 1) throw new TreeOpError('A dashboard needs at least one tab.');
   return { ...d, tabs: d.tabs.filter((t) => t.id !== tabId) };

@@ -63,7 +63,7 @@ function doc(extra: Partial<Config> = {}): Config {
 		schemaVersion: 3,
 		dashboards: [{
 			id: 'd', name: 'D', path: '/d', revision: 1,
-			tabs: [{ id: 't', name: 'T', items: [
+			tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [
 				{ kind: 'link', id: 'a', name: 'a', link: { url: 'http://x', statusCheck: false }, placement: { x: 0, y: 0, w: 2, h: 2 } } as unknown as TreeItem
 			] }]
 		}],

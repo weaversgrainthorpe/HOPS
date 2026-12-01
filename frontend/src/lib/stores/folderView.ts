@@ -1,5 +1,5 @@
 import { writable, readonly, get, type Readable, type Writable } from 'svelte/store';
-import type { FolderItem, LayoutDashboard, TreeItem, LayoutTab } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard, TreeItem, TreeTab } from '$lib/types/layout';
 import { minimisedPlacement } from '$lib/layout/geometry';
 import { forgetOpenInPlace, openInPlace, openInPlaceFor } from './openInPlace';
 
@@ -249,7 +249,7 @@ export function differsFromSaved(saved: boolean | undefined, remembered: boolean
  * its shrunken placement, so a tab holding one is always a new object (and so are its
  * containers on the path to that folder).
  */
-export function applyFolderViews(_dash: LayoutDashboard, tab: LayoutTab, views: Views): LayoutTab {
+export function applyFolderViews(_dash: TreeDashboard, tab: TreeTab, views: Views): TreeTab {
   function walk(list: TreeItem[] | undefined): TreeItem[] | undefined {
     const kids = Array.isArray(list) ? list : [];
     let changed = false;
@@ -288,7 +288,7 @@ export type DrawnFolder = FolderItem & { dragOut?: string[] };
  * Each such folder lists what it left out (`dragOut`), so a drop's place still counts in the real order.
  * Render-only; the input is never modified; the same tab when nothing changes.
  */
-export function applyDragOut(tab: LayoutTab, inner: Record<string, string>, dragged: readonly string[]): LayoutTab {
+export function applyDragOut(tab: TreeTab, inner: Record<string, string>, dragged: readonly string[]): TreeTab {
   if (dragged.length === 0 || Object.keys(inner).length === 0) return tab;
   const out = new Set(dragged);
   function walk(list: TreeItem[] | undefined): TreeItem[] | undefined {

@@ -4,7 +4,7 @@ import { tick } from 'svelte';
 import TabCanvas from './TabCanvas.svelte';
 import Entry from '../Entry.svelte';
 import { COMPACT_TILE_PX, containerMetrics, sizeSpan } from '$lib/layout/geometry';
-import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
+import type { TreeDashboard, TreeTab } from '$lib/types/layout';
 
 // Inside the layout renderer a tile fills its grid cell exactly
 // (no v2 min-height spilling into the next row); a cell under ~110 px renders a
@@ -33,9 +33,9 @@ function kid(id: string, size: 'small' | 'medium' | 'large'): any {
   delete t.placement;
   return t;
 }
-function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
-  const tab: LayoutTab = { id: 't1', name: 'Main', items: children };
-  return { dash: { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [tab] }, tab };
+function mk(children: any[]): { dash: TreeDashboard; tab: TreeTab } {
+  const tab: TreeTab = { id: 't1', name: 'Main', stopsStatusChecks: false, items: children };
+  return { dash: { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [tab] }, tab };
 }
 const px = (s: string, prop: string) => {
   const m = new RegExp(`${prop}:\\s*(?:repeat\\(\\d+,\\s*)?([\\d.]+)px`).exec(s);

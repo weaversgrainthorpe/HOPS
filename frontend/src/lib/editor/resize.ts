@@ -24,7 +24,7 @@ import { TreeOpError, locate, pushAside, resizeNode, resizedPlacement, resolveCo
 import { revealItemPage } from '$lib/stores/folderView';
 import { containerOfNode, currentDraft, findIn } from './editorActions';
 import { canvasStacked } from './editorUi';
-import type { LayoutDashboard, TreeItem, PlacedItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem, PlacedItem } from '$lib/types/layout';
 import { apply } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import { NOT_EDITING } from '$lib/editor/editWords';
@@ -101,7 +101,7 @@ export const INNER_FOLDER_HINT =
   "A folder inside a folder has no fixed size: open it, then drag the handles on its dashed outline (or press Shift+Arrow keys) to set the most of its tiles it shows.";
 
 /** Why `id` can't be resized here, or null when it can. */
-export function resizeBlocked(d: LayoutDashboard, id: string, stacked: boolean): string | null {
+export function resizeBlocked(d: TreeDashboard, id: string, stacked: boolean): string | null {
   const n = findIn(d, id);
   if (!n) return 'That tile or folder is no longer on this dashboard.';
   if (!isRenderable(n)) return "That tile or folder can't be drawn, so it can't be resized.";
@@ -119,7 +119,7 @@ export function resizeBlocked(d: LayoutDashboard, id: string, stacked: boolean):
  * takes only the width: its height is the rows its text needs at that width (noteFit.noteFitRows, at
  * `cellPx`, the tab's cell on this screen), or its Size's square at its Size's width.
  */
-export function resizeTarget(d: LayoutDashboard, id: string, w: number, h: number, cellPx: number = lastCellPx()): ResizeResult {
+export function resizeTarget(d: TreeDashboard, id: string, w: number, h: number, cellPx: number = lastCellPx()): ResizeResult {
   try {
     const to = containerOfNode(d, id);
     if (!to) return { kind: 'invalid', reason: 'That tile or folder is no longer on this dashboard.' };
@@ -138,7 +138,7 @@ export function resizeTarget(d: LayoutDashboard, id: string, w: number, h: numbe
 }
 
 /** A note's placement for a width of `w` cells: the width clamped, the height its text's rows (or its square). */
-function noteAt(d: LayoutDashboard, id: string, w: number, cellPx: number): GridBox {
+function noteAt(d: TreeDashboard, id: string, w: number, cellPx: number): GridBox {
   const n = findIn(d, id)!;
   const first = resizedPlacement(d, id, w, 1);
   const span = sizeSpan(n.size);
@@ -159,7 +159,7 @@ function noteLimit(at: GridBox, w: number, span: number): string | undefined {
  * room (`inner`): the handles just stop there, never a "too small" or "no room" message. An axis not
  * moved keeps its stored value (so a press that doesn't move changes nothing). Pure.
  */
-export function innerResizeTarget(d: LayoutDashboard, id: string, inner: InnerResize, dCols: number, dRows: number): ResizeResult {
+export function innerResizeTarget(d: TreeDashboard, id: string, inner: InnerResize, dCols: number, dRows: number): ResizeResult {
   const n = findIn(d, id);
   const to = containerOfNode(d, id);
   if (!n || !to) return { kind: 'invalid', reason: 'That tile or folder is no longer on this dashboard.' };
@@ -212,7 +212,7 @@ function limitNote(at: GridBox, w: number, h: number, why?: { w: string; h: stri
 }
 
 /** True when the target changes nothing (same size, nothing pushed). */
-export function resizeUnchanged(d: LayoutDashboard, t: ResizeTarget): boolean {
+export function resizeUnchanged(d: TreeDashboard, t: ResizeTarget): boolean {
   const n = findIn(d, t.id);
   if (t.tiles) {
     if (!n || n.kind !== 'folder') return false;
@@ -341,7 +341,7 @@ export const FIT_PHONE = `${NARROW_HINT}, so Fit to contents is off here.`;
  * folder on a tab has a size of its own; a minimised one is refused, not fitted unseen (its open size
  * would change with nothing to show for it).
  */
-export function fitState(d: LayoutDashboard, id: string, stacked = false): { off: string | null; w?: number; h?: number } {
+export function fitState(d: TreeDashboard, id: string, stacked = false): { off: string | null; w?: number; h?: number } {
   const n = findIn(d, id);
   if (!n || n.kind !== 'folder') return { off: 'Only a folder can be fitted to its contents.' };
   if (stacked) return { off: FIT_PHONE };
@@ -358,7 +358,7 @@ export function fitState(d: LayoutDashboard, id: string, stacked = false): { off
 }
 
 /** The ticked folders Fit to contents acts on (pure): every folder among `ids`, in reading order. */
-function fitFolders(d: LayoutDashboard, ids: string[]): string[] {
+function fitFolders(d: TreeDashboard, ids: string[]): string[] {
   return ids.filter((id) => findIn(d, id)?.kind === 'folder');
 }
 
@@ -366,7 +366,7 @@ function fitFolders(d: LayoutDashboard, ids: string[]): string[] {
  * Fit to contents for the menu, the bar and the folder dialog: off (with why) when no ticked folder can
  * change — one folder's own reason, or, for several, the first one's.
  */
-export function fitReason(d: LayoutDashboard | null | undefined, ids: string[], stacked = false): string | null {
+export function fitReason(d: TreeDashboard | null | undefined, ids: string[], stacked = false): string | null {
   if (!d) return NOT_EDITING;
   const folders = fitFolders(d, ids);
   if (folders.length === 0) return 'Only a folder can be fitted to its contents.';

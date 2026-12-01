@@ -13,7 +13,7 @@ import { showOnDashboard } from '$lib/utils/showIt';
 import BlockedStatusChecks from './BlockedStatusChecks.svelte';
 import { config, configError } from '$lib/stores/config';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 const tile = (id: string, enabled?: boolean) => ({
   kind: 'link', id, name: id.toUpperCase(), link: { url: `https://${id}.lan/`, statusCheck: enabled === true }
@@ -24,10 +24,10 @@ const folder = (id: string, children: unknown[], gate?: boolean) => ({
 const dash = (id: string, name: string, children: unknown[], gate?: boolean) => ({
   id, name, path: `/${id}`, position: 0, revision: 2, 
   ...(gate === undefined ? {} : { settings: { statusChecksEnabled: gate } }),
-  tabs: [{ id: `${id}-t`, name: 'Main', items: children }]
-}) as unknown as LayoutDashboard;
+  tabs: [{ id: `${id}-t`, name: 'Main', stopsStatusChecks: false, items: children }]
+}) as unknown as TreeDashboard;
 
-function setConfig(...ds: LayoutDashboard[]) {
+function setConfig(...ds: TreeDashboard[]) {
   config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: ds } as Config);
 }
 function globalIs(v: string) {

@@ -17,7 +17,7 @@ import type { Pt } from '$lib/layout/noteShapePaths';
 
 const hexRgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 import type { TileItem } from '$lib/types';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 class FakeRO {
   cb: ResizeObserverCallback;
@@ -34,7 +34,7 @@ const noteNode = (id: string, p: { x: number; y: number; w: number; h: number },
   openMode: 'newtab', size: 'large', placement: p, ...extra
 });
 async function view(children: any[]) {
-  const d: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [{ id: 't1', name: 'Main', items: children }] };
+  const d: TreeDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: children }] };
   config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [d] } as any);
   const r = render(TabCanvas, { dashboard: d, tab: d.tabs[0] });
   await tick();

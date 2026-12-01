@@ -10,7 +10,7 @@ vi.mock('$lib/utils/api', async () => ({
 import { containerMetrics } from '$lib/layout/geometry';
 import { toast } from '$lib/stores/toast';
 import { undo } from '$lib/stores/editSession';
-import type { FolderItem, LayoutDashboard } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard } from '$lib/types/layout';
 import type { HitResult } from './hitTest';
 import { drag, dragSource, setDragEnv, resetDragForTests, setActiveTab, MERGE_DWELL_MS } from './dragController';
 import {
@@ -33,10 +33,10 @@ import { setLayout, resetEditor, startSession, draft, nodeIn, home, other } from
 const GRID = containerMetrics(24, 1200);
 
 /** home() with the server-computed display block carrying the global Animations value. */
-function withAnimations(on: boolean | AnimationsMode | undefined): LayoutDashboard[] {
+function withAnimations(on: boolean | AnimationsMode | undefined): TreeDashboard[] {
   const d = home();
   const mode: AnimationsMode | undefined = on === true ? 'on' : on === false ? 'off' : on;
-  if (mode !== undefined) d.display = { animatedFolderBackgrounds: false, animations: mode };
+  if (mode !== undefined) d.display = { stickyBars: false, animatedFolderBackgrounds: false, animations: mode };
   return [d, other()];
 }
 
@@ -112,7 +112,7 @@ describe('the setting is read', () => {
     expect(animationsSetting('d1')).toBe('off');
     expect(animationsSetting('nope')).toBe('off');
     const d = home();
-    d.display = { animatedFolderBackgrounds: false, animations: true as unknown as AnimationsMode }; // the old bool
+    d.display = { stickyBars: false, animatedFolderBackgrounds: false, animations: true as unknown as AnimationsMode }; // the old bool
     setLayout([d, other()]);
     expect(animationsSetting('d1')).toBe('off');
   });
@@ -1024,7 +1024,7 @@ describe('multi-select out of folders', () => {
     const f1 = d.tabs[0].items.find((x) => x.id === 'f1') as FolderItem;
     const x = f1.folder.items[0];
     f1.folder.items = Array.from({ length: n }, (_, i) => ({ ...x, id: `x${i}`, name: `X${i}` }));
-    setLayout([{ ...d, display: { animatedFolderBackgrounds: false, animations: mode } }, other()]);
+    setLayout([{ ...d, display: { stickyBars: false, animatedFolderBackgrounds: false, animations: mode } }, other()]);
     startSession();
     setActiveTab('t1');
     dragEnv();

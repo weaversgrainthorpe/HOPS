@@ -4,7 +4,7 @@ import {
   dashboardBase, isCheckableTile, tileSetting, gateSetting, gatesAbove, gatePlace, levelNameIn,
   disabledTooltip, tileMayBeChecked
 } from './statusChecks';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 describe('gatesAbove', () => {
   const base = (global: boolean, dashboard: boolean) => ({ dashboardId: 'd', global, dashboard });
@@ -53,10 +53,10 @@ describe('the settings as the dialogs see them', () => {
 describe('level names and the badge tooltip', () => {
   const dash = {
     id: 'd', name: 'Home', path: '/h', revision: 1,
-    tabs: [{ id: 't', name: 'Main', items: [
+    tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [
       { kind: 'folder', id: 'f0', name: 'Media', folder: { open: true, items: [{ kind: 'link', id: 'x', name: 'Plex' }], showTitle: true, stopsStatusChecks: false }, placement: { x: 0, y: 0, w: 2, h: 2 } }
     ] }]
-  } as unknown as LayoutDashboard;
+  } as unknown as TreeDashboard;
 
   it('finds each level by id', () => {
     expect(levelNameIn([dash], 'global', '')).toBe('Settings');

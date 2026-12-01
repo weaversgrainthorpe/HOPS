@@ -13,7 +13,7 @@ const doc = (): LayoutDoc => ({
     {
       id: 'd1', name: 'Home', path: '/home', revision: 1,
       tabs: [
-        { id: 't0', name: 'Main', items: [tile('a', 'Alpha', { description: 'the first one' })] },
+        { id: 't0', name: 'Main', stopsStatusChecks: false, items: [tile('a', 'Alpha', { description: 'the first one' })] },
         {
           id: 't1', name: 'Media',
           items: [
@@ -25,7 +25,7 @@ const doc = (): LayoutDoc => ({
         }
       ]
     },
-    { id: 'd2', name: 'Lab', path: '/lab', revision: 1, tabs: [{ id: 'u', name: 'Bench', items: [tile('o', 'Other')] }] }
+    { id: 'd2', name: 'Lab', path: '/lab', revision: 1, tabs: [{ id: 'u', name: 'Bench', stopsStatusChecks: false, items: [tile('o', 'Other')] }] }
   ]
 } as unknown as LayoutDoc);
 
@@ -61,7 +61,7 @@ describe('buildSearchIndex', () => {
   });
   it('tolerates junk nodes', () => {
     const d = doc();
-    (d.dashboards[0].tabs[0].items as any).push(null, 5, { kind: 'tile' });
+    (d.dashboards[0].tabs![0].items as any).push(null, 5, { kind: 'tile' });
     expect(() => buildSearchIndex(d, 'd1')).not.toThrow();
   });
 });
@@ -83,7 +83,7 @@ describe('rankSearch', () => {
   });
   it('ranks exact name, then prefix, then contains, then host/description', () => {
     const items = buildSearchIndex({
-      dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', items: [
+      dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [
         tile('1', 'my plex box'), tile('2', 'Other', { description: 'plex notes' }), tile('3', 'Plexus'), tile('4', 'Plex'),
         tile('5', 'Z', { link: { url: 'http://plex.lan/', statusCheck: false } })
       ] }] }]
@@ -113,8 +113,8 @@ describe('rankSearch', () => {
   it('tabs rank by the same rules: an exact tab name beats a partial tile match', () => {
     const items = buildSearchIndex({
       dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [
-        { id: 'tA', name: 'Main', items: [tile('sh', 'Shapes demo'), folder('fo', 'More shapes', [])] },
-        { id: 'tS', name: 'Shapes', items: [] }
+        { id: 'tA', name: 'Main', stopsStatusChecks: false, items: [tile('sh', 'Shapes demo'), folder('fo', 'More shapes', [])] },
+        { id: 'tS', name: 'Shapes', stopsStatusChecks: false, items: [] }
       ] }]
     } as unknown as LayoutDoc);
     const r = rankSearch(items, 'shapes', 50);

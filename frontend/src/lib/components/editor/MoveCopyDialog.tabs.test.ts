@@ -19,15 +19,15 @@ import { updateNode } from '$lib/editor/treeOps';
 import { toast } from '$lib/stores/toast';
 import { MAX_TABS } from '$lib/editor/bounds';
 import { setLayout, resetEditor, startSession, draft, answerConfirm, home, other, tile, p } from './editorTestKit';
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
 // Task 18: ticked tabs, Delete N tabs, Duplicate, and Move or copy for whole tabs (the one dialog).
 
-function lab(tabs = 2): LayoutDashboard {
+function lab(tabs = 2): TreeDashboard {
   return {
-    id: 'lab', name: 'Lab', path: '/lab', position: 0, revision: 3,
+    id: 'lab', name: 'Lab', path: '/lab', position: 0, revision: 3, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     tabs: Array.from({ length: tabs }, (_, i) => ({
-      id: `l${i}`, name: `L${i}`, items: i === 0 ? [tile('l1', p(0, 0))] : []
+      id: `l${i}`, name: `L${i}`, stopsStatusChecks: false, items: i === 0 ? [tile('l1', p(0, 0))] : []
     }))
   };
 }
@@ -79,7 +79,7 @@ describe('Delete N tabs', () => {
   });
 
   it('deletes after the confirm, as one undo step; Undo brings them back ticked', async () => {
-    apply('add', (d) => ({ ...d, tabs: [...d.tabs, { id: 't3', name: 'Three', items: [] }] }));
+    apply('add', (d) => ({ ...d, tabs: [...d.tabs, { id: 't3', name: 'Three', stopsStatusChecks: false, items: [] }] }));
     selectTabsOnly(['t1', 't3']);
     const done = deleteTabs(['t1', 't3']);
     await answerConfirm(true);
@@ -116,7 +116,7 @@ describe('Delete N tabs', () => {
   });
 
   it('review M4: an empty tab says so', () => {
-    apply('add', (d) => ({ ...d, tabs: [...d.tabs, { id: 't3', name: 'Three', items: [] }] }));
+    apply('add', (d) => ({ ...d, tabs: [...d.tabs, { id: 't3', name: 'Three', stopsStatusChecks: false, items: [] }] }));
     const r = describeTabDelete(draft(), ['t3']);
     expect(r.title).toBe('Delete "Three"?');
     expect(r.message).toBe('It is empty. You can undo this (Ctrl+Z) until you save.');

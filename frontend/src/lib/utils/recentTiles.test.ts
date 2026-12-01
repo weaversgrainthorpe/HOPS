@@ -17,7 +17,7 @@ import {
 	recentVersion,
 	readRecentOn
 } from './recentTiles';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 const DAY = 24 * 60 * 60 * 1000;
 const T0 = 1_800_000_000_000;
@@ -92,7 +92,7 @@ describe('frecency (pure)', () => {
 				{ id: 't2', items: [tile('c')] },
 				{ id: 't3' }
 			]
-		} as unknown as LayoutDashboard;
+		} as unknown as TreeDashboard;
 		const m = liveTiles(d);
 		expect([...m.keys()].sort()).toEqual(['a', 'b', 'c']);
 		expect(liveTiles(null).size).toBe(0);

@@ -6,21 +6,22 @@
   import { config, configError, dashboardHref, loadConfig } from '$lib/stores/config';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { findCustomRules, type CustomRulesRow } from '$lib/editor/customStatusRules';
-  import type { LayoutDashboard } from '$lib/types/layout';
+  import type { TreeDashboard } from '$lib/types/layout';
+  import { isWholeDashboard } from '$lib/types/layout';
   import { showOnDashboard } from '$lib/utils/showIt';
   import ReportRow from '$lib/components/shared/ReportRow.svelte';
   import { reportPath, type ReportTile } from '$lib/editor/reportActions';
 
-  const dashboards = $derived<LayoutDashboard[]>($config?.dashboards ?? []);
+  const dashboards = $derived<TreeDashboard[]>(($config?.dashboards ?? []).filter(isWholeDashboard));
   const rows = $derived(findCustomRules(dashboards));
   const groups = $derived(
     dashboards.map((d) => ({ d, rows: rows.filter((r) => r.dashboardId === d.id) })).filter((g) => g.rows.length)
   );
 
   const named = (s: string) => s || '(no name)';
-  const where = (d: LayoutDashboard, r: CustomRulesRow) => reportPath([d.name, ...r.path.slice(0, -1)]);
+  const where = (d: TreeDashboard, r: CustomRulesRow) => reportPath([d.name, ...r.path.slice(0, -1)]);
   /** The tile, for its icon on the row. */
-  const reportTile = (d: LayoutDashboard, r: CustomRulesRow): ReportTile => ({
+  const reportTile = (d: TreeDashboard, r: CustomRulesRow): ReportTile => ({
     id: r.tileId, name: r.path[r.path.length - 1] ?? '', dashboardId: d.id, dashboardPath: d.path,
     dashboardName: d.name, tabId: r.tabId, folderIds: r.folderIds
   });
@@ -31,7 +32,7 @@
     if (r.mustContain !== undefined) out.push(`Must contain: "${r.mustContain}"`);
     return out.join(' · ');
   }
-  function show(d: LayoutDashboard, r: CustomRulesRow) {
+  function show(d: TreeDashboard, r: CustomRulesRow) {
     showOnDashboard({
       kind: 'tile', id: r.tileId, dashboardId: d.id, dashboardPath: d.path,
       dashboardName: d.name, tabId: r.tabId, folderIds: r.folderIds

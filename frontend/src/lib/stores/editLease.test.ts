@@ -32,15 +32,15 @@ import { toast } from './toast';
 import { confirmModalState, closeConfirmModal } from './confirmModal';
 import { updateNode } from '$lib/editor/treeOps';
 import ConflictBanner from '$lib/components/ConflictBanner.svelte';
-import type { LayoutDashboard, LayoutDoc, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, LayoutDoc, TreeItem } from '$lib/types/layout';
 import type { Config } from '$lib/types';
 
 const WORDS = "\"D\" is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first.";
 
-function dash(id = 'd', name = 'D'): LayoutDashboard {
-	return {
+function dash(id = 'd', name = 'D'): TreeDashboard {
+	return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
 		id, name, path: '/' + id, position: 0, revision: 7,
-		tabs: [{ id: id + 't', name: 'One', items: [
+		tabs: [{ stopsStatusChecks: false, id: id + 't', name: 'One', items: [
 			{ kind: 'link', id: id + 'a', name: 'a', link: { url: 'http://x', statusCheck: false }, placement: { x: 0, y: 0, w: 2, h: 2 } } as unknown as TreeItem
 		] }]
 	};

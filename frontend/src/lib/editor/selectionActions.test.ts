@@ -25,15 +25,15 @@ import { toast } from '$lib/stores/toast';
 import {
   setLayout, resetEditor, startSession, draft, nodeIn, answerConfirm, folder, tile, p
 } from '$lib/components/editor/editorTestKit';
-import type { LayoutDashboard, TreeItem, GridBox, TileItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem, GridBox, TileItem } from '$lib/types/layout';
 
 // One tab: tiles t1..t7 along row 0 (reading order = t1..t7), folder F (holding u1, u2 and
 // sub-folder G holding g1) and an empty folder E on the row below.
-function dash(): LayoutDashboard {
-  return {
+function dash(): TreeDashboard {
+  return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [
-      { id: 'tab', name: 'Main', items: [
+      { id: 'tab', name: 'Main', stopsStatusChecks: false, items: [
         tile('t3', p(4, 0)), tile('t1', p(0, 0)), tile('t2', p(2, 0)), tile('t4', p(6, 0)),
         tile('t5', p(8, 0)), tile('t6', p(10, 0)), tile('t7', p(12, 0)),
         folder('F', p(0, 2, 8, 6), [tile('u1'), tile('u2'), folder('G', undefined, [tile('g1')])]),
@@ -414,7 +414,7 @@ function collectToasts(): { list: Toast[]; stop: () => void } {
 }
 
 /** No two placed items on the first tab share a cell. */
-function overlaps(d: LayoutDashboard): string[] {
+function overlaps(d: TreeDashboard): string[] {
   const placed = d.tabs[0].items.filter((n) => n.placement) as (TreeItem & { placement: GridBox })[];
   const out: string[] = [];
   for (let i = 0; i < placed.length; i++) {
@@ -513,7 +513,7 @@ describe('Size for the selection', () => {
   });
 
   it('tiles in a narrow folder take the size: the folder grows to its new minimum, in one undo step (never refused for room)', () => {
-    const narrow: LayoutDashboard = { ...dash(), tabs: [{ id: 'tab', name: 'Main', items: [
+    const narrow: TreeDashboard = { ...dash(), tabs: [{ id: 'tab', name: 'Main', stopsStatusChecks: false, items: [
       folder('N', { x: 0, y: 0, w: 2, h: 2 }, [tile('n1', undefined, { size: 'small' }), tile('n2', undefined, { size: 'small' })],
         { folder: { itemSizing: 'own' } }),
       tile('t1', { x: 0, y: 2, w: 4, h: 4 })
@@ -584,7 +584,7 @@ describe('Size for the selection', () => {
 
 describe('Status checks for the selection', () => {
   const rules = { url: 'http://x.test', statusCheck: false, timeoutSeconds: 5, upCodes: [{ from: 200, to: 299 }], mustContain: 'ok' };
-  function withKinds(extra: { gateOff?: boolean } = {}): LayoutDashboard {
+  function withKinds(extra: { gateOff?: boolean } = {}): TreeDashboard {
     const d = dash();
     d.tabs[0].items = d.tabs[0].items.map((n) => {
       if (n.id === 't1') return { ...n, link: rules } as unknown as TreeItem;
@@ -648,7 +648,7 @@ describe('Status checks for the selection', () => {
     ]);
   });
 
-  const checkOf = (d: LayoutDashboard, id: string) => (nodeIn(d, id) as TileItem).link;
+  const checkOf = (d: TreeDashboard, id: string) => (nodeIn(d, id) as TileItem).link;
 
   it('Status checks On reaches tiles inside a ticked folder, at any depth', async () => {
     const before = draft();
@@ -912,9 +912,9 @@ describe('selectAllIn', () => {
 
 // Review 1 of Task 179, finding 2: every count in these messages is in the one number style (formatCount).
 describe('selection messages over 999 items', () => {
-  const many = (n: number): LayoutDashboard => ({
+  const many = (n: number): TreeDashboard => ({ adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
-    tabs: [{ id: 'tab', name: 'Main', items: Array.from({ length: n }, (_, i) =>
+    tabs: [{ id: 'tab', name: 'Main', stopsStatusChecks: false, items: Array.from({ length: n }, (_, i) =>
       tile(`m${i}`, { x: (i % 24) * 2, y: Math.floor(i / 24) * 2, w: 2, h: 2 }, { size: 'small' })) }]
   });
   const ids = (n: number) => Array.from({ length: n }, (_, i) => `m${i}`);
@@ -925,9 +925,9 @@ describe('selection messages over 999 items', () => {
   });
   it('"All 1,000 tiles are already Small"', () => {
     // In one own-size folder (its tiles have no grid places to check, so this stays quick).
-    const inFolder: LayoutDashboard = {
+    const inFolder: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
       id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
-      tabs: [{ id: 'tab', name: 'Main', items: [
+      tabs: [{ id: 'tab', name: 'Main', stopsStatusChecks: false, items: [
         folder('BIG', p(0, 0, 8, 6), Array.from({ length: 1000 }, (_, i) => tile(`m${i}`, undefined, { size: 'small' })), { folder: { itemSizing: 'own' } })
       ] }]
     };

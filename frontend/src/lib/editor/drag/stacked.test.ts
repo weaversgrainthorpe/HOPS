@@ -11,7 +11,7 @@ vi.mock('$lib/utils/api', async () => ({
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { containerMetrics, readingOrder, type ContainerMetrics } from '$lib/layout/geometry';
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 import type { ContainerRef } from '../treeOps';
 import { hitTest, registerContainer, unregisterContainer, type HitResult } from './hitTest';
 import {
@@ -32,16 +32,16 @@ type Where = { ref: ContainerRef; metrics: ContainerMetrics; layout: 'grid' | 'f
  * t1 (grid, Medium tiles): a b c d on row 0, then the collapsed folder fc (y inside) and the expanded
  * folder fe (e1 inside) below them. t2 (grid): z.
  */
-function phoneDash(): LayoutDashboard {
-  return {
+function phoneDash(): TreeDashboard {
+  return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [
-      { id: 't1', name: 'Main', items: [
+      { id: 't1', name: 'Main', stopsStatusChecks: false, items: [
         tile('a', p(0, 0)), tile('b', p(2, 0)), tile('c', p(4, 0)), tile('d', p(6, 0)),
         folder('fc', p(0, 2, 2, 2), [tile('y')], { folder: { open: false } }),
         folder('fe', p(2, 2, 6, 4), [tile('e1')])
       ] },
-      { id: 't2', name: 'Other', items: [tile('z', p(0, 0))] }
+      { id: 't2', name: 'Other', stopsStatusChecks: false, items: [tile('z', p(0, 0))] }
     ]
   };
 }
@@ -121,7 +121,7 @@ const drop = (x: number, y: number) => document.body.dispatchEvent(pe('pointerup
 const drop2 = (x: number, y: number) => document.body.dispatchEvent(pe('pointerup', x, y, { ctrlKey: true }));
 
 /** Ids in a container's order as the stacked layout shows it: a tab's reading order, a folder's own order. */
-function orderOf(d: LayoutDashboard, tabId: string, folderId?: string): string[] {
+function orderOf(d: TreeDashboard, tabId: string, folderId?: string): string[] {
   const tab = d.tabs.find((t) => t.id === tabId)!;
   if (folderId) return (nodeIn(d, folderId) as { folder: { items: TreeItem[] } }).folder.items.map((n) => n.id);
   return readingOrder(tab.items).map((n) => n.id);

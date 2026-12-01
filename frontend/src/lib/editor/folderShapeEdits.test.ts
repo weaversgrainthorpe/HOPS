@@ -9,13 +9,13 @@ import { mergeIntoNewFolder } from './treeOps';
 import { session, undo } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import { setLayout, resetEditor, startSession, draft, nodeIn, p, tile, folder } from '$lib/components/editor/editorTestKit';
-import type { FolderItem, LayoutDashboard } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard } from '$lib/types/layout';
 
 /** One tab: folder g at 6 x 6 (below the Medium minimum 6 x 8; `narrow`: 2 x 6) with tile `below` under it. */
-function tight(narrow = false): LayoutDashboard {
-  return {
+function tight(narrow = false): TreeDashboard {
+  return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
-    tabs: [{ id: 't1', name: 'Main', items: [
+    tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [
       folder('g', p(0, 0, narrow ? 1 : 3, 3), [tile('x')], { folder: { shape: 'rounded' } }),
       tile('below', p(0, 3))
     ] }]
@@ -100,9 +100,9 @@ describe('folders made in HOPS start Flat', () => {
   });
 
   it('a merge inside a folder makes a Flat sub-folder', () => {
-    const d: LayoutDashboard = {
+    const d: TreeDashboard = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
       id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1,
-      tabs: [{ id: 't1', name: 'Main', items: [
+      tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: [
         folder('f', p(0, 0, 8, 8), [tile('i1'), tile('i2')])
       ] }]
     };

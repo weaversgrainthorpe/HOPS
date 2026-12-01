@@ -1,7 +1,8 @@
 import type { Background } from './index';
 import type { TreeItem } from './views';
-export type { GridBox, FolderItem, FolderPart, PlacedItem, TileItem, TileKind, TreeItem } from './views';
-export { isFolderItem, isTileItem } from './views';
+export type { ConfigDashboard, GridBox, FolderItem, FolderPart, IndexDashboard, PlacedItem, TileItem, TileKind, TreeDashboard, TreeItem, TreeTab } from './views';
+import type { ConfigDashboard } from './views';
+export { isFolderItem, isTileItem, isWholeDashboard } from './views';
 /** A tile's or folder's placement, as the server sends it (a tile's is its corner). */
 export type { Placement } from '$lib/generated/wire';
 import type { DateStyle } from '$lib/utils/dateTime';
@@ -40,65 +41,6 @@ export const DEFAULT_MAX_TILES: Readonly<MaxTiles> = { cols: 4, rows: 3 };
 /** The most columns and rows a maxTiles may ask for (generated from configdoc.MaxTilesLimit). */
 export { MAX_TILES_LIMIT } from '$lib/generated/layout';
 
-export interface LayoutTab {
-  id: string;
-  name: string;
-  /** Its icon pointer, as the server sends it (iconPointer.ts): absent = none. */
-  icon?: string;
-  /** Tab background; missing or inherit form = the dashboard's shows. */
-  background?: Background;
-  /** Stops the status checks of every tile on it (decision 7). Absent = no. */
-  stopsStatusChecks?: boolean;
-  /** Its tiles and folders, in order, each placed on the tab's 48-column grid (ROOT_COLUMNS). */
-  items: TreeItem[];
-  [k: string]: unknown;
-}
-
-export interface LayoutDashboard {
-  id: string;
-  name: string;
-  path: string;
-  revision: number;
-  /** Set by the server on a dashboard of the signed-out view: never saved back (saveDashboardV3 refuses it). */
-  signedOutView?: boolean;
-  /** Display position among the dashboards (PUT /api/dashboards/order). */
-  position: number;
-  /**
-   * Admin only (the dashboard dialog's Settings): the server sends it to a signed-in admin only, so
-   * a viewer's config never holds it. Missing = off (stored only when on).
-   */
-  adminOnly?: boolean;
-  /** The icons its items and tabs point at, as the server sent them (drawn from; never sent back). */
-  icons?: PictureEntry[];
-  /** The background pictures its levels point at, as the server sent them (drawn from; never sent back). */
-  backgrounds?: PictureEntry[];
-  /** Dashboard background; missing or inherit form = the global one. */
-  background?: Background;
-  /** The dashboard's own settings: each absent = follow the global setting (statusChecksEnabled: absent or false, decision 7). */
-  settings?: DashSettings;
-  /**
-   * New item size (the dashboard dialog's Settings): the size of tiles and folders added from now on.
-   * Missing = Medium. Existing items, duplicates and pastes keep their own size.
-   */
-  newItemSize?: ItemSize;
-  /** Read-only, computed by GET /api/config from the effective settings; never stored. */
-  display?: {
-    animatedFolderBackgrounds?: boolean;
-    /** The global "Animations" setting: the editor's drop and merge animations. */
-    animations?: 'on' | 'off' | 'always';
-    /** The global "Keep the tabs and Recently used at the top while scrolling" (lib/layout/stickyBars). */
-    stickyBars?: boolean;
-  };
-  tabs: LayoutTab[];
-  /**
-   * An index entry from GET /api/config?dashboard= (id, name, path, order, revision, display,
-   * settings and header only; no tabs). Never rendered, searched or edited: the store fetches the whole
-   * dashboard first. Absent on a whole dashboard.
-   */
-  partial?: true;
-  [k: string]: unknown;
-}
-
 export interface LayoutDoc {
   schemaVersion: 3;
   /**
@@ -106,7 +48,7 @@ export interface LayoutDoc {
    * Absent or any other value: another form (or another server); the editor refuses to save into it.
    */
   layoutVersion?: number;
-  dashboards: LayoutDashboard[];
+  dashboards: ConfigDashboard[];
   /**
    * The global "Show the edit and Settings buttons when signed out" setting, computed per read and
    * never stored. Absent (an older server): on. Read it through signedOutButtonsHidden.

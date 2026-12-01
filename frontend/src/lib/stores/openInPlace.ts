@@ -1,5 +1,5 @@
 import { derived, writable, readonly, get, type Readable, type Writable } from 'svelte/store';
-import type { FolderItem, LayoutDashboard, TreeItem, LayoutTab } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard, TreeItem, TreeTab } from '$lib/types/layout';
 
 /**
  * The drag's own layer (Task 6): folders a drag has opened by holding over them, drawn open for that
@@ -224,7 +224,7 @@ export function closeMovedOpen(dashboardId: string, folderIds: string[]): string
  * below it. A parent that is no longer anywhere on the dashboard (`dash`, when given) is dropped too.
  * Returns the parents closed on this tab (the caller says so). Parents on other tabs are left alone.
  */
-export function pruneOpen(dashboardId: string, tab: LayoutTab, dash?: LayoutDashboard): string[] {
+export function pruneOpen(dashboardId: string, tab: TreeTab, dash?: TreeDashboard): string[] {
   const cur = get(storeOf(dashboardId));
   if (Object.keys(cur).length === 0) return [];
   const gone: string[] = [];

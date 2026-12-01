@@ -257,7 +257,7 @@ describe('forgetMovedOutFolders: a reorder keeps an inner folder open', async ()
   const sub = (id: string) => ({ kind: 'folder', id, name: id, folder: { open: false, contentSize: 'medium', items: [kid(id + 'x')], showTitle: true, stopsStatusChecks: false } });
   const dash = () => ({
     id: 'dm', name: 'D', path: '/dm', revision: 1,
-    tabs: [{ id: 'tm', name: 'T', items: [
+    tabs: [{ id: 'tm', name: 'T', stopsStatusChecks: false, items: [
       { kind: 'folder', id: 'P', name: 'P', folder: { open: true, contentSize: 'medium', items: [kid('a'), sub('S'), sub('Q')], showTitle: true, stopsStatusChecks: false }, placement: { x: 0, y: 0, w: 24, h: 12 } }
     ] }]
   }) as any;

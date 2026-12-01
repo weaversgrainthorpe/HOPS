@@ -2,7 +2,7 @@ import { derived, type Readable } from 'svelte/store';
 import { dashboards, layoutDoc } from './config';
 import { isAuthenticated } from './auth';
 import { phoneScreen } from './phoneScreen';
-import type { LayoutDashboard, LayoutDoc } from '$lib/types/layout';
+import type { ConfigDashboard, TreeDashboard, LayoutDoc } from '$lib/types/layout';
 
 /**
  * Admin only dashboards (Task 93) are for a signed-in admin on a wider screen. HOPS never sends them to
@@ -11,7 +11,7 @@ import type { LayoutDashboard, LayoutDoc } from '$lib/types/layout';
  * (Task 92: a narrow screen is view only, as for a visitor) leaves them out. THE one rule: the switcher,
  * Search, "/" and the dashboard page all use it.
  */
-export function viewerVisible<T extends Pick<LayoutDashboard, 'adminOnly'>>(list: readonly T[], signedIn: boolean, narrow: boolean): T[] {
+export function viewerVisible<T extends Pick<TreeDashboard, 'adminOnly'>>(list: readonly T[], signedIn: boolean, narrow: boolean): T[] {
   return signedIn && !narrow ? [...list] : list.filter((d) => d.adminOnly !== true);
 }
 
@@ -19,7 +19,7 @@ export function viewerVisible<T extends Pick<LayoutDashboard, 'adminOnly'>>(list
 export const showsAdminOnly: Readable<boolean> = derived([isAuthenticated, phoneScreen], ([$a, $p]) => $a && !$p);
 
 /** The dashboards, in display order, that this page may show (viewerVisible). */
-export const visibleDashboards: Readable<LayoutDashboard[]> = derived([dashboards, showsAdminOnly], ([$d, $s]) =>
+export const visibleDashboards: Readable<ConfigDashboard[]> = derived([dashboards, showsAdminOnly], ([$d, $s]) =>
   viewerVisible($d, $s, false)
 );
 

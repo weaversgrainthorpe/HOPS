@@ -12,7 +12,7 @@ import { tabSpan } from '$lib/layout/geometry';
 import { session, undo } from '$lib/stores/editSession';
 import { toast } from '$lib/stores/toast';
 import { setLayout, resetEditor, startSession, draft, nodeIn, p, tile, folder, home } from '$lib/components/editor/editorTestKit';
-import type { FolderItem, LayoutDashboard, TileItem } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard, TileItem } from '$lib/types/layout';
 
 beforeEach(() => {
   resetEditor();
@@ -23,7 +23,7 @@ beforeEach(() => {
 
 /** d1 with t1's root replaced (48 columns). */
 function withRoot(children: ReturnType<typeof tile>[]): void {
-  const d: LayoutDashboard = home();
+  const d: TreeDashboard = home();
   d.tabs[0].items = children;
   setLayout([d]);
   resetEditor();

@@ -9,8 +9,8 @@ const doc = (dashboards: unknown[]) => ({ schemaVersion: 3, dashboards }) as unk
 const dash = (id: string, name: string, children: unknown[], tab2: unknown[] = []) => ({
   id, name, path: `/${id}`, revision: 1,
   tabs: [
-    { id: `${id}-t1`, name: 'Main', items: children },
-    { id: `${id}-t2`, name: 'Other', items: tab2 }
+    { id: `${id}-t1`, name: 'Main', stopsStatusChecks: false, items: children },
+    { id: `${id}-t2`, name: 'Other', stopsStatusChecks: false, items: tab2 }
   ]
 });
 const folder = (id: string, name: string, children: unknown[]) => ({ id, kind: 'folder', name, folder: { open: true, items: children, showTitle: true, stopsStatusChecks: false } });

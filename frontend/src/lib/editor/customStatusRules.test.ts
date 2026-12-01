@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { findCustomRules } from './customStatusRules';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 const tile = (id: string, rules: object = {}, extra: object = {}) => ({ kind: 'link', id, name: id.toUpperCase(), link: { url: `https://${id}.lan/`, statusCheck: false, ...rules }, ...extra });
 const folder = (id: string, children: unknown[]) => ({ kind: 'folder', id, name: id.toUpperCase(), folder: { items: children, open: false, showTitle: true, stopsStatusChecks: false } });
 const dash = (id: string, order: number, children: unknown[]) =>
-  ({ id, name: id, path: `/${id}`, position: order, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', items: children }] }) as unknown as LayoutDashboard;
+  ({ id, name: id, path: `/${id}`, position: order, revision: 1, tabs: [{ id: `${id}-t`, name: 'Main', stopsStatusChecks: false, items: children }] }) as unknown as TreeDashboard;
 
 describe('findCustomRules', () => {
   it('finds a nested folder tile with folderIds and path', () => {

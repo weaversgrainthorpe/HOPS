@@ -54,7 +54,7 @@
 import { config } from '$lib/stores/config';
 import { globalAnimations } from '$lib/settings/globalAnimations';
 import { session, type EditSession } from '$lib/stores/editSession';
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 import {
   GLOBAL_ANIMATIONS, animationEnv, animationsAllowed, claimFlourish, claimedIds, onAnimationReset, safetyNet, sayAnimationFailure, trackAnimation,
   type Box, type Ended
@@ -396,7 +396,7 @@ function slidePage(dashboardId: string, folderId: string, dir: 1 | -1): void {
 // ---- 4, 5, 7. Edits: delete, glide, pop-in -------------------------------------------------------
 
 /** Every node id in a dashboard (all its tabs, every folder's contents). */
-function idsOf(d: LayoutDashboard): Set<string> {
+function idsOf(d: TreeDashboard): Set<string> {
   const out = new Set<string>();
   const walk = (items: TreeItem[] | undefined) => {
     for (const n of Array.isArray(items) ? items : []) {
@@ -459,7 +459,7 @@ function enclosingNodeIds(el: HTMLElement): string[] {
 let stopEditFlourish: (() => void) | null = null;
 
 /** Every node by id, as its own JSON (a folder without its contents: a change inside it is its items'). */
-function shallowNodes(d: LayoutDashboard): Map<string, string> {
+function shallowNodes(d: TreeDashboard): Map<string, string> {
   const out = new Map<string, string>();
   const walk = (items: TreeItem[] | undefined) => {
     for (const n of Array.isArray(items) ? items : []) {
@@ -474,7 +474,7 @@ function shallowNodes(d: LayoutDashboard): Map<string, string> {
 }
 
 /** 15. The items a step changed: new ones, and ones whose own fields differ. */
-function changedIds(before: LayoutDashboard, after: LayoutDashboard): Set<string> {
+function changedIds(before: TreeDashboard, after: TreeDashboard): Set<string> {
   const was = shallowNodes(before);
   const out = new Set<string>();
   for (const [id, json] of shallowNodes(after)) if (was.get(id) !== json) out.add(id);
@@ -512,7 +512,7 @@ function glowLayer(host: HTMLElement): HTMLElement {
  * every changed box glides from its old box, every new item pops in, and every deleted copy shrinks
  * and fades.
  */
-export function playEdit(dashboardId: string, before: LayoutDashboard, after: LayoutDashboard, opts: { glow?: boolean } = {}): void {
+export function playEdit(dashboardId: string, before: TreeDashboard, after: TreeDashboard, opts: { glow?: boolean } = {}): void {
   if (!allowed(dashboardId)) return;
   const env = animationEnv();
   // Where everything is drawn now (mid-glide items where they are seen, so a new glide continues smoothly).
@@ -1029,7 +1029,7 @@ export function playExtract(start: ExtractStart | null): void {
 }
 
 /** What decides where everything is drawn: each node's id, container, placement, sizes and view. */
-function layoutKey(d: LayoutDashboard): string {
+function layoutKey(d: TreeDashboard): string {
   const out: unknown[] = [];
   const walk = (items: TreeItem[] | undefined, at: string) => {
     for (const n of Array.isArray(items) ? items : []) {

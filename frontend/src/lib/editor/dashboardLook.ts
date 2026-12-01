@@ -5,7 +5,7 @@
 // places can never apply the dialog differently.
 import type { Background } from '$lib/types';
 import type { Header } from '$lib/generated/wire';
-import type { ItemSize, LayoutDashboard } from '$lib/types/layout';
+import type { ItemSize, TreeDashboard } from '$lib/types/layout';
 import { sizeOf } from '$lib/layout/geometry';
 import type { SettingsChanges } from '$lib/utils/api';
 import type { DashSettings } from '$lib/generated/wire';
@@ -67,7 +67,7 @@ function canonical(v: unknown): string {
  * `dd` with the dialog's fields applied. Nothing changed (whatever the key order): `dd` itself, the
  * same object, so callers can tell "no change" by reference.
  */
-export function withLook(dd: LayoutDashboard, look: DashboardLook): LayoutDashboard {
+export function withLook(dd: TreeDashboard, look: DashboardLook): TreeDashboard {
   const h = 'header' in look ? plain(look.header) : dd.header;
   const b = 'background' in look ? plain(look.background) : dd.background;
   const name = look.name ?? dd.name;
@@ -85,11 +85,8 @@ export function withLook(dd: LayoutDashboard, look: DashboardLook): LayoutDashbo
     canonical(dd.header) === canonical(h) && canonical(dd.background) === canonical(b) && sizeSame && settingsSame &&
     adminOnlySame
   ) return dd;
-  const next: LayoutDashboard = { ...dd, name, path };
-  if (!adminOnlySame) {
-    if (adminOnly) next.adminOnly = true;
-    else delete next.adminOnly;
-  }
+  const next: TreeDashboard = { ...dd, name, path };
+  if (!adminOnlySame) next.adminOnly = adminOnly;
   if (!settingsSame) {
     if (settings) next.settings = settings;
     else delete next.settings;

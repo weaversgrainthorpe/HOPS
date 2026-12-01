@@ -5,13 +5,13 @@ import { apply, begin, undo, resetEditSessionForTests } from './editSession';
 import { insertNode } from '$lib/editor/treeOps';
 import { selectedNodes, toggleNode, clearSelection, selectionInDraft, tickNode, selectOnly, liveSelection, ticking } from './nodeSelection';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
 const tile = (id: string, x: number): TreeItem =>
   ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, placement: { x, y: 0, w: 2, h: 2 } }) as unknown as TreeItem;
-const d = (id: string): LayoutDashboard => ({
+const d = (id: string): TreeDashboard => ({ adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
   id, name: id, path: '/' + id, position: 0, revision: 1,
-  tabs: [{ id: id + '-t', name: 'T', items: [tile(id + 'a', 0), tile(id + 'b', 2)] }]
+  tabs: [{ stopsStatusChecks: false, id: id + '-t', name: 'T', items: [tile(id + 'a', 0), tile(id + 'b', 2)] }]
 });
 
 beforeEach(() => {

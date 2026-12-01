@@ -1,6 +1,6 @@
 <script lang="ts">
   import { setContext, untrack } from 'svelte';
-  import type { FolderItem, LayoutDashboard, LayoutDoc, TreeItem, LayoutTab } from '$lib/types/layout';
+  import type { FolderItem, TreeDashboard, LayoutDoc, TreeItem, TreeTab } from '$lib/types/layout';
   import { ROOT_COLUMNS, containerMetrics, phoneMetrics, planCanvas, rootBoxWidthPx } from '$lib/layout/geometry';
   import { layoutDoc, layoutStale } from '$lib/stores/config';
   import { toast } from '$lib/stores/toast';
@@ -16,8 +16,8 @@
   import { initialCanvasWidth, noteCanvasWidth } from '$lib/layout/canvasWidth';
 
   interface Props {
-    dashboard: LayoutDashboard;
-    tab: LayoutTab;
+    dashboard: TreeDashboard;
+    tab: TreeTab;
     /** Edit mode: `dashboard` is the session draft; items are selectable and have a menu. */
     editing?: boolean;
   }

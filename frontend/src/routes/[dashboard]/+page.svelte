@@ -6,7 +6,7 @@
     config, configLoading, configError, resolveDashboardRoute, loadConfig, dashboardFetches, fetchDashboard,
     hasPartialDashboards, otherDashboards, movedDashboardHref, forgetMovedAddress, dashboards, dashboardHref
   } from '$lib/stores/config';
-  import type { LayoutDashboard } from '$lib/types/layout';
+  import type { ConfigDashboard, TreeDashboard } from '$lib/types/layout';
   import ViewerNotice from '$lib/components/ViewerNotice.svelte';
   import { goto } from '$app/navigation';
   import { toast } from '$lib/stores/toast';
@@ -57,7 +57,7 @@
   let firstHref = $derived($visibleDashboards[0] ? dashboardHref($visibleDashboards[0].path) : '/');
   // An admin who signs out (or whose session ends) on an Admin only dashboard: to the first dashboard a
   // viewer may open, as "/" does, rather than the "no dashboard at this address" page.
-  let lastShown: LayoutDashboard | undefined;
+  let lastShown: ConfigDashboard | undefined;
   // Moving to the first visible dashboard: the old one is never shown meanwhile, nor the notice.
   let leaving = $state(false);
   // What was shown belongs to its address: going to another address (a mistyped one, say) forgets it, so

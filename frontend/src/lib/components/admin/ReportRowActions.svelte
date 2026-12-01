@@ -28,7 +28,7 @@
     type ReportTile
   } from '$lib/editor/reportActions';
 
-  import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+  import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 
   interface Props {
     tile: ReportTile;
@@ -68,7 +68,7 @@
    * from, what the dialog starts with (`entry`: `before`, or after a conflict the user's changes on top
    * of the tile as it is now) and `round` (a new round redraws the dialog from `entry`).
    */
-  let editing = $state<{ before: TileItem; dashboard: LayoutDashboard; entry: TileItem; round: number } | null>(null);
+  let editing = $state<{ before: TileItem; dashboard: TreeDashboard; entry: TileItem; round: number } | null>(null);
   let saving = $state(false);
   let saveError = $state('');
 

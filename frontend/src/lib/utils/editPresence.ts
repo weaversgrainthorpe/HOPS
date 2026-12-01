@@ -12,7 +12,7 @@ import { session, parkedDraft, dirty, apply, expectExternalSave, setOtherTabsEdi
 import { loadConfig } from '$lib/stores/config';
 import { withNewTile } from '$lib/editor/editorActions';
 import { toast } from '$lib/stores/toast';
-import type { LayoutDashboard, TileItem } from '$lib/types/layout';
+import type { TreeDashboard, TileItem } from '$lib/types/layout';
 
 const CHANNEL = 'hops.editPresence';
 
@@ -137,7 +137,7 @@ const liveDeps: EditorDeps = {
 				: 'that tab is no longer editing this dashboard';
 		}
 		let failure = '';
-		let next: LayoutDashboard | null = null;
+		let next: TreeDashboard | null = null;
 		try {
 			next = withNewTile(s.draft, tile, to).dashboard;
 		} catch (e) {

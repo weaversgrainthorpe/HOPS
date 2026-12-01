@@ -26,7 +26,7 @@ import { contextForNode } from './statusChecks';
 import { locate } from './treeOps';
 import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
 import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
-import type { LayoutDashboard, LayoutDoc, TreeItem, TileItem } from '$lib/types/layout';
+import type { TreeDashboard, LayoutDoc, TreeItem, TileItem } from '$lib/types/layout';
 import type { Background } from '$lib/types';
 import { errorReason, errorReasonInline } from '$lib/utils/errors';
 
@@ -45,7 +45,7 @@ export interface ReportTile {
 export interface DashboardChange {
   dashboardId: string;
   dashboardName: string;
-  change: (d: LayoutDashboard) => LayoutDashboard;
+  change: (d: TreeDashboard) => TreeDashboard;
   /** The revision the change was decided on (a confirmation or dialog opened at it): a dashboard changed since is a conflict. */
   baseRevision?: number;
 }
@@ -162,7 +162,7 @@ export function tileIconIn(
 }
 
 /** The tile `id` in its stored dashboard now (undefined: gone from it). */
-export function storedTile(t: Pick<ReportTile, 'id' | 'dashboardId'>): { dashboard: LayoutDashboard; tile: TileItem } | undefined {
+export function storedTile(t: Pick<ReportTile, 'id' | 'dashboardId'>): { dashboard: TreeDashboard; tile: TileItem } | undefined {
   const d = findLayoutDashboard(t.dashboardId, get(config));
   const n = d ? findIn(d, t.id) : undefined;
   return d && n && n.kind !== 'folder' ? { dashboard: d, tile: n } : undefined;
@@ -170,7 +170,7 @@ export function storedTile(t: Pick<ReportTile, 'id' | 'dashboardId'>): { dashboa
 
 /** Where a tile is now, on any dashboard. */
 export interface TilePlace {
-  dashboard: LayoutDashboard;
+  dashboard: TreeDashboard;
   tile: TileItem;
   tabId: string;
   folderIds: string[];
@@ -196,7 +196,7 @@ export function whereIsTile(id: string): TilePlace | undefined {
 }
 
 /** Where tile `id` is now: "Home › Main › Media" (dashboard › tab › folders), or '' when it's gone. */
-export function placeOf(d: LayoutDashboard, id: string): string {
+export function placeOf(d: TreeDashboard, id: string): string {
   const ctx = contextForNode(d, id);
   if (!ctx) return '';
   return [ctx.dashboardName, ctx.tab?.name, ...ctx.folders.map((f) => f.name)].map(named).join(' › ');
@@ -258,7 +258,7 @@ export type DeleteOutcome =
  * called once the question is answered and the save starts (a caller's Deleting… shows from then).
  */
 export async function deleteReportTiles(targets: ReportTile[], opts: { hidden?: number; sending?: () => void } = {}): Promise<DeleteOutcome> {
-  const found: { t: ReportTile; d: LayoutDashboard; where: string }[] = [];
+  const found: { t: ReportTile; d: TreeDashboard; where: string }[] = [];
   const gone: ReportTile[] = [];
   for (const t of targets) {
     const s = storedTile(t);
@@ -368,7 +368,7 @@ const ownerOf = (p: BackgroundPlaceRef): BackgroundOwner => (p.kind === 'dashboa
  * The place's background in its stored dashboard now: `dashboard` (with the revision to save at) and
  * `background` (undefined: none of its own). Undefined: the dashboard, tab or folder is gone.
  */
-export function storedBackground(p: BackgroundPlaceRef): { dashboard: LayoutDashboard; background: Background | undefined } | undefined {
+export function storedBackground(p: BackgroundPlaceRef): { dashboard: TreeDashboard; background: Background | undefined } | undefined {
   const d = findLayoutDashboard(p.dashboardId, get(config));
   if (!d) return undefined;
   const b = backgroundOf(d, ownerOf(p));
@@ -421,7 +421,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
  */
 export function rebaseEdit(
   t: Pick<ReportTile, 'id' | 'dashboardId'>, before: TileItem, edited: Record<string, unknown>, opts: { size?: TileSize }
-): { dashboard: LayoutDashboard; before: TileItem; entry: TileItem } | null {
+): { dashboard: TreeDashboard; before: TileItem; entry: TileItem } | null {
   if (opts.size !== undefined) return null;
   const now = storedTile(t);
   if (!now) return null;

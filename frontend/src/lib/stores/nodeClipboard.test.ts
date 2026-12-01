@@ -19,7 +19,7 @@ import { updateNode, deleteNodes, moveBetween } from '$lib/editor/treeOps';
 import { folderNavFor, folderViewFor, resetFolderViewsForTests, setFolderPage, setFolderView } from './folderView';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from './openInPlace';
 import type { Config } from '$lib/types';
-import type { FolderItem, LayoutDashboard, LayoutDoc, TreeItem, GridBox } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard, LayoutDoc, TreeItem, GridBox } from '$lib/types/layout';
 
 // 48 columns, a Medium tile 4 x 4; folder contents are ordered, with no placements. Placements are
 // written in 3.1's 24-column cells and doubled by `p` (as 3.2 converts every 3.1 layout).
@@ -30,22 +30,22 @@ const folder = (id: string, pl: GridBox | undefined, children: TreeItem[]): Fold
   kind: 'folder', id, name: id, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium',
   ...(pl ? { placement: pl } : {})
 });
-function home(): LayoutDashboard {
-  return {
+function home(): TreeDashboard {
+  return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd', name: 'D', path: '/d', position: 0, revision: 7,
     tabs: [
-      { id: 't1', name: 'One', items: [
+      { id: 't1', name: 'One', stopsStatusChecks: false, items: [
         tile('a', p(0, 0)), tile('b', p(2, 0)),
         folder('f1', p(0, 4, 8, 6), [tile('x')]),
         folder('src', p(10, 4, 8, 6), [tile('s1'), folder('deep', undefined, [tile('s2')])])
       ] },
-      { id: 't2', name: 'Two', items: [] }
+      { id: 't2', name: 'Two', stopsStatusChecks: false, items: [] }
     ]
   };
 }
-function other(): LayoutDashboard {
-  return { id: 'o', name: 'O', path: '/o', position: 0, revision: 3, tabs: [
-    { id: 'ot', name: 'OT', items: [tile('o1', p(0, 0))] }
+function other(): TreeDashboard {
+  return { id: 'o', name: 'O', path: '/o', position: 0, revision: 3, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [
+    { id: 'ot', name: 'OT', stopsStatusChecks: false, items: [tile('o1', p(0, 0))] }
   ] };
 }
 const doc = (): LayoutDoc => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [home(), other()] });
@@ -64,7 +64,7 @@ const kidsOf = (folderId: string): TreeItem[] => {
   for (const t of draft().tabs) { const f = walk(t.items); if (f) return f.folder.items; }
   throw new Error('no folder ' + folderId);
 };
-const allIds = (d: LayoutDashboard) => {
+const allIds = (d: TreeDashboard) => {
   const out: string[] = [];
   const walk = (c: TreeItem[]) => c.forEach((n) => { out.push(n.id); if (n.kind === 'folder') walk(n.folder.items); });
   d.tabs.forEach((t) => walk(t.items));
@@ -94,7 +94,7 @@ describe('copy then paste', () => {
     expect(copy.kind).toBe('folder');
     expect(copy.id).not.toBe('src');
     const before = new Set(allIds(home()).concat(allIds(other())));
-    const copiedIds = allIds({ ...home(), tabs: [{ id: 'x', name: 'x', items: [copy] }] });
+    const copiedIds = allIds({ ...home(), tabs: [{ id: 'x', name: 'x', stopsStatusChecks: false, items: [copy] }] });
     expect(copiedIds).toHaveLength(4); // folder + s1 + deep + s2
     for (const id of copiedIds) expect(before.has(id)).toBe(false);
     // The original is still there; the copy has no placement inside the folder.
@@ -156,7 +156,7 @@ describe('copy then paste', () => {
 
   it('a collapsed folder\'s reserved footprint counts as taken', async () => {
     config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [{
-      ...home(), tabs: [{ id: 't1', name: 'One', items: [
+      ...home(), tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
         { ...folder('c', p(0, 0, 4, 4), []), folder: { ...folder('c', p(0, 0, 4, 4), []).folder, open: false } }, tile('a', p(0, 4))
       ] }]
     }] } as unknown as Config);
@@ -411,7 +411,7 @@ describe('across dashboards', () => {
         { ...home(), revision: 8, tabs: [{ ...home().tabs[0], items: [
           ...home().tabs[0].items, tile('o1', p(4, 0))
         ] }, home().tabs[1]] },
-        { ...other(), revision: 4, tabs: [{ id: 'ot', name: 'OT', items: [] }] }
+        { ...other(), revision: 4, tabs: [{ id: 'ot', name: 'OT', stopsStatusChecks: false, items: [] }] }
       ]
     };
     vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 4, targetRevision: 8, layout: fresh });

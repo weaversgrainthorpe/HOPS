@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 // Viewer pages load only the open dashboard first (GET /api/config?dashboard=), then the rest in
 // the background (GET /api/config). Nothing ever shows a partial set as complete, and answers at
@@ -69,15 +69,15 @@ import { editMode, editEntry, enableEditMode } from './editMode';
 import { session, begin, resetEditSessionForTests } from './editSession';
 import { toast } from './toast';
 
-const tab = (id: string) => ({ id: `t-${id}`, name: 'Main', items: [] });
-function full(id: string, revision: number): LayoutDashboard {
-  return { id, name: id.toUpperCase(), path: `/${id}`, position: id.charCodeAt(0), revision, tabs: [tab(id)] } as LayoutDashboard;
+const tab = (id: string) => ({ id: `t-${id}`, name: 'Main', stopsStatusChecks: false, items: [] });
+function full(id: string, revision: number): TreeDashboard {
+  return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], id, name: id.toUpperCase(), path: `/${id}`, position: id.charCodeAt(0), revision, tabs: [tab(id)] } as TreeDashboard;
 }
-function index(id: string, revision: number): LayoutDashboard {
-  return { id, name: id.toUpperCase(), path: `/${id}`, position: id.charCodeAt(0), revision, partial: true } as unknown as LayoutDashboard;
+function index(id: string, revision: number): TreeDashboard {
+  return { id, name: id.toUpperCase(), path: `/${id}`, position: id.charCodeAt(0), revision, partial: true } as unknown as TreeDashboard;
 }
-const doc = (...ds: LayoutDashboard[]): Config => ({ schemaVersion: 3, layoutVersion: 3, dashboards: ds });
-const idx = (configRevision: string, ...ds: LayoutDashboard[]) => ({ config: doc(...ds), configRevision });
+const doc = (...ds: TreeDashboard[]): Config => ({ schemaVersion: 3, layoutVersion: 3, dashboards: ds });
+const idx = (configRevision: string, ...ds: TreeDashboard[]) => ({ config: doc(...ds), configRevision });
 
 function deferred<T>() {
   let resolve!: (v: T) => void;
@@ -899,7 +899,7 @@ describe('the signed-out buttons', () => {
 // The signed-out view (GET /api/config with no full sign-in) lacks a signed-in-only script tile's
 // computer and script and every status check's rules: the editor must never save from it.
 describe('the signed-out view', () => {
-  const signedOut = (...ds: LayoutDashboard[]): Config => ({ ...doc(...ds), signedOutView: true });
+  const signedOut = (...ds: TreeDashboard[]): Config => ({ ...doc(...ds), signedOutView: true });
 
   it('enterEditMode reloads a signedOutView config before editing', async () => {
     config.set(signedOut(full('a', 3), full('b', 7)));
@@ -960,7 +960,7 @@ describe('the signed-out view', () => {
 });
 
 describe('the signed-out view never reaches a save', () => {
-  const signedOut = (...ds: LayoutDashboard[]): Config => ({ ...doc(...ds), signedOutView: true });
+  const signedOut = (...ds: TreeDashboard[]): Config => ({ ...doc(...ds), signedOutView: true });
 
   it('layoutFormProblem refuses it', () => {
     expect(layoutFormProblem(signedOut(full('a', 3)))).toBe(SIGNED_OUT_VIEW);

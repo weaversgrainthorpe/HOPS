@@ -7,7 +7,7 @@ vi.mock('$lib/utils/api', async () => ({
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 import { toast } from '$lib/stores/toast';
 import { apply } from '$lib/stores/editSession';
 import { setLayout, resetEditor, startSession, draft, home, folder, tile, p } from '$lib/components/editor/editorTestKit';
@@ -24,7 +24,7 @@ function chain(levels: number): TreeItem {
   return n;
 }
 
-function withChain(levels: number): LayoutDashboard {
+function withChain(levels: number): TreeDashboard {
   const d = home();
   d.tabs[0].items.push(chain(levels));
   return d;

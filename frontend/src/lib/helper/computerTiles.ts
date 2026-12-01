@@ -3,7 +3,7 @@
  * stored dashboard, in dashboard, tab and reading order: what Remove from HOPS lists before it asks.
  * Each has its path (dashboard › tab › folders › tile) and where Locate goes. Pure.
  */
-import type { FolderItem, LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { FolderItem, ConfigDashboard, TreeDashboard, TreeItem } from '$lib/types/layout';
 import type { Place } from '$lib/components/shared/PlacesList.svelte';
 
 const kids = (f: unknown): TreeItem[] => {
@@ -12,7 +12,7 @@ const kids = (f: unknown): TreeItem[] => {
 };
 const named = (n: unknown, fallback: string): string => (typeof n === 'string' && n.trim() ? n : fallback);
 
-export function tilesUsingComputer(dashboards: readonly LayoutDashboard[], computerId: string): Place[] {
+export function tilesUsingComputer(dashboards: readonly ConfigDashboard[], computerId: string): Place[] {
   const out: Place[] = [];
   for (const d of dashboards) {
     const dashName = named(d.name, '(unnamed dashboard)');

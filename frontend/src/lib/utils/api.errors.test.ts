@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   saveDashboardV3, transferNodes, LIGHT_READ_TIMEOUT_MS, getConfig, getConfigFor, getDashboard, dismissNotice, createDashboard, reorderDashboards, promoteScan, ConflictError, MigrationFailedError
 } from './api';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 import { dashboardToWire } from '$lib/rework/fromWire';
 import { READ_FORMAT } from '$lib/generated/wire';
 import { LAYOUT_VERSION } from '$lib/generated/layout';
@@ -20,7 +20,7 @@ function respond(status: number, body: unknown) {
 
 afterEach(() => vi.unstubAllGlobals());
 
-const dash: LayoutDashboard = { id: 'a', name: 'a', path: '/a', position: 0, revision: 3, tabs: [] };
+const dash: TreeDashboard = { id: 'a', name: 'a', path: '/a', position: 0, revision: 3, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] };
 const doc = { schemaVersion: 3, dashboards: [dash] };
 
 describe('fetchAPI error mapping', () => {

@@ -9,7 +9,7 @@ import { config } from '$lib/stores/config';
 import { editMode } from '$lib/stores/editMode';
 import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
 import { selectedNodes, clearSelection, toggleNode, ticking } from '$lib/stores/nodeSelection';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 class FakeRO {
   cb: ResizeObserverCallback;
@@ -26,7 +26,7 @@ const tile = (id: string, x: number): any => ({
 });
 
 async function renderEditing(children: any[]) {
-  const dash: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [{ id: 't1', name: 'Main', items: children }] };
+  const dash: TreeDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: children }] };
   config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash] } as any);
   begin('d1');
   editMode.set(true);

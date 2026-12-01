@@ -5,7 +5,7 @@ import {
 	EditLeaseError, saveDashboardV3, deleteDashboard, promoteScan, transferNodes, undoTransfer,
 	removeUnknownFields, restoreBackup, resetConfig, importConfig, EDIT_LEASE_HEADER
 } from './api';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 // The server's refusal body for a write to a dashboard being edited in another browser.
 const SINCE = '2026-11-13T09:42:00Z';
@@ -55,11 +55,11 @@ describe('a 409 edit-lease refusal from each write path', () => {
 	});
 	afterEach(() => vi.unstubAllGlobals());
 
-	const d = { id: 'lab', name: 'Lab', path: '/lab', revision: 3, tabs: [] } as unknown as LayoutDashboard;
+	const d = { id: 'lab', name: 'Lab', path: '/lab', revision: 3, tabs: [] } as unknown as TreeDashboard;
 	const writes: [string, () => Promise<unknown>][] = [
 		['the dashboard PUT (Edit dashboard dialog, Tab order, Duplicates, Check all links, Add to HOPS)', () => saveDashboardV3('lab', d, 3)],
 		['Delete', () => deleteDashboard('lab', 3)],
-		['the dashboard PUT with its settings (Edit dashboard dialog › Settings)', () => saveDashboardV3('lab', { ...d, settings: { statusChecksEnabled: false } } as LayoutDashboard, 3)],
+		['the dashboard PUT with its settings (Edit dashboard dialog › Settings)', () => saveDashboardV3('lab', { ...d, settings: { statusChecksEnabled: false } } as TreeDashboard, 3)],
 		['discovery Promote', () => promoteScan('s1', { dashboardId: 'lab', tabId: 't' }, ['r1'])],
 		['a move to another dashboard', () => transferNodes({ mode: 'move', sourceId: 'a', sourceRevision: 1, nodeIds: ['n'], targetId: 'lab', targetRevision: 3, target: { tabId: 't' } })],
 		['a move\'s Undo', () => undoTransfer({ source: { id: 'a', revision: 2, dashboard: d }, target: { id: 'lab', revision: 4, dashboard: d } })],

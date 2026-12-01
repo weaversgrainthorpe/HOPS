@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isWholeDashboard } from '$lib/types/layout';
   import Button from '$lib/components/shared/Button.svelte';
   import { forgetTemporaryFolderViews } from '$lib/stores/folderView';
   import DestinationTree, { type TreeRow } from '$lib/components/editor/DestinationTree.svelte';
@@ -52,7 +53,7 @@
     parseAddParams, foldersOf, treePlace, readLastTarget, writeLastTarget, readLastViewed, resolveAddDefault,
     cleanName, URL_MAX
   } from '$lib/utils/addToHops';
-  import type { LayoutDashboard, TileItem } from '$lib/types/layout';
+  import type { TreeDashboard, TileItem } from '$lib/types/layout';
 
   const params = parseAddParams($page.url.searchParams);
   let name = $state(params.name);
@@ -71,9 +72,10 @@
     if (from?.url && from.url.pathname !== '/add') cameFrom = from.url.pathname + from.url.search + from.url.hash;
   });
 
-  const list = $derived(sortedDashboards($config?.dashboards));
+  // Whole dashboards only: the page loads the whole config before it offers any (an index entry has no tabs).
+  const list = $derived(sortedDashboards($config?.dashboards).filter(isWholeDashboard));
   // The dashboard with an edit session (or a parked draft) in this tab: adds there go into the draft.
-  const editingDraft = $derived<LayoutDashboard | null>($session?.draft ?? $parkedDraft?.draft ?? null);
+  const editingDraft = $derived<TreeDashboard | null>($session?.draft ?? $parkedDraft?.draft ?? null);
   const editingId = $derived($session?.dashboardId ?? $parkedDraft?.dashboardId ?? null);
   let dashboardId = $state('');
   let tabId = $state('');
@@ -367,7 +369,7 @@
   }
 
   /** Hand the checked tile to the tab editing `target` with unsaved changes, and wait for its answer. */
-  async function handOff(target: LayoutDashboard, tile: TileItem, to: { tabId: string; folderId?: string }, tabKey: string, note: string) {
+  async function handOff(target: TreeDashboard, tile: TileItem, to: { tabId: string; folderId?: string }, tabKey: string, note: string) {
     const r = watch ? await watch.handOff({ addId, tabKey, dashboardId: target.id, tile, to }, 3000) : 'timeout';
     if (r === 'timeout') {
       handoffFailed = true;
@@ -407,7 +409,7 @@
   }
 
   /** Into this tab's edit draft (an undoable edit, saved with the rest), then back to the editor on it. */
-  function addIntoDraft(target: LayoutDashboard) {
+  function addIntoDraft(target: TreeDashboard) {
     const address = url.trim();
     const tile: TileItem = { ...blankTile(target), name: cleanName(name), link: { statusCheck: false, url: address }, ...iconFields() };
     if (address.length > URL_MAX) {
@@ -421,7 +423,7 @@
       error = `Your unsaved changes on ${target.name} couldn't be reopened, so the tile was not added.`;
       return;
     }
-    let next: LayoutDashboard;
+    let next: TreeDashboard;
     try {
       next = withNewTile(draft, tile, folderId ? { tabId, folderId } : { tabId }).dashboard;
     } catch (err) {

@@ -4,7 +4,7 @@ import { tick } from 'svelte';
 import TabCanvas from './TabCanvas.svelte';
 import { layoutStale } from '$lib/stores/config';
 import { editMode } from '$lib/stores/editMode';
-import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
+import type { TreeDashboard, TreeTab } from '$lib/types/layout';
 
 let width = 1440;
 class FakeRO {
@@ -38,7 +38,7 @@ function sub(id: string, name: string, children: any[]): any {
  * The fixtures' tab placements are written in 3.1's 24-column cells; mk doubles them in place onto the
  * 48-column grid, as 3.2 converts every 3.1 layout (so each case also checks a converted layout).
  */
-function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
+function mk(children: any[]): { dash: TreeDashboard; tab: TreeTab } {
   for (const c of children) {
     const pl = c?.placement;
     if (pl && typeof pl === 'object' && !pl.__doubled) {
@@ -46,8 +46,8 @@ function mk(children: any[]): { dash: LayoutDashboard; tab: LayoutTab } {
       Object.defineProperty(pl, '__doubled', { value: true, enumerable: false });
     }
   }
-  const tab: LayoutTab = { id: 't1', name: 'Main', items: children };
-  const dash: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [tab] };
+  const tab: TreeTab = { id: 't1', name: 'Main', stopsStatusChecks: false, items: children };
+  const dash: TreeDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [tab] };
   return { dash, tab };
 }
 

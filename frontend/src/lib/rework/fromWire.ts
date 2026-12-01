@@ -71,7 +71,7 @@ function indexEntryFromWire(e: WireIndexEntry): Obj {
   return out;
 }
 
-/** One dashboard, whole, as today's in-memory LayoutDashboard. */
+/** One dashboard, whole, as today's in-memory TreeDashboard. */
 export function dashboardFromWire(d: WireDashboard): Obj {
   const out: Obj = { id: d.id, name: d.name, path: d.path, position: d.position, revision: d.revision, display: d.display };
   // The icon entries are held as sent (phase 3.2b step 12): the items' and tabs' icons are drawn from them.

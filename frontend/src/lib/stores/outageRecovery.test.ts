@@ -20,7 +20,7 @@ import type { Config } from '$lib/types';
 
 const held = (): Config => ({
   schemaVersion: 3, layoutVersion: 3,
-  dashboards: [{ id: 'a', name: 'A', path: '/a', position: 0, revision: 1, tabs: [{ id: 't', name: 'T', items: [] }] }]
+  dashboards: [{ id: 'a', name: 'A', path: '/a', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [] }] }]
 } as unknown as Config);
 const getConfig = vi.mocked(api.getConfig);
 const checkAuth = vi.mocked(api.checkAuth);

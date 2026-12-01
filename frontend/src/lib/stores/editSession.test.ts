@@ -42,18 +42,18 @@ import {
 import ConflictBanner from '$lib/components/ConflictBanner.svelte';
 import ParkedDraftBanner from '$lib/components/ParkedDraftBanner.svelte';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard, LayoutDoc, TreeItem, GridBox } from '$lib/types/layout';
+import type { TreeDashboard, LayoutDoc, TreeItem, GridBox } from '$lib/types/layout';
 
 // 24 columns, p() defaults to a Medium tile's 2 x 2; folder contents have no placements.
 const p = (x: number, y: number, w = 2, h = 2): GridBox => ({ x, y, w, h });
 const tile = (id: string, pl?: GridBox): TreeItem =>
 	({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...(pl ? { placement: pl } : {}) }) as unknown as TreeItem;
 
-function dash(): LayoutDashboard {
-	return {
+function dash(): TreeDashboard {
+	return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
 		id: 'd', name: 'D', path: '/d', position: 0, revision: 7,
 		tabs: [
-			{
+			{ stopsStatusChecks: false,
 				id: 't1', name: 'One',
 				items: [
 						tile('a', p(0, 0)), tile('b', p(6, 0)), tile('c', p(12, 4)),
@@ -61,15 +61,15 @@ function dash(): LayoutDashboard {
 							placement: p(0, 8, 8, 6) }
 					]
 			},
-			{ id: 't2', name: 'Two', items: [tile('z', p(10, 10))] }
+			{ id: 't2', name: 'Two', stopsStatusChecks: false, items: [tile('z', p(10, 10))] }
 		]
 	};
 }
 function doc(): LayoutDoc {
-	return { schemaVersion: 3, layoutVersion: 3, dashboards: [dash(), { id: 'other', name: 'O', path: '/o', position: 0, revision: 1, tabs: [] }] };
+	return { schemaVersion: 3, layoutVersion: 3, dashboards: [dash(), { id: 'other', name: 'O', path: '/o', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] }] };
 }
 const draft = () => get(session)!.draft;
-const setName = (n: string) => (d: LayoutDashboard) => updateNode(d, 'a', { name: n } as Partial<TreeItem>);
+const setName = (n: string) => (d: TreeDashboard) => updateNode(d, 'a', { name: n } as Partial<TreeItem>);
 const setRoute = (id: string | undefined) =>
 	(route.v as import('svelte/store').Writable<unknown>).set(
 		id ? { id } : undefined
@@ -965,7 +965,7 @@ describe('undoToast: what counts as a later change', () => {
 
 describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 	// d moved tile a to "other" (its tab "OT"): d went 7 -> 8, other 1 -> 2.
-	const otherBefore = (): LayoutDashboard => ({ id: 'other', name: 'O', path: '/o', position: 0, revision: 1, tabs: [{ id: 'ot', name: 'OT', items: [] }] });
+	const otherBefore = (): TreeDashboard => ({ id: 'other', name: 'O', path: '/o', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [{ id: 'ot', name: 'OT', stopsStatusChecks: false, items: [] }] });
 	function afterMoveDoc(dRev = 8, oRev = 2): LayoutDoc {
 		const d = dash();
 		const a = d.tabs[0].items.shift()!;
@@ -987,7 +987,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		recordCrossMove(m);
 		return m;
 	}
-	const setB = (n: string) => (d: LayoutDashboard) => updateNode(d, 'b', { name: n } as Partial<TreeItem>);
+	const setB = (n: string) => (d: TreeDashboard) => updateNode(d, 'b', { name: n } as Partial<TreeItem>);
 	const restored = (): LayoutDoc => ({ schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...dash(), revision: 9 }, { ...otherBefore(), revision: 3 }] });
 
 	it('crossMove undoable only while clean with empty stack', async () => {

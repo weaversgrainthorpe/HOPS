@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { findBlocked } from './blockedStatusChecks';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 const tile = (id: string, enabled?: boolean, extra: Record<string, unknown> = {}) => ({
   kind: 'link', id, name: id.toUpperCase(), link: { url: `https://${id}.lan/`, statusCheck: enabled === true }, ...extra
@@ -12,7 +12,7 @@ const dash = (id: string, children: unknown[], opts: { gate?: unknown; tabGate?:
   id, name: `Dash ${id}`, path: `/${id}`, revision: 1,
   ...(opts.gate === undefined ? {} : { settings: { statusChecksEnabled: opts.gate } }),
   tabs: [{ id: `${id}-t`, name: 'Main', ...(opts.tabGate === false ? { stopsStatusChecks: true } : {}), items: children }]
-}) as unknown as LayoutDashboard;
+}) as unknown as TreeDashboard;
 
 describe('findBlocked', () => {
   it('lists only On tiles under a Disabled gate', () => {

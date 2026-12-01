@@ -11,7 +11,7 @@ import * as treeOps from './treeOps';
 import { blankFolder } from './editorActions';
 import { folderMinCells } from '../layout/geometry';
 import { MAX_NESTING_DEPTH, measureBounds } from './bounds';
-import type { FolderItem, LayoutDashboard, TreeItem, GridBox } from '../types/layout';
+import type { FolderItem, TreeDashboard, TreeItem, GridBox } from '../types/layout';
 
 /** A placement in 3.1 cells (Medium 2 x 2 by default), doubled onto the 48-column grid. */
 const p = (x: number, y: number, w = 2, h = 2): GridBox => ({ x: 2 * x, y: 2 * y, w: 2 * w, h: 2 * h });
@@ -33,21 +33,21 @@ function deepFreeze<T>(o: T): T {
 }
 
 /** t1: a (Medium), L (Large), f1 [x, y, f2 [z]]; t2: b. */
-function dash(): LayoutDashboard {
+function dash(): TreeDashboard {
   return deepFreeze({
     id: 'd', name: 'D', path: '/d', revision: 1,
     tabs: [
-      { id: 't1', name: 'One', items: [
+      { id: 't1', name: 'One', stopsStatusChecks: false, items: [
         tile('a', p(0, 0)), tile('L', p(6, 0, 4, 4), 'large'),
         folder('f1', [tile('x'), tile('y'), folder('f2', [tile('z')])], p(0, 6, 8, 6))
       ] },
-      { id: 't2', name: 'Two', items: [tile('b', p(0, 0))] }
+      { id: 't2', name: 'Two', stopsStatusChecks: false, items: [tile('b', p(0, 0))] }
     ]
-  } as LayoutDashboard);
+  } as TreeDashboard);
 }
 const ALL = new Set(['d', 't1', 't2', 'a', 'L', 'f1', 'x', 'y', 'f2', 'z', 'b']);
-const root = (d: LayoutDashboard, t = 't1') => d.tabs.find((x) => x.id === t)!.items;
-function folderIn(d: LayoutDashboard, id: string): FolderItem {
+const root = (d: TreeDashboard, t = 't1') => d.tabs.find((x) => x.id === t)!.items;
+function folderIn(d: TreeDashboard, id: string): FolderItem {
   const walk = (c: TreeItem[]): FolderItem | undefined => {
     for (const n of c) {
       if (n.kind !== 'folder') continue;
@@ -63,7 +63,7 @@ function folderIn(d: LayoutDashboard, id: string): FolderItem {
   }
   throw new Error('no folder ' + id);
 }
-const order = (d: LayoutDashboard, id: string) => folderIn(d, id).folder.items.map((n) => n.id);
+const order = (d: TreeDashboard, id: string) => folderIn(d, id).folder.items.map((n) => n.id);
 const node = (list: TreeItem[], id: string) => list.find((n) => n.id === id)!;
 
 describe('the removed free-mode code', () => {
@@ -191,11 +191,11 @@ describe('mergeIntoNewFolder', () => {
     it(`inside a ${cs}-contents folder: the new sub-folder's size and contents size are ${cs} (the parent's)`, () => {
       const d = deepFreeze({
         id: 'd', name: 'D', path: '/d', revision: 1,
-        tabs: [{ id: 't1', name: 'One', items: [
+        tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
           tile('B', p(0, 0, 4, 4), 'large'),
           folder('P', [tile('i1'), tile('i2', undefined, 'large')], p(6, 0, 12, 12), { folder: { contentSize: cs } })
         ] }]
-      } as LayoutDashboard);
+      } as TreeDashboard);
       const r = mergeIntoNewFolder(d, ['B'], 'i2', new Set(['d', 't1', 'B', 'P', 'i1', 'i2']));
       const kids = folderIn(r.dashboard, 'P').folder.items;
       expect(kids.map((n) => n.id)).toEqual(['i1', r.folderId]);
@@ -226,7 +226,7 @@ describe('groupIntoNewFolder (Make a folder)', () => {
     expect(ALL.has(r.folderId)).toBe(false);
   });
   it('the folder is at the dashboard\'s New item size', () => {
-    const d = deepFreeze({ ...dash(), newItemSize: 'large' } as LayoutDashboard);
+    const d = deepFreeze({ ...dash(), newItemSize: 'large' } as TreeDashboard);
     const r = groupIntoNewFolder(d, ['a'], ALL);
     expect(node(root(r.dashboard), r.folderId)).toMatchObject({ size: 'large', folder: { contentSize: 'medium' } });
   });
@@ -268,8 +268,8 @@ describe('groupIntoNewFolder (Make a folder)', () => {
     for (let i = 11; i >= 2; i--) inner = folder(`n${i}`, [inner]);
     const d = deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
-      tabs: [{ id: 't1', name: 'One', items: [folder('n1', [inner], p(0, 0, 12, 12))] }]
-    } as LayoutDashboard);
+      tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [folder('n1', [inner], p(0, 0, 12, 12))] }]
+    } as TreeDashboard);
     expect(() => groupIntoNewFolder(d, ['deep'], new Set(['d', 't1', 'deep']))).toThrow(TreeOpError);
     expect(() => groupIntoNewFolder(d, ['deep'], new Set(['d', 't1', 'deep']))).toThrow(/Too deep: .*13 levels down/);
   });
@@ -282,10 +282,10 @@ describe('groupIntoNewFolder (Make a folder)', () => {
   it('no overlaps after push', () => {
     const d = deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
-      tabs: [{ id: 't1', name: 'One', items: [
+      tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
         tile('a', p(0, 0)), tile('c', p(2, 0)), tile('e', p(4, 2)), tile('g', p(0, 3)), tile('h', p(10, 0))
       ] }]
-    } as LayoutDashboard);
+    } as TreeDashboard);
     const r = groupIntoNewFolder(d, ['a', 'h'], new Set(['d', 't1', 'a', 'c', 'e', 'g', 'h']));
     const kids = root(r.dashboard);
     expect(() => assertGridNoOverlap(kids)).not.toThrow();
@@ -303,11 +303,11 @@ describe('groupIntoNewFolder (Make a folder)', () => {
   it('first item in a folder, the others on the tab: the folder grows to its new minimum, no overlaps', () => {
     const d = deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
-      tabs: [{ id: 't1', name: 'One', items: [
+      tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
         folder('P', [tile('i1'), tile('i2')], p(0, 0, 4, 4), { folder: { itemSizing: 'own' } }),
         tile('L', p(4, 0, 4, 4), 'large'), tile('n', p(0, 4)), tile('m', p(10, 0))
       ] }]
-    } as LayoutDashboard);
+    } as TreeDashboard);
     const all = new Set(['d', 't1', 'P', 'i1', 'i2', 'L', 'n', 'm']);
     const wasMin = folderMinCells(folderIn(d, 'P'));
     const r = groupIntoNewFolder(d, ['i2', 'L', 'm'], all);
@@ -325,10 +325,10 @@ describe('groupIntoNewFolder (Make a folder)', () => {
   it('at the right edge the box shifts left over the items there and pushes them below', () => {
     const d = deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
-      tabs: [{ id: 't1', name: 'One', items: [
+      tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
         tile('w', p(18, 0)), tile('v', p(20, 0)), tile('e', p(22, 0))
       ] }]
-    } as LayoutDashboard);
+    } as TreeDashboard);
     const r = groupIntoNewFolder(d, ['e'], new Set(['d', 't1', 'w', 'v', 'e']));
     const kids = root(r.dashboard);
     expect(boxOf(node(kids, r.folderId) as never)).toEqual({ x: 36, y: 0, w: 12, h: 8 });
@@ -366,10 +366,10 @@ describe('new folder, merge and promote write itemSizing own', () => {
   it('inside an own folder the new sub-folder takes the target\'s size (it is drawn at its own size there)', () => {
     const d = deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
-      tabs: [{ id: 't1', name: 'One', items: [
+      tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
         folder('P', [tile('i1'), tile('i2', undefined, 'large'), tile('i3', undefined, 'small')], p(0, 0, 12, 12), { folder: { itemSizing: 'own' } })
       ] }]
-    } as LayoutDashboard);
+    } as TreeDashboard);
     const r = mergeIntoNewFolder(d, ['i3'], 'i2', new Set(['d', 't1', 'P', 'i1', 'i2', 'i3']));
     expect(folderIn(r.dashboard, 'P').folder.items[1]).toMatchObject({ size: 'large', folder: { itemSizing: 'own' } });
   });
@@ -400,16 +400,16 @@ describe('tab-level helpers', () => {
 // folder whose contents size went up grows to that minimum, pushing its neighbours aside.
 describe('the minimum at the largest contents size', () => {
   /** t1: f1 (Small contents, at its Small minimum 4 x 6) holding sub-folder f2 (contents `inner`), tile `below` under it. */
-  function small(inner: 'small' | 'large'): LayoutDashboard {
+  function small(inner: 'small' | 'large'): TreeDashboard {
     return deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
-      tabs: [{ id: 't1', name: 'One', items: [
+      tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
         folder('f1', [tile('x'), folder('f2', [tile('z')], undefined, { folder: { contentSize: inner } })], p(0, 0, 2, 3), { folder: { contentSize: 'small' } }),
         tile('below', p(0, 3))
       ] }]
-    } as LayoutDashboard);
+    } as TreeDashboard);
   }
-  const at = (d: LayoutDashboard, id: string) => boxOf(d.tabs[0].items.find((n) => n.id === id) as never);
+  const at = (d: TreeDashboard, id: string) => boxOf(d.tabs[0].items.find((n) => n.id === id) as never);
 
   it('resizing stops at the room a sub-folder needs open (Large contents: 10 x 12, plus its chrome: 11 x 13; its bar: 13 across)', () => {
     expect(resizedPlacement(small('large'), 'f1', 1, 1)).toEqual({ x: 0, y: 0, w: 13, h: 13 });
@@ -434,10 +434,10 @@ describe('the minimum at the largest contents size', () => {
     for (let level = 11; level >= 2; level--) inner = folder(`n${level}`, [inner], undefined, { folder: { contentSize: 'large' } });
     const d = deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
-      tabs: [{ id: 't1', name: 'One', items: [
+      tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
         folder('f1', [inner], p(0, 0, 1, 1), { folder: { contentSize: 'large' } }), tile('below', p(0, 1))
       ] }]
-    } as LayoutDashboard);
+    } as TreeDashboard);
     expect(measureBounds(d).depth).toBe(MAX_NESTING_DEPTH);
     const r = fitFolderMinimum(d, 'f1');
     expect(at(r, 'f1')).toEqual({ x: 0, y: 0, ...folderMinCells(folderIn(d, 'f1')) });
@@ -453,24 +453,24 @@ describe('the minimum at the largest contents size', () => {
 // the SAME operation (one undo step) (a tab has room across for any folder).
 describe('the receiving open box grows to the new minimum', () => {
   /** t1: f1 (Medium contents, at its Medium minimum 6 x 8) with tile x; tile `below` under it; G (Large contents) on the tab. */
-  function d7(): LayoutDashboard {
+  function d7(): TreeDashboard {
     return deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
       tabs: [
-        { id: 't1', name: 'One', items: [
+        { id: 't1', name: 'One', stopsStatusChecks: false, items: [
           folder('f1', [tile('x')], p(0, 0, 3, 4)),
           tile('below', p(0, 4)),
           folder('G', [tile('g1')], p(10, 0, 5, 6), { folder: { contentSize: 'large' } })
         ] },
-        { id: 't2', name: 'Two', items: [
+        { id: 't2', name: 'Two', stopsStatusChecks: false, items: [
           folder('H', [folder('Hs', [tile('h1')], undefined, { folder: { contentSize: 'large' } })], p(0, 0, 5, 6))
         ] }
       ]
-    } as LayoutDashboard);
+    } as TreeDashboard);
   }
   const ALL7 = new Set(['d', 't1', 't2', 'f1', 'x', 'below', 'G', 'g1', 'H', 'Hs', 'h1']);
-  const at = (d: LayoutDashboard, id: string, t = 't1') => boxOf(root(d, t).find((n) => n.id === id) as never);
-  const clear = (d: LayoutDashboard) => {
+  const at = (d: TreeDashboard, id: string, t = 't1') => boxOf(root(d, t).find((n) => n.id === id) as never);
+  const clear = (d: TreeDashboard) => {
     const b = at(d, 'below')!;
     expect(b).not.toEqual(p(0, 4));
     expect(b.x >= 13 || b.y >= 13).toBe(true);
@@ -499,11 +499,11 @@ describe('the receiving open box grows to the new minimum', () => {
   it('moving into a sub-folder grows the TAB-LEVEL folder that holds it', () => {
     const d = deepFreeze({
       ...d7(),
-      tabs: [{ id: 't1', name: 'One', items: [
+      tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
         folder('f1', [folder('f2', [tile('z')])], p(0, 0, 3, 4)),
         folder('G', [tile('g1')], p(10, 0, 5, 6), { folder: { contentSize: 'large' } })
       ] }]
-    } as LayoutDashboard);
+    } as TreeDashboard);
     expect(at(moveBetween(d, ['G'], { tabId: 't1', folderId: 'f2' }, 0), 'f1')).toEqual({ x: 0, y: 0, w: 14, h: 14 }); // two levels of chrome (across: the inner bar, 11, a level of chrome and the padding)
   });
   it('a move that does not raise the minimum leaves the box as it is (same placement)', () => {
@@ -513,7 +513,7 @@ describe('the receiving open box grows to the new minimum', () => {
   it('a narrow receiving folder grows the same way (never refused for room)', () => {
     const d = d7();
     const narrow = deepFreeze({ ...d, tabs: [{ ...d.tabs[0], items: d.tabs[0].items.map((n) =>
-      n.id === 'f1' ? { ...n, placement: p(0, 0, 1, 1) } : n) }, d.tabs[1]] } as LayoutDashboard);
+      n.id === 'f1' ? { ...n, placement: p(0, 0, 1, 1) } : n) }, d.tabs[1]] } as TreeDashboard);
     const r = moveBetween(narrow, ['G'], { tabId: 't1', folderId: 'f1' }, 0);
     expect(at(r, 'f1')).toEqual({ x: 0, y: 0, w: 13, h: 13 });
     clear(r);
@@ -537,8 +537,8 @@ describe('the receiving open box grows to the new minimum', () => {
 describe('mergeIntoNewFolder: New item size', () => {
   const two = (extra: object = {}) => ({
     id: 'd', name: 'D', path: '/d', revision: 1, ...extra,
-    tabs: [{ id: 't1', name: 'One', items: [tile('a', p(0, 0)), tile('c', p(4, 0))] }]
-  }) as unknown as LayoutDashboard;
+    tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [tile('a', p(0, 0)), tile('c', p(4, 0))] }]
+  }) as unknown as TreeDashboard;
   const ids = new Set(['d', 't1', 'a', 'c']);
   it("on a tab the new folder is closed at the dashboard's New item size; contents stay Medium, own sizes", () => {
     const r = mergeIntoNewFolder(two({ newItemSize: 'large' }), ['c'], 'a', ids);
@@ -551,10 +551,10 @@ describe('mergeIntoNewFolder: New item size', () => {
   it("inside a folder the setting is not used: the parent's sizing decides", () => {
     const inFolder = (over: Omit<Partial<FolderItem>, 'folder'> & { folder?: Partial<FolderItem['folder']> }) => ({
       id: 'd', name: 'D', path: '/d', revision: 1, newItemSize: 'large',
-      tabs: [{ id: 't1', name: 'One', items: [
+      tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
         folder('f', [tile('a', undefined, 'small'), tile('c', undefined, 'small')], p(0, 0, 8, 6), over)
       ] }]
-    }) as unknown as LayoutDashboard;
+    }) as unknown as TreeDashboard;
     const fids = new Set(['d', 't1', 'f', 'a', 'c']);
     // A one-size folder: the new folder is its contents size, whatever the setting.
     let r = mergeIntoNewFolder(inFolder({ folder: { itemSizing: 'one', contentSize: 'small' } }), ['c'], 'a', fids);
@@ -573,7 +573,7 @@ describe('mergeIntoNewFolder: New item size', () => {
   });
 });
 
-function findFolder(d: LayoutDashboard, id: string): FolderItem {
+function findFolder(d: TreeDashboard, id: string): FolderItem {
   const walk = (kids: TreeItem[]): FolderItem | undefined => {
     for (const k of kids) {
       if (k.kind !== 'folder') continue;
@@ -590,7 +590,7 @@ function findFolder(d: LayoutDashboard, id: string): FolderItem {
 }
 
 describe('extractFolder (Extract and delete)', () => {
-  const place = (d: LayoutDashboard, id: string): GridBox => {
+  const place = (d: TreeDashboard, id: string): GridBox => {
     const walk = (c: TreeItem[]): TreeItem | undefined => {
       for (const n of c) {
         if (n.id === id) return n;
@@ -600,7 +600,7 @@ describe('extractFolder (Extract and delete)', () => {
     };
     return boxOf(walk(root(d)) as never);
   };
-  const noOverlap = (d: LayoutDashboard) => treeOps.assertGridNoOverlap(d.tabs[0].items);
+  const noOverlap = (d: TreeDashboard) => treeOps.assertGridNoOverlap(d.tabs[0].items);
 
   it('on a tab: the items land near the folder\'s old place, none overlapping, a folder inside kept whole (minimised)', () => {
     const r = extractFolder(dash(), 'f1');
@@ -618,21 +618,21 @@ describe('extractFolder (Extract and delete)', () => {
   });
 
   it('inside a parent folder: they take the folder\'s index, in their own order', () => {
-    const d: LayoutDashboard = deepFreeze({
+    const d: TreeDashboard = deepFreeze({
       id: 'd', name: 'D', path: '/d', revision: 1,
-      tabs: [{ id: 't1', name: 'One', items: [
+      tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
         folder('P', [tile('p1'), folder('Q', [tile('q1'), tile('q2')]), tile('p2')], p(0, 0, 8, 6))
       ] }]
-    } as LayoutDashboard);
+    } as TreeDashboard);
     const r = extractFolder(d, 'Q');
     expect(folderIn(r, 'P').folder.items.map((n) => n.id)).toEqual(['p1', 'q1', 'q2', 'p2']);
     expect(folderIn(r, 'P').folder.items.every((n) => !('placement' in n))).toBe(true);
   });
 
   it('a narrow folder: its tiles take their own size on the tab, none overlapping (there is always room)', () => {
-    const narrow: LayoutDashboard = deepFreeze({ ...dash(), tabs: [{ id: 't1', name: 'One', items: [
+    const narrow: TreeDashboard = deepFreeze({ ...dash(), tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
       folder('f', [tile('m1'), tile('m2')], { x: 0, y: 0, w: 2, h: 2 })
-    ] }] } as LayoutDashboard);
+    ] }] } as TreeDashboard);
     const r = extractFolder(narrow, 'f');
     expect(root(r).map((n) => n.id)).toEqual(['m1', 'm2']);
     expect(place(r, 'm1')).toEqual({ x: 0, y: 0, w: 4, h: 4 });
@@ -642,17 +642,17 @@ describe('extractFolder (Extract and delete)', () => {
   });
 
   it('an empty folder is refused', () => {
-    const d: LayoutDashboard = { ...dash(), tabs: [{ id: 't1', name: 'One', items: [folder('e', [], p(0, 0, 4, 4))] }] } as LayoutDashboard;
+    const d: TreeDashboard = { ...dash(), tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [folder('e', [], p(0, 0, 4, 4))] }] } as TreeDashboard;
     expect(() => extractFolder(d, 'e')).toThrow(/empty/);
     expect(() => extractFolder(dash(), 'a')).toThrow(TreeOpError);
   });
 });
 
 describe('extractFolder: limits and bigger parents', () => {
-  const place = (d: LayoutDashboard, id: string): GridBox => boxOf(root(d).find((n) => n.id === id) as never);
-  const one = (children: TreeItem[]): LayoutDashboard => deepFreeze({
-    id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't1', name: 'One', items: children }]
-  } as LayoutDashboard);
+  const place = (d: TreeDashboard, id: string): GridBox => boxOf(root(d).find((n) => n.id === id) as never);
+  const one = (children: TreeItem[]): TreeDashboard => deepFreeze({
+    id: 'd', name: 'D', path: '/d', revision: 1, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: children }]
+  } as TreeDashboard);
 
   it('a narrow parent folder grows to hold them at their own size (never refused for room)', () => {
     const big = (id: string) => tile(id, undefined, 'large');

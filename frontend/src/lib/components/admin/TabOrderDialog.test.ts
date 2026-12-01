@@ -26,14 +26,14 @@ import { draft } from '$lib/components/editor/editorTestKit';
 import { toast } from '$lib/stores/toast';
 import { setLayout, resetEditor, startSession } from '$lib/components/editor/editorTestKit';
 import TabOrderDialog from './TabOrderDialog.svelte';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 const save = api.saveDashboardV3 as unknown as ReturnType<typeof vi.fn>;
 const load = loadConfig as unknown as ReturnType<typeof vi.fn>;
 const ask = confirmChoice as unknown as ReturnType<typeof vi.fn>;
 
-const tab = (id: string) => ({ id, name: id, items: [] });
-const dash = (ids: string[], revision = 4): LayoutDashboard => ({ id: 'd1', name: 'Home', path: '/home', position: 0, revision, tabs: ids.map(tab) });
+const tab = (id: string) => ({ id, name: id, stopsStatusChecks: false, items: [] });
+const dash = (ids: string[], revision = 4): TreeDashboard => ({ id: 'd1', name: 'Home', path: '/home', position: 0, revision, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: ids.map(tab) });
 const SIX = ['t1', 't2', 't3', 't4', 't5', 't6'];
 
 const rows = () => [...document.querySelectorAll('[data-tab-row]')].map((r) => r.getAttribute('data-tab-row'));
@@ -578,7 +578,7 @@ describe('Tab order dialog in edit mode (Save changes the draft)', () => {
     openDraft();
     await fireEvent.click(btn('Move t6 to the top'));
     // A tab is added to the draft under the dialog.
-    applyEdit('Add tab', (d) => ({ ...d, tabs: [...d.tabs, { id: 't7', name: 't7', items: [] }] }));
+    applyEdit('Add tab', (d) => ({ ...d, tabs: [...d.tabs, { id: 't7', name: 't7', stopsStatusChecks: false, items: [] }] }));
     const before = get(session)!.undo.length;
     await fireEvent.click(btn('Save'));
     expect(screen.getByRole('alert').textContent).toBe(

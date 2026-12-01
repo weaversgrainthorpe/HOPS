@@ -9,7 +9,7 @@ import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stor
 import { toast } from '$lib/stores/toast';
 import { flowFolder } from '$lib/layout/inPlace';
 import { NESTED_CHROME_CELLS } from '$lib/layout/geometry';
-import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
+import type { TreeDashboard, TreeTab } from '$lib/types/layout';
 
 let width = 1920;
 const instances: FakeRO[] = [];
@@ -49,8 +49,8 @@ function folder(id: string, name: string, p: any, children: any[], extra: any = 
 }
 /** Every tab is a 24-column grid. `legacy` adds the retired free-layout keys, which are ignored. */
 function mk(children: any[], legacy = false) {
-  const tab: LayoutTab = { id: 't1', name: 'Main', ...(legacy ? { layout: 'free', designWidth: 1280 } : {}), items: children } as any;
-  const dash: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [tab] };
+  const tab: TreeTab = { id: 't1', name: 'Main', ...(legacy ? { layout: 'free', designWidth: 1280 } : {}), items: children } as any;
+  const dash: TreeDashboard = { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [tab] };
   return { dash, tab };
 }
 const order = (c: HTMLElement) => [...c.querySelectorAll('[data-node-id]')].map((e) => e.getAttribute('data-node-id'));

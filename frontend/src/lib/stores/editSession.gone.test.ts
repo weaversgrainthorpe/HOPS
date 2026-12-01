@@ -37,13 +37,13 @@ import {
 	dashboardsBeingEdited, beingEditedRefusal, anyBeingEditedRefusal, setOtherTabsEditing, sessionBusy
 } from './editSession';
 import ConflictBanner from '$lib/components/ConflictBanner.svelte';
-import type { LayoutDashboard, LayoutDoc } from '$lib/types/layout';
+import type { TreeDashboard, LayoutDoc } from '$lib/types/layout';
 
-const dash = (over: Partial<LayoutDashboard> = {}): LayoutDashboard =>
-	({ id: 'd', name: 'Lab', path: '/lab', revision: 7, tabs: [{ id: 't1', name: 'One', items: [] }], ...over }) as LayoutDashboard;
-const other = (): LayoutDashboard => ({ id: 'o', name: 'Other', path: '/o', position: 0, revision: 1, tabs: [] }) as LayoutDashboard;
-const docOf = (...ds: LayoutDashboard[]): LayoutDoc => ({ schemaVersion: 3, layoutVersion: 3, dashboards: ds });
-const rename = (n: string) => (d: LayoutDashboard) => ({ ...d, name: n });
+const dash = (over: Partial<TreeDashboard> = {}): TreeDashboard =>
+	({ id: 'd', name: 'Lab', path: '/lab', revision: 7, tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [] }], ...over }) as TreeDashboard;
+const other = (): TreeDashboard => ({ id: 'o', name: 'Other', path: '/o', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] }) as TreeDashboard;
+const docOf = (...ds: TreeDashboard[]): LayoutDoc => ({ schemaVersion: 3, layoutVersion: 3, dashboards: ds });
+const rename = (n: string) => (d: TreeDashboard) => ({ ...d, name: n });
 const setRoute = (id: string | undefined) => (route.v as import('svelte/store').Writable<unknown>).set(id ? { id } : undefined);
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const notFound = () => withHttpStatus(withHopsAnswer(new Error('That dashboard is no longer on HOPS. Reload the page.')), 404);
@@ -148,7 +148,7 @@ describe('the 409 banner can keep the draft', () => {
 	it('Save my version as a new dashboard: Keep both (a numbered name), the stored one left alone', async () => {
 		begin('d');
 		apply('Rename', rename('Lab'));
-		apply('Tab', (d) => ({ ...d, tabs: [...d.tabs, { id: 't2', name: 'Two', items: [] }] }));
+		apply('Tab', (d) => ({ ...d, tabs: [...d.tabs, { id: 't2', name: 'Two', stopsStatusChecks: false, items: [] }] }));
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(new ConflictError('d', 9));
 		expect(await save()).toBe('conflict');
 		render(ConflictBanner);

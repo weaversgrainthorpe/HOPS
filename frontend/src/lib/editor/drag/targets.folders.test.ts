@@ -20,7 +20,7 @@ import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import type { ContainerMetrics } from '$lib/layout/geometry';
 import { containerMetrics } from '$lib/layout/geometry';
-import type { FolderItem, LayoutDashboard } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard } from '$lib/types/layout';
 import { toast } from '$lib/stores/toast';
 import {
   folderNavFor, folderViewFor, setFolderPage, setFolderView
@@ -42,17 +42,17 @@ type Box = { left: number; top: number; width: number; height: number };
 const ks = (n: number) => Array.from({ length: n }, (_, i) => tile(`k${i + 1}`));
 
 /** Tab t1: tile a, open folder F (k1..k10 and sub-folder S [z]) and open folder E (empty); tab t2. */
-function dash(): LayoutDashboard {
-  return {
+function dash(): TreeDashboard {
+  return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],
     id: 'd1', name: 'Home', path: '/home', position: 0, revision: 5,
     tabs: [
-      { id: 't1', name: 'Main', items: [
+      { id: 't1', name: 'Main', stopsStatusChecks: false, items: [
         tile('a', p(0, 0)),
         folder('F', p(0, 4, 8, 8), [...ks(10), folder('S', undefined, [tile('z')], { folder: { open: false } })]),
         folder('E', p(10, 4, 6, 6), []),
         folder('G', p(18, 0, 6, 6), [folder('H', undefined, [tile('h1')], { folder: { open: false } })])
       ] },
-      { id: 't2', name: 'Two', items: [] }
+      { id: 't2', name: 'Two', stopsStatusChecks: false, items: [] }
     ]
   };
 }

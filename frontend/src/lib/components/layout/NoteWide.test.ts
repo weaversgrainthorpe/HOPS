@@ -11,7 +11,7 @@ import { editMode } from '$lib/stores/editMode';
 import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
 import { clearSelection, selectedNodes } from '$lib/stores/nodeSelection';
 import { NOTE_SHAPES } from '$lib/layout/geometry';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 let width = 1920;
 class FakeRO {
@@ -35,8 +35,8 @@ const folder = (id: string, p: any, children: any[]): any => ({
   kind: 'folder', id, name: id, folder: { open: true, contentSize: 'medium', itemSizing: 'own', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium', placement: p
 });
 
-function dashOf(children: any[]): LayoutDashboard {
-  return { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, tabs: [{ id: 't1', name: 'Main', items: children }] };
+function dashOf(children: any[]): TreeDashboard {
+  return { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: children }] };
 }
 async function view(children: any[]) {
   const d = dashOf(children);

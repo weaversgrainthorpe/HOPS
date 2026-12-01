@@ -3,7 +3,7 @@
  * depth, across the dashboards. Pure. Lists a tile whatever its gates say: only the tile's own
  * setting (checkIsOn) is reported; dashboard, tab, folder and global gates are not evaluated here.
  */
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 import { isCheckableTile, tileSetting } from './statusChecks';
 import { upCodesText } from './upCodes';
 
@@ -28,7 +28,7 @@ const kids = (f: unknown): TreeItem[] => {
 };
 const nameOf = (n: { name?: unknown }): string => (typeof n.name === 'string' ? n.name : '');
 
-export function findCustomRules(dashboards: LayoutDashboard[]): CustomRulesRow[] {
+export function findCustomRules(dashboards: TreeDashboard[]): CustomRulesRow[] {
   const rows: CustomRulesRow[] = [];
   for (const d of dashboards) {
     const visit = (list: TreeItem[], tabId: string, folderIds: string[], path: string[]) => {

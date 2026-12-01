@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isWholeDashboard } from '$lib/types/layout';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   // THE one Move or copy dialog ("Move or copy to…" in the ticked row, the item menu, and the
@@ -24,7 +25,7 @@
   import { allTabsReason, copyTabsHere, tabLandingProblem, tabsOf, transferTabs } from '$lib/editor/tabActions';
   import { beingEditedMessage, dashboardsBeingEdited, session, dirty, save } from '$lib/stores/editSession';
   import { dashboards as allDashboards, findLayoutDashboard, layoutDoc } from '$lib/stores/config';
-  import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+  import type { TreeDashboard, TreeItem } from '$lib/types/layout';
   import { countWords, formatCount } from '$lib/utils/formatCount';
 
   interface Props {
@@ -47,8 +48,8 @@
    */
   const targets = $derived(current ? selectionTargets(current, ids) : ids);
   const currentId = $derived($session?.dashboardId ?? '');
-  const dashboards = $derived.by((): LayoutDashboard[] =>
-    $allDashboards.map((d) => (d.id === currentId && current ? current : d))
+  const dashboards = $derived.by((): TreeDashboard[] =>
+    $allDashboards.filter(isWholeDashboard).map((d) => (d.id === currentId && current ? current : d))
   );
 
   const homes = $derived.by(() => {

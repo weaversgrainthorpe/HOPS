@@ -12,7 +12,7 @@ import { get } from 'svelte/store';
 import { session } from '$lib/stores/editSession';
 import { deleteNodes } from '$lib/editor/treeOps';
 import { extractAndDelete } from '$lib/editor/editorActions';
-import type { LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 import { setLayout, resetEditor, startSession, home, other, tile, p, folder } from '$lib/components/editor/editorTestKit';
 import {
   setAnimationEnv, resetDropAnimationForTests, cancelDropAnimations, claimFlourish, type AnimationEnv, type AnimationsMode, type Box
@@ -46,9 +46,9 @@ const flush = () => {
 /** Boxes by element (what env.measure returns): tests move elements by changing these. */
 let boxes = new Map<Element, Box>();
 
-function withAnimations(mode: AnimationsMode | undefined): LayoutDashboard[] {
+function withAnimations(mode: AnimationsMode | undefined): TreeDashboard[] {
   const d = home();
-  if (mode !== undefined) d.display = { animatedFolderBackgrounds: false, animations: mode };
+  if (mode !== undefined) d.display = { stickyBars: false, animatedFolderBackgrounds: false, animations: mode };
   return [d, other()];
 }
 
@@ -257,13 +257,13 @@ describe('3. page change', () => {
 });
 
 /** The draft with tile `id` moved to `pl` on tab t1. */
-const moveTo = (id: string, pl: ReturnType<typeof p>) => (d: LayoutDashboard): LayoutDashboard => {
+const moveTo = (id: string, pl: ReturnType<typeof p>) => (d: TreeDashboard): TreeDashboard => {
   const c = structuredClone(d);
   const n = c.tabs[0].items.find((x) => x.id === id)!;
   (n as { placement: unknown }).placement = pl;
   return c;
 };
-const addTile = (t: TreeItem) => (d: LayoutDashboard): LayoutDashboard => {
+const addTile = (t: TreeItem) => (d: TreeDashboard): TreeDashboard => {
   const c = structuredClone(d);
   c.tabs[0].items.push(t);
   return c;
@@ -495,7 +495,7 @@ describe('15. undo / redo show what changed', () => {
     return { el, face };
   }
   const glows = () => calls.filter((c) => c.el.getAttribute('data-testid') === 'flourish-glow');
-  const rename = (id: string, name: string) => (d: LayoutDashboard): LayoutDashboard => {
+  const rename = (id: string, name: string) => (d: TreeDashboard): TreeDashboard => {
     const c = structuredClone(d);
     const n = c.tabs[0].items.find((x) => x.id === id)! as { name?: string };
     n.name = name;

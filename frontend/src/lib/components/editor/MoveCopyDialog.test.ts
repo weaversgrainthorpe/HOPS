@@ -20,16 +20,16 @@ import { apply, dirty, session, sessionConflict, setOtherTabsEditing } from '$li
 import { updateNode } from '$lib/editor/treeOps';
 import { toast } from '$lib/stores/toast';
 import { setLayout, resetEditor, startSession, draft, nodeIn, home, other, folder, tile, p } from './editorTestKit';
-import type { FolderItem, LayoutDashboard } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard } from '$lib/types/layout';
 
 /** d1 gets f1 > g1 > h1 (three deep); dashboard o gets of1 > of2 > of3. */
-function deepHome(): LayoutDashboard {
+function deepHome(): TreeDashboard {
   const h = home();
   const f1 = h.tabs[0].items.find((n) => n.id === 'f1') as FolderItem;
   f1.folder.items.push(folder('g1', p(4, 0, 4, 4), [folder('h1', p(0, 0, 2, 2), [])]));
   return h;
 }
-function deepOther(): LayoutDashboard {
+function deepOther(): TreeDashboard {
   const o = other();
   o.tabs[0].items.push(folder('of1', p(6, 0, 4, 4), [folder('of2', p(0, 0, 4, 4), [folder('of3', p(0, 0, 2, 2), [])])]));
   return o;

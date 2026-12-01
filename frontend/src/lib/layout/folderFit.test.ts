@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
 import { FOLDER_PAD_CELLS, fitToContentsCells, folderMinReason } from './folderFit';
 import { folderMinCells, MIN_HEIGHT_CHROME_CELLS } from './geometry';
-import type { FolderItem, LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard, TreeItem } from '$lib/types/layout';
 import {
   FIT_ALREADY, FIT_COLLAPSED, FIT_INNER, fitReason, fitState, fitToContents, resizeBy, resizeTarget
 } from '$lib/editor/resize';
@@ -33,8 +33,8 @@ function services(): FolderItem {
     name: 'Services', folder: { contentSize: 'small', open: true, shape: 'rounded' }, color: '#8b5cf6'
   });
 }
-function dashWith(...kids: TreeItem[]): LayoutDashboard {
-  return { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't1', name: 'Main', items: kids }] } as LayoutDashboard;
+function dashWith(...kids: TreeItem[]): TreeDashboard {
+  return { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't1', name: 'Main', stopsStatusChecks: false, items: kids }] } as TreeDashboard;
 }
 
 beforeEach(() => resetEditor());

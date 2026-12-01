@@ -7,7 +7,7 @@ import { boxOf } from '$lib/layout/geometry';
 import { assertGridNoOverlap, copyNodes, duplicateNode, duplicateTab, pasteSnapshot } from './treeOps';
 import { grownCopyText, grownCopiesText } from './grownCopies';
 import { folderMinCells } from '../layout/geometry';
-import type { FolderItem, LayoutDashboard, TreeItem, GridBox } from '../types/layout';
+import type { FolderItem, TreeDashboard, TreeItem, GridBox } from '../types/layout';
 
 const tile = (id: string, pl?: GridBox): TreeItem =>
   ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as unknown as TreeItem;
@@ -15,17 +15,17 @@ const folder = (id: string, name: string, children: TreeItem[], pl?: GridBox): F
   ({ kind: 'folder', id, name, folder: { open: true, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium', ...(pl ? { placement: pl } : {}) }) as FolderItem;
 
 /** t1: "Media" stored at 4 x 4 (below its minimum), a tile beside it, a roomy folder "Big" below. */
-function dash(): LayoutDashboard {
+function dash(): TreeDashboard {
   return {
     id: 'd', name: 'D', path: '/d', revision: 1,
-    tabs: [{ id: 't1', name: 'One', items: [
+    tabs: [{ id: 't1', name: 'One', stopsStatusChecks: false, items: [
       folder('small', 'Media', [tile('k1'), tile('k2')], { x: 0, y: 0, w: 4, h: 4 }),
       tile('next', { x: 4, y: 0, w: 4, h: 4 }),
       folder('big', 'Big', [tile('k3')], { x: 0, y: 20, w: 24, h: 16 })
     ] }]
-  } as unknown as LayoutDashboard;
+  } as unknown as TreeDashboard;
 }
-function findNode(d: LayoutDashboard, id: string): TreeItem {
+function findNode(d: TreeDashboard, id: string): TreeItem {
   const walk = (ns: TreeItem[]): TreeItem | undefined => {
     for (const n of ns) {
       if (n.id === id) return n;
@@ -40,8 +40,8 @@ function findNode(d: LayoutDashboard, id: string): TreeItem {
   }
   throw new Error(`no node ${id}`);
 }
-const ids = (d: LayoutDashboard) => new Set(JSON.stringify(d).match(/"id":"[^"]+"/g)!.map((s) => s.slice(6, -1)));
-const box = (d: LayoutDashboard, id: string) => findNode(d, id).placement as GridBox;
+const ids = (d: TreeDashboard) => new Set(JSON.stringify(d).match(/"id":"[^"]+"/g)!.map((s) => s.slice(6, -1)));
+const box = (d: TreeDashboard, id: string) => findNode(d, id).placement as GridBox;
 
 describe('a copy of a folder below its minimum is made big enough when it is made', () => {
   const min = folderMinCells(findNode(dash(), 'small') as FolderItem);

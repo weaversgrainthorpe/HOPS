@@ -9,7 +9,7 @@
  * - On another tab of this dashboard: the tab stays; a message says where, with Show (the same reveal).
  * - On another dashboard: the same message, and Show opens that dashboard first (showOnDashboard).
  */
-import type { FolderItem, LayoutDashboard, TreeItem } from '$lib/types/layout';
+import type { FolderItem, TreeDashboard, TreeItem } from '$lib/types/layout';
 import { locate } from './treeOps';
 import { openChildOf } from '$lib/stores/openInPlace';
 import { requestReveal, type RevealRequest } from '$lib/stores/reveal';
@@ -46,7 +46,7 @@ function nodeIn(children: TreeItem[], id: string): TreeItem | undefined {
  * a folder on the tab is open unless it is saved minimised; a folder inside a folder is open only
  * while it is open in place there.
  */
-export function copyPlace(d: LayoutDashboard, id: string): CopyPlace | null {
+export function copyPlace(d: TreeDashboard, id: string): CopyPlace | null {
   const loc = locate(d, id);
   if (!loc) return null;
   const tab = d.tabs.find((t) => t.id === loc.tabId);
@@ -80,7 +80,7 @@ function revealFor(dashboardId: string, places: CopyPlace[]): RevealRequest {
   };
 }
 
-function tabName(d: LayoutDashboard, tabId: string): string {
+function tabName(d: TreeDashboard, tabId: string): string {
   return d.tabs.find((t) => t.id === tabId)?.name || 'Untitled';
 }
 
@@ -88,7 +88,7 @@ function tabName(d: LayoutDashboard, tabId: string): string {
  * Show the new copies `ids` on the dashboard being edited (`d`, the draft as it is now), as above.
  * `what` names them for the message when they are on another tab ("the copy", "2 copies").
  */
-export function showNewCopies(d: LayoutDashboard, ids: string[], what = ids.length === 1 ? 'The copy' : `The ${formatCount(ids.length)} copies`): void {
+export function showNewCopies(d: TreeDashboard, ids: string[], what = ids.length === 1 ? 'The copy' : `The ${formatCount(ids.length)} copies`): void {
   const places = ids.map((id) => copyPlace(d, id)).filter((p): p is CopyPlace => !!p);
   if (places.length === 0 || !editingCanvas()) return;
   const tabId = places[0].tabId;
@@ -127,7 +127,7 @@ function showThere(r: ShowTarget, extra: Pick<RevealRequest, 'mark' | 'also'>): 
   );
 }
 
-export function showElsewhereAction(target: LayoutDashboard, ids: string[], tabs = false): Toast['action'] | undefined {
+export function showElsewhereAction(target: TreeDashboard, ids: string[], tabs = false): Toast['action'] | undefined {
   if (ids.length === 0) return undefined;
   const at = { dashboardId: target.id, dashboardPath: target.path, dashboardName: target.name || 'Untitled dashboard' };
   if (tabs) {

@@ -4,7 +4,7 @@ import {
   folderOptions, viewFrom, hiddenTickedText, DEFAULT_VIEW
 } from './linkCheck';
 import type { LinkCheck, LinkCheckFailure } from './api';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 const none = { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 };
 const fail = (id: string) => ({
@@ -95,14 +95,14 @@ describe('notCheckedText', () => {
 describe('watchTiles', () => {
   const dash = {
     id: 'd', name: 'D', path: '/d', revision: 3,
-    tabs: [{ id: 't', name: 'Main', items: [
+    tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [
       { kind: 'link', id: 'a', name: 'A', link: { url: 'http://a.example.lan', statusCheck: false } },
       { kind: 'link', id: 'b', name: 'B', link: { url: 'http://b.example.lan', upCodes: [{ from: 200, to: 299 }], statusCheck: false } },
       { kind: 'folder', id: 'f', name: 'F', folder: { open: true, items: [
         { kind: 'link', id: 'c', name: 'C', link: { url: 'http://c.example.lan', statusCheck: false } }
       ], showTitle: true, stopsStatusChecks: false } }
     ] }]
-  } as unknown as LayoutDashboard;
+  } as unknown as TreeDashboard;
 
   it('turns On the ticked tiles at any depth, keeps their rules, leaves others alone', () => {
     const { dashboard, found } = watchTiles(dash, new Set(['b', 'c', 'gone']));

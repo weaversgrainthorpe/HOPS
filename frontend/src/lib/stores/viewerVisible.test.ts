@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { viewerVisible } from './viewerVisible';
 
 describe('viewerVisible (Task 93): the one rule for Admin only dashboards on this page', () => {
-  const list = [{ id: 'a' }, { id: 'lab', adminOnly: true }, { id: 'b', adminOnly: false }];
+  const list = [{ id: 'a', adminOnly: false }, { id: 'lab', adminOnly: true }, { id: 'b', adminOnly: false }];
   it('signed in on a wider screen: every dashboard', () => {
     expect(viewerVisible(list, true, false).map((d) => d.id)).toEqual(['a', 'lab', 'b']);
   });

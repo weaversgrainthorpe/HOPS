@@ -15,7 +15,7 @@ import {
   updateNode, updateTab
 } from './treeOps';
 import type {
-  FolderItem, FolderPart, ItemSize, LayoutDashboard, LayoutDoc, TreeItem, LayoutTab, GridBox, TileItem
+  FolderItem, FolderPart, ItemSize, ConfigDashboard, TreeDashboard, LayoutDoc, TreeItem, TreeTab, GridBox, TileItem
 } from '$lib/types/layout';
 import type { Background } from '$lib/types';
 import type { Header } from '$lib/generated/wire';
@@ -49,7 +49,7 @@ export function plain<T>(v: T): T {
   return v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T);
 }
 
-export function currentDraft(): LayoutDashboard | null {
+export function currentDraft(): TreeDashboard | null {
   return get(session)?.draft ?? null;
 }
 
@@ -63,7 +63,7 @@ export function documentIds(): Set<string> {
       if (n.kind === 'folder') walk(n.folder?.items);
     }
   };
-  const addDash = (d: LayoutDashboard) => {
+  const addDash = (d: ConfigDashboard) => {
     for (const t of Array.isArray(d.tabs) ? d.tabs : []) {
       out.add(t.id);
       walk(t.items);
@@ -75,7 +75,7 @@ export function documentIds(): Set<string> {
   return out;
 }
 
-function tabOf(d: LayoutDashboard, tabId: string): LayoutTab | undefined {
+function tabOf(d: TreeDashboard, tabId: string): TreeTab | undefined {
   return d.tabs.find((t) => t.id === tabId);
 }
 
@@ -116,7 +116,7 @@ export type SizeResult =
  * minimum (fitFolderMinimum, neighbours pushed). Trial-run, so a returned target never throws on
  * commit. Pure.
  */
-export function sizeTarget(d: LayoutDashboard, id: string, size: unknown): SizeResult {
+export function sizeTarget(d: TreeDashboard, id: string, size: unknown): SizeResult {
   try {
     const n = findIn(d, id);
     const to = containerOfNode(d, id);
@@ -140,7 +140,7 @@ export function sizeTarget(d: LayoutDashboard, id: string, size: unknown): SizeR
 }
 
 /** Nodes of the draft by id (refusing one that has gone). */
-export function nodesOf(d: LayoutDashboard, ids: string[]): TreeItem[] {
+export function nodesOf(d: TreeDashboard, ids: string[]): TreeItem[] {
   return ids.map((id) => {
     const n = findIn(d, id);
     if (!n) throw new TreeOpError('That tile or folder is no longer on this dashboard.');
@@ -158,7 +158,7 @@ export function nodesOf(d: LayoutDashboard, ids: string[]): TreeItem[] {
  * order, filling the rows from there (the server's rule for a transfer with atEnd); `cell` is unused.
  */
 export function placementsFor(
-  d: LayoutDashboard, to: ContainerRef, nodes: (Pick<TreeItem, 'kind' | 'placement'> & { size?: unknown })[], cell?: Cell,
+  d: TreeDashboard, to: ContainerRef, nodes: (Pick<TreeItem, 'kind' | 'placement'> & { size?: unknown })[], cell?: Cell,
   atEnd = false
 ): GridBox[] {
   const r = resolveContainer(d, to);
@@ -206,7 +206,7 @@ function lexLess(a: number[], b: number[]): boolean {
  * then reading order. Below everything is always free, so every node gets a spot. A folder: [].
  */
 export function placementsNear(
-  d: LayoutDashboard, to: ContainerRef, nodes: (Pick<TreeItem, 'kind' | 'placement'> & { size?: unknown })[], near: GridBox
+  d: TreeDashboard, to: ContainerRef, nodes: (Pick<TreeItem, 'kind' | 'placement'> & { size?: unknown })[], near: GridBox
 ): GridBox[] {
   const r = resolveContainer(d, to);
   if (r.kind === 'folder') return [];
@@ -286,7 +286,7 @@ export function tileProblem(t: Partial<TileItem>): string | null {
  * Size fits across a tab's 48 columns) at `cell` if free, else the first free cell; in a folder it
  * goes at the end of the order (no placement). Shared by addNode and the "Add to HOPS" page.
  */
-export function insertNew(d: LayoutDashboard, placed: TreeItem, to: ContainerRef, cell?: Cell): LayoutDashboard {
+export function insertNew(d: TreeDashboard, placed: TreeItem, to: ContainerRef, cell?: Cell): TreeDashboard {
   if (to.folderId !== undefined) return insertNode(d, placed, to, Number.MAX_SAFE_INTEGER);
   const [at] = placementsFor(d, to, [placed], cell);
   return insertNode(d, placed, to, at);
@@ -297,7 +297,7 @@ export function insertNew(d: LayoutDashboard, placed: TreeItem, to: ContainerRef
  * (tileProblem, size) and placement as the tile dialog's Add. Returns the new dashboard and id, or
  * throws a TreeOpError saying why not. Pure apart from reading the document's ids.
  */
-export function withNewTile(d: LayoutDashboard, tile: TileItem, to: ContainerRef): { dashboard: LayoutDashboard; id: string } {
+export function withNewTile(d: TreeDashboard, tile: TileItem, to: ContainerRef): { dashboard: TreeDashboard; id: string } {
   const why = tileProblem(tile);
   if (why) throw new TreeOpError(why);
   const id = freshId('tile');
@@ -379,7 +379,7 @@ function toPatch(fields: Record<string, unknown>): { patch: Record<string, unkno
 }
 
 /** Node `id` with the `cleared` fields removed. */
-function withoutFields(d: LayoutDashboard, id: string, cleared: string[]): LayoutDashboard {
+function withoutFields(d: TreeDashboard, id: string, cleared: string[]): TreeDashboard {
   if (cleared.length === 0) return d;
   return mapNode(d, id, (n) => {
     const c = { ...n } as Record<string, unknown>;
@@ -414,7 +414,7 @@ export function editNode(id: string, edited: Partial<TreeItem>, opts: { size?: T
  * what editNode applies to the draft, and what a Settings report's Edit… saves straight to the
  * dashboard (reportActions). Throws TreeOpError with the reason when it can't be done.
  */
-export function withNodeEdit(d: LayoutDashboard, id: string, edited: Partial<TreeItem>, opts: { size?: TileSize } = {}): LayoutDashboard {
+export function withNodeEdit(d: TreeDashboard, id: string, edited: Partial<TreeItem>, opts: { size?: TileSize } = {}): TreeDashboard {
   const node = findIn(d, id);
   if (!node) throw new TreeOpError('That tile or folder is no longer on this dashboard.');
   const { patch, cleared } = toPatch(edited as Record<string, unknown>);
@@ -433,7 +433,7 @@ export function withNodeEdit(d: LayoutDashboard, id: string, edited: Partial<Tre
  * link or SSH tile, it is its Size's square again. Unchanged otherwise. Throws TreeOpError when it can't be placed
  * (it has gone, say).
  */
-function refitWideNote(d: LayoutDashboard, id: string): LayoutDashboard {
+function refitWideNote(d: TreeDashboard, id: string): TreeDashboard {
   const n = findIn(d, id);
   if (!n || n.kind === 'folder' || !n.placement) return d;
   if (n.kind !== 'note') {
@@ -492,7 +492,7 @@ export type FolderEdit = Omit<Partial<FolderItem>, 'folder'> & {
 };
 
 /** Folder `id` with the `cleared` settings of its folder part removed (their defaults). */
-function withoutPartFields(d: LayoutDashboard, id: string, cleared: string[]): LayoutDashboard {
+function withoutPartFields(d: TreeDashboard, id: string, cleared: string[]): TreeDashboard {
   return mapNode(d, id, (n) => {
     if (n.kind !== 'folder') return n;
     const part = { ...n.folder } as Record<string, unknown>;
@@ -512,7 +512,7 @@ const LOOK_KEYS = ['contentSize', 'itemSizing', 'size', 'shape', 'tabPosition'];
  * has gone. Its open box always grows to the new minimum (a tab has room across for any folder). The trial
  * run of the very op editFolder runs; the dialog shows it.
  */
-export function shapeProblem(d: LayoutDashboard, id: string, shape: unknown, tabPosition?: unknown): string | null {
+export function shapeProblem(d: TreeDashboard, id: string, shape: unknown, tabPosition?: unknown): string | null {
   try {
     const patch = { shape, ...(tabPosition !== undefined ? { tabPosition } : {}) };
     assertFolderLook(patch);
@@ -528,7 +528,7 @@ export function shapeProblem(d: LayoutDashboard, id: string, shape: unknown, tab
  * grows to the new smallest box (a tab has room across for any folder). The trial run of the very op
  * editFolder runs; the dialog shows it.
  */
-export function contentSizeProblem(d: LayoutDashboard, id: string, contentSize: unknown): string | null {
+export function contentSizeProblem(d: TreeDashboard, id: string, contentSize: unknown): string | null {
   try {
     fitFolderMinimum(updateNode(d, id, { folder: { contentSize: sizeOf(contentSize) } } as Partial<TreeItem>), id);
     return null;
@@ -537,7 +537,7 @@ export function contentSizeProblem(d: LayoutDashboard, id: string, contentSize: 
   }
 }
 
-export function findIn(d: LayoutDashboard, id: string): TreeItem | undefined {
+export function findIn(d: TreeDashboard, id: string): TreeItem | undefined {
   const loc = locate(d, id);
   if (!loc) return undefined;
   let list = tabOf(d, loc.tabId)?.items ?? [];
@@ -546,7 +546,7 @@ export function findIn(d: LayoutDashboard, id: string): TreeItem | undefined {
 }
 
 /** The container holding a node. */
-export function containerOfNode(d: LayoutDashboard, id: string): ContainerRef | undefined {
+export function containerOfNode(d: TreeDashboard, id: string): ContainerRef | undefined {
   const loc = locate(d, id);
   if (!loc) return undefined;
   const folderId = loc.folderChain[loc.folderChain.length - 1];
@@ -561,7 +561,7 @@ export function containerOfNode(d: LayoutDashboard, id: string): ContainerRef | 
  * open / page memory — an "open" remembered from before must not draw it open. `before` is the draft
  * the move was made from.
  */
-export function forgetMovedOutFolders(before: LayoutDashboard, ids: string[], to: ContainerRef): void {
+export function forgetMovedOutFolders(before: TreeDashboard, ids: string[], to: ContainerRef): void {
   // A folder reordered within the folder it is open in (the same tab and parent) is not arriving
   // anywhere new, so it stays open (batch F fix round 1: dragged by its name, it stays open).
   const sameParent = (id: string) => {
@@ -741,8 +741,8 @@ export interface TabFields {
   stopsStatusChecks?: boolean;
 }
 
-function tabPatch(f: TabFields): Partial<LayoutTab> {
-  const patch: Partial<LayoutTab> = {
+function tabPatch(f: TabFields): Partial<TreeTab> {
+  const patch: Partial<TreeTab> = {
     name: f.name, icon: f.icon, iconBgColor: f.iconBgColor, color: f.color, opacity: f.opacity,
     textOpacity: f.textOpacity, iconOpacity: f.iconOpacity, textColor: f.textColor
   };
@@ -758,7 +758,7 @@ function withStatusChecks<T extends object>(o: T, stops: boolean): T {
 }
 
 /** Name/look via updateTab, plus its background and status-check setting. */
-function applyTabFields(d: LayoutDashboard, tabId: string, f: TabFields): LayoutDashboard {
+function applyTabFields(d: TreeDashboard, tabId: string, f: TabFields): TreeDashboard {
   let named = updateTab(d, tabId, tabPatch(f));
   if (f.background !== undefined) {
     const bg = f.background === null ? undefined : plain(f.background);
@@ -795,7 +795,7 @@ export function editTab(tabId: string, f: TabFields): boolean {
 }
 
 /** The draft with one folder's background set (undefined removes the key). Throws for a non-folder. */
-function folderWithBackground(dd: LayoutDashboard, folderId: string, background: Background | undefined): LayoutDashboard {
+function folderWithBackground(dd: TreeDashboard, folderId: string, background: Background | undefined): TreeDashboard {
   const n = findIn(dd, folderId);
   if (!n) throw new TreeOpError('That folder no longer exists.');
   if (n.kind !== 'folder') throw new TreeOpError('Only folders have a background here.');
@@ -813,7 +813,7 @@ function folderWithBackground(dd: LayoutDashboard, folderId: string, background:
 export type BackgroundOwner = { kind: 'dashboard' } | { kind: 'tab' | 'folder'; id: string };
 
 /** The background `owner` has in `d` now; `found` false: that tab or folder isn't on `d` any more. */
-export function backgroundOf(d: LayoutDashboard, owner: BackgroundOwner): { found: boolean; background?: Background } {
+export function backgroundOf(d: TreeDashboard, owner: BackgroundOwner): { found: boolean; background?: Background } {
   if (owner.kind === 'dashboard') return { found: true, background: d.background };
   if (owner.kind === 'tab') {
     const t = Array.isArray(d.tabs) ? d.tabs.find((x) => x.id === owner.id) : undefined;
@@ -828,7 +828,7 @@ export function backgroundOf(d: LayoutDashboard, owner: BackgroundOwner): { foun
  * outside edit mode (Settings › Backgrounds' Edit…). A tab or folder that isn't on `d` is refused
  * (TreeOpError), never added.
  */
-export function withOwnerBackground(d: LayoutDashboard, owner: BackgroundOwner, background: Background | undefined): LayoutDashboard {
+export function withOwnerBackground(d: TreeDashboard, owner: BackgroundOwner, background: Background | undefined): TreeDashboard {
   const bg = plain(background);
   if (owner.kind === 'folder') return folderWithBackground(d, owner.id, bg);
   if (owner.kind === 'dashboard') {
@@ -851,7 +851,7 @@ export function withOwnerBackground(d: LayoutDashboard, owner: BackgroundOwner, 
 }
 
 /** Replace one node anywhere in the draft (tabs and folders, any depth). */
-function mapNode(d: LayoutDashboard, id: string, fn: (n: TreeItem) => TreeItem): LayoutDashboard {
+function mapNode(d: TreeDashboard, id: string, fn: (n: TreeItem) => TreeItem): TreeDashboard {
   // A malformed list is passed through untouched (never emptied).
   const walk = (items: TreeItem[]): TreeItem[] => !Array.isArray(items) ? items : items.map((n) => {
     if (n?.id === id) return fn(n);
@@ -879,7 +879,7 @@ export function setLook(
 // ---------------------------------------------------------------- cross-dashboard transfer
 
 /** "Lab › Main" (› the folder's name when the items went into one): where a transfer put them. */
-export function placeName(d: LayoutDashboard, tabId: string, folderId?: string): string {
+export function placeName(d: TreeDashboard, tabId: string, folderId?: string): string {
   const tab = d.tabs.find((t) => t.id === tabId);
   const parts = [d.name || 'Untitled dashboard', tab?.name || 'Untitled tab'];
   if (folderId) parts.push(findIn(d, folderId)?.name || 'a folder');
@@ -966,10 +966,10 @@ async function transferWhileBusy(
     reloadNoting(reloadNote());
   };
   // The two dashboards exactly as stored before the move (what an Undo puts back), copied now.
-  const copyOf = (id: string, revision: number): LayoutDashboard | undefined => {
+  const copyOf = (id: string, revision: number): TreeDashboard | undefined => {
     const d = findLayoutDashboard(id, held);
     return d && d.partial !== true && Array.isArray(d.tabs) && d.revision === revision
-      ? (JSON.parse(JSON.stringify(d)) as LayoutDashboard)
+      ? (JSON.parse(JSON.stringify(d)) as TreeDashboard)
       : undefined;
   };
   const source = opts.undoable && req.mode === 'move' ? copyOf(req.sourceId, req.sourceRevision) : undefined;
@@ -1018,7 +1018,7 @@ function transferDone(
   req: TransferRequest,
   success: string,
   opts: { undoable?: boolean; reselect?: string[] },
-  before: { source?: LayoutDashboard; target?: LayoutDashboard }
+  before: { source?: TreeDashboard; target?: TreeDashboard }
 ): boolean {
   applySavedLayout(resp);
   if (resp.warning) showSaveWarning(resp.warning);

@@ -10,7 +10,7 @@
  *  - TreeItem: either one, so `n.kind === 'folder'` narrows.
  * A reviewer can check this header against the code below: nothing here builds, copies or changes a value.
  */
-import type { Folder, Item, Placement } from '$lib/generated/wire';
+import type { Folder, Item, Placement, Tab, WireDashboard, WireIndexEntry } from '$lib/generated/wire';
 import type { ItemKind } from '$lib/generated/lists';
 
 /** A tile's kind: a link, a note or a script tile. */
@@ -39,3 +39,18 @@ export const isFolderItem = (n: TreeItem): n is FolderItem => n.kind === 'folder
 
 /** Whether an item is a tile (a pure predicate: nothing is changed). */
 export const isTileItem = (n: TreeItem): n is TileItem => n.kind !== 'folder';
+
+/** A tab, its items viewed as TreeItems. */
+export type TreeTab = Omit<Tab, 'items'> & { items: TreeItem[] };
+
+/** A whole dashboard as the server sends it, its tabs viewed as TreeTabs. */
+export type TreeDashboard = Omit<WireDashboard, 'tabs'> & { tabs: TreeTab[]; partial?: undefined };
+
+/** A dashboard of the list whose content has not arrived (an index entry, `partial: true`). */
+export type IndexDashboard = Omit<WireIndexEntry, 'partial'> & { partial: true; tabs?: undefined };
+
+/** A dashboard as the config answer lists it: whole, or an index entry (`partial` tells which). */
+export type ConfigDashboard = TreeDashboard | IndexDashboard;
+
+/** Whether a listed dashboard is whole (not an index entry): a pure predicate. */
+export const isWholeDashboard = (d: ConfigDashboard): d is TreeDashboard => d.partial !== true;

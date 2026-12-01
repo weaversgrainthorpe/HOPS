@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { withLook, sameSettings } from './dashboardLook';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 import type { DashSettings } from '$lib/generated/wire';
 
-const d = (settings?: DashSettings): LayoutDashboard =>
-  ({ id: 'd1', name: 'D', path: '/d', position: 0, revision: 1, tabs: [], ...(settings ? { settings } : {}) }) as LayoutDashboard;
+const d = (settings?: DashSettings): TreeDashboard =>
+  ({ id: 'd1', name: 'D', path: '/d', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [], ...(settings ? { settings } : {}) }) as TreeDashboard;
 
 describe('dashboard settings in the look (audit #3)', () => {
   it('withLook applies the changes (null = follow the global setting: the key goes) and keeps the other keys; unchanged is the same object', () => {
@@ -28,7 +28,7 @@ describe('dashboard settings in the look (audit #3)', () => {
 });
 
 describe('Admin only in the look (Task 93)', () => {
-  it('on is stored as adminOnly: true, off as no key; unchanged (or left out) is the same object', () => {
+  it('on is stored as adminOnly: true, off as false (the wire type\'s yes/no); unchanged (or left out) is the same object', () => {
     const a = d();
     expect(withLook(a, { adminOnly: false })).toBe(a);
     expect(withLook(a, {})).toBe(a);
@@ -38,9 +38,9 @@ describe('Admin only in the look (Task 93)', () => {
     expect(withLook(on, { adminOnly: true })).toBe(on);
     expect(withLook(on, { name: 'E' }).adminOnly).toBe(true);
     const off = withLook(on, { adminOnly: false });
-    expect('adminOnly' in off).toBe(false);
+    expect(off.adminOnly).toBe(false);
     // A stored false is off already: nothing to change.
-    const storedFalse = { ...a, adminOnly: false } as LayoutDashboard;
+    const storedFalse = { ...a, adminOnly: false } as TreeDashboard;
     expect(withLook(storedFalse, { adminOnly: false })).toBe(storedFalse);
   });
 });

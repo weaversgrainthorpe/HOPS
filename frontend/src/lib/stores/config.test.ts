@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 vi.mock('$lib/utils/api', async () => {
   const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
@@ -50,15 +50,15 @@ import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import * as statusCheckBase from './statusCheckBase';
 import { toast } from './toast';
 
-function dash(id: string, revision: number, extra: Partial<LayoutDashboard> = {}): LayoutDashboard {
-  return { id, name: id, path: `/${id}`, position: 0, revision, tabs: [], ...extra };
+function dash(id: string, revision: number, extra: Partial<TreeDashboard> = {}): TreeDashboard {
+  return { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], id, name: id, path: `/${id}`, position: 0, revision, tabs: [], ...extra };
 }
 
-function makeConfig(...ds: LayoutDashboard[]): Config {
+function makeConfig(...ds: TreeDashboard[]): Config {
   return { schemaVersion: 3, layoutVersion: 3, dashboards: ds.length ? ds : [dash('a', 3), dash('b', 7)] };
 }
 
-const doc = (...ds: LayoutDashboard[]) => ({ schemaVersion: 3 as const, layoutVersion: 3, dashboards: ds });
+const doc = (...ds: TreeDashboard[]) => ({ schemaVersion: 3 as const, layoutVersion: 3, dashboards: ds });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -197,7 +197,7 @@ describe('global Settings save', () => {
   });
 
   it('re-reads each dashboard\'s computed display block, so animated folder backgrounds follow the new global value', async () => {
-    config.set(makeConfig(dash('a', 3, { display: { animatedFolderBackgrounds: true } }), dash('b', 7)));
+    config.set(makeConfig(dash('a', 3, { display: { animations: 'off', stickyBars: false, animatedFolderBackgrounds: true } }), dash('b', 7)));
     const a = animatedFolderBackgroundsFor('a');
     const b = animatedFolderBackgroundsFor('b');
     expect(get(a)).toBe(true);
@@ -205,8 +205,8 @@ describe('global Settings save', () => {
     vi.mocked(api.updateSetting).mockResolvedValue(undefined);
     // The GET's document is otherwise different (a newer name): only `display` is taken from it.
     vi.mocked(api.getConfig).mockResolvedValue(makeConfig(
-      dash('a', 3, { name: 'from GET', display: { animatedFolderBackgrounds: false } }),
-      dash('b', 7, { display: { animatedFolderBackgrounds: true } })
+      dash('a', 3, { name: 'from GET', display: { animations: 'off', stickyBars: false, animatedFolderBackgrounds: false } }),
+      dash('b', 7, { display: { animations: 'off', stickyBars: false, animatedFolderBackgrounds: true } })
     ));
     await saveGlobalSetting('folders.animated_backgrounds', 'false');
     expect(get(a)).toBe(false);
@@ -352,7 +352,7 @@ describe('createDashboard (POST /api/dashboards)', () => {
 
 describe('saveDashboardDetails (PUT schema 3 at the stored revision, no session)', () => {
   it('sends the stored dashboard with the new name/path at the revision the store holds', async () => {
-    const full = dash('a', 3, { tabs: [{ id: 't', name: 'T', items: [] }], header: { left: 'own', leftText: 'x' } });
+    const full = dash('a', 3, { tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [] }], header: { left: 'own', leftText: 'x' } });
     config.set(makeConfig(full, dash('b', 7)));
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: doc({ ...full, name: 'Renamed', path: '/r', revision: 4 }, dash('b', 7)) });
     await saveDashboardDetails('a', { name: 'Renamed', path: '/r' });
@@ -434,7 +434,7 @@ describe('deleteDashboard', () => {
 
 describe('saveDashboardDetails with settings: one write (review M-2)', () => {
   it('the dialog\'s settings changes go inside the dashboard, in the same revision-checked PUT', async () => {
-    const full = dash('a', 3, { tabs: [{ id: 't', name: 'T', items: [] }], settings: { statusCheckTimeoutSeconds: 20 } });
+    const full = dash('a', 3, { tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [] }], settings: { statusCheckTimeoutSeconds: 20 } });
     config.set(makeConfig(full, dash('b', 7)));
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: doc({ ...full, revision: 4 }, dash('b', 7)) });
     await saveDashboardDetails('a', { settings: { statusChecksEnabled: false, statusCheckTimeoutSeconds: 20 } });
@@ -469,7 +469,7 @@ describe('resolveDashboardRoute (path first, then id)', () => {
   });
 
   it('resolves every dashboard (a free-layout Showcase included) to its v3 dashboard', () => {
-    const show = dash('s', 4, { path: '/showcase', tabs: [{ id: 'ft', name: 'Free', items: [] }] });
+    const show = dash('s', 4, { path: '/showcase', tabs: [{ id: 'ft', name: 'Free', stopsStatusChecks: false, items: [] }] });
     expect(resolveDashboardRoute('showcase', makeConfig(show))).toBe(show);
   });
 
@@ -510,7 +510,7 @@ describe('movedDashboardHref (a dashboard whose address changed while open)', ()
     config.set(one('/old'));
     config.set(one('/new place'));
     const now = get(config)!;
-    const d = resolveDashboardRoute('old', now)!;
+    const d = resolveDashboardRoute('old', now) as TreeDashboard;
     expect(d.id).toBe('m1');
     expect(movedDashboardHref('old', d)).toBe('/new%20place');
     expect(movedDashboardHref('new place', d)).toBeNull();
@@ -524,7 +524,7 @@ describe('movedDashboardHref (a dashboard whose address changed while open)', ()
 
 describe('saveDashboardDetails applies the dialog as the draft does (withLook)', () => {
   it('nothing changed: nothing is sent; header and background replace the stored ones', async () => {
-    const d = { id: 'w', name: 'W', path: '/w', revision: 3, header: { title: 'own', titleText: 'A' }, background: { kind: 'colour', color: '#111111' }, tabs: [] };
+    const d = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], id: 'w', name: 'W', path: '/w', revision: 3, header: { title: 'own', titleText: 'A' }, background: { kind: 'colour', color: '#111111' }, tabs: [] };
     config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [d] } as unknown as Config);
     vi.mocked(api.saveDashboardV3).mockClear();
     expect(await saveDashboardDetails('w', { name: 'W', path: '/w', header: { title: 'own', titleText: 'A' }, background: { color: '#111111', kind: 'colour' } })).toBe(false);

@@ -4,7 +4,7 @@
  * or copy to another dashboard is saved on both at once (the transfer endpoint), as for items.
  */
 import { get } from 'svelte/store';
-import type { FolderPart, LayoutDashboard, TreeItem, LayoutTab } from '$lib/types/layout';
+import type { FolderPart, TreeDashboard, TreeItem, TreeTab } from '$lib/types/layout';
 import { apply, beingEditedRefusal, dirty, refusedWhileBusy, session, undoToast } from '$lib/stores/editSession';
 import { findLayoutDashboard, layoutDoc } from '$lib/stores/config';
 import { clearTabSelection, liveTabSelection, selectTabsOnly } from '$lib/stores/nodeSelection';
@@ -26,7 +26,7 @@ const kids = (f: FolderPart | undefined): TreeItem[] => (Array.isArray(f?.items)
 const tabName = (t: { name?: string } | undefined) => t?.name || 'Untitled';
 
 /** These tabs of `d`, in the tab strip's order (ids not in `d` are dropped). */
-export function tabsOf(d: LayoutDashboard, ids: string[]): LayoutTab[] {
+export function tabsOf(d: TreeDashboard, ids: string[]): TreeTab[] {
   const want = new Set(ids);
   return d.tabs.filter((t) => want.has(t.id));
 }
@@ -38,7 +38,7 @@ export function theseTabs(tabs: { name?: string }[]): string {
 }
 
 /** Every tile and folder on these tabs, at any depth. */
-export function heldOnTabs(tabs: LayoutTab[]): { tiles: number; folders: number } {
+export function heldOnTabs(tabs: TreeTab[]): { tiles: number; folders: number } {
   let tiles = 0;
   let folders = 0;
   const walk = (list: TreeItem[]) => {
@@ -70,7 +70,7 @@ export function deleteTabsLabel(n: number): string {
  * The one confirm a Delete of tabs asks (pure): it names them (up to NAMES_SHOWN, then "and N
  * more") and counts what is on them, at any depth ("3 tabs, with 24 tiles and 5 folders").
  */
-export function describeTabDelete(d: LayoutDashboard, ids: string[]): { title: string; message: string; confirmText: string } {
+export function describeTabDelete(d: TreeDashboard, ids: string[]): { title: string; message: string; confirmText: string } {
   const tabs = tabsOf(d, ids);
   if (tabs.length === 0) throw new TreeOpError('Those tabs no longer exist.');
   const n = tabs.length;
@@ -189,7 +189,7 @@ export function duplicateTabs(ids: string[]): string[] {
 }
 
 /** `d` with copies of `tabs` (fresh ids) added at the end of its tab strip, for a size check (pure). */
-function withTabsAdded(d: LayoutDashboard, tabs: LayoutTab[]): LayoutDashboard {
+function withTabsAdded(d: TreeDashboard, tabs: TreeTab[]): TreeDashboard {
   return { ...d, tabs: [...d.tabs, ...tabs] };
 }
 
@@ -198,7 +198,7 @@ function withTabsAdded(d: LayoutDashboard, tabs: LayoutTab[]): LayoutDashboard {
  * (tabs per dashboard, items per dashboard), or null. A dashboard other than the one being edited
  * (`named`) is said by name. The server still decides.
  */
-export function tabLandingProblem(target: LayoutDashboard, tabs: LayoutTab[], opts: { named?: boolean } = {}): string | null {
+export function tabLandingProblem(target: TreeDashboard, tabs: TreeTab[], opts: { named?: boolean } = {}): string | null {
   const problem = boundsProblem(target, withTabsAdded(target, tabs));
   if (!problem || !opts.named) return problem;
   const name = `"${target.name || 'Untitled dashboard'}"`;

@@ -9,7 +9,7 @@
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import type { Background } from '$lib/types';
   import type { Header } from '$lib/generated/wire';
-  import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
+  import type { TreeDashboard, TreeTab } from '$lib/types/layout';
   import TabCanvas from './layout/TabCanvas.svelte';
   import BackgroundLayer from './background/BackgroundLayer.svelte';
   import PartyTime from './PartyTime.svelte';
@@ -58,7 +58,7 @@
   import { recentOn, recordTileOpen, RECENT_CONTEXT, type RecentContext } from '$lib/utils/recentTiles';
 
   // The route's dashboard: the stored v3 dashboard (every dashboard is editable).
-  let { dashboard }: { dashboard: LayoutDashboard } = $props();
+  let { dashboard }: { dashboard: TreeDashboard } = $props();
   let activeTabIndex = $state(0);
   // "Recently used" (per browser): every tile opened on this dashboard records here, the row's included.
   setContext<RecentContext>(RECENT_CONTEXT, { record: (tileId) => recordTileOpen(dashboard.id, tileId) });
@@ -71,7 +71,7 @@
   // Edit mode works on the edit session's DRAFT of this dashboard (Tenet 5):
   // every change below goes through editSession.apply, and nothing is saved
   // before Save.
-  const draft = $derived<LayoutDashboard | null>(
+  const draft = $derived<TreeDashboard | null>(
     editing && $session && $session.dashboardId === dashboard.id ? $session.draft : null
   );
 
@@ -121,8 +121,8 @@
   // "Add to HOPS" proposes the dashboard and tab this browser last showed (a per-browser convenience).
   $effect(() => writeLastViewed({ dashboardId: dashboard.id, ...(activeTabId ? { tabId: activeTabId } : {}) }));
   /** A tab the renderer can draw: it has a list of items. */
-  const drawable = (t: LayoutTab | undefined): t is LayoutTab => !!t && Array.isArray(t.items);
-  const draftTab = $derived<LayoutTab | undefined>(draft?.tabs.find((t) => t.id === activeTabId));
+  const drawable = (t: TreeTab | undefined): t is TreeTab => !!t && Array.isArray(t.items);
+  const draftTab = $derived<TreeTab | undefined>(draft?.tabs.find((t) => t.id === activeTabId));
 
   // A reload, entering edit mode, or any new tabs array keeps the ACTIVE TAB
   // ID, not its index: when the tab moved, follow it. An explicit index change

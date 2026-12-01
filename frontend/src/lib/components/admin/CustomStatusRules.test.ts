@@ -7,10 +7,10 @@ import { showOnDashboard } from '$lib/utils/showIt';
 import CustomStatusRules from './CustomStatusRules.svelte';
 import { config, configError } from '$lib/stores/config';
 import type { Config } from '$lib/types';
-import type { LayoutDashboard } from '$lib/types/layout';
+import type { TreeDashboard } from '$lib/types/layout';
 
 const dash = (children: unknown[]) =>
-  ({ id: 'd', name: 'Home', path: '/home', position: 0, revision: 1,  tabs: [{ id: 't', name: 'Main', items: children }] }) as unknown as LayoutDashboard;
+  ({ id: 'd', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [],  tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: children }] }) as unknown as TreeDashboard;
 const tile = (id: string, rules: object) => ({ kind: 'link', id, name: id.toUpperCase(), link: { url: `https://${id}.lan/`, ...rules } });
 const set = (...c: unknown[]) => config.set({ schemaVersion: 3, layoutVersion: 2, dashboards: [dash(c)] } as Config);
 

@@ -157,8 +157,8 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
 
   it('a narrow folder takes a larger contents size: no refusal in the dialog; Save grows the box to its new minimum', async () => {
     resetEditor();
-    setLayout([{ id: 'd1', name: 'Narrow', path: '/n', position: 0, revision: 1, tabs: [
-      { id: 't1', name: 'Main', items: [folder('nf', p(0, 0, 1, 1), [tile('q')])] }
+    setLayout([{ id: 'd1', name: 'Narrow', path: '/n', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [
+      { id: 't1', name: 'Main', stopsStatusChecks: false, items: [folder('nf', p(0, 0, 1, 1), [tile('q')])] }
     ] }]);
     startSession();
     await show({ kind: 'folder', id: 'nf'  });

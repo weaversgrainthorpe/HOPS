@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { copyBase, copyName, copyNames } from './copyName';
 import { copyNodes, duplicateNode, duplicateTab, moveNodes, pasteSnapshot } from './treeOps';
-import type { LayoutDashboard, TreeItem } from '../types/layout';
+import type { TreeDashboard, TreeItem } from '../types/layout';
 import copyNameCases from '../../../../backend/internal/api/testdata/copy_name_cases.json';
 
 // Task 31: one naming rule for every copy. Duplicate always says "(Copy)"; Paste and Copy only when
@@ -44,7 +44,7 @@ const tile = (id: string, name: string, x = 0, y = 0): TreeItem =>
   ({ kind: 'link', id, name, link: { url: 'http://x.invalid', statusCheck: false }, placement: { x, y, w: 4, h: 4 } }) as unknown as TreeItem;
 const inner = (id: string, name: string): TreeItem => ({ kind: 'link', id, name, link: { url: 'http://x.invalid', statusCheck: false } }) as unknown as TreeItem;
 
-function dash(): LayoutDashboard {
+function dash(): TreeDashboard {
   return {
     id: 'd', name: 'D', path: '/d', revision: 1,
     tabs: [
@@ -58,12 +58,12 @@ function dash(): LayoutDashboard {
             } as unknown as TreeItem
           ]
       },
-      { id: 't2', name: 'Two', items: [tile('z', 'Printer', 0, 0)] }
+      { id: 't2', name: 'Two', stopsStatusChecks: false, items: [tile('z', 'Printer', 0, 0)] }
     ]
-  } as LayoutDashboard;
+  } as TreeDashboard;
 }
-const ids = (d: LayoutDashboard) => new Set(JSON.stringify(d).match(/"id":"[^"]+"/g)!.map((s) => s.slice(6, -1)));
-const nameOf = (d: LayoutDashboard, id: string): string => {
+const ids = (d: TreeDashboard) => new Set(JSON.stringify(d).match(/"id":"[^"]+"/g)!.map((s) => s.slice(6, -1)));
+const nameOf = (d: TreeDashboard, id: string): string => {
   let out = '';
   const walk = (ns: TreeItem[]) => ns.forEach((n) => { if (n.id === id) out = n.name; if (n.kind === 'folder') walk(n.folder.items); });
   d.tabs.forEach((t) => walk(t.items));

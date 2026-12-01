@@ -8,10 +8,10 @@ import {
   minOpenFolderCells, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, REFERENCE_CELL_PX, folderMinCells, defaultFolderBox, tabSpan,
   NESTED_CHROME, NESTED_BAR_MIN_CELLS, FOLDER_SHAPES
 } from './geometry';
-import type { FolderItem, TreeItem, LayoutTab } from '../types/layout';
+import type { FolderItem, TreeItem, TreeTab } from '../types/layout';
 import { pagedFolder } from './inPlace';
 
-const tab: LayoutTab = { id: 't', name: 't', items: [] };
+const tab: TreeTab = { id: 't', name: 't', stopsStatusChecks: false, items: [] };
 const tile = (id: string, extra: Record<string, unknown> = {}): TreeItem =>
   ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...extra }) as unknown as TreeItem;
 
@@ -74,7 +74,7 @@ describe('minimisedPlacement: a minimised folder is a tile of its own size in it
 
 describe('free mode is gone', () => {
   it('planCanvas is grid (48 columns) or stacked, whatever the tab says', () => {
-    const legacy = { ...tab, layout: 'free', designWidth: 1280 } as unknown as LayoutTab;
+    const legacy = { ...tab, layout: 'free', designWidth: 1280 } as unknown as TreeTab;
     expect(planCanvas(1200)).toEqual({ kind: 'grid', cellPx: 1200 / ROOT_COLUMNS });
     expect(planCanvas(500)).toEqual({ kind: 'stacked', widthPx: 500 });
     expect(planCanvas(0)).toEqual({ kind: 'stacked', widthPx: 0 });
