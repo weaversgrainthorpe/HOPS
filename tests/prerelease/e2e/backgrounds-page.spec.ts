@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, choosePicture } from '../helpers';
+import { getCsrfToken, choosePicture, readDashboard, seedDashboard } from '../helpers';
+import type { Background, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Settings › Backgrounds (Tasks 45, 46, 48), in a real browser: upload a background, see it listed, put it on a
 // folder, see it listed under the background, its Locate goes there, Delete asks first and names the folder, and afterwards edit
@@ -12,43 +13,23 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 let made: { dashId?: string; pictureId?: string } = {};
 
-async function importWithFolder(page: Page, context: BrowserContext, p: string, pictureUrl: string, everywhere = false) {
+/** Seed a dashboard (the wire form, through seedDashboard) whose folder's background is `picture` (a pointer:
+ *  a built-in's "preset:<file>" or one of yours, "yours:<id>"); `everywhere`: the dashboard and the tab use it too. */
+async function importWithFolder(page: Page, context: BrowserContext, p: string, picture: string, everywhere = false) {
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `Home ${p}`, order: 0, path: `/${p}`, revision: 1,
-    // everywhere: the dashboard and the tab use the background too (three places).
-    ...(everywhere ? { background: { type: 'image', value: pictureUrl } } : {}),
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{
-      id: id('tab'), name: 'Media', order: 0,
-      ...(everywhere ? { background: { type: 'slideshow', images: [pictureUrl, '/presets/data-center.jpg'] } } : {}),
-      root: {
-        columns: 24, children: [{
-          id: id('folder'), kind: 'folder', name: 'Services', display: 'expanded', shape: 'rounded', showTitle: true,
-          size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 8, h: 6 },
-          background: { type: 'image', value: pictureUrl },
-          content: { children: [{
-            id: id('tile'), kind: 'tile', type: 'link', name: 'Inside', url: 'https://inside.example.lan/', icon: 'mdi:lan',
-            openMode: 'newtab', size: 'medium', order: 0
-          }] }
-        }]
-      }
+  const name = `Home ${p}`;
+  const tabs: WireTab[] = [{
+    id: id('tab'), name: 'Media',
+    ...(everywhere ? { background: { kind: 'slideshow', images: [picture, 'preset:data-center.jpg'] } as Background } : {}),
+    items: [{
+      id: id('folder'), kind: 'folder', name: 'Services', size: 'medium', placement: { x: 0, y: 0, w: 16, h: 12 },
+      folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', background: { kind: 'picture', picture },
+        items: [{ id: id('tile'), kind: 'link', name: 'Inside', icon: 'mdi:lan', size: 'medium', link: { url: 'https://inside.example.lan/', openMode: 'newtab' } }] }
     }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'bg-page.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.dashId = id('dash');
-  return { path: `/${p}`, name: dash.name, folderId: id('folder') };
+  }];
+  const d = await seedDashboard(page, context, name, `/${p}`, tabs, everywhere ? { background: { kind: 'picture', picture } } : {});
+  made.dashId = d.id;
+  return { path: d.path, name, folderId: id('folder'), dash: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -87,7 +68,7 @@ test('Settings › Backgrounds: upload, where used, Locate, Delete names the fol
   expect(url).toMatch(/^\/backgrounds\/[0-9a-f]+\.png$/);
 
   // Used on a folder: the place is listed under the background, by name, with Locate (Task 46).
-  const f = await importWithFolder(page, context, p, url!);
+  const f = await importWithFolder(page, context, p, `yours:${made.pictureId}`);
   await page.reload();
   await expect(row.locator('[data-used]')).toHaveText('used by 1 folder');
   const place = row.getByRole('list', { name: `Where ${pictureName} is used` }).getByRole('listitem');
@@ -163,7 +144,7 @@ test('Settings › Backgrounds: one toolbar, built-in backgrounds paged, listed 
 test('Settings › Backgrounds: a background used in three places at 1024 px and Extra large text, every place listed; at 720 px (the narrowest Settings) the buttons wrap under the name', async ({ page, context }) => {
   const p = `bgq${Date.now().toString(36)}`;
   const preset = '/presets/network-grid.jpg';
-  const f = await importWithFolder(page, context, p, preset, true);
+  const f = await importWithFolder(page, context, p, 'preset:network-grid.jpg', true);
   await page.setViewportSize({ width: 1024, height: 800 });
   await page.goto('/settings/backgrounds');
   await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('Dark server racks');
@@ -213,7 +194,7 @@ test("Settings › Backgrounds: Edit… on a folder place saves its new backgrou
   const p = `bge${Date.now().toString(36)}`;
   const from = '/presets/network-grid.jpg';
   const to = '/presets/data-center.jpg';
-  const f = await importWithFolder(page, context, p, from);
+  const f = await importWithFolder(page, context, p, 'preset:network-grid.jpg');
   await page.goto('/settings/backgrounds');
   const search = page.getByRole('searchbox', { name: 'Search', exact: true });
   await search.fill('Dark server racks');
@@ -229,9 +210,7 @@ test("Settings › Backgrounds: Edit… on a folder place saves its new backgrou
   await picker.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(picker).toBeHidden();
   // Saved on the server (no edit mode), and the place moved to its new background.
-  const cfg = await (await page.request.get('/api/config')).json();
-  const dash = cfg.dashboards.find((d: { id: string }) => d.id === `${p}-dash`);
-  expect(dash.tabs[0].root.children[0].background).toMatchObject({ type: 'image', value: to });
+  expect((await readDashboard(page, f.dash)).tabs[0].items[0].folder?.background).toMatchObject({ kind: 'picture', picture: 'preset:data-center.jpg' });
   await expect(place).toHaveCount(0);
   await search.fill('Patch panel cables');
   const dc = builtIn.locator(`:scope > li[data-bg-url="${to}"]`);
@@ -259,7 +238,7 @@ test("a background whose use couldn't be checked is refused by the server when i
   const row = page.getByRole('list', { name: 'Your backgrounds' }).locator(':scope > li').filter({ has: page.getByRole('button', { name: pictureName, exact: true }) });
   const url = await row.getAttribute('data-bg-url');
   made.pictureId = (await row.getAttribute('data-bg-id')) ?? undefined;
-  const f = await importWithFolder(page, context, p, url!);
+  const f = await importWithFolder(page, context, p, `yours:${made.pictureId}`);
 
   // Where backgrounds are used can't be read now (the delete's own server check still can).
   await page.route('**/api/backgrounds/usage', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Test: usage unreadable' }) }));
