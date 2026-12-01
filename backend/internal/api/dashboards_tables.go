@@ -204,6 +204,13 @@ func decodeWireDashboard(raw json.RawMessage) (*store.Dashboard, *apiError) {
 		slog.Warn("dashboard save: unreadable dashboard", "component", "dashboards", "error", err)
 		return nil, newAPIError(http.StatusBadRequest, "Not saved: HOPS couldn't read what this page sent; reload the page and try again.")
 	}
+	// A yes/no that is always stored, left out, is refused by name: never read as false (its absent and its false
+	// would both mean "hidden", while the table's own default is "shown").
+	if field, where, ok := store.MissingField(clean); ok {
+		slog.Warn("dashboard save: a required setting left out", "component", "dashboards", "field", field, "where", where)
+		return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: this page left out a setting HOPS needs (%q) "+
+			"on %s; reload the page, then make your change again.", field, where))
+	}
 	return &d, nil
 }
 

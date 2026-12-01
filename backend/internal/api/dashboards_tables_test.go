@@ -237,6 +237,10 @@ func TestTablesSaveRefusals(t *testing.T) {
 			itemByID(d, "e1")["link"].(map[string]any)["awayUrl"] = "javascript:alert(1)"
 			return nil
 		}, http.StatusBadRequest, `the tile "A" on the "Main" tab: its away address must start with http://`},
+		{"a folder that doesn't say whether its title shows", func(d map[string]any) any {
+			delete(itemByID(d, "g2")["folder"].(map[string]any), "showTitle")
+			return nil
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("showTitle") on the folder "Half1" on the "Main" tab; reload the page, then make your change again.`},
 		{"a folder below its minimum", func(d map[string]any) any {
 			itemByID(d, "g2")["placement"] = map[string]any{"x": 0, "y": 8, "w": 24, "h": 3}
 			return nil

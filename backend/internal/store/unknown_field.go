@@ -15,15 +15,27 @@ func UnknownField(raw []byte) (field, where string, ok bool) {
 	if json.Unmarshal(raw, &v) != nil {
 		return "", "", false
 	}
-	return unknownIn(v, reflect.TypeOf(Dashboard{}), "the dashboard", nil, nil)
+	return unknownIn(v, reflect.TypeOf(Dashboard{}), "the dashboard", nil, nil, false)
 }
 
-func unknownIn(v any, t reflect.Type, where string, tab, item map[string]any) (string, string, bool) {
+// MissingField finds the first field the model marks `wire:"required"` (a yes/no that is always stored, decision 5,
+// whose absent can't be told from false) that raw leaves out, and says where, as UnknownField does. A save that
+// leaves one out is refused: it is never read as false.
+func MissingField(raw []byte) (field, where string, ok bool) {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return "", "", false
+	}
+	return unknownIn(v, reflect.TypeOf(Dashboard{}), "the dashboard", nil, nil, true)
+}
+
+// unknownIn walks v as t: missing false finds a key t doesn't have; missing true, a required field v leaves out.
+func unknownIn(v any, t reflect.Type, where string, tab, item map[string]any, missing bool) (string, string, bool) {
 	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice {
 		if t.Kind() == reflect.Slice {
 			list, _ := v.([]any)
 			for _, x := range list {
-				if f, w, ok := unknownIn(x, t.Elem(), where, tab, item); ok {
+				if f, w, ok := unknownIn(x, t.Elem(), where, tab, item, missing); ok {
 					return f, w, ok
 				}
 			}
@@ -45,6 +57,13 @@ func unknownIn(v any, t reflect.Type, where string, tab, item map[string]any) (s
 	}
 	fields := map[string]reflect.Type{}
 	collect(t, fields)
+	if missing {
+		for _, name := range requiredOf(t) {
+			if _, ok := obj[name]; !ok {
+				return name, where, true
+			}
+		}
+	}
 	keys := make([]string, 0, len(obj))
 	for k := range obj {
 		keys = append(keys, k)
@@ -54,13 +73,28 @@ func unknownIn(v any, t reflect.Type, where string, tab, item map[string]any) (s
 		x := obj[k]
 		ft, known := fields[k]
 		if !known {
+			if missing {
+				continue // UnknownField's to say
+			}
 			return k, where, true
 		}
-		if f, w, ok := unknownIn(x, ft, where, tab, item); ok {
+		if f, w, ok := unknownIn(x, ft, where, tab, item, missing); ok {
 			return f, w, ok
 		}
 	}
 	return "", "", false
+}
+
+// requiredOf is t's JSON names of the fields tagged `wire:"required"`, in order.
+func requiredOf(t reflect.Type) []string {
+	var out []string
+	for i := 0; i < t.NumField(); i++ {
+		if f := t.Field(i); f.Tag.Get("wire") == "required" {
+			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // collect is t's JSON field names and types, embedded structs' included.

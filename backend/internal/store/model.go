@@ -129,7 +129,7 @@ type Folder struct {
 	TabPosition string    `json:"tabPosition,omitempty" ts:"TabPosition"`
 	// MinimisedIcon is the closed folder's picture.
 	MinimisedIcon     string      `json:"minimisedIcon,omitempty" ts:"FolderMinimisedIcon"`
-	ShowTitle         bool        `json:"showTitle"` // always stored (decision 5)
+	ShowTitle         bool        `json:"showTitle" wire:"required"` // always stored (decision 5): absent is refused, never read as false
 	StopsStatusChecks bool        `json:"stopsStatusChecks"`
 	Background        *Background `json:"background,omitempty"`
 	Items             []*Item     `json:"items"`
