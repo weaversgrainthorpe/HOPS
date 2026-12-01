@@ -1103,6 +1103,51 @@ def scan_local_only(root: Path, opts) -> Outcome:
     return Outcome(f, f"{len(files)} tracked files, .gitignore")
 
 
+
+# Where a binary file (a picture, a font, a packed icon set, a recorded test body) belongs: the folders that held
+# every tracked binary when the guard was added (`git ls-files --eol`, i/-text; owner, 2026-12-01). Anything else
+# not text (a built program above all, which also carries the build machine's paths) is refused.
+BINARY_FOLDERS = (
+    "backend/internal/assets/",            # dashboard icons, preset backgrounds
+    "backend/internal/iconsets/sets/",     # the packed icon sets
+    "backend/internal/iconnames/",         # the packed icon names
+    "backend/internal/icodecode/testdata/",
+    "backend/internal/discovery/testdata/",
+    "backend/internal/converters/testdata/",
+    "docs/screenshots/",
+    "frontend/static/",
+    "helper/cmd/hops-helper/winres/",
+    "scripts/presets/",                    # the presets' original photos
+)
+
+
+def is_binary_file(path: Path) -> bool:
+    """git's own test: a NUL byte in the first 8000 bytes."""
+    with open(path, "rb") as fh:
+        return b"\0" in fh.read(8000)
+
+
+def scan_no_binaries(root: Path, opts) -> Outcome:
+    try:
+        files = repo_files(root)
+    except RuntimeError as ex:
+        return Outcome(couldnt=str(ex))
+    f, binaries = [], 0
+    for rel in files:
+        p = root / rel
+        try:
+            binary = is_binary_file(p)
+        except OSError as ex:
+            return Outcome(couldnt=f"couldn't read {rel}: {ex}")
+        if not binary:
+            continue
+        binaries += 1
+        if not rel.replace(os.sep, "/").startswith(BINARY_FOLDERS):
+            f.append(Finding(rel, 0, "binary-outside-asset-folders",
+                             "a non-text file (a built program?) outside the folders for pictures, fonts and other "
+                             "shipped files: add it to .gitignore, or it doesn't belong in the repo"))
+    return Outcome(f, f"{len(files)} tracked and new files, {binaries} not text, {len(BINARY_FOLDERS)} allowed folders")
+
 WEAKENED = [
     ("focused-test", re.compile(r"\b(it|test|describe)\.only\(|\bfit\(|\bfdescribe\(")),
     ("skipped-test", re.compile(r"\b(it|test|describe)\.(skip|fixme|todo|skipIf|runIf)\(|\bxit\(|\bt\.Skip(f|Now)?\(")),
@@ -1843,6 +1888,14 @@ GUARDS: list[Guard] = [
           [("design/ not ignored", {".gitignore": "/.superpowers/\n"}, None)],
           [("both ignored", {".gitignore": "/design/\n/.superpowers/\n"}, None)],
           "design/ and .superpowers/ stay local: `git rm --cached` them."),
+    Guard("no-binaries", "RULES-FOR-AGENTS §8 (owner, 2026-12-01)", "tracked and new (not ignored) files",
+          "a binary inside an allowed folder that isn't a shipped file; a text file that is a build output",
+          scan_no_binaries,
+          [("a built program at the top of backend/", {"backend/twinsgen": "\x7fELF\x02\x01\x01\x00\x00\x00/home/x/build\n"}, None),
+           ("a picture outside the picture folders", {"frontend/src/lib/a.png": "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"}, None)],
+          [("an icon in an allowed folder", {"backend/internal/assets/dashboard-icons/png/a.png": "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"}, None),
+           ("a text file anywhere", {"backend/cmd/twinsgen/main.go": "package main\n"}, None)],
+          "Add the file to .gitignore (a build output), or take it out: it doesn't belong in the repo."),
     Guard("no-weakened-tests", "RULES-FOR-AGENTS §5", "test lines added by the change (staged, or since the last commit)",
           "a raised timeout; a weakened assertion", scan_weakened_tests,
           [("a focused test", {"canary.diff": "+++ b/frontend/src/a.test.ts\n@@ -1,0 +2,1 @@\n+it.only('x', () => {});\n"}, None),
