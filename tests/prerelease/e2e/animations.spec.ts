@@ -1,8 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, readDashboard, seedDashboard, seedShowcase, setSetting } from '../helpers';
+import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 import { recordWaapi, waapi, clearWaapi, waapiSettled, drawn, ran, reachedEnd, endedAtItsEnd, type WaapiRecord } from '../waapi';
 
 // Drop and merge animations, clearly visible (~500 ms).
@@ -16,78 +14,40 @@ import { recordWaapi, waapi, clearWaapi, waapiSettled, drawn, ran, reachedEnd, e
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
-type AnyNode = { id: string; kind: string; name?: string; display?: string; placement?: unknown; content?: { children: AnyNode[] } };
+type AnyNode = { id: string; kind: string; name?: string; placement?: unknown; folder?: { open?: boolean; items?: AnyNode[] } };
 
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, ...extra
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its corner.
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
 });
-const tile = (id: string, name: string, x: number, y: number): Child => kid(id, name, { placement: { x, y, w: 2, h: 2 } });
+const tile = (id: string, name: string, x: number, y: number): WireItem => kid(id, name, { placement: { x, y } });
 
 /** Tiles Tee, You and Vee in a row, and a minimised folder "Mini" (holding K1) below them. */
 async function importDash(page: Page, context: BrowserContext) {
   const p = `m6a${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `anim ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: [
-      tile(id('t'), 'Tee', 0, 0), tile(id('u'), 'You', 3, 0), tile(id('v'), 'Vee', 6, 0),
-      {
-        id: id('c'), kind: 'folder', name: 'Mini', display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium',
-        placement: { x: 0, y: 4, w: 6, h: 6 }, content: { children: [kid(id('k1'), 'K1')] }
-      }
-    ] } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'm6a.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id, prefix: p };
+  const tabs: WireTab[] = [{ id: id('tab'), name: 'Main', items: [
+    tile(id('t'), 'Tee', 0, 0), tile(id('u'), 'You', 6, 0), tile(id('v'), 'Vee', 12, 0),
+    { id: id('c'), kind: 'folder', name: 'Mini', size: 'medium', placement: { x: 0, y: 8, w: 12, h: 12 },
+      folder: { open: false, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('k1'), 'K1')] } }
+  ] }];
+  const d = await seedDashboard(page, context, `anim ${p}`, `/${p}`, tabs);
+  made.push(d.id);
+  return { path: d.path, id, prefix: p, dash: d.id };
 }
 
 type Mode = 'on' | 'off' | 'always';
-/** The bundled Showcase, every id prefixed so this copy never collides with another. */
+/** The bundled Showcase (the wire form, through seedShowcase), every id prefixed so this copy never collides with another. */
 async function showcase(page: Page, context: BrowserContext) {
-  const fixture = JSON.parse(fs.readFileSync(
-    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend/internal/configdoc/testdata/v3_showcase_export.json'), 'utf8'));
   const p = `m6s${Date.now().toString(36)}${(seq++).toString(36)}`;
-  const dash = fixture.config.dashboards[0];
-  const prefix = (n: { id: string; content?: { children: unknown[] }; root?: { children: unknown[] } }) => {
-    n.id = `${p}-${n.id}`;
-    for (const c of (n.content ?? n.root)?.children ?? []) prefix(c as typeof n);
-  };
-  prefix(dash);
-  for (const t of dash.tabs) prefix(t);
-  dash.path = `/${p}`;
-  dash.name = `anim showcase ${p}`;
-  const doc = { format: 'hops-export', schemaVersion: 3, exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'm6s.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id);
-  return { path: dash.path as string, id: (s: string) => `${p}-${s}`, prefix: p };
+  const sc = await seedShowcase(page, context, `anim showcase ${p}`, p);
+  made.push(sc.dash);
+  return { path: sc.path, id: sc.id, prefix: p, dash: sc.dash };
 }
 
-async function setAnimations(page: Page, context: BrowserContext, mode: Mode | boolean) {
+async function setAnimations(page: Page, _context: BrowserContext, mode: Mode | boolean) {
   const value = mode === true ? 'on' : mode === false ? 'off' : mode;
-  const r = await page.request.put('/api/settings/display.animations', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    data: { value }
-  });
-  expect(r.status(), await r.text()).toBe(200);
+  await setSetting(page, 'display.animations', value); // sends nothing when it is already so
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -248,15 +208,14 @@ async function saveDraft(page: Page) {
 
 /** The saved tab root with this dashboard's id prefix stripped and generated ids replaced by NEW. */
 async function savedShape(page: Page, dashId: string, prefix: string): Promise<unknown> {
-  const d = (await (await page.request.get('/api/config')).json()).dashboards.find((x: { id: string }) => x.id === dashId);
-  expect(d, 'the dashboard is saved').toBeTruthy();
+  const d = await readDashboard(page, dashId);
   const norm = (ns: AnyNode[]): unknown =>
     ns.map((n) => ({
       ...n,
       id: n.id.startsWith(`${prefix}-`) ? n.id.slice(prefix.length + 1) : 'NEW',
-      ...(n.content ? { content: { ...n.content, children: norm(n.content.children) } } : {})
+      ...(n.folder ? { folder: { ...n.folder, items: norm(n.folder.items ?? []) } } : {})
     }));
-  return norm(d.tabs[0].root.children);
+  return norm(d.tabs[0].items as AnyNode[]);
 }
 
 test.describe('drop and merge animations', () => {
@@ -446,13 +405,13 @@ test.describe('drop and merge animations', () => {
       await dropThenMerge(page, f);
       expect(anim(await animLog(page)).length > 0, `animations ${on ? 'played' : 'did not play'}`).toBe(on);
       await saveDraft(page);
-      shapes.push(await savedShape(page, f.id('dash'), f.prefix));
+      shapes.push(await savedShape(page, f.dash, f.prefix));
     }
     expect(shapes[0]).toEqual(shapes[1]);
     // And it is the expected edit: Tee inside Mini; You and Vee in a new folder.
     const root = shapes[0] as AnyNode[];
-    expect(root.find((n) => n.id === 'c')?.content?.children.map((n) => n.id)).toEqual(['k1', 't']);
-    expect(root.find((n) => n.id === 'NEW')?.content?.children.map((n) => n.id)).toEqual(['v', 'u']);
+    expect(root.find((n) => n.id === 'c')?.folder?.items?.map((n) => n.id)).toEqual(['k1', 't']);
+    expect(root.find((n) => n.id === 'NEW')?.folder?.items?.map((n) => n.id)).toEqual(['v', 'u']);
   });
 
   test('Global settings shows Animations as Off / On / Always, On by default, and no note on a device with motion', async ({ page }) => {
@@ -667,25 +626,25 @@ test.describe('items animate out of folders', () => {
       });
       expect(played > 0, `animations ${mode === 'on' ? 'played' : 'did not play'}`).toBe(mode === 'on');
       await saveDraft(page);
-      const d = (await (await page.request.get('/api/config')).json()).dashboards.find((x: { id: string }) => x.id === sc.id('sc-dash'));
+      const d = await readDashboard(page, sc.dash);
       const norm = (ns: AnyNode[]): unknown =>
         ns.map((n) => ({
           ...n,
           id: n.id.startsWith(`${sc.prefix}-`) ? n.id.slice(sc.prefix.length + 1) : 'NEW',
-          ...(n.content ? { content: { ...n.content, children: norm(n.content.children) } } : {})
+          ...(n.folder ? { folder: { ...n.folder, items: norm(n.folder.items ?? []) } } : {})
         }));
-      shapes.push(d.tabs.map((t: { root: { children: AnyNode[] } }) => norm(t.root.children)));
+      shapes.push(d.tabs.map((t) => norm(t.items as AnyNode[])));
     }
     expect(shapes[0]).toEqual(shapes[1]);
     // And it is the expected edit: L1 tile 1 and Level 2 on the Grid tab, L1 tile 2 in Six tiles, a
     // copy of L1 tile 3 in the Slideshow folder, Grand-child on the Folders tab, Child 1 in Nested sizes.
     const [grid, , folders] = shapes[0] as AnyNode[][];
     expect(grid.map((n) => n.id)).toEqual(expect.arrayContaining(['sc-l1-t1', 'sc-f-l2']));
-    expect(grid.find((n) => n.id === 'sc-f-six')!.content!.children.map((n) => n.id)).toContain('sc-l1-t2');
-    expect(grid.find((n) => n.id === 'sc-f-l1')!.content!.children.map((n) => n.id)).toEqual(['sc-l1-t3']);
-    expect(grid.find((n) => n.id === 'sc-f-slide')!.content!.children.map((n) => n.id)).toEqual(['sc-slide-1', 'sc-slide-2', 'NEW']);
+    expect(grid.find((n) => n.id === 'sc-f-six')!.folder!.items!.map((n) => n.id)).toContain('sc-l1-t2');
+    expect(grid.find((n) => n.id === 'sc-f-l1')!.folder!.items!.map((n) => n.id)).toEqual(['sc-l1-t3']);
+    expect(grid.find((n) => n.id === 'sc-f-slide')!.folder!.items!.map((n) => n.id)).toEqual(['sc-slide-1', 'sc-slide-2', 'NEW']);
     expect(folders.map((n) => n.id)).toContain('sc-f-nest-b');
-    expect(folders.find((n) => n.id === 'sc-f-nest')!.content!.children.map((n) => n.id)).toContain('sc-nesta-1');
+    expect(folders.find((n) => n.id === 'sc-f-nest')!.folder!.items!.map((n) => n.id)).toContain('sc-nesta-1');
   });
 
   /**
@@ -770,20 +729,20 @@ test.describe('items animate out of folders', () => {
       const added = anim(await animLog(page)).filter((e) => e.what === 'add').length;
       expect(added > 0, `animations ${mode === 'on' ? 'played' : 'did not play'}`).toBe(mode === 'on');
       await saveDraft(page);
-      const d = (await (await page.request.get('/api/config')).json()).dashboards.find((x: { id: string }) => x.id === sc.id('sc-dash'));
+      const d = await readDashboard(page, sc.dash);
       const norm = (ns: AnyNode[]): unknown =>
         ns.map((n) => ({
           ...n,
           id: n.id.startsWith(`${sc.prefix}-`) ? n.id.slice(sc.prefix.length + 1) : 'NEW',
-          ...(n.content ? { content: { ...n.content, children: norm(n.content.children) } } : {})
+          ...(n.folder ? { folder: { ...n.folder, items: norm(n.folder.items ?? []) } } : {})
         }));
-      shapes.push(d.tabs.map((t: { root: { children: AnyNode[] } }) => norm(t.root.children)));
+      shapes.push(d.tabs.map((t) => norm(t.items as AnyNode[])));
       expect(errors).toEqual([]);
     }
     expect(shapes[0]).toEqual(shapes[1]);
     const [grid, sizes] = shapes[0] as AnyNode[][];
     expect(sizes.map((n) => n.id), 'the tile is on the Sizes tab').toContain('sc-l1-t1');
-    expect(grid.find((n) => n.id === 'sc-f-l1')!.content!.children.map((n) => n.id)).not.toContain('sc-l1-t1');
+    expect(grid.find((n) => n.id === 'sc-f-l1')!.folder!.items!.map((n) => n.id)).not.toContain('sc-l1-t1');
   });
 
   test('grabbing the just-landed item mid-animation stops it: the item is visible (opacity 1) and drags', async ({ page, context }) => {
