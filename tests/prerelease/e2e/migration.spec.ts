@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, readDashboard, seedDashboard } from '../helpers';
+import { READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Dashboard as WireDashboard, type Item as WireItem, type Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 // THE page model (the app's own pure geometry), so a page's size is asserted, not guessed.
 import { folderPaging, openFolderContentBox } from '../../../frontend/src/lib/layout/geometry';
 
@@ -85,32 +86,36 @@ async function reachable(page: Page, folderId: string): Promise<string[]> {
   return seen;
 }
 
+/** Store the folder's box at w x h through a save (the wire form, as the editor sends it). */
 async function putFolderBox(page: Page, context: BrowserContext, dashId: string, folderId: string, w: number, h: number) {
-  const cfg = await (await page.request.get('/api/config')).json();
-  const dash = cfg.dashboards.find((d: { id: string }) => d.id === dashId);
-  const folder = dash.tabs[0].root.children.find((n: { id: string }) => n.id === folderId);
-  folder.placement = { ...folder.placement, w, h };
+  const dash = { ...(await readDashboard(page, dashId)) } as Record<string, unknown> & WireDashboard;
+  for (const k of WIRE_DASHBOARD_ANSWER_ONLY) delete (dash as Record<string, unknown>)[k];
+  const folder = dash.tabs[0].items.find((n) => n.id === folderId)!;
+  folder.placement = { ...folder.placement!, w, h };
   const r = await page.request.put(`/api/dashboards/${encodeURIComponent(dashId)}`, {
     headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    data: { schema: 3, dashboard: dash, revision: dash.revision, layoutVersion: 3 }
+    data: { format: READ_FORMAT, dashboard: dash, revision: dash.revision }
   });
   expect(r.status(), await r.text()).toBe(200);
 }
+
+/** The converted folder, as the server sends it (the wire form). */
+const folderOf = (dash: WireDashboard, folderId: string): WireItem => dash.tabs[0].items.find((n) => n.id === folderId)!;
 
 for (const width of [1280, 1024]) {
   test(`a converted full-row group at ${width}px: its box is its placement, every item is reachable, nothing clipped`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 900 });
     const f = await importV2(page, context);
-    const folder = f.dash.tabs[0].root.children.find((n: { id: string }) => n.id === f.folderId);
-    expect(folder.placement.w * folder.placement.h, 'converted box').toBeGreaterThan(0);
+    const folder = folderOf(f.dash, f.folderId);
+    expect(folder.placement!.w! * folder.placement!.h!, 'converted box').toBeGreaterThan(0);
     await page.goto(f.path);
     const node = page.locator(`.tab-canvas [data-node-id="${f.folderId}"]`).first();
     await expect(node).toBeVisible();
     // Minor 6: the open box is placement x cell (one geometry source).
     const cell = (await box(page.locator('.tab-canvas'))).width / 48;
     const nb = await box(node);
-    expect(Math.abs(nb.width - folder.placement.w * cell), 'open box width = w x cell').toBeLessThanOrEqual(1);
-    expect(Math.abs(nb.height - folder.placement.h * cell), 'open box height = h x cell').toBeLessThanOrEqual(1);
+    expect(Math.abs(nb.width - folder.placement!.w! * cell), 'open box width = w x cell').toBeLessThanOrEqual(1);
+    expect(Math.abs(nb.height - folder.placement!.h! * cell), 'open box height = h x cell').toBeLessThanOrEqual(1);
     await expect(node.locator('[data-folder-too-small]')).toHaveCount(0);
     expect((await reachable(page, f.folderId)).sort()).toEqual([...f.itemIds].sort());
   });
@@ -125,15 +130,15 @@ for (const width of [1280, 1024]) {
     await page.goto(f.path);
     const node = page.locator(`.tab-canvas [data-node-id="${f.folderId}"]`).first();
     await expect(node).toBeVisible();
-    const folder = f.dash.tabs[0].root.children.find((n: { id: string }) => n.id === f.folderId);
+    const folder = folderOf(f.dash, f.folderId);
     const cell = (await box(page.locator('.tab-canvas'))).width / 48;
     const nb = await box(node);
     expect(Math.abs(nb.width - 48 * cell), 'box width = 48 x cell').toBeLessThanOrEqual(1);
     expect(Math.abs(nb.height - 12 * cell), 'box height = 12 x cell').toBeLessThanOrEqual(1);
     // A converted group's look (Rounded, or Flat for a v2 folder-style group) sets its content inset.
     const want = folderPaging(
-      openFolderContentBox({ widthPx: 48 * cell, heightPx: 12 * cell }, folder.shape, folder.tabPosition),
-      folder.contentSize, cell, f.itemIds.length, 0
+      openFolderContentBox({ widthPx: 48 * cell, heightPx: 12 * cell }, folder.folder!.shape, folder.folder!.tabPosition),
+      folder.folder!.contentSize, cell, f.itemIds.length, 0
     );
     expect(want.pageBar, 'the 30 items need more than one page').toBe(true);
     expect(want.pages).toBeGreaterThan(1);
@@ -147,14 +152,23 @@ for (const width of [1280, 1024]) {
 }
 
 test('a box below its minimum is refused on save, naming the folder and both sizes', async ({ page, context }) => {
-  const f = await importV2(page, context);
-  const cfg = await (await page.request.get('/api/config')).json();
-  const dash = cfg.dashboards.find((d: { id: string }) => d.id === f.dash.id);
-  const folder = dash.tabs[0].root.children.find((n: { id: string }) => n.id === f.folderId);
-  folder.placement = { ...folder.placement, w: 48, h: 3 };
-  const r = await page.request.put(`/api/dashboards/${encodeURIComponent(f.dash.id)}`, {
+  // The refusal is the save's, whatever made the folder: seeded straight in the wire form.
+  const p = `m5r${Date.now().toString(36)}${(seq++).toString(36)}`;
+  const items: WireItem[] = Array.from({ length: N }, (_, i) => ({
+    id: `${p}-e${i}`, kind: 'link', name: `Item ${i}`, icon: 'mdi:lan', link: { url: `https://item${i}.example.lan/` }
+  }));
+  const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [
+    { id: `${p}-row`, kind: 'folder', name: 'Row', placement: { x: 0, y: 0, w: 48, h: 12 }, folder: { open: true, shape: 'rounded', items } }
+  ] }];
+  const d = await seedDashboard(page, context, `migration ${p}`, `/${p}`, tabs);
+  made.push(d.id);
+  const dash = { ...(await readDashboard(page, d.id)) } as Record<string, unknown> & WireDashboard;
+  for (const k of WIRE_DASHBOARD_ANSWER_ONLY) delete (dash as Record<string, unknown>)[k];
+  const folder = dash.tabs[0].items[0];
+  folder.placement = { ...folder.placement!, w: 48, h: 3 };
+  const r = await page.request.put(`/api/dashboards/${encodeURIComponent(d.id)}`, {
     headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    data: { schema: 3, dashboard: dash, revision: dash.revision, layoutVersion: 3 }
+    data: { format: READ_FORMAT, dashboard: dash, revision: dash.revision }
   });
   expect(r.status()).toBe(400);
   const msg = (await r.json()).error as string;

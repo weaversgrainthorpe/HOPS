@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, readDashboard, seedDashboard } from '../helpers';
+import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Task 115: a built-in icon that comes in a light and a dark version is drawn in the one that shows up
 // against what is behind it: a tile's colour (changed in Edit tile, it switches at once), and the
@@ -9,24 +10,15 @@ const D = '/api/icons/dashboard/';
 let seq = 0;
 const made: string[] = [];
 
-async function importDash(page: Page, context: BrowserContext, tile: Record<string, unknown>) {
+/** Seed one Medium link tile (the wire form, through seedDashboard), with `tile`'s fields over the defaults. */
+async function importDash(page: Page, context: BrowserContext, tile: Partial<WireItem>) {
 	const p = `iv${Date.now().toString(36)}${(seq++).toString(36)}`;
-	const dash = {
-		id: `${p}-dash`, name: `Icon versions ${p}`, order: 0, path: `/${p}`, revision: 1,
-		settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-		tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [
-			{ id: `${p}-t1`, kind: 'tile', type: 'link', name: 'Git', url: 'https://git.example.lan/', openMode: 'newtab', size: 'medium', order: 0,
-				placement: { x: 0, y: 0, w: 2, h: 2 }, ...tile }
-		] } }]
-	};
-	const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-	const r = await page.request.post('/api/config/import', {
-		headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-		multipart: { file: { name: 'iv.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-	});
-	expect(r.status(), await r.text()).toBe(200);
-	made.push(dash.id);
-	return { path: `/${p}`, tileId: `${p}-t1`, dashId: dash.id };
+	const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [
+		{ id: `${p}-t1`, kind: 'link', name: 'Git', placement: { x: 0, y: 0 }, link: { url: 'https://git.example.lan/', openMode: 'newtab' }, ...tile }
+	] }];
+	const d = await seedDashboard(page, context, `Icon versions ${p}`, `/${p}`, tabs);
+	made.push(d.id);
+	return { path: d.path, tileId: `${p}-t1`, dashId: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -51,7 +43,7 @@ test.describe('built-in icons use their light or dark version', () => {
 	});
 
 	test('a dark tile draws github-light; changing it to a light colour draws github; the stored name stays', async ({ page, context }) => {
-		const f = await importDash(page, context, { color: '#000000', iconUrl: `${D}github.svg` });
+		const f = await importDash(page, context, { color: '#000000', icon: 'app:github' });
 		await page.goto(f.path);
 		const img = page.locator(`.tab-canvas [data-node-id="${f.tileId}"] .icon-backing img`);
 		await expect(img).toBeVisible();
@@ -69,15 +61,13 @@ test.describe('built-in icons use their light or dark version', () => {
 
 		await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
 		await expect.poll(async () => {
-			const c = await (await page.request.get('/api/config')).json();
-			const d = c.dashboards.find((x: { id: string }) => x.id === f.dashId);
-			const t = d.tabs[0].root.children[0];
-			return `${t.color} ${t.iconUrl}`;
-		}).toBe(`#ffffff ${D}github.svg`);
+			const t = (await readDashboard(page, f.dashId)).tabs[0].items[0];
+			return `${t.color} ${t.icon}`;
+		}).toBe('#ffffff app:github'); // the stored pointer never changes; only the drawn version does
 	});
 
 	test('the other version can\'t be loaded (as offline, not kept): the chosen icon shows, never a broken picture', async ({ page, context }) => {
-		const f = await importDash(page, context, { color: '#000000', iconUrl: `${D}github.svg` });
+		const f = await importDash(page, context, { color: '#000000', icon: 'app:github' });
 		await page.route(/\/api\/icons\/dashboard\/github-light\.svg/, (r) => r.abort());
 		await page.goto(f.path);
 		const img = page.locator(`.tab-canvas [data-node-id="${f.tileId}"] .icon-backing img`);
