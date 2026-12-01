@@ -519,3 +519,60 @@ func TestTablesViewerVisibilityFollowsTheSave(t *testing.T) {
 func fmtNum(f float64) string {
 	return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%f", f), "0"), ".")
 }
+
+// The dashboard's own settings, as the editor's status-check hints and the Blocked status checks report read them
+// (GET /api/dashboards/{id}/settings, statusCheckBase.ts), come from the tables: after a Save that turns its
+// status checks off they say off; after a Save that clears it they follow the global setting again; and a
+// dashboard made after the upgrade (never in the old copy) answers too (review of 3.2b piece 1, #1).
+func TestTablesSettingsGateFollowsTheSave(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	oldDoc := storedDocJSON(t, r.db)
+	gate := func(id string) (any, any, any) {
+		t.Helper()
+		code, s, _ := getJSON(t, h, "/api/dashboards/"+id+"/settings", session)
+		if code != http.StatusOK {
+			t.Fatalf("settings of %s: %d %v", id, code, s)
+		}
+		ov, _ := s["overrides"].(map[string]any)
+		eff, _ := s["effective"].(map[string]any)
+		return ov["statusChecksEnabled"], eff["statusChecksEnabled"], s["revision"]
+	}
+	save := func(id string, settings map[string]any) any {
+		t.Helper()
+		d := wireOf(t, h, session, id)
+		if settings == nil {
+			delete(d, "settings")
+		} else {
+			d["settings"] = settings
+		}
+		code, body := send(t, h, http.MethodPut, "/api/dashboards/"+id, saveBody(d, d["revision"]), session, csrf)
+		if code != http.StatusOK {
+			t.Fatalf("save %s: %d %v", id, code, body)
+		}
+		return body["revision"]
+	}
+	rev := save("d1", map[string]any{"statusChecksEnabled": false})
+	if own, eff, got := gate("d1"); own != false || eff != false || got != rev {
+		t.Fatalf("after turning checks off: own %v, effective %v, revision %v (saved %v)", own, eff, got, rev)
+	}
+	rev = save("d1", nil)
+	if own, eff, got := gate("d1"); own != nil || eff != true || got != rev {
+		t.Fatalf("after clearing: own %v, effective %v, revision %v (saved %v)", own, eff, got, rev)
+	}
+	code, made := send(t, h, http.MethodPost, "/api/dashboards", map[string]any{"name": "New", "path": "/new"}, session, csrf)
+	if code != http.StatusOK {
+		t.Fatalf("create: %d %v", code, made)
+	}
+	id, _ := made["id"].(string)
+	if own, eff, _ := gate(id); own != nil || eff != true {
+		t.Fatalf("a dashboard made after the upgrade: own %v, effective %v", own, eff)
+	}
+	rev = save(id, map[string]any{"statusChecksEnabled": false})
+	if own, eff, got := gate(id); own != false || eff != false || got != rev {
+		t.Fatalf("a new dashboard turned off: own %v, effective %v, revision %v", own, eff, got)
+	}
+	if storedDocJSON(t, r.db) != oldDoc {
+		t.Fatal("the old code's copy was written")
+	}
+}

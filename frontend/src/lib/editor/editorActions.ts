@@ -432,7 +432,8 @@ export function withNodeEdit(d: LayoutDashboard, id: string, edited: Partial<Lay
 /**
  * A wide note after its dialog was saved (Task 108): its height follows its text, so it is given the rows
  * its new text, icon or shape needs at its width (noteFit.noteFitRows at this screen's cell; neighbours pushed aside, as a resize does). Made a
- * link or SSH tile, it is its Size's square again. Unchanged otherwise. Throws TreeOpError when there is no room.
+ * link or SSH tile, it is its Size's square again. Unchanged otherwise. Throws TreeOpError when it can't be placed
+ * (it has gone, say).
  */
 function refitWideNote(d: LayoutDashboard, id: string): LayoutDashboard {
   const n = findIn(d, id);
@@ -487,9 +488,9 @@ export function editFolder(
 const LOOK_KEYS = ['contentSize', 'itemSizing', 'size', 'shape', 'tabPosition'];
 
 /**
- * Why folder `id` can't take look `shape` (and `tabPosition`), or null: an unknown name, or its open
- * box can't grow to the minimum on its tab. The trial run of the very op editFolder runs;
- * the dialog shows it.
+ * Why folder `id` can't take look `shape` (and `tabPosition`), or null: an unknown name, or the folder
+ * has gone. Its open box always grows to the new minimum (a tab has room across for any folder). The trial
+ * run of the very op editFolder runs; the dialog shows it.
  */
 export function shapeProblem(d: LayoutDashboard, id: string, shape: unknown, tabPosition?: unknown): string | null {
   try {
@@ -503,8 +504,9 @@ export function shapeProblem(d: LayoutDashboard, id: string, shape: unknown, tab
 }
 
 /**
- * Why folder `id` can't take contents size `contentSize` (its open box can't grow to the new smallest
- * box on its tab), or null. The trial run of the very op editFolder runs; the dialog shows it.
+ * Why folder `id` can't take contents size `contentSize` (the folder has gone), or null. Its open box always
+ * grows to the new smallest box (a tab has room across for any folder). The trial run of the very op
+ * editFolder runs; the dialog shows it.
  */
 export function contentSizeProblem(d: LayoutDashboard, id: string, contentSize: unknown): string | null {
   try {
@@ -557,8 +559,9 @@ export function forgetMovedOutFolders(before: LayoutDashboard, ids: string[], to
 
 /**
  * "Extract and delete" on a folder: every item inside it moves to the folder's own container, then the
- * emptied folder is deleted — one undo step, no confirm (nothing is lost). All or nothing: when there
- * is no room the draft is untouched and a toast says why. The items fly out as one, then the folder goes.
+ * emptied folder is deleted — one undo step, no confirm (nothing is lost). All or nothing: when it is
+ * refused (an empty folder, or one gone) the draft is untouched and a toast says why. The items fly out as
+ * one, then the folder goes.
  */
 export function extractAndDelete(id: string): boolean {
   const d = currentDraft();
@@ -635,7 +638,7 @@ export function setDisplay(id: string, display: FolderNode['display']): boolean 
 /**
  * "Make this folder big enough": a folder stored below its smallest open box (imported, converted, or saved
  * before the minimum) grown to it, neighbours pushed aside by the push-aside rules — one undo step, the same
- * growth path as a contents-size change (fitFolderMinimum); no room: toasted with the reason.
+ * growth path as a contents-size change (fitFolderMinimum); a refusal (the folder gone) is toasted with its reason.
  */
 export function makeFolderBigEnough(id: string): boolean {
   return apply('Make folder big enough', (dd) => fitFolderMinimum(dd, id));

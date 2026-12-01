@@ -1,5 +1,5 @@
-// A tile's Small/Medium/Large: on a tab it sets the space the tile takes (Small 1 x 1,
-// Medium 2 x 2, Large 4 x 4 of the 24-column grid); inside a folder the tile shows the folder's
+// A tile's Small/Medium/Large: on a tab it sets the space the tile takes (Small 2 x 2,
+// Medium 4 x 4, Large 8 x 8 of the 48-column grid); inside a folder the tile shows the folder's
 // contents size, and its own size is kept for when it goes back to a tab. There is no "Custom".
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { get } from 'svelte/store';
@@ -69,6 +69,16 @@ describe('sizeTarget (push, right-edge shift; inside a folder nothing moves)', (
 });
 
 describe('editNode with a picked size: one undo step', () => {
+  it('a refused size changes nothing and says why (never silent): the tile was deleted meanwhile', () => {
+    const err = vi.spyOn(toast, 'error');
+    withRoot([tile('b', p(2, 0))]); // the dialog was open on tile a, which is no longer there
+    const before = draft();
+    expect(editNode('a', { name: 'Big' } as Partial<TileNode>, { size: 'large' })).toBe(false);
+    expect(draft()).toBe(before);
+    expect(get(session)!.undo).toHaveLength(0);
+    expect(err).toHaveBeenCalledWith(expect.stringMatching(/no longer on this dashboard/));
+  });
+
   it('Save with Large: the fields, the 8 x 8 span and the push are ONE undo step; Undo restores all', () => {
     const before = draft();
     expect(editNode('a', { name: 'Big', size: 'large' } as Partial<TileNode>, { size: 'large' })).toBe(true);

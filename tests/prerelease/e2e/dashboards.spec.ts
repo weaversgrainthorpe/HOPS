@@ -327,8 +327,8 @@ test('the Dashboards list orders the dashboards like Tab order: moves are unsave
   const b = uniqueName('Order B');
   await createDashboardViaUI(page, a, undefined, made);
   await createDashboardViaUI(page, b, undefined, made);
-  const ids = async () => ((await (await page.request.get('/api/config')).json()).dashboards as { id: string; name: string; order: number; adminOnly?: boolean }[])
-    .sort((x, y) => x.order - y.order);
+  const ids = async () => ((await (await page.request.get('/api/config')).json()).dashboards as { id: string; name: string; position: number; adminOnly?: boolean }[])
+    .sort((x, y) => x.position - y.position);
   const before = await ids();
   const put = async (order: string[]) => {
     const r = await page.request.put('/api/dashboards/order', { headers: { 'X-CSRF-Token': await getCsrfToken(context) }, data: { order } });
@@ -437,8 +437,8 @@ test('the narrowest Settings (720 px): the Dashboards list moves dashboards with
 test('Duplicate makes a whole copy right after the original, names it, says its path, outlines it and offers Open', async ({ page }) => {
   const name = uniqueName('Dup src');
   await createDashboardViaUI(page, name, undefined, made);
-  type D = { id: string; name: string; path: string; order: number; tabs: { id: string; name: string; root: { children: unknown[] } }[] };
-  const all = async () => ((await (await page.request.get('/api/config')).json()).dashboards as D[]).sort((x, y) => x.order - y.order);
+  type D = { id: string; name: string; path: string; position: number; tabs: { id: string; name: string }[] };
+  const all = async () => ((await (await page.request.get('/api/config')).json()).dashboards as D[]).sort((x, y) => x.position - y.position);
   const src = (await all()).find((d) => d.name === name)!;
   await openSettings(page);
   await page.getByRole('button', { name: `Duplicate ${name}` }).click();

@@ -39,7 +39,8 @@ const (
 	ChangeClamped = "clamped"
 	// ChangeRounded: a number that must be whole, rounded.
 	ChangeRounded = "rounded"
-	// ChangeColourWritten: a colour written another way (capitals, spaces), now in HOPS's one way.
+	// ChangeColourWritten: a colour written another way (capitals, spaces), now in HOPS's one way; or (reason
+	// colour-filled) a colour background's empty colour filled with the colour it showed.
 	ChangeColourWritten = "colour-written"
 	// ChangeColourDropped: a colour HOPS can't read, removed.
 	ChangeColourDropped = "colour-dropped"

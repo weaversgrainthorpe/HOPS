@@ -649,12 +649,12 @@ func (x *rd) int(k, table, column string) *int {
 	return &i
 }
 
-// colour is key's colour in HOPS's one way (#rgb or #rrggbb, lower case): written another way it is
-// rewritten (listed); one HOPS can't read is removed (listed).
 // colourShownForNone is the colour HOPS 3.0 to 3.2 drew for a colour background with no colour (dark slate,
 // BackgroundLayer.svelte), chosen for it at the upgrade so it looks the same.
 const colourShownForNone = "#1e293b"
 
+// colour is key's colour in HOPS's one way (#rgb or #rrggbb, lower case): written another way it is
+// rewritten (listed); one HOPS can't read is removed (listed).
 func (x *rd) colour(k string) string { return x.colourOf(k, x.text(k)) }
 
 func (x *rd) colourOf(k, s string) string {

@@ -1154,7 +1154,6 @@ export interface DashboardSettingsResponse {
   revision: number;
 }
 
-/** Changes to a dashboard's own settings: absent key = unchanged, null = reset to inherit. */
 /** The Edit dashboard dialog's changes to the dashboard's own settings: absent = unchanged, null = back to following the global one. */
 export type SettingsChanges = Partial<Record<keyof DashSettings, number | boolean | null>>;
 

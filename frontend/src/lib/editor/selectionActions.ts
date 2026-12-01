@@ -165,7 +165,7 @@ export function makeFolderFromSelection(ids: string[], opts: { viewedTabId?: str
   const tabName = d.tabs.find((t) => t.id === landsOn)?.name;
   const where = !elsewhere ? '' : tabName ? ` on the "${tabName}" tab` : ' on another tab';
   let folderId: string | null = null;
-  // A refusal (too deep, no room, gone) is toasted by apply with its reason.
+  // A refusal (too deep, gone) is toasted by apply with its reason.
   // Its Undo brings the items back ticked, as a move's Undo does.
   const done = apply('Make a folder', (dd) => {
     const r = groupIntoNewFolder(dd, targets, documentIds());
