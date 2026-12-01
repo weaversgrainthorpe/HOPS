@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures';
-import { getCsrfToken, deleteDashboardsNamed, setUsableWidth } from '../helpers';
+import { getCsrfToken, deleteDashboardsNamed, setUsableWidth, seedDashboard } from '../helpers';
+import type { Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Settings › Icons, in a REAL browser and server: upload (one and several), rename, recategorise,
 // delete (an icon in use lists its places first), the user's categories (Manage categories), search, the sidebar
@@ -170,20 +171,12 @@ test.describe('Settings › Icons', () => {
 		const icon = await apiUpload(page, name);
 		const p = `icn${tag()}`;
 		const dashName = `Icons e2e ${p}`;
-		const dash = {
-			id: `${p}-dash`, name: dashName, order: 0, path: `/${p}`, revision: 1,
-			settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-			tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [
-				{ id: `${p}-t1`, kind: 'tile', type: 'link', name: 'Synthetic tile', url: 'https://synthetic.example.lan/', iconUrl: icon.url,
-					openMode: 'newtab', size: 'small', order: 0, placement: { x: 0, y: 0, w: 1, h: 1 } }
-			] } }]
-		};
-		const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-		const r = await page.request.post('/api/config/import', {
-			headers: await csrf(page),
-			multipart: { file: { name: 'icons.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-		});
-		expect(r.status(), await r.text()).toBe(200);
+		// The tile points at the uploaded icon (the wire form: "yours:<id>").
+		const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [
+			{ id: `${p}-t1`, kind: 'link', name: 'Synthetic tile', icon: `yours:${icon.id}`, size: 'small', placement: { x: 0, y: 0 },
+				link: { url: 'https://synthetic.example.lan/', openMode: 'newtab' } }
+		] }];
+		await seedDashboard(page, page.context(), dashName, `/${p}`, tabs);
 		madeDashes.push(dashName);
 
 		await openIcons(page);
@@ -237,20 +230,12 @@ test.describe('Settings › Icons', () => {
 		const p = `icp${tag()}`;
 		const dashName = `Icons e2e ${p}`;
 		const tileId = `${p}-t1`;
-		const dash = {
-			id: `${p}-dash`, name: dashName, order: 0, path: `/${p}`, revision: 1,
-			settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-			tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [
-				{ id: tileId, kind: 'tile', type: 'link', name: 'Placed tile', url: 'https://placed.example.lan/', iconUrl: icon.url,
-					openMode: 'newtab', size: 'small', order: 0, placement: { x: 0, y: 0, w: 1, h: 1 } }
-			] } }]
-		};
-		const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-		const r = await page.request.post('/api/config/import', {
-			headers: await csrf(page),
-			multipart: { file: { name: 'icons.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-		});
-		expect(r.status(), await r.text()).toBe(200);
+		// The tile points at the uploaded icon (the wire form: "yours:<id>").
+		const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [
+			{ id: tileId, kind: 'link', name: 'Placed tile', icon: `yours:${icon.id}`, size: 'small', placement: { x: 0, y: 0 },
+				link: { url: 'https://placed.example.lan/', openMode: 'newtab' } }
+		] }];
+		await seedDashboard(page, page.context(), dashName, `/${p}`, tabs);
 		madeDashes.push(dashName);
 
 		await openIcons(page);
