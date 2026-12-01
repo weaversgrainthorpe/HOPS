@@ -1,8 +1,7 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, readDashboard, seedDashboard } from '../helpers';
+import readCases from '../../../backend/internal/api/testdata/read_cases.generated.json' with { type: 'json' };
+import type { Dashboard as WireDashboard, Folder, Item as WireItem, Placement, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Consistency acceptance.
 // "One view, one code base, one approach per thing": in a REAL browser, at 1280 and 1920 px, within
@@ -18,45 +17,29 @@ import { getCsrfToken } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
 type Box = { x: number; y: number; width: number; height: number };
-type AnyNode = { id: string; size?: string; placement?: unknown; content?: { children: AnyNode[] } };
+type AnyNode = { id: string; size?: string; placement?: Partial<Placement>; folder?: { items?: AnyNode[] } };
 
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, ...extra
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// corner (its size sets its span); a folder's items are an ordered list with no placements.
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium',
+  link: { url: `https://${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}.example.lan/`, openMode: 'newtab' }, ...extra
 });
-const SPAN: Record<string, number> = { small: 1, medium: 2, large: 4 };
-const tile = (id: string, name: string, x: number, y: number, size: 'small' | 'medium' | 'large' = 'medium'): Child =>
-  kid(id, name, { size, placement: { x, y, w: SPAN[size], h: SPAN[size] } });
-const folder = (id: string, name: string, box: { x: number; y: number; w: number; h: number }, children: Child[], extra: Child = {}): Child => ({
-  id, kind: 'folder', name, display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-  placement: box, content: { children }, ...extra
+const tile = (id: string, name: string, x: number, y: number, size: 'small' | 'medium' | 'large' = 'medium'): WireItem =>
+  kid(id, name, { size, placement: { x, y } });
+const folder = (id: string, name: string, box: Required<Placement>, items: WireItem[], part: Partial<Folder> = {}): WireItem => ({
+  id, kind: 'folder', name, size: 'medium', placement: box,
+  folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items, ...part }
 });
 
-/** Import one dashboard (stored form, layoutVersion 2, one Main tab). */
-async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[]) {
+/** Seed one dashboard with one Main tab. */
+async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `m5c${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `consistency ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: children(id) } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'm5c.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `consistency ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id) }]);
+  made.push(d.id);
+  return { path: d.path, id, dash: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -126,14 +109,12 @@ async function drag(page: Page, l: Locator, x: number, y: number) {
 const rightEdge = (b: Box) => ({ x: b.x + b.width - 8, y: b.y + b.height / 2 });
 
 async function savedRoot(page: Page, dashId: string): Promise<AnyNode[]> {
-  const r = await page.request.get('/api/config');
-  expect(r.status()).toBe(200);
-  return (await r.json()).dashboards.find((x: { id: string }) => x.id === dashId).tabs[0].root.children;
+  return (await readDashboard(page, dashId)).tabs[0].items as AnyNode[];
 }
 function find(ns: AnyNode[], id: string): AnyNode | undefined {
   for (const n of ns) {
     if (n.id === id) return n;
-    const r = n.content ? find(n.content.children, id) : undefined;
+    const r = n.folder?.items ? find(n.folder.items, id) : undefined;
     if (r) return r;
   }
   return undefined;
@@ -168,9 +149,9 @@ for (const [width, height] of [[1280, 1000], [1920, 1080]] as const) {
     test('a Medium tile is the same box on the tab, in a Medium folder, in view and edit mode, and after tab → folder → tab', async ({ page, context }) => {
       const f = await importDash(page, context, (id) => [
         tile(id('m'), 'Mover', 0, 0),
-        tile(id('ref'), 'Stays', 2, 0),
-        folder(id('fm'), 'Medium box', { x: 6, y: 0, w: 14, h: 6 }, [kid(id('k1'), 'Inside', { size: 'large' }), kid(id('k2'), 'Second')]),
-        tile(id('anchor'), 'Anchor', 22, 12)
+        tile(id('ref'), 'Stays', 4, 0),
+        folder(id('fm'), 'Medium box', { x: 12, y: 0, w: 28, h: 12 }, [kid(id('k1'), 'Inside', { size: 'large' }), kid(id('k2'), 'Second')]),
+        tile(id('anchor'), 'Anchor', 44, 24)
       ]);
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
@@ -204,7 +185,7 @@ for (const [width, height] of [[1280, 1000], [1920, 1080]] as const) {
       await saveAndExit(page);
       sameSize(await box(node(page, f.id('m'))), tab, 'view after save: in the folder');
       sameBox(await box(node(page, f.id('ref'))), view.ref, 'view after save: the tab tile');
-      const root = await savedRoot(page, f.id('dash'));
+      const root = await savedRoot(page, f.dash);
       expect(find(root, f.id('m'))).toMatchObject({ size: 'medium' });
       expect(find(root, f.id('m'))?.placement).toBeUndefined();
       expect(errors).toEqual([]);
@@ -213,9 +194,9 @@ for (const [width, height] of [[1280, 1000], [1920, 1080]] as const) {
     test('a Large tile dragged into a Small-contents folder is the Small box; back on the tab it is Large again', async ({ page, context }) => {
       const f = await importDash(page, context, (id) => [
         tile(id('big'), 'Big', 0, 0, 'large'),
-        tile(id('sm'), 'Small ref', 4, 0, 'small'),
-        folder(id('fs'), 'Small box', { x: 6, y: 0, w: 14, h: 6 }, [kid(id('s1'), 'Ess')], { contentSize: 'small' }),
-        tile(id('anchor'), 'Anchor', 22, 12)
+        tile(id('sm'), 'Small ref', 8, 0, 'small'),
+        folder(id('fs'), 'Small box', { x: 12, y: 0, w: 28, h: 12 }, [kid(id('s1'), 'Ess')], { contentSize: 'small' }),
+        tile(id('anchor'), 'Anchor', 44, 24)
       ]);
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
@@ -240,20 +221,22 @@ for (const [width, height] of [[1280, 1000], [1920, 1080]] as const) {
 
       await saveAndExit(page);
       sameBox(await box(node(page, f.id('big'))), large, 'view after save: back on the tab');
-      const root = await savedRoot(page, f.id('dash'));
-      expect(find(root, f.id('big'))).toMatchObject({ size: 'large', placement: { w: 8, h: 8 } });
+      const root = await savedRoot(page, f.dash);
+      // Large on the tab: its size sets its 8-cell span (a tile is placed by its corner only).
+      expect(find(root, f.id('big'))).toMatchObject({ size: 'large' });
+      expect(find(root, f.id('big'))?.placement?.w).toBeUndefined();
       expect(errors).toEqual([]);
     });
 
     test('the name is above the icon everywhere, and a minimised folder is the same tile in view and edit mode', async ({ page, context }) => {
       const f = await importDash(page, context, (id) => [
         tile(id('ts'), 'Small tab', 0, 0, 'small'),
-        tile(id('tm'), 'Medium tab', 1, 0),
-        tile(id('tl'), 'Large tab', 3, 0, 'large'),
-        folder(id('mini'), 'Mini', { x: 8, y: 0, w: 6, h: 6 }, [kid(id('n1'), 'N1'), kid(id('n2'), 'N2')], { display: 'collapsed' }),
-        folder(id('fs'), 'Small contents', { x: 0, y: 6, w: 7, h: 6 }, [kid(id('fs1'), 'Fs1')], { contentSize: 'small' }),
-        folder(id('fm'), 'Medium contents', { x: 8, y: 6, w: 7, h: 6 }, [kid(id('fm1'), 'Fm1')]),
-        folder(id('fl'), 'Large contents', { x: 16, y: 0, w: 8, h: 10 }, [kid(id('fl1'), 'Fl1', { size: 'small' })], { contentSize: 'large' })
+        tile(id('tm'), 'Medium tab', 2, 0),
+        tile(id('tl'), 'Large tab', 6, 0, 'large'),
+        folder(id('mini'), 'Mini', { x: 16, y: 0, w: 12, h: 12 }, [kid(id('n1'), 'N1'), kid(id('n2'), 'N2')], { open: false }),
+        folder(id('fs'), 'Small contents', { x: 0, y: 12, w: 14, h: 12 }, [kid(id('fs1'), 'Fs1')], { contentSize: 'small' }),
+        folder(id('fm'), 'Medium contents', { x: 16, y: 12, w: 14, h: 12 }, [kid(id('fm1'), 'Fm1')]),
+        folder(id('fl'), 'Large contents', { x: 32, y: 0, w: 16, h: 20 }, [kid(id('fl1'), 'Fl1', { size: 'small' })], { contentSize: 'large' })
       ]);
       const ids = ['ts', 'tm', 'tl', 'mini', 'fs1', 'fm1', 'fl1'].map(f.id);
       await page.goto(f.path);
@@ -272,25 +255,20 @@ for (const [width, height] of [[1280, 1000], [1920, 1080]] as const) {
 
     test('the Showcase: overfull folders page; minimised folders are the tile of their own size', async ({ page, context }) => {
       // The bundled Showcase fixture, every id prefixed so this copy never collides with another.
-      const fixture = JSON.parse(fs.readFileSync(
-        path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend/internal/configdoc/testdata/v3_showcase_export.json'), 'utf8'));
+      // The Showcase export as the server reads it (the wire form, made by Go from configdoc's fixture: the read
+      // cases), its ids made this run's own, seeded through seedDashboard.
+      const wire = (readCases as { fixture: string; wire: WireDashboard[] }[]).find((c) => c.fixture === 'v3_showcase_export.json')!.wire[0];
       const p = `m5csc${Date.now().toString(36)}${(seq++).toString(36)}`;
       const id = (s: string) => `${p}-${s}`;
-      const dash = fixture.config.dashboards[0];
-      const prefix = (n: { id: string; content?: { children: unknown[] }; root?: { children: unknown[] } }) => {
-        n.id = id(n.id);
-        for (const c of (n.content ?? n.root)?.children ?? []) prefix(c as typeof n);
-      };
-      prefix(dash);
-      for (const t of dash.tabs) prefix(t);
-      dash.path = `/${p}`;
-      dash.name = `Showcase ${p}`;
-      const r = await page.request.post('/api/config/import', {
-        headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-        multipart: { file: { name: 'sc.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture)) } }
+      const renamed = (items: WireItem[]): WireItem[] => items.map((n) => ({
+        ...n, id: id(n.id), ...(n.folder ? { folder: { ...n.folder, items: renamed(n.folder.items ?? []) } } : {})
+      }));
+      const tabs: WireTab[] = wire.tabs.map((t) => ({ ...t, id: id(t.id), items: renamed(t.items) }));
+      const seeded = await seedDashboard(page, context, `Showcase ${p}`, `/${p}`, tabs, {
+        header: wire.header, settings: wire.settings, background: wire.background, newItemSize: wire.newItemSize
       });
-      expect(r.status(), await r.text()).toBe(200);
-      made.push(dash.id);
+      made.push(seeded.id);
+      const dash = { path: seeded.path };
       await page.goto(dash.path);
       const tabOf = (n: string) => page.getByRole('tab', { name: `Switch to ${n} tab`, exact: true });
 
