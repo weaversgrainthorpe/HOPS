@@ -23,14 +23,14 @@ async function setup(page: Page, context: BrowserContext, names: string[]) {
       tile('offed', 'Off one', { placement: { x: 4, y: 0 } }),
       {
         id: id('lab'), kind: 'folder', name: 'Lab', placement: { x: 0, y: 4, w: 24, h: 18 },
-        folder: { open: true, shape: 'rounded', contentSize: 'medium', stopsStatusChecks: true,
+        folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', stopsStatusChecks: true,
           items: [tile('in', 'Inner', {}, true), tile('inoff', 'Inner off')] }
       }
     ]
   }, {
     id: id('tab2'), name: 'Quiet', stopsStatusChecks: true, items: [{
       id: id('deep'), kind: 'folder', name: 'Deep', placement: { x: 0, y: 0, w: 24, h: 18 },
-      folder: { open: true, shape: 'rounded', contentSize: 'medium', stopsStatusChecks: true, items: [tile('q', 'Quiet tile', {}, true)] }
+      folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', stopsStatusChecks: true, items: [tile('q', 'Quiet tile', {}, true)] }
     }]
   }];
   const d = await seedDashboard(page, context, name, `/${p}`, tabs);

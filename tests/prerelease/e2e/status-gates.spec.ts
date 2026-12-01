@@ -26,7 +26,7 @@ async function setup(page: Page, context: BrowserContext, names: string[], dashb
       tile('inh', 'Old inherit', { placement: { x: 8, y: 0 } }),
       {
         id: id('lab'), kind: 'folder', name: 'Lab', placement: { x: 0, y: 4, w: 24, h: 18 },
-        folder: { open: true, shape: 'rounded', contentSize: 'medium', stopsStatusChecks: true, items: [tile('in', 'Inner', {}, true)] }
+        folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', stopsStatusChecks: true, items: [tile('in', 'Inner', {}, true)] }
       }
     ]
   }];

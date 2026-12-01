@@ -22,7 +22,7 @@ async function importDash(page: Page, context: BrowserContext) {
   const tabs: WireTab[] = [{
     id: id('tab'), name: 'Main', items: [
       { id: id('media'), kind: 'folder', name: 'Media', placement: { x: 0, y: 0, w: 6, h: 12 },
-        folder: { open: true, shape: 'rounded', contentSize: 'medium', items: [kid(id('k1'), 'Plex'), kid(id('k2'), 'Jelly')] } },
+        folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [kid(id('k1'), 'Plex'), kid(id('k2'), 'Jelly')] } },
       { ...kid(id('next'), 'Next'), placement: { x: 0, y: 12 } }
     ]
   }];

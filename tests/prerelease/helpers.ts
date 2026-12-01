@@ -528,6 +528,9 @@ export async function seedDashboard(
     headers, data: { format: READ_FORMAT, dashboard, revision: stored.revision }
   });
   expect(saved.status(), `save ${name}: ${await saved.text()}`).toBe(200);
+  // A save drops what another choice hides and says so (decision 4): a seed that loses part of itself is a broken
+  // fixture, never quietly used.
+  expect((await saved.json()).dropped, `save ${name}: dropped from the seed`).toBeUndefined();
   return { id, path: stored.path };
 }
 

@@ -23,7 +23,7 @@ async function importDash(page: Page, context: BrowserContext) {
       // A tab shape at 3.1's Medium minimum (48 x 8) with a full row: too short for one row at 1024. A save refuses
       // a folder below its minimum, so this seeding succeeding says 48 x 8 is at or above it.
       { id: id('infra'), kind: 'folder', name: 'Infra', placement: { x: 0, y: 0, w: 48, h: 8 },
-        folder: { open: true, shape: 'folder-flat', contentSize: 'medium', items: kids(11, 'I') } },
+        folder: { open: true, shape: 'folder-flat', showTitle: true, contentSize: 'medium', items: kids(11, 'I') } },
       { ...kid(id('next'), 'Next'), placement: { x: 0, y: 8 } }
     ]
   }];

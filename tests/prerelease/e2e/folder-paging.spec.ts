@@ -27,7 +27,7 @@ async function importDash(page: Page, context: BrowserContext, kids: (id: (s: st
   const svc: WireItem = { id: id('svc'), kind: 'folder', name: 'Services', color: '#8b5cf6', opacity: 0.95, size: 'medium',
     placement: { x: 0, y: 0, w: 28, h: 12 }, folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [...k.svc, nf] } };
   const dev: WireItem = { id: id('dev'), kind: 'folder', name: 'Development Tools', color: '#10b981', size: 'medium',
-    placement: { x: 0, y: 12, w: 28, h: 8 }, folder: { open: true, shape: 'rounded', contentSize: 'medium', items: [tile(id('a'), 'A'), tile(id('b'), 'B')] } };
+    placement: { x: 0, y: 12, w: 28, h: 8 }, folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [tile(id('a'), 'A'), tile(id('b'), 'B')] } };
   const d = await seedDashboard(page, context, p, `/${p}`, [{ id: id('tab'), name: 'Main', items: [svc, dev] }]);
   made.push(d.id);
   return { path: d.path, id, dash: d.id };

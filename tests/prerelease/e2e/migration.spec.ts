@@ -158,7 +158,7 @@ test('a box below its minimum is refused on save, naming the folder and both siz
     id: `${p}-e${i}`, kind: 'link', name: `Item ${i}`, icon: 'mdi:lan', link: { url: `https://item${i}.example.lan/` }
   }));
   const tabs: WireTab[] = [{ id: `${p}-tab`, name: 'Main', items: [
-    { id: `${p}-row`, kind: 'folder', name: 'Row', placement: { x: 0, y: 0, w: 48, h: 12 }, folder: { open: true, shape: 'rounded', items } }
+    { id: `${p}-row`, kind: 'folder', name: 'Row', placement: { x: 0, y: 0, w: 48, h: 12 }, folder: { open: true, shape: 'rounded', showTitle: true, items } }
   ] }];
   const d = await seedDashboard(page, context, `migration ${p}`, `/${p}`, tabs);
   made.push(d.id);
