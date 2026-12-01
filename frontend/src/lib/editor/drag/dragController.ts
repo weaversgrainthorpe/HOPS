@@ -771,7 +771,8 @@ function unchanged(d: TreeDashboard, ids: string[], t: Extract<DropTarget, { kin
   return ids.every((id, i) => {
     const n = findIn(d, id);
     if (!n || !sameRef(containerOfNode(d, id), t.to)) return false;
-    const a = n.placement, b = t.at[i];
+    // Its box as drawn (a tile's placement is its corner; its span comes from its Size), against the drop's box.
+    const a = n.placement ? boxOf(n as Parameters<typeof boxOf>[0]) : undefined, b = t.at[i];
     return !!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
   });
 }

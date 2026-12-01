@@ -1577,3 +1577,24 @@ describe('a group drag (multi-select, Task 6)', () => {
     expect([...get(selectedNodes)]).toEqual(['F']);
   });
 });
+
+// The fixture sweep (Task R3.2b, 2026-12-01): a tile comes from the server placed by its corner (no w or h). Dropped
+// back where it was it is in the same place, so nothing changes: no undo step, no "Unsaved changes". (The check
+// compared the stored corner with the drop's whole box, so every such drop counted as a move.)
+describe('a tile placed by its corner (as the server sends it), dropped back where it was', () => {
+  it('changes nothing and makes no undo step', () => {
+    const d = home();
+    d.tabs[0].items[0] = { ...d.tabs[0].items[0], placement: { x: 0, y: 0 } } as never;
+    resetEditor();
+    setLayout([d]);
+    startSession();
+    const { el } = source('a');
+    const before = draft();
+    startMouseDrag(el, 50, 50);
+    moveTo(52, 50);
+    flush();
+    drop(52, 50);
+    expect(draft()).toBe(before);
+    expect(get(session)!.undo).toHaveLength(0);
+  });
+});
