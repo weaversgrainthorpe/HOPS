@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, readDashboard, seedDashboard, setSetting } from '../helpers';
+import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Dead-link report (Settings › Dashboards): tiles failing for longer than the set time, with where
 // they live. A real failure needs days, so the report's data is mocked for the listing test; it
@@ -9,43 +10,24 @@ import { getCsrfToken } from '../helpers';
 let seq = 0;
 const made: string[] = [];
 
+/** Seed one dashboard (the wire form, through seedDashboard): a plain tile on Main, a tile in a folder on Media. */
 async function setup(page: Page, context: BrowserContext) {
   const p = `dead${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const tile = (tid: string, name: string, extra: Record<string, unknown> = {}) => ({
-    id: tid, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-    openMode: 'newtab', size: 'medium', order: 0, ...extra
+  const tile = (tid: string, name: string, item: Partial<WireItem> = {}): WireItem => ({
+    id: tid, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...item
   });
-  const dash = {
-    id: id('dash'), name: `Dead ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [
-      { id: id('t1'), name: 'Main', order: 0, root: { columns: 24, children: [tile(id('plain'), 'Plainone', { placement: { x: 0, y: 0, w: 2, h: 2 } })] } },
-      {
-        id: id('t2'), name: 'Media', order: 1,
-        root: { columns: 24, children: [{
-          id: id('srv'), kind: 'folder', name: 'Servers', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-          placement: { x: 0, y: 0, w: 12, h: 9 }, content: { children: [tile(id('nas'), 'Deadnas')] }
-        }] }
-      }
-    ]
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'd.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { p, id, path: `/${p}`, name: dash.name };
-}
-
-async function setSetting(page: Page, context: BrowserContext, key: string, value: string) {
-  const r = await page.request.put(`/api/settings/${key}`, {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context), 'Content-Type': 'application/json' },
-    data: { value }
-  });
-  expect(r.ok(), await r.text()).toBeTruthy();
+  const name = `Dead ${p}`;
+  const tabs: WireTab[] = [
+    { id: id('t1'), name: 'Main', items: [tile(id('plain'), 'Plainone', { placement: { x: 0, y: 0 } })] },
+    { id: id('t2'), name: 'Media', items: [{
+      id: id('srv'), kind: 'folder', name: 'Servers', size: 'medium', placement: { x: 0, y: 0, w: 24, h: 18 },
+      folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [tile(id('nas'), 'Deadnas')] }
+    }] }
+  ];
+  const d = await seedDashboard(page, context, name, `/${p}`, tabs);
+  made.push(d.id);
+  return { p, id, path: d.path, name, dash: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -92,7 +74,7 @@ test.describe('dead-link report', () => {
         checksEnabled: true, thresholdHours: 168, historyStartedAt: '2026-09-01T00:00:00Z', checkedTiles: 3,
         links: [{
           id: f.id('nas'), name: 'Deadnas', url: 'https://deadnas.example.lan/',
-          dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
+          dashboardId: f.dash, dashboardPath: f.path, dashboardName: f.name,
           tabId: f.id('t2'), folderIds: [f.id('srv')], path: [f.name, 'Media', 'Servers'],
           failingSince: since, lastChecked: new Date().toISOString(), lastError: 'HTTP 502'
         }]
@@ -121,7 +103,7 @@ test.describe('dead-link report', () => {
     const f = await setup(page, context);
     const failed = [{
       id: f.id('nas'), name: 'Deadnas', url: 'https://deadnas.example.lan/',
-      dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
+      dashboardId: f.dash, dashboardPath: f.path, dashboardName: f.name,
       tabId: f.id('t2'), folderIds: [f.id('srv')], path: [f.name, 'Media', 'Servers'],
       reason: "Offline: the name couldn't be found", kind: 'connect', ssh: false, watched: false
     }];
@@ -156,13 +138,12 @@ test.describe('dead-link report', () => {
     await expect(box.locator('[data-state="watched"]')).toContainText('Status checks turned on for 1 tile. If it stays down, it’ll be listed under Dead links.');
     await expect(row).toContainText('Status check on');
 
-    const cfg = await (await page.request.get('/api/config')).json();
-    const dash = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash'));
-    const nas = dash.tabs[1].root.children[0].content.children[0];
+    const dash = await readDashboard(page, f.dash);
+    const nas = dash.tabs[1].items[0].folder!.items![0];
     expect(nas.id).toBe(f.id('nas'));
-    expect(nas.statusCheck?.enabled).toBe(true);
-    const plain = dash.tabs[0].root.children[0];
-    expect(plain.statusCheck?.enabled ?? false).toBe(false);
+    expect(nas.link?.statusCheck).toBe(true);
+    const plain = dash.tabs[0].items[0];
+    expect(plain.link?.statusCheck ?? false).toBe(false);
   });
 
   test("a dead row's Edit… fixes the address straight away, and the row says it stays listed until checked", async ({ page, context }) => {
@@ -173,7 +154,7 @@ test.describe('dead-link report', () => {
         checksEnabled: true, thresholdHours: 168, historyStartedAt: '2026-09-01T00:00:00Z', checkedTiles: 1,
         links: [{
           id: f.id('nas'), name: 'Deadnas', url: 'https://deadnas.example.lan/',
-          dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
+          dashboardId: f.dash, dashboardPath: f.path, dashboardName: f.name,
           tabId: f.id('t2'), folderIds: [f.id('srv')], path: [f.name, 'Media', 'Servers'],
           failingSince: new Date(Date.now() - 9 * 24 * 3600_000).toISOString(), lastChecked: new Date().toISOString(), lastError: 'HTTP 502'
         }]
@@ -188,15 +169,14 @@ test.describe('dead-link report', () => {
     await dlg.getByRole('button', { name: 'Save' }).click();
     await expect(dlg).toHaveCount(0);
     await expect(row.locator('[data-row-changed]')).toContainText('It stays listed until its next status check answers.');
-    const cfg = await (await page.request.get('/api/config')).json();
-    const nas = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash')).tabs[1].root.children[0].content.children[0];
-    expect(nas.url).toBe('https://newnas.example.lan/');
+    const nas = (await readDashboard(page, f.dash)).tabs[1].items[0].folder!.items![0];
+    expect(nas.link?.url).toBe('https://newnas.example.lan/');
   });
 
   test('Check all links now: Delete (the ticked tiles) asks once, deletes the ticked tiles and their rows go', async ({ page, context }) => {
     const f = await setup(page, context);
     const row = (id: string, name: string, extra: Record<string, unknown>) => ({
-      id, name, url: `https://${name.toLowerCase()}.example.lan/`, dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
+      id, name, url: `https://${name.toLowerCase()}.example.lan/`, dashboardId: f.dash, dashboardPath: f.path, dashboardName: f.name,
       reason: "Offline: the service says it's unavailable (503)", kind: 'http5', ssh: false, watched: false, ...extra
     });
     const at = new Date().toISOString();
@@ -223,10 +203,9 @@ test.describe('dead-link report', () => {
     await ask.getByRole('button', { name: 'Delete 2 tiles', exact: true }).click();
     await expect(box.locator('[data-check-failed]')).toHaveCount(0);
     await expect(box.locator('[data-state="deleted"]')).toContainText('Deleted 2 tiles.');
-    const cfg = await (await page.request.get('/api/config')).json();
-    const dash = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash'));
-    expect(dash.tabs[0].root.children).toHaveLength(0);
-    expect(dash.tabs[1].root.children[0].content.children).toHaveLength(0);
+    const dash = await readDashboard(page, f.dash);
+    expect(dash.tabs[0].items).toHaveLength(0);
+    expect(dash.tabs[1].items[0].folder?.items ?? []).toHaveLength(0);
   });
 
   test('Check all links now says so when it cannot start', async ({ page }) => {
@@ -249,7 +228,7 @@ test.describe('dead-link report', () => {
     // header in whole seconds (up to a second behind), so exactly 12 minutes could read as 11.
     const at = new Date(Date.now() - 12.5 * 60_000).toISOString();
     const row = (id: string, name: string, extra: Record<string, unknown>) => ({
-      id, name, url: `https://${name.toLowerCase()}.example.lan/`, dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
+      id, name, url: `https://${name.toLowerCase()}.example.lan/`, dashboardId: f.dash, dashboardPath: f.path, dashboardName: f.name,
       tabId: f.id('t2'), folderIds: [f.id('srv')], path: [f.name, 'Media', 'Servers'], reason: "Offline: the service says it's unavailable (503)", kind: 'http5', ssh: false, watched: false, ...extra
     });
     const last = {
@@ -276,7 +255,7 @@ test.describe('dead-link report', () => {
     await box.getByRole('combobox', { name: 'Reason' }).selectOption('http5');
     await expect(box.locator('[data-found]')).toHaveText('Found 1 of 3');
     await box.getByRole('button', { name: 'Clear filters' }).first().click();
-    await box.getByRole('combobox', { name: 'Dashboard' }).selectOption(f.id('dash'));
+    await box.getByRole('combobox', { name: 'Dashboard' }).selectOption(f.dash);
     await box.getByRole('combobox', { name: 'Tab' }).selectOption(f.id('t1'));
     await expect(box.locator('[data-check-failed]')).toHaveCount(1);
     await box.getByRole('button', { name: 'Clear filters' }).first().click();
@@ -311,7 +290,7 @@ test.describe('dead-link report', () => {
   // thick, still outline that stays about 3 s: no animation at all.
   test('Locate with reduced motion marks the tile with a still, thick outline for about 3 s', async ({ page, context }) => {
     const f = await setup(page, context);
-    await setSetting(page, context, 'display.animations', 'on');
+    await setSetting(page, 'display.animations', 'on');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.route('**/api/dead-links', (r) => r.fulfill({
       status: 200, contentType: 'application/json',
@@ -319,7 +298,7 @@ test.describe('dead-link report', () => {
         checksEnabled: true, thresholdHours: 168, historyStartedAt: '2026-09-01T00:00:00Z', checkedTiles: 1,
         links: [{
           id: f.id('nas'), name: 'Deadnas', url: 'https://deadnas.example.lan/',
-          dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
+          dashboardId: f.dash, dashboardPath: f.path, dashboardName: f.name,
           tabId: f.id('t2'), folderIds: [f.id('srv')], path: [f.name, 'Media', 'Servers'],
           failingSince: new Date(Date.now() - 9 * 24 * 3600_000).toISOString(), lastChecked: new Date().toISOString(), lastError: 'HTTP 502'
         }]
@@ -343,14 +322,14 @@ test.describe('dead-link report', () => {
   });
 
   test('says so when status checks are off globally', async ({ page, context }) => {
-    await setSetting(page, context, 'status.checks_enabled', 'false');
+    await setSetting(page, 'status.checks_enabled', 'false');
     try {
       await page.goto('/settings/dashboards/dead-links');
       const state = page.locator('[data-state="checks-off"]');
       await expect(state).toContainText('Status checks are turned off');
       await expect(state.getByRole('link', { name: /Global settings/ })).toHaveAttribute('href', '/settings/global#status-checks');
     } finally {
-      await setSetting(page, context, 'status.checks_enabled', 'true');
+      await setSetting(page, 'status.checks_enabled', 'true');
     }
   });
 
@@ -368,7 +347,7 @@ test.describe('dead-link report', () => {
       const list = await (await page.request.get('/api/settings')).json();
       expect(list.settings.find((s: { key: string }) => s.key === 'status.dead_after_hours').value).toBe('36');
     } finally {
-      await setSetting(page, context, 'status.dead_after_hours', '168');
+      await setSetting(page, 'status.dead_after_hours', '168');
     }
   });
 });
