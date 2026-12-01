@@ -57,7 +57,8 @@ test.afterEach(async ({ page, context }) => {
 
 // These tests sign in through the UI (some with a wrong password on purpose). The failed-login
 // limit is per IP per minute and api/boundaries.spec exhausts it on purpose just before, so each
-// test raises it for itself and puts the stored value back afterwards.
+// test makes sure it is raised and puts the stored value back afterwards. The test server starts
+// with it raised (start-test-server.sh), so neither sends anything unless a spec before changed it.
 const RATE_LIMIT_KEY = 'auth.login_rate_limit_per_min';
 let rateLimitBefore: string | null = null;
 test.beforeEach(async ({ page }) => {

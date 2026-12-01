@@ -111,6 +111,9 @@ fi
 # GitHub version check (Settings › Global settings › Server) so no test run ever asks GitHub.
 # The HOPS time zone is set too (tenet 13), so a run on a computer set to UTC (CI) gets the same pages
 # as one elsewhere, without the "choose your time zone" notice; date-style.spec.ts sets its own.
+# The failed sign-in limit starts raised (1000 a minute): the specs that sign in through the page
+# (some with a wrong password on purpose) need it, and their setSetting(…, '1000') then has nothing
+# to change, so it sends nothing; api/boundaries.spec lowers it for its own burst and puts it back.
 # The schema match must stay in sync with database.go.
 log "Pre-seeding port=$PORT"
 python3 - <<EOF
@@ -123,6 +126,7 @@ conn.execute("""CREATE TABLE IF NOT EXISTS app_settings (
 )""")
 conn.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', '$PORT')")
 conn.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('time.zone', 'Europe/London')")
+conn.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('auth.login_rate_limit_per_min', '1000')")
 conn.commit()
 conn.close()
 EOF
