@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, readDashboard, seedDashboard } from '../helpers';
+import type { Item as WireItem, Note } from '../../../frontend/src/lib/generated/wire';
 
 // Task 139 (owner, 2026-11-23): where a note's tail, bubbles, pin and fold go, and a pinned note's droop. Checked in a
 // real browser, light and dark:
@@ -28,7 +29,8 @@ const NOTES: [string, Record<string, unknown>, { x: number; y: number; w: number
   ['pin-centre', { shape: 'pinned' }, { x: 16, y: 9, w: 8, h: 8 }],
   ['pin-left', { shape: 'pinned', notePinAt: 'left' }, { x: 24, y: 9, w: 8, h: 8 }],
   ['pin-right', { shape: 'pinned', notePinAt: 'right', pin: 'tack' }, { x: 32, y: 9, w: 8, h: 8 }],
-  ['pin-centre-droop', { shape: 'pinned', noteDroop: true }, { x: 40, y: 9, w: 8, h: 8 }],
+  // A centre pin never droops: a save drops its droop (decision 4), so it is seeded as a save leaves it.
+  ['pin-centre-droop', { shape: 'pinned' }, { x: 40, y: 9, w: 8, h: 8 }],
   // Drooping notes at the tab's left and right edges (the overhang meets the tab's edge), a small one and a wide one.
   ['droop-left', { shape: 'pinned', notePinAt: 'left', noteDroop: true, description: LONG }, { x: 0, y: 18, w: 8, h: 8 }],
   ['droop-small', { shape: 'pinned', notePinAt: 'right', noteDroop: true, pin: 'round', pinColor: '#3b82f6' }, { x: 10, y: 18, w: 4, h: 4 }],
@@ -36,38 +38,36 @@ const NOTES: [string, Record<string, unknown>, { x: number; y: number; w: number
   ['droop-right', { shape: 'pinned', notePinAt: 'right', noteDroop: true, color: '#fde68a' }, { x: 40, y: 18, w: 8, h: 8 }]
 ];
 
+/** The note's own part (the wire form) and its item fields, from one look: description and colour are the item's. */
+function noteOf(look: Record<string, unknown>): { note: Note; item: Partial<WireItem> } {
+  const { description, color, ...note } = look as Note & { description?: string; color?: string };
+  return { note, item: { ...(description !== undefined ? { description: description as string } : {}), ...(color ? { color: color as string } : {}) } };
+}
+
 async function importAll(page: Page, context: BrowserContext) {
   const p = `npo${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const cfg = await (await page.request.get('/api/config')).json();
-  let order = 0;
-  const children: Record<string, unknown>[] = NOTES.map(([k, look, pl]) => ({
-    id: id(k), kind: 'tile', type: 'note', name: k, url: '', description: 'Some body text on the note.', openMode: 'newtab',
-    size: pl.w === 4 ? 'medium' : 'large', order: order++, placement: pl, ...look
-  }));
-  // A folder open on the tab with drooping notes inside it, the first at its left edge.
-  const kid = (k: string, look: Record<string, unknown>, o: number) =>
-    ({ id: id(k), kind: 'tile', type: 'note', name: k, url: '', description: 'Inside a folder.', openMode: 'newtab', size: 'medium', order: o, ...look });
-  children.push({ id: id('fo'), kind: 'folder', name: 'Open folder', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-    placement: { x: 0, y: 27, w: 24, h: 10 }, order: order++, content: { children: [
-      kid('fo-droop-left', { shape: 'pinned', notePinAt: 'left', noteDroop: true }, 0),
-      kid('fo-droop-right', { shape: 'pinned', notePinAt: 'right', noteDroop: true }, 1)] } });
-  // A plain note for the dialog test.
-  children.push({ id: id('dialog'), kind: 'tile', type: 'note', name: 'Dialog note', url: '', description: 'Set in the dialog.', openMode: 'newtab',
-    size: 'large', order: order++, placement: { x: 24, y: 27, w: 8, h: 8 } });
-  const dash = {
-    id: id('dash'), name: `positions ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 48, children } }]
-  };
-  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] } };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'notes.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+  // The wire form (data rework §4.1), seeded through seedDashboard: a note on a tab keeps its own box (w, h).
+  const items: WireItem[] = NOTES.map(([k, look, pl]) => {
+    const { note, item } = noteOf(look);
+    const size = pl.w === 4 ? 'medium' : 'large';
+    // A note keeps its own box only when wider than its size (a save refuses one that isn't).
+    const placement = pl.w > (size === 'medium' ? 4 : 8) ? pl : { x: pl.x, y: pl.y };
+    return { id: id(k), kind: 'note', name: k, description: 'Some body text on the note.', size, placement, note, ...item };
   });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(dash.id);
-  return { path: `/${p}`, id, dashId: dash.id };
+  // A folder open on the tab with drooping notes inside it, the first at its left edge.
+  const kid = (k: string, look: Record<string, unknown>): WireItem =>
+    ({ id: id(k), kind: 'note', name: k, description: 'Inside a folder.', size: 'medium', note: noteOf(look).note });
+  items.push({ id: id('fo'), kind: 'folder', name: 'Open folder', size: 'medium', placement: { x: 0, y: 27, w: 24, h: 10 },
+    folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items: [
+      kid('fo-droop-left', { shape: 'pinned', notePinAt: 'left', noteDroop: true }),
+      kid('fo-droop-right', { shape: 'pinned', notePinAt: 'right', noteDroop: true })] } });
+  // A plain note for the dialog test.
+  items.push({ id: id('dialog'), kind: 'note', name: 'Dialog note', description: 'Set in the dialog.', size: 'large',
+    placement: { x: 24, y: 27 }, note: {} });
+  const d = await seedDashboard(page, context, `positions ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items }]);
+  made.push(d.id);
+  return { path: d.path, id, dashId: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -301,9 +301,12 @@ test('the dialog sets each choice, only for its shape, and saves it', async ({ p
   await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: 'Save' }).click();
   await page.locator('[aria-label="Exit edit mode"]').click();
   await expect(page.locator('[aria-label="Enter edit mode"]')).toBeVisible();
-  const cfg = await (await page.request.get('/api/config')).json();
-  const tile = cfg.dashboards.find((d: { id: string }) => d.id === f.dashId).tabs[0].root.children.find((c: { id: string }) => c.id === f.id('dialog'));
-  expect(tile).toMatchObject({ shape: 'pinned', noteTail: 'right', noteFold: 'left', notePinAt: 'right', noteDroop: true });
+  const tile = (await readDashboard(page, f.dashId)).tabs[0].items.find((c) => c.id === f.id('dialog'))!;
+  // What the Pinned shape shows is saved; the tail and fold set under the other shapes are hidden by it, so the save
+  // drops them and says so (decision 4).
+  expect(tile.note).toMatchObject({ shape: 'pinned', notePinAt: 'right', noteDroop: true });
+  expect(tile.note).not.toHaveProperty('noteTail');
+  expect(tile.note).not.toHaveProperty('noteFold');
   // In view mode, it droops (a Right pin: anticlockwise), exactly as it did while editing.
   const tf = await node(page, f.id('dialog')).locator('.entry-container').evaluate((el) => getComputedStyle(el).transform);
   expect(tf).toBe(tfEdit);
