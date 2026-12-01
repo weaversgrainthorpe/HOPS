@@ -238,15 +238,15 @@ func TestTablesSaveRefusals(t *testing.T) {
 			return nil
 		}, http.StatusBadRequest, `the tile "A" on the "Main" tab: its away address must start with http://`},
 		{"a field HOPS doesn't know", func(d map[string]any) any { itemByID(d, "e1")["order"] = 3; return nil }, http.StatusBadRequest,
-			`Not saved: HOPS doesn't recognise the field "order" on the tile "A" on the "Main" tab in what this page sent; reload the page, then make your change again.`},
+			`Not saved: this page sent a setting HOPS doesn't know ("order") on the tile "A" on the "Main" tab; reload the page, then make your change again.`},
 		{"a field HOPS doesn't know, inside a tile's link", func(d map[string]any) any {
 			itemByID(d, "e1")["link"].(map[string]any)["showStatus"] = false
 			return nil
-		}, http.StatusBadRequest, `Not saved: HOPS doesn't recognise the field "showStatus" on the tile "A" on the "Main" tab in what this page sent; reload the page, then make your change again.`},
+		}, http.StatusBadRequest, `Not saved: this page sent a setting HOPS doesn't know ("showStatus") on the tile "A" on the "Main" tab; reload the page, then make your change again.`},
 		{"a field HOPS doesn't know, on a tab", func(d map[string]any) any { d["tabs"].([]any)[0].(map[string]any)["order"] = 0; return nil },
-			http.StatusBadRequest, `Not saved: HOPS doesn't recognise the field "order" on the "Main" tab in what this page sent; reload the page`},
+			http.StatusBadRequest, `Not saved: this page sent a setting HOPS doesn't know ("order") on the "Main" tab; reload the page`},
 		{"a field HOPS doesn't know, on the dashboard", func(d map[string]any) any { d["slug"] = "home"; return nil },
-			http.StatusBadRequest, `Not saved: HOPS doesn't recognise the field "slug" on the dashboard in what this page sent; reload the page`},
+			http.StatusBadRequest, `Not saved: this page sent a setting HOPS doesn't know ("slug") on the dashboard; reload the page`},
 		{"the signed-out view", func(d map[string]any) any { d["signedOutView"] = true; return nil }, http.StatusBadRequest, signedOutViewWriteText},
 		{"another dashboard's address", func(d map[string]any) any { d["path"] = "/other"; return nil }, http.StatusConflict, "path_taken"},
 		{"today's shape", func(d map[string]any) any {

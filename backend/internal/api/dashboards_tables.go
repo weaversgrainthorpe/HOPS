@@ -198,8 +198,8 @@ func decodeWireDashboard(raw json.RawMessage) (*store.Dashboard, *apiError) {
 				field, where = strings.Trim(strings.TrimPrefix(err.Error(), "json: unknown field "), `"`), "this dashboard"
 			}
 			slog.Warn("dashboard save: a field HOPS doesn't know", "component", "dashboards", "field", field, "where", where)
-			return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: HOPS doesn't recognise the field %q on %s "+
-				"in what this page sent; reload the page, then make your change again.", field, where))
+			return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: this page sent a setting HOPS doesn't know (%q) "+
+				"on %s; reload the page, then make your change again.", field, where))
 		}
 		slog.Warn("dashboard save: unreadable dashboard", "component", "dashboards", "error", err)
 		return nil, newAPIError(http.StatusBadRequest, "Not saved: HOPS couldn't read what this page sent; reload the page and try again.")
