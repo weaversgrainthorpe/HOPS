@@ -204,7 +204,9 @@ test.describe('backgrounds in a real browser', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Inherit keeps the folder background: switched off, stored, and restored on un-inherit', async ({ page, context }) => {
+  // Step 17 ruling (2026-12-01): the kept "inherit" background went with step 13. "No background of its own" says the
+  // folder's own background is removed when you save; after Save and a reload the folder has none.
+  test('No background of its own says the folder background is removed when you save, and after Save it is gone', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('anchor'), 'Anchor'),
       untitledAt(id, 'fi', 0, 4, { showTitle: true, background: { kind: 'picture', picture: PRESET, opacity: 0.8 } })
@@ -214,32 +216,20 @@ test.describe('backgrounds in a real browser', () => {
     await expect(page.locator(`${sel} .folder-surface .background-root`)).toHaveCount(1);
     await enterEdit(page);
 
-    let { dlg, picker } = await openFolderPicker(page, sel);
-    const same = picker.getByRole('radio', { name: "No background of its own — show what's behind" });
-    await expect(same).not.toBeChecked();
-    await same.check();
-    await expect(same).toBeChecked();
-    // The folder-level hint that its own background is kept.
-    await expect(picker.getByText("This folder's own background is kept for when you switch back.")).toBeVisible();
+    const { dlg, picker } = await openFolderPicker(page, sel);
+    const none = picker.getByRole('radio', { name: "No background of its own — show what's behind" });
+    await expect(none).not.toBeChecked();
+    await none.check();
+    await expect(picker.getByText("This folder's own background is removed when you save.")).toBeVisible();
     await picker.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(dlg.locator('.background-status')).toContainText(/kept/);
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await saveDraft(page);
-    let stored = await storedFolder(page, f.dash, f.id('fi'));
-    expect(stored.background).toMatchObject({ inherit: true, type: 'image', value: PRESET, opacity: 0.8 });
-    // Switched off: no background drawn in the folder.
-    await expect(page.locator(`${sel} .folder-surface .background-root`)).toHaveCount(0);
+    expect(await storedFolder(page, f.dash, f.id('fi'))).not.toHaveProperty('background');
 
-    ({ dlg, picker } = await openFolderPicker(page, sel));
-    await expect(picker.getByRole('radio', { name: "No background of its own — show what's behind" })).toBeChecked();
-    await picker.getByRole('radio', { name: 'Its own background' }).check();
-    await picker.getByRole('button', { name: 'Save', exact: true }).click();
-    await dlg.getByRole('button', { name: /^Save/ }).click();
-    await saveDraft(page);
-    stored = await storedFolder(page, f.dash, f.id('fi'));
-    expect(stored.background).toMatchObject({ type: 'image', value: PRESET, opacity: 0.8 });
-    expect(stored.background.inherit).toBeFalsy();
-    await expect(page.locator(`${sel} .folder-surface .background-root`)).toHaveCount(1);
+    await page.reload();
+    await expect(page.locator(sel)).toBeVisible();
+    await expect(page.locator(`${sel} .folder-surface .background-root`)).toHaveCount(0);
+    expect(await storedFolder(page, f.dash, f.id('fi'))).not.toHaveProperty('background');
   });
 
   test('a row-0 untitled folder: its bar (every open folder has one) holds the controls, unclipped, clear of content and the badge', async ({ page, context }) => {

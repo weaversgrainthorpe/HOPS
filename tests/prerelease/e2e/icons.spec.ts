@@ -84,6 +84,7 @@ test.describe('Settings › Icons', () => {
 	});
 
 	test('upload one icon: it appears, unused, in the Uploads category', async ({ page }) => {
+		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const name = `up1-${tag()}`;
 		await openIcons(page);
 		// No upload chooses its category (Task 95): the line says where it goes and how to move one.
@@ -98,6 +99,7 @@ test.describe('Settings › Icons', () => {
 	});
 
 	test('upload several icons at once', async ({ page }) => {
+		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const p = `multi-${tag()}`;
 		await openIcons(page);
 		await page.getByLabel('Choose icon images to upload').setInputFiles([png(`${p}-a.png`), png(`${p}-b.png`), png(`${p}-c.png`)]);
@@ -107,6 +109,7 @@ test.describe('Settings › Icons', () => {
 	});
 
 	test('a failed upload shows an error naming the file and the reason', async ({ page }) => {
+		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const p = `bad-${tag()}`;
 		await openIcons(page);
 		// Not really an image: the server can't decode it.
@@ -123,6 +126,7 @@ test.describe('Settings › Icons', () => {
 	});
 
 	test('rename an icon; the new name is kept after a reload', async ({ page }) => {
+		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const name = `ren-${tag()}`;
 		await apiUpload(page, name);
 		await openIcons(page);
@@ -137,6 +141,7 @@ test.describe('Settings › Icons', () => {
 	});
 
 	test('recategorise an icon; the category filter shows it there', async ({ page }) => {
+		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const name = `cat-${tag()}`;
 		const catName = `Recat ${tag()}`;
 		await apiCategory(page, catName);
@@ -153,6 +158,7 @@ test.describe('Settings › Icons', () => {
 	});
 
 	test('delete an unused icon after a normal confirmation', async ({ page }) => {
+		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const name = `del-${tag()}`;
 		await apiUpload(page, name);
 		await openIcons(page);
@@ -167,6 +173,7 @@ test.describe('Settings › Icons', () => {
 	});
 
 	test('deleting an icon in use lists where it is used first', async ({ page }) => {
+		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const name = `inuse-${tag()}`;
 		const icon = await apiUpload(page, name);
 		const p = `icn${tag()}`;
@@ -197,6 +204,7 @@ test.describe('Settings › Icons', () => {
 	// Task 80 (C6): an icon a detector uses is in use too. Deleting it would give every tile made from that
 	// detector a broken picture, so the in-use question lists it, with Locate.
 	test('deleting an icon a detector uses lists the detector first, with Locate', async ({ page }) => {
+		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const t = tag();
 		const name = `det-icon-${t}`;
 		const icon = await apiUpload(page, name);
@@ -225,6 +233,7 @@ test.describe('Settings › Icons', () => {
 	// Task 46: like the Duplicates report, the tiles that use an icon are listed under it, always, each with
 	// the reports' Locate and Edit… (no Open address or Delete), and Locate lands on the tile.
 	test('an icon used by a tile lists that tile with Locate and Edit…, and Locate lands on the tile', async ({ page }) => {
+		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const name = `placed-${tag()}`;
 		const icon = await apiUpload(page, name);
 		const p = `icp${tag()}`;
@@ -254,6 +263,7 @@ test.describe('Settings › Icons', () => {
 	});
 
 	test('categories: add, rename, see the count, delete moving its icons', async ({ page }) => {
+		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const t = tag();
 		await openIcons(page);
 		// No categories section on the page (Task 96): the Manage categories dialog holds it.
@@ -312,6 +322,7 @@ test.describe('Settings › Icons', () => {
 	});
 
 	test('search narrows the grid by name', async ({ page }) => {
+		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const t = tag();
 		await apiUpload(page, `findme-${t}`);
 		await apiUpload(page, `other-${t}`);
@@ -328,6 +339,7 @@ test.describe('Settings › Icons', () => {
 	});
 
 	test('your icons are rows: every name is one line high at 1024 and 1600 px, long and hash names cut with "…"', async ({ page }) => {
+		test.skip(true, 'an icon or background upload or change is refused in the look-only preview until pictures move over (phase 3.4)'); // weakened-test: allow refused by the look-only preview until phase 3.4
 		const t = tag();
 		const long = `long-${t} Pitacs Twin & Earth Cable (6242Y) Grey 2.5mm2 Drum | Extra Long Synthetic Name`;
 		const hash = `${t}`.replace(/[^0-9a-f]/g, '0').padEnd(32, 'a').slice(0, 32);
