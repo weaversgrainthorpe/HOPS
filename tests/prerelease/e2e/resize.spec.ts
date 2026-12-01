@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, readDashboard, seedDashboard } from '../helpers';
+import type { Folder, Item as WireItem, Placement } from '../../../frontend/src/lib/generated/wire';
 // THE page model (the app's own pure geometry): a page's rows are asserted, not guessed.
 
 // Folder resizing ("can drag left/right but not up/down … the height adjuster is
@@ -9,48 +10,29 @@ import { getCsrfToken, flourishesDone } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
-type Child = Record<string, unknown>;
-type AnyNode = { id: string; kind: string; display?: string; placement?: { x: number; y: number; w: number; h: number }; content?: { children: AnyNode[] } };
+type AnyNode = { id: string; kind: string; size?: string; placement?: { x: number; y: number; w?: number; h?: number }; folder?: { open?: boolean; items?: AnyNode[] } & Record<string, unknown> } & Record<string, unknown>;
 
-const kid = (id: string, name: string, extra: Child = {}): Child => ({
-  id, kind: 'tile', type: 'link', name, url: `https://${name.toLowerCase()}.example.lan/`, icon: 'mdi:lan',
-  openMode: 'newtab', size: 'medium', order: 0, ...extra
+// The wire form (data rework §4.1), seeded through seedDashboard: a tab's 48-column grid, a tile placed by its
+// corner (its size sets its span); a folder's items are an ordered list with no placements.
+const kid = (id: string, name: string, extra: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'link', name, icon: 'mdi:lan', size: 'medium', link: { url: `https://${name.toLowerCase()}.example.lan/`, openMode: 'newtab' }, ...extra
 });
-const tile = (id: string, name: string, x: number, y: number): Child => kid(id, name, { placement: { x, y, w: 2, h: 2 } });
-const folder = (id: string, name: string, box: { x: number; y: number; w: number; h: number } | null, children: Child[], extra: Child = {}): Child => ({
-  id, kind: 'folder', name, display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-  ...(box ? { placement: box } : {}), content: { children }, ...extra
+const tile = (id: string, name: string, x: number, y: number): WireItem => kid(id, name, { placement: { x, y } });
+/** A folder: `item` its own look (colour, size...), `part` its folder settings (open, shape...). */
+const folder = (id: string, name: string, box: Required<Placement> | null, items: WireItem[], part: Partial<Folder> = {}, item: Partial<WireItem> = {}): WireItem => ({
+  id, kind: 'folder', name, size: 'medium', ...(box ? { placement: box } : {}),
+  folder: { open: true, shape: 'rounded', showTitle: true, contentSize: 'medium', items, ...part }, ...item
 });
 const kids = (id: (s: string) => string, n: number, prefix = 'K') =>
   Array.from({ length: n }, (_, i) => kid(id(`${prefix.toLowerCase()}${i + 1}`), `${prefix}${i + 1}`));
 
-/**
- * Import one dashboard (3.1's stored form, layoutVersion 2, one Main tab). The import upgrades it to the
- * 48-column grid, doubling every placement, so the fixtures below are in 3.1's cells and what is saved
- * afterwards is in 48-column cells.
- */
-async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => Child[]) {
+/** Seed one dashboard with one Main tab (48-column cells, as saved). */
+async function importDash(page: Page, context: BrowserContext, children: (id: (s: string) => string) => WireItem[]) {
   const p = `m5d${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const dash = {
-    id: id('dash'), name: `drag ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: {
-      statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
-      editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
-    },
-    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children: children(id) } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const r = await page.request.post('/api/config/import', {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    multipart: { file: { name: 'm5d.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  made.push(id('dash'));
-  return { path: `/${p}`, id };
+  const d = await seedDashboard(page, context, `drag ${p}`, `/${p}`, [{ id: id('tab'), name: 'Main', items: children(id) }]);
+  made.push(d.id);
+  return { path: d.path, id, dash: d.id };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -128,16 +110,12 @@ async function saveDraft(page: Page) {
 
 /** The saved tab root (GET /api/config). */
 async function savedRoot(page: Page, dashId: string): Promise<AnyNode[]> {
-  const r = await page.request.get('/api/config');
-  expect(r.status()).toBe(200);
-  const d = (await r.json()).dashboards.find((x: { id: string }) => x.id === dashId);
-  expect(d, 'the dashboard is saved').toBeTruthy();
-  return d.tabs[0].root.children;
+  return (await readDashboard(page, dashId)).tabs[0].items as AnyNode[];
 }
 function find(ns: AnyNode[], id: string): AnyNode | undefined {
   for (const n of ns) {
     if (n.id === id) return n;
-    const r = n.content ? find(n.content.children, id) : undefined;
+    const r = n.folder?.items ? find(n.folder.items, id) : undefined;
     if (r) return r;
   }
   return undefined;
@@ -181,7 +159,7 @@ async function gripColours(page: Page, handle: Locator): Promise<{ grip: RGBA; i
 }
 
 test('the bottom edge resizes a folder in height; the saved layout has the new height', async ({ page, context }) => {
-  const f = await importDash(page, context, (id) => [folder(id('f'), 'Box', { x: 0, y: 0, w: 12, h: 6 }, kids(id, 3))]);
+  const f = await importDash(page, context, (id) => [folder(id('f'), 'Box', { x: 0, y: 0, w: 24, h: 12 }, kids(id, 3))]);
   const errors = await openEditing(page, f.path, f.id('f'));
   const fbox = node(page, f.id('f'));
   const f0 = await box(fbox);
@@ -193,7 +171,7 @@ test('the bottom edge resizes a folder in height; the saved layout has the new h
   await expect(page.locator('[data-resize-limit]')).toHaveCount(0);
   await page.mouse.up();
   await saveDraft(page);
-  expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ x: 0, y: 0, w: 24, h: 18 });
+  expect(find(await savedRoot(page, f.dash), f.id('f'))!.placement).toMatchObject({ x: 0, y: 0, w: 24, h: 18 });
   const f1 = await box(fbox);
   expect(Math.abs(f1.height - 18 * cell)).toBeLessThanOrEqual(1);
   expect(Math.abs(f1.width - f0.width)).toBeLessThanOrEqual(1);
@@ -201,7 +179,7 @@ test('the bottom edge resizes a folder in height; the saved layout has the new h
 });
 
 test('the corner changes both width and height', async ({ page, context }) => {
-  const f = await importDash(page, context, (id) => [folder(id('f'), 'Box', { x: 0, y: 0, w: 8, h: 6 }, kids(id, 3))]);
+  const f = await importDash(page, context, (id) => [folder(id('f'), 'Box', { x: 0, y: 0, w: 16, h: 12 }, kids(id, 3))]);
   const errors = await openEditing(page, f.path, f.id('f'));
   const fbox = node(page, f.id('f'));
   const cell = (await box(fbox)).width / 16; // 3.1's 8 wide, doubled
@@ -211,13 +189,13 @@ test('the corner changes both width and height', async ({ page, context }) => {
   await page.waitForTimeout(120);
   await page.mouse.up();
   await saveDraft(page);
-  expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ w: 20, h: 16 });
+  expect(find(await savedRoot(page, f.dash), f.id('f'))!.placement).toMatchObject({ w: 20, h: 16 });
   expect(errors).toEqual([]);
 });
 
 test('a folder at the bottom of the page grows past the bottom of the window: the page scrolls on', async ({ page, context }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  const f = await importDash(page, context, (id) => [tile(id('t'), 'Tee', 0, 0), folder(id('f'), 'Box', { x: 0, y: 8, w: 12, h: 6 }, kids(id, 3))]);
+  const f = await importDash(page, context, (id) => [tile(id('t'), 'Tee', 0, 0), folder(id('f'), 'Box', { x: 0, y: 16, w: 24, h: 12 }, kids(id, 3))]);
   const errors = await openEditing(page, f.path, f.id('t'));
   await expect(node(page, f.id('f'))).toBeVisible();
   // Scrolled to the very bottom (re-scrolled until the page has settled at its full height).
@@ -235,13 +213,13 @@ test('a folder at the bottom of the page grows past the bottom of the window: th
   await page.waitForTimeout(150);
   await page.mouse.up();
   await saveDraft(page);
-  const h = find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement!.h;
+  const h = find(await savedRoot(page, f.dash), f.id('f'))!.placement!.h;
   expect(h, 'grew well past what fits on screen').toBeGreaterThanOrEqual(20);
   expect(errors).toEqual([]);
 });
 
 test('below the minimum height the resize stops there and says so', async ({ page, context }) => {
-  const f = await importDash(page, context, (id) => [folder(id('f'), 'Box', { x: 0, y: 0, w: 12, h: 8 }, kids(id, 3))]);
+  const f = await importDash(page, context, (id) => [folder(id('f'), 'Box', { x: 0, y: 0, w: 24, h: 16 }, kids(id, 3))]);
   const errors = await openEditing(page, f.path, f.id('f'));
   const fbox = node(page, f.id('f'));
   const f0 = await box(fbox);
@@ -253,15 +231,15 @@ test('below the minimum height the resize stops there and says so', async ({ pag
   await expect(limit).toContainText(/can't be any shorter/i);
   await page.mouse.up();
   await saveDraft(page);
-  expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ w: 24, h: 8 }); // minOpenFolderCells('medium') at the reference cell
+  expect(find(await savedRoot(page, f.dash), f.id('f'))!.placement).toMatchObject({ w: 24, h: 8 }); // minOpenFolderCells('medium') at the reference cell
   expect(errors).toEqual([]);
 });
 
 test('in edit mode the resize grips are visible without hovering, clear of the controls; tiles (sized by Size) have none', async ({ page, context }) => {
   const f = await importDash(page, context, (id) => [
-    tile(id('t'), 'Tee', 14, 0),
-    folder(id('f'), 'Box', { x: 0, y: 0, w: 12, h: 8 }, kids(id, 40)), // paged: it has a page bar
-    folder(id('s'), 'Tabbed', { x: 0, y: 8, w: 8, h: 7 }, kids(id, 2, 'Z'), { shape: 'folder-flat' })
+    tile(id('t'), 'Tee', 28, 0),
+    folder(id('f'), 'Box', { x: 0, y: 0, w: 24, h: 16 }, kids(id, 40)), // paged: it has a page bar
+    folder(id('s'), 'Tabbed', { x: 0, y: 16, w: 16, h: 14 }, kids(id, 2, 'Z'), { shape: 'folder-flat' })
   ]);
   const errors = await openEditing(page, f.path, f.id('t'));
   await page.mouse.move(1, 1); // nothing hovered
@@ -302,11 +280,11 @@ test('in edit mode the resize grips are visible without hovering, clear of the c
 const nestedFolder = (id: (s: string) => string) => [
   tile(id('t'), 'Tee', 0, 0),
   // A Simple tab folder holding an Open flap sub-folder, nested 4 deep.
-  folder(id('f'), 'Level 1', { x: 0, y: 2, w: 22, h: 10 }, [
+  folder(id('f'), 'Level 1', { x: 0, y: 4, w: 44, h: 20 }, [
     kid(id('a'), 'A'), kid(id('b'), 'B'), kid(id('c'), 'C'),
     folder(id('s'), 'Level 2', null, [
       kid(id('d'), 'D'), kid(id('e'), 'E'),
-      folder(id('s3'), 'Level 3', null, [...kids(id, 3, 'Z'), folder(id('s4'), 'Level 4', null, [folder(id('s5'), 'New folder', null, [], { display: 'collapsed', shape: 'folder-flat' })], { display: 'collapsed' })], { display: 'collapsed', shape: 'folder-outline' })
+      folder(id('s3'), 'Level 3', null, [...kids(id, 3, 'Z'), folder(id('s4'), 'Level 4', null, [folder(id('s5'), 'New folder', null, [], { open: false, shape: 'folder-flat' })], { open: false })], { open: false, shape: 'folder-outline' })
     ], { shape: 'folder-open' })
   ], { shape: 'simple-tab' })
 ];
@@ -364,7 +342,7 @@ test('a nested folder: the minimum is the same on every drag, the refusal shows 
     await expect.poll(async () => Math.round((await box(fbox)).height / cell)).toBe(MIN_H);
   }
   await saveDraft(page);
-  expect(find(await savedRoot(page, f.id('dash')), f.id('f'))!.placement).toMatchObject({ w: 44, h: MIN_H });
+  expect(find(await savedRoot(page, f.dash), f.id('f'))!.placement).toMatchObject({ w: 44, h: MIN_H });
   expect(errors).toEqual([]);
 });
 
